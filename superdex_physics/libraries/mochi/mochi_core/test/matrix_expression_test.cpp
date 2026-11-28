@@ -691,3 +691,92 @@ TEST(MatrixExpression, ViewAssign) {
   block = B;
   EXPECT_EQ(A(133, 6), B(0, 0));
 }
+
+// Assigns an expression with every node kind that kIsPackedExpr accepts, as one run and through
+// its per-line fallback, then adds a matrix as one run, and compares with an entry-by-entry
+// evaluation.
+template <typename Mat>
+static void TestOneRunAssignment(int rows, int cols) {
+  using Scalar = typename Mat::Scalar;
+  Mat A(rows, cols), B(rows, cols), C(rows, cols), D(rows, cols), expected(rows, cols);
+  A.SetRandom(1);
+  B.SetRandom(2);
+  for (int r = 0; r < rows; ++r) {
+    for (int c = 0; c < cols; ++c) {
+      expected(r, c) = Scalar(2) * A(r, c) - (-B(r, c) + A(r, c)) + B(r, c);
+    }
+  }
+
+  // SetRandom draws from [0, 1), so every expected entry is nonnegative, while an entry that the
+  // assignment of expr skips stays negative.
+  C.SetConstant(Scalar(-1));
+  D.SetConstant(Scalar(-1));
+
+  auto const expr = Scalar(2) * A - (-B + A);
+  static_assert(details::kIsOneRunAssign<Mat, decltype(expr)>);
+  C = expr;
+  C += B;
+  EXPECT_TRUE(test::IsNear(C, expected, test::GetTol<Scalar>(4)));
+
+  details::AssignLinesCold<Scalar>(
+      details::SetDest(details::GetAccessor(D)), expr, D.CERows(), D.CECols());
+  D += B;
+  EXPECT_TRUE(test::IsNear(D, expected, test::GetTol<Scalar>(4)));
+}
+
+TEST(MatrixExpression, OneRunAssignment) {
+  // Which destinations and expressions are assigned as one run (kIsOneRunAssign).
+  constexpr auto kColMajor = krylov::Direction::ColMajor;
+  constexpr auto kRowMajor = krylov::Direction::RowMajor;
+  constexpr auto kOwner = krylov::Ownership::Owner;
+  constexpr auto kDynamic = krylov::kDynamic;
+  using LeadDim3 = Matrix<float, 3, kDynamic, kColMajor, kOwner, 3>;
+  using RowLeadDim3 = Matrix<float, kDynamic, 3, kRowMajor, kOwner, 3>;
+  Matrix<float> A;
+  Matrix<float> const B;
+  Matrix<double> const D;
+  RowMatrix<float> const R;
+  using Block = decltype(A.Block(0, 0, 0, 0));
+  using ConstScaled = decltype(BuildScalarMatProduct<float const>(2.f, B));
+  static_assert(
+      details::kIsOneRunAssign<Matrix<float>, decltype((2.f * AsConstView(B) + B) - (-B))>);
+  static_assert(details::kIsOneRunAssign<Matrix<double, kDynamic, 2>, decltype(D + D - D)>);
+  static_assert(details::kIsOneRunAssign<RowMatrix<float>, decltype(R - 2.f * R)>);
+  static_assert(details::kIsOneRunAssign<Matrix<float>&, decltype(B + B) const&>);
+  static_assert(details::kIsOneRunAssign<Matrix<float>, ConstScaled>);
+  static_assert(details::kIsOneRunAssign<Matrix<long double>, Matrix<long double>>);
+  static_assert(details::kIsOneRunAssign<ColumnVector<float>, ColumnVector<float>>);
+  static_assert(details::kIsOneRunAssign<Matrix<float>, LeadDim3>);
+  static_assert(details::kIsOneRunAssign<LeadDim3, Matrix<float>>);
+  static_assert(details::kIsOneRunAssign<RowMatrix<float>, RowLeadDim3>);
+  static_assert(
+      !details::kIsOneRunAssign<Matrix<float>, Matrix<float, 3, kDynamic, kColMajor, kOwner, 4>>);
+  static_assert(
+      !details::
+          kIsOneRunAssign<RowMatrix<float>, Matrix<float, kDynamic, 3, kRowMajor, kOwner, 4>>);
+  static_assert(!details::kIsOneRunAssign<Matrix<double>, decltype(D + (D - B))>);
+  static_assert(!details::kIsOneRunAssign<Matrix<double>, decltype(2.f * D)>);
+  static_assert(!details::kIsOneRunAssign<Matrix<float>, decltype(2.f * -(R - B) + B)>);
+  static_assert(!details::kIsOneRunAssign<RowMatrix<float>, decltype(R * R + R)>);
+  static_assert(!details::kIsOneRunAssign<Block, Matrix<float>>);
+  static_assert(!details::kIsOneRunAssign<Matrix<float>, Block>);
+
+  // Runs of 3n values: every remainder modulo the native vector size, with zero, one and several
+  // full vectors.
+  constexpr int kVecSize = Simd<real>::kSize;
+  for (int n = 0; n <= kVecSize + 1; ++n) {
+    TestOneRunAssignment<Matrix<real>>(n, 3);
+    TestOneRunAssignment<RowMatrix<real>>(3, n);
+  }
+  TestOneRunAssignment<Matrix<real, 3, 5>>(3, 5);
+  TestOneRunAssignment<RowMatrix<real, 3, 5>>(3, 5);
+  TestOneRunAssignment<Matrix<real, 3, kDynamic, kColMajor, kOwner, 3>>(3, 5);
+
+  // Without SIMD vectors, one run goes entry by entry.
+  static_assert(!Simd<long double>::kIsSupported);
+  Matrix<long double> L(3, 5), M(3, 5);
+  L.SetRandom(1);
+  M = L - (-L);
+  M -= L;
+  EXPECT_TRUE(test::IsNear(M, L, 0.0L));
+}

@@ -72,7 +72,16 @@
    - A column-SIMD based, inverting the row and column loop order and accessing
      row indices in groups of N.
  The choice between the 3 loop versions is based on a constexpr test of the
- estimated cost for the retrieval of SIMD vectors in row or column mode.
+ estimated cost for the retrieval of SIMD vectors in row or column mode. When the
+ expression is a matrix or a sum, difference, negation or scaling of such
+ expressions, the destination and the expression's matrices are packed in the same
+ storage order, and these matrices and the scales have the destination's scalar
+ type, the loops instead traverse them as one run of rows * cols entries
+ (`details::AssignTo` gives the exact conditions). The loops read each entry of the
+ operands before writing the same entry of the destination, so an operand may be
+ the destination itself, as in `A = A + B`, but must not partially overlap it in
+ memory, as a view shifted by a few entries would: the result would then depend on
+ the traversal order.
 
  @subsection et_matmatprod Matrix-Matrix Products
  For expressions involving matrix products, the call to `eval` may either create
@@ -161,13 +170,26 @@ using expr_scalar_type = decltype(get_scalar_for((std::decay_t<T>*)nullptr));
 
 } // namespace mochi::details
 
+/// @brief Operator tag-classes of binary expressions.
+///
+/// @details Each states kIsElementWise: whether it computes each entry from the entries of its
+/// matrix operands at the same row and column, which then have the same size. Assignments can
+/// traverse such operations over packed matrices as one run (@ref details::kIsPackedExpr).
 namespace mochi::ops {
 /// @brief Addition operator tag-class in expressions.
-struct Add {};
+struct Add {
+  static constexpr bool kIsElementWise = true;
+};
+
 /// @brief Subtraction operator tag-class in expressions.
-struct Sub {};
+struct Sub {
+  static constexpr bool kIsElementWise = true;
+};
+
 /// @brief Product operator tag-class in expressions.
-struct Mul {};
+struct Mul {
+  static constexpr bool kIsElementWise = false;
+};
 } // namespace mochi::ops
 
 /// @brief Binary expression.
@@ -210,14 +232,18 @@ struct DomainFor<L, R> {
  * @tparam Op Tag type for the binary operator.
  */
 template <typename LHS, typename RHS, typename Op>
-struct BinOp : public mochi::NewMatrix, public mochi::NewMatrixExpr {
+struct BinOp {
+  static_assert(
+      std::is_same_v<Op, std::remove_cvref_t<Op>>,
+      "Op must be a cv-unqualified, non-reference tag type.");
+
   using scalar_type = op_scalar_type<LHS, RHS>;
   static constexpr ExprDomain domain = DomainFor<LHS, RHS>::domain;
 
   template <typename L, typename R, typename O>
   MOCHI_ANY BinOp(L&& l, R&& r, O&& o) : lhs(std::forward<L>(l)), rhs(std::forward<R>(r)), op(o) {
     if constexpr (IsAnyMatrix<LHS> && IsAnyMatrix<RHS>) {
-      if constexpr (std::is_same_v<Op, ops::Add> || std::is_same_v<Op, ops::Sub>) {
+      if constexpr (Op::kIsElementWise) {
         MOCHI_ASSERT_VERBOSE(
             lhs.CERows().iVal() == rhs.CERows().iVal() &&
                 lhs.CECols().iVal() == rhs.CECols().iVal(),
@@ -253,7 +279,10 @@ struct BinOp : public mochi::NewMatrix, public mochi::NewMatrixExpr {
 };
 
 template <typename L, typename R, typename O>
-BinOp(L&& l, R&& r, O&& o) -> BinOp<L, R, std::remove_cv_t<O>>;
+BinOp(L&& l, R&& r, O&& o) -> BinOp<L, R, std::remove_cvref_t<O>>;
+
+template <typename LHS, typename RHS, typename Op>
+constexpr bool IsMatrixExprDef<BinOp<LHS, RHS, Op>> = true;
 
 /**
  * @brief Expression with a factor, separating both.
@@ -264,7 +293,7 @@ BinOp(L&& l, R&& r, O&& o) -> BinOp<L, R, std::remove_cv_t<O>>;
  * @tparam Expr
  */
 template <typename Scalar, typename Expr>
-struct ScaledExpr : NewMatrix, NewMatrixExpr {
+struct ScaledExpr {
   using scalar_type = op_scalar_type<Scalar, Expr>;
   static constexpr ExprDomain domain = DomainFor<Expr>::domain;
 
@@ -284,6 +313,9 @@ struct ScaledExpr : NewMatrix, NewMatrixExpr {
 template <typename Scalar, typename E>
 ScaledExpr(Scalar s, E&& expr) -> ScaledExpr<Scalar, E>;
 
+template <typename Scalar, typename Expr>
+constexpr bool IsMatrixExprDef<ScaledExpr<Scalar, Expr>> = true;
+
 template <typename Scalar, typename T>
 MOCHI_ANY Scalar GetExprScale(T const& /*unused*/) {
   return Scalar(1);
@@ -296,7 +328,7 @@ MOCHI_ANY T GetExprScale(details::ScaledExpr<Scalar, Expr> const& scaledExpr) {
 
 /// @brief Result of an expression of type `-A`
 template <typename ARG>
-struct UnaryNeg : public NewMatrix, public mochi::NewMatrixExpr {
+struct UnaryNeg {
   using scalar_type = expr_scalar_type<ARG>;
 
   template <typename A>
@@ -309,6 +341,9 @@ struct UnaryNeg : public NewMatrix, public mochi::NewMatrixExpr {
   }
   ARG arg;
 };
+
+template <typename ARG>
+constexpr bool IsMatrixExprDef<UnaryNeg<ARG>> = true;
 
 template <typename Scalar, typename T>
 MOCHI_ANY Scalar GetExprScale(details::UnaryNeg<T> const& /*unused*/) {

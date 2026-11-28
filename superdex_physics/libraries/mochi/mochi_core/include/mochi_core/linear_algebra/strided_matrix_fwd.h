@@ -772,9 +772,7 @@ MOCHI_ANY constexpr StridedMatrix<
     kLeadingDim>&
 StridedMatrix<T, kRows, kCols, kStride, kMajorDirection, kOwnership, kLeadingDim>::operator=(
     M const& expr) {
-  auto dest = details::SetDest(GetAccessor(*this));
-  auto res = details::Eval(expr, dest, this->CERows(), this->CECols());
-  details::Assign<Scalar>(dest, res, this->CERows(), this->CECols());
+  details::AssignStrided<details::DestOp::Set>(*this, expr);
   return *this;
 }
 
@@ -827,9 +825,7 @@ MOCHI_ANY constexpr StridedMatrix<
     kLeadingDim>&
 StridedMatrix<T, kRows, kCols, kStride, kMajorDirection, kOwnership, kLeadingDim>::operator+=(
     M const& expr) {
-  auto dest = details::SumDest(GetAccessor(*this));
-  auto res = details::Eval(expr, dest, this->CERows(), this->CECols());
-  details::Assign<Scalar>(dest, res, this->CERows(), this->CECols());
+  details::AssignStrided<details::DestOp::Add>(*this, expr);
   return *this;
 }
 
@@ -852,9 +848,7 @@ MOCHI_ANY constexpr StridedMatrix<
     kLeadingDim>&
 StridedMatrix<T, kRows, kCols, kStride, kMajorDirection, kOwnership, kLeadingDim>::operator-=(
     M const& expr) {
-  auto dest = details::SubtractDest(GetAccessor(*this));
-  auto res = details::Eval(expr, dest, this->CERows(), this->CECols());
-  details::Assign<Scalar>(dest, res, this->CERows(), this->CECols());
+  details::AssignStrided<details::DestOp::Sub>(*this, expr);
   return *this;
 }
 

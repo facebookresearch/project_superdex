@@ -21,6 +21,8 @@
 #include <mochi_core/linear_algebra/matrix_accessors.h>
 #include <mochi_core/linear_algebra/matrix_expressions.h>
 
+#include <cstdint>
+#include <limits>
 #include <type_traits>
 #include <utility>
 
@@ -339,34 +341,252 @@ MOCHI_ANY auto Eval(
   }
 }
 
-/** @brief Perform the assignment using left and right-hand-side Accessors
- * @details The assignment chooses the most effective SIMD orientation.
- * @tparam LHS
- * @tparam RHS
- * @param lhs A write accessor to the left-hand-side.
- * @param rhs A read accessor to the right-hand-side.
- * @param rows Row count of the result.
- * @param cols Column count of the result.
- * @return
+template <typename E, krylov::Direction kDir, typename S>
+inline constexpr bool kIsPackedExprDef = false;
+
+/// @brief Whether E, ignoring references and cv-qualifiers, is a Matrix packed in kDir order, or an
+/// element-wise binary operation (`Op::kIsElementWise`), negation or scaling of such expressions,
+/// where every matrix and scale has scalar type S, ignoring const.
+///
+/// @details A matrix is packed in kDir order when its leading dimension is its size along kDir
+/// (rows if column-major, columns if row-major): automatic, or a compile-time value equal to that
+/// size; a run-time leading dimension doesn't qualify, as it can exceed the size. Matrices of one
+/// size packed in one order store entry (r, c) at the same offset, and their accessors, like those
+/// of these nodes, compute offsets linearly, without bounds checks, so entry i of line 0, for every
+/// i below rows * cols, addresses the i-th stored value of each matrix.
+///
+/// A run can load SIMD vectors of S across lines, even where a line traversal assigns entry by
+/// entry. Such vectors load only matrices of scalar type S, and they convert a scale to S before
+/// multiplying, while single entries multiply in the promoted type.
+///
+/// @note Add only element-wise nodes, which compute each entry from their operands' entries at the
+/// same position.
+template <typename E, krylov::Direction kDir, typename S>
+inline constexpr bool kIsPackedExpr = kIsPackedExprDef<std::remove_cvref_t<E>, kDir, S>;
+
+template <
+    typename LeafScalar,
+    int kR,
+    int kC,
+    krylov::Direction kDir,
+    krylov::Ownership kOwnership,
+    int kLeadDim,
+    typename S>
+inline constexpr bool
+    kIsPackedExprDef<Matrix<LeafScalar, kR, kC, kDir, kOwnership, kLeadDim>, kDir, S> =
+        std::is_same_v<std::remove_const_t<LeafScalar>, S> &&
+    (kLeadDim == krylov::kAutomaticLeadDim ||
+     (kLeadDim != krylov::kDynamic && kLeadDim == (kDir == krylov::Direction::ColMajor ? kR : kC)));
+
+template <typename Scale, typename E, krylov::Direction kDir, typename S>
+inline constexpr bool kIsPackedExprDef<ScaledExpr<Scale, E>, kDir, S> =
+    std::is_same_v<std::remove_const_t<Scale>, S> && kIsPackedExpr<E, kDir, S>;
+
+template <typename E, krylov::Direction kDir, typename S>
+inline constexpr bool kIsPackedExprDef<UnaryNeg<E>, kDir, S> = kIsPackedExpr<E, kDir, S>;
+
+template <typename L, typename R, typename Op, krylov::Direction kDir, typename S>
+inline constexpr bool kIsPackedExprDef<BinOp<L, R, Op>, kDir, S> =
+    Op::kIsElementWise && kIsPackedExpr<L, kDir, S> && kIsPackedExpr<R, kDir, S>;
+
+template <typename Dest, typename Expr>
+inline constexpr bool kIsOneRunAssignDef = false;
+
+/// @brief Whether assigning an expression of type Expr to a destination of type Dest, ignoring
+/// references and cv-qualifiers on both, can traverse their storage as one run of rows * cols
+/// values: Dest is a Matrix packed in its storage order, and Expr is packed in the same order with
+/// matrices and scales of Dest's scalar type (@ref kIsPackedExpr), so that the destination and
+/// every matrix operand hold each entry at the same offset.
+template <typename Dest, typename Expr>
+inline constexpr bool kIsOneRunAssign =
+    kIsOneRunAssignDef<std::remove_cvref_t<Dest>, std::remove_cvref_t<Expr>>;
+
+template <
+    typename S,
+    int kR,
+    int kC,
+    krylov::Direction kDir,
+    krylov::Ownership kOwnership,
+    int kLeadDim,
+    typename E>
+inline constexpr bool kIsOneRunAssignDef<Matrix<S, kR, kC, kDir, kOwnership, kLeadDim>, E> =
+    kIsPackedExpr<Matrix<S, kR, kC, kDir, kOwnership, kLeadDim>, kDir, S> &&
+    kIsPackedExpr<E, kDir, S>;
+
+/// @brief Assigns rhs to the kCount entries of lhs in kDir order from entry i of line `line`, a
+/// column if kDir is ColMajor, else a row: as one SIMD vector, or one entry if kCount is 1.
+///
+/// @note Within a run over packed storage, i can exceed the line's length (@ref AssignRun).
+template <typename Scalar, krylov::Direction kDir, int kCount, typename LHS, typename RHS>
+MOCHI_ANY MOCHI_FORCE_INLINE void AssignEntries(LHS const& lhs, RHS const& rhs, int line, int i) {
+  using VType = Simd<std::remove_const_t<Scalar>, kCount>;
+  constexpr bool kIsCol = kDir == krylov::Direction::ColMajor;
+  int const r = kIsCol ? i : line;
+  int const c = kIsCol ? line : i;
+  if constexpr (kCount == 1) {
+    lhs.Store(r, c, rhs(r, c));
+  } else if constexpr (kIsCol) {
+    lhs.StoreColVector(r, c, rhs.template ColVector<VType>(r, c));
+  } else {
+    lhs.StoreRowVector(r, c, rhs.template RowVector<VType>(r, c));
+  }
+}
+
+/** @brief Assigns rhs to n consecutive entries of lhs in kDir order from the start of line `line`,
+ * a column if kDir is ColMajor, else a row: by full SIMD vectors, at most one half vector and
+ * single entries, or entry by entry if Scalar has no SIMD type.
+ *
+ * @details The run is one line or, for an assignment that @ref kIsOneRunAssign allows, the whole
+ * matrix: line 0 continued into the following lines.
+ *
+ * A compile-time n gives compile-time loop bounds. With a run-time n, the vector tests subtract the
+ * vector size from n, so they can't overflow, and the singles loop states its true bound,
+ * kMaxSingles: fewer entries than a half vector remain (than a full vector if there is no half
+ * vector). Compilers can then compute the vector loop's trip count cheaply and fully unroll the
+ * singles loop.
  */
-template <typename Scalar, typename LHS, typename RHS, int kRows, int kCols>
-MOCHI_ANY void
-Assign(LHS const& lhs_, RHS const& rhs_, IntOrEmpty<kRows> rows, IntOrEmpty<kCols> cols) {
+template <typename Scalar, krylov::Direction kDir, typename LHS, typename RHS, int kN>
+MOCHI_ANY MOCHI_FORCE_INLINE void
+AssignRun(LHS const& lhs, RHS const& rhs, int line, IntOrEmpty<kN> n) {
   using VType = Simd<std::remove_const_t<Scalar>>; // Native SIMD size.
   using VTypeHalf = Simd<std::remove_const_t<Scalar>, VType::kSize / 2>; // Half the size of VType.
-  constexpr auto kVecSize = VType::kSize;
-  constexpr auto kVecSizeHalf = VTypeHalf::kSize;
+  constexpr int kVecSize = VType::kSize;
+  constexpr int kVecSizeHalf = VTypeHalf::kSize;
+
+  if constexpr (!VType::kIsSupported) {
+    for (int i = 0; i < n; ++i) {
+      AssignEntries<Scalar, kDir, 1>(lhs, rhs, line, i);
+    }
+  } else if constexpr (kN != krylov::kDynamic) {
+    // Compile-time loop bounds to help compilers unroll and inline fixed-size assignments.
+    constexpr int kFullEnd = (kN / kVecSize) * kVecSize;
+    constexpr bool kHasHalf = VTypeHalf::kIsSupported && kN - kFullEnd >= kVecSizeHalf;
+    constexpr int kTailBegin = kHasHalf ? kFullEnd + kVecSizeHalf : kFullEnd;
+
+    if constexpr (kFullEnd > 0) {
+      for (int i = 0; i < kFullEnd; i += kVecSize) {
+        AssignEntries<Scalar, kDir, kVecSize>(lhs, rhs, line, i);
+      }
+    }
+
+    if constexpr (kHasHalf) {
+      AssignEntries<Scalar, kDir, kVecSizeHalf>(lhs, rhs, line, kFullEnd);
+    }
+
+    if constexpr (kTailBegin < kN) {
+      for (int i = kTailBegin; i < kN; ++i) {
+        AssignEntries<Scalar, kDir, 1>(lhs, rhs, line, i);
+      }
+    }
+  } else {
+    constexpr int kMaxSingles = (VTypeHalf::kIsSupported ? kVecSizeHalf : kVecSize) - 1;
+
+    int i = 0;
+    for (; i <= n.iVal() - kVecSize; i += kVecSize) {
+      AssignEntries<Scalar, kDir, kVecSize>(lhs, rhs, line, i);
+    }
+
+    if constexpr (VTypeHalf::kIsSupported) {
+      if (i <= n.iVal() - kVecSizeHalf) {
+        AssignEntries<Scalar, kDir, kVecSizeHalf>(lhs, rhs, line, i);
+        i += kVecSizeHalf;
+      }
+    }
+
+    for (int k = 0; k < kMaxSingles && i < n.iVal(); ++k, ++i) {
+      AssignEntries<Scalar, kDir, 1>(lhs, rhs, line, i);
+    }
+  }
+}
+
+/** @brief Assigns rhs to the rows x cols entries of lhs, by column or row vectors, whichever the
+ * accessors load and store at the lower cost, or entry by entry if SIMD is unsupported or both cost
+ * the same.
+ *
+ * @note The vector paths assign a compile-time single line directly, without the loop over lines:
+ * compilers may transform a loop of one iteration before removing it, e.g. unswitch it, which
+ * duplicates its body and can keep small assignments from being inlined.
+ */
+template <typename Scalar, typename LHS, typename RHS, int kRows, int kCols>
+MOCHI_ANY MOCHI_FORCE_INLINE void
+AssignLines(LHS const& lhs, RHS const& rhs, IntOrEmpty<kRows> rows, IntOrEmpty<kCols> cols) {
+  using VType = Simd<std::remove_const_t<Scalar>>; // Native SIMD size.
   constexpr bool kUseSimd = VType::kIsSupported; // TODO(T158480383): Introduce minimum SIMD size
                                                  // to favor the SIMD implementation.
 
-  // A SetTag accessor has already done full work.
-  if constexpr (std::is_same_v<RHS, SetTag>) {
-    return;
+  constexpr auto kLhsCosts = LHS::RowColCosts();
+  constexpr auto kRhsCosts = RHS::RowColCosts();
+  if constexpr (
+      kUseSimd && (kLhsCosts.first + kRhsCosts.first < kLhsCosts.second + kRhsCosts.second)) {
+    // Column vectors are cheaper
+    if constexpr (kCols == 1) {
+      AssignRun<Scalar, krylov::Direction::ColMajor>(lhs, rhs, /*line=*/0, rows);
+    } else {
+      for (int c = 0; c < cols; ++c) {
+        AssignRun<Scalar, krylov::Direction::ColMajor>(lhs, rhs, c, rows);
+      }
+    }
+  } else if constexpr (
+      kUseSimd && (kLhsCosts.first + kRhsCosts.first > kLhsCosts.second + kRhsCosts.second)) {
+    // Row vectors are cheaper
+    if constexpr (kRows == 1) {
+      AssignRun<Scalar, krylov::Direction::RowMajor>(lhs, rhs, /*line=*/0, cols);
+    } else {
+      for (int r = 0; r < rows; ++r) {
+        AssignRun<Scalar, krylov::Direction::RowMajor>(lhs, rhs, r, cols);
+      }
+    }
   } else {
+    // Non-SIMD implementation. Also used if the type has SIMD support but rows and columns have
+    // the same cost in order to let the compiler optimize.
+    for (int r = 0; r < rows; ++r) {
+      for (int c = 0; c < cols; ++c) {
+        lhs.Store(r, c, rhs(r, c));
+      }
+    }
+  }
+}
+
+/// @brief Assigns expr to lhs line by line: the fallback of a @ref kIsOneRunAssign assignment whose
+/// count of values doesn't fit in an int.
+///
+/// @details Out of line, as it is cold. So that no address of its caller's accessors escapes, it
+/// takes lhs by value and evaluates expr again: packed expressions have no product, so evaluating
+/// one writes nothing.
+template <typename Scalar, typename LHS, typename Expr, int kRows, int kCols>
+MOCHI_ANY MOCHI_NO_INLINE void
+AssignLinesCold(LHS lhs, Expr const& expr, IntOrEmpty<kRows> rows, IntOrEmpty<kCols> cols) {
+  AssignLines<Scalar>(lhs, Eval(expr, lhs, rows, cols), rows, cols);
+}
+
+/** @brief Assigns rhs_, which @ref Eval returned for expr, to dest through its destination accessor
+ * lhs_.
+ *
+ * @details Both accessors are locals of the caller, and this function and the loops it runs are
+ * force-inlined so that they stay locals: no store through dest can then modify them. When
+ * @ref kIsOneRunAssign holds, the values are traversed as one run, of a compile-time length if
+ * both dimensions are compile-time, or line by line by @ref AssignLinesCold if their count
+ * doesn't fit in an int.
+ *
+ * @param dest A host matrix or strided matrix.
+ * @param expr The expression.
+ * @param lhs_ The destination accessor of dest.
+ * @param rhs_ The accessor of expr.
+ */
+template <typename Dest, typename Expr, typename LHS, typename RHS>
+MOCHI_ANY MOCHI_FORCE_INLINE void
+AssignTo(Dest const& dest, [[maybe_unused]] Expr const& expr, LHS const& lhs_, RHS const& rhs_) {
+  // A SetTag accessor has already done full work.
+  if constexpr (!std::is_same_v<RHS, SetTag>) {
+    using Scalar = typename Dest::Scalar;
+    auto const rows = dest.CERows();
+    auto const cols = dest.CECols();
+
     // If the rhs has partially filled the lhs, the destination accessor must account for it.
     auto const& lhs = After(lhs_, rhs_);
+
     // Get the underlying accessor if the rhs is wrapped in an AccessorWithSet
-    auto const& rhs = [](auto const& r) -> decltype(auto) {
+    auto const& rhs = [](auto const& r) -> auto const& {
       if constexpr (kEvalDidSet<RHS>) {
         return r.accessor;
       } else {
@@ -374,94 +594,36 @@ Assign(LHS const& lhs_, RHS const& rhs_, IntOrEmpty<kRows> rows, IntOrEmpty<kCol
       }
     }(rhs_);
 
-    constexpr auto kLhsCosts = LHS::RowColCosts();
-    constexpr auto kRhsCosts = RHS::RowColCosts();
-    if constexpr (
-        kUseSimd && (kLhsCosts.first + kRhsCosts.first < kLhsCosts.second + kRhsCosts.second)) {
-      // Column vectors are cheaper
-      for (int c = 0; c < cols; ++c) {
-        if constexpr (kRows != krylov::kDynamic) {
-          // Compile-time loop bounds to help compilers unroll and inline fixed-size assignments.
-          constexpr int kFullEnd = (kRows / kVecSize) * kVecSize;
-          constexpr bool kHasHalf = VTypeHalf::kIsSupported && kRows - kFullEnd >= kVecSizeHalf;
-          constexpr int kTailBegin = kHasHalf ? kFullEnd + kVecSizeHalf : kFullEnd;
-
-          if constexpr (kFullEnd > 0) {
-            for (int r = 0; r < kFullEnd; r += kVecSize) {
-              lhs.StoreColVector(r, c, rhs.template ColVector<VType>(r, c));
-            }
-          }
-          if constexpr (kHasHalf) {
-            lhs.StoreColVector(kFullEnd, c, rhs.template ColVector<VTypeHalf>(kFullEnd, c));
-          }
-          if constexpr (kTailBegin < kRows) {
-            for (int r = kTailBegin; r < kRows; ++r) {
-              lhs.Store(r, c, rhs(r, c));
-            }
-          }
-        } else {
-          int r = 0;
-          for (; r + kVecSize <= rows; r += kVecSize) {
-            lhs.StoreColVector(r, c, rhs.template ColVector<VType>(r, c));
-          }
-          if constexpr (VTypeHalf::kIsSupported) {
-            for (; r + kVecSizeHalf <= rows; r += kVecSizeHalf) {
-              lhs.StoreColVector(r, c, rhs.template ColVector<VTypeHalf>(r, c));
-            }
-          }
-          for (; r < rows; ++r) {
-            lhs.Store(r, c, rhs(r, c));
-          }
-        }
-      }
-    } else if constexpr (
-        kUseSimd && (kLhsCosts.first + kRhsCosts.first > kLhsCosts.second + kRhsCosts.second)) {
-      // Row vectors are cheaper
-      for (int r = 0; r < rows; ++r) {
-        if constexpr (kCols != krylov::kDynamic) {
-          // Compile-time loop bounds, as in the column case.
-          constexpr int kFullEnd = (kCols / kVecSize) * kVecSize;
-          constexpr bool kHasHalf = VTypeHalf::kIsSupported && kCols - kFullEnd >= kVecSizeHalf;
-          constexpr int kTailBegin = kHasHalf ? kFullEnd + kVecSizeHalf : kFullEnd;
-
-          if constexpr (kFullEnd > 0) {
-            for (int c = 0; c < kFullEnd; c += kVecSize) {
-              lhs.StoreRowVector(r, c, rhs.template RowVector<VType>(r, c));
-            }
-          }
-          if constexpr (kHasHalf) {
-            lhs.StoreRowVector(r, kFullEnd, rhs.template RowVector<VTypeHalf>(r, kFullEnd));
-          }
-          if constexpr (kTailBegin < kCols) {
-            for (int c = kTailBegin; c < kCols; ++c) {
-              lhs.Store(r, c, rhs(r, c));
-            }
-          }
-        } else {
-          int c = 0;
-          for (; c + kVecSize <= cols; c += kVecSize) {
-            lhs.StoreRowVector(r, c, rhs.template RowVector<VType>(r, c));
-          }
-          if constexpr (VTypeHalf::kIsSupported) {
-            for (; c + kVecSizeHalf <= cols; c += kVecSizeHalf) {
-              lhs.StoreRowVector(r, c, rhs.template RowVector<VTypeHalf>(r, c));
-            }
-          }
-          for (; c < cols; ++c) {
-            lhs.Store(r, c, rhs(r, c));
-          }
-        }
-      }
-    } else {
-      // Non-SIMD implementation. Also used if the type has SIMD support but rows and columns have
-      // the same cost in order to let the compiler optimize.
-      for (int r = 0; r < rows; ++r) {
-        for (int c = 0; c < cols; ++c) {
-          lhs.Store(r, c, rhs(r, c));
-        }
-      }
+    if constexpr (!kIsOneRunAssign<Dest, Expr>) {
+      AssignLines<Scalar>(lhs, rhs, rows, cols);
+    } else if constexpr (!Dest::kIsDynamic) {
+      constexpr int kCount = MatTraits<Dest>::kNumRows * MatTraits<Dest>::kNumCols;
+      AssignRun<Scalar, Dest::kMajorDir>(lhs, rhs, /*line=*/0, IntOrEmpty<kCount>{});
+    } else if (int64_t{rows.iVal()} * cols.iVal() <= std::numeric_limits<int>::max()) {
+      AssignRun<Scalar, Dest::kMajorDir>(
+          lhs, rhs, /*line=*/0, IntOrEmpty<krylov::kDynamic>(rows.iVal() * cols.iVal()));
+    } else MOCHI_UNLIKELY {
+      AssignLinesCold<Scalar>(lhs, expr, rows, cols);
     }
   }
+}
+
+/** @brief Evaluates expr into the host matrix dest with the destination operation kOp.
+ *
+ * @note Host only, like the accessors of host matrices.
+ */
+template <DestOp kOp, typename Dest, typename Expr>
+void Assign(Dest& dest, Expr const& expr) {
+  DestinationAccessor<kOp, decltype(details::GetAccessor(dest))> lhs{details::GetAccessor(dest)};
+  details::AssignTo(dest, expr, lhs, details::Eval(expr, lhs, dest.CERows(), dest.CECols()));
+}
+
+/// @brief Evaluates expr into the strided matrix dest, on the host or the device, with the
+/// destination operation kOp.
+template <DestOp kOp, typename Dest, typename Expr>
+MOCHI_ANY void AssignStrided(Dest& dest, Expr const& expr) {
+  DestinationAccessor<kOp, decltype(GetAccessor(dest))> lhs{GetAccessor(dest)};
+  details::AssignTo(dest, expr, lhs, details::Eval(expr, lhs, dest.CERows(), dest.CECols()));
 }
 
 template <typename Expr>
@@ -478,14 +640,9 @@ MOCHI_ANY auto ProductArgAccessor(Expr const& expr) {
     constexpr int kColsAtCT = kValueAtCompileTime<decltype(cols)>;
     TempAccessor<typename Expr::scalar_type, kRowsAtCT, kColsAtCT> tmpAccessor(
         rows.iVal(), cols.iVal());
-
-    auto dest =
-        details::SetDest(Accessor<Scalar, 1, kRowsAtCT>{tmpAccessor.ptr(0, 0), 1, rows.iVal()});
-
-    auto res = details::Eval(expr, dest, rows, cols);
-    // Compute the result.
-    Assign<Scalar>(dest, res, rows, cols);
-    //
+    // TempAccessor stores column-major with a leading dimension of rows, as MatrixView does.
+    MatrixView<Scalar, kRowsAtCT, kColsAtCT> tmp(tmpAccessor.ptr(0, 0), rows.iVal(), cols.iVal());
+    details::Assign<DestOp::Set>(tmp, expr);
     return std::move(tmpAccessor);
   }
 }

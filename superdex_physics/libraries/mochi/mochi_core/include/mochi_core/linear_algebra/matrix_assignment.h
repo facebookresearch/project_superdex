@@ -52,10 +52,7 @@ Matrix<Scalar, kRowsAtCompileTime, kColsAtCompileTime, kMajorDirection, kOwnersh
 Matrix<Scalar, kRowsAtCompileTime, kColsAtCompileTime, kMajorDirection, kOwnership, kLeadingDim>::
 operator=(RHS const& rhs) {
   if constexpr (IsResizable()) {
-    if (rhs.CERows().iVal() != this->CERows().iVal() ||
-        rhs.CECols().iVal() != this->CECols().iVal()) {
-      this->Resize(rhs.CERows().iVal(), rhs.CECols().iVal());
-    }
+    this->Resize(rhs.CERows().iVal(), rhs.CECols().iVal());
   } else {
     MOCHI_ASSERT_VERBOSE(
         (this->CERows().iVal() == rhs.CERows().iVal()) &&
@@ -93,19 +90,16 @@ operator=(RHS const& rhs) {
       }
     } else {
       // The matrices on the left and on the right are not Cuda-based.
-      auto dest = details::SetDest(details::GetAccessor(*this));
-      auto res = details::Eval(rhs, dest, this->CERows(), this->CECols());
-      details::Assign<Scalar>(dest, res, this->CERows(), this->CECols());
+      details::Assign<details::DestOp::Set>(*this, rhs);
     }
   } else {
     // The RHS is an expression.
-    auto dest = details::SetDest(details::GetAccessor(*this));
     if constexpr (krylov::IsCuda(kOwnership)) {
+      auto dest = details::SetDest(details::GetAccessor(*this));
       auto res = details::CudaEval(rhs, dest, this->CERows(), this->CECols());
       details::CudaAssign<Scalar>(dest, res, this->CERows(), this->CECols());
     } else {
-      auto res = details::Eval(rhs, dest, this->CERows(), this->CECols());
-      details::Assign<Scalar>(dest, res, this->CERows(), this->CECols());
+      details::Assign<details::DestOp::Set>(*this, rhs);
     }
   }
   return *this;
@@ -138,13 +132,12 @@ operator+=(RHSExpr const& rhs) {
       (this->CERows().iVal() == rhs.CERows().iVal()) &&
           (this->CECols().iVal() == rhs.CECols().iVal()),
       "Dimensions do not match");
-  auto dest = details::SumDest(details::GetAccessor(*this));
   if constexpr (krylov::IsCuda(kOwnership)) {
+    auto dest = details::SumDest(details::GetAccessor(*this));
     auto res = details::CudaEval(rhs, dest, this->CERows(), this->CECols());
     details::CudaAssign<Scalar>(dest, res, this->CERows(), this->CECols());
   } else {
-    auto res = details::Eval(rhs, dest, this->CERows(), this->CECols());
-    details::Assign<Scalar>(dest, res, this->CERows(), this->CECols());
+    details::Assign<details::DestOp::Add>(*this, rhs);
   }
   return *this;
 }
@@ -176,13 +169,12 @@ operator-=(RHSExpr const& rhs) {
       (this->CERows().iVal() == rhs.CERows().iVal()) &&
           (this->CECols().iVal() == rhs.CECols().iVal()),
       "Dimensions do not match");
-  auto dest = details::SubtractDest(details::GetAccessor(*this));
   if constexpr (krylov::IsCuda(kOwnership)) {
+    auto dest = details::SubtractDest(details::GetAccessor(*this));
     auto res = details::CudaEval(rhs, dest, this->CERows(), this->CECols());
     details::CudaAssign<Scalar>(dest, res, this->CERows(), this->CECols());
   } else {
-    auto res = details::Eval(rhs, dest, this->CERows(), this->CECols());
-    details::Assign<Scalar>(dest, res, this->CERows(), this->CECols());
+    details::Assign<details::DestOp::Sub>(*this, rhs);
   }
   return *this;
 }

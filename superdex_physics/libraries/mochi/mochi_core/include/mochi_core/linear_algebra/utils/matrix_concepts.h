@@ -23,8 +23,6 @@
 namespace mochi {
 /// @brief Parent class of matrices handled with full expression templates (tag).
 struct NewMatrix {};
-/// @brief Parent class of matrix expressions handled with full expression templates (tag).
-struct NewMatrixExpr {};
 
 namespace details {
 /** @brief Classification of matrices and expressions. */
@@ -86,6 +84,8 @@ template <typename T>
 constexpr bool IsLowRankAugmentedMatrixDef = false;
 template <typename T>
 constexpr bool IsStridedMatrixDef = false;
+template <typename T>
+constexpr bool IsMatrixExprDef = false;
 template <typename T, typename = void>
 constexpr bool IsCudaDef = false;
 template <typename T>
@@ -105,14 +105,19 @@ concept IsAnyMatrixVariant = details::IsAnyMatrixVariantDef<std::decay_t<T>>;
 template <typename T>
 concept IsCuda = details::IsCudaDef<std::decay_t<T>>;
 
+/// @brief Concept of a matrix expression object adapted to the full expression templates.
+///
+/// @note Each expression node specializes @ref details::IsMatrixExprDef right after its definition.
+/// Nodes don't derive from tag classes, as an empty base can change a node's layout: no two
+/// subobjects of one type may share an address, and the MSVC ABI gives each empty base after the
+/// first a byte.
+template <typename T>
+concept IsMatrixExpr = details::IsMatrixExprDef<std::decay_t<T>>;
+
 /// @brief Concept of a dense-matrix-like object adapted to the full expression templates.
 /// @note It can be a dense matrix, a strided matrix or a matrix expression.
 template <typename T>
-concept IsMatrixLike = std::is_base_of_v<NewMatrix, std::decay_t<T>>;
-
-/// @brief Concept of a matrix expression object adapted to the full expression templates.
-template <typename T>
-concept IsMatrixExpr = std::is_base_of_v<NewMatrixExpr, std::decay_t<T>>;
+concept IsMatrixLike = IsMatrixExpr<T> || std::is_base_of_v<NewMatrix, std::decay_t<T>>;
 
 /// @brief Concept of strided matrix.
 template <typename T>

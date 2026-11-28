@@ -581,17 +581,8 @@ class MOCHI_EMPTY_BASE BaseMatrix
       MOCHI_ASSERT_VERBOSE(
           cols == kColsAtCompileTime, "Inconsistent compile-time number of columns.");
     }
-    if (rows != Rows() || cols != Cols()) {
-      if constexpr (requires { this->_rows; }) {
-        this->_rows = rows;
-      }
-      if constexpr (requires { this->_cols; }) {
-        this->_cols = cols;
-      }
-      if constexpr (requires { this->_ld; }) {
-        this->_ld = (kMajorDirection == Direction::ColMajor) ? rows : cols;
-      }
-      AllocateValues();
+    if (rows != Rows() || cols != Cols()) MOCHI_UNLIKELY {
+      Reallocate(rows, cols);
     }
   }
 
@@ -600,17 +591,8 @@ class MOCHI_EMPTY_BASE BaseMatrix
     requires(kIsDenseVector && kIsDynamic && kIsOwner)
   {
     MOCHI_ASSERT_VERBOSE(s >= 0, "Invalid size.");
-    if (s != StorageSize()) {
-      if constexpr (requires { this->_rows; }) {
-        this->_rows = kMajorDirection == Direction::RowMajor ? 1 : s;
-      }
-      if constexpr (requires { this->_cols; }) {
-        this->_cols = kMajorDirection == Direction::RowMajor ? s : 1;
-      }
-      if constexpr (requires { this->_ld; }) {
-        this->_ld = s;
-      }
-      AllocateValues();
+    if (s != StorageSize()) MOCHI_UNLIKELY {
+      Reallocate(kIsRowMajor ? 1 : s, kIsRowMajor ? s : 1);
     }
   }
 
@@ -914,6 +896,24 @@ class MOCHI_EMPTY_BASE BaseMatrix
 
   /// @brief Allocate memory
   constexpr void AllocateValues();
+
+  /// @brief The work of @ref Resize when the dimensions change: updates the run-time dimensions,
+  /// resets a run-time leading dimension to the contiguous size and resizes the storage as needed.
+  ///
+  /// @note Out of line, and marked unlikely in @ref Resize, as dimension changes are rare and
+  /// usually allocate: callers that inline @ref Resize then inline only its size check.
+  MOCHI_NO_INLINE void Reallocate(int rows, int cols) {
+    if constexpr (requires { this->_rows; }) {
+      this->_rows = rows;
+    }
+    if constexpr (requires { this->_cols; }) {
+      this->_cols = cols;
+    }
+    if constexpr (requires { this->_ld; }) {
+      this->_ld = (kMajorDirection == Direction::ColMajor) ? rows : cols;
+    }
+    AllocateValues();
+  }
 
   //
   // Variables

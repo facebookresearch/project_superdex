@@ -79,8 +79,8 @@ void ApplyAddToRange(
     using DestAccessorType = decltype(mochi::details::GetAccessor(Av));
     A.AccessorApplyToRange(
         mochi::details::GetAccessor(v),
-        mochi::details::DestinationAccessor<mochi::details::DestOp::Add, DestAccessorType>(
-            mochi::details::GetAccessor(Av)),
+        mochi::details::DestinationAccessor<mochi::details::DestOp::Add, DestAccessorType>{
+            mochi::details::GetAccessor(Av)},
         rowBegin,
         rowEnd,
         v.Cols());

@@ -186,12 +186,12 @@ inline void Inverse2x2(
     invA.SetZero();
     return;
   }
-  invA(0, 0) = A(1, 1);
-  invA(0, 1) = -A(0, 1);
-  invA(1, 0) = -A(1, 0);
-  invA(1, 1) = A(0, 0);
-  invA *= Scalar(1) / detA; // For 2x2, "invA /= detA" is faster than "invA *= Scalar(1) / detA" or
-  // "invDetA = Scalar(1) / detA; invA *= invDetA".
+
+  Scalar const invDetA = Scalar(1) / detA;
+  invA(0, 0) = A(1, 1) * invDetA;
+  invA(0, 1) = -A(0, 1) * invDetA;
+  invA(1, 0) = -A(1, 0) * invDetA;
+  invA(1, 1) = A(0, 0) * invDetA;
 }
 
 template <
@@ -210,26 +210,28 @@ inline void Inverse3x3(
   MOCHI_ASSERT_VERBOSE((invA.Rows() == 3) && (invA.Cols() == 3), "Incorrect matrix size.");
 
   using ResultType = Matrix<Scalar, kRowsAtCT, kColsAtCT, kMajorDirection, kOwnership, kLeadDim>;
-  invA(0, 0) = details::Cofactor_3x3<ResultType, 0, 0>(A);
-  invA(0, 1) = details::Cofactor_3x3<ResultType, 1, 0>(A);
-  invA(0, 2) = details::Cofactor_3x3<ResultType, 2, 0>(A);
-
-  invA(1, 0) = details::Cofactor_3x3<ResultType, 0, 1>(A);
-  invA(1, 1) = details::Cofactor_3x3<ResultType, 1, 1>(A);
-  invA(1, 2) = details::Cofactor_3x3<ResultType, 2, 1>(A);
-
-  invA(2, 0) = details::Cofactor_3x3<ResultType, 0, 2>(A);
-  invA(2, 1) = details::Cofactor_3x3<ResultType, 1, 2>(A);
-  invA(2, 2) = details::Cofactor_3x3<ResultType, 2, 2>(A);
-
-  Scalar const detA = invA(0, 0) * A(0, 0) + invA(0, 1) * A(1, 0) + invA(0, 2) * A(2, 0);
+  Scalar const adj00 = details::Cofactor_3x3<ResultType, 0, 0>(A);
+  Scalar const adj01 = details::Cofactor_3x3<ResultType, 1, 0>(A);
+  Scalar const adj02 = details::Cofactor_3x3<ResultType, 2, 0>(A);
+  Scalar const detA = adj00 * A(0, 0) + adj01 * A(1, 0) + adj02 * A(2, 0);
   if (detA == Scalar{0}) MOCHI_UNLIKELY {
     MOCHI_LOG_ERROR("Matrix is numerically singular (%e)", static_cast<double>(detA));
     invA.SetZero();
     return;
   }
-  invA *= Scalar(1) / detA; // For 3x3, no performance difference between "invA /= detA" and
-  // "invA *= Scalar(1) / detA".
+
+  Scalar const invDetA = Scalar(1) / detA;
+  invA(0, 0) = adj00 * invDetA;
+  invA(0, 1) = adj01 * invDetA;
+  invA(0, 2) = adj02 * invDetA;
+
+  invA(1, 0) = details::Cofactor_3x3<ResultType, 0, 1>(A) * invDetA;
+  invA(1, 1) = details::Cofactor_3x3<ResultType, 1, 1>(A) * invDetA;
+  invA(1, 2) = details::Cofactor_3x3<ResultType, 2, 1>(A) * invDetA;
+
+  invA(2, 0) = details::Cofactor_3x3<ResultType, 0, 2>(A) * invDetA;
+  invA(2, 1) = details::Cofactor_3x3<ResultType, 1, 2>(A) * invDetA;
+  invA(2, 2) = details::Cofactor_3x3<ResultType, 2, 2>(A) * invDetA;
 }
 
 template <typename T>

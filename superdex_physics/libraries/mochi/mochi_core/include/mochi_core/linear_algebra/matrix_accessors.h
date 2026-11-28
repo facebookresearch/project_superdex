@@ -716,7 +716,11 @@ constexpr bool IsMemoryAccessor<TempAccessor<Scalar, kR, kC, kOwnership>> = true
  * an evaluation of an expression should set its value, or already have part
  * of the result of a series of sum or subtractions of sub-expressions.
  * In this case, any modification of the destination should be done via
- * an addition or subtraction. For the set case,
+ * an addition or subtraction.
+ *
+ * @note An aggregate, so that brace-initializing it from an accessor returned by value constructs
+ * that accessor in place instead of copying a temporary.
+ *
  * @tparam kOp_
  * @tparam T
  */
@@ -725,7 +729,6 @@ struct DestinationAccessor {
   using scalar_type = typename T::scalar_type;
   static constexpr DestOp kOp = kOp_;
 
-  MOCHI_ANY MOCHI_FORCE_INLINE DestinationAccessor(T t) : accessor(std::move(t)) {}
   T accessor; /// @brief The underlying raw accessor
 
   MOCHI_ANY MOCHI_FORCE_INLINE auto* Data() {
@@ -876,7 +879,7 @@ MOCHI_ANY MOCHI_FORCE_INLINE DestinationAccessor<DestOp::Sub, T> SubtractDest(T&
 /// @brief Build the negation of a DestinationAccessor
 template <typename T, DestOp kOp>
 MOCHI_ANY MOCHI_FORCE_INLINE auto operator-(DestinationAccessor<kOp, T> accessor) {
-  return DestinationAccessor<-kOp, T>(std::forward<T>(accessor.accessor));
+  return DestinationAccessor<-kOp, T>{std::forward<T>(accessor.accessor)};
 }
 
 /// @brief An evaluation accessor indicating that the `eval` that return this has already set some

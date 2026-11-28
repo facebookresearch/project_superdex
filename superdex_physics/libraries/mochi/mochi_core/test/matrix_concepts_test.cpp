@@ -81,6 +81,7 @@ TEST(MatrixConcepts, IsMatrixLike) {
     static_assert(IsMatrixLike<Ts>);
     using Es = details::ScaledExpr<real, Ts>;
     static_assert(IsMatrixLike<Es>);
+    static_assert(IsMatrixLike<details::UnaryNeg<Es> const&>);
   }
 }
 
@@ -156,6 +157,7 @@ TEST(MatrixConcepts, IsMatrixExpr) {
     static_assert(IsMatrixExpr<Ts>);
     using Es = details::ScaledExpr<real, Ts>;
     static_assert(IsMatrixExpr<Es>);
+    static_assert(IsMatrixExpr<details::UnaryNeg<Es> const&>);
   }
 }
 
