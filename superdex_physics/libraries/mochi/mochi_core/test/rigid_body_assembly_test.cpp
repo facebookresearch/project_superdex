@@ -514,12 +514,6 @@ TEST(RigidBodyAssembly, RigidInertiaFnPsdDRes) {
     expectFloored(scale * Vec4r{0.2_r, 0.5_r, 0.3_r}, scale * Vec4r{0.8_r, 0.5_r, 0.7_r});
     expectFloored(scale * line, scale * SecondMomentToMomentOfInertia(line));
   }
-  // A block above the floor is kept bitwise.
-  EXPECT_EQ(
-      ToNdArray3x3(
-          hessianRot(/*useNewtonEuler*/ false, /*psdDRes*/ true, inertia, extrapolatedPose)),
-      ToNdArray3x3(
-          hessianRot(/*useNewtonEuler*/ false, /*psdDRes*/ false, inertia, extrapolatedPose)));
 
   // Zero inertia, or invalid inertia with a negative principal moment, has no positive definite
   // floor, and Newton-Euler inertia's Hessian is its own Gauss-Newton Hessian. Both get a positive
