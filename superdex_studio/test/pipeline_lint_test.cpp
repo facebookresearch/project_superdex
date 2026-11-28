@@ -25,14 +25,10 @@
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
-#include <cctype>
 #include <cstdlib>
 #include <filesystem>
-#include <ostream>
 #include <sstream>
 #include <string>
-#include <utility>
 #include <vector>
 
 using namespace superdex::studio;
@@ -40,87 +36,63 @@ namespace fs = std::filesystem;
 
 namespace {
 
-struct PipelineFile {
-  std::string name; // unique, for the test's name
-  fs::path path;
-};
-
-void PrintTo(PipelineFile const& file, std::ostream* out) {
-  *out << file.name;
-}
-
 fs::path DirFromEnv(char const* variable) {
   char const* const dir = std::getenv(variable);
   return dir != nullptr ? fs::path(dir) : fs::path();
 }
 
-// The files under @p dir whose names end in @p suffix, named by @p prefix and their relative path.
-std::vector<PipelineFile>
-FindFiles(fs::path const& dir, char const* suffix, bool recursive, std::string const& prefix) {
-  std::vector<PipelineFile> files;
+std::vector<fs::path> FindFiles(fs::path const& dir, char const* suffix, bool recursive) {
+  std::vector<fs::path> files;
   if (dir.empty() || !fs::is_directory(dir)) {
     return files;
   }
   mochi::Error error;
   for (fs::path const& file : mochi::path::ScanDirectoryForFiles(dir, suffix, recursive, error)) {
-    files.push_back({prefix + file.generic_string(), dir / file});
+    files.push_back(dir / file);
   }
   return files;
 }
 
-std::vector<PipelineFile> FindPipelineFiles() {
-  std::vector<PipelineFile> files = FindFiles(
-      DirFromEnv("SUPERDEX_ASSETS_PATH"), ".StudioProcessing.json", /*recursive=*/true, "assets/");
-  for (PipelineFile& preset : FindFiles(
-           DirFromEnv("SUPERDEX_STUDIO_PRESETS_PATH"), ".json", /*recursive=*/false, "presets/")) {
-    files.push_back(std::move(preset));
+void CheckPipelinesLoadCleanly(std::vector<fs::path> const& files) {
+  ASSERT_FALSE(files.empty());
+  std::ostringstream failures;
+  int failedCount = 0;
+  for (fs::path const& path : files) {
+    // The reader names each unknown field and enum value only on stdout.
+    testing::internal::CaptureStdout();
+    LoadedPipeline loaded;
+    mochi::Error error;
+    bool const read = LoadProcessingPipeline(path.string(), path, loaded, error);
+    std::string const log = testing::internal::GetCapturedStdout();
+    if (!read) {
+      ++failedCount;
+      failures << "\n" << path << ": " << error.GetDescription();
+      continue;
+    }
+    if (!loaded.issues.empty()) {
+      ++failedCount;
+      failures << "\n" << path << " holds what Studio cannot read:";
+      for (std::string const& issue : loaded.issues) {
+        failures << "\n  " << issue;
+      }
+      if (!log.empty()) {
+        failures << "\n" << log;
+      }
+    }
   }
-  return files;
+  EXPECT_EQ(failedCount, 0)
+      << failedCount << " of " << files.size() << " pipeline file(s) failed:" << failures.str()
+      << "\nFix the file, or teach the loader the old name if a field or value was renamed.";
 }
-
-class PipelineLintTest : public ::testing::TestWithParam<PipelineFile> {};
 
 } // namespace
 
-TEST_P(PipelineLintTest, LoadsWithNothingLeftUnread) {
-  fs::path const& path = GetParam().path;
-  // The reader names each unknown field and enum value only on stdout.
-  testing::internal::CaptureStdout();
-  LoadedPipeline loaded;
-  mochi::Error error;
-  bool const read = LoadProcessingPipeline(path.string(), path, loaded, error);
-  std::string const log = testing::internal::GetCapturedStdout();
-
-  ASSERT_TRUE(read) << error.GetDescription();
-  std::ostringstream issues;
-  for (std::string const& issue : loaded.issues) {
-    issues << "\n  " << issue;
-  }
-  EXPECT_TRUE(loaded.issues.empty())
-      << path << " holds what Studio cannot read:" << issues.str() << "\n"
-      << log << "Fix the file, or teach the loader the old name if a field or value was renamed.";
+TEST(PipelineLintTest, AssetPipelinesLoadWithNothingLeftUnread) {
+  CheckPipelinesLoadCleanly(
+      FindFiles(DirFromEnv("SUPERDEX_ASSETS_PATH"), ".StudioProcessing.json", /*recursive=*/true));
 }
 
-INSTANTIATE_TEST_SUITE_P(
-    Files,
-    PipelineLintTest,
-    ::testing::ValuesIn(FindPipelineFiles()),
-    [](::testing::TestParamInfo<PipelineFile> const& info) {
-      std::string name = info.param.name;
-      for (char& c : name) {
-        if (!std::isalnum(static_cast<unsigned char>(c))) {
-          c = '_';
-        }
-      }
-      return name;
-    });
-
-TEST(PipelineLint, FindsAssetPipelinesAndPresets) {
-  std::vector<PipelineFile> const files = FindPipelineFiles();
-  auto const count = [&](std::string const& prefix) {
-    return std::ranges::count_if(
-        files, [&](PipelineFile const& file) { return file.name.starts_with(prefix); });
-  };
-  EXPECT_GT(count("assets/"), 0);
-  EXPECT_GT(count("presets/"), 0);
+TEST(PipelineLintTest, PresetsLoadWithNothingLeftUnread) {
+  CheckPipelinesLoadCleanly(
+      FindFiles(DirFromEnv("SUPERDEX_STUDIO_PRESETS_PATH"), ".json", /*recursive=*/false));
 }
