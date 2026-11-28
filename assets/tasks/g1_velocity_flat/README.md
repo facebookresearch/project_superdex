@@ -12,6 +12,15 @@ the 1/9.81 scale, so the policy sees ±0.0051 on the unit gravity, where upstrea
 contact is critically damped.** The bots' and the ground plane's `contact` blocks set only friction (and the plane's
 smoothing), and no lab sets `contactDamping`, so every contact keeps Mochi's default normal damping of 0.
 
+**Solver (FID-4 census, descriptive): G1 runs the engine's Newton defaults, and 5.2% of its physics steps end at the
+4-iteration cap with a large residual.** Backward Euler, `newtonMaxIter` 4, an absolute residual tolerance of 1e-3 and
+a relative step tolerance of 1e-12, with 4 physics steps (200 Hz) per 50 Hz decision. A large residual is a residual
+norm of 10 or more, in the solver's units (Mochi's `residualNorm`). In the FID-4 census (64 episodes of the release
+policy on `g1_velocity_flat_mjlab_full_collision`, train variant, seed 1; build family: arvr platform010 opt, G1's
+registered instrument; an arvr-opt build gives the same share), 94.4% of physics steps stopped at the cap, 5.2% with a
+large residual (1.0-28.3% per episode, median 2.6%), and the largest residual was 420. All 64 episodes reached the time
+limit. Whether a higher Newton cap changes G1's results has not been tested.
+
 **Variants are not upstream's play; every G1 number and clip names its variant.**
 - Upstream's play has no obs noise, no pushes and no curriculum, and keeps the startup DR.
 - Here `eval` (`randomInitialStep` false) keeps the obs noise, `push_robot`, the reset events and all DR (startup:
