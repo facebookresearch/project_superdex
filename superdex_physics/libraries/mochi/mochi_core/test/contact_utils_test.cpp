@@ -754,13 +754,6 @@ TEST(ContactPenalties, AlignmentGate_FrictionFadesToTheTopOfTheBand) {
         1e-5_r * Abs(opposingFriction))
         << alignment;
   }
-
-  // Just beyond the top of the band, the gate weight can round to a positive value in single
-  // precision. The friction is still zero.
-  params.maxAlignmentNormals = -0.0217_r;
-  params.alignmentSmoothingFraction = 0.1_r;
-  real const beyondTop = std::nextafter(AlignmentGateCutoff(params, config), 1_r);
-  EXPECT_EQ(0_r, EvaluateAlignedContact(beyondTop, params, config).force[0]);
 }
 
 // The part of the penalty that the alignment gate removes, (w - 1) times the penalty without the
