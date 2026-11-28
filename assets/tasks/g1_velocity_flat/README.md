@@ -8,6 +8,10 @@ port units bug, HB-7).** The actor's `projected_gravity` adds Uniform ±0.05 to 
 the 1/9.81 scale, so the policy sees ±0.0051 on the unit gravity, where upstream's is ±0.05. "mjlab's MDP" and
 "All of Unitree-G1-Flat's MDP" below hold except for this.
 
+**Known deviation (SWE-117): contacts are undamped (zero normal contact damping on every actor); MuJoCo's default
+contact is critically damped.** The bots' and the ground plane's `contact` blocks set only friction (and the plane's
+smoothing), and no lab sets `contactDamping`, so every contact keeps Mochi's default normal damping of 0.
+
 **Variants are not upstream's play; every G1 number and clip names its variant.**
 - Upstream's play has no obs noise, no pushes and no curriculum, and keeps the startup DR.
 - Here `eval` (`randomInitialStep` false) keeps the obs noise, `push_robot`, the reset events and all DR (startup:
