@@ -56,14 +56,6 @@ struct TagA {};
 
 struct TagB {};
 
-struct ExternalData {
-  int valueToAdd;
-};
-
-struct ExternalDataOutput {
-  int value;
-};
-
 struct GlobalData {
   int valueToAdd;
 };
@@ -73,65 +65,6 @@ struct GlobalData2 {
 };
 
 } // namespace
-
-/******************************************************************************************
- ECS Systems
-*/
-
-// A system that is invoked on the whole registry, rather than an individual system
-static void GlobalSystem(View<ComponentA, ComponentB> view, GlobalData const& global) {
-  // Add global.valueToAdd to all ComponentA's
-  for (auto e : view) {
-    view.get<ComponentA>(e).value += global.valueToAdd;
-  }
-
-  int sum = 0;
-  for (auto e : view) {
-    sum += view.get<ComponentA>(e).value;
-  }
-
-  // Set the value of all ComponentB's to the sum of all ComponentA's
-  for (auto e : view) {
-    view.get<ComponentB>(e).value = sum;
-  }
-}
-
-static void GlobalSystem2(
-    View<ComponentA const, ComponentB> view,
-    View<ComponentA const, ComponentC, TagA const> view2) {
-  for (auto e : view) {
-    if (view.get<ComponentA const>(e).value > 0) {
-      view.get<ComponentB>(e).value = 1000;
-    }
-  }
-
-  for (auto e : view2) {
-    view2.get<ComponentC>(e).value = 1000;
-  }
-}
-
-static void GlobalSystemWithPartialRegistry(
-    PartialRegistry<ComponentA, ComponentB, ComponentC, TagA const> reg) {
-  auto vA = reg.view<ComponentA>();
-  for (auto e : vA) {
-    vA.get<ComponentA>(e).value += 1;
-  }
-
-  auto vB = reg.view<ComponentB, TagA const>();
-  for (auto e : vB) {
-    vB.get<ComponentB>(e).value += 1;
-  }
-
-  auto vANB = reg.view<ComponentA>(entt::exclude_t<ComponentB>());
-  for (auto e : vANB) {
-    reg.emplace<ComponentB>(e, 1000);
-  }
-
-  auto vAC = reg.view<ComponentA, ComponentC>();
-  for (auto e : vAC) {
-    reg.remove<ComponentA>(e);
-  }
-}
 
 /******************************************************************************************
  Test Cases
@@ -253,6 +186,7 @@ TEST(EcsSystem, GetReadParamDependencies) {
   static_assert(std::is_same_v<entt::type_list<ComponentA const, ComponentB const>, decltype(GetReadParamDependencies<ComponentA const&, ComponentB const&>())>);
   static_assert(std::is_same_v<entt::type_list<>, decltype(GetReadParamDependencies<CtxGlobal<ComponentA>>())>);
   static_assert(std::is_same_v<entt::type_list<ComponentA const>, decltype(GetReadParamDependencies<CtxGlobal<ComponentA const>>())>);
+  static_assert(std::is_same_v<entt::type_list<TagA const>, decltype(GetReadParamDependencies<OptionalTag<TagA>>())>);
   static_assert(std::is_same_v<entt::type_list<>, decltype(GetReadParamDependencies<View<ComponentA>>())>);
   static_assert(std::is_same_v<entt::type_list<ComponentA const>, decltype(GetReadParamDependencies<View<ComponentA const>>())>);
   static_assert(std::is_same_v<entt::type_list<>, decltype(GetReadParamDependencies<View<ComponentA, ComponentB>>())>);
@@ -280,6 +214,7 @@ TEST(EcsSystem, GetWriteParamDependencies) {
   static_assert(std::is_same_v<entt::type_list<>, decltype(GetWriteParamDependencies<ComponentA const&, ComponentB const&>())>);
   static_assert(std::is_same_v<entt::type_list<ComponentA>, decltype(GetWriteParamDependencies<CtxGlobal<ComponentA>>())>);
   static_assert(std::is_same_v<entt::type_list<>, decltype(GetWriteParamDependencies<CtxGlobal<ComponentA const>>())>);
+  static_assert(std::is_same_v<entt::type_list<>, decltype(GetWriteParamDependencies<OptionalTag<TagA>>())>);
   static_assert(std::is_same_v<entt::type_list<ComponentA>, decltype(GetWriteParamDependencies<View<ComponentA>>())>);
   static_assert(std::is_same_v<entt::type_list<>, decltype(GetWriteParamDependencies<View<ComponentA const>>())>);
   static_assert(std::is_same_v<entt::type_list<ComponentA, ComponentB>, decltype(GetWriteParamDependencies<View<ComponentA, ComponentB>>())>);
@@ -354,135 +289,6 @@ TEST(EcsSystem, LooksLikeMutableDataAccess) {
   static_assert(!LooksLikeMutableDataAccess<Span<int const> const&>());
   static_assert(!LooksLikeMutableDataAccess<std::vector<int> const&>());
   static_assert(!LooksLikeMutableDataAccess<std::reference_wrapper<int const>>());
-}
-
-TEST(EcsSystem, PerEntitySystemMetadata) {
-  {
-    auto info = GetSystemInfo(+[](ComponentA& /*comp*/) {});
-    EXPECT_EQ(info.writes.size(), 1);
-    EXPECT_TRUE(info.writes.find(entt::type_id<ComponentA>()) != info.writes.end());
-    EXPECT_TRUE(info.parameters[0].paramType == SystemParamType::ComponentWrite);
-    EXPECT_TRUE(info.parameters[0].IsComponent());
-    EXPECT_TRUE(!info.parameters[0].IsOptional());
-    EXPECT_TRUE(info.parameters[0].dependencies[0].type == entt::type_id<ComponentA>());
-    EXPECT_TRUE(info.parameters[0].dependencies[0].mode == AccessMode::Write);
-  }
-  {
-    auto info = GetSystemInfo(+[](ComponentA const&, ComponentB&) {});
-    EXPECT_EQ(info.writes.size(), 1);
-    EXPECT_EQ(info.reads.size(), 1);
-    EXPECT_TRUE(info.reads.find(entt::type_id<ComponentA>()) != info.reads.end());
-    EXPECT_TRUE(info.writes.find(entt::type_id<ComponentB>()) != info.writes.end());
-    EXPECT_TRUE(info.parameters[0].dependencies[0].type == entt::type_id<ComponentA>());
-    EXPECT_TRUE(info.parameters[0].dependencies[0].mode == AccessMode::Read);
-    EXPECT_TRUE(info.parameters[0].IsComponent());
-    EXPECT_TRUE(info.parameters[1].dependencies[0].type == entt::type_id<ComponentB>());
-    EXPECT_TRUE(info.parameters[1].dependencies[0].mode == AccessMode::Write);
-    EXPECT_TRUE(info.parameters[1].IsComponent());
-  }
-  {
-    auto info = GetSystemInfo(+[](ComponentA&, OptionalTag<TagA>) {});
-    EXPECT_EQ(info.writes.size(), 1);
-    EXPECT_EQ(info.reads.size(), 1);
-    EXPECT_TRUE(info.reads.find(entt::type_id<TagA>()) != info.reads.end());
-    EXPECT_TRUE(info.writes.find(entt::type_id<ComponentA>()) != info.writes.end());
-    EXPECT_TRUE(info.parameters[0].dependencies[0].type == entt::type_id<ComponentA>());
-    EXPECT_TRUE(info.parameters[0].dependencies[0].mode == AccessMode::Write);
-    EXPECT_TRUE(info.parameters[0].IsComponent());
-    EXPECT_TRUE(info.parameters[1].dependencies[0].type == entt::type_id<TagA>());
-    EXPECT_TRUE(info.parameters[1].dependencies[0].mode == AccessMode::Read);
-  }
-  {
-    auto info = GetSystemInfo(+[](ComponentA const*, ComponentB&) {});
-    EXPECT_EQ(info.writes.size(), 1);
-    EXPECT_EQ(info.reads.size(), 1);
-    EXPECT_TRUE(info.reads.find(entt::type_id<ComponentA>()) != info.reads.end());
-    EXPECT_TRUE(info.writes.find(entt::type_id<ComponentB>()) != info.writes.end());
-    EXPECT_TRUE(info.parameters[0].dependencies[0].type == entt::type_id<ComponentA>());
-    EXPECT_TRUE(info.parameters[0].dependencies[0].mode == AccessMode::Read);
-    EXPECT_TRUE(info.parameters[0].IsOptional());
-    EXPECT_TRUE(info.parameters[1].dependencies[0].type == entt::type_id<ComponentB>());
-    EXPECT_TRUE(info.parameters[1].dependencies[0].mode == AccessMode::Write);
-  }
-  {
-    auto info = GetSystemInfo(+[](entt::registry const&, entt::entity) {});
-    EXPECT_TRUE(info.wildcard == AccessWildcard::Read);
-  }
-}
-
-TEST(EcsSystem, InvokeGlobal) {
-  entt::registry reg;
-
-  reg.set<GlobalData>(GlobalData{1});
-
-  auto e1 = reg.create();
-  auto e2 = reg.create();
-  auto e3 = reg.create();
-
-  reg.emplace<ComponentA>(e1, 0);
-  reg.emplace<ComponentB>(e1, 0);
-  reg.emplace<TagA>(e1);
-
-  reg.emplace<ComponentA>(e2, 0);
-  reg.emplace<ComponentB>(e2, 0);
-
-  reg.emplace<ComponentA>(e3, 1);
-  reg.emplace<ComponentC>(e3, 1);
-  reg.emplace<TagA>(e3);
-
-  InvokeGlobal(&GlobalSystem, reg);
-
-  EXPECT_EQ(reg.get<ComponentA>(e1).value, 1);
-  EXPECT_EQ(reg.get<ComponentA>(e2).value, 1);
-  EXPECT_EQ(reg.get<ComponentA>(e3).value, 1);
-  EXPECT_EQ(reg.get<ComponentB>(e1).value, 2);
-  EXPECT_EQ(reg.get<ComponentB>(e2).value, 2);
-
-  InvokeGlobal(&GlobalSystem2, reg);
-
-  EXPECT_EQ(reg.get<ComponentB>(e1).value, 1000);
-  EXPECT_EQ(reg.get<ComponentB>(e2).value, 1000);
-  EXPECT_EQ(reg.get<ComponentC>(e3).value, 1000);
-}
-
-TEST(EcsSystem, GlobalSystemsMetadata) {
-  {
-    auto info = GetSystemInfo(+[](View<ComponentA, ComponentB>, GlobalData const&) {});
-
-    EXPECT_EQ(info.parameters[0].paramType, SystemParamType::View);
-    EXPECT_EQ(info.parameters[0].dependencies[0].type, entt::type_id<ComponentA>());
-    EXPECT_EQ(info.parameters[0].dependencies[1].type, entt::type_id<ComponentB>());
-    EXPECT_TRUE(info.parameters[0].wildcard == AccessWildcard::None);
-
-    EXPECT_TRUE(info.writes.find(entt::type_id<ComponentA>()) != info.writes.end());
-    EXPECT_TRUE(info.writes.find(entt::type_id<ComponentB>()) != info.writes.end());
-    EXPECT_TRUE(info.reads.find(entt::type_id<GlobalData>()) != info.reads.end());
-  }
-  {
-    auto info = GetSystemInfo(
-        +[](View<ComponentA const, ComponentB>, View<ComponentA const, ComponentC, TagA const>) {});
-
-    EXPECT_EQ(info.parameters[0].paramType, SystemParamType::View);
-    EXPECT_EQ(info.parameters[0].dependencies[0].type, entt::type_id<ComponentA>());
-    EXPECT_EQ(info.parameters[0].dependencies[0].mode, AccessMode::Read);
-    EXPECT_EQ(info.parameters[0].dependencies[1].type, entt::type_id<ComponentB>());
-    EXPECT_EQ(info.parameters[0].dependencies[1].mode, AccessMode::Write);
-    EXPECT_TRUE(info.parameters[0].wildcard == AccessWildcard::None);
-
-    EXPECT_EQ(info.parameters[1].paramType, SystemParamType::View);
-    EXPECT_EQ(info.parameters[1].dependencies[0].type, entt::type_id<ComponentA>());
-    EXPECT_EQ(info.parameters[1].dependencies[0].mode, AccessMode::Read);
-    EXPECT_EQ(info.parameters[1].dependencies[1].type, entt::type_id<ComponentC>());
-    EXPECT_EQ(info.parameters[1].dependencies[1].mode, AccessMode::Write);
-    EXPECT_EQ(info.parameters[1].dependencies[2].type, entt::type_id<TagA>());
-    EXPECT_EQ(info.parameters[1].dependencies[2].mode, AccessMode::Read);
-    EXPECT_TRUE(info.parameters[0].wildcard == AccessWildcard::None);
-
-    EXPECT_TRUE(info.writes.find(entt::type_id<ComponentB>()) != info.writes.end());
-    EXPECT_TRUE(info.writes.find(entt::type_id<ComponentC>()) != info.writes.end());
-    EXPECT_TRUE(info.reads.find(entt::type_id<TagA>()) != info.reads.end());
-    EXPECT_TRUE(info.reads.find(entt::type_id<ComponentA>()) != info.reads.end());
-  }
 }
 
 // Helper to collect all entities into a std::vector
@@ -958,24 +764,6 @@ TEST(EcsSystem, ScheduleInvokeForEach) {
   TestInvokeForEachSyncAndAsync<MethodToTest::ScheduleInvokeForEachGlobal>();
 }
 
-TEST(EcsSystem, SystemObjects) {
-  auto IncrementASystem = +[](ComponentA& comp) { comp.value += 1; };
-  System system1 = CreatePerEntitySystem(IncrementASystem, "IncrementASystem");
-  System system2 = CreateSystem(&GlobalSystem2, "GlobalSystem2");
-
-  entt::registry reg;
-  auto e1 = reg.create();
-  reg.emplace<ComponentA>(e1, 0);
-
-  system1(reg);
-
-  EXPECT_EQ(reg.get<ComponentA>(e1).value, 1);
-
-  system2(reg);
-
-  EXPECT_EQ(reg.get<ComponentA>(e1).value, 1);
-}
-
 TEST(EcsSystem, TestAccessTokens) {
   // If this test compiles, then it passes.
   // clang-format off
@@ -998,8 +786,6 @@ TEST(EcsSystem, TestAccessTokens) {
 }
 
 TEST(EcsSystem, PartialRegistry) {
-  System system = CreateSystem(&GlobalSystemWithPartialRegistry, "GlobalSystemWithPartialRegistry");
-
   entt::registry reg;
 
   auto e1 = reg.create();
@@ -1016,7 +802,27 @@ TEST(EcsSystem, PartialRegistry) {
 
   reg.emplace<ComponentA>(e3, 0);
 
-  system(reg);
+  PartialRegistry<ComponentA, ComponentB, ComponentC, TagA const> preg(reg);
+
+  auto vA = preg.view<ComponentA>();
+  for (auto e : vA) {
+    vA.get<ComponentA>(e).value += 1;
+  }
+
+  auto vB = preg.view<ComponentB, TagA const>();
+  for (auto e : vB) {
+    vB.get<ComponentB>(e).value += 1;
+  }
+
+  auto vANB = preg.view<ComponentA>(entt::exclude_t<ComponentB>());
+  for (auto e : vANB) {
+    preg.emplace<ComponentB>(e, 1000);
+  }
+
+  auto vAC = preg.view<ComponentA, ComponentC>();
+  for (auto e : vAC) {
+    preg.remove<ComponentA>(e);
+  }
 
   EXPECT_TRUE(!reg.all_of<ComponentA>(e1));
   EXPECT_EQ(reg.get<ComponentB>(e1).value, 0);

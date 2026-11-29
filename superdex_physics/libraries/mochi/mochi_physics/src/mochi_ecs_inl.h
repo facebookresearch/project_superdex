@@ -25,8 +25,6 @@
 #include <functional>
 #include <iterator>
 #include <optional>
-#include <stdexcept>
-#include <string>
 #include <string_view>
 #include <tuple>
 #include <type_traits>
@@ -121,110 +119,6 @@ constexpr bool LooksLikeMutableDataAccess() {
 }
 
 /**************************************************************************
-  SystemDependency
-*/
-
-template <typename T>
-inline SystemDependency SystemDependency::Write() {
-  return SystemDependency{entt::type_id<T>(), AccessMode::Write};
-}
-
-template <typename T>
-inline SystemDependency SystemDependency::Read() {
-  return SystemDependency{entt::type_id<T>(), AccessMode::Read};
-}
-
-/**************************************************************************
-  SystemParamInfo
-*/
-
-inline bool SystemParamInfo::IsOptional() const {
-  return paramType == SystemParamType::ComponentReadOptional ||
-      paramType == SystemParamType::ComponentWriteOptional ||
-      paramType == SystemParamType::TagOptional ||
-      paramType == SystemParamType::GlobalCtxReadOptional ||
-      paramType == SystemParamType::GlobalCtxWriteOptional;
-}
-
-inline bool SystemParamInfo::IsComponent() const {
-  return paramType == SystemParamType::ComponentRead ||
-      paramType == SystemParamType::ComponentReadOptional ||
-      paramType == SystemParamType::ComponentWriteOptional ||
-      paramType == SystemParamType::ComponentWrite;
-}
-
-inline bool SystemParamInfo::IsGlobal() const {
-  return paramType == SystemParamType::GlobalCtxRead ||
-      paramType == SystemParamType::GlobalCtxWrite ||
-      paramType == SystemParamType::GlobalCtxReadOptional ||
-      paramType == SystemParamType::GlobalCtxWriteOptional;
-}
-
-inline bool SystemParamInfo::IsWildcard() const {
-  return wildcard != AccessWildcard::None;
-}
-
-/**************************************************************************
-  SystemInfo
-*/
-
-inline void SystemInfo::Build() {
-  for (auto& param : parameters) {
-    for (auto& dependency : param.dependencies) {
-      if (dependency.mode == AccessMode::Write) {
-        writes.insert(dependency.type);
-      } else if (dependency.mode == AccessMode::Read) {
-        reads.insert(dependency.type);
-      } else {
-        throw std::runtime_error("Dependency has invalid AccessMode!");
-      }
-    }
-
-    wildcard = std::max(param.wildcard, wildcard);
-  }
-
-  // Make sure there are no types in writes that are duplicated in reads
-  for (auto t : writes) {
-    auto it = reads.find(t);
-    if (it != reads.end()) {
-      reads.erase(it);
-    }
-  }
-
-  // If we have a wildcard, clear reads or writes respectively
-  if (wildcard >= AccessWildcard::Read) {
-    reads.clear();
-  }
-  if (wildcard >= AccessWildcard::Write) {
-    writes.clear();
-  }
-}
-
-inline SystemInfo SystemInfo::FromParamInfos(std::vector<SystemParamInfo>&& parameters) {
-  SystemInfo info;
-  info.parameters = std::move(parameters);
-  info.Build();
-  return info;
-}
-
-/**************************************************************************
-  System
-*/
-
-struct System {
-  std::function<void(entt::registry&)> invoke;
-  std::function<SystemInfo()> getInfo;
-
-  void operator()(entt::registry& reg) const {
-    invoke(reg);
-  }
-
-  SystemInfo GetInfo() const {
-    return getInfo();
-  }
-};
-
-/**************************************************************************
   Base Traits for System Parameters
 */
 
@@ -252,15 +146,6 @@ struct SystemParamFetchSingleFromView {
   }
 };
 
-// Retrieves data globally from the registry without reference to a specific entity.
-// This is used as the default fetch when the system is global and not per-entity.
-template <typename T>
-struct SystemParamFetchGlobal {
-  static T Fetch(entt::registry& /*reg*/) {
-    static_assert(std::is_void_v<T>, "No Matching specialization of SystemParamFetchGlobal!");
-  }
-};
-
 // Trait to determine the include dependencies on the iteration view that a per-entity system
 // implies
 template <typename T>
@@ -275,49 +160,6 @@ struct ParamViewExcludeDependencies : entt::type_list<> {};
 template <typename T>
 struct ParamDependencies : entt::type_list<> {};
 
-// Whether or not this parameter invokes a wildcard and what type of wildcard
-template <typename T>
-struct ParamWildcardType : std::integral_constant<AccessWildcard, AccessWildcard::None> {};
-
-// Converts a list of types to a system dependency vector in run-time
-template <typename T>
-struct TypeListToSystemDependencies;
-template <typename... T>
-struct TypeListToSystemDependencies<entt::type_list<T...>> {
-  static std::vector<SystemDependency> Get() {
-    return {std::is_const_v<T> ? SystemDependency::Read<T>() : SystemDependency::Write<T>()...};
-  }
-};
-
-template <typename T>
-struct ParamGetDependencies : TypeListToSystemDependencies<typename ParamDependencies<T>::type> {};
-
-template <typename T>
-struct ParamGetType : std::integral_constant<SystemParamType, SystemParamType::Unknown> {};
-
-// Gets the information associated with a parameter
-template <typename T>
-struct ParamGetInfo {
-  static SystemParamInfo GetInfo() {
-    return SystemParamInfo{
-        ParamGetDependencies<T>::Get(), ParamGetType<T>::value, ParamWildcardType<T>::value};
-  }
-};
-
-template <typename... ArgsT>
-struct GetSystemParamInfo {
-  static std::vector<SystemParamInfo> Get() {
-    return {ParamGetInfo<ArgsT>::GetInfo()...};
-  }
-};
-
-// Get all access information metadata for a given system
-template <typename... ArgsT>
-SystemInfo GetSystemInfo(void (* /*system*/)(ArgsT...)) {
-  auto infos = GetSystemParamInfo<ArgsT...>::Get();
-  return SystemInfo::FromParamInfos(std::move(infos));
-}
-
 /**************************************************************************
     System Parameter Trait Specializations
 */
@@ -331,16 +173,6 @@ struct SystemParamFetchSingleFromRegistry<T const*> {
   }
 };
 
-template <typename T>
-struct SystemParamFetchGlobal<T const*> {
-  static T const* Get(entt::registry const& reg) {
-    return reg.try_ctx<T const>();
-  }
-};
-
-template <typename T>
-struct ParamGetType<T const*>
-    : std::integral_constant<SystemParamType, SystemParamType::ComponentReadOptional> {};
 template <typename T>
 struct ParamDependencies<T const*> : entt::type_list<T const> {};
 template <typename T>
@@ -369,17 +201,6 @@ struct SystemParamFetchSingleFromView<
 };
 
 template <typename T>
-struct SystemParamFetchGlobal<T const&> {
-  static T const& Get(entt::registry const& reg) {
-    return reg.template ctx<T const>();
-  }
-};
-
-template <typename T>
-struct ParamGetType<T const&>
-    : std::integral_constant<SystemParamType, SystemParamType::ComponentRead> {};
-
-template <typename T>
 struct ParamDependencies<T const&> : entt::type_list<T const> {};
 template <typename T>
 struct ParamViewIncludeDependencies<T const&> : entt::type_list<T const> {};
@@ -394,17 +215,6 @@ struct SystemParamFetchSingleFromRegistry<T*> {
     return reg.template try_get<T>(e);
   }
 };
-
-template <typename T>
-struct SystemParamFetchGlobal<T*> {
-  static T* Get(entt::registry& reg) {
-    return reg.template try_ctx<T>();
-  }
-};
-
-template <typename T>
-struct ParamGetType<T*>
-    : std::integral_constant<SystemParamType, SystemParamType::ComponentWriteOptional> {};
 
 template <typename T>
 struct ParamDependencies<T*> : entt::type_list<T> {};
@@ -432,17 +242,6 @@ struct SystemParamFetchSingleFromView<T&, ViewEx<Included<IncludeT...>, Excluded
 };
 
 template <typename T>
-struct SystemParamFetchGlobal<T&> {
-  static T& Get(entt::registry& reg) {
-    return reg.template ctx<T>();
-  }
-};
-
-template <typename T>
-struct ParamGetType<T&> : std::integral_constant<SystemParamType, SystemParamType::ComponentWrite> {
-};
-
-template <typename T>
 struct ParamDependencies<T&> : entt::type_list<T> {};
 template <typename T>
 struct ParamViewIncludeDependencies<T&> : entt::type_list<T> {};
@@ -458,10 +257,6 @@ struct SystemParamFetchSingleFromRegistry<OptionalTag<T>> {
     return OptionalTag<T>(reg.all_of<T>(e));
   }
 };
-
-template <typename T>
-struct ParamGetType<OptionalTag<T>>
-    : std::integral_constant<SystemParamType, SystemParamType::TagOptional> {};
 
 template <typename T>
 struct ParamDependencies<OptionalTag<T>> : entt::type_list<std::add_const_t<T>> {};
@@ -482,10 +277,6 @@ struct SystemParamFetchSingleFromView<Included<T...>, ViewT> {
 };
 
 template <typename... T>
-struct ParamGetType<Included<T...>>
-    : std::integral_constant<SystemParamType, SystemParamType::Required> {};
-
-template <typename... T>
 struct ParamDependencies<Included<T...>> : entt::type_list<std::add_const_t<T>...> {};
 template <typename... T>
 struct ParamViewIncludeDependencies<Included<T...>> : entt::type_list<std::add_const_t<T>...> {};
@@ -499,10 +290,6 @@ struct SystemParamFetchSingleFromRegistry<Excluded<T...>> {
     return Excluded<T...>{};
   }
 };
-
-template <typename... T>
-struct ParamGetType<Excluded<T...>>
-    : std::integral_constant<SystemParamType, SystemParamType::Required> {};
 
 template <typename... T>
 struct ParamDependencies<Excluded<T...>> : entt::type_list<std::add_const_t<T>...> {};
@@ -522,21 +309,6 @@ struct SystemParamFetchSingleFromRegistry<entt::registry&> {
 };
 
 template <>
-struct SystemParamFetchGlobal<entt::registry&> {
-  static inline entt::registry& Get(entt::registry& reg) {
-    return reg;
-  }
-};
-
-template <>
-struct ParamGetType<entt::registry&>
-    : std::integral_constant<SystemParamType, SystemParamType::RegistryFullWrite> {};
-
-template <>
-struct ParamWildcardType<entt::registry&>
-    : std::integral_constant<AccessWildcard, AccessWildcard::Write> {};
-
-template <>
 struct ParamDependencies<entt::registry&> : entt::type_list<> {};
 template <>
 struct ParamViewIncludeDependencies<entt::registry&> : entt::type_list<> {};
@@ -550,21 +322,6 @@ struct SystemParamFetchSingleFromRegistry<entt::registry const&> {
     return reg;
   }
 };
-
-template <>
-struct SystemParamFetchGlobal<entt::registry const&> {
-  static inline entt::registry const& Get(entt::registry& reg) {
-    return reg;
-  }
-};
-
-template <>
-struct ParamGetType<entt::registry const&>
-    : std::integral_constant<SystemParamType, SystemParamType::RegistryFullRead> {};
-
-template <>
-struct ParamWildcardType<entt::registry const&>
-    : std::integral_constant<AccessWildcard, AccessWildcard::Read> {};
 
 template <>
 struct ParamDependencies<entt::registry const&> : entt::type_list<> {};
@@ -582,19 +339,6 @@ struct SystemParamFetchSingleFromRegistry<entt::entity> {
   }
 };
 
-template <>
-struct SystemParamFetchGlobal<entt::entity> {
-  template <typename RegistryT>
-  static inline entt::entity Get(RegistryT& /*reg*/) {
-    static_assert(std::is_void_v<RegistryT>, "Access to entity id not allowed in a global system!");
-    return {};
-  }
-};
-
-template <>
-struct ParamGetType<entt::entity>
-    : std::integral_constant<SystemParamType, SystemParamType::EntityId> {};
-
 // If the system requests a CtxGlobal, we query the registry context. Note that
 // this access is read-only.
 template <typename T>
@@ -603,17 +347,6 @@ struct SystemParamFetchSingleFromRegistry<CtxGlobal<T const>> {
     return CtxGlobal<T const>(reg.ctx<T const>());
   }
 };
-
-template <typename T>
-struct SystemParamFetchGlobal<CtxGlobal<T const>> {
-  static inline CtxGlobal<T const> Get(entt::registry& reg) {
-    return CtxGlobal<T const>(reg.ctx<T const>());
-  }
-};
-
-template <typename T>
-struct ParamGetType<CtxGlobal<T const>>
-    : std::integral_constant<SystemParamType, SystemParamType::GlobalCtxRead> {};
 
 template <typename T>
 struct ParamDependencies<CtxGlobal<T const>> : entt::type_list<T const> {};
@@ -632,17 +365,6 @@ struct SystemParamFetchSingleFromRegistry<OptionalCtxGlobal<T const>> {
     return OptionalCtxGlobal<T const>(reg.try_ctx<T const>());
   }
 };
-
-template <typename T>
-struct SystemParamFetchGlobal<OptionalCtxGlobal<T const>> {
-  static inline OptionalCtxGlobal<T const> Get(entt::registry& reg) {
-    return OptionalCtxGlobal<T const>(reg.try_ctx<T const>());
-  }
-};
-
-template <typename T>
-struct ParamGetType<OptionalCtxGlobal<T const>>
-    : std::integral_constant<SystemParamType, SystemParamType::GlobalCtxReadOptional> {};
 
 template <typename T>
 struct ParamDependencies<OptionalCtxGlobal<T const>> : entt::type_list<T const> {};
@@ -664,17 +386,6 @@ struct SystemParamFetchSingleFromRegistry<CtxGlobal<T>> {
 };
 
 template <typename T>
-struct SystemParamFetchGlobal<CtxGlobal<T>> {
-  static inline CtxGlobal<T> Get(entt::registry& reg) {
-    return CtxGlobal<T>(reg.ctx<T>());
-  }
-};
-
-template <typename T>
-struct ParamGetType<CtxGlobal<T>>
-    : std::integral_constant<SystemParamType, SystemParamType::GlobalCtxWrite> {};
-
-template <typename T>
 struct ParamDependencies<CtxGlobal<T>> : entt::type_list<T> {};
 template <typename T>
 struct ParamViewIncludeDependencies<CtxGlobal<T>> : entt::type_list<> {};
@@ -691,17 +402,6 @@ struct SystemParamFetchSingleFromRegistry<OptionalCtxGlobal<T>> {
         std::is_void_v<RegistryT>, "Cannot write to a CtxGlobal in a single-entity system!");
   }
 };
-
-template <typename T>
-struct SystemParamFetchGlobal<OptionalCtxGlobal<T>> {
-  static inline OptionalCtxGlobal<T> Get(entt::registry& reg) {
-    return OptionalCtxGlobal<T>(reg.try_ctx<T>());
-  }
-};
-
-template <typename T>
-struct ParamGetType<OptionalCtxGlobal<T>>
-    : std::integral_constant<SystemParamType, SystemParamType::GlobalCtxWriteOptional> {};
 
 template <typename T>
 struct ParamDependencies<OptionalCtxGlobal<T>> : entt::type_list<T> {};
@@ -766,16 +466,6 @@ struct IsParamAccessibleFromView<T, ViewEx<Included<IncludeT...>, Excluded<Exclu
               typename ParamViewIncludeDependencies<T>::type,
               entt::type_list<IncludeT...>>> {};
 
-// Metafunction to determine if a type is excluded from a view
-template <typename T, typename ViewT>
-struct IsParamExcludedFromView;
-
-template <typename T, typename... IncludeT, typename... ExcludeT>
-struct IsParamExcludedFromView<T, ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>>
-    : VerifyAccessToken<
-          typename ParamViewIncludeDependencies<T>::type,
-          entt::type_list<ExcludeT...>> {};
-
 // Return an entt::type_list with all of the component types that the system reads or writes,
 // including types referenced within PartialRegistry, View, CtxGlobal, etc...
 template <typename... ArgsT>
@@ -803,12 +493,6 @@ template <typename... ArgsT>
 constexpr bool HasRegistryReference() {
   return entt::type_list_contains_v<entt::type_list<ArgsT...>, entt::registry&> ||
       entt::type_list_contains_v<entt::type_list<ArgsT...>, entt::registry const&>;
-}
-
-// Deduce the argument types
-template <typename... ArgsT>
-constexpr bool SystemUsesFullRegistry(void (*)(ArgsT...)) {
-  return HasRegistryReference<ArgsT...>();
 }
 
 // Return false if the system writes to any component that it also reads. Single entity systems
@@ -1186,22 +870,11 @@ struct SystemParamFetchSingleFromRegistry<PartialRegistryRead<AccessT...>> {
       entt::registry& reg,
       entt::entity /*e*/) {
     static_assert(
-        ParamWildcardType<PartialRegistryRead<AccessT...>>::value == AccessWildcard::None,
-        "Per-entity sytems are not allowed to use WildCardRead nor WildcardWrite");
+        !IsAny<WildcardRead, AccessT...>::value && !IsAny<WildcardWrite, AccessT...>::value,
+        "Per-entity systems are not allowed to use WildcardRead nor WildcardWrite");
     return PartialRegistryRead<AccessT...>(reg);
   }
 };
-
-template <typename... AccessT>
-struct SystemParamFetchGlobal<PartialRegistryRead<AccessT...>> {
-  static inline PartialRegistryRead<AccessT...> Get(entt::registry& reg) {
-    return PartialRegistryRead<AccessT...>(reg);
-  }
-};
-
-template <typename... AccessT>
-struct ParamGetType<PartialRegistryRead<AccessT...>>
-    : std::integral_constant<SystemParamType, SystemParamType::RegistryPartialRead> {};
 
 template <typename... AccessT>
 struct ParamDependencies<PartialRegistryRead<AccessT...>>
@@ -1212,16 +885,6 @@ template <typename... AccessT>
 struct ParamViewIncludeDependencies<PartialRegistryRead<AccessT...>> : entt::type_list<> {};
 template <typename... AccessT>
 struct ParamViewExcludeDependencies<PartialRegistryRead<AccessT...>> : entt::type_list<> {};
-
-template <typename... AccessT>
-struct ParamWildcardType<PartialRegistryRead<AccessT...>>
-    : std::conditional_t<
-          IsAny<WildcardWrite, AccessT...>::value,
-          std::integral_constant<AccessWildcard, AccessWildcard::Write>,
-          std::conditional_t<
-              IsAny<WildcardRead, AccessT...>::value,
-              std::integral_constant<AccessWildcard, AccessWildcard::Read>,
-              std::integral_constant<AccessWildcard, AccessWildcard::None>>> {};
 
 template <typename... AccessT>
 struct SystemParamFetchSingleFromRegistry<PartialRegistryWrite<AccessT...>> {
@@ -1236,17 +899,6 @@ struct SystemParamFetchSingleFromRegistry<PartialRegistryWrite<AccessT...>> {
 };
 
 template <typename... AccessT>
-struct SystemParamFetchGlobal<PartialRegistryWrite<AccessT...>> {
-  static inline PartialRegistryWrite<AccessT...> Get(entt::registry& reg) {
-    return PartialRegistryWrite<AccessT...>(reg);
-  }
-};
-
-template <typename... AccessT>
-struct ParamGetType<PartialRegistryWrite<AccessT...>>
-    : std::integral_constant<SystemParamType, SystemParamType::RegistryPartialWrite> {};
-
-template <typename... AccessT>
 struct ParamDependencies<PartialRegistryWrite<AccessT...>>
     : entt::type_list_diff<
           entt::type_list<AccessT...>,
@@ -1255,16 +907,6 @@ template <typename... AccessT>
 struct ParamViewIncludeDependencies<PartialRegistryWrite<AccessT...>> : entt::type_list<> {};
 template <typename... AccessT>
 struct ParamViewExcludeDependencies<PartialRegistryWrite<AccessT...>> : entt::type_list<> {};
-
-template <typename... AccessT>
-struct ParamWildcardType<PartialRegistryWrite<AccessT...>>
-    : std::conditional_t<
-          IsAny<WildcardWrite, AccessT...>::value,
-          std::integral_constant<AccessWildcard, AccessWildcard::Write>,
-          std::conditional_t<
-              IsAny<WildcardRead, AccessT...>::value,
-              std::integral_constant<AccessWildcard, AccessWildcard::Read>,
-              std::integral_constant<AccessWildcard, AccessWildcard::None>>> {};
 
 /**************************************************************************
     System parameters and fetching for ENTT views
@@ -1282,20 +924,6 @@ struct SystemParamFetchSingleFromRegistry<
   }
 };
 
-template <typename... AccessT, typename... ExcludeT>
-struct SystemParamFetchGlobal<
-    entt::basic_view<entt::entity, entt::get_t<AccessT...>, entt::exclude_t<ExcludeT...>>> {
-  static inline entt::
-      basic_view<entt::entity, entt::get_t<AccessT...>, entt::exclude_t<ExcludeT...>>
-      Get(entt::registry& reg) {
-    return reg.view<AccessT...>(entt::exclude_t<ExcludeT...>{});
-  }
-};
-
-template <typename... IncludeT, typename... ExcludeT>
-struct ParamGetType<ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>>
-    : std::integral_constant<SystemParamType, SystemParamType::View> {};
-
 template <typename... IncludeT, typename... ExcludeT>
 struct ParamDependencies<ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>>
     : entt::type_list<IncludeT..., std::add_const_t<ExcludeT>...> {};
@@ -1305,12 +933,6 @@ struct ParamViewIncludeDependencies<ViewEx<Included<IncludeT...>, Excluded<Exclu
 template <typename... IncludeT, typename... ExcludeT>
 struct ParamViewExcludeDependencies<ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>>
     : entt::type_list<> {};
-
-// Converts the parameters of a system into a list of types
-template <typename... ArgsT>
-constexpr entt::type_list<ArgsT...> SystemToTypeList(void (* /*system*/)(ArgsT...)) {
-  return entt::type_list<ArgsT...>();
-}
 
 // Meta function for extracting types from a type list to be used
 // as the inclusion parameters for a view of entities to iterate over in
@@ -1585,19 +1207,6 @@ struct InvokerImpl {
     return NonEmptyView<decltype(GetViewFromSystem(system, reg))>::Get(reg);
   }
 
-  // Invokes the system as a global system
-  template <typename... LookupT>
-  inline void InvokeGlobal(
-      void (*system)(typename InvokerUnwrap<ExternalT>::result..., LookupT...),
-      entt::registry& reg) const {
-    // Lookup system parameters from the registry
-    auto lookupParams = std::tuple<LookupT...>(SystemParamFetchGlobal<LookupT>::Get(reg)...);
-
-    // Call the system with both the external parameters passed in during initialization and the
-    // lookup parameters from the registry.
-    std::apply(system, std::tuple_cat(_externalParams, lookupParams));
-  }
-
   // Invokes the system as a single-entity system using a view
   template <typename ViewT, typename... LookupT>
   MOCHI_FORCE_INLINE void InvokeOnEntityInView(
@@ -1737,12 +1346,6 @@ MOCHI_FORCE_INLINE bool TryScheduleInvokeOnEntity(
   return false;
 }
 
-template <typename SystemT, typename... ExternalT>
-inline void InvokeGlobal(SystemT system, entt::registry& reg, ExternalT... extParams) {
-  auto invoker = InvokerImpl<entt::type_list<>, ExternalT...>(extParams...);
-  invoker.InvokeGlobal(system, reg);
-}
-
 template <typename... Policies, typename SystemT, typename... ExternalT>
 inline void InvokeForEachGlobal(SystemT system, entt::registry& reg, ExternalT... extParams) {
   auto invoker = ForEachInvokerImpl<entt::type_list<Policies...>, ExternalT...>{extParams...};
@@ -1864,39 +1467,6 @@ MOCHI_FORCE_INLINE void ParallelInvokeForEach(
     ScheduleInvokeForEach<Policies...>(sem, debugLabel, system, reg, entitySet, extParams...);
     sem.Wait();
   }
-}
-
-/**************************************************************************************************
-  Creating System Objects
-*/
-
-template <typename SystemT, typename... ExternalT>
-inline System
-CreatePerEntitySystem(SystemT system, std::string const& name, ExternalT... extParams) {
-  auto invoker = ForEachInvokerImpl<entt::type_list<>, ExternalT...>(extParams...);
-  return System{
-      [system, invoker = std::move(invoker)](entt::registry& reg) {
-        invoker.InvokeForEachEntityInView(system, reg);
-      },
-      [system, name]() {
-        auto info = GetSystemInfo(system);
-        info.name = name;
-        return info;
-      }};
-}
-
-template <typename SystemT, typename... ExternalT>
-inline System CreateSystem(SystemT system, std::string const& name, ExternalT... extParams) {
-  auto invoker = InvokerImpl<entt::type_list<>, ExternalT...>(extParams...);
-  return System{
-      [system, invoker = std::move(invoker)](entt::registry& reg) {
-        invoker.InvokeGlobal(system, reg);
-      },
-      [system, name]() {
-        auto info = GetSystemInfo(system);
-        info.name = name;
-        return info;
-      }};
 }
 
 } // namespace mochi::ecs

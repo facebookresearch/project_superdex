@@ -27,13 +27,9 @@ MOCHI_WARNING_IGNORE_MSVC(4307); // warning C4307: '*': integral constant overfl
 #include <entt/entity/view.hpp>
 MOCHI_WARNING_POP();
 
-#include <cstddef>
 #include <functional>
-#include <string>
 #include <string_view>
 #include <type_traits>
-#include <unordered_set>
-#include <vector>
 
 namespace mochi::ecs {
 
@@ -75,9 +71,9 @@ using View = entt::basic_view<entt::entity, entt::get_t<T...>, entt::exclude_t<>
 template <typename RequiredT, typename ExcludedT>
 using ViewEx = entt::basic_view<entt::entity, RequiredT, ExcludedT>;
 
-// Used to read/write a global context variable in the registry. If the type T is specified as
-// const, then the access mode is read, otherwise it is write. A CtxGlobal object can be treated as
-// a pointer to the underlying data.
+// Used to read a global context variable in the registry. Systems must request it as
+// CtxGlobal<T const>: a non-const T is rejected, since multiple entities could write to the same
+// object. A CtxGlobal object can be treated as a pointer to the underlying data.
 template <typename T>
 struct CtxGlobal {
   T const& value;
@@ -100,12 +96,13 @@ struct OptionalCtxGlobal {
   }
 };
 
-// If you need a PartialRegistry that can read any type of component, then add a parameter of type
-// PartialRegistry<WildcardRead> to your system.
+// Access tokens for a PartialRegistry constructed directly from a registry. Invokers don't fetch
+// wildcard registries for system parameters, but a caller can pass one as an external parameter.
+// PartialRegistry<WildcardRead> can read any type of component.
 struct WildcardRead {};
 
-// If you need a PartialRegistry that can read or write (but not emplace/destroy) any type of
-// component, then add a parameter of type PartialRegistry<WildcardWrite> to your system.
+// PartialRegistry<WildcardWrite> can also write, emplace and remove any type of component, destroy
+// entities and set context variables.
 struct WildcardWrite {};
 
 /**************************************************************************************************
@@ -226,16 +223,6 @@ inline bool TryScheduleInvokeOnEntity(
     entt::entity e,
     ExternalT... extParams);
 
-/*
-Invokes a global system on a given registry.
-
-Usage:
-   Same as with single system. References and pointers are automatically treated
-   as CtxGlobals.
-*/
-template <typename SystemT, typename... ExternalT>
-void InvokeGlobal(SystemT system, entt::registry& reg, ExternalT... extParams);
-
 // Invoke the system for each matching entity in the global registry
 template <typename... Policies, typename SystemT, typename... ExternalT>
 void InvokeForEachGlobal(SystemT system, entt::registry& reg, ExternalT... extParams);
@@ -334,91 +321,6 @@ struct AllowFullRegistryAccess {};
 struct AllowReadWriteSameComponent {};
 
 } // namespace policy
-
-/**************************************************************************************************
-  ECS System Metadata
-*/
-
-enum class AccessWildcard { None = 0, Read = 1, Write = 2 };
-enum class AccessMode { NotApplicable = 0, Read = 1, Write = 2 };
-
-enum class SystemParamType {
-  Unknown,
-  ComponentRead,
-  ComponentWrite,
-  ComponentReadOptional,
-  ComponentWriteOptional,
-  GlobalCtxRead,
-  GlobalCtxReadOptional,
-  GlobalCtxWrite,
-  GlobalCtxWriteOptional,
-  RegistryPartialRead,
-  RegistryPartialWrite,
-  RegistryFullRead,
-  RegistryFullWrite,
-  TagOptional,
-  Required,
-  Excluded,
-  View,
-  EntityId
-};
-
-struct SystemDependency {
-  // The type id of this dependency
-  entt::type_info type = entt::type_id<void>();
-  // The type of dependency (i.e., read/write)
-  AccessMode mode = AccessMode::NotApplicable;
-
-  template <typename T>
-  static SystemDependency Write();
-
-  template <typename T>
-  static SystemDependency Read();
-};
-
-// Meta-data for each parameter of a system
-struct SystemParamInfo {
-  // The dependencies that this parameter incurs
-  std::vector<SystemDependency> dependencies;
-  // The type of this parameter
-  SystemParamType paramType = SystemParamType::Unknown;
-  // Whether this parameter incurs a wildcard
-  AccessWildcard wildcard = AccessWildcard::None;
-
-  bool IsOptional() const;
-  bool IsComponent() const;
-  bool IsGlobal() const;
-  bool IsWildcard() const;
-};
-
-// Supports unordered containers of entt::type_info
-struct TypeInfoHasher {
-  std::size_t operator()(entt::type_info const& type) const {
-    return type.hash();
-  }
-};
-
-struct SystemInfo {
-  // All of the parameters of a system in order
-  std::vector<SystemParamInfo> parameters;
-
-  // All of the types that a system reads from
-  std::unordered_set<entt::type_info, TypeInfoHasher> reads;
-  // All of the types that a system writes to
-  std::unordered_set<entt::type_info, TypeInfoHasher> writes;
-  // Whether or not this system has a read/write wildcard
-  // If so, then reads and writes will be empty
-  AccessWildcard wildcard = AccessWildcard::None;
-
-  // The name of the system
-  std::string name;
-
-  // Removes all duplicate entries from this access info
-  // And builds reads and writes
-  void Build();
-
-  static SystemInfo FromParamInfos(std::vector<SystemParamInfo>&& parameters);
-};
 
 } // namespace mochi::ecs
 
