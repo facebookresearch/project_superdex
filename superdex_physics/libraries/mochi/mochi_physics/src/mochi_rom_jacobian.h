@@ -28,8 +28,6 @@
 namespace mochi::rom {
 struct CRomJacobianTypes {
   using DenseT = RowMatrix<real>;
-  using DenseViewT = RowMatrixView<real>;
-  using DenseViewConstT = RowMatrixView<real const>;
 };
 
 // Used to store the Jacobian of a ROM at the current iteration location

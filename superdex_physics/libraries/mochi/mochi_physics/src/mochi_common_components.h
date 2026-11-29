@@ -495,11 +495,6 @@ struct VectorComponent {
     value = other.value;
   }
 
-  template <typename OtherMetadata>
-  void CopyTo(VectorComponent<Scalar, OtherMetadata>& other) const {
-    other.value = value;
-  }
-
   void Resize(int numDof) {
     value.Reset(numDof);
     value.SetZero();
@@ -559,14 +554,8 @@ template <
 struct CDenseMatrixComponent : public NoCopy {
   static constexpr MatrixSemantics kSemantics = MetadataType::kSemantics;
 
-  static constexpr bool kIsDisplacement = kSemantics == MatrixSemantics::DisplacementVector;
-  static constexpr bool kIsTangentOrCotangent = kSemantics == MatrixSemantics::TangentSpaceVector ||
-      kSemantics == MatrixSemantics::CotangentSpaceVector;
   static constexpr bool kIsReducedDisplacement =
       kSemantics == MatrixSemantics::ReducedCoordinatesVector;
-  static constexpr bool kIsReducedTangentOrCotangent =
-      kSemantics == MatrixSemantics::ReducedCotangentSpaceVector ||
-      kSemantics == MatrixSemantics::ReducedTangentSpaceVector;
 
   using MatrixType = Matrix<
       Scalar,
@@ -593,11 +582,6 @@ struct CDenseMatrixComponent : public NoCopy {
         kSemantics == OtherMetadata::kSemantics,
         "Copying one vector component to another requires them to have the same semantics!");
     value = other.value;
-  }
-
-  template <typename OtherMetadata>
-  void CopyTo(CDenseMatrixComponent<Scalar, OtherMetadata>& other) const {
-    other.CopyFrom(*this);
   }
 
   void ApplyTranslation(ColumnVectorView<real const> translation) {

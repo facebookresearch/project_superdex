@@ -441,10 +441,6 @@ ShapeHandle ContextImpl::CreateTetMeshShape(
   MOCHI_ERROR_IF((v).size() % (stride) != 0, error, descriptionStringLiteral); \
   MOCHI_ERROR_RETURN(error, {});
 
-#define MOCHI_ARRAY_CHECK_LENGTH(v, length, error, descriptionStringLiteral) \
-  MOCHI_ERROR_IF((v).size() != (length), error, descriptionStringLiteral);   \
-  MOCHI_ERROR_RETURN(error, {});
-
 static std::unordered_map<std::string, RomData>
 MakeRomData(int numCoords, std::string const& name, Span<real const> basisIn, Error& error) {
   MOCHI_ERROR_RETURN(error, {});

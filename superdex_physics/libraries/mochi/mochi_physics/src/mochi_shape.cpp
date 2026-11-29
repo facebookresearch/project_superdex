@@ -278,11 +278,6 @@ ModelData TriangularMeshShape::GetModelData(Error& error) const {
   return GetModelDataImpl(*this, error);
 }
 
-template <typename SpanT>
-static bool IsSizeValid(SpanT const& span, int size) {
-  return span.empty() || isize(span) == size;
-}
-
 static std::optional<DynamicArray<DynamicString>>
 FillWithNoDuplicates(int size, std::string_view prefix, Span<DynamicString const> names) {
   // If the names are empty, just fill them as prefix_0, prefix_1, ...

@@ -3504,30 +3504,6 @@ void articulated::compound::UpdateVSym(
   }
 }
 
-template <typename ContainerT, size_t... DIMS>
-static void DecodeDatasetToContainers(
-    std::string_view name,
-    GroupReader* reader,
-    void (*writeData)(NdArray<real, DIMS...> const&, ContainerT&),
-    Allocator* tempAllocator,
-    Span<ContainerT> outAllContainers,
-    Error& error) {
-  MOCHI_ERROR_RETURN(error);
-  auto dims = reader->GetDataSetDimensions(name, error);
-  MOCHI_ERROR_RETURN(error);
-  auto count = isize(outAllContainers);
-  MOCHI_ERROR_IF(dims[0] != count, error, "Dataset size mismatch");
-  MOCHI_ERROR_IF(
-      dims[1] != sizeof(NdArray<real, DIMS...>) / sizeof(real), error, "Dataset size mismatch");
-  MOCHI_ERROR_RETURN(error);
-  DynamicArray<NdArray<real, DIMS...>> data(count, tempAllocator);
-  reader->ReadDataSet(name, Flatten(MakeSpan(data)), error);
-  MOCHI_ERROR_RETURN(error);
-  for (int i = 0; i < count; ++i) {
-    writeData(data[i], outAllContainers[i]);
-  }
-}
-
 void articulated::compound::ProjectDerivedStateGradient(
     ecs::Included<TagArticulatedActor>,
     CArticulatedJacobian const& jacobian,

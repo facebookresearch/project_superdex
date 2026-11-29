@@ -303,12 +303,6 @@ class CControllerTarget : public ControllerTarget, public NoCopy {
     static_cast<ControllerTarget&>(*this) = other;
   }
 
-  // Swap the target state with another time step's target.
-  template <TimeStep kOther>
-  void SwapWith(CControllerTarget<kOther>& other) {
-    std::swap(static_cast<ControllerTarget&>(*this), static_cast<ControllerTarget&>(other));
-  }
-
   MOCHI_TEMPLATE_BEGIN(mochi::CControllerTarget, kStep);
   MOCHI_ATTRIBUTE(CaptureState);
   MOCHI_BASE_CLASS(ControllerTarget);
