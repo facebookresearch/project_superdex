@@ -1032,38 +1032,6 @@ struct VDistanceSignParams {
     VDistanceSignParams& sign,
     Vec4r* outPar = nullptr);
 
-/*************************************************************************************************
-  Closest point computation for geometric primitives
-*/
-
-/**
- * Computes the closest point on the Sphere.
- */
-[[nodiscard]] MOCHI_FORCE_INLINE Real3 ClosestPtPointShape(Real3 const& p, Plane const& plane);
-[[nodiscard]] MOCHI_FORCE_INLINE Vec4r VClosestPtPointShape(Vec4r p, Plane const& plane);
-
-/**
- * Computes the closest point on the Aabb.
- */
-[[nodiscard]] MOCHI_FORCE_INLINE Real3
-ClosestPtPointShape(Real3 const& p, Aabb const& aabb, Real3* outPar = nullptr);
-[[nodiscard]] MOCHI_FORCE_INLINE Vec4r
-VClosestPtPointShape(Vec4r p, Aabb const& aabb, Vec4r* outPar = nullptr);
-
-/**
- * Computes the closest point on the Obb.
- */
-[[nodiscard]] MOCHI_FORCE_INLINE Real3
-ClosestPtPointShape(Real3 const& p, Obb const& oobb, Real3* outPar = nullptr);
-[[nodiscard]] MOCHI_FORCE_INLINE Vec4r
-VClosestPtPointShape(Vec4r p, Obb const& oobb, Vec4r* outPar = nullptr);
-
-/**
- * Computes the closest point on the Sphere.
- */
-[[nodiscard]] MOCHI_FORCE_INLINE Real3 ClosestPtPointShape(Real3 const& p, Sphere const& sphere);
-[[nodiscard]] MOCHI_FORCE_INLINE Vec4r VClosestPtPointShape(Vec4r p, Sphere const& sphere);
-
 } // namespace mochi
 
 #include "geometry_utils_inl.h"

@@ -555,40 +555,6 @@ void HessianContract(
       sink);
 }
 
-void HessianDoubleContract(
-    Span<ArticulatedDofInfo const> dofInfo,
-    Span<Real3 const> jointAxes,
-    Span<int const> parents,
-    Span<ArticulatedRestTransform const> restTransforms,
-    TransformRT const& worldFromRoot,
-    Span<TransformRT const> jointTransforms,
-    Span<TransformRT const> linkTransforms,
-    Span<real const> inContractedVector,
-    RowMatrixView<real const> jacobian,
-    Span<real const> reducedVector,
-    ColumnVectorView<real> outHessianDoubleContracted) {
-  MOCHI_ASSERT_VERBOSE(
-      outHessianDoubleContracted.Rows() == jacobian.Cols(),
-      "outHessianDoubleContracted must have size |DOF|");
-  MOCHI_ASSERT_VERBOSE(
-      isize(reducedVector) == jacobian.Cols(), "reducedVector must have size |DOF|");
-  MOCHI_ASSERT_VERBOSE(
-      !SpansOverlap(reducedVector, outHessianDoubleContracted.GetConstSpan()),
-      "reducedVector and outHessianDoubleContracted must not overlap");
-  HessianVectorSink sink{reducedVector, outHessianDoubleContracted};
-  HessianContractImpl(
-      dofInfo,
-      jointAxes,
-      parents,
-      restTransforms,
-      worldFromRoot,
-      jointTransforms,
-      linkTransforms,
-      inContractedVector,
-      jacobian,
-      sink);
-}
-
 void JacobianDerivativeDoubleContract(
     Span<ArticulatedDofInfo const> dofInfo,
     Span<Real3 const> jointAxes,

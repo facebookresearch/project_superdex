@@ -26,7 +26,6 @@
 #include <algorithm>
 #include <numeric>
 #include <set>
-#include <type_traits>
 #include <utility>
 
 namespace mochi::test {
@@ -328,68 +327,6 @@ auto ToNdArray(
     }
   }
   return result;
-}
-
-// Given two SparseMatrix, return the maximum value of: abs(matA(r, c) - matB(r, c))
-// They do not need to have the same sparsity pattern.
-template <
-    typename ScalarA,
-    typename CRIdxA,
-    typename PtrA,
-    template <typename, typename...> typename StorageA,
-    typename ScalarB,
-    typename CRIdxB,
-    typename PtrB,
-    template <typename, typename...> typename StorageB>
-auto MaxAbsDifference(
-    SparseMatrix<ScalarA, CRIdxA, PtrA, StorageA> const& matA,
-    SparseMatrix<ScalarB, CRIdxB, PtrB, StorageB> const& matB) {
-  MOCHI_PROFILE_SCOPE();
-  MOCHI_ASSERT((matA.Rows() == matB.Rows()) && (matA.Cols() == matB.Cols()), "Size mismatch");
-  auto const numRows = matA.Rows();
-  if ((matA.Pointers() == matB.Pointers()) && (matA.Indices() == matB.Indices())) {
-    // These matrices have the same sparsity.
-    return MaxAbsDifference(matA.Values(), matB.Values());
-  } else {
-    // Compare them row-by-row
-    using NonConstScalar = std::remove_const_t<ScalarA>;
-    using NonConstCRIdxA = std::remove_const_t<CRIdxA>;
-    auto maxDiff = NonConstScalar(0);
-    for (NonConstCRIdxA r = 0; r < numRows; ++r) {
-      auto indicesA = matA.Indices(r);
-      auto indicesB = matB.Indices(r);
-      auto valuesA = matA.Values(r);
-      auto valuesB = matB.Values(r);
-      int ai = 0;
-      int bi = 0;
-      while ((ai < isize(indicesA)) || (bi < isize(indicesB))) {
-        if (ai == isize(indicesA)) {
-          // All remaining values of matA on this row are zero
-          maxDiff = Max(maxDiff, MaxAbs<ScalarB, PtrB>(valuesB.subspan(bi)));
-          bi = isize(indicesB); // done
-        } else if (bi == isize(indicesB)) {
-          // All remaining values of matB on this row are zero
-          maxDiff = Max(maxDiff, MaxAbs<ScalarA, PtrA>(valuesA.subspan(ai)));
-          ai = isize(indicesA); // done
-        } else if (indicesA[ai] < indicesB[bi]) {
-          // matB(r, indicesA[ai]) is zero
-          maxDiff = Max(maxDiff, Abs(valuesA[ai]));
-          ++ai;
-        } else if (indicesA[ai] > indicesB[bi]) {
-          // matA(r, indicesB[bi]) is zero
-          maxDiff = Max(maxDiff, Abs(valuesB[bi]));
-          ++bi;
-        } else {
-          // indicesA[ai] == indices[bi], which means this column index is in the sparsity pattern
-          // of both matrices.
-          maxDiff = Max(maxDiff, Abs(valuesA[ai] - valuesB[bi]));
-          ++ai;
-          ++bi;
-        }
-      }
-    }
-    return maxDiff;
-  }
 }
 
 /**

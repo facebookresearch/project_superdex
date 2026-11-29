@@ -223,10 +223,6 @@ template <typename T, typename SZ>
 template <int kStride>
 [[nodiscard]] real MaxPackedVector3Norm(Span<real const> values);
 
-// Given two Span of equal length, return the max value of abs(a[i] - b[i]) for all i.
-template <typename T, typename SZ>
-[[nodiscard]] T MaxAbsDifference(Span<T const, SZ> a, Span<T const, SZ> b);
-
 // Return the sum of a[i] (aka horizontal sum).
 template <typename T, typename SZ>
 [[nodiscard]] T HSum(Span<T, SZ> a);

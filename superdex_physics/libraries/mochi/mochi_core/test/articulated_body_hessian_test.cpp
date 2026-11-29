@@ -157,25 +157,6 @@ struct ArticulatedBodyBundle {
     return result;
   }
 
-  void AddHessianDoubleContract(
-      Span<real const> contractedVector,
-      RowMatrixView<real const> jacobian,
-      Span<real const> reducedVector,
-      ColumnVectorView<real> out) const {
-    HessianDoubleContract(
-        dofInfo,
-        jointAxes,
-        parents,
-        restTransforms,
-        worldFromRoot,
-        jointTransforms,
-        linkTransforms,
-        contractedVector,
-        jacobian,
-        reducedVector,
-        out);
-  }
-
   void AddJacobianDerivativeDoubleContract(
       Span<real const> contractedVector,
       RowMatrixView<real const> jacobian,
@@ -545,40 +526,6 @@ TEST(ArticulatedBody, Hessian_Contract) {
     for (int j = 0; j < bundle.props.reducedDofsDim; j++) {
       EXPECT_NEAR_TOL(hessianContractedBF(i, j), hessianContracted(i, j), tol);
     }
-  }
-}
-
-TEST(ArticulatedBody, Hessian_DoubleContract) {
-  ArticulatedBodyBundle bundle;
-  CreateComplexBody(bundle);
-
-  RowMatrix<real> jacobian = bundle.ComputeJacobian();
-  ArticulatedHessian hessian = bundle.ComputeHessian(jacobian);
-
-  ColumnVector<real> contractedVector = bundle.RandomColumnVector(bundle.props.fullDofsDim);
-  ColumnVector<real> reducedVector = bundle.RandomColumnVector(bundle.props.reducedDofsDim);
-  ColumnVector<real> expected = bundle.RandomColumnVector(bundle.props.reducedDofsDim);
-  ColumnVector<real> seed = expected.Duplicate();
-  ColumnVector<real> result = seed.Duplicate();
-
-  for (int d = 0; d < bundle.props.fullDofsDim; ++d) {
-    for (int i = 0; i < bundle.props.reducedDofsDim; ++i) {
-      for (int j = 0; j < bundle.props.reducedDofsDim; ++j) {
-        expected[j] += contractedVector[d] * hessian[j](d, i) * reducedVector[i];
-      }
-    }
-  }
-
-  bundle.AddHessianDoubleContract(contractedVector, jacobian, reducedVector, result);
-
-  RowMatrix<real> hessianContracted = bundle.ContractHessian(contractedVector, jacobian);
-  ColumnVector<real> fromMatrix = hessianContracted.Transpose() * reducedVector;
-
-  real const bruteForceTolerance = sizeof(real) == sizeof(float) ? 1e-1_r : 1e-3_r;
-  real const sameKernelTolerance = sizeof(real) == sizeof(float) ? 1e-5_r : 1e-12_r;
-  for (int i = 0; i < bundle.props.reducedDofsDim; ++i) {
-    EXPECT_NEAR_TOL(expected[i], result[i], bruteForceTolerance);
-    EXPECT_NEAR_RTOL(result[i] - seed[i], fromMatrix[i], sameKernelTolerance);
   }
 }
 

@@ -152,100 +152,24 @@ TEST(BlockRowView, Values) {
     EXPECT_EQ(real(11), b2(2, 2));
   }
   //
+  {
+    // Views of fewer blocks than the leading dimension holds, possibly from an offset
+    BlockRowView<real, nRow> const empty(values.data(), nCol, 0);
+    EXPECT_EQ(0, empty.Underlying().Cols());
+    BlockRowView<real, nRow> const last2(values.data() + nRow, nCol, 2);
+    EXPECT_EQ(2 * nRow, last2.Underlying().Cols());
+    EXPECT_EQ(&R(0, nRow), last2.Data());
+    for (int i = 0; i < nRow; ++i) {
+      for (int j = 0; j < 2 * nRow; ++j) {
+        EXPECT_EQ(real(i + j + nRow + 1), last2(i, j));
+      }
+    }
+  }
+  //
   R.SetZero();
   //
   for (int i = 0; i < nRow * nCol; ++i) {
     EXPECT_EQ(real(0), values[i]);
-  }
-}
-
-TEST(BlockRowView, FirstBlocks) {
-  constexpr int nRow = 3;
-  int nCol = 9; // nCol must be a multiple of nrow
-  std::vector<real> values(nRow * nCol);
-  for (int i = 0; i < nRow; ++i) {
-    for (int j = 0; j < nCol; ++j) {
-      values[j + i * nCol] = real(i + j + 1);
-    }
-  }
-  BlockRowView<real, nRow> R(values.data(), nCol, nCol / nRow);
-  //
-  {
-    auto R0 = R.FirstBlocks(0);
-    EXPECT_EQ(0, R0.Underlying().Cols());
-  }
-  //
-  {
-    auto R1 = R.FirstBlocks(1);
-    EXPECT_EQ(3, R1.Underlying().Cols());
-    EXPECT_EQ(&R(0, 0), &R1(0, 0)); // Check FirstBlocks creates a view
-    EXPECT_EQ(&R1(0, 0), R1.Data());
-    EXPECT_EQ(&R1(0, 0), R1.data());
-    for (int i = 0; i < nRow; ++i) {
-      for (int j = 0; j < nRow; ++j) {
-        EXPECT_EQ(real(i + j + 1), R1(i, j));
-      }
-    }
-  }
-  //
-  {
-    auto R2 = R.FirstBlocks(2);
-    EXPECT_EQ(6, R2.Underlying().Cols());
-    for (int i = 0; i < nRow; ++i) {
-      for (int j = 0; j < 2 * nRow; ++j) {
-        EXPECT_EQ(real(i + j + 1), R2(i, j));
-      }
-    }
-  }
-  //
-  {
-    auto R3 = R.FirstBlocks(3);
-    EXPECT_EQ(9, R3.Underlying().Cols());
-  }
-}
-
-TEST(BlockRowView, LastBlocks) {
-  constexpr int nRow = 3;
-  int nCol = 9; // nCol must be a multiple of nrow
-  std::vector<real> values(nRow * nCol);
-  for (int i = 0; i < nRow; ++i) {
-    for (int j = 0; j < nCol; ++j) {
-      values[j + i * nCol] = real(i + j + 1);
-    }
-  }
-  BlockRowView<real, nRow> R(values.data(), nCol, nCol / nRow);
-  //
-  {
-    auto R0 = R.LastBlocks(0);
-    EXPECT_EQ(0, R0.Underlying().Cols());
-  }
-  //
-  {
-    auto R1 = R.LastBlocks(1);
-    EXPECT_EQ(3, R1.Underlying().Cols());
-    EXPECT_EQ(&R(0, 6), &R1(0, 0)); // Check LastBlocks creates a view
-    EXPECT_EQ(&R1(0, 0), R1.Data());
-    EXPECT_EQ(&R1(0, 0), R1.data());
-    for (int i = 0; i < nRow; ++i) {
-      for (int j = 0; j < nRow; ++j) {
-        EXPECT_EQ(real(i + j + 7), R1(i, j));
-      }
-    }
-  }
-  //
-  {
-    auto R2 = R.LastBlocks(2);
-    EXPECT_EQ(6, R2.Underlying().Cols());
-    for (int i = 0; i < nRow; ++i) {
-      for (int j = 0; j < 2 * nRow; ++j) {
-        EXPECT_EQ(real(i + j + 4), R2(i, j));
-      }
-    }
-  }
-  //
-  {
-    auto R3 = R.LastBlocks(3);
-    EXPECT_EQ(9, R3.Underlying().Cols());
   }
 }
 

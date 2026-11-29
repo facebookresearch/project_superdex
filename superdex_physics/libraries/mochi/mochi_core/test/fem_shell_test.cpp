@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-#include <mochi_core/element_operations/element_operation_utils.h>
 #include <mochi_core/element_operations/fem_shell.h>
 #include <mochi_core/linear_algebra/matrix.h>
 #include <mochi_core/linear_algebra/matrix_operations.h>

@@ -238,9 +238,4 @@ void AppendColValueIndexCache(
     Span<int const> newColIndices,
     DynamicArray<int>& valueIndicesCache);
 
-// Build a SparseMatrix which is a copy of the original, except that all zeros have been pruned from
-// the sparsity pattern. If (blockSize > 1) then we will only blocks if all values within the block
-// are zero.
-SparseMatrix<real> DuplicateAndPrune(SparseMatrixView<real const> mat, int blockSize);
-
 } // namespace mochi

@@ -17,7 +17,6 @@
 #pragma once
 
 #include <mochi_core/element_operations/batched_element_utils.h>
-#include <mochi_core/element_operations/element_operation_utils.h>
 #include <mochi_core/mochi_platform.h>
 #include <mochi_core/utils/batch_types.h>
 #include <mochi_core/utils/decomposition_utils.h>

@@ -51,31 +51,6 @@
 
 using namespace mochi;
 
-template <typename Scalar>
-static void TestTranspose() {
-  struct Sizes {
-    int rows, cols;
-  };
-  Sizes combinations[] = {{16, 12}, {256, 256}, {256, 317}, {256, 320}, {260, 512}, {260, 1133}};
-  for (auto size : combinations) {
-    Matrix<Scalar> A(size.rows, size.cols);
-    A.SetRandom(676);
-    Matrix<Scalar> A_transpose = Matrix<Scalar>::Zero(size.cols, size.rows);
-    A_transpose = A.Transpose();
-    CudaMatrix<Scalar> Ac(size.rows, size.cols);
-    CudaMatrix<Scalar> Atc(size.cols, size.rows);
-    Ac = A;
-    // Atc = A_transpose;
-    CudaTranspose(
-        CudaMatrixView<Scalar, krylov::kDynamic, krylov::kDynamic>{Atc},
-        CudaMatrixView<Scalar const, krylov::kDynamic, krylov::kDynamic>{Ac});
-    A_transpose = Atc;
-    A_transpose -= A.Transpose();
-    Scalar error = A_transpose.Norm();
-    EXPECT_TRUE(error == Scalar{0});
-  }
-}
-
 namespace mochi {
 
 template <typename Scalar>
@@ -557,6 +532,16 @@ TEST(CudaAlgebra, DenseTransfer) {
   CudaMatrix<real> Id(Iref);
   Matrix<real> Ih(Id);
   EXPECT_TRUE(test::IsNear(Ih, Iref, std::numeric_limits<real>::epsilon() * 2));
+
+  // Dynamic views of the rectangular device matrix
+  auto expectViewOfId = [&Id](auto const& view) {
+    EXPECT_EQ(Id.Data(), view.Data());
+    EXPECT_EQ(Id.Rows(), view.Rows());
+    EXPECT_EQ(Id.Cols(), view.Cols());
+    EXPECT_EQ(Id.LeadDim(), view.LeadDim());
+  };
+  expectViewOfId(CudaMatrixView<real, krylov::kDynamic, krylov::kDynamic>{Id});
+  expectViewOfId(CudaMatrixView<real const, krylov::kDynamic, krylov::kDynamic>{Id});
 }
 
 TEST(CudaAlgebra, DenseZero) {
@@ -657,10 +642,6 @@ TEST(CudaAlgebra, NormSqr) {
       EXPECT_NEAR_RTOL(A.NormSqr(), Ag.NormSqr(), 2 * std::numeric_limits<real>::epsilon());
     }
   }
-}
-
-TEST(CudaAlgebra, CudaTranspose) {
-  TestTranspose<float>();
 }
 
 TEST(CudaAlgebra, StridedMatrixDevice) {

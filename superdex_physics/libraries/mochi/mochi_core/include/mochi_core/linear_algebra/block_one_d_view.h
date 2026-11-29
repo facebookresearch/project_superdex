@@ -170,48 +170,6 @@ struct BlockOneDView {
   }
 
   /**
-   * @brief Extract the first i blocks as a new view.
-   * @param i Number of blocks to extract from the beginning
-   * @return BlockOneDView containing the first i blocks
-   */
-  [[nodiscard]] MOCHI_FORCE_INLINE BlockOneDView FirstBlocks(CRIdx i) {
-    MOCHI_ASSERT_VERBOSE((i >= 0) && (i <= numBlocks), "Index out of range");
-    return {mat.Data(), mat.LeadDim(), i};
-  }
-
-  /**
-   * @brief Extract the first i blocks as a new const view.
-   * @param i Number of blocks to extract from the beginning
-   * @return Const BlockOneDView containing the first i blocks
-   */
-  [[nodiscard]] MOCHI_FORCE_INLINE BlockOneDView<Scalar const, kBlockSize, kDir, CRIdx> FirstBlocks(
-      CRIdx i) const {
-    MOCHI_ASSERT_VERBOSE((i >= 0) && (i <= numBlocks), "Index out of range");
-    return {mat.Data(), mat.LeadDim(), i};
-  }
-
-  /**
-   * @brief Extract the last i blocks as a new view.
-   * @param i Number of blocks to extract from the end
-   * @return BlockOneDView containing the last i blocks
-   */
-  [[nodiscard]] MOCHI_FORCE_INLINE BlockOneDView LastBlocks(CRIdx i) {
-    MOCHI_ASSERT_VERBOSE((i >= 0) && (i <= numBlocks), "Index out of range");
-    return {mat.Data() + (numBlocks - i) * kBlockSize, mat.LeadDim(), i};
-  }
-
-  /**
-   * @brief Extract the last i blocks as a new const view.
-   * @param i Number of blocks to extract from the end
-   * @return Const BlockOneDView containing the last i blocks
-   */
-  [[nodiscard]] MOCHI_FORCE_INLINE BlockOneDView<Scalar const, kBlockSize, kDir, CRIdx> LastBlocks(
-      CRIdx i) const {
-    MOCHI_ASSERT_VERBOSE((i >= 0) && (i <= numBlocks), "Index out of range");
-    return {mat.Data() + (numBlocks - i) * kBlockSize, mat.LeadDim(), i};
-  }
-
-  /**
    * @brief Returns a view of the i-th row in the underlying matrix.
    * @param i Row index
    * @return View of the specified row

@@ -780,38 +780,6 @@ TEST(ArrayUtils, MaxPackedVector3Norm) {
   TestMaxPackedVector3Norm<5>();
 }
 
-TEST(ArrayUtils, MaxAbsDifference) {
-  for (int sz : {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 31, 32, 33}) {
-    std::vector<real> vecA(sz);
-    std::vector<real> vecB(sz);
-    for (int i = 0; i < sz; ++i) {
-      vecA[i] = vecB[i] = static_cast<real>(i); // arbitrary values
-    }
-    auto spanA = MakeConstSpan(vecA);
-    auto spanB = MakeConstSpan(vecB);
-    EXPECT_EQ(0_r, MaxAbsDifference(spanA, spanB));
-    EXPECT_EQ(0_r, MaxAbsDifference(spanB, spanA));
-    for (int i = 0; i < sz; ++i) {
-      for (int j = 0; j < sz; ++j) {
-        if (i != j) {
-          // Introduce a small difference at index i
-          vecA[i] -= 0.1_r;
-          EXPECT_NEAR_EQ(0.1_r, MaxAbsDifference(spanA, spanB));
-          EXPECT_NEAR_EQ(0.1_r, MaxAbsDifference(spanB, spanA));
-          // Introduce a larger difference at index j
-          vecA[j] += 0.2_r;
-          EXPECT_NEAR_EQ(0.2_r, MaxAbsDifference(spanA, spanB));
-          EXPECT_NEAR_EQ(0.2_r, MaxAbsDifference(spanB, spanA));
-          // Revert
-          vecA[i] = vecB[i];
-          vecA[j] = vecB[j];
-          EXPECT_EQ(0_r, MaxAbsDifference(spanA, spanB));
-        }
-      }
-    }
-  }
-}
-
 TEST(ArrayUtils, HSum) {
   ColumnVector<real> values(256);
   values.SetRandom(123, -1_r, 1_r);

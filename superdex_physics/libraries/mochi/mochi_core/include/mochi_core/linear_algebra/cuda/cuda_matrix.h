@@ -66,7 +66,4 @@ using CudaVectorView = Matrix<
     krylov::Ownership::CudaView,
     krylov::kAutomaticLeadDim>;
 
-template <typename Scalar>
-void CudaTranspose(CudaMatrixView<Scalar> out, CudaMatrixView<Scalar const> in);
-
 } // namespace mochi

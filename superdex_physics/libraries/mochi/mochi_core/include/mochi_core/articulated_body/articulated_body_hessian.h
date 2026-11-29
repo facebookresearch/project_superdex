@@ -83,35 +83,15 @@ void HessianContract(
     RowMatrixView<real const> jacobian,
     RowMatrixView<real> outHessianContracted);
 
-// Double-contract the transported articulated Hessian defined above, with
+// Double-contract the derivative of the ordinary world-space Jacobian, with
 // lambda = inContractedVector and v = reducedVector:
-//
-//   out[j] += sum_d sum_i lambda[d] H_flat(d,i,j) v[i]
-//           = lambda^T H_flat[:,:,j] v.
-//
-// As with HessianContract, this result retains the derivatives of T_out and T_in.
-// outHessianDoubleContracted must not overlap reducedVector or jacobian.
-void HessianDoubleContract(
-    Span<ArticulatedDofInfo const> dofInfo,
-    Span<Real3 const> jointAxes,
-    Span<int const> parents,
-    Span<ArticulatedRestTransform const> restTransforms,
-    TransformRT const& worldFromRoot,
-    Span<TransformRT const> jointTransforms,
-    Span<TransformRT const> linkTransforms,
-    Span<real const> inContractedVector,
-    RowMatrixView<real const> jacobian,
-    Span<real const> reducedVector,
-    ColumnVectorView<real> outHessianDoubleContracted);
-
-// Double-contract the derivative of the ordinary world-space Jacobian:
 //
 //   out[j] += lambda^T (D_j J_world) v
 //           = lambda^T H_flat[:,:,j] v
 //             - lambda^T T_out'[j] J_world v
 //             - lambda^T J_world T_in'[j] v.
 //
-// Unlike HessianDoubleContract, this removes both Lie transport derivatives.
+// Unlike HessianContract, this removes both Lie transport derivatives.
 // The implementation folds these input- and output-transport corrections into the articulated
 // reverse traversal rather than materializing either correction matrix. Use this operation when
 // differentiating a world-space quantity such as J_world(q) v.

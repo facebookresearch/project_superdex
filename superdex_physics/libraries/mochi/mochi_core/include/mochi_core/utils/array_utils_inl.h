@@ -577,30 +577,6 @@ inline real MaxPackedVector3Norm(Span<real const> values) {
 }
 
 template <typename T, typename SZ>
-inline T MaxAbsDifference(Span<T const, SZ> a, Span<T const, SZ> b) {
-  MOCHI_ASSERT(a.size() == b.size());
-  auto const len = a.size();
-  auto i = SZ(0);
-  auto maxDiff = T(0);
-  // Start with SIMD blocks, if supported
-  using VecT = Simd<std::remove_const_t<T>>;
-  if constexpr (VecT::kIsSupported) {
-    VecT vMaxDiff = {};
-    for (; i + VecT::kSize <= len; i += VecT::kSize) {
-      auto va = Load<VecT>(&a[i]);
-      auto vb = Load<VecT>(&b[i]);
-      vMaxDiff = Max(vMaxDiff, Abs(va - vb));
-    }
-    maxDiff = HMax(vMaxDiff);
-  }
-  // Then compare any remaining items
-  for (; i < len; ++i) {
-    maxDiff = Max(maxDiff, Abs(a[i] - b[i]));
-  }
-  return maxDiff;
-}
-
-template <typename T, typename SZ>
 T HSum(Span<T, SZ> a) {
   auto hsum = T{};
   auto i = SZ(0);
