@@ -84,5 +84,8 @@
   "devDependencies": {
     "cross-env": "^10.1.0",
     "yarn-audit-fix": "^9.3.10"
+  },
+  "resolutions": {
+    "tinypool": "2.1.2"
   }
 }
