@@ -454,7 +454,9 @@ AnalyticalEigendecompSym3x3Impl(VSymMatrix3x3r const& mat, Vec4r& eigvalues, VMa
     eigvalues = Vec4r{sym[order[0]], sym[order[1]], sym[order[2]]};
     if (eigvecs != nullptr) {
       VMatrix3x3r const axes = VEye<3>();
-      *eigvecs = {axes[order[0]], axes[order[1]], Cross3(axes[order[0]], axes[order[1]])};
+      (*eigvecs)[0] = axes[order[0]];
+      (*eigvecs)[1] = axes[order[1]];
+      (*eigvecs)[2] = Cross3(axes[order[0]], axes[order[1]]);
     }
     return;
   }
