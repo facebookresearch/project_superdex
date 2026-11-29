@@ -22,7 +22,7 @@
 
 #include <mochi_core/contact/contact_samples_bsh.h>
 #include <mochi_core/rom/dynamic_sample_mesh_bsh_manager.h>
-#include <mochi_core/rom/rom_hyper_reduction.h>
+#include <mochi_core/rom/rom_hyper_reduction_params.h>
 #include <mochi_core/utils/no_copy.h>
 
 #include <utility>

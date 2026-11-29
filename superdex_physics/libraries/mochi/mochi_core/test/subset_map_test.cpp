@@ -107,6 +107,12 @@ TEST(SubsetMap, Union) {
   EXPECT_EQ(result[2], 2);
   EXPECT_EQ(result[3], 3);
   EXPECT_EQ(result[4], 4);
+
+  EXPECT_EQ(
+      result.GetStorage(),
+      SubsetMap::FromUnsortedList(std::vector{4, 0, 3, 1, 2, 3, 0}, N).GetStorage());
+  EXPECT_TRUE(result.Contains(4));
+  EXPECT_FALSE(result.Contains(5));
 }
 
 TEST(SubsetMap, Complement) {

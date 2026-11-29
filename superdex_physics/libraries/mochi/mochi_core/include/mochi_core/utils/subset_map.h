@@ -151,9 +151,6 @@ class SubsetMap {
   SubsetMap Intersection(SubsetMap const& A) const;
   SubsetMap Complement() const;
 
-  // Selects every Nth element in the subset
-  SubsetMap EveryNth(int N) const;
-
   // Create an empty subset from this subset
   SubsetMap EmptySubset() const {
     return {std::vector<int>{}, GetFullSetSize()};
@@ -170,13 +167,6 @@ void Extract(Span<object_t const> input, Span<object_t> output, Span<index_t con
   for (int i = 0; i < output.size(); ++i) {
     output[i] = input[indices[i]];
   }
-}
-
-template <typename object_t, typename index_t>
-std::vector<object_t> Extract(Span<object_t const> input, Span<index_t const> indices) {
-  std::vector<object_t> result(indices.size());
-  Extract(input, MakeSpan(result), indices);
-  return result;
 }
 
 /*

@@ -20,13 +20,12 @@
 #include <mochi_core/element_operations/fem_traction.h>
 #include <mochi_core/elements/tetrahedral/finite_element.h>
 #include <mochi_core/elements/tetrahedral/finite_element_trace.h>
+#include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/materials/batched_materials.h>
 #include <mochi_core/materials/material_params.h>
-#include <mochi_core/rom/rom_hyper_reduction.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/local_to_global_map.h>
 #include <mochi_core/utils/rand_utils.h>
-#include <mochi_core/utils/subset_map.h>
 #include <mochi_physics/mochi_physics.h>
 #include <mochi_physics/src/mochi_discretization_components.h>
 

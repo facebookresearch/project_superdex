@@ -29,18 +29,6 @@ namespace mochi::rom::hyper {
 constexpr int kAllElements = 1;
 constexpr int kNoElements = -1;
 
-// this struct defines the basic parameters that define
-// a sample mesh when subsampling the boundary and internal elements
-struct BoundaryAndInternalElementsSubsamplingParameters {
-  int stepSizeForBoundaryElementsSelection = kAllElements;
-  int stepSizeForInteriorElementsSelection = kAllElements;
-
-  MOCHI_STRUCT_BEGIN(mochi::rom::hyper::BoundaryAndInternalElementsSubsamplingParameters)
-  MOCHI_FIELD(stepSizeForBoundaryElementsSelection)
-  MOCHI_FIELD(stepSizeForInteriorElementsSelection)
-  MOCHI_STRUCT_END()
-};
-
 enum SdfLowerBoundAnchorSelection {
   // Use only the sample at the current node to evaluate the lower bound
   Self,

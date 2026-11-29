@@ -21,7 +21,6 @@
 #include "mochi_contact_filter.h"
 #include "mochi_island.h"
 
-#include <mochi_core/rom/rom_hyper_reduction.h>
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/container_utils.h>
 #include <mochi_core/utils/dskinning.h>

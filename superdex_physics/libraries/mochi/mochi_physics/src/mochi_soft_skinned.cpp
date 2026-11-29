@@ -26,8 +26,8 @@
 #include "mochi_soft_init.h"
 #include "mochi_soft_rom_components.h"
 
+#include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/memory/filo_allocator.h>
-#include <mochi_core/rom/rom_hyper_reduction.h>
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/container_utils.h>
 #include <mochi_core/utils/dskinning.h>

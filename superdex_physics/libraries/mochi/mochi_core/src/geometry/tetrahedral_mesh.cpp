@@ -233,17 +233,9 @@ TriangularMesh CreateBoundaryMesh(TetrahedralMesh const& mesh) {
 */
 TetrahedralMesh::TetrahedralMesh(
     Span<Real3 const> const& coordinatesIn,
-    Span<Int4 const> const& connectivityIn,
-    std::vector<BoundaryFaceInfo>* boundaryFaces,
-    std::vector<Int3>* boundaryFacesConnectivity)
+    Span<Int4 const> const& connectivityIn)
     : SimplicialMesh(coordinatesIn, Flatten(connectivityIn), kNodesPerElement) {
   MOCHI_PROFILE_SCOPE();
-
-  // ensure the optional args are either both usable or both nullptr
-  // because it would not make sense to pass only one of them
-  MOCHI_ASSERT(
-      (boundaryFaces && boundaryFacesConnectivity) ||
-      (!boundaryFaces && !boundaryFacesConnectivity));
 
   Span<Int4 const> connectivity = GetElementConnectivity();
   size_t const numElements = connectivity.size();
@@ -267,24 +259,8 @@ TetrahedralMesh::TetrahedralMesh(
   ComputeTotalMeasureAndBarycenter();
 
   // handle boundaries (faces and edges)
-  if (!boundaryFaces && !boundaryFacesConnectivity) {
-    _boundaryFacesConnectivity = FindBoundaryFaces(
-        _coordinates, connectivity, _elementBarycenters, _numFaces, _boundaryFaces);
-  } else {
-    /*a single else is sufficient here because the assert at the beginning of the method
-    guarantees this else can only be the case when they are both valid pointers because of the */
-    _boundaryFaces = *boundaryFaces;
-    _boundaryFacesConnectivity = *boundaryFacesConnectivity;
-
-    /*
-        PHIL: This was previously
-        _numFaces = impl::CountUniqueFaces(connectivity);
-
-        However, hyper-reduction tetrahedral meshes might mean that not all possible faces on the
-        boundary are actually in the mesh, if that is the case we shouldn't count them.
-    */
-    _numFaces = isize(_boundaryFacesConnectivity);
-  }
+  _boundaryFacesConnectivity =
+      FindBoundaryFaces(_coordinates, connectivity, _elementBarycenters, _numFaces, _boundaryFaces);
   FindAllBoundaryInformation();
 
   _boundaryMesh = std::make_shared<TriangularMesh>(_coordinates, _boundaryFacesConnectivity);

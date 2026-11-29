@@ -46,15 +46,7 @@ class TetrahedralMesh final : public SimplicialMesh {
   };
 
   // Construct a TetrahedralMesh and copy the data.
-  // The two optional args are useful when the boundary faces are known :
-  // this is needed for example when building a tet mesh
-  // with disjoint elements and we already know which elements are
-  // the "physical" boundary ones.
-  TetrahedralMesh(
-      Span<Real3 const> const& coordinates,
-      Span<Int4 const> const& connectivity,
-      std::vector<BoundaryFaceInfo>* boundaryFaces = nullptr,
-      std::vector<Int3>* boundaryFacesConnectivity = nullptr);
+  TetrahedralMesh(Span<Real3 const> const& coordinates, Span<Int4 const> const& connectivity);
 
   // Helper for unit test that synthesis the pair of inputs
   TetrahedralMesh(std::pair<std::vector<Real3>, std::vector<Int4>> const& pair)
@@ -63,9 +55,9 @@ class TetrahedralMesh final : public SimplicialMesh {
   // Get the node indices for each element
   Span<Int4 const> GetElementConnectivity() const;
 
-  // Get the volume-mesh node indices of the boundary faces. Unless the faces were given to the
-  // constructor, they are all the faces that belong to exactly one tetrahedral element, ordered by
-  // element, then by local face, and wound outward, with their nodes in TetFaces::kIndices order.
+  // Get the volume-mesh node indices of the boundary faces: all the faces that belong to exactly
+  // one tetrahedral element, ordered by element, then by local face, and wound outward, with their
+  // nodes in TetFaces::kIndices order.
   Span<Int3 const> GetBoundaryFacesConnectivity() const;
 
   // Returns the number of boundary faces

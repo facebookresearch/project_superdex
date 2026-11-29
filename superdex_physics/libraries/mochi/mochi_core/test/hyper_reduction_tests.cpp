@@ -18,7 +18,6 @@
 #include <mochi_core/elements/tetrahedral/finite_element.h>
 #include <mochi_core/elements/tetrahedral/finite_element_trace.h>
 #include <mochi_core/geometry/tetrahedral_mesh.h>
-#include <mochi_core/rom/rom_hyper_reduction.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/rand_utils.h>
@@ -26,18 +25,14 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <iterator>
 #include <numeric>
 #include <random>
-#include <string>
 #include <vector>
 
 using namespace mochi;
 
 // Utilities to create finite element discretizations
 using LowVolEleT = tetrahedral::Pk3DElement<1, 1>;
-
-using HighVolEleT = tetrahedral::Pk3DElement<1, 4>;
 
 using BoundaryEleT = tetrahedral::Pk3DElementTrace<tetrahedral::Pk3DElement<1, 1>, 6>;
 
@@ -74,19 +69,6 @@ std::vector<ElementT> MakeBoundaryElements(
   return elements;
 }
 
-template <typename ElementT>
-std::vector<ElementT> ModifyQuadratureWeights(
-    std::vector<ElementT> elements,
-    Span<real const> weights) {
-  MOCHI_ASSERT(weights.size() == elements.size());
-
-  for (int i = 0; i < elements.size(); ++i) {
-    elements[i].quadWeights *= weights[i];
-  }
-
-  return elements;
-}
-
 // Batched objective-only op integrating the constant 1 over each element (i.e. its measure),
 // accumulating per batch lane into the batched energy. Drives the FEM assembler.
 template <typename ElementT>
@@ -108,208 +90,6 @@ auto MakeOneBatchedObjOp(Span<ElementT const> elements) {
     }
     return true;
   };
-}
-
-/*
-    Tests that integrating a constant on a sample mesh gives the same result
-    as integrating the constant on a full mesh.
-*/
-static void TestSubsamplingWeightConsistency(std::string const& meshSrc) {
-  auto tetMeshSrc = test::GetAssetPath(meshSrc);
-  auto mesh = LoadTetrahedralMesh(tetMeshSrc, ErrorAssert{});
-
-  // Create sample mesh
-  rom::hyper::BoundaryAndInternalElementsSubsamplingParameters params;
-  params.stepSizeForBoundaryElementsSelection = 41;
-  params.stepSizeForInteriorElementsSelection = 15;
-  auto sampleMeshData = rom::hyper::CreateSampleMeshAndWeights(*mesh, params, ErrorAssert{});
-
-  // Create finite elements
-  auto volLowFull = MakeElements<LowVolEleT>(*mesh);
-  auto volLowSample = ModifyQuadratureWeights(
-      MakeElements<LowVolEleT>(*sampleMeshData.mesh), sampleMeshData.weighting.volumeElements);
-  auto volHighFull = MakeElements<HighVolEleT>(*mesh);
-  auto volHighSample = ModifyQuadratureWeights(
-      MakeElements<HighVolEleT>(*sampleMeshData.mesh), sampleMeshData.weighting.volumeElements);
-  auto boundaryFull = MakeBoundaryElements<BoundaryEleT, LowVolEleT>(*mesh, volLowFull);
-  auto boundarySample = ModifyQuadratureWeights(
-      MakeBoundaryElements<BoundaryEleT, LowVolEleT>(*sampleMeshData.mesh, volLowSample),
-      sampleMeshData.weighting.boundaryFaceElements);
-
-  // Create batched element operations for integrating the constant one
-  auto batchedObjOps = std::vector<ElOpFnType<Q1ShapeElement, 3, kBatchSize>>{
-      MakeOneBatchedObjOp<LowVolEleT>(volLowFull),
-      MakeOneBatchedObjOp<LowVolEleT>(volLowSample),
-      MakeOneBatchedObjOp<HighVolEleT>(volHighFull),
-      MakeOneBatchedObjOp<HighVolEleT>(volHighSample),
-      MakeOneBatchedObjOp<BoundaryEleT>(boundaryFull),
-      MakeOneBatchedObjOp<BoundaryEleT>(boundarySample)};
-
-  // Create the appropriate assemblers for each element operation
-  Local2GlobalMap l2gFull;
-  l2gFull.InitializeFromMesh(mesh.get(), 3);
-  Local2GlobalMap l2gSample;
-  l2gSample.InitializeFromMesh(sampleMeshData.mesh.get(), 3);
-
-  // Create a task scheduler and bind it to this thread
-  TaskScheduler scheduler;
-
-  auto zerosFull = ColumnVector<real>::Zero(mesh->GetNumNodes() * 3);
-  auto zerosSample = ColumnVector<real>::Zero(sampleMeshData.mesh->GetNumNodes() * 3);
-
-  // Everything else needed to do assembly
-  struct LocalAssemblyParams {
-    Local2GlobalMap const& l2g;
-    ColumnVectorView<real const> input;
-    NodalBasedStructure const& nbs;
-    AssemblyActiveSubset activeSubset = {};
-
-    LocalAssemblyParams(
-        Local2GlobalMap const& l2gIn,
-        ColumnVector<real> const& input,
-        NodalBasedStructure const& nbsIn)
-        : l2g(l2gIn), input(input), nbs(nbsIn) {}
-
-    LocalAssemblyParams(
-        Local2GlobalMap const& l2gIn,
-        ColumnVector<real> const& input,
-        NodalBasedStructure const& nbsIn,
-        AssemblyActiveSubset activeSubsetIn)
-        : l2g(l2gIn), input(input), nbs(nbsIn), activeSubset(activeSubsetIn) {}
-  };
-
-  NodalBasedStructure nbsFull(mesh->GetElementConnectivity());
-  NodalBasedStructure nbsSample(sampleMeshData.mesh->GetElementConnectivity());
-
-  // Build boundary-face L2G and NBS for full mesh
-  BoundaryAssemblyData bdDataFull(
-      MakeConstSpan(boundaryFull), mesh->GetElementConnectivity(), nbsFull.GetNToN(), 3);
-
-  // Build boundary-face L2G and NBS for sample mesh
-  BoundaryAssemblyData bdDataSample(
-      MakeConstSpan(boundarySample),
-      sampleMeshData.mesh->GetElementConnectivity(),
-      nbsSample.GetNToN(),
-      3);
-
-  // Build shuffled boundary face indices for testing order-independence and subset filtering
-  auto rng = RandomGenerator(42);
-  std::vector<int> bdFaceIndicesFull(boundaryFull.size());
-  std::iota(bdFaceIndicesFull.begin(), bdFaceIndicesFull.end(), 0);
-  std::shuffle(bdFaceIndicesFull.begin(), bdFaceIndicesFull.end(), rng);
-  DynamicArray<bool> isBdFaceActiveFull(boundaryFull.size(), true);
-
-  std::vector<int> bdFaceIndicesSample(boundarySample.size());
-  std::iota(bdFaceIndicesSample.begin(), bdFaceIndicesSample.end(), 0);
-  std::shuffle(bdFaceIndicesSample.begin(), bdFaceIndicesSample.end(), rng);
-  DynamicArray<bool> isBdFaceActiveSample(boundarySample.size(), true);
-
-  // Mirrors the terms vector
-  auto paramsPerFunc = std::vector<LocalAssemblyParams>{
-      {l2gFull, zerosFull, nbsFull},
-      {l2gSample, zerosSample, nbsSample},
-      {l2gFull, zerosFull, nbsFull},
-      {l2gSample, zerosSample, nbsSample},
-      {bdDataFull.l2g,
-       zerosFull,
-       bdDataFull.nbs,
-       AssemblyActiveSubset{bdFaceIndicesFull, isBdFaceActiveFull}},
-      {bdDataSample.l2g,
-       zerosSample,
-       bdDataSample.nbs,
-       AssemblyActiveSubset{bdFaceIndicesSample, isBdFaceActiveSample}}};
-
-  // Actually do the integration
-  AssemblyParams assemblyParams{.assemObj = true, .assemRes = false, .assemDRes = false};
-
-  std::vector<real> integrationResults;
-  std::transform(
-      batchedObjOps.begin(),
-      batchedObjOps.end(),
-      paramsPerFunc.begin(),
-      std::back_inserter(integrationResults),
-      [&](ElOpFnType<Q1ShapeElement, 3, kBatchSize> const& op,
-          LocalAssemblyParams localParams) -> real {
-        double result = 0.0;
-
-        AssembleObjResDRes<Q1ShapeElement, 3, kBatchSize>(
-            localParams.l2g,
-            localParams.nbs,
-            op,
-            localParams.input,
-            AssemblyResults<real>{
-                .outObj = &result, .outRes = {}, .outDRes = {}, .params = assemblyParams},
-            localParams.activeSubset);
-
-        return static_cast<real>(result);
-      });
-
-  EXPECT_TRUE(NearEqualRel(integrationResults[0], integrationResults[1], 1E-4_r));
-  EXPECT_TRUE(NearEqualRel(integrationResults[2], integrationResults[3], 1E-4_r));
-  EXPECT_TRUE(NearEqualRel(integrationResults[4], integrationResults[5], 1E-4_r));
-}
-
-/*
-    Tests that integrating a constant on a sample mesh gives the same result
-    as integrating the constant on a full mesh.
-*/
-TEST(HyperReduction, SubsamplingWeightConsistency) {
-  std::vector<std::string> meshSrcs = {"sphere/icosphere_4subdiv.1.mochi.json"};
-  // These meshes are not shipped externally.
-#if MOCHI_INTERNAL
-  meshSrcs.emplace_back("duck/duck_fine_mesh.mochi.json");
-  meshSrcs.emplace_back("duck/duck_coarse_mesh.mochi.json");
-  meshSrcs.emplace_back("dragon/dragon_mesh.mochi.json");
-#endif
-
-  for (auto const& src : meshSrcs) {
-    TestSubsamplingWeightConsistency(src);
-  }
-}
-
-TEST(TetrahedralMesh, SampleMeshCorrectNumFaces) {
-  // A solid unit cube with one corner at (0,0,0)
-  //
-  //         6 ------- 7
-  //       / |       / |
-  //      /  |      /  |
-  //     2 ------- 3   |
-  //     |   4 ----|-- 5
-  //     |  /      |  /
-  //     | /       | /
-  //     0 ------- 1
-  //
-  std::vector<Real3> const coordinates = {
-      Real3{0.0_r, 0.0_r, 0.0_r}, // 0
-      Real3{1.0_r, 0.0_r, 0.0_r}, // 1
-      Real3{0.0_r, 1.0_r, 0.0_r}, // 2
-      Real3{1.0_r, 1.0_r, 0.0_r}, // 3
-      Real3{0.0_r, 0.0_r, 1.0_r}, // 4
-      Real3{1.0_r, 0.0_r, 1.0_r}, // 5
-      Real3{0.0_r, 1.0_r, 1.0_r}, // 6
-      Real3{1.0_r, 1.0_r, 1.0_r}, // 7
-  };
-  std::vector<Int4> const connectivity = {
-      Int4{2, 6, 3, 0}, // corner vert 2
-      Int4{7, 3, 6, 5}, // corner vert 7
-      Int4{1, 3, 5, 0}, // corner vert 1
-      Int4{4, 0, 5, 6}, // corner vert 4
-      Int4{6, 0, 3, 5}, // the one fully interior tetrahedron
-  };
-
-  TetrahedralMesh mesh(coordinates, connectivity);
-
-  // the tet mesh has 4 boundary elements and 1 interior
-  // pass 5,5 so that we sample only 1 boundary element and the only interior one
-
-  auto meshSubset = rom::hyper::SampleMeshSubset(
-      mesh, rom::hyper::BoundaryAndInternalElementsSubsamplingParameters{5, 5}, ErrorAssert{});
-  auto sampleMeshUnweighted =
-      rom::hyper::CreateUnweightedSampleMeshFromVolumeElements(mesh, meshSubset.sampleElements);
-  auto& sampleMesh = *sampleMeshUnweighted.mesh;
-
-  EXPECT_EQ(sampleMesh.GetNumNodes(), 5);
-  EXPECT_EQ(sampleMesh.GetNumFaces(), 3);
 }
 
 template <typename MeshType>

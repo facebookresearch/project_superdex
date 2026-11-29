@@ -64,15 +64,6 @@ SubsetMap SubsetMap::Complement() const {
   return {std::move(result), GetFullSetSize()};
 }
 
-SubsetMap SubsetMap::EveryNth(int N) const {
-  std::vector<int> result;
-  result.reserve(GetSubsetSize() / N + 1);
-  for (int i = 0; i < GetSubsetSize(); i += N) {
-    result.emplace_back(subset[i]);
-  }
-  return {std::move(result), GetFullSetSize()};
-}
-
 SubsetMap SubsetMap::Union(SubsetMap const& A) const {
   return ::Union(*this, A);
 }
