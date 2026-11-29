@@ -93,33 +93,6 @@ template <int N, typename T>
 void ArrayGetTriples(T const* src, Span<int const> const& indices, T* dst);
 
 /**
-  ArrayAddTriples
-
-  Args:
-    vec - The array of values to be modified
-    n - The number of values to modify
-    indices - The indices of the values to be modified (length == n)
-    values - The values to add with values in vec (length == n)
-
-  Requirements:
-    * n is a multiple of 3
-    * Every 3 indices are consecutive. E.g. {1, 2, 3, 12, 13, 14, 5, 6, 7}
-*/
-template <typename T>
-void ArrayAddTriples(T* vec, int n, int const* indices, T const* values);
-
-/**
-  ArrayAddTriplesN
-
-  Like ArrayAddTriples except the number of values & indices is known at compile time.
-
-  Performance for tetrahedral case (kNumValues == 12):
-    About 20% faster than ArrayAddTriples
-*/
-template <int N, typename T>
-void ArrayAddTriplesN(T* vec, Span<int const> const& indices, T const* values);
-
-/**
   Rotate a batch of 3D vectors, stored as one SIMD vector per coordinate, such that:
     result[j] = src[0] * rotT[0][j] + src[1] * rotT[1][j] + src[2] * rotT[2][j]
   where rotT is a TRANSPOSED rotation matrix broadcast by Broadcast3x3.

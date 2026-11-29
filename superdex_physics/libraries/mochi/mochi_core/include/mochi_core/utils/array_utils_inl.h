@@ -182,44 +182,6 @@ inline void ArrayGetTriples(T const* src, Span<int const> const& indices, T* dst
   }
 }
 
-template <typename T>
-inline void ArrayAddTriples(T* vec, int n, int const* indices, T const* values) {
-  MOCHI_ASSERT_VERBOSE((n % 3) == 0, "Requires a multiple of 3 indices and values");
-  using V = Simd<T, 4>;
-  for (int i = 0; i < n; i += 3, values += 3) {
-    MOCHI_ASSERT_VERBOSE(
-        indices[i + 1] == indices[i] + 1, "Requires consecutive indices in groups of 3");
-    MOCHI_ASSERT_VERBOSE(
-        indices[i + 2] == indices[i] + 2, "Requires consecutive indices in groups of 3");
-    int const ii = indices[i];
-    T* p = vec + ii;
-    V a = Load<3, V>(p);
-    V b = Load<3, V>(values);
-    Store<3>(p, a + b);
-  }
-}
-
-template <int N, typename T>
-inline void ArrayAddTriplesN(T* vec, Span<int const> const& indices, T const* values) {
-  if constexpr (N != krylov::kDynamic) {
-    static_assert(N >= 0, "Requires a non-negative number of values");
-    static_assert((N % 3) == 0, "Requires a multiple of 3 indices and values");
-    MOCHI_ASSERT_VERBOSE(isize(indices) >= N, "Not enough indices provided");
-    using V = Simd<T, 4>;
-    if constexpr (N == 12) {
-      // Special case for tetrahedral elements (4 verts per element, 3 values per vert)
-      Store<3>(vec + indices[0], Load<3, V>(vec + indices[0]) + Load<3, V>(&values[0]));
-      Store<3>(vec + indices[3], Load<3, V>(vec + indices[3]) + Load<3, V>(&values[3]));
-      Store<3>(vec + indices[6], Load<3, V>(vec + indices[6]) + Load<3, V>(&values[6]));
-      Store<3>(vec + indices[9], Load<3, V>(vec + indices[9]) + Load<3, V>(&values[9]));
-    } else {
-      ArrayAddTriples(vec, N, indices.data(), values);
-    }
-  } else {
-    ArrayAddTriples(vec, isize(indices), indices.data(), values);
-  }
-}
-
 namespace details {
 
 // Return x * c0 + y * c1 + z * c2. The compiler cannot contract an explicit MulAdd or a product
