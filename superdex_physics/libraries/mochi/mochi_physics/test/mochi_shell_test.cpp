@@ -1077,10 +1077,12 @@ TEST_P(MochiShellActorExternalForcesScene, ShellActorUniaxialEndLoad) {
   // constitutive model with zero Poisson's ratio, so it uses the tight tolerance. The 2D
   // membrane analogue of the rod's E·A is E · width · thickness. With zero Poisson's ratio, the
   // lateral strain vanishes, so strain stiffening with scale γ adds 3γμ·ε² = 1.5γ·E·thickness·ε² to
-  // the axial second Piola–Kirchhoff stress.
-  real const actualLength = kScale + tipElongation;
-  real const stretchRatio = actualLength / kScale;
-  real const glStrain = 0.5_r * (Sqr(stretchRatio) - 1_r);
+  // the axial second Piola–Kirchhoff stress. The Green–Lagrange strain ½(λ² − 1) is expanded in
+  // the engineering strain λ − 1 so that no term cancels, even where fast floating-point math (e.g.
+  // MSVC /fp:fast) distributes the products below.
+  real const engineeringStrain = tipElongation / kScale;
+  real const stretchRatio = 1_r + engineeringStrain;
+  real const glStrain = engineeringStrain * (1_r + 0.5_r * engineeringStrain);
   real constexpr kAxialStiffness = kYoungsModulus3d * kScale * kThickness;
   EXPECT_NEAR(
       kTipForce,
