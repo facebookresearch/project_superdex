@@ -12,14 +12,28 @@ the 1/9.81 scale, so the policy sees ±0.0051 on the unit gravity, where upstrea
 contact is critically damped.** The bots' and the ground plane's `contact` blocks set only friction (and the plane's
 smoothing), and no lab sets `contactDamping`, so every contact keeps Mochi's default normal damping of 0.
 
-**Solver (FID-4 census, descriptive): G1 runs the engine's Newton defaults, and 5.2% of its physics steps end at the
-4-iteration cap with a large residual.** Backward Euler, `newtonMaxIter` 4, an absolute residual tolerance of 1e-3 and
-a relative step tolerance of 1e-12, with 4 physics steps (200 Hz) per 50 Hz decision. A large residual is a residual
-norm of 10 or more, in the solver's units (Mochi's `residualNorm`). In the FID-4 census (64 episodes of the release
-policy on `g1_velocity_flat_mjlab_full_collision`, train variant, seed 1; build family: arvr platform010 opt, G1's
-registered instrument; an arvr-opt build gives the same share), 94.4% of physics steps stopped at the cap, 5.2% with a
-large residual (1.0-28.3% per episode, median 2.6%), and the largest residual was 420. All 64 episodes reached the time
-limit. Whether a higher Newton cap changes G1's results has not been tested.
+**Solver (FID-4 census, descriptive): G1 runs the engine's Newton defaults. On the training lab 5.2% of its physics
+steps end at the 4-iteration cap with a large residual; on the full-range eval lab, 16.0%.** Backward Euler,
+`newtonMaxIter` 4, an absolute residual tolerance of 1e-3 and a relative step tolerance of 1e-12 (in effect no step
+stop, so a step ends on the absolute tolerance or the cap), with 4 physics steps (200 Hz) per 50 Hz decision. A large
+residual is a residual norm of 10 or more, in the solver's units (Mochi's `residualNorm`). In the FID-4 census (64
+episodes of the release policy on `g1_velocity_flat_mjlab_full_collision`, train variant, seed 1; build family: arvr
+platform010 opt, G1's registered instrument; an arvr-opt build gives the same share), 94.4% of physics steps stopped at
+the cap, 5.2% with a large residual (1.0-28.3% per episode, median 2.6%), and the largest residual was 420. The same
+count elsewhere (same build, policy, 64 episodes and seed; SWE-135 coverage):
+- the training lab, `play`: 91.2% at the cap, 2.2% with a large residual, largest 462;
+- `_eval_full_range`, `eval`, its registered variant (the train variant gives identical rows): 97.7% and 16.0%
+  (2.2-55.8% per episode, median 11.3%), largest 1116;
+- `_clip_release`, `play`, its registered variant: 86.0% and 4.2%, largest 608 (its train variant gives 8.4%).
+
+Every episode of these four runs reached the time limit. Whether a higher Newton cap changes G1's results has not been
+tested.
+
+**Training stop mode: the release runs trained with `--stop global_budget` (default at the time; not run-to-run
+reproducible, SWE-134).** `g1_velocity_flat_mjlab_full_collision_{a1,s2,s3}` (12 ranks x 352 envs, ea712e6bc31a) pass
+no `--stop`, and on several PPO ranks the trainer then defaults to `global_budget`: each rank's share of a collection
+window depends on its speed, so a retrain at the same seed and revision is not the same experiment. The R3 verdicts
+stand as trained; re-validation retrains use `--stop quota`.
 
 **Variants are not upstream's play; every G1 number and clip names its variant.**
 - Upstream's play has no obs noise, no pushes and no curriculum, and keeps the startup DR.
