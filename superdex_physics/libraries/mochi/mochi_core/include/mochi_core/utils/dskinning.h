@@ -163,9 +163,6 @@ struct DSkinningTransform {
     MOCHI_ASSERT_VERBOSE(boneId >= 0 && boneId < GetBoneCount(), "Invalid bone index.");
     return preTransforms[boneId];
   }
-  Span<TransformRT const> GetPreTransforms() const {
-    return preTransforms;
-  }
 
   int GetNumVertices() const {
     return isize(perVertexBones);

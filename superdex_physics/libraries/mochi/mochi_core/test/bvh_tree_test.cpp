@@ -69,10 +69,6 @@ struct SphereCloudBvhObject : public BvhObject<Bv> {
     return bvs[index];
   }
 
-  real GetDistanceSqr(Real3 const& point, int index) const override {
-    return Max(Get0(VDistancePointShapeSqr(ToSimd(point), spheres[index])), 0.0_r);
-  }
-
   Vec4r VGetDistanceSqr(Vec4r point, int index) const override {
     return Max(VDistancePointShapeSqr(point, spheres[index]), SimdZero());
   }

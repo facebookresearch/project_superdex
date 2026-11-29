@@ -528,11 +528,6 @@ Bv TriangularMeshBvhObject<Bv>::GetBv(int index) const {
 }
 
 template <typename Bv>
-real TriangularMeshBvhObject<Bv>::GetDistanceSqr(Real3 const& point, int index) const {
-  return Get0(VGetDistanceSqr(ToSimd(point), index));
-}
-
-template <typename Bv>
 Vec4r TriangularMeshBvhObject<Bv>::VGetDistanceSqr(Vec4r point, int index) const {
   MOCHI_ASSERT_VERBOSE(index >= 0 && index < _mesh->GetNumFaces(), "Invalid face index");
 
@@ -590,11 +585,6 @@ Bv TetrahedralMeshBvhObject<Bv>::GetBv(int index) const {
 }
 
 template <typename Bv>
-real TetrahedralMeshBvhObject<Bv>::GetDistanceSqr(Real3 const& point, int index) const {
-  return Get0(VGetDistanceSqr(ToSimd(point), index));
-}
-
-template <typename Bv>
 Vec4r TetrahedralMeshBvhObject<Bv>::VGetDistanceSqr(Vec4r point, int index) const {
   MOCHI_ASSERT_VERBOSE(index >= 0 && index < _mesh->GetNumElements(), "Invalid element index");
 
@@ -615,11 +605,6 @@ Bv PointSetBvhObject<Bv>::GetBv(int index) const {
   Bv outBv;
   GetPointBv(_points[index], outBv);
   return outBv;
-}
-
-template <typename Bv>
-real PointSetBvhObject<Bv>::GetDistanceSqr(Real3 const& point, int index) const {
-  return Get0(VGetDistanceSqr(ToSimd(point), index));
 }
 
 template <typename Bv>

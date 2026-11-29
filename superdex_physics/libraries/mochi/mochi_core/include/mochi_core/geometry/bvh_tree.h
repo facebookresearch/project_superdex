@@ -69,7 +69,6 @@ struct BvhObject {
   /**
    * Retrieves the distance to the [index]-th element.
    */
-  virtual real GetDistanceSqr(Real3 const& point, int index) const = 0;
   virtual Vec4r VGetDistanceSqr(Vec4r point, int index) const = 0;
 };
 
@@ -316,7 +315,6 @@ class TriangularMeshBvhObject : public BvhObject<Bv> {
  public:
   int GetNumElements() const override;
   Bv GetBv(int index) const override;
-  real GetDistanceSqr(Real3 const& point, int index) const override;
   Vec4r VGetDistanceSqr(Vec4r point, int index) const override;
 
  private:
@@ -346,7 +344,6 @@ class TetrahedralMeshBvhObject : public BvhObject<Bv> {
  public:
   int GetNumElements() const override;
   Bv GetBv(int index) const override;
-  real GetDistanceSqr(Real3 const& point, int index) const override;
   Vec4r VGetDistanceSqr(Vec4r point, int index) const override;
 
  private:
@@ -372,7 +369,6 @@ class PointSetBvhObject : public BvhObject<Bv> {
     return isize(_points);
   }
   Bv GetBv(int index) const override;
-  real GetDistanceSqr(Real3 const& point, int index) const override;
   Vec4r VGetDistanceSqr(Vec4r point, int index) const override;
 
  private:

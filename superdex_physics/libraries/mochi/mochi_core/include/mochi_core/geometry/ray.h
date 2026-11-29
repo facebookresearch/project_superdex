@@ -81,7 +81,6 @@ struct TriangleSoup : public BvhObject<Aabb> {
 
   int GetNumElements() const override;
   Aabb GetBv(int index) const override;
-  real GetDistanceSqr(Real3 const& point, int index) const override;
   Vec4r VGetDistanceSqr(Vec4r point, int index) const override;
 
   MOCHI_FORCE_INLINE auto begin() {

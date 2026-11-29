@@ -52,19 +52,6 @@ template <typename StreamT>
 }
 
 /**
- * Stores the given Json object in the given stream.
- */
-template <typename StreamT>
-void SerializeJsonToStream(StreamT& outstream, picojson::value const& jsonVal, Error& error) {
-  MOCHI_ERROR_RETURN(error);
-  outstream << jsonVal.serialize();
-  if (!outstream.good()) {
-    MOCHI_LOG_WARNING("JSON serialization error");
-    MOCHI_ERROR_SET(error, "Failed to serialize JSON to stream.");
-  }
-}
-
-/**
  * Parses a Json object from the given string.
  */
 [[nodiscard]] inline picojson::value ParseJsonFromString(Span<char const> fileData, Error& error) {
@@ -103,16 +90,6 @@ template <class T>
     arr[i] = static_cast<T>(jsonArr[i].get<double>());
   }
   return arr;
-}
-
-/**
- * Stores the given array as a Json object.
- */
-template <class T>
-[[nodiscard]] picojson::array SerializeJsonScalarArray(std::vector<T> const& values, Error& error) {
-  MOCHI_ERROR_RETURN(error, {});
-  picojson::array array(values.begin(), values.end());
-  return array;
 }
 
 } // namespace mochi

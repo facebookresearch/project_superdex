@@ -682,15 +682,4 @@ inline void ChainRigidGradientDDeltaDOld(
   Store<RigidSize::kDRot>(inOutGrad.data() + RigidSize::kDTrans, rotGrad);
 }
 
-// Given two rotations rotNew and rotOld, relative rotation rotDelta = rotNew * rotOld^T, this
-// operation implements the chain rule df/drotOld = df/drotNew * drotNew/drotOld.
-inline void ChainRotationGradientDNewDOld(
-    Quaternion const& rotNew,
-    Quaternion const& rotOld,
-    Vec4r& inOutGrad) {
-  auto const rotDelta = rotNew * rotOld.GetConjugate();
-  auto jac = lie::DMultRotaRotRotbDRot(ToVMatrix3x3(rotDelta)); // rotNew = rotDelta * rotOld
-  inOutGrad = DotVecMat3x3(inOutGrad, jac);
-}
-
 } // namespace mochi

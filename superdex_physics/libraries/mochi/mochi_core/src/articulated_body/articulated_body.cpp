@@ -382,33 +382,6 @@ void ChainArticulatedGradientDDeltaDOld(
   }
 }
 
-void ChainArticulatedGradientDNewDOld(
-    Span<ArticulatedJointType const> jointTypes,
-    Span<ArticulatedDofInfo const> dofInfo,
-    Span<ArticulatedPoseInfo const> poseInfo,
-    ColumnVectorView<real const> qNew,
-    ColumnVectorView<real const> qOld,
-    ColumnVectorView<real> inOutGrad) {
-  MOCHI_ASSERT_VERBOSE(qNew.Rows() == GetReducedPoseSize(poseInfo), "Invalid pose size.");
-  MOCHI_ASSERT_VERBOSE(qOld.Rows() == qNew.Rows(), "Invalid pose size.");
-  MOCHI_ASSERT_VERBOSE(inOutGrad.Rows() == GetReducedDofsSize(dofInfo), "Invalid gradient size.");
-  // Nop translation and revolute dofs.
-  // Shift the rotation gradient of free and spherical joints
-  for (int joint = 0; joint < isize(jointTypes); ++joint) {
-    if (jointTypes[joint] != ArticulatedJointType::Free &&
-        jointTypes[joint] != ArticulatedJointType::Spherical) {
-      continue; // Nothing to do
-    }
-
-    // Fetch the rotations and the gradient to shift
-    Quaternion rotNew(Load<RigidSize::kRot, Vec4r>(&qNew[poseInfo[joint].GetRotOffset()]));
-    Quaternion rotOld(Load<RigidSize::kRot, Vec4r>(&qOld[poseInfo[joint].GetRotOffset()]));
-    Vec4r grad = Load<RigidSize::kDRot, Vec4r>(&inOutGrad[dofInfo[joint].GetRotOffset()]);
-    ChainRotationGradientDNewDOld(rotNew, rotOld, grad);
-    Store<RigidSize::kDRot>(&inOutGrad[dofInfo[joint].GetRotOffset()], grad);
-  }
-}
-
 void ConvertPoseToDofs(
     Span<ArticulatedJointType const> jointTypes,
     Span<ArticulatedDofInfo const> dofInfo,
@@ -562,43 +535,6 @@ void ReducedPoseDistance(
   }
 }
 
-void AddDeltaToReducedPose(
-    Span<ArticulatedJointType const> jointTypes,
-    Span<ArticulatedPoseInfo const> poseInfo,
-    ColumnVectorView<real const> pose,
-    ColumnVectorView<real const> delta,
-    ColumnVectorView<real> outPose) {
-  MOCHI_ASSERT_VERBOSE(outPose.Rows() == pose.Rows(), "Inconsistent sizes.");
-  MOCHI_ASSERT_VERBOSE(delta.Rows() == pose.Rows(), "Inconsistent sizes.");
-
-  for (int i = 0; i < isize(jointTypes); ++i) {
-    auto const& jp = poseInfo[i];
-    MOCHI_ASSERT_VERBOSE(jp.offset + jp.GetSize() <= pose.Rows(), "Inconsistent sizes.");
-    switch (jointTypes[i]) {
-      case ArticulatedJointType::Free: {
-        auto const posePos = Load<Vec4r>(&pose[jp.GetTransOffset()]);
-        auto const deltaPos = Load<Vec4r>(&delta[jp.GetTransOffset()]);
-        // Do not store Vec4r[3], to allow "outPose" to be the same container as one of the inputs.
-        Store<RigidSize::kTrans>(&outPose[jp.GetTransOffset()], posePos + deltaPos);
-        [[fallthrough]];
-      }
-      case ArticulatedJointType::Spherical: {
-        auto const poseRot = Quaternion(Load<RigidSize::kRot, Vec4r>(&pose[jp.GetRotOffset()]));
-        auto const deltaRot = Quaternion(Load<RigidSize::kRot, Vec4r>(&delta[jp.GetRotOffset()]));
-        Store<RigidSize::kRot>(&outPose[jp.GetRotOffset()], (deltaRot * poseRot).data);
-        break;
-      }
-      case ArticulatedJointType::Prismatic:
-      case ArticulatedJointType::Revolute: {
-        outPose(jp.offset) = pose(jp.offset) + delta(jp.offset);
-        break;
-      }
-      default:
-        AssertJointTypeCount<6>();
-    }
-  }
-}
-
 void AddLieDeltaToReducedPose(
     Span<ArticulatedJointType const> jointTypes,
     Span<ArticulatedDofInfo const> dofInfo,
@@ -661,50 +597,6 @@ static void ComputeRotationVectorDelta(
   auto qStart = Quaternion(Load<RigidSize::kRot, Vec4r>(&start[offsetIn]));
   auto qEnd = Quaternion(Load<RigidSize::kRot, Vec4r>(&end[offsetIn]));
   Store<RigidSize::kDRot>(&outDelta[offsetOut], (qEnd * qStart.GetConjugate()).VToRotationVector());
-}
-
-static void ComputeQuaternionDelta(
-    int offsetIn,
-    int offsetOut,
-    ColumnVectorView<real const> start,
-    ColumnVectorView<real const> end,
-    ColumnVectorView<real> outDelta) {
-  auto qStart = Quaternion(Load<RigidSize::kRot, Vec4r>(&start[offsetIn]));
-  auto qEnd = Quaternion(Load<RigidSize::kRot, Vec4r>(&end[offsetIn]));
-  Store<RigidSize::kRot>(&outDelta[offsetOut], (qEnd * qStart.GetConjugate()).data);
-}
-
-void ComputeDeltaReducedPose(
-    Span<ArticulatedJointType const> jointTypes,
-    Span<ArticulatedPoseInfo const> poseInfo,
-    ColumnVectorView<real const> start,
-    ColumnVectorView<real const> end,
-    ColumnVectorView<real> outDelta) {
-  MOCHI_ASSERT_VERBOSE(start.Rows() == GetReducedPoseSize(poseInfo), "Inconsistent sizes.");
-  MOCHI_ASSERT_VERBOSE(end.Rows() == start.Rows(), "Inconsistent sizes.");
-  MOCHI_ASSERT_VERBOSE(outDelta.Rows() == start.Rows(), "Inconsistent sizes.");
-
-  for (int i = 0; i < isize(jointTypes); ++i) {
-    auto const& jp = poseInfo[i];
-    MOCHI_ASSERT_VERBOSE(jp.offset + jp.GetSize() <= start.Rows(), "Inconsistent sizes.");
-    switch (jointTypes[i]) {
-      case ArticulatedJointType::Free: {
-        ComputeTranslationDelta(jp.GetTransOffset(), jp.GetTransOffset(), start, end, outDelta);
-        [[fallthrough]];
-      }
-      case ArticulatedJointType::Spherical: {
-        ComputeQuaternionDelta(jp.GetRotOffset(), jp.GetRotOffset(), start, end, outDelta);
-        break;
-      }
-      case ArticulatedJointType::Prismatic:
-      case ArticulatedJointType::Revolute: {
-        outDelta(jp.offset) = end(jp.offset) - start(jp.offset);
-        break;
-      }
-      default:
-        AssertJointTypeCount<6>();
-    }
-  }
 }
 
 void ComputeLieDeltaReducedPose(

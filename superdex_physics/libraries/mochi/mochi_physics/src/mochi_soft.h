@@ -48,7 +48,6 @@ struct CRomProjectionStrategy;
 namespace rom {
 struct CRomJacobian;
 } // namespace rom
-struct TractionWorkArgs;
 
 /**************************************************************************
   ECS Components for Soft Actors

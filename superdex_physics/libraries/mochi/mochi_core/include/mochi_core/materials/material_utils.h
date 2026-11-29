@@ -25,10 +25,8 @@
 #include <mochi_core/materials/st_venant_kirchhoff_params.h>
 #include <mochi_core/mochi_config.h>
 #include <mochi_core/utils/batch_types.h>
-#include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/matrix_utils.h>
 #include <mochi_core/utils/nd_array.h>
-#include <mochi_core/utils/vmatrix.h>
 
 namespace mochi::materials::utils {
 
@@ -86,82 +84,6 @@ MOCHI_FORCE_INLINE constexpr MaterialPsdStrategy ResolvePsdStrategy(T const& p) 
                                                                    : p.psdStrategy;
   } else {
     return MaterialPsdStrategy::None;
-  }
-}
-
-/**
- * @brief Assembles the 9x9 Hessian (aka tangent) from its eigenvalues, the SVD of the deformation
- * gradient, and the eigendecomposition of the so-called scaling mode matrix.
- *
- * @details The Hessian is computed as sum_{i=1 to 9} lambda_i * q_i * q_i^T, where the 9
- * eigenvalues (lambda_i) and eigenvectors (q_i) are formed from three distinct groups:
- *
- * 1.  Scaling Modes (3): Capture infinitesimal stretch/compression changes.
- * 2.  Twist Modes (3): Capture infinitesimal rotational changes.
- * 3.  Flip Modes (3): Capture infinitesimal shear/reflection changes along the principal
- *     stretch axes.
- *
- * @param[in] lambda Eigenvalues of the output Hessian in the following order: [scaling_0,
- * scaling_1, scaling_2, twist_0, twist_1, twist_2, flip_0, flip_1, flip_2].
- * @param[in] U 3x3 matrix U from the SVD of the deformation gradient (F = U * Sigma * V^T).
- * @param[in] VT 3x3 matrix V^T from the SVD of the deformation gradient (F = U * Sigma * V^T).
- * @param[in] AqT 3x3 matrix Aq^T from the eigendecomposition of the (symmetric) scaling mode matrix
- * (A = Aq * Lambda * Aq^T).
- * @param[out] outTangent The resulting 9x9 Hessian (aka tangent).
- *
- * @note The paper by Smith et al. stores matrices and tensors in column-major order. This function
- * stores matrices and tensors in row-major order.
- *
- * @see [Analytic Eigensystems for Isotropic Distortion Energies (Smith et al.,
- * 2018)](https://www.tkim.graphics/EIGENSYSTEMS/AnalyticEigensystems.pdf)
- */
-MOCHI_FORCE_INLINE void AssembleTangentFromEigensystem(
-    NdArray<real, 9> const& lambda,
-    VMatrix3x3r const& U,
-    VMatrix3x3r const& VT,
-    VMatrix3x3r const& AqT,
-    VTensor3x3x3x3r* outTangent) {
-  VTensor3x3x3x3r QT; // Eigenvectors of the Hessian.
-
-  // Scaling eigenvectors.
-  QT[0][0] = Dot3x3(U, VMatrix3x3r{AqT[0][0] * VT[0], AqT[0][1] * VT[1], AqT[0][2] * VT[2]});
-  QT[0][1] = Dot3x3(U, VMatrix3x3r{AqT[1][0] * VT[0], AqT[1][1] * VT[1], AqT[1][2] * VT[2]});
-  QT[0][2] = Dot3x3(U, VMatrix3x3r{AqT[2][0] * VT[0], AqT[2][1] * VT[1], AqT[2][2] * VT[2]});
-
-  real constexpr kSqrt2Inv = 1_r / kSqrt2;
-  VMatrix3x3r const UT = kSqrt2Inv * Transpose3x3(U); // Bake normalization into U^T to save FLOPs.
-  VMatrix3x3r const S12 = Outer3(UT[2], VT[1]);
-  VMatrix3x3r const S02 = Outer3(UT[2], VT[0]);
-  VMatrix3x3r const S01 = Outer3(UT[1], VT[0]);
-  VMatrix3x3r const S21 = Outer3(UT[1], VT[2]);
-  VMatrix3x3r const S20 = Outer3(UT[0], VT[2]);
-  VMatrix3x3r const S10 = Outer3(UT[0], VT[1]);
-
-  // Twist eigenvectors.
-  QT[1][0] = S12 - S21;
-  QT[1][1] = S02 - S20;
-  QT[1][2] = S01 - S10;
-
-  // Flip eigenvectors.
-  QT[2][0] = S12 + S21;
-  QT[2][1] = S02 + S20;
-  QT[2][2] = S01 + S10;
-
-  // NOTE:
-  // - The order of the loops below is empirically fastest (both on x86 and ARM), possibly due to
-  //   reduced register spilling.
-  // - On AVX2, this tensor contraction is slightly faster if implemented via 9x9 matrix-matrix
-  //   product due to better SIMD utilization. This may be even more so on AVX-512.
-  *outTangent = {};
-  for (int i = 0; i < 3; ++i) {
-    for (int k = 0; k < 3; ++k) {
-      for (int l = 0; l < 3; ++l) {
-        auto const lambda_QT = QT[k][l] * lambda[3 * k + l];
-        for (int j = 0; j < 3; ++j) {
-          (*outTangent)[i][j] += QT[k][l][i][j] * lambda_QT;
-        }
-      }
-    }
   }
 }
 
@@ -234,9 +156,29 @@ MOCHI_FORCE_INLINE void BatchMirrorTangentUpperToLower(NdArray<BatchReal3x3<kBat
 }
 
 /**
- * @brief Batched implementation of @ref AssembleTangentFromEigensystem.
+ * @brief Assembles, for each lane of the batch, the 9x9 Hessian (aka tangent) from its
+ * eigenvalues, the SVD of the deformation gradient, and the eigendecomposition of the so-called
+ * scaling mode matrix.
  *
- * @see AssembleTangentFromEigensystem
+ * @details The Hessian is computed as sum_{i=1 to 9} lambda_i * q_i * q_i^T, where the 9
+ * eigenvalues (lambda_i) and eigenvectors (q_i) are formed from three distinct groups:
+ *
+ * 1.  Scaling Modes (3): Capture infinitesimal stretch/compression changes.
+ * 2.  Twist Modes (3): Capture infinitesimal rotational changes.
+ * 3.  Flip Modes (3): Capture infinitesimal shear/reflection changes along the principal
+ *     stretch axes.
+ *
+ * @param[in] lambda Eigenvalues of the output Hessian in the following order: [scaling_0,
+ * scaling_1, scaling_2, twist_0, twist_1, twist_2, flip_0, flip_1, flip_2].
+ * @param[in] U 3x3 matrix U from the SVD of the deformation gradient (F = U * Sigma * V^T).
+ * @param[in] VT 3x3 matrix V^T from the SVD of the deformation gradient (F = U * Sigma * V^T).
+ * @param[in] AqT 3x3 matrix Aq^T from the eigendecomposition of the (symmetric) scaling mode matrix
+ * (A = Aq * Lambda * Aq^T).
+ * @param[out] outTangent The resulting 9x9 Hessian (aka tangent).
+ *
+ * @note The paper by Smith et al. stores matrices and tensors in column-major order. This function
+ * stores matrices and tensors in row-major order.
+ *
  * @see [Analytic Eigensystems for Isotropic Distortion Energies (Smith et al.,
  * 2018)](https://www.tkim.graphics/EIGENSYSTEMS/AnalyticEigensystems.pdf)
  */

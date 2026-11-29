@@ -331,16 +331,6 @@ void ChainArticulatedGradientDDeltaDOld(
     ColumnVectorView<real const> qOld,
     ColumnVectorView<real> inOutGrad);
 
-// Given two articulated poses qNew and qOld, with relative pose qDelta, this operation
-// implements the chain rule df/dqOld = df/dqNew * dqNew/dqOld.
-void ChainArticulatedGradientDNewDOld(
-    Span<ArticulatedJointType const> jointTypes,
-    Span<ArticulatedDofInfo const> dofInfo,
-    Span<ArticulatedPoseInfo const> poseInfo,
-    ColumnVectorView<real const> qNew,
-    ColumnVectorView<real const> qOld,
-    ColumnVectorView<real> inOutGrad);
-
 // Convert a pose (using quaternion) to dofs (using rotation vector)
 void ConvertPoseToDofs(
     Span<ArticulatedJointType const> jointTypes,
@@ -378,14 +368,6 @@ void ReducedPoseDistance(
     Span<real> outTransDistances,
     Span<real> outRotDistances);
 
-// Add a pose increment to a reduced pose.
-void AddDeltaToReducedPose(
-    Span<ArticulatedJointType const> jointTypes,
-    Span<ArticulatedPoseInfo const> poseInfo,
-    ColumnVectorView<real const> pose,
-    ColumnVectorView<real const> delta,
-    ColumnVectorView<real> outPose);
-
 // Add a Lie-algebra pose increment (i.e., using incremental rotation vectors for 3D rotations).
 void AddLieDeltaToReducedPose(
     Span<ArticulatedJointType const> jointTypes,
@@ -394,14 +376,6 @@ void AddLieDeltaToReducedPose(
     ColumnVectorView<real const> pose,
     ColumnVectorView<real const> delta,
     ColumnVectorView<real> outPose);
-
-// Compute the difference between two reduced poses.
-void ComputeDeltaReducedPose(
-    Span<ArticulatedJointType const> jointTypes,
-    Span<ArticulatedPoseInfo const> poseInfo,
-    ColumnVectorView<real const> start,
-    ColumnVectorView<real const> end,
-    ColumnVectorView<real> outDelta);
 
 // Compute the Lie-algebra difference between two reduced poses (i.e., using incremental rotation
 // vectors for 3D rotations).

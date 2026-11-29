@@ -120,9 +120,6 @@ int TriangleSoup::GetNumElements() const {
 Aabb TriangleSoup::GetBv(int index) const {
   return triangles[index].GetBounds();
 }
-real TriangleSoup::GetDistanceSqr(Real3 const& point, int index) const {
-  return Get0(VGetDistanceSqr(ToSimd(point), index));
-}
 Vec4r TriangleSoup::VGetDistanceSqr(Vec4r point, int index) const {
   return triangles[index].VGetDistanceSqr(point, index);
 }

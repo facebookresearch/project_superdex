@@ -88,29 +88,6 @@ void DoCudaScaled2DAssign(
     int numTerms,
     PackedScaleData<Scalar const>& terms);
 
-/// @brief Extract diagonal blocks of size (blockSize x blockSize)
-/// from a sparse matrix stored in CSR format and invert each block
-template <typename Scalar, typename ColIdx, typename RowPtr>
-void CudaExtractInverseDiagonal(
-    size_t nBlockRows,
-    int blockSize,
-    RowPtr const* rowPtr,
-    ColIdx const* colIdx,
-    Scalar const* values,
-    Scalar* diagValues);
-
-/// @brief Extract diagonal blocks of size (blockSize x blockSize)
-/// from a sparse matrix stored in BSR format and invert each block
-template <typename Scalar, typename ColIdx, typename RowPtr>
-void CudaExtractInverseDiagonal(
-    size_t nBlockRows,
-    int blockSize,
-    int bsrBlockSize,
-    RowPtr const* bsrRowPtr,
-    ColIdx const* bsrColIdx,
-    Scalar const* bsrValues,
-    Scalar* diagValues);
-
 #if MOCHI_USE_CUDA
 
 // Helper macro for calling a CUDA function. It will automatically assert
