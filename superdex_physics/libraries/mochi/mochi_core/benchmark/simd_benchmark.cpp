@@ -942,4 +942,66 @@ BENCHMARK_TEMPLATE(StoreSelected, mochi::real, 8, 8000);
 BENCHMARK_TEMPLATE(StoreSelected, mochi::real, 8, 80000);
 BENCHMARK_TEMPLATE(StoreSelected, mochi::real, 8, 800000);
 
+// StoreSelected for every type and width with an AVX-512 implementation, on 1,600 L1-resident
+// values, selecting about the given percentage of them (the benchmark argument) at random.
+// Unrolling is disabled where the compiler supports it, so every StoreSelected implementation runs
+// in the same loop.
+template <class T, int N>
+static int RunStoreSelectedBelow(mochi::Span<T const> src, mochi::Span<T> dst, T threshold) {
+  T const* srcData = src.data();
+  T* dstData = dst.data();
+  int const numValues = isize(src);
+  int count = 0;
+  MOCHI_UNROLL_LOOP_N(1)
+  for (int i = 0; i < numValues; i += N) {
+    auto values = mochi::Load<mochi::Simd<T, N>>(srcData + i);
+    count += mochi::StoreSelected(dstData + count, values < threshold, values);
+  }
+  return count;
+}
+
+template <class T, int N>
+static void StoreSelectedByDensity(benchmark::State& state) {
+  using namespace mochi;
+  constexpr int kNumValues = 1600;
+  static_assert(kNumValues % N == 0);
+  DynamicArray<T> srcValues(kNumValues);
+  auto rng = RandomGenerator(123);
+  for (T& value : srcValues) {
+    value = static_cast<T>(RandomUniformValue(rng, 0, 99));
+  }
+  DynamicArray<T> dstValues(kNumValues);
+  auto srcSpan = MakeConstSpan(srcValues);
+  auto dstSpan = MakeSpan(dstValues);
+  auto const threshold = static_cast<T>(state.range(0));
+  int lastCount = 0;
+  std::function<void()> const fn = [&]() {
+    lastCount = RunStoreSelectedBelow<T, N>(srcSpan, dstSpan, threshold);
+  };
+
+  for (auto _ : state) {
+    CallNoInline(fn);
+  }
+
+  state.counters["values/second"] =
+      benchmark::Counter(state.iterations() * kNumValues, benchmark::Counter::kIsRate);
+
+  // Sanity check:
+  int expectedCount = 0;
+  for (T value : srcValues) {
+    if (value < threshold) {
+      MOCHI_ASSERT(dstValues[expectedCount] == value);
+      ++expectedCount;
+    }
+  }
+  MOCHI_ASSERT(lastCount == expectedCount);
+}
+
+BENCHMARK_TEMPLATE(StoreSelectedByDensity, float, 16)->Arg(0)->Arg(10)->Arg(50)->Arg(100);
+BENCHMARK_TEMPLATE(StoreSelectedByDensity, int, 16)->Arg(0)->Arg(10)->Arg(50)->Arg(100);
+BENCHMARK_TEMPLATE(StoreSelectedByDensity, double, 8)->Arg(0)->Arg(10)->Arg(50)->Arg(100);
+BENCHMARK_TEMPLATE(StoreSelectedByDensity, int64_t, 8)->Arg(0)->Arg(10)->Arg(50)->Arg(100);
+BENCHMARK_TEMPLATE(StoreSelectedByDensity, int64_t, 4)->Arg(0)->Arg(10)->Arg(50)->Arg(100);
+BENCHMARK_TEMPLATE(StoreSelectedByDensity, int64_t, 2)->Arg(0)->Arg(10)->Arg(50)->Arg(100);
+
 } // namespace mochi_benchmark
