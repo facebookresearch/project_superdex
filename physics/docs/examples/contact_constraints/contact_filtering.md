@@ -13,7 +13,7 @@ This example demonstrates how to selectively enable or disable contact between g
 
 ### Default Behavior
 
-By default, contact is **enabled** between all layers and between all actor pairs, except between adjacent links in articulated and soft-skinned actors. Contact only occurs if both the layer-level and actor-level checks allow it.
+By default, contact is **enabled** between all layers and between all actor pairs, except between some pairs in articulated and soft-skinned actors, such as adjacent links or a skin and its links. Contact only occurs if both the layer-level and actor-level checks allow it.
 
 ### Layer-Based Filtering
 

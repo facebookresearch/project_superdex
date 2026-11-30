@@ -391,6 +391,11 @@ nearest physics-bearing ancestor (see
 Those pairs show up as the **unchecked, subdued** cells. Every other pair is
 **enabled** by default, shown as a **checked, subdued** cell.
 
+A bot with a skin gets an extra rightmost column for the skin. Contact between
+the skin and the links the bot had when the skin was added is disabled by
+default. Contact with links attached later, such as the arm a skinned hand is
+attached to, is enabled by default.
+
 Toggle any box to override its default. The cell becomes less transparent to mark
 it as an explicit override of your own.
 
@@ -405,11 +410,14 @@ A row of buttons across the top of the window applies bulk actions:
   out interpenetrating at rest, which is common right after an import. Because it
   only inspects the default pose, it will not catch collisions that appear
   elsewhere in the bot's range of motion, so sanity-check the result.
-- **Disable All** disables contact between every pair of links.
-- **Enable All** enables contact between every pair, including the parent-child
-  pairs that are disabled by default.
-- **Reset** clears all of your overrides, returning every pair to its default
-  (parent-child disabled, everything else enabled).
+- **Disable All** disables contact between every pair of links. It leaves the
+  skin column unchanged.
+- **Enable All** enables contact between every pair of links, including the
+  parent-child pairs that are disabled by default. It leaves the skin column
+  unchanged.
+- **Reset** clears all of your overrides, returning every pair to its default.
+  Parent-child pairs and the skin's pairs with the links it was added with are
+  disabled, and everything else is enabled.
 - **Estimate Non-Colliding** samples the bot in many random poses and disables any
   link pair that is never caught colliding across all of them. Turning off contact
   for pairs that can never touch is a worthwhile performance optimization. Set

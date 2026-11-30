@@ -60,7 +60,7 @@ Both layer-level and actor-pair contact must be enabled for an interaction to oc
 
 When `includeNestedActors` is `IncludeNestedActors::No`, these APIs affect only the exact handles passed. With `IncludeNestedActors::Yes`, a parent actor resolves to the parent plus its nested actors, and the setting is applied to every ordered pair in the cross-product of the two resolved handle sets. No pair outside that cross-product is affected. If the sets overlap, overlap pairs, including self-pairs, are affected. Python exposes the containing [`IncludeNestedActors`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.IncludeNestedActors) enum.
 
-SuperDex Physics automatically disables contact between adjacent links when articulated or soft-skinned actors are created. A later actor-contact setting can override that automatic disable for any pair in the resolved sets. In particular, enabling contact between a parent and itself with `IncludeNestedActors::Yes` enables contact between its nested actors, including adjacent links, unless a later setting disables those pairs again.
+SuperDex Physics automatically disables contact between adjacent links, between nested soft actors and their attachment links, and between a skin and its links when articulated or soft-skinned actors are created. A later actor-contact setting can override that automatic disable for any pair in the resolved sets. In particular, enabling contact between a parent and itself with `IncludeNestedActors::Yes` enables contact between its nested actors, including adjacent links, unless a later setting disables those pairs again.
 
 ## Formulation
 

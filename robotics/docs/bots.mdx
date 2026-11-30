@@ -40,7 +40,7 @@ without changing the physics engine. Its fields:
 | `links` | [`BotLinkPrefab[]`](#botlinkprefab) | Link parameters for each link in the articulation ([see below](#botlinkprefab)). |
 | `worldFromRoot` | `TransformRT` | Transform from the root link to the world frame. |
 | `defaultPose` (optional) | `real[]` | Default pose used when spawning the bot: one value per joint DOF — radians for revolute joints, meters for prismatic joints. If empty, all DOFs default to zero. |
-| `contactOverrides` (optional) | `BotContactOverride[]` | Link-link contact override pairs. |
+| `contactOverrides` (optional) | `BotContactOverride[]` | Contact overrides between pairs of links, or between the skin and a link. Each entry names `linkA`, `linkB` and `enable`. The bot's `name` refers to the skin. |
 | `cycles` (optional) | `ArticulatedCycleJointParams[]` | Cycle-closing joints for closed-loop mechanisms (e.g. four-bar linkages, parallel grippers). |
 | `linearTransmissions` / `spatialTendons` (optional) | transmission / tendon arrays | Authored coupling and routing for displacement-control actuation; see [Mechanical coupling](#mechanical-coupling). |
 | `skin` (optional) | `ArticulatedSkinPrefab` | A collision/render skin following the links; see [Bot Skinning](./bot_skinning.mdx). |
@@ -70,6 +70,15 @@ nearest physics-bearing ancestor (i.e. adjacent, parent-child links).
 `contactOverrides` lets you override this per link pair: **disable** contact
 between links that are not adjacent, or **re-enable** it for adjacent pairs that
 are implicitly disabled (set `enable` accordingly).
+
+A bot with a skin also spawns with contact disabled between the skin and the
+links the bot had when the skin was added. Contact with links attached later,
+such as the arm a skinned hand is attached to, is enabled. To override contact
+between the skin and a link, use the bot's `name` as `linkA` or `linkB`:
+
+```json
+{"linkA": "MyBot", "linkB": "forearm", "enable": true}
+```
 
 Disabling contact that isn't needed can improve performance — every
 enabled link pair is one more pair the engine must test for collisions each
