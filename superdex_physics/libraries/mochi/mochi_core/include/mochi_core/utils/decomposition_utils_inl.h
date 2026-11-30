@@ -394,7 +394,9 @@ MOCHI_FORCE_INLINE void AnalyticalEigendecompSymImpl(
     eigvalues = {sym[order[0]], sym[order[1]], sym[order[2]]};
     if (eigvecs != nullptr) {
       Matrix3x3r const axes = Eye<3>();
-      *eigvecs = {axes[order[0]], axes[order[1]], Cross(axes[order[0]], axes[order[1]])};
+      (*eigvecs)[0] = axes[order[0]];
+      (*eigvecs)[1] = axes[order[1]];
+      (*eigvecs)[2] = Cross(axes[order[0]], axes[order[1]]);
     }
   } else {
     real const scale = detail::NormalizeSym(sym);
