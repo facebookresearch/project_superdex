@@ -642,7 +642,15 @@ void SceneImpl::SetSleepParams(experimental::SleepParams const& params, Error& e
     return; // No change
   }
 
+  bool const disablingSleep = storedParams.canSleep && !params.canSleep;
   storedParams = params;
+  if (!params.canSleep) {
+    _registry.ctx<CWakeUpRequests>().regions.clear();
+    _registry.ctx<CCapturedIslands>().snapshot.reset();
+  }
+  if (disablingSleep) {
+    sleep::EnsureAllIslandsAwake(_registry);
+  }
   sleep::WakeAll(_registry);
 }
 
@@ -846,8 +854,7 @@ void SceneImpl::UpdateQueries(Error& error) {
   // (see @ref ApplyTimeIntegrationStepStart).
   _registry.set<TagAssemblyPreserveHistory>();
   MOCHI_DEFER(_registry.unset<TagAssemblyPreserveHistory>());
-  MOCHI_DEFER(RestorePartialState(
-      state, /*releaseImmediately*/ true, {}, /*wakeAllIslands*/ false, ErrorAssert{}));
+  MOCHI_DEFER(RestorePartialState(state, /*releaseImmediately*/ true, {}, ErrorAssert{}));
 
   // Reconstruct and assemble with the time steps of the reproduced step when usable. A
   // quasistatic (infinite) last step is usable only if the previous state is copied from
@@ -980,7 +987,7 @@ Span<uint8_t const> SceneImpl::FindState(StateHandle handle, Error& error) const
 void SceneImpl::RestoreState(StateHandle handle, bool releaseImmediately, Error& error) {
   ScopedSchedulerBinding schedulerBinding(this);
 
-  RestorePartialState(handle, releaseImmediately, {}, /*wakeAllIslands*/ true, error);
+  RestorePartialState(handle, releaseImmediately, {}, error);
 }
 
 void SceneImpl::CaptureStateToBytes(DynamicArray<uint8_t>& outData, Error& error) {
@@ -998,17 +1005,12 @@ void SceneImpl::RestoreStateFromBytes(Span<uint8_t const> data, Error& error) {
   ScopedSchedulerBinding schedulerBinding(this);
 
   capture::RestoreState(_registry, data, error);
-
-  // TODO[T229060237] - Restore CIslandSleepState::numConsecutiveRestSteps and TagIslandIsAwake,
-  // so that forward simulation repeats the same deterministic results.
-  sleep::WakeAll(_registry);
 }
 
 void SceneImpl::RestorePartialState(
     StateHandle handle,
     bool releaseImmediately,
     Span<SReflect::TypeId const> excludedAttributes,
-    bool wakeAllIslands,
     Error& error) {
   MOCHI_PROFILE_SCOPE();
 
@@ -1020,15 +1022,10 @@ void SceneImpl::RestorePartialState(
 
   // Look it up in the map
   auto const& stateBuffer = FindState(handle, error);
+  MOCHI_ERROR_RETURN(error);
 
   // Restore state from stateBuffer
   capture::RestorePartialState(_registry, stateBuffer, excludedAttributes, error);
-
-  // TODO[T229060237] - Restore CIslandSleepState::numConsecutiveRestSteps and TagIslandIsAwake,
-  // so that forward simulation repeats the same deterministic results.
-  if (wakeAllIslands) {
-    sleep::WakeAll(_registry);
-  }
 }
 
 void SceneImpl::ReleaseState(StateHandle handle) {
@@ -1357,8 +1354,7 @@ void SceneImpl::RestoreStatePair(StateHandle curr, StateHandle prev, Error& err)
 
   // Set the previous state, excluding adjoints.
   SReflect::TypeId excludeAdjoints[] = {attribute::HasAdjoint::GetTypeId()};
-  RestorePartialState(
-      prev, /*releaseImmediately*/ false, excludeAdjoints, /*wakeAllIslands*/ true, err);
+  RestorePartialState(prev, /*releaseImmediately*/ false, excludeAdjoints, err);
   MOCHI_ERROR_RETURN(err);
 
   // Advance time and pre-step ECS, to set TimeStep::Previous components.
@@ -1367,8 +1363,7 @@ void SceneImpl::RestoreStatePair(StateHandle curr, StateHandle prev, Error& err)
   PreStepEcs(_registry);
 
   // Set the current state (including start and end targets), excluding adjoints.
-  RestorePartialState(
-      curr, /*releaseImmediately*/ false, excludeAdjoints, /*wakeAllIslands*/ true, err);
+  RestorePartialState(curr, /*releaseImmediately*/ false, excludeAdjoints, err);
   MOCHI_ERROR_RETURN(err);
 }
 
@@ -1643,16 +1638,14 @@ void SceneImpl::BackPropagate(Error& error) {
   // step-used Active anchors. Active [A,C] remains beside old Pending [A,B,C] for the reverse drop.
   SReflect::TypeId excludeOldState[] = {
       attribute::HasAdjoint::GetTypeId(), attribute::PreserveOnOldStateRestore::GetTypeId()};
-  RestorePartialState(
-      stateOld, /*releaseImmediately*/ false, excludeOldState, /*wakeAllIslands*/ true, error);
+  RestorePartialState(stateOld, /*releaseImmediately*/ false, excludeOldState, error);
   MOCHI_ERROR_RETURN(error);
   ecs::InvokeForEachGlobal(&ReverseFrictionAnchorDropAdjoints, _registry);
   ecs::InvokeForEachGlobal(&articulated::compound::HandOffJointFrictionAnchorAdjoints, _registry);
   // Then restore the old Active anchors too, so that the scene is left in the old state.
   if (AllowsElastoPlasticFriction(_registry.ctx<CSimulationParams const>())) {
     SReflect::TypeId excludeAdjoints[] = {attribute::HasAdjoint::GetTypeId()};
-    RestorePartialState(
-        stateOld, /*releaseImmediately*/ false, excludeAdjoints, /*wakeAllIslands*/ true, error);
+    RestorePartialState(stateOld, /*releaseImmediately*/ false, excludeAdjoints, error);
     MOCHI_ERROR_RETURN(error);
   }
 
@@ -3602,11 +3595,11 @@ void MakeSceneDifferentiableInternal(Scene* scene, Error& error) {
   reg.set<TagDifferentiableScene>();
 
   // Island sleeping is not supported in differentiable scenes.
-  auto& sleepParams = reg.ctx<CSleepParams>();
+  auto sleepParams = sceneImpl->GetSleepParams();
   if (sleepParams.canSleep) {
     MOCHI_LOG_WARNING("Differentiable scenes do not support island sleeping. Disabling it.");
     sleepParams.canSleep = false;
-    sleep::WakeAll(reg);
+    sceneImpl->SetSleepParams(sleepParams, ErrorAssert{});
   }
 
   // Create default solver params
@@ -3646,19 +3639,11 @@ void experimental::RestoreStateFromScene(
   MOCHI_ERROR_IF(!sceneFrom, error, "Invalid scene");
   MOCHI_ERROR_IF(!sceneTo, error, "Invalid scene");
   MOCHI_ERROR_RETURN(error);
-  CheckStateCaptureAndRestoreSupported(assert_cast<SceneImpl*>(sceneTo)->GetRegistry(), error);
-  MOCHI_ERROR_RETURN(error);
-  ScopedSchedulerBinding schedulerBinding(assert_cast<SceneImpl*>(sceneTo));
-
   Span<uint8_t const> stateBuffer =
       assert_cast<SceneImpl const*>(sceneFrom)->FindState(handleFrom, error);
   MOCHI_ERROR_RETURN(error);
 
-  capture::RestoreState(assert_cast<SceneImpl*>(sceneTo)->GetRegistry(), stateBuffer, error);
-
-  // TODO[T229060237] - Restore CIslandSleepState::numConsecutiveRestSteps and TagIslandIsAwake,
-  // so that forward simulation repeats the same deterministic results.
-  sleep::WakeAll(assert_cast<SceneImpl*>(sceneTo)->GetRegistry());
+  sceneTo->RestoreStateFromBytes(stateBuffer, error);
 }
 
 #define MOCHI_RETURN_IF_NOT_DIFFERENTIABLE(CONST_QUALIFIER, ...)                                  \

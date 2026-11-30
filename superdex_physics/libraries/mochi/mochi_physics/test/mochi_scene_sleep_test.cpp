@@ -18,9 +18,12 @@
 
 #include <mochi_core/element_operations/fem_rod.h>
 #include <mochi_core/utils/defer.h>
+#include <mochi_core/utils/file_utils.h>
 #include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/reflection.h>
 #include <mochi_physics/mochi_physics_experimental.h>
+#include <mochi_physics/src/mochi_articulated_body.h>
+#include <mochi_physics/src/mochi_rigid.h>
 
 // These tests inspect island sleep state, which is not exposed through the public API.
 #include <mochi_physics/src/mochi_capture.h>
@@ -31,12 +34,18 @@
 
 #include <cstring>
 
+#include <algorithm>
+#include <array>
 #include <functional>
+#include <initializer_list>
 #include <limits>
 #include <map>
 #include <mutex>
 #include <numeric>
+#include <ostream>
 #include <string>
+#include <string_view>
+#include <utility>
 
 using namespace mochi;
 using namespace mochi::experimental;
@@ -76,19 +85,6 @@ TEST_F(SceneSleepParams, RejectsInvalidParams) {
   expectRejected({.minStepsBeforeSleep = 0});
   expectRejected({.minStepsBeforeSleep = 1});
   expectRejected({.minStepsBeforeSleep = -1});
-}
-
-TEST_F(SceneSleepParams, DifferentiableSceneDisablesSleep) {
-  experimental::SetSleepParams(_scene, {.canSleep = true}, test::ExpectOK{});
-  test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
-  {
-    test::ExpectLoggingInScope expectWarning(_mochiContext, LogChannel::Warning);
-    MakeSceneDifferentiableInternal(_scene, test::ExpectOK{});
-  }
-  EXPECT_FALSE(experimental::GetSleepParams(_scene, test::ExpectOK{}).canSleep);
-
-  experimental::SetSleepParams(_scene, {.canSleep = true}, test::ExpectNotOK{});
-  experimental::SetSleepParams(_scene, {.canSleep = false}, test::ExpectOK{});
 }
 
 /***************************************************************************************************
@@ -147,6 +143,14 @@ static DynamicArray<real> GetAllDofValues(Actor const* actor) {
 }
 
 namespace {
+
+struct ActorReplayState {
+  DynamicArray<entt::entity> islandActors;
+  bool isAwake = false;
+  int numConsecutiveRestSteps = 0;
+  DynamicArray<real> values;
+  DynamicArray<uint8_t> velocities;
+};
 
 class SceneSleep : public test::MochiSceneTestBase {
  public:
@@ -286,6 +290,69 @@ class SceneSleep : public test::MochiSceneTestBase {
 
   bool IsAwake(Actor const* actor) const {
     return sleep::IsIslandAwake(GetRegistry(), GetIsland(actor));
+  }
+
+  DynamicArray<ActorReplayState> CaptureReplayState(
+      std::initializer_list<Actor const*> actors) const {
+    DynamicArray<ActorReplayState> states;
+    auto const& reg = GetRegistry();
+    for (Actor const* actor : actors) {
+      entt::entity const island = GetIsland(actor);
+      ActorReplayState state;
+      for (entt::entity e : reg.get<CIslandDescendants const>(island).actors) {
+        if (!reg.all_of<TagCompoundActor>(e)) {
+          state.islandActors.push_back(e);
+        }
+      }
+      std::ranges::sort(state.islandActors);
+      state.isAwake = IsAwake(actor);
+      state.numConsecutiveRestSteps =
+          reg.get<CIslandSleepState const>(island).numConsecutiveRestSteps;
+      state.values = GetAllDofValues(actor);
+      TransformRT const transform = actor->GetRootTransform();
+      for (int k = 0; k < 3; ++k) {
+        state.values.push_back(transform.GetTranslation()[k]);
+      }
+      entt::entity actorEntity = GetEntity(actor->GetHandle());
+      ForEntityAndEachDescendant(reg, actorEntity, [&](entt::entity entity) {
+        auto const append = [&]<class T>() {
+          if (auto const* component = reg.try_get<T const>(entity)) {
+            auto const bytes = SReflect::ToBytes(*component);
+            state.velocities.append(bytes.begin(), bytes.end());
+          }
+        };
+        append.template operator()<CRigidVel<TimeStep::Current>>();
+        append.template operator()<CVelocitySlice<real, TimeStep::Current>>();
+        append.template operator()<CArticulatedJointVels<TimeStep::Current>>();
+      });
+      Real4 const rotation = transform.GetRotation().ToReal4();
+      for (int k = 0; k < 4; ++k) {
+        state.values.push_back(rotation[k]);
+      }
+      states.push_back(std::move(state));
+    }
+    return states;
+  }
+
+  void ExpectReplayState(
+      std::initializer_list<Actor const*> actors,
+      DynamicArray<ActorReplayState> const& expected) const {
+    auto const actual = CaptureReplayState(actors);
+    ASSERT_EQ(expected.size(), actual.size());
+    for (int i = 0; i < isize(expected); ++i) {
+      SCOPED_TRACE(i);
+      EXPECT_EQ(expected[i].islandActors, actual[i].islandActors);
+      EXPECT_EQ(expected[i].isAwake, actual[i].isAwake);
+      EXPECT_EQ(expected[i].numConsecutiveRestSteps, actual[i].numConsecutiveRestSteps);
+      EXPECT_EQ(expected[i].velocities, actual[i].velocities);
+      ASSERT_EQ(expected[i].values.size(), actual[i].values.size());
+      EXPECT_EQ(
+          0,
+          std::memcmp(
+              expected[i].values.data(),
+              actual[i].values.data(),
+              expected[i].values.size() * sizeof(real)));
+    }
   }
 
   void Step(int numSteps = 1) {
@@ -828,8 +895,6 @@ struct WakeContext {
   Actor* actor = nullptr;
   Actor* ground = nullptr;
   Constraint* constraint = nullptr; // Created by WakeCase::setup, if needed
-  StateHandle state{}; // Captured by WakeCase::setup, if needed
-  DynamicArray<uint8_t> stateBytes; // Captured by WakeCase::setup, if needed
 };
 
 struct WakeCase {
@@ -1272,20 +1337,6 @@ static DynamicArray<WakeCase> const& GetWakeCases() {
              c.actor->GetHandle(), c.ground->GetHandle(), test::ExpectOK{});
        },
        SetPairFrictionOverride},
-      {"RestoreState",
-       kAll,
-       OnRepeat::WakeUp,
-       [](WakeContext& c) {
-         c.scene->RestoreState(c.state, /*releaseImmediately=*/false, test::ExpectOK{});
-       },
-       [](WakeContext& c) { c.state = c.scene->CaptureState(test::ExpectOK{}); }},
-      {"RestoreStateFromBytes",
-       kAll,
-       OnRepeat::WakeUp,
-       [](WakeContext& c) {
-         c.scene->RestoreStateFromBytes(MakeConstSpan(c.stateBytes), test::ExpectOK{});
-       },
-       [](WakeContext& c) { c.scene->CaptureStateToBytes(c.stateBytes, test::ExpectOK{}); }},
       // Static ground
       {"Ground_SetRootTransform",
        kAll,
@@ -1423,6 +1474,747 @@ TEST_F(SceneSleep, WakingOneIslandLeavesOthersAsleep) {
   Step();
   EXPECT_TRUE(IsAwake(a));
   EXPECT_FALSE(IsAwake(b));
+}
+
+TEST_F(SceneSleep, RestoreStateRepeatsSleepTiming) {
+  experimental::SetSleepParams(
+      _scene,
+      {.canSleep = true, .sleepThreshold = 1.0, .minStepsBeforeSleep = 5},
+      test::ExpectOK{});
+  _scene->SetGravity(Real3{});
+  Actor const* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
+  Step(2);
+  entt::entity const island = GetIsland(actor);
+  ASSERT_GT(GetRegistry().get<CIslandSleepState const>(island).numConsecutiveRestSteps, 0);
+  auto const beforeSteps = CaptureReplayState({actor});
+  StateHandle const state = _scene->CaptureState(test::ExpectOK{});
+  DynamicArray<DynamicArray<ActorReplayState>> steps;
+  for (int i = 0; IsAwake(actor); ++i) {
+    ASSERT_LT(i, kMaxStepsToSleep);
+    _scene->Step(i % 2 == 0 ? 0.0075 : 0.0125);
+    steps.push_back(CaptureReplayState({actor}));
+  }
+
+  _scene->RestoreState(state, /*releaseImmediately=*/true, test::ExpectOK{});
+
+  EXPECT_EQ(island, GetIsland(actor)) << "An island that already matches is kept.";
+  ASSERT_NO_FATAL_FAILURE(ExpectReplayState({actor}, beforeSteps));
+  for (int i = 0; i < isize(steps); ++i) {
+    SCOPED_TRACE(i);
+    _scene->Step(i % 2 == 0 ? 0.0075 : 0.0125);
+    ASSERT_NO_FATAL_FAILURE(ExpectReplayState({actor}, steps[i]));
+  }
+  EXPECT_FALSE(IsAwake(actor));
+}
+
+TEST_F(SceneSleep, RestoreStateRegroupsIslands) {
+  Actor const* bottom = CreateTestActor(ActorType::Rigid);
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(bottom));
+  real const bottomTop = bottom->GetAabbWorld(test::ExpectOK{}).GetMax()[1];
+  Actor const* top = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/bottomTop + 0.05_r);
+  ASSERT_NE(GetIsland(bottom), GetIsland(top));
+  StateHandle const separate = _scene->CaptureState(test::ExpectOK{});
+  DynamicArray<DynamicArray<ActorReplayState>> steps;
+  for (int i = 0; IsAwake(top); ++i) {
+    ASSERT_LT(i, kMaxStepsToSleep);
+    Step();
+    steps.push_back(CaptureReplayState({bottom, top}));
+  }
+  ASSERT_EQ(GetIsland(bottom), GetIsland(top));
+  StateHandle const merged = _scene->CaptureState(test::ExpectOK{});
+
+  entt::entity const mergedIsland = GetIsland(bottom);
+  // Restoring splits the merged island, and merges the islands again.
+  _scene->RestoreState(separate, /*releaseImmediately=*/false, test::ExpectOK{});
+  EXPECT_TRUE(GetRegistry().valid(mergedIsland));
+  EXPECT_TRUE(GetIsland(bottom) == mergedIsland || GetIsland(top) == mergedIsland);
+  EXPECT_NE(GetIsland(bottom), GetIsland(top));
+  EXPECT_FALSE(IsAwake(bottom));
+  EXPECT_TRUE(IsAwake(top));
+  entt::entity const bottomIsland = GetIsland(bottom);
+  entt::entity const topIsland = GetIsland(top);
+  _scene->RestoreState(merged, /*releaseImmediately=*/true, test::ExpectOK{});
+  EXPECT_TRUE(GetIsland(bottom) == bottomIsland || GetIsland(bottom) == topIsland);
+  EXPECT_NE(GetRegistry().valid(bottomIsland), GetRegistry().valid(topIsland));
+  EXPECT_EQ(GetIsland(bottom), GetIsland(top));
+  EXPECT_FALSE(IsAwake(top));
+
+  // Repeating the steps gives identical results.
+  _scene->RestoreState(separate, /*releaseImmediately=*/true, test::ExpectOK{});
+  for (int i = 0; i < isize(steps); ++i) {
+    SCOPED_TRACE(i);
+    Step();
+    ASSERT_NO_FATAL_FAILURE(ExpectReplayState({bottom, top}, steps[i]));
+  }
+  EXPECT_EQ(GetIsland(bottom), GetIsland(top));
+  EXPECT_FALSE(IsAwake(top));
+}
+
+TEST_F(SceneSleep, RestoreStateRestoresWakeRequests) {
+  Actor const* actor = CreateTestActor(ActorType::Rigid);
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  auto& reg = GetRegistry();
+  StateHandle const withoutRequests = _scene->CaptureState(test::ExpectOK{});
+  sleep::WakeAll(reg);
+  StateHandle const withRequests = _scene->CaptureState(test::ExpectOK{});
+
+  _scene->RestoreState(withoutRequests, /*releaseImmediately=*/true, test::ExpectOK{});
+  EXPECT_FALSE(reg.ctx<CWakeUpRequests const>().wakeAll);
+  _scene->RestoreState(withRequests, /*releaseImmediately=*/true, test::ExpectOK{});
+  EXPECT_TRUE(reg.ctx<CWakeUpRequests const>().wakeAll);
+  EXPECT_FALSE(IsAwake(actor));
+  Step();
+  EXPECT_TRUE(IsAwake(actor));
+}
+
+TEST_F(SceneSleep, RestoreStateRepeatsRegionWakeUp) {
+  Actor* staticBox = CreateStaticBox(Real3{5_r, 0_r, 5_r}, 0.2_r);
+  Actor const* actor = CreateTestActor(ActorType::Rigid);
+  Actor* farActor = CreateTestActor(ActorType::Rigid);
+  farActor->SetRootTransform(
+      TransformRT{farActor->GetRootTransform().GetTranslation() + Real3{-2_r, 0_r, 0_r}},
+      test::ExpectOK{});
+  for (int i = 0; IsAwake(actor) || IsAwake(farActor); ++i) {
+    ASSERT_LT(i, kMaxStepsToSleep);
+    Step();
+  }
+  ASSERT_NE(GetIsland(actor), GetIsland(farActor));
+  Aabb const aabb = actor->GetAabbWorld(test::ExpectOK{});
+  staticBox->SetRootTransform(
+      TransformRT{Real3{aabb.GetMax()[0] + 0.001_r, 0_r, aabb.GetMin()[2]}}, test::ExpectOK{});
+  auto const& requests = GetRegistry().ctx<CWakeUpRequests const>();
+  ASSERT_FALSE(requests.regions.empty());
+  auto const numRegions = requests.regions.size();
+  StateHandle const captured = _scene->CaptureState(test::ExpectOK{});
+  DynamicArray<DynamicArray<ActorReplayState>> steps;
+  for (double dt : {0.01, 0.0075, 0.0125}) {
+    _scene->Step(dt);
+    EXPECT_TRUE(IsAwake(actor));
+    EXPECT_FALSE(IsAwake(farActor));
+    steps.push_back(CaptureReplayState({actor, farActor}));
+  }
+
+  sleep::WakeAll(GetRegistry());
+  _scene->RestoreState(captured, /*releaseImmediately=*/false, test::ExpectOK{});
+  EXPECT_FALSE(requests.wakeAll);
+  EXPECT_EQ(numRegions, requests.regions.size());
+  int i = 0;
+  for (double dt : {0.01, 0.0075, 0.0125}) {
+    SCOPED_TRACE(i);
+    _scene->Step(dt);
+    ASSERT_NO_FATAL_FAILURE(ExpectReplayState({actor, farActor}, steps[i++]));
+  }
+
+  sleep::WakeUp(GetRegistry(), GetEntity(staticBox->GetHandle()));
+  ASSERT_FALSE(requests.regions.empty());
+  experimental::SetSleepParams(_scene, {.canSleep = false}, test::ExpectOK{});
+  EXPECT_TRUE(requests.regions.empty());
+  EXPECT_TRUE(IsAwake(actor));
+  EXPECT_TRUE(IsAwake(farActor));
+  _scene->RestoreState(captured, /*releaseImmediately=*/true, test::ExpectOK{});
+  EXPECT_TRUE(requests.regions.empty());
+  EXPECT_TRUE(IsAwake(actor));
+  EXPECT_TRUE(IsAwake(farActor));
+  EXPECT_FALSE(GetRegistry().ctx<CCapturedIslands const>().snapshot.has_value());
+}
+
+TEST_F(SceneSleep, DisabledCaptureOmitsIslandState) {
+  _scene->SetGravity(Real3{});
+  for (int i = 0; i < 4; ++i) {
+    Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
+    actor->SetRootTransform(TransformRT{Real3{StaticCast<real>(i), 1_r, 0_r}}, test::ExpectOK{});
+  }
+  Step(2);
+  DynamicArray<uint8_t> enabled, disabled, disabledSingleIsland;
+  _scene->CaptureStateToBytes(enabled, test::ExpectOK{});
+  ASSERT_TRUE(GetRegistry().ctx<CCapturedIslands const>().snapshot.has_value());
+  EXPECT_EQ(4, GetRegistry().ctx<CCapturedIslands const>().snapshot->numMembers.size());
+
+  experimental::SetSleepParams(_scene, {.canSleep = false}, test::ExpectOK{});
+  EXPECT_FALSE(GetRegistry().ctx<CCapturedIslands const>().snapshot.has_value());
+  _scene->CaptureStateToBytes(disabled, test::ExpectOK{});
+  EXPECT_FALSE(GetRegistry().ctx<CCapturedIslands const>().snapshot.has_value());
+  EXPECT_LT(disabled.size(), enabled.size());
+  std::string const json =
+      capture::CaptureStateToJson(GetRegistry(), /*prettyMultiLine=*/false, test::ExpectOK{});
+  for (char const* component :
+       {"CIslandSleepState", "TagIslandIsAwake", "TagWakeUp", "TagIslandCompositionChanged"}) {
+    EXPECT_EQ(std::string::npos, json.find(component)) << component << '\n' << json;
+  }
+
+  island::SetForceSingleIsland(GetRegistry(), true);
+  Step();
+  _scene->CaptureStateToBytes(disabledSingleIsland, test::ExpectOK{});
+  EXPECT_FALSE(GetRegistry().ctx<CCapturedIslands const>().snapshot.has_value());
+  EXPECT_EQ(1, GetRegistry().view<TagIsland>().size());
+  EXPECT_EQ(disabled.size(), disabledSingleIsland.size());
+}
+
+TEST_F(SceneSleep, RestoreStateAlternatesSleepCaptureModes) {
+  Actor const* actor = CreateTestActor(ActorType::Rigid);
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  DynamicArray<uint8_t> enabled, disabled;
+  _scene->CaptureStateToBytes(enabled, test::ExpectOK{});
+
+  experimental::SetSleepParams(_scene, {.canSleep = false}, test::ExpectOK{});
+  EXPECT_TRUE(IsAwake(actor));
+  Step();
+  _scene->CaptureStateToBytes(disabled, test::ExpectOK{});
+  ASSERT_FALSE(GetRegistry().ctx<CWakeUpRequests const>().wakeAll);
+  ASSERT_FALSE(GetRegistry().ctx<CCapturedIslands const>().snapshot.has_value());
+
+  experimental::SetSleepParams(_scene, {.canSleep = true}, test::ExpectOK{});
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  for (int i = 0; i < 2; ++i) {
+    SCOPED_TRACE(i);
+    _scene->RestoreStateFromBytes(disabled, test::ExpectOK{});
+    EXPECT_TRUE(IsAwake(actor));
+    EXPECT_TRUE(GetRegistry().ctx<CWakeUpRequests const>().wakeAll);
+    EXPECT_FALSE(GetRegistry().ctx<CCapturedIslands const>().snapshot.has_value());
+    Step();
+    EXPECT_TRUE(IsAwake(actor));
+
+    _scene->RestoreStateFromBytes(enabled, test::ExpectOK{});
+    EXPECT_FALSE(IsAwake(actor));
+    EXPECT_FALSE(GetRegistry().ctx<CWakeUpRequests const>().wakeAll);
+    EXPECT_TRUE(GetRegistry().ctx<CCapturedIslands const>().snapshot.has_value());
+    Step();
+    EXPECT_FALSE(IsAwake(actor));
+  }
+
+  experimental::SetSleepParams(_scene, {.canSleep = false}, test::ExpectOK{});
+  _scene->RestoreStateFromBytes(disabled, test::ExpectOK{});
+  EXPECT_TRUE(IsAwake(actor));
+  EXPECT_FALSE(GetRegistry().ctx<CWakeUpRequests const>().wakeAll);
+  EXPECT_FALSE(GetRegistry().ctx<CCapturedIslands const>().snapshot.has_value());
+  Step();
+  EXPECT_TRUE(IsAwake(actor));
+}
+
+TEST_F(SceneSleep, CaptureRestoresEnabledEmptyScene) {
+  ApplyWakeRequests();
+  DynamicArray<uint8_t> captured;
+  _scene->CaptureStateToBytes(captured, test::ExpectOK{});
+  auto const& islands = GetRegistry().ctx<CCapturedIslands const>();
+  ASSERT_TRUE(islands.snapshot.has_value());
+  EXPECT_TRUE(islands.snapshot->members.empty());
+  EXPECT_TRUE(islands.snapshot->numMembers.empty());
+  EXPECT_TRUE(islands.snapshot->restSteps.empty());
+  EXPECT_EQ(-1, islands.snapshot->globalIsland);
+
+  sleep::WakeAll(GetRegistry());
+  _scene->RestoreStateFromBytes(captured, test::ExpectOK{});
+  EXPECT_TRUE(islands.snapshot.has_value());
+  EXPECT_FALSE(GetRegistry().ctx<CWakeUpRequests const>().wakeAll);
+  _scene->Step(0.0);
+  _scene->UpdateQueries(test::ExpectOK{});
+  Step();
+  EXPECT_TRUE(GetRegistry().view<TagIsland>().empty());
+}
+
+TEST_IF_F(MOCHI_USE_HDF5, SceneSleep, RecordingCapturePreservesRestHistory) {
+  experimental::SetSleepParams(
+      _scene,
+      {.canSleep = true, .sleepThreshold = 1.0, .minStepsBeforeSleep = 5},
+      test::ExpectOK{});
+  _scene->SetGravity(Real3{});
+  Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
+  auto file = CreateTempFile("sleep_state_recording", ".h5", test::ExpectOK{});
+  actor->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  StateHandle const sleeping = _scene->CaptureState(test::ExpectOK{});
+  int const sleepingRestSteps =
+      GetRegistry().get<CIslandSleepState const>(GetIsland(actor)).numConsecutiveRestSteps;
+  experimental::StartRecording(
+      _scene, file.Path().string(), RecordingParams::All(false), test::ExpectOK{});
+  MOCHI_DEFER(experimental::StopRecording(_scene, test::ExpectOK{}));
+  _scene->RestoreState(sleeping, /*releaseImmediately=*/true, test::ExpectOK{});
+  EXPECT_TRUE(IsAwake(actor));
+  EXPECT_EQ(
+      sleepingRestSteps,
+      GetRegistry().get<CIslandSleepState const>(GetIsland(actor)).numConsecutiveRestSteps);
+  StateHandle const beforeQueries = _scene->CaptureState(test::ExpectOK{});
+  int const restBeforeQueries =
+      GetRegistry().get<CIslandSleepState const>(GetIsland(actor)).numConsecutiveRestSteps;
+  _scene->Step(0.0);
+  _scene->UpdateQueries(test::ExpectOK{});
+  EXPECT_TRUE(IsAwake(actor));
+  EXPECT_TRUE(GetRegistry().ctx<CCapturedIslands const>().snapshot.has_value());
+  EXPECT_EQ(
+      restBeforeQueries,
+      GetRegistry().get<CIslandSleepState const>(GetIsland(actor)).numConsecutiveRestSteps);
+  EXPECT_TRUE(_scene->IsEqualState(beforeQueries, _scene->CaptureState(test::ExpectOK{})));
+  sleep::WakeUp(GetRegistry(), GetIsland(actor));
+  Step(2);
+  entt::entity const island = GetIsland(actor);
+  int const restSteps = GetRegistry().get<CIslandSleepState const>(island).numConsecutiveRestSteps;
+  ASSERT_GT(restSteps, 0);
+  StateHandle const captured = _scene->CaptureState(test::ExpectOK{});
+  EXPECT_TRUE(GetRegistry().ctx<CCapturedIslands const>().snapshot.has_value());
+  Step(6);
+  EXPECT_TRUE(IsAwake(actor));
+  EXPECT_GT(GetRegistry().get<CIslandSleepState const>(island).numConsecutiveRestSteps, restSteps);
+
+  _scene->RestoreState(captured, /*releaseImmediately=*/true, test::ExpectOK{});
+  EXPECT_TRUE(IsAwake(actor));
+  EXPECT_EQ(
+      restSteps,
+      GetRegistry().get<CIslandSleepState const>(GetIsland(actor)).numConsecutiveRestSteps);
+  EXPECT_FALSE(GetRegistry().ctx<CWakeUpRequests const>().wakeAll);
+}
+
+TEST_F(SceneSleep, RestoreStateRepeatsStepAfterUnorderedMemberRemoval) {
+  _scene->SetGravity(Real3{});
+  island::SetForceSingleIsland(GetRegistry(), true);
+  DynamicArray<Actor*> actors;
+  for (int i = 0; i < 4; ++i) {
+    Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
+    actor->SetRootTransform(TransformRT{Real3{StaticCast<real>(i), 1_r, 0_r}}, test::ExpectOK{});
+    actors.push_back(actor);
+  }
+  Step(2);
+  _scene->DestroyActor(actors[1]);
+  auto const& reg = GetRegistry();
+  entt::entity const island = GetIsland(actors[0]);
+  ASSERT_TRUE(reg.all_of<TagIslandCompositionChanged>(island));
+  auto const& membersBeforeCapture = reg.get<CIslandMembers const>(island).actors;
+  ASSERT_FALSE(std::ranges::is_sorted(membersBeforeCapture));
+  StateHandle const captured = _scene->CaptureState(test::ExpectOK{});
+  ASSERT_TRUE(reg.ctx<CCapturedIslands const>().snapshot.has_value());
+  EXPECT_TRUE(std::ranges::is_sorted(reg.ctx<CCapturedIslands const>().snapshot->members));
+  EXPECT_TRUE(std::ranges::is_sorted(reg.get<CIslandMembers const>(island).actors));
+  EXPECT_FALSE(reg.all_of<TagIslandCompositionChanged>(island));
+  DynamicArray<DynamicArray<ActorReplayState>> steps;
+  for (double dt : {0.01, 0.0075, 0.0125}) {
+    _scene->Step(dt);
+    steps.push_back(CaptureReplayState({actors[0], actors[2], actors[3]}));
+  }
+
+  _scene->RestoreState(captured, /*releaseImmediately=*/true, test::ExpectOK{});
+  EXPECT_FALSE(reg.all_of<TagIslandCompositionChanged>(GetIsland(actors[0])));
+  int i = 0;
+  for (double dt : {0.01, 0.0075, 0.0125}) {
+    SCOPED_TRACE(i);
+    _scene->Step(dt);
+    ASSERT_NO_FATAL_FAILURE(ExpectReplayState({actors[0], actors[2], actors[3]}, steps[i++]));
+  }
+}
+
+TEST_F(SceneSleep, DifferentiableSceneDisablesSleep) {
+  _scene->SetGravity(Real3{});
+  Actor const* staticBox = CreateStaticBox(Real3{5_r, 0_r, 5_r}, 0.2_r);
+  Actor const* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  auto const& reg = GetRegistry();
+  sleep::WakeUp(GetRegistry(), GetEntity(staticBox->GetHandle()));
+  ASSERT_FALSE(reg.ctx<CWakeUpRequests const>().regions.empty());
+  DynamicArray<uint8_t> captured;
+  _scene->CaptureStateToBytes(captured, test::ExpectOK{});
+  ASSERT_TRUE(reg.ctx<CCapturedIslands const>().snapshot.has_value());
+
+  {
+    test::ExpectLoggingInScope expectWarning(_mochiContext, LogChannel::Warning);
+    MakeSceneDifferentiableInternal(_scene, test::ExpectOK{});
+  }
+  EXPECT_FALSE(experimental::GetSleepParams(_scene, test::ExpectOK{}).canSleep);
+  EXPECT_TRUE(IsAwake(actor));
+  EXPECT_TRUE(reg.ctx<CWakeUpRequests const>().regions.empty());
+  EXPECT_FALSE(reg.ctx<CCapturedIslands const>().snapshot.has_value());
+
+  experimental::SetSleepParams(_scene, {.canSleep = true}, test::ExpectNotOK{});
+  experimental::SetSleepParams(_scene, {.canSleep = false}, test::ExpectOK{});
+}
+
+namespace {
+// Actor A rests on the ground, and actor B rests on top of A or beside it.
+struct CompoundContext {
+  Scene* scene = nullptr;
+  Actor* a = nullptr;
+  Actor* b = nullptr;
+  Constraint* joint = nullptr;
+};
+
+// A change that the next step applies to automatic compounds, e.g. by building one for a new
+// constraint.
+struct CompoundChange {
+  std::string name;
+  bool isBOnTopOfA = false;
+  std::function<void(CompoundContext&)> setup = {}; // Runs before the actors settle
+  std::function<void(CompoundContext&)> apply;
+};
+
+static void PrintTo(CompoundChange const& change, std::ostream* os) {
+  *os << change.name;
+}
+
+class SceneSleepCompoundChange : public SceneSleep,
+                                 public testing::WithParamInterface<CompoundChange> {};
+} // namespace
+
+static void CreatePivotOnA(CompoundContext& ctx) {
+  WakeContext pivotContext{.scene = ctx.scene, .actor = ctx.a};
+  CreatePivotAtCenterOfMass(pivotContext);
+}
+
+// Joins B to A at A's center of mass.
+static void JoinBToA(CompoundContext& ctx) {
+  RigidSphericalJointConstraintParams params;
+  params.actorA = ctx.a->GetHandle();
+  params.actorB = ctx.b->GetHandle();
+  params.localPosA = ctx.a->GetRigidCenterOfMassLocal(test::ExpectOK{});
+  params.localPosB = ctx.b->GetRootTransform().TransformPointInverse(
+      ctx.a->GetRootTransform().TransformPoint(params.localPosA));
+  ctx.joint = ctx.scene->CreateRigidSphericalJointConstraint(params, test::ExpectOK{});
+}
+
+// Capture settles pending compound maintenance, and the following steps replay exactly.
+TEST_P(SceneSleepCompoundChange, RestoreStateRepeatsStepAfterCapture) {
+  CompoundChange const& change = GetParam();
+  Actor* a = CreateTestActor(ActorType::Rigid);
+  real const aTop = a->GetAabbWorld(test::ExpectOK{}).GetMax()[1];
+  Actor* b = CreateTestActor(ActorType::Rigid, change.isBOnTopOfA ? aTop + 0.005_r : 0.02_r);
+  if (!change.isBOnTopOfA) {
+    b->SetRootTransform(
+        TransformRT{b->GetRootTransform().GetTranslation() + Real3{0.3_r, 0_r, 0_r}},
+        test::ExpectOK{});
+  }
+  Actor* farActor = CreateTestActor(ActorType::Rigid);
+  farActor->SetRootTransform(
+      TransformRT{farActor->GetRootTransform().GetTranslation() + Real3{2_r, 0_r, 0_r}},
+      test::ExpectOK{});
+  CompoundContext context{.scene = _scene, .a = a, .b = b};
+  if (change.setup) {
+    change.setup(context);
+  }
+  for (int i = 0; IsAwake(a) || IsAwake(b) || IsAwake(farActor); ++i) {
+    ASSERT_LT(i, kMaxStepsToSleep);
+    Step();
+  }
+  change.apply(context);
+  StateHandle const captured = _scene->CaptureState(test::ExpectOK{});
+  DynamicArray<DynamicArray<ActorReplayState>> steps;
+  do {
+    ASSERT_LT(isize(steps), kMaxStepsToSleep);
+    Step();
+    steps.push_back(CaptureReplayState({a, b, farActor}));
+  } while (IsAwake(a));
+  StateHandle const afterSteps = _scene->CaptureState(test::ExpectOK{});
+
+  _scene->RestoreState(captured, /*releaseImmediately=*/true, test::ExpectOK{});
+
+  auto const& reg = GetRegistry();
+  EXPECT_FALSE(reg.all_of<TagIslandCompositionChanged>(GetIsland(a)));
+  EXPECT_FALSE(reg.all_of<TagIslandCompositionChanged>(GetIsland(b)));
+  EXPECT_FALSE(reg.all_of<TagIslandCompositionChanged>(GetIsland(farActor)));
+  for (int i = 0; i < isize(steps); ++i) {
+    SCOPED_TRACE(i);
+    Step();
+    ASSERT_NO_FATAL_FAILURE(ExpectReplayState({a, b, farActor}, steps[i]));
+    EXPECT_FALSE(IsAwake(farActor));
+  }
+  StateHandle const afterRepeatedSteps = _scene->CaptureState(test::ExpectOK{});
+  EXPECT_TRUE(_scene->IsEqualState(afterSteps, afterRepeatedSteps));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    AllChanges,
+    SceneSleepCompoundChange,
+    testing::Values(
+        // A joins a new compound, which leaves B alone in the island.
+        CompoundChange{.name = "CompoundCreated", .isBOnTopOfA = true, .apply = CreatePivotOnA},
+        // B joins A's compound, from another island.
+        CompoundChange{.name = "CompoundGrew", .setup = CreatePivotOnA, .apply = JoinBToA},
+        // A's compound is rebuilt without B.
+        CompoundChange{
+            .name = "CompoundRebuilt",
+            .setup =
+                [](CompoundContext& ctx) {
+                  CreatePivotOnA(ctx);
+                  JoinBToA(ctx);
+                },
+            .apply = [](CompoundContext& ctx) { ctx.scene->DestroyConstraint(ctx.joint); }}),
+    [](testing::TestParamInfo<CompoundChange> const& info) { return info.param.name; });
+
+namespace {
+class SceneSleepReplay : public SceneSleep, public testing::WithParamInterface<ActorType> {};
+} // namespace
+
+TEST_P(SceneSleepReplay, RestoreStateRepeatsNumericalStateAndSleepTiming) {
+  constexpr std::array<double, 3> timeSteps{0.01, 0.0075, 0.0125};
+  Actor* actor = CreateTestActor(GetParam());
+  StateHandle const moving = _scene->CaptureState(test::ExpectOK{});
+  DynamicArray<DynamicArray<ActorReplayState>> movingSteps;
+  for (double dt : timeSteps) {
+    _scene->Step(dt);
+    movingSteps.push_back(CaptureReplayState({actor}));
+  }
+  _scene->RestoreState(moving, true, test::ExpectOK{});
+  int movingStep = 0;
+  for (double dt : timeSteps) {
+    _scene->Step(dt);
+    ASSERT_NO_FATAL_FAILURE(ExpectReplayState({actor}, movingSteps[movingStep++]));
+  }
+  sleep::WakeUp(GetRegistry(), GetIsland(actor));
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  StateHandle const sleeping = _scene->CaptureState(test::ExpectOK{});
+  MOCHI_DEFER(_scene->ReleaseState(sleeping));
+  auto const asleep = CaptureReplayState({actor});
+  sleep::WakeUp(GetRegistry(), GetIsland(actor));
+  StateHandle const awake = _scene->CaptureState(test::ExpectOK{});
+  MOCHI_DEFER(_scene->ReleaseState(awake));
+  ASSERT_TRUE(IsAwake(actor));
+
+  DynamicArray<DynamicArray<ActorReplayState>> steps;
+  for (int i = 0; IsAwake(actor); ++i) {
+    ASSERT_LT(i, kMaxStepsToSleep);
+    _scene->Step(timeSteps[i % timeSteps.size()]);
+    steps.push_back(CaptureReplayState({actor}));
+  }
+  for (int checkpoint = 0; checkpoint < 2; ++checkpoint) {
+    _scene->RestoreState(sleeping, false, test::ExpectOK{});
+    ASSERT_NO_FATAL_FAILURE(ExpectReplayState({actor}, asleep));
+    _scene->RestoreState(awake, false, test::ExpectOK{});
+    for (int i = 0; i < isize(steps); ++i) {
+      _scene->Step(timeSteps[i % timeSteps.size()]);
+      ASSERT_NO_FATAL_FAILURE(ExpectReplayState({actor}, steps[i]));
+    }
+    EXPECT_FALSE(IsAwake(actor));
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    AllActors,
+    SceneSleepReplay,
+    testing::ValuesIn(GetAllActorTypes()),
+    ActorTypeName);
+
+namespace {
+struct TestCaptureHeader {
+  std::array<char, 4> label;
+  uint16_t numCtxTypes;
+  uint16_t numEntityTypes;
+  uint32_t unused;
+  uint64_t dataSize;
+};
+struct TestComponentHeader {
+  SReflect::TypeId id;
+  uint64_t entityHash;
+  uint32_t dataSize;
+  uint32_t count;
+};
+static_assert(sizeof(TestCaptureHeader) == 24 && sizeof(TestComponentHeader) == 24);
+
+static Span<uint8_t> GetCapturedPayload(DynamicArray<uint8_t>& bytes, SReflect::TypeId type) {
+  TestCaptureHeader header;
+  std::memcpy(&header, bytes.data(), sizeof(header));
+  size_t offset = sizeof(header);
+  for (size_t i = 0; i < size_t(header.numCtxTypes) + header.numEntityTypes; ++i) {
+    TestComponentHeader block;
+    std::memcpy(&block, bytes.data() + offset, sizeof(block));
+    offset += sizeof(block);
+    if (block.id == type) {
+      return MakeSpan(bytes).subspan(offset, block.dataSize);
+    }
+    offset += block.dataSize;
+  }
+  return {};
+}
+} // namespace
+
+TEST_F(SceneSleep, InvalidCaptureHeaderPreservesCapturedState) {
+  Actor const* actor = CreateTestActor(ActorType::Rigid);
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  DynamicArray<uint8_t> before;
+  _scene->CaptureStateToBytes(before, test::ExpectOK{});
+  auto const& reg = GetRegistry();
+  auto const actorState = CaptureReplayState({actor});
+  for (int corruption = 0; corruption < 3; ++corruption) {
+    SCOPED_TRACE(corruption);
+    DynamicArray<uint8_t> invalid = before;
+    switch (corruption) {
+      case 0:
+        invalid.clear();
+        break;
+      case 1:
+        invalid.resize(sizeof(TestCaptureHeader) - 1);
+        break;
+      case 2:
+        invalid[0] = 'x';
+        break;
+    }
+    _scene->RestoreStateFromBytes(invalid, test::ExpectNotOK{});
+    ASSERT_NO_FATAL_FAILURE(ExpectReplayState({actor}, actorState));
+    EXPECT_FALSE(reg.ctx<CWakeUpRequests const>().wakeAll);
+    EXPECT_TRUE(reg.ctx<CWakeUpRequests const>().regions.empty());
+    DynamicArray<uint8_t> after;
+    _scene->CaptureStateToBytes(after, test::ExpectOK{});
+    EXPECT_TRUE(capture::IsEqualState(reg, before, after));
+    EXPECT_FALSE(IsAwake(actor));
+  }
+  DynamicArray<uint8_t> padded = before;
+  padded.resize(padded.size() + 16);
+  _scene->RestoreStateFromBytes(padded, test::ExpectOK{});
+  ASSERT_NO_FATAL_FAILURE(ExpectReplayState({actor}, actorState));
+  EXPECT_FALSE(reg.ctx<CWakeUpRequests const>().wakeAll);
+  EXPECT_TRUE(reg.ctx<CWakeUpRequests const>().regions.empty());
+  DynamicArray<uint8_t> after;
+  _scene->CaptureStateToBytes(after, test::ExpectOK{});
+  EXPECT_TRUE(capture::IsEqualState(reg, before, after));
+}
+
+TEST_F(SceneSleep, RestoreStatePreservesUnchangedIslandStorage) {
+  Actor* a = CreateTestActor(ActorType::Rigid, 1_r);
+  Actor* b = CreateTestActor(ActorType::Rigid, 1_r);
+  Actor* unchanged = CreateTestActor(ActorType::Rigid, 1_r);
+  StateHandle const captured = _scene->CaptureState(test::ExpectOK{});
+  MOCHI_DEFER(_scene->ReleaseState(captured));
+  auto& reg = GetRegistry();
+  entt::entity const unchangedIsland = GetIsland(unchanged);
+  auto const preconditioner = reg.get<CIslandPreconditioner const>(unchangedIsland);
+
+  entt::entity const member = GetEntity(b->GetHandle());
+  island::RemoveActor(reg, member);
+  island::AddActor(reg, GetIsland(a), member);
+  _scene->RestoreState(captured, false, test::ExpectOK{});
+
+  EXPECT_NE(GetIsland(a), GetIsland(b));
+  EXPECT_EQ(unchangedIsland, GetIsland(unchanged));
+  EXPECT_EQ(preconditioner.get(), reg.get<CIslandPreconditioner const>(unchangedIsland).get());
+}
+
+TEST_F(SceneSleep, RestoreStateRejectsRemovedSphericalJoint) {
+  _scene->SetGravity(Real3{});
+  Actor* a = CreateTestActor(ActorType::Rigid, 1_r);
+  Actor* b = CreateTestActor(ActorType::Rigid, 1_r);
+  RigidSphericalJointConstraintParams params;
+  params.actorA = a->GetHandle();
+  params.actorB = b->GetHandle();
+  Constraint* joint = _scene->CreateRigidSphericalJointConstraint(params, test::ExpectOK{});
+  StateHandle const captured = _scene->CaptureState(test::ExpectOK{});
+  MOCHI_DEFER(_scene->ReleaseState(captured));
+
+  _scene->DestroyConstraint(joint);
+  Error error;
+  _scene->RestoreState(captured, false, error);
+  ASSERT_FALSE(error.IsOK());
+  EXPECT_TRUE(std::string_view(error.GetFile()).ends_with("mochi_island.cpp"));
+}
+
+TEST_F(SceneSleep, InvalidIslandSnapshotReportsError) {
+  _scene->SetGravity(Real3{});
+  Actor* a = CreateTestActor(ActorType::Rigid, 1_r);
+  Actor* b = CreateTestActor(ActorType::Rigid, 1_r);
+  b->SetRootTransform(TransformRT{Real3{2_r, 1_r, 0_r}}, test::ExpectOK{});
+  Step(2);
+  DynamicArray<uint8_t> before;
+  _scene->CaptureStateToBytes(before, test::ExpectOK{});
+  auto const& reg = GetRegistry();
+  auto const& captured = reg.ctx<CCapturedIslands const>();
+  auto const actorState = CaptureReplayState({a, b});
+  ASSERT_EQ(2, captured.snapshot->numMembers.size());
+  for (int corruption = 0; corruption < 6; ++corruption) {
+    SCOPED_TRACE(corruption);
+    CCapturedIslands malformed;
+    malformed.snapshot = captured.snapshot;
+    auto& snapshot = *malformed.snapshot;
+    switch (corruption) {
+      case 0:
+        snapshot.numMembers[0] = -1;
+        break;
+      case 1:
+        ++snapshot.numMembers[0];
+        break;
+      case 2:
+        snapshot.members[1] = snapshot.members[0];
+        break;
+      case 3:
+        snapshot.members[0] = entt::null;
+        break;
+      case 4:
+        snapshot.restSteps[0] = -1;
+        break;
+      case 5:
+        snapshot.globalIsland = 2;
+        break;
+    }
+    auto bytes = SReflect::ToBytes(malformed);
+    DynamicArray<uint8_t> invalid = before;
+    auto const payload = GetCapturedPayload(invalid, SReflect::GetTypeId<CCapturedIslands>());
+    ASSERT_EQ(payload.size(), bytes.size());
+    std::copy(bytes.begin(), bytes.end(), payload.begin());
+    _scene->RestoreStateFromBytes(invalid, test::ExpectNotOK{});
+    EXPECT_TRUE(reg.ctx<CWakeUpRequests const>().wakeAll);
+    _scene->RestoreStateFromBytes(before, test::ExpectOK{});
+    ASSERT_NO_FATAL_FAILURE(ExpectReplayState({a, b}, actorState));
+    EXPECT_FALSE(reg.ctx<CWakeUpRequests const>().wakeAll);
+  }
+}
+
+TEST_F(SceneSleep, LateRestoreFailureQueuesRecoveryWake) {
+  Actor const* actor = CreateTestActor(ActorType::Rigid);
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  DynamicArray<uint8_t> captured;
+  _scene->CaptureStateToBytes(captured, test::ExpectOK{});
+  DynamicArray<uint8_t> invalid = captured;
+  auto const payload = GetCapturedPayload(invalid, SReflect::GetTypeId<CWakeUpRequests>());
+  ASSERT_EQ(sizeof(bool) + sizeof(size_t), payload.size());
+  size_t const invalidRegionCount = 1;
+  std::memcpy(payload.data() + sizeof(bool), &invalidRegionCount, sizeof(invalidRegionCount));
+  _scene->RestoreStateFromBytes(invalid, test::ExpectNotOK{});
+  EXPECT_TRUE(GetRegistry().ctx<CWakeUpRequests const>().wakeAll);
+  Step();
+  EXPECT_TRUE(IsAwake(actor));
+  _scene->RestoreStateFromBytes(captured, test::ExpectOK{});
+  EXPECT_FALSE(IsAwake(actor));
+  EXPECT_FALSE(GetRegistry().ctx<CWakeUpRequests const>().wakeAll);
+}
+
+TEST_F(SceneSleep, RestoreFromSameConstructionPreparesPendingCompounds) {
+  Scene* source = _mochiContext->CreateScene("Source");
+  Scene* target = _mochiContext->CreateScene("Target");
+  MOCHI_DEFER(_mochiContext->DestroyScene(source));
+  MOCHI_DEFER(_mochiContext->DestroyScene(target));
+  ShapeHandle const shape = CreateCubeShape(0.2_r);
+  auto const create = [&](Scene* scene) {
+    test::SetSceneIntegrationMethod(scene, IntegrationMethod::BackwardEuler);
+    scene->SetGravity(Real3{});
+    experimental::SetSleepParams(scene, {.canSleep = true}, test::ExpectOK{});
+    RigidActorParams params;
+    params.shape = shape;
+    params.colliderType = ColliderType::Box;
+    Actor* actor = scene->CreateRigidActor(params, test::ExpectOK{});
+    WakeContext pivot{.scene = scene, .actor = actor};
+    CreatePivotAtCenterOfMass(pivot);
+    return actor;
+  };
+  Actor* a = create(source);
+  Actor* b = create(target);
+  auto const& targetReg = test::GetRegistry(target);
+  ASSERT_FALSE(targetReg.view<TagEnsureEntityInCompound>().empty());
+  DynamicArray<uint8_t> bytes;
+  source->CaptureStateToBytes(bytes, test::ExpectOK{});
+  DynamicArray<uint8_t> invalid = bytes;
+  invalid[0] = 'x';
+  target->RestoreStateFromBytes(invalid, test::ExpectNotOK{});
+  EXPECT_FALSE(targetReg.view<TagEnsureEntityInCompound>().empty());
+  entt::entity const targetActor = mochi::GetEntity(targetReg, b->GetHandle(), test::ExpectOK{});
+  EXPECT_FALSE(targetReg.all_of<CGroupMemberInfo>(targetActor));
+  target->RestoreStateFromBytes(bytes, test::ExpectOK{});
+  EXPECT_TRUE(targetReg.view<TagEnsureEntityInCompound>().empty());
+  EXPECT_TRUE(targetReg.all_of<CGroupMemberInfo>(
+      mochi::GetEntity(targetReg, b->GetHandle(), test::ExpectOK{})));
+  for (double dt : {0.01, 0.0075, 0.0125}) {
+    source->Step(dt);
+    target->Step(dt);
+    auto const expected = GetAllDofValues(a);
+    auto const actual = GetAllDofValues(b);
+    ASSERT_EQ(expected.size(), actual.size());
+    EXPECT_EQ(0, std::memcmp(expected.data(), actual.data(), expected.size() * sizeof(real)));
+    DynamicArray<uint8_t> sourceBytes, targetBytes;
+    source->CaptureStateToBytes(sourceBytes, test::ExpectOK{});
+    target->CaptureStateToBytes(targetBytes, test::ExpectOK{});
+    EXPECT_TRUE(capture::IsEqualState(targetReg, sourceBytes, targetBytes));
+  }
 }
 
 /***************************************************************************************************

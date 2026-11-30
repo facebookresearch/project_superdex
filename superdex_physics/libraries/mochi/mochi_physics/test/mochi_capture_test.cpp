@@ -19,8 +19,11 @@
 #include <mochi_physics/src/mochi_attributes.h>
 #include <mochi_physics/src/mochi_capture.h>
 #include <mochi_physics/src/mochi_common_components.h> // For CActorInfo (used for JSON only)
+#include <mochi_physics/src/mochi_compound.h>
 #include <mochi_physics/src/mochi_contact_anchors.h>
 #include <mochi_physics/src/mochi_ecs_registry.h>
+#include <mochi_physics/src/mochi_island.h>
+#include <mochi_physics/src/mochi_sleep.h>
 
 #include <algorithm>
 #include <cctype>
@@ -170,6 +173,14 @@ class MochiCapture : public testing::Test {
     ecs::RegisterComponent<CActorInfo>(reg);
     ecs::RegisterComponent<CFrictionAnchors<AnchorSet::Active>>(reg);
     ecs::RegisterComponent<CFrictionAnchors<AnchorSet::Pending>>(reg);
+    ecs::RegisterComponent<CWakeUpRequests>(reg);
+    reg.set<CWakeUpRequests>();
+    compound::InitializeOnce(reg);
+    ecs::RegisterComponent<TagIslandCompositionChanged>(reg);
+    ecs::RegisterComponent<CIslandMembers>(reg);
+    ecs::RegisterComponent<CIslandDescendants>(reg);
+    ecs::RegisterComponent<CIslandSleepState>(reg);
+    ecs::RegisterComponent<TagWakeUp>(reg);
     capture::InitializeOnce(reg);
     ecs::FinalizeComponentRegistration(reg);
   }
@@ -797,6 +808,28 @@ TEST_F(MochiCapture, RegisterPostRestoreCallback) {
   EXPECT_EQ(22, compA0.ival); // no change)
 }
 
+TEST_F(MochiCapture, PostRestoreCallbackFailureStopsLaterCallbacks) {
+  reg.set<CComponentA>().ival = 10;
+  DynamicArray<uint8_t> state;
+  CaptureState(reg, state, test::ExpectOK{});
+  reg.ctx<CComponentA>().ival = 20;
+
+  bool callbackRan = false;
+  bool laterCallbackRan = false;
+  capture::details::RegisterPostRestoreCallback(reg, [&](entt::registry&, Error& error) {
+    callbackRan = true;
+    MOCHI_ERROR_SET(error, "Post-restore callback failure");
+  });
+  capture::details::RegisterPostRestoreCallback(
+      reg, [&](entt::registry&, Error&) { laterCallbackRan = true; });
+
+  RestoreState(reg, state, test::ExpectNotOK{});
+  EXPECT_TRUE(callbackRan);
+  EXPECT_FALSE(laterCallbackRan);
+  EXPECT_EQ(10, reg.ctx<CComponentA const>().ival);
+  EXPECT_TRUE(reg.ctx<CWakeUpRequests const>().wakeAll);
+}
+
 TEST_F(MochiCapture, CaptureStateToJson) {
   // Set up some context
   reg.set<CComponentA>().ival = 111;
@@ -892,6 +925,10 @@ TEST_F(MochiCapture, CaptureStateToJson) {
       "strings": [
         "woot"
       ]
+    },
+    "CWakeUpRequests": {
+      "regions": [],
+      "wakeAll": false
     }
   }
 })",

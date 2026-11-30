@@ -18,6 +18,8 @@
 #include "mochi_attributes.h"
 #include "mochi_common_components.h"
 #include "mochi_constraint.h"
+#include "mochi_island.h"
+#include "mochi_sleep.h"
 
 #include <mochi_core/memory/filo_allocator.h>
 #include <mochi_core/utils/basic_utils.h>
@@ -76,7 +78,7 @@ static_assert(sizeof(CaptureHeader) == 24, "Unexpected size");
 // Global context component, which stores registered callbacks.
 struct CCaptureCallbacks {
   DynamicArray<std::function<void(entt::registry&)>> preCapture;
-  DynamicArray<std::function<void(entt::registry&)>> postRestore;
+  DynamicArray<std::function<void(entt::registry&, Error&)>> postRestore;
 };
 
 } // namespace
@@ -571,6 +573,10 @@ void mochi::capture::RestorePartialState(
   MOCHI_ERROR_RETURN(error);
   size_t dataStartPos = stream.GetPosition();
 
+  // Later errors may leave partially restored state that needs to be stepped again.
+  MOCHI_DEFER(if (!error.IsOK()) { sleep::WakeAll(reg); });
+  island::CompleteDeferredMaintenance(reg);
+
   // Identify the active non-excluded ctx components.
   MOCHI_FILO_STACK_ALLOCATOR(typeAllocator, 128 * sizeof(CtxComponentToRestore));
   DynamicArray<CtxComponentToRestore> components(&typeAllocator);
@@ -625,7 +631,8 @@ void mochi::capture::RestorePartialState(
   // Run any post-restore callbacks
   if (auto const* callbacks = reg.try_ctx<CCaptureCallbacks>()) {
     for (auto const& fn : callbacks->postRestore) {
-      fn(reg);
+      fn(reg, error);
+      MOCHI_ERROR_RETURN(error);
     }
   }
 }
@@ -890,7 +897,7 @@ void mochi::capture::RegisterPreCaptureCallback(
 
 void mochi::capture::details::RegisterPostRestoreCallback(
     entt::registry& reg,
-    std::function<void(entt::registry&)> fn) {
+    std::function<void(entt::registry&, Error&)> fn) {
   MOCHI_ASSERT(!!fn, "Invalid function");
 
   // Find or create global context component

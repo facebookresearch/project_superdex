@@ -16,6 +16,7 @@
 
 #include "mochi_sleep.h"
 
+#include "mochi_capture.h"
 #include "mochi_common_components.h"
 #include "mochi_constraint.h"
 #include "mochi_contact.h"
@@ -150,6 +151,15 @@ void sleep::WakeAll(entt::registry& reg) {
   reg.ctx<CWakeUpRequests>().wakeAll = true;
 }
 
+void sleep::EnsureAllIslandsAwake(entt::registry& reg) {
+  if (reg.storage<TagIslandIsAwake>().size() == reg.storage<TagIsland>().size()) {
+    return;
+  }
+  for (entt::entity island : reg.view<TagIsland>(entt::exclude<TagIslandIsAwake>)) {
+    reg.emplace<TagIslandIsAwake>(island);
+  }
+}
+
 static void EmplaceTagWakeUpOnOverlappingIslands(entt::registry& reg, Span<Aabb const> regions) {
   for (auto&& [e, stepBounds, memberInfo] :
        reg.view<CConservativeStepBounds const, CIslandMemberInfo const>().each()) {
@@ -250,6 +260,17 @@ void sleep::ForceSleep(entt::registry& reg, entt::entity island) {
   reg.remove<TagWakeUp>(island);
 }
 
+static void WakeIslandsIfTheyCannotSleep(entt::registry& reg, Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  if (!reg.ctx<CSleepParams const>().canSleep) {
+    reg.ctx<CWakeUpRequests>().regions.clear();
+    reg.ctx<CCapturedIslands>().snapshot.reset();
+  } else if (!reg.try_ctx<TagSceneRecordingEnabled>()) {
+    return;
+  }
+  sleep::EnsureAllIslandsAwake(reg);
+}
+
 void sleep::InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CIslandSleepState>(reg);
   ecs::RegisterComponent<CSleepParams>(reg);
@@ -258,4 +279,5 @@ void sleep::InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<TagWakeUp>(reg);
   reg.set<CSleepParams>();
   reg.set<CWakeUpRequests>();
+  capture::details::RegisterPostRestoreCallback(reg, &WakeIslandsIfTheyCannotSleep);
 }

@@ -30,6 +30,7 @@
 #include "mochi_sleep.h"
 #include "mochi_snle.h"
 
+#include <mochi_core/memory/filo_allocator.h>
 #include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/hash_utils.h>
@@ -70,11 +71,16 @@ struct CGlobalIsland {
 
 } // namespace
 
+static constexpr size_t kIslandStackCount = 512;
+static constexpr size_t kMemberStackCount = 2048;
+
 static void PrepareForCapture(entt::registry& reg);
+static void RestoreIslands(entt::registry& reg, Error& error);
 
 namespace mochi::island {
 void InitializeOnce(entt::registry& reg) {
   // ECS Component Types:
+  ecs::RegisterComponent<CCapturedIslands>(reg);
   ecs::RegisterComponent<CGlobalIsland>(reg);
   ecs::RegisterComponent<CIslandDescendants>(reg);
   ecs::RegisterComponent<CIslandDofInfo>(reg);
@@ -92,7 +98,9 @@ void InitializeOnce(entt::registry& reg) {
   // Init global context component
   auto& data = reg.set<CTempIslandPartitioningData>();
   reg.set<CGlobalIsland>();
+  reg.set<CCapturedIslands>();
   capture::RegisterPreCaptureCallback(reg, &PrepareForCapture);
+  capture::details::RegisterPostRestoreCallback(reg, &RestoreIslands);
 
   // Reserve memory for a modest number of islands up front
   data.islands.reserve(64);
@@ -662,7 +670,7 @@ static void UpdateChangedIslands(entt::registry& reg, bool queueWakeUp) {
   reg.clear<TagIslandCompositionChanged>();
 }
 
-static void PrepareForCapture(entt::registry& reg) {
+void island::CompleteDeferredMaintenance(entt::registry& reg) {
   // Resolve TagEnsureEntityInCompound and TagAutoCompoundChanged, then clear them.
   // This may add TagIslandCompositionChanged to affected islands.
   compound::UpdateAutoCompounds(reg);
@@ -673,6 +681,239 @@ static void PrepareForCapture(entt::registry& reg) {
 
   // Wake up islands with TagWakeUp, then remove the tag.
   sleep::ApplyTaggedWakeRequests(reg);
+}
+
+static void PrepareForCapture(entt::registry& reg) {
+  island::CompleteDeferredMaintenance(reg);
+  auto& snapshot = reg.ctx<CCapturedIslands>().snapshot;
+  if (!reg.ctx<CSleepParams const>().canSleep) {
+    snapshot.reset();
+    return;
+  }
+  if (!snapshot) {
+    snapshot.emplace();
+  }
+  auto& captured = *snapshot;
+  captured.Clear();
+
+  using IslandKey = std::pair<entt::entity, entt::entity>;
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, kIslandStackCount * sizeof(IslandKey));
+  DynamicArray<IslandKey> islands(&allocator);
+  for (auto&& [island, members] : reg.view<TagIsland, CIslandMembers const>().each()) {
+    MOCHI_ASSERT_VERBOSE(!members.actors.empty());
+    islands.emplace_back(members.actors.front(), island);
+  }
+  std::ranges::sort(islands);
+  entt::entity const globalIsland = reg.ctx<CGlobalIsland const>().island;
+  for (auto const& [firstMember, island] : islands) {
+    if (island == globalIsland) {
+      captured.globalIsland = isize(captured.numMembers);
+    }
+    auto const& actors = reg.get<CIslandMembers const>(island).actors;
+    captured.members.append(actors.begin(), actors.end());
+    captured.numMembers.push_back(isize(actors));
+    captured.restSteps.push_back(reg.get<CIslandSleepState const>(island).numConsecutiveRestSteps);
+    captured.awake.push_back(reg.all_of<TagIslandIsAwake>(island));
+  }
+}
+
+static void ValidateCapturedIslandLayout(CapturedIslandsData const& capturedIslands, Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  size_t const numIslands = capturedIslands.numMembers.size();
+  MOCHI_ERROR_IF(
+      capturedIslands.restSteps.size() != numIslands ||
+          capturedIslands.awake.size() != numIslands || capturedIslands.globalIsland < -1 ||
+          capturedIslands.globalIsland >= static_cast<int64_t>(numIslands),
+      error,
+      "Invalid island snapshot shape");
+  MOCHI_ERROR_RETURN(error);
+  size_t offset = 0;
+  for (size_t i = 0; i < numIslands; ++i) {
+    int const count = capturedIslands.numMembers[i];
+    MOCHI_ERROR_IF(
+        count <= 0 || static_cast<size_t>(count) > capturedIslands.members.size() - offset ||
+            capturedIslands.restSteps[i] < 0,
+        error,
+        "Invalid island snapshot state");
+    MOCHI_ERROR_RETURN(error);
+    offset += count;
+  }
+  MOCHI_ERROR_IF(
+      offset != capturedIslands.members.size(), error, "Invalid island snapshot member count");
+}
+
+// Captured groups with the same members as a current island were checked while matching.
+// Validate that the other captured groups cover the remaining current top-level actors once.
+// matchedIslands is indexed by captured island, with entt::null where regrouping is needed.
+// currentIslandUsed is indexed like currentIslands and marks islands reserved for those matches.
+static void ValidateCapturedIslandMembership(
+    entt::registry const& reg,
+    CapturedIslandsData const& capturedIslands,
+    Span<entt::entity const> matchedIslands,
+    Span<entt::entity const> currentIslands,
+    Span<bool const> currentIslandUsed,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  size_t capturedMemberCount = 0;
+  for (size_t i = 0; i < matchedIslands.size(); ++i) {
+    if (matchedIslands[i] == entt::null) {
+      capturedMemberCount += capturedIslands.numMembers[i];
+    }
+  }
+  size_t currentMemberCount = 0;
+  for (size_t i = 0; i < currentIslands.size(); ++i) {
+    if (!currentIslandUsed[i]) {
+      currentMemberCount += reg.get<CIslandMembers const>(currentIslands[i]).actors.size();
+    }
+  }
+  MOCHI_ERROR_IF(
+      capturedMemberCount != currentMemberCount,
+      error,
+      "Current top-level members do not match the island snapshot");
+  MOCHI_ERROR_RETURN(error);
+  if (capturedMemberCount == 0) {
+    return;
+  }
+
+  auto const& memberInfos = reg.storage<CIslandMemberInfo>();
+  auto const& islandPool = reg.storage<TagIsland>();
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, kMemberStackCount * sizeof(bool));
+  DynamicArray<bool> seen(&allocator);
+  // Indices belonging to matched islands are never read.
+  seen.resize_noinit(memberInfos.size());
+  for (size_t i = 0; i < currentIslands.size(); ++i) {
+    if (!currentIslandUsed[i]) {
+      for (entt::entity actor : reg.get<CIslandMembers const>(currentIslands[i]).actors) {
+        seen[memberInfos.index(actor)] = false;
+      }
+    }
+  }
+
+  // Equal counts and unique live members establish complete coverage of the unmatched groups.
+  size_t offset = 0;
+  for (size_t i = 0; i < matchedIslands.size(); ++i) {
+    auto const members =
+        MakeConstSpan(capturedIslands.members).subspan(offset, capturedIslands.numMembers[i]);
+    offset += members.size();
+    if (matchedIslands[i] != entt::null) {
+      continue;
+    }
+    for (entt::entity member : members) {
+      auto const* info = reg.valid(member) ? TryGet(memberInfos, member) : nullptr;
+      MOCHI_ERROR_IF(
+          info == nullptr || info->isNested,
+          error,
+          "Captured island member is no longer top-level");
+      MOCHI_ERROR_RETURN(error);
+      MOCHI_ERROR_IF(
+          currentIslandUsed[islandPool.index(info->island)],
+          error,
+          "Duplicate captured island member");
+      MOCHI_ERROR_RETURN(error);
+      auto& entry = seen[memberInfos.index(member)];
+      MOCHI_ERROR_IF(entry, error, "Duplicate captured island member");
+      MOCHI_ERROR_RETURN(error);
+      entry = true;
+    }
+  }
+}
+
+static void RestoreIslands(entt::registry& reg, Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  auto const& snapshot = reg.ctx<CCapturedIslands const>().snapshot;
+  if (snapshot) {
+    ValidateCapturedIslandLayout(*snapshot, error);
+    MOCHI_ERROR_RETURN(error);
+  }
+  reg.clear<TagWakeUp>();
+  if (!snapshot) {
+    if (reg.ctx<CSleepParams const>().canSleep) {
+      sleep::EnsureAllIslandsAwake(reg);
+      sleep::WakeAll(reg);
+    }
+    return;
+  }
+  auto const& capturedIslands = *snapshot;
+  MOCHI_FILO_STACK_ALLOCATOR(
+      allocator, kIslandStackCount * (2 * sizeof(entt::entity) + sizeof(bool)));
+  auto const& islandPool = reg.storage<TagIsland>();
+  DynamicArray<entt::entity> currentIslands(
+      islandPool.data(), islandPool.data() + islandPool.size(), &allocator);
+  DynamicArray<bool> currentIslandUsed(currentIslands.size(), false, &allocator);
+  DynamicArray<entt::entity> matchedIslands(
+      capturedIslands.numMembers.size(), entt::null, &allocator);
+  size_t offset = 0;
+  // Claim exact matches first, so regrouping cannot take an island that needs no derived updates.
+  for (size_t i = 0; i < capturedIslands.numMembers.size(); ++i) {
+    auto const members =
+        MakeConstSpan(capturedIslands.members).subspan(offset, capturedIslands.numMembers[i]);
+    offset += members.size();
+    auto const* info =
+        reg.valid(members[0]) ? reg.try_get<CIslandMemberInfo const>(members[0]) : nullptr;
+    if (info && !info->isNested) {
+      entt::entity const island = info->island;
+      if (std::ranges::equal(reg.get<CIslandMembers const>(island).actors, members)) {
+        auto& entry = currentIslandUsed[islandPool.index(island)];
+        MOCHI_ERROR_IF(entry, error, "Duplicate captured island member");
+        MOCHI_ERROR_RETURN(error);
+        matchedIslands[i] = island;
+        entry = true;
+      }
+    }
+  }
+  ValidateCapturedIslandMembership(
+      reg,
+      capturedIslands,
+      MakeConstSpan(matchedIslands),
+      MakeConstSpan(currentIslands),
+      MakeConstSpan(currentIslandUsed),
+      error);
+  MOCHI_ERROR_RETURN(error);
+  entt::entity globalIsland = entt::null;
+  size_t nextUnused = 0;
+  offset = 0;
+  for (size_t i = 0; i < matchedIslands.size(); ++i) {
+    auto const members =
+        MakeConstSpan(capturedIslands.members).subspan(offset, capturedIslands.numMembers[i]);
+    offset += members.size();
+    entt::entity island = matchedIslands[i];
+    if (island == entt::null) {
+      while (nextUnused < currentIslands.size() && currentIslandUsed[nextUnused]) {
+        ++nextUnused;
+      }
+      if (nextUnused < currentIslands.size()) {
+        island = currentIslands[nextUnused];
+        currentIslandUsed[nextUnused] = true;
+        ++nextUnused;
+      } else {
+        island = island::CreateEmpty(reg);
+      }
+      auto& actors = reg.get<CIslandMembers>(island).actors;
+      actors.assign(members.begin(), members.end());
+      for (entt::entity member : members) {
+        ForEntityAndEachDescendant(reg, member, [&](entt::entity actor) {
+          reg.get<CIslandMemberInfo>(actor).island = island;
+        });
+      }
+      reg.emplace<TagIslandCompositionChanged>(island);
+    }
+    reg.get<CIslandSleepState>(island).numConsecutiveRestSteps = capturedIslands.restSteps[i];
+    if (capturedIslands.awake[i]) {
+      reg.emplace_or_replace<TagIslandIsAwake>(island);
+    } else {
+      reg.remove<TagIslandIsAwake>(island);
+    }
+    if (static_cast<int>(i) == capturedIslands.globalIsland) {
+      globalIsland = island;
+    }
+  }
+  for (size_t i = 0; i < currentIslands.size(); ++i) {
+    if (!currentIslandUsed[i]) {
+      reg.destroy(currentIslands[i]);
+    }
+  }
+  reg.ctx<CGlobalIsland>().island = globalIsland;
+  UpdateChangedIslands(reg, /*queueWakeUp*/ false);
 }
 
 void island::PreStep(entt::registry& reg, bool updateSleepState) {

@@ -69,6 +69,7 @@ SceneRecorder::SceneRecorder(
 
   // Sleeping islands are not recorded, so no island sleeps while recording.
   sleep::WakeAll(_registry);
+  sleep::EnsureAllIslandsAwake(_registry);
 }
 
 SceneRecorder::~SceneRecorder() {

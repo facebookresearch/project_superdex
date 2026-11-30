@@ -19,6 +19,7 @@
 #include "mochi_ecs.h" // back-include for Intellisense
 
 #include <mochi_core/utils/debug.h>
+#include <mochi_core/utils/reflection.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -1470,3 +1471,20 @@ MOCHI_FORCE_INLINE void ParallelInvokeForEach(
 }
 
 } // namespace mochi::ecs
+
+// Reflection entt::entity like its underlying integer type
+#if MOCHI_USE_REFLECTION
+template <>
+struct SReflectTypeTraits<entt::entity> {
+  static constexpr SReflect::CoreType coreType = SReflectTypeTraits<entt::id_type>::coreType;
+
+  static SReflect::TypeInfo const& GetTypeInfo() {
+    static auto const* const typeInfo = []() {
+      auto* ti = SReflect::MakePrimitiveInfo(coreType, "entt::entity");
+      SReflect::InitTypeInfoFunctionPointers<entt::entity>(ti);
+      return ti;
+    }();
+    return *typeInfo;
+  }
+};
+#endif // MOCHI_USE_REFLECTION

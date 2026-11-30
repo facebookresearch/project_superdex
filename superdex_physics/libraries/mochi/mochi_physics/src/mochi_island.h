@@ -16,6 +16,7 @@
 
 #pragma once
 
+#include "mochi_attributes.h"
 #include "mochi_ecs.h"
 #include "mochi_group.h"
 
@@ -29,6 +30,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace mochi {
@@ -144,6 +146,41 @@ struct TagForceSingleIsland {};
 // changed. Derived data will need to be updated on the next step.
 struct TagIslandCompositionChanged {};
 
+// Logical island state. Direct members are sorted within each island, and islands are sorted by
+// their first member. Compound composition is completed before capture and must remain unchanged.
+struct CapturedIslandsData {
+  DynamicArray<entt::entity> members;
+  DynamicArray<int> numMembers;
+  DynamicArray<int> restSteps;
+  DynamicArray<bool> awake;
+  int globalIsland = -1;
+
+  void Clear() {
+    members.clear();
+    numMembers.clear();
+    restSteps.clear();
+    awake.clear();
+    globalIsland = -1;
+  }
+
+  MOCHI_STRUCT_BEGIN(mochi::CapturedIslandsData);
+  MOCHI_FIELD(members);
+  MOCHI_FIELD(numMembers);
+  MOCHI_FIELD(restSteps);
+  MOCHI_FIELD(awake);
+  MOCHI_FIELD(globalIsland);
+  MOCHI_STRUCT_END();
+};
+
+struct CCapturedIslands : NoCopy {
+  std::optional<CapturedIslandsData> snapshot;
+
+  MOCHI_STRUCT_BEGIN(mochi::CCapturedIslands);
+  MOCHI_ATTRIBUTE(CaptureStateCtx);
+  MOCHI_FIELD(snapshot);
+  MOCHI_STRUCT_END();
+};
+
 } // namespace mochi
 
 namespace mochi::island {
@@ -197,6 +234,9 @@ void PreStep(entt::registry& reg, bool updateSleepState);
 // actors, and an automatic compound gets a new entity whenever it is rebuilt, which restoring
 // doesn't undo.
 [[nodiscard]] uint64_t HashNonCompoundActors(CIslandDescendants const& descendants);
+
+// Complete deferred compound and island maintenance without advancing simulation history.
+void CompleteDeferredMaintenance(entt::registry& reg);
 
 // Debugging feature exposed to the public API as Scene::GetForceSingleIsland.
 bool GetForceSingleIsland(entt::registry const& reg);

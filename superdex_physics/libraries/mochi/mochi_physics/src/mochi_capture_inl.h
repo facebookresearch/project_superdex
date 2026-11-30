@@ -21,14 +21,18 @@
 namespace mochi::capture {
 namespace details {
 
-void RegisterPostRestoreCallback(entt::registry& reg, std::function<void(entt::registry&)> fn);
+// Callbacks run in registration order. An error stops the remaining callbacks.
+void RegisterPostRestoreCallback(
+    entt::registry& reg,
+    std::function<void(entt::registry&, Error&)> fn);
 
 } // namespace details
 
 template <typename... Policies, typename SystemT, bool>
 inline void RegisterPostRestoreSystem(SystemT system, entt::registry& reg) {
   mochi::capture::details::RegisterPostRestoreCallback(
-      reg, [system = std::move(system)](entt::registry& reg) {
+      reg, [system = std::move(system)](entt::registry& reg, Error& error) {
+        MOCHI_ERROR_RETURN(error);
         ecs::InvokeForEachGlobal<Policies...>(system, reg);
       });
 }

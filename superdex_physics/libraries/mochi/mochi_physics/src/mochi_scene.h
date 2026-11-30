@@ -230,13 +230,11 @@ class SceneImpl final : public Scene {
       std::shared_ptr<PolylineShape const> shapePtr,
       Error& error);
   Span<uint8_t const> FindState(StateHandle handle, Error& error) const;
-  // Restore a captured state. Since sleep state is not captured, @p wakeAllIslands requests waking
-  // all islands, unless the caller knows that the sleep state has not changed since the capture.
+  // Restore captured state, including logical island sleep history when present.
   void RestorePartialState(
       StateHandle handle,
       bool releaseImmediately,
       Span<SReflect::TypeId const> excludedAttributes,
-      bool wakeAllIslands,
       Error& error);
   [[nodiscard]] experimental::DebugStats GetDebugStats() const;
   [[nodiscard]] experimental::SleepParams GetSleepParams() const;

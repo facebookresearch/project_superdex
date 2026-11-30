@@ -230,10 +230,8 @@ struct IslandActorPreconditionerPolicy {
 // copies in its actors.
 struct CIslandActorPreconditionerPolicy final : IslandActorPreconditionerPolicy, NoCopy {};
 
-// Copy of the adaptive preconditioner selection of the island that last solved the actor. Island
-// state is not captured, so capturing this copy makes the selection replay-exact.
-// TODO[T229060237] - Islands that sleep are not replay-exact: sleeping isn't captured, and
-// restoring wakes every island.
+// Copy of the adaptive preconditioner selection of the island that last solved the actor. The
+// island's selection is not captured, so capturing this copy makes the selection replay-exact.
 struct CActorPreconditionerPolicyCopy : NoCopy {
   // island::HashNonCompoundActors of the island that last solved the actor.
   uint64_t islandActorsHash = 0;

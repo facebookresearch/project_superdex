@@ -16,6 +16,7 @@
 
 #pragma once
 
+#include "mochi_attributes.h"
 #include "mochi_ecs.h"
 
 #include <mochi_core/geometry/aabb.h>
@@ -62,6 +63,12 @@ struct CWakeUpRequests : NoCopy {
   // World-space regions that changed (e.g. static actors that moved). Sleeping islands with actors
   // overlapping any region will wake up before the next step.
   DynamicArray<Aabb> regions;
+
+  MOCHI_STRUCT_BEGIN(mochi::CWakeUpRequests);
+  MOCHI_ATTRIBUTE(CaptureStateCtx);
+  MOCHI_FIELD(wakeAll);
+  MOCHI_FIELD(regions);
+  MOCHI_STRUCT_END();
 };
 
 } // namespace mochi
@@ -91,6 +98,9 @@ void WakeUp(entt::registry& reg, entt::entity e);
 
 // Requests waking all islands. They will wake on the next PreStep.
 void WakeAll(entt::registry& reg);
+
+// Marks islands awake immediately, retaining rest counters and pending wake requests.
+void EnsureAllIslandsAwake(entt::registry& reg);
 
 // Apply per-island wake tags without consuming global or regional requests, or putting islands to
 // sleep. This can complete deferred wake-ups before capturing state.
