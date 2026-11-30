@@ -35,7 +35,7 @@ using SuperDexDeformableRenderModel::ReadRenderModelAttributes;
 
 // Two triangles over four vertices, listed out of vertex order.
 const TArray<float> Positions = {0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0};
-const TArray<uint32> Indices = {0, 2, 1, 0, 3, 2};
+const TArray<uint32> TriIndices = {0, 2, 1, 0, 3, 2};
 const TArray<float> UVs = {0, 0, 1, 0, 1, 1, 0, 1};
 const TArray<float> Colors = {1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 1, 1, 1, 0.5f};
 
@@ -52,7 +52,7 @@ FMochiMeshData MakeVisualMesh() {
   FMochiMeshData Mesh;
   Mesh.NodesPerElement = 3;
   Mesh.Coordinates = Positions;
-  for (const uint32 Index : Indices) {
+  for (const uint32 Index : TriIndices) {
     Mesh.Connectivity.Add(static_cast<int32>(Index));
   }
   Mesh.Skinning.Emplace();
@@ -101,7 +101,7 @@ FString WriteTestGlb(
     const TCHAR* Extensions = TEXT("")) {
   TArray<uint8> Bin;
   AppendBytes(Bin, Positions);
-  AppendBytes(Bin, Indices);
+  AppendBytes(Bin, TriIndices);
   AppendBytes(Bin, UVs);
   AppendBytes(Bin, Colors);
 
@@ -159,7 +159,7 @@ FString ReadFailureReason(FAutomationTestBase& Test, const FString& Path) {
 FRenderModelAttributes MakeAttributes() {
   FRenderModelAttributes Attributes;
   Attributes.NumVertices = 4;
-  Attributes.TriangleIndices = Indices;
+  Attributes.TriangleIndices = TriIndices;
   return Attributes;
 }
 
@@ -174,7 +174,7 @@ bool FSuperDexDeformableRenderModelReadsAccessorOrderTest::RunTest(const FString
   const FRenderModelAttributes Attributes = ReadTestGlb(
       *this, WriteTestGlb(TEXT("UVsAndColors"), TEXT(R"(,"TEXCOORD_0":2,"COLOR_0":3)")));
   TestEqual(TEXT("Vertex count"), Attributes.NumVertices, 4);
-  TestTrue(TEXT("Triangle indices"), Attributes.TriangleIndices == Indices);
+  TestTrue(TEXT("Triangle indices"), Attributes.TriangleIndices == TriIndices);
   TestTrue(TEXT("UVs"), Attributes.UVs == ExpectedUVs());
   TestTrue(TEXT("Colors"), Attributes.Colors == ExpectedColors());
   const FMochiMeshData VisualMesh = MakeVisualMesh();
