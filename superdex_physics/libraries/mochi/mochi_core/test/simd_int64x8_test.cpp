@@ -289,12 +289,9 @@ TEST(Vec8l, StoreSelectedAvx512) {
         EXPECT_EQ(values[i], destination[++expectedIndex]);
       }
     }
+    // The values past the selected ones are unspecified, but no write leaves the N lanes.
     EXPECT_EQ(kSentinel, destination.front());
-    if constexpr (MOCHI_USE_SIMD && MOCHI_ARCH_X64_AVX512) {
-      for (int i = stored + 1; i < static_cast<int>(destination.size()); ++i) {
-        EXPECT_EQ(kSentinel, destination[i]);
-      }
-    }
+    EXPECT_EQ(kSentinel, destination.back());
   }
 }
 

@@ -257,7 +257,8 @@ class Simd<double, 8> {
 
   MOCHI_FORCE_INLINE static int StoreSelected(Scalar* ptr, Simd condition, Simd values) {
     __mmask8 const mask = ToMask(condition);
-    _mm512_mask_compressstoreu_pd(ptr, mask, values.raw); // AVX512F
+    // Compress in a register, then store all lanes: AMD microcodes compress stores to memory.
+    Store(ptr, Simd{_mm512_maskz_compress_pd(mask, values.raw)}); // AVX512F
     return _mm_popcnt_u32(mask);
   }
 
