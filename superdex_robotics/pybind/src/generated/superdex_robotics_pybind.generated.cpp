@@ -62,6 +62,23 @@ void mochi::DeclareSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module
     .value("COUNT", superdex::robotics::ControllerInputKind::Count, "Number of enum values.")
   ;
 
+  nb::enum_<superdex::robotics::CameraExposureMethod>(m_bots, "CameraExposureMethod", "How a camera meters its exposure.")
+    .value("MANUAL", superdex::robotics::CameraExposureMethod::Manual, "A fixed exposure: compensationEv, or with physical, shutter, ISO and f-number.")
+    .value("AUTO_AVERAGE", superdex::robotics::CameraExposureMethod::AutoAverage, "Meters the frame's mean luminance and adapts toward its target.")
+    .value("AUTO_HISTOGRAM", superdex::robotics::CameraExposureMethod::AutoHistogram, "Meters the luminance between two histogram percentiles and adapts toward it.")
+  ;
+
+  nb::enum_<superdex::robotics::CameraAdaptationSnap>(m_bots, "CameraAdaptationSnap", "When an auto-exposed camera takes its metered target at once instead of\nadapting.")
+    .value("OFF", superdex::robotics::CameraAdaptationSnap::Off, "Always adapts from the previous exposure, except after a reset of its history.")
+    .value("EVERY", superdex::robotics::CameraAdaptationSnap::Every, "Takes the metered target on every frame.")
+    .value("RESET", superdex::robotics::CameraAdaptationSnap::Reset, "Takes the metered target on the first frame after each reset, then adapts.")
+  ;
+
+  nb::enum_<superdex::robotics::CameraToneCurve>(m_bots, "CameraToneCurve", "The curve a camera maps exposed scene luminance to display values with.")
+    .value("LINEAR", superdex::robotics::CameraToneCurve::Linear, "Clamps the exposed value.")
+    .value("ACES", superdex::robotics::CameraToneCurve::Aces, "The ACES filmic curve.")
+  ;
+
   nb::enum_<superdex::robotics::TactileRectProjectionType>(m_bots, "TactileRectProjectionType", "Geometry used to flatten a tactile spherical cap into a rectangle.")
     .value("AZIMUTHAL_EQUAL_AREA", superdex::robotics::TactileRectProjectionType::AzimuthalEqualArea, "Lambert azimuthal equal-area disk followed by a concentric square transform.")
     .value("AZIMUTHAL_EQUIDISTANT", superdex::robotics::TactileRectProjectionType::AzimuthalEquidistant, "Azimuthal equidistant disk followed by a concentric square transform.")
@@ -111,7 +128,8 @@ void mochi::DeclareSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module
   registry.StoreClass(nb::class_<superdex::robotics::ControllerBasicJscPdParams>(m_bots, "ControllerBasicJscPdParams", "Joint-space PD controller parameters."));
   registry.StoreClass(nb::class_<superdex::robotics::ControllerBasicJscPdObsv>(m_bots, "ControllerBasicJscPdObsv", "Observation state — robot state variables read each control step. Fill it with\nGetCurrentObservationsFromMochi to read the live simulation, or populate it\ndirectly from an external state source (e.g., a real robot)."));
   registry.StoreClass(nb::class_<superdex::robotics::ControllerBasicJscPdTarget>(m_bots, "ControllerBasicJscPdTarget", "Target setpoint for the controller."));
-  registry.StoreClass(nb::class_<superdex::robotics::SensorCameraParams>(m_bots, "SensorCameraParams", "Parameters for a camera sensor (fixed or wrist-mounted). Loaded from a\n.superdex_sensor JSON file via SReflect. Fields with value 0 mean \"use engine\ndefault\"."));
+  registry.StoreClass(nb::class_<superdex::robotics::SensorCameraExposure>(m_bots, "SensorCameraExposure", "How a camera exposes, meters, adapts and tone-maps, in renderer-neutral terms. A\nrenderer translates these fields to its own and refuses what it cannot render.\nThe defaults are a manual exposure at compensation 0 with a linear curve and no\nvignette."));
+  registry.StoreClass(nb::class_<superdex::robotics::SensorCameraParams>(m_bots, "SensorCameraParams", "Image size, pinhole intrinsics and clip planes of a rectified camera (no\ndistortion).\n\nThe sensor's frame is the camera's optical frame (OpenCV/ROS): +Z looks forward,\n+X points right in the image and +Y down. Its parentFromSensor places that frame\non its link (a bot sensor) or in the scene root (a scene sensor). An\noptical-frame point (x, y, z) with z > 0 projects to u = fx x / z + cx, v = fy y\n/ z + cy [px], measured from the image's top-left corner: pixel (i, j) covers\n[i, i + 1) x [j, j + 1) and its center is (i + 0.5, j + 0.5). A centered\nprincipal point is (width / 2, height / 2); an OpenCV or ROS calibration, whose\npixel centers are at whole numbers, has cx and cy 0.5 smaller. A crop of a\nlarger image is the same camera with the crop's width and height, and cx, cy\nless the crop's top-left corner.\n\nThe default params (all zero) are an unconfigured camera: it loads, but\nrenderers refuse it. Other params need positive width, height, fx and fy, finite\ncx and cy, and 0 < nearClip < farClip."));
   registry.StoreClass(nb::class_<superdex::robotics::SensorSeedRectMapParams>(m_bots, "SensorSeedRectMapParams", "Fixed geometry for a SEED force RectMap sensor."));
   registry.StoreClass(nb::class_<superdex::robotics::SensorSeedV1MLPParams>(m_bots, "SensorSeedV1MLPParams", "SEED tactile sensor parameters."));
   registry.StoreClass(nb::class_<superdex::robotics::SensorSeedV1MLPResult>(m_bots, "SensorSeedV1MLPResult", "SEED tactile sensor result."));
@@ -1362,50 +1380,110 @@ MOCHI_NO_INLINE void Define_bots_ControllerBasicJscPdTarget(PybindRegistry& regi
 
 }
 
+MOCHI_NO_INLINE void Define_bots_SensorCameraExposure(PybindRegistry& registry) {
+  registry.GetClass<superdex::robotics::SensorCameraExposure>()
+    .def("__init__", [](superdex::robotics::SensorCameraExposure* self, nb::object method, nb::object snap, nb::object compensation_ev, nb::object physical, nb::object shutter_per_s, nb::object iso, nb::object f_number, nb::object calibration_middle_grey, nb::object auto_min_ev100, nb::object auto_max_ev100, nb::object adapt_down_ev_per_s, nb::object adapt_up_ev_per_s, nb::object metering_low, nb::object metering_high, nb::object tone_curve, nb::object local_contrast, nb::object vignette) {
+      superdex::robotics::SensorCameraExposure result{};
+      result.method = nb::cast<superdex::robotics::CameraExposureMethod>(method);
+      result.snap = nb::cast<superdex::robotics::CameraAdaptationSnap>(snap);
+      result.compensationEv = nb::cast<mochi::real>(compensation_ev);
+      result.physical = nb::cast<bool>(physical);
+      result.shutterPerS = nb::cast<mochi::real>(shutter_per_s);
+      result.iso = nb::cast<mochi::real>(iso);
+      result.fNumber = nb::cast<mochi::real>(f_number);
+      result.calibrationMiddleGrey = nb::cast<mochi::real>(calibration_middle_grey);
+      result.autoMinEv100 = nb::cast<mochi::real>(auto_min_ev100);
+      result.autoMaxEv100 = nb::cast<mochi::real>(auto_max_ev100);
+      result.adaptDownEvPerS = nb::cast<mochi::real>(adapt_down_ev_per_s);
+      result.adaptUpEvPerS = nb::cast<mochi::real>(adapt_up_ev_per_s);
+      result.meteringLow = nb::cast<mochi::real>(metering_low);
+      result.meteringHigh = nb::cast<mochi::real>(metering_high);
+      result.toneCurve = nb::cast<superdex::robotics::CameraToneCurve>(tone_curve);
+      result.localContrast = nb::cast<mochi::real>(local_contrast);
+      result.vignette = nb::cast<mochi::real>(vignette);
+      new (self) superdex::robotics::SensorCameraExposure(std::move(result));
+    }
+      , nb::kw_only()
+      , nb::arg("method") = superdex::robotics::SensorCameraExposure{}.method
+      , nb::arg("snap") = superdex::robotics::SensorCameraExposure{}.snap
+      , nb::arg("compensation_ev") = superdex::robotics::SensorCameraExposure{}.compensationEv
+      , nb::arg("physical") = superdex::robotics::SensorCameraExposure{}.physical
+      , nb::arg("shutter_per_s") = superdex::robotics::SensorCameraExposure{}.shutterPerS
+      , nb::arg("iso") = superdex::robotics::SensorCameraExposure{}.iso
+      , nb::arg("f_number") = superdex::robotics::SensorCameraExposure{}.fNumber
+      , nb::arg("calibration_middle_grey") = superdex::robotics::SensorCameraExposure{}.calibrationMiddleGrey
+      , nb::arg("auto_min_ev100") = superdex::robotics::SensorCameraExposure{}.autoMinEv100
+      , nb::arg("auto_max_ev100") = superdex::robotics::SensorCameraExposure{}.autoMaxEv100
+      , nb::arg("adapt_down_ev_per_s") = superdex::robotics::SensorCameraExposure{}.adaptDownEvPerS
+      , nb::arg("adapt_up_ev_per_s") = superdex::robotics::SensorCameraExposure{}.adaptUpEvPerS
+      , nb::arg("metering_low") = superdex::robotics::SensorCameraExposure{}.meteringLow
+      , nb::arg("metering_high") = superdex::robotics::SensorCameraExposure{}.meteringHigh
+      , nb::arg("tone_curve") = superdex::robotics::SensorCameraExposure{}.toneCurve
+      , nb::arg("local_contrast") = superdex::robotics::SensorCameraExposure{}.localContrast
+      , nb::arg("vignette") = superdex::robotics::SensorCameraExposure{}.vignette
+    )
+    .def(nb::init<>())
+    .def("__copy__", [](superdex::robotics::SensorCameraExposure const& self) { return superdex::robotics::SensorCameraExposure(self); })
+    .def("__deepcopy__", [](superdex::robotics::SensorCameraExposure const& self, nb::dict) { return superdex::robotics::SensorCameraExposure(self); })
+    .def_rw("method", &superdex::robotics::SensorCameraExposure::method)
+    .def_rw("snap", &superdex::robotics::SensorCameraExposure::snap)
+    .def_rw("compensation_ev", &superdex::robotics::SensorCameraExposure::compensationEv, "Exposure compensation [EV]: positive is brighter.")
+    .def_rw("physical", &superdex::robotics::SensorCameraExposure::physical, "A manual exposure set by shutter speed, ISO and f-number rather than\ncompensation alone.")
+    .def_rw("shutter_per_s", &superdex::robotics::SensorCameraExposure::shutterPerS, "Shutter speed of a physical manual exposure [1/s].")
+    .def_rw("iso", &superdex::robotics::SensorCameraExposure::iso, "ISO of a physical manual exposure.")
+    .def_rw("f_number", &superdex::robotics::SensorCameraExposure::fNumber, "f-number of a physical manual exposure.")
+    .def_rw("calibration_middle_grey", &superdex::robotics::SensorCameraExposure::calibrationMiddleGrey, "The scene luminance exposed to middle grey.")
+    .def_rw("auto_min_ev100", &superdex::robotics::SensorCameraExposure::autoMinEv100, "The lowest exposure an auto-exposed camera may take [EV100].")
+    .def_rw("auto_max_ev100", &superdex::robotics::SensorCameraExposure::autoMaxEv100, "The highest exposure an auto-exposed camera may take [EV100].")
+    .def_rw("adapt_down_ev_per_s", &superdex::robotics::SensorCameraExposure::adaptDownEvPerS, "Adaptation toward a darker scene [EV/s]; negative takes the metered target at\nonce.")
+    .def_rw("adapt_up_ev_per_s", &superdex::robotics::SensorCameraExposure::adaptUpEvPerS, "Adaptation toward a brighter scene [EV/s]; negative takes the metered target at\nonce.")
+    .def_rw("metering_low", &superdex::robotics::SensorCameraExposure::meteringLow, "The luminance histogram's lower fraction AutoHistogram meters from, in [0, 1].")
+    .def_rw("metering_high", &superdex::robotics::SensorCameraExposure::meteringHigh, "The luminance histogram's upper fraction AutoHistogram meters to, in [0, 1].")
+    .def_rw("tone_curve", &superdex::robotics::SensorCameraExposure::toneCurve)
+    .def_rw("local_contrast", &superdex::robotics::SensorCameraExposure::localContrast, "Local contrast: 1 keeps the exposed image's contrast.")
+    .def_rw("vignette", &superdex::robotics::SensorCameraExposure::vignette, "Vignette strength, from 0 (none) to 1, relative to the full sensor frame.")
+  ;
+
+}
+
 MOCHI_NO_INLINE void Define_bots_SensorCameraParams(PybindRegistry& registry) {
   registry.GetClass<superdex::robotics::SensorCameraParams>()
-    .def("__init__", [](superdex::robotics::SensorCameraParams* self, nb::object name, nb::object image_width, nb::object image_height, nb::object fov_vertical_deg, nb::object near_clip, nb::object far_clip, nb::object look_at, nb::object offset_local, nb::object forward_axis, nb::object up_axis_local, nb::object look_distance) {
+    .def("__init__", [](superdex::robotics::SensorCameraParams* self, nb::object width, nb::object height, nb::object fx, nb::object fy, nb::object cx, nb::object cy, nb::object near_clip, nb::object far_clip, nb::object exposure) {
       superdex::robotics::SensorCameraParams result{};
-      result.name = nb::cast<mochi::DynamicString>(name);
-      result.imageWidth = nb::cast<int>(image_width);
-      result.imageHeight = nb::cast<int>(image_height);
-      result.fovVerticalDeg = nb::cast<mochi::real>(fov_vertical_deg);
+      result.width = nb::cast<int>(width);
+      result.height = nb::cast<int>(height);
+      result.fx = nb::cast<mochi::real>(fx);
+      result.fy = nb::cast<mochi::real>(fy);
+      result.cx = nb::cast<mochi::real>(cx);
+      result.cy = nb::cast<mochi::real>(cy);
       result.nearClip = nb::cast<mochi::real>(near_clip);
       result.farClip = nb::cast<mochi::real>(far_clip);
-      result.lookAt = nb::cast<mochi::Real3>(look_at);
-      result.offsetLocal = nb::cast<mochi::Real3>(offset_local);
-      result.forwardAxis = nb::cast<mochi::Real3>(forward_axis);
-      result.upAxisLocal = nb::cast<mochi::Real3>(up_axis_local);
-      result.lookDistance = nb::cast<mochi::real>(look_distance);
+      result.exposure = nb::cast<superdex::robotics::SensorCameraExposure>(exposure);
       new (self) superdex::robotics::SensorCameraParams(std::move(result));
     }
       , nb::kw_only()
-      , nb::arg("name") = superdex::robotics::SensorCameraParams{}.name
-      , nb::arg("image_width") = superdex::robotics::SensorCameraParams{}.imageWidth
-      , nb::arg("image_height") = superdex::robotics::SensorCameraParams{}.imageHeight
-      , nb::arg("fov_vertical_deg") = superdex::robotics::SensorCameraParams{}.fovVerticalDeg
+      , nb::arg("width") = superdex::robotics::SensorCameraParams{}.width
+      , nb::arg("height") = superdex::robotics::SensorCameraParams{}.height
+      , nb::arg("fx") = superdex::robotics::SensorCameraParams{}.fx
+      , nb::arg("fy") = superdex::robotics::SensorCameraParams{}.fy
+      , nb::arg("cx") = superdex::robotics::SensorCameraParams{}.cx
+      , nb::arg("cy") = superdex::robotics::SensorCameraParams{}.cy
       , nb::arg("near_clip") = superdex::robotics::SensorCameraParams{}.nearClip
       , nb::arg("far_clip") = superdex::robotics::SensorCameraParams{}.farClip
-      , nb::arg("look_at").sig("...") = superdex::robotics::SensorCameraParams{}.lookAt
-      , nb::arg("offset_local").sig("...") = superdex::robotics::SensorCameraParams{}.offsetLocal
-      , nb::arg("forward_axis").sig("...") = superdex::robotics::SensorCameraParams{}.forwardAxis
-      , nb::arg("up_axis_local").sig("...") = superdex::robotics::SensorCameraParams{}.upAxisLocal
-      , nb::arg("look_distance") = superdex::robotics::SensorCameraParams{}.lookDistance
+      , nb::arg("exposure").sig("...") = superdex::robotics::SensorCameraParams{}.exposure
     )
     .def(nb::init<>())
     .def("__copy__", [](superdex::robotics::SensorCameraParams const& self) { return superdex::robotics::SensorCameraParams(self); })
     .def("__deepcopy__", [](superdex::robotics::SensorCameraParams const& self, nb::dict) { return superdex::robotics::SensorCameraParams(self); })
-    .def_rw("name", &superdex::robotics::SensorCameraParams::name, "Camera name carried in the params, distinct from the sensor's instance name.")
-    .def_rw("image_width", &superdex::robotics::SensorCameraParams::imageWidth, "Rendered image width [px].")
-    .def_rw("image_height", &superdex::robotics::SensorCameraParams::imageHeight, "Rendered image height [px].")
-    .def_rw("fov_vertical_deg", &superdex::robotics::SensorCameraParams::fovVerticalDeg, "Vertical field of view [deg].")
-    .def_rw("near_clip", &superdex::robotics::SensorCameraParams::nearClip, "Distance to the near clip plane [m].")
-    .def_rw("far_clip", &superdex::robotics::SensorCameraParams::farClip, "Distance to the far clip plane [m].")
-    .def_prop_rw("look_at", [](superdex::robotics::SensorCameraParams& self) -> mochi::Real3& { return self.lookAt; }, [](superdex::robotics::SensorCameraParams& self, nb::object val) { self.lookAt = nb::cast<mochi::Real3>(val); }, "Look-at target in world space (fixed cameras only).")
-    .def_prop_rw("offset_local", [](superdex::robotics::SensorCameraParams& self) -> mochi::Real3& { return self.offsetLocal; }, [](superdex::robotics::SensorCameraParams& self, nb::object val) { self.offsetLocal = nb::cast<mochi::Real3>(val); }, "Offset from EE frame origin in local coordinates (wrist cameras only).")
-    .def_prop_rw("forward_axis", [](superdex::robotics::SensorCameraParams& self) -> mochi::Real3& { return self.forwardAxis; }, [](superdex::robotics::SensorCameraParams& self, nb::object val) { self.forwardAxis = nb::cast<mochi::Real3>(val); }, "Forward direction in EE-local frame (wrist cameras only).")
-    .def_prop_rw("up_axis_local", [](superdex::robotics::SensorCameraParams& self) -> mochi::Real3& { return self.upAxisLocal; }, [](superdex::robotics::SensorCameraParams& self, nb::object val) { self.upAxisLocal = nb::cast<mochi::Real3>(val); }, "Up direction in EE-local frame (wrist cameras only).")
-    .def_rw("look_distance", &superdex::robotics::SensorCameraParams::lookDistance, "Distance ahead of offset point to place look-at target (wrist cameras only).")
+    .def_rw("width", &superdex::robotics::SensorCameraParams::width, "Image width [px].")
+    .def_rw("height", &superdex::robotics::SensorCameraParams::height, "Image height [px].")
+    .def_rw("fx", &superdex::robotics::SensorCameraParams::fx, "Horizontal focal length [px].")
+    .def_rw("fy", &superdex::robotics::SensorCameraParams::fy, "Vertical focal length [px].")
+    .def_rw("cx", &superdex::robotics::SensorCameraParams::cx, "Principal point's horizontal coordinate, from the image's left edge [px].")
+    .def_rw("cy", &superdex::robotics::SensorCameraParams::cy, "Principal point's vertical coordinate, from the image's top edge [px].")
+    .def_rw("near_clip", &superdex::robotics::SensorCameraParams::nearClip, "Distance to the near clip plane along the optical axis [m].")
+    .def_rw("far_clip", &superdex::robotics::SensorCameraParams::farClip, "Distance to the far clip plane along the optical axis [m].")
+    .def_rw("exposure", &superdex::robotics::SensorCameraParams::exposure, "How the camera exposes.")
   ;
 
 }
@@ -2127,7 +2205,7 @@ MOCHI_NO_INLINE void Define_bots_SensorCamera(PybindRegistry& registry) {
       , "Registration type name for this sensor (see\nRoboticsContext::RegisterSensorType).\n\nReturns:\n    This sensor's registration type name."
     )
     .def("get_params", &superdex::robotics::SensorCamera::GetParams
-      , "Get sensor parameters.\n\nReturns:\n    The params."
+      , "Get the camera's params.\n\nReturns:\n    The params."
       , nb::rv_policy::reference
     )
     .def("set_params", [](superdex::robotics::SensorCamera& self, superdex::robotics::SensorCameraParams const& params) {
@@ -2138,7 +2216,14 @@ MOCHI_NO_INLINE void Define_bots_SensorCamera(PybindRegistry& registry) {
       }
     }
       , nb::arg("params")
-      , "Set sensor parameters.\n\nArgs:\n    params (SensorCameraParams): Params.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+      , "Set the camera's params; invalid params raise and keep the current ones.\n\nArgs:\n    params (SensorCameraParams): Params.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    )
+    .def("is_configured", &superdex::robotics::SensorCamera::IsConfigured
+      , "Whether the camera has params (it is not the default, unconfigured camera).\n\nReturns:\n    True when the params are set."
+    )
+    .def("project_world_point", &superdex::robotics::SensorCamera::ProjectWorldPoint
+      , nb::arg("world_point")
+      , "A world point's pixel coordinates and depth (u, v, z): u and v [px] as\nSensorCameraParams defines them, z [m] along the optical axis. Meaningful for z\n> 0.\n\nArgs:\n    world_point (Real3Like): Point in the world [m].\n\nReturns:\n    (u, v, z)."
     )
   ;
 
@@ -2513,7 +2598,7 @@ MOCHI_NO_INLINE void Define_bots_SceneSensorEntry(PybindRegistry& registry) {
     .def_rw("name", &superdex::robotics::SceneSensorEntry::name, "Unique instance name for runtime lookup.")
     .def_prop_rw("inputs", [](superdex::robotics::SceneSensorEntry& self) -> mochi::DynamicArray<mochi::DynamicString>& { return self.inputs; }, [](superdex::robotics::SceneSensorEntry& self, nb::object val) { self.inputs = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(val); }, "Canonical sensor graph inputs. Use `bot/link/sensor` for a bot-owned node and\nthe scene sensor's own name for a scene-owned node. Scene sensors have no\nbot/link context for shortening.")
     .def_rw("parent_from_sensor", &superdex::robotics::SceneSensorEntry::parentFromSensor, "Sensor pose relative to the scene root (aFromB convention: maps sensor-frame\ncoordinates into the parent scene frame). Chain to world via\nSensorBase::GetWorldTransform. Default: identity.")
-    .def_rw("params", &superdex::robotics::SceneSensorEntry::params, "Sensor-specific parameters: a path to a .superdex_sensor JSON file or inline\nJSON. Omit to use defaults.")
+    .def_rw("params", &superdex::robotics::SceneSensorEntry::params, "Sensor-specific parameters: a path to a .superdex_sensor JSON file or inline\nJSON, which a scene file writes as a nested object (an escaped JSON string also\nloads). Omit to use defaults.")
   ;
 
 }
@@ -3130,6 +3215,7 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
   Define_bots_ControllerBasicJscPdParams(registry);
   Define_bots_ControllerBasicJscPdObsv(registry);
   Define_bots_ControllerBasicJscPdTarget(registry);
+  Define_bots_SensorCameraExposure(registry);
   Define_bots_SensorCameraParams(registry);
   Define_bots_SensorSeedRectMapParams(registry);
   Define_bots_SensorSeedV1MLPParams(registry);

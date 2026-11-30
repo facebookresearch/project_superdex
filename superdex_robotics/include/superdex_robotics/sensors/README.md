@@ -454,3 +454,31 @@ its tensor, and preserves the input's capture identity and interaction sense.
 It transforms the supplied signal; it does not query physics or recover contact
 contributions absent from its input. Use a total-contact-force source when the
 required signal is the link's net physical contact force.
+
+## Camera sensors
+
+[`SensorCamera`](./sensor_camera.h) (`SENSOR_CAMERA`) describes a rectified pinhole camera for a
+renderer: its params give the image size, intrinsics and clip planes, and its `parentFromSensor`
+places the camera's **optical frame** (OpenCV/ROS: +Z forward, +X right in the image, +Y down) on
+its link, or in the scene root for an unattached camera.
+
+```json
+{"width": 640, "height": 480, "fx": 420, "fy": 420, "cx": 320, "cy": 240,
+ "nearClip": 0.01, "farClip": 10}
+```
+
+In a bot or scene file, write these params as a nested object: `"params": {"width": 640, ...}`. A
+params file path and the escaped JSON string form also load.
+
+An optical-frame point `(x, y, z)` with `z > 0` lands at `u = fx x / z + cx`,
+`v = fy y / z + cy` pixels from the image's top-left corner. Pixel `(i, j)` covers
+`[i, i + 1) x [j, j + 1)`, so its center is `(i + 0.5, j + 0.5)` and a centered principal point is
+`(width / 2, height / 2)`. OpenCV and ROS put pixel centers at whole numbers: add 0.5 to their `cx`
+and `cy`. A crop of a larger image is the same camera with the crop's size and `cx`, `cy` less the
+crop's top-left corner. `ProjectWorldPoint()` applies the pose and intrinsics to a world point.
+
+Every field must be set, and a params file or inline JSON must name each one: `width`, `height`,
+`fx` and `fy` positive, `cx` and `cy` finite and `0 < nearClip < farClip`. A camera created without
+params is unconfigured; it loads, and renderers refuse it. Params in the retired form (`imageWidth`,
+`fovVerticalDeg`, `lookAt`, `offsetLocal`, ...) also load as an unconfigured camera, with a verbose
+log line.

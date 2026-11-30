@@ -72,6 +72,61 @@
 /// @brief Number of enum values.
 ///
 
+/// @enum superdex::robotics::CameraExposureMethod
+///
+/// @brief How a camera meters its exposure.
+///
+
+/// @var superdex::robotics::CameraExposureMethod::Manual
+///
+/// @brief A fixed exposure: compensationEv, or with physical, shutter, ISO and f-number.
+///
+
+/// @var superdex::robotics::CameraExposureMethod::AutoAverage
+///
+/// @brief Meters the frame's mean luminance and adapts toward its target.
+///
+
+/// @var superdex::robotics::CameraExposureMethod::AutoHistogram
+///
+/// @brief Meters the luminance between two histogram percentiles and adapts toward it.
+///
+
+/// @enum superdex::robotics::CameraAdaptationSnap
+///
+/// @brief When an auto-exposed camera takes its metered target at once instead of adapting.
+///
+
+/// @var superdex::robotics::CameraAdaptationSnap::Off
+///
+/// @brief Always adapts from the previous exposure, except after a reset of its history.
+///
+
+/// @var superdex::robotics::CameraAdaptationSnap::Every
+///
+/// @brief Takes the metered target on every frame.
+///
+
+/// @var superdex::robotics::CameraAdaptationSnap::Reset
+///
+/// @brief Takes the metered target on the first frame after each reset, then adapts.
+///
+
+/// @enum superdex::robotics::CameraToneCurve
+///
+/// @brief The curve a camera maps exposed scene luminance to display values with.
+///
+
+/// @var superdex::robotics::CameraToneCurve::Linear
+///
+/// @brief Clamps the exposed value.
+///
+
+/// @var superdex::robotics::CameraToneCurve::Aces
+///
+/// @brief The ACES filmic curve.
+///
+
 /// @enum superdex::robotics::TactileRectProjectionType
 ///
 /// @brief Geometry used to flatten a tactile spherical cap into a rectangle.
@@ -929,64 +984,133 @@
 /// @brief Target joint positions [m or rad]
 ///
 
+/// @struct superdex::robotics::SensorCameraExposure
+///
+/// @brief How a camera exposes, meters, adapts and tone-maps, in renderer-neutral terms. A renderer translates these fields to its own and refuses what it cannot render. The defaults are a manual exposure at compensation 0 with a linear curve and no vignette.
+///
+
+/// @var superdex::robotics::SensorCameraExposure::compensationEv
+///
+/// @brief Exposure compensation [EV]: positive is brighter.
+///
+
+/// @var superdex::robotics::SensorCameraExposure::physical
+///
+/// @brief A manual exposure set by shutter speed, ISO and f-number rather than compensation alone.
+///
+
+/// @var superdex::robotics::SensorCameraExposure::shutterPerS
+///
+/// @brief Shutter speed of a physical manual exposure [1/s].
+///
+
+/// @var superdex::robotics::SensorCameraExposure::iso
+///
+/// @brief ISO of a physical manual exposure.
+///
+
+/// @var superdex::robotics::SensorCameraExposure::fNumber
+///
+/// @brief f-number of a physical manual exposure.
+///
+
+/// @var superdex::robotics::SensorCameraExposure::calibrationMiddleGrey
+///
+/// @brief The scene luminance exposed to middle grey.
+///
+
+/// @var superdex::robotics::SensorCameraExposure::autoMinEv100
+///
+/// @brief The lowest exposure an auto-exposed camera may take [EV100].
+///
+
+/// @var superdex::robotics::SensorCameraExposure::autoMaxEv100
+///
+/// @brief The highest exposure an auto-exposed camera may take [EV100].
+///
+
+/// @var superdex::robotics::SensorCameraExposure::adaptDownEvPerS
+///
+/// @brief Adaptation toward a darker scene [EV/s]; negative takes the metered target at once.
+///
+
+/// @var superdex::robotics::SensorCameraExposure::adaptUpEvPerS
+///
+/// @brief Adaptation toward a brighter scene [EV/s]; negative takes the metered target at once.
+///
+
+/// @var superdex::robotics::SensorCameraExposure::meteringLow
+///
+/// @brief The luminance histogram's lower fraction AutoHistogram meters from, in [0, 1].
+///
+
+/// @var superdex::robotics::SensorCameraExposure::meteringHigh
+///
+/// @brief The luminance histogram's upper fraction AutoHistogram meters to, in [0, 1].
+///
+
+/// @var superdex::robotics::SensorCameraExposure::localContrast
+///
+/// @brief Local contrast: 1 keeps the exposed image's contrast.
+///
+
+/// @var superdex::robotics::SensorCameraExposure::vignette
+///
+/// @brief Vignette strength, from 0 (none) to 1, relative to the full sensor frame.
+///
+
 /// @struct superdex::robotics::SensorCameraParams
 ///
-/// @brief Parameters for a camera sensor (fixed or wrist-mounted). Loaded from a .superdex_sensor JSON file via SReflect. Fields with value 0 mean "use engine default".
+/// @brief Image size, pinhole intrinsics and clip planes of a rectified camera (no distortion).
+///
+/// The sensor's frame is the camera's optical frame (OpenCV/ROS): +Z looks forward, +X points right in the image and +Y down. Its parentFromSensor places that frame on its link (a bot sensor) or in the scene root (a scene sensor). An optical-frame point (x, y, z) with z > 0 projects to u = fx x / z + cx, v = fy y / z + cy [px], measured from the image's top-left corner: pixel (i, j) covers [i, i + 1) x [j, j + 1) and its center is (i + 0.5, j + 0.5). A centered principal point is (width / 2, height / 2); an OpenCV or ROS calibration, whose pixel centers are at whole numbers, has cx and cy 0.5 smaller. A crop of a larger image is the same camera with the crop's width and height, and cx, cy less the crop's top-left corner.
+///
+/// The default params (all zero) are an unconfigured camera: it loads, but renderers refuse it. Other params need positive width, height, fx and fy, finite cx and cy, and 0 < nearClip < farClip.
 ///
 
-/// @var superdex::robotics::SensorCameraParams::name
+/// @var superdex::robotics::SensorCameraParams::width
 ///
-/// @brief Camera name carried in the params, distinct from the sensor's instance name.
-///
-
-/// @var superdex::robotics::SensorCameraParams::imageWidth
-///
-/// @brief Rendered image width [px].
+/// @brief Image width [px].
 ///
 
-/// @var superdex::robotics::SensorCameraParams::imageHeight
+/// @var superdex::robotics::SensorCameraParams::height
 ///
-/// @brief Rendered image height [px].
+/// @brief Image height [px].
 ///
 
-/// @var superdex::robotics::SensorCameraParams::fovVerticalDeg
+/// @var superdex::robotics::SensorCameraParams::fx
 ///
-/// @brief Vertical field of view [deg].
+/// @brief Horizontal focal length [px].
+///
+
+/// @var superdex::robotics::SensorCameraParams::fy
+///
+/// @brief Vertical focal length [px].
+///
+
+/// @var superdex::robotics::SensorCameraParams::cx
+///
+/// @brief Principal point's horizontal coordinate, from the image's left edge [px].
+///
+
+/// @var superdex::robotics::SensorCameraParams::cy
+///
+/// @brief Principal point's vertical coordinate, from the image's top edge [px].
 ///
 
 /// @var superdex::robotics::SensorCameraParams::nearClip
 ///
-/// @brief Distance to the near clip plane [m].
+/// @brief Distance to the near clip plane along the optical axis [m].
 ///
 
 /// @var superdex::robotics::SensorCameraParams::farClip
 ///
-/// @brief Distance to the far clip plane [m].
+/// @brief Distance to the far clip plane along the optical axis [m].
 ///
 
-/// @var superdex::robotics::SensorCameraParams::lookAt
+/// @var superdex::robotics::SensorCameraParams::exposure
 ///
-/// @brief Look-at target in world space (fixed cameras only).
-///
-
-/// @var superdex::robotics::SensorCameraParams::offsetLocal
-///
-/// @brief Offset from EE frame origin in local coordinates (wrist cameras only).
-///
-
-/// @var superdex::robotics::SensorCameraParams::forwardAxis
-///
-/// @brief Forward direction in EE-local frame (wrist cameras only).
-///
-
-/// @var superdex::robotics::SensorCameraParams::upAxisLocal
-///
-/// @brief Up direction in EE-local frame (wrist cameras only).
-///
-
-/// @var superdex::robotics::SensorCameraParams::lookDistance
-///
-/// @brief Distance ahead of offset point to place look-at target (wrist cameras only).
+/// @brief How the camera exposes.
 ///
 
 /// @struct superdex::robotics::SensorSeedRectMapParams
@@ -1564,17 +1688,32 @@
 
 /// @fn SensorCameraParams const& superdex::robotics::SensorCamera::GetParams() const
 ///
-/// @brief Get sensor parameters.
+/// @brief Get the camera's params.
 ///
 /// @return The params.
 ///
 
 /// @fn void superdex::robotics::SensorCamera::SetParams(SensorCameraParams const& params, superdex::Error& error)
 ///
-/// @brief Set sensor parameters.
+/// @brief Set the camera's params; invalid params raise and keep the current ones.
 ///
 /// @param[in] params Params.
 /// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+///
+
+/// @fn bool superdex::robotics::SensorCamera::IsConfigured() const
+///
+/// @brief Whether the camera has params (it is not the default, unconfigured camera).
+///
+/// @return True when the params are set.
+///
+
+/// @fn Real3 superdex::robotics::SensorCamera::ProjectWorldPoint(Real3 const& worldPoint) const
+///
+/// @brief A world point's pixel coordinates and depth (u, v, z): u and v [px] as SensorCameraParams defines them, z [m] along the optical axis. Meaningful for z > 0.
+///
+/// @param[in] worldPoint Point in the world [m].
+/// @return (u, v, z).
 ///
 
 /// @class superdex::robotics::SensorSeedRectMap
@@ -1837,7 +1976,7 @@
 
 /// @var superdex::robotics::SceneSensorEntry::params
 ///
-/// @brief Sensor-specific parameters: a path to a .superdex_sensor JSON file or inline JSON. Omit to use defaults.
+/// @brief Sensor-specific parameters: a path to a .superdex_sensor JSON file or inline JSON, which a scene file writes as a nested object (an escaped JSON string also loads). Omit to use defaults.
 ///
 
 /// @var superdex::robotics::SceneSensorEntry::_legacyTranslation

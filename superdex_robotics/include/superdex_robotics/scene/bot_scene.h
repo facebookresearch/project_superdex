@@ -230,7 +230,8 @@ struct SceneSensorEntry {
   TransformRT parentFromSensor;
 
   /** @brief Sensor-specific parameters: a path to a .superdex_sensor JSON file, an inline JSON
-   * object, or empty to use the sensor type defaults. */
+   * object, or empty to use the sensor type defaults. JsonString: a scene file writes inline params
+   * as a nested object (an escaped JSON string also loads), and saving writes them back as one. */
   DynamicString params;
 
   // --- LEGACY (remove once all .mochi_bot_scene assets carry `parentFromSensor`) ---
@@ -249,7 +250,7 @@ struct SceneSensorEntry {
   MOCHI_FIELD(name)
   MOCHI_FIELD(inputs) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(parentFromSensor) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(params)
+  MOCHI_FIELD(params) MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD_NAME(_legacyTranslation, "translation") MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD_NAME(_legacyRotation, "rotation") MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()

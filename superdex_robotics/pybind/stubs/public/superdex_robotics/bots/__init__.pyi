@@ -578,6 +578,54 @@ class ControllerInputKind:
     def __int__(self) -> int: ...
     def __index__(self) -> int: ...
 
+class CameraExposureMethod:
+    """How a camera meters its exposure."""
+    MANUAL: CameraExposureMethod
+    """A fixed exposure: compensationEv, or with physical, shutter, ISO and f-number."""
+    AUTO_AVERAGE: CameraExposureMethod
+    """Meters the frame's mean luminance and adapts toward its target."""
+    AUTO_HISTOGRAM: CameraExposureMethod
+    """Meters the luminance between two histogram percentiles and adapts toward it."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class CameraAdaptationSnap:
+    """When an auto-exposed camera takes its metered target at once instead of
+    adapting.
+    """
+    OFF: CameraAdaptationSnap
+    """Always adapts from the previous exposure, except after a reset of its history."""
+    EVERY: CameraAdaptationSnap
+    """Takes the metered target on every frame."""
+    RESET: CameraAdaptationSnap
+    """Takes the metered target on the first frame after each reset, then adapts."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class CameraToneCurve:
+    """The curve a camera maps exposed scene luminance to display values with."""
+    LINEAR: CameraToneCurve
+    """Clamps the exposed value."""
+    ACES: CameraToneCurve
+    """The ACES filmic curve."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
 class TactileRectProjectionType:
     """Geometry used to flatten a tactile spherical cap into a rectangle."""
     AZIMUTHAL_EQUAL_AREA: TactileRectProjectionType
@@ -2356,62 +2404,126 @@ class ControllerBasicJscPdTarget:
     @overload
     def __init__(self, *, target_pose: mochi_physics.ArrayLikeReal = ...) -> None: ...
 
-class SensorCameraParams:
-    """Parameters for a camera sensor (fixed or wrist-mounted). Loaded from a
-    .superdex_sensor JSON file via SReflect. Fields with value 0 mean "use engine
-    default".
+class SensorCameraExposure:
+    """How a camera exposes, meters, adapts and tone-maps, in renderer-neutral terms. A
+    renderer translates these fields to its own and refuses what it cannot render.
+    The defaults are a manual exposure at compensation 0 with a linear curve and no
+    vignette.
     """
-    name: str
-    """Camera name carried in the params, distinct from the sensor's instance name."""
-    image_width: int
-    """Rendered image width [px]."""
-    image_height: int
-    """Rendered image height [px]."""
-    fov_vertical_deg: float
-    """Vertical field of view [deg]."""
-    near_clip: float
-    """Distance to the near clip plane [m]."""
-    far_clip: float
-    """Distance to the far clip plane [m]."""
-    @property
-    def look_at(self) -> mochi_physics.Real3:
-        """Look-at target in world space (fixed cameras only)."""
-    @look_at.setter
-    def look_at(self, value: mochi_physics.Real3Like) -> None: ...
-    @property
-    def offset_local(self) -> mochi_physics.Real3:
-        """Offset from EE frame origin in local coordinates (wrist cameras only)."""
-    @offset_local.setter
-    def offset_local(self, value: mochi_physics.Real3Like) -> None: ...
-    @property
-    def forward_axis(self) -> mochi_physics.Real3:
-        """Forward direction in EE-local frame (wrist cameras only)."""
-    @forward_axis.setter
-    def forward_axis(self, value: mochi_physics.Real3Like) -> None: ...
-    @property
-    def up_axis_local(self) -> mochi_physics.Real3:
-        """Up direction in EE-local frame (wrist cameras only)."""
-    @up_axis_local.setter
-    def up_axis_local(self, value: mochi_physics.Real3Like) -> None: ...
-    look_distance: float
-    """Distance ahead of offset point to place look-at target (wrist cameras only)."""
+    method: CameraExposureMethod
+    snap: CameraAdaptationSnap
+    compensation_ev: float
+    """Exposure compensation [EV]: positive is brighter."""
+    physical: bool
+    """A manual exposure set by shutter speed, ISO and f-number rather than
+    compensation alone.
+    """
+    shutter_per_s: float
+    """Shutter speed of a physical manual exposure [1/s]."""
+    iso: float
+    """ISO of a physical manual exposure."""
+    f_number: float
+    """f-number of a physical manual exposure."""
+    calibration_middle_grey: float
+    """The scene luminance exposed to middle grey."""
+    auto_min_ev100: float
+    """The lowest exposure an auto-exposed camera may take [EV100]."""
+    auto_max_ev100: float
+    """The highest exposure an auto-exposed camera may take [EV100]."""
+    adapt_down_ev_per_s: float
+    """Adaptation toward a darker scene [EV/s]; negative takes the metered target at
+    once.
+    """
+    adapt_up_ev_per_s: float
+    """Adaptation toward a brighter scene [EV/s]; negative takes the metered target at
+    once.
+    """
+    metering_low: float
+    """The luminance histogram's lower fraction AutoHistogram meters from, in [0, 1]."""
+    metering_high: float
+    """The luminance histogram's upper fraction AutoHistogram meters to, in [0, 1]."""
+    tone_curve: CameraToneCurve
+    local_contrast: float
+    """Local contrast: 1 keeps the exposed image's contrast."""
+    vignette: float
+    """Vignette strength, from 0 (none) to 1, relative to the full sensor frame."""
     @overload
     def __init__(self) -> None: ...
     @overload
     def __init__(
         self,
         *,
-        name: str = ...,
-        image_width: int = ...,
-        image_height: int = ...,
-        fov_vertical_deg: float = ...,
+        method: CameraExposureMethod | int = ...,
+        snap: CameraAdaptationSnap | int = ...,
+        compensation_ev: float = ...,
+        physical: bool = ...,
+        shutter_per_s: float = ...,
+        iso: float = ...,
+        f_number: float = ...,
+        calibration_middle_grey: float = ...,
+        auto_min_ev100: float = ...,
+        auto_max_ev100: float = ...,
+        adapt_down_ev_per_s: float = ...,
+        adapt_up_ev_per_s: float = ...,
+        metering_low: float = ...,
+        metering_high: float = ...,
+        tone_curve: CameraToneCurve | int = ...,
+        local_contrast: float = ...,
+        vignette: float = ...,
+    ) -> None: ...
+
+class SensorCameraParams:
+    """Image size, pinhole intrinsics and clip planes of a rectified camera (no
+    distortion).
+
+    The sensor's frame is the camera's optical frame (OpenCV/ROS): +Z looks forward,
+    +X points right in the image and +Y down. Its parentFromSensor places that frame
+    on its link (a bot sensor) or in the scene root (a scene sensor). An
+    optical-frame point (x, y, z) with z > 0 projects to u = fx x / z + cx, v = fy y
+    / z + cy [px], measured from the image's top-left corner: pixel (i, j) covers
+    [i, i + 1) x [j, j + 1) and its center is (i + 0.5, j + 0.5). A centered
+    principal point is (width / 2, height / 2); an OpenCV or ROS calibration, whose
+    pixel centers are at whole numbers, has cx and cy 0.5 smaller. A crop of a
+    larger image is the same camera with the crop's width and height, and cx, cy
+    less the crop's top-left corner.
+
+    The default params (all zero) are an unconfigured camera: it loads, but
+    renderers refuse it. Other params need positive width, height, fx and fy, finite
+    cx and cy, and 0 < nearClip < farClip.
+    """
+    width: int
+    """Image width [px]."""
+    height: int
+    """Image height [px]."""
+    fx: float
+    """Horizontal focal length [px]."""
+    fy: float
+    """Vertical focal length [px]."""
+    cx: float
+    """Principal point's horizontal coordinate, from the image's left edge [px]."""
+    cy: float
+    """Principal point's vertical coordinate, from the image's top edge [px]."""
+    near_clip: float
+    """Distance to the near clip plane along the optical axis [m]."""
+    far_clip: float
+    """Distance to the far clip plane along the optical axis [m]."""
+    exposure: SensorCameraExposure
+    """How the camera exposes."""
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        width: int = ...,
+        height: int = ...,
+        fx: float = ...,
+        fy: float = ...,
+        cx: float = ...,
+        cy: float = ...,
         near_clip: float = ...,
         far_clip: float = ...,
-        look_at: mochi_physics.Real3Like = ...,
-        offset_local: mochi_physics.Real3Like = ...,
-        forward_axis: mochi_physics.Real3Like = ...,
-        up_axis_local: mochi_physics.Real3Like = ...,
-        look_distance: float = ...,
+        exposure: SensorCameraExposure = ...,
     ) -> None: ...
 
 class SensorSeedRectMapParams:
@@ -3197,19 +3309,39 @@ class SensorCamera(SensorBase):
             This sensor's registration type name.
         """
     def get_params(self) -> SensorCameraParams:
-        """Get sensor parameters.
+        """Get the camera's params.
 
         Returns:
             The params.
         """
     def set_params(self, params: SensorCameraParams) -> None:
-        """Set sensor parameters.
+        """Set the camera's params; invalid params raise and keep the current ones.
 
         Args:
             params (SensorCameraParams): Params.
 
         Raises:
             :class:`~superdex.physics.Error`: If an error occurs.
+        """
+    def is_configured(self) -> bool:
+        """Whether the camera has params (it is not the default, unconfigured camera).
+
+        Returns:
+            True when the params are set.
+        """
+    def project_world_point(
+        self,
+        world_point: mochi_physics.Real3Like,
+    ) -> mochi_physics.Real3:
+        """A world point's pixel coordinates and depth (u, v, z): u and v [px] as
+        SensorCameraParams defines them, z [m] along the optical axis. Meaningful for z
+        > 0.
+
+        Args:
+            world_point (Real3Like): Point in the world [m].
+
+        Returns:
+            (u, v, z).
         """
 
 class SensorSeedRectMap(SensorBase):
@@ -3516,7 +3648,8 @@ class SceneSensorEntry:
     """
     params: str
     """Sensor-specific parameters: a path to a .superdex_sensor JSON file or inline
-    JSON. Omit to use defaults.
+    JSON, which a scene file writes as a nested object (an escaped JSON string also
+    loads). Omit to use defaults.
     """
     @overload
     def __init__(self) -> None: ...
