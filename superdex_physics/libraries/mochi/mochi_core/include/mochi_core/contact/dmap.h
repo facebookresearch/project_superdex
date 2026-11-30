@@ -445,15 +445,14 @@ class DMapQuad final : public DMapImpl {
     outJacY.Resize(jacX.hasSharedDoFs, false, nDoFMultiplier * jacX.nDoFsState, isize(indsY));
     MOCHI_ASSERT_VERBOSE(
         jacX.nDoFsState == jacX.nDoFsInternal, "Internal and state Jacobian widths must match.");
-    // Unshared DoFs load and store each 3-row Jacobian column as a Vec4r.
-    static_assert(decltype(outJacY.Jac(0))::kIsColMajor, "Requires contiguous Jacobian columns");
+    int const nDoFsX = jacX.nDoFsInternal;
 
     // Propagate partial derivatives wrt input. If the DoFs are shared, add the weighted input of
     // all ElementT::kNumNodes points, and transform the sum only once. If the DoFs are not shared,
     // write the weighted input of each point to different columns, and compute the product of the
     // incoming Jacobians and toColliderJacs only once if both are shared.
     if (outJacY.hasSharedDoFs) {
-      Matrix<real, 3> weightedJacX(3, jacX.nDoFsInternal);
+      Matrix<real, 3> weightedJacX(3, nDoFsX);
       for (int i = 0, j = 0, l = 0, dl = (_toColliderJacs.size() == 1 ? 0 : 1);
            i < outJacY.nContacts;
            i++, l += dl) {
@@ -462,7 +461,10 @@ class DMapQuad final : public DMapImpl {
         for (int k = 1; k < ElementT::kNumNodes; k++, j++) {
           weightedJacX += weights[k] * jacX.Jac(indsX[j]);
         }
-        outJacY.Jac(i) = AsMatrixView(_toColliderJacs[l]) * weightedJacX;
+
+        // A local copy can't alias outJacY, so the product needn't reload it after each column.
+        VMatrix3x3r const toCollider = _toColliderJacs[l];
+        outJacY.Jac(i) = AsMatrixView(toCollider) * weightedJacX;
       }
     } else if (_toColliderJacs.size() == 1 && jacX.hasSharedJacs) {
       // Each point's columns are the product scaled by its weight.
@@ -470,27 +472,24 @@ class DMapQuad final : public DMapImpl {
       for (int i = 0; i < outJacY.nContacts; i++) {
         NdArray<real, ElementT::kNumNodes> const weights = GetWeightInfo(_femElements, indsY[i]);
         auto jacY = outJacY.Jac(i);
-        for (int k = 0, dst = 0; k < ElementT::kNumNodes; k++, dst += jacX.nDoFsInternal) {
-          Vec4r const weight(weights[k]);
-          for (int c = 0; c < jacX.nDoFsInternal; c++) {
-            jacY.Col(dst + c) =
-                AsColumnVectorView<3>(weight * Load<3, Vec4r>(jacProduct.Col(c).Data()));
-          }
+        for (int k = 0; k < ElementT::kNumNodes; k++) {
+          jacY.MiddleCols(k * nDoFsX, nDoFsX) = weights[k] * jacProduct;
         }
       }
     } else {
       // Each point's columns are its input columns transformed by the to-collider Jacobian scaled
       // by its weight. Transposing the Jacobian once per contact allows the faster DotVecMat3x3.
+      static_assert(decltype(outJacY.Jac(0))::kIsColMajor, "Requires contiguous Jacobian columns");
       for (int i = 0, j = 0, l = 0, dl = (_toColliderJacs.size() == 1 ? 0 : 1);
            i < outJacY.nContacts;
            i++, l += dl) {
         NdArray<real, ElementT::kNumNodes> const weights = GetWeightInfo(_femElements, indsY[i]);
         VMatrix3x3r const toColliderT = Transpose3x3(_toColliderJacs[l]);
         auto jacY = outJacY.Jac(i);
-        for (int k = 0, dst = 0; k < ElementT::kNumNodes; k++, j++, dst += jacX.nDoFsInternal) {
+        for (int k = 0, dst = 0; k < ElementT::kNumNodes; k++, j++, dst += nDoFsX) {
           VMatrix3x3r const weightedToColliderT = toColliderT * weights[k];
           auto const jacXk = jacX.Jac(indsX[j]);
-          for (int c = 0; c < jacX.nDoFsInternal; c++) {
+          for (int c = 0; c < nDoFsX; c++) {
             jacY.Col(dst + c) = AsColumnVectorView<3>(
                 DotVecMat3x3(Load<3, Vec4r>(jacXk.Col(c).Data()), weightedToColliderT));
           }
@@ -831,14 +830,20 @@ class DMapInverse final : public DMapImpl {
     int constexpr kMinContactsPerTask = 512;
     ParallelForN(
         "DMapInverse::WriteJacobianSlice", outJacY.nContacts, kMinContactsPerTask, [&](int i) {
+          // The stores below can't alias these locals, so the loops needn't reload them.
+          int const nDoFs = outJacY.nDoFsInternal;
+          auto const& jacWorldFromDofs = _query->jacWorldFromDofs[i];
           auto const jacColliderFromWorldT = Transpose3x3(_query->jacColliderFromWorld[i * dl]);
-          for (int j = 0; j < outJacY.nDoFsInternal; j++) {
-            outJacY.Jac(i).Col(j) = AsColumnVectorView<3>(
-                DotVecMat3x3(-_query->jacWorldFromDofs[i].jac[j], jacColliderFromWorldT));
+          auto jacY = outJacY.Jac(i);
+          for (int j = 0; j < nDoFs; j++) {
+            jacY.Col(j) = AsColumnVectorView<3>(
+                DotVecMat3x3(-jacWorldFromDofs.jac[j], jacColliderFromWorldT));
           }
+
           if (!_sharedDofs) {
-            for (int j = 0; j < outJacY.nDoFsInternal; j++) {
-              outJacY.Inds(i)[j] = _offset + _query->jacWorldFromDofs[i].inds[j];
+            Span<int> const inds = outJacY.Inds(i);
+            for (int j = 0; j < nDoFs; j++) {
+              inds[j] = _offset + jacWorldFromDofs.inds[j];
             }
           }
         });
