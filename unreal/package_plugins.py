@@ -53,11 +53,11 @@ Examples
     # Linux development archives:
     python3 package_plugins.py --out-dir dist --ue-root ~/UnrealEngine-5.5
 
-Archives (Windows): superdex_physics_unrealplugin_windows.zip,
-superdex_robotics_unrealplugin_windows.zip, superdex_assets_unrealplugin.zip,
-superdex_examples_unrealplugin.zip. They are not independent: SuperDexRobotics links the
-mochi_physics import library staged inside SuperDexPhysics, and the content plugins depend on
-both, so install them side by side. Each .uplugin declares its dependencies.
+Archives (Windows): one per plugin, named by ARCHIVE_STEMS, for example
+superdex_physics_unrealplugin_windows.zip and superdex_assets_unrealplugin.zip. They are not
+independent: SuperDexRobotics links the mochi_physics import library staged inside
+SuperDexPhysics, and the content plugins depend on both, so install them side by side. Each
+.uplugin declares its dependencies.
 
 Windows is the release platform. On Linux the same steps produce *_linux archives for
 development use. Run this script from a SuperDex checkout or a copy of one.

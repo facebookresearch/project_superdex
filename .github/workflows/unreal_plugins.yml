@@ -1,13 +1,6 @@
 # Build the SuperDex Unreal plugin archives for Windows.
 #
-# Runs unreal/package_plugins.py, which hydrates the SuperDexUnreal project's plugins with their
-# native libraries (unreal/SuperDexUnreal/hydrate_plugins.py, a CMake build) and zips each plugin
-# under unreal/SuperDexUnreal/Plugins on its own:
-#
-#   superdex_physics_unrealplugin_windows   code plugin, source + prebuilt mochi libraries
-#   superdex_robotics_unrealplugin_windows  code plugin, source + prebuilt robotics libraries
-#   superdex_assets_unrealplugin            content only
-#   superdex_examples_unrealplugin          content only
+# Runs unreal/package_plugins.py to build native dependencies and produce one ZIP per plugin.
 #
 # Each unzips into the `Plugins/` directory of a UE 5.5 C++ project. The consumer's
 # UnrealBuildTool compiles the Unreal modules on first open, so no Unreal installation is
@@ -70,41 +63,12 @@ jobs:
         shell: bash
         run: python unreal/package_plugins.py --out-dir dist
 
-      # Uploaded separately so each can be downloaded on its own. They are not independent at
-      # install time -- SuperDexRobotics links the import library staged into SuperDexPhysics,
-      # and the content plugins depend on both -- but that is a property of installing them.
-      #
-      # `!cancelled()`: package_plugins.py writes the archives and then exits non-zero if
-      # validation found problems, so a failed run is exactly the one worth downloading.
-      # `if-no-files-found: error` catches a green run that produced no archive.
-      - name: Upload the physics archive
+      # Keep ZIPs from failed validation runs for diagnosis, but fail if none were written.
+      - name: Upload plugin archives
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: superdex_physics_unrealplugin_windows
-          path: dist/superdex_physics_unrealplugin_windows.zip
+          name: superdex-unreal-plugins-windows
+          path: dist/*.zip
           if-no-files-found: error
-
-      - name: Upload the robotics archive
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: superdex_robotics_unrealplugin_windows
-          path: dist/superdex_robotics_unrealplugin_windows.zip
-          if-no-files-found: error
-
-      - name: Upload the assets archive
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: superdex_assets_unrealplugin
-          path: dist/superdex_assets_unrealplugin.zip
-          if-no-files-found: error
-
-      - name: Upload the examples archive
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: superdex_examples_unrealplugin
-          path: dist/superdex_examples_unrealplugin.zip
-          if-no-files-found: error
+          compression-level: 0
