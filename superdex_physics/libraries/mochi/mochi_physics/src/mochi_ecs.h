@@ -33,6 +33,26 @@ MOCHI_WARNING_POP();
 
 namespace mochi::ecs {
 
+namespace details {
+
+// Instantiates a system's by-value parameter types where it is scheduled, so that clang declares it
+// with its real type (https://bugs.llvm.org/show_bug.cgi?id=40412). Always true. Templates that
+// forward a system to the entry points below need this too.
+template <typename T>
+inline constexpr bool kCompleteType = sizeof(T) != 0;
+template <typename T>
+inline constexpr bool kCompleteType<T&> = true;
+
+template <typename SystemT>
+inline constexpr bool kCompleteSystemParams = true;
+template <typename ReturnT, typename... ArgsT>
+inline constexpr bool kCompleteSystemParams<ReturnT (*)(ArgsT...)> = (kCompleteType<ArgsT> && ...);
+template <typename ReturnT, typename... ArgsT>
+inline constexpr bool kCompleteSystemParams<ReturnT (*)(ArgsT...) noexcept> =
+    (kCompleteType<ArgsT> && ...);
+
+} // namespace details
+
 /**************************************************************************************************
   ECS System Parameter Types
 */
@@ -178,14 +198,22 @@ Usage:
             Illegal.
 
 */
-template <typename... Policies, typename SystemT, typename... ExternalT>
+template <
+    typename... Policies,
+    typename SystemT,
+    typename... ExternalT,
+    bool = details::kCompleteSystemParams<SystemT>>
 void InvokeOnEntity(SystemT system, entt::registry& reg, entt::entity e, ExternalT... extParams);
 
 /*
 Returns true if all the requirements are met for the given system. If so, a call to
 TryInvokeOnEntity will actually call it.
 */
-template <typename... Policies, typename SystemT, typename... ExternalT>
+template <
+    typename... Policies,
+    typename SystemT,
+    typename... ExternalT,
+    bool = details::kCompleteSystemParams<SystemT>>
 bool CanInvokeOnEntity(SystemT system, entt::registry& reg, entt::entity e, ExternalT... extParams);
 
 /*
@@ -199,7 +227,11 @@ Returns:
     true if invoked
 
 */
-template <typename... Policies, typename SystemT, typename... ExternalT>
+template <
+    typename... Policies,
+    typename SystemT,
+    typename... ExternalT,
+    bool = details::kCompleteSystemParams<SystemT>>
 bool TryInvokeOnEntity(SystemT system, entt::registry& reg, entt::entity e, ExternalT... extParams);
 
 /*
@@ -214,7 +246,11 @@ Returns:
   true if the system was scheduled or invoked
 
 */
-template <typename... Policies, typename SystemT, typename... ExternalT>
+template <
+    typename... Policies,
+    typename SystemT,
+    typename... ExternalT,
+    bool = details::kCompleteSystemParams<SystemT>>
 inline bool TryScheduleInvokeOnEntity(
     TaskSemaphore const& sem,
     std::string_view debugLabel,
@@ -224,11 +260,19 @@ inline bool TryScheduleInvokeOnEntity(
     ExternalT... extParams);
 
 // Invoke the system for each matching entity in the global registry
-template <typename... Policies, typename SystemT, typename... ExternalT>
+template <
+    typename... Policies,
+    typename SystemT,
+    typename... ExternalT,
+    bool = details::kCompleteSystemParams<SystemT>>
 void InvokeForEachGlobal(SystemT system, entt::registry& reg, ExternalT... extParams);
 
 // Schedule() the system for each matching entity in the global registry
-template <typename... Policies, typename SystemT, typename... ExternalT>
+template <
+    typename... Policies,
+    typename SystemT,
+    typename... ExternalT,
+    bool = details::kCompleteSystemParams<SystemT>>
 void ScheduleInvokeForEachGlobal(
     TaskSemaphore& sem,
     std::string_view debugLabel,
@@ -238,7 +282,11 @@ void ScheduleInvokeForEachGlobal(
 
 // Invoke the system concurrently for each matching entity in the global registry.
 // Wait for completion.
-template <typename... Policies, typename SystemT, typename... ExternalT>
+template <
+    typename... Policies,
+    typename SystemT,
+    typename... ExternalT,
+    bool = details::kCompleteSystemParams<SystemT>>
 void ParallelInvokeForEachGlobal(
     std::string_view debugLabel,
     SystemT system,
@@ -246,7 +294,12 @@ void ParallelInvokeForEachGlobal(
     ExternalT... extParams);
 
 // Invoke the system for each matching entity in a local list/set of entities
-template <typename... Policies, typename SystemT, typename SubsetT, typename... ExternalT>
+template <
+    typename... Policies,
+    typename SystemT,
+    typename SubsetT,
+    typename... ExternalT,
+    bool = details::kCompleteSystemParams<SystemT>>
 void InvokeForEach(
     SystemT system,
     entt::registry& reg,
@@ -254,7 +307,12 @@ void InvokeForEach(
     ExternalT... extParams);
 
 // Schedule() the system for each matching entity in a local list/set of entities
-template <typename... Policies, typename SystemT, typename SubsetT, typename... ExternalT>
+template <
+    typename... Policies,
+    typename SystemT,
+    typename SubsetT,
+    typename... ExternalT,
+    bool = details::kCompleteSystemParams<SystemT>>
 void ScheduleInvokeForEach(
     TaskSemaphore& sem,
     std::string_view debugLabel,
@@ -265,7 +323,12 @@ void ScheduleInvokeForEach(
 
 // Invoke the system concurrently for each matching entity in a local list/set of entities. Wait for
 // completion.
-template <typename... Policies, typename SystemT, typename SubsetT, typename... ExternalT>
+template <
+    typename... Policies,
+    typename SystemT,
+    typename SubsetT,
+    typename... ExternalT,
+    bool = details::kCompleteSystemParams<SystemT>>
 void ParallelInvokeForEach(
     std::string_view debugLabel,
     SystemT system,

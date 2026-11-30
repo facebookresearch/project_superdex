@@ -25,7 +25,7 @@ void RegisterPostRestoreCallback(entt::registry& reg, std::function<void(entt::r
 
 } // namespace details
 
-template <typename... Policies, typename SystemT>
+template <typename... Policies, typename SystemT, bool>
 inline void RegisterPostRestoreSystem(SystemT system, entt::registry& reg) {
   mochi::capture::details::RegisterPostRestoreCallback(
       reg, [system = std::move(system)](entt::registry& reg) {

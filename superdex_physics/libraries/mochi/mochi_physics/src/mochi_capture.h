@@ -71,7 +71,10 @@ bool IsEqualState(
  * @brief Register an ECS system to be invoked for each matching entity at the end of RestoreState.
  * @note This provides an opportunity to fix up derived state.
  */
-template <typename... Policies, typename SystemT>
+template <
+    typename... Policies,
+    typename SystemT,
+    bool = ecs::details::kCompleteSystemParams<SystemT>>
 void RegisterPostRestoreSystem(SystemT system, entt::registry& reg);
 
 /** @brief Call once on scene startup*/

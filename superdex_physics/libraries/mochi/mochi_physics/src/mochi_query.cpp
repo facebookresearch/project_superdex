@@ -41,7 +41,13 @@ using namespace mochi;
 namespace {
 // Adds, removes or refs an auxiliary (visual or contact skin) mesh query, whose positions and
 // normals are computed together.
-template <typename PositionsT, typename NormalsT, typename RodSystemT, typename SystemT>
+template <
+    typename PositionsT,
+    typename NormalsT,
+    typename RodSystemT,
+    typename SystemT,
+    bool = ecs::details::kCompleteSystemParams<RodSystemT> &&
+        ecs::details::kCompleteSystemParams<SystemT>>
 void AddRemoveOrRefAuxiliaryMeshQuery(
     entt::registry& reg,
     entt::entity e,

@@ -900,7 +900,10 @@ class ArticulatedBodyDynamicsTest : public test::MochiSceneTestBase {
     _scene->DestroyActor(actor->GetHandle());
   }
 
-  template <typename SystemT, typename ActorSetupCallbackT = std::nullptr_t>
+  template <
+      typename SystemT,
+      typename ActorSetupCallbackT = std::nullptr_t,
+      bool = ecs::details::kCompleteSystemParams<SystemT>>
   void TestJointForces(
       SystemT system,
       Span<ArticulatedJointType const> joints,

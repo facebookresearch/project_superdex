@@ -1293,7 +1293,7 @@ struct ForEachInvokerImpl : InvokerImpl<PolicyList, ExternalT...> {
   Invoking Systems
 */
 
-template <typename... Policies, typename SystemT, typename... ExternalT>
+template <typename... Policies, typename SystemT, typename... ExternalT, bool>
 MOCHI_FORCE_INLINE void
 InvokeOnEntity(SystemT system, entt::registry& reg, entt::entity e, ExternalT... extParams) {
   auto invoker = InvokerImpl<entt::type_list<Policies...>, ExternalT...>{extParams...};
@@ -1305,14 +1305,14 @@ InvokeOnEntity(SystemT system, entt::registry& reg, entt::entity e, ExternalT...
   invoker.InvokeOnEntity(system, reg, e);
 }
 
-template <typename... Policies, typename SystemT, typename... ExternalT>
+template <typename... Policies, typename SystemT, typename... ExternalT, bool>
 inline bool
 CanInvokeOnEntity(SystemT system, entt::registry& reg, entt::entity e, ExternalT... /*extParams*/) {
   using InvokerT = InvokerImpl<entt::type_list<Policies...>, ExternalT...>;
   return InvokerT::CanInvokeOnEntity(system, reg, e);
 }
 
-template <typename... Policies, typename SystemT, typename... ExternalT>
+template <typename... Policies, typename SystemT, typename... ExternalT, bool>
 MOCHI_FORCE_INLINE bool
 TryInvokeOnEntity(SystemT system, entt::registry& reg, entt::entity e, ExternalT... extParams) {
   using InvokerT = InvokerImpl<entt::type_list<Policies...>, ExternalT...>;
@@ -1324,7 +1324,7 @@ TryInvokeOnEntity(SystemT system, entt::registry& reg, entt::entity e, ExternalT
   return false;
 }
 
-template <typename... Policies, typename SystemT, typename... ExternalT>
+template <typename... Policies, typename SystemT, typename... ExternalT, bool>
 MOCHI_FORCE_INLINE bool TryScheduleInvokeOnEntity(
     TaskSemaphore const& sem,
     std::string_view debugLabel,
@@ -1346,13 +1346,13 @@ MOCHI_FORCE_INLINE bool TryScheduleInvokeOnEntity(
   return false;
 }
 
-template <typename... Policies, typename SystemT, typename... ExternalT>
+template <typename... Policies, typename SystemT, typename... ExternalT, bool>
 inline void InvokeForEachGlobal(SystemT system, entt::registry& reg, ExternalT... extParams) {
   auto invoker = ForEachInvokerImpl<entt::type_list<Policies...>, ExternalT...>{extParams...};
   invoker.InvokeForEachEntityInView(system, reg);
 }
 
-template <typename... Policies, typename SystemT, typename... ExternalT>
+template <typename... Policies, typename SystemT, typename... ExternalT, bool>
 inline void ScheduleInvokeForEachGlobal(
     TaskSemaphore& sem,
     std::string_view debugLabel,
@@ -1371,7 +1371,7 @@ inline void ScheduleInvokeForEachGlobal(
   }
 }
 
-template <typename... Policies, typename SystemT, typename... ExternalT>
+template <typename... Policies, typename SystemT, typename... ExternalT, bool>
 inline void ParallelInvokeForEachGlobal(
     std::string_view debugLabel,
     SystemT system,
@@ -1383,7 +1383,7 @@ inline void ParallelInvokeForEachGlobal(
 }
 
 // Force inline to avoid cost when entitySet is empty
-template <typename... Policies, typename SystemT, typename SubsetT, typename... ExternalT>
+template <typename... Policies, typename SystemT, typename SubsetT, typename... ExternalT, bool>
 MOCHI_FORCE_INLINE void InvokeForEach(
     SystemT system,
     entt::registry& reg,
@@ -1440,7 +1440,7 @@ inline void ScheduleInvokeForEachImpl(
 } // namespace detail
 
 // Force inline to avoid cost when entitySet is empty
-template <typename... Policies, typename SystemT, typename SubsetT, typename... ExternalT>
+template <typename... Policies, typename SystemT, typename SubsetT, typename... ExternalT, bool>
 MOCHI_FORCE_INLINE void ScheduleInvokeForEach(
     TaskSemaphore& sem,
     std::string_view debugLabel,
@@ -1455,7 +1455,7 @@ MOCHI_FORCE_INLINE void ScheduleInvokeForEach(
 }
 
 // Force inline to avoid cost when entitySet is empty
-template <typename... Policies, typename SystemT, typename SubsetT, typename... ExternalT>
+template <typename... Policies, typename SystemT, typename SubsetT, typename... ExternalT, bool>
 MOCHI_FORCE_INLINE void ParallelInvokeForEach(
     std::string_view debugLabel,
     SystemT system,
