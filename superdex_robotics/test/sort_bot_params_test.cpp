@@ -880,6 +880,43 @@ TEST_F(SortBotPrefabTest, BuildBot_CapturesIdentitySkinMappingForSkinnedBase) {
   EXPECT_NE(LinkNames(built), baseOrder);
 }
 
+// A skinned base refers to its skin by its own name. BuildBot renames the bot to the recipe's name,
+// so it must re-point the base's skin overrides, or RebuildBotData would prune them.
+TEST_F(SortBotPrefabTest, BuildBot_RepointsSkinOverridesOfSkinnedBase) {
+  InMemoryBotLoader loader;
+  loader.basePath = "base.superdex_bot";
+  loader.baseBot.name = "base";
+  loader.baseBot.links.push_back(MakeLink("root", kIndexNone));
+  loader.baseBot.links.push_back(MakeLink("arm", 0));
+  loader.baseBot.joints.push_back(MakeHardJoint("root_joint"));
+  loader.baseBot.joints.push_back(MakeRevoluteJoint("arm_joint"));
+  loader.baseBot.defaultPose = {0.0_r};
+  loader.baseBot.skin.emplace();
+  loader.baseBot.contactOverrides.push_back(BotContactOverride{"base", "arm", true});
+  loader.baseBot.contactOverrides.push_back(BotContactOverride{"root", "base", false});
+  RebuildBotData(loader.baseBot, ExpectOK{});
+
+  AttachLink attach;
+  attach.parentLinkName = "root";
+  attach.joint = MakeHardJoint("sensor_joint");
+  attach.link = MakeLink("sensor", 0);
+
+  ModBotPrefab recipe;
+  recipe.name = "combo";
+  recipe.base = "base.superdex_bot";
+  recipe.modifications.push_back(attach);
+
+  BotPrefab const built = BuildBot(recipe, loader, /*validate=*/false, ExpectOK{});
+
+  ASSERT_EQ(isize(built.contactOverrides), 2);
+  EXPECT_EQ(built.contactOverrides[0].linkA, "combo");
+  EXPECT_EQ(built.contactOverrides[0].linkB, "arm");
+  EXPECT_TRUE(built.contactOverrides[0].enable);
+  EXPECT_EQ(built.contactOverrides[1].linkA, "root");
+  EXPECT_EQ(built.contactOverrides[1].linkB, "combo");
+  EXPECT_FALSE(built.contactOverrides[1].enable);
+}
+
 // A recipe's contact overrides are applied on top of the composed bot, where an attached child may
 // already have contributed an override for the same link pair. The recipe's entry must REPLACE that
 // one rather than sit behind it: readers that stop at the first match would report the child's

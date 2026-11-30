@@ -2572,7 +2572,7 @@ Actor* SceneImpl::CreateArticulatedActorImpl(
   }
   MOCHI_ERROR_RETURN(error, {});
 
-  // Disable the default contacts between adjacent actors (see
+  // Disable the default contacts between adjacent actors, and between the skin and the links (see
   // articulated::compound::CollectDefaultNoContactPairs).
   DisableDefaultContacts(_registry, actor->GetHandle());
   actorRollback.Release();
@@ -2914,7 +2914,7 @@ Actor* SceneImpl::CreateSoftSkinnedActorImpl(
     _registry.emplace<CSoftAttachmentLinks>(skeletonEntity, std::move(softLinkParents));
   }
 
-  // Disable the default contacts between adjacent actors (see
+  // Disable the default contacts between adjacent actors, and between the skin and the links (see
   // articulated::compound::CollectDefaultNoContactPairs).
   DisableDefaultContacts(_registry, skeletonActor->GetHandle());
 

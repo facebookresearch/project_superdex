@@ -828,9 +828,11 @@ class Scene [no_init, no_destruct] {
   // @note Contact is enabled by default. You only need to call this method if you wish to disable
   // (or re-enable) contact for a specific actor pair.
   // @note Both layer-to-layer and actor-to-actor contact must be enabled for contact to occur.
-  // @note Contact between adjacent links is automatically disabled when an articulated or
-  // soft-skinned actor is created. A later actor-contact setting can override that automatic
-  // disable for any pair included in the resolved actor sets. In particular, enabling contact
+  // @note Creating an articulated or soft-skinned actor automatically disables contact between
+  // adjacent links, between nested soft actors and their attachment links, and between a skin and
+  // its links (see @ref ArticulatedActorParams and @ref ArticulatedSkinParams). A later
+  // actor-contact setting can override that automatic disable for any pair included in the
+  // resolved actor sets. In particular, enabling contact
   // between a parent actor and itself with @ref IncludeNestedActors::Yes enables
   // contact between that parent's nested actors, including adjacent links, unless a later
   // actor-contact setting disables those pairs again.

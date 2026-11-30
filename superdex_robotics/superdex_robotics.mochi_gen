@@ -142,14 +142,18 @@ struct bots::BotLinkPrefab(prefab::ArticulatedLinkPrefab) [equality(default), no
 // @brief Used to explicitly enable or disable contact between links in a bot. By default, all bots
 // will spawn with contact disabled between links and their first ancestor with a physics body not
 // connected via a Hard joint. This structure can be used to either reenable contact on those
-// pairs, or disable contact between links that are not strictly child-parent. Overrides are applied
-// on bot link actors after spawn using @ref Scene::EnableActorContactSymmetric.
+// pairs, or disable contact between links that are not strictly child-parent. A bot with a skin
+// also spawns with contact disabled between the skin and the links the bot had when the skin was
+// added, and enabled with links attached later (e.g., the arm a skinned hand is attached to). To
+// override contact between the skin and a link, set @ref linkA or @ref linkB to @ref
+// BotPrefab::name, which refers to the skin. Overrides are applied on bot actors after spawn using
+// @ref Scene::EnableActorContactSymmetric.
 //
 // @see BotPrefab::contactOverrides, Scene::EnableActorContactSymmetric
 struct bots::BotContactOverride [no_reflection] {
-  // @brief The first link in the pair.
+  // @brief The first link in the pair, or @ref BotPrefab::name for the skin.
   String linkA;
-  // @brief The second link in the pair.
+  // @brief The second link in the pair, or @ref BotPrefab::name for the skin.
   String linkB;
   // @brief Should contact between the pair be enabled?
   bool enable = false;
@@ -235,7 +239,7 @@ struct bots::BotPrefab [no_reflection] {
   // @brief Spatial tendons routed through waypoint and linear-joint elements. Each entry
   // produces one mochi::experimental::SpatialTendonParams at instantiation time.
   DynamicArray<bots::BotSpatialTendonPrefab> spatialTendons [no_serialize_defaults];
-  // @brief Array of link-link contact override pairs.
+  // @brief Contact overrides between pairs of links, or between the skin and a link.
   DynamicArray<bots::BotContactOverride> contactOverrides [no_serialize_defaults(false)];
   // @brief Cycle-closing joints for closed-loop mechanisms (e.g. four-bar linkages, parallel
   // grippers). Each entry becomes one mochi::ArticulatedActorParams::cycles entry at

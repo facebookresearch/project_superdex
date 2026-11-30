@@ -830,17 +830,26 @@ class BotContactOverride:
     all bots will spawn with contact disabled between links and their first ancestor
     with a physics body not connected via a Hard joint. This structure can be used
     to either reenable contact on those pairs, or disable contact between links that
-    are not strictly child-parent. Overrides are applied on bot link actors after
-    spawn using :meth:`~superdex.physics.Scene.enable_actor_contact_symmetric`.
+    are not strictly child-parent. A bot with a skin also spawns with contact
+    disabled between the skin and the links the bot had when the skin was added, and
+    enabled with links attached later (e.g., the arm a skinned hand is attached to).
+    To override contact between the skin and a link, set :attr:`link_a` or
+    :attr:`link_b` to :attr:`~superdex.robotics.BotPrefab.name`, which refers to the
+    skin. Overrides are applied on bot actors after spawn using
+    :meth:`~superdex.physics.Scene.enable_actor_contact_symmetric`.
 
     See Also:
         :attr:`~superdex.robotics.BotPrefab.contact_overrides`,
         :meth:`~superdex.physics.Scene.enable_actor_contact_symmetric`
     """
     link_a: str
-    """The first link in the pair."""
+    """The first link in the pair, or :attr:`~superdex.robotics.BotPrefab.name` for the
+    skin.
+    """
     link_b: str
-    """The second link in the pair."""
+    """The second link in the pair, or :attr:`~superdex.robotics.BotPrefab.name` for
+    the skin.
+    """
     enable: bool
     """Should contact between the pair be enabled?"""
     @overload
@@ -1034,7 +1043,7 @@ class BotPrefab:
     def spatial_tendons(self, value: ArrayLikeBotSpatialTendonPrefab) -> None: ...
     @property
     def contact_overrides(self) -> DynamicArrayBotContactOverride:
-        """Array of link-link contact override pairs."""
+        """Contact overrides between pairs of links, or between the skin and a link."""
     @contact_overrides.setter
     def contact_overrides(self, value: ArrayLikeBotContactOverride) -> None: ...
     @property

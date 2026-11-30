@@ -975,7 +975,8 @@ struct prefab::ActorContactEntry [equality(default)] {
   // @brief Enable (true) or disable (false) contact for the specified pair of actors.
   //
   // @note Contact is enabled for all actor pairs by default, except that automatic contact
-  // filtering disables adjacent links in articulated and soft-skinned actors. Therefore, you
+  // filtering disables some pairs in articulated and soft-skinned actors, such as adjacent links
+  // or a skin and its links (see @ref Scene::EnableActorContactAsymmetric). Therefore, you
   // should usually only list additional pairs of actors for which contact should be
   // explicitly disabled.
   //
@@ -1010,11 +1011,12 @@ struct prefab::ActorContactEntry [equality(default)] {
   // to the exact named actors.
   //
   // @note Actors without nested actors are affected as exact actors irrespective of this setting.
-  // @note Default contact filtering disables contact between adjacent links in articulated and
-  // soft-skinned actors. Actor-contact entries override those defaults for pairs included in the
-  // resolved actor sets. If @ref includeNestedActors is true and both actor names resolve to the
-  // same parent actor, the entry also covers pairs between that parent's nested actors, including
-  // adjacent links.
+  // @note Default contact filtering disables contact between some pairs in articulated and
+  // soft-skinned actors, such as adjacent links or a skin and its links (see
+  // @ref Scene::EnableActorContactAsymmetric). Actor-contact entries override those defaults for
+  // pairs included in the resolved actor sets. If @ref includeNestedActors is true and both actor
+  // names resolve to the same parent actor, the entry also covers pairs between that parent's
+  // nested actors, including adjacent links.
   bool includeNestedActors [no_serialize_defaults] = true;
 };
 
@@ -1072,7 +1074,8 @@ struct prefab::LayerContactEntry [equality(default)] {
 // @brief Contact filtering parameters for a prefab.
 //
 // @note By default, all actor pairs can potentially collide with each other, except that automatic
-// contact filtering disables adjacent links in articulated and soft-skinned actors. To prevent
+// contact filtering disables some pairs in articulated and soft-skinned actors, such as adjacent
+// links or a skin and its links (see @ref Scene::EnableActorContactAsymmetric). To prevent
 // additional contact, use this contact filter in one of two ways (or both): 1) Use
 // @ref actorContactAsymmetric or @ref actorContactSymmetric to disable contact for a specific pair
 // of actors, or 2) use @ref layerContactAsymmetric or @ref layerContactSymmetric to disable contact
@@ -1080,7 +1083,7 @@ struct prefab::LayerContactEntry [equality(default)] {
 // @note Contact only occurs if it is allowed by both the actor-vs-actor contact filter and the
 // layer-vs-layer contact filter. Either can prevent contact.
 // @note You can also explicitly enable contact for a pair of actors or layers to override a setting
-// applied earlier. Actor entries can also override automatic adjacent-link exclusions.
+// applied earlier. Actor entries can also override the automatic exclusions.
 // @note Contact filters are applied after all actors in the prefab have been created. Nested child
 // prefab contact filters are applied before parent prefab contact filters, so parent settings can
 // override child settings in the same actor-vs-actor or layer-vs-layer filter table.
@@ -1702,8 +1705,8 @@ fn prefab::ExportScene(Scene const* scene, StringView exportName, StringView out
 // @warning Only supported for standalone rigid actors, standalone soft actors, articulated actors,
 // and rod actors. Soft-skinned actors are not supported.
 // @warning Scene-level contact-filter settings and contact-pair parameter overrides are not
-// exported. Adding an exported articulated actor to a scene applies automatic adjacent-link
-// filtering, even if contact between adjacent links was explicitly enabled before export. To
+// exported. Adding an exported articulated actor to a scene applies automatic contact filtering
+// (e.g. adjacent links), even if contact for such a pair was explicitly enabled before export. To
 // preserve this behavior, add an equivalent enabling entry to the exported prefab or re-enable the
 // pair after adding the prefab to a scene.
 //

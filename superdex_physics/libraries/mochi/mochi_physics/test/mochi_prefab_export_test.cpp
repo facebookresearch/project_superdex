@@ -2670,9 +2670,9 @@ TEST_IF_F(MOCHI_USE_HDF5, PrefabExportRodTest, ExportScene_MovedRod) {
   return actor;
 }
 
-// Contact between adjacent links, and between nested soft actors and their attachment links, is
-// disabled at creation. Export omits these defaults, so the samples, otherwise filtered by layers,
-// export no actor entries.
+// Contact between adjacent links, nested soft actors and their attachment links, and skins and
+// their links is disabled at creation. Export omits these defaults, so the samples, filtered by
+// layers, export no actor entries.
 TEST_IF(MOCHI_USE_HDF5, PrefabExport, ExportContactFilter_OmitsDefaultArticulatedPairs) {
   auto* context = CreateContext(0);
   MOCHI_DEFER(DestroyContext(context));
@@ -2695,8 +2695,10 @@ TEST_IF(MOCHI_USE_HDF5, PrefabExport, ExportContactFilter_OmitsDefaultArticulate
 }
 
 // Contact enabled after creation between actors whose contact is disabled by default is exported,
-// in one or both directions, and survives a round trip.
+// in one or both directions, and survives a round trip. The skin is enabled against the upper arm,
+// and the upper arm against the lower arm in one or both directions.
 TEST_IF(MOCHI_USE_HDF5, PrefabExport, ExportContactFilter_RoundTripsEnabledDefaultPairs) {
+  constexpr std::string_view kSkin = "SkinnedDoublePendulum";
   constexpr std::string_view kUpperArm = "SkinnedDoublePendulum/UpperArm";
   constexpr std::string_view kLowerArm = "SkinnedDoublePendulum/LowerArm";
   struct EnabledDirections {
@@ -2732,6 +2734,8 @@ TEST_IF(MOCHI_USE_HDF5, PrefabExport, ExportContactFilter_RoundTripsEnabledDefau
     if (reverse) {
       enable(kLowerArm, kUpperArm);
     }
+    enable(kSkin, kUpperArm);
+    enable(kUpperArm, kSkin);
 
     auto tempDir = CreateTempDirectory("export_contact_filter_enabled_default_pairs", ExpectOK{});
     auto prefabFile = ExportScene(scene, "contact_filter_enabled_default_pairs", tempDir.Path());
@@ -2740,17 +2744,30 @@ TEST_IF(MOCHI_USE_HDF5, PrefabExport, ExportContactFilter_RoundTripsEnabledDefau
     auto const& filter = *exportedPrefab.contactFilter;
     auto const& symmetric = filter.actorContactSymmetric;
     auto const& asymmetric = filter.actorContactAsymmetric;
+    using ActorSet = std::unordered_set<std::string_view>;
+    ASSERT_TRUE(symmetric.has_value());
+    ASSERT_EQ(forward && reverse ? 2 : 1, isize(*symmetric));
+    for (auto const& entry : *symmetric) {
+      EXPECT_TRUE(entry.enable);
+      // The skin row names the articulated actor, which must not expand to its links.
+      if (std::string_view(entry.actors[0]) == kSkin ||
+          std::string_view(entry.actors[1]) == kSkin) {
+        EXPECT_FALSE(entry.includeNestedActors);
+      }
+    }
+    auto const symmetricPairs = [&] {
+      DynamicArray<ActorSet> pairs;
+      for (auto const& entry : *symmetric) {
+        pairs.push_back(ActorSet{entry.actors[0], entry.actors[1]});
+      }
+      return pairs;
+    }();
+    EXPECT_NE(symmetricPairs.end(), std::ranges::find(symmetricPairs, ActorSet{kSkin, kUpperArm}));
     if (forward && reverse) {
       EXPECT_TRUE(!asymmetric.has_value() || asymmetric->empty());
-      ASSERT_TRUE(symmetric.has_value());
-      ASSERT_EQ(1, isize(*symmetric));
-      EXPECT_TRUE((*symmetric)[0].enable);
-      EXPECT_EQ(
-          (std::unordered_set<std::string_view>{kUpperArm, kLowerArm}),
-          (std::unordered_set<std::string_view>{
-              (*symmetric)[0].actors[0], (*symmetric)[0].actors[1]}));
+      EXPECT_NE(
+          symmetricPairs.end(), std::ranges::find(symmetricPairs, ActorSet{kUpperArm, kLowerArm}));
     } else {
-      EXPECT_TRUE(!symmetric.has_value() || symmetric->empty());
       ASSERT_TRUE(asymmetric.has_value());
       ASSERT_EQ(1, isize(*asymmetric));
       EXPECT_TRUE((*asymmetric)[0].enable);
@@ -2772,6 +2789,10 @@ TEST_IF(MOCHI_USE_HDF5, PrefabExport, ExportContactFilter_RoundTripsEnabledDefau
     };
     EXPECT_EQ(forward, isEnabled(kUpperArm, kLowerArm));
     EXPECT_EQ(reverse, isEnabled(kLowerArm, kUpperArm));
+    EXPECT_TRUE(isEnabled(kSkin, kUpperArm));
+    EXPECT_TRUE(isEnabled(kUpperArm, kSkin));
+    EXPECT_FALSE(isEnabled(kSkin, kLowerArm));
+    EXPECT_FALSE(isEnabled(kLowerArm, kSkin));
   }
 }
 

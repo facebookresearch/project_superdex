@@ -904,6 +904,12 @@ struct ArticulatedLinkParams [equality(default)] {
 // collider geometry. The skin does not provide collider geometry, so other actors' contact sample
 // points are not tested against it.
 //
+// @note Contact between the skin and the links of its own articulated actor is disabled by
+// default. To enable it for a link, call @ref Scene::EnableActorContactSymmetric with the
+// articulated actor, the link actor and @ref IncludeNestedActors::No. With
+// @ref IncludeNestedActors::Yes, the call also enables contact between that link and the other
+// links.
+//
 // @see ArticulatedActorParams::skin
 struct ArticulatedSkinParams [equality(default)] {
   // @brief Shape handle defining the skinned triangular or tetrahedral mesh.
@@ -988,8 +994,9 @@ struct ArticulatedCycleJointParams [equality(default)] {
 // per-joint properties via @ref joints, and cycle-closing joints via @ref cycles. An optional
 // skinned surface mesh can be attached via @ref skin.
 // @details Contact is automatically disabled between links that are: (a) directly adjacent,
-// (b) reachable via hard joints, or (c) reachable via (dummy) shapeless links. To enable or
-// disable contact for specific pairs of links, see @ref Scene::EnableActorContactSymmetric.
+// (b) reachable via hard joints, or (c) reachable via (dummy) shapeless links. With a skin, it is
+// also disabled between the skin and the links (see @ref ArticulatedSkinParams). To enable or
+// disable contact for specific pairs of actors, see @ref Scene::EnableActorContactSymmetric.
 //
 // @see Scene::CreateArticulatedActor
 struct ArticulatedActorParams [equality(default)] {

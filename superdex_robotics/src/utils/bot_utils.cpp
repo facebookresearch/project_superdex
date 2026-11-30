@@ -18,6 +18,7 @@
 
 #include <mochi_core/articulated_body/articulated_body.h>
 #include <mochi_core/geometry/model_data.h>
+#include <mochi_core/utils/container_utils.h>
 #include <mochi_core/utils/defer.h>
 #include <mochi_physics/cpp_api/mochi_context.h>
 #include <mochi_physics/utils/mochi_model_utils.h>
@@ -636,7 +637,18 @@ BotPrefab superdex::robotics::BuildBot(
       botPrefab._skinBoneLinks.push_back(link.name);
     }
   }
-  // Set the combo name
+  // Set the combo name. A skinned base refers to its skin by its own name (see GetBotSkinName), so
+  // re-point those overrides to the combo name, which RebuildBotData would otherwise prune.
+  if (botPrefab.skin.has_value()) {
+    std::string_view const baseName(botPrefab.name);
+    for (auto& over : botPrefab.contactOverrides) {
+      for (DynamicString* party : {&over.linkA, &over.linkB}) {
+        if (std::string_view(*party) == baseName) {
+          *party = buildParams.name;
+        }
+      }
+    }
+  }
   botPrefab.name = buildParams.name;
   // Process each modification
   for (int iMod = 0; iMod < buildParams.modifications.size(); ++iMod) {
@@ -1821,8 +1833,7 @@ static void ApplyBotContactOverrides(
     nameToIndex.emplace(std::string_view(botPrefab.links[i].name), i);
   }
   // A skin party resolves to the articulated actor's own compound entity handle (the skin shares
-  // the top-level actor). Skin<->link contact collides by default, so a disable override here opts
-  // a specific skin<->link pair out.
+  // the top-level actor).
   std::string_view const skinName =
       botPrefab.skin.has_value() ? GetBotSkinName(botPrefab) : std::string_view{};
   ActorHandle const skinHandle = actor->GetHandle();
@@ -1913,12 +1924,37 @@ static Actor* AddToSceneImpl(
   MOCHI_ERROR_RETURN(error, nullptr);
   actor->SetArticulatedPoseFromJoints(actorPose, error);
   MOCHI_ERROR_RETURN(error, nullptr);
-  // Skin<->link contact is enabled by default (Mochi's contact matrix collides by default). A
-  // BotContactOverride that names the skin opts a specific skin<->link pair out -- e.g. the skin's
-  // own links, which it wraps and would otherwise fight the joints (a skinned double pendulum
-  // seizing near 90 degrees).
+  // Mochi disables contact between the skin and every link. The skin keeps that default only with
+  // the links the bot had when the skin was added (BotContactFilterBuilder in SuperDex Studio
+  // mirrors this), so prepend implicit overrides that enable the others. The explicit overrides
+  // follow, so they win.
+  Span<BotContactOverride const> overrides = contactOverrides;
+  DynamicArray<BotContactOverride> contactOverridesWithSkin;
+  if (botPrefab.skin.has_value()) {
+    DynamicArray<DynamicString> linkNames;
+    linkNames.reserve(botPrefab.links.size());
+    for (auto const& link : botPrefab.links) {
+      linkNames.push_back(link.name);
+    }
+    DynamicArray<bool> isSkinLink(linkNames.size(), false);
+    for (int const link : ComputeSkinBoneLinkIndices(botPrefab, MakeConstSpan(linkNames))) {
+      if (link != kIndexNone) {
+        isSkinLink[link] = true;
+      }
+    }
+    std::string_view const skinName = GetBotSkinName(botPrefab);
+    for (int i = 0; i < isize(linkNames); ++i) {
+      if (!isSkinLink[i]) {
+        contactOverridesWithSkin.push_back(
+            BotContactOverride{
+                DynamicString(skinName.data(), skinName.size()), linkNames[i], true});
+      }
+    }
+    Append(contactOverridesWithSkin, contactOverrides);
+    overrides = MakeConstSpan(contactOverridesWithSkin);
+  }
   ApplySelfContactFilter(botPrefab, actor, scene, error);
-  ApplyBotContactOverrides(botPrefab, contactOverrides, actor, scene, error);
+  ApplyBotContactOverrides(botPrefab, overrides, actor, scene, error);
   MOCHI_ERROR_RETURN(error, nullptr);
   return actor;
 }

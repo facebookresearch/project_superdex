@@ -1110,7 +1110,7 @@
 ///
 /// @brief Enable (true) or disable (false) contact for the specified pair of actors.
 ///
-/// @note Contact is enabled for all actor pairs by default, except that automatic contact filtering disables adjacent links in articulated and soft-skinned actors. Therefore, you should usually only list additional pairs of actors for which contact should be explicitly disabled.
+/// @note Contact is enabled for all actor pairs by default, except that automatic contact filtering disables some pairs in articulated and soft-skinned actors, such as adjacent links or a skin and its links (see @ref mochi::Scene::EnableActorContactAsymmetric "Scene::EnableActorContactAsymmetric"). Therefore, you should usually only list additional pairs of actors for which contact should be explicitly disabled.
 ///
 /// @see @ref mochi::prefab::ContactFilter "ContactFilter"
 ///
@@ -1136,7 +1136,7 @@
 /// @details When true, a parent actor name resolves to the parent actor plus nested actors. The contact setting is applied to every ordered pair in the cross-product of the two resolved actor sets; no pairs outside that cross-product are affected. If the resolved sets overlap, pairs in the overlap, including self-pairs, are affected. When false, the contact setting applies only to the exact named actors.
 ///
 /// @note Actors without nested actors are affected as exact actors irrespective of this setting.
-/// @note Default contact filtering disables contact between adjacent links in articulated and soft-skinned actors. Actor-contact entries override those defaults for pairs included in the resolved actor sets. If @ref mochi::prefab::ActorContactEntry::includeNestedActors "includeNestedActors" is true and both actor names resolve to the same parent actor, the entry also covers pairs between that parent's nested actors, including adjacent links.
+/// @note Default contact filtering disables contact between some pairs in articulated and soft-skinned actors, such as adjacent links or a skin and its links (see @ref mochi::Scene::EnableActorContactAsymmetric "Scene::EnableActorContactAsymmetric"). Actor-contact entries override those defaults for pairs included in the resolved actor sets. If @ref mochi::prefab::ActorContactEntry::includeNestedActors "includeNestedActors" is true and both actor names resolve to the same parent actor, the entry also covers pairs between that parent's nested actors, including adjacent links.
 ///
 
 /// @struct mochi::prefab::ContactPairParamsOverrideEntry
@@ -1197,9 +1197,9 @@
 ///
 /// @brief Contact filtering parameters for a prefab.
 ///
-/// @note By default, all actor pairs can potentially collide with each other, except that automatic contact filtering disables adjacent links in articulated and soft-skinned actors. To prevent additional contact, use this contact filter in one of two ways (or both): 1) Use @ref mochi::prefab::ContactFilter::actorContactAsymmetric "actorContactAsymmetric" or @ref mochi::prefab::ContactFilter::actorContactSymmetric "actorContactSymmetric" to disable contact for a specific pair of actors, or 2) use @ref mochi::prefab::ContactFilter::layerContactAsymmetric "layerContactAsymmetric" or @ref mochi::prefab::ContactFilter::layerContactSymmetric "layerContactSymmetric" to disable contact for a specific pair of contact layer names. This applies to all actors in those layers.
+/// @note By default, all actor pairs can potentially collide with each other, except that automatic contact filtering disables some pairs in articulated and soft-skinned actors, such as adjacent links or a skin and its links (see @ref mochi::Scene::EnableActorContactAsymmetric "Scene::EnableActorContactAsymmetric"). To prevent additional contact, use this contact filter in one of two ways (or both): 1) Use @ref mochi::prefab::ContactFilter::actorContactAsymmetric "actorContactAsymmetric" or @ref mochi::prefab::ContactFilter::actorContactSymmetric "actorContactSymmetric" to disable contact for a specific pair of actors, or 2) use @ref mochi::prefab::ContactFilter::layerContactAsymmetric "layerContactAsymmetric" or @ref mochi::prefab::ContactFilter::layerContactSymmetric "layerContactSymmetric" to disable contact for a specific pair of contact layer names. This applies to all actors in those layers.
 /// @note Contact only occurs if it is allowed by both the actor-vs-actor contact filter and the layer-vs-layer contact filter. Either can prevent contact.
-/// @note You can also explicitly enable contact for a pair of actors or layers to override a setting applied earlier. Actor entries can also override automatic adjacent-link exclusions.
+/// @note You can also explicitly enable contact for a pair of actors or layers to override a setting applied earlier. Actor entries can also override the automatic exclusions.
 /// @note Contact filters are applied after all actors in the prefab have been created. Nested child prefab contact filters are applied before parent prefab contact filters, so parent settings can override child settings in the same actor-vs-actor or layer-vs-layer filter table.
 /// @note Settings are applied in this fixed order: @ref mochi::prefab::ContactFilter::layerContactAsymmetric "layerContactAsymmetric", @ref mochi::prefab::ContactFilter::layerContactSymmetric "layerContactSymmetric", @ref mochi::prefab::ContactFilter::actorContactAsymmetric "actorContactAsymmetric", then @ref mochi::prefab::ContactFilter::actorContactSymmetric "actorContactSymmetric". Within each list, entries are applied in array order, so later entries can override earlier entries in the same actor-vs-actor or layer-vs-layer filter table.
 /// @note Contact filter settings are not necessarily symmetric.
@@ -1730,7 +1730,7 @@
 /// @note Generated mesh files (.mochi.h5) are written under generated_assets/ and referenced from the prefab using "./generated_assets/" paths.
 ///
 /// @warning Only supported for standalone rigid actors, standalone soft actors, articulated actors, and rod actors. Soft-skinned actors are not supported.
-/// @warning Scene-level contact-filter settings and contact-pair parameter overrides are not exported. Adding an exported articulated actor to a scene applies automatic adjacent-link filtering, even if contact between adjacent links was explicitly enabled before export. To preserve this behavior, add an equivalent enabling entry to the exported prefab or re-enable the pair after adding the prefab to a scene.
+/// @warning Scene-level contact-filter settings and contact-pair parameter overrides are not exported. Adding an exported articulated actor to a scene applies automatic contact filtering (e.g. adjacent links), even if contact for such a pair was explicitly enabled before export. To preserve this behavior, add an equivalent enabling entry to the exported prefab or re-enable the pair after adding the prefab to a scene.
 ///
 /// @see @ref mochi::prefab::ExportParams "ExportParams", @ref mochi::prefab::ExportScene "ExportScene"
 ///
@@ -3287,6 +3287,8 @@
 ///
 /// @details The skin is a triangular or tetrahedral mesh deformed by the articulated links and, for a blended skin, the nested soft actors. The articulated actor acts as a colliding actor through the skin's surface: contact sample points on that surface are tested against other actors' collider geometry. The skin does not provide collider geometry, so other actors' contact sample points are not tested against it.
 ///
+/// @note Contact between the skin and the links of its own articulated actor is disabled by default. To enable it for a link, call @ref mochi::Scene::EnableActorContactSymmetric "Scene::EnableActorContactSymmetric" with the articulated actor, the link actor and @ref mochi::IncludeNestedActors::No "IncludeNestedActors::No". With @ref mochi::IncludeNestedActors::Yes "IncludeNestedActors::Yes", the call also enables contact between that link and the other links.
+///
 /// @see @ref mochi::ArticulatedActorParams::skin "ArticulatedActorParams::skin"
 ///
 
@@ -3377,7 +3379,7 @@
 ///
 /// @details Articulated actors are composed of rigid links connected by joints, forming a kinematic tree with optional cycle joints. Per-link properties are supplied via @ref mochi::ArticulatedActorParams::links "links", per-joint properties via @ref mochi::ArticulatedActorParams::joints "joints", and cycle-closing joints via @ref mochi::ArticulatedActorParams::cycles "cycles". An optional skinned surface mesh can be attached via @ref mochi::ArticulatedActorParams::skin "skin".
 ///
-/// Contact is automatically disabled between links that are: (a) directly adjacent, (b) reachable via hard joints, or (c) reachable via (dummy) shapeless links. To enable or disable contact for specific pairs of links, see @ref mochi::Scene::EnableActorContactSymmetric "Scene::EnableActorContactSymmetric".
+/// Contact is automatically disabled between links that are: (a) directly adjacent, (b) reachable via hard joints, or (c) reachable via (dummy) shapeless links. With a skin, it is also disabled between the skin and the links (see @ref mochi::ArticulatedSkinParams "ArticulatedSkinParams"). To enable or disable contact for specific pairs of actors, see @ref mochi::Scene::EnableActorContactSymmetric "Scene::EnableActorContactSymmetric".
 ///
 /// @see @ref mochi::Scene::CreateArticulatedActor "Scene::CreateArticulatedActor"
 ///
@@ -8116,7 +8118,7 @@
 ///
 /// @note Contact is enabled by default. You only need to call this method if you wish to disable (or re-enable) contact for a specific actor pair.
 /// @note Both layer-to-layer and actor-to-actor contact must be enabled for contact to occur.
-/// @note Contact between adjacent links is automatically disabled when an articulated or soft-skinned actor is created. A later actor-contact setting can override that automatic disable for any pair included in the resolved actor sets. In particular, enabling contact between a parent actor and itself with @ref mochi::IncludeNestedActors::Yes "IncludeNestedActors::Yes" enables contact between that parent's nested actors, including adjacent links, unless a later actor-contact setting disables those pairs again.
+/// @note Creating an articulated or soft-skinned actor automatically disables contact between adjacent links, between nested soft actors and their attachment links, and between a skin and its links (see @ref mochi::ArticulatedActorParams "ArticulatedActorParams" and @ref mochi::ArticulatedSkinParams "ArticulatedSkinParams"). A later actor-contact setting can override that automatic disable for any pair included in the resolved actor sets. In particular, enabling contact between a parent actor and itself with @ref mochi::IncludeNestedActors::Yes "IncludeNestedActors::Yes" enables contact between that parent's nested actors, including adjacent links, unless a later actor-contact setting disables those pairs again.
 /// @note Call twice with swapped arguments or use @ref mochi::Scene::EnableActorContactSymmetric "EnableActorContactSymmetric" to affect collision checks in both directions.
 ///
 /// @see @ref mochi::Scene::EnableActorContactSymmetric "EnableActorContactSymmetric", @ref mochi::Scene::EnableLayerContactAsymmetric "EnableLayerContactAsymmetric"

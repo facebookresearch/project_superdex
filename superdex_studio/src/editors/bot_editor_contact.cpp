@@ -43,6 +43,20 @@ BotContactFilterBuilder::BotContactFilterBuilder(
       implicitDisabledMask[b * numLinks + a] = off;
     }
   }
+  // The skin keeps Mochi's default (no contact) only with the links the bot had when the skin was
+  // added, mirroring the implicit overrides of superdex::robotics::AddToScene.
+  mochi::DynamicArray<mochi::DynamicString> linkNames;
+  linkNames.reserve(numLinks);
+  for (auto const& link : prefab.links) {
+    linkNames.push_back(link.name);
+  }
+  skinNoContactMask.resize(numLinks, false);
+  for (int const link :
+       superdex::robotics::ComputeSkinBoneLinkIndices(prefab, mochi::MakeConstSpan(linkNames))) {
+    if (link != superdex::robotics::kIndexNone) {
+      skinNoContactMask[link] = true;
+    }
+  }
 }
 
 bool BotContactFilterBuilder::IsImplicitlyDisabled(int linkA, int linkB) const {
@@ -132,10 +146,8 @@ std::string_view BotContactFilterBuilder::SkinName() const {
   return superdex::robotics::GetBotSkinName(_prefab);
 }
 
-bool BotContactFilterBuilder::SkinDefaultEnabled(int /*link*/) const {
-  // Skin<->link contact is enabled by default; the skin collides with the bot's links unless a
-  // specific pair is explicitly opted out (e.g. the skin's own links, which it wraps).
-  return true;
+bool BotContactFilterBuilder::SkinDefaultEnabled(int link) const {
+  return !skinNoContactMask[link];
 }
 
 int BotContactFilterBuilder::FindSkinFilterIndex(int link) const {
@@ -168,7 +180,7 @@ void BotContactFilterBuilder::SetSkinFilter(int link, bool enable) {
   auto& filters = _overrides;
   int const idx = FindSkinFilterIndex(link);
   if (enable == SkinDefaultEnabled(link)) {
-    // Matches the default (enabled): drop any redundant override.
+    // Matches the default: drop any redundant override.
     if (idx != -1) {
       filters.erase(filters.begin() + idx);
     }

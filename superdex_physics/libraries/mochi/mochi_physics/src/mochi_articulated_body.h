@@ -619,8 +619,11 @@ void GetLinkTransformsComFromPose(
 
 /**
  * Collect the pairs of actors of an articulated actor whose contact is disabled at creation, each
- * pair once: links and attached nested soft actors with shape that are adjacent in the hierarchy,
- * or connected through hard joints or actors with no shape. Prefab export omits these defaults.
+ * pair once:
+ * - Links and attached nested soft actors with shape that are adjacent in the hierarchy, or
+ *   connected through hard joints or actors with no shape.
+ * - The articulated actor and each link, if it has a skin (see ArticulatedSkinParams).
+ * Prefab export omits these defaults.
  */
 [[nodiscard]] DynamicArray<std::pair<entt::entity, entt::entity>> CollectDefaultNoContactPairs(
     entt::registry const& reg,

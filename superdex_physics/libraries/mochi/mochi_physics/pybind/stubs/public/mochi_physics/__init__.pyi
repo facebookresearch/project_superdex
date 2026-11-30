@@ -6886,6 +6886,15 @@ class ArticulatedSkinParams:
     provide collider geometry, so other actors' contact sample points are not tested
     against it.
 
+    Note:
+        Contact between the skin and the links of its own articulated actor is
+        disabled by default. To enable it for a link, call
+        :meth:`~superdex.physics.Scene.enable_actor_contact_symmetric` with the
+        articulated actor, the link actor and :class:`NO
+        <superdex.physics.IncludeNestedActors>`. With :class:`YES
+        <superdex.physics.IncludeNestedActors>`, the call also enables contact
+        between that link and the other links.
+
     See Also:
         :attr:`~superdex.physics.ArticulatedActorParams.skin`
     """
@@ -7037,8 +7046,10 @@ class ArticulatedActorParams:
     :attr:`skin`.
 
     Contact is automatically disabled between links that are: (a) directly adjacent,
-    (b) reachable via hard joints, or (c) reachable via (dummy) shapeless links. To
-    enable or disable contact for specific pairs of links, see
+    (b) reachable via hard joints, or (c) reachable via (dummy) shapeless links.
+    With a skin, it is also disabled between the skin and the links (see
+    :class:`~superdex.physics.ArticulatedSkinParams`). To enable or disable contact
+    for specific pairs of actors, see
     :meth:`~superdex.physics.Scene.enable_actor_contact_symmetric`.
 
     See Also:
@@ -15626,13 +15637,16 @@ class Scene:
             to occur.
 
         Note:
-            Contact between adjacent links is automatically disabled when an articulated
-            or soft-skinned actor is created. A later actor-contact setting can override
-            that automatic disable for any pair included in the resolved actor sets. In
-            particular, enabling contact between a parent actor and itself with
-            :class:`YES <superdex.physics.IncludeNestedActors>` enables contact between
-            that parent's nested actors, including adjacent links, unless a later
-            actor-contact setting disables those pairs again.
+            Creating an articulated or soft-skinned actor automatically disables contact
+            between adjacent links, between nested soft actors and their attachment
+            links, and between a skin and its links (see
+            :class:`~superdex.physics.ArticulatedActorParams` and
+            :class:`~superdex.physics.ArticulatedSkinParams`). A later actor-contact
+            setting can override that automatic disable for any pair included in the
+            resolved actor sets. In particular, enabling contact between a parent actor
+            and itself with :class:`YES <superdex.physics.IncludeNestedActors>` enables
+            contact between that parent's nested actors, including adjacent links,
+            unless a later actor-contact setting disables those pairs again.
 
         Note:
             Call twice with swapped arguments or use

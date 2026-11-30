@@ -2978,9 +2978,11 @@ class ActorContactEntry:
 
     Note:
         Contact is enabled for all actor pairs by default, except that automatic
-        contact filtering disables adjacent links in articulated and soft-skinned
-        actors. Therefore, you should usually only list additional pairs of actors
-        for which contact should be explicitly disabled.
+        contact filtering disables some pairs in articulated and soft-skinned
+        actors, such as adjacent links or a skin and its links (see
+        :meth:`~superdex.physics.Scene.enable_actor_contact_asymmetric`). Therefore,
+        you should usually only list additional pairs of actors for which contact
+        should be explicitly disabled.
 
     See Also:
         :class:`~superdex.physics.prefab.ContactFilter`
@@ -3033,9 +3035,11 @@ class ActorContactEntry:
         this setting.
 
     Note:
-        Default contact filtering disables contact between adjacent links in
-        articulated and soft-skinned actors. Actor-contact entries override those
-        defaults for pairs included in the resolved actor sets. If
+        Default contact filtering disables contact between some pairs in articulated
+        and soft-skinned actors, such as adjacent links or a skin and its links (see
+        :meth:`~superdex.physics.Scene.enable_actor_contact_asymmetric`).
+        Actor-contact entries override those defaults for pairs included in the
+        resolved actor sets. If
         :attr:`~superdex.physics.prefab.ActorContactEntry.include_nested_actors` is
         true and both actor names resolve to the same parent actor, the entry also
         covers pairs between that parent's nested actors, including adjacent links.
@@ -3165,13 +3169,15 @@ class ContactFilter:
 
     Note:
         By default, all actor pairs can potentially collide with each other, except
-        that automatic contact filtering disables adjacent links in articulated and
-        soft-skinned actors. To prevent additional contact, use this contact filter
-        in one of two ways (or both): 1) Use :attr:`actor_contact_asymmetric` or
-        :attr:`actor_contact_symmetric` to disable contact for a specific pair of
-        actors, or 2) use :attr:`layer_contact_asymmetric` or
-        :attr:`layer_contact_symmetric` to disable contact for a specific pair of
-        contact layer names. This applies to all actors in those layers.
+        that automatic contact filtering disables some pairs in articulated and
+        soft-skinned actors, such as adjacent links or a skin and its links (see
+        :meth:`~superdex.physics.Scene.enable_actor_contact_asymmetric`). To prevent
+        additional contact, use this contact filter in one of two ways (or both): 1)
+        Use :attr:`actor_contact_asymmetric` or :attr:`actor_contact_symmetric` to
+        disable contact for a specific pair of actors, or 2) use
+        :attr:`layer_contact_asymmetric` or :attr:`layer_contact_symmetric` to
+        disable contact for a specific pair of contact layer names. This applies to
+        all actors in those layers.
 
     Note:
         Contact only occurs if it is allowed by both the actor-vs-actor contact
@@ -3179,8 +3185,8 @@ class ContactFilter:
 
     Note:
         You can also explicitly enable contact for a pair of actors or layers to
-        override a setting applied earlier. Actor entries can also override
-        automatic adjacent-link exclusions.
+        override a setting applied earlier. Actor entries can also override the
+        automatic exclusions.
 
     Note:
         Contact filters are applied after all actors in the prefab have been
@@ -4314,10 +4320,10 @@ def export_actor(
     Warning:
         Scene-level contact-filter settings and contact-pair parameter overrides are
         not exported. Adding an exported articulated actor to a scene applies
-        automatic adjacent-link filtering, even if contact between adjacent links
-        was explicitly enabled before export. To preserve this behavior, add an
-        equivalent enabling entry to the exported prefab or re-enable the pair after
-        adding the prefab to a scene.
+        automatic contact filtering (e.g. adjacent links), even if contact for such
+        a pair was explicitly enabled before export. To preserve this behavior, add
+        an equivalent enabling entry to the exported prefab or re-enable the pair
+        after adding the prefab to a scene.
 
     See Also:
         :class:`~superdex.physics.prefab.ExportParams`,

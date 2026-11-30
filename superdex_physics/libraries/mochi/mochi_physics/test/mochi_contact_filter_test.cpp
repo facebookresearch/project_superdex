@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include "mochi_articulated_test_scenes.h"
 #include "mochi_physics_test_fixture.h"
 
 #include <mochi_core/utils/constants.h>
@@ -487,4 +488,43 @@ TEST_F(MochiContactFilter, ActorVsActor_IncludeNestedActorsIncludesNestedSoftAct
       EXPECT_FALSE(sceneImpl->IsActorContactEnabled(actorA, actorB, test::ExpectOK{}));
     }
   }
+}
+
+// Expects contact between the skin of the articulated actor and each of its links to be disabled
+// in both directions, and enabled after opting each link in.
+static void ExpectSkinContactWithLinksIsOptIn(Scene* scene, Actor* articulated) {
+  auto* sceneImpl = assert_cast<SceneImpl*>(scene);
+  ActorHandle const skinned = articulated->GetHandle();
+  auto const links = articulated->GetNestedLinkActors(test::ExpectOK{});
+  auto expectContact = [&](bool enabled) {
+    for (ActorHandle const link : links) {
+      EXPECT_EQ(enabled, sceneImpl->IsActorContactEnabled(skinned, link, test::ExpectOK{}));
+      EXPECT_EQ(enabled, sceneImpl->IsActorContactEnabled(link, skinned, test::ExpectOK{}));
+    }
+  };
+  expectContact(/*enabled=*/false);
+  for (ActorHandle const link : links) {
+    scene->EnableActorContactSymmetric(
+        skinned, link, /*enable=*/true, IncludeNestedActors::No, test::ExpectOK{});
+  }
+  expectContact(/*enabled=*/true);
+}
+
+TEST_F(MochiContactFilter, SkinContactWithLinksIsOptIn) {
+  Actor* articulated = test::CreateThreeBoneSkinnedActor(
+      _mochiContext, _scene, 0_r, 0_r, 0_r, ActorBoundaryElementType::P1Q1);
+  ExpectSkinContactWithLinksIsOptIn(_scene, articulated);
+}
+
+TEST_F(MochiContactFilter, BlendedSkinContactWithLinksIsOptIn) {
+  Actor* articulated = test::CreateThreeBoneSoftSkinnedActor(
+      _mochiContext,
+      _scene,
+      test::ThreeBoneSoftSkinnedMode::BlendedFom,
+      TransformRT{},
+      0_r,
+      0_r,
+      0_r,
+      ActorBoundaryElementType::P1Q1);
+  ExpectSkinContactWithLinksIsOptIn(_scene, articulated);
 }

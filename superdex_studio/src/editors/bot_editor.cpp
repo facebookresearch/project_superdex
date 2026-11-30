@@ -3129,8 +3129,9 @@ void BotEditor::ShowBotContactWindow(bool* open) {
       ImGui::PopID();
     }
     if (hasSkin) {
-      // Skin pseudo-column (rightmost): pairs with every link row, including the root. Skin<->link
-      // contact is enabled by default, so an unchecked cell stores an opt-out (disable) override.
+      // Skin pseudo-column (rightmost): pairs with every link row, including the root. A cell that
+      // differs from its default (see BotContactFilterBuilder::SkinDefaultEnabled) stores an
+      // override.
       ImGui::SetCursorScreenPos(
           ImVec2(cellsOrigin.x + (numLinks - 1) * cellSize, cellsOrigin.y + i * cellSize));
       bool const hasFilter = builder.HasSkinOverride(i);
@@ -3150,9 +3151,10 @@ void BotEditor::ShowBotContactWindow(bool* open) {
         hoveredI = i;
         hoveredSkinCol = true;
         ImGui::SetTooltip(
-            "%s " ICON_FA_ARROWS_ALT_H " %s  (enabled by default)",
+            "%s " ICON_FA_ARROWS_ALT_H " %s%s",
             prefab.links[i].name.c_str(),
-            skinLabelC);
+            skinLabelC,
+            builder.SkinDefaultEnabled(i) ? "" : "  (implicitly disabled)");
       }
       ImGui::PopID();
     }

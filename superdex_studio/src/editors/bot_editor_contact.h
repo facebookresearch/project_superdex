@@ -68,27 +68,28 @@ struct BotContactFilterBuilder {
   void SetAll(bool enable);
 
   // --- Skin<->link contact API (skin is singular, so it is indexed by link column only). ---
-  // The skin<->link default is always "enabled": the skin collides with the bot's links by default.
-  // Only opt-outs (disables) are stored as overrides -- e.g. the skin's own links, which it wraps
-  // and would otherwise fight the joints.
+  // The skin<->link default is "disabled" for the links the bot had when its skin was added, and
+  // "enabled" for links attached later (see @ref superdex::robotics::AddToScene). Only pairs that
+  // differ from the default are stored as overrides.
 
   // True if the bound prefab has a skin.
   [[nodiscard]] bool HasSkin() const;
   // The skin's effective reference name (@ref superdex::robotics::GetBotSkinName); empty if no
   // skin.
   [[nodiscard]] std::string_view SkinName() const;
-  // The default checkbox state for a skin<->link pair (always enabled).
+  // The default checkbox state for a skin<->link pair.
   [[nodiscard]] bool SkinDefaultEnabled(int link) const;
   // True if the bound prefab has an explicit override for the skin<->link pair.
   [[nodiscard]] bool HasSkinOverride(int link) const;
-  // Effective enabled state for the skin<->link pair (override if present, else default=enabled).
+  // Effective enabled state for the skin<->link pair (override if present, else default).
   [[nodiscard]] bool IsSkinEnabled(int link) const;
-  // Make skin<->link contact `enable`d. Stores an override only when disabled (the non-default),
+  // Make skin<->link contact `enable`d. Stores an override only when it differs from the default,
   // otherwise removes any redundant existing override.
   void SetSkinFilter(int link, bool enable);
 
   int numLinks = 0;
   mochi::DynamicArray<bool> implicitDisabledMask; // row-major numLinks*numLinks
+  mochi::DynamicArray<bool> skinNoContactMask; // per link, true if skin contact is off by default
 
  private:
   [[nodiscard]] int FindFilterIndex(int linkA, int linkB) const;

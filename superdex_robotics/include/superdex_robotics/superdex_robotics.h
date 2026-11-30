@@ -80,14 +80,18 @@ enum class LinkTransformSpace {
  * @brief Used to explicitly enable or disable contact between links in a bot. By default, all bots
  * will spawn with contact disabled between links and their first ancestor with a physics body not
  * connected via a Hard joint. This structure can be used to either reenable contact on those
- * pairs, or disable contact between links that are not strictly child-parent. Overrides are applied
- * on bot link actors after spawn using @ref Scene::EnableActorContactSymmetric.
+ * pairs, or disable contact between links that are not strictly child-parent. A bot with a skin
+ * also spawns with contact disabled between the skin and the links the bot had when the skin was
+ * added, and enabled with links attached later (e.g., the arm a skinned hand is attached to). To
+ * override contact between the skin and a link, set @ref linkA or @ref linkB to @ref
+ * BotPrefab::name, which refers to the skin. Overrides are applied on bot actors after spawn using
+ * @ref Scene::EnableActorContactSymmetric.
  *
  * @see BotPrefab::contactOverrides, Scene::EnableActorContactSymmetric
  */
 struct BotContactOverride {
-  DynamicString linkA; // The first link in the pair.
-  DynamicString linkB; // The second link in the pair.
+  DynamicString linkA; // The first link in the pair, or BotPrefab::name for the skin.
+  DynamicString linkB; // The second link in the pair, or BotPrefab::name for the skin.
   bool enable = false; // Should contact between the pair be enabled?
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotContactOverride)
@@ -354,7 +358,7 @@ struct BotPrefab {
   /// produces one @ref mochi::experimental::SpatialTendonParams at instantiation time.
   DynamicArray<BotSpatialTendonPrefab> spatialTendons;
 
-  /// Array of link-link contact override pairs.
+  /// Contact overrides between pairs of links, or between the skin and a link.
   DynamicArray<BotContactOverride> contactOverrides;
 
   /// Cycle-closing joints for closed-loop mechanisms (e.g. four-bar linkages, parallel grippers).

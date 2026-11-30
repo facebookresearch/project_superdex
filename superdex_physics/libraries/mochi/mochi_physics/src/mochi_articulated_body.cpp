@@ -548,9 +548,10 @@ articulated::compound::CollectDefaultNoContactPairs(entt::registry const& reg, e
   }
 
   // Pairs of nodes with shape connected directly, or through hard edges or nodes with no shape.
-  // Each edge typically gives one pair.
+  // Each edge typically gives one pair, and a skin gives one pair per link.
+  bool const hasSkin = reg.all_of<CArticulatedSkinningData>(e);
   DynamicArray<std::pair<entt::entity, entt::entity>> pairs;
-  pairs.reserve(edges.size());
+  pairs.reserve(edges.size() + (hasSkin ? links.size() : 0));
   DynamicArray<bool> visited(nodes.size(), false);
   DynamicArray<int> cache;
   cache.reserve(nodes.size());
@@ -585,6 +586,13 @@ articulated::compound::CollectDefaultNoContactPairs(entt::registry const& reg, e
       visited[j] = false;
     }
     cache.clear();
+  }
+
+  // A skin and every link
+  if (hasSkin) {
+    for (entt::entity const link : links) {
+      pairs.emplace_back(e, link);
+    }
   }
   return pairs;
 }

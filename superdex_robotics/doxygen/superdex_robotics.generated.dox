@@ -219,12 +219,12 @@
 
 /// @var superdex::robotics::BotContactOverride::linkA
 ///
-/// @brief The first link in the pair.
+/// @brief The first link in the pair, or @ref superdex::robotics::BotPrefab::name "BotPrefab::name" for the skin.
 ///
 
 /// @var superdex::robotics::BotContactOverride::linkB
 ///
-/// @brief The second link in the pair.
+/// @brief The second link in the pair, or @ref superdex::robotics::BotPrefab::name "BotPrefab::name" for the skin.
 ///
 
 /// @var superdex::robotics::BotContactOverride::enable
