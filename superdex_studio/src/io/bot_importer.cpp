@@ -394,10 +394,12 @@ void BotImporter::ApplyBlanketSource(int choice, bool render) {
     return;
   }
   GeomSource const source = choice == kSourceVisual ? GeomSource::Visual : GeomSource::Collision;
-  // A link without geoms of that role keeps its source (a link with no visual geoms renders from
-  // its collision geoms).
+  // Formats that keep the mesh roles separate must be able to return to the original source
+  // even on a link that has no geoms of that role.
+  bool const keepRole = render ? source == GeomSource::Visual && !_format.renderFromCollision
+                               : source == GeomSource::Collision && !_format.collisionFromVisuals;
   for (auto& entry : _options.links) {
-    if (entry.GeomCount(source) > 0) {
+    if (keepRole || entry.GeomCount(source) > 0) {
       (render ? entry.renderSource : entry.collisionSource) = source;
     }
   }
@@ -516,7 +518,9 @@ void BotImporter::OnBeginImport(mochi::Path const& path, mochi::Path const& dest
         }
       }
     }
-    entry.renderSource = entry.visualGeoms.empty() ? GeomSource::Collision : GeomSource::Visual;
+    entry.renderSource = entry.visualGeoms.empty() && _format.renderFromCollision
+        ? GeomSource::Collision
+        : GeomSource::Visual;
     entry.collisionSource = entry.collisionGeoms.empty() && _format.collisionFromVisuals
         ? GeomSource::Visual
         : GeomSource::Collision;

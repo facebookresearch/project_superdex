@@ -101,6 +101,46 @@ class MjcfImportTest : public testing::Test {
   mochi::TempDirCleanup _dir = mochi::CreateTempDirectory("mjcf_import_test", ExpectOK{});
 };
 
+TEST_F(MjcfImportTest, GeomClassesKeepVisualsAndCollidersSeparate) {
+  MjcfImportInfo info;
+  Load(
+      R"(
+<mujoco>
+  <default>
+    <default class="visual"><geom group="2" density="0"/></default>
+    <default class="collision">
+      <geom group="1"/>
+      <default class="hull"/>
+    </default>
+    <default class="shared"/>
+  </default>
+  <worldbody>
+    <body name="base" childclass="hull">
+      <geom class="visual" type="sphere" size="0.1"/>
+      <geom class="collision" type="sphere" size="0.2"/>
+      <geom type="sphere" size="0.3"/>
+      <geom class="shared" type="sphere" size="0.4"/>
+      <geom class="collision" type="sphere" size="0.5" contype="0" conaffinity="0"/>
+    </body>
+  </worldbody>
+</mujoco>)",
+      info);
+
+  ASSERT_EQ(info.bodies.size(), 1u);
+  auto const& geoms = info.bodies[0].geoms;
+  ASSERT_EQ(geoms.size(), 5u);
+  EXPECT_TRUE(geoms[0].isVisual);
+  EXPECT_FALSE(geoms[0].isCollision);
+  EXPECT_FALSE(geoms[1].isVisual);
+  EXPECT_TRUE(geoms[1].isCollision);
+  EXPECT_FALSE(geoms[2].isVisual);
+  EXPECT_TRUE(geoms[2].isCollision);
+  EXPECT_TRUE(geoms[3].isVisual);
+  EXPECT_TRUE(geoms[3].isCollision);
+  EXPECT_FALSE(geoms[4].isVisual);
+  EXPECT_FALSE(geoms[4].isCollision);
+}
+
 // ---------------------------------------------------------------------------
 // Compiler and orientation
 // ---------------------------------------------------------------------------

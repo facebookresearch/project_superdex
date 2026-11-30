@@ -720,11 +720,11 @@ struct GeomReference {
   int conaffinity = 1;
   /* @brief MJCF visibility group. */
   int group = 0;
-  /* @brief True if the geom participates in contact: a URDF `<collision>`, or an MJCF geom whose
-   * `contype | conaffinity` is nonzero. */
+  /* @brief True if the geom participates in contact: a URDF `<collision>`, or an MJCF geom
+   * outside the `visual` class hierarchy whose `contype | conaffinity` is nonzero. */
   bool isCollision = true;
-  /* @brief True if the geom is rendered: a URDF `<visual>`, or an MJCF geom that MuJoCo renders
-   * by default (group 0-2 and not fully transparent). */
+  /* @brief True if the geom is rendered: a URDF `<visual>`, or an MJCF geom outside the
+   * `collision` class hierarchy that is in group 0-2 and not fully transparent. */
   bool isVisual = true;
   /* @brief File to use as this geom's Mochi shape. The loaders set it to @ref meshFile for mesh
    * geoms and leave it empty for primitives; callers that generate primitive shapes fill it in

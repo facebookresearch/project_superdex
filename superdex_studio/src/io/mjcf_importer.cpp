@@ -46,8 +46,9 @@ MjcfImporter::MjcfImporter(SuperDexStudio* studio)
               .extensions = {std::string(superdex::robotics::kMjcfExtension), ".mjcf"},
               // MJCF geoms are always converted (merged into one model per link).
               .allowsCopy = false,
-              // A body without collision geoms does not collide in MuJoCo.
-              .collisionFromVisuals = false}) {}
+              // Keep the two mesh roles separate, even when a body only has one of them.
+              .collisionFromVisuals = false,
+              .renderFromCollision = false}) {}
 
 bool MjcfImporter::CanImportFile(mochi::Path const& path) const {
   std::ifstream stream(path.AsFilesystemPath(), std::ios::binary);

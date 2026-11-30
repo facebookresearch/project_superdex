@@ -128,6 +128,8 @@ class BotImporter : public Importer {
     bool allowsCopy = false;
     // A link without collision geoms gets its collision model from its visual geoms.
     bool collisionFromVisuals = false;
+    // A link without visual geoms gets its render model from its collision geoms.
+    bool renderFromCollision = true;
   };
 
   BotImporter(SuperDexStudio* studio, Format format);

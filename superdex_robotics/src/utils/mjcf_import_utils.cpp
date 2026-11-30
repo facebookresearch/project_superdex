@@ -155,8 +155,21 @@ std::string SanitizeName(std::string name) {
 
 using AttrMap = std::map<std::string, std::string, std::less<>>;
 
+enum class GeomClassRole { Unspecified, Visual, Collision };
+
+GeomClassRole NamedGeomRole(std::string_view name) {
+  if (name == "visual") {
+    return GeomClassRole::Visual;
+  }
+  if (name == "collision") {
+    return GeomClassRole::Collision;
+  }
+  return GeomClassRole::Unspecified;
+}
+
 struct DefaultClass {
   std::map<std::string, AttrMap, std::less<>> tags; // element tag -> attributes
+  GeomClassRole geomRole = GeomClassRole::Unspecified;
 };
 
 struct MeshAsset {
@@ -662,6 +675,12 @@ void MjcfReader::ParseCompiler(tx::XMLElement const* e) {
 void MjcfReader::ParseDefault(tx::XMLElement const* e, DefaultClass const& parent) {
   char const* name = e->Attribute("class");
   DefaultClass cls = parent;
+  if (name != nullptr) {
+    GeomClassRole const role = NamedGeomRole(name);
+    if (role != GeomClassRole::Unspecified) {
+      cls.geomRole = role;
+    }
+  }
   for (tx::XMLElement const* child = e->FirstChildElement(); child != nullptr;
        child = child->NextSiblingElement()) {
     std::string_view const tag = child->Name();
@@ -1035,8 +1054,12 @@ void MjcfReader::ParseGeom(
   geom.contype = GetInt(e, cls, "contype").value_or(1);
   geom.conaffinity = GetInt(e, cls, "conaffinity").value_or(1);
   geom.group = GetInt(e, cls, "group").value_or(0);
-  geom.isCollision = (geom.contype | geom.conaffinity) != 0;
-  geom.isVisual = geom.group >= 0 && geom.group <= 2 && geom.rgba[3] > 0_r;
+  auto const defaultClass = _defaults.find(cls);
+  GeomClassRole const role =
+      defaultClass != _defaults.end() ? defaultClass->second.geomRole : NamedGeomRole(cls);
+  geom.isCollision = role != GeomClassRole::Visual && (geom.contype | geom.conaffinity) != 0;
+  geom.isVisual =
+      role != GeomClassRole::Collision && geom.group >= 0 && geom.group <= 2 && geom.rgba[3] > 0_r;
   MOCHI_ERROR_RETURN(_error);
   _bodies[bodyIndex].geoms.push_back(std::move(geom));
 }
