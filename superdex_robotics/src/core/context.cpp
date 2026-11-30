@@ -27,6 +27,7 @@
 #include <superdex_robotics/sensors/sensor_joint_encoder.h>
 #include <superdex_robotics/sensors/sensor_link_vertex_force.h>
 #include <superdex_robotics/sensors/sensor_outlier_injection.h>
+#include <superdex_robotics/sensors/sensor_scene_state.h>
 #include <superdex_robotics/sensors/sensor_seed_rect_map.h>
 #include <superdex_robotics/sensors/sensor_seed_v1_mlp.h>
 #include <superdex_robotics/sensors/sensor_uniform_noise.h>
@@ -704,6 +705,7 @@ void RoboticsContext::RegisterBuiltinTypes() {
   RegisterSensor<SensorLinkVertexForce>();
   RegisterSensor<SensorLinkContactForce>();
   RegisterSensor<SensorOutlierInjection>();
+  RegisterSensor<SensorSceneState>();
   RegisterSensor<SensorSeedRectMap>();
   RegisterSensor<SensorSeedV1MLP>();
   RegisterSensor<SensorUniformNoise>();

@@ -1170,7 +1170,7 @@
 
 /// @struct superdex::robotics::SensorDelayLineParams
 ///
-/// @brief Time-domain delay configuration, with optional seeded jitter.
+/// @brief Time-domain delay configuration, with optional seeded jitter. The first input sample after a reset publishes at once, and holds until delayed samples follow: a sensor that has a reading from the start, such as a camera's first frame.
 ///
 
 /// @var superdex::robotics::SensorDelayLineParams::delayMs
@@ -1251,6 +1251,31 @@
 /// @var superdex::robotics::SensorOutlierInjectionParams::rotation
 ///
 /// @brief With rotation, the input is two rows of a rotation matrix (6 values) and an outlier is two rows of a uniformly random rotation instead.
+///
+
+/// @struct superdex::robotics::SensorSceneStateParams
+///
+/// @brief Which actors a scene state captures, and when.
+///
+
+/// @var superdex::robotics::SensorSceneStateParams::actors
+///
+/// @brief Actors to capture, by name: rigid actors and articulation links; an articulated actor stands for its links. Empty captures every rigid actor and articulation link of the scene.
+///
+
+/// @var superdex::robotics::SensorSceneStateParams::periodMs
+///
+/// @brief Time between triggers [ms]; zero captures at every graph step.
+///
+
+/// @var superdex::robotics::SensorSceneStateParams::phaseMs
+///
+/// @brief Time of the first trigger after the reset [ms], in [0, periodMs).
+///
+
+/// @var superdex::robotics::SensorSceneStateParams::randomPhase
+///
+/// @brief Draw each episode's phase uniformly in [0, periodMs) from the random params, in place of phaseMs.
 ///
 
 /// @struct superdex::robotics::TactileTaxelLayout
@@ -1676,7 +1701,7 @@
 
 /// @class superdex::robotics::SensorCamera
 ///
-/// @brief Camera sensor runtime object. Stores intrinsics/extrinsics for use by renderers (UE, etc.). No ComputeSignal — cameras don't produce data in the mochi physics loop; renderers query GetParams() to configure their camera actors.
+/// @brief A camera: its params and its pose, for renderers, and in a sensor graph the scene capture it shows. It takes one PoseList input, usually a SensorSceneState through a SensorDelayLine (its capture clock), and publishes each new input sample unchanged, with its capture time: the scene to render.
 ///
 
 /// @fn std::string_view superdex::robotics::SensorCamera::TypeName()
@@ -1773,6 +1798,19 @@
 /// @class superdex::robotics::SensorFunction
 ///
 /// @brief Source that publishes the values a C++ function writes at every step of its graph, the reset step included. Scene and bot files cannot declare it.
+///
+
+/// @class superdex::robotics::SensorSceneState
+///
+/// @brief World poses of a scene's actors, sampled by a periodic trigger: a PoseList [actors, 7] of positions and quaternions (x, y, z, w), stamped with the trigger's time.
+///
+
+/// @fn void superdex::robotics::SensorSceneState::SetParams(SensorSceneStateParams const& params, superdex::Error& error)
+///
+/// @brief Set the params before the graph resets; the actors take effect at initialization.
+///
+/// @param[in] params Params.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
 ///
 
 /// @struct superdex::robotics::BotSceneArchiveMetadata

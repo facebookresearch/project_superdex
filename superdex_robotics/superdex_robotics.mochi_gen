@@ -1311,7 +1311,9 @@ struct bots::SensorRandomParams [no_reflection] {
   String processKey;
 };
 
-// @brief Time-domain delay configuration, with optional seeded jitter.
+// @brief Time-domain delay configuration, with optional seeded jitter. The first input sample
+// after a reset publishes at once, and holds until delayed samples follow: a sensor that has a
+// reading from the start, such as a camera's first frame.
 struct bots::SensorDelayLineParams [no_reflection] {
   // @brief Time from input publication to output publication [ms]; delayMs + jitterMs fits in
   // bufferMs.
@@ -1364,6 +1366,21 @@ struct bots::SensorOutlierInjectionParams [no_reflection] {
   // two rows of a uniformly random rotation instead.
   bool rotation = false;
   bots::SensorRandomParams random;
+};
+
+// @brief Which actors a scene state captures, and when.
+struct bots::SensorSceneStateParams [no_reflection] {
+  // @brief Actors to capture, by name: rigid actors and articulation links; an articulated actor
+  // stands for its links. Empty captures every rigid actor and articulation link of the scene.
+  DynamicArray<String> actors [no_serialize_defaults];
+  // @brief Time between triggers [ms]; zero captures at every graph step.
+  double periodMs = 0.0;
+  // @brief Time of the first trigger after the reset [ms], in [0, periodMs).
+  double phaseMs = 0.0;
+  // @brief Draw each episode's phase uniformly in [0, periodMs) from the random params, in place
+  // of phaseMs.
+  bool randomPhase [no_serialize_defaults] = false;
+  bots::SensorRandomParams random [no_serialize_defaults];
 };
 
 // @brief Ordered, sensor-link-frame positions for a tactile taxel layout.
@@ -1693,10 +1710,10 @@ class bots::SensorConcat(bots::SensorBase) [no_init, no_destruct, no_reflection]
 // resources, resolve via GetContext()) so teardown never dereferences a dangling Actor*.
 class bots::ActuatorBase(bots::ComponentBase) [no_init, no_destruct] {};
 
-// @brief Camera sensor runtime object.
-// Stores intrinsics/extrinsics for use by renderers (UE, etc.).
-// No ComputeSignal — cameras don't produce data in the mochi physics loop;
-// renderers query GetParams() to configure their camera actors.
+// @brief A camera: its params and its pose, for renderers, and in a sensor graph the scene capture
+// it shows. It takes one PoseList input, usually a SensorSceneState through a SensorDelayLine (its
+// capture clock), and publishes each new input sample unchanged, with its capture time: the scene
+// to render.
 class bots::SensorCamera(bots::SensorBase) [no_init, no_destruct] {
   // @brief Registration type name for this sensor (see RoboticsContext::RegisterSensorType).
   //
@@ -1789,6 +1806,16 @@ class bots::SensorJointEncoder(bots::SensorBase) [no_init, no_destruct, no_refle
 // reset step included. Scene and bot files cannot declare it.
 class bots::SensorFunction(bots::SensorBase) [no_init, no_destruct, no_reflection] {
   fn TypeName() -> StringView [static];
+};
+
+// @brief World poses of a scene's actors, sampled by a periodic trigger: a PoseList [actors, 7]
+// of positions and quaternions (x, y, z, w), stamped with the trigger's time.
+class bots::SensorSceneState(bots::SensorBase) [no_init, no_destruct, no_reflection] {
+  fn TypeName() -> StringView [static];
+  fn GetParams() -> bots::SensorSceneStateParams const& [const];
+  // @brief Set the params before the graph resets; the actors take effect at initialization.
+  // @param[in] params Params.
+  fn SetParams(bots::SensorSceneStateParams const& params) -> void [mochi_error];
 };
 
 // @brief Create a @ref Bot runtime object from a @ref BotPrefab. Builds the underlying

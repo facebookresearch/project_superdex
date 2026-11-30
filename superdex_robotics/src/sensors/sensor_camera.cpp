@@ -196,3 +196,42 @@ Real3 SensorCamera::ProjectWorldPoint(Real3 const& worldPoint) const {
   Real3 const p = GetWorldTransform().TransformPointInverse(worldPoint);
   return {_params.fx * p[0] / p[2] + _params.cx, _params.fy * p[1] / p[2] + _params.cy, p[2]};
 }
+
+SensorFormat SensorCamera::InitSensor(SensorScope const& /*scope*/, Error& error) {
+  MOCHI_ERROR_IF_NOT(
+      Inputs().size() == 1 && Inputs()[0]->GetFormat().kind == kSensorFormatKindPoseList,
+      error,
+      "SensorCamera takes one PoseList input: the scene capture it shows (a SensorSceneState, "
+      "often through a SensorDelayLine)");
+  MOCHI_ERROR_RETURN(error, {});
+  SensorFormat const& input = Inputs()[0]->GetFormat();
+  if (Actor const* const link = GetActor()) {
+    Span<DynamicString const> const rows = MakeConstSpan(input.axes[0].labels);
+    if (std::find(rows.begin(), rows.end(), DynamicString(link->GetName())) == rows.end()) {
+      MOCHI_LOG_ERROR(
+          "SensorCamera '%.*s': its input does not capture its link '%s'",
+          static_cast<int>(GetName().size()),
+          GetName().data(),
+          link->GetName());
+      MOCHI_ERROR_SET(error, "SensorCamera's input must capture the camera's link; see the log");
+      return {};
+    }
+  }
+  ResetSensor();
+  return input;
+}
+
+void SensorCamera::ResetSensor() {
+  _lastInputPublishedStep = -1;
+}
+
+SensorStepResult SensorCamera::Step(StepTime const& now, Error& error) {
+  MOCHI_ERROR_RETURN(error, SensorStepResult::NoUpdate);
+  SensorSample const source = Inputs()[0]->Latest();
+  if (source.publishedStep < 0 || source.publishedStep == _lastInputPublishedStep) {
+    return SensorStepResult::NoUpdate;
+  }
+  _lastInputPublishedStep = source.publishedStep;
+  return PublishSample(now, source.Floats(), error, &source) ? SensorStepResult::Published
+                                                             : SensorStepResult::NoUpdate;
+}

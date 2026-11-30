@@ -103,6 +103,7 @@ Matching shape alone does not establish compatible units, frames or row identiti
 | [`SensorSeedRectMap`](./sensor_seed_rect_map.h) | CPU force map from a vertex-force input and its spatial metadata | `[H, W, 3]` |
 | [`SensorDelayLine`](./sensor_delay_line.h) | Fixed delay measured from upstream publication | Same as input |
 | [`SensorTemporalWindow`](./sensor_temporal_window.h) | Oldest-first history of upstream publications | `[historyLength, ...input shape]` |
+| [`SensorSceneState`](./sensor_scene_state.h) | World poses of a scene's actors at a periodic trigger | `[N, 7]` |
 
 Joint wrench rows omit joints whose child link is welded to the world through an entirely static
 ancestry. Check the source headers for these restrictions before choosing an observation layout.
@@ -437,6 +438,8 @@ inputs and cycles fail graph construction. Graph node declarations own their inp
 
 SensorGraph supports synchronous numeric CPU observations, including image-like tactile tensors.
 Camera image samples, asynchronous graph execution and GPU processing are future work.
+[`SensorCamera`](./sensor_camera.h) publishes the scene capture to render, not images; see
+[Camera sensors](#camera-sensors).
 
 Standalone C++ callers advance physics and then step their graph explicitly, as shown above.
 BotScene assembles declared sensors and steps their graph after physics; Python uses this route.
@@ -454,6 +457,32 @@ its tensor, and preserves the input's capture identity and interaction sense.
 It transforms the supplied signal; it does not query physics or recover contact
 contributions absent from its input. Use a total-contact-force source when the
 required signal is the link's net physical contact force.
+
+## Scene state
+
+[`SensorSceneState`](./sensor_scene_state.h) (`SENSOR_SCENE_STATE`) samples the world poses of a
+scene's actors when a periodic trigger fires, for anything that shows the scene later, such as a
+camera that renders it after a delay. Its output is a `PoseList` `[N, 7]`: one row per actor, with
+position `x, y, z` [m] and rotation quaternion `x, y, z, w`, as `GetRootTransform()` gives it. The
+actor axis labels the rows with the actors' names. It reads the graph's scene, so it takes no
+actor or inputs.
+
+```json
+{"actors": [], "periodMs": 33.2, "randomPhase": true, "random": {"processKey": "fixed_cameras"}}
+```
+
+- `actors` names rigid actors and articulation links; an articulated actor stands for its links.
+  Empty captures every rigid actor and articulation link of the scene.
+- Triggers fall at `phaseMs + k periodMs` of graph time, which starts at zero at the graph's
+  reset. The first graph step at or after a trigger (within the rounding tolerance above) samples
+  the scene. The sample's capture and publication
+  times are the trigger's, so a delay downstream counts from the trigger; its steps are the graph
+  step's. With 200 Hz physics and a 33.2 ms period, triggers land between physics
+  steps and each samples the step after it.
+- `periodMs` 0 captures at every graph step. The first step after a reset always publishes the
+  scene as it is.
+- `randomPhase` draws each episode's phase uniformly in `[0, periodMs)` from `random.episodeSeed`
+  and `random.processKey`; install the seed with `SetParams` before the graph resets.
 
 ## Camera sensors
 
@@ -482,3 +511,36 @@ Every field must be set, and a params file or inline JSON must name each one: `w
 params is unconfigured; it loads, and renderers refuse it. Params in the retired form (`imageWidth`,
 `fovVerticalDeg`, `lookAt`, `offsetLocal`, ...) also load as an unconfigured camera, with a verbose
 log line.
+
+### Capture clocks
+
+In a graph, a camera takes one `PoseList` input and publishes each new input sample unchanged,
+with its capture time: what to render, the scene as it was at that capture. Its images are not
+graph samples; a renderer draws the camera's latest sample. A camera's pose at a capture comes
+from the same sample: its link's row times `parentFromSensor` (for a bot camera, the input must
+capture its link), or `parentFromSensor` for a scene camera. A camera
+with no input cannot be an output; outside a graph it publishes nothing, and renderers draw the
+scene as it is, from `GetWorldTransform()`.
+
+A capture clock is the chain `SensorSceneState` -> `SensorDelayLine` -> cameras. The scene state
+triggers at the camera's frame period and phase; the delay line holds each capture for the
+camera's latency, measured from the trigger, and publishes its first sample after a reset at once,
+so a camera shows the scene at the reset until the first delayed capture is due. At a decision, each camera's latest sample is then
+the newest capture at least `delayMs` old. Cameras that share a trigger and latency share one
+chain. For example, a scene camera on a 33.2 ms clock with a 67.3 ms latency:
+
+```cpp
+SensorSceneState state(
+    {.periodMs = 33.2, .randomPhase = true, .random = {.processKey = "fixed_cameras"}}, error);
+SensorDelayLine latency({.delayMs = 67.3, .bufferMs = 200.0}, error);
+SensorCamera overhead(nullptr, overheadParams, error);
+
+SensorGraph graph;
+graph.Add("state", &state, error);
+DynamicArray<DynamicString> latencyInputs{"state"};
+graph.Add("latency", &latency, latencyInputs, error);
+DynamicArray<DynamicString> cameraInputs{"latency"};
+graph.Add("overhead", &overhead, cameraInputs, error);
+graph.SetOutputEnabled("overhead", true, error);
+graph.Build({.scene = &scene}, error);
+```

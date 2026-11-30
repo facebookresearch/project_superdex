@@ -2656,7 +2656,10 @@ class SensorRandomParams:
     def __init__(self, *, episode_seed: int = ..., process_key: str = ...) -> None: ...
 
 class SensorDelayLineParams:
-    """Time-domain delay configuration, with optional seeded jitter."""
+    """Time-domain delay configuration, with optional seeded jitter. The first input
+    sample after a reset publishes at once, and holds until delayed samples follow:
+    a sensor that has a reading from the start, such as a camera's first frame.
+    """
     delay_ms: float
     """Time from input publication to output publication [ms]; delayMs + jitterMs fits
     in bufferMs.
@@ -2771,6 +2774,39 @@ class SensorOutlierInjectionParams:
         probability: float = ...,
         range: float = ...,
         rotation: bool = ...,
+        random: SensorRandomParams = ...,
+    ) -> None: ...
+
+class SensorSceneStateParams:
+    """Which actors a scene state captures, and when."""
+    @property
+    def actors(self) -> mochi_physics.DynamicArrayString:
+        """Actors to capture, by name: rigid actors and articulation links; an
+        articulated
+        actor stands for its links. Empty captures every rigid actor and articulation
+        link of the scene.
+        """
+    @actors.setter
+    def actors(self, value: mochi_physics.ArrayLikeString) -> None: ...
+    period_ms: float
+    """Time between triggers [ms]; zero captures at every graph step."""
+    phase_ms: float
+    """Time of the first trigger after the reset [ms], in [0, periodMs)."""
+    random_phase: bool
+    """Draw each episode's phase uniformly in [0, periodMs) from the random params, in
+    place of phaseMs.
+    """
+    random: SensorRandomParams
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        actors: mochi_physics.ArrayLikeString = ...,
+        period_ms: float = ...,
+        phase_ms: float = ...,
+        random_phase: bool = ...,
         random: SensorRandomParams = ...,
     ) -> None: ...
 
@@ -3296,9 +3332,10 @@ class ActuatorBase(ComponentBase):
     ...
 
 class SensorCamera(SensorBase):
-    """Camera sensor runtime object. Stores intrinsics/extrinsics for use by renderers
-    (UE, etc.). No ComputeSignal — cameras don't produce data in the mochi physics
-    loop; renderers query GetParams() to configure their camera actors.
+    """A camera: its params and its pose, for renderers, and in a sensor graph the
+    scene capture it shows. It takes one PoseList input, usually a SensorSceneState
+    through a SensorDelayLine (its capture clock), and publishes each new input
+    sample unchanged, with its capture time: the scene to render.
     """
     @staticmethod
     def type_name() -> str:
@@ -3431,6 +3468,25 @@ class SensorFunction(SensorBase):
     """
     @staticmethod
     def type_name() -> str: ...
+
+class SensorSceneState(SensorBase):
+    """World poses of a scene's actors, sampled by a periodic trigger: a PoseList
+    [actors, 7] of positions and quaternions (x, y, z, w), stamped with the
+    trigger's time.
+    """
+    @staticmethod
+    def type_name() -> str: ...
+    def get_params(self) -> SensorSceneStateParams: ...
+    def set_params(self, params: SensorSceneStateParams) -> None:
+        """Set the params before the graph resets; the actors take effect at
+        initialization.
+
+        Args:
+            params (SensorSceneStateParams): Params.
+
+        Raises:
+            :class:`~superdex.physics.Error`: If an error occurs.
+        """
 
 class BotSceneMetadata:
     """Human-readable metadata for a .superdex_scene file. Not consumed by the runtime.

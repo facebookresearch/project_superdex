@@ -48,6 +48,7 @@
 #include <superdex_robotics/sensors/sensor_link_contact_force.h>
 #include <superdex_robotics/sensors/sensor_link_vertex_force.h>
 #include <superdex_robotics/sensors/sensor_outlier_injection.h>
+#include <superdex_robotics/sensors/sensor_scene_state.h>
 #include <superdex_robotics/sensors/sensor_seed_rect_map.h>
 #include <superdex_robotics/sensors/sensor_seed_v1_mlp.h>
 #include <superdex_robotics/sensors/sensor_temporal_window.h>

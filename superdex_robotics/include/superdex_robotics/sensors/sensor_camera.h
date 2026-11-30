@@ -21,6 +21,8 @@
 
 #include <mochi_core/utils/reflection.h>
 
+#include <cstdint>
+
 namespace superdex::robotics {
 
 /* @brief How a camera meters its exposure. */
@@ -165,10 +167,16 @@ struct SensorCameraParams {
   MOCHI_STRUCT_END()
 };
 
-/* @brief Camera sensor runtime object.
- * Stores intrinsics/extrinsics for use by renderers (UE, etc.).
- * No ComputeSignal — cameras don't produce data in the mochi physics loop;
- * renderers query GetParams() to configure their camera actors. */
+/* @brief A camera: its params and its pose, for renderers, and in a sensor graph the scene capture
+ * it shows.
+ *
+ * In a graph, a camera takes one PoseList input (see SensorSceneState), usually through a
+ * SensorDelayLine: its capture clock. It publishes each new input sample unchanged, with the
+ * input's capture time, as what to render: the scene as it was at that capture. Its pose at the
+ * capture is its link's row in the same sample times parentFromSensor (so a bot camera's input
+ * must capture its link), or parentFromSensor for a scene camera. A camera outside a graph, or
+ * never stepped, publishes nothing; renderers then draw the scene as it is, from
+ * GetWorldTransform(). */
 // NOLINTNEXTLINE(cppcoreguidelines-virtual-class-destructor)
 class MOCHI_API SensorCamera : public SensorBase {
  public:
@@ -182,9 +190,7 @@ class MOCHI_API SensorCamera : public SensorBase {
     return TypeName();
   }
 
-  SensorStepResult Step(StepTime const& /*now*/, superdex::Error& /*error*/) override {
-    return SensorStepResult::NoUpdate;
-  }
+  SensorStepResult Step(StepTime const& now, superdex::Error& error) override;
 
   using Params = SensorCameraParams;
 
@@ -214,16 +220,12 @@ class MOCHI_API SensorCamera : public SensorBase {
   [[nodiscard]] Real3 ProjectWorldPoint(Real3 const& worldPoint) const;
 
  private:
-  void ResetSensor() override {
-    /* A camera holds only its parameters and pose between samples. */
-  }
+  void ResetSensor() override;
 
-  SensorFormat InitSensor(SensorScope const& /*scope*/, superdex::Error& error) override {
-    MOCHI_ERROR_SET(error, "SensorCamera is not yet graph-enabled");
-    return {};
-  }
+  SensorFormat InitSensor(SensorScope const& scope, superdex::Error& error) override;
 
   Params _params;
+  int64_t _lastInputPublishedStep = -1;
 };
 
 } // namespace superdex::robotics

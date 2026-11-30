@@ -135,11 +135,12 @@ void mochi::DeclareSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module
   registry.StoreClass(nb::class_<superdex::robotics::SensorSeedV1MLPResult>(m_bots, "SensorSeedV1MLPResult", "SEED tactile sensor result."));
   registry.StoreClass(nb::class_<superdex::robotics::SensorTemporalWindowParams>(m_bots, "SensorTemporalWindowParams", "Fixed oldest-first rolling-window configuration."));
   registry.StoreClass(nb::class_<superdex::robotics::SensorRandomParams>(m_bots, "SensorRandomParams", "Episode seed and stable acquisition stream identity."));
-  registry.StoreClass(nb::class_<superdex::robotics::SensorDelayLineParams>(m_bots, "SensorDelayLineParams", "Time-domain delay configuration, with optional seeded jitter."));
+  registry.StoreClass(nb::class_<superdex::robotics::SensorDelayLineParams>(m_bots, "SensorDelayLineParams", "Time-domain delay configuration, with optional seeded jitter. The first input\nsample after a reset publishes at once, and holds until delayed samples follow:\na sensor that has a reading from the start, such as a camera's first frame."));
   registry.StoreClass(nb::class_<superdex::robotics::SensorGaussianNoiseParams>(m_bots, "SensorGaussianNoiseParams", "Additive zero-mean Gaussian noise parameters."));
   registry.StoreClass(nb::class_<superdex::robotics::SensorJointEncoderParams>(m_bots, "SensorJointEncoderParams", "Joint-encoder configuration."));
   registry.StoreClass(nb::class_<superdex::robotics::SensorUniformNoiseParams>(m_bots, "SensorUniformNoiseParams", "Additive uniform noise parameters."));
   registry.StoreClass(nb::class_<superdex::robotics::SensorOutlierInjectionParams>(m_bots, "SensorOutlierInjectionParams", "Outlier injection parameters."));
+  registry.StoreClass(nb::class_<superdex::robotics::SensorSceneStateParams>(m_bots, "SensorSceneStateParams", "Which actors a scene state captures, and when."));
   registry.StoreClass(nb::class_<superdex::robotics::TactileTaxelLayout>(m_bots, "TactileTaxelLayout", "Ordered, sensor-link-frame positions for a tactile taxel layout."));
   registry.StoreClass(nb::class_<superdex::robotics::TactileTaxelForces>(m_bots, "TactileTaxelForces", "Dense per-taxel force observation for one tactile site."));
   registry.StoreClass(nb::class_<superdex::robotics::TactileAggregateForce>(m_bots, "TactileAggregateForce", "Aggregate force observation for one tactile site."));
@@ -160,7 +161,7 @@ void mochi::DeclareSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module
   registry.StoreClass(nb::class_<superdex::robotics::SensorConcatParams>(m_bots, "SensorConcatParams", "Leading-axis description for stacked sensor inputs."));
   registry.StoreClass(nb::class_<superdex::robotics::SensorConcat, superdex::robotics::SensorBase>(m_bots, "SensorConcat", "Stack equally formatted inputs, holding each input's latest reading.", nb::never_destruct()));
   registry.StoreClass(nb::class_<superdex::robotics::ActuatorBase, superdex::robotics::ComponentBase>(m_bots, "ActuatorBase", "Base class for robot actuators.\n\nMirrors :class:`~superdex.robotics.ControllerBase` and\n:class:`~superdex.robotics.SensorBase`: derives from ComponentBase for common\nlifecycle (validity, actor, destroy). No concrete actuators exist yet; this\nestablishes the contract early so the first actuator follows the same shape as\ncontrollers and sensors.\n\nRegistration contract (a ``RoboticsContext::RegisterActuator<T>`` template lands\nwith the first concrete actuator, mirroring RegisterController/RegisterSensor):\nevery actuator must declare static constexpr std::string_view TypeName() {\nreturn \"...\"; } (used by the registration templates and for the generated Python\ntype_name() binding), implement std::string_view GetTypeName() const override;\n// returns TypeName() and provide a uniform constructor ActuatorX(Actor* actor,\nstd::string_view paramArgs, Error& error); that loads its own params from the\npath or inline JSON. An (Actor*, Params const&, Error&) overload is recommended\nfor programmatic / non-filesystem construction.\n\nTeardown contract (mirrors :class:`~superdex.robotics.ControllerBase` /\n:class:`~superdex.robotics.SensorBase`):\n:meth:`~superdex.robotics.ComponentBase.get_actor` resolves the live actor on\ndemand and yields None once the owning mochi Scene (or the actor) is gone, so an\nactuator that outlives its Scene (Scene destroyed before the RoboticsContext)\nsees :meth:`~superdex.robotics.ComponentBase.get_actor` == None in its\ndestructor. Any concrete actuator whose destructor releases actor-held resources\nmust therefore guard on GetActor() != None (or, for context-owned resources,\nresolve via GetContext()) so teardown never dereferences a dangling Actor*.", nb::never_destruct()));
-  registry.StoreClass(nb::class_<superdex::robotics::SensorCamera, superdex::robotics::SensorBase>(m_bots, "SensorCamera", "Camera sensor runtime object. Stores intrinsics/extrinsics for use by renderers\n(UE, etc.). No ComputeSignal — cameras don't produce data in the mochi physics\nloop; renderers query GetParams() to configure their camera actors.", nb::never_destruct()));
+  registry.StoreClass(nb::class_<superdex::robotics::SensorCamera, superdex::robotics::SensorBase>(m_bots, "SensorCamera", "A camera: its params and its pose, for renderers, and in a sensor graph the\nscene capture it shows. It takes one PoseList input, usually a SensorSceneState\nthrough a SensorDelayLine (its capture clock), and publishes each new input\nsample unchanged, with its capture time: the scene to render.", nb::never_destruct()));
   registry.StoreClass(nb::class_<superdex::robotics::SensorSeedRectMap, superdex::robotics::SensorBase>(m_bots, "SensorSeedRectMap", "Image-like force map derived from one vertex-force point-cloud sensor.", nb::never_destruct()));
   registry.StoreClass(nb::class_<superdex::robotics::SensorSeedV1MLP, superdex::robotics::SensorBase>(m_bots, "SensorSeedV1MLP", "SEED tactile sensor using Mochi-native MLP inference.", nb::never_destruct()));
   registry.StoreClass(nb::class_<superdex::robotics::SensorTemporalWindow, superdex::robotics::SensorBase>(m_bots, "SensorTemporalWindow", "Fixed oldest-first rolling window over one native-rate CPU float sensor.", nb::never_destruct()));
@@ -170,6 +171,7 @@ void mochi::DeclareSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module
   registry.StoreClass(nb::class_<superdex::robotics::SensorOutlierInjection, superdex::robotics::SensorBase>(m_bots, "SensorOutlierInjection", "Replaces whole input samples by outliers with a fixed probability.", nb::never_destruct()));
   registry.StoreClass(nb::class_<superdex::robotics::SensorJointEncoder, superdex::robotics::SensorBase>(m_bots, "SensorJointEncoder", "The owning bot's one-DOF joint states, published at every graph step, the reset\nstep included, as a [2, N] tensor: row 0 the positions plus per-joint\ncalibration offsets, row 1 the velocities, columns the joints. Declared on any\nlink of the bot.", nb::never_destruct()));
   registry.StoreClass(nb::class_<superdex::robotics::SensorFunction, superdex::robotics::SensorBase>(m_bots, "SensorFunction", "Source that publishes the values a C++ function writes at every step of its\ngraph, the reset step included. Scene and bot files cannot declare it.", nb::never_destruct()));
+  registry.StoreClass(nb::class_<superdex::robotics::SensorSceneState, superdex::robotics::SensorBase>(m_bots, "SensorSceneState", "World poses of a scene's actors, sampled by a periodic trigger: a PoseList\n[actors, 7] of positions and quaternions (x, y, z, w), stamped with the\ntrigger's time.", nb::never_destruct()));
   registry.StoreClass(nb::class_<superdex::robotics::BotSceneMetadata>(m_bots, "BotSceneMetadata", "Human-readable metadata for a .superdex_scene file. Not consumed by the runtime."));
   registry.StoreClass(nb::class_<superdex::robotics::PrefabEntry>(m_bots, "PrefabEntry", "A named reference to a spawnable scene, prefab, bot, or bot archive."));
   registry.StoreClass(nb::class_<superdex::robotics::BaseSceneParams>(m_bots, "BaseSceneParams", "Scene definition within a .superdex_scene.\n\nThe base_scene is optional — a scene under construction may not have one yet.\nWhen present it is the authoritative source for all simulation physics\nparameters (gravity, solver config, contact filtering, collision layers, etc.);\nwhen absent the scene keeps its default parameters."));
@@ -1755,6 +1757,36 @@ MOCHI_NO_INLINE void Define_bots_SensorOutlierInjectionParams(PybindRegistry& re
 
 }
 
+MOCHI_NO_INLINE void Define_bots_SensorSceneStateParams(PybindRegistry& registry) {
+  registry.GetClass<superdex::robotics::SensorSceneStateParams>()
+    .def("__init__", [](superdex::robotics::SensorSceneStateParams* self, nb::object actors, nb::object period_ms, nb::object phase_ms, nb::object random_phase, nb::object random) {
+      superdex::robotics::SensorSceneStateParams result{};
+      result.actors = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(actors);
+      result.periodMs = nb::cast<double>(period_ms);
+      result.phaseMs = nb::cast<double>(phase_ms);
+      result.randomPhase = nb::cast<bool>(random_phase);
+      result.random = nb::cast<superdex::robotics::SensorRandomParams>(random);
+      new (self) superdex::robotics::SensorSceneStateParams(std::move(result));
+    }
+      , nb::kw_only()
+      , nb::arg("actors").sig("...") = superdex::robotics::SensorSceneStateParams{}.actors
+      , nb::arg("period_ms") = superdex::robotics::SensorSceneStateParams{}.periodMs
+      , nb::arg("phase_ms") = superdex::robotics::SensorSceneStateParams{}.phaseMs
+      , nb::arg("random_phase") = superdex::robotics::SensorSceneStateParams{}.randomPhase
+      , nb::arg("random").sig("...") = superdex::robotics::SensorSceneStateParams{}.random
+    )
+    .def(nb::init<>())
+    .def("__copy__", [](superdex::robotics::SensorSceneStateParams const& self) { return superdex::robotics::SensorSceneStateParams(self); })
+    .def("__deepcopy__", [](superdex::robotics::SensorSceneStateParams const& self, nb::dict) { return superdex::robotics::SensorSceneStateParams(self); })
+    .def_prop_rw("actors", [](superdex::robotics::SensorSceneStateParams& self) -> mochi::DynamicArray<mochi::DynamicString>& { return self.actors; }, [](superdex::robotics::SensorSceneStateParams& self, nb::object val) { self.actors = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(val); }, "Actors to capture, by name: rigid actors and articulation links; an articulated\nactor stands for its links. Empty captures every rigid actor and articulation\nlink of the scene.")
+    .def_rw("period_ms", &superdex::robotics::SensorSceneStateParams::periodMs, "Time between triggers [ms]; zero captures at every graph step.")
+    .def_rw("phase_ms", &superdex::robotics::SensorSceneStateParams::phaseMs, "Time of the first trigger after the reset [ms], in [0, periodMs).")
+    .def_rw("random_phase", &superdex::robotics::SensorSceneStateParams::randomPhase, "Draw each episode's phase uniformly in [0, periodMs) from the random params, in\nplace of phaseMs.")
+    .def_rw("random", &superdex::robotics::SensorSceneStateParams::random)
+  ;
+
+}
+
 MOCHI_NO_INLINE void Define_bots_TactileTaxelLayout(PybindRegistry& registry) {
   registry.GetClass<superdex::robotics::TactileTaxelLayout>()
     .def("__init__", [](superdex::robotics::TactileTaxelLayout* self, nb::object positions) {
@@ -2391,6 +2423,27 @@ MOCHI_NO_INLINE void Define_bots_SensorJointEncoder(PybindRegistry& registry) {
 MOCHI_NO_INLINE void Define_bots_SensorFunction(PybindRegistry& registry) {
   registry.GetClass<superdex::robotics::SensorFunction, superdex::robotics::SensorBase>()
     .def_static("type_name", &superdex::robotics::SensorFunction::TypeName
+    )
+  ;
+
+}
+
+MOCHI_NO_INLINE void Define_bots_SensorSceneState(PybindRegistry& registry) {
+  registry.GetClass<superdex::robotics::SensorSceneState, superdex::robotics::SensorBase>()
+    .def_static("type_name", &superdex::robotics::SensorSceneState::TypeName
+    )
+    .def("get_params", &superdex::robotics::SensorSceneState::GetParams
+      , nb::rv_policy::reference
+    )
+    .def("set_params", [](superdex::robotics::SensorSceneState& self, superdex::robotics::SensorSceneStateParams const& params) {
+      mochi::Error error;
+      self.SetParams(params, error);
+      if (!error.IsOK()) {
+        throw MochiErrorException(error);
+      }
+    }
+      , nb::arg("params")
+      , "Set the params before the graph resets; the actors take effect at\ninitialization.\n\nArgs:\n    params (SensorSceneStateParams): Params.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
     )
   ;
 
@@ -3227,6 +3280,7 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
   Define_bots_SensorJointEncoderParams(registry);
   Define_bots_SensorUniformNoiseParams(registry);
   Define_bots_SensorOutlierInjectionParams(registry);
+  Define_bots_SensorSceneStateParams(registry);
   Define_bots_TactileTaxelLayout(registry);
   Define_bots_TactileTaxelForces(registry);
   Define_bots_TactileAggregateForce(registry);
@@ -3257,6 +3311,7 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
   Define_bots_SensorOutlierInjection(registry);
   Define_bots_SensorJointEncoder(registry);
   Define_bots_SensorFunction(registry);
+  Define_bots_SensorSceneState(registry);
   Define_bots_BotSceneMetadata(registry);
   Define_bots_PrefabEntry(registry);
   Define_bots_BaseSceneParams(registry);

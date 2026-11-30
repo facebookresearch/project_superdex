@@ -34,6 +34,14 @@ inline constexpr std::string_view kSensorFormatKindWrench6DList = "Wrench6DList"
 inline constexpr std::string_view kSensorFormatKindForce3D = "Force3D";
 inline constexpr std::string_view kSensorFormatKindWrench6D = "Wrench6D";
 
+/* @brief Format kind of a list of world poses, one row per actor:
+ * `[N, 7]` = position x, y, z [m], then rotation quaternion x, y, z, w. The actor axis labels the
+ * rows with the actors' names. */
+inline constexpr std::string_view kSensorFormatKindPoseList = "PoseList";
+
+/* Floats per row of a PoseList sample. */
+inline constexpr int kPoseListRowFloats = 7;
+
 /* @brief Meaning of one tensor dimension.
  * Labels are empty or contain one entry per element. Units are empty, contain one broadcast unit,
  * or contain one unit per element. At most one axis in a format declares units. */
