@@ -90,7 +90,8 @@ Keep each scalar name's meaning and array length consistent across episodes.
 
 A recording of state is not automatically a self-contained scene definition.
 For archive-based reconstruction, set **Scene Archive** to the matching native
-archive. **Scene Archive** is ignored when **Export Live Scene** is on.
+archive. When **Export Live Scene** is on, **Scene Archive** is used only if the
+live export fails.
 The recording stores the archive's filename and content hash; use the archive
 with that hash to reconstruct the scene, not a later file with the same name.
 
@@ -114,9 +115,10 @@ is not a turnkey replay of the original teleoperation application.
 **Live scene export is editor-only**, including Play In Editor: it needs the
 bots' source files, whose paths are not retained for packaged runtime export.
 A packaged build can record with a supplied matching archive, or without one;
-it cannot create a live archive itself. Turn **Export Live Scene** off in a
-packaged build that should use **Scene Archive**: with it on, the recorder
-ignores **Scene Archive**, and a failed live export does not fall back to it.
+it cannot create a live archive itself. If the live export fails, as it does in
+a packaged build, the recorder references **Scene Archive** instead, logs a
+warning and stores `unreal.scene_archive_fallback = true` with the episode,
+because that archive may not match the live scene.
 **Require Scene Archive** refuses capture if no archive is available. Without
 an archive, the recording can still be inspected in Rerun, but cannot
 reconstruct its scene from an archive.
