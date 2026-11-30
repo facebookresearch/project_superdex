@@ -25,12 +25,13 @@ Mod bots can reference other mod bots, so modifications compose across multiple
 levels of recursion: a station can reference a bimanual rig, which references an
 arm+hand combo, which references the individual arm and hand bots.
 
-## ModBotPrefab (Python/C++)
+## Modified Bot File Format {#modbotprefab-pythonc}
 
-A modification recipe is serialized to a `.superdex_bot` file (JSON) — the same
-extension as a plain bot — and backed by the class **`ModBotPrefab`**. The loader
-detects which kind a file holds and, for a `ModBotPrefab`, applies its
-modifications and returns the final, compiled `BotPrefab`.
+A modification recipe uses the same `.superdex_bot` JSON extension as a plain
+bot. C++ represents the recipe as `ModBotPrefab` and its entries as `BotMod`.
+These recipe types aren't exposed in Python. Use
+`robotics.load_bot_prefab_from_file(path)` to load either kind of file; for a
+modified bot, it applies the recipe and returns the resulting `BotPrefab`.
 
 | Field | Type | Description |
 |-------|------|-------------|
