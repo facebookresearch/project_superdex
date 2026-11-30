@@ -17,7 +17,9 @@
 #include "mochi_island.h"
 
 #include "mochi_actor_preconditioner_policy.h"
+#include "mochi_capture.h"
 #include "mochi_common_components.h"
+#include "mochi_compound.h"
 #include "mochi_contact.h"
 #include "mochi_contact_filter.h"
 #include "mochi_differentiable.h"
@@ -68,6 +70,8 @@ struct CGlobalIsland {
 
 } // namespace
 
+static void PrepareForCapture(entt::registry& reg);
+
 namespace mochi::island {
 void InitializeOnce(entt::registry& reg) {
   // ECS Component Types:
@@ -88,6 +92,7 @@ void InitializeOnce(entt::registry& reg) {
   // Init global context component
   auto& data = reg.set<CTempIslandPartitioningData>();
   reg.set<CGlobalIsland>();
+  capture::RegisterPreCaptureCallback(reg, &PrepareForCapture);
 
   // Reserve memory for a modest number of islands up front
   data.islands.reserve(64);
@@ -644,6 +649,32 @@ static void UpdateIslandDescendants(
   });
 }
 
+static void UpdateChangedIslands(entt::registry& reg, bool queueWakeUp) {
+  for (auto&& [island, members, descendants] :
+       reg.view<TagIslandCompositionChanged, CIslandMembers, CIslandDescendants>().each()) {
+    SortIslandMembers(members);
+    UpdateIslandDescendants(reg, members, descendants);
+    reg.get<CIslandPreconditioner>(island).Reset();
+    if (queueWakeUp) {
+      reg.emplace_or_replace<TagWakeUp>(island);
+    }
+  }
+  reg.clear<TagIslandCompositionChanged>();
+}
+
+static void PrepareForCapture(entt::registry& reg) {
+  // Resolve TagEnsureEntityInCompound and TagAutoCompoundChanged, then clear them.
+  // This may add TagIslandCompositionChanged to affected islands.
+  compound::UpdateAutoCompounds(reg);
+
+  // Update islands with TagIslandCompositionChanged and then remove the tag.
+  // As a result TagWakeUp may be added to some islands.
+  UpdateChangedIslands(reg, /*queueWakeUp*/ true);
+
+  // Wake up islands with TagWakeUp, then remove the tag.
+  sleep::ApplyTaggedWakeRequests(reg);
+}
+
 void island::PreStep(entt::registry& reg, bool updateSleepState) {
   MOCHI_PROFILE_SCOPE();
 
@@ -665,16 +696,7 @@ void island::PreStep(entt::registry& reg, bool updateSleepState) {
     TrySplitIslands(reg);
   }
 
-  // Update derived data for islands that have change
-  for (auto&& [island, members, descendants] :
-       reg.view<TagIslandCompositionChanged, CIslandMembers, CIslandDescendants>().each()) {
-    // First sort members
-    SortIslandMembers(members);
-    // Update CIslandDescendants
-    UpdateIslandDescendants(reg, members, descendants);
-    // Reset the island preconditioner.
-    reg.get<CIslandPreconditioner>(island).Reset();
-  }
+  UpdateChangedIslands(reg, /*queueWakeUp*/ true);
 
   // Update island's DoFs. This is always executed since there are scenarios where the island's
   // composition does not change, but its member actors change their DoF count so the island offsets
@@ -691,11 +713,6 @@ void island::PreStep(entt::registry& reg, bool updateSleepState) {
        reg.view<CIslandMembers const, CIslandDerivedStateInfo, CIslandDiffInputInfo>().each()) {
     UpdateIslandDifferentiabilityInfo(reg, members, dofs, input);
   }
-
-  for (entt::entity island : reg.view<TagIslandCompositionChanged>()) {
-    reg.emplace_or_replace<TagWakeUp>(island);
-  }
-  reg.clear<TagIslandCompositionChanged>();
 
   // Apply wake requests, then put islands at rest to sleep.
   if (updateSleepState) {

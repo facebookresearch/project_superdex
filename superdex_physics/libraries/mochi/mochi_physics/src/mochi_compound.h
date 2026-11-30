@@ -71,6 +71,9 @@ void RemoveConstraintFromCompound(
 
 namespace compound {
 
+// Initialize regular compounds after their member actors become differentiable.
+void InitDifferentiableCompounds(entt::registry& reg);
+
 // Assemble all constraints within a compound to CCompoundConstraintSnle.
 // Used for regular compound actors and for articulated compounds.
 void AssembleConstraints(

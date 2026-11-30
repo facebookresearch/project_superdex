@@ -3596,6 +3596,8 @@ void MakeSceneDifferentiableInternal(Scene* scene, Error& error) {
     island::InitDifferentiableIsland(reg, island);
   });
 
+  compound::InitDifferentiableCompounds(reg);
+
   // Create a tag of differentiability
   reg.set<TagDifferentiableScene>();
 

@@ -92,6 +92,10 @@ void WakeUp(entt::registry& reg, entt::entity e);
 // Requests waking all islands. They will wake on the next PreStep.
 void WakeAll(entt::registry& reg);
 
+// Apply per-island wake tags without consuming global or regional requests, or putting islands to
+// sleep. This can complete deferred wake-ups before capturing state.
+void ApplyTaggedWakeRequests(entt::registry& reg);
+
 // Applies pending wake requests, then puts islands to sleep if they have been at rest long enough.
 // Must be called after islands have been merged and split for this step.
 void PreStep(entt::registry& reg);

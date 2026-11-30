@@ -1651,9 +1651,8 @@ TEST_F(FrictionAnchors, DisallowingElastoPlasticFrictionFlagsClearedAnchors) {
   EXPECT_TRUE(GetIndex(cube).anchorsChanged);
 }
 
-// A query refresh of a sleeping island applies a pending clear request to its evaluation, which
-// reports the friction without preload, and then restores the anchors and the request, so the next
-// step promotes and indexes them again and applies the request.
+// Query capture completes the placement's queued wake. Refresh evaluates the pending clear
+// request, then restores the anchors and request so the next step applies the clear again.
 TEST_F(FrictionAnchors, QueryRefreshOfSleepingActorAppliesClearRequest) {
   Actor* cube = CreateCubeThatSleeps();
   cube->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
@@ -1663,8 +1662,9 @@ TEST_F(FrictionAnchors, QueryRefreshOfSleepingActorAppliesClearRequest) {
   ASSERT_GT(Abs(held[0]), 0_r);
 
   Place(cube);
+  ASSERT_FALSE(IsAwake(cube));
   _scene->UpdateQueries(test::ExpectOK{});
-  EXPECT_FALSE(IsAwake(cube));
+  EXPECT_TRUE(IsAwake(cube));
   EXPECT_LT(Abs(cube->GetContactForceWorld(test::ExpectOK{})[0]), 0.1_r * Abs(held[0]));
   ExpectAnchors(anchors, GetAnchors(cube));
   EXPECT_FALSE(GetRegistry().ctx<CFrictionAnchorClearRequests>().entities.empty());

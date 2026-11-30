@@ -30,6 +30,12 @@
 namespace mochi::capture {
 
 /**
+ * @brief Register deferred internal maintenance to run before binary or JSON state capture.
+ * @note The callback must preserve publicly visible simulation state.
+ */
+void RegisterPreCaptureCallback(entt::registry& reg, std::function<void(entt::registry&)> fn);
+
+/**
  * @brief Capture dynamic simulation state and write it to a binary buffer.
  * @note Data from ECS components with @ref MOCHI_ATTRIBUTE(CaptureState) will be included.
  */

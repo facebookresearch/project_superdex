@@ -75,10 +75,19 @@ static_assert(sizeof(CaptureHeader) == 24, "Unexpected size");
 
 // Global context component, which stores registered callbacks.
 struct CCaptureCallbacks {
+  DynamicArray<std::function<void(entt::registry&)>> preCapture;
   DynamicArray<std::function<void(entt::registry&)>> postRestore;
 };
 
 } // namespace
+
+static void PrepareForCapture(entt::registry& reg) {
+  if (auto const* callbacks = reg.try_ctx<CCaptureCallbacks>()) {
+    for (auto const& fn : callbacks->preCapture) {
+      fn(reg);
+    }
+  }
+}
 
 // Serialize a global context component if it is currently in use.
 static void SerializeCtxComponentData(
@@ -474,6 +483,7 @@ void mochi::capture::CaptureState(
     DynamicArray<uint8_t>& outData,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
+  PrepareForCapture(reg);
   DynamicArrayStreamWriter outStream(outData);
 
   // WARNING: If you modify the logic in this function, then please make sure that
@@ -627,6 +637,7 @@ void mochi::capture::RestoreState(entt::registry& reg, Span<uint8_t const> data,
 std::string
 mochi::capture::CaptureStateToJson(entt::registry& reg, bool prettyMultiLine, Error& error) {
   MOCHI_ERROR_RETURN(error, "");
+  PrepareForCapture(reg);
 
   // WARNING: This function must be kept in sync with the logic in CaptureState.
 
@@ -868,6 +879,13 @@ bool mochi::capture::IsEqualState(
   MOCHI_ASSERT((streamB.GetPosition() - startPosB) == headerB.dataSize);
 
   return true;
+}
+
+void mochi::capture::RegisterPreCaptureCallback(
+    entt::registry& reg,
+    std::function<void(entt::registry&)> fn) {
+  MOCHI_ASSERT(!!fn, "Invalid function");
+  reg.ctx_or_set<CCaptureCallbacks>().preCapture.push_back(std::move(fn));
 }
 
 void mochi::capture::details::RegisterPostRestoreCallback(

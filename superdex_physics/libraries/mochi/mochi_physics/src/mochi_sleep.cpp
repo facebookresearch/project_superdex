@@ -178,12 +178,16 @@ static void GatherWakeRequests(entt::registry& reg) {
 }
 
 // Wake the tagged islands. They must then stay awake for at least minStepsBeforeSleep solves.
-static void ApplyWakeRequests(entt::registry& reg) {
+void sleep::ApplyTaggedWakeRequests(entt::registry& reg) {
   for (auto&& [island, state] : reg.view<TagWakeUp, CIslandSleepState>().each()) {
     state.numConsecutiveRestSteps = 0;
     reg.emplace_or_replace<TagIslandIsAwake>(island);
   }
   reg.clear<TagWakeUp>();
+}
+
+static void ApplyWakeRequests(entt::registry& reg) {
+  sleep::ApplyTaggedWakeRequests(reg);
   auto& requests = reg.ctx<CWakeUpRequests>();
   requests.wakeAll = false;
   requests.regions.clear();

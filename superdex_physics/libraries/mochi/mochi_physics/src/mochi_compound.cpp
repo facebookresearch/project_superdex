@@ -182,6 +182,21 @@ void mochi::InitCompoundActor(entt::registry& reg, entt::entity compoundEntity, 
   }
 }
 
+void compound::InitDifferentiableCompounds(entt::registry& reg) {
+  for (auto&& [compound, members] :
+       reg.view<TagCompoundActor, CGroupMembers const>(entt::exclude<TagArticulatedActor>).each()) {
+    auto& derivedState = reg.emplace_or_replace<CActorDerivedStateInfo>(compound);
+    reg.emplace_or_replace<CDerivedStateOffset>(compound);
+    auto& diffInput = reg.emplace_or_replace<CActorDiffInputInfo>(compound);
+    reg.emplace_or_replace<CDiffInputOffset>(compound);
+    for (entt::entity actor : members.actors) {
+      derivedState.dofsSize += reg.get<CActorDerivedStateInfo const>(actor).dofsSize;
+      diffInput.dofsSize += reg.get<CActorDiffInputInfo const>(actor).dofsSize;
+    }
+    reg.emplace_or_replace<TagGlobalDofsChanged>(compound);
+  }
+}
+
 // Recount poseSize and dofsSize. Used by MOCHI_ASSERT_VERBOSE (see below)
 #if MOCHI_ASSERT_VERBOSE_ENABLED
 static int CountTotalPoseSize(entt::registry const& reg, CGroupMembers const& members) {

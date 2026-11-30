@@ -23,8 +23,13 @@
 #include <mochi_physics/mochi_physics_experimental.h>
 
 // These tests inspect island sleep state, which is not exposed through the public API.
+#include <mochi_physics/src/mochi_capture.h>
+#include <mochi_physics/src/mochi_compound.h>
+#include <mochi_physics/src/mochi_constraint.h>
 #include <mochi_physics/src/mochi_island.h>
 #include <mochi_physics/src/mochi_sleep.h>
+
+#include <cstring>
 
 #include <functional>
 #include <limits>
@@ -823,7 +828,7 @@ struct WakeContext {
   Actor* actor = nullptr;
   Actor* ground = nullptr;
   Constraint* constraint = nullptr; // Created by WakeCase::setup, if needed
-  StateHandle state; // Captured by WakeCase::setup, if needed
+  StateHandle state{}; // Captured by WakeCase::setup, if needed
   DynamicArray<uint8_t> stateBytes; // Captured by WakeCase::setup, if needed
 };
 
@@ -1424,6 +1429,184 @@ TEST_F(SceneSleep, WakingOneIslandLeavesOthersAsleep) {
   Static actors
 */
 
+TEST_F(SceneSleep, CaptureCompletesCompositionAndTaggedWakeRequests) {
+  Actor* actor = CreateTestActor(ActorType::Rigid);
+  Actor* staticBox = CreateStaticBox(Real3{5_r, 0_r, 5_r}, 0.2_r);
+  for (int entryPoint = 0; entryPoint < 3; ++entryPoint) {
+    SCOPED_TRACE(entryPoint);
+    ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+    auto& reg = GetRegistry();
+    entt::entity const island = GetIsland(actor);
+    if (entryPoint != 1) {
+      reg.emplace_or_replace<TagIslandCompositionChanged>(island);
+    }
+    if (entryPoint != 0) {
+      sleep::WakeUp(reg, island);
+    }
+    sleep::WakeUp(reg, GetEntity(staticBox->GetHandle()));
+    ASSERT_EQ(entryPoint != 0, reg.all_of<TagWakeUp>(island));
+    sleep::WakeAll(reg);
+    auto const numRegions = reg.ctx<CWakeUpRequests const>().regions.size();
+    ASSERT_GT(numRegions, 0);
+    auto const dofs = GetAllDofValues(actor);
+    auto const transform = actor->GetRootTransform();
+    auto const linearVelocity = actor->GetLinearVelocity(test::ExpectOK{});
+    auto const angularVelocity = actor->GetAngularVelocity(test::ExpectOK{});
+    double const time = _scene->GetTotalSimulationTime();
+    if (entryPoint == 0) {
+      StateHandle const state = _scene->CaptureState(test::ExpectOK{});
+      _scene->ReleaseState(state);
+    } else if (entryPoint == 1) {
+      DynamicArray<uint8_t> bytes;
+      _scene->CaptureStateToBytes(bytes, test::ExpectOK{});
+    } else {
+      capture::CaptureStateToJson(reg, false, test::ExpectOK{});
+    }
+    EXPECT_TRUE(reg.view<TagIslandCompositionChanged>().empty());
+    EXPECT_TRUE(reg.view<TagWakeUp>().empty());
+    EXPECT_TRUE(IsAwake(actor));
+    EXPECT_EQ(0, reg.get<CIslandSleepState const>(island).numConsecutiveRestSteps);
+    EXPECT_EQ(numRegions, reg.ctx<CWakeUpRequests const>().regions.size());
+    EXPECT_TRUE(reg.ctx<CWakeUpRequests const>().wakeAll);
+    EXPECT_EQ(dofs, GetAllDofValues(actor));
+    EXPECT_EQ(transform.GetTranslation(), actor->GetRootTransform().GetTranslation());
+    EXPECT_EQ(transform.GetRotation().ToReal4(), actor->GetRootTransform().GetRotation().ToReal4());
+    EXPECT_EQ(linearVelocity, actor->GetLinearVelocity(test::ExpectOK{}));
+    EXPECT_EQ(angularVelocity, actor->GetAngularVelocity(test::ExpectOK{}));
+    EXPECT_EQ(time, _scene->GetTotalSimulationTime());
+  }
+}
+
+TEST_F(SceneSleep, CaptureCompletesPendingCompoundCreationGrowthAndRebuilding) {
+  experimental::SetSleepParams(_scene, {.canSleep = false}, test::ExpectOK{});
+  _scene->SetGravity(Real3{});
+  Actor* a = CreateTestActor(ActorType::Rigid, 1_r);
+  Actor* b = CreateTestActor(ActorType::Rigid, 1_r);
+  b->SetRootTransform(TransformRT{Real3{2_r, 1_r, 0_r}}, test::ExpectOK{});
+  Step(2);
+  a->SetVelocity(Real3{}, Real3{0_r, 0.1_r, 0_r}, test::ExpectOK{});
+  WakeContext pivot{.scene = _scene, .actor = a};
+  CreatePivotAtCenterOfMass(pivot);
+  pivot.constraint->SetTargetPosition(
+      a->GetRootTransform().GetTranslation() + Real3{0.01_r, 0_r, 0_r}, test::ExpectOK{});
+  Constraint* joint = nullptr;
+  auto& reg = GetRegistry();
+  for (int change = 0; change < 3; ++change) {
+    SCOPED_TRACE(change);
+    if (change == 1) {
+      RigidSphericalJointConstraintParams params;
+      params.actorA = a->GetHandle();
+      params.actorB = b->GetHandle();
+      params.localPosA = a->GetRigidCenterOfMassLocal(test::ExpectOK{});
+      params.localPosB = b->GetRootTransform().TransformPointInverse(
+          a->GetRootTransform().TransformPoint(params.localPosA));
+      joint = _scene->CreateRigidSphericalJointConstraint(params, test::ExpectOK{});
+    } else if (change == 2) {
+      _scene->DestroyConstraint(joint);
+    }
+    if (change == 2) {
+      entt::entity const compound =
+          reg.get<CGroupMemberInfo const>(GetEntity(a->GetHandle())).group;
+      ASSERT_TRUE(reg.all_of<TagGlobalDofsChanged>(compound));
+    } else {
+      ASSERT_FALSE(reg.view<TagEnsureEntityInCompound>().empty());
+    }
+    auto const aDofs = GetAllDofValues(a);
+    auto const bDofs = GetAllDofValues(b);
+    entt::entity const pivotEntity = GetEntity(pivot.constraint->GetHandle());
+    auto const oldTarget =
+        reg.get<CConstraintTarget<Real3, TimeStep::StageStart> const>(pivotEntity).value;
+    auto const target =
+        reg.get<CConstraintTarget<Real3, TimeStep::Current> const>(pivotEntity).value;
+    bool const targetApplied =
+        reg.get<CConstraintPrescribedMotion const>(pivotEntity).newTargetApplied;
+    double const time = _scene->GetTotalSimulationTime();
+    StateHandle const before = _scene->CaptureState(test::ExpectOK{});
+    EXPECT_TRUE(reg.view<TagEnsureEntityInCompound>().empty());
+    EXPECT_TRUE(reg.view<TagIslandCompositionChanged>().empty());
+    EXPECT_TRUE(reg.view<TagWakeUp>().empty());
+    EXPECT_TRUE(reg.all_of<CGroupMemberInfo>(GetEntity(a->GetHandle())));
+    EXPECT_EQ(change == 1, reg.all_of<CGroupMemberInfo>(GetEntity(b->GetHandle())));
+    EXPECT_EQ(aDofs, GetAllDofValues(a));
+    EXPECT_EQ(bDofs, GetAllDofValues(b));
+    EXPECT_EQ(
+        oldTarget,
+        (reg.get<CConstraintTarget<Real3, TimeStep::StageStart> const>(pivotEntity).value));
+    EXPECT_EQ(
+        target, (reg.get<CConstraintTarget<Real3, TimeStep::Current> const>(pivotEntity).value));
+    EXPECT_EQ(
+        targetApplied, reg.get<CConstraintPrescribedMotion const>(pivotEntity).newTargetApplied);
+    EXPECT_EQ(time, _scene->GetTotalSimulationTime());
+
+    for (double dt : {0.01, 0.0075, 0.0125}) {
+      _scene->Step(dt);
+    }
+    auto const expectedA = GetAllDofValues(a);
+    auto const expectedB = GetAllDofValues(b);
+    StateHandle const after = _scene->CaptureState(test::ExpectOK{});
+    _scene->RestoreState(before, true, test::ExpectOK{});
+    for (double dt : {0.01, 0.0075, 0.0125}) {
+      _scene->Step(dt);
+    }
+    auto const repeatedA = GetAllDofValues(a);
+    auto const repeatedB = GetAllDofValues(b);
+    ASSERT_EQ(expectedA.size(), repeatedA.size());
+    ASSERT_EQ(expectedB.size(), repeatedB.size());
+    EXPECT_EQ(0, std::memcmp(expectedA.data(), repeatedA.data(), expectedA.size() * sizeof(real)));
+    EXPECT_EQ(0, std::memcmp(expectedB.data(), repeatedB.data(), expectedB.size() * sizeof(real)));
+    StateHandle const repeated = _scene->CaptureState(test::ExpectOK{});
+    EXPECT_TRUE(_scene->IsEqualState(after, repeated));
+    _scene->ReleaseState(after);
+    _scene->ReleaseState(repeated);
+  }
+}
+
+namespace {
+class CapturedCompoundDifferentiability : public SceneSleep,
+                                          public testing::WithParamInterface<bool> {};
+} // namespace
+
+TEST_P(CapturedCompoundDifferentiability, InitializesExistingCompound) {
+  experimental::SetSleepParams(_scene, {.canSleep = false}, test::ExpectOK{});
+  _scene->SetGravity(Real3{});
+  Actor* actor = CreateTestActor(ActorType::Rigid, 1_r);
+  WakeContext pivot{.scene = _scene, .actor = actor};
+  CreatePivotAtCenterOfMass(pivot);
+  StateHandle const state = _scene->CaptureState(test::ExpectOK{});
+  MOCHI_DEFER(_scene->ReleaseState(state));
+  auto const& reg = GetRegistry();
+  entt::entity const entity = GetEntity(actor->GetHandle());
+  entt::entity const compound = reg.get<CGroupMemberInfo const>(entity).group;
+  if (GetParam()) {
+    Step();
+    ASSERT_FALSE(reg.all_of<TagGlobalDofsChanged>(compound));
+  }
+
+  MakeSceneDifferentiableInternal(_scene, test::ExpectOK{});
+  ASSERT_TRUE((reg.all_of<
+               CActorDerivedStateInfo,
+               CDerivedStateOffset,
+               CActorDiffInputInfo,
+               CDiffInputOffset>(compound)));
+  EXPECT_EQ(
+      reg.get<CActorDerivedStateInfo const>(entity).dofsSize,
+      reg.get<CActorDerivedStateInfo const>(compound).dofsSize);
+  EXPECT_EQ(
+      reg.get<CActorDiffInputInfo const>(entity).dofsSize,
+      reg.get<CActorDiffInputInfo const>(compound).dofsSize);
+  EXPECT_TRUE(reg.all_of<TagGlobalDofsChanged>(compound));
+  _scene->RestoreState(state, false, test::ExpectOK{});
+  Step();
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    BeforeDifferentiation,
+    CapturedCompoundDifferentiability,
+    testing::Bool(),
+    [](testing::TestParamInfo<bool> const& info) {
+      return info.param ? "AfterStep" : "BeforeFirstStep";
+    });
+
 TEST_F(SceneSleep, AddingStaticActorNearbyWakesActor) {
   Actor const* actor = CreateTestActor(ActorType::Rigid);
   ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
@@ -1604,17 +1787,23 @@ TEST_F(SceneSleep, ZeroStepPreservesSleepState) {
   EXPECT_FALSE(IsAwake(sleeper)) << "Step(0.0) must not wake sleeping islands";
 }
 
-// A sleeping actor gets its query data from Step(0.0) without waking up. A wake request made before
-// Step(0.0) stays pending, and wakes the island in the next step.
-TEST_F(SceneSleep, ZeroStepKeepsPendingWakeRequests) {
+// The temporary capture used for force queries completes a pending wake without advancing actor
+// state or time.
+TEST_F(SceneSleep, ZeroStepCompletesPendingWakeRequests) {
   Actor* actor = CreateTestActor(ActorType::Rigid);
   ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
   auto const query = actor->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
   ASSERT_TRUE(GetRegistry().all_of<TagWakeUp>(GetIsland(actor)));
+  auto const dofs = GetAllDofValues(actor);
+  double const time = _scene->GetTotalSimulationTime();
 
   _scene->Step(0.0);
-  EXPECT_FALSE(IsAwake(actor));
-  EXPECT_TRUE(GetRegistry().all_of<TagWakeUp>(GetIsland(actor)));
+  EXPECT_TRUE(IsAwake(actor));
+  EXPECT_FALSE(GetRegistry().all_of<TagWakeUp>(GetIsland(actor)));
+  EXPECT_EQ(
+      0, GetRegistry().get<CIslandSleepState const>(GetIsland(actor)).numConsecutiveRestSteps);
+  EXPECT_EQ(dofs, GetAllDofValues(actor));
+  EXPECT_EQ(time, _scene->GetTotalSimulationTime());
   real const weight = actor->GetMass(test::ExpectOK{}) * Norm(_scene->GetGravity());
   EXPECT_NEAR(weight, actor->GetContactForceWorld(test::ExpectOK{})[1], 0.01_r * weight);
 
