@@ -19,6 +19,7 @@
 #include <mochi_core/utils/defer.h>
 
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/file_utils.h>
 #include <mochi_physics/mochi_physics.h>
 #include <superdex_robotics/superdex_robotics.h>
 #include <superdex_robotics/utils/file_utils.h>
@@ -96,21 +97,34 @@ TEST(LoadAllBotsTest, BotFilesExist) {
 }
 
 // A bot prefab may declare inline sensors on a link (BotLinkPrefab::sensors / BotSensorPrefab).
-// The BotSensorPrefab `name` field was added after some assets were authored, so existing assets
+// The BotSensorPrefab `name` field was added after some assets were authored, so older assets
 // omit it. Deserialization uses DeserializeFlags::Default (WarnIfExtraneousFields only -- it does
 // NOT warn or fail on missing fields), so a sensor entry without a `name` loads fine and defaults
-// `name` to empty. dg5f_seed is the one landed asset with an inline sensor, authored without a
-// sensor name; this guards that loading such assets keeps working (no hard error on the missing
-// field) as BotSensorPrefab gains fields.
+// `name` to empty. This guards that loading such assets keeps working (no hard error on the
+// missing field) as BotSensorPrefab gains fields.
 TEST(LoadBotWithSensorTest, InlineSensorMissingName_LoadsWithEmptyDefaultName) {
-  std::string const botPath = GetAssetsDir() + "bots/sensors/dg5f_seed/dg5f_seed.superdex_bot";
+  mochi::TempDirCleanup const tempDir =
+      mochi::CreateTempDirectory("load_bot_with_sensor_test", ExpectOK{});
+  std::string const botPath = (tempDir.Path() / "nameless_sensor.superdex_bot").generic_string();
+  mochi::WriteFile(
+      botPath,
+      R"({
+  "joints": [ { "name": "world_joint", "type": "Free" } ],
+  "links": [ {
+    "mass": 0.01,
+    "name": "sensor",
+    "sensors": [ { "typeName": "SENSOR_SEED_V1_MLP", "paramsFile": "seed.superdex_sensor" } ]
+  } ],
+  "name": "nameless_sensor"
+})",
+      ExpectOK{});
   BotPrefab const prefab = LoadBotPrefabFromFile(botPath, ExpectOK{});
 
   int sensorCount = 0;
   for (auto const& link : prefab.links) {
     for (auto const& sensor : link.sensors) {
       ++sensorCount;
-      // dg5f_seed uses the legacy typeName/paramsFile keys; the loader folds them into type/params.
+      // The legacy typeName/paramsFile keys are folded into type/params by the loader.
       EXPECT_FALSE(sensor.type.empty()); // folded from the legacy "typeName" key
       EXPECT_FALSE(sensor.params.empty()); // folded from legacy "paramsFile"
       EXPECT_TRUE(sensor._legacyTypeName.empty()); // legacy fields cleared after the fold

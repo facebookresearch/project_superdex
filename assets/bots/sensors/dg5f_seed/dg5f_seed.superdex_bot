@@ -85,6 +85,7 @@
       "renderModel": "render/dg5f_link_tip_sensor_render.glb",
       "sensors": [
         {
+          "name": "seed",
           "typeName": "SENSOR_SEED_V1_MLP",
           "paramsFile": "seed.superdex_sensor"
         }
