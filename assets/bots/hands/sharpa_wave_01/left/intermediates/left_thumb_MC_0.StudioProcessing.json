@@ -55,11 +55,11 @@
       "properties": {
         "adaptiveSizingTolerance": 0.01,
         "detectFeatures": true,
-        "edgeSize": 0.05,
+        "edgeSize": 0.003,
         "maxEdgeSizeFactor": 2,
         "minEdgeSizeFactor": 0.25,
         "protectConstraints": false,
-        "relativeToMeshSize": true,
+        "relativeToMeshSize": false,
         "relaxConstraints": false,
         "relaxationStepsPerIteration": 3,
         "sharpFeatureAngle": 60,

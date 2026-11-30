@@ -30,7 +30,7 @@
         "combineTouchingSolids": true,
         "edgeSampling": "Uniform",
         "faceColorSizing": [],
-        "linearDeflection": 0.05,
+        "linearDeflection": 0.050000000000000003,
         "targetEdgeLength": 0,
         "targetEdgeLengthFraction": 0.02
       }
@@ -41,7 +41,7 @@
       "method": "Alpha Wrap",
       "modifier": "Wrap Mesh",
       "properties": {
-        "edgeSize": 0.05,
+        "edgeSize": 0.050000000000000003,
         "relativeAlpha": 1,
         "relativeOffset": 0,
         "relativeToMeshSize": true
@@ -55,11 +55,11 @@
       "properties": {
         "adaptiveSizingTolerance": 0.01,
         "detectFeatures": true,
-        "edgeSize": 0.05,
+        "edgeSize": 0.0030000000000000001,
         "maxEdgeSizeFactor": 2,
         "minEdgeSizeFactor": 0.25,
         "protectConstraints": false,
-        "relativeToMeshSize": true,
+        "relativeToMeshSize": false,
         "relaxConstraints": false,
         "relaxationStepsPerIteration": 3,
         "sharpFeatureAngle": 60,
@@ -68,7 +68,7 @@
       }
     },
     {
-      "collapsed": true,
+      "collapsed": false,
       "enabled": true,
       "method": "SDF",
       "modifier": "Export Mochi Model",
@@ -76,7 +76,7 @@
         "bakeSdf": true,
         "exportPath": "../collision/right_thumb_MC_0.mochi.h5",
         "sdf": {
-          "boundaryPaddingDist": 0.005000000353902578,
+          "boundaryPaddingDist": 0.0050000003539025784,
           "minGridResolution": [
             6,
             6,

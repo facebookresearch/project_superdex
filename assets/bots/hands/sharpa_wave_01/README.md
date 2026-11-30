@@ -13,15 +13,21 @@ upstream [sharpa-urdf-usd-xml](https://github.com/sharpa-robotics/sharpa-urdf-us
 at commit
 [`d323b371d02f4fc04a0873c19c5234cae6d803dd`](https://github.com/sharpa-robotics/sharpa-urdf-usd-xml/tree/d323b371d02f4fc04a0873c19c5234cae6d803dd):
 `wave_01/right_sharpa_wave/right_sharpa_wave.xml` and `wave_01/left_sharpa_wave/left_sharpa_wave.xml`
-with their `meshes/`.
+with their `meshes/`. The render models come from the same repository's
+[`wave_01/sharpa_wave_high_fidelity`](https://github.com/sharpa-robotics/sharpa-urdf-usd-xml/tree/main/wave_01/sharpa_wave_high_fidelity)
+(see [Render models](#render-models)).
+
+The index, middle, ring and pinky fingers are built from the same parts. Their links share one model
+per segment, named `<side>_finger_<segment>`: the MCP_VL, PP, MP and DP links share a render model,
+and their colliders share a collision model.
 
 | Path | Contents |
 | --- | --- |
 | `<side>/sharpa_wave_01_<side>.superdex_bot` | The bot |
 | `<side>/upstream/<side>_sharpa_wave.xml` | The upstream MJCF, byte for byte (the meshes are not included) |
-| `<side>/render/*.glb` | One render model per body: the body's visual geoms merged |
-| `<side>/collision/*.mochi.h5` | One collision model per collider (see the elastomer pads below) |
-| `<side>/cad/*.stl` | The upstream collision STL of each collider, byte for byte, renamed after the collider |
+| `<side>/render/*.glb` | The render models: one per body, except that the four fingers' links share `<side>_finger_<segment>.glb`, placed on each link by its `renderModelRotation` and `renderModelTranslation` |
+| `<side>/collision/*.mochi.h5` | One collision model per distinct collider (see the elastomer pads below); the four fingers' colliders share `<side>_finger_<segment>_<n>.mochi.h5` |
+| `<side>/cad/*.stl` | The upstream collision STL of each collision model, byte for byte, renamed after it |
 | `<side>/intermediates/*.StudioProcessing.json` | The recipe that builds each collision model from its `cad/` STL |
 
 ## Provenance and hash check
@@ -49,18 +55,31 @@ to github.com (HTTP 403).
    and `keep_recipes=true`.
 2. Every collision recipe was rebuilt with `superdex_studio --process` at SDF `resolutionDelta`
    1.0, the Wuji Hand 2 bots' setting, in place of the importer's default of 0.25. At the default
-   setting each model is 3-7 MB (118 MB per side); at 1.0 each is 100-180 kB.
+   setting each model is 3-7 MB (118 MB per side). The remesh step then got an absolute target edge
+   length per collider, 1 mm (pads) to 5 mm (palm and pinky metacarpal), which cuts the triangle
+   count by up to 10x; each model is now 18-110 kB.
 3. The importer names each pad link `<side>_<finger>_DP_collision_1`. These links were renamed to
    the upstream geom names, `<side>_<finger>_elastomer` (joint `<side>_<finger>_elastomer_fixed`),
-   by text replacement. Nothing else in the bot files was edited.
+   by text replacement.
+4. The four fingers' collision models, identical for each segment, were merged into one
+   `<side>_finger_<segment>_<n>` per segment.
+5. The render models were rebuilt from the high-fidelity meshes (see [Render models](#render-models)).
+
+## Render models
+
+Each body's high-fidelity visual meshes were merged into one GLB, with the MJCF's materials and
+textures as glTF PBR materials (textures downscaled to 2048 px for the skin and 1024 px for the
+metal's normal map). The four fingers share one model per segment, placed on each link by its
+`renderModelRotation` and `renderModelTranslation`, within 0.36 mm of the finger's own meshes. The
+high-fidelity left hand's body frames are the upstream ones turned 180° about x, so its meshes were
+rotated into the bot's frames. The thumb tip's skin has no material upstream, so it renders gray.
 
 ## Modifications
 
 - Each body became a link, named after the body. Each hinge kept its name, axis and range.
 - Collision geometry was re-authored: each upstream collision mesh was wrapped, remeshed and
   baked into a signed distance field for SuperDex Physics.
-- Visual geometry was converted: each body's visual STLs were merged into one GLB, keeping the
-  upstream `rgba`.
+- Visual geometry was replaced with the high-fidelity meshes (see [Render models](#render-models)).
 - Each fingertip's elastomer pad got a link of its own, Hard-jointed to the distal phalanx, so that
   the pads keep their own collision geometry. Upstream, the pads are task keypoints, matched by
   `(left|right)_(thumb|index|middle|ring|pinky)_elastomer`.

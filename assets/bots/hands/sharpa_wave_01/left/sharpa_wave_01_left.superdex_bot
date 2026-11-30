@@ -92,8 +92,8 @@
         1.5707999467849731
       ],
       "minLimit": [
-        -0,
-        -0,
+        0,
+        0,
         -0.1745329350233078
       ],
       "name": "left_index_MCP_FE",
@@ -129,8 +129,8 @@
         0.34909999370574951
       ],
       "minLimit": [
-        -0,
-        -0,
+        0,
+        0,
         -0.34909999370574951
       ],
       "name": "left_index_MCP_AA",
@@ -233,8 +233,8 @@
         1.5707999467849731
       ],
       "minLimit": [
-        -0,
-        -0,
+        0,
+        0,
         -0.1745329350233078
       ],
       "name": "left_middle_MCP_FE",
@@ -270,8 +270,8 @@
         0.34909999370574951
       ],
       "minLimit": [
-        -0,
-        -0,
+        0,
+        0,
         -0.34909999370574951
       ],
       "name": "left_middle_MCP_AA",
@@ -411,8 +411,8 @@
         1.5707999467849731
       ],
       "minLimit": [
-        -0,
-        -0,
+        0,
+        0,
         -0.1745329350233078
       ],
       "name": "left_pinky_MCP_FE",
@@ -448,8 +448,8 @@
         0.34909999370574951
       ],
       "minLimit": [
-        -0,
-        -0,
+        0,
+        0,
         -0.34909999370574951
       ],
       "name": "left_pinky_MCP_AA",
@@ -552,8 +552,8 @@
         1.5707999467849731
       ],
       "minLimit": [
-        -0,
-        -0,
+        0,
+        0,
         -0.1745329350233078
       ],
       "name": "left_ring_MCP_FE",
@@ -589,8 +589,8 @@
         0.34909999370574951
       ],
       "minLimit": [
-        -0,
-        -0,
+        0,
+        0,
         -0.34909999370574951
       ],
       "name": "left_ring_MCP_AA",
@@ -693,8 +693,8 @@
         1.9198999404907227
       ],
       "minLimit": [
-        -0,
-        -0,
+        0,
+        0,
         -0.1745000034570694
       ],
       "name": "left_thumb_CMC_FE",
@@ -730,8 +730,8 @@
         0.34909999370574951
       ],
       "minLimit": [
-        -0,
-        -0,
+        0,
+        0,
         -0.34909999370574951
       ],
       "name": "left_thumb_CMC_AA",
@@ -767,8 +767,8 @@
         1.3962999582290649
       ],
       "minLimit": [
-        -0,
-        -0,
+        0,
+        0,
         -0.52359998226165771
       ],
       "name": "left_thumb_MCP_FE",
@@ -804,8 +804,8 @@
         0.34909999370574951
       ],
       "minLimit": [
-        -0,
-        -0,
+        0,
+        0,
         -0.34909999370574951
       ],
       "name": "left_thumb_MCP_AA",
@@ -898,8 +898,8 @@
       ],
       "name": "left_index_MCP_VL",
       "parentLink": 0,
-      "renderModel": "render/left_index_MCP_VL.glb",
-      "shape": "collision/left_index_MCP_VL_0.mochi.h5"
+      "renderModel": "render/left_finger_MCP_VL.glb",
+      "shape": "collision/left_finger_MCP_VL_0.mochi.h5"
     },
     {
       "centerOfMass": [
@@ -918,8 +918,8 @@
       ],
       "name": "left_index_PP",
       "parentLink": 1,
-      "renderModel": "render/left_index_PP.glb",
-      "shape": "collision/left_index_PP_0.mochi.h5"
+      "renderModel": "render/left_finger_PP.glb",
+      "shape": "collision/left_finger_PP_0.mochi.h5"
     },
     {
       "centerOfMass": [
@@ -938,8 +938,8 @@
       ],
       "name": "left_index_MP",
       "parentLink": 2,
-      "renderModel": "render/left_index_MP.glb",
-      "shape": "collision/left_index_MP_0.mochi.h5"
+      "renderModel": "render/left_finger_MP.glb",
+      "shape": "collision/left_finger_MP_0.mochi.h5"
     },
     {
       "centerOfMass": [
@@ -958,8 +958,8 @@
       ],
       "name": "left_index_DP",
       "parentLink": 3,
-      "renderModel": "render/left_index_DP.glb",
-      "shape": "collision/left_index_DP_0.mochi.h5"
+      "renderModel": "render/left_finger_DP.glb",
+      "shape": "collision/left_finger_DP_0.mochi.h5"
     },
     {
       "centerOfMass": [
@@ -978,7 +978,7 @@
       ],
       "name": "left_index_elastomer",
       "parentLink": 4,
-      "shape": "collision/left_index_DP_1.mochi.h5",
+      "shape": "collision/left_finger_DP_1.mochi.h5",
       "shapeRotation": [
         0.5,
         -0.5,
@@ -1003,8 +1003,19 @@
       ],
       "name": "left_middle_MCP_VL",
       "parentLink": 0,
-      "renderModel": "render/left_middle_MCP_VL.glb",
-      "shape": "collision/left_middle_MCP_VL_0.mochi.h5"
+      "renderModel": "render/left_finger_MCP_VL.glb",
+      "renderModelRotation": [
+        -3.8012385630281642e-05,
+        -2.7409901122155134e-06,
+        0.00011851744056912139,
+        1
+      ],
+      "renderModelTranslation": [
+        -9.1164256446063519e-06,
+        -4.5296525058802217e-05,
+        -8.3853519754484296e-05
+      ],
+      "shape": "collision/left_finger_MCP_VL_0.mochi.h5"
     },
     {
       "centerOfMass": [
@@ -1023,8 +1034,19 @@
       ],
       "name": "left_middle_PP",
       "parentLink": 6,
-      "renderModel": "render/left_middle_PP.glb",
-      "shape": "collision/left_middle_PP_0.mochi.h5"
+      "renderModel": "render/left_finger_PP.glb",
+      "renderModelRotation": [
+        -7.721757356193848e-06,
+        -0.00040505090146325529,
+        -1.6288662436636514e-06,
+        0.99999994039535522
+      ],
+      "renderModelTranslation": [
+        -0.00066130631603300571,
+        -8.2346334238536656e-05,
+        1.7150681742350571e-05
+      ],
+      "shape": "collision/left_finger_PP_0.mochi.h5"
     },
     {
       "centerOfMass": [
@@ -1043,8 +1065,13 @@
       ],
       "name": "left_middle_MP",
       "parentLink": 7,
-      "renderModel": "render/left_middle_MP.glb",
-      "shape": "collision/left_middle_MP_0.mochi.h5"
+      "renderModel": "render/left_finger_MP.glb",
+      "renderModelTranslation": [
+        -0.00066151010105386376,
+        -5.3969648433849216e-05,
+        -8.2466518506407738e-05
+      ],
+      "shape": "collision/left_finger_MP_0.mochi.h5"
     },
     {
       "centerOfMass": [
@@ -1063,8 +1090,13 @@
       ],
       "name": "left_middle_DP",
       "parentLink": 8,
-      "renderModel": "render/left_middle_DP.glb",
-      "shape": "collision/left_middle_DP_0.mochi.h5"
+      "renderModel": "render/left_finger_DP.glb",
+      "renderModelTranslation": [
+        -0.00050000025657936931,
+        7.609191610136179e-10,
+        -0.00019999689538963139
+      ],
+      "shape": "collision/left_finger_DP_0.mochi.h5"
     },
     {
       "centerOfMass": [
@@ -1083,7 +1115,7 @@
       ],
       "name": "left_middle_elastomer",
       "parentLink": 9,
-      "shape": "collision/left_middle_DP_1.mochi.h5",
+      "shape": "collision/left_finger_DP_1.mochi.h5",
       "shapeRotation": [
         0.5,
         -0.5,
@@ -1128,8 +1160,19 @@
       ],
       "name": "left_pinky_MCP_VL",
       "parentLink": 11,
-      "renderModel": "render/left_pinky_MCP_VL.glb",
-      "shape": "collision/left_pinky_MCP_VL_0.mochi.h5"
+      "renderModel": "render/left_finger_MCP_VL.glb",
+      "renderModelRotation": [
+        -8.5532599769067019e-05,
+        -7.8742223195149563e-06,
+        -5.2229894208721817e-05,
+        1
+      ],
+      "renderModelTranslation": [
+        -4.0833092498360202e-05,
+        -0.00020708092779386789,
+        0.00019598631479311734
+      ],
+      "shape": "collision/left_finger_MCP_VL_0.mochi.h5"
     },
     {
       "centerOfMass": [
@@ -1148,8 +1191,19 @@
       ],
       "name": "left_pinky_PP",
       "parentLink": 12,
-      "renderModel": "render/left_pinky_PP.glb",
-      "shape": "collision/left_pinky_PP_0.mochi.h5"
+      "renderModel": "render/left_finger_PP.glb",
+      "renderModelRotation": [
+        -0.00036149835796095431,
+        0.00037448850343935192,
+        -0.001693722209893167,
+        0.99999845027923584
+      ],
+      "renderModelTranslation": [
+        0.0010209085885435343,
+        -0.00013380164455156773,
+        -2.3247681383509189e-05
+      ],
+      "shape": "collision/left_finger_PP_0.mochi.h5"
     },
     {
       "centerOfMass": [
@@ -1168,8 +1222,19 @@
       ],
       "name": "left_pinky_MP",
       "parentLink": 13,
-      "renderModel": "render/left_pinky_MP.glb",
-      "shape": "collision/left_pinky_MP_0.mochi.h5"
+      "renderModel": "render/left_finger_MP.glb",
+      "renderModelRotation": [
+        -1.4838442439213395e-06,
+        -5.6568223953945562e-06,
+        5.4935220816787478e-09,
+        1
+      ],
+      "renderModelTranslation": [
+        0.0010269801132380962,
+        5.6056265748338774e-05,
+        -0.00028354758978821337
+      ],
+      "shape": "collision/left_finger_MP_0.mochi.h5"
     },
     {
       "centerOfMass": [
@@ -1188,8 +1253,19 @@
       ],
       "name": "left_pinky_DP",
       "parentLink": 14,
-      "renderModel": "render/left_pinky_DP.glb",
-      "shape": "collision/left_pinky_DP_0.mochi.h5"
+      "renderModel": "render/left_finger_DP.glb",
+      "renderModelRotation": [
+        -1.1346235623932444e-05,
+        -7.6699288911186159e-06,
+        3.3341729377411866e-09,
+        1
+      ],
+      "renderModelTranslation": [
+        0.0004999639349989593,
+        6.7021424854374345e-08,
+        -0.00039867026498541236
+      ],
+      "shape": "collision/left_finger_DP_0.mochi.h5"
     },
     {
       "centerOfMass": [
@@ -1208,7 +1284,7 @@
       ],
       "name": "left_pinky_elastomer",
       "parentLink": 15,
-      "shape": "collision/left_pinky_DP_1.mochi.h5",
+      "shape": "collision/left_finger_DP_1.mochi.h5",
       "shapeRotation": [
         0.5,
         -0.5,
@@ -1233,8 +1309,19 @@
       ],
       "name": "left_ring_MCP_VL",
       "parentLink": 0,
-      "renderModel": "render/left_ring_MCP_VL.glb",
-      "shape": "collision/left_ring_MCP_VL_0.mochi.h5"
+      "renderModel": "render/left_finger_MCP_VL.glb",
+      "renderModelRotation": [
+        2.6130652258871123e-05,
+        1.2176097925475915e-06,
+        -2.3106636945158243e-05,
+        1
+      ],
+      "renderModelTranslation": [
+        5.0027687393594533e-05,
+        -0.00013663327263202518,
+        7.652187196072191e-05
+      ],
+      "shape": "collision/left_finger_MCP_VL_0.mochi.h5"
     },
     {
       "centerOfMass": [
@@ -1253,8 +1340,19 @@
       ],
       "name": "left_ring_PP",
       "parentLink": 17,
-      "renderModel": "render/left_ring_PP.glb",
-      "shape": "collision/left_ring_PP_0.mochi.h5"
+      "renderModel": "render/left_finger_PP.glb",
+      "renderModelRotation": [
+        7.822896441211924e-05,
+        0.00098049046937376261,
+        0.00027977180434390903,
+        0.99999946355819702
+      ],
+      "renderModelTranslation": [
+        0.00074648088775575161,
+        5.3866140660829842e-05,
+        6.8525798269547522e-05
+      ],
+      "shape": "collision/left_finger_PP_0.mochi.h5"
     },
     {
       "centerOfMass": [
@@ -1273,8 +1371,13 @@
       ],
       "name": "left_ring_MP",
       "parentLink": 18,
-      "renderModel": "render/left_ring_MP.glb",
-      "shape": "collision/left_ring_MP_0.mochi.h5"
+      "renderModel": "render/left_finger_MP.glb",
+      "renderModelTranslation": [
+        0.00075749587267637253,
+        2.0744841094710864e-05,
+        7.8850483987480402e-05
+      ],
+      "shape": "collision/left_finger_MP_0.mochi.h5"
     },
     {
       "centerOfMass": [
@@ -1293,8 +1396,13 @@
       ],
       "name": "left_ring_DP",
       "parentLink": 19,
-      "renderModel": "render/left_ring_DP.glb",
-      "shape": "collision/left_ring_DP_0.mochi.h5"
+      "renderModel": "render/left_finger_DP.glb",
+      "renderModelTranslation": [
+        0.00049999862676486373,
+        -2.2811913469311662e-10,
+        -2.4964568190455338e-09
+      ],
+      "shape": "collision/left_finger_DP_0.mochi.h5"
     },
     {
       "centerOfMass": [
@@ -1313,7 +1421,7 @@
       ],
       "name": "left_ring_elastomer",
       "parentLink": 20,
-      "shape": "collision/left_ring_DP_1.mochi.h5",
+      "shape": "collision/left_finger_DP_1.mochi.h5",
       "shapeRotation": [
         0.5,
         -0.5,
