@@ -196,12 +196,14 @@ class DMapRTConst final : public DMapImpl {
 
     // Propagate partial derivatives wrt input. Consider the case where all jacX are the same.
     auto rodrig3x3 = Rodrigues(_transform.GetRotation().VToRotationVector());
-    for (int i = 0; i < (outJacY.hasSharedJacs ? 1 : outJacY.nContacts); i++) {
+    int const numJacs = outJacY.hasSharedJacs ? 1 : outJacY.nContacts;
+    for (int i = 0; i < numJacs; i++) {
       outJacY.Jac(i) = AsMatrixView(rodrig3x3) * jacX.Jac(i);
     }
 
     // Set DoF indices. Consider the case where all DoFs are the same.
-    for (int i = 0; i < (outJacY.hasSharedDoFs ? 1 : outJacY.nContacts); i++) {
+    int const numInds = outJacY.hasSharedDoFs ? 1 : outJacY.nContacts;
+    for (int i = 0; i < numInds; i++) {
       std::copy(jacX.Inds(i).begin(), jacX.Inds(i).end(), outJacY.Inds(i).begin());
     }
   }
@@ -232,16 +234,19 @@ class DMapRTOutput final : public DMapImpl {
     MOCHI_ASSERT(outJacsY.size() > _slice, "Insufficient Jacobian slices");
     auto& outJacY = outJacsY[_slice];
 
-    outJacY.Resize(true, false, RigidSize::kDAll, isize(_query->posColliding));
+    // The stores below can't alias these locals, so the loop needn't reload them.
+    Span<Real3 const> const posColliding = MakeConstSpan(_query->posColliding);
+    outJacY.Resize(true, false, RigidSize::kDAll, isize(posColliding));
+    Vec4r const com = _com;
 
     // Compute partial derivatives wrt state
     VMatrix3x3r rotT = ToVMatrix3x3Transpose(_state.GetRotation());
     Matrix<real, 3, 3> jacTrans = AsMatrixView(-rotT);
-    for (int i = 0; i < outJacY.nContacts; i++) {
-      outJacY.Jac(i).template LeftCols<3>(3) = jacTrans;
-      auto radiusVecLocal = ToSimd(_query->posColliding[i]) - _com;
-      outJacY.Jac(i).template MiddleCols<3>(3, 3) =
-          AsMatrixView(lie::DMultRotTVecDRot(rotT, radiusVecLocal));
+    for (int i = 0; i < isize(posColliding); i++) {
+      auto jacY = outJacY.Jac(i);
+      jacY.template LeftCols<3>(3) = jacTrans;
+      auto radiusVecLocal = ToSimd(posColliding[i]) - com;
+      jacY.template MiddleCols<3>(3, 3) = AsMatrixView(lie::DMultRotTVecDRot(rotT, radiusVecLocal));
     }
 
     // Set DoF indices
@@ -297,10 +302,13 @@ class DMapRTInput final : public DMapImpl {
     auto delta = _transform.VGetTranslation() - _state.VGetTranslation();
     for (int i = 0, l = 0, dl = (_toColliderJacs.size() == 1 ? 0 : 1); i < outJacY.nContacts;
          i++, l += dl) {
-      outJacY.Jac(i).template LeftCols<3>(3) = AsMatrixView(_toColliderJacs[l]);
+      // A local copy can't alias outJacY, so the product needn't reload it after the stores.
+      VMatrix3x3r const toCollider = _toColliderJacs[l];
+      auto jacY = outJacY.Jac(i);
+      jacY.template LeftCols<3>(3) = AsMatrixView(toCollider);
       auto radiusVec = DotVecMat3x3(ToSimd(_input[indsY[i]]), rotT) + delta;
-      outJacY.Jac(i).template MiddleCols<3>(3, 3) =
-          AsMatrixView(Dot3x3(_toColliderJacs[l], lie::DMultRotVecDRot(radiusVec)));
+      jacY.template MiddleCols<3>(3, 3) =
+          AsMatrixView(Dot3x3(toCollider, lie::DMultRotVecDRot(radiusVec)));
     }
 
     // Set DoF indices
@@ -577,20 +585,25 @@ class DMapSkinning final : public DMapImpl {
       std::iota(jac.Inds(0).begin(), jac.Inds(0).end(), _offset);
     }
 
+    // The stores below can't alias these locals, so the loops needn't reload them.
+    auto const perVertexBones = MakeConstSpan(_skinningTransform.perVertexBones);
+    Span<Real3 const> const positions = _positions;
+    Span<SkinningBoneFrame const> const bones = _bones;
+    Span<ContactJac> const boneJacs = outJacsY.subspan(_firstSlice, _activeBoneIds.size());
     for (int contact = 0; contact < indsY.size(); ++contact) {
       int const vertex = indsY[contact];
+      Vec4r const position = ToSimd(positions[vertex]);
       // Only bones with nonzero weight are stored. Skip inactive bones.
-      for (auto const& [boneId, weight] : _skinningTransform.perVertexBones[vertex]) {
+      for (auto const& [boneId, weight] : perVertexBones[vertex]) {
         int const slice = boneToSlice[boneId];
         if (slice == -1) {
           continue;
         }
 
-        auto const& bone = _bones[boneId];
-        auto jac = outJacsY[_firstSlice + slice].Jac(contact);
+        auto const& bone = bones[boneId];
+        auto jac = boneJacs[slice].Jac(contact);
         jac.template LeftCols<3>(3) += weight * identity;
-        Vec4r const radius =
-            DotVecMat3x3(ToSimd(_positions[vertex]), bone.worldFromReferenceRotationTranspose) +
+        Vec4r const radius = DotVecMat3x3(position, bone.worldFromReferenceRotationTranspose) +
             bone.linkOriginToReferenceOrigin;
         jac.template MiddleCols<3>(3, 3) += AsMatrixView(lie::DMultRotVecDRot(weight * radius));
       }
@@ -606,16 +619,20 @@ class DMapSkinning final : public DMapImpl {
 
     outJacY.Resize(jacX.hasSharedDoFs, false, jacX.nDoFsState, isize(indsY));
 
-    for (int i = 0; i < outJacY.nContacts; i++) {
+    // The stores below can't alias these locals, so the loop needn't reload them.
+    auto const perVertexBones = MakeConstSpan(_skinningTransform.perVertexBones);
+    Span<SkinningBoneFrame const> const bones = _bones;
+    for (int i = 0; i < isize(indsY); i++) {
       VMatrix3x3r weightedRotationTranspose{};
-      for (auto const& [boneId, weight] : _skinningTransform.perVertexBones[indsY[i]]) {
-        weightedRotationTranspose += weight * _bones[boneId].worldFromReferenceRotationTranspose;
+      for (auto const& [boneId, weight] : perVertexBones[indsY[i]]) {
+        weightedRotationTranspose += weight * bones[boneId].worldFromReferenceRotationTranspose;
       }
       VMatrix3x3r const weightedRotation = Transpose3x3(weightedRotationTranspose);
       outJacY.Jac(i) = AsMatrixView(weightedRotation) * jacX.Jac(i);
     }
 
-    for (int i = 0; i < (outJacY.hasSharedDoFs ? 1 : outJacY.nContacts); i++) {
+    int const numInds = outJacY.hasSharedDoFs ? 1 : outJacY.nContacts;
+    for (int i = 0; i < numInds; i++) {
       std::copy(jacX.Inds(i).begin(), jacX.Inds(i).end(), outJacY.Inds(i).begin());
     }
   }
@@ -724,9 +741,11 @@ class DMapDeformable final : public DMapImpl {
     // Compute derivatives
     outJacY.Jac(0).SetIdentity();
 
-    // Set DoF indices
-    for (int i = 0; i < outJacY.nContacts; i++) {
-      std::iota(outJacY.Inds(i).begin(), outJacY.Inds(i).end(), _offset + kNumFields * indsY[i]);
+    // Set DoF indices. The stores below can't alias the local offset, so the loop needn't
+    // reload it.
+    int const offset = _offset;
+    for (int i = 0; i < isize(indsY); i++) {
+      std::iota(outJacY.Inds(i).begin(), outJacY.Inds(i).end(), offset + kNumFields * indsY[i]);
     }
   }
 
@@ -776,18 +795,21 @@ class DMapBlending final : public DMapImpl {
       Span<int const> indsY,
       ContactJac const& jacX,
       ContactJac& outJacY) const override {
-    auto const& indsX = remap.map;
-    MOCHI_ASSERT(indsX.size() == indsY.size(), "Sizes of indices don't match");
+    MOCHI_ASSERT(remap.map.size() == indsY.size(), "Sizes of indices don't match");
 
     // Initialize the output Jacobian
     outJacY.Resize(jacX.hasSharedDoFs, false, jacX.nDoFsState, isize(indsY));
 
-    // Propagate partial derivatives wrt input, considering if the point is blended or not.
-    for (int i = 0, j = 0; i < outJacY.nContacts; i++) {
-      if (indsX[i] == -1) {
+    // Propagate partial derivatives wrt input, considering if the point is blended or not. The
+    // stores below can't alias these locals, so the loops needn't reload them.
+    Span<int const> const map = MakeConstSpan(remap.map);
+    Span<int const> const indsX = remap.indsX;
+    Span<real const> const weightsSource = MakeConstSpan(_blending.weightsSource);
+    for (int i = 0, j = 0; i < isize(indsY); i++) {
+      if (map[i] == -1) {
         outJacY.Jac(i).SetZero();
       } else {
-        outJacY.Jac(i) = _blending.weightsSource[remap.indsX[j++]] * jacX.Jac(indsX[i]);
+        outJacY.Jac(i) = weightsSource[indsX[j++]] * jacX.Jac(map[i]);
       }
     }
 
@@ -797,8 +819,8 @@ class DMapBlending final : public DMapImpl {
     if (outJacY.hasSharedDoFs) {
       std::copy(jacX.Inds(0).begin(), jacX.Inds(0).end(), outJacY.Inds(0).begin());
     } else {
-      for (int i = 0; i < outJacY.nContacts; i++) {
-        int indX = indsX[i] != -1 ? indsX[i] : 0;
+      for (int i = 0; i < isize(indsY); i++) {
+        int indX = map[i] != -1 ? map[i] : 0;
         std::copy(jacX.Inds(indX).begin(), jacX.Inds(indX).end(), outJacY.Inds(i).begin());
       }
     }
