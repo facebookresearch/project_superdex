@@ -5,7 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Xml;
 
 using CADRobotExporter.RobotDescription;
@@ -152,6 +154,15 @@ namespace CADRobotExporter.Export
             Writer.WriteEndElement();
         }
 
+        private static string GetMeshAssetName(string meshPath)
+        {
+            const string mochiExtension = ".mochi.h5";
+            string filename = Path.GetFileName(meshPath);
+            return filename.EndsWith(mochiExtension, StringComparison.OrdinalIgnoreCase)
+                ? filename.Substring(0, filename.Length - mochiExtension.Length)
+                : Path.GetFileNameWithoutExtension(filename);
+        }
+
         private void WriteAssetSection()
         {
             if (visualMeshAssets.Count == 0 && collisionMeshAssets.Count == 0)
@@ -164,9 +175,9 @@ namespace CADRobotExporter.Export
             foreach (string meshPath in visualMeshAssets)
             {
                 Writer.WriteStartElement("mesh");
-                string meshName = System.IO.Path.GetFileNameWithoutExtension(meshPath);
+                string meshName = GetMeshAssetName(meshPath);
                 Writer.WriteAttributeString("name", meshName);
-                string meshFilename = System.IO.Path.GetFileName(meshPath);
+                string meshFilename = Path.GetFileName(meshPath);
 
                 switch (_folderStructure)
                 {
@@ -174,7 +185,7 @@ namespace CADRobotExporter.Export
                         Writer.WriteAttributeString("file", "visual/" + meshFilename);
                         break;
                     case FolderStructure.SuperDex:
-                        Writer.WriteAttributeString("file", "_render/" + meshFilename);
+                        Writer.WriteAttributeString("file", "render/" + meshFilename);
                         break;
                     case FolderStructure.Legacy:
                         Writer.WriteAttributeString("file", meshFilename);
@@ -191,9 +202,9 @@ namespace CADRobotExporter.Export
             foreach (string meshPath in collisionMeshAssets)
             {
                 Writer.WriteStartElement("mesh");
-                string meshName = System.IO.Path.GetFileNameWithoutExtension(meshPath);
+                string meshName = GetMeshAssetName(meshPath);
                 Writer.WriteAttributeString("name", meshName);
-                string meshFilename = System.IO.Path.GetFileName(meshPath);
+                string meshFilename = Path.GetFileName(meshPath);
 
                 switch (_folderStructure)
                 {
@@ -471,7 +482,7 @@ namespace CADRobotExporter.Export
             Writer.WriteAttributeString("name", linkName + postfix);
             Writer.WriteAttributeString("type", "mesh");
 
-            string meshName = System.IO.Path.GetFileNameWithoutExtension(visual.Geometry.Mesh.Filename);
+            string meshName = GetMeshAssetName(visual.Geometry.Mesh.Filename);
             Writer.WriteAttributeString("mesh", meshName);
 
             Writer.WriteAttributeString("class", "visual");
@@ -493,7 +504,7 @@ namespace CADRobotExporter.Export
 
             Writer.WriteAttributeString("class", "collision");
 
-            string meshName = System.IO.Path.GetFileNameWithoutExtension(collision.Geometry.Mesh.Filename);
+            string meshName = GetMeshAssetName(collision.Geometry.Mesh.Filename);
             Writer.WriteAttributeString("mesh", meshName);
 
             Writer.WriteEndElement();

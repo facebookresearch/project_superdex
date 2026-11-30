@@ -498,7 +498,7 @@ namespace CADRobotExporter.RobotExport
 
                 if (meshingOptions.exportCollision)
                 {
-                    collisionMeshFilename = package.CollisionMeshesDirectory + linkName + package.CollisionMeshPostfix + "." + meshingOptions.collisionMeshTagExtension;
+                    collisionMeshFilename = package.CollisionMeshesDirectory + linkName + package.CollisionMeshPostfix + "." + meshingOptions.collisionMeshTagExtension?.TrimStart('.');
                     windowsCollisionMeshFileName = package.WindowsCollisionMeshesDirectory + linkName + package.CollisionMeshPostfix;
                 }
 
