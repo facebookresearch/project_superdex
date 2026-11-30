@@ -3569,13 +3569,9 @@ void diffsim::ConvertArticulatedGradientRotationVectorToLie(
   MOCHI_ERROR_IF(isize(outGrad) != numDofs, error, "Invalid gradient size");
   MOCHI_ERROR_RETURN(error);
 
-  // Unlike other functions of articulated vectors, in this one there's no need to convert the pose,
-  // because the following function expects 3D rotations in rotation-vector representation.
-  articulated::TransportOutputOfLieJacobian(
-      joints->jointTypes,
-      joints->dofInfo,
-      AsConstView(pose),
-      RowMatrixView<real>(outGrad.data(), isize(outGrad), 1));
+  // Cotangent chain rule: gradLie = (d rvec / d delta)^T * gradRotVec.
+  articulated::InverseTransportInputOfLieJacobian(
+      joints->jointTypes, joints->dofInfo, AsConstView(pose), AsView(outGrad).Transpose());
 }
 
 ActorInterfacePtr CreateActorInterface(entt::registry& reg, entt::entity e, Scene* scene) {

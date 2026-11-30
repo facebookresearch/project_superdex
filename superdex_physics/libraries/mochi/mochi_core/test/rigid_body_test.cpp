@@ -18,11 +18,14 @@
 
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/linear_algebra/matrix_operations.h>
+#include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/rand_utils.h>
 #include <mochi_core/utils/rigid_body_utils.h>
 
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cstring>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -482,4 +485,108 @@ TEST(RigidBodyInertia, WithoutVolume) {
 
   RigidBodyInertia const massless(Vec4r{}, VMatrix3x3r{}, 0_r);
   expectInertia(massless, 0_r, Vec4r{}, VMatrix3x3r{});
+}
+
+namespace {
+real constexpr kTransportTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-12_r : 2e-6_r;
+std::array<real, 6> const kTransportAngles{0_r, 1e-8_r, 1e-2_r, 0.3_r, 1.2_r, real(kPI) - 1e-3_r};
+Real3 const kTransportAxis{0.36_r, -0.48_r, 0.8_r};
+
+template <krylov::Direction kMajor>
+void TestRigidTransportProducts() {
+  int constexpr kRotationColumn = 2;
+  int constexpr kStateColumn = 1;
+  for (real const angle : kTransportAngles) {
+    SCOPED_TRACE(angle);
+    Vec4r const rvec{
+        angle * kTransportAxis[0], angle * kTransportAxis[1], angle * kTransportAxis[2]};
+    ColumnVector<real, 6> u;
+    u.SetConstant(0.7_r);
+    u.BottomRows<3>(3) = AsColumnVectorView<3>(rvec);
+    for (int rows : {1, 5}) {
+      SCOPED_TRACE(rows);
+      // Extra rows and columns exercise strided views and padded column-major storage.
+      Matrix<real, krylov::kDynamic, 8, kMajor> jacobian(rows + 2, 8);
+      jacobian.SetRandom(42, -1_r, 1_r);
+      auto const original = jacobian.Duplicate();
+      auto rotation = [&]() {
+        return jacobian.MiddleRows(1, rows).template MiddleCols<RigidSize::kDRot>(
+            kRotationColumn, RigidSize::kDRot);
+      };
+      auto state = [&]() {
+        return jacobian.MiddleRows(1, rows).template MiddleCols<RigidSize::kDAll>(
+            kStateColumn, RigidSize::kDAll);
+      };
+      for (bool const fullState : {false, true}) {
+        for (bool const inverseFirst : {false, true}) {
+          jacobian = original;
+          auto apply = [&](bool inverse) {
+            if (fullState) {
+              if (inverse) {
+                InverseTransportInputOfLieJacobian(AsConstView(u), state());
+              } else {
+                TransportInputOfLieJacobian(AsConstView(u), state());
+              }
+            } else if (inverse) {
+              InverseTransportInputOfLieJacobian(rvec, rotation());
+            } else {
+              TransportInputOfLieJacobian(rvec, rotation());
+            }
+          };
+          apply(inverseFirst);
+          int const firstRotCol = fullState ? kStateColumn + RigidSize::kDTrans : kRotationColumn;
+          for (int row = 0; row < jacobian.Rows(); ++row) {
+            for (int col = 0; col < jacobian.Cols(); ++col) {
+              if (row < 1 || row >= rows + 1 || col < firstRotCol ||
+                  col >= firstRotCol + RigidSize::kDRot) {
+                real const a = original(row, col);
+                real const b = jacobian(row, col);
+                EXPECT_EQ(std::memcmp(&a, &b, sizeof(real)), 0);
+              }
+            }
+          }
+          apply(!inverseFirst);
+          EXPECT_NEAR(
+              Matrix<real>(jacobian - original).Norm(), 0_r, kTransportTol * original.Norm());
+        }
+      }
+    }
+  }
+}
+} // namespace
+
+TEST(RigidBodyUtils, InverseTransportInputProductIdentity) {
+  TestRigidTransportProducts<krylov::Direction::RowMajor>();
+  TestRigidTransportProducts<krylov::Direction::ColMajor>();
+}
+
+TEST(RigidBodyUtils, InverseTransportInputDuality) {
+  auto rng = RandomGenerator(43);
+  for (real const angle : kTransportAngles) {
+    SCOPED_TRACE(angle);
+    Vec4r const rvec{
+        angle * kTransportAxis[0], angle * kTransportAxis[1], angle * kTransportAxis[2]};
+    ColumnVector<real, 3> g, v;
+    SetRandom(rng, -1_r, 1_r, g.GetSpan());
+    SetRandom(rng, -1_r, 1_r, v.GetSpan());
+    auto transportedV = v.Duplicate();
+    auto transportedG = g.Duplicate();
+    TransportOutputOfLieJacobian(rvec, AsView(transportedV));
+    InverseTransportInputOfLieJacobian(rvec, AsView(transportedG).Transpose());
+    EXPECT_NEAR(g.Dot(transportedV), transportedG.Dot(v), kTransportTol * g.Norm() * v.Norm());
+
+    ColumnVector<real, 6> u, fullG, fullV;
+    u.SetConstant(0.7_r);
+    u.BottomRows<3>(3) = AsColumnVectorView<3>(rvec);
+    SetRandom(rng, -1_r, 1_r, fullG.GetSpan());
+    SetRandom(rng, -1_r, 1_r, fullV.GetSpan());
+    auto transportedFullV = fullV.Duplicate();
+    auto transportedFullG = fullG.Duplicate();
+    TransportOutputOfLieJacobian(AsConstView(u), AsView(transportedFullV));
+    InverseTransportInputOfLieJacobian(AsConstView(u), AsView(transportedFullG).Transpose());
+    EXPECT_NEAR(
+        fullG.Dot(transportedFullV),
+        transportedFullG.Dot(fullV),
+        kTransportTol * fullG.Norm() * fullV.Norm());
+  }
 }

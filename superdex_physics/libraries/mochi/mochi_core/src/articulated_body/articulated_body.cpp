@@ -332,6 +332,26 @@ void TransportInputOfLieJacobian(
   }
 }
 
+void InverseTransportInputOfLieJacobian(
+    Span<ArticulatedJointType const> jointTypes,
+    Span<ArticulatedDofInfo const> dofInfo,
+    ColumnVectorView<real const> u,
+    RowMatrixView<real> outJacobian) {
+  MOCHI_ASSERT_VERBOSE(u.Rows() == GetReducedDofsSize(dofInfo), "Invalid u size.");
+  MOCHI_ASSERT_VERBOSE(outJacobian.Cols() == GetReducedDofsSize(dofInfo), "Invalid Jacobian size.");
+  for (int joint = 0; joint < isize(jointTypes); ++joint) {
+    if (jointTypes[joint] != ArticulatedJointType::Free &&
+        jointTypes[joint] != ArticulatedJointType::Spherical) {
+      continue;
+    }
+
+    int const dofOffset = dofInfo[joint].GetRotOffset();
+    InverseTransportInputOfLieJacobian(
+        Load<RigidSize::kDRot, Vec4r>(u.data() + dofOffset),
+        outJacobian.MiddleCols<RigidSize::kDRot>(dofOffset, RigidSize::kDRot));
+  }
+}
+
 void TransportOutputOfLieJacobian(
     Span<ArticulatedJointType const> jointTypes,
     Span<ArticulatedDofInfo const> dofInfo,

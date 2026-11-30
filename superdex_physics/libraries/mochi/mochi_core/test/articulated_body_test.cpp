@@ -20,8 +20,11 @@
 #include <mochi_core/test/linear_algebra_test_helpers.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/constants.h>
+#include <mochi_core/utils/rand_utils.h>
 
 #include <algorithm>
+#include <array>
+#include <cstring>
 #include <iterator>
 #include <numeric>
 #include <vector>
@@ -1641,6 +1644,115 @@ TEST(ArticulatedBody, CreateRestTransforms) {
     TransformRT const jointFromChildLink1{q, jointOffset};
     for (TransformRT const& jointTx : jointPoses) {
       expectMatchesOracle(com0, com1, parentLinkFromJoint1, jointFromChildLink1, jointTx);
+    }
+  }
+}
+
+namespace {
+real constexpr kTransportTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-12_r : 2e-6_r;
+std::array<real, 6> const kTransportAngles{0_r, 1e-8_r, 1e-2_r, 0.3_r, 1.2_r, real(kPI) - 1e-3_r};
+std::array<DynamicArray<ArticulatedJointType>, 4> const kTransportLayouts{
+    {{ArticulatedJointType::Free},
+     {ArticulatedJointType::Spherical},
+     {ArticulatedJointType::Free,
+      ArticulatedJointType::Revolute,
+      ArticulatedJointType::Spherical,
+      ArticulatedJointType::Prismatic,
+      ArticulatedJointType::Spherical},
+     {ArticulatedJointType::Revolute, ArticulatedJointType::Prismatic}}};
+
+ColumnVector<real> MakeTransportDofs(
+    Span<ArticulatedJointType const> joints,
+    Span<ArticulatedDofInfo const> dofInfo,
+    real angle) {
+  ColumnVector<real> u(GetReducedDofsSize(dofInfo));
+  u.SetConstant(0.7_r);
+  Real3 const axis{0.36_r, -0.48_r, 0.8_r};
+  for (int joint = 0; joint < isize(joints); ++joint) {
+    if (joints[joint] == ArticulatedJointType::Free ||
+        joints[joint] == ArticulatedJointType::Spherical) {
+      int const offset = dofInfo[joint].GetRotOffset();
+      for (int k = 0; k < 3; ++k) {
+        u[offset + k] = (joint % 2 ? -1_r : 1_r) * angle * axis[(k + joint) % 3];
+      }
+    }
+  }
+  return u;
+}
+} // namespace
+
+TEST(ArticulatedBody, InverseTransportInputProductIdentity) {
+  for (int layout = 0; layout < isize(kTransportLayouts); ++layout) {
+    SCOPED_TRACE(layout);
+    auto const& joints = kTransportLayouts[layout];
+    auto const dofInfo = SetupJointDofs(joints);
+    int const n = GetReducedDofsSize(dofInfo);
+    DynamicArray<bool> isRotation(n, false);
+    for (int joint = 0; joint < isize(joints); ++joint) {
+      if (joints[joint] == ArticulatedJointType::Free ||
+          joints[joint] == ArticulatedJointType::Spherical) {
+        int const offset = dofInfo[joint].GetRotOffset();
+        for (int k = 0; k < 3; ++k) {
+          isRotation[offset + k] = true;
+        }
+      }
+    }
+    for (real const angle : kTransportAngles) {
+      SCOPED_TRACE(angle);
+      auto const u = MakeTransportDofs(joints, dofInfo, angle);
+      for (int rows : {1, 5}) {
+        SCOPED_TRACE(rows);
+        RowMatrix<real> jacobian(rows, n);
+        jacobian.SetRandom(44, -1_r, 1_r);
+        auto const original = jacobian.Duplicate();
+        for (bool const inverseFirst : {false, true}) {
+          jacobian = original;
+          auto apply = [&](bool inverse) {
+            if (inverse) {
+              InverseTransportInputOfLieJacobian(joints, dofInfo, AsConstView(u), AsView(jacobian));
+            } else {
+              TransportInputOfLieJacobian(joints, dofInfo, AsConstView(u), AsView(jacobian));
+            }
+          };
+          apply(inverseFirst);
+          for (int row = 0; row < rows; ++row) {
+            for (int col = 0; col < n; ++col) {
+              if (!isRotation[col]) {
+                real const a = original(row, col);
+                real const b = jacobian(row, col);
+                EXPECT_EQ(std::memcmp(&a, &b, sizeof(real)), 0);
+              }
+            }
+          }
+          apply(!inverseFirst);
+          EXPECT_NEAR(
+              Matrix<real>(jacobian - original).Norm(), 0_r, kTransportTol * original.Norm());
+        }
+      }
+    }
+  }
+}
+
+TEST(ArticulatedBody, InverseTransportInputDuality) {
+  auto rng = RandomGenerator(45);
+  for (int layout = 0; layout < isize(kTransportLayouts); ++layout) {
+    SCOPED_TRACE(layout);
+    auto const& joints = kTransportLayouts[layout];
+    auto const dofInfo = SetupJointDofs(joints);
+    int const n = GetReducedDofsSize(dofInfo);
+    for (real const angle : kTransportAngles) {
+      SCOPED_TRACE(angle);
+      auto const u = MakeTransportDofs(joints, dofInfo, angle);
+      ColumnVector<real> g(n), v(n);
+      SetRandom(rng, -1_r, 1_r, g.GetSpan());
+      SetRandom(rng, -1_r, 1_r, v.GetSpan());
+      auto transportedV = v.Duplicate();
+      auto transportedG = g.Duplicate();
+      TransportOutputOfLieJacobian(
+          joints, dofInfo, AsConstView(u), RowMatrixView<real>(transportedV.data(), n, 1));
+      InverseTransportInputOfLieJacobian(
+          joints, dofInfo, AsConstView(u), AsView(transportedG).Transpose());
+      EXPECT_NEAR(g.Dot(transportedV), transportedG.Dot(v), kTransportTol * g.Norm() * v.Norm());
     }
   }
 }

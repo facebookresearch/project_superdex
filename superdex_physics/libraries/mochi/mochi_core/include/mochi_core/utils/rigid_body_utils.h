@@ -583,6 +583,27 @@ inline void TransportInputOfLieJacobian(
   outJacobian = aux;
 }
 
+// Given a Jacobian dx/drvec, with rvec a full rotation vector, this function computes the
+// Lie Jacobian dx/drot. This inverts TransportInputOfLieJacobian.
+template <int kRowsAtCompileTime, krylov::Direction kMajorDirection, int kLeadingDim>
+inline void InverseTransportInputOfLieJacobian(
+    Vec4r const& rvec,
+    Matrix<
+        real,
+        kRowsAtCompileTime,
+        RigidSize::kDRot,
+        kMajorDirection,
+        krylov::Ownership::View,
+        kLeadingDim> outJacobian) {
+  VMatrix3x3r transport = DRotVectorDRotIncrement(rvec);
+  MOCHI_FILO_STACK_ALLOCATOR(
+      allocator, RigidSize::kDRot * 100 * sizeof(real)); // Stack memory for 100 rows
+  Matrix<real, kRowsAtCompileTime, RigidSize::kDRot> aux(
+      outJacobian.Rows(), RigidSize::kDRot, &allocator);
+  aux = outJacobian * AsMatrixView(transport);
+  outJacobian = aux;
+}
+
 // Given a Lie Jacobian dx/dq, with q = (trans, rot) a rigid state, this function computes the
 // Jacobian dx/du, with u expressing the rotation rot as a full rotation vector rvec.
 template <int kRowsAtCompileTime, krylov::Direction kMajorDirection, int kLeadingDim>
@@ -597,6 +618,24 @@ inline void TransportInputOfLieJacobian(
         kLeadingDim> outJacobian) {
   // We only need to transport the rotation Jacobian
   TransportInputOfLieJacobian(
+      Load<RigidSize::kDRot, Vec4r>(u.data() + RigidSize::kDTrans),
+      outJacobian.template RightCols<RigidSize::kDRot>(RigidSize::kDRot));
+}
+
+// Given a Jacobian dx/du, with u expressing a rigid state's rotation as a full rotation vector,
+// this function computes the Lie Jacobian dx/dq. This inverts TransportInputOfLieJacobian,
+// transporting only the rotation columns.
+template <int kRowsAtCompileTime, krylov::Direction kMajorDirection, int kLeadingDim>
+inline void InverseTransportInputOfLieJacobian(
+    ColumnVectorView<real const, RigidSize::kDAll> u,
+    Matrix<
+        real,
+        kRowsAtCompileTime,
+        RigidSize::kDAll,
+        kMajorDirection,
+        krylov::Ownership::View,
+        kLeadingDim> outJacobian) {
+  InverseTransportInputOfLieJacobian(
       Load<RigidSize::kDRot, Vec4r>(u.data() + RigidSize::kDTrans),
       outJacobian.template RightCols<RigidSize::kDRot>(RigidSize::kDRot));
 }

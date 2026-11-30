@@ -146,8 +146,9 @@ static void Compare(MatrixView<real const> a, MatrixView<real const> b, real tol
 }
 
 namespace {
-std::array<std::vector<ArticulatedJointType>, 6> const kBodies = {
+std::array<std::vector<ArticulatedJointType>, 7> const kBodies = {
     {{ArticulatedJointType::Spherical},
+     {ArticulatedJointType::Free},
      {ArticulatedJointType::Free, ArticulatedJointType::Revolute},
      {ArticulatedJointType::Revolute, ArticulatedJointType::Spherical},
      {ArticulatedJointType::Free, ArticulatedJointType::Spherical, ArticulatedJointType::Revolute},
@@ -196,20 +197,33 @@ class ConvertArticulatedGradientTest : public test::MochiSceneTestBase {
     return _scene->CreateArticulatedActor(params, test::ExpectOK{});
   }
 
-  void TestConvertGradient(Span<ArticulatedJointType const> joints) {
-    // Get joint infos from the actor
+  void TestConvertGradient(Span<ArticulatedJointType const> joints, real angle) {
+    SCOPED_TRACE(angle);
     Actor* actor = CreateActor(joints);
-    auto const numDofs = actor->GetNumDofs();
+    int const numDofs = actor->GetNumDofs();
+    auto const* jointData =
+        GetRegistry().get<CArticulatedBodyShape const>(GetEntity(actor)).shape->GetJointsData();
 
-    // Generate a pseudo-random pose
     auto rng = RandomGenerator(42);
     std::vector<real> pose(numDofs);
+    std::vector<real> weights(numDofs);
     SetRandom(rng, -0.5_r, 0.5_r, MakeSpan(pose));
+    SetRandom(rng, -1_r, 1_r, MakeSpan(weights));
+    for (int joint = 0; joint < isize(joints); ++joint) {
+      if (joints[joint] == ArticulatedJointType::Free ||
+          joints[joint] == ArticulatedJointType::Spherical) {
+        int const offset = jointData->dofInfo[joint].GetRotOffset();
+        Real3 const axis = Normalize(Real3{pose[offset], pose[offset + 1], pose[offset + 2]});
+        for (int k = 0; k < RigidSize::kDRot; ++k) {
+          pose[offset + k] = angle * axis[k];
+        }
+      }
+    }
 
-    real constexpr kEps = 1e-3_r;
+    real constexpr kEps = MOCHI_USE_DOUBLE_PRECISION ? 1e-5_r : 1e-3_r;
+    real constexpr kTol = MOCHI_USE_DOUBLE_PRECISION ? 2e-8_r : 2e-4_r;
     real constexpr kOneOverTwoEps = 0.5_r / kEps;
 
-    // Compute gradients using finite differences
     ColumnVector<real> gradRegularFD(numDofs);
     ColumnVector<real> gradLieFD(numDofs);
     std::vector<real> poseNew(numDofs);
@@ -217,24 +231,20 @@ class ConvertArticulatedGradientTest : public test::MochiSceneTestBase {
     for (int i = 0; i < numDofs; ++i) {
       auto evalMerit = [&](real eps, bool useLieFD) {
         if (useLieFD) {
-          // Perturb pose in Lie manner
           delta[i] = eps;
           actor->AddArticulatedDeltaToPose(pose, delta, poseNew, test::ExpectOK{});
           delta[i] = 0_r;
         } else {
-          // Perturb the pose directly
           poseNew = pose;
           poseNew[i] += eps;
         }
-        // Merit function: L2 norm of pose
-        return AsConstView(poseNew).NormSqr();
+        return AsConstView(weights).Dot(AsConstView(poseNew));
       };
 
       gradRegularFD(i) = (evalMerit(kEps, false) - evalMerit(-kEps, false)) * kOneOverTwoEps;
       gradLieFD(i) = (evalMerit(kEps, true) - evalMerit(-kEps, true)) * kOneOverTwoEps;
     }
 
-    // Transport the Lie gradients
     ColumnVector<real> gradLieFDTransported = gradLieFD.Duplicate();
     diffsim::ConvertArticulatedGradientLieToRotationVector(
         actor, pose, MakeSpan(gradLieFDTransported), test::ExpectOK{});
@@ -242,9 +252,8 @@ class ConvertArticulatedGradientTest : public test::MochiSceneTestBase {
     diffsim::ConvertArticulatedGradientRotationVectorToLie(
         actor, pose, MakeSpan(gradRegularFDTransported), test::ExpectOK{});
 
-    // Compare the gradients
-    Compare(gradRegularFD, gradLieFDTransported, 2e-4_r);
-    Compare(gradLieFD, gradRegularFDTransported, 2e-4_r);
+    Compare(gradRegularFD, gradLieFDTransported, kTol);
+    Compare(gradLieFD, gradRegularFDTransported, kTol);
   }
 };
 
@@ -257,7 +266,10 @@ class ConvertArticulatedGradientTest : public test::MochiSceneTestBase {
 // (a) Gradient computed using Lie finite differences on pose
 // (b) Gradient computed using regular finite differences and then transported
 TEST_F(ConvertArticulatedGradientTest, ConvertArticulatedGradient) {
-  for (auto const& body : kBodies) {
-    TestConvertGradient(body);
+  for (int body = 0; body < isize(kBodies); ++body) {
+    SCOPED_TRACE(body);
+    for (real const angle : {1e-4_r, 0.3_r, 1.2_r}) {
+      TestConvertGradient(kBodies[body], angle);
+    }
   }
 }

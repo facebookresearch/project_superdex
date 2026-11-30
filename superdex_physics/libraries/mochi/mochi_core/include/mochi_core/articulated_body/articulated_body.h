@@ -313,6 +313,14 @@ void TransportInputOfLieJacobian(
     ColumnVectorView<real const> u,
     RowMatrixView<real> outJacobian);
 
+// Given a Jacobian dx/du, with u expressing an articulated pose's 3D rotations as full rotation
+// vectors, this function computes the Lie Jacobian dx/dq. This inverts TransportInputOfLieJacobian.
+void InverseTransportInputOfLieJacobian(
+    Span<ArticulatedJointType const> jointTypes,
+    Span<ArticulatedDofInfo const> dofInfo,
+    ColumnVectorView<real const> u,
+    RowMatrixView<real> outJacobian);
+
 // Given a Lie Jacobian dq/dx, with q an articulated pose, this function computes the Jacobian
 // du/dx, with u expressing 3D rotations as full rotation vectors.
 void TransportOutputOfLieJacobian(
