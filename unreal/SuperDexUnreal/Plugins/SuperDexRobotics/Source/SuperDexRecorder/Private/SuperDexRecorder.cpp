@@ -69,8 +69,22 @@ bool ASuperDexRecorder::StartRecording() {
   // Both record the game-instance scene: the recorder doesn't set Config.Scene.
   Config.SceneArchivePath =
       bExportLiveScene ? GetOrExportLiveSceneArchive() : SceneArchive.FilePath;
+  const bool bFallBackToSceneArchive =
+      bExportLiveScene && Config.SceneArchivePath.IsEmpty() && !SceneArchive.FilePath.IsEmpty();
+  if (bFallBackToSceneArchive) {
+    UE_LOG(
+        LogSuperDexRecorder,
+        Warning,
+        TEXT("%s records with SceneArchive %s instead: it may not match the live scene."),
+        *GetActorNameOrLabel(),
+        *SceneArchive.FilePath);
+    Config.SceneArchivePath = SceneArchive.FilePath;
+  }
   Config.bRequireSceneArchive = bRequireSceneArchive;
   Config.Properties = Properties;
+  if (bFallBackToSceneArchive) {
+    Config.Properties.Add(TEXT("unreal.scene_archive_fallback"), TEXT("true"));
+  }
   Config.Properties.FindOrAdd(TEXT("source"), FString{TEXT("unreal.superdex_recorder")});
   Config.Properties.FindOrAdd(TEXT("unreal.project"), FString{FApp::GetProjectName()});
   if (const UWorld* const World = GetWorld()) {
@@ -229,14 +243,6 @@ FString ASuperDexRecorder::GetOrExportLiveSceneArchive() {
     return LiveSceneArchivePath;
   }
   LiveSceneArchivePath.Reset();
-  if (!SceneArchive.FilePath.IsEmpty()) {
-    UE_LOG(
-        LogSuperDexRecorder,
-        Warning,
-        TEXT("%s ignores SceneArchive %s: it exports the live scene."),
-        *GetActorNameOrLabel(),
-        *SceneArchive.FilePath);
-  }
 
   // A new name per export, so a later export never replaces the archive that recorded episodes
   // reference by hash.
@@ -266,6 +272,14 @@ FString ASuperDexRecorder::GetOrExportLiveSceneArchive() {
       TEXT("%s exported the live scene to %s"),
       *GetActorNameOrLabel(),
       *LiveSceneArchivePath);
+  if (!SceneArchive.FilePath.IsEmpty()) {
+    UE_LOG(
+        LogSuperDexRecorder,
+        Warning,
+        TEXT("%s ignores SceneArchive %s: it records the live scene's archive."),
+        *GetActorNameOrLabel(),
+        *SceneArchive.FilePath);
+  }
   return LiveSceneArchivePath;
 }
 

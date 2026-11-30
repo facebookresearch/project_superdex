@@ -73,7 +73,10 @@ simulation pauses while it exports. Later episodes reuse that archive; call
 `ExportLiveSceneAtNextEpisode` after adding or removing physics actors or bots. The editor's "Export
 SuperDex Bot Scene Archive (Live Scene)" menu entry exports the same way. Only editor builds (PIE
 included) can export: bots are exported from their source files, whose paths are editor-only data.
-Packaged builds record without a scene archive (or refuse to record with `bRequireSceneArchive`).
+When the export fails, as in a packaged build, the recorder references `SceneArchive` instead, logs a
+warning and stores `unreal.scene_archive_fallback = true` with the episode, since that archive may
+not match the live scene. Without `SceneArchive` it records without a scene archive (or refuses to
+record with `bRequireSceneArchive`).
 
 The physics recorder already records every Mochi body, and the robotics recorder every SuperDex bot.
 For anything else, add source components to the recorder (or to an actor in `SourceActors`):

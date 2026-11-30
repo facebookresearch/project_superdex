@@ -61,8 +61,8 @@ class SUPERDEXRECORDER_API ASuperDexRecorder : public AActor {
   FDirectoryPath OutputDirectory;
 
   /**
-   * The scene archive the episode references, so the scene can be rebuilt offline. Ignored with
-   * bExportLiveScene.
+   * The scene archive the episode references, so the scene can be rebuilt offline. With
+   * bExportLiveScene, used only when the live export fails.
    */
   UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SuperDex Robotics|Recording")
   FFilePath SceneArchive;
@@ -72,7 +72,9 @@ class SUPERDEXRECORDER_API ASuperDexRecorder : public AActor {
    * OutputDirectory's "scenes" folder, and reference it instead of SceneArchive. Later episodes
    * reuse it; call ExportLiveSceneAtNextEpisode after adding or removing physics actors or bots.
    * The simulation pauses while it exports. Only editor builds (PIE included) with bot-scene
-   * support can export; packaged builds record without a scene archive.
+   * support can export. When the export fails, e.g. in a packaged build, the episode references
+   * SceneArchive instead and stores the property unreal.scene_archive_fallback = true, since that
+   * archive may not match the live scene; without SceneArchive it records without an archive.
    */
   UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SuperDex Robotics|Recording")
   bool bExportLiveScene = false;
