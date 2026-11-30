@@ -32,23 +32,37 @@ using namespace mochi;
 using namespace superdex::robotics;
 using namespace mochi::test;
 
-// Parameterized so each bot is a separate test case — loading shapes from disk is expensive,
-// and this allows the test runner to shard bots across processes for parallel execution.
-class LoadAllBotsTest : public ::testing::TestWithParam<std::filesystem::path> {};
+// Sharded across 8 buckets so TPX runs the 146+ bot loads in parallel without spawning one
+// process per bot file.
+class LoadAllBotsShardTest : public ::testing::TestWithParam<int> {};
 
-TEST_P(LoadAllBotsTest, LoadAndAddToScene) {
+TEST_P(LoadAllBotsShardTest, LoadAndAddToScene) {
+  constexpr int kNumShards = 8;
+  int const shard = GetParam();
+  auto const botFiles = FindAllBotFiles();
+  ASSERT_FALSE(botFiles.empty());
+
   Context* context = CreateContext(0);
   ASSERT_NE(context, nullptr);
+  MOCHI_DEFER(DestroyContext(context));
   Scene* scene = context->CreateScene("LoadAllBotsTest");
   ASSERT_NE(scene, nullptr);
   RoboticsContext* botsContext = CreateRoboticsContext();
   ASSERT_NE(botsContext, nullptr);
+  MOCHI_DEFER(DestroyRoboticsContext(botsContext));
 
-  BotPrefab botPrefab = LoadBotPrefabFromFile(GetParam().string(), ExpectOK{});
-  if (!botPrefab.links.empty()) {
-    // Many bots lack pre-computed SDFs. Computing them here would take so long that tests would
-    // time out on CI. Therefore, we disable all colliders to prevent SDF generation. That is OK
-    // because SDF generation is thoroughly tested elsewhere.
+  bool const warningsWereEnabled = IsLogChannelEnabled(LogChannel::Warning);
+  MOCHI_DEFER(EnableLogChannel(LogChannel::Warning, warningsWereEnabled));
+
+  for (size_t i = static_cast<size_t>(shard); i < botFiles.size(); i += kNumShards) {
+    auto const& botPath = botFiles[i];
+    SCOPED_TRACE(botPath.string());
+    BotPrefab botPrefab = LoadBotPrefabFromFile(botPath.string(), ExpectOK{});
+    if (botPrefab.links.empty()) {
+      continue;
+    }
+    // Many bots lack pre-computed SDFs. Disable colliders so this checks loading and scene
+    // instantiation without triggering slow SDF generation.
     for (auto& link : botPrefab.links) {
       link.colliderType = ColliderType::None;
     }
@@ -56,9 +70,7 @@ TEST_P(LoadAllBotsTest, LoadAndAddToScene) {
     /* A bot may declare a sensor or actuator type this build does not have -- some are
      * internal-only and stripped from the open-source export, and some (e.g. custom example
      * components) are registered only by an example script -- while the bots naming them still
-     * ship. Creation skips such a component and warns, and the bot itself must still load, which is
-     * what this asserts. Detected by asking the context what it has rather than by naming a type,
-     * so no shipped test source has to know which components a given build includes. */
+     * ship. Creation skips such a component and warns, and the bot itself must still load. */
     bool expectSkipWarnings = false;
     for (auto const& link : botPrefab.links) {
       for (auto const& sensor : link.sensors) {
@@ -74,11 +86,7 @@ TEST_P(LoadAllBotsTest, LoadAndAddToScene) {
         }
       }
     }
-    bool const warningsWereEnabled = IsLogChannelEnabled(LogChannel::Warning);
-    if (expectSkipWarnings) {
-      EnableLogChannel(LogChannel::Warning, false);
-    }
-    MOCHI_DEFER(EnableLogChannel(LogChannel::Warning, warningsWereEnabled));
+    EnableLogChannel(LogChannel::Warning, expectSkipWarnings ? false : warningsWereEnabled);
 
     Bot* bot = CreateBot(scene, botPrefab, botsContext, ExpectOK{});
     EXPECT_NE(bot, nullptr);
@@ -87,14 +95,9 @@ TEST_P(LoadAllBotsTest, LoadAndAddToScene) {
       DestroyBot(scene, bot);
     }
   }
-
-  DestroyRoboticsContext(botsContext);
-  DestroyContext(context);
 }
 
-TEST(LoadAllBotsTest, BotFilesExist) {
-  ASSERT_FALSE(FindAllBotFiles().empty());
-}
+INSTANTIATE_TEST_SUITE_P(AllBots, LoadAllBotsShardTest, ::testing::Range(0, 8));
 
 // A bot prefab may declare inline sensors on a link (BotLinkPrefab::sensors / BotSensorPrefab).
 // The BotSensorPrefab `name` field was added after some assets were authored, so older assets
@@ -194,24 +197,3 @@ TEST(LoadBotWithSensorTest, ModBotInlineJointTypeLegacyDefaulted) {
   EXPECT_EQ(
       std::get<AttachBot>(modBot.modifications[1]).joint.type, ArticulatedJointType::Revolute);
 }
-
-INSTANTIATE_TEST_SUITE_P(
-    AllBots,
-    LoadAllBotsTest,
-    ::testing::ValuesIn(FindAllBotFiles()),
-    [](::testing::TestParamInfo<std::filesystem::path> const& info) {
-      // Use the bots-root-relative path (not just the stem) so bots that share a file name in
-      // different directories (e.g. skindulum/skindulum and skindulum/old/skindulum) get unique,
-      // non-colliding test names. Mirrors ArchiveBotTest's generator.
-      auto const& path = info.param;
-      auto const botsRoot = FindBotsRoot(path);
-      std::string name = botsRoot.has_value()
-          ? std::filesystem::relative(path, botsRoot.value()).replace_extension().string()
-          : path.stem().string();
-      for (char& c : name) {
-        if (!std::isalnum(static_cast<unsigned char>(c))) {
-          c = '_';
-        }
-      }
-      return name;
-    });

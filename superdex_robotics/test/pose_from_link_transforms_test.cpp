@@ -66,48 +66,34 @@ DynamicArray<real> RandomPose(BotPrefab const& bot, std::mt19937& rng) {
   return pose;
 }
 
-class PoseFromLinkTransformsTest : public ::testing::TestWithParam<std::filesystem::path> {};
+/* @brief ComputePoseFromLinkTransforms inverts ComputeLinkTransformsFromPose in both spaces for
+ * every bot asset in the repository. */
+TEST(PoseFromLinkTransforms, AllBotsRoundTripComputeLinkTransformsFromPose) {
+  auto const botFiles = FindAllBotFiles();
+  ASSERT_FALSE(botFiles.empty());
+  for (auto const& botPath : botFiles) {
+    SCOPED_TRACE(botPath.string());
+    BotPrefab const bot = LoadBotPrefabFromFile(botPath.string(), ExpectOK{});
+    if (bot.links.empty()) {
+      continue;
+    }
+    std::mt19937 rng(7);
+    DynamicArray<real> const pose = RandomPose(bot, rng);
+    ASSERT_EQ(isize(pose), bot._numDofs);
 
-/* @brief ComputePoseFromLinkTransforms inverts ComputeLinkTransformsFromPose in both spaces. */
-TEST_P(PoseFromLinkTransformsTest, RoundTripsComputeLinkTransformsFromPose) {
-  BotPrefab const bot = LoadBotPrefabFromFile(GetParam().string(), ExpectOK{});
-  if (bot.links.empty()) {
-    GTEST_SKIP() << "no links";
-  }
-  std::mt19937 rng(7);
-  DynamicArray<real> const pose = RandomPose(bot, rng);
-  ASSERT_EQ(isize(pose), bot._numDofs);
-
-  for (LinkTransformSpace const space :
-       {LinkTransformSpace::ParentFromLink, LinkTransformSpace::RootFromParent}) {
-    DynamicArray<TransformRT> transforms;
-    ComputeLinkTransformsFromPose(bot, MakeConstSpan(pose), transforms, space, ExpectOK{});
-    DynamicArray<real> recovered;
-    ComputePoseFromLinkTransforms(bot, MakeConstSpan(transforms), recovered, space, ExpectOK{});
-    ASSERT_EQ(isize(recovered), isize(pose));
-    for (int i = 0; i < isize(pose); ++i) {
-      EXPECT_NEAR(recovered[i], pose[i], kTolerance) << "DOF " << i;
+    for (LinkTransformSpace const space :
+         {LinkTransformSpace::ParentFromLink, LinkTransformSpace::RootFromParent}) {
+      DynamicArray<TransformRT> transforms;
+      ComputeLinkTransformsFromPose(bot, MakeConstSpan(pose), transforms, space, ExpectOK{});
+      DynamicArray<real> recovered;
+      ComputePoseFromLinkTransforms(bot, MakeConstSpan(transforms), recovered, space, ExpectOK{});
+      ASSERT_EQ(isize(recovered), isize(pose));
+      for (int i = 0; i < isize(pose); ++i) {
+        EXPECT_NEAR(recovered[i], pose[i], kTolerance) << "DOF " << i;
+      }
     }
   }
 }
-
-INSTANTIATE_TEST_SUITE_P(
-    AllBots,
-    PoseFromLinkTransformsTest,
-    ::testing::ValuesIn(FindAllBotFiles()),
-    [](::testing::TestParamInfo<std::filesystem::path> const& info) {
-      auto const& path = info.param;
-      auto const botsRoot = FindBotsRoot(path);
-      std::string name = botsRoot.has_value()
-          ? std::filesystem::relative(path, botsRoot.value()).replace_extension().string()
-          : path.stem().string();
-      for (char& c : name) {
-        if (!std::isalnum(static_cast<unsigned char>(c))) {
-          c = '_';
-        }
-      }
-      return name;
-    });
 
 /* @brief The OpenXR right hand (Free root; Hard, Revolute and Spherical joints) with rest frames
  * that rotate and translate on both sides of every joint, its first revolute joint made prismatic

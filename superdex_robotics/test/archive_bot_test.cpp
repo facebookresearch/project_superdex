@@ -34,67 +34,46 @@ using namespace mochi;
 using namespace superdex::robotics;
 using namespace mochi::test;
 
-// Parameterized so each bot combo is a separate test case — archiving touches disk
-// and this allows the test runner to shard work across processes for parallel execution.
-class ArchiveBotTest : public ::testing::TestWithParam<std::filesystem::path> {};
-
-TEST_P(ArchiveBotTest, ArchiveAndLoadRoundTrip) {
-  auto const& botPath = GetParam();
-
-  // Load the original bot to establish the expected link count for round-trip comparison.
-  auto originalPrefab = LoadBotPrefabFromFile(botPath.string(), ExpectOK{});
-  ASSERT_FALSE(originalPrefab.links.empty());
-
-  // Set up a unique temp directory for this bot. Include the precision suffix so the
-  // single- and double-precision test binaries do not collide on the same path.
+// Representative public bots covering simple chains, multi-link arms, skinned hands, inline
+// sensors, and mod-bot arm+hand combos. Archiving all 146 bots in assets/ zipped gigabytes of
+// redundant internal combos on every run without adding format coverage beyond these shapes and the
+// multi-root/symlink/sensor tests below.
+TEST(ArchiveBotTest, RepresentativeBotsArchiveAndLoadRoundTrip) {
   constexpr std::string_view kPrecision = std::is_same_v<real, double> ? "double" : "float";
-  std::string stem = botPath.stem().string();
-  auto const label = "archive_bot_test_" + std::string(kPrecision) + "_" + stem;
-  auto const tempDir = mochi::CreateTempDirectory(label, ExpectOK{});
-  auto const archiveFile = tempDir.Path() / (stem + ".superdex_bot_archive");
-
-  /* Some shipped bots declare a sensor whose params file this build does not have -- the internal
-   * sensors' params are stripped from the open-source export while the bots that declare them are
-   * kept. Archiving and hashing warn about each such reference and carry on, so the warning is
-   * expected here rather than a fault. */
   auto const suppressWarning = SuppressLogWarning();
+  std::filesystem::path const assetsDir(GetAssetsDir());
+  for (char const* relPath : {
+           "bots/fun/example_bot_2dof/example_bot_2dof.superdex_bot",
+           "bots/arms/fr3/fr3.superdex_bot",
+           "bots/hands/openxr/right/openxr_hand_lowpoly_right.superdex_bot",
+           "bots/sensors/dg5f_seed/dg5f_seed.superdex_bot",
+           "bots/arm_hand_combos/fr3_dg5f_long/right/fr3_dg5f_long_right.superdex_bot",
+       }) {
+    std::filesystem::path const botPath = assetsDir / relPath;
+    SCOPED_TRACE(botPath.string());
+    ASSERT_TRUE(std::filesystem::is_regular_file(botPath));
 
-  // Archive the bot. ArchiveBot creates the destination's parent directory itself.
-  ArchiveParams params;
-  params.src = botPath.string();
-  params.dst = archiveFile.string();
-  ArchiveBot(params, ExpectOK{});
+    auto originalPrefab = LoadBotPrefabFromFile(botPath.string(), ExpectOK{});
+    ASSERT_FALSE(originalPrefab.links.empty());
 
-  // The destination must be a single regular file (zip-format) with the .superdex_bot_archive
-  // extension, not a directory.
-  ASSERT_TRUE(std::filesystem::is_regular_file(archiveFile));
+    std::string const stem = botPath.stem().string();
+    auto const label = "archive_bot_test_" + std::string(kPrecision) + "_" + stem;
+    auto const tempDir = mochi::CreateTempDirectory(label, ExpectOK{});
+    auto const archiveFile = tempDir.Path() / (stem + ".superdex_bot_archive");
 
-  auto extractedDir = ExtractBotArchiveToCache(archiveFile.string(), ExpectOK{});
-  auto targetPath = GetExtractedBotArchiveTarget(extractedDir, ExpectOK{});
-  auto loadedPrefab = LoadBotPrefabFromFile(archiveFile.string(), ExpectOK{});
+    ArchiveParams params;
+    params.src = botPath.string();
+    params.dst = archiveFile.string();
+    ArchiveBot(params, ExpectOK{});
+    ASSERT_TRUE(std::filesystem::is_regular_file(archiveFile));
 
-  auto originalHash = HashBotFile(botPath.string(), ExpectOK{});
-  auto loadedHash = HashBotFile(targetPath, ExpectOK{});
-  EXPECT_EQ(originalHash, loadedHash);
+    auto const extractedDir = ExtractBotArchiveToCache(archiveFile.string(), ExpectOK{});
+    auto const targetPath = GetExtractedBotArchiveTarget(extractedDir, ExpectOK{});
+    (void)LoadBotPrefabFromFile(archiveFile.string(), ExpectOK{});
+
+    EXPECT_EQ(HashBotFile(botPath.string(), ExpectOK{}), HashBotFile(targetPath, ExpectOK{}));
+  }
 }
-
-INSTANTIATE_TEST_SUITE_P(
-    AllBots,
-    ArchiveBotTest,
-    ::testing::ValuesIn(FindAllBotFiles()),
-    [](::testing::TestParamInfo<std::filesystem::path> const& info) {
-      auto const& path = info.param;
-      auto const botsRoot = FindBotsRoot(path);
-      std::string name = botsRoot.has_value()
-          ? std::filesystem::relative(path, botsRoot.value()).replace_extension().string()
-          : path.stem().string();
-      for (char& c : name) {
-        if (!std::isalnum(static_cast<unsigned char>(c))) {
-          c = '_';
-        }
-      }
-      return name;
-    });
 
 // Regression test: a stale/incomplete extraction occupying the content-addressed
 // cache directory (missing its metadata file) must not dead-lock extraction.
