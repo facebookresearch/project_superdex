@@ -27,6 +27,7 @@
 #include <mochi_core/utils/debug.h>
 #include <mochi_core/utils/dskinning.h>
 #include <mochi_core/utils/dtransform.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/lie.h>
 #include <mochi_core/utils/nd_array.h>
 #include <mochi_core/utils/overload_visitor.h>
@@ -41,7 +42,6 @@
 #include <type_traits>
 #include <utility>
 #include <variant>
-#include <vector>
 
 /**************************************************************************************************
  * All the classes in this file are used for the computation of contact Jacobians dy/dq, where y are
@@ -68,10 +68,10 @@ class DMapImpl {
     // otherwise it points to the indices of the output 'indsY'.
     Span<int const> indsX;
     // Vector to store input indices. Filled only if remapping is necessary.
-    std::vector<int> indsXData;
+    DynamicArray<int> indsXData;
     // Map from output indices to input indices. Filled only if remapping is necessary. Each DMap
     // must know how to utilize this map.
-    std::vector<int> map;
+    DynamicArray<int> map;
   };
 
   virtual ~DMapImpl() = default;
@@ -400,11 +400,14 @@ class DMapQuad final : public DMapImpl {
     MOCHI_ASSERT_VERBOSE(outRemap.map.empty() && outRemap.indsXData.empty());
 
     // Compute all input indices, with repetition.
-    outRemap.indsXData.reserve(indsY.size() * ElementT::kNumNodes);
+    outRemap.indsXData.resize_noinit(indsY.size() * ElementT::kNumNodes);
+    Span<int> const indsX = MakeSpan(outRemap.indsXData);
     int maxIndX = -1;
+    int k = 0;
     for (int indY : indsY) {
-      for (int indX : GetNodeInfo(_femElements, indY)) {
-        outRemap.indsXData.push_back(indX);
+      NdArray<int, ElementT::kNumNodes> const nodes = GetNodeInfo(_femElements, indY);
+      for (int indX : nodes) {
+        indsX[k++] = indX;
         maxIndX = Max(maxIndX, indX);
       }
     }
@@ -412,17 +415,17 @@ class DMapQuad final : public DMapImpl {
     // Remove duplicate input indices and compute the map.
     MOCHI_FILO_STACK_ALLOCATOR(allocator, 8192 * sizeof(int)); // Up to 8192 boundary nodes
     DynamicArray<int> mapHelper(maxIndX + 1, -1, &allocator);
-    outRemap.map.reserve(outRemap.indsXData.size());
+    outRemap.map.resize_noinit(indsX.size());
+    Span<int> const map = MakeSpan(outRemap.map);
     int numUniqueIndsX = 0;
-    for (int indX : outRemap.indsXData) {
+    for (int i = 0; i < isize(indsX); ++i) {
+      int const indX = indsX[i];
       if (mapHelper[indX] == -1) {
         mapHelper[indX] = numUniqueIndsX;
-        outRemap.map.push_back(numUniqueIndsX);
-        outRemap.indsXData[numUniqueIndsX] = indX;
-        numUniqueIndsX++;
-      } else {
-        outRemap.map.push_back(mapHelper[indX]);
+        indsX[numUniqueIndsX] = indX;
+        ++numUniqueIndsX;
       }
+      map[i] = mapHelper[indX];
     }
     outRemap.indsXData.resize(numUniqueIndsX);
     outRemap.indsX = MakeConstSpan(outRemap.indsXData);
@@ -746,20 +749,23 @@ class DMapBlending final : public DMapImpl {
   void RemapIndices(Span<int const> indsY, Remapping& outRemap) const override {
     MOCHI_ASSERT_VERBOSE(outRemap.map.empty() && outRemap.indsXData.empty());
 
-    // Reserve output indices
-    outRemap.map.reserve(indsY.size());
-    outRemap.indsXData.reserve(indsY.size());
-
     // Fill the indices
-    for (int indY : indsY) {
-      int indX = _blending.mappingTargetToSource[indY];
+    outRemap.map.resize_noinit(indsY.size());
+    outRemap.indsXData.resize_noinit(indsY.size());
+    Span<int> const map = MakeSpan(outRemap.map);
+    Span<int> const indsX = MakeSpan(outRemap.indsXData);
+    int numIndsX = 0;
+    for (int i = 0; i < isize(indsY); ++i) {
+      int const indX = _blending.mappingTargetToSource[indsY[i]];
       if (indX != -1) {
-        outRemap.map.emplace_back(isize(outRemap.indsXData));
-        outRemap.indsXData.emplace_back(indX);
+        map[i] = numIndsX;
+        indsX[numIndsX] = indX;
+        ++numIndsX;
       } else {
-        outRemap.map.emplace_back(-1);
+        map[i] = -1;
       }
     }
+    outRemap.indsXData.resize(numIndsX);
 
     // Assign remapped indices
     outRemap.indsX = MakeConstSpan(outRemap.indsXData);
