@@ -12,6 +12,40 @@
         "parentLinkName": "fr3_link8",
         "path": "//grippers/2f_85/2f_85.superdex_bot"
       }
+    },
+    {
+      "AttachLink": {
+        "enabled": true,
+        "joint": {
+          "name": "wrist_camera_joint",
+          "type": "Hard"
+        },
+        "link": {
+          "name": "wrist_camera_link",
+          "sensors": [
+            {
+              "name": "image.wrist",
+              "params": {
+                "width": 96,
+                "height": 96,
+                "fx": 68.551104,
+                "fy": 68.551104,
+                "cx": 48.0,
+                "cy": 48.0,
+                "nearClip": 0.01,
+                "farClip": 10.0
+              },
+              "parentFromSensor": {
+                "rotation": [0.0, 0.275682896, 0.961248636, 0.0],
+                "translation": [0.0, -0.075, 0.03]
+              },
+              "type": "SENSOR_CAMERA"
+            }
+          ]
+        },
+        "name": "wrist camera",
+        "parentLinkName": "2f_85_base_link"
+      }
     }
   ],
   "name": "fr3_v2_2f_85"
