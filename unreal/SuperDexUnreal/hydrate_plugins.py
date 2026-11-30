@@ -21,14 +21,14 @@ superdex_recorder) and their headers in their ThirdParty folders, and TeleopNode
 zenoh-pico and nanopb sources its modules compile. This script puts them there, so the project can
 be opened and run as is. Native builds use Release and Ninja.
 
+Run this script from a SuperDex checkout or a copy of one. It builds Mochi from the bundled
+sources under superdex_physics/libraries/mochi.
+
 Usage
 -----
-Run from anywhere; paths are resolved relative to this file.
+Run from anywhere; project paths are resolved relative to this file.
 
     python hydrate_plugins.py [--build-dir DIR] [--ue-root DIR] [--android [--android-ndk DIR]]
-
-Mochi is built from superdex_physics/libraries/mochi; set SUPERDEX_MOCHI_ROOT to use Mochi
-sources elsewhere.
 
 Every run configures CMake, builds incrementally, stages libraries and headers, and validates
 the dependencies. Unchanged native libraries do not need to be rebuilt.
@@ -95,8 +95,7 @@ from typing import Literal
 
 logger: logging.Logger = logging.getLogger(__name__)
 
-# Normalised but not symlink-resolved, so a tree assembled out of links reports its own layout.
-PROJECT_DIR = Path(os.path.abspath(__file__)).parent
+PROJECT_DIR = Path(__file__).resolve().parent
 
 Platform = Literal["Win64", "Linux", "Android"]
 
@@ -300,9 +299,6 @@ TELEOP_NODE_ZENOH = SourcePlugin(
 
 SOURCE_PLUGINS = (TELEOP_NODE_ZENOH,)
 
-# Header directories that never ship with the libraries, at any depth.
-STRIPPED_DIR_NAMES = frozenset({"internal", "experimental"})
-
 
 def log(msg: str, *args: object) -> None:
     logger.info(msg, *args)
@@ -362,24 +358,20 @@ def _is_mochi_root(path: Path) -> bool:
 
 
 def resolve_roots() -> Roots:
-    """The project sits at <superdex>/unreal/SuperDexUnreal and Mochi at
-    <superdex>/superdex_physics/libraries/mochi. Set SUPERDEX_MOCHI_ROOT to build against Mochi
-    sources somewhere else."""
+    """Find the public SuperDex tree and its bundled Mochi sources."""
     superdex = PROJECT_DIR.parent.parent
+    if (superdex / "tools/internal/skip_it.py").is_file():
+        raise RuntimeError(
+            "This script requires a public SuperDex checkout. Run it from a GitHub "
+            "clone or a copy created with `skip_it.py --copy`."
+        )
     if not _is_superdex_root(superdex):
         raise RuntimeError(
             f"{superdex} is not the SuperDex source root. This script must live in a SuperDex checkout."
         )
-    tried = [superdex / "superdex_physics" / "libraries" / "mochi"]
-    override = os.environ.get("SUPERDEX_MOCHI_ROOT")
-    if override:
-        tried.insert(0, _abspath(Path(override)))
-    mochi = next((c for c in tried if _is_mochi_root(c)), None)
-    if mochi is None:
-        raise RuntimeError(
-            "Could not locate the mochi sources. Tried:\n  "
-            + "\n  ".join(map(str, tried))
-        )
+    mochi = superdex / "superdex_physics/libraries/mochi"
+    if not _is_mochi_root(mochi):
+        raise RuntimeError(f"Bundled Mochi sources not found: {mochi}")
     return Roots(superdex=superdex, mochi=mochi)
 
 
@@ -670,12 +662,7 @@ def _replace_tree(source: Path, dest: Path) -> None:
     elif dest.exists():
         shutil.rmtree(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(
-        source,
-        dest,
-        symlinks=False,
-        ignore=lambda _d, names: {n for n in names if n in STRIPPED_DIR_NAMES},
-    )
+    shutil.copytree(source, dest, symlinks=False)
 
 
 def stage_headers(roots: Roots) -> list[str]:
@@ -848,7 +835,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(
-        level=logging.INFO, format="[hydrate] %(message)s", stream=sys.stdout
+        level=logging.INFO, format="[hydrate-plugins] %(message)s", stream=sys.stdout
     )
     args = _parse_args(argv)
     try:

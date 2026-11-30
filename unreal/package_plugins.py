@@ -13,7 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Package the adjacent SuperDexUnreal project's public plugins, one zip per plugin.
+"""Package the adjacent SuperDexUnreal project's plugins, one zip per plugin.
 
 Each archive unzips into the `Plugins/` directory of an Unreal Engine 5.5 C++ project, where
 UnrealBuildTool compiles the plugin's modules from source the first time the project opens.
@@ -28,9 +28,8 @@ Usage
              CMake and stages them into SuperDexUnreal/Plugins. Afterwards the SuperDexUnreal
              project can be opened and run as is. (--skip-hydrate reuses what is there.)
 2. EXTRACT   copies each plugin found under SuperDexUnreal/Plugins (SuperDexPhysics,
-             SuperDexRobotics, SuperDexAssets, SuperDexExamples, ...) without build output,
-             internal/ and experimental/ folders, or internal tooling files. Links are
-             replaced by the files they point to.
+             SuperDexRobotics, SuperDexAssets, SuperDexExamples, ...) without build output
+             or build-system files. Links are replaced by the files they point to.
 3. UPLUGIN   sets EnabledByDefault so a consumer does not have to enable the plugin by hand.
 4. VALIDATE  every library the plugin's Build.cs links is present, no source file was dropped,
              no link survived, nothing excluded leaked.
@@ -61,7 +60,7 @@ mochi_physics import library staged inside SuperDexPhysics, and the content plug
 both, so install them side by side. Each .uplugin declares its dependencies.
 
 Windows is the release platform. On Linux the same steps produce *_linux archives for
-development use.
+development use. Run this script from a SuperDex checkout or a copy of one.
 """
 
 from __future__ import annotations
@@ -84,9 +83,7 @@ from typing import Any
 
 logger: logging.Logger = logging.getLogger(__name__)
 
-# Normalised but not symlink-resolved: a tree staged out of links back into a source checkout
-# must report its own layout, not the checkout's.
-SCRIPT_DIR = Path(os.path.abspath(__file__)).parent
+SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = SCRIPT_DIR / "SuperDexUnreal"
 
 # Never shipped: build output, editor scratch and build-system files.
@@ -106,8 +103,10 @@ EXCLUDED_NAMES = frozenset(
 )
 # `.umap.txt` files are text exports, not loadable maps; `_BuiltData` is regenerated lighting.
 EXCLUDED_SUFFIXES = ("_BuiltData.uasset", ".umap.txt", ".pdb", ".pyc")
-# Folders that stay private, at any depth (the published repository strips them too).
-STRIPPED_DIR_NAMES = frozenset({"internal", "experimental"})
+ALLOWED_VENDOR_DIRS = (
+    "TeleopNodePlugins/TeleopNodeZenoh/Source/TeleopNodeZenoh/Private/"
+    "ZenohPico/include/zenoh-pico/collections/internal",
+)
 
 # Archive names. Plugins not listed get superdex_<name>_unrealplugin from their folder name.
 ARCHIVE_STEMS = {
@@ -153,13 +152,11 @@ class PluginSource:
 
 
 def discover_plugins(project_dir: Path) -> list[PluginSource]:
-    """Every plugin under Plugins/, skipping private folders and build output."""
+    """Find plugins under Plugins/, skipping build output."""
     plugins: list[PluginSource] = []
     plugins_dir = project_dir / "Plugins"
     for parent, dirs, files in os.walk(plugins_dir):
-        dirs[:] = sorted(
-            d for d in dirs if d not in STRIPPED_DIR_NAMES and d not in EXCLUDED_NAMES
-        )
+        dirs[:] = sorted(set(dirs) - _ignore(parent, dirs))
         descriptors = [f for f in files if f.endswith(".uplugin")]
         if descriptors:
             root = Path(parent)
@@ -172,14 +169,18 @@ def discover_plugins(project_dir: Path) -> list[PluginSource]:
 # --- Extract ----------------------------------------------------------------------------
 
 
-def _ignore(_directory: str, names: list[str]) -> set[str]:
-    return {
-        n
-        for n in names
-        if n in EXCLUDED_NAMES
-        or n in STRIPPED_DIR_NAMES
-        or n.endswith(EXCLUDED_SUFFIXES)
-    }
+def _ignore(directory: str, names: list[str]) -> set[str]:
+    for name in names:
+        if name.casefold() not in {"internal", "experimental"}:
+            continue
+        path = Path(directory) / name
+        rel = path.relative_to(PROJECT_DIR / "Plugins").as_posix()
+        if path.is_dir() and rel not in ALLOWED_VENDOR_DIRS:
+            raise RuntimeError(
+                f"Unexpected plugin directory: {rel}. If this is a public vendored "
+                "directory that must be kept, add its exact path to ALLOWED_VENDOR_DIRS."
+            )
+    return {n for n in names if n in EXCLUDED_NAMES or n.endswith(EXCLUDED_SUFFIXES)}
 
 
 def extract_plugin(plugin: PluginSource, staging_root: Path) -> Path:
@@ -204,11 +205,9 @@ def patch_uplugin(plugin: PluginSource, staged: Path) -> None:
 
 
 def _skipped(rel: Path) -> bool:
-    if any(part in EXCLUDED_NAMES for part in rel.parts):
-        return True
-    if rel.as_posix().endswith(EXCLUDED_SUFFIXES):
-        return True
-    return any(part in STRIPPED_DIR_NAMES for part in rel.parts)
+    return any(part in EXCLUDED_NAMES for part in rel.parts) or rel.as_posix().endswith(
+        EXCLUDED_SUFFIXES
+    )
 
 
 def _dropped_sources(plugin: PluginSource, staged: Path) -> list[str]:
@@ -284,8 +283,8 @@ def archive(plugin: PluginSource, staged: Path, out: Path) -> Path:
 def package(args: argparse.Namespace) -> int:
     project_dir = PROJECT_DIR
     hydrate = load_hydrate(project_dir)
-    plat = hydrate.host_platform()
     roots = hydrate.resolve_roots()
+    plat = hydrate.host_platform()
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
     problems: list[str] = []
@@ -306,17 +305,21 @@ def package(args: argparse.Namespace) -> int:
         return 1
 
     args.staging_dir.mkdir(parents=True, exist_ok=True)
-    produced: list[Path] = []
+    staged_plugins: list[tuple[PluginSource, Path]] = []
     for plugin in discover_plugins(project_dir):
         log("=== %s", plugin.name)
         staged = extract_plugin(plugin, args.staging_dir)
         patch_uplugin(plugin, staged)
         found = validate(plugin, staged, hydrate, plat)
         problems += [f"{plugin.name}: {p}" for p in found]
-        # Written even when validation failed, so a failed run can be inspected.
-        produced.append(
-            archive(plugin, staged, args.out_dir / plugin.archive_name(plat))
-        )
+        staged_plugins.append((plugin, staged))
+
+    # Only archive after every plugin passes the directory check. Other validation
+    # failures still leave ZIPs for diagnosis.
+    produced = [
+        archive(plugin, staged, args.out_dir / plugin.archive_name(plat))
+        for plugin, staged in staged_plugins
+    ]
 
     if problems:
         log("FAILED with %d problem(s):", len(problems))
