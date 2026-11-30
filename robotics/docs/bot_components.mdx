@@ -159,7 +159,7 @@ exceed your robot's effort limits.
 | `BASIC_JSC_PD` | Controller | Per-joint PD toward target joint positions, with per-joint gains, output saturation, and a deadband. The simplest way to hold or drive a pose. |
 | `BASIC_OSC_PD` | Controller | Drives the **end-effector** to a target pose using Jacobian-transpose impedance: `τ = Jᵀ·F`, where `F = Kp·(pose error) + Kd·(velocity error)`. Robot-agnostic; no nullspace posture or gravity compensation. |
 | `MOCHI_ARTICULATED_POSE` | Controller | Drives Mochi's built-in articulated-pose controller from per-link transforms or pose DOFs. Applies control internally, so it returns an empty effort vector — you do not apply efforts for it. It also rejects a null actor, since it cannot run without a simulation. |
-| `SENSOR_CAMERA` | Sensor | A camera with a pose and intrinsics, configured from a `.superdex_sensor` params file. It produces no graph image sample — a renderer reads its params to place its own camera. |
+| `SENSOR_CAMERA` | Sensor | A pinhole camera: image size, intrinsics and clip planes from a `.superdex_sensor` params file, and an optical frame (+Z forward, +X right, +Y down) that the sensor's pose places. It produces no graph image sample — a renderer reads its params and pose. |
 | `SENSOR_LINK_VERTEX_FORCE` | Sensor | Ordered per-vertex contact-force observations from a link. |
 | `SENSOR_ARTICULATED_JOINT_WRENCH` | Sensor | Solver-backed articulated-joint force/torque observations, with explicit row identities. |
 | `SENSOR_SEED_RECT_MAP` | Sensor transform | Maps vertex forces to a rectangular tactile tensor. |

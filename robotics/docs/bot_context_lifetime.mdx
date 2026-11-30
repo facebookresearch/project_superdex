@@ -121,16 +121,20 @@ osc = bot.create_controller("BASIC_OSC_PD", "arm_osc")
 wrist_cam = bot.create_sensor("SENSOR_CAMERA", "fr3_link8", "wrist_cam")
 
 # Create a scene-level camera on the context with no link actor, so it has no owning
-# bot; the context owns it. "scene_cam" is its instance name (what finders match);
-# SensorCameraParams.name below is a separate params field.
+# bot; the context owns it. "scene_cam" is its instance name (what finders match).
 camera_handle = bots_context.create_sensor("SENSOR_CAMERA", None, "scene_cam")
 camera = bots_context.get_sensor(camera_handle)  # resolves to a SensorCamera
+# Pinhole intrinsics in pixels; its pose (parent_from_sensor) places its optical frame:
+# +Z forward, +X right, +Y down.
 camera.set_params(robotics.SensorCameraParams(
-    name="scene_cam",
-    image_width=1280,
-    image_height=720,
-    fov_vertical_deg=60.0,
-    look_at=(0.0, 0.0, 0.0),  # world-space target (fixed cameras only)
+    width=1280,
+    height=720,
+    fx=640.0,
+    fy=640.0,
+    cx=640.0,
+    cy=360.0,
+    near_clip=0.01,
+    far_clip=10.0,
 ))
 
 # Destroying the bot frees it, its associated components, and its actor. The scene
@@ -154,18 +158,21 @@ ControllerBase* osc = bot->CreateController("BASIC_OSC_PD", "arm_osc", error);
 SensorBase* wristCam = bot->CreateSensor("SENSOR_CAMERA", "fr3_link8", "wrist_cam", "", error);
 
 // Create a scene-level camera on the context with no link actor, so it has no owning
-// bot; the context owns it. "scene_cam" is its instance name (what finders match);
-// SensorCameraParams::name below is a separate params field.
+// bot; the context owns it. "scene_cam" is its instance name (what finders match).
 SensorHandle cameraHandle = botsContext->CreateSensor(
     "SENSOR_CAMERA", /*linkActor*/ nullptr, "scene_cam", /*paramArgs*/ "", error);
 auto* camera = static_cast<SensorCamera*>(botsContext->GetSensor(cameraHandle));
 
+// Pinhole intrinsics in pixels; its pose (SetParentFromSensor) places its optical frame:
+// +Z forward, +X right, +Y down.
 SensorCameraParams params;
-params.name = "scene_cam";
-params.imageWidth = 1280;
-params.imageHeight = 720;
-params.fovVerticalDeg = 60.0_r;
-params.lookAt = {0.0_r, 0.0_r, 0.0_r};  // world-space target (fixed cameras only)
+params.width = 1280;
+params.height = 720;
+params.fx = params.fy = 640.0_r;
+params.cx = 640.0_r;
+params.cy = 360.0_r;
+params.nearClip = 0.01_r;
+params.farClip = 10.0_r;
 camera->SetParams(params, error);
 
 // Destroying the bot frees it, its associated components, and its actor. The scene
