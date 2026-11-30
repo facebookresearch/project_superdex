@@ -34,8 +34,8 @@ namespace mochi {
 template <typename F, typename... Args>
 concept IsInvokableWithRaw = requires(F&& f, Args&&... args) { f(args.raw[0]...); };
 
-// NOTE: This specialization could support any size N, but it is currently restricted to multiples
-// of the default size to better match the behavior of native SIMD implementations.
+// NOTE: This specialization could support any positive size N, but it is currently restricted to
+// multiples of the default size to better match the behavior of native SIMD implementations.
 //
 // NOTE: Half (16-bit float) is not currently supported for emulation. We could add this
 // functionality in the future for compilers with native support (e.g. using __half for CUDA).
@@ -46,7 +46,7 @@ concept IsInvokableWithRaw = requires(F&& f, Args&&... args) { f(args.raw[0]...)
 // restriction.
 //
 template <typename T, int N>
-  requires(IsSimdSupportedType<T> && !IsHalf<T> && (N % kSimdDefaultSize<T> == 0))
+  requires(IsSimdSupportedType<T> && !IsHalf<T> && N > 0 && (N % kSimdDefaultSize<T> == 0))
 class Simd<T, N> {
   using UIntT = std::conditional_t<sizeof(T) == 4, uint32_t, uint64_t>;
   static constexpr T kOnesMask = std::bit_cast<T>(~UIntT{0});
