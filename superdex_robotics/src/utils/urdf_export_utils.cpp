@@ -753,21 +753,26 @@ class SceneUrdfExporter {
     }
   }
 
-  /* Name every sensor and write its frames. A name only one sensor has is kept. */
+  /* Name every sensor and write its frames. A name only one sensor has is kept; one shared across
+   * bots takes the bot's prefix, and one shared within a bot (as when `AttachBot` adds the same bot
+   * to several links) takes its link's URDF name, which already carries that prefix. */
   void AddSensors() {
     std::unordered_map<std::string, int> uses;
+    std::unordered_map<std::string, int> prefixedUses;
     for (auto const& sensor : _sensors) {
       ++uses[sensor.name];
+      ++prefixedUses[sensor.prefix + sensor.name];
     }
     for (auto const& sensor : _sensors) {
       std::string name;
       if (sensor.name.empty()) {
         name.append(sensor.parent).append("_sensor_").append(std::to_string(sensor.index));
+      } else if (uses[sensor.name] == 1) {
+        name = sensor.name;
+      } else if (prefixedUses[sensor.prefix + sensor.name] == 1) {
+        name = sensor.prefix + sensor.name;
       } else {
-        if (uses[sensor.name] > 1) {
-          name = sensor.prefix;
-        }
-        name += sensor.name;
+        name.append(sensor.parent).append("_").append(sensor.name);
       }
       AddSensor(name, sensor.type, sensor.parent, sensor.parentFromSensor);
     }

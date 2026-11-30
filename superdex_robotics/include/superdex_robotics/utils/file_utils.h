@@ -917,10 +917,11 @@ using SceneUrdfMeshWriter = std::function<SceneUrdfMesh(
  *
  * Each sensor becomes a `{name}_frame` link at its `parentFromSensor` on its link (bot sensors)
  * or on `world` (scene sensors). A sensor whose name another sensor shares takes its bot's prefix,
- * as the bot's links do, and an unnamed sensor is named `{link}_sensor_{index}`, after its URDF
- * link and its index on that link. A camera's `parentFromSensor` is its optical frame (Z forward,
- * X right, Y down): it gets a `{name}_optical_frame` link there, and `{name}_frame` follows ROS
- * REP-103 (X forward, Z up). Intrinsics are not exported.
+ * as the bot's links do; if another sensor of the same bot shares it too, it is named
+ * `{link}_{name}` after its URDF link instead. An unnamed sensor is named `{link}_sensor_{index}`,
+ * after its URDF link and its index on that link. A camera's `parentFromSensor` is its optical
+ * frame (Z forward, X right, Y down): it gets a `{name}_optical_frame` link there, and
+ * `{name}_frame` follows ROS REP-103 (X forward, Z up). Intrinsics are not exported.
  *
  * @param[in] scene Path-resolved scene, as returned by @ref LoadBotScenePrefabFromFile.
  * @param[in] rootPath Root directory for the base scene's relative paths (see
