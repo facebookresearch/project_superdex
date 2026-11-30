@@ -741,8 +741,11 @@ SensorHandle RoboticsContext::CreateSensor(
       it == _sensorFactories.end(), error, "RoboticsContext::CreateSensor: unknown sensor type");
   MOCHI_ERROR_RETURN(error, {});
 
-  SensorBase* sensor = it->second(linkActor, paramArgs, error);
-  MOCHI_ERROR_RETURN(error, {});
+  SensorBase* const sensor = it->second(linkActor, paramArgs, error);
+  if (!error.IsOK()) {
+    ComponentBase::Destroy(sensor);
+    return {};
+  }
 
   if (sensor == nullptr) {
     MOCHI_ERROR_SET(error, "RoboticsContext::CreateSensor: factory returned null");
