@@ -118,6 +118,11 @@ Project SuperDex has first-class support for Python across the board. The quicke
     * Recording example: `uv run superdex_robotics/examples/control/example_osc_jsc_recording.py`
     * SuperDex Studio: `uv run superdex-studio`
 
+The recording example requires the separate `superdex-recorder` package; a
+Physics/Robotics/Lab-only install is not sufficient. Use the Recorder wheel
+matching your release, or follow the [Recorder source-build instructions](superdex_recorder/README.md#building)
+if that release does not provide one. `--help` remains available without Recorder.
+
 ## Quick Start (Unreal)
 
 SuperDex Teleop ships as the ready-to-open SuperDexUnreal project. Windows is the supported platform.

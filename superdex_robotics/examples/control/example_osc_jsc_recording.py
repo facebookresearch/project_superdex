@@ -14,21 +14,26 @@
 
 r"""Record the combined OSC and JSC control example to one self-contained RRD.
 
+Requires SuperDex Recorder (the separate ``superdex-recorder`` distribution). A
+Physics/Robotics/Lab-only install is not sufficient. Install a matching Recorder
+release wheel, or build it from the Project SuperDex source root with
+``uv sync --extra core``; see ``superdex_recorder/README.md``.
+
 Usage:
     cd <path_to_superdex_robotics>
-    python3 examples/control/example_osc_jsc_recording.py \
+    python examples/control/example_osc_jsc_recording.py \
         --output-dir /tmp/superdex_recordings --steps 800
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib
 from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
 import superdex.physics as sdp
-import superdex.recorder as sdrec
 import superdex.robotics as sdr
 from superdex.physics.paths import resolve_asset
 
@@ -152,8 +157,27 @@ def _controlled_dofs(
     )
 
 
+def _require_recorder() -> None:
+    """Check the optional recorder before resolving assets or initializing physics."""
+    try:
+        importlib.import_module("superdex.recorder")
+    except ModuleNotFoundError as error:
+        # A missing transitive dependency or broken Recorder installation is a different
+        # failure; preserve its original exception rather than misreporting it as optional.
+        if error.name != "superdex.recorder":
+            raise
+        raise SystemExit(
+            "This recording example requires SuperDex Recorder (superdex-recorder), "
+            "which is not included in a Physics/Robotics/Lab-only install. "
+            "Install a matching Recorder release wheel, or build from the Project SuperDex "
+            "source root with 'uv sync --extra core'. See superdex_recorder/README.md."
+        ) from None
+
+
 def run_initialized(args: argparse.Namespace, bot_path: str) -> Path:
     """Run and record the example while the process-wide physics runtime is active."""
+    import superdex.recorder as sdrec
+
     np_real = np.float64 if sdp.uses_double_precision() else np.float32
 
     scene = sdp.create_scene("Recorded OSC + JSC Control Example")
@@ -311,6 +335,7 @@ def run_initialized(args: argparse.Namespace, bot_path: str) -> Path:
 def main() -> None:
     """Run the OSC and JSC controller pair and commit one episode RRD."""
     args = parse_args()
+    _require_recorder()
     bot_path = get_default_bot_path()
     sdp.initialize(num_worker_threads=0)
     try:
