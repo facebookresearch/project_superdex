@@ -19,12 +19,19 @@
 #include <mochi_core/utils/defer.h>
 #include <mochi_physics/mochi_physics.h>
 #include <superdex_robotics/sensors/sensor_camera.h>
+#include <superdex_robotics/sensors/sensor_delay_line.h>
+#include <superdex_robotics/sensors/sensor_graph.h>
+#include <superdex_robotics/sensors/sensor_scene_state.h>
 #include <superdex_robotics/utils/file_utils.h>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <numbers>
+#include <random>
+#include <string>
+#include <vector>
 
 using namespace mochi;
 using namespace superdex::robotics;
@@ -58,6 +65,18 @@ void ExpectSameParams(SensorCameraParams const& a, SensorCameraParams const& b) 
   EXPECT_EQ(a.cy, b.cy);
   EXPECT_EQ(a.nearClip, b.nearClip);
   EXPECT_EQ(a.farClip, b.farClip);
+}
+
+/* The camera's world pose in one of its samples: its link's row there times parentFromSensor. */
+TransformRT PoseInSample(SensorCamera const& camera, SensorSample const& sample) {
+  Span<DynamicString const> const rows = MakeConstSpan(camera.GetFormat().axes[0].labels);
+  auto const* const row =
+      std::find(rows.begin(), rows.end(), DynamicString(camera.GetActor()->GetName()));
+  EXPECT_NE(row, rows.end());
+  float const* const pose = sample.Floats().data() + (row - rows.begin()) * kPoseListRowFloats;
+  TransformRT const worldFromLink{
+      Quaternion{pose[3], pose[4], pose[5], pose[6]}, Real3{pose[0], pose[1], pose[2]}};
+  return worldFromLink * camera.GetParentFromSensor();
 }
 
 void ExpectNearPixel(Real3 const& projected, Real3 const& expected) {
@@ -209,6 +228,167 @@ TEST_F(SensorCameraOnALinkTest, FollowsItsLink) {
       DynamicArray<real>{std::numbers::pi_v<real> / 2_r, 0_r}, ExpectOK{});
   ExpectNearPixel(
       camera.ProjectWorldPoint({0.5_r, 3_r, 0.5_r}), {500_r * 0.25_r + 320.5_r, 240.25_r, 2_r});
+}
+
+TEST(SensorCameraTest, AGraphCannotSelectACameraWithoutAnInput) {
+  SensorCamera camera(nullptr, CameraParams(), ExpectOK{});
+  {
+    SensorGraph graph;
+    graph.Add("camera", &camera, ExpectOK{});
+    graph.Build({}, ExpectOK{});
+  }
+  SensorGraph graph;
+  graph.Add("camera", &camera, ExpectOK{});
+  graph.SetOutputEnabled("camera", true, ExpectOK{});
+  graph.Build({}, ExpectNotOK{});
+}
+
+TEST_F(SensorCameraOnALinkTest, ABotCameraNeedsItsLinkInItsInput) {
+  auto const quiet = SuppressLogError();
+  Actor* const arm = CreateArm();
+  Span<ActorHandle const> const links = arm->GetNestedLinkActors(ExpectOK{});
+  SensorSceneState state(
+      {.actors = {DynamicString(_scene->GetActor(links[0])->GetName())}}, ExpectOK{});
+  SensorCamera camera(_scene->GetActor(links[1]), CameraParams(), ExpectOK{});
+  SensorGraph graph;
+  graph.Add("state", &state, ExpectOK{});
+  DynamicArray<DynamicString> const input = {"state"};
+  graph.Add("camera", &camera, input, ExpectOK{});
+  graph.SetOutputEnabled("camera", true, ExpectOK{});
+  graph.Build({.scene = _scene}, ExpectNotOK{});
+}
+
+/* A wrist camera behind a capture clock: a trigger every 33.2 ms and a 41.9 ms latency at 200 Hz
+ * physics, while the elbow turns. At each 50 ms decision the camera shows the newest capture at
+ * least 41.9 ms old (the scene at the reset before any), and its pose is the one it had at that
+ * capture. */
+TEST_F(SensorCameraOnALinkTest, ShowsTheNewestCaptureItsClockDelivered) {
+  Actor* const arm = CreateArm();
+  Span<ActorHandle const> const links = arm->GetNestedLinkActors(ExpectOK{});
+  SensorSceneState state({.periodMs = 33.2}, ExpectOK{});
+  SensorDelayLine latency({.delayMs = 41.9, .bufferMs = 200.0}, ExpectOK{});
+  SensorCamera camera(_scene->GetActor(links[1]), CameraParams(), ExpectOK{});
+  camera.SetParentFromSensor(TransformRT{Real3{0.5_r, 0_r, 0_r}});
+  SensorGraph graph;
+  graph.Add("state", &state, ExpectOK{});
+  DynamicArray<DynamicString> const stateInput = {"state"};
+  DynamicArray<DynamicString> const latencyInput = {"latency"};
+  graph.Add("latency", &latency, stateInput, ExpectOK{});
+  graph.Add("camera", &camera, latencyInput, ExpectOK{});
+  graph.SetOutputEnabled("camera", true, ExpectOK{});
+  graph.Build({.scene = _scene}, ExpectOK{});
+  graph.Reset(ExpectOK{});
+
+  std::vector<TransformRT> poses;
+  for (int64_t step = 0; step <= 60; ++step) {
+    arm->SetArticulatedPoseFromJoints(
+        DynamicArray<real>{0_r, 0.02_r * static_cast<real>(step)}, ExpectOK{});
+    poses.push_back(camera.GetWorldTransform());
+    graph.Step(
+        {.t = 0.005 * static_cast<double>(step), .dt = step == 0 ? 0.0 : 0.005, .step = step},
+        ExpectOK{});
+    if (step % 10 != 0) {
+      continue;
+    }
+    // Times in tenths of a millisecond: trigger k at 332 k, due at 332 k + 419; step s at 50 s.
+    int64_t trigger = -1;
+    while (332 * (trigger + 1) + 419 <= 50 * step) {
+      ++trigger;
+    }
+    int64_t const captureStep = trigger < 0 ? 0 : (332 * trigger + 49) / 50;
+    SensorSample const sample = camera.Latest();
+    SCOPED_TRACE(step);
+    EXPECT_EQ(sample.captureStep, captureStep);
+    EXPECT_NEAR(
+        sample.captureTime, trigger < 0 ? 0.0 : 332e-4 * static_cast<double>(trigger), 1e-12);
+    TransformRT const shown = PoseInSample(camera, sample);
+    TransformRT const expected = poses[static_cast<std::size_t>(captureStep)];
+    EXPECT_NEAR(Norm(shown.GetTranslation() - expected.GetTranslation()), 0_r, 1e-5_r);
+    EXPECT_NEAR(
+        Abs(Dot(shown.GetRotation().ToReal4(), expected.GetRotation().ToReal4())), 1_r, 1e-5_r);
+  }
+  // At the last decision the camera shows the arm 41.9-75.1 ms ago, not as it is.
+  EXPECT_GT(
+      Norm(
+          PoseInSample(camera, camera.Latest()).GetTranslation() -
+          camera.GetWorldTransform().GetTranslation()),
+      1e-3_r);
+}
+
+/* Decision period [s] of the capture clock tests. */
+double constexpr kDecisionSeconds = 0.05;
+
+/* The reference capture clock (CaptureClockGroup.capture_time_for_observation, and the physics
+ * boundary its events render at), in control steps: the physics step whose scene observation k
+ * shows, or 0 for the frame of the reset. With `allowance`, a trigger within the scene state's
+ * rounding allowance (1 ns + 1e-7 of the capture's time) after a physics step renders at it. */
+int64_t ReferenceCaptureStep(
+    int k,
+    double delaySteps,
+    double periodSteps,
+    double phaseSteps,
+    int substeps,
+    bool allowance) {
+  double const cycle = std::floor((k - delaySteps - phaseSteps) / periodSteps);
+  double const capture = phaseSteps + cycle * periodSteps;
+  double const slack =
+      allowance ? (1e-9 + 1e-7 * capture * kDecisionSeconds) / kDecisionSeconds : 0.0;
+  return capture <= 0.0 ? 0 : static_cast<int64_t>(std::ceil((capture - slack) * substeps));
+}
+
+/* The chain shows, at every decision, the physics step the reference capture clock renders: v112's
+ * clocks (33.2 ms period, 67.3 and 41.9 ms latencies) at 20 Hz decisions and 200 or 240 Hz physics,
+ * for random trigger phases; except that a trigger within the scene state's rounding allowance
+ * after a physics step renders at that step, one step earlier than the reference. */
+TEST_F(SensorCameraOnALinkTest, MatchesTheReferenceCaptureClock) {
+  Actor* const arm = CreateArm();
+  Span<ActorHandle const> const links = arm->GetNestedLinkActors(ExpectOK{});
+  std::mt19937 random(20261119);
+  std::vector<std::string> mismatches;
+  int constexpr kDecisions = 2 * 2 * 25 * 301;
+  int early = 0;
+  for (int const substeps : {10, 12}) {
+    for (double const delayMs : {67.3, 41.9}) {
+      for (int trial = 0; trial < 25; ++trial) {
+        double const phaseMs = std::uniform_real_distribution<double>(0.0, 33.2)(random);
+        SensorSceneState state({.periodMs = 33.2, .phaseMs = phaseMs}, ExpectOK{});
+        SensorDelayLine latency({.delayMs = delayMs, .bufferMs = 200.0}, ExpectOK{});
+        SensorCamera camera(_scene->GetActor(links[1]), CameraParams(), ExpectOK{});
+        SensorGraph graph;
+        graph.Add("state", &state, ExpectOK{});
+        DynamicArray<DynamicString> const stateInput = {"state"};
+        DynamicArray<DynamicString> const latencyInput = {"latency"};
+        graph.Add("latency", &latency, stateInput, ExpectOK{});
+        graph.Add("camera", &camera, latencyInput, ExpectOK{});
+        graph.SetOutputEnabled("camera", true, ExpectOK{});
+        graph.Build({.scene = _scene}, ExpectOK{});
+        graph.Reset(ExpectOK{});
+        double const dt = kDecisionSeconds / substeps;
+        for (int64_t step = 0; step <= 300 * substeps; ++step) {
+          graph.Step(
+              {.t = static_cast<double>(step) * dt, .dt = step == 0 ? 0.0 : dt, .step = step},
+              ExpectOK{});
+          if (step % substeps != 0) {
+            continue;
+          }
+          int const k = static_cast<int>(step / substeps);
+          int64_t const exact =
+              ReferenceCaptureStep(k, delayMs / 50.0, 33.2 / 50.0, phaseMs / 50.0, substeps, false);
+          int64_t const expected =
+              ReferenceCaptureStep(k, delayMs / 50.0, 33.2 / 50.0, phaseMs / 50.0, substeps, true);
+          early += expected != exact ? 1 : 0;
+          if (camera.Latest().captureStep != expected) {
+            mismatches.push_back(
+                std::to_string(substeps) + " substeps, delay " + std::to_string(delayMs) +
+                ", phase " + std::to_string(phaseMs) + ", decision " + std::to_string(k));
+          }
+        }
+      }
+    }
+  }
+  EXPECT_EQ(mismatches, std::vector<std::string>{});
+  // The allowance moves a capture one physics step earlier than the reference at few decisions.
+  EXPECT_LT(early, kDecisions / 100);
 }
 
 } // namespace
