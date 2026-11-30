@@ -33,7 +33,7 @@
     "cross-spawn": "7.0.5",
     "docusaurus-plugin-internaldocs-fb": "^1.19.2",
     "dom-iterator": "1.0.1",
-    "express": "4.19.2",
+    "express": "4.22.0",
     "follow-redirects": "1.16.1",
     "got": "11.8.5",
     "http-proxy-middleware": "3.0.7",
