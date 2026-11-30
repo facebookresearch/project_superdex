@@ -49,3 +49,31 @@ repository root:
 ```bash
 uv run python superdex_robotics/examples/basic/example_bot_loading.py
 ```
+
+### Recording requires SuperDex Recorder
+
+`superdex_robotics/examples/control/example_osc_jsc_recording.py` additionally
+requires the separate `superdex-recorder` distribution. Installing only SuperDex
+Physics, Robotics, and Lab does not install Recorder.
+
+Install the Recorder wheel matching your SuperDex release. For releases that
+provide it on PyPI, use:
+
+```bash
+uv pip install superdex-recorder
+```
+
+The complete `superdex` umbrella install includes Recorder in releases that ship
+it. If your release does not provide a Recorder wheel, follow the
+[Recorder source-build instructions](https://github.com/facebookresearch/project_superdex/blob/main/superdex_recorder/README.md#building)
+(`uv sync --extra core` from the source root), rather than skipping recording.
+
+Then run:
+
+```bash
+uv run python superdex_robotics/examples/control/example_osc_jsc_recording.py --output-dir recordings --steps 800
+```
+
+`--help` works without Recorder installed. Otherwise, the example reports the
+missing prerequisite before initializing physics; it does not silently run
+without producing a recording.
