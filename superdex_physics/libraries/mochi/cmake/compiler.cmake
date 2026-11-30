@@ -75,6 +75,28 @@ set(_mochi_msvc_toolset_min "14.30")
 # AppleClang 21 ships with Xcode 26; its version series is independent of upstream Clang.
 set(_mochi_apple_clang_min "21")
 
+function (_mochi_check_64bit_target)
+    set(_hint "Configure with a compiler that targets 64-bit, in a fresh build directory.")
+    if (WIN32)
+        string(APPEND _hint
+            "\nFor Visual Studio generators on Windows, select the x64 platform with -A x64. "
+            "For other generators such as Ninja, you can configure from Visual Studio's x64 developer shell.")
+    endif ()
+    foreach (_lang C CXX)
+        if (NOT DEFINED CMAKE_${_lang}_SIZEOF_DATA_PTR OR NOT CMAKE_${_lang}_SIZEOF_DATA_PTR EQUAL 8)
+            if ("${CMAKE_${_lang}_SIZEOF_DATA_PTR}" STREQUAL "")
+                set(_detail "the ${_lang} compiler's pointer size could not be determined.")
+            else ()
+                set(_detail "the ${_lang} compiler uses ${CMAKE_${_lang}_SIZEOF_DATA_PTR}-byte pointers.")
+            endif ()
+            message(FATAL_ERROR
+                "[Mochi] A 64-bit target is required, but ${_detail}\n"
+                "Compiler: ${CMAKE_${_lang}_COMPILER}\n"
+                "${_hint} Do not reuse 32-bit build objects.")
+        endif ()
+    endforeach ()
+endfunction ()
+
 function (_mochi_check_language_compiler lang)
     set(_id "${CMAKE_${lang}_COMPILER_ID}")
     set(_version "${CMAKE_${lang}_COMPILER_VERSION}")

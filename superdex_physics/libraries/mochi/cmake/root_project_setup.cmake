@@ -51,6 +51,7 @@ endif ()
 
 include("${CMAKE_CURRENT_LIST_DIR}/compiler.cmake")
 _mochi_check_compiler_support()
+_mochi_check_64bit_target()
 _mochi_define_compiler_variables()
 
 #-----------------------------------------------------------------------------
