@@ -1023,6 +1023,13 @@ SR_DECLARE_CORE_TYPE(double,      SReflect::CoreType::CT_double);
 SR_DECLARE_CORE_TYPE(size_t, SReflect::CoreType::CT_uint64);
 #endif //__APPLE__
 
+#ifdef __EMSCRIPTEN__
+// On Emscripten, size_t is unsigned long: a type distinct from uint32_t and uint64_t.
+SR_DECLARE_CORE_TYPE(
+    size_t,
+    sizeof(size_t) == 8 ? SReflect::CoreType::CT_uint64 : SReflect::CoreType::CT_uint32);
+#endif
+
 #undef SR_DECLARE_CORE_TYPE
 
 /////////////////////////////////////////////////////////////////////////////
