@@ -243,8 +243,8 @@ class RigidBodyInertia {
 // How to update and integrate the rotation velocity depends on the kind of rotation:
 // - 3D rotations: update the velocity with SetFromFiniteDifferencePose(), which sets both omega and
 //   vsym. If omega is set externally with SetOmega(), update vsym with UpdateVSymIfDirty() as soon
-//   as the time-step size is known. Evaluate a new rotation with EvalTimeSteppedRotation(), which
-//   uses both omega and vsym to exactly reproduce a rotation. Do not use omega alone.
+//   as the time-step size is known. Evaluate the time-stepped rotation with
+//   EvalTimeSteppedRotation(), which uses both omega and vsym. Do not use omega alone.
 // - 1D rotations about a fixed axis (e.g., revolute joints): store the exact angle rate times the
 //   axis with SetOmegaWithZeroVSym(), which keeps vsym zero. The angle is integrated directly, not
 //   with EvalTimeSteppedRotation().
@@ -260,7 +260,8 @@ class RigidBodyVel {
     return {_omega, _vsym};
   }
 
-  // Transposed world-space finite-step rotational velocity gradient.
+  // Transposed world-space rotational velocity gradient of the finite difference from the old
+  // rotation, ((R - Rold) RT / h)T.
   VMatrix3x3r GetFiniteRotationVelocityGradientT() const {
     MOCHI_ASSERT_VERBOSE(!_isVSymDirty, "vsym needs to be updated");
     return SimdSymToFull(_vsym) - Skew3(_omega);
@@ -282,44 +283,25 @@ class RigidBodyVel {
     _isVSymDirty = false;
   }
 
-  // Warning: omega and vsym can only reproduce a rotation if |omega| < 1/h. This should be checked
-  // by the caller.
+  // Warning: omega and vsym can only describe a finite rotation step if |omega| < 1/h. This should
+  // be checked by the caller.
   void UpdateVSymIfDirty(real h) {
     if (!_isVSymDirty) {
       return; // Nothing to do
     }
     _isVSymDirty = false;
 
-    // The symmetric part is set such that EvalTimeSteppedRotation(R, h), with R a rotation matrix,
-    // produces another rotation matrix Q.
-    // QT Q = eye, with Q = R + h * dR/dt and dR/dt = (sk(w) + sym) * R.
-    // Then:
-    // (eye + h sym + h sk(w))T (eye + h sym + h sk(w)) = eye
-    // (eye + h sym - h sk(w)) (eye + h sym + h sk(w)) = eye
-    // (eye + h sym)^2 - (h sk(w))^2 = eye
-    // h^2 sym^2 + 2h sym - h^2 sk^2(w) = 0
-    // h sym^2 + 2 sym - h sk^2(w) = 0
-    // Apply SVD to sk^2(w) = U S UT, and sym = U X UT:
-    // h X^2 + 2 X - h S = 0
-    // The singular values are s1 = 0, and s2 = s3 = - |w|^2
-    // The singular vectors are w/|w| and any two orthonormal vectors
-    // For each entry:
-    // x = (sqrt(h^2 s + 1) - 1) / h
-    // x1 = 0; x2 = x3 = (sqrt(1 - h^2 |w|^2) - 1) / h
+    // The symmetric part is set as SetFromFiniteDifferencePose(Rold, R, h) would, for an old
+    // rotation Rold = exp(-phi) R and the finite step phi = GetFiniteStepRotationVector(h). Thus
+    // velocities set externally and velocities from finite differences follow the same convention.
+    // With n = w / |w|, sin|phi| = h |w| and c = cos|phi|:
+    // Rold RT = eye - h |w| sk(n) + (1 - c) sk^2(n).
+    // Then (eye - Rold RT) / h has skew part sk(w) and symmetric part
+    // -(1 - c) / (h |w|^2) sk^2(w) = -h / (1 + c) sk^2(w).
     // WARNING: We clamp the discriminant to zero, but valid omega should be checked by the caller.
-    // Omega is valid if |w| < 1/h
-    real normSqrOmega = NormSqr<3>(_omega);
-    real disc = Max(0_r, 1_r - h * h * normSqrOmega);
-    real x = (Sqrt(disc) - 1_r) / h;
-    VMatrix3x3r X = VDiagonalMatrix<3>(Vec4r{0_r, x, x});
-    Vec4r u1 =
-        NearEqual<3>(_omega, Vec4r{0_r, 0_r, 0_r}) ? Vec4r{1_r, 0_r, 0_r} : Normalize<3>(_omega);
-    Vec4r u2 = Abs(Get<1>(u1)) > 0.9_r ? Vec4r{0_r, 0_r, 1_r} : Vec4r{0_r, 1_r, 0_r};
-    u2 = Normalize(u2 - Dot<3>(u1, u2) * u1);
-    Vec4r u3 = Cross3(u1, u2);
-    VMatrix3x3r UT{u1, u2, u3};
-    VMatrix3x3r sym = Dot3x3(Transpose3x3(UT), Dot3x3(X, UT));
-    _vsym = SimdFullToSym(sym);
+    real const cosAngle = Sqrt(Max(0_r, 1_r - h * h * NormSqr<3>(_omega)));
+    VMatrix3x3r const skewOmega = Skew3(_omega);
+    _vsym = SimdFullToSym((-h / (1_r + cosAngle)) * Dot3x3(skewOmega, skewOmega));
   }
 
   void SetZero() {
@@ -366,8 +348,9 @@ class RigidBodyVel {
     _isVSymDirty = false;
   }
 
-  // Evaluate rotation matrix by time-stepping the rotation velocity. The result is a rotation only
-  // if vsym was computed by UpdateVSymIfDirty() with the same dtStage.
+  // Evaluate the rotation matrix time-stepped with the rotation velocity, R + dtStage *
+  // dRdt_approx. It is not a rotation in general. If vsym was computed with the same dtStage, by
+  // SetFromFiniteDifferencePose() or UpdateVSymIfDirty(), 2 R minus the result is the old rotation.
   VMatrix3x3r EvalTimeSteppedRotation(VMatrix3x3r const& R, real dtStage) const {
     MOCHI_ASSERT_VERBOSE(!_isVSymDirty, "vsym needs to be updated");
     // Convert the rotation velocity to rotation-matrix derivative, and then integrate

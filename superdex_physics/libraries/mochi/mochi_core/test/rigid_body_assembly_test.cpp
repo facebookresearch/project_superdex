@@ -259,7 +259,11 @@ TEST(MultiBody, RigidBodyInertiaFromMerit) {
         AddRigidBodyInertiaFromMerit<GradTarget::Current, /*kPsdDRes*/ false>(
             mass, inertia, dtStage, pose, stageStartPos, stageStartVel, energy, gradient, hessian);
       };
-  TestConsistency(assembler, 1e-3_r, 4e-3_r);
+  // In single precision, rounding of the energies, of order inertia / dtStage^2, perturbs the
+  // finite-difference Hessian by about 0.3%.
+  real constexpr kTolGrad = MOCHI_USE_DOUBLE_PRECISION ? 1e-4_r : 1e-3_r;
+  real constexpr kTolHess = MOCHI_USE_DOUBLE_PRECISION ? 1e-4_r : 1e-2_r;
+  TestConsistency(assembler, kTolGrad, kTolHess);
 }
 
 TEST(MultiBody, RigidBodyInertiaFromMerit_GradPrevPose) {

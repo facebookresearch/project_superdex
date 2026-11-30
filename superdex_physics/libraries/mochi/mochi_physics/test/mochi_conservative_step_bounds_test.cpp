@@ -111,7 +111,7 @@ class ConservativeStepBoundsVelocityTest : public test::MochiSceneTestBase {
   static_assert(kBoundsTimeStep * kAngularSpeed < 1_r);
 
   static real TransverseVSym(real angularSpeed, real timeStep = kBoundsTimeStep) {
-    return (Sqrt(1_r - Sqr(timeStep * angularSpeed)) - 1_r) / timeStep;
+    return (1_r - Sqrt(1_r - Sqr(timeStep * angularSpeed))) / timeStep;
   }
 
   // At the far unit-cube corner, include the finite-step rotation/soft-velocity cross-term.
@@ -627,8 +627,10 @@ TEST_F(ConservativeStepBoundsVelocityTest, ArticulatedSkinLargeRotation) {
   ASSERT_FALSE(
       GetRegistry().get<CConservativeStepBounds const>(actorEntity).needsNextStepRelaxation);
 
-  _scene->Step(kBoundsTimeStep);
-  _scene->Step(kBoundsTimeStep);
+  // The integrator damps such large rotation steps: five steps rotate by about 1.9 rad.
+  for (int i = 0; i < 4; ++i) {
+    _scene->Step(kBoundsTimeStep);
+  }
 
   auto const& linkTransforms =
       GetRegistry().get<CArticulatedLinkTransforms<TimeStep::Current> const>(actorEntity);

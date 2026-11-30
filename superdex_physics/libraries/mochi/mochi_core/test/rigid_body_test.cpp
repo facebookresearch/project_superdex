@@ -234,17 +234,17 @@ TEST(RigidBody, IntegrateAndFiniteDifferenceRigidTransformLie) {
   EXPECT_TRUE(NearEqual(transform.GetRotation(), halfSteps.GetRotation(), kRoundingRelTol));
 }
 
-// Wrapper of RigidBodyVel::EvalTimeSteppedRotation()
+// Previous rotation that RigidBodyVel::EvalTimeSteppedRotation() reflects.
 static VMatrix3x3r
-EvalTimeSteppedRotation(VMatrix3x3r const& R, RigidBodyVel const& vel, real dtStage) {
-  return vel.EvalTimeSteppedRotation(R, dtStage);
+EvalPreviousRotation(VMatrix3x3r const& R, RigidBodyVel const& vel, real dtStage) {
+  return 2_r * R - vel.EvalTimeSteppedRotation(R, dtStage);
 }
 
-// Alternative implementation of EvalTimeSteppedRotation(), by integrating velocity in Lie algebra
-// and performing group composition.
+// Alternative implementation of EvalPreviousRotation(), by integrating velocity backward in Lie
+// algebra and performing group composition.
 static VMatrix3x3r
-EvalTimeSteppedRotationAccurate(VMatrix3x3r const& R, RigidBodyVel const& vel, real dtStage) {
-  return Dot3x3(Rodrigues(dtStage * vel.GetOmegaAndVSym().first), R);
+EvalPreviousRotationAccurate(VMatrix3x3r const& R, RigidBodyVel const& vel, real dtStage) {
+  return Dot3x3(Rodrigues(-dtStage * vel.GetOmegaAndVSym().first), R);
 }
 
 // Wrapper of RigidBodyVel::SetFromFiniteDifferencePose().
@@ -270,103 +270,52 @@ static void EvalFiniteDifferenceRotationVelocityAccurate(
   outVel.UpdateVSymIfDirty(dtStage);
 }
 
-TEST(RigidBodyUtils, EvalTimeSteppedRotation) {
-  // Test data
-  VMatrix3x3r R = Rodrigues(Vec4r{0.8_r, -1.2_r, 0.5_r});
-  RigidBodyVel vel;
-
-  auto test = [&](real dt,
-                  std::function<VMatrix3x3r(VMatrix3x3r const&, RigidBodyVel const&, real)> func) {
-    // Evaluate the time-stepped rotation
-    VMatrix3x3r Rnew = func(R, vel, dt);
-
-    // Check the determinant
-    real det = Determinant3x3(AsMatrixView(Rnew));
-    EXPECT_TRUE(NearEqual(det, 1_r, kRoundingRelTol));
-  };
-
-  real dt = 1e-3_r;
-  vel.SetOmega({1.1_r, -0.7_r, 0.8_r});
-  vel.UpdateVSymIfDirty(dt);
-
-  // Small time-step approximate function
-  test(dt, EvalTimeSteppedRotation);
-
-  // Small time-step accurate function
-  test(dt, EvalTimeSteppedRotationAccurate);
-
-  dt = 3e-1_r;
-  vel.SetOmega({1.1_r, -0.7_r, 0.8_r});
-  vel.UpdateVSymIfDirty(dt);
-
-  // Large time-step approximate function
-  test(dt, EvalTimeSteppedRotation);
-
-  // Large time-step accurate function
-  test(dt, EvalTimeSteppedRotationAccurate);
-}
-
 TEST(RigidBodyUtils, EvalFiniteDifferenceRotationVelocity) {
   // Test data
-  VMatrix3x3r R = Rodrigues(Vec4r{0.8_r, -1.2_r, 0.5_r});
-  RigidBodyVel vel;
-  VMatrix3x3r Rother = Rodrigues(Vec4r{0.7_r, -1.3_r, 0.6_r});
+  VMatrix3x3r const R = Rodrigues(Vec4r{0.8_r, -1.2_r, 0.5_r});
+  VMatrix3x3r const Rother = Rodrigues(Vec4r{0.7_r, -1.3_r, 0.6_r});
+  using EvalPreviousFn = std::function<VMatrix3x3r(VMatrix3x3r const&, RigidBodyVel const&, real)>;
+  using EvalVelocityFn =
+      std::function<void(Quaternion const&, Quaternion const&, real, RigidBodyVel&)>;
 
-  auto test =
-      [&](std::function<VMatrix3x3r(VMatrix3x3r const&, RigidBodyVel const&, real)> evalRotation,
-          std::function<void(Quaternion const&, Quaternion const&, real, RigidBodyVel&)>
-              evalVelocity,
-          real dt,
-          real tol) {
-        // Perform round-trip conversion, first time-step rotation, then finite-difference velocity.
-        auto Rnew = evalRotation(R, vel, dt);
-        RigidBodyVel velTest;
-        evalVelocity(QuaternionFromMatrix(R), QuaternionFromMatrix(Rnew), dt, velTest);
+  auto test = [&](EvalPreviousFn const& evalPrevious, EvalVelocityFn const& evalVelocity, real dt) {
+    // Perform round-trip conversion, first previous rotation, then finite-difference velocity.
+    // A set omega gets the vsym of this finite difference.
+    for (Vec4r omega : {Vec4r{1.1_r, -0.7_r, 0.8_r}, Vec4r{}}) {
+      RigidBodyVel vel;
+      vel.SetOmega(omega);
+      vel.UpdateVSymIfDirty(dt);
+      auto const Rold = evalPrevious(R, vel, dt);
+      EXPECT_NEAR_TOL(
+          ToNdArray3x3(Dot3x3(Rold, Transpose3x3(Rold))),
+          ToNdArray3x3(VDiagonalMatrix<3>(1_r)),
+          kRoundingRelTol);
+      RigidBodyVel velTest;
+      evalVelocity(QuaternionFromMatrix(Rold), QuaternionFromMatrix(R), dt, velTest);
 
-        // Validate
-        TestReal3(
-            ToReal3(vel.GetOmegaAndVSym().first),
-            ToReal3(velTest.GetOmegaAndVSym().first),
-            kRoundingRelTol);
+      // Validate. Finite differences lose precision as 1 / dt.
+      real const tol = 20_r * std::numeric_limits<real>::epsilon() / dt;
+      auto const [outOmega, outVSym] = velTest.GetOmegaAndVSym();
+      EXPECT_NEAR_TOL(ToReal3(outOmega), ToReal3(omega), tol);
+      EXPECT_NEAR_TOL(
+          ToNdArray3x3(SimdSymToFull(outVSym)),
+          ToNdArray3x3(SimdSymToFull(vel.GetOmegaAndVSym().second)),
+          tol);
+    }
 
-        // Perform round-trip conversion, first finite-difference velocity, then time-step rotation.
-        // This operation has a round-trip error for approximate functions, because evalVelocity
-        // uses the new rotation and evalRotation uses the old rotation.
-        RigidBodyVel velFD;
-        evalVelocity(QuaternionFromMatrix(R), QuaternionFromMatrix(Rother), dt, velFD);
-        auto Rtest = evalRotation(R, velFD, dt);
+    // Perform round-trip conversion, first finite-difference velocity, then previous rotation.
+    RigidBodyVel velFD;
+    evalVelocity(QuaternionFromMatrix(Rother), QuaternionFromMatrix(R), dt, velFD);
+    auto const Rtest = evalPrevious(R, velFD, dt);
 
-        // Validate
-        EXPECT_TRUE(NearEqual(ToNdArray3x3(Rother), ToNdArray3x3(Rtest), tol));
-      };
+    // Validate
+    EXPECT_TRUE(NearEqual(ToNdArray3x3(Rother), ToNdArray3x3(Rtest), kRoundingRelTol));
+  };
 
-  real dt = 1e-2_r;
-  vel.SetOmega({1.1_r, -0.7_r, 0.8_r});
-  vel.UpdateVSymIfDirty(dt);
-
-  // Small time-step approximate functions
-  test(EvalTimeSteppedRotation, EvalFiniteDifferenceRotationVelocity, dt, 3e-2_r);
-
-  // Small time-step accurate functions
-  test(
-      EvalTimeSteppedRotationAccurate,
-      EvalFiniteDifferenceRotationVelocityAccurate,
-      dt,
-      kRoundingRelTol);
-
-  dt = 3e-1_r;
-  vel.SetOmega({1.1_r, -0.7_r, 0.8_r});
-  vel.UpdateVSymIfDirty(dt);
-
-  // Large time-step approximate functions, whose round-trip error is O(|Rother - R|^2).
-  test(EvalTimeSteppedRotation, EvalFiniteDifferenceRotationVelocity, dt, 3e-2_r);
-
-  // Large time-step accurate functions
-  test(
-      EvalTimeSteppedRotationAccurate,
-      EvalFiniteDifferenceRotationVelocityAccurate,
-      dt,
-      kRoundingRelTol);
+  for (real dt : {1e-2_r, 3e-1_r}) {
+    test(EvalPreviousRotation, EvalFiniteDifferenceRotationVelocity, dt);
+    test(EvalPreviousRotationAccurate, EvalFiniteDifferenceRotationVelocityAccurate, dt);
+  }
 }
 
 TEST(RigidBodyUtils, GetFiniteStepRotationVector) {

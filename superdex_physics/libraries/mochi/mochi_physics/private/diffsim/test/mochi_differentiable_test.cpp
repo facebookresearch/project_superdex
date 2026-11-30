@@ -518,7 +518,12 @@ TEST_IF_P(MOCHI_INTERNAL, MochiDifferentiable, SingleRigidActor_LastStepTranslat
 
 TEST_IF_P(MOCHI_INTERNAL, MochiDifferentiable, SingleRigidActor_LastStepRotationError) {
   auto* target = LoadScenePrefab(_scene, "rigid_cube_free.mochi_scene", "Cube");
-  RunGradientConsistencyTest(MakeSingletonConstSpan(lastStepRotationError), target, 10);
+  // In single precision, the default step rounds the loss differences to about 1% of the velocity
+  // gradient, the test tolerance.
+  TestParams params{
+      .gradEpsFiniteDiff =
+          MOCHI_USE_DOUBLE_PRECISION ? kDefaultBackPropagationEpsFiniteDiff : 1e-3_r};
+  RunGradientConsistencyTest(MakeSingletonConstSpan(lastStepRotationError), target, 10, params);
 }
 
 // The cube is penetrating the incline at initialization, with no friction.

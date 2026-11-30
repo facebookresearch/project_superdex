@@ -518,13 +518,15 @@ struct RigidStateCase {
     derivative.value.UpdateVSymIfDirty(dt);
   }
   void CheckFallback(real dt) const {
-    // Time-stepping the reconstructed previous pose with the velocity yields the current pose.
+    // The reconstructed previous translation, time-stepped with the velocity, is the current one.
     EXPECT_NEAR_EQ(
         ToReal3(outPrev.value.VGetTranslation() + dt * derivative.value.GetVCom()),
         curr.value.GetTranslation());
-    VMatrix3x3r const advancedRot =
-        derivative.value.EvalTimeSteppedRotation(ToVMatrix3x3(outPrev.value.GetRotation()), dt);
-    EXPECT_NEAR_EQ(ToNdArray3x3(advancedRot), GetRotationMatrix(curr.value));
+    // Time-stepping the current rotation with the velocity reflects the reconstructed one.
+    VMatrix3x3r const currRot = ToVMatrix3x3(curr.value.GetRotation());
+    EXPECT_NEAR_EQ(
+        ToNdArray3x3(2_r * currRot - derivative.value.EvalTimeSteppedRotation(currRot, dt)),
+        GetRotationMatrix(outPrev.value));
 
     // Finite-differencing the reconstructed and current poses reproduces the angular velocity.
     RigidBodyVel finiteDifference;
@@ -616,15 +618,17 @@ struct ArticulatedCase {
     vels[3].SetVCom(kPrismaticRate * ToSimd(jointAxes[3]));
   }
   void CheckFallback(real dt) const {
-    // Free: time-stepping the reconstructed joint transform yields the current one.
+    // Free: the reconstructed joint transform is retracted by the velocity. Time-stepping the
+    // current rotation reflects the reconstructed one.
     TransformRT const prevFree = JointTransform(outPrev.value, 0);
     TransformRT const currFree = JointTransform(curr.value, 0);
     auto const& freeVel = derivative.value[0];
     EXPECT_NEAR_EQ(
         ToReal3(prevFree.VGetTranslation() + dt * freeVel.GetVCom()), currFree.GetTranslation());
+    VMatrix3x3r const currFreeRot = ToVMatrix3x3(currFree.GetRotation());
     EXPECT_NEAR_EQ(
-        ToNdArray3x3(freeVel.EvalTimeSteppedRotation(ToVMatrix3x3(prevFree.GetRotation()), dt)),
-        GetRotationMatrix(currFree));
+        ToNdArray3x3(2_r * currFreeRot - freeVel.EvalTimeSteppedRotation(currFreeRot, dt)),
+        GetRotationMatrix(prevFree));
 
     // Spherical: the previous rotation is recovered.
     EXPECT_NEAR_EQ(
