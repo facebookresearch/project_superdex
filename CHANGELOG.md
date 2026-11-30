@@ -104,6 +104,9 @@ and soft-body authoring, and improves contact and solver behavior.
   step broken down by cost category and identify where time is spent. The
   profiler appears at the bottom of the debugger; if it isn't visible, choose
   "Reset Layout".
+- **Terminal in Physics Debugger.** Use the command prompt at the bottom of the
+  Physics Debugger’s terminal window to inspect live simulation state, call
+  methods, and tune parameters in real time. Type “help” to get started.
 - **SuperDex CAD Exporter.** Support for exporting `.superdex_prefab` directly
   and workflow improvements for NX.
 - **SuperDex Recorder.** The Rerun-based recorder in `superdex_recorder/`, with
@@ -291,6 +294,9 @@ with and without contact. Shell and cloth scenes are 14–25% faster, soft scene
   `Latest`. A `SensorFormat` struct describes each output sample's shape, units
   and labels. Sensors must be removed from graphs before they are destroyed.
   Adding or removing sensors preserves the state of unaffected sensors.
+- **Debugger Physics connection policy:** Physics debugger connections are only
+  allowed on the same machine by default. To connect remotely, the server
+  process must opt in with allow_remote_connection = True
 
 
 ## [1.0.1]
