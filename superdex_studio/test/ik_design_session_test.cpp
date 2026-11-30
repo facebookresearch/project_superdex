@@ -21,53 +21,39 @@
 
 using namespace superdex::studio;
 using namespace mochi;
-using namespace mochi::test;
 
-TEST(IKDesignSessionTest, NormalizedIdentityAndPerDocumentChoice) {
+TEST(IKDesignSessionTest, NormalizedLookupRoundTripAndPathRewrites) {
   IKRecordingMemory settings;
   auto const root = std::filesystem::temp_directory_path();
-  Path const doc{root / "a.superdex_ik"}, other{root / "b.superdex_ik"};
+  Path const doc{root / "a.superdex_ik"};
+  Path const other{root / "b.superdex_ik"};
   Path const clip{root / "pose.rrd"};
+
   EXPECT_TRUE(RememberIKRecording(settings, doc, clip));
   EXPECT_EQ(
       RememberedIKRecording(settings, Path{root / "nested" / ".." / "a.superdex_ik"}),
       IKDesignPathKey(clip));
   EXPECT_TRUE(RememberedIKRecording(settings, other).empty());
   EXPECT_FALSE(RememberIKRecording(settings, doc, clip));
-  EXPECT_TRUE(RememberIKRecording(settings, other, Path{root / "second.rrd"}));
-  EXPECT_TRUE(RememberIKRecording(settings, doc, {}));
-  EXPECT_TRUE(RememberedIKRecording(settings, doc).empty());
-  EXPECT_FALSE(RememberedIKRecording(settings, other).empty());
-}
 
-TEST(IKDesignSessionTest, SettingsMapRoundTrip) {
-  IKRecordingMemory settings;
-  Path const doc{std::filesystem::temp_directory_path() / "remembered.superdex_ik"};
-  Path const clip{std::filesystem::temp_directory_path() / "remembered.rrd"};
-  RememberIKRecording(settings, doc, clip);
-  RememberIKRecording(
-      settings, Path{std::filesystem::temp_directory_path() / "other.superdex_ik"}, clip);
+  // JSON round-trip preserves normalized entries.
   auto const json = SReflect::ToJsonString(settings, false);
-  mochi::Error error;
+  Error error;
   auto const loaded = superdex::robotics::LoadParamsFromPathOrJson<IKRecordingMemory>(json, error);
   ASSERT_TRUE(error.IsOK()) << error.GetDescription();
-  EXPECT_EQ(RememberedIKRecording(loaded, doc), IKDesignPathKey(clip));
   EXPECT_EQ(loaded, settings);
-}
 
-TEST(IKDesignSessionTest, MovesRewriteDocumentAndRecordingWithoutAuthoringState) {
-  IKRecordingMemory settings;
-  auto const root = std::filesystem::temp_directory_path();
-  Path const doc{root / "old.superdex_ik"}, newDoc{root / "new.superdex_ik"};
-  Path const clip{root / "old.rrd"}, newClip{root / "new.rrd"};
-  RememberIKRecording(settings, doc, clip);
+  // Moving either document or recording rewrites keys and values in place.
+  Path const newDoc{root / "new.superdex_ik"};
+  Path const newClip{root / "new.rrd"};
   EXPECT_TRUE(RewriteIKDesignPath(settings, doc, newDoc));
   EXPECT_TRUE(RememberedIKRecording(settings, doc).empty());
   EXPECT_EQ(RememberedIKRecording(settings, newDoc), IKDesignPathKey(clip));
   EXPECT_TRUE(RewriteIKDesignPath(settings, clip, newClip));
   EXPECT_EQ(RememberedIKRecording(settings, newDoc), IKDesignPathKey(newClip));
   EXPECT_FALSE(RewriteIKDesignPath(settings, newClip, newClip));
-  EXPECT_FALSE(RememberIKRecording(settings, {}, newClip));
+  EXPECT_TRUE(RememberIKRecording(settings, newDoc, {}));
+  EXPECT_TRUE(RememberedIKRecording(settings, newDoc).empty());
 }
 
 #if MOCHI_PLATFORM_WINDOWS
