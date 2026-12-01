@@ -693,11 +693,14 @@ struct BotScene::Impl {
 
   /* Invoked (via the RegisterOnDestroy callback) when the owning RoboticsContext is destroyed
    * first. Drop our back-reference so ~Impl does not touch the freed context or the
-   * bots/controllers it releases; ~Impl then only tears down the mochi Scene we own. */
+   * bots/controllers it releases. Release the mochi Scene now too: the physics Context may be
+   * destroyed right after (superdex.physics.shutdown), before this BotScene. */
   void OnRoboticsContextDestroyed() {
+    CancelTerminationCallback();
     CancelSensorStepCallback();
     sensorGraph.Clear();
     sceneSensors.clear();
+    ReleaseScene();
     botsCtx = nullptr;
   }
 
@@ -924,11 +927,41 @@ struct BotScene::Impl {
     sensorStepCallback = {};
   }
 
-  ~Impl() {
+  void CancelTerminationCallback() {
     Scene* const resolvedScene = ResolveScene();
     if (resolvedScene != nullptr && terminationCallback.IsValid()) {
       resolvedScene->CancelCallback(terminationCallback);
     }
+    terminationCallback = {};
+  }
+
+  void ReleaseScene() {
+    Scene* const resolvedScene = ResolveScene();
+    /* Destroy base-scene and prefab-instance actors regardless of scene ownership; only the
+     * Scene itself is conditional on ownsScene. This ensures an externally-owned scene
+     * (ownsScene==false) does not leak its actors when the BotScene is destroyed. */
+    if (resolvedScene != nullptr) {
+      for (auto handle : baseSceneActors) {
+        resolvedScene->DestroyActor(handle);
+      }
+      for (auto& instance : prefabInstances) {
+        if (instance.bot != nullptr) {
+          continue;
+        }
+        for (auto handle : instance.actors) {
+          resolvedScene->DestroyActor(handle);
+        }
+      }
+      if (ownsScene) {
+        context->DestroyScene(resolvedScene);
+      }
+    }
+    context = nullptr;
+  }
+
+  ~Impl() {
+    Scene* const resolvedScene = ResolveScene();
+    CancelTerminationCallback();
     CancelSensorStepCallback();
     sensorGraph.Clear();
     /* Normal order (BotScene destroyed before its RoboticsContext): detach from the context, then
@@ -953,28 +986,9 @@ struct BotScene::Impl {
         }
       }
     }
-    /* Destroy base-scene and prefab-instance actors regardless of scene ownership; only the
-     * Scene itself is conditional on ownsScene. This ensures an externally-owned scene
-     * (ownsScene==false) does not leak its actors when the BotScene is destroyed. */
-    if (resolvedScene != nullptr) {
-      for (auto handle : baseSceneActors) {
-        resolvedScene->DestroyActor(handle);
-      }
-      for (auto& instance : prefabInstances) {
-        if (instance.bot != nullptr) {
-          continue;
-        }
-        for (auto handle : instance.actors) {
-          resolvedScene->DestroyActor(handle);
-        }
-      }
-    }
-    /* If botsCtx is null the RoboticsContext was destroyed first and already released our bots and
-     * controllers (see OnRoboticsContextDestroyed); skip that work. Either way, destroy the mochi
-     * Scene we own if it is still alive. */
-    if (resolvedScene != nullptr && context != nullptr && ownsScene) {
-      context->DestroyScene(resolvedScene);
-    }
+    /* If botsCtx is null the RoboticsContext was destroyed first and already released our bots,
+     * controllers and scene (see OnRoboticsContextDestroyed); skip that work. */
+    ReleaseScene();
   }
 };
 
