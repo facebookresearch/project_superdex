@@ -38,11 +38,11 @@ loading](../runtime_loading.mdx) is not currently supported on Quest.
 
 ## Hydrate Both Platforms
 
-In `unreal/SuperDexUnreal`, run:
+In `unreal/SuperDexUnreal`, run the following from a **x64 Native Tools Command Prompt**, e.g. **x64 Native Tools Command Prompt for VS 2022**:
 
 ```bat
-py -3 hydrate_plugins.py
-py -3 hydrate_plugins.py --android
+python hydrate_plugins.py
+python hydrate_plugins.py --android
 ```
 
 The Windows editor that cooks the content needs Windows libraries; the headset
@@ -51,7 +51,7 @@ sources for optional communication dependencies.
 
 ## Build, Install, and Launch
 
-Close the editor. From a **Command Prompt** in `unreal/SuperDexUnreal`:
+Close the editor. From a **x64 Native Tools Command Prompt**, e.g. **x64 Native Tools Command Prompt for VS 2022** in `unreal/SuperDexUnreal`:
 
 ```bat
 set "UE_ROOT=C:\Program Files\Epic Games\UE_5.8"
