@@ -324,9 +324,9 @@ inline Real3 const& SimplicialMesh::GetElementBarycenter(int elementIndex) const
 inline Span<int const> GetAdjacentIndices(int nodeIndex, Span<int const> adjacency) {
   // adjacency starts with a table of offsets. The spans of adjacent node/face
   // indices are stored later in the same array.
-  int const* ptr = &adjacency[adjacency[nodeIndex]];
-  size_t const len = adjacency[nodeIndex + 1] - adjacency[nodeIndex];
-  return {ptr, len};
+  int const start = adjacency[nodeIndex];
+  int const end = adjacency[nodeIndex + 1];
+  return adjacency.subspan(start, end - start);
 }
 
 inline Span<int const> SimplicialMesh::GetAdjacentElements(int nodeIndex) const {

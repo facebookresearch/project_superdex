@@ -252,6 +252,7 @@ TEST(TetrahedralMesh, UnreferencedNodes) {
       Real3{20_r, 20_r, 20_r}, // unreferenced
       Real3{0_r, 1_r, 0_r},
       Real3{0_r, 0_r, 1_r},
+      Real3{30_r, 30_r, 30_r}, // trailing unreferenced
   };
   constexpr std::array kConnectivity = {Int4{1, 2, 4, 5}};
   TetrahedralMesh const mesh(MakeConstSpan(kCoordinates), MakeConstSpan(kConnectivity));
@@ -274,6 +275,10 @@ TEST(TetrahedralMesh, UnreferencedNodes) {
   EXPECT_SPAN_EQ(kExpectedBoundaryFaces, mesh.GetBoundaryFacesConnectivity());
   EXPECT_SPAN_EQ(kExpectedBoundaryFaceInfos, GetBoundaryFaceInfos(mesh));
   EXPECT_NEAR_EQ(Aabb(Real3{}, Real3{1_r, 1_r, 1_r}), mesh.GetAabb());
+  EXPECT_TRUE(mesh.GetAdjacentElements(0).empty());
+  EXPECT_TRUE(mesh.GetAdjacentElements(3).empty());
+  EXPECT_TRUE(mesh.GetAdjacentElements(6).empty());
+  EXPECT_EQ(1, mesh.GetAdjacentElements(1).size());
 }
 
 TEST(TetrahedralMesh, Empty) {
