@@ -17,6 +17,7 @@
 // Loading and saving pipeline files (meshing/processing_modifiers/processing_serialization.h) with
 // the real modifiers.
 
+#include "meshing/processing_modifiers/processing_modifier.h"
 #include "meshing/processing_modifiers/processing_serialization.h"
 #include "meshing/processing_modifiers/processing_stack.h"
 
@@ -28,8 +29,10 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -174,6 +177,63 @@ TEST_F(ProcessingSerializationTest, ConstrainedTetrahedralizeRoundTrip) {
   EXPECT_FALSE(tet.at("relativeToMeshSize").get<bool>());
   EXPECT_EQ(tet.at("iterations").get<double>(), 7.0);
   EXPECT_TRUE(tet.at("strict").get<bool>());
+}
+
+// A Tetrahedralize reorders for locality unless the method it is loaded with has stored properties
+// that don't turn reorderForLocality on; its other method reorders either way. A malformed value
+// counts as an issue.
+TEST_F(ProcessingSerializationTest, TetrahedralizeReordersUnlessLoadedWithItOff) {
+  // An entry's properties, if it has any, whether it reorders, and how many issues it reports. An
+  // entry without properties loads like a stage the editor adds.
+  struct Row {
+    std::string properties;
+    bool reorders;
+    std::size_t issues;
+  };
+  std::vector<Row> const rows{
+      {"", true, 0},
+      {R"(, "properties": {})", false, 0},
+      {R"(, "properties": {"edgeSize": 0.25})", false, 0},
+      {R"(, "properties": {"reorderForLocality": false})", false, 0},
+      {R"(, "properties": {"reorderForLocality": true})", true, 0},
+      {R"(, "properties": {"reorderForLocality": "true"})", false, 1},
+  };
+
+  std::vector<bool> expected;
+  std::vector<bool> reorders;
+  std::vector<std::size_t> expectedIssues;
+  std::vector<std::size_t> issues;
+
+  auto const savedReorders = [this](LoadedPipeline const& pipeline) {
+    return Properties(Save(pipeline), 0).at("reorderForLocality").get<bool>();
+  };
+
+  std::unique_ptr<MeshProcessingModifier> const tetrahedralize =
+      MakeProcessingModifier("Tetrahedralize");
+  for (std::unique_ptr<MeshProcessingMethod> const& method : tetrahedralize->Methods()) {
+    std::string const entry =
+        std::string{R"({"modifier": "Tetrahedralize", "method": ")"} + method->Name() + '"';
+    for (Row const& row : rows) {
+      LoadedPipeline loaded =
+          Load(R"({"version": 1, "modifiers": [)" + entry + row.properties + "}]}");
+      ASSERT_EQ(loaded.modifiers.size(), 1u);
+      expectedIssues.push_back(row.issues);
+      issues.push_back(loaded.issues.size());
+
+      // As loaded, then with the stage's other method, whose properties the pipeline doesn't store,
+      // then with the loaded method again.
+      MeshProcessingModifier& stage = *loaded.modifiers.front();
+      expected.insert(expected.end(), {row.reorders, true, row.reorders});
+      reorders.push_back(savedReorders(loaded));
+      stage.SelectMethod(1 - stage.ActiveMethodIndex());
+      reorders.push_back(savedReorders(loaded));
+      stage.SelectMethod(1 - stage.ActiveMethodIndex());
+      reorders.push_back(savedReorders(loaded));
+    }
+  }
+
+  EXPECT_EQ(reorders, expected);
+  EXPECT_EQ(issues, expectedIssues);
 }
 
 TEST_F(ProcessingSerializationTest, ListsWhatItCannotReadAndLoadsTheRest) {

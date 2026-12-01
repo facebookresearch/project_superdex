@@ -21,6 +21,7 @@
 #include <imgui.h>
 
 #include <mochi_mesh/tetrahedralization.h> // Tetrahedralize / TetrahedralizeConstrained + params
+#include <mochi_physics/utils/mochi_model_utils.h> // ReorderForLocality
 
 #include <memory>
 #include <vector>
@@ -29,10 +30,47 @@ namespace superdex::studio {
 
 namespace {
 
+// Base of the Tetrahedralize methods: each meshes with its own mesher, then orders the mesh's nodes
+// and tetrahedra for memory locality, which can speed up simulation. Props::reorderForLocality is
+// off only when the method is loaded with stored properties that don't turn it on (see
+// DeserializeProps), or when Constrained Delaunay's Keep Input Vertex Indices is checked.
+template <typename Props>
+class TetrahedralizeMethod : public ReflectedMethod<Props> {
+ public:
+  // Reorders where the mesh is made, before any Embed modifier below computes skinning indices into
+  // its nodes.
+  mochi::MeshData Run(
+      mochi::MeshData const& input,
+      ModifierRunContext const& /*ctx*/,
+      mochi::Error& error) const override {
+    mochi::MeshData mesh = Tetrahedralize(input, error);
+    if (this->_props.reorderForLocality) {
+      mochi::model_utils::ReorderForLocality(mesh, error);
+    }
+    return mesh;
+  }
+
+  // A stage loaded with stored properties reorders only when they store reorderForLocality on, so
+  // pipelines saved without it rebuild the same meshes, whose node indices prefab constraints can
+  // refer to.
+  int DeserializeProps(picojson::value const& in) override {
+    this->_props.reorderForLocality = false;
+    return ReflectedMethod<Props>::DeserializeProps(in);
+  }
+
+ protected:
+  // The tetrahedral mesh filling the closed surface @p input. Meshes in the pipeline's renderer
+  // space; the conversion to Mochi space at export is a rotation, so sizes and tetrahedron
+  // orientation carry over.
+  virtual mochi::MeshData Tetrahedralize(mochi::MeshData const& input, mochi::Error& error)
+      const = 0;
+};
+
 constexpr mochi::mesh::TetrahedralizationParams kTetDefaults{};
 
-// Reflected mirror of mochi::mesh::TetrahedralizationParams (which is not reflected). Defaults come
-// from the neutral struct so the two cannot drift.
+// Reflected mirror of mochi::mesh::TetrahedralizationParams (which is not reflected), plus
+// reorderForLocality. The mesher parameters' defaults come from the neutral struct so the two
+// cannot drift.
 struct TetrahedralizeProps {
   double edgeSize = kTetDefaults.edgeSize;
   bool relativeToMeshSize = kTetDefaults.relativeToMeshSize;
@@ -44,6 +82,7 @@ struct TetrahedralizeProps {
   bool perturb = kTetDefaults.perturb;
   bool exude = kTetDefaults.exude;
   bool odt = kTetDefaults.odt;
+  bool reorderForLocality = true;
 
   MOCHI_STRUCT_BEGIN(superdex::studio::TetrahedralizeProps)
   MOCHI_FIELD(edgeSize)
@@ -56,10 +95,11 @@ struct TetrahedralizeProps {
   MOCHI_FIELD(perturb)
   MOCHI_FIELD(exude)
   MOCHI_FIELD(odt)
+  MOCHI_FIELD(reorderForLocality)
   MOCHI_STRUCT_END()
 };
 
-class DelaunayRefinementMethod : public ReflectedMethod<TetrahedralizeProps> {
+class DelaunayRefinementMethod : public TetrahedralizeMethod<TetrahedralizeProps> {
  public:
   [[nodiscard]] char const* Name() const override {
     return "Delaunay Refinement";
@@ -95,12 +135,8 @@ class DelaunayRefinementMethod : public ReflectedMethod<TetrahedralizeProps> {
     tooltip("Smooth the mesh by Optimal Delaunay Triangulation. Slower.");
   }
 
-  // Meshes in the pipeline's renderer space; the conversion to Mochi space at export is a rotation,
-  // so sizes and tetrahedron orientation carry over.
-  mochi::MeshData Run(
-      mochi::MeshData const& input,
-      ModifierRunContext const& /*ctx*/,
-      mochi::Error& error) const override {
+ protected:
+  mochi::MeshData Tetrahedralize(mochi::MeshData const& input, mochi::Error& error) const override {
     mochi::mesh::TetrahedralizationParams p;
     p.edgeSize = _props.edgeSize;
     p.relativeToMeshSize = _props.relativeToMeshSize;
@@ -123,16 +159,18 @@ struct ConstrainedTetrahedralizeProps {
   bool relativeToMeshSize = kConstrainedTetDefaults.relativeToMeshSize;
   int iterations = kConstrainedTetDefaults.iterations;
   bool strict = kConstrainedTetDefaults.strict;
+  bool reorderForLocality = true;
 
   MOCHI_STRUCT_BEGIN(superdex::studio::ConstrainedTetrahedralizeProps)
   MOCHI_FIELD(edgeSize)
   MOCHI_FIELD(relativeToMeshSize)
   MOCHI_FIELD(iterations)
   MOCHI_FIELD(strict)
+  MOCHI_FIELD(reorderForLocality)
   MOCHI_STRUCT_END()
 };
 
-class ConstrainedDelaunayMethod : public ReflectedMethod<ConstrainedTetrahedralizeProps> {
+class ConstrainedDelaunayMethod : public TetrahedralizeMethod<ConstrainedTetrahedralizeProps> {
  public:
   [[nodiscard]] char const* Name() const override {
     return "Constrained Delaunay";
@@ -155,13 +193,18 @@ class ConstrainedDelaunayMethod : public ReflectedMethod<ConstrainedTetrahedrali
     tooltip(
         "Fail unless the boundary triangles stay exactly the input triangles. Off allows splitting "
         "input triangles where constrained Delaunay construction requires extra boundary vertices.");
+    bool keepInputVertexIndices = !_props.reorderForLocality;
+    if (ImGui::Checkbox("Keep Input Vertex Indices", &keepInputVertexIndices)) {
+      _props.reorderForLocality = !keepInputVertexIndices;
+    }
+    tooltip(
+        "Keep the input surface's vertices as the first nodes of the tetrahedral mesh, in input "
+        "order, so data that refers to them by index stays valid. When off, Studio reorders the "
+        "nodes to speed up the soft actor's simulation.");
   }
 
-  // Meshes in the pipeline's renderer space, as DelaunayRefinementMethod does.
-  mochi::MeshData Run(
-      mochi::MeshData const& input,
-      ModifierRunContext const& /*ctx*/,
-      mochi::Error& error) const override {
+ protected:
+  mochi::MeshData Tetrahedralize(mochi::MeshData const& input, mochi::Error& error) const override {
     mochi::mesh::ConstrainedTetrahedralizationParams p;
     p.edgeSize = _props.edgeSize;
     p.relativeToMeshSize = _props.relativeToMeshSize;

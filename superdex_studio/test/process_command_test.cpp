@@ -20,6 +20,7 @@
 
 #include "app/process_command.h"
 #include "meshing/processing_modifiers/processing_mesh_utils.h"
+#include "meshing/processing_modifiers/processing_serialization.h"
 
 #include <mochi_core/geometry/model_data.h>
 #include <mochi_core/geometry/model_utils.h>
@@ -29,6 +30,7 @@
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/file_utils.h>
 #include <mochi_core/utils/math_utils.h>
+#include <mochi_mesh/tetrahedralization.h>
 #include <mochi_physics/mochi_physics.h>
 #include <mochi_physics/utils/mochi_model_utils.h>
 #include <mochi_renderer/render_space.h>
@@ -45,6 +47,7 @@
 #include <fstream>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace superdex::studio;
@@ -149,12 +152,13 @@ constexpr char const* kSourceFromModelViewer =
     R"({"modifier": "Source from CAD Model", "method": "From Model Viewer", "enabled": true,
         "collapsed": true, "properties": {}})";
 
-// Coarse, so the cube meshes quickly.
+// Coarse, so the cube meshes quickly, and reordered for locality, as a new Tetrahedralize is.
 constexpr char const* kTetrahedralize =
     R"({"modifier": "Tetrahedralize", "method": "Delaunay Refinement", "enabled": true,
-        "collapsed": true, "properties": {"edgeSize": 0.5}})";
+        "collapsed": true, "properties": {"edgeSize": 0.5, "reorderForLocality": true}})";
 
-// Coarse, as kTetrahedralize.
+// Coarse, as kTetrahedralize. It doesn't store reorderForLocality, so it keeps the mesher's
+// numbering.
 constexpr char const* kConstrainedTetrahedralize =
     R"({"modifier": "Tetrahedralize", "method": "Constrained Delaunay", "enabled": true,
         "collapsed": true, "properties": {"edgeSize": 0.5}})";
@@ -538,7 +542,7 @@ TEST_F(ProcessCommandTest, AWrappedSurfaceIsEmbeddedInItsTetrahedralization) {
        R"({"modifier": "Wrap Mesh", "method": "Alpha Wrap", "enabled": true, "collapsed": true,
            "properties": {}})",
        R"({"modifier": "Tetrahedralize", "method": "Delaunay Refinement", "enabled": true,
-           "collapsed": true, "properties": {}})",
+           "collapsed": true, "properties": {"reorderForLocality": true}})",
        R"({"modifier": "Embed Contact Skin", "method": "Upstream Surface", "enabled": true,
            "collapsed": true, "properties": {"referenceIndex": 1}})",
        kNoSdfExport});
@@ -615,10 +619,23 @@ TEST_F(ProcessCommandTest, AContactSkinAndAVisualMeshAreEmbeddedTogether) {
   mochi::ModelData const model =
       mochi::model_utils::LoadFromFile((_root / "collision" / "cube.mochi.h5").string(), error);
   ASSERT_TRUE(error.IsOK()) << error.GetDescription();
+  ASSERT_TRUE(model.mesh.has_value());
   ASSERT_TRUE(model.contactSkinMesh.has_value());
   ASSERT_TRUE(model.visualMesh.has_value());
   EXPECT_EQ(model.visualMesh->coordinates, model.contactSkinMesh->coordinates);
-  EXPECT_TRUE(model.visualMesh->skinning.has_value());
+  // Each node of an embedded mesh is the weighted sum of the tetrahedral nodes it is skinned to,
+  // which renumbering the tetrahedral mesh after embedding would break.
+  for (mochi::MeshData const* embedded : {&*model.contactSkinMesh, &*model.visualMesh}) {
+    ASSERT_TRUE(embedded->skinning.has_value());
+    mochi::SkinningData const& skinning = *embedded->skinning;
+    for (int node = 0; node < embedded->GetNumNodes(); ++node) {
+      mochi::Real3 skinned{};
+      for (int k = node * skinning.weightsPerNode; k < (node + 1) * skinning.weightsPerNode; ++k) {
+        skinned += skinning.weights[k] * NodePosition(*model.mesh, skinning.indices[k]);
+      }
+      EXPECT_NEAR_EQ(skinned, NodePosition(*embedded, node));
+    }
+  }
 }
 
 TEST_F(ProcessCommandTest, AMeshIsEmbeddedOnlyOncePerRole) {
@@ -773,6 +790,51 @@ TEST_F(ProcessCommandTest, ConstrainedTetrahedralizeFillsTheCube) {
   }
   mochi::real const side = 2 * kHalfSide;
   EXPECT_NEAR(volume, side * side * side, 1e-8f);
+}
+
+// Tetrahedralize keeps the mesher's numbering when its stored properties lack reorderForLocality or
+// turn it off, and renumbers the mesh as mochi::model_utils::ReorderForLocality does when on.
+TEST_F(ProcessCommandTest, ReorderForLocalityRenumbersTheTetrahedralMesh) {
+  WriteCubeStl(_root / "cad" / "cube.stl");
+  StageMesh const cube{
+      .mesh = processing::LoadRenderMesh(
+          (_root / "cad" / "cube.stl").string(), mochi::test::ExpectOK{})};
+
+  // Each method and what its mesher makes from the cube, at the edge size the stages store.
+  std::vector<std::pair<std::string, mochi::MeshData>> const methods{
+      {"Delaunay Refinement",
+       mochi::mesh::Tetrahedralize(cube.mesh, {.edgeSize = 0.5}, mochi::test::ExpectOK{})},
+      {"Constrained Delaunay",
+       mochi::mesh::TetrahedralizeConstrained(
+           cube.mesh, {.edgeSize = 0.5}, mochi::test::ExpectOK{})},
+  };
+
+  // Each method with reorderForLocality not stored, off, then on, and the mesh it must make.
+  std::vector<std::string> modifiers;
+  std::vector<mochi::MeshData> expected;
+  for (auto const& [name, meshed] : methods) {
+    mochi::MeshData reordered = meshed;
+    mochi::model_utils::ReorderForLocality(reordered, mochi::test::ExpectOK{});
+    EXPECT_NE(reordered, meshed);
+    std::string const entry = R"({"modifier": "Tetrahedralize", "method": ")" + name +
+        R"(", "properties": {"edgeSize": 0.5)";
+    modifiers.insert(
+        modifiers.end(),
+        {entry + "}}",
+         entry + R"(, "reorderForLocality": false}})",
+         entry + R"(, "reorderForLocality": true}})"});
+    expected.insert(expected.end(), {meshed, meshed, reordered});
+  }
+
+  fs::path const pipeline = _root / "intermediates" / "cube.StudioProcessing.json";
+  WriteModifiers(pipeline, modifiers);
+  LoadedPipeline loaded;
+  ASSERT_TRUE(LoadProcessingPipeline(pipeline.string(), pipeline, loaded, mochi::test::ExpectOK{}));
+  ASSERT_EQ(loaded.modifiers.size(), modifiers.size());
+
+  for (std::size_t i = 0; i < modifiers.size(); ++i) {
+    EXPECT_EQ(loaded.modifiers[i]->Run(cube, {}, mochi::test::ExpectOK{}).mesh, expected[i]);
+  }
 }
 
 TEST_F(ProcessCommandTest, ASurfaceStepAfterTetrahedralizeFailsItsStage) {
