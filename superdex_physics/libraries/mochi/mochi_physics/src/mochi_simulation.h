@@ -65,7 +65,8 @@ struct CDofOffset : NoCopy {
   int poseOffset = 0;
 };
 
-// Indicates that an actor's CDofOffset or CActorDofInfo has changed.
+// Indicates that an actor's CDofOffset, CActorDofInfo or another input of its global DoF indexing
+// has changed (see compound::OnGlobalDofsChanged).
 // Cleared at the end of mochi::PreStepEcs.
 struct TagGlobalDofsChanged {};
 

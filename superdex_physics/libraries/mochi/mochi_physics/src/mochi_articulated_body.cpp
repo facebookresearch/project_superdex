@@ -895,6 +895,10 @@ void articulated::compound::InitializeDifferentiablePoseController(
     auto constraintEntity = GetEntity(reg, c.constraint->GetHandle(), ErrorAssert{});
     EmplaceConstraintDifferentiabilityComponents(reg, constraintEntity);
   }
+
+  // UpdateFullDofInfo fills the links' input offsets and the link constraints' input sparsity in
+  // the next PreStepEcs.
+  reg.emplace_or_replace<TagGlobalDofsChanged>(e);
 }
 
 void articulated::compound::RemoveDifferentiablePoseController(
@@ -1706,7 +1710,7 @@ void mochi::articulated::compound::UpdateFullDofInfo(entt::registry& reg, entt::
       0, // Start at zero dofs offset
       0, // Start at zero pose offset
       0, // Start at zero derived state offset (unused by articulated links)
-      0 // Start at zero diff input offset (unused by articulated links)
+      0 // Start at zero diff input offset (relative to the articulation, like the DoF offset)
   );
 }
 
