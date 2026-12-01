@@ -1,0 +1,51 @@
+{
+  "prefabs": [
+    {
+      "name": "female",
+      "path": "./female/ethernet_female.mochi_prefab",
+      "rotation": [
+        0,
+        0.70693433284759521,
+        0,
+        0.70727938413619995
+      ],
+      "scale": 0.99999946355819702
+    },
+    {
+      "name": "male",
+      "path": "./male_articulated_cable/ethernet_male_articulated_cable.mochi_prefab",
+      "rotation": [
+        0,
+        0.70710670948028564,
+        0,
+        0.70710694789886475
+      ],
+      "scale": 0.99999892711639404,
+      "translation": [
+        2.3155446626788034e-07,
+        0,
+        0.01111117284744978
+      ]
+    }
+  ],
+  "contactPairParamsOverrides": [
+    {
+      "actors": [
+        "male/ethernet_male_articulated_cable/end",
+        "female/female"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.14
+      }
+    },
+    {
+      "actors": [
+        "male/ethernet_male_articulated_cable/latch",
+        "female/female"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.14
+      }
+    }
+  ]
+}

@@ -1,0 +1,387 @@
+{
+  "assetsRoot": "",
+  "loads": [
+    {
+      "direction": [
+        1.000001072883606,
+        0,
+        0
+      ],
+      "drive": {
+        "dampingRatio": 1,
+        "maxAcceleration": 30,
+        "maxAngularAcceleration": 30,
+        "responseHz": 6,
+        "rotDampingRatio": 1,
+        "rotResponseHz": 4,
+        "rotation": true
+      },
+      "enabled": true,
+      "frame": "Local",
+      "name": "insertion",
+      "pointLocal": [
+        -0.010335028171539307,
+        3.4034958934135496e-19,
+        0.0033345227129757404
+      ],
+      "pointWorld": [
+        0.0033347529824823141,
+        3.4034958934135496e-19,
+        0.021446201950311661
+      ],
+      "profile": {
+        "animateDirection": false,
+        "animatePoint": false,
+        "end": 1.5,
+        "fallTime": 0,
+        "freqHz": 1,
+        "keys": [],
+        "kind": "Envelope",
+        "magnitude": 7,
+        "offset": 0,
+        "phase": 0,
+        "riseTime": 0.5,
+        "start": 0
+      },
+      "target": "male/ethernet_male_articulated_cable/end",
+      "type": "Force",
+      "waypoints": []
+    },
+    {
+      "direction": [
+        9.5394483423660859e-09,
+        -8.7423885020143643e-08,
+        1
+      ],
+      "drive": {
+        "dampingRatio": 1,
+        "maxAcceleration": 30,
+        "maxAngularAcceleration": 30,
+        "responseHz": 6,
+        "rotDampingRatio": 1,
+        "rotResponseHz": 4,
+        "rotation": true
+      },
+      "enabled": true,
+      "frame": "World",
+      "name": "pull_up",
+      "pointLocal": [
+        -0.022345371544361115,
+        1.7955428132819182e-14,
+        0.0027838165406137705
+      ],
+      "pointWorld": [
+        0.0027840423863381147,
+        1.7955428132819182e-14,
+        0.033456545323133469
+      ],
+      "profile": {
+        "animateDirection": false,
+        "animatePoint": false,
+        "end": 2.5,
+        "fallTime": 0,
+        "freqHz": 1,
+        "keys": [],
+        "kind": "Envelope",
+        "magnitude": 50,
+        "offset": 0,
+        "phase": 0,
+        "riseTime": 0.10000000000000001,
+        "start": 2
+      },
+      "target": "male/ethernet_male_articulated_cable/cable_insert",
+      "type": "Force",
+      "waypoints": []
+    },
+    {
+      "direction": [
+        -0.061128921806812286,
+        -0.9980766773223877,
+        0
+      ],
+      "drive": {
+        "dampingRatio": 1,
+        "maxAcceleration": 30,
+        "maxAngularAcceleration": 30,
+        "responseHz": 6,
+        "rotDampingRatio": 1,
+        "rotResponseHz": 4,
+        "rotation": true
+      },
+      "enabled": false,
+      "frame": "World",
+      "name": "force",
+      "pointLocal": [
+        -0.046225298196077347,
+        4.9190242989993749e-09,
+        -3.3527612686157227e-08
+      ],
+      "pointWorld": [
+        0.0026502169203013182,
+        -3.1683573319626778e-20,
+        0.073406308889389038
+      ],
+      "profile": {
+        "animateDirection": false,
+        "animatePoint": false,
+        "end": 2.5,
+        "fallTime": 0,
+        "freqHz": 1,
+        "keys": [],
+        "kind": "Envelope",
+        "magnitude": 5,
+        "offset": 0,
+        "phase": 0,
+        "riseTime": 0.5,
+        "start": 1.8
+      },
+      "target": "male/ethernet_male_articulated_cable/cable",
+      "type": "Force",
+      "waypoints": []
+    },
+    {
+      "direction": [
+        -0.99999970197677612,
+        -8.7422748151766427e-08,
+        0
+      ],
+      "drive": {
+        "dampingRatio": 1,
+        "maxAcceleration": 30,
+        "maxAngularAcceleration": 30,
+        "responseHz": 6,
+        "rotDampingRatio": 1,
+        "rotResponseHz": 4,
+        "rotation": true
+      },
+      "enabled": true,
+      "frame": "World",
+      "name": "push_lever",
+      "pointLocal": [
+        -0.010600256733596325,
+        0.0030716361943632364,
+        -5.2154064178466797e-08
+      ],
+      "pointWorld": [
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "animateDirection": false,
+        "animatePoint": false,
+        "end": 3.5,
+        "fallTime": 0,
+        "freqHz": 1,
+        "keys": [],
+        "kind": "Constant",
+        "magnitude": 5,
+        "offset": 0,
+        "phase": 0,
+        "riseTime": 1,
+        "start": 3
+      },
+      "target": "male/ethernet_male_articulated_cable/latch",
+      "type": "Force",
+      "waypoints": []
+    },
+    {
+      "direction": [
+        7.152557373046875e-07,
+        0,
+        1.000001072883606
+      ],
+      "drive": {
+        "dampingRatio": 1,
+        "maxAcceleration": 30,
+        "maxAngularAcceleration": 30,
+        "responseHz": 6,
+        "rotDampingRatio": 1,
+        "rotResponseHz": 4,
+        "rotation": true
+      },
+      "enabled": true,
+      "frame": "Local",
+      "name": "stabilize_end",
+      "pointLocal": [
+        -0.010600280947983265,
+        0.0030716361943632364,
+        -5.7741999626159668e-08
+      ],
+      "pointWorld": [
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "animateDirection": false,
+        "animatePoint": false,
+        "end": 3.5,
+        "fallTime": 0,
+        "freqHz": 1,
+        "keys": [],
+        "kind": "Constant",
+        "magnitude": 3,
+        "offset": 0,
+        "phase": 0,
+        "riseTime": 1,
+        "start": 3
+      },
+      "target": "male/ethernet_male_articulated_cable/end",
+      "type": "Force",
+      "waypoints": []
+    },
+    {
+      "direction": [
+        1,
+        0,
+        0
+      ],
+      "drive": {
+        "dampingRatio": 0.5,
+        "maxAcceleration": 3000,
+        "maxAngularAcceleration": 0,
+        "responseHz": 1000,
+        "rotDampingRatio": 1,
+        "rotResponseHz": 1000,
+        "rotation": true
+      },
+      "enabled": true,
+      "frame": "World",
+      "name": "path",
+      "pointLocal": [
+        -0.010335028171539307,
+        3.4034958934135496e-19,
+        0.0033345227129757404
+      ],
+      "pointWorld": [
+        0.0033347529824823141,
+        3.4034958934135496e-19,
+        0.021446201950311661
+      ],
+      "profile": {
+        "animateDirection": false,
+        "animatePoint": false,
+        "end": 0,
+        "fallTime": 0,
+        "freqHz": 1,
+        "keys": [],
+        "kind": "Constant",
+        "magnitude": 1,
+        "offset": 0,
+        "phase": 0,
+        "riseTime": 1,
+        "start": 0
+      },
+      "target": "male/ethernet_male_articulated_cable/end",
+      "type": "PosePath",
+      "waypoints": [
+        {
+          "drive": "Off",
+          "interpolation": "Step",
+          "position": [
+            0.0033347520511597395,
+            3.4050724479622874e-19,
+            0.021446207538247108
+          ],
+          "rotation": [
+            0,
+            1.5707961320877075,
+            0
+          ],
+          "time": 0
+        },
+        {
+          "drive": "On",
+          "interpolation": "Smooth",
+          "position": [
+            0.0033347520511597395,
+            3.4050724479622874e-19,
+            0.021446207538247108
+          ],
+          "rotation": [
+            0,
+            1.5707961320877075,
+            0
+          ],
+          "time": 3
+        },
+        {
+          "drive": "On",
+          "interpolation": "Smooth",
+          "position": [
+            0.0033347220160067081,
+            3.4050724479622874e-19,
+            0.17518690228462219
+          ],
+          "rotation": [
+            0,
+            1.570796012878418,
+            0
+          ],
+          "time": 4
+        }
+      ]
+    }
+  ],
+  "plots": [
+    {
+      "channels": [
+        "perf.solveMs"
+      ],
+      "height": 270
+    },
+    {
+      "channels": [
+        "male/ethernet_male/end.contactForce.x",
+        "male/ethernet_male/end.contactForce.y",
+        "male/ethernet_male/end.contactForce.z",
+        "male/ethernet_male_articulated_cable/end.contactForce.x",
+        "male/ethernet_male_articulated_cable/end.contactForce.y",
+        "male/ethernet_male_articulated_cable/end.contactForce.z"
+      ],
+      "height": 200
+    },
+    {
+      "channels": [
+        "load.path.mag"
+      ],
+      "height": 228
+    }
+  ],
+  "prefab": "./ethernet_plug_articulated_cable.mochi_prefab",
+  "prefabOverrides": [],
+  "probes": [
+    {
+      "ignoreGround": false,
+      "kind": "SolverStats",
+      "target": ""
+    },
+    {
+      "ignoreGround": false,
+      "kind": "Performance",
+      "target": ""
+    },
+    {
+      "ignoreGround": false,
+      "kind": "ContactForce",
+      "target": "male/ethernet_male_articulated_cable/end"
+    },
+    {
+      "ignoreGround": false,
+      "kind": "JointState",
+      "target": "male/ethernet_male_articulated_cable/joint_latch"
+    }
+  ],
+  "run": {
+    "dt": 0.01,
+    "duration": 4,
+    "groundPlane": true,
+    "record": {
+      "contactForces": false,
+      "enabled": true
+    },
+    "singleThreaded": true
+  },
+  "stopConditions": []
+}

@@ -1,0 +1,18 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "contact": {
+          "penaltyCoefficient": 99999997952,
+          "penaltySmoothingHalfDistance": 9.9999997473787516e-06,
+          "penaltyThresholdDefault": 9.9999997473787516e-06
+        },
+        "isStatic": true,
+        "mass": 0.0070000002160668373,
+        "name": "female",
+        "renderModel": "./render/female_render_nist.glb",
+        "shape": "./collision/female_collision_nist.mochi.h5"
+      }
+    ]
+  }
+}

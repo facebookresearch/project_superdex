@@ -1,0 +1,220 @@
+{
+  "_comment": "Exported from ethernet_male_articulated_cable.superdex_bot using SuperDex Studio",
+  "actors": {
+    "articulated": [
+      {
+        "joints": [
+          {
+            "name": "world_joint",
+            "type": "Free"
+          },
+          {
+            "name": "joint_cable_insert",
+            "type": "Hard"
+          },
+          {
+            "limitDamping": 0.0099999997764825821,
+            "limitStiffness": 0.05000000074505806,
+            "maxLimit": [
+              0,
+              0.034906588494777679,
+              0.034906588494777679
+            ],
+            "minLimit": [
+              0,
+              -0.034906588494777679,
+              -0.034906588494777679
+            ],
+            "name": "joint_cable",
+            "parentLinkFromJoint": {
+              "translation": [
+                -0.038300000131130219,
+                0,
+                0.0026499999221414328
+              ]
+            },
+            "type": "Spherical"
+          },
+          {
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "limitStiffness": 0.10000000149011612,
+            "maxLimit": [
+              0,
+              0,
+              0.0017453293548896909
+            ],
+            "minLimit": [
+              0,
+              0,
+              0
+            ],
+            "name": "joint_latch",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.7071068286895752,
+                0,
+                0,
+                0.7071068286895752
+              ],
+              "translation": [
+                -0.0037835815455764532,
+                0,
+                0.0075155170634388924
+              ]
+            },
+            "type": "Revolute"
+          }
+        ],
+        "links": [
+          {
+            "centerOfMass": [
+              -0.010335039347410202,
+              3.4034995123287295e-19,
+              0.0033345262054353952
+            ],
+            "colliderType": "Sdf",
+            "contact": {
+              "penaltyCoefficient": 10000000000,
+              "penaltySmoothingHalfDistance": 9.9999997473787516e-05,
+              "penaltyThresholdDefault": 9.9999997473787516e-05
+            },
+            "density": 980.826171875,
+            "momentOfInertia": [
+              2.6552886112085616e-08,
+              -1.4916154732696608e-24,
+              -2.6829090060687122e-09,
+              7.5210387251445354e-08,
+              -1.0993680946067409e-24,
+              8.7479847366012109e-08
+            ],
+            "name": "end",
+            "renderModel": "./render/end_render.glb",
+            "shape": "./collision/end_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              -0.022345395758748055,
+              1.7955446767544021e-14,
+              0.002783819567412138
+            ],
+            "colliderType": "Sdf",
+            "contact": {
+              "penaltyCoefficient": 99999997952,
+              "penaltySmoothingHalfDistance": 9.9999997473787516e-05,
+              "penaltyThresholdDefault": 9.9999997473787516e-05
+            },
+            "density": 1380.681640625,
+            "momentOfInertia": [
+              2.3067086019068483e-08,
+              3.4053906540041789e-19,
+              -3.5383429519697529e-09,
+              1.4860736996524793e-07,
+              -1.1152491148462562e-13,
+              1.5602283554017049e-07
+            ],
+            "name": "cable_insert",
+            "parentLink": 0,
+            "renderModel": "./render/cable_insert_render.glb",
+            "shape": "./collision/cable_insert_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              -0.023995192721486092,
+              -3.1683608862543724e-20,
+              4.3368086899420177e-19
+            ],
+            "colliderType": "Sdf",
+            "contact": {
+              "penaltyCoefficient": 99999997952,
+              "penaltySmoothingHalfDistance": 9.9999997473787516e-05,
+              "penaltyThresholdDefault": 9.9999997473787516e-05
+            },
+            "density": 1076.5869140625,
+            "momentOfInertia": [
+              6.5653003034071844e-09,
+              2.5456448720325687e-24,
+              1.8350776227938371e-24,
+              3.3494808349132654e-07,
+              9.276412984906172e-28,
+              3.3494808349132654e-07
+            ],
+            "name": "cable",
+            "parentLink": 1,
+            "renderModel": "./render/cable_render.glb",
+            "shape": "./collision/cable_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              -0.0052180183120071888,
+              0.0016518710181117058,
+              2.9204765055398241e-20
+            ],
+            "colliderType": "Sdf",
+            "contact": {
+              "penaltyCoefficient": 99999997952,
+              "penaltySmoothingHalfDistance": 9.9999997473787516e-06,
+              "penaltyThresholdDefault": 9.9999997473787516e-06
+            },
+            "density": 1001.87451171875,
+            "momentOfInertia": [
+              1.5413043064071985e-10,
+              1.9828685915435074e-10,
+              -1.9602458559875365e-26,
+              8.2061635264807364e-10,
+              7.7947638786239723e-27,
+              7.8801559721952685e-10
+            ],
+            "name": "latch",
+            "parentLink": 0,
+            "renderModel": "./render/latch_render.glb",
+            "shape": "./collision/latch_collision.mochi.h5"
+          }
+        ],
+        "name": "ethernet_male_articulated_cable"
+      }
+    ]
+  },
+  "contactFilter": {
+    "actorContactSymmetric": [
+      {
+        "actors": [
+          "ethernet_male_articulated_cable/cable",
+          "ethernet_male_articulated_cable/cable_insert"
+        ],
+        "enable": false
+      },
+      {
+        "actors": [
+          "ethernet_male_articulated_cable/cable",
+          "ethernet_male_articulated_cable/end"
+        ],
+        "enable": false
+      },
+      {
+        "actors": [
+          "ethernet_male_articulated_cable/cable_insert",
+          "ethernet_male_articulated_cable/end"
+        ],
+        "enable": false
+      },
+      {
+        "actors": [
+          "ethernet_male_articulated_cable/cable_insert",
+          "ethernet_male_articulated_cable/latch"
+        ],
+        "enable": false
+      },
+      {
+        "actors": [
+          "ethernet_male_articulated_cable/end",
+          "ethernet_male_articulated_cable/latch"
+        ],
+        "enable": false
+      }
+    ]
+  }
+}

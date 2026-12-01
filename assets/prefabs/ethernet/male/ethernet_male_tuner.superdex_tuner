@@ -1,0 +1,136 @@
+{
+  "assetsRoot": "",
+  "loads": [
+    {
+      "direction": [
+        4.7124913749030384e-07,
+        0,
+        -0.99999982118606567
+      ],
+      "drive": {
+        "dampingRatio": 1,
+        "maxAcceleration": 30,
+        "maxAngularAcceleration": 30,
+        "responseHz": 6,
+        "rotDampingRatio": 1,
+        "rotResponseHz": 4,
+        "rotation": true
+      },
+      "enabled": true,
+      "frame": "Local",
+      "name": "linkForce",
+      "pointLocal": [
+        -0.03984861820936203,
+        1.0090648443498908e-14,
+        0.0027251867577433586
+      ],
+      "pointWorld": [
+        -0.03984861820936203,
+        1.0090648443498908e-14,
+        0.0027251867577433586
+      ],
+      "profile": {
+        "animateDirection": false,
+        "animatePoint": false,
+        "end": 0,
+        "fallTime": 0,
+        "freqHz": 1,
+        "keys": [],
+        "kind": "Constant",
+        "magnitude": 1,
+        "offset": 0,
+        "phase": 0,
+        "riseTime": 1,
+        "start": 0
+      },
+      "target": "ethernet_male/cable",
+      "type": "Force",
+      "waypoints": []
+    },
+    {
+      "direction": [
+        3.3224907269868709e-07,
+        0,
+        -0.99999171495437622
+      ],
+      "drive": {
+        "dampingRatio": 1,
+        "maxAcceleration": 30,
+        "maxAngularAcceleration": 30,
+        "responseHz": 6,
+        "rotDampingRatio": 1,
+        "rotResponseHz": 4,
+        "rotation": true
+      },
+      "enabled": true,
+      "frame": "World",
+      "name": "linkForce_1",
+      "pointLocal": [
+        -0.011711990460753441,
+        0.0032912383321672678,
+        -2.3283064365386963e-10
+      ],
+      "pointWorld": [
+        -0.0090015996247529984,
+        -2.3283064365386963e-10,
+        0.0091673880815505981
+      ],
+      "profile": {
+        "animateDirection": false,
+        "animatePoint": false,
+        "end": 0,
+        "fallTime": 0,
+        "freqHz": 1,
+        "keys": [],
+        "kind": "Envelope",
+        "magnitude": 3,
+        "offset": 0,
+        "phase": 0,
+        "riseTime": 2,
+        "start": 0
+      },
+      "target": "ethernet_male/latch",
+      "type": "Force",
+      "waypoints": []
+    }
+  ],
+  "plots": [
+    {
+      "channels": [
+        "load.linkForce.mag"
+      ],
+      "height": 200
+    },
+    {
+      "channels": [
+        "ethernet_male/joint_latch.q0"
+      ],
+      "height": 200
+    }
+  ],
+  "prefab": "./ethernet_male.mochi_prefab",
+  "prefabOverrides": [],
+  "probes": [
+    {
+      "ignoreGround": false,
+      "kind": "SolverStats",
+      "target": ""
+    },
+    {
+      "ignoreGround": false,
+      "kind": "JointState",
+      "target": "ethernet_male/joint_latch"
+    }
+  ],
+  "run": {
+    "dt": 0.01,
+    "duration": 2,
+    "groundPlane": true,
+    "record": {
+      "contactForces": false,
+      "enabled": true
+    },
+    "singleThreaded": true
+  },
+  "stopConditions": []
+}
