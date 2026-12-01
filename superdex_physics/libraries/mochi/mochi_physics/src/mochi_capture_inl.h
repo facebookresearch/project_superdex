@@ -26,7 +26,24 @@ void RegisterPostRestoreCallback(
     entt::registry& reg,
     std::function<void(entt::registry&, Error&)> fn);
 
+// Implementation of the typed ReadCtxComponent. Do not call directly.
+void ReadCtxComponent(
+    entt::registry const& reg,
+    Span<uint8_t const> data,
+    SReflect::TypeId typeId,
+    void* outComponent,
+    Error& error);
+
 } // namespace details
+
+template <typename T>
+inline void ReadCtxComponent(
+    entt::registry const& reg,
+    Span<uint8_t const> data,
+    T& outComponent,
+    Error& error) {
+  details::ReadCtxComponent(reg, data, SReflect::GetTypeId<T>(), &outComponent, error);
+}
 
 template <typename... Policies, typename SystemT, bool>
 inline void RegisterPostRestoreSystem(SystemT system, entt::registry& reg) {

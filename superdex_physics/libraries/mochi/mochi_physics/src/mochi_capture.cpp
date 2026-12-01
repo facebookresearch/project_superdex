@@ -641,6 +641,40 @@ void mochi::capture::RestoreState(entt::registry& reg, Span<uint8_t const> data,
   RestorePartialState(reg, data, {}, error);
 }
 
+// Must match CaptureState and SerializeCtxComponentData.
+void mochi::capture::details::ReadCtxComponent(
+    entt::registry const& reg,
+    Span<uint8_t const> data,
+    SReflect::TypeId typeId,
+    void* outComponent,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  SpanStreamReader stream(data);
+  CaptureHeader header;
+  StreamRead(header, stream, error);
+  ValidateCaptureHeader(header, error);
+  MOCHI_ERROR_RETURN(error);
+
+  for (size_t i = 0; i < header.numCtxComponentTypes; ++i) {
+    ComponentHeader componentHeader;
+    StreamRead(componentHeader, stream, error);
+    MOCHI_ERROR_RETURN(error);
+    if (componentHeader.id == typeId) {
+      auto const* componentType = LookUpComponentTypeInfo(reg, componentHeader, error);
+      MOCHI_ERROR_RETURN(error);
+      auto const* typeInfo = componentType->TryGetReflectionInfo();
+      MOCHI_ASSERT_VERBOSE(typeInfo != nullptr);
+      MOCHI_ERROR_IF(!typeInfo->IsMemCopySafe(), error, "Ctx component is not mem-copy-safe");
+      MOCHI_ERROR_IF(
+          (size_t)componentHeader.dataSize != typeInfo->_sizeInBytes, error, "Data size mismatch");
+      stream.Read(outComponent, typeInfo->_sizeInBytes, error);
+      return;
+    }
+    stream.Advance(componentHeader.dataSize, error);
+  }
+  MOCHI_ERROR_SET(error, "Ctx component not found in capture data");
+}
+
 std::string
 mochi::capture::CaptureStateToJson(entt::registry& reg, bool prettyMultiLine, Error& error) {
   MOCHI_ERROR_RETURN(error, "");

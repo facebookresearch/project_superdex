@@ -1079,3 +1079,56 @@ TEST_F(MochiCapture, RestorePartialState) {
   EXPECT_EQ(77, reg.get<CComponentAB const>(e).ival);
   EXPECT_EQ(888, reg.get<CComponentWithPadding const>(e).ival); // restored
 }
+
+TEST_F(MochiCapture, ReadCtxComponent) {
+  auto& live = reg.set<CComponentA>();
+  live.fval = 1.5f;
+  live.ival = 42;
+  DynamicArray<uint8_t> state;
+  CaptureState(reg, state, test::ExpectOK{});
+  live.fval = 2.5f;
+  live.ival = 43;
+
+  CComponentA captured;
+  ReadCtxComponent(reg, state, captured, test::ExpectOK{});
+  EXPECT_EQ(1.5f, captured.fval);
+  EXPECT_EQ(42, captured.ival);
+  EXPECT_EQ(2.5f, reg.ctx<CComponentA const>().fval);
+  EXPECT_EQ(43, reg.ctx<CComponentA const>().ival);
+}
+
+TEST_F(MochiCapture, ReadCtxComponentIgnoresEntityData) {
+  reg.set<CComponentA>().ival = 11;
+  // Without entity components, the footer directly follows the ctx section.
+  DynamicArray<uint8_t> ctxOnlyState;
+  CaptureState(reg, ctxOnlyState, test::ExpectOK{});
+  constexpr size_t kFooterSize = 4;
+  size_t const entitySectionStart = ctxOnlyState.size() - kFooterSize;
+
+  auto const e = reg.create();
+  reg.emplace<CComponentA>(e).ival = 22;
+  reg.emplace<CComponentB>(e).strings = {"entity"};
+  DynamicArray<uint8_t> state;
+  CaptureState(reg, state, test::ExpectOK{});
+  ASSERT_GT(state.size(), ctxOnlyState.size());
+  std::fill(state.begin() + entitySectionStart, state.end(), uint8_t{0xFF});
+  RestoreState(reg, state, test::ExpectNotOK{});
+
+  CComponentA captured;
+  ReadCtxComponent(reg, state, captured, test::ExpectOK{});
+  EXPECT_EQ(11, captured.ival);
+  CComponentAB absent;
+  ReadCtxComponent(reg, state, absent, test::ExpectNotOK{});
+}
+
+TEST_F(MochiCapture, ReadCtxComponentTruncated) {
+  reg.set<CComponentA>();
+  DynamicArray<uint8_t> state;
+  CaptureState(reg, state, test::ExpectOK{});
+  // Capture header, then a ctx component header and part of its data
+  constexpr size_t kTruncatedSize = 24 + 24 + 4;
+  ASSERT_GT(state.size(), kTruncatedSize);
+  CComponentA captured;
+  ReadCtxComponent(
+      reg, Span<uint8_t const>(state.data(), kTruncatedSize), captured, test::ExpectNotOK{});
+}
