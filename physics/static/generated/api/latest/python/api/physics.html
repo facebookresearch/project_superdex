@@ -690,7 +690,7 @@ error.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Not supported on nested soft actors (see
-<a class="reference internal" href="#superdex.physics.Actor.get_nested_soft_actors" title="superdex.physics.Actor.get_nested_soft_actors"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_nested_soft_actors()</span></code></a>).</p>
+<a class="reference internal" href="#superdex.physics.Actor.get_nested_soft_actors" title="superdex.physics.Actor.get_nested_soft_actors"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_nested_soft_actors()</span></code></a>) or ROM actors.</p>
 </div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
@@ -720,7 +720,7 @@ error.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Not supported on nested soft actors (see
-<a class="reference internal" href="#superdex.physics.Actor.get_nested_soft_actors" title="superdex.physics.Actor.get_nested_soft_actors"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_nested_soft_actors()</span></code></a>).</p>
+<a class="reference internal" href="#superdex.physics.Actor.get_nested_soft_actors" title="superdex.physics.Actor.get_nested_soft_actors"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_nested_soft_actors()</span></code></a>) or ROM actors.</p>
 </div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
@@ -750,7 +750,7 @@ error.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Not supported on nested soft actors (see
-<a class="reference internal" href="#superdex.physics.Actor.get_nested_soft_actors" title="superdex.physics.Actor.get_nested_soft_actors"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_nested_soft_actors()</span></code></a>).</p>
+<a class="reference internal" href="#superdex.physics.Actor.get_nested_soft_actors" title="superdex.physics.Actor.get_nested_soft_actors"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_nested_soft_actors()</span></code></a>) or ROM actors.</p>
 </div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
@@ -1283,13 +1283,16 @@ to occur.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Contact between adjacent links is automatically disabled when an articulated
-or soft-skinned actor is created. A later actor-contact setting can override
-that automatic disable for any pair included in the resolved actor sets. In
-particular, enabling contact between a parent actor and itself with
-<a class="reference internal" href="#superdex.physics.IncludeNestedActors" title="superdex.physics.IncludeNestedActors"><code class="xref py py-class docutils literal notranslate"><span class="pre">YES</span></code></a> enables contact between
-that parent’s nested actors, including adjacent links, unless a later
-actor-contact setting disables those pairs again.</p>
+<p>Creating an articulated or soft-skinned actor automatically disables contact
+between adjacent links, between nested soft actors and their attachment
+links, and between a skin and its links (see
+<a class="reference internal" href="#superdex.physics.ArticulatedActorParams" title="superdex.physics.ArticulatedActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">ArticulatedActorParams</span></code></a> and
+<a class="reference internal" href="#superdex.physics.ArticulatedSkinParams" title="superdex.physics.ArticulatedSkinParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">ArticulatedSkinParams</span></code></a>). A later actor-contact
+setting can override that automatic disable for any pair included in the
+resolved actor sets. In particular, enabling contact between a parent actor
+and itself with <a class="reference internal" href="#superdex.physics.IncludeNestedActors" title="superdex.physics.IncludeNestedActors"><code class="xref py py-class docutils literal notranslate"><span class="pre">YES</span></code></a> enables
+contact between that parent’s nested actors, including adjacent links,
+unless a later actor-contact setting disables those pairs again.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -8262,7 +8265,8 @@ start without preload.</p>
 <dd class="field-odd"><p><strong>inertia</strong> (<em>ArrayLikeReal</em>) – Inertia coefficients, one per joint. Must be of
 size equal to the number of joints (matching
 <a class="reference internal" href="#superdex.physics.Actor.get_articulated_joint_inertia_params" title="superdex.physics.Actor.get_articulated_joint_inertia_params"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_articulated_joint_inertia_params()</span></code></a>);
-all values must be finite and non-negative.</p>
+all values must be finite and non-negative, and free joints must have
+zero inertia.</p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference internal" href="#superdex.physics.Error" title="superdex.physics.Error"><strong>Error</strong></a> – If an error occurs.</p>
@@ -8457,7 +8461,7 @@ to set. Must be of size equal to the number of links.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Also affects target velocity, which depends on how the target changes
-between simulation steps.</p>
+between simulation steps (see <a class="reference internal" href="#superdex.physics.Constraint" title="superdex.physics.Constraint"><code class="xref py py-class docutils literal notranslate"><span class="pre">Constraint</span></code></a>).</p>
 </div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
@@ -8486,7 +8490,7 @@ between simulation steps.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Also affects target velocity, which depends on how the target changes
-between simulation steps.</p>
+between simulation steps (see <a class="reference internal" href="#superdex.physics.Constraint" title="superdex.physics.Constraint"><code class="xref py py-class docutils literal notranslate"><span class="pre">Constraint</span></code></a>).</p>
 </div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
@@ -8524,8 +8528,14 @@ of size <a class="reference internal" href="#superdex.physics.Actor.get_num_dofs
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>The velocity override is applied once at the start of the next simulation
-step to compute damping, then cleared automatically. To maintain a constant
-target velocity, call this function before each step.</p>
+step to compute damping (see <a class="reference internal" href="#superdex.physics.Constraint" title="superdex.physics.Constraint"><code class="xref py py-class docutils literal notranslate"><span class="pre">Constraint</span></code></a>), then
+cleared automatically. To maintain a constant target velocity, call this
+function before each step.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>A velocity that turns a target by more than pi in one step may give
+inconsistent results.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -9022,9 +9032,12 @@ frame, not the root link’s frame.</p>
 <p>For dynamic actors, it does not change velocity. For static actors, it
 prescribes the root transform at the end of the next time step, and the
 actor moves there during the step. Its velocity is implied by the change of
-root transform over the time step. To move a static actor without velocity,
-also call <a class="reference internal" href="#superdex.physics.Actor.set_velocity" title="superdex.physics.Actor.set_velocity"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_velocity()</span></code></a> with zero velocity
-before the next step.</p>
+root transform over the time step. BDF2 and BDF3 assume that this velocity
+also held over the earlier steps they combine, so after it changes, damping
+and friction against the actor are approximate for one step with BDF2 and
+for two with BDF3. To move a static actor without velocity, also call
+<a class="reference internal" href="#superdex.physics.Actor.set_velocity" title="superdex.physics.Actor.set_velocity"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_velocity()</span></code></a> with zero velocity before the
+next step.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -9092,8 +9105,12 @@ origin).</p></li>
 <p class="admonition-title">Note</p>
 <p>For static actors, the velocity is applied at the beginning of the next time
 step: the actor moves at constant velocity during the step, ending at its
-root transform (<a class="reference internal" href="#superdex.physics.Actor.set_root_transform" title="superdex.physics.Actor.set_root_transform"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_root_transform()</span></code></a>). It is
-ignored in quasistatic steps.</p>
+root transform (<a class="reference internal" href="#superdex.physics.Actor.set_root_transform" title="superdex.physics.Actor.set_root_transform"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_root_transform()</span></code></a>). BDF2
+and BDF3 assume that this velocity also held over the earlier steps they
+combine, so after it changes, damping and friction against the actor are
+approximate for one step with BDF2 and for two with BDF3. It is ignored in
+quasistatic steps. An angular velocity that turns the actor by more than pi
+in one step may give inconsistent results.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -9197,8 +9214,10 @@ kinematic tree with optional cycle joints. Per-link properties are supplied via
 via <a class="reference internal" href="#superdex.physics.ArticulatedActorParams.cycles" title="superdex.physics.ArticulatedActorParams.cycles"><code class="xref py py-attr docutils literal notranslate"><span class="pre">cycles</span></code></a>. An optional skinned surface mesh can be attached via
 <a class="reference internal" href="#superdex.physics.ArticulatedActorParams.skin" title="superdex.physics.ArticulatedActorParams.skin"><code class="xref py py-attr docutils literal notranslate"><span class="pre">skin</span></code></a>.</p>
 <p>Contact is automatically disabled between links that are: (a) directly adjacent,
-(b) reachable via hard joints, or (c) reachable via (dummy) shapeless links. To
-enable or disable contact for specific pairs of links, see
+(b) reachable via hard joints, or (c) reachable via (dummy) shapeless links.
+With a skin, it is also disabled between the skin and the links (see
+<a class="reference internal" href="#superdex.physics.ArticulatedSkinParams" title="superdex.physics.ArticulatedSkinParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">ArticulatedSkinParams</span></code></a>). To enable or disable contact
+for specific pairs of actors, see
 <a class="reference internal" href="#superdex.physics.Scene.enable_actor_contact_symmetric" title="superdex.physics.Scene.enable_actor_contact_symmetric"><code class="xref py py-meth docutils literal notranslate"><span class="pre">enable_actor_contact_symmetric()</span></code></a>.</p>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
@@ -10247,6 +10266,14 @@ colliding actor through the skin’s surface: contact sample points on that
 surface are tested against other actors’ collider geometry. The skin does not
 provide collider geometry, so other actors’ contact sample points are not tested
 against it.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Contact between the skin and the links of its own articulated actor is
+disabled by default. To enable it for a link, call
+<a class="reference internal" href="#superdex.physics.Scene.enable_actor_contact_symmetric" title="superdex.physics.Scene.enable_actor_contact_symmetric"><code class="xref py py-meth docutils literal notranslate"><span class="pre">enable_actor_contact_symmetric()</span></code></a> with the
+articulated actor, the link actor and <a class="reference internal" href="#superdex.physics.IncludeNestedActors" title="superdex.physics.IncludeNestedActors"><code class="xref py py-class docutils literal notranslate"><span class="pre">NO</span></code></a>. With <a class="reference internal" href="#superdex.physics.IncludeNestedActors" title="superdex.physics.IncludeNestedActors"><code class="xref py py-class docutils literal notranslate"><span class="pre">YES</span></code></a>, the call also enables contact
+between that link and the other links.</p>
+</div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
 <p><a class="reference internal" href="#superdex.physics.ArticulatedActorParams.skin" title="superdex.physics.ArticulatedActorParams.skin"><code class="xref py py-attr docutils literal notranslate"><span class="pre">skin</span></code></a></p>
@@ -11521,6 +11548,10 @@ attachment links.</p>
 <dd><p>Parameters for the nested soft actors.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
+<p>Must contain at least one entry.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
 <p>If a skin shape is provided, the skin mesh acts as the colliding surface,
 not the surfaces of individual nested soft actors.</p>
 </div>
@@ -12509,6 +12540,18 @@ controlled by stiffness and damping parameters.</p>
 <p class="admonition-title">Note</p>
 <p>The type of constraint determines which methods are applicable.</p>
 </div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>A target moves at its target velocity during the step. BDF2 and BDF3 assume
+that this velocity also held over the earlier steps they combine, so after
+it changes, damping is approximate for one step with BDF2 and for two with
+BDF3.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>A target velocity that turns a target by more than pi in one step may give
+inconsistent results.</p>
+</div>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>Concurrent access to a constraint is illegal.</p>
@@ -12944,7 +12987,8 @@ Normalized before use.</p></li>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Also affects target velocity, which depends on the difference between
-current and old target relative rotation.</p>
+current and old target relative rotation (see
+<a class="reference internal" href="#superdex.physics.Constraint" title="superdex.physics.Constraint"><code class="xref py py-class docutils literal notranslate"><span class="pre">Constraint</span></code></a>).</p>
 </div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
@@ -13022,7 +13066,7 @@ rotation DoFs.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Also affects target velocity, which depends on the difference between
-current and old target DoF.</p>
+current and old target DoF (see <a class="reference internal" href="#superdex.physics.Constraint" title="superdex.physics.Constraint"><code class="xref py py-class docutils literal notranslate"><span class="pre">Constraint</span></code></a>).</p>
 </div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
@@ -13051,7 +13095,7 @@ target center-of-mass transform.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Also affects target velocity, which depends on the difference between
-current and old target position.</p>
+current and old target position (see <a class="reference internal" href="#superdex.physics.Constraint" title="superdex.physics.Constraint"><code class="xref py py-class docutils literal notranslate"><span class="pre">Constraint</span></code></a>).</p>
 </div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
@@ -13089,7 +13133,7 @@ finite and non-zero. Normalized before use.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Also affects target velocity, which depends on the difference between
-current and old target rotation.</p>
+current and old target rotation (see <a class="reference internal" href="#superdex.physics.Constraint" title="superdex.physics.Constraint"><code class="xref py py-class docutils literal notranslate"><span class="pre">Constraint</span></code></a>).</p>
 </div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>

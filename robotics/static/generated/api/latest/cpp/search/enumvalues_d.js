@@ -1,5 +1,6 @@
 // @generated
 var searchData=
 [
-  ['zero_0',['Zero',['../namespacesuperdex_1_1robotics.html#a9d282e31b59e8ddf3adf70df4f8f5811ad7ed4ee1df437474d005188535f74875',1,'superdex::robotics']]]
+  ['sdf_0',['Sdf',['../namespacesuperdex_1_1robotics.html#a0eb33f2c2377c22f57055ea8d2e5e552a8112f5cfd81b80c1dc999d51ec3b1c24',1,'superdex::robotics']]],
+  ['sphere_1',['Sphere',['../namespacesuperdex_1_1robotics.html#a0eb33f2c2377c22f57055ea8d2e5e552ab7095f057db3fefa7325ad93a04e14fd',1,'superdex::robotics']]]
 ];

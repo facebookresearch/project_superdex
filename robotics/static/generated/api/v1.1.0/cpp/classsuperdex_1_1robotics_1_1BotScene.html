@@ -221,9 +221,11 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a760dfd373f11f7a8eea6b592f3824a84" id="r_a760dfd373f11f7a8eea6b592f3824a84"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1robotics_1_1TerminationOutcome.html">TerminationOutcome</a>&#160;</td><td class="memItemRight"><a class="el" href="#a760dfd373f11f7a8eea6b592f3824a84">GetTerminationOutcome</a> () const</td></tr>
 <tr class="memdesc:a760dfd373f11f7a8eea6b592f3824a84"><td class="mdescLeft">&#160;</td><td class="mdescRight">The outcome of the criteria begun by StartTermination.  <br /></td></tr>
 <tr class="memitem:a6fde9baa2623d5649d2c43c5a245d7ff" id="r_a6fde9baa2623d5649d2c43c5a245d7ff"><td class="memItemLeft"><a class="el" href="classsuperdex_1_1robotics_1_1Bot.html">Bot</a> *&#160;</td><td class="memItemRight"><a class="el" href="#a6fde9baa2623d5649d2c43c5a245d7ff">InitializeBot</a> (std::string_view name, superdex::Error &amp;error)</td></tr>
-<tr class="memdesc:a6fde9baa2623d5649d2c43c5a245d7ff"><td class="mdescLeft">&#160;</td><td class="mdescRight">Instantiate a bot the .superdex_scene declares but that is not loaded &ndash; one removed with RemoveBot, or left out when the scene was loaded &ndash; together with its controllers, at its declared placement and initial pose.  <br /></td></tr>
+<tr class="memdesc:a6fde9baa2623d5649d2c43c5a245d7ff"><td class="mdescLeft">&#160;</td><td class="mdescRight">Instantiate a selected bot that is not loaded &ndash; one removed with RemoveBot, or left out when the scene was loaded &ndash; together with its controllers, at its declared placement and initial pose.  <br /></td></tr>
 <tr class="memitem:a3a2dce5c0bbd60a998ac440d27538824" id="r_a3a2dce5c0bbd60a998ac440d27538824"><td class="memItemLeft"><a class="el" href="#a8bde4e3756c0498f38970b8aba510c16">BotScene</a> &amp;&#160;</td><td class="memItemRight"><a class="el" href="#a3a2dce5c0bbd60a998ac440d27538824">operator=</a> (<a class="el" href="#a8bde4e3756c0498f38970b8aba510c16">BotScene</a> &amp;&amp;) noexcept</td></tr>
 <tr class="memitem:aded08f516d20ce8d0daefe67d9c6bffa" id="r_aded08f516d20ce8d0daefe67d9c6bffa"><td class="memItemLeft"><a class="el" href="#a8bde4e3756c0498f38970b8aba510c16">BotScene</a> &amp;&#160;</td><td class="memItemRight"><a class="el" href="#aded08f516d20ce8d0daefe67d9c6bffa">operator=</a> (<a class="el" href="#a8bde4e3756c0498f38970b8aba510c16">BotScene</a> const &amp;)=delete</td></tr>
+<tr class="memitem:a9cc5f3e041e32687dce660351ebfb568" id="r_a9cc5f3e041e32687dce660351ebfb568"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a9cc5f3e041e32687dce660351ebfb568">PrepareBots</a> (Span&lt; DynamicString const &gt; selectedBotNames, superdex::Error &amp;error)</td></tr>
+<tr class="memdesc:a9cc5f3e041e32687dce660351ebfb568"><td class="mdescLeft">&#160;</td><td class="mdescRight">Prepare selected bot prefabs and validate their sensor DAG before loading bots.  <br /></td></tr>
 <tr class="memitem:a06d2be6a88ab820028904bd28cc071eb" id="r_a06d2be6a88ab820028904bd28cc071eb"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a06d2be6a88ab820028904bd28cc071eb">RebuildSensorGraph</a> (Span&lt; DynamicString const &gt; outputs, superdex::Error &amp;error)</td></tr>
 <tr class="memdesc:a06d2be6a88ab820028904bd28cc071eb"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reconstruct the declared graph with caller-selected outputs and reset acquisition.  <br /></td></tr>
 <tr class="memitem:a61aea6da71bafb0b7029158aec5c73ba" id="r_a61aea6da71bafb0b7029158aec5c73ba"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a61aea6da71bafb0b7029158aec5c73ba">RemoveBot</a> (std::string_view name, superdex::Error &amp;error)</td></tr>
@@ -261,7 +263,7 @@ std::string_view, Context*, RoboticsContext*, superdex::Error&amp;)</a> takes th
 <tr class="memitem:a10559b608f58014ea1ba2b08ea316261" id="r_a10559b608f58014ea1ba2b08ea316261"><td class="memItemLeft"><a class="el" href="#a8bde4e3756c0498f38970b8aba510c16">BotScene</a>&#160;</td><td class="memItemRight"><a class="el" href="#a10559b608f58014ea1ba2b08ea316261">LoadBotScene</a> (Scene *scene, std::string_view path, Span&lt; std::string_view const &gt; botsToInitialize, <a class="el" href="namespacesuperdex_1_1robotics.html#af7af8832d1c8f1f665dbe979b460a337">BotPrefabEdit</a> const &amp;edit, Context *context, <a class="el" href="classsuperdex_1_1robotics_1_1RoboticsContext.html">RoboticsContext</a> *botsCtx, superdex::Error &amp;error)</td></tr>
 <tr class="memdesc:a10559b608f58014ea1ba2b08ea316261"><td class="mdescLeft">&#160;</td><td class="mdescRight">Like <a class="el" href="namespacesuperdex_1_1robotics.html#a8ad46774ff47cd4e85cb3037acfa3ae7" title="LoadBotScene(Scene*, std::string_view, Span&lt;std::string_view const&gt;, Context*,
 RoboticsContext*, superdex::Error&amp;)">LoadBotScene(Scene*, std::string_view, Span&lt;std::string_view const&gt;, Context*,
-RoboticsContext*, superdex::Error&amp;)</a>, with <code class="param">edit</code> changing each bot's prefab before the bot is created: the bots in <code class="param">botsToInitialize</code>, and those brought up later with <a class="el" href="#a6fde9baa2623d5649d2c43c5a245d7ff" title="BotScene::InitializeBot">BotScene::InitializeBot</a>.  <br /></td></tr>
+RoboticsContext*, superdex::Error&amp;)</a>, with <code class="param">edit</code> changing each bot's prefab before the bot is prepared: the bots in <code class="param">botsToInitialize</code>, and those selected later with <a class="el" href="#a9cc5f3e041e32687dce660351ebfb568" title="BotScene::PrepareBots">BotScene::PrepareBots</a>.  <br /></td></tr>
 <tr class="memitem:af1cd35a943243018e929426b379f6a56" id="r_af1cd35a943243018e929426b379f6a56"><td class="memItemLeft"><a class="el" href="#a8bde4e3756c0498f38970b8aba510c16">BotScene</a>&#160;</td><td class="memItemRight"><a class="el" href="#af1cd35a943243018e929426b379f6a56">LoadBotScene</a> (std::string_view path, Context *context, <a class="el" href="classsuperdex_1_1robotics_1_1RoboticsContext.html">RoboticsContext</a> *botsCtx, superdex::Error &amp;error)</td></tr>
 <tr class="memdesc:af1cd35a943243018e929426b379f6a56"><td class="mdescLeft">&#160;</td><td class="mdescRight">Load a .superdex_scene file and instantiate all scene objects.  <br /></td></tr>
 <tr class="memitem:a94194dc40b05840943bd65022a8da1d0" id="r_a94194dc40b05840943bd65022a8da1d0"><td class="memItemLeft"><a class="el" href="#a8bde4e3756c0498f38970b8aba510c16">BotScene</a>&#160;</td><td class="memItemRight"><a class="el" href="#a94194dc40b05840943bd65022a8da1d0">LoadBotScene</a> (std::string_view path, DynamicArray&lt; DynamicString &gt; const &amp;bots, std::string_view edits, Context *context, <a class="el" href="classsuperdex_1_1robotics_1_1RoboticsContext.html">RoboticsContext</a> *botsCtx, superdex::Error &amp;error)</td></tr>
@@ -271,7 +273,7 @@ RoboticsContext*, superdex::Error&amp;)</a>, with <code class="param">edit</code
 <div class="textblock"><p>Runtime representation of a loaded .superdex_scene. </p>
 <p>Owns the physics scene and provides named lookup for bots, controllers, sensors, actuators, and spawnable prefabs. This is NOT a prefab — it composes data from both mochi_physics and mochi_bots. </p>
 
-<p class="definition">Definition at line <a class="el" href="bot__scene_8h_source.html#l00395">395</a> of file <a class="el" href="bot__scene_8h_source.html">bot_scene.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="bot__scene_8h_source.html#l00396">396</a> of file <a class="el" href="bot__scene_8h_source.html">bot_scene.h</a>.</p>
 </div><a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="a49c49e31245b8042b3f74c53ac29ae00" name="a49c49e31245b8042b3f74c53ac29ae00"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a49c49e31245b8042b3f74c53ac29ae00">&#9670;&#160;</a></span>~BotScene()</h2>
@@ -1108,8 +1110,8 @@ RoboticsContext*, superdex::Error&amp;)</a>, with <code class="param">edit</code
       </table>
 </div><div class="memdoc">
 
-<p>Instantiate a bot the .superdex_scene declares but that is not loaded &ndash; one removed with RemoveBot, or left out when the scene was loaded &ndash; together with its controllers, at its declared placement and initial pose. </p>
-<p>Errors, creating nothing, if no bot named <span class="tt">name</span> is declared, it is already loaded, or it fails to instantiate.</p>
+<p>Instantiate a selected bot that is not loaded &ndash; one removed with RemoveBot, or left out when the scene was loaded &ndash; together with its controllers, at its declared placement and initial pose. </p>
+<p>Errors, creating nothing, if no bot named <span class="tt">name</span> is selected, it is already loaded, or it fails to instantiate.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramdir">[in]</td><td class="paramname">name</td><td>Exact declared name of the bot to initialize. </td></tr>
@@ -1168,6 +1170,36 @@ RoboticsContext*, superdex::Error&amp;)</a>, with <code class="param">edit</code
   </tr>
 </table>
 </div><div class="memdoc">
+
+</div>
+</div>
+<a id="a9cc5f3e041e32687dce660351ebfb568" name="a9cc5f3e041e32687dce660351ebfb568"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9cc5f3e041e32687dce660351ebfb568">&#9670;&#160;</a></span>PrepareBots()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void superdex::robotics::BotScene::PrepareBots </td>
+          <td>(</td>
+          <td class="paramtype">Span&lt; DynamicString const &gt;</td>          <td class="paramname"><span class="paramname"><em>selectedBotNames</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">superdex::Error &amp;</td>          <td class="paramname"><span class="paramname"><em>error</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Prepare selected bot prefabs and validate their sensor DAG before loading bots. </p>
+<p>Changing selection requires removing loaded bots first; rebuilds and resets the graph.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in,out]</td><td class="paramname">error</td><td>Error status. Check Error::IsOK for success. </td></tr>
+  </table>
+  </dd>
+</dl>
 
 </div>
 </div>
@@ -1783,7 +1815,7 @@ std::string_view, Context*, RoboticsContext*, superdex::Error&amp;)</a> takes th
 
 <p>Like <a class="el" href="namespacesuperdex_1_1robotics.html#a8ad46774ff47cd4e85cb3037acfa3ae7" title="LoadBotScene(Scene*, std::string_view, Span&lt;std::string_view const&gt;, Context*,
 RoboticsContext*, superdex::Error&amp;)">LoadBotScene(Scene*, std::string_view, Span&lt;std::string_view const&gt;, Context*,
-RoboticsContext*, superdex::Error&amp;)</a>, with <code class="param">edit</code> changing each bot's prefab before the bot is created: the bots in <code class="param">botsToInitialize</code>, and those brought up later with <a class="el" href="#a6fde9baa2623d5649d2c43c5a245d7ff" title="BotScene::InitializeBot">BotScene::InitializeBot</a>. </p>
+RoboticsContext*, superdex::Error&amp;)</a>, with <code class="param">edit</code> changing each bot's prefab before the bot is prepared: the bots in <code class="param">botsToInitialize</code>, and those selected later with <a class="el" href="#a9cc5f3e041e32687dce660351ebfb568" title="BotScene::PrepareBots">BotScene::PrepareBots</a>. </p>
 <p>The <a class="el" href="classsuperdex_1_1robotics_1_1BotScene.html" title="Runtime representation of a loaded .superdex_scene.">BotScene</a> keeps <code class="param">edit</code> for that, so whatever it refers to must outlive the <a class="el" href="classsuperdex_1_1robotics_1_1BotScene.html" title="Runtime representation of a loaded .superdex_scene.">BotScene</a>. C++ only. </p>
 
 </div>

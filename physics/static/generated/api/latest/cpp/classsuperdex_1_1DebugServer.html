@@ -180,8 +180,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memdesc:aec9d04c058bb58b1668b0253d61b0f1b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Check whether the server has started.  <br /></td></tr>
 <tr class="memitem:a4b8e21d9736075527dff353478828b2a" id="r_a4b8e21d9736075527dff353478828b2a"><td class="memItemLeft">virtual void&#160;</td><td class="memItemRight"><a class="el" href="#a4b8e21d9736075527dff353478828b2a">SetCoordinateSpace</a> (<a class="el" href="structsuperdex_1_1CoordinateSpace.html">CoordinateSpace</a> const &amp;space)=0</td></tr>
 <tr class="memdesc:a4b8e21d9736075527dff353478828b2a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Declare the coordinate space this application's scene data is expressed in.  <br /></td></tr>
-<tr class="memitem:a0b2860d61346c8828e82754652ccb83c" id="r_a0b2860d61346c8828e82754652ccb83c"><td class="memItemLeft">virtual void&#160;</td><td class="memItemRight"><a class="el" href="#a0b2860d61346c8828e82754652ccb83c">Start</a> (uint16_t preferredPort=7333)=0</td></tr>
-<tr class="memdesc:a0b2860d61346c8828e82754652ccb83c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Start accepting client connections on a TCP port.  <br /></td></tr>
+<tr class="memitem:aa6b79b22b00055c4bbab9600b56b5c8f" id="r_aa6b79b22b00055c4bbab9600b56b5c8f"><td class="memItemLeft">virtual void&#160;</td><td class="memItemRight"><a class="el" href="#aa6b79b22b00055c4bbab9600b56b5c8f">Start</a> (uint16_t preferredPort=7333, bool allowRemoteConnection=false)=0</td></tr>
+<tr class="memdesc:aa6b79b22b00055c4bbab9600b56b5c8f"><td class="mdescLeft">&#160;</td><td class="mdescRight">Start accepting client connections on a TCP port.  <br /></td></tr>
 <tr class="memitem:a7c07c17075ddc0cfa974747632cbd37d" id="r_a7c07c17075ddc0cfa974747632cbd37d"><td class="memItemLeft">virtual void&#160;</td><td class="memItemRight"><a class="el" href="#a7c07c17075ddc0cfa974747632cbd37d">Stop</a> ()=0</td></tr>
 <tr class="memdesc:a7c07c17075ddc0cfa974747632cbd37d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Stop the server and disconnect any connected client.  <br /></td></tr>
 </table><table class="memberdecls">
@@ -245,9 +245,9 @@ Protected Member Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Get the actual TCP port the server is listening on. </p>
-<p>May differ from the port requested in <a class="el" href="#a0b2860d61346c8828e82754652ccb83c" title="superdex::DebugServer::Start">Start</a> if that port was already in use.</p>
+<p>May differ from the port requested in <a class="el" href="#aa6b79b22b00055c4bbab9600b56b5c8f" title="superdex::DebugServer::Start">Start</a> if that port was already in use.</p>
 <dl class="section return"><dt>Returns</dt><dd>The TCP port currently in use, or 0 if the server is not listening on a TCP socket.</dd></dl>
-<dl class="section see"><dt>See also</dt><dd><a class="el" href="#a0b2860d61346c8828e82754652ccb83c" title="superdex::DebugServer::Start">Start</a> </dd></dl>
+<dl class="section see"><dt>See also</dt><dd><a class="el" href="#aa6b79b22b00055c4bbab9600b56b5c8f" title="superdex::DebugServer::Start">Start</a> </dd></dl>
 
 </div>
 </div>
@@ -276,7 +276,7 @@ Protected Member Functions</h2></td></tr>
 
 <p>Check whether a debugger client is currently connected. </p>
 <dl class="section return"><dt>Returns</dt><dd>True if any debugger client is connected.</dd></dl>
-<dl class="section see"><dt>See also</dt><dd><a class="el" href="#a0b2860d61346c8828e82754652ccb83c" title="superdex::DebugServer::Start">Start</a>, <a class="el" href="#a7c07c17075ddc0cfa974747632cbd37d" title="superdex::DebugServer::Stop">Stop</a> </dd></dl>
+<dl class="section see"><dt>See also</dt><dd><a class="el" href="#aa6b79b22b00055c4bbab9600b56b5c8f" title="superdex::DebugServer::Start">Start</a>, <a class="el" href="#a7c07c17075ddc0cfa974747632cbd37d" title="superdex::DebugServer::Stop">Stop</a> </dd></dl>
 
 </div>
 </div>
@@ -304,8 +304,8 @@ Protected Member Functions</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Check whether the server has started. </p>
-<dl class="section return"><dt>Returns</dt><dd>True if <a class="el" href="#a0b2860d61346c8828e82754652ccb83c" title="superdex::DebugServer::Start">Start</a> has been called, even if the server is not actually able to accept connections due to issues with permissions or firewalls.</dd></dl>
-<dl class="section see"><dt>See also</dt><dd><a class="el" href="#a0b2860d61346c8828e82754652ccb83c" title="superdex::DebugServer::Start">Start</a>, <a class="el" href="#a7c07c17075ddc0cfa974747632cbd37d" title="superdex::DebugServer::Stop">Stop</a> </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd>True if <a class="el" href="#aa6b79b22b00055c4bbab9600b56b5c8f" title="superdex::DebugServer::Start">Start</a> has been called, even if the server is not actually able to accept connections due to issues with permissions or firewalls.</dd></dl>
+<dl class="section see"><dt>See also</dt><dd><a class="el" href="#aa6b79b22b00055c4bbab9600b56b5c8f" title="superdex::DebugServer::Start">Start</a>, <a class="el" href="#a7c07c17075ddc0cfa974747632cbd37d" title="superdex::DebugServer::Stop">Stop</a> </dd></dl>
 
 </div>
 </div>
@@ -340,13 +340,13 @@ Protected Member Functions</h2></td></tr>
   </table>
   </dd>
 </dl>
-<dl class="section note"><dt>Note</dt><dd>Must be called before <a class="el" href="#a0b2860d61346c8828e82754652ccb83c" title="superdex::DebugServer::Start">Start</a>.</dd></dl>
-<dl class="section see"><dt>See also</dt><dd><a class="el" href="#a0b2860d61346c8828e82754652ccb83c" title="superdex::DebugServer::Start">Start</a> </dd></dl>
+<dl class="section note"><dt>Note</dt><dd>Must be called before <a class="el" href="#aa6b79b22b00055c4bbab9600b56b5c8f" title="superdex::DebugServer::Start">Start</a>.</dd></dl>
+<dl class="section see"><dt>See also</dt><dd><a class="el" href="#aa6b79b22b00055c4bbab9600b56b5c8f" title="superdex::DebugServer::Start">Start</a> </dd></dl>
 
 </div>
 </div>
-<a id="a0b2860d61346c8828e82754652ccb83c" name="a0b2860d61346c8828e82754652ccb83c"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a0b2860d61346c8828e82754652ccb83c">&#9670;&#160;</a></span>Start()</h2>
+<a id="aa6b79b22b00055c4bbab9600b56b5c8f" name="aa6b79b22b00055c4bbab9600b56b5c8f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa6b79b22b00055c4bbab9600b56b5c8f">&#9670;&#160;</a></span>Start()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -357,8 +357,12 @@ Protected Member Functions</h2></td></tr>
         <tr>
           <td class="memname">virtual void superdex::DebugServer::Start </td>
           <td>(</td>
-          <td class="paramtype">uint16_t</td>          <td class="paramname"><span class="paramname"><em>preferredPort</em></span><span class="paramdefsep"> = </span><span class="paramdefval">7333</span></td><td>)</td>
+          <td class="paramtype">uint16_t</td>          <td class="paramname"><span class="paramname"><em>preferredPort</em></span><span class="paramdefsep"> = </span><span class="paramdefval">7333</span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
           <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>allowRemoteConnection</em></span><span class="paramdefsep"> = </span><span class="paramdefval">false</span>&#160;)</td>
         </tr>
       </table>
   </td>
@@ -371,11 +375,12 @@ Protected Member Functions</h2></td></tr>
 <p>Start accepting client connections on a TCP port. </p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
-    <tr><td class="paramdir">[in]</td><td class="paramname">preferredPort</td><td>Preferred TCP port to listen on. If the port is already in use, the next available port is chosen automatically.</td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">preferredPort</td><td>Preferred TCP port to listen on. If the port is already in use, the next available port is chosen automatically. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">allowRemoteConnection</td><td>When false, only clients on the same machine can connect to or discover the server.</td></tr>
   </table>
   </dd>
 </dl>
-<dl class="section note"><dt>Note</dt><dd>No-op if the server has already been started.</dd></dl>
+<dl class="section note"><dt>Note</dt><dd>No-op if the server has already been started. The first call's settings apply until <a class="el" href="#a7c07c17075ddc0cfa974747632cbd37d" title="superdex::DebugServer::Stop">Stop</a>.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="#a7c07c17075ddc0cfa974747632cbd37d" title="superdex::DebugServer::Stop">Stop</a>, <a class="el" href="#aec9d04c058bb58b1668b0253d61b0f1b" title="superdex::DebugServer::HasStarted">HasStarted</a>, <a class="el" href="#a47470d65d61649d00963243989b24e51" title="superdex::DebugServer::GetPort">GetPort</a> </dd></dl>
 
 </div>
@@ -405,7 +410,7 @@ Protected Member Functions</h2></td></tr>
 
 <p>Stop the server and disconnect any connected client. </p>
 <dl class="section note"><dt>Note</dt><dd>No-op if the server has not started.</dd></dl>
-<dl class="section see"><dt>See also</dt><dd><a class="el" href="#a0b2860d61346c8828e82754652ccb83c" title="superdex::DebugServer::Start">Start</a>, <a class="el" href="#aec9d04c058bb58b1668b0253d61b0f1b" title="superdex::DebugServer::HasStarted">HasStarted</a> </dd></dl>
+<dl class="section see"><dt>See also</dt><dd><a class="el" href="#aa6b79b22b00055c4bbab9600b56b5c8f" title="superdex::DebugServer::Start">Start</a>, <a class="el" href="#aec9d04c058bb58b1668b0253d61b0f1b" title="superdex::DebugServer::HasStarted">HasStarted</a> </dd></dl>
 
 </div>
 </div>

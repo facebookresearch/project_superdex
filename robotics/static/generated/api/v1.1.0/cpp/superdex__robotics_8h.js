@@ -29,6 +29,11 @@ var superdex__robotics_8h =
       [ "superdex::robotics::LinkTransformSpace::RootFromParent", "namespacesuperdex_1_1robotics.html#ada7361b18baa14386788960fd94e0159ab60af3b35e6514f88b2da8919ad16e5e", null ],
       [ "superdex::robotics::LinkTransformSpace::Count", "namespacesuperdex_1_1robotics.html#ada7361b18baa14386788960fd94e0159ae93f994f01c537c4e2f7d8528c3eb5e9", null ]
     ] ],
+    [ "superdex::robotics::SelfContactFilter", "namespacesuperdex_1_1robotics.html#a71dededcf1ebd9c3ca694872306d7348", [
+      [ "superdex::robotics::SelfContactFilter::Mochi", "namespacesuperdex_1_1robotics.html#a71dededcf1ebd9c3ca694872306d7348a51b851270cfa8e0370ce5f128b0b825e", null ],
+      [ "superdex::robotics::SelfContactFilter::Mujoco", "namespacesuperdex_1_1robotics.html#a71dededcf1ebd9c3ca694872306d7348ab5b7ba9326740dbcbf02e1a14baf4cfe", null ],
+      [ "superdex::robotics::SelfContactFilter::Count", "namespacesuperdex_1_1robotics.html#a71dededcf1ebd9c3ca694872306d7348ae93f994f01c537c4e2f7d8528c3eb5e9", null ]
+    ] ],
     [ "superdex::robotics::CreateBot", "namespacesuperdex_1_1robotics.html#a733dacf0c4ab73c0775a991e119caa85", null ],
     [ "superdex::robotics::CreateRoboticsContext", "namespacesuperdex_1_1robotics.html#aadd29ed673b6d91e0300f5da934af68a", null ],
     [ "superdex::robotics::DestroyBot", "namespacesuperdex_1_1robotics.html#a3d4f90a638576e0a11c1563c1d9d4fa0", null ],

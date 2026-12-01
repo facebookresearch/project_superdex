@@ -3366,7 +3366,7 @@ Variables</h2></td></tr>
 <tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="afe2aab01c98295a81c0971ad69bf4217a709777e1a1ab89710b857a9693e00158" name="afe2aab01c98295a81c0971ad69bf4217a709777e1a1ab89710b857a9693e00158"></a>UniformProbability&#160;</td><td class="fielddoc"><p>Select boundary faces with uniform probability. </p>
 <dl class="section note"><dt>Note</dt><dd>Results in sample density following mesh resolution. Areas with more triangles have more samples. </dd>
 <dd>
-Active boundary faces are selected deterministically using uniformly-spaced indices. </dd></dl>
+Active boundary faces are selected deterministically: one at random from each block of about 1 / <a class="el" href="structsuperdex_1_1BoundarySubsamplingParams.html#a95ee7883a2c8d2aebe0c9501b31f58d1" title="superdex::BoundarySubsamplingParams::subsamplingDensity">BoundarySubsamplingParams::subsamplingDensity</a> consecutive faces. </dd></dl>
 </td></tr>
 <tr><td class="fieldname"><a id="afe2aab01c98295a81c0971ad69bf4217a7459340a083e8bcde7c43713a59fa7ad" name="afe2aab01c98295a81c0971ad69bf4217a7459340a083e8bcde7c43713a59fa7ad"></a>AreaProportional&#160;</td><td class="fielddoc"><p>Select boundary faces with probability proportional to their area. </p>
 <dl class="section note"><dt>Note</dt><dd>Larger faces have higher selection probability. </dd>
@@ -3486,7 +3486,7 @@ Also supported for soft actors via SDF mapping.</dd></dl>
 <tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="a7ea272a83a8735b87040e9ec6a61392faf827cf462f62848df37c5e1e94a4da74" name="a7ea272a83a8735b87040e9ec6a61392faf827cf462f62848df37c5e1e94a4da74"></a>True&#160;</td><td class="fielddoc"></td></tr>
 </table>
 
-<p class="definition">Definition at line <a class="el" href="mochi__platform_8h_source.html#l00811">811</a> of file <a class="el" href="mochi__platform_8h_source.html">mochi_platform.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__platform_8h_source.html#l00805">805</a> of file <a class="el" href="mochi__platform_8h_source.html">mochi_platform.h</a>.</p>
 
 </div>
 </div>

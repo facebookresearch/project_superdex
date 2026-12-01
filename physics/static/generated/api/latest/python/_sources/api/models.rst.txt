@@ -33,6 +33,8 @@ superdex.physics.model
 
 .. autofunction:: superdex.physics.model.load_from_file_unchecked
 
+.. autofunction:: superdex.physics.model.reorder_for_locality
+
 .. autofunction:: superdex.physics.model.save_to_file
 
 .. autofunction:: superdex.physics.model.save_to_json_string

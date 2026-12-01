@@ -57,14 +57,14 @@ var NAVTREE =
 var NAVTREEINDEX =
 [
 "actuator__base_8h.html",
-"classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a293737ab316d824e2bab2aaadac282a3",
-"classsuperdex_1_1robotics_1_1RoboticsContext.html#a59fd4adafe0885ca51548a03e53d61c7",
-"classsuperdex_1_1robotics_1_1SensorSeedV1MLP.html#a8e9a95b5554e9154b011aca348908ecd",
-"namespacesuperdex_1_1robotics.html#a42e7f64827525ee9a1b9faacc0930347",
-"structsuperdex_1_1robotics_1_1AttachSkin.html#a13139d55e00a63b4b80f433fbe3932a1",
-"structsuperdex_1_1robotics_1_1ControllerBasicOscPdParams.html#ac4bac79ca25bfe6019a18577d0ee92c6",
-"structsuperdex_1_1robotics_1_1RoboticsHandle.html#aee2a0a55574d137a454e3abde66e3f92",
-"structsuperdex_1_1robotics_1_1TactileAggregateWrench.html#a5c36dbf9d20259794b53c81c0e794f6f"
+"classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a143ab4ef7e86376883d8085cc1531d4c",
+"classsuperdex_1_1robotics_1_1RoboticsContext.html#a57c4d7db1ba206deea071084920a1ee4",
+"classsuperdex_1_1robotics_1_1SensorSeedRectMap.html#a4584c5c423761f955a2101905092cfef",
+"namespacesuperdex_1_1robotics.html#a2131e6704c2482b0912995cea64a1fc2",
+"structsuperdex_1_1robotics_1_1ActuatorHandle.html",
+"structsuperdex_1_1robotics_1_1ControllerBasicJscPdParams.html#a48eebeaa8abe68223b05e8f3a57ca5ab",
+"structsuperdex_1_1robotics_1_1RectMapMeta.html#aacc8ceb02bd20af706551e8dab836d21",
+"structsuperdex_1_1robotics_1_1SensorSceneStateParams.html#a4ec0cf948dbbc6f14addecba9ce90f78"
 ];
 
 var SYNCONMSG = 'click to disable panel synchronization';

@@ -32,6 +32,7 @@ var classsuperdex_1_1robotics_1_1BotScene =
     [ "InitializeBot", "classsuperdex_1_1robotics_1_1BotScene.html#a6fde9baa2623d5649d2c43c5a245d7ff", null ],
     [ "operator=", "classsuperdex_1_1robotics_1_1BotScene.html#a3a2dce5c0bbd60a998ac440d27538824", null ],
     [ "operator=", "classsuperdex_1_1robotics_1_1BotScene.html#aded08f516d20ce8d0daefe67d9c6bffa", null ],
+    [ "PrepareBots", "classsuperdex_1_1robotics_1_1BotScene.html#a9cc5f3e041e32687dce660351ebfb568", null ],
     [ "RebuildSensorGraph", "classsuperdex_1_1robotics_1_1BotScene.html#a06d2be6a88ab820028904bd28cc071eb", null ],
     [ "RemoveBot", "classsuperdex_1_1robotics_1_1BotScene.html#a61aea6da71bafb0b7029158aec5c73ba", null ],
     [ "ResetSensors", "classsuperdex_1_1robotics_1_1BotScene.html#abb915f99fc10e19219a9c7ac4d2bb44a", null ],

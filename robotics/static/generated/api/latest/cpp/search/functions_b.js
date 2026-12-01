@@ -12,5 +12,6 @@ var searchData=
   ['maketactiletaxellayout_8',['MakeTactileTaxelLayout',['../namespacesuperdex_1_1robotics.html#afaed42082648935f46e2d882adc0d6b7',1,'superdex::robotics']]],
   ['makewrenchcomponentaxis_9',['MakeWrenchComponentAxis',['../namespacesuperdex_1_1robotics.html#a9efea91368262e09a952a78057a47435',1,'superdex::robotics']]],
   ['maptactilehemispheretorect_10',['MapTactileHemisphereToRect',['../namespacesuperdex_1_1robotics.html#a452c7435dd625a1c91e7bfc76fa84c47',1,'superdex::robotics']]],
-  ['maptactilehemispheretorectinto_11',['MapTactileHemisphereToRectInto',['../namespacesuperdex_1_1robotics.html#afaabab58f6017b533eca8c0bc843f624',1,'superdex::robotics']]]
+  ['maptactilehemispheretorectinto_11',['MapTactileHemisphereToRectInto',['../namespacesuperdex_1_1robotics.html#afaabab58f6017b533eca8c0bc843f624',1,'superdex::robotics']]],
+  ['mujocofiltersselfcontact_12',['MujocoFiltersSelfContact',['../namespacesuperdex_1_1robotics.html#a989f3f38cbef29cfedd29c5e0e949a0a',1,'superdex::robotics']]]
 ];

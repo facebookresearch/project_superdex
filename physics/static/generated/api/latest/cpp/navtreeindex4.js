@@ -1,6 +1,7 @@
 // @generated
 var NAVTREEINDEX4 =
 {
+"classsuperdex_1_1Simd_3_01T_00_01N_01_4.html#a9a8a468b0acfa644f139e0d2eca1731e":[2,0,0,105,79],
 "classsuperdex_1_1Simd_3_01T_00_01N_01_4.html#a9e918d7d9970ea5546504f904c24ca12":[1,0,0,108,5],
 "classsuperdex_1_1Simd_3_01T_00_01N_01_4.html#a9e918d7d9970ea5546504f904c24ca12":[2,0,0,105,5],
 "classsuperdex_1_1Simd_3_01T_00_01N_01_4.html#aa0608714c1016110d68b4b303ef92027":[1,0,0,108,24],
@@ -249,6 +250,5 @@ var NAVTREEINDEX4 =
 "functions_func_u.html":[2,3,1,18],
 "functions_func_v.html":[2,3,1,19],
 "functions_func_w.html":[2,3,1,20],
-"functions_func_z.html":[2,3,1,21],
-"functions_func__destructor.html":[2,3,1,22]
+"functions_func_z.html":[2,3,1,21]
 };

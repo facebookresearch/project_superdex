@@ -4479,7 +4479,7 @@ Keeps the friction preload of the joints: each joint keeps its displacement from
 <p>Set the per-joint inertia coefficients of the articulated actor. </p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
-    <tr><td class="paramdir">[in]</td><td class="paramname">inertia</td><td>Inertia coefficients, one per joint. Must be of size equal to the number of joints (matching <a class="el" href="#a088bf58b95d727083a04668e0071d39a" title="superdex::Actor::GetArticulatedJointInertiaParams">GetArticulatedJointInertiaParams</a>); all values must be finite and non-negative. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">inertia</td><td>Inertia coefficients, one per joint. Must be of size equal to the number of joints (matching <a class="el" href="#a088bf58b95d727083a04668e0071d39a" title="superdex::Actor::GetArticulatedJointInertiaParams">GetArticulatedJointInertiaParams</a>); all values must be finite and non-negative, and free joints must have zero inertia. </td></tr>
     <tr><td class="paramdir">[in,out]</td><td class="paramname">error</td><td><a class="el" href="classsuperdex_1_1Error.html">Error</a> status. Check <a class="el" href="classsuperdex_1_1Error.html#a463cb4f3428a7a2dd779a2f6c5d153b2" title="superdex::Error::IsOK">Error::IsOK</a> for success.</td></tr>
   </table>
   </dd>
@@ -4708,7 +4708,7 @@ Invalidates the actor history (see <a class="el" href="classsuperdex_1_1Actor.ht
 </dl>
 <dl class="section note"><dt>Note</dt><dd>Only supported for articulated actors with a pose controller. </dd>
 <dd>
-Also affects target velocity, which depends on how the target changes between simulation steps.</dd></dl>
+Also affects target velocity, which depends on how the target changes between simulation steps (see <a class="el" href="classsuperdex_1_1Constraint.html" title="superdex::Constraint">Constraint</a>).</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="#a1aff3184f675ff7282eda4e4d5901840" title="superdex::Actor::ResetArticulatedTargetLinkTransforms">ResetArticulatedTargetLinkTransforms</a>, <a class="el" href="#a8d7d6edbd6b21f49b860e7e3bbf87bea" title="superdex::Actor::SetArticulatedTargetPose">SetArticulatedTargetPose</a> </dd></dl>
 
 </div>
@@ -4750,7 +4750,7 @@ Also affects target velocity, which depends on how the target changes between si
 </dl>
 <dl class="section note"><dt>Note</dt><dd>Only applicable to articulated actors with a pose controller. </dd>
 <dd>
-Also affects target velocity, which depends on how the target changes between simulation steps.</dd></dl>
+Also affects target velocity, which depends on how the target changes between simulation steps (see <a class="el" href="classsuperdex_1_1Constraint.html" title="superdex::Constraint">Constraint</a>).</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="#ae825890c441d15196f0983ed80609dc1" title="superdex::Actor::ResetArticulatedTargetPose">ResetArticulatedTargetPose</a>, <a class="el" href="#ae2f0467daea4b0680cae828e831f6617" title="superdex::Actor::SetArticulatedTargetLinkTransforms">SetArticulatedTargetLinkTransforms</a>, <a class="el" href="#a697048c31937f88662a9ba71ae1cc96f" title="superdex::Actor::GetArticulatedTargetPose">GetArticulatedTargetPose</a>, <a class="el" href="#a935909c02331ccc0eca3aebca2884c62" title="superdex::Actor::GetArticulatedTargetLinkTransforms">GetArticulatedTargetLinkTransforms</a>, <a class="el" href="#ab8d6ccc740a822b9b6fab3a7f495db56" title="superdex::Actor::SetArticulatedTargetVelocity">SetArticulatedTargetVelocity</a> </dd></dl>
 
 </div>
@@ -4794,7 +4794,9 @@ Also affects target velocity, which depends on how the target changes between si
 <dd>
 Does not change target pose. </dd>
 <dd>
-The velocity override is applied once at the start of the next simulation step to compute damping, then cleared automatically. To maintain a constant target velocity, call this function before each step. </dd>
+The velocity override is applied once at the start of the next simulation step to compute damping (see <a class="el" href="classsuperdex_1_1Constraint.html" title="superdex::Constraint">Constraint</a>), then cleared automatically. To maintain a constant target velocity, call this function before each step. </dd>
+<dd>
+A velocity that turns a target by more than pi in one step may give inconsistent results. </dd>
 <dd>
 <a class="el" href="#ae825890c441d15196f0983ed80609dc1" title="superdex::Actor::ResetArticulatedTargetPose">ResetArticulatedTargetPose</a> and <a class="el" href="#a1aff3184f675ff7282eda4e4d5901840" title="superdex::Actor::ResetArticulatedTargetLinkTransforms">ResetArticulatedTargetLinkTransforms</a> overwrite any pending target velocity with zero. Call this function after reset to use a non-zero target velocity.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="#a8d7d6edbd6b21f49b860e7e3bbf87bea" title="superdex::Actor::SetArticulatedTargetPose">SetArticulatedTargetPose</a>, <a class="el" href="#ae825890c441d15196f0983ed80609dc1" title="superdex::Actor::ResetArticulatedTargetPose">ResetArticulatedTargetPose</a> </dd></dl>
@@ -5358,7 +5360,7 @@ Resets multi-step time integrators, e.g. BDF2 falls back to backward Euler in th
 <dd>
 For a top-level articulated actor, the local frame is the articulation root frame, not the root link's frame. </dd>
 <dd>
-For dynamic actors, it does not change velocity. For static actors, it prescribes the root transform at the end of the next time step, and the actor moves there during the step. Its velocity is implied by the change of root transform over the time step. To move a static actor without velocity, also call <a class="el" href="#a97f46d4ea21a6cbebddad73bf08e4c98" title="superdex::Actor::SetVelocity">SetVelocity</a> with zero velocity before the next step. </dd>
+For dynamic actors, it does not change velocity. For static actors, it prescribes the root transform at the end of the next time step, and the actor moves there during the step. Its velocity is implied by the change of root transform over the time step. BDF2 and BDF3 assume that this velocity also held over the earlier steps they combine, so after it changes, damping and friction against the actor are approximate for one step with BDF2 and for two with BDF3. To move a static actor without velocity, also call <a class="el" href="#a97f46d4ea21a6cbebddad73bf08e4c98" title="superdex::Actor::SetVelocity">SetVelocity</a> with zero velocity before the next step. </dd>
 <dd>
 Invalidates the actor history (see <a class="el" href="classsuperdex_1_1Actor.html" title="superdex::Actor">Actor</a>), except for static actors. </dd></dl>
 
@@ -5483,7 +5485,7 @@ If the <a class="el" href="namespacesuperdex.html#aed26e55b2a9ac698fffe268c8cd9f
 </dl>
 <dl class="section note"><dt>Note</dt><dd>Only supported for standalone rigid actors and standalone soft actors (except ROMs). </dd>
 <dd>
-For static actors, the velocity is applied at the beginning of the next time step: the actor moves at constant velocity during the step, ending at its root transform (<a class="el" href="#ad5cda8874277a833d7a1ade811022443" title="superdex::Actor::SetRootTransform">SetRootTransform</a>). It is ignored in quasistatic steps. </dd>
+For static actors, the velocity is applied at the beginning of the next time step: the actor moves at constant velocity during the step, ending at its root transform (<a class="el" href="#ad5cda8874277a833d7a1ade811022443" title="superdex::Actor::SetRootTransform">SetRootTransform</a>). BDF2 and BDF3 assume that this velocity also held over the earlier steps they combine, so after it changes, damping and friction against the actor are approximate for one step with BDF2 and for two with BDF3. It is ignored in quasistatic steps. An angular velocity that turns the actor by more than pi in one step may give inconsistent results. </dd>
 <dd>
 For standalone soft actors, the angular velocity must be zero. </dd>
 <dd>

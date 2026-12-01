@@ -651,7 +651,7 @@ When exporting an articulated actor, pass the articulated actor itself (the one 
 Generated mesh files (.mochi.h5) are written under generated_assets/ and referenced from the prefab using "./generated_assets/" paths.</dd></dl>
 <dl class="section warning"><dt>Warning</dt><dd>Only supported for standalone rigid actors, standalone soft actors, articulated actors, and rod actors. Soft-skinned actors are not supported. </dd>
 <dd>
-Scene-level contact-filter settings and contact-pair parameter overrides are not exported. Adding an exported articulated actor to a scene applies automatic adjacent-link filtering, even if contact between adjacent links was explicitly enabled before export. To preserve this behavior, add an equivalent enabling entry to the exported prefab or re-enable the pair after adding the prefab to a scene.</dd></dl>
+Scene-level contact-filter settings and contact-pair parameter overrides are not exported. Adding an exported articulated actor to a scene applies automatic contact filtering (e.g. adjacent links), even if contact for such a pair was explicitly enabled before export. To preserve this behavior, add an equivalent enabling entry to the exported prefab or re-enable the pair after adding the prefab to a scene.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="structsuperdex_1_1prefab_1_1ExportParams.html" title="superdex::prefab::ExportParams">ExportParams</a>, <a class="el" href="#af2a5267dfb7adb0052a1db59dd7cc535" title="superdex::prefab::ExportScene">ExportScene</a> </dd></dl>
 
 </div>
@@ -756,14 +756,14 @@ Scene-level contact-filter settings and contact-pair parameter overrides are not
 </dl>
 <dl class="section note"><dt>Note</dt><dd>Generated mesh files (.mochi.h5) are written under generated_assets/ and referenced from the prefab using "./generated_assets/" paths. </dd>
 <dd>
+The actor contact filter omits the pairs whose contact is disabled when an articulated or soft-skinned actor is created, as adding the prefab to a scene disables them again. Such pairs whose contact was enabled after creation are exported as enabling entries. </dd>
+<dd>
 Exported actor names are made unique: when two actors share a name, later ones receive a numeric suffix (e.g. "box", "box1"), so an exported name may differ from the runtime name. </dd>
 <dd>
 <a class="el" href="classsuperdex_1_1Scene.html" title="Represents a simulation scene.">Scene</a> export reconstructs supported creation and configuration data from effective runtime state. It is not a lossless or structure-preserving round trip of any prefab used to create the scene.</dd></dl>
-<dl class="section warning"><dt>Warning</dt><dd>Currently exports only rigid, soft, articulated, soft-skinned, and rod actors. Constraints, pose controllers, shell actors, and implicit (non-mesh) shapes are NOT exported. </dd>
+<dl class="section warning"><dt>Warning</dt><dd>Currently exports only rigid, soft, articulated, soft-skinned, and rod actors. Constraints, pose controllers, shell actors, and implicit (non-mesh) shapes are NOT exported. A link with an implicit shape is exported without a shape, so its articulated actor may get different default contact filtering when the prefab is added to a scene. </dd>
 <dd>
-Velocities are NOT exported. Soft actor displacements, articulated joint poses, and rod poses are exported only when <a class="el" href="structsuperdex_1_1prefab_1_1ExportParams.html#ac894d93e723a92687703b955a3f2c6f7" title="superdex::prefab::ExportParams::exportCurrentPose">ExportParams::exportCurrentPose</a> is true. </dd>
-<dd>
-<a class="el" href="classsuperdex_1_1Scene.html" title="Represents a simulation scene.">Scene</a> export does not record explicit settings that enable contact between actor pairs. If such a setting enables contact between adjacent links of an articulated or soft-skinned actor, adding the exported prefab to a scene applies automatic adjacent-link filtering and disables contact for that pair again. To preserve this behavior, add an equivalent enabling entry to the exported prefab or re-enable the pair after adding the prefab to a scene.</dd></dl>
+Velocities are NOT exported. Soft actor displacements, articulated joint poses, and rod poses are exported only when <a class="el" href="structsuperdex_1_1prefab_1_1ExportParams.html#ac894d93e723a92687703b955a3f2c6f7" title="superdex::prefab::ExportParams::exportCurrentPose">ExportParams::exportCurrentPose</a> is true.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="structsuperdex_1_1prefab_1_1ExportParams.html" title="superdex::prefab::ExportParams">ExportParams</a>, <a class="el" href="#ad7b596413f7e797040f1d6faf3584164" title="superdex::prefab::ExportActor">ExportActor</a> </dd></dl>
 
 </div>

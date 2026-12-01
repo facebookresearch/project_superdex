@@ -165,42 +165,93 @@ $(function(){initNavTree('structsuperdex_1_1robotics_1_1SensorCameraParams.html'
 </div><!--header-->
 <div class="contents">
 
-<p>Parameters for a camera sensor (fixed or wrist-mounted).  
+<p>Image size, pinhole intrinsics and clip planes of a rectified camera (no distortion).  
  <a href="#details">More...</a></p>
 
 <p><code>#include &lt;<a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>&gt;</code></p>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-attribs" class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
+<tr class="memitem:a887cfbdc00d14810902d786bbfbb0fea" id="r_a887cfbdc00d14810902d786bbfbb0fea"><td class="memItemLeft">real&#160;</td><td class="memItemRight"><a class="el" href="#a887cfbdc00d14810902d786bbfbb0fea">cx</a> = 0_r</td></tr>
+<tr class="memdesc:a887cfbdc00d14810902d786bbfbb0fea"><td class="mdescLeft">&#160;</td><td class="mdescRight">Principal point's horizontal coordinate, from the image's left edge [px].  <br /></td></tr>
+<tr class="memitem:a901a53920ed4adf3493d61d1fa3cabc3" id="r_a901a53920ed4adf3493d61d1fa3cabc3"><td class="memItemLeft">real&#160;</td><td class="memItemRight"><a class="el" href="#a901a53920ed4adf3493d61d1fa3cabc3">cy</a> = 0_r</td></tr>
+<tr class="memdesc:a901a53920ed4adf3493d61d1fa3cabc3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Principal point's vertical coordinate, from the image's top edge [px].  <br /></td></tr>
+<tr class="memitem:ae312ed3bfe515a6a04c00ab94dd11694" id="r_ae312ed3bfe515a6a04c00ab94dd11694"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1robotics_1_1SensorCameraExposure.html">SensorCameraExposure</a>&#160;</td><td class="memItemRight"><a class="el" href="#ae312ed3bfe515a6a04c00ab94dd11694">exposure</a></td></tr>
+<tr class="memdesc:ae312ed3bfe515a6a04c00ab94dd11694"><td class="mdescLeft">&#160;</td><td class="mdescRight">How the camera exposes.  <br /></td></tr>
 <tr class="memitem:aeedd5cc8ca0a417ebd509c5985a281e0" id="r_aeedd5cc8ca0a417ebd509c5985a281e0"><td class="memItemLeft">real&#160;</td><td class="memItemRight"><a class="el" href="#aeedd5cc8ca0a417ebd509c5985a281e0">farClip</a> = 0_r</td></tr>
-<tr class="memdesc:aeedd5cc8ca0a417ebd509c5985a281e0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Distance to the far clip plane [m].  <br /></td></tr>
-<tr class="memitem:a9e99427e866278408c3055d8b4edbdab" id="r_a9e99427e866278408c3055d8b4edbdab"><td class="memItemLeft">Real3&#160;</td><td class="memItemRight"><a class="el" href="#a9e99427e866278408c3055d8b4edbdab">forwardAxis</a> = {}</td></tr>
-<tr class="memdesc:a9e99427e866278408c3055d8b4edbdab"><td class="mdescLeft">&#160;</td><td class="mdescRight">Forward direction in EE-local frame (wrist cameras only).  <br /></td></tr>
-<tr class="memitem:a9b8c78c9976f6c6ca716d045ca921689" id="r_a9b8c78c9976f6c6ca716d045ca921689"><td class="memItemLeft">real&#160;</td><td class="memItemRight"><a class="el" href="#a9b8c78c9976f6c6ca716d045ca921689">fovVerticalDeg</a> = 0_r</td></tr>
-<tr class="memdesc:a9b8c78c9976f6c6ca716d045ca921689"><td class="mdescLeft">&#160;</td><td class="mdescRight">Vertical field of view [deg].  <br /></td></tr>
-<tr class="memitem:a75e8ba098b62c415da33fd54fdf49e56" id="r_a75e8ba098b62c415da33fd54fdf49e56"><td class="memItemLeft">int&#160;</td><td class="memItemRight"><a class="el" href="#a75e8ba098b62c415da33fd54fdf49e56">imageHeight</a> = 0</td></tr>
-<tr class="memdesc:a75e8ba098b62c415da33fd54fdf49e56"><td class="mdescLeft">&#160;</td><td class="mdescRight">Rendered image height [px].  <br /></td></tr>
-<tr class="memitem:a68409c0f039f1f67d820840aeed8e909" id="r_a68409c0f039f1f67d820840aeed8e909"><td class="memItemLeft">int&#160;</td><td class="memItemRight"><a class="el" href="#a68409c0f039f1f67d820840aeed8e909">imageWidth</a> = 0</td></tr>
-<tr class="memdesc:a68409c0f039f1f67d820840aeed8e909"><td class="mdescLeft">&#160;</td><td class="mdescRight">Rendered image width [px].  <br /></td></tr>
-<tr class="memitem:a1728373e45b1f88e2ca4fab218cd14af" id="r_a1728373e45b1f88e2ca4fab218cd14af"><td class="memItemLeft">Real3&#160;</td><td class="memItemRight"><a class="el" href="#a1728373e45b1f88e2ca4fab218cd14af">lookAt</a> = {}</td></tr>
-<tr class="memdesc:a1728373e45b1f88e2ca4fab218cd14af"><td class="mdescLeft">&#160;</td><td class="mdescRight">Look-at target in world space (fixed cameras only).  <br /></td></tr>
-<tr class="memitem:a53c742c9ea1518d71fd3d12ec6bb48b5" id="r_a53c742c9ea1518d71fd3d12ec6bb48b5"><td class="memItemLeft">real&#160;</td><td class="memItemRight"><a class="el" href="#a53c742c9ea1518d71fd3d12ec6bb48b5">lookDistance</a> = 0_r</td></tr>
-<tr class="memdesc:a53c742c9ea1518d71fd3d12ec6bb48b5"><td class="mdescLeft">&#160;</td><td class="mdescRight">Distance ahead of offset point to place look-at target (wrist cameras only).  <br /></td></tr>
-<tr class="memitem:a063fd62ba50e621370c8100c1fdde616" id="r_a063fd62ba50e621370c8100c1fdde616"><td class="memItemLeft">DynamicString&#160;</td><td class="memItemRight"><a class="el" href="#a063fd62ba50e621370c8100c1fdde616">name</a></td></tr>
-<tr class="memdesc:a063fd62ba50e621370c8100c1fdde616"><td class="mdescLeft">&#160;</td><td class="mdescRight">Camera name carried in the params, distinct from the sensor's instance name.  <br /></td></tr>
+<tr class="memdesc:aeedd5cc8ca0a417ebd509c5985a281e0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Distance to the far clip plane along the optical axis [m].  <br /></td></tr>
+<tr class="memitem:a577aeb91e3ea816685847b6790183960" id="r_a577aeb91e3ea816685847b6790183960"><td class="memItemLeft">real&#160;</td><td class="memItemRight"><a class="el" href="#a577aeb91e3ea816685847b6790183960">fx</a> = 0_r</td></tr>
+<tr class="memdesc:a577aeb91e3ea816685847b6790183960"><td class="mdescLeft">&#160;</td><td class="mdescRight">Horizontal focal length [px].  <br /></td></tr>
+<tr class="memitem:ab0f8a15386b7f9875c92372f4a1be3c3" id="r_ab0f8a15386b7f9875c92372f4a1be3c3"><td class="memItemLeft">real&#160;</td><td class="memItemRight"><a class="el" href="#ab0f8a15386b7f9875c92372f4a1be3c3">fy</a> = 0_r</td></tr>
+<tr class="memdesc:ab0f8a15386b7f9875c92372f4a1be3c3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Vertical focal length [px].  <br /></td></tr>
+<tr class="memitem:ab34023e4714409155edd4fae4c013c80" id="r_ab34023e4714409155edd4fae4c013c80"><td class="memItemLeft">int&#160;</td><td class="memItemRight"><a class="el" href="#ab34023e4714409155edd4fae4c013c80">height</a> = 0</td></tr>
+<tr class="memdesc:ab34023e4714409155edd4fae4c013c80"><td class="mdescLeft">&#160;</td><td class="mdescRight">Image height [px].  <br /></td></tr>
 <tr class="memitem:ac6f236a00f0f3cc871a6130448b1e3bf" id="r_ac6f236a00f0f3cc871a6130448b1e3bf"><td class="memItemLeft">real&#160;</td><td class="memItemRight"><a class="el" href="#ac6f236a00f0f3cc871a6130448b1e3bf">nearClip</a> = 0_r</td></tr>
-<tr class="memdesc:ac6f236a00f0f3cc871a6130448b1e3bf"><td class="mdescLeft">&#160;</td><td class="mdescRight">Distance to the near clip plane [m].  <br /></td></tr>
-<tr class="memitem:a5919032cdcb014807e04bfc0922f05ef" id="r_a5919032cdcb014807e04bfc0922f05ef"><td class="memItemLeft">Real3&#160;</td><td class="memItemRight"><a class="el" href="#a5919032cdcb014807e04bfc0922f05ef">offsetLocal</a> = {}</td></tr>
-<tr class="memdesc:a5919032cdcb014807e04bfc0922f05ef"><td class="mdescLeft">&#160;</td><td class="mdescRight">Offset from EE frame origin in local coordinates (wrist cameras only).  <br /></td></tr>
-<tr class="memitem:a0f414976440359e7df7022fecc5e7b10" id="r_a0f414976440359e7df7022fecc5e7b10"><td class="memItemLeft">Real3&#160;</td><td class="memItemRight"><a class="el" href="#a0f414976440359e7df7022fecc5e7b10">upAxisLocal</a> = {}</td></tr>
-<tr class="memdesc:a0f414976440359e7df7022fecc5e7b10"><td class="mdescLeft">&#160;</td><td class="mdescRight">Up direction in EE-local frame (wrist cameras only).  <br /></td></tr>
+<tr class="memdesc:ac6f236a00f0f3cc871a6130448b1e3bf"><td class="mdescLeft">&#160;</td><td class="mdescRight">Distance to the near clip plane along the optical axis [m].  <br /></td></tr>
+<tr class="memitem:a06ff1f463d886de34b96b9837677b7e6" id="r_a06ff1f463d886de34b96b9837677b7e6"><td class="memItemLeft">int&#160;</td><td class="memItemRight"><a class="el" href="#a06ff1f463d886de34b96b9837677b7e6">width</a> = 0</td></tr>
+<tr class="memdesc:a06ff1f463d886de34b96b9837677b7e6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Image width [px].  <br /></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>Parameters for a camera sensor (fixed or wrist-mounted). </p>
-<p>Loaded from a .superdex_sensor JSON file via SReflect. Fields with value 0 mean "use engine default". </p>
+<div class="textblock"><p>Image size, pinhole intrinsics and clip planes of a rectified camera (no distortion). </p>
+<p>The sensor's frame is the camera's optical frame (OpenCV/ROS): +Z looks forward, +X points right in the image and +Y down. Its parentFromSensor places that frame on its link (a bot sensor) or in the scene root (a scene sensor). An optical-frame point (x, y, z) with z &gt; 0 projects to u = fx x / z + cx, v = fy y / z + cy [px], measured from the image's top-left corner: pixel (i, j) covers [i, i + 1) x [j, j + 1) and its center is (i + 0.5, j + 0.5). A centered principal point is (width / 2, height / 2); an OpenCV or ROS calibration, whose pixel centers are at whole numbers, has cx and cy 0.5 smaller. A crop of a larger image is the same camera with the crop's width and height, and cx, cy less the crop's top-left corner.</p>
+<p>The default params (all zero) are an unconfigured camera: it loads, but renderers refuse it. Other params need positive width, height, fx and fy, finite cx and cy, and 0 &lt; nearClip &lt; farClip. </p>
 
-<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00030">30</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00146">146</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
 </div><a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
+<a id="a887cfbdc00d14810902d786bbfbb0fea" name="a887cfbdc00d14810902d786bbfbb0fea"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a887cfbdc00d14810902d786bbfbb0fea">&#9670;&#160;</a></span>cx</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">real superdex::robotics::SensorCameraParams::cx = 0_r</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Principal point's horizontal coordinate, from the image's left edge [px]. </p>
+
+<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00151">151</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
+
+</div>
+</div>
+<a id="a901a53920ed4adf3493d61d1fa3cabc3" name="a901a53920ed4adf3493d61d1fa3cabc3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a901a53920ed4adf3493d61d1fa3cabc3">&#9670;&#160;</a></span>cy</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">real superdex::robotics::SensorCameraParams::cy = 0_r</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Principal point's vertical coordinate, from the image's top edge [px]. </p>
+
+<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00152">152</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
+
+</div>
+</div>
+<a id="ae312ed3bfe515a6a04c00ab94dd11694" name="ae312ed3bfe515a6a04c00ab94dd11694"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae312ed3bfe515a6a04c00ab94dd11694">&#9670;&#160;</a></span>exposure</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structsuperdex_1_1robotics_1_1SensorCameraExposure.html">SensorCameraExposure</a> superdex::robotics::SensorCameraParams::exposure</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>How the camera exposes. </p>
+
+<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00155">155</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
+
+</div>
+</div>
 <a id="aeedd5cc8ca0a417ebd509c5985a281e0" name="aeedd5cc8ca0a417ebd509c5985a281e0"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#aeedd5cc8ca0a417ebd509c5985a281e0">&#9670;&#160;</a></span>farClip</h2>
 
@@ -213,135 +264,63 @@ Public Attributes</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>Distance to the far clip plane [m]. </p>
+<p>Distance to the far clip plane along the optical axis [m]. </p>
 
-<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00038">38</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00154">154</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
 
 </div>
 </div>
-<a id="a9e99427e866278408c3055d8b4edbdab" name="a9e99427e866278408c3055d8b4edbdab"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a9e99427e866278408c3055d8b4edbdab">&#9670;&#160;</a></span>forwardAxis</h2>
+<a id="a577aeb91e3ea816685847b6790183960" name="a577aeb91e3ea816685847b6790183960"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a577aeb91e3ea816685847b6790183960">&#9670;&#160;</a></span>fx</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">Real3 superdex::robotics::SensorCameraParams::forwardAxis = {}</td>
+          <td class="memname">real superdex::robotics::SensorCameraParams::fx = 0_r</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
-<p>Forward direction in EE-local frame (wrist cameras only). </p>
+<p>Horizontal focal length [px]. </p>
 
-<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00047">47</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00149">149</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
 
 </div>
 </div>
-<a id="a9b8c78c9976f6c6ca716d045ca921689" name="a9b8c78c9976f6c6ca716d045ca921689"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a9b8c78c9976f6c6ca716d045ca921689">&#9670;&#160;</a></span>fovVerticalDeg</h2>
+<a id="ab0f8a15386b7f9875c92372f4a1be3c3" name="ab0f8a15386b7f9875c92372f4a1be3c3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab0f8a15386b7f9875c92372f4a1be3c3">&#9670;&#160;</a></span>fy</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">real superdex::robotics::SensorCameraParams::fovVerticalDeg = 0_r</td>
+          <td class="memname">real superdex::robotics::SensorCameraParams::fy = 0_r</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
-<p>Vertical field of view [deg]. </p>
+<p>Vertical focal length [px]. </p>
 
-<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00036">36</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00150">150</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
 
 </div>
 </div>
-<a id="a75e8ba098b62c415da33fd54fdf49e56" name="a75e8ba098b62c415da33fd54fdf49e56"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a75e8ba098b62c415da33fd54fdf49e56">&#9670;&#160;</a></span>imageHeight</h2>
+<a id="ab34023e4714409155edd4fae4c013c80" name="ab34023e4714409155edd4fae4c013c80"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ab34023e4714409155edd4fae4c013c80">&#9670;&#160;</a></span>height</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">int superdex::robotics::SensorCameraParams::imageHeight = 0</td>
+          <td class="memname">int superdex::robotics::SensorCameraParams::height = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
-<p>Rendered image height [px]. </p>
+<p>Image height [px]. </p>
 
-<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00034">34</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
-
-</div>
-</div>
-<a id="a68409c0f039f1f67d820840aeed8e909" name="a68409c0f039f1f67d820840aeed8e909"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a68409c0f039f1f67d820840aeed8e909">&#9670;&#160;</a></span>imageWidth</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">int superdex::robotics::SensorCameraParams::imageWidth = 0</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p>Rendered image width [px]. </p>
-
-<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00033">33</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
-
-</div>
-</div>
-<a id="a1728373e45b1f88e2ca4fab218cd14af" name="a1728373e45b1f88e2ca4fab218cd14af"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a1728373e45b1f88e2ca4fab218cd14af">&#9670;&#160;</a></span>lookAt</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">Real3 superdex::robotics::SensorCameraParams::lookAt = {}</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p>Look-at target in world space (fixed cameras only). </p>
-
-<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00041">41</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
-
-</div>
-</div>
-<a id="a53c742c9ea1518d71fd3d12ec6bb48b5" name="a53c742c9ea1518d71fd3d12ec6bb48b5"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a53c742c9ea1518d71fd3d12ec6bb48b5">&#9670;&#160;</a></span>lookDistance</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">real superdex::robotics::SensorCameraParams::lookDistance = 0_r</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p>Distance ahead of offset point to place look-at target (wrist cameras only). </p>
-
-<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00053">53</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
-
-</div>
-</div>
-<a id="a063fd62ba50e621370c8100c1fdde616" name="a063fd62ba50e621370c8100c1fdde616"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a063fd62ba50e621370c8100c1fdde616">&#9670;&#160;</a></span>name</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">DynamicString superdex::robotics::SensorCameraParams::name</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p>Camera name carried in the params, distinct from the sensor's instance name. </p>
-
-<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00031">31</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00148">148</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
 
 </div>
 </div>
@@ -357,45 +336,27 @@ Public Attributes</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>Distance to the near clip plane [m]. </p>
+<p>Distance to the near clip plane along the optical axis [m]. </p>
 
-<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00037">37</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00153">153</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
 
 </div>
 </div>
-<a id="a5919032cdcb014807e04bfc0922f05ef" name="a5919032cdcb014807e04bfc0922f05ef"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a5919032cdcb014807e04bfc0922f05ef">&#9670;&#160;</a></span>offsetLocal</h2>
+<a id="a06ff1f463d886de34b96b9837677b7e6" name="a06ff1f463d886de34b96b9837677b7e6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a06ff1f463d886de34b96b9837677b7e6">&#9670;&#160;</a></span>width</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">Real3 superdex::robotics::SensorCameraParams::offsetLocal = {}</td>
+          <td class="memname">int superdex::robotics::SensorCameraParams::width = 0</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
-<p>Offset from EE frame origin in local coordinates (wrist cameras only). </p>
+<p>Image width [px]. </p>
 
-<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00044">44</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
-
-</div>
-</div>
-<a id="a0f414976440359e7df7022fecc5e7b10" name="a0f414976440359e7df7022fecc5e7b10"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a0f414976440359e7df7022fecc5e7b10">&#9670;&#160;</a></span>upAxisLocal</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">Real3 superdex::robotics::SensorCameraParams::upAxisLocal = {}</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p>Up direction in EE-local frame (wrist cameras only). </p>
-
-<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00050">50</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00147">147</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
 
 </div>
 </div>

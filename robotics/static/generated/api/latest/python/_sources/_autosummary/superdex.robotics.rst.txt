@@ -63,8 +63,12 @@
    .. autosummary::
    
       BotFileType
+      SelfContactFilter
       LinkTransformSpace
       ControllerInputKind
+      CameraExposureMethod
+      CameraAdaptationSnap
+      CameraToneCurve
       TactileRectProjectionType
       TactileRectRasterizationType
       TactileRectOutsidePolicy
@@ -98,6 +102,7 @@
       ControllerBasicJscPdParams
       ControllerBasicJscPdObsv
       ControllerBasicJscPdTarget
+      SensorCameraExposure
       SensorCameraParams
       SensorSeedRectMapParams
       SensorSeedV1MLPParams
@@ -109,6 +114,7 @@
       SensorJointEncoderParams
       SensorUniformNoiseParams
       SensorOutlierInjectionParams
+      SensorSceneStateParams
       TactileTaxelLayout
       TactileTaxelForces
       TactileAggregateForce
@@ -139,6 +145,7 @@
       SensorOutlierInjection
       SensorJointEncoder
       SensorFunction
+      SensorSceneState
       BotSceneMetadata
       PrefabEntry
       BaseSceneParams

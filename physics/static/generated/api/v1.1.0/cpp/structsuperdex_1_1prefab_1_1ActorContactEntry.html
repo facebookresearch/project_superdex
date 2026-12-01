@@ -255,7 +255,7 @@ If both actors are the same, then the setting affects self-contact within the ac
 </div><div class="memdoc">
 
 <p>Enable (true) or disable (false) contact for the specified pair of actors. </p>
-<dl class="section note"><dt>Note</dt><dd>Contact is enabled for all actor pairs by default, except that automatic contact filtering disables adjacent links in articulated and soft-skinned actors. Therefore, you should usually only list additional pairs of actors for which contact should be explicitly disabled.</dd></dl>
+<dl class="section note"><dt>Note</dt><dd>Contact is enabled for all actor pairs by default, except that automatic contact filtering disables some pairs in articulated and soft-skinned actors, such as adjacent links or a skin and its links (see <a class="el" href="classsuperdex_1_1Scene.html#a7e629062b7b06e4110ae5449f96ee6c9" title="superdex::Scene::EnableActorContactAsymmetric">Scene::EnableActorContactAsymmetric</a>). Therefore, you should usually only list additional pairs of actors for which contact should be explicitly disabled.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="structsuperdex_1_1prefab_1_1ContactFilter.html" title="superdex::prefab::ContactFilter">ContactFilter</a> </dd></dl>
 
 <p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00051">51</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
@@ -278,7 +278,7 @@ If both actors are the same, then the setting affects self-contact within the ac
 <p>When true, a parent actor name resolves to the parent actor plus nested actors. The contact setting is applied to every ordered pair in the cross-product of the two resolved actor sets; no pairs outside that cross-product are affected. If the resolved sets overlap, pairs in the overlap, including self-pairs, are affected. When false, the contact setting applies only to the exact named actors.</p>
 <dl class="section note"><dt>Note</dt><dd>Actors without nested actors are affected as exact actors irrespective of this setting. </dd>
 <dd>
-Default contact filtering disables contact between adjacent links in articulated and soft-skinned actors. Actor-contact entries override those defaults for pairs included in the resolved actor sets. If <a class="el" href="#abfd66dee23e5e12d2a2d940c91c28ade" title="superdex::prefab::ActorContactEntry::includeNestedActors">includeNestedActors</a> is true and both actor names resolve to the same parent actor, the entry also covers pairs between that parent's nested actors, including adjacent links. </dd></dl>
+Default contact filtering disables contact between some pairs in articulated and soft-skinned actors, such as adjacent links or a skin and its links (see <a class="el" href="classsuperdex_1_1Scene.html#a7e629062b7b06e4110ae5449f96ee6c9" title="superdex::Scene::EnableActorContactAsymmetric">Scene::EnableActorContactAsymmetric</a>). Actor-contact entries override those defaults for pairs included in the resolved actor sets. If <a class="el" href="#abfd66dee23e5e12d2a2d940c91c28ade" title="superdex::prefab::ActorContactEntry::includeNestedActors">includeNestedActors</a> is true and both actor names resolve to the same parent actor, the entry also covers pairs between that parent's nested actors, including adjacent links. </dd></dl>
 
 <p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00053">53</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 

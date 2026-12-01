@@ -1401,6 +1401,10 @@ local name.</p>
 <dd><p>Parameters for each nested soft actor.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
+<p>Must contain at least one entry.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
 <p>The <a class="reference internal" href="#superdex.physics.prefab.SoftActorPrefab.rotation" title="superdex.physics.prefab.SoftActorPrefab.rotation"><code class="xref py py-attr docutils literal notranslate"><span class="pre">rotation</span></code></a> and
 <a class="reference internal" href="#superdex.physics.prefab.SoftActorPrefab.translation" title="superdex.physics.prefab.SoftActorPrefab.translation"><code class="xref py py-attr docutils literal notranslate"><span class="pre">translation</span></code></a> fields for each
 nested soft actor are ignored. Nested soft actor transforms are determined
@@ -2277,9 +2281,11 @@ the actor.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Contact is enabled for all actor pairs by default, except that automatic
-contact filtering disables adjacent links in articulated and soft-skinned
-actors. Therefore, you should usually only list additional pairs of actors
-for which contact should be explicitly disabled.</p>
+contact filtering disables some pairs in articulated and soft-skinned
+actors, such as adjacent links or a skin and its links (see
+<a class="reference internal" href="physics.html#superdex.physics.Scene.enable_actor_contact_asymmetric" title="superdex.physics.Scene.enable_actor_contact_asymmetric"><code class="xref py py-meth docutils literal notranslate"><span class="pre">enable_actor_contact_asymmetric()</span></code></a>). Therefore,
+you should usually only list additional pairs of actors for which contact
+should be explicitly disabled.</p>
 </div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
@@ -2304,9 +2310,11 @@ this setting.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Default contact filtering disables contact between adjacent links in
-articulated and soft-skinned actors. Actor-contact entries override those
-defaults for pairs included in the resolved actor sets. If
+<p>Default contact filtering disables contact between some pairs in articulated
+and soft-skinned actors, such as adjacent links or a skin and its links (see
+<a class="reference internal" href="physics.html#superdex.physics.Scene.enable_actor_contact_asymmetric" title="superdex.physics.Scene.enable_actor_contact_asymmetric"><code class="xref py py-meth docutils literal notranslate"><span class="pre">enable_actor_contact_asymmetric()</span></code></a>).
+Actor-contact entries override those defaults for pairs included in the
+resolved actor sets. If
 <a class="reference internal" href="#superdex.physics.prefab.ActorContactEntry.include_nested_actors" title="superdex.physics.prefab.ActorContactEntry.include_nested_actors"><code class="xref py py-attr docutils literal notranslate"><span class="pre">include_nested_actors</span></code></a> is
 true and both actor names resolve to the same parent actor, the entry also
 covers pairs between that parent’s nested actors, including adjacent links.</p>
@@ -2323,13 +2331,15 @@ covers pairs between that parent’s nested actors, including adjacent links.</p
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>By default, all actor pairs can potentially collide with each other, except
-that automatic contact filtering disables adjacent links in articulated and
-soft-skinned actors. To prevent additional contact, use this contact filter
-in one of two ways (or both): 1) Use <a class="reference internal" href="#superdex.physics.prefab.ContactFilter.actor_contact_asymmetric" title="superdex.physics.prefab.ContactFilter.actor_contact_asymmetric"><code class="xref py py-attr docutils literal notranslate"><span class="pre">actor_contact_asymmetric</span></code></a> or
-<a class="reference internal" href="#superdex.physics.prefab.ContactFilter.actor_contact_symmetric" title="superdex.physics.prefab.ContactFilter.actor_contact_symmetric"><code class="xref py py-attr docutils literal notranslate"><span class="pre">actor_contact_symmetric</span></code></a> to disable contact for a specific pair of
-actors, or 2) use <a class="reference internal" href="#superdex.physics.prefab.ContactFilter.layer_contact_asymmetric" title="superdex.physics.prefab.ContactFilter.layer_contact_asymmetric"><code class="xref py py-attr docutils literal notranslate"><span class="pre">layer_contact_asymmetric</span></code></a> or
-<a class="reference internal" href="#superdex.physics.prefab.ContactFilter.layer_contact_symmetric" title="superdex.physics.prefab.ContactFilter.layer_contact_symmetric"><code class="xref py py-attr docutils literal notranslate"><span class="pre">layer_contact_symmetric</span></code></a> to disable contact for a specific pair of
-contact layer names. This applies to all actors in those layers.</p>
+that automatic contact filtering disables some pairs in articulated and
+soft-skinned actors, such as adjacent links or a skin and its links (see
+<a class="reference internal" href="physics.html#superdex.physics.Scene.enable_actor_contact_asymmetric" title="superdex.physics.Scene.enable_actor_contact_asymmetric"><code class="xref py py-meth docutils literal notranslate"><span class="pre">enable_actor_contact_asymmetric()</span></code></a>). To prevent
+additional contact, use this contact filter in one of two ways (or both): 1)
+Use <a class="reference internal" href="#superdex.physics.prefab.ContactFilter.actor_contact_asymmetric" title="superdex.physics.prefab.ContactFilter.actor_contact_asymmetric"><code class="xref py py-attr docutils literal notranslate"><span class="pre">actor_contact_asymmetric</span></code></a> or <a class="reference internal" href="#superdex.physics.prefab.ContactFilter.actor_contact_symmetric" title="superdex.physics.prefab.ContactFilter.actor_contact_symmetric"><code class="xref py py-attr docutils literal notranslate"><span class="pre">actor_contact_symmetric</span></code></a> to
+disable contact for a specific pair of actors, or 2) use
+<a class="reference internal" href="#superdex.physics.prefab.ContactFilter.layer_contact_asymmetric" title="superdex.physics.prefab.ContactFilter.layer_contact_asymmetric"><code class="xref py py-attr docutils literal notranslate"><span class="pre">layer_contact_asymmetric</span></code></a> or <a class="reference internal" href="#superdex.physics.prefab.ContactFilter.layer_contact_symmetric" title="superdex.physics.prefab.ContactFilter.layer_contact_symmetric"><code class="xref py py-attr docutils literal notranslate"><span class="pre">layer_contact_symmetric</span></code></a> to
+disable contact for a specific pair of contact layer names. This applies to
+all actors in those layers.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -2339,8 +2349,8 @@ filter and the layer-vs-layer contact filter. Either can prevent contact.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>You can also explicitly enable contact for a pair of actors or layers to
-override a setting applied earlier. Actor entries can also override
-automatic adjacent-link exclusions.</p>
+override a setting applied earlier. Actor entries can also override the
+automatic exclusions.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -3477,10 +3487,10 @@ articulated actors, and rod actors. Soft-skinned actors are not supported.</p>
 <p class="admonition-title">Warning</p>
 <p>Scene-level contact-filter settings and contact-pair parameter overrides are
 not exported. Adding an exported articulated actor to a scene applies
-automatic adjacent-link filtering, even if contact between adjacent links
-was explicitly enabled before export. To preserve this behavior, add an
-equivalent enabling entry to the exported prefab or re-enable the pair after
-adding the prefab to a scene.</p>
+automatic contact filtering (e.g. adjacent links), even if contact for such
+a pair was explicitly enabled before export. To preserve this behavior, add
+an equivalent enabling entry to the exported prefab or re-enable the pair
+after adding the prefab to a scene.</p>
 </div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>

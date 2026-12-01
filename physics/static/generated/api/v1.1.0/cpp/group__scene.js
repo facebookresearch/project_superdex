@@ -90,6 +90,7 @@ var group__scene =
       [ "GetSolverStats", "classsuperdex_1_1Scene.html#a51ee469cd49c001611bb8ca9763de4bc", null ],
       [ "GetTotalSimulationTime", "classsuperdex_1_1Scene.html#a7489b3a427878201b570fe84633cb5a3", null ],
       [ "HasContactPairParamsOverride", "classsuperdex_1_1Scene.html#acf02752b529b50bf0f509e5357099424", null ],
+      [ "IsContactEnabled", "classsuperdex_1_1Scene.html#a0d638a139ed5eff038749228720d3611", null ],
       [ "IsEqualState", "classsuperdex_1_1Scene.html#a588e936f1fc21f8d19966a59451e103c", null ],
       [ "IsLayerContactEnabled", "classsuperdex_1_1Scene.html#ac102328219ba3b9876ec40ca27f4452a", null ],
       [ "RegisterPostStepCallback", "classsuperdex_1_1Scene.html#a30444a5ca79f67a2344a5609d37e5176", null ],

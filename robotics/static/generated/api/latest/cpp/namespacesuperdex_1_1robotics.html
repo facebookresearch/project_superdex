@@ -302,9 +302,11 @@ Classes</h2></td></tr>
 <tr class="memitem:SensorBase" id="r_SensorBase"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classsuperdex_1_1robotics_1_1SensorBase.html">SensorBase</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Base class for graph-native robot sensors.  <a href="classsuperdex_1_1robotics_1_1SensorBase.html#details">More...</a><br /></td></tr>
 <tr class="memitem:SensorCamera" id="r_SensorCamera"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classsuperdex_1_1robotics_1_1SensorCamera.html">SensorCamera</a></td></tr>
-<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Camera sensor runtime object.  <a href="classsuperdex_1_1robotics_1_1SensorCamera.html#details">More...</a><br /></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">A camera: its params and its pose, for renderers, and in a sensor graph the scene capture it shows.  <a href="classsuperdex_1_1robotics_1_1SensorCamera.html#details">More...</a><br /></td></tr>
+<tr class="memitem:SensorCameraExposure" id="r_SensorCameraExposure"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1SensorCameraExposure.html">SensorCameraExposure</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">How a camera exposes, meters, adapts and tone-maps, in renderer-neutral terms.  <a href="structsuperdex_1_1robotics_1_1SensorCameraExposure.html#details">More...</a><br /></td></tr>
 <tr class="memitem:SensorCameraParams" id="r_SensorCameraParams"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1SensorCameraParams.html">SensorCameraParams</a></td></tr>
-<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Parameters for a camera sensor (fixed or wrist-mounted).  <a href="structsuperdex_1_1robotics_1_1SensorCameraParams.html#details">More...</a><br /></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Image size, pinhole intrinsics and clip planes of a rectified camera (no distortion).  <a href="structsuperdex_1_1robotics_1_1SensorCameraParams.html#details">More...</a><br /></td></tr>
 <tr class="memitem:SensorConcat" id="r_SensorConcat"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classsuperdex_1_1robotics_1_1SensorConcat.html">SensorConcat</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Stack equally formatted inputs, holding each input's latest reading.  <a href="classsuperdex_1_1robotics_1_1SensorConcat.html#details">More...</a><br /></td></tr>
 <tr class="memitem:SensorConcatParams" id="r_SensorConcatParams"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1SensorConcatParams.html">SensorConcatParams</a></td></tr>
@@ -327,6 +329,10 @@ Classes</h2></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Episode seed and stable acquisition stream identity.  <a href="structsuperdex_1_1robotics_1_1SensorRandomParams.html#details">More...</a><br /></td></tr>
 <tr class="memitem:SensorSample" id="r_SensorSample"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1SensorSample.html">SensorSample</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Borrowed view of one completed sensor publication.  <a href="structsuperdex_1_1robotics_1_1SensorSample.html#details">More...</a><br /></td></tr>
+<tr class="memitem:SensorSceneState" id="r_SensorSceneState"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classsuperdex_1_1robotics_1_1SensorSceneState.html">SensorSceneState</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">World poses of a scene's actors, sampled by a periodic trigger: a PoseList [actors, 7] of positions and quaternions (x, y, z, w), stamped with the trigger's time.  <a href="classsuperdex_1_1robotics_1_1SensorSceneState.html#details">More...</a><br /></td></tr>
+<tr class="memitem:SensorSceneStateParams" id="r_SensorSceneStateParams"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1SensorSceneStateParams.html">SensorSceneStateParams</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Which actors a scene state captures, and when.  <a href="structsuperdex_1_1robotics_1_1SensorSceneStateParams.html#details">More...</a><br /></td></tr>
 <tr class="memitem:SensorScope" id="r_SensorScope"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1SensorScope.html">SensorScope</a></td></tr>
 <tr class="memitem:SensorSeedRectMap" id="r_SensorSeedRectMap"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classsuperdex_1_1robotics_1_1SensorSeedRectMap.html">SensorSeedRectMap</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Image-like force map derived from one vertex-force point-cloud sensor.  <a href="classsuperdex_1_1robotics_1_1SensorSeedRectMap.html#details">More...</a><br /></td></tr>
@@ -394,6 +400,20 @@ Enumerations</h2></td></tr>
 , <a class="el" href="#a171858753984e50df1c90fd6774506d2ae93f994f01c537c4e2f7d8528c3eb5e9">Count</a>
  }</td></tr>
 <tr class="memdesc:a171858753984e50df1c90fd6774506d2"><td class="mdescLeft">&#160;</td><td class="mdescRight">Type of content stored in a .superdex_bot file.  <a href="#a171858753984e50df1c90fd6774506d2">More...</a><br /></td></tr>
+<tr class="memitem:a5a2506188dcd5a54f36c31d3d005a82a" id="r_a5a2506188dcd5a54f36c31d3d005a82a"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="#a5a2506188dcd5a54f36c31d3d005a82a">CameraAdaptationSnap</a> { <a class="el" href="#a5a2506188dcd5a54f36c31d3d005a82aad15305d7a4e34e02489c74a5ef542f36">Off</a>
+, <a class="el" href="#a5a2506188dcd5a54f36c31d3d005a82aaffcf70e892b8ac3facbac0f88602396b">Every</a>
+, <a class="el" href="#a5a2506188dcd5a54f36c31d3d005a82aa526d688f37a86d3c3f27d0c5016eb71d">Reset</a>
+ }</td></tr>
+<tr class="memdesc:a5a2506188dcd5a54f36c31d3d005a82a"><td class="mdescLeft">&#160;</td><td class="mdescRight">When an auto-exposed camera takes its metered target at once instead of adapting.  <a href="#a5a2506188dcd5a54f36c31d3d005a82a">More...</a><br /></td></tr>
+<tr class="memitem:a55c476c689403d37afb485fe2612f203" id="r_a55c476c689403d37afb485fe2612f203"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="#a55c476c689403d37afb485fe2612f203">CameraExposureMethod</a> { <a class="el" href="#a55c476c689403d37afb485fe2612f203ae1ba155a9f2e8c3be94020eef32a0301">Manual</a>
+, <a class="el" href="#a55c476c689403d37afb485fe2612f203a0872ac0b71b71cbf0fd720da20549190">AutoAverage</a>
+, <a class="el" href="#a55c476c689403d37afb485fe2612f203a7c53d1df77c2f3cb2ad0515c05f25a5f">AutoHistogram</a>
+ }</td></tr>
+<tr class="memdesc:a55c476c689403d37afb485fe2612f203"><td class="mdescLeft">&#160;</td><td class="mdescRight">How a camera meters its exposure.  <a href="#a55c476c689403d37afb485fe2612f203">More...</a><br /></td></tr>
+<tr class="memitem:ae434bf0efcb4c7edb89ea8e8e68ce381" id="r_ae434bf0efcb4c7edb89ea8e8e68ce381"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="#ae434bf0efcb4c7edb89ea8e8e68ce381">CameraToneCurve</a> { <a class="el" href="#ae434bf0efcb4c7edb89ea8e8e68ce381a32a843da6ea40ab3b17a3421ccdf671b">Linear</a>
+, <a class="el" href="#ae434bf0efcb4c7edb89ea8e8e68ce381adfdc5ea2a7a33aa4bde76e09aecd8d07">Aces</a>
+ }</td></tr>
+<tr class="memdesc:ae434bf0efcb4c7edb89ea8e8e68ce381"><td class="mdescLeft">&#160;</td><td class="mdescRight">The curve a camera maps exposed scene luminance to display values with.  <a href="#ae434bf0efcb4c7edb89ea8e8e68ce381">More...</a><br /></td></tr>
 <tr class="memitem:a370112a9ab19f458c2154f83f2f439f9" id="r_a370112a9ab19f458c2154f83f2f439f9"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="#a370112a9ab19f458c2154f83f2f439f9">ControllerInputKind</a> : uint8_t { <br />
 &#160;&#160;<a class="el" href="#a370112a9ab19f458c2154f83f2f439f9a6adf97f83acf6453d4a6a4b1070f3754">None</a>
 , <a class="el" href="#a370112a9ab19f458c2154f83f2f439f9a8efb563ad0033eceff680329a142cfa0">JointPositions</a>
@@ -433,6 +453,11 @@ Enumerations</h2></td></tr>
 <br />
  }</td></tr>
 <tr class="memdesc:a9d282e31b59e8ddf3adf70df4f8f5811"><td class="mdescLeft">&#160;</td><td class="mdescRight">The kind of pose <a class="el" href="#a74d86081f72857c559b6494a219cb337" title="MakeBotPose">MakeBotPose</a> should produce.  <a href="#a9d282e31b59e8ddf3adf70df4f8f5811">More...</a><br /></td></tr>
+<tr class="memitem:a71dededcf1ebd9c3ca694872306d7348" id="r_a71dededcf1ebd9c3ca694872306d7348"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="#a71dededcf1ebd9c3ca694872306d7348">SelfContactFilter</a> { <a class="el" href="#a71dededcf1ebd9c3ca694872306d7348a51b851270cfa8e0370ce5f128b0b825e">Mochi</a>
+, <a class="el" href="#a71dededcf1ebd9c3ca694872306d7348ab5b7ba9326740dbcbf02e1a14baf4cfe">Mujoco</a>
+, <a class="el" href="#a71dededcf1ebd9c3ca694872306d7348ae93f994f01c537c4e2f7d8528c3eb5e9">Count</a>
+ }</td></tr>
+<tr class="memdesc:a71dededcf1ebd9c3ca694872306d7348"><td class="mdescLeft">&#160;</td><td class="mdescRight">Which of a bot's own link pairs collide by default, before its <a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html#a90f176481e72d6ffdfc235e2278b7af3" title="BotPrefab::contactOverrides">BotPrefab::contactOverrides</a>.  <a href="#a71dededcf1ebd9c3ca694872306d7348">More...</a><br /></td></tr>
 <tr class="memitem:ae7a344a33e87d8ace6c625e8ab158a56" id="r_ae7a344a33e87d8ace6c625e8ab158a56"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="#ae7a344a33e87d8ace6c625e8ab158a56">SensorDType</a> { <a class="el" href="#ae7a344a33e87d8ace6c625e8ab158a56a166495adc0d0f53bee6baecc577f5204">Float32</a>
  }</td></tr>
 <tr class="memdesc:ae7a344a33e87d8ace6c625e8ab158a56"><td class="mdescLeft">&#160;</td><td class="mdescRight">Scalar representation of one sensor tensor element.  <a href="#ae7a344a33e87d8ace6c625e8ab158a56">More...</a><br /></td></tr>
@@ -608,7 +633,7 @@ std::string_view, Context*, RoboticsContext*, superdex::Error&amp;)</a> takes th
 <tr class="memitem:a0f6c021fc2420ad4c53276c26fa56705" id="r_a0f6c021fc2420ad4c53276c26fa56705"><td class="memItemLeft"><a class="el" href="classsuperdex_1_1robotics_1_1BotScene.html">BotScene</a>&#160;</td><td class="memItemRight"><a class="el" href="#a0f6c021fc2420ad4c53276c26fa56705">LoadBotScene</a> (Scene *scene, std::string_view path, Span&lt; std::string_view const &gt; botsToInitialize, <a class="el" href="#af7af8832d1c8f1f665dbe979b460a337">BotPrefabEdit</a> const &amp;edit, Context *context, <a class="el" href="classsuperdex_1_1robotics_1_1RoboticsContext.html">RoboticsContext</a> *botsCtx, superdex::Error &amp;error)</td></tr>
 <tr class="memdesc:a0f6c021fc2420ad4c53276c26fa56705"><td class="mdescLeft">&#160;</td><td class="mdescRight">Like <a class="el" href="#a8ad46774ff47cd4e85cb3037acfa3ae7" title="LoadBotScene(Scene*, std::string_view, Span&lt;std::string_view const&gt;, Context*,
 RoboticsContext*, superdex::Error&amp;)">LoadBotScene(Scene*, std::string_view, Span&lt;std::string_view const&gt;, Context*,
-RoboticsContext*, superdex::Error&amp;)</a>, with <code class="param">edit</code> changing each bot's prefab before the bot is created: the bots in <code class="param">botsToInitialize</code>, and those brought up later with <a class="el" href="classsuperdex_1_1robotics_1_1BotScene.html#a6fde9baa2623d5649d2c43c5a245d7ff" title="BotScene::InitializeBot">BotScene::InitializeBot</a>.  <br /></td></tr>
+RoboticsContext*, superdex::Error&amp;)</a>, with <code class="param">edit</code> changing each bot's prefab before the bot is prepared: the bots in <code class="param">botsToInitialize</code>, and those selected later with <a class="el" href="classsuperdex_1_1robotics_1_1BotScene.html#a9cc5f3e041e32687dce660351ebfb568" title="BotScene::PrepareBots">BotScene::PrepareBots</a>.  <br /></td></tr>
 <tr class="memitem:a8ad46774ff47cd4e85cb3037acfa3ae7" id="r_a8ad46774ff47cd4e85cb3037acfa3ae7"><td class="memItemLeft"><a class="el" href="classsuperdex_1_1robotics_1_1BotScene.html">BotScene</a>&#160;</td><td class="memItemRight"><a class="el" href="#a8ad46774ff47cd4e85cb3037acfa3ae7">LoadBotScene</a> (Scene *scene, std::string_view path, Span&lt; std::string_view const &gt; botsToInitialize, Context *context, <a class="el" href="classsuperdex_1_1robotics_1_1RoboticsContext.html">RoboticsContext</a> *botsCtx, superdex::Error &amp;error)</td></tr>
 <tr class="memdesc:a8ad46774ff47cd4e85cb3037acfa3ae7"><td class="mdescLeft">&#160;</td><td class="mdescRight">Like <a class="el" href="#aaea4c6db82a000bc3a04358a69e36d24" title="LoadBotScene(Scene*, std::string_view, Context*, RoboticsContext*,
 superdex::Error&amp;)">LoadBotScene(Scene*, std::string_view, Context*, RoboticsContext*,
@@ -644,6 +669,8 @@ superdex::Error&amp;)</a>, but instantiates only the declared bots named in <cod
 <tr class="memitem:a452c7435dd625a1c91e7bfc76fa84c47" id="r_a452c7435dd625a1c91e7bfc76fa84c47"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1robotics_1_1TactileForceGrid.html">TactileForceGrid</a>&#160;</td><td class="memItemRight"><a class="el" href="#a452c7435dd625a1c91e7bfc76fa84c47">MapTactileHemisphereToRect</a> (<a class="el" href="structsuperdex_1_1robotics_1_1TactileTaxelLayout.html">TactileTaxelLayout</a> const &amp;layout, <a class="el" href="structsuperdex_1_1robotics_1_1TactileTaxelForces.html">TactileTaxelForces</a> const &amp;taxelForces, <a class="el" href="structsuperdex_1_1robotics_1_1TactileHemisphereRectParams.html">TactileHemisphereRectParams</a> const &amp;params, superdex::Error &amp;error)</td></tr>
 <tr class="memdesc:a452c7435dd625a1c91e7bfc76fa84c47"><td class="mdescLeft">&#160;</td><td class="mdescRight">Resolve and rasterize a per-taxel force observation in one call.  <br /></td></tr>
 <tr class="memitem:afaabab58f6017b533eca8c0bc843f624" id="r_afaabab58f6017b533eca8c0bc843f624"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#afaabab58f6017b533eca8c0bc843f624">MapTactileHemisphereToRectInto</a> (<a class="el" href="structsuperdex_1_1robotics_1_1TactileTaxelLayout.html">TactileTaxelLayout</a> const &amp;layout, <a class="el" href="structsuperdex_1_1robotics_1_1TactileTaxelForces.html">TactileTaxelForces</a> const &amp;taxelForces, <a class="el" href="structsuperdex_1_1robotics_1_1TactileHemisphereRectParams.html">TactileHemisphereRectParams</a> const &amp;params, <a class="el" href="structsuperdex_1_1robotics_1_1TactileForceGrid.html">TactileForceGrid</a> &amp;out, superdex::Error &amp;error)</td></tr>
+<tr class="memitem:a989f3f38cbef29cfedd29c5e0e949a0a" id="r_a989f3f38cbef29cfedd29c5e0e949a0a"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a989f3f38cbef29cfedd29c5e0e949a0a">MujocoFiltersSelfContact</a> (<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> const &amp;botPrefab, int linkA, int linkB)</td></tr>
+<tr class="memdesc:a989f3f38cbef29cfedd29c5e0e949a0a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether MuJoCo's default contact filter (filterparent) leaves two links of the bot apart, the rule <a class="el" href="#a71dededcf1ebd9c3ca694872306d7348ab5b7ba9326740dbcbf02e1a14baf4cfe" title="SelfContactFilter::Mujoco">SelfContactFilter::Mujoco</a> spawns: links on one weld (joined by hard joints) and a weld and its parent weld do not collide.  <br /></td></tr>
 <tr class="memitem:ae1e236e0ea4b14f0a83d6eee7b0d3e2e" id="r_ae1e236e0ea4b14f0a83d6eee7b0d3e2e"><td class="memItemLeft">std::filesystem::path&#160;</td><td class="memItemRight"><a class="el" href="#ae1e236e0ea4b14f0a83d6eee7b0d3e2e">NormalizeBotPath</a> (std::filesystem::path const &amp;path)</td></tr>
 <tr class="memdesc:ae1e236e0ea4b14f0a83d6eee7b0d3e2e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Absolute + lexically normalized, with any trailing separator dropped.  <br /></td></tr>
 <tr class="memitem:ad2900a735827f6a9ad638d485214d3ec" id="r_ad2900a735827f6a9ad638d485214d3ec"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1robotics_1_1ParsedRootFile.html">ParsedRootFile</a>&#160;</td><td class="memItemRight"><a class="el" href="#ad2900a735827f6a9ad638d485214d3ec">ParseRootFile</a> (std::filesystem::path const &amp;rootFilePath, superdex::Error &amp;error)</td></tr>
@@ -726,6 +753,7 @@ Variables</h2></td></tr>
 <tr class="memdesc:a5d5db01ee2d486f531d7e33de6044856"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sentinel value indicating no valid index (e.g., a root link with no parent).  <br /></td></tr>
 <tr class="memitem:aa6940d84cad112cacd06531baab5529c" id="r_aa6940d84cad112cacd06531baab5529c"><td class="memItemLeft">constexpr std::string_view&#160;</td><td class="memItemRight"><a class="el" href="#aa6940d84cad112cacd06531baab5529c">kIntermediatesSubdir</a> = &quot;intermediates&quot;</td></tr>
 <tr class="memitem:a62b4ffe01b42cfbb91a4f98110f5fc38" id="r_a62b4ffe01b42cfbb91a4f98110f5fc38"><td class="memItemLeft">constexpr std::string_view&#160;</td><td class="memItemRight"><a class="el" href="#a62b4ffe01b42cfbb91a4f98110f5fc38">kMjcfExtension</a> = &quot;.xml&quot;</td></tr>
+<tr class="memitem:ac751c33ec2270f0a72a66d91053c1a4a" id="r_ac751c33ec2270f0a72a66d91053c1a4a"><td class="memItemLeft">constexpr int&#160;</td><td class="memItemRight"><a class="el" href="#ac751c33ec2270f0a72a66d91053c1a4a">kPoseListRowFloats</a> = 7</td></tr>
 <tr class="memitem:a923a42e795c2f8ee2fe371c5e8010b7a" id="r_a923a42e795c2f8ee2fe371c5e8010b7a"><td class="memItemLeft">constexpr std::string_view&#160;</td><td class="memItemRight"><a class="el" href="#a923a42e795c2f8ee2fe371c5e8010b7a">kPrefabExtension</a> = &quot;.superdex_prefab&quot;</td></tr>
 <tr class="memitem:ae19514e18e8c521c4feebf8d1112273d" id="r_ae19514e18e8c521c4feebf8d1112273d"><td class="memItemLeft">constexpr std::string_view&#160;</td><td class="memItemRight"><a class="el" href="#ae19514e18e8c521c4feebf8d1112273d">kRenderSubdir</a> = &quot;render&quot;</td></tr>
 <tr class="memitem:ab8cd944e1f0dac86f383e45e274a7380" id="r_ab8cd944e1f0dac86f383e45e274a7380"><td class="memItemLeft">constexpr std::string_view&#160;</td><td class="memItemRight"><a class="el" href="#ab8cd944e1f0dac86f383e45e274a7380">kRootMarkerFile</a> = &quot;.superdex_root&quot;</td></tr>
@@ -733,6 +761,7 @@ Variables</h2></td></tr>
 <tr class="memitem:a4103f1cc9132fe76f15a5e7aaf4890fc" id="r_a4103f1cc9132fe76f15a5e7aaf4890fc"><td class="memItemLeft">constexpr std::string_view&#160;</td><td class="memItemRight"><a class="el" href="#a4103f1cc9132fe76f15a5e7aaf4890fc">kSceneArchiveExtension</a> = &quot;.superdex_scene_archive&quot;</td></tr>
 <tr class="memitem:a293c332cd3e166b672516e453aba3f38" id="r_a293c332cd3e166b672516e453aba3f38"><td class="memItemLeft">constexpr std::string_view&#160;</td><td class="memItemRight"><a class="el" href="#a293c332cd3e166b672516e453aba3f38">kSceneArchiveMetadataFile</a> = &quot;.superdex_scene_archive_metadata&quot;</td></tr>
 <tr class="memitem:a7733d580fcd38b3b09264b8f29521fff" id="r_a7733d580fcd38b3b09264b8f29521fff"><td class="memItemLeft">constexpr std::string_view&#160;</td><td class="memItemRight"><a class="el" href="#a7733d580fcd38b3b09264b8f29521fff">kSensorFormatKindForce3D</a> = &quot;Force3D&quot;</td></tr>
+<tr class="memitem:ae1a1a7cf873365a6ca940e60772cf870" id="r_ae1a1a7cf873365a6ca940e60772cf870"><td class="memItemLeft">constexpr std::string_view&#160;</td><td class="memItemRight"><a class="el" href="#ae1a1a7cf873365a6ca940e60772cf870">kSensorFormatKindPoseList</a> = &quot;PoseList&quot;</td></tr>
 <tr class="memitem:a40f2a41b09d32917c969a9ad43106ec9" id="r_a40f2a41b09d32917c969a9ad43106ec9"><td class="memItemLeft">constexpr std::string_view&#160;</td><td class="memItemRight"><a class="el" href="#a40f2a41b09d32917c969a9ad43106ec9">kSensorFormatKindWrench6D</a> = &quot;Wrench6D&quot;</td></tr>
 <tr class="memitem:a42e7f64827525ee9a1b9faacc0930347" id="r_a42e7f64827525ee9a1b9faacc0930347"><td class="memItemLeft">constexpr std::string_view&#160;</td><td class="memItemRight"><a class="el" href="#a42e7f64827525ee9a1b9faacc0930347">kSensorFormatKindWrench6DList</a> = &quot;Wrench6DList&quot;</td></tr>
 <tr class="memitem:abbd531a614fb6626b9bff872c2d58e14" id="r_abbd531a614fb6626b9bff872c2d58e14"><td class="memItemLeft">constexpr std::string_view&#160;</td><td class="memItemRight"><a class="el" href="#abbd531a614fb6626b9bff872c2d58e14">kTagPrefix</a> = &quot;@&quot;</td></tr>
@@ -753,7 +782,7 @@ Variables</h2></td></tr>
 
 <p>A bot modification action. </p>
 
-<p class="definition">Definition at line <a class="el" href="superdex__robotics_8h_source.html#l00503">503</a> of file <a class="el" href="superdex__robotics_8h_source.html">superdex_robotics.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="superdex__robotics_8h_source.html#l00537">537</a> of file <a class="el" href="superdex__robotics_8h_source.html">superdex_robotics.h</a>.</p>
 
 </div>
 </div>
@@ -772,12 +801,12 @@ Variables</h2></td></tr>
 <div class="line">std::function&lt;void(<a class="code hl_struct" href="structsuperdex_1_1robotics_1_1BotEntry.html">BotEntry</a> <span class="keyword">const</span>&amp; entry, <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a>&amp; <a class="code hl_namespace" href="namespacesuperdex_1_1prefab.html">prefab</a>, superdex::Error&amp; error)&gt;</div>
 <div class="ttc" id="anamespacesuperdex_1_1prefab_html"><div class="ttname"><a href="namespacesuperdex_1_1prefab.html">superdex::prefab</a></div><div class="ttdef"><b>Definition</b> <a href="bot__scene_8h_source.html#l00029">bot_scene.h:29</a></div></div>
 <div class="ttc" id="astructsuperdex_1_1robotics_1_1BotEntry_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1BotEntry.html">superdex::robotics::BotEntry</a></div><div class="ttdoc">A bot (robot) to instantiate in the scene.</div><div class="ttdef"><b>Definition</b> <a href="bot__scene_8h_source.html#l00148">bot_scene.h:148</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1BotPrefab_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1BotPrefab.html">superdex::robotics::BotPrefab</a></div><div class="ttdoc">Complete parameter set for a bot.</div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00295">superdex_robotics.h:295</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1BotPrefab_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1BotPrefab.html">superdex::robotics::BotPrefab</a></div><div class="ttdoc">Complete parameter set for a bot.</div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00322">superdex_robotics.h:322</a></div></div>
 </div><!-- fragment -->
 <p>Changes a declared bot's prefab after it loads, placed and posed as its scene entry declares, and before the bot is created (e.g. </p>
 <p>its links' gravity or mass). It sees the bot's entry, so entries that share one bot file can be changed differently. An edit that sets <code class="param">error</code> stops the bot from being created. </p>
 
-<p class="definition">Definition at line <a class="el" href="bot__scene_8h_source.html#l00324">324</a> of file <a class="el" href="bot__scene_8h_source.html">bot_scene.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="bot__scene_8h_source.html#l00325">325</a> of file <a class="el" href="bot__scene_8h_source.html">bot_scene.h</a>.</p>
 
 </div>
 </div>
@@ -796,7 +825,7 @@ Variables</h2></td></tr>
 <p>Returns an already-loaded <a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html" title="BotPrefab">BotPrefab</a> for a bot entry's path, or nullptr to have it loaded from file. </p>
 <p>The returned prefab must stay valid until the call it was passed to returns. </p>
 
-<p class="definition">Definition at line <a class="el" href="bot__scene_8h_source.html#l00309">309</a> of file <a class="el" href="bot__scene_8h_source.html">bot_scene.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="bot__scene_8h_source.html#l00310">310</a> of file <a class="el" href="bot__scene_8h_source.html">bot_scene.h</a>.</p>
 
 </div>
 </div>
@@ -816,7 +845,7 @@ Variables</h2></td></tr>
 <div class="line">   std::string_view urdfLink,</div>
 <div class="line">   <span class="keywordtype">bool</span> visual,</div>
 <div class="line">   superdex::Error&amp; error)&gt;</div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1BotLinkPrefab_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1BotLinkPrefab.html">superdex::robotics::BotLinkPrefab</a></div><div class="ttdoc">Parameters describing a single link (body) in a bot.</div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00174">superdex_robotics.h:174</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1BotLinkPrefab_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1BotLinkPrefab.html">superdex::robotics::BotLinkPrefab</a></div><div class="ttdoc">Parameters describing a single link (body) in a bot.</div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00201">superdex_robotics.h:201</a></div></div>
 <div class="ttc" id="astructsuperdex_1_1robotics_1_1SceneUrdfMesh_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1SceneUrdfMesh.html">superdex::robotics::SceneUrdfMesh</a></div><div class="ttdef"><b>Definition</b> <a href="file__utils_8h_source.html#l00892">file_utils.h:892</a></div></div>
 </div><!-- fragment -->
 <p class="definition">Definition at line <a class="el" href="file__utils_8h_source.html#l00901">901</a> of file <a class="el" href="file__utils_8h_source.html">file_utils.h</a>.</p>
@@ -851,7 +880,7 @@ Variables</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="sensor__format_8h_source.html#l00081">81</a> of file <a class="el" href="sensor__format_8h_source.html">sensor_format.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="sensor__format_8h_source.html#l00089">89</a> of file <a class="el" href="sensor__format_8h_source.html">sensor_format.h</a>.</p>
 
 </div>
 </div>
@@ -872,7 +901,7 @@ Variables</h2></td></tr>
 <p>Changes a spawnable prefab as its file declares it, before its nested prefabs and shapes load (e.g. </p>
 <p>an actor's shape scale). An edit that sets <code class="param">error</code> spawns nothing. </p>
 
-<p class="definition">Definition at line <a class="el" href="bot__scene_8h_source.html#l00315">315</a> of file <a class="el" href="bot__scene_8h_source.html">bot_scene.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="bot__scene_8h_source.html#l00316">316</a> of file <a class="el" href="bot__scene_8h_source.html">bot_scene.h</a>.</p>
 
 </div>
 </div>
@@ -940,6 +969,106 @@ Variables</h2></td></tr>
 </table>
 
 <p class="definition">Definition at line <a class="el" href="superdex__robotics_8h_source.html#l00041">41</a> of file <a class="el" href="superdex__robotics_8h_source.html">superdex_robotics.h</a>.</p>
+
+</div>
+</div>
+<a id="a5a2506188dcd5a54f36c31d3d005a82a" name="a5a2506188dcd5a54f36c31d3d005a82a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5a2506188dcd5a54f36c31d3d005a82a">&#9670;&#160;</a></span>CameraAdaptationSnap</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum class <a class="el" href="#a5a2506188dcd5a54f36c31d3d005a82a">superdex::robotics::CameraAdaptationSnap</a></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel strong">strong</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>When an auto-exposed camera takes its metered target at once instead of adapting. </p>
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="a5a2506188dcd5a54f36c31d3d005a82aad15305d7a4e34e02489c74a5ef542f36" name="a5a2506188dcd5a54f36c31d3d005a82aad15305d7a4e34e02489c74a5ef542f36"></a>Off&#160;</td><td class="fielddoc"><p>Always adapts from the previous exposure, except after a reset of its history. </p>
+</td></tr>
+<tr><td class="fieldname"><a id="a5a2506188dcd5a54f36c31d3d005a82aaffcf70e892b8ac3facbac0f88602396b" name="a5a2506188dcd5a54f36c31d3d005a82aaffcf70e892b8ac3facbac0f88602396b"></a>Every&#160;</td><td class="fielddoc"><p>Takes the metered target on every frame. </p>
+</td></tr>
+<tr><td class="fieldname"><a id="a5a2506188dcd5a54f36c31d3d005a82aa526d688f37a86d3c3f27d0c5016eb71d" name="a5a2506188dcd5a54f36c31d3d005a82aa526d688f37a86d3c3f27d0c5016eb71d"></a>Reset&#160;</td><td class="fielddoc"><p>Takes the metered target on the first frame after each reset, then adapts. </p>
+</td></tr>
+</table>
+
+<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00039">39</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
+
+</div>
+</div>
+<a id="a55c476c689403d37afb485fe2612f203" name="a55c476c689403d37afb485fe2612f203"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a55c476c689403d37afb485fe2612f203">&#9670;&#160;</a></span>CameraExposureMethod</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum class <a class="el" href="#a55c476c689403d37afb485fe2612f203">superdex::robotics::CameraExposureMethod</a></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel strong">strong</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>How a camera meters its exposure. </p>
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="a55c476c689403d37afb485fe2612f203ae1ba155a9f2e8c3be94020eef32a0301" name="a55c476c689403d37afb485fe2612f203ae1ba155a9f2e8c3be94020eef32a0301"></a>Manual&#160;</td><td class="fielddoc"><p>A fixed exposure: compensationEv, or with physical, shutter, ISO and f-number. </p>
+</td></tr>
+<tr><td class="fieldname"><a id="a55c476c689403d37afb485fe2612f203a0872ac0b71b71cbf0fd720da20549190" name="a55c476c689403d37afb485fe2612f203a0872ac0b71b71cbf0fd720da20549190"></a>AutoAverage&#160;</td><td class="fielddoc"><p>Meters the frame's mean luminance and adapts toward its target. </p>
+</td></tr>
+<tr><td class="fieldname"><a id="a55c476c689403d37afb485fe2612f203a7c53d1df77c2f3cb2ad0515c05f25a5f" name="a55c476c689403d37afb485fe2612f203a7c53d1df77c2f3cb2ad0515c05f25a5f"></a>AutoHistogram&#160;</td><td class="fielddoc"><p>Meters the luminance between two histogram percentiles and adapts toward it. </p>
+</td></tr>
+</table>
+
+<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00029">29</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
+
+</div>
+</div>
+<a id="ae434bf0efcb4c7edb89ea8e8e68ce381" name="ae434bf0efcb4c7edb89ea8e8e68ce381"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae434bf0efcb4c7edb89ea8e8e68ce381">&#9670;&#160;</a></span>CameraToneCurve</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum class <a class="el" href="#ae434bf0efcb4c7edb89ea8e8e68ce381">superdex::robotics::CameraToneCurve</a></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel strong">strong</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>The curve a camera maps exposed scene luminance to display values with. </p>
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="ae434bf0efcb4c7edb89ea8e8e68ce381a32a843da6ea40ab3b17a3421ccdf671b" name="ae434bf0efcb4c7edb89ea8e8e68ce381a32a843da6ea40ab3b17a3421ccdf671b"></a>Linear&#160;</td><td class="fielddoc"><p>Clamps the exposed value. </p>
+</td></tr>
+<tr><td class="fieldname"><a id="ae434bf0efcb4c7edb89ea8e8e68ce381adfdc5ea2a7a33aa4bde76e09aecd8d07" name="ae434bf0efcb4c7edb89ea8e8e68ce381adfdc5ea2a7a33aa4bde76e09aecd8d07"></a>Aces&#160;</td><td class="fielddoc"><p>The ACES filmic curve. </p>
+</td></tr>
+</table>
+
+<p class="definition">Definition at line <a class="el" href="sensor__camera_8h_source.html#l00049">49</a> of file <a class="el" href="sensor__camera_8h_source.html">sensor_camera.h</a>.</p>
 
 </div>
 </div>
@@ -1046,7 +1175,7 @@ Variables</h2></td></tr>
 </td></tr>
 </table>
 
-<p class="definition">Definition at line <a class="el" href="superdex__robotics_8h_source.html#l00050">50</a> of file <a class="el" href="superdex__robotics_8h_source.html">superdex_robotics.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="superdex__robotics_8h_source.html#l00073">73</a> of file <a class="el" href="superdex__robotics_8h_source.html">superdex_robotics.h</a>.</p>
 
 </div>
 </div>
@@ -1084,7 +1213,44 @@ Variables</h2></td></tr>
 </td></tr>
 </table>
 
-<p class="definition">Definition at line <a class="el" href="bot__utils_8h_source.html#l00518">518</a> of file <a class="el" href="bot__utils_8h_source.html">bot_utils.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="bot__utils_8h_source.html#l00539">539</a> of file <a class="el" href="bot__utils_8h_source.html">bot_utils.h</a>.</p>
+
+</div>
+</div>
+<a id="a71dededcf1ebd9c3ca694872306d7348" name="a71dededcf1ebd9c3ca694872306d7348"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a71dededcf1ebd9c3ca694872306d7348">&#9670;&#160;</a></span>SelfContactFilter</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum class <a class="el" href="#a71dededcf1ebd9c3ca694872306d7348">superdex::robotics::SelfContactFilter</a></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel strong">strong</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Which of a bot's own link pairs collide by default, before its <a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html#a90f176481e72d6ffdfc235e2278b7af3" title="BotPrefab::contactOverrides">BotPrefab::contactOverrides</a>. </p>
+<p>Which of a bot's own link pairs collide by default, before its <a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html#a90f176481e72d6ffdfc235e2278b7af3" title="superdex::robotics::BotPrefab::contactOverrides">bots::BotPrefab::contactOverrides</a>. </p>
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="a71dededcf1ebd9c3ca694872306d7348a51b851270cfa8e0370ce5f128b0b825e" name="a71dededcf1ebd9c3ca694872306d7348a51b851270cfa8e0370ce5f128b0b825e"></a>Mochi&#160;</td><td class="fielddoc"><p>Mochi's rule: links joined directly, through hard joints or through links with no shape do not collide. </p>
+<p>Mochi's rule: links joined directly, through hard joints or through links with no shape do not collide (the rule at articulated actor creation). </p>
+</td></tr>
+<tr><td class="fieldname"><a id="a71dededcf1ebd9c3ca694872306d7348ab5b7ba9326740dbcbf02e1a14baf4cfe" name="a71dededcf1ebd9c3ca694872306d7348ab5b7ba9326740dbcbf02e1a14baf4cfe"></a>Mujoco&#160;</td><td class="fielddoc"><p>MuJoCo's filterparent rule, with the bot's root as its own weld and cycle-joined links excluded (see <a class="el" href="#a989f3f38cbef29cfedd29c5e0e949a0a" title="MujocoFiltersSelfContact">MujocoFiltersSelfContact</a>). </p>
+<p>MuJoCo's filterparent rule: links on one weld (hard joints) and a weld and its parent weld do not collide; the bot's root is its own weld, not the world's, and links joined by a cycle joint do not collide either (MJCF models exclude both by hand). </p>
+</td></tr>
+<tr><td class="fieldname"><a id="a71dededcf1ebd9c3ca694872306d7348ae93f994f01c537c4e2f7d8528c3eb5e9" name="a71dededcf1ebd9c3ca694872306d7348ae93f994f01c537c4e2f7d8528c3eb5e9"></a>Count&#160;</td><td class="fielddoc"><p>Number of enum values. </p>
+</td></tr>
+</table>
+
+<p class="definition">Definition at line <a class="el" href="superdex__robotics_8h_source.html#l00051">51</a> of file <a class="el" href="superdex__robotics_8h_source.html">superdex_robotics.h</a>.</p>
 
 </div>
 </div>
@@ -3642,7 +3808,7 @@ Variables</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Check whether contact between two links is implicitly disabled by Mochi's articulated actor creation, mirroring the rule in Scene::CreateArticulatedActor. </p>
-<p>Contact is implicitly disabled between two links iff both have a shape file (BotLinkPrefab::shapeFile) AND they are connected by a path through the link tree where every intermediate node is either shape-less, or the edge entering it is a ArticulatedJointType::Hard joint. Direct parent-child pairs are a special case.</p>
+<p>Link indices are in the bot's spawn order (<a class="el" href="#a6c2537baa168b87642e15f1c45eb2403" title="SortBotPrefab">SortBotPrefab</a>), which Mochi's rule depends on. Contact is implicitly disabled between two links iff both have a shape file (BotLinkPrefab::shapeFile) and a depth-first search from the lower of the two reaches the higher over the bot's joints, link joints first and then <a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html#a0dab8924dadc11fbd3f1a8b22ff93e85" title="BotPrefab::cycles">BotPrefab::cycles</a>, passing through a link only when the joint entering it is ArticulatedJointType::Hard or it has no shape. Directly joined pairs, cycle joints included, are a special case. The answer is the same for both argument orders.</p>
 <p>Returns false if either link is out of range or shape-less.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
@@ -4314,7 +4480,7 @@ std::string_view, Context*, RoboticsContext*, superdex::Error&amp;)</a> takes th
 
 <p>Like <a class="el" href="#a8ad46774ff47cd4e85cb3037acfa3ae7" title="LoadBotScene(Scene*, std::string_view, Span&lt;std::string_view const&gt;, Context*,
 RoboticsContext*, superdex::Error&amp;)">LoadBotScene(Scene*, std::string_view, Span&lt;std::string_view const&gt;, Context*,
-RoboticsContext*, superdex::Error&amp;)</a>, with <code class="param">edit</code> changing each bot's prefab before the bot is created: the bots in <code class="param">botsToInitialize</code>, and those brought up later with <a class="el" href="classsuperdex_1_1robotics_1_1BotScene.html#a6fde9baa2623d5649d2c43c5a245d7ff" title="BotScene::InitializeBot">BotScene::InitializeBot</a>. </p>
+RoboticsContext*, superdex::Error&amp;)</a>, with <code class="param">edit</code> changing each bot's prefab before the bot is prepared: the bots in <code class="param">botsToInitialize</code>, and those selected later with <a class="el" href="classsuperdex_1_1robotics_1_1BotScene.html#a9cc5f3e041e32687dce660351ebfb568" title="BotScene::PrepareBots">BotScene::PrepareBots</a>. </p>
 <p>The <a class="el" href="classsuperdex_1_1robotics_1_1BotScene.html" title="Runtime representation of a loaded .superdex_scene.">BotScene</a> keeps <code class="param">edit</code> for that, so whatever it refers to must outlive the <a class="el" href="classsuperdex_1_1robotics_1_1BotScene.html" title="Runtime representation of a loaded .superdex_scene.">BotScene</a>. C++ only. </p>
 
 </div>
@@ -4361,7 +4527,7 @@ RoboticsContext*, superdex::Error&amp;)</a>, with <code class="param">edit</code
 <p>Like <a class="el" href="#aaea4c6db82a000bc3a04358a69e36d24" title="LoadBotScene(Scene*, std::string_view, Context*, RoboticsContext*,
 superdex::Error&amp;)">LoadBotScene(Scene*, std::string_view, Context*, RoboticsContext*,
 superdex::Error&amp;)</a>, but instantiates only the declared bots named in <code class="param">botsToInitialize</code>. </p>
-<p>The rest stay declared and can be instantiated later with <a class="el" href="classsuperdex_1_1robotics_1_1BotScene.html#a6fde9baa2623d5649d2c43c5a245d7ff" title="BotScene::InitializeBot">BotScene::InitializeBot</a>, so a caller choosing between alternative bots never simulates the ones it did not choose. Errors if <code class="param">botsToInitialize</code> names a bot the scene does not declare. C++ only. </p>
+<p>The rest remain unselected. An empty list defers selection to <a class="el" href="classsuperdex_1_1robotics_1_1BotScene.html#a9cc5f3e041e32687dce660351ebfb568" title="BotScene::PrepareBots">BotScene::PrepareBots</a>, allowing selected dependencies to be prepared together and loaded later with <a class="el" href="classsuperdex_1_1robotics_1_1BotScene.html#a6fde9baa2623d5649d2c43c5a245d7ff" title="BotScene::InitializeBot">BotScene::InitializeBot</a>. Errors if <code class="param">botsToInitialize</code> names a bot the scene does not declare. C++ only. </p>
 
 </div>
 </div>
@@ -4589,7 +4755,7 @@ superdex::Error&amp;)</a>, but instantiates only the declared bots named in <cod
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="sensor__format_8h_source.html#l00048">48</a> of file <a class="el" href="sensor__format_8h_source.html">sensor_format.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="sensor__format_8h_source.html#l00056">56</a> of file <a class="el" href="sensor__format_8h_source.html">sensor_format.h</a>.</p>
 
 </div>
 </div>
@@ -4939,7 +5105,7 @@ superdex::Error&amp;)</a>, but instantiates only the declared bots named in <cod
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="sensor__format_8h_source.html#l00056">56</a> of file <a class="el" href="sensor__format_8h_source.html">sensor_format.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="sensor__format_8h_source.html#l00064">64</a> of file <a class="el" href="sensor__format_8h_source.html">sensor_format.h</a>.</p>
 
 </div>
 </div>
@@ -5019,6 +5185,53 @@ superdex::Error&amp;)</a>, but instantiates only the declared bots named in <cod
         </tr>
       </table>
 </div><div class="memdoc">
+
+</div>
+</div>
+<a id="a989f3f38cbef29cfedd29c5e0e949a0a" name="a989f3f38cbef29cfedd29c5e0e949a0a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a989f3f38cbef29cfedd29c5e0e949a0a">&#9670;&#160;</a></span>MujocoFiltersSelfContact()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool superdex::robotics::MujocoFiltersSelfContact </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>botPrefab</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>linkA</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>linkB</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Whether MuJoCo's default contact filter (filterparent) leaves two links of the bot apart, the rule <a class="el" href="#a71dededcf1ebd9c3ca694872306d7348ab5b7ba9326740dbcbf02e1a14baf4cfe" title="SelfContactFilter::Mujoco">SelfContactFilter::Mujoco</a> spawns: links on one weld (joined by hard joints) and a weld and its parent weld do not collide. </p>
+<p>Two deviations from plain MuJoCo, which MJCF models make by hand with exclusions: the bot's root is its own weld, not the world's, so a fixed-base arm's base and first link stay apart; and links joined by a cycle joint (<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html#a0dab8924dadc11fbd3f1a8b22ff93e85" title="BotPrefab::cycles">BotPrefab::cycles</a>), which MuJoCo models as an equality constraint, do not collide.</p>
+<p>Returns false if either link is out of range, or both are one link. Shapes are not considered.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">botPrefab</td><td><a class="el" href="classsuperdex_1_1robotics_1_1Bot.html" title="Runtime interface to a bot instance in a Scene.">Bot</a> describing the articulation. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">linkA</td><td>First link index. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">linkB</td><td>Second link index. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>True if MuJoCo's rule disables contact between the two links. </dd></dl>
 
 </div>
 </div>
@@ -5769,7 +5982,7 @@ superdex::Error&amp;)</a>, but instantiates only the declared bots named in <cod
 
 <p>Export a bot scene to one URDF XML string. </p>
 <p>The URDF is rooted at a <span class="tt">world</span> link, the scene root. Each bot entry, base-scene articulated actor and static rigid actor hangs from it by a <span class="tt">fixed</span> joint named <span class="tt">{root link}_placement</span>, with its own links and joints unchanged below. Dynamic and soft actors, tasks and spawnable prefabs are skipped, and skins are not exported, so a skinned hand is rigid. SuperDex, unlike URDF, needs joint names to differ from link names, so a joint named like a link (e.g. "joint_01_wrist" beside "link_01_wrist", with <a class="el" href="structsuperdex_1_1robotics_1_1SceneUrdfOptions.html#a8804e72daebe843dc480543b4df78734" title="SceneUrdfOptions::stripIndexPrefixes">SceneUrdfOptions::stripIndexPrefixes</a>) gets a <span class="tt">_joint</span> suffix.</p>
-<p>Each sensor becomes a <span class="tt">{name}_frame</span> link at its <span class="tt">parentFromSensor</span> on its link (bot sensors) or on <span class="tt">world</span> (scene sensors). A sensor whose name another sensor shares takes its bot's prefix, as the bot's links do, and an unnamed sensor is named <span class="tt">{link}_sensor_{index}</span>, after its URDF link and its index on that link. A camera's <span class="tt">parentFromSensor</span> is its optical frame (Z forward, X right, Y down): it gets a <span class="tt">{name}_optical_frame</span> link there, and <span class="tt">{name}_frame</span> follows ROS REP-103 (X forward, Z up). Intrinsics are not exported.</p>
+<p>Each sensor becomes a <span class="tt">{name}_frame</span> link at its <span class="tt">parentFromSensor</span> on its link (bot sensors) or on <span class="tt">world</span> (scene sensors). A sensor whose name another sensor shares takes its bot's prefix, as the bot's links do; if another sensor of the same bot shares it too, it is named <span class="tt">{link}_{name}</span> after its URDF link instead. An unnamed sensor is named <span class="tt">{link}_sensor_{index}</span>, after its URDF link and its index on that link. A camera's <span class="tt">parentFromSensor</span> is its optical frame (Z forward, X right, Y down): it gets a <span class="tt">{name}_optical_frame</span> link there, and <span class="tt">{name}_frame</span> follows ROS REP-103 (X forward, Z up). Intrinsics are not exported.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramdir">[in]</td><td class="paramname">scene</td><td>Path-resolved scene, as returned by <a class="el" href="#ac8a668dc859f35fcc813c19a78fb8a55" title="LoadBotScenePrefabFromFile">LoadBotScenePrefabFromFile</a>. </td></tr>
@@ -6734,6 +6947,30 @@ template&lt;typename T&gt; </div>
 
 </div>
 </div>
+<a id="ac751c33ec2270f0a72a66d91053c1a4a" name="ac751c33ec2270f0a72a66d91053c1a4a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac751c33ec2270f0a72a66d91053c1a4a">&#9670;&#160;</a></span>kPoseListRowFloats</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">int superdex::robotics::kPoseListRowFloats = 7</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="sensor__format_8h_source.html#l00043">43</a> of file <a class="el" href="sensor__format_8h_source.html">sensor_format.h</a>.</p>
+
+</div>
+</div>
 <a id="a923a42e795c2f8ee2fe371c5e8010b7a" name="a923a42e795c2f8ee2fe371c5e8010b7a"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a923a42e795c2f8ee2fe371c5e8010b7a">&#9670;&#160;</a></span>kPrefabExtension</h2>
 
@@ -6899,6 +7136,30 @@ template&lt;typename T&gt; </div>
 </div><div class="memdoc">
 
 <p class="definition">Definition at line <a class="el" href="sensor__format_8h_source.html#l00034">34</a> of file <a class="el" href="sensor__format_8h_source.html">sensor_format.h</a>.</p>
+
+</div>
+</div>
+<a id="ae1a1a7cf873365a6ca940e60772cf870" name="ae1a1a7cf873365a6ca940e60772cf870"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae1a1a7cf873365a6ca940e60772cf870">&#9670;&#160;</a></span>kSensorFormatKindPoseList</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::string_view superdex::robotics::kSensorFormatKindPoseList = &quot;PoseList&quot;</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span><span class="mlabel constexpr">constexpr</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="sensor__format_8h_source.html#l00040">40</a> of file <a class="el" href="sensor__format_8h_source.html">sensor_format.h</a>.</p>
 
 </div>
 </div>

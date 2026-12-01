@@ -76,6 +76,7 @@ var namespacesuperdex_1_1robotics =
     [ "SensorAxis", "structsuperdex_1_1robotics_1_1SensorAxis.html", "structsuperdex_1_1robotics_1_1SensorAxis" ],
     [ "SensorBase", "classsuperdex_1_1robotics_1_1SensorBase.html", "classsuperdex_1_1robotics_1_1SensorBase" ],
     [ "SensorCamera", "classsuperdex_1_1robotics_1_1SensorCamera.html", "classsuperdex_1_1robotics_1_1SensorCamera" ],
+    [ "SensorCameraExposure", "structsuperdex_1_1robotics_1_1SensorCameraExposure.html", "structsuperdex_1_1robotics_1_1SensorCameraExposure" ],
     [ "SensorCameraParams", "structsuperdex_1_1robotics_1_1SensorCameraParams.html", "structsuperdex_1_1robotics_1_1SensorCameraParams" ],
     [ "SensorConcat", "classsuperdex_1_1robotics_1_1SensorConcat.html", "classsuperdex_1_1robotics_1_1SensorConcat" ],
     [ "SensorConcatParams", "structsuperdex_1_1robotics_1_1SensorConcatParams.html", "structsuperdex_1_1robotics_1_1SensorConcatParams" ],
@@ -89,6 +90,8 @@ var namespacesuperdex_1_1robotics =
     [ "SensorOutlierInjectionParams", "structsuperdex_1_1robotics_1_1SensorOutlierInjectionParams.html", "structsuperdex_1_1robotics_1_1SensorOutlierInjectionParams" ],
     [ "SensorRandomParams", "structsuperdex_1_1robotics_1_1SensorRandomParams.html", "structsuperdex_1_1robotics_1_1SensorRandomParams" ],
     [ "SensorSample", "structsuperdex_1_1robotics_1_1SensorSample.html", "structsuperdex_1_1robotics_1_1SensorSample" ],
+    [ "SensorSceneState", "classsuperdex_1_1robotics_1_1SensorSceneState.html", "classsuperdex_1_1robotics_1_1SensorSceneState" ],
+    [ "SensorSceneStateParams", "structsuperdex_1_1robotics_1_1SensorSceneStateParams.html", "structsuperdex_1_1robotics_1_1SensorSceneStateParams" ],
     [ "SensorScope", "structsuperdex_1_1robotics_1_1SensorScope.html", "structsuperdex_1_1robotics_1_1SensorScope" ],
     [ "SensorSeedRectMap", "classsuperdex_1_1robotics_1_1SensorSeedRectMap.html", "classsuperdex_1_1robotics_1_1SensorSeedRectMap" ],
     [ "SensorSeedRectMapParams", "structsuperdex_1_1robotics_1_1SensorSeedRectMapParams.html", "structsuperdex_1_1robotics_1_1SensorSeedRectMapParams" ],
@@ -128,6 +131,20 @@ var namespacesuperdex_1_1robotics =
       [ "ModBotPrefab", "namespacesuperdex_1_1robotics.html#a171858753984e50df1c90fd6774506d2a17d9b349a489c93c3402a487308d9a2f", null ],
       [ "Count", "namespacesuperdex_1_1robotics.html#a171858753984e50df1c90fd6774506d2ae93f994f01c537c4e2f7d8528c3eb5e9", null ]
     ] ],
+    [ "CameraAdaptationSnap", "namespacesuperdex_1_1robotics.html#a5a2506188dcd5a54f36c31d3d005a82a", [
+      [ "Off", "namespacesuperdex_1_1robotics.html#a5a2506188dcd5a54f36c31d3d005a82aad15305d7a4e34e02489c74a5ef542f36", null ],
+      [ "Every", "namespacesuperdex_1_1robotics.html#a5a2506188dcd5a54f36c31d3d005a82aaffcf70e892b8ac3facbac0f88602396b", null ],
+      [ "Reset", "namespacesuperdex_1_1robotics.html#a5a2506188dcd5a54f36c31d3d005a82aa526d688f37a86d3c3f27d0c5016eb71d", null ]
+    ] ],
+    [ "CameraExposureMethod", "namespacesuperdex_1_1robotics.html#a55c476c689403d37afb485fe2612f203", [
+      [ "Manual", "namespacesuperdex_1_1robotics.html#a55c476c689403d37afb485fe2612f203ae1ba155a9f2e8c3be94020eef32a0301", null ],
+      [ "AutoAverage", "namespacesuperdex_1_1robotics.html#a55c476c689403d37afb485fe2612f203a0872ac0b71b71cbf0fd720da20549190", null ],
+      [ "AutoHistogram", "namespacesuperdex_1_1robotics.html#a55c476c689403d37afb485fe2612f203a7c53d1df77c2f3cb2ad0515c05f25a5f", null ]
+    ] ],
+    [ "CameraToneCurve", "namespacesuperdex_1_1robotics.html#ae434bf0efcb4c7edb89ea8e8e68ce381", [
+      [ "Linear", "namespacesuperdex_1_1robotics.html#ae434bf0efcb4c7edb89ea8e8e68ce381a32a843da6ea40ab3b17a3421ccdf671b", null ],
+      [ "Aces", "namespacesuperdex_1_1robotics.html#ae434bf0efcb4c7edb89ea8e8e68ce381adfdc5ea2a7a33aa4bde76e09aecd8d07", null ]
+    ] ],
     [ "ControllerInputKind", "namespacesuperdex_1_1robotics.html#a370112a9ab19f458c2154f83f2f439f9", [
       [ "None", "namespacesuperdex_1_1robotics.html#a370112a9ab19f458c2154f83f2f439f9a6adf97f83acf6453d4a6a4b1070f3754", null ],
       [ "JointPositions", "namespacesuperdex_1_1robotics.html#a370112a9ab19f458c2154f83f2f439f9a8efb563ad0033eceff680329a142cfa0", null ],
@@ -157,6 +174,11 @@ var namespacesuperdex_1_1robotics =
       [ "Max", "namespacesuperdex_1_1robotics.html#a9d282e31b59e8ddf3adf70df4f8f5811a6a061313d22e51e0f25b7cd4dc065233", null ],
       [ "Mid", "namespacesuperdex_1_1robotics.html#a9d282e31b59e8ddf3adf70df4f8f5811a55c6b09cbca39ef0cdb728eb112a5049", null ],
       [ "Random", "namespacesuperdex_1_1robotics.html#a9d282e31b59e8ddf3adf70df4f8f5811a64663f4646781c9c0110838b905daa23", null ]
+    ] ],
+    [ "SelfContactFilter", "namespacesuperdex_1_1robotics.html#a71dededcf1ebd9c3ca694872306d7348", [
+      [ "Mochi", "namespacesuperdex_1_1robotics.html#a71dededcf1ebd9c3ca694872306d7348a51b851270cfa8e0370ce5f128b0b825e", null ],
+      [ "Mujoco", "namespacesuperdex_1_1robotics.html#a71dededcf1ebd9c3ca694872306d7348ab5b7ba9326740dbcbf02e1a14baf4cfe", null ],
+      [ "Count", "namespacesuperdex_1_1robotics.html#a71dededcf1ebd9c3ca694872306d7348ae93f994f01c537c4e2f7d8528c3eb5e9", null ]
     ] ],
     [ "SensorDType", "namespacesuperdex_1_1robotics.html#ae7a344a33e87d8ace6c625e8ab158a56", [
       [ "Float32", "namespacesuperdex_1_1robotics.html#ae7a344a33e87d8ace6c625e8ab158a56a166495adc0d0f53bee6baecc577f5204", null ]
@@ -277,6 +299,7 @@ var namespacesuperdex_1_1robotics =
     [ "MakeWrenchComponentAxis", "namespacesuperdex_1_1robotics.html#a9efea91368262e09a952a78057a47435", null ],
     [ "MapTactileHemisphereToRect", "namespacesuperdex_1_1robotics.html#a452c7435dd625a1c91e7bfc76fa84c47", null ],
     [ "MapTactileHemisphereToRectInto", "namespacesuperdex_1_1robotics.html#afaabab58f6017b533eca8c0bc843f624", null ],
+    [ "MujocoFiltersSelfContact", "namespacesuperdex_1_1robotics.html#a989f3f38cbef29cfedd29c5e0e949a0a", null ],
     [ "NormalizeBotPath", "namespacesuperdex_1_1robotics.html#ae1e236e0ea4b14f0a83d6eee7b0d3e2e", null ],
     [ "ParseRootFile", "namespacesuperdex_1_1robotics.html#ad2900a735827f6a9ad638d485214d3ec", null ],
     [ "QuaternionFromRPY", "namespacesuperdex_1_1robotics.html#a9d57f1da438fe90d52d2922b23caeff8", null ],
@@ -325,6 +348,7 @@ var namespacesuperdex_1_1robotics =
     [ "kIndexNone", "namespacesuperdex_1_1robotics.html#a5d5db01ee2d486f531d7e33de6044856", null ],
     [ "kIntermediatesSubdir", "namespacesuperdex_1_1robotics.html#aa6940d84cad112cacd06531baab5529c", null ],
     [ "kMjcfExtension", "namespacesuperdex_1_1robotics.html#a62b4ffe01b42cfbb91a4f98110f5fc38", null ],
+    [ "kPoseListRowFloats", "namespacesuperdex_1_1robotics.html#ac751c33ec2270f0a72a66d91053c1a4a", null ],
     [ "kPrefabExtension", "namespacesuperdex_1_1robotics.html#a923a42e795c2f8ee2fe371c5e8010b7a", null ],
     [ "kRenderSubdir", "namespacesuperdex_1_1robotics.html#ae19514e18e8c521c4feebf8d1112273d", null ],
     [ "kRootMarkerFile", "namespacesuperdex_1_1robotics.html#ab8cd944e1f0dac86f383e45e274a7380", null ],
@@ -332,6 +356,7 @@ var namespacesuperdex_1_1robotics =
     [ "kSceneArchiveExtension", "namespacesuperdex_1_1robotics.html#a4103f1cc9132fe76f15a5e7aaf4890fc", null ],
     [ "kSceneArchiveMetadataFile", "namespacesuperdex_1_1robotics.html#a293c332cd3e166b672516e453aba3f38", null ],
     [ "kSensorFormatKindForce3D", "namespacesuperdex_1_1robotics.html#a7733d580fcd38b3b09264b8f29521fff", null ],
+    [ "kSensorFormatKindPoseList", "namespacesuperdex_1_1robotics.html#ae1a1a7cf873365a6ca940e60772cf870", null ],
     [ "kSensorFormatKindWrench6D", "namespacesuperdex_1_1robotics.html#a40f2a41b09d32917c969a9ad43106ec9", null ],
     [ "kSensorFormatKindWrench6DList", "namespacesuperdex_1_1robotics.html#a42e7f64827525ee9a1b9faacc0930347", null ],
     [ "kTagPrefix", "namespacesuperdex_1_1robotics.html#abbd531a614fb6626b9bff872c2d58e14", null ],

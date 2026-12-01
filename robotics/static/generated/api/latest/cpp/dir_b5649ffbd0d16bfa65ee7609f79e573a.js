@@ -8,6 +8,7 @@ var dir_b5649ffbd0d16bfa65ee7609f79e573a =
     [ "sensor_format.h", "sensor__format_8h.html", "sensor__format_8h" ],
     [ "sensor_outlier_injection.h", "sensor__outlier__injection_8h.html", "sensor__outlier__injection_8h" ],
     [ "sensor_random_params.h", "sensor__random__params_8h.html", "sensor__random__params_8h" ],
+    [ "sensor_scene_state.h", "sensor__scene__state_8h.html", "sensor__scene__state_8h" ],
     [ "sensor_seed_rect_map.h", "sensor__seed__rect__map_8h.html", "sensor__seed__rect__map_8h" ],
     [ "sensor_seed_v1_mlp.h", "sensor__seed__v1__mlp_8h.html", "sensor__seed__v1__mlp_8h" ],
     [ "sensor_temporal_window.h", "sensor__temporal__window_8h.html", "sensor__temporal__window_8h" ],

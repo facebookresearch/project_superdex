@@ -298,6 +298,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memdesc:a7489b3a427878201b570fe84633cb5a3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Returns the total simulation time [s] in the scene.  <br /></td></tr>
 <tr class="memitem:acf02752b529b50bf0f509e5357099424" id="r_acf02752b529b50bf0f509e5357099424"><td class="memItemLeft">virtual bool&#160;</td><td class="memItemRight"><a class="el" href="#acf02752b529b50bf0f509e5357099424">HasContactPairParamsOverride</a> (<a class="el" href="structsuperdex_1_1ActorHandle.html">ActorHandle</a> actorA, <a class="el" href="structsuperdex_1_1ActorHandle.html">ActorHandle</a> actorB, <a class="el" href="classsuperdex_1_1Error.html">Error</a> &amp;error) const =0</td></tr>
 <tr class="memdesc:acf02752b529b50bf0f509e5357099424"><td class="mdescLeft">&#160;</td><td class="mdescRight">Check whether the exact unordered actor pair has a parameter override.  <br /></td></tr>
+<tr class="memitem:a0d638a139ed5eff038749228720d3611" id="r_a0d638a139ed5eff038749228720d3611"><td class="memItemLeft">virtual bool&#160;</td><td class="memItemRight"><a class="el" href="#a0d638a139ed5eff038749228720d3611">IsContactEnabled</a> (<a class="el" href="structsuperdex_1_1ActorHandle.html">ActorHandle</a> colliding, <a class="el" href="structsuperdex_1_1ActorHandle.html">ActorHandle</a> collider, <a class="el" href="classsuperdex_1_1Error.html">Error</a> &amp;error) const =0</td></tr>
+<tr class="memdesc:a0d638a139ed5eff038749228720d3611"><td class="mdescLeft">&#160;</td><td class="mdescRight">Check if the contact filters allow collision detection for an ordered pair of actors.  <br /></td></tr>
 <tr class="memitem:a588e936f1fc21f8d19966a59451e103c" id="r_a588e936f1fc21f8d19966a59451e103c"><td class="memItemLeft">virtual bool&#160;</td><td class="memItemRight"><a class="el" href="#a588e936f1fc21f8d19966a59451e103c">IsEqualState</a> (<a class="el" href="structsuperdex_1_1StateHandle.html">StateHandle</a> stateA, <a class="el" href="structsuperdex_1_1StateHandle.html">StateHandle</a> stateB) const =0</td></tr>
 <tr class="memdesc:a588e936f1fc21f8d19966a59451e103c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return true if both StateHandles are valid and refer to identical state information (full precision).  <br /></td></tr>
 <tr class="memitem:ac102328219ba3b9876ec40ca27f4452a" id="r_ac102328219ba3b9876ec40ca27f4452a"><td class="memItemLeft">virtual bool&#160;</td><td class="memItemRight"><a class="el" href="#ac102328219ba3b9876ec40ca27f4452a">IsLayerContactEnabled</a> (std::string_view layerA, std::string_view layerB) const =0</td></tr>
@@ -818,7 +820,7 @@ The binary representation uses an internal capture format. It is intended only f
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>Pointer to the created <a class="el" href="classsuperdex_1_1Constraint.html" title="superdex::Constraint">Constraint</a>, or nullptr on error.</dd></dl>
-<dl class="section note"><dt>Note</dt><dd>Not supported on nested soft actors (see <a class="el" href="classsuperdex_1_1Actor.html#a89a379d527fbda67ac45b97969ae2e82" title="superdex::Actor::GetNestedSoftActors">Actor::GetNestedSoftActors</a>).</dd></dl>
+<dl class="section note"><dt>Note</dt><dd>Not supported on nested soft actors (see <a class="el" href="classsuperdex_1_1Actor.html#a89a379d527fbda67ac45b97969ae2e82" title="superdex::Actor::GetNestedSoftActors">Actor::GetNestedSoftActors</a>) or ROM actors.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="namespacesuperdex.html#ab92ef8aafce41557fa7fe97e7aad73a9a87539ee345279c8b651e3450aa1fb040" title="superdex::ConstraintType::DeformableNodePosition">ConstraintType::DeformableNodePosition</a>, <a class="el" href="structsuperdex_1_1DeformableNodePositionConstraintParams.html" title="superdex::DeformableNodePositionConstraintParams">DeformableNodePositionConstraintParams</a>, <a class="el" href="#a8c3f66142f477208ed5dbbf1dbdea9b4" title="superdex::Scene::DestroyConstraint">DestroyConstraint</a> </dd></dl>
 
 </div>
@@ -859,7 +861,7 @@ The binary representation uses an internal capture format. It is intended only f
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>Pointer to the created <a class="el" href="classsuperdex_1_1Constraint.html" title="superdex::Constraint">Constraint</a>, or nullptr on error.</dd></dl>
-<dl class="section note"><dt>Note</dt><dd>Not supported on nested soft actors (see <a class="el" href="classsuperdex_1_1Actor.html#a89a379d527fbda67ac45b97969ae2e82" title="superdex::Actor::GetNestedSoftActors">Actor::GetNestedSoftActors</a>).</dd></dl>
+<dl class="section note"><dt>Note</dt><dd>Not supported on nested soft actors (see <a class="el" href="classsuperdex_1_1Actor.html#a89a379d527fbda67ac45b97969ae2e82" title="superdex::Actor::GetNestedSoftActors">Actor::GetNestedSoftActors</a>) or ROM actors.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="namespacesuperdex.html#ab92ef8aafce41557fa7fe97e7aad73a9af7936e01fede49fb95cfdcf8e1246906" title="superdex::ConstraintType::DeformableNodeToDeformableNode">ConstraintType::DeformableNodeToDeformableNode</a>, <a class="el" href="structsuperdex_1_1DeformableNodeToDeformableNodeConstraintParams.html" title="superdex::DeformableNodeToDeformableNodeConstraintParams">DeformableNodeToDeformableNodeConstraintParams</a>, <a class="el" href="#a8c3f66142f477208ed5dbbf1dbdea9b4" title="superdex::Scene::DestroyConstraint">DestroyConstraint</a> </dd></dl>
 
 </div>
@@ -900,7 +902,7 @@ The binary representation uses an internal capture format. It is intended only f
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>Pointer to the created <a class="el" href="classsuperdex_1_1Constraint.html" title="superdex::Constraint">Constraint</a>, or nullptr on error.</dd></dl>
-<dl class="section note"><dt>Note</dt><dd>Not supported on nested soft actors (see <a class="el" href="classsuperdex_1_1Actor.html#a89a379d527fbda67ac45b97969ae2e82" title="superdex::Actor::GetNestedSoftActors">Actor::GetNestedSoftActors</a>).</dd></dl>
+<dl class="section note"><dt>Note</dt><dd>Not supported on nested soft actors (see <a class="el" href="classsuperdex_1_1Actor.html#a89a379d527fbda67ac45b97969ae2e82" title="superdex::Actor::GetNestedSoftActors">Actor::GetNestedSoftActors</a>) or ROM actors.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="namespacesuperdex.html#ab92ef8aafce41557fa7fe97e7aad73a9af85eb3a5bbe4902f470e87324ffd5a22" title="superdex::ConstraintType::DeformableNodeToRigid">ConstraintType::DeformableNodeToRigid</a>, <a class="el" href="structsuperdex_1_1DeformableNodeToRigidConstraintParams.html" title="superdex::DeformableNodeToRigidConstraintParams">DeformableNodeToRigidConstraintParams</a>, <a class="el" href="#a8c3f66142f477208ed5dbbf1dbdea9b4" title="superdex::Scene::DestroyConstraint">DestroyConstraint</a> </dd></dl>
 
 </div>
@@ -1651,7 +1653,7 @@ After the constraint is destroyed, do not use its handle.</dd></dl>
 <dd>
 Both layer-to-layer and actor-to-actor contact must be enabled for contact to occur. </dd>
 <dd>
-Contact between adjacent links is automatically disabled when an articulated or soft-skinned actor is created. A later actor-contact setting can override that automatic disable for any pair included in the resolved actor sets. In particular, enabling contact between a parent actor and itself with <a class="el" href="namespacesuperdex.html#a44eb6e17b89d2d95697c0488e578f352a93cba07454f06a4a960172bbd6e2a435" title="superdex::IncludeNestedActors::Yes">IncludeNestedActors::Yes</a> enables contact between that parent's nested actors, including adjacent links, unless a later actor-contact setting disables those pairs again. </dd>
+Creating an articulated or soft-skinned actor automatically disables contact between adjacent links, between nested soft actors and their attachment links, and between a skin and its links (see <a class="el" href="structsuperdex_1_1ArticulatedActorParams.html" title="superdex::ArticulatedActorParams">ArticulatedActorParams</a> and <a class="el" href="structsuperdex_1_1ArticulatedSkinParams.html" title="superdex::ArticulatedSkinParams">ArticulatedSkinParams</a>). A later actor-contact setting can override that automatic disable for any pair included in the resolved actor sets. In particular, enabling contact between a parent actor and itself with <a class="el" href="namespacesuperdex.html#a44eb6e17b89d2d95697c0488e578f352a93cba07454f06a4a960172bbd6e2a435" title="superdex::IncludeNestedActors::Yes">IncludeNestedActors::Yes</a> enables contact between that parent's nested actors, including adjacent links, unless a later actor-contact setting disables those pairs again. </dd>
 <dd>
 Call twice with swapped arguments or use <a class="el" href="#a99da767ec8d49664cfdc8e4e6e276542" title="superdex::Scene::EnableActorContactSymmetric">EnableActorContactSymmetric</a> to affect collision checks in both directions.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="#a99da767ec8d49664cfdc8e4e6e276542" title="superdex::Scene::EnableActorContactSymmetric">EnableActorContactSymmetric</a>, <a class="el" href="#a5474be1c30817e8a85870e6bbea834fc" title="superdex::Scene::EnableLayerContactAsymmetric">EnableLayerContactAsymmetric</a> </dd></dl>
@@ -2785,6 +2787,56 @@ Calling <a class="el" href="#ab2ebf00d9b282dd85bc1ed59747471c4" title="superdex:
 
 </div>
 </div>
+<a id="a0d638a139ed5eff038749228720d3611" name="a0d638a139ed5eff038749228720d3611"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0d638a139ed5eff038749228720d3611">&#9670;&#160;</a></span>IsContactEnabled()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">virtual bool superdex::Scene::IsContactEnabled </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1ActorHandle.html">ActorHandle</a></td>          <td class="paramname"><span class="paramname"><em>colliding</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1ActorHandle.html">ActorHandle</a></td>          <td class="paramname"><span class="paramname"><em>collider</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="classsuperdex_1_1Error.html">Error</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>error</em></span>&#160;) const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span><span class="mlabel pure-virtual">pure virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Check if the contact filters allow collision detection for an ordered pair of actors. </p>
+<p>Order matters: refers only to the specified direction (colliding actor checking against collider actor).</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">colliding</td><td><a class="el" href="structsuperdex_1_1Handle.html" title="Generic 64-bit handle providing base functionality for strongly-typed handles.">Handle</a> of the colliding actor. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">collider</td><td><a class="el" href="structsuperdex_1_1Handle.html" title="Generic 64-bit handle providing base functionality for strongly-typed handles.">Handle</a> of the collider actor. </td></tr>
+    <tr><td class="paramdir">[in,out]</td><td class="paramname">error</td><td><a class="el" href="classsuperdex_1_1Error.html">Error</a> status. Check <a class="el" href="classsuperdex_1_1Error.html#a463cb4f3428a7a2dd779a2f6c5d153b2" title="superdex::Error::IsOK">Error::IsOK</a> for success. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>True if both the layer-to-layer filter (for the contact layers of the two actors) and the actor-to-actor filter allow contact for this ordered pair.</dd></dl>
+<dl class="section note"><dt>Note</dt><dd>This only checks the contact filters. It does not tell whether the actors can collide otherwise, e.g., whether the collider has a <a class="el" href="namespacesuperdex.html#adb4f68ea1e9bbc8eb3dab90ea51f3dba" title="superdex::ColliderType">ColliderType</a>. </dd>
+<dd>
+Pass nested actors (links, nested soft actors) directly. A parent actor's result does not describe its nested actors.</dd></dl>
+<dl class="section see"><dt>See also</dt><dd><a class="el" href="#ac102328219ba3b9876ec40ca27f4452a" title="superdex::Scene::IsLayerContactEnabled">IsLayerContactEnabled</a>, <a class="el" href="#a7e629062b7b06e4110ae5449f96ee6c9" title="superdex::Scene::EnableActorContactAsymmetric">EnableActorContactAsymmetric</a>, <a class="el" href="#a5474be1c30817e8a85870e6bbea834fc" title="superdex::Scene::EnableLayerContactAsymmetric">EnableLayerContactAsymmetric</a> </dd></dl>
+
+</div>
+</div>
 <a id="a588e936f1fc21f8d19966a59451e103c" name="a588e936f1fc21f8d19966a59451e103c"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a588e936f1fc21f8d19966a59451e103c">&#9670;&#160;</a></span>IsEqualState()</h2>
 
@@ -2863,8 +2915,8 @@ Calling <a class="el" href="#ab2ebf00d9b282dd85bc1ed59747471c4" title="superdex:
 <dl class="section return"><dt>Returns</dt><dd>True if layer-to-layer contact is enabled, false if layer-to-layer contact is disabled.</dd></dl>
 <dl class="section note"><dt>Note</dt><dd>Contact is enabled by default, so you will get true for any pair of layers unless overridden via <a class="el" href="#a5474be1c30817e8a85870e6bbea834fc" title="superdex::Scene::EnableLayerContactAsymmetric">EnableLayerContactAsymmetric</a> or <a class="el" href="#af4f387a0fe7dbd46e2fde2056b815478" title="superdex::Scene::EnableLayerContactSymmetric">EnableLayerContactSymmetric</a>. </dd>
 <dd>
-This only checks the layer filter. Actor-to-actor contact can still be disabled with <a class="el" href="#a7e629062b7b06e4110ae5449f96ee6c9" title="superdex::Scene::EnableActorContactAsymmetric">EnableActorContactAsymmetric</a> or <a class="el" href="#a99da767ec8d49664cfdc8e4e6e276542" title="superdex::Scene::EnableActorContactSymmetric">EnableActorContactSymmetric</a>.</dd></dl>
-<dl class="section see"><dt>See also</dt><dd><a class="el" href="#a5474be1c30817e8a85870e6bbea834fc" title="superdex::Scene::EnableLayerContactAsymmetric">EnableLayerContactAsymmetric</a>, <a class="el" href="#af4f387a0fe7dbd46e2fde2056b815478" title="superdex::Scene::EnableLayerContactSymmetric">EnableLayerContactSymmetric</a> </dd></dl>
+This only checks the layer filter. Actor-to-actor contact can still be disabled with <a class="el" href="#a7e629062b7b06e4110ae5449f96ee6c9" title="superdex::Scene::EnableActorContactAsymmetric">EnableActorContactAsymmetric</a> or <a class="el" href="#a99da767ec8d49664cfdc8e4e6e276542" title="superdex::Scene::EnableActorContactSymmetric">EnableActorContactSymmetric</a>. <a class="el" href="#a0d638a139ed5eff038749228720d3611" title="superdex::Scene::IsContactEnabled">IsContactEnabled</a> checks both filters for a pair of actors.</dd></dl>
+<dl class="section see"><dt>See also</dt><dd><a class="el" href="#a5474be1c30817e8a85870e6bbea834fc" title="superdex::Scene::EnableLayerContactAsymmetric">EnableLayerContactAsymmetric</a>, <a class="el" href="#af4f387a0fe7dbd46e2fde2056b815478" title="superdex::Scene::EnableLayerContactSymmetric">EnableLayerContactSymmetric</a>, <a class="el" href="#a0d638a139ed5eff038749228720d3611" title="superdex::Scene::IsContactEnabled">IsContactEnabled</a> </dd></dl>
 
 </div>
 </div>
@@ -3450,7 +3502,7 @@ Force evaluation may merge or split islands, e.g., if actors moved into potentia
 <p>Default priority for callback ordering. </p>
 <p>Lower values execute earlier (higher priority). </p>
 
-<p class="definition">Definition at line <a class="el" href="mochi__scene_8h_source.html#l00268">268</a> of file <a class="el" href="mochi__scene_8h_source.html">mochi_scene.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__scene_8h_source.html#l00271">271</a> of file <a class="el" href="mochi__scene_8h_source.html">mochi_scene.h</a>.</p>
 
 </div>
 </div>

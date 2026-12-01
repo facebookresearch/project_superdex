@@ -583,6 +583,44 @@ PLY (.ply), and STL (.stl).</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="superdex.physics.model.reorder_for_locality">
+<span class="sig-name descname"><span class="pre">reorder_for_locality</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">mesh</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="physics.html#superdex.physics.MeshData" title="superdex.physics.MeshData"><span class="pre">MeshData</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="physics.html#superdex.physics.DynamicArrayInt" title="superdex.physics.DynamicArrayInt"><span class="pre">DynamicArrayInt</span></a></span></span><a class="headerlink" href="#superdex.physics.model.reorder_for_locality" title="Permalink to this definition"></a></dt>
+<dd><p>Reorder the nodes and elements of a mesh for memory locality.</p>
+<p>For a triangle or tetrahedral mesh, the nodes are numbered by reverse
+Cuthill-McKee and the elements are sorted by their node indices. Each node keeps
+its coordinates and its skinning weights and indices, and each element keeps its
+corner order, so orientation and winding are preserved. Reordering a mesh twice
+gives the same mesh as once. Polylines are left unchanged.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>mesh</strong> (<a class="reference internal" href="physics.html#superdex.physics.MeshData" title="superdex.physics.MeshData"><em>MeshData</em></a>) – <a class="reference internal" href="physics.html#superdex.physics.MeshData" title="superdex.physics.MeshData"><code class="xref py py-class docutils literal notranslate"><span class="pre">MeshData</span></code></a> to reorder. Unchanged
+on error.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>For each node of the reordered mesh, its index in the input mesh. Empty on
+error.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="physics.html#superdex.physics.Error" title="superdex.physics.Error"><strong>Error</strong></a> – If an error occurs.</p>
+</dd>
+</dl>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Reordering can speed up the simulation of poorly numbered meshes.
+Well-numbered meshes see little or no change.</p>
+</div>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Reorder the mesh before creating data that refers to its nodes, elements or
+boundary faces by index, e.g.
+<a class="reference internal" href="physics.html#superdex.physics.ModelData.constrained_nodes" title="superdex.physics.ModelData.constrained_nodes"><code class="xref py py-attr docutils literal notranslate"><span class="pre">constrained_nodes</span></code></a>, per-element values in
+<a class="reference internal" href="physics.html#superdex.physics.ModelData.material" title="superdex.physics.ModelData.material"><code class="xref py py-attr docutils literal notranslate"><span class="pre">material</span></code></a>,
+<a class="reference internal" href="physics.html#superdex.physics.ModelData.blending" title="superdex.physics.ModelData.blending"><code class="xref py py-attr docutils literal notranslate"><span class="pre">blending</span></code></a> or the skinning of meshes
+embedded in this one. Reordering invalidates such data.</p>
+</div>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="superdex.physics.model.save_to_file">
 <span class="sig-name descname"><span class="pre">save_to_file</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="physics.html#superdex.physics.ModelData" title="superdex.physics.ModelData"><span class="pre">ModelData</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">format</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="physics.html#superdex.physics.FileFormat" title="superdex.physics.FileFormat"><span class="pre">FileFormat</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#superdex.physics.model.save_to_file" title="Permalink to this definition"></a></dt>
 <dt class="sig sig-object py">

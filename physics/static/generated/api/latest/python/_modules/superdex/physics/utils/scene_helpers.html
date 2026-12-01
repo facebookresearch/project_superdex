@@ -306,8 +306,10 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">load_bot_scene</span><span class="p">(</span>
     <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">bots_ctx</span><span class="p">:</span> <span class="n">sdr</span><span class="o">.</span><span class="n">RoboticsContext</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">bots_to_initialize</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">sdr</span><span class="o">.</span><span class="n">BotScene</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">&quot;&quot;&quot;Load a .superdex_scene file and instantiate all scene objects.</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Load a .superdex_scene file and instantiate its requested bots.</span>
 
 <span class="sd">    Creates the physics scene from the base_scene, instantiates all bots with</span>
 <span class="sd">    placement and initial pose, and creates controllers via the provided</span>
@@ -318,6 +320,8 @@
 <span class="sd">        bots_ctx: RoboticsContext for controller lifetime management. The caller</span>
 <span class="sd">            owns this — create before loading, destroy after all scenes are</span>
 <span class="sd">            closed.</span>
+<span class="sd">        bots_to_initialize: Names to prepare and load; None loads all bots.</span>
+<span class="sd">            An empty list defers preparation to BotScene.prepare_bots.</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The loaded BotScene, which owns the physics scene and provides named</span>
@@ -329,7 +333,10 @@
         <span class="p">)</span>
     <span class="kn">import</span><span class="w"> </span><span class="nn">superdex.robotics</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sdr</span>  <span class="c1"># @manual</span>
 
-    <span class="k">return</span> <span class="n">sdr</span><span class="o">.</span><span class="n">load_bot_scene</span><span class="p">(</span><span class="n">_strip_win_extended_prefix</span><span class="p">(</span><span class="n">path</span><span class="p">),</span> <span class="n">bots_ctx</span><span class="p">)</span>
+    <span class="n">path</span> <span class="o">=</span> <span class="n">_strip_win_extended_prefix</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">bots_to_initialize</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">sdr</span><span class="o">.</span><span class="n">load_bot_scene</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">bots_to_initialize</span><span class="p">,</span> <span class="s2">&quot;&quot;</span><span class="p">,</span> <span class="n">bots_ctx</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">sdr</span><span class="o">.</span><span class="n">load_bot_scene</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">bots_ctx</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">load_bot_scene_prefab</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>  <span class="c1"># noqa: ANN201</span>

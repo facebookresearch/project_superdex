@@ -10,5 +10,8 @@ var searchData=
   ['meshref_6',['meshRef',['../structsuperdex_1_1robotics_1_1GeomReference.html#abc4df3cf27bd1675da4234a8c2284b45',1,'superdex::robotics::GeomReference']]],
   ['meshscale_7',['meshScale',['../structsuperdex_1_1robotics_1_1GeomReference.html#a3152419e6a4408a394dcf1022926ef3b',1,'superdex::robotics::GeomReference']]],
   ['metadata_8',['metadata',['../structsuperdex_1_1robotics_1_1BotScenePrefab.html#a9b71777f788ae5501838116ebc7b61de',1,'superdex::robotics::BotScenePrefab']]],
-  ['modifications_9',['modifications',['../structsuperdex_1_1robotics_1_1ModBotPrefab.html#a2dceb2da5d3489b3b9599bdb2528954e',1,'superdex::robotics::ModBotPrefab']]]
+  ['meteringhigh_9',['meteringHigh',['../structsuperdex_1_1robotics_1_1SensorCameraExposure.html#a9c7ffbfa78b46239f609298ae8d7b15c',1,'superdex::robotics::SensorCameraExposure']]],
+  ['meteringlow_10',['meteringLow',['../structsuperdex_1_1robotics_1_1SensorCameraExposure.html#a06d41d81f9f9a56eeb6aa708bf9fd26b',1,'superdex::robotics::SensorCameraExposure']]],
+  ['method_11',['method',['../structsuperdex_1_1robotics_1_1SensorCameraExposure.html#a606d3228f2cead27a092f0243230de8f',1,'superdex::robotics::SensorCameraExposure']]],
+  ['modifications_12',['modifications',['../structsuperdex_1_1robotics_1_1ModBotPrefab.html#a2dceb2da5d3489b3b9599bdb2528954e',1,'superdex::robotics::ModBotPrefab']]]
 ];

@@ -183,6 +183,7 @@ Functions</h2></td></tr>
 <tr class="memitem:a27b624621b8a9c05eaae13be2e4b483e" id="r_a27b624621b8a9c05eaae13be2e4b483e"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1ModelData.html">ModelData</a>&#160;</td><td class="memItemRight"><a class="el" href="#a27b624621b8a9c05eaae13be2e4b483e">LoadFromBytesUnchecked</a> (<a class="el" href="classsuperdex_1_1Span.html">Span</a>&lt; char const &gt; data, <a class="el" href="namespacesuperdex.html#a7d2ed7f5d2a22c0f2e66f1dda95c4db2">MeshFileType</a> format, <a class="el" href="classsuperdex_1_1Error.html">Error</a> &amp;error)</td></tr>
 <tr class="memitem:a67ad4cdf4adc7422b96abe3520393deb" id="r_a67ad4cdf4adc7422b96abe3520393deb"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1ModelData.html">ModelData</a>&#160;</td><td class="memItemRight"><a class="el" href="#a67ad4cdf4adc7422b96abe3520393deb">LoadFromFile</a> (std::string_view path, <a class="el" href="classsuperdex_1_1Error.html">Error</a> &amp;error)</td></tr>
 <tr class="memitem:a40631a32348cb6608f5483200f2e33a3" id="r_a40631a32348cb6608f5483200f2e33a3"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1ModelData.html">ModelData</a>&#160;</td><td class="memItemRight"><a class="el" href="#a40631a32348cb6608f5483200f2e33a3">LoadFromFileUnchecked</a> (std::string_view path, <a class="el" href="classsuperdex_1_1Error.html">Error</a> &amp;error)</td></tr>
+<tr class="memitem:a3d8c553e60c50e607c16cc1f0d8aa61c" id="r_a3d8c553e60c50e607c16cc1f0d8aa61c"><td class="memItemLeft"><a class="el" href="classsuperdex_1_1DynamicArray.html">DynamicArray</a>&lt; int &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a3d8c553e60c50e607c16cc1f0d8aa61c">ReorderForLocality</a> (<a class="el" href="structsuperdex_1_1MeshData.html">MeshData</a> &amp;mesh, <a class="el" href="classsuperdex_1_1Error.html">Error</a> &amp;error)</td></tr>
 <tr class="memitem:a27bc11bed3a92dfcd29b8a94bbc06cee" id="r_a27bc11bed3a92dfcd29b8a94bbc06cee"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a27bc11bed3a92dfcd29b8a94bbc06cee">SaveToFile</a> (<a class="el" href="structsuperdex_1_1ModelData.html">ModelData</a> const &amp;data, std::string_view path, <a class="el" href="namespacesuperdex.html#a04004929e2e3497a3bc9f24b1a5f1c69">FileFormat</a> format, <a class="el" href="classsuperdex_1_1Error.html">Error</a> &amp;error)</td></tr>
 <tr class="memitem:ad678b870f133066a66a73ddaaff60c60" id="r_ad678b870f133066a66a73ddaaff60c60"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#ad678b870f133066a66a73ddaaff60c60">SaveToFile</a> (<a class="el" href="structsuperdex_1_1ModelDataView.html">ModelDataView</a> const &amp;data, std::string_view path, <a class="el" href="namespacesuperdex.html#a04004929e2e3497a3bc9f24b1a5f1c69">FileFormat</a> format, <a class="el" href="classsuperdex_1_1Error.html">Error</a> &amp;error)</td></tr>
 <tr class="memitem:a066d6380c8c0fef00e306a1e17d4de35" id="r_a066d6380c8c0fef00e306a1e17d4de35"><td class="memItemLeft"><a class="el" href="namespacesuperdex.html#ae0432e9d1fb326fa04d885f714630bfe">DynamicString</a>&#160;</td><td class="memItemRight"><a class="el" href="#a066d6380c8c0fef00e306a1e17d4de35">SaveToJsonString</a> (<a class="el" href="structsuperdex_1_1ModelData.html">ModelData</a> const &amp;data, <a class="el" href="classsuperdex_1_1Error.html">Error</a> &amp;error)</td></tr>
@@ -481,7 +482,7 @@ Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="mochi__model__utils_8h_source.html#l00050">50</a> of file <a class="el" href="mochi__model__utils_8h_source.html">mochi_model_utils.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__model__utils_8h_source.html#l00051">51</a> of file <a class="el" href="mochi__model__utils_8h_source.html">mochi_model_utils.h</a>.</p>
 
 </div>
 </div>
@@ -546,7 +547,7 @@ Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="mochi__model__utils_8h_source.html#l00053">53</a> of file <a class="el" href="mochi__model__utils_8h_source.html">mochi_model_utils.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__model__utils_8h_source.html#l00054">54</a> of file <a class="el" href="mochi__model__utils_8h_source.html">mochi_model_utils.h</a>.</p>
 
 </div>
 </div>
@@ -638,6 +639,27 @@ Functions</h2></td></tr>
 <span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
   </tr>
 </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a3d8c553e60c50e607c16cc1f0d8aa61c" name="a3d8c553e60c50e607c16cc1f0d8aa61c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3d8c553e60c50e607c16cc1f0d8aa61c">&#9670;&#160;</a></span>ReorderForLocality()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="classsuperdex_1_1DynamicArray.html">DynamicArray</a>&lt; int &gt; superdex::model_utils::ReorderForLocality </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1MeshData.html">MeshData</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>mesh</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="classsuperdex_1_1Error.html">Error</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>error</em></span>&#160;)</td>
+        </tr>
+      </table>
 </div><div class="memdoc">
 
 </div>

@@ -260,11 +260,23 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.BotFileType" title="superdex.robotics.BotFileType"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BotFileType</span></code></a>(*values)</p></td>
 <td><p>Type of content stored in a .superdex_bot file.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.LinkTransformSpace" title="superdex.robotics.LinkTransformSpace"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LinkTransformSpace</span></code></a>(*values)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SelfContactFilter" title="superdex.robotics.SelfContactFilter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SelfContactFilter</span></code></a>(*values)</p></td>
+<td><p>Which of a bot's own link pairs collide by default, before its <a class="reference internal" href="#superdex.robotics.BotPrefab.contact_overrides" title="superdex.robotics.BotPrefab.contact_overrides"><code class="xref py py-attr docutils literal notranslate"><span class="pre">contact_overrides</span></code></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.LinkTransformSpace" title="superdex.robotics.LinkTransformSpace"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LinkTransformSpace</span></code></a>(*values)</p></td>
 <td><p>Reference space for computed link transforms.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ControllerInputKind" title="superdex.robotics.ControllerInputKind"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerInputKind</span></code></a>(*values)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerInputKind" title="superdex.robotics.ControllerInputKind"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerInputKind</span></code></a>(*values)</p></td>
 <td><p>What a controller's float input holds (see <a class="reference internal" href="#superdex.robotics.ControllerBase.get_input_kind" title="superdex.robotics.ControllerBase.get_input_kind"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_input_kind()</span></code></a>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.CameraExposureMethod" title="superdex.robotics.CameraExposureMethod"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CameraExposureMethod</span></code></a>(*values)</p></td>
+<td><p>How a camera meters its exposure.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.CameraAdaptationSnap" title="superdex.robotics.CameraAdaptationSnap"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CameraAdaptationSnap</span></code></a>(*values)</p></td>
+<td><p>When an auto-exposed camera takes its metered target at once instead of adapting.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.CameraToneCurve" title="superdex.robotics.CameraToneCurve"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CameraToneCurve</span></code></a>(*values)</p></td>
+<td><p>The curve a camera maps exposed scene luminance to display values with.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.TactileRectProjectionType" title="superdex.robotics.TactileRectProjectionType"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileRectProjectionType</span></code></a>(*values)</p></td>
 <td><p>Geometry used to flatten a tactile spherical cap into a rectangle.</p></td>
@@ -365,38 +377,44 @@
 <tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerBasicJscPdTarget" title="superdex.robotics.ControllerBasicJscPdTarget"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerBasicJscPdTarget</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Target setpoint for the controller.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorCameraParams" title="superdex.robotics.SensorCameraParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorCameraParams</span></code></a>(*args, **kwargs)</p></td>
-<td><p>Parameters for a camera sensor (fixed or wrist-mounted).</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorCameraExposure" title="superdex.robotics.SensorCameraExposure"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorCameraExposure</span></code></a>(*args, **kwargs)</p></td>
+<td><p>How a camera exposes, meters, adapts and tone-maps, in renderer-neutral terms.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorSeedRectMapParams" title="superdex.robotics.SensorSeedRectMapParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorSeedRectMapParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorCameraParams" title="superdex.robotics.SensorCameraParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorCameraParams</span></code></a>(*args, **kwargs)</p></td>
+<td><p>Image size, pinhole intrinsics and clip planes of a rectified camera (no distortion).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorSeedRectMapParams" title="superdex.robotics.SensorSeedRectMapParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorSeedRectMapParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Fixed geometry for a SEED force RectMap sensor.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorSeedV1MLPParams" title="superdex.robotics.SensorSeedV1MLPParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorSeedV1MLPParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorSeedV1MLPParams" title="superdex.robotics.SensorSeedV1MLPParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorSeedV1MLPParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>SEED tactile sensor parameters.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorSeedV1MLPResult" title="superdex.robotics.SensorSeedV1MLPResult"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorSeedV1MLPResult</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorSeedV1MLPResult" title="superdex.robotics.SensorSeedV1MLPResult"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorSeedV1MLPResult</span></code></a>(*args, **kwargs)</p></td>
 <td><p>SEED tactile sensor result.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorTemporalWindowParams" title="superdex.robotics.SensorTemporalWindowParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorTemporalWindowParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorTemporalWindowParams" title="superdex.robotics.SensorTemporalWindowParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorTemporalWindowParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Fixed oldest-first rolling-window configuration.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorRandomParams" title="superdex.robotics.SensorRandomParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorRandomParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorRandomParams" title="superdex.robotics.SensorRandomParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorRandomParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Episode seed and stable acquisition stream identity.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorDelayLineParams" title="superdex.robotics.SensorDelayLineParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorDelayLineParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorDelayLineParams" title="superdex.robotics.SensorDelayLineParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorDelayLineParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Time-domain delay configuration, with optional seeded jitter.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorGaussianNoiseParams" title="superdex.robotics.SensorGaussianNoiseParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorGaussianNoiseParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorGaussianNoiseParams" title="superdex.robotics.SensorGaussianNoiseParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorGaussianNoiseParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Additive zero-mean Gaussian noise parameters.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorJointEncoderParams" title="superdex.robotics.SensorJointEncoderParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorJointEncoderParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorJointEncoderParams" title="superdex.robotics.SensorJointEncoderParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorJointEncoderParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Joint-encoder configuration.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorUniformNoiseParams" title="superdex.robotics.SensorUniformNoiseParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorUniformNoiseParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorUniformNoiseParams" title="superdex.robotics.SensorUniformNoiseParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorUniformNoiseParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Additive uniform noise parameters.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorOutlierInjectionParams" title="superdex.robotics.SensorOutlierInjectionParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorOutlierInjectionParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorOutlierInjectionParams" title="superdex.robotics.SensorOutlierInjectionParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorOutlierInjectionParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Outlier injection parameters.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorSceneStateParams" title="superdex.robotics.SensorSceneStateParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorSceneStateParams</span></code></a>(*args, **kwargs)</p></td>
+<td><p>Which actors a scene state captures, and when.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.TactileTaxelLayout" title="superdex.robotics.TactileTaxelLayout"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileTaxelLayout</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Ordered, sensor-link-frame positions for a tactile taxel layout.</p></td>
@@ -459,7 +477,7 @@
 <td><p>Base class for robot actuators.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorCamera" title="superdex.robotics.SensorCamera"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorCamera</span></code></a></p></td>
-<td><p>Camera sensor runtime object.</p></td>
+<td><p>A camera: its params and its pose, for renderers, and in a sensor graph the scene capture it shows.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorSeedRectMap" title="superdex.robotics.SensorSeedRectMap"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorSeedRectMap</span></code></a></p></td>
 <td><p>Image-like force map derived from one vertex-force point-cloud sensor.</p></td>
@@ -488,154 +506,157 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorFunction" title="superdex.robotics.SensorFunction"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorFunction</span></code></a></p></td>
 <td><p>Source that publishes the values a C++ function writes at every step of its graph, the reset step included.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.BotSceneMetadata" title="superdex.robotics.BotSceneMetadata"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BotSceneMetadata</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorSceneState" title="superdex.robotics.SensorSceneState"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorSceneState</span></code></a></p></td>
+<td><p>World poses of a scene's actors, sampled by a periodic trigger: a PoseList [actors, 7] of positions and quaternions (x, y, z, w), stamped with the trigger's time.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.BotSceneMetadata" title="superdex.robotics.BotSceneMetadata"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BotSceneMetadata</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Human-readable metadata for a .superdex_scene file.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.PrefabEntry" title="superdex.robotics.PrefabEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PrefabEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.PrefabEntry" title="superdex.robotics.PrefabEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PrefabEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A named reference to a spawnable scene, prefab, bot, or bot archive.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.BaseSceneParams" title="superdex.robotics.BaseSceneParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BaseSceneParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.BaseSceneParams" title="superdex.robotics.BaseSceneParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BaseSceneParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Scene definition within a .superdex_scene.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ControllerEntry" title="superdex.robotics.ControllerEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerEntry" title="superdex.robotics.ControllerEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A controller instance to create and attach to a bot.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.BotEntry" title="superdex.robotics.BotEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BotEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.BotEntry" title="superdex.robotics.BotEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BotEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A bot (robot) to instantiate in the scene.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorGraphNodeView" title="superdex.robotics.SensorGraphNodeView"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorGraphNodeView</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorGraphNodeView" title="superdex.robotics.SensorGraphNodeView"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorGraphNodeView</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Borrowed identity of a selected sensor graph output.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SlotEntry" title="superdex.robotics.SlotEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SlotEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SlotEntry" title="superdex.robotics.SlotEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SlotEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>One slot a scene offers, and the bots eligible to fill it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SceneSensorEntry" title="superdex.robotics.SceneSensorEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SceneSensorEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SceneSensorEntry" title="superdex.robotics.SceneSensorEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SceneSensorEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A scene-level sensor (not attached to any bot).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.BotScenePrefab" title="superdex.robotics.BotScenePrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BotScenePrefab</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.BotScenePrefab" title="superdex.robotics.BotScenePrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BotScenePrefab</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Complete parameter set for a .superdex_scene file.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SceneUrdfJointVelocityLimit" title="superdex.robotics.SceneUrdfJointVelocityLimit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SceneUrdfJointVelocityLimit</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SceneUrdfJointVelocityLimit" title="superdex.robotics.SceneUrdfJointVelocityLimit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SceneUrdfJointVelocityLimit</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Velocity limit for every exported joint whose SuperDex name (after <a class="reference internal" href="#superdex.robotics.SceneUrdfOptions.strip_index_prefixes" title="superdex.robotics.SceneUrdfOptions.strip_index_prefixes"><code class="xref py py-attr docutils literal notranslate"><span class="pre">strip_index_prefixes</span></code></a>) is <code class="xref py py-attr docutils literal notranslate"><span class="pre">joint</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SceneUrdfLinkAlias" title="superdex.robotics.SceneUrdfLinkAlias"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SceneUrdfLinkAlias</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SceneUrdfLinkAlias" title="superdex.robotics.SceneUrdfLinkAlias"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SceneUrdfLinkAlias</span></code></a>(*args, **kwargs)</p></td>
 <td><p>An extra URDF frame rigidly attached to every exported link named <code class="xref py py-attr docutils literal notranslate"><span class="pre">link</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SceneUrdfOptions" title="superdex.robotics.SceneUrdfOptions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SceneUrdfOptions</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SceneUrdfOptions" title="superdex.robotics.SceneUrdfOptions"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SceneUrdfOptions</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Options for <a class="reference internal" href="#superdex.robotics.save_bot_scene_to_urdf_string" title="superdex.robotics.save_bot_scene_to_urdf_string"><code class="xref py py-func docutils literal notranslate"><span class="pre">save_bot_scene_to_urdf_string()</span></code></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.BotScene" title="superdex.robotics.BotScene"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BotScene</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.BotScene" title="superdex.robotics.BotScene"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BotScene</span></code></a></p></td>
 <td><p>Runtime representation of a loaded .superdex_scene.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SpawnEntry" title="superdex.robotics.SpawnEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SpawnEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SpawnEntry" title="superdex.robotics.SpawnEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SpawnEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A single named object instance to spawn on top of a .superdex_scene.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.BotTaskPrefab" title="superdex.robotics.BotTaskPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BotTaskPrefab</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.BotTaskPrefab" title="superdex.robotics.BotTaskPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BotTaskPrefab</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Complete parameter set for a .superdex_task file.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.TerminationOutcome" title="superdex.robotics.TerminationOutcome"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TerminationOutcome</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.TerminationOutcome" title="superdex.robotics.TerminationOutcome"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TerminationOutcome</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Both outcomes of a task.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DREpisodeEntry" title="superdex.robotics.DREpisodeEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DREpisodeEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DREpisodeEntry" title="superdex.robotics.DREpisodeEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DREpisodeEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>One DR draw: a stable key and its sampled value as a uniform array.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DREpisode" title="superdex.robotics.DREpisode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DREpisode</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DREpisode" title="superdex.robotics.DREpisode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DREpisode</span></code></a>(*args, **kwargs)</p></td>
 <td><p>One episode's sampled DR: seed and the flat keyed values.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DREpisodeList" title="superdex.robotics.DREpisodeList"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DREpisodeList</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DREpisodeList" title="superdex.robotics.DREpisodeList"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DREpisodeList</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Resolved schema-2 episodes with opaque producer metadata.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ResolvedSpawn" title="superdex.robotics.ResolvedSpawn"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ResolvedSpawn</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ResolvedSpawn" title="superdex.robotics.ResolvedSpawn"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ResolvedSpawn</span></code></a>(*args, **kwargs)</p></td>
 <td><p>One entry of a task's reset state, after its randomization was applied.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.AssetSnapshotEntry" title="superdex.robotics.AssetSnapshotEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AssetSnapshotEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.AssetSnapshotEntry" title="superdex.robotics.AssetSnapshotEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AssetSnapshotEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>One file an asset snapshot pins: the bot path a scene's references resolve to, and the bot path of the version to load in its place.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.AssetSnapshot" title="superdex.robotics.AssetSnapshot"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AssetSnapshot</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.AssetSnapshot" title="superdex.robotics.AssetSnapshot"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AssetSnapshot</span></code></a>(*args, **kwargs)</p></td>
 <td><p>The contents of a .superdex_scene_snapshot file: every file a scene uses, each mapped to a pinned version.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorLinkContactForceParams" title="superdex.robotics.SensorLinkContactForceParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorLinkContactForceParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorLinkContactForceParams" title="superdex.robotics.SensorLinkContactForceParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorLinkContactForceParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Parameters for reading a link's total contact force.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorLinkContactForce" title="superdex.robotics.SensorLinkContactForce"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorLinkContactForce</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorLinkContactForce" title="superdex.robotics.SensorLinkContactForce"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorLinkContactForce</span></code></a></p></td>
 <td><p>Total contact force on a link, in the sensor frame, including contacts sampled on the other body.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayActuatorHandle" title="superdex.robotics.DynamicArrayActuatorHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayActuatorHandle</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayActuatorHandle" title="superdex.robotics.DynamicArrayActuatorHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayActuatorHandle</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayAssetSnapshotEntry" title="superdex.robotics.DynamicArrayAssetSnapshotEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayAssetSnapshotEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayAssetSnapshotEntry" title="superdex.robotics.DynamicArrayAssetSnapshotEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayAssetSnapshotEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotActuatorPrefab" title="superdex.robotics.DynamicArrayBotActuatorPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotActuatorPrefab</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotActuatorPrefab" title="superdex.robotics.DynamicArrayBotActuatorPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotActuatorPrefab</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotContactOverride" title="superdex.robotics.DynamicArrayBotContactOverride"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotContactOverride</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotContactOverride" title="superdex.robotics.DynamicArrayBotContactOverride"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotContactOverride</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotEntry" title="superdex.robotics.DynamicArrayBotEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotEntry" title="superdex.robotics.DynamicArrayBotEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotHandle" title="superdex.robotics.DynamicArrayBotHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotHandle</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotHandle" title="superdex.robotics.DynamicArrayBotHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotHandle</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotJointPrefab" title="superdex.robotics.DynamicArrayBotJointPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotJointPrefab</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotJointPrefab" title="superdex.robotics.DynamicArrayBotJointPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotJointPrefab</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotLinearTransmissionPrefab" title="superdex.robotics.DynamicArrayBotLinearTransmissionPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotLinearTransmissionPrefab</span></code></a>(...)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotLinearTransmissionPrefab" title="superdex.robotics.DynamicArrayBotLinearTransmissionPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotLinearTransmissionPrefab</span></code></a>(...)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotLinkPrefab" title="superdex.robotics.DynamicArrayBotLinkPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotLinkPrefab</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotLinkPrefab" title="superdex.robotics.DynamicArrayBotLinkPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotLinkPrefab</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotSensorPrefab" title="superdex.robotics.DynamicArrayBotSensorPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotSensorPrefab</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotSensorPrefab" title="superdex.robotics.DynamicArrayBotSensorPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotSensorPrefab</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotSpatialTendonPrefab" title="superdex.robotics.DynamicArrayBotSpatialTendonPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotSpatialTendonPrefab</span></code></a>(*args, ...)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotSpatialTendonPrefab" title="superdex.robotics.DynamicArrayBotSpatialTendonPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotSpatialTendonPrefab</span></code></a>(*args, ...)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayControllerEntry" title="superdex.robotics.DynamicArrayControllerEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayControllerEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayControllerEntry" title="superdex.robotics.DynamicArrayControllerEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayControllerEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayControllerHandle" title="superdex.robotics.DynamicArrayControllerHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayControllerHandle</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayControllerHandle" title="superdex.robotics.DynamicArrayControllerHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayControllerHandle</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayDREpisode" title="superdex.robotics.DynamicArrayDREpisode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayDREpisode</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayDREpisode" title="superdex.robotics.DynamicArrayDREpisode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayDREpisode</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayDREpisodeEntry" title="superdex.robotics.DynamicArrayDREpisodeEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayDREpisodeEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayDREpisodeEntry" title="superdex.robotics.DynamicArrayDREpisodeEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayDREpisodeEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayPrefabEntry" title="superdex.robotics.DynamicArrayPrefabEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayPrefabEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayPrefabEntry" title="superdex.robotics.DynamicArrayPrefabEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayPrefabEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayResolvedSpawn" title="superdex.robotics.DynamicArrayResolvedSpawn"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayResolvedSpawn</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayResolvedSpawn" title="superdex.robotics.DynamicArrayResolvedSpawn"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayResolvedSpawn</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArraySceneSensorEntry" title="superdex.robotics.DynamicArraySceneSensorEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArraySceneSensorEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArraySceneSensorEntry" title="superdex.robotics.DynamicArraySceneSensorEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArraySceneSensorEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArraySceneUrdfJointVelocityLimit" title="superdex.robotics.DynamicArraySceneUrdfJointVelocityLimit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArraySceneUrdfJointVelocityLimit</span></code></a>(...)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArraySceneUrdfJointVelocityLimit" title="superdex.robotics.DynamicArraySceneUrdfJointVelocityLimit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArraySceneUrdfJointVelocityLimit</span></code></a>(...)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArraySceneUrdfLinkAlias" title="superdex.robotics.DynamicArraySceneUrdfLinkAlias"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArraySceneUrdfLinkAlias</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArraySceneUrdfLinkAlias" title="superdex.robotics.DynamicArraySceneUrdfLinkAlias"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArraySceneUrdfLinkAlias</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArraySensorAxis" title="superdex.robotics.DynamicArraySensorAxis"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArraySensorAxis</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArraySensorAxis" title="superdex.robotics.DynamicArraySensorAxis"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArraySensorAxis</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArraySensorGraphNodeView" title="superdex.robotics.DynamicArraySensorGraphNodeView"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArraySensorGraphNodeView</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArraySensorGraphNodeView" title="superdex.robotics.DynamicArraySensorGraphNodeView"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArraySensorGraphNodeView</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArraySensorHandle" title="superdex.robotics.DynamicArraySensorHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArraySensorHandle</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArraySensorHandle" title="superdex.robotics.DynamicArraySensorHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArraySensorHandle</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArraySlotEntry" title="superdex.robotics.DynamicArraySlotEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArraySlotEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArraySlotEntry" title="superdex.robotics.DynamicArraySlotEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArraySlotEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArraySpawnEntry" title="superdex.robotics.DynamicArraySpawnEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArraySpawnEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArraySpawnEntry" title="superdex.robotics.DynamicArraySpawnEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArraySpawnEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SpanConstSensorGraphNodeView" title="superdex.robotics.SpanConstSensorGraphNodeView"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SpanConstSensorGraphNodeView</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SpanConstSensorGraphNodeView" title="superdex.robotics.SpanConstSensorGraphNodeView"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SpanConstSensorGraphNodeView</span></code></a>(*args, **kwargs)</p></td>
 <td><p></p></td>
 </tr>
 </tbody>
@@ -1221,8 +1242,13 @@ defaults.</p>
 all bots will spawn with contact disabled between links and their first ancestor
 with a physics body not connected via a Hard joint. This structure can be used
 to either reenable contact on those pairs, or disable contact between links that
-are not strictly child-parent. Overrides are applied on bot link actors after
-spawn using <code class="xref py py-meth docutils literal notranslate"><span class="pre">enable_actor_contact_symmetric()</span></code>.</p>
+are not strictly child-parent. A bot with a skin also spawns with contact
+disabled between the skin and the links the bot had when the skin was added, and
+enabled with links attached later (e.g., the arm a skinned hand is attached to).
+To override contact between the skin and a link, set <a class="reference internal" href="#superdex.robotics.BotContactOverride.link_a" title="superdex.robotics.BotContactOverride.link_a"><code class="xref py py-attr docutils literal notranslate"><span class="pre">link_a</span></code></a> or
+<a class="reference internal" href="#superdex.robotics.BotContactOverride.link_b" title="superdex.robotics.BotContactOverride.link_b"><code class="xref py py-attr docutils literal notranslate"><span class="pre">link_b</span></code></a> to <a class="reference internal" href="#superdex.robotics.BotPrefab.name" title="superdex.robotics.BotPrefab.name"><code class="xref py py-attr docutils literal notranslate"><span class="pre">name</span></code></a>, which refers to the
+skin. Overrides are applied on bot actors after spawn using
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">enable_actor_contact_symmetric()</span></code>.</p>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
 <p><a class="reference internal" href="#superdex.robotics.BotPrefab.contact_overrides" title="superdex.robotics.BotPrefab.contact_overrides"><code class="xref py py-attr docutils literal notranslate"><span class="pre">contact_overrides</span></code></a>,
@@ -1237,13 +1263,15 @@ spawn using <code class="xref py py-meth docutils literal notranslate"><span cla
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.robotics.BotContactOverride.link_a">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">link_a</span></span><a class="headerlink" href="#superdex.robotics.BotContactOverride.link_a" title="Permalink to this definition"></a></dt>
-<dd><p>The first link in the pair.</p>
+<dd><p>The first link in the pair, or <a class="reference internal" href="#superdex.robotics.BotPrefab.name" title="superdex.robotics.BotPrefab.name"><code class="xref py py-attr docutils literal notranslate"><span class="pre">name</span></code></a> for the
+skin.</p>
 </dd></dl>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.robotics.BotContactOverride.link_b">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">link_b</span></span><a class="headerlink" href="#superdex.robotics.BotContactOverride.link_b" title="Permalink to this definition"></a></dt>
-<dd><p>The second link in the pair.</p>
+<dd><p>The second link in the pair, or <a class="reference internal" href="#superdex.robotics.BotPrefab.name" title="superdex.robotics.BotPrefab.name"><code class="xref py py-attr docutils literal notranslate"><span class="pre">name</span></code></a> for
+the skin.</p>
 </dd></dl>
 
 </dd></dl>
@@ -1424,7 +1452,7 @@ joints the transmission traverses.</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.robotics.BotPrefab.contact_overrides">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">contact_overrides</span></span><a class="headerlink" href="#superdex.robotics.BotPrefab.contact_overrides" title="Permalink to this definition"></a></dt>
-<dd><p>Array of link-link contact override pairs.</p>
+<dd><p>Contact overrides between pairs of links, or between the skin and a link.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -1485,6 +1513,16 @@ prefab-space utilities are nominal; effort limits and anything read from or sent
 to the live actor, such as pose-controller targets, are in scaled units. Must be
 positive and finite; values other than 1 are rejected for bots with linear
 transmissions or spatial tendons, and for bots composed with mods.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.BotPrefab.self_contact_filter">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">self_contact_filter</span></span><a class="headerlink" href="#superdex.robotics.BotPrefab.self_contact_filter" title="Permalink to this definition"></a></dt>
+<dd><p>Which of the bot’s own link pairs collide before
+<a class="reference internal" href="#superdex.robotics.BotPrefab.contact_overrides" title="superdex.robotics.BotPrefab.contact_overrides"><code class="xref py py-attr docutils literal notranslate"><span class="pre">contact_overrides</span></code></a>: Mochi’s rule or MuJoCo’s
+(see <a class="reference internal" href="#superdex.robotics.SelfContactFilter" title="superdex.robotics.SelfContactFilter"><code class="xref py py-class docutils literal notranslate"><span class="pre">SelfContactFilter</span></code></a>); unset spawns Mochi’s. A
+combo has one rule: its base’s, else the one an attached bot names; a base and
+an attached bot that name different rules refuse the combo.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -1807,11 +1845,10 @@ which either outcome is reached is frozen until the next start or stop.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="superdex.robotics.BotScene.initialize_bot">
 <span class="sig-name descname"><span class="pre">initialize_bot</span></span><a class="headerlink" href="#superdex.robotics.BotScene.initialize_bot" title="Permalink to this definition"></a></dt>
-<dd><p>Instantiate a bot the .superdex_scene declares but that is not loaded – one
-removed with RemoveBot, or left out when the scene was loaded – together with
-its controllers, at its declared placement and initial pose. Errors, creating
-nothing, if no bot named <cite>name</cite> is declared, it is already loaded, or it fails
-to instantiate.</p>
+<dd><p>Instantiate a selected bot that is not loaded – one removed with RemoveBot, or
+left out when the scene was loaded – together with its controllers, at its
+declared placement and initial pose. Errors, creating nothing, if no bot named
+<cite>name</cite> is selected, it is already loaded, or it fails to instantiate.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>name</strong> (<em>str</em>) – Exact declared name of the bot to initialize.</p>
@@ -1819,6 +1856,19 @@ to instantiate.</p>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>The loaded bot, or None on error.</p>
 </dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>Error</strong> – If an error occurs.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.BotScene.prepare_bots">
+<span class="sig-name descname"><span class="pre">prepare_bots</span></span><a class="headerlink" href="#superdex.robotics.BotScene.prepare_bots" title="Permalink to this definition"></a></dt>
+<dd><p>Prepare selected bot prefabs and validate their sensor DAG before loading bots.
+Changing selection requires removing loaded bots first; rebuilds and resets the
+graph.</p>
+<dl class="field-list simple">
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>Error</strong> – If an error occurs.</p>
 </dd>
@@ -2177,6 +2227,68 @@ tuning parameters from superdex::experimental::DisplacementControlActuatorParams
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">name</span></span><a class="headerlink" href="#superdex.robotics.BotTransmissionPrefab.name" title="Permalink to this definition"></a></dt>
 <dd><p>Human-readable label (used by the editor UI; not consumed by the runtime API).</p>
 </dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.robotics.CameraAdaptationSnap">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">CameraAdaptationSnap</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.robotics.CameraAdaptationSnap" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Enum</span></code></p>
+<p>When an auto-exposed camera takes its metered target at once instead of
+adapting.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.CameraAdaptationSnap.EVERY">
+<span class="sig-name descname"><span class="pre">EVERY</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1</span></em><a class="headerlink" href="#superdex.robotics.CameraAdaptationSnap.EVERY" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.CameraAdaptationSnap.OFF">
+<span class="sig-name descname"><span class="pre">OFF</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0</span></em><a class="headerlink" href="#superdex.robotics.CameraAdaptationSnap.OFF" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.CameraAdaptationSnap.RESET">
+<span class="sig-name descname"><span class="pre">RESET</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">2</span></em><a class="headerlink" href="#superdex.robotics.CameraAdaptationSnap.RESET" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.robotics.CameraExposureMethod">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">CameraExposureMethod</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.robotics.CameraExposureMethod" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Enum</span></code></p>
+<p>How a camera meters its exposure.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.CameraExposureMethod.AUTO_AVERAGE">
+<span class="sig-name descname"><span class="pre">AUTO_AVERAGE</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1</span></em><a class="headerlink" href="#superdex.robotics.CameraExposureMethod.AUTO_AVERAGE" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.CameraExposureMethod.AUTO_HISTOGRAM">
+<span class="sig-name descname"><span class="pre">AUTO_HISTOGRAM</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">2</span></em><a class="headerlink" href="#superdex.robotics.CameraExposureMethod.AUTO_HISTOGRAM" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.CameraExposureMethod.MANUAL">
+<span class="sig-name descname"><span class="pre">MANUAL</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0</span></em><a class="headerlink" href="#superdex.robotics.CameraExposureMethod.MANUAL" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.robotics.CameraToneCurve">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">CameraToneCurve</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.robotics.CameraToneCurve" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Enum</span></code></p>
+<p>The curve a camera maps exposed scene luminance to display values with.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.CameraToneCurve.ACES">
+<span class="sig-name descname"><span class="pre">ACES</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1</span></em><a class="headerlink" href="#superdex.robotics.CameraToneCurve.ACES" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.CameraToneCurve.LINEAR">
+<span class="sig-name descname"><span class="pre">LINEAR</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0</span></em><a class="headerlink" href="#superdex.robotics.CameraToneCurve.LINEAR" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
 
 </dd></dl>
 
@@ -5171,7 +5283,8 @@ bot/link context for shortening.</p>
 <dt class="sig sig-object py" id="superdex.robotics.SceneSensorEntry.params">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">params</span></span><a class="headerlink" href="#superdex.robotics.SceneSensorEntry.params" title="Permalink to this definition"></a></dt>
 <dd><p>a path to a .superdex_sensor JSON file or inline
-JSON. Omit to use defaults.</p>
+JSON, which a scene file writes as a nested object (an escaped JSON string also
+loads). Omit to use defaults.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>Sensor-specific parameters</p>
@@ -5287,6 +5400,29 @@ such joints get a placeholder velocity of 1, as <cite>SaveToUrdfFile</cite> writ
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">strip_index_prefixes</span></span><a class="headerlink" href="#superdex.robotics.SceneUrdfOptions.strip_index_prefixes" title="Permalink to this definition"></a></dt>
 <dd><p>Strip a leading <cite>link_NN_</cite> or <cite>joint_NN_</cite> index from SuperDex names.</p>
 </dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.robotics.SelfContactFilter">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">SelfContactFilter</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.robotics.SelfContactFilter" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Enum</span></code></p>
+<p>Which of a bot’s own link pairs collide by default, before its
+<a class="reference internal" href="#superdex.robotics.BotPrefab.contact_overrides" title="superdex.robotics.BotPrefab.contact_overrides"><code class="xref py py-attr docutils literal notranslate"><span class="pre">contact_overrides</span></code></a>.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.SelfContactFilter.COUNT">
+<span class="sig-name descname"><span class="pre">COUNT</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">2</span></em><a class="headerlink" href="#superdex.robotics.SelfContactFilter.COUNT" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.SelfContactFilter.MOCHI">
+<span class="sig-name descname"><span class="pre">MOCHI</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0</span></em><a class="headerlink" href="#superdex.robotics.SelfContactFilter.MOCHI" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.SelfContactFilter.MUJOCO">
+<span class="sig-name descname"><span class="pre">MUJOCO</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1</span></em><a class="headerlink" href="#superdex.robotics.SelfContactFilter.MUJOCO" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
 
 </dd></dl>
 
@@ -5454,13 +5590,14 @@ scene-root actor) until scene spawn transforms are supported.</p>
 <dt class="sig sig-object py" id="superdex.robotics.SensorCamera">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">SensorCamera</span></span><a class="headerlink" href="#superdex.robotics.SensorCamera" title="Permalink to this definition"></a></dt>
 <dd><p>Bases: <a class="reference internal" href="#superdex.robotics.SensorBase" title="superdex.robotics.SensorBase"><code class="xref py py-class docutils literal notranslate"><span class="pre">SensorBase</span></code></a></p>
-<p>Camera sensor runtime object. Stores intrinsics/extrinsics for use by renderers
-(UE, etc.). No ComputeSignal — cameras don’t produce data in the mochi physics
-loop; renderers query GetParams() to configure their camera actors.</p>
+<p>A camera: its params and its pose, for renderers, and in a sensor graph the
+scene capture it shows. It takes one PoseList input, usually a SensorSceneState
+through a SensorDelayLine (its capture clock), and publishes each new input
+sample unchanged, with its capture time: the scene to render.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="superdex.robotics.SensorCamera.get_params">
 <span class="sig-name descname"><span class="pre">get_params</span></span><a class="headerlink" href="#superdex.robotics.SensorCamera.get_params" title="Permalink to this definition"></a></dt>
-<dd><p>Get sensor parameters.</p>
+<dd><p>Get the camera’s params.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><p>The params.</p>
@@ -5469,9 +5606,39 @@ loop; renderers query GetParams() to configure their camera actors.</p>
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCamera.is_configured">
+<span class="sig-name descname"><span class="pre">is_configured</span></span><a class="headerlink" href="#superdex.robotics.SensorCamera.is_configured" title="Permalink to this definition"></a></dt>
+<dd><p>Whether the camera has params (it is not the default, unconfigured camera).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>True when the params are set.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCamera.project_world_point">
+<span class="sig-name descname"><span class="pre">project_world_point</span></span><a class="headerlink" href="#superdex.robotics.SensorCamera.project_world_point" title="Permalink to this definition"></a></dt>
+<dd><p>u and v [px] as
+SensorCameraParams defines them, z [m] along the optical axis. Meaningful for z
+&gt; 0.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>world_point</strong> (<em>Real3Like</em>) – Point in the world [m].</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>(u, v, z).</p>
+</dd>
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>A world point’s pixel coordinates and depth (u, v, z)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="superdex.robotics.SensorCamera.set_params">
 <span class="sig-name descname"><span class="pre">set_params</span></span><a class="headerlink" href="#superdex.robotics.SensorCamera.set_params" title="Permalink to this definition"></a></dt>
-<dd><p>Set sensor parameters.</p>
+<dd><p>Set the camera’s params; invalid params raise and keep the current ones.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>params</strong> (<a class="reference internal" href="#superdex.robotics.SensorCameraParams" title="superdex.robotics.SensorCameraParams"><em>SensorCameraParams</em></a>) – Params.</p>
@@ -5490,76 +5657,201 @@ loop; renderers query GetParams() to configure their camera actors.</p>
 </dd></dl>
 
 <dl class="py class">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraExposure">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">SensorCameraExposure</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.robotics.SensorCameraExposure" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>How a camera exposes, meters, adapts and tone-maps, in renderer-neutral terms. A
+renderer translates these fields to its own and refuses what it cannot render.
+The defaults are a manual exposure at compensation 0 with a linear curve and no
+vignette.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraExposure.adapt_down_ev_per_s">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">adapt_down_ev_per_s</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraExposure.adapt_down_ev_per_s" title="Permalink to this definition"></a></dt>
+<dd><p>Adaptation toward a darker scene [EV/s]; negative takes the metered target at
+once.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraExposure.adapt_up_ev_per_s">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">adapt_up_ev_per_s</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraExposure.adapt_up_ev_per_s" title="Permalink to this definition"></a></dt>
+<dd><p>Adaptation toward a brighter scene [EV/s]; negative takes the metered target at
+once.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraExposure.auto_max_ev100">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">auto_max_ev100</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraExposure.auto_max_ev100" title="Permalink to this definition"></a></dt>
+<dd><p>The highest exposure an auto-exposed camera may take [EV100].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraExposure.auto_min_ev100">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">auto_min_ev100</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraExposure.auto_min_ev100" title="Permalink to this definition"></a></dt>
+<dd><p>The lowest exposure an auto-exposed camera may take [EV100].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraExposure.calibration_middle_grey">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">calibration_middle_grey</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraExposure.calibration_middle_grey" title="Permalink to this definition"></a></dt>
+<dd><p>The scene luminance exposed to middle grey.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraExposure.compensation_ev">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">compensation_ev</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraExposure.compensation_ev" title="Permalink to this definition"></a></dt>
+<dd><p>positive is brighter.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Exposure compensation [EV]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraExposure.f_number">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">f_number</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraExposure.f_number" title="Permalink to this definition"></a></dt>
+<dd><p>f-number of a physical manual exposure.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraExposure.iso">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">iso</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraExposure.iso" title="Permalink to this definition"></a></dt>
+<dd><p>ISO of a physical manual exposure.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraExposure.local_contrast">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">local_contrast</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraExposure.local_contrast" title="Permalink to this definition"></a></dt>
+<dd><p>1 keeps the exposed image’s contrast.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Local contrast</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraExposure.metering_high">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">metering_high</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraExposure.metering_high" title="Permalink to this definition"></a></dt>
+<dd><p>The luminance histogram’s upper fraction AutoHistogram meters to, in [0, 1].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraExposure.metering_low">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">metering_low</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraExposure.metering_low" title="Permalink to this definition"></a></dt>
+<dd><p>The luminance histogram’s lower fraction AutoHistogram meters from, in [0, 1].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraExposure.method">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">method</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraExposure.method" title="Permalink to this definition"></a></dt>
+<dd><p>(self) -&gt; superdex.robotics.CameraExposureMethod</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraExposure.physical">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">physical</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraExposure.physical" title="Permalink to this definition"></a></dt>
+<dd><p>A manual exposure set by shutter speed, ISO and f-number rather than
+compensation alone.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraExposure.shutter_per_s">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">shutter_per_s</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraExposure.shutter_per_s" title="Permalink to this definition"></a></dt>
+<dd><p>Shutter speed of a physical manual exposure [1/s].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraExposure.snap">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">snap</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraExposure.snap" title="Permalink to this definition"></a></dt>
+<dd><p>(self) -&gt; superdex.robotics.CameraAdaptationSnap</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraExposure.tone_curve">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">tone_curve</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraExposure.tone_curve" title="Permalink to this definition"></a></dt>
+<dd><p>(self) -&gt; superdex.robotics.CameraToneCurve</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraExposure.vignette">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">vignette</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraExposure.vignette" title="Permalink to this definition"></a></dt>
+<dd><p>Vignette strength, from 0 (none) to 1, relative to the full sensor frame.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="superdex.robotics.SensorCameraParams">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">SensorCameraParams</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.robotics.SensorCameraParams" title="Permalink to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
-<p>Parameters for a camera sensor (fixed or wrist-mounted). Loaded from a
-.superdex_sensor JSON file via SReflect. Fields with value 0 mean “use engine
-default”.</p>
+<p>Image size, pinhole intrinsics and clip planes of a rectified camera (no
+distortion).</p>
+<p>The sensor’s frame is the camera’s optical frame (OpenCV/ROS): +Z looks forward,
++X points right in the image and +Y down. Its parentFromSensor places that frame
+on its link (a bot sensor) or in the scene root (a scene sensor). An
+optical-frame point (x, y, z) with z &gt; 0 projects to u = fx x / z + cx, v = fy y
+/ z + cy [px], measured from the image’s top-left corner: pixel (i, j) covers
+[i, i + 1) x [j, j + 1) and its center is (i + 0.5, j + 0.5). A centered
+principal point is (width / 2, height / 2); an OpenCV or ROS calibration, whose
+pixel centers are at whole numbers, has cx and cy 0.5 smaller. A crop of a
+larger image is the same camera with the crop’s width and height, and cx, cy
+less the crop’s top-left corner.</p>
+<p>The default params (all zero) are an unconfigured camera: it loads, but
+renderers refuse it. Other params need positive width, height, fx and fy, finite
+cx and cy, and 0 &lt; nearClip &lt; farClip.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraParams.cx">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">cx</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraParams.cx" title="Permalink to this definition"></a></dt>
+<dd><p>Principal point’s horizontal coordinate, from the image’s left edge [px].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraParams.cy">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">cy</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraParams.cy" title="Permalink to this definition"></a></dt>
+<dd><p>Principal point’s vertical coordinate, from the image’s top edge [px].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraParams.exposure">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">exposure</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraParams.exposure" title="Permalink to this definition"></a></dt>
+<dd><p>How the camera exposes.</p>
+</dd></dl>
+
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.robotics.SensorCameraParams.far_clip">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">far_clip</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraParams.far_clip" title="Permalink to this definition"></a></dt>
-<dd><p>Distance to the far clip plane [m].</p>
+<dd><p>Distance to the far clip plane along the optical axis [m].</p>
 </dd></dl>
 
 <dl class="py property">
-<dt class="sig sig-object py" id="superdex.robotics.SensorCameraParams.forward_axis">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">forward_axis</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraParams.forward_axis" title="Permalink to this definition"></a></dt>
-<dd><p>Forward direction in EE-local frame (wrist cameras only).</p>
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraParams.fx">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">fx</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraParams.fx" title="Permalink to this definition"></a></dt>
+<dd><p>Horizontal focal length [px].</p>
 </dd></dl>
 
 <dl class="py property">
-<dt class="sig sig-object py" id="superdex.robotics.SensorCameraParams.fov_vertical_deg">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">fov_vertical_deg</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraParams.fov_vertical_deg" title="Permalink to this definition"></a></dt>
-<dd><p>Vertical field of view [deg].</p>
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraParams.fy">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">fy</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraParams.fy" title="Permalink to this definition"></a></dt>
+<dd><p>Vertical focal length [px].</p>
 </dd></dl>
 
 <dl class="py property">
-<dt class="sig sig-object py" id="superdex.robotics.SensorCameraParams.image_height">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">image_height</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraParams.image_height" title="Permalink to this definition"></a></dt>
-<dd><p>Rendered image height [px].</p>
-</dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="superdex.robotics.SensorCameraParams.image_width">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">image_width</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraParams.image_width" title="Permalink to this definition"></a></dt>
-<dd><p>Rendered image width [px].</p>
-</dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="superdex.robotics.SensorCameraParams.look_at">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">look_at</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraParams.look_at" title="Permalink to this definition"></a></dt>
-<dd><p>Look-at target in world space (fixed cameras only).</p>
-</dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="superdex.robotics.SensorCameraParams.look_distance">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">look_distance</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraParams.look_distance" title="Permalink to this definition"></a></dt>
-<dd><p>Distance ahead of offset point to place look-at target (wrist cameras only).</p>
-</dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="superdex.robotics.SensorCameraParams.name">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">name</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraParams.name" title="Permalink to this definition"></a></dt>
-<dd><p>Camera name carried in the params, distinct from the sensor’s instance name.</p>
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraParams.height">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">height</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraParams.height" title="Permalink to this definition"></a></dt>
+<dd><p>Image height [px].</p>
 </dd></dl>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.robotics.SensorCameraParams.near_clip">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">near_clip</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraParams.near_clip" title="Permalink to this definition"></a></dt>
-<dd><p>Distance to the near clip plane [m].</p>
+<dd><p>Distance to the near clip plane along the optical axis [m].</p>
 </dd></dl>
 
 <dl class="py property">
-<dt class="sig sig-object py" id="superdex.robotics.SensorCameraParams.offset_local">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">offset_local</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraParams.offset_local" title="Permalink to this definition"></a></dt>
-<dd><p>Offset from EE frame origin in local coordinates (wrist cameras only).</p>
-</dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="superdex.robotics.SensorCameraParams.up_axis_local">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">up_axis_local</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraParams.up_axis_local" title="Permalink to this definition"></a></dt>
-<dd><p>Up direction in EE-local frame (wrist cameras only).</p>
+<dt class="sig sig-object py" id="superdex.robotics.SensorCameraParams.width">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">width</span></span><a class="headerlink" href="#superdex.robotics.SensorCameraParams.width" title="Permalink to this definition"></a></dt>
+<dd><p>Image width [px].</p>
 </dd></dl>
 
 </dd></dl>
@@ -5664,7 +5956,9 @@ from bufferMs.</p>
 <dt class="sig sig-object py" id="superdex.robotics.SensorDelayLineParams">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">SensorDelayLineParams</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.robotics.SensorDelayLineParams" title="Permalink to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
-<p>Time-domain delay configuration, with optional seeded jitter.</p>
+<p>Time-domain delay configuration, with optional seeded jitter. The first input
+sample after a reset publishes at once, and holds until delayed samples follow:
+a sensor that has a reading from the start, such as a camera’s first frame.</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.robotics.SensorDelayLineParams.buffer_assumed_frequency_hz_estimate">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">buffer_assumed_frequency_hz_estimate</span></span><a class="headerlink" href="#superdex.robotics.SensorDelayLineParams.buffer_assumed_frequency_hz_estimate" title="Permalink to this definition"></a></dt>
@@ -6033,6 +6327,85 @@ initializes again or is destroyed.</p>
 <dt class="sig sig-object py" id="superdex.robotics.SensorSample.capture_time">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">capture_time</span></span><a class="headerlink" href="#superdex.robotics.SensorSample.capture_time" title="Permalink to this definition"></a></dt>
 <dd><p>Source capture time in seconds.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.robotics.SensorSceneState">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">SensorSceneState</span></span><a class="headerlink" href="#superdex.robotics.SensorSceneState" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#superdex.robotics.SensorBase" title="superdex.robotics.SensorBase"><code class="xref py py-class docutils literal notranslate"><span class="pre">SensorBase</span></code></a></p>
+<p>World poses of a scene’s actors, sampled by a periodic trigger: a PoseList
+[actors, 7] of positions and quaternions (x, y, z, w), stamped with the
+trigger’s time.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.SensorSceneState.get_params">
+<span class="sig-name descname"><span class="pre">get_params</span></span><a class="headerlink" href="#superdex.robotics.SensorSceneState.get_params" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.SensorSceneState.set_params">
+<span class="sig-name descname"><span class="pre">set_params</span></span><a class="headerlink" href="#superdex.robotics.SensorSceneState.set_params" title="Permalink to this definition"></a></dt>
+<dd><p>Set the params before the graph resets; the actors take effect at
+initialization.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>params</strong> (<a class="reference internal" href="#superdex.robotics.SensorSceneStateParams" title="superdex.robotics.SensorSceneStateParams"><em>SensorSceneStateParams</em></a>) – Params.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>Error</strong> – If an error occurs.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.SensorSceneState.type_name">
+<span class="sig-name descname"><span class="pre">type_name</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;nanobind.nb_func</span> <span class="pre">object&gt;</span></em><a class="headerlink" href="#superdex.robotics.SensorSceneState.type_name" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.robotics.SensorSceneStateParams">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">SensorSceneStateParams</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.robotics.SensorSceneStateParams" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Which actors a scene state captures, and when.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorSceneStateParams.actors">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">actors</span></span><a class="headerlink" href="#superdex.robotics.SensorSceneStateParams.actors" title="Permalink to this definition"></a></dt>
+<dd><p>rigid actors and articulation links; an articulated
+actor stands for its links. Empty captures every rigid actor and articulation
+link of the scene.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Actors to capture, by name</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorSceneStateParams.period_ms">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">period_ms</span></span><a class="headerlink" href="#superdex.robotics.SensorSceneStateParams.period_ms" title="Permalink to this definition"></a></dt>
+<dd><p>Time between triggers [ms]; zero captures at every graph step.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorSceneStateParams.phase_ms">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">phase_ms</span></span><a class="headerlink" href="#superdex.robotics.SensorSceneStateParams.phase_ms" title="Permalink to this definition"></a></dt>
+<dd><p>Time of the first trigger after the reset [ms], in [0, periodMs).</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorSceneStateParams.random">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">random</span></span><a class="headerlink" href="#superdex.robotics.SensorSceneStateParams.random" title="Permalink to this definition"></a></dt>
+<dd><p>(self) -&gt; superdex.robotics.SensorRandomParams</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.SensorSceneStateParams.random_phase">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">random_phase</span></span><a class="headerlink" href="#superdex.robotics.SensorSceneStateParams.random_phase" title="Permalink to this definition"></a></dt>
+<dd><p>Draw each episode’s phase uniformly in [0, periodMs) from the random params, in
+place of phaseMs.</p>
 </dd></dl>
 
 </dd></dl>

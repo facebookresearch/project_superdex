@@ -166,22 +166,41 @@ $(function(){initNavTree('sensor__camera_8h.html','',''); });
 <div class="contents">
 <div class="textblock"><code>#include &lt;superdex_physics.h&gt;</code><br />
 <code>#include &lt;<a class="el" href="sensor__base_8h_source.html">superdex_robotics/sensors/sensor_base.h</a>&gt;</code><br />
-<code>#include &lt;mochi_core/utils/dynamic_array.h&gt;</code><br />
 <code>#include &lt;mochi_core/utils/reflection.h&gt;</code><br />
+<code>#include &lt;cstdint&gt;</code><br />
 </div>
 <p><a href="sensor__camera_8h_source.html">Go to the source code of this file.</a></p>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
 Classes</h2></td></tr>
 <tr class="memitem:superdex_3A_3Arobotics_3A_3ASensorCamera" id="r_superdex_3A_3Arobotics_3A_3ASensorCamera"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classsuperdex_1_1robotics_1_1SensorCamera.html">superdex::robotics::SensorCamera</a></td></tr>
-<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Camera sensor runtime object.  <a href="classsuperdex_1_1robotics_1_1SensorCamera.html#details">More...</a><br /></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">A camera: its params and its pose, for renderers, and in a sensor graph the scene capture it shows.  <a href="classsuperdex_1_1robotics_1_1SensorCamera.html#details">More...</a><br /></td></tr>
+<tr class="memitem:superdex_3A_3Arobotics_3A_3ASensorCameraExposure" id="r_superdex_3A_3Arobotics_3A_3ASensorCameraExposure"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1SensorCameraExposure.html">superdex::robotics::SensorCameraExposure</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">How a camera exposes, meters, adapts and tone-maps, in renderer-neutral terms.  <a href="structsuperdex_1_1robotics_1_1SensorCameraExposure.html#details">More...</a><br /></td></tr>
 <tr class="memitem:superdex_3A_3Arobotics_3A_3ASensorCameraParams" id="r_superdex_3A_3Arobotics_3A_3ASensorCameraParams"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1SensorCameraParams.html">superdex::robotics::SensorCameraParams</a></td></tr>
-<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Parameters for a camera sensor (fixed or wrist-mounted).  <a href="structsuperdex_1_1robotics_1_1SensorCameraParams.html#details">More...</a><br /></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Image size, pinhole intrinsics and clip planes of a rectified camera (no distortion).  <a href="structsuperdex_1_1robotics_1_1SensorCameraParams.html#details">More...</a><br /></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-namespaces" class="groupheader"><a id="namespaces" name="namespaces"></a>
 Namespaces</h2></td></tr>
 <tr class="memitem:superdex" id="r_superdex"><td class="memItemLeft">namespace &#160;</td><td class="memItemRight"><a class="el" href="namespacesuperdex.html">superdex</a></td></tr>
 <tr class="memitem:superdex_3A_3Arobotics" id="r_superdex_3A_3Arobotics"><td class="memItemLeft">namespace &#160;</td><td class="memItemRight"><a class="el" href="namespacesuperdex_1_1robotics.html">superdex::robotics</a></td></tr>
+</table><table class="memberdecls">
+<tr class="heading"><td colspan="2"><h2 id="header-enum-members" class="groupheader"><a id="enum-members" name="enum-members"></a>
+Enumerations</h2></td></tr>
+<tr class="memitem:a5a2506188dcd5a54f36c31d3d005a82a" id="r_a5a2506188dcd5a54f36c31d3d005a82a"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="namespacesuperdex_1_1robotics.html#a5a2506188dcd5a54f36c31d3d005a82a">superdex::robotics::CameraAdaptationSnap</a> { <a class="el" href="namespacesuperdex_1_1robotics.html#a5a2506188dcd5a54f36c31d3d005a82aad15305d7a4e34e02489c74a5ef542f36">superdex::robotics::Off</a>
+, <a class="el" href="namespacesuperdex_1_1robotics.html#a5a2506188dcd5a54f36c31d3d005a82aaffcf70e892b8ac3facbac0f88602396b">superdex::robotics::Every</a>
+, <a class="el" href="namespacesuperdex_1_1robotics.html#a5a2506188dcd5a54f36c31d3d005a82aa526d688f37a86d3c3f27d0c5016eb71d">superdex::robotics::Reset</a>
+ }</td></tr>
+<tr class="memdesc:a5a2506188dcd5a54f36c31d3d005a82a"><td class="mdescLeft">&#160;</td><td class="mdescRight">When an auto-exposed camera takes its metered target at once instead of adapting.  <a href="namespacesuperdex_1_1robotics.html#a5a2506188dcd5a54f36c31d3d005a82a">More...</a><br /></td></tr>
+<tr class="memitem:a55c476c689403d37afb485fe2612f203" id="r_a55c476c689403d37afb485fe2612f203"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="namespacesuperdex_1_1robotics.html#a55c476c689403d37afb485fe2612f203">superdex::robotics::CameraExposureMethod</a> { <a class="el" href="namespacesuperdex_1_1robotics.html#a55c476c689403d37afb485fe2612f203ae1ba155a9f2e8c3be94020eef32a0301">superdex::robotics::Manual</a>
+, <a class="el" href="namespacesuperdex_1_1robotics.html#a55c476c689403d37afb485fe2612f203a0872ac0b71b71cbf0fd720da20549190">superdex::robotics::AutoAverage</a>
+, <a class="el" href="namespacesuperdex_1_1robotics.html#a55c476c689403d37afb485fe2612f203a7c53d1df77c2f3cb2ad0515c05f25a5f">superdex::robotics::AutoHistogram</a>
+ }</td></tr>
+<tr class="memdesc:a55c476c689403d37afb485fe2612f203"><td class="mdescLeft">&#160;</td><td class="mdescRight">How a camera meters its exposure.  <a href="namespacesuperdex_1_1robotics.html#a55c476c689403d37afb485fe2612f203">More...</a><br /></td></tr>
+<tr class="memitem:ae434bf0efcb4c7edb89ea8e8e68ce381" id="r_ae434bf0efcb4c7edb89ea8e8e68ce381"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="namespacesuperdex_1_1robotics.html#ae434bf0efcb4c7edb89ea8e8e68ce381">superdex::robotics::CameraToneCurve</a> { <a class="el" href="namespacesuperdex_1_1robotics.html#ae434bf0efcb4c7edb89ea8e8e68ce381a32a843da6ea40ab3b17a3421ccdf671b">superdex::robotics::Linear</a>
+, <a class="el" href="namespacesuperdex_1_1robotics.html#ae434bf0efcb4c7edb89ea8e8e68ce381adfdc5ea2a7a33aa4bde76e09aecd8d07">superdex::robotics::Aces</a>
+ }</td></tr>
+<tr class="memdesc:ae434bf0efcb4c7edb89ea8e8e68ce381"><td class="mdescLeft">&#160;</td><td class="mdescRight">The curve a camera maps exposed scene luminance to display values with.  <a href="namespacesuperdex_1_1robotics.html#ae434bf0efcb4c7edb89ea8e8e68ce381">More...</a><br /></td></tr>
 </table>
 </div><!-- contents -->
 </div><!-- doc-content -->

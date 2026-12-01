@@ -888,11 +888,11 @@ $(function(){initNavTree('file__utils_8h_source.html','',''); });
 <div class="line"><a id="l00720" name="l00720"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1GeomReference.html#a8c9f4863af44dd705fdd69166a0961e7">  720</a></span>  <span class="keywordtype">int</span> <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1GeomReference.html#a8c9f4863af44dd705fdd69166a0961e7">conaffinity</a> = 1;</div>
 <div class="line"><a id="l00721" name="l00721"></a><span class="lineno">  721</span>  <span class="comment">/* @brief MJCF visibility group. */</span></div>
 <div class="line"><a id="l00722" name="l00722"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1GeomReference.html#a7245fec41dfcb424739070da4153a97b">  722</a></span>  <span class="keywordtype">int</span> <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1GeomReference.html#a7245fec41dfcb424739070da4153a97b">group</a> = 0;</div>
-<div class="line"><a id="l00723" name="l00723"></a><span class="lineno">  723</span>  <span class="comment">/* @brief True if the geom participates in contact: a URDF `&lt;collision&gt;`, or an MJCF geom whose</span></div>
-<div class="line"><a id="l00724" name="l00724"></a><span class="lineno">  724</span><span class="comment">   * `contype | conaffinity` is nonzero. */</span></div>
+<div class="line"><a id="l00723" name="l00723"></a><span class="lineno">  723</span>  <span class="comment">/* @brief True if the geom participates in contact: a URDF `&lt;collision&gt;`, or an MJCF geom</span></div>
+<div class="line"><a id="l00724" name="l00724"></a><span class="lineno">  724</span><span class="comment">   * outside the `visual` class hierarchy whose `contype | conaffinity` is nonzero. */</span></div>
 <div class="line"><a id="l00725" name="l00725"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1GeomReference.html#a009b7fa1e338a2694a49306073038419">  725</a></span>  <span class="keywordtype">bool</span> <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1GeomReference.html#a009b7fa1e338a2694a49306073038419">isCollision</a> = <span class="keyword">true</span>;</div>
-<div class="line"><a id="l00726" name="l00726"></a><span class="lineno">  726</span>  <span class="comment">/* @brief True if the geom is rendered: a URDF `&lt;visual&gt;`, or an MJCF geom that MuJoCo renders</span></div>
-<div class="line"><a id="l00727" name="l00727"></a><span class="lineno">  727</span><span class="comment">   * by default (group 0-2 and not fully transparent). */</span></div>
+<div class="line"><a id="l00726" name="l00726"></a><span class="lineno">  726</span>  <span class="comment">/* @brief True if the geom is rendered: a URDF `&lt;visual&gt;`, or an MJCF geom outside the</span></div>
+<div class="line"><a id="l00727" name="l00727"></a><span class="lineno">  727</span><span class="comment">   * `collision` class hierarchy that is in group 0-2 and not fully transparent. */</span></div>
 <div class="line"><a id="l00728" name="l00728"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1GeomReference.html#a45b419188d8c5d7484aed089e7e49a5f">  728</a></span>  <span class="keywordtype">bool</span> <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1GeomReference.html#a45b419188d8c5d7484aed089e7e49a5f">isVisual</a> = <span class="keyword">true</span>;</div>
 <div class="line"><a id="l00729" name="l00729"></a><span class="lineno">  729</span>  <span class="comment">/* @brief File to use as this geom&#39;s Mochi shape. The loaders set it to @ref meshFile for mesh</span></div>
 <div class="line"><a id="l00730" name="l00730"></a><span class="lineno">  730</span><span class="comment">   * geoms and leave it empty for primitives; callers that generate primitive shapes fill it in</span></div>
@@ -1098,338 +1098,339 @@ $(function(){initNavTree('file__utils_8h_source.html','',''); });
 <div class="line"><a id="l00917" name="l00917"></a><span class="lineno">  917</span><span class="comment"> *</span></div>
 <div class="line"><a id="l00918" name="l00918"></a><span class="lineno">  918</span><span class="comment"> * Each sensor becomes a `{name}_frame` link at its `parentFromSensor` on its link (bot sensors)</span></div>
 <div class="line"><a id="l00919" name="l00919"></a><span class="lineno">  919</span><span class="comment"> * or on `world` (scene sensors). A sensor whose name another sensor shares takes its bot&#39;s prefix,</span></div>
-<div class="line"><a id="l00920" name="l00920"></a><span class="lineno">  920</span><span class="comment"> * as the bot&#39;s links do, and an unnamed sensor is named `{link}_sensor_{index}`, after its URDF</span></div>
-<div class="line"><a id="l00921" name="l00921"></a><span class="lineno">  921</span><span class="comment"> * link and its index on that link. A camera&#39;s `parentFromSensor` is its optical frame (Z forward,</span></div>
-<div class="line"><a id="l00922" name="l00922"></a><span class="lineno">  922</span><span class="comment"> * X right, Y down): it gets a `{name}_optical_frame` link there, and `{name}_frame` follows ROS</span></div>
-<div class="line"><a id="l00923" name="l00923"></a><span class="lineno">  923</span><span class="comment"> * REP-103 (X forward, Z up). Intrinsics are not exported.</span></div>
-<div class="line"><a id="l00924" name="l00924"></a><span class="lineno">  924</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00925" name="l00925"></a><span class="lineno">  925</span><span class="comment"> * @param[in] scene Path-resolved scene, as returned by @ref LoadBotScenePrefabFromFile.</span></div>
-<div class="line"><a id="l00926" name="l00926"></a><span class="lineno">  926</span><span class="comment"> * @param[in] rootPath Root directory for the base scene&#39;s relative paths (see</span></div>
-<div class="line"><a id="l00927" name="l00927"></a><span class="lineno">  927</span><span class="comment"> * @ref GetBotSceneBaseRoot).</span></div>
-<div class="line"><a id="l00928" name="l00928"></a><span class="lineno">  928</span><span class="comment"> * @param[in] options Export options.</span></div>
-<div class="line"><a id="l00929" name="l00929"></a><span class="lineno">  929</span><span class="comment"> * @param[in] mesh Writes each link&#39;s meshes. Null omits `&lt;visual&gt;` and `&lt;collision&gt;` elements.</span></div>
-<div class="line"><a id="l00930" name="l00930"></a><span class="lineno">  930</span><span class="comment"> * @param[in,out] error Error status. Check @ref Error::IsOK for success.</span></div>
-<div class="line"><a id="l00931" name="l00931"></a><span class="lineno">  931</span><span class="comment"> * @return The URDF XML.</span></div>
-<div class="line"><a id="l00932" name="l00932"></a><span class="lineno">  932</span><span class="comment"> */</span></div>
-<div class="line"><a id="l00933" name="l00933"></a><span class="lineno"><a class="line" href="namespacesuperdex_1_1robotics.html#a91eae198162afd017217dfafc83ca071">  933</a></span>[[nodiscard]] MOCHI_API DynamicString <a class="code hl_function" href="namespacesuperdex_1_1robotics.html#a91eae198162afd017217dfafc83ca071">SaveBotSceneToUrdfString</a>(</div>
-<div class="line"><a id="l00934" name="l00934"></a><span class="lineno">  934</span>    <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1BotScenePrefab.html">BotScenePrefab</a> <span class="keyword">const</span>&amp; scene,</div>
-<div class="line"><a id="l00935" name="l00935"></a><span class="lineno">  935</span>    std::string_view rootPath,</div>
-<div class="line"><a id="l00936" name="l00936"></a><span class="lineno">  936</span>    <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1SceneUrdfOptions.html">SceneUrdfOptions</a> <span class="keyword">const</span>&amp; options,</div>
-<div class="line"><a id="l00937" name="l00937"></a><span class="lineno">  937</span>    <a class="code hl_typedef" href="namespacesuperdex_1_1robotics.html#a1e5f6b03f2afdb008ff6782838dbc6b3">SceneUrdfMeshWriter</a> <span class="keyword">const</span>&amp; mesh,</div>
-<div class="line"><a id="l00938" name="l00938"></a><span class="lineno">  938</span>    superdex::Error&amp; error);</div>
-<div class="line"><a id="l00939" name="l00939"></a><span class="lineno">  939</span><span class="comment"></span> </div>
-<div class="line"><a id="l00940" name="l00940"></a><span class="lineno">  940</span><span class="comment">/**</span></div>
-<div class="line"><a id="l00941" name="l00941"></a><span class="lineno">  941</span><span class="comment"> * @brief Export a bot scene to a URDF XML string, without meshes.</span></div>
-<div class="line"><a id="l00942" name="l00942"></a><span class="lineno">  942</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00943" name="l00943"></a><span class="lineno">  943</span><span class="comment"> * @details Same as the overload with a @ref SceneUrdfMeshWriter, with no `&lt;visual&gt;` or</span></div>
-<div class="line"><a id="l00944" name="l00944"></a><span class="lineno">  944</span><span class="comment"> * `&lt;collision&gt;` elements.</span></div>
-<div class="line"><a id="l00945" name="l00945"></a><span class="lineno">  945</span><span class="comment"> *</span></div>
-<div class="line"><a id="l00946" name="l00946"></a><span class="lineno">  946</span><span class="comment"> * @param[in] scene Path-resolved scene, as returned by @ref LoadBotScenePrefabFromFile.</span></div>
-<div class="line"><a id="l00947" name="l00947"></a><span class="lineno">  947</span><span class="comment"> * @param[in] rootPath Root directory for the base scene&#39;s relative paths.</span></div>
-<div class="line"><a id="l00948" name="l00948"></a><span class="lineno">  948</span><span class="comment"> * @param[in] options Export options.</span></div>
-<div class="line"><a id="l00949" name="l00949"></a><span class="lineno">  949</span><span class="comment"> * @param[in,out] error Error status. Check @ref Error::IsOK for success.</span></div>
-<div class="line"><a id="l00950" name="l00950"></a><span class="lineno">  950</span><span class="comment"> * @return The URDF XML.</span></div>
-<div class="line"><a id="l00951" name="l00951"></a><span class="lineno">  951</span><span class="comment"> */</span></div>
-<div class="line"><a id="l00952" name="l00952"></a><span class="lineno"><a class="line" href="namespacesuperdex_1_1robotics.html#ae617e311c4033d9eede053e999b5a3aa">  952</a></span>[[nodiscard]] MOCHI_API DynamicString <a class="code hl_function" href="namespacesuperdex_1_1robotics.html#a91eae198162afd017217dfafc83ca071">SaveBotSceneToUrdfString</a>(</div>
-<div class="line"><a id="l00953" name="l00953"></a><span class="lineno">  953</span>    <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1BotScenePrefab.html">BotScenePrefab</a> <span class="keyword">const</span>&amp; scene,</div>
-<div class="line"><a id="l00954" name="l00954"></a><span class="lineno">  954</span>    std::string_view rootPath,</div>
-<div class="line"><a id="l00955" name="l00955"></a><span class="lineno">  955</span>    <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1SceneUrdfOptions.html">SceneUrdfOptions</a> <span class="keyword">const</span>&amp; options,</div>
-<div class="line"><a id="l00956" name="l00956"></a><span class="lineno">  956</span>    superdex::Error&amp; error);</div>
-<div class="line"><a id="l00957" name="l00957"></a><span class="lineno">  957</span> </div>
-<div class="line"><a id="l00958" name="l00958"></a><span class="lineno">  958</span><span class="comment">// ---------------------------------------------------------------------------</span></div>
-<div class="line"><a id="l00959" name="l00959"></a><span class="lineno">  959</span><span class="comment">// MJCF</span></div>
-<div class="line"><a id="l00960" name="l00960"></a><span class="lineno">  960</span><span class="comment">// ---------------------------------------------------------------------------</span></div>
-<div class="line"><a id="l00961" name="l00961"></a><span class="lineno">  961</span> </div>
-<div class="line"><a id="l00962" name="l00962"></a><span class="lineno">  962</span><span class="comment">/* @brief One MJCF `&lt;body&gt;` and where it landed in the @ref BotPrefab. */</span></div>
-<div class="foldopen" id="foldopen00963" data-start="{" data-end="};">
-<div class="line"><a id="l00963" name="l00963"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html">  963</a></span><span class="keyword">struct </span><a class="code hl_struct" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html">MjcfBodyReference</a> {</div>
-<div class="line"><a id="l00964" name="l00964"></a><span class="lineno">  964</span>  <span class="comment">/* @brief Body name (MJCF name, or a generated one for unnamed bodies). */</span></div>
-<div class="line"><a id="l00965" name="l00965"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a6b9cff2cdedcbdbb3fdd2d885c1da63e">  965</a></span>  DynamicString <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a6b9cff2cdedcbdbb3fdd2d885c1da63e">name</a>;</div>
-<div class="line"><a id="l00966" name="l00966"></a><span class="lineno">  966</span>  <span class="comment">/* @brief Index of the parent body in @ref MjcfImportInfo::bodies, or -1 for a top-level body. */</span></div>
-<div class="line"><a id="l00967" name="l00967"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a82f3eee78022e5aa573b2a3abcdb0d4e">  967</a></span>  <span class="keywordtype">int</span> <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a82f3eee78022e5aa573b2a3abcdb0d4e">parentBody</a> = -1;</div>
-<div class="line"><a id="l00968" name="l00968"></a><span class="lineno">  968</span>  <span class="comment">/* @brief Name of the @ref BotPrefab link whose frame carries this body&#39;s geoms. */</span></div>
-<div class="line"><a id="l00969" name="l00969"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a618626a8d2f1d44e58af12fb80ec33cd">  969</a></span>  DynamicString <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a618626a8d2f1d44e58af12fb80ec33cd">link</a>;</div>
-<div class="line"><a id="l00970" name="l00970"></a><span class="lineno">  970</span>  <span class="comment">/* @brief The body frame in that link&#39;s frame. The link sits at the body&#39;s last joint, so this</span></div>
-<div class="line"><a id="l00971" name="l00971"></a><span class="lineno">  971</span><span class="comment">   * is a pure translation. */</span></div>
-<div class="line"><a id="l00972" name="l00972"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#aab5890e1e0818a25dc2a28b5ab9cd046">  972</a></span>  TransformRT <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#aab5890e1e0818a25dc2a28b5ab9cd046">linkFromBody</a>;</div>
-<div class="line"><a id="l00973" name="l00973"></a><span class="lineno">  973</span>  <span class="comment">/* @brief True if the body has an explicit `&lt;inertial&gt;`. */</span></div>
-<div class="line"><a id="l00974" name="l00974"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a7e206e03179328c667886553fc957b81">  974</a></span>  <span class="keywordtype">bool</span> <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a7e206e03179328c667886553fc957b81">hasInertial</a> = <span class="keyword">false</span>;</div>
-<div class="line"><a id="l00975" name="l00975"></a><span class="lineno">  975</span>  <span class="comment">/* @brief True if the body has joints. A body without joints is welded to its parent. */</span></div>
-<div class="line"><a id="l00976" name="l00976"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a23a7d907ee529207ceeaad80be697866">  976</a></span>  <span class="keywordtype">bool</span> <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a23a7d907ee529207ceeaad80be697866">hasJoints</a> = <span class="keyword">false</span>;</div>
-<div class="line"><a id="l00977" name="l00977"></a><span class="lineno">  977</span>  <span class="comment">/* @brief The body&#39;s geoms, in document order. */</span></div>
-<div class="line"><a id="l00978" name="l00978"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a999dd97f7cdd09f9f0945eba62a01073">  978</a></span>  DynamicArray&lt;GeomReference&gt; <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a999dd97f7cdd09f9f0945eba62a01073">geoms</a>;</div>
-<div class="line"><a id="l00979" name="l00979"></a><span class="lineno">  979</span>};</div>
+<div class="line"><a id="l00920" name="l00920"></a><span class="lineno">  920</span><span class="comment"> * as the bot&#39;s links do; if another sensor of the same bot shares it too, it is named</span></div>
+<div class="line"><a id="l00921" name="l00921"></a><span class="lineno">  921</span><span class="comment"> * `{link}_{name}` after its URDF link instead. An unnamed sensor is named `{link}_sensor_{index}`,</span></div>
+<div class="line"><a id="l00922" name="l00922"></a><span class="lineno">  922</span><span class="comment"> * after its URDF link and its index on that link. A camera&#39;s `parentFromSensor` is its optical</span></div>
+<div class="line"><a id="l00923" name="l00923"></a><span class="lineno">  923</span><span class="comment"> * frame (Z forward, X right, Y down): it gets a `{name}_optical_frame` link there, and</span></div>
+<div class="line"><a id="l00924" name="l00924"></a><span class="lineno">  924</span><span class="comment"> * `{name}_frame` follows ROS REP-103 (X forward, Z up). Intrinsics are not exported.</span></div>
+<div class="line"><a id="l00925" name="l00925"></a><span class="lineno">  925</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00926" name="l00926"></a><span class="lineno">  926</span><span class="comment"> * @param[in] scene Path-resolved scene, as returned by @ref LoadBotScenePrefabFromFile.</span></div>
+<div class="line"><a id="l00927" name="l00927"></a><span class="lineno">  927</span><span class="comment"> * @param[in] rootPath Root directory for the base scene&#39;s relative paths (see</span></div>
+<div class="line"><a id="l00928" name="l00928"></a><span class="lineno">  928</span><span class="comment"> * @ref GetBotSceneBaseRoot).</span></div>
+<div class="line"><a id="l00929" name="l00929"></a><span class="lineno">  929</span><span class="comment"> * @param[in] options Export options.</span></div>
+<div class="line"><a id="l00930" name="l00930"></a><span class="lineno">  930</span><span class="comment"> * @param[in] mesh Writes each link&#39;s meshes. Null omits `&lt;visual&gt;` and `&lt;collision&gt;` elements.</span></div>
+<div class="line"><a id="l00931" name="l00931"></a><span class="lineno">  931</span><span class="comment"> * @param[in,out] error Error status. Check @ref Error::IsOK for success.</span></div>
+<div class="line"><a id="l00932" name="l00932"></a><span class="lineno">  932</span><span class="comment"> * @return The URDF XML.</span></div>
+<div class="line"><a id="l00933" name="l00933"></a><span class="lineno">  933</span><span class="comment"> */</span></div>
+<div class="line"><a id="l00934" name="l00934"></a><span class="lineno"><a class="line" href="namespacesuperdex_1_1robotics.html#a91eae198162afd017217dfafc83ca071">  934</a></span>[[nodiscard]] MOCHI_API DynamicString <a class="code hl_function" href="namespacesuperdex_1_1robotics.html#a91eae198162afd017217dfafc83ca071">SaveBotSceneToUrdfString</a>(</div>
+<div class="line"><a id="l00935" name="l00935"></a><span class="lineno">  935</span>    <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1BotScenePrefab.html">BotScenePrefab</a> <span class="keyword">const</span>&amp; scene,</div>
+<div class="line"><a id="l00936" name="l00936"></a><span class="lineno">  936</span>    std::string_view rootPath,</div>
+<div class="line"><a id="l00937" name="l00937"></a><span class="lineno">  937</span>    <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1SceneUrdfOptions.html">SceneUrdfOptions</a> <span class="keyword">const</span>&amp; options,</div>
+<div class="line"><a id="l00938" name="l00938"></a><span class="lineno">  938</span>    <a class="code hl_typedef" href="namespacesuperdex_1_1robotics.html#a1e5f6b03f2afdb008ff6782838dbc6b3">SceneUrdfMeshWriter</a> <span class="keyword">const</span>&amp; mesh,</div>
+<div class="line"><a id="l00939" name="l00939"></a><span class="lineno">  939</span>    superdex::Error&amp; error);</div>
+<div class="line"><a id="l00940" name="l00940"></a><span class="lineno">  940</span><span class="comment"></span> </div>
+<div class="line"><a id="l00941" name="l00941"></a><span class="lineno">  941</span><span class="comment">/**</span></div>
+<div class="line"><a id="l00942" name="l00942"></a><span class="lineno">  942</span><span class="comment"> * @brief Export a bot scene to a URDF XML string, without meshes.</span></div>
+<div class="line"><a id="l00943" name="l00943"></a><span class="lineno">  943</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00944" name="l00944"></a><span class="lineno">  944</span><span class="comment"> * @details Same as the overload with a @ref SceneUrdfMeshWriter, with no `&lt;visual&gt;` or</span></div>
+<div class="line"><a id="l00945" name="l00945"></a><span class="lineno">  945</span><span class="comment"> * `&lt;collision&gt;` elements.</span></div>
+<div class="line"><a id="l00946" name="l00946"></a><span class="lineno">  946</span><span class="comment"> *</span></div>
+<div class="line"><a id="l00947" name="l00947"></a><span class="lineno">  947</span><span class="comment"> * @param[in] scene Path-resolved scene, as returned by @ref LoadBotScenePrefabFromFile.</span></div>
+<div class="line"><a id="l00948" name="l00948"></a><span class="lineno">  948</span><span class="comment"> * @param[in] rootPath Root directory for the base scene&#39;s relative paths.</span></div>
+<div class="line"><a id="l00949" name="l00949"></a><span class="lineno">  949</span><span class="comment"> * @param[in] options Export options.</span></div>
+<div class="line"><a id="l00950" name="l00950"></a><span class="lineno">  950</span><span class="comment"> * @param[in,out] error Error status. Check @ref Error::IsOK for success.</span></div>
+<div class="line"><a id="l00951" name="l00951"></a><span class="lineno">  951</span><span class="comment"> * @return The URDF XML.</span></div>
+<div class="line"><a id="l00952" name="l00952"></a><span class="lineno">  952</span><span class="comment"> */</span></div>
+<div class="line"><a id="l00953" name="l00953"></a><span class="lineno"><a class="line" href="namespacesuperdex_1_1robotics.html#ae617e311c4033d9eede053e999b5a3aa">  953</a></span>[[nodiscard]] MOCHI_API DynamicString <a class="code hl_function" href="namespacesuperdex_1_1robotics.html#a91eae198162afd017217dfafc83ca071">SaveBotSceneToUrdfString</a>(</div>
+<div class="line"><a id="l00954" name="l00954"></a><span class="lineno">  954</span>    <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1BotScenePrefab.html">BotScenePrefab</a> <span class="keyword">const</span>&amp; scene,</div>
+<div class="line"><a id="l00955" name="l00955"></a><span class="lineno">  955</span>    std::string_view rootPath,</div>
+<div class="line"><a id="l00956" name="l00956"></a><span class="lineno">  956</span>    <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1SceneUrdfOptions.html">SceneUrdfOptions</a> <span class="keyword">const</span>&amp; options,</div>
+<div class="line"><a id="l00957" name="l00957"></a><span class="lineno">  957</span>    superdex::Error&amp; error);</div>
+<div class="line"><a id="l00958" name="l00958"></a><span class="lineno">  958</span> </div>
+<div class="line"><a id="l00959" name="l00959"></a><span class="lineno">  959</span><span class="comment">// ---------------------------------------------------------------------------</span></div>
+<div class="line"><a id="l00960" name="l00960"></a><span class="lineno">  960</span><span class="comment">// MJCF</span></div>
+<div class="line"><a id="l00961" name="l00961"></a><span class="lineno">  961</span><span class="comment">// ---------------------------------------------------------------------------</span></div>
+<div class="line"><a id="l00962" name="l00962"></a><span class="lineno">  962</span> </div>
+<div class="line"><a id="l00963" name="l00963"></a><span class="lineno">  963</span><span class="comment">/* @brief One MJCF `&lt;body&gt;` and where it landed in the @ref BotPrefab. */</span></div>
+<div class="foldopen" id="foldopen00964" data-start="{" data-end="};">
+<div class="line"><a id="l00964" name="l00964"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html">  964</a></span><span class="keyword">struct </span><a class="code hl_struct" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html">MjcfBodyReference</a> {</div>
+<div class="line"><a id="l00965" name="l00965"></a><span class="lineno">  965</span>  <span class="comment">/* @brief Body name (MJCF name, or a generated one for unnamed bodies). */</span></div>
+<div class="line"><a id="l00966" name="l00966"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a6b9cff2cdedcbdbb3fdd2d885c1da63e">  966</a></span>  DynamicString <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a6b9cff2cdedcbdbb3fdd2d885c1da63e">name</a>;</div>
+<div class="line"><a id="l00967" name="l00967"></a><span class="lineno">  967</span>  <span class="comment">/* @brief Index of the parent body in @ref MjcfImportInfo::bodies, or -1 for a top-level body. */</span></div>
+<div class="line"><a id="l00968" name="l00968"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a82f3eee78022e5aa573b2a3abcdb0d4e">  968</a></span>  <span class="keywordtype">int</span> <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a82f3eee78022e5aa573b2a3abcdb0d4e">parentBody</a> = -1;</div>
+<div class="line"><a id="l00969" name="l00969"></a><span class="lineno">  969</span>  <span class="comment">/* @brief Name of the @ref BotPrefab link whose frame carries this body&#39;s geoms. */</span></div>
+<div class="line"><a id="l00970" name="l00970"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a618626a8d2f1d44e58af12fb80ec33cd">  970</a></span>  DynamicString <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a618626a8d2f1d44e58af12fb80ec33cd">link</a>;</div>
+<div class="line"><a id="l00971" name="l00971"></a><span class="lineno">  971</span>  <span class="comment">/* @brief The body frame in that link&#39;s frame. The link sits at the body&#39;s last joint, so this</span></div>
+<div class="line"><a id="l00972" name="l00972"></a><span class="lineno">  972</span><span class="comment">   * is a pure translation. */</span></div>
+<div class="line"><a id="l00973" name="l00973"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#aab5890e1e0818a25dc2a28b5ab9cd046">  973</a></span>  TransformRT <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#aab5890e1e0818a25dc2a28b5ab9cd046">linkFromBody</a>;</div>
+<div class="line"><a id="l00974" name="l00974"></a><span class="lineno">  974</span>  <span class="comment">/* @brief True if the body has an explicit `&lt;inertial&gt;`. */</span></div>
+<div class="line"><a id="l00975" name="l00975"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a7e206e03179328c667886553fc957b81">  975</a></span>  <span class="keywordtype">bool</span> <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a7e206e03179328c667886553fc957b81">hasInertial</a> = <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00976" name="l00976"></a><span class="lineno">  976</span>  <span class="comment">/* @brief True if the body has joints. A body without joints is welded to its parent. */</span></div>
+<div class="line"><a id="l00977" name="l00977"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a23a7d907ee529207ceeaad80be697866">  977</a></span>  <span class="keywordtype">bool</span> <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a23a7d907ee529207ceeaad80be697866">hasJoints</a> = <span class="keyword">false</span>;</div>
+<div class="line"><a id="l00978" name="l00978"></a><span class="lineno">  978</span>  <span class="comment">/* @brief The body&#39;s geoms, in document order. */</span></div>
+<div class="line"><a id="l00979" name="l00979"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a999dd97f7cdd09f9f0945eba62a01073">  979</a></span>  DynamicArray&lt;GeomReference&gt; <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a999dd97f7cdd09f9f0945eba62a01073">geoms</a>;</div>
+<div class="line"><a id="l00980" name="l00980"></a><span class="lineno">  980</span>};</div>
 </div>
-<div class="line"><a id="l00980" name="l00980"></a><span class="lineno">  980</span> </div>
-<div class="line"><a id="l00981" name="l00981"></a><span class="lineno">  981</span><span class="comment">/* @brief A pair of bodies, by index into @ref MjcfImportInfo::bodies. */</span></div>
-<div class="foldopen" id="foldopen00982" data-start="{" data-end="};">
-<div class="line"><a id="l00982" name="l00982"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyPair.html">  982</a></span><span class="keyword">struct </span><a class="code hl_struct" href="structsuperdex_1_1robotics_1_1MjcfBodyPair.html">MjcfBodyPair</a> {</div>
-<div class="line"><a id="l00983" name="l00983"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyPair.html#a99625d47d4c7b902399c1aec71dfb043">  983</a></span>  <span class="keywordtype">int</span> <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfBodyPair.html#a99625d47d4c7b902399c1aec71dfb043">body1</a> = -1;</div>
-<div class="line"><a id="l00984" name="l00984"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyPair.html#a31f805686f79b8dcbc7c3d2a5039d946">  984</a></span>  <span class="keywordtype">int</span> <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfBodyPair.html#a31f805686f79b8dcbc7c3d2a5039d946">body2</a> = -1;</div>
-<div class="line"><a id="l00985" name="l00985"></a><span class="lineno">  985</span>};</div>
+<div class="line"><a id="l00981" name="l00981"></a><span class="lineno">  981</span> </div>
+<div class="line"><a id="l00982" name="l00982"></a><span class="lineno">  982</span><span class="comment">/* @brief A pair of bodies, by index into @ref MjcfImportInfo::bodies. */</span></div>
+<div class="foldopen" id="foldopen00983" data-start="{" data-end="};">
+<div class="line"><a id="l00983" name="l00983"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyPair.html">  983</a></span><span class="keyword">struct </span><a class="code hl_struct" href="structsuperdex_1_1robotics_1_1MjcfBodyPair.html">MjcfBodyPair</a> {</div>
+<div class="line"><a id="l00984" name="l00984"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyPair.html#a99625d47d4c7b902399c1aec71dfb043">  984</a></span>  <span class="keywordtype">int</span> <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfBodyPair.html#a99625d47d4c7b902399c1aec71dfb043">body1</a> = -1;</div>
+<div class="line"><a id="l00985" name="l00985"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfBodyPair.html#a31f805686f79b8dcbc7c3d2a5039d946">  985</a></span>  <span class="keywordtype">int</span> <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfBodyPair.html#a31f805686f79b8dcbc7c3d2a5039d946">body2</a> = -1;</div>
+<div class="line"><a id="l00986" name="l00986"></a><span class="lineno">  986</span>};</div>
 </div>
-<div class="line"><a id="l00986" name="l00986"></a><span class="lineno">  986</span> </div>
-<div class="line"><a id="l00987" name="l00987"></a><span class="lineno">  987</span><span class="comment">/* @brief MJCF data that does not fit a @ref BotPrefab directly. Returned beside the prefab, the</span></div>
-<div class="line"><a id="l00988" name="l00988"></a><span class="lineno">  988</span><span class="comment"> * way @ref UrdfImportInfo is, so importers can convert geoms and apply contact rules. */</span></div>
-<div class="foldopen" id="foldopen00989" data-start="{" data-end="};">
-<div class="line"><a id="l00989" name="l00989"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html">  989</a></span><span class="keyword">struct </span><a class="code hl_struct" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html">MjcfImportInfo</a> {</div>
-<div class="line"><a id="l00990" name="l00990"></a><span class="lineno">  990</span>  <span class="comment">/* @brief Every imported body, parents before children. */</span></div>
-<div class="line"><a id="l00991" name="l00991"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#a7cbd3a82cc241bad30c6e41fcd4e9d85">  991</a></span>  DynamicArray&lt;MjcfBodyReference&gt; <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#a7cbd3a82cc241bad30c6e41fcd4e9d85">bodies</a>;</div>
-<div class="line"><a id="l00992" name="l00992"></a><span class="lineno">  992</span>  <span class="comment">/* @brief `&lt;contact&gt;&lt;exclude&gt;` pairs. */</span></div>
-<div class="line"><a id="l00993" name="l00993"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#a1ca013b30af188e529be0294b381e3ef">  993</a></span>  DynamicArray&lt;MjcfBodyPair&gt; <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#a1ca013b30af188e529be0294b381e3ef">excludes</a>;</div>
-<div class="line"><a id="l00994" name="l00994"></a><span class="lineno">  994</span>  <span class="comment">/* @brief `&lt;contact&gt;&lt;pair&gt;` pairs, reduced to their bodies. */</span></div>
-<div class="line"><a id="l00995" name="l00995"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#aefc1100256ac46056675a72bfb010415">  995</a></span>  DynamicArray&lt;MjcfBodyPair&gt; <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#aefc1100256ac46056675a72bfb010415">pairs</a>;</div>
-<div class="line"><a id="l00996" name="l00996"></a><span class="lineno">  996</span>  <span class="comment">/* @brief Human-readable notes on MJCF content that was skipped or approximated. */</span></div>
-<div class="line"><a id="l00997" name="l00997"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#a86f5a6b8eac9ec5e64e8daec53f0000e">  997</a></span>  DynamicArray&lt;DynamicString&gt; <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#a86f5a6b8eac9ec5e64e8daec53f0000e">warnings</a>;</div>
-<div class="line"><a id="l00998" name="l00998"></a><span class="lineno">  998</span>};</div>
+<div class="line"><a id="l00987" name="l00987"></a><span class="lineno">  987</span> </div>
+<div class="line"><a id="l00988" name="l00988"></a><span class="lineno">  988</span><span class="comment">/* @brief MJCF data that does not fit a @ref BotPrefab directly. Returned beside the prefab, the</span></div>
+<div class="line"><a id="l00989" name="l00989"></a><span class="lineno">  989</span><span class="comment"> * way @ref UrdfImportInfo is, so importers can convert geoms and apply contact rules. */</span></div>
+<div class="foldopen" id="foldopen00990" data-start="{" data-end="};">
+<div class="line"><a id="l00990" name="l00990"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html">  990</a></span><span class="keyword">struct </span><a class="code hl_struct" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html">MjcfImportInfo</a> {</div>
+<div class="line"><a id="l00991" name="l00991"></a><span class="lineno">  991</span>  <span class="comment">/* @brief Every imported body, parents before children. */</span></div>
+<div class="line"><a id="l00992" name="l00992"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#a7cbd3a82cc241bad30c6e41fcd4e9d85">  992</a></span>  DynamicArray&lt;MjcfBodyReference&gt; <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#a7cbd3a82cc241bad30c6e41fcd4e9d85">bodies</a>;</div>
+<div class="line"><a id="l00993" name="l00993"></a><span class="lineno">  993</span>  <span class="comment">/* @brief `&lt;contact&gt;&lt;exclude&gt;` pairs. */</span></div>
+<div class="line"><a id="l00994" name="l00994"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#a1ca013b30af188e529be0294b381e3ef">  994</a></span>  DynamicArray&lt;MjcfBodyPair&gt; <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#a1ca013b30af188e529be0294b381e3ef">excludes</a>;</div>
+<div class="line"><a id="l00995" name="l00995"></a><span class="lineno">  995</span>  <span class="comment">/* @brief `&lt;contact&gt;&lt;pair&gt;` pairs, reduced to their bodies. */</span></div>
+<div class="line"><a id="l00996" name="l00996"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#aefc1100256ac46056675a72bfb010415">  996</a></span>  DynamicArray&lt;MjcfBodyPair&gt; <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#aefc1100256ac46056675a72bfb010415">pairs</a>;</div>
+<div class="line"><a id="l00997" name="l00997"></a><span class="lineno">  997</span>  <span class="comment">/* @brief Human-readable notes on MJCF content that was skipped or approximated. */</span></div>
+<div class="line"><a id="l00998" name="l00998"></a><span class="lineno"><a class="line" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#a86f5a6b8eac9ec5e64e8daec53f0000e">  998</a></span>  DynamicArray&lt;DynamicString&gt; <a class="code hl_variable" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#a86f5a6b8eac9ec5e64e8daec53f0000e">warnings</a>;</div>
+<div class="line"><a id="l00999" name="l00999"></a><span class="lineno">  999</span>};</div>
 </div>
-<div class="line"><a id="l00999" name="l00999"></a><span class="lineno">  999</span> </div>
-<div class="line"><a id="l01000" name="l01000"></a><span class="lineno"> 1000</span><span class="comment">/* @brief Load bot parameters from an MJCF (MuJoCo XML) file.</span></div>
-<div class="line"><a id="l01001" name="l01001"></a><span class="lineno"> 1001</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01002" name="l01002"></a><span class="lineno"> 1002</span><span class="comment"> * @details Bodies become links and joints, `&lt;inertial&gt;` becomes explicit link inertia, and mesh</span></div>
-<div class="line"><a id="l01003" name="l01003"></a><span class="lineno"> 1003</span><span class="comment"> * geoms are assigned as link shapes and render models. A body with several collision or visual</span></div>
-<div class="line"><a id="l01004" name="l01004"></a><span class="lineno"> 1004</span><span class="comment"> * geoms gets one Hard-jointed child link per extra geom (see @ref ExpandMjcfGeomLinks). Primitive</span></div>
-<div class="line"><a id="l01005" name="l01005"></a><span class="lineno"> 1005</span><span class="comment"> * geoms (boxes, capsules, ...) are not assigned; use the @ref MjcfImportInfo overload to get them.</span></div>
-<div class="line"><a id="l01006" name="l01006"></a><span class="lineno"> 1006</span><span class="comment"> * MJCF content without a SuperDex equivalent (tendons, sites, sensors, actuator gains, ...) is</span></div>
-<div class="line"><a id="l01007" name="l01007"></a><span class="lineno"> 1007</span><span class="comment"> * skipped with a logged warning.</span></div>
-<div class="line"><a id="l01008" name="l01008"></a><span class="lineno"> 1008</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01009" name="l01009"></a><span class="lineno"> 1009</span><span class="comment"> * @param[in] path Path to the MJCF file.</span></div>
-<div class="line"><a id="l01010" name="l01010"></a><span class="lineno"> 1010</span><span class="comment"> * @param[in,out] error Error status. Check @ref Error::IsOK for success.</span></div>
-<div class="line"><a id="l01011" name="l01011"></a><span class="lineno"> 1011</span><span class="comment"> * @return The loaded @ref BotPrefab.</span></div>
-<div class="line"><a id="l01012" name="l01012"></a><span class="lineno"> 1012</span><span class="comment"> */</span></div>
-<div class="line"><a id="l01013" name="l01013"></a><span class="lineno"> 1013</span>[[nodiscard]] MOCHI_API <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a></div>
-<div class="line"><a id="l01014" name="l01014"></a><span class="lineno"><a class="line" href="namespacesuperdex_1_1robotics.html#ab834bd6ba98f636e904ad83800b641a3"> 1014</a></span><a class="code hl_function" href="namespacesuperdex_1_1robotics.html#ab834bd6ba98f636e904ad83800b641a3">LoadBotPrefabFromMjcfFile</a>(std::string_view path, superdex::Error&amp; error);</div>
-<div class="line"><a id="l01015" name="l01015"></a><span class="lineno"> 1015</span> </div>
-<div class="line"><a id="l01016" name="l01016"></a><span class="lineno"> 1016</span><span class="comment">/* @brief Load bot parameters from an MJCF file without assigning any geoms.</span></div>
-<div class="line"><a id="l01017" name="l01017"></a><span class="lineno"> 1017</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01018" name="l01018"></a><span class="lineno"> 1018</span><span class="comment"> * @details Produces one link per body (plus massless links for bodies with several joints), with</span></div>
-<div class="line"><a id="l01019" name="l01019"></a><span class="lineno"> 1019</span><span class="comment"> * inertia, joints, keyframe pose, and `&lt;equality connect&gt;` cycles, but no shapes, render models,</span></div>
-<div class="line"><a id="l01020" name="l01020"></a><span class="lineno"> 1020</span><span class="comment"> * or contact overrides. @p info receives every body&#39;s geoms and the contact rules, so the caller</span></div>
-<div class="line"><a id="l01021" name="l01021"></a><span class="lineno"> 1021</span><span class="comment"> * can convert geometry and then call @ref ExpandMjcfGeomLinks or assign merged shapes itself,</span></div>
-<div class="line"><a id="l01022" name="l01022"></a><span class="lineno"> 1022</span><span class="comment"> * followed by @ref ApplyMjcfContactFilter.</span></div>
-<div class="line"><a id="l01023" name="l01023"></a><span class="lineno"> 1023</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01024" name="l01024"></a><span class="lineno"> 1024</span><span class="comment"> * @param[in] path Path to the MJCF file.</span></div>
-<div class="line"><a id="l01025" name="l01025"></a><span class="lineno"> 1025</span><span class="comment"> * @param[out] info Receives the geoms, contact rules, and warnings.</span></div>
-<div class="line"><a id="l01026" name="l01026"></a><span class="lineno"> 1026</span><span class="comment"> * @param[in,out] error Error status. Check @ref Error::IsOK for success.</span></div>
-<div class="line"><a id="l01027" name="l01027"></a><span class="lineno"> 1027</span><span class="comment"> * @return The loaded @ref BotPrefab.</span></div>
-<div class="line"><a id="l01028" name="l01028"></a><span class="lineno"> 1028</span><span class="comment"> */</span></div>
-<div class="line"><a id="l01029" name="l01029"></a><span class="lineno"> 1029</span>[[nodiscard]] MOCHI_API <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a></div>
-<div class="line"><a id="l01030" name="l01030"></a><span class="lineno"><a class="line" href="namespacesuperdex_1_1robotics.html#ab835a570dd7e46e4bcb5405ba7f82575"> 1030</a></span><a class="code hl_function" href="namespacesuperdex_1_1robotics.html#ab834bd6ba98f636e904ad83800b641a3">LoadBotPrefabFromMjcfFile</a>(std::string_view path, <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html">MjcfImportInfo</a>&amp; info, superdex::Error&amp; error);</div>
-<div class="line"><a id="l01031" name="l01031"></a><span class="lineno"> 1031</span> </div>
-<div class="line"><a id="l01032" name="l01032"></a><span class="lineno"> 1032</span><span class="comment">/* @brief Load bot parameters from an MJCF XML string (no file I/O).</span></div>
-<div class="line"><a id="l01033" name="l01033"></a><span class="lineno"> 1033</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01034" name="l01034"></a><span class="lineno"> 1034</span><span class="comment"> * @details Same as @ref LoadBotPrefabFromMjcfFile, but asset files cannot be resolved, so the</span></div>
-<div class="line"><a id="l01035" name="l01035"></a><span class="lineno"> 1035</span><span class="comment"> * result has no geometry, and an `&lt;include&gt;` element sets @p error.</span></div>
-<div class="line"><a id="l01036" name="l01036"></a><span class="lineno"> 1036</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01037" name="l01037"></a><span class="lineno"> 1037</span><span class="comment"> * @param[in] xmlString The MJCF XML content.</span></div>
-<div class="line"><a id="l01038" name="l01038"></a><span class="lineno"> 1038</span><span class="comment"> * @param[in,out] error Error status. Check @ref Error::IsOK for success.</span></div>
-<div class="line"><a id="l01039" name="l01039"></a><span class="lineno"> 1039</span><span class="comment"> * @return The loaded @ref BotPrefab.</span></div>
-<div class="line"><a id="l01040" name="l01040"></a><span class="lineno"> 1040</span><span class="comment"> */</span></div>
-<div class="line"><a id="l01041" name="l01041"></a><span class="lineno"> 1041</span>[[nodiscard]] MOCHI_API <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a></div>
-<div class="line"><a id="l01042" name="l01042"></a><span class="lineno"><a class="line" href="namespacesuperdex_1_1robotics.html#a9b1d5f567ec230e57417fa005668b6af"> 1042</a></span><a class="code hl_function" href="namespacesuperdex_1_1robotics.html#a9b1d5f567ec230e57417fa005668b6af">LoadBotPrefabFromMjcfString</a>(std::string_view xmlString, superdex::Error&amp; error);</div>
-<div class="line"><a id="l01043" name="l01043"></a><span class="lineno"> 1043</span> </div>
-<div class="line"><a id="l01044" name="l01044"></a><span class="lineno"> 1044</span><span class="comment">/* @brief Assign each body&#39;s geoms to links, one geom per link.</span></div>
-<div class="line"><a id="l01045" name="l01045"></a><span class="lineno"> 1045</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01046" name="l01046"></a><span class="lineno"> 1046</span><span class="comment"> * @details For each body, the first collision geom with a @ref GeomReference::shapeFile goes</span></div>
-<div class="line"><a id="l01047" name="l01047"></a><span class="lineno"> 1047</span><span class="comment"> * on the body&#39;s link, alongside its inertia. Each further one becomes a Hard-jointed child link</span></div>
-<div class="line"><a id="l01048" name="l01048"></a><span class="lineno"> 1048</span><span class="comment"> * `&lt;body&gt;_collision_&lt;k&gt;` with a negligible mass. Render models work the same way: the first visual</span></div>
-<div class="line"><a id="l01049" name="l01049"></a><span class="lineno"> 1049</span><span class="comment"> * geom with a @ref GeomReference::renderModelFile goes on the body&#39;s link, further ones on</span></div>
-<div class="line"><a id="l01050" name="l01050"></a><span class="lineno"> 1050</span><span class="comment"> * shapeless children `&lt;body&gt;_visual_&lt;k&gt;`. A body without an `&lt;inertial&gt;` takes its mass from its</span></div>
-<div class="line"><a id="l01051" name="l01051"></a><span class="lineno"> 1051</span><span class="comment"> * geoms&#39; `mass` / `density`.</span></div>
-<div class="line"><a id="l01052" name="l01052"></a><span class="lineno"> 1052</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01053" name="l01053"></a><span class="lineno"> 1053</span><span class="comment"> * @param[in,out] botPrefab Prefab from the @ref MjcfImportInfo overload of</span></div>
-<div class="line"><a id="l01054" name="l01054"></a><span class="lineno"> 1054</span><span class="comment"> * @ref LoadBotPrefabFromMjcfFile.</span></div>
-<div class="line"><a id="l01055" name="l01055"></a><span class="lineno"> 1055</span><span class="comment"> * @param[in] info The matching import info.</span></div>
-<div class="line"><a id="l01056" name="l01056"></a><span class="lineno"> 1056</span><span class="comment"> * @param[in,out] error Error status. Check @ref Error::IsOK for success.</span></div>
-<div class="line"><a id="l01057" name="l01057"></a><span class="lineno"> 1057</span><span class="comment"> */</span></div>
-<div class="line"><a id="l01058" name="l01058"></a><span class="lineno"> 1058</span>MOCHI_API <span class="keywordtype">void</span></div>
-<div class="line"><a id="l01059" name="l01059"></a><span class="lineno"><a class="line" href="namespacesuperdex_1_1robotics.html#a160f89aa17a583852672586dd1902c73"> 1059</a></span><a class="code hl_function" href="namespacesuperdex_1_1robotics.html#a160f89aa17a583852672586dd1902c73">ExpandMjcfGeomLinks</a>(<a class="code hl_struct" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a>&amp; botPrefab, <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html">MjcfImportInfo</a> <span class="keyword">const</span>&amp; info, superdex::Error&amp; error);</div>
-<div class="line"><a id="l01060" name="l01060"></a><span class="lineno"> 1060</span> </div>
-<div class="line"><a id="l01061" name="l01061"></a><span class="lineno"> 1061</span><span class="comment">/* @brief Add contact overrides so self-contact matches MuJoCo&#39;s rules.</span></div>
-<div class="line"><a id="l01062" name="l01062"></a><span class="lineno"> 1062</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01063" name="l01063"></a><span class="lineno"> 1063</span><span class="comment"> * @details MuJoCo lets two bodies collide unless one is the other&#39;s parent, their geoms&#39;</span></div>
-<div class="line"><a id="l01064" name="l01064"></a><span class="lineno"> 1064</span><span class="comment"> * `contype` / `conaffinity` bitmasks never match, or they are listed in `&lt;exclude&gt;`; `&lt;pair&gt;`</span></div>
-<div class="line"><a id="l01065" name="l01065"></a><span class="lineno"> 1065</span><span class="comment"> * forces contact. Mochi&#39;s default filtering differs (see @ref IsContactImplicitlyDisabled). This</span></div>
-<div class="line"><a id="l01066" name="l01066"></a><span class="lineno"> 1066</span><span class="comment"> * adds a @ref BotContactOverride for every pair of shape-bearing links where the two disagree.</span></div>
-<div class="line"><a id="l01067" name="l01067"></a><span class="lineno"> 1067</span><span class="comment"> * Call it after the prefab&#39;s shapes are final.</span></div>
-<div class="line"><a id="l01068" name="l01068"></a><span class="lineno"> 1068</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01069" name="l01069"></a><span class="lineno"> 1069</span><span class="comment"> * @param[in,out] botPrefab Prefab with its final shapes.</span></div>
-<div class="line"><a id="l01070" name="l01070"></a><span class="lineno"> 1070</span><span class="comment"> * @param[in] info The matching import info.</span></div>
-<div class="line"><a id="l01071" name="l01071"></a><span class="lineno"> 1071</span><span class="comment"> */</span></div>
-<div class="line"><a id="l01072" name="l01072"></a><span class="lineno"><a class="line" href="namespacesuperdex_1_1robotics.html#a2666f27d5c97b822adbad206b3551839"> 1072</a></span>MOCHI_API <span class="keywordtype">void</span> <a class="code hl_function" href="namespacesuperdex_1_1robotics.html#a2666f27d5c97b822adbad206b3551839">ApplyMjcfContactFilter</a>(<a class="code hl_struct" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a>&amp; botPrefab, <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html">MjcfImportInfo</a> <span class="keyword">const</span>&amp; info);</div>
-<div class="line"><a id="l01073" name="l01073"></a><span class="lineno"> 1073</span> </div>
-<div class="line"><a id="l01074" name="l01074"></a><span class="lineno"> 1074</span><span class="comment">// ---------------------------------------------------------------------------</span></div>
-<div class="line"><a id="l01075" name="l01075"></a><span class="lineno"> 1075</span><span class="comment">// Hashing</span></div>
-<div class="line"><a id="l01076" name="l01076"></a><span class="lineno"> 1076</span><span class="comment">// ---------------------------------------------------------------------------</span></div>
-<div class="line"><a id="l01077" name="l01077"></a><span class="lineno"> 1077</span><span class="comment"></span> </div>
-<div class="line"><a id="l01078" name="l01078"></a><span class="lineno"> 1078</span><span class="comment">/**</span></div>
-<div class="line"><a id="l01079" name="l01079"></a><span class="lineno"> 1079</span><span class="comment"> * @brief Compute a composite xxHash (XXH3, 64-bit) of a `.superdex_bot` or</span></div>
-<div class="line"><a id="l01080" name="l01080"></a><span class="lineno"> 1080</span><span class="comment"> * `.superdex_bot_archive` file&#39;s effective content and all referenced model assets.</span></div>
-<div class="line"><a id="l01081" name="l01081"></a><span class="lineno"> 1081</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01082" name="l01082"></a><span class="lineno"> 1082</span><span class="comment"> * Hashes two layers of data into a single streaming hash:</span></div>
-<div class="line"><a id="l01083" name="l01083"></a><span class="lineno"> 1083</span><span class="comment"> * 1. Serialized JSON of the resolved @ref BotPrefab (for mod bots, this is the fully</span></div>
-<div class="line"><a id="l01084" name="l01084"></a><span class="lineno"> 1084</span><span class="comment"> *    flattened result after @ref BuildBot — see implementation comment for trade-offs).</span></div>
-<div class="line"><a id="l01085" name="l01085"></a><span class="lineno"> 1085</span><span class="comment"> * 2. Each link&#39;s @c renderModelFile (`.glb`) and @c shapeFile (`.mochi.h5`) files, if present.</span></div>
-<div class="line"><a id="l01086" name="l01086"></a><span class="lineno"> 1086</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01087" name="l01087"></a><span class="lineno"> 1087</span><span class="comment"> * Internally calls @ref LoadBotPrefabFromFile to resolve the bot parameters, so the file must</span></div>
-<div class="line"><a id="l01088" name="l01088"></a><span class="lineno"> 1088</span><span class="comment"> * contain valid @ref BotPrefab or @ref ModBotPrefab JSON.</span></div>
-<div class="line"><a id="l01089" name="l01089"></a><span class="lineno"> 1089</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01090" name="l01090"></a><span class="lineno"> 1090</span><span class="comment"> * @param[in] path Absolute or relative path to the `.superdex_bot` file.</span></div>
-<div class="line"><a id="l01091" name="l01091"></a><span class="lineno"> 1091</span><span class="comment"> * @param[in,out] error Error status. Check @ref Error::IsOK for success.</span></div>
-<div class="line"><a id="l01092" name="l01092"></a><span class="lineno"> 1092</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01093" name="l01093"></a><span class="lineno"> 1093</span><span class="comment"> * @return 16-character lowercase hex string.</span></div>
-<div class="line"><a id="l01094" name="l01094"></a><span class="lineno"> 1094</span><span class="comment"> */</span></div>
-<div class="line"><a id="l01095" name="l01095"></a><span class="lineno"><a class="line" href="namespacesuperdex_1_1robotics.html#a400e2e7c622d2b7759e3000fab5cb51b"> 1095</a></span>[[nodiscard]] MOCHI_API DynamicString <a class="code hl_function" href="namespacesuperdex_1_1robotics.html#a400e2e7c622d2b7759e3000fab5cb51b">HashBotFile</a>(std::string_view path, superdex::Error&amp; error);</div>
-<div class="line"><a id="l01096" name="l01096"></a><span class="lineno"> 1096</span><span class="comment"></span> </div>
-<div class="line"><a id="l01097" name="l01097"></a><span class="lineno"> 1097</span><span class="comment">/**</span></div>
-<div class="line"><a id="l01098" name="l01098"></a><span class="lineno"> 1098</span><span class="comment"> * @brief Compute an xxHash (XXH3, 64-bit) of a single file&#39;s raw contents.</span></div>
-<div class="line"><a id="l01099" name="l01099"></a><span class="lineno"> 1099</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01100" name="l01100"></a><span class="lineno"> 1100</span><span class="comment"> * Reads the entire file into memory and hashes it as a single block. Do not</span></div>
-<div class="line"><a id="l01101" name="l01101"></a><span class="lineno"> 1101</span><span class="comment"> * use this for hashing .superdex_bot files; use @ref HashBotFile instead which</span></div>
-<div class="line"><a id="l01102" name="l01102"></a><span class="lineno"> 1102</span><span class="comment"> * recursively hashes all referenced model assets.</span></div>
-<div class="line"><a id="l01103" name="l01103"></a><span class="lineno"> 1103</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01104" name="l01104"></a><span class="lineno"> 1104</span><span class="comment"> * @param[in] path Absolute or relative path to the file.</span></div>
-<div class="line"><a id="l01105" name="l01105"></a><span class="lineno"> 1105</span><span class="comment"> * @param[in,out] error Error status. Check @ref Error::IsOK for success.</span></div>
-<div class="line"><a id="l01106" name="l01106"></a><span class="lineno"> 1106</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01107" name="l01107"></a><span class="lineno"> 1107</span><span class="comment"> * @return 16-character lowercase hex string.</span></div>
-<div class="line"><a id="l01108" name="l01108"></a><span class="lineno"> 1108</span><span class="comment"> */</span></div>
-<div class="line"><a id="l01109" name="l01109"></a><span class="lineno"> 1109</span>[[nodiscard]] MOCHI_API DynamicString</div>
-<div class="line"><a id="l01110" name="l01110"></a><span class="lineno"><a class="line" href="namespacesuperdex_1_1robotics.html#a1e0c2089546a0540bbf66940524c6cbc"> 1110</a></span><a class="code hl_function" href="namespacesuperdex_1_1robotics.html#a1e0c2089546a0540bbf66940524c6cbc">HashGenericFile</a>(std::string_view path, superdex::Error&amp; error);</div>
-<div class="line"><a id="l01111" name="l01111"></a><span class="lineno"> 1111</span> </div>
-<div class="line"><a id="l01112" name="l01112"></a><span class="lineno"> 1112</span><span class="comment">// ---------------------------------------------------------------------------</span></div>
-<div class="line"><a id="l01113" name="l01113"></a><span class="lineno"> 1113</span><span class="comment">// Generic SR Structs</span></div>
-<div class="line"><a id="l01114" name="l01114"></a><span class="lineno"> 1114</span><span class="comment">// ---------------------------------------------------------------------------</span></div>
-<div class="line"><a id="l01115" name="l01115"></a><span class="lineno"> 1115</span> </div>
-<div class="line"><a id="l01116" name="l01116"></a><span class="lineno"> 1116</span><span class="preprocessor">#if MOCHI_USE_REFLECTION</span></div>
-<div class="line"><a id="l01117" name="l01117"></a><span class="lineno"> 1117</span><span class="comment"></span> </div>
-<div class="line"><a id="l01118" name="l01118"></a><span class="lineno"> 1118</span><span class="comment">/**</span></div>
-<div class="line"><a id="l01119" name="l01119"></a><span class="lineno"> 1119</span><span class="comment"> * @brief Load an SReflect-annotated struct from a JSON file.</span></div>
-<div class="line"><a id="l01120" name="l01120"></a><span class="lineno"> 1120</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01121" name="l01121"></a><span class="lineno"> 1121</span><span class="comment"> * By default (strict mode), any issue reported by the deserializer —</span></div>
-<div class="line"><a id="l01122" name="l01122"></a><span class="lineno"> 1122</span><span class="comment"> * unrecognized keys, missing keys — is treated as an error. Pass</span></div>
-<div class="line"><a id="l01123" name="l01123"></a><span class="lineno"> 1123</span><span class="comment"> * @p allowPartial = true to permit partial loads where missing fields</span></div>
-<div class="line"><a id="l01124" name="l01124"></a><span class="lineno"> 1124</span><span class="comment"> * retain their C++ default values.</span></div>
-<div class="line"><a id="l01125" name="l01125"></a><span class="lineno"> 1125</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01126" name="l01126"></a><span class="lineno"> 1126</span><span class="comment"> * @tparam T The struct type (must have MOCHI_STRUCT_BEGIN/END macros).</span></div>
-<div class="line"><a id="l01127" name="l01127"></a><span class="lineno"> 1127</span><span class="comment"> * @param[in] path Path to the JSON file.</span></div>
-<div class="line"><a id="l01128" name="l01128"></a><span class="lineno"> 1128</span><span class="comment"> * @param[in,out] error Error status.</span></div>
-<div class="line"><a id="l01129" name="l01129"></a><span class="lineno"> 1129</span><span class="comment"> * @param[in] allowPartial If true, permit partial loads (missing fields keep defaults).</span></div>
-<div class="line"><a id="l01130" name="l01130"></a><span class="lineno"> 1130</span><span class="comment"> * @return Loaded struct, or default-constructed on failure.</span></div>
-<div class="line"><a id="l01131" name="l01131"></a><span class="lineno"> 1131</span><span class="comment"> */</span></div>
-<div class="line"><a id="l01132" name="l01132"></a><span class="lineno"> 1132</span><span class="keyword">template</span> &lt;<span class="keyword">typename</span> T&gt;</div>
-<div class="line"><a id="l01133" name="l01133"></a><span class="lineno"> 1133</span>T LoadParamsFromFile(std::string_view path, superdex::Error&amp; error, <span class="keywordtype">bool</span> allowPartial = <span class="keyword">false</span>) {</div>
-<div class="line"><a id="l01134" name="l01134"></a><span class="lineno"> 1134</span>  MOCHI_ERROR_RETURN(error, {});</div>
-<div class="line"><a id="l01135" name="l01135"></a><span class="lineno"> 1135</span>  T params;</div>
-<div class="line"><a id="l01136" name="l01136"></a><span class="lineno"> 1136</span>  SReflect::IssueList issues;</div>
-<div class="line"><a id="l01137" name="l01137"></a><span class="lineno"> 1137</span>  std::string pathStr(path);</div>
-<div class="line"><a id="l01138" name="l01138"></a><span class="lineno"> 1138</span>  <span class="keywordtype">bool</span> <span class="keyword">const</span> success = SReflect::LoadFromJsonFile(</div>
-<div class="line"><a id="l01139" name="l01139"></a><span class="lineno"> 1139</span>      params, pathStr.c_str(), SReflect::DeserializeFlags::Default, &amp;issues);</div>
-<div class="line"><a id="l01140" name="l01140"></a><span class="lineno"> 1140</span>  <span class="keywordflow">if</span> (!issues.empty()) {</div>
-<div class="line"><a id="l01141" name="l01141"></a><span class="lineno"> 1141</span>    superdex::LogDeserializationWarnings(</div>
-<div class="line"><a id="l01142" name="l01142"></a><span class="lineno"> 1142</span>        superdex::Format(</div>
-<div class="line"><a id="l01143" name="l01143"></a><span class="lineno"> 1143</span>            <span class="stringliteral">&quot;Issues detected while loading parameters from JSON file &#39;%s&#39;:&quot;</span>, pathStr.c_str()),</div>
-<div class="line"><a id="l01144" name="l01144"></a><span class="lineno"> 1144</span>        issues);</div>
-<div class="line"><a id="l01145" name="l01145"></a><span class="lineno"> 1145</span>  }</div>
-<div class="line"><a id="l01146" name="l01146"></a><span class="lineno"> 1146</span>  MOCHI_ERROR_IF(!success, error, <span class="stringliteral">&quot;Failed to load params from file&quot;</span>);</div>
-<div class="line"><a id="l01147" name="l01147"></a><span class="lineno"> 1147</span>  MOCHI_ERROR_RETURN(error, {});</div>
-<div class="line"><a id="l01148" name="l01148"></a><span class="lineno"> 1148</span>  <span class="keywordflow">if</span> (!allowPartial) {</div>
-<div class="line"><a id="l01149" name="l01149"></a><span class="lineno"> 1149</span>    MOCHI_ERROR_IF(</div>
-<div class="line"><a id="l01150" name="l01150"></a><span class="lineno"> 1150</span>        !issues.empty(), error, <span class="stringliteral">&quot;Params file has issues (unrecognized or missing fields)&quot;</span>);</div>
-<div class="line"><a id="l01151" name="l01151"></a><span class="lineno"> 1151</span>    MOCHI_ERROR_RETURN(error, {});</div>
-<div class="line"><a id="l01152" name="l01152"></a><span class="lineno"> 1152</span>  }</div>
-<div class="line"><a id="l01153" name="l01153"></a><span class="lineno"> 1153</span>  <span class="keywordflow">return</span> params;</div>
-<div class="line"><a id="l01154" name="l01154"></a><span class="lineno"> 1154</span>}</div>
-<div class="line"><a id="l01155" name="l01155"></a><span class="lineno"> 1155</span><span class="comment"></span> </div>
-<div class="line"><a id="l01156" name="l01156"></a><span class="lineno"> 1156</span><span class="comment">/**</span></div>
-<div class="line"><a id="l01157" name="l01157"></a><span class="lineno"> 1157</span><span class="comment"> * @brief True if @p value looks like inline JSON -- its first non-whitespace character is &#39;{&#39; or</span></div>
-<div class="line"><a id="l01158" name="l01158"></a><span class="lineno"> 1158</span><span class="comment"> * &#39;[&#39; -- rather than a path to a JSON file. Empty / all-whitespace returns false.</span></div>
-<div class="line"><a id="l01159" name="l01159"></a><span class="lineno"> 1159</span><span class="comment"> */</span></div>
-<div class="line"><a id="l01160" name="l01160"></a><span class="lineno"> 1160</span>[[nodiscard]] MOCHI_API <span class="keywordtype">bool</span> IsInlineJson(std::string_view value);</div>
-<div class="line"><a id="l01161" name="l01161"></a><span class="lineno"> 1161</span><span class="comment"></span> </div>
-<div class="line"><a id="l01162" name="l01162"></a><span class="lineno"> 1162</span><span class="comment">/**</span></div>
-<div class="line"><a id="l01163" name="l01163"></a><span class="lineno"> 1163</span><span class="comment"> * @brief Load an SReflect-annotated struct from a value that is EITHER a path to a JSON file OR an</span></div>
-<div class="line"><a id="l01164" name="l01164"></a><span class="lineno"> 1164</span><span class="comment"> * inline JSON string. Inline JSON is detected via @ref IsInlineJson; any other non-empty value is</span></div>
-<div class="line"><a id="l01165" name="l01165"></a><span class="lineno"> 1165</span><span class="comment"> * treated as a file path (a .json/.superdex_* file). An empty value yields a default-constructed</span></div>
-<div class="line"><a id="l01166" name="l01166"></a><span class="lineno"> 1166</span><span class="comment"> * struct. Same strict / @p allowPartial semantics as @ref LoadParamsFromFile.</span></div>
-<div class="line"><a id="l01167" name="l01167"></a><span class="lineno"> 1167</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01168" name="l01168"></a><span class="lineno"> 1168</span><span class="comment"> * Sensors, controllers, and (future) actuators use this so a scene/bot entry&#39;s params or initArgs</span></div>
-<div class="line"><a id="l01169" name="l01169"></a><span class="lineno"> 1169</span><span class="comment"> * may be given either as a path or inline JSON. When @p outBaseDir is non-null it receives the</span></div>
-<div class="line"><a id="l01170" name="l01170"></a><span class="lineno"> 1170</span><span class="comment"> * directory against which relative paths the struct itself references (e.g. a model/weights file)</span></div>
-<div class="line"><a id="l01171" name="l01171"></a><span class="lineno"> 1171</span><span class="comment"> * should be resolved: the params file&#39;s parent directory in the path case, or empty in the inline</span></div>
-<div class="line"><a id="l01172" name="l01172"></a><span class="lineno"> 1172</span><span class="comment"> * case (inline JSON has no base directory, so any paths it references must be absolute).</span></div>
-<div class="line"><a id="l01173" name="l01173"></a><span class="lineno"> 1173</span><span class="comment"> *</span></div>
-<div class="line"><a id="l01174" name="l01174"></a><span class="lineno"> 1174</span><span class="comment"> * @tparam T The struct type (must have MOCHI_STRUCT_BEGIN/END macros).</span></div>
-<div class="line"><a id="l01175" name="l01175"></a><span class="lineno"> 1175</span><span class="comment"> * @param[in] pathOrJson A file path, an inline JSON string, or empty.</span></div>
-<div class="line"><a id="l01176" name="l01176"></a><span class="lineno"> 1176</span><span class="comment"> * @param[in,out] error Error status.</span></div>
-<div class="line"><a id="l01177" name="l01177"></a><span class="lineno"> 1177</span><span class="comment"> * @param[in] allowPartial If true, permit partial loads (missing fields keep defaults).</span></div>
-<div class="line"><a id="l01178" name="l01178"></a><span class="lineno"> 1178</span><span class="comment"> * @param[out] outBaseDir Optional base directory for resolving relative sub-paths (see above).</span></div>
-<div class="line"><a id="l01179" name="l01179"></a><span class="lineno"> 1179</span><span class="comment"> * @return Loaded struct, or default-constructed on failure / empty input.</span></div>
-<div class="line"><a id="l01180" name="l01180"></a><span class="lineno"> 1180</span><span class="comment"> */</span></div>
-<div class="line"><a id="l01181" name="l01181"></a><span class="lineno"> 1181</span><span class="keyword">template</span> &lt;<span class="keyword">typename</span> T&gt;</div>
-<div class="line"><a id="l01182" name="l01182"></a><span class="lineno"> 1182</span>T LoadParamsFromPathOrJson(</div>
-<div class="line"><a id="l01183" name="l01183"></a><span class="lineno"> 1183</span>    std::string_view pathOrJson,</div>
-<div class="line"><a id="l01184" name="l01184"></a><span class="lineno"> 1184</span>    superdex::Error&amp; error,</div>
-<div class="line"><a id="l01185" name="l01185"></a><span class="lineno"> 1185</span>    <span class="keywordtype">bool</span> allowPartial = <span class="keyword">false</span>,</div>
-<div class="line"><a id="l01186" name="l01186"></a><span class="lineno"> 1186</span>    std::string* outBaseDir = <span class="keyword">nullptr</span>) {</div>
-<div class="line"><a id="l01187" name="l01187"></a><span class="lineno"> 1187</span>  MOCHI_ERROR_RETURN(error, {});</div>
-<div class="line"><a id="l01188" name="l01188"></a><span class="lineno"> 1188</span>  <span class="keywordflow">if</span> (outBaseDir != <span class="keyword">nullptr</span>) {</div>
-<div class="line"><a id="l01189" name="l01189"></a><span class="lineno"> 1189</span>    outBaseDir-&gt;clear();</div>
-<div class="line"><a id="l01190" name="l01190"></a><span class="lineno"> 1190</span>  }</div>
-<div class="line"><a id="l01191" name="l01191"></a><span class="lineno"> 1191</span>  T params;</div>
-<div class="line"><a id="l01192" name="l01192"></a><span class="lineno"> 1192</span>  <span class="keywordflow">if</span> (pathOrJson.empty()) {</div>
-<div class="line"><a id="l01193" name="l01193"></a><span class="lineno"> 1193</span>    <span class="keywordflow">return</span> params;</div>
-<div class="line"><a id="l01194" name="l01194"></a><span class="lineno"> 1194</span>  }</div>
-<div class="line"><a id="l01195" name="l01195"></a><span class="lineno"> 1195</span>  SReflect::IssueList issues;</div>
-<div class="line"><a id="l01196" name="l01196"></a><span class="lineno"> 1196</span>  <span class="keywordflow">if</span> (IsInlineJson(pathOrJson)) {</div>
-<div class="line"><a id="l01197" name="l01197"></a><span class="lineno"> 1197</span>    <span class="comment">// A malformed JSON string is reported as an issue (caught by the strict check below unless</span></div>
-<div class="line"><a id="l01198" name="l01198"></a><span class="lineno"> 1198</span>    <span class="comment">// allowPartial).</span></div>
-<div class="line"><a id="l01199" name="l01199"></a><span class="lineno"> 1199</span>    SReflect::FromJsonString(</div>
-<div class="line"><a id="l01200" name="l01200"></a><span class="lineno"> 1200</span>        params, std::string(pathOrJson), SReflect::DeserializeFlags::Default, &amp;issues);</div>
-<div class="line"><a id="l01201" name="l01201"></a><span class="lineno"> 1201</span>    <span class="keywordflow">if</span> (!issues.empty()) {</div>
-<div class="line"><a id="l01202" name="l01202"></a><span class="lineno"> 1202</span>      superdex::LogDeserializationWarnings(</div>
-<div class="line"><a id="l01203" name="l01203"></a><span class="lineno"> 1203</span>          <span class="stringliteral">&quot;Issues detected while loading parameters from JSON:&quot;</span>, issues);</div>
-<div class="line"><a id="l01204" name="l01204"></a><span class="lineno"> 1204</span>    }</div>
-<div class="line"><a id="l01205" name="l01205"></a><span class="lineno"> 1205</span>  } <span class="keywordflow">else</span> {</div>
-<div class="line"><a id="l01206" name="l01206"></a><span class="lineno"> 1206</span>    std::string <span class="keyword">const</span> pathStr(pathOrJson);</div>
-<div class="line"><a id="l01207" name="l01207"></a><span class="lineno"> 1207</span>    <span class="keywordtype">bool</span> <span class="keyword">const</span> success = SReflect::LoadFromJsonFile(</div>
-<div class="line"><a id="l01208" name="l01208"></a><span class="lineno"> 1208</span>        params, pathStr.c_str(), SReflect::DeserializeFlags::Default, &amp;issues);</div>
-<div class="line"><a id="l01209" name="l01209"></a><span class="lineno"> 1209</span>    MOCHI_ERROR_IF(!success, error, <span class="stringliteral">&quot;Failed to load params from file&quot;</span>);</div>
-<div class="line"><a id="l01210" name="l01210"></a><span class="lineno"> 1210</span>    <span class="keywordflow">if</span> (success &amp;&amp; outBaseDir != <span class="keyword">nullptr</span>) {</div>
-<div class="line"><a id="l01211" name="l01211"></a><span class="lineno"> 1211</span>      *outBaseDir = std::filesystem::path(pathStr).parent_path().string();</div>
-<div class="line"><a id="l01212" name="l01212"></a><span class="lineno"> 1212</span>    }</div>
-<div class="line"><a id="l01213" name="l01213"></a><span class="lineno"> 1213</span>    <span class="keywordflow">if</span> (!issues.empty()) {</div>
-<div class="line"><a id="l01214" name="l01214"></a><span class="lineno"> 1214</span>      superdex::LogDeserializationWarnings(</div>
-<div class="line"><a id="l01215" name="l01215"></a><span class="lineno"> 1215</span>          superdex::Format(</div>
-<div class="line"><a id="l01216" name="l01216"></a><span class="lineno"> 1216</span>              <span class="stringliteral">&quot;Issues detected while loading parameters from JSON file &#39;%s&#39;:&quot;</span>, pathStr.c_str()),</div>
-<div class="line"><a id="l01217" name="l01217"></a><span class="lineno"> 1217</span>          issues);</div>
-<div class="line"><a id="l01218" name="l01218"></a><span class="lineno"> 1218</span>    }</div>
-<div class="line"><a id="l01219" name="l01219"></a><span class="lineno"> 1219</span>  }</div>
-<div class="line"><a id="l01220" name="l01220"></a><span class="lineno"> 1220</span>  MOCHI_ERROR_RETURN(error, {});</div>
-<div class="line"><a id="l01221" name="l01221"></a><span class="lineno"> 1221</span>  <span class="keywordflow">if</span> (!allowPartial) {</div>
-<div class="line"><a id="l01222" name="l01222"></a><span class="lineno"> 1222</span>    MOCHI_ERROR_IF(!issues.empty(), error, <span class="stringliteral">&quot;Params have issues (unrecognized or missing fields)&quot;</span>);</div>
-<div class="line"><a id="l01223" name="l01223"></a><span class="lineno"> 1223</span>    MOCHI_ERROR_RETURN(error, {});</div>
-<div class="line"><a id="l01224" name="l01224"></a><span class="lineno"> 1224</span>  }</div>
-<div class="line"><a id="l01225" name="l01225"></a><span class="lineno"> 1225</span>  <span class="keywordflow">return</span> params;</div>
-<div class="line"><a id="l01226" name="l01226"></a><span class="lineno"> 1226</span>}</div>
-<div class="line"><a id="l01227" name="l01227"></a><span class="lineno"> 1227</span><span class="comment"></span> </div>
-<div class="line"><a id="l01228" name="l01228"></a><span class="lineno"> 1228</span><span class="comment">/**</span></div>
-<div class="line"><a id="l01229" name="l01229"></a><span class="lineno"> 1229</span><span class="comment"> * @brief Save an SReflect-annotated struct to a JSON file.</span></div>
-<div class="line"><a id="l01230" name="l01230"></a><span class="lineno"> 1230</span><span class="comment"> * @tparam T The struct type (must have MOCHI_STRUCT_BEGIN/END macros).</span></div>
-<div class="line"><a id="l01231" name="l01231"></a><span class="lineno"> 1231</span><span class="comment"> * @param[in] params The struct to serialize.</span></div>
-<div class="line"><a id="l01232" name="l01232"></a><span class="lineno"> 1232</span><span class="comment"> * @param[in] path Destination file path.</span></div>
-<div class="line"><a id="l01233" name="l01233"></a><span class="lineno"> 1233</span><span class="comment"> * @param[in,out] error Error status.</span></div>
-<div class="line"><a id="l01234" name="l01234"></a><span class="lineno"> 1234</span><span class="comment"> */</span></div>
-<div class="line"><a id="l01235" name="l01235"></a><span class="lineno"> 1235</span><span class="keyword">template</span> &lt;<span class="keyword">typename</span> T&gt;</div>
-<div class="line"><a id="l01236" name="l01236"></a><span class="lineno"> 1236</span><span class="keywordtype">void</span> SaveParamsToFile(T <span class="keyword">const</span>&amp; params, std::string_view path, superdex::Error&amp; error) {</div>
-<div class="line"><a id="l01237" name="l01237"></a><span class="lineno"> 1237</span>  MOCHI_ERROR_RETURN(error);</div>
-<div class="line"><a id="l01238" name="l01238"></a><span class="lineno"> 1238</span>  std::string pathStr(path);</div>
-<div class="line"><a id="l01239" name="l01239"></a><span class="lineno"> 1239</span>  <span class="keywordtype">bool</span> <span class="keyword">const</span> success = SReflect::SaveToJsonFile(params, pathStr.c_str());</div>
-<div class="line"><a id="l01240" name="l01240"></a><span class="lineno"> 1240</span>  MOCHI_ERROR_IF(!success, error, <span class="stringliteral">&quot;Failed to save params to file&quot;</span>);</div>
-<div class="line"><a id="l01241" name="l01241"></a><span class="lineno"> 1241</span>}</div>
-<div class="line"><a id="l01242" name="l01242"></a><span class="lineno"> 1242</span> </div>
-<div class="line"><a id="l01243" name="l01243"></a><span class="lineno"> 1243</span><span class="preprocessor">#endif </span><span class="comment">// MOCHI_USE_REFLECTION</span></div>
-<div class="line"><a id="l01244" name="l01244"></a><span class="lineno"> 1244</span> </div>
-<div class="line"><a id="l01245" name="l01245"></a><span class="lineno"> 1245</span>} <span class="comment">// namespace superdex::robotics</span></div>
+<div class="line"><a id="l01000" name="l01000"></a><span class="lineno"> 1000</span> </div>
+<div class="line"><a id="l01001" name="l01001"></a><span class="lineno"> 1001</span><span class="comment">/* @brief Load bot parameters from an MJCF (MuJoCo XML) file.</span></div>
+<div class="line"><a id="l01002" name="l01002"></a><span class="lineno"> 1002</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01003" name="l01003"></a><span class="lineno"> 1003</span><span class="comment"> * @details Bodies become links and joints, `&lt;inertial&gt;` becomes explicit link inertia, and mesh</span></div>
+<div class="line"><a id="l01004" name="l01004"></a><span class="lineno"> 1004</span><span class="comment"> * geoms are assigned as link shapes and render models. A body with several collision or visual</span></div>
+<div class="line"><a id="l01005" name="l01005"></a><span class="lineno"> 1005</span><span class="comment"> * geoms gets one Hard-jointed child link per extra geom (see @ref ExpandMjcfGeomLinks). Primitive</span></div>
+<div class="line"><a id="l01006" name="l01006"></a><span class="lineno"> 1006</span><span class="comment"> * geoms (boxes, capsules, ...) are not assigned; use the @ref MjcfImportInfo overload to get them.</span></div>
+<div class="line"><a id="l01007" name="l01007"></a><span class="lineno"> 1007</span><span class="comment"> * MJCF content without a SuperDex equivalent (tendons, sites, sensors, actuator gains, ...) is</span></div>
+<div class="line"><a id="l01008" name="l01008"></a><span class="lineno"> 1008</span><span class="comment"> * skipped with a logged warning.</span></div>
+<div class="line"><a id="l01009" name="l01009"></a><span class="lineno"> 1009</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01010" name="l01010"></a><span class="lineno"> 1010</span><span class="comment"> * @param[in] path Path to the MJCF file.</span></div>
+<div class="line"><a id="l01011" name="l01011"></a><span class="lineno"> 1011</span><span class="comment"> * @param[in,out] error Error status. Check @ref Error::IsOK for success.</span></div>
+<div class="line"><a id="l01012" name="l01012"></a><span class="lineno"> 1012</span><span class="comment"> * @return The loaded @ref BotPrefab.</span></div>
+<div class="line"><a id="l01013" name="l01013"></a><span class="lineno"> 1013</span><span class="comment"> */</span></div>
+<div class="line"><a id="l01014" name="l01014"></a><span class="lineno"> 1014</span>[[nodiscard]] MOCHI_API <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a></div>
+<div class="line"><a id="l01015" name="l01015"></a><span class="lineno"><a class="line" href="namespacesuperdex_1_1robotics.html#ab834bd6ba98f636e904ad83800b641a3"> 1015</a></span><a class="code hl_function" href="namespacesuperdex_1_1robotics.html#ab834bd6ba98f636e904ad83800b641a3">LoadBotPrefabFromMjcfFile</a>(std::string_view path, superdex::Error&amp; error);</div>
+<div class="line"><a id="l01016" name="l01016"></a><span class="lineno"> 1016</span> </div>
+<div class="line"><a id="l01017" name="l01017"></a><span class="lineno"> 1017</span><span class="comment">/* @brief Load bot parameters from an MJCF file without assigning any geoms.</span></div>
+<div class="line"><a id="l01018" name="l01018"></a><span class="lineno"> 1018</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01019" name="l01019"></a><span class="lineno"> 1019</span><span class="comment"> * @details Produces one link per body (plus massless links for bodies with several joints), with</span></div>
+<div class="line"><a id="l01020" name="l01020"></a><span class="lineno"> 1020</span><span class="comment"> * inertia, joints, keyframe pose, and `&lt;equality connect&gt;` cycles, but no shapes, render models,</span></div>
+<div class="line"><a id="l01021" name="l01021"></a><span class="lineno"> 1021</span><span class="comment"> * or contact overrides. @p info receives every body&#39;s geoms and the contact rules, so the caller</span></div>
+<div class="line"><a id="l01022" name="l01022"></a><span class="lineno"> 1022</span><span class="comment"> * can convert geometry and then call @ref ExpandMjcfGeomLinks or assign merged shapes itself,</span></div>
+<div class="line"><a id="l01023" name="l01023"></a><span class="lineno"> 1023</span><span class="comment"> * followed by @ref ApplyMjcfContactFilter.</span></div>
+<div class="line"><a id="l01024" name="l01024"></a><span class="lineno"> 1024</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01025" name="l01025"></a><span class="lineno"> 1025</span><span class="comment"> * @param[in] path Path to the MJCF file.</span></div>
+<div class="line"><a id="l01026" name="l01026"></a><span class="lineno"> 1026</span><span class="comment"> * @param[out] info Receives the geoms, contact rules, and warnings.</span></div>
+<div class="line"><a id="l01027" name="l01027"></a><span class="lineno"> 1027</span><span class="comment"> * @param[in,out] error Error status. Check @ref Error::IsOK for success.</span></div>
+<div class="line"><a id="l01028" name="l01028"></a><span class="lineno"> 1028</span><span class="comment"> * @return The loaded @ref BotPrefab.</span></div>
+<div class="line"><a id="l01029" name="l01029"></a><span class="lineno"> 1029</span><span class="comment"> */</span></div>
+<div class="line"><a id="l01030" name="l01030"></a><span class="lineno"> 1030</span>[[nodiscard]] MOCHI_API <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a></div>
+<div class="line"><a id="l01031" name="l01031"></a><span class="lineno"><a class="line" href="namespacesuperdex_1_1robotics.html#ab835a570dd7e46e4bcb5405ba7f82575"> 1031</a></span><a class="code hl_function" href="namespacesuperdex_1_1robotics.html#ab834bd6ba98f636e904ad83800b641a3">LoadBotPrefabFromMjcfFile</a>(std::string_view path, <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html">MjcfImportInfo</a>&amp; info, superdex::Error&amp; error);</div>
+<div class="line"><a id="l01032" name="l01032"></a><span class="lineno"> 1032</span> </div>
+<div class="line"><a id="l01033" name="l01033"></a><span class="lineno"> 1033</span><span class="comment">/* @brief Load bot parameters from an MJCF XML string (no file I/O).</span></div>
+<div class="line"><a id="l01034" name="l01034"></a><span class="lineno"> 1034</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01035" name="l01035"></a><span class="lineno"> 1035</span><span class="comment"> * @details Same as @ref LoadBotPrefabFromMjcfFile, but asset files cannot be resolved, so the</span></div>
+<div class="line"><a id="l01036" name="l01036"></a><span class="lineno"> 1036</span><span class="comment"> * result has no geometry, and an `&lt;include&gt;` element sets @p error.</span></div>
+<div class="line"><a id="l01037" name="l01037"></a><span class="lineno"> 1037</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01038" name="l01038"></a><span class="lineno"> 1038</span><span class="comment"> * @param[in] xmlString The MJCF XML content.</span></div>
+<div class="line"><a id="l01039" name="l01039"></a><span class="lineno"> 1039</span><span class="comment"> * @param[in,out] error Error status. Check @ref Error::IsOK for success.</span></div>
+<div class="line"><a id="l01040" name="l01040"></a><span class="lineno"> 1040</span><span class="comment"> * @return The loaded @ref BotPrefab.</span></div>
+<div class="line"><a id="l01041" name="l01041"></a><span class="lineno"> 1041</span><span class="comment"> */</span></div>
+<div class="line"><a id="l01042" name="l01042"></a><span class="lineno"> 1042</span>[[nodiscard]] MOCHI_API <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a></div>
+<div class="line"><a id="l01043" name="l01043"></a><span class="lineno"><a class="line" href="namespacesuperdex_1_1robotics.html#a9b1d5f567ec230e57417fa005668b6af"> 1043</a></span><a class="code hl_function" href="namespacesuperdex_1_1robotics.html#a9b1d5f567ec230e57417fa005668b6af">LoadBotPrefabFromMjcfString</a>(std::string_view xmlString, superdex::Error&amp; error);</div>
+<div class="line"><a id="l01044" name="l01044"></a><span class="lineno"> 1044</span> </div>
+<div class="line"><a id="l01045" name="l01045"></a><span class="lineno"> 1045</span><span class="comment">/* @brief Assign each body&#39;s geoms to links, one geom per link.</span></div>
+<div class="line"><a id="l01046" name="l01046"></a><span class="lineno"> 1046</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01047" name="l01047"></a><span class="lineno"> 1047</span><span class="comment"> * @details For each body, the first collision geom with a @ref GeomReference::shapeFile goes</span></div>
+<div class="line"><a id="l01048" name="l01048"></a><span class="lineno"> 1048</span><span class="comment"> * on the body&#39;s link, alongside its inertia. Each further one becomes a Hard-jointed child link</span></div>
+<div class="line"><a id="l01049" name="l01049"></a><span class="lineno"> 1049</span><span class="comment"> * `&lt;body&gt;_collision_&lt;k&gt;` with a negligible mass. Render models work the same way: the first visual</span></div>
+<div class="line"><a id="l01050" name="l01050"></a><span class="lineno"> 1050</span><span class="comment"> * geom with a @ref GeomReference::renderModelFile goes on the body&#39;s link, further ones on</span></div>
+<div class="line"><a id="l01051" name="l01051"></a><span class="lineno"> 1051</span><span class="comment"> * shapeless children `&lt;body&gt;_visual_&lt;k&gt;`. A body without an `&lt;inertial&gt;` takes its mass from its</span></div>
+<div class="line"><a id="l01052" name="l01052"></a><span class="lineno"> 1052</span><span class="comment"> * geoms&#39; `mass` / `density`.</span></div>
+<div class="line"><a id="l01053" name="l01053"></a><span class="lineno"> 1053</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01054" name="l01054"></a><span class="lineno"> 1054</span><span class="comment"> * @param[in,out] botPrefab Prefab from the @ref MjcfImportInfo overload of</span></div>
+<div class="line"><a id="l01055" name="l01055"></a><span class="lineno"> 1055</span><span class="comment"> * @ref LoadBotPrefabFromMjcfFile.</span></div>
+<div class="line"><a id="l01056" name="l01056"></a><span class="lineno"> 1056</span><span class="comment"> * @param[in] info The matching import info.</span></div>
+<div class="line"><a id="l01057" name="l01057"></a><span class="lineno"> 1057</span><span class="comment"> * @param[in,out] error Error status. Check @ref Error::IsOK for success.</span></div>
+<div class="line"><a id="l01058" name="l01058"></a><span class="lineno"> 1058</span><span class="comment"> */</span></div>
+<div class="line"><a id="l01059" name="l01059"></a><span class="lineno"> 1059</span>MOCHI_API <span class="keywordtype">void</span></div>
+<div class="line"><a id="l01060" name="l01060"></a><span class="lineno"><a class="line" href="namespacesuperdex_1_1robotics.html#a160f89aa17a583852672586dd1902c73"> 1060</a></span><a class="code hl_function" href="namespacesuperdex_1_1robotics.html#a160f89aa17a583852672586dd1902c73">ExpandMjcfGeomLinks</a>(<a class="code hl_struct" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a>&amp; botPrefab, <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html">MjcfImportInfo</a> <span class="keyword">const</span>&amp; info, superdex::Error&amp; error);</div>
+<div class="line"><a id="l01061" name="l01061"></a><span class="lineno"> 1061</span> </div>
+<div class="line"><a id="l01062" name="l01062"></a><span class="lineno"> 1062</span><span class="comment">/* @brief Add contact overrides so self-contact matches MuJoCo&#39;s rules.</span></div>
+<div class="line"><a id="l01063" name="l01063"></a><span class="lineno"> 1063</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01064" name="l01064"></a><span class="lineno"> 1064</span><span class="comment"> * @details MuJoCo lets two bodies collide unless one is the other&#39;s parent, their geoms&#39;</span></div>
+<div class="line"><a id="l01065" name="l01065"></a><span class="lineno"> 1065</span><span class="comment"> * `contype` / `conaffinity` bitmasks never match, or they are listed in `&lt;exclude&gt;`; `&lt;pair&gt;`</span></div>
+<div class="line"><a id="l01066" name="l01066"></a><span class="lineno"> 1066</span><span class="comment"> * forces contact. Mochi&#39;s default filtering differs (see @ref IsContactImplicitlyDisabled). This</span></div>
+<div class="line"><a id="l01067" name="l01067"></a><span class="lineno"> 1067</span><span class="comment"> * adds a @ref BotContactOverride for every pair of shape-bearing links where the two disagree.</span></div>
+<div class="line"><a id="l01068" name="l01068"></a><span class="lineno"> 1068</span><span class="comment"> * Call it after the prefab&#39;s shapes are final.</span></div>
+<div class="line"><a id="l01069" name="l01069"></a><span class="lineno"> 1069</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01070" name="l01070"></a><span class="lineno"> 1070</span><span class="comment"> * @param[in,out] botPrefab Prefab with its final shapes.</span></div>
+<div class="line"><a id="l01071" name="l01071"></a><span class="lineno"> 1071</span><span class="comment"> * @param[in] info The matching import info.</span></div>
+<div class="line"><a id="l01072" name="l01072"></a><span class="lineno"> 1072</span><span class="comment"> */</span></div>
+<div class="line"><a id="l01073" name="l01073"></a><span class="lineno"><a class="line" href="namespacesuperdex_1_1robotics.html#a2666f27d5c97b822adbad206b3551839"> 1073</a></span>MOCHI_API <span class="keywordtype">void</span> <a class="code hl_function" href="namespacesuperdex_1_1robotics.html#a2666f27d5c97b822adbad206b3551839">ApplyMjcfContactFilter</a>(<a class="code hl_struct" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a>&amp; botPrefab, <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html">MjcfImportInfo</a> <span class="keyword">const</span>&amp; info);</div>
+<div class="line"><a id="l01074" name="l01074"></a><span class="lineno"> 1074</span> </div>
+<div class="line"><a id="l01075" name="l01075"></a><span class="lineno"> 1075</span><span class="comment">// ---------------------------------------------------------------------------</span></div>
+<div class="line"><a id="l01076" name="l01076"></a><span class="lineno"> 1076</span><span class="comment">// Hashing</span></div>
+<div class="line"><a id="l01077" name="l01077"></a><span class="lineno"> 1077</span><span class="comment">// ---------------------------------------------------------------------------</span></div>
+<div class="line"><a id="l01078" name="l01078"></a><span class="lineno"> 1078</span><span class="comment"></span> </div>
+<div class="line"><a id="l01079" name="l01079"></a><span class="lineno"> 1079</span><span class="comment">/**</span></div>
+<div class="line"><a id="l01080" name="l01080"></a><span class="lineno"> 1080</span><span class="comment"> * @brief Compute a composite xxHash (XXH3, 64-bit) of a `.superdex_bot` or</span></div>
+<div class="line"><a id="l01081" name="l01081"></a><span class="lineno"> 1081</span><span class="comment"> * `.superdex_bot_archive` file&#39;s effective content and all referenced model assets.</span></div>
+<div class="line"><a id="l01082" name="l01082"></a><span class="lineno"> 1082</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01083" name="l01083"></a><span class="lineno"> 1083</span><span class="comment"> * Hashes two layers of data into a single streaming hash:</span></div>
+<div class="line"><a id="l01084" name="l01084"></a><span class="lineno"> 1084</span><span class="comment"> * 1. Serialized JSON of the resolved @ref BotPrefab (for mod bots, this is the fully</span></div>
+<div class="line"><a id="l01085" name="l01085"></a><span class="lineno"> 1085</span><span class="comment"> *    flattened result after @ref BuildBot — see implementation comment for trade-offs).</span></div>
+<div class="line"><a id="l01086" name="l01086"></a><span class="lineno"> 1086</span><span class="comment"> * 2. Each link&#39;s @c renderModelFile (`.glb`) and @c shapeFile (`.mochi.h5`) files, if present.</span></div>
+<div class="line"><a id="l01087" name="l01087"></a><span class="lineno"> 1087</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01088" name="l01088"></a><span class="lineno"> 1088</span><span class="comment"> * Internally calls @ref LoadBotPrefabFromFile to resolve the bot parameters, so the file must</span></div>
+<div class="line"><a id="l01089" name="l01089"></a><span class="lineno"> 1089</span><span class="comment"> * contain valid @ref BotPrefab or @ref ModBotPrefab JSON.</span></div>
+<div class="line"><a id="l01090" name="l01090"></a><span class="lineno"> 1090</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01091" name="l01091"></a><span class="lineno"> 1091</span><span class="comment"> * @param[in] path Absolute or relative path to the `.superdex_bot` file.</span></div>
+<div class="line"><a id="l01092" name="l01092"></a><span class="lineno"> 1092</span><span class="comment"> * @param[in,out] error Error status. Check @ref Error::IsOK for success.</span></div>
+<div class="line"><a id="l01093" name="l01093"></a><span class="lineno"> 1093</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01094" name="l01094"></a><span class="lineno"> 1094</span><span class="comment"> * @return 16-character lowercase hex string.</span></div>
+<div class="line"><a id="l01095" name="l01095"></a><span class="lineno"> 1095</span><span class="comment"> */</span></div>
+<div class="line"><a id="l01096" name="l01096"></a><span class="lineno"><a class="line" href="namespacesuperdex_1_1robotics.html#a400e2e7c622d2b7759e3000fab5cb51b"> 1096</a></span>[[nodiscard]] MOCHI_API DynamicString <a class="code hl_function" href="namespacesuperdex_1_1robotics.html#a400e2e7c622d2b7759e3000fab5cb51b">HashBotFile</a>(std::string_view path, superdex::Error&amp; error);</div>
+<div class="line"><a id="l01097" name="l01097"></a><span class="lineno"> 1097</span><span class="comment"></span> </div>
+<div class="line"><a id="l01098" name="l01098"></a><span class="lineno"> 1098</span><span class="comment">/**</span></div>
+<div class="line"><a id="l01099" name="l01099"></a><span class="lineno"> 1099</span><span class="comment"> * @brief Compute an xxHash (XXH3, 64-bit) of a single file&#39;s raw contents.</span></div>
+<div class="line"><a id="l01100" name="l01100"></a><span class="lineno"> 1100</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01101" name="l01101"></a><span class="lineno"> 1101</span><span class="comment"> * Reads the entire file into memory and hashes it as a single block. Do not</span></div>
+<div class="line"><a id="l01102" name="l01102"></a><span class="lineno"> 1102</span><span class="comment"> * use this for hashing .superdex_bot files; use @ref HashBotFile instead which</span></div>
+<div class="line"><a id="l01103" name="l01103"></a><span class="lineno"> 1103</span><span class="comment"> * recursively hashes all referenced model assets.</span></div>
+<div class="line"><a id="l01104" name="l01104"></a><span class="lineno"> 1104</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01105" name="l01105"></a><span class="lineno"> 1105</span><span class="comment"> * @param[in] path Absolute or relative path to the file.</span></div>
+<div class="line"><a id="l01106" name="l01106"></a><span class="lineno"> 1106</span><span class="comment"> * @param[in,out] error Error status. Check @ref Error::IsOK for success.</span></div>
+<div class="line"><a id="l01107" name="l01107"></a><span class="lineno"> 1107</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01108" name="l01108"></a><span class="lineno"> 1108</span><span class="comment"> * @return 16-character lowercase hex string.</span></div>
+<div class="line"><a id="l01109" name="l01109"></a><span class="lineno"> 1109</span><span class="comment"> */</span></div>
+<div class="line"><a id="l01110" name="l01110"></a><span class="lineno"> 1110</span>[[nodiscard]] MOCHI_API DynamicString</div>
+<div class="line"><a id="l01111" name="l01111"></a><span class="lineno"><a class="line" href="namespacesuperdex_1_1robotics.html#a1e0c2089546a0540bbf66940524c6cbc"> 1111</a></span><a class="code hl_function" href="namespacesuperdex_1_1robotics.html#a1e0c2089546a0540bbf66940524c6cbc">HashGenericFile</a>(std::string_view path, superdex::Error&amp; error);</div>
+<div class="line"><a id="l01112" name="l01112"></a><span class="lineno"> 1112</span> </div>
+<div class="line"><a id="l01113" name="l01113"></a><span class="lineno"> 1113</span><span class="comment">// ---------------------------------------------------------------------------</span></div>
+<div class="line"><a id="l01114" name="l01114"></a><span class="lineno"> 1114</span><span class="comment">// Generic SR Structs</span></div>
+<div class="line"><a id="l01115" name="l01115"></a><span class="lineno"> 1115</span><span class="comment">// ---------------------------------------------------------------------------</span></div>
+<div class="line"><a id="l01116" name="l01116"></a><span class="lineno"> 1116</span> </div>
+<div class="line"><a id="l01117" name="l01117"></a><span class="lineno"> 1117</span><span class="preprocessor">#if MOCHI_USE_REFLECTION</span></div>
+<div class="line"><a id="l01118" name="l01118"></a><span class="lineno"> 1118</span><span class="comment"></span> </div>
+<div class="line"><a id="l01119" name="l01119"></a><span class="lineno"> 1119</span><span class="comment">/**</span></div>
+<div class="line"><a id="l01120" name="l01120"></a><span class="lineno"> 1120</span><span class="comment"> * @brief Load an SReflect-annotated struct from a JSON file.</span></div>
+<div class="line"><a id="l01121" name="l01121"></a><span class="lineno"> 1121</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01122" name="l01122"></a><span class="lineno"> 1122</span><span class="comment"> * By default (strict mode), any issue reported by the deserializer —</span></div>
+<div class="line"><a id="l01123" name="l01123"></a><span class="lineno"> 1123</span><span class="comment"> * unrecognized keys, missing keys — is treated as an error. Pass</span></div>
+<div class="line"><a id="l01124" name="l01124"></a><span class="lineno"> 1124</span><span class="comment"> * @p allowPartial = true to permit partial loads where missing fields</span></div>
+<div class="line"><a id="l01125" name="l01125"></a><span class="lineno"> 1125</span><span class="comment"> * retain their C++ default values.</span></div>
+<div class="line"><a id="l01126" name="l01126"></a><span class="lineno"> 1126</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01127" name="l01127"></a><span class="lineno"> 1127</span><span class="comment"> * @tparam T The struct type (must have MOCHI_STRUCT_BEGIN/END macros).</span></div>
+<div class="line"><a id="l01128" name="l01128"></a><span class="lineno"> 1128</span><span class="comment"> * @param[in] path Path to the JSON file.</span></div>
+<div class="line"><a id="l01129" name="l01129"></a><span class="lineno"> 1129</span><span class="comment"> * @param[in,out] error Error status.</span></div>
+<div class="line"><a id="l01130" name="l01130"></a><span class="lineno"> 1130</span><span class="comment"> * @param[in] allowPartial If true, permit partial loads (missing fields keep defaults).</span></div>
+<div class="line"><a id="l01131" name="l01131"></a><span class="lineno"> 1131</span><span class="comment"> * @return Loaded struct, or default-constructed on failure.</span></div>
+<div class="line"><a id="l01132" name="l01132"></a><span class="lineno"> 1132</span><span class="comment"> */</span></div>
+<div class="line"><a id="l01133" name="l01133"></a><span class="lineno"> 1133</span><span class="keyword">template</span> &lt;<span class="keyword">typename</span> T&gt;</div>
+<div class="line"><a id="l01134" name="l01134"></a><span class="lineno"> 1134</span>T LoadParamsFromFile(std::string_view path, superdex::Error&amp; error, <span class="keywordtype">bool</span> allowPartial = <span class="keyword">false</span>) {</div>
+<div class="line"><a id="l01135" name="l01135"></a><span class="lineno"> 1135</span>  MOCHI_ERROR_RETURN(error, {});</div>
+<div class="line"><a id="l01136" name="l01136"></a><span class="lineno"> 1136</span>  T params;</div>
+<div class="line"><a id="l01137" name="l01137"></a><span class="lineno"> 1137</span>  SReflect::IssueList issues;</div>
+<div class="line"><a id="l01138" name="l01138"></a><span class="lineno"> 1138</span>  std::string pathStr(path);</div>
+<div class="line"><a id="l01139" name="l01139"></a><span class="lineno"> 1139</span>  <span class="keywordtype">bool</span> <span class="keyword">const</span> success = SReflect::LoadFromJsonFile(</div>
+<div class="line"><a id="l01140" name="l01140"></a><span class="lineno"> 1140</span>      params, pathStr.c_str(), SReflect::DeserializeFlags::Default, &amp;issues);</div>
+<div class="line"><a id="l01141" name="l01141"></a><span class="lineno"> 1141</span>  <span class="keywordflow">if</span> (!issues.empty()) {</div>
+<div class="line"><a id="l01142" name="l01142"></a><span class="lineno"> 1142</span>    superdex::LogDeserializationWarnings(</div>
+<div class="line"><a id="l01143" name="l01143"></a><span class="lineno"> 1143</span>        superdex::Format(</div>
+<div class="line"><a id="l01144" name="l01144"></a><span class="lineno"> 1144</span>            <span class="stringliteral">&quot;Issues detected while loading parameters from JSON file &#39;%s&#39;:&quot;</span>, pathStr.c_str()),</div>
+<div class="line"><a id="l01145" name="l01145"></a><span class="lineno"> 1145</span>        issues);</div>
+<div class="line"><a id="l01146" name="l01146"></a><span class="lineno"> 1146</span>  }</div>
+<div class="line"><a id="l01147" name="l01147"></a><span class="lineno"> 1147</span>  MOCHI_ERROR_IF(!success, error, <span class="stringliteral">&quot;Failed to load params from file&quot;</span>);</div>
+<div class="line"><a id="l01148" name="l01148"></a><span class="lineno"> 1148</span>  MOCHI_ERROR_RETURN(error, {});</div>
+<div class="line"><a id="l01149" name="l01149"></a><span class="lineno"> 1149</span>  <span class="keywordflow">if</span> (!allowPartial) {</div>
+<div class="line"><a id="l01150" name="l01150"></a><span class="lineno"> 1150</span>    MOCHI_ERROR_IF(</div>
+<div class="line"><a id="l01151" name="l01151"></a><span class="lineno"> 1151</span>        !issues.empty(), error, <span class="stringliteral">&quot;Params file has issues (unrecognized or missing fields)&quot;</span>);</div>
+<div class="line"><a id="l01152" name="l01152"></a><span class="lineno"> 1152</span>    MOCHI_ERROR_RETURN(error, {});</div>
+<div class="line"><a id="l01153" name="l01153"></a><span class="lineno"> 1153</span>  }</div>
+<div class="line"><a id="l01154" name="l01154"></a><span class="lineno"> 1154</span>  <span class="keywordflow">return</span> params;</div>
+<div class="line"><a id="l01155" name="l01155"></a><span class="lineno"> 1155</span>}</div>
+<div class="line"><a id="l01156" name="l01156"></a><span class="lineno"> 1156</span><span class="comment"></span> </div>
+<div class="line"><a id="l01157" name="l01157"></a><span class="lineno"> 1157</span><span class="comment">/**</span></div>
+<div class="line"><a id="l01158" name="l01158"></a><span class="lineno"> 1158</span><span class="comment"> * @brief True if @p value looks like inline JSON -- its first non-whitespace character is &#39;{&#39; or</span></div>
+<div class="line"><a id="l01159" name="l01159"></a><span class="lineno"> 1159</span><span class="comment"> * &#39;[&#39; -- rather than a path to a JSON file. Empty / all-whitespace returns false.</span></div>
+<div class="line"><a id="l01160" name="l01160"></a><span class="lineno"> 1160</span><span class="comment"> */</span></div>
+<div class="line"><a id="l01161" name="l01161"></a><span class="lineno"> 1161</span>[[nodiscard]] MOCHI_API <span class="keywordtype">bool</span> IsInlineJson(std::string_view value);</div>
+<div class="line"><a id="l01162" name="l01162"></a><span class="lineno"> 1162</span><span class="comment"></span> </div>
+<div class="line"><a id="l01163" name="l01163"></a><span class="lineno"> 1163</span><span class="comment">/**</span></div>
+<div class="line"><a id="l01164" name="l01164"></a><span class="lineno"> 1164</span><span class="comment"> * @brief Load an SReflect-annotated struct from a value that is EITHER a path to a JSON file OR an</span></div>
+<div class="line"><a id="l01165" name="l01165"></a><span class="lineno"> 1165</span><span class="comment"> * inline JSON string. Inline JSON is detected via @ref IsInlineJson; any other non-empty value is</span></div>
+<div class="line"><a id="l01166" name="l01166"></a><span class="lineno"> 1166</span><span class="comment"> * treated as a file path (a .json/.superdex_* file). An empty value yields a default-constructed</span></div>
+<div class="line"><a id="l01167" name="l01167"></a><span class="lineno"> 1167</span><span class="comment"> * struct. Same strict / @p allowPartial semantics as @ref LoadParamsFromFile.</span></div>
+<div class="line"><a id="l01168" name="l01168"></a><span class="lineno"> 1168</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01169" name="l01169"></a><span class="lineno"> 1169</span><span class="comment"> * Sensors, controllers, and (future) actuators use this so a scene/bot entry&#39;s params or initArgs</span></div>
+<div class="line"><a id="l01170" name="l01170"></a><span class="lineno"> 1170</span><span class="comment"> * may be given either as a path or inline JSON. When @p outBaseDir is non-null it receives the</span></div>
+<div class="line"><a id="l01171" name="l01171"></a><span class="lineno"> 1171</span><span class="comment"> * directory against which relative paths the struct itself references (e.g. a model/weights file)</span></div>
+<div class="line"><a id="l01172" name="l01172"></a><span class="lineno"> 1172</span><span class="comment"> * should be resolved: the params file&#39;s parent directory in the path case, or empty in the inline</span></div>
+<div class="line"><a id="l01173" name="l01173"></a><span class="lineno"> 1173</span><span class="comment"> * case (inline JSON has no base directory, so any paths it references must be absolute).</span></div>
+<div class="line"><a id="l01174" name="l01174"></a><span class="lineno"> 1174</span><span class="comment"> *</span></div>
+<div class="line"><a id="l01175" name="l01175"></a><span class="lineno"> 1175</span><span class="comment"> * @tparam T The struct type (must have MOCHI_STRUCT_BEGIN/END macros).</span></div>
+<div class="line"><a id="l01176" name="l01176"></a><span class="lineno"> 1176</span><span class="comment"> * @param[in] pathOrJson A file path, an inline JSON string, or empty.</span></div>
+<div class="line"><a id="l01177" name="l01177"></a><span class="lineno"> 1177</span><span class="comment"> * @param[in,out] error Error status.</span></div>
+<div class="line"><a id="l01178" name="l01178"></a><span class="lineno"> 1178</span><span class="comment"> * @param[in] allowPartial If true, permit partial loads (missing fields keep defaults).</span></div>
+<div class="line"><a id="l01179" name="l01179"></a><span class="lineno"> 1179</span><span class="comment"> * @param[out] outBaseDir Optional base directory for resolving relative sub-paths (see above).</span></div>
+<div class="line"><a id="l01180" name="l01180"></a><span class="lineno"> 1180</span><span class="comment"> * @return Loaded struct, or default-constructed on failure / empty input.</span></div>
+<div class="line"><a id="l01181" name="l01181"></a><span class="lineno"> 1181</span><span class="comment"> */</span></div>
+<div class="line"><a id="l01182" name="l01182"></a><span class="lineno"> 1182</span><span class="keyword">template</span> &lt;<span class="keyword">typename</span> T&gt;</div>
+<div class="line"><a id="l01183" name="l01183"></a><span class="lineno"> 1183</span>T LoadParamsFromPathOrJson(</div>
+<div class="line"><a id="l01184" name="l01184"></a><span class="lineno"> 1184</span>    std::string_view pathOrJson,</div>
+<div class="line"><a id="l01185" name="l01185"></a><span class="lineno"> 1185</span>    superdex::Error&amp; error,</div>
+<div class="line"><a id="l01186" name="l01186"></a><span class="lineno"> 1186</span>    <span class="keywordtype">bool</span> allowPartial = <span class="keyword">false</span>,</div>
+<div class="line"><a id="l01187" name="l01187"></a><span class="lineno"> 1187</span>    std::string* outBaseDir = <span class="keyword">nullptr</span>) {</div>
+<div class="line"><a id="l01188" name="l01188"></a><span class="lineno"> 1188</span>  MOCHI_ERROR_RETURN(error, {});</div>
+<div class="line"><a id="l01189" name="l01189"></a><span class="lineno"> 1189</span>  <span class="keywordflow">if</span> (outBaseDir != <span class="keyword">nullptr</span>) {</div>
+<div class="line"><a id="l01190" name="l01190"></a><span class="lineno"> 1190</span>    outBaseDir-&gt;clear();</div>
+<div class="line"><a id="l01191" name="l01191"></a><span class="lineno"> 1191</span>  }</div>
+<div class="line"><a id="l01192" name="l01192"></a><span class="lineno"> 1192</span>  T params;</div>
+<div class="line"><a id="l01193" name="l01193"></a><span class="lineno"> 1193</span>  <span class="keywordflow">if</span> (pathOrJson.empty()) {</div>
+<div class="line"><a id="l01194" name="l01194"></a><span class="lineno"> 1194</span>    <span class="keywordflow">return</span> params;</div>
+<div class="line"><a id="l01195" name="l01195"></a><span class="lineno"> 1195</span>  }</div>
+<div class="line"><a id="l01196" name="l01196"></a><span class="lineno"> 1196</span>  SReflect::IssueList issues;</div>
+<div class="line"><a id="l01197" name="l01197"></a><span class="lineno"> 1197</span>  <span class="keywordflow">if</span> (IsInlineJson(pathOrJson)) {</div>
+<div class="line"><a id="l01198" name="l01198"></a><span class="lineno"> 1198</span>    <span class="comment">// A malformed JSON string is reported as an issue (caught by the strict check below unless</span></div>
+<div class="line"><a id="l01199" name="l01199"></a><span class="lineno"> 1199</span>    <span class="comment">// allowPartial).</span></div>
+<div class="line"><a id="l01200" name="l01200"></a><span class="lineno"> 1200</span>    SReflect::FromJsonString(</div>
+<div class="line"><a id="l01201" name="l01201"></a><span class="lineno"> 1201</span>        params, std::string(pathOrJson), SReflect::DeserializeFlags::Default, &amp;issues);</div>
+<div class="line"><a id="l01202" name="l01202"></a><span class="lineno"> 1202</span>    <span class="keywordflow">if</span> (!issues.empty()) {</div>
+<div class="line"><a id="l01203" name="l01203"></a><span class="lineno"> 1203</span>      superdex::LogDeserializationWarnings(</div>
+<div class="line"><a id="l01204" name="l01204"></a><span class="lineno"> 1204</span>          <span class="stringliteral">&quot;Issues detected while loading parameters from JSON:&quot;</span>, issues);</div>
+<div class="line"><a id="l01205" name="l01205"></a><span class="lineno"> 1205</span>    }</div>
+<div class="line"><a id="l01206" name="l01206"></a><span class="lineno"> 1206</span>  } <span class="keywordflow">else</span> {</div>
+<div class="line"><a id="l01207" name="l01207"></a><span class="lineno"> 1207</span>    std::string <span class="keyword">const</span> pathStr(pathOrJson);</div>
+<div class="line"><a id="l01208" name="l01208"></a><span class="lineno"> 1208</span>    <span class="keywordtype">bool</span> <span class="keyword">const</span> success = SReflect::LoadFromJsonFile(</div>
+<div class="line"><a id="l01209" name="l01209"></a><span class="lineno"> 1209</span>        params, pathStr.c_str(), SReflect::DeserializeFlags::Default, &amp;issues);</div>
+<div class="line"><a id="l01210" name="l01210"></a><span class="lineno"> 1210</span>    MOCHI_ERROR_IF(!success, error, <span class="stringliteral">&quot;Failed to load params from file&quot;</span>);</div>
+<div class="line"><a id="l01211" name="l01211"></a><span class="lineno"> 1211</span>    <span class="keywordflow">if</span> (success &amp;&amp; outBaseDir != <span class="keyword">nullptr</span>) {</div>
+<div class="line"><a id="l01212" name="l01212"></a><span class="lineno"> 1212</span>      *outBaseDir = std::filesystem::path(pathStr).parent_path().string();</div>
+<div class="line"><a id="l01213" name="l01213"></a><span class="lineno"> 1213</span>    }</div>
+<div class="line"><a id="l01214" name="l01214"></a><span class="lineno"> 1214</span>    <span class="keywordflow">if</span> (!issues.empty()) {</div>
+<div class="line"><a id="l01215" name="l01215"></a><span class="lineno"> 1215</span>      superdex::LogDeserializationWarnings(</div>
+<div class="line"><a id="l01216" name="l01216"></a><span class="lineno"> 1216</span>          superdex::Format(</div>
+<div class="line"><a id="l01217" name="l01217"></a><span class="lineno"> 1217</span>              <span class="stringliteral">&quot;Issues detected while loading parameters from JSON file &#39;%s&#39;:&quot;</span>, pathStr.c_str()),</div>
+<div class="line"><a id="l01218" name="l01218"></a><span class="lineno"> 1218</span>          issues);</div>
+<div class="line"><a id="l01219" name="l01219"></a><span class="lineno"> 1219</span>    }</div>
+<div class="line"><a id="l01220" name="l01220"></a><span class="lineno"> 1220</span>  }</div>
+<div class="line"><a id="l01221" name="l01221"></a><span class="lineno"> 1221</span>  MOCHI_ERROR_RETURN(error, {});</div>
+<div class="line"><a id="l01222" name="l01222"></a><span class="lineno"> 1222</span>  <span class="keywordflow">if</span> (!allowPartial) {</div>
+<div class="line"><a id="l01223" name="l01223"></a><span class="lineno"> 1223</span>    MOCHI_ERROR_IF(!issues.empty(), error, <span class="stringliteral">&quot;Params have issues (unrecognized or missing fields)&quot;</span>);</div>
+<div class="line"><a id="l01224" name="l01224"></a><span class="lineno"> 1224</span>    MOCHI_ERROR_RETURN(error, {});</div>
+<div class="line"><a id="l01225" name="l01225"></a><span class="lineno"> 1225</span>  }</div>
+<div class="line"><a id="l01226" name="l01226"></a><span class="lineno"> 1226</span>  <span class="keywordflow">return</span> params;</div>
+<div class="line"><a id="l01227" name="l01227"></a><span class="lineno"> 1227</span>}</div>
+<div class="line"><a id="l01228" name="l01228"></a><span class="lineno"> 1228</span><span class="comment"></span> </div>
+<div class="line"><a id="l01229" name="l01229"></a><span class="lineno"> 1229</span><span class="comment">/**</span></div>
+<div class="line"><a id="l01230" name="l01230"></a><span class="lineno"> 1230</span><span class="comment"> * @brief Save an SReflect-annotated struct to a JSON file.</span></div>
+<div class="line"><a id="l01231" name="l01231"></a><span class="lineno"> 1231</span><span class="comment"> * @tparam T The struct type (must have MOCHI_STRUCT_BEGIN/END macros).</span></div>
+<div class="line"><a id="l01232" name="l01232"></a><span class="lineno"> 1232</span><span class="comment"> * @param[in] params The struct to serialize.</span></div>
+<div class="line"><a id="l01233" name="l01233"></a><span class="lineno"> 1233</span><span class="comment"> * @param[in] path Destination file path.</span></div>
+<div class="line"><a id="l01234" name="l01234"></a><span class="lineno"> 1234</span><span class="comment"> * @param[in,out] error Error status.</span></div>
+<div class="line"><a id="l01235" name="l01235"></a><span class="lineno"> 1235</span><span class="comment"> */</span></div>
+<div class="line"><a id="l01236" name="l01236"></a><span class="lineno"> 1236</span><span class="keyword">template</span> &lt;<span class="keyword">typename</span> T&gt;</div>
+<div class="line"><a id="l01237" name="l01237"></a><span class="lineno"> 1237</span><span class="keywordtype">void</span> SaveParamsToFile(T <span class="keyword">const</span>&amp; params, std::string_view path, superdex::Error&amp; error) {</div>
+<div class="line"><a id="l01238" name="l01238"></a><span class="lineno"> 1238</span>  MOCHI_ERROR_RETURN(error);</div>
+<div class="line"><a id="l01239" name="l01239"></a><span class="lineno"> 1239</span>  std::string pathStr(path);</div>
+<div class="line"><a id="l01240" name="l01240"></a><span class="lineno"> 1240</span>  <span class="keywordtype">bool</span> <span class="keyword">const</span> success = SReflect::SaveToJsonFile(params, pathStr.c_str());</div>
+<div class="line"><a id="l01241" name="l01241"></a><span class="lineno"> 1241</span>  MOCHI_ERROR_IF(!success, error, <span class="stringliteral">&quot;Failed to save params to file&quot;</span>);</div>
+<div class="line"><a id="l01242" name="l01242"></a><span class="lineno"> 1242</span>}</div>
+<div class="line"><a id="l01243" name="l01243"></a><span class="lineno"> 1243</span> </div>
+<div class="line"><a id="l01244" name="l01244"></a><span class="lineno"> 1244</span><span class="preprocessor">#endif </span><span class="comment">// MOCHI_USE_REFLECTION</span></div>
+<div class="line"><a id="l01245" name="l01245"></a><span class="lineno"> 1245</span> </div>
+<div class="line"><a id="l01246" name="l01246"></a><span class="lineno"> 1246</span>} <span class="comment">// namespace superdex::robotics</span></div>
 <div class="ttc" id="abot__scene_8h_html"><div class="ttname"><a href="bot__scene_8h.html">bot_scene.h</a></div></div>
 <div class="ttc" id="anamespacesuperdex_1_1robotics_html"><div class="ttname"><a href="namespacesuperdex_1_1robotics.html">superdex::robotics</a></div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00027">superdex_robotics.h:27</a></div></div>
 <div class="ttc" id="anamespacesuperdex_1_1robotics_html_a026f42e45b4e4d90b93fe5a85f417bb2"><div class="ttname"><a href="namespacesuperdex_1_1robotics.html#a026f42e45b4e4d90b93fe5a85f417bb2">superdex::robotics::AssetFolderLayout</a></div><div class="ttdeci">AssetFolderLayout</div><div class="ttdoc">How one asset&#39;s files are arranged relative to its base folder.</div><div class="ttdef"><b>Definition</b> <a href="#l00080">file_utils.h:80</a></div></div>
@@ -1503,9 +1504,9 @@ $(function(){initNavTree('file__utils_8h_source.html','',''); });
 <div class="ttc" id="anamespacesuperdex_1_1robotics_html_ae66b5aeb3bb9835125fd616626372439"><div class="ttname"><a href="namespacesuperdex_1_1robotics.html#ae66b5aeb3bb9835125fd616626372439">superdex::robotics::UnresolveBotPathFromRoot</a></div><div class="ttdeci">DynamicString UnresolveBotPathFromRoot(std::filesystem::path const &amp;absPath, std::filesystem::path const &amp;basePath, superdex::Error &amp;error)</div><div class="ttdoc">UnresolveBotPath without the file-relative form: the result is always //-prefixed (rule 2) or @tag/-p...</div></div>
 <div class="ttc" id="anamespacesuperdex_1_1robotics_html_ae89ec7b9be253e1c79f51196cc715c40"><div class="ttname"><a href="namespacesuperdex_1_1robotics.html#ae89ec7b9be253e1c79f51196cc715c40">superdex::robotics::IsBotScenePath</a></div><div class="ttdeci">bool IsBotScenePath(std::string_view path)</div><div class="ttdoc">Recognize a bot scene file path by extension.</div></div>
 <div class="ttc" id="anamespacesuperdex_1_1robotics_html_afb0015956c91c40c4c197a93af0593a9"><div class="ttname"><a href="namespacesuperdex_1_1robotics.html#afb0015956c91c40c4c197a93af0593a9">superdex::robotics::MakeParamsPathRelative</a></div><div class="ttdeci">void MakeParamsPathRelative(DynamicString &amp;params, std::filesystem::path const &amp;basePath, superdex::Error &amp;error)</div><div class="ttdoc">MakePathRelative variant for a controller/sensor params field, which may hold either a file path or i...</div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1BotLinkPrefab_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1BotLinkPrefab.html">superdex::robotics::BotLinkPrefab</a></div><div class="ttdoc">Parameters describing a single link (body) in a bot.</div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00174">superdex_robotics.h:174</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1BotPrefab_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1BotPrefab.html">superdex::robotics::BotPrefab</a></div><div class="ttdoc">Complete parameter set for a bot.</div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00295">superdex_robotics.h:295</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1BotScenePrefab_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1BotScenePrefab.html">superdex::robotics::BotScenePrefab</a></div><div class="ttdoc">Complete parameter set for a .superdex_scene file.</div><div class="ttdef"><b>Definition</b> <a href="bot__scene_8h_source.html#l00264">bot_scene.h:264</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1BotLinkPrefab_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1BotLinkPrefab.html">superdex::robotics::BotLinkPrefab</a></div><div class="ttdoc">Parameters describing a single link (body) in a bot.</div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00201">superdex_robotics.h:201</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1BotPrefab_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1BotPrefab.html">superdex::robotics::BotPrefab</a></div><div class="ttdoc">Complete parameter set for a bot.</div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00322">superdex_robotics.h:322</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1BotScenePrefab_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1BotScenePrefab.html">superdex::robotics::BotScenePrefab</a></div><div class="ttdoc">Complete parameter set for a .superdex_scene file.</div><div class="ttdef"><b>Definition</b> <a href="bot__scene_8h_source.html#l00265">bot_scene.h:265</a></div></div>
 <div class="ttc" id="astructsuperdex_1_1robotics_1_1GeomReference_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1GeomReference.html">superdex::robotics::GeomReference</a></div><div class="ttdef"><b>Definition</b> <a href="#l00671">file_utils.h:671</a></div></div>
 <div class="ttc" id="astructsuperdex_1_1robotics_1_1GeomReference_html_a009b7fa1e338a2694a49306073038419"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1GeomReference.html#a009b7fa1e338a2694a49306073038419">superdex::robotics::GeomReference::isCollision</a></div><div class="ttdeci">bool isCollision</div><div class="ttdef"><b>Definition</b> <a href="#l00725">file_utils.h:725</a></div></div>
 <div class="ttc" id="astructsuperdex_1_1robotics_1_1GeomReference_html_a097dfd32a6d322075bf0587f6638f929"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1GeomReference.html#a097dfd32a6d322075bf0587f6638f929">superdex::robotics::GeomReference::size</a></div><div class="ttdeci">Real3 size</div><div class="ttdef"><b>Definition</b> <a href="#l00680">file_utils.h:680</a></div></div>
@@ -1532,23 +1533,23 @@ $(function(){initNavTree('file__utils_8h_source.html','',''); });
 <div class="ttc" id="astructsuperdex_1_1robotics_1_1GeomReference_html_abc4df3cf27bd1675da4234a8c2284b45"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1GeomReference.html#abc4df3cf27bd1675da4234a8c2284b45">superdex::robotics::GeomReference::meshRef</a></div><div class="ttdeci">DynamicString meshRef</div><div class="ttdef"><b>Definition</b> <a href="#l00685">file_utils.h:685</a></div></div>
 <div class="ttc" id="astructsuperdex_1_1robotics_1_1GeomReference_html_ac71c6d2408ebaacb7c769bb60ea8addf"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1GeomReference.html#ac71c6d2408ebaacb7c769bb60ea8addf">superdex::robotics::GeomReference::renderModelFile</a></div><div class="ttdeci">DynamicString renderModelFile</div><div class="ttdef"><b>Definition</b> <a href="#l00734">file_utils.h:734</a></div></div>
 <div class="ttc" id="astructsuperdex_1_1robotics_1_1GeomReference_html_ae1bc1cb22b97953a114486d2b8740c6a"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1GeomReference.html#ae1bc1cb22b97953a114486d2b8740c6a">superdex::robotics::GeomReference::name</a></div><div class="ttdeci">DynamicString name</div><div class="ttdef"><b>Definition</b> <a href="#l00673">file_utils.h:673</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyPair_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyPair.html">superdex::robotics::MjcfBodyPair</a></div><div class="ttdef"><b>Definition</b> <a href="#l00982">file_utils.h:982</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyPair_html_a31f805686f79b8dcbc7c3d2a5039d946"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyPair.html#a31f805686f79b8dcbc7c3d2a5039d946">superdex::robotics::MjcfBodyPair::body2</a></div><div class="ttdeci">int body2</div><div class="ttdef"><b>Definition</b> <a href="#l00984">file_utils.h:984</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyPair_html_a99625d47d4c7b902399c1aec71dfb043"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyPair.html#a99625d47d4c7b902399c1aec71dfb043">superdex::robotics::MjcfBodyPair::body1</a></div><div class="ttdeci">int body1</div><div class="ttdef"><b>Definition</b> <a href="#l00983">file_utils.h:983</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyReference_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html">superdex::robotics::MjcfBodyReference</a></div><div class="ttdef"><b>Definition</b> <a href="#l00963">file_utils.h:963</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyReference_html_a23a7d907ee529207ceeaad80be697866"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a23a7d907ee529207ceeaad80be697866">superdex::robotics::MjcfBodyReference::hasJoints</a></div><div class="ttdeci">bool hasJoints</div><div class="ttdef"><b>Definition</b> <a href="#l00976">file_utils.h:976</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyReference_html_a618626a8d2f1d44e58af12fb80ec33cd"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a618626a8d2f1d44e58af12fb80ec33cd">superdex::robotics::MjcfBodyReference::link</a></div><div class="ttdeci">DynamicString link</div><div class="ttdef"><b>Definition</b> <a href="#l00969">file_utils.h:969</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyReference_html_a6b9cff2cdedcbdbb3fdd2d885c1da63e"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a6b9cff2cdedcbdbb3fdd2d885c1da63e">superdex::robotics::MjcfBodyReference::name</a></div><div class="ttdeci">DynamicString name</div><div class="ttdef"><b>Definition</b> <a href="#l00965">file_utils.h:965</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyReference_html_a7e206e03179328c667886553fc957b81"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a7e206e03179328c667886553fc957b81">superdex::robotics::MjcfBodyReference::hasInertial</a></div><div class="ttdeci">bool hasInertial</div><div class="ttdef"><b>Definition</b> <a href="#l00974">file_utils.h:974</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyReference_html_a82f3eee78022e5aa573b2a3abcdb0d4e"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a82f3eee78022e5aa573b2a3abcdb0d4e">superdex::robotics::MjcfBodyReference::parentBody</a></div><div class="ttdeci">int parentBody</div><div class="ttdef"><b>Definition</b> <a href="#l00967">file_utils.h:967</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyReference_html_a999dd97f7cdd09f9f0945eba62a01073"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a999dd97f7cdd09f9f0945eba62a01073">superdex::robotics::MjcfBodyReference::geoms</a></div><div class="ttdeci">DynamicArray&lt; GeomReference &gt; geoms</div><div class="ttdef"><b>Definition</b> <a href="#l00978">file_utils.h:978</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyReference_html_aab5890e1e0818a25dc2a28b5ab9cd046"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#aab5890e1e0818a25dc2a28b5ab9cd046">superdex::robotics::MjcfBodyReference::linkFromBody</a></div><div class="ttdeci">TransformRT linkFromBody</div><div class="ttdef"><b>Definition</b> <a href="#l00972">file_utils.h:972</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfImportInfo_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html">superdex::robotics::MjcfImportInfo</a></div><div class="ttdef"><b>Definition</b> <a href="#l00989">file_utils.h:989</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfImportInfo_html_a1ca013b30af188e529be0294b381e3ef"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#a1ca013b30af188e529be0294b381e3ef">superdex::robotics::MjcfImportInfo::excludes</a></div><div class="ttdeci">DynamicArray&lt; MjcfBodyPair &gt; excludes</div><div class="ttdef"><b>Definition</b> <a href="#l00993">file_utils.h:993</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfImportInfo_html_a7cbd3a82cc241bad30c6e41fcd4e9d85"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#a7cbd3a82cc241bad30c6e41fcd4e9d85">superdex::robotics::MjcfImportInfo::bodies</a></div><div class="ttdeci">DynamicArray&lt; MjcfBodyReference &gt; bodies</div><div class="ttdef"><b>Definition</b> <a href="#l00991">file_utils.h:991</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfImportInfo_html_a86f5a6b8eac9ec5e64e8daec53f0000e"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#a86f5a6b8eac9ec5e64e8daec53f0000e">superdex::robotics::MjcfImportInfo::warnings</a></div><div class="ttdeci">DynamicArray&lt; DynamicString &gt; warnings</div><div class="ttdef"><b>Definition</b> <a href="#l00997">file_utils.h:997</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfImportInfo_html_aefc1100256ac46056675a72bfb010415"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#aefc1100256ac46056675a72bfb010415">superdex::robotics::MjcfImportInfo::pairs</a></div><div class="ttdeci">DynamicArray&lt; MjcfBodyPair &gt; pairs</div><div class="ttdef"><b>Definition</b> <a href="#l00995">file_utils.h:995</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1ModBotPrefab_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1ModBotPrefab.html">superdex::robotics::ModBotPrefab</a></div><div class="ttdoc">Recipe for building a BotPrefab by modifying a base bot.</div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00508">superdex_robotics.h:508</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyPair_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyPair.html">superdex::robotics::MjcfBodyPair</a></div><div class="ttdef"><b>Definition</b> <a href="#l00983">file_utils.h:983</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyPair_html_a31f805686f79b8dcbc7c3d2a5039d946"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyPair.html#a31f805686f79b8dcbc7c3d2a5039d946">superdex::robotics::MjcfBodyPair::body2</a></div><div class="ttdeci">int body2</div><div class="ttdef"><b>Definition</b> <a href="#l00985">file_utils.h:985</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyPair_html_a99625d47d4c7b902399c1aec71dfb043"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyPair.html#a99625d47d4c7b902399c1aec71dfb043">superdex::robotics::MjcfBodyPair::body1</a></div><div class="ttdeci">int body1</div><div class="ttdef"><b>Definition</b> <a href="#l00984">file_utils.h:984</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyReference_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html">superdex::robotics::MjcfBodyReference</a></div><div class="ttdef"><b>Definition</b> <a href="#l00964">file_utils.h:964</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyReference_html_a23a7d907ee529207ceeaad80be697866"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a23a7d907ee529207ceeaad80be697866">superdex::robotics::MjcfBodyReference::hasJoints</a></div><div class="ttdeci">bool hasJoints</div><div class="ttdef"><b>Definition</b> <a href="#l00977">file_utils.h:977</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyReference_html_a618626a8d2f1d44e58af12fb80ec33cd"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a618626a8d2f1d44e58af12fb80ec33cd">superdex::robotics::MjcfBodyReference::link</a></div><div class="ttdeci">DynamicString link</div><div class="ttdef"><b>Definition</b> <a href="#l00970">file_utils.h:970</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyReference_html_a6b9cff2cdedcbdbb3fdd2d885c1da63e"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a6b9cff2cdedcbdbb3fdd2d885c1da63e">superdex::robotics::MjcfBodyReference::name</a></div><div class="ttdeci">DynamicString name</div><div class="ttdef"><b>Definition</b> <a href="#l00966">file_utils.h:966</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyReference_html_a7e206e03179328c667886553fc957b81"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a7e206e03179328c667886553fc957b81">superdex::robotics::MjcfBodyReference::hasInertial</a></div><div class="ttdeci">bool hasInertial</div><div class="ttdef"><b>Definition</b> <a href="#l00975">file_utils.h:975</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyReference_html_a82f3eee78022e5aa573b2a3abcdb0d4e"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a82f3eee78022e5aa573b2a3abcdb0d4e">superdex::robotics::MjcfBodyReference::parentBody</a></div><div class="ttdeci">int parentBody</div><div class="ttdef"><b>Definition</b> <a href="#l00968">file_utils.h:968</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyReference_html_a999dd97f7cdd09f9f0945eba62a01073"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#a999dd97f7cdd09f9f0945eba62a01073">superdex::robotics::MjcfBodyReference::geoms</a></div><div class="ttdeci">DynamicArray&lt; GeomReference &gt; geoms</div><div class="ttdef"><b>Definition</b> <a href="#l00979">file_utils.h:979</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfBodyReference_html_aab5890e1e0818a25dc2a28b5ab9cd046"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfBodyReference.html#aab5890e1e0818a25dc2a28b5ab9cd046">superdex::robotics::MjcfBodyReference::linkFromBody</a></div><div class="ttdeci">TransformRT linkFromBody</div><div class="ttdef"><b>Definition</b> <a href="#l00973">file_utils.h:973</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfImportInfo_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html">superdex::robotics::MjcfImportInfo</a></div><div class="ttdef"><b>Definition</b> <a href="#l00990">file_utils.h:990</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfImportInfo_html_a1ca013b30af188e529be0294b381e3ef"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#a1ca013b30af188e529be0294b381e3ef">superdex::robotics::MjcfImportInfo::excludes</a></div><div class="ttdeci">DynamicArray&lt; MjcfBodyPair &gt; excludes</div><div class="ttdef"><b>Definition</b> <a href="#l00994">file_utils.h:994</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfImportInfo_html_a7cbd3a82cc241bad30c6e41fcd4e9d85"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#a7cbd3a82cc241bad30c6e41fcd4e9d85">superdex::robotics::MjcfImportInfo::bodies</a></div><div class="ttdeci">DynamicArray&lt; MjcfBodyReference &gt; bodies</div><div class="ttdef"><b>Definition</b> <a href="#l00992">file_utils.h:992</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfImportInfo_html_a86f5a6b8eac9ec5e64e8daec53f0000e"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#a86f5a6b8eac9ec5e64e8daec53f0000e">superdex::robotics::MjcfImportInfo::warnings</a></div><div class="ttdeci">DynamicArray&lt; DynamicString &gt; warnings</div><div class="ttdef"><b>Definition</b> <a href="#l00998">file_utils.h:998</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1MjcfImportInfo_html_aefc1100256ac46056675a72bfb010415"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1MjcfImportInfo.html#aefc1100256ac46056675a72bfb010415">superdex::robotics::MjcfImportInfo::pairs</a></div><div class="ttdeci">DynamicArray&lt; MjcfBodyPair &gt; pairs</div><div class="ttdef"><b>Definition</b> <a href="#l00996">file_utils.h:996</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1ModBotPrefab_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1ModBotPrefab.html">superdex::robotics::ModBotPrefab</a></div><div class="ttdoc">Recipe for building a BotPrefab by modifying a base bot.</div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00542">superdex_robotics.h:542</a></div></div>
 <div class="ttc" id="astructsuperdex_1_1robotics_1_1ParsedRootFile_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1ParsedRootFile.html">superdex::robotics::ParsedRootFile</a></div><div class="ttdoc">Parsed contents of a .superdex_root file.</div><div class="ttdef"><b>Definition</b> <a href="#l00214">file_utils.h:214</a></div></div>
 <div class="ttc" id="astructsuperdex_1_1robotics_1_1ParsedRootFile_html_a254e32c956e5777303622d82acb17a32"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1ParsedRootFile.html#a254e32c956e5777303622d82acb17a32">superdex::robotics::ParsedRootFile::rootDir</a></div><div class="ttdeci">std::filesystem::path rootDir</div><div class="ttdef"><b>Definition</b> <a href="#l00216">file_utils.h:216</a></div></div>
 <div class="ttc" id="astructsuperdex_1_1robotics_1_1ParsedRootFile_html_ac02a0994910b57e71796fd827fba00f4"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1ParsedRootFile.html#ac02a0994910b57e71796fd827fba00f4">superdex::robotics::ParsedRootFile::tags</a></div><div class="ttdeci">std::map&lt; std::string, std::filesystem::path &gt; tags</div><div class="ttdef"><b>Definition</b> <a href="#l00215">file_utils.h:215</a></div></div>

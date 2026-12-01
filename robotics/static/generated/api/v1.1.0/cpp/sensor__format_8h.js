@@ -11,7 +11,9 @@ var sensor__format_8h =
     [ "superdex::robotics::GetSensorFormatElementCount", "namespacesuperdex_1_1robotics.html#aae2bd01efdb6e5efe3bcf6de2c7f9f52", null ],
     [ "superdex::robotics::MakeForceComponentAxis", "namespacesuperdex_1_1robotics.html#abe3f8e61f01376ebdeb22ebd4fea6618", null ],
     [ "superdex::robotics::MakeWrenchComponentAxis", "namespacesuperdex_1_1robotics.html#a9efea91368262e09a952a78057a47435", null ],
+    [ "superdex::robotics::kPoseListRowFloats", "namespacesuperdex_1_1robotics.html#ac751c33ec2270f0a72a66d91053c1a4a", null ],
     [ "superdex::robotics::kSensorFormatKindForce3D", "namespacesuperdex_1_1robotics.html#a7733d580fcd38b3b09264b8f29521fff", null ],
+    [ "superdex::robotics::kSensorFormatKindPoseList", "namespacesuperdex_1_1robotics.html#ae1a1a7cf873365a6ca940e60772cf870", null ],
     [ "superdex::robotics::kSensorFormatKindWrench6D", "namespacesuperdex_1_1robotics.html#a40f2a41b09d32917c969a9ad43106ec9", null ],
     [ "superdex::robotics::kSensorFormatKindWrench6DList", "namespacesuperdex_1_1robotics.html#a42e7f64827525ee9a1b9faacc0930347", null ]
 ];

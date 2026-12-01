@@ -1,6 +1,8 @@
 // @generated
 var NAVTREEINDEX1 =
 {
+"classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a143ab4ef7e86376883d8085cc1531d4c":[0,0,0,2,31,1],
+"classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a143ab4ef7e86376883d8085cc1531d4c":[1,0,1,1,30,1],
 "classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a293737ab316d824e2bab2aaadac282a3":[0,0,0,2,31,25],
 "classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a293737ab316d824e2bab2aaadac282a3":[1,0,1,1,30,25],
 "classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a308d0a24d59b0425f0f878ad7f4b1dbb":[0,0,0,2,31,11],
@@ -248,7 +250,5 @@ var NAVTREEINDEX1 =
 "classsuperdex_1_1robotics_1_1RoboticsContext.html#a56e9dc2ea1ab50f3ffffd38c9c9288cf":[0,0,0,2,61,0],
 "classsuperdex_1_1robotics_1_1RoboticsContext.html#a56e9dc2ea1ab50f3ffffd38c9c9288cf":[1,0,1,1,60,0],
 "classsuperdex_1_1robotics_1_1RoboticsContext.html#a578cbeca1375d71af5728f071e2c5439":[0,0,0,2,61,25],
-"classsuperdex_1_1robotics_1_1RoboticsContext.html#a578cbeca1375d71af5728f071e2c5439":[1,0,1,1,60,25],
-"classsuperdex_1_1robotics_1_1RoboticsContext.html#a57c4d7db1ba206deea071084920a1ee4":[0,0,0,2,61,21],
-"classsuperdex_1_1robotics_1_1RoboticsContext.html#a57c4d7db1ba206deea071084920a1ee4":[1,0,1,1,60,21]
+"classsuperdex_1_1robotics_1_1RoboticsContext.html#a578cbeca1375d71af5728f071e2c5439":[1,0,1,1,60,25]
 };

@@ -36,6 +36,7 @@ var bot__utils_8h =
     [ "superdex::robotics::details::JointEffortScale", "namespacesuperdex_1_1robotics_1_1details.html#a734c678c097e5e06b41aa87d9f993cfd", null ],
     [ "superdex::robotics::details::JointGainScale", "namespacesuperdex_1_1robotics_1_1details.html#a55488321b153b696876346e490774348", null ],
     [ "superdex::robotics::MakeBotPose", "namespacesuperdex_1_1robotics.html#a74d86081f72857c559b6494a219cb337", null ],
+    [ "superdex::robotics::MujocoFiltersSelfContact", "namespacesuperdex_1_1robotics.html#a989f3f38cbef29cfedd29c5e0e949a0a", null ],
     [ "superdex::robotics::RebuildBotData", "namespacesuperdex_1_1robotics.html#a01691632294cfb538e1080747878c2d2", null ],
     [ "superdex::robotics::RemoveLinkAndDescendants", "namespacesuperdex_1_1robotics.html#a48c4bc67bbbef91e414e3d65c9d284e0", null ],
     [ "superdex::robotics::RemoveLinkAndDescendants", "namespacesuperdex_1_1robotics.html#a07b9b0c6e55c9f5dde52cec6618f8f17", null ],

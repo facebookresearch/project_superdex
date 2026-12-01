@@ -320,7 +320,7 @@ Static Public Attributes</h2></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
 <div class="textblock"><div class="compoundTemplParams">template&lt;typename T, int N&gt;<br />
-requires (IsSimdSupportedType&lt;T&gt; &amp;&amp; !IsHalf&lt;T&gt; &amp;&amp; (N % <a class="el" href="namespacesuperdex.html#a0b1f3b4b6a33ba1d9dfb1dbb5e0f9acd">kSimdDefaultSize</a>&lt;T&gt; == 0))<br />
+requires (IsSimdSupportedType&lt;T&gt; &amp;&amp; !IsHalf&lt;T&gt; &amp;&amp; N &gt; 0 &amp;&amp; (N % <a class="el" href="namespacesuperdex.html#a0b1f3b4b6a33ba1d9dfb1dbb5e0f9acd">kSimdDefaultSize</a>&lt;T&gt; == 0))<br />
 class superdex::Simd&lt; T, N &gt;</div>
 <p class="definition">Definition at line <a class="el" href="simd__arch__emulator__inl_8h_source.html#l00050">50</a> of file <a class="el" href="simd__arch__emulator__inl_8h_source.html">simd_arch_emulator_inl.h</a>.</p>
 </div><a name="doc-typedef-members" id="doc-typedef-members"></a><h2 id="header-doc-typedef-members" class="groupheader">Member Typedef Documentation</h2>

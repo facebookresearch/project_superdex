@@ -232,7 +232,11 @@ Protected Member Functions</h2></td></tr>
 <dd>
 Each constraint acts on the degrees of freedom of one or more actors. </dd>
 <dd>
-The type of constraint determines which methods are applicable.</dd></dl>
+The type of constraint determines which methods are applicable. </dd>
+<dd>
+A target moves at its target velocity during the step. BDF2 and BDF3 assume that this velocity also held over the earlier steps they combine, so after it changes, damping is approximate for one step with BDF2 and for two with BDF3. </dd>
+<dd>
+A target velocity that turns a target by more than pi in one step may give inconsistent results.</dd></dl>
 <dl class="section warning"><dt>Warning</dt><dd>Concurrent access to a constraint is illegal. </dd></dl>
 
 <p class="definition">Definition at line <a class="el" href="mochi__constraint_8h_source.html#l00039">39</a> of file <a class="el" href="mochi__constraint_8h_source.html">mochi_constraint.h</a>.</p>
@@ -893,7 +897,7 @@ Queries are reference counted internally, so they will be available as long as t
 </dl>
 <dl class="section note"><dt>Note</dt><dd>Only applicable to <a class="el" href="namespacesuperdex.html#ab92ef8aafce41557fa7fe97e7aad73a9a2fd38ae68821ed94577a43ae9dd80e9b" title="superdex::ConstraintType::JointRotationTracking">ConstraintType::JointRotationTracking</a> and <a class="el" href="namespacesuperdex.html#ab92ef8aafce41557fa7fe97e7aad73a9a9c6131738a6e450a290a1ae2b6035e65" title="superdex::ConstraintType::RodElementRotationToRigid">ConstraintType::RodElementRotationToRigid</a>. </dd>
 <dd>
-Also affects target velocity, which depends on the difference between current and old target relative rotation.</dd></dl>
+Also affects target velocity, which depends on the difference between current and old target relative rotation (see <a class="el" href="classsuperdex_1_1Constraint.html" title="superdex::Constraint">Constraint</a>).</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="#a8a85b682f30d364a168f0d2e4b500145" title="superdex::Constraint::SetTargetRotation">SetTargetRotation</a>, <a class="el" href="#aeb08066f548af4fb712e24a22d9461e3" title="superdex::Constraint::UpdateOldTarget">UpdateOldTarget</a> </dd></dl>
 
 </div>
@@ -1014,7 +1018,7 @@ Also affects target velocity, which depends on the difference between current an
 </dl>
 <dl class="section note"><dt>Note</dt><dd>Only applicable to <a class="el" href="namespacesuperdex.html#ab92ef8aafce41557fa7fe97e7aad73a9a6071a6d6bf608d759dc00de626a135fd" title="superdex::ConstraintType::ArticulatedSingleDofTarget">ConstraintType::ArticulatedSingleDofTarget</a>. </dd>
 <dd>
-Also affects target velocity, which depends on the difference between current and old target DoF.</dd></dl>
+Also affects target velocity, which depends on the difference between current and old target DoF (see <a class="el" href="classsuperdex_1_1Constraint.html" title="superdex::Constraint">Constraint</a>).</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="#a34e5bc88b4b96a9d065094335ad386f2" title="superdex::Constraint::SetTargetPosition">SetTargetPosition</a>, <a class="el" href="#a8a85b682f30d364a168f0d2e4b500145" title="superdex::Constraint::SetTargetRotation">SetTargetRotation</a> </dd></dl>
 
 </div>
@@ -1056,7 +1060,7 @@ Also affects target velocity, which depends on the difference between current an
 </dl>
 <dl class="section note"><dt>Note</dt><dd>Only applicable to position-target constraints: <a class="el" href="namespacesuperdex.html#ab92ef8aafce41557fa7fe97e7aad73a9aa347edefe1c6db88dc40b1c276336222" title="superdex::ConstraintType::RigidPivotPosition">ConstraintType::RigidPivotPosition</a>, <a class="el" href="namespacesuperdex.html#ab92ef8aafce41557fa7fe97e7aad73a9a87539ee345279c8b651e3450aa1fb040" title="superdex::ConstraintType::DeformableNodePosition">ConstraintType::DeformableNodePosition</a>, and <a class="el" href="namespacesuperdex.html#ab92ef8aafce41557fa7fe97e7aad73a9afad361938bb6d4cf734e2d41969a8c2b" title="superdex::ConstraintType::RigidPivotToRigidTarget">ConstraintType::RigidPivotToRigidTarget</a>. For <a class="el" href="namespacesuperdex.html#ab92ef8aafce41557fa7fe97e7aad73a9afad361938bb6d4cf734e2d41969a8c2b" title="superdex::ConstraintType::RigidPivotToRigidTarget">ConstraintType::RigidPivotToRigidTarget</a>, this updates only the translation of the target center-of-mass transform. </dd>
 <dd>
-Also affects target velocity, which depends on the difference between current and old target position.</dd></dl>
+Also affects target velocity, which depends on the difference between current and old target position (see <a class="el" href="classsuperdex_1_1Constraint.html" title="superdex::Constraint">Constraint</a>).</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="#a8a85b682f30d364a168f0d2e4b500145" title="superdex::Constraint::SetTargetRotation">SetTargetRotation</a>, <a class="el" href="#a535de65fcaf766d0016f72d1d4c65d20" title="superdex::Constraint::SetTargetDof">SetTargetDof</a> </dd></dl>
 
 </div>
@@ -1097,7 +1101,7 @@ Also affects target velocity, which depends on the difference between current an
   </table>
   </dd>
 </dl>
-<dl class="section note"><dt>Note</dt><dd>Also affects target velocity, which depends on the difference between current and old target rotation.</dd></dl>
+<dl class="section note"><dt>Note</dt><dd>Also affects target velocity, which depends on the difference between current and old target rotation (see <a class="el" href="classsuperdex_1_1Constraint.html" title="superdex::Constraint">Constraint</a>).</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="#a34e5bc88b4b96a9d065094335ad386f2" title="superdex::Constraint::SetTargetPosition">SetTargetPosition</a>, <a class="el" href="#a535de65fcaf766d0016f72d1d4c65d20" title="superdex::Constraint::SetTargetDof">SetTargetDof</a>, <a class="el" href="#a241b0f88c41ae7df68bc6b45562cc462" title="superdex::Constraint::SetRefRelativeRotation">SetRefRelativeRotation</a> </dd></dl>
 
 </div>

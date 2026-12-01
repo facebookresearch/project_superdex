@@ -12,7 +12,6 @@ var mochi__platform_8h =
     [ "MOCHI_ARCH_X64_AVX512", "mochi__platform_8h.html#a01883acfecdcdc45c4475fa5b0259203", null ],
     [ "MOCHI_ARCH_X64_FMA", "mochi__platform_8h.html#af9c49d1bca7d75f589c2c52be3aeaaf6", null ],
     [ "MOCHI_ARCH_X64_SVML", "mochi__platform_8h.html#a646668edcb42ad1043ca8ac6f8ca6fb3", null ],
-    [ "MOCHI_CLANG_AWAIT_SUSPEND_BUG", "mochi__platform_8h.html#acbefde1243e802d0795380dfe28f0ef0", null ],
     [ "MOCHI_COMPILER_ASAN", "mochi__platform_8h.html#acc4a437756e2dd8b40304f94cf33c6b1", null ],
     [ "MOCHI_COMPILER_CLANG", "mochi__platform_8h.html#a7b21599550324a04340b80a68cdf1f78", null ],
     [ "MOCHI_COMPILER_CUDA", "mochi__platform_8h.html#a628d9ef7b74315bd0fb912aacae92ebe", null ],

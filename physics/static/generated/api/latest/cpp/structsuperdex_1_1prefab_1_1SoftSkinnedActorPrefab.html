@@ -366,7 +366,9 @@ Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Parameters for each nested soft actor. </p>
-<dl class="section note"><dt>Note</dt><dd>The <a class="el" href="structsuperdex_1_1prefab_1_1SoftActorPrefab.html#ae02ed4fb8cc90b52d2e27b81d1c78e45" title="superdex::prefab::SoftActorPrefab::rotation">SoftActorPrefab::rotation</a> and <a class="el" href="structsuperdex_1_1prefab_1_1SoftActorPrefab.html#a2b9415e0fd7c749749bd4762af2e1f0b" title="superdex::prefab::SoftActorPrefab::translation">SoftActorPrefab::translation</a> fields for each nested soft actor are ignored. Nested soft actor transforms are determined by the skeleton's link attachments (see <a class="el" href="#a886e00dd7590b06c340b3eb08f6bba3f" title="superdex::prefab::SoftSkinnedActorPrefab::softAttachLinks">softAttachLinks</a>). </dd>
+<dl class="section note"><dt>Note</dt><dd>Must contain at least one entry. </dd>
+<dd>
+The <a class="el" href="structsuperdex_1_1prefab_1_1SoftActorPrefab.html#ae02ed4fb8cc90b52d2e27b81d1c78e45" title="superdex::prefab::SoftActorPrefab::rotation">SoftActorPrefab::rotation</a> and <a class="el" href="structsuperdex_1_1prefab_1_1SoftActorPrefab.html#a2b9415e0fd7c749749bd4762af2e1f0b" title="superdex::prefab::SoftActorPrefab::translation">SoftActorPrefab::translation</a> fields for each nested soft actor are ignored. Nested soft actor transforms are determined by the skeleton's link attachments (see <a class="el" href="#a886e00dd7590b06c340b3eb08f6bba3f" title="superdex::prefab::SoftSkinnedActorPrefab::softAttachLinks">softAttachLinks</a>). </dd>
 <dd>
 Each nested soft actor's <a class="el" href="structsuperdex_1_1prefab_1_1SoftActorPrefab.html#a7528ad038de3d3ced75b1ccd29a6ff1f" title="superdex::prefab::SoftActorPrefab::scale">SoftActorPrefab::scale</a> must be uniform (three equal, strictly positive, finite values). Non-uniform soft shape scale is not supported for soft-skinned prefabs. </dd>
 <dd>

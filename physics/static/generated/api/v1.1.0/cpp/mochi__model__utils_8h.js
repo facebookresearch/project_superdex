@@ -17,6 +17,7 @@ var mochi__model__utils_8h =
     [ "superdex::model_utils::LoadFromBytesUnchecked", "namespacesuperdex_1_1model__utils.html#a27b624621b8a9c05eaae13be2e4b483e", null ],
     [ "superdex::model_utils::LoadFromFile", "namespacesuperdex_1_1model__utils.html#a67ad4cdf4adc7422b96abe3520393deb", null ],
     [ "superdex::model_utils::LoadFromFileUnchecked", "namespacesuperdex_1_1model__utils.html#a40631a32348cb6608f5483200f2e33a3", null ],
+    [ "superdex::model_utils::ReorderForLocality", "namespacesuperdex_1_1model__utils.html#a3d8c553e60c50e607c16cc1f0d8aa61c", null ],
     [ "superdex::model_utils::SaveToFile", "namespacesuperdex_1_1model__utils.html#a27bc11bed3a92dfcd29b8a94bbc06cee", null ],
     [ "superdex::model_utils::SaveToFile", "namespacesuperdex_1_1model__utils.html#ad678b870f133066a66a73ddaaff60c60", null ],
     [ "superdex::model_utils::SaveToJsonString", "namespacesuperdex_1_1model__utils.html#a066d6380c8c0fef00e306a1e17d4de35", null ],

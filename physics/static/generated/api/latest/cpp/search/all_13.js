@@ -195,7 +195,7 @@ var searchData=
   ['sr1_191',['SR1',['../namespacesuperdex.html#ab1d786e79c3316df1d5256580898c5cca63fcd414035ccb602891a176302b6b31',1,'superdex']]],
   ['ssor_192',['SSOR',['../namespacesuperdex.html#a890116b675be9355dcb3e543553c658ca509e979abbe4cd33109ec768f1b18169',1,'superdex']]],
   ['st_5fvenant_5fkirchhoff_5fparams_2eh_193',['st_venant_kirchhoff_params.h',['../st__venant__kirchhoff__params_8h.html',1,'']]],
-  ['start_194',['Start',['../classsuperdex_1_1DebugServer.html#a0b2860d61346c8828e82754652ccb83c',1,'superdex::DebugServer']]],
+  ['start_194',['Start',['../classsuperdex_1_1DebugServer.html#aa6b79b22b00055c4bbab9600b56b5c8f',1,'superdex::DebugServer']]],
   ['statehandle_195',['StateHandle',['../structsuperdex_1_1StateHandle.html',1,'superdex']]],
   ['staticcast_196',['StaticCast',['../namespacesuperdex.html#a2a68ede141af9d712cc64950969fdce2',1,'superdex::StaticCast(From const &amp;a)'],['../namespacesuperdex.html#a8ee7d110de9cef9558abb73830883f7c',1,'superdex::StaticCast(VecFrom const &amp;a)'],['../namespacesuperdex.html#a966698236dfdae89935f654d1155c25a',1,'superdex::StaticCast(From const &amp;a)'],['../namespacesuperdex.html#a2ad48a46f124c90c1f0e278b1330e4a4',1,'superdex::StaticCast(Simd&lt; FromT, FromN &gt; const &amp;in)']]],
   ['statistics_197',['Convergence &amp;amp; Statistics',['../group__solver__stats.html',1,'']]],

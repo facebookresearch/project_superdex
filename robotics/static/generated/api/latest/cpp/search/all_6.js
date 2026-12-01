@@ -25,9 +25,10 @@ var searchData=
   ['flattentactiletaxelforcesinto_21',['FlattenTactileTaxelForcesInto',['../namespacesuperdex_1_1robotics.html#a7972ad1f0d9136dea101acdaa7442eaf',1,'superdex::robotics']]],
   ['float32_22',['Float32',['../namespacesuperdex_1_1robotics.html#ae7a344a33e87d8ace6c625e8ab158a56a166495adc0d0f53bee6baecc577f5204',1,'superdex::robotics']]],
   ['floats_23',['Floats',['../structsuperdex_1_1robotics_1_1SensorSample.html#a1732aaa9b79741e77ba5ace9b95d2e9c',1,'superdex::robotics::SensorSample']]],
-  ['force_24',['force',['../structsuperdex_1_1robotics_1_1TactileAggregateForce.html#a9aa9c52402e5a77762e70949dc344a14',1,'superdex::robotics::TactileAggregateForce::force'],['../structsuperdex_1_1robotics_1_1TactileAggregateWrench.html#ad6b520ddcda58496ce8910f6cb71de91',1,'superdex::robotics::TactileAggregateWrench::force']]],
-  ['forces_25',['forces',['../structsuperdex_1_1robotics_1_1TactileTaxelForces.html#a15939a29816f9c800bfc1f1405b8faba',1,'superdex::robotics::TactileTaxelForces::forces'],['../structsuperdex_1_1robotics_1_1TactileForceGrid.html#a62d08510f0d71bc54a224647d9dc441a',1,'superdex::robotics::TactileForceGrid::forces']]],
-  ['forwardaxis_26',['forwardAxis',['../structsuperdex_1_1robotics_1_1SensorCameraParams.html#a9e99427e866278408c3055d8b4edbdab',1,'superdex::robotics::SensorCameraParams']]],
-  ['fovverticaldeg_27',['fovVerticalDeg',['../structsuperdex_1_1robotics_1_1SensorCameraParams.html#a9b8c78c9976f6c6ca716d045ca921689',1,'superdex::robotics::SensorCameraParams']]],
-  ['friction_28',['friction',['../structsuperdex_1_1robotics_1_1GeomReference.html#a2748625d6022f881819833359570406a',1,'superdex::robotics::GeomReference']]]
+  ['fnumber_24',['fNumber',['../structsuperdex_1_1robotics_1_1SensorCameraExposure.html#a53efbde224b86404080f9aa1bb9b549c',1,'superdex::robotics::SensorCameraExposure']]],
+  ['force_25',['force',['../structsuperdex_1_1robotics_1_1TactileAggregateForce.html#a9aa9c52402e5a77762e70949dc344a14',1,'superdex::robotics::TactileAggregateForce::force'],['../structsuperdex_1_1robotics_1_1TactileAggregateWrench.html#ad6b520ddcda58496ce8910f6cb71de91',1,'superdex::robotics::TactileAggregateWrench::force']]],
+  ['forces_26',['forces',['../structsuperdex_1_1robotics_1_1TactileTaxelForces.html#a15939a29816f9c800bfc1f1405b8faba',1,'superdex::robotics::TactileTaxelForces::forces'],['../structsuperdex_1_1robotics_1_1TactileForceGrid.html#a62d08510f0d71bc54a224647d9dc441a',1,'superdex::robotics::TactileForceGrid::forces']]],
+  ['friction_27',['friction',['../structsuperdex_1_1robotics_1_1GeomReference.html#a2748625d6022f881819833359570406a',1,'superdex::robotics::GeomReference']]],
+  ['fx_28',['fx',['../structsuperdex_1_1robotics_1_1SensorCameraParams.html#a577aeb91e3ea816685847b6790183960',1,'superdex::robotics::SensorCameraParams']]],
+  ['fy_29',['fy',['../structsuperdex_1_1robotics_1_1SensorCameraParams.html#ab0f8a15386b7f9875c92372f4a1be3c3',1,'superdex::robotics::SensorCameraParams']]]
 ];

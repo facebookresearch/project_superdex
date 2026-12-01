@@ -208,7 +208,7 @@ Public Attributes</h2></td></tr>
 <p>Legacy key captured on load: older assets stored a flat <span class="tt">rotation</span>. </p>
 <p>Folded into <a class="el" href="#abe2e5664f50feec5f9b716b59b81a57c" title="superdex::robotics::SceneSensorEntry::parentFromSensor">parentFromSensor</a> by ApplyLegacySensorTransforms and cleared (so re-saves omit it). </p>
 
-<p class="definition">Definition at line <a class="el" href="bot__scene_8h_source.html#l00244">244</a> of file <a class="el" href="bot__scene_8h_source.html">bot_scene.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="bot__scene_8h_source.html#l00245">245</a> of file <a class="el" href="bot__scene_8h_source.html">bot_scene.h</a>.</p>
 
 </div>
 </div>
@@ -227,7 +227,7 @@ Public Attributes</h2></td></tr>
 <p>Legacy key captured on load: older assets stored a flat <span class="tt">translation</span>. </p>
 <p>Folded into <a class="el" href="#abe2e5664f50feec5f9b716b59b81a57c" title="superdex::robotics::SceneSensorEntry::parentFromSensor">parentFromSensor</a> by ApplyLegacySensorTransforms and cleared (so re-saves omit it). </p>
 
-<p class="definition">Definition at line <a class="el" href="bot__scene_8h_source.html#l00243">243</a> of file <a class="el" href="bot__scene_8h_source.html">bot_scene.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="bot__scene_8h_source.html#l00244">244</a> of file <a class="el" href="bot__scene_8h_source.html">bot_scene.h</a>.</p>
 
 </div>
 </div>
@@ -281,10 +281,11 @@ Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Sensor-specific parameters: a path to a .superdex_sensor JSON file, an inline JSON object, or empty to use the sensor type defaults. </p>
-<p>Sensor-specific parameters: a path to a .superdex_sensor JSON file or inline JSON.</p>
+<p>Sensor-specific parameters: a path to a .superdex_sensor JSON file or inline JSON, which a scene file writes as a nested object (an escaped JSON string also loads).</p>
+<p>JsonString: a scene file writes inline params as a nested object (an escaped JSON string also loads), and saving writes them back as one.</p>
 <p>Omit to use defaults. </p>
 
-<p class="definition">Definition at line <a class="el" href="bot__scene_8h_source.html#l00234">234</a> of file <a class="el" href="bot__scene_8h_source.html">bot_scene.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="bot__scene_8h_source.html#l00235">235</a> of file <a class="el" href="bot__scene_8h_source.html">bot_scene.h</a>.</p>
 
 </div>
 </div>
