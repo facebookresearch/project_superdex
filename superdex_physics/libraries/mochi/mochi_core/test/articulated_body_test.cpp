@@ -1733,6 +1733,38 @@ TEST(ArticulatedBody, InverseTransportInputProductIdentity) {
   }
 }
 
+TEST(ArticulatedBody, TransportGradientByRotationIncrement) {
+  DynamicArray<ArticulatedJointType> joints{
+      ArticulatedJointType::Free,
+      ArticulatedJointType::Revolute,
+      ArticulatedJointType::Prismatic,
+      ArticulatedJointType::Spherical};
+  auto const dofInfo = SetupJointDofs(joints);
+  auto rng = RandomGenerator(47);
+  ColumnVector<real> increment(11), seed(11);
+  SetRandom(rng, -0.7_r, 0.7_r, increment.GetSpan());
+  SetRandom(rng, -1_r, 1_r, seed.GetSpan());
+  for (bool const identity : {true, false}) {
+    auto r = increment.Duplicate();
+    if (identity) {
+      r.SetZero();
+    }
+    auto actual = seed.Duplicate();
+    auto expected = seed.Duplicate();
+    for (int const offset : {3, 8}) {
+      Real3 const rotation = ToReal3(Load<RigidSize::kDRot, Vec4r>(r.data() + offset));
+      Real3 const gradient = ToReal3(Load<RigidSize::kDRot, Vec4r>(seed.data() + offset));
+      Real3 const rotated = Quaternion::FromRotationVector(-rotation) * gradient;
+      for (int i = 0; i < RigidSize::kDRot; ++i) {
+        expected[offset + i] = rotated[i];
+      }
+    }
+    TransportArticulatedGradientByRotationIncrement(
+        joints, dofInfo, AsConstView(r), AsView(actual));
+    EXPECT_NEAR(ColumnVector<real>(actual - expected).Norm(), 0_r, kTransportTol * seed.Norm());
+  }
+}
+
 TEST(ArticulatedBody, InverseTransportInputDuality) {
   auto rng = RandomGenerator(45);
   for (int layout = 0; layout < isize(kTransportLayouts); ++layout) {

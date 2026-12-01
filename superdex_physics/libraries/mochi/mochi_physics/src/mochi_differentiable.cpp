@@ -80,17 +80,15 @@ static void UpdateTargetPoseGrad(
     ColumnVectorView<real const> currentGrad,
     ColumnVectorView<real const> previousGrad,
     uint64_t stepCounter,
+    ecs::CtxGlobal<CStatePair const> statePair,
     CActorDiffInputInfo const& size,
     CDiffInputOffset const& offset,
     CTargetOwners const& owner,
+    CArticulatedBodyShape const& bodyShape,
+    CControllerPrescribedMotion const& motion,
     CDiffTargetPoseGrad& outTargetPoseGrad) {
-  MOCHI_ASSERT_VERBOSE(owner.oldPoseStep < stepCounter, "Inconsistent step counter");
   MOCHI_ASSERT_VERBOSE(owner.velStep < stepCounter, "Inconsistent step counter");
   MOCHI_ASSERT_VERBOSE(owner.newPoseStep < stepCounter, "Inconsistent step counter");
-  if (owner.velStep > owner.oldPoseStep) {
-    MOCHI_LOG_WARNING_ONCE(
-        "The target velocity of the pose controller was set without setting the target pose. Differentiability gradients may be incorrect.");
-  }
 
   // Accumulate current input gradient (adds propagated from previous step).
   outTargetPoseGrad.current =
@@ -99,12 +97,20 @@ static void UpdateTargetPoseGrad(
   // Set previous input gradient.
   outTargetPoseGrad.previous = previousGrad.MiddleRows(offset.dofsOffset, size.dofsSize);
 
-  // Compute what should propagate to the previous step.
-  // Propagate oldPose gradient only if oldPose was inherited (not set at this step).
-  if (owner.oldPoseStep < stepCounter - 1) {
-    outTargetPoseGrad.propagated = outTargetPoseGrad.previous;
-  } else {
+  // Reconstructed old targets pull back by Exp(-dtCurrent * omega)^T.
+  if (owner.velStep == stepCounter - 1) {
+    real const dtCurrent = statePair->dtCurrent;
+    MOCHI_FILO_STACK_ALLOCATOR(allocator, 256 * sizeof(real));
+    ColumnVector<real> oldPoseGrad(outTargetPoseGrad.previous, &allocator);
+    ColumnVector<real> rotationIncrement((-dtCurrent) * motion.targetVelocity, &allocator);
+    auto const* joints = bodyShape.shape->GetJointsData();
+    articulated::TransportArticulatedGradientByRotationIncrement(
+        joints->jointTypes, joints->dofInfo, AsConstView(rotationIncrement), AsView(oldPoseGrad));
+    outTargetPoseGrad.current += oldPoseGrad;
     outTargetPoseGrad.propagated.SetZero();
+  } else {
+    // Without a pending velocity, the old target was copied from the last step's current target.
+    outTargetPoseGrad.propagated = outTargetPoseGrad.previous;
   }
   // Propagate newPose gradient only if newPose was inherited (not set at this step).
   if (owner.newPoseStep < stepCounter - 1) {

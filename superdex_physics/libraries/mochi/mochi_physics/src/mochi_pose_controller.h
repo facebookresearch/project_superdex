@@ -389,32 +389,20 @@ MOCHI_ENUM_END();
 
 namespace mochi {
 
-// ECS component tracking which forward function last set each controller target. The new pose
-// target is controlled directly. The old pose target is controlled by the new pose target and the
-// target velocity.
-// Captured in state so that BackPropagate restores correct per-step ownership.
-// The step fields record the simulation step at which each target was last set by a forward
-// function. During back-propagation, comparing these against the current step counter determines
-// whether gradients should propagate across steps (target inherited) or stay for a backward
-// function to consume (target explicitly set).
+// Captured setter owners and steps for the current target pose and velocity.
 struct CTargetOwners {
   TargetOwner newPoseOwner = TargetOwner::ControllerInit;
-  TargetOwner oldPoseOwner = TargetOwner::ControllerInit;
   TargetOwner velOwner = TargetOwner::ControllerInit;
   uint64_t newPoseStep = 0;
-  uint64_t oldPoseStep = 0;
   uint64_t velStep = 0;
-  // velStep must be equal to or earlier than oldPoseStep. Differentiability does not allow setting
-  // the velocity target without setting the pose target in the same step. A warning is issued if
-  // the condition does not hold.
+  // A velocity may be imposed while the current pose target is inherited from an earlier step.
+  // velStep identifies when the old target was reconstructed from that current target.
 
   MOCHI_STRUCT_BEGIN(mochi::CTargetOwners);
   MOCHI_ATTRIBUTE(CaptureState);
   MOCHI_FIELD(newPoseOwner);
-  MOCHI_FIELD(oldPoseOwner);
   MOCHI_FIELD(velOwner);
   MOCHI_FIELD(newPoseStep);
-  MOCHI_FIELD(oldPoseStep);
   MOCHI_FIELD(velStep);
   MOCHI_STRUCT_END();
 };

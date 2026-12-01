@@ -407,6 +407,11 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
     EXPECT_EQ(lossBaseline, lossPerturbed);
   }
 
+  enum class TargetSequence { PoseFirst, VelocityFirst, InheritedPose };
+  void RunTargetVelocityIntegrationTest(
+      TestParams const& params,
+      TargetSequence sequence = TargetSequence::PoseFirst);
+
  private:
   void BuildDefaultControl() {
     _defaultControl.Resize(_totalInput, kNumSteps);
@@ -833,7 +838,10 @@ TEST_IF_P(
       jointVelocity,
       inputFn,
       inputBackwardFn,
-      TestParams{.timeSteps = GetParam(), .normBlockSize = GetParam() == kUniformDts ? 1 : 0});
+      TestParams{
+          .tol = GetParam() == kUniformDts ? 1e-3_r : 1e-2_r,
+          .timeSteps = GetParam(),
+          .normBlockSize = GetParam() == kUniformDts ? 1 : 0});
 }
 
 TEST_IF_P(
@@ -847,12 +855,9 @@ TEST_IF_P(
       TestParams{.timeSteps = GetParam()});
 }
 
-/// Test mixed usage: SetArticulatedTargetPose + SetArticulatedTargetVelocity at all steps.
-/// Differentiability is not supported if the target velocity is set alone.
-TEST_IF_P(
-    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
-    MixedSceneStepSchedule,
-    SetArticulatedTargetVelocityBackward) {
+void DifferentiableFunctionsTest::RunTargetVelocityIntegrationTest(
+    TestParams const& params,
+    TargetSequence sequence) {
   // Build combined control input: target poses + velocities for all steps.
   // Layout: rows = DOFs, columns = [pose_step0, ..., pose_stepN-1, vel_step0, ..., vel_stepN-1].
   Matrix<real, krylov::kDynamic, 2 * kNumSteps> combinedControl(_totalInput, 2 * kNumSteps);
@@ -865,22 +870,32 @@ TEST_IF_P(
   auto velocityControl = combinedControl.RightCols(kNumSteps);
   for (int j = 0; j < _totalInput; ++j) {
     for (int k = 0; k < kNumSteps; ++k) {
-      velocityControl(j, k) = 1e-1_r * static_cast<real>(j + k + 1);
+      velocityControl(j, k) =
+          (params.timeSteps == kUniformDts ? 1_r : 1e-1_r) * static_cast<real>(j + k + 1);
     }
   }
 
+  auto ownsPose = [&](int step) { return sequence != TargetSequence::InheritedPose || step == 0; };
   auto inputFn = [&](int step) {
     int inputOffset = 0;
     _scene->ForEachActor([&](Actor* actor) {
       if (actor->GetType() == ActorType::Articulated &&
           actor->HasArticulatedPoseController(ExpectOK{})) {
         int numDofs = actor->GetNumDofs();
-        // Set target pose at every step.
-        actor->SetArticulatedTargetPose(
-            poseControl.Col(step).MiddleRows(inputOffset, numDofs), ExpectOK{});
-        // Set target velocity at every step.
-        actor->SetArticulatedTargetVelocity(
-            velocityControl.Col(step).MiddleRows(inputOffset, numDofs), ExpectOK{});
+        auto setVelocity = [&]() {
+          actor->SetArticulatedTargetVelocity(
+              velocityControl.Col(step).MiddleRows(inputOffset, numDofs), ExpectOK{});
+        };
+        if (sequence == TargetSequence::VelocityFirst) {
+          setVelocity();
+        }
+        if (ownsPose(step)) {
+          actor->SetArticulatedTargetPose(
+              poseControl.Col(step).MiddleRows(inputOffset, numDofs), ExpectOK{});
+        }
+        if (sequence != TargetSequence::VelocityFirst) {
+          setVelocity();
+        }
         inputOffset += numDofs;
       }
     });
@@ -892,8 +907,8 @@ TEST_IF_P(
       if (actor->GetType() == ActorType::Articulated &&
           actor->HasArticulatedPoseController(ExpectOK{})) {
         int numDofs = actor->GetNumDofs();
-        // Read target pose gradient.
-        {
+        // Read target pose gradient only where its setter ran.
+        if (ownsPose(step)) {
           int const offset = step * _totalInput + inputOffset;
           DynamicArray<real> grad(numDofs, 0_r);
           SetArticulatedTargetPoseBackward(actor, grad, ExpectOK{});
@@ -915,11 +930,36 @@ TEST_IF_P(
     });
   };
 
-  RunInputFunctionTest(
-      combinedControl,
-      inputFn,
-      inputBackwardFn,
-      TestParams{.timeSteps = GetParam(), .normBlockSize = _totalInput * kNumSteps});
+  RunInputFunctionTest(combinedControl, inputFn, inputBackwardFn, params);
+}
+
+TEST_IF_P(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    MixedSceneStepSchedule,
+    SetArticulatedTargetVelocityBackward) {
+  RunTargetVelocityIntegrationTest(
+      TestParams{
+          .tol = GetParam() == kUniformDts ? 1e-3_r : 1e-2_r,
+          .timeSteps = GetParam(),
+          .normBlockSize = _totalInput * kNumSteps});
+}
+
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    TargetVelocityBeforePose) {
+  RunTargetVelocityIntegrationTest(
+      TestParams{.tol = 1e-3_r, .normBlockSize = _totalInput * kNumSteps},
+      TargetSequence::VelocityFirst);
+}
+
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    TargetVelocityWithInheritedPose) {
+  RunTargetVelocityIntegrationTest(
+      TestParams{.tol = 1e-3_r, .normBlockSize = _totalInput * kNumSteps},
+      TargetSequence::InheritedPose);
 }
 
 /// Test mixed usage: SetArticulatedTargetPose + SetArticulatedTargetVelocity at step 0,

@@ -329,6 +329,13 @@ void TransportOutputOfLieJacobian(
     ColumnVectorView<real const> u,
     RowMatrixView<real> outJacobian);
 
+// Apply R(rotationIncrement)^T to Free/Spherical rotational DOFs. Leave other rows unchanged.
+void TransportArticulatedGradientByRotationIncrement(
+    Span<ArticulatedJointType const> jointTypes,
+    Span<ArticulatedDofInfo const> dofInfo,
+    ColumnVectorView<real const> rotationIncrement,
+    ColumnVectorView<real> outGradient);
+
 // Given two articulated poses qNew and qOld, with relative pose qDelta, this operation
 // implements the chain rule df/dqOld = df/dqDelta * dqDelta/dqOld.
 void ChainArticulatedGradientDDeltaDOld(

@@ -374,6 +374,27 @@ void TransportOutputOfLieJacobian(
   }
 }
 
+void TransportArticulatedGradientByRotationIncrement(
+    Span<ArticulatedJointType const> jointTypes,
+    Span<ArticulatedDofInfo const> dofInfo,
+    ColumnVectorView<real const> rotationIncrement,
+    ColumnVectorView<real> outGradient) {
+  MOCHI_ASSERT_VERBOSE(
+      rotationIncrement.Rows() == GetReducedDofsSize(dofInfo), "Invalid increment size.");
+  MOCHI_ASSERT_VERBOSE(outGradient.Rows() == rotationIncrement.Rows(), "Invalid gradient size.");
+  for (int joint = 0; joint < isize(jointTypes); ++joint) {
+    if (jointTypes[joint] != ArticulatedJointType::Free &&
+        jointTypes[joint] != ArticulatedJointType::Spherical) {
+      continue;
+    }
+    int const offset = dofInfo[joint].GetRotOffset();
+    auto const rotation =
+        Rodrigues(Load<RigidSize::kDRot, Vec4r>(rotationIncrement.data() + offset));
+    auto const gradient = Load<RigidSize::kDRot, Vec4r>(outGradient.data() + offset);
+    Store<RigidSize::kDRot>(outGradient.data() + offset, DotVecMat3x3(gradient, rotation));
+  }
+}
+
 void ChainArticulatedGradientDDeltaDOld(
     Span<ArticulatedJointType const> jointTypes,
     Span<ArticulatedDofInfo const> dofInfo,

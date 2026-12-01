@@ -1348,30 +1348,16 @@ class ActorInterfaceImpl : public ActorInterface {
     return articulated::compound::GetJointTorque(reg, e, jointIndex, error);
   }
 
-  static void SetArticulatedTargetPoseOwner(
-      TargetOwner owner,
-      uint64_t step,
-      CTargetOwners& outComp,
-      bool oldAndNew) {
-    // Set the new-pose target owner
+  static void
+  SetArticulatedTargetPoseOwner(TargetOwner owner, uint64_t step, CTargetOwners& outComp) {
     outComp.newPoseOwner = owner;
     outComp.newPoseStep = step;
-    // If externally requested or if velocity is set in the same step, set also the old-pose target
-    // owner.
-    if (oldAndNew || (outComp.velStep == outComp.newPoseStep)) {
-      outComp.oldPoseOwner = outComp.newPoseOwner;
-      outComp.oldPoseStep = outComp.newPoseStep;
-    }
   }
 
   static void
   SetArticulatedTargetVelOwner(TargetOwner owner, uint64_t step, CTargetOwners& outComp) {
-    // Set the velocity target owner
     outComp.velOwner = owner;
     outComp.velStep = step;
-    // Make the old-pose target owner match the new-pose target owner
-    outComp.oldPoseOwner = outComp.newPoseOwner;
-    outComp.oldPoseStep = outComp.newPoseStep;
   }
 
   // Set differentiability target owners after a target reset. No-op for non-differentiable actors.
@@ -1381,7 +1367,7 @@ class ActorInterfaceImpl : public ActorInterface {
       return;
     }
     auto const step = reg.ctx<CSceneStepCounter const>().value;
-    SetArticulatedTargetPoseOwner(owner, step, *targetOwners, /*oldAndNew*/ true);
+    SetArticulatedTargetPoseOwner(owner, step, *targetOwners);
     // Reset APIs overwrite any pending target velocity with a constant zero target velocity. No
     // public velocity-setting API owns that overwritten velocity target.
     SetArticulatedTargetVelOwner(TargetOwner::ControllerInit, step, *targetOwners);
@@ -1858,8 +1844,7 @@ class ActorInterfaceImpl : public ActorInterface {
       SetArticulatedTargetPoseOwner(
           TargetOwner::TargetLinkTransforms,
           reg.ctx<CSceneStepCounter const>().value,
-          *targetOwners,
-          /*oldAndNew*/ false);
+          *targetOwners);
     }
   }
 
@@ -1881,10 +1866,7 @@ class ActorInterfaceImpl : public ActorInterface {
     }
     if (auto* targetOwners = reg.try_get<CTargetOwners>(e)) {
       SetArticulatedTargetPoseOwner(
-          TargetOwner::TargetPose,
-          reg.ctx<CSceneStepCounter const>().value,
-          *targetOwners,
-          /*oldAndNew*/ false);
+          TargetOwner::TargetPose, reg.ctx<CSceneStepCounter const>().value, *targetOwners);
     }
   }
 
@@ -3194,6 +3176,26 @@ static void ConvertArticulatedGradientLieToRotationVectorImpl(
   diffsim::ConvertArticulatedGradientLieToRotationVector(actor, pose, outGrad, ErrorAssert{});
 }
 
+static void AddControllerTargetVelocityGradient(
+    entt::registry const& reg,
+    entt::entity e,
+    real dtCurrent,
+    ColumnVectorView<real> outGrad) {
+  auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
+  auto const& velocity = reg.get<CControllerPrescribedMotion const>(e).targetVelocity;
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, 256 * sizeof(real));
+  ColumnVector<real> rotationIncrement((-dtCurrent) * velocity, &allocator);
+  // Target covectors are pose-dual, not normalized velocity adjoints.
+  ColumnVector<real> gradient(
+      (-dtCurrent) * reg.get<CDiffTargetPoseGrad const>(e).previous, &allocator);
+  articulated::TransportInputOfLieJacobian(
+      joints->jointTypes,
+      joints->dofInfo,
+      AsConstView(rotationIncrement),
+      AsView(gradient).Transpose());
+  outGrad += gradient;
+}
+
 void diffsim::SetArticulatedTargetPoseBackward(
     Actor const* actor,
     Span<real> outGradTargetPose,
@@ -3213,16 +3215,8 @@ void diffsim::SetArticulatedTargetPoseBackward(
     return;
   }
 
-  // Read Lie gradient from target pose gradient.
-  auto const& targetPoseGrad = reg.get<CDiffTargetPoseGrad const>(e);
-  AsView(outGradTargetPose) = AsConstView(targetPoseGrad.current);
-
-  // If targetOld was set at the same step and depends on targetNew, add its gradient contribution.
-  // This happens when: targetOld = targetNew - dt * velocity (so d(targetOld)/d(targetNew) = 1).
-  // The total gradient is dL/d(targetNew) + dL/d(targetOld).
-  if (owner.oldPoseStep == owner.newPoseStep && owner.oldPoseOwner == TargetOwner::TargetPose) {
-    AsView(outGradTargetPose) += AsConstView(targetPoseGrad.previous);
-  }
+  // `current` already includes the old-target pullback when a velocity target was imposed.
+  AsView(outGradTargetPose) = AsConstView(reg.get<CDiffTargetPoseGrad const>(e).current);
 
   // Convert from Lie gradient to rotation vector gradient.
   ConvertArticulatedGradientLieToRotationVectorImpl(actor, /*useTarget*/ true, outGradTargetPose);
@@ -3293,10 +3287,6 @@ void diffsim::SetArticulatedPoseFromJointsBackward(
     if (owner.newPoseOwner == TargetOwner::PoseFromJoints) {
       outGrad += AsConstView(targetPoseGrad.current);
     }
-    if (owner.oldPoseStep == owner.newPoseStep &&
-        owner.oldPoseOwner == TargetOwner::PoseFromJoints) {
-      outGrad += AsConstView(targetPoseGrad.previous);
-    }
   }
 
   // Convert from Lie gradient to rotation vector gradient.
@@ -3317,17 +3307,11 @@ void diffsim::SetArticulatedTargetVelocityBackward(
 
   // Only claim PreviousInput if this backward function's forward counterpart was the last to set
   // it.
-  if (reg.get<CTargetOwners const>(e).velOwner != TargetOwner::TargetVelocity) {
-    AsView(outGradTargetVelocity).SetZero();
-    return;
+  auto outGrad = AsView(outGradTargetVelocity);
+  outGrad.SetZero();
+  if (reg.get<CTargetOwners const>(e).velOwner == TargetOwner::TargetVelocity) {
+    AddControllerTargetVelocityGradient(reg, e, dtCurrent, outGrad);
   }
-
-  // The velocity target sets the previous controller target as:
-  //   target_old = target_current - dtCurrent * velocity
-  // Therefore: dL/dvelocity = - dtCurrent * dL/dtarget_old
-  auto const& targetPoseGrad = reg.get<CDiffTargetPoseGrad const>(e);
-  AsView(outGradTargetVelocity) = AsConstView(targetPoseGrad.previous);
-  AsView(outGradTargetVelocity) *= -dtCurrent;
 }
 
 void diffsim::SetExternalForcesOnDofsBackward(
@@ -3396,10 +3380,10 @@ void diffsim::SetArticulatedJointVelocitiesBackward(
   GetArticulatedLinkVelocityGradient(reg, e, dtCurrent, linkVelocityGrad);
   jacobian.AddTransposeProduct(linkVelocityGrad, outGrad);
 
-  // Owned target velocity retains the identity increment approximation.
+  // Add the owned controller increment pullback.
   if (reg.all_of<CControllerConstraints>(e) &&
       reg.get<CTargetOwners const>(e).velOwner == TargetOwner::JointVelocities) {
-    outGrad += (-dtCurrent) * AsConstView(reg.get<CDiffTargetPoseGrad const>(e).previous);
+    AddControllerTargetVelocityGradient(reg, e, dtCurrent, outGrad);
   }
 }
 

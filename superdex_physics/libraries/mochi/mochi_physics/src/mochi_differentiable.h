@@ -130,8 +130,8 @@ struct CDiffContainerDerivedState : public ColumnVector<real> {
 };
 // Component to store gradients wrt pose targets computed during the back-propagation step.
 struct CDiffTargetPoseGrad : NoCopy {
-  ColumnVector<real> current; // Gradient wrt the current target pose
-  ColumnVector<real> previous; // Gradient wrt the previous target pose
+  ColumnVector<real> current; // Current-target Lie gradient, including a reconstructed old target
+  ColumnVector<real> previous; // Old-target Lie gradient before the controller chain pullback
   ColumnVector<real> propagated; // Gradient accumulated from previous steps
 
   CDiffTargetPoseGrad() = default;
