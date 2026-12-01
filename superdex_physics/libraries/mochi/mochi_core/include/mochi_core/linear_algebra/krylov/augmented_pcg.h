@@ -186,6 +186,7 @@ LinearSolverStatus AugmentedPCG(
       recyclingStatus.AV.Resize(A.Rows(), targetNumColsAV);
     }
     recyclingStatus.AV.LeftCols(recyclingSubspaceSize) = tmp;
+    recyclingStatus.subspaceSize = recyclingSubspaceSize;
     //--- Update QtAQ (use QtAAQ memory space as workspace).
     auto work = QtAAQ.LeftCols(recyclingSubspaceSize);
     work = QtAQ * Zn;
@@ -245,16 +246,25 @@ LinearSolverStatus AugmentedPCG(
   }
 
   //--- Copy the retained directions and update the sizes.
-  if (status.numIterDone > 0) {
+  MOCHI_ASSERT_VERBOSE(
+      recyclingStatus.subspaceSize == recyclingSubspaceSize,
+      "Recycling subspace size must match the compressed basis.");
+  if (status.numIterDone > 0 && recyclingParams.incrDirections > 0) {
     auto Vnew = stopCriterion.GetRetainedDirections();
     auto AVnew = stopCriterion.GetRetainedMappedDirections();
     MOCHI_ASSERT_VERBOSE(Vnew.Cols() == AVnew.Cols());
-    if (recyclingParams.algorithm == RecyclingAlgorithm::LiFo) {
-      recyclingStatus.V.MiddleCols(recyclingSubspaceSize, Vnew.Cols()) = Vnew;
-      recyclingStatus.AV.MiddleCols(recyclingSubspaceSize, AVnew.Cols()) = AVnew;
-      recyclingStatus.subspaceSize = recyclingSubspaceSize + Vnew.Cols();
-    } else MOCHI_UNLIKELY {
-      MOCHI_ASSERT(false, "Unsupported recycling algorithm.");
+    MOCHI_ASSERT_VERBOSE(
+        (recyclingSubspaceSize + Vnew.Cols() <= recyclingStatus.V.Cols()) &&
+            (recyclingSubspaceSize + AVnew.Cols() <= recyclingStatus.AV.Cols()),
+        "Retained directions must fit in the recycling basis.");
+    if (Vnew.Cols() > 0) {
+      if (recyclingParams.algorithm == RecyclingAlgorithm::LiFo) {
+        recyclingStatus.V.MiddleCols(recyclingSubspaceSize, Vnew.Cols()) = Vnew;
+        recyclingStatus.AV.MiddleCols(recyclingSubspaceSize, AVnew.Cols()) = AVnew;
+        recyclingStatus.subspaceSize = recyclingSubspaceSize + Vnew.Cols();
+      } else MOCHI_UNLIKELY {
+        MOCHI_ASSERT(false, "Unsupported recycling algorithm.");
+      }
     }
   }
 
