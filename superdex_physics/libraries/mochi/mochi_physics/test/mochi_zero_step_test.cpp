@@ -144,7 +144,7 @@ static SceneForces RunAndReadAssembledForces(Scene* scene, RunT&& run) {
   island::SetTestCallback_AssembledResidual(
       reg, [&](entt::entity island, ColumnVectorView<real const> residual) {
         auto const& actors = reg.get<CIslandDescendants const>(island).actors;
-        std::lock_guard lock(mutex);
+        std::scoped_lock lock(mutex);
         forces[actors] = residual;
       });
   MOCHI_DEFER(island::SetTestCallback_AssembledResidual(reg, {}));

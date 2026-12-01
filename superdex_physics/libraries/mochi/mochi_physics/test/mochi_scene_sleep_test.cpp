@@ -2541,7 +2541,7 @@ TEST_F(SceneSleep, ZeroStepPreservesSleepState) {
   std::mutex mutex;
   island::SetTestCallback_AssembledResidual(
       reg, [&](entt::entity island, ColumnVectorView<real const> residual) {
-        std::lock_guard lock(mutex);
+        std::scoped_lock lock(mutex);
         residuals[island] = residual;
       });
   MOCHI_DEFER(island::SetTestCallback_AssembledResidual(reg, {}));

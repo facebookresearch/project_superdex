@@ -385,7 +385,7 @@ void SceneDebuggerImpl::SendToClient(net::Message const& msg) const {
 }
 
 void SceneDebuggerImpl::UpdateOnSceneThread(SceneImpl* scene) {
-  std::lock_guard lock{_sceneThreadMutex};
+  std::scoped_lock lock{_sceneThreadMutex};
   if (IsShutdown()) {
     return;
   }
@@ -394,7 +394,7 @@ void SceneDebuggerImpl::UpdateOnSceneThread(SceneImpl* scene) {
 
 // Set a custom clock function for unit tests.
 void SceneDebuggerImpl::SetClock(ClockFn clock) {
-  std::lock_guard lock{_sceneThreadMutex};
+  std::scoped_lock lock{_sceneThreadMutex};
   _clock = clock ? std::move(clock) : MakeDefaultClock();
   _realTimeTracking.ResetTime();
   if (_sync) {
@@ -489,7 +489,7 @@ void SceneDebuggerImpl::WaitForRealTime(SceneImpl* scene) {
 }
 
 void SceneDebuggerImpl::OnPreStep(SceneImpl* scene, StepInfo const& step) {
-  std::lock_guard lock{_sceneThreadMutex};
+  std::scoped_lock lock{_sceneThreadMutex};
   if (IsShutdown()) {
     return;
   }
@@ -551,7 +551,7 @@ void SceneDebuggerImpl::CaptureStepProfile(
     SceneImpl* scene,
     StepInfo const& step,
     StepProfileTimers const& stepProfile) {
-  std::lock_guard lock{_sceneThreadMutex};
+  std::scoped_lock lock{_sceneThreadMutex};
   if (IsShutdown() || step.timeStepSec == 0.0) {
     return;
   }
@@ -570,7 +570,7 @@ void SceneDebuggerImpl::CaptureStepProfile(
 
 void SceneDebuggerImpl::OnPostStep(SceneImpl* scene, StepInfo const& step) {
   // It is safe to process messages and access the scene at this time.
-  std::lock_guard lock{_sceneThreadMutex};
+  std::scoped_lock lock{_sceneThreadMutex};
 
   if (IsShutdown()) {
     return;
@@ -1060,7 +1060,7 @@ void SceneDebuggerImpl::PreShutdownAsync() {
 
   // Wait for any in-progress scene-thread work to finish.
   {
-    std::lock_guard lock{_sceneThreadMutex};
+    std::scoped_lock lock{_sceneThreadMutex};
   }
 
   // Cancel any pending messages
@@ -1068,7 +1068,7 @@ void SceneDebuggerImpl::PreShutdownAsync() {
 }
 
 void SceneDebuggerImpl::ShutdownOnSceneThread(SceneImpl* scene) {
-  std::lock_guard lock{_sceneThreadMutex};
+  std::scoped_lock lock{_sceneThreadMutex};
 
   // No more syncing
   _sync = std::nullopt;

@@ -609,7 +609,7 @@ std::optional<std::tuple<ai::Mlp<real>, ColumnVector<real>>> hdf5::LoadCromDecod
     Error& error) {
   MOCHI_ERROR_RETURN(error, {});
   try {
-    std::lock_guard lock{hdf5::GetGlobalMutex()};
+    std::scoped_lock lock{hdf5::GetGlobalMutex()};
 
     H5::H5File file = OpenFileForRead(filePath, error);
     MOCHI_ERROR_RETURN(error, {});
@@ -1137,7 +1137,7 @@ void hdf5::ReadMeshTransformsBytes(
     Span<std::array<char, kMaxMeshTransformsNameLength>> outLinkNames,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
-  std::lock_guard lock{hdf5::GetGlobalMutex()};
+  std::scoped_lock lock{hdf5::GetGlobalMutex()};
 
   auto file = hdf5::OpenFileBytesForRead(fileData, error);
   MOCHI_ERROR_RETURN(error);
@@ -1163,7 +1163,7 @@ void hdf5::ReadMeshTransformsBytes(
 
 int hdf5::ReadMeshTransformsBytesBodyCount(Span<char const> fileData, Error& error) {
   MOCHI_ERROR_RETURN(error, 0);
-  std::lock_guard lock{hdf5::GetGlobalMutex()};
+  std::scoped_lock lock{hdf5::GetGlobalMutex()};
 
   auto file = hdf5::OpenFileBytesForRead(fileData, error);
   MOCHI_ERROR_RETURN(error, 0);
@@ -1196,7 +1196,7 @@ int hdf5::ReadMeshTransformsBytesBodyCount(Span<char const> fileData, Error& err
 
 int hdf5::ReadMeshTransformsBytesJointCount(Span<char const> fileData, Error& error) {
   MOCHI_ERROR_RETURN(error, 0);
-  std::lock_guard lock{hdf5::GetGlobalMutex()};
+  std::scoped_lock lock{hdf5::GetGlobalMutex()};
 
   auto file = hdf5::OpenFileBytesForRead(fileData, error);
   MOCHI_ERROR_RETURN(error, 0);
@@ -1258,7 +1258,7 @@ ExperimentalModelData mochi::hdf5::LoadExperimentalModelDataFromFile(
     TransformRT const& bakeTransform,
     Error& error) {
   MOCHI_ERROR_RETURN(error, {});
-  std::lock_guard lock{hdf5::GetGlobalMutex()};
+  std::scoped_lock lock{hdf5::GetGlobalMutex()};
   auto file = hdf5::OpenFileForRead(filePath, error);
   return LoadExperimentalModelData(file, model, bakeScale, bakeTransform, error);
 }
@@ -1270,7 +1270,7 @@ ExperimentalModelData mochi::hdf5::LoadExperimentalModelDataFromBytes(
     TransformRT const& bakeTransform,
     Error& error) {
   MOCHI_ERROR_RETURN(error, {});
-  std::lock_guard lock{hdf5::GetGlobalMutex()};
+  std::scoped_lock lock{hdf5::GetGlobalMutex()};
   auto file = hdf5::OpenFileBytesForRead(fileData, error);
   return LoadExperimentalModelData(file, model, bakeScale, bakeTransform, error);
 }
