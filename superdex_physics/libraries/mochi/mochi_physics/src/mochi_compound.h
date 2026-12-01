@@ -91,7 +91,6 @@ void UpdateDofInfo(
     CGroupMembers const& members,
     int compoundDofsOffset,
     int compoundPoseOffset,
-    int compoundDerivedStateOffset,
     int compoundDiffInputOffset);
 
 // ECS system to call UpdateDofInfo only for compounds that have changed.
@@ -102,7 +101,6 @@ void OnGlobalDofsChanged(
     entt::entity compound,
     CGroupMembers const& groupMembers,
     CDofOffset const& dofOffset,
-    CDerivedStateOffset const* derivedStateOffset,
     CDiffInputOffset const* diffInputOffset);
 
 // Updates the size and sparsity of the CCompoundConstraintSnle residual and dresidual.

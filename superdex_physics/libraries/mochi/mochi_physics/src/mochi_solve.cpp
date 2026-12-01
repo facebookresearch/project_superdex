@@ -512,6 +512,11 @@ static void GatherSnleDataFromActors(
 
   auto isInputTarget = params.gradTarget == GradTarget::CurrentInput ||
       params.gradTarget == GradTarget::PreviousInput;
+  // The residuals wrt GradTarget::PreviousDelta are those of the inertia, which only reach the
+  // actors themselves, and interactions are not assembled for it. The actor residuals are stacked
+  // in the order of the actors, each sized for the actor's derived state.
+  bool const isDerivedStateTarget = params.gradTarget == GradTarget::PreviousDelta;
+  int derivedStateOffset = 0;
 
   // Helper: Adds to actorResiduals and/or actorMatrices
   auto addActorSnleToProblem = [&](int dofOffset, ActorSnle* actorSnle, entt::entity actor) {
@@ -582,7 +587,7 @@ static void GatherSnleDataFromActors(
           outProblem.nonPotentialResiduals.emplace_back(0, &interSnle->nonPotentialResidual);
         }
       }
-      if (params.assemRes) {
+      if (params.assemRes && !isDerivedStateTarget) {
         for (auto& [rowOffset, residual] : interSnle->residuals) {
           MOCHI_ASSERT(isInputTarget || !residual.empty(), "Residual must not be empty.");
           outProblem.interactionResiduals.emplace_back(rowOffset, &residual);
@@ -630,7 +635,9 @@ static void GatherSnleDataFromActors(
           dofOffset = reg.get<CDofOffset const>(e).dofsOffset;
           break;
         case GradTarget::PreviousDelta:
-          dofOffset = reg.get<CDerivedStateOffset const>(e).dofsOffset;
+          dofOffset = derivedStateOffset;
+          derivedStateOffset +=
+              (snle->UseReduced() ? snle->reducedResidual : snle->fullResidual).Rows();
           break;
         case GradTarget::CurrentInput:
         case GradTarget::PreviousInput:

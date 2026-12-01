@@ -175,8 +175,6 @@ void mochi::InitCompoundActor(entt::registry& reg, entt::entity compoundEntity, 
 
   // Similarly, emplace differentiability components if needed
   if (reg.try_ctx<TagDifferentiableScene>()) {
-    reg.emplace<CActorDerivedStateInfo>(compoundEntity);
-    reg.emplace<CDerivedStateOffset>(compoundEntity);
     reg.emplace<CActorDiffInputInfo>(compoundEntity);
     reg.emplace<CDiffInputOffset>(compoundEntity);
   }
@@ -185,12 +183,9 @@ void mochi::InitCompoundActor(entt::registry& reg, entt::entity compoundEntity, 
 void compound::InitDifferentiableCompounds(entt::registry& reg) {
   for (auto&& [compound, members] :
        reg.view<TagCompoundActor, CGroupMembers const>(entt::exclude<TagArticulatedActor>).each()) {
-    auto& derivedState = reg.emplace_or_replace<CActorDerivedStateInfo>(compound);
-    reg.emplace_or_replace<CDerivedStateOffset>(compound);
     auto& diffInput = reg.emplace_or_replace<CActorDiffInputInfo>(compound);
     reg.emplace_or_replace<CDiffInputOffset>(compound);
     for (entt::entity actor : members.actors) {
-      derivedState.dofsSize += reg.get<CActorDerivedStateInfo const>(actor).dofsSize;
       diffInput.dofsSize += reg.get<CActorDiffInputInfo const>(actor).dofsSize;
     }
     reg.emplace_or_replace<TagGlobalDofsChanged>(compound);
@@ -211,14 +206,6 @@ static int CountTotalDofsSize(entt::registry const& reg, CGroupMembers const& me
   int dofsSize = 0;
   for (entt::entity e : members.actors) {
     dofsSize += reg.get<CActorDofInfo const>(e).dofsSize;
-  }
-  return dofsSize;
-}
-
-static int CountTotalDerivedStateSize(entt::registry const& reg, CGroupMembers const& members) {
-  int dofsSize = 0;
-  for (entt::entity e : members.actors) {
-    dofsSize += reg.get<CActorDerivedStateInfo const>(e).dofsSize;
   }
   return dofsSize;
 }
@@ -281,13 +268,6 @@ void mochi::AddActorToCompound(
   compoundDofInfo.dofsSize += actorDofInfo.dofsSize;
   MOCHI_ASSERT_VERBOSE(compoundDofInfo.poseSize == CountTotalPoseSize(reg, members));
   MOCHI_ASSERT_VERBOSE(compoundDofInfo.dofsSize == CountTotalDofsSize(reg, members));
-  auto* compoundDerivedStateInfo = reg.try_get<CActorDerivedStateInfo>(compound);
-  auto const* actorDerivedStateInfo = reg.try_get<CActorDerivedStateInfo>(actor);
-  if (compoundDerivedStateInfo && actorDerivedStateInfo) {
-    compoundDerivedStateInfo->dofsSize += actorDerivedStateInfo->dofsSize;
-    MOCHI_ASSERT_VERBOSE(
-        compoundDerivedStateInfo->dofsSize == CountTotalDerivedStateSize(reg, members));
-  }
   auto* compoundDiffInputInfo = reg.try_get<CActorDiffInputInfo>(compound);
   auto const* actorDiffInputInfo = reg.try_get<CActorDiffInputInfo>(actor);
   if (compoundDiffInputInfo && actorDiffInputInfo) {
@@ -337,13 +317,6 @@ void mochi::RemoveActorFromCompound(
   compoundDofInfo.dofsSize -= actorDofInfo.dofsSize;
   MOCHI_ASSERT_VERBOSE(compoundDofInfo.poseSize == CountTotalPoseSize(reg, groupMembers));
   MOCHI_ASSERT_VERBOSE(compoundDofInfo.dofsSize == CountTotalDofsSize(reg, groupMembers));
-  auto* compoundDerivedStateInfo = reg.try_get<CActorDerivedStateInfo>(compound);
-  auto const* actorDerivedStateInfo = reg.try_get<CActorDerivedStateInfo>(actor);
-  if (compoundDerivedStateInfo && actorDerivedStateInfo) {
-    compoundDerivedStateInfo->dofsSize -= actorDerivedStateInfo->dofsSize;
-    MOCHI_ASSERT_VERBOSE(
-        compoundDerivedStateInfo->dofsSize == CountTotalDerivedStateSize(reg, groupMembers));
-  }
   auto* compoundDiffInputInfo = reg.try_get<CActorDiffInputInfo>(compound);
   auto const* actorDiffInputInfo = reg.try_get<CActorDiffInputInfo>(actor);
   if (compoundDiffInputInfo && actorDiffInputInfo) {
@@ -588,14 +561,12 @@ void mochi::compound::UpdateDofInfo(
     CGroupMembers const& members,
     int compoundDofsOffset,
     int compoundPoseOffset,
-    int compoundDerivedStateOffset,
     int compoundDiffInputOffset) {
   MOCHI_PROFILE_SCOPE();
 
   // Assign a new DOF and pose offset to each actor (if any)
   int nextActorDofsOffset = compoundDofsOffset;
   int nextActorPoseOffset = compoundPoseOffset;
-  int nextDerivedStateOffset = compoundDerivedStateOffset;
   int nextDiffInputOffset = compoundDiffInputOffset;
   for (entt::entity actor : members.actors) {
     auto& dofOffset = reg.get<CDofOffset>(actor);
@@ -604,11 +575,6 @@ void mochi::compound::UpdateDofInfo(
     dofOffset.poseOffset = nextActorPoseOffset;
     nextActorDofsOffset += dofInfo.dofsSize;
     nextActorPoseOffset += dofInfo.poseSize;
-    if (auto* derivedStateOffset = reg.try_get<CDerivedStateOffset>(actor)) {
-      auto const& derivedStateInfo = reg.get<CActorDerivedStateInfo const>(actor);
-      derivedStateOffset->dofsOffset = nextDerivedStateOffset;
-      nextDerivedStateOffset += derivedStateInfo.dofsSize;
-    }
     if (auto* diffInputOffset = reg.try_get<CDiffInputOffset>(actor)) {
       auto const& diffInputInfo = reg.get<CActorDiffInputInfo const>(actor);
       diffInputOffset->dofsOffset = nextDiffInputOffset;
@@ -632,7 +598,6 @@ void mochi::compound::OnGlobalDofsChanged(
     entt::entity compound,
     CGroupMembers const& groupMembers,
     CDofOffset const& dofOffset,
-    CDerivedStateOffset const* derivedStateOffset,
     CDiffInputOffset const* diffInputOffset) {
   if (isArticulated.hasTag) {
     // The links of an articulated actor keep their offsets relative to it, but its constraints may
@@ -645,7 +610,6 @@ void mochi::compound::OnGlobalDofsChanged(
         groupMembers,
         dofOffset.dofsOffset,
         dofOffset.poseOffset,
-        derivedStateOffset ? derivedStateOffset->dofsOffset : 0,
         diffInputOffset ? diffInputOffset->dofsOffset : 0);
   }
 }

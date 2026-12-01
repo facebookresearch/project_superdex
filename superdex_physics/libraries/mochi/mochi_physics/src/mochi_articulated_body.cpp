@@ -1709,7 +1709,6 @@ void mochi::articulated::compound::UpdateFullDofInfo(entt::registry& reg, entt::
       reg.get<CGroupMembers const>(e),
       0, // Start at zero dofs offset
       0, // Start at zero pose offset
-      0, // Start at zero derived state offset (unused by articulated links)
       0 // Start at zero diff input offset (relative to the articulation, like the DoF offset)
   );
 }
@@ -2827,7 +2826,6 @@ void articulated::compound::EntityAssemble(
     CArticulatedLinkTransforms<TimeStep::StageStart> const& stageStartLinkTxs,
     CArticulatedLinkTransforms<TimeStep::Current> const& currLinkTxs,
     CArticulatedJointVels<TimeStep::StageStart> const& stageStartJointVels,
-    CActorDerivedStateInfo const* derivedStateInfo,
     CActorDiffInputInfo const* diffInputInfo,
     CActorSnle& outCompoundSnle) {
   MOCHI_PROFILE_SCOPE();
@@ -2909,9 +2907,8 @@ void articulated::compound::EntityAssemble(
       jacobian.value.AddTransposeProduct(
           outCompoundSnle.fullResidual, outCompoundSnle.reducedResidual);
     } else if (gradTarget == GradTarget::PreviousDelta) {
-      MOCHI_ASSERT_VERBOSE(derivedStateInfo, "CActorDerivedStateInfo not found");
-      auto const derivedDofsSize = derivedStateInfo->dofsSize;
-      outCompoundSnle.reducedResidual.Resize(derivedDofsSize);
+      // The derived state stacks the joint and the link DoFs (see InitDifferentiableActor).
+      outCompoundSnle.reducedResidual.Resize(props.reducedDofsDim + props.fullDofsDim);
       outCompoundSnle.reducedResidual.TopRows(props.reducedDofsDim).SetZero();
       outCompoundSnle.reducedResidual.BottomRows(props.fullDofsDim) = outCompoundSnle.fullResidual;
     } else {

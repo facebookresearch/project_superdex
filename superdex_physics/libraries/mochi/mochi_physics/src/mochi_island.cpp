@@ -298,7 +298,6 @@ void island::RemoveActor(entt::registry& reg, entt::entity actor) {
 }
 
 void island::InitDifferentiableIsland(entt::registry& reg, entt::entity island) {
-  reg.emplace_or_replace<CIslandDerivedStateInfo>(island);
   reg.emplace_or_replace<CIslandDiffInputInfo>(island);
 }
 
@@ -548,28 +547,17 @@ static void UpdateIslandDofInfo(
   outDofInfo.poseSize = poseSizeFound;
 }
 
-static void UpdateIslandDifferentiabilityInfo(
+static void UpdateIslandDiffInputInfo(
     entt::registry& reg,
     CIslandMembers const& members,
-    CIslandDerivedStateInfo& outDofInfo,
     CIslandDiffInputInfo& outInputInfo) {
-  // Assign each member a DOF and input offset
-  int dofsSizeFound = 0;
+  // Assign each member an input offset
   int inputSizeFound = 0;
   for (auto actor : members.actors) {
-    auto& actorDof = reg.get<CDerivedStateOffset>(actor);
-    if (actorDof.dofsOffset != dofsSizeFound) {
-      actorDof.dofsOffset = dofsSizeFound;
-    }
-    dofsSizeFound += reg.get<CActorDerivedStateInfo const>(actor).dofsSize;
-    auto& actorInput = reg.get<CDiffInputOffset>(actor);
-    if (actorInput.dofsOffset != inputSizeFound) {
-      actorInput.dofsOffset = inputSizeFound;
-    }
+    reg.get<CDiffInputOffset>(actor).dofsOffset = inputSizeFound;
     inputSizeFound += reg.get<CActorDiffInputInfo const>(actor).dofsSize;
   }
   // Store the total
-  outDofInfo.dofsSize = dofsSizeFound;
   outInputInfo.size = inputSizeFound;
 }
 
@@ -948,11 +936,10 @@ void island::PreStep(entt::registry& reg, bool updateSleepState) {
     UpdateIslandDofInfo(reg, members, dofs);
   }
 
-  // Similarly to the above, for differentiable scenes update island's derived-state and
-  // differentiable-input sizes.
-  for (auto&& [island, members, dofs, input] :
-       reg.view<CIslandMembers const, CIslandDerivedStateInfo, CIslandDiffInputInfo>().each()) {
-    UpdateIslandDifferentiabilityInfo(reg, members, dofs, input);
+  // Similarly to the above, for differentiable scenes update island's differentiable-input sizes.
+  for (auto&& [island, members, input] :
+       reg.view<CIslandMembers const, CIslandDiffInputInfo>().each()) {
+    UpdateIslandDiffInputInfo(reg, members, input);
   }
 
   // Apply wake requests, then put islands at rest to sleep.

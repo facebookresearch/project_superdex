@@ -38,42 +38,41 @@
 
 using namespace mochi;
 
-namespace {
-// Traits to map GradTarget to container, offset and size components
-template <GradTarget kGradTarget>
-struct GradTargetTraits {};
-
-#define MOCHI_SPECIALIZE_GRAD_TARGET_TRAITS(kGradTarget, kContainer, kSize, kOffset) \
-  template <>                                                                        \
-  struct GradTargetTraits<GradTarget::kGradTarget> {                                 \
-    using ContainerT = kContainer;                                                   \
-    using SizeT = kSize;                                                             \
-    using OffsetT = kOffset;                                                         \
+// Visits the CDiffContainerState of each actor of an island, with its offset in the island vectors
+// wrt the state grad targets.
+template <typename Visit>
+static void
+ForEachStateContainer(entt::registry& reg, CIslandDescendants const& descendants, Visit&& visit) {
+  for (entt::entity const e : descendants.actors) {
+    if (auto* container = reg.try_get<CDiffContainerState>(e)) {
+      MOCHI_ASSERT_VERBOSE(
+          container->Rows() == reg.get<CActorDofInfo const>(e).dofsSize,
+          "The state container must span the actor's DoFs.");
+      visit(reg.get<CDofOffset const>(e).dofsOffset, *container);
+    }
   }
-// clang-format off
-MOCHI_SPECIALIZE_GRAD_TARGET_TRAITS(Current, CDiffContainerState, CActorDofInfo, CDofOffset);
-MOCHI_SPECIALIZE_GRAD_TARGET_TRAITS(Previous, CDiffContainerState, CActorDofInfo, CDofOffset);
-MOCHI_SPECIALIZE_GRAD_TARGET_TRAITS(PreviousDelta, CDiffContainerDerivedState, CActorDerivedStateInfo, CDerivedStateOffset);
-// clang-format on
-#undef MOCHI_SPECIALIZE_GRAD_TARGET_TRAITS
-} // namespace
-
-template <GradTarget kGradTarget>
-static void GetContainer(
-    ColumnVectorView<real> outData,
-    typename GradTargetTraits<kGradTarget>::SizeT const& size,
-    typename GradTargetTraits<kGradTarget>::OffsetT const& offset,
-    typename GradTargetTraits<kGradTarget>::ContainerT const& container) {
-  outData.MiddleRows(offset.dofsOffset, size.dofsSize) = container;
 }
 
-template <GradTarget kGradTarget>
-static void SetContainer(
-    ColumnVectorView<real const> data,
-    typename GradTargetTraits<kGradTarget>::SizeT const& size,
-    typename GradTargetTraits<kGradTarget>::OffsetT const& offset,
-    typename GradTargetTraits<kGradTarget>::ContainerT& outContainer) {
-  outContainer = data.MiddleRows(offset.dofsOffset, size.dofsSize);
+// Visits the CDiffContainerDerivedState of each actor of an island, with its rows in the island
+// vectors wrt GradTarget::PreviousDelta. These stack the residuals of the actors that the island
+// problem gathers, in the order of the actors (see GatherSnleDataFromActors).
+template <typename Visit>
+static void ForEachDerivedStateContainer(
+    entt::registry& reg,
+    CIslandDescendants const& descendants,
+    Visit&& visit) {
+  int offset = 0;
+  for (entt::entity const e : descendants.actors) {
+    auto const* snle = reg.try_get<CActorSnle const>(e);
+    if (!snle || !snle->useInSolver) {
+      continue;
+    }
+    auto* container = reg.try_get<CDiffContainerDerivedState>(e);
+    MOCHI_ASSERT_VERBOSE(
+        container, "Every actor that the island problem gathers must be differentiable.");
+    visit(offset, *container);
+    offset += container->Rows();
+  }
 }
 
 // Update all target pose gradients: accumulate current, set previous, compute propagated.
@@ -620,7 +619,10 @@ static void BackPropagationSolveIslandAsync(
   auto const& islandDofInfo = reg.get<CIslandDofInfo const>(island);
   int const solutionSize = islandDofInfo.poseSize;
   int const dofsSize = islandDofInfo.dofsSize;
-  int const derivedDofsSize = reg.get<CIslandDerivedStateInfo const>(island).dofsSize;
+  int derivedDofsSize = 0;
+  ForEachDerivedStateContainer(reg, descendants, [&](int, CDiffContainerDerivedState const& c) {
+    derivedDofsSize += c.Rows();
+  });
   SnleProblemFunctions<real> functions; // dummy functions
   SnleProblem<real> problemForward(dofsSize, solutionSize, std::move(functions));
 
@@ -638,8 +640,9 @@ static void BackPropagationSolveIslandAsync(
 
   // 1. Collect rhs from CDiffContainerState
   auto rhs = vec0.TopRows(dofsSize); // use vec0 as rhs
-  ecs::InvokeForEach<ecs::policy::AllowMutableExternalParams>(
-      &GetContainer<GradTarget::Current>, reg, descendants.actors, rhs);
+  ForEachStateContainer(reg, descendants, [&](int offset, CDiffContainerState const& container) {
+    rhs.MiddleRows(offset, container.Rows()) = container;
+  });
 
   // 2. Solve linear problem
   rhs *= -1_r;
@@ -660,17 +663,17 @@ static void BackPropagationSolveIslandAsync(
   auto oldStateGrad =
       vec0.TopRows(dofsSize); // use vec0 as oldStateGrad; forceGrad is no longer needed
   GetHessianVectorProduct(reg, island, GradTarget::Previous, problemForward, zSolve, oldStateGrad);
-  ecs::InvokeForEach(
-      &SetContainer<GradTarget::Previous>, reg, descendants.actors, AsConstView(oldStateGrad));
+  ForEachStateContainer(reg, descendants, [&](int offset, CDiffContainerState& outContainer) {
+    outContainer = oldStateGrad.MiddleRows(offset, outContainer.Rows());
+  });
   auto derivedStepGrad = vec0.TopRows(
       derivedDofsSize); // use vec0 as derivedStepGrad; oldStateGrad is no longer needed
   GetHessianVectorProduct(
       reg, island, GradTarget::PreviousDelta, problemForward, zSolve, derivedStepGrad);
-  ecs::InvokeForEach(
-      &SetContainer<GradTarget::PreviousDelta>,
-      reg,
-      descendants.actors,
-      AsConstView(derivedStepGrad));
+  ForEachDerivedStateContainer(
+      reg, descendants, [&](int offset, CDiffContainerDerivedState& outContainer) {
+        outContainer = derivedStepGrad.MiddleRows(offset, outContainer.Rows());
+      });
 
   // 4. Update input gradient containers if needed
   int const diffInputSize = reg.get<CIslandDiffInputInfo const>(island).size;
@@ -733,11 +736,6 @@ void mochi::EmplaceDifferentiabilityComponents(
     entt::registry& reg,
     entt::entity e,
     CActorDofInfo const& dofInfo) {
-  // Emplace components for derived-state vector indexing
-  auto& derivedStateInfo = reg.emplace_or_replace<CActorDerivedStateInfo>(e);
-  derivedStateInfo.dofsSize = numDerivedStateDofs;
-  reg.emplace_or_replace<CDerivedStateOffset>(e);
-
   // Emplace components for differentiable-input vector indexing
   auto& diffInputInfo = reg.emplace_or_replace<CActorDiffInputInfo>(e);
   diffInputInfo.dofsSize = 0;
@@ -847,9 +845,6 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<TagConstraintWithDifferentiableInput>(reg);
   ecs::RegisterComponent<CBackPropagationSolverParams>(reg);
   ecs::RegisterComponent<CBackPropagationSceneStats>(reg);
-  ecs::RegisterComponent<CIslandDerivedStateInfo>(reg);
-  ecs::RegisterComponent<CActorDerivedStateInfo>(reg);
-  ecs::RegisterComponent<CDerivedStateOffset>(reg);
   ecs::RegisterComponent<CIslandDiffInputInfo>(reg);
   ecs::RegisterComponent<CActorDiffInputInfo>(reg);
   ecs::RegisterComponent<CDiffInputOffset>(reg);

@@ -59,24 +59,6 @@ using CBackPropagationSolverParams = diffsim::BackPropagationSolverParams;
 // Component to store the performance metrics of the last back-propagation step.
 using CBackPropagationSceneStats = diffsim::BackPropagationSceneStats;
 
-// Stores information on the number of DoFs of the derived state of an island, necessary for sizing
-// derived state vectors.
-struct CIslandDerivedStateInfo : NoCopy {
-  int dofsSize = 0;
-};
-
-// Stores information on the number of DoFs of the derived state of an actor, necessary for indexing
-// derived state vectors.
-struct CActorDerivedStateInfo : NoCopy {
-  int dofsSize = 0;
-};
-
-// Stores the DoF offset of the derived state of an actor within an island, necessary for indexing
-// derived state vectors.
-struct CDerivedStateOffset : NoCopy {
-  int dofsOffset = 0;
-};
-
 // Stores information on the size of the differentiable input of an island, necessary for sizing
 // input vectors.
 struct CIslandDiffInputInfo : NoCopy {

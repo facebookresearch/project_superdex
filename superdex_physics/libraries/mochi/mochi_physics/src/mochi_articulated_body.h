@@ -799,7 +799,6 @@ void EntityAssemble(
     CArticulatedLinkTransforms<TimeStep::StageStart> const& stageStartLinkTxs,
     CArticulatedLinkTransforms<TimeStep::Current> const& currLinkTxs,
     CArticulatedJointVels<TimeStep::StageStart> const& stageStartJointVels,
-    CActorDerivedStateInfo const* derivedStateInfo,
     CActorDiffInputInfo const* diffInputInfo,
     CActorSnle& outCompoundSnle);
 

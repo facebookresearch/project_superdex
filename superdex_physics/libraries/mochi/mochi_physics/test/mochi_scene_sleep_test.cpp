@@ -2375,14 +2375,7 @@ TEST_P(CapturedCompoundDifferentiability, InitializesExistingCompound) {
   }
 
   MakeSceneDifferentiableInternal(_scene, test::ExpectOK{});
-  ASSERT_TRUE((reg.all_of<
-               CActorDerivedStateInfo,
-               CDerivedStateOffset,
-               CActorDiffInputInfo,
-               CDiffInputOffset>(compound)));
-  EXPECT_EQ(
-      reg.get<CActorDerivedStateInfo const>(entity).dofsSize,
-      reg.get<CActorDerivedStateInfo const>(compound).dofsSize);
+  ASSERT_TRUE((reg.all_of<CActorDiffInputInfo, CDiffInputOffset>(compound)));
   EXPECT_EQ(
       reg.get<CActorDiffInputInfo const>(entity).dofsSize,
       reg.get<CActorDiffInputInfo const>(compound).dofsSize);

@@ -2939,7 +2939,7 @@ void experimental::EnableNewtonEulerInertia(Actor* actor, bool enable, Error& er
 
   // Newton-Euler inertia should not be used with differentiability. But perhaps the user is not
   // setting it up to compute derivatives, so just log a warning.
-  if (enable && reg.any_of<CActorDerivedStateInfo>(e)) {
+  if (enable && reg.any_of<CDiffStateGrad>(e)) {
     MOCHI_LOG_WARNING_ONCE("\nNewton-Euler inertia is not supported with differentiability.");
   }
 

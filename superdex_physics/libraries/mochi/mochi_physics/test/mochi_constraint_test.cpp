@@ -103,7 +103,7 @@ void ConstraintTestBase::InitBase() {
     }
   }
   auto const& members = reg.template get<CGroupMembers const>(_entityCompound);
-  compound::UpdateDofInfo(reg, _entityCompound, members, 0, 0, 0, 0);
+  compound::UpdateDofInfo(reg, _entityCompound, members, 0, 0, 0);
 
   // Set dtStage on all actors
   for (auto const& e : _entitiesActors) {
