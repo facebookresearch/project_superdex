@@ -24,6 +24,7 @@
 
 #include <mochi_core/materials/material_params.h>
 #include <mochi_core/utils/defer.h>
+#include <mochi_physics/src/mochi_contact_anchors.h>
 
 #include <cmath>
 #include <functional>
@@ -71,6 +72,7 @@ struct Rollout {
   // Back-propagations of each rollout, with ResetBackPropagation but no restore of an earlier state
   // between them. The last one gives the gradient.
   int backwardPasses = 1;
+  Span<real const> timeSteps{};
 };
 
 void SetPreslidingDisplacement(Actor* actor, real preslidingDisplacement) {
@@ -242,7 +244,7 @@ class FrictionAnchorGradient : public test::MochiSceneTestBase,
         if (pre) {
           pre->push_back(_scene->CaptureState(test::ExpectOK{}));
         }
-        _scene->Step(kDt);
+        _scene->Step(rollout.timeSteps.empty() ? kDt : rollout.timeSteps[i]);
         if (post) {
           post->push_back(_scene->CaptureState(test::ExpectOK{}));
         }
@@ -304,6 +306,24 @@ class FrictionAnchorGradient : public test::MochiSceneTestBase,
 };
 
 } // namespace
+
+TEST_P(FrictionAnchorGradient, VariableDtPushThenRest) {
+  test::CreateGroundPlane(_mochiContext, _scene);
+  auto* cube = CreateCube(Real3{});
+  MakeDifferentiable();
+
+  real constexpr timeSteps[] = {0.017_r, 0.006_r, 0.014_r};
+  ExpectMatch(
+      Run({.pushes = {{.actor = cube, .force = FrictionLimit({cube})}},
+           .loss = {ComTransformLoss(cube, 0)},
+           .pushSteps = 2,
+           .restSteps = 1,
+           .timeSteps = timeSteps},
+          {0.5_r, 1.5_r}));
+  auto const& active =
+      GetRegistry().get<CFrictionAnchors<AnchorSet::Active> const>(GetEntity(cube));
+  EXPECT_FALSE(active.anchors.empty());
+}
 
 // Sticking (theta < 1) and sliding (theta > 1) under a push along x.
 TEST_P(FrictionAnchorGradient, PushThenRest) {

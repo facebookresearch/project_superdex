@@ -1358,19 +1358,33 @@ ContactPairParamsOverride SceneImpl::GetContactPairParamsOverride(
 void SceneImpl::RestoreStatePair(StateHandle curr, StateHandle prev, Error& err) {
   MOCHI_ERROR_RETURN(err);
 
+  CSceneTime currTime;
+  auto const currData = FindState(curr, err);
+  capture::ReadCtxComponent(_registry, currData, currTime, err);
+  MOCHI_ERROR_RETURN(err);
+  double const timeStepSec = currTime.DeltaTime();
+  MOCHI_ERROR_IF(
+      !IsFinite(timeStepSec),
+      err,
+      "Quasistatic steps (infinite time step) are not supported in differentiable scenes.");
+  MOCHI_ERROR_RETURN(err);
+  real const dtCurrent = static_cast<real>(timeStepSec);
+  MOCHI_ASSERT_VERBOSE(dtCurrent > 0_r, "Expected a positive backward transition dt.");
+
   // Set the previous state, excluding adjoints.
   SReflect::TypeId excludeAdjoints[] = {attribute::HasAdjoint::GetTypeId()};
   RestorePartialState(prev, /*releaseImmediately*/ false, excludeAdjoints, err);
   MOCHI_ERROR_RETURN(err);
 
-  // Advance time and pre-step ECS, to set TimeStep::Previous components.
-  auto timeStepSec = _registry.ctx<CSceneTime>().DeltaTime();
+  // Replay with the current transition's dt.
   _registry.ctx<CSceneTime>().Advance(timeStepSec);
   PreStepEcs(_registry);
 
   // Set the current state (including start and end targets), excluding adjoints.
   RestorePartialState(curr, /*releaseImmediately*/ false, excludeAdjoints, err);
   MOCHI_ERROR_RETURN(err);
+  _registry.ctx<CStatePair>() =
+      CStatePair{.stateNew = curr, .stateOld = prev, .dtCurrent = dtCurrent};
 }
 
 bool SceneImpl::IsContactEnabled(ActorHandle colliding, ActorHandle collider, Error& error) const {
@@ -1491,6 +1505,7 @@ void SceneImpl::ResetBackPropagation() {
   ecs::InvokeForEachGlobal(&ResetBackPropagationContainers, _registry);
   ecs::InvokeForEachGlobal(&ResetFrictionAnchorAdjoints, _registry);
   ecs::InvokeForEachGlobal(&ResetJointFrictionAnchorAdjoints, _registry);
+  _registry.ctx<CStatePair>() = {};
   _registry.unset<TagBackPropagationPrepared>();
 }
 
@@ -1510,16 +1525,6 @@ void SceneImpl::PrepareBackPropagate(StateHandle stateNew, StateHandle stateOld,
   ScopedSchedulerBinding schedulerBinding(this);
 
   RestoreStatePair(stateNew, stateOld, error);
-  MOCHI_ERROR_RETURN(error);
-
-  // Step rejects quasistatic steps in differentiable scenes, but a state captured before
-  // MakeSceneDifferentiable, or restored from another scene, can still carry one. The step before
-  // stateOld may be quasistatic.
-  MOCHI_ERROR_IF(
-      !IsFinite(_registry.ctx<CSceneTime const>().DeltaTime()),
-      error,
-      "Quasistatic steps (infinite time step) are not supported in differentiable scenes. The step "
-      "from the old state to the new state must be finite.");
   MOCHI_ERROR_RETURN(error);
 
   auto anchorAdjoints = _registry.view<
@@ -1545,8 +1550,6 @@ void SceneImpl::PrepareBackPropagate(StateHandle stateNew, StateHandle stateOld,
         "before setting joint positions.");
     MOCHI_ERROR_RETURN(error);
   }
-
-  _registry.ctx<CStatePair>() = CStatePair{.stateNew = stateNew, .stateOld = stateOld};
 
   PrepareBackPropagation(_registry);
   _registry.set<TagBackPropagationPrepared>();
@@ -1602,9 +1605,12 @@ void SceneImpl::BackPropagate(Error& error) {
   // Add to the pose adjoint the projected derived-step adjoint. Store in CDiffContainerState.
   // λq_k += λΔx_k * ∂Δx_k/∂x_k * ∂x_k/∂q_k; with ∂Δx_k/∂x_k = I
   // Also add the contact-force adjoints wrt the current state.
+  real const dtCurrent = _registry.ctx<CStatePair const>().dtCurrent;
+  real const invDtCurrent = 1_r / dtCurrent;
   ParallelForEach("PrepareBackPropagationSolve", actors, 1, [&](entt::entity e) {
-    AsView(_registry.get<CDiffContainerDerivedState>(e)) =
-        _registry.get<CDiffDerivedStepGrad const>(e).value;
+    auto& derivedStepGrad = _registry.get<CDiffDerivedVelGrad>(e).value;
+    derivedStepGrad *= invDtCurrent;
+    AsView(_registry.get<CDiffContainerDerivedState>(e)) = derivedStepGrad;
 
     ecs::TryInvokeOnEntity(rigid::ProjectDerivedStateGradient, _registry, e);
     ecs::TryInvokeOnEntity(articulated::compound::ProjectDerivedStateGradient, _registry, e);
@@ -1637,7 +1643,7 @@ void SceneImpl::BackPropagate(Error& error) {
   // 1. Shift λΔx_k ⇐ λΔx_k * ∂Δx_k/∂x_{k-1}
   ParallelForEach("UpdateAdjointsStep1", actors, 1, [&](entt::entity e) {
     auto derivedStateContainer = AsView(_registry.get<CDiffContainerDerivedState>(e));
-    auto gradDerivedStep = AsView(_registry.get<CDiffDerivedStepGrad>(e).value);
+    auto gradDerivedStep = AsView(_registry.get<CDiffDerivedVelGrad>(e).value);
     // Swap: container gets the accumulated adjoint (for shift), accumulated gets the solve result.
     MOCHI_FILO_STACK_ALLOCATOR(allocator, 256 * sizeof(real));
     ColumnVector<real> temp(derivedStateContainer, &allocator);
@@ -1678,6 +1684,9 @@ void SceneImpl::BackPropagate(Error& error) {
     stateGrad += _registry.get<CDiffContactGrad<GradTarget::Previous> const>(e);
   });
 
+  ParallelForEach("NormalizeVelocityAdjoints", actors, 1, [&](entt::entity e) {
+    _registry.get<CDiffDerivedVelGrad>(e).value *= dtCurrent;
+  });
   backPropStats.totalDurationSec = ToSeconds(totalBackPropTimer.GetElapsed());
   ComputeAggregateBackPropSolverSceneStats(_registry, backPropStats);
 }

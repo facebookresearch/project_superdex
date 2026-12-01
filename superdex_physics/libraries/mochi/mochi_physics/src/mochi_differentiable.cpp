@@ -750,7 +750,7 @@ void mochi::EmplaceDifferentiabilityComponents(
 
   // Emplace components to store adjoints per-entity across BackPropagate calls.
   reg.emplace<CDiffStateGrad>(e, dofInfo.dofsSize);
-  reg.emplace<CDiffDerivedStepGrad>(e, numDerivedStateDofs);
+  reg.emplace<CDiffDerivedVelGrad>(e, numDerivedStateDofs);
 }
 
 // Emplaces the anchor-offset adjoints of an actor with friction anchors, and the index of its
@@ -791,10 +791,10 @@ void mochi::EmplaceConstraintDifferentiabilityComponents(entt::registry& reg, en
 
 void mochi::ResetBackPropagationContainers(
     CDiffStateGrad& outGradState,
-    CDiffDerivedStepGrad& outGradDerivedStep,
+    CDiffDerivedVelGrad& outDerivedVelGrad,
     CDiffTargetPoseGrad* outTargetPoseGrad) {
   outGradState.value.SetZero();
-  outGradDerivedStep.value.SetZero();
+  outDerivedVelGrad.value.SetZero();
   if (outTargetPoseGrad) {
     outTargetPoseGrad->propagated.SetZero();
   }
@@ -858,7 +858,7 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CDiffForceGrad>(reg);
   ecs::RegisterComponent<CDiffTargetPoseGrad>(reg);
   ecs::RegisterComponent<CDiffStateGrad>(reg);
-  ecs::RegisterComponent<CDiffDerivedStepGrad>(reg);
+  ecs::RegisterComponent<CDiffDerivedVelGrad>(reg);
   ecs::RegisterComponent<CDiffContactGrad<GradTarget::Current>>(reg);
   ecs::RegisterComponent<CDiffContactGrad<GradTarget::Previous>>(reg);
   ecs::RegisterComponent<CDiffFrictionAnchorGrad<AnchorSet::Active>>(reg);

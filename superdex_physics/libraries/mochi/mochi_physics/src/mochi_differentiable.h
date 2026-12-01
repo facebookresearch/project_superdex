@@ -47,6 +47,7 @@ struct TagBackPropagationPrepared {};
 struct CStatePair {
   StateHandle stateNew;
   StateHandle stateOld;
+  real dtCurrent = 0_r;
 };
 
 // Tag to denote a constraint with differentiable input (e.g. pose controller).
@@ -105,9 +106,7 @@ struct CDiffInputOffset : NoCopy {
   int dofsOffset = 0;
 };
 
-// Components to store adjoints. CDiffDerivedStepGrad is only used internally across calls to
-// BackPropagate. CDiffStateGrad OTOH receives external gradients in GetFooBackward() functions, and
-// exposes gradients for SetFooBackward() functions.
+// Pose adjoints receive gradients from output duals and expose them to input duals.
 struct CDiffStateGrad {
   ColumnVector<real> value;
 
@@ -120,13 +119,14 @@ struct CDiffStateGrad {
   MOCHI_FIELD(value);
   MOCHI_STRUCT_END();
 };
-struct CDiffDerivedStepGrad {
+// Gradient w.r.t. the derived velocity (dual to v) between BackPropagate calls.
+struct CDiffDerivedVelGrad {
   ColumnVector<real> value;
 
-  CDiffDerivedStepGrad() = default;
-  explicit CDiffDerivedStepGrad(int size) : value(size) {}
+  CDiffDerivedVelGrad() = default;
+  explicit CDiffDerivedVelGrad(int size) : value(size) {}
 
-  MOCHI_STRUCT_BEGIN(mochi::CDiffDerivedStepGrad);
+  MOCHI_STRUCT_BEGIN(mochi::CDiffDerivedVelGrad);
   MOCHI_ATTRIBUTE(CaptureState);
   MOCHI_ATTRIBUTE(HasAdjoint);
   MOCHI_FIELD(value);
@@ -257,7 +257,7 @@ void EmplaceConstraintDifferentiabilityComponents(entt::registry& reg, entt::ent
 // System to reset back-propagation components between runs.
 void ResetBackPropagationContainers(
     CDiffStateGrad& outGradState,
-    CDiffDerivedStepGrad& outGradDerivedStep,
+    CDiffDerivedVelGrad& outDerivedVelGrad,
     CDiffTargetPoseGrad* outTargetPoseGrad);
 
 // System to reset the friction anchor adjoints between runs. Separate from

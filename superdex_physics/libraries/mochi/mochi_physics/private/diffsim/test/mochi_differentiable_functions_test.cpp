@@ -20,6 +20,8 @@
 #include <mochi_physics/src/mochi_differentiable.h>
 #include <mochi_physics/utils/mochi_prefab.h>
 
+#include <array>
+
 using namespace mochi;
 using namespace mochi::diffsim;
 using namespace mochi::test;
@@ -45,9 +47,14 @@ int constexpr kSolverMaxIter = 25;
 #define MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS 0
 #endif
 
+using StepSchedule = std::array<real, kNumSteps>;
+StepSchedule constexpr kUniformDts = {kDt, kDt, kDt};
+StepSchedule constexpr kDistinctDts = {0.004_r, 0.013_r, 0.007_r};
+
 struct TestParams {
   real tol = 1e-2_r;
   real epsFiniteDiff = 1e-7_r;
+  StepSchedule timeSteps = kUniformDts;
 };
 
 /// @brief Base fixture for gradient consistency tests of differentiable I/O backward functions.
@@ -200,7 +207,10 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
     StateHandle initialSceneState = _scene->CaptureState(ExpectOK{});
     MOCHI_DEFER(_scene->ReleaseState(initialSceneState));
 
-    // Run twice to ensure no debris data remains in backprop containers from the first run.
+    bool const distinctSteps = params.timeSteps == kDistinctDts;
+    ColumnVector<real> uninterrupted(distinctSteps ? inputSize : 0);
+
+    // Run twice to check reset and checkpoint resume.
     for (int run = 0; run < kNumRuns; ++run) {
       // Restore scene to initial state before each run.
       _scene->RestoreState(initialSceneState, false, ExpectOK{});
@@ -214,7 +224,7 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
       for (int i = 0; i < kNumSteps; ++i) {
         inputFn(i);
         statesPre[i] = _scene->CaptureState(ExpectOK{});
-        _scene->Step(kDt);
+        _scene->Step(params.timeSteps[i]);
         statesPost[i] = _scene->CaptureState(ExpectOK{});
       }
 
@@ -230,7 +240,22 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
 
         BackPropagate(_scene, ExpectOK{});
 
+        if (distinctSteps) {
+          GetRegistry().ctx<CSceneTime>().Advance(0.137);
+        }
         inputBackwardFn(i, analyticalGrad);
+        if (distinctSteps && run == 1 && i == kNumSteps / 2) {
+          StateHandle const checkpoint = _scene->CaptureState(ExpectOK{});
+          ResetBackPropagation(_scene, ExpectOK{});
+          _scene->RestoreState(checkpoint, true, ExpectOK{});
+        }
+      }
+      if (distinctSteps) {
+        if (run == 0) {
+          uninterrupted = analyticalGrad;
+        } else {
+          EXPECT_EQ(ColumnVector<real>(analyticalGrad - uninterrupted).Norm(), 0_r);
+        }
       }
 
       // --- Finite differences ---
@@ -242,7 +267,7 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
           _scene->RestoreState(initialSceneState, false, ExpectOK{});
           for (int s = 0; s < kNumSteps; ++s) {
             inputFn(s);
-            _scene->Step(kDt);
+            _scene->Step(params.timeSteps[s]);
             outputFn(out);
             for (auto v : out) {
               loss += v;
@@ -251,18 +276,16 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
           return loss;
         };
 
-        // +eps
-        input[j] += params.epsFiniteDiff;
+        real const original = input[j];
+        input[j] = original + params.epsFiniteDiff;
         real lossP = evalLoss();
 
-        // -eps
-        input[j] -= 2_r * params.epsFiniteDiff;
+        input[j] = original - params.epsFiniteDiff;
         real lossM = evalLoss();
 
         fdGrad[j] = (lossP - lossM) / (2_r * params.epsFiniteDiff);
 
-        // restore
-        input[j] += params.epsFiniteDiff;
+        input[j] = original;
       }
 
       // Compare
@@ -468,11 +491,20 @@ TEST_IF_F(
   RunInputFunctionTest(control, inputFn, inputBackwardFn);
 }
 
+class MixedSceneStepSchedule : public DifferentiableFunctionsTest,
+                               public ::testing::WithParamInterface<StepSchedule> {};
+
+INSTANTIATE_TEST_SUITE_P(
+    StepSchedules,
+    MixedSceneStepSchedule,
+    ::testing::Values(kUniformDts, kDistinctDts),
+    [](auto const& info) { return info.index == 0 ? "Uniform" : "Distinct"; });
+
 // Test SetArticulatedPoseFromJointsBackward with control applied at steps 1+.
 // At step 0, set initial pose via SetArticulatedPoseFromJoints; at steps 1+, apply default control.
-TEST_IF_F(
+TEST_IF_P(
     MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
-    DifferentiableFunctionsTest,
+    MixedSceneStepSchedule,
     SetArticulatedPoseFromJointsBackwardWithControl) {
   // Collect initial poses for all articulated actors.
   int totalArticulatedDofs = 0;
@@ -500,6 +532,8 @@ TEST_IF_F(
       _scene->ForEachActor([&](Actor* actor) {
         if (actor->GetType() == ActorType::Articulated) {
           int numDofs = actor->GetNumDofs();
+          DynamicArray<real> velocity(numDofs, 0.1_r);
+          actor->SetArticulatedJointVelocities(velocity, ExpectOK{});
           actor->SetArticulatedPoseFromJoints(
               MakeConstSpan(initialPose).subspan(off, numDofs), ExpectOK{});
           off += numDofs;
@@ -528,7 +562,7 @@ TEST_IF_F(
     }
   };
 
-  RunInputFunctionTest(initialPose, inputFn, inputBackwardFn);
+  RunInputFunctionTest(initialPose, inputFn, inputBackwardFn, TestParams{.timeSteps = GetParam()});
 }
 
 // Test SetArticulatedPoseFromJointsBackward with no control applied at any step.
@@ -593,7 +627,7 @@ TEST_IF_F(
   RunInputFunctionTest(initialPose, inputFn, inputBackwardFn);
 }
 
-TEST_IF_F(MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS, DifferentiableFunctionsTest, SetVelocityBackward) {
+TEST_IF_P(MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS, MixedSceneStepSchedule, SetVelocityBackward) {
   // Count standalone rigid actors and total velocity DOFs (6 per actor).
   int totalVelDofs = 0;
   _scene->ForEachActor([&](Actor* actor) {
@@ -648,7 +682,7 @@ TEST_IF_F(MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS, DifferentiableFunctionsTest, SetV
     }
   };
 
-  RunInputFunctionTest(velocity, inputFn, inputBackwardFn);
+  RunInputFunctionTest(velocity, inputFn, inputBackwardFn, TestParams{.timeSteps = GetParam()});
 }
 
 TEST_IF_F(
@@ -711,9 +745,9 @@ TEST_IF_F(
   RunInputFunctionTest(transforms, inputFn, inputBackwardFn);
 }
 
-TEST_IF_F(
+TEST_IF_P(
     MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
-    DifferentiableFunctionsTest,
+    MixedSceneStepSchedule,
     SetArticulatedJointVelocitiesBackward) {
   // Count total articulated DOFs.
   int totalArticulatedDofs = 0;
@@ -763,24 +797,26 @@ TEST_IF_F(
     }
   };
 
-  RunInputFunctionTest(jointVelocity, inputFn, inputBackwardFn);
+  RunInputFunctionTest(
+      jointVelocity, inputFn, inputBackwardFn, TestParams{.timeSteps = GetParam()});
 }
 
-TEST_IF_F(
+TEST_IF_P(
     MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
-    DifferentiableFunctionsTest,
+    MixedSceneStepSchedule,
     SetArticulatedTargetPoseBackward) {
   RunInputFunctionTest(
       _defaultControl,
       [&](int step) { DefaultInputFn(step); },
-      [&](int step, ColumnVectorView<real> outGrad) { DefaultInputBackwardFn(step, outGrad); });
+      [&](int step, ColumnVectorView<real> outGrad) { DefaultInputBackwardFn(step, outGrad); },
+      TestParams{.timeSteps = GetParam()});
 }
 
 /// Test mixed usage: SetArticulatedTargetPose + SetArticulatedTargetVelocity at all steps.
 /// Differentiability is not supported if the target velocity is set alone.
-TEST_IF_F(
+TEST_IF_P(
     MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
-    DifferentiableFunctionsTest,
+    MixedSceneStepSchedule,
     SetArticulatedTargetVelocityBackward) {
   // Build combined control input: target poses + velocities for all steps.
   // Layout: rows = DOFs, columns = [pose_step0, ..., pose_stepN-1, vel_step0, ..., vel_stepN-1].
@@ -844,7 +880,8 @@ TEST_IF_F(
     });
   };
 
-  RunInputFunctionTest(combinedControl, inputFn, inputBackwardFn);
+  RunInputFunctionTest(
+      combinedControl, inputFn, inputBackwardFn, TestParams{.timeSteps = GetParam()});
 }
 
 /// Test mixed usage: SetArticulatedTargetPose + SetArticulatedTargetVelocity at step 0,

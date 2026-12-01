@@ -2993,6 +2993,11 @@ bool experimental::IsNewtonEulerInertiaEnabled(Actor const* actor, Error& error)
   MOCHI_ERROR_RETURN(error);                                                                  \
   [[maybe_unused]] auto CONST_QUALIFIER e = actorImpl->e;
 
+#define MOCHI_GET_DT_CURRENT(outDt, reg, error)                                          \
+  real const outDt = (reg).ctx<CStatePair const>().dtCurrent;                            \
+  MOCHI_ERROR_IF_NOT((outDt) > 0_r, error, "No backward transition has been prepared."); \
+  MOCHI_ERROR_RETURN(error)
+
 static void GetRigidTransformBackward(
     Actor* actor,
     Span<real const> gradOutput,
@@ -3230,7 +3235,7 @@ void diffsim::SetArticulatedPoseFromJointsBackward(
       actor->GetType() == ActorType::Articulated, error, "Only articulated actors are supported.");
   MOCHI_ERROR_IF_NOT(
       isize(outGradPose) == actor->GetNumDofs(), error, "outGradPose size must equal GetNumDofs()");
-  MOCHI_ERROR_RETURN(error);
+  MOCHI_GET_DT_CURRENT(dtCurrent, reg, error);
 
   // When a controller is present, SetArticulatedPoseFromJoints sets the body pose and resets the
   // controller target pose to the provided pose with zero target velocity. The input pose can
@@ -3240,14 +3245,12 @@ void diffsim::SetArticulatedPoseFromJointsBackward(
   outGrad = reg.get<CDiffStateGrad const>(e).value;
 
   // A pose reset also updates the link velocities as v_link = J(q) * v_joint. Account for
-  // d(v_link)/dq = dJ(q)/dq * v_joint using the articulation Hessian.
+  // d(v_link)/dq = dJ(q)/dq * v_joint.
   auto const& jacobian = reg.get<CArticulatedJacobian const>(e).value;
   int const linkDofs = RigidSize::kDAll * jacobian.NumLinks();
   RowMatrix<real> denseJacobian(linkDofs, jacobian.NumDofs());
   jacobian.ToDense(denseJacobian);
-  auto const dt = static_cast<real>(reg.ctx<CSceneTime const>().DeltaTime());
-  ColumnVector<real> linkVelocityGrad(
-      dt * reg.get<CDiffDerivedStepGrad const>(e).value.BottomRows(linkDofs));
+  auto const linkVelocityGrad = reg.get<CDiffDerivedVelGrad const>(e).value.BottomRows(linkDofs);
   DynamicArray<real> jointVelocity(outGrad.Rows());
   actor->GetArticulatedJointVelocities(jointVelocity, ErrorAssert{});
 
@@ -3291,7 +3294,7 @@ void diffsim::SetArticulatedTargetVelocityBackward(
       isize(outGradTargetVelocity) == actor->GetNumDofs(),
       error,
       "outGradTargetVelocity size must equal GetNumDofs()");
-  MOCHI_ERROR_RETURN(error);
+  MOCHI_GET_DT_CURRENT(dtCurrent, reg, error);
 
   // Only claim PreviousInput if this backward function's forward counterpart was the last to set
   // it.
@@ -3301,12 +3304,11 @@ void diffsim::SetArticulatedTargetVelocityBackward(
   }
 
   // The velocity target sets the previous controller target as:
-  //   target_old = target_current - dt * velocity
-  // Therefore: dL/dvelocity = - dt * dL/dtarget_old
+  //   target_old = target_current - dtCurrent * velocity
+  // Therefore: dL/dvelocity = - dtCurrent * dL/dtarget_old
   auto const& targetPoseGrad = reg.get<CDiffTargetPoseGrad const>(e);
-  auto const dt = static_cast<real>(reg.ctx<CSceneTime const>().DeltaTime());
   AsView(outGradTargetVelocity) = AsConstView(targetPoseGrad.previous);
-  AsView(outGradTargetVelocity) *= -dt;
+  AsView(outGradTargetVelocity) *= -dtCurrent;
 
   // Convert from Lie gradient to rotation vector gradient.
   ConvertArticulatedGradientLieToRotationVectorImpl(
@@ -3355,33 +3357,28 @@ void diffsim::SetArticulatedJointVelocitiesBackward(
   int const numDofs = actor->GetNumDofs();
   MOCHI_ERROR_IF_NOT(
       isize(outGradVelocities) == numDofs, error, "outGradVelocities size must equal GetNumDofs()");
-  MOCHI_ERROR_RETURN(error);
+  MOCHI_GET_DT_CURRENT(dtCurrent, reg, error);
 
   // SetArticulatedJointVelocities sets joint velocities v. Two gradient contributions:
   //
-  // 1. Velocity path: v determines the derived step Δx = v · dt, so
-  //    dL/dv = dt · ProjectDerivedStateGradient(dL/dΔx).
-  //    For articulated actors, the projection is:
-  //    outGrad = derivedStepGrad[:numDofs] + J^T * derivedStepGrad[numDofs:]
+  // 1. Project the stored joint and link velocity adjoints to the joint DoFs.
   //
-  // 2. Controller path (if pose controller exists): v sets target_old = target_current - dt * v,
-  //    so dL/dv += -dt · dL/d(target_old).
-  auto const dt = static_cast<real>(reg.ctx<CSceneTime const>().DeltaTime());
-  auto const& derivedStepGrad = reg.get<CDiffDerivedStepGrad const>(e);
+  // 2. For a pose controller, target_old = target_current - dtCurrent * v.
+  //    This adds -dtCurrent · dL/d(target_old) to dL/dv.
+  auto outGrad = AsView(outGradVelocities);
+  auto const& derivedVelGrad = reg.get<CDiffDerivedVelGrad const>(e);
   auto const& jacobian = reg.get<CArticulatedJacobian const>(e).value;
 
   // Contribution 1: velocity path via ProjectDerivedStateGradient.
   int const linkDofs = RigidSize::kDAll * jacobian.NumLinks();
-  auto outGrad = AsView(outGradVelocities);
-  outGrad = derivedStepGrad.value.TopRows(numDofs);
-  jacobian.AddTransposeProduct(derivedStepGrad.value.BottomRows(linkDofs), outGrad);
-  outGrad *= dt;
+  outGrad = derivedVelGrad.value.TopRows(numDofs);
+  jacobian.AddTransposeProduct(derivedVelGrad.value.BottomRows(linkDofs), outGrad);
 
   // Contribution 2: controller path (if pose controller exists and this function owns
   // PreviousInput).
   if (reg.all_of<CControllerConstraints>(e) &&
       reg.get<CTargetOwners const>(e).velOwner == TargetOwner::JointVelocities) {
-    outGrad += (-dt) * AsConstView(reg.get<CDiffTargetPoseGrad const>(e).previous);
+    outGrad += (-dtCurrent) * AsConstView(reg.get<CDiffTargetPoseGrad const>(e).previous);
   }
 
   // Convert from Lie gradient to rotation vector gradient.
@@ -3402,20 +3399,18 @@ void diffsim::SetVelocityBackward(
       isize(outGradLinearVel) == RigidSize::kDTrans, error, "outGradLinearVel size must be 3.");
   MOCHI_ERROR_IF_NOT(
       isize(outGradAngularVel) == RigidSize::kDRot, error, "outGradAngularVel size must be 3.");
-  MOCHI_ERROR_RETURN(error);
+  MOCHI_GET_DT_CURRENT(dtCurrent, reg, error);
 
-  // SetVelocity sets the rigid body velocity v = (v_com, ω). The velocity determines the
-  // derived step Δx = v · dt. Therefore: dL/dv = dt · dL/dΔx.
-  auto const dt = static_cast<real>(reg.ctx<CSceneTime const>().DeltaTime());
-  auto const& derivedStepGrad = reg.get<CDiffDerivedStepGrad const>(e);
+  // The stored adjoint is already dual to velocity.
+  auto const& derivedVelGrad = reg.get<CDiffDerivedVelGrad const>(e);
 
   // Linear velocity gradient: first RigidSize::kDTrans components.
   for (int i = 0; i < RigidSize::kDTrans; ++i) {
-    outGradLinearVel[i] = dt * derivedStepGrad.value[i];
+    outGradLinearVel[i] = derivedVelGrad.value[i];
   }
   // Angular velocity gradient: next RigidSize::kDRot components.
   for (int i = 0; i < RigidSize::kDRot; ++i) {
-    outGradAngularVel[i] = dt * derivedStepGrad.value[RigidSize::kDTrans + i];
+    outGradAngularVel[i] = derivedVelGrad.value[RigidSize::kDTrans + i];
   }
 }
 
@@ -3440,6 +3435,7 @@ void diffsim::SetCenterOfMassTransformBackward(
   ConvertRigidGradientLieToQuaternion(transform, gradLie, outGradTransform, ErrorAssert{});
 }
 
+#undef MOCHI_GET_DT_CURRENT
 #undef MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED
 
 void experimental::SetSoftMaterialParamsField(
