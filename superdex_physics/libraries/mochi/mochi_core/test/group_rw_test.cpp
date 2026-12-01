@@ -22,7 +22,7 @@
 
 #include <filesystem>
 #include <string>
-#include <vector>
+#include <thread>
 
 using namespace mochi;
 
@@ -328,8 +328,8 @@ static void FullGroupReaderWriterTest(bool readFromBytes, int compression = 0) {
   }
   {
     Error error;
-    std::unique_ptr<GroupReader> reader;
     DynamicArray<char> fileBytes;
+    std::unique_ptr<GroupReader> reader;
     if (readFromBytes) {
       fileBytes = ReadFileBytes(temp.Path().string(), test::ExpectOK{});
       reader = CreateGroupReaderFromBytesHDF5(fileBytes, error);
@@ -357,4 +357,23 @@ TEST(GroupReaderWriter, H5FileCompression) {
 
 TEST(GroupReaderWriter, H5Bytes) {
   FullGroupReaderWriterTest(/*readFromBytes*/ true);
+}
+
+TEST_IF(MOCHI_USE_HDF5, GroupReaderWriter, H5Concurrent) {
+  int constexpr kNumThreads = 4;
+  int constexpr kNumIters = 8;
+
+  DynamicArray<std::thread> threads;
+  threads.reserve(kNumThreads);
+  for (int t = 0; t < kNumThreads; ++t) {
+    threads.emplace_back([t]() {
+      for (int i = 0; i < kNumIters; ++i) {
+        FullGroupReaderWriterTest(/*readFromBytes*/ t % 2 == 1);
+      }
+    });
+  }
+
+  for (auto& thread : threads) {
+    thread.join();
+  }
 }

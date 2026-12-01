@@ -311,7 +311,8 @@ std::unique_ptr<GroupReader> CreateGroupReaderHDF5(
     Error& error,
     Allocator* allocator = GetDefaultAllocator());
 
-// Open an H5 file for reading, where the file has already been loaded into memory.
+// Open an H5 file for reading, where the file has already been loaded into memory. fileData is not
+// copied, so it must outlive the reader.
 std::unique_ptr<GroupReader> CreateGroupReaderFromBytesHDF5(
     Span<char const> fileData,
     Error& error,

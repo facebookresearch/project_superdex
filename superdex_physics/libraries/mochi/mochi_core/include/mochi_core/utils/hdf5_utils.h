@@ -59,8 +59,11 @@ namespace mochi::hdf5 {
  *
  * @return std::recursive_mutex&
  *
- * @warning It is illegal to pass an HDF5 object across a dynamic library boundary because of the
- * fact that HDF5 library is statically link.
+ * @note Hold it across every operation that can call HDF5, including the construction, copy,
+ * assignment and destruction of HDF5 C++ objects, which have no move operations.
+ *
+ * @warning It is illegal to pass an HDF5 object across a dynamic library boundary because HDF5 is
+ * statically linked.
  *
  * @warning If HDF5 was built as a dynamic library, then this mutex would not provide sufficient
  * protection. In that case, it would be essential to define `H5_HAVE_THREADSAFE` in your build

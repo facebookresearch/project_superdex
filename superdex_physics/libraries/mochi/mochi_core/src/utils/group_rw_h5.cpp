@@ -55,8 +55,11 @@ class GroupH5Base {
   }
 
   ~GroupH5Base() {
+    // Members would be destroyed after the lock is released, so destroy the HDF5 objects here.
+    // Unlike H5File::close(), their destructors catch close errors.
     std::scoped_lock lock{hdf5::GetGlobalMutex()};
-    _file.close();
+    _stack.clear();
+    _file.reset();
   }
 
   // Get the current group or the root
@@ -67,7 +70,7 @@ class GroupH5Base {
       // The first frame is actually the file's root. H5File derives from H5::Group,
       // but we can't store it in the first frame of the stack (which holds actual groups, not
       // pointers or references).
-      return _file;
+      return *_file;
     }
   }
 
@@ -93,7 +96,7 @@ class GroupH5Base {
   }
 
   // Protected Data:
-  H5::H5File _file;
+  std::optional<H5::H5File> _file;
   std::vector<H5Frame> _stack;
 };
 
@@ -151,6 +154,8 @@ class GroupWriterH5 final : public GroupWriter, private GroupH5Base {
       Span<std::string const> data,
       Span<size_t const> dims,
       Error& error) override {
+    MOCHI_ERROR_RETURN(error);
+
     size_t maxStrLen = 0;
     for (auto const& d : data) {
       maxStrLen = std::max(maxStrLen, d.size());
@@ -160,13 +165,10 @@ class GroupWriterH5 final : public GroupWriter, private GroupH5Base {
     for (size_t i = 0; i < data.size(); ++i) {
       std::copy_n(data[i].begin(), data[i].size(), &buffer[i * maxStrLen]);
     }
-    AddDataSetImpl(
-        H5::StrType(H5::PredType::C_S1, maxStrLen),
-        name,
-        buffer.data(),
-        buffer.size() * sizeof(char),
-        dims,
-        error);
+
+    std::scoped_lock lock{hdf5::GetGlobalMutex()};
+    H5::StrType const htype(H5::PredType::C_S1, maxStrLen);
+    AddDataSetImpl(htype, name, buffer.data(), buffer.size() * sizeof(char), dims, error);
   }
 
   void AddAttribute(std::string_view name, char const* data, size_t len, Error& error) override;
@@ -805,6 +807,7 @@ std::unique_ptr<GroupWriter> mochi::CreateGroupWriterHDF5(
   MOCHI_ERROR_RETURN(error, {});
 
 #if MOCHI_USE_HDF5
+  std::scoped_lock lock{hdf5::GetGlobalMutex()};
   auto file = hdf5::OpenFileForWrite(filePath, error);
   MOCHI_ERROR_RETURN(error, {});
   return std::make_unique<GroupWriterH5>(std::move(file));
@@ -822,6 +825,7 @@ std::unique_ptr<GroupReader> mochi::CreateGroupReaderHDF5(
   MOCHI_ERROR_RETURN(error, {});
 
 #if MOCHI_USE_HDF5
+  std::scoped_lock lock{hdf5::GetGlobalMutex()};
   auto file = hdf5::OpenFileForRead(filePath, error);
   MOCHI_ERROR_RETURN(error, {});
   return std::make_unique<GroupReaderH5>(std::move(file), allocator);
@@ -838,6 +842,7 @@ std::unique_ptr<GroupReader> mochi::CreateGroupReaderFromBytesHDF5(
     [[maybe_unused]] Allocator* allocator) {
   MOCHI_ERROR_RETURN(error, {});
 #if MOCHI_USE_HDF5
+  std::scoped_lock lock{hdf5::GetGlobalMutex()};
   auto file = hdf5::OpenFileBytesForRead(fileData, error);
   MOCHI_ERROR_RETURN(error, {});
   return std::make_unique<GroupReaderH5>(std::move(file), allocator);
