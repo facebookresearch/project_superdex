@@ -18,6 +18,7 @@
 #include "mochi_test_scene_builders.h"
 
 #include <mochi_core/utils/constants.h>
+#include <mochi_core/utils/file_utils.h>
 #include <mochi_physics/mochi_physics_experimental.h>
 #include <mochi_physics/src/mochi_capture.h>
 #include <mochi_physics/src/mochi_context.h>
@@ -264,6 +265,8 @@ struct TestParams {
 
 class CaptureRestoreTest : public MochiContextTestBase,
                            public ::testing::WithParamInterface<TestParams> {};
+
+class SceneRecorderTest : public MochiSceneTestBase {};
 
 } // namespace
 
@@ -866,4 +869,16 @@ TEST_IF_P(MOCHI_USE_HDF5, CaptureRestoreTest, PoseController) {
       TestPoseController<RestoreBytes>(_mochiContext, params.integration);
       break;
   }
+}
+
+TEST_IF_F(MOCHI_USE_HDF5, SceneRecorderTest, StopRecordingAfterDestroyActor) {
+  Actor* actor = AddRigidCube(_scene);
+  Actor* survivor = AddRigidCube(_scene);
+  auto file = CreateTempFile("scene_recorder_destroy_actor", ".h5", test::ExpectOK{});
+  experimental::StartRecording(
+      _scene, file.Path().string(), experimental::RecordingParams::All(), test::ExpectOK{});
+  _scene->DestroyActor(actor);
+  (void)survivor->GetSdfDistances(test::ExpectOK{}); // Registered by the recorder
+  experimental::StopRecording(_scene, test::ExpectOK{});
+  (void)survivor->GetSdfDistances(test::ExpectNotOK{}); // Canceled by StopRecording
 }

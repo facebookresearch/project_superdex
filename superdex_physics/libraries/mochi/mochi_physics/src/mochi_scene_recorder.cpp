@@ -31,7 +31,6 @@
 #include <mochi_core/utils/profile.h>
 #include <mochi_core/utils/reflection.h>
 
-#include <algorithm>
 #include <cinttypes>
 #include <iterator>
 #include <memory>
@@ -40,6 +39,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace mochi {
 
@@ -151,9 +151,11 @@ void SceneRecorder::OnCreateActor(entt::registry& reg, entt::entity e) {
 }
 
 void SceneRecorder::OnDestroyActor(entt::registry& /*reg*/, entt::entity e) {
-  // Remove it form _createdActors
-  _createdActors.erase(
-      std::remove(_createdActors.begin(), _createdActors.end(), e), _createdActors.end());
+  // Remove it from _createdActors
+  std::erase(_createdActors, e);
+
+  // Its queries are destroyed with it
+  std::erase_if(_queries, [e](auto const& query) { return query.first == e; });
 
   // Keep track of the fact that this actor was destroyed until the next simulation step
   _destroyedActors.push_back(e);
