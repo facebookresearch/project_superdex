@@ -2459,6 +2459,7 @@ void articulated::compound::AssembleExternalForces(
     CArticulatedReducedPose<TimeStep::Current> const& currPose,
     CArticulatedReducedPose<TimeStep::StageStart> const& stageStartPose,
     CActorSnle& outCompoundSnle) {
+  MOCHI_ASSERT_VERBOSE(params.gradTarget == GradTarget::Current, "Invalid grad target.");
   auto const* joints = bodyShape.shape->GetJointsData();
   auto const& jointTypes = joints->jointTypes;
   auto const& jointDofInfo = joints->dofInfo;
@@ -2997,7 +2998,7 @@ void articulated::compound::EntityAssemble(
 
   // Add external forces on joints.
   if (!externalForces.Empty() &&
-      IsAssemblyNeeded(StateDependency::ZeroOrder, true /*inputDependency*/, gradTarget)) {
+      IsAssemblyNeeded(StateDependency::ZeroOrder, false /*inputDependency*/, gradTarget)) {
     AssembleExternalForces(
         params,
         simParams,
