@@ -18,8 +18,7 @@ For the capability guides, editor/runtime workflows, and tutorials, see
 
 ## Usage
 
-The plugins are source plugins. Before Unreal can compile them, build the native SuperDex
-libraries they link and stage them into the plugins:
+The plugins are source plugins. Before Unreal can compile them, build the native SuperDex libraries they link and stage them into the plugins, run this from `x64 Native Tools Command Prompt`, e.g. `x64 Native Tools Command Prompt for VS 2022`:
 
 ```bash
 python hydrate_plugins.py
@@ -74,16 +73,15 @@ Quest: it renders through Epic's OpenXR plugin and does **not** require the Meta
 
 ### Steps
 
-Run these commands in a Command Prompt (`cmd.exe`), from the `SuperDexUnreal` folder (the folder
-with this README).
+Run these commands in `x64 Native Tools Command Prompt`, e.g. `x64 Native Tools Command Prompt for VS 2022`, from the `SuperDexUnreal` folder (the folder containing this README).
 
 1. Build the native SuperDex libraries for Windows and for Android, and stage them into the
    plugins. The editor that cooks the Android build uses the Windows libraries, and the app on the
    headset uses the Android ones (run both):
 
    ```bat
-   py -3 hydrate_plugins.py
-   py -3 hydrate_plugins.py --android
+   python hydrate_plugins.py
+   python hydrate_plugins.py --android
    ```
 
 2. Close the Unreal Editor if it is open.
@@ -121,8 +119,8 @@ SuperDex libraries.
 
 | Problem | Fix |
 | --- | --- |
-| `Platform Android is not a valid platform to build. SDK validation failed` | Unreal Engine 5.8 needs NDK r27c. Run `SetupAndroid.bat` again, then open a new Command Prompt. `echo %NDKROOT%` should end in `ndk\27.2.12479018`. |
-| `hydrate_plugins.py --android` reports TeleopNodeZenoh's sources missing | Run `py -3 hydrate_plugins.py` without `--android` first. |
+| `Platform Android is not a valid platform to build. SDK validation failed` | Unreal Engine 5.8 needs NDK r27c. Run `SetupAndroid.bat` again, then open a new Command Prompt. `echo %NDKROOT%` should end in `ndk\27.2.12479018`, or temporarily `set "NDKROOT=<path-to-27.2.12479018>"` before running `RunUAT.bat` (step 3). |
+| `hydrate_plugins.py --android` reports TeleopNodeZenoh's sources missing | Run `python hydrate_plugins.py` without `--android` first. |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | A build signed with a different key is installed. Uninstall it with `adb uninstall com.meta.superdex.SuperDexUnreal`, then repeat step 4. |
 | `adb devices` lists the headset as `unauthorized` | Put on the headset and allow USB debugging from the pop-up prompt |
 
