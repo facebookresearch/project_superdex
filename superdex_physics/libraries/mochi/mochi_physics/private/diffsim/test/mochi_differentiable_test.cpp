@@ -22,6 +22,7 @@
 #include <mochi_physics/src/mochi_contact_anchors.h>
 #include <mochi_physics/src/mochi_differentiable.h>
 
+#include <limits>
 #include <numeric>
 #include <string>
 
@@ -895,6 +896,44 @@ TEST_F(MochiDifferentiableSettings, HandlesUnsupportedSettings) {
   PrepareBackPropagate(_scene, stateNew, stateOld, test::ExpectOK{});
   test::ExpectLoggingInScope expectWarning(_mochiContext, LogChannel::Warning);
   BackPropagate(_scene, test::ExpectOK{});
+}
+
+// A quasistatic step in a differentiable scene logs an error and leaves the state unchanged.
+TEST_F(MochiDifferentiableSettings, StepRejectsQuasistaticStep) {
+  test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
+  RigidActorParams params;
+  params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
+  _scene->CreateRigidActor(params, test::ExpectOK{});
+  MakeSceneDifferentiable(_scene, test::ExpectOK{});
+  _scene->Step(kDt);
+  StateHandle const before = _scene->CaptureState(test::ExpectOK{});
+  {
+    test::ExpectLoggingInScope expectError(_mochiContext, LogChannel::Error);
+    _scene->Step(std::numeric_limits<double>::infinity());
+  }
+  StateHandle const after = _scene->CaptureState(test::ExpectOK{});
+  EXPECT_TRUE(_scene->IsEqualState(before, after));
+  _scene->ReleaseState(before);
+  _scene->ReleaseState(after);
+}
+
+// PrepareBackPropagate rejects a pair whose step was quasistatic, here taken before
+// MakeSceneDifferentiable.
+TEST_F(MochiDifferentiableSettings, PrepareBackPropagateRejectsQuasistaticStep) {
+  test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
+  _scene->SetGravity(Real3{});
+  RigidActorParams params;
+  params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
+  _scene->CreateRigidActor(params, test::ExpectOK{});
+  StateHandle const stateOld = _scene->CaptureState(test::ExpectOK{});
+  _scene->Step(std::numeric_limits<double>::infinity());
+  StateHandle const stateNew = _scene->CaptureState(test::ExpectOK{});
+  MakeSceneDifferentiable(_scene, test::ExpectOK{});
+
+  ResetBackPropagation(_scene, test::ExpectOK{});
+  PrepareBackPropagate(_scene, stateNew, stateOld, test::ExpectNotOK{});
+  _scene->ReleaseState(stateOld);
+  _scene->ReleaseState(stateNew);
 }
 
 /***************************************************************************************************

@@ -78,7 +78,7 @@ struct diffsim::BackPropagationSceneStats [no_reflection] {
 //
 // @details For accuracy reasons, differentiability is only recommended in double precision.
 // Differentiability is only supported for rigid and articulated actors without boundary
-// conditions, and requires @ref SolverParams::integrationMethod to be
+// conditions, with finite time steps, and requires @ref SolverParams::integrationMethod to be
 // @ref IntegrationMethod::BackwardEuler. It adds internal data to support the invocation of the
 // function @ref BackPropagate. It also calls @ref experimental::ApplyImprovedConvergenceSettings,
 // and it logs warnings when overriding non-default scene or actor settings selected by the user.

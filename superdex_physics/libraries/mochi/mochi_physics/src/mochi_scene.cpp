@@ -661,6 +661,12 @@ void SceneImpl::Step(double timeStepSec) {
     MOCHI_LOG_ERROR("The time-step size (%.3f s) is invalid. No step will be taken.", timeStepSec);
     return;
   }
+  if (!IsFinite(timeStepSec) && _registry.try_ctx<TagDifferentiableScene>()) MOCHI_UNLIKELY {
+    MOCHI_LOG_ERROR(
+        "Quasistatic steps (infinite time step) are not supported in differentiable scenes. No "
+        "step will be taken.");
+    return;
+  }
 
   // A zero step does not advance the simulation, so it does not count as a step.
   auto& stepCounter = _registry.ctx<CSceneStepCounter>().value;
@@ -1504,6 +1510,16 @@ void SceneImpl::PrepareBackPropagate(StateHandle stateNew, StateHandle stateOld,
   ScopedSchedulerBinding schedulerBinding(this);
 
   RestoreStatePair(stateNew, stateOld, error);
+  MOCHI_ERROR_RETURN(error);
+
+  // Step rejects quasistatic steps in differentiable scenes, but a state captured before
+  // MakeSceneDifferentiable, or restored from another scene, can still carry one. The step before
+  // stateOld may be quasistatic.
+  MOCHI_ERROR_IF(
+      !IsFinite(_registry.ctx<CSceneTime const>().DeltaTime()),
+      error,
+      "Quasistatic steps (infinite time step) are not supported in differentiable scenes. The step "
+      "from the old state to the new state must be finite.");
   MOCHI_ERROR_RETURN(error);
 
   auto anchorAdjoints = _registry.view<
