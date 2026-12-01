@@ -55,6 +55,7 @@ struct TestParams {
   real tol = 1e-2_r;
   real epsFiniteDiff = 1e-7_r;
   StepSchedule timeSteps = kUniformDts;
+  int normBlockSize = 0; // Zero compares the whole input gradient.
 };
 
 /// @brief Base fixture for gradient consistency tests of differentiable I/O backward functions.
@@ -202,6 +203,9 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
       OutputBackwardFn const& outputBackwardFn,
       TestParams const& params) {
     int const inputSize = isize(input);
+    int const blockSize = params.normBlockSize != 0 ? params.normBlockSize : inputSize;
+    ASSERT_GT(blockSize, 0);
+    ASSERT_EQ(inputSize % blockSize, 0);
 
     // Capture initial scene state before any runs.
     StateHandle initialSceneState = _scene->CaptureState(ExpectOK{});
@@ -289,10 +293,14 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
       }
 
       // Compare
-      auto normDiff = ColumnVector<real>(analyticalGrad - fdGrad).Norm();
-      auto maxNorm = Max(analyticalGrad.Norm(), fdGrad.Norm());
-      EXPECT_NE(maxNorm, 0_r);
-      EXPECT_NEAR(normDiff / maxNorm, 0_r, params.tol);
+      for (int offset = 0; offset < inputSize; offset += blockSize) {
+        auto ad = analyticalGrad.MiddleRows(offset, blockSize);
+        auto fd = fdGrad.MiddleRows(offset, blockSize);
+        auto normDiff = ColumnVector<real>(ad - fd).Norm();
+        auto maxNorm = Max(ad.Norm(), fd.Norm());
+        EXPECT_NE(maxNorm, 0_r);
+        EXPECT_NEAR(normDiff / maxNorm, 0_r, params.tol);
+      }
 
       for (auto& state : statesPre) {
         _scene->ReleaseState(state);
@@ -757,6 +765,26 @@ TEST_IF_P(
     }
   });
 
+  // Use a non-identity chart in the uncontrolled articulation.
+  _scene->ForEachActor([&](Actor* actor) {
+    if (actor->GetType() == ActorType::Articulated &&
+        !actor->HasArticulatedPoseController(ExpectOK{})) {
+      auto const info = actor->GetArticulatedShapeInfo(ExpectOK{});
+      int sphericalDofOffset = -1;
+      for (int joint = 0; joint < isize(info.jointTypes); ++joint) {
+        if (info.jointTypes[joint] == ArticulatedJointType::Spherical) {
+          sphericalDofOffset = info.dofInfo[joint].GetRotOffset();
+          break;
+        }
+      }
+      ASSERT_GE(sphericalDofOffset, 0);
+      DynamicArray<real> pose(actor->GetNumDofs());
+      actor->GetArticulatedPose(pose, ExpectOK{});
+      pose[sphericalDofOffset] = 0.3_r;
+      actor->SetArticulatedPoseFromJoints(pose, ExpectOK{});
+    }
+  });
+
   // Build joint velocities for step 0.
   ColumnVector<real> jointVelocity(totalArticulatedDofs);
   for (int j = 0; j < totalArticulatedDofs; ++j) {
@@ -881,7 +909,10 @@ TEST_IF_P(
   };
 
   RunInputFunctionTest(
-      combinedControl, inputFn, inputBackwardFn, TestParams{.timeSteps = GetParam()});
+      combinedControl,
+      inputFn,
+      inputBackwardFn,
+      TestParams{.timeSteps = GetParam(), .normBlockSize = _totalInput * kNumSteps});
 }
 
 /// Test mixed usage: SetArticulatedTargetPose + SetArticulatedTargetVelocity at step 0,

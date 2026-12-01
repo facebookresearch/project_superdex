@@ -3309,10 +3309,6 @@ void diffsim::SetArticulatedTargetVelocityBackward(
   auto const& targetPoseGrad = reg.get<CDiffTargetPoseGrad const>(e);
   AsView(outGradTargetVelocity) = AsConstView(targetPoseGrad.previous);
   AsView(outGradTargetVelocity) *= -dtCurrent;
-
-  // Convert from Lie gradient to rotation vector gradient.
-  ConvertArticulatedGradientLieToRotationVectorImpl(
-      actor, /*useTarget*/ true, outGradTargetVelocity);
 }
 
 void diffsim::SetExternalForcesOnDofsBackward(
@@ -3380,9 +3376,6 @@ void diffsim::SetArticulatedJointVelocitiesBackward(
       reg.get<CTargetOwners const>(e).velOwner == TargetOwner::JointVelocities) {
     outGrad += (-dtCurrent) * AsConstView(reg.get<CDiffTargetPoseGrad const>(e).previous);
   }
-
-  // Convert from Lie gradient to rotation vector gradient.
-  ConvertArticulatedGradientLieToRotationVectorImpl(actor, /*useTarget*/ false, outGradVelocities);
 }
 
 void diffsim::SetVelocityBackward(
