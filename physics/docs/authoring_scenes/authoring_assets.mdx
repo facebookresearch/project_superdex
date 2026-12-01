@@ -5,6 +5,7 @@ title: "Authoring Assets"
 
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
+import ProjectSuperdexLink from '@site/src/components/ProjectSuperdexLink';
 
 # Authoring Assets
 
@@ -22,7 +23,7 @@ Supported inputs are:
 The OBJ, STL, PLY, and OFF loaders mentioned above import only triangulated surface geometry; loading a surface file does not generate a tetrahedral volume. Use the [experimental mesh-processing module](#generate-a-tetrahedral-volume) or another mesher to generate tetrahedra, or create a polyline directly from nodes and connectivity. Construct [`MeshData`](pathname:///generated/api/latest/cpp/structsuperdex_1_1MeshData.html) from those arrays (as described in [Mesh Shapes](../concepts/shapes.mdx#mesh-shapes)) and assign it to [`ModelData.mesh`](pathname:///generated/api/latest/cpp/structsuperdex_1_1ModelData.html).
 Set [`nodesPerElement`](pathname:///generated/api/latest/cpp/structsuperdex_1_1MeshData.html) / [`nodes_per_element`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.MeshData.nodes_per_element) to `2` for polylines, `3` for triangles, or `4` for tetrahedra.
 The [Mass on Rod Spring](../examples/tendons_rods/mass_on_rod_spring.md) and [high-fidelity rod-based tendon](../examples/tendons_rods/tendon_model_fidelity.md#high-fidelity-elastic-rod) examples provide practical polyline-model references.
-For higher-level asset preparation, use the [SuperDex Studio Model Editor](https://projectsuperdex.com/studio/docs/latest/model_editor/) before starting this workflow.
+For higher-level asset preparation, use the <ProjectSuperdexLink site="studio" path="docs/model_editor/">SuperDex Studio Model Editor</ProjectSuperdexLink> before starting this workflow.
 
 ## Preparing STEP and Tetrahedral Meshes
 
@@ -32,7 +33,7 @@ STEP (`.step` / `.stp`) is CAD geometry, not a runtime Physics model format. Pre
 2. **Choose surface or volume geometry.** A triangle surface can represent a rigid body or articulated link. A soft body requires a tetrahedral volume; Studio's **Tetrahedralize** operation fills a closed, self-intersection-free surface with tetrahedra. Its constrained variant preserves the boundary shape, while the refinement variant may approximate it.
 3. **Export the prepared Physics model.** Load it as `ModelData` or a shape, then configure the actor's material and contact behavior. Mesh generation does not itself make a body soft: the consuming actor type determines that behavior.
 
-The model-data loaders below do not tessellate STEP or generate tetrahedra. Keep CAD preparation in the [Model Editor](https://projectsuperdex.com/studio/docs/latest/model_editor/) or your own meshing pipeline. For a prepared triangle surface, the Python mesh module provides a volume-generation alternative.
+The model-data loaders below do not tessellate STEP or generate tetrahedra. Keep CAD preparation in the <ProjectSuperdexLink site="studio" path="docs/model_editor/">Model Editor</ProjectSuperdexLink> or your own meshing pipeline. For a prepared triangle surface, the Python mesh module provides a volume-generation alternative.
 
 ### Generate a Tetrahedral Volume
 
