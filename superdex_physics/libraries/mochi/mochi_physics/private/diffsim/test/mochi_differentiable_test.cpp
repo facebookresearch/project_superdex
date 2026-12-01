@@ -1123,6 +1123,50 @@ TEST_IF_P(MOCHI_TEST_ARTICULATED_DOUBLE, MochiDifferentiable, CaptureRestoreAdjo
   EXPECT_TRUE(_scene->IsEqualState(refFinalState, replayFinalState));
 }
 
+/***************************************************************************************************
+  Back-propagation Solve State Test
+*/
+
+// The back-propagation solve evaluates finite-difference Hessian-vector products at perturbed
+// poses. It must leave the state at the solution, because the rest of the backward step reads it.
+static void ExpectSolveLeavesStateUnchanged(Scene* scene) {
+  MakeSceneDifferentiable(scene, test::ExpectOK{});
+  MOCHI_DEFER({ scene->ReleaseAllStates(); });
+  StateHandle const statePre = scene->CaptureState(test::ExpectOK{});
+  scene->Step(kDt);
+  StateHandle const statePost = scene->CaptureState(test::ExpectOK{});
+  ResetBackPropagation(scene, test::ExpectOK{});
+  PrepareBackPropagate(scene, statePost, statePre, test::ExpectOK{});
+
+  // Seed a nonzero pose adjoint, the right-hand side of the solve.
+  auto& reg = test::GetRegistry(scene);
+  for (auto [e, rhs] : reg.view<CDiffContainerState>().each()) {
+    for (int i = 0; i < rhs.Rows(); ++i) {
+      rhs[i] = 0.1_r * Sin(static_cast<real>(i + 1));
+    }
+  }
+
+  StateHandle const stateBefore = scene->CaptureState(test::ExpectOK{});
+  {
+    ScopedSchedulerBinding binding(assert_cast<SceneImpl*>(scene));
+    BackPropagationSolve(reg);
+  }
+  StateHandle const stateAfter = scene->CaptureState(test::ExpectOK{});
+  EXPECT_TRUE(scene->IsEqualState(stateBefore, stateAfter));
+}
+
+TEST_IF_P(MOCHI_INTERNAL, MochiDifferentiable, RigidSolveLeavesStateUnchanged) {
+  LoadScenePrefab(_scene, "rigid_cube_free.mochi_scene");
+  ExpectSolveLeavesStateUnchanged(_scene);
+}
+
+#if MOCHI_USE_HDF5
+TEST_IF_P(MOCHI_INTERNAL, MochiDifferentiable, ArticulatedSolveLeavesStateUnchanged) {
+  LoadScenePrefab(_scene, "articulated_actor_free_motion.mochi_scene");
+  ExpectSolveLeavesStateUnchanged(_scene);
+}
+#endif // MOCHI_USE_HDF5
+
 INSTANTIATE_TEST_SUITE_P(
     ThreadingVariations,
     MochiDifferentiable,

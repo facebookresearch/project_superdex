@@ -20,7 +20,6 @@
 #include "mochi_articulated_body.h"
 #include "mochi_constraint.h"
 #include "mochi_contact_anchors.h"
-#include "mochi_joint_friction.h"
 #include "mochi_rigid.h"
 #include "mochi_simulation.h"
 #include "mochi_solve.h"
@@ -693,25 +692,20 @@ static void BackPropagationSolveIslandAsync(
         stepCounter);
   }
 
-  // The friction anchor adjoints (PropagateFrictionAnchorAdjoints and
-  // AccumulateJointFrictionAnchorSolveAdjoints) need the actor data at the solution, but
-  // finite-difference Hessian-vector products leave it at the last perturbation. They are nonzero
-  // only for the anchors that the step read, so the data is restored only in islands whose step
-  // read anchors. A zero solve adjoint gives zero gradients, whatever the data. Joint anchors only
-  // need the joint poses. Contact anchors also need the contact geometry and the link force
-  // gradients, which nothing else reads.
+  // Finite-difference Hessian-vector products leave the actor poses at their last perturbation.
+  // Restore them at the solution, because the rest of the backward step reads them.
+  solver::PostNewSolutionLocalPipeline(reg, island, problemForward.solution);
+
+  // The products also leave the contacts and the articulated Jacobians at the last perturbation.
+  // Only the contact anchor adjoints read them.
   bool const readsContactAnchors = std::ranges::any_of(descendants.actors, [&](entt::entity e) {
     auto const* anchors = reg.try_get<CFrictionAnchors<AnchorSet::Active> const>(e);
     return anchors && !anchors->anchors.empty();
   });
-  bool const readsJointAnchors = articulated::HasJointDryFriction(reg, descendants.compoundActors);
-  if ((readsContactAnchors || readsJointAnchors) && !IsZero(zSolve)) {
-    solver::PostNewSolutionLocalPipeline(reg, island, problemForward.solution);
-    if (readsContactAnchors) {
+  if (readsContactAnchors) {
+    if (!IsZero(zSolve)) {
       solver::UpdateDerivedStateBeforeAssembly(reg, island, GradTarget::Current, descendants);
     }
-  }
-  if (readsContactAnchors) {
     ecs::InvokeForEach<ecs::policy::AllowReadWriteSameComponent>(
         &SetLinkForceContainer, reg, descendants.articulatedLinkActors);
   }
