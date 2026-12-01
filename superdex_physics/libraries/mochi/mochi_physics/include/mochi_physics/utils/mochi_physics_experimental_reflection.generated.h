@@ -25,11 +25,42 @@
 
 #include <limits>
 
+MOCHI_ENUM_BEGIN(mochi::experimental::ControlType)
+MOCHI_ENUM_ITEM(SingleDof)
+MOCHI_ENUM_ITEM(LinkPos)
+MOCHI_ENUM_ITEM(LinkRot)
+MOCHI_ENUM_ITEM(Force)
+MOCHI_ENUM_COUNT(Count)
+MOCHI_ENUM_END()
+
+MOCHI_STRUCT_BEGIN_EX(mochi::experimental::LinearTransmissionParams)
+MOCHI_FIELD(jointIndices)
+MOCHI_FIELD(jointCoefficients)
+MOCHI_STRUCT_END_EX()
+
+MOCHI_STRUCT_BEGIN_EX(mochi::experimental::SpatialTendonParams)
+MOCHI_FIELD(routingElements)
+MOCHI_STRUCT_END_EX()
+
 MOCHI_STRUCT_BEGIN_EX(mochi::experimental::DisplacementControlActuatorParams)
 MOCHI_FIELD(targetDisplacement) MOCHI_ATTRIBUTE(NoSerializeDefaults)
 MOCHI_FIELD(stiffness) MOCHI_ATTRIBUTE(NoSerializeDefaults)
 MOCHI_FIELD(damping) MOCHI_ATTRIBUTE(NoSerializeDefaults)
 MOCHI_FIELD(allowCompressiveForce) MOCHI_ATTRIBUTE(NoSerializeDefaults)
+MOCHI_STRUCT_END_EX()
+
+MOCHI_STRUCT_BEGIN_EX(mochi::experimental::ForceControlActuatorParams)
+MOCHI_FIELD(force)
+MOCHI_FIELD(allowCompressiveForce)
+MOCHI_STRUCT_END_EX()
+
+MOCHI_STRUCT_BEGIN_EX(mochi::experimental::McKibbenActuatorParams)
+MOCHI_FIELD(pressure)
+MOCHI_FIELD(minimumPressure)
+MOCHI_FIELD(threadLength)
+MOCHI_FIELD(numberOfWraps)
+MOCHI_FIELD(deflatedStiffness)
+MOCHI_FIELD(deflatedEquilibriumLength)
 MOCHI_STRUCT_END_EX()
 
 MOCHI_STRUCT_BEGIN_EX(mochi::experimental::ShellMaterialParams)
@@ -55,6 +86,16 @@ MOCHI_FIELD(pointCloudCollider)
 MOCHI_FIELD(hasGravity)
 MOCHI_FIELD(contactElementType)
 MOCHI_FIELD(useContactSkin)
+MOCHI_STRUCT_END_EX()
+
+MOCHI_STRUCT_BEGIN_EX(mochi::experimental::SleepParams)
+MOCHI_FIELD(canSleep)
+MOCHI_FIELD(sleepThreshold)
+MOCHI_FIELD(minStepsBeforeSleep)
+MOCHI_STRUCT_END_EX()
+
+MOCHI_STRUCT_BEGIN_EX(mochi::experimental::DebugStats)
+MOCHI_FIELD(maxResidualNormRelativeError)
 MOCHI_STRUCT_END_EX()
 
 MOCHI_STRUCT_BEGIN_EX(mochi::experimental::RecordingParams)

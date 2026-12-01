@@ -24,6 +24,7 @@
 #include <mochi_core/utils/reflection_error.h>
 #include <mochi_core/utils/string_utils.h>
 #include <mochi_debugger/lib/auto_completer.h>
+#include <mochi_physics/mochi_physics_experimental.h>
 #include <mochi_physics/src/mochi_common_components.h>
 #include <mochi_physics/src/mochi_scene.h>
 #include <mochi_physics/src/mochi_scene_console.h>
@@ -696,6 +697,14 @@ TEST_F(ActorConsoleTest, ActorCommands) {
       {"/scenes/A", "actors 1", "", "Cannot set value because \"actors\" is read-only"},
       {"/scenes/A/actors/box", "ls children", "", "not found"}};
   CheckCases(cases);
+}
+
+TEST_F(ConsoleTest, ExperimentalFunctionsAreMembersOfTheirObject) {
+  std::string const path = "/scenes/A/sleepParams/minStepsBeforeSleep";
+  int const steps = experimental::GetSleepParams(_sceneA, test::ExpectOK{}).minStepsBeforeSleep + 1;
+  std::string const value = std::to_string(steps);
+  EXPECT_EQ((Lines{value, value}), Run({path + " " + value, path}));
+  EXPECT_EQ(steps, experimental::GetSleepParams(_sceneA, test::ExpectOK{}).minStepsBeforeSleep);
 }
 
 TEST_F(ConsoleTest, SceneDebugNames) {

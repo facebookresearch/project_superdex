@@ -81,8 +81,8 @@ fn experimental::GetContactForceWorldBatch(Span<Actor const* const> actors, Span
 // @note All other actors are unsupported, including static actors and nested link actors.
 fn experimental::SetActorPreconditionerType(Actor* actor, PreconditionerType preconditionerType) -> void [mochi_error];
 
-fn experimental::EnableNewtonEulerInertia(Actor* actor, bool enable) -> void [mochi_error];
-fn experimental::IsNewtonEulerInertiaEnabled(Actor const* actor) -> bool [mochi_error];
+fn experimental::EnableNewtonEulerInertia(Actor* actor, bool enable) -> void [mochi_error, reflection_setter("newtonEulerInertiaEnabled")];
+fn experimental::IsNewtonEulerInertiaEnabled(Actor const* actor) -> bool [mochi_error, reflection_getter("newtonEulerInertiaEnabled")];
 fn experimental::SetSoftMaterialParamsField(Actor* actor, SoftMaterialParams const& params, int elementIndex) -> void [mochi_error];
 fn experimental::GetSoftMaterialParamsField(Actor const* actor, int elementIndex) -> SoftMaterialParams [mochi_error];
 
@@ -94,7 +94,7 @@ fn experimental::GetSoftMaterialParamsField(Actor const* actor, int elementIndex
 // force/torque.
 //
 // @see experimental::SetArticulatedForceAndTargetPose
-enum experimental::ControlType [no_reflection] {
+enum experimental::ControlType {
   // @brief PD target on a single-DoF joint. Consumes 1 value.
   // dofOrLinkIndices = DoF index.
   SingleDof,
@@ -142,12 +142,12 @@ enum experimental::ControlType [no_reflection] {
 // Actor::SetArticulatedTargetLinkTransforms, Actor::SetExternalForcesOnDofs
 fn experimental::SetArticulatedForceAndTargetPose(Actor* actor, Span<real const> target, Span<experimental::ControlType const> controlTypes, Span<int const> dofOrLinkIndices) -> void [mochi_error];
 
-struct experimental::LinearTransmissionParams [no_reflection] {
+struct experimental::LinearTransmissionParams {
   DynamicArray<int> jointIndices;
   DynamicArray<real> jointCoefficients;
 };
 
-struct experimental::SpatialTendonParams [no_reflection] {
+struct experimental::SpatialTendonParams {
   DynamicArray<RoutingElement> routingElements;
 };
 
@@ -158,12 +158,12 @@ struct experimental::DisplacementControlActuatorParams [equality(default)] {
   bool allowCompressiveForce [no_serialize_defaults] = false;
 };
 
-struct experimental::ForceControlActuatorParams [no_reflection] {
+struct experimental::ForceControlActuatorParams {
   real force = 0;
   bool allowCompressiveForce = false;
 };
 
-struct experimental::McKibbenActuatorParams [no_reflection] {
+struct experimental::McKibbenActuatorParams {
   real pressure;
   real minimumPressure;
   real threadLength;
@@ -371,7 +371,7 @@ class experimental::IKSolver [no_init, no_destruct, no_reflection] {
 // enabling it again.
 //
 // @see experimental::DestroyIKSolver
-fn experimental::CreateIKSolver(Scene* scene, Context* context) -> experimental::IKSolver* [mochi_error, nullable];
+fn experimental::CreateIKSolver(Scene* scene, Context* context) -> experimental::IKSolver* [mochi_error, nullable, no_reflection];
 
 // @brief Destroy an IK solver and the scene it owns.
 //
@@ -409,7 +409,7 @@ class experimental::NewtonEulerTerms [no_init, no_destruct, no_reflection] {
   fn Compute(real dt, Span<real const> q, Span<real const> dq, Span<real> outM, Span<real> outC, Span<real> outJ, Span<real> outJtF) -> void [pure, virtual, mochi_error];
 };
 
-fn experimental::CreateNewtonEulerTerms(Actor* robot, Context* context) -> experimental::NewtonEulerTerms* [mochi_error, nullable];
+fn experimental::CreateNewtonEulerTerms(Actor* robot, Context* context) -> experimental::NewtonEulerTerms* [mochi_error, nullable, no_reflection];
 fn experimental::DestroyNewtonEulerTerms(experimental::NewtonEulerTerms* newtonEulerTerms [nullable], Context* context) -> void [mochi_error];
 fn experimental::IsValidNewtonEulerTerms(experimental::NewtonEulerTerms const* newtonEulerTerms [nullable], Context* context) -> bool [mochi_error];
 
@@ -423,7 +423,7 @@ struct experimental::ExperimentalSoftActorParams [equality(default), no_reflecti
   bool useRecentering = true;
 };
 
-fn experimental::CreateSoftActor(Scene* scene, SoftActorParams const& params, experimental::ExperimentalSoftActorParams const& experimentalParams) -> Actor* [export, mochi_error, nullable];
+fn experimental::CreateSoftActor(Scene* scene, SoftActorParams const& params, experimental::ExperimentalSoftActorParams const& experimentalParams) -> Actor* [export, mochi_error, nullable, no_reflection];
 
 struct experimental::ExperimentalSoftSkinnedActorParams [equality(default), no_reflection] {
   DynamicArray<experimental::ExperimentalSoftActorParams> softParams;
@@ -562,7 +562,7 @@ fn experimental::EffectiveCoefficientOfRestitution(real normalViscousDampingCoef
 // @ref experimental::IKSolver.
 //
 // @see experimental::GetSleepParams, experimental::SetSleepParams
-struct experimental::SleepParams [equality(default), no_reflection] {
+struct experimental::SleepParams [equality(default)] {
 
   // @brief Whether islands are allowed to sleep.
   bool canSleep = false;
@@ -602,7 +602,7 @@ fn experimental::GetSleepParams(Scene const* scene) -> experimental::SleepParams
 // @see experimental::GetSleepParams, experimental::SleepParams
 fn experimental::SetSleepParams(Scene* scene, experimental::SleepParams const& params) -> void [mochi_error];
 
-struct experimental::DebugStats [no_reflection] {
+struct experimental::DebugStats {
   // @brief Largest relative error of the residual norm across integration stages, awake simulation
   // islands and Newton iterations, in the last call to @ref Scene::Step. The error is computed by
   // finite-difference consistency check. It is disabled by default due to its computational cost,
@@ -673,7 +673,7 @@ struct experimental::RecordingParams {
 // @note A recording write failure does not end the recording session.
 //
 // @see experimental::StartRecording, experimental::StopRecording
-fn experimental::IsRecording(Scene const* scene) -> bool [mochi_error, nodiscard];
+fn experimental::IsRecording(Scene const* scene) -> bool [mochi_error, nodiscard, reflection_getter("isRecording")];
 
 // @brief [Experimental] Create or replace the specified file and start recording the scene to an
 // HDF5 file.

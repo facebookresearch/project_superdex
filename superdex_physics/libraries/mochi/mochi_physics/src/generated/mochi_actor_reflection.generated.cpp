@@ -22,6 +22,7 @@
 #include "mochi_reflection_data.generated.h"
 
 #include <mochi_core/utils/reflection_error.h>
+#include <mochi_physics/mochi_physics_experimental.h>
 
 #if MOCHI_USE_REFLECTION
 MOCHI_STRUCT_DEFINITION_BEGIN_EX(mochi::Actor)
@@ -372,6 +373,87 @@ MOCHI_PROPERTY_WITH_ERROR("articulatedJacobian", (+[](mochi::Actor const& self, 
   auto reflectedResult = mochi::reflection::ToReflectionValue(result);
   return reflectedResult;
 })) MOCHI_ATTRIBUTE(NoSerialize) MOCHI_ATTRIBUTE(Description("Get the Jacobian with respect to the articulated DoFs in world frame.\n\nReturns: Jacobian matrix in row-major order with shape [6, numArticulatedDoFs],\n  where 6 is the number of rigid DoFs of the link (3 translation + 3 rotation)\n  and numArticulatedDoFs is GetNumDofs of the owning articulated actor.\n\nNotes:\n- Only applicable to nested link actors within articulated actors.\n- The values are computed at the call. Later steps and state changes do not\n  update them, but the next call on the same link overwrites them. The returned\n  span remains valid until the owning articulated actor is destroyed.\n- To get the Jacobian in the articulation's root frame, left-multiply the\n  Jacobian by the 6×6 block-diagonal of the root-from-world rotation:\n\n  [ R  0 ] · J\n  [ 0  R ]\n\n  where R is the 3×3 root-from-world rotation matrix (i.e., the transpose of the\n  owning articulated actor's world-from-root rotation).\n\nSee also: IsNestedLinkActor\n\nThrows std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("SetActorPreconditionerType(preconditionerType)", (+[](mochi::Actor& self, mochi::PreconditionerType value0, mochi::Error& error) -> void {
+  mochi::experimental::SetActorPreconditionerType(&self, value0, error);
+  MOCHI_ERROR_RETURN(error);
+})) MOCHI_ATTRIBUTE(Description("Set the preconditioner type for an actor.\n\nParameters:\n- preconditionerType [in]: Preconditioner to use.\n\nNotes:\n- This setting takes effect only when the scene uses\n  PreconditionerType::PerActor or PreconditionerType::AdaptivePerActor, and\n  overrides the adaptive selection for this actor.\n- For a ROM actor that switches between reduced and full order, the setting\n  applies only to its current representation. Each representation keeps its own\n  setting across switches.\n- Supported combinations are:\n\n  - Standalone dynamic rigid actors, ROM actors (including nested soft actors),\n    and articulated actors with at least one degree of freedom:\n    PreconditionerType::Jacobi and PreconditionerType::SymInverse.\n  - Full-order soft actors (including nested soft actors) and shell actors:\n    PreconditionerType::Jacobi, PreconditionerType::BlockJacobi,\n    PreconditionerType::AMG, and PreconditionerType::SymInverse.\n  - Rod actors: PreconditionerType::Jacobi, PreconditionerType::BlockJacobi,\n    PreconditionerType::ILU0, and PreconditionerType::SymInverse.\n- All other actors are unsupported, including static actors and nested link\n  actors.\n\nWarnings:\n- PreconditionerType::SymInverse may be prohibitively expensive for full-order\n  deformable actors.\n\nThrows std::runtime_error if the API reports an error."))
+MOCHI_PROPERTY_WITH_ERROR("newtonEulerInertiaEnabled", (+[](mochi::Actor const& self, mochi::Error& error) -> bool {
+  decltype(auto) result = mochi::experimental::IsNewtonEulerInertiaEnabled(&self, error);
+  MOCHI_ERROR_RETURN(error, {});
+  return result;
+}), (+[](mochi::Actor& self, bool value0, mochi::Error& error) -> void {
+  mochi::experimental::EnableNewtonEulerInertia(&self, value0, error);
+  MOCHI_ERROR_RETURN(error);
+})) MOCHI_ATTRIBUTE(NoSerialize) MOCHI_ATTRIBUTE(Description("Throws std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("SetSoftMaterialParamsField(params, elementIndex)", (+[](mochi::Actor& self, mochi::SoftMaterialParams const& value0, int value1, mochi::Error& error) -> void {
+  mochi::experimental::SetSoftMaterialParamsField(&self, value0, value1, error);
+  MOCHI_ERROR_RETURN(error);
+})) MOCHI_ATTRIBUTE(Description("Throws std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("GetSoftMaterialParamsField(elementIndex)", (+[](mochi::Actor const& self, int value0, mochi::Error& error) -> mochi::SoftMaterialParams {
+  decltype(auto) result = mochi::experimental::GetSoftMaterialParamsField(&self, value0, error);
+  MOCHI_ERROR_RETURN(error, {});
+  return result;
+})) MOCHI_ATTRIBUTE(Description("Throws std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("SetArticulatedForceAndTargetPose(target, controlTypes, dofOrLinkIndices)", (+[](mochi::Actor& self, mochi::DynamicArray<mochi::real> const& value0, mochi::DynamicArray<mochi::experimental::ControlType> const& value1, mochi::DynamicArray<int> const& value2, mochi::Error& error) -> void {
+  auto const& reflectionScope = *self.GetScene();
+  mochi::reflection::ReflectionArgument<mochi::Span<mochi::real const>> arg0(value0, reflectionScope);
+  mochi::reflection::ReflectionArgument<mochi::Span<mochi::experimental::ControlType const>> arg1(value1, reflectionScope);
+  mochi::reflection::ReflectionArgument<mochi::Span<int const>> arg2(value2, reflectionScope);
+  mochi::experimental::SetArticulatedForceAndTargetPose(&self, arg0.Get(), arg1.Get(), arg2.Get(), error);
+  MOCHI_ERROR_RETURN(error);
+})) MOCHI_ATTRIBUTE(Description("Set force, target pose, or other control modes for an articulated actor.\n\nParameters:\n- target [in]: The combined control values. Size must match the sum of values\n  consumed by each control type (1 for single-DoF modes, 3 for 3D modes).\n- controlTypes [in]: A span indicating the control type for each control\n  channel.\n- dofOrLinkIndices [in]: A span indicating the DoF index (for single-DoF modes)\n  or link index (for 3D modes) for each control channel. Must be same size as\n  controlTypes.\n\nNotes:\n- Only applicable to articulated actors.\n- Supports 4 control types: experimental::ControlType::SingleDof,\n  experimental::ControlType::LinkPos, experimental::ControlType::LinkRot,\n  experimental::ControlType::Force.\n- For 3D rotation mode (experimental::ControlType::LinkRot), values are rotation\n  vectors (axis * angle in radians).\n- experimental::ControlType::SingleDof, experimental::ControlType::LinkPos, and\n  experimental::ControlType::LinkRot control types require a pose controller.\n  experimental::ControlType::Force does not require a pose controller.\n- A link-joint pair cannot be controlled by both link-level\n  (experimental::ControlType::LinkPos, experimental::ControlType::LinkRot) and\n  DoF-level (experimental::ControlType::SingleDof) controls simultaneously.\n- Control indices must be unique within their control groups.\n  experimental::ControlType::SingleDof and experimental::ControlType::Force\n  share DoF indices, so a DoF may appear at most once across those modes.\n  experimental::ControlType::LinkPos and experimental::ControlType::LinkRot are\n  checked separately, so each link may have at most one position target and at\n  most one rotation target.\n\nSee also: experimental::ControlType, Actor::SetArticulatedTargetPose,\nActor::SetArticulatedTargetLinkTransforms, Actor::SetExternalForcesOnDofs\n\nThrows std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("AddLinearTransmission(params)", (+[](mochi::Actor& self, mochi::experimental::LinearTransmissionParams const& value0, mochi::Error& error) -> int {
+  decltype(auto) result = mochi::experimental::AddLinearTransmission(&self, value0, error);
+  MOCHI_ERROR_RETURN(error, {});
+  return result;
+})) MOCHI_ATTRIBUTE(Description("Throws std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("AddSpatialTendon(params)", (+[](mochi::Actor& self, mochi::experimental::SpatialTendonParams const& value0, mochi::Error& error) -> int {
+  decltype(auto) result = mochi::experimental::AddSpatialTendon(&self, value0, error);
+  MOCHI_ERROR_RETURN(error, {});
+  return result;
+})) MOCHI_ATTRIBUTE(Description("Throws std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("AttachDisplacementControlActuator(transmissionIndex, params)", (+[](mochi::Actor& self, int value0, mochi::experimental::DisplacementControlActuatorParams const& value1, mochi::Error& error) -> void {
+  mochi::experimental::AttachDisplacementControlActuator(&self, value0, value1, error);
+  MOCHI_ERROR_RETURN(error);
+})) MOCHI_ATTRIBUTE(Description("Throws std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("AttachForceControlActuator(transmissionIndex, params)", (+[](mochi::Actor& self, int value0, mochi::experimental::ForceControlActuatorParams const& value1, mochi::Error& error) -> void {
+  mochi::experimental::AttachForceControlActuator(&self, value0, value1, error);
+  MOCHI_ERROR_RETURN(error);
+})) MOCHI_ATTRIBUTE(Description("Throws std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("AttachMcKibbenActuator(transmissionIndex, params)", (+[](mochi::Actor& self, int value0, mochi::experimental::McKibbenActuatorParams const& value1, mochi::Error& error) -> void {
+  mochi::experimental::AttachMcKibbenActuator(&self, value0, value1, error);
+  MOCHI_ERROR_RETURN(error);
+})) MOCHI_ATTRIBUTE(Description("Throws std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("SetTransmissionActuatorStateVariables(transmissionIndex, stateVariables)", (+[](mochi::Actor& self, int value0, mochi::DynamicArray<mochi::real> const& value1, mochi::Error& error) -> void {
+  auto const& reflectionScope = *self.GetScene();
+  mochi::reflection::ReflectionArgument<mochi::Span<mochi::real const>> arg1(value1, reflectionScope);
+  mochi::experimental::SetTransmissionActuatorStateVariables(&self, value0, arg1.Get(), error);
+  MOCHI_ERROR_RETURN(error);
+})) MOCHI_ATTRIBUTE(Description("Throws std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("GetTransmissionDisplacement(transmissionIndex)", (+[](mochi::Actor const& self, int value0, mochi::Error& error) -> mochi::real {
+  decltype(auto) result = mochi::experimental::GetTransmissionDisplacement(&self, value0, error);
+  MOCHI_ERROR_RETURN(error, {});
+  return result;
+})) MOCHI_ATTRIBUTE(Description("Throws std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("GetTransmissionDisplacementJacobian(transmissionIndex, outJacobian)", (+[](mochi::Actor const& self, int value0, mochi::DynamicArray<mochi::real>& value1, mochi::Error& error) -> void {
+  auto const& reflectionScope = *self.GetScene();
+  mochi::reflection::ReflectionArgument<mochi::Span<mochi::real>> arg1(value1, reflectionScope);
+  mochi::experimental::GetTransmissionDisplacementJacobian(&self, value0, arg1.Get(), error);
+  MOCHI_ERROR_RETURN(error);
+  value1 = mochi::reflection::ToReflectionValue(arg1.Get());
+})) MOCHI_ATTRIBUTE(Description("Get a transmission's displacement Jacobian at the actor's current pose.\n\n`outJacobian[j]` is the derivative of transmission displacement with respect to\nreduced DoF `j`, using the articulated solver's reduced tangent/Lie convention\nand DoF ordering. Each entry is the transmission moment arm for that DoF.\n\nParameters:\n- transmissionIndex [in]: Transmission index returned by\n  experimental::AddLinearTransmission or experimental::AddSpatialTendon.\n- outJacobian [out]: Scalar-output transmission Jacobian. Its size must equal\n  Actor::GetNumDofs, and every entry is overwritten.\n\nNotes:\n- A joint's entries begin at the offset in the corresponding item returned by\n  Actor::GetArticulatedShapeInfo. A revolute joint has one entry at that offset.\n\nThrows std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("GetTransmissionActuatorStateVariables(transmissionIndex, outStateVariables)", (+[](mochi::Actor const& self, int value0, mochi::DynamicArray<mochi::real>& value1, mochi::Error& error) -> void {
+  auto const& reflectionScope = *self.GetScene();
+  mochi::reflection::ReflectionArgument<mochi::Span<mochi::real>> arg1(value1, reflectionScope);
+  mochi::experimental::GetTransmissionActuatorStateVariables(&self, value0, arg1.Get(), error);
+  MOCHI_ERROR_RETURN(error);
+  value1 = mochi::reflection::ToReflectionValue(arg1.Get());
+})) MOCHI_ATTRIBUTE(Description("Throws std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("GetNumTransmissionActuatorStateVariables(transmissionIndex)", (+[](mochi::Actor const& self, int value0, mochi::Error& error) -> int {
+  decltype(auto) result = mochi::experimental::GetNumTransmissionActuatorStateVariables(&self, value0, error);
+  MOCHI_ERROR_RETURN(error, {});
+  return result;
+})) MOCHI_ATTRIBUTE(Description("Throws std::runtime_error if the API reports an error."))
 MOCHI_STRUCT_DEFINITION_END_EX()
 #endif // MOCHI_USE_REFLECTION
 // clang-format on

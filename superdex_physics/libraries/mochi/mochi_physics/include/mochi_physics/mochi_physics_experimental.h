@@ -535,18 +535,6 @@ enum class ControlType {
   Count,
 };
 
-} // namespace mochi::experimental
-
-MOCHI_ENUM_BEGIN(mochi::experimental::ControlType)
-MOCHI_ENUM_ITEM(SingleDof)
-MOCHI_ENUM_ITEM(LinkPos)
-MOCHI_ENUM_ITEM(LinkRot)
-MOCHI_ENUM_ITEM(Force)
-MOCHI_ENUM_COUNT(Count)
-MOCHI_ENUM_END()
-
-namespace mochi::experimental {
-
 // These define a linear transmission, without specifying an actuator, different types of which
 // can be added later. A "linear transmission" maps a subset of articulated joint DoFs to a single
 // generalized coordinate (called the transmission's "displacement" from the rest pose) via a
@@ -1429,12 +1417,6 @@ struct SleepParams {
 #if MOCHI_LANGUAGE_CPP20
   bool operator==(SleepParams const&) const = default;
 #endif
-
-  MOCHI_STRUCT_BEGIN(mochi::experimental::SleepParams)
-  MOCHI_FIELD(canSleep)
-  MOCHI_FIELD(sleepThreshold)
-  MOCHI_FIELD(minStepsBeforeSleep)
-  MOCHI_STRUCT_END()
 };
 
 [[nodiscard]] MOCHI_API SleepParams GetSleepParams(Scene const* scene, Error& error);

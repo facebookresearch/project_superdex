@@ -22,6 +22,7 @@
 #include "mochi_reflection_data.generated.h"
 
 #include <mochi_core/utils/reflection_error.h>
+#include <mochi_physics/mochi_physics_experimental.h>
 
 #if MOCHI_USE_REFLECTION
 MOCHI_STRUCT_DEFINITION_BEGIN_EX(mochi::Scene)
@@ -205,6 +206,55 @@ MOCHI_METHOD_WITH_ERROR("SetContactPairParamsOverride(actorA, actorB, paramsOver
 MOCHI_METHOD_WITH_ERROR("ClearContactPairParamsOverride(actorA, actorB)", (&mochi::Scene::ClearContactPairParamsOverride)) MOCHI_ATTRIBUTE(Description("Clear contact parameter overrides for an unordered actor pair.\n\nParameters:\n- actorA [in]: Handle of the first actor.\n- actorB [in]: Handle of the second actor.\n\nNotes:\n- Clearing a valid pair without an override succeeds without changing the scene.\n\nSee also: SetContactPairParamsOverride\n\nThrows std::runtime_error if the API reports an error."))
 MOCHI_METHOD_WITH_ERROR("HasContactPairParamsOverride(actorA, actorB)", (&mochi::Scene::HasContactPairParamsOverride)) MOCHI_ATTRIBUTE(Description("Check whether the exact unordered actor pair has a parameter override.\n\nParameters:\n- actorA [in]: Handle of the first actor.\n- actorB [in]: Handle of the second actor.\n\nReturns: True if the exact pair has a stored override.\n\nSee also: GetContactPairParamsOverride\n\nThrows std::runtime_error if the API reports an error."))
 MOCHI_METHOD_WITH_ERROR("GetContactPairParamsOverride(actorA, actorB)", (&mochi::Scene::GetContactPairParamsOverride)) MOCHI_ATTRIBUTE(Description("Get the parameter override for the exact unordered actor pair.\n\nParameters:\n- actorA [in]: Handle of the first actor.\n- actorB [in]: Handle of the second actor.\n\nReturns: The complete stored override.\n\nNotes:\n- Reports an error when a valid pair has no stored override.\n\nSee also: SetContactPairParamsOverride, HasContactPairParamsOverride\n\nThrows std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("SetSimulationTime(totalSimulationTimeSec, lastTimeStepSec)", (+[](mochi::Scene& self, double value0, double value1, mochi::Error& error) -> void {
+  mochi::experimental::SetSimulationTime(&self, value0, value1, error);
+  MOCHI_ERROR_RETURN(error);
+})) MOCHI_ATTRIBUTE(Description("Set the scene clock to the end of a step.\n\nAfter this call, Scene::GetLastTimeStep returns the given step duration, and\nScene::GetTotalSimulationTime returns the given total time up to rounding.\n\nParameters:\n- totalSimulationTimeSec [in]: Total simulated time [s] at the end of the step.\n- lastTimeStepSec [in]: Duration [s] of the last step, as returned by\n  Scene::GetLastTimeStep when the state was recorded.\n\nThrows std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("RestoreStateFromScene(sceneFrom, handleFrom)", (+[](mochi::Scene& self, mochi::SceneHandle value0, mochi::StateHandle value1, mochi::Error& error) -> void {
+  auto const& reflectionScope = self;
+  mochi::reflection::ReflectionArgument<mochi::Scene const*> arg0(value0, reflectionScope);
+  if (arg0.Get() == nullptr) {
+    throw std::invalid_argument("Null object argument");
+  }
+  mochi::experimental::RestoreStateFromScene(&self, arg0.Get(), value1, error);
+  MOCHI_ERROR_RETURN(error);
+})) MOCHI_ATTRIBUTE(Description("Throws std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("ApplyImprovedConvergenceSettings()", (+[](mochi::Scene& self, mochi::Error& error) -> void {
+  mochi::experimental::ApplyImprovedConvergenceSettings(&self, error);
+  MOCHI_ERROR_RETURN(error);
+})) MOCHI_ATTRIBUTE(Description("Throws std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("CreateShellActor(params)", (+[](mochi::Scene& self, mochi::experimental::ShellActorParams const& value0, mochi::Error& error) -> mochi::ActorHandle {
+  decltype(auto) result = mochi::experimental::CreateShellActor(&self, value0, error);
+  MOCHI_ERROR_RETURN(error, {});
+  auto reflectedResult = mochi::reflection::ToReflectionValue(result);
+  return reflectedResult;
+})) MOCHI_ATTRIBUTE(Description("Throws std::runtime_error if the API reports an error."))
+MOCHI_PROPERTY_WITH_ERROR("sleepParams", (+[](mochi::Scene const& self, mochi::Error& error) -> mochi::experimental::SleepParams {
+  decltype(auto) result = mochi::experimental::GetSleepParams(&self, error);
+  MOCHI_ERROR_RETURN(error, {});
+  return result;
+}), (+[](mochi::Scene& self, mochi::experimental::SleepParams const& value0, mochi::Error& error) -> void {
+  mochi::experimental::SetSleepParams(&self, value0, error);
+  MOCHI_ERROR_RETURN(error);
+})) MOCHI_ATTRIBUTE(NoSerialize) MOCHI_ATTRIBUTE(Description("[Experimental] Set the island sleeping parameters of a scene.\n\nParameters:\n- params [in]: Sleep parameters to set.\n\nNotes:\n- Wakes all islands if the parameters change.\n\nSee also: experimental::GetSleepParams, experimental::SleepParams\n\nThrows std::runtime_error if the API reports an error."))
+MOCHI_PROPERTY_WITH_ERROR("debugStats", (+[](mochi::Scene const& self, mochi::Error& error) -> mochi::experimental::DebugStats {
+  decltype(auto) result = mochi::experimental::GetDebugStats(&self, error);
+  MOCHI_ERROR_RETURN(error, {});
+  return result;
+})) MOCHI_ATTRIBUTE(NoSerialize) MOCHI_ATTRIBUTE(Description("Throws std::runtime_error if the API reports an error."))
+MOCHI_PROPERTY_WITH_ERROR("isRecording", (+[](mochi::Scene const& self, mochi::Error& error) -> bool {
+  decltype(auto) result = mochi::experimental::IsRecording(&self, error);
+  MOCHI_ERROR_RETURN(error, {});
+  return result;
+})) MOCHI_ATTRIBUTE(NoSerialize) MOCHI_ATTRIBUTE(Description("[Experimental] Check if the scene is currently recording.\n\nReturns: True if recording is active, false otherwise.\n\nNotes:\n- A recording write failure does not end the recording session.\n\nWarnings:\n- Experimental and may change or be removed without warning.\n\nSee also: experimental::StartRecording, experimental::StopRecording\n\nThrows std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("StartRecording(filePath, params)", (+[](mochi::Scene& self, std::string const& value0, mochi::experimental::RecordingParams const& value1, mochi::Error& error) -> void {
+  mochi::experimental::StartRecording(&self, value0, value1, error);
+  MOCHI_ERROR_RETURN(error);
+})) MOCHI_ATTRIBUTE(Description("[Experimental] Create or replace the specified file and start recording the\nscene to an HDF5 file.\n\nParameters:\n- filePath [in]: Path to the output recording file (case sensitive on some\n  filesystems). File will be created or replaced.\n- params [in]: Parameters controlling what data to record.\n\nNotes:\n- Enabling additional recording features will generally increase the recording\n  file size and degrade performance.\n- If the scene is already recording, the previous recording is stopped before\n  starting the new one.\n- Islands do not sleep while the scene is recording, so recording can change the\n  simulation results.\n\nWarnings:\n- Experimental and may change or be removed without warning.\n- The recorded file format may change in future releases.\n- Requires a build with HDF5 support.\n\nSee also: experimental::StopRecording, experimental::IsRecording,\nexperimental::RecordingParams\n\nThrows std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("StopRecording()", (+[](mochi::Scene& self, mochi::Error& error) -> void {
+  mochi::experimental::StopRecording(&self, error);
+  MOCHI_ERROR_RETURN(error);
+})) MOCHI_ATTRIBUTE(Description("[Experimental] Stop recording the scene and close the recording file.\n\nWarnings:\n- Experimental and may change or be removed without warning.\n\nSee also: experimental::StartRecording, experimental::IsRecording\n\nThrows std::runtime_error if the API reports an error."))
 MOCHI_STRUCT_DEFINITION_END_EX()
 #endif // MOCHI_USE_REFLECTION
 // clang-format on
