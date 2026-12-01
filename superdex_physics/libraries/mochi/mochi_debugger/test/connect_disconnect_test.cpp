@@ -155,3 +155,34 @@ TEST_F(MochiDebuggerTest, ShutDownSerializesARunningDisconnectCommand) {
   EXPECT_FALSE(disconnectedDuringTeardown);
   EXPECT_TRUE(commandDisconnected.load());
 }
+
+// Scene requests are served only for the client that the server tracks as active. Stop() clears it
+// and releases the scene debuggers while the transport can still deliver requests, which must then
+// be ignored. Every request below completes synchronously over the in-process transport.
+TEST_F(MochiDebuggerTest, SceneRequestsFromInactiveClient) {
+  Scene* scene = _context->CreateScene("test");
+  ASSERT_NE(scene, nullptr);
+  protocol::SceneSyncRequest existingScene;
+  existingScene.scene = scene->GetHandle();
+  protocol::SceneSyncRequest const missingScene{};
+  auto& server = _server->GetMessageServer_ForTestingOnly();
+
+  // The active client gets an error reply for a missing scene.
+  StartServer();
+  _client->ConnectInProc(server);
+  ASSERT_EQ(_client->GetStatus(), net::SocketStatus::Connected);
+  auto const reply =
+      _client->SendAndAwaitReply(missingScene, /*timeoutSeconds*/ 60.0, test::ExpectOK{});
+  EXPECT_FALSE(reply.error.empty());
+
+  // A client that the server does not track, as after Stop(): a request for an existing scene must
+  // not reach its null scene debugger, and a request for a missing scene gets no reply.
+  _server->Stop();
+  StartServer();
+  server.SetClientCallback(nullptr);
+  _client->ConnectInProc(server);
+  // The transport is up, but the server never sends the welcome that completes the handshake.
+  ASSERT_EQ(_client->GetStatus(), net::SocketStatus::Pending);
+  EXPECT_TRUE(_client->Send(existingScene));
+  _client->SendAndAwaitReply(missingScene, /*timeoutSeconds*/ 0.0, test::ExpectNotOK{});
+}

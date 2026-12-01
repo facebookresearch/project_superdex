@@ -514,8 +514,15 @@ void DebugServerImpl::OnSceneRequest(
     std::unique_ptr<protocol::SceneRequest>&& request,
     protocol::SceneReply&& reply) {
   MOCHI_ASSERT_VERBOSE(request);
+  bool clientConnected = false;
   bool sceneExists = false;
   _state.Mutate([&](auto& state) {
+    // Requests can still arrive after Stop() clears the active client and its scene debuggers.
+    if (state.client != client) {
+      return;
+    }
+
+    clientConnected = true;
     int idx = FindScene(state, request->scene);
     if (idx >= 0) {
       sceneExists = true;
@@ -525,7 +532,7 @@ void DebugServerImpl::OnSceneRequest(
       sceneInfo.debugger->OnReceiveAsync(std::move(request));
     }
   });
-  if (!sceneExists) {
+  if (clientConnected && !sceneExists) {
     // Send failure reply now
     reply.requestId = request->requestId;
     reply.scene = request->scene;
