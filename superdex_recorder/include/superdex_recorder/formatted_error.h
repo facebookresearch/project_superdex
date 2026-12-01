@@ -36,7 +36,7 @@ SetFormattedError(mochi::Error& error, std::string description, char const* file
   }
   static std::mutex mutex;
   static std::unordered_set<std::string> descriptions;
-  std::lock_guard const lock{mutex};
+  std::scoped_lock const lock{mutex};
   error.SetFirstError(descriptions.insert(std::move(description)).first->c_str(), file, line);
 }
 
