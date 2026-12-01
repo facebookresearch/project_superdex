@@ -1321,7 +1321,7 @@ void mochi::FindPointContactsT<Sphere>(
   Vec4r const sphereCenter = colliderTransformed.VGetCenter();
   Vec4r const sphereCenterInOutputSpace = DotVecMat4x4(sphereCenter, matT);
   real const radius = colliderTransformed.GetRadius();
-  real const radiusPlusToleranceSqr = Sqr(radius + params.tolerance);
+  real const radiusPlusToleranceSqr = SignedSqr(radius + params.tolerance);
   size_t const numPoints = points.size();
   auto const sequence = Sequence<Simd<int, V::kSize>>(); // {0, 1, 2, ...}
   real constexpr kDistanceEpsilon = 10_r * std::numeric_limits<real>::epsilon();

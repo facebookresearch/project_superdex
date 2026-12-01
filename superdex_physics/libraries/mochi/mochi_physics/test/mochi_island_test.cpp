@@ -424,12 +424,6 @@ TEST_F(MochiIsland, VariousContactType) {
       // just to prove that it remains in the same island as actorB.
       actorC = CreateRigidActor();
 
-      // This threshold shrinks actorC's contact bounds to negative extents. No sync list holds
-      // actorC, so collision detection must not evaluate them.
-      ContactParams contact;
-      contact.penaltyThresholdDefault = -0.1_r;
-      _scene->GetActor(actorC)->SetContactParams(contact, test::ExpectOK{});
-
       compound = reg.create();
       InitCompoundActor(reg, compound, test::ExpectOK{});
       AddActorToCompound(reg, compound, GetEntity(actorB), test::ExpectOK{});

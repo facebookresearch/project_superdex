@@ -234,6 +234,12 @@ TEST_F(MochiCollidingPadding, NegativeColliderPaddingDoesNotCullRotatedCube) {
     cube->SetContactParams(contact, test::ExpectOK{});
     EXPECT_TRUE(detectContact());
 
+    // A collider threshold deeper than the collider leaves no contact.
+    ContactParams colliderContact = collider->GetContactParams(test::ExpectOK{});
+    colliderContact.penaltyThresholdDefault = -2_r;
+    collider->SetContactParams(colliderContact, test::ExpectOK{});
+    EXPECT_FALSE(detectContact());
+
     _scene->DestroyActor(cube->GetHandle());
     _scene->DestroyActor(collider->GetHandle());
   }

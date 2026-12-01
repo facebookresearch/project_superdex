@@ -1232,15 +1232,11 @@ template <TimeStep kTimeStep, bool kAllowFarSdfQuery>
  * @param reg                  Registry
  * @param colliding            Colliding entity (collidee)
  * @param contactSamples       Sample points on the colliding entity's surface
- * @param collisionPartitions  Optional partitioning of the colliding entity's surface
  * @param collidingBounds      Bounding shape of the colliding entity
  * @param worldFromColliding   Transform from colliding entity's local space to world space
  * @param collider             Collider entity to check against
  * @param worldFromCollider    Transform from collider local space to world space
  * @param outResult            Output for collision detection results (one for all the partitions)
- *
- * @note If collision partitions are specified, the results are distributed across the partitions
- * based on which partition each sample point belongs to.
  */
 template <TimeStep kTimeStep, bool kAllowFarSdfQuery>
 static void DetectCollisionsWithSingleCollider(
@@ -1256,9 +1252,8 @@ static void DetectCollisionsWithSingleCollider(
 
   auto const& colliderContactParams = reg.get<CContactParams const>(collider);
   auto const& colliderBounds = reg.get<CBoundingVolume const>(collider).localShape;
-  AnyShape expandedColliderBounds = ExpandShape(
-      colliderBounds,
-      GetColliderPadding(colliderContactParams) + GetCollidingPadding(reg, colliding, collider));
+  AnyShape expandedColliderBounds = ExpandColliderBoundsForContact(
+      colliderBounds, colliderContactParams, GetCollidingPadding(reg, colliding, collider));
   auto collidingFromCollider = Invert(worldFromColliding) * worldFromCollider;
 
   // List of sample points to be tested.

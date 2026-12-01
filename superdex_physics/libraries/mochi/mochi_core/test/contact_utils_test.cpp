@@ -2456,6 +2456,13 @@ TEST(MochiContact, FindPointContacts_Sphere) {
       }
     }
   }
+
+  // A tolerance below -kRadius matches no point, not even the center.
+  {
+    ContactDetectionResult result;
+    TestPointContacts({&kCenter, 1}, kShape, {.tolerance = -kRadius - 0.1_r}, result);
+    EXPECT_TRUE(result.sampleIndices.empty());
+  }
 }
 
 TEST(MochiContact, FindPointContactsParallel) {

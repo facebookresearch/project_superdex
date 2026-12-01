@@ -1355,13 +1355,17 @@ inline real GetColliderPadding(ContactParams const& contactParams) {
 }
 
 // Expand a collider's bounding volume to include contact penalty falloff. Any point outside of this
-// volume should receive zero contact penalty.
+// volume should receive zero contact penalty. Callers that test points rather than a padded
+// colliding volume pass the colliding padding too (see GetCollidingPadding).
 template <class ShapeT>
 auto ExpandColliderBoundsForContact(
     ShapeT const& colliderBounds,
-    ContactParams const& colliderContactParams) {
-  // Eroding collider bounds is not conservative when padding a rotated colliding volume.
-  return ExpandShape(colliderBounds, Max(0_r, GetColliderPadding(colliderContactParams)));
+    ContactParams const& colliderContactParams,
+    real collidingPadding = 0_r) {
+  // Eroding collider bounds is not conservative when padding a rotated colliding volume, and it
+  // inverts them past their extents.
+  return ExpandShape(
+      colliderBounds, Max(0_r, GetColliderPadding(colliderContactParams) + collidingPadding));
 }
 
 // Warn if an entity has moved outside of its own CConservativeStepBounds.
