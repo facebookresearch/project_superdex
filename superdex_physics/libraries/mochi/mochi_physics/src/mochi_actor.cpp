@@ -3226,6 +3226,22 @@ void diffsim::SetArticulatedTargetPoseBackward(
   ConvertArticulatedGradientLieToRotationVectorImpl(actor, /*useTarget*/ true, outGradTargetPose);
 }
 
+static void GetArticulatedLinkVelocityGradient(
+    entt::registry const& reg,
+    entt::entity e,
+    real dt,
+    ColumnVectorView<real> outGradient) {
+  auto const& velocities = reg.get<CArticulatedLinkVels const>(e);
+  auto const velocityGradient =
+      reg.get<CDiffDerivedVelGrad const>(e).value.BottomRows(outGradient.Rows());
+  outGradient = velocityGradient;
+  for (int i = 0; i < isize(velocities); ++i) {
+    int const offset = i * RigidSize::kDAll + RigidSize::kDTrans;
+    ChainFiniteRotationStepGradientToOmega(
+        velocities[i], dt, MakeSpan(outGradient).subspan(offset, RigidSize::kDRot));
+  }
+}
+
 void diffsim::SetArticulatedPoseFromJointsBackward(
     Actor const* actor,
     Span<real> outGradPose,
@@ -3250,7 +3266,8 @@ void diffsim::SetArticulatedPoseFromJointsBackward(
   int const linkDofs = RigidSize::kDAll * jacobian.NumLinks();
   RowMatrix<real> denseJacobian(linkDofs, jacobian.NumDofs());
   jacobian.ToDense(denseJacobian);
-  auto const linkVelocityGrad = reg.get<CDiffDerivedVelGrad const>(e).value.BottomRows(linkDofs);
+  ColumnVector<real> linkVelocityGrad(linkDofs);
+  GetArticulatedLinkVelocityGradient(reg, e, dtCurrent, linkVelocityGrad);
   DynamicArray<real> jointVelocity(outGrad.Rows());
   actor->GetArticulatedJointVelocities(jointVelocity, ErrorAssert{});
 
@@ -3355,23 +3372,29 @@ void diffsim::SetArticulatedJointVelocitiesBackward(
       isize(outGradVelocities) == numDofs, error, "outGradVelocities size must equal GetNumDofs()");
   MOCHI_GET_DT_CURRENT(dtCurrent, reg, error);
 
-  // SetArticulatedJointVelocities sets joint velocities v. Two gradient contributions:
-  //
-  // 1. Project the stored joint and link velocity adjoints to the joint DoFs.
-  //
-  // 2. For a pose controller, target_old = target_current - dtCurrent * v.
-  //    This adds -dtCurrent · dL/d(target_old) to dL/dv.
+  // Correct the normalized velocity covectors before projection in the joint outer frame.
   auto outGrad = AsView(outGradVelocities);
   auto const& derivedVelGrad = reg.get<CDiffDerivedVelGrad const>(e);
   auto const& jacobian = reg.get<CArticulatedJacobian const>(e).value;
 
-  // Contribution 1: velocity path via ProjectDerivedStateGradient.
   int const linkDofs = RigidSize::kDAll * jacobian.NumLinks();
   outGrad = derivedVelGrad.value.TopRows(numDofs);
-  jacobian.AddTransposeProduct(derivedVelGrad.value.BottomRows(linkDofs), outGrad);
+  auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
+  auto const& jointVelocities = reg.get<CArticulatedJointVels<TimeStep::Current> const>(e).value;
+  for (int i = 0; i < isize(joints->dofInfo); ++i) {
+    auto const& dofInfo = joints->dofInfo[i];
+    if (dofInfo.rotSize == RigidSize::kDRot) {
+      int const offset = dofInfo.GetRotOffset();
+      ChainFiniteRotationStepGradientToOmega(
+          jointVelocities[i], dtCurrent, outGradVelocities.subspan(offset, RigidSize::kDRot));
+    }
+  }
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, 512 * sizeof(real));
+  ColumnVector<real> linkVelocityGrad(linkDofs, &allocator);
+  GetArticulatedLinkVelocityGradient(reg, e, dtCurrent, linkVelocityGrad);
+  jacobian.AddTransposeProduct(linkVelocityGrad, outGrad);
 
-  // Contribution 2: controller path (if pose controller exists and this function owns
-  // PreviousInput).
+  // Owned target velocity retains the identity increment approximation.
   if (reg.all_of<CControllerConstraints>(e) &&
       reg.get<CTargetOwners const>(e).velOwner == TargetOwner::JointVelocities) {
     outGrad += (-dtCurrent) * AsConstView(reg.get<CDiffTargetPoseGrad const>(e).previous);
@@ -3405,6 +3428,8 @@ void diffsim::SetVelocityBackward(
   for (int i = 0; i < RigidSize::kDRot; ++i) {
     outGradAngularVel[i] = derivedVelGrad.value[RigidSize::kDTrans + i];
   }
+  auto const& velocity = reg.get<CRigidVel<TimeStep::Current> const>(e).value;
+  ChainFiniteRotationStepGradientToOmega(velocity, dtCurrent, outGradAngularVel);
 }
 
 void diffsim::SetCenterOfMassTransformBackward(

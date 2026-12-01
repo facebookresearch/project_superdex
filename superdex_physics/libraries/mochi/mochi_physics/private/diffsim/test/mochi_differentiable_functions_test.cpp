@@ -632,7 +632,7 @@ TEST_IF_F(
     }
   };
 
-  RunInputFunctionTest(initialPose, inputFn, inputBackwardFn);
+  RunInputFunctionTest(initialPose, inputFn, inputBackwardFn, TestParams{.tol = 1e-5_r});
 }
 
 TEST_IF_P(MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS, MixedSceneStepSchedule, SetVelocityBackward) {
@@ -690,7 +690,11 @@ TEST_IF_P(MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS, MixedSceneStepSchedule, SetVeloci
     }
   };
 
-  RunInputFunctionTest(velocity, inputFn, inputBackwardFn, TestParams{.timeSteps = GetParam()});
+  RunInputFunctionTest(
+      velocity,
+      inputFn,
+      inputBackwardFn,
+      TestParams{.timeSteps = GetParam(), .normBlockSize = GetParam() == kUniformDts ? 1 : 0});
 }
 
 TEST_IF_F(
@@ -826,7 +830,10 @@ TEST_IF_P(
   };
 
   RunInputFunctionTest(
-      jointVelocity, inputFn, inputBackwardFn, TestParams{.timeSteps = GetParam()});
+      jointVelocity,
+      inputFn,
+      inputBackwardFn,
+      TestParams{.timeSteps = GetParam(), .normBlockSize = GetParam() == kUniformDts ? 1 : 0});
 }
 
 TEST_IF_P(

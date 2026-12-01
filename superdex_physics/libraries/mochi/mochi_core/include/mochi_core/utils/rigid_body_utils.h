@@ -562,6 +562,32 @@ inline void ConvertRigidDofFlagsToPoseFlags(Span<bool const> dofs, Span<bool> ou
   std::fill(outPose.begin() + RigidSize::kTrans, outPose.end(), dofs[RigidSize::kDTrans]);
 }
 
+// Pull a finite-rotation-step-per-time covector back to omega in RigidBodyVel's convention.
+inline Vec4r
+ChainFiniteRotationStepGradientToOmega(RigidBodyVel const& velocity, real dt, Vec4r gradient) {
+  Vec4r const rho = dt * velocity.GetOmegaAndVSym().first;
+  real const normSqr = NormSqr<3>(rho);
+  // |dt * omega| > 1 is unsupported. Clamp c like the forward.
+  real const c = Sqrt(Max(0_r, 1_r - normSqr));
+  Vec4r correction = Cross3(gradient, rho);
+  if (c > 0_r) {
+    correction += (Dot<3>(gradient, rho) / c) * rho;
+  }
+  return gradient + correction * (1_r / (1_r + c));
+}
+
+// In-place version on a 3-component rotational block.
+inline void ChainFiniteRotationStepGradientToOmega(
+    RigidBodyVel const& velocity,
+    real dt,
+    Span<real> outGradient) {
+  MOCHI_ASSERT_VERBOSE(outGradient.size() == RigidSize::kDRot, "Expected a 3-component block.");
+  Store<RigidSize::kDRot>(
+      outGradient.data(),
+      ChainFiniteRotationStepGradientToOmega(
+          velocity, dt, Load<RigidSize::kDRot, Vec4r>(outGradient.data())));
+}
+
 // Given a Lie Jacobian dx/drot, with rot a rigid rotation, this function computes the
 // Jacobian dx/drvec, with rvec expressing the rotation as a full rotation vector.
 template <int kRowsAtCompileTime, krylov::Direction kMajorDirection, int kLeadingDim>

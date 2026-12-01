@@ -29,6 +29,7 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <random>
 #include <string>
 
 using namespace mochi;
@@ -342,6 +343,54 @@ TEST(RigidBodyUtils, GetFiniteStepRotationVector) {
       NearEqual(ToReal3(vel.GetFiniteStepRotationVector(kDt)), ToReal3(kDt * omega), 1e-12_r));
   vel.SetZero();
   EXPECT_TRUE(NearEqual(ToReal3(vel.GetFiniteStepRotationVector(kDt)), Real3{}, 0_r));
+}
+
+TEST(RigidBodyUtils, ChainFiniteRotationStepGradientToOmegaZero) {
+  RigidBodyVel velocity;
+  velocity.SetZero();
+  Vec4r const seed{0.7_r, -0.4_r, 0.9_r};
+  EXPECT_NEAR_TOL(
+      ToReal3(ChainFiniteRotationStepGradientToOmega(velocity, 0.01_r, seed)), ToReal3(seed), 0_r);
+}
+
+TEST(RigidBodyUtils, ChainFiniteRotationStepGradientToOmegaFiniteDifference) {
+  Vec4r const seed{0.7_r, -0.4_r, 0.9_r};
+  real constexpr kEps = MOCHI_USE_DOUBLE_PRECISION ? 1e-5_r : 1e-2_r;
+  std::mt19937 random(42);
+  std::uniform_real_distribution<real> component(-1_r, 1_r);
+  for (real dt : {0.005_r, 0.03_r}) {
+    real const eps = kEps * Max(1_r, 0.01_r / dt);
+    for (real radius : {1e-5_r, 0.017_r, 0.3_r, 0.9_r}) {
+      for (int sample = 0; sample < 10; ++sample) {
+        Real3 omega{component(random), component(random), component(random)};
+        omega *= radius / (dt * Norm(omega));
+        auto rotation = [&](Real3 w) {
+          RigidBodyVel velocity;
+          velocity.SetOmega(ToSimd(w));
+          return Quaternion::FromRotationVector(velocity.GetFiniteStepRotationVector(dt));
+        };
+        Quaternion const baseline = rotation(omega);
+        auto loss = [&](Real3 w) {
+          return Dot<3>(seed, (rotation(w) * baseline.GetConjugate()).VToRotationVector()) / dt;
+        };
+        Real3 finiteDiff;
+        for (int i = 0; i < 3; ++i) {
+          Real3 plus = omega;
+          Real3 minus = omega;
+          plus[i] += eps;
+          minus[i] -= eps;
+          finiteDiff[i] = (loss(plus) - loss(minus)) * (0.5_r / eps);
+        }
+        RigidBodyVel velocity;
+        velocity.SetOmega(ToSimd(omega));
+        Real3 const gradient = ToReal3(ChainFiniteRotationStepGradientToOmega(velocity, dt, seed));
+        EXPECT_NEAR(
+            Norm(gradient - finiteDiff) / Max(Norm(gradient), Norm(finiteDiff)),
+            0_r,
+            MOCHI_USE_DOUBLE_PRECISION ? 2e-5_r : 5e-3_r);
+      }
+    }
+  }
 }
 
 TEST(RigidBodyUtils, SetOmegaWithZeroVSym) {
