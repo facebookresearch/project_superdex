@@ -950,11 +950,13 @@ class ActorInterfaceImpl : public ActorInterface {
       Span<Real3 const> pointsWorld,
       Span<real> outDistances,
       Error& error) const override {
+    MOCHI_ERROR_RETURN(error);
     ScopedSchedulerBinding schedulerBinding(assert_cast<SceneImpl*>(scene));
 
     auto const numPoints = isize(pointsWorld);
     MOCHI_ERROR_IF(
         numPoints != isize(outDistances), error, "Size mismatch between input and output");
+    MOCHI_ERROR_IF_NOT(IsFinite(pointsWorld), error, "Query points must be finite.");
     MOCHI_ERROR_RETURN(error);
 
     // Retrieve Actor's collider.
