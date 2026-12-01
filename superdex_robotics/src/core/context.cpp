@@ -89,6 +89,10 @@ void superdex::robotics::DestroyRoboticsContext(RoboticsContext* ctx) {
   delete ctx;
 }
 
+void superdex::robotics::SetLibraryLogCallback(mochi::LogFn const& callback) {
+  mochi::SetLogCallback(callback);
+}
+
 RoboticsContextCallbackHandle RoboticsContext::RegisterOnDestroy(std::function<void()> callback) {
   if (!callback) {
     return {};

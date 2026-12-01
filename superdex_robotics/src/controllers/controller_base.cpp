@@ -18,6 +18,8 @@
 
 namespace superdex::robotics {
 
+void ControllerBase::BeginEpisode(uint64_t /*episodeSeed*/) {}
+
 int ControllerBase::GetInputSize() const {
   return 0;
 }

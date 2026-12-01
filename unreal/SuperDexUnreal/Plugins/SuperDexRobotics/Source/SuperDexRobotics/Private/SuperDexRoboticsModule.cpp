@@ -87,7 +87,16 @@ void FSuperDexRoboticsModule::StartupModule() {
         Error,
         TEXT("FSuperDexRoboticsModule::StartupModule failed to load %s"),
         *DllName);
+    return;
   }
+
+  // superdex_robotics has its own copy of Mochi's log callback, which SuperDexPhysics' UE_LOG
+  // routing does not reach. Forward to mochi_physics' callback at log time, so the routing
+  // SuperDexPhysics installs applies whenever it is set.
+  superdex::robotics::SetLibraryLogCallback(
+      [](mochi::LogChannel Channel, const char* Message, const char* File, int Line) {
+        mochi::Context::GetLogCallback()(Channel, Message, File, Line);
+      });
 }
 
 void FSuperDexRoboticsModule::ShutdownModule() {
@@ -101,6 +110,7 @@ void FSuperDexRoboticsModule::ShutdownModule() {
   }
 
   if (SuperDexRoboticsDllHandle) {
+    superdex::robotics::SetLibraryLogCallback({});
     FPlatformProcess::FreeDllHandle(SuperDexRoboticsDllHandle);
     SuperDexRoboticsDllHandle = nullptr;
   }

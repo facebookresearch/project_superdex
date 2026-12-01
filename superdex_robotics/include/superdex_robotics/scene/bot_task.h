@@ -517,6 +517,12 @@ MOCHI_API DynamicString GetPoseRandomizationClass(SpawnEntry const& entry);
  * that cannot see the variant, such as the Python binding. */
 MOCHI_API DynamicArray<DynamicString> GetPrefabSelection(SpawnEntry const& entry);
 
+/* @brief A seed for an episode of @p task: a hash of its reset state (each entry's name, prefab,
+ * parent, pose and randomization), so it repeats exactly for the same task file and differs between
+ * tasks. @ref BotScene::StartTermination hands it to every controller of the scene's bots
+ * (ControllerBase::BeginEpisode). */
+[[nodiscard]] MOCHI_API uint64_t ComputeTaskEpisodeSeed(BotTaskPrefab const& task);
+
 /* @brief One entry of a task's reset state, after its randomization was applied. */
 struct ResolvedSpawn {
   DynamicString name;

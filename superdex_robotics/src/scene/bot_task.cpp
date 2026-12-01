@@ -15,11 +15,14 @@
  */
 
 #include <mochi_core/utils/log.h>
+#include <superdex_robotics/domain_randomization/derive.h>
 #include <superdex_robotics/scene/bot_task.h>
 #include <superdex_robotics/utils/file_utils.h>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 #include <initializer_list>
 #include <string>
 #include <string_view>
@@ -424,6 +427,38 @@ DynamicArray<DynamicString> GetPrefabSelection(SpawnEntry const& entry) {
     }
   }
   return {};
+}
+
+uint64_t ComputeTaskEpisodeSeed(BotTaskPrefab const& task) {
+  std::string key;
+  auto addText = [&key](std::string_view text) {
+    key.append(text);
+    key.push_back('\x1f');
+  };
+  // Bit patterns rather than printed numbers: equal tasks hash equally on every platform.
+  auto addReal = [&key](real value) {
+    auto const bits = std::bit_cast<uint64_t>(static_cast<double>(value));
+    for (int shift = 60; shift >= 0; shift -= 4) {
+      key.push_back("0123456789abcdef"[(bits >> shift) & 0xf]);
+    }
+    key.push_back('\x1f');
+  };
+  for (auto const& entry : task.resetState) {
+    addText(entry.name);
+    addText(entry.prefabName);
+    addText(entry.parent);
+    Real3 const t = entry.parentFromSpawn.GetTranslation();
+    Real4 const q = entry.parentFromSpawn.GetRotation().ToReal4();
+    for (real const value : {t[0], t[1], t[2], q[0], q[1], q[2], q[3]}) {
+      addReal(value);
+    }
+    addText(GetPoseRandomizationClass(entry));
+    for (auto const& prefab : GetPrefabSelection(entry)) {
+      addText(prefab);
+    }
+    key.push_back('\x1e');
+  }
+  return Derive(0, key);
 }
 
 namespace {

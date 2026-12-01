@@ -45,6 +45,12 @@ class MOCHI_API ControllerBase : public ComponentBase {
   /* @brief Reset internal controller state (e.g., between episodes). */
   void Reset() override = 0;
 
+  /* @brief Start an episode whose randomness derives from @p episodeSeed.
+   * BotScene::StartTermination delivers it on the stepping thread, once per episode, as a hash of
+   * the applied task's reset state (see ComputeTaskEpisodeSeed): the same task gives the same seed.
+   * Default: nothing. */
+  virtual void BeginEpisode(uint64_t episodeSeed);
+
   /* @brief The robot-model description this controller was constructed with, or nullptr if none.
    * Borrowed (not owned); the caller guarantees it outlives the controller. Optional — controllers
    * that need no model data ignore it. */

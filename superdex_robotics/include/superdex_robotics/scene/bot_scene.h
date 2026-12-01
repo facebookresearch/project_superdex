@@ -620,8 +620,9 @@ class MOCHI_API BotScene {
    *
    * The criteria are evaluated after every physics step of this scene, on the stepping thread,
    * against episode time summed from the step sizes. Every consumer therefore gets the same
-   * decisions at the same simulated instants, however often it reads them. Safe to call from any
-   * thread.
+   * decisions at the same simulated instants, however often it reads them. After the next step,
+   * every controller of this scene's bots gets ControllerBase::BeginEpisode with the task's
+   * ComputeTaskEpisodeSeed, on the stepping thread. Safe to call from any thread.
    * @param task The task whose spawns were applied to this scene. Its criteria are copied. */
   void StartTermination(BotTaskPrefab const& task);
 

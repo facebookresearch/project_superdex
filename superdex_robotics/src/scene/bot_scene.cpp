@@ -22,6 +22,7 @@
 #include <mochi_core/utils/json_utils.h>
 #include <mochi_core/utils/reflection_utils.h>
 #include <mochi_physics/utils/mochi_prefab.h>
+#include <superdex_robotics/controllers/controller_base.h>
 #include <superdex_robotics/core/loader.h>
 #include <superdex_robotics/scene/bot_scene.h>
 #include <superdex_robotics/scene/bot_task.h>
@@ -32,6 +33,7 @@
 #include <superdex_robotics/utils/file_utils.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -814,6 +816,9 @@ struct BotScene::Impl {
     /* Resolved actors by reference, each re-checked by name on use: a respawned or recycled
      * handle that no longer names the same actor is resolved again rather than trusted. */
     std::unordered_map<std::string, std::pair<ActorHandle, std::string>> resolved;
+    /* The seed of an episode StartTermination began, until the stepping thread hands it to the
+     * controllers. */
+    std::optional<uint64_t> pendingEpisodeSeed;
   };
   mochi::Guarded<Termination> termination;
   CallbackHandle terminationCallback;
@@ -866,7 +871,9 @@ struct BotScene::Impl {
   }
 
   void EvaluateTermination(double timeStepS) {
+    std::optional<uint64_t> episodeSeed;
     termination.Mutate([&](Termination& state) {
+      episodeSeed = std::exchange(state.pendingEpisodeSeed, std::nullopt);
       if (!state.monitor.has_value() || state.outcome.success || state.outcome.failure) {
         return;
       }
@@ -881,6 +888,14 @@ struct BotScene::Impl {
       state.outcome.success = now.success;
       state.outcome.failure = now.failure;
     });
+    // Outside the lock: a controller may read the scene back.
+    if (episodeSeed.has_value() && botsCtx != nullptr) {
+      for (auto const& [key, handle] : controllers) {
+        if (ControllerBase* const controller = botsCtx->GetController(handle)) {
+          controller->BeginEpisode(*episodeSeed);
+        }
+      }
+    }
   }
 
   /* Registered for the BotScene's whole life, on the thread that loads it — the scene's own
@@ -1675,8 +1690,10 @@ void BotScene::StartTermination(BotTaskPrefab const& task) {
   if (!impl_) {
     return;
   }
+  uint64_t const episodeSeed = ComputeTaskEpisodeSeed(task);
   impl_->termination.Mutate([&](Impl::Termination& state) {
     TerminationCriteria const& criteria = task.terminationCriteria;
+    state.pendingEpisodeSeed = episodeSeed;
     state.outcome = TerminationOutcome{};
     state.outcome.successAuthored = !criteria.success.criteria.empty();
     state.outcome.failureAuthored = !criteria.failure.criteria.empty();

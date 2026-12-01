@@ -822,6 +822,18 @@ MOCHI_API void DestroyRoboticsContext(
     RoboticsContext* ctx); // NOLINT(readability-redundant-declaration)
 
 /**
+ * @brief Send this library's log output to @p callback.
+ *
+ * @details Mochi keeps its log callback in header-inline statics, so every shared library that
+ * logs has its own copy, and redirecting mochi_physics' log (Unreal sends it to UE_LOG) does not
+ * redirect this library's. A host that loads superdex_robotics as a shared library passes its
+ * callback here too.
+ *
+ * @param[in] callback Logging callback; an empty one restores the default (stdout).
+ */
+MOCHI_API void SetLibraryLogCallback(mochi::LogFn const& callback);
+
+/**
  * @brief Load bot parameters from a .superdex_bot file using the default file-based loader.
  * Automatically resolves @ref ModBotPrefab files by building the final @ref BotPrefab.
  *
