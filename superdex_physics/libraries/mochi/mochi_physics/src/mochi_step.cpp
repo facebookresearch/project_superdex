@@ -306,7 +306,7 @@ void mochi::PreStepEcs(entt::registry& reg) {
 
   // Update all islands, merging or splitting them as necessary.
   // Must come AFTER CPotentialColliders has been updated (see above).
-  // May add TagDofsOffsetChanged to actors.
+  // May add TagGlobalDofsChanged to actors.
   island::PreStep(reg, /*updateSleepState*/ advanceStep);
 
   // Handle TagGlobalDofsChanged

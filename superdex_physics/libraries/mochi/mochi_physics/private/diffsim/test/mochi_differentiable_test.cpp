@@ -936,6 +936,61 @@ TEST_F(MochiDifferentiableSettings, PrepareBackPropagateRejectsQuasistaticStep) 
   _scene->ReleaseState(stateNew);
 }
 
+// The actors of a compound follow its differentiable-input offset, also when the island changes
+// only that offset.
+TEST_F(MochiDifferentiableSettings, CompoundActorsFollowDiffInputOffset) {
+  test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
+  _scene->SetForceSingleIsland(true);
+  _scene->SetGravity({});
+
+  auto cube = test::CreateUnitCubeTetMeshShape(_mochiContext);
+
+  ArticulatedActorParams artParams;
+  artParams.joints = {{.type = ArticulatedJointType::Free}};
+  artParams.links = {{.parentLink = -1, .shape = cube}};
+  Actor* art = _scene->CreateArticulatedActor(artParams, test::ExpectOK{});
+
+  RigidActorParams rParams;
+  rParams.shape = cube;
+  rParams.worldFromLocal = TransformRT{Quaternion::Identity(), Real3{5_r, 0_r, 0_r}};
+  Actor* r1 = _scene->CreateRigidActor(rParams, test::ExpectOK{});
+  rParams.worldFromLocal = TransformRT{Quaternion::Identity(), Real3{7_r, 0_r, 0_r}};
+  Actor* r2 = _scene->CreateRigidActor(rParams, test::ExpectOK{});
+
+  RigidSphericalJointConstraintParams jointParams;
+  jointParams.actorA = r1->GetHandle();
+  jointParams.actorB = r2->GetHandle();
+  jointParams.localPosA = {1_r, 0_r, 0_r};
+  jointParams.localPosB = {-1_r, 0_r, 0_r};
+  _scene->CreateRigidSphericalJointConstraint(jointParams, test::ExpectOK{});
+
+  // The island sorts its members by full entity value, version included. Recycling a slot makes the
+  // automatic compound C of r1 and r2, created on the first step, sort after the automatic compound
+  // that the pose controller below creates.
+  _scene->DestroyActor(_scene->CreateRigidActor(rParams, test::ExpectOK{}));
+
+  MakeSceneDifferentiable(_scene, test::ExpectOK{});
+  _scene->Step(kDt);
+
+  // Expect the offsets of C, and that r1, its first actor, has them too. A free articulation has 6
+  // DoFs and, with a pose controller, 6 inputs.
+  auto& reg = GetRegistry();
+  entt::entity const eR1 = GetEntity(r1);
+  entt::entity const eC = reg.get<CGroupMemberInfo const>(eR1).group;
+  auto expectOffsets = [&](int dofsOffset, int diffInputOffset) {
+    for (entt::entity const e : {eC, eR1}) {
+      EXPECT_EQ(reg.get<CDofOffset const>(e).dofsOffset, dofsOffset);
+      EXPECT_EQ(reg.get<CDiffInputOffset const>(e).dofsOffset, diffInputOffset);
+    }
+  };
+  expectOffsets(6, 0);
+
+  // A pose controller on art changes only the input offset of C.
+  art->AddArticulatedPoseController({}, test::ExpectOK{});
+  _scene->Step(kDt);
+  expectOffsets(6, 6);
+}
+
 /***************************************************************************************************
   BackPropagationSceneStats Tests
 */

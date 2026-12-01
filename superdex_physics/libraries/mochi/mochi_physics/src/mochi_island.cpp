@@ -554,7 +554,11 @@ static void UpdateIslandDiffInputInfo(
   // Assign each member an input offset
   int inputSizeFound = 0;
   for (auto actor : members.actors) {
-    reg.get<CDiffInputOffset>(actor).dofsOffset = inputSizeFound;
+    auto& actorInput = reg.get<CDiffInputOffset>(actor);
+    if (actorInput.dofsOffset != inputSizeFound) {
+      actorInput.dofsOffset = inputSizeFound;
+      reg.emplace_or_replace<TagGlobalDofsChanged>(actor); // Notify actor
+    }
     inputSizeFound += reg.get<CActorDiffInputInfo const>(actor).dofsSize;
   }
   // Store the total
