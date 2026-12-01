@@ -498,7 +498,7 @@ struct DummyPlaneBv {
 };
 
 template <int kBatchSize>
-static MOCHI_FORCE_INLINE Simd<real, kBatchSize> HasOverlap(
+MOCHI_FORCE_INLINE Simd<real, kBatchSize> HasOverlap(
     DummyPlaneBv const& planeBv,
     BatchSphere<kBatchSize> const& sphere) {
   return (sphere.center[1] + sphere.radius) >= planeBv.y;
