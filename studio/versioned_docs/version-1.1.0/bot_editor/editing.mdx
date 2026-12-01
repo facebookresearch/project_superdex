@@ -33,20 +33,20 @@ from the **Window** menu in the main menu bar.
 ## Creating or Importing Bots
 
 There are two ways to get a bot into the editor. To start one from scratch,
-right-click in the Asset Browser and choose **Create > Bot...**, which makes a
+right-click in the Asset Browser and choose **Create → Bot...**, which makes a
 new, empty bot and opens it in the Bot Editor.
 
 <Figure
   src="../../../img/versioned/1.1.0/bot_editor/create_bot.webp"
-  alt="The Asset Browser right-click menu with Create expanded to show Bot, Mod Bot, Prefab, and Bot Scene; Bot is highlighted."
+  alt="The Asset Browser's Create menu with Bot highlighted."
   maxWidth={264}
-  caption="The Asset Browser's Create menu, with Bot selected."
+  caption="The Asset Browser's Create menu, with Bot selected. The Bot Scene entry shown here is now called Scene."
 />
 
 Building a bot from scratch is fully supported, but it suits only simple, one-off
 bots. Assembling a complex robot link by link is tedious and error-prone. For
 anything nontrivial, prefer importing the robot instead, from an existing
-[URDF](./import.mdx) or a [SuperDex CAD Exporter export](../cad_exporter/index.mdx), which brings
+[URDF or MJCF](./import.mdx) or a [SuperDex CAD Exporter export](../cad_exporter/index.mdx), which brings
 in the full link hierarchy, geometry, and inertial properties in one step.
 
 However a bot was made, open it for editing by double-clicking its asset tile in
@@ -364,6 +364,11 @@ For the full contact model and the precise meaning of each parameter, see the
 SuperDex Physics guide to
 <ProjectSuperdexLink site="physics" path="docs/concepts/contact/">Contact</ProjectSuperdexLink>.
 
+For editable base bots, **Name** changes to the bot or a link take effect when
+you leave the field. Studio keeps the renamed link selected and updates
+references within the bot, including contact overrides and skin bindings.
+Empty or conflicting link names are rejected.
+
 ## Bot Contact
 
 The **Bot Contact** window is an advanced editor for a bot's per-link contact
@@ -386,6 +391,11 @@ nearest physics-bearing ancestor (see
 Those pairs show up as the **unchecked, subdued** cells. Every other pair is
 **enabled** by default, shown as a **checked, subdued** cell.
 
+A bot with a skin gets an extra rightmost column for the skin. Contact between
+the skin and the links the bot had when the skin was added is disabled by
+default. Contact with links attached later, such as the arm a skinned hand is
+attached to, is enabled by default.
+
 Toggle any box to override its default. The cell becomes less transparent to mark
 it as an explicit override of your own.
 
@@ -400,11 +410,14 @@ A row of buttons across the top of the window applies bulk actions:
   out interpenetrating at rest, which is common right after an import. Because it
   only inspects the default pose, it will not catch collisions that appear
   elsewhere in the bot's range of motion, so sanity-check the result.
-- **Disable All** disables contact between every pair of links.
-- **Enable All** enables contact between every pair, including the parent-child
-  pairs that are disabled by default.
-- **Reset** clears all of your overrides, returning every pair to its default
-  (parent-child disabled, everything else enabled).
+- **Disable All** disables contact between every pair of links. It leaves the
+  skin column unchanged.
+- **Enable All** enables contact between every pair of links, including the
+  parent-child pairs that are disabled by default. It leaves the skin column
+  unchanged.
+- **Reset** clears all of your overrides, returning every pair to its default.
+  Parent-child pairs and the skin's pairs with the links it was added with are
+  disabled, and everything else is enabled.
 - **Estimate Non-Colliding** samples the bot in many random poses and disables any
   link pair that is never caught colliding across all of them. Turning off contact
   for pairs that can never touch is a worthwhile performance optimization. Set
@@ -422,13 +435,39 @@ A row of buttons across the top of the window applies bulk actions:
   caption="Estimate Non-Colliding sampling random poses to find link pairs that never collide."
 />
 
+## Bot Transmissions
+
+The **Bot Transmissions** window, opened from the **Window** menu, couples
+joints together beyond what the link tree expresses. It has two sections:
+
+- **Linear Transmissions** tie several joints together. **Add Transmission**
+  adds one; give it a **Name**, then **Add Joint** for each joint it couples,
+  with a **Coefficient** and an **Axis Disp** per joint.
+- **Spatial Tendons** route a cable through the bot. **Add Tendon** adds one,
+  and **Add Routing Element** appends to its route, in order, a **Waypoint** on
+  a link or a **Linear Joint**.
+
+Each transmission and tendon also has a **Displacement Control Actuator**: a
+**Target Displacement**, a **Stiffness** and **Damping**, and whether it may
+push (**Allow Compressive Force**). Reorder or delete entries with the buttons
+on each header. **Show → Linear Transmissions** and **Show → Spatial Tendons**
+draw them in the viewport. For how transmissions and tendons behave, see
+SuperDex Physics'
+<ProjectSuperdexLink site="physics" path="docs/concepts/transmissions/">Transmissions</ProjectSuperdexLink>.
+
+<Figure
+  src="/img/r2/studio-bot-transmission.png"
+  alt="The Robotiq 2F-85 gripper beside its expanded actuator_coupling transmission, joint coefficients, and displacement-control actuator settings."
+  caption="The 2F-85's linear transmission couples its knuckle joints; its route is drawn in the viewport."
+/>
+
 ## Other Editing Features
 
-A couple of bulk tools live in the **Bot** menu on the main menu bar.
+A few bulk tools live in the **Bot** menu on the main menu bar.
 
 ### Batch Link/Joint Rename
 
-**Bot > Batch Rename Links & Joints...** renames many links or joints at once. Enter
+**Bot → Batch Rename Links & Joints...** renames many links or joints at once. Enter
 a **Find** and **Replace** string, trim characters from the front or back, add a
 **Prefix** or **Suffix**, and apply a **Case Change**; a live preview table shows
 each **Old Name** next to its resulting **New Name** before you commit. Links and
@@ -444,7 +483,7 @@ switch tabs to rename each set.
 
 ### Bake Mass and Inertia
 
-**Bot > Bake Mass & Inertial Properties** computes and bakes a mass, center of mass,
+**Bot → Bake Mass & Inertial Properties** computes and bakes a mass, center of mass,
 and inertia tensor onto every link whose inertial properties are parameterized by
 density or mass only. The values are derived from the link's collision geometry
 under a uniform-density assumption.

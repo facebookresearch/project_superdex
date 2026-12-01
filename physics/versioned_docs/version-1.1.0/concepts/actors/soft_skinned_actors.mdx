@@ -34,8 +34,10 @@ Each soft volume is attached to the skeleton through a two-step mechanism; both 
 
 ### Contact Surface
 
-- By default, contact is computed on the individual soft surfaces. Set [`enableCollidingLinks`](pathname:///generated/api/v1.1.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html) to also collide the rigid links.
+- By default, contact is computed on the individual soft surfaces. Set [`enableCollidingLinks`](pathname:///generated/api/v1.1.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html) to also use the rigid links as colliding surfaces.
 - With a **blended skin** (`skeletonParams.skin`), a single overarching mesh becomes the colliding surface, presenting one seamless surface — deforming where it is backed by a soft region and rigidly following the skeleton elsewhere. See [Blended Skin](#blended-skin).
+
+For a blended skin that covers only selected links, set `skeletonParams.skin.nonCollidingLinks` (Python `skeleton_params.skin.non_colliding_links`) to their local names. Listed links never supply rigid colliding samples; unlisted links supply them only when `enableCollidingLinks` is `true`. Unlike a [standalone skinned articulation](./articulated_actors.mdx#partial-skin-coverage), an unset or empty list leaves `enableCollidingLinks` in control of every link. This mask does not change link colliders, and it requires a blended skin. The skin still supplies samples over unlisted links, so overlapping skin and rigid geometry can both generate contact there.
 
 ### The Three Flavors
 
@@ -228,7 +230,7 @@ Each entry in [`softParams`](pathname:///generated/api/v1.1.0/cpp/structsuperdex
 
 ## Blended Skin
 
-The third flavor uses a **blended skin**: a single overarching triangle mesh that presents one seamless surface for the whole actor — deforming where it is backed by a soft region and rigidly following the skeleton everywhere else. This blended mesh, not the individual soft surfaces, is the colliding surface, so contact faithfully represents the actor's outer shape.
+The third flavor uses a **blended skin**: a single overarching triangle mesh that presents one seamless surface for the whole actor — deforming where it is backed by a soft region and rigidly following the skeleton everywhere else. This blended mesh, not the individual soft surfaces, is the colliding surface, so contact faithfully represents the actor's outer shape. As with an [articulated skin](./articulated_actors.mdx#skinned-surface), contact between the blended skin and the skeleton links is disabled by default.
 
 Attach it by setting [`skin`](pathname:///generated/api/v1.1.0/cpp/structsuperdex_1_1ArticulatedActorParams.html) (an [`ArticulatedSkinParams`](pathname:///generated/api/v1.1.0/cpp/structsuperdex_1_1ArticulatedSkinParams.html)) on [`skeletonParams`](pathname:///generated/api/v1.1.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html); the skin mesh must include blending data linking each soft region by [`name`](pathname:///generated/api/v1.1.0/cpp/structsuperdex_1_1SoftActorParams.html). Each soft region has one source vertex index and one weight per articulation-skin vertex. A weight of `0` keeps the articulated position, a weight of `1` uses the nested-soft position, and intermediate values interpolate as `skin + weight * (soft - skin)`. The source index is required to identify a vertex in the corresponding nested soft mesh only when the weight is positive; it is ignored when the weight is zero. The underlying soft volumes still couple to the skeleton the usual way — via [`softAttachLinks`](pathname:///generated/api/v1.1.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html) or skinning data — and always carry constrained nodes.
 

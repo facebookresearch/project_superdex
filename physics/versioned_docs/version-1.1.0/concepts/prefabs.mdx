@@ -67,7 +67,7 @@ Contact occurs only when both the actor-pair table and the layer-pair table allo
 
 Actor entries identify actors by name or hierarchy path. With `includeNestedActors: true` (the default), an articulated or soft-skinned parent expands to the parent and its nested actors. The entry applies to the complete ordered cross-product of the two resolved sets, including self-pairs when the sets overlap. A path to a nested actor, such as `Robot/forearm`, resolves only that actor. Set `includeNestedActors: false` to prevent parent expansion.
 
-Nested prefab filters are applied before parent filters, so a parent can override a child in the same actor or layer table. Within a prefab, categories are applied in this order: [`layerContactAsymmetric`](pathname:///generated/api/v1.1.0/cpp/structsuperdex_1_1prefab_1_1ContactFilter.html), [`layerContactSymmetric`](pathname:///generated/api/v1.1.0/cpp/structsuperdex_1_1prefab_1_1ContactFilter.html), [`actorContactAsymmetric`](pathname:///generated/api/v1.1.0/cpp/structsuperdex_1_1prefab_1_1ContactFilter.html), then [`actorContactSymmetric`](pathname:///generated/api/v1.1.0/cpp/structsuperdex_1_1prefab_1_1ContactFilter.html). Entries within each array are applied in order, and later entries can override earlier entries in the same table. Actor entries can also re-enable automatically disabled adjacent-link pairs.
+Nested prefab filters are applied before parent filters, so a parent can override a child in the same actor or layer table. Within a prefab, categories are applied in this order: [`layerContactAsymmetric`](pathname:///generated/api/v1.1.0/cpp/structsuperdex_1_1prefab_1_1ContactFilter.html), [`layerContactSymmetric`](pathname:///generated/api/v1.1.0/cpp/structsuperdex_1_1prefab_1_1ContactFilter.html), [`actorContactAsymmetric`](pathname:///generated/api/v1.1.0/cpp/structsuperdex_1_1prefab_1_1ContactFilter.html), then [`actorContactSymmetric`](pathname:///generated/api/v1.1.0/cpp/structsuperdex_1_1prefab_1_1ContactFilter.html). Entries within each array are applied in order, and later entries can override earlier entries in the same table. Actor entries can also re-enable automatically disabled pairs.
 
 ## Contact Parameter Overrides
 
@@ -142,6 +142,21 @@ sdp.prefab.export_scene(
 </Tabs>
 
 Export reconstructs selected scene and actor data; it is not a lossless snapshot. See [Export limitations](../authoring_scenes/authoring_prefabs.md#export-limitations) before relying on round trips.
+
+### Saving the Current Pose
+
+To reuse a deformed or posed scene as an initial configuration, opt into `ExportParams::exportCurrentPose` (Python `export_current_pose`):
+
+```python
+sdp.prefab.export_scene(
+    scene=scene,
+    export_name="posed_scene",
+    output_dir=output_dir,
+    params=sdp.prefab.ExportParams(export_current_pose=True),
+)
+```
+
+Loading that export through `add_to_scene` restores soft displacements, articulated joint poses, and rod poses, including the skeleton and nested soft regions of soft-skinned actors. Velocities are not saved, and ROM soft displacements are excluded. Use [State Capture](./state_capture.mdx) rather than a prefab when you need to resume the same scene's dynamic state.
 
 ## Support Boundary
 
