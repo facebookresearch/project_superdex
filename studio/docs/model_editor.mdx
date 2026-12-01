@@ -894,18 +894,21 @@ zero **Facet Distance** automatically uses one fifth of **Edge Size**. **Min Fac
 Angle** and **Max Radius-Edge Ratio** trade element quality against element
 count, and sharp features are preserved when **Detect Features** is on.
 
-**Constrained Delaunay** keeps the input surface's vertices, unmoved and as the
-first nodes of the tetrahedral mesh, so use it when the surface is already meshed
-at the resolution you want on the boundary. Tetrahedra next to the boundary can
-only be as well shaped as the input triangles. **Edge Size** sets the target edge
-length of the interior tetrahedra, and **Iterations** how many passes refine the
-interior. More passes may improve tetrahedron shape, but take longer. Where
-constrained Delaunay construction requires extra boundary vertices, some input
-triangles are split by vertices added on their edges or faces, which keeps the
-boundary's shape. Turn on **Strict Boundary** to fail the stage instead, so the
-boundary triangles are exactly the input triangles. Nested shells alternate
-between material and empty cavities, starting with material inside the outermost
-shells.
+**Constrained Delaunay** keeps the input surface's vertices unmoved, so use it
+when the surface is already meshed at the resolution you want on the boundary.
+Tetrahedra next to the boundary can only be as well shaped as the input
+triangles. **Edge Size** sets the target edge length of the interior tetrahedra,
+and **Iterations** how many passes refine the interior. More passes may improve
+tetrahedron shape, but take longer. Where constrained Delaunay construction
+requires extra boundary vertices, some input triangles are split by vertices
+added on their edges or faces, which keeps the boundary's shape. Turn on
+**Strict Boundary** to fail the stage instead, so the boundary triangles are
+exactly the input triangles. Nested shells alternate between material and empty
+cavities, starting with material inside the outermost shells.
+Turn on **Keep Input Vertex Indices** to keep the input surface's vertices as
+the first nodes of the tetrahedral mesh, in input order, so data that refers to
+them by index stays valid. When it's off, Studio reorders the nodes to speed up
+the soft actor's simulation.
 
 Its output is a tetrahedral mesh. The stage shows and measures the mesh's
 boundary surface, its stats add the node and tetrahedron counts, and **Save**
