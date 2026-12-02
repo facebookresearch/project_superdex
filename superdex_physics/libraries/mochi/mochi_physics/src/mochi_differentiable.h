@@ -53,6 +53,9 @@ struct CStatePair {
   real dtCurrent = 0_r;
 };
 
+// State setters are allowed before the first forward step of a rollout.
+struct TagDifferentiableSimulationNotStarted {};
+
 // Tag to denote a constraint with differentiable input (e.g. pose controller).
 struct TagConstraintWithDifferentiableInput {};
 

@@ -672,6 +672,7 @@ void SceneImpl::Step(double timeStepSec) {
   auto& stepCounter = _registry.ctx<CSceneStepCounter>().value;
   if (timeStepSec > 0.0) {
     ++stepCounter;
+    _registry.unset<TagDifferentiableSimulationNotStarted>();
   }
 
   // Enforce scheduler binding to this thread, for parallel work.
@@ -720,6 +721,8 @@ void SceneImpl::Step(double timeStepSec) {
     dbg::StepProfileTimers stepProfile;
     stepProfile.numWorkerThreads = TaskScheduler::StaticGetNumThreads();
     if (timeStepSec > 0.0) {
+      // A pre-step callback may have reset backpropagation.
+      _registry.unset<TagDifferentiableSimulationNotStarted>();
       // Quasistatic steps use backward Euler (see solver::GetIslandTimeIntegratorParams).
       auto const method = _registry.ctx<CSimulationParams const>().integrationMethod;
       if (!IsFinite(timeStepSec) && method != IntegrationMethod::BackwardEuler) {
@@ -1506,6 +1509,7 @@ void SceneImpl::ResetBackPropagation() {
   ecs::InvokeForEachGlobal(&ResetFrictionAnchorAdjoints, _registry);
   ecs::InvokeForEachGlobal(&ResetJointFrictionAnchorAdjoints, _registry);
   _registry.ctx<CStatePair>() = {};
+  _registry.set<TagDifferentiableSimulationNotStarted>();
   _registry.unset<TagBackPropagationPrepared>();
 }
 
@@ -3647,6 +3651,7 @@ void MakeSceneDifferentiableInternal(Scene* scene, Error& error) {
 
   // Create the component to store state pairs
   reg.set<CStatePair>();
+  reg.set<TagDifferentiableSimulationNotStarted>();
 }
 
 void diffsim::MakeSceneDifferentiable(Scene* scene, Error& error) {

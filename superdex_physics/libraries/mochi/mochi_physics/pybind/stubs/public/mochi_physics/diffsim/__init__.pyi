@@ -103,7 +103,11 @@ def make_scene_differentiable(scene: mochi_physics.Scene) -> None:
 
     For accuracy reasons, differentiability is only recommended in double precision.
     Differentiability is only supported for rigid and articulated actors without
-    boundary conditions, with finite time steps, and requires
+    boundary conditions, with finite time steps. Pose and velocity setters of
+    dynamic actors are only supported before the first step of a rollout, after
+    :func:`~superdex.physics.diffsim.make_scene_differentiable` or
+    :func:`~superdex.physics.diffsim.reset_back_propagation`. Static actors can be
+    moved at any time. It requires
     :attr:`~superdex.physics.SolverParams.integration_method` to be
     :class:`BACKWARD_EULER <superdex.physics.IntegrationMethod>`. It adds internal
     data to support the invocation of the function

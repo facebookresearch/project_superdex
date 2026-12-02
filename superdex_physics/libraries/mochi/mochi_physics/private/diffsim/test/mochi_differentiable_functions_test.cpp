@@ -263,6 +263,7 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
       }
 
       // --- Finite differences ---
+      MakeSceneNotDifferentiable(_scene, ExpectOK{});
       ColumnVector<real> fdGrad = ColumnVector<real>::Zero(inputSize);
       for (int j = 0; j < inputSize; ++j) {
         auto evalLoss = [&]() {
@@ -291,6 +292,8 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
 
         input[j] = original;
       }
+
+      MakeSceneDifferentiable(_scene, ExpectOK{});
 
       // Compare
       for (int offset = 0; offset < inputSize; offset += blockSize) {
@@ -384,6 +387,7 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
       _scene->ReleaseState(state);
     }
 
+    MakeSceneNotDifferentiable(_scene, ExpectOK{});
     auto evalLoss = [&]() {
       real loss = 0_r;
       DynamicArray<real> out(_defaultOutputSize, 0_r);

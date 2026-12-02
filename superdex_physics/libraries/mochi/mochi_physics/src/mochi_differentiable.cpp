@@ -849,6 +849,7 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<TagDifferentiabilityEnabled>(reg);
   ecs::RegisterComponent<TagBackPropagationPrepared>(reg);
   ecs::RegisterComponent<CStatePair>(reg);
+  ecs::RegisterComponent<TagDifferentiableSimulationNotStarted>(reg);
   ecs::RegisterComponent<TagConstraintWithDifferentiableInput>(reg);
   ecs::RegisterComponent<CBackPropagationSolverParams>(reg);
   ecs::RegisterComponent<CBackPropagationSceneStats>(reg);

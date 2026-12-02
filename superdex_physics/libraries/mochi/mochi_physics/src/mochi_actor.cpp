@@ -285,6 +285,15 @@ class ActorInterfaceImpl : public ActorInterface {
     return transform ? transform->worldFromLocal : TransformRT{};
   }
 
+  void CheckDiffStateOverwrite(Error& error) const {
+    MOCHI_ERROR_IF(
+        !IsStatic() && reg.try_ctx<TagDifferentiabilityEnabled>() &&
+            !reg.try_ctx<TagDifferentiableSimulationNotStarted>(),
+        error,
+        "Pose and velocity setters are only supported before the first step of a differentiable "
+        "rollout. Use MakeSceneNotDifferentiable for forward-only rollouts.");
+  }
+
   void SetRootTransformImpl(TransformRT const& worldFromLocal, Error& error) {
     MOCHI_ERROR_IF(
         reg.any_of<TagArticulatedLinkActor>(e),
@@ -294,6 +303,7 @@ class ActorInterfaceImpl : public ActorInterface {
         reg.any_of<TagNestedSoftActor>(e),
         error,
         "The transform of a nested soft actor cannot be directly set.");
+    CheckDiffStateOverwrite(error);
     MOCHI_ERROR_RETURN(error);
 
     // Wake before and after the change, covering the old and new region of a static actor.
@@ -386,6 +396,7 @@ class ActorInterfaceImpl : public ActorInterface {
         "SetVelocity is not supported for this actor type.");
     MOCHI_ERROR_IF_NOT(IsFinite(linearVel), error, "Linear velocity must be finite.");
     MOCHI_ERROR_IF_NOT(IsFinite(angularVel), error, "Angular velocity must be finite.");
+    CheckDiffStateOverwrite(error);
     MOCHI_ERROR_RETURN(error);
 
     // Dynamic rigid actors set their velocity state. Standalone static actors apply the velocity at
@@ -1377,6 +1388,8 @@ class ActorInterfaceImpl : public ActorInterface {
     ScopedSchedulerBinding schedulerBinding(assert_cast<SceneImpl*>(scene));
 
     MOCHI_ERROR_RETURN_IF_NOT_ARTICULATED();
+    CheckDiffStateOverwrite(error);
+    MOCHI_ERROR_RETURN(error);
 
     auto const& links = reg.get<CGroupMembers const>(e).actors;
     MOCHI_ERROR_IF(
@@ -1427,6 +1440,8 @@ class ActorInterfaceImpl : public ActorInterface {
     ScopedSchedulerBinding schedulerBinding(assert_cast<SceneImpl*>(scene));
 
     MOCHI_ERROR_RETURN_IF_NOT_ARTICULATED();
+    CheckDiffStateOverwrite(error);
+    MOCHI_ERROR_RETURN(error);
 
     // If necessary, convert dofs to pose
     MOCHI_FILO_STACK_ALLOCATOR(allocator, sizeof(real) * 4 * 256); // 4 values x 256 joints
@@ -1450,6 +1465,8 @@ class ActorInterfaceImpl : public ActorInterface {
     ScopedSchedulerBinding schedulerBinding(assert_cast<SceneImpl*>(scene));
 
     MOCHI_ERROR_RETURN_IF_NOT_ARTICULATED();
+    CheckDiffStateOverwrite(error);
+    MOCHI_ERROR_RETURN(error);
     articulated::compound::SetArticulatedJointVelocities(reg, e, velocities, error);
     MOCHI_ERROR_RETURN(error);
     MOCHI_DEFER(WakeUp());

@@ -226,6 +226,7 @@ class MochiDifferentiableContact : public MochiSceneTestBase {
         ConvertActorGradientInternalToExternal(_gradActor, analyticalInternal);
 
     // Compute the finite difference gradient wrt the input state through the full backpropagation.
+    MakeSceneNotDifferentiable(_scene, test::ExpectOK{});
     ColumnVector<real> finiteDiff = analytical;
     for (int dim = 0; dim < analytical.Rows(); ++dim) {
       _scene->RestoreState(preState, /*releaseImmediately*/ false, test::ExpectOK{});

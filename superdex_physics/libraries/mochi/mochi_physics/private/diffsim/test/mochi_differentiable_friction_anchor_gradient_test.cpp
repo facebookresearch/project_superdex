@@ -251,6 +251,7 @@ class FrictionAnchorGradient : public test::MochiSceneTestBase,
       }
     };
     auto analyticGradient = [&](real theta) {
+      ResetBackPropagation(_scene, test::ExpectOK{});
       std::vector<StateHandle> pre, post;
       simulate(theta, &pre, &post);
       real grad = 0_r;
@@ -287,11 +288,13 @@ class FrictionAnchorGradient : public test::MochiSceneTestBase,
     std::vector<std::pair<real, real>> grads;
     for (real const theta : thetas) {
       real const analytic = analyticGradient(theta);
+      MakeSceneNotDifferentiable(_scene, test::ExpectOK{});
       real constexpr kEps = 1e-3_r;
       simulate(theta + kEps, nullptr, nullptr);
       real const lossPlus = evalLoss();
       simulate(theta - kEps, nullptr, nullptr);
       real const lossMinus = evalLoss();
+      MakeSceneDifferentiable(_scene, test::ExpectOK{});
       grads.emplace_back((lossPlus - lossMinus) / (2_r * kEps), analytic);
     }
     return grads;
@@ -453,18 +456,12 @@ TEST_P(FrictionAnchorGradient, PushInTwoIslands) {
           {0.5_r, 1.5_r}));
 }
 
-// Placing the cube when the push is released drops its anchors, so a sticking cube no longer
-// springs back. No adjoint crosses the placement through the dropped anchors.
-TEST_P(FrictionAnchorGradient, PlacedAtRelease) {
+TEST_P(FrictionAnchorGradient, RejectsPlacementAtRelease) {
   test::CreateGroundPlane(_mochiContext, _scene);
   auto* cube = CreateCube(Real3{});
   MakeDifferentiable();
-  ExpectMatch(
-      Run({.pushes = {{.actor = cube, .force = FrictionLimit({cube})}},
-           .loss = {ComTransformLoss(cube, 0)},
-           .placed = cube,
-           .placeStep = 100},
-          {0.5_r}));
+  _scene->Step(kDt);
+  cube->SetRootTransform(cube->GetRootTransform(), test::ExpectNotOK{});
 }
 
 // Placing the resting cube before the first step drops its anchors. Unpushed, it does not move, so

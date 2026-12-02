@@ -403,6 +403,8 @@ class MochiDifferentiable : public MochiSceneTestBase,
       EXPECT_NEAR(normDiff / Max(normA, normB), 0_r, params.tol);
     };
 
+    MakeSceneNotDifferentiable(_scene, test::ExpectOK{});
+
     // Obtain gradient wrt initial state by finite differences
     [[maybe_unused]] real objective = evalObjective();
     ColumnVector<real> testGradientInitialState(totalPose);
@@ -505,7 +507,6 @@ class MochiDifferentiable : public MochiSceneTestBase,
       compare(gradForceFiltered, testGradientForceFiltered);
     }
 
-    // Release states
     _scene->ReleaseAllStates();
   }
 };
@@ -873,6 +874,34 @@ TEST_F(MochiDifferentiableSettings, PrepareBackPropagateRejectsInvalidStatePair)
   PrepareBackPropagate(_scene, stateNew, stateOld, test::ExpectNotOK{});
 
   EXPECT_FALSE(GetRegistry().try_ctx<TagBackPropagationPrepared>());
+}
+
+TEST_F(MochiDifferentiableSettings, RejectsStateSettersAfterFirstStep) {
+  test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
+  RigidActorParams params;
+  params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
+  auto* actor = _scene->CreateRigidActor(params, test::ExpectOK{});
+  params.isStatic = true;
+  params.worldFromLocal = TransformRT{Real3{3_r, 0_r, 0_r}};
+  auto* staticActor = _scene->CreateRigidActor(params, test::ExpectOK{});
+  MakeSceneDifferentiable(_scene, test::ExpectOK{});
+
+  _scene->Step(0.0);
+  actor->SetVelocity({1_r, 0_r, 0_r}, {}, test::ExpectOK{});
+  auto const callback = _scene->RegisterPreStepCallback(
+      "ResetBackPropagation",
+      [&](StepInfo const&) { ResetBackPropagation(_scene, test::ExpectOK{}); });
+  _scene->Step(kDt);
+  _scene->CancelCallback(callback);
+  actor->SetVelocity({}, {}, test::ExpectNotOK{});
+  staticActor->SetVelocity({}, {}, test::ExpectOK{});
+  staticActor->SetRootTransform(staticActor->GetRootTransform(), test::ExpectOK{});
+
+  ResetBackPropagation(_scene, test::ExpectOK{});
+  actor->SetVelocity({}, {}, test::ExpectOK{});
+  _scene->Step(kDt);
+  MakeSceneNotDifferentiable(_scene, test::ExpectOK{});
+  actor->SetVelocity({}, {}, test::ExpectOK{});
 }
 
 // MakeSceneDifferentiable keeps ContactParams.frictionWithColliderNormal = false, and BackPropagate
