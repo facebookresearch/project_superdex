@@ -49,7 +49,7 @@ static constexpr int kArticulatedIdx = CSkinnedInteractionSnle::kArticulatedIdx;
 
 void skinned::EntityAssembleBody(
     AssemblyParams const& params, // external parameter
-    TaskSemaphore softAssemblySem,
+    TaskSemaphore const& softAssemblySem,
     ecs::PartialRegistry<CDofOffset const> reg,
     ecs::CtxGlobal<CSceneGravity const> sceneGravity,
     ecs::OptionalTag<TagUseGravity> hasGravityTag,

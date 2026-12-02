@@ -767,22 +767,18 @@ void mochi::solver::AssembleIslandPipeline(
     }
 
     // Update derived state and perform collision detection.
-    startOtherAssemblySemaphore.Add(1);
-    Schedule(masterSemaphore, "UpdateDerivedStateBeforeAssembly", [&]() {
+    Schedule(startOtherAssemblySemaphore, "UpdateDerivedStateBeforeAssembly", [&]() {
       UpdateDerivedStateBeforeAssembly(reg, island, params.gradTarget, descendants);
-      startOtherAssemblySemaphore.Done();
     });
   }
 
   // Start async tasks that can begin before contact. If they need contact data to complete
-  // their work, then they can wait for the startSoftActorAssemblySemaphore and resume when it
+  // their work, then they can wait for their CActorAsyncContactSemaphore and resume when it
   // is ready.
 
   for (auto e : descendants.softActors) {
-    softCompletionSem.Add(1);
-    Schedule(masterSemaphore, "AssembleSoftActorPipeline", [&, e, softCompletionSem]() {
+    Schedule(softCompletionSem, "AssembleSoftActorPipeline", [&, e]() {
       AssembleSoftActorPipeline(params, reg, e);
-      softCompletionSem.Done();
     });
   }
 
@@ -907,17 +903,20 @@ void mochi::solver::AssembleIslandPipeline(
           reg,
           MakeConstSpan(blendedComposition->soft),
           std::cref(params),
-          softCompletionSem);
+          std::cref(softCompletionSem));
     }
 
-    Schedule(masterSemaphore, "FinishArticulatedActorAssembly", [&, e, assembledSem]() {
-      assembledSem.Wait();
-      contactSemaphore.Wait();
+    Schedule(
+        masterSemaphore,
+        "FinishArticulatedActorAssembly",
+        [&, e, assembledSem = std::move(assembledSem)]() {
+          assembledSem.Wait();
+          contactSemaphore.Wait();
 
-      ecs::TryInvokeOnEntity(skinned::AddArticulatedDResidual, reg, e, std::cref(params));
-      ecs::TryInvokeOnEntity<ecs::policy::AllowFullRegistryAccess>(
-          articulated::compound::ProjectFullResidual, reg, e, std::cref(params));
-    });
+          ecs::TryInvokeOnEntity(skinned::AddArticulatedDResidual, reg, e, std::cref(params));
+          ecs::TryInvokeOnEntity<ecs::policy::AllowFullRegistryAccess>(
+              articulated::compound::ProjectFullResidual, reg, e, std::cref(params));
+        });
   }
   MOCHI_ASSERT_VERBOSE(
       numNestedSoftActors == isize(descendants.nestedSoftActors),
@@ -925,6 +924,7 @@ void mochi::solver::AssembleIslandPipeline(
 
   // Wait for all of the above tasks
   masterSemaphore.Wait();
+  softCompletionSem.Wait();
   contactSemaphore.Wait();
 
   // Update convergence weights. Must run after per-actor assembly (dependencies updated) and

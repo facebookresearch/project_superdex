@@ -5886,7 +5886,7 @@ void mochi::CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants c
                          kSpaceDim3>,
                      reg,
                      e)) {
-        Schedule(sem, "UpdateCollisionSamplePositions<CFemBoundaryDiscretization>", [&, e, sem]() {
+        Schedule(sem, "UpdateCollisionSamplePositions<CFemBoundaryDiscretization>", [&, e]() {
           // Compute the soft actor's sample positions before we schedule collision detection
           ecs::InvokeOnEntity(
               &UpdateCollisionSamplePositions<CFemBoundaryDiscretization, kTimeStep, kSpaceDim3>,
@@ -5896,13 +5896,13 @@ void mochi::CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants c
           syncCollisionAndResponse(e); // Do the work on this thread
         });
       } else if (ecs::CanInvokeOnEntity(rod::UpdateSurfaceContactPositions<kTimeStep>, reg, e)) {
-        Schedule(sem, "rod::UpdateSurfaceContactPositions", [&, e, sem]() {
+        Schedule(sem, "rod::UpdateSurfaceContactPositions", [&, e]() {
           ecs::InvokeOnEntity(rod::UpdateSurfaceContactPositions<kTimeStep>, reg, e);
           Schedule(sem, "AsyncCollisionAndResponse", [&, e]() { asyncCollisionAndResponse(e); });
           syncCollisionAndResponse(e);
         });
       } else if (ecs::CanInvokeOnEntity(linear_contact_skin::UpdateSamples<kTimeStep>, reg, e)) {
-        Schedule(sem, "linear_contact_skin::UpdateSamples", [&, e, sem]() {
+        Schedule(sem, "linear_contact_skin::UpdateSamples", [&, e]() {
           ecs::InvokeOnEntity(linear_contact_skin::UpdateSamples<kTimeStep>, reg, e);
           Schedule(sem, "AsyncCollisionAndResponse", [&, e]() { asyncCollisionAndResponse(e); });
           syncCollisionAndResponse(e);
@@ -5914,7 +5914,7 @@ void mochi::CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants c
                          kSpaceDim3>,
                      reg,
                      e)) {
-        Schedule(sem, "UpdateCollisionSamplePositions<CFemSurfaceDiscretization>", [&, e, sem]() {
+        Schedule(sem, "UpdateCollisionSamplePositions<CFemSurfaceDiscretization>", [&, e]() {
           // Compute the shell actor's sample positions before we schedule collision detection
           ecs::InvokeOnEntity(
               &UpdateCollisionSamplePositions<CFemSurfaceDiscretization, kTimeStep, kSpaceDim3>,
@@ -5930,7 +5930,7 @@ void mochi::CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants c
                          (kSpaceDim3 + 1)>,
                      reg,
                      e)) {
-        Schedule(sem, "UpdateCollisionSamplePositions<CFemSegmentDiscretization>", [&, e, sem]() {
+        Schedule(sem, "UpdateCollisionSamplePositions<CFemSegmentDiscretization>", [&, e]() {
           // Compute the rod actor's sample positions before we schedule collision detection
           ecs::InvokeOnEntity(
               &UpdateCollisionSamplePositions<

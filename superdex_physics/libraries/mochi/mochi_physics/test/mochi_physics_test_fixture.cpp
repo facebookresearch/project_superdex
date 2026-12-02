@@ -249,7 +249,9 @@ static void ExpectBodyUniformTranslationAssembly(
     if (posed) {
       // Nothing else assembles here, so the soft assembly counts as done. The projected terms that
       // this also writes go unchecked.
-      ecs::InvokeOnEntity(skinned::EntityAssembleBody, reg, e, std::cref(params), TaskSemaphore{});
+      TaskSemaphore const softAssemblySem;
+      ecs::InvokeOnEntity(
+          skinned::EntityAssembleBody, reg, e, std::cref(params), std::cref(softAssemblySem));
     } else if (reg.all_of<TagShellActor>(e)) {
       ecs::InvokeOnEntity(shell::AssembleBody, reg, e, std::cref(params));
     } else {

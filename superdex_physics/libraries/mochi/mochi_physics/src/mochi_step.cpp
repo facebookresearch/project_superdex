@@ -508,12 +508,13 @@ void mochi::UpdateAllActorQueries(entt::registry& reg, bool includeAssemblyQueri
         // Queries are normally updated for actors in islands (not static actors).
         // Therefore, we will process those same actors here.
         if (islandMemberInfo.island != entt::null) {
-          Schedule(sem, "UpdateDynamicActorQueriesAsync", [&reg, sem, e, includeAssemblyQueries]() {
-            UpdateActorNonAssemblyQueriesAsync(sem, reg, e);
-            if (includeAssemblyQueries) {
-              UpdateActorContactQueriesAsync(sem, reg, e);
-            }
-          });
+          Schedule(
+              sem, "UpdateDynamicActorQueriesAsync", [&reg, &sem, e, includeAssemblyQueries]() {
+                UpdateActorNonAssemblyQueriesAsync(sem, reg, e);
+                if (includeAssemblyQueries) {
+                  UpdateActorContactQueriesAsync(sem, reg, e);
+                }
+              });
         }
       });
   sem.Wait();
@@ -542,7 +543,7 @@ static void PostStepIslandAsync(entt::registry& reg, CIslandDescendants const& d
     if (reg.any_of<TagSoftActor, TagBlendedActor, TagShellActor>(e)) {
       // Query updates for these actor types may be quite expensive, so we schedule an async task
       // for each one.
-      Schedule(sem, "PostStepDeformableActorAsync", [sem, &reg, e]() {
+      Schedule(sem, "PostStepDeformableActorAsync", [&sem, &reg, e]() {
         UpdateActorNonAssemblyQueriesAsync(sem, reg, e);
       });
     } else {

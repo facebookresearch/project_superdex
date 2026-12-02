@@ -349,13 +349,18 @@ class [[nodiscard]] ScopedLocalSingleThreadedMode final {
   See marl::WaitGroup: https://github.com/google/marl
 
   WARNING:
-      If you create a TaskSemaphore on the stack, then pass it to lambdas BY VALUE not by
-      reference. Otherwise it might be destroyed prematurely. Note that the internal state is
-      reference counted.
+      Copies share one reference-counted counter, which lives as long as any copy, so pass a
+      TaskSemaphore to lambdas BY VALUE. A lambda may capture one by reference only if:
+      - it calls Done() only on an object that outlives the call, such as its own copy: Wait() can
+        return as soon as the count reaches zero, while Done() is still waking the waiters;
+      - and the semaphore outlives the lambda's uses of it. For example, a task scheduled on the
+        semaphore with Schedule or AddTask may capture it by reference to schedule more tasks on
+        it, if the function that owns the semaphore waits on it before destroying it: that wait
+        cannot return while the task's code is still running.
 
   Example:
       TaskSemaphore sem(1);
-      scheduler.AddTask("DoWork", [sem]() { // capture semaphore BY VALUE
+      scheduler.AddTask("DoWork", [sem]() { // BY VALUE, as Wait() can return while Done() runs
         // Do work
         sem.Done();
       });

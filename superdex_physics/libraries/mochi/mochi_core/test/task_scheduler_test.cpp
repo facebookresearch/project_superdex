@@ -187,6 +187,22 @@ static void TestTaskSemaphore(TaskScheduler& scheduler) {
     EXPECT_TRUE(fresh.Done(kCount));
   }
 
+  // Tasks schedule more tasks on the semaphore they run on, through a reference. Their counts keep
+  // the wait from returning before they end.
+  {
+    int constexpr kCount = 10;
+    std::atomic<int> numRun{0};
+    TaskSemaphore const sem;
+    for (int i = 0; i < kCount; ++i) {
+      scheduler.AddTask(sem, "TestTaskSemaphore", [&]() {
+        scheduler.AddTask(sem, "TestTaskSemaphore", [&numRun]() { ++numRun; });
+        ++numRun;
+      });
+    }
+    sem.Wait();
+    EXPECT_EQ(2 * kCount, numRun.load());
+  }
+
   // Wait with timeout. The task waits for the calling thread, so it cannot run inline.
   if (!TaskScheduler::IsLocalSingleThreaded()) {
     TaskSemaphore startSem(1);
