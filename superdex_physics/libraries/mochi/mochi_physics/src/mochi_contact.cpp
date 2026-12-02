@@ -5349,7 +5349,7 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CFrictionAnchors<AnchorSet::Pending>>(reg);
   ecs::RegisterComponent<CFrictionAnchorIndex<AnchorSet::Active>>(reg);
   ecs::RegisterComponent<CFrictionAnchorIndex<AnchorSet::Pending>>(reg);
-  ecs::RegisterComponent<CFrictionAnchorClearRequests>(reg);
+  ecs::RegisterComponent<CFrictionAnchorClearRequest>(reg);
   ecs::RegisterComponent<CContactSkinningData>(reg);
   ecs::RegisterComponent<CLinearContactSkinElementMap>(reg);
   ecs::RegisterComponent<CDeformedContactSkinNodes>(reg);
@@ -5378,7 +5378,6 @@ void InitializeOnce(entt::registry& reg) {
   // Global Context
   reg.set<CContactFilterTable>();
   reg.set<CContactPairParamsOverrideTable>();
-  reg.set<CFrictionAnchorClearRequests>();
   auto& data = reg.set<CTempPotentialColliderData>();
   int constexpr kReserveSize = 128; // Reserve memory for a modest number of actors up front
   data.staticColliders.reserve(kReserveSize);

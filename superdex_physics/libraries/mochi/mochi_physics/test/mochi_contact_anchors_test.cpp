@@ -286,7 +286,8 @@ class FrictionAnchors : public test::MochiSceneTestBase {
     ASSERT_TRUE((reg.all_of<
                  CFrictionAnchors<AnchorSet::Active>,
                  CFrictionAnchors<AnchorSet::Pending>,
-                 CFrictionAnchorIndex<AnchorSet::Active>>(e)))
+                 CFrictionAnchorIndex<AnchorSet::Active>,
+                 CFrictionAnchorClearRequest>(e)))
         << actor->GetName();
     int const indexSize = isize(reg.get<CFrictionAnchorIndex<AnchorSet::Active> const>(e));
     EXPECT_TRUE(indexSize == 0 || indexSize == isize(GetSamples(actor).positions))
@@ -299,6 +300,19 @@ class FrictionAnchors : public test::MochiSceneTestBase {
             CFrictionAnchors<AnchorSet::Active>,
             CFrictionAnchors<AnchorSet::Pending>,
             CFrictionAnchorIndex<AnchorSet::Active>>(GetEntity(actor));
+  }
+
+  bool IsClearRequested(Actor* actor) {
+    return GetRegistry().get<CFrictionAnchorClearRequest const>(GetEntity(actor)).requested;
+  }
+
+  // Whether any actor has a pending clear request.
+  bool HasClearRequests() {
+    bool any = false;
+    for (auto const& request : GetRegistry().storage<CFrictionAnchorClearRequest>()) {
+      any = any || request.requested;
+    }
+    return any;
   }
 
   // Seeds an anchor of the actor's sample 0 on each collider, as after a step.
@@ -808,11 +822,10 @@ TEST_F(
     if (!allowsElastoPlastic) {
       EXPECT_TRUE(GetAnchors(cube).empty());
       // A setter still queues a clear request, which the next step drops.
-      auto const& requests = GetRegistry().ctx<CFrictionAnchorClearRequests const>().entities;
       cube->SetRootTransform(cube->GetRootTransform(), test::ExpectOK{});
-      EXPECT_FALSE(requests.empty());
+      EXPECT_TRUE(IsClearRequested(cube));
       Step(1);
-      EXPECT_TRUE(requests.empty());
+      EXPECT_FALSE(HasClearRequests());
       _scene->SetSolverParams(allowed, test::ExpectOK{});
       Step(1);
       EXPECT_TRUE(GetAnchors(cube).empty());
@@ -822,12 +835,11 @@ TEST_F(
   }
 }
 
-// Every actor with contact samples has both anchor sets and an index, whatever its elasto-plastic
-// friction preference, and the scene has the clear requests. The static plane is only a collider:
-// it has none. The index entries are allocated with the first anchors, so an actor whose contacts
-// use velocity-regularized friction never stores them.
+// Every actor with contact samples has both anchor sets, an index and a clear request, whatever its
+// elasto-plastic friction preference. The static plane is only a collider: it has only the clear
+// request. The index entries are allocated with the first anchors, so an actor whose contacts use
+// velocity-regularized friction never stores them.
 TEST_F(FrictionAnchors, EveryContactActorHasAnchorComponents) {
-  EXPECT_TRUE(GetRegistry().try_ctx<CFrictionAnchorClearRequests>());
   CreatePlane();
   Actor* rigid = CreateRigidCube();
   Actor* soft = CreateSoftCube();
@@ -842,6 +854,7 @@ TEST_F(FrictionAnchors, EveryContactActorHasAnchorComponents) {
   }
   EXPECT_FALSE(GetRegistry().all_of<CContactSamples<TimeStep::Current>>(GetEntity(_plane)));
   EXPECT_FALSE(HasAnyAnchorComponent(_plane));
+  EXPECT_TRUE(GetRegistry().all_of<CFrictionAnchorClearRequest>(GetEntity(_plane)));
 
   Step(5);
   for (Actor* actor : {rigid, soft}) {
@@ -931,7 +944,7 @@ TEST_F(FrictionAnchors, RebuildDropsAnchorsOfLostContacts) {
   Actor* cube = CreateRigidCube();
   ExpectSeededAnchorAdvances(cube);
   _scene->SetGravity(Real3{0_r, 100_r, 0_r});
-  EXPECT_TRUE(GetRegistry().ctx<CFrictionAnchorClearRequests>().entities.empty());
+  EXPECT_FALSE(HasClearRequests());
   Step(1);
   PromoteAnchors(cube);
   EXPECT_TRUE(GetAnchors(cube).empty());
@@ -1169,9 +1182,7 @@ TEST_F(FrictionAnchors, StaticVelocityOverridesClearAnchors) {
     SCOPED_TRACE("case " + std::to_string(i));
     SeedAnchors(cube, {plane});
     cases[i].prescribe();
-    EXPECT_EQ(
-        cases[i].clearsAnchors,
-        !GetRegistry().ctx<CFrictionAnchorClearRequests>().entities.empty());
+    EXPECT_EQ(cases[i].clearsAnchors, HasClearRequests());
     ApplyClearRequests();
     EXPECT_EQ(cases[i].clearsAnchors, GetAnchors(cube).empty());
   }
@@ -1330,6 +1341,31 @@ TEST_F(FrictionAnchors, VelocityAndCenterOfMassSettersClearAnchors) {
   }
 }
 
+// More requested colliders than the stack collects without growing: only the anchors on requested
+// colliders drop.
+TEST_F(FrictionAnchors, ManyColliderClearRequestsDropOnlyRequestedAnchors) {
+  CreatePlane();
+  entt::entity const retained = GetEntity(_plane);
+  Actor* other = CreateRigidCube();
+  DynamicArray<entt::entity> colliders{retained};
+  for (int i = 0; i < 300; ++i) {
+    CreatePlane();
+    entt::entity const collider = GetEntity(_plane);
+    colliders.push_back(collider);
+    GetRegistry().get<CFrictionAnchorClearRequest>(collider).requested = true;
+  }
+  SeedAnchors(other, colliders);
+  DynamicArray<FrictionAnchor> const expected{GetAnchors(other).front()};
+  GetIndex(other).anchorsChanged = false;
+
+  ApplyFrictionAnchorClearRequests(GetRegistry());
+
+  ExpectAnchors(expected, GetAnchors(other));
+  ExpectAnchors(expected, GetPendingAnchors(other));
+  EXPECT_TRUE(GetIndex(other).anchorsChanged);
+  EXPECT_FALSE(HasClearRequests());
+}
+
 // A placed actor destroyed before the next step is skipped, and the anchors of other actors stay.
 TEST_F(FrictionAnchors, DestroyedPlacedActorIsSkipped) {
   CreatePlane();
@@ -1342,7 +1378,7 @@ TEST_F(FrictionAnchors, DestroyedPlacedActorIsSkipped) {
   _scene->DestroyActor(placed);
   ApplyClearRequests();
   ExpectAnchors(savedAnchors, GetAnchors(other));
-  EXPECT_TRUE(GetRegistry().ctx<CFrictionAnchorClearRequests>().entities.empty());
+  EXPECT_FALSE(HasClearRequests());
 }
 
 // Clear requests are captured with the state. Restoring a state captured after a placement, before
@@ -1368,7 +1404,7 @@ TEST_F(FrictionAnchors, RestoreStateRestoresClearRequests) {
   EXPECT_TRUE(GetPendingAnchors(cube).empty());
 
   _scene->RestoreState(afterPlacement, /*releaseImmediately=*/true, test::ExpectOK{});
-  ASSERT_FALSE(GetRegistry().ctx<CFrictionAnchorClearRequests>().entities.empty());
+  ASSERT_TRUE(HasClearRequests());
   _scene->RestoreState(beforePlacement, /*releaseImmediately=*/true, test::ExpectOK{});
   ApplyClearRequests();
   ExpectAnchors(savedAnchors, GetAnchors(cube));
@@ -1472,7 +1508,7 @@ TEST_F(FrictionAnchors, PlacementAfterStepDropsAdoptedAnchors) {
   _scene->Step(0.0);
   EXPECT_LT(Abs(cube->GetContactForceWorld(test::ExpectOK{})[0]), 0.1_r * Abs(held[0]));
   _scene->UpdateQueries(test::ExpectOK{});
-  EXPECT_FALSE(GetRegistry().ctx<CFrictionAnchorClearRequests>().entities.empty());
+  EXPECT_TRUE(HasClearRequests());
   ExpectAnchors(current, GetAnchors(cube));
   ExpectAnchors(pending, GetPendingAnchors(cube));
 
@@ -1564,9 +1600,8 @@ TEST_P(FrictionAnchorsSleepingReset, ResetRebuildsPendingBeforeNextPromotion) {
     moved.SetTranslation(moved.GetTranslation() + Real3{1_r, 0_r, 0_r});
     resetActor->SetRootTransform(moved, test::ExpectOK{});
   }
+  EXPECT_TRUE(IsClearRequested(resetActor));
   auto const& reg = GetRegistry();
-  auto const& requests = reg.ctx<CFrictionAnchorClearRequests>().entities;
-  EXPECT_NE(requests.end(), std::ranges::find(requests, entt::to_integral(GetEntity(resetActor))));
   auto const& wake = reg.ctx<CWakeUpRequests>();
   int const numAffected = resetCollider ? 2 : 1;
   for (int i = 0; i < numAffected; ++i) {
@@ -1576,7 +1611,7 @@ TEST_P(FrictionAnchorsSleepingReset, ResetRebuildsPendingBeforeNextPromotion) {
   }
 
   Step(1);
-  ASSERT_TRUE(GetRegistry().ctx<CFrictionAnchorClearRequests>().entities.empty());
+  ASSERT_FALSE(HasClearRequests());
   for (int i = 0; i < numAffected; ++i) {
     SCOPED_TRACE("affected actor " + std::to_string(i));
     EXPECT_TRUE(isAwake(actors[i]));
@@ -1667,7 +1702,7 @@ TEST_F(FrictionAnchors, QueryRefreshOfSleepingActorAppliesClearRequest) {
   EXPECT_TRUE(IsAwake(cube));
   EXPECT_LT(Abs(cube->GetContactForceWorld(test::ExpectOK{})[0]), 0.1_r * Abs(held[0]));
   ExpectAnchors(anchors, GetAnchors(cube));
-  EXPECT_FALSE(GetRegistry().ctx<CFrictionAnchorClearRequests>().entities.empty());
+  EXPECT_TRUE(HasClearRequests());
   EXPECT_TRUE(GetIndex(cube).anchorsChanged);
 
   Step(1);

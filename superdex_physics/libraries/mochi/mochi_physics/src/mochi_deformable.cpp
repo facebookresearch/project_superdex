@@ -544,6 +544,7 @@ void deformable::EmplaceContactComponents(
   reg.emplace<CContactSamples<TimeStep::Current>>(e, numCollidingSamples);
   reg.emplace<CContactSamples<TimeStep::StageStart>>(e, numCollidingSamples);
   EmplaceFrictionAnchors(reg, e);
+  reg.emplace<CFrictionAnchorClearRequest>(e);
   reg.emplace<CContactCorrespondence</*kIsSync*/ false>>(e, numCollidingSamples);
   reg.emplace<CContactCorrespondence</*kIsSync*/ true>>(e, numCollidingSamples);
   reg.emplace<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(e, numContactPartitions);

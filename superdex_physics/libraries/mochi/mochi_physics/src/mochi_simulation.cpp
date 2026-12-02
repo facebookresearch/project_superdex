@@ -153,7 +153,8 @@ void mochi::InvalidateActorStepHistory(entt::registry& reg, entt::entity actor) 
   }
 
   // Clear friction preload (anchors) on the next step.
-  RequestFrictionAnchorClear(reg, actor);
+  ecs::TryInvokeOnEntity(
+      +[](CFrictionAnchorClearRequest& outRequest) { outRequest.requested = true; }, reg, actor);
 }
 
 namespace mochi::simulation {

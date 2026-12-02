@@ -158,19 +158,19 @@ struct CFrictionAnchorIndex : private DynamicArray<int>, public NoCopy {
 };
 
 /**
- * @brief Requests to clear friction preload since the last step. At the start of the next step,
- * ApplyFrictionAnchorClearRequests drops each actor's anchors from both sets, both as colliding
- * and collider. Global context.
+ * @brief Whether friction preload of an actor was requested to clear since the last step. At the
+ * start of the next step, ApplyFrictionAnchorClearRequests drops the actor's anchors from both
+ * sets, both as colliding and collider.
  *
  * @note Captured, so that restoring a state also restores its pending requests, which apply to the
  * anchors of that state.
  */
-struct CFrictionAnchorClearRequests : public NoCopy {
-  DynamicArray<uint32_t> entities; // entt::to_integral, including the version
+struct CFrictionAnchorClearRequest {
+  bool requested = false;
 
-  MOCHI_STRUCT_BEGIN(mochi::CFrictionAnchorClearRequests);
-  MOCHI_ATTRIBUTE(CaptureStateCtx);
-  MOCHI_FIELD(entities);
+  MOCHI_STRUCT_BEGIN(mochi::CFrictionAnchorClearRequest);
+  MOCHI_ATTRIBUTE(CaptureState);
+  MOCHI_FIELD(requested);
   MOCHI_STRUCT_END();
 };
 
@@ -246,10 +246,6 @@ void UpdateFrictionAnchors(
     CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const& syncCollisions,
     CFrictionAnchors<AnchorSet::Pending>& outNext,
     CFrictionAnchorIndex<AnchorSet::Active>& outIndex);
-
-// Requests dropping, at the start of the next step, the friction anchors of an actor, both as
-// colliding and collider (see CFrictionAnchorClearRequests).
-void RequestFrictionAnchorClear(entt::registry& reg, entt::entity e);
 
 // Emplaces empty friction anchor components on an actor with contact samples.
 void EmplaceFrictionAnchors(entt::registry& reg, entt::entity e);

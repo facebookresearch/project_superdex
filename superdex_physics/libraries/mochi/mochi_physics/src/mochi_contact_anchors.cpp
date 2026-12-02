@@ -18,7 +18,7 @@
 
 #include "mochi_contact.h"
 
-#include <mochi_core/utils/array_utils.h>
+#include <mochi_core/memory/filo_allocator.h>
 #include <mochi_core/utils/profile.h>
 #include <mochi_core/utils/task_scheduler.h>
 
@@ -174,55 +174,42 @@ template void mochi::IndexFrictionAnchors(
     CFrictionAnchors<AnchorSet::Pending> const& anchorsComp,
     CFrictionAnchorIndex<AnchorSet::Pending>& outIndex);
 
-void mochi::RequestFrictionAnchorClear(entt::registry& reg, entt::entity e) {
-  if (auto* requests = reg.try_ctx<CFrictionAnchorClearRequests>()) {
-    requests->entities.push_back(entt::to_integral(e));
-  }
-}
+// The per-actor passes are cheap, so each task takes a batch of actors.
+static constexpr int kMinActorsPerTask = 8;
 
 void mochi::ApplyFrictionAnchorClearRequests(entt::registry& reg) {
-  auto* requests = reg.try_ctx<CFrictionAnchorClearRequests>();
-  if (!requests || requests->entities.empty()) {
+  // Collect the requested colliders with friction anchors, as the anchors store them: including the
+  // version, so the anchors on a destroyed collider never match a recycled entity.
+  constexpr int kStackColliders = 256;
+  MOCHI_FILO_STACK_ALLOCATOR(colliderAllocator, kStackColliders * sizeof(uint32_t));
+  DynamicArray<uint32_t> colliders(&colliderAllocator);
+  auto const& requests = reg.storage<CFrictionAnchorClearRequest>();
+  bool anyRequested = false;
+  for (auto [e, request] : requests.each()) {
+    if (request.requested) {
+      anyRequested = true;
+      if (HasFrictionAnchors(reg, e)) {
+        if (colliders.empty()) {
+          // Reserve once. A nonempty FILO-backed array cannot reallocate.
+          colliders.reserve(requests.size());
+        }
+        colliders.push_back(entt::to_integral(e));
+      }
+    }
+  }
+  if (!anyRequested) {
     return;
   }
 
   MOCHI_PROFILE_SCOPE();
 
-  // Drop all the anchors of requested actors as colliding, from both sets: a promotion before the
-  // next solve rebuilds Pending, e.g., while the island sleeps, must not bring them back. Keep the
-  // requested colliders with friction anchors for the second pass.
-  auto& entities = requests->entities;
-  int numColliders = 0;
-  for (int i = 0; i < isize(entities); ++i) {
-    auto const e = static_cast<entt::entity>(entities[i]);
-    // A requested entity may have been destroyed since its request.
-    if (!reg.valid(e)) {
-      continue;
-    }
-    if (auto* active = reg.try_get<CFrictionAnchors<AnchorSet::Active>>(e)) {
-      active->anchors.clear();
-    }
-    if (auto* pending = reg.try_get<CFrictionAnchors<AnchorSet::Pending>>(e)) {
-      pending->anchors.clear();
-    }
-    if (auto* index = reg.try_get<CFrictionAnchorIndex<AnchorSet::Active>>(e)) {
-      index->anchorsChanged = true;
-    }
-    if (HasFrictionAnchors(reg, e)) {
-      entities[numColliders++] = entities[i];
-    }
-  }
-  entities.resize(numColliders);
-  if (numColliders == 0) {
-    return;
-  }
-  SortAndRemoveDuplicates(entities);
-
-  // Drop the anchors of all actors on the requested colliders. The stable compaction keeps the
-  // anchors of each sample contiguous. Returns whether any anchor was dropped.
+  std::ranges::sort(colliders);
   auto const isRequested = [&](uint32_t collider) {
-    return std::ranges::binary_search(entities, collider);
+    return std::ranges::binary_search(colliders, collider);
   };
+
+  // Drops the anchors on requested colliders. The stable compaction keeps the anchors of each
+  // sample contiguous. Returns whether any anchor was dropped.
   auto const dropRequested = [&](DynamicArray<FrictionAnchor>& anchors) {
     if (anchors.empty()) {
       return false;
@@ -245,18 +232,34 @@ void mochi::ApplyFrictionAnchorClearRequests(entt::registry& reg) {
     anchors.resize(numKept);
     return numKept < numAnchors;
   };
-  auto view = reg.view<
-      CFrictionAnchors<AnchorSet::Active>,
-      CFrictionAnchors<AnchorSet::Pending>,
-      CFrictionAnchorIndex<AnchorSet::Active>>();
-  for (auto&& [e, active, pending, index] : view.each()) {
-    bool const droppedActive = dropRequested(active.anchors);
-    bool const droppedPending = dropRequested(pending.anchors);
-    if (droppedActive || droppedPending) {
-      index.anchorsChanged = true;
-    }
-  }
-  entities.clear();
+
+  // Drop all the anchors of requested actors as colliding, from both sets: a promotion before the
+  // next solve rebuilds Pending, e.g., while the island sleeps, must not bring them back. Drop the
+  // anchors on requested colliders from the other actors. The anchor components are emplaced
+  // together, so the actors are those with an index, and each has a request.
+  auto& indices = reg.storage<CFrictionAnchorIndex<AnchorSet::Active>>();
+  auto& active = reg.storage<CFrictionAnchors<AnchorSet::Active>>();
+  auto& pending = reg.storage<CFrictionAnchors<AnchorSet::Pending>>();
+  entt::sparse_set const& actors = indices;
+  ParallelForEach(
+      "ApplyFrictionAnchorClearRequests", actors, kMinActorsPerTask, [&](entt::entity e) {
+        auto& activeAnchors = active.get(e).anchors;
+        auto& pendingAnchors = pending.get(e).anchors;
+        auto& index = indices.get(e);
+        if (requests.get(e).requested) {
+          activeAnchors.clear();
+          pendingAnchors.clear();
+          index.anchorsChanged = true;
+        } else if (!colliders.empty()) {
+          bool const droppedActive = dropRequested(activeAnchors);
+          bool const droppedPending = dropRequested(pendingAnchors);
+          if (droppedActive || droppedPending) {
+            index.anchorsChanged = true;
+          }
+        }
+      });
+  ecs::InvokeForEachGlobal(
+      +[](CFrictionAnchorClearRequest& outRequest) { outRequest.requested = false; }, reg);
 }
 
 void mochi::ClearFrictionAnchors(entt::registry& reg) {
@@ -271,13 +274,12 @@ void mochi::ClearFrictionAnchors(entt::registry& reg) {
         pending.anchors.clear();
       },
       reg);
-  reg.ctx<CFrictionAnchorClearRequests>().entities.clear();
+  ecs::InvokeForEachGlobal(
+      +[](CFrictionAnchorClearRequest& outRequest) { outRequest.requested = false; }, reg);
 }
 
 void mochi::PrepareFrictionAnchors(entt::registry& reg, bool promotePending) {
-  // The per-actor passes are cheap, so each task takes a batch of actors. The anchor components are
-  // emplaced together, so the actors are those with an index.
-  constexpr int kMinActorsPerTask = 8;
+  // The anchor components are emplaced together, so the actors are those with an index.
   auto& indices = reg.storage<CFrictionAnchorIndex<AnchorSet::Active>>();
   auto& active = reg.storage<CFrictionAnchors<AnchorSet::Active>>();
   entt::sparse_set const& actors = indices;

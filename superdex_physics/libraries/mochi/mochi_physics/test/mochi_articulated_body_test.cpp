@@ -25,7 +25,6 @@
 #include <mochi_core/articulated_body/articulated_body.h>
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/constants.h>
-#include <mochi_core/utils/container_utils.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_physics/src/mochi_articulated_body.h>
 #include <mochi_physics/src/mochi_blended.h>
@@ -3410,9 +3409,14 @@ class ExternalPoseResetTest : public CreateBlendedActorTest,
     } else {
       EXPECT_EQ(jointAnchors.Rows(), 0);
     }
-    auto const& requests = reg.ctx<CFrictionAnchorClearRequests>().entities;
     for (auto const actorEntity : affected) {
-      EXPECT_TRUE(Contains(requests, entt::to_integral(actorEntity)));
+      // Only the actors that can hold anchors or be colliders with anchors take requests.
+      auto const* request = reg.try_get<CFrictionAnchorClearRequest const>(actorEntity);
+      EXPECT_EQ(
+          reg.all_of<CFrictionAnchors<AnchorSet::Active>>(actorEntity) ||
+              HasFrictionAnchors(reg, actorEntity),
+          request != nullptr);
+      EXPECT_TRUE(!request || request->requested);
     }
     ApplyFrictionAnchorClearRequests(reg);
     for (auto const actorEntity : affected) {

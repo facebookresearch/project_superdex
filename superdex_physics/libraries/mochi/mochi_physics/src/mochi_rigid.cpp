@@ -1380,6 +1380,10 @@ void mochi::InitRigidActor(
     reg.emplace<TagRigidActor>(e); // currently implies dynamic
     InitRigidActor_Dynamic(reg, e, params, useContact, shapePtr.get(), error);
   }
+
+  // Rigid actors can be colliders with friction anchors (see HasFrictionAnchors), with or without
+  // contact samples.
+  reg.emplace<CFrictionAnchorClearRequest>(e);
 }
 
 void mochi::InitDifferentiableRigidActor(
