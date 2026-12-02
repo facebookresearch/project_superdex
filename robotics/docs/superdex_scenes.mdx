@@ -207,7 +207,7 @@ sampler level of SuperDex Unreal:
 | Base scene | `base_scene/runtime_scene_load.mochi_scene`: a floor plane at z = 0 and the workbench prefab, with gravity of 9.8 m/s². |
 | Bots | Six per side: the FR3 v2 + DG-5F Long SEED and Tianji Marvin M6 + Wuji Hand 2 combos, each with a `BASIC_OSC_PD` arm controller (`osc`) and a `BASIC_JSC_PD` hand controller (`jsc`), and four proxy hands (OpenXR hand, Wuji Hand 2, DG-5F Long SEED, Robotiq 2F-85), each with a `MOCHI_ARTICULATED_POSE` controller (`pose`). Every bot sets `hasGravity: false` and a `roboperatorClass`. |
 | Slots | `left` and `right`, each listing that side's six bots. |
-| Task root and spawnables | The task root at the middle of the table top; seven spawnable prefabs. |
+| Task root and spawnables | The task root at the middle of the table top; eight spawnable prefabs. |
 | Tasks | `tasks/` holds one `.superdex_task` per spawnable. Five start from task-start variants published beside their prefabs: `paper_cup_pyramid_half_built`, `shape_box_four_out`, `puzzle_cube_scrambled`, `functional_dexterity_test_partly_flipped` and `nine_hole_peg_test_transfer`. The tasks declare reset states only, without termination criteria. |
 
 Loading the file creates all twelve bots. To bring up one bot per slot, pass
