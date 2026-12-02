@@ -176,7 +176,7 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     return result;
   }
     , nb::arg("scene").none()
-    , "Get the performance metrics of the last back-propagation step.\n\nArgs:\n    scene (Scene): The differentiable scene.\n\nReturns:\n    The performance metrics of the last back-propagation step.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    , "Get the performance metrics of the last back-propagation step.\n\nArgs:\n    scene (Scene): The differentiable scene.\n\nReturns:\n    The performance metrics of the last back-propagation step.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    :attr:`~superdex.physics.diffsim.BackPropagationSceneStats.residual_norm`\n    sums the islands in an order that depends on the scene's history, so\n    replaying from a restored state (e.g.\n    :meth:`~superdex.physics.Scene.restore_state`) can give a value that differs\n    in the last bits."
   );
 
   m_diffsim.def("reset_back_propagation", [](mochi::Scene* scene) {

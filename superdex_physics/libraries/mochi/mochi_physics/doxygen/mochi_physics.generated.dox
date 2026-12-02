@@ -7448,6 +7448,8 @@
 ///
 /// @return The @ref mochi::SolverStats "SolverStats" from the last simulation step.
 ///
+/// @note @ref mochi::SolverStats::residualNorm "SolverStats::residualNorm" sums the islands in an order that depends on the scene's history, so replaying from a restored state (e.g. @ref mochi::Scene::RestoreState "Scene::RestoreState") can give a value that differs in the last bits.
+///
 /// @see @ref mochi::SolverStats "SolverStats", @ref mochi::Actor::GetConvergenceStatus "Actor::GetConvergenceStatus"
 ///
 

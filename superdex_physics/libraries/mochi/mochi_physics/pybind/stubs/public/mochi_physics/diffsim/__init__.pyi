@@ -186,6 +186,13 @@ def get_back_propagation_scene_stats(
 
     Raises:
         :class:`~superdex.physics.Error`: If an error occurs.
+
+    Note:
+        :attr:`~superdex.physics.diffsim.BackPropagationSceneStats.residual_norm`
+        sums the islands in an order that depends on the scene's history, so
+        replaying from a restored state (e.g.
+        :meth:`~superdex.physics.Scene.restore_state`) can give a value that differs
+        in the last bits.
     """
 
 def reset_back_propagation(scene: mochi_physics.Scene) -> None:

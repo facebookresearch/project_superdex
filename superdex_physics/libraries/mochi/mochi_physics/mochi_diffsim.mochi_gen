@@ -119,6 +119,10 @@ fn diffsim::SetBackPropagationSolverParams(Scene* scene, diffsim::BackPropagatio
 // @param[in] scene The differentiable scene.
 //
 // @return The performance metrics of the last back-propagation step.
+//
+// @note @ref diffsim::BackPropagationSceneStats::residualNorm sums the islands in an order that
+// depends on the scene's history, so replaying from a restored state
+// (e.g. @ref Scene::RestoreState) can give a value that differs in the last bits.
 fn diffsim::GetBackPropagationSceneStats(Scene const* scene) -> diffsim::BackPropagationSceneStats [mochi_error];
 
 // @brief Reset back-propagation state.

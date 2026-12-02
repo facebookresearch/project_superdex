@@ -90,7 +90,7 @@ MOCHI_NO_INLINE void Define_Scene(PybindRegistry& registry) {
       , "Returns the total simulation time [s] in the scene.\n\nReturns:\n    The total simulation time [s].\n\nNote:\n    May not match the real-time that has elapsed."
     )
     .def("get_solver_stats", &mochi::Scene::GetSolverStats
-      , "Get solver convergence metrics from the last simulation step.\n\nReturns:\n    The :class:`~superdex.physics.SolverStats` from the last simulation step.\n\nSee Also:\n    :class:`~superdex.physics.SolverStats`,\n    :meth:`~superdex.physics.Actor.get_convergence_status`"
+      , "Get solver convergence metrics from the last simulation step.\n\nReturns:\n    The :class:`~superdex.physics.SolverStats` from the last simulation step.\n\nNote:\n    :attr:`~superdex.physics.SolverStats.residual_norm` sums the islands in an\n    order that depends on the scene's history, so replaying from a restored\n    state (e.g. :meth:`~superdex.physics.Scene.restore_state`) can give a value\n    that differs in the last bits.\n\nSee Also:\n    :class:`~superdex.physics.SolverStats`,\n    :meth:`~superdex.physics.Actor.get_convergence_status`"
     )
     .def("get_performance_stats", &mochi::Scene::GetPerformanceStats
       , "Get timing and profiling metrics from the last simulation step.\n\nReturns:\n    The :class:`~superdex.physics.PerformanceStats` from the last simulation\n    step.\n\nSee Also:\n    :class:`~superdex.physics.PerformanceStats`"

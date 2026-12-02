@@ -179,6 +179,10 @@ class Scene [no_init, no_destruct] {
   //
   // @return The @ref SolverStats from the last simulation step.
   //
+  // @note @ref SolverStats::residualNorm sums the islands in an order that depends on the scene's
+  // history, so replaying from a restored state (e.g. @ref Scene::RestoreState) can give a value
+  // that differs in the last bits.
+  //
   // @see SolverStats, Actor::GetConvergenceStatus
   fn GetSolverStats() -> SolverStats [pure, virtual, const, nodiscard];
 

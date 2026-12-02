@@ -14236,6 +14236,12 @@ class Scene:
         Returns:
             The :class:`~superdex.physics.SolverStats` from the last simulation step.
 
+        Note:
+            :attr:`~superdex.physics.SolverStats.residual_norm` sums the islands in an
+            order that depends on the scene's history, so replaying from a restored
+            state (e.g. :meth:`~superdex.physics.Scene.restore_state`) can give a value
+            that differs in the last bits.
+
         See Also:
             :class:`~superdex.physics.SolverStats`,
             :meth:`~superdex.physics.Actor.get_convergence_status`
