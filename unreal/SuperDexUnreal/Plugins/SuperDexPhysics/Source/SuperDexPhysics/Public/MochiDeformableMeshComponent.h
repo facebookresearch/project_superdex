@@ -31,6 +31,10 @@
  * With @ref SetExistingMochiActorHandle, the component instead draws and deforms a Mochi actor
  * that already exists (e.g. one a loaded .superdex_scene owns), and leaves it alive when
  * destroyed.
+ *
+ * While a Mochi actor object exists, the dynamic mesh is indexed by that actor's render nodes, so
+ * it is not rebuilt, and Model and the existing actor handle can't change. Assigning Model
+ * directly from C++ bypasses this and is unsupported.
  */
 UCLASS(Abstract, ClassGroup = (Custom), ShowCategories = (Mobility))
 class SUPERDEXPHYSICS_API UMochiDeformableMeshComponent : public UDynamicMeshComponent,
@@ -158,7 +162,10 @@ class SUPERDEXPHYSICS_API UMochiDeformableMeshComponent : public UDynamicMeshCom
       enum ELevelTick TickType,
       FActorComponentTickFunction* ThisTickFunction) override;
 #if WITH_EDITOR
+  virtual bool CanEditChange(const FProperty* InProperty) const override;
+  virtual void PreEditChange(FProperty* PropertyAboutToChange) override;
   virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
+  virtual void PreEditUndo() override;
 #endif
 
   // Begin UPrimitiveComponent Interface
@@ -168,7 +175,8 @@ class SUPERDEXPHYSICS_API UMochiDeformableMeshComponent : public UDynamicMeshCom
   /**
    * Draw and deform this existing Mochi actor instead of creating one. The actor is not destroyed
    * with this component. Takes precedence over Model without clearing it. Set it before the
-   * component is registered, or the mesh is rebuilt from the actor.
+   * component is registered, or the mesh is rebuilt from the actor. Ignored once the Mochi actor
+   * object exists.
    *
    * @param Handle Native actor handle to draw and deform.
    * @param bSetUserData Whether to set the actor's user data to this component's outer. Without
@@ -196,7 +204,26 @@ class SUPERDEXPHYSICS_API UMochiDeformableMeshComponent : public UDynamicMeshCom
       UE::Geometry::FDynamicMesh3& Mesh) const;
 
  protected:
-  /** Rebuild the dynamic mesh via @ref PopulateMesh. Overrides may skip this, e.g. on templates. */
+  /**
+   * Whether this component's Mochi actor object exists.
+   *
+   * @return Whether MochiActorObject is set.
+   */
+  bool HasMochiActor() const {
+    return MochiActorObject != nullptr;
+  }
+
+  /**
+   * Log that a change of What is ignored because the Mochi actor object exists.
+   *
+   * @param What Description of the ignored change.
+   */
+  void LogChangeIgnoredWhileMochiActorExists(const TCHAR* What) const;
+
+  /**
+   * Rebuild the dynamic mesh via @ref PopulateMesh, unless a Mochi actor object exists. Overrides
+   * may also skip this, e.g. on templates.
+   */
   virtual void RebuildPreviewMesh();
 
   /**
@@ -248,4 +275,14 @@ class SUPERDEXPHYSICS_API UMochiDeformableMeshComponent : public UDynamicMeshCom
    */
   mochi::ActorHandle MochiExistingActor;
   bool bSetExistingActorUserData = true;
+  bool bLoggedSkippedMeshUpdate = false;
+#if WITH_EDITORONLY_DATA
+  /**
+   * Model before a rejected edit or undo, restored once it is applied. Not transacted, so an undo
+   * can't overwrite it.
+   */
+  UPROPERTY(Transient, DuplicateTransient, NonTransactional)
+  TObjectPtr<UMochiModel> ModelBeforeRejectedEdit = nullptr;
+  bool bRejectingModelEdit = false;
+#endif
 };

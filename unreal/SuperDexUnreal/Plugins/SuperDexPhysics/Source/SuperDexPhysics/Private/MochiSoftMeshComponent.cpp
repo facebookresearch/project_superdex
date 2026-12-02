@@ -108,6 +108,10 @@ UMochiSoftMeshComponent::UMochiSoftMeshComponent(const FObjectInitializer& Objec
 
 void UMochiSoftMeshComponent::SetMochiModel(UMochiModel* NewMochiModel) {
   MOCHI_PROFILE_SCOPE();
+  if (HasMochiActor()) {
+    LogChangeIgnoredWhileMochiActorExists(TEXT("Model"));
+    return;
+  }
   Model = NewMochiModel;
   RebuildPreviewMesh();
   ValidateMaterialSlots();

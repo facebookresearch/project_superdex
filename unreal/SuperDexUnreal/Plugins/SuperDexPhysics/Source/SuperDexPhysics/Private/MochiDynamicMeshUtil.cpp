@@ -335,7 +335,7 @@ void EnableRenderModelAttributes(
   }
 }
 
-void UpdateDynamicMeshFromMochiQuery(
+bool UpdateDynamicMeshFromMochiQuery(
     const TArray<mochi::real>& NodePositions,
     const TArray<mochi::real>& NodeNormals,
     bool bUseMochiNodeNormals,
@@ -343,6 +343,11 @@ void UpdateDynamicMeshFromMochiQuery(
     FVector InvScale3D,
     UE::Geometry::FDynamicMesh3& Mesh) {
   MOCHI_PROFILE_SCOPE();
+  const int32 NumVertices = Mesh.MaxVertexID();
+  if (Mesh.VertexCount() != NumVertices || NodePositions.Num() != 3 * NumVertices ||
+      (bUseMochiNodeNormals && NodeNormals.Num() != NodePositions.Num())) {
+    return false;
+  }
   const FVector3f InvScale3d = static_cast<FVector3f>(InvScale3D);
   UE::Geometry::FDynamicMeshNormalOverlay* NormalOverlay =
       bUseMochiNodeNormals && bUpdateRenderModelNormalOverlay ? Mesh.Attributes()->PrimaryNormals()
@@ -364,6 +369,7 @@ void UpdateDynamicMeshFromMochiQuery(
       }
     }
   }
+  return true;
 }
 
 void PrepareDynamicMeshForRuntime(FVector Scale3D, UE::Geometry::FDynamicMesh3& Mesh) {

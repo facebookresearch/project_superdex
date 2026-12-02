@@ -89,11 +89,24 @@ void UMochiDeformableMeshComponent::BindExistingMochiActor() {
 void UMochiDeformableMeshComponent::SetExistingMochiActorHandle(
     mochi::ActorHandle Handle,
     bool bSetUserData) {
+  if (HasMochiActor()) {
+    LogChangeIgnoredWhileMochiActorExists(TEXT("The existing Mochi actor handle"));
+    return;
+  }
   MochiExistingActor = Handle;
   bSetExistingActorUserData = bSetUserData;
   if (IsRegistered()) {
     RebuildPreviewMesh();
   }
+}
+
+void UMochiDeformableMeshComponent::LogChangeIgnoredWhileMochiActorExists(const TCHAR* What) const {
+  UE_LOG(
+      LogMochiPhysics,
+      Warning,
+      TEXT("%s of %s can't change while its Mochi actor exists."),
+      What,
+      *GetPathName());
 }
 
 EMochiRenderMeshSource UMochiDeformableMeshComponent::PopulateMeshFromExistingMochiActor(
@@ -111,6 +124,9 @@ EMochiRenderMeshSource UMochiDeformableMeshComponent::PopulateMeshFromExistingMo
 }
 
 void UMochiDeformableMeshComponent::RebuildPreviewMesh() {
+  if (HasMochiActor()) {
+    return;
+  }
   EditMesh([this](UE::Geometry::FDynamicMesh3& Mesh) { PopulateMesh(Mesh); });
 }
 
@@ -188,6 +204,7 @@ void UMochiDeformableMeshComponent::DestroyMochiActor() {
     MochiActorObject->DestroyMochiResources();
     MochiActorObject = nullptr;
   }
+  bLoggedSkippedMeshUpdate = false;
 }
 
 UMochiActorObject* UMochiDeformableMeshComponent::GetMochiActor() const {
@@ -230,13 +247,50 @@ void UMochiDeformableMeshComponent::EndPlay(const EEndPlayReason::Type EndPlayRe
 }
 
 #if WITH_EDITOR
+static bool IsDeformableModelProperty(const FProperty* Property) {
+  return Property &&
+      Property->GetFName() == GET_MEMBER_NAME_CHECKED(UMochiDeformableMeshComponent, Model);
+}
+
+bool UMochiDeformableMeshComponent::CanEditChange(const FProperty* InProperty) const {
+  return Super::CanEditChange(InProperty) &&
+      !(IsDeformableModelProperty(InProperty) && HasMochiActor());
+}
+
+void UMochiDeformableMeshComponent::PreEditChange(FProperty* PropertyAboutToChange) {
+  // Edits bypassing CanEditChange (e.g. archetype propagation or scripting) still arrive here.
+  if (IsDeformableModelProperty(PropertyAboutToChange) && HasMochiActor()) {
+    bRejectingModelEdit = true;
+    ModelBeforeRejectedEdit = Model;
+  }
+  Super::PreEditChange(PropertyAboutToChange);
+}
+
 void UMochiDeformableMeshComponent::PostEditChangeProperty(
     FPropertyChangedEvent& PropertyChangedEvent) {
+  if (bRejectingModelEdit) {
+    if (Model != ModelBeforeRejectedEdit) {
+      LogChangeIgnoredWhileMochiActorExists(TEXT("Model"));
+      Model = ModelBeforeRejectedEdit;
+    }
+    bRejectingModelEdit = false;
+    ModelBeforeRejectedEdit = nullptr;
+  }
   if (PropertyChangedEvent.GetPropertyName() ==
       GET_MEMBER_NAME_CHECKED(UMochiDeformableMeshComponent, bUseMochiNodeNormals)) {
     WarnIfRenderModelAttributesNotDrawn();
   }
   Super::PostEditChangeProperty(PropertyChangedEvent);
+}
+
+void UMochiDeformableMeshComponent::PreEditUndo() {
+  // Undo restores Model without PreEditChange(Model). The PostEditChange that PostEditUndo makes
+  // reverts it.
+  if (HasMochiActor()) {
+    bRejectingModelEdit = true;
+    ModelBeforeRejectedEdit = Model;
+  }
+  Super::PreEditUndo();
 }
 #endif
 
@@ -249,21 +303,43 @@ void UMochiDeformableMeshComponent::TickComponent(
     return;
   }
   MochiActorObject->TryGetQueryData([this](const FMochiActorQueryData& QueryData) {
-    // set mesh transform
-    SetWorldLocationAndRotation(
-        QueryData.RootTransform.GetLocation(), QueryData.RootTransform.GetRotation());
-    // update dynamic mesh
+    bool bUpdated = false;
     EditMesh(
         [&](FDynamicMesh3& Mesh) {
-          UpdateDynamicMeshFromMochiQuery(
+          bUpdated = UpdateDynamicMeshFromMochiQuery(
               QueryData.SurfaceNodePositions,
               QueryData.NodeNormals,
               bUseMochiNodeNormals,
               bHasRenderModelAttributes,
               FVector::OneVector / GetComponentTransform().GetScale3D(),
               Mesh);
+          if (!bUpdated && !bLoggedSkippedMeshUpdate) {
+            bLoggedSkippedMeshUpdate = true;
+            const FString Message = FString::Printf(
+                TEXT(
+                    "[%hs] Skipping query data of %s: its mesh has %d vertices, but its Mochi "
+                    "actor reports %d positions and %d normals."),
+                __FUNCTION__,
+                *GetPathName(),
+                Mesh.MaxVertexID(),
+                QueryData.SurfaceNodePositions.Num() / 3,
+                QueryData.NodeNormals.Num() / 3);
+            // Expected only when a borrowed actor's handle names a different actor after its
+            // owner destroyed it, until this component is torn down.
+            if (HasExistingMochiActor()) {
+              UE_LOG(LogMochiPhysics, Log, TEXT("%s"), *Message);
+            } else {
+              UE_LOG(LogMochiPhysics, Warning, TEXT("%s"), *Message);
+            }
+          }
         },
         EDynamicMeshComponentRenderUpdateMode::FastUpdate);
+    // The rest of the data may be another actor's too.
+    if (!bUpdated) {
+      return;
+    }
+    SetWorldLocationAndRotation(
+        QueryData.RootTransform.GetLocation(), QueryData.RootTransform.GetRotation());
     // update contact events
     if (bEnableContacts) {
       ContactEventHandler.Update(

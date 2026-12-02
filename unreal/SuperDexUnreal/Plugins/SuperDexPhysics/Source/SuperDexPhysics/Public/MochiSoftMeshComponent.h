@@ -124,7 +124,7 @@ class SUPERDEXPHYSICS_API UMochiSoftMeshComponent : public UMochiDeformableMeshC
   UMochiSoftMeshComponent(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
   /**
-   * Assign the model asset used by this soft component.
+   * Set Model and rebuild the mesh from it. Ignored once the Mochi actor object exists.
    *
    * @param NewMochiModel Model asset to assign.
    */

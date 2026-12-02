@@ -181,7 +181,9 @@ void SUPERDEXPHYSICS_API EnableRenderModelAttributes(
 /**
  * Update vertex positions (and optionally normals) on a dynamic mesh from Mochi query data.
  * bUpdateRenderModelNormalOverlay requires the one-overlay-element-per-vertex layout built by
- * EnableRenderModelAttributes. UV and color overlays are left unchanged.
+ * EnableRenderModelAttributes. UV and color overlays are left unchanged. Leaves the mesh unchanged
+ * and returns false unless the query has one position (and, when bUseMochiNodeNormals, one normal)
+ * per vertex of a mesh with no removed vertices.
  *
  * @param NodePositions Native node coordinates used to update the mesh.
  * @param NodeNormals Native node normals used to update the mesh.
@@ -189,8 +191,9 @@ void SUPERDEXPHYSICS_API EnableRenderModelAttributes(
  * @param bUpdateRenderModelNormalOverlay Whether the render-model normal overlay is updated.
  * @param InvScale3D Inverse scale applied to converted coordinates.
  * @param Mesh Existing dynamic mesh to populate or update.
+ * @return Whether the mesh was updated.
  */
-void SUPERDEXPHYSICS_API UpdateDynamicMeshFromMochiQuery(
+bool SUPERDEXPHYSICS_API UpdateDynamicMeshFromMochiQuery(
     const TArray<mochi::real>& NodePositions,
     const TArray<mochi::real>& NodeNormals,
     bool bUseMochiNodeNormals,
