@@ -1,0 +1,36 @@
+# Wuji Hand 2.2 Description
+
+## Overview
+
+This package contains a simplified robot description of the [Wuji Hand 2.2](https://github.com/wuji-technology/wuji-description/tree/4feaeb69bac8e06325b090abfbb3d784a5a9194a/hand2/hand2_2), based on URDF and STEP assets from the upstream [wuji-description](https://github.com/wuji-technology/wuji-description) repository.
+
+## Modifications
+
+One or more of the following modifications were made to adapt the original assets:
+
+- Simplified and/or re-authored collision geometry for compatibility with SuperDex Physics.
+- Adjusted kinematic parameters (relative joint/link transforms, axes, and limits) for SuperDex Physics conventions.
+- Adjusted visual geometry and/or materials to improve rendering fidelity.
+- Added or modified actuator descriptions.
+- Added or modified sensor descriptions where applicable.
+
+## Skinned Variants
+
+This package also provides skinned descriptions, which cover the articulated hand with a deformable skin:
+
+- `wuji_hand2_2_skinned_<side>.superdex_bot`: 3k skin collision mesh (`collision/skin_3k_collision.mochi.h5`).
+- `wuji_hand2_2_skinned_14k_<side>.superdex_bot`: 14k skin collision mesh (`collision/skin_14k_collision.mochi.h5`).
+- `wuji_hand2_2_skinned_rigid_tips_<side>.superdex_bot`: 3k skin collision mesh with the fingertips cut away (`collision/skin_3k_cut_tips_collision.mochi.h5`), plus rigid fingertip links (`collision/<finger>_skin_14k_tip_collision.mochi.h5`).
+- `wuji_hand2_2_render_skinned_<side>.superdex_bot`: render-only skin, with no skin collision mesh.
+
+Each lives in its side's directory (`left/` or `right/`) and attaches the skin render mesh `render/skin_render.glb` from that directory.
+
+Skinned render assets were derived from 3D scans of the Wuji Hand 2.2, retopologized and bound to the skeleton by a professional technical artist.
+
+## License
+
+The upstream Wuji Hand 2 assets are provided under the [MIT License](https://github.com/wuji-technology/wuji-description/blob/main/LICENSE) (Copyright (c) 2025 Wuji Technology).
+
+The skin assets used by the skinned variants were created by Meta Platforms, Inc. and affiliates and are released under the same MIT License.
+
+**You are responsible for ensuring your use is compatible with all third-party licenses.**
