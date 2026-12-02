@@ -138,7 +138,9 @@ void PrefabEditor::Initialize() {
   _mochiScene.Initialize(_studio->GetMochiContext(), "PrefabEditor");
   _mochiScene.SetSettings(_studio->GetAppSettings().physics);
   _mochiScene.onStartPhysics = [this]() { _simSync.CaptureStagedSurfaces(_stage); };
-  _mochiScene.createPhysicsActors = [this](mochi::Scene* s) { CreatePhysicsActors(s); };
+  _mochiScene.createPhysicsActors = [this](mochi::Scene* s, mochi::Error&) {
+    CreatePhysicsActors(s);
+  };
   _mochiScene.destroyPhysicsActors = [this](mochi::Scene* s) { DestroyPhysicsActors(s); };
   _mochiScene.registerPostStepCallback = [this](mochi::AsyncScene* a) {
     return RegisterPostStepCallback(a);

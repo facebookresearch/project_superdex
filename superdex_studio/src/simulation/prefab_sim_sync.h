@@ -18,6 +18,7 @@
 
 #include "rendering/deformable_surface.h"
 #include "rendering/scene_stage.h"
+#include "simulation/deformable_actor_sim_sync.h"
 
 #include <mochi_core/utils/coordinate_space_converter.h>
 #include <mochi_core/utils/dynamic_array.h>
@@ -76,30 +77,13 @@ class PrefabSimSync {
     // (== GLB joint) order.
     std::vector<SkinnedPoseUpdate> skinnedPoseUpdates;
   };
-  // Per-soft-actor query registration held while simulating: the node queries of the staged solid's
-  // mesh (`surfaces.rendered`), and of the wireframe's (`surfaces.collision`) when that is a
-  // different mesh. `name` matches the staged actor for the per-frame mesh update. A rod's
-  // centerline needs no query: it is read from the rod's pose.
-  struct DeformableQueryState {
-    mochi::ActorHandle actor;
-    DeformableSurfaces surfaces;
-    mochi::QueryHandle positions;
-    mochi::QueryHandle normals;
-    mochi::QueryHandle collisionPositions;
-    mochi::QueryHandle collisionNormals;
-    std::string name;
-    bool isRod = false;
-
-    // Cancels the queries registered on `owner`; unregistered (invalid) handles are ignored.
-    void CancelQueries(mochi::Actor& owner) const;
-  };
-
   mochi::CoordinateSpaceConverter const& _editorToRenderer;
   // The meshes each staged actor was built from, by staged name (see CaptureStagedSurfaces).
   std::unordered_map<std::string, DeformableSurfaces> _stagedSurfaces;
   std::vector<mochi::ActorHandle> _actors;
   std::vector<std::pair<mochi::ActorHandle, mochi::DynamicArray<int>>> _skinBoneLinkRemaps;
-  std::vector<DeformableQueryState> _deformableQueryState;
+  // One per tracked soft, rod or skinned articulated actor, held while simulating.
+  std::vector<DeformableActorSimSync> _deformableSyncs;
   mochi_renderer::ProducerConsumerBuffer<SimData> _simData;
 };
 

@@ -16,13 +16,11 @@
 
 #include "simulation/prefab_sim_sync.h"
 
-#include "simulation/deformable_surface_queries.h"
 #include "simulation/skin_sim_sync.h"
 
 #include <mochi_core/utils/basic_utils.h>
 
 #include <algorithm>
-#include <tuple>
 #include <utility>
 
 namespace superdex::studio {
@@ -37,8 +35,7 @@ void PrefabSimSync::CaptureStagedSurfaces(SceneStage const& stage) {
 bool PrefabSimSync::Track(mochi::Span<mochi::Actor* const> actors) {
   _actors.clear();
   _skinBoneLinkRemaps.clear();
-  _deformableQueryState.clear();
-  mochi::ErrorLog e;
+  _deformableSyncs.clear();
   for (auto* actor : actors) {
     _actors.push_back(actor->GetHandle());
   }
@@ -57,35 +54,24 @@ bool PrefabSimSync::Track(mochi::Span<mochi::Actor* const> actors) {
     if (!isSoft && !isRod && !isSkinnedArticulated) {
       continue;
     }
-    DeformableQueryState state;
-    state.actor = actor->GetHandle();
-    state.isRod = isRod;
     char const* const name = actor->GetName();
     std::string const actorName = name ? name : "";
     // The skin has no independent actor, so it is identified by its skin staged name to match the
     // deforming mesh SceneStage staged for it (ApplyDeformableMeshUpdates matches by name).
-    state.name = isSkinnedArticulated ? SkinStagedName(actorName) : actorName;
+    std::string stagedName = isSkinnedArticulated ? SkinStagedName(actorName) : actorName;
     // Query the meshes the staged actor was built from, so each query feeds its staged mesh.
     // An actor staged under another name (e.g. an unnamed one) is not updated, like a rigid actor.
-    auto const staged = _stagedSurfaces.find(state.name);
+    auto const staged = _stagedSurfaces.find(stagedName);
     if (staged == _stagedSurfaces.end()) {
       continue;
     }
-    state.surfaces = staged->second;
-    std::tie(state.positions, state.normals) =
-        RegisterDeformableSurfaceQueries(*actor, state.surfaces.rendered, e);
-    if (state.surfaces.collision != state.surfaces.rendered) {
-      std::tie(state.collisionPositions, state.collisionNormals) =
-          RegisterDeformableSurfaceQueries(*actor, state.surfaces.collision, e);
-    }
-    if (!e.IsOK()) {
-      // Abort setup rather than storing a half-registered actor whose per-frame mesh update would
-      // read nothing.
-      MOCHI_LOG_ERROR("Failed to register actor surface queries");
-      state.CancelQueries(*actor);
+    // Abort setup rather than storing a half-registered actor whose per-frame mesh update would
+    // read nothing.
+    if (!_deformableSyncs.emplace_back().Track(
+            *actor, staged->second, /*stagedIndex=*/-1, std::move(stagedName))) {
+      _deformableSyncs.pop_back();
       return false;
     }
-    _deformableQueryState.push_back(std::move(state));
   }
   return true;
 }
@@ -96,18 +82,9 @@ void PrefabSimSync::SetSkinBoneLinkRemap(
   _skinBoneLinkRemaps.emplace_back(actor, std::move(boneLinkRemap));
 }
 
-void PrefabSimSync::DeformableQueryState::CancelQueries(mochi::Actor& owner) const {
-  owner.CancelQuery(positions);
-  owner.CancelQuery(normals);
-  owner.CancelQuery(collisionPositions);
-  owner.CancelQuery(collisionNormals);
-}
-
 void PrefabSimSync::Untrack(mochi::Scene* scene) {
-  for (auto const& state : _deformableQueryState) {
-    if (auto* actor = scene->GetActor(state.actor)) {
-      state.CancelQueries(*actor);
-    }
+  for (auto& deformableSync : _deformableSyncs) {
+    deformableSync.Untrack(scene);
   }
 }
 
@@ -172,45 +149,11 @@ void PrefabSimSync::Produce(mochi::Scene* scene) {
   // their position/normal buffers are kept resident across steps and resized/overwritten in place
   // to avoid per-step reallocation; the vector is trimmed to the number of live soft actors so the
   // consumer sees exactly the valid updates.
-  data.deformableMeshUpdates.resize(_deformableQueryState.size());
+  data.deformableMeshUpdates.resize(_deformableSyncs.size());
   int updateCount = 0;
-  for (auto const& state : _deformableQueryState) {
-    auto* actor = scene->GetActor(state.actor);
-    if (!actor) {
-      continue;
-    }
-    DeformableMeshUpdate& update = data.deformableMeshUpdates[updateCount++];
-    update.name = state.name;
-    update.worldTransform = actor->GetRootTransform();
-    ReadDeformableSurfaceNodes(
-        *actor, state.surfaces.rendered, _editorToRenderer, update.positions, update.normals, e);
-    if (state.surfaces.collision != state.surfaces.rendered) {
-      ReadDeformableSurfaceNodes(
-          *actor,
-          state.surfaces.collision,
-          _editorToRenderer,
-          update.collisionPositions,
-          update.collisionNormals,
-          e);
-    } else {
-      update.collisionPositions.clear();
-      update.collisionNormals.clear();
-    }
-    if (state.isRod) {
-      // Its own error: a failure elsewhere this step must not drop the rod's pose.
-      mochi::ErrorLog rodError;
-      ReadRodPose(*actor, update.rodPose, rodError);
-      // A centerline has no node queries, so its slot's positions come from the pose. Only a rod
-      // without a visual mesh or contact skin draws its centerline in the render slot, and then
-      // also in the shape slot.
-      if (state.surfaces.rendered == DeformableSurface::Centerline) {
-        ConvertRodPoseNodes(update.rodPose, _editorToRenderer, update.positions);
-      } else if (state.surfaces.collision == DeformableSurface::Centerline) {
-        ConvertRodPoseNodes(update.rodPose, _editorToRenderer, update.collisionPositions);
-      }
-    } else {
-      update.rodPose.nodes.clear();
-      update.rodPose.frameAxes.clear();
+  for (auto const& deformableSync : _deformableSyncs) {
+    if (auto* actor = scene->GetActor(deformableSync.GetActorHandle())) {
+      deformableSync.Produce(*actor, _editorToRenderer, data.deformableMeshUpdates[updateCount++]);
     }
   }
   // Trim any trailing entries left over from soft actors that were missing this step (rare;
@@ -246,7 +189,7 @@ void PrefabSimSync::ApplyLatest(
 
 void PrefabSimSync::Reset() {
   _skinBoneLinkRemaps.clear();
-  _deformableQueryState.clear();
+  _deformableSyncs.clear();
   _simData.Consume();
   _actors.clear();
 }

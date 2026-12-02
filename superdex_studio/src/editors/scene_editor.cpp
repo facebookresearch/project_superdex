@@ -834,7 +834,9 @@ void SceneEditor::Initialize() {
   // Initialize Mochi scene and callbacks.
   _mochiScene.Initialize(_studio->GetMochiContext(), "SceneEditor");
   _mochiScene.SetSettings(_studio->GetAppSettings().physics);
-  _mochiScene.createPhysicsActors = [this](mochi::Scene* s) { CreatePhysicsActors(s); };
+  _mochiScene.createPhysicsActors = [this](mochi::Scene* s, mochi::Error& e) {
+    CreatePhysicsActors(s, e);
+  };
   _mochiScene.destroyPhysicsActors = [this](mochi::Scene* s) { DestroyPhysicsActors(s); };
   _mochiScene.registerPostStepCallback = [this](mochi::AsyncScene* a) {
     return RegisterPostStepCallback(a);
@@ -1303,7 +1305,8 @@ bool SceneEditor::CanSimulate() const {
   return !_stage.IsEmpty();
 }
 
-void SceneEditor::CreatePhysicsActors(mochi::Scene* scene) {
+void SceneEditor::CreatePhysicsActors(mochi::Scene* scene, mochi::Error& e) {
+  MOCHI_ERROR_RETURN(e);
   auto* mochiContext = _studio->GetMochiContext();
   auto* botsContext = _studio->GetRoboticsContext();
 
@@ -1312,7 +1315,6 @@ void SceneEditor::CreatePhysicsActors(mochi::Scene* scene) {
     return it != _physicsBotPrefabs.end() ? &it->second : nullptr;
   };
 
-  mochi::ErrorLog e;
   _scene = superdex::robotics::LoadBotScene(
       scene,
       _physicsScenePrefab,
@@ -1323,7 +1325,6 @@ void SceneEditor::CreatePhysicsActors(mochi::Scene* scene) {
       findBotPrefab,
       &_studio->GetBotLoader());
   if (!e.IsOK()) {
-    MOCHI_LOG_ERROR("Failed to load scene physics");
     _scene.reset();
     return;
   }
@@ -1341,6 +1342,7 @@ void SceneEditor::CreatePhysicsActors(mochi::Scene* scene) {
   // Physics actor order must match SceneStage: base actors, spawnables/task instances, then bots.
   _physicsActors.clear();
   _skinSyncs.clear();
+  _deformableSyncs.clear();
   _taskRuntimeSpawns.clear();
   _taskBots.clear();
   _taskPrefabActors.clear();
@@ -1350,32 +1352,30 @@ void SceneEditor::CreatePhysicsActors(mochi::Scene* scene) {
   }
 
   if (_taskPrefab.has_value()) {
-    // A spawn that fails here is still staged, and SceneStage drops every simulated transform when
-    // the actor counts disagree, so any failure disables physics as a whole.
     _taskRuntimeSpawns.resize(_taskSpawns.size());
     for (int i = 0; i < mochi::isize(_taskSpawns); ++i) {
       auto const& spawn = _taskSpawns[i];
-      mochi::ErrorLog spawnError;
+      MOCHI_DEFER(if (!e.IsOK()) {
+        MOCHI_LOG_ERROR(
+            "Task spawn: '%s' (prefab '%s').",
+            spawn.name.c_str(),
+            spawn.prefabPath.ToString().c_str());
+      });
       if (superdex::robotics::IsBotArchivePath(spawn.prefabPath.ToString()) ||
           superdex::robotics::IsBotPath(spawn.prefabPath.ToString())) {
         auto const* loadedPrefab = findBotPrefab(spawn.prefabPath.ToString());
         auto botPrefab = loadedPrefab != nullptr
             ? *loadedPrefab
-            : superdex::robotics::LoadBotPrefabFromFile(spawn.prefabPath.ToString(), spawnError);
-        if (!spawnError.IsOK()) {
-          MOCHI_LOG_ERROR("Failed to load task bot '%s'", spawn.name.c_str());
-          DestroyPhysicsActors(scene);
-          return;
-        }
+            : superdex::robotics::LoadBotPrefabFromFile(spawn.prefabPath.ToString(), e);
+        MOCHI_ERROR_RETURN(e);
         botPrefab.name = spawn.name;
         botPrefab.worldFromRoot = spawn.worldFromSpawn;
-        auto* bot = botsContext->CreateBot(scene, botPrefab, _studio->GetBotLoader(), spawnError);
+        auto* bot = botsContext->CreateBot(scene, botPrefab, _studio->GetBotLoader(), e);
         if (bot != nullptr) {
           _taskBots.push_back(bot);
         }
-        if (!spawnError.IsOK() || bot == nullptr || bot->GetArticulatedActor() == nullptr) {
-          MOCHI_LOG_ERROR("Failed to create task bot '%s'", spawn.name.c_str());
-          DestroyPhysicsActors(scene);
+        if (!e.IsOK() || bot == nullptr || bot->GetArticulatedActor() == nullptr) {
+          MOCHI_ERROR_SET(e, "Failed to create task bot.");
           return;
         }
         auto* primary = bot->GetArticulatedActor();
@@ -1397,16 +1397,15 @@ void SceneEditor::CreatePhysicsActors(mochi::Scene* scene) {
           spawn.prefabPath.GetParentPath().ToString(),
           scene,
           params,
-          spawnError);
+          e);
       for (auto* constraint : result.constraints) {
         _taskPrefabConstraints.push_back(constraint->GetHandle());
       }
       for (auto* actor : result.actors) {
         _taskPrefabActors.push_back(actor->GetHandle());
       }
-      if (!spawnError.IsOK() || result.actors.empty()) {
-        MOCHI_LOG_ERROR("Failed to create task object '%s'", spawn.name.c_str());
-        DestroyPhysicsActors(scene);
+      if (!e.IsOK() || result.actors.empty()) {
+        MOCHI_ERROR_SET(e, "Failed to create task object.");
         return;
       }
       for (auto* actor : result.actors) {
@@ -1429,8 +1428,9 @@ void SceneEditor::CreatePhysicsActors(mochi::Scene* scene) {
     }
   }
 
-  // Track the skins SceneStage staged. Rows follow the per-step transform list: an articulated
-  // actor's links, then its skin if one was staged; a rigid actor's root.
+  // Track the skins and the soft and rod actors SceneStage staged. Rows follow the per-step
+  // transform list: an articulated actor's links, then its skin if one was staged; a rigid, soft or
+  // rod actor's root.
   int row = 0;
   for (int i = 0; i < mochi::isize(_physicsActors); ++i) {
     auto* actor = scene->GetActor(_physicsActors[i]);
@@ -1439,13 +1439,30 @@ void SceneEditor::CreatePhysicsActors(mochi::Scene* scene) {
     }
     if (actor->GetType() == mochi::ActorType::Articulated) {
       row += mochi::isize(actor->GetNestedLinkActors(e));
-      if (row < mochi::isize(_stagedSkinRows) && _stagedSkinRows[row]) {
+      if (row < mochi::isize(_stagedRows) && IsSkinStagedName(_stagedRows[row].name)) {
         _skinSyncs.emplace_back().Track(*actor, std::move(skinBoneLinkRemaps[i]), row);
         ++row;
       }
     } else if (actor->GetType() == mochi::ActorType::Rigid) {
       ++row;
+    } else if (
+        actor->GetType() == mochi::ActorType::Soft || actor->GetType() == mochi::ActorType::Rod) {
+      // A sync that fails to register its queries leaves the staged meshes at rest, while the row
+      // still moves them with the actor's root.
+      if (row < mochi::isize(_stagedRows) &&
+          !_deformableSyncs.emplace_back().Track(
+              *actor, _stagedRows[row].surfaces, row, _stagedRows[row].name)) {
+        _deformableSyncs.pop_back();
+      }
+      ++row;
     }
+  }
+  if (row != mochi::isize(_stagedRows)) {
+    MOCHI_ERROR_SET(
+        e,
+        "Scene simulation cannot start: physics actor rows do not match staged actors. "
+        "Soft-skinned actors are not supported in the scene editor.");
+    return;
   }
 }
 
@@ -1454,6 +1471,10 @@ void SceneEditor::DestroyPhysicsActors(mochi::Scene* scene) {
     skinSync.Untrack(scene);
   }
   _skinSyncs.clear();
+  for (auto& deformableSync : _deformableSyncs) {
+    deformableSync.Untrack(scene);
+  }
+  _deformableSyncs.clear();
   // Destroy bots/controllers before the async scene destroys the scene. The BotScene is non-owning,
   // so the scene itself is left intact for MochiAsyncScene to destroy.
   for (auto* bot : _taskBots) {
@@ -1482,9 +1503,10 @@ mochi::CallbackHandle SceneEditor::RegisterPostStepCallback(mochi::AsyncScene* s
         data.actorNames.clear();
         data.taskTransforms.clear();
         auto const& converter = _studio->GetEditorToRendererSpaceConverter();
-        // Skin updates are filled in place to reuse their buffers, then trimmed below.
+        // Skin and deformable updates are filled in place to reuse their buffers, then trimmed
+        // below.
         int numSkinPoses = 0;
-        int numSkinSurfaces = 0;
+        int numDeformableMeshUpdates = 0;
         auto const nextUpdate = [](auto& updates, int& count) -> auto& {
           if (mochi::isize(updates) <= count) {
             updates.emplace_back();
@@ -1493,8 +1515,8 @@ mochi::CallbackHandle SceneEditor::RegisterPostStepCallback(mochi::AsyncScene* s
         };
         // Build the ordered transform list
         // actors expand to their nested link transforms (then their staged skin's row, at the
-        // actor's root), rigid actors push their root transform, and everything else (e.g. soft) is
-        // skipped.
+        // actor's root), rigid, soft and rod actors push their root transform, and everything else
+        // is skipped.
         for (auto const& handle : _physicsActors) {
           auto* actor = info.scene->GetActor(handle);
           if (!actor) {
@@ -1515,7 +1537,7 @@ mochi::CallbackHandle SceneEditor::RegisterPostStepCallback(mochi::AsyncScene* s
               data.actorTransforms.push_back(actor->GetRootTransform());
               data.actorNames.push_back(skinSync->GetName());
               DeformableMeshUpdate* const surface = skinSync->HasSurface()
-                  ? &nextUpdate(data.skinSurfaces, numSkinSurfaces)
+                  ? &nextUpdate(data.deformableMeshUpdates, numDeformableMeshUpdates)
                   : nullptr;
               skinSync->Produce(
                   *actor,
@@ -1524,13 +1546,23 @@ mochi::CallbackHandle SceneEditor::RegisterPostStepCallback(mochi::AsyncScene* s
                   nextUpdate(data.skinPoses, numSkinPoses),
                   surface);
             }
-          } else if (actor->GetType() == mochi::ActorType::Rigid) {
+          } else if (
+              actor->GetType() == mochi::ActorType::Rigid ||
+              actor->GetType() == mochi::ActorType::Soft ||
+              actor->GetType() == mochi::ActorType::Rod) {
             data.actorTransforms.push_back(actor->GetRootTransform());
-            char const* const rigidName = actor->GetName();
-            data.actorNames.emplace_back(rigidName ? rigidName : "");
+            char const* const name = actor->GetName();
+            data.actorNames.emplace_back(name ? name : "");
           }
         }
-        // Empty when CreatePhysicsActors failed, even with a task loaded.
+        for (auto const& deformableSync : _deformableSyncs) {
+          if (auto* actor = info.scene->GetActor(deformableSync.GetActorHandle())) {
+            deformableSync.Produce(
+                *actor,
+                converter,
+                nextUpdate(data.deformableMeshUpdates, numDeformableMeshUpdates));
+          }
+        }
         data.taskTransforms.reserve(_taskRuntimeSpawns.size());
         for (int i = 0; i < mochi::isize(_taskRuntimeSpawns); ++i) {
           auto const& runtime = _taskRuntimeSpawns[i];
@@ -1542,7 +1574,7 @@ mochi::CallbackHandle SceneEditor::RegisterPostStepCallback(mochi::AsyncScene* s
                       : _taskSpawns[i].worldFromSpawn);
         }
         data.skinPoses.resize(numSkinPoses);
-        data.skinSurfaces.resize(numSkinSurfaces);
+        data.deformableMeshUpdates.resize(numDeformableMeshUpdates);
         _simData.Produce();
       });
 }
@@ -1565,9 +1597,9 @@ std::string const& SceneEditor::GetReferenceProblem(std::string_view path) {
 void SceneEditor::OnStartPhysics() {
   // Staged from the same prefab, so the staged and physics actors stay in step.
   _physicsScenePrefab = WithActiveSlotBots(_sceneAsset->GetPrefab(), _activeSlotBots);
-  _stagedSkinRows.clear();
+  _stagedRows.clear();
   for (auto const& staged : _stage.GetActors()) {
-    _stagedSkinRows.push_back(IsSkinStagedName(staged.name));
+    _stagedRows.push_back({.name = staged.name, .surfaces = staged.deformableSurfaces});
   }
   auto& paramsCache = _sceneAsset->GetControllerParams();
   for (auto& bot : _physicsScenePrefab.bots) {
@@ -1613,7 +1645,7 @@ void SceneEditor::SyncFromPhysics() {
     auto const& data = _simData.GetConsumerData();
     auto const& converter = _studio->GetEditorToRendererSpaceConverter();
     _stage.ApplyWorldTransforms(mochi::MakeConstSpan(data.actorTransforms), converter);
-    _stage.ApplyDeformableMeshUpdates(mochi::MakeConstSpan(data.skinSurfaces), converter);
+    _stage.ApplyDeformableMeshUpdates(mochi::MakeConstSpan(data.deformableMeshUpdates), converter);
     _stage.ApplySkinnedPose(mochi::MakeConstSpan(data.skinPoses), converter);
   }
 }

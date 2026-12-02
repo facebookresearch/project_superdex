@@ -19,6 +19,7 @@
 #include "assets/mochi_model_asset.h"
 #include "rendering/rod_visualization.h"
 #include "rendering/scene_stage.h"
+#include "simulation/deformable_actor_sim_sync.h"
 
 #include <mochi_core/geometry/model_utils.h>
 #include <mochi_core/mochi_init.h>
@@ -32,6 +33,8 @@
 
 #include <gtest/gtest.h>
 #include <imgui.h>
+
+#include <vector>
 
 using namespace superdex::studio;
 using namespace mochi;
@@ -166,6 +169,62 @@ TEST(RodStagingTest, NestedScaleReuseColliderChangesAndPoseReset) {
   EXPECT_TRUE(stage.StagePrefab(prefab, directory.Path().string(), kCollider));
   ASSERT_EQ(stage.GetActors().size(), 1);
   EXPECT_FALSE(stage.StagePrefab(prefab, directory.Path().string(), kCollider));
+}
+
+TEST(RodStagingTest, SimulatedRodsFollowTheirStagedIndicesWhateverTheirNames) {
+  Initialize();
+  MOCHI_DEFER(ShutDown());
+  auto directory = CreateTempDirectory("studio_rod_sim_sync", ErrorAssert{});
+  ModelData model;
+  auto& mesh = model.mesh.emplace();
+  mesh.nodesPerElement = 2;
+  mesh.coordinates = {0_r, 0_r, 0_r, 0.1_r, 0_r, 0_r, 0.18_r, 0.06_r, 0_r};
+  auto const path = (directory.Path() / "rod.mochi.json").string();
+  model::SaveToFile(model, path, FileFormat::JSON, ErrorAssert{});
+  prefab::ScenePrefab prefab;
+  for (char const* name : {"rod", ""}) {
+    auto& rod = prefab.actors.rod.push_back();
+    rod.name = name;
+    rod.shapeFile = path;
+  }
+
+  StagingStudio studio;
+  SceneStage stage(&studio, "rod_sim_sync_test");
+  stage.BindRenderScene(studio.RenderScene());
+  stage.StagePrefab(prefab, directory.Path().string(), StageType::MochiModelOnly);
+  ASSERT_EQ(stage.GetActors().size(), 2);
+  auto* context = studio.GetMochiContext();
+  auto* scene = context->CreateScene("rod_sim_sync_native");
+  MOCHI_DEFER(context->DestroyScene(scene));
+  prefab::LoadShapes(prefab, directory.Path().string(), context, ErrorAssert{});
+  // Simulated under a prefab name the stage was not built with, so no simulated actor shares its
+  // staged actor's name.
+  prefab::PrefabParams params;
+  params.name = "scene";
+  auto const actors = prefab::AddToScene(prefab, scene, params, ErrorAssert{});
+  ASSERT_EQ(actors.actors.size(), 2);
+
+  auto const& converter = studio.GetEditorToRendererSpaceConverter();
+  std::vector<DeformableMeshUpdate> updates(2);
+  for (int i = 0; i < 2; ++i) {
+    auto& actor = *actors.actors[i];
+    auto const& staged = stage.GetActors()[i];
+    EXPECT_NE(staged.name, actor.GetName());
+    std::vector<real> displacements(staged.rod->restPose.nodes.size());
+    std::vector<real> frameAxes(staged.rod->restPose.frameAxes.size());
+    actor.GetRodPose(MakeSpan(displacements), MakeSpan(frameAxes), ErrorAssert{});
+    displacements[1] += real(i + 1);
+    actor.SetRodPose(MakeConstSpan(displacements), MakeConstSpan(frameAxes), ErrorAssert{});
+    DeformableActorSimSync sync;
+    ASSERT_TRUE(sync.Track(actor, staged.deformableSurfaces, i, staged.name));
+    sync.Produce(actor, converter, updates[i]);
+    sync.Untrack(scene);
+  }
+  stage.ApplyDeformableMeshUpdates(MakeConstSpan(updates), converter);
+  for (int i = 0; i < 2; ++i) {
+    auto const& rod = *stage.GetActors()[i].rod;
+    EXPECT_NEAR(rod.pose.nodes[1] - rod.restPose.nodes[1], real(i + 1), 1e-5_r);
+  }
 }
 
 } // namespace

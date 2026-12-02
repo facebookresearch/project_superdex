@@ -123,7 +123,8 @@ struct AssetSceneOverrides {
 
 class MochiAsyncScene {
  public:
-  std::function<void(mochi::Scene* scene)> createPhysicsActors;
+  // A setup error aborts startup and still invokes destroyPhysicsActors for partial actors.
+  std::function<void(mochi::Scene* scene, mochi::Error& error)> createPhysicsActors;
   std::function<void(mochi::Scene* scene)> destroyPhysicsActors;
   std::function<mochi::CallbackHandle(mochi::AsyncScene* asyncScene)> registerPreStepCallback;
   std::function<mochi::CallbackHandle(mochi::AsyncScene* asyncScene)> registerPostStepCallback;

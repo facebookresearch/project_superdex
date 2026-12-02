@@ -341,6 +341,7 @@ void MochiAsyncScene::CreateScene(std::string_view name, bool startPaused) {
     onStartPhysics();
   }
   _asyncScene->QueueCommand([this,
+                             &error,
                              addGroundPlane =
                                  _settings.studio.groundPlaneMode != GroundPlaneMode::Off,
                              groundHeight = GetGroundPlaneHeight(),
@@ -359,7 +360,7 @@ void MochiAsyncScene::CreateScene(std::string_view name, bool startPaused) {
       }
     }
     if (createPhysicsActors) {
-      createPhysicsActors(physicsScene);
+      createPhysicsActors(physicsScene, error);
     }
   });
 
@@ -378,6 +379,10 @@ void MochiAsyncScene::CreateScene(std::string_view name, bool startPaused) {
     }
   });
   _asyncScene->WaitForQueuedCommands();
+  if (!error.IsOK()) {
+    DestroyMochiScene();
+    return;
+  }
 
   if (registerPreStepCallback) {
     _preStepCb = registerPreStepCallback(_asyncScene);

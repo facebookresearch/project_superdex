@@ -350,7 +350,9 @@ void BotEditor::Initialize() {
   // Initialize Mochi scene and callbacks
   _mochiScene.Initialize(_studio->GetMochiContext(), "BotEditor");
   _mochiScene.SetSettings(_studio->GetAppSettings().physics);
-  _mochiScene.createPhysicsActors = [this](mochi::Scene* s) { CreatePhysicsActors(s); };
+  _mochiScene.createPhysicsActors = [this](mochi::Scene* s, mochi::Error&) {
+    CreatePhysicsActors(s);
+  };
   _mochiScene.destroyPhysicsActors = [this](mochi::Scene* s) { DestroyPhysicsActors(s); };
   _mochiScene.registerPreStepCallback = [this](mochi::AsyncScene* a) {
     return RegisterPreStepCallback(a);
