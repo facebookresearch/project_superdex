@@ -744,6 +744,8 @@ UMochiActorObject* UMochiActorObject::Create_Internal(
   }
   FString ActorName;
   EMochiRenderMeshSource RenderMeshSource = EMochiRenderMeshSource::Surface;
+  bool bOwnsUserData = false;
+  TArray<mochi::QueryHandle> QueryHandles;
   // Reference captures rely on the wait below before this scope ends. It completes queued work
   // only off the async simulation thread; synchronous scenes run this callback inline.
   Scene->QueueOrExecuteCommand([&](mochi::Scene* PhysicsScene) {
@@ -766,6 +768,12 @@ UMochiActorObject* UMochiActorObject::Create_Internal(
           bQueryNodeNormals = false;
         }
       }
+      const auto RegisterQuery = [&](mochi::QueryType Type) {
+        const mochi::QueryHandle Query = Actor->RegisterQuery(Type, E);
+        if (E.IsOK()) {
+          QueryHandles.Add(Query);
+        }
+      };
 
       // register queries
       mochi::QueryType PositionsQuery = mochi::QueryType::SurfaceNodePositions;
@@ -783,23 +791,23 @@ UMochiActorObject* UMochiActorObject::Create_Internal(
           break;
       }
       if (bQuerySurfaceNodePositions) {
-        Actor->RegisterQuery(PositionsQuery, E);
+        RegisterQuery(PositionsQuery);
         MOCHI_ERROR_RETURN(E);
       }
       if (bQueryVolumeNodePositions) {
-        Actor->RegisterQuery(mochi::QueryType::NodePositions, E);
+        RegisterQuery(mochi::QueryType::NodePositions);
         MOCHI_ERROR_RETURN(E);
       }
       if (bQueryNodeNormals) {
-        Actor->RegisterQuery(NormalsQuery, E);
+        RegisterQuery(NormalsQuery);
         MOCHI_ERROR_RETURN(E);
       }
       if (bQueryContactPoints) {
-        Actor->RegisterQuery(mochi::QueryType::ContactPoints, E);
+        RegisterQuery(mochi::QueryType::ContactPoints);
         MOCHI_ERROR_RETURN(E);
       }
       if (bQueryElasticEnergy) {
-        Actor->RegisterQuery(mochi::QueryType::ElasticEnergy, E);
+        RegisterQuery(mochi::QueryType::ElasticEnergy);
         MOCHI_ERROR_RETURN(E);
       }
       // Set the user data to the owning component Outer so that can trace contacts.
@@ -807,6 +815,7 @@ UMochiActorObject* UMochiActorObject::Create_Internal(
       // been set, so we null check it first.
       if (Actor->GetUserData() == nullptr) {
         Actor->SetUserData(Outer);
+        bOwnsUserData = true;
       } else if (bQueryContactPoints) {
         const UObject* Obj = reinterpret_cast<UObject*>(Actor->GetUserData());
         const FString ObjName = Obj ? *Obj->GetName() : TEXT("[Unknown]");
@@ -833,6 +842,8 @@ UMochiActorObject* UMochiActorObject::Create_Internal(
   MochiActorObj->bQueryElasticEnergy = bQueryElasticEnergy;
   MochiActorObj->bQueryContactPoints = bQueryContactPoints;
   MochiActorObj->RenderMeshSource = RenderMeshSource;
+  MochiActorObj->bOwnsActorUserData = bOwnsUserData;
+  MochiActorObj->QueryHandles = MoveTemp(QueryHandles);
 
   // register post step callbacks to extract queried data
   MochiActorObj->ExtractQueryDataCallbackHandle = Scene->RegisterPostStepCallback(
@@ -1132,6 +1143,18 @@ void UMochiActorObject::DestroyMochiResources() {
       Scene->CancelCallback(ExtractQueryDataCallbackHandle);
       if (bDestroyMochiActorOnObjectDestruction) {
         Scene->DestroyActor(MochiActorHandle);
+        return;
+      }
+      mochi::Actor* Actor = Scene->GetActor(MochiActorHandle);
+      if (!Actor) {
+        return;
+      }
+      // Cancelling a query the actor does not hold has no effect, so a recycled handle is safe.
+      for (const mochi::QueryHandle Query : QueryHandles) {
+        Actor->CancelQuery(Query);
+      }
+      if (bOwnsActorUserData && Actor->GetUserData() == GetOuter()) {
+        Actor->SetUserData(nullptr);
       }
     });
     MochiSceneObject->WaitForQueuedCommands();
@@ -1139,6 +1162,8 @@ void UMochiActorObject::DestroyMochiResources() {
   }
   ExtractQueryDataCallbackHandle = {};
   MochiActorHandle = {};
+  QueryHandles.Reset();
+  bOwnsActorUserData = false;
 }
 
 void UMochiActorObject::BeginDestroy() {

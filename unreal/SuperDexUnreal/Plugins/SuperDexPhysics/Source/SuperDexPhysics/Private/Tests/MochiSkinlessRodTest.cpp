@@ -183,6 +183,16 @@ bool FMochiSkinlessRodTest::RunTest(const FString& Parameters) {
           TestTrue(TEXT("Contact query remains available"), ContactError.IsOK());
         });
       }
+
+      if (bBorrowed) {
+        ActorObject->DestroyMochiResources();
+        SceneObject->QueueOrExecuteActorCommand(Handle, [&](mochi::Actor* Actor) {
+          TestNull(TEXT("Borrowed teardown clears its user data"), Actor->GetUserData());
+          mochi::Error ContactError;
+          static_cast<void>(Actor->GetContactPointsWorld(ContactError));
+          TestFalse(TEXT("Borrowed teardown cancels its queries"), ContactError.IsOK());
+        });
+      }
     }
   }
   return true;

@@ -537,7 +537,7 @@ class SUPERDEXPHYSICS_API UMochiActorObject : public UObject {
    * set this to false is if the actor lifetime needs to be managed by a higher
    * level object, component, or system (a.g. articulated actors). Note that
    * registered queries owned by this MochiActorObject WILL be canceled regardless
-   * of what this is set to.
+   * of what this is set to, and the actor's user data is cleared if this object set it.
    */
   bool bDestroyMochiActorOnObjectDestruction = true;
 
@@ -553,6 +553,11 @@ class SUPERDEXPHYSICS_API UMochiActorObject : public UObject {
 
   /** The mesh whose node positions and normals are queried, chosen once at creation. */
   EMochiRenderMeshSource RenderMeshSource{};
+
+  /** Whether Create_Internal set the actor's user data to the outer. */
+  bool bOwnsActorUserData = false;
+
+  TArray<mochi::QueryHandle> QueryHandles;
   mochi::CallbackHandle ExtractQueryDataCallbackHandle = {};
 
   /** Cached copy of material parameters to avoid having to query the Mochi actor */
