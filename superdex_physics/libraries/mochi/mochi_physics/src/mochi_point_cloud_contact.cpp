@@ -31,13 +31,19 @@ void ValidatePointCloudColliderParams(
     PointCloudColliderParams const& params,
     ContactParams const& contactParams,
     Error& error) {
-  MOCHI_ERROR_IF_NOT(params.radius > 0_r, error, "Point-cloud collider radius must be positive.");
   MOCHI_ERROR_IF_NOT(
-      !params.selfContact || params.selfContactExclusionRatio > 1_r,
+      IsFinite(params.radius) && params.radius > 0_r,
       error,
-      "Point-cloud self-contact exclusion ratio must be > 1.");
+      "Point-cloud collider radius must be finite and positive.");
   MOCHI_ERROR_IF_NOT(
-      params.spatialHashLoadFactor > 0_r, error, "Hash table load factor must be positive.");
+      !params.selfContact ||
+          (IsFinite(params.selfContactExclusionRatio) && params.selfContactExclusionRatio > 1_r),
+      error,
+      "Point-cloud self-contact exclusion ratio must be finite and > 1.");
+  MOCHI_ERROR_IF_NOT(
+      IsFinite(params.spatialHashLoadFactor) && params.spatialHashLoadFactor > 0_r,
+      error,
+      "Point-cloud spatial hash load factor must be finite and positive.");
   real const contactRange =
       params.radius + contactParams.GetPenaltyThresholdDist(/*addPadding*/ true);
   MOCHI_ERROR_IF_NOT(

@@ -6349,12 +6349,14 @@ class PointCloudColliderParams:
     formulation.
 
     Note:
-        Must be > 1 when
+        Must be finite and > 1 when
         :attr:`~superdex.physics.PointCloudColliderParams.self_contact` is enabled.
     """
     spatial_hash_load_factor: float
-    """Load factor for the spatial hash table used in collision detection. Must be
-    positive, and should be << 1.
+    """Load factor for the spatial hash table used in collision detection.
+
+    Note:
+        Must be finite and positive, and should be << 1.
     """
     self_contact: bool
     """Whether to enable self-contact for this actor.

@@ -588,11 +588,12 @@ struct PointCloudColliderParams [equality(default)] {
   // self-contact force computation for that node, where "additional padding" refers to any extra
   // padding associated with the contact penalty formulation.
   //
-  // @note Must be > 1 when @ref selfContact is enabled.
+  // @note Must be finite and > 1 when @ref selfContact is enabled.
   real selfContactExclusionRatio = 1.5;
 
-  // @brief Load factor for the spatial hash table used in collision detection. Must be positive,
-  // and should be << 1.
+  // @brief Load factor for the spatial hash table used in collision detection.
+  //
+  // @note Must be finite and positive, and should be << 1.
   real spatialHashLoadFactor = 0.0625;
 
   // @brief Whether to enable self-contact for this actor.
