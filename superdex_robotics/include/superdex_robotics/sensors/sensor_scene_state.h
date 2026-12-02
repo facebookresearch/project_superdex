@@ -55,10 +55,10 @@ struct SensorSceneStateParams {
  *
  * Triggers fall at phase + k period of graph time, which starts at zero at the graph's reset.
  * The graph step that reaches a trigger (the first whose time is at or after it, within the
- * sensors' rounding tolerance) samples the scene, and stamps the sample's capture and publication
- * times with the trigger's time (at most the step's); its steps are that graph step's. The first
- * step after a reset publishes the scene as it is. A trigger period shorter than the graph step
- * publishes the latest trigger of each step.
+ * sensors' rounding tolerance) samples the scene. The capture time is the trigger's (at most
+ * the graph step's time), and the publication time is the graph step's time. Both step fields
+ * identify that graph step. The first step after a reset publishes the scene as it is. A trigger
+ * period shorter than the graph step publishes the latest trigger of each step.
  *
  * The output is a PoseList `[actors, 7]`: each actor's GetRootTransform(), position then
  * quaternion (x, y, z, w). The actors resolve when the graph initializes: rebuild the graph after

@@ -171,8 +171,8 @@ bool SensorSceneState::Publish(StepTime const& now, double triggerTime, Error& e
       row[3 + i] = static_cast<float>(q[i]);
     }
   }
-  return PublishSample(
-      {.t = triggerTime, .dt = now.dt, .step = now.step}, MakeConstSpan(_values), error);
+  SensorSample const captureIdentity{.captureStep = now.step, .captureTime = triggerTime};
+  return PublishSample(now, MakeConstSpan(_values), error, &captureIdentity);
 }
 
 SensorStepResult SensorSceneState::Step(StepTime const& now, Error& error) {

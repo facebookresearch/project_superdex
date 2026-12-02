@@ -176,8 +176,8 @@ TEST_F(SensorSceneStateTest, RejectsInvalidParams) {
   }
 }
 
-/* Steps a graph at `rate` Hz through step `last` and returns the steps at which `state`
- * published, checking each sample's times against `triggers` (by step). */
+/* Steps a graph at `rate` Hz through step `last` and returns each publication step and its
+ * nominal trigger time. */
 struct Trigger {
   int64_t step = 0;
   double seconds = 0.0;
@@ -188,14 +188,13 @@ std::vector<Trigger> Published(SensorGraph& graph, SensorSceneState& state, int 
   double const dt = 1.0 / rate;
   for (int64_t step = 0; step <= last; ++step) {
     int64_t const before = state.Latest().publishedStep;
-    graph.Step(
-        {.t = static_cast<double>(step) * dt, .dt = step == 0 ? 0.0 : dt, .step = step},
-        ExpectOK{});
+    double const t = static_cast<double>(step) * dt;
+    graph.Step({.t = t, .dt = step == 0 ? 0.0 : dt, .step = step}, ExpectOK{});
     SensorSample const sample = state.Latest();
     if (sample.publishedStep != before) {
       EXPECT_EQ(sample.publishedStep, step);
       EXPECT_EQ(sample.captureStep, step);
-      EXPECT_EQ(sample.publishedTime, sample.captureTime);
+      EXPECT_DOUBLE_EQ(sample.publishedTime, t);
       published.push_back({step, sample.captureTime});
     }
   }

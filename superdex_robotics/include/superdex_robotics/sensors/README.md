@@ -475,10 +475,10 @@ actor or inputs.
   Empty captures every rigid actor and articulation link of the scene.
 - Triggers fall at `phaseMs + k periodMs` of graph time, which starts at zero at the graph's
   reset. The first graph step at or after a trigger (within the rounding tolerance above) samples
-  the scene. The sample's capture and publication
-  times are the trigger's, so a delay downstream counts from the trigger; its steps are the graph
-  step's. With 200 Hz physics and a 33.2 ms period, triggers land between physics
-  steps and each samples the step after it.
+  the scene. The sample's `captureTime` keeps the nominal trigger time, capped at the step's time
+  to allow for rounding. Its `publishedTime` is the graph step's time, and both step fields
+  identify that step. With 200 Hz physics and a 33.2 ms period, an off-step trigger is sampled
+  and published on the following physics step.
 - `periodMs` 0 captures at every graph step. The first step after a reset always publishes the
   scene as it is.
 - `randomPhase` draws each episode's phase uniformly in `[0, periodMs)` from `random.episodeSeed`
@@ -523,11 +523,11 @@ with no input cannot be an output; outside a graph it publishes nothing, and ren
 scene as it is, from `GetWorldTransform()`.
 
 A capture clock is the chain `SensorSceneState` -> `SensorDelayLine` -> cameras. The scene state
-triggers at the camera's frame period and phase; the delay line holds each capture for the
-camera's latency, measured from the trigger, and publishes its first sample after a reset at once,
-so a camera shows the scene at the reset until the first delayed capture is due. At a decision, each camera's latest sample is then
-the newest capture at least `delayMs` old. Cameras that share a trigger and latency share one
-chain. For example, a scene camera on a 33.2 ms clock with a 67.3 ms latency:
+triggers at the camera's frame period and phase. The delay line measures the camera's latency from
+when the scene state publishes, not from the nominal trigger, and delivers the capture on the first
+graph step at or after it is due. The first sample after a reset passes through immediately, so the
+camera shows the reset scene until the first delayed capture arrives. Cameras that share a trigger
+and latency share one chain. For example, a scene camera on a 33.2 ms clock with a 67.3 ms latency:
 
 ```cpp
 SensorSceneState state(

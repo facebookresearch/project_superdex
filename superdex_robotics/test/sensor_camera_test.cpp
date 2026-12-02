@@ -27,6 +27,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <numbers>
 #include <random>
@@ -259,9 +260,9 @@ TEST_F(SensorCameraOnALinkTest, ABotCameraNeedsItsLinkInItsInput) {
 }
 
 /* A wrist camera behind a capture clock: a trigger every 33.2 ms and a 41.9 ms latency at 200 Hz
- * physics, while the elbow turns. At each 50 ms decision the camera shows the newest capture at
- * least 41.9 ms old (the scene at the reset before any), and its pose is the one it had at that
- * capture. */
+ * physics, while the elbow turns. At each 50 ms decision the camera shows the newest capture
+ * published by the scene state at least 41.9 ms ago (the reset scene before any), and its pose is
+ * the one it had at that capture. */
 TEST_F(SensorCameraOnALinkTest, ShowsTheNewestCaptureItsClockDelivered) {
   Actor* const arm = CreateArm();
   Span<ActorHandle const> const links = arm->GetNestedLinkActors(ExpectOK{});
@@ -290,9 +291,10 @@ TEST_F(SensorCameraOnALinkTest, ShowsTheNewestCaptureItsClockDelivered) {
     if (step % 10 != 0) {
       continue;
     }
-    // Times in tenths of a millisecond: trigger k at 332 k, due at 332 k + 419; step s at 50 s.
+    // In tenths of a millisecond, trigger k is at 332 k and each step is 50. The 419 delay
+    // takes 9 steps after the source publishes, not 9 steps after the nominal trigger.
     int64_t trigger = -1;
-    while (332 * (trigger + 1) + 419 <= 50 * step) {
+    while ((332 * (trigger + 1) + 49) / 50 + 9 <= step) {
       ++trigger;
     }
     int64_t const captureStep = trigger < 0 ? 0 : (332 * trigger + 49) / 50;
@@ -318,29 +320,33 @@ TEST_F(SensorCameraOnALinkTest, ShowsTheNewestCaptureItsClockDelivered) {
 /* Decision period [s] of the capture clock tests. */
 double constexpr kDecisionSeconds = 0.05;
 
-/* The reference capture clock (CaptureClockGroup.capture_time_for_observation, and the physics
- * boundary its events render at), in control steps: the physics step whose scene observation k
- * shows, or 0 for the frame of the reset. With `allowance`, a trigger within the scene state's
- * rounding allowance (1 ns + 1e-7 of the capture's time) after a physics step renders at it. */
-int64_t ReferenceCaptureStep(
+/* The capture shown at decision k must have been published by the scene state early enough to
+ * wait out the delay. Find the last eligible physics step, then the last trigger reached by it.
+ * With `allowance`, include the scene state's rounding tolerance. */
+int64_t ExpectedCaptureStep(
     int k,
     double delaySteps,
     double periodSteps,
     double phaseSteps,
     int substeps,
     bool allowance) {
-  double const cycle = std::floor((k - delaySteps - phaseSteps) / periodSteps);
-  double const capture = phaseSteps + cycle * periodSteps;
-  double const slack =
-      allowance ? (1e-9 + 1e-7 * capture * kDecisionSeconds) / kDecisionSeconds : 0.0;
-  return capture <= 0.0 ? 0 : static_cast<int64_t>(std::ceil((capture - slack) * substeps));
+  int64_t const lastEligibleStep =
+      k * substeps - static_cast<int64_t>(std::ceil(delaySteps * substeps));
+  if (lastEligibleStep <= 0) {
+    return 0;
+  }
+  double const cutoff = static_cast<double>(lastEligibleStep) / substeps;
+  double const roundoff = allowance ? 1e-9 / kDecisionSeconds : 0.0;
+  double const scale = allowance ? 1.0 + 1e-7 : 1.0;
+  double const cycle = std::floor((cutoff * scale + roundoff - phaseSteps) / periodSteps);
+  double const trigger = phaseSteps + cycle * periodSteps;
+  return trigger <= 0.0 ? 0
+                        : static_cast<int64_t>(std::ceil((trigger - roundoff) * substeps / scale));
 }
 
-/* The chain shows, at every decision, the physics step the reference capture clock renders: v112's
- * clocks (33.2 ms period, 67.3 and 41.9 ms latencies) at 20 Hz decisions and 200 or 240 Hz physics,
- * for random trigger phases; except that a trigger within the scene state's rounding allowance
- * after a physics step renders at that step, one step earlier than the reference. */
-TEST_F(SensorCameraOnALinkTest, MatchesTheReferenceCaptureClock) {
+/* Check publication-relative latency at 20 Hz decisions and 200 or 240 Hz physics with v112's
+ * 33.2 ms period, 67.3 and 41.9 ms latencies, and random trigger phases. */
+TEST_F(SensorCameraOnALinkTest, MatchesThePublicationRelativeCaptureClock) {
   Actor* const arm = CreateArm();
   Span<ActorHandle const> const links = arm->GetNestedLinkActors(ExpectOK{});
   std::mt19937 random(20261119);
@@ -373,9 +379,9 @@ TEST_F(SensorCameraOnALinkTest, MatchesTheReferenceCaptureClock) {
           }
           int const k = static_cast<int>(step / substeps);
           int64_t const exact =
-              ReferenceCaptureStep(k, delayMs / 50.0, 33.2 / 50.0, phaseMs / 50.0, substeps, false);
+              ExpectedCaptureStep(k, delayMs / 50.0, 33.2 / 50.0, phaseMs / 50.0, substeps, false);
           int64_t const expected =
-              ReferenceCaptureStep(k, delayMs / 50.0, 33.2 / 50.0, phaseMs / 50.0, substeps, true);
+              ExpectedCaptureStep(k, delayMs / 50.0, 33.2 / 50.0, phaseMs / 50.0, substeps, true);
           early += expected != exact ? 1 : 0;
           if (camera.Latest().captureStep != expected) {
             mismatches.push_back(
