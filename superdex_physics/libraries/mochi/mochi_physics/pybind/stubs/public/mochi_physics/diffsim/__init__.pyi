@@ -122,6 +122,23 @@ def make_scene_differentiable(scene: mochi_physics.Scene) -> None:
         :class:`~superdex.physics.Error`: If an error occurs.
     """
 
+def make_scene_not_differentiable(scene: mochi_physics.Scene) -> None:
+    """Turn off the differentiability of a scene.
+
+    Forward simulation is unchanged, while
+    :func:`~superdex.physics.diffsim.back_propagate` and the gradient functions
+    return an error. :func:`~superdex.physics.diffsim.make_scene_differentiable`
+    turns it back on and calls
+    :func:`~superdex.physics.diffsim.reset_back_propagation`. Does nothing if the
+    scene is not differentiable.
+
+    Args:
+        scene (Scene): The scene to turn off differentiability for.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
 def get_back_propagation_solver_params(
     scene: mochi_physics.Scene,
 ) -> BackPropagationSolverParams:

@@ -40,6 +40,9 @@ namespace mochi {
 // Tag to denote a differentiable scene.
 struct TagDifferentiableScene {};
 
+// Tag set while differentiability is turned on (see MakeSceneNotDifferentiable).
+struct TagDifferentiabilityEnabled {};
+
 // Tag set by PrepareBackPropagate and cleared by BackPropagate.
 struct TagBackPropagationPrepared {};
 

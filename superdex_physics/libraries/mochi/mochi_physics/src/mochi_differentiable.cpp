@@ -846,6 +846,7 @@ void mochi::PrepareContactForceAdjoints(
 namespace mochi::differentiable {
 void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<TagDifferentiableScene>(reg);
+  ecs::RegisterComponent<TagDifferentiabilityEnabled>(reg);
   ecs::RegisterComponent<TagBackPropagationPrepared>(reg);
   ecs::RegisterComponent<CStatePair>(reg);
   ecs::RegisterComponent<TagConstraintWithDifferentiableInput>(reg);

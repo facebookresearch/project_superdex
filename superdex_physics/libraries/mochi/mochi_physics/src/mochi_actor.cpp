@@ -2975,6 +2975,9 @@ bool experimental::IsNewtonEulerInertiaEnabled(Actor const* actor, Error& error)
   MOCHI_ERROR_IF(                                                                             \
       !reg.try_ctx<TagDifferentiableScene>(), error, "The scene is not differentiable");      \
   MOCHI_ERROR_RETURN(error);                                                                  \
+  MOCHI_ERROR_IF(                                                                             \
+      !reg.try_ctx<TagDifferentiabilityEnabled>(), error, "Differentiability is turned off"); \
+  MOCHI_ERROR_RETURN(error);                                                                  \
   [[maybe_unused]] auto CONST_QUALIFIER e = actorImpl->e;
 
 #define MOCHI_GET_DT_CURRENT(outDt, reg, error)                                          \

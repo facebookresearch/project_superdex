@@ -89,6 +89,15 @@ struct diffsim::BackPropagationSceneStats [no_reflection] {
 // @param[in] scene The scene to make differentiable.
 fn diffsim::MakeSceneDifferentiable(Scene* scene) -> void [mochi_error];
 
+// @brief Turn off the differentiability of a scene.
+//
+// @details Forward simulation is unchanged, while @ref BackPropagate and the gradient functions
+// return an error. @ref MakeSceneDifferentiable turns it back on and calls
+// @ref ResetBackPropagation. Does nothing if the scene is not differentiable.
+//
+// @param[in] scene The scene to turn off differentiability for.
+fn diffsim::MakeSceneNotDifferentiable(Scene* scene) -> void [mochi_error];
+
 // @brief Get solver parameters.
 //
 // @param[in] scene The differentiable scene.

@@ -132,6 +132,17 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     , "Make a scene differentiable.\n\nFor accuracy reasons, differentiability is only recommended in double precision.\nDifferentiability is only supported for rigid and articulated actors without\nboundary conditions, with finite time steps, and requires\n:attr:`~superdex.physics.SolverParams.integration_method` to be\n:class:`BACKWARD_EULER <superdex.physics.IntegrationMethod>`. It adds internal\ndata to support the invocation of the function\n:func:`~superdex.physics.diffsim.back_propagate`. It also calls\n:func:`~superdex.physics.experimental.apply_improved_convergence_settings`, and\nit logs warnings when overriding non-default scene or actor settings selected by\nthe user. Consider changing those settings to retain the same simulation\nbehavior if the scene is used elsewhere. For more accurate gradients, use\n:attr:`~superdex.physics.ContactParams.friction_with_collider_normal` true (the\ndefault); :func:`~superdex.physics.diffsim.back_propagate` warns otherwise.\n\nArgs:\n    scene (Scene): The scene to make differentiable.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
+  m_diffsim.def("make_scene_not_differentiable", [](mochi::Scene* scene) {
+    mochi::Error error;
+    mochi::diffsim::MakeSceneNotDifferentiable(scene, error);
+    if (!error.IsOK()) {
+      throw MochiErrorException(error);
+    }
+  }
+    , nb::arg("scene").none()
+    , "Turn off the differentiability of a scene.\n\nForward simulation is unchanged, while\n:func:`~superdex.physics.diffsim.back_propagate` and the gradient functions\nreturn an error. :func:`~superdex.physics.diffsim.make_scene_differentiable`\nturns it back on and calls\n:func:`~superdex.physics.diffsim.reset_back_propagation`. Does nothing if the\nscene is not differentiable.\n\nArgs:\n    scene (Scene): The scene to turn off differentiability for.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+  );
+
   m_diffsim.def("get_back_propagation_solver_params", [](mochi::Scene const* scene) {
     mochi::Error error;
     auto result = mochi::diffsim::GetBackPropagationSolverParams(scene, error);

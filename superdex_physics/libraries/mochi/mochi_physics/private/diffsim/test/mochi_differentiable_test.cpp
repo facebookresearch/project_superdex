@@ -994,6 +994,57 @@ TEST_F(MochiDifferentiableSettings, CompoundActorsFollowDiffInputOffset) {
   expectOffsets(6, 6);
 }
 
+// Turning differentiability off keeps the forward steps and rejects back-propagation. Turning it
+// back on back-propagates again. The articulated prefab is not shipped externally.
+TEST_IF_F(MOCHI_INTERNAL, MochiDifferentiableSettings, MakeSceneNotDifferentiable) {
+  test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
+  Actor* link = LoadScenePrefab(
+      _scene,
+      "mixed_rigid_and_articulated_contact_high_damping_control.mochi_scene",
+      "ArticulatedActor1/ArticulatedActor/Link2_Horizontal");
+  _scene->ForEachActor([&](Actor* actor) {
+    if (actor->GetType() == ActorType::Rigid) {
+      auto contactParams = actor->GetContactParams(test::ExpectOK{});
+      contactParams.coulombFrictionCoefficient = 1_r;
+      actor->SetContactParams(contactParams, test::ExpectOK{});
+    }
+  });
+  MakeSceneDifferentiable(_scene, test::ExpectOK{});
+  StateHandle const start = _scene->CaptureState(test::ExpectOK{});
+  auto rollout = [&](int numSteps) {
+    _scene->RestoreState(start, /*releaseImmediately*/ false, test::ExpectOK{});
+    for (int i = 0; i < numSteps; ++i) {
+      _scene->Step(kDt);
+    }
+    return _scene->CaptureState(test::ExpectOK{});
+  };
+  StateHandle const endOn = rollout(5);
+
+  MakeSceneNotDifferentiable(_scene, test::ExpectOK{});
+  StateHandle const endOff = rollout(5);
+  EXPECT_TRUE(_scene->IsEqualState(endOn, endOff));
+  StateHandle const stepOff = rollout(1);
+  auto const& reg = GetRegistry();
+  PrepareBackPropagate(_scene, stepOff, start, test::ExpectNotOK{});
+  EXPECT_FALSE(reg.try_ctx<TagBackPropagationPrepared>());
+  real const gradOutput[7] = {};
+  GetRootTransformBackward(link, gradOutput, test::ExpectNotOK{});
+
+  // A rejected BackPropagate keeps the prepared pair.
+  MakeSceneDifferentiable(_scene, test::ExpectOK{});
+  PrepareBackPropagate(_scene, stepOff, start, test::ExpectOK{});
+  MakeSceneNotDifferentiable(_scene, test::ExpectOK{});
+  BackPropagate(_scene, test::ExpectNotOK{});
+  EXPECT_TRUE(reg.try_ctx<TagBackPropagationPrepared>());
+
+  MakeSceneDifferentiable(_scene, test::ExpectOK{});
+  PrepareBackPropagate(_scene, stepOff, start, test::ExpectOK{});
+  BackPropagate(_scene, test::ExpectOK{});
+  for (StateHandle const state : {start, endOn, endOff, stepOff}) {
+    _scene->ReleaseState(state);
+  }
+}
+
 /***************************************************************************************************
   BackPropagationSceneStats Tests
 */

@@ -3564,9 +3564,13 @@ void MakeSceneDifferentiableInternal(Scene* scene, Error& error) {
   MOCHI_ERROR_RETURN(error);
   auto* sceneImpl = assert_cast<SceneImpl*>(scene);
 
-  // Skip if the scene is already differentiable.
+  // On an already differentiable scene, only turn differentiability back on if needed.
   auto& reg = sceneImpl->GetRegistry();
   if (reg.try_ctx<TagDifferentiableScene>()) {
+    if (!reg.try_ctx<TagDifferentiabilityEnabled>()) {
+      reg.set<TagDifferentiabilityEnabled>();
+      sceneImpl->ResetBackPropagation();
+    }
     return;
   }
 
@@ -3623,8 +3627,9 @@ void MakeSceneDifferentiableInternal(Scene* scene, Error& error) {
 
   compound::InitDifferentiableCompounds(reg);
 
-  // Create a tag of differentiability
+  // Create the tags of differentiability
   reg.set<TagDifferentiableScene>();
+  reg.set<TagDifferentiabilityEnabled>();
 
   // Island sleeping is not supported in differentiable scenes.
   auto sleepParams = sceneImpl->GetSleepParams();
@@ -3646,6 +3651,12 @@ void MakeSceneDifferentiableInternal(Scene* scene, Error& error) {
 
 void diffsim::MakeSceneDifferentiable(Scene* scene, Error& error) {
   MakeSceneDifferentiableInternal(scene, error);
+}
+
+void diffsim::MakeSceneNotDifferentiable(Scene* scene, Error& error) {
+  MOCHI_ERROR_IF(!scene, error, "Invalid scene");
+  MOCHI_ERROR_RETURN(error);
+  assert_cast<SceneImpl*>(scene)->GetRegistry().unset<TagDifferentiabilityEnabled>();
 }
 
 void experimental::SetSimulationTime(
@@ -3725,11 +3736,17 @@ void diffsim::PrepareBackPropagate(
     StateHandle stateOld,
     Error& error) {
   MOCHI_RETURN_IF_NOT_DIFFERENTIABLE(, );
+  MOCHI_ERROR_IF(
+      !reg.try_ctx<TagDifferentiabilityEnabled>(), error, "Differentiability is turned off");
+  MOCHI_ERROR_RETURN(error);
   sceneImpl->PrepareBackPropagate(stateNew, stateOld, error);
 }
 
 void diffsim::BackPropagate(Scene* scene, Error& error) {
   MOCHI_RETURN_IF_NOT_DIFFERENTIABLE(, );
+  MOCHI_ERROR_IF(
+      !reg.try_ctx<TagDifferentiabilityEnabled>(), error, "Differentiability is turned off");
+  MOCHI_ERROR_RETURN(error);
   sceneImpl->BackPropagate(error);
 }
 
