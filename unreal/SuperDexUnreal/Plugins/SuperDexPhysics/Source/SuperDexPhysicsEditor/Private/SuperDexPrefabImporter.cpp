@@ -45,7 +45,6 @@
 #include "MochiRigidMeshComponent.h"
 #include "MochiRodMeshComponent.h"
 #include "MochiSoftMeshComponent.h"
-#include "SuperDexDeformableRenderModel.h"
 #include "SuperDexImportUtils.h"
 #include "SuperDexPrefabImporterInternal.h"
 #include "UObject/SavePackage.h"
@@ -1506,18 +1505,14 @@ void FSuperDexPrefabImporter::LinkRenderModel(
   }
   // Only the render model's material and per-vertex attributes are used: the component draws the
   // visual mesh, which has the render model's vertices and triangles when they are linked.
-  SuperDexDeformableRenderModel::FRenderModelAttributes Attributes;
   FString Reason;
-  if (SuperDexDeformableRenderModel::ReadRenderModelAttributes(
-          ResolvePath(Context, File), Attributes, Reason)) {
-    Reason = SuperDexDeformableRenderModel::CheckRenderModelLink(
-        Attributes, Component.Model->ModelData.VisualMesh.GetPtrOrNull());
-  }
   UStaticMesh* RenderModel = nullptr;
-  if (Reason.IsEmpty()) {
+  if (Component.LinkRenderModel(ResolvePath(Context, File), Reason)) {
     RenderModel = ImportRenderModel(Context, File);
     if (!RenderModel) {
       Reason = TEXT("Unreal could not import the GLB as a static mesh.");
+      Component.RenderModelUVs.Reset();
+      Component.RenderModelColors.Reset();
     }
   }
   if (!Reason.IsEmpty()) {
@@ -1531,8 +1526,6 @@ void FSuperDexPrefabImporter::LinkRenderModel(
         *Reason);
     return;
   }
-  Component.RenderModelUVs = MoveTemp(Attributes.UVs);
-  Component.RenderModelColors = MoveTemp(Attributes.Colors);
   Component.SetMaterial(0, RenderModel->GetMaterial(0));
 }
 

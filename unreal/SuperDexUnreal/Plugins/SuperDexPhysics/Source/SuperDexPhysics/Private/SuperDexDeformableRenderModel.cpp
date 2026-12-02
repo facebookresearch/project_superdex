@@ -16,10 +16,11 @@
 
 #include "SuperDexDeformableRenderModel.h"
 
+#if SUPERDEX_WITH_RUNTIME_MESH_IMPORT
 #include "Algo/AnyOf.h"
 #include "GLTFAsset.h"
 #include "GLTFReader.h"
-#include "MochiGenTypes.h"
+#endif
 
 namespace SuperDexDeformableRenderModel {
 
@@ -27,6 +28,10 @@ bool ReadRenderModelAttributes(
     const FString& Path,
     FRenderModelAttributes& OutAttributes,
     FString& OutReason) {
+#if !SUPERDEX_WITH_RUNTIME_MESH_IMPORT
+  OutReason = TEXT("This platform cannot read GLB files.");
+  return false;
+#else
   GLTF::FAsset Asset;
   GLTF::FFileReader Reader;
   Reader.ReadFile(Path, /*bInLoadImageData=*/false, /*bInLoadMetadata=*/false, Asset);
@@ -86,29 +91,49 @@ bool ReadRenderModelAttributes(
     }
   }
   return true;
+#endif
+}
+
+FString CheckAttributesFitDrawnMesh(
+    EMochiRenderMeshSource Source,
+    int32 NumVertices,
+    int32 NumUVs,
+    int32 NumColors) {
+  if (Source != EMochiRenderMeshSource::Visual) {
+    return TEXT(
+        "The visual mesh is not drawn (no deformation embedding or required actor queries "
+        "unavailable).");
+  }
+  const auto Fits = [NumVertices](int32 Num) { return Num == 0 || Num == NumVertices; };
+  if (!Fits(NumUVs) || !Fits(NumColors)) {
+    return FString::Printf(
+        TEXT("The render model's UV or color count differs from the vertex count, %d."),
+        NumVertices);
+  }
+  return FString();
 }
 
 FString CheckRenderModelLink(
     const FRenderModelAttributes& Attributes,
-    const FMochiMeshData* VisualMesh) {
-  if (!VisualMesh || VisualMesh->Coordinates.IsEmpty()) {
+    const FVisualMeshTopology& VisualMesh) {
+  if (VisualMesh.NumNodes == 0) {
     return TEXT("The Mochi model has no visual mesh.");
   }
-  if (!VisualMesh->Skinning.IsSet()) {
-    return TEXT("The visual mesh has no deformation embedding.");
-  }
-  const int32 VisualNodeCount = VisualMesh->Coordinates.Num() / 3;
-  if (Attributes.NumVertices != VisualNodeCount) {
+  if (Attributes.NumVertices != VisualMesh.NumNodes) {
     return FString::Printf(
         TEXT("The render model has %d vertices, but the visual mesh has %d."),
         Attributes.NumVertices,
-        VisualNodeCount);
+        VisualMesh.NumNodes);
   }
-  const auto Fits = [&Attributes](int32 Num) { return Num == 0 || Num == Attributes.NumVertices; };
-  if (!Fits(Attributes.UVs.Num()) || !Fits(Attributes.Colors.Num())) {
-    return TEXT("The render model's UV or color count differs from its vertex count.");
+  if (FString Reason = CheckAttributesFitDrawnMesh(
+          VisualMesh.DrawnSource,
+          VisualMesh.NumNodes,
+          Attributes.UVs.Num(),
+          Attributes.Colors.Num());
+      !Reason.IsEmpty()) {
+    return Reason;
   }
-  const TArray<int32>& Connectivity = VisualMesh->Connectivity;
+  const TConstArrayView<int32> Connectivity = VisualMesh.Connectivity;
   bool bSameTriangles =
       Attributes.TriangleIndices.Num() == Connectivity.Num() && Connectivity.Num() % 3 == 0;
   bool bReversedTriangles = bSameTriangles;

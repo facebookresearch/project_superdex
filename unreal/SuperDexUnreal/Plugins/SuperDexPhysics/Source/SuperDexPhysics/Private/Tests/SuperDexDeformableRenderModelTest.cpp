@@ -16,11 +16,14 @@
 
 #include "SuperDexDeformableRenderModel.h"
 
+#include "MochiRodMeshComponent.h"
+#include "MochiShellMeshComponent.h"
+#include "MochiSoftMeshComponent.h"
+
 #include "HAL/FileManager.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
-#include "MochiGenTypes.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -31,13 +34,12 @@ namespace {
 
 using SuperDexDeformableRenderModel::CheckRenderModelLink;
 using SuperDexDeformableRenderModel::FRenderModelAttributes;
+using SuperDexDeformableRenderModel::FVisualMeshTopology;
 using SuperDexDeformableRenderModel::ReadRenderModelAttributes;
 
 // Two triangles over four vertices, listed out of vertex order.
-const TArray<float> Positions = {0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0};
 const TArray<uint32> TriIndices = {0, 2, 1, 0, 3, 2};
-const TArray<float> UVs = {0, 0, 1, 0, 1, 1, 0, 1};
-const TArray<float> Colors = {1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 1, 1, 1, 0.5f};
+const TArray<int32> VisualConnectivity = {0, 2, 1, 0, 3, 2};
 
 TArray<FVector2f> ExpectedUVs() {
   return {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
@@ -48,16 +50,25 @@ TArray<FLinearColor> ExpectedColors() {
 }
 
 // The visual mesh a Studio Model Editor would embed for the test GLB.
-FMochiMeshData MakeVisualMesh() {
-  FMochiMeshData Mesh;
-  Mesh.NodesPerElement = 3;
-  Mesh.Coordinates = Positions;
-  for (const uint32 Index : TriIndices) {
-    Mesh.Connectivity.Add(static_cast<int32>(Index));
-  }
-  Mesh.Skinning.Emplace();
+FVisualMeshTopology MakeVisualMesh() {
+  FVisualMeshTopology Mesh;
+  Mesh.NumNodes = 4;
+  Mesh.Connectivity = VisualConnectivity;
+  Mesh.DrawnSource = EMochiRenderMeshSource::Visual;
   return Mesh;
 }
+
+FRenderModelAttributes MakeAttributes() {
+  FRenderModelAttributes Attributes;
+  Attributes.NumVertices = 4;
+  Attributes.TriangleIndices = TriIndices;
+  return Attributes;
+}
+
+#if SUPERDEX_WITH_RUNTIME_MESH_IMPORT
+const TArray<float> GlbPositions = {0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0};
+const TArray<float> GlbUVs = {0, 0, 1, 0, 1, 1, 0, 1};
+const TArray<float> GlbColors = {1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 1, 1, 1, 0.5f};
 
 template <typename T>
 void AppendBytes(TArray<uint8>& Out, const TArray<T>& Values) {
@@ -100,10 +111,10 @@ FString WriteTestGlb(
     int32 NumPrimitives = 1,
     const TCHAR* Extensions = TEXT("")) {
   TArray<uint8> Bin;
-  AppendBytes(Bin, Positions);
+  AppendBytes(Bin, GlbPositions);
   AppendBytes(Bin, TriIndices);
-  AppendBytes(Bin, UVs);
-  AppendBytes(Bin, Colors);
+  AppendBytes(Bin, GlbUVs);
+  AppendBytes(Bin, GlbColors);
 
   const FString Primitive = FString::Printf(
       TEXT(R"({"attributes":{"POSITION":0%s},"indices":1,"material":0})"), Attributes);
@@ -155,15 +166,11 @@ FString ReadFailureReason(FAutomationTestBase& Test, const FString& Path) {
   Test.TestFalse(TEXT("Read"), bRead);
   return Reason;
 }
-
-FRenderModelAttributes MakeAttributes() {
-  FRenderModelAttributes Attributes;
-  Attributes.NumVertices = 4;
-  Attributes.TriangleIndices = TriIndices;
-  return Attributes;
-}
+#endif // SUPERDEX_WITH_RUNTIME_MESH_IMPORT
 
 } // namespace
+
+#if SUPERDEX_WITH_RUNTIME_MESH_IMPORT
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FSuperDexDeformableRenderModelReadsAccessorOrderTest,
@@ -177,8 +184,7 @@ bool FSuperDexDeformableRenderModelReadsAccessorOrderTest::RunTest(const FString
   TestTrue(TEXT("Triangle indices"), Attributes.TriangleIndices == TriIndices);
   TestTrue(TEXT("UVs"), Attributes.UVs == ExpectedUVs());
   TestTrue(TEXT("Colors"), Attributes.Colors == ExpectedColors());
-  const FMochiMeshData VisualMesh = MakeVisualMesh();
-  TestEqual(TEXT("Reason"), CheckRenderModelLink(Attributes, &VisualMesh), FString());
+  TestEqual(TEXT("Reason"), CheckRenderModelLink(Attributes, MakeVisualMesh()), FString());
   return true;
 }
 
@@ -192,8 +198,7 @@ bool FSuperDexDeformableRenderModelNoUVsTest::RunTest(const FString& Parameters)
       ReadTestGlb(*this, WriteTestGlb(TEXT("NoUVs"), TEXT("")));
   TestTrue(TEXT("No UVs"), Attributes.UVs.IsEmpty());
   TestTrue(TEXT("No colors"), Attributes.Colors.IsEmpty());
-  const FMochiMeshData VisualMesh = MakeVisualMesh();
-  TestEqual(TEXT("Reason"), CheckRenderModelLink(Attributes, &VisualMesh), FString());
+  TestEqual(TEXT("Reason"), CheckRenderModelLink(Attributes, MakeVisualMesh()), FString());
   return true;
 }
 
@@ -256,29 +261,51 @@ bool FSuperDexDeformableRenderModelMeshoptTest::RunTest(const FString& Parameter
   return true;
 }
 
+#endif // SUPERDEX_WITH_RUNTIME_MESH_IMPORT
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     FSuperDexDeformableRenderModelNoVisualMeshTest,
     "SuperDexPhysics.DeformableRenderModel.NoVisualMeshIsNotLinked",
     SUPERDEX_DEFORMABLE_RENDER_MODEL_TEST_FLAGS)
 
 bool FSuperDexDeformableRenderModelNoVisualMeshTest::RunTest(const FString& Parameters) {
-  const FString Reason = CheckRenderModelLink(MakeAttributes(), nullptr);
+  const FString Reason = CheckRenderModelLink(MakeAttributes(), FVisualMeshTopology{});
   TestTrue(*FString::Printf(TEXT("Reason: %s"), *Reason), Reason.Contains(TEXT("no visual mesh")));
   return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
-    FSuperDexDeformableRenderModelNoSkinningTest,
-    "SuperDexPhysics.DeformableRenderModel.AVisualMeshWithoutSkinningIsNotLinked",
+    FSuperDexDeformableRenderModelNotDrawnTest,
+    "SuperDexPhysics.DeformableRenderModel.AVisualMeshThatIsNotDrawnIsNotLinked",
     SUPERDEX_DEFORMABLE_RENDER_MODEL_TEST_FLAGS)
 
-bool FSuperDexDeformableRenderModelNoSkinningTest::RunTest(const FString& Parameters) {
-  FMochiMeshData VisualMesh = MakeVisualMesh();
-  VisualMesh.Skinning.Reset();
-  const FString Reason = CheckRenderModelLink(MakeAttributes(), &VisualMesh);
+bool FSuperDexDeformableRenderModelNotDrawnTest::RunTest(const FString& Parameters) {
+  FVisualMeshTopology VisualMesh = MakeVisualMesh();
+  VisualMesh.DrawnSource = EMochiRenderMeshSource::ContactSkin;
+  const FString Reason = CheckRenderModelLink(MakeAttributes(), VisualMesh);
   TestTrue(
       *FString::Printf(TEXT("Reason: %s"), *Reason),
       Reason.Contains(TEXT("no deformation embedding")));
+  return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FSuperDexDeformableRenderModelFitDrawnMeshTest,
+    "SuperDexPhysics.DeformableRenderModel.AttributesFitOnlyTheDrawnVisualMesh",
+    SUPERDEX_DEFORMABLE_RENDER_MODEL_TEST_FLAGS)
+
+bool FSuperDexDeformableRenderModelFitDrawnMeshTest::RunTest(const FString& Parameters) {
+  using SuperDexDeformableRenderModel::CheckAttributesFitDrawnMesh;
+  constexpr EMochiRenderMeshSource Visual = EMochiRenderMeshSource::Visual;
+  TestEqual(TEXT("UVs only"), CheckAttributesFitDrawnMesh(Visual, 4, 4, 0), FString());
+  TestEqual(TEXT("Colors only"), CheckAttributesFitDrawnMesh(Visual, 4, 0, 4), FString());
+  TestTrue(
+      TEXT("Mesh rebuilt with another vertex count"),
+      CheckAttributesFitDrawnMesh(Visual, 5, 4, 4).Contains(TEXT("UV or color count")));
+  TestTrue(
+      TEXT("Surface drawn"),
+      CheckAttributesFitDrawnMesh(EMochiRenderMeshSource::Surface, 4, 4, 4)
+          .Contains(TEXT("not drawn")));
   return true;
 }
 
@@ -290,8 +317,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 bool FSuperDexDeformableRenderModelVertexCountTest::RunTest(const FString& Parameters) {
   FRenderModelAttributes Attributes = MakeAttributes();
   Attributes.NumVertices = 3;
-  const FMochiMeshData VisualMesh = MakeVisualMesh();
-  const FString Reason = CheckRenderModelLink(Attributes, &VisualMesh);
+  const FString Reason = CheckRenderModelLink(Attributes, MakeVisualMesh());
   TestTrue(
       *FString::Printf(TEXT("Reason: %s"), *Reason),
       Reason.Contains(TEXT("has 3 vertices, but the visual mesh has 4")));
@@ -304,7 +330,6 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
     SUPERDEX_DEFORMABLE_RENDER_MODEL_TEST_FLAGS)
 
 bool FSuperDexDeformableRenderModelAttributeCountTest::RunTest(const FString& Parameters) {
-  const FMochiMeshData VisualMesh = MakeVisualMesh();
   FRenderModelAttributes ShortUVs = MakeAttributes();
   ShortUVs.UVs = ExpectedUVs();
   ShortUVs.UVs.Pop();
@@ -312,7 +337,7 @@ bool FSuperDexDeformableRenderModelAttributeCountTest::RunTest(const FString& Pa
   ShortColors.Colors = ExpectedColors();
   ShortColors.Colors.Pop();
   for (const FRenderModelAttributes& Attributes : {ShortUVs, ShortColors}) {
-    const FString Reason = CheckRenderModelLink(Attributes, &VisualMesh);
+    const FString Reason = CheckRenderModelLink(Attributes, MakeVisualMesh());
     TestTrue(
         *FString::Printf(TEXT("Reason: %s"), *Reason), Reason.Contains(TEXT("UV or color count")));
   }
@@ -327,33 +352,61 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 bool FSuperDexDeformableRenderModelTrianglesTest::RunTest(const FString& Parameters) {
   FRenderModelAttributes Attributes = MakeAttributes();
   Attributes.TriangleIndices[5] = 1;
-  FMochiMeshData VisualMesh = MakeVisualMesh();
   TestTrue(
       TEXT("Different indexed triangle"),
-      CheckRenderModelLink(Attributes, &VisualMesh).Contains(TEXT("triangles")));
+      CheckRenderModelLink(Attributes, MakeVisualMesh()).Contains(TEXT("triangles")));
 
-  TArray<int32>& Connectivity = VisualMesh.Connectivity;
+  TArray<int32> Connectivity = VisualConnectivity;
   for (int32 i = 0; i < Connectivity.Num(); i += 3) {
     Swap(Connectivity[i], Connectivity[i + 1]);
   }
+  FVisualMeshTopology VisualMesh = MakeVisualMesh();
+  VisualMesh.Connectivity = Connectivity;
   TestEqual(
       TEXT("Global winding reversal"),
-      CheckRenderModelLink(MakeAttributes(), &VisualMesh),
+      CheckRenderModelLink(MakeAttributes(), VisualMesh),
       FString());
   Swap(Connectivity[0], Connectivity[1]);
   TestTrue(
       TEXT("Mixed winding changes"),
-      CheckRenderModelLink(MakeAttributes(), &VisualMesh).Contains(TEXT("triangles")));
+      CheckRenderModelLink(MakeAttributes(), VisualMesh).Contains(TEXT("triangles")));
 
   Attributes = MakeAttributes();
   Attributes.TriangleIndices.Pop();
-  VisualMesh = MakeVisualMesh();
-  VisualMesh.Connectivity.Pop();
+  Connectivity = VisualConnectivity;
+  Connectivity.Pop();
+  VisualMesh.Connectivity = Connectivity;
   TestTrue(
       TEXT("Incomplete triangle"),
-      CheckRenderModelLink(Attributes, &VisualMesh).Contains(TEXT("triangles")));
+      CheckRenderModelLink(Attributes, VisualMesh).Contains(TEXT("triangles")));
   return true;
 }
+
+#if SUPERDEX_WITH_RUNTIME_MESH_IMPORT
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FSuperDexDeformableRenderModelComponentSelectionTest,
+    "SuperDexPhysics.DeformableRenderModel.ComponentMeshSelection",
+    (EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter))
+
+bool FSuperDexDeformableRenderModelComponentSelectionTest::RunTest(const FString& Parameters) {
+  const FString Path = WriteTestGlb(TEXT("ComponentSelection"), TEXT(""));
+  UMochiModel* Model = NewObject<UMochiModel>();
+  for (UMochiDeformableMeshComponent* Component : TArray<UMochiDeformableMeshComponent*>{
+           NewObject<UMochiSoftMeshComponent>(),
+           NewObject<UMochiShellMeshComponent>(),
+           NewObject<UMochiRodMeshComponent>()}) {
+    Component->Model = Model;
+    Component->SetExistingMochiActorHandle(mochi::ActorHandle(1));
+    FString Reason;
+    TestFalse(TEXT("No scene for the existing actor"), Component->LinkRenderModel(Path, Reason));
+    // Choosing the actor must fail here, not try the unrelated Model.
+    TestTrue(*Reason, Reason.Contains(TEXT("Mochi scene is unavailable")));
+    TestTrue(TEXT("Inactive model retained"), Component->Model == Model);
+  }
+  IFileManager::Get().Delete(*Path);
+  return true;
+}
+#endif // SUPERDEX_WITH_RUNTIME_MESH_IMPORT
 
 #undef SUPERDEX_DEFORMABLE_RENDER_MODEL_TEST_FLAGS
 

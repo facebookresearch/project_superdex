@@ -25,7 +25,7 @@
 #include <mochi_core/geometry/mesh_data_utils.h>
 #include <mochi_core/utils/profile.h>
 
-static void PopulateMeshFromMochiMeshData(
+void PopulateMeshFromMochiMeshData(
     UE::Geometry::FDynamicMesh3* OutMesh,
     mochi::MeshDataView const& MeshData) {
   MOCHI_PROFILE_SCOPE();
@@ -127,8 +127,7 @@ static mochi::MeshDataView SelectDrawnMochiMesh(
   return MeshData;
 }
 
-// The mesh of Shape that PopulateMeshFromMochiShape draws for the same flags.
-static mochi::MeshDataView GetDrawnMochiMesh(
+mochi::MeshDataView GetDrawnMochiMesh(
     mochi::Context const& MochiContext,
     mochi::ShapeHandle Shape,
     bool bUseContactSkinIfPresent,

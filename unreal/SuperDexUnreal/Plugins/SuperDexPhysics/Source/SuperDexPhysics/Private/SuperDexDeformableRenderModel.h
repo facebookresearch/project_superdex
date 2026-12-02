@@ -17,8 +17,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-
-struct FMochiMeshData;
+#include "MochiDynamicMeshUtil.h"
 
 // A SuperDex Studio deformable actor's GLB render model, as Unreal draws it: the actor's visual
 // mesh, with the render model's material and per-vertex attributes. Unlike Studio, Unreal never
@@ -35,21 +34,39 @@ struct FRenderModelAttributes {
   TArray<FLinearColor> Colors;
 };
 
+// What of an actor's visual mesh a render model must match, and which of the actor's meshes is
+// drawn. NumNodes is 0 for no visual mesh. Connectivity views the Mochi shape's storage
+// (mochi::MeshDataView owns nothing), so it is valid while the shape is.
+struct FVisualMeshTopology {
+  int32 NumNodes = 0;
+  TConstArrayView<int32> Connectivity;
+  EMochiRenderMeshSource DrawnSource = EMochiRenderMeshSource::Surface;
+};
+
 // Reads the GLB at Path, which must have exactly one mesh primitive, with no texture-coordinate set
 // other than TEXCOORD_0, and require no glTF extension beyond those GLTFCore lists as supported,
-// which excludes mesh compression. Otherwise returns false with the reason.
+// which excludes mesh compression. Otherwise returns false with the reason, as it does on platforms
+// without runtime mesh import (e.g. Android).
 bool ReadRenderModelAttributes(
     const FString& Path,
     FRenderModelAttributes& OutAttributes,
     FString& OutReason);
 
-// Why Attributes can't be drawn on VisualMesh (null if the model has none), or empty if they can:
-// the visual mesh must have a deformation embedding, and the render model must have its vertex
-// count and triangle indices, so that render-model vertex i is visual-mesh node i. A consistent
-// global swap of the first two indices of every triangle from a mirrored Mochi bake is accepted.
-// UVs and colors must each be empty or have one entry per vertex.
+// Why NumUVs UVs and NumColors colors, indexed by visual-mesh node, can't be drawn on a mesh drawn
+// from Source with NumVertices vertices, or empty if they can: Source must be the visual mesh, and
+// each count must be 0 or NumVertices.
+FString CheckAttributesFitDrawnMesh(
+    EMochiRenderMeshSource Source,
+    int32 NumVertices,
+    int32 NumUVs,
+    int32 NumColors);
+
+// Why Attributes can't be drawn on VisualMesh, or empty if they can: they must fit the drawn mesh
+// (CheckAttributesFitDrawnMesh), and the render model must have the visual mesh's vertex count and
+// triangle indices, so that render-model vertex i is visual-mesh node i. A consistent global swap
+// of the first two indices of every triangle from a mirrored Mochi bake is accepted.
 FString CheckRenderModelLink(
     const FRenderModelAttributes& Attributes,
-    const FMochiMeshData* VisualMesh);
+    const FVisualMeshTopology& VisualMesh);
 
 } // namespace SuperDexDeformableRenderModel

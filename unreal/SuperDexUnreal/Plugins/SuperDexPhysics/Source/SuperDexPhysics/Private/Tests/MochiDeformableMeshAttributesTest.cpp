@@ -62,7 +62,7 @@ bool FMochiDeformableMeshAttributesTest::RunTest(const FString& Parameters) {
   }
 
   AddExpectedError(
-      TEXT("not the matching visual mesh"), EAutomationExpectedErrorFlags::Contains, 6);
+      TEXT("The visual mesh is not drawn"), EAutomationExpectedErrorFlags::Contains, 6);
   for (UClass* ComponentClass :
        {UMochiSoftMeshComponent::StaticClass(),
         UMochiShellMeshComponent::StaticClass(),

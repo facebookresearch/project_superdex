@@ -23,6 +23,8 @@
 
 #include "MochiDeformableMeshComponent.generated.h"
 
+struct FMochiRenderMesh;
+
 /**
  * Abstract base for Mochi deformable mesh components.
  * Owns shared UPROPERTYs, lifecycle, and the per-step query pump. Subclasses
@@ -83,11 +85,10 @@ class SUPERDEXPHYSICS_API UMochiDeformableMeshComponent : public UDynamicMeshCom
   bool bFilterSelfContacts = true;
 
   /**
-   * TEXCOORD_0
-   * TEXCOORD_0 and COLOR_0 (linear RGBA) of the prefab render model, one per visual-mesh node, set
-   * by the prefab importer when the render model is the visual mesh. Either may be empty. They are
-   * drawn only on the visual mesh with bUseMochiNodeNormals set, since flat shading is not
-   * supported. Not shown in the Details panel, which would build a property node per element.
+   * TEXCOORD_0 and COLOR_0 (linear RGBA) of the render model, one per visual-mesh node, set by
+   * LinkRenderModel. Either may be empty. They are drawn only on the visual mesh with
+   * bUseMochiNodeNormals set, since flat shading is not supported. Not shown in the Details panel,
+   * which would build a property node per element.
    */
   UPROPERTY()
   TArray<FVector2f> RenderModelUVs;
@@ -194,14 +195,17 @@ class SUPERDEXPHYSICS_API UMochiDeformableMeshComponent : public UDynamicMeshCom
   }
 
   /**
-   * Fill Mesh with the existing actor's drawn mesh (see @ref ChooseRenderMeshSource). Vertex
-   * normals are left to the caller.
+   * Draw the attributes of the GLB render model
+   * drawn mesh, which must be the visual mesh: the existing actor's when set, otherwise Model's.
+   * Leaves the attributes unchanged on failure. Takes effect when the mesh is next built, e.g. at
+   * registration. The caller assigns the render model's material.
    *
-   * @param Mesh Dynamic mesh to populate.
-   * @return The selected source, or Surface if nothing is drawn.
+   * @param Path Absolute path of the GLB render model.
+   * @param OutReason Set to why the GLB cannot be read, or why its vertices and triangles are not
+   *   the drawn visual mesh's.
+   * @return Whether the render model was linked.
    */
-  EMochiRenderMeshSource PopulateMeshFromExistingMochiActor(
-      UE::Geometry::FDynamicMesh3& Mesh) const;
+  bool LinkRenderModel(const FString& Path, FString& OutReason);
 
  protected:
   /**
@@ -267,6 +271,16 @@ class SUPERDEXPHYSICS_API UMochiDeformableMeshComponent : public UDynamicMeshCom
  private:
   bool AddRenderModelAttributes(UE::Geometry::FDynamicMesh3& Mesh, EMochiRenderMeshSource Source)
       const;
+
+  /**
+   * The drawn mesh, which PopulateMesh builds and LinkRenderModel checks: the existing actor's
+   * reference mesh when set, otherwise Model's. With an existing actor, waits for the Mochi thread.
+   *
+   * @param OutReason Set to why no mesh is drawn on failure.
+   * @return The drawn mesh, or an empty mesh on failure.
+   */
+  FMochiRenderMesh GetDrawnMochiMesh(FString& OutReason) const;
+
   void BindExistingMochiActor();
   void WarnIfRenderModelAttributesNotDrawn() const;
 

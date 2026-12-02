@@ -21,11 +21,50 @@
 #include "MochiGameInstanceSubsystem.h"
 #include "MochiPhysicsModule.h"
 #include "MochiSceneUtils.h"
+#include "SuperDexDeformableRenderModel.h"
 
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 
 #include <mochi_core/utils/profile.h>
+
+namespace {
+
+using SuperDexDeformableRenderModel::FVisualMeshTopology;
+
+bool GetVisualMeshTopology(
+    mochi::ShapeHandle Shape,
+    FVisualMeshTopology& OutTopology,
+    FString& OutReason) {
+  const mochi::Context* MochiContext = IMochiPhysicsModule::Get()->GetMochiContext();
+  if (!MochiContext) {
+    OutReason = TEXT("The Mochi context is unavailable.");
+    UE_LOG(LogMochiPhysics, Error, TEXT("%s"), *OutReason);
+    return false;
+  }
+  mochi::Error E{};
+  const mochi::MeshDataView VisualMesh = MochiContext->GetShapeVisualMesh(Shape, E);
+  if (!E.IsOK()) {
+    OutReason = FString::Printf(
+        TEXT("Failed to read the Mochi visual mesh: %s"), UTF8_TO_TCHAR(E.GetDescription()));
+    UE_LOG(LogMochiPhysics, Error, TEXT("%s"), *OutReason);
+    return false;
+  }
+  OutTopology.NumNodes = VisualMesh.GetNumNodes();
+  // Views Shape's storage, not the local VisualMesh's: a mochi::MeshDataView owns nothing.
+  OutTopology.Connectivity = TConstArrayView<int32>(
+      VisualMesh.connectivity.data(), static_cast<int32>(VisualMesh.connectivity.size()));
+  return true;
+}
+
+UMochiSceneObject* GetMochiScene(const UWorld* World) {
+  const UGameInstance* Game = World ? World->GetGameInstance() : nullptr;
+  const UMochiGameInstanceSubsystem* Subsys =
+      Game ? Game->GetSubsystem<UMochiGameInstanceSubsystem>() : nullptr;
+  return Subsys ? Subsys->GetScene() : nullptr;
+}
+
+} // namespace
 
 const TArray<FMochiContactPoint>& UMochiDeformableMeshComponent::GetContactPoints() const {
   return ContactEventHandler.ContactPoints;
@@ -109,20 +148,6 @@ void UMochiDeformableMeshComponent::LogChangeIgnoredWhileMochiActorExists(const 
       *GetPathName());
 }
 
-EMochiRenderMeshSource UMochiDeformableMeshComponent::PopulateMeshFromExistingMochiActor(
-    UE::Geometry::FDynamicMesh3& Mesh) const {
-  MOCHI_PROFILE_SCOPE();
-  const UWorld* World = GetWorld();
-  const UGameInstance* Game = World ? World->GetGameInstance() : nullptr;
-  const UMochiGameInstanceSubsystem* Subsys =
-      Game ? Game->GetSubsystem<UMochiGameInstanceSubsystem>() : nullptr;
-  UMochiSceneObject* Scene = Subsys ? Subsys->GetScene() : nullptr;
-  EMochiRenderMeshSource Source = EMochiRenderMeshSource::Surface;
-  PopulateMeshFromMochiActor(
-      &Mesh, MochiExistingActor, Scene, true /* use contact skin if present */, true, &Source);
-  return Source;
-}
-
 void UMochiDeformableMeshComponent::RebuildPreviewMesh() {
   if (HasMochiActor()) {
     return;
@@ -134,17 +159,87 @@ void UMochiDeformableMeshComponent::PopulateMesh(UE::Geometry::FDynamicMesh3& Me
   MOCHI_PROFILE_SCOPE();
   Mesh.Clear();
   bHasRenderModelAttributes = false;
-  EMochiRenderMeshSource Source = EMochiRenderMeshSource::Surface;
-  if (HasExistingMochiActor()) {
-    Source = PopulateMeshFromExistingMochiActor(Mesh);
-  } else if (Model && Model->IsValid() && IMochiPhysicsModule::Get()->GetMochiContext()) {
-    const mochi::ShapeHandle Shape = Model->GetMochiShape(FVector::OneVector, FTransform::Identity);
-    PopulateMeshFromMochiShape(&Mesh, Shape, true /* use contact skin if present */, true, &Source);
-  }
+  // Nothing is drawn, without a warning, if there is no actor or Model to draw.
+  FString Reason;
+  const FMochiRenderMesh Drawn = GetDrawnMochiMesh(Reason);
+  PopulateMeshFromMochiMeshData(&Mesh, Drawn.Data);
   if (Mesh.VertexCount() > 0) {
     ComputeOrDiscardVertexNormals(Mesh, bUseMochiNodeNormals);
-    bHasRenderModelAttributes = AddRenderModelAttributes(Mesh, Source);
+    bHasRenderModelAttributes = AddRenderModelAttributes(Mesh, Drawn.Source);
   }
+}
+
+FMochiRenderMesh UMochiDeformableMeshComponent::GetDrawnMochiMesh(FString& OutReason) const {
+  FMochiRenderMesh Mesh;
+  mochi::Error E{};
+  if (HasExistingMochiActor()) {
+    UMochiSceneObject* Scene = GetMochiScene(GetWorld());
+    if (!Scene || !Scene->IsValid()) {
+      OutReason = TEXT("The Mochi scene is unavailable.");
+      return {};
+    }
+    Scene->QueueOrExecuteActorCommand(MochiExistingActor, [&](mochi::Actor* Actor) {
+      Mesh = ::GetDrawnMochiMesh(*Actor, true /* use contact skin if present */, E);
+    });
+    Scene->WaitForQueuedCommands();
+    if (E.IsOK() && !Mesh.Shape.IsValid()) {
+      OutReason = TEXT("The existing Mochi actor is unavailable.");
+      return {};
+    }
+  } else {
+    if (!Model) {
+      OutReason = TEXT("No Mochi model or existing Mochi actor is set.");
+      return {};
+    }
+    if (!Model->IsValid()) {
+      OutReason = FString::Printf(TEXT("Mochi model %s has no geometry."), *Model->GetPathName());
+      return {};
+    }
+    const mochi::Context* MochiContext = IMochiPhysicsModule::Get()->GetMochiContext();
+    if (!MochiContext) {
+      OutReason = TEXT("The Mochi context is unavailable.");
+      return {};
+    }
+    Mesh.Shape = Model->GetMochiShape(FVector::OneVector, FTransform::Identity);
+    if (!Mesh.Shape.IsValid()) {
+      OutReason =
+          FString::Printf(TEXT("Mochi model %s has no valid shape."), *Model->GetPathName());
+      return {};
+    }
+    Mesh.Data = ::GetDrawnMochiMesh(
+        *MochiContext, Mesh.Shape, true /* use contact skin if present */, true, Mesh.Source, E);
+  }
+  if (!E.IsOK()) {
+    OutReason = UTF8_TO_TCHAR(E.GetDescription());
+    UE_LOG(LogMochiPhysics, Error, TEXT("%s"), *OutReason);
+    return {};
+  }
+  return Mesh;
+}
+
+bool UMochiDeformableMeshComponent::LinkRenderModel(const FString& Path, FString& OutReason) {
+  MOCHI_PROFILE_SCOPE();
+  OutReason.Reset();
+  SuperDexDeformableRenderModel::FRenderModelAttributes Attributes;
+  if (!SuperDexDeformableRenderModel::ReadRenderModelAttributes(Path, Attributes, OutReason)) {
+    return false;
+  }
+  const FMochiRenderMesh Mesh = GetDrawnMochiMesh(OutReason);
+  if (!Mesh.Shape.IsValid()) {
+    return false;
+  }
+  FVisualMeshTopology VisualMesh;
+  if (!GetVisualMeshTopology(Mesh.Shape, VisualMesh, OutReason)) {
+    return false;
+  }
+  VisualMesh.DrawnSource = Mesh.Source;
+  OutReason = SuperDexDeformableRenderModel::CheckRenderModelLink(Attributes, VisualMesh);
+  if (!OutReason.IsEmpty()) {
+    return false;
+  }
+  RenderModelUVs = MoveTemp(Attributes.UVs);
+  RenderModelColors = MoveTemp(Attributes.Colors);
+  return true;
 }
 
 bool UMochiDeformableMeshComponent::AddRenderModelAttributes(
@@ -155,9 +250,9 @@ bool UMochiDeformableMeshComponent::AddRenderModelAttributes(
   if (!bUseMochiNodeNormals || (RenderModelUVs.IsEmpty() && RenderModelColors.IsEmpty())) {
     return false;
   }
-  const auto Fits = [&Mesh](int32 Num) { return Num == 0 || Num == Mesh.MaxVertexID(); };
-  if (Source == EMochiRenderMeshSource::Visual && Fits(RenderModelUVs.Num()) &&
-      Fits(RenderModelColors.Num())) {
+  const FString Reason = SuperDexDeformableRenderModel::CheckAttributesFitDrawnMesh(
+      Source, Mesh.MaxVertexID(), RenderModelUVs.Num(), RenderModelColors.Num());
+  if (Reason.IsEmpty()) {
     EnableRenderModelAttributes(Mesh, RenderModelUVs, RenderModelColors);
     return true;
   }
@@ -165,10 +260,10 @@ bool UMochiDeformableMeshComponent::AddRenderModelAttributes(
       LogMochiPhysics,
       Warning,
       TEXT(
-          "Render model UVs or colors aren't drawn on Mochi model %s: its drawn mesh is not the "
-          "matching visual mesh (%d vertices). Reimport the prefab."),
-      *GetNameSafe(Model),
-      Mesh.MaxVertexID());
+          "Render model UVs or colors of %s aren't drawn: %s Relink the render model, e.g. by "
+          "reimporting the prefab."),
+      *GetPathName(),
+      *Reason);
   return false;
 }
 

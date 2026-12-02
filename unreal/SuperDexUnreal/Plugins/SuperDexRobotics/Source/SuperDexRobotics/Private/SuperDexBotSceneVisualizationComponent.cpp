@@ -489,9 +489,7 @@ void USuperDexBotSceneVisualizationComponent::EnsureVisualsForSnapshot(
     const FTransform LinkToWorld = M2U.TransformToUnreal(Entry.WorldFromLink);
     LinkToWorldByHandle.Add(HandleKey, LinkToWorld);
     const bool bDeformable = IsDeformableActorType(Entry.ActorType);
-    // A deformable actor is drawn from its deforming Mochi mesh, not its render model.
-    const FString RenderModelFile =
-        bUseRenderModels && !bDeformable ? Entry.RenderModel.File : FString();
+    const FString RenderModelFile = bUseRenderModels ? Entry.RenderModel.File : FString();
     FVisualEntry* V = nullptr;
     if (int32* ExistingIdx = HandleToVisualIdx.Find(HandleKey)) {
       FVisualEntry& Existing = Visuals[*ExistingIdx];
@@ -526,21 +524,27 @@ void USuperDexBotSceneVisualizationComponent::EnsureVisualsForSnapshot(
     V->LinkToWorld = LinkToWorld;
 
     if (bDeformable) {
-      V->MeshComp = CreateDeformableMeshComponent(Entry);
+      V->RenderModelFile = RenderModelFile;
+      bool bRenderModelLinked = false;
+      V->MeshComp = CreateDeformableMeshComponent(Entry, RenderModelFile, bRenderModelLinked);
       if (IsValid(V->MeshComp)) {
         V->bSelfPosing = true;
         // Until its first query data arrives.
         V->MeshComp->SetWorldTransform(LinkToWorld);
+        if (bRenderModelLinked) {
+          RequestRenderModelMaterial(RenderModelFile, *V->MeshComp);
+        }
         continue;
       }
-      // Drawn rigidly from its shape instead, below.
+      // Drawn rigidly from its shape instead, below: its render model is drawn only linked.
     }
 
-    if (!RenderModelFile.IsEmpty()) {
+    if (!bDeformable && !RenderModelFile.IsEmpty()) {
       const mochi::Real3& Scale = Entry.RenderModel.Scale;
       V->RenderModelFile = RenderModelFile;
       V->ComponentToLink = M2U.TransformToUnreal(Entry.RenderModel.LinkFromModel);
       V->ComponentToLink.SetScale3D(FVector(Scale[0], Scale[1], Scale[2]));
+      V->bAwaitingRenderModel = true;
       // The entry exists before the request: an already-imported model completes inside it.
       RequestRenderModel(HandleKey, RenderModelFile, SceneObject);
       continue;
@@ -554,9 +558,8 @@ void USuperDexBotSceneVisualizationComponent::EnsureVisualsForSnapshot(
 
   // Drops actors gone from the scene, and entries left with nothing to draw.
   for (int32 i = Visuals.Num() - 1; i >= 0; --i) {
-    const bool bPending = !Visuals[i].RenderModelFile.IsEmpty();
     if (!SeenThisFrame.Contains(Visuals[i].HandleValue) ||
-        (!bPending && !IsValid(Visuals[i].MeshComp))) {
+        (!Visuals[i].bAwaitingRenderModel && !IsValid(Visuals[i].MeshComp))) {
       DestroyVisualMeshComponent(Visuals[i].MeshComp);
       Visuals.RemoveAtSwap(i);
     }
@@ -820,7 +823,10 @@ UMeshComponent* USuperDexBotSceneVisualizationComponent::CreateShapeMeshComponen
 }
 
 UMeshComponent* USuperDexBotSceneVisualizationComponent::CreateDeformableMeshComponent(
-    const FBotSceneVizSnapshotEntry& Entry) {
+    const FBotSceneVizSnapshotEntry& Entry,
+    const FString& RenderModelFile,
+    bool& bOutRenderModelLinked) {
+  bOutRenderModelLinked = false;
   UClass* const ComponentClass = Entry.ActorType == mochi::ActorType::Soft
       ? UMochiSoftMeshComponent::StaticClass()
       : Entry.ActorType == mochi::ActorType::Shell ? UMochiShellMeshComponent::StaticClass()
@@ -838,6 +844,18 @@ UMeshComponent* USuperDexBotSceneVisualizationComponent::CreateDeformableMeshCom
     const FLinearColor Color = GetDistinctVizColor(Entry.ShapeKey, Entry.LinkHandle.value);
     if (UMaterialInstanceDynamic* MID = CreateColoredVizMaterial(Comp, Color)) {
       Comp->SetMaterial(0, MID);
+    }
+  }
+  if (!RenderModelFile.IsEmpty()) {
+    FString Reason;
+    bOutRenderModelLinked = Comp->LinkRenderModel(RenderModelFile, Reason);
+    if (!bOutRenderModelLinked) {
+      UE_LOG(
+          LogTemp,
+          Warning,
+          TEXT("BotSceneViz: render model '%s' of a deformable actor is not drawn: %s"),
+          *RenderModelFile,
+          *Reason);
     }
   }
   Comp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -912,18 +930,40 @@ void USuperDexBotSceneVisualizationComponent::RequestRenderModel(
       });
 }
 
+void USuperDexBotSceneVisualizationComponent::RequestRenderModelMaterial(
+    const FString& File,
+    UMeshComponent& Comp) {
+  UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+  USuperDexRuntimeMeshSubsystem* Meshes =
+      GI ? GI->GetSubsystem<USuperDexRuntimeMeshSubsystem>() : nullptr;
+  if (!Meshes) {
+    return;
+  }
+  // Only the component that linked the model receives its material, even if a rebuild reuses the
+  // actor handle and file while it imports.
+  Meshes->RequestStaticMesh(
+      File, [WeakComp = TWeakObjectPtr<UMeshComponent>(&Comp)](UStaticMesh* Mesh) {
+        UMaterialInterface* const Material = Mesh ? Mesh->GetMaterial(0) : nullptr;
+        if (UMeshComponent* Target = WeakComp.Get(); Target && Material) {
+          Target->SetMaterial(0, Material);
+        }
+      });
+}
+
 void USuperDexBotSceneVisualizationComponent::OnRenderModelLoaded(
     uint64 HandleKey,
     const FString& File,
     UStaticMesh* Mesh,
     UMochiSceneObject* SceneObject) {
   FVisualEntry* V = Visuals.FindByPredicate([HandleKey, &File](const FVisualEntry& Entry) {
-    return Entry.HandleValue == HandleKey && Entry.RenderModelFile == File;
+    return Entry.bAwaitingRenderModel && Entry.HandleValue == HandleKey &&
+        Entry.RenderModelFile == File;
   });
-  // Gone or already drawn if the visuals were rebuilt while the import ran.
-  if (!V || IsValid(V->MeshComp)) {
+  // Gone, or no longer awaiting this import, if the visuals were rebuilt while it ran.
+  if (!V) {
     return;
   }
+  V->bAwaitingRenderModel = false;
 
   if (Mesh) {
     UStaticMeshComponent* Comp =

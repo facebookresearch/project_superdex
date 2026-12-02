@@ -65,6 +65,27 @@ struct FMochiRenderMesh {
 };
 
 /**
+ * The mesh of Shape that PopulateMeshFromMochiShape draws for the same flags. A rod with no usable
+ * embedding returns empty data without error; otherwise, sets Error if the shape has no usable
+ * mesh.
+ *
+ * @param MochiContext Mochi context owning Shape.
+ * @param Shape Native shape whose drawn mesh is selected.
+ * @param bUseContactSkinIfPresent Whether a usable contact skin may be selected.
+ * @param bPosedByNodeQueries Whether the mesh is posed by node queries; see ChooseRenderMeshSource.
+ * @param OutSource Set to which mesh is returned.
+ * @param Error Error set if the shape has no usable mesh.
+ * @return The drawn mesh data.
+ */
+mochi::MeshDataView SUPERDEXPHYSICS_API GetDrawnMochiMesh(
+    mochi::Context const& MochiContext,
+    mochi::ShapeHandle Shape,
+    bool bUseContactSkinIfPresent,
+    bool bPosedByNodeQueries,
+    EMochiRenderMeshSource& OutSource,
+    mochi::Error& Error);
+
+/**
  * The mesh of Actor's reference shape that Actor's node queries pose: ChooseRenderMeshSource's
  * choice, posed by node queries if Actor is deformable, among the meshes whose node queries Actor
  * supports. A rod with no usable visual mesh or contact skin returns empty Data without error.
@@ -78,6 +99,16 @@ struct FMochiRenderMesh {
  */
 FMochiRenderMesh SUPERDEXPHYSICS_API
 GetDrawnMochiMesh(mochi::Actor const& Actor, bool bUseContactSkinIfPresent, mochi::Error& Error);
+
+/**
+ * Append MeshData's nodes and triangles to OutMesh, converted to Unreal space. Vertex i is node i.
+ *
+ * @param OutMesh Mesh storage populated by the operation.
+ * @param MeshData Native mesh view supplying the geometry; may be empty.
+ */
+void SUPERDEXPHYSICS_API PopulateMeshFromMochiMeshData(
+    UE::Geometry::FDynamicMesh3* OutMesh,
+    mochi::MeshDataView const& MeshData);
 
 /**
  * Populate dynamic render geometry from a native actor. If bPosedByNodeQueries, use

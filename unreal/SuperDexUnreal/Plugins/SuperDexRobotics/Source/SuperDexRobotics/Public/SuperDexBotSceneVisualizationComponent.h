@@ -62,9 +62,11 @@ struct FBotSceneVizSkinSnapshot;
  *
  * A deformable actor is drawn by the level-authored component for its type, e.g.
  * UMochiSoftMeshComponent, bound to the existing Mochi actor, so it deforms and poses itself
- * exactly as a level-authored one does. Its render model is not drawn. The component leaves the
- * actor's user data alone, but its queries keep the actor's island awake. If the actor can't be
- * bound (no authority, or Mochi components disabled on the holder actor), it is drawn rigidly.
+ * exactly as a level-authored one does. Its render model supplies its material, UVs, and colors
+ * when it is linked to the drawn visual mesh (UMochiDeformableMeshComponent::LinkRenderModel). The
+ * component leaves the actor's user data alone, but its queries keep the actor's island awake. If
+ * the actor can't be bound (no authority, or Mochi components disabled on the holder actor), it is
+ * drawn rigidly.
  *
  * A bot's deformable skin with a render model is drawn as a transient skeletal mesh (built by
  * USuperDexRuntimeMeshSubsystem::RequestSkinnedMesh) on a UPoseableMeshComponent, with one bone per
@@ -130,14 +132,25 @@ class SUPERDEXROBOTICS_API USuperDexBotSceneVisualizationComponent : public USce
       mochi::ShapeHandle RefShape,
       uint64 HandleKey,
       UMochiSceneObject* SceneObject);
-  /** For a deformable entry. Null if its actor can't be bound. */
-  UMeshComponent* CreateDeformableMeshComponent(const FBotSceneVizSnapshotEntry& Entry);
+
+  /**
+   * For a deformable entry. Null if its actor can't be bound. bOutRenderModelLinked is set if
+   * RenderModelFile was linked to the actor's drawn visual mesh, whose material is then still to be
+   * requested.
+   */
+  UMeshComponent* CreateDeformableMeshComponent(
+      const FBotSceneVizSnapshotEntry& Entry,
+      const FString& RenderModelFile,
+      bool& bOutRenderModelLinked);
 
   /** A movable visual component, created unregistered so it can be configured before OnRegister. */
   UMeshComponent* NewUnregisteredVisualComponent(TSubclassOf<UMeshComponent> ComponentClass);
   void RegisterVisualComponent(UMeshComponent& Comp);
   UMeshComponent* NewVisualComponent(TSubclassOf<UMeshComponent> ComponentClass);
+  /** Draws a rigid entry's render model once imported (OnRenderModelLoaded). */
   void RequestRenderModel(uint64 HandleKey, const FString& File, UMochiSceneObject* SceneObject);
+  /** Gives Comp, which linked the render model at File, that model's material once imported. */
+  void RequestRenderModelMaterial(const FString& File, UMeshComponent& Comp);
   void OnRenderModelLoaded(
       uint64 HandleKey,
       const FString& File,
@@ -166,8 +179,14 @@ class SUPERDEXROBOTICS_API USuperDexBotSceneVisualizationComponent : public USce
     uint64 ShapeKey = 0;
     mochi::ShapeHandle RefShape;
 
-    /** Absolute .glb path, or empty to draw the Mochi shape. */
+    /**
+     * Absolute .glb path of the entry's render model, or empty for none. A rigid entry draws it in
+     * place of its Mochi shape; a deformable draws its attributes and material only if linked.
+     */
     FString RenderModelFile;
+
+    /** Set while a rigid entry's render model imports. */
+    bool bAwaitingRenderModel = false;
 
     /**
      * A component bound to a deformable actor, which poses itself; the transforms below are
