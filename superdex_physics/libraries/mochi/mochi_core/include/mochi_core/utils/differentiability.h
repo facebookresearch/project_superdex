@@ -38,38 +38,25 @@ enum class GradTarget {
 // velocity and position (second-order).
 enum class StateDependency { ZeroOrder = 0, FirstOrder = 1, SecondOrder = 2 };
 
-// Function to condition the execution of a piece of code depending on the gradTarget, its
-// StateDependency and its inputDependency.
-bool constexpr IsAssemblyNeeded(
-    StateDependency stateDependency,
-    bool inputDependency,
-    GradTarget gradTarget) {
-  // This function makes strong assumptions on the values of StateDependency and GradTarget enums
-  // clang-format off
-  static_assert(static_cast<int>(GradTarget::Count) == 5, "Revisit the validation");
-  // Validation of assumptions for neededDueToStateDependency
-#define MOCHI_STATE_ORDER(kStateDependency) static_cast<int>(kStateDependency)
-#define MOCHI_STATE_ORDER_FOR_GRAD_TARGET(kGradTarget) (static_cast<int>(kGradTarget) % 3)
-  static_assert(MOCHI_STATE_ORDER(StateDependency::ZeroOrder) < MOCHI_STATE_ORDER(StateDependency::FirstOrder));
-  static_assert(MOCHI_STATE_ORDER(StateDependency::FirstOrder) < MOCHI_STATE_ORDER(StateDependency::SecondOrder));
-  static_assert(MOCHI_STATE_ORDER_FOR_GRAD_TARGET(GradTarget::Current) == MOCHI_STATE_ORDER(StateDependency::ZeroOrder));
-  static_assert(MOCHI_STATE_ORDER_FOR_GRAD_TARGET(GradTarget::Previous) == MOCHI_STATE_ORDER(StateDependency::FirstOrder));
-  static_assert(MOCHI_STATE_ORDER_FOR_GRAD_TARGET(GradTarget::PreviousDelta) == MOCHI_STATE_ORDER(StateDependency::SecondOrder));
-  static_assert(MOCHI_STATE_ORDER_FOR_GRAD_TARGET(GradTarget::CurrentInput) == MOCHI_STATE_ORDER(StateDependency::ZeroOrder));
-  static_assert(MOCHI_STATE_ORDER_FOR_GRAD_TARGET(GradTarget::PreviousInput) == MOCHI_STATE_ORDER(StateDependency::FirstOrder));
-  bool const neededDueToStateDependency = MOCHI_STATE_ORDER_FOR_GRAD_TARGET(gradTarget) <= MOCHI_STATE_ORDER(stateDependency);
-#undef MOCHI_STATE_ORDER
-#undef MOCHI_STATE_ORDER_FOR_GRAD_TARGET
-  // Validation of assumptions for neededDueToInputDependency
-#define MOCHI_IS_GRAD_TARGET_STATE(kGradTarget) (static_cast<int>(kGradTarget) < 3)
-  static_assert(MOCHI_IS_GRAD_TARGET_STATE(GradTarget::Current));
-  static_assert(MOCHI_IS_GRAD_TARGET_STATE(GradTarget::Previous));
-  static_assert(MOCHI_IS_GRAD_TARGET_STATE(GradTarget::PreviousDelta));
-  static_assert(!MOCHI_IS_GRAD_TARGET_STATE(GradTarget::CurrentInput));
-  static_assert(!MOCHI_IS_GRAD_TARGET_STATE(GradTarget::PreviousInput));
-  bool const neededDueToInputDependency = MOCHI_IS_GRAD_TARGET_STATE(gradTarget) || inputDependency;
-#undef MOCHI_IS_GRAD_TARGET_STATE
-  // clang-format on
-  return neededDueToStateDependency && neededDueToInputDependency;
+// True if a term with these dependencies contributes to the derivatives wrt gradTarget. The term
+// must depend on the target's state order (Current 0, Previous 1, PreviousDelta 2) or higher. For
+// an input target (CurrentInput 0, PreviousInput 1), it must also depend on the input.
+[[nodiscard]] constexpr bool
+IsAssemblyNeeded(StateDependency stateDependency, bool inputDependency, GradTarget gradTarget) {
+  switch (gradTarget) {
+    case GradTarget::Current:
+      return true;
+    case GradTarget::Previous:
+      return stateDependency != StateDependency::ZeroOrder;
+    case GradTarget::PreviousDelta:
+      return stateDependency == StateDependency::SecondOrder;
+    case GradTarget::CurrentInput:
+      return inputDependency;
+    case GradTarget::PreviousInput:
+      return inputDependency && stateDependency != StateDependency::ZeroOrder;
+    case GradTarget::Count: // Not a grad target.
+      break;
+  }
+  return false;
 }
 } // namespace mochi
