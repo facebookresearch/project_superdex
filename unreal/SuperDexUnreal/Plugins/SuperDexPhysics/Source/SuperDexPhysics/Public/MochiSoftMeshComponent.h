@@ -101,8 +101,7 @@ class SUPERDEXPHYSICS_API UMochiSoftMeshComponent : public UMochiDeformableMeshC
   }
 
  public:
-  // Begin IMochiMeshComponentInterface
-  virtual void CreateMochiActor() override;
+  // IMochiMeshComponentInterface
   virtual UMochiMaterialParams* GetMaterialParams() const override {
     return MaterialParams;
   }
@@ -131,21 +130,14 @@ class SUPERDEXPHYSICS_API UMochiSoftMeshComponent : public UMochiDeformableMeshC
    */
   void SetMochiModel(UMochiModel* NewMochiModel);
 
-  // TODO: No the most graceful, but permits a path to create a dynamic mesh component from an
-  // existing Mochi actor handle.
-  /**
-   * Configure this component to use an existing native actor handle.
-   *
-   * @param Handle Native actor handle to use for this component.
-   */
-  void SetExistingMochiActorHandle(mochi::ActorHandle Handle);
-
   // Begin UObject Interface.
 #if WITH_EDITOR
   virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
 #endif
 
  protected:
+  virtual void CreateNewMochiActor() override;
+  virtual void OnMochiActorCreated() override;
   virtual void OnRegister() override;
   virtual void OnQueryDataApplied(const FMochiActorQueryData& QueryData) override;
 

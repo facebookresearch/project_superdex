@@ -22,14 +22,8 @@
 
 #include <mochi_core/utils/profile.h>
 
-void UMochiShellMeshComponent::CreateMochiActor() {
+void UMochiShellMeshComponent::CreateNewMochiActor() {
   MOCHI_PROFILE_SCOPE();
-  if (!GetOwner()->HasAuthority()) {
-    return;
-  }
-
-  DestroyMochiActor();
-
   if (!Model) {
     UE_LOG(LogMochiPhysics, Error, TEXT("[%hs] Failed: Model is not set."), __FUNCTION__);
     return;

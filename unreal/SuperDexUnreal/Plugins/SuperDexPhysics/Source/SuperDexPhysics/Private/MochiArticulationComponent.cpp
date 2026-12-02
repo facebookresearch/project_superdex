@@ -509,7 +509,6 @@ void UMochiArticulationComponent::CreateSoftLinksDynamicMeshComponents(
     Owner->FinishAddComponent(DynMesh, true, FTransform::Identity);
     DynMesh->SetCollisionProfileName(UCollisionProfile::BlockAllDynamic_ProfileName);
     DynMesh->SetGenerateOverlapEvents(true);
-    DynMesh->GetMochiActor()->bDestroyMochiActorOnObjectDestruction = false;
     SoftLinkDynamicMeshComponents.Add(DynMesh);
   }
   OnSoftLinksSpawned.Broadcast(this, SoftLinkDynamicMeshComponents);

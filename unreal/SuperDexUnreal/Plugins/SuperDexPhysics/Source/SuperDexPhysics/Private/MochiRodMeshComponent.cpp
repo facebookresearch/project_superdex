@@ -29,14 +29,8 @@ void UMochiRodMeshComponent::RebuildPreviewMesh() {
   }
 }
 
-void UMochiRodMeshComponent::CreateMochiActor() {
+void UMochiRodMeshComponent::CreateNewMochiActor() {
   MOCHI_PROFILE_SCOPE();
-  DestroyMochiActor();
-
-  if (!GetOwner()->HasAuthority()) {
-    return;
-  }
-
   if (!Model) {
     UE_LOG(LogMochiPhysics, Error, TEXT("[%hs] Failed: Model is not set."), __FUNCTION__);
     return;

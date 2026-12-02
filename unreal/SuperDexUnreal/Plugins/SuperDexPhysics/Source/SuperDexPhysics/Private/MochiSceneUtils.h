@@ -19,13 +19,29 @@
 #include "MochiGameInstanceSubsystem.h"
 #include "MochiSceneObject.h"
 
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+
 #include <mochi_core/utils/profile.h>
 
-// Shared helpers used by both MochiActorObject and MochiArticulatedActorObject.
+// Shared helpers used by the Mochi actor objects and mesh components.
 //
-// Extracted into this header because both .cpp files had identical copies inside
+// Extracted into this header because the .cpp files had identical copies inside
 // anonymous namespaces, which causes redefinition errors in UE5 unity builds
 // (where multiple .cpp files are concatenated into one translation unit).
+
+inline bool IsSceneExternallyOwned(const UWorld* World) {
+  if (!World) {
+    return false;
+  }
+  if (const UGameInstance* GI = World->GetGameInstance()) {
+    if (const UMochiGameInstanceSubsystem* Subsys =
+            GI->GetSubsystem<UMochiGameInstanceSubsystem>()) {
+      return Subsys->IsSceneExternallyOwned();
+    }
+  }
+  return false;
+}
 
 inline UMochiSceneObject* GetMochiGameInstanceScene(const UObject* WorldContextObject) {
   MOCHI_PROFILE_SCOPE();

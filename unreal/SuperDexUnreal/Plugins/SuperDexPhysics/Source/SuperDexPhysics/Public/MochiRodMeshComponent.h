@@ -79,15 +79,12 @@ class SUPERDEXPHYSICS_API UMochiRodMeshComponent : public UMochiDeformableMeshCo
   UPROPERTY(EditAnywhere, Category = "SuperDex Physics|Point Cloud Collider")
   TOptional<EMochiActorSegmentElementType> PointCloudColliderSegmentElementType;
 
- public:
-  // Begin IMochiMeshComponentInterface
-  virtual void CreateMochiActor() override;
-
 #if WITH_EDITOR
   virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
 #endif
 
  protected:
+  virtual void CreateNewMochiActor() override;
   virtual void OnRegister() override;
 
   /** Skipped on archetypes/CDOs to avoid creating a private UBodySetup on the Blueprint CDO. */

@@ -21,14 +21,9 @@
 
 #include <mochi_core/utils/profile.h>
 
-void UMochiSoftMeshComponent::CreateMochiActor() {
+void UMochiSoftMeshComponent::CreateNewMochiActor() {
   MOCHI_PROFILE_SCOPE();
-  if (!GetOwner()->HasAuthority()) {
-    return; // The server or solo player has authority. Multiplayer clients don't.
-  }
-
-  DestroyMochiActor();
-  if (!Model && !MochiExistingActor.IsValid()) {
+  if (!Model) {
     UE_LOG(
         LogMochiPhysics,
         Error,
@@ -37,55 +32,25 @@ void UMochiSoftMeshComponent::CreateMochiActor() {
     return;
   }
 
-  // If an existing mochi::ActorHandle is already given, just create a wrapper around that
-  if (MochiExistingActor.IsValid()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("[%hs] Creating wrapper for %s, verify type is supported (i.e. %s)"),
-        __FUNCTION__,
-        *GET_MEMBER_NAME_CHECKED(UMochiSoftMeshComponent, MochiExistingActor).ToString(),
-        *GET_ENUMERATOR_NAME_CHECKED(EMochiActorType, Soft).ToString());
-    MochiActorObject = UMochiActorObject::CreateFromExistingActor(
-        this,
-        MochiExistingActor,
-        true, /* surface positions */
-        false, /* volume positions */
-        bUseMochiNodeNormals,
-        bEnableContacts,
-        nullptr, /* scene */
-        true /* use contact skin if present */);
-  } else {
-    MochiActorObject = UMochiActorObject::CreateSoft(
-        this,
-        GetName(),
-        GetComponentTransform(),
-        Model,
-        MaterialParams,
-        ContactParams,
-        ColliderType,
-        Layer,
-        bHasGravity,
-        BoundaryElementType,
-        bUseContactSkin,
-        bEnableRom ? &RomParams : nullptr,
-        bUseRecentering,
-        true,
-        bEnableVolumeNodePositionsQuery, /* volume positions */
-        bUseMochiNodeNormals,
-        bEnableContacts,
-        bEnableElasticEnergyQuery);
-  }
-
-  // generate reference node positions
-  if (bEnableVolumeNodePositionsQuery) {
-    ConvertVolumeNodeReferencePositions(
-        Model, GetComponentTransform().GetScale3D(), VolumeNodeReferencePositions);
-  }
-
-  if (MaterialModifiers) {
-    ApplyMaterialModifiers(MaterialModifiers);
-  }
+  MochiActorObject = UMochiActorObject::CreateSoft(
+      this,
+      GetName(),
+      GetComponentTransform(),
+      Model,
+      MaterialParams,
+      ContactParams,
+      ColliderType,
+      Layer,
+      bHasGravity,
+      BoundaryElementType,
+      bUseContactSkin,
+      bEnableRom ? &RomParams : nullptr,
+      bUseRecentering,
+      true,
+      bEnableVolumeNodePositionsQuery, /* volume positions */
+      bUseMochiNodeNormals,
+      bEnableContacts,
+      bEnableElasticEnergyQuery);
 
   // The UDynamicMesh was created at registration, but we'll update with runtime settings here
   EditMesh(
@@ -93,6 +58,16 @@ void UMochiSoftMeshComponent::CreateMochiActor() {
         PrepareDynamicMeshForRuntime(GetComponentTransform().GetScale3D(), Mesh);
       },
       EDynamicMeshComponentRenderUpdateMode::FastUpdate);
+}
+
+void UMochiSoftMeshComponent::OnMochiActorCreated() {
+  if (bEnableVolumeNodePositionsQuery && Model) {
+    ConvertVolumeNodeReferencePositions(
+        Model, GetComponentTransform().GetScale3D(), VolumeNodeReferencePositions);
+  }
+  if (MaterialModifiers) {
+    ApplyMaterialModifiers(MaterialModifiers);
+  }
 }
 
 const TArray<FVector>& UMochiSoftMeshComponent::GetVolumeNodeReferencePositions() const {
@@ -144,10 +119,6 @@ void UMochiSoftMeshComponent::OnRegister() {
   RebuildPreviewMesh();
   ValidateMaterialSlots();
   Super::OnRegister();
-}
-
-void UMochiSoftMeshComponent::SetExistingMochiActorHandle(mochi::ActorHandle Handle) {
-  MochiExistingActor = Handle;
 }
 
 void UMochiSoftMeshComponent::OnQueryDataApplied(const FMochiActorQueryData& QueryData) {

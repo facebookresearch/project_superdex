@@ -26,7 +26,11 @@
 /**
  * Abstract base for Mochi deformable mesh components.
  * Owns shared UPROPERTYs, lifecycle, and the per-step query pump. Subclasses
- * implement @ref CreateMochiActor and may override @ref OnQueryDataApplied.
+ * implement @ref CreateNewMochiActor and may override @ref OnQueryDataApplied.
+ *
+ * With @ref SetExistingMochiActorHandle, the component instead draws and deforms a Mochi actor
+ * that already exists (e.g. one a loaded .superdex_scene owns), and leaves it alive when
+ * destroyed.
  */
 UCLASS(Abstract, ClassGroup = (Custom), ShowCategories = (Mobility))
 class SUPERDEXPHYSICS_API UMochiDeformableMeshComponent : public UDynamicMeshComponent,
@@ -75,6 +79,7 @@ class SUPERDEXPHYSICS_API UMochiDeformableMeshComponent : public UDynamicMeshCom
   bool bFilterSelfContacts = true;
 
   /**
+   * TEXCOORD_0
    * TEXCOORD_0 and COLOR_0 (linear RGBA) of the prefab render model, one per visual-mesh node, set
    * by the prefab importer when the render model is the visual mesh. Either may be empty. They are
    * drawn only on the visual mesh with bUseMochiNodeNormals set, since flat shading is not
@@ -117,9 +122,8 @@ class SUPERDEXPHYSICS_API UMochiDeformableMeshComponent : public UDynamicMeshCom
 
  public:
   // Begin IMochiMeshComponentInterface
-  /** `PURE_VIRTUAL` because `UCLASS(Abstract)` still instantiates the CDO. */
-  virtual void CreateMochiActor() override
-      PURE_VIRTUAL(UMochiDeformableMeshComponent::CreateMochiActor, );
+  /** Binds the existing actor if one was set, otherwise calls @ref CreateNewMochiActor. */
+  virtual void CreateMochiActor() override;
   virtual void DestroyMochiActor() override;
   virtual UMochiActorObject* GetMochiActor() const override;
   virtual UMochiContactParams* GetContactParams() const override {
@@ -161,6 +165,36 @@ class SUPERDEXPHYSICS_API UMochiDeformableMeshComponent : public UDynamicMeshCom
   virtual UMaterialInterface* GetMaterial(int32 ElementIndex) const override;
   virtual void SetMaterial(int32 ElementIndex, UMaterialInterface* Material) override;
 
+  /**
+   * Draw and deform this existing Mochi actor instead of creating one. The actor is not destroyed
+   * with this component. Takes precedence over Model without clearing it. Set it before the
+   * component is registered, or the mesh is rebuilt from the actor.
+   *
+   * @param Handle Native actor handle to draw and deform.
+   * @param bSetUserData Whether to set the actor's user data to this component's outer. Without
+   *   it, contacts with the actor are not traced to this component.
+   */
+  void SetExistingMochiActorHandle(mochi::ActorHandle Handle, bool bSetUserData = true);
+
+  /**
+   * Whether an existing Mochi actor was set.
+   *
+   * @return Whether @ref SetExistingMochiActorHandle set a valid handle.
+   */
+  bool HasExistingMochiActor() const {
+    return MochiExistingActor.IsValid();
+  }
+
+  /**
+   * Fill Mesh with the existing actor's drawn mesh (see @ref ChooseRenderMeshSource). Vertex
+   * normals are left to the caller.
+   *
+   * @param Mesh Dynamic mesh to populate.
+   * @return The selected source, or Surface if nothing is drawn.
+   */
+  EMochiRenderMeshSource PopulateMeshFromExistingMochiActor(
+      UE::Geometry::FDynamicMesh3& Mesh) const;
+
  protected:
   /** Rebuild the dynamic mesh via @ref PopulateMesh. Overrides may skip this, e.g. on templates. */
   virtual void RebuildPreviewMesh();
@@ -172,9 +206,16 @@ class SUPERDEXPHYSICS_API UMochiDeformableMeshComponent : public UDynamicMeshCom
    * @param Mesh Dynamic mesh to populate.
    */
   void PopulateMesh(UE::Geometry::FDynamicMesh3& Mesh);
-  bool HasExistingMochiActor() const {
-    return MochiExistingActor.IsValid();
-  }
+
+  /**
+   * Create this component's own Mochi actor. Called with authority and no current actor.
+   * `PURE_VIRTUAL` because `UCLASS(Abstract)` still instantiates the CDO.
+   */
+  virtual void CreateNewMochiActor()
+      PURE_VIRTUAL(UMochiDeformableMeshComponent::CreateNewMochiActor, );
+
+  /** Called after creating a Mochi actor object, including when binding an existing actor. */
+  virtual void OnMochiActorCreated() {}
 
   /**
    * Set the shading the drawn mesh and its render-model attributes need. Call at registration,
@@ -191,19 +232,20 @@ class SUPERDEXPHYSICS_API UMochiDeformableMeshComponent : public UDynamicMeshCom
  protected:
   UPROPERTY()
   UMochiActorObject* MochiActorObject = nullptr;
-  /**
-   * Set when wrapping an existing Mochi actor, e.g. a skinned hand; takes precedence over Model.
-   */
-  mochi::ActorHandle MochiExistingActor;
   FMochiContactEventHandler ContactEventHandler;
 
   /** Set only when the current dynamic mesh was given per-vertex render-model overlays. */
   bool bHasRenderModelAttributes = false;
 
  private:
-  EMochiRenderMeshSource PopulateMeshFromExistingMochiActor(
-      UE::Geometry::FDynamicMesh3& Mesh) const;
   bool AddRenderModelAttributes(UE::Geometry::FDynamicMesh3& Mesh, EMochiRenderMeshSource Source)
       const;
+  void BindExistingMochiActor();
   void WarnIfRenderModelAttributesNotDrawn() const;
+
+  /**
+   * Set when wrapping an existing Mochi actor, e.g. a skinned hand; takes precedence over Model.
+   */
+  mochi::ActorHandle MochiExistingActor;
+  bool bSetExistingActorUserData = true;
 };

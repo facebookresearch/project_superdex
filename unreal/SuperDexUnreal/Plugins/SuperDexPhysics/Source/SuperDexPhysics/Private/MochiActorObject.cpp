@@ -578,12 +578,13 @@ UMochiActorObject* UMochiActorObject::CreateFromExistingActor(
     bool bQueryNodeNormals,
     bool bQueryContactPoints,
     UMochiSceneObject* Scene,
-    bool bUseContactSkinIfPresent) {
+    bool bUseContactSkinIfPresent,
+    bool bSetUserData) {
   MOCHI_PROFILE_SCOPE();
   if (!VerifyOuterAndScene(Outer, Scene, TEXT("UMochiActorObject"))) {
     return nullptr;
   }
-  return Create_Internal(
+  UMochiActorObject* Object = Create_Internal(
       Outer,
       MochiActorHandle,
       bQuerySurfaceNodePositions,
@@ -593,7 +594,12 @@ UMochiActorObject* UMochiActorObject::CreateFromExistingActor(
       false,
       nullptr,
       Scene,
-      bUseContactSkinIfPresent);
+      bUseContactSkinIfPresent,
+      bSetUserData);
+  if (Object) {
+    Object->bDestroyMochiActorOnObjectDestruction = false;
+  }
+  return Object;
 }
 
 UMochiActorObject* UMochiActorObject::CreateImplicitPlane(
@@ -732,7 +738,8 @@ UMochiActorObject* UMochiActorObject::Create_Internal(
     bool bQueryElasticEnergy,
     const UMochiMaterialParams* MaterialParams,
     UMochiSceneObject* Scene,
-    bool bUseContactSkinIfPresent) {
+    bool bUseContactSkinIfPresent,
+    bool bSetUserData) {
   MOCHI_PROFILE_SCOPE();
   if (!ActorHandle.IsValid()) {
     UE_LOG(
@@ -813,10 +820,10 @@ UMochiActorObject* UMochiActorObject::Create_Internal(
       // Set the user data to the owning component Outer so that can trace contacts.
       // Note that in the case of CreateFromExistingActor, this may have already
       // been set, so we null check it first.
-      if (Actor->GetUserData() == nullptr) {
+      if (bSetUserData && Actor->GetUserData() == nullptr) {
         Actor->SetUserData(Outer);
         bOwnsUserData = true;
-      } else if (bQueryContactPoints) {
+      } else if (bSetUserData && bQueryContactPoints) {
         const UObject* Obj = reinterpret_cast<UObject*>(Actor->GetUserData());
         const FString ObjName = Obj ? *Obj->GetName() : TEXT("[Unknown]");
         UE_LOG(

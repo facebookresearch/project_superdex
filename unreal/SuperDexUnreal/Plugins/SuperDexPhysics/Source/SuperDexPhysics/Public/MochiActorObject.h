@@ -339,7 +339,8 @@ class SUPERDEXPHYSICS_API UMochiActorObject : public UObject {
       UMochiSceneObject* Scene = nullptr);
 
   /**
-   * Creates a UMochiActorObject wrapper around an existing Mochi actor handle.
+   * Creates a UMochiActorObject wrapper around an existing Mochi actor handle. The wrapper does not
+   * own the actor: bDestroyMochiActorOnObjectDestruction is false.
    *
    * @param Outer Unreal outer for the created wrapper object.
    * @param MochiActorHandle Handle of the existing native actor.
@@ -349,6 +350,8 @@ class SUPERDEXPHYSICS_API UMochiActorObject : public UObject {
    * @param bQueryContactPoints Whether to register contact-point queries.
    * @param Scene Scene wrapper associated with the operation.
    * @param bUseContactSkinIfPresent Whether to use an available model contact skin.
+   * @param bSetUserData Whether an actor without user data gets Outer, so contacts with it are
+   *   traced to Outer.
    * @return The object returned by creation.
    */
   static UMochiActorObject* CreateFromExistingActor(
@@ -359,7 +362,8 @@ class SUPERDEXPHYSICS_API UMochiActorObject : public UObject {
       bool bQueryNodeNormals = false,
       bool bQueryContactPoints = false,
       UMochiSceneObject* Scene = nullptr,
-      bool bUseContactSkinIfPresent = false);
+      bool bUseContactSkinIfPresent = false,
+      bool bSetUserData = true);
 
   /**
    * Creates a static rigid implicit plane.
@@ -526,7 +530,8 @@ class SUPERDEXPHYSICS_API UMochiActorObject : public UObject {
       bool bQueryElasticEnergy,
       const UMochiMaterialParams* MaterialParams,
       UMochiSceneObject* Scene,
-      bool bUseContactSkinIfPresent = false);
+      bool bUseContactSkinIfPresent = false,
+      bool bSetUserData = true);
 
   void ExtractQueryData_Internal(const mochi::Actor* Actor, mochi::Scene* Scene);
 

@@ -21,23 +21,9 @@
 #include "MochiConversions.h"
 #include "MochiGameInstanceSubsystem.h"
 #include "MochiPhysicsModule.h"
+#include "MochiSceneUtils.h"
 
 #include "GameFramework/Actor.h"
-
-namespace {
-bool IsSceneExternallyOwned(const UWorld* World) {
-  if (!World) {
-    return false;
-  }
-  if (const UGameInstance* GI = World->GetGameInstance()) {
-    if (const UMochiGameInstanceSubsystem* Subsys =
-            GI->GetSubsystem<UMochiGameInstanceSubsystem>()) {
-      return Subsys->IsSceneExternallyOwned();
-    }
-  }
-  return false;
-}
-} // namespace
 
 #if WITH_EDITOR
 #include "AssetRegistry/AssetData.h"

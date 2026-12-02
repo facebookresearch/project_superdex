@@ -20,6 +20,7 @@
 #include "MochiDynamicMeshUtil.h"
 #include "MochiGameInstanceSubsystem.h"
 #include "MochiPhysicsModule.h"
+#include "MochiSceneUtils.h"
 
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -28,6 +29,71 @@
 
 const TArray<FMochiContactPoint>& UMochiDeformableMeshComponent::GetContactPoints() const {
   return ContactEventHandler.ContactPoints;
+}
+
+void UMochiDeformableMeshComponent::CreateMochiActor() {
+  MOCHI_PROFILE_SCOPE();
+  // Guarded here rather than only in BeginPlay because the constraint components also create
+  // actors through this entry point. An existing actor is still bound: it isn't a new one.
+  if (!HasExistingMochiActor() && IsSceneExternallyOwned(GetWorld())) {
+    UE_LOG(
+        LogMochiPhysics,
+        Verbose,
+        TEXT("[%hs] Scene is externally owned; skipping actor creation on %s/%s"),
+        __FUNCTION__,
+        *GetNameSafe(GetOwner()),
+        *GetName());
+    return;
+  }
+  if (!GetOwner()->HasAuthority()) {
+    return; // The server or solo player has authority. Multiplayer clients don't.
+  }
+  DestroyMochiActor();
+  if (MochiExistingActor.IsValid()) {
+    BindExistingMochiActor();
+  } else {
+    CreateNewMochiActor();
+  }
+  if (MochiActorObject) {
+    OnMochiActorCreated();
+  }
+}
+
+void UMochiDeformableMeshComponent::BindExistingMochiActor() {
+  MochiActorObject = UMochiActorObject::CreateFromExistingActor(
+      this,
+      MochiExistingActor,
+      true, /* surface positions */
+      false, /* volume positions */
+      bUseMochiNodeNormals,
+      bEnableContacts,
+      nullptr, /* scene */
+      true, /* use contact skin if present */
+      bSetExistingActorUserData);
+  if (!MochiActorObject) {
+    UE_LOG(
+        LogMochiPhysics,
+        Warning,
+        TEXT("[%s] Failed to bind existing Mochi actor for %s."),
+        *GetName(),
+        *GetNameSafe(GetOwner()));
+    return;
+  }
+  EditMesh(
+      [this](FDynamicMesh3& Mesh) {
+        PrepareDynamicMeshForRuntime(GetComponentTransform().GetScale3D(), Mesh);
+      },
+      EDynamicMeshComponentRenderUpdateMode::FastUpdate);
+}
+
+void UMochiDeformableMeshComponent::SetExistingMochiActorHandle(
+    mochi::ActorHandle Handle,
+    bool bSetUserData) {
+  MochiExistingActor = Handle;
+  bSetExistingActorUserData = bSetUserData;
+  if (IsRegistered()) {
+    RebuildPreviewMesh();
+  }
 }
 
 EMochiRenderMeshSource UMochiDeformableMeshComponent::PopulateMeshFromExistingMochiActor(
@@ -147,7 +213,11 @@ void UMochiDeformableMeshComponent::BeginPlay() {
   MOCHI_PROFILE_SCOPE();
   WarnIfRenderModelAttributesNotDrawn();
 
-  if (!MochiComponentTags::AreComponentsDisabled(GetOwner()) && MochiActorObject == nullptr) {
+  // Nothing to create when the scene's contents come from a runtime loader, unless this component
+  // draws one of its actors (e.g. for the bot-scene visualizer).
+  const bool bSkipActor = MochiComponentTags::AreComponentsDisabled(GetOwner()) ||
+      (!HasExistingMochiActor() && IsSceneExternallyOwned(GetWorld()));
+  if (!bSkipActor && MochiActorObject == nullptr) {
     CreateMochiActor();
   }
   Super::BeginPlay();

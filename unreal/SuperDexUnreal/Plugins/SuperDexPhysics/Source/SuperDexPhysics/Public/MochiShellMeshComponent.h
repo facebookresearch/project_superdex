@@ -79,10 +79,6 @@ class SUPERDEXPHYSICS_API UMochiShellMeshComponent : public UMochiDeformableMesh
   TOptional<EMochiActorBoundaryElementType> PointCloudColliderTriangleElementType;
 
  public:
-  // Begin IMochiMeshComponentInterface
-  virtual void CreateMochiActor() override;
-
- public:
   /**
    * Initialize the shell mesh component and its native-actor lifecycle settings.
    *
@@ -95,5 +91,6 @@ class SUPERDEXPHYSICS_API UMochiShellMeshComponent : public UMochiDeformableMesh
 #endif
 
  protected:
+  virtual void CreateNewMochiActor() override;
   virtual void OnRegister() override;
 };
