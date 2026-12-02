@@ -343,9 +343,9 @@ class [[nodiscard]] ScopedLocalSingleThreadedMode final {
 #endif
 
 /**************************************************************************************************
-  TaskSemaphore is a synchronization primitive that holds an internal counter that can incremented,
-  decremented and waited on until it reaches 0 (like a semaphore). TaskSemaphore can be used as a
-  simple mechanism for waiting on a number of concurrently execute a number of tasks to complete.
+  TaskSemaphore is a synchronization primitive that holds an internal counter that can be
+  incremented, decremented and waited on until it reaches 0 (like a semaphore). TaskSemaphore can be
+  used as a simple mechanism for waiting for a number of concurrently executing tasks to complete.
   See marl::WaitGroup: https://github.com/google/marl
 
   WARNING:
@@ -363,8 +363,26 @@ class [[nodiscard]] ScopedLocalSingleThreadedMode final {
 */
 class TaskSemaphore {
  public:
-  // Constructs the WaitGroup with the specified initial count.
-  explicit TaskSemaphore(int initialCount = 0);
+  // Constructs the semaphore with a zero count.
+  TaskSemaphore() noexcept = default;
+
+  // Constructs the semaphore with the specified initial count.
+  explicit TaskSemaphore(int initialCount);
+
+  // Shares the counter of other, creating it if needed. noexcept because std::function stores a
+  // callable inline only if copying or moving it cannot throw, so failing to allocate the counter
+  // terminates.
+  TaskSemaphore(TaskSemaphore const& other) noexcept;
+
+  // Takes the counter of other, leaving other like a default-constructed semaphore. Relaxed, as no
+  // other thread may use other while it is moved from.
+  TaskSemaphore(TaskSemaphore&& other) noexcept
+      : _data(other._data.load(std::memory_order_relaxed)) {
+    other._data.store(nullptr, std::memory_order_relaxed);
+  }
+
+  MOCHI_DECLARE_NO_ASSIGN(TaskSemaphore);
+  ~TaskSemaphore();
 
   // Increments the internal counter by count.
   void Add(int count = 1) const;
@@ -383,12 +401,18 @@ class TaskSemaphore {
   // If it takes longer than the specified duration, then it will give up and return false.
   bool WaitFor(TimeSpan duration) const;
 
-  struct Data {
-    virtual ~Data() = default;
-  };
-
  private:
-  std::shared_ptr<Data> const _data;
+  struct Data;
+
+  Data* GetOrCreateData() const;
+
+  // Creates the shared state for GetOrCreateData. Out of line, as allocating and constructing the
+  // state dwarfs a call: callers that inline GetOrCreateData then inline only its null check.
+  MOCHI_NO_INLINE Data* CreateData() const;
+
+  // Shared by copies. Created by a non-zero initial count or the first Add, Done or copy, so that a
+  // semaphore that is never counted or shared allocates nothing.
+  mutable std::atomic<Data*> _data{nullptr};
 };
 
 /**************************************************************************************************

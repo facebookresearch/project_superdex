@@ -38,6 +38,7 @@
 #include <string>
 #include <thread>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -109,12 +110,33 @@ static void TestTasksWithinTasks(TaskScheduler& scheduler) {
   EXPECT_STREQ("Cool! It worked!", message.c_str());
 }
 
+// std::function stores a closure inline only if copying or moving it cannot throw.
+static_assert(std::is_nothrow_copy_constructible_v<TaskSemaphore>);
+static_assert(std::is_nothrow_move_constructible_v<TaskSemaphore>);
+
 static void TestTaskSemaphore(TaskScheduler& scheduler) {
   // Default
   {
     TaskSemaphore sem;
     EXPECT_TRUE(sem.IsDone());
+    EXPECT_TRUE(sem.WaitFor(TimeSpanFromSeconds(0))); // instant
     sem.Wait(); // instant
+
+    // A copy made before the first Add shares the counter.
+    TaskSemaphore const copy = sem;
+    copy.Add();
+    ASSERT_FALSE(sem.IsDone());
+    sem.Done();
+    EXPECT_TRUE(copy.IsDone());
+
+    // Moving transfers the counter, leaving the source like a default-constructed semaphore.
+    sem.Add();
+    TaskSemaphore moved = std::move(sem);
+    EXPECT_TRUE(sem.IsDone());
+    EXPECT_FALSE(moved.IsDone());
+    sem.Add();
+    EXPECT_TRUE(moved.Done());
+    EXPECT_TRUE(copy.IsDone());
   }
 
   // Initialize count
@@ -147,14 +169,22 @@ static void TestTaskSemaphore(TaskScheduler& scheduler) {
     sem.Wait(); // instant
   }
 
-  // Wait for empty tasks
-  {
+  // Wait for tasks that race to create the counter of a fresh semaphore. They capture it by
+  // reference, as a copy would create the counter on this thread. Repeated, as the race is rare.
+  for (int iteration = 0; iteration < 100; ++iteration) {
     int constexpr kCount = 10;
     TaskSemaphore sem(kCount);
+    TaskSemaphore fresh;
     for (int i = 0; i < kCount; ++i) {
-      scheduler.AddTask("TestTaskSemaphore", [sem]() { sem.Done(); });
+      scheduler.AddTask("TestTaskSemaphore", [sem, &fresh]() {
+        fresh.Add();
+        sem.Done();
+      });
     }
     sem.Wait();
+
+    // Every Add reached the counter that won the race.
+    EXPECT_TRUE(fresh.Done(kCount));
   }
 
   // Wait with timeout. The task waits for the calling thread, so it cannot run inline.
@@ -360,28 +390,29 @@ static void TestUtil_Schedule() {
 
   // This overload uses the TaskSemaphore that we provide
   counter = 0;
-  mochi::Schedule(sem, "Test", [&]() {
+  TaskSemaphore providedSem;
+  mochi::Schedule(providedSem, "Test", [&]() {
     checkThreadId();
     ++counter;
   });
-  mochi::Schedule(sem, "Test", [&]() {
+  mochi::Schedule(providedSem, "Test", [&]() {
     checkThreadId();
     ++counter;
   });
-  mochi::Schedule(sem, "Test", [&]() {
+  mochi::Schedule(providedSem, "Test", [&]() {
     checkThreadId();
     ++counter;
   });
-  mochi::Schedule(sem, "Test", [&]() {
+  mochi::Schedule(providedSem, "Test", [&]() {
     checkThreadId();
     ++counter;
   });
   if (numOtherThreads == 0) {
     // Should have finished already
-    EXPECT_TRUE(sem.IsDone());
+    EXPECT_TRUE(providedSem.IsDone());
     EXPECT_EQ(4, counter.load());
   }
-  sem.Wait(); // Wait for all of them
+  providedSem.Wait(); // Wait for all of them
   EXPECT_EQ(4, counter.load());
 }
 

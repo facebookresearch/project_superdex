@@ -521,30 +521,63 @@ int TaskScheduler::BatchEnqueueOnAvailableWorkers(
   TaskSemaphore
 */
 
-namespace {
-struct TaskSemaphoreDataImpl : public TaskSemaphore::Data {
-  std::atomic<int> count = {0};
+struct TaskSemaphore::Data {
+  explicit Data(int initialCount) : count(initialCount) {}
+
+  Data* Retain() noexcept {
+    refs.fetch_add(1, std::memory_order_relaxed);
+    return this;
+  }
+
+  // One per copy. Taking one from a live copy needs no ordering; dropping the last one is acq_rel
+  // so the state is deleted only after every other copy's uses.
+  std::atomic<int> refs = {1};
+
+  std::atomic<int> count;
   marl::ConditionVariable cv{marl::Allocator::Default};
   marl::mutex mutex;
 };
-} // namespace
 
-TaskSemaphore::TaskSemaphore(int initialCount) : _data(std::make_shared<TaskSemaphoreDataImpl>()) {
-  auto* data = static_cast<TaskSemaphoreDataImpl*>(_data.get());
-  data->count = initialCount;
+TaskSemaphore::TaskSemaphore(int initialCount)
+    : _data(initialCount != 0 ? new Data(initialCount) : nullptr) {}
+
+TaskSemaphore::TaskSemaphore(TaskSemaphore const& other) noexcept
+    : _data(other.GetOrCreateData()->Retain()) {}
+
+TaskSemaphore::~TaskSemaphore() {
+  // Relaxed, as a semaphore is destroyed only after every other thread's use of it.
+  auto* const data = _data.load(std::memory_order_relaxed);
+  if (data && data->refs.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+    delete data;
+  }
+}
+
+TaskSemaphore::Data* TaskSemaphore::GetOrCreateData() const {
+  auto* const data = _data.load();
+  return data ? data : CreateData();
+}
+
+TaskSemaphore::Data* TaskSemaphore::CreateData() const {
+  // Another thread may create it concurrently: the first one to publish its state wins.
+  auto newData = std::make_unique<Data>(0);
+  Data* data = nullptr;
+  if (_data.compare_exchange_strong(data, newData.get())) {
+    return newData.release();
+  }
+
+  return data;
 }
 
 void TaskSemaphore::Add(int count) const {
   MOCHI_ASSERT_VERBOSE(
       count >= 0, "TaskSemaphore::Add can only be used to increase the semaphore count.");
-  auto* data = static_cast<TaskSemaphoreDataImpl*>(_data.get());
-  data->count += count;
+  GetOrCreateData()->count += count;
 }
 
 bool TaskSemaphore::Done(int numTasksDone) const {
   MOCHI_ASSERT_VERBOSE(
       numTasksDone >= 0, "TaskSemaphore::Done can only be used to decrease the semaphore count.");
-  auto* data = static_cast<TaskSemaphoreDataImpl*>(_data.get());
+  auto* const data = GetOrCreateData();
   auto remaining = (numTasksDone == 1) ? --data->count : (data->count -= numTasksDone);
   if (remaining == 0) {
     marl::lock lock(data->mutex);
@@ -557,13 +590,13 @@ bool TaskSemaphore::Done(int numTasksDone) const {
 }
 
 bool TaskSemaphore::IsDone() const {
-  auto* data = static_cast<TaskSemaphoreDataImpl*>(_data.get());
-  return (data->count.load() == 0);
+  auto* const data = _data.load();
+  return !data || (data->count.load() == 0);
 }
 
 void TaskSemaphore::Wait() const {
-  auto* data = static_cast<TaskSemaphoreDataImpl*>(_data.get());
-  if (data->count.load() == 0) {
+  auto* const data = _data.load();
+  if (!data || data->count.load() == 0) {
     return; // Already done
   }
 
@@ -576,8 +609,8 @@ void TaskSemaphore::Wait() const {
 }
 
 bool TaskSemaphore::WaitFor(TimeSpan duration) const {
-  auto* data = static_cast<TaskSemaphoreDataImpl*>(_data.get());
-  if (data->count.load() == 0) {
+  auto* const data = _data.load();
+  if (!data || data->count.load() == 0) {
     return true; // Already done
   }
 
