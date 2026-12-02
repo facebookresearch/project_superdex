@@ -563,9 +563,8 @@ static void BuildPrefabRequests(
     StageRequest req;
     req.name = CombineNames(
         prefabName,
-        actor.name.empty() && prefabName.empty()
-            ? (std::string(fallbackPrefix) + std::to_string(index))
-            : std::string(actor.name));
+        actor.name.empty() ? (std::string(fallbackPrefix) + std::to_string(index))
+                           : std::string(actor.name));
     req.worldTransform = (worldFromPrefab * prefabFromActor).GetTransformRT();
     req.worldScale = Real3{1_r, 1_r, 1_r};
     // Carry the resolved shape path as part of the reuse key and to look up the asset that creates

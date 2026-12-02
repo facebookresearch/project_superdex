@@ -66,11 +66,9 @@ bool PrefabSimSync::Track(mochi::Span<mochi::Actor* const> actors) {
     // deforming mesh SceneStage staged for it (ApplyDeformableMeshUpdates matches by name).
     state.name = isSkinnedArticulated ? SkinStagedName(actorName) : actorName;
     // Query the meshes the staged actor was built from, so each query feeds its staged mesh.
+    // An actor staged under another name (e.g. an unnamed one) is not updated, like a rigid actor.
     auto const staged = _stagedSurfaces.find(state.name);
     if (staged == _stagedSurfaces.end()) {
-      MOCHI_LOG_ERROR(
-          "PrefabSimSync::Track: no staged actor named '%s'; skipping surface queries.",
-          state.name.c_str());
       continue;
     }
     state.surfaces = staged->second;
