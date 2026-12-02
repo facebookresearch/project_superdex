@@ -2280,70 +2280,48 @@ void superdex::robotics::BakeMassProperties(
   }
 }
 
-bool superdex::robotics::IsContactImplicitlyDisabled(
-    BotPrefab const& botPrefab,
-    int linkA,
-    int linkB) {
+DynamicArray<std::pair<int, int>> superdex::robotics::CollectImplicitlyDisabledContactPairs(
+    BotPrefab const& botPrefab) {
   int const numLinks = isize(botPrefab.links);
-  if (linkA < 0 || linkA >= numLinks || linkB < 0 || linkB >= numLinks || linkA == linkB) {
-    return false;
-  }
-  auto hasShape = [&](int link) { return !botPrefab.links[link].shapeFile.empty(); };
-  // Mochi only manages contact between shape-bearing link actors.
-  if (!hasShape(linkA) || !hasShape(linkB)) {
-    return false;
-  }
-  // Mirror Mochi's articulated::compound::CollectDefaultNoContactPairs, which lists a pair from its
-  // lower link only, so the answer is the same for both argument orders. Its graph has one edge per
-  // joint, first the links' (joint l joins link l to its parent) and then the cycle joints, hard
-  // only for a Hard joint; each link keeps its edges in that order. A depth-first search from the
-  // lower link reaches a link over any edge, and continues past it over a hard edge or when it has
-  // no shape.
-  int const from = std::min(linkA, linkB);
-  int const to = std::max(linkA, linkB);
-  struct Edge {
-    int a;
-    int b;
-    bool hard;
-  };
-  DynamicArray<Edge> edges;
-  DynamicArray<DynamicArray<int>> linkEdges(numLinks);
-  auto addEdge = [&](int child, int parent, bool hard) {
-    if (child < 0 || child >= numLinks || parent < 0 || parent >= numLinks) {
-      return;
-    }
-    linkEdges[child].push_back(isize(edges));
-    linkEdges[parent].push_back(isize(edges));
-    edges.push_back(Edge{child, parent, hard});
-  };
-  for (int link = 0; link < numLinks; ++link) {
-    bool const hard =
-        link < isize(botPrefab.joints) && botPrefab.joints[link].type == ArticulatedJointType::Hard;
-    addEdge(link, botPrefab.links[link].parentLink, hard);
+  auto isLink = [&](int index) { return index >= 0 && index < numLinks; };
+  ErrorLog error;
+  MOCHI_ERROR_IF(
+      isize(botPrefab.joints) != numLinks, error, "Expected an equal number of joints and links.");
+  for (int i = 0; i < numLinks; ++i) {
+    int const parent = botPrefab.links[i].parentLink;
+    MOCHI_ERROR_IF(
+        parent != kIndexNone && (!isLink(parent) || parent == i),
+        error,
+        "Parent link index out-of-range.");
   }
   for (ArticulatedCycleJointParams const& cycle : botPrefab.cycles) {
-    addEdge(cycle.childLink, cycle.parentLink, /*hard*/ false);
+    MOCHI_ERROR_IF(
+        !isLink(cycle.childLink) || !isLink(cycle.parentLink) ||
+            cycle.childLink == cycle.parentLink,
+        error,
+        "Cycle joint must join two different links.");
   }
-  DynamicArray<bool> visited(numLinks, false);
-  visited[from] = true;
-  std::function<bool(int)> reaches = [&](int current) {
-    for (int const index : linkEdges[current]) {
-      Edge const& edge = edges[index];
-      int const neighbor = edge.a == current ? edge.b : edge.a;
-      if (visited[neighbor]) {
-        continue;
-      }
-      visited[neighbor] = true;
-      if (neighbor == to) {
-        return true;
-      }
-      if ((edge.hard || !hasShape(neighbor)) && reaches(neighbor)) {
-        return true;
-      }
-    }
-    return false;
-  };
-  return reaches(from);
+  MOCHI_ERROR_RETURN(error, {});
+
+  DynamicArray<int> parents;
+  DynamicArray<bool> linkHasShape;
+  parents.reserve(botPrefab.links.size());
+  linkHasShape.reserve(botPrefab.links.size());
+  for (BotLinkPrefab const& link : botPrefab.links) {
+    parents.push_back(link.parentLink);
+    linkHasShape.push_back(!link.shapeFile.empty());
+  }
+  DynamicArray<ArticulatedJointType> jointTypes;
+  jointTypes.reserve(botPrefab.joints.size());
+  for (BotJointPrefab const& joint : botPrefab.joints) {
+    jointTypes.push_back(joint.type);
+  }
+  DynamicArray<ArticulatedCycleJoint> cycles;
+  cycles.reserve(botPrefab.cycles.size());
+  for (ArticulatedCycleJointParams const& cycle : botPrefab.cycles) {
+    cycles.push_back(ArticulatedCycleJoint{.child = cycle.childLink, .parent = cycle.parentLink});
+  }
+  return articulated::CollectDefaultNoContactLinkPairs(parents, jointTypes, cycles, linkHasShape);
 }
 
 bool superdex::robotics::MujocoFiltersSelfContact(

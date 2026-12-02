@@ -260,8 +260,8 @@ TEST_F(MjcfLayoutTest, MeshScaleAndReferenceFrameBakeIntoTheShape) {
 TEST_F(MjcfLayoutTest, ContactFilterTreatsWeldedBodiesAsTheirParent) {
   // B has no joint, so MuJoCo welds it to A, and the jointless base is welded to the world. A weld
   // never collides with its parent weld, except the world: base collides with A, B and C, while
-  // A, B and C never collide with each other. Mochi disables the adjacent base-A pair, so the
-  // filter enables it.
+  // A, B and C never collide with each other. Mochi disables the adjacent base-A pair, and base-B,
+  // since B reaches base through A, to which it is welded. The filter enables both.
   MjcfImportInfo info;
   BotPrefab prefab = LoadBotPrefabFromMjcfFile(
       WriteModel(R"(
@@ -281,7 +281,7 @@ TEST_F(MjcfLayoutTest, ContactFilterTreatsWeldedBodiesAsTheirParent) {
       ExpectOK{});
   GiveEveryBodyAShape(prefab, info);
   ApplyMjcfContactFilter(prefab, info);
-  std::set<Override> const expected = {{"a", "base", true}};
+  std::set<Override> const expected = {{"a", "base", true}, {"b", "base", true}};
   EXPECT_EQ(Overrides(prefab), expected);
 }
 

@@ -18,6 +18,8 @@
 #include <superdex_physics.h>
 #include <superdex_robotics/superdex_robotics.h>
 
+#include <utility>
+
 namespace superdex::robotics {
 
 struct IBotLoader;
@@ -475,26 +477,21 @@ MOCHI_API void BakeMassProperties(
     superdex::Error& error);
 
 /**
- * @brief Check whether contact between two links is implicitly disabled by Mochi's articulated
- * actor creation, mirroring the rule in @ref Scene::CreateArticulatedActor.
+ * @brief Collect the pairs of links whose contact Mochi's articulated actor creation disables by
+ * default (see @ref Scene::CreateArticulatedActor).
  *
- * @details Link indices are in the bot's spawn order (@ref SortBotPrefab), which Mochi's rule
- * depends on. Contact is implicitly disabled between two links iff both have a shape file
- * (@ref BotLinkPrefab::shapeFile) and a depth-first search from the lower of the two reaches the
- * higher over the bot's joints, link joints first and then @ref BotPrefab::cycles, passing through
- * a link only when the joint entering it is @ref ArticulatedJointType::Hard or it has no shape.
- * Directly joined pairs, cycle joints included, are a special case. The answer is the same for
- * both argument orders.
- *
- * Returns false if either link is out of range or shape-less.
+ * @details Contact is implicitly disabled between two links iff both have a shape file
+ * (@ref BotLinkPrefab::shapeFile) AND one reaches the other through the joints (including
+ * @ref BotPrefab::cycles), either directly or through links that are shape-less or entered through
+ * a @ref ArticulatedJointType::Hard joint (Mochi's articulated::CollectDefaultNoContactLinkPairs).
+ * Link indices are in the bot's spawn order (@ref SortBotPrefab).
  *
  * @param[in] botPrefab Bot describing the articulation.
- * @param[in] linkA First link index.
- * @param[in] linkB Second link index.
- * @return True if contact is implicitly disabled by Mochi's default rule.
+ * @return Pairs of link indices, each once as (min, max), in sorted order. Empty, with an error
+ * logged, if the bot does not have one joint per link or a link reference is invalid.
  */
-[[nodiscard]] MOCHI_API bool
-IsContactImplicitlyDisabled(BotPrefab const& botPrefab, int linkA, int linkB);
+[[nodiscard]] MOCHI_API DynamicArray<std::pair<int, int>> CollectImplicitlyDisabledContactPairs(
+    BotPrefab const& botPrefab);
 
 /**
  * @brief Whether MuJoCo's default contact filter (filterparent) leaves two links of the bot apart,

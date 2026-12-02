@@ -1691,11 +1691,11 @@
 /// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
 ///
 /// @note Generated mesh files (.mochi.h5) are written under generated_assets/ and referenced from the prefab using "./generated_assets/" paths.
-/// @note The actor contact filter omits the pairs whose contact is disabled when an articulated or soft-skinned actor is created, as adding the prefab to a scene disables them again. Such pairs whose contact was enabled after creation are exported as enabling entries.
+/// @note The actor contact filter omits the pairs whose contact is disabled by default when the exported articulated and soft-skinned actors are created, as adding the prefab to a scene disables them again. Such pairs whose contact is enabled in the scene are exported as enabling entries. The defaults are those of the exported actors, e.g., without the implicit link shapes.
 /// @note Exported actor names are made unique: when two actors share a name, later ones receive a numeric suffix (e.g. "box", "box1"), so an exported name may differ from the runtime name.
 /// @note Scene export reconstructs supported creation and configuration data from effective runtime state. It is not a lossless or structure-preserving round trip of any prefab used to create the scene.
 ///
-/// @warning Currently exports only rigid, soft, articulated, soft-skinned, and rod actors. Constraints, pose controllers, shell actors, and implicit (non-mesh) shapes are NOT exported. A link with an implicit shape is exported without a shape, so its articulated actor may get different default contact filtering when the prefab is added to a scene.
+/// @warning Currently exports only rigid, soft, articulated, soft-skinned, and rod actors. Constraints, pose controllers, shell actors, and implicit (non-mesh) shapes are NOT exported. A link with an implicit shape is exported without a shape.
 /// @warning Velocities are NOT exported. Soft actor displacements, articulated joint poses, and rod poses are exported only when @ref mochi::prefab::ExportParams::exportCurrentPose "ExportParams::exportCurrentPose" is true.
 ///
 /// @see @ref mochi::prefab::ExportParams "ExportParams", @ref mochi::prefab::ExportActor "ExportActor"

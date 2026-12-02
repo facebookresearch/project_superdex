@@ -25,8 +25,10 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <initializer_list>
 #include <iterator>
 #include <numeric>
+#include <utility>
 #include <vector>
 
 using namespace mochi;
@@ -1787,4 +1789,59 @@ TEST(ArticulatedBody, InverseTransportInputDuality) {
       EXPECT_NEAR(g.Dot(transportedV), transportedG.Dot(v), kTransportTol * g.Norm() * v.Norm());
     }
   }
+}
+
+namespace {
+
+using LinkPairs = DynamicArray<std::pair<int, int>>;
+
+constexpr ArticulatedJointType kHard = ArticulatedJointType::Hard;
+constexpr ArticulatedJointType kRevolute = ArticulatedJointType::Revolute;
+
+// Default no-contact pairs of a chain where link i is the child of link i - 1 through jointTypes[i]
+LinkPairs ChainNoContactPairs(
+    std::initializer_list<ArticulatedJointType> jointTypes,
+    std::initializer_list<bool> linkHasShape,
+    std::initializer_list<ArticulatedCycleJoint> cycles = {}) {
+  DynamicArray<int> parents(jointTypes.size());
+  std::iota(parents.begin(), parents.end(), -1);
+  return CollectDefaultNoContactLinkPairs(
+      parents,
+      DynamicArray<ArticulatedJointType>(jointTypes),
+      DynamicArray<ArticulatedCycleJoint>(cycles),
+      DynamicArray<bool>(linkHasShape));
+}
+
+} // namespace
+
+// A link reaches the links beyond a hard joint on either side, and passes through shapeless links
+TEST(ArticulatedBody, CollectDefaultNoContactLinkPairs) {
+  LinkPairs const all{{0, 1}, {0, 2}, {1, 2}};
+  EXPECT_EQ(ChainNoContactPairs({kHard, kHard, kRevolute}, {true, true, true}), all);
+  EXPECT_EQ(ChainNoContactPairs({kHard, kRevolute, kHard}, {true, true, true}), all);
+  EXPECT_EQ(
+      ChainNoContactPairs({kHard, kRevolute, kRevolute}, {true, true, true}),
+      (LinkPairs{{0, 1}, {1, 2}}));
+  EXPECT_EQ(
+      ChainNoContactPairs({kHard, kRevolute, kRevolute}, {true, false, true}), (LinkPairs{{0, 2}}));
+}
+
+// A cycle joint is not hard. Reaching a link through it first does not prevent passing through that
+// link when it is also entered through a hard joint.
+TEST(ArticulatedBody, CollectDefaultNoContactLinkPairs_CycleJoints) {
+  // l0 (no shape) - l1 -Hard- l2 - l3, and a cycle joint l0 - l2
+  EXPECT_EQ(
+      ChainNoContactPairs(
+          {kHard, kRevolute, kHard, kRevolute},
+          {false, true, true, true},
+          {{.child = 2, .parent = 0}}),
+      (LinkPairs{{1, 2}, {1, 3}, {2, 3}}));
+
+  // l0 - l1 - l2 - l3, and a cycle joint l0 - l3
+  EXPECT_EQ(
+      ChainNoContactPairs(
+          {kHard, kRevolute, kRevolute, kRevolute},
+          {true, true, true, true},
+          {{.child = 3, .parent = 0}}),
+      (LinkPairs{{0, 1}, {0, 3}, {1, 2}, {2, 3}}));
 }

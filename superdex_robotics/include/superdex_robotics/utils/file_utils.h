@@ -1063,9 +1063,9 @@ ExpandMjcfGeomLinks(BotPrefab& botPrefab, MjcfImportInfo const& info, superdex::
  *
  * @details MuJoCo lets two bodies collide unless one is the other's parent, their geoms'
  * `contype` / `conaffinity` bitmasks never match, or they are listed in `<exclude>`; `<pair>`
- * forces contact. Mochi's default filtering differs (see @ref IsContactImplicitlyDisabled). This
- * adds a @ref BotContactOverride for every pair of shape-bearing links where the two disagree.
- * Call it after the prefab's shapes are final.
+ * forces contact. Mochi's default filtering differs (see @ref
+ * CollectImplicitlyDisabledContactPairs). This adds a @ref BotContactOverride for every pair of
+ * shape-bearing links where the two disagree. Call it after the prefab's shapes are final.
  *
  * @param[in,out] botPrefab Prefab with its final shapes.
  * @param[in] info The matching import info.

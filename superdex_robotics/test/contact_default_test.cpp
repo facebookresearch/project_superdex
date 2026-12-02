@@ -36,6 +36,11 @@ using namespace superdex::robotics;
 
 namespace {
 
+[[nodiscard]] bool
+IsImplicitlyDisabled(DynamicArray<std::pair<int, int>> const& pairs, int a, int b) {
+  return std::ranges::find(pairs, std::pair{std::min(a, b), std::max(a, b)}) != pairs.end();
+}
+
 // A bot under construction: each link is shaped and joined to its parent by `type`.
 struct Chain {
   BotPrefab bot;
@@ -60,8 +65,8 @@ struct Chain {
     bot.cycles.push_back(cycle);
   }
 
-  [[nodiscard]] std::pair<bool, bool> Disabled(int a, int b) const {
-    return {IsContactImplicitlyDisabled(bot, a, b), IsContactImplicitlyDisabled(bot, b, a)};
+  [[nodiscard]] bool Disabled(int a, int b) const {
+    return IsImplicitlyDisabled(CollectImplicitlyDisabledContactPairs(bot), a, b);
   }
 };
 
@@ -84,22 +89,22 @@ struct QuietRefusals {
 constexpr ArticulatedJointType kHard = ArticulatedJointType::Hard;
 constexpr ArticulatedJointType kRevolute = ArticulatedJointType::Revolute;
 
-// X -revolute- Y -hard- Z: the search from X stops at Y, which is shaped and entered over a moving
-// joint, so X and Z touch, in both argument orders (from Z alone, it would reach X).
-TEST(ContactDefaultTest, AWeldUnderAMovingJointTouchesTheParentInBothOrders) {
+// X -revolute- Y -hard- Z: from Z, the hard joint passes through Y and reaches X, so X and Z do not
+// touch, although the search from X stops at Y.
+TEST(ContactDefaultTest, AWeldUnderAMovingJointReachesTheParent) {
   Chain chain;
   int const x = chain.Add(kIndexNone, kHard);
   int const y = chain.Add(x, kRevolute);
   int const z = chain.Add(y, kHard);
 
-  EXPECT_EQ(chain.Disabled(x, y), std::make_pair(true, true));
-  EXPECT_EQ(chain.Disabled(y, z), std::make_pair(true, true));
-  EXPECT_EQ(chain.Disabled(x, z), std::make_pair(false, false));
+  EXPECT_TRUE(chain.Disabled(x, y));
+  EXPECT_TRUE(chain.Disabled(y, z));
+  EXPECT_TRUE(chain.Disabled(x, z));
 }
 
-// A welded link and a revolute link under one parent: the answer depends on which comes first in
-// spawn order, as in Mochi, but not on the argument order.
-TEST(ContactDefaultTest, SiblingsDependOnSpawnOrderNotArgumentOrder) {
+// A welded link and a revolute link under one parent do not touch, whichever comes first in spawn
+// order.
+TEST(ContactDefaultTest, SiblingsDoNotDependOnSpawnOrder) {
   Chain weldFirst;
   int const parent = weldFirst.Add(kIndexNone, kHard);
   int const weld = weldFirst.Add(parent, kHard);
@@ -109,8 +114,8 @@ TEST(ContactDefaultTest, SiblingsDependOnSpawnOrderNotArgumentOrder) {
   int const moving2 = movingFirst.Add(parent2, kRevolute);
   int const weld2 = movingFirst.Add(parent2, kHard);
 
-  EXPECT_EQ(weldFirst.Disabled(weld, moving), std::make_pair(true, true));
-  EXPECT_EQ(movingFirst.Disabled(moving2, weld2), std::make_pair(false, false));
+  EXPECT_TRUE(weldFirst.Disabled(weld, moving));
+  EXPECT_TRUE(movingFirst.Disabled(moving2, weld2));
 }
 
 // A cycle joint is a moving edge, as in Mochi: the two links it joins do not touch, and the search
@@ -121,18 +126,17 @@ TEST(ContactDefaultTest, ACycleJointDisablesItsLinksPair) {
   int const knuckle = chain.Add(base, kRevolute);
   int const tip = chain.Add(knuckle, kRevolute);
   int const inner = chain.Add(base, kRevolute);
-  EXPECT_EQ(chain.Disabled(inner, tip), std::make_pair(false, false));
+  EXPECT_FALSE(chain.Disabled(inner, tip));
 
   chain.Cycle(inner, tip);
 
-  EXPECT_EQ(chain.Disabled(inner, tip), std::make_pair(true, true));
-  EXPECT_EQ(chain.Disabled(knuckle, inner), std::make_pair(false, false));
+  EXPECT_TRUE(chain.Disabled(inner, tip));
+  EXPECT_FALSE(chain.Disabled(knuckle, inner));
 }
 
-// A link reached along two paths, a hard chain and a cycle joint: Mochi takes each link's joints
-// first and its cycle joints after, so the search crosses the weld first and goes on past it.
-// Taking the cycle first would stop there and leave the far link touching.
-TEST(ContactDefaultTest, LinkJointsComeBeforeCycleJoints) {
+// A link reached along two paths, a hard chain and a cycle joint: the hard chain passes through it
+// whichever path reaches it first, so the far links do not touch.
+TEST(ContactDefaultTest, ACycleJointDoesNotStopAHardChain) {
   Chain chain;
   int const root = chain.Add(kIndexNone, kHard);
   int const weld = chain.Add(root, kHard);
@@ -141,8 +145,8 @@ TEST(ContactDefaultTest, LinkJointsComeBeforeCycleJoints) {
   int const beyond = chain.Add(middle, kHard);
   chain.Cycle(root, middle);
 
-  EXPECT_EQ(chain.Disabled(root, beyond), std::make_pair(true, true));
-  EXPECT_EQ(chain.Disabled(root, moving), std::make_pair(true, true));
+  EXPECT_TRUE(chain.Disabled(root, beyond));
+  EXPECT_TRUE(chain.Disabled(root, moving));
 }
 
 // Every pair of the 2F-85's shaped links, whose cycle joints close its four-bar, is enabled in the
@@ -169,6 +173,7 @@ TEST(ContactDefaultTest, MatchesTheSpawnedTwoFingerGripper) {
           return (o.linkA == nameA && o.linkB == nameB) || (o.linkA == nameB && o.linkB == nameA);
         });
   };
+  auto const implicitlyDisabled = CollectImplicitlyDisabledContactPairs(prefab);
   int checked = 0;
   int disabled = 0;
 
@@ -179,7 +184,7 @@ TEST(ContactDefaultTest, MatchesTheSpawnedTwoFingerGripper) {
         continue;
       }
       bool const enabled = scene->IsContactEnabled(links[a], links[b], ExpectOK{});
-      EXPECT_EQ(enabled, !IsContactImplicitlyDisabled(prefab, a, b))
+      EXPECT_EQ(enabled, !IsImplicitlyDisabled(implicitlyDisabled, a, b))
           << prefab.links[a].name << " ~ " << prefab.links[b].name;
       ++checked;
       disabled += enabled ? 0 : 1;
@@ -215,27 +220,28 @@ TEST(ContactDefaultTest, MujocosRuleFiltersWeldsAndTheirParentsOnly) {
   EXPECT_TRUE(MujocoFiltersSelfContact(chain.bot, upper, lower));
   EXPECT_FALSE(MujocoFiltersSelfContact(chain.bot, upper, tip));
   EXPECT_FALSE(MujocoFiltersSelfContact(chain.bot, root, beyond));
-  EXPECT_EQ(chain.Disabled(root, beyond), std::make_pair(true, true));
+  EXPECT_TRUE(chain.Disabled(root, beyond));
 }
 
-// Both rules on shipped bots count the shaped pairs the defaults audit's independent script counts
-// (selfcontact_master_mujoco_mode.tsv, 25 Nov: Mochi's rule in spawn order with cycle joints, and
-// MuJoCo's with the root as its own weld and cycle-joined pairs excluded).
-TEST(ContactDefaultTest, BothRulesMatchTheAuditsCountsOnShippedBots) {
+// The shaped pairs each rule disables on shipped bots. MuJoCo's counts are those of the defaults
+// audit's independent script (selfcontact_master_mujoco_mode.tsv, 25 Nov: the root as its own weld
+// and cycle-joined pairs excluded). Mochi's rule matches MuJoCo's on three of these bots.
+TEST(ContactDefaultTest, BothRulesCountsOnShippedBots) {
   struct Expected {
     char const* bot;
     int mochiOff;
     int mujocoOff;
   };
   for (Expected const& expected : {
-           Expected{"bots/grippers/2f_85/2f_85.superdex_bot", 12, 14},
-           Expected{"bots/arm_hand_combos/fr3_v2_2f_85/fr3_v2_2f_85.superdex_bot", 24, 29},
+           Expected{"bots/grippers/2f_85/2f_85.superdex_bot", 14, 14},
+           Expected{"bots/arm_hand_combos/fr3_v2_2f_85/fr3_v2_2f_85.superdex_bot", 27, 29},
            Expected{
-               "bots/arm_hand_combos/fr3_dg5f_long/right/fr3_dg5f_long_right.superdex_bot", 53, 61},
+               "bots/arm_hand_combos/fr3_dg5f_long/right/fr3_dg5f_long_right.superdex_bot", 61, 61},
            Expected{
-               "bots/hands/wuji_hand2_beta1/right/wuji_hand2_beta1_right.superdex_bot", 35, 45},
+               "bots/hands/wuji_hand2_beta1/right/wuji_hand2_beta1_right.superdex_bot", 45, 45},
        }) {
     BotPrefab const prefab = LoadBotPrefabFromFile(GetAssetsDir() + expected.bot, ExpectOK{});
+    auto const implicitlyDisabled = CollectImplicitlyDisabledContactPairs(prefab);
     int mochiOff = 0;
     int mujocoOff = 0;
     for (int a = 0; a < isize(prefab.links); ++a) {
@@ -243,7 +249,7 @@ TEST(ContactDefaultTest, BothRulesMatchTheAuditsCountsOnShippedBots) {
         if (prefab.links[a].shapeFile.empty() || prefab.links[b].shapeFile.empty()) {
           continue;
         }
-        mochiOff += IsContactImplicitlyDisabled(prefab, a, b) ? 1 : 0;
+        mochiOff += IsImplicitlyDisabled(implicitlyDisabled, a, b) ? 1 : 0;
         mujocoOff += MujocoFiltersSelfContact(prefab, a, b) ? 1 : 0;
       }
     }
@@ -252,19 +258,20 @@ TEST(ContactDefaultTest, BothRulesMatchTheAuditsCountsOnShippedBots) {
   }
 }
 
-// A 2F-85 spawned with selfContactFilter mujoco has MuJoCo's table on every pair of shaped links
-// its own contactOverrides leave alone.
+// An FR3 with a 2F-85 spawned with selfContactFilter mujoco has MuJoCo's table on every pair of
+// shaped links its own contactOverrides leave alone. On the 2F-85 alone, both rules agree.
 TEST(ContactDefaultTest, AMujocoFilterBotSpawnsMujocosTable) {
   Context* context = CreateContext(0);
   Scene* scene = context->CreateScene("ContactDefaultTest");
   RoboticsContext* robotics = CreateRoboticsContext();
-  BotPrefab prefab =
-      LoadBotPrefabFromFile(GetAssetsDir() + "bots/grippers/2f_85/2f_85.superdex_bot", ExpectOK{});
+  BotPrefab prefab = LoadBotPrefabFromFile(
+      GetAssetsDir() + "bots/arm_hand_combos/fr3_v2_2f_85/fr3_v2_2f_85.superdex_bot", ExpectOK{});
   prefab.selfContactFilter = SelfContactFilter::Mujoco;
   Bot* bot = CreateBot(scene, prefab, robotics, ExpectOK{});
   ASSERT_NE(bot, nullptr);
   Span<ActorHandle const> const links = bot->GetArticulatedActor()->GetNestedLinkActors(ExpectOK{});
   ASSERT_EQ(isize(links), isize(prefab.links));
+  auto const implicitlyDisabled = CollectImplicitlyDisabledContactPairs(prefab);
   int changed = 0;
 
   for (int a = 0; a < isize(prefab.links); ++a) {
@@ -282,7 +289,7 @@ TEST(ContactDefaultTest, AMujocoFilterBotSpawnsMujocosTable) {
       bool const enabled = scene->IsContactEnabled(links[a], links[b], ExpectOK{});
       EXPECT_EQ(enabled, !MujocoFiltersSelfContact(prefab, a, b))
           << prefab.links[a].name << " ~ " << prefab.links[b].name;
-      changed += enabled == !IsContactImplicitlyDisabled(prefab, a, b) ? 0 : 1;
+      changed += enabled == !IsImplicitlyDisabled(implicitlyDisabled, a, b) ? 0 : 1;
     }
   }
 
@@ -365,8 +372,8 @@ TEST(ContactDefaultTest, AShapelessLinkPassesTheSearchOn) {
   int const b = chain.Add(hidden, kRevolute);
   chain.bot.links[hidden].shapeFile.clear();
 
-  EXPECT_EQ(chain.Disabled(a, b), std::make_pair(true, true));
-  EXPECT_EQ(chain.Disabled(a, hidden), std::make_pair(false, false));
+  EXPECT_TRUE(chain.Disabled(a, b));
+  EXPECT_FALSE(chain.Disabled(a, hidden));
 }
 
 } // namespace

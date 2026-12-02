@@ -502,90 +502,50 @@ void articulated::compound::GetLinkTransformsComFromPose(
 }
 
 DynamicArray<std::pair<entt::entity, entt::entity>>
-articulated::compound::CollectDefaultNoContactPairs(entt::registry const& reg, entt::entity e) {
-  // Graph of the links and the attached nested soft actors, with joints and attachments as edges
-  struct Node {
-    entt::entity entity{};
-    bool hasShape{};
-    DynamicArray<int> edges{};
-  };
-  struct Edge {
-    int nodeA{};
-    int nodeB{};
-    bool isHard{};
-  };
+articulated::compound::CollectDefaultNoContactPairs(
+    entt::registry const& reg,
+    entt::entity e,
+    Span<bool const> linkHasShape) {
   auto const& links = reg.get<CGroupMembers const>(e).actors;
-  auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
+  MOCHI_ASSERT_VERBOSE(linkHasShape.size() == links.size(), "Expected one shape flag per link.");
+  auto const& shape = *reg.get<CArticulatedBodyShape const>(e).shape;
+  auto const& linkParents = *shape.GetBoneParents();
+  auto const* joints = shape.GetJointsData();
   auto const* attachments = reg.try_get<CSoftAttachmentLinks const>(e);
-  int const numAttachments = attachments ? isize(attachments->softAttachLinks) : 0;
-  DynamicArray<Node> nodes;
-  nodes.reserve(links.size() + numAttachments);
-  for (entt::entity const link : links) {
-    nodes.push_back(Node{.entity = link, .hasShape = reg.all_of<CShape>(link)});
-  }
-  DynamicArray<Edge> edges;
-  edges.reserve(joints->jointsChildLinks.size() + numAttachments);
-  auto addEdge = [&](int nodeA, int nodeB, bool isHard) {
-    nodes[nodeA].edges.push_back(isize(edges));
-    nodes[nodeB].edges.push_back(isize(edges));
-    edges.push_back(Edge{.nodeA = nodeA, .nodeB = nodeB, .isHard = isHard});
-  };
-  for (int i = 0; i < isize(joints->jointsChildLinks); ++i) {
-    if (joints->jointsParentLinks[i] >= 0) {
-      addEdge(
-          joints->jointsChildLinks[i],
-          joints->jointsParentLinks[i],
-          joints->jointTypes[i] == ArticulatedJointType::Hard);
-    }
-  }
-  // Since a nested soft actor deforms, the edge with its attachment link is not hard.
-  if (attachments) {
-    auto const& softActors = reg.get<CBlendedComposition const>(e).soft;
-    for (int i = 0; i < numAttachments; ++i) {
-      nodes.push_back(Node{.entity = softActors[i], .hasShape = true});
-      addEdge(isize(nodes) - 1, attachments->softAttachLinks[i], /*isHard*/ false);
-    }
-  }
+  auto const softAttachLinks =
+      attachments ? MakeConstSpan(attachments->softAttachLinks) : Span<int const>{};
+  auto const softActors = attachments ? MakeConstSpan(reg.get<CBlendedComposition const>(e).soft)
+                                      : Span<entt::entity const>{};
 
-  // Pairs of nodes with shape connected directly, or through hard edges or nodes with no shape.
-  // Each edge typically gives one pair, and a skin gives one pair per link.
+  // The links, followed by the attached nested soft actors. Joint i enters link i. Since a nested
+  // soft actor deforms, the joint with its attachment link is not hard.
+  int const numLinks = isize(links);
+  int const numNodes = numLinks + isize(softAttachLinks);
+  DynamicArray<int> parents(numNodes);
+  DynamicArray<ArticulatedJointType> jointTypes(numNodes);
+  DynamicArray<bool> nodeHasShape(numNodes);
+  for (int i = 0; i < numLinks; ++i) {
+    parents[i] = linkParents[i];
+    jointTypes[i] = joints->jointTypes[i];
+    nodeHasShape[i] = linkHasShape[i];
+  }
+  for (int i = 0; i < isize(softAttachLinks); ++i) {
+    parents[numLinks + i] = softAttachLinks[i];
+    jointTypes[numLinks + i] = ArticulatedJointType::Free;
+    nodeHasShape[numLinks + i] = true;
+  }
+  auto const nodePairs = articulated::CollectDefaultNoContactLinkPairs(
+      parents, jointTypes, joints->cycles, nodeHasShape);
+  auto nodeEntity = [&](int node) {
+    return node < numLinks ? links[node] : softActors[node - numLinks];
+  };
+
+  // Each node pair gives one pair, and a skin gives one pair per link
   bool const hasSkin = reg.all_of<CArticulatedSkinningData>(e);
   DynamicArray<std::pair<entt::entity, entt::entity>> pairs;
-  pairs.reserve(edges.size() + (hasSkin ? links.size() : 0));
-  DynamicArray<bool> visited(nodes.size(), false);
-  DynamicArray<int> cache;
-  cache.reserve(nodes.size());
-  for (int i = 0; i < isize(nodes); ++i) {
-    if (!nodes[i].hasShape) {
-      continue;
-    }
-    std::function<void(int)> dfsTraverse = [&](int current) {
-      for (int edge : nodes[current].edges) {
-        int const neighbor = edges[edge].nodeA == current ? edges[edge].nodeB : edges[edge].nodeA;
-        if (visited[neighbor]) {
-          continue;
-        }
-        visited[neighbor] = true;
-        cache.push_back(neighbor);
-
-        // List each pair once
-        if (nodes[neighbor].hasShape && neighbor > i) {
-          pairs.emplace_back(nodes[i].entity, nodes[neighbor].entity);
-        }
-
-        // Continue traversal through hard edges or shapeless nodes
-        if (edges[edge].isHard || !nodes[neighbor].hasShape) {
-          dfsTraverse(neighbor);
-        }
-      }
-    };
-    visited[i] = true;
-    cache.push_back(i);
-    dfsTraverse(i);
-    for (int j : cache) {
-      visited[j] = false;
-    }
-    cache.clear();
+  pairs.reserve(nodePairs.size() + (hasSkin ? links.size() : 0));
+  for (auto const& [nodeA, nodeB] : nodePairs) {
+    pairs.emplace_back(nodeEntity(nodeA), nodeEntity(nodeB));
   }
 
   // A skin and every link

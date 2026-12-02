@@ -540,6 +540,7 @@ static RodActorPrefab ExportRodActor(
 static std::optional<ContactFilter> ExportContactFilter(
     entt::registry const& registry,
     std::unordered_map<entt::entity, DynamicString> const& exportedActorNames,
+    ScenePrefab const& prefab,
     Error& error) {
   MOCHI_ERROR_RETURN(error, {});
 
@@ -611,11 +612,28 @@ static std::optional<ContactFilter> ExportContactFilter(
   };
 
   // Articulated actors disable contact between some of their actors at creation (see
-  // articulated::compound::CollectDefaultNoContactPairs). Do not export these defaults.
+  // articulated::compound::CollectDefaultNoContactPairs). Do not export the defaults of the
+  // exported actors, which loading the prefab applies.
+  std::unordered_map<std::string_view, ArticulatedActorPrefab const*> exportedArticulated;
+  for (auto const& actor : prefab.actors.articulated) {
+    exportedArticulated.emplace(actor.name, &actor);
+  }
+  for (auto const& actor : prefab.actors.softSkinned) {
+    exportedArticulated.emplace(actor.skeletonParams.name, &actor.skeletonParams);
+  }
   DynamicArray<std::pair<entt::entity, entt::entity>> defaultPairs;
   for (entt::entity const e : registry.view<TagArticulatedActor const>()) {
-    if (exportedActorNames.contains(e)) {
-      defaultPairs.append(articulated::compound::CollectDefaultNoContactPairs(registry, e));
+    if (auto const name = exportedActorNames.find(e); name != exportedActorNames.end()) {
+      auto const actor = exportedArticulated.find(name->second);
+      MOCHI_ASSERT_VERBOSE(
+          actor != exportedArticulated.end(), "Exported articulated actor not found.");
+      auto const& exportedLinks = actor->second->links;
+      DynamicArray<bool> linkHasShape(exportedLinks.size());
+      for (int i = 0; i < isize(exportedLinks); ++i) {
+        linkHasShape[i] = !exportedLinks[i].shapeFile.empty();
+      }
+      defaultPairs.append(
+          articulated::compound::CollectDefaultNoContactPairs(registry, e, linkHasShape));
     }
   }
   std::unordered_set<CContactFilterTable::EntityPair, CContactFilterTable::EntityPairHash>
@@ -1472,7 +1490,7 @@ void prefab::ExportScene(
   });
 
   // Export scene-level contact configuration after all actors are named.
-  prefab.contactFilter = ExportContactFilter(registry, exportActorNames, error);
+  prefab.contactFilter = ExportContactFilter(registry, exportActorNames, prefab, error);
   MOCHI_ERROR_RETURN(error);
   prefab.contactPairParamsOverrides = ExportContactPairParamsOverrides(registry, exportActorNames);
 

@@ -30,6 +30,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace mochi;
@@ -527,4 +528,70 @@ TEST_F(MochiContactFilter, BlendedSkinContactWithLinksIsOptIn) {
       0_r,
       ActorBoundaryElementType::P1Q1);
   ExpectSkinContactWithLinksIsOptIn(_scene, articulated);
+}
+
+// Contact is disabled by default between links with shape that reach each other, directly or
+// through links entered through a hard joint or with no shape. Creation disables exactly these.
+TEST_F(MochiContactFilter, DefaultNoContactLinkPairs) {
+  auto* sceneImpl = assert_cast<SceneImpl*>(_scene);
+  ShapeHandle const shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
+  Real3 const axis{0_r, 0_r, 1_r};
+  auto shaped = [&](int parent) {
+    return ArticulatedLinkParams{
+        .parentLink = parent, .shape = shape, .colliderType = ColliderType::None};
+  };
+  auto shapeless = [](int parent) {
+    return ArticulatedLinkParams{
+        .parentLink = parent,
+        .mass = 1_r,
+        .centerOfMass = Real3{},
+        .momentOfInertia = Real6{1_r, 0_r, 0_r, 1_r, 0_r, 1_r}};
+  };
+  auto expectPairs = [&](ArticulatedActorParams const& params,
+                         DynamicArray<std::pair<int, int>> const& expected) {
+    auto const links = _scene->CreateArticulatedActor(params, test::ExpectOK{})
+                           ->GetNestedLinkActors(test::ExpectOK{});
+    for (int a = 0; a < isize(links); ++a) {
+      for (int b = a + 1; b < isize(links); ++b) {
+        bool const enabled = std::ranges::find(expected, std::pair{a, b}) == expected.end();
+        EXPECT_EQ(sceneImpl->IsActorContactEnabled(links[a], links[b], test::ExpectOK{}), enabled);
+        EXPECT_EQ(sceneImpl->IsActorContactEnabled(links[b], links[a], test::ExpectOK{}), enabled);
+      }
+    }
+  };
+
+  // l0 - l1 - l2, with the hard joint on either side of l1, or none
+  for (auto const [first, second] :
+       {std::pair{ArticulatedJointType::Revolute, ArticulatedJointType::Hard},
+        std::pair{ArticulatedJointType::Hard, ArticulatedJointType::Revolute}}) {
+    ArticulatedActorParams params;
+    params.joints = {
+        {.type = ArticulatedJointType::Free},
+        {.type = first, .axis = axis},
+        {.type = second, .axis = axis}};
+    params.links = {shaped(-1), shaped(0), shaped(1)};
+    expectPairs(params, {std::pair{0, 1}, std::pair{0, 2}, std::pair{1, 2}});
+  }
+  ArticulatedActorParams params;
+  params.joints = {
+      {.type = ArticulatedJointType::Free},
+      {.type = ArticulatedJointType::Revolute, .axis = axis},
+      {.type = ArticulatedJointType::Revolute, .axis = axis}};
+  params.links = {shaped(-1), shaped(0), shaped(1)};
+  expectPairs(params, {std::pair{0, 1}, std::pair{1, 2}});
+
+  // l1 has no shape
+  params.links = {shaped(-1), shapeless(0), shaped(1)};
+  expectPairs(params, {std::pair{0, 2}});
+
+  // s (no shape) - a -Hard- d - e, and a cycle joint s - d. From a, d is reached first through s
+  // and the cycle joint, which does not pass through d, and then through the hard joint.
+  params.joints = {
+      {.type = ArticulatedJointType::Hard},
+      {.type = ArticulatedJointType::Revolute, .axis = axis},
+      {.type = ArticulatedJointType::Hard},
+      {.type = ArticulatedJointType::Revolute, .axis = axis}};
+  params.links = {shapeless(-1), shaped(0), shaped(1), shaped(2)};
+  params.cycles = {{.parentLink = 0, .childLink = 2}};
+  expectPairs(params, {std::pair{1, 2}, std::pair{1, 3}, std::pair{2, 3}});
 }

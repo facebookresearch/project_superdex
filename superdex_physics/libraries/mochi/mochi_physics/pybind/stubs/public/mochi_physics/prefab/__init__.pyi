@@ -4223,10 +4223,12 @@ def export_scene(
         referenced from the prefab using "./generated_assets/" paths.
 
     Note:
-        The actor contact filter omits the pairs whose contact is disabled when an
-        articulated or soft-skinned actor is created, as adding the prefab to a
-        scene disables them again. Such pairs whose contact was enabled after
-        creation are exported as enabling entries.
+        The actor contact filter omits the pairs whose contact is disabled by
+        default when the exported articulated and soft-skinned actors are created,
+        as adding the prefab to a scene disables them again. Such pairs whose
+        contact is enabled in the scene are exported as enabling entries. The
+        defaults are those of the exported actors, e.g., without the implicit link
+        shapes.
 
     Note:
         Exported actor names are made unique: when two actors share a name, later
@@ -4242,8 +4244,7 @@ def export_scene(
         Currently exports only rigid, soft, articulated, soft-skinned, and rod
         actors. Constraints, pose controllers, shell actors, and implicit (non-mesh)
         shapes are NOT exported. A link with an implicit shape is exported without a
-        shape, so its articulated actor may get different default contact filtering
-        when the prefab is added to a scene.
+        shape.
 
     Warning:
         Velocities are NOT exported. Soft actor displacements, articulated joint

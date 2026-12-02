@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <string_view>
+#include <utility>
 
 namespace superdex::studio {
 
@@ -35,13 +36,10 @@ BotContactFilterBuilder::BotContactFilterBuilder(
       implicitDisabledMask(numLinks * numLinks, false),
       _prefab(prefab),
       _overrides(overrides) {
-  // Mirror the rule the articulated-actor pipeline applies on creation.
-  for (int a = 0; a < numLinks; ++a) {
-    for (int b = a + 1; b < numLinks; ++b) {
-      bool const off = superdex::robotics::IsContactImplicitlyDisabled(prefab, a, b);
-      implicitDisabledMask[a * numLinks + b] = off;
-      implicitDisabledMask[b * numLinks + a] = off;
-    }
+  // The rule the articulated-actor pipeline applies on creation.
+  for (auto const& [a, b] : superdex::robotics::CollectImplicitlyDisabledContactPairs(prefab)) {
+    implicitDisabledMask[a * numLinks + b] = true;
+    implicitDisabledMask[b * numLinks + a] = true;
   }
   // The skin keeps Mochi's default (no contact) only with the links the bot had when the skin was
   // added, mirroring the implicit overrides of superdex::robotics::AddToScene.
@@ -338,6 +336,7 @@ void BotContactEstimator::Start(
   // Seed the candidate set: all link pairs with shape on both sides that aren't
   // already implicitly disabled by Mochi's articulated-actor rule.
   std::set<std::pair<int, int>> initialCandidates;
+  auto const implicitlyDisabled = superdex::robotics::CollectImplicitlyDisabledContactPairs(prefab);
   int const N = mochi::isize(prefab.links);
   for (int a = 0; a < N; ++a) {
     if (prefab.links[a].shapeFile.empty()) {
@@ -347,7 +346,7 @@ void BotContactEstimator::Start(
       if (prefab.links[b].shapeFile.empty()) {
         continue;
       }
-      if (superdex::robotics::IsContactImplicitlyDisabled(prefab, a, b)) {
+      if (std::ranges::binary_search(implicitlyDisabled, std::pair{a, b})) {
         continue;
       }
       initialCandidates.emplace(a, b);

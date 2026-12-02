@@ -25,6 +25,7 @@
 #include <mochi_core/utils/sparsity_utils.h>
 
 #include <algorithm>
+#include <functional>
 #include <numeric>
 
 // TODO[T217402682]
@@ -902,6 +903,93 @@ void NormalizeQuaternions(
       Store<RigidSize::kRot>(&outReducedPose[offset], Normalize(q).data);
     }
   }
+}
+
+DynamicArray<std::pair<int, int>> CollectDefaultNoContactLinkPairs(
+    Span<int const> parents,
+    Span<ArticulatedJointType const> jointTypes,
+    Span<ArticulatedCycleJoint const> cycles,
+    Span<bool const> linkHasShape) {
+  int const numLinks = isize(linkHasShape);
+  MOCHI_ASSERT_VERBOSE(
+      isize(parents) == numLinks && isize(jointTypes) == numLinks,
+      "Expected one parent and one joint type per link.");
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+  for (int i = 0; i < numLinks; ++i) {
+    MOCHI_ASSERT_VERBOSE(
+        parents[i] >= -1 && parents[i] < numLinks && parents[i] != i,
+        "Parent link index out-of-range.");
+  }
+  for (ArticulatedCycleJoint const& cycle : cycles) {
+    MOCHI_ASSERT_VERBOSE(
+        cycle.child >= 0 && cycle.child < numLinks && cycle.parent >= 0 &&
+            cycle.parent < numLinks && cycle.child != cycle.parent,
+        "Cycle joint must join two different links.");
+  }
+#endif // MOCHI_ASSERT_VERBOSE_ENABLED
+
+  // Graph of the links, with joints as edges
+  struct Edge {
+    int linkA{};
+    int linkB{};
+    bool isHard{};
+  };
+  DynamicArray<Edge> edges;
+  edges.reserve(numLinks + cycles.size());
+  DynamicArray<DynamicArray<int>> linkEdges(numLinks);
+  auto addEdge = [&](int linkA, int linkB, bool isHard) {
+    linkEdges[linkA].push_back(isize(edges));
+    linkEdges[linkB].push_back(isize(edges));
+    edges.push_back(Edge{.linkA = linkA, .linkB = linkB, .isHard = isHard});
+  };
+  for (int i = 0; i < numLinks; ++i) {
+    if (parents[i] >= 0) {
+      addEdge(i, parents[i], jointTypes[i] == ArticulatedJointType::Hard);
+    }
+  }
+  for (ArticulatedCycleJoint const& cycle : cycles) {
+    addEdge(cycle.child, cycle.parent, /*isHard*/ false);
+  }
+
+  // Pairs of links with shape where one reaches the other, directly or through hard edges or links
+  // with no shape. Each pair is found from both links, and possibly through several edges.
+  DynamicArray<std::pair<int, int>> pairs;
+  pairs.reserve(2 * edges.size());
+  DynamicArray<bool> expanded(numLinks, false);
+  DynamicArray<int> cache;
+  cache.reserve(numLinks);
+  for (int i = 0; i < numLinks; ++i) {
+    if (!linkHasShape[i]) {
+      continue;
+    }
+    std::function<void(int)> dfsTraverse = [&](int current) {
+      for (int const edge : linkEdges[current]) {
+        int const neighbor = edges[edge].linkA == current ? edges[edge].linkB : edges[edge].linkA;
+        if (neighbor != i && linkHasShape[neighbor]) {
+          pairs.emplace_back(Min(i, neighbor), Max(i, neighbor));
+        }
+
+        // Continue traversal through hard edges or shapeless links. Expand each link once, whether
+        // or not it was reached before, so the result does not depend on the visit order.
+        if ((edges[edge].isHard || !linkHasShape[neighbor]) && !expanded[neighbor]) {
+          expanded[neighbor] = true;
+          cache.push_back(neighbor);
+          dfsTraverse(neighbor);
+        }
+      }
+    };
+    expanded[i] = true;
+    cache.push_back(i);
+    dfsTraverse(i);
+    for (int const j : cache) {
+      expanded[j] = false;
+    }
+    cache.clear();
+  }
+  std::ranges::sort(pairs);
+  auto const duplicates = std::ranges::unique(pairs);
+  pairs.erase(duplicates.begin(), duplicates.end());
+  return pairs;
 }
 
 /************************************************************************************************/

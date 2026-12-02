@@ -502,6 +502,18 @@ void NormalizeQuaternions(
     Span<ArticulatedPoseInfo const> poseInfo,
     ColumnVectorView<real> outReducedPose);
 
+// Collect the pairs of links whose contact is disabled by default, each pair once as (min, max), in
+// sorted order: links with shape where one reaches the other through the joints, including the
+// cycle joints, either directly or through links entered through a Hard joint or with no shape. The
+// rule is symmetric and does not depend on the order of the links, joints or cycle joints.
+// Link i has parent parents[i] (-1 if none, else another link), joined through a joint of type
+// jointTypes[i]. Cycle joints join two different links and are not Hard.
+[[nodiscard]] DynamicArray<std::pair<int, int>> CollectDefaultNoContactLinkPairs(
+    Span<int const> parents,
+    Span<ArticulatedJointType const> jointTypes,
+    Span<ArticulatedCycleJoint const> cycles,
+    Span<bool const> linkHasShape);
+
 /************************************************************************************************/
 // Internal utility functions to convert between reduced dofs, full pose and transforms
 /************************************************************************************************/

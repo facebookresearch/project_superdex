@@ -43,6 +43,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 using namespace mochi;
 using namespace superdex::robotics;
@@ -1630,6 +1631,7 @@ void superdex::robotics::ApplyMjcfContactFilter(BotPrefab& botPrefab, MjcfImport
         });
   };
 
+  auto const implicitlyDisabled = CollectImplicitlyDisabledContactPairs(botPrefab);
   for (int a = 0; a < numLinks; ++a) {
     for (int b = a + 1; b < numLinks; ++b) {
       if (bodyOfLink[a] < 0 || bodyOfLink[b] < 0) {
@@ -1637,7 +1639,7 @@ void superdex::robotics::ApplyMjcfContactFilter(BotPrefab& botPrefab, MjcfImport
       }
       bool const collides =
           bodyOfLink[a] != bodyOfLink[b] && mujocoCollides(bodyOfLink[a], bodyOfLink[b]);
-      bool const mochiCollides = !IsContactImplicitlyDisabled(botPrefab, a, b);
+      bool const mochiCollides = !std::ranges::binary_search(implicitlyDisabled, std::pair{a, b});
       if (collides == mochiCollides ||
           hasOverride(botPrefab.links[a].name, botPrefab.links[b].name)) {
         continue;
