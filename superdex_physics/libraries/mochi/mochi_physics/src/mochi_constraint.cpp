@@ -1859,6 +1859,19 @@ static void AssembleGlobalObjResDRes(
   }
 }
 
+template <GradTarget kGradTarget>
+static bool constexpr kIsInputGradTarget =
+    kGradTarget == GradTarget::CurrentInput || kGradTarget == GradTarget::PreviousInput;
+
+// The global sparsity of the constraint residual wrt the DoFs, or wrt the target for input grad
+// targets.
+template <GradTarget kGradTarget>
+using ConstraintSparsityCacheFor = std::conditional_t<
+    kIsInputGradTarget<kGradTarget>,
+    CConstraintGlobalInputSparsityCache,
+    CConstraintGlobalSparsityCache>;
+
+// Assembles the constraint terms wrt the DoFs, or wrt the constraint target for input grad targets.
 template <ConstraintType kType, GradTarget kGradTarget>
 static void AssembleConstraintT(
     AssemblyParams const& params,
@@ -1872,81 +1885,102 @@ static void AssembleConstraintT(
         target,
     CConstraintTarget<typename ConstraintTraits<kType>::TargetType, TimeStep::StageStart> const*
         targetOld,
-    CConstraintGlobalSparsityCache const& sparsity,
+    ConstraintSparsityCacheFor<kGradTarget> const& sparsity,
     CQueryConstraintForce* outQuery) {
   MOCHI_PROFILE_SCOPE();
 
+  static bool constexpr kIsInput = kIsInputGradTarget<kGradTarget>;
   static_assert(
-      kGradTarget == GradTarget::Current || kGradTarget == GradTarget::Previous,
+      kGradTarget == GradTarget::Current || kGradTarget == GradTarget::Previous || kIsInput,
       "Unexpected grad target");
-
+  static_assert(
+      !kIsInput || !std::is_same_v<typename ConstraintTraits<kType>::TargetType, NoTarget>,
+      "Input grad targets need a constraint with target");
+  static bool constexpr kIsCurrent =
+      kGradTarget == GradTarget::Current || kGradTarget == GradTarget::CurrentInput;
   static int constexpr kCSize = GetConstraintSize(kType);
-  static int constexpr kDofsSize = GetNumConstrainedDofs(kType);
+  static int constexpr kResSize =
+      kIsInput ? GetNumConstrainedTargets(kType) : GetNumConstrainedDofs(kType);
 
-  auto handleQuery = [&](ColumnVectorView<real const, kDofsSize> force) {
-    if (outQuery && params.assemRes && kGradTarget == GradTarget::Current) {
-      outQuery->force.Resize(kDofsSize);
+  // Input grad targets assemble only the residual.
+  bool const assemObj = !kIsInput && params.assemObj;
+  bool const assemRes = kIsInput || params.assemRes;
+  bool const assemDRes = !kIsInput && params.assemDRes;
+
+  auto handleQuery = [&](ColumnVectorView<real const, kResSize> force) MOCHI_FORCE_INLINE_LAMBDA {
+    if (outQuery && assemRes && kGradTarget == GradTarget::Current) {
+      outQuery->force.Resize(kResSize);
       outQuery->force = force;
     }
   };
 
-  if ((info.stiffness == 0_r || kGradTarget == GradTarget::Previous) && info.damping == 0_r) {
+  if ((info.stiffness == 0_r || !kIsCurrent) && info.damping == 0_r) {
     // Handle force queries and early exit
-    handleQuery(ColumnVector<real, kDofsSize>::Zero());
+    handleQuery(ColumnVector<real, kResSize>::Zero());
     return;
   }
 
   // Create containers for constraint evaluation
-  bool const evalC = params.assemObj || params.assemRes || info.saturation > 0;
+  bool const evalC = assemObj || assemRes || info.saturation > 0;
   bool const evalCOld = evalC && info.damping > 0_r;
-  bool const evalJac = kGradTarget == GradTarget::Current && (params.assemRes || params.assemDRes);
-  bool const evalJacOld = kGradTarget == GradTarget::Previous && params.assemRes;
+  bool const evalJac = kIsCurrent && (assemRes || assemDRes);
+  bool const evalJacOld = !kIsCurrent && assemRes;
   ColumnVector<real, kCSize> c MOCHI_NO_INIT;
   ColumnVector<real, kCSize> cOld = {};
-  RowMatrix<real, kCSize, kDofsSize> jac MOCHI_NO_INIT;
+  RowMatrix<real, kCSize, kResSize> jac MOCHI_NO_INIT;
   auto* cPtr = evalC ? &c : nullptr;
   auto* cOldPtr = evalCOld ? &cOld : nullptr;
   auto* jacPtr = evalJac ? &jac : nullptr;
   auto* jacOldPtr = evalJacOld ? &jac : nullptr;
 
-  // Evaluate current constraint value and Jacobian
   auto const& intState = reg.template get<CTimeIntegratorState const>(info.actors[0]);
+  MOCHI_ASSERT_VERBOSE(
+      !kIsInput || (intState.stageStartFraction == 0_r && intState.stageEndFraction == 1_r),
+      "Input grad targets require backward Euler.");
+
+  // Evaluates the constraint value and its Jacobian wrt the DoFs, or wrt the stage target for input
+  // grad targets. The stage target equals the input target, because back-propagation requires
+  // backward Euler (stage fractions 0 and 1).
+  auto const eval = [&]<TimeStep kTimeStep>(
+                        ColumnVector<real, kCSize>* outC,
+                        RowMatrix<real, kCSize, kResSize>* outJac,
+                        bool& outActive) MOCHI_FORCE_INLINE_LAMBDA {
+    if constexpr (std::is_same_v<typename ConstraintTraits<kType>::TargetType, NoTarget>) {
+      EvalConstraintImpl<kTimeStep>(reg, info, data, outC, outJac, outActive);
+    } else {
+      MOCHI_ASSERT_VERBOSE(target && targetOld, "Missing target");
+      auto const stageTarget = GetConstraintStageTarget<kTimeStep>(intState, *target, *targetOld);
+      if constexpr (kIsInput) {
+        EvalConstraintImpl<kTimeStep>(reg, info, data, stageTarget, outC, {}, outJac, outActive);
+      } else {
+        EvalConstraintImpl<kTimeStep>(reg, info, data, stageTarget, outC, outJac, {}, outActive);
+      }
+    }
+  };
+
+  // Evaluate current constraint value and Jacobian
   bool isActive{};
-  if constexpr (std::is_same_v<typename ConstraintTraits<kType>::TargetType, NoTarget>) {
-    EvalConstraintImpl<TimeStep::Current>(reg, info, data, cPtr, jacPtr, isActive);
-  } else {
-    MOCHI_ASSERT_VERBOSE(target && targetOld, "Missing target");
-    auto const stageTarget =
-        GetConstraintStageTarget<TimeStep::Current>(intState, *target, *targetOld);
-    EvalConstraintImpl<TimeStep::Current>(reg, info, data, stageTarget, cPtr, jacPtr, {}, isActive);
-  }
+  eval.template operator()<TimeStep::Current>(cPtr, jacPtr, isActive);
 
   // Possibly evaluate old constraint value and Jacobian
   MOCHI_ASSERT_VERBOSE(
       evalCOld || !evalJacOld, "Should not evaluate old Jacobian if old value is not needed");
   if (evalCOld) {
     bool isActiveOld{};
-    if constexpr (std::is_same_v<typename ConstraintTraits<kType>::TargetType, NoTarget>) {
-      EvalConstraintImpl<TimeStep::StageStart>(reg, info, data, cOldPtr, jacOldPtr, isActiveOld);
-    } else {
-      auto const stageTargetOld =
-          GetConstraintStageTarget<TimeStep::StageStart>(intState, *target, *targetOld);
-      EvalConstraintImpl<TimeStep::StageStart>(
-          reg, info, data, stageTargetOld, cOldPtr, jacOldPtr, {}, isActiveOld);
-    }
+    eval.template operator()<TimeStep::StageStart>(cOldPtr, jacOldPtr, isActiveOld);
     isActive |= isActiveOld;
   }
 
   if (!isActive) {
     // Handle force queries and early exit
-    handleQuery(ColumnVector<real, kDofsSize>::Zero());
+    handleQuery(ColumnVector<real, kResSize>::Zero());
     return;
   }
 
   // Compute local terms
   double obj = 0.0;
-  ColumnVector<real, kDofsSize> res{}; // Zero-initialized to avoid "-res" UB in handleQuery
-  Matrix<real, kDofsSize, kDofsSize> dres MOCHI_NO_INIT;
+  ColumnVector<real, kResSize> res{}; // Zero-initialized to avoid "-res" UB in handleQuery
+  Matrix<real, kResSize, kResSize> dres MOCHI_NO_INIT;
   ComputeLocalObjResDRes<kGradTarget>(
       info,
       intState.dtStage,
@@ -1954,99 +1988,23 @@ static void AssembleConstraintT(
       AsConstView(c),
       AsConstView(cOld),
       AsConstView(jac),
-      params.assemObj ? &obj : nullptr,
-      params.assemRes ? &res : nullptr,
-      params.assemDRes ? &dres : nullptr);
+      assemObj ? &obj : nullptr,
+      assemRes ? &res : nullptr,
+      assemDRes ? &dres : nullptr);
 
   // Global assembly (with optional Jacobian transformation for constraints involving link actors)
   AssembleGlobalObjResDRes(
       sparsity,
       info,
       linkActorReg,
-      params.assemObj ? &obj : nullptr,
-      params.assemRes ? &res : nullptr,
-      params.assemDRes ? &dres : nullptr,
+      assemObj ? &obj : nullptr,
+      assemRes ? &res : nullptr,
+      assemDRes ? &dres : nullptr,
       outConstraintSnle,
       outLinkResiduals);
 
   // Handle force queries
-  handleQuery(ColumnVector<real, kDofsSize>(-res));
-}
-
-template <ConstraintType kType, GradTarget kGradTarget>
-static void AssembleConstraintWrtInputT(
-    AssemblyParams const& params,
-    CCompoundConstraintSnle& outConstraintSnle,
-    LinkActorAssemblyReg linkActorReg,
-    typename ConstraintTraits<kType>::RegistryType reg,
-    CConstraintInfo const& info,
-    CConstraintData<kType> const& data,
-    CConstraintTarget<typename ConstraintTraits<kType>::TargetType, TimeStep::Current> const&
-        target,
-    CConstraintTarget<typename ConstraintTraits<kType>::TargetType, TimeStep::StageStart> const&
-        targetOld,
-    CConstraintGlobalInputSparsityCache const& sparsity) {
-  MOCHI_PROFILE_SCOPE();
-
-  static_assert(
-      kGradTarget == GradTarget::CurrentInput || kGradTarget == GradTarget::PreviousInput,
-      "Unexpected grad target");
-  MOCHI_ASSERT_VERBOSE(
-      params.assemObj == false && params.assemRes == true && params.assemDRes == false,
-      "Invalid params");
-  MOCHI_ASSERT(
-      !info.hasMixedLinks,
-      "Differentiability not supported for constraints between links of an articulated body "
-      "and external actors.");
-
-  static int constexpr kCSize = GetConstraintSize(kType);
-  static int constexpr kTargetSize = GetNumConstrainedTargets(kType);
-
-  if ((info.stiffness == 0_r || kGradTarget == GradTarget::PreviousInput) && info.damping == 0_r) {
-    return;
-  }
-
-  // Create containers for constraint evaluation
-  ColumnVector<real, kCSize> c MOCHI_NO_INIT;
-  ColumnVector<real, kCSize> cOld = {};
-  RowMatrix<real, kCSize, kTargetSize> jac MOCHI_NO_INIT;
-  auto* jacPtr = kGradTarget == GradTarget::CurrentInput ? &jac : nullptr;
-  auto* jacOldPtr = kGradTarget == GradTarget::PreviousInput ? &jac : nullptr;
-
-  // Evaluate current constraint value and Jacobian. Back-propagation requires backward Euler, whose
-  // stages take the targets of the step.
-  bool isActive = false;
-  EvalConstraintImpl<TimeStep::Current>(reg, info, data, target.value, &c, {}, jacPtr, isActive);
-
-  // Possibly evaluate old constraint value and Jacobian
-  bool isActiveOld = false;
-  if (info.damping > 0_r) {
-    EvalConstraintImpl<TimeStep::StageStart>(
-        reg, info, data, targetOld.value, &cOld, {}, jacOldPtr, isActiveOld);
-  }
-
-  if (!isActive && !isActiveOld) {
-    // Early exit
-    return;
-  }
-
-  // Compute local gradient
-  real const dtStage = reg.template get<CTimeIntegratorState const>(info.actors[0]).dtStage;
-  ColumnVector<real, kTargetSize> res MOCHI_NO_INIT;
-  ComputeLocalObjResDRes<kGradTarget, kCSize, kTargetSize>(
-      info,
-      dtStage,
-      params.fittedSaturationHessian.constraintSaturation,
-      AsConstView(c),
-      AsConstView(cOld),
-      AsConstView(jac),
-      nullptr,
-      &res,
-      nullptr);
-
-  // Global assembly
-  AssembleGlobalObjResDRes<kTargetSize>(
-      sparsity, info, linkActorReg, nullptr, &res, nullptr, outConstraintSnle, {});
+  handleQuery(ColumnVector<real, kResSize>(-res));
 }
 
 template <GradTarget kGradTarget>
@@ -2063,10 +2021,12 @@ void mochi::AssembleConstraint(
   MOCHI_ASSERT_VERBOSE(
       kGradTarget == GradTarget::Current || (!params.assemObj && !params.assemDRes),
       "Unsupported assembly params for this grad target");
+  MOCHI_ASSERT_VERBOSE(
+      !kIsInputGradTarget<kGradTarget> || params.assemRes,
+      "Input grad targets assemble the residual.");
 
   // Early exit if the request is an input gradient and the constraint has no differentiable input
-  if ((kGradTarget == GradTarget::CurrentInput || kGradTarget == GradTarget::PreviousInput) &&
-      !reg.all_of<TagConstraintWithDifferentiableInput>(e)) {
+  if (kIsInputGradTarget<kGradTarget> && !reg.all_of<TagConstraintWithDifferentiableInput>(e)) {
     return;
   }
 
@@ -2076,14 +2036,20 @@ void mochi::AssembleConstraint(
   // articulation with reduced DoFs and the constraint has mixed links, or null otherwise. Only this
   // compound's constraint task writes them, so they are passed as external parameters.
   std::array<ArticulatedLinkResidual*, 2> linkResiduals{};
-  if constexpr (kGradTarget == GradTarget::Current || kGradTarget == GradTarget::Previous) {
+  if constexpr (kIsInputGradTarget<kGradTarget>) {
     if (info.hasMixedLinks) {
-      MOCHI_ASSERT_VERBOSE(isize(linkResiduals) >= isize(info.actors));
-      for (int o = 0; o < isize(info.actors); ++o) {
-        entt::entity const articulated = TryGetParentArticulatedActor(reg, info.actors[o]);
-        if (articulated != entt::null) {
-          linkResiduals[o] = reg.try_get<CArticulatedConstraintLinkResidual>(articulated);
-        }
+      MOCHI_ASSERT(
+          false,
+          "Differentiability not supported for constraints between links of an articulated body "
+          "and external actors.");
+      return;
+    }
+  } else if (info.hasMixedLinks) {
+    MOCHI_ASSERT_VERBOSE(isize(linkResiduals) >= isize(info.actors));
+    for (int o = 0; o < isize(info.actors); ++o) {
+      entt::entity const articulated = TryGetParentArticulatedActor(reg, info.actors[o]);
+      if (articulated != entt::null) {
+        linkResiduals[o] = reg.try_get<CArticulatedConstraintLinkResidual>(articulated);
       }
     }
   }
@@ -2092,31 +2058,22 @@ void mochi::AssembleConstraint(
       static_cast<int>(ConstraintType::Count) == 17,
       "Please update the switch statements below if ConstraintType enum changes");
 
-// Macro for the assembly of each constraint type.
-// If GradTarget::Current or GradTarget::Previous, invoke AssembleConstraintT.
-// If GradTarget::CurrentInput or GradTarget::PreviousInput and the constraint type has target,
-// invoke AssembleConstraintWrtInputT.
-#define MOCHI_TRY_INVOKE_ASSEMBLE_CONSTRAINT(kType)                                               \
-  case kType:                                                                                     \
-    if constexpr (kGradTarget == GradTarget::Current || kGradTarget == GradTarget::Previous) {    \
-      ecs::InvokeOnEntity<ecs::policy::AllowMutableExternalParams>(                               \
-          AssembleConstraintT<kType, kGradTarget>,                                                \
-          reg,                                                                                    \
-          e,                                                                                      \
-          std::cref(params),                                                                      \
-          std::ref(outConstraintSnle),                                                            \
-          MakeConstSpan(linkResiduals));                                                          \
-    } else if constexpr (!std::                                                                   \
-                             is_same_v<typename ConstraintTraits<kType>::TargetType, NoTarget>) { \
-      ecs::InvokeOnEntity<ecs::policy::AllowMutableExternalParams>(                               \
-          AssembleConstraintWrtInputT<kType, kGradTarget>,                                        \
-          reg,                                                                                    \
-          e,                                                                                      \
-          std::cref(params),                                                                      \
-          std::ref(outConstraintSnle));                                                           \
-    } else {                                                                                      \
-      MOCHI_ASSERT_VERBOSE(false, "Constraint with differentiable input must have target");       \
-    }                                                                                             \
+// Macro for the assembly of each constraint type. Input grad targets need a constraint with target.
+#define MOCHI_TRY_INVOKE_ASSEMBLE_CONSTRAINT(kType)                                         \
+  case kType:                                                                               \
+    if constexpr (                                                                          \
+        kIsInputGradTarget<kGradTarget> &&                                                  \
+        std::is_same_v<typename ConstraintTraits<kType>::TargetType, NoTarget>) {           \
+      MOCHI_ASSERT_VERBOSE(false, "Constraint with differentiable input must have target"); \
+    } else {                                                                                \
+      ecs::InvokeOnEntity<ecs::policy::AllowMutableExternalParams>(                         \
+          AssembleConstraintT<kType, kGradTarget>,                                          \
+          reg,                                                                              \
+          e,                                                                                \
+          std::cref(params),                                                                \
+          std::ref(outConstraintSnle),                                                      \
+          MakeConstSpan(linkResiduals));                                                    \
+    }                                                                                       \
     break;
 
   switch (info.type) {
