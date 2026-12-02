@@ -1,7 +1,7 @@
 {
   "metadata": {
     "name": "runtime_scene_load",
-    "description": "SuperDex Unreal's L_Sampler: the workbench, the FR3 + DG-5F SEED and Tianji M6 + Wuji Hand 2 arms in each hand's slot, and L_Sampler's prefabs as task objects",
+    "description": "SuperDex Unreal's L_Sampler: the workbench, the FR3 + DG-5F SEED and Tianji M6 + Wuji Hand 2 arms in each hand's slot, and L_Sampler's prefabs and the headphones set as task objects",
     "version": "1.0",
     "author": "SuperDex"
   },
@@ -35,6 +35,10 @@
       {
         "name": "jar",
         "path": "@prefabs/kitchen/jar/jar.mochi_prefab"
+      },
+      {
+        "name": "headphones_set",
+        "path": "@prefabs/headphones/headphones_set.superdex_prefab"
       }
     ],
     "taskRoot": {

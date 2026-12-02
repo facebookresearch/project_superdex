@@ -1,0 +1,12 @@
+{
+  "metadata": {
+    "name": "Headphones",
+    "description": "Plug the cable into the headphones and put them on the head."
+  },
+  "resetState": [
+    {
+      "name": "headphones_set",
+      "prefabName": "headphones_set"
+    }
+  ]
+}

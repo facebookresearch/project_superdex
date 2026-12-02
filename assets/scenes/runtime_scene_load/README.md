@@ -2,7 +2,8 @@
 
 The scene of SuperDex Unreal's sampler level (`SuperDexExamples/Content/Sampler/L_Sampler`): the
 workbench, the arms and proxy hands the level's roboperator spawner offers each hand, and the
-prefabs its prefab spawner places on the table that make a task.
+prefabs its prefab spawner places on the table that make a task, plus a task of its own with
+deformables.
 
 SuperDex Unreal's `SuperDexExamples/Content/RuntimeSceneLoad/L_RuntimeSceneLoad` runs it. In the
 editor the level reads the scene and `tasks/` from this repository's `assets/`, two folders above
@@ -16,12 +17,13 @@ SuperDexUnreal.exe /SuperDexExamples/RuntimeSceneLoad/L_RuntimeSceneLoad -SuperD
 |---|---|
 | `runtime_scene_load.superdex_scene` | The bots and their controllers (parameters in each bot's `control/` folder), the `left` and `right` slots, the spawnable prefabs and the task root |
 | `base_scene/` | The base scene, `runtime_scene_load.mochi_scene`: a floor plane at z = 0 and the workbench, under Unreal's default gravity (9.8 m/s²) |
-| `tasks/` | One task per spawnable prefab, each placing it at the task root, in `BP_Sampler_PrefabSpawner`'s order |
+| `tasks/` | One task per spawnable prefab, each placing it at the task root: `L_Sampler`'s, in `BP_Sampler_PrefabSpawner`'s order, then the headphones set |
 
 ## Tasks
 
-The tasks are `L_Sampler`'s prefabs with a clear objective; five start partway, from a variant
-beside the prefab:
+The first seven tasks are `L_Sampler`'s prefabs with a clear objective; five start partway, from a
+variant beside the prefab. The last is the headphones set, which `L_Sampler` does not place: soft ear
+pads, a band with an articulation skin, and a rod cable.
 
 | Task | Start | Objective |
 |---|---|---|
@@ -32,6 +34,7 @@ beside the prefab:
 | `05_nine_hole_peg_test` | `nine_hole_peg_test_transfer`: the test and an empty board on the operator's right | Move the pegs to the right board |
 | `06_brick_toys` | The eight bricks | Stack them in one tower |
 | `07_jar` | The closed jar | Take the lid off |
+| `08_headphones` | `headphones_set`: the headphones on their back, the cable in front of the display head | Plug the cable into the headphones and put them on the head |
 
 ## Matching the Unreal Level
 
