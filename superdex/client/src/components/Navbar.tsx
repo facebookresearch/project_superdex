@@ -26,8 +26,7 @@ import type {
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronDown, Menu, X } from "lucide-react";
 import { useLocation } from "wouter";
-import { docHref } from "@/lib/docs";
-import type { ProjectSite } from "@/lib/docs";
+import { docHref, TELEOP_DOCS_HREF } from "@/lib/docs";
 import { scrollToHashOnHome } from "@/lib/scroll";
 // @oss-disable: import { INTERNAL_BASE, INTERNAL_ENABLED } from "@/internal/config";
 const INTERNAL_BASE = "/internal"; // @oss-enable
@@ -38,11 +37,12 @@ const navLinks = [
   { label: "Gallery", href: "#showcase" },
 ];
 
-const layerLinks: readonly { label: string; site: ProjectSite }[] = [
-  { label: "Physics", site: "physics" },
-  { label: "Robotics", site: "robotics" },
-  { label: "Studio", site: "studio" },
-  { label: "Lab", site: "lab" },
+const layerLinks: readonly { label: string; href: string }[] = [
+  { label: "Physics", href: docHref("physics") },
+  { label: "Robotics", href: docHref("robotics") },
+  { label: "Studio", href: docHref("studio") },
+  { label: "Lab", href: docHref("lab") },
+  { label: "Teleop", href: TELEOP_DOCS_HREF },
 ];
 
 type ExploreMenu = "desktop" | "mobile";
@@ -387,8 +387,8 @@ export default function Navbar() {
                     >
                       {layerLinks.map((link) => (
                         <a
-                          key={link.site}
-                          href={docHref(link.site)}
+                          key={link.label}
+                          href={link.href}
                           target="_blank"
                           rel="noopener noreferrer"
                           role="menuitem"
@@ -600,8 +600,8 @@ export default function Navbar() {
                     >
                       {layerLinks.map((link) => (
                         <a
-                          key={link.site}
-                          href={docHref(link.site)}
+                          key={link.label}
+                          href={link.href}
                           target="_blank"
                           rel="noopener noreferrer"
                           role="menuitem"

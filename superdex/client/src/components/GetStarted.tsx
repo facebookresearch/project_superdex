@@ -17,7 +17,7 @@
 /*
  * GET STARTED PAGE CONTENT — a short build-from-source blurb that links to the
  * canonical README on GitHub, followed by the layer entry points
- * (Physics, Robotics, Studio, Lab).
+ * (Physics, Robotics, Studio, Lab, Teleop).
  * Editorial layout on white; the cards link to each layer's documentation.
  *
  * The build/run steps intentionally live ONLY in the repo README
@@ -30,8 +30,6 @@
 import { useRef } from "react";
 import { motion, useInView } from "framer-motion";
 import { ArrowRight, BookOpen } from "lucide-react";
-import { docHref } from "@/lib/docs";
-import docsRelease from "../../../docs_release.json";
 import { LAYERS } from "@/lib/layers";
 
 // The repo README (rendered on the GitHub project home page) is the canonical
@@ -118,13 +116,13 @@ export default function GetStarted() {
         <p className="body-text mb-8 lg:whitespace-nowrap">
           Click on the Project SuperDex building blocks below to explore documentation and API references where available.
         </p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 lg:gap-5">
           {LAYERS.map((layer, i) => {
             return (
               <motion.a
                 key={layer.title}
                 aria-label={`Get started with ${layer.title}`}
-                href={docHref(layer.slug)}
+                href={layer.href}
                 target="_blank"
                 rel="noopener noreferrer"
                 initial={{ opacity: 0, y: 24 }}
@@ -165,23 +163,6 @@ export default function GetStarted() {
               </motion.a>
             );
           })}
-        </div>
-        <div className="editorial-card mt-6 p-5">
-          <h2 className="font-semibold mb-2">SuperDex Unreal</h2>
-          <p className="body-text mb-4" style={{ fontSize: "0.88rem" }}>
-            Build interactive robotics and teleoperation applications with the
-            SuperDexUnreal project and plugins. Import assets into the editor or
-            load native scenes at runtime; add tracked-hand retargeting and
-            episode recording to either workflow.
-          </p>
-          <a
-            href={`${docHref("robotics")}docs/${docsRelease.stable_version && import.meta.env.VITE_PUBLIC_BUILD === "1" ? "latest/" : ""}unreal/overview/`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="link-arrow no-underline"
-          >
-            Explore SuperDex Unreal <ArrowRight aria-hidden="true" size={12} />
-          </a>
         </div>
       </div>
     </section>

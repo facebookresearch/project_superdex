@@ -20,7 +20,6 @@
  */
 import { ArrowRight } from "lucide-react";
 import { useLocation } from "wouter";
-import { docHref } from "@/lib/docs";
 import { LAYERS } from "@/lib/layers";
 import { scrollToHashOnHome } from "@/lib/scroll";
 
@@ -39,7 +38,7 @@ const links: Record<string, readonly FooterLink[]> = {
   ],
   "Explore SuperDex": LAYERS.map((layer) => ({
     label: layer.title,
-    href: docHref(layer.slug),
+    href: layer.href,
     crossSite: true,
     newTab: true,
   })),

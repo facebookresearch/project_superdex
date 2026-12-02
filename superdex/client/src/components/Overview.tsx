@@ -82,9 +82,9 @@ export default function Overview() {
             <div className="max-w-md">
               <p className="body-text">
                 SuperDex brings together a purpose-built physics engine,
-                robotics authoring tools, and a reinforcement learning interface
-                in a unified simulation platform, with VR-based teleoperation
-                and additional capabilities planned for future releases.
+                robotics authoring tools, a reinforcement learning interface,
+                and VR-based teleoperation in a unified simulation platform,
+                with additional capabilities planned for future releases.
               </p>
               {/* Routes to the Roadmap tab */}
               <p className="mt-4">

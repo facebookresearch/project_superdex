@@ -23,6 +23,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowDown, ArrowRight, ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
+import { TELEOP_DOCS_HREF } from "@/lib/docs";
 
 const HERO_IMAGE = `${import.meta.env.BASE_URL}img/hero_hand_v21.webp`;
 
@@ -62,6 +63,31 @@ export default function HeroSection() {
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-2">
         {/* Left: Text */}
         <div className="flex flex-col justify-center px-6 sm:px-12 lg:px-16 xl:px-24 py-16 lg:py-0">
+          <motion.a
+            href={TELEOP_DOCS_HREF}
+            target="_blank"
+            rel="noopener noreferrer"
+            initial={reduceMotion ? false : { opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{
+              duration: reduceMotion ? 0 : 0.5,
+              delay: reduceMotion ? 0 : 0.1,
+            }}
+            className="group mb-6 inline-flex items-center gap-2 self-start rounded-full border border-border bg-background py-1 pl-1 pr-3 text-xs font-medium text-foreground no-underline transition-colors hover:border-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            style={{ fontFamily: "'DM Sans', sans-serif" }}
+          >
+            <span className="tag preview-surface shrink-0">Preview</span>
+            <span>
+              SuperDex Teleop
+              <span className="hidden sm:inline"> is now available</span>
+            </span>
+            <ArrowRight
+              aria-hidden="true"
+              size={12}
+              className="shrink-0 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
+            />
+          </motion.a>
+
           <motion.p
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}

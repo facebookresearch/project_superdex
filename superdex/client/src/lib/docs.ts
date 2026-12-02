@@ -41,3 +41,6 @@ export function docHref(slug: ProjectSite): string {
     ? INTERNAL_DOC_URLS[slug]
     : `${import.meta.env.BASE_URL}${slug}/`;
 }
+
+/* SuperDex Teleop has no site of its own; its docs live in SuperDex Robotics. */
+export const TELEOP_DOCS_HREF = `${docHref("robotics")}docs/unreal/overview/`;

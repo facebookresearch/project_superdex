@@ -21,20 +21,21 @@
 import { useRef } from "react";
 import { motion, useInView } from "framer-motion";
 import type { CSSProperties } from "react";
-import { docHref, type ProjectSite } from "@/lib/docs";
+import { docHref, TELEOP_DOCS_HREF } from "@/lib/docs";
 
 const ICON_BASE = `${import.meta.env.BASE_URL}img/icons/`;
 
 type ReleaseStatus =
   | { readonly status: "Released"; readonly statusTone: "released" }
   | { readonly status: "Early Preview"; readonly statusTone: "preview" }
+  | { readonly status: "Preview"; readonly statusTone: "preview" }
   | { readonly status: "Upcoming"; readonly statusTone: "upcoming" };
 
 type Release = {
   readonly title: string;
   readonly description: string;
   readonly icon: string;
-  readonly slug?: ProjectSite;
+  readonly href?: string;
 } & ReleaseStatus;
 
 const RELEASES: readonly Release[] = [
@@ -45,7 +46,7 @@ const RELEASES: readonly Release[] = [
       "A contact-first physics engine purpose-built for tactile manipulation, and applicable wherever stable contact and accurate sensing matter. This is the simulation backbone of Project SuperDex.",
     status: "Released",
     statusTone: "released",
-    slug: "physics",
+    href: docHref("physics"),
   },
   {
     icon: `${ICON_BASE}robotics.png`,
@@ -54,7 +55,7 @@ const RELEASES: readonly Release[] = [
       "A robotics SDK that provides robot definitions and composition, controllers, sensors, actuators, and the framework that aggregates them into complete simulation configs.",
     status: "Released",
     statusTone: "released",
-    slug: "robotics",
+    href: docHref("robotics"),
   },
   {
     icon: `${ICON_BASE}studio.png`,
@@ -63,7 +64,7 @@ const RELEASES: readonly Release[] = [
       "A lightweight desktop GUI authoring and visualization application for creating, editing, and validating the simulation assets — robots, meshes, task prefabs, and scenes.",
     status: "Released",
     statusTone: "released",
-    slug: "studio",
+    href: docHref("studio"),
   },
   {
     icon: `${ICON_BASE}lab.png`,
@@ -72,15 +73,16 @@ const RELEASES: readonly Release[] = [
       "The simulation harness that abstracts the Markov decision process and dynamics-constrained optimization underpinning RL, MPC, and system-ID.",
     status: "Early Preview",
     statusTone: "preview",
-    slug: "lab",
+    href: docHref("lab"),
   },
   {
     icon: `${ICON_BASE}teleoperation.png`,
-    title: "SuperDex Teleoperation",
+    title: "SuperDex Teleop",
     description:
-      "A data acquisition application that supports simulated and physical teleoperation and dataset capture.",
-    status: "Upcoming",
-    statusTone: "upcoming",
+      "A VR teleoperation toolkit for collecting dexterous demonstrations in simulation with a Meta Quest headset, where the operator's tracked hand drives the robot's hand in real time, with no physical robot required.",
+    status: "Preview",
+    statusTone: "preview",
+    href: TELEOP_DOCS_HREF,
   },
   {
     icon: `${ICON_BASE}learning.png`,
@@ -147,8 +149,9 @@ export default function Roadmap() {
             Phased releases to deliver an end-to-end solution.
           </h1>
           <p className="body-text max-w-md">
-            The platform ships in phases. SuperDex Physics, Robotics, Studio, and
-            Lab are available today, with more to come in the coming months.
+            The platform ships in phases. SuperDex Physics, Robotics, Studio,
+            Lab, and Teleop are available today, with more to come in the coming
+            months.
           </p>
         </div>
       </motion.div>
@@ -189,9 +192,9 @@ export default function Roadmap() {
                   fontSize: "1rem",
                 }}
               >
-                {r.slug ? (
+                {r.href ? (
                   <a
-                    href={docHref(r.slug)}
+                    href={r.href}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="underline"

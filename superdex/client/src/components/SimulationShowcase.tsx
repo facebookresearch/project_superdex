@@ -32,6 +32,7 @@ import {
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Link } from "wouter";
 import LoopVideo from "@/components/LoopVideo";
+import { TELEOP_DOCS_HREF } from "@/lib/docs";
 
 const DEXTEROUS_MULTI_ACTOR_MANIPULATION_VIDEO = `${import.meta.env.BASE_URL}img/gallery/dexterous_multi_actor_manipulation.mp4`;
 const CONTACT_VISUALIZATION_VIDEO = `${import.meta.env.BASE_URL}img/gallery/contact_visualization.mp4`;
@@ -158,8 +159,17 @@ export default function SimulationShowcase() {
               </h2>
             </div>
             <p className="body-text max-w-md">
-              This gallery shows interactive virtual teleoperation powered by
-              SuperDex Physics, with a person using a Meta Quest 3 headset to
+              This gallery shows interactive virtual teleoperation with{" "}
+              <a
+                href={TELEOP_DOCS_HREF}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-foreground decoration-border hover:decoration-foreground underline underline-offset-2 transition-colors"
+              >
+                SuperDex Teleop
+              </a>
+              , powered by SuperDex Physics, with a person using a Meta Quest 3
+              headset to
               perform a dexterous-manipulation task. The physics is{" "}
               <strong className="font-semibold">simulated in real time</strong>{" "}
               for synthetic data collection and policy development.
