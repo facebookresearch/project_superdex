@@ -24,11 +24,14 @@ import Home from "./pages/Home";
 import RoadmapPage from "./pages/Roadmap";
 import GetStartedPage from "./pages/GetStarted";
 import CreditsPage from "./pages/Credits";
+import BlogPage from "./pages/Blog";
+import BlogPostPage from "./pages/BlogPost";
 // @oss-disable: import { internalRoutes } from "@/internal/routes";
 const internalRoutes = () => []; // @oss-enable
 
-// Strip trailing slash so wouter's base matching works correctly
-const BASE = import.meta.env.BASE_URL.replace(/\/$/, "") || "/";
+// Strip the trailing slash: wouter prefixes link hrefs with the base, so "/"
+// would turn "/news" into the protocol-relative "//news".
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 function PageViewTracker() {
   const [location] = useLocation();
@@ -59,6 +62,8 @@ function AppRouter() {
         <Route path={"/roadmap"} component={RoadmapPage} />
         <Route path={"/get-started"} component={GetStartedPage} />
         <Route path={"/credits"} component={CreditsPage} />
+        <Route path={"/news"} component={BlogPage} />
+        <Route path={"/news/:slug"} component={BlogPostPage} />
         {/* === INTERNAL-ONLY START — strip with client/src/internal/ === */}
         {internalRoutes()}
         {/* === INTERNAL-ONLY END === */}

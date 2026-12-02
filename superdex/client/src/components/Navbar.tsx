@@ -25,7 +25,7 @@ import type {
 } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronDown, Menu, X } from "lucide-react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { docHref, TELEOP_DOCS_HREF } from "@/lib/docs";
 import { scrollToHashOnHome } from "@/lib/scroll";
 // @oss-disable: import { INTERNAL_BASE, INTERNAL_ENABLED } from "@/internal/config";
@@ -35,6 +35,12 @@ const INTERNAL_ENABLED = false; // @oss-enable
 const navLinks = [
   { label: "Overview", href: "#overview" },
   { label: "Gallery", href: "#showcase" },
+];
+
+const routeLinks = [
+  { label: "Get Started", href: "/get-started" },
+  { label: "Roadmap", href: "/roadmap" },
+  { label: "News", href: "/news" },
 ];
 
 const layerLinks: readonly { label: string; href: string }[] = [
@@ -162,9 +168,13 @@ export default function Navbar() {
     if (el) el.scrollIntoView({ behavior: "smooth" });
   };
 
-  const handleComponentNav = (href: string) => {
+  const closeMenus = () => {
     setExploreMenu(null);
     setMenuOpen(false);
+  };
+
+  const handleComponentNav = (href: string) => {
+    closeMenus();
     setLocation(href);
   };
 
@@ -416,41 +426,18 @@ export default function Navbar() {
                 </AnimatePresence>
               </div>
 
-              {/* Get Started — routes to its own tab */}
-              <button
-                onClick={() => handleComponentNav("/get-started")}
-                className="text-[0.82rem] font-medium transition-colors"
-                style={{
-                  fontFamily: "'DM Sans', sans-serif",
-                  color: "oklch(0.45 0 0)",
-                }}
-                onMouseEnter={(e) =>
-                  (e.currentTarget.style.color = "oklch(0.15 0 0)")
-                }
-                onMouseLeave={(e) =>
-                  (e.currentTarget.style.color = "oklch(0.45 0 0)")
-                }
-              >
-                Get Started
-              </button>
-
-              {/* Roadmap — routes to its own tab, sits at the right of the nav */}
-              <button
-                onClick={() => handleComponentNav("/roadmap")}
-                className="text-[0.82rem] font-medium transition-colors"
-                style={{
-                  fontFamily: "'DM Sans', sans-serif",
-                  color: "oklch(0.45 0 0)",
-                }}
-                onMouseEnter={(e) =>
-                  (e.currentTarget.style.color = "oklch(0.15 0 0)")
-                }
-                onMouseLeave={(e) =>
-                  (e.currentTarget.style.color = "oklch(0.45 0 0)")
-                }
-              >
-                Roadmap
-              </button>
+              {/* Each routes to its own tab */}
+              {routeLinks.map((link) => (
+                <Link
+                  key={link.label}
+                  href={link.href}
+                  onClick={closeMenus}
+                  aria-current={location === link.href ? "page" : undefined}
+                  className="text-[0.82rem] font-medium no-underline transition-colors text-[oklch(0.45_0_0)] hover:text-[oklch(0.15_0_0)]"
+                >
+                  {link.label}
+                </Link>
+              ))}
 
               {/* === INTERNAL-ONLY START — strip with client/src/internal/ === */}
               {INTERNAL_ENABLED && (
@@ -623,28 +610,17 @@ export default function Navbar() {
                   )}
                 </AnimatePresence>
               </div>
-              <button
-                onClick={() => handleComponentNav("/get-started")}
-                className="text-left py-3 text-sm border-b transition-colors"
-                style={{
-                  fontFamily: "'DM Sans', sans-serif",
-                  color: "oklch(0.35 0 0)",
-                  borderColor: "oklch(0.92 0 0)",
-                }}
-              >
-                Get Started
-              </button>
-              <button
-                onClick={() => handleComponentNav("/roadmap")}
-                className="text-left py-3 text-sm border-b transition-colors"
-                style={{
-                  fontFamily: "'DM Sans', sans-serif",
-                  color: "oklch(0.35 0 0)",
-                  borderColor: "oklch(0.92 0 0)",
-                }}
-              >
-                Roadmap
-              </button>
+              {routeLinks.map((link) => (
+                <Link
+                  key={link.label}
+                  href={link.href}
+                  onClick={closeMenus}
+                  aria-current={location === link.href ? "page" : undefined}
+                  className="text-left py-3 text-sm border-b no-underline transition-colors text-[oklch(0.35_0_0)] border-[oklch(0.92_0_0)]"
+                >
+                  {link.label}
+                </Link>
+              ))}
               {/* === INTERNAL-ONLY START — strip with client/src/internal/ === */}
               {INTERNAL_ENABLED && (
                 <button

@@ -35,6 +35,7 @@ const links: Record<string, readonly FooterLink[]> = {
     { label: "Roadmap", href: "/roadmap" },
     { label: "Gallery", href: "#showcase" },
     { label: "Get Started", href: "/get-started" },
+    { label: "News", href: "/news" },
   ],
   "Explore SuperDex": LAYERS.map((layer) => ({
     label: layer.title,

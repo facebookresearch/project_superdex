@@ -70,6 +70,7 @@ jobs:
             mkdir -p "_site/${route}"
             cp _site/index.html "_site/${route}/index.html"
           done
+          cp _site/index.html _site/404.html
           for site in physics robotics lab studio; do
             mkdir -p "_site/${site}"
             cp -a "${site}/build/." "_site/${site}/"
@@ -79,6 +80,8 @@ jobs:
           test -f _site/roadmap/index.html
           test -f _site/get-started/index.html
           test -f _site/credits/index.html
+          test -f _site/news/index.html
+          test -f _site/404.html
           test -f _site/physics/index.html
           test -f _site/robotics/index.html
           test -f _site/lab/index.html

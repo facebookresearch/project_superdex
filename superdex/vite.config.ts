@@ -16,9 +16,11 @@
 
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+import type { Plugin } from "vite";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const googleTagId = process.env.SUPERDEX_GOOGLE_TAG_ID?.trim() ?? "";
@@ -27,10 +29,71 @@ const publicBaseUrl = process.env.SUPERDEX_PUBLIC_BASE_URL;
 const staticDocsBaseUrl = process.env.STATIC_DOCS_BASE_URL;
 const enableGoogleTag = isPublicBuild && Boolean(googleTagId);
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/*
+ * Writes news/index.html and news/<slug>/index.html, copies of index.html with
+ * their own title and description, so static hosts serve the News routes and
+ * link previews show each post rather than the home page.
+ */
+function blogPages(): Plugin {
+  let outDir = "";
+  return {
+    name: "superdex-blog-pages",
+    apply: "build",
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      const posts: { slug: string; title: string; summary: string }[] =
+        JSON.parse(
+          fs.readFileSync(
+            path.resolve(__dirname, "client/src/blog/posts.json"),
+            "utf8",
+          ),
+        );
+      const indexHtml = fs.readFileSync(path.join(outDir, "index.html"), "utf8");
+      const pages = [
+        {
+          route: "news",
+          title: "News",
+          description: "Releases, research and deep dives into SuperDex, from the team that builds it.",
+        },
+        ...posts.map((post) => ({
+          route: `news/${post.slug}`,
+          title: post.title,
+          description: post.summary,
+        })),
+      ];
+      for (const page of pages) {
+        const html = indexHtml
+          .replace(
+            /<title>[^<]*<\/title>/,
+            () => `<title>${escapeHtml(page.title)} | Project SuperDex</title>`,
+          )
+          .replace(
+            /(<meta name="description" content=")[^"]*"/,
+            (_, start: string) => `${start}${escapeHtml(page.description)}"`,
+          );
+        const dir = path.join(outDir, page.route);
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, "index.html"), html);
+      }
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    blogPages(),
     {
       name: "superdex-google-tag",
       transformIndexHtml() {
