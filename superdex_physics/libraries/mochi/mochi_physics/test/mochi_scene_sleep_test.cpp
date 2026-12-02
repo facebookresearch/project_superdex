@@ -2141,7 +2141,7 @@ TEST_F(SceneSleep, InvalidIslandSnapshotReportsError) {
     DynamicArray<uint8_t> invalid = before;
     auto const payload = GetCapturedPayload(invalid, SReflect::GetTypeId<CCapturedIslands>());
     ASSERT_EQ(payload.size(), bytes.size());
-    std::copy(bytes.begin(), bytes.end(), payload.begin());
+    std::ranges::copy(bytes, payload.begin());
     _scene->RestoreStateFromBytes(invalid, test::ExpectNotOK{});
     EXPECT_TRUE(reg.ctx<CWakeUpRequests const>().wakeAll);
     _scene->RestoreStateFromBytes(before, test::ExpectOK{});

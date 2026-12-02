@@ -83,9 +83,8 @@ static bool IsActorAwake(entt::registry const& reg, entt::entity e) {
 static int32_t CountActiveConstraints(entt::registry const& reg) {
   int32_t numConstraints = 0;
   for (auto&& [e, info] : reg.view<CConstraintInfo const>().each()) {
-    bool const isActive = std::any_of(info.actors.begin(), info.actors.end(), [&](entt::entity a) {
-      return IsActorAwake(reg, a);
-    });
+    bool const isActive =
+        std::ranges::any_of(info.actors, [&](entt::entity a) { return IsActorAwake(reg, a); });
     numConstraints += isActive ? 1 : 0;
   }
   return numConstraints;

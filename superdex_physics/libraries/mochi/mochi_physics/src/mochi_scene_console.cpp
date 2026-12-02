@@ -58,8 +58,7 @@ std::optional<uint64_t> dbg::ParseConsoleHandle(std::string_view token) {
   }
   bool const negative = token.front() == '-';
   std::string_view const digits = negative || token.front() == '+' ? token.substr(1) : token;
-  if (digits.empty() ||
-      !std::all_of(digits.begin(), digits.end(), [](char c) { return c >= '0' && c <= '9'; })) {
+  if (digits.empty() || !std::ranges::all_of(digits, [](char c) { return c >= '0' && c <= '9'; })) {
     return std::nullopt;
   }
   uint64_t value = 0;

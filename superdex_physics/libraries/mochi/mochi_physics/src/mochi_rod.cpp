@@ -932,7 +932,7 @@ void mochi::rod::InitializeContactSkinningJacobian(
       }
     }
 
-    std::sort(nodeDofs.begin(), nodeDofs.end());
+    std::ranges::sort(nodeDofs);
     rowPtrs[i + 1] = rowPtrs[i] + isize(nodeDofs);
   }
 
@@ -1001,7 +1001,7 @@ void mochi::rod::ResolveContactSkinningJacobian(
           xi, embData.invReferenceLengths[elemIdx], elementDifferentials[elemIdx], elemJac);
 
       // Find localCol0 via binary search in the pre-built sorted column indices.
-      auto const* it0 = std::lower_bound(colIndices.begin(), colIndices.end(), node0Start);
+      auto const* it0 = std::ranges::lower_bound(colIndices, node0Start);
       MOCHI_ASSERT_VERBOSE(
           it0 != colIndices.end() && *it0 == node0Start, "node0Start not in sparsity pattern");
       int const localCol0 = static_cast<int>(it0 - colIndices.begin());
