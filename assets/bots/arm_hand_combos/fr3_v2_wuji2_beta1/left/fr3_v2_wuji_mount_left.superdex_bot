@@ -1,0 +1,51 @@
+{
+  "joints": [
+    {
+      "name": "world_joint",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_mount_attach",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.084185980260372162,
+          0.25783416628837585,
+          -0.96225017309188843,
+          0.022557565942406654
+        ],
+        "translation": [
+          0,
+          -0.014999999664723873,
+          0.029999999329447746
+        ]
+      },
+      "type": "Hard"
+    }
+  ],
+  "links": [
+    {
+      "centerOfMass": [
+        -0.0012511543463915586,
+        -0.0039428682066500187,
+        0.016306625679135323
+      ],
+      "mass": 0.05000000074505806,
+      "momentOfInertia": [
+        1.6505113308085129e-05,
+        -7.3866181082848925e-07,
+        8.5932782667441643e-07,
+        1.7383335944032297e-05,
+        -6.0373452015483053e-07,
+        2.2878608433529735e-05
+      ],
+      "name": "mount_base",
+      "renderModel": "render/Wuji_AngledMounted_30_10_Left.glb",
+      "shape": "collision/Wuji_AngledMounted_30_10_Left.mochi.h5"
+    },
+    {
+      "name": "mount_attach",
+      "parentLink": 0
+    }
+  ],
+  "name": "Wuji_AngledMounted_30_10_Left"
+}
