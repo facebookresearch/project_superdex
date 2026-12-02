@@ -369,55 +369,72 @@ MakeSkinRenderModel(BotPrefab const& botPrefab, Actor const& actor, Span<ActorHa
   return model;
 }
 
-/* Pairs the actors prefab::AddToScene created from a loaded prefab with their render models. It
- * walks `prefab` -- the same object AddToScene was given -- in AddToScene's creation order: nested
- * prefabs depth-first, then articulated (one model per link), rigid, soft, rod, and soft-skinned
- * actors. Soft, rod, and soft-skinned actors get no model: their render geometry would have to
- * deform with them.
+/* Pairs the actors prefab::AddToScene created from a loaded prefab with their render models, one
+ * actor type at a time. prefab::AddToSceneResult::Filter lists a type's actors in the prefab's
+ * order, nested prefabs depth-first before their parent's own actors, which is the order Collect
+ * gathers each type's prefab entries in. Articulated actors get one model per link, in nested-link
+ * order. A deformable actor's render model is drawn on its deforming visual mesh, so only its file
+ * is used; soft-skinned actors get no model.
  * Scale follows the prefab importer's convention: a model's offset and scale are multiplied by its
  * actor's scale, including the scale of every enclosing nested prefab. */
 class PrefabRenderModelRecorder {
  public:
   PrefabRenderModelRecorder(
       std::string_view rootPath,
-      Span<Actor* const> actors,
+      prefab::AddToSceneResult const& result,
       ActorRenderModelMap& models,
       DynamicArray<ActorHandle>& recorded)
-      : _rootPath(rootPath), _actors(actors), _models(models), _recorded(recorded) {}
+      : _rootPath(rootPath), _result(result), _models(models), _recorded(recorded) {}
 
-  /* Pairing is by position, so a walk that disagrees with AddToScene on the number of actors would
-   * hand models to the wrong actors. Rather than mis-pair, such a prefab gets no render models. */
+  /* Pairing is by position within each type, so a type whose created actors and prefab entries
+   * differ in number would hand models to the wrong actors. Rather than mis-pair, such a prefab
+   * gets no render models. */
   void Record(prefab::ScenePrefab const& prefab) {
-    Walk(prefab, 1_r);
-    if (_overran || _next != _actors.size()) {
-      MOCHI_LOG_ERROR(
-          "Render models out of step with prefab::AddToScene's %d actors; dropping them.",
-          static_cast<int>(_actors.size()));
-      for (ActorHandle const actor : _recorded) {
-        _models.erase(actor.value);
+    Collect(prefab, 1_r);
+    // Filter reports soft-skinned actors as articulated, in no documented order relative to plain
+    // articulated actors. Only soft-skinned actors have nested soft actors, so split on that.
+    DynamicArray<Actor*> articulated;
+    int numSoftSkinned = 0;
+    for (Actor* const actor : _result.Filter(ActorType::Articulated)) {
+      if (actor->GetNestedSoftActors(ErrorAssert{}).empty()) {
+        articulated.push_back(actor);
+      } else {
+        ++numSoftSkinned;
       }
-      _recorded.clear();
     }
-  }
+    DynamicArray<Actor*> const rigid = _result.Filter(ActorType::Rigid);
+    DynamicArray<Actor*> const soft = _result.Filter(ActorType::Soft);
+    DynamicArray<Actor*> const rod = _result.Filter(ActorType::Rod);
 
- private:
-  void Walk(prefab::ScenePrefab const& prefab, real prefabScale) {
-    for (auto const& nested : prefab.prefabs) {
-      if (nested.prefab) {
-        Walk(*nested.prefab, prefabScale * nested.scale);
+    bool inStep = true;
+    auto const checkCount = [&](char const* type, int numCreated, int numEntries) {
+      if (numCreated != numEntries) {
+        MOCHI_LOG_ERROR(
+            "prefab::AddToScene created %d %s actors for the prefab's %d; dropping its render "
+            "models.",
+            numCreated,
+            type,
+            numEntries);
+        inStep = false;
       }
+    };
+    checkCount("articulated", isize(articulated), isize(_articulated));
+    checkCount("rigid", isize(rigid), isize(_rigid));
+    checkCount("soft", isize(soft), isize(_soft));
+    checkCount("rod", isize(rod), isize(_rod));
+    checkCount("soft-skinned", numSoftSkinned, _numSoftSkinned);
+    if (!inStep) {
+      return;
     }
-    for (auto const& actor : prefab.actors.articulated) {
-      Actor* const created = Next();
-      if (created == nullptr) {
-        return;
-      }
-      real const scale = actor.scale * prefabScale;
-      Span<ActorHandle const> const links = created->GetNestedLinkActors(ErrorAssert{});
-      for (int i = 0; i < Min(isize(links), isize(actor.links)); ++i) {
-        auto const& link = actor.links[i];
-        Add(links[i],
-            prefab,
+
+    for (int i = 0; i < isize(articulated); ++i) {
+      Entry<prefab::ArticulatedActorPrefab> const& entry = _articulated[i];
+      real const scale = entry.actor->scale * entry.prefabScale;
+      Span<ActorHandle const> const links = articulated[i]->GetNestedLinkActors(ErrorAssert{});
+      for (int j = 0; j < Min(isize(links), isize(entry.actor->links)); ++j) {
+        auto const& link = entry.actor->links[j];
+        Add(links[j],
+            *entry.prefab,
             link.renderModelFile,
             link.renderModelRotation,
             link.renderModelTranslation,
@@ -425,32 +442,60 @@ class PrefabRenderModelRecorder {
             Real3{scale, scale, scale});
       }
     }
-    for (auto const& actor : prefab.actors.rigid) {
-      Actor* const created = Next();
-      if (created == nullptr) {
-        return;
+    AddActors(rigid, _rigid);
+    AddActors(soft, _soft);
+    AddActors(rod, _rod);
+  }
+
+ private:
+  /* A prefab actor entry, with the prefab that declares it and the scale of its enclosing nested
+   * prefabs. */
+  template <typename ActorPrefab>
+  struct Entry {
+    prefab::ScenePrefab const* prefab = nullptr;
+    ActorPrefab const* actor = nullptr;
+    real prefabScale = 1_r;
+  };
+
+  void Collect(prefab::ScenePrefab const& prefab, real prefabScale) {
+    for (auto const& nested : prefab.prefabs) {
+      if (nested.prefab) {
+        Collect(*nested.prefab, prefabScale * nested.scale);
       }
-      Add(created->GetHandle(),
-          prefab,
-          actor.renderModelFile,
-          actor.renderModelRotation,
-          actor.renderModelTranslation,
-          actor.renderModelScale,
-          actor.scale * prefabScale);
     }
-    for (int i = 0; i <
-         isize(prefab.actors.soft) + isize(prefab.actors.softSkinned) + isize(prefab.actors.rod);
-         ++i) {
-      Next();
+    Append(prefab, prefab.actors.articulated, prefabScale, _articulated);
+    Append(prefab, prefab.actors.rigid, prefabScale, _rigid);
+    Append(prefab, prefab.actors.soft, prefabScale, _soft);
+    Append(prefab, prefab.actors.rod, prefabScale, _rod);
+    _numSoftSkinned += isize(prefab.actors.softSkinned);
+  }
+
+  template <typename ActorPrefab>
+  static void Append(
+      prefab::ScenePrefab const& prefab,
+      DynamicArray<ActorPrefab> const& actors,
+      real prefabScale,
+      DynamicArray<Entry<ActorPrefab>>& entries) {
+    for (auto const& actor : actors) {
+      entries.push_back({.prefab = &prefab, .actor = &actor, .prefabScale = prefabScale});
     }
   }
 
-  Actor* Next() {
-    if (_next >= _actors.size()) {
-      _overran = true;
-      return nullptr;
+  /* Pairs each created actor with the render model of the entry at the same position. */
+  template <typename ActorPrefab>
+  void AddActors(
+      DynamicArray<Actor*> const& created,
+      DynamicArray<Entry<ActorPrefab>> const& entries) {
+    for (int i = 0; i < isize(created); ++i) {
+      Entry<ActorPrefab> const& entry = entries[i];
+      Add(created[i]->GetHandle(),
+          *entry.prefab,
+          entry.actor->renderModelFile,
+          entry.actor->renderModelRotation,
+          entry.actor->renderModelTranslation,
+          entry.actor->renderModelScale,
+          entry.actor->scale * entry.prefabScale);
     }
-    return _actors[_next++];
   }
 
   void Add(
@@ -474,11 +519,14 @@ class PrefabRenderModelRecorder {
   }
 
   std::string_view _rootPath;
-  Span<Actor* const> _actors;
+  prefab::AddToSceneResult const& _result;
   ActorRenderModelMap& _models;
   DynamicArray<ActorHandle>& _recorded;
-  size_t _next = 0;
-  bool _overran = false;
+  DynamicArray<Entry<prefab::ArticulatedActorPrefab>> _articulated;
+  DynamicArray<Entry<prefab::RigidActorPrefab>> _rigid;
+  DynamicArray<Entry<prefab::SoftActorPrefab>> _soft;
+  DynamicArray<Entry<prefab::RodActorPrefab>> _rod;
+  int _numSoftSkinned = 0;
 };
 
 /* A bot's link actors are in BotPrefab::links order (see BuildArticulatedActorParams). */
@@ -1653,8 +1701,7 @@ Span<ActorHandle const> BotScene::SpawnEditedPrefabInstance(
   for (auto* actor : result.actors) {
     instance.actors.push_back(actor->GetHandle());
   }
-  PrefabRenderModelRecorder(
-      rootPath, MakeConstSpan(result.actors), impl_->renderModels, instance.renderModelActors)
+  PrefabRenderModelRecorder(rootPath, result, impl_->renderModels, instance.renderModelActors)
       .Record(loaded);
   return MakeConstSpan(instance.actors);
 }
@@ -2080,9 +2127,7 @@ static void PopulateBotScene(
       impl.baseSceneActors.push_back(actor->GetHandle());
     }
     DynamicArray<ActorHandle> recorded;
-    PrefabRenderModelRecorder(
-        baseRootPath, MakeConstSpan(result.actors), impl.renderModels, recorded)
-        .Record(basePrefab);
+    PrefabRenderModelRecorder(baseRootPath, result, impl.renderModels, recorded).Record(basePrefab);
   }
 
   /* 2. Register spawnable prefab paths for lazy loading. */
