@@ -115,12 +115,13 @@ void AddRigidContactAdjointSums(
 } // namespace
 
 // Registry access of the back-propagation of the queried contact forces: contact assembly and,
-// for sync contact, the contact gradients of the dynamic colliders. Async colliders are static, and
-// per-entity systems, which run async contact, cannot write through a registry.
+// for sync contact, the contact queries of both actors and the contact gradients of the dynamic
+// colliders. Async colliders are static, and per-entity systems, which run async contact, cannot
+// write through a registry.
 template <GradTarget kGradTarget, bool kIsSync>
 using ContactForceAdjointReg = std::conditional_t<
     kIsSync,
-    ContactAssemblyRegWith<CDiffContactGrad<kGradTarget>>,
+    ContactAssemblyRegWith<CQueryActorContactForces const, CDiffContactGrad<kGradTarget>>,
     ContactAssemblyReg>;
 
 // Actors whose queried contact forces are back-propagated. Async contacts are reported only by the
@@ -173,15 +174,23 @@ static void AccumulateRigidContactForceAdjoints(
 
   int anchorHint = 0;
   for (auto const& collision : activeCollisions) {
-    // `forcePerUnitArea` is the container for contact-force adjoints, and it is allocated only if
-    // contact queries were enabled for some actor in the contact pair.
+    // `forcePerUnitArea` holds contact-force adjoints only if the contact forces are queried (see
+    // ContactForceAdjointFilter and PrepareContactForceAdjoints). Otherwise it may hold the forward
+    // forces stored for other contact queries.
+    entt::entity const collider = collision.colliderEntity;
+    if constexpr (kIsSync) {
+      if (!reg.template all_of<CQueryActorContactForces>(e) &&
+          !reg.template all_of<CQueryActorContactForces>(collider)) {
+        continue;
+      }
+    }
     ContactDetectionResult const& query = collision.collisionResult;
-    int const numContacts = isize(query.forcePerUnitArea);
-    if (numContacts <= 0) {
+    int const numContacts = isize(query.sampleIndices);
+    if (numContacts == 0) {
       continue;
     }
-    MOCHI_ASSERT_VERBOSE(isize(query.sampleIndices) == numContacts, "Unexpected size");
-    entt::entity const collider = collision.colliderEntity;
+    MOCHI_ASSERT_VERBOSE(
+        isize(query.forcePerUnitArea) == numContacts, "Expected prepared contact-force adjoints.");
     CDiffContactGrad<kGradTarget>* outColliderGrad = nullptr;
     if constexpr (kIsSync) {
       outColliderGrad = &reg.template get<CDiffContactGrad<kGradTarget>>(collider);

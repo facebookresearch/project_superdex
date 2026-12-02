@@ -629,6 +629,8 @@ TEST_IF_P(
     TwoRigidActorsContactCoulombVelocityRegularizedFriction_LastStepError) {
   auto* target = LoadScenePrefab(
       _scene, "two_rigid_cubes_on_plane_coulomb_friction.mochi_scene", "BottomCube");
+  // A contact query without a total contact force query must not change the gradient.
+  target->RegisterQuery(QueryType::ContactPoints, test::ExpectOK{});
   test::PreferVelocityRegularizedFriction(_scene);
   std::array<LossAndGradientEvalPair, 2> lossTerms = {
       lastStepTranslationError, lastStepRotationError};
