@@ -30,6 +30,7 @@
 
 #include <math/vec3.h>
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -92,6 +93,10 @@ class MochiModelAsset : public Asset {
   void UpdateRenderModel();
   mochi::ModelData const& GetModelData() const;
   mochi::ModelData& GetModelData();
+  // Identifies the loaded model data: each creation and reload gets a new value, never reused even
+  // by a later asset at the same path, so data derived from an earlier load can be told apart (e.g.
+  // a surface reconstructed in the background, or a staged deformable actor).
+  uint64_t GetDataGeneration() const;
   // Computed on first use and again after the model reloads.
   ModelStats const& GetStats() const;
   filament::math::float3 GetSurfaceColor() const;
@@ -179,15 +184,12 @@ class MochiModelAsset : public Asset {
   bool HasSdf() const;
   // True once the SDF surface was reconstructed (successfully or not) for the current model data.
   bool IsSdfSurfaceBuilt() const;
-  // Bumped whenever the model data is reloaded, so a surface reconstructed in the background from
-  // older data can be told apart and dropped (see SetSdfSurface).
-  int GetSdfGeneration() const;
   // Reconstructs the SDF surface now unless already built. Returns the cached surface, or null when
   // the model has no SDF or reconstruction failed.
   SdfSurface const* EnsureSdfSurface();
   // Installs a surface reconstructed in the background from this asset's SDF at @p generation.
-  // Ignored if the model was reloaded since.
-  void SetSdfSurface(int generation, std::optional<SdfSurface> surface);
+  // Ignored unless @p generation is still current, i.e. the model data was not loaded again since.
+  void SetSdfSurface(uint64_t generation, std::optional<SdfSurface> surface);
   // An instance of the shared SDF surface mesh, or null until a surface is built.
   std::unique_ptr<mochi_renderer::SceneObject> GetSdfRenderModelInstance() const;
   // The SDF surface color: hashed from the path like GetSurfaceColor, with an extra role suffix, so
@@ -282,11 +284,11 @@ class MochiModelAsset : public Asset {
   std::unique_ptr<mochi_renderer::WireframeMesh> _sdfRenderModel;
   std::optional<SdfSurface> _sdfSurface;
   bool _sdfSurfaceBuilt = false;
-  int _sdfGeneration = 0;
   filament::math::float3 _sdfColor = {1.0f, 0.0f, 0.0f};
   filament::math::float3 _color = {0.5f, 0.7f, 1.0f};
   filament::math::float3 _wireframeColor = {1.0f, 1.0f, 1.0f};
   mochi::ModelData _modelData;
+  uint64_t _dataGeneration = 0;
   mutable std::optional<ModelStats> _stats;
   std::unordered_map<std::string, mochi::ShapeHandle> _shapeCache;
 };

@@ -16,6 +16,7 @@
 
 #include "app/app.h"
 #include "assets/asset_manager.h"
+#include "assets/mochi_model_asset.h"
 #include "rendering/rod_visualization.h"
 #include "rendering/scene_stage.h"
 
@@ -155,6 +156,16 @@ TEST(RodStagingTest, NestedScaleReuseColliderChangesAndPoseReset) {
   EXPECT_FALSE(stage.StagePrefab(prefab, directory.Path().string(), kCollider));
   EXPECT_NE(stage.GetActors()[0].rodColliderMesh, nullptr);
   checkNativeCollider();
+
+  // Reversing the nodes keeps their count, so only the reload's new data generation rebuilds.
+  mesh.coordinates = {0.18_r, 0.06_r, 0_r, 0.1_r, 0_r, 0_r, 0_r, 0_r, 0_r};
+  model::SaveToFile(model, path, FileFormat::JSON, ErrorAssert{});
+  auto* asset = studio.GetAssetManager().LoadMochiModelAsset(stage.GetActors()[0].shape.modelFile);
+  ASSERT_NE(asset, nullptr);
+  ASSERT_TRUE(asset->ReloadFromDisk());
+  EXPECT_TRUE(stage.StagePrefab(prefab, directory.Path().string(), kCollider));
+  ASSERT_EQ(stage.GetActors().size(), 1);
+  EXPECT_FALSE(stage.StagePrefab(prefab, directory.Path().string(), kCollider));
 }
 
 } // namespace

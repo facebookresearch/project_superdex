@@ -32,6 +32,7 @@
 #include <math/mat4.h>
 #include <math/vec3.h>
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -176,8 +177,8 @@ struct StagedActor {
   // (non-owning) MochiModelAsset that re-bakes the rest surfaces for idle edits and rest-pose
   // restore after simulation, using the per-instance `deformableBakeScale` /
   // `deformableShapeTransform`. `deformableMeshVertexCount` / `deformableCollisionVertexCount` are
-  // the two meshes' node counts (used by the reuse check to force a rebuild when the topology
-  // changes).
+  // the two meshes' node counts and `deformableDataGeneration` the asset's data generation (used by
+  // the reuse check to force a rebuild when the topology changes or the model is reloaded).
   mochi_renderer::Mesh* dynamicSolidMesh = nullptr;
   mochi_renderer::WireframeMesh* dynamicWireframeMesh = nullptr;
   // Rod actors only: the deforming centerline (DeformableSurface::Centerline) in the render slot
@@ -221,6 +222,7 @@ struct StagedActor {
   DeformableSurfaces deformableSurfaces;
   int deformableMeshVertexCount = 0;
   int deformableCollisionVertexCount = 0;
+  uint64_t deformableDataGeneration = 0;
   mochi::Real3 deformableBakeScale = {mochi::real(1), mochi::real(1), mochi::real(1)};
   mochi::TransformRT deformableShapeTransform = {};
   // Skinned articulated skin only: the GPU-skinned render model in `render.sceneObject`, kept as a
@@ -325,8 +327,10 @@ struct StageRequest {
   // at `shapeModelFile` (which also forms part of the reuse key). `deformableBakeScale` /
   // `deformableShapeTransform` are the per-instance bake parameters the asset uses to (re)generate
   // the rest surfaces; `deformableVertexCount` / `deformableCollisionVertexCount` are the two
-  // meshes' node counts, used to detect topology changes for the reuse check. No ordinary
-  // shape/render instance is loaded.
+  // meshes' node counts, used to detect topology changes for the reuse check, and
+  // `deformableDataGeneration` is the asset's data generation, so a reloaded model rebuilds even
+  // when its node counts are unchanged (e.g. renumbered nodes). No ordinary shape/render instance
+  // is loaded.
   bool isDeformable = false;
   bool rodIsClosedLoop = false;
   mochi::Real3 deformableBakeScale = {mochi::real(1), mochi::real(1), mochi::real(1)};
@@ -334,6 +338,7 @@ struct StageRequest {
   DeformableSurfaces deformableSurfaces;
   int deformableVertexCount = 0;
   int deformableCollisionVertexCount = 0;
+  uint64_t deformableDataGeneration = 0;
   // Soft and rod actors only: whether the render model at `renderModelFile` is linked to the visual
   // mesh, and if not, why (empty when there is no render model).
   bool softRenderModelLinked = false;

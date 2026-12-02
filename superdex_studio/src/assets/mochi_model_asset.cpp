@@ -48,6 +48,13 @@ using namespace mochi_renderer;
 
 namespace superdex::studio {
 
+// Model data is loaded on Studio's main thread. Generations are never reused, even by a new asset
+// at the path of an unloaded one.
+static uint64_t NextDataGeneration() {
+  static uint64_t generation = 0;
+  return ++generation;
+}
+
 //--------------------------------------------------------------------------------------------------
 // MOCHI MODEL ASSET
 //--------------------------------------------------------------------------------------------------
@@ -62,6 +69,7 @@ std::unique_ptr<MochiModelAsset> MochiModelAsset::Create(
   mochi::ErrorLog error;
   asset->_modelData = mochi::model_utils::LoadFromFile(path.ToString(), error);
   MOCHI_ERROR_RETURN(error, nullptr);
+  asset->_dataGeneration = NextDataGeneration();
   // Validate the model has usable render geometry (replaces the old RenderModel load check).
   RenderGeometry geometry;
   if (!BuildRenderGeometry(asset->_modelData, resourceManager.GetSpaceConverter(), geometry)) {
@@ -576,6 +584,7 @@ bool MochiModelAsset::ReloadFromDisk() {
     return false;
   }
   _modelData = std::move(reloaded);
+  _dataGeneration = NextDataGeneration();
   _stats.reset();
   // Physics shapes were baked from the previous model data; drop them everywhere they are cached so
   // consumers re-bake from the reloaded data on their next physics load.
@@ -583,7 +592,6 @@ bool MochiModelAsset::ReloadFromDisk() {
   // A surface someone already asked for is likely on screen, so rebuild it now (re-pointing its
   // instances too); otherwise just forget it and let the next request rebuild it.
   bool const sdfWasBuilt = _sdfSurfaceBuilt;
-  ++_sdfGeneration;
   _sdfSurfaceBuilt = false;
   _sdfSurface.reset();
   if (sdfWasBuilt) {
@@ -599,6 +607,10 @@ mochi::ModelData const& MochiModelAsset::GetModelData() const {
 
 mochi::ModelData& MochiModelAsset::GetModelData() {
   return _modelData;
+}
+
+uint64_t MochiModelAsset::GetDataGeneration() const {
+  return _dataGeneration;
 }
 
 ModelStats const& MochiModelAsset::GetStats() const {
@@ -658,10 +670,6 @@ bool MochiModelAsset::IsSdfSurfaceBuilt() const {
   return _sdfSurfaceBuilt;
 }
 
-int MochiModelAsset::GetSdfGeneration() const {
-  return _sdfGeneration;
-}
-
 MochiModelAsset::SdfSurface const* MochiModelAsset::EnsureSdfSurface() {
   if (!_sdfSurfaceBuilt) {
     InstallSdfSurface(
@@ -672,8 +680,8 @@ MochiModelAsset::SdfSurface const* MochiModelAsset::EnsureSdfSurface() {
   return _sdfSurface ? &*_sdfSurface : nullptr;
 }
 
-void MochiModelAsset::SetSdfSurface(int generation, std::optional<SdfSurface> surface) {
-  if (generation == _sdfGeneration) {
+void MochiModelAsset::SetSdfSurface(uint64_t generation, std::optional<SdfSurface> surface) {
+  if (generation == _dataGeneration) {
     InstallSdfSurface(std::move(surface));
   }
 }

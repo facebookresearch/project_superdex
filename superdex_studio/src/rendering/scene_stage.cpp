@@ -463,6 +463,7 @@ static void BuildPrefabRequests(
         req.isDeformable = true;
         req.deformableVertexCount = skinVertexCount;
         req.deformableCollisionVertexCount = skinVertexCount;
+        req.deformableDataGeneration = asset->GetDataGeneration();
         // The articulated actor's (uniform) scale bakes into the rest surface; no shape offset is
         // supported for skins yet (see ArticulatedSkinPrefab).
         req.deformableBakeScale = Real3{effectiveScale, effectiveScale, effectiveScale};
@@ -571,10 +572,11 @@ static void BuildPrefabRequests(
     // and colors the dynamic meshes.
     req.shapeModelFile = shapePath;
     req.isDeformable = true;
-    // The node counts seed the reuse check.
+    // The node counts and the asset's data generation seed the reuse check.
     req.deformableSurfaces = surfaces;
     req.deformableVertexCount = asset.GetSurfaceVertexCount(surfaces.rendered);
     req.deformableCollisionVertexCount = asset.GetSurfaceVertexCount(surfaces.collision);
+    req.deformableDataGeneration = asset.GetDataGeneration();
     // Per-instance bake: scale then the shape offset, matching mochi::model_utils::BakeTransform
     // (rt * diag(scale)). The asset re-bakes from these on create/refresh/reset.
     req.deformableBakeScale = actor.scale * prefabScale;
@@ -1050,6 +1052,7 @@ static void BuildBotRequests(
         req.isDeformable = true;
         req.deformableVertexCount = skinVertexCount;
         req.deformableCollisionVertexCount = skinVertexCount;
+        req.deformableDataGeneration = asset->GetDataGeneration();
       }
       req.deformableBakeScale = Real3{prefab.scale, prefab.scale, prefab.scale};
       req.deformableShapeTransform = TransformRT{};
@@ -1377,8 +1380,9 @@ bool SceneStage::ApplyStageRequests(std::vector<StageRequest>& requests, StageTy
       // A staged actor is "soft" if it has any deforming representation.
       bool const actorIsDeformable =
           HasDeformingMeshes(_actors[i]) || _actors[i].skinnedCollisionMesh != nullptr;
-      // A soft/non-soft mismatch, or a change in which soft meshes are shown or in their vertex
-      // counts (topology change), forces a rebuild.
+      // A soft/non-soft mismatch, or a change in which soft meshes are shown, in their vertex
+      // counts (topology change) or in their model data (a reload, which can renumber nodes without
+      // changing the counts), forces a rebuild.
       if (_actors[i].name != requests[i].name ||
           _actors[i].render.modelFile != requests[i].renderModelFile ||
           _actors[i].shape.modelFile != requests[i].shapeModelFile ||
@@ -1389,6 +1393,7 @@ bool SceneStage::ApplyStageRequests(std::vector<StageRequest>& requests, StageTy
             _actors[i].deformableMeshVertexCount != requests[i].deformableVertexCount ||
             _actors[i].deformableCollisionVertexCount !=
                 requests[i].deformableCollisionVertexCount ||
+            _actors[i].deformableDataGeneration != requests[i].deformableDataGeneration ||
             (_actors[i].softRenderModel != nullptr) != requests[i].softRenderModelLinked))) {
         reuse = false;
         break;
@@ -1507,6 +1512,7 @@ bool SceneStage::ApplyStageRequests(std::vector<StageRequest>& requests, StageTy
         actor.deformableSurfaces = req.deformableSurfaces;
         actor.deformableMeshVertexCount = req.deformableVertexCount;
         actor.deformableCollisionVertexCount = req.deformableCollisionVertexCount;
+        actor.deformableDataGeneration = req.deformableDataGeneration;
         if (hasCollisionSkin && !actor.skinnedCollisionMesh) {
           MOCHI_LOG_ERROR_ONCE(
               "SceneStage: skin collision surface has no skinning; the Collision view will not "
@@ -1626,6 +1632,7 @@ bool SceneStage::ApplyStageRequests(std::vector<StageRequest>& requests, StageTy
         actor.deformableSurfaces = req.deformableSurfaces;
         actor.deformableMeshVertexCount = req.deformableVertexCount;
         actor.deformableCollisionVertexCount = req.deformableCollisionVertexCount;
+        actor.deformableDataGeneration = req.deformableDataGeneration;
       } else {
         auto renderInstance =
             CreateRenderInstance(manager, req.renderModelFile, /*isRenderModel=*/true);
@@ -1730,7 +1737,7 @@ void SceneStage::BuildMissingSdfSurfaces() {
   // One job per collision model: the SDF is copied so the workers never touch the asset.
   struct Job {
     mochi::Path path;
-    int generation = 0;
+    uint64_t generation = 0;
     mochi::GridSdfData sdf;
     std::optional<MochiModelAsset::SdfSurface> surface;
     // False if the task was skipped or cancelled, so the next request tries again.
@@ -1748,7 +1755,7 @@ void SceneStage::BuildMissingSdfSurfaces() {
     if (asset && asset->HasSdf() && !asset->IsSdfSurfaceBuilt()) {
       jobs->push_back(
           {.path = actor.shape.modelFile,
-           .generation = asset->GetSdfGeneration(),
+           .generation = asset->GetDataGeneration(),
            .sdf = *asset->GetModelData().sdf});
     }
   }
