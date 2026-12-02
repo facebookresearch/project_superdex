@@ -34,8 +34,10 @@
 #include "MochiConversions.h"
 #include "MochiDynamicMeshUtil.h"
 #include "MochiGameInstanceSubsystem.h"
-#include "MochiPhysicsModule.h"
+#include "MochiRodMeshComponent.h"
 #include "MochiSceneObject.h"
+#include "MochiShellMeshComponent.h"
+#include "MochiSoftMeshComponent.h"
 #include "SuperDexRuntimeRenderUtils.h"
 #include "UDynamicMesh.h"
 
@@ -57,16 +59,14 @@ struct FBotSceneVizRenderModel {
 
 struct FBotSceneVizSnapshotEntry {
   mochi::ActorHandle LinkHandle;
+  mochi::ActorType ActorType = mochi::ActorType::None;
+  // With the handle, type, and shape, tells a recycled handle's new actor apart.
+  FName ActorName;
+  bool bBot = false;
   mochi::ShapeHandle RefShape; // Invalid when only a render model is drawn.
   uint64 ShapeKey = 0; // RefShape.value
   mochi::TransformRT WorldFromLink;
   FBotSceneVizRenderModel RenderModel;
-  // A rod actor, drawn from its contact skin (rest positions in the actor frame and triangles).
-  bool bDeformable = false;
-  TArray<mochi::real> SkinCoords;
-  TArray<int32> SkinTriangles;
-  FName ActorName;
-  bool bBot = false;
 };
 
 // A bot's skin render model (see superdex::robotics::ActorSkinRenderModel), with the world
@@ -230,24 +230,10 @@ void USuperDexBotSceneVisualizationComponent::CancelPostStepCallback() {
 }
 
 void USuperDexBotSceneVisualizationComponent::DestroyVisuals() {
-  // The deformable queries were registered on the scene the post-step publisher watches.
-  UMochiSceneObject* QueryScene = VizSceneObject.Get();
   CancelPostStepCallback();
-  if (QueryScene && QueryScene->IsValid() && DeformableQueries.Num() > 0) {
-    QueryScene->QueueOrExecuteCommand([Queries = DeformableQueries](mochi::Scene* Scene) {
-      for (TPair<uint64, mochi::QueryHandle> const& Pair : Queries) {
-        if (mochi::Actor* Actor = Scene ? Scene->GetActor(mochi::ActorHandle(Pair.Key)) : nullptr) {
-          Actor->CancelQuery(Pair.Value);
-        }
-      }
-    });
-    QueryScene->WaitForQueuedCommands();
-  }
-  DeformableQueries.Reset();
   {
     FScopeLock Lock(&LatestTransformsLock);
     LatestTransforms.Reset();
-    LatestDeformedNodes.Reset();
   }
   for (FVisualEntry& V : Visuals) {
     DestroyVisualMeshComponent(V.MeshComp);
@@ -312,6 +298,7 @@ bool USuperDexBotSceneVisualizationComponent::TrySnapshotLinkTransforms(
         }
         FBotSceneVizSnapshotEntry E;
         E.LinkHandle = EntryActor->GetHandle();
+        E.ActorType = EntryActor->GetType();
         E.ActorName = FName(UTF8_TO_TCHAR(EntryActor->GetName()));
         E.bBot = bBot;
         if (bHasShape) {
@@ -319,12 +306,6 @@ bool USuperDexBotSceneVisualizationComponent::TrySnapshotLinkTransforms(
           E.ShapeKey = Shape.value;
         }
         E.WorldFromLink = WorldFromLink;
-        if (EntryActor->GetType() == mochi::ActorType::Rod) {
-          const mochi::MeshDataView Skin = EntryActor->GetContactSkinMesh();
-          E.bDeformable = !Skin.IsEmpty();
-          E.SkinCoords.Append(Skin.coordinates.data(), (int32)Skin.coordinates.size());
-          E.SkinTriangles.Append(Skin.connectivity.data(), (int32)Skin.connectivity.size());
-        }
         if (RenderModel) {
           E.RenderModel.File = UTF8_TO_TCHAR(RenderModel->file.c_str());
           E.RenderModel.LinkFromModel = RenderModel->actorFromModel;
@@ -399,6 +380,14 @@ bool USuperDexBotSceneVisualizationComponent::TrySnapshotLinkTransforms(
         AppendEntry(
             LinkActor,
             (i < WorldFromLinks.Num()) ? WorldFromLinks[i] : LinkActor->GetRootTransform());
+      }
+
+      // A soft-skinned actor's soft actors, e.g. a bot's soft links.
+      mochi::Error SoftErr;
+      for (const mochi::ActorHandle SoftHandle : Actor->GetNestedSoftActors(SoftErr)) {
+        if (mochi::Actor* SoftActor = Scene ? Scene->GetActor(SoftHandle) : nullptr) {
+          AppendEntry(SoftActor, SoftActor->GetRootTransform());
+        }
       }
     };
 
@@ -499,18 +488,24 @@ void USuperDexBotSceneVisualizationComponent::EnsureVisualsForSnapshot(
 
     const FTransform LinkToWorld = M2U.TransformToUnreal(Entry.WorldFromLink);
     LinkToWorldByHandle.Add(HandleKey, LinkToWorld);
-    const FString RenderModelFile = bUseRenderModels ? Entry.RenderModel.File : FString();
+    const bool bDeformable = IsDeformableActorType(Entry.ActorType);
+    // A deformable actor is drawn from its deforming Mochi mesh, not its render model.
+    const FString RenderModelFile =
+        bUseRenderModels && !bDeformable ? Entry.RenderModel.File : FString();
     FVisualEntry* V = nullptr;
     if (int32* ExistingIdx = HandleToVisualIdx.Find(HandleKey)) {
       FVisualEntry& Existing = Visuals[*ExistingIdx];
       Existing.LinkToWorld = LinkToWorld;
-      Existing.ActorName = Entry.ActorName;
-      Existing.bBot = Entry.bBot;
-      // Actor handles are recycled, so a handle seen before can now name a different actor (a task
-      // swap respawns its prefab instances). Keep the visual only if it still draws the same thing.
+      // Actor handles are recycled, so a handle seen before can name a different actor. Keep the
+      // visual only if it still draws the same thing, and a deformable's component, bound to the
+      // old actor, only if the name matches too.
+      const bool bSameActor = Existing.ActorType == Entry.ActorType &&
+          (!bDeformable || Existing.ActorName == Entry.ActorName);
       if (Existing.ShapeKey == Entry.ShapeKey && Existing.RenderModelFile == RenderModelFile &&
-          Existing.bDeformable == Entry.bDeformable) {
-        if (IsValid(Existing.MeshComp)) {
+          bSameActor) {
+        Existing.ActorName = Entry.ActorName;
+        Existing.bBot = Entry.bBot;
+        if (IsValid(Existing.MeshComp) && !Existing.bSelfPosing) {
           Existing.MeshComp->SetWorldTransform(Existing.ComponentToLink * LinkToWorld);
         }
         continue;
@@ -523,12 +518,23 @@ void USuperDexBotSceneVisualizationComponent::EnsureVisualsForSnapshot(
     }
 
     V->HandleValue = HandleKey;
-    V->ShapeKey = Entry.ShapeKey;
+    V->ActorType = Entry.ActorType;
     V->ActorName = Entry.ActorName;
     V->bBot = Entry.bBot;
+    V->ShapeKey = Entry.ShapeKey;
     V->RefShape = Entry.RefShape;
     V->LinkToWorld = LinkToWorld;
-    V->bDeformable = Entry.bDeformable;
+
+    if (bDeformable) {
+      V->MeshComp = CreateDeformableMeshComponent(Entry);
+      if (IsValid(V->MeshComp)) {
+        V->bSelfPosing = true;
+        // Until its first query data arrives.
+        V->MeshComp->SetWorldTransform(LinkToWorld);
+        continue;
+      }
+      // Drawn rigidly from its shape instead, below.
+    }
 
     if (!RenderModelFile.IsEmpty()) {
       const mochi::Real3& Scale = Entry.RenderModel.Scale;
@@ -540,9 +546,7 @@ void USuperDexBotSceneVisualizationComponent::EnsureVisualsForSnapshot(
       continue;
     }
 
-    V->MeshComp = Entry.bDeformable
-        ? CreateRodMeshComponent(Entry.SkinCoords, Entry.SkinTriangles, HandleKey)
-        : CreateShapeMeshComponent(Entry.RefShape, HandleKey, SceneObject);
+    V->MeshComp = CreateShapeMeshComponent(Entry.RefShape, HandleKey, SceneObject);
     if (IsValid(V->MeshComp)) {
       V->MeshComp->SetWorldTransform(LinkToWorld);
     }
@@ -785,26 +789,11 @@ UMeshComponent* USuperDexBotSceneVisualizationComponent::CreateShapeMeshComponen
       NewMesh->Copy(Tmp);
     }
     if (NewMesh->VertexCount() == 0) {
-      mochi::Error Error;
-      mochi::Context* Context = IMochiPhysicsModule::Get()->GetMochiContext();
-      if (Context && Context->GetShapeMesh(RefShape, Error).nodesPerElement == 2 && Error.IsOK()) {
-        UE_LOG(
-            LogTemp,
-            Warning,
-            TEXT(
-                "BotSceneViz: rod actor %llu has no drawable visual mesh or contact skin and "
-                "will only be visible in Mochi debug draw."),
-            HandleKey);
-        GeometryCache.Add(ShapeKey, MoveTemp(NewMesh));
-      }
       return nullptr;
     }
     ComputeOrDiscardVertexNormals(*NewMesh, /*bComputeNormals=*/true);
     PrepareDynamicMeshForRuntime(BakedGeometryScale, *NewMesh);
     CachedMesh = &GeometryCache.Add(ShapeKey, MoveTemp(NewMesh));
-  }
-  if ((*CachedMesh)->VertexCount() == 0) {
-    return nullptr;
   }
 
   UDynamicMeshComponent* DynComp =
@@ -830,46 +819,51 @@ UMeshComponent* USuperDexBotSceneVisualizationComponent::CreateShapeMeshComponen
   return DynComp;
 }
 
-UMeshComponent* USuperDexBotSceneVisualizationComponent::CreateRodMeshComponent(
-    const TArray<mochi::real>& SkinCoords,
-    const TArray<int32>& SkinTriangles,
-    uint64 HandleKey) {
-  UE::Geometry::FDynamicMesh3 Mesh;
-  FMochiToUnrealConverter M2U;
-  for (int32 i = 0; i + 2 < SkinCoords.Num(); i += 3) {
-    Mesh.AppendVertex(
-        M2U.TranslationToUnreal(mochi::Real3{SkinCoords[i], SkinCoords[i + 1], SkinCoords[i + 2]}));
-  }
-  // The same winding MochiDynamicMeshUtil gives a Mochi mesh.
-  const bool bFlip = M2U.FlipsHandedness();
-  for (int32 i = 0; i + 2 < SkinTriangles.Num(); i += 3) {
-    Mesh.AppendTriangle(
-        bFlip
-            ? UE::Geometry::FIndex3i{SkinTriangles[i], SkinTriangles[i + 1], SkinTriangles[i + 2]}
-            : UE::Geometry::FIndex3i{SkinTriangles[i + 2], SkinTriangles[i + 1], SkinTriangles[i]});
-  }
-  if (Mesh.VertexCount() == 0) {
+UMeshComponent* USuperDexBotSceneVisualizationComponent::CreateDeformableMeshComponent(
+    const FBotSceneVizSnapshotEntry& Entry) {
+  UClass* const ComponentClass = Entry.ActorType == mochi::ActorType::Soft
+      ? UMochiSoftMeshComponent::StaticClass()
+      : Entry.ActorType == mochi::ActorType::Shell ? UMochiShellMeshComponent::StaticClass()
+                                                   : UMochiRodMeshComponent::StaticClass();
+  UMochiDeformableMeshComponent* Comp =
+      Cast<UMochiDeformableMeshComponent>(NewUnregisteredVisualComponent(ComponentClass));
+  if (!Comp) {
     return nullptr;
   }
-  ComputeOrDiscardVertexNormals(Mesh, /*bComputeNormals=*/true);
-  PrepareDynamicMeshForRuntime(BakedGeometryScale, Mesh);
-
-  UDynamicMeshComponent* DynComp =
-      Cast<UDynamicMeshComponent>(NewVisualComponent(UDynamicMeshComponent::StaticClass()));
-  if (!DynComp) {
+  // Configured before registration, where the mesh is built from the actor. The component only
+  // draws the actor, so contacts with it are left to whoever owns its user data.
+  Comp->SetExistingMochiActorHandle(Entry.LinkHandle, /*bSetUserData=*/false);
+  // Shells keep their two-sided default material.
+  if (Entry.ActorType != mochi::ActorType::Shell) {
+    const FLinearColor Color = GetDistinctVizColor(Entry.ShapeKey, Entry.LinkHandle.value);
+    if (UMaterialInstanceDynamic* MID = CreateColoredVizMaterial(Comp, Color)) {
+      Comp->SetMaterial(0, MID);
+    }
+  }
+  Comp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+  Comp->SetCollisionObjectType(ECC_WorldStatic);
+  RegisterVisualComponent(*Comp);
+  // Registration began play, which binds the actor unless the owner lacks authority or has Mochi
+  // components disabled. Unbound, the component would never move.
+  if (!Comp->GetMochiActor()) {
+    static std::atomic<bool> bLoggedUnboundDeformable{false};
+    if (!bLoggedUnboundDeformable.exchange(true)) {
+      UE_LOG(
+          LogTemp,
+          Warning,
+          TEXT(
+              "BotSceneViz: cannot bind deformable actor '%s' on %s; drawing it rigidly. Further "
+              "occurrences are not logged."),
+          *Entry.ActorName.ToString(),
+          *GetNameSafe(GetOwner()));
+    }
+    DestroyVisualMeshComponent(Comp);
     return nullptr;
   }
-  DynComp->SetEnableFlatShading(false);
-  DynComp->EditMesh([&Mesh](UE::Geometry::FDynamicMesh3& Target) { Target = MoveTemp(Mesh); });
-  if (UMaterialInstanceDynamic* MID =
-          CreateColoredVizMaterial(DynComp, GetDistinctVizColor(HandleKey, HandleKey))) {
-    DynComp->SetMaterial(0, MID);
-  }
-  DynComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-  return DynComp;
+  return Comp;
 }
 
-UMeshComponent* USuperDexBotSceneVisualizationComponent::NewVisualComponent(
+UMeshComponent* USuperDexBotSceneVisualizationComponent::NewUnregisteredVisualComponent(
     TSubclassOf<UMeshComponent> ComponentClass) {
   AActor* Owner = GetOwner();
   if (!Owner) {
@@ -877,9 +871,21 @@ UMeshComponent* USuperDexBotSceneVisualizationComponent::NewVisualComponent(
   }
   UMeshComponent* Comp = NewObject<UMeshComponent>(Owner, ComponentClass);
   Comp->SetMobility(EComponentMobility::Movable);
-  Owner->AddInstanceComponent(Comp);
-  Comp->RegisterComponent();
-  Comp->AttachToComponent(this, FAttachmentTransformRules::KeepWorldTransform);
+  return Comp;
+}
+
+void USuperDexBotSceneVisualizationComponent::RegisterVisualComponent(UMeshComponent& Comp) {
+  GetOwner()->AddInstanceComponent(&Comp);
+  Comp.RegisterComponent();
+  Comp.AttachToComponent(this, FAttachmentTransformRules::KeepWorldTransform);
+}
+
+UMeshComponent* USuperDexBotSceneVisualizationComponent::NewVisualComponent(
+    TSubclassOf<UMeshComponent> ComponentClass) {
+  UMeshComponent* Comp = NewUnregisteredVisualComponent(ComponentClass);
+  if (Comp) {
+    RegisterVisualComponent(*Comp);
+  }
   return Comp;
 }
 
@@ -983,7 +989,6 @@ void USuperDexBotSceneVisualizationComponent::RebuildIfNeeded() {
   EnsureVisualsForSnapshot(Snapshot, SceneObject);
   EnsureSkinsForSnapshot(SkinSnapshot);
   ApplyVisualTags();
-  RefreshDeformableQueries(SceneObject);
   bHasSceneSnapshot = true;
   SetComponentTickEnabled(Visuals.Num() > 0 || Skins.Num() > 0);
 
@@ -994,7 +999,9 @@ void USuperDexBotSceneVisualizationComponent::RebuildIfNeeded() {
     TArray<uint64> Handles;
     Handles.Reserve(Visuals.Num());
     for (FVisualEntry const& V : Visuals) {
-      Handles.Add(V.HandleValue);
+      if (!V.bSelfPosing) {
+        Handles.Add(V.HandleValue);
+      }
     }
     for (FSkinVisual const& Skin : Skins) {
       for (uint64 Link : Skin.BoneLinks) {
@@ -1003,19 +1010,13 @@ void USuperDexBotSceneVisualizationComponent::RebuildIfNeeded() {
         }
       }
     }
-    TArray<uint64> DeformableHandles;
-    for (FVisualEntry const& V : Visuals) {
-      if (V.bDeformable) {
-        DeformableHandles.Add(V.HandleValue);
-      }
-    }
     TWeakObjectPtr<USuperDexBotSceneVisualizationComponent> WeakThis(this);
     VizSceneObject = SceneObject;
     // Captures actor handles rather than the BotScene: the callback runs on the Mochi thread and
     // must not depend on the subsystem's BotScene outliving it. A destroyed actor resolves to null.
     VizPostStepHandle = SceneObject->RegisterPostStepCallback(
         "BotSceneViz::PublishTransforms",
-        [WeakThis, Handles, ArticulatedActors, DeformableHandles](mochi::StepInfo const& Info) {
+        [WeakThis, Handles, ArticulatedActors](mochi::StepInfo const& Info) {
           USuperDexBotSceneVisualizationComponent* Self = WeakThis.Get();
           if (!Self || !Info.scene) {
             return;
@@ -1057,28 +1058,11 @@ void USuperDexBotSceneVisualizationComponent::RebuildIfNeeded() {
               }
             }
           }
-          TMap<uint64, TArray<mochi::real>> Deformed;
-          for (uint64 H : DeformableHandles) {
-            mochi::Actor* A = Info.scene->GetActor(mochi::ActorHandle(H));
-            if (!A) {
-              continue;
-            }
-            mochi::Error NodesErr;
-            const mochi::Span<mochi::real const> Nodes =
-                A->GetContactSkinMeshNodePositionsLocal(NodesErr);
-            if (NodesErr.IsOK() && Nodes.size() > 0) {
-              Deformed.Add(H, TArray<mochi::real>(Nodes.data(), (int32)Nodes.size()));
-            }
-          }
           FScopeLock Lock(&Self->LatestTransformsLock);
           // Work around TMap cross-allocator move-assignment deduction on UBT
           Self->LatestTransforms.Reset();
           for (TPair<uint64, mochi::TransformRT>& Pair : Published) {
             Self->LatestTransforms.Add(Pair.Key, Pair.Value);
-          }
-          Self->LatestDeformedNodes.Reset();
-          for (TPair<uint64, TArray<mochi::real>>& Pair : Deformed) {
-            Self->LatestDeformedNodes.Add(Pair.Key, MoveTemp(Pair.Value));
           }
         });
   }
@@ -1096,15 +1080,11 @@ void USuperDexBotSceneVisualizationComponent::TickComponent(
   // Poll latest published transforms - no Mochi sync, matches legacy
   // UMochiArticulatedActorObject::TryGetQueryData polling.
   TMap<uint64, mochi::TransformRT> Snapshot;
-  TMap<uint64, TArray<mochi::real>> DeformedNodes;
   {
     FScopeLock Lock(&LatestTransformsLock);
     Snapshot.Reserve(LatestTransforms.Num());
     for (TPair<uint64, mochi::TransformRT> const& Pair : LatestTransforms) {
       Snapshot.Add(Pair.Key, Pair.Value);
-    }
-    for (TPair<uint64, TArray<mochi::real>> const& Pair : LatestDeformedNodes) {
-      DeformedNodes.Add(Pair.Key, Pair.Value);
     }
   }
   if (Snapshot.Num() == 0) {
@@ -1115,6 +1095,9 @@ void USuperDexBotSceneVisualizationComponent::TickComponent(
     LinkToWorldByHandle.Add(Pair.Key, M2U.TransformToUnreal(Pair.Value));
   }
   for (FVisualEntry& V : Visuals) {
+    if (V.bSelfPosing) {
+      continue;
+    }
     if (const FTransform* LinkToWorld = LinkToWorldByHandle.Find(V.HandleValue)) {
       V.LinkToWorld = *LinkToWorld;
       if (IsValid(V.MeshComp)) {
@@ -1122,69 +1105,5 @@ void USuperDexBotSceneVisualizationComponent::TickComponent(
       }
     }
   }
-  UpdateDeformableMeshes(DeformedNodes);
   PoseSkins();
-}
-
-void USuperDexBotSceneVisualizationComponent::RefreshDeformableQueries(
-    UMochiSceneObject* SceneObject) {
-  TArray<uint64> Handles;
-  for (FVisualEntry const& V : Visuals) {
-    if (V.bDeformable) {
-      Handles.Add(V.HandleValue);
-    }
-  }
-  if (DeformableQueries.Num() == 0 && Handles.Num() == 0) {
-    return;
-  }
-  TSharedPtr<TArray<TPair<uint64, mochi::QueryHandle>>> Registered =
-      MakeShared<TArray<TPair<uint64, mochi::QueryHandle>>>();
-  // The previous registrations can name actors a task swap destroyed (their queries went with
-  // them) or handles since recycled; cancelling an unknown query is a no-op.
-  SceneObject->QueueOrExecuteCommand(
-      [Old = DeformableQueries, Handles, Registered](mochi::Scene* Scene) {
-        if (!Scene) {
-          return;
-        }
-        for (TPair<uint64, mochi::QueryHandle> const& Pair : Old) {
-          if (mochi::Actor* Actor = Scene->GetActor(mochi::ActorHandle(Pair.Key))) {
-            Actor->CancelQuery(Pair.Value);
-          }
-        }
-        for (uint64 Handle : Handles) {
-          mochi::Actor* Actor = Scene->GetActor(mochi::ActorHandle(Handle));
-          if (!Actor) {
-            continue;
-          }
-          mochi::ErrorLog Err;
-          const mochi::QueryHandle Query =
-              Actor->RegisterQueryAndCompute(mochi::QueryType::ContactSkinNodePositions, Err);
-          if (Err.IsOK()) {
-            Registered->Add({Handle, Query});
-          }
-        }
-      });
-  SceneObject->WaitForQueuedCommands();
-  DeformableQueries = MoveTemp(*Registered);
-}
-
-void USuperDexBotSceneVisualizationComponent::UpdateDeformableMeshes(
-    const TMap<uint64, TArray<mochi::real>>& Nodes) {
-  const FVector InvScale = FVector::OneVector / BakedGeometryScale;
-  const TArray<mochi::real> NoNormals;
-  for (FVisualEntry& V : Visuals) {
-    const TArray<mochi::real>* Positions = V.bDeformable ? Nodes.Find(V.HandleValue) : nullptr;
-    UDynamicMeshComponent* DynComp = Cast<UDynamicMeshComponent>(V.MeshComp);
-    if (!Positions || !DynComp) {
-      continue;
-    }
-    DynComp->EditMesh([&](UE::Geometry::FDynamicMesh3& Mesh) {
-      // The mesh was built from the same contact skin: vertex i is node i.
-      if (Mesh.VertexCount() * 3 != Positions->Num()) {
-        return;
-      }
-      UpdateDynamicMeshFromMochiQuery(*Positions, NoNormals, false, false, InvScale, Mesh);
-      ComputeOrDiscardVertexNormals(Mesh, /*bComputeNormals=*/true);
-    });
-  }
 }

@@ -17,6 +17,7 @@
 #pragma once
 
 #include <mochi_core/utils/transform_rt.h>
+#include <mochi_physics/cpp_api/mochi_enums.h>
 #include <mochi_physics/cpp_api/mochi_handle.h>
 #include "Components/SceneComponent.h"
 #include "CoreMinimal.h"
@@ -46,17 +47,24 @@ struct FBotSceneVizSkinSnapshot;
  * Placed on (or spawned by) a holder actor in the scene level. When the
  * USuperDexBotSceneSubsystem is in the Loaded state, this component enumerates
  * the BotScene's base-scene actors, spawned-prefab actors, and bot articulated
- * link actors on the Mochi thread via QueueOrExecuteCommand+WaitForQueuedCommands,
- * snapshots their world transforms, caches per-ReferenceShape geometry via
- * MochiDynamicMeshUtil into FDynamicMesh3, and creates movable UDynamicMeshComponents
- * on the game thread. Each tick, link transforms are re-snapshotted and each
- * mesh component's world transform is updated (no per-frame mesh rebuild;
- * winding + meters->cm is baked at cache time).
+ * actors (with their nested link and soft actors) on the Mochi thread via
+ * QueueOrExecuteCommand+WaitForQueuedCommands, snapshots their world transforms,
+ * caches per-ReferenceShape geometry via MochiDynamicMeshUtil into FDynamicMesh3,
+ * and creates movable UDynamicMeshComponents on the game thread. Each tick, link
+ * transforms are re-snapshotted and each rigid mesh component's world transform is
+ * updated (no per-frame rebuild of a rigid mesh; winding + meters->cm is baked at
+ * cache time).
  *
  * An entry with a render model (.glb) is drawn with that model instead, imported at runtime by
  * USuperDexRuntimeMeshSubsystem. Its visual appears once the import finishes; if the import fails
  * the entry falls back to its Mochi shape. -NoRenderModels on the command line draws every entry
  * from its Mochi shape.
+ *
+ * A deformable actor is drawn by the level-authored component for its type, e.g.
+ * UMochiSoftMeshComponent, bound to the existing Mochi actor, so it deforms and poses itself
+ * exactly as a level-authored one does. Its render model is not drawn. The component leaves the
+ * actor's user data alone, but its queries keep the actor's island awake. If the actor can't be
+ * bound (no authority, or Mochi components disabled on the holder actor), it is drawn rigidly.
  *
  * A bot's deformable skin with a render model is drawn as a transient skeletal mesh (built by
  * USuperDexRuntimeMeshSubsystem::RequestSkinnedMesh) on a UPoseableMeshComponent, with one bone per
@@ -122,12 +130,12 @@ class SUPERDEXROBOTICS_API USuperDexBotSceneVisualizationComponent : public USce
       mochi::ShapeHandle RefShape,
       uint64 HandleKey,
       UMochiSceneObject* SceneObject);
+  /** For a deformable entry. Null if its actor can't be bound. */
+  UMeshComponent* CreateDeformableMeshComponent(const FBotSceneVizSnapshotEntry& Entry);
 
-  /** A rod's contact skin, deformed every tick by UpdateDeformableMeshes. */
-  UMeshComponent* CreateRodMeshComponent(
-      const TArray<mochi::real>& SkinCoords,
-      const TArray<int32>& SkinTriangles,
-      uint64 HandleKey);
+  /** A movable visual component, created unregistered so it can be configured before OnRegister. */
+  UMeshComponent* NewUnregisteredVisualComponent(TSubclassOf<UMeshComponent> ComponentClass);
+  void RegisterVisualComponent(UMeshComponent& Comp);
   UMeshComponent* NewVisualComponent(TSubclassOf<UMeshComponent> ComponentClass);
   void RequestRenderModel(uint64 HandleKey, const FString& File, UMochiSceneObject* SceneObject);
   void OnRenderModelLoaded(
@@ -135,15 +143,6 @@ class SUPERDEXROBOTICS_API USuperDexBotSceneVisualizationComponent : public USce
       const FString& File,
       UStaticMesh* Mesh,
       UMochiSceneObject* SceneObject);
-
-  /**
-   * Re-registers the contact-skin-position query of every deformable visual's actor, cancelling
-   * the previous registrations.
-   */
-  void RefreshDeformableQueries(UMochiSceneObject* SceneObject);
-
-  /** Writes the latest deformed contact-skin nodes into each deformable visual's mesh. */
-  void UpdateDeformableMeshes(const TMap<uint64, TArray<mochi::real>>& Nodes);
 
   /**
    * Per-ShapeHandle cache: geometry built once via MochiDynamicMeshUtil,
@@ -160,27 +159,28 @@ class SUPERDEXROBOTICS_API USuperDexBotSceneVisualizationComponent : public USce
 
   struct FVisualEntry {
     uint64 HandleValue = 0;
+    mochi::ActorType ActorType = mochi::ActorType::None;
+    /** The Mochi actor drawn, and whether it is a bot's link. */
+    FName ActorName;
+    bool bBot = false;
     uint64 ShapeKey = 0;
     mochi::ShapeHandle RefShape;
 
     /** Absolute .glb path, or empty to draw the Mochi shape. */
     FString RenderModelFile;
 
+    /**
+     * A component bound to a deformable actor, which poses itself; the transforms below are
+     * unused.
+     */
+    bool bSelfPosing = false;
+
     /** Null while the render model is importing. */
     TObjectPtr<UMeshComponent> MeshComp = nullptr;
     FTransform ComponentToLink = FTransform::Identity;
     FTransform LinkToWorld = FTransform::Identity;
-
-    /** A rod: its contact-skin mesh follows the actor's deformed contact skin every step. */
-    bool bDeformable = false;
-    /** The Mochi actor drawn, and whether it is a bot's link. */
-    FName ActorName;
-    bool bBot = false;
   };
   TArray<FVisualEntry> Visuals;
-
-  /** The contact-skin-position queries registered for deformable visuals, by actor handle. */
-  TArray<TPair<uint64, mochi::QueryHandle>> DeformableQueries;
 
   struct FSkinVisual {
     /** The bot's articulated actor handle and name. */
@@ -228,9 +228,6 @@ class SUPERDEXROBOTICS_API USuperDexBotSceneVisualizationComponent : public USce
    */
   mutable FCriticalSection LatestTransformsLock;
   TMap<uint64, mochi::TransformRT> LatestTransforms;
-
-  /** Deformed contact-skin node positions (actor frame, Mochi units) of each deformable visual. */
-  TMap<uint64, TArray<mochi::real>> LatestDeformedNodes;
   mochi::CallbackHandle VizPostStepHandle;
   TWeakObjectPtr<UMochiSceneObject> VizSceneObject;
 
