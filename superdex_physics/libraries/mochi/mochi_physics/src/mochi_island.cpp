@@ -691,6 +691,7 @@ static void PrepareForCapture(entt::registry& reg) {
   using IslandKey = std::pair<entt::entity, entt::entity>;
   MOCHI_FILO_STACK_ALLOCATOR(allocator, kIslandStackCount * sizeof(IslandKey));
   DynamicArray<IslandKey> islands(&allocator);
+  islands.reserve(reg.storage<TagIsland>().size());
   for (auto&& [island, members] : reg.view<TagIsland, CIslandMembers const>().each()) {
     MOCHI_ASSERT_VERBOSE(!members.actors.empty());
     islands.emplace_back(members.actors.front(), island);
