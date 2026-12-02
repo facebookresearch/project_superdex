@@ -590,7 +590,7 @@ TEST_F(ConsoleTest, LocalCommands) {
       {"ls a b -l", "error: Usage: ls [<path>] [-l]", 1},
       {"disconnect extra", "error: Invalid number of arguments", 1},
       {"ping extra", "error: Invalid number of arguments", 1},
-      {"echo \"a\\q\"", "error: Unsupported escape sequence", 1}};
+      {R"(echo "a\q")", "error: Unsupported escape sequence", 1}};
   for (auto const& c : cases) {
     SCOPED_TRACE(c.command);
     auto const lines = Run({c.command});
