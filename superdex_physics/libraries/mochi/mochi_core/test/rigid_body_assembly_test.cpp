@@ -23,6 +23,7 @@
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <limits>
 #include <utility>
 
@@ -90,7 +91,7 @@ static void TestConsistency(
   // Compute test values using finite differences
   auto gradientTest = gradientBase;
   for (int i = 0; i < kNumDofs; ++i) {
-    auto evalDelta = [&](real deltai) -> real {
+    auto evalDelta = [&](real deltai) -> double {
       SetPose(kPoseValsRef, pose);
       AddToPose(i, deltai, i, 0_r, pose);
       energy = {};
@@ -135,7 +136,7 @@ static void TestConsistency(
   auto hessianTest = hessianBase;
   for (int i = 0; i < kNumDofs; ++i) {
     for (int j = 0; j < kNumDofs; ++j) {
-      auto evalDelta = [&](real deltai, real deltaj) -> real {
+      auto evalDelta = [&](real deltai, real deltaj) -> double {
         SetPose(kPoseValsRef, pose);
         AddToPose(i, deltai, j, deltaj, pose);
         energy = {};
@@ -206,6 +207,107 @@ static void TestConsistencyMixed(
       tolHess);
 }
 
+static void TestInertiaHistory(GradTarget target, bool mixed) {
+  real constexpr dtStage = 0.01_r;
+  TransformRT current, start, delta;
+  SetPose(std::array{-0.2_r, 0.2_r, 0.4_r, -0.5_r, 0.2_r, -0.6_r}, current);
+  SetPose(std::array{-0.1_r, 0.3_r, 0.1_r, -0.3_r, -0.2_r, 0.1_r}, start);
+  SetPose(kPoseValsRef, delta);
+  auto const inertia =
+      RotateInertia(Vec4r{1.2_r, 0.7_r, 0.1_r}, Rodrigues(Vec4r{-0.4_r, 0.2_r, 0.1_r}));
+  for (real ratio : {1_r, 0.5_r, 2_r}) {
+    SCOPED_TRACE(ratio);
+    real const hVel = dtStage / ratio;
+    auto history = [&](TransformRT const& increment) {
+      TransformRT const old{
+          increment.GetRotation().GetConjugate() * start.GetRotation(),
+          start.VGetTranslation() - increment.VGetTranslation()};
+      RigidBodyVel v;
+      v.SetFromFiniteDifferencePose(old, start, hVel);
+      return v;
+    };
+    auto const fn = GetRigidInertiaFn<VMatrix3x3r>(target, false, false);
+    auto const currentFn = GetRigidInertiaFn<VMatrix3x3r>(GradTarget::Current, false, false);
+    auto assemble = [&](TransformRT const& input,
+                        double* outEnergy,
+                        RigidGradient* outGradient,
+                        RigidHessian* outMixed) {
+      auto const prev = target == GradTarget::Previous ? input : start;
+      auto const v = history(target == GradTarget::PreviousDelta ? input : delta);
+      fn(1.3_r,
+         inertia,
+         dtStage,
+         hVel,
+         current,
+         prev,
+         v,
+         outEnergy,
+         outGradient,
+         outMixed,
+         nullptr);
+      if (target == GradTarget::PreviousDelta) {
+        if (outGradient) {
+          for (auto& value : *outGradient) {
+            value *= ratio;
+          }
+        }
+        if (outMixed) {
+          for (auto& row : *outMixed) {
+            for (auto& value : row) {
+              value *= ratio;
+            }
+          }
+        }
+      }
+    };
+    if (mixed) {
+      TestConsistencyMixed(
+          [&](TransformRT const& input, RigidGradient* outGradient, RigidHessian* outMixed) {
+            auto const prev = target == GradTarget::Previous ? input : start;
+            auto const v = history(target == GradTarget::PreviousDelta ? input : delta);
+            currentFn(
+                1.3_r,
+                inertia,
+                dtStage,
+                hVel,
+                current,
+                prev,
+                v,
+                nullptr,
+                outGradient,
+                nullptr,
+                nullptr);
+            assemble(input, nullptr, nullptr, outMixed);
+          },
+          4e-3_r);
+    } else {
+      TestConsistency(
+          [&](TransformRT const& input, double* outEnergy, RigidGradient* outGradient) {
+            assemble(input, outEnergy, outGradient, nullptr);
+          },
+          1e-3_r);
+      TransformRT input;
+      SetPose(kPoseValsRef, input);
+      double expected = 0, actual = 0;
+      auto const prev = target == GradTarget::Previous ? input : start;
+      currentFn(
+          1.3_r,
+          inertia,
+          dtStage,
+          hVel,
+          current,
+          prev,
+          history(delta),
+          &expected,
+          nullptr,
+          nullptr,
+          nullptr);
+      assemble(input, &actual, nullptr, nullptr);
+      EXPECT_DOUBLE_EQ(expected, actual);
+    }
+  }
+}
+
 TEST(RigidBodyAssembly, RigidBodyConstantForces) {
   // Initialize other data needed by the assembler
   TransformRT stageStartPos;
@@ -257,7 +359,16 @@ TEST(MultiBody, RigidBodyInertiaFromMerit) {
   auto assembler =
       [&](TransformRT const& pose, double* energy, RigidGradient* gradient, RigidHessian* hessian) {
         AddRigidBodyInertiaFromMerit<GradTarget::Current, /*kPsdDRes*/ false>(
-            mass, inertia, dtStage, pose, stageStartPos, stageStartVel, energy, gradient, hessian);
+            mass,
+            inertia,
+            dtStage,
+            dtStage,
+            pose,
+            stageStartPos,
+            stageStartVel,
+            energy,
+            gradient,
+            hessian);
       };
   // In single precision, rounding of the energies, of order inertia / dtStage^2, perturbs the
   // finite-difference Hessian by about 0.3%.
@@ -267,152 +378,44 @@ TEST(MultiBody, RigidBodyInertiaFromMerit) {
 }
 
 TEST(MultiBody, RigidBodyInertiaFromMerit_GradPrevPose) {
-  // Initialize data needed by the assembler
-  real mass = 1.3_r;
-  VMatrix3x3r rot = Rodrigues(Vec4r{-0.4_r, 0.2_r, 0.1_r});
-  VMatrix3x3r inertia = VDiagonalMatrix<3>(Vec4r{1.2_r, 0.7_r, 0.1_r});
-  inertia = Dot3x3(rot, Dot3x3(inertia, Transpose3x3(rot)));
-
-  TransformRT pose;
-  SetPose(std::array<real, kNumDofs>{-0.2_r, 0.2_r, 0.4_r, -0.5_r, 0.2_r, -0.6_r}, pose);
-  RigidBodyVel stageStartVel;
-  stageStartVel.SetVCom({-0.9_r, 0.9_r, -0.2_r});
-  stageStartVel.SetOmega({-0.8_r, 0.6_r, -0.4_r});
-  real dtStage = 1e-2_r;
-  stageStartVel.UpdateVSymIfDirty(dtStage);
-
-  // Create assembly lambda and test
-  auto assembler = [&](TransformRT const& stageStartPos, double* energy, RigidGradient* gradient) {
-    AddRigidBodyInertiaFromMerit<GradTarget::Previous, /*kPsdDRes*/ false>(
-        mass, inertia, dtStage, pose, stageStartPos, stageStartVel, energy, gradient, nullptr);
-  };
-  TestConsistency(assembler, 1e-3_r);
-
-  // Validate that the energy is the same as in AddRigidBodyInertiaFromMerit()
-  TransformRT stageStartPos;
-  SetPose(kPoseValsRef, stageStartPos);
-  double energyOriginal{};
-  double energyTest{};
-  AddRigidBodyInertiaFromMerit<GradTarget::Current, /*kPsdDRes*/ false>(
-      mass,
-      inertia,
-      dtStage,
-      pose,
-      stageStartPos,
-      stageStartVel,
-      &energyOriginal,
-      nullptr,
-      nullptr);
-  AddRigidBodyInertiaFromMerit<GradTarget::Previous, /*kPsdDRes*/ false>(
-      mass, inertia, dtStage, pose, stageStartPos, stageStartVel, &energyTest, nullptr, nullptr);
-
-  EXPECT_NEAR(energyTest / energyOriginal, 1_r, 1e-6_r);
+  TestInertiaHistory(GradTarget::Previous, false);
 }
 
 TEST(MultiBody, RigidBodyInertiaFromMerit_GradPrevPoseIncrement) {
-  // Initialize data needed by the assembler
-  real mass = 1.3_r;
-  VMatrix3x3r rot = Rodrigues(Vec4r{-0.4_r, 0.2_r, 0.1_r});
-  VMatrix3x3r inertia = VDiagonalMatrix<3>(Vec4r{1.2_r, 0.7_r, 0.1_r});
-  inertia = Dot3x3(rot, Dot3x3(inertia, Transpose3x3(rot)));
-
-  TransformRT pose;
-  SetPose(std::array<real, kNumDofs>{-0.2_r, 0.2_r, 0.4_r, -0.5_r, 0.2_r, -0.6_r}, pose);
-  TransformRT stageStartPos;
-  SetPose(std::array<real, kNumDofs>{-0.1_r, 0.3_r, 0.1_r, -0.3_r, -0.2_r, 0.1_r}, stageStartPos);
-  real dtStage = 1e-2_r;
-
-  // Create assembly lambda and test
-  auto assembler =
-      [&](TransformRT const& stageStartDeltaPos, double* energy, RigidGradient* gradient) {
-        RigidBodyVel stageStartVel;
-        TransformRT oldPose{
-            stageStartDeltaPos.GetRotation().GetConjugate() * stageStartPos.GetRotation(),
-            stageStartPos.VGetTranslation() - stageStartDeltaPos.VGetTranslation()};
-        stageStartVel.SetFromFiniteDifferencePose(oldPose, stageStartPos, dtStage);
-        AddRigidBodyInertiaFromMerit<GradTarget::PreviousDelta, /*kPsdDRes*/ false>(
-            mass, inertia, dtStage, pose, stageStartPos, stageStartVel, energy, gradient, nullptr);
-      };
-  TestConsistency(assembler, 1e-3_r);
-
-  // Validate that the energy is the same as in AddRigidBodyInertiaFromMerit()
-  RigidBodyVel stageStartVel;
-  stageStartVel.SetVCom({-0.9_r, 0.9_r, -0.2_r});
-  stageStartVel.SetOmega({-0.8_r, 0.6_r, -0.4_r});
-  stageStartVel.UpdateVSymIfDirty(dtStage);
-  double energyOriginal{};
-  double energyTest{};
-  AddRigidBodyInertiaFromMerit<GradTarget::Current, /*kPsdDRes*/ false>(
-      mass,
-      inertia,
-      dtStage,
-      pose,
-      stageStartPos,
-      stageStartVel,
-      &energyOriginal,
-      nullptr,
-      nullptr);
-  AddRigidBodyInertiaFromMerit<GradTarget::PreviousDelta, /*kPsdDRes*/ false>(
-      mass, inertia, dtStage, pose, stageStartPos, stageStartVel, &energyTest, nullptr, nullptr);
-
-  EXPECT_NEAR(energyTest / energyOriginal, 1_r, 1e-6_r);
+  TestInertiaHistory(GradTarget::PreviousDelta, false);
+  // Isolate the literal norm term and reject the affine reflection in the mixed block.
+  real constexpr hVel = 0.4_r;
+  real constexpr angle = 0.8_r;
+  double constexpr tol = MOCHI_USE_DOUBLE_PRECISION ? 1e-5 : 1e-2;
+  TransformRT const pose;
+  TransformRT const old{Quaternion::FromRotationVector(Real3{0_r, 0_r, -angle})};
+  RigidBodyVel history;
+  history.SetFromFiniteDifferencePose(old, pose, hVel);
+  for (real ratio : {0.5_r, 2_r}) {
+    SCOPED_TRACE(ratio);
+    real const dtStage = ratio * hVel;
+    double const b = 1.0 / (static_cast<double>(dtStage) * dtStage);
+    RigidGradient gradient{};
+    RigidHessian mixed{};
+    GetRigidInertiaFn<real>(GradTarget::PreviousDelta, false, false)(
+        0_r, 1_r, dtStage, hVel, pose, pose, history, nullptr, &gradient, &mixed, nullptr);
+    double const norm = ratio * gradient[5] + 2.0 * b * ratio * std::sin(angle);
+    double const expectedNorm = -2.0 * b * ratio * (ratio - 1.0) * std::sin(angle);
+    double const trueMixed = -2.0 * b * ratio * std::cos(angle);
+    double const affineMixed = -2.0 * b * ratio * (1.0 - ratio + ratio * std::cos(angle));
+    EXPECT_NEAR(norm, expectedNorm, tol * std::abs(expectedNorm));
+    EXPECT_NEAR(ratio * mixed[5][5], trueMixed, tol * std::abs(trueMixed));
+    EXPECT_GT(std::abs(norm), 0.2 * std::abs(ratio * gradient[5]));
+    EXPECT_GT(std::abs(affineMixed - trueMixed), 0.1 * std::abs(trueMixed));
+  }
 }
 
 TEST(MultiBody, RigidBodyInertiaFromMerit_HessMixedPrevPose) {
-  // Initialize data needed by the assembler
-  real mass = 1.3_r;
-  VMatrix3x3r rot = Rodrigues(Vec4r{-0.4_r, 0.2_r, 0.1_r});
-  VMatrix3x3r inertia = VDiagonalMatrix<3>(Vec4r{1.2_r, 0.7_r, 0.1_r});
-  inertia = Dot3x3(rot, Dot3x3(inertia, Transpose3x3(rot)));
-
-  TransformRT pose;
-  SetPose(std::array<real, kNumDofs>{-0.2_r, 0.2_r, 0.4_r, -0.5_r, 0.2_r, -0.6_r}, pose);
-  RigidBodyVel stageStartVel;
-  stageStartVel.SetVCom({-0.9_r, 0.9_r, -0.2_r});
-  stageStartVel.SetOmega({-0.8_r, 0.6_r, -0.4_r});
-  real dtStage = 1e-2_r;
-  stageStartVel.UpdateVSymIfDirty(dtStage);
-
-  // Create assembly lambda and test
-  auto assembler = [&](TransformRT const& stageStartPos,
-                       RigidGradient* gradient,
-                       RigidHessian* hessianMixed) {
-    AddRigidBodyInertiaFromMerit<GradTarget::Current, /*kPsdDRes*/ false>(
-        mass, inertia, dtStage, pose, stageStartPos, stageStartVel, nullptr, gradient, nullptr);
-    AddRigidBodyInertiaFromMerit<GradTarget::Previous, /*kPsdDRes*/ false>(
-        mass, inertia, dtStage, pose, stageStartPos, stageStartVel, nullptr, nullptr, hessianMixed);
-  };
-  TestConsistencyMixed(assembler, 4e-3_r);
+  TestInertiaHistory(GradTarget::Previous, true);
 }
 
 TEST(MultiBody, RigidBodyInertiaFromMerit_HessMixedPrevPoseIncrement) {
-  // Initialize data needed by the assembler
-  real mass = 1.3_r;
-  VMatrix3x3r rot = Rodrigues(Vec4r{-0.4_r, 0.2_r, 0.1_r});
-  VMatrix3x3r inertia = VDiagonalMatrix<3>(Vec4r{1.2_r, 0.7_r, 0.1_r});
-  inertia = Dot3x3(rot, Dot3x3(inertia, Transpose3x3(rot)));
-
-  TransformRT pose;
-  SetPose(std::array<real, kNumDofs>{-0.2_r, 0.2_r, 0.4_r, -0.5_r, 0.2_r, -0.6_r}, pose);
-  TransformRT stageStartPos;
-  SetPose(std::array<real, kNumDofs>{-0.1_r, 0.3_r, 0.1_r, -0.3_r, -0.2_r, 0.1_r}, stageStartPos);
-  real dtStage = 1e-2_r;
-
-  // Create assembly lambda and test
-  auto assembler = [&](TransformRT const& stageStartDeltaPos,
-                       RigidGradient* gradient,
-                       RigidHessian* hessianMixed) {
-    RigidBodyVel stageStartVel;
-    TransformRT oldPose{
-        stageStartDeltaPos.GetRotation().GetConjugate() * stageStartPos.GetRotation(),
-        stageStartPos.VGetTranslation() - stageStartDeltaPos.VGetTranslation()};
-    stageStartVel.SetFromFiniteDifferencePose(oldPose, stageStartPos, dtStage);
-    AddRigidBodyInertiaFromMerit<GradTarget::Current, /*kPsdDRes*/ false>(
-        mass, inertia, dtStage, pose, stageStartPos, stageStartVel, nullptr, gradient, nullptr);
-    AddRigidBodyInertiaFromMerit<GradTarget::PreviousDelta, /*kPsdDRes*/ false>(
-        mass, inertia, dtStage, pose, stageStartPos, stageStartVel, nullptr, nullptr, hessianMixed);
-  };
-  TestConsistencyMixed(assembler, 4e-3_r);
+  TestInertiaHistory(GradTarget::PreviousDelta, true);
 }
 
 TEST(RigidBodyAssembly, RigidBodyInertiaNewtonEuler) {
@@ -441,7 +444,16 @@ TEST(RigidBodyAssembly, RigidBodyInertiaNewtonEuler) {
   auto assembler =
       [&](TransformRT const& pose, double* energy, RigidGradient* gradient, RigidHessian* hessian) {
         AddRigidBodyInertiaNewtonEuler</*kPsdDRes*/ false>(
-            mass, inertia, dtStage, pose, stageStartPos, stageStartVel, energy, gradient, hessian);
+            mass,
+            inertia,
+            dtStage,
+            dtStage,
+            pose,
+            stageStartPos,
+            stageStartVel,
+            energy,
+            gradient,
+            hessian);
       };
   TestConsistency(assembler, 1e-3_r, 3e-3_r);
 }
@@ -475,7 +487,17 @@ TEST(RigidBodyAssembly, RigidInertiaFnPsdDRes) {
     RigidHessian hessian{};
     StoreSubmatrix<3, 3, 6, 6>(hessian, Int2{3, 3}, seed);
     GetRigidInertiaFn<InertiaT>(GradTarget::Current, useNewtonEuler, psdDRes)(
-        mass, in, dtStage, pose, stageStartPos, stageStartVel, nullptr, nullptr, &hessian, nullptr);
+        mass,
+        in,
+        dtStage,
+        dtStage,
+        pose,
+        stageStartPos,
+        stageStartVel,
+        nullptr,
+        nullptr,
+        &hessian,
+        nullptr);
     VMatrix3x3r rotational;
     LoadSubmatrix<3, 3, 6, 6>(rotational, Int2{3, 3}, hessian);
     return rotational;

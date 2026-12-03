@@ -20,8 +20,10 @@
 #include <mochi_core/utils/defer.h>
 #include <mochi_physics/diffsim/mochi_diffsim.h>
 #include <mochi_physics/mochi_physics_experimental.h>
+#include <mochi_physics/src/mochi_articulated_body.h>
 #include <mochi_physics/src/mochi_contact_anchors.h>
 #include <mochi_physics/src/mochi_differentiable.h>
+#include <mochi_physics/src/mochi_rigid.h>
 
 #include <limits>
 #include <numeric>
@@ -75,6 +77,8 @@ struct TestParams {
   real gradEpsFiniteDiff = kDefaultBackPropagationEpsFiniteDiff;
   real controlSpeed = 0_r;
   real forceSpeed = 1_r;
+  Span<real const> timeSteps{};
+  bool checkInitialVelocity = true;
   // Forward simulation solver params
   int solverMaxIter = kSolverMaxIter;
   VerbosityLevel simVerbosity = NonLinearSolverParams{}.verbosity;
@@ -163,6 +167,8 @@ constexpr MochiDifferentiableTestParam kThreadingParams[] = {
     {.numWorkerThreads = -1} // Multi-threaded with all available cores.
 };
 
+enum class InitialHistory { PoseOnly, ZeroStepQuery, Quasistatic };
+
 // Class to handle the differentiable Mochi scene
 class MochiDifferentiable : public MochiSceneTestBase,
                             public ::testing::WithParamInterface<MochiDifferentiableTestParam> {
@@ -193,7 +199,8 @@ class MochiDifferentiable : public MochiSceneTestBase,
       MatrixView<real const> control,
       MatrixView<real const> externalForces,
       DynamicArray<StateHandle>* statesPre,
-      DynamicArray<StateHandle>* statesPost) {
+      DynamicArray<StateHandle>* statesPost,
+      Span<real const> timeSteps = {}) {
     // Initialize the control at step 0
     for (auto const& actor : actors) {
       if (actor.inputSize > 0) {
@@ -223,7 +230,7 @@ class MochiDifferentiable : public MochiSceneTestBase,
       if (statesPre) {
         statesPre->push_back(_scene->CaptureState(test::ExpectOK{}));
       }
-      _scene->Step(kDt);
+      _scene->Step(timeSteps.empty() ? kDt : timeSteps[i % isize(timeSteps)]);
       // If required, capture state AFTER Step()
       if (statesPost) {
         statesPost->push_back(_scene->CaptureState(test::ExpectOK{}));
@@ -324,7 +331,8 @@ class MochiDifferentiable : public MochiSceneTestBase,
     statesPost.reserve(numSteps);
     auto oldVerbosity = _scene->GetSolverParams().nonLinearSolver.verbosity;
     SetVerbosity(params.simVerbosity);
-    RunSimulation(actors, numSteps, control, externalForces, &statesPre, &statesPost);
+    RunSimulation(
+        actors, numSteps, control, externalForces, &statesPre, &statesPost, params.timeSteps);
     SetVerbosity(oldVerbosity);
 
     // Prepare for back-propagation.
@@ -414,11 +422,13 @@ class MochiDifferentiable : public MochiSceneTestBase,
       for (int j = 0; j < actor.poseSize; ++j) {
         _scene->RestoreState(stateInit, false, test::ExpectOK{});
         actorAddEpsFn(actor.ptr, j, params.gradEpsFiniteDiff);
-        RunSimulation(actors, numSteps, control, externalForces, nullptr, nullptr);
+        RunSimulation(
+            actors, numSteps, control, externalForces, nullptr, nullptr, params.timeSteps);
         real objectiveP = evalObjective();
         _scene->RestoreState(stateInit, false, test::ExpectOK{});
         actorAddEpsFn(actor.ptr, j, -params.gradEpsFiniteDiff);
-        RunSimulation(actors, numSteps, control, externalForces, nullptr, nullptr);
+        RunSimulation(
+            actors, numSteps, control, externalForces, nullptr, nullptr, params.timeSteps);
         real objectiveM = evalObjective();
         testGradientInitialState[actor.poseOffset + j] =
             (objectiveP - objectiveM) / (2_r * params.gradEpsFiniteDiff);
@@ -429,21 +439,28 @@ class MochiDifferentiable : public MochiSceneTestBase,
     // Obtain gradient wrt initial velocity by finite differences
     ColumnVector<real> testGradientInitialVelocity(totalDofs);
     for (auto const& actor : actors) {
+      if (!params.checkInitialVelocity) {
+        continue;
+      }
       auto actorAddVelEpsFn = GetActorAddVelEpsFn(actor.type);
       for (int j = 0; j < actor.dofsSize; ++j) {
         _scene->RestoreState(stateInit, false, test::ExpectOK{});
         actorAddVelEpsFn(actor.ptr, j, params.gradEpsFiniteDiff);
-        RunSimulation(actors, numSteps, control, externalForces, nullptr, nullptr);
+        RunSimulation(
+            actors, numSteps, control, externalForces, nullptr, nullptr, params.timeSteps);
         real objectiveP = evalObjective();
         _scene->RestoreState(stateInit, false, test::ExpectOK{});
         actorAddVelEpsFn(actor.ptr, j, -params.gradEpsFiniteDiff);
-        RunSimulation(actors, numSteps, control, externalForces, nullptr, nullptr);
+        RunSimulation(
+            actors, numSteps, control, externalForces, nullptr, nullptr, params.timeSteps);
         real objectiveM = evalObjective();
         testGradientInitialVelocity[actor.dofsOffset + j] =
             (objectiveP - objectiveM) / (2_r * params.gradEpsFiniteDiff);
       }
     }
-    compare(gradInitVel, testGradientInitialVelocity);
+    if (params.checkInitialVelocity) {
+      compare(gradInitVel, testGradientInitialVelocity);
+    }
 
     // Obtain gradient wrt control by finite differences
     int const numStepsGradControl = MOCHI_DEBUG ? 1 : numSteps;
@@ -458,12 +475,14 @@ class MochiDifferentiable : public MochiSceneTestBase,
         for (int j = 0; j < actor.inputSize; ++j) {
           _scene->RestoreState(stateInit, false, test::ExpectOK{});
           ControlAddEps(actor, j, params.gradEpsFiniteDiff, control.Col(i));
-          RunSimulation(actors, numSteps, control, externalForces, nullptr, nullptr);
+          RunSimulation(
+              actors, numSteps, control, externalForces, nullptr, nullptr, params.timeSteps);
           real objectiveP = evalObjective();
           _scene->RestoreState(stateInit, false, test::ExpectOK{});
           control.Col(i) = controlRef;
           ControlAddEps(actor, j, -params.gradEpsFiniteDiff, control.Col(i));
-          RunSimulation(actors, numSteps, control, externalForces, nullptr, nullptr);
+          RunSimulation(
+              actors, numSteps, control, externalForces, nullptr, nullptr, params.timeSteps);
           real objectiveM = evalObjective();
           testGradientControl(actor.inputOffset + j) =
               (objectiveP - objectiveM) / (2_r * params.gradEpsFiniteDiff);
@@ -489,12 +508,14 @@ class MochiDifferentiable : public MochiSceneTestBase,
         int const globalDof = allForceDofIndices[fi];
         _scene->RestoreState(stateInit, false, test::ExpectOK{});
         externalForces.Col(i)[globalDof] += params.gradEpsFiniteDiff;
-        RunSimulation(actors, numSteps, control, externalForces, nullptr, nullptr);
+        RunSimulation(
+            actors, numSteps, control, externalForces, nullptr, nullptr, params.timeSteps);
         real objectiveP = evalObjective();
         _scene->RestoreState(stateInit, false, test::ExpectOK{});
         externalForces.Col(i) = forceRef;
         externalForces.Col(i)[globalDof] -= params.gradEpsFiniteDiff;
-        RunSimulation(actors, numSteps, control, externalForces, nullptr, nullptr);
+        RunSimulation(
+            actors, numSteps, control, externalForces, nullptr, nullptr, params.timeSteps);
         real objectiveM = evalObjective();
         testGradientForceFiltered[fi] =
             (objectiveP - objectiveM) / (2_r * params.gradEpsFiniteDiff);
@@ -509,6 +530,68 @@ class MochiDifferentiable : public MochiSceneTestBase,
     }
 
     _scene->ReleaseAllStates();
+  }
+
+  void RunInitialHistoryCase(InitialHistory kind) {
+    // Set a nonidentity spherical pose and the velocity that produces the history.
+    auto* target = LoadScenePrefab(
+        _scene,
+        "articulated_actor_free_motion.mochi_scene",
+        "ArticulatedActor/ArticulatedActor/Link2_Horizontal");
+    auto* actor = _scene->GetActor(target->GetArticulatedActor(ExpectOK{}));
+    ASSERT_NE(actor, nullptr);
+    auto const info = actor->GetArticulatedShapeInfo(ExpectOK{});
+    DynamicArray<real> pose(actor->GetNumDofs()), velocity(actor->GetNumDofs());
+    actor->GetArticulatedPose(pose, ExpectOK{});
+    int sphericalJoint = -1;
+    for (int joint = 0; joint < isize(info.jointTypes); ++joint) {
+      if (info.jointTypes[joint] == ArticulatedJointType::Spherical) {
+        pose[info.dofInfo[joint].GetRotOffset()] = 0.3_r;
+        sphericalJoint = joint;
+      }
+    }
+    ASSERT_GE(sphericalJoint, 0);
+    actor->SetArticulatedPoseFromJoints(pose, ExpectOK{});
+    actor->SetArticulatedJointVelocities(std::array{0.5_r, -1.2_r, 9_r, 3_r, -6_r}, ExpectOK{});
+    actor->GetArticulatedJointVelocities(velocity, ExpectOK{});
+
+    // Produce history before enabling differentiation.
+    auto const solverParams = _scene->GetSolverParams();
+    if (kind == InitialHistory::Quasistatic) {
+      _scene->SetGravity({});
+      auto solver = solverParams;
+      solver.linearSolver.solverType = LinearSolverType::MINRES;
+      solver.linearSolver.preconditionerType = PreconditionerType::None;
+      _scene->SetSolverParams(solver, ExpectOK{});
+    }
+    _scene->Step(
+        kind == InitialHistory::Quasistatic ? std::numeric_limits<double>::infinity() : 0.02);
+    ASSERT_EQ(_scene->GetSolverStats().convergenceStatus, ConvergenceStatus::Converged);
+    _scene->SetSolverParams(solverParams, ExpectOK{});
+
+    // Pose-only inputs retain the produced joint velocity.
+    MakeSceneDifferentiable(_scene, ExpectOK{});
+    if (kind != InitialHistory::PoseOnly) {
+      actor->SetArticulatedJointVelocities(velocity, ExpectOK{});
+    }
+    actor->SetArticulatedPoseFromJoints(pose, ExpectOK{});
+    if (kind == InitialHistory::ZeroStepQuery) {
+      auto const query = target->RegisterQuery(QueryType::TotalContactForce, ExpectOK{});
+      _scene->Step(0.0);
+      EXPECT_TRUE(
+          GetRegistry()
+              .get<CArticulatedJointVels<TimeStep::Current>>(GetEntity(actor))
+              .value[sphericalJoint]
+              .IsVSymDirty());
+      (void)target->GetContactForceWorld(ExpectOK{});
+      target->CancelQuery(query);
+    }
+
+    std::array const steps{0.04_r, 0.02_r};
+    TestParams params{.tol = 5e-3_r, .forceSpeed = 0_r};
+    params.timeSteps = steps;
+    params.checkInitialVelocity = kind != InitialHistory::PoseOnly;
+    RunGradientConsistencyTest(MakeSingletonConstSpan(lastStepRotationError), target, 4, params);
   }
 };
 } // namespace
@@ -659,7 +742,31 @@ TEST_IF_P(
       "ArticulatedActor/ArticulatedActor/Link2_Horizontal");
   std::array<LossAndGradientEvalPair, 2> lossTerms = {
       lastStepTranslationError, lastStepRotationError};
-  RunGradientConsistencyTest(lossTerms, target, 10, TestParams{.tol = 2e-2_r});
+  std::array const steps{0.02_r, 0.04_r};
+  TestParams params{.tol = 5e-3_r};
+  params.timeSteps = steps;
+  RunGradientConsistencyTest(lossTerms, target, 10, params);
+}
+
+TEST_IF_P(
+    MOCHI_TEST_ARTICULATED_DOUBLE,
+    MochiDifferentiable,
+    SingleArticulatedActor_InitialHistory_PoseOnly) {
+  RunInitialHistoryCase(InitialHistory::PoseOnly);
+}
+
+TEST_IF_P(
+    MOCHI_TEST_ARTICULATED_DOUBLE,
+    MochiDifferentiable,
+    SingleArticulatedActor_InitialHistory_ZeroStepQuery) {
+  RunInitialHistoryCase(InitialHistory::ZeroStepQuery);
+}
+
+TEST_IF_P(
+    MOCHI_TEST_ARTICULATED_DOUBLE,
+    MochiDifferentiable,
+    SingleArticulatedActor_InitialHistory_Quasistatic) {
+  RunInitialHistoryCase(InitialHistory::Quasistatic);
 }
 
 // The same articulated body, actuated by a damped spatial tendon routed over its three links and

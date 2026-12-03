@@ -2223,6 +2223,7 @@ void articulated::compound::AssembleDampingForces(
 
 void articulated::compound::AssembleInertiaForces(
     AssemblyParams const& params,
+    CVelocityConstructionStep const* velocityStep,
     ecs::OptionalTag<TagUseNewtonEulerInertia> useNewtonEulerInertia,
     ecs::CtxGlobal<CSimulationParams const> simParams,
     CArticulatedProps const& props,
@@ -2236,11 +2237,12 @@ void articulated::compound::AssembleInertiaForces(
     CArticulatedReducedPose<TimeStep::StageStart> const& stageStartPose,
     CTimeIntegratorState const& intState,
     CActorSnle& outCompoundSnle) {
+  real const hVel = velocityStep ? velocityStep->value : intState.dtStage;
   auto const* joints = bodyShape.shape->GetJointsData();
   auto const& jointTypes = joints->jointTypes;
   auto const& jointAxes = joints->jointAxes;
   auto const& dofInfo = joints->dofInfo;
-  auto inertiaFuncRigidBody =
+  auto const inertiaFuncRigidBody =
       GetRigidInertiaFn<real>(params.gradTarget, useNewtonEulerInertia, params.psdDRes);
   // Newton-Euler inertia reports its non-potential terms with the objective
   bool const reportsNonPotential =
@@ -2260,6 +2262,7 @@ void articulated::compound::AssembleInertiaForces(
         inertiaParams[i] /*mass*/,
         inertiaParams[i] * (useNewtonEulerInertia ? 1_r : 0.5_r) /*inertia*/,
         intState.dtStage,
+        hVel,
         currJointTxs[i],
         stageStartJointTxs[i],
         stageStartJointVels.value[i],
@@ -2765,6 +2768,7 @@ void articulated::compound::EntityAssemble(
     AssemblyParams const& params,
     ecs::RequiredTag<TagArticulatedActor>,
     ecs::PartialRegistry<CActorSnle const, CDofOffset const> reg,
+    CVelocityConstructionStep const* velocityStep,
     ecs::OptionalTag<TagUseNewtonEulerInertia> useNewtonEulerInertia,
     ecs::CtxGlobal<CSimulationParams const> simParams,
     CArticulatedProps const& props,
@@ -2925,6 +2929,7 @@ void articulated::compound::EntityAssemble(
       IsAssemblyNeeded(StateDependency::SecondOrder, false /*inputDependency*/, gradTarget)) {
     AssembleInertiaForces(
         params,
+        velocityStep,
         useNewtonEulerInertia,
         simParams,
         props,

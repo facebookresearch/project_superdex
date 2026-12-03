@@ -46,7 +46,7 @@ struct TagDifferentiabilityEnabled {};
 // Tag set by PrepareBackPropagate and cleared by BackPropagate.
 struct TagBackPropagationPrepared {};
 
-// Stores the state pair restored by PrepareBackPropagate.
+// Stores the prepared state pair and current backward step.
 struct CStatePair {
   StateHandle stateNew;
   StateHandle stateOld;
@@ -55,6 +55,11 @@ struct CStatePair {
 
 // State setters are allowed before the first forward step of a rollout.
 struct TagDifferentiableSimulationNotStarted {};
+
+// Uncaptured. Construction step of a body's inherited stage-start velocity [s].
+struct CVelocityConstructionStep {
+  real value;
+};
 
 // Tag to denote a constraint with differentiable input (e.g. pose controller).
 struct TagConstraintWithDifferentiableInput {};

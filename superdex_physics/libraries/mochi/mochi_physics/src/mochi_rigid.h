@@ -438,6 +438,7 @@ void EntityAssemble(
     CRigidState<TimeStep::Current> const& currPose,
     CRigidState<TimeStep::StageStart> const& stageStartPose,
     CRigidVel<TimeStep::StageStart> const& stageStartVel,
+    CVelocityConstructionStep const* velocityStep,
     CRigidBodyInertia const& rigidInertia,
     CExternalForces const& externalForces,
     CContactSamples<TimeStep::Current> const* contactSample,

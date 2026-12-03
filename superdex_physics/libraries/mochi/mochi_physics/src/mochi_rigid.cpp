@@ -680,6 +680,7 @@ void mochi::rigid::EntityAssemble(
     CRigidState<TimeStep::Current> const& currPose,
     CRigidState<TimeStep::StageStart> const& stageStartPose,
     CRigidVel<TimeStep::StageStart> const& stageStartVel,
+    CVelocityConstructionStep const* velocityStep,
     CRigidBodyInertia const& rigidInertia,
     CExternalForces const& externalForces,
     CContactSamples<TimeStep::Current> const* contactSample,
@@ -767,13 +768,15 @@ void mochi::rigid::EntityAssemble(
 
   // Compute inertial terms
   if (assembleInertia) {
-    auto inertiaFunc =
+    real const hVel = velocityStep ? velocityStep->value : intState.dtStage;
+    auto const inertiaFunc =
         GetRigidInertiaFn<VMatrix3x3r>(gradTarget, useNewtonEulerInertia, params.psdDRes);
     inertiaFunc(
         rigidInertia.GetMass(),
         useNewtonEulerInertia ? rigidInertia.GetMomentOfInertiaLocal()
                               : rigidInertia.GetSecondMomentLocal(),
         intState.dtStage,
+        hVel,
         currPose.value,
         stageStartPose.value,
         stageStartVel.value,

@@ -1379,15 +1379,38 @@ void SceneImpl::RestoreStatePair(StateHandle curr, StateHandle prev, Error& err)
   RestorePartialState(prev, /*releaseImmediately*/ false, excludeAdjoints, err);
   MOCHI_ERROR_RETURN(err);
 
-  // Replay with the current transition's dt.
+  // Freeze inherited velocity construction steps before replay.
+  auto& statePair = _registry.ctx<CStatePair>();
+  _registry.clear<CVelocityConstructionStep>();
+  bool const noProducerStep = _registry.ctx<CSceneStepCounter const>().value == 0;
+  real const dtPrevious =
+      noProducerStep ? 0_r : static_cast<real>(_registry.ctx<CSceneTime const>().DeltaTime());
+  if (dtPrevious > 0_r && dtPrevious != dtCurrent) {
+    _registry.view<CRigidVel<TimeStep::Current> const>().each(
+        [&](entt::entity actor, auto const& velocity) {
+          if (!velocity.value.IsVSymDirty()) {
+            _registry.emplace<CVelocityConstructionStep>(actor, dtPrevious);
+          }
+        });
+    _registry.view<CArticulatedJointVels<TimeStep::Current> const>().each(
+        [&](entt::entity actor, auto const& velocities) {
+          if (std::ranges::none_of(
+                  velocities.value, [](auto const& velocity) { return velocity.IsVSymDirty(); })) {
+            _registry.emplace<CVelocityConstructionStep>(actor, dtPrevious);
+          }
+        });
+  }
+
+  // Set the previous-step components.
   _registry.ctx<CSceneTime>().Advance(timeStepSec);
   PreStepEcs(_registry);
 
   // Set the current state (including start and end targets), excluding adjoints.
   RestorePartialState(curr, /*releaseImmediately*/ false, excludeAdjoints, err);
   MOCHI_ERROR_RETURN(err);
-  _registry.ctx<CStatePair>() =
-      CStatePair{.stateNew = curr, .stateOld = prev, .dtCurrent = dtCurrent};
+  statePair.stateNew = curr;
+  statePair.stateOld = prev;
+  statePair.dtCurrent = dtCurrent;
 }
 
 bool SceneImpl::IsContactEnabled(ActorHandle colliding, ActorHandle collider, Error& error) const {
@@ -1510,6 +1533,7 @@ void SceneImpl::ResetBackPropagation() {
   ecs::InvokeForEachGlobal(&ResetJointFrictionAnchorAdjoints, _registry);
   _registry.ctx<CStatePair>() = {};
   _registry.set<TagDifferentiableSimulationNotStarted>();
+  _registry.clear<CVelocityConstructionStep>();
   _registry.unset<TagBackPropagationPrepared>();
 }
 
@@ -1524,6 +1548,12 @@ void SceneImpl::PrepareBackPropagate(StateHandle stateNew, StateHandle stateOld,
   FindState(stateNew, error);
   FindState(stateOld, error);
   MOCHI_ERROR_RETURN(error);
+  bool prepared = false;
+  MOCHI_DEFER({
+    if (!prepared) {
+      _registry.clear<CVelocityConstructionStep>();
+    }
+  });
 
   // Enforce scheduler binding to this thread, for parallel work.
   ScopedSchedulerBinding schedulerBinding(this);
@@ -1557,6 +1587,7 @@ void SceneImpl::PrepareBackPropagate(StateHandle stateNew, StateHandle stateOld,
 
   PrepareBackPropagation(_registry);
   _registry.set<TagBackPropagationPrepared>();
+  prepared = true;
 }
 
 void SceneImpl::BackPropagate(Error& error) {
@@ -1570,7 +1601,10 @@ void SceneImpl::BackPropagate(Error& error) {
       error,
       "PrepareBackPropagate must be called before BackPropagate.");
   MOCHI_ERROR_RETURN(error);
-  MOCHI_DEFER({ _registry.unset<TagBackPropagationPrepared>(); });
+  MOCHI_DEFER({
+    _registry.clear<CVelocityConstructionStep>();
+    _registry.unset<TagBackPropagationPrepared>();
+  });
 
   // Validate that the old state is still available
   StateHandle stateOld = _registry.ctx<CStatePair>().stateOld;

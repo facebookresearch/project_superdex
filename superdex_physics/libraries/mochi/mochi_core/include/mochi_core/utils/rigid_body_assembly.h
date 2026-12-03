@@ -23,6 +23,7 @@
 #include <mochi_core/utils/rigid_body_utils.h>
 
 #include <limits>
+#include <type_traits>
 
 namespace mochi {
 
@@ -73,6 +74,87 @@ inline void AddRigidBodyGravity(
  */
 inline constexpr real kMinRotationalCurvatureRatio = 0.5_r;
 
+namespace details {
+
+// Matrix-secant pullbacks of the BE merit Psi = -D(R, O) + 2 D(R, S), where E = T S and
+// O = (2I - T) S. With G = GetFiniteRotationVelocityGradientT(), T = I + dtStage G^T.
+// Stage-start S is a rotation.
+// Regular pullbacks assume O is a rotation. Previous differentiates E and O with velocity fixed.
+// PreviousDelta uses true history Q S, Q = I - hVel G^T. O's norm enters both gradients,
+// not the Current/Previous or Current/PreviousDelta mixed Hessian.
+template <typename InertiaT>
+inline Vec4r MatrixSecantPreviousGradient(
+    VMatrix3x3r const& currRot,
+    VMatrix3x3r const& stageStartRot,
+    VMatrix3x3r const& explicitRot,
+    VMatrix3x3r const& oldRot,
+    InertiaT const& scaledInertia) {
+  auto const m = Dot3x3(Transpose3x3(currRot), explicitRot) + Dot3x3(Transpose3x3(oldRot), oldRot);
+  auto const weighted = [&] {
+    if constexpr (std::is_same_v<InertiaT, VMatrix3x3r>) {
+      return Dot3x3(scaledInertia, m);
+    } else if constexpr (std::is_same_v<InertiaT, Vec4r>) {
+      return VMatrix3x3r{
+          Broadcast<0>(scaledInertia) * m[0],
+          Broadcast<1>(scaledInertia) * m[1],
+          Broadcast<2>(scaledInertia) * m[2]};
+    } else {
+      return scaledInertia * m;
+    }
+  }();
+  // Conjugating by S folds the merit into 2 S InvSkew(J (R^T E + O^T O)).
+  return 2_r * DotMatVec3x3(stageStartRot, InvSkew3(weighted));
+}
+
+template <typename InertiaT>
+inline Vec4r MatrixSecantPreviousDeltaGradient(
+    VMatrix3x3r const& currRot,
+    VMatrix3x3r const& stageStartRot,
+    VMatrix3x3r const& oldRot,
+    InertiaT const& scaledInertia,
+    RigidBodyVel const& stageStartVel,
+    real hVel) {
+  auto const qT =
+      VDiagonalMatrix<3>(1_r) - hVel * stageStartVel.GetFiniteRotationVelocityGradientT();
+  auto const differenceMatrix = -Transpose3x3(
+      lie::WeightedRotationDifferenceMatrix(stageStartRot, currRot - oldRot, scaledInertia));
+  // Differentiate -D(R, O), including O's norm, with respect to true history.
+  return lie::WeightedRotationDifferenceGradient(Dot3x3(qT, differenceMatrix));
+}
+
+template <typename InertiaT>
+inline VMatrix3x3r MatrixSecantPreviousHessianMixed(
+    VMatrix3x3r const& currRot,
+    VMatrix3x3r const& stageStartRot,
+    VMatrix3x3r const& explicitRot,
+    InertiaT const& scaledInertia) {
+  auto const mapT = Dot3x3(stageStartRot, Transpose3x3(explicitRot));
+  auto const pulledMatrix =
+      lie::WeightedRotationDifferenceMatrix(stageStartRot, currRot, scaledInertia);
+  auto const product = Dot3x3(mapT, pulledMatrix);
+  real const trMap = Trace3x3(mapT);
+  real const trPulled = Trace3x3(pulledMatrix);
+  // Epsilon-delta contraction of the Current/Previous mixed pullback.
+  return product + Dot3x3(pulledMatrix, mapT) - trPulled * mapT - trMap * pulledMatrix +
+      VDiagonalMatrix<3>(trMap * trPulled - Trace3x3(product));
+}
+
+template <typename InertiaT>
+inline VMatrix3x3r MatrixSecantPreviousDeltaHessianMixed(
+    VMatrix3x3r const& currRot,
+    VMatrix3x3r const& stageStartRot,
+    InertiaT const& scaledInertia,
+    RigidBodyVel const& stageStartVel,
+    real hVel) {
+  auto const q = VDiagonalMatrix<3>(1_r) -
+      hVel * Transpose3x3(stageStartVel.GetFiniteRotationVelocityGradientT());
+  auto const trueOldMatrix =
+      lie::WeightedRotationDifferenceMatrix(Dot3x3(q, stageStartRot), currRot, scaledInertia);
+  return Dot3x3(lie::WeightedRotationDifferenceHessianMixed(trueOldMatrix), q);
+}
+
+} // namespace details
+
 /**
  * @brief Adds rigid-body inertia terms derived from a merit function as presented in the Rigid IPC
  *paper.
@@ -97,6 +179,9 @@ inline constexpr real kMinRotationalCurvatureRatio = 0.5_r;
  * @param mass The mass of the rigid body.
  * @param inertia The second moment of inertia of the rigid body.
  * @param dtStage The time step duration of the current stage.
+ * @param hVel The step the stage-start velocity was built with [s]. If it equals @p dtStage,
+ * the regular kernels are used. A different finite value selects the matrix-secant history
+ * pullbacks (Previous and PreviousDelta only).
  * @param state The current transform state of the rigid body (position and rotation).
  * @param stageStartPos The transform state at the start of the current stage.
  * @param stageStartVel The rigid body velocity at the start of the current stage.
@@ -114,6 +199,7 @@ inline void AddRigidBodyInertiaFromMerit(
     real mass,
     InertiaT const& inertia,
     real dtStage,
+    real hVel,
     TransformRT const& state,
     TransformRT const& stageStartPos,
     RigidBodyVel const& stageStartVel,
@@ -159,9 +245,11 @@ inline void AddRigidBodyInertiaFromMerit(
   VMatrix3x3r energyRotMatrix MOCHI_NO_INIT;
   [[maybe_unused]] VMatrix3x3r energyRotMatrixAux MOCHI_NO_INIT;
   [[maybe_unused]] VMatrix3x3r chain MOCHI_NO_INIT;
+  [[maybe_unused]] bool matrixSecant = false;
   if constexpr (kGradTarget == GradTarget::Current) {
     energyRotMatrix = lie::WeightedRotationDifferenceMatrix(currRot, explicitRot, scaledInertia);
   } else {
+    matrixSecant = hVel != dtStage && IsFinite(hVel);
     energyRotMatrix = lie::WeightedRotationDifferenceMatrix(oldRot, currRot, -scaledInertia);
     energyRotMatrixAux =
         lie::WeightedRotationDifferenceMatrix(stageStartRot, currRot, 2_r * scaledInertia);
@@ -202,9 +290,19 @@ inline void AddRigidBodyInertiaFromMerit(
     // Rotation gradient contribution from derivative of trace with respect to rotation
     Vec4r gradientRot = lie::WeightedRotationDifferenceGradient(energyRotMatrix);
     if constexpr (kGradTarget != GradTarget::Current) {
-      gradientRot = DotVecMat3x3(gradientRot, chain);
-      if constexpr (kGradTarget == GradTarget::Previous) {
-        gradientRot += lie::WeightedRotationDifferenceGradient(energyRotMatrixAux);
+      if (matrixSecant) {
+        if constexpr (kGradTarget == GradTarget::Previous) {
+          gradientRot = details::MatrixSecantPreviousGradient(
+              currRot, stageStartRot, explicitRot, oldRot, scaledInertia);
+        } else {
+          gradientRot = details::MatrixSecantPreviousDeltaGradient(
+              currRot, stageStartRot, oldRot, scaledInertia, stageStartVel, hVel);
+        }
+      } else {
+        gradientRot = DotVecMat3x3(gradientRot, chain);
+        if constexpr (kGradTarget == GradTarget::Previous) {
+          gradientRot += lie::WeightedRotationDifferenceGradient(energyRotMatrixAux);
+        }
       }
     }
     Vec4r outGradientRot = Load<3, Vec4r>(outGradient->data() + 3);
@@ -241,9 +339,20 @@ inline void AddRigidBodyInertiaFromMerit(
       }
       outHessianRot += hessianRot;
     } else {
-      outHessianRot += Dot3x3(lie::WeightedRotationDifferenceHessianMixed(energyRotMatrix), chain);
-      if constexpr (kGradTarget == GradTarget::Previous) {
-        outHessianRot += lie::WeightedRotationDifferenceHessianMixed(energyRotMatrixAux);
+      if (matrixSecant) {
+        if constexpr (kGradTarget == GradTarget::Previous) {
+          outHessianRot += details::MatrixSecantPreviousHessianMixed(
+              currRot, stageStartRot, explicitRot, scaledInertia);
+        } else {
+          outHessianRot += details::MatrixSecantPreviousDeltaHessianMixed(
+              currRot, stageStartRot, scaledInertia, stageStartVel, hVel);
+        }
+      } else {
+        outHessianRot +=
+            Dot3x3(lie::WeightedRotationDifferenceHessianMixed(energyRotMatrix), chain);
+        if constexpr (kGradTarget == GradTarget::Previous) {
+          outHessianRot += lie::WeightedRotationDifferenceHessianMixed(energyRotMatrixAux);
+        }
       }
     }
     StoreSubmatrix<3, 3, 6, 6>(*outHessian, Int2{3, 3}, outHessianRot);
@@ -266,6 +375,7 @@ inline void AddRigidBodyInertiaFromMerit(
  * @param mass The mass of the rigid body.
  * @param inertia The moment of inertia of the rigid body.
  * @param dtStage The time step duration of the current stage.
+ * @param hVel Unused, for dispatch with @ref AddRigidBodyInertiaFromMerit.
  * @param state The current transform state of the rigid body (position and rotation).
  * @param stageStartPos The transform state at the start of the current stage.
  * @param stageStartVel The rigid body velocity at the start of the current stage.
@@ -288,6 +398,7 @@ inline void AddRigidBodyInertiaNewtonEuler(
     real mass,
     InertiaT const& inertia,
     real dtStage,
+    real /*hVel*/,
     TransformRT const& state,
     TransformRT const& stageStartPos,
     RigidBodyVel const& stageStartVel,
@@ -364,6 +475,7 @@ using RigidInertiaFn = void (*)(
     real,
     InertiaT const&,
     real,
+    real,
     TransformRT const&,
     TransformRT const&,
     RigidBodyVel const&,
@@ -371,6 +483,7 @@ using RigidInertiaFn = void (*)(
     RigidGradient*,
     RigidHessian*,
     RigidNonPotentialTerms*);
+
 template <typename InertiaT>
 inline RigidInertiaFn<InertiaT>
 GetRigidInertiaFn(GradTarget gradTarget, bool useNewtonEuler, bool psdDRes) {

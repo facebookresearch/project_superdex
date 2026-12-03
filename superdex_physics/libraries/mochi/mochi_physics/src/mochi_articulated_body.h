@@ -639,6 +639,7 @@ void GetLinkTransformsComFromPose(
  */
 void AssembleInertiaForces(
     AssemblyParams const& params,
+    CVelocityConstructionStep const* velocityStep,
     ecs::OptionalTag<TagUseNewtonEulerInertia> useNewtonEulerInertia,
     ecs::CtxGlobal<CSimulationParams const> simParams,
     CArticulatedProps const& props,
@@ -781,6 +782,7 @@ void EntityAssemble(
     AssemblyParams const& params,
     ecs::RequiredTag<TagArticulatedActor>,
     ecs::PartialRegistry<CActorSnle const, CDofOffset const> reg,
+    CVelocityConstructionStep const* velocityStep,
     ecs::OptionalTag<TagUseNewtonEulerInertia> useNewtonEulerInertia,
     ecs::CtxGlobal<CSimulationParams const> simParams,
     CArticulatedProps const& props,
