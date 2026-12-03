@@ -346,6 +346,18 @@ struct TaskObjectPose {
   /* @brief The object's bounding box in its own local frame, or nullopt for an object that
    * carries no bounding volume. Read only by criteria that opt into it. */
   std::optional<Aabb> localBounds = std::nullopt;
+  /* @brief Whether the object is a rod. The rod fields below stay empty when its shape cannot be
+   * read. */
+  bool isRod = false;
+  /* @brief A rod's node positions in the world frame, in the order of its mesh; empty for an
+   * object that is not a rod. Read only by criteria that need a rod's shape. */
+  DynamicArray<Real3> rodNodes;
+  /* @brief How far each of a rod's elements is stretched: its length over its rest length, minus
+   * one, in the order of the mesh's elements; empty for an object that is not a rod. */
+  DynamicArray<real> rodElementStrains;
+  /* @brief Whether a rod is a closed loop (its last element joins its last node to its first);
+   * false for an object that is not a rod. */
+  bool rodClosedLoop = false;
 };
 
 /**

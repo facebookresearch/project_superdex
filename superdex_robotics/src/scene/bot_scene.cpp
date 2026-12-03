@@ -16,10 +16,13 @@
 
 #include "scene/prefab_edit.h"
 
+#include <mochi_core/geometry/mesh_data_utils.h>
 #include <mochi_core/utils/container_utils.h>
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/guarded.h>
 #include <mochi_core/utils/json_utils.h>
+#include <mochi_core/utils/math_utils.h>
+#include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/reflection_utils.h>
 #include <mochi_physics/utils/mochi_prefab.h>
 #include <superdex_robotics/controllers/controller_base.h>
@@ -679,6 +682,42 @@ TransformRT WorldFromActor(Actor const& actor) {
   return worldFromLinks[0] * Invert(info.rootFromLinksAtRest[0]);
 }
 
+/* @brief A rod's node positions in the world frame and its element strains, into @p pose (see
+ * TaskObjectPose). */
+void ReadRodShape(Actor const& actor, TransformRT const& worldFromActor, TaskObjectPose& pose) {
+  MeshDataView const mesh = actor.GetMesh();
+  if (mesh.nodesPerElement != 2) {
+    return;
+  }
+  Span<Real3 const> const restNodes = Unflatten<Real3 const>(mesh.coordinates);
+  int const numElements = isize(mesh.connectivity) / 2;
+  DynamicArray<real> displacements(3 * restNodes.size());
+  DynamicArray<real> elementFrameAxes(3 * numElements);
+  mochi::Error error;
+  actor.GetRodPose(MakeSpan(displacements), MakeSpan(elementFrameAxes), error);
+  if (!error.IsOK()) {
+    MOCHI_LOG_ERROR(
+        "Cannot read the pose of rod actor '%s': %s", actor.GetName(), error.ToString().c_str());
+    return;
+  }
+  pose.rodClosedLoop = IsPolylineClosedLoop(mesh);
+  Span<Real3 const> const nodeDisplacements = Unflatten<Real3 const>(MakeConstSpan(displacements));
+  DynamicArray<Real3> localNodes(restNodes.size());
+  pose.rodNodes.reserve(restNodes.size());
+  for (int i = 0; i < isize(restNodes); ++i) {
+    localNodes[i] = restNodes[i] + nodeDisplacements[i];
+    pose.rodNodes.push_back(worldFromActor.TransformPoint(localNodes[i]));
+  }
+  pose.rodElementStrains.reserve(numElements);
+  for (int e = 0; e < numElements; ++e) {
+    int const a = mesh.connectivity[2 * e];
+    int const b = mesh.connectivity[2 * e + 1];
+    real const restLength = Norm(restNodes[b] - restNodes[a]);
+    pose.rodElementStrains.push_back(
+        restLength > 0.0_r ? Norm(localNodes[b] - localNodes[a]) / restLength - 1.0_r : 0.0_r);
+  }
+}
+
 std::optional<TaskObjectPose> PoseOf(Actor const* actor) {
   if (actor == nullptr) {
     return std::nullopt;
@@ -691,6 +730,10 @@ std::optional<TaskObjectPose> PoseOf(Actor const* actor) {
   Aabb const localBounds = actor->GetAabbLocal(boundsError);
   if (boundsError.IsOK()) {
     pose.localBounds = localBounds;
+  }
+  if (actor->GetType() == ActorType::Rod) {
+    pose.isRod = true;
+    ReadRodShape(*actor, worldFromActor, pose);
   }
   return pose;
 }

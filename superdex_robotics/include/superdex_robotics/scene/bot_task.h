@@ -265,8 +265,67 @@ struct AxisAlignment {
   MOCHI_STRUCT_END()
 };
 
+/*
+ * @brief Criterion: whether a closed-loop rod (a band or ring) loops around each of a set of
+ * members, read from the rod's current nodes.
+ *
+ * The ring loops around a member when the member crosses the plane that best fits the ring's nodes
+ * at a point inside the ring's polygon (a nonzero winding number). A member that is a rod is its
+ * node polyline; any other member is the segment along @ref memberAxisLocal through the center of
+ * its local bounding box, spanning that box. Evaluates false while the ring is not a resolved
+ * closed rod or a member does not resolve.
+ */
+struct RingAround {
+  DynamicString ringTaskObject;
+  DynamicArray<DynamicString> memberTaskObjects;
+  /* @brief The long axis of a member that is not a rod, in its local frame. */
+  Real3 memberAxisLocal = {0.0_r, 0.0_r, 1.0_r};
+  /* @brief Inside: the ring loops around every member. Outside: it loops around none. */
+  BoundsComparator comparator = BoundsComparator::Inside;
+  /* @brief Inside only: how far along each member its crossing must lie from the member's nearer
+   * end. A member that crosses more than once counts its crossing farthest from both ends. */
+  real endMarginM = 0.0_r;
+  /* @brief When positive, the criterion is false while any ring element is stretched by more than
+   * this: its length over its rest length, minus one. */
+  real maxStrain = 0.0_r;
+  /* @brief When positive, the criterion is false unless every member's midpoint lies within this
+   * distance of another member. */
+  real togetherM = 0.0_r;
+  /* @brief When positive, the criterion is false unless every ring node lies within this distance
+   * of a member's centreline: the ring is snug round the members. */
+  real maxNodeDistanceM = 0.0_r;
+  /* @brief When positive, the criterion is false unless the centroid of the ring's nodes lies
+   * within this distance of the mean of the members' midpoints, in the world's X/Y plane. */
+  real maxRingDistanceM = 0.0_r;
+  /* @brief With a positive @ref minMemberHeightM, the criterion is false unless every member's
+   * midpoint lies at least that far above the top of this object's bounding box, along the world's
+   * Z axis. */
+  DynamicString heightReferenceTaskObject;
+  real minMemberHeightM = 0.0_r;
+  /* @brief See @ref TerminationCriterion. */
+  bool latch = false;
+  /* @brief See @ref TerminationCriterion. */
+  real evaluationRateS = 0.05_r;
+
+  MOCHI_STRUCT_BEGIN(superdex::robotics::RingAround)
+  MOCHI_FIELD(ringTaskObject)
+  MOCHI_FIELD(memberTaskObjects)
+  MOCHI_FIELD(memberAxisLocal) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(comparator) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(endMarginM) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(Units("m"));
+  MOCHI_FIELD(maxStrain) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(togetherM) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(Units("m"));
+  MOCHI_FIELD(maxNodeDistanceM) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(Units("m"));
+  MOCHI_FIELD(maxRingDistanceM) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(Units("m"));
+  MOCHI_FIELD(heightReferenceTaskObject) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(minMemberHeightM) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(Units("m"));
+  MOCHI_FIELD(latch) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(evaluationRateS) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(Units("s"));
+  MOCHI_STRUCT_END()
+};
+
 /* @brief A criterion that tests the scene itself: any criterion type but @ref Group. */
-using LeafCriterion = std::variant<SphericalProximity, RelativeBounds, AxisAlignment>;
+using LeafCriterion = std::variant<SphericalProximity, RelativeBounds, AxisAlignment, RingAround>;
 
 /*
  * @brief Criterion: leaf criteria combined by @ref combinator, so that an outcome can take one of
@@ -314,7 +373,8 @@ struct Group {
  * evaluations a criterion holds its last result, which means a condition that holds only between
  * two evaluations is never seen — set the rate to 0 for a criterion that must not miss one.
  */
-using TerminationCriterion = std::variant<SphericalProximity, RelativeBounds, AxisAlignment, Group>;
+using TerminationCriterion =
+    std::variant<SphericalProximity, RelativeBounds, AxisAlignment, RingAround, Group>;
 
 /*
  * @brief One outcome's criteria, how they combine, and how long they must hold.

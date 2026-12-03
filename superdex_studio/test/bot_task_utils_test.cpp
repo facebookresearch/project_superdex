@@ -34,6 +34,7 @@ using superdex::robotics::AxisAlignment;
 using superdex::robotics::BotTaskPrefab;
 using superdex::robotics::Group;
 using superdex::robotics::RelativeBounds;
+using superdex::robotics::RingAround;
 using superdex::robotics::SphericalProximity;
 using superdex::robotics::TerminationCriteria;
 
@@ -120,6 +121,25 @@ TEST(RenameTaskObjectReferencesTest, RenamesTheReferencesInsideAGroup) {
   renamed.criteria.emplace_back(
       SphericalProximity{.taskObjectA = "m8_knob.cap", .taskObjectB = "board"});
   expected.success.criteria.emplace_back(renamed);
+  EXPECT_EQ(SReflect::ToJsonString(criteria, true), SReflect::ToJsonString(expected, true));
+}
+
+TEST(RenameTaskObjectReferencesTest, RenamesTheRingItsMembersAndItsHeightReference) {
+  TerminationCriteria criteria;
+  criteria.success.criteria.emplace_back(
+      RingAround{
+          .ringTaskObject = "band",
+          .memberTaskObjects = {"rod_0", "band_holder.post"},
+          .heightReferenceTaskObject = "band"});
+
+  RenameTaskObjectReferences(criteria, "band", "ring");
+
+  TerminationCriteria expected;
+  expected.success.criteria.emplace_back(
+      RingAround{
+          .ringTaskObject = "ring",
+          .memberTaskObjects = {"rod_0", "band_holder.post"},
+          .heightReferenceTaskObject = "ring"});
   EXPECT_EQ(SReflect::ToJsonString(criteria, true), SReflect::ToJsonString(expected, true));
 }
 

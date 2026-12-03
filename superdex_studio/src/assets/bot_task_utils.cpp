@@ -77,6 +77,12 @@ void RenameTaskObjectReferences(
     if constexpr (std::is_same_v<Criterion, superdex::robotics::RelativeBounds>) {
       rename(c.targetTaskObject);
       rename(c.taskObject);
+    } else if constexpr (std::is_same_v<Criterion, superdex::robotics::RingAround>) {
+      rename(c.ringTaskObject);
+      for (auto& member : c.memberTaskObjects) {
+        rename(member);
+      }
+      rename(c.heightReferenceTaskObject);
     } else {
       // A new criterion type must rename its own references here.
       static_assert(

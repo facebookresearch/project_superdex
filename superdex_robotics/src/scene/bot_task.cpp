@@ -14,7 +14,9 @@
  * limitations under the License.
  */
 
+#include <mochi_core/utils/decomposition_utils.h>
 #include <mochi_core/utils/log.h>
+#include <mochi_core/utils/math_utils.h>
 #include <superdex_robotics/domain_randomization/derive.h>
 #include <superdex_robotics/scene/bot_task.h>
 #include <superdex_robotics/utils/file_utils.h>
@@ -24,6 +26,7 @@
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -152,6 +155,45 @@ void ValidateCriterion(
       error,
       "BotTaskPrefab: AxisAlignment maxErrorThreshold must be >= 0");
   ValidateEvaluationRate("AxisAlignment", c.evaluationRateS, error);
+}
+
+void ValidateCriterion(
+    RingAround const& c,
+    std::unordered_set<std::string> const& spawnNames,
+    Error& error) {
+  ValidateTaskObjectRef(spawnNames, "ringTaskObject", c.ringTaskObject, error);
+  MOCHI_ERROR_RETURN(error);
+  MOCHI_ERROR_IF(
+      c.memberTaskObjects.empty(), error, "BotTaskPrefab: RingAround needs at least one member");
+  std::unordered_set<std::string> members;
+  for (DynamicString const& member : c.memberTaskObjects) {
+    ValidateTaskObjectRef(spawnNames, "memberTaskObjects", member, error);
+    ValidateDistinct("RingAround", c.ringTaskObject, member, error);
+    MOCHI_ERROR_IF(
+        !members.insert(std::string(member)).second,
+        error,
+        "BotTaskPrefab: RingAround names a member twice");
+  }
+  if (c.minMemberHeightM > 0.0_r) {
+    ValidateTaskObjectRef(
+        spawnNames, "heightReferenceTaskObject", c.heightReferenceTaskObject, error);
+  }
+  MOCHI_ERROR_RETURN(error);
+  MOCHI_ERROR_IF(
+      Dot(c.memberAxisLocal, c.memberAxisLocal) <= 0.0_r,
+      error,
+      "BotTaskPrefab: RingAround memberAxisLocal must be non-zero");
+  MOCHI_ERROR_IF(
+      !(c.endMarginM >= 0.0_r) || !(c.maxStrain >= 0.0_r) || !(c.togetherM >= 0.0_r) ||
+          !(c.maxNodeDistanceM >= 0.0_r) || !(c.maxRingDistanceM >= 0.0_r) ||
+          !(c.minMemberHeightM >= 0.0_r),
+      error,
+      "BotTaskPrefab: RingAround distances and maxStrain must be >= 0");
+  MOCHI_ERROR_IF(
+      c.togetherM > 0.0_r && c.memberTaskObjects.size() < 2,
+      error,
+      "BotTaskPrefab: RingAround togetherM needs at least two members");
+  ValidateEvaluationRate("RingAround", c.evaluationRateS, error);
 }
 
 void ValidateCriterion(
@@ -698,6 +740,242 @@ bool EvaluateOne(AxisAlignment const& c, TaskObjectPoseLookup const& poseLookup)
   // 1 - cos(angle): 0 when parallel, 2 when antiparallel. Deliberately NOT symmetric about
   // antiparallel — an axis pointing the wrong way is not aligned.
   return (1.0_r - Dot(axisAWorld, axisBWorld)) < c.maxErrorThreshold;
+}
+
+/* @brief The plane that best fits a ring's nodes: through their centroid, normal to the direction
+ * in which they spread least, with two axes in the plane. */
+struct RingPlane {
+  Real3 centroid;
+  Real3 normal;
+  Real3 axisU;
+  Real3 axisV;
+};
+
+std::optional<RingPlane> FitRingPlane(Span<Real3 const> ring) {
+  Real3 centroid{};
+  for (Real3 const& node : ring) {
+    centroid += node;
+  }
+  centroid = centroid * (1.0_r / static_cast<real>(ring.size()));
+  Matrix3x3r spread{};
+  for (Real3 const& node : ring) {
+    Real3 const d = node - centroid;
+    for (int i = 0; i < 3; ++i) {
+      for (int j = 0; j < 3; ++j) {
+        spread[i][j] += d[i] * d[j];
+      }
+    }
+  }
+  Real3 eigenvalues;
+  Matrix3x3r eigenvectors; // One per row.
+  AnalyticalEigendecompSym(spread, eigenvalues, &eigenvectors, /*transpose=*/true);
+  Real3 const normal = NormalizedOrZero(eigenvectors[ArgMin(eigenvalues)]);
+  if (Dot(normal, normal) <= 0.0_r) {
+    return std::nullopt;
+  }
+  Real3 const axisU = NormalizedOrZero(OrthogonalVector(normal));
+  return RingPlane{centroid, normal, axisU, Cross(normal, axisU)};
+}
+
+/* @brief How many times the ring, seen along its plane's normal, winds around @p point. */
+int WindingNumber(Span<Real3 const> ring, RingPlane const& plane, Real3 const& point) {
+  auto const angle = [&](Real3 const& node) {
+    Real3 const d = node - point;
+    return std::atan2(Dot(d, plane.axisV), Dot(d, plane.axisU));
+  };
+  real constexpr kTurn = 2.0_r * kPI;
+  real turned = 0.0_r;
+  real previous = angle(ring[ring.size() - 1]);
+  for (Real3 const& node : ring) {
+    real const current = angle(node);
+    turned += std::remainder(current - previous, kTurn);
+    previous = current;
+  }
+  return static_cast<int>(std::lround(turned / kTurn));
+}
+
+real PolylineLength(Span<Real3 const> line) {
+  real length = 0.0_r;
+  for (size_t i = 1; i < line.size(); ++i) {
+    length += Norm(line[i] - line[i - 1]);
+  }
+  return length;
+}
+
+/* @brief Where @p member crosses the ring's plane inside the ring, as the distance along the
+ * member from its nearer end, taking the crossing farthest from both ends when it crosses more
+ * than once; nullopt when it crosses nowhere inside. */
+std::optional<real>
+RingCrossing(Span<Real3 const> ring, RingPlane const& plane, Span<Real3 const> member) {
+  real const length = PolylineLength(member);
+  std::optional<real> deepest;
+  real along = 0.0_r;
+  for (size_t i = 1; i < member.size(); ++i) {
+    Real3 const segment = member[i] - member[i - 1];
+    real const segmentLength = Norm(segment);
+    real const a = Dot(member[i - 1] - plane.centroid, plane.normal);
+    real const b = Dot(member[i] - plane.centroid, plane.normal);
+    if ((a <= 0.0_r && b >= 0.0_r) || (a >= 0.0_r && b <= 0.0_r)) {
+      real const t = a != b ? a / (a - b) : 0.0_r;
+      if (WindingNumber(ring, plane, member[i - 1] + segment * t) != 0) {
+        real const fromStart = along + t * segmentLength;
+        real const fromEnd = std::min(fromStart, length - fromStart);
+        deepest = std::max(deepest.value_or(fromEnd), fromEnd);
+      }
+    }
+    along += segmentLength;
+  }
+  return deepest;
+}
+
+/* @brief A member's centreline in the world frame: a rod's nodes, or for any other object the
+ * segment along @p axisLocal through the center of its local bounding box, spanning that box.
+ * Empty for a rod whose shape could not be read and for an object without bounds. */
+DynamicArray<Real3> MemberCentreline(TaskObjectPose const& member, Real3 const& axisLocal) {
+  if (member.isRod) {
+    return member.rodNodes;
+  }
+  DynamicArray<Real3> line;
+  if (!member.localBounds.has_value()) {
+    return line;
+  }
+  Real3 const axis = NormalizedOrZero(axisLocal);
+  Real3 const lo = member.localBounds->GetMin();
+  Real3 const hi = member.localBounds->GetMax();
+  Real3 const center = (lo + hi) * 0.5_r;
+  real const halfSpan = 0.5_r *
+      (std::abs(axis[0]) * (hi[0] - lo[0]) + std::abs(axis[1]) * (hi[1] - lo[1]) +
+       std::abs(axis[2]) * (hi[2] - lo[2]));
+  TransformRT const worldFromMember(member.rotation, member.position);
+  line.push_back(worldFromMember.TransformPoint(center - axis * halfSpan));
+  line.push_back(worldFromMember.TransformPoint(center + axis * halfSpan));
+  return line;
+}
+
+/* @brief The point halfway along a polyline. */
+Real3 Midpoint(Span<Real3 const> line) {
+  real remaining = 0.5_r * PolylineLength(line);
+  for (size_t i = 1; i < line.size(); ++i) {
+    Real3 const segment = line[i] - line[i - 1];
+    real const segmentLength = Norm(segment);
+    if (segmentLength > 0.0_r && segmentLength >= remaining) {
+      return line[i - 1] + segment * (remaining / segmentLength);
+    }
+    remaining -= segmentLength;
+  }
+  return line[line.size() - 1];
+}
+
+real DistanceToPolyline(Real3 const& point, Span<Real3 const> line) {
+  real nearest = std::numeric_limits<real>::max();
+  for (size_t i = 1; i < line.size(); ++i) {
+    Real3 const segment = line[i] - line[i - 1];
+    real const lengthSqr = Dot(segment, segment);
+    real const t = lengthSqr > 0.0_r
+        ? std::clamp(Dot(point - line[i - 1], segment) / lengthSqr, 0.0_r, 1.0_r)
+        : 0.0_r;
+    nearest = std::min(nearest, Norm(line[i - 1] + segment * t - point));
+  }
+  return nearest;
+}
+
+/* @brief The world height of the highest corner of an object's local bounding box. */
+real TopOf(TaskObjectPose const& object) {
+  Real3 const lo = object.localBounds->GetMin();
+  Real3 const hi = object.localBounds->GetMax();
+  TransformRT const worldFromObject(object.rotation, object.position);
+  real top = std::numeric_limits<real>::lowest();
+  for (int corner = 0; corner < 8; ++corner) {
+    Real3 const local{
+        (corner & 1) != 0 ? hi[0] : lo[0],
+        (corner & 2) != 0 ? hi[1] : lo[1],
+        (corner & 4) != 0 ? hi[2] : lo[2]};
+    top = std::max(top, worldFromObject.TransformPoint(local)[2]);
+  }
+  return top;
+}
+
+bool EvaluateOne(RingAround const& c, TaskObjectPoseLookup const& poseLookup) {
+  auto const ring = poseLookup(c.ringTaskObject);
+  if (!ring.has_value() || !ring->rodClosedLoop || ring->rodNodes.size() < 3) {
+    return false;
+  }
+  if (c.maxStrain > 0.0_r &&
+      std::ranges::any_of(ring->rodElementStrains, [&](real s) { return s > c.maxStrain; })) {
+    return false;
+  }
+  auto const plane = FitRingPlane(ring->rodNodes);
+  if (!plane.has_value()) {
+    return false;
+  }
+  DynamicArray<DynamicArray<Real3>> members;
+  for (DynamicString const& ref : c.memberTaskObjects) {
+    auto const member = poseLookup(ref);
+    if (!member.has_value()) {
+      return false;
+    }
+    members.push_back(MemberCentreline(*member, c.memberAxisLocal));
+    if (members.back().size() < 2) {
+      return false;
+    }
+  }
+  for (auto const& member : members) {
+    std::optional<real> const crossing = RingCrossing(ring->rodNodes, *plane, member);
+    bool const around = crossing.has_value() &&
+        (c.comparator == BoundsComparator::Outside || *crossing >= c.endMarginM);
+    if (around != (c.comparator == BoundsComparator::Inside)) {
+      return false;
+    }
+  }
+  if (c.togetherM > 0.0_r) {
+    for (size_t i = 0; i < members.size(); ++i) {
+      Real3 const midpoint = Midpoint(members[i]);
+      real nearest = std::numeric_limits<real>::max();
+      for (size_t j = 0; j < members.size(); ++j) {
+        if (j != i) {
+          nearest = std::min(nearest, DistanceToPolyline(midpoint, members[j]));
+        }
+      }
+      if (nearest > c.togetherM) {
+        return false;
+      }
+    }
+  }
+  if (c.maxNodeDistanceM > 0.0_r) {
+    for (Real3 const& node : ring->rodNodes) {
+      real nearest = std::numeric_limits<real>::max();
+      for (auto const& member : members) {
+        nearest = std::min(nearest, DistanceToPolyline(node, member));
+      }
+      if (nearest > c.maxNodeDistanceM) {
+        return false;
+      }
+    }
+  }
+  if (c.maxRingDistanceM > 0.0_r) {
+    Real3 membersCenter{};
+    for (auto const& member : members) {
+      membersCenter += Midpoint(member);
+    }
+    membersCenter = membersCenter * (1.0_r / static_cast<real>(members.size()));
+    Real3 const offset = plane->centroid - membersCenter;
+    if (offset[0] * offset[0] + offset[1] * offset[1] > Sqr(c.maxRingDistanceM)) {
+      return false;
+    }
+  }
+  if (c.minMemberHeightM > 0.0_r) {
+    auto const reference = poseLookup(c.heightReferenceTaskObject);
+    if (!reference.has_value() || !reference->localBounds.has_value()) {
+      return false;
+    }
+    real const top = TopOf(*reference);
+    for (auto const& member : members) {
+      if (Midpoint(member)[2] - top < c.minMemberHeightM) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 bool EvaluateOne(Group const& c, TaskObjectPoseLookup const& poseLookup) {
