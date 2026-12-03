@@ -1204,7 +1204,7 @@ void IKEditor::UpdateFrameSize() {
       }
     }
   }
-  mochi::real size = mochi::real(0);
+  auto size = mochi::real(0);
   if (hasBounds) {
     auto const extent = bounds.halfExtent * 2.0f;
     size = mochi::real(std::max({extent.x, extent.y, extent.z})) / mochi::Abs(converter.GetScale());

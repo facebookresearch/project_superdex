@@ -4351,7 +4351,7 @@ void TunerEditor::ShowTimeline(bool& changed) {
   if (_overviewDragKey >= 0 && !anyHeld) {
     if (selectedLoad >= 0 &&
         _overviewDragKey < mochi::isize(KeyTimes(loads[static_cast<size_t>(selectedLoad)]))) {
-      size_t const i = static_cast<size_t>(selectedLoad);
+      auto const i = static_cast<size_t>(selectedLoad);
       SelectTimelineKey(i, SortTimelineKeys(i, _overviewDragKey));
     }
     _overviewDragKey = -1;
@@ -5889,7 +5889,7 @@ void TunerEditor::ShowSourceSection(bool& structural) {
     if (driver == loads.end()) {
       ImGui::TextDisabled("holds where it starts");
     } else {
-      size_t const i = static_cast<size_t>(driver - loads.begin());
+      auto const i = static_cast<size_t>(driver - loads.begin());
       ImVec4 color = LoadAccent(tuner::LoadType::ControllerInput);
       color.w = driver->enabled ? color.w : 0.45f;
       ImGui::PushStyleColor(ImGuiCol_Text, color);
