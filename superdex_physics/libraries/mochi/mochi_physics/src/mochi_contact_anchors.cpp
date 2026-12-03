@@ -19,6 +19,7 @@
 #include "mochi_contact.h"
 
 #include <mochi_core/memory/filo_allocator.h>
+#include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/profile.h>
 #include <mochi_core/utils/task_scheduler.h>
 
@@ -30,7 +31,7 @@ using namespace mochi;
 
 void mochi::FillFrictionAnchorOffsets(
     CFrictionAnchorIndex<AnchorSet::Active> const& index,
-    Span<FrictionAnchor const> anchors,
+    Span<FrictionAnchor const> anchorsIn,
     ActiveCollision& outCollision,
     int& inOutHint) {
   auto& outResult = outCollision.collisionResult;
@@ -40,12 +41,23 @@ void mochi::FillFrictionAnchorOffsets(
       isize(outResult.posCollidingStageStart) == numContacts,
       "Collision detection must evaluate the stage-start contact positions.");
   outResult.anchorOffset.resize_noinit(numContacts);
-  for (int c = 0; c < numContacts; ++c) {
-    int const i =
-        FindFrictionAnchorFromHint(index, anchors, outResult.sampleIndices[c], collider, inOutHint);
-    outResult.anchorOffset[c] =
-        i == kSentinelIndex ? Real3{} : outResult.posCollidingStageStart[c] - anchors[i].point;
+  if (anchorsIn.empty()) {
+    Fill(MakeSpan(outResult.anchorOffset), Real3{});
+    return;
   }
+
+  // The offset stores can't alias these locals, so the loop needn't reload them. The anchors span
+  // is copied too, since some ABIs (e.g. Windows x64) pass it by reference.
+  auto const anchors = anchorsIn;
+  auto const offsets = MakeSpan(outResult.anchorOffset);
+  auto const sampleIndices = MakeConstSpan(outResult.sampleIndices);
+  auto const posCollidingStageStart = MakeConstSpan(outResult.posCollidingStageStart);
+  int hint = inOutHint;
+  for (int c = 0; c < numContacts; ++c) {
+    int const i = FindFrictionAnchorFromHint(index, anchors, sampleIndices[c], collider, hint);
+    offsets[c] = i == kSentinelIndex ? Real3{} : posCollidingStageStart[c] - anchors[i].point;
+  }
+  inOutHint = hint;
 }
 
 void mochi::UpdateFrictionAnchors(

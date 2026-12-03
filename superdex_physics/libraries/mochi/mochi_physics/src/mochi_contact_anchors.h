@@ -231,7 +231,7 @@ template <AnchorSet kSet>
 // elasto-plastic friction, and clears the offsets of the others.
 void FillFrictionAnchorOffsets(
     CFrictionAnchorIndex<AnchorSet::Active> const& index,
-    Span<FrictionAnchor const> anchors,
+    Span<FrictionAnchor const> anchorsIn,
     ActiveCollision& outCollision,
     int& inOutHint);
 
