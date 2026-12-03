@@ -253,8 +253,8 @@ class MochiDifferentiable : public MochiSceneTestBase,
     simParams.nonLinearSolver.maxIter = params.solverMaxIter;
     simParams.nonLinearSolver.absTol = kSolverAbsTol;
     simParams.nonLinearSolver.relTol = BackPropagationSolverParams{}.outerSolverRelTol;
-    simParams.nonLinearSolver.convergenceMode =
-        BackPropagationSolverParams{}.outerSolverConvergenceMode;
+    // TODO(T273020090): Enable NonLinearSolverConvergenceMode::PerActorWeighted.
+    simParams.nonLinearSolver.convergenceMode = NonLinearSolverConvergenceMode::Global;
     simParams.linearSolver.absTol = BackPropagationSolverParams{}.innerSolverAbsTol;
     simParams.experimentalEval.fittedSaturationHessian = SaturationHessianParams::All(false);
     _scene->SetSolverParams(simParams, test::ExpectOK{});

@@ -44,14 +44,12 @@ namespace {
 
 MOCHI_NO_INLINE void Define_diffsim_BackPropagationSolverParams(PybindRegistry& registry) {
   registry.GetClass<mochi::diffsim::BackPropagationSolverParams>()
-    .def("__init__", [](mochi::diffsim::BackPropagationSolverParams* self, nb::object verbosity, nb::object use_newton_outer_solver, nb::object outer_solver_max_iter, nb::object outer_solver_abs_tol, nb::object outer_solver_rel_tol, nb::object outer_solver_convergence_mode, nb::object inner_solver_abs_tol, nb::object eps_finite_diff, nb::object validate_finite_diff) {
+    .def("__init__", [](mochi::diffsim::BackPropagationSolverParams* self, nb::object verbosity, nb::object outer_solver_max_iter, nb::object outer_solver_abs_tol, nb::object outer_solver_rel_tol, nb::object inner_solver_abs_tol, nb::object eps_finite_diff, nb::object validate_finite_diff) {
       mochi::diffsim::BackPropagationSolverParams result{};
       result.verbosity = nb::cast<mochi::VerbosityLevel>(verbosity);
-      result.useNewtonOuterSolver = nb::cast<bool>(use_newton_outer_solver);
       result.outerSolverMaxIter = nb::cast<int>(outer_solver_max_iter);
       result.outerSolverAbsTol = nb::cast<mochi::real>(outer_solver_abs_tol);
       result.outerSolverRelTol = nb::cast<mochi::real>(outer_solver_rel_tol);
-      result.outerSolverConvergenceMode = nb::cast<mochi::NonLinearSolverConvergenceMode>(outer_solver_convergence_mode);
       result.innerSolverAbsTol = nb::cast<mochi::real>(inner_solver_abs_tol);
       result.epsFiniteDiff = nb::cast<mochi::real>(eps_finite_diff);
       result.validateFiniteDiff = nb::cast<bool>(validate_finite_diff);
@@ -59,11 +57,9 @@ MOCHI_NO_INLINE void Define_diffsim_BackPropagationSolverParams(PybindRegistry& 
     }
       , nb::kw_only()
       , nb::arg("verbosity") = mochi::diffsim::BackPropagationSolverParams{}.verbosity
-      , nb::arg("use_newton_outer_solver") = mochi::diffsim::BackPropagationSolverParams{}.useNewtonOuterSolver
       , nb::arg("outer_solver_max_iter") = mochi::diffsim::BackPropagationSolverParams{}.outerSolverMaxIter
       , nb::arg("outer_solver_abs_tol") = mochi::diffsim::BackPropagationSolverParams{}.outerSolverAbsTol
       , nb::arg("outer_solver_rel_tol") = mochi::diffsim::BackPropagationSolverParams{}.outerSolverRelTol
-      , nb::arg("outer_solver_convergence_mode") = mochi::diffsim::BackPropagationSolverParams{}.outerSolverConvergenceMode
       , nb::arg("inner_solver_abs_tol") = mochi::diffsim::BackPropagationSolverParams{}.innerSolverAbsTol
       , nb::arg("eps_finite_diff") = mochi::diffsim::BackPropagationSolverParams{}.epsFiniteDiff
       , nb::arg("validate_finite_diff") = mochi::diffsim::BackPropagationSolverParams{}.validateFiniteDiff
@@ -72,11 +68,9 @@ MOCHI_NO_INLINE void Define_diffsim_BackPropagationSolverParams(PybindRegistry& 
     .def("__copy__", [](mochi::diffsim::BackPropagationSolverParams const& self) { return mochi::diffsim::BackPropagationSolverParams(self); })
     .def("__deepcopy__", [](mochi::diffsim::BackPropagationSolverParams const& self, nb::dict) { return mochi::diffsim::BackPropagationSolverParams(self); })
     .def_rw("verbosity", &mochi::diffsim::BackPropagationSolverParams::verbosity, "Verbosity level of the back-propagation solver's logging.")
-    .def_rw("use_newton_outer_solver", &mochi::diffsim::BackPropagationSolverParams::useNewtonOuterSolver, "Use a Newton solver for the outer adjoint solve instead of the default Krylov\nsolver.")
     .def_rw("outer_solver_max_iter", &mochi::diffsim::BackPropagationSolverParams::outerSolverMaxIter, "Maximum number of outer-solver iterations for the adjoint solve.")
     .def_rw("outer_solver_abs_tol", &mochi::diffsim::BackPropagationSolverParams::outerSolverAbsTol, "Absolute convergence tolerance for the outer solver.")
     .def_rw("outer_solver_rel_tol", &mochi::diffsim::BackPropagationSolverParams::outerSolverRelTol, "Relative convergence tolerance for the outer solver.")
-    .def_rw("outer_solver_convergence_mode", &mochi::diffsim::BackPropagationSolverParams::outerSolverConvergenceMode, "Convergence-checking mode for the outer solver.")
     .def_rw("inner_solver_abs_tol", &mochi::diffsim::BackPropagationSolverParams::innerSolverAbsTol, "Absolute convergence tolerance for the inner (linear) solver.")
     .def_rw("eps_finite_diff", &mochi::diffsim::BackPropagationSolverParams::epsFiniteDiff, "Finite-difference step size used for Hessian-vector products in the adjoint\nsolve.")
     .def_rw("validate_finite_diff", &mochi::diffsim::BackPropagationSolverParams::validateFiniteDiff, "Validate analytic Hessian-vector products against finite differences\n(diagnostic; slower).")

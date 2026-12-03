@@ -28,7 +28,7 @@
 #include <mochi_physics/diffsim/mochi_diffsim_types.h>
 
 #include <mochi_core/solvers/linear_solver.h>
-#include <mochi_core/solvers/newton_solver.h>
+#include <mochi_core/solvers/newton_solver_params.h>
 #include <mochi_core/utils/assembly_params.h>
 #include <mochi_core/utils/task_scheduler.h>
 
@@ -222,20 +222,6 @@ static void GetHessianVectorProduct(
   }
 }
 
-static void WriteToActorResidual(
-    ColumnVectorView<real const> islandResidual,
-    SnleProblem<real>& outProblem,
-    ecs::Excluded<TagArticulatedLinkActor>,
-    CActorConvergenceWeights const& weights,
-    CActorDofInfo const& dofInfo,
-    CDofOffset const& dofOffset,
-    CActorSnle& outSnle) {
-  auto& outResidual = outSnle.UseReduced() ? outSnle.reducedResidual : outSnle.fullResidual;
-  outResidual = islandResidual.MiddleRows(dofOffset.dofsOffset, dofInfo.dofsSize);
-  outProblem.actorResiduals.emplace_back(dofOffset.dofsOffset, &outResidual);
-  outProblem.actorConvergenceWeights.emplace_back(dofOffset.dofsOffset, &weights.values);
-}
-
 // Use a Krylov solver for the linear problem dres * z = rhs, where dres is approximated.
 // The approximate Hessian hat(dres) is used as preconditioner, and dres * v products
 // are computed via finite differences in GetHessianVectorProduct.
@@ -404,106 +390,6 @@ static void KrylovSolveZ(
   islandBackPropSolverStats.stats = stats;
 }
 
-// Use a NR solver for the linear problem dres * z = rhs, where dres is approximated.
-static void NewtonSolveZ(
-    entt::registry& reg,
-    entt::entity island,
-    SnleProblem<real>& problemForward,
-    ColumnVectorView<real const> rhs,
-    ColumnVectorView<real> outZ) {
-  auto const& islandDofInfo = reg.get<CIslandDofInfo>(island);
-  int const numDofs = islandDofInfo.dofsSize;
-
-  // Retrieve backpropagation solver stats component.
-  auto& islandBackPropSolverStats = reg.get<CIslandBackPropSolverStats>(island);
-
-  // Configure NR solver
-  // ------------------------------------------------------------------------
-  NewtonSolverParams newtonParams;
-  GetIslandNewtonParams(reg, island, newtonParams);
-  // Apply general back-propagation parameters
-  // - Currently, the back-propagation solver uses regular residual-based line search, but in the
-  // test examples line-search never acted in practice.
-  // - Allow reuse of the dresidual on all Newton iterations.
-  newtonParams.dResidualAssemblyPeriod = std::numeric_limits<int>::max();
-  // - Disable explosion control for two reasons: (1) The state was generated in a forward solve,
-  // where possible explosions were already handled. (2) In the remote chance of an explosion, there
-  // is no explosion handling mechanism, as the solver doesn't go through the actors.
-  newtonParams.explosionControl = false;
-  // Apply user-defined parameters for outer solver (Newton)
-  auto const& solverParams = reg.ctx<CBackPropagationSolverParams const>();
-  newtonParams.verbosity = solverParams.verbosity;
-  newtonParams.maxIter = solverParams.outerSolverMaxIter;
-  newtonParams.absTolRes = solverParams.outerSolverAbsTol;
-  newtonParams.relTolRes = solverParams.outerSolverRelTol;
-  newtonParams.convergenceMode = solverParams.outerSolverConvergenceMode;
-  // Apply user-defined parameters for inner solver (linear)
-  newtonParams.lParams.absTol = solverParams.innerSolverAbsTol;
-  auto& preconditioner = reg.get<CIslandPreconditioner>(island);
-  NewtonSolver<real> solver(newtonParams, preconditioner);
-
-  // SNLE Callback Functions
-  // -----------------------------------------------------------------------
-  SnleProblemFunctions<real> functions;
-  functions.onPostNewSolution = [](auto& /*problem*/) {}; // Not currently used.
-  functions.onPostNewIncrement = [](auto& problem) { problem.solution += problem.increment; };
-  functions.assemble = [&](SnleProblem<real>& problem, AssemblyParams const& params) {
-    // dresidual assembly (only once)
-    if (params.assemDRes) {
-      // Assemble approx dresidual the first time
-      AssemblyParams paramsDRes = {
-          .assemObj = false,
-          .assemRes = false,
-          .assemDRes = true,
-          .psdDRes = params.psdDRes,
-          .fittedSaturationHessian = params.fittedSaturationHessian};
-      solver::AssembleIslandPipeline(reg, island, paramsDRes, problem);
-    }
-
-    // residual or objective assembly
-    if (params.assemObj || params.assemRes) {
-      // Stack memory for 100 dofs
-      MOCHI_FILO_STACK_ALLOCATOR(allocator, 100 * sizeof(real));
-
-      // Finite-difference approximation of dres * z
-      ColumnVector<real> dresTimesZ(problem.GetDofsSize(), &allocator);
-      GetHessianVectorProduct(
-          reg, island, GradTarget::Current, problemForward, problem.GetSolution(), dresTimesZ);
-
-      if (params.assemObj) {
-        // obj = 1/2 * zT * dres * z - zT * rhs
-        auto const& z = problem.GetSolution();
-        problem.objective = 0.5_r * z.Dot(dresTimesZ) - z.Dot(rhs);
-      }
-
-      if (params.assemRes) {
-        // res = dres * z - rhs
-        ColumnVector<real> res = std::move(dresTimesZ); // Reuse memory
-        res -= rhs;
-
-        // Write the actor residuals and convergence weights.
-        auto descendants = reg.get<CIslandDescendants const>(island).actors;
-        problem.actorResiduals.clear();
-        problem.actorConvergenceWeights.clear();
-        problem.actorResiduals.reserve(descendants.size());
-        problem.actorConvergenceWeights.reserve(descendants.size());
-        ecs::InvokeForEach<ecs::policy::AllowMutableExternalParams>(
-            WriteToActorResidual, reg, descendants, AsConstView(res), std::ref(problem));
-      }
-    }
-  };
-
-  // SNLE Problem
-  // -----------------------------------------------------------------------
-  SnleProblem<real> problem(numDofs, numDofs, std::move(functions));
-  problem.solution.SetZero();
-
-  // Solve
-  auto status = solver.Solve(problem);
-  islandBackPropSolverStats.stats = StageSolverStats::FromNewtonSolverStatus(status);
-  outZ = problem.GetSolution();
-}
-
 static void SetForceContainer(
     ColumnVectorView<real const> data,
     ecs::Excluded<TagArticulatedLinkActor>,
@@ -653,14 +539,7 @@ static void BackPropagationSolveIslandAsync(
   // 2. Solve linear problem
   rhs *= -1_r;
   auto zSolve = vec1.TopRows(dofsSize); // use vec1 as zSolve
-  auto const& solverParams = reg.ctx<CBackPropagationSolverParams const>();
-  if (solverParams.useNewtonOuterSolver) {
-    // Use Newton-Raphson outer solver
-    NewtonSolveZ(reg, island, problemForward, rhs, zSolve);
-  } else {
-    // Use Krylov outer solver (PCG with MINRES fallback)
-    KrylovSolveZ(reg, island, problemForward, rhs, zSolve);
-  }
+  KrylovSolveZ(reg, island, problemForward, rhs, zSolve);
 
   // 3. Update actor gradient containers.
   auto forceGrad = vec0.TopRows(dofsSize); // use vec0 as grad; rhs is no longer needed

@@ -25,18 +25,12 @@ class BackPropagationSolverParams:
     """Parameters of the solve in differentiability back-propagation."""
     verbosity: mochi_physics.VerbosityLevel
     """Verbosity level of the back-propagation solver's logging."""
-    use_newton_outer_solver: bool
-    """Use a Newton solver for the outer adjoint solve instead of the default Krylov
-    solver.
-    """
     outer_solver_max_iter: int
     """Maximum number of outer-solver iterations for the adjoint solve."""
     outer_solver_abs_tol: float
     """Absolute convergence tolerance for the outer solver."""
     outer_solver_rel_tol: float
     """Relative convergence tolerance for the outer solver."""
-    outer_solver_convergence_mode: mochi_physics.NonLinearSolverConvergenceMode
-    """Convergence-checking mode for the outer solver."""
     inner_solver_abs_tol: float
     """Absolute convergence tolerance for the inner (linear) solver."""
     eps_finite_diff: float
@@ -54,11 +48,9 @@ class BackPropagationSolverParams:
         self,
         *,
         verbosity: mochi_physics.VerbosityLevel | int = ...,
-        use_newton_outer_solver: bool = ...,
         outer_solver_max_iter: int = ...,
         outer_solver_abs_tol: float = ...,
         outer_solver_rel_tol: float = ...,
-        outer_solver_convergence_mode: mochi_physics.NonLinearSolverConvergenceMode | int = ...,
         inner_solver_abs_tol: float = ...,
         eps_finite_diff: float = ...,
         validate_finite_diff: bool = ...,

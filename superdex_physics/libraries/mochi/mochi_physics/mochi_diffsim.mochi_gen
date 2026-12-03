@@ -23,9 +23,6 @@ struct diffsim::BackPropagationSolverParams [no_reflection] {
   // @brief Verbosity level of the back-propagation solver's logging.
   VerbosityLevel verbosity = VerbosityLevel::Warning;
 
-  // @brief Use a Newton solver for the outer adjoint solve instead of the default Krylov solver.
-  bool useNewtonOuterSolver = false;
-
   // @brief Maximum number of outer-solver iterations for the adjoint solve.
   int outerSolverMaxIter = 10;
 
@@ -34,10 +31,6 @@ struct diffsim::BackPropagationSolverParams [no_reflection] {
 
   // @brief Relative convergence tolerance for the outer solver.
   real outerSolverRelTol = 1e-10;
-
-  # TODO(T273020090): Enable NonLinearSolverConvergenceMode::PerActorWeighted.
-  // @brief Convergence-checking mode for the outer solver.
-  NonLinearSolverConvergenceMode outerSolverConvergenceMode = NonLinearSolverConvergenceMode::Global;
 
   // @brief Absolute convergence tolerance for the inner (linear) solver.
   real innerSolverAbsTol = 1e-10;

@@ -94,7 +94,7 @@
 //   matches the current weights on nonzero isotropic blocks. Null modes, e.g. rotation about the
 //   line from the joint to an offset point mass, and massless subtrees need a separate residual
 //   scale. The block weights must reach the per-actor Newton norm and the weighted Krylov stopping
-//   criterion, through forward and adjoint Newton assembly. Free-joint and rigid-actor rotations
+//   criterion, through the forward Newton assembly. Free-joint and rigid-actor rotations
 //   share the limitation.
 // - Normalize articulated DoFs with Q_c = 0 and joint inertia D > 0 in dynamic steps, e.g. a
 //   massless subtree. For a prismatic DoF, an acceleration error of aRef gives an inertial force

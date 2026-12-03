@@ -33,12 +33,9 @@ struct BackPropagationSceneStats {
 
 struct BackPropagationSolverParams {
   VerbosityLevel verbosity = NonLinearSolverParams{}.verbosity;
-  bool useNewtonOuterSolver = false;
   int outerSolverMaxIter = 10;
   real outerSolverAbsTol = 1e-3_r;
   real outerSolverRelTol = 1e-10_r;
-  NonLinearSolverConvergenceMode outerSolverConvergenceMode =
-      NonLinearSolverConvergenceMode::Global;
   real innerSolverAbsTol = 1e-10_r;
   real epsFiniteDiff = kDefaultBackPropagationEpsFiniteDiff;
   bool validateFiniteDiff = false;
