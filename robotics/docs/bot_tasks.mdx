@@ -139,6 +139,26 @@ and the same group with the plugs swapped. Groups do not nest. A group's leaves
 are evaluated together at the group's `evaluationRateS`, and the group's
 `latch` applies to the combined result; a leaf inside a group cannot latch.
 
+`RingAround` tests a closed-loop rod, such as a rubber band or an O-ring,
+against a set of members from the rod's current nodes. `Inside` passes while
+the ring loops around every member, `Outside` while it loops around none. A
+member that is a rod is its node polyline; any other member is the segment along
+`memberAxisLocal` (default local Z) across its bounding box. Optional checks
+make it fail while any ring element is stretched past `maxStrain` (length over
+rest length, minus one), while every crossing of a member lies within
+`endMarginM` of one of its ends, while a member's midpoint is farther than `togetherM` from the
+other members, while any ring node is farther than `maxNodeDistanceM` from every member,
+while the ring's centroid is farther than `maxRingDistanceM`
+from the members' mean midpoint in the world X/Y plane, or while a member's
+midpoint is less than `minMemberHeightM` above the top of
+`heightReferenceTaskObject`'s bounding box. A band around three rods, at least
+30 mm from their ends:
+
+```json
+{"RingAround": {"ringTaskObject": "band", "memberTaskObjects": ["rod_0", "rod_1", "rod_2"],
+                "endMarginM": 0.03, "maxStrain": 1.0}}
+```
+
 Criteria can also name existing scene bots or base-scene actors when their
 reference prefix is declared in **`terminationCriteria.sceneObjects`**. For a
 scene bot named `fixture` whose link `socket` is the target:
