@@ -313,27 +313,32 @@ enum struct MethodToTest {
 };
 } // namespace
 
-// Helper to call to call a per-entity system for a list of entities
-template <MethodToTest kMethod, typename SystemT, typename SubsetT, typename... ExternalT>
+// Helper to call a per-entity system for a list of entities
+template <
+    MethodToTest kMethod,
+    typename... Policies,
+    typename SystemT,
+    typename SubsetT,
+    typename... ExternalT>
 static void TestInvokeForEachLocal(
     SystemT system,
     entt::registry& reg,
     SubsetT const& entities,
     ExternalT... extParams) {
   if constexpr (kMethod == MethodToTest::InvokeForEach) {
-    InvokeForEach(system, reg, entities, extParams...);
+    InvokeForEach<Policies...>(system, reg, entities, extParams...);
   } else if constexpr (kMethod == MethodToTest::ParallelInvokeForEach) {
-    ParallelInvokeForEach("label", system, reg, entities, extParams...);
+    ParallelInvokeForEach<Policies...>("label", system, reg, entities, extParams...);
   } else if constexpr (kMethod == MethodToTest::ScheduleInvokeForEach) {
     TaskSemaphore sem;
-    ScheduleInvokeForEach(sem, "label", system, reg, entities, extParams...);
+    ScheduleInvokeForEach<Policies...>(sem, "label", system, reg, entities, extParams...);
     sem.Wait();
   } else {
     static_assert(std::is_void_v<SystemT>, "Unsupported MethodToTest");
   }
 }
 
-// Helper to call to call a per-entity system for each entity in the registry,
+// Helper to call a per-entity system for each entity in the registry,
 // using the specified invocation method
 template <MethodToTest kMethod, typename SystemT, typename... ExternalT>
 static void TestInvokeForEach(SystemT system, entt::registry& reg, ExternalT... extParams) {
@@ -438,12 +443,19 @@ static void TestInvokeForEachLocal() {
     EXPECT_EQ(expectedTotal, result.total.load());
   }
 
-  // All
+  // All, with ComponentA taken both as C& and as C const&, which only global invocations reject
   {
+    auto sharedPoolSumFn =
+        +[](ComponentA& comp, ComponentA const& constComp, CtxGlobal<MutableResult const> out) {
+          out->count++;
+          out->total += comp.value + constComp.value;
+        };
+
     result.Reset();
-    TestInvokeForEachLocal<kMethod>(sumFn, reg, allEntities);
+    TestInvokeForEachLocal<kMethod, policy::AllowReadWriteSameComponent>(
+        sharedPoolSumFn, reg, allEntities);
     EXPECT_EQ(kNumEntities, result.count.load());
-    EXPECT_EQ(totalValue, result.total.load());
+    EXPECT_EQ(2 * totalValue, result.total.load());
   }
 
   // Use a std::unordered_set, just to show we can

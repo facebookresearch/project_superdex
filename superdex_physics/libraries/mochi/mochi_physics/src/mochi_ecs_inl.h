@@ -1096,16 +1096,18 @@ struct ViewOfEntity<ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>> {
 
 // Builds a view of the given type, unless an included pool is empty, which leaves the view empty.
 // It stops at the first empty pool, such as a missing pool's placeholder.
-template <typename ViewT>
+template <typename ViewT, bool kIterable = true>
 struct NonEmptyView;
 
-template <typename... IncludeT, typename... ExcludeT>
-struct NonEmptyView<ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>> {
-  // EnTT's view iterator skips every included pool equal to the leading one, the smallest, so two
-  // types that share a pool, like C and C const, leave the iterator a null pool when it leads.
+template <typename... IncludeT, typename... ExcludeT, bool kIterable>
+struct NonEmptyView<ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>, kIterable> {
+  // EnTT 3.9's view iterator skips every included pool equal to the leading one, the smallest, so
+  // two types that share a pool, like C and C const, leave the iterator a null pool when it leads.
+  // Callers that only call contains and get pass kIterable = false.
   static_assert(
-      entt::type_list_unique_t<entt::type_list<std::remove_const_t<IncludeT>...>>::size ==
-          sizeof...(IncludeT),
+      !kIterable ||
+          entt::type_list_unique_t<entt::type_list<std::remove_const_t<IncludeT>...>>::size ==
+              sizeof...(IncludeT),
       "Per-entity systems invoked globally cannot take a component both as C& and as C const& or "
       "Included<C>, because iterating their view can crash. Please take the component once, for "
       "example as C& alone, or invoke the system on a list of entities or a single entity instead.");
@@ -1410,18 +1412,21 @@ inline void ScheduleInvokeForEachImpl(
   auto invoker = InvokerImpl<entt::type_list<Policies...>, ExternalT...>{extParams...};
   static_assert(invoker.EnforcePerEntitySystemPolicies(SystemT{})); // no exceptions
 #if MOCHI_ASSERT_VERBOSE_ENABLED
-  // Paranoid check to prevent duplicate entities. Note that entitySet does not have to be a set.
-  // It could be any forward iterable container.
+  // Paranoid checks for invalid and duplicate entities. Note that entitySet does not have to be a
+  // set. It could be any forward iterable container.
+  for (entt::entity const e : entitySet) {
+    MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity in entity set.");
+  }
   std::vector<entt::entity> sorted(std::begin(entitySet), std::end(entitySet));
   std::sort(sorted.begin(), sorted.end());
   MOCHI_ASSERT_VERBOSE(
       std::unique(sorted.begin(), sorted.end()) == sorted.end(),
       "Repeat entities detected in list!");
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
+
   // A view looks up all of the system's pools up front, which only pays off across entities.
   if (std::size(entitySet) == 1) {
     entt::entity const e = *std::begin(entitySet);
-    MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity in entity set.");
     // The task fetches through the registry, as in TryScheduleInvokeOnEntity.
     if (invoker.CanInvokeOnEntity(system, reg, e)) {
       Schedule(sem, debugLabel, [invoker, system, &reg, e]() MOCHI_FORCE_INLINE_LAMBDA {
@@ -1431,16 +1436,18 @@ inline void ScheduleInvokeForEachImpl(
     return;
   }
 
-  auto view = invoker.GetViewFromSystem(system, reg);
+  using ViewType = decltype(invoker.GetViewFromSystem(system, reg));
+  auto const view = NonEmptyView<ViewType, /*kIterable=*/false>::Get(reg);
+  if (!view) {
+    return;
+  }
+
   ScheduleForEachIf(
       sem,
       debugLabel,
       entitySet,
-      [&](entt::entity e) MOCHI_FORCE_INLINE_LAMBDA {
-        MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity in entity set.");
-        return view.contains(e);
-      },
-      [invoker, system, &reg, view](entt::entity e)
+      [&](entt::entity e) MOCHI_FORCE_INLINE_LAMBDA { return view->contains(e); },
+      [invoker, system, &reg, view = *view](entt::entity e)
           MOCHI_FORCE_INLINE_LAMBDA { invoker.InvokeOnEntityInView(system, reg, view, e); });
 }
 } // namespace detail
