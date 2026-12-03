@@ -589,6 +589,13 @@ std::vector<char> mochi::mesh::InvokeMeshCli(
     Span<char const> requestPayload,
     Error& error) {
   MOCHI_ERROR_RETURN(error, {});
+  if constexpr (MOCHI_PLATFORM_WEB) {
+    MOCHI_ERROR_SET(
+        error,
+        "Mesh operations are not available in WebAssembly builds: the superdex_mesh_cli helper "
+        "cannot run in a browser.");
+    return {};
+  }
 
   std::string const cliPath = FindMeshCliPath();
   MOCHI_ERROR_IF(

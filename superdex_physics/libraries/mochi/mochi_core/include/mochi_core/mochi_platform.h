@@ -306,6 +306,7 @@
     - MOCHI_PLATFORM_LINUX      Compiling for Linux (not including Android)
     - MOCHI_PLATFORM_MACOS      Compiling for MacOS.
     - MOCHI_PLATFORM_WINDOWS    Compiling for Windows.
+    - MOCHI_PLATFORM_WEB        Compiling for WebAssembly (Emscripten).
 
 */
 #if defined(__ANDROID__)
@@ -330,6 +331,12 @@
 #define MOCHI_PLATFORM_WINDOWS 1
 #else
 #define MOCHI_PLATFORM_WINDOWS 0
+#endif
+
+#if defined(__EMSCRIPTEN__)
+#define MOCHI_PLATFORM_WEB 1
+#else
+#define MOCHI_PLATFORM_WEB 0
 #endif
 
 /**************************************************************************************************
@@ -860,7 +867,7 @@ enum class ConceptMatch { True };
 #endif
 #if !(                                                                        \
     MOCHI_PLATFORM_ANDROID || MOCHI_PLATFORM_LINUX || MOCHI_PLATFORM_MACOS || \
-    MOCHI_PLATFORM_WINDOWS)
+    MOCHI_PLATFORM_WINDOWS || MOCHI_PLATFORM_WEB)
 #error "Unknown platform"
 #endif
 

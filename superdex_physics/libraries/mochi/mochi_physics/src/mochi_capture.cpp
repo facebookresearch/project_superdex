@@ -64,7 +64,7 @@ static_assert(sizeof(CaptureFooter) == 4, "Unexpected size");
 struct CaptureHeader {
   [[maybe_unused]] static constexpr size_t kMaxNumCtxComponentTypes = UINT16_MAX;
   [[maybe_unused]] static constexpr size_t kMaxNumEntityComponentTypes = UINT16_MAX;
-  [[maybe_unused]] static constexpr size_t kMaxDataSize = UINT64_MAX;
+  [[maybe_unused]] static constexpr size_t kMaxDataSize = SIZE_MAX;
   bool operator==(CaptureHeader const& rhs) const = default;
 
   std::array<char, 4> label{'m', 'c', 'a', 'p'}; // "Mochi CAPture"

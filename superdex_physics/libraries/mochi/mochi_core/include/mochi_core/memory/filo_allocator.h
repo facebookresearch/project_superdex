@@ -41,7 +41,11 @@ namespace mochi {
 class FiloAllocator final : public Allocator {
   MOCHI_DECLARE_NO_COPY(FiloAllocator);
 
-  struct Header {
+ public:
+  static constexpr size_t kMinAlignment = 8;
+
+ private:
+  struct alignas(kMinAlignment) Header {
     Header* prev; // Linked list of page headers
     size_t offset; // Next allocation comes from address (Data() + offset)
     size_t size; // Usable page size (bytes). Page alocation size is (size + sizeof(Header)).
@@ -52,7 +56,6 @@ class FiloAllocator final : public Allocator {
   };
 
  public:
-  static constexpr size_t kMinAlignment = 8;
   static constexpr size_t kMaxAlignment = 256;
   static constexpr size_t kMinPageSize = kMinAlignment;
   static constexpr size_t kHeaderSize = sizeof(Header);

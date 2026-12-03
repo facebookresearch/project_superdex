@@ -23,8 +23,9 @@
 #include <atomic>
 #include <unordered_map>
 
-#define MOCHI_USE_GNU_NAME_DEMANGLING                                          \
-  ((MOCHI_PLATFORM_ANDROID || MOCHI_PLATFORM_MACOS || MOCHI_PLATFORM_LINUX) && \
+#define MOCHI_USE_GNU_NAME_DEMANGLING                                         \
+  ((MOCHI_PLATFORM_ANDROID || MOCHI_PLATFORM_MACOS || MOCHI_PLATFORM_LINUX || \
+    MOCHI_PLATFORM_WEB) &&                                                    \
    (MOCHI_COMPILER_CLANG || MOCHI_COMPILER_GCC))
 
 #if MOCHI_USE_GNU_NAME_DEMANGLING
