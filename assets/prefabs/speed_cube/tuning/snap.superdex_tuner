@@ -1,0 +1,122 @@
+{
+  "assetsRoot": "",
+  "prefab": "./../speed_cube.superdex_prefab",
+  "prefabOverrides": [
+    {
+      "path": "actors.articulated[name=speed_cube].jointPose",
+      "value": "[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5235988, 0.0, -0.5235988, 0.0, -0.5235988, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5235988, 0.0, 0.0, 0.0]"
+    }
+  ],
+  "loads": [
+    {
+      "name": "hold_center_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube/center_link",
+      "pointLocal": [
+        0,
+        0,
+        0
+      ],
+      "waypoints": [
+        {
+          "time": 0,
+          "position": [
+            0,
+            0,
+            0.0255
+          ],
+          "rotation": [
+            -6.25272241e-06,
+            5.14986323e-06,
+            -1.2062776e-06
+          ],
+          "interpolation": "Step"
+        }
+      ],
+      "drive": {
+        "responseHz": 20,
+        "dampingRatio": 1,
+        "maxAcceleration": 0,
+        "rotation": true,
+        "rotResponseHz": 20,
+        "rotDampingRatio": 1,
+        "maxAngularAcceleration": 0
+      }
+    }
+  ],
+  "probes": [
+    {
+      "kind": "SolverStats",
+      "target": ""
+    },
+    {
+      "kind": "Performance",
+      "target": ""
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube/center_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube/corner2_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube/corner3_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube/corner4_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube/corner5_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube/corner6_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube/corner7_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube/corner8_link"
+    },
+    {
+      "kind": "JointState",
+      "target": "speed_cube/corner3_joint"
+    }
+  ],
+  "stopConditions": [],
+  "run": {
+    "singleThreaded": true,
+    "dt": 0.005,
+    "record": {
+      "enabled": true,
+      "contactPoints": false,
+      "staticActors": false
+    },
+    "duration": 1.0,
+    "groundPlane": false,
+    "gravity": [
+      0,
+      0,
+      0
+    ]
+  },
+  "comment": "Snap check: the x- layer (corners 3, 4, 5, 7) starts 30 deg off aligned and is let go with only the center held. The detent springs pull it back to within 3 deg in 0.07 s, overshooting by less than half a degree, and it ends aligned. Started past 45 deg it snaps forward to 90 deg instead.",
+  "plots": [
+    {
+      "channels": [
+        "speed_cube/corner3_joint.q0",
+        "speed_cube/corner3_joint.q1",
+        "speed_cube/corner3_joint.q2"
+      ],
+      "height": 160
+    }
+  ]
+}

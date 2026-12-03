@@ -1,0 +1,126 @@
+{
+  "assetsRoot": "",
+  "prefab": "./../speed_cube.superdex_prefab",
+  "prefabOverrides": [
+    {
+      "path": "actors.articulated[name=speed_cube].jointPose",
+      "value": "[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5235988, 0.0, -0.5235988, 0.0, -0.5235988, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.5235988, 0.0, 0.0, 0.0]"
+    },
+    {
+      "path": "contactFilter.layerContactSymmetric",
+      "value": "[]"
+    }
+  ],
+  "loads": [
+    {
+      "name": "hold_center_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube/center_link",
+      "pointLocal": [
+        0,
+        0,
+        0
+      ],
+      "waypoints": [
+        {
+          "time": 0,
+          "position": [
+            0,
+            0,
+            0.0255
+          ],
+          "rotation": [
+            -6.25272241e-06,
+            5.14986323e-06,
+            -1.2062776e-06
+          ],
+          "interpolation": "Step"
+        }
+      ],
+      "drive": {
+        "responseHz": 20,
+        "dampingRatio": 1,
+        "maxAcceleration": 0,
+        "rotation": true,
+        "rotResponseHz": 20,
+        "rotDampingRatio": 1,
+        "maxAngularAcceleration": 0
+      }
+    }
+  ],
+  "probes": [
+    {
+      "kind": "SolverStats",
+      "target": ""
+    },
+    {
+      "kind": "Performance",
+      "target": ""
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube/center_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube/corner2_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube/corner3_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube/corner4_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube/corner5_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube/corner6_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube/corner7_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube/corner8_link"
+    },
+    {
+      "kind": "JointState",
+      "target": "speed_cube/corner3_joint"
+    }
+  ],
+  "stopConditions": [],
+  "run": {
+    "singleThreaded": true,
+    "dt": 0.005,
+    "record": {
+      "enabled": true,
+      "contactPoints": false,
+      "staticActors": false
+    },
+    "duration": 1.0,
+    "groundPlane": false,
+    "gravity": [
+      0,
+      0,
+      0
+    ]
+  },
+  "comment": "Snap check without layer filters, as in an Unreal Blueprint import, which drops them: the x- layer starts 30 deg off aligned and is let go with only the center held. It still snaps back within 3 deg in 0.07 s because the separation of the shells from the inner pieces and from each other is also written as link-pair filters. Without those, the shells (solid blocks that overlap the inner pieces) lock the cube and push it around.",
+  "plots": [
+    {
+      "channels": [
+        "speed_cube/corner3_joint.q0",
+        "speed_cube/corner3_joint.q1",
+        "speed_cube/corner3_joint.q2"
+      ],
+      "height": 160
+    }
+  ]
+}

@@ -1,0 +1,209 @@
+{
+  "assetsRoot": "",
+  "prefab": "./snap_squeezed.mochi_scene",
+  "prefabOverrides": [
+    {
+      "path": "prefabs[name=cube].actors.articulated[name=speed_cube].jointPose",
+      "value": "[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.6981317, 0.0, -0.6981317, 0.0, -0.6981317, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.6981317, 0.0, 0.0, 0.0]"
+    }
+  ],
+  "loads": [
+    {
+      "name": "hold_center_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "cube/speed_cube/center_link",
+      "pointLocal": [
+        0,
+        0,
+        0
+      ],
+      "waypoints": [
+        {
+          "time": 0,
+          "position": [
+            0,
+            0,
+            0.0255
+          ],
+          "rotation": [
+            -6.25272241e-06,
+            5.14986323e-06,
+            -1.2062776e-06
+          ],
+          "interpolation": "Step"
+        }
+      ],
+      "drive": {
+        "responseHz": 20,
+        "dampingRatio": 1,
+        "maxAcceleration": 0,
+        "rotation": true,
+        "rotResponseHz": 20,
+        "rotDampingRatio": 1,
+        "maxAngularAcceleration": 0
+      }
+    },
+    {
+      "name": "drv_padA",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "padA",
+      "pointLocal": [
+        0.005,
+        0.015,
+        0.015
+      ],
+      "waypoints": [
+        {
+          "time": 0,
+          "position": [
+            -0.026,
+            0,
+            0.0255
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "interpolation": "Step"
+        }
+      ],
+      "drive": {
+        "responseHz": 60,
+        "dampingRatio": 1,
+        "maxAcceleration": 555.556,
+        "rotation": true,
+        "rotResponseHz": 30,
+        "rotDampingRatio": 1,
+        "maxAngularAcceleration": 0
+      }
+    },
+    {
+      "name": "drv_padB",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "padB",
+      "pointLocal": [
+        0.005,
+        0.015,
+        0.015
+      ],
+      "waypoints": [
+        {
+          "time": 0,
+          "position": [
+            0.026,
+            0,
+            0.0255
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "interpolation": "Step"
+        }
+      ],
+      "drive": {
+        "responseHz": 60,
+        "dampingRatio": 1,
+        "maxAcceleration": 555.556,
+        "rotation": true,
+        "rotResponseHz": 30,
+        "rotDampingRatio": 1,
+        "maxAngularAcceleration": 0
+      }
+    }
+  ],
+  "probes": [
+    {
+      "kind": "SolverStats",
+      "target": ""
+    },
+    {
+      "kind": "Performance",
+      "target": ""
+    },
+    {
+      "kind": "BodyPose",
+      "target": "cube/speed_cube/center_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "cube/speed_cube/corner2_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "cube/speed_cube/corner3_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "cube/speed_cube/corner4_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "cube/speed_cube/corner5_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "cube/speed_cube/corner6_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "cube/speed_cube/corner7_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "cube/speed_cube/corner8_link"
+    },
+    {
+      "kind": "JointState",
+      "target": "cube/speed_cube/corner3_joint"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "padA"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "padB"
+    }
+  ],
+  "stopConditions": [],
+  "run": {
+    "singleThreaded": true,
+    "dt": 0.005,
+    "record": {
+      "enabled": true,
+      "contactPoints": false,
+      "staticActors": false
+    },
+    "duration": 1.2,
+    "groundPlane": false,
+    "gravity": [
+      0,
+      0,
+      0
+    ]
+  },
+  "comment": "Snap check with a grip along the layer axis: two frictionless pads squeeze the cube's x ends with 5 N each, and the x- layer (corners 3, 4, 5, 7) starts 40 deg off aligned, close to the halfway point, and is let go with only the center held. The detent springs still pull it back to aligned within 0.5 deg in 0.16 s; started past 45 deg it snaps forward to 90 deg. The squeeze is carried by the inner pieces' flat faces, which have almost no friction; friction there, or in contact between the shells, is what would hold a layer part way.",
+  "plots": [
+    {
+      "channels": [
+        "cube/speed_cube/corner3_joint.q0",
+        "cube/speed_cube/corner3_joint.q1",
+        "cube/speed_cube/corner3_joint.q2"
+      ],
+      "height": 160
+    },
+    {
+      "channels": [
+        "load.drv_padA.mag",
+        "load.drv_padB.mag"
+      ],
+      "height": 120
+    }
+  ]
+}
