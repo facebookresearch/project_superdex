@@ -6,7 +6,7 @@ sidebar_position: 2
 # Slit Annular Ring Benchmark
 
 :::caution Experimental
-Shell actors are part of the **experimental** API. Their API may change in future releases.
+This example uses the experimental `shell_material_params_from3d_isotropic` material helper. Its API may change in future releases.
 :::
 
 This example solves the slit annular ring benchmark described by [Sze et al. (2004)](#references), a standard test for geometrically nonlinear thin-shell analysis from the engineering mechanics literature.
@@ -51,9 +51,8 @@ material = sdp.experimental.shell_material_params_from3d_isotropic(
 material.mass_damping_coefficient = MASS_DAMPING_COEFFICIENT
 material.membrane_collapse_barrier_scale = 0.0
 
-actor = sdp.experimental.create_shell_actor(
-    scene,
-    sdp.experimental.ShellActorParams(
+actor = scene.create_shell_actor(
+    sdp.ShellActorParams(
         name="SlitAnnularRing",
         shape=shape,
         material=material,

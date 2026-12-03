@@ -6,7 +6,7 @@ sidebar_position: 1
 # T-shirt on Plane
 
 :::caution Experimental
-Shell actors and shell self-contact are part of the **experimental** API. Their APIs may change in future releases.
+This example uses experimental APIs: the `experimental_eval` solver settings and the `shell_material_params_from3d_isotropic` material helper. Their APIs may change in future releases.
 :::
 
 This example simulates a triangle-mesh T-shirt falling onto a static ground plane. It demonstrates loading a garment mesh, deriving shell properties from familiar three-dimensional material parameters, and enabling point-cloud self-contact.
@@ -84,7 +84,7 @@ INITIAL_X_TRANSLATION = -0.5  # [m]
 INITIAL_HEIGHT = 0.1  # [m]
 CONTACT_RADIUS = 1.5e-2  # [m]
 
-shell_params = sdp.experimental.ShellActorParams(
+shell_params = sdp.ShellActorParams(
     name="T-shirt",
     shape=shape,
     material=material,
@@ -95,7 +95,7 @@ shell_params = sdp.experimental.ShellActorParams(
 shell_params.point_cloud_collider.radius = CONTACT_RADIUS
 shell_params.point_cloud_collider.self_contact = True
 
-shell_actor = sdp.experimental.create_shell_actor(scene, shell_params)
+shell_actor = scene.create_shell_actor(shell_params)
 ```
 
 The contact radius controls the interaction range. While it corresponds, in principle, to the thickness of the shell in the context of self-contact, it is typically chosen significantly larger than the shell's physical thickness.

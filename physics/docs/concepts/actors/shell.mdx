@@ -5,10 +5,6 @@ sidebar_position: 6
 
 # Shell Actors
 
-:::caution Experimental
-Shell actors are part of the **experimental** API. Their API may change in future releases.
-:::
-
 Shell actors represent **thin-shell surface elements** for simulating membranes, fabrics, and other sheet-like deformable structures. Unlike [soft (FEM) actors](./soft/overview.mdx), which use volumetric tetrahedral meshes, shell actors operate on **surface triangle meshes** and model both in-plane stretching and out-of-plane bending.
 
 ## Formulation
@@ -95,7 +91,7 @@ $$
 \qquad
 \rho_{A0} = h\rho_0~.
 $$
-The utility function `ShellMaterialParamsFrom3dIsotropic` is provided to apply these formulas.  Even for materials where these assumptions do not apply (e.g., textiles consisting of woven threads), this can provide a reasonable starting point for relative orders of magnitude of membrane and bending terms.  The stiffness-damping coefficient $\beta_R$ can be taken directly from a 3D material, while the mass-damping coefficient $\alpha_R$ can be tuned empirically as a crude approximation of air resistance effects.
+The experimental utility function `ShellMaterialParamsFrom3dIsotropic` / `shell_material_params_from3d_isotropic` is provided to apply these formulas.  Even for materials where these assumptions do not apply (e.g., textiles consisting of woven threads), this can provide a reasonable starting point for relative orders of magnitude of membrane and bending terms.  The stiffness-damping coefficient $\beta_R$ can be taken directly from a 3D material, while the mass-damping coefficient $\alpha_R$ can be tuned empirically as a crude approximation of air resistance effects.
 
 ### Discretization
 
@@ -125,7 +121,11 @@ If an edge is at a boundary of the mesh, the missing face normal is set to the n
 
 ## Parameters Reference
 
+Create shell actors with [`Scene::CreateShellActor`](pathname:///generated/api/latest/cpp/classsuperdex_1_1Scene.html) / [`Scene.create_shell_actor`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.Scene.create_shell_actor).
+
 ### `ShellActorParams`
+
+The creation fields are defined by `ShellActorParams` ([C++](pathname:///generated/api/latest/cpp/structsuperdex_1_1ShellActorParams.html), [Python](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.ShellActorParams)).
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
@@ -133,15 +133,17 @@ If an edge is at a boundary of the mesh, the missing face normal is set to the n
 | `layer` | `DynamicString` | `""` | Layer name for grouping |
 | `worldFromLocal` | [`TransformRT`](pathname:///generated/api/latest/cpp/classsuperdex_1_1TransformRT.html) | Identity | Initial world-space transform |
 | `shape` | [`ShapeHandle`](pathname:///generated/api/latest/cpp/structsuperdex_1_1ShapeHandle.html) | -- | **Required.** Must be a `TriangularMeshShape` created with [`CreateTriMeshShape`](pathname:///generated/api/latest/cpp/classsuperdex_1_1Context.html). |
-| `material` | `ShellMaterialParams` | See below | Material properties (membrane Lamé parameters, bending, areal density) |
-| `colliderType` | `ColliderType` | `PointCloud` | Must be `ColliderType::PointCloud` or `ColliderType::None`. Controls shell-to-shell contact participation. |
+| `material` | [`ShellMaterialParams`](#shellmaterialparams) | Default | Material properties (membrane Lamé parameters, bending, areal density). |
+| `colliderType` | `ColliderType` | `PointCloud` | `PointCloud` or `Auto` enables a point-cloud collider; `None` disables it. Controls shell-to-shell contact participation. |
 | `contact` | [`ContactParams`](pathname:///generated/api/latest/cpp/structsuperdex_1_1ContactParams.html) | Default | Contact properties for interactions with volume (non-shell) actors. Friction settings also apply to shell-shell contact. |
-| `pointCloudCollider` | `PointCloudColliderParams` | Default | [Point-cloud collider parameters](../contact.md#pointcloudcolliderparams). |
+| `pointCloudCollider` | [`PointCloudColliderParams`](../contact.md#pointcloudcolliderparams) | Default | Point-cloud collider parameters shared with rod actors. |
 | `hasGravity` | `bool` | `true` | Whether gravity affects this actor |
 | `contactElementType` | `ActorBoundaryElementType` | `Default` | Quadrature type for contact element sampling on the shell mesh, or on the contact skin when `useContactSkin` is enabled |
 | `useContactSkin` | `bool` | `false` | Samples contact on the shape's contact skin instead of the shell mesh. Requires a triangular contact skin with linear embedding data. |
 
 ### `ShellMaterialParams`
+
+The material fields are defined by `ShellMaterialParams` ([C++](pathname:///generated/api/latest/cpp/structsuperdex_1_1ShellMaterialParams.html), [Python](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.ShellMaterialParams)). See [Parameter Selection](#parameter-selection) for formulas relating these parameters to homogeneous three-dimensional materials.
 
 | Parameter | Type | Default | Units | Description |
 |-----------|------|---------|-------|-------------|
