@@ -12,7 +12,7 @@ Prefabs are declarative JSON documents that describe a complete physics scene or
 
 A prefab can contain:
 
-- Rigid, soft, rod, and articulated actors, including soft-skinned articulations.
+- Actors of all types, including soft-skinned articulations.
 - Supported constraints and articulated pose controllers.
 - References to other prefabs.
 - Optional gravity and solver settings for the destination scene.
@@ -160,9 +160,9 @@ Loading that export through `add_to_scene` restores soft displacements, articula
 
 ## Support Boundary
 
-Prefab loading represents rigid, soft, articulated, soft-skinned, and rod actors, [supported prefab constraints](pathname:///generated/api/latest/cpp/group__prefabs__constraints.html), [pose controllers](pathname:///generated/api/latest/cpp/group__prefabs__articulation.html), nested prefabs, [scene settings](pathname:///generated/api/latest/cpp/group__prefabs__document.html), and [contact filters](#contact-filters).
+Prefab loading represents all actor types, [supported prefab constraints](pathname:///generated/api/latest/cpp/group__prefabs__constraints.html), [pose controllers](pathname:///generated/api/latest/cpp/group__prefabs__articulation.html), nested prefabs, [scene settings](pathname:///generated/api/latest/cpp/group__prefabs__document.html), and [contact filters](#contact-filters).
 
-The format does not represent shell actors or experimental transmissions. Scene export can emit the supported actor types, but it does not emit constraints or pose controllers. Additional export omissions are listed in the [authoring guide](../authoring_scenes/authoring_prefabs.md#export-limitations).
+The format does not represent experimental transmissions. Scene export can emit all actor types other than shells, but it does not emit constraints or pose controllers. Additional export omissions are listed in the [authoring guide](../authoring_scenes/authoring_prefabs.md#export-limitations).
 
 ## Examples
 
