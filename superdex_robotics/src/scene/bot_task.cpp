@@ -154,6 +154,24 @@ void ValidateCriterion(
   ValidateEvaluationRate("AxisAlignment", c.evaluationRateS, error);
 }
 
+void ValidateCriterion(
+    Group const& c,
+    std::unordered_set<std::string> const& spawnNames,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  MOCHI_ERROR_IF(c.criteria.empty(), error, "BotTaskPrefab: Group has no criteria");
+  for (LeafCriterion const& leaf : c.criteria) {
+    std::visit([&](auto const& l) { ValidateCriterion(l, spawnNames, error); }, leaf);
+    MOCHI_ERROR_RETURN(error);
+    // The group decides when its leaves are evaluated and latches their combined result.
+    MOCHI_ERROR_IF(
+        std::visit([](auto const& l) { return l.latch; }, leaf),
+        error,
+        "BotTaskPrefab: a criterion inside a Group cannot latch; latch the Group");
+  }
+  ValidateEvaluationRate("Group", c.evaluationRateS, error);
+}
+
 void ValidateCriteriaGroup(
     CriteriaGroup const& group,
     std::string_view outcome,
@@ -680,6 +698,14 @@ bool EvaluateOne(AxisAlignment const& c, TaskObjectPoseLookup const& poseLookup)
   // 1 - cos(angle): 0 when parallel, 2 when antiparallel. Deliberately NOT symmetric about
   // antiparallel — an axis pointing the wrong way is not aligned.
   return (1.0_r - Dot(axisAWorld, axisBWorld)) < c.maxErrorThreshold;
+}
+
+bool EvaluateOne(Group const& c, TaskObjectPoseLookup const& poseLookup) {
+  auto const holds = [&](LeafCriterion const& leaf) {
+    return std::visit([&](auto const& l) { return EvaluateOne(l, poseLookup); }, leaf);
+  };
+  return c.combinator == CriteriaCombinator::Any ? std::ranges::any_of(c.criteria, holds)
+                                                 : std::ranges::all_of(c.criteria, holds);
 }
 
 } // namespace

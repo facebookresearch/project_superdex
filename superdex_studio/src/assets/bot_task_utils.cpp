@@ -72,7 +72,7 @@ void RenameTaskObjectReferences(
       ref.replace(0, from.size(), to);
     }
   };
-  auto const renameReferences = [&](auto& c) {
+  auto const renameLeaf = [&](auto& c) {
     using Criterion = std::decay_t<decltype(c)>;
     if constexpr (std::is_same_v<Criterion, superdex::robotics::RelativeBounds>) {
       rename(c.targetTaskObject);
@@ -84,6 +84,15 @@ void RenameTaskObjectReferences(
           std::is_same_v<Criterion, superdex::robotics::AxisAlignment>);
       rename(c.taskObjectA);
       rename(c.taskObjectB);
+    }
+  };
+  auto const renameReferences = [&](auto& c) {
+    if constexpr (std::is_same_v<std::decay_t<decltype(c)>, superdex::robotics::Group>) {
+      for (auto& leaf : c.criteria) {
+        std::visit(renameLeaf, leaf);
+      }
+    } else {
+      renameLeaf(c);
     }
   };
   for (auto& criterion : criteria.success.criteria) {

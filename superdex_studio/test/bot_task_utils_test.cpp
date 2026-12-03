@@ -32,6 +32,7 @@ using namespace superdex::studio;
 using namespace mochi::test;
 using superdex::robotics::AxisAlignment;
 using superdex::robotics::BotTaskPrefab;
+using superdex::robotics::Group;
 using superdex::robotics::RelativeBounds;
 using superdex::robotics::SphericalProximity;
 using superdex::robotics::TerminationCriteria;
@@ -99,6 +100,26 @@ TEST(RenameTaskObjectReferencesTest, RenamesTheObjectAndItsSubActorsInBothOutcom
       SphericalProximity{.taskObjectA = "knobs", .taskObjectB = "m8_knob"});
   expected.failure.criteria.emplace_back(
       AxisAlignment{.taskObjectA = "m8_knob.cap", .taskObjectB = "board"});
+  EXPECT_EQ(SReflect::ToJsonString(criteria, true), SReflect::ToJsonString(expected, true));
+}
+
+TEST(RenameTaskObjectReferencesTest, RenamesTheReferencesInsideAGroup) {
+  TerminationCriteria criteria;
+  Group group;
+  group.criteria.emplace_back(RelativeBounds{.targetTaskObject = "board.x", .taskObject = "knob"});
+  group.criteria.emplace_back(
+      SphericalProximity{.taskObjectA = "knob.cap", .taskObjectB = "board"});
+  criteria.success.criteria.emplace_back(group);
+
+  RenameTaskObjectReferences(criteria, "knob", "m8_knob");
+
+  TerminationCriteria expected;
+  Group renamed;
+  renamed.criteria.emplace_back(
+      RelativeBounds{.targetTaskObject = "board.x", .taskObject = "m8_knob"});
+  renamed.criteria.emplace_back(
+      SphericalProximity{.taskObjectA = "m8_knob.cap", .taskObjectB = "board"});
+  expected.success.criteria.emplace_back(renamed);
   EXPECT_EQ(SReflect::ToJsonString(criteria, true), SReflect::ToJsonString(expected, true));
 }
 

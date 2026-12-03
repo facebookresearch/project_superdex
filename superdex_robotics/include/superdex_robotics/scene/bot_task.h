@@ -265,6 +265,34 @@ struct AxisAlignment {
   MOCHI_STRUCT_END()
 };
 
+/* @brief A criterion that tests the scene itself: any criterion type but @ref Group. */
+using LeafCriterion = std::variant<SphericalProximity, RelativeBounds, AxisAlignment>;
+
+/*
+ * @brief Criterion: leaf criteria combined by @ref combinator, so that an outcome can take one of
+ * several alternatives that each need several conditions (an `Any` group of `All` groups: plug A
+ * in socket X and plug B in socket Y, or the other way round), which one flat list cannot say.
+ *
+ * One level only: a group holds leaves, not groups. Its leaves are evaluated together whenever the
+ * group is, at the group's `evaluationRateS`, and the group's `latch` applies to the combined
+ * result; a leaf's own `latch` and `evaluationRateS` are not used, and a latched leaf is refused.
+ */
+struct Group {
+  CriteriaCombinator combinator = CriteriaCombinator::All;
+  DynamicArray<LeafCriterion> criteria;
+  /* @brief See @ref TerminationCriterion. */
+  bool latch = false;
+  /* @brief See @ref TerminationCriterion. */
+  real evaluationRateS = 0.05_r;
+
+  MOCHI_STRUCT_BEGIN(superdex::robotics::Group)
+  MOCHI_FIELD(combinator)
+  MOCHI_FIELD(criteria)
+  MOCHI_FIELD(latch) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(evaluationRateS) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(Units("s"));
+  MOCHI_STRUCT_END()
+};
+
 /*
  * @brief One termination criterion.
  *
@@ -286,7 +314,7 @@ struct AxisAlignment {
  * evaluations a criterion holds its last result, which means a condition that holds only between
  * two evaluations is never seen — set the rate to 0 for a criterion that must not miss one.
  */
-using TerminationCriterion = std::variant<SphericalProximity, RelativeBounds, AxisAlignment>;
+using TerminationCriterion = std::variant<SphericalProximity, RelativeBounds, AxisAlignment, Group>;
 
 /*
  * @brief One outcome's criteria, how they combine, and how long they must hold.
