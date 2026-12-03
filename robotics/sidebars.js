@@ -93,7 +93,7 @@ module.exports = {
     'bot_tasks',
     {
       type: 'category',
-      label: 'SuperDex Unreal',
+      label: 'SuperDex Teleop',
       link: {type: 'doc', id: 'unreal/overview'},
       items: [
         'unreal/getting_started',
