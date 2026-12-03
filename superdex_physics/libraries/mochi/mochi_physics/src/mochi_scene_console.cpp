@@ -129,8 +129,7 @@ static std::string MakeActorDebugName(
 void dbg::AssignDebugNames(SceneImpl& scene, ActorDebugNameSuffixes& nextSuffixes) {
   entt::registry& reg = scene.GetRegistry();
   auto const namedActors = reg.view<CDebugName const, CActorInfo const>();
-  size_t const numNamed =
-      static_cast<size_t>(std::distance(namedActors.begin(), namedActors.end()));
+  auto const numNamed = static_cast<size_t>(std::distance(namedActors.begin(), namedActors.end()));
   auto const numActors = static_cast<size_t>(scene.GetNumActors());
   if (numNamed == numActors) {
     return;
