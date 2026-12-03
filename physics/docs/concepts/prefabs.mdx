@@ -156,13 +156,13 @@ sdp.prefab.export_scene(
 )
 ```
 
-Loading that export through `add_to_scene` restores soft displacements, articulated joint poses, and rod poses, including the skeleton and nested soft regions of soft-skinned actors. Velocities are not saved, and ROM soft displacements are excluded. Use [State Capture](./state_capture.mdx) rather than a prefab when you need to resume the same scene's dynamic state.
+Loading that export through `add_to_scene` restores the poses of deformable and articulated actors, including the skeleton and nested soft regions of soft-skinned actors. Velocities are not saved, and ROM soft displacements are excluded. Use [State Capture](./state_capture.mdx) rather than a prefab when you need to resume the same scene's dynamic state.
 
 ## Support Boundary
 
 Prefab loading represents all actor types, [supported prefab constraints](pathname:///generated/api/latest/cpp/group__prefabs__constraints.html), [pose controllers](pathname:///generated/api/latest/cpp/group__prefabs__articulation.html), nested prefabs, [scene settings](pathname:///generated/api/latest/cpp/group__prefabs__document.html), and [contact filters](#contact-filters).
 
-The format does not represent experimental transmissions. Scene export can emit all actor types other than shells, but it does not emit constraints or pose controllers. Additional export omissions are listed in the [authoring guide](../authoring_scenes/authoring_prefabs.md#export-limitations).
+The format does not represent experimental transmissions. Scene export can emit all actor types, but it does not emit constraints or pose controllers. Additional export omissions are listed in the [authoring guide](../authoring_scenes/authoring_prefabs.md#export-limitations).
 
 ## Examples
 

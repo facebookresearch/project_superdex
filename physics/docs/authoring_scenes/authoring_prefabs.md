@@ -170,14 +170,14 @@ Generated mesh references use `./generated_assets/...`, so the export directory 
 
 Export reconstructs selected scene and creation data; it is not a lossless snapshot or authoring round trip.
 
-C++ `ExportScene` and Python [`sdp.prefab.export_scene()`](pathname:///generated/api/latest/python/api/prefab.html#superdex.physics.prefab.export_scene) support rigid, soft, articulated, soft-skinned, and rod actors, write the current gravity and solver settings, and record the actor and layer contact filters and contact-pair parameter overrides. They write current actor root transforms and reference geometry. By default they omit the current pose. With [`ExportParams`](pathname:///generated/api/latest/cpp/structsuperdex_1_1prefab_1_1ExportParams.html) `exportCurrentPose` (Python `export_current_pose`), they also write soft displacements, articulated joint poses, and rod poses (node displacements and element frame axes) for actors not exactly at rest.
+C++ `ExportScene` and Python [`sdp.prefab.export_scene()`](pathname:///generated/api/latest/python/api/prefab.html#superdex.physics.prefab.export_scene) support all actor types, write the current gravity and solver settings, and record the actor and layer contact filters and contact-pair parameter overrides. They write current actor root transforms and reference geometry. By default they omit the current pose. With [`ExportParams`](pathname:///generated/api/latest/cpp/structsuperdex_1_1prefab_1_1ExportParams.html) `exportCurrentPose` (Python `export_current_pose`), they also write the current poses of deformable and articulated actors not exactly at rest.
 
 They do not export:
 
 - Generic scene constraints or articulated pose controllers.
-- Shell actors or experimental transmissions.
+- Experimental transmissions.
 - Implicit non-mesh shapes.
-- Current soft, articulated, or rod pose, unless `exportCurrentPose` is set, and velocities of any actor.
+- Current actor poses, unless `exportCurrentPose` is set, and velocities.
 - Other runtime state, including controller targets, runtime per-element material changes such as animated shape-target tensors, callbacks, queries, and recordings.
 - Original authoring structure and metadata, including the nested-prefab hierarchy, paths, comments, render metadata, authoring transforms, and specialized shape-construction settings such as SDF authoring parameters.
 
@@ -185,7 +185,7 @@ Generated HDF5 files contain serializable runtime model data, but do not make sp
 
 Scene export omits the actor pairs whose contact is disabled when an articulated or soft-skinned actor is created, such as adjacent links, because loading the export disables them again. If contact for such a pair was enabled after creation, the export writes an `enable: true` entry for it.
 
-C++ `ExportActor` and Python [`sdp.prefab.export_actor()`](pathname:///generated/api/latest/python/api/prefab.html#superdex.physics.prefab.export_actor) are narrower than their scene counterparts: they support standalone rigid, soft, articulated, and rod actors, but not soft-skinned parents or nested actors. They do not export scene contact filters or contact-pair parameter overrides.
+C++ `ExportActor` and Python [`sdp.prefab.export_actor()`](pathname:///generated/api/latest/python/api/prefab.html#superdex.physics.prefab.export_actor) are narrower than their scene counterparts: they support standalone actors, but not soft-skinned parents or nested actors. They do not export scene contact filters or contact-pair parameter overrides.
 
 ## Examples
 
