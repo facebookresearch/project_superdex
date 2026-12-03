@@ -2997,6 +2997,11 @@ bool experimental::IsNewtonEulerInertiaEnabled(Actor const* actor, Error& error)
   MOCHI_ERROR_RETURN(error);                                                                  \
   [[maybe_unused]] auto CONST_QUALIFIER e = actorImpl->e;
 
+// Static actors have no adjoints.
+#define MOCHI_ERROR_RETURN_IF_STATIC()                                          \
+  MOCHI_ERROR_IF(actor->IsStatic(), error, "Static actors are not supported."); \
+  MOCHI_ERROR_RETURN(error)
+
 #define MOCHI_GET_DT_CURRENT(outDt, reg, error)                                          \
   real const outDt = (reg).ctx<CStatePair const>().dtCurrent;                            \
   MOCHI_ERROR_IF_NOT((outDt) > 0_r, error, "No backward transition has been prepared."); \
@@ -3340,6 +3345,7 @@ void diffsim::SetExternalForcesOnDofsBackward(
     Span<real> outGradForceValues,
     Error& error) {
   MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const);
+  MOCHI_ERROR_RETURN_IF_STATIC();
   auto const actorType = actor->GetType();
   // Links have CDiffForceGrad, but it is set only in islands whose step read friction anchors.
   MOCHI_ERROR_IF_NOT(
@@ -3413,6 +3419,7 @@ void diffsim::SetVelocityBackward(
     Span<real> outGradAngularVel,
     Error& error) {
   MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const);
+  MOCHI_ERROR_RETURN_IF_STATIC();
   MOCHI_ERROR_IF_NOT(
       actor->GetType() == ActorType::Rigid && !actor->IsNestedLinkActor(),
       error,
@@ -3443,6 +3450,7 @@ void diffsim::SetCenterOfMassTransformBackward(
     Span<real> outGradTransform,
     Error& error) {
   MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const);
+  MOCHI_ERROR_RETURN_IF_STATIC();
   MOCHI_ERROR_IF_NOT(
       actor->GetType() == ActorType::Rigid && !actor->IsNestedLinkActor(),
       error,
@@ -3460,6 +3468,7 @@ void diffsim::SetCenterOfMassTransformBackward(
 }
 
 #undef MOCHI_GET_DT_CURRENT
+#undef MOCHI_ERROR_RETURN_IF_STATIC
 #undef MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED
 
 void experimental::SetSoftMaterialParamsField(
