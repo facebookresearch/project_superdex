@@ -45,7 +45,8 @@ TEST(Vec4r, Class) {
 
 #if MOCHI_USE_SIMD
   bool constexpr kExpectNativeSize =
-      (MOCHI_ARCH_X64_AVX2 || (MOCHI_ARCH_ARM_NEON && !MOCHI_USE_DOUBLE_PRECISION));
+      (MOCHI_ARCH_X64_AVX2 ||
+       ((MOCHI_ARCH_ARM_NEON || MOCHI_ARCH_WASM_SIMD128) && !MOCHI_USE_DOUBLE_PRECISION));
   static_assert(Vec4r::kIsComposite == !kExpectNativeSize);
   static_assert(!Vec4r::kIsEmulated);
 #else

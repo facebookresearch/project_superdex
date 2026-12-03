@@ -67,6 +67,8 @@ namespace mochi {
 #include "arm/arm_simd_inl.h"
 #elif MOCHI_ARCH_X64
 #include "x64/x64_simd_inl.h"
+#elif MOCHI_ARCH_WASM
+#include "wasm/wasm_simd_inl.h"
 #else
 #error No supported SIMD architecture was detected. MOCHI_USE_SIMD should be zero.
 #endif

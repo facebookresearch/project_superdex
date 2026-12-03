@@ -41,8 +41,9 @@ using namespace mochi;
 
 #endif
 
-#if MOCHI_ARCH_CPU && \
-    ((!MOCHI_ARCH_X64_AVX2 && !MOCHI_ARCH_ARM_NEON) || (MOCHI_ARCH_X64 && !MOCHI_ARCH_X64_FMA))
+#if MOCHI_ARCH_CPU &&                                                              \
+    ((!MOCHI_ARCH_X64_AVX2 && !MOCHI_ARCH_ARM_NEON && !MOCHI_ARCH_WASM_SIMD128) || \
+     (MOCHI_ARCH_X64 && !MOCHI_ARCH_X64_FMA))
 #error \
     "Please enable SIMD + FMA in your compiler settings. FMA is important for both performance and rounding accuracy.\n" \
     "- For x86-64 with AVX2:\n" \
@@ -55,6 +56,8 @@ using namespace mochi;
     "  * GCC/Clang: Add '-mavx512f -mavx512cd -mavx512bw -mavx512dq -mavx512vl -mfma' compiler flags.\n" \
     "- For ARM64 platforms:\n" \
     "  * GCC/Clang: Add '-march=armv8-a+simd' compiler flag (implies FMA).\n" \
+    "- For WebAssembly:\n" \
+    "  * Clang/Emscripten: Add '-msimd128' compiler flag (WebAssembly has no FMA).\n" \
     "- For CUDA GPU:\n" \
     "  * NVCC: No flag required. SIMD instructions are not available on CUDA.\n" \
     "Other architectures and compilers are not supported."

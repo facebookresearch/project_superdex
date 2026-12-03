@@ -145,7 +145,7 @@ inline constexpr size_t operator""_uz(unsigned long long int val) {
 #define MOCHI_USE_SIMD 1
 #endif
 
-#if MOCHI_USE_SIMD && !MOCHI_ARCH_ARM_NEON && !MOCHI_ARCH_X64_AVX2
+#if MOCHI_USE_SIMD && !MOCHI_ARCH_ARM_NEON && !MOCHI_ARCH_X64_AVX2 && !MOCHI_ARCH_WASM_SIMD128
 // SIMD not supported for this architecture
 #undef MOCHI_USE_SIMD
 #define MOCHI_USE_SIMD 0

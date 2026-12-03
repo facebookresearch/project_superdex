@@ -56,6 +56,8 @@ namespace mochi {
 #pragma message("- X64 AVX2: " STR(MOCHI_ARCH_X64_AVX2))
 #pragma message("- X64 FMA: " STR(MOCHI_ARCH_X64_FMA))
 #pragma message("- X64 SVML: " STR(MOCHI_ARCH_X64_SVML))
+#pragma message("- WASM: " STR(MOCHI_ARCH_WASM))
+#pragma message("- WASM SIMD128: " STR(MOCHI_ARCH_WASM_SIMD128))
 
 #undef STR
 #undef _STR

@@ -312,31 +312,40 @@ TEST(Simd, TransposedIOWithRuntimeCount) {
   ExpectTransposedIOWithRuntimeCount<int64_t, 16>();
 }
 
-// MulAdd and its variants must round once in every supported build, including SIMD emulation, so
-// that an explicit MulAdd sequence rounds the same with and without SIMD.
+// SIMD and scalar calls round once on native platforms and twice on WebAssembly.
 template <class T, int N>
-static void ExpectMulAddIsFused() {
+static void ExpectMulAddRounding() {
   using V = Simd<T, N>;
   // (1 + eps) * (1 - eps) = 1 - eps^2 rounds to 1, so only a fused operation keeps the eps^2.
   T constexpr kEps = std::numeric_limits<T>::epsilon();
-  V const a{T(1) + kEps};
-  V const b{T(1) - kEps};
-  V const one{T(1)};
-  for (int i = 0; i < N; ++i) {
-    EXPECT_EQ(-kEps * kEps, MulAdd(a, b, -one)[i]);
-    EXPECT_EQ(-kEps * kEps, MulSub(a, b, one)[i]);
-    EXPECT_EQ(kEps * kEps, NegMulAdd(a, b, one)[i]);
-    EXPECT_EQ(kEps * kEps, NegMulSub(a, b, -one)[i]);
-  }
+  // WebAssembly has no fused multiply-add instruction, so Mochi's WASM operations are always
+  // unfused.
+  T constexpr kNegative = MOCHI_ARCH_WASM ? T(0) : -kEps * kEps;
+  T constexpr kPositive = MOCHI_ARCH_WASM ? T(0) : kEps * kEps;
+  auto check = [kNegative, kPositive](T scalarA, T scalarB) {
+    V const a{scalarA};
+    V const b{scalarB};
+    V const one{T(1)};
+    for (int i = 0; i < N; ++i) {
+      EXPECT_EQ(kNegative, MulAdd(a, b, -one)[i]);
+      EXPECT_EQ(kNegative, MulSub(a, b, one)[i]);
+      EXPECT_EQ(kPositive, NegMulAdd(a, b, one)[i]);
+      EXPECT_EQ(kPositive, NegMulSub(a, b, -one)[i]);
+    }
+  };
+  check(T(1) + kEps, T(1) - kEps);
+  T const volatile a = T(1) + kEps;
+  T const volatile b = T(1) - kEps;
+  check(a, b);
 }
 
-TEST(Simd, MulAddIsFused) {
-  ExpectMulAddIsFused<float, 4>();
-  ExpectMulAddIsFused<float, 8>();
-  ExpectMulAddIsFused<float, 16>();
-  ExpectMulAddIsFused<double, 2>();
-  ExpectMulAddIsFused<double, 4>();
-  ExpectMulAddIsFused<double, 8>();
+TEST(Simd, MulAddRounding) {
+  ExpectMulAddRounding<float, 4>();
+  ExpectMulAddRounding<float, 8>();
+  ExpectMulAddRounding<float, 16>();
+  ExpectMulAddRounding<double, 2>();
+  ExpectMulAddRounding<double, 4>();
+  ExpectMulAddRounding<double, 8>();
 }
 
 #if MOCHI_USE_SIMD

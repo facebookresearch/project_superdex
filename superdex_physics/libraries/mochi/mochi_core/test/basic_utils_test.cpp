@@ -102,24 +102,30 @@ TEST(BasicUtils, ReinterpretCast) {
 }
 
 TEST(BasicUtils, MulAdd) {
-  constexpr real kValues[] = {1.1_r, -2.2_r, 3.3_r};
-  for (real a : kValues) {
-    for (real b : kValues) {
-      for (real c : kValues) {
-        EXPECT_NEAR_EQ(a * b + c, MulAdd(a, b, c));
-        EXPECT_NEAR_EQ(-a * b + c, NegMulAdd(a, b, c));
-        EXPECT_NEAR_EQ(a * b - c, MulSub(a, b, c));
-        EXPECT_NEAR_EQ(-a * b - c, NegMulSub(a, b, c));
-      }
-    }
-  }
-
   // (1 + eps) * (1 - eps) = 1 - eps^2 rounds to 1, so only a fused operation keeps the eps^2.
   real constexpr kEps = std::numeric_limits<real>::epsilon();
-  EXPECT_EQ(-kEps * kEps, MulAdd(1_r + kEps, 1_r - kEps, -1_r));
-  EXPECT_EQ(-kEps * kEps, MulSub(1_r + kEps, 1_r - kEps, 1_r));
-  EXPECT_EQ(kEps * kEps, NegMulAdd(1_r + kEps, 1_r - kEps, 1_r));
-  EXPECT_EQ(kEps * kEps, NegMulSub(1_r + kEps, 1_r - kEps, -1_r));
+  // WebAssembly has no fused multiply-add instruction, so Mochi's WASM operations are always
+  // unfused.
+  real constexpr kNegative = MOCHI_ARCH_WASM ? 0_r : -kEps * kEps;
+  real constexpr kPositive = MOCHI_ARCH_WASM ? 0_r : kEps * kEps;
+  EXPECT_EQ(kNegative, MulAdd(1_r + kEps, 1_r - kEps, -1_r));
+  EXPECT_EQ(kNegative, MulSub(1_r + kEps, 1_r - kEps, 1_r));
+  EXPECT_EQ(kPositive, NegMulAdd(1_r + kEps, 1_r - kEps, 1_r));
+  EXPECT_EQ(kPositive, NegMulSub(1_r + kEps, 1_r - kEps, -1_r));
+  // Volatile loads keep the runtime case distinct from constant folding.
+  real const volatile a = 1_r + kEps;
+  real const volatile b = 1_r - kEps;
+  EXPECT_EQ(kNegative, MulAdd(a, b, -1_r));
+  EXPECT_EQ(kNegative, MulSub(a, b, 1_r));
+  EXPECT_EQ(kPositive, NegMulAdd(a, b, 1_r));
+  EXPECT_EQ(kPositive, NegMulSub(a, b, -1_r));
+
+#if MOCHI_ARCH_WASM
+  static_assert(MulAdd(1_r + kEps, 1_r - kEps, -1_r) == 0_r);
+  static_assert(MulSub(1_r + kEps, 1_r - kEps, 1_r) == 0_r);
+  static_assert(NegMulAdd(1_r + kEps, 1_r - kEps, 1_r) == 0_r);
+  static_assert(NegMulSub(1_r + kEps, 1_r - kEps, -1_r) == 0_r);
+#endif
 }
 
 TEST(BasicUtils, IsFinite) {

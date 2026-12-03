@@ -514,8 +514,8 @@ template <class T, int N>
 MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, N> Floor(Simd<T, N> a); // floor(a)
 
 // Round to the nearest integer. On ARM, exact ties are rounded away from zero, just like with
-// std::round. However, on x64 ties are rounded to the nearest even integer. Use only in situations
-// where this discrepancy is not an issue.
+// std::round. However, on x64 and WebAssembly ties are rounded to the nearest even integer. Use
+// only in situations where this discrepancy is not an issue.
 template <class T, int N>
 MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, N> FastRound(Simd<T, N> a);
 

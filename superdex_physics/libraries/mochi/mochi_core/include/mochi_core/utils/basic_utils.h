@@ -111,41 +111,48 @@ template <
   rounds the same wherever it is compiled, regardless of compiler contraction. The arguments share
   one type, so that mixed types cannot silently fall back to unfused arithmetic. Negation is exact,
   so the variants are fused too.
+
+  WebAssembly has no fused multiply-add (std::fma is a slow library call there), so these will
+  round twice.
 */
 
 template <typename T>
 [[nodiscard]] MOCHI_ANY MOCHI_FORCE_INLINE constexpr T MulAdd(T a, T b, T c) {
-  if constexpr (std::is_floating_point_v<T>) {
+  if constexpr (std::is_floating_point_v<T> && !MOCHI_ARCH_WASM) {
     return std::fma(a, b, c);
   } else {
-    return (a * b) + c;
+    auto const ab = a * b;
+    return ab + c;
   }
 }
 
 template <typename T>
 [[nodiscard]] MOCHI_ANY MOCHI_FORCE_INLINE constexpr T MulSub(T a, T b, T c) {
-  if constexpr (std::is_floating_point_v<T>) {
+  if constexpr (std::is_floating_point_v<T> && !MOCHI_ARCH_WASM) {
     return std::fma(a, b, -c);
   } else {
-    return (a * b) - c;
+    auto const ab = a * b;
+    return ab - c;
   }
 }
 
 template <typename T>
 [[nodiscard]] MOCHI_ANY MOCHI_FORCE_INLINE constexpr T NegMulAdd(T a, T b, T c) {
-  if constexpr (std::is_floating_point_v<T>) {
+  if constexpr (std::is_floating_point_v<T> && !MOCHI_ARCH_WASM) {
     return std::fma(-a, b, c);
   } else {
-    return -(a * b) + c;
+    auto const ab = a * b;
+    return -ab + c;
   }
 }
 
 template <typename T>
 [[nodiscard]] MOCHI_ANY MOCHI_FORCE_INLINE constexpr T NegMulSub(T a, T b, T c) {
-  if constexpr (std::is_floating_point_v<T>) {
+  if constexpr (std::is_floating_point_v<T> && !MOCHI_ARCH_WASM) {
     return std::fma(-a, b, -c);
   } else {
-    return -(a * b) - c;
+    auto const ab = a * b;
+    return -ab - c;
   }
 }
 

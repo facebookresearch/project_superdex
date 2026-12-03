@@ -72,6 +72,9 @@
     - MOCHI_ARCH_X64_AVX2   Compiling for an x64 CPU with AVX2 vector extension
     - MOCHI_ARCH_X64_FMA    Compiling for an x64 CPU with FMA (fused multiply add) extension
     - MOCHI_ARCH_X64_SVML   Compiling for an x64 CPU with SVML (small vector math library) extension
+    - MOCHI_ARCH_WASM       Compiling for WebAssembly
+    - MOCHI_ARCH_WASM_SIMD128
+                            Compiling for WebAssembly with the 128-bit SIMD extension (-msimd128)
 */
 #if defined(__CUDA_ARCH__)
 #define MOCHI_ARCH_CPU 0
@@ -159,6 +162,18 @@
 #define MOCHI_ARCH_X64_SVML 1
 #else
 #define MOCHI_ARCH_X64_SVML 0
+#endif
+
+#if defined(__wasm__)
+#define MOCHI_ARCH_WASM 1
+#else
+#define MOCHI_ARCH_WASM 0
+#endif
+
+#if MOCHI_ARCH_WASM && defined(__wasm_simd128__)
+#define MOCHI_ARCH_WASM_SIMD128 1
+#else
+#define MOCHI_ARCH_WASM_SIMD128 0
 #endif
 
 // Error checking
@@ -466,7 +481,8 @@
 #elif MOCHI_ARCH_X64_AVX2
 #define MOCHI_SIMD_REGISTER_COUNT 16
 #define MOCHI_SIMD_REGISTER_SIZE_BYTES 32
-#elif MOCHI_ARCH_ARM_NEON
+#elif MOCHI_ARCH_ARM_NEON || MOCHI_ARCH_WASM_SIMD128
+// WebAssembly has no fixed register file, so it uses NEON's values.
 #define MOCHI_SIMD_REGISTER_COUNT 32
 #define MOCHI_SIMD_REGISTER_SIZE_BYTES 16
 #else

@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <numeric>
 #include <random>
 #include <string>
@@ -586,9 +587,8 @@ TEST(ArrayUtils, ArrayRotateVectors) {
 }
 
 // Expects all copies of a point in an array to be transformed with identical bits, whether they
-// fall in a full SIMD batch, the tail, or a multithreaded partition. Outputs are compared within a
-// single call, because the compiler may contract multiply-adds differently in separately inlined
-// calls. transform(singleThreaded, dst, src) transforms src into dst.
+// fall in a full SIMD batch, the tail, or a multithreaded partition.
+// transform(singleThreaded, dst, src) transforms src into dst.
 template <class TransformFn>
 static void ExpectIndependentOfPosition(Real3 const& point, TransformFn const& transform) {
   int constexpr kBatchSize = Simd<real>::kSize;
@@ -634,9 +634,9 @@ TEST(ArrayUtils, ArrayTransformsIndependentOfPosition) {
       });
 }
 
-// Each element must round like the fused multiply-adds of the batch helpers, in full batches and in
-// every tail, so that other code can reproduce the results bit for bit.
-TEST(ArrayUtils, ArrayTransformsMatchFusedReference) {
+// Full batches and every tail must match the scalar MulAdd exactly. WebAssembly has no
+// fused multiply-add instruction, so both paths are always unfused there.
+TEST(ArrayUtils, ArrayTransformsMatchScalarReference) {
   // Full-mantissa values far from the origin, so fused and unfused multiply-adds round differently.
   std::mt19937 rng(5);
   std::uniform_real_distribution<real> unit(-1_r, 1_r);
@@ -648,11 +648,21 @@ TEST(ArrayUtils, ArrayTransformsMatchFusedReference) {
   auto rotate = [&](Real3 const& v) {
     Real3 result;
     for (int j = 0; j < 3; ++j) {
-      result[j] = std::fma(v[2], matT[2][j], std::fma(v[0], matT[0][j], v[1] * matT[1][j]));
+      result[j] = MulAdd(v[2], matT[2][j], MulAdd(v[0], matT[0][j], v[1] * matT[1][j]));
     }
     return result;
   };
   auto transform = [&](Real3 const& p) { return rotate(p) + ToReal3(matT[3]); };
+  auto matches = [](Span<Real3 const> dst, Span<Real3 const> expected) {
+    for (size_t i = 0; i < dst.size(); ++i) {
+      for (int j = 0; j < 3; ++j) {
+        if (dst[i][j] != expected[i][j]) {
+          return testing::AssertionFailure() << "element " << i << ", component " << j;
+        }
+      }
+    }
+    return testing::AssertionSuccess();
+  };
 
   // Cover full batches followed by every tail size.
   for (int count = 0; count < 3 * Simd<real>::kSize; ++count) {
@@ -662,20 +672,24 @@ TEST(ArrayUtils, ArrayTransformsMatchFusedReference) {
       refs[i] = randomReal3(32_r);
     }
 
-    std::ranges::transform(src, expected.begin(), transform);
+    for (int i = 0; i < count; ++i) {
+      expected[i] = transform(src[i]);
+    }
     ArrayTransformPoints_MatT<true>(MakeSpan(dst), MakeConstSpan(src), matT);
-    EXPECT_SPAN_EQ(dst, expected) << "TransformPoints, count=" << count;
+    EXPECT_TRUE(matches(dst, expected)) << "TransformPoints, count=" << count;
 
     for (int i = 0; i < count; ++i) {
       expected[i] = transform(src[i] + refs[i]) - refs[i];
     }
     ArrayTransformDisplacements_MatT<true>(
         MakeSpan(dst), MakeConstSpan(src), MakeConstSpan(refs), matT);
-    EXPECT_SPAN_EQ(dst, expected) << "TransformDisplacements, count=" << count;
+    EXPECT_TRUE(matches(dst, expected)) << "TransformDisplacements, count=" << count;
 
-    std::ranges::transform(src, expected.begin(), rotate);
+    for (int i = 0; i < count; ++i) {
+      expected[i] = rotate(src[i]);
+    }
     ArrayRotateVectors_MatT<true>(MakeSpan(dst), MakeConstSpan(src), matT);
-    EXPECT_SPAN_EQ(dst, expected) << "RotateVectors, count=" << count;
+    EXPECT_TRUE(matches(dst, expected)) << "RotateVectors, count=" << count;
   }
 }
 

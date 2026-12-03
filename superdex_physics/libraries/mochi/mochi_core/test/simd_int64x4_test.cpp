@@ -45,7 +45,7 @@ TEST(Vec4l, Class) {
   static_assert(Vec4l::kIsSupported, "Should be supported");
 
 #if MOCHI_USE_SIMD
-  static_assert(Vec4l::kIsComposite == MOCHI_ARCH_ARM_NEON);
+  static_assert(Vec4l::kIsComposite == (MOCHI_ARCH_ARM_NEON || MOCHI_ARCH_WASM_SIMD128));
   static_assert(!Vec4l::kIsEmulated);
 #else
   static_assert(!Vec4l::kIsComposite);
