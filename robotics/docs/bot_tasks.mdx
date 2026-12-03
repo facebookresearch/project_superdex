@@ -123,6 +123,22 @@ to hold for `validationTimeS` seconds. Built-in criteria test proximity
 whole mesh; `useTargetBounds` uses the target's local bounds with per-face
 `xRangeM` / `yRangeM` / `zRangeM` offsets.
 
+A `Group` criterion combines leaf criteria with its own `All` or `Any`, so an
+outcome can accept one of several alternatives that each need several
+conditions. For a cable whose either end may go into either socket, success is
+`Any` of two `All` groups:
+
+```json
+{"Group": {"combinator": "All", "criteria": [
+  {"RelativeBounds": {"targetTaskObject": "board.socket_x", "taskObject": "cable.plug_a", ...}},
+  {"RelativeBounds": {"targetTaskObject": "board.socket_y", "taskObject": "cable.plug_b", ...}}
+]}}
+```
+
+and the same group with the plugs swapped. Groups do not nest. A group's leaves
+are evaluated together at the group's `evaluationRateS`, and the group's
+`latch` applies to the combined result; a leaf inside a group cannot latch.
+
 Criteria can also name existing scene bots or base-scene actors when their
 reference prefix is declared in **`terminationCriteria.sceneObjects`**. For a
 scene bot named `fixture` whose link `socket` is the target:
