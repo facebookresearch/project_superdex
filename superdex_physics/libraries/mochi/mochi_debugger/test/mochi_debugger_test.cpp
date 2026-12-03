@@ -23,9 +23,6 @@ using namespace mochi;
 using namespace mochi::dbg;
 
 void MochiDebuggerTest::SetUp() {
-  // Save the test harness's global log callback (installed by InitUnitTest), because the
-  // DebugServer will override it.
-  _prevLogCallback = GetLogCallback();
   _context = mochi::CreateContext(_numWorkerThreads);
 
   // Store a pointer to the server. It is owned by the Context.
@@ -45,9 +42,6 @@ void MochiDebuggerTest::TearDown() {
   _client->ShutDown();
   _client->SetPrintFunction({}); // No more callbacks please
   mochi::DestroyContext(_context);
-
-  // Restore the test harness's global log callback.
-  SetLogCallback(_prevLogCallback);
 }
 
 void MochiDebuggerTest::StartServer() {

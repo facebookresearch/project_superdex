@@ -18,13 +18,17 @@
 
 #include <mochi_core/net/client_socket.h> // for net::SocketStatus
 #include <mochi_core/test/wait_until.h>
+#include <mochi_core/utils/container_utils.h>
 #include <mochi_core/utils/defer.h>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <future>
+#include <string>
+#include <string_view>
 
 using namespace mochi;
 using namespace mochi::dbg;
@@ -73,6 +77,49 @@ TEST_F(MochiDebuggerTest, ServerStopWithClientConnected) {
   ConnectClient();
   EXPECT_EQ(_client->GetStatus(), net::SocketStatus::Connected);
   EXPECT_TRUE(_server->HasConnection());
+}
+
+TEST_F(MochiDebuggerTest, ServerForwardsLogsWithoutReplacingLogCallback) {
+  Guarded<DynamicArray<std::string>> hostLogs;
+  LogFn const prevLogCallback = GetLogCallback();
+  MOCHI_DEFER(SetLogCallback(prevLogCallback));
+  LogFn const hostLogCallback = [&](LogChannel, char const* message, char const*, int) {
+    hostLogs.Mutate([&](auto& logs) { logs.emplace_back(message); });
+  };
+  SetLogCallback(hostLogCallback);
+  auto hostLogged = [&](std::string const& message) {
+    return hostLogs.Read([&](auto const& logs) { return Contains(logs, message); });
+  };
+  auto clientLogCount = [&](std::string_view message) {
+    return _clientLogs.Read([&](auto const& logs) {
+      return std::ranges::count_if(
+          logs, [&](auto const& log) { return std::string_view{log.message} == message; });
+    });
+  };
+
+  StartServer();
+  ConnectClient();
+  // Setting the log callback while a client is connected does not stop forwarding.
+  SetLogCallback(hostLogCallback);
+  MOCHI_LOG("While connected");
+  EXPECT_TRUE(test::WaitUntil([&] { return clientLogCount("While connected\n") > 0; }));
+  EXPECT_TRUE(hostLogged("While connected\n"));
+
+  StopServer();
+  MOCHI_LOG("After stop");
+  EXPECT_TRUE(hostLogged("After stop\n"));
+
+  // Each message reaches a client of the restarted server once, so stopping removed the first
+  // forwarder. A second forwarder would send its copy before the marker, so waiting for the marker
+  // is enough.
+  DisconnectClient();
+  StartServer();
+  ConnectClient();
+  MOCHI_LOG("After restart");
+  MOCHI_LOG("Marker");
+  EXPECT_TRUE(test::WaitUntil([&] { return clientLogCount("Marker\n") > 0; }));
+  EXPECT_EQ(clientLogCount("After restart\n"), 1);
+  EXPECT_TRUE(hostLogged("After restart\n"));
 }
 
 TEST_F(MochiDebuggerTest, ShutDownWaitsForCallbacks) {

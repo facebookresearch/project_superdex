@@ -27,6 +27,7 @@
 #include <mochi_core/utils/dynamic_string.h>
 #include <mochi_core/utils/guarded.h>
 #include <mochi_core/utils/log.h>
+#include <mochi_core/utils/log_broadcaster.h>
 #include <mochi_core/utils/string_utils.h>
 #include <mochi_physics/dbg/console_path.h>
 #include <mochi_physics/dbg/debug_server_internal.h>
@@ -35,6 +36,7 @@
 #include <simple_reflection/simple_reflection_console.h>
 
 #include <algorithm>
+#include <atomic>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -94,6 +96,8 @@ class DebugServerImpl : public DebugServerInternal {
     void* consoleRoot = nullptr;
     SReflect::TypeInfo const* consoleRootType = nullptr;
     net::ClientId client = {};
+    // Forwards log messages to _logClient while the server is started
+    LogBroadcastHandle logBroadcast;
     // For now, the default matches Mochi's historical default (X-right, Y-up, Z-backward)
     CoordinateSpace coordinateSpace = CoordinateSpace::Filament();
     bool hasRegistered = false;
@@ -107,6 +111,7 @@ class DebugServerImpl : public DebugServerInternal {
   void OnClientEvent(net::ClientId client, net::ClientEvent event);
   void OnClientConnect(net::ClientId client);
   void OnClientDisconnect(net::ClientId client);
+  void ReleaseClient(State& state);
   void RegisterProtocol();
   static void SetSceneStepMode(SceneInfo const& info, StepMode mode);
 
@@ -144,6 +149,10 @@ class DebugServerImpl : public DebugServerInternal {
   ContextImpl* const _context;
   net::MessageServer _server;
   RecursiveGuarded<State> _state;
+  // The client that receives log messages, or 0 for none. Set after sending the client's Welcome
+  // message, which over TCP makes the Welcome arrive first. Atomic so that forwarding a message,
+  // which can happen on any thread, does not lock _state.
+  std::atomic<net::ClientId> _logClient = 0;
 
  public:
   MOCHI_STRUCT_BEGIN(DebugServerImpl)
@@ -262,18 +271,12 @@ void DebugServerImpl::StartImpl(uint16_t preferredPort, bool inProc, bool allowR
       _server.Start(preferredPort, kMaxClients, label, allowRemoteConnection);
     }
 
-    // Set a log callback so that we can broadcast LogMessage to the clients.
-    // Logging will also pass through to the default logging function.
-    //
-    // TODO: This is currently not very robust because:
-    //   * We could override someone else's custom logging function.
-    //   * Someone else could later override our logging function, preventing the broadcast.
-    //   * A better long term solution is needed (e.g. install more than one logging callback
-    //     at the same time).
-    SetLogCallback([this](LogChannel channel, char const* message, char const* file, int line) {
-      log_impl::DefaultLogFn(channel, message, file, line); // Log it locally
-      _server.Broadcast(protocol::LogMessage{channel, message, file, line}); // Send to client(s)
-    });
+    state.logBroadcast = AddLogBroadcastCallback(
+        [this](LogChannel channel, char const* message, char const* file, int line) {
+          if (net::ClientId const client = _logClient.load()) {
+            _server.SendTo(client, protocol::LogMessage{channel, message, file, line});
+          }
+        });
 
     state.hasStarted = true;
     state.isInProcSocket = inProc;
@@ -301,32 +304,29 @@ void DebugServerImpl::SetConsoleRoot_ForTestingOnly(
 
 void DebugServerImpl::Stop() {
   // Lock the state and clean up the state.
-  bool const needsStop = _state.Mutate([&](auto& state) {
+  auto const [needsStop, logBroadcast] = _state.Mutate([&](auto& state) {
     if (!state.hasStarted) {
-      return false;
+      return std::pair{false, LogBroadcastHandle{}};
     }
-
-    // Restore the default logging function.
-    SetLogCallback({});
 
     // Detach the client-event callback so a disconnect flushed during the pending
     // _server.Stop() cannot re-enter _state on the receive thread.
     _server.SetClientCallback(nullptr);
 
-    // Clear client state, including SceneDebugger instances.
-    if (state.client != 0) {
-      OnClientDisconnect(state.client);
-      MOCHI_ASSERT_VERBOSE(state.client == 0);
-    }
-
     state.hasStarted = false;
     state.isInProcSocket = false;
-    return true;
+
+    // Clear client state, including SceneDebugger instances.
+    ReleaseClient(state);
+    return std::pair{true, std::exchange(state.logBroadcast, {})};
   });
 
-  // Then, stop the underlying server outside the lock.
+  // Then, stop the underlying server outside the lock. Removing the log broadcast waits for a
+  // forward in progress, and stopping the server first makes a forward that is stuck sending to an
+  // unresponsive client fail.
   if (needsStop) {
     _server.Stop();
+    RemoveLogBroadcastCallback(logBroadcast);
   }
 }
 
@@ -405,7 +405,17 @@ static void FillDbgDrawFeatures(protocol::DbgDrawFeatures& outFeatures) {
 
 void DebugServerImpl::OnClientConnect(net::ClientId client) {
   _state.Mutate([&](auto& state) {
-    MOCHI_ASSERT_VERBOSE(state.client == 0, "Currently only supports one client at a time");
+    // Stop() detaches this callback, but an event that was already being delivered can still
+    // arrive afterward. Ignore it so that nothing outlives the server.
+    if (!state.hasStarted) {
+      return;
+    }
+    // The server accepts one client at a time, but the transport frees a client's slot before it
+    // delivers that client's disconnect, so the next client's connect can arrive first. The
+    // previous client is already gone by then.
+    if (state.client != 0) {
+      ReleaseClient(state);
+    }
     state.client = client;
 
     for (auto& sceneInfo : state.scenes) {
@@ -424,6 +434,7 @@ void DebugServerImpl::OnClientConnect(net::ClientId client) {
     welcome.coordinateSpace = state.coordinateSpace;
     FillDbgDrawFeatures(welcome.debugDraw);
     _server.SendTo(client, welcome);
+    _logClient.store(client);
   });
 }
 
@@ -456,16 +467,24 @@ void DebugServerImpl::ReleaseSceneDebugger(SceneInfo& info) {
   }
 }
 
-void DebugServerImpl::OnClientDisconnect([[maybe_unused]] net::ClientId client) {
+void DebugServerImpl::OnClientDisconnect(net::ClientId client) {
   _state.Mutate([&](auto& state) {
-    MOCHI_ASSERT_VERBOSE(state.client == client, "Disconnected client is not the active client");
-    state.client = 0;
-
-    // Clear any scene debuggers
-    for (auto& s : state.scenes) {
-      ReleaseSceneDebugger(s);
+    // A disconnect can arrive after Stop(), or after the next client's connect, has already
+    // released this client.
+    if (state.client == client) {
+      ReleaseClient(state);
     }
   });
+}
+
+void DebugServerImpl::ReleaseClient(State& state) {
+  state.client = 0;
+  _logClient.store(0);
+
+  // Clear any scene debuggers
+  for (auto& s : state.scenes) {
+    ReleaseSceneDebugger(s);
+  }
 }
 
 template <class RequestT>

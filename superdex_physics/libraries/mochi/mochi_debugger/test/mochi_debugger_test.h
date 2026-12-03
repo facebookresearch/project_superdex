@@ -54,7 +54,6 @@ class MochiDebuggerTest : public ::testing::Test {
   DebugServerInternal* _server = nullptr;
   std::unique_ptr<DebugClient> _client;
   Guarded<DynamicArray<protocol::LogMessage>> _clientLogs;
-  LogFn _prevLogCallback = {};
 };
 
 } // namespace mochi::dbg
