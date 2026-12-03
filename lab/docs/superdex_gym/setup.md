@@ -148,6 +148,13 @@ Install the test requirement:
 uv pip install pytest
 ```
 
+Two test modules exercise the scripts under `apps/` and need their dependencies:
+`test/apps/test_benchmark_cli.py` needs `tqdm`, and
+`test/rllib/test_registry_and_checkpoint.py` needs Ray/RLlib. Without those packages,
+pytest reports each of these modules as skipped and runs the rest of the suite. To run
+them too, first install the packages listed in
+[Dependencies for apps/](#dependencies-for-apps).
+
 The packaging tests in `test/packaging/` read the `superdex_lab` project root from the
 `SUPERDEX_LAB_SOURCE` environment variable and fail with `KeyError` when it is unset.
 Set it to the current directory, then run the test suite from the same directory.
@@ -166,9 +173,9 @@ $env:SUPERDEX_LAB_SOURCE = (Get-Location).Path
 uv run python -m pytest test
 ```
 
-Expect **51 passed, 3 skipped**. The three skips are the `test_batched_stepping_*`
-cases, which need an `agent_pose` observation that none of the shipped environments
-has.
+Every test should pass or be skipped. The `test_batched_stepping_*` cases always skip,
+because they need an `agent_pose` observation that none of the shipped environments
+has; the two `apps/` modules above also skip when their dependencies are missing.
 
 ## Next Steps
 
