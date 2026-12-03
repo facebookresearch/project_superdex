@@ -1611,7 +1611,8 @@ void SceneImpl::BackPropagate(Error& error) {
   FindState(stateOld, error);
   MOCHI_ERROR_RETURN(error);
 
-  // Differentiable actors. Currently only rigid and articulated actors are supported.
+  // Differentiable actors. Currently only rigid and articulated actors are supported. The per-actor
+  // passes below are too cheap to parallelize.
   MOCHI_FILO_STACK_ALLOCATOR(allocator, 100 * sizeof(entt::entity)); // Stack mem for 100 actors
   DynamicArray<entt::entity> actors(&allocator);
   actors.reserve(GetNumActors()); // Conservative
@@ -1645,7 +1646,7 @@ void SceneImpl::BackPropagate(Error& error) {
   // Also add the contact-force adjoints wrt the current state.
   real const dtCurrent = _registry.ctx<CStatePair const>().dtCurrent;
   real const invDtCurrent = 1_r / dtCurrent;
-  ParallelForEach("PrepareBackPropagationSolve", actors, 1, [&](entt::entity e) {
+  for (entt::entity e : actors) {
     auto& derivedStepGrad = _registry.get<CDiffDerivedVelGrad>(e).value;
     derivedStepGrad *= invDtCurrent;
     AsView(_registry.get<CDiffContainerDerivedState>(e)) = derivedStepGrad;
@@ -1658,7 +1659,7 @@ void SceneImpl::BackPropagate(Error& error) {
     auto container = AsView(_registry.get<CDiffContainerState>(e));
     container += _registry.get<CDiffStateGrad const>(e).value;
     container += _registry.get<CDiffContactGrad<GradTarget::Current> const>(e);
-  });
+  }
 
   // Perform back-propagation solve (linear solve for z and gradient assembly):
   // - CDiffContainerState stores z * ∂r_k/∂q_{k-1}
@@ -1679,20 +1680,16 @@ void SceneImpl::BackPropagate(Error& error) {
   // λq_{k-1} = z * ∂r_k/∂q_{k-1} + λΔx_k * ∂Δx_k/∂x_{k-1} * ∂x_{k-1}/∂q_{k-1}
   // The operation λΔx_k * ∂Δx_k/∂x_{k-1} * ∂x_{k-1}/∂q_{k-1} requires 3 steps:
   // 1. Shift λΔx_k ⇐ λΔx_k * ∂Δx_k/∂x_{k-1}
-  ParallelForEach("UpdateAdjointsStep1", actors, 1, [&](entt::entity e) {
-    auto derivedStateContainer = AsView(_registry.get<CDiffContainerDerivedState>(e));
-    auto gradDerivedStep = AsView(_registry.get<CDiffDerivedVelGrad>(e).value);
+  for (entt::entity e : actors) {
     // Swap: container gets the accumulated adjoint (for shift), accumulated gets the solve result.
-    MOCHI_FILO_STACK_ALLOCATOR(allocator, 256 * sizeof(real));
-    ColumnVector<real> temp(derivedStateContainer, &allocator);
-    derivedStateContainer = gradDerivedStep;
-    gradDerivedStep = temp;
+    ColumnVector<real>& derivedStateContainer = _registry.get<CDiffContainerDerivedState>(e);
+    std::swap(derivedStateContainer, _registry.get<CDiffDerivedVelGrad>(e).value);
 
     ecs::TryInvokeOnEntity(rigid::ShiftDerivedStateGradient, _registry, e);
     ecs::TryInvokeOnEntity(articulated::compound::ShiftDerivedStateGradient, _registry, e);
 
     _registry.get<CDiffStateGrad>(e).value = _registry.get<CDiffContainerState const>(e);
-  });
+  }
 
   // 2. Restore state q_{k-1} (to get the correct Jacobian for projection), but not adjoints or
   // step-used Active anchors. Active [A,C] remains beside old Pending [A,B,C] for the reverse drop.
@@ -1711,7 +1708,7 @@ void SceneImpl::BackPropagate(Error& error) {
 
   // 3. Project and add λq_{k-1} += λΔx_k * ∂x_{k-1}/∂q_{k-1}
   // Also add the contact-force adjoints wrt the previous state.
-  ParallelForEach("UpdateAdjointsStep3", actors, 1, [&](entt::entity e) {
+  for (entt::entity e : actors) {
     ecs::TryInvokeOnEntity(rigid::ProjectDerivedStateGradient, _registry, e);
     ecs::TryInvokeOnEntity(articulated::compound::ProjectDerivedStateGradient, _registry, e);
     ecs::TryInvokeOnEntity<ecs::policy::AllowReadWriteSameComponent>(
@@ -1720,11 +1717,10 @@ void SceneImpl::BackPropagate(Error& error) {
     auto stateGrad = AsView(_registry.get<CDiffStateGrad>(e).value);
     stateGrad += _registry.get<CDiffContainerState const>(e);
     stateGrad += _registry.get<CDiffContactGrad<GradTarget::Previous> const>(e);
-  });
 
-  ParallelForEach("NormalizeVelocityAdjoints", actors, 1, [&](entt::entity e) {
+    // Convert λΔx_{k-1} from step space back to the velocity dual kept between backward calls.
     _registry.get<CDiffDerivedVelGrad>(e).value *= dtCurrent;
-  });
+  }
   backPropStats.totalDurationSec = ToSeconds(totalBackPropTimer.GetElapsed());
   ComputeAggregateBackPropSolverSceneStats(_registry, backPropStats);
 }
