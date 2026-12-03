@@ -651,7 +651,7 @@
  * @ingroup prefabs_document
  */
 
-/* ---- Prefabs / Actors (6) ---- */
+/* ---- Prefabs / Actors (7) ---- */
 /**
  * @struct superdex::prefab::ArticulatedActorPrefab
  * @ingroup prefabs_actors
@@ -666,6 +666,10 @@
  */
 /**
  * @struct superdex::prefab::RodPose
+ * @ingroup prefabs_actors
+ */
+/**
+ * @struct superdex::prefab::ShellActorPrefab
  * @ingroup prefabs_actors
  */
 /**

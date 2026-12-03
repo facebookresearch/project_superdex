@@ -1568,7 +1568,7 @@ std::vector<std::string> PrefabEditor::CollectTopLevelNames() const {
   std::vector<std::string> names;
   names.reserve(
       prefab.actors.rigid.size() + prefab.actors.soft.size() + prefab.actors.rod.size() +
-      prefab.actors.articulated.size() + prefab.prefabs.size());
+      prefab.actors.articulated.size() + prefab.prefabs.size() + prefab.actors.shell.size());
   for (int i = 0; i < static_cast<int>(prefab.actors.rigid.size()); ++i) {
     names.push_back(FallbackName(kRigidPrefix, prefab.actors.rigid[i].name, i));
   }
@@ -1583,6 +1583,11 @@ std::vector<std::string> PrefabEditor::CollectTopLevelNames() const {
   }
   for (int i = 0; i < static_cast<int>(prefab.prefabs.size()); ++i) {
     names.push_back(FallbackName(kNestedPrefix, prefab.prefabs[i].name, i));
+  }
+  for (auto const& actor : prefab.actors.shell) {
+    if (!actor.name.empty()) {
+      names.emplace_back(actor.name);
+    }
   }
   return names;
 }

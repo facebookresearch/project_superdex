@@ -123,6 +123,7 @@ namespace mochi {
     DefDynamicArray<mochi::prefab::RodElementRotationConstraintPrefab>(m_prefab, "DynamicArrayRodElementRotationConstraintPrefab");
     DefDynamicArray<mochi::prefab::RodElementRotationToRigidConstraintPrefab>(m_prefab, "DynamicArrayRodElementRotationToRigidConstraintPrefab");
     DefDynamicArray<mochi::RoutingElement>(m, "DynamicArrayRoutingElement");
+    DefDynamicArray<mochi::prefab::ShellActorPrefab>(m_prefab, "DynamicArrayShellActorPrefab");
     DefDynamicArray<mochi::SoftActorParams>(m, "DynamicArraySoftActorParams");
     DefDynamicArray<mochi::prefab::SoftActorPrefab>(m_prefab, "DynamicArraySoftActorPrefab");
     DefDynamicArray<mochi::prefab::SoftSkinnedActorPrefab>(m_prefab, "DynamicArraySoftSkinnedActorPrefab");

@@ -299,6 +299,10 @@ TArray<mochi::DynamicString> GetReferencedFiles(const mochi::prefab::ScenePrefab
     Files.Add(Actor.shapeFile);
     Files.Add(Actor.renderModelFile);
   }
+  for (const mochi::prefab::ShellActorPrefab& Actor : Prefab.actors.shell) {
+    Files.Add(Actor.shapeFile);
+    Files.Add(Actor.renderModelFile);
+  }
   Files.RemoveAll([](const mochi::DynamicString& File) -> bool { return File.empty(); });
   return Files;
 }
@@ -1331,6 +1335,9 @@ void FSuperDexPrefabImporter::AddActors(
   }
   if (!Actors.softSkinned.empty()) {
     WarnUnsupported(PrefabName, TEXT("Soft skinned actors"));
+  }
+  if (!Actors.shell.empty()) {
+    WarnUnsupported(PrefabName, TEXT("Shell actors"));
   }
   const mochi::prefab::ConstraintLists& Constraints = Context.Data.constraints;
   if (!Constraints.rodElementRotation.empty() || !Constraints.rodElementRotationToRigid.empty()) {

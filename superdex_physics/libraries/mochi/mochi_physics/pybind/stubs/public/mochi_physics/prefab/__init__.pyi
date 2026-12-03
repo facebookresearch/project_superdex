@@ -746,6 +746,25 @@ type ArrayLikeRodElementRotationToRigidConstraintPrefab = (
     npt.NDArray[Any]
 )
 
+class DynamicArrayShellActorPrefab:
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(self, size: int, value: ShellActorPrefab = ...) -> None: ...
+    @overload
+    def __init__(self, sequence: Sequence[ShellActorPrefab]) -> None: ...
+    def __len__(self) -> int: ...
+    def __getitem__(self, index: int) -> ShellActorPrefab: ...
+    def __setitem__(self, index: int, value: ShellActorPrefab) -> None: ...
+    def __iter__(self) -> Iterator[ShellActorPrefab]: ...
+    def append(self, value: ShellActorPrefab) -> None: ...
+    def clear(self) -> None: ...
+    def resize(self, size: int) -> None: ...
+
+type ArrayLikeShellActorPrefab = (
+    Sequence[ShellActorPrefab] | DynamicArrayShellActorPrefab | npt.NDArray[Any]
+)
+
 class DynamicArraySoftActorPrefab:
     @overload
     def __init__(self) -> None: ...
@@ -1468,6 +1487,194 @@ class RodActorPrefab(mochi_physics.RodActorParams):
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
 
+class ShellActorPrefab(mochi_physics.ShellActorParams):
+    """Prefab parameters for a shell actor.
+
+    Extends :class:`~superdex.physics.ShellActorParams`. The inherited
+    :attr:`~superdex.physics.ShellActorParams.world_from_local` is replaced by the
+    prefab-relative :attr:`rotation` and :attr:`translation` fields, and the
+    inherited :attr:`~superdex.physics.ShellActorParams.shape` (a runtime
+    :class:`~superdex.physics.ShapeHandle`) is replaced by :attr:`shape_file` (a
+    path serialized to JSON. The shape is loaded at instantiation time).
+
+    Note:
+        The shell is created in its rest configuration, then
+        :attr:`node_displacements` are applied if set. Use
+        :meth:`~superdex.physics.Actor.set_recentering_params` after instantiation
+        to change recentering.
+
+    Note:
+        The inherited :attr:`~superdex.physics.ShellActorParams.name` field need not
+        be unique, but a name shared by more than one actor cannot be used by
+        name-based prefab references.
+    """
+    comment: Optional[str]
+    """Optional serialized comment."""
+    shape_file: str
+    """Path to a triangle mesh model file that will be loaded and referenced via
+    :class:`~superdex.physics.ShapeHandle`.
+    """
+    @property
+    def scale(self) -> mochi_physics.Real3:
+        """Scale [x, y, z] to bake into the shape file.
+
+        Applies to the shell geometry, including its visual and contact-skin meshes, and
+        to :attr:`~superdex.physics.prefab.ShellActorPrefab.node_displacements`. Also
+        applies to :attr:`~superdex.physics.PointCloudColliderParams.radius`, which is
+        authored for the unscaled shape and is multiplied by the absolute value of the
+        uniform scale. Does not apply to
+        :attr:`~superdex.physics.ShellActorParams.material`,
+        :attr:`~superdex.physics.ShellActorParams.contact`, or the other
+        :attr:`~superdex.physics.ShellActorParams.point_cloud_collider` parameters.
+
+        Note:
+            All components must be non-zero and finite. Negative components mirror the
+            corresponding model-space axes.
+
+        Note:
+            Must be uniform by absolute value when the shell has a point-cloud collider
+            (see :attr:`~superdex.physics.ShellActorParams.collider_type`).
+
+        See Also:
+            :attr:`~superdex.physics.prefab.PrefabParams.scale`
+        """
+    @scale.setter
+    def scale(self, value: mochi_physics.Real3Like) -> None: ...
+    @property
+    def shape_rotation(self) -> mochi_physics.Quaternion:
+        """Rotation quaternion [x, y, z, w] to bake into the shape file."""
+    @shape_rotation.setter
+    def shape_rotation(self, value: mochi_physics.QuaternionLike) -> None: ...
+    @property
+    def shape_translation(self) -> mochi_physics.Real3:
+        """Translation [x, y, z] to bake into the shape file."""
+    @shape_translation.setter
+    def shape_translation(self, value: mochi_physics.Real3Like) -> None: ...
+    @property
+    def rotation(self) -> mochi_physics.Quaternion:
+        """Actor rotation quaternion [x, y, z, w] relative to the prefab's local frame
+        (i.e., the prefab-from-local rotation). Composes with
+        :attr:`~superdex.physics.prefab.PrefabParams.rotation` to produce the final
+        world-from-local rotation.
+
+        Note:
+            Must be finite and non-zero.
+        """
+    @rotation.setter
+    def rotation(self, value: mochi_physics.QuaternionLike) -> None: ...
+    @property
+    def translation(self) -> mochi_physics.Real3:
+        """Actor translation [x, y, z] relative to the prefab's local frame (i.e., the
+        prefab-from-local translation). Composes with
+        :attr:`~superdex.physics.prefab.PrefabParams.scale`,
+        :attr:`~superdex.physics.prefab.PrefabParams.rotation`, and
+        :attr:`~superdex.physics.prefab.PrefabParams.translation` to produce the final
+        world-from-local translation.
+
+        Note:
+            Must be finite.
+        """
+    @translation.setter
+    def translation(self, value: mochi_physics.Real3Like) -> None: ...
+    render_model_file: str
+    """Optional path to a render model file (e.g. .glb) for visualization.
+
+    Note:
+        Reserved visualization metadata. SuperDex Physics does not use it for
+        simulation. Ignored if empty.
+    """
+    @property
+    def render_model_scale(self) -> mochi_physics.Real3:
+        """Scale [x, y, z] to apply to the render model.
+
+        Note:
+            Ignored if
+            :attr:`~superdex.physics.prefab.ShellActorPrefab.render_model_file` is
+            empty.
+        """
+    @render_model_scale.setter
+    def render_model_scale(self, value: mochi_physics.Real3Like) -> None: ...
+    @property
+    def render_model_rotation(self) -> mochi_physics.Quaternion:
+        """Rotation quaternion [x, y, z, w] to apply to the render model.
+
+        Note:
+            Ignored if
+            :attr:`~superdex.physics.prefab.ShellActorPrefab.render_model_file` is
+            empty.
+        """
+    @render_model_rotation.setter
+    def render_model_rotation(self, value: mochi_physics.QuaternionLike) -> None: ...
+    @property
+    def render_model_translation(self) -> mochi_physics.Real3:
+        """Translation [x, y, z] to apply to the render model.
+
+        Note:
+            Ignored if
+            :attr:`~superdex.physics.prefab.ShellActorPrefab.render_model_file` is
+            empty.
+        """
+    @render_model_translation.setter
+    def render_model_translation(self, value: mochi_physics.Real3Like) -> None: ...
+    @property
+    def node_displacements(self) -> Optional[mochi_physics.DynamicArrayReal]:
+        """Optional initial nodal displacements in model space, flattened as [x0, y0,
+        z0,
+        x1, y1, z1, ...].
+
+        Values are expressed in the model frame of
+        :attr:`~superdex.physics.prefab.ShellActorPrefab.shape_file`, the same frame as
+        its node positions. The model transform baked into the shape
+        (:attr:`~superdex.physics.prefab.ShellActorPrefab.scale`,
+        :attr:`~superdex.physics.prefab.ShellActorPrefab.shape_rotation`, and the
+        effective prefab scale) is applied to the displacements too.
+        :attr:`~superdex.physics.prefab.ShellActorPrefab.shape_translation` does not
+        affect them. Displacements for a preset
+        :attr:`~superdex.physics.ShellActorParams.shape` are applied unchanged, like its
+        geometry. Applied right after the actor is created, see
+        :meth:`~superdex.physics.Actor.set_displacements`.
+
+        Note:
+            Ignored if unset or empty. Otherwise, must contain 3 finite values per node.
+        """
+    @node_displacements.setter
+    def node_displacements(
+        self,
+        value: Optional[mochi_physics.ArrayLikeReal],
+    ) -> None: ...
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        name: str = ...,
+        layer: str = ...,
+        world_from_local: mochi_physics.TransformRT = ...,
+        shape: mochi_physics.ShapeHandle = ...,
+        material: mochi_physics.ShellMaterialParams = ...,
+        collider_type: mochi_physics.ColliderType | int = ...,
+        contact: mochi_physics.ContactParams = ...,
+        point_cloud_collider: mochi_physics.PointCloudColliderParams = ...,
+        has_gravity: bool = ...,
+        contact_element_type: mochi_physics.ActorBoundaryElementType | int = ...,
+        use_contact_skin: bool = ...,
+        comment: Optional[str] = ...,
+        shape_file: str = ...,
+        scale: mochi_physics.Real3Like = ...,
+        shape_rotation: mochi_physics.QuaternionLike = ...,
+        shape_translation: mochi_physics.Real3Like = ...,
+        rotation: mochi_physics.QuaternionLike = ...,
+        translation: mochi_physics.Real3Like = ...,
+        render_model_file: str = ...,
+        render_model_scale: mochi_physics.Real3Like = ...,
+        render_model_rotation: mochi_physics.QuaternionLike = ...,
+        render_model_translation: mochi_physics.Real3Like = ...,
+        node_displacements: Optional[mochi_physics.ArrayLikeReal] = ...,
+    ) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
 class ArticulatedJointPrefab(mochi_physics.ArticulatedJointParams):
     """Joint parameters for an articulated actor prefab."""
     @overload
@@ -1978,6 +2185,11 @@ class ActorLists:
         """Rod actors."""
     @rod.setter
     def rod(self, value: ArrayLikeRodActorPrefab) -> None: ...
+    @property
+    def shell(self) -> DynamicArrayShellActorPrefab:
+        """Shell actors."""
+    @shell.setter
+    def shell(self, value: ArrayLikeShellActorPrefab) -> None: ...
     @overload
     def __init__(self) -> None: ...
     @overload
@@ -1990,6 +2202,7 @@ class ActorLists:
         soft: ArrayLikeSoftActorPrefab = ...,
         soft_skinned: ArrayLikeSoftSkinnedActorPrefab = ...,
         rod: ArrayLikeRodActorPrefab = ...,
+        shell: ArrayLikeShellActorPrefab = ...,
     ) -> None: ...
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
@@ -3380,15 +3593,16 @@ class PrefabParams:
     - Mesh geometry (link / actor shapes are loaded at the cumulative scale),
       including rod nodes, element frame axes (inverse transpose, then
       renormalized), and rod visual and contact-skin meshes
-    - The rod point-cloud collider
+    - The rod and shell point-cloud collider
       :attr:`~superdex.physics.PointCloudColliderParams.radius`, by the absolute
-      value of the effective scale, which must be uniform for rods with a
+      value of the effective scale, which must be uniform for rods and shells with a
       point-cloud collider
     - Joint and link translations, cycle joint anchors
     - Prismatic joint position limits (Real3, in meters)
     - Soft actor
-      :attr:`~superdex.physics.prefab.SoftActorPrefab.node_displacements`, rod actor
-      :attr:`~superdex.physics.prefab.RodPose.node_displacements` (with
+      :attr:`~superdex.physics.prefab.SoftActorPrefab.node_displacements`, shell
+      actor :attr:`~superdex.physics.prefab.ShellActorPrefab.node_displacements`,
+      rod actor :attr:`~superdex.physics.prefab.RodPose.node_displacements` (with
       :attr:`~superdex.physics.prefab.RodPose.element_frame_axes` transformed like
       the rest frame axes), and translational DoFs of
       :attr:`~superdex.physics.prefab.ArticulatedActorPrefab.joint_pose`
@@ -3436,6 +3650,11 @@ class PrefabParams:
       :attr:`~superdex.physics.RodActorParams.contact`), and the other point-cloud
       collider parameters in
       :attr:`~superdex.physics.RodActorParams.point_cloud_collider`
+    - Shell material and contact parameters
+      (:attr:`~superdex.physics.ShellActorParams.material` and
+      :attr:`~superdex.physics.ShellActorParams.contact`), and the other point-cloud
+      collider parameters in
+      :attr:`~superdex.physics.ShellActorParams.point_cloud_collider`
     - Joint inertia, friction, limit stiffness/damping, cycle joint stiffness
       (characterized actuator / tuned-penalty parameters; bring your own actuator
       model when scaling a robot)

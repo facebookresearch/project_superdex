@@ -351,6 +351,96 @@ struct prefab::RodActorPrefab(RodActorParams) [equality(default), remove_reflect
   Optional<prefab::RodPose> pose;
 };
 
+// @brief Prefab parameters for a shell actor.
+//
+// @details Extends @ref ShellActorParams. The inherited @ref ShellActorParams::worldFromLocal is
+// replaced by the prefab-relative @ref rotation and @ref translation fields, and the inherited
+// @ref ShellActorParams::shape (a runtime @ref ShapeHandle) is replaced by @ref shapeFile (a path
+// serialized to JSON. The shape is loaded at instantiation time).
+//
+// @note The shell is created in its rest configuration, then @ref nodeDisplacements are applied if
+// set. Use @ref Actor::SetRecenteringParams after instantiation to change recentering.
+// @note The inherited @ref ShellActorParams::name field need not be unique, but a name shared by
+// more than one actor cannot be used by name-based prefab references.
+struct prefab::ShellActorPrefab(ShellActorParams) [equality(default), remove_reflection_fields("worldFromLocal")] {
+  // @brief Optional serialized comment.
+  Optional<String> comment [reflection_name("_comment")];
+
+  // @brief Path to a triangle mesh model file that will be loaded and referenced via
+  // @ref ShapeHandle.
+  String shapeFile [reflection_name("shape")];
+
+  // @brief Scale [x, y, z] to bake into the shape file.
+  //
+  // @details Applies to the shell geometry, including its visual and contact-skin meshes, and to
+  // @ref nodeDisplacements. Also applies to @ref PointCloudColliderParams::radius, which is
+  // authored for the unscaled shape and is multiplied by the absolute value of the uniform scale.
+  // Does not apply to @ref ShellActorParams::material, @ref ShellActorParams::contact, or the
+  // other @ref ShellActorParams::pointCloudCollider parameters.
+  //
+  // @note All components must be non-zero and finite. Negative components mirror the corresponding
+  // model-space axes.
+  // @note Must be uniform by absolute value when the shell has a point-cloud collider (see
+  // @ref ShellActorParams::colliderType).
+  //
+  // @see PrefabParams::scale
+  Real3 scale = kReal3Ones;
+
+  // @brief Rotation quaternion [x, y, z, w] to bake into the shape file.
+  Quaternion shapeRotation;
+
+  // @brief Translation [x, y, z] to bake into the shape file.
+  Real3 shapeTranslation [units("m")];
+
+  // @brief Actor rotation quaternion [x, y, z, w] relative to the prefab's local frame
+  // (i.e., the prefab-from-local rotation). Composes with @ref PrefabParams::rotation
+  // to produce the final world-from-local rotation.
+  //
+  // @note Must be finite and non-zero.
+  Quaternion rotation;
+
+  // @brief Actor translation [x, y, z] relative to the prefab's local frame
+  // (i.e., the prefab-from-local translation). Composes with @ref PrefabParams::scale,
+  // @ref PrefabParams::rotation, and @ref PrefabParams::translation to produce the final
+  // world-from-local translation.
+  //
+  // @note Must be finite.
+  Real3 translation [units("m")];
+
+  // @brief Optional path to a render model file (e.g. .glb) for visualization.
+  //
+  // @note Reserved visualization metadata. SuperDex Physics does not use it for simulation.
+  // Ignored if empty.
+  DynamicString renderModelFile [reflection_name("renderModel")];
+
+  // @brief Scale [x, y, z] to apply to the render model.
+  //
+  // @note Ignored if @ref renderModelFile is empty.
+  Real3 renderModelScale = kReal3Ones;
+
+  // @brief Rotation quaternion [x, y, z, w] to apply to the render model.
+  //
+  // @note Ignored if @ref renderModelFile is empty.
+  Quaternion renderModelRotation;
+
+  // @brief Translation [x, y, z] to apply to the render model.
+  //
+  // @note Ignored if @ref renderModelFile is empty.
+  Real3 renderModelTranslation [units("m")];
+
+  // @brief Optional initial nodal displacements in model space, flattened as
+  // [x0, y0, z0, x1, y1, z1, ...].
+  //
+  // @details Values are expressed in the model frame of @ref shapeFile, the same frame as its node
+  // positions. The model transform baked into the shape (@ref scale, @ref shapeRotation, and the
+  // effective prefab scale) is applied to the displacements too. @ref shapeTranslation does not
+  // affect them. Displacements for a preset @ref ShellActorParams::shape are applied unchanged,
+  // like its geometry. Applied right after the actor is created, see @ref Actor::SetDisplacements.
+  //
+  // @note Ignored if unset or empty. Otherwise, must contain 3 finite values per node.
+  Optional<DynamicArray<real>> nodeDisplacements [units("m")];
+};
+
 // @brief Joint parameters for an articulated actor prefab.
 struct prefab::ArticulatedJointPrefab(ArticulatedJointParams) [equality(default)] {};
 
@@ -592,6 +682,9 @@ struct prefab::ActorLists [equality(default)] {
 
   // @brief Rod actors.
   DynamicArray<prefab::RodActorPrefab> rod;
+
+  // @brief Shell actors.
+  DynamicArray<prefab::ShellActorPrefab> shell;
 };
 
 // @brief Prefab parameters for a @ref RigidSphericalJointConstraintParams.
@@ -1253,12 +1346,13 @@ struct prefab::PrefabParams [no_reflection] {
   //   - Mesh geometry (link / actor shapes are loaded at the cumulative scale),
   //     including rod nodes, element frame axes (inverse transpose, then
   //     renormalized), and rod visual and contact-skin meshes
-  //   - The rod point-cloud collider @ref PointCloudColliderParams::radius, by the
-  //     absolute value of the effective scale, which must be uniform for rods with
-  //     a point-cloud collider
+  //   - The rod and shell point-cloud collider @ref PointCloudColliderParams::radius,
+  //     by the absolute value of the effective scale, which must be uniform for rods
+  //     and shells with a point-cloud collider
   //   - Joint and link translations, cycle joint anchors
   //   - Prismatic joint position limits (Real3, in meters)
-  //   - Soft actor @ref SoftActorPrefab::nodeDisplacements, rod actor
+  //   - Soft actor @ref SoftActorPrefab::nodeDisplacements, shell actor
+  //     @ref ShellActorPrefab::nodeDisplacements, rod actor
   //     @ref RodPose::nodeDisplacements (with @ref RodPose::elementFrameAxes
   //     transformed like the rest frame axes), and translational DoFs of
   //     @ref ArticulatedActorPrefab::jointPose
@@ -1301,6 +1395,9 @@ struct prefab::PrefabParams [no_reflection] {
   //   - Rod material and contact parameters (@ref RodActorParams::material and
   //     @ref RodActorParams::contact), and the other point-cloud collider
   //     parameters in @ref RodActorParams::pointCloudCollider
+  //   - Shell material and contact parameters (@ref ShellActorParams::material and
+  //     @ref ShellActorParams::contact), and the other point-cloud collider
+  //     parameters in @ref ShellActorParams::pointCloudCollider
   //   - Joint inertia, friction, limit stiffness/damping, cycle joint
   //     stiffness (characterized actuator / tuned-penalty parameters; bring
   //     your own actuator model when scaling a robot)

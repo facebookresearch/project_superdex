@@ -604,3 +604,31 @@ TEST(ArchiveBotCacheTest, CollectPrefabFiles_RodAssets) {
     EXPECT_TRUE(files.contains(path)) << path;
   }
 }
+
+TEST(ArchiveBotCacheTest, CollectPrefabFiles_ShellAssets) {
+  auto const tempDir = CreateTempDirectory("archive_shell_assets_test", ExpectOK{});
+  auto const root = std::filesystem::weakly_canonical(tempDir.Path());
+  auto const parentPath = root / "parent.mochi_scene";
+  auto const childPath = root / "nested" / "child.mochi_scene";
+  auto const shape = root / "nested" / "shell.mochi.json";
+  auto const render = root / "nested" / "shell.glb";
+  for (auto const& path : {shape, render}) {
+    WriteFile(path, std::string_view{}, ExpectOK{});
+  }
+
+  prefab::ScenePrefab parent;
+  parent.prefabs.push_back().path = "./nested/child.mochi_scene";
+  WriteFile(parentPath, prefab::SaveToJsonString(parent, ExpectOK{}), ExpectOK{});
+
+  prefab::ScenePrefab child;
+  auto& shell = child.actors.shell.push_back();
+  shell.shapeFile = "./shell.mochi.json";
+  shell.renderModelFile = "./shell.glb";
+  WriteFile(childPath, prefab::SaveToJsonString(child, ExpectOK{}), ExpectOK{});
+
+  auto const files = CollectPrefabFiles(parentPath, ExpectOK{});
+  EXPECT_EQ(4, files.size());
+  for (auto const& path : {parentPath, childPath, shape, render}) {
+    EXPECT_TRUE(files.contains(path)) << path;
+  }
+}

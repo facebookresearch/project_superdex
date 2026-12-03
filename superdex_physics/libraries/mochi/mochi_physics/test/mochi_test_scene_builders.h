@@ -271,6 +271,26 @@ inline Actor* AddMinimalRomCube(
   return experimental::CreateSoftActor(scene, params, experimentalParams, test::ExpectOK{});
 }
 
+// A square of four triangles around a raised center node, with a one-triangle contact skin skinned
+// to the physics nodes.
+[[nodiscard]] inline ModelData MakeMinimalSkinnedShellModel() {
+  ModelData model;
+  auto& mesh = model.mesh.emplace();
+  mesh.nodesPerElement = 3;
+  mesh.coordinates = {
+      0_r, 0_r, 0_r, 0.1_r, 0_r, 0_r, 0.1_r, 0.1_r, 0_r, 0_r, 0.1_r, 0_r, 0.05_r, 0.05_r, 0.02_r};
+  mesh.connectivity = {0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4};
+  auto& skin = model.contactSkinMesh.emplace();
+  skin.nodesPerElement = 3;
+  skin.coordinates = {0.05_r, 0_r, 0_r, 0.1_r, 0.05_r, 0_r, 0.05_r, 0.05_r, 0.02_r};
+  skin.connectivity = {0, 1, 2};
+  auto& skinning = skin.skinning.emplace();
+  skinning.weightsPerNode = 2;
+  skinning.indices = {0, 1, 1, 2, 4, 4};
+  skinning.weights = {0.5_r, 0.5_r, 0.5_r, 0.5_r, 1_r, 0_r};
+  return model;
+}
+
 // Dynamic minimal shell cube of 12 triangles, just above the ground plane.
 inline Actor* AddMinimalShellCube(Scene* scene) {
   auto const [coordinates, connectivity] =

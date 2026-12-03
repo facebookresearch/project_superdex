@@ -305,7 +305,8 @@ class PrefabEditor : public AssetEditor {
   std::string SelectedActorDisplayName() const;
   std::string MakeUniquePrefabActorName(std::string_view base) const;
   // Resolve every top-level actor's display name (its own name, or a "<Kind>_<index>" fallback when
-  // unnamed) in hierarchy order. Shared so name-uniqueness and collision checks agree.
+  // unnamed) in hierarchy order, then the names of shells, which the hierarchy does not list.
+  // Shared so name-uniqueness and collision checks agree.
   std::vector<std::string> CollectTopLevelNames() const;
   bool TopLevelNameCollides(std::string const& name) const;
 

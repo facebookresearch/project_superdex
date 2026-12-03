@@ -90,6 +90,27 @@ class TestPrefab(MochiTestBase):
         self.assertEqual(mochi.Quaternion(0, 0, 1, 0), rod.render_model_rotation)
         self.assertEqual(mochi.Real3(0.25, 0.5, 0.75), rod.render_model_translation)
 
+    def test_shell_add_to_scene(self):
+        shell = mochi.prefab.ShellActorPrefab(
+            name="Shell",
+            shape=mochi.create_tri_mesh_shape(
+                coordinates=[0, 0, 0, 1, 0, 0, 0, 1, 0], connectivity=[0, 1, 2]
+            ),
+            collider_type=mochi.ColliderType.NONE,
+            node_displacements=[0, 0, 0.5, 0, 0, 0, 0, 0, 0],
+        )
+        prefab = mochi.prefab.ScenePrefab()
+        prefab.actors.shell = [shell]
+        scene = mochi.create_scene("test_shell_add_to_scene")
+        result = mochi.prefab.add_to_scene(prefab=prefab, scene=scene)
+
+        self.assertEqual(1, len(result.actors))
+        self.assertEqual(mochi.ActorType.SHELL, result.actors[0].get_type())
+        self.assertEqual(
+            shell.node_displacements, list(result.actors[0].get_displacements())
+        )
+        mochi.destroy_scene(scene)
+
     @requires_internal_assets
     def test_add_to_scene_returns_result(self):
         """Verify that add_to_scene returns an AddToSceneResult with actors and constraints."""

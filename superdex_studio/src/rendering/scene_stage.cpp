@@ -644,6 +644,11 @@ static void BuildPrefabRequests(
         "SceneStage: soft-skinned actors are not yet supported and will not render.");
   }
 
+  // Shell actors are not yet supported and will not render.
+  if (!prefab.actors.shell.empty()) {
+    MOCHI_LOG_WARNING_ONCE("SceneStage: shell actors are not yet supported and will not render.");
+  }
+
   // 5) Rod actors of this level, with ChooseRodSurfaces picking each slot's mesh: a solid of the
   // visual mesh or contact skin, or the centerline as lines (see
   // MochiModelAsset::CreateCenterlineMesh).

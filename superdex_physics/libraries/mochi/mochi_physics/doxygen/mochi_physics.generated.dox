@@ -381,6 +381,99 @@
 /// @brief Optional initial pose. Applied right after the actor is created, see @ref mochi::Actor::SetRodPose "Actor::SetRodPose".
 ///
 
+/// @struct mochi::prefab::ShellActorPrefab
+///
+/// @brief Prefab parameters for a shell actor.
+///
+/// @details Extends @ref mochi::ShellActorParams "ShellActorParams". The inherited @ref mochi::ShellActorParams::worldFromLocal "ShellActorParams::worldFromLocal" is replaced by the prefab-relative @ref mochi::prefab::ShellActorPrefab::rotation "rotation" and @ref mochi::prefab::ShellActorPrefab::translation "translation" fields, and the inherited @ref mochi::ShellActorParams::shape "ShellActorParams::shape" (a runtime @ref mochi::ShapeHandle "ShapeHandle") is replaced by @ref mochi::prefab::ShellActorPrefab::shapeFile "shapeFile" (a path serialized to JSON. The shape is loaded at instantiation time).
+///
+/// @note The shell is created in its rest configuration, then @ref mochi::prefab::ShellActorPrefab::nodeDisplacements "nodeDisplacements" are applied if set. Use @ref mochi::Actor::SetRecenteringParams "Actor::SetRecenteringParams" after instantiation to change recentering.
+/// @note The inherited @ref mochi::ShellActorParams::name "ShellActorParams::name" field need not be unique, but a name shared by more than one actor cannot be used by name-based prefab references.
+///
+
+/// @var mochi::prefab::ShellActorPrefab::comment
+///
+/// @brief Optional serialized comment.
+///
+
+/// @var mochi::prefab::ShellActorPrefab::shapeFile
+///
+/// @brief Path to a triangle mesh model file that will be loaded and referenced via @ref mochi::ShapeHandle "ShapeHandle".
+///
+
+/// @var mochi::prefab::ShellActorPrefab::scale
+///
+/// @brief Scale [x, y, z] to bake into the shape file.
+///
+/// @details Applies to the shell geometry, including its visual and contact-skin meshes, and to @ref mochi::prefab::ShellActorPrefab::nodeDisplacements "nodeDisplacements". Also applies to @ref mochi::PointCloudColliderParams::radius "PointCloudColliderParams::radius", which is authored for the unscaled shape and is multiplied by the absolute value of the uniform scale. Does not apply to @ref mochi::ShellActorParams::material "ShellActorParams::material", @ref mochi::ShellActorParams::contact "ShellActorParams::contact", or the other @ref mochi::ShellActorParams::pointCloudCollider "ShellActorParams::pointCloudCollider" parameters.
+///
+/// @note All components must be non-zero and finite. Negative components mirror the corresponding model-space axes.
+/// @note Must be uniform by absolute value when the shell has a point-cloud collider (see @ref mochi::ShellActorParams::colliderType "ShellActorParams::colliderType").
+///
+/// @see @ref mochi::prefab::PrefabParams::scale "PrefabParams::scale"
+///
+
+/// @var mochi::prefab::ShellActorPrefab::shapeRotation
+///
+/// @brief Rotation quaternion [x, y, z, w] to bake into the shape file.
+///
+
+/// @var mochi::prefab::ShellActorPrefab::shapeTranslation
+///
+/// @brief Translation [x, y, z] to bake into the shape file.
+///
+
+/// @var mochi::prefab::ShellActorPrefab::rotation
+///
+/// @brief Actor rotation quaternion [x, y, z, w] relative to the prefab's local frame (i.e., the prefab-from-local rotation). Composes with @ref mochi::prefab::PrefabParams::rotation "PrefabParams::rotation" to produce the final world-from-local rotation.
+///
+/// @note Must be finite and non-zero.
+///
+
+/// @var mochi::prefab::ShellActorPrefab::translation
+///
+/// @brief Actor translation [x, y, z] relative to the prefab's local frame (i.e., the prefab-from-local translation). Composes with @ref mochi::prefab::PrefabParams::scale "PrefabParams::scale", @ref mochi::prefab::PrefabParams::rotation "PrefabParams::rotation", and @ref mochi::prefab::PrefabParams::translation "PrefabParams::translation" to produce the final world-from-local translation.
+///
+/// @note Must be finite.
+///
+
+/// @var mochi::prefab::ShellActorPrefab::renderModelFile
+///
+/// @brief Optional path to a render model file (e.g. .glb) for visualization.
+///
+/// @note Reserved visualization metadata. SuperDex Physics does not use it for simulation. Ignored if empty.
+///
+
+/// @var mochi::prefab::ShellActorPrefab::renderModelScale
+///
+/// @brief Scale [x, y, z] to apply to the render model.
+///
+/// @note Ignored if @ref mochi::prefab::ShellActorPrefab::renderModelFile "renderModelFile" is empty.
+///
+
+/// @var mochi::prefab::ShellActorPrefab::renderModelRotation
+///
+/// @brief Rotation quaternion [x, y, z, w] to apply to the render model.
+///
+/// @note Ignored if @ref mochi::prefab::ShellActorPrefab::renderModelFile "renderModelFile" is empty.
+///
+
+/// @var mochi::prefab::ShellActorPrefab::renderModelTranslation
+///
+/// @brief Translation [x, y, z] to apply to the render model.
+///
+/// @note Ignored if @ref mochi::prefab::ShellActorPrefab::renderModelFile "renderModelFile" is empty.
+///
+
+/// @var mochi::prefab::ShellActorPrefab::nodeDisplacements
+///
+/// @brief Optional initial nodal displacements in model space, flattened as [x0, y0, z0, x1, y1, z1, ...].
+///
+/// @details Values are expressed in the model frame of @ref mochi::prefab::ShellActorPrefab::shapeFile "shapeFile", the same frame as its node positions. The model transform baked into the shape (@ref mochi::prefab::ShellActorPrefab::scale "scale", @ref mochi::prefab::ShellActorPrefab::shapeRotation "shapeRotation", and the effective prefab scale) is applied to the displacements too. @ref mochi::prefab::ShellActorPrefab::shapeTranslation "shapeTranslation" does not affect them. Displacements for a preset @ref mochi::ShellActorParams::shape "ShellActorParams::shape" are applied unchanged, like its geometry. Applied right after the actor is created, see @ref mochi::Actor::SetDisplacements "Actor::SetDisplacements".
+///
+/// @note Ignored if unset or empty. Otherwise, must contain 3 finite values per node.
+///
+
 /// @struct mochi::prefab::ArticulatedJointPrefab
 ///
 /// @brief Joint parameters for an articulated actor prefab.
@@ -668,6 +761,11 @@
 /// @var mochi::prefab::ActorLists::rod
 ///
 /// @brief Rod actors.
+///
+
+/// @var mochi::prefab::ActorLists::shell
+///
+/// @brief Shell actors.
 ///
 
 /// @struct mochi::prefab::RigidSphericalJointConstraintPrefab
@@ -1317,10 +1415,10 @@
 /// The effective scale is applied to:
 ///
 /// - Mesh geometry (link / actor shapes are loaded at the cumulative scale), including rod nodes, element frame axes (inverse transpose, then renormalized), and rod visual and contact-skin meshes
-/// - The rod point-cloud collider @ref mochi::PointCloudColliderParams::radius "PointCloudColliderParams::radius", by the absolute value of the effective scale, which must be uniform for rods with a point-cloud collider
+/// - The rod and shell point-cloud collider @ref mochi::PointCloudColliderParams::radius "PointCloudColliderParams::radius", by the absolute value of the effective scale, which must be uniform for rods and shells with a point-cloud collider
 /// - Joint and link translations, cycle joint anchors
 /// - Prismatic joint position limits (Real3, in meters)
-/// - Soft actor @ref mochi::prefab::SoftActorPrefab::nodeDisplacements "SoftActorPrefab::nodeDisplacements", rod actor @ref mochi::prefab::RodPose::nodeDisplacements "RodPose::nodeDisplacements" (with @ref mochi::prefab::RodPose::elementFrameAxes "RodPose::elementFrameAxes" transformed like the rest frame axes), and translational DoFs of @ref mochi::prefab::ArticulatedActorPrefab::jointPose "ArticulatedActorPrefab::jointPose"
+/// - Soft actor @ref mochi::prefab::SoftActorPrefab::nodeDisplacements "SoftActorPrefab::nodeDisplacements", shell actor @ref mochi::prefab::ShellActorPrefab::nodeDisplacements "ShellActorPrefab::nodeDisplacements", rod actor @ref mochi::prefab::RodPose::nodeDisplacements "RodPose::nodeDisplacements" (with @ref mochi::prefab::RodPose::elementFrameAxes "RodPose::elementFrameAxes" transformed like the rest frame axes), and translational DoFs of @ref mochi::prefab::ArticulatedActorPrefab::jointPose "ArticulatedActorPrefab::jointPose"
 /// - Constraint geometric target and limit distances [m], including rigid prismatic joint limits, world-space position targets, rigid actor-local pivot/joint positions in @ref mochi::prefab::RigidPivotPositionConstraintPrefab "RigidPivotPositionConstraintPrefab", @ref mochi::prefab::RigidPivotToRigidTargetConstraintPrefab "RigidPivotToRigidTargetConstraintPrefab", and @ref mochi::prefab::RigidSphericalJointConstraintPrefab "RigidSphericalJointConstraintPrefab"; the rigid-local attachment/search point in @ref mochi::prefab::DeformableNodeToRigidConstraintPrefab "DeformableNodeToRigidConstraintPrefab"; and translational single-DoF target/range values in @ref mochi::prefab::ArticulatedSingleDofTargetConstraintPrefab "ArticulatedSingleDofTargetConstraintPrefab" and @ref mochi::prefab::ArticulatedSingleDofRangeConstraintPrefab "ArticulatedSingleDofRangeConstraintPrefab". Actor-local constraint distances use the referenced actor's prefab metric scale, so standalone rigid/soft shape-bake scale fields are not applied again.
 /// - User-supplied inertia overrides on rigid and articulated link actors: center of mass scales componentwise by the signed effective scale, mass scales by the absolute effective volume scale, moment of inertia uses the corresponding diagonal inertia transform. For a purely uniform effective scale s, this reduces to:
 /// @code
@@ -1338,6 +1436,7 @@
 /// - Contact-pair parameter overrides, whose authored values are preserved
 /// - Constraint stiffness/damping coefficients and saturation thresholds inherited from @ref mochi::ConstraintParams "ConstraintParams". These parameters define the constraint's response, not just geometry: different goals (preserving material behavior, damping ratio, actuator limits, or closed-loop response) imply different scale laws, so prefab scaling preserves authored values.
 /// - Rod material and contact parameters (@ref mochi::RodActorParams::material "RodActorParams::material" and @ref mochi::RodActorParams::contact "RodActorParams::contact"), and the other point-cloud collider parameters in @ref mochi::RodActorParams::pointCloudCollider "RodActorParams::pointCloudCollider"
+/// - Shell material and contact parameters (@ref mochi::ShellActorParams::material "ShellActorParams::material" and @ref mochi::ShellActorParams::contact "ShellActorParams::contact"), and the other point-cloud collider parameters in @ref mochi::ShellActorParams::pointCloudCollider "ShellActorParams::pointCloudCollider"
 /// - Joint inertia, friction, limit stiffness/damping, cycle joint stiffness (characterized actuator / tuned-penalty parameters; bring your own actuator model when scaling a robot)
 /// - Revolute and spherical joint angular limits, rotation-valued targets and ranges in @ref mochi::prefab::Articulated3dRotationTargetConstraintPrefab "Articulated3dRotationTargetConstraintPrefab" and @ref mochi::prefab::Articulated3dRotationRangeConstraintPrefab "Articulated3dRotationRangeConstraintPrefab", and rotational single-DoF target/range values in @ref mochi::prefab::ArticulatedSingleDofTargetConstraintPrefab "ArticulatedSingleDofTargetConstraintPrefab" and @ref mochi::prefab::ArticulatedSingleDofRangeConstraintPrefab "ArticulatedSingleDofRangeConstraintPrefab" (scale invariant)
 ///

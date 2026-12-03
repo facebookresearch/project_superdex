@@ -408,6 +408,7 @@ class PrefabRenderModelRecorder {
     DynamicArray<Actor*> const rigid = _result.Filter(ActorType::Rigid);
     DynamicArray<Actor*> const soft = _result.Filter(ActorType::Soft);
     DynamicArray<Actor*> const rod = _result.Filter(ActorType::Rod);
+    DynamicArray<Actor*> const shell = _result.Filter(ActorType::Shell);
 
     bool inStep = true;
     auto const checkCount = [&](char const* type, int numCreated, int numEntries) {
@@ -425,6 +426,7 @@ class PrefabRenderModelRecorder {
     checkCount("rigid", isize(rigid), isize(_rigid));
     checkCount("soft", isize(soft), isize(_soft));
     checkCount("rod", isize(rod), isize(_rod));
+    checkCount("shell", isize(shell), isize(_shell));
     checkCount("soft-skinned", numSoftSkinned, _numSoftSkinned);
     if (!inStep) {
       return;
@@ -448,6 +450,7 @@ class PrefabRenderModelRecorder {
     AddActors(rigid, _rigid);
     AddActors(soft, _soft);
     AddActors(rod, _rod);
+    AddActors(shell, _shell);
   }
 
  private:
@@ -470,6 +473,7 @@ class PrefabRenderModelRecorder {
     Append(prefab, prefab.actors.rigid, prefabScale, _rigid);
     Append(prefab, prefab.actors.soft, prefabScale, _soft);
     Append(prefab, prefab.actors.rod, prefabScale, _rod);
+    Append(prefab, prefab.actors.shell, prefabScale, _shell);
     _numSoftSkinned += isize(prefab.actors.softSkinned);
   }
 
@@ -529,6 +533,7 @@ class PrefabRenderModelRecorder {
   DynamicArray<Entry<prefab::RigidActorPrefab>> _rigid;
   DynamicArray<Entry<prefab::SoftActorPrefab>> _soft;
   DynamicArray<Entry<prefab::RodActorPrefab>> _rod;
+  DynamicArray<Entry<prefab::ShellActorPrefab>> _shell;
   int _numSoftSkinned = 0;
 };
 

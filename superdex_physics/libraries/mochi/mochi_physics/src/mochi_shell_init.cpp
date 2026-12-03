@@ -78,10 +78,7 @@ static void EmplaceShellActorContact(
     Error& error) {
   reg.emplace<CBoundingVolume>(e, shape->GetMesh()->GetObb());
 
-  ColliderType colliderType = params.colliderType;
-  if (colliderType == ColliderType::Auto) {
-    colliderType = ColliderType::PointCloud;
-  }
+  ColliderType const colliderType = shell::ResolveColliderType(params.colliderType);
 
   // Set collider type based on point-cloud contact settings.
   // ColliderType::PointCloud enables point-cloud contact, ColliderType::None disables it.

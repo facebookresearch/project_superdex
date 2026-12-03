@@ -421,6 +421,11 @@ void UpdateBounds(
 
 void InitializeOnce(entt::registry& reg);
 
+// The collider type a shell actor uses: ColliderType::Auto resolves to ColliderType::PointCloud.
+[[nodiscard]] inline ColliderType ResolveColliderType(ColliderType colliderType) {
+  return colliderType == ColliderType::Auto ? ColliderType::PointCloud : colliderType;
+}
+
 // Get the mass of a shell actor.
 [[nodiscard]] real GetActorMass(entt::registry const& reg, entt::entity actor);
 

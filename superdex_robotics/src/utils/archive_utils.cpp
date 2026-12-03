@@ -863,6 +863,11 @@ static void CollectScenePrefabDependencies(
     CollectAsset(actor.shapeFile);
     CollectAsset(actor.renderModelFile);
   }
+  // Shell actors.
+  for (auto const& actor : prefab.actors.shell) {
+    CollectAsset(actor.shapeFile);
+    CollectAsset(actor.renderModelFile);
+  }
   // Nested prefabs.
   for (auto const& nested : prefab.prefabs) {
     if (!nested.path.empty()) {

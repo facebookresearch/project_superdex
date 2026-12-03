@@ -18,6 +18,7 @@
 #include "mochi_ecs_utils.h"
 #include "mochi_rod.h"
 #include "mochi_scene.h"
+#include "mochi_shell.h"
 
 #include <mochi_core/mochi_platform.h>
 #include <mochi_core/utils/array_utils.h>
@@ -485,6 +486,36 @@ static void LoadActorShapes(
 }
 
 static void LoadActorShapes(
+    ShellActorPrefab& actor,
+    Context* context,
+    MochiShapeCache& shapeCache,
+    std::string_view rootPath,
+    std::string_view prefabFilePath,
+    real scaleModifier,
+    bool skipLoaded,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  LoadPrefabActorShape(
+      context,
+      shapeCache,
+      actor.shapeFile,
+      rootPath,
+      prefabFilePath,
+      actor.scale * scaleModifier,
+      actor.shapeRotation,
+      actor.shapeTranslation * scaleModifier,
+      actor.shape,
+      skipLoaded,
+      error);
+  if (!error.IsOK()) {
+    MOCHI_LOG_ERROR(
+        "Prefab failed to load shape \"%s\", referenced by shell actor \"%s\"",
+        GetPrefabFullPath(actor.shapeFile, rootPath, prefabFilePath).c_str(),
+        actor.name.c_str());
+  }
+}
+
+static void LoadActorShapes(
     SoftSkinnedActorPrefab& actor,
     Context* context,
     MochiShapeCache& shapeCache,
@@ -588,6 +619,15 @@ static void LoadShapesWithCycleCheck(
       prefabFilePath,
       scaleModifier,
       prefab.actors.rod,
+      skipLoaded,
+      error);
+  LoadActorListShapes(
+      context,
+      shapeCache,
+      rootPath,
+      prefabFilePath,
+      scaleModifier,
+      prefab.actors.shell,
       skipLoaded,
       error);
 
@@ -1310,26 +1350,13 @@ void prefab::ScaleArticulatedActorParams(ArticulatedActorParams& params, real sc
   return Transpose3x3(Dot3x3(ToVMatrix3x3(rotation), VDiagonalMatrix<3>(ToSimd(bakeScale, 0_r))));
 }
 
-// Authored soft displacements live in the model frame of shapeFile. The shape was baked as
+// Authored node displacements live in the model frame of shapeFile. The shape was baked as
 // x' = R (bakeScale * x) + t, so map the displacements through the same linear part:
 // d' = R (bakeScale * d). A preset shape handle was not baked, so leave them unchanged.
-static void ApplySoftDisplacements(
-    Actor* actor,
-    SoftActorPrefab const& prefab,
-    real prefabScale,
-    Error& error) {
-  MOCHI_ERROR_RETURN(error);
-  if (!HasValues(prefab.nodeDisplacements)) {
-    return;
-  }
+template <typename PrefabT>
+static void
+SetBakedDisplacements(Actor* actor, PrefabT const& prefab, real prefabScale, Error& error) {
   auto const& displacements = *prefab.nodeDisplacements;
-  int const expectedSize = isize(actor->GetDisplacements(error));
-  MOCHI_ERROR_IF(
-      isize(displacements) != expectedSize,
-      error,
-      "SoftActorPrefab::nodeDisplacements must have 3 values per simulation node.");
-  MOCHI_ERROR_RETURN(error);
-
   auto const bakeMatT =
       GetShapeBakeLinearT(prefab.shapeFile, prefab.shapeRotation, prefab.scale * prefabScale);
   if (!bakeMatT) {
@@ -1341,6 +1368,42 @@ static void ApplySoftDisplacements(
         Unflatten<Real3>(bakedDisplacements), Unflatten<Real3 const>(displacements), *bakeMatT);
     actor->SetDisplacements(bakedDisplacements, error);
   }
+}
+
+static void ApplySoftDisplacements(
+    Actor* actor,
+    SoftActorPrefab const& prefab,
+    real prefabScale,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  if (!HasValues(prefab.nodeDisplacements)) {
+    return;
+  }
+  int const expectedSize = isize(actor->GetDisplacements(error));
+  MOCHI_ERROR_IF(
+      isize(*prefab.nodeDisplacements) != expectedSize,
+      error,
+      "SoftActorPrefab::nodeDisplacements must have 3 values per simulation node.");
+  MOCHI_ERROR_RETURN(error);
+  SetBakedDisplacements(actor, prefab, prefabScale, error);
+}
+
+static void ApplyShellDisplacements(
+    Actor* actor,
+    ShellActorPrefab const& prefab,
+    real prefabScale,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  if (!HasValues(prefab.nodeDisplacements)) {
+    return;
+  }
+  int const expectedSize = isize(actor->GetDisplacements(error));
+  MOCHI_ERROR_IF(
+      isize(*prefab.nodeDisplacements) != expectedSize,
+      error,
+      "ShellActorPrefab::nodeDisplacements must have 3 values per node.");
+  MOCHI_ERROR_RETURN(error);
+  SetBakedDisplacements(actor, prefab, prefabScale, error);
 }
 
 // An authored rod pose lives in the model frame of shapeFile. Displacements map through the bake's
@@ -1675,6 +1738,38 @@ static void AddToSceneImpl(
     MOCHI_ERROR_RETURN(error);
     onActorCreated(newActor, actorParams.name);
     ApplyRodPose(newActor, actor, params.scale, error);
+    MOCHI_ERROR_RETURN(error);
+    recordActorPrefabMetricScale(newActor->GetHandle(), params.scale);
+  }
+
+  // Shell Actors:
+  for (auto const& actor : prefab.actors.shell) {
+    MOCHI_ERROR_IF_NOT(
+        IsNonZeroScale(actor.scale),
+        error,
+        "ShellActorPrefab::scale must be non-zero and finite on all 3 axes.");
+    // The collider radius is a scalar, so it cannot follow non-uniform scale.
+    MOCHI_ERROR_IF(
+        shell::ResolveColliderType(actor.colliderType) == ColliderType::PointCloud &&
+            !IsUniformAbsScale(actor.scale),
+        error,
+        "ShellActorPrefab::scale must be uniform (by absolute value) when the shell has a "
+        "point-cloud collider.");
+    MOCHI_VALIDATE_POSE(actor.rotation, actor.translation, "ShellActorPrefab", error);
+    MOCHI_ERROR_RETURN(error);
+
+    TransformSRT prefabFromActor(1_r, Normalize(actor.rotation), actor.translation);
+    TransformSRT worldFromActor = worldFromPrefab * prefabFromActor;
+
+    ShellActorParams actorParams = actor;
+    actorParams.name = CombineNames(params.name, actor.name);
+    actorParams.worldFromLocal = worldFromActor.GetTransformRT();
+    actorParams.pointCloudCollider.radius *= Abs(actor.scale[0]) * params.scale;
+
+    Actor* newActor = scene->CreateShellActor(actorParams, error);
+    MOCHI_ERROR_RETURN(error);
+    onActorCreated(newActor, actorParams.name);
+    ApplyShellDisplacements(newActor, actor, params.scale, error);
     MOCHI_ERROR_RETURN(error);
     recordActorPrefabMetricScale(newActor->GetHandle(), params.scale);
   }

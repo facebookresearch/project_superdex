@@ -27,6 +27,7 @@
 #include <mochi_physics/src/mochi_discretization_components.h>
 #include <mochi_physics/src/mochi_ecs_utils.h>
 #include <mochi_physics/src/mochi_hdf5.h>
+#include <mochi_physics/src/mochi_materials.h>
 #include <mochi_physics/src/mochi_rod.h>
 #include <mochi_physics/src/mochi_scene.h>
 #include <mochi_physics/src/mochi_soft_rom_components.h>
@@ -34,6 +35,7 @@
 #include <mochi_physics/utils/mochi_prefab.h>
 
 #include "mochi_physics_test_fixture.h"
+#include "mochi_test_scene_builders.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -2456,6 +2458,491 @@ TEST(Prefab, RodActor_AddToScene_PoseErrors) {
   pose = MakeStraightRodPose();
   pose.elementFrameAxes.pop_back();
   expectError(pose, "RodPose::elementFrameAxes must have 3 values per element.");
+}
+
+TEST(Prefab, ShellActor_Serialization) {
+  // One shell actor with all non-default settings
+  std::string const json = R"({
+    "actors": {
+      "shell": [
+        {
+          "_comment": "Good stuff",
+          "name": "bob",
+          "layer": "bob's layer",
+          "shape": "some/dir/path",
+          "scale": [0.5, -0.25, 2.0],
+          "shapeRotation": [9.0, 8.0, 7.0, 6.0],
+          "shapeTranslation": [5.0, 4.0, 3.0],
+          "rotation": [1.0, 2.0, 3.0, 4.0],
+          "translation": [5.0, 6.0, 7.0],
+          "renderModel": "some/dir/shell.glb",
+          "renderModelScale": [2.0, 3.0, 4.0],
+          "renderModelRotation": [0.0, 0.0, 1.0, 0.0],
+          "renderModelTranslation": [0.25, 0.5, 0.75],
+          "material": {
+            "membraneLambda": 128,
+            "membraneMu": 256,
+            "bendingAlpha": 0.0625,
+            "bendingBeta": 0.125,
+            "arealDensity": 0.5,
+            "massDampingCoefficient": 0.25,
+            "stiffnessDampingCoefficient": 0.0078125,
+            "membraneCollapseBarrierScale": 0.03125,
+            "membraneStrainStiffeningScale": 1.5
+          },
+          "colliderType": "None",
+          "contact": {"penaltyCoefficient": 2e9, "coulombFrictionCoefficient": 0.25},
+          "pointCloudCollider": {
+            "radius": 0.03125,
+            "selfContactExclusionRatio": 2.5,
+            "spatialHashLoadFactor": 0.125,
+            "selfContact": true,
+            "colliderTriangleElementType": "P1Q3"
+          },
+          "hasGravity": false,
+          "contactElementType": "P1Q6",
+          "useContactSkin": true,
+          "nodeDisplacements": [0.0, 0.5, 0.0, 0.25, 0.0, 0.0]
+        }
+      ]
+    }
+  })";
+
+  prefab::ShellActorPrefab expected;
+  expected.comment = DynamicString("Good stuff");
+  expected.name = "bob";
+  expected.layer = "bob's layer";
+  expected.shapeFile = "some/dir/path";
+  expected.scale = {0.5_r, -0.25_r, 2_r};
+  expected.shapeRotation = Quaternion(9_r, 8_r, 7_r, 6_r);
+  expected.shapeTranslation = {5_r, 4_r, 3_r};
+  expected.rotation = Quaternion(1_r, 2_r, 3_r, 4_r);
+  expected.translation = {5_r, 6_r, 7_r};
+  expected.renderModelFile = "some/dir/shell.glb";
+  expected.renderModelScale = {2_r, 3_r, 4_r};
+  expected.renderModelRotation = Quaternion(0_r, 0_r, 1_r, 0_r);
+  expected.renderModelTranslation = {0.25_r, 0.5_r, 0.75_r};
+  expected.material = {
+      .membraneLambda = 128_r,
+      .membraneMu = 256_r,
+      .bendingAlpha = 0.0625_r,
+      .bendingBeta = 0.125_r,
+      .arealDensity = 0.5_r,
+      .massDampingCoefficient = 0.25_r,
+      .stiffnessDampingCoefficient = 0.0078125_r,
+      .membraneCollapseBarrierScale = 0.03125_r,
+      .membraneStrainStiffeningScale = 1.5_r};
+  expected.colliderType = ColliderType::None;
+  expected.contact.penaltyCoefficient = 2e9_r;
+  expected.contact.coulombFrictionCoefficient = 0.25_r;
+  expected.pointCloudCollider = {
+      .radius = 0.03125_r,
+      .selfContactExclusionRatio = 2.5_r,
+      .spatialHashLoadFactor = 0.125_r,
+      .selfContact = true,
+      .colliderTriangleElementType = ActorBoundaryElementType::P1Q3};
+  expected.hasGravity = false;
+  expected.contactElementType = ActorBoundaryElementType::P1Q6;
+  expected.useContactSkin = true;
+  expected.nodeDisplacements = DynamicArray<real>{0_r, 0.5_r, 0_r, 0.25_r, 0_r, 0_r};
+
+  // If this fails, then a code change may break existing prefab files.
+  prefab::ScenePrefab const content = prefab::ShallowLoadFromJsonString(json, test::ExpectOK{});
+  ASSERT_EQ(1, isize(content.actors.shell));
+  EXPECT_EQ(expected, content.actors.shell[0]);
+
+  auto const json2 = prefab::SaveToJsonString(content, test::ExpectOK{});
+  EXPECT_EQ(content, prefab::ShallowLoadFromJsonString(json2, test::ExpectOK{}));
+  auto const defaults =
+      prefab::ShallowLoadFromJsonString(R"({"actors":{"shell":[{}]}})", ExpectOK{});
+  ASSERT_EQ(1, isize(defaults.actors.shell));
+  EXPECT_EQ(ShellActorParams{}, static_cast<ShellActorParams const&>(defaults.actors.shell[0]));
+  EXPECT_TRUE(defaults.actors.shell[0].renderModelFile.empty());
+  EXPECT_FALSE(defaults.actors.shell[0].nodeDisplacements.has_value());
+}
+
+// Written to JSON so the shell prefab tests do not depend on internal assets.
+[[nodiscard]] static std::string WriteShellShapeFile(std::filesystem::path const& dir) {
+  auto const path = (dir / "shell.mochi.json").string();
+  model::SaveToFile(MakeMinimalSkinnedShellModel(), path, FileFormat::JSON, ExpectOK{});
+  return path;
+}
+
+TEST(Prefab, ShellActor_AddToScene_Scale) {
+  struct Case {
+    char const* label = "";
+    Real3 actorScale = kReal3Ones;
+    real nestedScale = 1_r;
+    real prefabScale = 1_r;
+    ColliderType colliderType = ColliderType::PointCloud;
+    bool useContactSkin = false;
+  };
+  for (Case const& c : {
+           Case{.label = "PrefabScale", .prefabScale = 2_r},
+           Case{.label = "NestedPrefabScale", .nestedScale = 3_r, .prefabScale = 2_r},
+           Case{
+               .label = "NonUniformMirroredActorScaleWithoutPointCloudCollider",
+               .actorScale = {2_r, -1_r, 0.5_r},
+               .colliderType = ColliderType::None},
+           Case{
+               .label = "MirroredContactSkin",
+               .actorScale = {1.5_r, -1.5_r, 1.5_r},
+               .nestedScale = 2_r,
+               .useContactSkin = true},
+       }) {
+    SCOPED_TRACE(c.label);
+    auto* context = mochi::CreateContext(0);
+    MOCHI_DEFER(mochi::DestroyContext(context));
+    auto* scene = context->CreateScene("test");
+    MOCHI_DEFER(context->DestroyScene(scene));
+    auto tempDir = CreateTempDirectory("prefab_shell_scale_test", ExpectOK{});
+    ModelData const model = MakeMinimalSkinnedShellModel();
+
+    prefab::ScenePrefab childPrefab;
+    auto& shell = childPrefab.actors.shell.push_back();
+    shell.name = "Shell";
+    shell.shapeFile = WriteShellShapeFile(tempDir.Path());
+    shell.scale = c.actorScale;
+    shell.shapeTranslation = {0.1_r, 0.2_r, 0.3_r};
+    shell.rotation = Quaternion::FromAxisAngle(Real3{0_r, 1_r, 0_r}, 0.5_r);
+    shell.translation = {1_r, 2_r, 3_r};
+    shell.material.membraneMu = 321_r;
+    shell.contact.penaltyCoefficient = 1234_r;
+    shell.colliderType = c.colliderType;
+    shell.pointCloudCollider.radius = 0.02_r;
+    shell.useContactSkin = c.useContactSkin;
+    auto const childPath = tempDir.Path() / "child.mochi_scene";
+    prefab::SaveToJsonFile(childPrefab, childPath.string(), ExpectOK{});
+
+    prefab::ScenePrefab parentPrefab;
+    auto& nestedRef = parentPrefab.prefabs.push_back();
+    nestedRef.name = "Child";
+    nestedRef.path = childPath.string();
+    nestedRef.scale = c.nestedScale;
+    auto const parentPath = tempDir.Path() / "parent.mochi_scene";
+    prefab::SaveToJsonFile(parentPrefab, parentPath.string(), ExpectOK{});
+
+    prefab::PrefabParams params;
+    params.name = "Top";
+    params.scale = c.prefabScale;
+    params.translation = {0.5_r, 0_r, 0_r};
+    auto const result =
+        prefab::AddToScene(parentPath.string(), test::GetAssetsDir(), scene, params, ExpectOK{});
+    auto const shells = result.Filter(ActorType::Shell);
+    ASSERT_EQ(1, isize(shells));
+    Actor const* actor = shells[0];
+    EXPECT_STREQ("Top/Child/Shell", actor->GetName());
+
+    // Geometry is baked at the composed scale.
+    real const outerScale = c.prefabScale * c.nestedScale;
+    Real3 const bakeScale = c.actorScale * outerScale;
+    Real3 const bakeTranslation = shell.shapeTranslation * outerScale;
+    EXPECT_TRUE(
+        test::NearEqualSpan(
+            BakePositions(model.mesh->coordinates, bakeScale, bakeTranslation),
+            actor->GetMesh().coordinates,
+            1e-6_r));
+    EXPECT_TRUE(
+        test::NearEqualSpan(
+            BakePositions(model.contactSkinMesh->coordinates, bakeScale, bakeTranslation),
+            actor->GetContactSkinMesh().coordinates,
+            1e-6_r));
+
+    TransformSRT const worldFromActor =
+        TransformSRT(params.scale, params.rotation, params.translation) *
+        TransformSRT(c.nestedScale, Quaternion{}, Real3{}) *
+        TransformSRT(1_r, Normalize(shell.rotation), shell.translation);
+    EXPECT_NEAR_EQ(worldFromActor.GetRotation(), actor->GetRootTransform().GetRotation());
+    EXPECT_NEAR_EQ(worldFromActor.GetTranslation(), actor->GetRootTransform().GetTranslation());
+
+    // Material and contact parameters do not scale. The collider radius scales with the absolute
+    // value of the uniform composed scale, like the geometry.
+    auto const& reg = assert_cast<SceneImpl*>(scene)->GetRegistry();
+    entt::entity const entity = GetEntityUnchecked(actor->GetHandle());
+    EXPECT_EQ(
+        shell.material,
+        static_cast<ShellMaterialParams const&>(reg.get<CShellMaterialParams const>(entity)));
+    EXPECT_EQ(shell.contact, actor->GetContactParams(ExpectOK{}));
+    EXPECT_EQ(c.useContactSkin, reg.all_of<TagUseDeformableContactSkin>(entity));
+    if (c.colliderType != ColliderType::None) {
+      PointCloudColliderParams expectedCollider = shell.pointCloudCollider;
+      expectedCollider.radius *= Abs(bakeScale[0]);
+      EXPECT_EQ(
+          expectedCollider,
+          static_cast<PointCloudColliderParams const&>(
+              reg.get<CPointCloudColliderParams const>(entity)));
+    }
+  }
+}
+
+TEST(Prefab, ShellActor_AddToScene_ConstraintsAndContactFilters) {
+  auto* context = mochi::CreateContext(0);
+  MOCHI_DEFER(mochi::DestroyContext(context));
+  auto tempDir = CreateTempDirectory("prefab_shell_constraints_test", ExpectOK{});
+  std::string const shellShapePath = WriteShellShapeFile(tempDir.Path());
+
+  prefab::ScenePrefab childPrefab;
+  for (char const* name : {"ShellA", "ShellB"}) {
+    auto& shell = childPrefab.actors.shell.push_back();
+    shell.name = name;
+    shell.layer = "Shells";
+    shell.shapeFile = shellShapePath;
+  }
+  childPrefab.actors.shell[1].translation = {0.3_r, 0_r, 0_r};
+  auto& anchor = childPrefab.actors.rigid.push_back();
+  anchor.name = "Anchor";
+  anchor.shapeFile = WriteTetCubeShapeFile(tempDir.Path());
+  anchor.colliderType = ColliderType::None;
+  auto const childPath = tempDir.Path() / "child.mochi_scene";
+  prefab::SaveToJsonFile(childPrefab, childPath.string(), ExpectOK{});
+
+  // The parent references the nested shells by their prefixed names.
+  std::string const parentJson = R"({
+    "prefabs": [{"name": "Child", "scale": 3, "path": ")" +
+      childPath.generic_string() + R"("}],
+    "constraints": {
+      "deformableNodePosition": [{"actor": "Child/ShellA", "nodeIndex": 1, "position": [0.4, 0.5, 0.6]}],
+      "deformableNodeToRigid": [
+        {"deformableActor": "Child/ShellA", "rigidActor": "Child/Anchor",
+         "deformableNodeIndex": 2, "rigidLocalPos": [0.3, 0.2, 0.1], "fixToDeformablePos": false}
+      ],
+      "deformableNodeToDeformableNode": [
+        {"actorA": "Child/ShellA", "actorB": "Child/ShellB", "nodeIndexA": 2, "nodeIndexB": 1}
+      ]
+    },
+    "contactFilter": {
+      "actorContactSymmetric": [{"enable": false, "actors": ["Child/ShellA", "Child/Anchor"]}],
+      "layerContactSymmetric": [{"enable": false, "layers": ["Shells", "Shells"]}]
+    }
+  })";
+  auto const parentPath = tempDir.Path() / "parent.mochi_scene";
+  WriteFile(parentPath, Span<char const>(parentJson.data(), parentJson.size()), ExpectOK{});
+
+  auto* scene = context->CreateScene("test");
+  MOCHI_DEFER(context->DestroyScene(scene));
+  prefab::PrefabParams params;
+  params.name = "Top";
+  params.scale = 2_r;
+  params.rotation = Quaternion::FromAxisAngle(Real3{0_r, 0_r, 1_r}, 0.5_r);
+  params.translation = {0_r, 1_r, 2_r};
+  auto const result =
+      prefab::AddToScene(parentPath.string(), test::GetAssetsDir(), scene, params, ExpectOK{});
+
+  ActorHandle const shellA = FindActorByName(scene, "Top/Child/ShellA");
+  ActorHandle const shellB = FindActorByName(scene, "Top/Child/ShellB");
+  ActorHandle const anchorHandle = FindActorByName(scene, "Top/Child/Anchor");
+  ASSERT_TRUE(shellA.IsValid() && shellB.IsValid() && anchorHandle.IsValid());
+  ASSERT_EQ(3, isize(result.actors));
+
+  auto const& reg = assert_cast<SceneImpl const*>(scene)->GetRegistry();
+  for (ConstraintType const type :
+       {ConstraintType::DeformableNodePosition,
+        ConstraintType::DeformableNodeToRigid,
+        ConstraintType::DeformableNodeToDeformableNode}) {
+    ASSERT_EQ(1, isize(result.Filter(type)));
+  }
+  auto constraintEntity = [&](ConstraintType type) {
+    return GetEntityUnchecked(result.Filter(type)[0]->GetHandle());
+  };
+  auto const positionEntity = constraintEntity(ConstraintType::DeformableNodePosition);
+  auto const& positionInfo = reg.get<CConstraintInfo>(positionEntity);
+  EXPECT_EQ(positionInfo.actors, (std::vector<entt::entity>{GetEntityUnchecked(shellA)}));
+  EXPECT_EQ(positionInfo.actorDofs, (std::vector<std::vector<int>>{{3, 4, 5}}));
+  Real3 const target = TransformRT(params.rotation, params.translation)
+                           .TransformPoint(params.scale * Real3{0.4_r, 0.5_r, 0.6_r});
+  EXPECT_NEAR_EQ(
+      (reg.get<CConstraintTarget<Real3, TimeStep::Current>>(positionEntity).value), target);
+
+  auto const nodeToRigidEntity = constraintEntity(ConstraintType::DeformableNodeToRigid);
+  auto const& nodeToRigidInfo = reg.get<CConstraintInfo>(nodeToRigidEntity);
+  EXPECT_EQ(
+      nodeToRigidInfo.actors,
+      (std::vector<entt::entity>{GetEntityUnchecked(anchorHandle), GetEntityUnchecked(shellA)}));
+  EXPECT_EQ(
+      nodeToRigidInfo.actorDofs, (std::vector<std::vector<int>>{{0, 1, 2, 3, 4, 5}, {6, 7, 8}}));
+  auto const& rigidData =
+      reg.get<CConstraintData<ConstraintType::DeformableNodeToRigid>>(nodeToRigidEntity);
+  EXPECT_NEAR_EQ(rigidData.restDeformable, Real3(0.6_r, 0.6_r, 0_r));
+  Real3 const anchorCom = scene->GetActor(anchorHandle)->GetRigidCenterOfMassLocal(ExpectOK{});
+  EXPECT_NEAR_EQ(rigidData.posLocalRigid, 6_r * Real3(0.3_r, 0.2_r, 0.1_r) - anchorCom);
+
+  auto const nodeToNodeEntity = constraintEntity(ConstraintType::DeformableNodeToDeformableNode);
+  auto const& nodeToNodeInfo = reg.get<CConstraintInfo>(nodeToNodeEntity);
+  EXPECT_EQ(
+      nodeToNodeInfo.actors,
+      (std::vector<entt::entity>{GetEntityUnchecked(shellA), GetEntityUnchecked(shellB)}));
+  EXPECT_EQ(nodeToNodeInfo.actorDofs, (std::vector<std::vector<int>>{{6, 7, 8}, {3, 4, 5}}));
+  auto const& nodeData =
+      reg.get<CConstraintData<ConstraintType::DeformableNodeToDeformableNode>>(nodeToNodeEntity);
+  EXPECT_NEAR_EQ(nodeData.restA, Real3(0.6_r, 0.6_r, 0_r));
+  EXPECT_NEAR_EQ(nodeData.restB, Real3(0.6_r, 0_r, 0_r));
+
+  auto const* sceneImpl = assert_cast<SceneImpl const*>(scene);
+  EXPECT_FALSE(sceneImpl->IsActorContactEnabled(shellA, anchorHandle, ExpectOK{}));
+  EXPECT_FALSE(sceneImpl->IsActorContactEnabled(anchorHandle, shellA, ExpectOK{}));
+  EXPECT_TRUE(sceneImpl->IsActorContactEnabled(shellB, anchorHandle, ExpectOK{}));
+  EXPECT_FALSE(scene->IsLayerContactEnabled("Shells", "Shells"));
+}
+
+TEST(Prefab, ShellActor_AddToScene_Errors) {
+  auto* context = mochi::CreateContext(0);
+  MOCHI_DEFER(mochi::DestroyContext(context));
+  auto tempDir = CreateTempDirectory("prefab_shell_errors_test", ExpectOK{});
+  std::string const shellShapePath = WriteShellShapeFile(tempDir.Path());
+  std::string const cubeShapePath = WriteTetCubeShapeFile(tempDir.Path());
+
+  // A valid shell; each case below changes one thing.
+  auto makeShellPrefab = [&] {
+    prefab::ScenePrefab scenePrefab;
+    auto& shell = scenePrefab.actors.shell.push_back();
+    shell.name = "Shell";
+    shell.shapeFile = shellShapePath;
+    auto& cube = scenePrefab.actors.rigid.push_back();
+    cube.name = "Cube";
+    cube.shapeFile = cubeShapePath;
+    cube.colliderType = ColliderType::None;
+    prefab::LoadShapes(scenePrefab, test::GetAssetsDir(), context, ExpectOK{});
+    return scenePrefab;
+  };
+  auto addToScene = [&](prefab::ScenePrefab const& scenePrefab, Error& error) {
+    auto* scene = context->CreateScene("test");
+    MOCHI_DEFER(context->DestroyScene(scene));
+    prefab::AddToScene(scenePrefab, scene, {}, error);
+  };
+  auto expectError = [&](prefab::ScenePrefab const& scenePrefab, char const* expectedDescription) {
+    auto const suppressError = test::SuppressLogError();
+    Error error;
+    addToScene(scenePrefab, error);
+    EXPECT_STREQ(expectedDescription, error.GetDescription());
+  };
+  addToScene(makeShellPrefab(), ExpectOK{});
+
+  {
+    SCOPED_TRACE("Non-triangle-mesh shape");
+    auto scenePrefab = makeShellPrefab();
+    scenePrefab.actors.shell[0].shape = scenePrefab.actors.rigid[0].shape;
+    expectError(scenePrefab, "Cannot create actor. Requires a TriangularMeshShape.");
+  }
+  {
+    // The shape is already loaded, so this reaches the validation in AddToScene.
+    SCOPED_TRACE("Zero scale");
+    auto scenePrefab = makeShellPrefab();
+    scenePrefab.actors.shell[0].scale = {1_r, 0_r, 1_r};
+    expectError(scenePrefab, "ShellActorPrefab::scale must be non-zero and finite on all 3 axes.");
+  }
+  {
+    SCOPED_TRACE("Non-uniform scale with a point-cloud collider");
+    auto scenePrefab = makeShellPrefab();
+    scenePrefab.actors.shell[0].scale = {1_r, -2_r, 1_r};
+    scenePrefab.actors.shell[0].colliderType = ColliderType::Auto;
+    expectError(
+        scenePrefab,
+        "ShellActorPrefab::scale must be uniform (by absolute value) when the shell has a "
+        "point-cloud collider.");
+  }
+  {
+    SCOPED_TRACE("Wrong number of node displacements");
+    auto scenePrefab = makeShellPrefab();
+    scenePrefab.actors.shell[0].nodeDisplacements = DynamicArray<real>(14, 0_r);
+    expectError(scenePrefab, "ShellActorPrefab::nodeDisplacements must have 3 values per node.");
+  }
+}
+
+TEST(Prefab, ShellActor_AddToScene_NodeDisplacements) {
+  struct Case {
+    char const* label = "";
+    Real3 actorScale = kReal3Ones;
+    Quaternion shapeRotation;
+    real nestedScale = 1_r;
+    real prefabScale = 1_r;
+  };
+  for (Case const& c : {
+           Case{.label = "Identity"},
+           Case{
+               .label = "NonUniformMirroredRotatedNested",
+               .actorScale = {2_r, -1_r, 0.5_r},
+               .shapeRotation = Quaternion::FromAxisAngle(Normalize(Real3{1_r, 2_r, 3_r}), 0.7_r),
+               .nestedScale = 3_r,
+               .prefabScale = 2_r},
+       }) {
+    SCOPED_TRACE(c.label);
+    auto* context = mochi::CreateContext(0);
+    MOCHI_DEFER(mochi::DestroyContext(context));
+    auto* scene = context->CreateScene("test");
+    MOCHI_DEFER(context->DestroyScene(scene));
+    auto tempDir = CreateTempDirectory("prefab_shell_displacements_test", ExpectOK{});
+    ModelData const model = MakeMinimalSkinnedShellModel();
+    DynamicArray<real> const displacements{Flatten(MakeConstSpan(
+        DynamicArray<Real3>{
+            {0_r, 0_r, 0.01_r},
+            {0.01_r, 0_r, 0.02_r},
+            {0_r, -0.02_r, 0.01_r},
+            {0.005_r, 0.01_r, 0_r},
+            {0_r, 0_r, 0.03_r}}))};
+
+    prefab::ScenePrefab childPrefab;
+    auto& shell = childPrefab.actors.shell.push_back();
+    shell.shapeFile = WriteShellShapeFile(tempDir.Path());
+    shell.scale = c.actorScale;
+    shell.shapeRotation = c.shapeRotation;
+    shell.shapeTranslation = {0.1_r, 0.2_r, 0.3_r};
+    shell.colliderType = ColliderType::None;
+    shell.nodeDisplacements = displacements;
+    auto const childPath = tempDir.Path() / "child.mochi_scene";
+    prefab::SaveToJsonFile(childPrefab, childPath.string(), ExpectOK{});
+
+    prefab::ScenePrefab parentPrefab;
+    auto& nestedRef = parentPrefab.prefabs.push_back();
+    nestedRef.path = childPath.string();
+    nestedRef.scale = c.nestedScale;
+    auto const parentPath = tempDir.Path() / "parent.mochi_scene";
+    prefab::SaveToJsonFile(parentPrefab, parentPath.string(), ExpectOK{});
+
+    prefab::PrefabParams params;
+    params.scale = c.prefabScale;
+    auto const result =
+        prefab::AddToScene(parentPath.string(), test::GetAssetsDir(), scene, params, ExpectOK{});
+    auto const shells = result.Filter(ActorType::Shell);
+    ASSERT_EQ(1, isize(shells));
+
+    // The actor holds the difference between an independent bake of the deformed model and its
+    // baked rest nodes.
+    real const outerScale = c.prefabScale * c.nestedScale;
+    ModelData deformedModel = model;
+    for (int i = 0; i < isize(displacements); ++i) {
+      deformedModel.mesh->coordinates[i] += displacements[i];
+    }
+    model::BakeTransform(
+        deformedModel,
+        c.actorScale * outerScale,
+        c.shapeRotation,
+        shell.shapeTranslation * outerScale,
+        ExpectOK{});
+    auto const restNodes = shells[0]->GetMesh().coordinates;
+    DynamicArray<real> expectedDisplacements;
+    for (int i = 0; i < isize(restNodes); ++i) {
+      expectedDisplacements.push_back(deformedModel.mesh->coordinates[i] - restNodes[i]);
+    }
+    EXPECT_TRUE(
+        test::NearEqualSpan(
+            expectedDisplacements, shells[0]->GetDisplacements(ExpectOK{}), 1e-6_r));
+  }
+}
+
+TEST(Prefab, ShellActor_AddToScene_NodeDisplacementsForPresetShape) {
+  auto* context = mochi::CreateContext(0);
+  MOCHI_DEFER(mochi::DestroyContext(context));
+  auto* scene = context->CreateScene("test");
+  MOCHI_DEFER(context->DestroyScene(scene));
+  prefab::ScenePrefab scenePrefab;
+  auto& shell = scenePrefab.actors.shell.push_back();
+  shell.shape = context->CreateModelShape(MakeMinimalSkinnedShellModel(), ExpectOK{});
+  shell.shapeRotation = Quaternion::FromAxisAngle(Real3{0_r, 0_r, 1_r}, 0.5_r);
+  shell.nodeDisplacements = DynamicArray<real>(15, 0.01_r);
+  auto const result = prefab::AddToScene(scenePrefab, scene, {}, ExpectOK{});
+  ASSERT_EQ(1, isize(result.Filter(ActorType::Shell)));
+  EXPECT_SPAN_EQ(
+      *shell.nodeDisplacements, result.Filter(ActorType::Shell)[0]->GetDisplacements(ExpectOK{}));
 }
 
 TEST(Prefab, RodRotationConstraints_Serialization) {

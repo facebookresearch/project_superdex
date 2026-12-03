@@ -157,6 +157,25 @@ struct RodActorPrefab : public RodActorParams {
 #endif
 };
 
+struct ShellActorPrefab : public ShellActorParams {
+  std::optional<DynamicString> comment = std::nullopt;
+  DynamicString shapeFile{};
+  Real3 scale{1_r, 1_r, 1_r};
+  Quaternion shapeRotation{};
+  Real3 shapeTranslation{};
+  Quaternion rotation{};
+  Real3 translation{};
+  DynamicString renderModelFile;
+  Real3 renderModelScale = {1_r, 1_r, 1_r};
+  Quaternion renderModelRotation;
+  Real3 renderModelTranslation = {};
+  std::optional<DynamicArray<real>> nodeDisplacements;
+
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(ShellActorPrefab const&) const = default;
+#endif
+};
+
 struct ArticulatedJointPrefab : ArticulatedJointParams {
 #if MOCHI_LANGUAGE_CPP20
   bool operator==(ArticulatedJointPrefab const&) const = default;
@@ -237,6 +256,7 @@ struct ActorLists {
   DynamicArray<SoftActorPrefab> soft{};
   DynamicArray<SoftSkinnedActorPrefab> softSkinned{};
   DynamicArray<RodActorPrefab> rod{};
+  DynamicArray<ShellActorPrefab> shell{};
 
 #if MOCHI_LANGUAGE_CPP20
   bool operator==(ActorLists const&) const = default;

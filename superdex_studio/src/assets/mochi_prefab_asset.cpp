@@ -51,8 +51,9 @@ static std::string ComputeAssetsRoot(mochi::Path const& prefabPath) {
 }
 
 // Visit every mutable path field in the prefab's "path field set" (rigid actor
-// shape/render model, soft actor shape/render model, rod actor shape/render model, articulated link
-// shape/render model, skin shape/render model, and nested prefab reference paths). Mirrors the
+// shape/render model, soft actor shape/render model, rod actor shape/render model, shell actor
+// shape/render model, articulated link shape/render model, skin shape/render model, and nested
+// prefab reference paths). Mirrors the
 // const visitor `ForEachPathInPrefab` but yields mutable references, so it can be reused by the
 // resolve and relativize passes. Does not descend into loaded nested `ScenePrefab`s — those keep
 // their own (relative) representation and are resolved transiently at stage/load time.
@@ -67,6 +68,10 @@ static void ForEachPathFieldInPrefab(mochi::prefab::ScenePrefab& prefab, Fn cons
     fn(a.renderModelFile);
   }
   for (auto& a : prefab.actors.rod) {
+    fn(a.shapeFile);
+    fn(a.renderModelFile);
+  }
+  for (auto& a : prefab.actors.shell) {
     fn(a.shapeFile);
     fn(a.renderModelFile);
   }
@@ -243,6 +248,10 @@ static void ForEachPathInPrefab(mochi::prefab::ScenePrefab const& prefab, Fn con
     visit(a.shapeFile);
     visit(a.renderModelFile);
   }
+  for (auto const& a : prefab.actors.shell) {
+    visit(a.shapeFile);
+    visit(a.renderModelFile);
+  }
   for (auto const& art : prefab.actors.articulated) {
     for (auto const& link : art.links) {
       visit(link.shapeFile);
@@ -286,6 +295,9 @@ void ClearCachedShapes(mochi::prefab::ScenePrefab& prefab) {
     }
   }
   for (auto& actor : prefab.actors.rod) {
+    actor.shape = {};
+  }
+  for (auto& actor : prefab.actors.shell) {
     actor.shape = {};
   }
   for (auto& nested : prefab.prefabs) {
@@ -425,6 +437,10 @@ bool MochiPrefabAsset::RewriteReferencedPath(
     changed |= MaybeRewriteResolved(a.renderModelFile, oldPath, newPath);
   }
   for (auto& a : _prefab.actors.rod) {
+    changed |= MaybeRewriteResolved(a.shapeFile, oldPath, newPath);
+    changed |= MaybeRewriteResolved(a.renderModelFile, oldPath, newPath);
+  }
+  for (auto& a : _prefab.actors.shell) {
     changed |= MaybeRewriteResolved(a.shapeFile, oldPath, newPath);
     changed |= MaybeRewriteResolved(a.renderModelFile, oldPath, newPath);
   }
