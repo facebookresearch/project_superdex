@@ -396,9 +396,15 @@ static void KrylovSolveZ(
   // TODO: Make MINRES honor normType, so that an inner MINRES also stops on the residual L2-norm.
   innerLParams.normType = LinearSolverConvergenceNorm::ResidualL2;
 
-  // Assemble approximate Hessian hat(dres) for preconditioning
+  // Assemble approximate Hessian hat(dres) for preconditioning. Fitted saturation Hessians help the
+  // robustness of forward Newton solves, but here exact ones precondition better, and the PSD
+  // projection keeps the preconditioner SPD.
   AssemblyParams paramsDRes = {
-      .assemObj = false, .assemRes = false, .assemDRes = true, .psdDRes = true};
+      .assemObj = false,
+      .assemRes = false,
+      .assemDRes = true,
+      .psdDRes = true,
+      .fittedSaturationHessian = SaturationHessianParams::All(false)};
   solver::AssembleIslandPipeline(reg, island, paramsDRes, problemForward);
 
   // Get the approximate Hessian.
