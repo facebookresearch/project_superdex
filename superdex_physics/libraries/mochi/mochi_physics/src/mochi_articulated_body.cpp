@@ -2799,7 +2799,7 @@ void articulated::compound::EntityAssemble(
   // If this is an input grad target and this actor has no actual differentiable input, all we need
   // to do is resize the residual to 0
   auto const gradTarget = params.gradTarget;
-  if (gradTarget == GradTarget::CurrentInput || gradTarget == GradTarget::PreviousInput) {
+  if (IsInputGradTarget(gradTarget)) {
     MOCHI_ASSERT_VERBOSE(
         !params.assemObj && params.assemRes && !params.assemDRes, "Invalid request");
     MOCHI_ASSERT_VERBOSE(diffInputInfo, "CActorDiffInputInfo not found");
@@ -2863,7 +2863,7 @@ void articulated::compound::EntityAssemble(
 
   // Reduced residual. It must be resized depending on the target (state, derived state or input).
   if (params.assemRes) {
-    if (gradTarget == GradTarget::CurrentInput || gradTarget == GradTarget::PreviousInput) {
+    if (IsInputGradTarget(gradTarget)) {
       MOCHI_ASSERT_VERBOSE(diffInputInfo, "CActorDiffInputInfo not found");
       auto const diffInputSize = diffInputInfo->dofsSize;
       MOCHI_ASSERT_VERBOSE(diffInputSize > 0, "Expected non-zero size");

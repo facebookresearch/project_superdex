@@ -510,8 +510,7 @@ static void GatherSnleDataFromActors(
     Span<entt::entity const> actors) {
   MOCHI_PROFILE_SCOPE();
 
-  auto isInputTarget = params.gradTarget == GradTarget::CurrentInput ||
-      params.gradTarget == GradTarget::PreviousInput;
+  bool const isInputTarget = IsInputGradTarget(params.gradTarget);
   // The residuals wrt GradTarget::PreviousDelta are those of the inertia, which only reach the
   // actors themselves, and interactions are not assembled for it. The actor residuals are stacked
   // in the order of the actors, each sized for the actor's derived state.

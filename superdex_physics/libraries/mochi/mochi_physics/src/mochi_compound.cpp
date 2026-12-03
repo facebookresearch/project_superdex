@@ -111,8 +111,7 @@ void compound::AssembleConstraints(
   };
 
   int maxDofIndex = -1;
-  auto isInputTarget = params.gradTarget == GradTarget::CurrentInput ||
-      params.gradTarget == GradTarget::PreviousInput;
+  bool const isInputTarget = IsInputGradTarget(params.gradTarget);
   for (entt::entity c : members.constraints) {
     if (isInputTarget) {
       if (auto const* sparsity = reg.try_get<CConstraintGlobalInputSparsityCache const>(c)) {

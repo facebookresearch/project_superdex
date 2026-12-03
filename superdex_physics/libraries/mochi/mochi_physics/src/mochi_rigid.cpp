@@ -689,7 +689,7 @@ void mochi::rigid::EntityAssemble(
 
   // If this is an input grad target, all we need to do is resize the residual to 0
   auto const gradTarget = params.gradTarget;
-  if (gradTarget == GradTarget::CurrentInput || gradTarget == GradTarget::PreviousInput) {
+  if (IsInputGradTarget(gradTarget)) {
     MOCHI_ASSERT_VERBOSE(
         !params.assemObj && params.assemRes && !params.assemDRes, "Invalid request");
     outActorSnle.fullResidual.Resize(0);

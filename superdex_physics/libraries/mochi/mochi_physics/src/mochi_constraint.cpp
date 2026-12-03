@@ -1634,7 +1634,7 @@ static void ComputeLocalObjResDRes(
 
   static_assert(
       kGradTarget == GradTarget::Current || kGradTarget == GradTarget::Previous ||
-          kGradTarget == GradTarget::CurrentInput || kGradTarget == GradTarget::PreviousInput,
+          IsInputGradTarget(kGradTarget),
       "Unexpected grad target");
 
   real const stiffness = info.stiffness;
@@ -1859,15 +1859,11 @@ static void AssembleGlobalObjResDRes(
   }
 }
 
-template <GradTarget kGradTarget>
-static bool constexpr kIsInputGradTarget =
-    kGradTarget == GradTarget::CurrentInput || kGradTarget == GradTarget::PreviousInput;
-
 // The global sparsity of the constraint residual wrt the DoFs, or wrt the target for input grad
 // targets.
 template <GradTarget kGradTarget>
 using ConstraintSparsityCacheFor = std::conditional_t<
-    kIsInputGradTarget<kGradTarget>,
+    IsInputGradTarget(kGradTarget),
     CConstraintGlobalInputSparsityCache,
     CConstraintGlobalSparsityCache>;
 
@@ -1889,7 +1885,7 @@ static void AssembleConstraintT(
     CQueryConstraintForce* outQuery) {
   MOCHI_PROFILE_SCOPE();
 
-  static bool constexpr kIsInput = kIsInputGradTarget<kGradTarget>;
+  static bool constexpr kIsInput = IsInputGradTarget(kGradTarget);
   static_assert(
       kGradTarget == GradTarget::Current || kGradTarget == GradTarget::Previous || kIsInput,
       "Unexpected grad target");
@@ -2015,18 +2011,18 @@ void mochi::AssembleConstraint(
     CCompoundConstraintSnle& outConstraintSnle) {
   static_assert(
       kGradTarget == GradTarget::Current || kGradTarget == GradTarget::Previous ||
-          kGradTarget == GradTarget::CurrentInput || kGradTarget == GradTarget::PreviousInput,
+          IsInputGradTarget(kGradTarget),
       "Constraint assembly not needed for this target");
   MOCHI_ASSERT_VERBOSE(kGradTarget == params.gradTarget, "Inconsistent grad target");
   MOCHI_ASSERT_VERBOSE(
       kGradTarget == GradTarget::Current || (!params.assemObj && !params.assemDRes),
       "Unsupported assembly params for this grad target");
   MOCHI_ASSERT_VERBOSE(
-      !kIsInputGradTarget<kGradTarget> || params.assemRes,
+      !IsInputGradTarget(kGradTarget) || params.assemRes,
       "Input grad targets assemble the residual.");
 
   // Early exit if the request is an input gradient and the constraint has no differentiable input
-  if (kIsInputGradTarget<kGradTarget> && !reg.all_of<TagConstraintWithDifferentiableInput>(e)) {
+  if (IsInputGradTarget(kGradTarget) && !reg.all_of<TagConstraintWithDifferentiableInput>(e)) {
     return;
   }
 
@@ -2036,7 +2032,7 @@ void mochi::AssembleConstraint(
   // articulation with reduced DoFs and the constraint has mixed links, or null otherwise. Only this
   // compound's constraint task writes them, so they are passed as external parameters.
   std::array<ArticulatedLinkResidual*, 2> linkResiduals{};
-  if constexpr (kIsInputGradTarget<kGradTarget>) {
+  if constexpr (IsInputGradTarget(kGradTarget)) {
     if (info.hasMixedLinks) {
       MOCHI_ASSERT(
           false,
@@ -2062,7 +2058,7 @@ void mochi::AssembleConstraint(
 #define MOCHI_TRY_INVOKE_ASSEMBLE_CONSTRAINT(kType)                                         \
   case kType:                                                                               \
     if constexpr (                                                                          \
-        kIsInputGradTarget<kGradTarget> &&                                                  \
+        IsInputGradTarget(kGradTarget) &&                                                   \
         std::is_same_v<typename ConstraintTraits<kType>::TargetType, NoTarget>) {           \
       MOCHI_ASSERT_VERBOSE(false, "Constraint with differentiable input must have target"); \
     } else {                                                                                \

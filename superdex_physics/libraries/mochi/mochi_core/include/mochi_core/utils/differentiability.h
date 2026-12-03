@@ -33,6 +33,11 @@ enum class GradTarget {
   Count = 5
 };
 
+// True if gradTarget is an input target (CurrentInput or PreviousInput).
+[[nodiscard]] constexpr bool IsInputGradTarget(GradTarget gradTarget) {
+  return gradTarget == GradTarget::CurrentInput || gradTarget == GradTarget::PreviousInput;
+}
+
 // Enum to specify the state dependencies of a function or piece of code, which could be only
 // position (zero-order), velocity and possibly position (first-order), or acceleration and possibly
 // velocity and position (second-order).

@@ -291,12 +291,10 @@ class ConstraintTestBase : public test::MochiSceneTestBase {
   template <GradTarget kGradTarget>
   void RunTest_Res() {
     static TimeStep constexpr kTimeStep = GetTimeStep<kGradTarget>();
-    static bool constexpr kIsInputTarget =
-        kGradTarget == GradTarget::CurrentInput || kGradTarget == GradTarget::PreviousInput;
 
     // Define functions and values depending on regular or target gradient
     auto init = [&]() {
-      if constexpr (kIsInputTarget) {
+      if constexpr (IsInputGradTarget(kGradTarget)) {
         InitTarget(kTimeStep);
       } else {
         InitState(kTimeStep);
@@ -304,7 +302,7 @@ class ConstraintTestBase : public test::MochiSceneTestBase {
     };
 
     auto add = [&](int i, real eps) {
-      if constexpr (kIsInputTarget) {
+      if constexpr (IsInputGradTarget(kGradTarget)) {
         AddToTarget(kTimeStep, i, eps);
       } else {
         AddToState(kTimeStep, i, eps, i, 0_r, true);
@@ -315,7 +313,7 @@ class ConstraintTestBase : public test::MochiSceneTestBase {
     ComputeRes<kGradTarget>();
     auto const& reg = GetRegistry();
     auto const& result = reg.get<CCompoundConstraintSnle const>(_entityCompound);
-    auto const& globalResIndices = kIsInputTarget
+    auto const& globalResIndices = IsInputGradTarget(kGradTarget)
         ? reg.get<CConstraintGlobalInputSparsityCache const>(_entityConstraint).resIndices
         : reg.get<CConstraintGlobalSparsityCache const>(_entityConstraint).resIndices;
     auto resSize = isize(globalResIndices);
