@@ -705,6 +705,13 @@ inline void TransportOutputOfLieJacobian(
       outJacobian.template BottomRows<RigidSize::kDRot>(RigidSize::kDRot));
 }
 
+// Convert a constant torque to its moving-chart term in place.
+inline void ConvertTorqueToChartTerm(Vec4r const& delta, Span<real> outTorque) {
+  MOCHI_ASSERT_VERBOSE(outTorque.size() == RigidSize::kDRot, "Invalid torque size.");
+  auto const torque = Load<RigidSize::kDRot, Vec4r>(outTorque.data());
+  Store<RigidSize::kDRot>(outTorque.data(), Cross3(torque, delta));
+}
+
 // Given two rotations rotNew and rotOld, with relative rotation rotDelta = rotNew * rotOld^T, this
 // operation implements the chain rule df/drotOld = df/drotDelta * drotDelta/drotOld.
 inline void ChainRotationGradientDDeltaDOld(

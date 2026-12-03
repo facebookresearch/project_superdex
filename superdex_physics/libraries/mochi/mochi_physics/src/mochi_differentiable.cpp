@@ -173,7 +173,19 @@ static void GetHessianVectorProduct(
           AsConstView(delta),
           outGradientLocal);
       ecs::InvokeForEach(
+          rigid::AddExternalTorqueChartTerm,
+          reg,
+          descendants.rigidActors,
+          AsConstView(delta),
+          outGradientLocal);
+      ecs::InvokeForEach(
           articulated::compound::TransportGradient,
+          reg,
+          descendants.compoundActors,
+          AsConstView(delta),
+          outGradientLocal);
+      ecs::InvokeForEach(
+          articulated::compound::AddExternalTorqueChartTerm,
           reg,
           descendants.compoundActors,
           AsConstView(delta),

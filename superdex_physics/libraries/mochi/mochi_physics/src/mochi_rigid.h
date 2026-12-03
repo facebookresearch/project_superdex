@@ -537,6 +537,15 @@ void TransportGradient(
     ecs::Excluded<TagArticulatedLinkActor>,
     CDofOffset const& dofOffset);
 
+// Transpose the external-torque moving-chart term for the adjoint solve.
+void AddExternalTorqueChartTerm(
+    ColumnVectorView<real const> delta,
+    ColumnVectorView<real> outGradient,
+    ecs::Included<TagRigidActor>,
+    ecs::Excluded<TagArticulatedLinkActor>,
+    CDofOffset const& dofOffset,
+    CExternalForces const& externalForces);
+
 void InitializeOnce(entt::registry& reg);
 
 // Get the mass of a rigid actor.

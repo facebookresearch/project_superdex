@@ -1551,55 +1551,97 @@ TEST_IF_F(
     MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
     DifferentiableFunctionsTest,
     SetExternalForcesOnDofsBackward) {
-  // Build force control: for each eligible actor (articulated or standalone rigid),
-  // apply forces on all DOFs.
-  int totalForceInput = 0;
-  _scene->ForEachActor([&](Actor* actor) {
-    if (!actor->IsStatic() && !actor->IsNestedLinkActor()) {
-      totalForceInput += actor->GetNumDofs();
-    }
-  });
+  ArticulatedActorParams freeParams;
+  freeParams.joints = {{.type = ArticulatedJointType::Free}};
+  freeParams.links = {
+      {.shape = CreateUnitCubeTetMeshShape(_mochiContext),
+       .layer = "FreeTorque",
+       .hasGravity = false,
+       .mass = 1_r,
+       .centerOfMass = Real3{},
+       .momentOfInertia = Real6{0.1_r, 0_r, 0_r, 0.14_r, 0_r, 0.18_r}}};
+  _scene->CreateArticulatedActor(freeParams, ExpectOK{});
+  _scene->EnableLayerContactSymmetric("FreeTorque", "Object", false, ExpectOK{});
+  _defaultOutputSize += RigidSize::kAll;
 
-  Matrix<real, krylov::kDynamic, kNumSteps> forceControl(totalForceInput, kNumSteps);
-  for (int j = 0; j < totalForceInput; ++j) {
-    for (int k = 0; k < kNumSteps; ++k) {
-      forceControl(j, k) = 1e-1_r * static_cast<real>(j + k + 1);
-    }
-  }
-
-  auto inputFn = [&](int step) {
-    int offset = 0;
+  StateHandle const initialState = _scene->CaptureState(ExpectOK{});
+  MOCHI_DEFER(_scene->ReleaseState(initialState));
+  for (ActorType forceType : {ActorType::Articulated, ActorType::Rigid}) {
+    _scene->RestoreState(initialState, false, ExpectOK{});
+    int totalForceInput = 0;
     _scene->ForEachActor([&](Actor* actor) {
-      if (!actor->IsStatic() && !actor->IsNestedLinkActor()) {
-        int numDofs = actor->GetNumDofs();
-        DynamicArray<int> dofs;
-        dofs.resize_noinit(numDofs);
-        std::iota(dofs.begin(), dofs.end(), 0);
-        actor->SetExternalForcesOnDofs(
-            dofs, forceControl.Col(step).MiddleRows(offset, numDofs), ExpectOK{});
-        offset += numDofs;
+      if (!actor->IsStatic() && !actor->IsNestedLinkActor() && actor->GetType() == forceType) {
+        totalForceInput += actor->GetNumDofs();
       }
     });
-  };
 
-  auto inputBackwardFn = [&](int step, ColumnVectorView<real> outGrad) {
-    int offset = step * totalForceInput;
-    _scene->ForEachActor([&](Actor const* actor) {
-      if (!actor->IsStatic() && !actor->IsNestedLinkActor()) {
-        int numDofs = actor->GetNumDofs();
-        DynamicArray<int> dofs;
-        dofs.resize_noinit(numDofs);
-        std::iota(dofs.begin(), dofs.end(), 0);
-        DynamicArray<real> grad(numDofs, 0_r);
-        SetExternalForcesOnDofsBackward(actor, dofs, grad, ExpectOK{});
-        for (int j = 0; j < numDofs; ++j, ++offset) {
-          outGrad[offset] += grad[j];
+    Matrix<real, krylov::kDynamic, kNumSteps> forceControl(totalForceInput, kNumSteps);
+    for (int j = 0; j < totalForceInput; ++j) {
+      for (int k = 0; k < kNumSteps; ++k) {
+        forceControl(j, k) = 1e-1_r * static_cast<real>(j + k + 1);
+      }
+    }
+
+    int forceOffset = 0;
+    _scene->ForEachActor([&](Actor* actor) {
+      if (actor->IsStatic() || actor->IsNestedLinkActor() || actor->GetType() != forceType) {
+        return;
+      }
+      DynamicArray<int> rotationalDofs;
+      if (actor->GetType() == ActorType::Rigid) {
+        rotationalDofs = {3, 4, 5};
+      } else {
+        auto const info = actor->GetArticulatedShapeInfo(ExpectOK{});
+        for (auto const& dof : info.dofInfo) {
+          if (dof.rotSize == 3) {
+            for (int i = 0; i < 3; ++i) {
+              rotationalDofs.push_back(dof.GetRotOffset() + i);
+            }
+          }
         }
       }
+      for (int i = 0; i < isize(rotationalDofs); ++i) {
+        real const sign = i % 3 == 1 ? -1_r : 1_r;
+        forceControl.Row(forceOffset + rotationalDofs[i]) *=
+            sign * (actor->GetType() == ActorType::Rigid ? 10_r : 100_r);
+      }
+      forceOffset += actor->GetNumDofs();
     });
-  };
 
-  RunInputFunctionTest(forceControl, inputFn, inputBackwardFn);
+    auto inputFn = [&](int step) {
+      int offset = 0;
+      _scene->ForEachActor([&](Actor* actor) {
+        if (!actor->IsStatic() && !actor->IsNestedLinkActor() && actor->GetType() == forceType) {
+          int numDofs = actor->GetNumDofs();
+          DynamicArray<int> dofs;
+          dofs.resize_noinit(numDofs);
+          std::iota(dofs.begin(), dofs.end(), 0);
+          actor->SetExternalForcesOnDofs(
+              dofs, forceControl.Col(step).MiddleRows(offset, numDofs), ExpectOK{});
+          offset += numDofs;
+        }
+      });
+    };
+
+    auto inputBackwardFn = [&](int step, ColumnVectorView<real> outGrad) {
+      int offset = step * totalForceInput;
+      _scene->ForEachActor([&](Actor const* actor) {
+        if (!actor->IsStatic() && !actor->IsNestedLinkActor() && actor->GetType() == forceType) {
+          int numDofs = actor->GetNumDofs();
+          DynamicArray<int> dofs;
+          dofs.resize_noinit(numDofs);
+          std::iota(dofs.begin(), dofs.end(), 0);
+          DynamicArray<real> grad(numDofs, 0_r);
+          SetExternalForcesOnDofsBackward(actor, dofs, grad, ExpectOK{});
+          for (int j = 0; j < numDofs; ++j, ++offset) {
+            outGrad[offset] += grad[j];
+          }
+        }
+      });
+    };
+
+    RunInputFunctionTest(forceControl, inputFn, inputBackwardFn);
+  }
 }
 
 #undef MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS

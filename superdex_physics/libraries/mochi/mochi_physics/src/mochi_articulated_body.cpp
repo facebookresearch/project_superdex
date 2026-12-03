@@ -3538,6 +3538,29 @@ void articulated::compound::TransportGradient(
       outGradient.MiddleRows(dofOffset.dofsOffset, dofInfo.dofsSize).Transpose());
 }
 
+void articulated::compound::AddExternalTorqueChartTerm(
+    ColumnVectorView<real const> delta,
+    ColumnVectorView<real> outGradient,
+    ecs::Included<TagArticulatedActor>,
+    CArticulatedBodyShape const& bodyShape,
+    CDofOffset const& dofOffset,
+    CActorDofInfo const& dofInfo,
+    CExternalForces const& externalForces) {
+  if (externalForces.Empty()) {
+    return;
+  }
+  auto const* joints = bodyShape.shape->GetJointsData();
+  auto const actorDelta = delta.MiddleRows(dofOffset.dofsOffset, dofInfo.dofsSize);
+  auto actorGradient = outGradient.MiddleRows(dofOffset.dofsOffset, dofInfo.dofsSize);
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, 256 * sizeof(real));
+  DynamicArray<real> forces(dofInfo.dofsSize, 0_r, &allocator);
+  for (int i = 0; i < isize(externalForces.dofs); ++i) {
+    forces[externalForces.dofs[i]] = externalForces.forces[i];
+  }
+  ConvertExternalForcesToChartTerm(joints->jointTypes, joints->dofInfo, actorDelta, AsView(forces));
+  actorGradient += AsConstView(forces);
+}
+
 template <GradTarget kGradTarget>
 void articulated::compound::ProjectContactForceAdjoints(
     ecs::PartialRegistry<CDiffContactGrad<kGradTarget> const> reg,

@@ -946,6 +946,16 @@ void TransportGradient(
     CDofOffset const& dofOffset,
     CActorDofInfo const& dofInfo);
 
+// Transpose the external-torque moving-chart term for the adjoint solve.
+void AddExternalTorqueChartTerm(
+    ColumnVectorView<real const> delta,
+    ColumnVectorView<real> outGradient,
+    ecs::Included<TagArticulatedActor>,
+    CArticulatedBodyShape const& bodyShape,
+    CDofOffset const& dofOffset,
+    CActorDofInfo const& dofInfo,
+    CExternalForces const& externalForces);
+
 /*
  * System to project contact-force adjoints from the links to the articulated actor.
  */

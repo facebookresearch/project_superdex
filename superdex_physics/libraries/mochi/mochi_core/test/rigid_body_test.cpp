@@ -604,6 +604,21 @@ void TestRigidTransportProducts() {
 }
 } // namespace
 
+TEST(RigidBodyUtils, ConvertTorqueToChartTerm) {
+  real const eps = MOCHI_USE_DOUBLE_PRECISION ? 1e-5_r : 1e-3_r;
+  real const tol = MOCHI_USE_DOUBLE_PRECISION ? 1e-9_r : 2e-4_r;
+  for (Real3 const delta : {Real3{}, Real3{0.6_r, 0.2_r, -0.3_r}}) {
+    for (Real3 const torque : {Real3{}, Real3{2_r, -3_r, 4_r}}) {
+      auto actual = torque;
+      auto const positive = Quaternion::FromRotationVector(eps * delta) * torque;
+      auto const negative = Quaternion::FromRotationVector(-eps * delta) * torque;
+      auto const expected = (negative - positive) / (2_r * eps);
+      ConvertTorqueToChartTerm(ToSimd(delta), Span(&actual[0], RigidSize::kDRot));
+      EXPECT_NEAR(Norm(actual - expected), 0_r, tol * Norm(torque));
+    }
+  }
+}
+
 TEST(RigidBodyUtils, InverseTransportInputProductIdentity) {
   TestRigidTransportProducts<krylov::Direction::RowMajor>();
   TestRigidTransportProducts<krylov::Direction::ColMajor>();

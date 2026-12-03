@@ -1489,6 +1489,29 @@ void mochi::rigid::TransportGradient(
       outGradient.MiddleRows<RigidSize::kDAll>(dofOffset.dofsOffset, RigidSize::kDAll).Transpose());
 }
 
+void mochi::rigid::AddExternalTorqueChartTerm(
+    ColumnVectorView<real const> delta,
+    ColumnVectorView<real> outGradient,
+    ecs::Included<TagRigidActor>,
+    ecs::Excluded<TagArticulatedLinkActor>,
+    CDofOffset const& dofOffset,
+    CExternalForces const& externalForces) {
+  if (externalForces.Empty()) {
+    return;
+  }
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, RigidSize::kDAll * sizeof(real));
+  DynamicArray<real> forces(RigidSize::kDAll, 0_r, &allocator);
+  for (int i = 0; i < isize(externalForces.dofs); ++i) {
+    forces[externalForces.dofs[i]] = externalForces.forces[i];
+  }
+  auto forceView = AsView(forces);
+  forceView.TopRows<RigidSize::kDTrans>(RigidSize::kDTrans).SetZero();
+  ConvertTorqueToChartTerm(
+      Load<RigidSize::kDRot, Vec4r>(delta.data() + dofOffset.dofsOffset + RigidSize::kDTrans),
+      Span(forces.data() + RigidSize::kDTrans, RigidSize::kDRot));
+  outGradient.MiddleRows<RigidSize::kDAll>(dofOffset.dofsOffset, RigidSize::kDAll) += forceView;
+}
+
 TransformRT mochi::details::InterpolateStaticColliderTransform(
     CRootTransform const& root,
     CStaticPrescribedMotion const& motion,

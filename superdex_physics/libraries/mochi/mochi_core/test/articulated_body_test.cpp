@@ -1767,6 +1767,23 @@ TEST(ArticulatedBody, TransportGradientByRotationIncrement) {
   }
 }
 
+TEST(ArticulatedBody, ConvertExternalForcesToChartTerm) {
+  DynamicArray<ArticulatedJointType> const joints{
+      ArticulatedJointType::Free,
+      ArticulatedJointType::Spherical,
+      ArticulatedJointType::Revolute,
+      ArticulatedJointType::Prismatic};
+  auto const dofInfo = SetupJointDofs(joints);
+  DynamicArray<real> const delta{9_r, -4_r, 7_r, 0.5_r, -1_r, 2_r, -2_r, 0.5_r, 1_r, 3_r, -5_r};
+  DynamicArray<real> const expected{0_r, 0_r, 0_r, 10_r, -2_r, -3.5_r, 4_r, -3_r, 9.5_r, 0_r, 0_r};
+  DynamicArray<real> forces{5_r, 6_r, 7_r, 2_r, 3_r, 4_r, -1_r, 5_r, 2_r, 8_r, 9_r};
+  ConvertExternalForcesToChartTerm(joints, dofInfo, AsConstView(delta), AsView(forces));
+  EXPECT_EQ(ColumnVector<real>(AsConstView(forces) - AsConstView(expected)).Norm(), 0_r);
+  std::ranges::fill(forces, 0_r);
+  ConvertExternalForcesToChartTerm(joints, dofInfo, AsConstView(delta), AsView(forces));
+  EXPECT_EQ(AsConstView(forces).Norm(), 0_r);
+}
+
 TEST(ArticulatedBody, InverseTransportInputDuality) {
   auto rng = RandomGenerator(45);
   for (int layout = 0; layout < isize(kTransportLayouts); ++layout) {

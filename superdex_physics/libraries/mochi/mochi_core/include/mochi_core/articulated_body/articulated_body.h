@@ -336,6 +336,13 @@ void TransportArticulatedGradientByRotationIncrement(
     ColumnVectorView<real const> rotationIncrement,
     ColumnVectorView<real> outGradient);
 
+// Convert Free/Spherical torque blocks to moving-chart terms in place. Zero all other rows.
+void ConvertExternalForcesToChartTerm(
+    Span<ArticulatedJointType const> jointTypes,
+    Span<ArticulatedDofInfo const> dofInfo,
+    ColumnVectorView<real const> delta,
+    ColumnVectorView<real> outForces);
+
 // Given two articulated poses qNew and qOld, with relative pose qDelta, this operation
 // implements the chain rule df/dqOld = df/dqDelta * dqDelta/dqOld.
 void ChainArticulatedGradientDDeltaDOld(

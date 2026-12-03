@@ -21,6 +21,7 @@
 #include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/dtransform.h>
 #include <mochi_core/utils/lie.h>
+#include <mochi_core/utils/rigid_body_utils.h>
 #include <mochi_core/utils/rodrigues_utils.h>
 #include <mochi_core/utils/sparsity_utils.h>
 
@@ -393,6 +394,30 @@ void TransportArticulatedGradientByRotationIncrement(
         Rodrigues(Load<RigidSize::kDRot, Vec4r>(rotationIncrement.data() + offset));
     auto const gradient = Load<RigidSize::kDRot, Vec4r>(outGradient.data() + offset);
     Store<RigidSize::kDRot>(outGradient.data() + offset, DotVecMat3x3(gradient, rotation));
+  }
+}
+
+void ConvertExternalForcesToChartTerm(
+    Span<ArticulatedJointType const> jointTypes,
+    Span<ArticulatedDofInfo const> dofInfo,
+    ColumnVectorView<real const> delta,
+    ColumnVectorView<real> outForces) {
+  MOCHI_ASSERT_VERBOSE(delta.Rows() == GetReducedDofsSize(dofInfo), "Invalid increment size.");
+  MOCHI_ASSERT_VERBOSE(outForces.Rows() == delta.Rows(), "Invalid force size.");
+  for (int joint = 0; joint < isize(jointTypes); ++joint) {
+    auto const& info = dofInfo[joint];
+    if (jointTypes[joint] != ArticulatedJointType::Free &&
+        jointTypes[joint] != ArticulatedJointType::Spherical) {
+      outForces.MiddleRows(info.offset, info.GetSize()).SetZero();
+      continue;
+    }
+    if (jointTypes[joint] == ArticulatedJointType::Free) {
+      outForces.MiddleRows<RigidSize::kDTrans>(info.GetTransOffset(), RigidSize::kDTrans).SetZero();
+    }
+    int const offset = info.GetRotOffset();
+    ConvertTorqueToChartTerm(
+        Load<RigidSize::kDRot, Vec4r>(delta.data() + offset),
+        Span(outForces.data() + offset, RigidSize::kDRot));
   }
 }
 
