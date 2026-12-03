@@ -1,6 +1,6 @@
-# SuperDex Unreal
+# SuperDex Teleop
 
-SuperDex Unreal brings [SuperDex Physics](https://facebookresearch.github.io/project_superdex/physics/)
+SuperDex Teleop brings [SuperDex Physics](https://facebookresearch.github.io/project_superdex/physics/)
 and [SuperDex Robotics](https://facebookresearch.github.io/project_superdex/robotics/) to Unreal
 Engine 5.5 and 5.8. This is a ready-to-open Unreal project that carries the SuperDex plugins.
 
@@ -41,9 +41,9 @@ for the full list of SuperDex distributions.
 ## Experimental: Packaging for Meta Quest standalone (Android)
 
 > [!WARNING]
-> Running SuperDexUnreal standalone on a Meta Quest headset is currently experimental
+> Running the SuperDexUnreal project standalone on a Meta Quest headset is currently experimental
 
-This section packages SuperDexUnreal as a standalone Meta Quest app with Unreal Engine 5.8 on
+This section packages the SuperDexUnreal project as a standalone Meta Quest app with Unreal Engine 5.8 on
 Windows, installs it on a headset over USB, and starts it. The project is already set up for
 Quest: it renders through Epic's OpenXR plugin and does **not** require the Meta XR Plugin.
 
