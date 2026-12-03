@@ -190,7 +190,9 @@ struct CArticulatedJointFrictionParams : public std::vector<ArticulatedJointFric
 
 struct CArticulatedJointFrictionAnchors; // See mochi_joint_friction.h
 
-// Jacobian of the links wrt the joint DoFs.
+// Jacobian of the links wrt the joint DoFs, evaluated on the current pose. Back-propagation
+// assemblies wrt GradTarget::Previous or an input target overwrite it with the Jacobian on the
+// stage-start pose or on the target pose (see solver::UpdateJacobiansSubpipeline).
 struct CArticulatedJacobian : public NoCopy {
   ArticulatedJacobian value;
 

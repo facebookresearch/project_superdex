@@ -285,6 +285,11 @@ struct CSkinnedInteractionSnle : InteractionSnle {
 */
 struct CCompoundConstraintSnle : InteractionSnle {
   using InteractionSnle::InteractionSnle;
+
+  // Residual sizes for the state and the input gradient targets. Set with the global sparsity of
+  // the constraints.
+  int stateResidualSize = 0;
+  int inputResidualSize = 0;
 };
 
 namespace snle {

@@ -372,6 +372,9 @@ static void ApplyBoundaryConditionsToProblem(
   for (auto e : actors) {
     auto const* dirichlet = reg.try_get<CDirichletBC<real> const>(e);
     if (dirichlet && !dirichlet->dofIndices.empty()) {
+      MOCHI_ASSERT_VERBOSE(
+          params.gradTarget == GradTarget::Current,
+          "BCs only apply to assemblies wrt the current state.");
       int dofOffset = reg.get<CDofOffset const>(e).dofsOffset;
 
       // Apply BCs to actors and interactions

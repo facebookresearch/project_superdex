@@ -103,18 +103,19 @@ void OnGlobalDofsChanged(
     CDofOffset const& dofOffset,
     CDiffInputOffset const* diffInputOffset);
 
-// Updates the size and sparsity of the CCompoundConstraintSnle residual and dresidual.
+// Updates the size and sparsity of the CCompoundConstraintSnle residual and dresidual, and its
+// stateResidualSize. The compound must have constraints.
 // Must be called again if the DOF offset changes for any actor in the compound.
 void UpdateConstraintGlobalSparsity(
     entt::registry& reg,
     CGroupMembers const& members,
     entt::entity compound);
 
-// Updates the sparsity of the CCompoundConstraintSnle residual for input gradient assembly.
+// Updates the sparsity indices of each constraint for input gradient assembly, stored in its
+// CConstraintGlobalInputSparsityCache, and the CCompoundConstraintSnle inputResidualSize. Input
+// gradient assembly reuses the CCompoundConstraintSnle residual, resized to inputResidualSize.
+// The compound must have constraints.
 // Must be called again if the DOF offset changes for any actor in the compound.
-// Note that we reuse the CCompoundConstraintSnle of regular assembly for input gradient assembly,
-// because its size is always larger. However, we update the sparsity indices stored by each
-// constraint in its CConstraintGlobalInputSparsityCache
 void UpdateConstraintGlobalInputSparsity(
     entt::registry& reg,
     CGroupMembers const& members,

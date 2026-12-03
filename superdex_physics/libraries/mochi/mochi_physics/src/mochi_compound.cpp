@@ -88,6 +88,31 @@ struct TagAutoCompoundChanged {};
 
 } // namespace mochi::compound
 
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+// Residual size spanned by the global sparsity of the constraints for the gradient target. Used by
+// MOCHI_ASSERT_VERBOSE to check the sizes cached in CCompoundConstraintSnle.
+static int CountConstraintResidualSize(
+    entt::registry const& reg,
+    CGroupMembers const& members,
+    GradTarget gradTarget) {
+  int size = 0;
+  for (entt::entity c : members.constraints) {
+    ConstraintGlobalSparsityCache const* sparsity = nullptr;
+    if (IsInputGradTarget(gradTarget)) {
+      sparsity = reg.try_get<CConstraintGlobalInputSparsityCache const>(c);
+    } else {
+      sparsity = &reg.get<CConstraintGlobalSparsityCache const>(c);
+    }
+    if (sparsity) {
+      for (int i : sparsity->resIndices) {
+        size = Max(size, i + 1);
+      }
+    }
+  }
+  return size;
+}
+#endif // MOCHI_ASSERT_VERBOSE_ENABLED
+
 void compound::AssembleConstraints(
     AssemblyParams const& params,
     ecs::Included<TagCompoundActor>,
@@ -103,27 +128,14 @@ void compound::AssembleConstraints(
       "CCompoundConstraintSnle must have 1 residual and 1 dresidual.");
 
   // Resize the residual based on the gradient target
-  auto getMaxDofIndex = [](Span<int const> resIndices) {
-    if (resIndices.empty()) {
-      return -1;
-    }
-    return *std::ranges::max_element(resIndices);
-  };
-
-  int maxDofIndex = -1;
-  bool const isInputTarget = IsInputGradTarget(params.gradTarget);
-  for (entt::entity c : members.constraints) {
-    if (isInputTarget) {
-      if (auto const* sparsity = reg.try_get<CConstraintGlobalInputSparsityCache const>(c)) {
-        maxDofIndex = Max(maxDofIndex, getMaxDofIndex(sparsity->resIndices));
-      }
-    } else {
-      auto const& sparsity = reg.get<CConstraintGlobalSparsityCache const>(c);
-      maxDofIndex = Max(maxDofIndex, getMaxDofIndex(sparsity.resIndices));
-    }
-  }
   outConstraintSnle.residuals[0].first = 0;
-  outConstraintSnle.residuals[0].second.Resize(maxDofIndex + 1);
+  outConstraintSnle.residuals[0].second.Resize(
+      IsInputGradTarget(params.gradTarget) ? outConstraintSnle.inputResidualSize
+                                           : outConstraintSnle.stateResidualSize);
+  MOCHI_ASSERT_VERBOSE(
+      outConstraintSnle.residuals[0].second.Rows() ==
+          CountConstraintResidualSize(reg, members, params.gradTarget),
+      "Stale compound constraint residual size.");
 
   outConstraintSnle.SetZero(params);
 
@@ -528,6 +540,7 @@ void compound::UpdateConstraintGlobalSparsity(
   // SNLE problem because the constrained DOF indices may not span the full range of actor DOFs).
   constraintSnle.residuals.resize(1);
   constraintSnle.residuals[0].second.Resize(numRows);
+  constraintSnle.stateResidualSize = numRows;
 }
 
 void compound::UpdateConstraintGlobalInputSparsity(
@@ -536,8 +549,12 @@ void compound::UpdateConstraintGlobalInputSparsity(
     entt::entity compound) {
   MOCHI_PROFILE_SCOPE();
   MOCHI_ASSERT(reg.all_of<TagCompoundActor>(compound), "Not a compound");
+  MOCHI_ASSERT_VERBOSE(
+      !members.constraints.empty(),
+      "Only compounds with constraints should have CCompoundConstraintSnle");
 
   // Update CConstraintGlobalInputSparsityCache::resIndices on constraints with differentiable input
+  int maxInputIndex = -1;
   for (entt::entity c : members.constraints) {
     if (auto* sparsity = reg.try_get<CConstraintGlobalInputSparsityCache>(c)) {
       sparsity->resIndices.clear();
@@ -550,8 +567,12 @@ void compound::UpdateConstraintGlobalInputSparsity(
         auto const& actorDofs = info.actorTargets[o];
         AppendSum(sparsity->resIndices, actorDofs, actorOffset);
       }
+      if (!sparsity->resIndices.empty()) {
+        maxInputIndex = Max(maxInputIndex, *std::ranges::max_element(sparsity->resIndices));
+      }
     }
   }
+  reg.get<CCompoundConstraintSnle>(compound).inputResidualSize = maxInputIndex + 1;
 }
 
 void mochi::compound::UpdateDofInfo(

@@ -646,8 +646,9 @@ static void BackPropagationSolveIslandAsync(
   // Restore them at the solution, because the rest of the backward step reads them.
   solver::PostNewSolutionLocalPipeline(reg, island, problemForward.solution);
 
-  // The products also leave the contacts and the articulated Jacobians at the last perturbation.
-  // Only the contact anchor adjoints read them.
+  // The products also leave the contacts at the last perturbation, and the articulated Jacobians
+  // at the stage start, at the old target pose, or at the last Krylov perturbation if Krylov kept a
+  // zero iterate. Only the contact anchor adjoints read them.
   bool const readsContactAnchors = std::ranges::any_of(descendants.actors, [&](entt::entity e) {
     auto const* anchors = reg.try_get<CFrictionAnchors<AnchorSet::Active> const>(e);
     return anchors && !anchors->anchors.empty();
