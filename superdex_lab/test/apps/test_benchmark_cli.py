@@ -21,7 +21,15 @@ from collections.abc import Callable, Iterator
 from types import SimpleNamespace
 from unittest import mock
 
-from apps.envs import benchmark, run_sample
+try:
+    from apps.envs import benchmark, run_sample
+except ModuleNotFoundError as error:
+    if error.name != "tqdm":
+        raise
+    raise unittest.SkipTest(
+        "apps/envs/benchmark.py needs tqdm; install the apps/ dependencies "
+        "listed in the Lab setup docs to run these tests"
+    ) from error
 
 _ENV_ID = "superdex_gym/CartPole-v0"
 

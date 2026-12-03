@@ -18,7 +18,16 @@ import unittest
 from unittest import mock
 
 import gymnasium as gym
-from apps.rllib import utils as rllib_utils
+
+try:
+    from apps.rllib import utils as rllib_utils
+except ModuleNotFoundError as error:
+    if error.name != "ray" and not (error.name or "").startswith("ray."):
+        raise
+    raise unittest.SkipTest(
+        "apps/rllib needs Ray/RLlib; install the apps/rllib dependencies "
+        "listed in the Lab setup docs to run these tests"
+    ) from error
 from apps.rllib.checkpoint_env import (
     make_checkpoint_env,
     prepare_checkpoint_env_config,
