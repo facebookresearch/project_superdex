@@ -6,7 +6,7 @@ sidebar_position: 1
 # T-shirt on Plane
 
 :::caution Experimental
-This example uses experimental APIs: the `experimental_eval` solver settings and the `shell_material_params_from3d_isotropic` material helper. Their APIs may change in future releases.
+This example uses experimental APIs: the `experimental_eval` solver settings, the `point_cloud_collider` shell settings, and the `shell_material_params_from3d_isotropic` material helper. Their APIs may change in future releases.
 :::
 
 This example simulates a triangle-mesh T-shirt falling onto a static ground plane. It demonstrates loading a garment mesh, deriving shell properties from familiar three-dimensional material parameters, and enabling point-cloud self-contact.
