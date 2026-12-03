@@ -1033,7 +1033,7 @@ TEST_F(MochiDifferentiableSettings, PrepareBackPropagateRejectsInvalidStatePair)
 
   PrepareBackPropagate(_scene, stateNew, stateOld, test::ExpectNotOK{});
 
-  EXPECT_FALSE(GetRegistry().try_ctx<TagBackPropagationPrepared>());
+  EXPECT_EQ(GetRegistry().ctx<CBackPropagationPhase>().value, BackPropagationPhase::Idle);
 }
 
 TEST_F(MochiDifferentiableSettings, RejectsStateSettersAfterFirstStep) {
@@ -1217,7 +1217,7 @@ TEST_IF_F(MOCHI_INTERNAL, MochiDifferentiableSettings, MakeSceneNotDifferentiabl
   StateHandle const stepOff = rollout(1);
   auto const& reg = GetRegistry();
   PrepareBackPropagate(_scene, stepOff, start, test::ExpectNotOK{});
-  EXPECT_FALSE(reg.try_ctx<TagBackPropagationPrepared>());
+  EXPECT_EQ(reg.ctx<CBackPropagationPhase>().value, BackPropagationPhase::Idle);
   real const gradOutput[7] = {};
   GetRootTransformBackward(link, gradOutput, test::ExpectNotOK{});
 
@@ -1226,7 +1226,7 @@ TEST_IF_F(MOCHI_INTERNAL, MochiDifferentiableSettings, MakeSceneNotDifferentiabl
   PrepareBackPropagate(_scene, stepOff, start, test::ExpectOK{});
   MakeSceneNotDifferentiable(_scene, test::ExpectOK{});
   BackPropagate(_scene, test::ExpectNotOK{});
-  EXPECT_TRUE(reg.try_ctx<TagBackPropagationPrepared>());
+  EXPECT_EQ(reg.ctx<CBackPropagationPhase>().value, BackPropagationPhase::Prepared);
 
   MakeSceneDifferentiable(_scene, test::ExpectOK{});
   PrepareBackPropagate(_scene, stepOff, start, test::ExpectOK{});
@@ -1271,13 +1271,19 @@ TEST_IF_P(MOCHI_INTERNAL, MochiDifferentiable, BackPropagationSceneStats_StatsAf
   _scene->Step(kDt);
   auto state1 = _scene->CaptureState(test::ExpectOK{});
 
-  // Run back-propagation with a random output gradient
+  // Run back-propagation with a random output gradient. Output duals go between
+  // PrepareBackPropagate and BackPropagate. Input duals go after BackPropagate.
   ResetBackPropagation(_scene, test::ExpectOK{});
   ColumnVector<real, RigidSize::kAll> gradOutput;
   gradOutput.SetRandom(1, -1_r, 1_r);
-  GetCenterOfMassTransformBackward(target, gradOutput, test::ExpectOK{});
+  ColumnVector<real, RigidSize::kAll> gradInput;
+  GetCenterOfMassTransformBackward(target, gradOutput, test::ExpectNotOK{});
   PrepareBackPropagate(_scene, state1, state0, test::ExpectOK{});
+  SetCenterOfMassTransformBackward(target, gradInput, test::ExpectNotOK{});
+  GetCenterOfMassTransformBackward(target, gradOutput, test::ExpectOK{});
   BackPropagate(_scene, test::ExpectOK{});
+  GetCenterOfMassTransformBackward(target, gradOutput, test::ExpectNotOK{});
+  SetCenterOfMassTransformBackward(target, gradInput, test::ExpectOK{});
 
   // Get the stats
   auto stats = GetBackPropagationSceneStats(_scene, test::ExpectOK{});
@@ -1414,13 +1420,15 @@ TEST_IF_P(MOCHI_TEST_ARTICULATED_DOUBLE, MochiDifferentiable, CaptureRestoreAdjo
   // Backward step plus per-step control-gradient extraction.
   auto backPropStep = [&](int i, MatrixView<real> outControlGrads) {
     PrepareBackPropagate(_scene, statesPost[i - 1], statesPre[i - 1], test::ExpectOK{});
+    if (i == kNumSteps) {
+      applyLossGradient();
+    }
     BackPropagate(_scene, test::ExpectOK{});
     SetArticulatedTargetPoseBackward(articulated, outControlGrads.Col(i - 1), test::ExpectOK{});
   };
 
   // -- Reference run: full backward pass, with a state checkpoint captured mid-way. --
   ResetBackPropagation(_scene, test::ExpectOK{});
-  applyLossGradient();
   Matrix<real> refControlGrads = Matrix<real>::Zero(numDofs, kNumSteps);
   // Walk back from the last step down to the checkpoint.
   for (int i = kNumSteps; i > kCheckpoint; --i) {

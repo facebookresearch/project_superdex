@@ -138,7 +138,9 @@ fn diffsim::GetBackPropagationSceneStats(Scene const* scene) -> diffsim::BackPro
 
 // @brief Reset back-propagation state.
 //
-// @details Must be called once before a backward pass.
+// @details Must be called once before a backward pass. Each backward step then calls, from the
+// last step: @ref PrepareBackPropagate, output backward functions (Get*Backward),
+// @ref BackPropagate, and input backward functions (Set*Backward). Other orders return an error.
 //
 // @param[in] scene The differentiable scene.
 fn diffsim::ResetBackPropagation(Scene* scene) -> void [mochi_error];
@@ -146,8 +148,8 @@ fn diffsim::ResetBackPropagation(Scene* scene) -> void [mochi_error];
 // @brief Prepare one simulation step for backward mode differentiation.
 //
 // @details Validates the state pair and marks the scene as ready for per-step output backward
-// functions and @ref BackPropagate. Must be called before accumulating per-step loss gradients
-// with output backward functions.
+// functions and @ref BackPropagate. Must be called after @ref ResetBackPropagation or
+// @ref BackPropagate, not twice in a row.
 //
 // @param[in] scene The differentiable scene.
 // @param[in] stateNew State handle at step k (q_k).
@@ -157,14 +159,13 @@ fn diffsim::PrepareBackPropagate(Scene* scene, StateHandle stateNew, StateHandle
 // @brief Backward mode differentiation through the step function.
 //
 // @details Solves the adjoint system to propagate gradients backward through one simulation step.
-// Per-step loss gradients should be accumulated into per-actor adjoint components after calling
-// @ref PrepareBackPropagate and before calling this function, using output backward functions
-// (e.g., @ref GetCenterOfMassTransformBackward, @ref GetArticulatedPoseBackward). The internal
-// adjoint buffers are managed by the scene and must be initialized via @ref ResetBackPropagation
-// before the first call. Each call to this function must be preceded by @ref PrepareBackPropagate
-// for the same state pair. Per-actor gradients wrt control inputs and initial conditions can be
-// extracted via the corresponding backward functions (e.g., @ref SetArticulatedTargetPoseBackward,
-// @ref SetCenterOfMassTransformBackward) after each BackPropagate call. This function assumes that
+// Must be called after @ref PrepareBackPropagate. Per-step loss gradients are accumulated in
+// between with output backward functions (e.g., @ref GetCenterOfMassTransformBackward,
+// @ref GetArticulatedPoseBackward). The internal adjoint buffers are managed by the scene and
+// must be initialized via @ref ResetBackPropagation before the first call. Per-actor gradients wrt
+// control inputs and initial conditions are then extracted with input backward functions (e.g.,
+// @ref SetArticulatedTargetPoseBackward, @ref SetCenterOfMassTransformBackward), before the next
+// @ref PrepareBackPropagate. This function assumes that
 // the forward simulation is executed per step by setting inputs, running the step, and reading
 // outputs. The state handles must be captured right before and after stepping the simulation
 // forward, without setting any inputs in between.
@@ -234,7 +235,8 @@ fn diffsim::ConvertArticulatedGradientRotationVectorToLie(Actor const* actor, Sp
 //
 // @details Converts the gradient w.r.t. the center-of-mass transform output (translation +
 // quaternion) to a Lie-parameterized state gradient and accumulates it into the actor. Only rigid
-// actors are supported (standalone or links). Must be called before @ref BackPropagate.
+// actors are supported (standalone or links). Must be called after @ref PrepareBackPropagate and
+// before @ref BackPropagate.
 //
 // @param[in] actor The rigid actor (standalone or link).
 // @param[in] gradOutput Gradient w.r.t. center-of-mass transform output (3 translation +
@@ -245,7 +247,8 @@ fn diffsim::GetCenterOfMassTransformBackward(Actor* actor, Span<real const> grad
 //
 // @details Converts the gradient w.r.t. the root transform output (translation + quaternion) to a
 // Lie-parameterized state gradient and accumulates it into the actor. Only rigid actors are
-// supported (standalone or links). Must be called before @ref BackPropagate.
+// supported (standalone or links). Must be called after @ref PrepareBackPropagate and before
+// @ref BackPropagate.
 //
 // @param[in] actor The rigid actor (standalone or link).
 // @param[in] gradOutput Gradient w.r.t. root transform output (3 translation + 4 quaternion XYZW).
@@ -278,7 +281,8 @@ fn diffsim::GetContactForceFromActorWorldBackward(Actor* actor, Actor const* oth
 //
 // @details Converts the gradient w.r.t. the articulated pose output (joint DOFs in rotation-vector
 // representation) to a Lie-parameterized state gradient and accumulates it into the actor. Only
-// articulated actors are supported. Must be called before @ref BackPropagate.
+// articulated actors are supported. Must be called after @ref PrepareBackPropagate and before
+// @ref BackPropagate.
 //
 // @param[in] actor The articulated actor.
 // @param[in] gradOutput Gradient w.r.t. articulated pose output. Must be of size
@@ -289,7 +293,7 @@ fn diffsim::GetArticulatedPoseBackward(Actor* actor, Span<real const> gradOutput
 //
 // @details Reads the accumulated gradients wrt current and previous pose-controller targets
 // (dg/dgamma_k and dg/dgamma_{k-1}) and sums them into a single output gradient wrt the target
-// pose. Must be called after @ref BackPropagate.
+// pose. Must be called after @ref BackPropagate and before the next @ref PrepareBackPropagate.
 //
 // @param[in] actor The articulated actor with a pose controller.
 // @param[out] outGradTargetPose Gradient wrt target pose (dg/dgamma_k + dg/dgamma_{k-1}). Must be
@@ -300,8 +304,8 @@ fn diffsim::SetArticulatedTargetPoseBackward(Actor const* actor, Span<real> outG
 //
 // @details @ref Actor::SetArticulatedPoseFromJoints sets the body pose AND initializes the
 // controller targets (both current and previous). This dual sums the gradient contributions from
-// all three paths: state, current target, and previous target. Must be called after @ref
-// BackPropagate.
+// all three paths: state, current target, and previous target. Must be called after
+// @ref BackPropagate and before the next @ref PrepareBackPropagate.
 //
 // @param[in] actor The articulated actor.
 // @param[out] outGradPose Gradient wrt the joint pose. Must be of size @ref Actor::GetNumDofs. The
@@ -313,7 +317,7 @@ fn diffsim::SetArticulatedPoseFromJointsBackward(Actor const* actor, Span<real> 
 // @details The target velocity is applied by computing the previous controller target as
 // target_old = target_current - dt * velocity. Therefore, the gradient wrt velocity is
 // -dt * dg/dgamma_{k-1}, where dg/dgamma_{k-1} is the gradient wrt the previous controller target.
-// Must be called after @ref BackPropagate.
+// Must be called after @ref BackPropagate and before the next @ref PrepareBackPropagate.
 //
 // @param[in] actor The articulated actor with a pose controller.
 // @param[out] outGradTargetVelocity Gradient wrt target velocity. Must be of size
@@ -327,7 +331,8 @@ fn diffsim::SetArticulatedTargetVelocityBackward(Actor const* actor, Span<real> 
 // dL/dv = dt * dL/d(dx) * d(dx)/dq.
 // Additionally, if a pose controller is present, it also sets the target velocity which determines
 // the previous controller target; therefore it receives a gradient contribution from the old
-// controller target. Must be called after @ref BackPropagate.
+// controller target. Must be called after @ref BackPropagate and before the next
+// @ref PrepareBackPropagate.
 //
 // @param[in] actor The articulated actor.
 // @param[out] outGradVelocities Gradient wrt joint velocities. Must be of size
@@ -337,7 +342,8 @@ fn diffsim::SetArticulatedJointVelocitiesBackward(Actor const* actor, Span<real>
 // @brief Backward pass for @ref Actor::SetExternalForcesOnDofs.
 //
 // @details Reads the accumulated force gradient at the specified DOF indices. Only articulated and
-// standalone rigid actors are supported (not rigid links). Must be called after @ref BackPropagate.
+// standalone rigid actors are supported (not rigid links). Must be called after @ref BackPropagate
+// and before the next @ref PrepareBackPropagate.
 //
 // @param[in] actor The articulated or standalone rigid actor.
 // @param[in] dofIndices DOF indices matching the forward call. Must be unique and match the size of
@@ -351,7 +357,8 @@ fn diffsim::SetExternalForcesOnDofsBackward(Actor const* actor, Span<int const> 
 // @details @ref Actor::SetVelocity sets the rigid-body velocity v = (v_com, omega). The velocity
 // determines the derived step dx = v * dt. Therefore: dL/dv = dt * dL/d(dx), where dL/d(dx) is the
 // derived-state adjoint. Only standalone rigid actors are supported (not articulated links, not
-// soft actors). Must be called after @ref BackPropagate.
+// soft actors). Must be called after @ref BackPropagate and before the next
+// @ref PrepareBackPropagate.
 //
 // @param[in] actor The rigid actor.
 // @param[out] outGradLinearVel Gradient wrt linear velocity. Must be of size 3. The caller is
@@ -365,7 +372,7 @@ fn diffsim::SetVelocityBackward(Actor const* actor, Span<real> outGradLinearVel,
 // @details @ref Actor::SetCenterOfMassTransform directly sets the rigid-body state (pose), so this
 // function reads the gradient dL/d(state). The output is in quaternion representation (7 elements:
 // translation(3) + quaternion(4)), matching the forward API. Only standalone rigid actors are
-// supported. Must be called after @ref BackPropagate.
+// supported. Must be called after @ref BackPropagate and before the next @ref PrepareBackPropagate.
 //
 // @param[in] actor The rigid actor.
 // @param[out] outGradTransform Gradient wrt the CoM transform. Must be of size 7

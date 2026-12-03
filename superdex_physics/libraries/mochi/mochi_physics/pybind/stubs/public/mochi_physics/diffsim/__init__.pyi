@@ -215,7 +215,11 @@ def get_back_propagation_scene_stats(
 def reset_back_propagation(scene: mochi_physics.Scene) -> None:
     """Reset back-propagation state.
 
-    Must be called once before a backward pass.
+    Must be called once before a backward pass. Each backward step then calls, from
+    the last step: :func:`~superdex.physics.diffsim.prepare_back_propagate`, output
+    backward functions (Get*Backward),
+    :func:`~superdex.physics.diffsim.back_propagate`, and input backward functions
+    (Set*Backward). Other orders return an error.
 
     Args:
         scene (Scene): The differentiable scene.
@@ -233,8 +237,8 @@ def prepare_back_propagate(
 
     Validates the state pair and marks the scene as ready for per-step output
     backward functions and :func:`~superdex.physics.diffsim.back_propagate`. Must be
-    called before accumulating per-step loss gradients with output backward
-    functions.
+    called after :func:`~superdex.physics.diffsim.reset_back_propagation` or
+    :func:`~superdex.physics.diffsim.back_propagate`, not twice in a row.
 
     Args:
         scene (Scene): The differentiable scene.
@@ -249,24 +253,22 @@ def back_propagate(scene: mochi_physics.Scene) -> None:
     """Backward mode differentiation through the step function.
 
     Solves the adjoint system to propagate gradients backward through one simulation
-    step. Per-step loss gradients should be accumulated into per-actor adjoint
-    components after calling
-    :func:`~superdex.physics.diffsim.prepare_back_propagate` and before calling this
-    function, using output backward functions (e.g.,
+    step. Must be called after
+    :func:`~superdex.physics.diffsim.prepare_back_propagate`. Per-step loss
+    gradients are accumulated in between with output backward functions (e.g.,
     :func:`~superdex.physics.diffsim.get_center_of_mass_transform_backward`,
     :func:`~superdex.physics.diffsim.get_articulated_pose_backward`). The internal
     adjoint buffers are managed by the scene and must be initialized via
     :func:`~superdex.physics.diffsim.reset_back_propagation` before the first call.
-    Each call to this function must be preceded by
-    :func:`~superdex.physics.diffsim.prepare_back_propagate` for the same state
-    pair. Per-actor gradients wrt control inputs and initial conditions can be
-    extracted via the corresponding backward functions (e.g.,
+    Per-actor gradients wrt control inputs and initial conditions are then extracted
+    with input backward functions (e.g.,
     :func:`~superdex.physics.diffsim.set_articulated_target_pose_backward`,
-    :func:`~superdex.physics.diffsim.set_center_of_mass_transform_backward`) after
-    each BackPropagate call. This function assumes that the forward simulation is
-    executed per step by setting inputs, running the step, and reading outputs. The
-    state handles must be captured right before and after stepping the simulation
-    forward, without setting any inputs in between.
+    :func:`~superdex.physics.diffsim.set_center_of_mass_transform_backward`), before
+    the next :func:`~superdex.physics.diffsim.prepare_back_propagate`. This function
+    assumes that the forward simulation is executed per step by setting inputs,
+    running the step, and reading outputs. The state handles must be captured right
+    before and after stepping the simulation forward, without setting any inputs in
+    between.
 
     Args:
         scene (Scene): The differentiable scene.
@@ -392,7 +394,8 @@ def get_center_of_mass_transform_backward(
     Converts the gradient w.r.t. the center-of-mass transform output (translation +
     quaternion) to a Lie-parameterized state gradient and accumulates it into the
     actor. Only rigid actors are supported (standalone or links). Must be called
-    before :func:`~superdex.physics.diffsim.back_propagate`.
+    after :func:`~superdex.physics.diffsim.prepare_back_propagate` and before
+    :func:`~superdex.physics.diffsim.back_propagate`.
 
     Args:
         actor (Actor): The rigid actor (standalone or link).
@@ -412,7 +415,8 @@ def get_root_transform_backward(
     Converts the gradient w.r.t. the root transform output (translation +
     quaternion) to a Lie-parameterized state gradient and accumulates it into the
     actor. Only rigid actors are supported (standalone or links). Must be called
-    before :func:`~superdex.physics.diffsim.back_propagate`.
+    after :func:`~superdex.physics.diffsim.prepare_back_propagate` and before
+    :func:`~superdex.physics.diffsim.back_propagate`.
 
     Args:
         actor (Actor): The rigid actor (standalone or link).
@@ -475,7 +479,8 @@ def get_articulated_pose_backward(
     Converts the gradient w.r.t. the articulated pose output (joint DOFs in
     rotation-vector representation) to a Lie-parameterized state gradient and
     accumulates it into the actor. Only articulated actors are supported. Must be
-    called before :func:`~superdex.physics.diffsim.back_propagate`.
+    called after :func:`~superdex.physics.diffsim.prepare_back_propagate` and before
+    :func:`~superdex.physics.diffsim.back_propagate`.
 
     Args:
         actor (Actor): The articulated actor.
@@ -495,7 +500,8 @@ def set_articulated_target_pose_backward(
     Reads the accumulated gradients wrt current and previous pose-controller targets
     (dg/dgamma_k and dg/dgamma_{k-1}) and sums them into a single output gradient
     wrt the target pose. Must be called after
-    :func:`~superdex.physics.diffsim.back_propagate`.
+    :func:`~superdex.physics.diffsim.back_propagate` and before the next
+    :func:`~superdex.physics.diffsim.prepare_back_propagate`.
 
     Args:
         actor (Actor): The articulated actor with a pose controller.
@@ -519,7 +525,8 @@ def set_articulated_pose_from_joints_backward(
     pose AND initializes the controller targets (both current and previous). This
     dual sums the gradient contributions from all three paths: state, current
     target, and previous target. Must be called after
-    :func:`~superdex.physics.diffsim.back_propagate`.
+    :func:`~superdex.physics.diffsim.back_propagate` and before the next
+    :func:`~superdex.physics.diffsim.prepare_back_propagate`.
 
     Args:
         actor (Actor): The articulated actor.
@@ -542,7 +549,8 @@ def set_articulated_target_velocity_backward(
     target_old = target_current - dt * velocity. Therefore, the gradient wrt
     velocity is -dt * dg/dgamma_{k-1}, where dg/dgamma_{k-1} is the gradient wrt the
     previous controller target. Must be called after
-    :func:`~superdex.physics.diffsim.back_propagate`.
+    :func:`~superdex.physics.diffsim.back_propagate` and before the next
+    :func:`~superdex.physics.diffsim.prepare_back_propagate`.
 
     Args:
         actor (Actor): The articulated actor with a pose controller.
@@ -567,7 +575,8 @@ def set_articulated_joint_velocities_backward(
     pose controller is present, it also sets the target velocity which determines
     the previous controller target; therefore it receives a gradient contribution
     from the old controller target. Must be called after
-    :func:`~superdex.physics.diffsim.back_propagate`.
+    :func:`~superdex.physics.diffsim.back_propagate` and before the next
+    :func:`~superdex.physics.diffsim.prepare_back_propagate`.
 
     Args:
         actor (Actor): The articulated actor.
@@ -588,7 +597,8 @@ def set_external_forces_on_dofs_backward(
 
     Reads the accumulated force gradient at the specified DOF indices. Only
     articulated and standalone rigid actors are supported (not rigid links). Must be
-    called after :func:`~superdex.physics.diffsim.back_propagate`.
+    called after :func:`~superdex.physics.diffsim.back_propagate` and before the
+    next :func:`~superdex.physics.diffsim.prepare_back_propagate`.
 
     Args:
         actor (Actor): The articulated or standalone rigid actor.
@@ -612,7 +622,8 @@ def set_velocity_backward(
     (v_com, omega). The velocity determines the derived step dx = v * dt. Therefore:
     dL/dv = dt * dL/d(dx), where dL/d(dx) is the derived-state adjoint. Only
     standalone rigid actors are supported (not articulated links, not soft actors).
-    Must be called after :func:`~superdex.physics.diffsim.back_propagate`.
+    Must be called after :func:`~superdex.physics.diffsim.back_propagate` and before
+    the next :func:`~superdex.physics.diffsim.prepare_back_propagate`.
 
     Args:
         actor (Actor): The rigid actor.
@@ -635,8 +646,8 @@ def set_center_of_mass_transform_backward(
     rigid-body state (pose), so this function reads the gradient dL/d(state). The
     output is in quaternion representation (7 elements: translation(3) +
     quaternion(4)), matching the forward API. Only standalone rigid actors are
-    supported. Must be called after
-    :func:`~superdex.physics.diffsim.back_propagate`.
+    supported. Must be called after :func:`~superdex.physics.diffsim.back_propagate`
+    and before the next :func:`~superdex.physics.diffsim.prepare_back_propagate`.
 
     Args:
         actor (Actor): The rigid actor.

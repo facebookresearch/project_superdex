@@ -2982,7 +2982,9 @@ bool experimental::IsNewtonEulerInertiaEnabled(Actor const* actor, Error& error)
   return reg.all_of<TagUseNewtonEulerInertia>(e);
 }
 
-#define MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(CONST_QUALIFIER)                         \
+// Output duals (Get*Backward) require BackPropagationPhase::Prepared. Input duals (Set*Backward)
+// require BackPropagationPhase::Propagated.
+#define MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(CONST_QUALIFIER, REQUIRED_PHASE)         \
   MOCHI_ERROR_IF(!actor, error, "Invalid actor");                                             \
   MOCHI_ERROR_RETURN(error);                                                                  \
   auto CONST_QUALIFIER* actorImpl = dynamic_cast<ActorInterfaceImpl CONST_QUALIFIER*>(actor); \
@@ -2995,6 +2997,13 @@ bool experimental::IsNewtonEulerInertiaEnabled(Actor const* actor, Error& error)
   MOCHI_ERROR_IF(                                                                             \
       !reg.try_ctx<TagDifferentiabilityEnabled>(), error, "Differentiability is turned off"); \
   MOCHI_ERROR_RETURN(error);                                                                  \
+  MOCHI_ERROR_IF(                                                                             \
+      reg.ctx<CBackPropagationPhase const>().value != (REQUIRED_PHASE),                       \
+      error,                                                                                  \
+      "Backward function called out of order. Output backward functions go after "            \
+      "PrepareBackPropagate and before BackPropagate. Input backward functions go after "     \
+      "BackPropagate.");                                                                      \
+  MOCHI_ERROR_RETURN(error);                                                                  \
   [[maybe_unused]] auto CONST_QUALIFIER e = actorImpl->e;
 
 // Static actors have no adjoints.
@@ -3002,17 +3011,12 @@ bool experimental::IsNewtonEulerInertiaEnabled(Actor const* actor, Error& error)
   MOCHI_ERROR_IF(actor->IsStatic(), error, "Static actors are not supported."); \
   MOCHI_ERROR_RETURN(error)
 
-#define MOCHI_GET_DT_CURRENT(outDt, reg, error)                                          \
-  real const outDt = (reg).ctx<CStatePair const>().dtCurrent;                            \
-  MOCHI_ERROR_IF_NOT((outDt) > 0_r, error, "No backward transition has been prepared."); \
-  MOCHI_ERROR_RETURN(error)
-
 static void GetRigidTransformBackward(
     Actor* actor,
     Span<real const> gradOutput,
     bool isRootTransform,
     Error& error) {
-  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED();
+  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(, BackPropagationPhase::Prepared);
   MOCHI_ERROR_IF(
       actor->GetType() != ActorType::Rigid || !reg.all_of<CRigidBodyInertia>(actorImpl->e),
       error,
@@ -3098,7 +3102,7 @@ static void GetContactForceWorldBackwardImpl(
     Actor const* exclusiveCollider,
     Span<real const> gradOutput,
     Error& error) {
-  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED();
+  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(, BackPropagationPhase::Prepared);
   MOCHI_ERROR_IF(
       actor->GetType() != ActorType::Rigid || !reg.all_of<CRigidBodyInertia>(actorImpl->e),
       error,
@@ -3162,7 +3166,7 @@ void diffsim::GetContactForceFromActorWorldBackward(
 }
 
 void diffsim::GetArticulatedPoseBackward(Actor* actor, Span<real const> gradOutput, Error& error) {
-  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED();
+  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(, BackPropagationPhase::Prepared);
   MOCHI_ERROR_IF_NOT(
       actor->GetType() == ActorType::Articulated, error, "Only articulated actors are supported.");
   int const numDofs = actor->GetNumDofs();
@@ -3225,7 +3229,7 @@ void diffsim::SetArticulatedTargetPoseBackward(
     Actor const* actor,
     Span<real> outGradTargetPose,
     Error& error) {
-  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const);
+  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const, BackPropagationPhase::Propagated);
   MOCHI_ERROR_IF_NOT(reg.all_of<CControllerConstraints>(e), error, "No pose controller.");
   MOCHI_ERROR_IF_NOT(
       isize(outGradTargetPose) == actor->GetNumDofs(),
@@ -3267,12 +3271,13 @@ void diffsim::SetArticulatedPoseFromJointsBackward(
     Actor const* actor,
     Span<real> outGradPose,
     Error& error) {
-  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const);
+  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const, BackPropagationPhase::Propagated);
   MOCHI_ERROR_IF_NOT(
       actor->GetType() == ActorType::Articulated, error, "Only articulated actors are supported.");
   MOCHI_ERROR_IF_NOT(
       isize(outGradPose) == actor->GetNumDofs(), error, "outGradPose size must equal GetNumDofs()");
-  MOCHI_GET_DT_CURRENT(dtCurrent, reg, error);
+  MOCHI_ERROR_RETURN(error);
+  real const dtCurrent = reg.ctx<CStatePair const>().dtCurrent;
 
   // When a controller is present, SetArticulatedPoseFromJoints sets the body pose and resets the
   // controller target pose to the provided pose with zero target velocity. The input pose can
@@ -3322,13 +3327,14 @@ void diffsim::SetArticulatedTargetVelocityBackward(
     Actor const* actor,
     Span<real> outGradTargetVelocity,
     Error& error) {
-  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const);
+  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const, BackPropagationPhase::Propagated);
   MOCHI_ERROR_IF_NOT(reg.all_of<CControllerConstraints>(e), error, "No pose controller.");
   MOCHI_ERROR_IF_NOT(
       isize(outGradTargetVelocity) == actor->GetNumDofs(),
       error,
       "outGradTargetVelocity size must equal GetNumDofs()");
-  MOCHI_GET_DT_CURRENT(dtCurrent, reg, error);
+  MOCHI_ERROR_RETURN(error);
+  real const dtCurrent = reg.ctx<CStatePair const>().dtCurrent;
 
   // Only claim PreviousInput if this backward function's forward counterpart was the last to set
   // it.
@@ -3344,7 +3350,7 @@ void diffsim::SetExternalForcesOnDofsBackward(
     Span<int const> dofIndices,
     Span<real> outGradForceValues,
     Error& error) {
-  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const);
+  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const, BackPropagationPhase::Propagated);
   MOCHI_ERROR_RETURN_IF_STATIC();
   auto const actorType = actor->GetType();
   // Links have CDiffForceGrad, but it is set only in islands whose step read friction anchors.
@@ -3376,13 +3382,14 @@ void diffsim::SetArticulatedJointVelocitiesBackward(
     Actor const* actor,
     Span<real> outGradVelocities,
     Error& error) {
-  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const);
+  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const, BackPropagationPhase::Propagated);
   MOCHI_ERROR_IF_NOT(
       actor->GetType() == ActorType::Articulated, error, "Only articulated actors are supported.");
   int const numDofs = actor->GetNumDofs();
   MOCHI_ERROR_IF_NOT(
       isize(outGradVelocities) == numDofs, error, "outGradVelocities size must equal GetNumDofs()");
-  MOCHI_GET_DT_CURRENT(dtCurrent, reg, error);
+  MOCHI_ERROR_RETURN(error);
+  real const dtCurrent = reg.ctx<CStatePair const>().dtCurrent;
 
   // Correct the normalized velocity covectors before projection in the joint outer frame.
   auto outGrad = AsView(outGradVelocities);
@@ -3418,7 +3425,7 @@ void diffsim::SetVelocityBackward(
     Span<real> outGradLinearVel,
     Span<real> outGradAngularVel,
     Error& error) {
-  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const);
+  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const, BackPropagationPhase::Propagated);
   MOCHI_ERROR_RETURN_IF_STATIC();
   MOCHI_ERROR_IF_NOT(
       actor->GetType() == ActorType::Rigid && !actor->IsNestedLinkActor(),
@@ -3428,7 +3435,8 @@ void diffsim::SetVelocityBackward(
       isize(outGradLinearVel) == RigidSize::kDTrans, error, "outGradLinearVel size must be 3.");
   MOCHI_ERROR_IF_NOT(
       isize(outGradAngularVel) == RigidSize::kDRot, error, "outGradAngularVel size must be 3.");
-  MOCHI_GET_DT_CURRENT(dtCurrent, reg, error);
+  MOCHI_ERROR_RETURN(error);
+  real const dtCurrent = reg.ctx<CStatePair const>().dtCurrent;
 
   // The stored adjoint is already dual to velocity.
   auto const& derivedVelGrad = reg.get<CDiffDerivedVelGrad const>(e);
@@ -3449,7 +3457,7 @@ void diffsim::SetCenterOfMassTransformBackward(
     Actor const* actor,
     Span<real> outGradTransform,
     Error& error) {
-  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const);
+  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const, BackPropagationPhase::Propagated);
   MOCHI_ERROR_RETURN_IF_STATIC();
   MOCHI_ERROR_IF_NOT(
       actor->GetType() == ActorType::Rigid && !actor->IsNestedLinkActor(),
@@ -3467,7 +3475,6 @@ void diffsim::SetCenterOfMassTransformBackward(
   ConvertRigidGradientLieToQuaternion(transform, gradLie, outGradTransform, ErrorAssert{});
 }
 
-#undef MOCHI_GET_DT_CURRENT
 #undef MOCHI_ERROR_RETURN_IF_STATIC
 #undef MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED
 

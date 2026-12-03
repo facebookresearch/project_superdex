@@ -43,8 +43,17 @@ struct TagDifferentiableScene {};
 // Tag set while differentiability is turned on (see MakeSceneNotDifferentiable).
 struct TagDifferentiabilityEnabled {};
 
-// Tag set by PrepareBackPropagate and cleared by BackPropagate.
-struct TagBackPropagationPrepared {};
+// Back-propagation call order. Output duals require Prepared. Input duals require Propagated.
+enum class BackPropagationPhase {
+  Idle, // Initial. Also after ResetBackPropagation, or if Prepare or BackPropagate fail midway.
+  Prepared, // After PrepareBackPropagate.
+  Propagated, // After BackPropagate.
+};
+
+// Current back-propagation phase of the scene.
+struct CBackPropagationPhase {
+  BackPropagationPhase value = BackPropagationPhase::Idle;
+};
 
 // Stores the prepared state pair and current backward step.
 struct CStatePair {

@@ -1534,26 +1534,27 @@ void SceneImpl::ResetBackPropagation() {
   ecs::InvokeForEachGlobal(&ResetFrictionAnchorAdjoints, _registry);
   ecs::InvokeForEachGlobal(&ResetJointFrictionAnchorAdjoints, _registry);
   _registry.ctx<CStatePair>() = {};
+  _registry.ctx<CBackPropagationPhase>() = {};
   _registry.set<TagDifferentiableSimulationNotStarted>();
   _registry.clear<CVelocityConstructionStep>();
-  _registry.unset<TagBackPropagationPrepared>();
 }
 
 void SceneImpl::PrepareBackPropagate(StateHandle stateNew, StateHandle stateOld, Error& error) {
   MOCHI_ERROR_RETURN(error);
   MOCHI_PROFILE_SCOPE();
 
+  auto& phase = _registry.ctx<CBackPropagationPhase>().value;
   MOCHI_ERROR_IF(
-      _registry.try_ctx<TagBackPropagationPrepared>(),
+      phase == BackPropagationPhase::Prepared,
       error,
-      "PrepareBackPropagate was called twice.");
+      "PrepareBackPropagate was called twice. Call BackPropagate or ResetBackPropagation first.");
   FindState(stateNew, error);
   FindState(stateOld, error);
   MOCHI_ERROR_RETURN(error);
-  bool prepared = false;
   MOCHI_DEFER({
-    if (!prepared) {
+    if (phase != BackPropagationPhase::Prepared) {
       _registry.clear<CVelocityConstructionStep>();
+      phase = BackPropagationPhase::Idle;
     }
   });
 
@@ -1588,8 +1589,7 @@ void SceneImpl::PrepareBackPropagate(StateHandle stateNew, StateHandle stateOld,
   }
 
   PrepareBackPropagation(_registry);
-  _registry.set<TagBackPropagationPrepared>();
-  prepared = true;
+  phase = BackPropagationPhase::Prepared;
 }
 
 void SceneImpl::BackPropagate(Error& error) {
@@ -1598,14 +1598,15 @@ void SceneImpl::BackPropagate(Error& error) {
 
   Timer totalBackPropTimer;
 
+  auto& phase = _registry.ctx<CBackPropagationPhase>().value;
   MOCHI_ERROR_IF_NOT(
-      _registry.try_ctx<TagBackPropagationPrepared>(),
+      phase == BackPropagationPhase::Prepared,
       error,
       "PrepareBackPropagate must be called before BackPropagate.");
   MOCHI_ERROR_RETURN(error);
   MOCHI_DEFER({
     _registry.clear<CVelocityConstructionStep>();
-    _registry.unset<TagBackPropagationPrepared>();
+    phase = error.IsOK() ? BackPropagationPhase::Propagated : BackPropagationPhase::Idle;
   });
 
   // Validate that the old state is still available
@@ -3681,8 +3682,9 @@ void MakeSceneDifferentiableInternal(Scene* scene, Error& error) {
   // Create the component holding the metrics of the last back-propagation step
   reg.set<CBackPropagationSceneStats>();
 
-  // Create the component to store state pairs
+  // Create the components to store state pairs and the back-propagation phase
   reg.set<CStatePair>();
+  reg.set<CBackPropagationPhase>();
   reg.set<TagDifferentiableSimulationNotStarted>();
 }
 
