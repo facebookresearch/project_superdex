@@ -104,7 +104,7 @@ struct CDiffStateGrad {
   ColumnVector<real> value;
 
   CDiffStateGrad() = default;
-  explicit CDiffStateGrad(int size) : value(size) {}
+  explicit CDiffStateGrad(int size) : value(ColumnVector<real>::Zero(size)) {}
 
   MOCHI_STRUCT_BEGIN(mochi::CDiffStateGrad);
   MOCHI_ATTRIBUTE(CaptureState);
@@ -117,7 +117,7 @@ struct CDiffDerivedVelGrad {
   ColumnVector<real> value;
 
   CDiffDerivedVelGrad() = default;
-  explicit CDiffDerivedVelGrad(int size) : value(size) {}
+  explicit CDiffDerivedVelGrad(int size) : value(ColumnVector<real>::Zero(size)) {}
 
   MOCHI_STRUCT_BEGIN(mochi::CDiffDerivedVelGrad);
   MOCHI_ATTRIBUTE(CaptureState);
@@ -162,7 +162,9 @@ struct CDiffTargetPoseGrad : NoCopy {
 // articulated links, it is set only in islands whose step read friction anchors, whose adjoints
 // read it.
 struct CDiffForceGrad : public ColumnVector<real> {
-  using ColumnVector<real>::ColumnVector;
+  CDiffForceGrad() = default;
+  explicit CDiffForceGrad(int size) : ColumnVector<real>(ColumnVector<real>::Zero(size)) {}
+  using ColumnVector<real>::operator=;
 };
 // Anchor-offset adjoints parallel to the corresponding Active/Pending anchor set. Pending carries
 // incoming and handed-off state adjoints; Active accumulates the step-used-anchor adjoints.
