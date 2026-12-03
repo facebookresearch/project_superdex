@@ -116,6 +116,9 @@ class ServerSocket final {
   /**
    * @brief Stop the server and disconnect all clients.
    *
+   * @details Does not wait for sends in progress on other threads. Over TCP, a send blocked on a
+   * client that has stopped reading fails.
+   *
    * @warning Do not call this from a receive or client-event callback; doing so triggers a
    * @ref MOCHI_ASSERT (for the in-process transport) or terminates (for TCP).
    */

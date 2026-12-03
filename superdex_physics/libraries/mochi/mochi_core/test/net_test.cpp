@@ -18,6 +18,7 @@
 #include <mochi_core/net/server_list.h>
 #include <mochi_core/net/server_socket.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/guarded.h>
 #include <mochi_core/utils/log.h>
 #include <mochi_core/utils/rand_utils.h>
@@ -29,6 +30,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -42,9 +44,7 @@ using namespace mochi::net;
 // Transport selection
 // -------------------------------------------------------------------------------------------------
 
-// When MOCHI_TEST_REAL_SOCKETS is 1 every test below drives the real TCP transport
-// (ServerSocket::Start / ClientSocket::Connect).
-// When 0 the SAME tests run over the in-process loopback transport (StartInProc / ConnectInProc).
+// MOCHI_TEST_REAL_SOCKETS selects TCP (1) or in-process (0) for the shared test helpers.
 // The default is zero because CI machines may have restricted network privileges.
 #ifndef MOCHI_TEST_REAL_SOCKETS
 #define MOCHI_TEST_REAL_SOCKETS 0
@@ -665,6 +665,47 @@ TEST(Net, StatusCallback) {
   EXPECT_EQ(lastStatus.load(), SocketStatus::None);
 
   server.Stop();
+}
+
+TEST(Net, InProcDisconnectLeavesServerDuringDelivery) {
+  ServerSocket server;
+  std::atomic<int> disconnectCount{0};
+  Guarded<std::thread::id> disconnectThread;
+  server.SetClientCallback([&](ClientId, ClientEvent event) {
+    if (event == ClientEvent::Disconnected) {
+      disconnectThread.Store(std::this_thread::get_id());
+      ++disconnectCount;
+    }
+  });
+  server.StartInProc(1, "disconnect");
+
+  ClientSocket client;
+  std::promise<void> entered, release;
+  auto ready = entered.get_future();
+  auto proceed = release.get_future();
+  client.SetReceiveCallback([&](void const*, size_t) {
+    entered.set_value();
+    proceed.wait();
+  });
+  client.ConnectInProc(server);
+  auto const clients = server.GetClients();
+  ASSERT_EQ(1u, clients.size());
+  {
+    std::thread sender([&] {
+      char const byte = 0;
+      server.SendTo(clients[0], &byte, sizeof(byte));
+    });
+    MOCHI_DEFER({
+      release.set_value();
+      sender.join();
+    });
+    ASSERT_EQ(std::future_status::ready, ready.wait_for(std::chrono::seconds(5)));
+    client.Disconnect();
+    EXPECT_EQ(1, disconnectCount.load());
+    EXPECT_EQ(std::this_thread::get_id(), disconnectThread.Load());
+    EXPECT_TRUE(server.GetClients().empty());
+  }
+  EXPECT_EQ(1, disconnectCount.load());
 }
 
 TEST(Net, ClientEventCallback) {
@@ -1508,6 +1549,42 @@ TEST(Net, ClientStatusCallbackFiresLost) {
   }
 
   client.Disconnect();
+}
+
+// Stop disconnects a client that has stopped reading, even while a send to it is blocked on another
+// thread that holds its own reference to the transport.
+TEST(Net, StopInterruptsSendToStalledClient) {
+  ServerSocket server;
+  std::atomic<int> numSent = 0;
+  server.SetReceiveCallback([&](ClientId id, void const*, size_t) {
+    auto const payload = MakePayload(64 * 1024);
+    while (server.SendTo(id, payload.data(), payload.size())) {
+      ++numSent;
+    }
+  });
+  server.Start(0, 4, "S");
+
+  std::atomic<bool> resume = false;
+  ClientSocket client;
+  client.SetReceiveCallback([&](void const*, size_t) { PollUntil([&] { return resume.load(); }); });
+  client.Connect("127.0.0.1", server.GetPort());
+  ASSERT_TRUE(PollUntil([&] { return client.GetStatus() == SocketStatus::Connected; }));
+  char const request = 0;
+  ASSERT_TRUE(client.Send(&request, sizeof(request)));
+
+  // Wait until the sends stop making progress, because one is blocked on full socket buffers.
+  int lastSent = 0;
+  EXPECT_TRUE(PollUntil([&] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    int const sent = numSent.load();
+    bool const stalled = sent > 0 && sent == lastSent;
+    lastSent = sent;
+    return stalled;
+  }));
+
+  // Stop joins the receive thread, so it returns only once the blocked send fails.
+  server.Stop();
+  resume = true;
 }
 
 // A lost client stays Lost after the server restarts; reconnect policy belongs above ClientSocket.

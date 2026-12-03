@@ -954,13 +954,18 @@ struct ClientEventHolder {
 class InProcServerTransport;
 
 // A client's transport (real TCP or in-process). The public ClientSocket holds one behind a
-// Guarded<shared_ptr> and forwards Send through it; replacing/destroying it (Disconnect, reconnect)
-// drops the shared_ptr, whose destructor performs all teardown.
+// Guarded<shared_ptr> and forwards Send through it. ClientSocket::Disconnect() calls Stop() and
+// then drops the shared_ptr. Destruction alone also performs all teardown.
 class ClientTransport {
  public:
   virtual ~ClientTransport() = default;
 
   virtual bool Send(void const* data, size_t size) = 0;
+
+  // Disconnect from the server. Idempotent. Takes effect even while other threads hold references
+  // to this transport, so the disconnect happens on the calling thread instead of whichever thread
+  // drops the last reference.
+  virtual void Stop() = 0;
 
   // The server address and port this transport connects to. Empty string and 0 by default, which is
   // the correct answer for in-process transports; TCP overrides it with the real endpoint.
@@ -971,11 +976,16 @@ class ClientTransport {
 };
 
 // A server's transport (real TCP or in-process). The public ServerSocket holds one behind a
-// Guarded<shared_ptr> and forwards through it; Stop()/destruction drops the shared_ptr, whose
-// destructor performs all teardown.
+// Guarded<shared_ptr> and forwards through it. ServerSocket::Stop() calls Stop() and then drops the
+// shared_ptr. Destruction alone (e.g. after a failed Start) also performs all teardown.
 class ServerTransport {
  public:
   virtual ~ServerTransport() = default;
+
+  // Disconnect all clients and stop hosting. Idempotent. Takes effect even while other threads
+  // hold references to this transport, so a send in progress cannot delay it. Over TCP, a send
+  // blocked on a client that has stopped reading fails.
+  virtual void Stop() = 0;
 
   [[nodiscard]] virtual DynamicArray<ClientId> GetClients() const = 0;
   virtual bool SendTo(ClientId client, void const* data, size_t size) = 0;
@@ -1436,7 +1446,7 @@ class TcpServerTransport final : public ServerTransport {
   // Teardown order: stop accepting, then half-close sockets to wake blocked threads, then join,
   // then close fds via RAII. shutdown() (not close()) wakes recv()/select() while keeping each fd
   // valid until its owning thread has exited.
-  void Stop() {
+  void Stop() override {
     _running.store(false);
 
     // Stop the accept thread first so it cannot add new clients or spawn new recv threads while we
@@ -1599,6 +1609,10 @@ class InProcServerTransport final : public ServerTransport,
   }
 
   ~InProcServerTransport() override {
+    Stop();
+  }
+
+  void Stop() override {
     // Snapshot connected clients under the lock, release it, then transition each to Lost. Because
     // the server lock is not held while notifying, the server lock and a client's callback lock are
     // never held simultaneously (no lock-order inversion with client->server calls).
@@ -1610,6 +1624,9 @@ class InProcServerTransport final : public ServerTransport,
       s.clients.clear();
       s.clientIds.clear();
     });
+    if (clientIds.empty()) {
+      return;
+    }
     // Fire the server-side disconnect for every still-connected client, matching
     // TcpServerTransport::Stop(), then transition each client to Lost. Run through the pump so a
     // send from any of these callbacks is queued rather than reentering user code.
@@ -1763,6 +1780,10 @@ class InProcClientTransport final : public ClientTransport,
   ~InProcClientTransport() override {
     // If still connected (transport replaced/destroyed without an explicit Disconnect), leave the
     // server so it stops referencing us and fires its disconnect event.
+    LeaveServer();
+  }
+
+  void Stop() override {
     LeaveServer();
   }
 
@@ -1973,7 +1994,7 @@ class TcpClientTransport final : public ClientTransport {
   // Teardown: stop retrying/sending, wake any blocked recv()/send() by half-closing the connected
   // socket, then join. The connect-loop thread performs the single-owner close of the fd once both
   // it and its send thread are done.
-  void Stop() {
+  void Stop() override {
     _running.store(false);
     _outbox.Shutdown();
     _wakePipe.Signal();
@@ -2132,7 +2153,7 @@ struct ServerSocket::Impl {
 
   // The active transport (TCP or in-proc), or null when not hosting. Methods copy the shared_ptr
   // under the lock (Load), release the lock, then call through the copy. Start/Stop use Exchange so
-  // the previous transport's destructor (which joins threads) runs outside the lock.
+  // the previous transport's teardown (which joins threads) runs outside the lock.
   Guarded<std::shared_ptr<ServerTransport>> transport;
 
   // User-defined connection version. Set via SetVersion before hosting; captured when a transport
@@ -2195,9 +2216,13 @@ void ServerSocket::SetDiscoveryPort(uint16_t discoveryPort) {
 void ServerSocket::Stop() {
   MOCHI_ASSERT(!InInProcCallback(), "ServerSocket::Stop must not be called from a net callback.");
 
-  // Exchange under the lock, drop outside it: the old transport's destructor (joining threads,
-  // transitioning in-proc clients to Lost) never runs while the Guarded lock is held.
-  auto transport = _impl->transport.Exchange({});
+  // Exchange under the lock, stop outside it: the old transport's teardown (joining threads,
+  // transitioning in-proc clients to Lost) never runs while the Guarded lock is held. Stop it
+  // explicitly rather than relying on its destructor, which a send in progress on another thread
+  // would delay by holding its own reference.
+  if (auto const transport = _impl->transport.Exchange({})) {
+    transport->Stop();
+  }
 }
 
 uint16_t ServerSocket::GetPort() const {
@@ -2323,13 +2348,12 @@ void ClientSocket::Disconnect() {
   MOCHI_ASSERT(
       !InInProcCallback(), "ClientSocket::Disconnect must not be called from a net callback.");
 
-  // Exchange under the lock, drop outside it: the old transport's destructor tears down (TCP joins
-  // threads; in-proc leaves the server, firing its disconnect event).
-  auto transport = _impl->transport.Exchange({});
-  // Drop the transport now (running its teardown, which for TCP delivers SocketStatus::Lost) so the
-  // SocketStatus::None below is the last status delivered, rather than racing the destructor's
-  // Lost.
-  transport.reset();
+  // Exchange under the lock, stop outside it. Stop the old transport here rather than relying on
+  // its destructor, which a Send on another thread would delay by holding its own reference. TCP
+  // teardown delivers SocketStatus::Lost, so the SocketStatus::None below is the last status.
+  if (auto const transport = _impl->transport.Exchange({})) {
+    transport->Stop();
+  }
   _impl->statusHolder->Deliver(SocketStatus::None);
 
   _impl->connectionStarted = false;
