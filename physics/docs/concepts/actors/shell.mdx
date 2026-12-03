@@ -133,7 +133,7 @@ If an edge is at a boundary of the mesh, the missing face normal is set to the n
 | `layer` | `DynamicString` | `""` | Layer name for grouping |
 | `worldFromLocal` | [`TransformRT`](pathname:///generated/api/latest/cpp/classsuperdex_1_1TransformRT.html) | Identity | Initial world-space transform |
 | `shape` | [`ShapeHandle`](pathname:///generated/api/latest/cpp/structsuperdex_1_1ShapeHandle.html) | -- | **Required.** Must be a `TriangularMeshShape` created with [`CreateTriMeshShape`](pathname:///generated/api/latest/cpp/classsuperdex_1_1Context.html). |
-| `material` | `ShellMaterialParams` | See below | Material properties (membrane Lamé parameters, bending, density) |
+| `material` | `ShellMaterialParams` | See below | Material properties (membrane Lamé parameters, bending, areal density) |
 | `colliderType` | `ColliderType` | `PointCloud` | Must be `ColliderType::PointCloud` or `ColliderType::None`. Controls shell-to-shell contact participation. |
 | `contact` | [`ContactParams`](pathname:///generated/api/latest/cpp/structsuperdex_1_1ContactParams.html) | Default | Contact properties for interactions with volume (non-shell) actors. Friction settings also apply to shell-shell contact. |
 | `pointCloudCollider` | `PointCloudColliderParams` | Default | [Point-cloud collider parameters](../contact.md#pointcloudcolliderparams). |
@@ -149,7 +149,7 @@ If an edge is at a boundary of the mesh, the missing face normal is set to the n
 | `membraneMu` | `real` | `400` | Pa*m | 2D Lamé second parameter $\mu$ (thickness-integrated) |
 | `bendingAlpha` | `real` | `0.00002` | Pa*m^3 | First bending stiffness parameter |
 | `bendingBeta` | `real` | `0.00007` | Pa*m^3 | Second bending stiffness parameter |
-| `density` | `real` | `1.0` | kg/m^2 | Mass per unit surface area |
+| `arealDensity` | `real` | `1.0` | kg/m^2 | Mass per unit undeformed area $\rho_{A0}$ |
 | `massDampingCoefficient` | `real` | `0` | 1/s | Mass-proportional damping coefficient $\alpha_R$ |
 | `stiffnessDampingCoefficient` | `real` | `0` | s | Stiffness-proportional damping coefficient $\beta_R$ |
 | `membraneCollapseBarrierScale` | `real` | `0.001` | -- | Dimensionless scale $\eta$ of the [membrane collapse barrier](#continuous-model) $W_\text{collapse}$, which resists in-plane collapse. `0` disables it. |
