@@ -581,6 +581,63 @@ TEST(MochiContact, SetupActiveCollisionNormalsCachesLinearElementNormal) {
   runTest(CFemSurfaceDiscretization::Create(ActorBoundaryElementType::P1Q3, surfaceMesh));
 }
 
+TEST(MochiContact, SetupActiveCollisionNormalsMapsRigidNormalsToColliderFrame) {
+  CSimulationParams simulationParams;
+  CRootTransform transform{
+      TransformRT{Quaternion::FromRotationVector(Real3{0.2_r, -0.3_r, 0.4_r})}};
+  transform.worldFromLocalStageStart =
+      TransformRT{Quaternion::FromRotationVector(Real3{-0.5_r, 0.1_r, 0.3_r})};
+  CContactSamples<TimeStep::Current> samples{4};
+  samples.normals = {
+      Real3{1_r, 0_r, 0_r}, Real3{0_r, 1_r, 0_r}, Real3{0_r, 0_r, 1_r}, Real3{0.6_r, 0.8_r, 0_r}};
+  std::array const colliderFromWorld{
+      Quaternion::FromRotationVector(Real3{0.3_r, 0.2_r, -0.1_r}),
+      Quaternion::FromRotationVector(Real3{-0.2_r, 0.4_r, 0.1_r}),
+      Quaternion::FromRotationVector(Real3{0.1_r, -0.3_r, 0.5_r})};
+  real constexpr kScale = 2_r;
+
+  // Rigid colliders share one Jacobian, while deformable ones have one per contact. The Jacobians
+  // are scaled because the normals must keep the length they map to.
+  for (int const numJacobians : {1, 3}) {
+    for (bool const explicitNormals : {false, true}) {
+      simulationParams.experimentalEval.explicitNormals = explicitNormals;
+      CActiveCollisions</*kIsSync*/ true, TimeStep::Current> collisions(/*numPartitions*/ 1);
+      entt::entity const collider{};
+      collisions.SetUp(MakeSingletonConstSpan(collider));
+      auto& result = collisions.front().collisionResult;
+      result.sampleIndices = {2, 0, 2};
+      auto& jacobians =
+          explicitNormals ? result.jacColliderFromWorldStageStart : result.jacColliderFromWorld;
+      for (int i = 0; i < numJacobians; ++i) {
+        jacobians.push_back(ToVMatrix3x3(colliderFromWorld[i]) * kScale);
+      }
+      // Explicit normals also have the current-time Jacobians, which must go unused.
+      if (explicitNormals) {
+        result.jacColliderFromWorld.resize(numJacobians, VEye<3>());
+      }
+
+      rigid::SetupActiveCollisionNormals</*kIsSync*/ true>(
+          {},
+          ecs::CtxGlobal<CSimulationParams const>{simulationParams},
+          samples,
+          transform,
+          collisions);
+
+      Quaternion const worldFromLocal = explicitNormals
+          ? transform.worldFromLocalStageStart.GetRotation()
+          : transform.worldFromLocal.GetRotation();
+      ASSERT_EQ(isize(result.sampleIndices), isize(result.normalColliding));
+      for (int i = 0; i < isize(result.sampleIndices); ++i) {
+        EXPECT_NEAR_EQ(
+            kScale *
+                (colliderFromWorld[numJacobians == 1 ? 0 : i] *
+                 (worldFromLocal * (*samples.normals)[result.sampleIndices[i]])),
+            result.normalColliding[i]);
+      }
+    }
+  }
+}
+
 // Rigid colliders whose actor frame is at the world origin, while their contact surface is near
 // z = 32 m, where single-precision rounding is large. The flat colliders' top face is at y = 0.
 enum class FarCollider { Plane, Box, Mesh, GridSdf, Sphere };

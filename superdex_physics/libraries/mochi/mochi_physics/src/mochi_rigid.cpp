@@ -562,36 +562,47 @@ void mochi::rigid::SetupActiveCollisionNormals(
   MOCHI_ASSERT_VERBOSE(
       samples.normals.has_value() && samples.normals->size() == samples.positions.size(),
       "Contact sample normals should be pre-computed for rigid actors");
-  auto const& normals = *samples.normals;
 
   auto const explicitNormals = simParams->experimentalEval.explicitNormals;
   auto const rotWorldFromCollidingT = ToVMatrix3x3Transpose(
       explicitNormals ? transform.worldFromLocalStageStart.GetRotation()
                       : transform.worldFromLocal.GetRotation());
 
+  // The loops below access the arrays through local spans, which the stores of the normals can't
+  // alias, so the compiler needn't reload their pointers and sizes per contact.
+  auto const normals = MakeConstSpan(*samples.normals);
+
   for (auto& activeCollision : activeCollisions) {
     auto& collisionResult = activeCollision.collisionResult;
-    if (collisionResult.sampleIndices.empty()) {
+    int const numContacts = isize(collisionResult.sampleIndices);
+    if (numContacts == 0) {
       continue;
     }
-    collisionResult.normalColliding.resize_noinit(collisionResult.sampleIndices.size());
 
-    // Initialize with the transform of the first contact. For rigid colliders, it is shared by all.
-    auto const& jacColliderFromWorld = explicitNormals
-        ? collisionResult.jacColliderFromWorldStageStart
-        : collisionResult.jacColliderFromWorld;
-    auto jacColliderFromCollidingT =
-        Dot3x3(rotWorldFromCollidingT, Transpose3x3(jacColliderFromWorld[0]));
+    collisionResult.normalColliding.resize_noinit(numContacts);
 
-    for (size_t i = 0; i < collisionResult.sampleIndices.size(); i++) {
-      Vec4r normalColliding = ToSimd(normals[collisionResult.sampleIndices[i]]);
-      if (jacColliderFromWorld.size() == 1) {
-        collisionResult.normalColliding[i] =
-            ToReal3(DotVecMat3x3(normalColliding, jacColliderFromCollidingT));
-      } else {
-        normalColliding = DotVecMat3x3(normalColliding, rotWorldFromCollidingT);
-        collisionResult.normalColliding[i] =
-            ToReal3(DotMatVec3x3(jacColliderFromWorld[i], normalColliding));
+    auto const sampleIndices = MakeConstSpan(collisionResult.sampleIndices);
+    auto const normalColliding = MakeSpan(collisionResult.normalColliding);
+    auto const jacColliderFromWorld = MakeConstSpan(
+        explicitNormals ? collisionResult.jacColliderFromWorldStageStart
+                        : collisionResult.jacColliderFromWorld);
+    MOCHI_ASSERT_VERBOSE(
+        jacColliderFromWorld.size() == 1 || isize(jacColliderFromWorld) == numContacts,
+        "The contacts must share one collider Jacobian or have one each.");
+
+    if (jacColliderFromWorld.size() == 1) {
+      // All contacts share one Jacobian, e.g. with rigid colliders.
+      auto const jacColliderFromCollidingT =
+          Dot3x3(rotWorldFromCollidingT, Transpose3x3(jacColliderFromWorld[0]));
+      for (int i = 0; i < numContacts; ++i) {
+        normalColliding[i] =
+            ToReal3(DotVecMat3x3(ToSimd(normals[sampleIndices[i]]), jacColliderFromCollidingT));
+      }
+    } else {
+      for (int i = 0; i < numContacts; ++i) {
+        auto const normalWorld =
+            DotVecMat3x3(ToSimd(normals[sampleIndices[i]]), rotWorldFromCollidingT);
+        normalColliding[i] = ToReal3(DotMatVec3x3(jacColliderFromWorld[i], normalWorld));
       }
     }
   }
