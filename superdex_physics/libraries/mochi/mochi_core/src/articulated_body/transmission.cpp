@@ -91,14 +91,20 @@ void LinearTransmission::AddObjResDRes(
   real const currentDisplacement = Displacement(currentLinkTransforms, currentPose);
   real const stageStartDisplacement = Displacement(stageStartLinkTransforms, stageStartPose);
 
+  // For GradTarget::Previous, the force is conjugate to the stage-start displacement.
+  bool const previous = params.gradTarget == GradTarget::Previous;
   real energy{}, force{}, stiffness{};
   _actuator->EnergyGradientHessian(
       currentDisplacement,
       stageStartDisplacement,
       timeStep,
       params.assemObj ? &energy : nullptr,
-      params.assemRes ? &force : nullptr,
+      params.assemRes && !previous ? &force : nullptr,
       params.assemDRes ? &stiffness : nullptr);
+  if (params.assemRes && previous) {
+    force =
+        _actuator->PrevDisplacementGradient(currentDisplacement, stageStartDisplacement, timeStep);
+  }
 
   if (params.assemObj) {
     outObjective += energy;
@@ -109,6 +115,8 @@ void LinearTransmission::AddObjResDRes(
     }
   }
   if (params.assemDRes) {
+    MOCHI_ASSERT_VERBOSE(
+        params.gradTarget == GradTarget::Current, "The dresidual requires GradTarget::Current.");
     if (params.psdDRes) {
       stiffness = Max(stiffness, 0_r);
     }
@@ -404,15 +412,20 @@ void SpatialTendon::AddObjResDRes(
   real const currentDisplacement = Displacement(currentLinkTransforms, currentPose);
   real const stageStartDisplacement = Displacement(stageStartLinkTransforms, stageStartPose);
 
-  // TODO: Use dE/dDisp_prev for GradTarget::Previous.
+  // For GradTarget::Previous, the force is conjugate to the stage-start displacement.
+  bool const previous = params.gradTarget == GradTarget::Previous;
   real energy{}, force{}, stiffness{};
   _actuator->EnergyGradientHessian(
       currentDisplacement,
       stageStartDisplacement,
       timeStep,
       params.assemObj ? &energy : nullptr,
-      params.assemRes ? &force : nullptr,
+      params.assemRes && !previous ? &force : nullptr,
       params.assemDRes ? &stiffness : nullptr);
+  if (params.assemRes && previous) {
+    force =
+        _actuator->PrevDisplacementGradient(currentDisplacement, stageStartDisplacement, timeStep);
+  }
 
   if (params.assemObj) {
     outObjective += energy;

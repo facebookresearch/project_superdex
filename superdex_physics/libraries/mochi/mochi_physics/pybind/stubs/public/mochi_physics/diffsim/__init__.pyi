@@ -109,9 +109,14 @@ def make_scene_differentiable(scene: mochi_physics.Scene) -> None:
     :func:`~superdex.physics.diffsim.reset_back_propagation`. Static actors can be
     moved at any time. It requires
     :attr:`~superdex.physics.SolverParams.integration_method` to be
-    :class:`BACKWARD_EULER <superdex.physics.IntegrationMethod>`. It adds internal
-    data to support the invocation of the function
-    :func:`~superdex.physics.diffsim.back_propagate`. It also calls
+    :class:`BACKWARD_EULER <superdex.physics.IntegrationMethod>`. Articulated actors
+    may have transmissions (linear transmissions and spatial tendons, with any
+    actuator). Gradients flow through the transmission forces. The actuator state
+    variables set with
+    :func:`~superdex.physics.experimental.set_transmission_actuator_state_variables`
+    are not differentiable inputs. This function adds internal data to support the
+    invocation of the function :func:`~superdex.physics.diffsim.back_propagate`. It
+    also calls
     :func:`~superdex.physics.experimental.apply_improved_convergence_settings`, and
     it logs warnings when overriding non-default scene or actor settings selected by
     the user. Consider changing those settings to retain the same simulation

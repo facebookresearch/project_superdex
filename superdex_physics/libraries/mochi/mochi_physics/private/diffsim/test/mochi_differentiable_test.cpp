@@ -19,6 +19,7 @@
 
 #include <mochi_core/utils/defer.h>
 #include <mochi_physics/diffsim/mochi_diffsim.h>
+#include <mochi_physics/mochi_physics_experimental.h>
 #include <mochi_physics/src/mochi_contact_anchors.h>
 #include <mochi_physics/src/mochi_differentiable.h>
 
@@ -659,6 +660,34 @@ TEST_IF_P(
   std::array<LossAndGradientEvalPair, 2> lossTerms = {
       lastStepTranslationError, lastStepRotationError};
   RunGradientConsistencyTest(lossTerms, target, 10, TestParams{.tol = 2e-2_r});
+}
+
+// The same articulated body, actuated by a damped spatial tendon routed over its three links and
+// its root joint. The target displacement keeps the rope in tension.
+TEST_IF_P(
+    MOCHI_TEST_ARTICULATED_DOUBLE,
+    MochiDifferentiable,
+    SingleArticulatedActorSpatialTendon_LastStepError) {
+  auto* target = LoadScenePrefab(
+      _scene,
+      "articulated_actor_free_motion.mochi_scene",
+      "ArticulatedActor/ArticulatedActor/Link2_Horizontal");
+  Actor* actor = FindActorByName(_scene, "ArticulatedActor/ArticulatedActor");
+  experimental::SpatialTendonParams tendon;
+  tendon.routingElements = {
+      {.type = RoutingElementType::LinearJoint, .index = 0, .coefficient = 0.1_r},
+      {.type = RoutingElementType::Waypoint, .index = 0, .localPosition = {0.2_r, 0.5_r, 0.1_r}},
+      {.type = RoutingElementType::Waypoint, .index = 1, .localPosition = {0.2_r, 0.3_r, 0.1_r}},
+      {.type = RoutingElementType::Waypoint, .index = 2, .localPosition = {0.1_r, 0.3_r, 0.2_r}}};
+  int const tendonIndex = experimental::AddSpatialTendon(actor, tendon, test::ExpectOK{});
+  experimental::AttachDisplacementControlActuator(
+      actor,
+      tendonIndex,
+      {.targetDisplacement = -0.5_r, .stiffness = 200_r, .damping = 20_r},
+      test::ExpectOK{});
+  std::array<LossAndGradientEvalPair, 2> lossTerms = {
+      lastStepTranslationError, lastStepRotationError};
+  RunGradientConsistencyTest(lossTerms, target, 10);
 }
 
 // An articulated body in contact with the ground.

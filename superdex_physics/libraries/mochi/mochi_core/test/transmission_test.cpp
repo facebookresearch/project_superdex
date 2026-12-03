@@ -81,6 +81,21 @@ void VerifyDerivatives(
     // Use absolute tolerance for near-zero values
     EXPECT_NEAR(dForceDDisplacementFD, stiffness, 1e-6_r);
   }
+
+  // Verify that PrevDisplacementGradient is the derivative of Energy w.r.t. prevDisplacement
+  real const prevGradient =
+      actuator->PrevDisplacementGradient(displacement, prevDisplacement, timeStep);
+  real energyPrevPlus{}, energyPrevMinus{};
+  actuator->EnergyGradientHessian(
+      displacement, prevDisplacement + kEpsilon, timeStep, &energyPrevPlus, nullptr, nullptr);
+  actuator->EnergyGradientHessian(
+      displacement, prevDisplacement - kEpsilon, timeStep, &energyPrevMinus, nullptr, nullptr);
+  real const dEnergyDPrevDisplacementFD = (energyPrevPlus - energyPrevMinus) / (2_r * kEpsilon);
+  if (Abs(prevGradient) > 1e-10_r) {
+    EXPECT_NEAR_RTOL(dEnergyDPrevDisplacementFD, prevGradient, kRelativeTolerance);
+  } else {
+    EXPECT_NEAR(dEnergyDPrevDisplacementFD, prevGradient, 1e-6_r);
+  }
 }
 
 } // namespace
@@ -287,6 +302,8 @@ TEST(TransmissionActuator, DisplacementControlActuator_FiniteTimeStepEnergyInclu
   real const expectedEnergy =
       0.5_r * (stiffness * Sqr(dDisplacement) + damping * Sqr(velocity) * timeStep);
   EXPECT_NEAR_RTOL(energy, expectedEnergy, kRelativeTolerance);
+
+  VerifyDerivatives(&actuator, displacement, prevDisplacement, timeStep);
 }
 
 /*************************************************************************************************/
@@ -587,8 +604,10 @@ TEST(Transmission, LinearTransmission_DisplacementJacobianOverwritesAndAccumulat
 
 namespace {
 
-// Helper function to verify that Residual is the gradient of Energy w.r.t. currentPose
-void VerifyResidualIsEnergyGradient(
+// Helper function to verify that Residual is the gradient of Energy w.r.t. the pose of gradTarget:
+// stageStartPose for GradTarget::Previous, currentPose otherwise.
+void VerifyResidualIsEnergyGradientWrt(
+    GradTarget gradTarget,
     Transmission const* transmission,
     Span<real const> currentPose,
     Span<real const> stageStartPose,
@@ -600,7 +619,8 @@ void VerifyResidualIsEnergyGradient(
   int const numDofs = isize(currentPose);
 
   // Compute energy and residual at current pose
-  AssemblyParams assemblyParams{.assemObj = true, .assemRes = true, .assemDRes = false};
+  AssemblyParams assemblyParams{
+      .assemObj = true, .assemRes = true, .assemDRes = false, .gradTarget = gradTarget};
   double energy = 0.0;
   DynamicArray<real> residual(numDofs, 0_r);
   Matrix<real> dresidual = Matrix<real>::Zero(numDofs, numDofs);
@@ -648,7 +668,9 @@ void VerifyResidualIsEnergyGradient(
     }
 
     // Compute directional derivative using finite differences
-    DynamicArray<real> perturbedPose(currentPose.begin(), currentPose.end());
+    bool const previous = gradTarget == GradTarget::Previous;
+    Span<real const> const pose = previous ? stageStartPose : currentPose;
+    DynamicArray<real> perturbedPose(pose.begin(), pose.end());
     for (int i = 0; i < numDofs; ++i) {
       perturbedPose[i] += kEpsilon * direction[i];
     }
@@ -660,8 +682,8 @@ void VerifyResidualIsEnergyGradient(
         currentLinkTransforms,
         stageStartLinkTransforms,
         bodyJacobian,
-        MakeConstSpan(perturbedPose),
-        stageStartPose,
+        previous ? currentPose : MakeConstSpan(perturbedPose),
+        previous ? MakeConstSpan(perturbedPose) : stageStartPose,
         timeStep,
         assemblyParams,
         perturbedEnergy,
@@ -678,6 +700,31 @@ void VerifyResidualIsEnergyGradient(
       // Use absolute tolerance for near-zero values
       EXPECT_NEAR(directionalDerivativeFD, directionalDerivative, 1e-5_r);
     }
+  }
+}
+
+// Helper function to verify that Residual is the gradient of Energy w.r.t. currentPose for
+// GradTarget::Current and w.r.t. stageStartPose for GradTarget::Previous.
+void VerifyResidualIsEnergyGradient(
+    Transmission const* transmission,
+    Span<real const> currentPose,
+    Span<real const> stageStartPose,
+    real timeStep,
+    Span<TransformRT const> currentLinkTransforms = {},
+    Span<TransformRT const> stageStartLinkTransforms = {},
+    ArticulatedJacobian const& bodyJacobian = ArticulatedJacobian({}, {}),
+    int numDirections = 5) {
+  for (GradTarget const gradTarget : {GradTarget::Current, GradTarget::Previous}) {
+    VerifyResidualIsEnergyGradientWrt(
+        gradTarget,
+        transmission,
+        currentPose,
+        stageStartPose,
+        timeStep,
+        currentLinkTransforms,
+        stageStartLinkTransforms,
+        bodyJacobian,
+        numDirections);
   }
 }
 
@@ -931,7 +978,8 @@ TEST(Transmission, LinearTransmission_DResidualDerivative_MultiplePoses) {
   for (real angle : testAngles) {
     DynamicArray<real> currentPose = {angle};
 
-    // Verify that AddResidualContribution is the gradient of Energy
+    // Verify that AddResidualContribution is the gradient of Energy. The rope is slack at the
+    // first three angles and in tension at the last two.
     VerifyResidualIsEnergyGradient(
         &transmission, MakeConstSpan(currentPose), MakeConstSpan(previousPose), timeStep);
 
@@ -1175,6 +1223,57 @@ AssembledTransmission AssembleResDRes(
   return out;
 }
 
+// Verifies that the residual is the gradient of the objective w.r.t. currentPose for
+// GradTarget::Current and w.r.t. stageStartPose for GradTarget::Previous. The link residual is
+// projected with the body Jacobian at that pose. The reference is central finite differences of the
+// objective, which recompute forward kinematics.
+void VerifyTendonResidualIsEnergyGradient(
+    Transmission const& transmission,
+    RevoluteChain const& chain,
+    Span<real const> currentPose,
+    Span<real const> stageStartPose,
+    real timeStep) {
+  int const numDofs = isize(currentPose);
+  for (GradTarget const gradTarget : {GradTarget::Current, GradTarget::Previous}) {
+    bool const previous = gradTarget == GradTarget::Previous;
+    Span<real const> const pose = previous ? stageStartPose : currentPose;
+    ArticulatedJacobian const jacobian = ComputeBodyJacobian(chain, pose);
+    AssembledTransmission const assembled = AssembleResDRes(
+        transmission,
+        chain,
+        currentPose,
+        stageStartPose,
+        timeStep,
+        AssemblyParams{.assemObj = true, .assemRes = true, .gradTarget = gradTarget},
+        jacobian);
+    ColumnVector<real> gradient = ColumnVector<real>::Zero(numDofs);
+    jacobian.AddTransposeProduct(AsConstView(assembled.linkResidual), gradient);
+    ColumnVector<real> finiteDifference(numDofs);
+    for (int i = 0; i < numDofs; ++i) {
+      gradient[i] += assembled.residual[i];
+      auto objectiveAt = [&](real delta) {
+        DynamicArray<real> perturbed(pose.begin(), pose.end());
+        perturbed[i] += delta;
+        return AssembleResDRes(
+                   transmission,
+                   chain,
+                   previous ? currentPose : MakeConstSpan(perturbed),
+                   previous ? MakeConstSpan(perturbed) : stageStartPose,
+                   timeStep,
+                   AssemblyParams{.assemObj = true},
+                   jacobian)
+            .objective;
+      };
+      finiteDifference[i] = static_cast<real>(
+          (objectiveAt(kSpatialFdEpsilon) - objectiveAt(-kSpatialFdEpsilon)) /
+          (2.0 * static_cast<double>(kSpatialFdEpsilon)));
+    }
+    EXPECT_LT(
+        ColumnVector<real>(gradient - finiteDifference).Norm(),
+        kSpatialRelTol * finiteDifference.Norm() + kSpatialAbsTol);
+  }
+}
+
 } // namespace
 
 TEST(SpatialTendon, Displacement_MatchesAnalyticLength) {
@@ -1301,6 +1400,20 @@ TEST(SpatialTendon, Residual_MatchesLengthGradient) {
         assembled.objective,
         expectedObjective,
         static_cast<double>(kSpatialRelTol * Abs(expectedObjective) + kSpatialAbsTol));
+
+    // The force-control tendon and a damped compressive displacement-control tendon match finite
+    // differences of the objective, wrt both grad targets.
+    VerifyTendonResidualIsEnergyGradient(
+        tendon, chain, MakeConstSpan(currentPose), MakeConstSpan(stageStartPose), timeStep);
+    VerifyTendonResidualIsEnergyGradient(
+        MakeTendon(
+            chain,
+            MakeConstSpan(routingElements),
+            std::make_unique<DisplacementControlActuator>(0_r, 200_r, 5_r, true)),
+        chain,
+        MakeConstSpan(currentPose),
+        MakeConstSpan(stageStartPose),
+        timeStep);
   }
 
   // A tendon with no actuator contributes nothing: AddObjResDRes early-returns via the

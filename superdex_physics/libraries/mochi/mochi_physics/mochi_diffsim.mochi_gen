@@ -82,12 +82,16 @@ struct diffsim::BackPropagationSceneStats [no_reflection] {
 // supported before the first step of a rollout, after @ref MakeSceneDifferentiable or
 // @ref ResetBackPropagation. Static actors can be moved at any time.
 // It requires @ref SolverParams::integrationMethod to be
-// @ref IntegrationMethod::BackwardEuler. It adds internal data to support the invocation of the
-// function @ref BackPropagate. It also calls @ref experimental::ApplyImprovedConvergenceSettings,
-// and it logs warnings when overriding non-default scene or actor settings selected by the user.
-// Consider changing those settings to retain the same simulation behavior if the scene is used
-// elsewhere. For more accurate gradients, use @ref ContactParams::frictionWithColliderNormal true
-// (the default); @ref BackPropagate warns otherwise.
+// @ref IntegrationMethod::BackwardEuler. Articulated actors may have transmissions (linear
+// transmissions and spatial tendons, with any actuator). Gradients flow through the transmission
+// forces. The actuator state variables set with
+// @ref experimental::SetTransmissionActuatorStateVariables are not differentiable inputs. This
+// function adds internal data to support the invocation of the function @ref BackPropagate. It
+// also calls @ref experimental::ApplyImprovedConvergenceSettings, and it logs warnings when
+// overriding non-default scene or actor settings selected by the user. Consider changing those
+// settings to retain the same simulation behavior if the scene is used elsewhere. For more
+// accurate gradients, use @ref ContactParams::frictionWithColliderNormal true (the default);
+// @ref BackPropagate warns otherwise.
 //
 // @param[in] scene The scene to make differentiable.
 fn diffsim::MakeSceneDifferentiable(Scene* scene) -> void [mochi_error];

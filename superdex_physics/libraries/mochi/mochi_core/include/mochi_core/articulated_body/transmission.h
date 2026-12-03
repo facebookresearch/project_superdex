@@ -62,6 +62,10 @@ class TransmissionActuator {
       real* outGradient,
       // Derivative of the conjugate force w.r.t. displacement. Pass nullptr if not needed.
       real* outHessian) const = 0;
+
+  // Derivative of the energy w.r.t. prevDisplacement.
+  virtual real PrevDisplacementGradient(real displacement, real prevDisplacement, real timeStep)
+      const = 0;
 };
 
 // Actuator that drives the transmission toward a target generalized coordinate (its internal state
@@ -140,6 +144,20 @@ class DisplacementControlActuator : public TransmissionActuator {
     }
   }
 
+  real PrevDisplacementGradient(real displacement, real previousDisplacement, real timeStep)
+      const override {
+    real const displacementChange = displacement - previousDisplacement;
+    real const dampingOverDt = _damping / timeStep;
+    if (_allowCompressiveForce) {
+      return -dampingOverDt * displacementChange;
+    }
+    // The rope energy is 0.5 * force^2 / (stiffness + dampingOverDt), and the force has derivative
+    // -dampingOverDt w.r.t. the previous displacement.
+    real const force =
+        _stiffness * (displacement - _targetDisplacement) + dampingOverDt * displacementChange;
+    return force <= 0_r ? 0_r : -force * (dampingOverDt / (_stiffness + dampingOverDt));
+  }
+
  private:
   real _targetDisplacement = 0_r; // [generalized coordinate units]
   real _stiffness = 1e9_r; // [generalized force / generalized coordinate units]
@@ -195,6 +213,12 @@ class ForceControlActuator : public TransmissionActuator {
     if (outHessian) {
       *outHessian = 0_r;
     }
+  }
+  real PrevDisplacementGradient(
+      real /* displacement */,
+      real /* prevDisplacement */,
+      real /* timeStep */) const override {
+    return 0_r;
   }
 
  private:
@@ -293,6 +317,12 @@ class McKibbenActuator : public TransmissionActuator {
     if (outHessian) {
       *outHessian = pressureCoefficient * (6_r * L / _threadLengthSquared) + _deflatedStiffness;
     }
+  }
+  real PrevDisplacementGradient(
+      real /* displacement */,
+      real /* prevDisplacement */,
+      real /* timeStep */) const override {
+    return 0_r;
   }
 
  private:
