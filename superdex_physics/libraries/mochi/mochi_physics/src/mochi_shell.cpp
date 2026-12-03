@@ -37,7 +37,7 @@ real GetActorMass(entt::registry const& reg, entt::entity actor) {
   auto const& material = reg.get<CShellMaterialParams>(actor);
   auto const& mesh = reg.get<CTriangularMesh>(actor);
   real const area = mesh.mesh->GetTotalMeasure();
-  return material.density * area;
+  return material.arealDensity * area;
 }
 } // namespace mochi::shell
 
@@ -82,7 +82,7 @@ experimental::ShellMaterialParams mochi::experimental::ShellMaterialParamsFrom3d
       .membraneMu = membraneMu,
       .bendingAlpha = bendingFactor * poissonsRatio3d,
       .bendingBeta = bendingFactor * (1_r - poissonsRatio3d),
-      .density = thickness * density3d};
+      .arealDensity = thickness * density3d};
 }
 
 void mochi::shell::ValidateShellMaterialParams(
@@ -91,7 +91,7 @@ void mochi::shell::ValidateShellMaterialParams(
   MOCHI_ERROR_IF_NOT(
       IsFinite(params.membraneLambda) && IsFinite(params.membraneMu) &&
           IsFinite(params.bendingAlpha) && IsFinite(params.bendingBeta) &&
-          IsFinite(params.density) && IsFinite(params.massDampingCoefficient) &&
+          IsFinite(params.arealDensity) && IsFinite(params.massDampingCoefficient) &&
           IsFinite(params.stiffnessDampingCoefficient) &&
           IsFinite(params.membraneCollapseBarrierScale) &&
           IsFinite(params.membraneStrainStiffeningScale),
@@ -115,7 +115,9 @@ void mochi::shell::ValidateShellMaterialParams(
       error,
       "Invalid shell material params: bendingAlpha must be greater than -bendingBeta / 2.");
   MOCHI_ERROR_IF_NOT(
-      params.density > 0_r, error, "Invalid shell material params: density must be positive.");
+      params.arealDensity > 0_r,
+      error,
+      "Invalid shell material params: arealDensity must be positive.");
   MOCHI_ERROR_IF_NOT(
       params.massDampingCoefficient >= 0_r,
       error,
@@ -265,7 +267,7 @@ void mochi::shell::AssembleBody(
         2_r * materialParams.membraneCollapseBarrierScale * materialParams.membraneMu,
         materialParams.membraneStrainStiffeningScale * materialParams.membraneMu,
         gravity,
-        materialParams.density,
+        materialParams.arealDensity,
         predTarget.GetConstSpan(),
         stageStartDispl.value.GetConstSpan(),
         intState.dtStage,

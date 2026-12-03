@@ -106,10 +106,10 @@ class ActorConvergenceWeightsTest : public test::MochiSceneTestBase {
     return _scene->CreateSoftActor(p, test::ExpectOK{});
   }
 
-  Actor* CreateShellActor_(Real3 scale = {1_r, 1_r, 1_r}, real density = 1_r) {
+  Actor* CreateShellActor_(Real3 scale = {1_r, 1_r, 1_r}, real arealDensity = 1_r) {
     ShellActorParams p;
     p.shape = CreateTriShape(scale);
-    p.material.density = density;
+    p.material.arealDensity = arealDensity;
     return CreateShellActor(_scene, p, test::ExpectOK{});
   }
 
@@ -263,16 +263,16 @@ TEST_F(ActorConvergenceWeightsTest, Soft) {
   }
 }
 
-// Shell actors under uniform load: |r|_W = 1, invariant w.r.t. gravity direction, density, and
-// scale.
+// Shell actors under uniform load: |r|_W = 1, invariant w.r.t. gravity direction, areal density,
+// and scale.
 TEST_F(ActorConvergenceWeightsTest, Shell) {
   for (auto const& g : kGravityDirections) {
-    for (real const density : kDensities) {
+    for (real const arealDensity : kDensities) {
       for (real const scale : kScales) {
         TestWeightedNormBound(
             [&]() -> Actor* {
               _scene->SetGravity(g);
-              return CreateShellActor_(Real3{scale, scale, scale}, density);
+              return CreateShellActor_(Real3{scale, scale, scale}, arealDensity);
             },
             1_r + kEps,
             1_r - kEps);

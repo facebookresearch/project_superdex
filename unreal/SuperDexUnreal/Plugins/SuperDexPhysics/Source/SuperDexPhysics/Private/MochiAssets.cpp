@@ -199,7 +199,7 @@ void UMochiShellMaterialParams::SetElasticAndDensityParameters(
   MembraneMu = Mochi.membraneMu;
   BendingAlpha = Mochi.bendingAlpha;
   BendingBeta = Mochi.bendingBeta;
-  Density = Mochi.density;
+  ArealDensity = Mochi.arealDensity;
 }
 
 mochi::experimental::ShellMaterialParams UMochiShellMaterialParams::ToMochi() const {
@@ -208,7 +208,7 @@ mochi::experimental::ShellMaterialParams UMochiShellMaterialParams::ToMochi() co
   Result.membraneMu = mochi::real(MembraneMu);
   Result.bendingAlpha = mochi::real(BendingAlpha);
   Result.bendingBeta = mochi::real(BendingBeta);
-  Result.density = mochi::real(Density);
+  Result.arealDensity = mochi::real(ArealDensity);
   Result.massDampingCoefficient = mochi::real(MassDampingCoefficient);
   Result.stiffnessDampingCoefficient = mochi::real(StiffnessDampingCoefficient);
   Result.membraneCollapseBarrierScale = mochi::real(MembraneCollapseBarrierScale);

@@ -1508,7 +1508,7 @@ TEST_F(ActorQueryTest, VisualNodePositionsAndNormals) {
 
   ShellActorParams shellParams;
   shellParams.shape = shape;
-  shellParams.material.density = 1_r;
+  shellParams.material.arealDensity = 1_r;
   shellParams.layer = kDefaultLayer;
 
   RigidActorParams staticParams;
@@ -1582,7 +1582,7 @@ static Actor* CreateSkinnedShell(Scene* scene, Real3 const& position) {
 
   ShellActorParams params;
   params.shape = scene->GetContext()->CreateModelShape(modelData, ErrorAssert{});
-  params.material.density = 1_r;
+  params.material.arealDensity = 1_r;
   params.layer = kDefaultLayer;
   params.worldFromLocal.SetTranslation(position);
   return CreateShellActor(scene, params, ErrorAssert{});
@@ -1719,7 +1719,7 @@ TEST_F(ActorQueryTest, ShellContactSkinNodePositionsAndNormals) {
 
   ShellActorParams params;
   params.shape = shape;
-  params.material.density = 1_r;
+  params.material.arealDensity = 1_r;
   params.layer = kDefaultLayer;
   auto* actor = CreateShellActor(_scene, params, test::ExpectOK{});
   MOCHI_DEFER(_scene->DestroyActor(actor));
@@ -1779,7 +1779,7 @@ TEST_F(ActorQueryTest, ContactSkinQueriesRequireContactSkin) {
   ShellActorParams shellParams;
   shellParams.shape = _mochiContext->CreateTriMeshShape(
       MakeConstSpan(simCoords), MakeConstSpan(simConn), test::ExpectOK{});
-  shellParams.material.density = 1_r;
+  shellParams.material.arealDensity = 1_r;
 
   for (Actor const* actor :
        {CreateRigidCube(_scene, 1_r, Real3{}),

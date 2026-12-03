@@ -487,8 +487,8 @@ struct ShellMaterialParams {
   // model and thickness.)
   real bendingAlpha = 0.00002_r; // [Pa*m^3]
   real bendingBeta = 0.00007_r; // [Pa*m^3]
-  // NOTE: This is interpreted as density per unit area, not per unit volume.
-  real density = 1.0_r; // [kg/m^2]
+  // Mass per unit undeformed area.
+  real arealDensity = 1.0_r; // [kg/m^2]
   // Damping coefficient for velocity-proportional forces from the mass term.
   real massDampingCoefficient = 0_r; // [1/s]
   // Stiffness-proportional damping coefficient.

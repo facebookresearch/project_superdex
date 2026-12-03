@@ -156,7 +156,7 @@ class SceneSyncTest : public MochiDebuggerTest {
     experimental::ShellActorParams params;
     params.name = "ShellVisualMesh";
     params.shape = CreateShapeWithVisualMesh();
-    params.material.density = 1_r;
+    params.material.arealDensity = 1_r;
     params.colliderType = ColliderType::None;
     return experimental::CreateShellActor(scene, params, test::ExpectOK{})->GetHandle();
   }

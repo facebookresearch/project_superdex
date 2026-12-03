@@ -76,7 +76,7 @@ template <typename TriElementT>
     real membraneCollapseBarrierStiffness,
     real membraneStrainStiffeningStiffness,
     Real3 gravity,
-    real density,
+    real arealDensity,
     Span<real const> predTarget,
     Span<real const> stageStartDispl,
     real dtStage,
@@ -164,7 +164,7 @@ template <typename TriElementT>
             outEnergy,
             triRes,
             gravity,
-            density);
+            arealDensity);
       }
 
       if (hasInertia) {
@@ -183,7 +183,7 @@ template <typename TriElementT>
             MakeConstSpan(predTargetBatch),
             outEnergy,
             triRes,
-            density,
+            arealDensity,
             dtfi2);
       }
 
@@ -197,7 +197,7 @@ template <typename TriElementT>
             triStageStartDisp,
             outEnergy,
             triRes,
-            density,
+            arealDensity,
             massDampingScale);
       }
     }
@@ -224,7 +224,7 @@ template <typename TriElementT>
     // --- Inertia and mass-damping dresidual on the 3-node triangle sub-stencil ---
     if (hasInertia && outDRes) {
       out |= fem::AddMassToDRes<kBatchSize, ShellStencilElement>(
-          elemIndices, triElements, density * massScale, *outDRes);
+          elemIndices, triElements, arealDensity * massScale, *outDRes);
     }
 
     return out;
@@ -430,7 +430,7 @@ void InitializeOnce(entt::registry& reg);
 //    membraneLambda + membraneMu).
 //  - bendingBeta > 0 and bendingAlpha > -bendingBeta / 2 (analogous bound for bending
 //    coefficients).
-//  - density > 0.
+//  - arealDensity > 0.
 //  - massDampingCoefficient >= 0.
 //  - stiffnessDampingCoefficient >= 0.
 //  - membraneCollapseBarrierScale >= 0.

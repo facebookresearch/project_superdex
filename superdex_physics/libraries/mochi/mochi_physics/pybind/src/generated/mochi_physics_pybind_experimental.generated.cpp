@@ -369,13 +369,13 @@ MOCHI_NO_INLINE void Define_experimental_ExperimentalSoftSkinnedActorParams(Pybi
 
 MOCHI_NO_INLINE void Define_experimental_ShellMaterialParams(PybindRegistry& registry) {
   registry.GetClass<mochi::experimental::ShellMaterialParams>()
-    .def("__init__", [](mochi::experimental::ShellMaterialParams* self, nb::object membrane_lambda, nb::object membrane_mu, nb::object bending_alpha, nb::object bending_beta, nb::object density, nb::object mass_damping_coefficient, nb::object stiffness_damping_coefficient, nb::object membrane_collapse_barrier_scale, nb::object membrane_strain_stiffening_scale) {
+    .def("__init__", [](mochi::experimental::ShellMaterialParams* self, nb::object membrane_lambda, nb::object membrane_mu, nb::object bending_alpha, nb::object bending_beta, nb::object areal_density, nb::object mass_damping_coefficient, nb::object stiffness_damping_coefficient, nb::object membrane_collapse_barrier_scale, nb::object membrane_strain_stiffening_scale) {
       mochi::experimental::ShellMaterialParams result{};
       result.membraneLambda = nb::cast<mochi::real>(membrane_lambda);
       result.membraneMu = nb::cast<mochi::real>(membrane_mu);
       result.bendingAlpha = nb::cast<mochi::real>(bending_alpha);
       result.bendingBeta = nb::cast<mochi::real>(bending_beta);
-      result.density = nb::cast<mochi::real>(density);
+      result.arealDensity = nb::cast<mochi::real>(areal_density);
       result.massDampingCoefficient = nb::cast<mochi::real>(mass_damping_coefficient);
       result.stiffnessDampingCoefficient = nb::cast<mochi::real>(stiffness_damping_coefficient);
       result.membraneCollapseBarrierScale = nb::cast<mochi::real>(membrane_collapse_barrier_scale);
@@ -387,7 +387,7 @@ MOCHI_NO_INLINE void Define_experimental_ShellMaterialParams(PybindRegistry& reg
       , nb::arg("membrane_mu") = mochi::experimental::ShellMaterialParams{}.membraneMu
       , nb::arg("bending_alpha") = mochi::experimental::ShellMaterialParams{}.bendingAlpha
       , nb::arg("bending_beta") = mochi::experimental::ShellMaterialParams{}.bendingBeta
-      , nb::arg("density") = mochi::experimental::ShellMaterialParams{}.density
+      , nb::arg("areal_density") = mochi::experimental::ShellMaterialParams{}.arealDensity
       , nb::arg("mass_damping_coefficient") = mochi::experimental::ShellMaterialParams{}.massDampingCoefficient
       , nb::arg("stiffness_damping_coefficient") = mochi::experimental::ShellMaterialParams{}.stiffnessDampingCoefficient
       , nb::arg("membrane_collapse_barrier_scale") = mochi::experimental::ShellMaterialParams{}.membraneCollapseBarrierScale
@@ -400,7 +400,7 @@ MOCHI_NO_INLINE void Define_experimental_ShellMaterialParams(PybindRegistry& reg
     .def_rw("membrane_mu", &mochi::experimental::ShellMaterialParams::membraneMu)
     .def_rw("bending_alpha", &mochi::experimental::ShellMaterialParams::bendingAlpha)
     .def_rw("bending_beta", &mochi::experimental::ShellMaterialParams::bendingBeta)
-    .def_rw("density", &mochi::experimental::ShellMaterialParams::density)
+    .def_rw("areal_density", &mochi::experimental::ShellMaterialParams::arealDensity)
     .def_rw("mass_damping_coefficient", &mochi::experimental::ShellMaterialParams::massDampingCoefficient)
     .def_rw("stiffness_damping_coefficient", &mochi::experimental::ShellMaterialParams::stiffnessDampingCoefficient)
     .def_rw("membrane_collapse_barrier_scale", &mochi::experimental::ShellMaterialParams::membraneCollapseBarrierScale)

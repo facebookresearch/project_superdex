@@ -436,7 +436,7 @@ struct experimental::ShellMaterialParams {
   real membraneMu [units("Pa*m")] = 400;
   real bendingAlpha [units("Pa*m^3")] = 0.00002;
   real bendingBeta [units("Pa*m^3")] = 0.00007;
-  real density [units("kg/m^2")] = 1.0;
+  real arealDensity [units("kg/m^2")] = 1.0;
   real massDampingCoefficient [units("1/s")] = 0;
   real stiffnessDampingCoefficient [units("s")] = 0;
   real membraneCollapseBarrierScale = 1e-3;

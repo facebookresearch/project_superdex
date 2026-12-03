@@ -163,7 +163,7 @@ static void ShellElementAssemblerBenchmark(
   // Material / physical constants (arbitrary values).
   constexpr int kBatchSize = kDefaultFemBatchSize;
   constexpr real kShellThickness = 0.001_r; // typical shell thickness
-  constexpr real kShellDensity = 1000_r * kShellThickness; // surface density
+  constexpr real kShellArealDensity = 1000_r * kShellThickness;
   constexpr real kDt = 0.1_r; // Arbitrary
 
   // Shell elasticity material (arbitrary values, plane-stress membrane parameters).
@@ -204,7 +204,7 @@ static void ShellElementAssemblerBenchmark(
         hasCollapseBarrier ? 2_r * kCollapseBarrierScale * kMembraneMu : 0_r,
         hasStrainStiffening ? kStrainStiffeningScale * kMembraneMu : 0_r,
         kDefaultGravity,
-        kShellDensity,
+        kShellArealDensity,
         predTarget.GetConstSpan(),
         stageStartDispl.GetConstSpan(),
         kDt,

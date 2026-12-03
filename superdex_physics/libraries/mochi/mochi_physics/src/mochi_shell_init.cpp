@@ -326,7 +326,7 @@ void mochi::InitShellActor(
   lumpedMass.values.resize_noinit(actorMeshDofs);
   fem::ComputeLumpedMass(
       MakeConstSpan(femSurfDisc.femElements),
-      material.density,
+      material.arealDensity,
       /*activeElementIndices*/ {},
       /*perElementExtraWeight*/ {},
       MakeSpan(lumpedMass.values));

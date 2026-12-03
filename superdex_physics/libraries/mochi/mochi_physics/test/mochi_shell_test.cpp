@@ -53,7 +53,7 @@ class MochiShellActorUnitCubeScene : public test::MochiSceneTestBase {
     auto& reg = GetRegistry();
     auto&& [unitCubeCoordinates, unitCubeConnectivity] = test::CreateMinimalTriMeshUnitCube();
     ShellActorParams params;
-    params.material.density = 1_r;
+    params.material.arealDensity = 1_r;
     params.colliderType = ColliderType::Auto;
     // Set reasonable membrane stiffness parameters (roughly corresponding to E=100, nu=0.25).
     params.material.membraneLambda = 40_r;
@@ -352,7 +352,7 @@ ShellMaterialParams MakeValidShellMaterialParams() {
   p.membraneMu = 40_r;
   p.bendingAlpha = 1e-5_r;
   p.bendingBeta = 5e-5_r;
-  p.density = 1_r;
+  p.arealDensity = 1_r;
   return p;
 }
 } // namespace
@@ -372,7 +372,7 @@ TEST(ShellMaterialValidation, ValidateShellMaterialParams) {
   reject([](ShellMaterialParams& p) { p.bendingBeta = 0_r; }); // β > 0
   reject(
       [](ShellMaterialParams& p) { p.bendingAlpha = -p.bendingBeta / 2_r; }); // α > -β/2 (strict)
-  reject([](ShellMaterialParams& p) { p.density = 0_r; }); // ρ > 0
+  reject([](ShellMaterialParams& p) { p.arealDensity = 0_r; }); // ρ > 0
   reject([](ShellMaterialParams& p) {
     p.membraneMu = std::numeric_limits<real>::quiet_NaN();
   }); // finite
@@ -576,7 +576,7 @@ class MochiShellMassDampingScene : public test::MochiSceneTestBase,
   int _numDofs = 0;
   static constexpr int kDofsPerNode = 3;
   static constexpr real kV0 = 1_r;
-  static constexpr real kDensity = 2_r;
+  static constexpr real kArealDensity = 2_r;
 
   Actor* CreateDampedShellActor(real massDampingCoefficient) {
     auto&& [coords, conn] = test::CreateMinimalTriMeshUnitCube();
@@ -585,7 +585,7 @@ class MochiShellMassDampingScene : public test::MochiSceneTestBase,
     params.material.membraneMu = 1e-10_r; // Near-zero but valid (must be > 0).
     params.material.bendingAlpha = 0_r;
     params.material.bendingBeta = 1e-10_r; // Near-zero but valid (must be > 0).
-    params.material.density = kDensity;
+    params.material.arealDensity = kArealDensity;
     params.material.massDampingCoefficient = massDampingCoefficient;
     params.hasGravity = false;
     params.colliderType = ColliderType::None;
@@ -622,9 +622,9 @@ TEST_P(MochiShellMassDampingScene, VelocityDecay) {
   real constexpr kMassRtol = 1e-5_r;
   InitWithDamping(alpha);
 
-  // The lumped mass adds up to the density times the cube's area (6), per DoF component.
+  // The lumped mass adds up to the areal density times the cube's area (6), per DoF component.
   auto const& lumpedMass = GetRegistry().get<CLumpedMassMatrix const>(GetEntity(_actor)).values;
-  EXPECT_NEAR_RTOL(3_r * kDensity * 6_r, HSum(MakeConstSpan(lumpedMass)), kMassRtol);
+  EXPECT_NEAR_RTOL(3_r * kArealDensity * 6_r, HSum(MakeConstSpan(lumpedMass)), kMassRtol);
   TransformRT const worldFromLocalInitial = _actor->GetRootTransform();
 
   // Step and track displacement to compute velocity via finite differences.
@@ -666,7 +666,7 @@ class MochiShellStiffnessDampingScene : public test::MochiSceneTestBase {
     params.material.membraneMu = 40_r;
     params.material.bendingAlpha = 1e-5_r;
     params.material.bendingBeta = 5e-5_r;
-    params.material.density = 1_r;
+    params.material.arealDensity = 1_r;
     params.material.stiffnessDampingCoefficient = stiffnessDampingCoefficient;
     params.hasGravity = false;
     params.colliderType = ColliderType::None;
@@ -711,7 +711,7 @@ TEST_F(MochiShellStiffnessDampingScene, StiffnessProportionalDecayRatio) {
     ShellActorParams params;
     params.material.membraneLambda = 1e4_r;
     params.material.membraneMu = 1e4_r;
-    params.material.density = 1_r;
+    params.material.arealDensity = 1_r;
     params.material.stiffnessDampingCoefficient = stiffnessDampingCoeff;
     params.hasGravity = false;
     params.colliderType = ColliderType::None;
@@ -794,7 +794,7 @@ TEST_F(MochiShellStiffnessDampingScene, BendingStiffnessProportionalDecayRatio) 
     params.material.membraneMu = 40_r;
     params.material.bendingAlpha = 1e4_r;
     params.material.bendingBeta = 1e4_r;
-    params.material.density = 1_r;
+    params.material.arealDensity = 1_r;
     params.material.stiffnessDampingCoefficient = stiffnessDampingCoeff;
     params.hasGravity = false;
     params.colliderType = ColliderType::None;
@@ -1168,7 +1168,7 @@ class MochiShellContactSkinTest : public test::MochiSceneTestBase {
       ColliderType colliderType = ColliderType::None) {
     ShellActorParams params;
     params.shape = shape;
-    params.material.density = 1_r;
+    params.material.arealDensity = 1_r;
     params.colliderType = colliderType;
     params.useContactSkin = useContactSkin;
     params.contactElementType = contactElementType;
@@ -1388,7 +1388,7 @@ TEST_F(MochiShellContactSkinTest, ContactForceIsDistributedThroughSkinWeights) {
     SCOPED_TRACE(orientationName);
     ShellActorParams shellParams;
     shellParams.shape = CreateShape();
-    shellParams.material.density = 1_r;
+    shellParams.material.arealDensity = 1_r;
     shellParams.useContactSkin = true;
     shellParams.contactElementType = ActorBoundaryElementType::P1Q1;
     shellParams.worldFromLocal = TransformRT{rotation, Real3{0_r, 0_r, -0.01_r}};
@@ -1478,7 +1478,7 @@ TEST_F(MochiShellContactSkinTest, ContactForceIsDistributedThroughSkinWeights) {
 TEST_F(MochiShellContactSkinTest, DirectContactQueriesUsePhysicsMeshIndices) {
   ShellActorParams shellParams;
   shellParams.shape = CreateShape();
-  shellParams.material.density = 1_r;
+  shellParams.material.arealDensity = 1_r;
   shellParams.contactElementType = ActorBoundaryElementType::P1Q1;
   shellParams.worldFromLocal.SetTranslation(Real3{0_r, 0_r, -0.01_r});
   shellParams.contact.penaltyCoefficient = 1e6_r;
@@ -1664,7 +1664,7 @@ TEST_F(MochiShellContactSkinTest, ShellWithoutContactSkinKeepsDefaultRepresentat
 TEST_F(MochiShellContactSkinTest, RecenteringKeepsContactQueriesConsistent) {
   ShellActorParams shellParams;
   shellParams.shape = CreateShape(/*includeContactSkin=*/false);
-  shellParams.material.density = 1_r;
+  shellParams.material.arealDensity = 1_r;
   shellParams.contactElementType = ActorBoundaryElementType::P1Q1;
   shellParams.worldFromLocal.SetTranslation(Real3{0_r, 0_r, -0.01_r});
   shellParams.contact.penaltyCoefficient = 1e6_r;
@@ -1751,7 +1751,7 @@ class MochiShellRecenteringTest : public test::MochiSceneTestBase,
     ShellActorParams params;
     params.worldFromLocal =
         TransformRT{Quaternion::FromAxisAngle(Real3{0_r, 0_r, 1_r}, 0.3_r), Real3{1_r, -2_r, 3_r}};
-    params.material.density = 1_r;
+    params.material.arealDensity = 1_r;
     params.material.membraneLambda = 40_r;
     params.material.membraneMu = 40_r;
     params.colliderType = ColliderType::None;

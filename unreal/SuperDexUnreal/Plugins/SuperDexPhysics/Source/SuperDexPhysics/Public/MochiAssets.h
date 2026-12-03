@@ -245,13 +245,13 @@ class SUPERDEXPHYSICS_API UMochiShellMaterialParams : public UObject {
       Category = "SuperDex Physics|Shell Material")
   float BendingBeta;
 
-  /** Area density (mass per unit area). */
+  /** Mass per unit undeformed area [kg/m^2]. */
   UPROPERTY(
       EditAnywhere,
       BlueprintReadWrite,
       meta = (ForceUnits = "kg/m^2"),
       Category = "SuperDex Physics|Shell Material")
-  float Density;
+  float ArealDensity;
 
   /** Mass damping coefficient. */
   UPROPERTY(
@@ -300,7 +300,7 @@ class SUPERDEXPHYSICS_API UMochiShellMaterialParams : public UObject {
 
 #if WITH_EDITOR
   /**
-   * Derive shell membrane, bending and area-density parameters from the configured 3D material and
+   * Derive shell membrane, bending and areal-density parameters from the configured 3D material and
    * thickness.
    */
   UFUNCTION(

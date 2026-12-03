@@ -172,7 +172,7 @@ static PhysicsValidationTestCase CreateShellActorTestCase() {
             // Create a flat shell patch (1x1 square) that can rest on the ground
             auto constexpr kSize = 0.2_r;
             auto constexpr kArea = kSize * kSize;
-            auto constexpr kDensity = 500_r;
+            auto constexpr kArealDensity = 500_r;
 
             DynamicArray<Real3> coords = {
                 Real3{0_r, 0_r, 0_r},
@@ -189,13 +189,13 @@ static PhysicsValidationTestCase CreateShellActorTestCase() {
                 Flatten(MakeSpan(coords)), Flatten(MakeSpan(conn)), test::ExpectOK{});
             ShellActorParams params;
             params.shape = shape;
-            params.material.density = kDensity;
+            params.material.arealDensity = kArealDensity;
             params.worldFromLocal.SetTranslation(startPos);
 
             return std::make_pair(
                 CreateShellActor(scene, params, test::ExpectOK{}),
                 PhysicsTestConfig{
-                    .expectedMass = kDensity * kArea,
+                    .expectedMass = kArealDensity * kArea,
                     .expectedDensity = 0_r,
                     .supportsGetSetDensity = false,
                     .newDensity = 0_r,
@@ -536,13 +536,13 @@ TEST_F(ActorMassTest, SoftActor_Api) {
 
 TEST_F(ActorMassTest, ShellActor_Api) {
   auto constexpr kExpectedArea = 6_r;
-  auto constexpr kDensity = 500_r;
-  auto constexpr kMass = kDensity * kExpectedArea;
+  auto constexpr kArealDensity = 500_r;
+  auto constexpr kMass = kArealDensity * kExpectedArea;
 
   auto [triCoordinates, triConnectivity] = test::CreateMinimalTriMeshUnitCube();
   auto triMeshShape = _mochiContext->CreateTriMeshShape(
       Flatten(MakeSpan(triCoordinates)), Flatten(MakeSpan(triConnectivity)), test::ExpectOK{});
-  ShellActorParams params{.shape = triMeshShape, .material = {.density = kDensity}};
+  ShellActorParams params{.shape = triMeshShape, .material = {.arealDensity = kArealDensity}};
   auto* actor = CreateShellActor(_scene, params, test::ExpectOK{});
   MOCHI_DEFER(_scene->DestroyActor(actor));
 
