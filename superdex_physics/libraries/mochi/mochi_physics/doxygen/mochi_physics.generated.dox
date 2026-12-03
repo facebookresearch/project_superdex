@@ -1881,9 +1881,7 @@
 
 /// @var mochi::ActorType::Shell
 ///
-/// @brief [Experimental] Thin-shell actor for modeling cloth, membranes, and other thin-walled objects.
-///
-/// @warning This is an experimental feature. It may be changed or removed in the future. Use at your own risk.
+/// @brief Thin-shell actor for modeling cloth, membranes, and other thin-walled objects.
 ///
 
 /// @var mochi::ActorType::Rod
@@ -2229,14 +2227,14 @@
 ///
 /// @brief Positions of contact skin mesh nodes. Available via @ref mochi::Actor::GetContactSkinMeshNodePositionsLocal "Actor::GetContactSkinMeshNodePositionsLocal".
 ///
-/// @note Only supported for deformable actors whose shapes have contact skins, regardless of @ref mochi::SoftActorParams::useContactSkin "SoftActorParams::useContactSkin" / @ref mochi::RodActorParams::useContactSkin "RodActorParams::useContactSkin" / `experimental::ShellActorParams::useContactSkin`.
+/// @note Only supported for deformable actors whose shapes have contact skins, even if the actor does not use it for contact.
 ///
 
 /// @var mochi::QueryType::ContactSkinNodeNormals
 ///
 /// @brief Normals of contact skin mesh nodes. Available via @ref mochi::Actor::GetContactSkinMeshNodeNormalsLocal "Actor::GetContactSkinMeshNodeNormalsLocal".
 ///
-/// @note Only supported for deformable actors whose shapes have contact skins, regardless of @ref mochi::SoftActorParams::useContactSkin "SoftActorParams::useContactSkin" / @ref mochi::RodActorParams::useContactSkin "RodActorParams::useContactSkin" / `experimental::ShellActorParams::useContactSkin`.
+/// @note Only supported for deformable actors whose shapes have contact skins, even if the actor does not use it for contact.
 ///
 
 /// @var mochi::QueryType::ContactPoints
@@ -2926,7 +2924,7 @@
 ///
 /// @brief Geometric and logical properties of a point-cloud collider.
 ///
-/// @see @ref mochi::RodActorParams::pointCloudCollider "RodActorParams::pointCloudCollider", `experimental::ShellActorParams::pointCloudCollider`
+/// @see @ref mochi::RodActorParams::pointCloudCollider "RodActorParams::pointCloudCollider", @ref mochi::ShellActorParams::pointCloudCollider "ShellActorParams::pointCloudCollider"
 ///
 
 /// @var mochi::PointCloudColliderParams::radius
@@ -3053,6 +3051,146 @@
 /// @brief Triangle element type for contact-skin quadrature.
 ///
 /// @note @ref mochi::RodActorParams::contactElementType "RodActorParams::contactElementType" controls centerline sampling instead.
+///
+
+/// @struct mochi::ShellMaterialParams
+///
+/// @brief Material properties of a shell actor.
+///
+/// @details The membrane and bending responses are modeled independently, as is common in cloth modeling for graphics, rather than derived jointly from a 3D constitutive model and a thickness. All stiffnesses are integrated through the thickness.
+///
+/// @see @ref mochi::ShellActorParams "ShellActorParams", `experimental::ShellMaterialParamsFrom3dIsotropic`
+///
+
+/// @var mochi::ShellMaterialParams::membraneLambda
+///
+/// @brief Membrane (in-plane) first Lamé parameter [Pa*m]. Must satisfy `membraneLambda > -membraneMu`.
+///
+/// @note The plane-stress reduction of any valid isotropic 3D material gives `membraneLambda / membraneMu < 2`, approaching 2 in the incompressible limit. Larger ratios are still well-posed, but do not correspond to any valid isotropic 3D material, so shell actor creation logs a warning for them.
+///
+
+/// @var mochi::ShellMaterialParams::membraneMu
+///
+/// @brief Membrane (in-plane) second Lamé parameter (shear modulus) [Pa*m]. Must be positive.
+///
+
+/// @var mochi::ShellMaterialParams::bendingAlpha
+///
+/// @brief Isotropic bending stiffness first parameter [Pa*m^3]. Must satisfy `bendingAlpha > -bendingBeta / 2`.
+///
+/// @note For a plate of homogeneous isotropic material, this is `D·ν`, where `D = E·h³/(12·(1 - ν²))` is the flexural rigidity for Young's modulus `E`, Poisson's ratio `ν`, and thickness `h`.
+///
+
+/// @var mochi::ShellMaterialParams::bendingBeta
+///
+/// @brief Isotropic bending stiffness second parameter [Pa*m^3]. Must be positive.
+///
+/// @note For a plate of homogeneous isotropic material, this is `D·(1 - ν)`, with `D` and `ν` as in @ref mochi::ShellMaterialParams::bendingAlpha "bendingAlpha".
+///
+
+/// @var mochi::ShellMaterialParams::arealDensity
+///
+/// @brief Mass per unit undeformed area [kg/m^2]. Must be positive.
+///
+/// @note For a shell made of homogeneous material, this is the 3D mass density (per unit volume) times the thickness.
+///
+
+/// @var mochi::ShellMaterialParams::massDampingCoefficient
+///
+/// @brief Mass-proportional damping coefficient [1/s]. Must be non-negative.
+///
+
+/// @var mochi::ShellMaterialParams::stiffnessDampingCoefficient
+///
+/// @brief Stiffness-proportional damping coefficient [s]. Must be non-negative.
+///
+
+/// @var mochi::ShellMaterialParams::membraneCollapseBarrierScale
+///
+/// @brief Dimensionless scale of an optional barrier against membrane collapse. Must be non-negative.
+///
+/// @details The barrier energy per unit undeformed area is `2·η·μ·max(tr(C⁻¹) - 2, 0)³`, where `η` is @ref mochi::ShellMaterialParams::membraneCollapseBarrierScale "membraneCollapseBarrierScale", `μ` is @ref mochi::ShellMaterialParams::membraneMu "membraneMu", and `C` is the in-plane right Cauchy-Green tensor. It vanishes unless some in-plane direction is compressed, adds no stiffness at rest, and resists membrane collapse under large compression. Increase it if elements still collapse under in-plane compression; `membraneLambda / membraneMu > 2` may need more. Zero disables it, leaving the plain St. Venant-Kirchhoff membrane response.
+///
+
+/// @var mochi::ShellMaterialParams::membraneStrainStiffeningScale
+///
+/// @brief Dimensionless scale of an optional strain-stiffening energy. Must be non-negative.
+///
+/// @details The energy per unit undeformed area is `η·μ·Σᵢ max(eᵢ, 0)³`, where `η` is @ref mochi::ShellMaterialParams::membraneStrainStiffeningScale "membraneStrainStiffeningScale", `μ` is @ref mochi::ShellMaterialParams::membraneMu "membraneMu", and `eᵢ` are the in-plane principal Green-Lagrange strains. It vanishes unless some in-plane direction is stretched, adds no stiffness at rest, and stiffens the membrane progressively under tension. Zero disables it.
+///
+
+/// @struct mochi::ShellActorParams
+///
+/// @brief Parameters to create a shell actor.
+///
+/// @details A shell actor is a 2D deformable body whose geometry is a triangle mesh, for modeling cloth, membranes, and other thin-walled objects.
+///
+/// @see @ref mochi::Scene::CreateShellActor "Scene::CreateShellActor"
+///
+
+/// @var mochi::ShellActorParams::name
+///
+/// @brief Actor name.
+///
+
+/// @var mochi::ShellActorParams::layer
+///
+/// @brief Contact layer name.
+///
+
+/// @var mochi::ShellActorParams::worldFromLocal
+///
+/// @brief World-from-local transform applied to the shape.
+///
+
+/// @var mochi::ShellActorParams::shape
+///
+/// @brief Shape handle defining the shell geometry.
+///
+/// @note Actor creation fails if the shape is not a triangular mesh shape or has a node that no element references.
+/// @note A shell actor uses a visual mesh only when the shape has embedding data. Without it, the visual mesh is ignored with a warning.
+/// @note Setting @ref mochi::ShellActorParams::useContactSkin "useContactSkin" to true requires @ref mochi::ModelData::contactSkinMesh "ModelData::contactSkinMesh".
+///
+
+/// @var mochi::ShellActorParams::material
+///
+/// @brief Shell material properties.
+///
+
+/// @var mochi::ShellActorParams::colliderType
+///
+/// @brief Collider type used to represent the shell for contact.
+///
+/// @note Only @ref mochi::ColliderType::None "ColliderType::None", @ref mochi::ColliderType::PointCloud "ColliderType::PointCloud", and @ref mochi::ColliderType::Auto "ColliderType::Auto" (equivalent to @ref mochi::ColliderType::PointCloud "ColliderType::PointCloud") are supported.
+///
+
+/// @var mochi::ShellActorParams::contact
+///
+/// @brief Contact mechanics properties.
+///
+
+/// @var mochi::ShellActorParams::pointCloudCollider
+///
+/// @brief Geometric and logical properties of the point-cloud collider.
+///
+
+/// @var mochi::ShellActorParams::hasGravity
+///
+/// @brief Enables gravity.
+///
+
+/// @var mochi::ShellActorParams::contactElementType
+///
+/// @brief Element type controlling the number of contact samples per triangle on the selected contact mesh.
+///
+
+/// @var mochi::ShellActorParams::useContactSkin
+///
+/// @brief Use the shape's authored contact skin for colliding contact samples.
+///
+/// @details Actor creation fails unless the shape has a contact skin. This changes the shell's colliding contact samples. The point-cloud collider, when enabled, remains discretized on the physics mesh.
+///
+/// @note The contact skin is exposed through @ref mochi::Actor::GetContactSkinMesh "Actor::GetContactSkinMesh" and @ref mochi::QueryType::ContactSkinNodePositions "QueryType::ContactSkinNodePositions" / @ref mochi::QueryType::ContactSkinNodeNormals "QueryType::ContactSkinNodeNormals" independently of this flag.
 ///
 
 /// @struct mochi::ArticulatedJointParams
@@ -7647,6 +7785,17 @@
 /// @return Pointer to the created @ref mochi::Actor "Actor", or nullptr on error.
 ///
 /// @see @ref mochi::RodActorParams "RodActorParams", @ref mochi::Scene::DestroyActor "DestroyActor"
+///
+
+/// @fn Actor* mochi::Scene::CreateShellActor(ShellActorParams const& params, Error& error)
+///
+/// @brief Create a shell actor.
+///
+/// @param[in] params Parameters defining the shell actor.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return Pointer to the created @ref mochi::Actor "Actor", or nullptr on error.
+///
+/// @see @ref mochi::ShellActorParams "ShellActorParams", @ref mochi::Scene::DestroyActor "DestroyActor"
 ///
 
 /// @fn void mochi::Scene::DestroyActor(Actor* actor)

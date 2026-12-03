@@ -26,7 +26,7 @@
 
 #include <mochi_core/materials/batched_materials.h>
 #include <mochi_core/utils/no_copy.h>
-#include <mochi_physics/mochi_physics_experimental.h>
+#include <mochi_physics/mochi_physics.h>
 
 #include <type_traits>
 #include <variant>
@@ -73,8 +73,8 @@ struct CSoftMaterialParams {
   bool stiffnessDampingIncludeGeometricTerm = false;
 };
 
-struct CShellMaterialParams : experimental::ShellMaterialParams, NoCopy {
-  using experimental::ShellMaterialParams::operator=;
+struct CShellMaterialParams : ShellMaterialParams, NoCopy {
+  using ShellMaterialParams::operator=;
 };
 
 namespace material {

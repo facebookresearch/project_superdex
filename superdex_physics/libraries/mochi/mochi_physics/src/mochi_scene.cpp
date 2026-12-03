@@ -2147,22 +2147,6 @@ Actor* mochi::experimental::CreateSoftSkinnedActor(
   return newActor;
 }
 
-// Experimental API
-Actor* experimental::CreateShellActor(Scene* scene, ShellActorParams const& params, Error& error) {
-  MOCHI_PROFILE_SCOPE();
-  MOCHI_ERROR_IF(!scene, error, "Invalid scene");
-  MOCHI_ERROR_RETURN(error, {});
-  auto* context = assert_cast<ContextImpl*>(scene->GetContext());
-
-  // A tri mesh is required
-  auto shapePtr = std::dynamic_pointer_cast<TriangularMeshShape const>(
-      context->GetShapeSharedPtr(params.shape));
-  MOCHI_ERROR_IF_NOT(shapePtr, error, "Cannot create actor. Requires a TriangularMeshShape.");
-  MOCHI_ERROR_RETURN(error, {});
-
-  return assert_cast<SceneImpl*>(scene)->CreateShellActorImpl(params, shapePtr, error);
-}
-
 Actor* SceneImpl::CreateSoftSkinnedActor(SoftSkinnedActorParams const& params, Error& error) {
   // Share code with the experimental API
   return experimental::CreateSoftSkinnedActor(this, params, {}, error);
@@ -2179,6 +2163,19 @@ Actor* SceneImpl::CreateRodActor(RodActorParams const& params, Error& error) {
   MOCHI_ERROR_RETURN(error, {});
 
   return CreateRodActorImpl(params, shapePtr, error);
+}
+
+Actor* SceneImpl::CreateShellActor(ShellActorParams const& params, Error& error) {
+  MOCHI_PROFILE_SCOPE();
+  MOCHI_ERROR_RETURN(error, {});
+
+  // A tri mesh is required
+  auto shapePtr = std::dynamic_pointer_cast<TriangularMeshShape const>(
+      assert_cast<ContextImpl*>(GetContext())->GetShapeSharedPtr(params.shape));
+  MOCHI_ERROR_IF_NOT(shapePtr, error, "Cannot create actor. Requires a TriangularMeshShape.");
+  MOCHI_ERROR_RETURN(error, {});
+
+  return CreateShellActorImpl(params, shapePtr, error);
 }
 
 static std::vector<bool> IdentifyStaticLinks(ArticulatedBodyShape const* shape) {

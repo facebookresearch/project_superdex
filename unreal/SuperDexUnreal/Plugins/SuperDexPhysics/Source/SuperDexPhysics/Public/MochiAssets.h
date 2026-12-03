@@ -289,14 +289,14 @@ class SUPERDEXPHYSICS_API UMochiShellMaterialParams : public UObject {
    *
    * @return Native parameter values converted from this object.
    */
-  mochi::experimental::ShellMaterialParams ToMochi() const;
+  mochi::ShellMaterialParams ToMochi() const;
 
   /**
    * Convert from native Mochi type.
    *
    * @param Mochi Native values supplied to the conversion.
    */
-  void FromMochi(const mochi::experimental::ShellMaterialParams& Mochi);
+  void FromMochi(const mochi::ShellMaterialParams& Mochi);
 
 #if WITH_EDITOR
   /**
@@ -312,9 +312,9 @@ class SUPERDEXPHYSICS_API UMochiShellMaterialParams : public UObject {
 
  private:
 #if WITH_EDITOR
-  bool TryDeriveFrom3DMaterial(mochi::experimental::ShellMaterialParams& Result) const;
+  bool TryDeriveFrom3DMaterial(mochi::ShellMaterialParams& Result) const;
 #endif
-  void SetElasticAndDensityParameters(const mochi::experimental::ShellMaterialParams& Mochi);
+  void SetElasticAndDensityParameters(const mochi::ShellMaterialParams& Mochi);
 };
 
 //------------------------------------------------------------------------------

@@ -193,7 +193,7 @@ static PhysicsValidationTestCase CreateShellActorTestCase() {
             params.worldFromLocal.SetTranslation(startPos);
 
             return std::make_pair(
-                CreateShellActor(scene, params, test::ExpectOK{}),
+                scene->CreateShellActor(params, test::ExpectOK{}),
                 PhysicsTestConfig{
                     .expectedMass = kArealDensity * kArea,
                     .expectedDensity = 0_r,
@@ -543,7 +543,7 @@ TEST_F(ActorMassTest, ShellActor_Api) {
   auto triMeshShape = _mochiContext->CreateTriMeshShape(
       Flatten(MakeSpan(triCoordinates)), Flatten(MakeSpan(triConnectivity)), test::ExpectOK{});
   ShellActorParams params{.shape = triMeshShape, .material = {.arealDensity = kArealDensity}};
-  auto* actor = CreateShellActor(_scene, params, test::ExpectOK{});
+  auto* actor = _scene->CreateShellActor(params, test::ExpectOK{});
   MOCHI_DEFER(_scene->DestroyActor(actor));
 
   EXPECT_NEAR_RTOL(kMass, actor->GetMass(test::ExpectOK{}), kApiRelTol);

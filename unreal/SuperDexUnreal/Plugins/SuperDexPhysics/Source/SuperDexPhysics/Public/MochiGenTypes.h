@@ -45,12 +45,7 @@ enum class EMochiActorType : uint8 {
   Soft = 2,
   /** Articulated actor composed of rigid links connected by joints. */
   Articulated = 3,
-  /**
-   * [Experimental] Thin-shell actor for modeling cloth, membranes, and other thin-walled objects.
-   *
-   * @warning This is an experimental feature. It may be changed or removed in the future. Use at
-   *   your own risk.
-   */
+  /** Thin-shell actor for modeling cloth, membranes, and other thin-walled objects. */
   Shell = 4,
   /** Rod actor for thin elastic rods. */
   Rod = 5,
@@ -1093,17 +1088,15 @@ enum class EMochiQueryType : uint8 {
    * Positions of contact skin mesh nodes. Available via
    *   Actor::GetContactSkinMeshNodePositionsLocal.
    *
-   * @note Only supported for deformable actors whose shapes have contact skins, regardless of
-   *   SoftActorParams::useContactSkin / RodActorParams::useContactSkin /
-   *   experimental::ShellActorParams::useContactSkin.
+   * @note Only supported for deformable actors whose shapes have contact skins, even if the actor
+   *   does not use it for contact.
    */
   ContactSkinNodePositions = 6,
   /**
    * Normals of contact skin mesh nodes. Available via Actor::GetContactSkinMeshNodeNormalsLocal.
    *
-   * @note Only supported for deformable actors whose shapes have contact skins, regardless of
-   *   SoftActorParams::useContactSkin / RodActorParams::useContactSkin /
-   *   experimental::ShellActorParams::useContactSkin.
+   * @note Only supported for deformable actors whose shapes have contact skins, even if the actor
+   *   does not use it for contact.
    */
   ContactSkinNodeNormals = 7,
   /**

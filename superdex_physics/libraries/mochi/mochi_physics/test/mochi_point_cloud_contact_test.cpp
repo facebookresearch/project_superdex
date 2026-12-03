@@ -593,7 +593,7 @@ class MochiShellActorContactScene : public test::MochiSceneTestBase,
     bottomParams.contact.penaltyCoefficient = kContactPenalty;
     bottomParams.worldFromLocal.SetRotation(rotation);
 
-    _bottomActor = CreateShellActor(_scene, bottomParams, ErrorAssert{});
+    _bottomActor = _scene->CreateShellActor(bottomParams, ErrorAssert{});
     EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, _bottomActor->GetHandle(), test::ExpectOK{}));
 
     ConstrainNodesByPosition(
@@ -618,7 +618,7 @@ class MochiShellActorContactScene : public test::MochiSceneTestBase,
     topParams.worldFromLocal.SetRotation(rotation);
     topParams.worldFromLocal.SetTranslation(separationVector);
 
-    _topActor = CreateShellActor(_scene, topParams, ErrorAssert{});
+    _topActor = _scene->CreateShellActor(topParams, ErrorAssert{});
     EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, _topActor->GetHandle(), test::ExpectOK{}));
   }
 
@@ -935,7 +935,7 @@ class MochiShellSelfContactScene : public test::MochiSceneTestBase,
     actorParams.pointCloudCollider.colliderTriangleElementType = params.colliderTriangleElementType;
     actorParams.contact.penaltyCoefficient = kContactPenalty;
 
-    _actor = CreateShellActor(_scene, actorParams, ErrorAssert{});
+    _actor = _scene->CreateShellActor(actorParams, ErrorAssert{});
     EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
 
     // Pin only the lower region's boundary; the upper region is left entirely free to fall. With an

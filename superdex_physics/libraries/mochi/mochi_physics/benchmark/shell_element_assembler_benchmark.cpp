@@ -179,8 +179,7 @@ static void ShellElementAssemblerBenchmark(
   bool const psdProject = elopFlags & kShellElOpPsdProjection;
   bool const hasCollapseBarrier = elopFlags & kShellElOpCollapseBarrier;
   bool const hasStrainStiffening = elopFlags & kShellElOpStrainStiffening;
-  real const kCollapseBarrierScale =
-      mochi::experimental::ShellMaterialParams{}.membraneCollapseBarrierScale;
+  real const kCollapseBarrierScale = mochi::ShellMaterialParams{}.membraneCollapseBarrierScale;
   constexpr real kStrainStiffeningScale = 10_r;
 
   ElOpFnType<ShellStencilElement> batchedOp;

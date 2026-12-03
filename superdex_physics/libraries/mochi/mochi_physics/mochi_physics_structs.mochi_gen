@@ -561,7 +561,7 @@ struct RodMaterialParams [equality(default)] {
 
 // @brief Geometric and logical properties of a point-cloud collider.
 //
-// @see RodActorParams::pointCloudCollider, experimental::ShellActorParams::pointCloudCollider
+// @see RodActorParams::pointCloudCollider, ShellActorParams::pointCloudCollider
 struct PointCloudColliderParams [equality(default)] {
 
   // @brief Range of interaction of the contact penalty potential evaluated between pairs of
@@ -683,6 +683,134 @@ struct RodActorParams [equality(default)] {
   //
   // @note @ref RodActorParams::contactElementType controls centerline sampling instead.
   ActorBoundaryElementType contactSkinElementType = ActorBoundaryElementType::Default;
+};
+
+// @brief Material properties of a shell actor.
+//
+// @details The membrane and bending responses are modeled independently, as is common in cloth
+// modeling for graphics, rather than derived jointly from a 3D constitutive model and a thickness.
+// All stiffnesses are integrated through the thickness.
+//
+// @see ShellActorParams, experimental::ShellMaterialParamsFrom3dIsotropic
+struct ShellMaterialParams [equality(default)] {
+
+  // @brief Membrane (in-plane) first Lamé parameter [Pa*m]. Must satisfy
+  // `membraneLambda > -membraneMu`.
+  //
+  // @note The plane-stress reduction of any valid isotropic 3D material gives
+  // `membraneLambda / membraneMu < 2`, approaching 2 in the incompressible limit. Larger ratios are
+  // still well-posed, but do not correspond to any valid isotropic 3D material, so shell actor
+  // creation logs a warning for them.
+  real membraneLambda [units("Pa*m")] = 300;
+
+  // @brief Membrane (in-plane) second Lamé parameter (shear modulus) [Pa*m]. Must be positive.
+  real membraneMu [units("Pa*m")] = 400;
+
+  // @brief Isotropic bending stiffness first parameter [Pa*m^3]. Must satisfy
+  // `bendingAlpha > -bendingBeta / 2`.
+  //
+  // @note For a plate of homogeneous isotropic material, this is `D·ν`, where
+  // `D = E·h³/(12·(1 - ν²))` is the flexural rigidity for Young's modulus `E`, Poisson's ratio
+  // `ν`, and thickness `h`.
+  real bendingAlpha [units("Pa*m^3")] = 0.00002;
+
+  // @brief Isotropic bending stiffness second parameter [Pa*m^3]. Must be positive.
+  //
+  // @note For a plate of homogeneous isotropic material, this is `D·(1 - ν)`, with `D` and `ν` as
+  // in @ref bendingAlpha.
+  real bendingBeta [units("Pa*m^3")] = 0.00007;
+
+  // @brief Mass per unit undeformed area [kg/m^2]. Must be positive.
+  //
+  // @note For a shell made of homogeneous material, this is the 3D mass density (per unit volume)
+  // times the thickness.
+  real arealDensity [units("kg/m^2")] = 1.0;
+
+  // @brief Mass-proportional damping coefficient [1/s]. Must be non-negative.
+  real massDampingCoefficient [units("1/s")] = 0;
+
+  // @brief Stiffness-proportional damping coefficient [s]. Must be non-negative.
+  real stiffnessDampingCoefficient [units("s")] = 0;
+
+  // @brief Dimensionless scale of an optional barrier against membrane collapse. Must be
+  // non-negative.
+  //
+  // @details The barrier energy per unit undeformed area is
+  // `2·η·μ·max(tr(C⁻¹) - 2, 0)³`, where `η` is @ref membraneCollapseBarrierScale, `μ` is @ref
+  // membraneMu, and `C` is the in-plane right Cauchy-Green tensor. It vanishes unless some
+  // in-plane direction is compressed, adds no stiffness at rest, and resists membrane collapse
+  // under large compression. Increase it if elements still collapse under in-plane compression;
+  // `membraneLambda / membraneMu > 2` may need more. Zero disables it, leaving the plain St.
+  // Venant-Kirchhoff membrane response.
+  real membraneCollapseBarrierScale = 1e-3;
+
+  // @brief Dimensionless scale of an optional strain-stiffening energy. Must be non-negative.
+  //
+  // @details The energy per unit undeformed area is `η·μ·Σᵢ max(eᵢ, 0)³`, where `η` is @ref
+  // membraneStrainStiffeningScale, `μ` is @ref membraneMu, and `eᵢ` are the in-plane principal
+  // Green-Lagrange strains. It vanishes unless some in-plane direction is stretched, adds no
+  // stiffness at rest, and stiffens the membrane progressively under tension. Zero disables it.
+  real membraneStrainStiffeningScale = 0;
+};
+
+// @brief Parameters to create a shell actor.
+//
+// @details A shell actor is a 2D deformable body whose geometry is a triangle mesh, for modeling
+// cloth, membranes, and other thin-walled objects.
+//
+// @see Scene::CreateShellActor
+struct ShellActorParams [equality(default)] {
+
+  // @brief Actor name.
+  String name;
+
+  // @brief Contact layer name.
+  String layer;
+
+  // @brief World-from-local transform applied to the shape.
+  TransformRT worldFromLocal;
+
+  // @brief Shape handle defining the shell geometry.
+  //
+  // @note Actor creation fails if the shape is not a triangular mesh shape or has a node that no
+  // element references.
+  // @note A shell actor uses a visual mesh only when the shape has embedding data. Without it, the
+  // visual mesh is ignored with a warning.
+  // @note Setting @ref useContactSkin to true requires @ref ModelData::contactSkinMesh.
+  ShapeHandle shape;
+
+  // @brief Shell material properties.
+  ShellMaterialParams material;
+
+  // @brief Collider type used to represent the shell for contact.
+  //
+  // @note Only @ref ColliderType::None, @ref ColliderType::PointCloud, and @ref ColliderType::Auto
+  // (equivalent to @ref ColliderType::PointCloud) are supported.
+  ColliderType colliderType = ColliderType::PointCloud;
+
+  // @brief Contact mechanics properties.
+  ContactParams contact;
+
+  // @brief Geometric and logical properties of the point-cloud collider.
+  PointCloudColliderParams pointCloudCollider;
+
+  // @brief Enables gravity.
+  bool hasGravity = true;
+
+  // @brief Element type controlling the number of contact samples per triangle on the selected
+  // contact mesh.
+  ActorBoundaryElementType contactElementType = ActorBoundaryElementType::Default;
+
+  // @brief Use the shape's authored contact skin for colliding contact samples.
+  //
+  // @details Actor creation fails unless the shape has a contact skin. This changes the shell's
+  // colliding contact samples. The point-cloud collider, when enabled, remains discretized on the
+  // physics mesh.
+  //
+  // @note The contact skin is exposed through @ref Actor::GetContactSkinMesh and @ref
+  // QueryType::ContactSkinNodePositions / @ref QueryType::ContactSkinNodeNormals independently of
+  // this flag.
+  bool useContactSkin = false;
 };
 
 // @brief Parameters describing a single joint within an articulated actor.

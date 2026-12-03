@@ -512,11 +512,11 @@ TEST(PrefabExport, ExportActor_UnsupportedActorTypeLeavesNoOutputDirectory) {
   MOCHI_DEFER(context->DestroyScene(scene));
 
   auto&& [coords, tris] = CreateMinimalTriMeshUnitCube();
-  experimental::ShellActorParams shellParams;
+  ShellActorParams shellParams;
   shellParams.name = "Shell";
   shellParams.shape = context->CreateTriMeshShape(
       Flatten(MakeSpan(coords)), Flatten(MakeSpan(tris)), ErrorAssert{});
-  auto* shell = experimental::CreateShellActor(scene, shellParams, ExpectOK{});
+  auto* shell = scene->CreateShellActor(shellParams, ExpectOK{});
 
   auto tempDir = CreateTempDirectory("export_actor_unsupported_type", ExpectOK{});
   prefab::ExportActor(shell, "shell_export", tempDir.Path().string(), ExpectNotOK{});
@@ -1643,11 +1643,11 @@ TEST_IF(MOCHI_HDF5_AND_INTERNAL, PrefabExport, ExportContactFilter_DropsUnsuppor
   auto* rigid = scene->CreateRigidActor(rigidParams, ExpectOK{});
 
   auto&& [coords, tris] = CreateMinimalTriMeshUnitCube();
-  experimental::ShellActorParams shellParams;
+  ShellActorParams shellParams;
   shellParams.name = "Shell";
   shellParams.shape = context->CreateTriMeshShape(
       Flatten(MakeSpan(coords)), Flatten(MakeSpan(tris)), ErrorAssert{});
-  auto* shell = experimental::CreateShellActor(scene, shellParams, ExpectOK{});
+  auto* shell = scene->CreateShellActor(shellParams, ExpectOK{});
 
   scene->EnableActorContactSymmetric(
       rigid->GetHandle(),

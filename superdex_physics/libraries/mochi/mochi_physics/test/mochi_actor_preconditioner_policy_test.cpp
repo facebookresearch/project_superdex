@@ -733,10 +733,10 @@ class ActorPreconditionerPolicyScene : public MochiSceneTestBase {
 
     if (actorType == ActorType::Shell) {
       auto [coordinates, connectivity] = CreateMinimalTriMeshUnitCube();
-      experimental::ShellActorParams actorParams;
+      ShellActorParams actorParams;
       actorParams.shape = _mochiContext->CreateTriMeshShape(
           Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), ExpectOK{});
-      _actor = experimental::CreateShellActor(_scene, actorParams, ExpectOK{});
+      _actor = _scene->CreateShellActor(actorParams, ExpectOK{});
     } else {
       SoftActorParams actorParams;
       actorParams.shape = CreateUnitCubeTetMeshShape(_mochiContext);

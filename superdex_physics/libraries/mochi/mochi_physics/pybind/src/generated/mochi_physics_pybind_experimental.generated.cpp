@@ -54,8 +54,6 @@ void mochi::DeclareMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mo
   registry.StoreClass(nb::class_<mochi::experimental::NewtonEulerTerms>(m_experimental, "NewtonEulerTerms", nb::never_destruct()));
   registry.StoreClass(nb::class_<mochi::experimental::ExperimentalSoftActorParams>(m_experimental, "ExperimentalSoftActorParams"));
   registry.StoreClass(nb::class_<mochi::experimental::ExperimentalSoftSkinnedActorParams>(m_experimental, "ExperimentalSoftSkinnedActorParams"));
-  registry.StoreClass(nb::class_<mochi::experimental::ShellMaterialParams>(m_experimental, "ShellMaterialParams"));
-  registry.StoreClass(nb::class_<mochi::experimental::ShellActorParams>(m_experimental, "ShellActorParams", "Parameters for creating an experimental shell actor."));
   registry.StoreClass(nb::class_<mochi::experimental::SleepParams>(m_experimental, "SleepParams", "[Experimental] Parameters controlling island sleeping.\n\nActors that interact (through contact or constraints) are grouped into islands,\nwhich are solved together. An island at rest can be put to sleep: it keeps its\nstate unchanged and is skipped by :meth:`~superdex.physics.Scene.step` until\nsomething wakes it (e.g. an actor, constraint or scene setting changes through\nthe API, or an awake actor comes into contact with it).\n\nAn island goes to sleep after :attr:`min_steps_before_sleep` consecutive steps\nin which it was at rest, as judged by :attr:`sleep_threshold`. Steps in which\nthe solver did not converge never count, so an island that never converges never\ngoes to sleep.\n\nNote:\n    Changing the sleep parameters wakes all islands.\n\nNote:\n    Quasistatic (infinite-timestep) scene steps wake all islands when sleeping\n    is enabled.\n\nNote:\n    Sleeping islands are excluded from :class:`~superdex.physics.SolverStats`\n    and :class:`~superdex.physics.experimental.DebugStats`, and their actors\n    report :class:`NONE <superdex.physics.ConvergenceStatus>` from\n    :meth:`~superdex.physics.Actor.get_convergence_status`.\n\nNote:\n    Islands do not sleep while the scene is recording, so recording can change\n    the simulation results.\n\nNote:\n    Sleeping is not supported in differentiable scenes or in scenes owned by an\n    :class:`~superdex.physics.experimental.IKSolver`.\n\nWarning:\n    Island sleeping is experimental and may change or be removed without\n    warning.\n\nSee Also:\n    :func:`~superdex.physics.experimental.get_sleep_params`,\n    :func:`~superdex.physics.experimental.set_sleep_params`"));
   registry.StoreClass(nb::class_<mochi::experimental::DebugStats>(m_experimental, "DebugStats"));
   registry.StoreClass(nb::class_<mochi::experimental::RecordingParams>(m_experimental, "RecordingParams", "[Experimental] Parameters controlling what data gets included in a scene\nrecording.\n\nThis includes per-actor information (meshes, local-to-global maps) recorded at\nactor creation, and per-step information (actor state, controller targets, query\nresults) recorded every step.\n\nWarning:\n    Experimental and may change or be removed without warning.\n\nWarning:\n    The recorded file format may change in future releases.\n\nSee Also:\n    :func:`~superdex.physics.experimental.start_recording`,\n    :func:`~superdex.physics.experimental.stop_recording`,\n    :func:`~superdex.physics.experimental.is_recording`"));
@@ -367,96 +365,6 @@ MOCHI_NO_INLINE void Define_experimental_ExperimentalSoftSkinnedActorParams(Pybi
 
 }
 
-MOCHI_NO_INLINE void Define_experimental_ShellMaterialParams(PybindRegistry& registry) {
-  registry.GetClass<mochi::experimental::ShellMaterialParams>()
-    .def("__init__", [](mochi::experimental::ShellMaterialParams* self, nb::object membrane_lambda, nb::object membrane_mu, nb::object bending_alpha, nb::object bending_beta, nb::object areal_density, nb::object mass_damping_coefficient, nb::object stiffness_damping_coefficient, nb::object membrane_collapse_barrier_scale, nb::object membrane_strain_stiffening_scale) {
-      mochi::experimental::ShellMaterialParams result{};
-      result.membraneLambda = nb::cast<mochi::real>(membrane_lambda);
-      result.membraneMu = nb::cast<mochi::real>(membrane_mu);
-      result.bendingAlpha = nb::cast<mochi::real>(bending_alpha);
-      result.bendingBeta = nb::cast<mochi::real>(bending_beta);
-      result.arealDensity = nb::cast<mochi::real>(areal_density);
-      result.massDampingCoefficient = nb::cast<mochi::real>(mass_damping_coefficient);
-      result.stiffnessDampingCoefficient = nb::cast<mochi::real>(stiffness_damping_coefficient);
-      result.membraneCollapseBarrierScale = nb::cast<mochi::real>(membrane_collapse_barrier_scale);
-      result.membraneStrainStiffeningScale = nb::cast<mochi::real>(membrane_strain_stiffening_scale);
-      new (self) mochi::experimental::ShellMaterialParams(std::move(result));
-    }
-      , nb::kw_only()
-      , nb::arg("membrane_lambda") = mochi::experimental::ShellMaterialParams{}.membraneLambda
-      , nb::arg("membrane_mu") = mochi::experimental::ShellMaterialParams{}.membraneMu
-      , nb::arg("bending_alpha") = mochi::experimental::ShellMaterialParams{}.bendingAlpha
-      , nb::arg("bending_beta") = mochi::experimental::ShellMaterialParams{}.bendingBeta
-      , nb::arg("areal_density") = mochi::experimental::ShellMaterialParams{}.arealDensity
-      , nb::arg("mass_damping_coefficient") = mochi::experimental::ShellMaterialParams{}.massDampingCoefficient
-      , nb::arg("stiffness_damping_coefficient") = mochi::experimental::ShellMaterialParams{}.stiffnessDampingCoefficient
-      , nb::arg("membrane_collapse_barrier_scale") = mochi::experimental::ShellMaterialParams{}.membraneCollapseBarrierScale
-      , nb::arg("membrane_strain_stiffening_scale") = mochi::experimental::ShellMaterialParams{}.membraneStrainStiffeningScale
-    )
-    .def(nb::init<>())
-    .def("__copy__", [](mochi::experimental::ShellMaterialParams const& self) { return mochi::experimental::ShellMaterialParams(self); })
-    .def("__deepcopy__", [](mochi::experimental::ShellMaterialParams const& self, nb::dict) { return mochi::experimental::ShellMaterialParams(self); })
-    .def_rw("membrane_lambda", &mochi::experimental::ShellMaterialParams::membraneLambda)
-    .def_rw("membrane_mu", &mochi::experimental::ShellMaterialParams::membraneMu)
-    .def_rw("bending_alpha", &mochi::experimental::ShellMaterialParams::bendingAlpha)
-    .def_rw("bending_beta", &mochi::experimental::ShellMaterialParams::bendingBeta)
-    .def_rw("areal_density", &mochi::experimental::ShellMaterialParams::arealDensity)
-    .def_rw("mass_damping_coefficient", &mochi::experimental::ShellMaterialParams::massDampingCoefficient)
-    .def_rw("stiffness_damping_coefficient", &mochi::experimental::ShellMaterialParams::stiffnessDampingCoefficient)
-    .def_rw("membrane_collapse_barrier_scale", &mochi::experimental::ShellMaterialParams::membraneCollapseBarrierScale)
-    .def_rw("membrane_strain_stiffening_scale", &mochi::experimental::ShellMaterialParams::membraneStrainStiffeningScale)
-  ;
-
-}
-
-MOCHI_NO_INLINE void Define_experimental_ShellActorParams(PybindRegistry& registry) {
-  registry.GetClass<mochi::experimental::ShellActorParams>()
-    .def("__init__", [](mochi::experimental::ShellActorParams* self, nb::object name, nb::object layer, nb::object world_from_local, nb::object shape, nb::object material, nb::object collider_type, nb::object contact, nb::object point_cloud_collider, nb::object has_gravity, nb::object contact_element_type, nb::object use_contact_skin) {
-      mochi::experimental::ShellActorParams result{};
-      result.name = nb::cast<mochi::DynamicString>(name);
-      result.layer = nb::cast<mochi::DynamicString>(layer);
-      result.worldFromLocal = nb::cast<mochi::TransformRT>(world_from_local);
-      result.shape = nb::cast<mochi::ShapeHandle>(shape);
-      result.material = nb::cast<mochi::experimental::ShellMaterialParams>(material);
-      result.colliderType = nb::cast<mochi::ColliderType>(collider_type);
-      result.contact = nb::cast<mochi::ContactParams>(contact);
-      result.pointCloudCollider = nb::cast<mochi::PointCloudColliderParams>(point_cloud_collider);
-      result.hasGravity = nb::cast<bool>(has_gravity);
-      result.contactElementType = nb::cast<mochi::ActorBoundaryElementType>(contact_element_type);
-      result.useContactSkin = nb::cast<bool>(use_contact_skin);
-      new (self) mochi::experimental::ShellActorParams(std::move(result));
-    }
-      , nb::kw_only()
-      , nb::arg("name") = mochi::experimental::ShellActorParams{}.name
-      , nb::arg("layer") = mochi::experimental::ShellActorParams{}.layer
-      , nb::arg("world_from_local").sig("...") = mochi::experimental::ShellActorParams{}.worldFromLocal
-      , nb::arg("shape").sig("...") = mochi::experimental::ShellActorParams{}.shape
-      , nb::arg("material").sig("...") = mochi::experimental::ShellActorParams{}.material
-      , nb::arg("collider_type") = mochi::experimental::ShellActorParams{}.colliderType
-      , nb::arg("contact").sig("...") = mochi::experimental::ShellActorParams{}.contact
-      , nb::arg("point_cloud_collider").sig("...") = mochi::experimental::ShellActorParams{}.pointCloudCollider
-      , nb::arg("has_gravity") = mochi::experimental::ShellActorParams{}.hasGravity
-      , nb::arg("contact_element_type") = mochi::experimental::ShellActorParams{}.contactElementType
-      , nb::arg("use_contact_skin") = mochi::experimental::ShellActorParams{}.useContactSkin
-    )
-    .def(nb::init<>())
-    .def("__copy__", [](mochi::experimental::ShellActorParams const& self) { return mochi::experimental::ShellActorParams(self); })
-    .def("__deepcopy__", [](mochi::experimental::ShellActorParams const& self, nb::dict) { return mochi::experimental::ShellActorParams(self); })
-    .def_rw("name", &mochi::experimental::ShellActorParams::name, "Actor name.")
-    .def_rw("layer", &mochi::experimental::ShellActorParams::layer, "Contact layer name.")
-    .def_rw("world_from_local", &mochi::experimental::ShellActorParams::worldFromLocal, "World-from-local transform applied to the shape.")
-    .def_rw("shape", &mochi::experimental::ShellActorParams::shape, "Shape handle defining the shell geometry.\n\nNote:\n    Actor creation fails if the shape is not a triangular mesh shape or has a\n    node that no element references.")
-    .def_rw("material", &mochi::experimental::ShellActorParams::material, "Shell material properties.")
-    .def_rw("collider_type", &mochi::experimental::ShellActorParams::colliderType, "Collider type used to represent the shell for contact.\n\nNote:\n    Currently, the only supported values are PointCloud (participates in\n    point-cloud contact) and None (no contact).")
-    .def_rw("contact", &mochi::experimental::ShellActorParams::contact, "Contact mechanics properties.")
-    .def_rw("point_cloud_collider", &mochi::experimental::ShellActorParams::pointCloudCollider, "Geometric and logical properties of the point-cloud collider.")
-    .def_rw("has_gravity", &mochi::experimental::ShellActorParams::hasGravity, "Enables gravity.")
-    .def_rw("contact_element_type", &mochi::experimental::ShellActorParams::contactElementType, "Element type controlling the number of contact samples per triangle on the\nselected contact mesh.")
-    .def_rw("use_contact_skin", &mochi::experimental::ShellActorParams::useContactSkin, "Use the shape's authored contact skin for colliding contact samples.\n\nActor creation fails unless the shape has a contact skin. This changes the\nshell's colliding contact samples. The point-cloud collider, when enabled,\nremains discretized on the physics mesh.\n\nNote:\n    The contact skin is exposed through\n    :meth:`~superdex.physics.Actor.get_contact_skin_mesh` and\n    :class:`CONTACT_SKIN_NODE_POSITIONS <superdex.physics.QueryType>` /\n    :class:`CONTACT_SKIN_NODE_NORMALS <superdex.physics.QueryType>`\n    independently of this flag.")
-  ;
-
-}
-
 MOCHI_NO_INLINE void Define_experimental_SleepParams(PybindRegistry& registry) {
   registry.GetClass<mochi::experimental::SleepParams>()
     .def("__init__", [](mochi::experimental::SleepParams* self, nb::object can_sleep, nb::object sleep_threshold, nb::object min_steps_before_sleep) {
@@ -559,8 +467,6 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
   Define_experimental_NewtonEulerTerms(registry);
   Define_experimental_ExperimentalSoftActorParams(registry);
   Define_experimental_ExperimentalSoftSkinnedActorParams(registry);
-  Define_experimental_ShellMaterialParams(registry);
-  Define_experimental_ShellActorParams(registry);
   Define_experimental_SleepParams(registry);
   Define_experimental_DebugStats(registry);
   Define_experimental_RecordingParams(registry);
@@ -893,19 +799,6 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
     , nb::arg("radius")
     , nb::arg("num_cross_section_segments")
     , nb::arg("is_closed_loop")
-  );
-
-  m_experimental.def("create_shell_actor", [](mochi::Scene* scene, mochi::experimental::ShellActorParams const& params) {
-    mochi::Error error;
-    auto result = mochi::experimental::CreateShellActor(scene, params, error);
-    if (!error.IsOK()) {
-      throw MochiErrorException(error);
-    }
-    return result;
-  }
-    , nb::arg("scene").none()
-    , nb::arg("params")
-    , nb::rv_policy::reference
   );
 
   m_experimental.def("shell_material_params_from3d_isotropic", [](mochi::real youngs_modulus3d, mochi::real poissons_ratio3d, mochi::real density3d, mochi::real thickness) {

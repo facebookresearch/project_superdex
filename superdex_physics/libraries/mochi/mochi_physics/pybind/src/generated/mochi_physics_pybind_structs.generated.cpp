@@ -43,8 +43,10 @@ void mochi::DeclareMochiPhysics_MochiPhysicsStructs([[maybe_unused]] nb::module_
   registry.StoreClass(nb::class_<mochi::RigidActorParams>(m, "RigidActorParams", "Parameters to create a rigid body actor.\n\nRigid actors behave as rigid bodies with 6 degrees of freedom (3 translational,\n3 rotational). They can be static (fixed in space) or dynamic (affected by\nforces and collisions).\n\nNote:\n    Articulated links are created from\n    :class:`~superdex.physics.ArticulatedLinkParams` instead.\n\nSee Also:\n    :meth:`~superdex.physics.Scene.create_rigid_actor`,\n    :class:`~superdex.physics.ArticulatedActorParams`"));
   registry.StoreClass(nb::class_<mochi::SoftActorParams>(m, "SoftActorParams", "Parameters to create a soft deformable actor.\n\nSoft actors are volumetric deformable bodies simulated using the Finite Element\nMethod (FEM).\n\nNote:\n    Soft actors created via :meth:`~superdex.physics.Scene.create_soft_actor`\n    act as colliding actors via their own surface sample points but not as\n    colliders. To create a soft actor with a collider, use\n    :func:`~superdex.physics.experimental.create_soft_actor` with an explicit\n    :attr:`~superdex.physics.experimental.ExperimentalSoftActorParams.collider_type`.\n\nSee Also:\n    :meth:`~superdex.physics.Scene.create_soft_actor`,\n    :func:`~superdex.physics.experimental.create_soft_actor`,\n    :class:`~superdex.physics.experimental.ExperimentalSoftActorParams`"));
   registry.StoreClass(nb::class_<mochi::RodMaterialParams>(m, "RodMaterialParams", "Material properties of a rod actor.\n\nSee Also:\n    :class:`~superdex.physics.RodActorParams`"));
-  registry.StoreClass(nb::class_<mochi::PointCloudColliderParams>(m, "PointCloudColliderParams", "Geometric and logical properties of a point-cloud collider.\n\nSee Also:\n    :attr:`~superdex.physics.RodActorParams.point_cloud_collider`,\n    :attr:`~superdex.physics.experimental.ShellActorParams.point_cloud_collider`"));
+  registry.StoreClass(nb::class_<mochi::PointCloudColliderParams>(m, "PointCloudColliderParams", "Geometric and logical properties of a point-cloud collider.\n\nSee Also:\n    :attr:`~superdex.physics.RodActorParams.point_cloud_collider`,\n    :attr:`~superdex.physics.ShellActorParams.point_cloud_collider`"));
   registry.StoreClass(nb::class_<mochi::RodActorParams>(m, "RodActorParams", "Parameters to create a rod actor.\n\nA rod actor is a 1D deformable body whose geometry is a polyline.\n\nSee Also:\n    :meth:`~superdex.physics.Scene.create_rod_actor`"));
+  registry.StoreClass(nb::class_<mochi::ShellMaterialParams>(m, "ShellMaterialParams", "Material properties of a shell actor.\n\nThe membrane and bending responses are modeled independently, as is common in\ncloth modeling for graphics, rather than derived jointly from a 3D constitutive\nmodel and a thickness. All stiffnesses are integrated through the thickness.\n\nSee Also:\n    :class:`~superdex.physics.ShellActorParams`,\n    :func:`~superdex.physics.experimental.shell_material_params_from3d_isotropic`"));
+  registry.StoreClass(nb::class_<mochi::ShellActorParams>(m, "ShellActorParams", "Parameters to create a shell actor.\n\nA shell actor is a 2D deformable body whose geometry is a triangle mesh, for\nmodeling cloth, membranes, and other thin-walled objects.\n\nSee Also:\n    :meth:`~superdex.physics.Scene.create_shell_actor`"));
   registry.StoreClass(nb::class_<mochi::ArticulatedJointParams>(m, "ArticulatedJointParams", "Parameters describing a single joint within an articulated actor.\n\nEach joint connects a link to its parent in the kinematic tree. Joints are\nreferenced positionally — the i-th entry of\n:attr:`~superdex.physics.ArticulatedActorParams.joints` corresponds to the joint\nconnecting the i-th link to its parent. Cycle-closing joints are declared\nseparately via :attr:`~superdex.physics.ArticulatedActorParams.cycles`.\n\nSee Also:\n    :class:`~superdex.physics.ArticulatedActorParams`,\n    :class:`~superdex.physics.ArticulatedLinkParams`,\n    :class:`~superdex.physics.ArticulatedJointType`"));
   registry.StoreClass(nb::class_<mochi::ArticulatedLinkParams>(m, "ArticulatedLinkParams", "Parameters describing a single rigid link within an articulated actor.\n\nEach link is a rigid body in the articulation's kinematic tree. Mirrors\n:class:`~superdex.physics.RigidActorParams` for the per-link rigid-body\nproperties (shape, mass, inertia, contact), and adds tree-structure fields\n(:attr:`parent_link`, :attr:`parent_joint_from_link`). Pose and velocity at\ncreation time come from the articulated body, not from per-link fields.\n\nSee Also:\n    :class:`~superdex.physics.ArticulatedActorParams`,\n    :class:`~superdex.physics.ArticulatedJointParams`,\n    :class:`~superdex.physics.RigidActorParams`"));
   registry.StoreClass(nb::class_<mochi::ArticulatedSkinParams>(m, "ArticulatedSkinParams", "Optional skinned mesh attached to an articulated actor for collision and\nrendering.\n\nThe skin is a triangular or tetrahedral mesh deformed by the articulated links\nand, for a blended skin, the nested soft actors. The articulated actor acts as a\ncolliding actor through the skin's surface: contact sample points on that\nsurface are tested against other actors' collider geometry. The skin does not\nprovide collider geometry, so other actors' contact sample points are not tested\nagainst it.\n\nNote:\n    Contact between the skin and the links of its own articulated actor is\n    disabled by default. To enable it for a link, call\n    :meth:`~superdex.physics.Scene.enable_actor_contact_symmetric` with the\n    articulated actor, the link actor and :class:`NO\n    <superdex.physics.IncludeNestedActors>`. With :class:`YES\n    <superdex.physics.IncludeNestedActors>`, the call also enables contact\n    between that link and the other links.\n\nSee Also:\n    :attr:`~superdex.physics.ArticulatedActorParams.skin`"));
@@ -514,6 +516,100 @@ MOCHI_NO_INLINE void Define_RodActorParams(PybindRegistry& registry) {
     .def_rw("has_gravity", &mochi::RodActorParams::hasGravity, "Enables gravity.")
     .def_rw("use_contact_skin", &mochi::RodActorParams::useContactSkin, "Use the rod shape's contact skin for contact instead of its centerline.\n\nActor creation fails if the shape does not have a contact skin.\n\nNote:\n    The contact skin is exposed through\n    :meth:`~superdex.physics.Actor.get_contact_skin_mesh` and\n    :class:`CONTACT_SKIN_NODE_POSITIONS <superdex.physics.QueryType>` /\n    :class:`CONTACT_SKIN_NODE_NORMALS <superdex.physics.QueryType>`\n    independently of this flag.")
     .def_rw("contact_skin_element_type", &mochi::RodActorParams::contactSkinElementType, "Triangle element type for contact-skin quadrature.\n\nNote:\n    :attr:`~superdex.physics.RodActorParams.contact_element_type` controls\n    centerline sampling instead.")
+  ;
+
+}
+
+MOCHI_NO_INLINE void Define_ShellMaterialParams(PybindRegistry& registry) {
+  registry.GetClass<mochi::ShellMaterialParams>()
+    .def("__init__", [](mochi::ShellMaterialParams* self, nb::object membrane_lambda, nb::object membrane_mu, nb::object bending_alpha, nb::object bending_beta, nb::object areal_density, nb::object mass_damping_coefficient, nb::object stiffness_damping_coefficient, nb::object membrane_collapse_barrier_scale, nb::object membrane_strain_stiffening_scale) {
+      mochi::ShellMaterialParams result{};
+      result.membraneLambda = nb::cast<mochi::real>(membrane_lambda);
+      result.membraneMu = nb::cast<mochi::real>(membrane_mu);
+      result.bendingAlpha = nb::cast<mochi::real>(bending_alpha);
+      result.bendingBeta = nb::cast<mochi::real>(bending_beta);
+      result.arealDensity = nb::cast<mochi::real>(areal_density);
+      result.massDampingCoefficient = nb::cast<mochi::real>(mass_damping_coefficient);
+      result.stiffnessDampingCoefficient = nb::cast<mochi::real>(stiffness_damping_coefficient);
+      result.membraneCollapseBarrierScale = nb::cast<mochi::real>(membrane_collapse_barrier_scale);
+      result.membraneStrainStiffeningScale = nb::cast<mochi::real>(membrane_strain_stiffening_scale);
+      new (self) mochi::ShellMaterialParams(std::move(result));
+    }
+      , nb::kw_only()
+      , nb::arg("membrane_lambda") = mochi::ShellMaterialParams{}.membraneLambda
+      , nb::arg("membrane_mu") = mochi::ShellMaterialParams{}.membraneMu
+      , nb::arg("bending_alpha") = mochi::ShellMaterialParams{}.bendingAlpha
+      , nb::arg("bending_beta") = mochi::ShellMaterialParams{}.bendingBeta
+      , nb::arg("areal_density") = mochi::ShellMaterialParams{}.arealDensity
+      , nb::arg("mass_damping_coefficient") = mochi::ShellMaterialParams{}.massDampingCoefficient
+      , nb::arg("stiffness_damping_coefficient") = mochi::ShellMaterialParams{}.stiffnessDampingCoefficient
+      , nb::arg("membrane_collapse_barrier_scale") = mochi::ShellMaterialParams{}.membraneCollapseBarrierScale
+      , nb::arg("membrane_strain_stiffening_scale") = mochi::ShellMaterialParams{}.membraneStrainStiffeningScale
+    )
+    .def(nb::init<>())
+    .def(nb::self == nb::self)
+    .def(nb::self != nb::self)
+    .def("__copy__", [](mochi::ShellMaterialParams const& self) { return mochi::ShellMaterialParams(self); })
+    .def("__deepcopy__", [](mochi::ShellMaterialParams const& self, nb::dict) { return mochi::ShellMaterialParams(self); })
+    .def_rw("membrane_lambda", &mochi::ShellMaterialParams::membraneLambda, "Membrane (in-plane) first Lamé parameter [Pa*m]. Must satisfy `membraneLambda >\n-membraneMu`.\n\nNote:\n    The plane-stress reduction of any valid isotropic 3D material gives\n    `membraneLambda / membraneMu < 2`, approaching 2 in the incompressible\n    limit. Larger ratios are still well-posed, but do not correspond to any\n    valid isotropic 3D material, so shell actor creation logs a warning for\n    them.")
+    .def_rw("membrane_mu", &mochi::ShellMaterialParams::membraneMu, "Membrane (in-plane) second Lamé parameter (shear modulus) [Pa*m]. Must be\npositive.")
+    .def_rw("bending_alpha", &mochi::ShellMaterialParams::bendingAlpha, "Isotropic bending stiffness first parameter [Pa*m^3]. Must satisfy `bendingAlpha\n> -bendingBeta / 2`.\n\nNote:\n    For a plate of homogeneous isotropic material, this is `D·ν`, where `D =\n    E·h³/(12·(1 - ν²))` is the flexural rigidity for Young's modulus `E`,\n    Poisson's ratio `ν`, and thickness `h`.")
+    .def_rw("bending_beta", &mochi::ShellMaterialParams::bendingBeta, "Isotropic bending stiffness second parameter [Pa*m^3]. Must be positive.\n\nNote:\n    For a plate of homogeneous isotropic material, this is `D·(1 - ν)`, with `D`\n    and `ν` as in :attr:`~superdex.physics.ShellMaterialParams.bending_alpha`.")
+    .def_rw("areal_density", &mochi::ShellMaterialParams::arealDensity, "Mass per unit undeformed area [kg/m^2]. Must be positive.\n\nNote:\n    For a shell made of homogeneous material, this is the 3D mass density (per\n    unit volume) times the thickness.")
+    .def_rw("mass_damping_coefficient", &mochi::ShellMaterialParams::massDampingCoefficient, "Mass-proportional damping coefficient [1/s]. Must be non-negative.")
+    .def_rw("stiffness_damping_coefficient", &mochi::ShellMaterialParams::stiffnessDampingCoefficient, "Stiffness-proportional damping coefficient [s]. Must be non-negative.")
+    .def_rw("membrane_collapse_barrier_scale", &mochi::ShellMaterialParams::membraneCollapseBarrierScale, "Dimensionless scale of an optional barrier against membrane collapse. Must be\nnon-negative.\n\nThe barrier energy per unit undeformed area is `2·η·μ·max(tr(C⁻¹) - 2, 0)³`,\nwhere `η` is\n:attr:`~superdex.physics.ShellMaterialParams.membrane_collapse_barrier_scale`,\n`μ` is :attr:`~superdex.physics.ShellMaterialParams.membrane_mu`, and `C` is the\nin-plane right Cauchy-Green tensor. It vanishes unless some in-plane direction\nis compressed, adds no stiffness at rest, and resists membrane collapse under\nlarge compression. Increase it if elements still collapse under in-plane\ncompression; `membraneLambda / membraneMu > 2` may need more. Zero disables it,\nleaving the plain St. Venant-Kirchhoff membrane response.")
+    .def_rw("membrane_strain_stiffening_scale", &mochi::ShellMaterialParams::membraneStrainStiffeningScale, "Dimensionless scale of an optional strain-stiffening energy. Must be\nnon-negative.\n\nThe energy per unit undeformed area is `η·μ·Σᵢ max(eᵢ, 0)³`, where `η` is\n:attr:`~superdex.physics.ShellMaterialParams.membrane_strain_stiffening_scale`,\n`μ` is :attr:`~superdex.physics.ShellMaterialParams.membrane_mu`, and `eᵢ` are\nthe in-plane principal Green-Lagrange strains. It vanishes unless some in-plane\ndirection is stretched, adds no stiffness at rest, and stiffens the membrane\nprogressively under tension. Zero disables it.")
+  ;
+
+}
+
+MOCHI_NO_INLINE void Define_ShellActorParams(PybindRegistry& registry) {
+  registry.GetClass<mochi::ShellActorParams>()
+    .def("__init__", [](mochi::ShellActorParams* self, nb::object name, nb::object layer, nb::object world_from_local, nb::object shape, nb::object material, nb::object collider_type, nb::object contact, nb::object point_cloud_collider, nb::object has_gravity, nb::object contact_element_type, nb::object use_contact_skin) {
+      mochi::ShellActorParams result{};
+      result.name = nb::cast<mochi::DynamicString>(name);
+      result.layer = nb::cast<mochi::DynamicString>(layer);
+      result.worldFromLocal = nb::cast<mochi::TransformRT>(world_from_local);
+      result.shape = nb::cast<mochi::ShapeHandle>(shape);
+      result.material = nb::cast<mochi::ShellMaterialParams>(material);
+      result.colliderType = nb::cast<mochi::ColliderType>(collider_type);
+      result.contact = nb::cast<mochi::ContactParams>(contact);
+      result.pointCloudCollider = nb::cast<mochi::PointCloudColliderParams>(point_cloud_collider);
+      result.hasGravity = nb::cast<bool>(has_gravity);
+      result.contactElementType = nb::cast<mochi::ActorBoundaryElementType>(contact_element_type);
+      result.useContactSkin = nb::cast<bool>(use_contact_skin);
+      new (self) mochi::ShellActorParams(std::move(result));
+    }
+      , nb::kw_only()
+      , nb::arg("name") = mochi::ShellActorParams{}.name
+      , nb::arg("layer") = mochi::ShellActorParams{}.layer
+      , nb::arg("world_from_local").sig("...") = mochi::ShellActorParams{}.worldFromLocal
+      , nb::arg("shape").sig("...") = mochi::ShellActorParams{}.shape
+      , nb::arg("material").sig("...") = mochi::ShellActorParams{}.material
+      , nb::arg("collider_type") = mochi::ShellActorParams{}.colliderType
+      , nb::arg("contact").sig("...") = mochi::ShellActorParams{}.contact
+      , nb::arg("point_cloud_collider").sig("...") = mochi::ShellActorParams{}.pointCloudCollider
+      , nb::arg("has_gravity") = mochi::ShellActorParams{}.hasGravity
+      , nb::arg("contact_element_type") = mochi::ShellActorParams{}.contactElementType
+      , nb::arg("use_contact_skin") = mochi::ShellActorParams{}.useContactSkin
+    )
+    .def(nb::init<>())
+    .def(nb::self == nb::self)
+    .def(nb::self != nb::self)
+    .def("__copy__", [](mochi::ShellActorParams const& self) { return mochi::ShellActorParams(self); })
+    .def("__deepcopy__", [](mochi::ShellActorParams const& self, nb::dict) { return mochi::ShellActorParams(self); })
+    .def_rw("name", &mochi::ShellActorParams::name, "Actor name.")
+    .def_rw("layer", &mochi::ShellActorParams::layer, "Contact layer name.")
+    .def_rw("world_from_local", &mochi::ShellActorParams::worldFromLocal, "World-from-local transform applied to the shape.")
+    .def_rw("shape", &mochi::ShellActorParams::shape, "Shape handle defining the shell geometry.\n\nNote:\n    Actor creation fails if the shape is not a triangular mesh shape or has a\n    node that no element references.\n\nNote:\n    A shell actor uses a visual mesh only when the shape has embedding data.\n    Without it, the visual mesh is ignored with a warning.\n\nNote:\n    Setting :attr:`~superdex.physics.ShellActorParams.use_contact_skin` to true\n    requires :attr:`~superdex.physics.ModelData.contact_skin_mesh`.")
+    .def_rw("material", &mochi::ShellActorParams::material, "Shell material properties.")
+    .def_rw("collider_type", &mochi::ShellActorParams::colliderType, "Collider type used to represent the shell for contact.\n\nNote:\n    Only :class:`NONE <superdex.physics.ColliderType>`, :class:`POINT_CLOUD\n    <superdex.physics.ColliderType>`, and :class:`AUTO\n    <superdex.physics.ColliderType>` (equivalent to :class:`POINT_CLOUD\n    <superdex.physics.ColliderType>`) are supported.")
+    .def_rw("contact", &mochi::ShellActorParams::contact, "Contact mechanics properties.")
+    .def_rw("point_cloud_collider", &mochi::ShellActorParams::pointCloudCollider, "Geometric and logical properties of the point-cloud collider.")
+    .def_rw("has_gravity", &mochi::ShellActorParams::hasGravity, "Enables gravity.")
+    .def_rw("contact_element_type", &mochi::ShellActorParams::contactElementType, "Element type controlling the number of contact samples per triangle on the\nselected contact mesh.")
+    .def_rw("use_contact_skin", &mochi::ShellActorParams::useContactSkin, "Use the shape's authored contact skin for colliding contact samples.\n\nActor creation fails unless the shape has a contact skin. This changes the\nshell's colliding contact samples. The point-cloud collider, when enabled,\nremains discretized on the physics mesh.\n\nNote:\n    The contact skin is exposed through\n    :meth:`~superdex.physics.Actor.get_contact_skin_mesh` and\n    :class:`CONTACT_SKIN_NODE_POSITIONS <superdex.physics.QueryType>` /\n    :class:`CONTACT_SKIN_NODE_NORMALS <superdex.physics.QueryType>`\n    independently of this flag.")
   ;
 
 }
@@ -1684,6 +1780,8 @@ void mochi::DefineMochiPhysics_MochiPhysicsStructs([[maybe_unused]] nb::module_&
   Define_RodMaterialParams(registry);
   Define_PointCloudColliderParams(registry);
   Define_RodActorParams(registry);
+  Define_ShellMaterialParams(registry);
+  Define_ShellActorParams(registry);
   Define_ArticulatedJointParams(registry);
   Define_ArticulatedLinkParams(registry);
   Define_ArticulatedSkinParams(registry);

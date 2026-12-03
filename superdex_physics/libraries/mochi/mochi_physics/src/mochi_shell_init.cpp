@@ -47,7 +47,6 @@
 #include <entt/entity/view.hpp>
 
 using namespace mochi;
-using namespace mochi::experimental;
 
 static void EmplaceShellActorDiscretization(
     entt::registry& reg,

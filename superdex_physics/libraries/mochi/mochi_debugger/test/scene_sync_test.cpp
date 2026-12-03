@@ -153,12 +153,12 @@ class SceneSyncTest : public MochiDebuggerTest {
   }
 
   ActorHandle CreateShellActorWithVisualMesh(Scene* scene) {
-    experimental::ShellActorParams params;
+    ShellActorParams params;
     params.name = "ShellVisualMesh";
     params.shape = CreateShapeWithVisualMesh();
     params.material.arealDensity = 1_r;
     params.colliderType = ColliderType::None;
-    return experimental::CreateShellActor(scene, params, test::ExpectOK{})->GetHandle();
+    return scene->CreateShellActor(params, test::ExpectOK{})->GetHandle();
   }
 
   // Create a rigid actor with properties that depend on _actorCount so they are all different.

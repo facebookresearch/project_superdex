@@ -62,7 +62,7 @@ class MochiShellActorUnitCubeScene : public test::MochiSceneTestBase {
         Flatten(MakeSpan(unitCubeCoordinates)),
         Flatten(MakeSpan(unitCubeConnectivity)),
         ErrorAssert{});
-    _actor = CreateShellActor(_scene, params, ErrorAssert{});
+    _actor = _scene->CreateShellActor(params, ErrorAssert{});
     EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
   }
 };
@@ -134,7 +134,7 @@ class MochiShellActorAxialDeformationScene : public test::MochiSceneTestBase {
 
     params.shape = _scene->GetContext()->CreateTriMeshShape(
         Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), ErrorAssert{});
-    _actor = CreateShellActor(_scene, params, ErrorAssert{});
+    _actor = _scene->CreateShellActor(params, ErrorAssert{});
     EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
   }
   void PerTestTearDown() {
@@ -206,7 +206,7 @@ class MochiShellActorSimplySupportedBeamScene : public test::MochiSceneTestBase 
 
     params.shape = _scene->GetContext()->CreateTriMeshShape(
         Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), ErrorAssert{});
-    _actor = CreateShellActor(_scene, params, ErrorAssert{});
+    _actor = _scene->CreateShellActor(params, ErrorAssert{});
     EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
   }
   void PerTestTearDown() {
@@ -288,7 +288,7 @@ class MochiShellActorSimplySupportedPlateScene : public test::MochiSceneTestBase
 
     params.shape = _scene->GetContext()->CreateTriMeshShape(
         Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), ErrorAssert{});
-    _actor = CreateShellActor(_scene, params, ErrorAssert{});
+    _actor = _scene->CreateShellActor(params, ErrorAssert{});
     EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, _actor->GetHandle(), test::ExpectOK{}));
   }
   void PerTestTearDown() {
@@ -412,16 +412,16 @@ TEST_F(MochiShellCreateActorValidationScene, CreateShellActor_RejectsInvalidPara
   ShellActorParams params;
   params.shape = _scene->GetContext()->CreateTriMeshShape(
       Flatten(MakeSpan(coords)), Flatten(MakeSpan(conn)), ErrorAssert{});
-  EXPECT_NE(nullptr, CreateShellActor(_scene, params, test::ExpectOK{}));
+  EXPECT_NE(nullptr, _scene->CreateShellActor(params, test::ExpectOK{}));
 
   ShellActorParams invalidMaterial = params;
   invalidMaterial.material.membraneMu = -1_r;
-  EXPECT_EQ(nullptr, CreateShellActor(_scene, invalidMaterial, test::ExpectNotOK{}));
+  EXPECT_EQ(nullptr, _scene->CreateShellActor(invalidMaterial, test::ExpectNotOK{}));
 
   coords.emplace_back(2_r, 2_r, 2_r); // Not referenced by any triangle.
   params.shape = _scene->GetContext()->CreateTriMeshShape(
       Flatten(MakeSpan(coords)), Flatten(MakeSpan(conn)), ErrorAssert{});
-  EXPECT_EQ(nullptr, CreateShellActor(_scene, params, test::ExpectNotOK{}));
+  EXPECT_EQ(nullptr, _scene->CreateShellActor(params, test::ExpectNotOK{}));
 }
 
 // Unexpected warnings fail tests, so the non-warning cases are checked implicitly.
@@ -431,7 +431,7 @@ TEST_F(MochiShellCreateActorValidationScene, CreateShellActor_WarnsAboveIncompre
   params.shape = _scene->GetContext()->CreateTriMeshShape(
       Flatten(MakeSpan(coords)), Flatten(MakeSpan(conn)), test::ExpectOK{});
   auto createAndDestroy = [&]() {
-    _scene->DestroyActor(CreateShellActor(_scene, params, test::ExpectOK{}));
+    _scene->DestroyActor(_scene->CreateShellActor(params, test::ExpectOK{}));
   };
 
   // Plane stress of a nearly incompressible 3D material approaches the ratio 2 from below.
@@ -494,9 +494,9 @@ class MochiShellMembraneTermScene : public test::MochiSceneTestBase {
     params.shape = _scene->GetContext()->CreateTriMeshShape(
         Flatten(MakeConstSpan(coords)), Flatten(MakeConstSpan(conn)), test::ExpectOK{});
     params.material.*term = 0_r;
-    Actor* const without = CreateShellActor(_scene, params, test::ExpectOK{});
+    Actor* const without = _scene->CreateShellActor(params, test::ExpectOK{});
     params.material.*term = value;
-    Actor* const with = CreateShellActor(_scene, params, test::ExpectOK{});
+    Actor* const with = _scene->CreateShellActor(params, test::ExpectOK{});
     MOCHI_DEFER({
       _scene->DestroyActor(with);
       _scene->DestroyActor(without);
@@ -591,7 +591,7 @@ class MochiShellMassDampingScene : public test::MochiSceneTestBase,
     params.colliderType = ColliderType::None;
     params.shape = _scene->GetContext()->CreateTriMeshShape(
         Flatten(MakeSpan(coords)), Flatten(MakeSpan(conn)), ErrorAssert{});
-    return CreateShellActor(_scene, params, ErrorAssert{});
+    return _scene->CreateShellActor(params, ErrorAssert{});
   }
 
   void SetUp() override {
@@ -672,7 +672,7 @@ class MochiShellStiffnessDampingScene : public test::MochiSceneTestBase {
     params.colliderType = ColliderType::None;
     params.shape = _scene->GetContext()->CreateTriMeshShape(
         Flatten(MakeSpan(coords)), Flatten(MakeSpan(conn)), ErrorAssert{});
-    return CreateShellActor(_scene, params, ErrorAssert{});
+    return _scene->CreateShellActor(params, ErrorAssert{});
   }
 
   void SetUp() override {
@@ -716,7 +716,7 @@ TEST_F(MochiShellStiffnessDampingScene, StiffnessProportionalDecayRatio) {
     params.hasGravity = false;
     params.colliderType = ColliderType::None;
     params.shape = shape;
-    Actor* actor = CreateShellActor(_scene, params, ErrorAssert{});
+    Actor* actor = _scene->CreateShellActor(params, ErrorAssert{});
 
     ConstrainNodesByPosition(actor, [](int i, Real3 const&) { return i <= 1; }, ErrorAssert{});
 
@@ -799,7 +799,7 @@ TEST_F(MochiShellStiffnessDampingScene, BendingStiffnessProportionalDecayRatio) 
     params.hasGravity = false;
     params.colliderType = ColliderType::None;
     params.shape = shape;
-    Actor* actor = CreateShellActor(_scene, params, ErrorAssert{});
+    Actor* actor = _scene->CreateShellActor(params, ErrorAssert{});
 
     ConstrainNodesByPosition(actor, [](int i, Real3 const&) { return i <= 2; }, ErrorAssert{});
 
@@ -956,7 +956,7 @@ class MochiShellActorExternalForcesScene
     params.material.membraneStrainStiffeningScale = std::get<1>(GetParam());
     params.shape = _scene->GetContext()->CreateTriMeshShape(
         Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), ErrorAssert{});
-    _actor = CreateShellActor(_scene, params, ErrorAssert{});
+    _actor = _scene->CreateShellActor(params, ErrorAssert{});
   }
 
   void TearDown() override {
@@ -1172,7 +1172,7 @@ class MochiShellContactSkinTest : public test::MochiSceneTestBase {
     params.colliderType = colliderType;
     params.useContactSkin = useContactSkin;
     params.contactElementType = contactElementType;
-    return experimental::CreateShellActor(_scene, params, test::ExpectOK{});
+    return _scene->CreateShellActor(params, test::ExpectOK{});
   }
 };
 
@@ -1180,7 +1180,7 @@ TEST_F(MochiShellContactSkinTest, ContactSkinSelectionRequiresContactSkin) {
   ShellActorParams params;
   params.shape = CreateShape(/*includeContactSkin=*/false);
   params.useContactSkin = true;
-  EXPECT_EQ(nullptr, experimental::CreateShellActor(_scene, params, test::ExpectNotOK{}));
+  EXPECT_EQ(nullptr, _scene->CreateShellActor(params, test::ExpectNotOK{}));
 }
 
 TEST_F(MochiShellContactSkinTest, AuthoredSkinIsExposedIndependentlyOfContactSelection) {
@@ -1393,7 +1393,7 @@ TEST_F(MochiShellContactSkinTest, ContactForceIsDistributedThroughSkinWeights) {
     shellParams.contactElementType = ActorBoundaryElementType::P1Q1;
     shellParams.worldFromLocal = TransformRT{rotation, Real3{0_r, 0_r, -0.01_r}};
     shellParams.contact.penaltyCoefficient = 1e6_r;
-    Actor* const shellActor = experimental::CreateShellActor(_scene, shellParams, test::ExpectOK{});
+    Actor* const shellActor = _scene->CreateShellActor(shellParams, test::ExpectOK{});
     MOCHI_DEFER(_scene->DestroyActor(shellActor));
     shellActor->RegisterQuery(QueryType::ContactPoints, test::ExpectOK{});
     shellActor->RegisterQuery(QueryType::NodeContactForces, test::ExpectOK{});
@@ -1482,7 +1482,7 @@ TEST_F(MochiShellContactSkinTest, DirectContactQueriesUsePhysicsMeshIndices) {
   shellParams.contactElementType = ActorBoundaryElementType::P1Q1;
   shellParams.worldFromLocal.SetTranslation(Real3{0_r, 0_r, -0.01_r});
   shellParams.contact.penaltyCoefficient = 1e6_r;
-  Actor* const shellActor = experimental::CreateShellActor(_scene, shellParams, test::ExpectOK{});
+  Actor* const shellActor = _scene->CreateShellActor(shellParams, test::ExpectOK{});
   shellActor->RegisterQuery(QueryType::ContactPoints, test::ExpectOK{});
   shellActor->RegisterQuery(QueryType::NodeContactForces, test::ExpectOK{});
 
@@ -1668,7 +1668,7 @@ TEST_F(MochiShellContactSkinTest, RecenteringKeepsContactQueriesConsistent) {
   shellParams.contactElementType = ActorBoundaryElementType::P1Q1;
   shellParams.worldFromLocal.SetTranslation(Real3{0_r, 0_r, -0.01_r});
   shellParams.contact.penaltyCoefficient = 1e6_r;
-  Actor* const shellActor = experimental::CreateShellActor(_scene, shellParams, test::ExpectOK{});
+  Actor* const shellActor = _scene->CreateShellActor(shellParams, test::ExpectOK{});
   shellActor->RegisterQuery(QueryType::ContactPoints, test::ExpectOK{});
   shellActor->RegisterQuery(QueryType::SdfDistances, test::ExpectOK{});
   auto& reg = GetRegistry();
@@ -1757,7 +1757,7 @@ class MochiShellRecenteringTest : public test::MochiSceneTestBase,
     params.colliderType = ColliderType::None;
     params.shape = _scene->GetContext()->CreateTriMeshShape(
         Flatten(MakeSpan(coords)), Flatten(MakeSpan(conn)), ErrorAssert{});
-    Actor* const actor = CreateShellActor(_scene, params, ErrorAssert{});
+    Actor* const actor = _scene->CreateShellActor(params, ErrorAssert{});
 
     DynamicArray<real> velocities(actor->GetNumDofs());
     for (int n = 0; n < isize(coords); ++n) {

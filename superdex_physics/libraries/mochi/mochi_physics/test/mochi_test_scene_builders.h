@@ -275,7 +275,7 @@ inline Actor* AddMinimalRomCube(
 inline Actor* AddMinimalShellCube(Scene* scene) {
   auto const [coordinates, connectivity] =
       CreateMinimalTriMeshUnitCube(Real3{kMinimalCubeSize, kMinimalCubeSize, kMinimalCubeSize});
-  experimental::ShellActorParams params;
+  ShellActorParams params;
   params.name = "MinimalShellCube";
   params.layer = "Object";
   params.shape = scene->GetContext()->CreateTriMeshShape(
@@ -287,7 +287,7 @@ inline Actor* AddMinimalShellCube(Scene* scene) {
       0.01_r, // thickness
       test::ExpectOK{});
   params.worldFromLocal.SetTranslation(Real3{0_r, kMinimalCubeLift, 0_r});
-  return experimental::CreateShellActor(scene, params, test::ExpectOK{});
+  return scene->CreateShellActor(params, test::ExpectOK{});
 }
 
 // Dynamic shell duck above the ground plane, its origin, near its bottom, at height.
@@ -297,7 +297,7 @@ inline Actor* AddShellDuck(Scene* scene, real* offsetX = nullptr, real height = 
   real constexpr kDuckScale = 0.1_r;
   real const x = offsetX ? *offsetX : 0_r;
 
-  experimental::ShellActorParams params;
+  ShellActorParams params;
   params.name = "ShellDuck";
   params.layer = "Object";
   params.shape = context->LoadShapeFromFile(
@@ -312,7 +312,7 @@ inline Actor* AddShellDuck(Scene* scene, real* offsetX = nullptr, real height = 
       0.01_r, // thickness
       test::ExpectOK{});
   params.worldFromLocal.SetTranslation(Real3{x, height, 0_r});
-  auto* actor = experimental::CreateShellActor(scene, params, test::ExpectOK{});
+  auto* actor = scene->CreateShellActor(params, test::ExpectOK{});
 
   if (offsetX) {
     *offsetX += 2.2_r * kDuckScale;
@@ -350,7 +350,7 @@ inline Actor* AddShellContactSkinBox(Scene* scene, real* offsetX = nullptr) {
   real constexpr kBoxLift = 0.1_r;
   real const x = offsetX ? *offsetX : 0_r;
 
-  experimental::ShellActorParams params;
+  ShellActorParams params;
   params.name = "ContactSkinBox";
   params.layer = "Object";
   params.shape = context->LoadShapeFromFile(
@@ -366,7 +366,7 @@ inline Actor* AddShellContactSkinBox(Scene* scene, real* offsetX = nullptr) {
       0.01_r, // thickness
       test::ExpectOK{});
   params.worldFromLocal.SetTranslation(Real3{x + 0.5_r * kBoxSizeX, kBoxLift, -0.5_r * kBoxSizeZ});
-  auto* actor = experimental::CreateShellActor(scene, params, test::ExpectOK{});
+  auto* actor = scene->CreateShellActor(params, test::ExpectOK{});
 
   if (offsetX) {
     *offsetX += 1.2_r * kBoxSizeX;

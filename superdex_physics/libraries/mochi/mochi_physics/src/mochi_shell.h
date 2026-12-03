@@ -374,7 +374,7 @@ void EntitySetSolution(
 // TODO: Consider adding this as a case in ActorInterfaceImpl::SetMaterialParams once the shell
 // implementation matures.
 inline void SetMaterialParams(
-    experimental::ShellMaterialParams const& inParams,
+    ShellMaterialParams const& inParams,
     CShellMaterialParams& outMaterial) {
   outMaterial = inParams;
 }
@@ -435,6 +435,6 @@ void InitializeOnce(entt::registry& reg);
 //  - stiffnessDampingCoefficient >= 0.
 //  - membraneCollapseBarrierScale >= 0.
 //  - membraneStrainStiffeningScale >= 0.
-void ValidateShellMaterialParams(experimental::ShellMaterialParams const& params, Error& error);
+void ValidateShellMaterialParams(ShellMaterialParams const& params, Error& error);
 
 } // namespace mochi::shell

@@ -41,7 +41,7 @@ real GetActorMass(entt::registry const& reg, entt::entity actor) {
 }
 } // namespace mochi::shell
 
-experimental::ShellMaterialParams mochi::experimental::ShellMaterialParamsFrom3dIsotropic(
+ShellMaterialParams mochi::experimental::ShellMaterialParamsFrom3dIsotropic(
     real youngsModulus3d,
     real poissonsRatio3d,
     real density3d,
@@ -77,7 +77,7 @@ experimental::ShellMaterialParams mochi::experimental::ShellMaterialParamsFrom3d
   real const membraneMu = thickness * youngsModulus3d / (2_r * (1_r + poissonsRatio3d));
   real const membraneLambda =
       thickness * youngsModulus3d * poissonsRatio3d / (1_r - Sqr(poissonsRatio3d));
-  return experimental::ShellMaterialParams{
+  return ShellMaterialParams{
       .membraneLambda = membraneLambda,
       .membraneMu = membraneMu,
       .bendingAlpha = bendingFactor * poissonsRatio3d,
@@ -85,9 +85,7 @@ experimental::ShellMaterialParams mochi::experimental::ShellMaterialParamsFrom3d
       .arealDensity = thickness * density3d};
 }
 
-void mochi::shell::ValidateShellMaterialParams(
-    experimental::ShellMaterialParams const& params,
-    Error& error) {
+void mochi::shell::ValidateShellMaterialParams(ShellMaterialParams const& params, Error& error) {
   MOCHI_ERROR_IF_NOT(
       IsFinite(params.membraneLambda) && IsFinite(params.membraneMu) &&
           IsFinite(params.bendingAlpha) && IsFinite(params.bendingBeta) &&

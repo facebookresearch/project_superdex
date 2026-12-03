@@ -1524,7 +1524,7 @@ TEST_F(ActorQueryTest, VisualNodePositionsAndNormals) {
   Real3 constexpr kExpected3{0_r, 1_r, 0_r};
 
   for (Actor* actor :
-       {CreateShellActor(_scene, shellParams, test::ExpectOK{}),
+       {_scene->CreateShellActor(shellParams, test::ExpectOK{}),
         _scene->CreateRigidActor(staticParams, test::ExpectOK{})}) {
     MOCHI_DEFER(_scene->DestroyActor(actor));
 
@@ -1585,7 +1585,7 @@ static Actor* CreateSkinnedShell(Scene* scene, Real3 const& position) {
   params.material.arealDensity = 1_r;
   params.layer = kDefaultLayer;
   params.worldFromLocal.SetTranslation(position);
-  return CreateShellActor(scene, params, ErrorAssert{});
+  return scene->CreateShellActor(params, ErrorAssert{});
 }
 
 using ContactSkinGetter = Span<real const> (Actor::*)(Error&) const;
@@ -1721,7 +1721,7 @@ TEST_F(ActorQueryTest, ShellContactSkinNodePositionsAndNormals) {
   params.shape = shape;
   params.material.arealDensity = 1_r;
   params.layer = kDefaultLayer;
-  auto* actor = CreateShellActor(_scene, params, test::ExpectOK{});
+  auto* actor = _scene->CreateShellActor(params, test::ExpectOK{});
   MOCHI_DEFER(_scene->DestroyActor(actor));
 
   MeshDataView const actorSkin = actor->GetContactSkinMesh();
@@ -1784,7 +1784,7 @@ TEST_F(ActorQueryTest, ContactSkinQueriesRequireContactSkin) {
   for (Actor const* actor :
        {CreateRigidCube(_scene, 1_r, Real3{}),
         CreateSoftCube(_scene, 1_r, Real3{}),
-        CreateShellActor(_scene, shellParams, test::ExpectOK{})}) {
+        _scene->CreateShellActor(shellParams, test::ExpectOK{})}) {
     EXPECT_EQ(MeshDataView{}, actor->GetContactSkinMesh());
     EXPECT_FALSE(actor->IsQuerySupported(QueryType::ContactSkinNodePositions));
     EXPECT_FALSE(actor->IsQuerySupported(QueryType::ContactSkinNodeNormals));

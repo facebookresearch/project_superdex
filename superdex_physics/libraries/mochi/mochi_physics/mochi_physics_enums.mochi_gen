@@ -29,11 +29,7 @@ enum ActorType {
   // @brief Articulated actor composed of rigid links connected by joints.
   Articulated,
 
-  // @brief [Experimental] Thin-shell actor for modeling cloth, membranes, and other thin-walled
-  // objects.
-  //
-  // @warning This is an experimental feature. It may be changed or removed in the future. Use at
-  // your own risk.
+  // @brief Thin-shell actor for modeling cloth, membranes, and other thin-walled objects.
   Shell,
 
   // @brief Rod actor for thin elastic rods.
@@ -314,17 +310,15 @@ enum QueryType {
   // @brief Positions of contact skin mesh nodes. Available via @ref
   // Actor::GetContactSkinMeshNodePositionsLocal.
   //
-  // @note Only supported for deformable actors whose shapes have contact skins, regardless of @ref
-  // SoftActorParams::useContactSkin / @ref RodActorParams::useContactSkin / @ref
-  // experimental::ShellActorParams::useContactSkin.
+  // @note Only supported for deformable actors whose shapes have contact skins, even if the actor
+  // does not use it for contact.
   ContactSkinNodePositions,
 
   // @brief Normals of contact skin mesh nodes. Available via @ref
   // Actor::GetContactSkinMeshNodeNormalsLocal.
   //
-  // @note Only supported for deformable actors whose shapes have contact skins, regardless of @ref
-  // SoftActorParams::useContactSkin / @ref RodActorParams::useContactSkin / @ref
-  // experimental::ShellActorParams::useContactSkin.
+  // @note Only supported for deformable actors whose shapes have contact skins, even if the actor
+  // does not use it for contact.
   ContactSkinNodeNormals,
 
   // @brief Contact points between actors. Available via @ref Actor::GetContactPointsWorld.

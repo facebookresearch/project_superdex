@@ -110,7 +110,7 @@ class ActorConvergenceWeightsTest : public test::MochiSceneTestBase {
     ShellActorParams p;
     p.shape = CreateTriShape(scale);
     p.material.arealDensity = arealDensity;
-    return CreateShellActor(_scene, p, test::ExpectOK{});
+    return _scene->CreateShellActor(p, test::ExpectOK{});
   }
 
   Actor* CreateRigidCube(Real3 scale = {1_r, 1_r, 1_r}, int dim = 4, real density = 1000_r) {

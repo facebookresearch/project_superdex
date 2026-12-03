@@ -85,6 +85,12 @@ MOCHI_METHOD_WITH_ERROR("CreateRodActor(params)", (+[](mochi::Scene& self, mochi
   auto reflectedResult = mochi::reflection::ToReflectionValue(result);
   return reflectedResult;
 })) MOCHI_ATTRIBUTE(Description("Create a rod actor.\n\nParameters:\n- params [in]: Parameters defining the rod actor.\n\nReturns: Pointer to the created Actor, or nullptr on error.\n\nSee also: RodActorParams, DestroyActor\n\nThrows std::runtime_error if the API reports an error."))
+MOCHI_METHOD_WITH_ERROR("CreateShellActor(params)", (+[](mochi::Scene& self, mochi::ShellActorParams const& value0, mochi::Error& error) -> mochi::ActorHandle {
+  decltype(auto) result = self.CreateShellActor(value0, error);
+  MOCHI_ERROR_RETURN(error, {});
+  auto reflectedResult = mochi::reflection::ToReflectionValue(result);
+  return reflectedResult;
+})) MOCHI_ATTRIBUTE(Description("Create a shell actor.\n\nParameters:\n- params [in]: Parameters defining the shell actor.\n\nReturns: Pointer to the created Actor, or nullptr on error.\n\nSee also: ShellActorParams, DestroyActor\n\nThrows std::runtime_error if the API reports an error."))
 MOCHI_METHOD("DestroyActor(actor)", (static_cast<void (mochi::Scene::*)(mochi::ActorHandle)>(&mochi::Scene::DestroyActor))) MOCHI_ATTRIBUTE(Description("Destroy an actor and remove it from the scene.\n\nParameters:\n- actor [in]: Handle of the actor to destroy. If valid, it must be owned by this\n  scene.\n\nNotes:\n- Nested actors cannot be destroyed individually. When you destroy the parent\n  actor (e.g. an articulation), all the nested actors will be destroyed\n  automatically.\n- Constraints attached to the actor are automatically destroyed.\n- An invalid handle or one that does not currently identify an actor in the\n  scene has no effect.\n- After the actor is destroyed, do not use its handle.\n\nSee also: GetActor, Actor::GetHandle"))
 MOCHI_PROPERTY("numActors", (&mochi::Scene::GetNumActors)) MOCHI_ATTRIBUTE(NoSerialize) MOCHI_ATTRIBUTE(Description("Get the number of actors in the scene, including nested link actors and nested\nsoft actors.\n\nReturns: Number of actors in the scene.\n\nNotes:\n- To count only top-level actors, iterate with ForEachActor and skip actors for\n  which Actor::IsNestedLinkActor or Actor::IsNestedSoftActor returns true."))
 MOCHI_METHOD_WITH_ERROR("CreateArticulatedSingleDofRangeConstraint(params)", (+[](mochi::Scene& self, mochi::ArticulatedSingleDofRangeConstraintParams const& value0, mochi::Error& error) -> mochi::ConstraintHandle {
@@ -222,12 +228,6 @@ MOCHI_METHOD_WITH_ERROR("RestoreStateFromScene(sceneFrom, handleFrom)", (+[](moc
 MOCHI_METHOD_WITH_ERROR("ApplyImprovedConvergenceSettings()", (+[](mochi::Scene& self, mochi::Error& error) -> void {
   mochi::experimental::ApplyImprovedConvergenceSettings(&self, error);
   MOCHI_ERROR_RETURN(error);
-})) MOCHI_ATTRIBUTE(Description("Throws std::runtime_error if the API reports an error."))
-MOCHI_METHOD_WITH_ERROR("CreateShellActor(params)", (+[](mochi::Scene& self, mochi::experimental::ShellActorParams const& value0, mochi::Error& error) -> mochi::ActorHandle {
-  decltype(auto) result = mochi::experimental::CreateShellActor(&self, value0, error);
-  MOCHI_ERROR_RETURN(error, {});
-  auto reflectedResult = mochi::reflection::ToReflectionValue(result);
-  return reflectedResult;
 })) MOCHI_ATTRIBUTE(Description("Throws std::runtime_error if the API reports an error."))
 MOCHI_PROPERTY_WITH_ERROR("sleepParams", (+[](mochi::Scene const& self, mochi::Error& error) -> mochi::experimental::SleepParams {
   decltype(auto) result = mochi::experimental::GetSleepParams(&self, error);

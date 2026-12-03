@@ -388,6 +388,51 @@ MOCHI_NO_INLINE void Define_Scene(PybindRegistry& registry) {
       , nb::arg("use_contact_skin") = mochi::RodActorParams{}.useContactSkin
       , nb::arg("contact_skin_element_type") = mochi::RodActorParams{}.contactSkinElementType
       , "Create a rod actor.\n\nArgs:\n    params (RodActorParams): Parameters defining the rod actor.\n\nReturns:\n    Pointer to the created :class:`~superdex.physics.Actor`, or None on error.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nSee Also:\n    :class:`~superdex.physics.RodActorParams`,\n    :meth:`~superdex.physics.Scene.destroy_actor`", nb::rv_policy::reference)
+    .def("create_shell_actor", [](mochi::Scene& self, mochi::ShellActorParams const& params) {
+      mochi::Error error;
+      auto result = self.CreateShellActor(params, error);
+      if (!error.IsOK()) {
+        throw MochiErrorException(error);
+      }
+      return result;
+    }
+      , nb::arg("params")
+      , "Create a shell actor.\n\nArgs:\n    params (ShellActorParams): Parameters defining the shell actor.\n\nReturns:\n    Pointer to the created :class:`~superdex.physics.Actor`, or None on error.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nSee Also:\n    :class:`~superdex.physics.ShellActorParams`,\n    :meth:`~superdex.physics.Scene.destroy_actor`"
+      , nb::rv_policy::reference
+    )
+    .def("create_shell_actor", [](mochi::Scene& self, nb::object name, nb::object layer, nb::object world_from_local, nb::object shape, nb::object material, nb::object collider_type, nb::object contact, nb::object point_cloud_collider, nb::object has_gravity, nb::object contact_element_type, nb::object use_contact_skin) {
+      mochi::ShellActorParams params{};
+      params.name = nb::cast<mochi::DynamicString>(name);
+      params.layer = nb::cast<mochi::DynamicString>(layer);
+      params.worldFromLocal = nb::cast<mochi::TransformRT>(world_from_local);
+      params.shape = nb::cast<mochi::ShapeHandle>(shape);
+      params.material = nb::cast<mochi::ShellMaterialParams>(material);
+      params.colliderType = nb::cast<mochi::ColliderType>(collider_type);
+      params.contact = nb::cast<mochi::ContactParams>(contact);
+      params.pointCloudCollider = nb::cast<mochi::PointCloudColliderParams>(point_cloud_collider);
+      params.hasGravity = nb::cast<bool>(has_gravity);
+      params.contactElementType = nb::cast<mochi::ActorBoundaryElementType>(contact_element_type);
+      params.useContactSkin = nb::cast<bool>(use_contact_skin);
+      mochi::Error error;
+      auto result = self.CreateShellActor(params, error);
+      if (!error.IsOK()) {
+        throw MochiErrorException(error);
+      }
+      return result;
+    }
+      , nb::kw_only()
+      , nb::arg("name") = mochi::ShellActorParams{}.name
+      , nb::arg("layer") = mochi::ShellActorParams{}.layer
+      , nb::arg("world_from_local").sig("...") = mochi::ShellActorParams{}.worldFromLocal
+      , nb::arg("shape").sig("...") = mochi::ShellActorParams{}.shape
+      , nb::arg("material").sig("...") = mochi::ShellActorParams{}.material
+      , nb::arg("collider_type") = mochi::ShellActorParams{}.colliderType
+      , nb::arg("contact").sig("...") = mochi::ShellActorParams{}.contact
+      , nb::arg("point_cloud_collider").sig("...") = mochi::ShellActorParams{}.pointCloudCollider
+      , nb::arg("has_gravity") = mochi::ShellActorParams{}.hasGravity
+      , nb::arg("contact_element_type") = mochi::ShellActorParams{}.contactElementType
+      , nb::arg("use_contact_skin") = mochi::ShellActorParams{}.useContactSkin
+      , "Create a shell actor.\n\nArgs:\n    params (ShellActorParams): Parameters defining the shell actor.\n\nReturns:\n    Pointer to the created :class:`~superdex.physics.Actor`, or None on error.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nSee Also:\n    :class:`~superdex.physics.ShellActorParams`,\n    :meth:`~superdex.physics.Scene.destroy_actor`", nb::rv_policy::reference)
     .def("destroy_actor", nb::overload_cast<mochi::Actor*>(&mochi::Scene::DestroyActor)
       , nb::arg("actor").none()
       , "Destroy an actor and remove it from the scene.\n\nArgs:\n    actor (Optional[Actor]): Pointer to the actor to destroy.\n\nNote:\n    Nested actors cannot be destroyed individually. When you destroy the parent\n    actor (e.g. an articulation), all the nested actors will be destroyed\n    automatically.\n\nNote:\n    Constraints attached to the actor are automatically destroyed.\n\nNote:\n    If ``actor`` is None, this function has no effect.\n\nNote:\n    After the actor is destroyed, do not use the pointer or its handle.\n\nWarning:\n    The pointer must be None or point to a live actor owned by this scene.\n    Passing a pointer to an actor that has been destroyed is undefined behavior.\n\nSee Also:\n    :meth:`~superdex.physics.Scene.get_actor`,\n    :meth:`~superdex.physics.Actor.get_handle`"

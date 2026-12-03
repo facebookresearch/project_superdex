@@ -4829,13 +4829,7 @@ class ActorType:
     ARTICULATED: ActorType
     """Articulated actor composed of rigid links connected by joints."""
     SHELL: ActorType
-    """[Experimental] Thin-shell actor for modeling cloth, membranes, and other
-    thin-walled objects.
-
-    Warning:
-        This is an experimental feature. It may be changed or removed in the future.
-        Use at your own risk.
-    """
+    """Thin-shell actor for modeling cloth, membranes, and other thin-walled objects."""
     ROD: ActorType
     """Rod actor for thin elastic rods."""
     COUNT: ActorType
@@ -5208,20 +5202,16 @@ class QueryType:
     :meth:`~superdex.physics.Actor.get_contact_skin_mesh_node_positions_local`.
 
     Note:
-        Only supported for deformable actors whose shapes have contact skins,
-        regardless of :attr:`~superdex.physics.SoftActorParams.use_contact_skin` /
-        :attr:`~superdex.physics.RodActorParams.use_contact_skin` /
-        :attr:`~superdex.physics.experimental.ShellActorParams.use_contact_skin`.
+        Only supported for deformable actors whose shapes have contact skins, even
+        if the actor does not use it for contact.
     """
     CONTACT_SKIN_NODE_NORMALS: QueryType
     """Normals of contact skin mesh nodes. Available via
     :meth:`~superdex.physics.Actor.get_contact_skin_mesh_node_normals_local`.
 
     Note:
-        Only supported for deformable actors whose shapes have contact skins,
-        regardless of :attr:`~superdex.physics.SoftActorParams.use_contact_skin` /
-        :attr:`~superdex.physics.RodActorParams.use_contact_skin` /
-        :attr:`~superdex.physics.experimental.ShellActorParams.use_contact_skin`.
+        Only supported for deformable actors whose shapes have contact skins, even
+        if the actor does not use it for contact.
     """
     CONTACT_POINTS: QueryType
     """Contact points between actors. Available via
@@ -6315,7 +6305,7 @@ class PointCloudColliderParams:
 
     See Also:
         :attr:`~superdex.physics.RodActorParams.point_cloud_collider`,
-        :attr:`~superdex.physics.experimental.ShellActorParams.point_cloud_collider`
+        :attr:`~superdex.physics.ShellActorParams.point_cloud_collider`
     """
     radius: float
     """Range of interaction of the contact penalty potential evaluated between pairs of
@@ -6492,6 +6482,189 @@ class RodActorParams:
         has_gravity: bool = ...,
         use_contact_skin: bool = ...,
         contact_skin_element_type: ActorBoundaryElementType | int = ...,
+    ) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
+class ShellMaterialParams:
+    """Material properties of a shell actor.
+
+    The membrane and bending responses are modeled independently, as is common in
+    cloth modeling for graphics, rather than derived jointly from a 3D constitutive
+    model and a thickness. All stiffnesses are integrated through the thickness.
+
+    See Also:
+        :class:`~superdex.physics.ShellActorParams`,
+        :func:`~superdex.physics.experimental.shell_material_params_from3d_isotropic`
+    """
+    membrane_lambda: float
+    """Membrane (in-plane) first Lamé parameter [Pa*m]. Must satisfy `membraneLambda >
+    -membraneMu`.
+
+    Note:
+        The plane-stress reduction of any valid isotropic 3D material gives
+        `membraneLambda / membraneMu < 2`, approaching 2 in the incompressible
+        limit. Larger ratios are still well-posed, but do not correspond to any
+        valid isotropic 3D material, so shell actor creation logs a warning for
+        them.
+    """
+    membrane_mu: float
+    """Membrane (in-plane) second Lamé parameter (shear modulus) [Pa*m]. Must be
+    positive.
+    """
+    bending_alpha: float
+    """Isotropic bending stiffness first parameter [Pa*m^3]. Must satisfy `bendingAlpha
+    > -bendingBeta / 2`.
+
+    Note:
+        For a plate of homogeneous isotropic material, this is `D·ν`, where `D =
+        E·h³/(12·(1 - ν²))` is the flexural rigidity for Young's modulus `E`,
+        Poisson's ratio `ν`, and thickness `h`.
+    """
+    bending_beta: float
+    """Isotropic bending stiffness second parameter [Pa*m^3]. Must be positive.
+
+    Note:
+        For a plate of homogeneous isotropic material, this is `D·(1 - ν)`, with `D`
+        and `ν` as in :attr:`~superdex.physics.ShellMaterialParams.bending_alpha`.
+    """
+    areal_density: float
+    """Mass per unit undeformed area [kg/m^2]. Must be positive.
+
+    Note:
+        For a shell made of homogeneous material, this is the 3D mass density (per
+        unit volume) times the thickness.
+    """
+    mass_damping_coefficient: float
+    """Mass-proportional damping coefficient [1/s]. Must be non-negative."""
+    stiffness_damping_coefficient: float
+    """Stiffness-proportional damping coefficient [s]. Must be non-negative."""
+    membrane_collapse_barrier_scale: float
+    """Dimensionless scale of an optional barrier against membrane collapse. Must be
+    non-negative.
+
+    The barrier energy per unit undeformed area is `2·η·μ·max(tr(C⁻¹) - 2, 0)³`,
+    where `η` is
+    :attr:`~superdex.physics.ShellMaterialParams.membrane_collapse_barrier_scale`,
+    `μ` is :attr:`~superdex.physics.ShellMaterialParams.membrane_mu`, and `C` is the
+    in-plane right Cauchy-Green tensor. It vanishes unless some in-plane direction
+    is compressed, adds no stiffness at rest, and resists membrane collapse under
+    large compression. Increase it if elements still collapse under in-plane
+    compression; `membraneLambda / membraneMu > 2` may need more. Zero disables it,
+    leaving the plain St. Venant-Kirchhoff membrane response.
+    """
+    membrane_strain_stiffening_scale: float
+    """Dimensionless scale of an optional strain-stiffening energy. Must be
+    non-negative.
+
+    The energy per unit undeformed area is `η·μ·Σᵢ max(eᵢ, 0)³`, where `η` is
+    :attr:`~superdex.physics.ShellMaterialParams.membrane_strain_stiffening_scale`,
+    `μ` is :attr:`~superdex.physics.ShellMaterialParams.membrane_mu`, and `eᵢ` are
+    the in-plane principal Green-Lagrange strains. It vanishes unless some in-plane
+    direction is stretched, adds no stiffness at rest, and stiffens the membrane
+    progressively under tension. Zero disables it.
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        membrane_lambda: float = ...,
+        membrane_mu: float = ...,
+        bending_alpha: float = ...,
+        bending_beta: float = ...,
+        areal_density: float = ...,
+        mass_damping_coefficient: float = ...,
+        stiffness_damping_coefficient: float = ...,
+        membrane_collapse_barrier_scale: float = ...,
+        membrane_strain_stiffening_scale: float = ...,
+    ) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
+class ShellActorParams:
+    """Parameters to create a shell actor.
+
+    A shell actor is a 2D deformable body whose geometry is a triangle mesh, for
+    modeling cloth, membranes, and other thin-walled objects.
+
+    See Also:
+        :meth:`~superdex.physics.Scene.create_shell_actor`
+    """
+    name: str
+    """Actor name."""
+    layer: str
+    """Contact layer name."""
+    world_from_local: TransformRT
+    """World-from-local transform applied to the shape."""
+    shape: ShapeHandle
+    """Shape handle defining the shell geometry.
+
+    Note:
+        Actor creation fails if the shape is not a triangular mesh shape or has a
+        node that no element references.
+
+    Note:
+        A shell actor uses a visual mesh only when the shape has embedding data.
+        Without it, the visual mesh is ignored with a warning.
+
+    Note:
+        Setting :attr:`~superdex.physics.ShellActorParams.use_contact_skin` to true
+        requires :attr:`~superdex.physics.ModelData.contact_skin_mesh`.
+    """
+    material: ShellMaterialParams
+    """Shell material properties."""
+    collider_type: ColliderType
+    """Collider type used to represent the shell for contact.
+
+    Note:
+        Only :class:`NONE <superdex.physics.ColliderType>`, :class:`POINT_CLOUD
+        <superdex.physics.ColliderType>`, and :class:`AUTO
+        <superdex.physics.ColliderType>` (equivalent to :class:`POINT_CLOUD
+        <superdex.physics.ColliderType>`) are supported.
+    """
+    contact: ContactParams
+    """Contact mechanics properties."""
+    point_cloud_collider: PointCloudColliderParams
+    """Geometric and logical properties of the point-cloud collider."""
+    has_gravity: bool
+    """Enables gravity."""
+    contact_element_type: ActorBoundaryElementType
+    """Element type controlling the number of contact samples per triangle on the
+    selected contact mesh.
+    """
+    use_contact_skin: bool
+    """Use the shape's authored contact skin for colliding contact samples.
+
+    Actor creation fails unless the shape has a contact skin. This changes the
+    shell's colliding contact samples. The point-cloud collider, when enabled,
+    remains discretized on the physics mesh.
+
+    Note:
+        The contact skin is exposed through
+        :meth:`~superdex.physics.Actor.get_contact_skin_mesh` and
+        :class:`CONTACT_SKIN_NODE_POSITIONS <superdex.physics.QueryType>` /
+        :class:`CONTACT_SKIN_NODE_NORMALS <superdex.physics.QueryType>`
+        independently of this flag.
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        name: str = ...,
+        layer: str = ...,
+        world_from_local: TransformRT = ...,
+        shape: ShapeHandle = ...,
+        material: ShellMaterialParams = ...,
+        collider_type: ColliderType | int = ...,
+        contact: ContactParams = ...,
+        point_cloud_collider: PointCloudColliderParams = ...,
+        has_gravity: bool = ...,
+        contact_element_type: ActorBoundaryElementType | int = ...,
+        use_contact_skin: bool = ...,
     ) -> None: ...
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
@@ -14662,6 +14835,39 @@ class Scene:
         has_gravity: bool = ...,
         use_contact_skin: bool = ...,
         contact_skin_element_type: ActorBoundaryElementType | int = ...,
+    ) -> Optional[Actor]: ...
+    @overload
+    def create_shell_actor(self, params: ShellActorParams) -> Optional[Actor]:
+        """Create a shell actor.
+
+        Args:
+            params (ShellActorParams): Parameters defining the shell actor.
+
+        Returns:
+            Pointer to the created :class:`~superdex.physics.Actor`, or None on error.
+
+        Raises:
+            :class:`~superdex.physics.Error`: If an error occurs.
+
+        See Also:
+            :class:`~superdex.physics.ShellActorParams`,
+            :meth:`~superdex.physics.Scene.destroy_actor`
+        """
+    @overload
+    def create_shell_actor(
+        self,
+        *,
+        name: str = ...,
+        layer: str = ...,
+        world_from_local: TransformRT = ...,
+        shape: ShapeHandle = ...,
+        material: ShellMaterialParams = ...,
+        collider_type: ColliderType | int = ...,
+        contact: ContactParams = ...,
+        point_cloud_collider: PointCloudColliderParams = ...,
+        has_gravity: bool = ...,
+        contact_element_type: ActorBoundaryElementType | int = ...,
+        use_contact_skin: bool = ...,
     ) -> Optional[Actor]: ...
     @overload
     def destroy_actor(self, actor: Optional[Actor]) -> None:

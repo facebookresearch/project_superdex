@@ -15,7 +15,7 @@
 """Example: T-shirt on Plane
 
 Simulates a t-shirt cloth mesh with self-contact falling onto a static ground
-plane, modeled as an experimental shell actor.
+plane, modeled as a shell actor.
 
 It demonstrates:
 - Loading a triangle-mesh garment from a file
@@ -72,7 +72,7 @@ def create_tshirt_on_plane_simulation() -> tuple[Scene, Actor, Actor]:
     )
 
     # Create the shell actor with point-cloud self-contact.
-    shell_params = sdp.experimental.ShellActorParams(
+    shell_params = sdp.ShellActorParams(
         name="T-shirt",
         shape=shape,
         material=material,
@@ -83,7 +83,7 @@ def create_tshirt_on_plane_simulation() -> tuple[Scene, Actor, Actor]:
     shell_params.point_cloud_collider.radius = CONTACT_RADIUS
     shell_params.point_cloud_collider.self_contact = True
 
-    shell_actor = sdp.experimental.create_shell_actor(scene, shell_params)
+    shell_actor = scene.create_shell_actor(shell_params)
 
     return scene, shell_actor, rigid_plane_actor
 

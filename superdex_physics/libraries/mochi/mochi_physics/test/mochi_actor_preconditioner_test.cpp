@@ -74,7 +74,7 @@ class ActorPreconditionerTest : public test::MochiSceneTestBase {
     ShellActorParams params;
     params.shape = _mochiContext->CreateTriMeshShape(
         Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), test::ExpectOK{});
-    return CreateShellActor(_scene, params, test::ExpectOK{});
+    return _scene->CreateShellActor(params, test::ExpectOK{});
   }
 
   Actor* CreateRod() {

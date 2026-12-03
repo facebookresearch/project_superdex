@@ -431,72 +431,7 @@ struct experimental::ExperimentalSoftSkinnedActorParams [equality(default), no_r
 
 fn experimental::GenerateTubularRodModelData(Span<Real3 const> nodes [units("m")], Span<Real3 const> elementFrameAxes, real radius [units("m")], int numCrossSectionSegments, bool isClosedLoop) -> ModelData [mochi_error, no_capi];
 
-struct experimental::ShellMaterialParams {
-  real membraneLambda [units("Pa*m")] = 300;
-  real membraneMu [units("Pa*m")] = 400;
-  real bendingAlpha [units("Pa*m^3")] = 0.00002;
-  real bendingBeta [units("Pa*m^3")] = 0.00007;
-  real arealDensity [units("kg/m^2")] = 1.0;
-  real massDampingCoefficient [units("1/s")] = 0;
-  real stiffnessDampingCoefficient [units("s")] = 0;
-  real membraneCollapseBarrierScale = 1e-3;
-  real membraneStrainStiffeningScale = 0;
-};
-
-// @brief Parameters for creating an experimental shell actor.
-struct experimental::ShellActorParams {
-
-  // @brief Actor name.
-  String name;
-
-  // @brief Contact layer name.
-  String layer;
-
-  // @brief World-from-local transform applied to the shape.
-  TransformRT worldFromLocal;
-
-  // @brief Shape handle defining the shell geometry.
-  //
-  // @note Actor creation fails if the shape is not a triangular mesh shape or has a node that no
-  // element references.
-  ShapeHandle shape [no_reflection];  # REFLECTION TODO: shape handles do not serialize yet.
-
-  // @brief Shell material properties.
-  experimental::ShellMaterialParams material;
-
-  // @brief Collider type used to represent the shell for contact.
-  //
-  // @note Currently, the only supported values are PointCloud (participates in point-cloud
-  // contact) and None (no contact).
-  ColliderType colliderType = ColliderType::PointCloud;
-
-  // @brief Contact mechanics properties.
-  ContactParams contact;
-
-  // @brief Geometric and logical properties of the point-cloud collider.
-  PointCloudColliderParams pointCloudCollider;
-
-  // @brief Enables gravity.
-  bool hasGravity = true;
-
-  // @brief Element type controlling the number of contact samples per triangle on the selected
-  // contact mesh.
-  ActorBoundaryElementType contactElementType = ActorBoundaryElementType::Default;
-
-  // @brief Use the shape's authored contact skin for colliding contact samples.
-  //
-  // @details Actor creation fails unless the shape has a contact skin. This changes the shell's
-  // colliding contact samples. The point-cloud collider, when enabled, remains discretized on the
-  // physics mesh.
-  //
-  // @note The contact skin is exposed through @ref Actor::GetContactSkinMesh and @ref
-  // QueryType::ContactSkinNodePositions / @ref QueryType::ContactSkinNodeNormals independently of
-  // this flag.
-  bool useContactSkin = false;
-};
-
-fn experimental::CreateShellActor(Scene* scene, experimental::ShellActorParams const& params) -> Actor* [mochi_error, nullable];
-fn experimental::ShellMaterialParamsFrom3dIsotropic(real youngsModulus3d, real poissonsRatio3d, real density3d, real thickness) -> experimental::ShellMaterialParams [mochi_error];
+fn experimental::ShellMaterialParamsFrom3dIsotropic(real youngsModulus3d, real poissonsRatio3d, real density3d, real thickness) -> ShellMaterialParams [mochi_error];
 
 // @brief Calibrate the normal viscous damping coefficient to approximate a target coefficient of
 // restitution (CoR).

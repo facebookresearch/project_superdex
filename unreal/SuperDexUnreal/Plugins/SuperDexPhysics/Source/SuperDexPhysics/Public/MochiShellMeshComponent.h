@@ -37,12 +37,11 @@ class SUPERDEXPHYSICS_API UMochiShellMeshComponent : public UMochiDeformableMesh
       EditAnywhere,
       Category = "SuperDex Physics",
       meta = (ValidEnumValues = "None, Auto, PointCloud"))
-  EMochiColliderType ColliderType =
-      ::ToUnreal(mochi::experimental::ShellActorParams{}.colliderType);
+  EMochiColliderType ColliderType = ::ToUnreal(mochi::ShellActorParams{}.colliderType);
 
   /** Use the shell's authored contact skin for contact sampling instead of the physics mesh. */
   UPROPERTY(EditAnywhere, Category = "SuperDex Physics")
-  bool bUseContactSkin = mochi::experimental::ShellActorParams{}.useContactSkin;
+  bool bUseContactSkin = mochi::ShellActorParams{}.useContactSkin;
 
   /** Boundary elements used for shell contact sampling. */
   UPROPERTY(
@@ -50,7 +49,7 @@ class SUPERDEXPHYSICS_API UMochiShellMeshComponent : public UMochiDeformableMesh
       Category = "SuperDex Physics",
       meta = (ValidEnumValues = "P1Q1, P1Q3, P1Q6, Default"))
   EMochiActorBoundaryElementType ContactElementType =
-      ::ToUnreal(mochi::experimental::ShellActorParams{}.contactElementType);
+      ::ToUnreal(mochi::ShellActorParams{}.contactElementType);
 
   /**
    * Point-cloud collider interaction radius [m]. Contact samples spaced further apart than this

@@ -106,6 +106,8 @@ class Scene {
 
   virtual Actor* CreateRodActor(RodActorParams const& params, Error& error) = 0;
 
+  virtual Actor* CreateShellActor(ShellActorParams const& params, Error& error) = 0;
+
   virtual void DestroyActor(ActorHandle actor) = 0;
 
   virtual void DestroyActor(Actor* actor) = 0;

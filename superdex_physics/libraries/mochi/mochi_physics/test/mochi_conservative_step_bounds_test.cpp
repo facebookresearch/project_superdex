@@ -315,12 +315,12 @@ TEST(ConservativeStepBoundsVelocitySystemTest, DeformableSdfColliderIncludesPhys
 
 TEST_F(ConservativeStepBoundsVelocityTest, ShellMaxGeometrySpeedUsesDeformableDispatch) {
   auto&& [coords, connectivity] = test::CreateMinimalTriMeshUnitCube();
-  experimental::ShellActorParams params;
+  ShellActorParams params;
   params.shape = _mochiContext->CreateTriMeshShape(
       Flatten(MakeSpan(coords)), Flatten(MakeSpan(connectivity)), test::ExpectOK{});
   params.hasGravity = false;
   params.colliderType = ColliderType::None;
-  Actor* actor = experimental::CreateShellActor(_scene, params, test::ExpectOK{});
+  Actor* actor = _scene->CreateShellActor(params, test::ExpectOK{});
   entt::entity const actorEntity = GetEntity(actor);
 
   DynamicArray<real> velocity(actor->GetNumDofs(), 0_r);

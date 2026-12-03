@@ -915,11 +915,11 @@ TEST_P(IntegrationMethodTest, QuasistaticStepEndsAtRestAtEquilibrium) {
   softParams.worldFromLocal.SetTranslation(Real3{2_r, 0_r, 0_r});
   Actor* soft = _scene->CreateSoftActor(softParams, test::ExpectOK{});
   auto const [triCoordinates, triConnectivity] = test::CreateMinimalTriMeshUnitCube();
-  experimental::ShellActorParams shellParams;
+  ShellActorParams shellParams;
   shellParams.shape = _mochiContext->CreateTriMeshShape(
       Flatten(MakeSpan(triCoordinates)), Flatten(MakeSpan(triConnectivity)), test::ExpectOK{});
   shellParams.worldFromLocal.SetTranslation(Real3{4_r, 0_r, 0_r});
-  Actor* shell = experimental::CreateShellActor(_scene, shellParams, test::ExpectOK{});
+  Actor* shell = _scene->CreateShellActor(shellParams, test::ExpectOK{});
   for (Actor* cube : {soft, shell}) {
     real const faceX = cube->GetRootTransform().GetTranslation()[0];
     experimental::ConstrainNodesByPosition(

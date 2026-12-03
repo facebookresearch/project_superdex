@@ -117,7 +117,7 @@ static mochi::SoftActorParams CreateSoftActorParams(
   return ActorParams;
 }
 
-mochi::experimental::ShellActorParams CreateShellActorParams(
+mochi::ShellActorParams CreateShellActorParams(
     const char* Name,
     const FTransform& WorldFromLocal,
     const char* LayerStr,
@@ -131,7 +131,7 @@ mochi::experimental::ShellActorParams CreateShellActorParams(
     EMochiActorBoundaryElementType ContactElementType) {
   MOCHI_PROFILE_SCOPE();
   FUnrealToMochiConverter U2m;
-  mochi::experimental::ShellActorParams ShellParams;
+  mochi::ShellActorParams ShellParams;
   ShellParams.name = Name;
   ShellParams.layer = LayerStr;
   ShellParams.worldFromLocal = U2m.TransformToMochi_RT(WorldFromLocal);
@@ -474,7 +474,7 @@ UMochiActorObject* UMochiActorObject::CreateShell(
     MOCHI_ERROR_RETURN(E);
     const FString NameStr = ActorName + "___ShellActor";
     const FString LayerStr = Layer.ToString();
-    const mochi::experimental::ShellActorParams ShellParams = CreateShellActorParams(
+    const mochi::ShellActorParams ShellParams = CreateShellActorParams(
         TCHAR_TO_ANSI(*NameStr),
         WorldFromLocal,
         TCHAR_TO_ANSI(*LayerStr),
@@ -487,7 +487,7 @@ UMochiActorObject* UMochiActorObject::CreateShell(
         bUseContactSkin,
         ContactElementType);
 
-    mochi::Actor* Actor = mochi::experimental::CreateShellActor(PhysicsScene, ShellParams, E);
+    mochi::Actor* Actor = PhysicsScene->CreateShellActor(ShellParams, E);
     MOCHI_ERROR_RETURN(E);
     CreatedActorHandle = Actor->GetHandle();
   });

@@ -277,6 +277,58 @@ struct RodActorParams {
 #endif
 };
 
+struct ShellMaterialParams {
+  real membraneLambda = 300_r;
+
+  real membraneMu = 400_r;
+
+  real bendingAlpha = 0.00002_r;
+
+  real bendingBeta = 0.00007_r;
+
+  real arealDensity = 1.0_r;
+
+  real massDampingCoefficient = 0_r;
+
+  real stiffnessDampingCoefficient = 0_r;
+
+  real membraneCollapseBarrierScale = 1e-3_r;
+
+  real membraneStrainStiffeningScale = 0_r;
+
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(ShellMaterialParams const&) const = default;
+#endif
+};
+
+struct ShellActorParams {
+  DynamicString name;
+
+  DynamicString layer;
+
+  TransformRT worldFromLocal = TransformRT::Identity();
+
+  ShapeHandle shape;
+
+  ShellMaterialParams material = {};
+
+  ColliderType colliderType = ColliderType::PointCloud;
+
+  ContactParams contact;
+
+  PointCloudColliderParams pointCloudCollider = {};
+
+  bool hasGravity = true;
+
+  ActorBoundaryElementType contactElementType = ActorBoundaryElementType::Default;
+
+  bool useContactSkin = false;
+
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(ShellActorParams const&) const = default;
+#endif
+};
+
 struct ArticulatedJointParams {
   DynamicString name;
   ArticulatedJointType type = ArticulatedJointType::Invalid;

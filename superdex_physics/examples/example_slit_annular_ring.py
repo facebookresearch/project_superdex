@@ -73,9 +73,8 @@ def create_simulation() -> tuple[Scene, Actor]:
     material.mass_damping_coefficient = MASS_DAMPING_COEFFICIENT
     # Solve the same plain StVK problem as the literature benchmark.
     material.membrane_collapse_barrier_scale = 0.0
-    actor = sdp.experimental.create_shell_actor(
-        scene,
-        sdp.experimental.ShellActorParams(
+    actor = scene.create_shell_actor(
+        sdp.ShellActorParams(
             name="SlitAnnularRing",
             shape=shape,
             material=material,

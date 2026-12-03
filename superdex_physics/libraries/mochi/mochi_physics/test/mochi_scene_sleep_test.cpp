@@ -231,7 +231,7 @@ class SceneSleep : public test::MochiSceneTestBase {
         params.shape = _mochiContext->CreateTriMeshShape(
             Flatten(MakeConstSpan(coords)), Flatten(MakeConstSpan(conn)), test::ExpectOK{});
         params.worldFromLocal.SetTranslation(cornerAt(kThinActorSize));
-        return CreateShellActor(_scene, params, test::ExpectOK{});
+        return _scene->CreateShellActor(params, test::ExpectOK{});
       }
       case ActorType::Rod: {
         // Along x, centered on the rod's local origin.

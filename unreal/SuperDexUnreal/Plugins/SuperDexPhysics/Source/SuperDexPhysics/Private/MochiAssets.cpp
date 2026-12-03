@@ -155,12 +155,11 @@ void UMochiMaterialParams::FromMochi(const mochi::SoftMaterialParams& Mochi) {
 //------------------------------------------------------------------------------
 
 UMochiShellMaterialParams::UMochiShellMaterialParams() {
-  FromMochi(mochi::experimental::ShellMaterialParams{});
+  FromMochi(mochi::ShellMaterialParams{});
 }
 
 #if WITH_EDITOR
-bool UMochiShellMaterialParams::TryDeriveFrom3DMaterial(
-    mochi::experimental::ShellMaterialParams& Result) const {
+bool UMochiShellMaterialParams::TryDeriveFrom3DMaterial(mochi::ShellMaterialParams& Result) const {
   mochi::Error Error;
   Result = mochi::experimental::ShellMaterialParamsFrom3dIsotropic(
       mochi::real(YoungModulus3D),
@@ -194,7 +193,7 @@ bool UMochiShellMaterialParams::TryDeriveFrom3DMaterial(
 #endif
 
 void UMochiShellMaterialParams::SetElasticAndDensityParameters(
-    const mochi::experimental::ShellMaterialParams& Mochi) {
+    const mochi::ShellMaterialParams& Mochi) {
   MembraneLambda = Mochi.membraneLambda;
   MembraneMu = Mochi.membraneMu;
   BendingAlpha = Mochi.bendingAlpha;
@@ -202,8 +201,8 @@ void UMochiShellMaterialParams::SetElasticAndDensityParameters(
   ArealDensity = Mochi.arealDensity;
 }
 
-mochi::experimental::ShellMaterialParams UMochiShellMaterialParams::ToMochi() const {
-  mochi::experimental::ShellMaterialParams Result;
+mochi::ShellMaterialParams UMochiShellMaterialParams::ToMochi() const {
+  mochi::ShellMaterialParams Result;
   Result.membraneLambda = mochi::real(MembraneLambda);
   Result.membraneMu = mochi::real(MembraneMu);
   Result.bendingAlpha = mochi::real(BendingAlpha);
@@ -216,7 +215,7 @@ mochi::experimental::ShellMaterialParams UMochiShellMaterialParams::ToMochi() co
 }
 
 // Populate from native Mochi type.
-void UMochiShellMaterialParams::FromMochi(const mochi::experimental::ShellMaterialParams& Mochi) {
+void UMochiShellMaterialParams::FromMochi(const mochi::ShellMaterialParams& Mochi) {
   SetElasticAndDensityParameters(Mochi);
   MassDampingCoefficient = Mochi.massDampingCoefficient;
   StiffnessDampingCoefficient = Mochi.stiffnessDampingCoefficient;
@@ -225,7 +224,7 @@ void UMochiShellMaterialParams::FromMochi(const mochi::experimental::ShellMateri
 
 #if WITH_EDITOR
 void UMochiShellMaterialParams::Apply3DParametersTo2D() {
-  mochi::experimental::ShellMaterialParams Material;
+  mochi::ShellMaterialParams Material;
   if (!TryDeriveFrom3DMaterial(Material)) {
     return;
   }

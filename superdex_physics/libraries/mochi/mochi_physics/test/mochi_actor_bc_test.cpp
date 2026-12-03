@@ -639,10 +639,10 @@ TEST_P(MochiActorBCFixedDofs, FixedDofsStayAtBoundaryValues) {
     ASSERT_EQ(ActorType::Shell, actorType);
     auto [coordinates, connectivity] =
         test::CreateMinimalTriMeshUnitCube(Real3{kBoxWidth, kBoxWidth, kBoxWidth});
-    experimental::ShellActorParams params;
+    ShellActorParams params;
     params.shape = _mochiContext->CreateTriMeshShape(
         Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), test::ExpectOK{});
-    actor = experimental::CreateShellActor(_scene, params, test::ExpectOK{});
+    actor = _scene->CreateShellActor(params, test::ExpectOK{});
   }
   DeformableNodeToRigidConstraintParams attachment;
   attachment.rigidActor = firstActor->GetHandle();
