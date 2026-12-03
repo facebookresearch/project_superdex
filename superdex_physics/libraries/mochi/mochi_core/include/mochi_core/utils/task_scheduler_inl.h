@@ -117,14 +117,25 @@ namespace details {
 template <typename FN>
 class IndexClaims {
  public:
+  // Adds the unit to the caller's semaphore.
   template <typename F>
-  IndexClaims(F&& forEach, int count, TaskSemaphore done)
+  IndexClaims(F&& forEach, int count, TaskSemaphore const& done)
       : _forEach(std::in_place, std::forward<F>(forEach)),
         _count(count),
         _unfinished(count),
-        _done(std::move(done)) {
+        _done(done) {
     MOCHI_ASSERT_VERBOSE(count > 0, "No indices to claim.");
     _done.Add();
+  }
+
+  // Counts on a semaphore of its own, so that Wait() waits for these indices only.
+  template <typename F>
+  IndexClaims(F&& forEach, int count)
+      : _forEach(std::in_place, std::forward<F>(forEach)),
+        _count(count),
+        _unfinished(count),
+        _done(1) {
+    MOCHI_ASSERT_VERBOSE(count > 0, "No indices to claim.");
   }
 
   void RunUnclaimed() {
@@ -155,29 +166,23 @@ class IndexClaims {
   TaskSemaphore const _done;
 };
 
-// Adds up to maxTasks tasks that claim the indices [0, n), calling fn on each, and returns
-// the claims, which a blocking caller can also claim indices from. A caller that runs on a worker
-// and doesn't claim indices itself counts that worker in maxTasks, since the worker runs tasks
-// while the caller waits. The tasks keep the claims alive while they claim indices. A task that
-// starts after every index is claimed does nothing, so no one waits for it.
+// Adds numTasks tasks that claim the indices of claims and keep it alive while they claim. A task
+// that starts after every index is claimed does nothing, so no one waits for it.
 template <typename FN>
-std::shared_ptr<IndexClaims<std::decay_t<FN>>> AddIndexClaimingTasks(
+void AddClaimingTasks(
     TaskScheduler& scheduler,
-    int maxTasks,
-    TaskSemaphore sem,
     [[maybe_unused]] std::string_view debugNameStringLiteral,
-    int n,
-    FN&& fn) {
-  auto claims =
-      std::make_shared<IndexClaims<std::decay_t<FN>>>(std::forward<FN>(fn), n, std::move(sem));
-  int const numTasks = Min(n, maxTasks);
+    std::shared_ptr<IndexClaims<FN>> const& claims,
+    int numTasks) {
+  // Each task copies claims into a non-const capture, so converting the task to a TaskFn moves the
+  // copy instead of copying it again.
   for (int t = 0; t < numTasks; ++t) {
 #if MOCHI_TASK_PROFILE_VERBOSITY == MOCHI_TASK_PROFILE_VERBOSITY_HIGH
     // TaskScheduler will wrap our std::function in another one, which will add custom formatted
     // profile labels.
-    scheduler.AddTask(debugNameStringLiteral, [claims]() { claims->RunUnclaimed(); });
+    scheduler.AddTask(debugNameStringLiteral, [claims = claims]() { claims->RunUnclaimed(); });
 #else
-    scheduler.AddTaskNoProfile([claims]() {
+    scheduler.AddTaskNoProfile([claims = claims]() {
 #if MOCHI_TASK_PROFILE_VERBOSITY == MOCHI_TASK_PROFILE_VERBOSITY_LOW
       MOCHI_PROFILE_SCOPE_N("RunTask");
 #endif
@@ -185,8 +190,23 @@ std::shared_ptr<IndexClaims<std::decay_t<FN>>> AddIndexClaimingTasks(
     });
 #endif
   }
+}
 
-  return claims;
+// Calls fn(i) for each i in [0, n) through tasks that claim the indices, one per other thread plus
+// one for the caller's own worker if it runs on one, since that worker runs tasks while the caller
+// waits.
+template <typename FN>
+void AddIndexClaimingTasks(
+    TaskScheduler& scheduler,
+    int numOtherThreads,
+    TaskSemaphore const& sem,
+    std::string_view debugNameStringLiteral,
+    int n,
+    FN&& fn) {
+  MOCHI_ASSERT_VERBOSE(numOtherThreads > 0, "No other threads to share the indices with.");
+  int const maxTasks = numOtherThreads + (TaskScheduler::IsCurrentThreadAWorker() ? 1 : 0);
+  auto const claims = std::make_shared<IndexClaims<std::decay_t<FN>>>(std::forward<FN>(fn), n, sem);
+  mochi::details::AddClaimingTasks(scheduler, debugNameStringLiteral, claims, Min(n, maxTasks));
 }
 } // namespace details
 
@@ -214,9 +234,8 @@ void ScheduleForN(
     return;
   }
 
-  int const maxTasks = numOtherThreads + (TaskScheduler::IsCurrentThreadAWorker() ? 1 : 0);
   mochi::details::AddIndexClaimingTasks(
-      *scheduler, maxTasks, sem, debugNameStringLiteral, n, std::forward<FN>(fn));
+      *scheduler, numOtherThreads, sem, debugNameStringLiteral, n, std::forward<FN>(fn));
 }
 
 template <typename ContainerT, typename FN>
@@ -262,8 +281,6 @@ void ScheduleForEachIf(
     return;
   }
 
-  int const maxTasks = numOtherThreads + (TaskScheduler::IsCurrentThreadAWorker() ? 1 : 0);
-
   // Taking pred instead of a filtered range lets this copy reserve upfront and still call pred once
   // per item.
   DynamicArray<typename std::iterator_traits<decltype(first)>::value_type> copies;
@@ -274,7 +291,7 @@ void ScheduleForEachIf(
   int const n = isize(copies);
   mochi::details::AddIndexClaimingTasks(
       *scheduler,
-      maxTasks,
+      numOtherThreads,
       sem,
       debugNameStringLiteral,
       n,
@@ -334,19 +351,15 @@ void ParallelForRange(
     forRange(localRangeBegin, localRangeBegin + numPerSubRange);
   };
 
-  std::shared_ptr<mochi::details::IndexClaims<decltype(forSubRange)>> claims;
+  using Claims = mochi::details::IndexClaims<decltype(forSubRange)>;
+  std::shared_ptr<Claims> claims;
   if (numTasks > 0) {
+    claims = std::make_shared<Claims>(std::move(forSubRange), numClaimableSubRanges);
 #if MOCHI_TASK_PROFILE_VERBOSITY == MOCHI_TASK_PROFILE_VERBOSITY_HIGH
     MOCHI_PROFILE_DESCRIPTION_F(
         "%d items, %d sub-ranges, %d tasks", count, numClaimableSubRanges + 1, numTasks);
 #endif
-    claims = mochi::details::AddIndexClaimingTasks(
-        *scheduler,
-        numOtherThreads,
-        TaskSemaphore(),
-        debugName,
-        numClaimableSubRanges,
-        std::move(forSubRange));
+    mochi::details::AddClaimingTasks(*scheduler, debugName, claims, numTasks);
   }
 
   // If the user sets minPerTask to 1, then each item is probably quite expensive to compute. In
