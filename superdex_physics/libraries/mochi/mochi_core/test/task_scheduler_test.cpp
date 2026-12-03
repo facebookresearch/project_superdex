@@ -500,14 +500,19 @@ static void TestUtil_ScheduleBatches() {
 
     // With other threads, each returns without waiting for the items, and destroys the function
     // before the semaphore reaches zero. The token's deleter owns what it touches, so a regression
-    // can't reach into this frame.
+    // can't reach into this frame. Items, one per worker, wait for each other to start, so they
+    // need a task each, even when the caller runs on a worker.
     if (numOtherThreads > 0) {
+      int const numWorkers = TaskScheduler::StaticGetNumThreads();
       TaskSemaphore gate(1);
+      TaskSemaphore started(numWorkers);
       auto destroyedBeforeDone = std::make_shared<std::atomic<bool>>(false);
       std::shared_ptr<void> token(
           nullptr, [sem, destroyedBeforeDone](void*) { *destroyedBeforeDone = !sem.IsDone(); });
 
-      ScheduleIndices(batch, sem, 2, [gate, token](int) {
+      ScheduleIndices(batch, sem, numWorkers, [gate, started, token](int) {
+        started.Done();
+        EXPECT_TRUE(started.WaitFor(TimeSpanFromSeconds(10.0)));
         EXPECT_TRUE(gate.WaitFor(TimeSpanFromSeconds(10.0)));
       });
 

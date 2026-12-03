@@ -155,21 +155,22 @@ class IndexClaims {
   TaskSemaphore const _done;
 };
 
-// Adds up to numOtherThreads tasks that claim the indices [0, n), calling fn on each, and returns
-// the claims, which a blocking caller can also claim indices from. The tasks keep the claims alive
-// while they claim indices. A task that starts after every index is claimed does nothing, so no one
-// waits for it.
+// Adds up to maxTasks tasks that claim the indices [0, n), calling fn on each, and returns
+// the claims, which a blocking caller can also claim indices from. A caller that runs on a worker
+// and doesn't claim indices itself counts that worker in maxTasks, since the worker runs tasks
+// while the caller waits. The tasks keep the claims alive while they claim indices. A task that
+// starts after every index is claimed does nothing, so no one waits for it.
 template <typename FN>
 std::shared_ptr<IndexClaims<std::decay_t<FN>>> AddIndexClaimingTasks(
     TaskScheduler& scheduler,
-    int numOtherThreads,
+    int maxTasks,
     TaskSemaphore sem,
     [[maybe_unused]] std::string_view debugNameStringLiteral,
     int n,
     FN&& fn) {
   auto claims =
       std::make_shared<IndexClaims<std::decay_t<FN>>>(std::forward<FN>(fn), n, std::move(sem));
-  int const numTasks = Min(n, numOtherThreads);
+  int const numTasks = Min(n, maxTasks);
   for (int t = 0; t < numTasks; ++t) {
 #if MOCHI_TASK_PROFILE_VERBOSITY == MOCHI_TASK_PROFILE_VERBOSITY_HIGH
     // TaskScheduler will wrap our std::function in another one, which will add custom formatted
@@ -213,8 +214,9 @@ void ScheduleForN(
     return;
   }
 
+  int const maxTasks = numOtherThreads + (TaskScheduler::IsCurrentThreadAWorker() ? 1 : 0);
   mochi::details::AddIndexClaimingTasks(
-      *scheduler, numOtherThreads, sem, debugNameStringLiteral, n, std::forward<FN>(fn));
+      *scheduler, maxTasks, sem, debugNameStringLiteral, n, std::forward<FN>(fn));
 }
 
 template <typename ContainerT, typename FN>
@@ -260,6 +262,8 @@ void ScheduleForEachIf(
     return;
   }
 
+  int const maxTasks = numOtherThreads + (TaskScheduler::IsCurrentThreadAWorker() ? 1 : 0);
+
   // Taking pred instead of a filtered range lets this copy reserve upfront and still call pred once
   // per item.
   DynamicArray<typename std::iterator_traits<decltype(first)>::value_type> copies;
@@ -270,7 +274,7 @@ void ScheduleForEachIf(
   int const n = isize(copies);
   mochi::details::AddIndexClaimingTasks(
       *scheduler,
-      numOtherThreads,
+      maxTasks,
       sem,
       debugNameStringLiteral,
       n,
