@@ -1530,13 +1530,13 @@
 
 /// @var mochi::prefab::ExportParams::exportCurrentPose
 ///
-/// @brief Whether to export the current pose of soft, articulated, and rod actors.
+/// @brief Whether to export the current pose of deformable and articulated actors.
 ///
-/// @details When true, the current elastic displacements of soft actors (including nested soft actors of soft-skinned actors) are written to @ref mochi::prefab::SoftActorPrefab::nodeDisplacements "SoftActorPrefab::nodeDisplacements", the current joint pose of articulated actors (including soft-skinned skeletons) is written to @ref mochi::prefab::ArticulatedActorPrefab::jointPose "ArticulatedActorPrefab::jointPose", and the current node displacements and element frame axes of rod actors are written to @ref mochi::prefab::RodActorPrefab::pose "RodActorPrefab::pose". Adding the exported prefab to a scene then restores that pose. Actors exactly at rest omit these fields.
+/// @details When true, the current elastic displacements of soft actors (including nested soft actors of soft-skinned actors) are written to @ref mochi::prefab::SoftActorPrefab::nodeDisplacements "SoftActorPrefab::nodeDisplacements", the current joint pose of articulated actors (including soft-skinned skeletons) is written to @ref mochi::prefab::ArticulatedActorPrefab::jointPose "ArticulatedActorPrefab::jointPose", the current node displacements and element frame axes of rod actors are written to @ref mochi::prefab::RodActorPrefab::pose "RodActorPrefab::pose", and the current node displacements of shell actors are written to @ref mochi::prefab::ShellActorPrefab::nodeDisplacements "ShellActorPrefab::nodeDisplacements". Adding the exported prefab to a scene then restores that pose. Actors exactly at rest omit these fields.
 ///
-/// @note When false (the default), soft displacement, articulated joint pose, and rod pose fields are omitted. Actor transforms are exported regardless of this option.
+/// @note When false (the default), these fields are omitted. Actor transforms are exported regardless of this option.
 /// @note Displacements of ROM soft actors are never exported.
-/// @note Velocities (soft nodal, articulated joint, and rod) are never exported.
+/// @note Velocities are never exported.
 /// @note A prefab with exported soft displacements cannot be added to a scene with `experimental::RomParams`. Set this to false to export a prefab for that use.
 ///
 
@@ -1794,8 +1794,8 @@
 /// @note Exported actor names are made unique: when two actors share a name, later ones receive a numeric suffix (e.g. "box", "box1"), so an exported name may differ from the runtime name.
 /// @note Scene export reconstructs supported creation and configuration data from effective runtime state. It is not a lossless or structure-preserving round trip of any prefab used to create the scene.
 ///
-/// @warning Currently exports only rigid, soft, articulated, soft-skinned, and rod actors. Constraints, pose controllers, shell actors, and implicit (non-mesh) shapes are NOT exported. A link with an implicit shape is exported without a shape.
-/// @warning Velocities are NOT exported. Soft actor displacements, articulated joint poses, and rod poses are exported only when @ref mochi::prefab::ExportParams::exportCurrentPose "ExportParams::exportCurrentPose" is true.
+/// @warning Constraints, pose controllers, and implicit (non-mesh) shapes are NOT exported. A link with an implicit shape is exported without a shape.
+/// @warning Velocities are NOT exported. The current poses of deformable and articulated actors are exported only when @ref mochi::prefab::ExportParams::exportCurrentPose "ExportParams::exportCurrentPose" is true.
 ///
 /// @see @ref mochi::prefab::ExportParams "ExportParams", @ref mochi::prefab::ExportActor "ExportActor"
 ///
@@ -1828,7 +1828,7 @@
 /// @note When exporting an articulated actor, pass the articulated actor itself (the one returned by @ref mochi::Scene::CreateArticulatedActor "Scene::CreateArticulatedActor" or by @ref mochi::Actor::GetArticulatedActor "Actor::GetArticulatedActor" on a nested link), not a nested actor.
 /// @note Generated mesh files (.mochi.h5) are written under generated_assets/ and referenced from the prefab using "./generated_assets/" paths.
 ///
-/// @warning Only supported for standalone rigid actors, standalone soft actors, articulated actors, and rod actors. Soft-skinned actors are not supported.
+/// @warning Not supported for soft-skinned actors or for nested link and soft actors.
 /// @warning Scene-level contact-filter settings and contact-pair parameter overrides are not exported. Adding an exported articulated actor to a scene applies automatic contact filtering (e.g. adjacent links), even if contact for such a pair was explicitly enabled before export. To preserve this behavior, add an equivalent enabling entry to the exported prefab or re-enable the pair after adding the prefab to a scene.
 ///
 /// @see @ref mochi::prefab::ExportParams "ExportParams", @ref mochi::prefab::ExportScene "ExportScene"

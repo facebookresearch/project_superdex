@@ -30,7 +30,9 @@ using namespace mochi;
 
 // Call once on startup
 namespace mochi::shell {
-void InitializeOnce(entt::registry& /*reg*/) {}
+void InitializeOnce(entt::registry& reg) {
+  ecs::RegisterComponent<CShellExportParams>(reg);
+}
 
 real GetActorMass(entt::registry const& reg, entt::entity actor) {
   MOCHI_ASSERT(reg.all_of<TagShellActor>(actor), "Expected shell actor.");

@@ -186,6 +186,7 @@ void mochi::InitShellActor(
   // Identification
   reg.emplace<TagShellActor>(e);
   reg.emplace<TagDeformableActor>(e);
+  reg.emplace<CShellExportParams>(e).contactElementType = params.contactElementType;
   reg.emplace<CActorInfo>(e, std::string(params.name), ActorType::Shell);
   reg.emplace<CDofOffset>(e);
 

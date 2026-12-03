@@ -37,6 +37,14 @@
 #include <mochi_core/linear_algebra/matrix_fwd.h>
 #include <mochi_core/utils/transform_rt.h>
 
+namespace mochi {
+// Shell creation params that are consumed during InitShellActor and cannot be recovered from the
+// ECS afterward. Used for lossless prefab export.
+struct CShellExportParams : NoCopy {
+  ActorBoundaryElementType contactElementType = ActorBoundaryElementType::Default;
+};
+} // namespace mochi
+
 namespace mochi::shell {
 
 int constexpr kNumStencilNodes = fem::kBendingStencilNodes;

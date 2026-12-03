@@ -24,12 +24,14 @@
 #include <mochi_core/utils/span.h>
 #include <mochi_physics/mochi_physics_experimental.h>
 #include <mochi_physics/src/mochi_common_components.h>
+#include <mochi_physics/src/mochi_materials.h>
 #include <mochi_physics/src/mochi_rod.h>
 #include <mochi_physics/src/mochi_scene.h>
 #include <mochi_physics/utils/mochi_prefab.h>
 
 #include "mochi_physics_test_fixture.h"
 #include "mochi_prefab_export_test_helpers.h"
+#include "mochi_test_scene_builders.h"
 
 #if MOCHI_INTERNAL
 #include "internal/franka_hand_prefab_fixtures.h"
@@ -501,28 +503,6 @@ TEST_IF(MOCHI_USE_HDF5, PrefabExport, ExportActor_ShapelessLinkKeepsExplicitIner
 
 TEST(PrefabExport, ExportActor_NullActorReportsError) {
   prefab::ExportActor(nullptr, "unused", "unused", ExpectNotOK{});
-}
-
-TEST(PrefabExport, ExportActor_UnsupportedActorTypeLeavesNoOutputDirectory) {
-  // ExportActor rejects actor types it cannot serialize (e.g. shell). The rejection must happen
-  // before any output directory is created, so a failed export leaves nothing on disk.
-  auto* context = CreateContext(0);
-  MOCHI_DEFER(DestroyContext(context));
-  auto* scene = context->CreateScene("export_actor_unsupported_type_test");
-  MOCHI_DEFER(context->DestroyScene(scene));
-
-  auto&& [coords, tris] = CreateMinimalTriMeshUnitCube();
-  ShellActorParams shellParams;
-  shellParams.name = "Shell";
-  shellParams.shape = context->CreateTriMeshShape(
-      Flatten(MakeSpan(coords)), Flatten(MakeSpan(tris)), ErrorAssert{});
-  auto* shell = scene->CreateShellActor(shellParams, ExpectOK{});
-
-  auto tempDir = CreateTempDirectory("export_actor_unsupported_type", ExpectOK{});
-  prefab::ExportActor(shell, "shell_export", tempDir.Path().string(), ExpectNotOK{});
-
-  // The rejected export must not leave a stray output directory behind.
-  EXPECT_FALSE(std::filesystem::exists(tempDir.Path() / "shell_export"));
 }
 
 TEST_IF(MOCHI_HDF5_AND_INTERNAL, PrefabExport, ExportScene_MeshDeduplication) {
@@ -1624,51 +1604,6 @@ TEST_IF(
           .penaltyCoefficient);
 }
 
-TEST_IF(MOCHI_HDF5_AND_INTERNAL, PrefabExport, ExportContactFilter_DropsUnsupportedActorTypes) {
-  // A shell actor is unsupported for prefab export, so it must not appear in exportActorNames; a
-  // contact filter naming it should be dropped rather than emitted with a dangling actor name.
-  auto* context = CreateContext(0);
-  MOCHI_DEFER(DestroyContext(context));
-  auto* scene = context->CreateScene("contact_filter_unsupported_type_test");
-  MOCHI_DEFER(context->DestroyScene(scene));
-
-  RigidActorParams rigidParams;
-  rigidParams.name = "Cube";
-  rigidParams.shape = context->LoadShapeFromFile(
-      GetAssetPath("cube/cube_minimal.mochi.json"),
-      Real3{1_r, 1_r, 1_r},
-      TransformRT{},
-      ExpectOK{});
-  rigidParams.colliderType = ColliderType::Box;
-  auto* rigid = scene->CreateRigidActor(rigidParams, ExpectOK{});
-
-  auto&& [coords, tris] = CreateMinimalTriMeshUnitCube();
-  ShellActorParams shellParams;
-  shellParams.name = "Shell";
-  shellParams.shape = context->CreateTriMeshShape(
-      Flatten(MakeSpan(coords)), Flatten(MakeSpan(tris)), ErrorAssert{});
-  auto* shell = scene->CreateShellActor(shellParams, ExpectOK{});
-
-  scene->EnableActorContactSymmetric(
-      rigid->GetHandle(),
-      shell->GetHandle(),
-      /*enable*/ false,
-      IncludeNestedActors::No,
-      ExpectOK{});
-
-  auto tempDir = CreateTempDirectory("export_contact_filter_unsupported", ExpectOK{});
-  // Exporting the unsupported shell logs an expected "skipping actor" warning.
-  auto suppressWarning = test::SuppressLogWarning();
-  auto prefabFile = ExportScene(scene, "contact_filter_unsupported", tempDir.Path());
-  auto exportedPrefab = prefab::ShallowLoadFromFile(prefabFile.string(), ExpectOK{});
-
-  EXPECT_EQ(1, isize(exportedPrefab.actors.rigid));
-  bool const hasSymmetricEntries = exportedPrefab.contactFilter.has_value() &&
-      exportedPrefab.contactFilter->actorContactSymmetric.has_value() &&
-      !exportedPrefab.contactFilter->actorContactSymmetric->empty();
-  EXPECT_FALSE(hasSymmetricEntries);
-}
-
 // The existing ExportContactFilter tests all exercise the symmetric emit path. These cover the
 // asymmetric path: disabling contact in one direction only must be emitted under
 // actorContactAsymmetric / layerContactAsymmetric (not symmetric), ordered [colliding, collider],
@@ -2039,6 +1974,11 @@ TEST_IF(MOCHI_HDF5_AND_INTERNAL, PrefabExport, ContactPairOverridesExcludeAndRou
   setOverride(actorA, actorB, 1_r);
   setOverride(actorA, actorC, 2_r);
   setOverride(actorB, actorC, 3_r);
+  // Contact filter entries naming the excluded B must be dropped too, or AddToScene fails below.
+  scene->EnableActorContactSymmetric(
+      actorA->GetHandle(), actorB->GetHandle(), false, IncludeNestedActors::No, ExpectOK{});
+  scene->EnableActorContactAsymmetric(
+      actorB->GetHandle(), actorC->GetHandle(), false, IncludeNestedActors::No, ExpectOK{});
 
   auto tempDir = CreateTempDirectory("contact_pair_override_exclusion", ExpectOK{});
   prefab::ExportParams exportParams;
@@ -2083,6 +2023,7 @@ struct CurrentPoseExportActors {
   Actor* articulated = nullptr;
   Actor* skinned = nullptr;
   Actor* rod = nullptr;
+  Actor* shell = nullptr;
 };
 
 static CurrentPoseExportActors CreateCurrentPoseExportActors(Context* context, Scene* scene) {
@@ -2147,6 +2088,19 @@ static CurrentPoseExportActors CreateCurrentPoseExportActors(Context* context, S
   pin.nodeIndex = 0;
   pin.position = rodParams.worldFromLocal.TransformPoint(rodNodes[0]);
   scene->CreateDeformableNodePositionConstraint(pin, ExpectOK{});
+
+  auto [shellCoords, shellTris] = CreateMinimalTriMeshUnitCube();
+  ShellActorParams shellParams;
+  shellParams.name = "Shell";
+  shellParams.worldFromLocal = TransformRT(
+      Quaternion::FromAxisAngle(Normalize(Real3{1_r, 0_r, 1_r}), 0.6_r), Real3{-3_r, 2_r, 1_r});
+  shellParams.shape = context->CreateTriMeshShape(
+      Flatten(MakeSpan(shellCoords)), Flatten(MakeSpan(shellTris)), ExpectOK{});
+  shellParams.colliderType = ColliderType::None;
+  actors.shell = scene->CreateShellActor(shellParams, ExpectOK{});
+  pin.actor = actors.shell->GetHandle();
+  pin.position = shellParams.worldFromLocal.TransformPoint(shellCoords[0]);
+  scene->CreateDeformableNodePositionConstraint(pin, ExpectOK{});
   return actors;
 }
 
@@ -2209,6 +2163,9 @@ static void SetExportActorPoses(Scene* scene, CurrentPoseExportActors const& act
     axis = rotation.TransformDirection(axis);
   }
   actors.rod->SetRodPose(rodDisplacements, rodAxes, ExpectOK{});
+
+  actors.shell->SetDisplacements(
+      MakeDisplacements(isize(actors.shell->GetDisplacements(ExpectOK{})), 0.03_r), ExpectOK{});
 }
 
 [[nodiscard]] static prefab::ScenePrefab ExportAndLoad(
@@ -2231,6 +2188,8 @@ static void ExpectNoCurrentPoseFields(prefab::ScenePrefab const& exported) {
   EXPECT_FALSE(skinned.softParams[0].nodeDisplacements.has_value());
   ASSERT_EQ(1, isize(exported.actors.rod));
   EXPECT_FALSE(exported.actors.rod[0].pose.has_value());
+  ASSERT_EQ(1, isize(exported.actors.shell));
+  EXPECT_FALSE(exported.actors.shell[0].nodeDisplacements.has_value());
 }
 
 class PrefabExportCurrentPoseTest : public MochiSceneTestBase {
@@ -2296,6 +2255,8 @@ TEST_IF_P(MOCHI_USE_HDF5, PrefabExportCurrentPoseRoundTrip, RestoresState) {
   }
   ASSERT_EQ(1, isize(exported.actors.rod));
   EXPECT_TRUE(exported.actors.rod[0].pose.has_value());
+  ASSERT_EQ(1, isize(exported.actors.shell));
+  EXPECT_TRUE(exported.actors.shell[0].nodeDisplacements.has_value());
 
   auto* reloaded = _mochiContext->CreateScene("reloaded");
   MOCHI_DEFER(_mochiContext->DestroyScene(reloaded));
@@ -2333,6 +2294,11 @@ TEST_IF_P(MOCHI_USE_HDF5, PrefabExportCurrentPoseRoundTrip, RestoresState) {
       NearEqualSpan(GetRodNodeDisplacements(actors.rod), GetRodNodeDisplacements(rods[0]), kTol));
   EXPECT_TRUE(NearEqualSpan(GetRodFrameAxes(actors.rod), GetRodFrameAxes(rods[0]), kTol));
   EXPECT_NEAR_TOL(actors.rod->GetRootTransform(), rods[0]->GetRootTransform(), kTol);
+  auto const shells = result.Filter(ActorType::Shell);
+  ASSERT_EQ(1, isize(shells));
+  EXPECT_TRUE(NearEqualSpan(
+      actors.shell->GetDisplacements(ExpectOK{}), shells[0]->GetDisplacements(ExpectOK{}), kTol));
+  EXPECT_NEAR_TOL(actors.shell->GetRootTransform(), shells[0]->GetRootTransform(), kTol);
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -2368,16 +2334,24 @@ TEST_IF_F(MOCHI_USE_HDF5, PrefabExportCurrentPoseTest, ExportActor_CurrentPose) 
   EXPECT_SPAN_EQ(actors.soft->GetDisplacements(ExpectOK{}), *soft.actors.soft[0].nodeDisplacements);
   EXPECT_SPAN_EQ(GetPose(actors.articulated), *chain.actors.articulated[0].jointPose);
   expectExportedRodPose("rod");
+  auto const shell = exportActor(actors.shell, "shell", {.exportCurrentPose = true});
+  ASSERT_EQ(1, isize(shell.actors.shell));
+  ASSERT_TRUE(shell.actors.shell[0].nodeDisplacements.has_value());
+  EXPECT_SPAN_EQ(
+      actors.shell->GetDisplacements(ExpectOK{}), *shell.actors.shell[0].nodeDisplacements);
 
   auto const softRest = exportActor(actors.soft, "soft_rest", {});
   auto const chainRest = exportActor(actors.articulated, "chain_rest", {});
   auto const rodRest = exportActor(actors.rod, "rod_rest", {});
+  auto const shellRest = exportActor(actors.shell, "shell_rest", {});
   ASSERT_EQ(1, isize(softRest.actors.soft));
   ASSERT_EQ(1, isize(chainRest.actors.articulated));
   ASSERT_EQ(1, isize(rodRest.actors.rod));
+  ASSERT_EQ(1, isize(shellRest.actors.shell));
   EXPECT_FALSE(softRest.actors.soft[0].nodeDisplacements.has_value());
   EXPECT_FALSE(chainRest.actors.articulated[0].jointPose.has_value());
   EXPECT_FALSE(rodRest.actors.rod[0].pose.has_value());
+  EXPECT_FALSE(shellRest.actors.shell[0].nodeDisplacements.has_value());
 
   // A rod displaced without twist, or twisted without displacement, is not at rest.
   int const numNodes = actors.rod->GetMesh().GetNumNodes();
@@ -2654,6 +2628,192 @@ TEST_IF_F(MOCHI_USE_HDF5, PrefabExportRodTest, ExportScene_MovedRod) {
       EXPECT_TRUE(NearEqualSpan(GetRodFrameAxes(loopRod), GetRodFrameAxes(reloadedLoop), 1e-6_r));
     } else {
       auto const reloadedDisplacements = GetRodNodeDisplacements(reloadedLoop);
+      EXPECT_SPAN_EQ(DynamicArray<real>(reloadedDisplacements.size(), 0_r), reloadedDisplacements);
+    }
+  }
+}
+
+// Shells are created directly from generated shapes, so these tests do not depend on internal
+// assets.
+class PrefabExportShellTest : public MochiSceneTestBase {
+ protected:
+  void SetUp() override {
+    MochiSceneTestBase::SetUp();
+
+    auto [coords, tris] = CreateMinimalTriMeshUnitCube();
+    boxParams.name = "BoxShell";
+    boxParams.layer = "Shells";
+    boxParams.worldFromLocal = TransformRT(
+        Quaternion::FromAxisAngle(Normalize(Real3{1_r, 2_r, 3_r}), 0.7_r), Real3{1_r, 2_r, 3_r});
+    boxParams.shape = _mochiContext->CreateTriMeshShape(
+        Flatten(MakeSpan(coords)), Flatten(MakeSpan(tris)), ExpectOK{});
+    boxParams.material = {
+        .membraneLambda = 128_r,
+        .membraneMu = 256_r,
+        .bendingAlpha = 1e-4_r,
+        .bendingBeta = 2e-4_r,
+        .arealDensity = 0.5_r,
+        .massDampingCoefficient = 0.25_r,
+        .stiffnessDampingCoefficient = 1e-3_r,
+        .membraneCollapseBarrierScale = 0.03125_r,
+        .membraneStrainStiffeningScale = 1.5_r};
+    boxParams.contact.penaltyCoefficient = 1234_r;
+    boxParams.pointCloudCollider = {
+        .radius = 0.02_r,
+        .selfContactExclusionRatio = 2.5_r,
+        .spatialHashLoadFactor = 0.125_r,
+        .selfContact = true,
+        .colliderTriangleElementType = ActorBoundaryElementType::P1Q3};
+    boxParams.hasGravity = false;
+    boxParams.contactElementType = ActorBoundaryElementType::P1Q6;
+    boxShell = _scene->CreateShellActor(boxParams, ExpectOK{});
+
+    sheetParams.name = "SheetShell";
+    sheetParams.worldFromLocal.SetTranslation(Real3{0_r, 1_r, 0_r});
+    sheetParams.shape = _mochiContext->CreateModelShape(MakeMinimalSkinnedShellModel(), ExpectOK{});
+    sheetParams.colliderType = ColliderType::None;
+    sheetParams.useContactSkin = true;
+    sheetParams.contactElementType = ActorBoundaryElementType::P1Q3;
+    sheetShell = _scene->CreateShellActor(sheetParams, ExpectOK{});
+  }
+
+  ShellActorParams boxParams;
+  ShellActorParams sheetParams;
+  Actor* boxShell = nullptr;
+  Actor* sheetShell = nullptr;
+};
+
+// The prefab that exporting a shell created from `params` at its creation pose must produce.
+[[nodiscard]] static prefab::ShellActorPrefab ExpectedShellPrefab(
+    ShellActorParams const& params,
+    DynamicString const& shapeFile) {
+  prefab::ShellActorPrefab expected;
+  static_cast<ShellActorParams&>(expected) = params;
+  expected.shape = {};
+  expected.worldFromLocal = ShellActorParams{}.worldFromLocal;
+  expected.shapeFile = shapeFile;
+  expected.rotation = params.worldFromLocal.GetRotation();
+  expected.translation = params.worldFromLocal.GetTranslation();
+  return expected;
+}
+
+static void ExpectSameShellGeometry(Actor const* expected, Actor const* actual) {
+  EXPECT_SPAN_EQ(expected->GetMesh().coordinates, actual->GetMesh().coordinates);
+  EXPECT_SPAN_EQ(expected->GetMesh().connectivity, actual->GetMesh().connectivity);
+  EXPECT_SPAN_EQ(
+      expected->GetContactSkinMesh().coordinates, actual->GetContactSkinMesh().coordinates);
+}
+
+TEST_IF_F(MOCHI_USE_HDF5, PrefabExportShellTest, ExportScene_RoundTrip) {
+  _scene->EnableActorContactSymmetric(
+      boxShell->GetHandle(), sheetShell->GetHandle(), false, IncludeNestedActors::No, ExpectOK{});
+
+  auto tempDir = CreateTempDirectory("export_shells", ExpectOK{});
+  auto const prefabFile = ExportScene(_scene, "shells", tempDir.Path());
+  auto const exported = prefab::ShallowLoadFromFile(prefabFile.string(), ExpectOK{});
+
+  // Actors are sorted by name.
+  ASSERT_EQ(2, isize(exported.actors.shell));
+  auto const& exportedBox = exported.actors.shell[0];
+  auto const& exportedSheet = exported.actors.shell[1];
+  EXPECT_EQ(ExpectedShellPrefab(boxParams, exportedBox.shapeFile), exportedBox);
+  EXPECT_EQ(ExpectedShellPrefab(sheetParams, exportedSheet.shapeFile), exportedSheet);
+  for (auto const& shell : exported.actors.shell) {
+    ValidateShapeFile(std::string(shell.shapeFile), tempDir.Path(), prefabFile, "Shell actor");
+  }
+
+  ASSERT_TRUE(exported.contactFilter.has_value());
+  ASSERT_TRUE(exported.contactFilter->actorContactSymmetric.has_value());
+  ASSERT_EQ(1, isize(*exported.contactFilter->actorContactSymmetric));
+  auto const& entry = (*exported.contactFilter->actorContactSymmetric)[0];
+  EXPECT_FALSE(entry.enable);
+  EXPECT_EQ((DynamicArray<DynamicString>{"BoxShell", "SheetShell"}), entry.actors);
+
+  auto* reloaded = _mochiContext->CreateScene("reloaded");
+  MOCHI_DEFER(_mochiContext->DestroyScene(reloaded));
+  auto const result =
+      prefab::AddToScene(prefabFile.string(), tempDir.Path().string(), reloaded, ExpectOK{});
+  auto const shells = result.Filter(ActorType::Shell);
+  ASSERT_EQ(2, isize(shells));
+  Actor const* reloadedBox = FindActor(shells, "BoxShell");
+  Actor const* reloadedSheet = FindActor(shells, "SheetShell");
+  ASSERT_NE(nullptr, reloadedBox);
+  ASSERT_NE(nullptr, reloadedSheet);
+  ExpectSameShellGeometry(boxShell, reloadedBox);
+  ExpectSameShellGeometry(sheetShell, reloadedSheet);
+  EXPECT_FALSE(
+      assert_cast<SceneImpl const*>(reloaded)->IsActorContactEnabled(
+          reloadedBox->GetHandle(), reloadedSheet->GetHandle(), ExpectOK{}));
+}
+
+TEST_IF_F(MOCHI_USE_HDF5, PrefabExportShellTest, ExportScene_Deterministic) {
+  auto tempDir = CreateTempDirectory("export_shells_determinism", ExpectOK{});
+  auto readFile = [](std::filesystem::path const& path) {
+    std::ifstream file(path);
+    return std::string((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+  };
+
+  auto const prefabFile = ExportScene(_scene, "shells", tempDir.Path());
+  std::string const content1 = readFile(prefabFile);
+
+  // The second scene creates its shells in a different order.
+  auto* scene2 = _mochiContext->CreateScene(_scene->GetName());
+  MOCHI_DEFER(_mochiContext->DestroyScene(scene2));
+  scene2->CreateShellActor(sheetParams, ExpectOK{});
+  scene2->CreateShellActor(boxParams, ExpectOK{});
+  std::filesystem::remove_all(prefabFile.parent_path());
+  EXPECT_EQ(content1, readFile(ExportScene(scene2, "shells", tempDir.Path())));
+}
+
+TEST_IF_F(MOCHI_USE_HDF5, PrefabExportShellTest, ExportActor_SingleShell) {
+  auto tempDir = CreateTempDirectory("export_single_shell", ExpectOK{});
+  prefab::ExportActor(boxShell, "single_shell", tempDir.Path().string(), ExpectOK{});
+  auto const exported = prefab::ShallowLoadFromFile(
+      (tempDir.Path() / "single_shell" / "single_shell.mochi_scene").string(), ExpectOK{});
+
+  ASSERT_EQ(1, isize(exported.actors.shell));
+  auto expected = ExpectedShellPrefab(boxParams, exported.actors.shell[0].shapeFile);
+  expected.name = "single_shell";
+  EXPECT_EQ(expected, exported.actors.shell[0]);
+}
+
+// A falling, recentered shell is exported at its current root transform, in its rest configuration
+// by default, and with its displacements if exportCurrentPose. Either way it reloads where it was.
+TEST_IF_F(MOCHI_USE_HDF5, PrefabExportShellTest, ExportScene_MovedShell) {
+  for (int i = 0; i < 5; ++i) {
+    _scene->Step(0.01);
+  }
+  TransformRT const rootTransform = sheetShell->GetRootTransform();
+  ASSERT_NE(sheetParams.worldFromLocal.GetTranslation(), rootTransform.GetTranslation());
+
+  for (bool const exportCurrentPose : {false, true}) {
+    SCOPED_TRACE(exportCurrentPose ? "CurrentPose" : "Default");
+    auto tempDir = CreateTempDirectory("export_moved_shell", ExpectOK{});
+    auto const prefabFile = ExportScene(
+        _scene, "moved_shell", tempDir.Path(), {.exportCurrentPose = exportCurrentPose});
+    auto const exported = prefab::ShallowLoadFromFile(prefabFile.string(), ExpectOK{});
+    ASSERT_EQ(2, isize(exported.actors.shell));
+    auto const& exportedSheet = exported.actors.shell[1];
+    ASSERT_EQ("SheetShell", exportedSheet.name);
+    EXPECT_EQ(rootTransform.GetRotation(), exportedSheet.rotation);
+    EXPECT_EQ(rootTransform.GetTranslation(), exportedSheet.translation);
+    if (!exportCurrentPose) {
+      EXPECT_FALSE(exportedSheet.nodeDisplacements.has_value());
+    }
+
+    auto* reloaded = _mochiContext->CreateScene("reloaded");
+    MOCHI_DEFER(_mochiContext->DestroyScene(reloaded));
+    auto const result =
+        prefab::AddToScene(prefabFile.string(), tempDir.Path().string(), reloaded, ExpectOK{});
+    Actor const* reloadedSheet = FindActor(result.Filter(ActorType::Shell), "SheetShell");
+    ASSERT_NE(nullptr, reloadedSheet);
+    ExpectSameShellGeometry(sheetShell, reloadedSheet);
+    EXPECT_EQ(rootTransform, reloadedSheet->GetRootTransform());
+    auto const reloadedDisplacements = reloadedSheet->GetDisplacements(ExpectOK{});
+    if (exportCurrentPose) {
+      EXPECT_TRUE(
+          NearEqualSpan(sheetShell->GetDisplacements(ExpectOK{}), reloadedDisplacements, 1e-6_r));
+    } else {
       EXPECT_SPAN_EQ(DynamicArray<real>(reloadedDisplacements.size(), 0_r), reloadedDisplacements);
     }
   }

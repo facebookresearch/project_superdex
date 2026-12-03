@@ -28,6 +28,7 @@
 #include "mochi_rod.h"
 #include "mochi_rod_pose.h"
 #include "mochi_scene.h"
+#include "mochi_shell.h"
 #include "mochi_simulation.h"
 #include "mochi_soft.h"
 #include "mochi_soft_skinned.h"
@@ -143,10 +144,10 @@ static std::pair<DynamicString, std::filesystem::path> GenerateShapeFilePaths(
     case ActorType::Rigid:
     case ActorType::Soft:
     case ActorType::Articulated:
+    case ActorType::Shell:
     case ActorType::Rod:
       return true;
     case ActorType::None:
-    case ActorType::Shell:
     case ActorType::Count:
       return false;
   }
@@ -364,7 +365,7 @@ static RigidActorPrefab ExportRigidActor(
   return prefab;
 }
 
-// Actors at rest omit their soft displacements and joint pose.
+// Actors at rest omit their soft or shell displacements and joint pose.
 [[nodiscard]] static std::optional<DynamicArray<real>> NonZeroOrNullopt(Span<real const> values) {
   if (std::ranges::all_of(values, [](real v) { return v == 0_r; })) {
     return std::nullopt;
@@ -533,6 +534,61 @@ static RodActorPrefab ExportRodActor(
   }
 
   MOCHI_LOG("Exported rod actor '%s'", prefab.name.c_str());
+  return prefab;
+}
+
+// Shells are exported at the current root transform, with their current node displacements if
+// exportCurrentPose.
+static ShellActorPrefab ExportShellActor(
+    Actor const* actor,
+    entt::registry const& registry,
+    entt::entity entity,
+    std::unordered_map<Shape const*, DynamicString>& shapeCache,
+    std::unordered_map<entt::entity, DynamicString> const& exportActorNames,
+    std::unordered_map<std::string, int>& usedFileNames,
+    std::string_view assetsDir,
+    std::string_view relativePrefix,
+    bool exportCurrentPose,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error, {});
+
+  ShellActorPrefab prefab;
+
+  auto it = exportActorNames.find(entity);
+  MOCHI_ERROR_IF(it == exportActorNames.end(), error, "Actor name not found in export map");
+  MOCHI_ERROR_RETURN(error, {});
+  prefab.name = it->second;
+  prefab.layer = actor->GetContactLayer();
+
+  auto const transform = actor->GetRootTransform();
+  prefab.translation = transform.GetTranslation();
+  prefab.rotation = transform.GetRotation();
+
+  auto [relativePath, fullShapePath] =
+      GenerateShapeFilePaths(prefab.name, "shell", relativePrefix, assetsDir, usedFileNames);
+  prefab.shapeFile =
+      SaveActorMeshToFile(actor, fullShapePath.string(), relativePath, shapeCache, error);
+  MOCHI_ERROR_RETURN(error, {});
+
+  prefab.hasGravity = registry.all_of<TagUseGravity>(entity);
+  prefab.useContactSkin = registry.all_of<TagUseDeformableContactSkin>(entity);
+  prefab.colliderType = registry.get<CColliderInfo const>(entity).type;
+  if (auto const* pointCloud = registry.try_get<CPointCloudColliderParams const>(entity)) {
+    prefab.pointCloudCollider = static_cast<PointCloudColliderParams const&>(*pointCloud);
+  }
+  prefab.material =
+      static_cast<ShellMaterialParams const&>(registry.get<CShellMaterialParams const>(entity));
+  prefab.contact = actor->GetContactParams(error);
+  MOCHI_ERROR_RETURN(error, {});
+  prefab.contactElementType = registry.get<CShellExportParams const>(entity).contactElementType;
+  // The exported mesh is the runtime rest shape with an identity model transform, so the
+  // actor-local displacements need no remapping.
+  if (exportCurrentPose) {
+    prefab.nodeDisplacements = NonZeroOrNullopt(actor->GetDisplacements(error));
+    MOCHI_ERROR_RETURN(error, {});
+  }
+
+  MOCHI_LOG("Exported shell actor '%s'", prefab.name.c_str());
   return prefab;
 }
 
@@ -1234,8 +1290,23 @@ static bool ExportActorToPrefab(
       prefab.actors.rod.push_back(std::move(rodPrefab));
       break;
     }
+    case ActorType::Shell: {
+      auto shellPrefab = ExportShellActor(
+          actor,
+          registry,
+          entity,
+          shapeCache,
+          exportActorNames,
+          usedFileNames,
+          assetsDir,
+          relativePrefix,
+          exportCurrentPose,
+          error);
+      MOCHI_ERROR_RETURN(error, false);
+      prefab.actors.shell.push_back(std::move(shellPrefab));
+      break;
+    }
     case ActorType::None:
-    case ActorType::Shell:
     case ActorType::Count:
       // Unsupported for prefab export.
       MOCHI_ASSERT_VERBOSE(
@@ -1485,6 +1556,7 @@ void prefab::ExportScene(
   sortByName(prefab.actors.soft);
   sortByName(prefab.actors.articulated);
   sortByName(prefab.actors.rod);
+  sortByName(prefab.actors.shell);
   std::ranges::sort(prefab.actors.softSkinned, {}, [](auto const& a) -> auto const& {
     return a.skeletonParams.name;
   });

@@ -1726,19 +1726,21 @@ struct prefab::ExportParams [no_reflection] {
   // @note Ignored by @ref ExportActor.
   DynamicArray<ActorHandle> excludeActors;
 
-  // @brief Whether to export the current pose of soft, articulated, and rod actors.
+  // @brief Whether to export the current pose of deformable and articulated actors.
   //
   // @details When true, the current elastic displacements of soft actors (including nested soft
   // actors of soft-skinned actors) are written to @ref SoftActorPrefab::nodeDisplacements, the
   // current joint pose of articulated actors (including soft-skinned skeletons) is written to
-  // @ref ArticulatedActorPrefab::jointPose, and the current node displacements and element frame
-  // axes of rod actors are written to @ref RodActorPrefab::pose. Adding the exported prefab to a
-  // scene then restores that pose. Actors exactly at rest omit these fields.
+  // @ref ArticulatedActorPrefab::jointPose, the current node displacements and element frame
+  // axes of rod actors are written to @ref RodActorPrefab::pose, and the current node
+  // displacements of shell actors are written to @ref ShellActorPrefab::nodeDisplacements. Adding
+  // the exported prefab to a scene then restores that pose. Actors exactly at rest omit these
+  // fields.
   //
-  // @note When false (the default), soft displacement, articulated joint pose, and rod pose fields
-  // are omitted. Actor transforms are exported regardless of this option.
+  // @note When false (the default), these fields are omitted. Actor transforms are exported
+  // regardless of this option.
   // @note Displacements of ROM soft actors are never exported.
-  // @note Velocities (soft nodal, articulated joint, and rod) are never exported.
+  // @note Velocities are never exported.
   // @note A prefab with exported soft displacements cannot be added to a scene with @ref
   // experimental::RomParams. Set this to false to export a prefab for that use.
   bool exportCurrentPose = false;
@@ -1755,11 +1757,10 @@ struct prefab::ExportParams [no_reflection] {
 // @code <outputDir>/<exportName>/generated_assets @endcode are created automatically.
 // @param[in] params Export options, see @ref ExportParams. Can optionally be omitted in Python.
 //
-// @warning Currently exports only rigid, soft, articulated, soft-skinned, and rod actors.
-// Constraints, pose controllers, shell actors, and implicit (non-mesh) shapes are NOT exported. A
-// link with an implicit shape is exported without a shape.
-// @warning Velocities are NOT exported. Soft actor displacements, articulated joint poses, and rod
-// poses are exported only when @ref ExportParams::exportCurrentPose is true.
+// @warning Constraints, pose controllers, and implicit (non-mesh) shapes are NOT exported. A link
+// with an implicit shape is exported without a shape.
+// @warning Velocities are NOT exported. The current poses of deformable and articulated actors are
+// exported only when @ref ExportParams::exportCurrentPose is true.
 //
 // @note Generated mesh files (.mochi.h5) are written under generated_assets/ and referenced
 // from the prefab using "./generated_assets/" paths.
@@ -1799,8 +1800,7 @@ fn prefab::ExportScene(Scene const* scene, StringView exportName, StringView out
 // @code <outputDir>/<exportName>/generated_assets @endcode are created automatically.
 // @param[in] params Export options, see @ref ExportParams. Can optionally be omitted in Python.
 //
-// @warning Only supported for standalone rigid actors, standalone soft actors, articulated actors,
-// and rod actors. Soft-skinned actors are not supported.
+// @warning Not supported for soft-skinned actors or for nested link and soft actors.
 // @warning Scene-level contact-filter settings and contact-pair parameter overrides are not
 // exported. Adding an exported articulated actor to a scene applies automatic contact filtering
 // (e.g. adjacent links), even if contact for such a pair was explicitly enabled before export. To
