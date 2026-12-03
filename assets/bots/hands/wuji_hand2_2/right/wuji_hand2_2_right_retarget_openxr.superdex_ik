@@ -1,0 +1,265 @@
+{
+  "createParams": {
+    "excludeCollisionShapes": true,
+    "fixedBase": true,
+    "solverParams": {
+      "absTol": 0.10000000149011612,
+      "lineSearchMaxIter": 10,
+      "maxElapsedTimeSeconds": 0.002,
+      "maxIter": 20,
+      "positionErrorThres": 0.0099999997764825821,
+      "relTol": 9.9999999392252903e-09,
+      "rotationErrorThres": 0.0099999997764825821,
+      "verbosity": "Warning"
+    }
+  },
+  "goals": [
+    {
+      "baseOrInputLinkFrameFromConstraintFrame": {
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "translation": [
+          0,
+          -0.004999999888241291,
+          0
+        ]
+      },
+      "enabled": true,
+      "inputBotLink": "xr_05_thumb_tip",
+      "linkFrameFromConstraintFrame": {
+        "rotation": [
+          -0.014319447800517082,
+          0.018367929384112358,
+          -0.99970626831054688,
+          0.0067040645517408848
+        ],
+        "translation": [
+          -0.00047870149137452245,
+          0.0039938753470778465,
+          0.015589424408972263
+        ]
+      },
+      "name": "link_06_thumb_tip",
+      "outputBotLink": "link_06_thumb_tip",
+      "positionStiffness": 1000,
+      "rotationStiffness": 0.5
+    },
+    {
+      "baseOrInputLinkFrameFromConstraintFrame": {
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "translation": [
+          0,
+          -0.004999999888241291,
+          0
+        ]
+      },
+      "enabled": true,
+      "inputBotLink": "xr_10_index_tip",
+      "linkFrameFromConstraintFrame": {
+        "rotation": [
+          -0.050716284662485123,
+          -0.053136315196752548,
+          -0.99720108509063721,
+          -0.013941497541964054
+        ],
+        "translation": [
+          -0.00077727233292534947,
+          0.0042409240268170834,
+          0.012312589213252068
+        ]
+      },
+      "name": "link_15_index_finger_tip",
+      "outputBotLink": "link_15_index_finger_tip",
+      "positionStiffness": 1000,
+      "rotationStiffness": 0.5
+    },
+    {
+      "baseOrInputLinkFrameFromConstraintFrame": {
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "translation": [
+          0,
+          -0.004999999888241291,
+          0.004999999888241291
+        ]
+      },
+      "enabled": true,
+      "inputBotLink": "xr_15_middle_tip",
+      "linkFrameFromConstraintFrame": {
+        "rotation": [
+          -0.012884145602583885,
+          -0.068142496049404144,
+          -0.99755752086639404,
+          -0.0083428416401147842
+        ],
+        "translation": [
+          -0.00077158235944807529,
+          0.0027602473273873329,
+          0.009393167681992054
+        ]
+      },
+      "name": "link_25_middle_finger_tip",
+      "outputBotLink": "link_25_middle_finger_tip",
+      "positionStiffness": 1000,
+      "rotationStiffness": 0.5
+    },
+    {
+      "baseOrInputLinkFrameFromConstraintFrame": {
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "translation": [
+          0,
+          -0.004999999888241291,
+          0
+        ]
+      },
+      "enabled": true,
+      "inputBotLink": "xr_20_ring_tip",
+      "linkFrameFromConstraintFrame": {
+        "rotation": [
+          0.04139351099729538,
+          -0.0054139867424964905,
+          -0.99904423952102661,
+          -0.012957634404301643
+        ],
+        "translation": [
+          0.00066470331512391567,
+          0.0038409777916967869,
+          0.0078470846638083458
+        ]
+      },
+      "name": "link_35_ring_finger_tip",
+      "outputBotLink": "link_35_ring_finger_tip",
+      "positionStiffness": 1000,
+      "rotationStiffness": 0.5
+    },
+    {
+      "baseOrInputLinkFrameFromConstraintFrame": {
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "translation": [
+          0,
+          -0.004999999888241291,
+          -0.0099999997764825821
+        ]
+      },
+      "enabled": true,
+      "inputBotLink": "xr_25_little_tip",
+      "linkFrameFromConstraintFrame": {
+        "rotation": [
+          0.054375898092985153,
+          -0.02101716585457325,
+          -0.99727964401245117,
+          -0.045108780264854431
+        ],
+        "translation": [
+          -0.00073804066050797701,
+          0.0030255732126533985,
+          0.007940324954688549
+        ]
+      },
+      "name": "link_45_pinky_tip",
+      "outputBotLink": "link_45_pinky_tip",
+      "positionStiffness": 1000,
+      "rotationStiffness": 0.5
+    }
+  ],
+  "inputBot": "../../openxr/right/openxr_hand_lowpoly_right.superdex_bot",
+  "inputBotConfiguration": [],
+  "inputBotScale": 1.2300000190734863,
+  "jointCouplings": [
+    {
+      "enabled": true,
+      "jointA": "joint_04_thumb_mcp",
+      "jointB": "joint_05_thumb_ip",
+      "ratio": 1,
+      "stiffness": 0.125
+    },
+    {
+      "enabled": true,
+      "jointA": "joint_13_index_finger_pip",
+      "jointB": "joint_14_index_finger_dip",
+      "ratio": 1,
+      "stiffness": 0.25
+    },
+    {
+      "enabled": true,
+      "jointA": "joint_23_middle_finger_pip",
+      "jointB": "joint_24_middle_finger_dip",
+      "ratio": 1,
+      "stiffness": 0.25
+    },
+    {
+      "enabled": true,
+      "jointA": "joint_33_ring_finger_pip",
+      "jointB": "joint_34_ring_finger_dip",
+      "ratio": 1,
+      "stiffness": 0.25
+    },
+    {
+      "enabled": true,
+      "jointA": "joint_43_pinky_pip",
+      "jointB": "joint_44_pinky_dip",
+      "ratio": 1,
+      "stiffness": 0.25
+    }
+  ],
+  "outputBaseFrameFromInputBaseFrame": {
+    "rotation": [
+      -0.058214005082845688,
+      0.028236513957381248,
+      0.99693632125854492,
+      -0.043952781707048416
+    ],
+    "translation": [
+      -0.0080485204234719276,
+      -0.010711562819778919,
+      0.020252525806427002
+    ]
+  },
+  "outputBot": "wuji_hand2_2_right.superdex_bot",
+  "outputBotConfiguration": [
+    0.30243590474128723,
+    -0.33109942078590393,
+    0,
+    0,
+    0.027839748188853264,
+    0.062140706926584244,
+    0,
+    0,
+    0.017331119626760483,
+    0,
+    0,
+    0,
+    0.011554080061614513,
+    0.054454270750284195,
+    0,
+    0,
+    0.043416813015937805,
+    0.027227135375142097,
+    0,
+    0
+  ],
+  "version": 9
+}
