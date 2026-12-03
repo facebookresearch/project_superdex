@@ -1332,8 +1332,8 @@ static std::string ListError(T const& obj, std::string_view path, size_t pathSta
 
 // Replace the row that has the same name as row.
 static void ReplaceRow(std::vector<Row>& rows, Row const& row) {
-  auto const it = std::find_if(
-      rows.begin(), rows.end(), [&](Row const& r) { return std::get<1>(r) == std::get<1>(row); });
+  auto const it =
+      std::ranges::find_if(rows, [&](Row const& r) { return std::get<1>(r) == std::get<1>(row); });
   ASSERT_NE(it, rows.end()) << std::get<1>(row);
   *it = row;
 }
@@ -1637,8 +1637,7 @@ TEST(SReflectConsole, ListValueTruncation) {
   Machine obj;
   auto const nameEntry = [&](size_t limit) {
     auto entries = SReflect::ConsoleList(&obj, "", {limit});
-    return *std::find_if(
-        entries.begin(), entries.end(), [](auto const& entry) { return entry._name == "name"; });
+    return *std::ranges::find_if(entries, [](auto const& entry) { return entry._name == "name"; });
   };
   obj.name = "abc";
   for (size_t limit : {0, 1, 4, 5, 6}) {
@@ -1667,8 +1666,8 @@ TEST(SReflectConsole, ListValueTruncation) {
 TEST(SReflectConsole, ListTypeNames) {
   Machine obj;
   auto const entries = SReflect::ConsoleList(&obj, "");
-  auto const factory = std::find_if(
-      entries.begin(), entries.end(), [](auto const& entry) { return entry._name == "factory"; });
+  auto const factory =
+      std::ranges::find_if(entries, [](auto const& entry) { return entry._name == "factory"; });
   ASSERT_NE(factory, entries.end());
   EXPECT_EQ(factory->_typeName, "Part");
   EXPECT_EQ(factory->_typeNameWithNamespace, "SReflectConsoleTest::Part");
@@ -1722,8 +1721,8 @@ TEST(SReflectConsole, ListContainerMetadata) {
       {"slot", SReflect::CoreType::CT_struct, std::nullopt}};
   for (auto const& c : cases) {
     SCOPED_TRACE(c.name);
-    auto const entry = std::find_if(
-        entries.begin(), entries.end(), [&](auto const& entry) { return entry._name == c.name; });
+    auto const entry =
+        std::ranges::find_if(entries, [&](auto const& entry) { return entry._name == c.name; });
     ASSERT_NE(entries.end(), entry);
     EXPECT_EQ(c.type, entry->_coreType);
     EXPECT_EQ(c.size, entry->_containerSize);
@@ -1752,8 +1751,8 @@ TEST(SReflectConsole, ListSerializationErrorClearsContainerSize) {
   ArrayCases object;
   object.positionStorage[0] = std::numeric_limits<float>::quiet_NaN();
   auto const entries = SReflect::ConsoleList(&object, "");
-  auto const entry = std::find_if(
-      entries.begin(), entries.end(), [](auto const& entry) { return entry._name == "position"; });
+  auto const entry =
+      std::ranges::find_if(entries, [](auto const& entry) { return entry._name == "position"; });
   ASSERT_NE(entries.end(), entry);
   EXPECT_FALSE(entry->_valueError.empty());
   EXPECT_TRUE(entry->_value.empty());
