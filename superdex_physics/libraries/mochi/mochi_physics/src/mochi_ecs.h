@@ -267,7 +267,17 @@ template <
     bool = details::kCompleteSystemParams<SystemT>>
 void InvokeForEachGlobal(SystemT system, entt::registry& reg, ExternalT... extParams);
 
-// Schedule() the system for each matching entity in the global registry
+// Schedule the system on each matching entity in the global registry. If no TaskScheduler is bound
+// to the calling thread, or it has no other threads to run tasks on (e.g. in single-threaded mode),
+// the calling thread runs the system on each matching entity, one after another, before this call
+// returns. Otherwise the entities share at most as many tasks as the scheduler has worker threads,
+// and a task starts its next entity only after the system returns on its current one, so a system
+// that waits in TaskSemaphore::Wait() can delay the entities that haven't started.
+//
+// WARNING: Anything the system waits for must be able to complete without further progress by
+// this batch or the calling code. The system can deadlock if it waits for this batch to finish,
+// for work done by the system on another entity in the batch, or for work the caller does after
+// the call.
 template <
     typename... Policies,
     typename SystemT,
@@ -280,8 +290,7 @@ void ScheduleInvokeForEachGlobal(
     entt::registry& reg,
     ExternalT... extParams);
 
-// Invoke the system concurrently for each matching entity in the global registry.
-// Wait for completion.
+// Like ScheduleInvokeForEachGlobal, but waits for completion.
 template <
     typename... Policies,
     typename SystemT,
@@ -306,7 +315,7 @@ void InvokeForEach(
     SubsetT const& entitySet,
     ExternalT... extParams);
 
-// Schedule() the system for each matching entity in a local list/set of entities
+// Like ScheduleInvokeForEachGlobal, but on the matching entities in entitySet.
 template <
     typename... Policies,
     typename SystemT,
@@ -321,8 +330,7 @@ void ScheduleInvokeForEach(
     SubsetT const& entitySet,
     ExternalT... extParams);
 
-// Invoke the system concurrently for each matching entity in a local list/set of entities. Wait for
-// completion.
+// Like ScheduleInvokeForEach, but waits for completion.
 template <
     typename... Policies,
     typename SystemT,

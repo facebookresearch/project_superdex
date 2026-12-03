@@ -892,17 +892,20 @@ void mochi::solver::AssembleIslandPipeline(
           articulated::compound::EntityAssemble, reg, e, std::cref(params));
     });
 
-    // The posed energy terms of a nested soft actor may need to wait for soft assembly to complete.
+    // Adding the posed energy terms to a nested soft actor's dresidual may wait for soft assembly.
+    // Each nested soft actor gets its own task: in a shared task, a wait could stall later actors.
     if (auto const* blendedComposition = reg.try_get<CBlendedComposition const>(e)) {
       numNestedSoftActors += isize(blendedComposition->soft);
-      ecs::ScheduleInvokeForEach(
-          assembledSem,
-          "skinned::EntityAssembleBody",
-          skinned::EntityAssembleBody,
-          reg,
-          MakeConstSpan(blendedComposition->soft),
-          std::cref(params),
-          std::cref(softCompletionSem));
+      for (entt::entity const soft : blendedComposition->soft) {
+        ecs::TryScheduleInvokeOnEntity(
+            assembledSem,
+            "skinned::EntityAssembleBody",
+            skinned::EntityAssembleBody,
+            reg,
+            soft,
+            std::cref(params),
+            std::cref(softCompletionSem));
+      }
     }
 
     Schedule(
