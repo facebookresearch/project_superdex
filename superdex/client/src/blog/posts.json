@@ -1,1 +1,11 @@
-[]
+[
+  {
+    "slug": "whats-new-in-superdex-1-1-0",
+    "title": "What's new in SuperDex 1.1.0",
+    "date": "2026-12-01",
+    "author": "The SuperDex Team",
+    "summary": "SuperDex 1.1.0 makes it easier to collect robot demonstrations in VR, turn recordings into training data, build robots and scenes (much of it with agents), and trust that simulated grasps hold like real ones.",
+    "tags": ["Release", "Teleop", "Physics", "Studio"],
+    "cover": "img/blog/whats-new-in-superdex-1-1-0/cover.webp"
+  }
+]

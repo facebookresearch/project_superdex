@@ -49,6 +49,11 @@ const assetCredits = [
   },
   {
     label:
+      "Tianji Intelligent System Co., LTD. — Tianji Marvin M6 arm model assets, derived from CAD supplied by Tianji and adapted by Meta (CC BY 4.0)",
+    href: "https://gentorobotics.ai/",
+  },
+  {
+    label:
       "Wuji Technology — Wuji Hand 2 (Beta 1) model assets (Copyright 2025 Wuji Technology, MIT)",
     href: "https://github.com/wuji-technology/wuji-description",
   },

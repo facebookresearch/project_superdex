@@ -387,4 +387,29 @@
     background: var(--accent);
     overflow-wrap: anywhere;
   }
+  .blog-prose .blog-figure {
+    margin: 2.25rem 0;
+  }
+  .blog-prose .blog-media {
+    overflow: hidden;
+    border-radius: 0.75rem;
+    border: 1px solid var(--border);
+    background: var(--muted);
+  }
+  .blog-prose .blog-media > *,
+  .blog-prose .blog-media > a > img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .blog-prose .blog-media > a {
+    cursor: zoom-in;
+  }
+  .blog-prose figcaption {
+    margin-top: 0.75rem;
+    text-align: center;
+    font-size: 0.85rem;
+    line-height: 1.55;
+    color: var(--muted-foreground);
+  }
 }

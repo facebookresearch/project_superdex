@@ -21,6 +21,8 @@
  * Pages project root. Internal builds publish them as independent Static Docs
  * projects, so their canonical URLs cannot be derived from the landing base.
  */
+import docsRelease from "../../../docs_release.json";
+
 const INTERNAL_DOC_URLS = {
   // @oss-disable: physics: "https://www.internalfb.com/intern/staticdocs/mochi_physics/",
   physics: `${import.meta.env.BASE_URL}physics/`, // @oss-enable
@@ -44,3 +46,14 @@ export function docHref(slug: ProjectSite): string {
 
 /* SuperDex Teleop has no site of its own; its docs live in SuperDex Robotics. */
 export const TELEOP_DOCS_HREF = `${docHref("robotics")}docs/unreal/overview/`;
+
+/**
+ * A page in a layer's docs, e.g. docPageHref("studio", "asset_tuner/"). Once a
+ * stable version is published, the public sites serve it at docs/ and main at
+ * docs/latest/; link to latest, which has every page.
+ */
+export function docPageHref(slug: ProjectSite, page: string): string {
+  const latest =
+    docsRelease.stable_version && import.meta.env.VITE_PUBLIC_BUILD === "1";
+  return `${docHref(slug)}docs/${latest ? "latest/" : ""}${page}`;
+}
