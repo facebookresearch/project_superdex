@@ -124,7 +124,7 @@ class DenseGrid3D {
     return _delta;
   }
 
-  /** @brief Gets the raw data. Sample ijk is located at offset shape[2]*shape[1]*i + shape[1]*j + k
+  /** @brief Gets the raw data. Sample ijk is located at offset shape[1]*shape[2]*i + shape[2]*j + k
    */
   inline Span<T const> GetData() const {
     return _data;
