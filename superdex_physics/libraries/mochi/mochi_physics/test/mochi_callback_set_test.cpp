@@ -17,6 +17,7 @@
 #include <mochi_physics/src/mochi_callback_set.h>
 
 #include <mochi_core/mochi_platform.h>
+#include <mochi_core/test/mochi_test_helpers.h>
 
 #include <gtest/gtest.h>
 
@@ -721,6 +722,7 @@ TEST(CallbackSet, NonVoidReturn) {
 }
 
 TEST(CallbackSet, ConcurrentCallFromMultipleThreads) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   CallbackSet<void()> cs;
   std::atomic<int> totalCalls{0};
   cs.Register(1, [&]() { ++totalCalls; });
@@ -729,6 +731,7 @@ TEST(CallbackSet, ConcurrentCallFromMultipleThreads) {
 }
 
 TEST(CallbackSet, ConcurrentNoCrash) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   // Call + Register concurrently
   {
     CallbackSet<void()> cs;
@@ -793,6 +796,7 @@ TEST(CallbackSet, ConcurrentNoCrash) {
 }
 
 TEST(CallbackSet, ConcurrentCallAndDeregister) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   // Permanent callback ensures minimum call count regardless of deregister timing.
   constexpr int kCallbackCount = 200;
   CallbackSet<void()> cs;
@@ -818,6 +822,7 @@ TEST(CallbackSet, ConcurrentCallAndDeregister) {
 }
 
 TEST(CallbackSet, ConcurrentMixedStress) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   CallbackSet<void()> cs;
   constexpr int kStressIterations = 1000;
   std::atomic<int> ready{0};
@@ -849,6 +854,7 @@ TEST(CallbackSet, ConcurrentMixedStress) {
 }
 
 TEST(CallbackSet, ConcurrentIsEmptyAndRegister) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   // Regression: IsEmpty() must hold _callbackDataMutex when reading _callbacks.empty().
   CallbackSet<void()> cs;
   std::atomic<uint64_t> nextId{1};
@@ -877,6 +883,7 @@ TEST(CallbackSet, ConcurrentIsEmptyAndRegister) {
 }
 
 TEST(CallbackSet, ConcurrentCallWithReentrantCallback) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   // Multiple threads call cs.Call() concurrently; one callback performs a single nested
   // cs.Call(). Verifies _callDepth accounting is correct under concurrent + reentrant use.
   CallbackSet<void()> cs;

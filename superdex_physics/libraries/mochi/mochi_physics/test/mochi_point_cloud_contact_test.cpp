@@ -291,7 +291,7 @@ TEST_P(MochiPointCloudColliderTest, SpatialHashTablePopulationAndContactIndexQue
 
   DynamicArray<int> pointIndices;
   DynamicArray<int> colliderPointIndices;
-  TaskScheduler taskScheduler(1);
+  TaskScheduler taskScheduler(Min(1, TaskScheduler::GetNumSupportedLogicalProcessors() - 1));
   auto expectContactIndices = [&](auto const& collidingDisc,
                                   bool selfContact,
                                   Span<Real3 const> positions,
@@ -359,7 +359,7 @@ TEST_P(MochiPointCloudColliderTest, SpatialHashTablePopulationAndContactIndexQue
 // positions are at least the exclusion range apart). The colliding points span three ranges of the
 // parallel query, which a worker thread and the calling thread compute.
 TEST_P(MochiPointCloudColliderTest, ContactIndicesMatchPerPointQueries) {
-  TaskScheduler taskScheduler(1);
+  TaskScheduler taskScheduler(Min(1, TaskScheduler::GetNumSupportedLogicalProcessors() - 1));
   // Two 8x8-node sheets. The second is built 1 m away, and its displacements move it back to 0.6
   // radii above the first, with an x jitter so that the points of the two sheets do not line up.
   // With self-contact, every pair across the sheets passes the exclusion test, and nearly every

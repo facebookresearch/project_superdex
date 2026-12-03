@@ -337,6 +337,7 @@ TEST(Net, NoSpuriousMessages) {
 
 // A message sent from a background thread is delivered to the server's receive callback.
 TEST(Net, ServerReceivesMessageCrossThread) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -1149,6 +1150,7 @@ TEST(Net, MaxClientsEnforced) {
 // SendTo is documented as thread-safe. Two threads concurrently sending to the same client must
 // deliver every message and preserve each sender's relative order.
 TEST(Net, ConcurrentSendToSameClient) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -1211,6 +1213,7 @@ TEST(Net, ConcurrentSendToSameClient) {
 // terminal status is last-writer-wins (None if Disconnect wins, Lost if Stop wins); both are valid.
 // Repeated to shake out ordering races.
 TEST(Net, ConcurrentDisconnectAndServerStop) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   constexpr int kIterations = 50;
   for (int i = 0; i < kIterations; ++i) {
     ServerSocket server;
@@ -1463,6 +1466,7 @@ TEST(Net, FullLocalDiscoveryRangeStillAcceptsConnections) {
 // connect timeout. This private-network address is commonly unrouted from dev hosts, leaving
 // connect() pending long enough to exercise the in-flight TCP SYN path rather than a fast refusal.
 TEST(Net, DisconnectDuringPendingConnectReturnsPromptly) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   auto client = std::make_shared<ClientSocket>();
   client->Connect("10.255.255.1", kTestPort);
   ASSERT_TRUE(PollUntil([&] { return client->GetStatus() == SocketStatus::Pending; }));

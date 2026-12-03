@@ -15,6 +15,7 @@
  */
 
 #include <mochi_core/mochi_config.h>
+#include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/profile.h>
@@ -926,22 +927,28 @@ TEST(TaskScheduler, UnboundUtils) {
 }
 
 TEST(TaskScheduler, NumThreads0) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(
+      2); // TestTaskScheduler(0) runs a TaskScheduler within another thread
   TestTaskScheduler(0);
 }
 
 TEST(TaskScheduler, NumThreads1) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   TestTaskScheduler(1);
 }
 
 TEST(TaskScheduler, NumThreads2) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   TestTaskScheduler(2);
 }
 
 TEST(TaskScheduler, NumThreads3) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   TestTaskScheduler(3);
 }
 
 TEST(TaskScheduler, ParallelForRangeClaimsUnstartedSubRanges) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   // The only worker stays busy until ParallelForRange returns, so the calling thread must run every
   // sub-range. Waiting for the worker instead would deadlock.
   TaskScheduler scheduler(1);
@@ -981,6 +988,7 @@ TEST(TaskScheduler, ParallelForRangeClaimsUnstartedSubRanges) {
 }
 
 TEST(TaskScheduler, IsCurrentThreadAWorker) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   TaskScheduler scheduler(1);
   EXPECT_FALSE(TaskScheduler::IsCurrentThreadAWorker());
 
@@ -999,6 +1007,7 @@ TEST(TaskScheduler, IsCurrentThreadAWorker) {
 }
 
 TEST(TaskScheduler, GetNumOtherThreads) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   bool const wasWarningEnabled = IsLogChannelEnabled(LogChannel::Warning);
   if (TaskScheduler::GetNumSupportedLogicalProcessors() < 3) {
     // Disable warnings about using more threads than can run concurrently on the device.
@@ -1060,6 +1069,7 @@ TEST(TaskScheduler, GetNumOtherThreads) {
 }
 
 TEST(TaskScheduler, ParallelBarrier) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   TestParallelBarrier(true, false);
   TestParallelBarrier(false, false);
   TestParallelBarrier(true, true);

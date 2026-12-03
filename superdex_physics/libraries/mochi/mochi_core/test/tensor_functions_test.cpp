@@ -107,6 +107,7 @@ static void TestParallelDot(bool singleThreadedMode) {
 }
 
 TEST(TensorFunctions, ParallelDot) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   TestParallelDot(/*singleThreadedMode*/ true);
   TestParallelDot(/*singleThreadedMode*/ false);
 }

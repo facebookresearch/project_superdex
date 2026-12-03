@@ -664,6 +664,7 @@ TEST_F(NetMessageClient_RequestReply, Timeout) {
 }
 
 TEST_F(NetMessageClient_RequestReply, ClientDisconnectCancels) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   _serverAutoRespond = false;
 
   // Start request threads that block awaiting a reply
@@ -687,6 +688,7 @@ TEST_F(NetMessageClient_RequestReply, ClientDisconnectCancels) {
 }
 
 TEST_F(NetMessageClient_RequestReply, ServerDisconnectCancels) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   _serverAutoRespond = false;
 
   // Start request threads that block awaiting a reply
@@ -717,6 +719,7 @@ TEST_F(NetMessageClient_RequestReply, NotConnected) {
 }
 
 TEST_F(NetMessageClient_RequestReply, OutOfOrder) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   _serverAutoRespond = false;
 
   // Start a few request threads
@@ -782,6 +785,7 @@ TEST_F(NetMessageClient_RequestReply, ReceiveReplyTwoWays) {
 }
 
 TEST_F(NetMessageClient_RequestReply, Stress) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   _serverAutoRespond = true;
 
   // Start a few request threads that will each issue many requests across both pairs

@@ -842,10 +842,13 @@ class ArticulatedBodyDynamicsTest : public test::MochiSceneTestBase {
     std::vector<real> target(numDofs);
     actor->AddArticulatedDeltaToPose(previous, delta, target, test::ExpectOK{});
 
-    // Check that we obtain the same delta when computing the difference
+    // Check that we obtain the same delta when computing the difference. Poses are about 1 and
+    // deltas about kDt, so a few roundings of the pose limit the relative accuracy of the delta to
+    // a few epsilon / kDt.
     std::vector<real> deltaTest(numDofs);
     actor->ComputeArticulatedPoseDelta(previous, target, deltaTest, test::ExpectOK{});
-    Compare(AsConstView(delta), AsConstView(deltaTest), 1.25e-5_r);
+    Compare(
+        AsConstView(delta), AsConstView(deltaTest), 4 * std::numeric_limits<real>::epsilon() / kDt);
 
     // Set target state as Dirichlet BCs and run one step
     actor->AddBoundaryConditionDofsWorld(inds, target, test::ExpectOK{});

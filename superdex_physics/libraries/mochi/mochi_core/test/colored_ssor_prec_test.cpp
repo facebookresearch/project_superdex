@@ -161,7 +161,7 @@ static bool ParallelFor(int numWorkers, Fn const& forEach) {
     forEach(workerIdx);
     sem.Done();
   };
-  TaskScheduler scheduler(numWorkers);
+  TaskScheduler scheduler(Min(numWorkers, TaskScheduler::GetNumSupportedLogicalProcessors() - 1));
   if (scheduler.BatchEnqueueOnAvailableWorkers(
           sem,
           std::move(task),

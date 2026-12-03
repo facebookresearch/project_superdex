@@ -554,6 +554,7 @@ TEST_F(ParallelPcgTest, StopsAtIterationLimit) {
 }
 
 TEST(ParallelPcg, FallsBackWhenWorkIsInsufficient) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   constexpr int kSize = 4;
   TaskScheduler scheduler(1);
   Matrix<real> A(kSize, kSize);

@@ -46,7 +46,7 @@ static void TestParallelMatrixVectorProductPool(
   // different threads, add checks to confirm that both the parallel and the fallback
   // implementations are tested.
 
-  int const numThreads = TaskScheduler::GetNumSupportedLogicalProcessors();
+  int const numThreads = TaskScheduler::GetNumSupportedLogicalProcessors() - 1;
   auto scheduler = TaskScheduler(numThreads);
   EXPECT_EQ(&scheduler, TaskScheduler::TryGet());
   EXPECT_EQ(numThreads, scheduler.GetNumThreads());

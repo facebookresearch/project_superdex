@@ -213,7 +213,7 @@ inline auto IdentityPreconditioner() {
 // ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
 
 inline std::unique_ptr<TaskScheduler> SetupScheduler(bool singleThreadedMode) {
-  auto const numThreads = TaskScheduler::GetNumSupportedLogicalProcessors();
+  auto const numThreads = TaskScheduler::GetNumSupportedLogicalProcessors() - 1;
   auto scheduler = std::make_unique<TaskScheduler>(numThreads);
   EXPECT_EQ(numThreads, scheduler->GetNumThreads());
   if (singleThreadedMode) {

@@ -2661,7 +2661,7 @@ TEST(ModelUtils, EmbedInTetrahedralMesh_AutoCorrectValidate) {
 TEST(ModelUtils, EmbedInTetrahedralMesh_ParallelReconstruction) {
   // Exercise the multi-threaded ParallelForN path (minPerTask = 256) with a visual mesh large
   // enough to split the work across tasks, and verify every node reconstructs from its weights.
-  TaskScheduler scheduler;
+  TaskScheduler scheduler(TaskScheduler::GetNumSupportedLogicalProcessors() - 1);
 
   ModelData model = MakeUnitCubeTetModel();
 

@@ -774,7 +774,7 @@ TEST(ComputePolylineSkinning, ClosedLoopSplitsWrapAroundJoint) {
 TEST(ComputePolylineSkinning, WeightsAreContinuousAroundBentPolyline) {
   // Weight changes shrink in proportion to small displacements of the nodes, across all the points
   // where elements enter or leave the blend. Enough points to split the work across tasks.
-  TaskScheduler scheduler;
+  TaskScheduler scheduler(TaskScheduler::GetNumSupportedLogicalProcessors() - 1);
   int constexpr kNumPoints = 400;
   DynamicArray<Real3> const nodes = ArcNodes(9, 1.5_r * kPI);
   int const numElements = isize(nodes) - 1;
@@ -920,7 +920,7 @@ TEST(ComputePolylineSkinning, FewerElementsThanNominalBlendAll) {
 }
 
 TEST(ComputePolylineSkinning, NonFiniteDistancesPreserveExistingSkinning) {
-  TaskScheduler scheduler;
+  TaskScheduler scheduler(TaskScheduler::GetNumSupportedLogicalProcessors() - 1);
   real const max = std::numeric_limits<real>::max();
   int constexpr kNumPoints = 400;
   for (bool const overflowSubtraction : {false, true}) {

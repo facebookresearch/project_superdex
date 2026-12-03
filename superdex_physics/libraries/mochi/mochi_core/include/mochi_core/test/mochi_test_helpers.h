@@ -25,6 +25,7 @@
 #include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/nd_array.h>
 #include <mochi_core/utils/span.h>
+#include <mochi_core/utils/task_scheduler.h>
 
 #include <gtest/gtest.h>
 
@@ -78,6 +79,19 @@ namespace mochi::test {
   MOCHI_PP_CAT(MOCHI_TEST_IF_IMPL_, condition)(TEST_P, fixture, name)
 #define MOCHI_TEST_IF_IMPL_0(macro, fixture, name) macro(fixture, DISABLED_##name)
 #define MOCHI_TEST_IF_IMPL_1(macro, fixture, name) macro(fixture, name)
+
+/**
+  Skip the current test unless numThreads threads, counting the calling thread, can run
+  concurrently. For tests that need worker threads, which WebAssembly builds without threads cannot
+  create. Like GTEST_SKIP, it only returns from the current function, so call it from the test body
+  or from SetUp.
+*/
+#define MOCHI_SKIP_IF_FEWER_PROCESSORS(numThreads)                                  \
+  if (::mochi::TaskScheduler::GetNumSupportedLogicalProcessors() >= (numThreads)) { \
+  } else                                                                            \
+    GTEST_SKIP() << "Needs " << (numThreads) << " concurrent threads, but only "    \
+                 << ::mochi::TaskScheduler::GetNumSupportedLogicalProcessors()      \
+                 << " are available."
 
 /**
   You can pass ExpectOK{} in place of an Error& function parameter. The test will fail if the

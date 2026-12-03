@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/guarded.h>
 
@@ -272,6 +273,7 @@ TEST(Guarded, TryMutateRunsWhenUncontended) {
 }
 
 TEST(Guarded, TryMutateFailsWhenLockHeld) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   Guarded<int> g(1);
 
   std::atomic<bool> lockHeld{false};
@@ -303,6 +305,7 @@ TEST(Guarded, TryMutateFailsWhenLockHeld) {
 // -------------------------------------------------------------------------------------------------
 
 TEST(Guarded, ConcurrentMutationsHaveNoLostUpdates) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   constexpr int kThreads = 8;
   constexpr int kIncrements = 5000;
 
@@ -318,6 +321,7 @@ TEST(Guarded, ConcurrentMutationsHaveNoLostUpdates) {
 }
 
 TEST(Guarded, ConcurrentContainerInsertionsPreserveAllElements) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   constexpr int kThreads = 8;
   constexpr int kPerThread = 1000;
 
@@ -345,6 +349,7 @@ TEST(Guarded, ConcurrentContainerInsertionsPreserveAllElements) {
 // -------------------------------------------------------------------------------------------------
 
 TEST(SharedGuarded, ConcurrentReadersNeverSeeTornWrites) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   constexpr int kWriters = 4;
   constexpr int kWrites = 5000;
   constexpr int kReaders = 4;
@@ -381,6 +386,7 @@ TEST(SharedGuarded, ConcurrentReadersNeverSeeTornWrites) {
 }
 
 TEST(SharedGuarded, AllowsConcurrentReaders) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   if (std::thread::hardware_concurrency() < 2) {
     GTEST_SKIP() << "Concurrent reader overlap requires at least 2 hardware threads.";
   }
@@ -436,6 +442,7 @@ TEST(Guarded, CrossTraitsMoveTransfersValue) {
 }
 
 TEST(Guarded, CrossTraitsMoveIsDeadlockFreeUnderContention) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   constexpr int kIters = 5000;
 
   // Both start equal, so every move copies the same value regardless of interleaving; the result is

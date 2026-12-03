@@ -67,6 +67,13 @@ MochiContextTestBase::~MochiContextTestBase() {
 */
 
 void MochiContextTestBase::SetUp() {
+  // Skip tests that need worker threads where none can run. The context is still created, without
+  // workers, because derived fixtures continue their SetUp after this one.
+  if (_numWorkerThreads > 0 && TaskScheduler::GetNumSupportedLogicalProcessors() < 2) {
+    [] { MOCHI_SKIP_IF_FEWER_PROCESSORS(2); }();
+    _numWorkerThreads = 0;
+  }
+
   // Create mochi::Context
   _mochiContext = mochi::CreateContext(_numWorkerThreads);
   EXPECT_NE((Context*)nullptr, _mochiContext);
@@ -125,15 +132,20 @@ MochiAsyncSceneTestBase::MochiAsyncSceneTestBase() {
 
 void MochiAsyncSceneTestBase::SetUp() {
   MochiContextTestBase::SetUp();
+  if (IsSkipped()) {
+    return; // An AsyncScene needs a worker thread.
+  }
 
   _asyncScene = _mochiContext->CreateAsyncScene("MochiPhysicsTest", ExpectOK{});
   EXPECT_NE((mochi::AsyncScene*)nullptr, _asyncScene);
 }
 
 void MochiAsyncSceneTestBase::TearDown() {
-  EXPECT_NE((mochi::AsyncScene*)nullptr, _asyncScene);
-  _mochiContext->DestroyAsyncScene(_asyncScene);
-  _asyncScene = nullptr;
+  if (!IsSkipped()) {
+    EXPECT_NE((mochi::AsyncScene*)nullptr, _asyncScene);
+    _mochiContext->DestroyAsyncScene(_asyncScene);
+    _asyncScene = nullptr;
+  }
 
   MochiContextTestBase::TearDown();
 }

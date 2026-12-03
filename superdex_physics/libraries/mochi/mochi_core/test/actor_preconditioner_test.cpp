@@ -370,6 +370,7 @@ TEST(ActorPreconditionerTest, MissingInteractionEntryPolicies) {
 }
 
 TEST(ActorPreconditionerTest, RefreshBlockSparseCopyAcrossWorkers) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   // More values than one task copies, so the refresh splits the copy.
   auto const actor = MakeBlockSparseMatrix<real, 3>(7, 7, 7);
   ActorPseudoMatrix<real> const pseudoMatrix{

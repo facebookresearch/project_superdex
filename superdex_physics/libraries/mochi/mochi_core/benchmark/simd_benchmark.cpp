@@ -53,9 +53,23 @@
 #define MOCHI_CPU_LATENCY_TEST_PRE() asm volatile("lfence" ::: "memory");
 #define MOCHI_CPU_LATENCY_TEST_POST() asm volatile("lfence\nrdtsc" : : : "eax", "edx", "memory");
 #endif
+#else
+// No instruction serializes execution (e.g. WebAssembly), so latency benchmarks are skipped.
+#define MOCHI_CPU_LATENCY_TEST_UNSUPPORTED 1
+#define MOCHI_CPU_LATENCY_TEST_PRE()
+#define MOCHI_CPU_LATENCY_TEST_POST()
 #endif
 
 namespace mochi_benchmark {
+
+template <bool kTestLatency>
+void SkipIfLatencyUnsupported([[maybe_unused]] benchmark::State& state) {
+#ifdef MOCHI_CPU_LATENCY_TEST_UNSUPPORTED
+  if constexpr (kTestLatency) {
+    state.SkipWithError("Latency needs a serializing instruction, which this CPU lacks");
+  }
+#endif
+}
 
 using Vec2d = mochi::Vec2d;
 using Vec4d = mochi::Vec4d;
@@ -175,6 +189,7 @@ static void LoadTransposed(benchmark::State& state) {
 
   using V = mochi::Simd<T, N>;
   V a, b, c;
+  SkipIfLatencyUnsupported<kTestLatency>(state);
   for (auto _ : state) {
     if constexpr (kTestLatency) {
       MOCHI_CPU_LATENCY_TEST_PRE();
@@ -261,6 +276,7 @@ static void StoreTransposed(benchmark::State& state) {
   using V = mochi::Simd<T, N>;
   V a{}, b{}, c{};
 
+  SkipIfLatencyUnsupported<kTestLatency>(state);
   for (auto _ : state) {
     if constexpr (kTestLatency) {
       MOCHI_CPU_LATENCY_TEST_PRE();

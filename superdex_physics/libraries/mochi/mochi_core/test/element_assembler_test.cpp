@@ -445,7 +445,10 @@ static void RunAssemblerSweep(Local2GlobalMap const& l2g, NodalBasedStructure co
 
   auto const scenarios = MakeSubsetScenarios(l2g.GetNumElements());
 
-  for (int numThreads : {0, 1, Min(8, TaskScheduler::GetNumSupportedLogicalProcessors())}) {
+  for (int numThreads : {0, 1, Min(8, TaskScheduler::GetNumSupportedLogicalProcessors() - 1)}) {
+    if (numThreads >= TaskScheduler::GetNumSupportedLogicalProcessors()) {
+      continue;
+    }
     TaskScheduler scheduler(numThreads);
     for (auto const& params : AllAssemblyModes()) {
       // All elements (empty active subset).
@@ -548,6 +551,7 @@ TEST(ElementAssembler, SyntheticPaddedStencil) {
 }
 
 TEST(ElementAssembler, SyntheticDeterminism) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   TetrahedralMesh mesh = test::CreateMinimalTetMeshUnitGrid({2.0_r, 2.0_r, 2.0_r}, {2, 2, 2});
   Local2GlobalMap l2g;
   l2g.InitializeFromMesh(&mesh, kShapeFields);
@@ -559,7 +563,7 @@ TEST(ElementAssembler, SyntheticDeterminism) {
   AssemblyParams params{.assemObj = false, .assemRes = false, .assemDRes = true, .psdDRes = false};
 
   // Multi-threaded to stress the parallel reduction's determinism.
-  TaskScheduler scheduler(Min(8, TaskScheduler::GetNumSupportedLogicalProcessors()));
+  TaskScheduler scheduler(Min(8, TaskScheduler::GetNumSupportedLogicalProcessors() - 1));
 
   auto assembleDRes = [&]() {
     auto dres = BlockSparseMatrix<real, kShapeFields>(numGlobalDofs / kShapeFields, nbs.GetNToN());
@@ -596,7 +600,10 @@ TEST(ElementAssembler, NoSolutionOverloadMatchesZeroSolution) {
 
   constexpr int kBatchSize = 8;
 
-  for (int numThreads : {0, 1, Min(8, TaskScheduler::GetNumSupportedLogicalProcessors())}) {
+  for (int numThreads : {0, 1, Min(8, TaskScheduler::GetNumSupportedLogicalProcessors() - 1)}) {
+    if (numThreads >= TaskScheduler::GetNumSupportedLogicalProcessors()) {
+      continue;
+    }
     TaskScheduler scheduler(numThreads);
     for (auto const& params : AllAssemblyModes()) {
       // Reference: gather overload with an explicit zero solution.
@@ -757,7 +764,10 @@ static void RunProjectedAssemblerTests(TetrahedralMesh& mesh) {
     RowMatrix<real> J(numGlobalDofs, reducedDim);
     J.SetRandom(43, -1.0_r, 1.0_r);
 
-    for (int numThreads : {0, 1, Min(8, TaskScheduler::GetNumSupportedLogicalProcessors())}) {
+    for (int numThreads : {0, 1, Min(8, TaskScheduler::GetNumSupportedLogicalProcessors() - 1)}) {
+      if (numThreads >= TaskScheduler::GetNumSupportedLogicalProcessors()) {
+        continue;
+      }
       TaskScheduler scheduler(numThreads);
       for (auto const& params : AllAssemblyModes()) {
         // All elements (empty active subset).
@@ -866,7 +876,10 @@ TEST(ProjectedElementAssembler, NoSolutionOverloadMatchesZeroSolution) {
 
   auto const scenarios = MakeSubsetScenarios(numElements);
 
-  for (int numThreads : {0, 1, Min(8, TaskScheduler::GetNumSupportedLogicalProcessors())}) {
+  for (int numThreads : {0, 1, Min(8, TaskScheduler::GetNumSupportedLogicalProcessors() - 1)}) {
+    if (numThreads >= TaskScheduler::GetNumSupportedLogicalProcessors()) {
+      continue;
+    }
     TaskScheduler scheduler(numThreads);
     for (auto const& params : AllAssemblyModes()) {
       // All elements (empty active subset).
@@ -918,7 +931,7 @@ TEST(ElementAssembler, PhysicalInvariantsAndPsd) {
     sol[i] = static_cast<real>(i) / static_cast<real>(numGlobalDofs) * 0.1_r;
   }
 
-  TaskScheduler scheduler(Min(8, TaskScheduler::GetNumSupportedLogicalProcessors()));
+  TaskScheduler scheduler(Min(8, TaskScheduler::GetNumSupportedLogicalProcessors() - 1));
 
   auto const lame = materials::BuildBatchParams<kBatchSize>(materialParams);
   auto batchedConstitutive =

@@ -233,6 +233,60 @@ int GetNumLogicalProcessors() {
 #endif
 }
 
+int GetNumPhysicalProcessors() {
+#if MOCHI_PLATFORM_LINUX
+  auto const cpus = GetLinuxAllowedCpus();
+  if (cpus.empty()) {
+    int const machineCores =
+        CountLinuxPhysicalCoresFromCpuinfo({}, ReadLinuxSystemFile("/proc/cpuinfo"));
+    int const numLogicalProcessors = GetNumLogicalProcessors();
+    return machineCores > 0 ? Min(machineCores, numLogicalProcessors) : numLogicalProcessors;
+  }
+  int numCores = CountLinuxPhysicalCores(MakeConstSpan(cpus));
+  if (numCores <= 0) {
+    numCores = CountLinuxPhysicalCoresFromCpuinfo(
+        MakeConstSpan(cpus), ReadLinuxSystemFile("/proc/cpuinfo"));
+  }
+  if (numCores <= 0) {
+    numCores = isize(cpus);
+  }
+  return numCores;
+#else
+  static int const numCores = []() {
+#if MOCHI_PLATFORM_WINDOWS
+    // Call WIN32 API to get the buffer size IN BYTES required to receive processor info.
+    DWORD bufferLen = 0;
+    ::GetLogicalProcessorInformation(nullptr, &bufferLen);
+    MOCHI_ASSERT(
+        bufferLen % sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION) == 0,
+        "Buffer size should be a multiple of sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION)");
+
+    // Call WIN32 API again to get the processor information
+    std::vector<SYSTEM_LOGICAL_PROCESSOR_INFORMATION> processorInfo(
+        bufferLen / sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION));
+    if (::GetLogicalProcessorInformation(processorInfo.data(), &bufferLen)) {
+      int reportedCoreCount = 0;
+      for (auto const& proc : processorInfo) {
+        if (proc.Relationship == RelationProcessorCore) {
+          reportedCoreCount++;
+        }
+      }
+      MOCHI_ASSERT(reportedCoreCount <= static_cast<int>(std::thread::hardware_concurrency()));
+      return reportedCoreCount;
+    } else {
+      MOCHI_ASSERT(false, "GetLogicalProcessorInformation failed");
+    }
+#else
+  // APIs may exist to differentiate between logical and physical processors on other platforms.
+  // Feel free to add them here. At the time of writing, this was a non-issue for ARM-based Mac
+  // and Android devices, which only run one logical thread per physical core.
+#endif
+    return GetNumLogicalProcessors();
+  }();
+  return Min(numCores, kMaxThreadsSupportedByMarl);
+#endif
+}
+
 } // namespace
 
 /**************************************************************************************************
@@ -291,62 +345,12 @@ TaskScheduler::~TaskScheduler() {
 
 // Static function
 int TaskScheduler::GetNumSupportedLogicalProcessors() {
-  return Min(kMaxThreadsSupportedByMarl, GetNumLogicalProcessors());
+  return Clamp(GetNumLogicalProcessors(), 1, kMaxThreadsSupportedByMarl);
 }
 
 // Static function
 int TaskScheduler::GetNumSupportedPhysicalProcessors() {
-#if MOCHI_PLATFORM_LINUX
-  auto const cpus = GetLinuxAllowedCpus();
-  if (cpus.empty()) {
-    int const machineCores =
-        CountLinuxPhysicalCoresFromCpuinfo({}, ReadLinuxSystemFile("/proc/cpuinfo"));
-    int const numLogicalProcessors = GetNumSupportedLogicalProcessors();
-    return machineCores > 0 ? Min(machineCores, numLogicalProcessors) : numLogicalProcessors;
-  }
-  int numCores = CountLinuxPhysicalCores(MakeConstSpan(cpus));
-  if (numCores <= 0) {
-    numCores = CountLinuxPhysicalCoresFromCpuinfo(
-        MakeConstSpan(cpus), ReadLinuxSystemFile("/proc/cpuinfo"));
-  }
-  if (numCores <= 0) {
-    numCores = isize(cpus);
-  }
-  return Min(numCores, kMaxThreadsSupportedByMarl);
-#else
-  static int const numCores = []() {
-#if MOCHI_PLATFORM_WINDOWS
-    // Call WIN32 API to get the buffer size IN BYTES required to receive processor info.
-    DWORD bufferLen = 0;
-    ::GetLogicalProcessorInformation(nullptr, &bufferLen);
-    MOCHI_ASSERT(
-        bufferLen % sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION) == 0,
-        "Buffer size should be a multiple of sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION)");
-
-    // Call WIN32 API again to get the processor information
-    std::vector<SYSTEM_LOGICAL_PROCESSOR_INFORMATION> processorInfo(
-        bufferLen / sizeof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION));
-    if (::GetLogicalProcessorInformation(processorInfo.data(), &bufferLen)) {
-      int reportedCoreCount = 0;
-      for (auto const& proc : processorInfo) {
-        if (proc.Relationship == RelationProcessorCore) {
-          reportedCoreCount++;
-        }
-      }
-      MOCHI_ASSERT(reportedCoreCount <= static_cast<int>(std::thread::hardware_concurrency()));
-      return reportedCoreCount;
-    } else {
-      MOCHI_ASSERT(false, "GetLogicalProcessorInformation failed");
-    }
-#else
-  // APIs may exist to differentiate between logical and physical processors on other platforms.
-  // Feel free to add them here. At the time of writing, this was a non-issue for ARM-based Mac
-  // and Android devices, which only run one logical thread per physical core.
-#endif
-    return GetNumLogicalProcessors();
-  }();
-  return Min(numCores, kMaxThreadsSupportedByMarl);
-#endif
+  return Clamp(GetNumPhysicalProcessors(), 1, kMaxThreadsSupportedByMarl);
 }
 
 // Static function

@@ -698,7 +698,7 @@ void TestFactorTree(
   Scalar epsilon = Sqrt(std::numeric_limits<Scalar>::epsilon());
   LMatrix<Scalar, kBlockSize> L(eTree, kDofsPerNode);
   L.SetZero();
-  TaskScheduler scheduler(Min(TaskScheduler::GetNumSupportedLogicalProcessors(), 8));
+  TaskScheduler scheduler(Min(TaskScheduler::GetNumSupportedLogicalProcessors() - 1, 8));
   int const numThreads = scheduler.GetNumOtherThreads() + 1;
 
   FactorData<kDofsPerNode, Scalar, kBlockSize> data(
@@ -1297,6 +1297,7 @@ class TrunkWorkCASConcurrencyTest : public ::testing::Test {
 };
 
 TEST_F(TrunkWorkCASConcurrencyTest, ConcurrentEnterWorkRespectsLimit) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   numPanels = 4;
   completedPanelCount = 0;
   activeWorkerCount = 0;
@@ -1325,6 +1326,7 @@ TEST_F(TrunkWorkCASConcurrencyTest, ConcurrentEnterWorkRespectsLimit) {
 }
 
 TEST_F(TrunkWorkCASConcurrencyTest, ConcurrentEnterAndLeaveWorkBalances) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   numPanels = 10;
   completedPanelCount = 0;
   activeWorkerCount = 0;
@@ -1373,6 +1375,7 @@ TEST_F(TrunkWorkCASConcurrencyTest, ConcurrentEnterAndLeaveWorkBalances) {
 }
 
 TEST_F(TrunkWorkCASConcurrencyTest, ConcurrentWorkersDecreaseAsWorkCompletes) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   numPanels = 8;
   completedPanelCount = 0;
   activeWorkerCount = 0;

@@ -230,7 +230,7 @@ static void TestSparseLDLtWithAndWithoutScheduler(Matrix<real> const& A, unsigne
   TestSparseLDLtSolve<kBlockSize, true>(A, seed);
 
   for (int numWorkers : {1, 4}) {
-    TaskScheduler scheduler(Min(TaskScheduler::GetNumSupportedLogicalProcessors(), numWorkers));
+    TaskScheduler scheduler(Min(TaskScheduler::GetNumSupportedLogicalProcessors() - 1, numWorkers));
     TestSparseLDLtSolve<kBlockSize, true>(A, seed);
   }
 }
@@ -271,7 +271,7 @@ static auto ShiftedLaplacian(real shift) {
 TEST(SparseLDLt, RefactorizeAcrossSchedulerModes) {
   ASSERT_EQ(nullptr, TaskScheduler::TryGet());
 
-  TaskScheduler scheduler(Min(TaskScheduler::GetNumSupportedLogicalProcessors(), 4));
+  TaskScheduler scheduler(Min(TaskScheduler::GetNumSupportedLogicalProcessors() - 1, 4));
   auto const initial = ShiftedLaplacian(0_r);
 
   // Initialize with parallel branch picks.
@@ -307,7 +307,7 @@ TEST(SparseLDLt, RefactorizeAfterSchedulerDestroyed) {
   auto const initial = ShiftedLaplacian(0_r);
   int info = 0;
   auto ldlt = [&] {
-    TaskScheduler scheduler(Min(TaskScheduler::GetNumSupportedLogicalProcessors(), 4));
+    TaskScheduler scheduler(Min(TaskScheduler::GetNumSupportedLogicalProcessors() - 1, 4));
     return krylov::SparseLDLt(initial, info);
   }();
   EXPECT_EQ(info, 0);
@@ -318,9 +318,10 @@ TEST(SparseLDLt, RefactorizeAfterSchedulerDestroyed) {
 
 // Simulation factorizes inside scheduler tasks, so factorize from two of them.
 TEST(SparseLDLt, FactorizeFromWorkers) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   ASSERT_EQ(nullptr, TaskScheduler::TryGet());
 
-  TaskScheduler scheduler(Min(TaskScheduler::GetNumSupportedLogicalProcessors(), 4));
+  TaskScheduler scheduler(Min(TaskScheduler::GetNumSupportedLogicalProcessors() - 1, 4));
   auto const initial = ShiftedLaplacian(0_r);
   auto const shifted = ShiftedLaplacian(1_r);
   TaskSemaphore done;
@@ -388,7 +389,7 @@ TEST(SparseLDLt, ReportsUnusablePivots) {
           DynamicArray<real>{std::numeric_limits<real>::infinity()}));
 
   // A NaN diagonal entry gives a NaN pivot, also when the root is factorized in parallel.
-  TaskScheduler scheduler(Min(TaskScheduler::GetNumSupportedLogicalProcessors(), 4));
+  TaskScheduler scheduler(Min(TaskScheduler::GetNumSupportedLogicalProcessors() - 1, 4));
   auto withNaN = ParallelLaplacian<3>();
   withNaN(0, 0) = std::numeric_limits<real>::quiet_NaN();
   expectUnusablePivots(ToBlockSparseMatrix<3>(withNaN, /*pruneZeros*/ true));

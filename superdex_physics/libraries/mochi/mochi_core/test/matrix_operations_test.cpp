@@ -130,7 +130,7 @@ TEST(MatrixOperations, Dot) {
 }
 
 TEST(MatrixOperations, ParallelMatMatAlongK) {
-  TaskScheduler scheduler(TaskScheduler::GetNumSupportedLogicalProcessors());
+  TaskScheduler scheduler(TaskScheduler::GetNumSupportedLogicalProcessors() - 1);
   int const m = 100;
   int const n = 100;
   std::vector<int> kList = {10}; // Tests the single-threaded implementation.

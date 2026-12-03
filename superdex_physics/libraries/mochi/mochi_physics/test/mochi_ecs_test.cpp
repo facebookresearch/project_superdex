@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/log.h>
 #include <mochi_core/utils/task_scheduler.h>
@@ -737,6 +738,7 @@ static void TestInvokeForEach() {
 template <MethodToTest kMethod>
 static void TestInvokeForEachSyncAndAsync() {
   TestInvokeForEach<kMethod>();
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
 
   constexpr int kNumThreads = 2;
   bool const wasWarningEnabled = IsLogChannelEnabled(LogChannel::Warning);

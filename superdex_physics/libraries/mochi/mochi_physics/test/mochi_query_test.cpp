@@ -129,6 +129,9 @@ class ActorQueryTestAsync : public test::MochiAsyncSceneTestBase {
   void SetUp() override {
     // Call down
     test::MochiAsyncSceneTestBase::SetUp();
+    if (IsSkipped()) {
+      return;
+    }
 
     // No gravity unless a specific test enables it
     _asyncScene->QueueCommand([](Scene* scene) { scene->SetGravity(Real3{}); });

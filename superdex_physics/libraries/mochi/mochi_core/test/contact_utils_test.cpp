@@ -2170,7 +2170,7 @@ TEST_IF(MOCHI_INTERNAL, MochiContact, FindPointContacts_DuckMesh) {
   // This test loads a tetrahedral mesh shaped like a rubber duck. It then calls FindPointContacts
   // to compute the signed distance at every point in a 3D grid so that it can check the results
   // using alternate calculations.
-  TaskScheduler scheduler;
+  TaskScheduler scheduler(TaskScheduler::GetNumSupportedLogicalProcessors() - 1);
   auto tetMesh = LoadDuckTetMesh();
   auto triMesh = std::make_shared<TriangularMesh const>(CreateBoundaryMesh(*tetMesh));
   MeshCollider triMeshCollider{triMesh};
@@ -2468,7 +2468,7 @@ TEST(MochiContact, FindPointContacts_Sphere) {
 TEST(MochiContact, FindPointContactsParallel) {
   // FindPointContactsParallel is a template that works with all collider types.
   // We will need a TaskSchduler since MochiPhysics is not initialized.
-  TaskScheduler scheduler;
+  TaskScheduler scheduler(TaskScheduler::GetNumSupportedLogicalProcessors() - 1);
 
   // Create a box mesh. We could use any shape, but meshes give us parametric coordinates too.
   Real3 const kCenter = {1_r, 2_r, 3_r};

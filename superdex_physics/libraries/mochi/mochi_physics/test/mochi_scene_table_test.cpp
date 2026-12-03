@@ -16,6 +16,7 @@
 
 #include <mochi_physics/src/mochi_scene_table.h>
 
+#include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/dynamic_array.h>
 
 #include <gtest/gtest.h>
@@ -109,6 +110,7 @@ TEST(SceneTable, ReserveFailsAfterTheLastHandle) {
 }
 
 TEST(SceneTable, WritersOnManyThreadsNeverShareAHandle) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   constexpr int kWriters = 4;
   constexpr int kChurnsPerWriter = 20'000;
   // More slots than writers, so Reserve never runs out, but few enough that writers reuse each
@@ -152,6 +154,7 @@ TEST(SceneTable, WritersOnManyThreadsNeverShareAHandle) {
 }
 
 TEST(SceneTable, FindNeverReturnsAnotherHandlesSceneWhileSlotsAreReused) {
+  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   constexpr int kReaders = 4;
   constexpr int kStable = 4;
   constexpr int kChurned = 4;

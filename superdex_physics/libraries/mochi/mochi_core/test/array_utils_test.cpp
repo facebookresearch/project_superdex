@@ -91,7 +91,7 @@ TEST(ArrayUtils, ArrayPlusEquals) {
   TestArrayPlusEqualsOrMinusEquals(true);
 
   // Multithreded if a TaskScheduler is bound
-  TaskScheduler scheduler(2);
+  TaskScheduler scheduler(Min(2, TaskScheduler::GetNumSupportedLogicalProcessors() - 1));
   TestArrayPlusEqualsOrMinusEquals(true);
 }
 
@@ -100,7 +100,7 @@ TEST(ArrayUtils, ArrayMinusEquals) {
   TestArrayPlusEqualsOrMinusEquals(false);
 
   // Multithreded if a TaskScheduler is bound
-  TaskScheduler scheduler(2);
+  TaskScheduler scheduler(Min(2, TaskScheduler::GetNumSupportedLogicalProcessors() - 1));
   TestArrayPlusEqualsOrMinusEquals(false);
 }
 
@@ -315,7 +315,7 @@ TEST(ArrayUtils, ArrayAdd) {
   TestArrayAddCoord();
 
   // Multithreded if a TaskScheduler is bound
-  TaskScheduler scheduler(2);
+  TaskScheduler scheduler(Min(2, TaskScheduler::GetNumSupportedLogicalProcessors() - 1));
   TestArrayAddOrSub(true);
   TestArrayAddCoord();
 }
@@ -325,7 +325,7 @@ TEST(ArrayUtils, ArraySub) {
   TestArrayAddOrSub(false);
 
   // Multithreaded if a TaskScheduler is bound
-  TaskScheduler scheduler(2);
+  TaskScheduler scheduler(Min(2, TaskScheduler::GetNumSupportedLogicalProcessors() - 1));
   TestArrayAddOrSub(false);
 }
 
@@ -334,7 +334,7 @@ TEST(ArrayUtils, ArrayMul) {
   TestArrayMul(false);
 
   // Multithreaded if a TaskScheduler is bound
-  TaskScheduler scheduler(2);
+  TaskScheduler scheduler(Min(2, TaskScheduler::GetNumSupportedLogicalProcessors() - 1));
   TestArrayMul(true);
   TestArrayMul(false);
 }
@@ -344,7 +344,7 @@ TEST(ArrayUtils, ArrayInverts) {
   TestArrayInverts(false);
 
   // Multithreaded if a TaskScheduler is bound
-  TaskScheduler scheduler(2);
+  TaskScheduler scheduler(Min(2, TaskScheduler::GetNumSupportedLogicalProcessors() - 1));
   TestArrayInverts(true);
   TestArrayInverts(false);
 }
@@ -354,7 +354,7 @@ TEST(ArrayUtils, ArrayScales) {
   TestArrayScales(false);
 
   // Multithreaded if a TaskScheduler is bound
-  TaskScheduler scheduler(2);
+  TaskScheduler scheduler(Min(2, TaskScheduler::GetNumSupportedLogicalProcessors() - 1));
   TestArrayScales(true);
   TestArrayScales(false);
 }
@@ -606,7 +606,7 @@ static void ExpectIndependentOfPosition(Real3 const& point, TransformFn const& t
     }
   };
   check(std::true_type{});
-  TaskScheduler scheduler(2);
+  TaskScheduler scheduler(Min(2, TaskScheduler::GetNumSupportedLogicalProcessors() - 1));
   check(std::false_type{});
 }
 

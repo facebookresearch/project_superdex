@@ -127,7 +127,7 @@ TEST(HyperReduction, SubsamplingWeightConsistencyCube) {
   TetrahedralMesh mesh = test::CreateMinimalTetMeshUnitCube(scale);
   NodalBasedStructure volumeNbs(mesh.GetElementConnectivity());
 
-  TaskScheduler scheduler;
+  TaskScheduler scheduler(TaskScheduler::GetNumSupportedLogicalProcessors() - 1);
 
   auto zerosFull = ColumnVector<real>::Zero(mesh.GetNumNodes() * 3);
 
