@@ -1,10 +1,10 @@
 # Runtime Scene Load
 
-The scene of SuperDex Unreal's sampler level (`SuperDexExamples/Content/Sampler/L_Sampler`): the
+The scene of SuperDex Unreal project's sampler level (`SuperDexExamples/Content/Sampler/L_Sampler`): the
 workbench, the arms and proxy hands the level's roboperator spawner offers each hand, and the
 prefabs its prefab spawner places on the table that make a task.
 
-SuperDex Unreal's `SuperDexExamples/Content/RuntimeSceneLoad/L_RuntimeSceneLoad` runs it. In the
+SuperDex Unreal project's `SuperDexExamples/Content/RuntimeSceneLoad/L_RuntimeSceneLoad` runs it. In the
 editor the level reads the scene and `tasks/` from this repository's `assets/`, two folders above
 the SuperDex Unreal project, and B/N step through the tasks. A packaged build takes them as absolute paths:
 
