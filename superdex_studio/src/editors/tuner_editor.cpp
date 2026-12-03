@@ -2210,6 +2210,10 @@ bool TunerEditor::SolveToolGoals(
   if (shadow.ik == nullptr && !shadow.ikFailed) {
     superdex::robotics::BotPrefab placed = bot;
     placed.worldFromRoot = entry.parentFromBot;
+    // The shadow solves only tool poses; joint keys pose the rest. A coupling between joints that
+    // no tool goal moves, such as a gripper's two fingers, would leave the IK singular.
+    placed.linearTransmissions.clear();
+    placed.spatialTendons.clear();
     superdex::robotics::BotIKCreateParams params;
     params.fixedBase = true;
     mochi::Error error;
