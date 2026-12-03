@@ -214,7 +214,40 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
     bool const distinctSteps = params.timeSteps == kDistinctDts;
     ColumnVector<real> uninterrupted(distinctSteps ? inputSize : 0);
 
-    // Run twice to check reset and checkpoint resume.
+    // --- Finite differences, once: the forward is deterministic ---
+    MakeSceneNotDifferentiable(_scene, ExpectOK{});
+    ColumnVector<real> fdGrad = ColumnVector<real>::Zero(inputSize);
+    for (int j = 0; j < inputSize; ++j) {
+      auto evalLoss = [&]() {
+        real loss = 0_r;
+        DynamicArray<real> out(outputSize, 0_r);
+        _scene->RestoreState(initialSceneState, false, ExpectOK{});
+        for (int s = 0; s < kNumSteps; ++s) {
+          inputFn(s);
+          _scene->Step(params.timeSteps[s]);
+          outputFn(out);
+          for (auto v : out) {
+            loss += v;
+          }
+        }
+        return loss;
+      };
+
+      real const original = input[j];
+      input[j] = original + params.epsFiniteDiff;
+      real lossP = evalLoss();
+
+      input[j] = original - params.epsFiniteDiff;
+      real lossM = evalLoss();
+
+      fdGrad[j] = (lossP - lossM) / (2_r * params.epsFiniteDiff);
+
+      input[j] = original;
+    }
+
+    MakeSceneDifferentiable(_scene, ExpectOK{});
+
+    // Run twice to check reset and checkpoint resume of the analytical pass.
     for (int run = 0; run < kNumRuns; ++run) {
       // Restore scene to initial state before each run.
       _scene->RestoreState(initialSceneState, false, ExpectOK{});
@@ -261,39 +294,6 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
           EXPECT_EQ(ColumnVector<real>(analyticalGrad - uninterrupted).Norm(), 0_r);
         }
       }
-
-      // --- Finite differences ---
-      MakeSceneNotDifferentiable(_scene, ExpectOK{});
-      ColumnVector<real> fdGrad = ColumnVector<real>::Zero(inputSize);
-      for (int j = 0; j < inputSize; ++j) {
-        auto evalLoss = [&]() {
-          real loss = 0_r;
-          DynamicArray<real> out(outputSize, 0_r);
-          _scene->RestoreState(initialSceneState, false, ExpectOK{});
-          for (int s = 0; s < kNumSteps; ++s) {
-            inputFn(s);
-            _scene->Step(params.timeSteps[s]);
-            outputFn(out);
-            for (auto v : out) {
-              loss += v;
-            }
-          }
-          return loss;
-        };
-
-        real const original = input[j];
-        input[j] = original + params.epsFiniteDiff;
-        real lossP = evalLoss();
-
-        input[j] = original - params.epsFiniteDiff;
-        real lossM = evalLoss();
-
-        fdGrad[j] = (lossP - lossM) / (2_r * params.epsFiniteDiff);
-
-        input[j] = original;
-      }
-
-      MakeSceneDifferentiable(_scene, ExpectOK{});
 
       // Compare
       for (int offset = 0; offset < inputSize; offset += blockSize) {
