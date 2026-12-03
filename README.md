@@ -258,6 +258,7 @@ Certain third party dependencies and third party assets in this repo are license
 Project SuperDex benefited from ideas and research findings shared by the open-source community. We are especially grateful to the authors and contributors of the following projects:
 
 * [senua-superdex-accuracy](https://github.com/senuamedia/senua-superdex-accuracy) by Senua Media: inspiration for the elasto-plastic friction model.
+* [differentiable-superdex](https://github.com/Frank-ZY-Dou/differentiable-superdex) by Frank-ZY-Dou: findings that motivated fixes to differentiable simulation.
 
 ---
 
