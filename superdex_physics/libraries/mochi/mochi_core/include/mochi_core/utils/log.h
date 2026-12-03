@@ -64,10 +64,11 @@ enum class LogChannel { Verbose, Info, Warning, Error, Count };
 // Signature of a logging callback function
 using LogFn = std::function<void(LogChannel, char const* message, char const* file, int line)>;
 
-// Get the current logging function.
+// Get the main logging function that is currently set.
 [[nodiscard]] LogFn GetLogCallback();
 
-// Set the logging function to redirect output. Pass LogFn{} to restore default logging.
+// Set the main logging function to redirect output. Pass LogFn{} to restore default logging.
+// To receive a copy of log messages without replacing this function, see log_broadcaster.h.
 void SetLogCallback(LogFn fn);
 
 // Enable or disable log messages on the specified channel
@@ -113,8 +114,14 @@ void FlushLog();
 }
 
 // These implementation functions are inlined so that logging macros can be used via header-only
-// dependency on MochiCore. They do not require linking with MochiCore.
+// dependency on mochi_core. They do not require linking with mochi_core.
 namespace log_impl {
+
+// Reserved exclusively for log_broadcaster.h, which installs it so this header never requires
+// linking with mochi_core. Do not set it for any other purpose. To receive a copy of log messages,
+// add a callback with AddLogBroadcastCallback instead.
+using LogBroadcastFn =
+    void (*)(LogChannel channel, char const* message, char const* file, int line);
 
 #if MOCHI_ARCH_CPU
 inline auto& GetLogMutexRef() {
@@ -124,6 +131,10 @@ inline auto& GetLogMutexRef() {
 inline auto& GetLogFnRef() {
   static LogFn s_logFn;
   return s_logFn;
+}
+inline auto& GetLogBroadcastFnRef() {
+  static LogBroadcastFn s_logBroadcastFn /* library-local */ = nullptr;
+  return s_logBroadcastFn;
 }
 inline auto& GetLogChannelsDisabledArrayRef() {
   static std::array<bool, (size_t)LogChannel::Count> s_logChannelsDisabled = []() {
@@ -149,6 +160,22 @@ inline void DefaultLogFn(LogChannel channel, std::string msg, char const* file, 
   // so we have to do that explicitly.
   ::OutputDebugStringA(fmtMsg.c_str());
 #endif // MOCHI_PLATFORM_WINDOWS
+}
+
+inline LogBroadcastFn GetLogBroadcastFn() {
+#if MOCHI_ARCH_CPU
+  std::scoped_lock lock(GetLogMutexRef());
+  return GetLogBroadcastFnRef();
+#else
+  return nullptr;
+#endif
+}
+
+inline void SetLogBroadcastFn([[maybe_unused]] LogBroadcastFn fn) {
+#if MOCHI_ARCH_CPU
+  std::scoped_lock lock(GetLogMutexRef());
+  GetLogBroadcastFnRef() = fn;
+#endif
 }
 
 } // namespace log_impl
@@ -206,6 +233,9 @@ inline bool IsLogChannelEnabled(LogChannel channel) {
 inline void Log(LogChannel channel, std::string msg, char const* file, int line, bool newline) {
   if (newline) {
     msg += "\n";
+  }
+  if (auto const broadcastFn = log_impl::GetLogBroadcastFn()) {
+    broadcastFn(channel, msg.c_str(), file, line);
   }
   GetLogCallback()(channel, msg.c_str(), file, line);
 }
