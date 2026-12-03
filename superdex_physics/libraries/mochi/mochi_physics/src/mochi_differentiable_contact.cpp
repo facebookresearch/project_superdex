@@ -29,11 +29,13 @@
 
 using namespace mochi;
 
-// Whether the contacts of a collision, with their configuration refined for the collider (see
-// MakeContactEvalConfigForCollider), read friction anchors of the colliding actor, whose force then
-// depends on the anchor offsets.
-static bool ReadsFrictionAnchors(ContactParams const& params, ContactEvalConfig const& config) {
-  return config.elastoPlasticFriction && params.coulombFrictionCoefficient > 0_r;
+// Whether the contacts of a collision read friction anchors of the colliding actor, whose force
+// then depends on the anchor offsets: they have anchor offsets, which only the contacts that use
+// elasto-plastic friction have (see ContactDetectionResult::anchorOffset), and friction.
+static bool ReadsFrictionAnchors(
+    ContactDetectionResult const& result,
+    ContactParams const& params) {
+  return !result.anchorOffset.empty() && params.coulombFrictionCoefficient > 0_r;
 }
 
 namespace {
@@ -201,7 +203,7 @@ static void AccumulateRigidContactForceAdjoints(
     ContactParams const params = GetContactPairParams(reg, e, collider);
     ContactEvalConfig const colliderConfig =
         MakeContactEvalConfigForCollider(config, reg, collider, params);
-    bool const readsAnchors = outAnchorGrad && ReadsFrictionAnchors(params, colliderConfig);
+    bool const readsAnchors = outAnchorGrad && ReadsFrictionAnchors(query, params);
     response.ResizeNoInit(numContacts, false, false, true, readsAnchors);
     ComputeCollisionResponse<kGradTarget>(
         query,
@@ -498,11 +500,11 @@ void AccumulateSolveAnchorAdjoints(
       continue;
     }
     ContactParams const params = GetContactPairParams(reg, e, collider);
-    ContactEvalConfig const colliderConfig =
-        MakeContactEvalConfigForCollider(config, reg, collider, params);
-    if (!ReadsFrictionAnchors(params, colliderConfig)) {
+    if (!ReadsFrictionAnchors(result, params)) {
       continue;
     }
+    ContactEvalConfig const colliderConfig =
+        MakeContactEvalConfigForCollider(config, reg, collider, params);
 
     // df/dz_n, the derivative of the per-unit-area force with respect to the anchor offset.
     response.ResizeNoInit(numContacts, false, false, false, true);
