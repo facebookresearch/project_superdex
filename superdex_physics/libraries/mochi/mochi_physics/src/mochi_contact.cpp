@@ -5869,83 +5869,82 @@ void mochi::CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants c
     }
   };
 
-  // Loop over colliding actors and find collisions with colliders.
+  // Schedules a deformable actor's collision detection after updateSamples computes its contact
+  // samples, if updateSamples applies to the actor.
+  auto tryScheduleAfterSampleUpdate = [&](std::string_view debugLabel,
+                                          auto updateSamples,
+                                          entt::entity e) MOCHI_FORCE_INLINE_LAMBDA {
+    if (!ecs::CanInvokeOnEntity(updateSamples, reg, e)) {
+      return false;
+    }
+
+    Schedule(sem, debugLabel, [&, updateSamples, e]() {
+      ecs::InvokeOnEntity(updateSamples, reg, e);
+      Schedule(sem, "AsyncCollisionAndResponse", [&, e]() { asyncCollisionAndResponse(e); });
+      syncCollisionAndResponse(e); // Do the work on this thread
+    });
+    return true;
+  };
+
+  // Tasks read this list until sem.Wait() below returns, so it can live on the stack.
+  MOCHI_FILO_STACK_ALLOCATOR(filoAllocator, 4096);
+  DynamicArray<entt::entity> contactRigidActors(&filoAllocator);
+  contactRigidActors.reserve(descendants.rigidActors.size());
+
+  // Loop over colliding actors and find collisions with colliders. Deformable actors update their
+  // contact samples first, while rigid actors' samples are fixed in their local frame, so the rigid
+  // actors' asyncCollisionAndResponse and syncCollisionAndResponse run through ScheduleForN after
+  // the loop. Both write only their actor's contact data, so deferring them doesn't change results.
   auto const& usesContact = reg.storage<TagUseContact>();
   auto const& rigidActors = reg.storage<TagRigidActor>();
   for (auto e : descendants.actors) {
-    if (usesContact.contains(e)) {
-      // Rigid actors' contact samples are fixed in their local frame, so they have none to update.
-      if (rigidActors.contains(e)) {
-        Schedule(sem, "AsyncCollisionAndResponse", [&, e]() { asyncCollisionAndResponse(e); });
-        Schedule(sem, "SyncCollisionAndResponse", [&, e]() { syncCollisionAndResponse(e); });
-      } else if (ecs::CanInvokeOnEntity(
-                     UpdateCollisionSamplePositions<
-                         CFemBoundaryDiscretization,
-                         kTimeStep,
-                         kSpaceDim3>,
-                     reg,
-                     e)) {
-        Schedule(sem, "UpdateCollisionSamplePositions<CFemBoundaryDiscretization>", [&, e]() {
-          // Compute the soft actor's sample positions before we schedule collision detection
-          ecs::InvokeOnEntity(
-              &UpdateCollisionSamplePositions<CFemBoundaryDiscretization, kTimeStep, kSpaceDim3>,
-              reg,
-              e);
-          Schedule(sem, "AsyncCollisionAndResponse", [&, e]() { asyncCollisionAndResponse(e); });
-          syncCollisionAndResponse(e); // Do the work on this thread
-        });
-      } else if (ecs::CanInvokeOnEntity(rod::UpdateSurfaceContactPositions<kTimeStep>, reg, e)) {
-        Schedule(sem, "rod::UpdateSurfaceContactPositions", [&, e]() {
-          ecs::InvokeOnEntity(rod::UpdateSurfaceContactPositions<kTimeStep>, reg, e);
-          Schedule(sem, "AsyncCollisionAndResponse", [&, e]() { asyncCollisionAndResponse(e); });
-          syncCollisionAndResponse(e);
-        });
-      } else if (ecs::CanInvokeOnEntity(linear_contact_skin::UpdateSamples<kTimeStep>, reg, e)) {
-        Schedule(sem, "linear_contact_skin::UpdateSamples", [&, e]() {
-          ecs::InvokeOnEntity(linear_contact_skin::UpdateSamples<kTimeStep>, reg, e);
-          Schedule(sem, "AsyncCollisionAndResponse", [&, e]() { asyncCollisionAndResponse(e); });
-          syncCollisionAndResponse(e);
-        });
-      } else if (ecs::CanInvokeOnEntity(
-                     UpdateCollisionSamplePositions<
-                         CFemSurfaceDiscretization,
-                         kTimeStep,
-                         kSpaceDim3>,
-                     reg,
-                     e)) {
-        Schedule(sem, "UpdateCollisionSamplePositions<CFemSurfaceDiscretization>", [&, e]() {
-          // Compute the shell actor's sample positions before we schedule collision detection
-          ecs::InvokeOnEntity(
-              &UpdateCollisionSamplePositions<CFemSurfaceDiscretization, kTimeStep, kSpaceDim3>,
-              reg,
-              e);
-          Schedule(sem, "AsyncCollisionAndResponse", [&, e]() { asyncCollisionAndResponse(e); });
-          syncCollisionAndResponse(e); // Do the work on this thread
-        });
-      } else if (ecs::CanInvokeOnEntity(
-                     UpdateCollisionSamplePositions<
-                         CFemSegmentDiscretization,
-                         kTimeStep,
-                         (kSpaceDim3 + 1)>,
-                     reg,
-                     e)) {
-        Schedule(sem, "UpdateCollisionSamplePositions<CFemSegmentDiscretization>", [&, e]() {
-          // Compute the rod actor's sample positions before we schedule collision detection
-          ecs::InvokeOnEntity(
-              &UpdateCollisionSamplePositions<
-                  CFemSegmentDiscretization,
-                  kTimeStep,
-                  (kSpaceDim3 + 1)>,
-              reg,
-              e);
-          Schedule(sem, "AsyncCollisionAndResponse", [&, e]() { asyncCollisionAndResponse(e); });
-          syncCollisionAndResponse(e); // Do the work on this thread
-        });
-      } else {
-        MOCHI_ASSERT(false, "Contact actors must be rigid or update their contact samples.");
-      }
+    if (!usesContact.contains(e)) {
+      continue;
     }
+
+    if (rigidActors.contains(e)) {
+      contactRigidActors.push_back(e);
+      continue;
+    }
+
+    [[maybe_unused]] bool const scheduled =
+        tryScheduleAfterSampleUpdate(
+            "UpdateCollisionSamplePositions<CFemBoundaryDiscretization>",
+            &UpdateCollisionSamplePositions<CFemBoundaryDiscretization, kTimeStep, kSpaceDim3>,
+            e) ||
+        tryScheduleAfterSampleUpdate(
+            "rod::UpdateSurfaceContactPositions",
+            &rod::UpdateSurfaceContactPositions<kTimeStep>,
+            e) ||
+        tryScheduleAfterSampleUpdate(
+            "linear_contact_skin::UpdateSamples",
+            &linear_contact_skin::UpdateSamples<kTimeStep>,
+            e) ||
+        tryScheduleAfterSampleUpdate(
+            "UpdateCollisionSamplePositions<CFemSurfaceDiscretization>",
+            &UpdateCollisionSamplePositions<CFemSurfaceDiscretization, kTimeStep, kSpaceDim3>,
+            e) ||
+        tryScheduleAfterSampleUpdate(
+            "UpdateCollisionSamplePositions<CFemSegmentDiscretization>",
+            &UpdateCollisionSamplePositions<CFemSegmentDiscretization, kTimeStep, (kSpaceDim3 + 1)>,
+            e);
+    MOCHI_ASSERT(scheduled, "Contact actors must be rigid or update their contact samples.");
   }
+
+  // Each rigid actor's asyncCollisionAndResponse and syncCollisionAndResponse are separate items,
+  // so they can run concurrently.
+  ScheduleForN(
+      sem,
+      "RigidCollisionAndResponse",
+      2 * isize(contactRigidActors),
+      [&](int i) MOCHI_FORCE_INLINE_LAMBDA {
+        entt::entity const e = contactRigidActors[i / 2];
+        if (i % 2 == 0) {
+          asyncCollisionAndResponse(e);
+        } else {
+          syncCollisionAndResponse(e);
+        }
+      });
 
   sem.Wait();
 }

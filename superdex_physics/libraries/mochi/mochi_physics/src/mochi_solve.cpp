@@ -834,8 +834,8 @@ void mochi::solver::AssembleIslandPipeline(
         useBlockSparse3x3ForInteractions);
   }
 
-  // Start a task for each compound with constraints (including articulated compounds). Constraints
-  // are first-order and rely on input; assemble only if needed.
+  // Schedule constraint assembly for each compound with constraints (including articulated
+  // compounds). Constraints are first-order and rely on input; assemble only if needed.
   TaskSemaphore constraintSemaphore;
   if (IsAssemblyNeeded(StateDependency::FirstOrder, true /*inputDependency*/, params.gradTarget)) {
     ecs::ScheduleInvokeForEach<ecs::policy::AllowFullRegistryAccess>(
@@ -847,7 +847,6 @@ void mochi::solver::AssembleIslandPipeline(
         std::cref(params));
   }
 
-  // Start a task for each actor with async skinned contact.
   std::array<Span<entt::entity const>, 4> skinnedActors = {
       descendants.compoundActors,
       descendants.softActors,

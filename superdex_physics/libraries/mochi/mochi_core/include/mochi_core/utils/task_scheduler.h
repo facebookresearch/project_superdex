@@ -446,6 +446,41 @@ void Schedule(std::string_view debugNameStringLiteral, FN&& fn);
 template <typename FN>
 void Schedule(TaskSemaphore const& sem, std::string_view debugNameStringLiteral, FN&& fn);
 
+// Call fn(i) for each i in [0, n) without waiting, like n calls to Schedule(sem, ...). The indices
+// share tasks, which suits items too cheap to pay for a task each. The tasks may call fn
+// concurrently. The caller may change or destroy fn once ScheduleForN returns.
+//
+// WARNING: fn(i) must not wait for a later index or for anything the caller does after the call. A
+// task may call fn on several indices, one after another, in increasing order. Like Schedule,
+// ScheduleForN calls fn IMMEDIATELY, on every index in order, if no TaskScheduler is bound to this
+// thread or it has no other threads.
+template <typename FN>
+void ScheduleForN(
+    TaskSemaphore const& sem,
+    std::string_view debugNameStringLiteral,
+    int n,
+    FN&& fn);
+
+// Call fn(item) for each item in items, like ScheduleForN calls fn(i) for each index. The caller
+// may change or destroy items and fn once ScheduleForEach returns.
+template <typename ContainerT, typename FN>
+void ScheduleForEach(
+    TaskSemaphore const& sem,
+    std::string_view debugNameStringLiteral,
+    ContainerT const& items,
+    FN&& fn);
+
+// Call fn(item) like ScheduleForEach, for each item in items for which pred(item) returns true. The
+// calling thread calls pred on each item once, before ScheduleForEachIf returns. The caller may
+// change or destroy items, pred and fn once ScheduleForEachIf returns.
+template <typename ContainerT, typename PredT, typename FN>
+void ScheduleForEachIf(
+    TaskSemaphore const& sem,
+    std::string_view debugNameStringLiteral,
+    ContainerT const& items,
+    PredT const& pred,
+    FN&& fn);
+
 /**
   Subdivide a range of indices into one or more sub-ranges. Then, calls forRange(subRangeBegin,
   subRangeEnd) one or more time. If it distributes work to any async tasks, then it will wait for

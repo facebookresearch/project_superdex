@@ -16,6 +16,7 @@
 
 #include <mochi_core/mochi_config.h>
 #include <mochi_core/utils/defer.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/profile.h>
 #include <mochi_core/utils/rand_utils.h>
 #include <mochi_core/utils/span.h>
@@ -29,10 +30,12 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <forward_list>
 #include <future>
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <numeric>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -385,7 +388,7 @@ static void TestUtil_Schedule() {
   auto mainThreadId = std::this_thread::get_id();
   auto checkThreadId = [&]() {
     if (numOtherThreads == 0) {
-      EXPECT_EQ(std::this_thread::get_id(), mainThreadId);
+      EXPECT_EQ(mainThreadId, std::this_thread::get_id());
     }
   };
 
@@ -430,6 +433,91 @@ static void TestUtil_Schedule() {
   }
   providedSem.Wait(); // Wait for all of them
   EXPECT_EQ(4, counter.load());
+}
+
+enum class ScheduleBatch { ForN, ForEach, ForEachIf };
+
+// Calls fn(i) for each i in [0, count) through batch. ScheduleForEach takes forward-only items, and
+// ScheduleForEachIf keeps the odd items of [0, 2 * count]. The items are destroyed on return, which
+// may be before the tasks run.
+template <typename FN>
+static void
+ScheduleIndices(ScheduleBatch batch, TaskSemaphore const& sem, int count, FN const& fn) {
+  if (batch == ScheduleBatch::ForN) {
+    mochi::ScheduleForN(sem, "Test", count, fn);
+  } else if (batch == ScheduleBatch::ForEach) {
+    std::forward_list<int> items(count);
+    std::iota(items.begin(), items.end(), 0);
+    mochi::ScheduleForEach(sem, "Test", items, fn);
+  } else {
+    DynamicArray<int> items(2 * count + 1);
+    std::iota(items.begin(), items.end(), 0);
+    auto const callingThreadId = std::this_thread::get_id();
+    int numPredCalls = 0;
+
+    auto const isOdd = [callingThreadId, &numPredCalls](int item) {
+      EXPECT_EQ(callingThreadId, std::this_thread::get_id());
+      ++numPredCalls;
+      return item % 2 == 1;
+    };
+
+    mochi::ScheduleForEachIf(sem, "Test", items, isOdd, [fn](int item) {
+      ASSERT_EQ(1, item % 2);
+      fn(item / 2);
+    });
+    EXPECT_EQ(2 * count + 1, numPredCalls);
+  }
+}
+
+static void TestUtil_ScheduleBatches() {
+  MOCHI_PROFILE_SCOPE();
+  int const numOtherThreads = TaskScheduler::StaticGetNumOtherThreads();
+  auto const mainThreadId = std::this_thread::get_id();
+  TaskSemaphore sem;
+  for (auto batch : {ScheduleBatch::ForN, ScheduleBatch::ForEach, ScheduleBatch::ForEachIf}) {
+    // Each calls the function once per index, from tasks that use the provided TaskSemaphore or,
+    // without other threads, inline and in order.
+    for (int count : {0, 1, 100}) {
+      auto calls = std::make_unique<std::atomic<int>[]>(count);
+      int nextInlineIndex = 0;
+
+      ScheduleIndices(batch, sem, count, [&](int i) {
+        if (numOtherThreads == 0) {
+          EXPECT_EQ(mainThreadId, std::this_thread::get_id());
+          EXPECT_EQ(nextInlineIndex++, i);
+        }
+        ++calls[i];
+      });
+
+      if (numOtherThreads == 0) {
+        EXPECT_TRUE(sem.IsDone());
+      }
+      sem.Wait();
+      for (int i = 0; i < count; ++i) {
+        EXPECT_EQ(1, calls[i].load());
+      }
+    }
+
+    // With other threads, each returns without waiting for the items, and destroys the function
+    // before the semaphore reaches zero. The token's deleter owns what it touches, so a regression
+    // can't reach into this frame.
+    if (numOtherThreads > 0) {
+      TaskSemaphore gate(1);
+      auto destroyedBeforeDone = std::make_shared<std::atomic<bool>>(false);
+      std::shared_ptr<void> token(
+          nullptr, [sem, destroyedBeforeDone](void*) { *destroyedBeforeDone = !sem.IsDone(); });
+
+      ScheduleIndices(batch, sem, 2, [gate, token](int) {
+        EXPECT_TRUE(gate.WaitFor(TimeSpanFromSeconds(10.0)));
+      });
+
+      token.reset();
+      EXPECT_FALSE(sem.IsDone());
+      gate.Done();
+      EXPECT_TRUE(sem.WaitFor(TimeSpanFromSeconds(10.0)));
+      EXPECT_TRUE(*destroyedBeforeDone);
+    }
+  }
 }
 
 static void TestUtil_ParallelForN() {
@@ -661,6 +749,7 @@ static void TestPendingJobsAtTimeOfShutdown(
 static void TestUtilityFunctions() {
   MOCHI_PROFILE_SCOPE();
   TestUtil_Schedule();
+  TestUtil_ScheduleBatches();
   TestUtil_ParallelForN();
   TestUtil_ParallelForEach();
   TestUtil_ParallelForRange();

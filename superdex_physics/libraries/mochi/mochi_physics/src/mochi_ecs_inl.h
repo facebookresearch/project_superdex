@@ -1365,11 +1365,13 @@ inline void ScheduleInvokeForEachGlobal(
   if (!view) {
     return;
   }
-  for (entt::entity e : *view) {
-    Schedule(sem, debugLabel, [invoker, system, &reg, view = *view, e]() {
-      invoker.InvokeOnEntityInView(system, reg, view, e);
-    });
-  }
+
+  ScheduleForEach(
+      sem,
+      debugLabel,
+      *view,
+      [invoker, system, &reg, view = *view](entt::entity e)
+          MOCHI_FORCE_INLINE_LAMBDA { invoker.InvokeOnEntityInView(system, reg, view, e); });
 }
 
 template <typename... Policies, typename SystemT, typename... ExternalT, bool>
@@ -1428,15 +1430,18 @@ inline void ScheduleInvokeForEachImpl(
     }
     return;
   }
+
   auto view = invoker.GetViewFromSystem(system, reg);
-  for (auto e : entitySet) {
-    MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity in entity set.");
-    if (view.contains(e)) {
-      Schedule(sem, debugLabel, [invoker, system, &reg, view, e]() MOCHI_FORCE_INLINE_LAMBDA {
-        invoker.InvokeOnEntityInView(system, reg, view, e);
-      });
-    }
-  }
+  ScheduleForEachIf(
+      sem,
+      debugLabel,
+      entitySet,
+      [&](entt::entity e) MOCHI_FORCE_INLINE_LAMBDA {
+        MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity in entity set.");
+        return view.contains(e);
+      },
+      [invoker, system, &reg, view](entt::entity e)
+          MOCHI_FORCE_INLINE_LAMBDA { invoker.InvokeOnEntityInView(system, reg, view, e); });
 }
 } // namespace detail
 

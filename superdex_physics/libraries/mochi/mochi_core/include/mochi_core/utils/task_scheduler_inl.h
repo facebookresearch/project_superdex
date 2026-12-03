@@ -20,13 +20,16 @@
 
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/defer.h>
+#include <mochi_core/utils/dynamic_array.h>
 
 #include <algorithm>
 #include <functional>
 #include <iterator>
+#include <optional>
 #include <string_view>
 #include <thread>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 
 namespace mochi {
@@ -107,17 +110,177 @@ Schedule(TaskSemaphore const& sem, std::string_view debugNameStringLiteral, FN&&
 }
 
 namespace details {
-// Claim state of one ParallelForRange call, shared by the calling thread and its tasks.
-struct ParallelForClaims {
-  explicit ParallelForClaims(int numUnfinished) : unfinished(numUnfinished) {}
-  TaskSemaphore const unfinished;
-  std::atomic<int> next{0};
+// Indices [0, count) that any number of threads claim in increasing order until none is left,
+// calling forEach on each. They count as one unit on `done` until all of them finish: whichever
+// thread finishes last destroys forEach, then signals `done`, so nothing touches forEach once
+// `done` reaches zero.
+template <typename FN>
+class IndexClaims {
+ public:
+  template <typename F>
+  IndexClaims(F&& forEach, int count, TaskSemaphore done)
+      : _forEach(std::in_place, std::forward<F>(forEach)),
+        _count(count),
+        _unfinished(count),
+        _done(std::move(done)) {
+    MOCHI_ASSERT_VERBOSE(count > 0, "No indices to claim.");
+    _done.Add();
+  }
+
+  void RunUnclaimed() {
+    int numRun = 0;
+    for (int i = _next.fetch_add(1, std::memory_order_relaxed); i < _count;
+         i = _next.fetch_add(1, std::memory_order_relaxed)) {
+      (*_forEach)(i);
+      ++numRun;
+    }
+
+    if (numRun > 0 && _unfinished.fetch_sub(numRun, std::memory_order_acq_rel) == numRun) {
+      _forEach.reset();
+      _done.Done();
+    }
+  }
+
+  void Wait() const {
+    _done.Wait();
+  }
+
+ private:
+  // Const, so that a mutable lambda, whose concurrent calls would race on its captures, fails to
+  // compile.
+  std::optional<FN const> _forEach;
+  int const _count;
+  std::atomic<int> _next{0};
+  std::atomic<int> _unfinished;
+  TaskSemaphore const _done;
 };
+
+// Adds up to numOtherThreads tasks that claim the indices [0, n), calling fn on each, and returns
+// the claims, which a blocking caller can also claim indices from. The tasks keep the claims alive
+// while they claim indices. A task that starts after every index is claimed does nothing, so no one
+// waits for it.
+template <typename FN>
+std::shared_ptr<IndexClaims<std::decay_t<FN>>> AddIndexClaimingTasks(
+    TaskScheduler& scheduler,
+    int numOtherThreads,
+    TaskSemaphore sem,
+    [[maybe_unused]] std::string_view debugNameStringLiteral,
+    int n,
+    FN&& fn) {
+  auto claims =
+      std::make_shared<IndexClaims<std::decay_t<FN>>>(std::forward<FN>(fn), n, std::move(sem));
+  int const numTasks = Min(n, numOtherThreads);
+  for (int t = 0; t < numTasks; ++t) {
+#if MOCHI_TASK_PROFILE_VERBOSITY == MOCHI_TASK_PROFILE_VERBOSITY_HIGH
+    // TaskScheduler will wrap our std::function in another one, which will add custom formatted
+    // profile labels.
+    scheduler.AddTask(debugNameStringLiteral, [claims]() { claims->RunUnclaimed(); });
+#else
+    scheduler.AddTaskNoProfile([claims]() {
+#if MOCHI_TASK_PROFILE_VERBOSITY == MOCHI_TASK_PROFILE_VERBOSITY_LOW
+      MOCHI_PROFILE_SCOPE_N("RunTask");
+#endif
+      claims->RunUnclaimed();
+    });
+#endif
+  }
+
+  return claims;
+}
 } // namespace details
 
 template <typename FN>
+void ScheduleForN(
+    TaskSemaphore const& sem,
+    std::string_view debugNameStringLiteral,
+    int n,
+    FN&& fn) {
+  MOCHI_ASSERT_VERBOSE(n >= 0, "Negative count.");
+  if (n == 0) {
+    return;
+  }
+
+  auto* scheduler = TaskScheduler::TryGet();
+  int const numOtherThreads = scheduler ? scheduler->GetNumOtherThreads() : 0;
+  if (numOtherThreads == 0) { // Single threaded fallback
+#if MOCHI_TASK_PROFILE_VERBOSITY == MOCHI_TASK_PROFILE_VERBOSITY_HIGH
+    MOCHI_PROFILE_SCOPE();
+    MOCHI_PROFILE_LABEL(debugNameStringLiteral);
+#endif
+    for (int i = 0; i < n; ++i) {
+      fn(i);
+    }
+    return;
+  }
+
+  mochi::details::AddIndexClaimingTasks(
+      *scheduler, numOtherThreads, sem, debugNameStringLiteral, n, std::forward<FN>(fn));
+}
+
+template <typename ContainerT, typename FN>
+MOCHI_FORCE_INLINE void ScheduleForEach(
+    TaskSemaphore const& sem,
+    std::string_view debugNameStringLiteral,
+    ContainerT const& items,
+    FN&& fn) {
+  ScheduleForEachIf(
+      sem,
+      debugNameStringLiteral,
+      items,
+      [](auto const& /*item*/) MOCHI_FORCE_INLINE_LAMBDA { return true; },
+      std::forward<FN>(fn));
+}
+
+template <typename ContainerT, typename PredT, typename FN>
+void ScheduleForEachIf(
+    TaskSemaphore const& sem,
+    std::string_view debugNameStringLiteral,
+    ContainerT const& items,
+    PredT const& pred,
+    FN&& fn) {
+  auto const last = std::end(items);
+  auto first = std::find_if(std::begin(items), last, pred);
+  if (first == last) {
+    return;
+  }
+
+  auto* scheduler = TaskScheduler::TryGet();
+  int const numOtherThreads = scheduler ? scheduler->GetNumOtherThreads() : 0;
+  if (numOtherThreads == 0) { // Single threaded fallback
+#if MOCHI_TASK_PROFILE_VERBOSITY == MOCHI_TASK_PROFILE_VERBOSITY_HIGH
+    MOCHI_PROFILE_SCOPE();
+    MOCHI_PROFILE_LABEL(debugNameStringLiteral);
+#endif
+    fn(*first);
+    for (++first; first != last; ++first) {
+      if (pred(*first)) {
+        fn(*first);
+      }
+    }
+    return;
+  }
+
+  // Taking pred instead of a filtered range lets this copy reserve upfront and still call pred once
+  // per item.
+  DynamicArray<typename std::iterator_traits<decltype(first)>::value_type> copies;
+  copies.reserve(static_cast<size_t>(std::distance(first, last)));
+  copies.push_back(*first);
+  std::copy_if(std::next(first), last, std::back_inserter(copies), pred);
+
+  int const n = isize(copies);
+  mochi::details::AddIndexClaimingTasks(
+      *scheduler,
+      numOtherThreads,
+      sem,
+      debugNameStringLiteral,
+      n,
+      [fn = std::forward<FN>(fn), copies = std::move(copies)](int i)
+          MOCHI_FORCE_INLINE_LAMBDA { fn(copies[i]); });
+}
+
+template <typename FN>
 void ParallelForRange(
-    [[maybe_unused]] std::string_view debugName,
+    std::string_view debugName,
     int globalRangeBegin,
     int globalRangeEnd,
     int minPerTask,
@@ -161,39 +324,25 @@ void ParallelForRange(
   // tasks keep the claim state alive until they finish.
   int const numClaimableSubRanges = numPerSubRange ? (count - 1) / numPerSubRange : 0;
   int const numTasks = Min(numClaimableSubRanges, numOtherThreads);
-  std::shared_ptr<mochi::details::ParallelForClaims> claims;
-  auto claimRanges = [&forRange, globalRangeBegin, numPerSubRange, numClaimableSubRanges](
-                         mochi::details::ParallelForClaims& state) {
-    while (true) {
-      int const range = state.next.fetch_add(1, std::memory_order_relaxed);
-      if (range >= numClaimableSubRanges) {
-        return;
-      }
-      int const localRangeBegin = globalRangeBegin + range * numPerSubRange;
-      forRange(localRangeBegin, localRangeBegin + numPerSubRange);
-      state.unfinished.Done();
-    }
+
+  auto forSubRange = [&forRange, globalRangeBegin, numPerSubRange](int range) {
+    int const localRangeBegin = globalRangeBegin + range * numPerSubRange;
+    forRange(localRangeBegin, localRangeBegin + numPerSubRange);
   };
+
+  std::shared_ptr<mochi::details::IndexClaims<decltype(forSubRange)>> claims;
   if (numTasks > 0) {
-    claims = std::make_shared<mochi::details::ParallelForClaims>(numClaimableSubRanges);
 #if MOCHI_TASK_PROFILE_VERBOSITY == MOCHI_TASK_PROFILE_VERBOSITY_HIGH
     MOCHI_PROFILE_DESCRIPTION_F(
         "%d items, %d sub-ranges, %d tasks", count, numClaimableSubRanges + 1, numTasks);
 #endif
-    for (int i = 0; i < numTasks; ++i) {
-#if MOCHI_TASK_PROFILE_VERBOSITY == MOCHI_TASK_PROFILE_VERBOSITY_HIGH
-      // TaskScheduler will wrap our std::function in another one, which will add custom formatted
-      // profile labels.
-      scheduler->AddTask(debugName, [claimRanges, claims]() { claimRanges(*claims); });
-#else
-      scheduler->AddTaskNoProfile([claimRanges, claims]() {
-#if MOCHI_TASK_PROFILE_VERBOSITY == MOCHI_TASK_PROFILE_VERBOSITY_LOW
-        MOCHI_PROFILE_SCOPE_N("RunTask");
-#endif
-        claimRanges(*claims);
-      });
-#endif
-    }
+    claims = mochi::details::AddIndexClaimingTasks(
+        *scheduler,
+        numOtherThreads,
+        TaskSemaphore(),
+        debugName,
+        numClaimableSubRanges,
+        std::move(forSubRange));
   }
 
   // If the user sets minPerTask to 1, then each item is probably quite expensive to compute. In
@@ -217,12 +366,12 @@ void ParallelForRange(
 #endif
     forRange(globalRangeBegin + numClaimableSubRanges * numPerSubRange, globalRangeEnd);
     if (numTasks > 0) {
-      claimRanges(*claims);
+      claims->RunUnclaimed();
     }
   }
 
   if (numTasks > 0) {
-    claims->unfinished.Wait();
+    claims->Wait();
   }
 }
 
