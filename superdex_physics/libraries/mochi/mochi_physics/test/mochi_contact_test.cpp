@@ -674,6 +674,45 @@ TEST_P(FarColliderContactTest, StationaryContactPositionsMatchStageStart) {
   }
 }
 
+// Explicit normals add a stage-start pass, which shares the potential colliders with the current
+// pass. When the cube leaves contact as they turn on, the stage-start pass must empty the potential
+// colliders that the current pass left, and the next current pass must empty its own results.
+TEST_P(FarColliderContactTest, LeavingContactEmptiesPotentialCollidersAndResults) {
+  CreateFarCollider();
+  Actor* cube = CreateCube(
+      TransformRT{
+          Quaternion::FromRotationVector(Real3{0.31_r, -0.58_r, 0.24_r}),
+          Real3{0.1_r, 0.2_r, 32.1_r}});
+  ASSERT_NE(cube, nullptr);
+
+  auto& reg = GetRegistry();
+  auto const detectCollisions = [&](auto pipeline) {
+    for (auto [island] : reg.view<TagIsland>().each()) {
+      pipeline(reg, reg.get<CIslandDescendants const>(island));
+    }
+  };
+  entt::entity const e = GetEntity(cube);
+  using CurrentCollisions = CActiveCollisions</*kIsSync*/ false, TimeStep::Current>;
+
+  reg.ctx<CSceneTime>().Advance(0.001);
+  PreStepEcs(reg);
+  detectCollisions(&CollisionDetectionPipeline<TimeStep::Current>);
+  ASSERT_TRUE(reg.get<CurrentCollisions const>(e).HasContact());
+
+  cube->SetRootTransform(TransformRT{Real3{0.1_r, 8_r, 32.1_r}}, ExpectOK{});
+  SolverParams solverParams = _scene->GetSolverParams();
+  solverParams.experimentalEval.explicitNormals = true;
+  _scene->SetSolverParams(solverParams, ExpectOK{});
+  reg.ctx<CSceneTime>().Advance(0.001);
+  PreStepEcs(reg);
+  detectCollisions(&CollisionDetectionPipeline<TimeStep::StageStart>);
+  EXPECT_TRUE((reg.get<CPotentialColliders</*kIsSync*/ false> const>(e).empty()));
+  EXPECT_TRUE(reg.get<CurrentCollisions const>(e).HasColliders());
+
+  detectCollisions(&CollisionDetectionPipeline<TimeStep::Current>);
+  EXPECT_FALSE(reg.get<CurrentCollisions const>(e).HasColliders());
+}
+
 static std::string FarColliderName(::testing::TestParamInfo<FarCollider> const& info) {
   constexpr std::array kNames{"Plane", "Box", "Mesh", "GridSdf", "Sphere"};
   return kNames[static_cast<int>(info.param)];
@@ -4537,6 +4576,33 @@ TEST_F(SkinnedContactPairCapacityTest, PartitionedPairsCanExceedActorPairs) {
     }
   }
   EXPECT_GT(numActiveCollisions, Sqr(isize(actors)));
+}
+
+// A partitioned actor keeps the results of a potential collider that touches none of its
+// partitions, so `CActiveCollisions::empty()` can be true while `HasColliders()` isn't. Collision
+// detection must still drop those results once the actor has no potential colliders.
+TEST_F(SkinnedContactPairCapacityTest, NoPotentialCollidersDropsResultsWithoutActiveEntries) {
+  _scene->SetGravity(Real3{});
+  Actor* const actor = _scene->CreateArticulatedActor(
+      MakeArticulationParams(CreatePartitionedSkinShape(), "Skin", "Links"), test::ExpectOK{});
+  ASSERT_NE(nullptr, actor);
+  _scene->EnableLayerContactAsymmetric("Skin", "Links", false, test::ExpectOK{});
+
+  auto& reg = GetRegistry();
+  reg.ctx<CSceneTime>().Advance(0.001);
+  PreStepEcs(reg);
+
+  auto& results = reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(
+      GetEntity(actor->GetHandle()));
+  std::array const collider{reg.create()};
+  results.SetUp(MakeConstSpan(collider));
+  ASSERT_TRUE(results.empty());
+  ASSERT_TRUE(results.HasColliders());
+
+  for (auto [island] : reg.view<TagIsland>().each()) {
+    CollisionDetectionPipeline<TimeStep::Current>(reg, reg.get<CIslandDescendants const>(island));
+  }
+  EXPECT_FALSE(results.HasColliders());
 }
 
 class ZeroDofSkinContact : public test::MochiSceneTestBase {

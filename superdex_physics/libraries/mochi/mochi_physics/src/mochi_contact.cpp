@@ -1683,20 +1683,35 @@ static void CollisionDetection(entt::registry& reg, entt::entity ent) {
       &DetectCollisionsWithPotentialColliders<kIsSync, kTimeStep, kAllowFarSdfQuery>, reg, ent);
 }
 
-// Compute contact normals of a colliding actor
-template <bool kIsSync>
-static void SetupActiveCollisionNormals(entt::registry& reg, entt::entity ent) {
-  MOCHI_PROFILE_SCOPE();
-  auto const* activeCollisions = reg.try_get<CActiveCollisions<kIsSync, TimeStep::Current>>(ent);
-  if (!activeCollisions || !activeCollisions->HasContact()) {
-    return;
+// Whether collision detection without far SDF queries can change anything for a colliding actor.
+// It takes potential colliders only from the conservative ones. Without potential colliders, it
+// only empties the potential colliders and active collisions that earlier passes left.
+template <bool kIsSync, TimeStep kTimeStep>
+[[nodiscard]] static MOCHI_FORCE_INLINE bool NeedsCollisionDetection(
+    entt::storage<CConservativePotentialColliders<kIsSync>> const& conservativeColliders,
+    entt::storage<CPotentialColliders<kIsSync>> const& potentialColliders,
+    entt::storage<CActiveCollisions<kIsSync, kTimeStep>> const& activeCollisions,
+    entt::entity e) {
+  return !conservativeColliders.get(e).empty() || !potentialColliders.get(e).empty() ||
+      activeCollisions.get(e).HasColliders();
+}
+
+// Runs collision detection without far SDF queries on a colliding actor if it can change anything.
+template <bool kIsSync, TimeStep kTimeStep>
+static MOCHI_FORCE_INLINE void DetectCollisionsIfNeeded(
+    entt::registry& reg,
+    entt::storage<CConservativePotentialColliders<kIsSync>> const& conservativeColliders,
+    entt::storage<CPotentialColliders<kIsSync>> const& potentialColliders,
+    entt::storage<CActiveCollisions<kIsSync, kTimeStep>> const& activeCollisions,
+    entt::entity e) {
+  if (NeedsCollisionDetection(conservativeColliders, potentialColliders, activeCollisions, e)) {
+    CollisionDetection<kIsSync, kTimeStep, /*kAllowFarSdfQuery*/ false>(reg, e);
   }
-  ecs::TryInvokeOnEntity(&linear_contact_skin::SetupActiveCollisionNormals<kIsSync>, reg, ent);
-  ecs::TryInvokeOnEntity(
-      &deformable::SetupActiveCollisionNormals<kIsSync, CFemBoundaryDiscretization>, reg, ent);
-  ecs::TryInvokeOnEntity(
-      &deformable::SetupActiveCollisionNormals<kIsSync, CFemSurfaceDiscretization>, reg, ent);
-  ecs::TryInvokeOnEntity(&rigid::SetupActiveCollisionNormals<kIsSync>, reg, ent);
+
+  MOCHI_ASSERT_VERBOSE(
+      !conservativeColliders.get(e).empty() ||
+          (potentialColliders.get(e).empty() && !activeCollisions.get(e).HasColliders()),
+      "An actor without conservative colliders must have no potential colliders or active collisions after collision detection.");
 }
 
 template <class StorageT>
@@ -5719,6 +5734,31 @@ static void FillActorFrictionAnchorOffsets(
   }
 }
 
+// Sets up the contact normals and, with elasto-plastic friction, the anchor offsets of a colliding
+// actor's contacts, after a collision detection pass at TimeStep::Current.
+template <bool kIsSync>
+static void SetupContactNormalsAndAnchorOffsets(
+    entt::registry& reg,
+    entt::storage<CActiveCollisions<kIsSync, TimeStep::Current>> const& activeCollisions,
+    entt::entity e,
+    bool elastoPlasticFriction) {
+  MOCHI_PROFILE_SCOPE();
+  if (!activeCollisions.get(e).HasContact()) {
+    return;
+  }
+
+  ecs::TryInvokeOnEntity(&linear_contact_skin::SetupActiveCollisionNormals<kIsSync>, reg, e);
+  ecs::TryInvokeOnEntity(
+      &deformable::SetupActiveCollisionNormals<kIsSync, CFemBoundaryDiscretization>, reg, e);
+  ecs::TryInvokeOnEntity(
+      &deformable::SetupActiveCollisionNormals<kIsSync, CFemSurfaceDiscretization>, reg, e);
+  ecs::TryInvokeOnEntity(&rigid::SetupActiveCollisionNormals<kIsSync>, reg, e);
+
+  if (elastoPlasticFriction) {
+    ecs::TryInvokeOnEntity(&FillActorFrictionAnchorOffsets<kIsSync>, reg, e);
+  }
+}
+
 // Computes the contact bounds of the island's potential sync colliders, for this collision
 // detection call. Sync lists only hold members of their actor's island, so other islands never
 // touch them.
@@ -5832,18 +5872,25 @@ void mochi::CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants c
   [[maybe_unused]] bool const elastoPlasticFriction =
       AllowsElastoPlasticFriction(reg.ctx<CSimulationParams const>());
 
+  auto const& constReg = std::as_const(reg);
+  auto const& asyncConservative =
+      constReg.storage<CConservativePotentialColliders</*kIsSync*/ false>>();
+  auto const& syncConservative =
+      constReg.storage<CConservativePotentialColliders</*kIsSync*/ true>>();
+  auto const& asyncPotential = constReg.storage<CPotentialColliders</*kIsSync*/ false>>();
+  auto const& syncPotential = constReg.storage<CPotentialColliders</*kIsSync*/ true>>();
+  auto const& asyncActive = constReg.storage<CActiveCollisions</*kIsSync*/ false, kTimeStep>>();
+  auto const& syncActive = constReg.storage<CActiveCollisions</*kIsSync*/ true, kTimeStep>>();
+
   auto asyncCollisionAndResponse = [&](entt::entity e) {
     MOCHI_PROFILE_SCOPE_N("asyncCollisionAndResponse");
-    CollisionDetection</*kIsSync*/ false, kTimeStep>(reg, e);
+    DetectCollisionsIfNeeded(reg, asyncConservative, asyncPotential, asyncActive, e);
     if constexpr (kTimeStep == TimeStep::Current) {
       if (explicitNormals) {
         ecs::TryInvokeOnEntity<ecs::policy::AllowFullRegistryAccess>(
             AddStageStartCollisionDetection</*kIsSync*/ false>, reg, e);
       }
-      SetupActiveCollisionNormals</*kIsSync*/ false>(reg, e);
-      if (elastoPlasticFriction) {
-        ecs::TryInvokeOnEntity(&FillActorFrictionAnchorOffsets</*kIsSync*/ false>, reg, e);
-      }
+      SetupContactNormalsAndAnchorOffsets(reg, asyncActive, e, elastoPlasticFriction);
     }
     // Notify other systems (e.g. soft actor assembly) that async collision detection and response
     // has been completed.
@@ -5856,16 +5903,13 @@ void mochi::CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants c
 
   auto syncCollisionAndResponse = [&](entt::entity e) {
     MOCHI_PROFILE_SCOPE_N("syncCollisionAndResponse");
-    CollisionDetection</*kIsSync*/ true, kTimeStep>(reg, e);
+    DetectCollisionsIfNeeded(reg, syncConservative, syncPotential, syncActive, e);
     if constexpr (kTimeStep == TimeStep::Current) {
       if (explicitNormals) {
         ecs::TryInvokeOnEntity<ecs::policy::AllowFullRegistryAccess>(
             AddStageStartCollisionDetection</*kIsSync*/ true>, reg, e);
       }
-      SetupActiveCollisionNormals</*kIsSync*/ true>(reg, e);
-      if (elastoPlasticFriction) {
-        ecs::TryInvokeOnEntity(&FillActorFrictionAnchorOffsets</*kIsSync*/ true>, reg, e);
-      }
+      SetupContactNormalsAndAnchorOffsets(reg, syncActive, e, elastoPlasticFriction);
     }
   };
 

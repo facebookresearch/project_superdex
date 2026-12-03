@@ -673,6 +673,7 @@ TEST(CActiveCollisions, ExposesOnlyActivatedPartitionsInSortedOrder) {
   CActiveAsync activeCollisions(/*numPartitions*/ 3);
   activeCollisions.SetUp(MakePotentialColliders({30, 10, 20}));
   EXPECT_TRUE(activeCollisions.empty());
+  EXPECT_TRUE(activeCollisions.HasColliders());
 
   activeCollisions.ActivatePartitionResult(static_cast<entt::entity>(30), 1);
   activeCollisions.ActivatePartitionResult(static_cast<entt::entity>(10), 2);
@@ -702,10 +703,14 @@ TEST(CActiveCollisions, PreservesSinglePartitionBehavior) {
   }
   activeCollisions.SetUp(MakePotentialColliders({30, 20}));
   EXPECT_EQ((DynamicArray<std::pair<int, int>>{{20, 0}, {30, 0}}), EntriesOf(activeCollisions));
+  EXPECT_TRUE(activeCollisions.HasColliders());
   for (auto const& collision : activeCollisions) {
     EXPECT_TRUE(collision.collisionResult.isSdfGradUnitary);
     EXPECT_TRUE(collision.collisionResult.isNormalCollidingUnitary);
   }
+
+  activeCollisions.SetUp(MakePotentialColliders({}));
+  EXPECT_FALSE(activeCollisions.HasColliders());
 }
 
 TEST(CActiveCollisions, ReusesInactivePairStorage) {
@@ -747,6 +752,7 @@ TEST(CActiveCollisions, DropsPairStorageWhenColliderIsNoLongerPotential) {
   result.sampleIndices.reserve(16);
 
   activeCollisions.SetUp(MakePotentialColliders({}));
+  EXPECT_FALSE(activeCollisions.HasColliders());
   activeCollisions.SetUp(MakePotentialColliders({10}));
   auto& recreated =
       activeCollisions.ActivatePartitionResult(static_cast<entt::entity>(10), /*partitionId*/ 1);

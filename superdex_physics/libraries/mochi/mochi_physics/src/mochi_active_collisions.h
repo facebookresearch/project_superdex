@@ -126,6 +126,12 @@ struct CActiveCollisions : private DynamicArray<ActiveCollision> {
     return _numPartitions;
   }
 
+  // Whether it holds results for any collider, active or retained. SetUp without potential
+  // colliders removes them all.
+  [[nodiscard]] bool HasColliders() const {
+    return !empty() || !_inactiveCollisions.empty() || !_aggregateCollisions.empty();
+  }
+
   // Whether any collider has contact points, rather than only potential contact.
   [[nodiscard]] bool HasContact() const {
     return std::any_of(
