@@ -423,7 +423,7 @@ nodes only. No framework path therefore calls a Python sensor's `reset()`; call 
 application between episodes.
 
 A bot or scene file that declares a Python type loads that sensor only where the type is
-registered. Runtimes without it, such as SuperDex Unreal or a C++-only application, skip the entry
+registered. Runtimes without it, such as the SuperDex Unreal project or a C++-only application, skip the entry
 with a warning.
 
 ## Bot-relative inputs

@@ -74,11 +74,11 @@ Click to learn more about [SuperDex Lab](https://projectsuperdex.com/lab/).
 
 ---
 
-## SuperDex Unreal
+## SuperDex Teleop
 
-SuperDex Unreal brings SuperDex Physics and SuperDex Robotics into Unreal Engine for interactive robotics, virtual/physical teleoperation, and data collection. It ships as the SuperDexUnreal project and its plugins. Import assets and build levels in the Unreal editor, or load Studio-authored robotics scenes into a reusable host application at runtime.
+SuperDex Teleop brings SuperDex Physics and SuperDex Robotics into Unreal Engine for interactive robotics, virtual/physical teleoperation, and data collection. It ships as the SuperDexUnreal project and its plugins. Import assets and build levels in the Unreal editor, or load Studio-authored robotics scenes into a reusable host application at runtime.
 
-Click to learn more about [SuperDex Unreal](https://projectsuperdex.com/robotics/docs/latest/unreal/overview/).
+Click to learn more about [SuperDex Teleop](https://projectsuperdex.com/robotics/docs/latest/unreal/overview/).
 
 ![Ben Virtual Teleop](https://github.com/user-attachments/assets/08a742a1-b7e5-4f77-a69a-8e24a761048e)
 
@@ -135,7 +135,7 @@ SuperDex Teleop ships as the ready-to-open SuperDexUnreal project. Windows is th
 3. Build the native SuperDex libraries and stage them into the plugins: `py -3 hydrate_plugins.py`
 4. Open `SuperDexUnreal.uproject` in Unreal Engine 5.5, which compiles the plugin modules the first time the project opens
 
-See the [SuperDex Unreal README](/unreal/SuperDexUnreal/README.md) for packaging for Meta Quest and for using the plugins in another project.
+See the [SuperDex Teleop README](/unreal/SuperDexUnreal/README.md) for packaging for Meta Quest and for using the plugins in another project.
 
 ## Building from Source
 
@@ -235,7 +235,7 @@ Documentation, getting started guides, and examples are available for all module
 * [SuperDex Robotics](https://projectsuperdex.com/robotics/docs/overview/)
 * [SuperDex Studio](https://projectsuperdex.com/studio/docs/overview/)
 * [SuperDex Lab](https://projectsuperdex.com/lab/docs/overview/)
-* [SuperDex Unreal](https://projectsuperdex.com/robotics/docs/latest/unreal/overview/)
+* [SuperDex Teleop](https://projectsuperdex.com/robotics/docs/latest/unreal/overview/)
 
 ---
 

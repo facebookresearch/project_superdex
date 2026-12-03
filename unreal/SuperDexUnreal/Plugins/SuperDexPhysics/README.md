@@ -14,7 +14,7 @@ The plugin carries, in `ThirdParty/`, the SuperDex Physics native library (`moch
 the third-party Marl library (`marl`) that it links, with their headers in
 `Source/SuperDexPhysics/ThirdParty/`. In a source checkout, `hydrate_plugins.py` in the SuperDex
 Unreal project builds and stages them; see the
-[SuperDex Unreal README](https://github.com/facebookresearch/project_superdex/tree/main/unreal/SuperDexUnreal#readme).
+[SuperDex Teleop README](https://github.com/facebookresearch/project_superdex/tree/main/unreal/SuperDexUnreal#readme).
 
 ## License
 

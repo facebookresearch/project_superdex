@@ -1,6 +1,6 @@
-# SuperDex Unreal
+# SuperDex Teleop
 
-SuperDex Unreal brings [SuperDex Physics](https://facebookresearch.github.io/project_superdex/physics/)
+SuperDex Teleop brings [SuperDex Physics](https://facebookresearch.github.io/project_superdex/physics/)
 and [SuperDex Robotics](https://facebookresearch.github.io/project_superdex/robotics/) to Unreal
 Engine 5.5 and 5.8. This is a ready-to-open Unreal project that carries the SuperDex plugins.
 
@@ -14,7 +14,7 @@ Engine 5.5 and 5.8. This is a ready-to-open Unreal project that carries the Supe
 | [AndroidInput](Plugins/AdditionalPlugins/AndroidInput) | Gamepad and keyboard input on Android (Meta Quest), which the OpenXR integration otherwise blocks |
 
 For the capability guides, editor/runtime workflows, and tutorials, see
-[SuperDex Unreal documentation](https://projectsuperdex.com/robotics/docs/latest/unreal/overview/).
+[SuperDex Teleop documentation](https://projectsuperdex.com/robotics/docs/latest/unreal/overview/).
 
 ## Usage
 
