@@ -110,6 +110,13 @@ Schedule(TaskSemaphore const& sem, std::string_view debugNameStringLiteral, FN&&
 }
 
 namespace details {
+// Claim state of one ParallelForRange call, shared by the calling thread and its tasks.
+struct ParallelForClaims {
+  explicit ParallelForClaims(int numUnfinished) : unfinished(numUnfinished) {}
+  TaskSemaphore const unfinished;
+  std::atomic<int> next{0};
+};
+
 // Indices [0, count) that any number of threads claim in increasing order until none is left,
 // calling forEach on each. They count as one unit on `done` until all of them finish: whichever
 // thread finishes last destroys forEach, then signals `done`, so nothing touches forEach once
@@ -128,16 +135,6 @@ class IndexClaims {
     _done.Add();
   }
 
-  // Counts on a semaphore of its own, so that Wait() waits for these indices only.
-  template <typename F>
-  IndexClaims(F&& forEach, int count)
-      : _forEach(std::in_place, std::forward<F>(forEach)),
-        _count(count),
-        _unfinished(count),
-        _done(1) {
-    MOCHI_ASSERT_VERBOSE(count > 0, "No indices to claim.");
-  }
-
   void RunUnclaimed() {
     int numRun = 0;
     for (int i = _next.fetch_add(1, std::memory_order_relaxed); i < _count;
@@ -152,10 +149,6 @@ class IndexClaims {
     }
   }
 
-  void Wait() const {
-    _done.Wait();
-  }
-
  private:
   // Const, so that a mutable lambda, whose concurrent calls would race on its captures, fails to
   // compile.
@@ -166,27 +159,28 @@ class IndexClaims {
   TaskSemaphore const _done;
 };
 
-// Adds numTasks tasks that claim the indices of claims and keep it alive while they claim. A task
-// that starts after every index is claimed does nothing, so no one waits for it.
-template <typename FN>
+// Adds numTasks tasks made in place by makeTask(), which no one waits for. Each task must own the
+// state it claims from and claim until nothing is left, since one that starts after everything is
+// claimed, possibly after the caller returns, still makes a failing claim. Taking a factory rather
+// than the state and a claim loop keeps batch tasks to their one capture, so they fit
+// std::function's small buffer on some standard libraries (e.g. libc++).
+template <typename MakeTaskT>
 void AddClaimingTasks(
     TaskScheduler& scheduler,
     [[maybe_unused]] std::string_view debugNameStringLiteral,
-    std::shared_ptr<IndexClaims<FN>> const& claims,
+    MakeTaskT const& makeTask,
     int numTasks) {
-  // Each task copies claims into a non-const capture, so converting the task to a TaskFn moves the
-  // copy instead of copying it again.
   for (int t = 0; t < numTasks; ++t) {
 #if MOCHI_TASK_PROFILE_VERBOSITY == MOCHI_TASK_PROFILE_VERBOSITY_HIGH
     // TaskScheduler will wrap our std::function in another one, which will add custom formatted
     // profile labels.
-    scheduler.AddTask(debugNameStringLiteral, [claims = claims]() { claims->RunUnclaimed(); });
+    scheduler.AddTask(debugNameStringLiteral, makeTask());
 #else
-    scheduler.AddTaskNoProfile([claims = claims]() {
+    scheduler.AddTaskNoProfile([task = makeTask()]() {
 #if MOCHI_TASK_PROFILE_VERBOSITY == MOCHI_TASK_PROFILE_VERBOSITY_LOW
       MOCHI_PROFILE_SCOPE_N("RunTask");
 #endif
-      claims->RunUnclaimed();
+      task();
     });
 #endif
   }
@@ -206,7 +200,14 @@ void AddIndexClaimingTasks(
   MOCHI_ASSERT_VERBOSE(numOtherThreads > 0, "No other threads to share the indices with.");
   int const maxTasks = numOtherThreads + (TaskScheduler::IsCurrentThreadAWorker() ? 1 : 0);
   auto const claims = std::make_shared<IndexClaims<std::decay_t<FN>>>(std::forward<FN>(fn), n, sem);
-  mochi::details::AddClaimingTasks(scheduler, debugNameStringLiteral, claims, Min(n, maxTasks));
+
+  // Each task copies claims into a non-const capture, so converting the task to a TaskFn moves the
+  // copy instead of copying it again.
+  mochi::details::AddClaimingTasks(
+      scheduler,
+      debugNameStringLiteral,
+      [&claims]() { return [claims = claims]() { claims->RunUnclaimed(); }; },
+      Min(n, maxTasks));
 }
 } // namespace details
 
@@ -346,20 +347,34 @@ void ParallelForRange(
   int const numClaimableSubRanges = numPerSubRange ? (count - 1) / numPerSubRange : 0;
   int const numTasks = Min(numClaimableSubRanges, numOtherThreads);
 
-  auto forSubRange = [&forRange, globalRangeBegin, numPerSubRange](int range) {
-    int const localRangeBegin = globalRangeBegin + range * numPerSubRange;
-    forRange(localRangeBegin, localRangeBegin + numPerSubRange);
+  // Unlike IndexClaims, which counts a thread's finished indices once it runs out of indices,
+  // claimRanges signals each sub-range as soon as it finishes, because this thread waits right
+  // after its own claims. Each claimer also reads forRange and the bounds from its own copy of
+  // claimRanges rather than from the shared state, which every claim writes.
+  std::shared_ptr<mochi::details::ParallelForClaims> claims;
+  auto claimRanges = [&forRange, globalRangeBegin, numPerSubRange, numClaimableSubRanges](
+                         mochi::details::ParallelForClaims& state) {
+    while (true) {
+      int const range = state.next.fetch_add(1, std::memory_order_relaxed);
+      if (range >= numClaimableSubRanges) {
+        return;
+      }
+      int const localRangeBegin = globalRangeBegin + range * numPerSubRange;
+      forRange(localRangeBegin, localRangeBegin + numPerSubRange);
+      state.unfinished.Done();
+    }
   };
-
-  using Claims = mochi::details::IndexClaims<decltype(forSubRange)>;
-  std::shared_ptr<Claims> claims;
   if (numTasks > 0) {
-    claims = std::make_shared<Claims>(std::move(forSubRange), numClaimableSubRanges);
+    claims = std::make_shared<mochi::details::ParallelForClaims>(numClaimableSubRanges);
 #if MOCHI_TASK_PROFILE_VERBOSITY == MOCHI_TASK_PROFILE_VERBOSITY_HIGH
     MOCHI_PROFILE_DESCRIPTION_F(
         "%d items, %d sub-ranges, %d tasks", count, numClaimableSubRanges + 1, numTasks);
 #endif
-    mochi::details::AddClaimingTasks(*scheduler, debugName, claims, numTasks);
+    mochi::details::AddClaimingTasks(
+        *scheduler,
+        debugName,
+        [&claimRanges, &claims]() { return [claimRanges, claims]() { claimRanges(*claims); }; },
+        numTasks);
   }
 
   // If the user sets minPerTask to 1, then each item is probably quite expensive to compute. In
@@ -383,12 +398,12 @@ void ParallelForRange(
 #endif
     forRange(globalRangeBegin + numClaimableSubRanges * numPerSubRange, globalRangeEnd);
     if (numTasks > 0) {
-      claims->RunUnclaimed();
+      claimRanges(*claims);
     }
   }
 
   if (numTasks > 0) {
-    claims->Wait();
+    claims->unfinished.Wait();
   }
 }
 
