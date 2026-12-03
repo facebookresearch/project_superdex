@@ -28,6 +28,7 @@
 #include <limits>
 #include <numeric>
 #include <string>
+#include <utility>
 
 using namespace mochi;
 using namespace mochi::diffsim;
@@ -990,6 +991,29 @@ TEST_IF_P(
 // Not parameterized: BackPropagate logs each settings warning once per process.
 using MochiDifferentiableSettings = MochiSceneTestBase;
 
+TEST_F(MochiDifferentiableSettings, SetBackPropagationSolverParams_RejectsInvalidValues) {
+  test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
+  MakeSceneDifferentiable(_scene, test::ExpectOK{});
+  using Params = BackPropagationSolverParams;
+  auto const before = GetBackPropagationSolverParams(_scene, test::ExpectOK{});
+  for (auto const& [field, value] :
+       {std::pair{&Params::outerSolverAbsTol, std::numeric_limits<real>::quiet_NaN()},
+        std::pair{&Params::outerSolverRelTol, -1_r},
+        std::pair{&Params::innerSolverAbsTol, std::numeric_limits<real>::infinity()},
+        std::pair{&Params::epsFiniteDiff, 0_r}}) {
+    auto params = before;
+    params.*field = value;
+    SetBackPropagationSolverParams(_scene, params, test::ExpectNotOK{});
+    EXPECT_EQ(GetBackPropagationSolverParams(_scene, test::ExpectOK{}).*field, before.*field);
+  }
+  auto params = before;
+  params.outerSolverMaxIter = -1;
+  SetBackPropagationSolverParams(_scene, params, test::ExpectNotOK{});
+  EXPECT_EQ(
+      GetBackPropagationSolverParams(_scene, test::ExpectOK{}).outerSolverMaxIter,
+      before.outerSolverMaxIter);
+}
+
 // A failed restore leaves no prepared pair; it does not roll back the partially restored state.
 TEST_F(MochiDifferentiableSettings, PrepareBackPropagateRejectsInvalidStatePair) {
   test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
@@ -1267,6 +1291,40 @@ TEST_IF_P(MOCHI_INTERNAL, MochiDifferentiable, BackPropagationSceneStats_StatsAf
 
   // Total duration should be at least as long as solve duration
   EXPECT_GE(stats.totalDurationSec, stats.solveDurationSec);
+
+  auto params = GetBackPropagationSolverParams(_scene, test::ExpectOK{});
+  params.verbosity = VerbosityLevel::Silent;
+  auto solveTranslationAdjoint = [&] {
+    SetBackPropagationSolverParams(_scene, params, test::ExpectOK{});
+    ResetBackPropagation(_scene, test::ExpectOK{});
+    PrepareBackPropagate(_scene, state1, state0, test::ExpectOK{});
+    ColumnVector<real, RigidSize::kAll> grad = ColumnVector<real, RigidSize::kAll>::Zero();
+    grad[0] = 1_r;
+    GetCenterOfMassTransformBackward(target, grad, test::ExpectOK{});
+    BackPropagate(_scene, test::ExpectOK{});
+    return GetBackPropagationSceneStats(_scene, test::ExpectOK{});
+  };
+
+  // Without solver iterations, the residual is exactly the translation seed.
+  params.outerSolverMaxIter = 0;
+  auto const starved = solveTranslationAdjoint();
+  EXPECT_EQ(starved.maxOuterIters, 0);
+  EXPECT_DOUBLE_EQ(starved.residualNorm, 1.0);
+  EXPECT_EQ(starved.convergenceStatus, ConvergenceStatus::Stopped);
+
+  params.outerSolverMaxIter = 10;
+  auto const solved = solveTranslationAdjoint();
+  EXPECT_EQ(solved.convergenceStatus, ConvergenceStatus::Converged);
+  EXPECT_LE(solved.residualNorm, params.outerSolverAbsTol);
+
+  // A failed operator application must not look like a finite residual at z = 0.
+  params.outerSolverMaxIter = 1;
+  params.epsFiniteDiff = std::numeric_limits<real>::denorm_min();
+  params.validateFiniteDiff = true;
+  auto const failed = solveTranslationAdjoint();
+  EXPECT_FALSE(failed.finiteDiffValid);
+  EXPECT_TRUE(std::isinf(failed.residualNorm));
+  EXPECT_EQ(failed.convergenceStatus, ConvergenceStatus::Diverged);
 
   // Clean up states
   _scene->ReleaseState(state0);

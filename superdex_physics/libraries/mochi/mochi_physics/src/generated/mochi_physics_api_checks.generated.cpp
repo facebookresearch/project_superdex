@@ -679,6 +679,7 @@ static_assert(std::is_same_v<decltype(&mochi::diffsim::BackPropagationSceneStats
 static_assert(std::is_same_v<decltype(&mochi::diffsim::BackPropagationSceneStats::solveDurationSec), double mochi::diffsim::BackPropagationSceneStats::*>, "\n  ERROR: Field mochi::diffsim::BackPropagationSceneStats::solveDurationSec is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::diffsim::BackPropagationSceneStats::maxOuterIters), int mochi::diffsim::BackPropagationSceneStats::*>, "\n  ERROR: Field mochi::diffsim::BackPropagationSceneStats::maxOuterIters is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::diffsim::BackPropagationSceneStats::residualNorm), double mochi::diffsim::BackPropagationSceneStats::*>, "\n  ERROR: Field mochi::diffsim::BackPropagationSceneStats::residualNorm is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::diffsim::BackPropagationSceneStats::convergenceStatus), mochi::ConvergenceStatus mochi::diffsim::BackPropagationSceneStats::*>, "\n  ERROR: Field mochi::diffsim::BackPropagationSceneStats::convergenceStatus is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::diffsim::BackPropagationSceneStats::finiteDiffValid), bool mochi::diffsim::BackPropagationSceneStats::*>, "\n  ERROR: Field mochi::diffsim::BackPropagationSceneStats::finiteDiffValid is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
 // free function mochi::diffsim::MakeSceneDifferentiable
@@ -1680,6 +1681,7 @@ MOCHI_API void mochi::CheckPhysicsDslDefaultValues() {
   }
   {
     mochi::diffsim::BackPropagationSceneStats params{};
+    MOCHI_ASSERT((params.convergenceStatus == mochi::ConvergenceStatus::None), "DSL default value for BackPropagationSceneStats::convergenceStatus doesn't match C++ default. DSL says ConvergenceStatus::None, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
     MOCHI_ASSERT((params.finiteDiffValid == bool(true)), "DSL default value for BackPropagationSceneStats::finiteDiffValid doesn't match C++ default. DSL says true, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }
   {

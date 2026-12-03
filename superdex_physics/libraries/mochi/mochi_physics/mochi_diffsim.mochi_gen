@@ -38,8 +38,8 @@ struct diffsim::BackPropagationSolverParams [no_reflection] {
   // @brief Finite-difference step size used for Hessian-vector products in the adjoint solve.
   real epsFiniteDiff = kDefaultBackPropagationEpsFiniteDiff;
 
-  // @brief Validate analytic Hessian-vector products against finite differences (diagnostic;
-  // slower).
+  // @brief Check that finite-difference Hessian-vector products are consistent across step sizes
+  // (diagnostic; slower).
   bool validateFiniteDiff = false;
 };
 
@@ -56,8 +56,22 @@ struct diffsim::BackPropagationSceneStats [no_reflection] {
   // back-propagation step.
   int maxOuterIters;
 
-  // @brief Final residual norm of the adjoint solve in the last back-propagation step.
+  // @brief Aggregate residual norm of the adjoint solve in the last back-propagation step,
+  // computed as the L2 norm of per-island residual norms. Infinity if the solve produced
+  // non-finite values.
   double residualNorm;
+
+  // @brief Aggregate convergence status of the adjoint solve in the last back-propagation step.
+  //
+  // @details Returns the worst convergence status across islands:
+  // @ref ConvergenceStatus::Diverged if the solve produced non-finite values,
+  // @ref ConvergenceStatus::Stopped if an island ended above its tolerance (iteration limit
+  // reached or no further progress),
+  // @ref ConvergenceStatus::Converged if every island's residual norm is within the larger of
+  // @ref BackPropagationSolverParams::outerSolverAbsTol and
+  // @ref BackPropagationSolverParams::outerSolverRelTol times its initial residual norm,
+  // @ref ConvergenceStatus::None if no back-propagation step has run.
+  ConvergenceStatus convergenceStatus = ConvergenceStatus::None;
 
   // @brief True if every finite-difference Hvp validation check across every island and every Hvp
   // evaluation in this back-prop step passed its tolerance.

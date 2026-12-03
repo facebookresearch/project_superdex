@@ -28,6 +28,7 @@ struct BackPropagationSceneStats {
   double solveDurationSec = 0.0;
   int maxOuterIters = 0;
   double residualNorm = 0.0;
+  ConvergenceStatus convergenceStatus = ConvergenceStatus::None;
   bool finiteDiffValid = true;
 };
 

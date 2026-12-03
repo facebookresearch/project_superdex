@@ -27,6 +27,8 @@
 
 #include <mochi_physics/diffsim/mochi_diffsim_types.h>
 
+#include <mochi_core/linear_algebra/krylov/minres.h>
+#include <mochi_core/linear_algebra/krylov/pcg.h>
 #include <mochi_core/solvers/linear_solver.h>
 #include <mochi_core/solvers/newton_solver_params.h>
 #include <mochi_core/utils/assembly_params.h>
@@ -133,6 +135,20 @@ static void GetHessianVectorProduct(
     return;
   }
 
+  auto const& solverParams = reg.ctx<CBackPropagationSolverParams const>();
+  int const numDofs = problemForward.GetDofsSize();
+  // Size eps such that each pose component changes by epsFiniteDiff.
+  auto const eps = Sqrt(static_cast<real>(numDofs)) * solverParams.epsFiniteDiff /
+      (vector.Norm() + std::numeric_limits<real>::min());
+  // An invalid step returns a NaN product without perturbing the pose.
+  if (!IsFinite(eps) || eps <= 0_r) {
+    outHvp.SetConstant(std::numeric_limits<real>::quiet_NaN());
+    if (solverParams.validateFiniteDiff) {
+      reg.get<CIslandBackPropSolverStats>(island).finiteDiffValid = false;
+    }
+    return;
+  }
+
   // Stack memory for local vector data (4 x 256 elements)
   MOCHI_FILO_STACK_ALLOCATOR(allocator, 4 * 256 * sizeof(real));
 
@@ -144,11 +160,6 @@ static void GetHessianVectorProduct(
         solver::AssembleIslandPipeline(reg, island, params, problem);
       });
 
-  // Size eps such that each pose component changes by epsFiniteDiff.
-  auto const& solverParams = reg.ctx<CBackPropagationSolverParams const>();
-  int const numDofs = problemForward.GetDofsSize();
-  auto const eps = Sqrt(static_cast<real>(numDofs)) * solverParams.epsFiniteDiff /
-      (vector.Norm() + std::numeric_limits<real>::min());
   ColumnVector<real> delta(numDofs, &allocator);
 
   // Lambda for gradient evaluation
@@ -220,7 +231,7 @@ static void GetHessianVectorProduct(
       evalHvpAtEps(epsScale, auxHvp);
       auxHvp -= outHvp;
       real const err = auxHvp.Norm() / norm;
-      if (err > kFiniteDiffTol) {
+      if (!IsFinite(err) || err > kFiniteDiffTol) {
         islandBackPropStats.finiteDiffValid = false;
         if (solverParams.verbosity >= VerbosityLevel::Verbose) {
           MOCHI_LOG(
@@ -232,6 +243,127 @@ static void GetHessianVectorProduct(
     checkError(2_r);
     checkError(0.5_r);
   }
+}
+
+static StageSolverStats AdjointStats(real resNorm, real threshold) {
+  if (!IsFinite(resNorm)) {
+    return {
+        .resNorm = std::numeric_limits<real>::infinity(),
+        .convergence = ConvergenceStatus::Diverged};
+  }
+  return {
+      .resNorm = resNorm,
+      .convergence =
+          resNorm <= threshold ? ConvergenceStatus::Converged : ConvergenceStatus::Stopped};
+}
+
+// Each outer refinement runs an inner PCG solve on the true residual, or MINRES after PCG
+// breakdown. Keep a step only if the true residual decreases. Stop at convergence, on no progress,
+// on a non-finite product or residual, or when the phase budget is spent.
+template <typename Operator, typename Preconditioner>
+static StageSolverStats SolveAdjointKrylov(
+    Operator const& op,
+    Preconditioner const& prec,
+    ColumnVectorView<real const> rhs,
+    ColumnVectorView<real> outZ,
+    diffsim::BackPropagationSolverParams const& params,
+    real relDivTol) {
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, 4 * 256 * sizeof(real));
+  ColumnVector<real> residual(rhs.Rows(), &allocator);
+  ColumnVector<real> increment(rhs.Rows(), &allocator);
+  ColumnVector<real> nextZ(rhs.Rows(), &allocator);
+  ColumnVector<real> nextResidual(rhs.Rows(), &allocator);
+  outZ.SetZero();
+  real const rhsNorm = rhs.Norm();
+  real const threshold = Max(params.outerSolverAbsTol, params.outerSolverRelTol * rhsNorm);
+  residual = rhs; // H * 0 = 0.
+  auto result = AdjointStats(rhsNorm, threshold);
+  bool operatorFailed = false;
+  auto apply = [&](auto const& in, auto& outProduct) {
+    op(in, outProduct);
+    for (int i = 0; i < outProduct.Rows(); ++i) {
+      if (!IsFinite(outProduct[i])) {
+        operatorFailed = true;
+        break;
+      }
+    }
+  };
+  bool useMinres = false;
+  int remaining = params.outerSolverMaxIter;
+
+  while (result.convergence == ConvergenceStatus::Stopped && remaining > 0) {
+    increment.SetZero();
+    LinearSolverStatus status;
+    if (useMinres) {
+      // MINRES tracks a preconditioner-induced norm. Use a relative stopping
+      // target, then check the full residual in the unpreconditioned L2 norm.
+      real const relTol = threshold / result.resNorm;
+      krylov::StatusImplicitResidualNorm<real> criterion(relTol, 0_r, relDivTol);
+      status = krylov::MinRes(
+          apply,
+          residual,
+          increment,
+          prec,
+          remaining,
+          criterion,
+          params.verbosity,
+          InitialGuessHint::Zero);
+    } else {
+      krylov::StatusResidualL2<krylov::UsualDot, real> criterion(0_r, threshold, relDivTol);
+      status = krylov::PCG(
+          apply,
+          residual,
+          increment,
+          prec,
+          remaining,
+          criterion,
+          true,
+          params.verbosity,
+          true,
+          InitialGuessHint::Zero);
+    }
+    remaining -= status.numIterDone;
+    result.numIterDone += status.numIterDone;
+    bool const diverged = status.convergence == LinearSolverConvergenceStatus::Diverged;
+    if (useMinres && diverged && params.verbosity >= VerbosityLevel::Warning) {
+      MOCHI_LOG_WARNING("MINRES diverged at iteration %d.", status.numIterDone);
+    }
+
+    real nextNorm = std::numeric_limits<real>::infinity();
+    if (!operatorFailed) {
+      nextZ = outZ + increment;
+      op(AsConstView(nextZ), AsView(nextResidual));
+      nextResidual = rhs - nextResidual;
+      nextNorm = nextResidual.Norm();
+    }
+    auto const next = AdjointStats(nextNorm, threshold);
+    if (next.convergence == ConvergenceStatus::Diverged) {
+      result.resNorm = next.resNorm;
+      result.convergence = next.convergence;
+      break;
+    }
+    bool const improved = nextNorm < result.resNorm;
+    if (improved) {
+      outZ = nextZ;
+      residual = nextResidual;
+      result.resNorm = next.resNorm;
+      result.convergence = next.convergence;
+    }
+
+    if (!useMinres && diverged && result.convergence == ConvergenceStatus::Stopped) {
+      if (params.verbosity >= VerbosityLevel::Warning) {
+        MOCHI_LOG_WARNING(
+            "PCG diverged at iteration %d (likely non-SPD). Falling back to MINRES.",
+            status.numIterDone);
+      }
+      // Start MINRES at the best verified iterate rather than restarting from zero.
+      useMinres = true;
+      remaining = params.outerSolverMaxIter;
+    } else if (diverged || !improved) {
+      break;
+    }
+  }
+  return result;
 }
 
 // Use a Krylov solver for the linear problem dres * z = rhs, where dres is approximated.
@@ -246,15 +378,15 @@ static void KrylovSolveZ(
   // Retrieve backpropagation solver stats component.
   auto& islandBackPropSolverStats = reg.get<CIslandBackPropSolverStats>(island);
 
+  // Get outer and inner solver parameters
+  auto const& backpropParams = reg.ctx<CBackPropagationSolverParams const>();
+
   // Handle trivial case
   if (IsZero(rhs)) {
     outZ.SetZero();
-    islandBackPropSolverStats.stats = StageSolverStats{};
+    islandBackPropSolverStats.stats = AdjointStats(0_r, backpropParams.outerSolverAbsTol);
     return;
   }
-
-  // Get outer and inner solver parameters
-  auto const& backpropParams = reg.ctx<CBackPropagationSolverParams const>();
   NewtonSolverParams newtonParamsForward;
   GetIslandNewtonParams(reg, island, newtonParamsForward);
   KrylovSolverParams& innerLParams = newtonParamsForward.lParams;
@@ -281,8 +413,8 @@ static void KrylovSolveZ(
 
   // Create callable operator for matrix-vector product via finite differences
   // This is used by krylov::Apply which calls A(v, Av) for non-matrix types
-  auto hessianOp = [&](ColumnVectorView<real const> in, ColumnVectorView<real> out) {
-    GetHessianVectorProduct(reg, island, GradTarget::Current, problemForward, in, out);
+  auto hessianOp = [&](ColumnVectorView<real const> in, ColumnVectorView<real> outProduct) {
+    GetHessianVectorProduct(reg, island, GradTarget::Current, problemForward, in, outProduct);
   };
 
   // Only the first solve has a new operator: the island preconditioner was last used with another
@@ -290,116 +422,28 @@ static void KrylovSolveZ(
   bool hasOperatorChanged = true;
 
   // Create callable preconditioner: solves hat(dres) * z = r using the inner linear solver
-  auto precOp = [&](ColumnVectorView<real const> in, ColumnVectorView<real> out) {
-    out.SetZero();
-    precLinearSolver.Solve(approxHessian, in, out, hasOperatorChanged, InitialGuessHint::Zero);
+  auto precOp = [&](ColumnVectorView<real const> in, ColumnVectorView<real> outPreconditioned) {
+    outPreconditioned.SetZero();
+    precLinearSolver.Solve(
+        approxHessian, in, outPreconditioned, hasOperatorChanged, InitialGuessHint::Zero);
     hasOperatorChanged = false;
   };
 
-  // Initialize solution
-  outZ.SetZero();
-
-  // Try PCG first (faster for SPD systems), fall back to MINRES if non-SPD detected
-  // PCG stopping criterion
-  krylov::StatusResidualL2<krylov::UsualDot, real> pcgStatusCheck(
-      backpropParams.outerSolverRelTol, // relTol: convergence if ||r|| <= relTol * ||rhs||
-      backpropParams.outerSolverAbsTol, // absTol: convergence if ||r|| <= absTol
-      static_cast<real>(newtonParamsForward.relDivTol));
-
-  auto outerResult = krylov::PCG(
+  auto const result = SolveAdjointKrylov(
       hessianOp,
+      precOp,
       rhs,
       outZ,
-      precOp,
-      backpropParams.outerSolverMaxIter,
-      pcgStatusCheck,
-      /*abortIfNotSpd*/ true,
-      backpropParams.verbosity,
-      /*usePolakRibiere*/ true,
-      InitialGuessHint::Zero);
-
-  // If PCG diverged, fall back to MINRES.
-  if (outerResult.convergence == LinearSolverConvergenceStatus::Diverged) {
-    if (backpropParams.verbosity >= VerbosityLevel::Warning) {
-      MOCHI_LOG_WARNING(
-          "PCG diverged at iteration %d (likely non-SPD). Falling back to MINRES.",
-          outerResult.numIterDone);
-    }
-
-    // Reset solution for MINRES.
-    // Note: An alternative could be to reuse the PCG solution as a warm start, by solving dres dz =
-    // rhs_new, with rhs_new = rhs - dres z_pcg, and then z = z_pcg + dz. However, this could be a
-    // bad idea if PCG progressed in a wrong direction.
-    outZ.SetZero();
-
-    // MINRES stopping criterion
-    krylov::StatusImplicitResidualNorm<real> minresStatusCheck(
-        backpropParams.outerSolverRelTol,
-        backpropParams.outerSolverAbsTol,
-        static_cast<real>(newtonParamsForward.relDivTol));
-
-    outerResult = krylov::MinRes(
-        hessianOp,
-        rhs,
-        outZ,
-        precOp,
-        backpropParams.outerSolverMaxIter,
-        minresStatusCheck,
-        backpropParams.verbosity,
-        InitialGuessHint::Zero);
-
-    if (outerResult.convergence == LinearSolverConvergenceStatus::Diverged &&
-        backpropParams.verbosity >= VerbosityLevel::Warning) {
-      MOCHI_LOG_WARNING("MINRES diverged at iteration %d.", outerResult.numIterDone);
-    } else if (backpropParams.verbosity >= VerbosityLevel::Verbose) {
-      MOCHI_LOG(
-          "MINRES: Finished after %d iterations, final resNorm = %f, converged = %d",
-          outerResult.numIterDone,
-          outerResult.residualNorm,
-          IsConverged(outerResult.convergence));
-    }
-
-    if (backpropParams.verbosity >= VerbosityLevel::Warning && backpropParams.validateFiniteDiff) {
-      // Diagnostic: compare MINRES's implicit residual (tracked internally via Givens rotations,
-      // in the P^-1-norm) against the true residual computed from a fresh Hv product. A large
-      // gap between them means MINRES's claimed convergence cannot be trusted. Two common
-      // causes in this setting:
-      //   1. FD noise on H*v corrupts the Lanczos recursion (residual-gap phenomenon). One bad
-      //      Hv product can drive the implicit |eta| to a spurious near-zero via cancellations
-      //      in the Givens rotations, causing MINRES to exit with a bad iterate.
-      //   2. H is rank-deficient and rhs has a non-trivial component in null(H). Then Hz = rhs
-      //      has no solution and MINRES wanders along null directions; the implicit norm drops
-      //      but the true residual is bounded below by ||rhs_null||.
-      MOCHI_FILO_STACK_ALLOCATOR(allocator, 2 * 256 * sizeof(real));
-      ColumnVector<real> trueRes(rhs.Rows(), &allocator);
-      hessianOp(AsConstView(outZ), AsView(trueRes)); // trueRes = H*outZ
-      trueRes -= rhs; // trueRes = H*outZ - rhs (sign doesn't affect L2/P^-1 norms below)
-      ColumnVector<real> pInvTrueRes(rhs.Rows(), &allocator);
-      precOp(AsConstView(trueRes), AsView(pInvTrueRes));
-      real const trueResNormPInv = Sqrt(Max(0_r, trueRes.Dot(pInvTrueRes)));
-      real constexpr kRatioThreshold = 1e2_r;
-      if (trueResNormPInv > kRatioThreshold * outerResult.residualNorm) {
-        MOCHI_LOG_WARNING(
-            "MINRES integrity check: implicit resNorm (P^-1) = %e, true resNorm (P^-1) = %e.",
-            outerResult.residualNorm,
-            static_cast<double>(trueResNormPInv));
-      }
-    }
-  } else if (backpropParams.verbosity >= VerbosityLevel::Verbose) {
+      backpropParams,
+      static_cast<real>(newtonParamsForward.relDivTol));
+  islandBackPropSolverStats.stats = result;
+  if (backpropParams.verbosity >= VerbosityLevel::Verbose) {
     MOCHI_LOG(
-        "PCG: Finished after %d iterations, final resNorm = %f, converged = %d",
-        outerResult.numIterDone,
-        outerResult.residualNorm,
-        IsConverged(outerResult.convergence));
+        "Adjoint solve: residual=%e, status=%s, iterations=%d.",
+        static_cast<double>(result.resNorm),
+        SReflect::EnumToString(result.convergence),
+        result.numIterDone);
   }
-
-  // Record statistics
-  StageSolverStats stats;
-  stats.numIterDone = outerResult.numIterDone;
-  stats.resNorm = static_cast<real>(outerResult.residualNorm);
-  stats.resNormError = 0_r;
-  stats.numLSIterDone = 0;
-  islandBackPropSolverStats.stats = stats;
 }
 
 static void SetForceContainer(
@@ -603,7 +647,9 @@ static void BackPropagationSolveIslandAsync(
     return anchors && !anchors->anchors.empty();
   });
   if (readsContactAnchors) {
-    if (!IsZero(zSolve)) {
+    // Krylov can perturb the contacts even when it retains a zero iterate.
+    bool const ranKrylov = reg.get<CIslandBackPropSolverStats const>(island).stats.numIterDone > 0;
+    if (!IsZero(zSolve) || ranKrylov) {
       solver::UpdateDerivedStateBeforeAssembly(reg, island, GradTarget::Current, descendants);
     }
     ecs::InvokeForEach<ecs::policy::AllowReadWriteSameComponent>(

@@ -38,8 +38,8 @@ class BackPropagationSolverParams:
     solve.
     """
     validate_finite_diff: bool
-    """Validate analytic Hessian-vector products against finite differences
-    (diagnostic; slower).
+    """Check that finite-difference Hessian-vector products are consistent across step
+    sizes (diagnostic; slower).
     """
     @overload
     def __init__(self) -> None: ...
@@ -67,7 +67,26 @@ class BackPropagationSceneStats:
     back-propagation step.
     """
     residual_norm: float
-    """Final residual norm of the adjoint solve in the last back-propagation step."""
+    """Aggregate residual norm of the adjoint solve in the last back-propagation step,
+    computed as the L2 norm of per-island residual norms. Infinity if the solve
+    produced non-finite values.
+    """
+    convergence_status: mochi_physics.ConvergenceStatus
+    """Aggregate convergence status of the adjoint solve in the last back-propagation
+    step.
+
+    Returns the worst convergence status across islands: :class:`DIVERGED
+    <superdex.physics.ConvergenceStatus>` if the solve produced non-finite values,
+    :class:`STOPPED <superdex.physics.ConvergenceStatus>` if an island ended above
+    its tolerance (iteration limit reached or no further progress),
+    :class:`CONVERGED <superdex.physics.ConvergenceStatus>` if every island's
+    residual norm is within the larger of
+    :attr:`~superdex.physics.diffsim.BackPropagationSolverParams.outer_solver_abs_tol`
+    and
+    :attr:`~superdex.physics.diffsim.BackPropagationSolverParams.outer_solver_rel_tol`
+    times its initial residual norm, :class:`NONE
+    <superdex.physics.ConvergenceStatus>` if no back-propagation step has run.
+    """
     finite_diff_valid: bool
     """True if every finite-difference Hvp validation check across every island and
     every Hvp evaluation in this back-prop step passed its tolerance.
@@ -87,6 +106,7 @@ class BackPropagationSceneStats:
         solve_duration_sec: float = ...,
         max_outer_iters: int = ...,
         residual_norm: float = ...,
+        convergence_status: mochi_physics.ConvergenceStatus | int = ...,
         finite_diff_valid: bool = ...,
     ) -> None: ...
 

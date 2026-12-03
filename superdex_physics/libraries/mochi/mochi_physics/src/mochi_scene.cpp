@@ -330,11 +330,13 @@ static void ComputeAggregateBackPropSolverSceneStats(
     diffsim::BackPropagationSceneStats& outStats) {
   double sqrResNorm = 0.0;
   outStats.maxOuterIters = 0;
+  outStats.convergenceStatus = ConvergenceStatus::None;
   outStats.finiteDiffValid = true;
   reg.view<CIslandBackPropSolverStats>().each([&](auto& islandSolverStats) {
     auto const& stats = islandSolverStats.stats;
     sqrResNorm += Sqr((double)stats.resNorm);
     outStats.maxOuterIters = Max(outStats.maxOuterIters, stats.numIterDone);
+    outStats.convergenceStatus = Max(outStats.convergenceStatus, stats.convergence);
     outStats.finiteDiffValid = outStats.finiteDiffValid && islandSolverStats.finiteDiffValid;
   });
   outStats.residualNorm = Sqrt(sqrResNorm);
@@ -3748,6 +3750,25 @@ void diffsim::SetBackPropagationSolverParams(
     BackPropagationSolverParams const& params,
     Error& error) {
   MOCHI_RETURN_IF_NOT_DIFFERENTIABLE(, );
+  MOCHI_ERROR_IF_NOT(
+      IsFinite(params.outerSolverAbsTol) && params.outerSolverAbsTol >= 0_r,
+      error,
+      "outerSolverAbsTol must be finite and non-negative.");
+  MOCHI_ERROR_IF_NOT(
+      IsFinite(params.outerSolverRelTol) && params.outerSolverRelTol >= 0_r,
+      error,
+      "outerSolverRelTol must be finite and non-negative.");
+  MOCHI_ERROR_IF_NOT(
+      IsFinite(params.innerSolverAbsTol) && params.innerSolverAbsTol >= 0_r,
+      error,
+      "innerSolverAbsTol must be finite and non-negative.");
+  MOCHI_ERROR_IF_NOT(
+      params.outerSolverMaxIter >= 0, error, "outerSolverMaxIter must be non-negative.");
+  MOCHI_ERROR_IF_NOT(
+      IsFinite(params.epsFiniteDiff) && params.epsFiniteDiff > 0_r,
+      error,
+      "epsFiniteDiff must be finite and positive.");
+  MOCHI_ERROR_RETURN(error);
   reg.ctx<CBackPropagationSolverParams>() = params;
 }
 
