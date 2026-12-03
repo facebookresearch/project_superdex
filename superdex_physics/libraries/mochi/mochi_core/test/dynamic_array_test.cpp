@@ -2442,7 +2442,7 @@ template <class T>
 static std::vector<uint8_t> BulkBytes(DynamicArray<T> const& arr) {
   static_assert(
       std::is_trivially_copyable_v<T>, "Only trivially copyable elements are copied in bulk.");
-  size_t const numElements = arr.size();
+  uint64_t const numElements = arr.size();
   auto const* count = reinterpret_cast<uint8_t const*>(&numElements);
   auto const* data = reinterpret_cast<uint8_t const*>(arr.data());
   std::vector<uint8_t> bytes(count, count + sizeof(numElements));
@@ -2531,7 +2531,7 @@ TEST(DynamicArray, ReflectionBytesNotMemCopySafeElements) {
 
 // A count whose byte size overflows size_t fails before resizing the array.
 TEST(DynamicArray, ReflectionBytesOverflowingCount) {
-  size_t const numElements = std::numeric_limits<size_t>::max() / sizeof(int32_t) + 1;
+  uint64_t const numElements = std::numeric_limits<size_t>::max() / sizeof(int32_t) + 1;
   auto const* count = reinterpret_cast<uint8_t const*>(&numElements);
   std::vector<uint8_t> const bytes(count, count + sizeof(numElements));
   SReflect::SpanStreamReader reader{SReflect::Span<uint8_t const>{bytes}};

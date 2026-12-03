@@ -1230,10 +1230,11 @@ class DynamicArrayTypeInfo final : public SReflect::ArrayTypeInfo {
     if constexpr (std::is_trivially_copyable_v<T>) {
       if (_innerTypeInfo->IsMemCopySafe()) {
         auto const& arr = Get(src);
-        size_t const numElements = arr.size();
+        // 64 bits on every platform, as SReflect writes array lengths.
+        auto const numElements = static_cast<uint64_t>(arr.size());
         // An empty array may have no storage, and stream copies must not get a null pointer.
         return dst.Write(&numElements, sizeof(numElements)) &&
-            (numElements == 0 || dst.Write(arr.data(), numElements * sizeof(T)));
+            (numElements == 0 || dst.Write(arr.data(), arr.size() * sizeof(T)));
       }
     }
     return ArrayTypeInfo::SerializeToBytesInner(src, dst);
@@ -1242,15 +1243,15 @@ class DynamicArrayTypeInfo final : public SReflect::ArrayTypeInfo {
   bool DeserializeFromBytesInner(SReflect::StreamReader& src, void* dst) const override {
     if constexpr (std::is_trivially_copyable_v<T>) {
       if (_innerTypeInfo->IsMemCopySafe()) {
-        size_t numElements = 0;
+        uint64_t numElements = 0;
         // Reject counts whose byte size overflows, which would allocate an undersized array.
         if (!src.Read(&numElements, sizeof(numElements)) ||
             numElements > std::numeric_limits<size_t>::max() / sizeof(T)) {
           return false;
         }
         auto& arr = Get(dst);
-        arr.resize_noinit(numElements);
-        return numElements == 0 || src.Read(arr.data(), numElements * sizeof(T));
+        arr.resize_noinit(static_cast<size_t>(numElements));
+        return numElements == 0 || src.Read(arr.data(), arr.size() * sizeof(T));
       }
     }
     return ArrayTypeInfo::DeserializeFromBytesInner(src, dst);

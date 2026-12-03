@@ -374,13 +374,18 @@ inline static bool Serialize(T const& src, StreamWriter& dst) {
   return dst.Write(&src, sizeof(T));
 }
 
+// Lengths are 64 bits on every platform, so the bytes do not depend on the size of size_t.
+static bool SerializeLength(size_t length, StreamWriter& dst) {
+  return Serialize(static_cast<uint64_t>(length), dst);
+}
+
 template <typename T>
 inline static bool Serialize(Span<const T> src, StreamWriter& dst) {
   static_assert(std::is_arithmetic_v<T>, "Can not serialize non-arithmetic types via memcpy");
 
   // Serialize size
   size_t numElements = src.size();
-  if (!Serialize(numElements, dst)) {
+  if (!SerializeLength(numElements, dst)) {
     return false;
   }
 
@@ -410,6 +415,20 @@ inline static bool Deserialize(StreamReader& src, T& dst) {
   return src.Read(&dst, sizeof(T));
 }
 
+static bool DeserializeLength(StreamReader& src, size_t& length) {
+  uint64_t value = 0;
+  if (!Deserialize(src, value)) {
+    return false;
+  }
+#if SIZE_MAX < UINT64_MAX
+  if (value > SIZE_MAX) {
+    return false;
+  }
+#endif
+  length = static_cast<size_t>(value);
+  return true;
+}
+
 template <typename T>
 inline static bool Deserialize(StreamReader& src, Span<T> dst) {
   static_assert(std::is_arithmetic_v<T>, "Can not serialize non-arithmetic types via memcpy");
@@ -422,7 +441,7 @@ template <typename Container>
 inline static bool DeserializeContainer(StreamReader& src, Container& dst) {
   // Deserialize size
   size_t numElements = 0;
-  if (!Deserialize(src, numElements)) {
+  if (!DeserializeLength(src, numElements)) {
     return false;
   }
 
@@ -1854,7 +1873,7 @@ void ArrayTypeInfo::DeserializeInner(
 bool ArrayTypeInfo::SerializeToBytesInner(void const* src, StreamWriter& dst) const {
   // Serialize count
   const size_t numElements = GetNumElements(src);
-  if (!serde::bytes::Serialize(numElements, dst)) {
+  if (!serde::bytes::SerializeLength(numElements, dst)) {
     return false;
   }
 
@@ -1872,7 +1891,7 @@ bool ArrayTypeInfo::SerializeToBytesInner(void const* src, StreamWriter& dst) co
 bool ArrayTypeInfo::DeserializeFromBytesInner(StreamReader& src, void* dst) const {
   // Deserialize count
   size_t numElements = 0;
-  if (!serde::bytes::Deserialize(src, numElements)) {
+  if (!serde::bytes::DeserializeLength(src, numElements)) {
     return false;
   }
 
@@ -2018,7 +2037,7 @@ bool VectorTypeInfo<std::vector<bool>>::SerializeToBytesInner(void const* src, S
 
   // Serialize bool count
   const size_t numBools = srcVec.size();
-  if (!serde::bytes::Serialize(numBools, dst)) {
+  if (!serde::bytes::SerializeLength(numBools, dst)) {
     return false;
   }
 
@@ -2039,7 +2058,7 @@ bool VectorTypeInfo<std::vector<bool>>::DeserializeFromBytesInner(StreamReader& 
 
   // Deserialize bool count
   size_t numBools = 0;
-  if (!serde::bytes::Deserialize(src, numBools)) {
+  if (!serde::bytes::DeserializeLength(src, numBools)) {
     return false;
   }
 
@@ -2328,10 +2347,10 @@ bool MatrixTypeInfo::SerializeToBytesInner(void const* src, StreamWriter& dst) c
   // Write dimensions, if resizable
   bool ok = true;
   if (_isNumRowsDynamic) {
-    ok &= dst.Write(&srcLayout._numRows, sizeof(srcLayout._numRows));
+    ok &= serde::bytes::SerializeLength(srcLayout._numRows, dst);
   }
   if (_isNumColumnsDynamic) {
-    ok &= dst.Write(&srcLayout._numColumns, sizeof(srcLayout._numColumns));
+    ok &= serde::bytes::SerializeLength(srcLayout._numColumns, dst);
   }
 
   if (!(srcLayout._numRows && srcLayout._numColumns)) {
@@ -2366,12 +2385,12 @@ bool MatrixTypeInfo::DeserializeFromBytesInner(StreamReader& src, void* dst) con
   // Read dimensions if they are dynamic
   Layout srcLayout{};
   if (_isNumRowsDynamic) {
-    ok = src.Read(&srcLayout._numRows, sizeof(srcLayout._numRows));
+    ok = serde::bytes::DeserializeLength(src, srcLayout._numRows);
   } else {
     srcLayout._numRows = dstLayout._numRows;
   }
   if (_isNumColumnsDynamic) {
-    ok &= src.Read(&srcLayout._numColumns, sizeof(srcLayout._numColumns));
+    ok &= serde::bytes::DeserializeLength(src, srcLayout._numColumns);
   } else {
     srcLayout._numColumns = dstLayout._numColumns;
   }
