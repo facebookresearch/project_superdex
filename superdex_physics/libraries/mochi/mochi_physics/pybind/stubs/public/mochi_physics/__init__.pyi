@@ -6301,7 +6301,11 @@ class RodMaterialParams:
     def __ne__(self, other: object) -> bool: ...
 
 class PointCloudColliderParams:
-    """Geometric and logical properties of a point-cloud collider.
+    """[Experimental] Geometric and logical properties of a point-cloud collider.
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
 
     See Also:
         :attr:`~superdex.physics.RodActorParams.point_cloud_collider`,
@@ -6442,7 +6446,12 @@ class RodActorParams:
         <superdex.physics.ColliderType>` are supported.
     """
     point_cloud_collider: PointCloudColliderParams
-    """Geometric and logical properties of the point-cloud collider."""
+    """[Experimental] Geometric and logical properties of the point-cloud collider.
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
+    """
     has_gravity: bool
     """Enables gravity."""
     use_contact_skin: bool
@@ -6627,7 +6636,12 @@ class ShellActorParams:
     contact: ContactParams
     """Contact mechanics properties."""
     point_cloud_collider: PointCloudColliderParams
-    """Geometric and logical properties of the point-cloud collider."""
+    """[Experimental] Geometric and logical properties of the point-cloud collider.
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
+    """
     has_gravity: bool
     """Enables gravity."""
     contact_element_type: ActorBoundaryElementType

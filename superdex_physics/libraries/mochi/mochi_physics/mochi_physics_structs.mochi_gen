@@ -559,7 +559,10 @@ struct RodMaterialParams [equality(default)] {
   real axialCollapseBarrierScale = 1e-3;
 };
 
-// @brief Geometric and logical properties of a point-cloud collider.
+// @brief [Experimental] Geometric and logical properties of a point-cloud collider.
+//
+// @warning This is an experimental feature. It may be changed or removed in the future. Use at your
+// own risk.
 //
 // @see RodActorParams::pointCloudCollider, ShellActorParams::pointCloudCollider
 struct PointCloudColliderParams [equality(default)] {
@@ -664,7 +667,10 @@ struct RodActorParams [equality(default)] {
   // are supported.
   ColliderType colliderType = ColliderType::None;
 
-  // @brief Geometric and logical properties of the point-cloud collider.
+  // @brief [Experimental] Geometric and logical properties of the point-cloud collider.
+  //
+  // @warning This is an experimental feature. It may be changed or removed in the future. Use at
+  // your own risk.
   PointCloudColliderParams pointCloudCollider;
 
   // @brief Enables gravity.
@@ -791,7 +797,10 @@ struct ShellActorParams [equality(default)] {
   // @brief Contact mechanics properties.
   ContactParams contact;
 
-  // @brief Geometric and logical properties of the point-cloud collider.
+  // @brief [Experimental] Geometric and logical properties of the point-cloud collider.
+  //
+  // @warning This is an experimental feature. It may be changed or removed in the future. Use at
+  // your own risk.
   PointCloudColliderParams pointCloudCollider;
 
   // @brief Enables gravity.

@@ -3021,7 +3021,9 @@
 
 /// @struct mochi::PointCloudColliderParams
 ///
-/// @brief Geometric and logical properties of a point-cloud collider.
+/// @brief [Experimental] Geometric and logical properties of a point-cloud collider.
+///
+/// @warning This is an experimental feature. It may be changed or removed in the future. Use at your own risk.
 ///
 /// @see @ref mochi::RodActorParams::pointCloudCollider "RodActorParams::pointCloudCollider", @ref mochi::ShellActorParams::pointCloudCollider "ShellActorParams::pointCloudCollider"
 ///
@@ -3128,7 +3130,9 @@
 
 /// @var mochi::RodActorParams::pointCloudCollider
 ///
-/// @brief Geometric and logical properties of the point-cloud collider.
+/// @brief [Experimental] Geometric and logical properties of the point-cloud collider.
+///
+/// @warning This is an experimental feature. It may be changed or removed in the future. Use at your own risk.
 ///
 
 /// @var mochi::RodActorParams::hasGravity
@@ -3270,7 +3274,9 @@
 
 /// @var mochi::ShellActorParams::pointCloudCollider
 ///
-/// @brief Geometric and logical properties of the point-cloud collider.
+/// @brief [Experimental] Geometric and logical properties of the point-cloud collider.
+///
+/// @warning This is an experimental feature. It may be changed or removed in the future. Use at your own risk.
 ///
 
 /// @var mochi::ShellActorParams::hasGravity
