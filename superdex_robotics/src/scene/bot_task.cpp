@@ -737,9 +737,13 @@ bool EvaluateOne(AxisAlignment const& c, TaskObjectPoseLookup const& poseLookup)
   }
   Real3 const axisAWorld = NormalizedOrZero(a->rotation * c.axisALocal);
   Real3 const axisBWorld = NormalizedOrZero(b->rotation * c.axisBLocal);
+  real const cosAngle = Dot(axisAWorld, axisBWorld);
+  if (c.perpendicular) {
+    return std::abs(cosAngle) < c.maxErrorThreshold;
+  }
   // 1 - cos(angle): 0 when parallel, 2 when antiparallel. Deliberately NOT symmetric about
   // antiparallel — an axis pointing the wrong way is not aligned.
-  return (1.0_r - Dot(axisAWorld, axisBWorld)) < c.maxErrorThreshold;
+  return (1.0_r - cosAngle) < c.maxErrorThreshold;
 }
 
 /* @brief The plane that best fits a ring's nodes: through their centroid, normal to the direction

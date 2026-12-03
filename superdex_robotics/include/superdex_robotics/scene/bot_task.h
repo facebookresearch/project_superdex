@@ -241,7 +241,7 @@ struct RelativeBounds {
 
 /*
  * @brief Criterion: whether a body-local axis on one task object stays nearly parallel to a
- * body-local axis on another, compared in the world frame.
+ * body-local axis on another, or nearly perpendicular to it, compared in the world frame.
  */
 struct AxisAlignment {
   DynamicString taskObjectA;
@@ -249,6 +249,9 @@ struct AxisAlignment {
   DynamicString taskObjectB;
   Real3 axisBLocal = {};
   real maxErrorThreshold = 0.0_r;
+  /* @brief Require perpendicular axes: |cos(angle)| below the threshold instead of 1 - cos(angle).
+   */
+  bool perpendicular = false;
   /* @brief See @ref TerminationCriterion. */
   bool latch = false;
   /* @brief See @ref TerminationCriterion. */
@@ -260,6 +263,7 @@ struct AxisAlignment {
   MOCHI_FIELD(taskObjectB)
   MOCHI_FIELD(axisBLocal)
   MOCHI_FIELD(maxErrorThreshold)
+  MOCHI_FIELD(perpendicular) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(latch) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(evaluationRateS) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(Units("s"));
   MOCHI_STRUCT_END()
