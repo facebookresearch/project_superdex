@@ -237,8 +237,7 @@ FName USuperDexBot::GetDofLinkName(int32 DofIndex) const {
   return FName(UTF8_TO_TCHAR(std::string(CachedBotPrefab.links[Link].name).c_str()));
 }
 
-FString USuperDexBot::ToUrdfXml(const FString& VisualRelPath, const FString& CollisionRelPath)
-    const {
+FString USuperDexBot::ToUrdfXml() const {
   if (EnsureBotPrefabCached()) {
     mochi::DynamicString Str =
         superdex::robotics::SaveToUrdfString(CachedBotPrefab, mochi::ErrorLog{});

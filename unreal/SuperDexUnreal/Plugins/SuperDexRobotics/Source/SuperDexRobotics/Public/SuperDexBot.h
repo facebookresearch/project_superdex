@@ -265,9 +265,7 @@ class SUPERDEXROBOTICS_API USuperDexBot : public UMochiArticulationBase {
   virtual bool SupportsUrdfExport() const override {
     return true;
   }
-  virtual FString ToUrdfXml(
-      const FString& VisualRelPath = TEXT(""),
-      const FString& CollisionRelPath = TEXT("")) const override;
+  virtual FString ToUrdfXml() const override;
 
   // --- UMochiArticulationBase editor-viewport hooks (Part D of the plugin split: these
   // let MochiArticulationEditor.cpp stay fully bot-agnostic at compile time). See the

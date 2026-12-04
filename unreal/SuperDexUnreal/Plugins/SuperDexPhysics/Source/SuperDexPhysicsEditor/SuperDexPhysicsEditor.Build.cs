@@ -86,7 +86,6 @@ namespace UnrealBuildTool.Rules
                     "ToolMenus",
                     "ToolWidgets",
                     "UnrealEd",
-                    "GLTFExporter",
                 });
 
                 PublicDependencyModuleNames.AddRange(new string[]

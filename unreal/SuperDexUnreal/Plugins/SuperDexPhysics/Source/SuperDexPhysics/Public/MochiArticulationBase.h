@@ -210,19 +210,13 @@ class SUPERDEXPHYSICS_API UMochiArticulationBase : public UObject {
   }
 
   /**
-   * Generate the URDF XML string, or an empty string if the articulation can't be exported. Visual
-   * and collision geometry entries are optionally encoded when VisualRelPath and/or
-   * CollisionRelPath are provided (e.g., "./visual" and "./collision"). Specifying these does NOT
-   * actually export the visual meshes and/or collision Mochi models.
+   * Serialize the articulation to URDF XML, or return an empty string if this type has no
+   * URDF representation.
    *
-   * @param VisualRelPath Relative path used for visual geometry entries in exported URDF.
-   * @param CollisionRelPath Relative path used for collision geometry entries in exported URDF.
    * @return URDF XML, or an empty string when the articulation cannot be exported.
    */
   UFUNCTION(BlueprintCallable, Category = "SuperDex Physics|Articulation")
-  virtual FString ToUrdfXml(
-      const FString& VisualRelPath = TEXT(""),
-      const FString& CollisionRelPath = TEXT("")) const {
+  virtual FString ToUrdfXml() const {
     return {};
   }
 
