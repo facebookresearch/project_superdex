@@ -1,0 +1,50 @@
+/*
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#pragma once
+
+#include "tuner_scene.h"
+#include "viewer.h"
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace superdex::web {
+
+/* @brief A tuner file or prefab to show, see @ref TunerScene. */
+struct TunerViewOptions {
+  std::string path;
+  TunerSceneOptions scene;
+  /* @brief Replay the run from the start when its duration ends. */
+  std::optional<bool> loop;
+  /* @brief Unset: the camera frames the bodies. */
+  std::optional<OrbitCamera> camera;
+};
+
+/* @brief The viewer scene a "load" command names, or null with @p outError set: the path of a
+ * `.superdex_tuner` file or prefab, or a JSON object with the file and options: {"file": <path>,
+ * "rate": <Hz>, "loop": <bool>, "camera": {"target": [x, y, z], "yaw": <deg>, "pitch": <deg>,
+ * "distance": <m>}, "overrides": [[<JSON path>, <value>], ...]}. A camera's missing fields keep the
+ * default orbit. Paths are in the module's file system. */
+std::unique_ptr<ViewerScene> CreateViewerScene(std::string_view scene, std::string& outError);
+
+std::unique_ptr<ViewerScene> CreateTunerView(
+    TunerViewOptions const& options,
+    std::string& outError);
+
+} // namespace superdex::web

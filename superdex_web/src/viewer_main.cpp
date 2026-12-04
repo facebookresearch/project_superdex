@@ -1,0 +1,91 @@
+/*
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// The scenes "load" commands make (see viewer.h). The host writes the assets under /assets first
+// (see embed/superdex-embed.js).
+
+#include "views.h"
+
+#include <mochi_core/mochi_init.h>
+
+#include <picojson/picojson.h>
+
+#include <string>
+
+namespace superdex::web {
+
+namespace {
+
+std::unique_ptr<ViewerScene> CreateTunerViewFromJson(std::string_view json, std::string& outError) {
+  picojson::value root;
+  std::string error;
+  picojson::parse(root, json.begin(), json.end(), &error);
+  if (!error.empty() || !root.is<picojson::object>()) {
+    outError = "the scene is not a JSON object: " + error;
+    return nullptr;
+  }
+  picojson::object const& fields = root.get<picojson::object>();
+  auto const field = [&](char const* name) -> picojson::value const* {
+    auto const it = fields.find(name);
+    return it == fields.end() ? nullptr : &it->second;
+  };
+  TunerViewOptions options;
+  if (auto const* file = field("file"); file != nullptr && file->is<std::string>()) {
+    options.path = file->get<std::string>();
+  }
+  if (auto const* rate = field("rate");
+      rate != nullptr && rate->is<double>() && rate->get<double>() > 0.0) {
+    options.scene.timeStep = 1.0 / rate->get<double>();
+  }
+  if (auto const* loop = field("loop"); loop != nullptr && loop->is<bool>()) {
+    options.loop = loop->get<bool>();
+  }
+  if (auto const* overrides = field("overrides");
+      overrides != nullptr && overrides->is<picojson::array>()) {
+    for (picojson::value const& entry : overrides->get<picojson::array>()) {
+      if (entry.is<picojson::array>() && entry.get<picojson::array>().size() == 2) {
+        picojson::value const& value = entry.get<picojson::array>()[1];
+        options.scene.prefabOverrides.emplace_back(
+            entry.get<picojson::array>()[0].to_str(),
+            value.is<std::string>() ? value.get<std::string>() : value.serialize());
+      }
+    }
+  }
+  if (auto const* camera = field("camera"); camera != nullptr && camera->is<picojson::object>()) {
+    OrbitCamera orbit;
+    ApplyCameraArgs(camera->get<picojson::object>(), orbit);
+    options.camera = orbit;
+  }
+  return CreateTunerView(options, outError);
+}
+
+} // namespace
+
+std::unique_ptr<ViewerScene> CreateViewerScene(std::string_view scene, std::string& outError) {
+  if (scene.starts_with("{")) {
+    return CreateTunerViewFromJson(scene, outError);
+  }
+  TunerViewOptions options;
+  options.path = std::string(scene);
+  return CreateTunerView(options, outError);
+}
+
+} // namespace superdex::web
+
+int main() {
+  mochi::Initialize();
+  return superdex::web::RunViewer() ? 0 : 1;
+}

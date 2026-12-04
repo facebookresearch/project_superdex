@@ -1,0 +1,63 @@
+# SuperDex in the browser
+
+SuperDex scenes running live in web pages: Mochi steps the physics in single-threaded WebAssembly,
+and `mochi_renderer` draws it with Filament on WebGL2, lit like SuperDex Studio's viewport. Nothing is
+precomputed or streamed.
+
+| Scene | What it shows | Interaction |
+|---|---|---|
+| a `.superdex_tuner` file or prefab | the prefab, set up as SuperDex Studio and `superdex_asset_tuner` set it up, with the tuner file's loads | drag a body, a moving link, or a soft or rod actor to pull it; the page can drive the loads |
+
+Any `.superdex_tuner` file or prefab under `assets` plays: rigid bodies and articulated links are
+drawn with their render models. Soft and rod actors are drawn deformed as simulated, from Mochi's
+node queries: a soft actor's visual mesh when Mochi deforms it (drawn with its textured render
+model when that is the visual mesh, as Studio processing makes it), else its contact skin, else
+its tetrahedral boundary; a rod's visual mesh, else its contact skin, else a tube along its
+centerline. Rigid bodies, links not welded to the world, and soft and rod actors can be dragged.
+A scene can draw what its bodies collide with instead of their render models, or both, the render
+models see-through (the `show` command).
+
+## Layout
+
+- `src/`: the runtime, with no specific content.
+  - `tuner_scene.*`: tuner files and prefabs as scenes, without rendering; `scene_bench.cpp` steps
+    one and reports its speed, natively or in WebAssembly under node.
+  - `viewer.*`: the runtime. It creates the WebGL2 context on its module's canvas, steps a
+    `ViewerScene` in animation frames, orbits the camera, forwards pointer drags to the scene, and
+    takes JSON commands from its host (see `viewer.h`). It runs in a worker on an `OffscreenCanvas`,
+    or on a page's thread.
+  - `tuner_view.cpp`: a tuner file's or prefab's rendering, interaction and commands;
+    `viewer_main.cpp` makes the scene a `load` command names: a file, or a JSON object with a file
+    and options (physics rate, looping, camera).
+- `test/`: tests, which run natively and, in SuperDex's web mode, in WebAssembly under node.
+
+## Stepping
+
+A scene steps with a fixed time step of at most 1/60 s, whatever the frame rate: a slow frame never
+makes a longer step. Each frame steps through the wall time since the last one, up to 0.1 s. When
+stepping takes more than 25 ms of a frame, the rest is dropped and the scene runs in slow motion
+rather than stalling; the status shows the physics rate and how fast the scene runs against real
+time. A page can also pause a scene and step it itself.
+
+Dragging a body uses Mochi constraints, like SuperDex Studio's Physics Drag. The solver integrates
+them implicitly, so the drag is stable at any time step: a spring pulls the body's center of mass
+toward a hand that chases the pointer at up to 2 m/s, and a second one holds the orientation the
+body had when grabbed. A link is pulled by the grabbed point with the mass of its whole
+articulation, so a door swings on its hinge; a rod by its nearest node; and a soft actor by the
+nodes around the grabbed one, so as not to pinch its mesh.
+
+## Building
+
+The viewer builds with Buck2 and Emscripten 4 in Meta's monorepo; there is no CMake build for the
+web yet. It needs:
+
+- Mochi's open-source configuration (no internal sources).
+- One thread: Mochi runs with no worker threads, since a page that is not cross-origin isolated
+  has no `SharedArrayBuffer`, and every scene shares one Mochi context.
+- WebAssembly SIMD128: Mochi runs 2 to 3.5 times slower than native single-threaded code, depending on
+  the scene and the CPU.
+- Filament's OpenGL backend on WebGL2, with materials compiled for OpenGL ES 3.0.
+
+Links are fast by default (`-O1`, about a minute) for quick iteration. Pages that others use take a
+full link, `-c superdex_web.wasm_link=full` (`-O3`, which also runs Binaryen's optimizer): a 12%
+smaller download, with about the same physics speed in Chrome, for a link of 13 to 19 minutes.
