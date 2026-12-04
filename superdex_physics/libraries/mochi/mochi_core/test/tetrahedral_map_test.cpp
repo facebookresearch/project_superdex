@@ -39,11 +39,10 @@ static std::pair<DynamicArray<Real3>, DynamicArray<int>> CreateTestData() {
   static constexpr int kNumPoints = kNumPointsSide * kNumPointsSide * kNumPointsSide;
   DynamicArray<Real3> points(kNumPoints);
 
-  // The sample points will be on a unit grid spanning from -1.1 to 1.627 in each dimension. These
-  // will be used to test a mesh with nodes that span from 0 to 1 in each dimension. The sample
-  // points are offset by 0.1 to avoid interior diagonals where minor differences in float precision
-  // may result in major differences in the normal of the "closest face".
-  Real3 minPoint = {-1.1_r, -1.1_r, -1.1_r};
+  // The sample points are on a grid that encloses the mesh, whose nodes span from 0 to 1 in each
+  // dimension. Each axis has its own offset, chosen so that no point is equidistant from two faces,
+  // where float rounding decides the closest face, and so the normal.
+  Real3 minPoint = {-1.1_r, -1.08_r, -1.06_r};
   real delta = 3.0_r / kNumPointsSideR;
   for (int i = 0, p = 0; i < kNumPointsSide; i++) {
     for (int j = 0; j < kNumPointsSide; j++) {
