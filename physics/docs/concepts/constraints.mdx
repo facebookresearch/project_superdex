@@ -292,6 +292,14 @@ $$
 This is used for boundary conditions such as pinning a shell corner or fixing the base of a
 deformable object.
 
+On a nested soft actor of a [soft-skinned actor](./actors/soft_skinned_actors.mdx), it is only
+supported if the nested soft actor is attached to a link with
+[`softAttachLinks`](pathname:///generated/api/latest/cpp/structsuperdex_1_1SoftSkinnedActorParams.html).
+The skinned node, $\mathbf{T}_q(\mathbf{X} + \mathbf{u})$, depends on the link, so the constraint,
+$g = \mathbf{T}_q(\mathbf{X} + \mathbf{u}) - \hat{\mathbf{p}}$, moves the link too. Its reported
+actor, DoFs and force are still only those of the nested soft actor. The other deformable couplings
+do not support nested soft actors.
+
 #### DeformableNodeToDeformableNode
 
 A spring connecting nodes on two deformable actors:
