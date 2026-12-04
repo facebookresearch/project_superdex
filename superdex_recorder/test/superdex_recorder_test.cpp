@@ -176,13 +176,13 @@ TEST(ChunkWriterTest, KeepsTheEmptiedBuffersOfWrittenChunksThatAreNotOversized) 
   }
 
   ASSERT_TRUE(error.IsOK()) << error.ToString();
-  detail::SeriesChunk const small = pool->Take("data/small");
-  ASSERT_NE(small.rows, nullptr);
-  EXPECT_TRUE(small.frames.empty());
-  EXPECT_GE(small.frames.capacity(), 1U);
-  EXPECT_TRUE(small.simulationTimesSec.empty());
-  EXPECT_TRUE(static_cast<TestRows const&>(*small.rows).values.empty());
-  EXPECT_EQ(small.numBytes, 0U);
+  detail::SeriesChunk const kept = pool->Take("data/small");
+  ASSERT_NE(kept.rows, nullptr);
+  EXPECT_TRUE(kept.frames.empty());
+  EXPECT_GE(kept.frames.capacity(), 1U);
+  EXPECT_TRUE(kept.simulationTimesSec.empty());
+  EXPECT_TRUE(static_cast<TestRows const&>(*kept.rows).values.empty());
+  EXPECT_EQ(kept.numBytes, 0U);
   EXPECT_EQ(pool->Take("data/large").rows, nullptr);
 }
 
