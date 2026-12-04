@@ -452,33 +452,46 @@ static void KrylovSolveZ(
   }
 }
 
-static void SetForceContainer(
-    ColumnVectorView<real const> data,
+// System to set the solve adjoint z of an actor, and to add the gradient wrt the external forces of
+// the step, -z, to the gradient wrt the forces as they were written. The latter carries to the step
+// before if the forces were inherited from it.
+static void SetSolveAdjoint(
+    ColumnVectorView<real const> zSolve,
+    uint64_t stepCounter,
     ecs::Excluded<TagArticulatedLinkActor>,
     CActorDofInfo const& size,
     CDofOffset const& offset,
-    CDiffForceGrad& outContainer) {
-  outContainer = data.MiddleRows(offset.dofsOffset, size.dofsSize);
+    CExternalForcesSetStep const& setStep,
+    CDiffSolveAdjoint& outSolveAdjoint,
+    CDiffExternalForceGrad& outExternalForceGrad) {
+  MOCHI_ASSERT_VERBOSE(setStep.value < stepCounter, "Inconsistent step counter");
+  outSolveAdjoint = zSolve.MiddleRows(offset.dofsOffset, size.dofsSize);
+  outExternalForceGrad.current = outExternalForceGrad.propagated - AsConstView(outSolveAdjoint);
+  if (setStep.value < stepCounter - 1) {
+    outExternalForceGrad.propagated = outExternalForceGrad.current;
+  } else {
+    outExternalForceGrad.propagated.SetZero();
+  }
 }
 
-// System to set the gradient wrt external forces on the rigid DoFs of an articulated link from that
-// of its articulated actor. A link wrench enters the articulated actor through the transpose of the
-// link's rows of the articulated Jacobian, so the gradient maps through those rows, which cover
-// only the link's ancestor DoFs.
-static void SetLinkForceContainer(
-    ecs::PartialRegistry<CArticulatedJacobian const, CDiffForceGrad const> reg,
+// System to set the solve adjoint in the rigid DoFs of an articulated link from that of its
+// articulated actor. A link wrench enters the articulated actor through the transpose of the link's
+// rows of the articulated Jacobian, so the adjoint maps through those rows, which cover only the
+// link's ancestor DoFs.
+static void SetLinkSolveAdjoint(
+    ecs::PartialRegistry<CArticulatedJacobian const, CDiffSolveAdjoint const> reg,
     ecs::RequiredTag<TagArticulatedLinkActor>,
     CArticulatedEntity const& articulated,
-    CDiffForceGrad& outContainer) {
+    CDiffSolveAdjoint& outSolveAdjoint) {
   auto const link =
       reg.get<CArticulatedJacobian const>(articulated.entity).value.Link(articulated.linkIndex);
-  auto const& articulatedGrad = reg.get<CDiffForceGrad const>(articulated.entity);
+  auto const& articulatedAdjoint = reg.get<CDiffSolveAdjoint const>(articulated.entity);
   for (int r = 0; r < RigidSize::kDAll; ++r) {
-    real grad = 0_r;
+    real adjoint = 0_r;
     for (int c = 0; c < isize(link.dofs); ++c) {
-      grad += link.block(r, c) * articulatedGrad[link.dofs[c]];
+      adjoint += link.block(r, c) * articulatedAdjoint[link.dofs[c]];
     }
-    outContainer[r] = grad;
+    outSolveAdjoint[r] = adjoint;
   }
 }
 
@@ -604,11 +617,9 @@ static void BackPropagationSolveIslandAsync(
   KrylovSolveZ(reg, island, problemForward, rhs, zSolve);
 
   // 3. Update actor gradient containers.
-  auto forceGrad = vec0.TopRows(dofsSize); // use vec0 as grad; rhs is no longer needed
-  forceGrad = -1_r * zSolve;
-  ecs::InvokeForEach(&SetForceContainer, reg, descendants.actors, AsConstView(forceGrad));
-  auto oldStateGrad =
-      vec0.TopRows(dofsSize); // use vec0 as oldStateGrad; forceGrad is no longer needed
+  auto const stepCounter = reg.ctx<CSceneStepCounter const>().value;
+  ecs::InvokeForEach(&SetSolveAdjoint, reg, descendants.actors, AsConstView(zSolve), stepCounter);
+  auto oldStateGrad = vec0.TopRows(dofsSize); // use vec0 as oldStateGrad; rhs is no longer needed
   GetHessianVectorProduct(reg, island, GradTarget::Previous, problemForward, zSolve, oldStateGrad);
   ForEachStateContainer(reg, descendants, [&](int offset, CDiffContainerState& outContainer) {
     outContainer = oldStateGrad.MiddleRows(offset, outContainer.Rows());
@@ -632,7 +643,6 @@ static void BackPropagationSolveIslandAsync(
         reg, island, GradTarget::CurrentInput, problemForward, zSolve, currentGrad);
     GetHessianVectorProduct(
         reg, island, GradTarget::PreviousInput, problemForward, zSolve, previousGrad);
-    auto const stepCounter = reg.ctx<CSceneStepCounter const>().value;
     ecs::InvokeForEach(
         UpdateTargetPoseGrad,
         reg,
@@ -660,7 +670,7 @@ static void BackPropagationSolveIslandAsync(
       solver::UpdateDerivedStateBeforeAssembly(reg, island, GradTarget::Current, descendants);
     }
     ecs::InvokeForEach<ecs::policy::AllowReadWriteSameComponent>(
-        &SetLinkForceContainer, reg, descendants.articulatedLinkActors);
+        &SetLinkSolveAdjoint, reg, descendants.articulatedLinkActors);
   }
 }
 
@@ -692,11 +702,13 @@ void mochi::EmplaceDifferentiabilityComponents(
   // Emplace components to store temporary gradient data during the back-propagation step.
   reg.emplace<CDiffContainerState>(e, dofInfo.dofsSize);
   reg.emplace<CDiffContainerDerivedState>(e, numDerivedStateDofs);
-  reg.emplace<CDiffForceGrad>(e, dofInfo.dofsSize);
+  reg.emplace<CDiffSolveAdjoint>(e, dofInfo.dofsSize);
+  reg.emplace<CExternalForcesSetStep>(e);
 
   // Emplace components to store adjoints per-entity across BackPropagate calls.
   reg.emplace<CDiffStateGrad>(e, dofInfo.dofsSize);
   reg.emplace<CDiffDerivedVelGrad>(e, numDerivedStateDofs);
+  reg.emplace<CDiffExternalForceGrad>(e, dofInfo.dofsSize);
 }
 
 // Emplaces the anchor-offset adjoints of an actor with friction anchors, and the index of its
@@ -738,9 +750,11 @@ void mochi::EmplaceConstraintDifferentiabilityComponents(entt::registry& reg, en
 void mochi::ResetBackPropagationContainers(
     CDiffStateGrad& outGradState,
     CDiffDerivedVelGrad& outDerivedVelGrad,
+    CDiffExternalForceGrad& outExternalForceGrad,
     CDiffTargetPoseGrad* outTargetPoseGrad) {
   outGradState.value.SetZero();
   outDerivedVelGrad.value.SetZero();
+  outExternalForceGrad.propagated.SetZero();
   if (outTargetPoseGrad) {
     outTargetPoseGrad->propagated.SetZero();
   }
@@ -801,7 +815,9 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CDiffInputOffset>(reg);
   ecs::RegisterComponent<CDiffContainerState>(reg);
   ecs::RegisterComponent<CDiffContainerDerivedState>(reg);
-  ecs::RegisterComponent<CDiffForceGrad>(reg);
+  ecs::RegisterComponent<CDiffSolveAdjoint>(reg);
+  ecs::RegisterComponent<CExternalForcesSetStep>(reg);
+  ecs::RegisterComponent<CDiffExternalForceGrad>(reg);
   ecs::RegisterComponent<CDiffTargetPoseGrad>(reg);
   ecs::RegisterComponent<CDiffStateGrad>(reg);
   ecs::RegisterComponent<CDiffDerivedVelGrad>(reg);

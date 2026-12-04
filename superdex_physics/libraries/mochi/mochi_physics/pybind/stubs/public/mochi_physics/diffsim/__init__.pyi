@@ -581,10 +581,15 @@ def set_external_forces_on_dofs_backward(
 ) -> None:
     """Backward pass for :meth:`~superdex.physics.Actor.set_external_forces_on_dofs`.
 
-    Reads the accumulated force gradient at the specified DOF indices. Only
-    articulated and standalone rigid actors are supported (not rigid links). Must be
-    called after :func:`~superdex.physics.diffsim.back_propagate` and before the
-    next :func:`~superdex.physics.diffsim.prepare_back_propagate`.
+    Reads the gradient wrt the forces at the specified DOF indices, as last written
+    before the step just back-propagated. Forces persist across steps, so the
+    gradient includes the later steps that inherited them, up to the next
+    :meth:`~superdex.physics.Actor.set_external_forces_on_dofs` or
+    :meth:`~superdex.physics.Actor.clear_external_forces`. Read it once per write,
+    after the back-propagation of the first step after the write. Only articulated
+    and standalone rigid actors are supported (not rigid links). Must be called
+    after :func:`~superdex.physics.diffsim.back_propagate` and before the next
+    :func:`~superdex.physics.diffsim.prepare_back_propagate`.
 
     Args:
         actor (Actor): The articulated or standalone rigid actor.

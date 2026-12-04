@@ -416,6 +416,8 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
       TestParams const& params,
       TargetSequence sequence = TargetSequence::PoseFirst);
 
+  void RunExternalForcesTest(bool inheritForces);
+
  private:
   void BuildDefaultControl() {
     _defaultControl.Resize(_totalInput, kNumSteps);
@@ -1547,10 +1549,7 @@ TEST_IF_F(
   RunOutputFunctionTest(outputSize, outputFn, outputBackwardFn, TestParams{.tol = 2e-2_r});
 }
 
-TEST_IF_F(
-    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
-    DifferentiableFunctionsTest,
-    SetExternalForcesOnDofsBackward) {
+void DifferentiableFunctionsTest::RunExternalForcesTest(bool inheritForces) {
   ArticulatedActorParams freeParams;
   freeParams.joints = {{.type = ArticulatedJointType::Free}};
   freeParams.links = {
@@ -1575,6 +1574,11 @@ TEST_IF_F(
       }
     });
 
+    // With inherited forces, they are written only at the first and last step, so the middle step
+    // inherits those of the first. Its column of the control is unused.
+    auto isWriteStep = [&](int step) {
+      return !inheritForces || step == 0 || step == kNumSteps - 1;
+    };
     Matrix<real, krylov::kDynamic, kNumSteps> forceControl(totalForceInput, kNumSteps);
     for (int j = 0; j < totalForceInput; ++j) {
       for (int k = 0; k < kNumSteps; ++k) {
@@ -1609,6 +1613,9 @@ TEST_IF_F(
     });
 
     auto inputFn = [&](int step) {
+      if (!isWriteStep(step)) {
+        return;
+      }
       int offset = 0;
       _scene->ForEachActor([&](Actor* actor) {
         if (!actor->IsStatic() && !actor->IsNestedLinkActor() && actor->GetType() == forceType) {
@@ -1624,6 +1631,9 @@ TEST_IF_F(
     };
 
     auto inputBackwardFn = [&](int step, ColumnVectorView<real> outGrad) {
+      if (!isWriteStep(step)) {
+        return;
+      }
       int offset = step * totalForceInput;
       _scene->ForEachActor([&](Actor const* actor) {
         if (!actor->IsStatic() && !actor->IsNestedLinkActor() && actor->GetType() == forceType) {
@@ -1642,6 +1652,21 @@ TEST_IF_F(
 
     RunInputFunctionTest(forceControl, inputFn, inputBackwardFn);
   }
+}
+
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    SetExternalForcesOnDofsBackward) {
+  RunExternalForcesTest(/*inheritForces*/ false);
+}
+
+// Test with inherited forces: the gradient of a write includes that of the steps that inherit it.
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    SetExternalForcesOnDofsBackwardInheritedForces) {
+  RunExternalForcesTest(/*inheritForces*/ true);
 }
 
 #undef MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS

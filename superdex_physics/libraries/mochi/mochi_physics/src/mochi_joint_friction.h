@@ -119,7 +119,7 @@ void ClearJointFrictionAnchors(CArticulatedJointFrictionAnchors& outAnchors);
  * without them. CDiffJointFrictionAnchorGrad carries the adjoint of a_{k-1} from the
  * back-propagation of step k + 1. Back-propagating step k adds:
  * - Through the solve, after it (AccumulateJointFrictionAnchorSolveAdjoints): (dr_k/da_{k-1})^T z,
- *   the dependence of the solve on a_{k-1}, with z = -CDiffForceGrad.
+ *   the dependence of the solve on a_{k-1}, with z = CDiffSolveAdjoint.
  * - After restoring the old state (HandOffJointFrictionAnchorAdjoints): the adjoint of a_{k-1} back
  *   through the advance R, to the old pose q_{k-1} (CDiffContactGrad<Previous>) and to a_{k-2},
  *   which CDiffJointFrictionAnchorGrad carries to the back-propagation of step k - 1.
@@ -132,7 +132,7 @@ void AccumulateJointFrictionAnchorSolveAdjoints(
     CTimeIntegratorState const& intState,
     CArticulatedReducedPose<TimeStep::Current> const& currPose,
     CArticulatedJointFrictionAnchors const& anchors,
-    CDiffForceGrad const& forceGrad,
+    CDiffSolveAdjoint const& solveAdjoint,
     CDiffJointFrictionAnchorGrad& outAnchorGrad);
 
 void HandOffJointFrictionAnchorAdjoints(

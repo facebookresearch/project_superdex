@@ -336,9 +336,12 @@ fn diffsim::SetArticulatedJointVelocitiesBackward(Actor const* actor, Span<real>
 
 // @brief Backward pass for @ref Actor::SetExternalForcesOnDofs.
 //
-// @details Reads the accumulated force gradient at the specified DOF indices. Only articulated and
-// standalone rigid actors are supported (not rigid links). Must be called after @ref BackPropagate
-// and before the next @ref PrepareBackPropagate.
+// @details Reads the gradient wrt the forces at the specified DOF indices, as last written before
+// the step just back-propagated. Forces persist across steps, so the gradient includes the later
+// steps that inherited them, up to the next @ref Actor::SetExternalForcesOnDofs or
+// @ref Actor::ClearExternalForces. Read it once per write, after the back-propagation of the first
+// step after the write. Only articulated and standalone rigid actors are supported (not rigid
+// links). Must be called after @ref BackPropagate and before the next @ref PrepareBackPropagate.
 //
 // @param[in] actor The articulated or standalone rigid actor.
 // @param[in] dofIndices DOF indices matching the forward call. Must be unique and match the size of

@@ -33,20 +33,21 @@ void articulated::compound::AccumulateJointFrictionAnchorSolveAdjoints(
     CTimeIntegratorState const& intState,
     CArticulatedReducedPose<TimeStep::Current> const& currPose,
     CArticulatedJointFrictionAnchors const& anchors,
-    CDiffForceGrad const& forceGrad,
+    CDiffSolveAdjoint const& solveAdjoint,
     CDiffJointFrictionAnchorGrad& outAnchorGrad) {
   // Actors without joint dry friction have no anchors.
   if (anchors.value.Rows() == 0) {
     return;
   }
   if (outAnchorGrad.grads.Rows() == 0) {
-    outAnchorGrad.grads.Resize(forceGrad.Rows());
+    outAnchorGrad.grads.Resize(solveAdjoint.Rows());
     outAnchorGrad.grads.SetZero();
   }
-  MOCHI_ASSERT_VERBOSE(outAnchorGrad.grads.Rows() == forceGrad.Rows(), "Invalid anchor adjoints.");
+  MOCHI_ASSERT_VERBOSE(
+      outAnchorGrad.grads.Rows() == solveAdjoint.Rows(), "Invalid anchor adjoints.");
   auto const* joints = bodyShape.shape->GetJointsData();
   real const dtFromAnchor = intState.dtFromStepStart;
-  // aBar += (dr/da)^T z, with z = -forceGrad and r the gradient of the friction energy.
+  // aBar += (dr/da)^T z, with z the solve adjoint and r the gradient of the friction energy.
   for (int i = 0; i < isize(joints->jointTypes); ++i) {
     auto const& fp = frictionParams[i];
     if (!HasDryFriction(fp)) {
@@ -68,17 +69,17 @@ void articulated::compound::AccumulateJointFrictionAnchorSolveAdjoints(
           nullptr,
           nullptr,
           &hessian);
-      outAnchorGrad.grads[dofInfo.offset] += hessian * forceGrad[dofInfo.offset];
+      outAnchorGrad.grads[dofInfo.offset] -= hessian * solveAdjoint[dofInfo.offset];
     } else if (type == ArticulatedJointType::Spherical) {
       int const offset = poseInfo[i].GetRotOffset();
       int const dofOffset = dofInfo.GetRotOffset();
       Vec4r anchorAdjoint = Load<RigidSize::kDRot, Vec4r>(&outAnchorGrad.grads[dofOffset]);
-      anchorAdjoint -= RotationFrictionDGradientDAnchorTransposeProduct(
+      anchorAdjoint += RotationFrictionDGradientDAnchorTransposeProduct(
           fp,
           dtFromAnchor,
           Quaternion(Load<RigidSize::kRot, Vec4r>(&currPose.value[offset])),
           Quaternion(Load<RigidSize::kRot, Vec4r>(&anchors.value[offset])),
-          Load<RigidSize::kDRot, Vec4r>(&forceGrad[dofOffset]));
+          Load<RigidSize::kDRot, Vec4r>(&solveAdjoint[dofOffset]));
       Store<RigidSize::kDRot>(&outAnchorGrad.grads[dofOffset], anchorAdjoint);
     }
   }

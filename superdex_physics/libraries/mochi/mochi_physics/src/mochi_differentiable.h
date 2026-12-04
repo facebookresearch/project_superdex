@@ -166,13 +166,42 @@ struct CDiffTargetPoseGrad : NoCopy {
   // `current` and `previous` are not captured.
   MOCHI_STRUCT_END();
 };
-// Component to store the gradient wrt external forces computed during the back-propagation step. On
-// articulated links, it is set only in islands whose step read friction anchors, whose adjoints
-// read it.
-struct CDiffForceGrad : public ColumnVector<real> {
-  CDiffForceGrad() = default;
-  explicit CDiffForceGrad(int size) : ColumnVector<real>(ColumnVector<real>::Zero(size)) {}
+// Component to store the adjoint z of the back-propagation solve in the DoFs of an actor, read by
+// the friction anchor adjoints. On articulated links, it is the adjoint in their rigid DoFs, set
+// only in islands whose step read friction anchors.
+struct CDiffSolveAdjoint : public ColumnVector<real> {
+  CDiffSolveAdjoint() = default;
+  explicit CDiffSolveAdjoint(int size) : ColumnVector<real>(ColumnVector<real>::Zero(size)) {}
   using ColumnVector<real>::operator=;
+};
+// Component to store the scene step counter at the last write of the external forces of an actor.
+// Forces persist across steps, so a step inherits the forces of the step before unless they were
+// written in between.
+struct CExternalForcesSetStep {
+  uint64_t value = 0;
+
+  MOCHI_STRUCT_BEGIN(mochi::CExternalForcesSetStep);
+  MOCHI_ATTRIBUTE(CaptureState);
+  MOCHI_FIELD(value);
+  MOCHI_STRUCT_END();
+};
+// Component to store the gradient wrt the external forces of an actor as they were written, read by
+// SetExternalForcesOnDofsBackward. Forces persist across steps, so it includes the gradient of the
+// later steps that inherited them.
+struct CDiffExternalForceGrad : NoCopy {
+  ColumnVector<real> current; // Gradient wrt the forces of the step and of later inheriting steps
+  ColumnVector<real> propagated; // Gradient from later steps that inherited the forces
+
+  CDiffExternalForceGrad() = default;
+  explicit CDiffExternalForceGrad(int size)
+      : current(ColumnVector<real>::Zero(size)), propagated(ColumnVector<real>::Zero(size)) {}
+
+  MOCHI_STRUCT_BEGIN(mochi::CDiffExternalForceGrad);
+  MOCHI_ATTRIBUTE(CaptureState);
+  MOCHI_ATTRIBUTE(HasAdjoint);
+  MOCHI_FIELD(propagated);
+  // `current` is not captured.
+  MOCHI_STRUCT_END();
 };
 // Anchor-offset adjoints parallel to the corresponding Active/Pending anchor set. Pending carries
 // incoming and handed-off state adjoints; Active accumulates the step-used-anchor adjoints.
@@ -261,6 +290,7 @@ void EmplaceConstraintDifferentiabilityComponents(entt::registry& reg, entt::ent
 void ResetBackPropagationContainers(
     CDiffStateGrad& outGradState,
     CDiffDerivedVelGrad& outDerivedVelGrad,
+    CDiffExternalForceGrad& outExternalForceGrad,
     CDiffTargetPoseGrad* outTargetPoseGrad);
 
 // System to reset the friction anchor adjoints between runs. Separate from
@@ -301,7 +331,7 @@ void ReverseFrictionAnchorDropAdjoints(
 void AccumulateFrictionAnchorAdjoints(entt::registry& reg);
 
 // Adds the dependence of the solve on the anchor offsets that the step read, using the solve's
-// adjoint (-CDiffForceGrad), and stores their adjoint for the step before it. Call after
+// adjoint (CDiffSolveAdjoint), and stores their adjoint for the step before it. Call after
 // BackPropagationSolve, before restoring the old state.
 void PropagateFrictionAnchorAdjoints(entt::registry& reg);
 

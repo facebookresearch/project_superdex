@@ -462,13 +462,13 @@ void AccumulateAllSyncAnchorAdvanceAdjoints(entt::registry& reg, Span<entt::enti
 // System: back-propagates the solve to the anchor offsets that the step read,
 // zBar_n += (dr/dz_n)^T lambda = -w (df/dz)^T J lambda, for contacts that read an input anchor. New
 // contacts and contacts cleared by a placement read a zero offset and have no input-anchor adjoint.
-// The solve adjoint is lambda = -CDiffForceGrad, in the rigid DoFs of rigid actors and articulated
-// links alike; forceGradReg reads it for sync colliders. It writes only the actor's own anchor
+// The solve adjoint lambda is CDiffSolveAdjoint, in the rigid DoFs of rigid actors and articulated
+// links alike. solveAdjointReg reads it for sync colliders. It writes only the actor's own anchor
 // adjoints, for async and sync contact.
 template <bool kIsSync>
 void AccumulateSolveAnchorAdjoints(
     ContactAssemblyReg reg,
-    [[maybe_unused]] ecs::PartialRegistry<CDiffForceGrad const> forceGradReg,
+    [[maybe_unused]] ecs::PartialRegistry<CDiffSolveAdjoint const> solveAdjointReg,
     entt::entity e,
     ecs::CtxGlobal<CSimulationParams const> simParams,
     CActiveCollisions<kIsSync, TimeStep::Current> const& activeCollisions,
@@ -476,7 +476,7 @@ void AccumulateSolveAnchorAdjoints(
     CFrictionAnchorIndex<AnchorSet::Active> const& index,
     CContactSamples<TimeStep::Current> const& samples,
     CTimeIntegratorState const& intState,
-    CDiffForceGrad const& forceGrad,
+    CDiffSolveAdjoint const& solveAdjoint,
     CDiffFrictionAnchorGrad<AnchorSet::Active>& outActiveGrad) {
   auto const& anchors = activeAnchors.anchors;
   if (activeCollisions.empty() || anchors.empty()) {
@@ -519,20 +519,21 @@ void AccumulateSolveAnchorAdjoints(
         /*assemDForceAnchor*/ true,
         response);
 
-    // J (-lambda), the contact displacement induced by the solve adjoint, in the collider frame:
+    // J lambda, the contact displacement induced by the solve adjoint, in the collider frame:
     // the rigid displacement of the colliding actor minus that of the collider (static for async
     // contact), dp = t + r x (p - pivot), with the translation shifted from the colliding COM to
     // the pivot.
     RigidContactFrame const frame =
         GetRigidContactFrame<TimeStep::Current, kIsSync>(reg, e, collider);
     int constexpr kRot = RigidSize::kDTrans;
-    Vec4r rotation = Load<RigidSize::kDRot, Vec4r>(forceGrad.data() + kRot);
-    Vec4r translation = Load<RigidSize::kDTrans, Vec4r>(forceGrad.data()) -
+    Vec4r rotation = Load<RigidSize::kDRot, Vec4r>(solveAdjoint.data() + kRot);
+    Vec4r translation = Load<RigidSize::kDTrans, Vec4r>(solveAdjoint.data()) -
         Cross3(rotation, frame.collidingFromPivot);
     if constexpr (kIsSync) {
-      real const* const forceGradCollider = forceGradReg.get<CDiffForceGrad const>(collider).data();
-      translation -= Load<RigidSize::kDTrans, Vec4r>(forceGradCollider);
-      rotation -= Load<RigidSize::kDRot, Vec4r>(forceGradCollider + kRot);
+      real const* const colliderAdjoint =
+          solveAdjointReg.get<CDiffSolveAdjoint const>(collider).data();
+      translation -= Load<RigidSize::kDTrans, Vec4r>(colliderAdjoint);
+      rotation -= Load<RigidSize::kDRot, Vec4r>(colliderAdjoint + kRot);
     }
     translation = DotVecMat3x3(translation, frame.rot);
     rotation = DotVecMat3x3(rotation, frame.rot);
@@ -545,7 +546,7 @@ void AccumulateSolveAnchorAdjoints(
         continue;
       }
       Vec4r const dp = translation + Cross3(rotation, ToSimd(result.posColliding[i]) - frame.pivot);
-      outActiveGrad.grads[anchor] +=
+      outActiveGrad.grads[anchor] -=
           ToReal3(DotVecMat3x3(dp, SimdSymToFull(response.dforceAnchor[i]))) *
           samples.weights[sample];
     }

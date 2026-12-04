@@ -2453,10 +2453,7 @@ class ActorInterfaceImpl : public ActorInterface {
     MOCHI_ERROR_RETURN(error);
 
     if (dofIndices.empty()) {
-      if (!externalForces->Empty()) {
-        externalForces->Clear();
-        WakeUp();
-      }
+      ClearExternalForces();
       return;
     }
 
@@ -2483,6 +2480,7 @@ class ActorInterfaceImpl : public ActorInterface {
     // forces.
     externalForces->dofs.assign(dofIndices.begin(), dofIndices.end());
     externalForces->forces.assign(forceValues.begin(), forceValues.end());
+    RecordExternalForcesWrite();
     WakeUp();
   }
 
@@ -2491,6 +2489,15 @@ class ActorInterfaceImpl : public ActorInterface {
     if (externalForces && !externalForces->Empty()) {
       externalForces->Clear();
       WakeUp();
+    }
+    RecordExternalForcesWrite();
+  }
+
+  // Records a write of the external forces for back-propagation. No-op for non-differentiable
+  // actors.
+  void RecordExternalForcesWrite() {
+    if (auto* setStep = reg.try_get<CExternalForcesSetStep>(e)) {
+      setStep->value = reg.ctx<CSceneStepCounter const>().value;
     }
   }
 
@@ -3375,7 +3382,7 @@ void diffsim::SetExternalForcesOnDofsBackward(
   MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const, BackPropagationPhase::Propagated);
   MOCHI_ERROR_RETURN_IF_STATIC();
   auto const actorType = actor->GetType();
-  // Links have CDiffForceGrad, but it is set only in islands whose step read friction anchors.
+  // Links have no CDiffExternalForceGrad.
   MOCHI_ERROR_IF_NOT(
       actorType == ActorType::Articulated ||
           (actorType == ActorType::Rigid && !actor->IsNestedLinkActor()),
@@ -3391,7 +3398,7 @@ void diffsim::SetExternalForcesOnDofsBackward(
   }
 
   int const numDofs = actor->GetNumDofs();
-  auto const& forceGrad = reg.get<CDiffForceGrad const>(e);
+  auto const& forceGrad = reg.get<CDiffExternalForceGrad const>(e).current;
 
   for (int i = 0; i < isize(dofIndices); ++i) {
     MOCHI_ERROR_IF(dofIndices[i] >= numDofs || dofIndices[i] < 0, error, "DOF index out of range.");
