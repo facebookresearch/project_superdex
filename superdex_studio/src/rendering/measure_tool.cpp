@@ -20,6 +20,7 @@
 #include "meshing/processing_modifiers/processing_mesh_utils.h"
 #include "rendering/debug_text.h"
 #include "rendering/scene_stage.h"
+#include "rendering/section_tool.h"
 #include "rendering/viewport.h"
 #include "ui/imgui_widgets.h"
 
@@ -352,6 +353,8 @@ void MeasureTool::SetActive(bool active) {
   }
   _active = active;
   if (_active) {
+    // The Section tool hides the meshes this tool picks.
+    _viewport->GetSectionTool()->SetActive(false);
     // The tool is useless without its readout, so switching it on brings the panel up.
     RevealWindow();
     // Take over left-click: a measure click must not also re-select a link or start a force-drag.

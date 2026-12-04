@@ -19,6 +19,7 @@
 #include "rendering/measure_tool.h"
 #include "rendering/scene_stage.h"
 #include "rendering/screenshot_framing.h"
+#include "rendering/section_tool.h"
 #include "ui/imgui_widgets.h"
 
 #include <mochi_core/mochi_platform.h>
@@ -41,6 +42,7 @@
 #include <imguios/fonts/icons_font_awesome5.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <exception>
 #include <limits>
@@ -126,6 +128,7 @@ static float ToolbarButtonSize() {
       ICON_FA_VIDEO,
       ICON_FA_CUBES,
       ICON_FA_RULER,
+      ICON_FA_CUT,
   };
   float maxIconWidth = 0.0f;
   for (char const* icon : kToolbarIcons) {
@@ -172,6 +175,10 @@ Viewport::Viewport(SuperDexStudio* studio, mochi_renderer::SceneViewSettings con
     }
     // Highlight clones are owned by the SceneStage and destroyed alongside their bases on
     // restage/clear (see SceneStage::Clear), so there is nothing to clean up here.
+    // Null once ~Viewport has destroyed the Section tool, which destroys its own meshes.
+    if (_sectionTool) {
+      _sectionTool->OnSceneObjectDestroyed(object);
+    }
   };
   _renderScene->SetViewport(kDefaultViewportWidth, kDefaultViewportHeight);
   _renderScene->CreateSkybox();
@@ -213,9 +220,18 @@ Viewport::Viewport(SuperDexStudio* studio, mochi_renderer::SceneViewSettings con
        .getState = [this] { return _measureTool->IsActive(); },
        .isEnabled = [this] { return _measureTool->IsAvailable(); },
        .shortcut = ImGuiKey_M | ImGuiMod_Ctrl});
+  _sectionTool = std::make_unique<SectionTool>(_studio, this);
+  RegisterShowCommand(
+      {.name = "Section Tool",
+       .onToggle = [this] { _sectionTool->Toggle(); },
+       .getState = [this] { return _sectionTool->IsActive(); },
+       .isEnabled = [this] { return _sectionTool->IsAvailable(); }});
 }
 
 Viewport::~Viewport() {
+  // Reset explicitly rather than left to member destruction: unique_ptr's destructor need not null
+  // the pointer before deleting, and the tool's destructor calls back into onDestroySceneObject.
+  _sectionTool.reset();
   DestroyHighlightOverlay();
 }
 
@@ -381,6 +397,8 @@ void Viewport::RenderScene(Renderer const* renderer) {
   if (!_renderScene) {
     return;
   }
+  // After the frame's UI, so it sees any visibility the editor changed in it.
+  _sectionTool->Sync();
   DrawDebug();
   // Pass the camera position so the "on top" debug overlays (joint limits, transform axes, etc.)
   // are sorted back-to-front and nearer ones paint over farther ones instead of by submission
@@ -935,7 +953,20 @@ void Viewport::ShowViewportContents(bool showCameraOrientationGizmo) {
   // "true" whenever no object is selected and wedge the viewport.
   bool transformGizmoActive = false;
   bool transformGizmoToolbarClicked = false;
-  if (showTransformGizmoTarget && showTransformGizmoTarget()) {
+  if (_sectionTool->IsActive()) {
+    // The Section tool's plane gizmo takes the transform gizmo's place: ImGuizmo tracks a single
+    // manipulation at a time.
+    std::array<float, 16> viewMat{};
+    std::array<float, 16> projMat{};
+    BeginGizmo(
+        contentOrigin.x,
+        contentOrigin.y,
+        static_cast<float>(logicalWidth),
+        static_cast<float>(logicalHeight),
+        viewMat,
+        projMat);
+    transformGizmoActive = _sectionTool->ShowGizmo(viewMat.data(), projMat.data());
+  } else if (showTransformGizmoTarget && showTransformGizmoTarget()) {
     transformGizmoActive = ShowTransformGizmo(
         contentOrigin.x,
         contentOrigin.y,
@@ -1471,32 +1502,81 @@ bool Viewport::ShowCameraOrientationToolbar() const {
     ImGui::SetTooltip(isPerspective ? "Perspective (Numpad 5)" : "Orthographic (Numpad 5)");
   }
 
-  // Measure tool, enabled only when availalble (i.e. not during simulation)
-  bool const measureAvailable = _measureTool->IsAvailable();
-  bool const measureActive = _measureTool->IsActive();
-  ImGui::SetCursorScreenPos({startX, startY + 3.0f * rowStride});
-  ImGui::BeginDisabled(!measureAvailable);
-  if (measureActive) {
-    ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-  }
-  if (ImGui::Button(ICON_FA_RULER "##MeasureTool", {buttonSize, buttonSize})) {
-    // ToggleFromShortcut which opens the panel automatically
-    _measureTool->ToggleFromShortcut();
-    clicked = true;
-  }
-  if (measureActive) {
-    ImGui::PopStyleColor();
-  }
-  ImGui::EndDisabled();
-  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-    ImGui::SetTooltip(
-        measureAvailable ? "Measure Tool (Ctrl+M)"
-                         : "Measure Tool unavailable while the simulation is running");
-  }
+  // A modal tool's button, highlighted while the tool is on and disabled while it is unavailable.
+  // The toggles open the tool's panel automatically.
+  auto const toolButton = [&](float row,
+                              char const* label,
+                              bool available,
+                              bool active,
+                              char const* tooltip,
+                              char const* unavailableTooltip,
+                              auto const& toggle) {
+    ImGui::SetCursorScreenPos({startX, startY + row * rowStride});
+    ImGui::BeginDisabled(!available);
+    if (active) {
+      ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+    }
+    if (ImGui::Button(label, {buttonSize, buttonSize})) {
+      toggle();
+      clicked = true;
+    }
+    if (active) {
+      ImGui::PopStyleColor();
+    }
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+      ImGui::SetTooltip("%s", available ? tooltip : unavailableTooltip);
+    }
+  };
+  toolButton(
+      3.0f,
+      ICON_FA_RULER "##MeasureTool",
+      _measureTool->IsAvailable(),
+      _measureTool->IsActive(),
+      "Measure Tool (Ctrl+M)",
+      "Measure Tool unavailable while the simulation is running",
+      [this] { _measureTool->ToggleFromShortcut(); });
+  toolButton(
+      4.0f,
+      ICON_FA_CUT "##SectionTool",
+      _sectionTool->IsAvailable(),
+      _sectionTool->IsActive(),
+      "Section Tool",
+      "Section Tool unavailable here",
+      [this] { _sectionTool->Toggle(); });
 
   ImGui::PopFont();
   ImGui::PopStyleVar(); // ImGuiStyleVar_FrameRounding
   return clicked;
+}
+
+void Viewport::BeginGizmo(
+    float x,
+    float y,
+    float width,
+    float height,
+    std::array<float, 16>& viewMat,
+    std::array<float, 16>& projMat) const {
+  // Build the view matrix in editor (Mochi) space: viewEditor = viewRender * editorToRender, where
+  // editorToRender is the 4x4 change-of-basis (3x3 basis * uniform scale, zero translation). The
+  // projection is unchanged. Both Mochi and render space are right-handed, so no handedness flip
+  // is needed.
+  auto const& editorToRender = _studio->GetEditorToRendererSpaceConverter();
+  filament::math::mat4f const editorToRender4 =
+      mochi_renderer::ToFilament<float>(editorToRender.GetTransformMatrix());
+  filament::math::mat4 const viewMatD = _renderScene->GetCameraViewMatrix();
+  filament::math::mat4 const projMatD = _renderScene->GetCameraProjectionMatrix();
+  filament::math::mat4f const viewEditor = filament::math::mat4f(viewMatD) * editorToRender4;
+  for (int i = 0; i < 4; ++i) {
+    for (int j = 0; j < 4; ++j) {
+      viewMat[(i * 4) + j] = viewEditor[i][j];
+      projMat[(i * 4) + j] = static_cast<float>(projMatD[i][j]);
+    }
+  }
+
+  ImGuizmo::SetDrawlist();
+  ImGuizmo::SetRect(x, y, width, height);
+  ImGuizmo::SetOrthographic(_renderScene->GetCameraMode() == CameraMode::Orthographic);
 }
 
 bool Viewport::ShowTransformGizmo(float x, float y, float width, float height) const {
@@ -1512,24 +1592,9 @@ bool Viewport::ShowTransformGizmo(float x, float y, float width, float height) c
       rotationNorm <= mochi::real(1e-6)) {
     return false;
   }
-
-  // Build the view matrix in editor (Mochi) space: viewEditor = viewRender * editorToRender, where
-  // editorToRender is the 4x4 change-of-basis (3x3 basis * uniform scale, zero translation). The
-  // projection is unchanged. Both Mochi and render space are right-handed, so no handedness flip
-  // is needed.
-  auto const& editorToRender = _studio->GetEditorToRendererSpaceConverter();
-  filament::math::mat4f const editorToRender4 =
-      mochi_renderer::ToFilament<float>(editorToRender.GetTransformMatrix());
-  filament::math::mat4 const viewMatD = _renderScene->GetCameraViewMatrix();
-  filament::math::mat4 const projMatD = _renderScene->GetCameraProjectionMatrix();
-  filament::math::mat4f const viewEditor = filament::math::mat4f(viewMatD) * editorToRender4;
-  float viewMat[16], projMat[16];
-  for (int i = 0; i < 4; ++i) {
-    for (int j = 0; j < 4; ++j) {
-      viewMat[i * 4 + j] = viewEditor[i][j];
-      projMat[i * 4 + j] = static_cast<float>(projMatD[i][j]);
-    }
-  }
+  std::array<float, 16> viewMat{};
+  std::array<float, 16> projMat{};
+  BeginGizmo(x, y, width, height, viewMat, projMat);
 
   // Build the model matrix in editor space (T * R * S) from the target transform and scale.
   // Rigid inversion assumes unit rotation. Otherwise delta feedback amplifies quaternion drift.
@@ -1553,12 +1618,6 @@ bool Viewport::ShowTransformGizmo(float x, float y, float width, float height) c
   float objectMat[16];
   std::copy_n(&objectTransform[0][0], 16, objectMat);
 
-  // Configure ImGuizmo for this viewport
-  ImGuizmo::SetDrawlist();
-  ImGuizmo::SetRect(x, y, width, height);
-  bool const isOrthographic = (_renderScene->GetCameraMode() == CameraMode::Orthographic);
-  ImGuizmo::SetOrthographic(isOrthographic);
-
   TransformGizmoSettings const& snapSettings = _studio->GetAppSettings().viewport.transformGizmo;
   bool const snapActive = snapSettings.enabled != ImGui::GetIO().KeyCtrl;
   float snap[3] = {0.0f, 0.0f, 0.0f};
@@ -1579,8 +1638,8 @@ bool Viewport::ShowTransformGizmo(float x, float y, float width, float height) c
   mochi::TransformRT newTransform;
   mochi::Real3 outScale{};
   if (ImGuizmo::Manipulate(
-          viewMat,
-          projMat,
+          viewMat.data(),
+          projMat.data(),
           _gizmoOperation,
           _gizmoMode,
           objectMat,
@@ -1934,6 +1993,7 @@ void Viewport::DrawDebug() {
     }
   }
   _measureTool->DrawDebug(dd, &_debugText);
+  _sectionTool->DrawDebug(dd);
 }
 
 void Viewport::ShowDebugText(ImVec2 contentOrigin, float logicalWidth, float logicalHeight) {

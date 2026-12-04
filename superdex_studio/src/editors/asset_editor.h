@@ -122,6 +122,12 @@ class AssetEditor : public IAssetReferencer {
   static WindowDeclaration MeasureWindowDeclaration();
   void ShowMeasureWindow();
 
+  // The viewport Section tool's panel, wired up the same way as the Measure panel above. An editor
+  // gives the tool meshes to cut via GetViewport()->GetSectionTool()->SetTargetProvider().
+  static char const* SectionWindowName();
+  static WindowDeclaration SectionWindowDeclaration();
+  void ShowSectionWindow();
+
   // Raises an auxiliary window to the front of its dock node, but only if it is currently open.
   // Use instead of ImGui::SetWindowFocus so a closed window is never brought back.
   void FocusWindowIfOpen(char const* name);

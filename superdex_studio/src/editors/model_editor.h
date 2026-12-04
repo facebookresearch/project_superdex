@@ -54,6 +54,7 @@ class RenderModelAsset;
 class CadModelAsset;
 class SuperDexStudio;
 struct MeasureTarget;
+struct SectionTarget;
 
 // One user-added "Additional Reference Model": a viewer-only reference asset shown alongside the
 // fixed CAD/render/mochi slots, with its own type, transform, and visualization toggles. Its
@@ -355,6 +356,10 @@ class ModelEditor : public AssetEditor {
   // that has both a scene object and the CPU sections it was built from. The mochi slot (and a
   // mochi reference) counts as collision geometry; everything else as render geometry.
   void CollectMeasureTargets(std::vector<MeasureTarget>& out) const;
+  // Fills the Section tool's list of meshes to cut: every slot, reference model and processing
+  // stage with a surface or wireframe object. The collision model and tetrahedral stage outputs are
+  // cut as tetrahedra; an Embed stage, which shows the mesh it embedded, as that mesh's triangles.
+  void CollectSectionTargets(std::vector<SectionTarget>& out) const;
 
  private:
   std::unique_ptr<Viewport> _viewport;

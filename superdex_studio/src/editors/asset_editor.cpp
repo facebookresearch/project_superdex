@@ -18,6 +18,7 @@
 
 #include "app/app.h"
 #include "rendering/measure_tool.h"
+#include "rendering/section_tool.h"
 
 namespace superdex::studio {
 
@@ -55,6 +56,24 @@ void AssetEditor::ShowMeasureWindow() {
   }
   if (bool& open = _studio->GetWindowVisible(MeasureWindowName())) {
     viewport->GetMeasureTool()->ShowWindow(MeasureWindowName(), &open);
+  }
+}
+
+char const* AssetEditor::SectionWindowName() {
+  return SectionTool::GetWindowName();
+}
+
+AssetEditor::WindowDeclaration AssetEditor::SectionWindowDeclaration() {
+  return {SectionWindowName(), /*showByDefault=*/false, DockRegion::SidePanelBottom};
+}
+
+void AssetEditor::ShowSectionWindow() {
+  Viewport* const viewport = GetViewport();
+  if (viewport == nullptr) {
+    return;
+  }
+  if (bool& open = _studio->GetWindowVisible(SectionWindowName())) {
+    viewport->GetSectionTool()->ShowWindow(SectionWindowName(), &open);
   }
 }
 

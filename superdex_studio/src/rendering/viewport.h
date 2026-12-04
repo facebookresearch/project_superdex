@@ -31,6 +31,7 @@
 
 #include <math/vec3.h>
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -49,6 +50,7 @@ namespace superdex::studio {
 class SuperDexStudio;
 class MeasureTool;
 class Renderer;
+class SectionTool;
 struct SceneStage;
 
 // Orange used for viewport selection/hover highlights; shared so overlays (e.g. the force-drag
@@ -261,6 +263,11 @@ class Viewport {
   MeasureTool* GetMeasureTool() const {
     return _measureTool.get();
   }
+  // The viewport's Section tool (never null). Unavailable until an editor gives it meshes to cut
+  // via SectionTool::SetTargetProvider.
+  SectionTool* GetSectionTool() const {
+    return _sectionTool.get();
+  }
 
  private:
   Viewport(SuperDexStudio* studio, mochi_renderer::SceneViewSettings const& viewSettings);
@@ -277,6 +284,15 @@ class Viewport {
       float& outOrthoHeight) const;
   bool ShowCameraOrientationGizmo() const;
   bool ShowCameraOrientationToolbar() const;
+  // Points ImGuizmo at this viewport's rectangle and camera, and fills @p viewMat and @p projMat
+  // with the camera's editor-space matrices for ImGuizmo::Manipulate.
+  void BeginGizmo(
+      float x,
+      float y,
+      float width,
+      float height,
+      std::array<float, 16>& viewMat,
+      std::array<float, 16>& projMat) const;
   bool ShowTransformGizmo(float x, float y, float width, float height) const;
   bool ShowTransformGizmoToolbar();
   // Projects and draws the queued debug labels over the viewport image, then clears them.
@@ -370,6 +386,9 @@ class Viewport {
   // Modal vertex/face measurement tool, owned per viewport so its selection and recorded
   // measurements are per-editor. Created in the constructor and never null.
   std::unique_ptr<MeasureTool> _measureTool;
+  // Plane cutaway of the displayed meshes, per viewport like the Measure tool. Destroyed first, in
+  // ~Viewport, so it can remove its meshes from the scene.
+  std::unique_ptr<SectionTool> _sectionTool;
   // Ground grid: per-viewport visibility (Show menu / G), seeded from the app settings at creation
   // and drawn at the scene's lowest point. Its appearance is app-wide -- see
   // AppSettings::viewport::groundGrid.

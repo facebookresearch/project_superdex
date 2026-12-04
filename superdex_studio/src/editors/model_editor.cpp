@@ -27,6 +27,7 @@
 #include "meshing/processing_modifiers/processing_stack.h"
 #include "rendering/arrow_glyph.h"
 #include "rendering/measure_tool.h"
+#include "rendering/section_tool.h"
 #include "rendering/stats.h"
 #include "ui/asset_browser.h"
 #include "ui/imgui_widgets.h"
@@ -769,6 +770,8 @@ void ModelEditor::Initialize() {
   _viewport->GetMeasureTool()->SetTargetProvider(
       [this](std::vector<MeasureTarget>& out) { CollectMeasureTargets(out); });
   _viewport->SetStatsProvider([this] { return BuildStats(); });
+  _viewport->GetSectionTool()->SetTargetProvider(
+      [this](std::vector<SectionTarget>& out) { CollectSectionTargets(out); });
   if (_cadModelAsset) {
     _cadModelPath = _cadModelAsset->GetPath().ToString();
   }
@@ -1758,6 +1761,7 @@ std::vector<AssetEditor::WindowDeclaration> ModelEditor::GetDefaultWindows() {
       {"Model Viewer", true, Dock::SidePanelTop},
       {"Model Processing", true, Dock::SidePanelBottom},
       MeasureWindowDeclaration(),
+      SectionWindowDeclaration(),
       // debug windows
       {"Render Scene Hierarchy", false, Dock::SidePanelTop, true},
       {"Render Scene Details", false, Dock::SidePanelBottom, true}};
@@ -1839,6 +1843,130 @@ void ModelEditor::CollectMeasureTargets(std::vector<MeasureTarget>& out) const {
   }
 }
 
+void ModelEditor::CollectSectionTargets(std::vector<SectionTarget>& out) const {
+  using mochi_renderer::SceneObject;
+  // A mesh is anchored to its surface object, or to its wireframe when it has no surface or when
+  // @p anchorWireframe is set. @p getMesh gives the mesh the anchor is drawn from, in the anchor's
+  // local space.
+  auto const add = [&out](
+                       std::string label,
+                       mochi::Real3 const& color,
+                       SceneObject* surface,
+                       bool showSurface,
+                       SceneObject* wireframe,
+                       bool showWireframe,
+                       std::function<mochi::MeshData()> getMesh,
+                       bool anchorWireframe = false) {
+    SceneObject* const anchor = anchorWireframe || surface == nullptr ? wireframe : surface;
+    if (anchor == nullptr) {
+      return;
+    }
+    out.push_back(
+        {.label = std::move(label),
+         .anchor = anchor,
+         .getMesh = std::move(getMesh),
+         .color = color,
+         .replaced = {{surface, showSurface}, {wireframe, showWireframe}}});
+  };
+  auto const fromSections = [](std::vector<MeshSection> const& sections) {
+    return [&sections] { return processing::MeshDataFromSections(sections); };
+  };
+  auto const addBuffer =
+      [&](std::string label, StageBuffer const& buffer, mochi::Real3 const& color) {
+        add(std::move(label),
+            color,
+            buffer.surfaceMesh,
+            buffer.viz.showSurface,
+            buffer.wireframeMesh,
+            buffer.viz.showWireframe,
+            fromSections(buffer.sections));
+      };
+
+  add("CAD Model",
+      _cadColor,
+      _cadModelSurfaceMesh,
+      _showCadModelSurface,
+      _cadModelWireframeMesh,
+      _showCadModelWireframe,
+      fromSections(_cadSections));
+  add("Render Model",
+      _renderColor,
+      _renderModelSurfaceMesh,
+      _showRenderModelSurface,
+      _renderModelWireframeMesh,
+      _showRenderModelWireframe,
+      fromSections(_renderSections));
+  add("Mochi Model",
+      _mochiColor,
+      _mochiModelSurfaceMesh,
+      _showMochiModelSurface,
+      _mochiModelWireframeMesh,
+      _showMochiModelWireframe,
+      [this] {
+        // The collision model's tetrahedra when it has them, in the same space as its sections.
+        std::optional<mochi::MeshData> const& mesh = _mochiModelAsset->GetModelData().mesh;
+        if (!mesh.has_value() || mesh->nodesPerElement != 4) {
+          return processing::MeshDataFromSections(_mochiSections);
+        }
+        mochi::MeshData tets = *mesh;
+        _studio->GetEditorToRendererSpaceConverter().TranslationsToOutput(
+            mochi::MakeSpan(tets.coordinates), mochi::ErrorAssert{});
+        return tets;
+      });
+  if (_mochiModelAsset != nullptr && _mochiModelAsset->IsSdfSurfaceBuilt()) {
+    add("SDF",
+        _sdfColor,
+        _sdfSurfaceMesh,
+        _showSdfSurface,
+        _sdfWireframeMesh,
+        _showSdfWireframe,
+        [this] {
+          mochi::MeshData mesh;
+          mesh.nodesPerElement = 3;
+          if (MochiModelAsset::SdfSurface const* const sdf = _mochiModelAsset->EnsureSdfSurface()) {
+            mesh.coordinates.assign(sdf->positions.begin(), sdf->positions.end());
+            mesh.connectivity.assign(sdf->indices.begin(), sdf->indices.end());
+          }
+          return mesh;
+        });
+  }
+  addBuffer("Contact Skin", _contactSkinBuffer, _contactSkinColor);
+  addBuffer("Visual Mesh", _visualMeshBuffer, _visualMeshColor);
+  for (ReferenceModel const& rm : _referenceModels) {
+    // A render reference's PBR surface is posed by its own transform, while its sections (and its
+    // wireframe) have the transform baked in, so the wireframe is the anchor.
+    add(mochi::Path(rm.path).GetFilename(),
+        rm.color,
+        rm.buffer.surfaceMesh,
+        rm.buffer.viz.showSurface,
+        rm.buffer.wireframeMesh,
+        rm.buffer.viz.showWireframe,
+        fromSections(rm.buffer.sections),
+        /*anchorWireframe=*/true);
+  }
+  for (auto const& modifier : _modifiers) {
+    MeshProcessingModifier const& mod = *modifier;
+    StageBuffer const& output = mod.output;
+    bool const showsInput = ShowsInputView(mod);
+    if (showsInput) {
+      addBuffer(
+          mod.HeaderLabel() + " (input)", mod.inputView, StageRoleColor(mod, kInputMeshColorRole));
+    }
+    // An Embed stage shows the mesh it embedded rather than its output.
+    bool const embeds = mod.ActiveMethod().EmbeddedRole().has_value();
+    add(mod.HeaderLabel(),
+        showsInput ? StageRoleColor(mod, kOutputSdfColorRole) : StageOutputColor(mod),
+        output.surfaceMesh,
+        output.viz.showSurface,
+        output.wireframeMesh,
+        output.viz.showWireframe,
+        [&output, embeds] {
+          return embeds ? processing::MeshDataFromSections(output.sections)
+                        : processing::BufferedStageOutput(output.full, output.sections).mesh;
+        });
+  }
+}
+
 void ModelEditor::ShowAuxiliaryWindows() {
   if (bool& open = _studio->GetWindowVisible("Model Viewer")) {
     ShowModelViewerWindow(&open);
@@ -1847,6 +1975,7 @@ void ModelEditor::ShowAuxiliaryWindows() {
     ShowModelProcessingWindow(&open);
   }
   ShowMeasureWindow();
+  ShowSectionWindow();
   // debug windows
   if (bool& open = _studio->GetWindowVisible("Render Scene Hierarchy")) {
     _viewport->ShowSceneHierarchyWindow("Render Scene Hierarchy", &open);
