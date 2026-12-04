@@ -20,6 +20,7 @@
 #include <mochi_core/geometry/scalar_field.h>
 #include <mochi_core/geometry/sphere.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/simd.h>
@@ -28,6 +29,7 @@
 
 #include <array>
 #include <functional>
+#include <limits>
 
 using namespace mochi;
 
@@ -62,9 +64,9 @@ static Real3 SampleGradient(DenseGrid3D<real> const& grid, Real3 const& point) {
   return Real3{grad[0][0], grad[1][0], grad[2][0]};
 }
 
-// Verifies that each lane of a batch of distinct points sampled with
-// @ref DenseGrid3D::TrilinearSampleBatch matches sampling that point alone. Also checks that
-// sampling the value and gradient simultaneously matches sampling them separately.
+// Verifies that sampling points in batches with @ref DenseGrid3D::TrilinearSampleBatch matches
+// sampling each point alone. Also checks that sampling the value and gradient simultaneously
+// matches sampling them separately.
 template <GridExtrapolation kMode>
 static void TestTrilinearSampleBatchEquivalence(
     DenseGrid3D<real> const& grid,
@@ -74,46 +76,48 @@ static void TestTrilinearSampleBatchEquivalence(
 
   MOCHI_ASSERT_VERBOSE(!samplePoints.empty(), "Need at least one sample point.");
 
-  // Assemble exactly one SIMD batch from the sample set, repeating points if there are fewer than
-  // kBatchSize available.
-  std::array<Real3, kBatchSize> batchPoints MOCHI_NO_INIT;
-  for (int i = 0; i < kBatchSize; ++i) {
-    batchPoints[i] = samplePoints[i % isize(samplePoints)];
-  }
-  RealVec3 simdPoints;
-  LoadTransposed(&batchPoints[0][0], simdPoints[0], simdPoints[1], simdPoints[2]);
-
-  RealVec batchValues;
-  grid.template TrilinearSampleBatch<kBatchSize, kMode>(simdPoints, &batchValues);
-  for (int i = 0; i < kBatchSize; ++i) {
-    EXPECT_NEAR_EQ(SampleValue<kMode>(grid, batchPoints[i]), batchValues[i]);
-  }
-
-  if constexpr (kIsGradientSupported) {
-    // Optimized emulated SIMD can round broadcast and distinct-lane gradients differently.
-    constexpr real kGradientComparisonTolerance = 4e-6_r;
-    RealVec3 batchGradients;
-    grid.template TrilinearSampleBatch<
-        kBatchSize,
-        kMode,
-        /*kComputeValues*/ false,
-        /*kComputeGradients*/ true>(simdPoints, nullptr, &batchGradients);
-
-    RealVec bothValues;
-    RealVec3 bothGradients;
-    grid.template TrilinearSampleBatch<
-        kBatchSize,
-        kMode,
-        /*kComputeValues*/ true,
-        /*kComputeGradients*/ true>(simdPoints, &bothValues, &bothGradients);
-
+  for (int base = 0; base < isize(samplePoints); base += kBatchSize) {
+    // Assemble a SIMD batch from the next kBatchSize points, repeating points if fewer remain.
+    int const count = Min(kBatchSize, isize(samplePoints) - base);
+    std::array<Real3, kBatchSize> batchPoints{};
     for (int i = 0; i < kBatchSize; ++i) {
-      Real3 const refGrad = SampleGradient<kMode>(grid, batchPoints[i]);
-      Real3 const batchGrad{batchGradients[0][i], batchGradients[1][i], batchGradients[2][i]};
-      Real3 const bothGrad{bothGradients[0][i], bothGradients[1][i], bothGradients[2][i]};
-      EXPECT_NEAR_TOL(refGrad, batchGrad, kGradientComparisonTolerance);
-      EXPECT_NEAR_EQ(batchValues[i], bothValues[i]);
-      EXPECT_NEAR_TOL(refGrad, bothGrad, kGradientComparisonTolerance);
+      batchPoints[i] = samplePoints[base + (i % count)];
+    }
+    RealVec3 simdPoints;
+    LoadTransposed(&batchPoints[0][0], simdPoints[0], simdPoints[1], simdPoints[2]);
+
+    RealVec batchValues;
+    grid.template TrilinearSampleBatch<kBatchSize, kMode>(simdPoints, &batchValues);
+    for (int i = 0; i < kBatchSize; ++i) {
+      EXPECT_NEAR_EQ(SampleValue<kMode>(grid, batchPoints[i]), batchValues[i]);
+    }
+
+    if constexpr (kIsGradientSupported) {
+      // Optimized emulated SIMD can round broadcast and distinct-lane gradients differently.
+      constexpr real kGradientComparisonTolerance = 4e-6_r;
+      RealVec3 batchGradients;
+      grid.template TrilinearSampleBatch<
+          kBatchSize,
+          kMode,
+          /*kComputeValues*/ false,
+          /*kComputeGradients*/ true>(simdPoints, nullptr, &batchGradients);
+
+      RealVec bothValues;
+      RealVec3 bothGradients;
+      grid.template TrilinearSampleBatch<
+          kBatchSize,
+          kMode,
+          /*kComputeValues*/ true,
+          /*kComputeGradients*/ true>(simdPoints, &bothValues, &bothGradients);
+
+      for (int i = 0; i < kBatchSize; ++i) {
+        Real3 const refGrad = SampleGradient<kMode>(grid, batchPoints[i]);
+        Real3 const batchGrad{batchGradients[0][i], batchGradients[1][i], batchGradients[2][i]};
+        Real3 const bothGrad{bothGradients[0][i], bothGradients[1][i], bothGradients[2][i]};
+        EXPECT_NEAR_TOL(refGrad, batchGrad, kGradientComparisonTolerance);
+        EXPECT_NEAR_EQ(batchValues[i], bothValues[i]);
+        EXPECT_NEAR_TOL(refGrad, bothGrad, kGradientComparisonTolerance);
+      }
     }
   }
 }
@@ -173,10 +177,44 @@ static void TestSignedDistanceScalarField(
     }
   }
 
-  for (int base = 0; base < isize(samplePoints); base += RealVec::kSize) {
-    TestTrilinearSampleBatchEquivalence<kMode>(
-        grid, samplePoints.subspan(base, Min(RealVec::kSize, isize(samplePoints) - base)));
+  TestTrilinearSampleBatchEquivalence<kMode>(grid, samplePoints);
+}
+
+// Verifies that points on the corners of the grid bounds sample the corner values, that Clamp
+// extrapolation clamps points beyond a corner, however far, to that corner, and that it clamps NaN
+// coordinates to the first sample of their axis.
+static void TestCornerClamping(DenseGrid3D<real> const& grid) {
+  constexpr real kDistancesBeyond[] = {0_r, 1_r, 1e30_r, kInf};
+  real const nan = std::numeric_limits<real>::quiet_NaN();
+  Real3 const lower = grid.GetGridLowerCorner();
+  Real3 const upper = grid.GetGridUpperCorner();
+  Int3 const maxIndex = grid.GetDimensions() - 1;
+
+  // Corners vary fastest, so that batches mix corners, and the NaN point shares a batch with them.
+  DynamicArray<Real3> clampedPoints = {Real3{nan, upper[1], upper[2]}};
+  EXPECT_NEAR_EQ(
+      grid(Int3{0, maxIndex[1], maxIndex[2]}),
+      SampleValue<GridExtrapolation::Clamp>(grid, clampedPoints[0]));
+
+  for (real distance : kDistancesBeyond) {
+    for (int corner = 0; corner < 8; ++corner) {
+      Int3 index;
+      Real3 point;
+      for (int axis = 0; axis < 3; ++axis) {
+        bool const isUpper = (corner >> axis) & 1;
+        index[axis] = isUpper ? maxIndex[axis] : 0;
+        point[axis] = isUpper ? upper[axis] + distance : lower[axis] - distance;
+      }
+
+      if (distance == 0_r) {
+        EXPECT_NEAR_EQ(grid(index), SampleValue<GridExtrapolation::Unsupported>(grid, point));
+      }
+      EXPECT_NEAR_EQ(grid(index), SampleValue<GridExtrapolation::Clamp>(grid, point));
+      clampedPoints.push_back(point);
+    }
   }
+
+  TestTrilinearSampleBatchEquivalence<GridExtrapolation::Clamp>(grid, clampedPoints);
 }
 
 // Create a DenseGridField which approximates a function
@@ -244,6 +282,8 @@ TEST(DenseGrid3D, SphereSdf) {
       EXPECT_NEAR_EQ(bounds.GetMax(), sdf.GetGridUpperCorner());
       EXPECT_NEAR_EQ(delta, sdf.GetVoxelSize());
 
+      TestCornerClamping(sdf);
+
       real const voxelDiagDist = Norm(delta);
       real const absTol = voxelDiagDist + 1e-5_r;
       for (real sampleOffset : kTestSampleOffsets) {
@@ -302,6 +342,8 @@ static void TestPlaneSdf(Plane plane) {
     EXPECT_NEAR_EQ(bounds.GetMin(), sdf.GetGridLowerCorner());
     EXPECT_NEAR_EQ(bounds.GetMax(), sdf.GetGridUpperCorner());
     EXPECT_NEAR_EQ(delta, sdf.GetVoxelSize());
+
+    TestCornerClamping(sdf);
 
     constexpr real kAbsTol = 1e-6_r; // Should be quite accurate
     for (real sampleOffset : kTestSampleOffsets) {

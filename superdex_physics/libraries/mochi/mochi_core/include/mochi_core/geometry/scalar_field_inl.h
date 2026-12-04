@@ -45,12 +45,17 @@ DenseGrid3D<T>::DenseGrid3D(
   MOCHI_ASSERT(
       (gridDims[0] >= 2) && (gridDims[1] >= 2) && (gridDims[2] >= 2),
       "Invalid grid dimensions. The smallest grid has 8 samples for the corners of one voxel.");
+  MOCHI_ASSERT(
+      static_cast<double>(gridDims[0]) * gridDims[1] * gridDims[2] <=
+          std::numeric_limits<int>::max(),
+      "Invalid grid dimensions. The grid can have at most INT_MAX samples.");
   _bounds = gridBounds;
   // Clamp negativeValueBounds to always be contained within gridBounds
   _negativeValueBounds = Aabb{
       Max(gridBounds.VGetMin(), negativeValueBounds.VGetMin()),
       Min(gridBounds.VGetMax(), negativeValueBounds.VGetMax())};
   _shape = gridDims;
+  _maxLowerIndex = gridDims - 2;
   using D3 = NdArray<double, 3>;
   auto delta = StaticCast<D3>(gridBounds.GetSize()) / StaticCast<D3>(gridDims - 1);
   _delta = StaticCast<Real3>(delta);
@@ -74,36 +79,36 @@ template <int kBatchSize, GridExtrapolation kExtrapolationType>
 MOCHI_FORCE_INLINE void DenseGrid3D<T>::GetClampedParametricCoordsAt(
     NdArray<Simd<real, kBatchSize>, 3> const& points,
     NdArray<Simd<T, kBatchSize>, 3>& outParametric,
-    NdArray<Simd<IType, kBatchSize>, 3>& outLowerIndex) const {
+    NdArray<IndexVec<kBatchSize>, 3>& outLowerIndex) const {
   using TVec = Simd<T, kBatchSize>;
-  using IVec = Simd<IType, kBatchSize>;
+  using IVec = IndexVec<kBatchSize>;
   static_assert(
       TVec::kIsSupported && IVec::kIsSupported,
       "GetClampedParametricCoordsAt requires a type with SIMD support");
   static_assert(std::is_same_v<T const, real const>, "Configuration not supported");
 
+  // Converts to int exactly and exceeds the last cell index of any grid, since a grid has at most
+  // INT_MAX samples in total and at least 2 along each axis.
+  constexpr T kMaxCoord = T(1 << 30);
+
   Real3 const minBound = _bounds.GetMin();
   for (int i = 0; i < 3; ++i) {
-    TVec const coord = (points[i] - minBound[i]) * _deltaInv[i];
-    TVec const coordFloor = Floor(coord);
-    outLowerIndex[i] = StaticCast<IVec>(coordFloor);
-    outParametric[i] = coord - coordFloor;
+    TVec coord = (points[i] - minBound[i]) * _deltaInv[i];
 
     // Clamp to the grid in case the points are outside or within floating point error of the
-    // boundary. The lower clamp is only needed if extrapolation is supported. The upper clamp is
-    // always needed (for the case points[i] == maxBound[i]).
+    // boundary. The lower clamp is only needed if extrapolation is supported. The upper clamp of
+    // the index is always needed (for the case points[i] == maxBound[i]). The conversion to int
+    // truncates the non-negative coordinate to its floor.
     if constexpr (kExtrapolationType != GridExtrapolation::Unsupported) {
-      // Lower clamp only needed if extrapolation is supported.
-      IVec const clampLower = (outLowerIndex[i] < IVec{0});
-      outLowerIndex[i] = Select(clampLower, IVec{0}, outLowerIndex[i]);
-      outParametric[i] = Select(clampLower, TVec{0}, outParametric[i]);
+      // Comparisons are false for NaN, so NaN also maps to the first sample. The cap keeps the
+      // conversion in range.
+      coord = Min(Select(coord > TVec{0}, coord, TVec{0}), TVec{kMaxCoord});
     } else {
-      MOCHI_ASSERT_VERBOSE(AllTrue(outLowerIndex[i] >= IVec{0}), "Negative lower index.");
+      MOCHI_ASSERT_VERBOSE(AllTrue(coord >= TVec{0}), "Negative grid coordinate.");
     }
-    IVec const maxLowerIndex{_shape[i] - 2};
-    IVec const clampUpper = (outLowerIndex[i] > maxLowerIndex);
-    outLowerIndex[i] = Select(clampUpper, maxLowerIndex, outLowerIndex[i]);
-    outParametric[i] = Select(clampUpper, TVec{1}, outParametric[i]);
+
+    outLowerIndex[i] = Min(StaticCast<IVec>(coord), IVec{_maxLowerIndex[i]});
+    outParametric[i] = Min(coord - StaticCast<TVec>(outLowerIndex[i]), TVec{1});
   }
 }
 
@@ -123,7 +128,10 @@ MOCHI_FORCE_INLINE Idx DenseGrid3D<T>::GetOffsetForIndex(Idx x, Idx y, Idx z) co
   MOCHI_ASSERT_VERBOSE(AllTrue(x >= 0) && AllTrue(x < _shape[0]), "Coordinates out of bounds");
   MOCHI_ASSERT_VERBOSE(AllTrue(y >= 0) && AllTrue(y < _shape[1]), "Coordinates out of bounds");
   MOCHI_ASSERT_VERBOSE(AllTrue(z >= 0) && AllTrue(z < _shape[2]), "Coordinates out of bounds");
-  return (x * _shape[1] * _shape[2]) + (y * _shape[2]) + (z);
+
+  int const strideY = _shape[2];
+  int const strideX = _shape[1] * strideY;
+  return x * strideX + y * strideY + z;
 }
 
 template <typename T>
@@ -182,7 +190,7 @@ MOCHI_FORCE_INLINE void DenseGrid3D<T>::TrilinearSampleBatch(
     Simd<T, kBatchSize>* outValues,
     NdArray<Simd<T, kBatchSize>, 3>* outGradients) const {
   using TVec = Simd<T, kBatchSize>;
-  using IVec = Simd<IType, kBatchSize>;
+  using IVec = IndexVec<kBatchSize>;
   using TVec3 = NdArray<TVec, 3>;
   using IVec3 = NdArray<IVec, 3>;
 

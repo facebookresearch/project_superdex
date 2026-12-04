@@ -57,7 +57,7 @@ class DenseGrid3D {
    * @brief Create a DenseGrid3D and initialize it
    *
    * @param gridDims Defines the grid of sample points. The minimum grid (one voxel) has eight
-   * samples located at the corner points.
+   * samples located at the corner points. The grid can have at most INT_MAX samples.
    * @param gridBounds Defines the volume of the grid. The sample with index (0,0,0) will be located
    * at gridBounds.GetMin(). The sample with index (gridDims[0]-1, gridDims[1]-1, gridDims[2]-1)
    * will be located at gridBounds.GetMax().
@@ -165,18 +165,27 @@ class DenseGrid3D {
       NdArray<Simd<T, kBatchSize>, 3>* outGradients = nullptr) const;
 
  private:
+  // Lanes of grid indices: int, which holds any offset into _data, if the SIMD library has int
+  // vectors of kBatchSize lanes, and IType otherwise.
+  template <int kBatchSize>
+  using IndexVec = std::conditional_t<
+      Simd<int, kBatchSize>::kIsSupported,
+      Simd<int, kBatchSize>,
+      Simd<IType, kBatchSize>>;
+
   /** @brief Computes the parametric coordinates within the grid volume of 'kBatchSize' points. */
   template <int kBatchSize, GridExtrapolation kExtrapolationType>
   MOCHI_FORCE_INLINE void GetClampedParametricCoordsAt(
       NdArray<Simd<real, kBatchSize>, 3> const& point,
       NdArray<Simd<T, kBatchSize>, 3>& outParametric,
-      NdArray<Simd<IType, kBatchSize>, 3>& outLowerIndex) const;
+      NdArray<IndexVec<kBatchSize>, 3>& outLowerIndex) const;
 
   Aabb _bounds = {};
   Aabb _negativeValueBounds = {};
   Real3 _delta = {};
   Real3 _deltaInv = {}; // 1 / _delta
   Int3 _shape = {};
+  Int3 _maxLowerIndex = {}; // _shape - 2
   DynamicArray<T> _data;
 };
 
