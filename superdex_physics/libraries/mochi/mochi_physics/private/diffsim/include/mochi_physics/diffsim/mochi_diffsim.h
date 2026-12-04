@@ -46,9 +46,6 @@ PrepareBackPropagate(Scene* scene, StateHandle stateNew, StateHandle stateOld, E
 
 MOCHI_API void BackPropagate(Scene* scene, Error& error);
 
-MOCHI_API void
-ConvertRigidGradientLieToRotationVector(TransformRT const& state, Span<real> outGrad, Error& error);
-
 MOCHI_API void ConvertRigidGradientLieToQuaternion(
     TransformRT const& state,
     Span<real const> inGrad,

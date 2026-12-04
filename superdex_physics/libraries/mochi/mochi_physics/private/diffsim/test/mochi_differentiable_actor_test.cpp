@@ -36,10 +36,6 @@
 
 using namespace mochi;
 
-// Test that diffsim::ConvertRigidGradientLieToRotationVector correctly transports a
-// Lie-parameterized gradient to a full rotation-vector-parameterized gradient. We compare: (a)
-// Gradient computed using regular finite differences on rotation vector (b) Gradient computed using
-// Lie finite differences and then transported
 // Test that diffsim::ConvertRigidGradientQuaternionToLie correctly transports a
 // quaternion-parameterized gradient to a Lie-parameterized gradient. We compare: (a) Gradient
 // computed using Lie finite differences (b) Gradient computed using quaternion finite differences
@@ -58,10 +54,9 @@ TEST(MochiRigid, ConvertRigidGradient) {
   real constexpr kEps = 1e-3_r;
   real constexpr kOneOverTwoEps = 0.5_r / kEps;
 
-  enum class RotCase { Lie = 0, Quat = 1, RotVec = 2 };
+  enum class RotCase { Lie = 0, Quat = 1 };
 
   // Compute gradients using finite differences
-  ColumnVector<real, RigidSize::kDAll> gradRotVecFD;
   ColumnVector<real, RigidSize::kDAll> gradLieFD;
   ColumnVector<real, RigidSize::kAll> gradQuatFD;
   for (int i = 0; i < RigidSize::kAll; ++i) {
@@ -76,16 +71,11 @@ TEST(MochiRigid, ConvertRigidGradient) {
         Real4 deltaVec{};
         deltaVec[i - 3] = eps;
         stateNew.SetRotation(Quaternion{rotation.ToReal4() + deltaVec});
-      } else if (rotCase == RotCase::Lie) {
+      } else {
         // Perturb rotation in Lie manner: exp(delta) * R
         Real3 deltaVec{};
         deltaVec[i - 3] = eps;
         stateNew.SetRotation(Quaternion::FromRotationVector(deltaVec) * rotation);
-      } else {
-        // Perturb the rotation vector directly
-        Real3 deltaVec{};
-        deltaVec[i - 3] = eps;
-        stateNew.SetRotation(Quaternion::FromRotationVector(rotVec + deltaVec));
       }
       // Merit function: L2 norm of rigid state = ||translation||^2 + ||rotVec||^2
       Real3 t = stateNew.GetTranslation();
@@ -94,8 +84,6 @@ TEST(MochiRigid, ConvertRigidGradient) {
     };
 
     if (i < RigidSize::kDAll) {
-      gradRotVecFD(i) =
-          (evalMerit(kEps, RotCase::RotVec) - evalMerit(-kEps, RotCase::RotVec)) * kOneOverTwoEps;
       gradLieFD(i) =
           (evalMerit(kEps, RotCase::Lie) - evalMerit(-kEps, RotCase::Lie)) * kOneOverTwoEps;
     }
@@ -103,24 +91,14 @@ TEST(MochiRigid, ConvertRigidGradient) {
         (evalMerit(kEps, RotCase::Quat) - evalMerit(-kEps, RotCase::Quat)) * kOneOverTwoEps;
   }
 
-  // Transport the Lie gradient to the full rotation vector parameterization
-  ColumnVector<real, RigidSize::kDAll> gradLieTransported = gradLieFD.Duplicate();
-  diffsim::ConvertRigidGradientLieToRotationVector(
-      state, MakeSpan(gradLieTransported), test::ExpectOK{});
-
-  // Compare the gradients
-  real normMax = Max(gradRotVecFD.Norm(), gradLieTransported.Norm());
-  real normDiff = ColumnVector<real>(gradRotVecFD - gradLieTransported).Norm();
-  EXPECT_NEAR(normDiff / normMax, 0_r, 2e-4_r);
-
   // Convert the quaternion gradient to the Lie parameterization
   ColumnVector<real, RigidSize::kDAll> gradQuatTransported;
   diffsim::ConvertRigidGradientQuaternionToLie(
       state, MakeConstSpan(gradQuatFD), MakeSpan(gradQuatTransported), test::ExpectOK{});
 
   // Compare the gradients
-  normMax = Max(gradLieFD.Norm(), gradQuatTransported.Norm());
-  normDiff = ColumnVector<real>(gradLieFD - gradQuatTransported).Norm();
+  real normMax = Max(gradLieFD.Norm(), gradQuatTransported.Norm());
+  real normDiff = ColumnVector<real>(gradLieFD - gradQuatTransported).Norm();
   EXPECT_NEAR(normDiff / normMax, 0_r, 2e-4_r);
 
   // Convert back to quaternion gradient and validate round trip

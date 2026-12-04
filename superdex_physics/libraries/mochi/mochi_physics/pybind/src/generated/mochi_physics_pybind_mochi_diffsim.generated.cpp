@@ -213,18 +213,6 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     , nb::call_guard<nb::gil_scoped_release>()
   );
 
-  m_diffsim.def("convert_rigid_gradient_lie_to_rotation_vector", [](mochi::TransformRT const& state, mochi::Span<mochi::real> out_grad) {
-    mochi::Error error;
-    mochi::diffsim::ConvertRigidGradientLieToRotationVector(state, out_grad, error);
-    if (!error.IsOK()) {
-      throw MochiErrorException(error);
-    }
-  }
-    , nb::arg("state")
-    , nb::arg("out_grad")
-    , "Convert in-place gradient wrt rigid-actor state from local (Lie-parameterized)\nrepresentation to full rotation-vector representation.\n\nThis conversion is necessary for gradient-based optimization. outGrad must have\nsize 6 (3 translation + 3 rotation DoFs).\n\nArgs:\n    state (TransformRT): The rigid-actor state transform.\n    out_grad (ArrayLikeReal): In: Lie-parameterized gradient. Out:\n        rotation-vector gradient. Size 6.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
-  );
-
   m_diffsim.def("convert_rigid_gradient_lie_to_quaternion", [](mochi::TransformRT const& state, mochi::Span<mochi::real const> in_grad, mochi::Span<mochi::real> out_grad) {
     mochi::Error error;
     mochi::diffsim::ConvertRigidGradientLieToQuaternion(state, in_grad, out_grad, error);

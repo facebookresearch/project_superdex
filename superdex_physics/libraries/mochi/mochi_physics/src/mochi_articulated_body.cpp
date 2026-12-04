@@ -3479,16 +3479,15 @@ void articulated::compound::UpdateVSym(
   }
 }
 
-void articulated::compound::ProjectDerivedStateGradient(
-    ecs::Included<TagArticulatedActor>,
-    CArticulatedJacobian const& jacobian,
-    CDiffContainerDerivedState const& derivedStateGrad,
-    CDiffContainerState& outStateGrad) {
+void articulated::compound::ProjectDerivedStateGradientImpl(
+    ArticulatedJacobian const& jacobian,
+    ColumnVectorView<real const> derivedStateGrad,
+    ColumnVectorView<real> outStateGrad) {
   // Copy joint-space gradient
   outStateGrad = derivedStateGrad.TopRows(outStateGrad.Rows());
   // Add link-space gradient
-  jacobian.value.AddTransposeProduct(
-      derivedStateGrad.BottomRows(RigidSize::kDAll * jacobian.value.NumLinks()), outStateGrad);
+  jacobian.AddTransposeProduct(
+      derivedStateGrad.BottomRows(RigidSize::kDAll * jacobian.NumLinks()), outStateGrad);
 }
 
 void articulated::compound::ShiftDerivedStateGradient(

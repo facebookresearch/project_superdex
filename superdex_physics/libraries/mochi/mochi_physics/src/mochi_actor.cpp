@@ -2988,7 +2988,7 @@ bool experimental::IsNewtonEulerInertiaEnabled(Actor const* actor, Error& error)
   MOCHI_ERROR_IF(!actor, error, "Invalid actor");                                             \
   MOCHI_ERROR_RETURN(error);                                                                  \
   auto CONST_QUALIFIER* actorImpl = dynamic_cast<ActorInterfaceImpl CONST_QUALIFIER*>(actor); \
-  MOCHI_ERROR_IF(!actorImpl, error, "Invalid actor");                                         \
+  MOCHI_ERROR_IF(!actorImpl, error, "Invalid actor implementation");                          \
   MOCHI_ERROR_RETURN(error);                                                                  \
   auto CONST_QUALIFIER& reg = actorImpl->reg;                                                 \
   MOCHI_ERROR_IF(                                                                             \
@@ -3251,6 +3251,25 @@ void diffsim::SetArticulatedTargetPoseBackward(
   ConvertArticulatedGradientLieToRotationVectorImpl(actor, /*useTarget*/ true, outGradTargetPose);
 }
 
+static void GetArticulatedJointVelocityGradient(
+    entt::registry const& reg,
+    entt::entity e,
+    real dt,
+    ColumnVectorView<real> outGradient) {
+  auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
+  auto const& velocities = reg.get<CArticulatedJointVels<TimeStep::Current> const>(e).value;
+  outGradient = reg.get<CDiffDerivedVelGrad const>(e).value.TopRows(outGradient.Rows());
+  for (int i = 0; i < isize(joints->dofInfo); ++i) {
+    auto const& dofInfo = joints->dofInfo[i];
+    if (dofInfo.rotSize == RigidSize::kDRot) {
+      ChainFiniteRotationStepGradientToOmega(
+          velocities[i],
+          dt,
+          MakeSpan(outGradient).subspan(dofInfo.GetRotOffset(), RigidSize::kDRot));
+    }
+  }
+}
+
 static void GetArticulatedLinkVelocityGradient(
     entt::registry const& reg,
     entt::entity e,
@@ -3287,29 +3306,32 @@ void diffsim::SetArticulatedPoseFromJointsBackward(
   outGrad = reg.get<CDiffStateGrad const>(e).value;
 
   // A pose reset also updates the link velocities as v_link = J(q) * v_joint. Account for
-  // d(v_link)/dq = dJ(q)/dq * v_joint.
-  auto const& jacobian = reg.get<CArticulatedJacobian const>(e).value;
-  int const linkDofs = RigidSize::kDAll * jacobian.NumLinks();
-  RowMatrix<real> denseJacobian(linkDofs, jacobian.NumDofs());
-  jacobian.ToDense(denseJacobian);
-  ColumnVector<real> linkVelocityGrad(linkDofs);
-  GetArticulatedLinkVelocityGradient(reg, e, dtCurrent, linkVelocityGrad);
-  DynamicArray<real> jointVelocity(outGrad.Rows());
-  actor->GetArticulatedJointVelocities(jointVelocity, ErrorAssert{});
+  // d(v_link)/dq = dJ(q)/dq * v_joint. It is zero for a reset at rest.
+  int const numDofs = outGrad.Rows();
+  ColumnVector<real> jointVelocity(numDofs);
+  actor->GetArticulatedJointVelocities(MakeSpan(jointVelocity), ErrorAssert{});
+  if (!IsZero(jointVelocity)) {
+    auto const& jacobian = reg.get<CArticulatedJacobian const>(e).value;
+    int const linkDofs = RigidSize::kDAll * jacobian.NumLinks();
+    RowMatrix<real> denseJacobian(linkDofs, numDofs);
+    jacobian.ToDense(denseJacobian);
+    ColumnVector<real> linkVelocityGrad(linkDofs);
+    GetArticulatedLinkVelocityGradient(reg, e, dtCurrent, linkVelocityGrad);
 
-  auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
-  articulated::JacobianDerivativeDoubleContract(
-      joints->dofInfo,
-      joints->jointAxes,
-      reg.get<CArticulatedParents const>(e),
-      reg.get<CArticulatedRestTransforms const>(e),
-      reg.get<CRootTransform const>(e).worldFromLocal,
-      reg.get<CArticulatedJointTransforms<TimeStep::Current> const>(e),
-      reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(e),
-      linkVelocityGrad,
-      denseJacobian,
-      jointVelocity,
-      outGrad);
+    auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
+    articulated::JacobianDerivativeDoubleContract(
+        joints->dofInfo,
+        joints->jointAxes,
+        reg.get<CArticulatedParents const>(e),
+        reg.get<CArticulatedRestTransforms const>(e),
+        reg.get<CRootTransform const>(e).worldFromLocal,
+        reg.get<CArticulatedJointTransforms<TimeStep::Current> const>(e),
+        reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(e),
+        linkVelocityGrad,
+        denseJacobian,
+        MakeConstSpan(jointVelocity),
+        outGrad);
+  }
 
   if (reg.all_of<CControllerConstraints>(e)) {
     auto const& targetPoseGrad = reg.get<CDiffTargetPoseGrad const>(e);
@@ -3392,26 +3414,15 @@ void diffsim::SetArticulatedJointVelocitiesBackward(
   real const dtCurrent = reg.ctx<CStatePair const>().dtCurrent;
 
   // Correct the normalized velocity covectors before projection in the joint outer frame.
-  auto outGrad = AsView(outGradVelocities);
-  auto const& derivedVelGrad = reg.get<CDiffDerivedVelGrad const>(e);
   auto const& jacobian = reg.get<CArticulatedJacobian const>(e).value;
-
   int const linkDofs = RigidSize::kDAll * jacobian.NumLinks();
-  outGrad = derivedVelGrad.value.TopRows(numDofs);
-  auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
-  auto const& jointVelocities = reg.get<CArticulatedJointVels<TimeStep::Current> const>(e).value;
-  for (int i = 0; i < isize(joints->dofInfo); ++i) {
-    auto const& dofInfo = joints->dofInfo[i];
-    if (dofInfo.rotSize == RigidSize::kDRot) {
-      int const offset = dofInfo.GetRotOffset();
-      ChainFiniteRotationStepGradientToOmega(
-          jointVelocities[i], dtCurrent, outGradVelocities.subspan(offset, RigidSize::kDRot));
-    }
-  }
   MOCHI_FILO_STACK_ALLOCATOR(allocator, 512 * sizeof(real));
-  ColumnVector<real> linkVelocityGrad(linkDofs, &allocator);
-  GetArticulatedLinkVelocityGradient(reg, e, dtCurrent, linkVelocityGrad);
-  jacobian.AddTransposeProduct(linkVelocityGrad, outGrad);
+  ColumnVector<real> velocityGrad(numDofs + linkDofs, &allocator);
+  GetArticulatedJointVelocityGradient(reg, e, dtCurrent, velocityGrad.TopRows(numDofs));
+  GetArticulatedLinkVelocityGradient(reg, e, dtCurrent, velocityGrad.BottomRows(linkDofs));
+  auto outGrad = AsView(outGradVelocities);
+  articulated::compound::ProjectDerivedStateGradientImpl(
+      jacobian, AsConstView(velocityGrad), outGrad);
 
   // Add the owned controller increment pullback.
   if (reg.all_of<CControllerConstraints>(e) &&
@@ -3438,17 +3449,11 @@ void diffsim::SetVelocityBackward(
   MOCHI_ERROR_RETURN(error);
   real const dtCurrent = reg.ctx<CStatePair const>().dtCurrent;
 
-  // The stored adjoint is already dual to velocity.
-  auto const& derivedVelGrad = reg.get<CDiffDerivedVelGrad const>(e);
-
-  // Linear velocity gradient: first RigidSize::kDTrans components.
-  for (int i = 0; i < RigidSize::kDTrans; ++i) {
-    outGradLinearVel[i] = derivedVelGrad.value[i];
-  }
-  // Angular velocity gradient: next RigidSize::kDRot components.
-  for (int i = 0; i < RigidSize::kDRot; ++i) {
-    outGradAngularVel[i] = derivedVelGrad.value[RigidSize::kDTrans + i];
-  }
+  // The stored adjoint is already dual to velocity. The rigid projection is the identity.
+  auto const& velocityGrad = reg.get<CDiffDerivedVelGrad const>(e).value;
+  AsView(outGradLinearVel) = velocityGrad.TopRows<RigidSize::kDTrans>(RigidSize::kDTrans);
+  AsView(outGradAngularVel) =
+      velocityGrad.MiddleRows<RigidSize::kDRot>(RigidSize::kDTrans, RigidSize::kDRot);
   auto const& velocity = reg.get<CRigidVel<TimeStep::Current> const>(e).value;
   ChainFiniteRotationStepGradientToOmega(velocity, dtCurrent, outGradAngularVel);
 }
@@ -3501,25 +3506,16 @@ experimental::GetSoftMaterialParamsField(Actor const* actor, int elementIndex, E
   return actorImpl->GetSoftMaterialParamsField(elementIndex, error);
 }
 
-void diffsim::ConvertRigidGradientLieToRotationVector(
-    TransformRT const& state,
-    Span<real> outGrad,
-    Error& error) {
-  MOCHI_ERROR_IF(isize(outGrad) != RigidSize::kDAll, error, "Invalid gradient size");
-  MOCHI_ERROR_RETURN(error);
-
-  // Convert the rotation gradient
-  TransportInputOfLieJacobian(
-      state.GetRotation().VToRotationVector(),
-      AsView(outGrad).BottomRows<RigidSize::kDRot>(RigidSize::kDRot).Transpose());
-}
-
-void diffsim::ConvertArticulatedGradientLieToRotationVector(
+// Converts an articulated gradient between the Lie and rotation-vector representations of the 3D
+// rotations, in either direction.
+static void ConvertArticulatedGradient(
     Actor const* actor,
     Span<real const> pose,
+    bool toLie,
     Span<real> outGrad,
     Error& error) {
-  MOCHI_ERROR_IF(actor == nullptr, error, "Actor must not be null");
+  MOCHI_ERROR_IF(!actor, error, "Invalid actor");
+  MOCHI_ERROR_RETURN(error);
   auto const* actorImpl = dynamic_cast<ActorInterfaceImpl const*>(actor);
   MOCHI_ERROR_IF(!actorImpl, error, "Invalid actor implementation");
   MOCHI_ERROR_RETURN(error);
@@ -3536,10 +3532,24 @@ void diffsim::ConvertArticulatedGradientLieToRotationVector(
   MOCHI_ERROR_IF(isize(outGrad) != numDofs, error, "Invalid gradient size");
   MOCHI_ERROR_RETURN(error);
 
-  // Unlike other functions of articulated vectors, in this one there's no need to convert the pose,
-  // because the following function expects 3D rotations in rotation-vector representation.
-  articulated::TransportInputOfLieJacobian(
-      joints->jointTypes, joints->dofInfo, AsConstView(pose), AsView(outGrad).Transpose());
+  // Unlike other functions of articulated vectors, there's no need to convert the pose, because the
+  // transports expect 3D rotations in rotation-vector representation.
+  if (toLie) {
+    // Cotangent chain rule: gradLie = (d rvec / d delta)^T * gradRotVec.
+    articulated::InverseTransportInputOfLieJacobian(
+        joints->jointTypes, joints->dofInfo, AsConstView(pose), AsView(outGrad).Transpose());
+  } else {
+    articulated::TransportInputOfLieJacobian(
+        joints->jointTypes, joints->dofInfo, AsConstView(pose), AsView(outGrad).Transpose());
+  }
+}
+
+void diffsim::ConvertArticulatedGradientLieToRotationVector(
+    Actor const* actor,
+    Span<real const> pose,
+    Span<real> outGrad,
+    Error& error) {
+  ConvertArticulatedGradient(actor, pose, /*toLie*/ false, outGrad, error);
 }
 
 void diffsim::ConvertRigidGradientQuaternionToLie(
@@ -3547,7 +3557,6 @@ void diffsim::ConvertRigidGradientQuaternionToLie(
     Span<real const> inGrad,
     Span<real> outGrad,
     Error& error) {
-  MOCHI_ERROR_RETURN(error);
   MOCHI_ERROR_IF(isize(inGrad) != RigidSize::kAll, error, "Invalid input gradient size");
   MOCHI_ERROR_IF(isize(outGrad) != RigidSize::kDAll, error, "Invalid output gradient size");
   MOCHI_ERROR_RETURN(error);
@@ -3566,7 +3575,6 @@ void diffsim::ConvertRigidGradientLieToQuaternion(
     Span<real const> inGrad,
     Span<real> outGrad,
     Error& error) {
-  MOCHI_ERROR_RETURN(error);
   MOCHI_ERROR_IF(isize(inGrad) != RigidSize::kDAll, error, "Invalid input gradient size");
   MOCHI_ERROR_IF(isize(outGrad) != RigidSize::kAll, error, "Invalid output gradient size");
   MOCHI_ERROR_RETURN(error);
@@ -3588,26 +3596,7 @@ void diffsim::ConvertArticulatedGradientRotationVectorToLie(
     Span<real const> pose,
     Span<real> outGrad,
     Error& error) {
-  MOCHI_ERROR_IF(actor == nullptr, error, "Actor must not be null");
-  auto const* actorImpl = dynamic_cast<ActorInterfaceImpl const*>(actor);
-  MOCHI_ERROR_IF(!actorImpl, error, "Invalid actor implementation");
-  MOCHI_ERROR_RETURN(error);
-  auto const& reg = actorImpl->reg;
-  auto e = actorImpl->e;
-
-  auto const* shapePtr = reg.try_get<CArticulatedBodyShape const>(e);
-  MOCHI_ERROR_IF(!shapePtr, error, "Actor must be articulated");
-  MOCHI_ERROR_RETURN(error);
-
-  auto const* joints = shapePtr->shape->GetJointsData();
-  auto const numDofs = reg.get<CActorDofInfo const>(e).dofsSize;
-  MOCHI_ERROR_IF(isize(pose) != numDofs, error, "Invalid pose size");
-  MOCHI_ERROR_IF(isize(outGrad) != numDofs, error, "Invalid gradient size");
-  MOCHI_ERROR_RETURN(error);
-
-  // Cotangent chain rule: gradLie = (d rvec / d delta)^T * gradRotVec.
-  articulated::InverseTransportInputOfLieJacobian(
-      joints->jointTypes, joints->dofInfo, AsConstView(pose), AsView(outGrad).Transpose());
+  ConvertArticulatedGradient(actor, pose, /*toLie*/ true, outGrad, error);
 }
 
 ActorInterfacePtr CreateActorInterface(entt::registry& reg, entt::entity e, Scene* scene) {

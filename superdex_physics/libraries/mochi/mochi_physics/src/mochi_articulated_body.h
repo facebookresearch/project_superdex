@@ -911,14 +911,26 @@ void UpdateVSym(
     CArticulatedLinkVels& outLinkVels);
 
 /*
+ * [Differentiability] Projects a derived state gradient to a state gradient, dg/dq = dg/dx * dx/dq.
+ * The derived state stacks the joint DoFs and the link DoFs.
+ */
+void ProjectDerivedStateGradientImpl(
+    ArticulatedJacobian const& jacobian,
+    ColumnVectorView<real const> derivedStateGrad,
+    ColumnVectorView<real> outStateGrad);
+
+/*
  * [Differentiability] System to project a derived state gradient to a state gradient.
  * It computes dg/dq = dg/dx * dx/dq.
  */
-void ProjectDerivedStateGradient(
+MOCHI_FORCE_INLINE void ProjectDerivedStateGradient(
     ecs::Included<TagArticulatedActor>,
     CArticulatedJacobian const& jacobian,
     CDiffContainerDerivedState const& derivedStateGrad,
-    CDiffContainerState& outStateGrad);
+    CDiffContainerState& outStateGrad) {
+  ProjectDerivedStateGradientImpl(
+      jacobian.value, AsConstView(derivedStateGrad), AsView(outStateGrad));
+}
 
 /*
  * [Differentiability] System to shift a derived state gradient.

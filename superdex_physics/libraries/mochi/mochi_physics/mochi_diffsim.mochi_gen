@@ -175,16 +175,6 @@ fn diffsim::PrepareBackPropagate(Scene* scene, StateHandle stateNew, StateHandle
 // @param[in] scene The differentiable scene.
 fn diffsim::BackPropagate(Scene* scene) -> void [release_gil, mochi_error];
 
-// @brief Convert in-place gradient wrt rigid-actor state from local (Lie-parameterized)
-// representation to full rotation-vector representation.
-//
-// @details This conversion is necessary for gradient-based optimization. outGrad must have size 6
-// (3 translation + 3 rotation DoFs).
-//
-// @param[in] state The rigid-actor state transform.
-// @param[in,out] outGrad In: Lie-parameterized gradient. Out: rotation-vector gradient. Size 6.
-fn diffsim::ConvertRigidGradientLieToRotationVector(TransformRT const& state, Span<real> outGrad) -> void [mochi_error];
-
 // @brief Convert gradient wrt rigid-actor state from local (Lie-parameterized) to quaternion
 // representation.
 //

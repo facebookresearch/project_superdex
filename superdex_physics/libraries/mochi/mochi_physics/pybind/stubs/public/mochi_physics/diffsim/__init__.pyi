@@ -280,25 +280,6 @@ def back_propagate(scene: mochi_physics.Scene) -> None:
         TODO: The function is not tested with variable time-stepping yet.
     """
 
-def convert_rigid_gradient_lie_to_rotation_vector(
-    state: mochi_physics.TransformRT,
-    out_grad: mochi_physics.ArrayLikeReal,
-) -> None:
-    """Convert in-place gradient wrt rigid-actor state from local (Lie-parameterized)
-    representation to full rotation-vector representation.
-
-    This conversion is necessary for gradient-based optimization. outGrad must have
-    size 6 (3 translation + 3 rotation DoFs).
-
-    Args:
-        state (TransformRT): The rigid-actor state transform.
-        out_grad (ArrayLikeReal): In: Lie-parameterized gradient. Out:
-            rotation-vector gradient. Size 6.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-    """
-
 def convert_rigid_gradient_lie_to_quaternion(
     state: mochi_physics.TransformRT,
     in_grad: mochi_physics.ArrayLikeReal,
