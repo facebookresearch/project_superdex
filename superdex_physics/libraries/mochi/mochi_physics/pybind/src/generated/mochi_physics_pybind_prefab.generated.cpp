@@ -1707,9 +1707,6 @@ void mochi::DefineMochiPhysics_MochiPhysicsPrefab([[maybe_unused]] nb::module_& 
   Define_prefab_LayerContactEntry(registry);
   Define_prefab_ContactFilter(registry);
   Define_prefab_ScenePrefab(registry);
-  Define_prefab_PrefabParams(registry);
-  Define_prefab_AddToSceneResult(registry);
-  Define_prefab_ExportParams(registry);
   m_prefab.def("load_from_file", [](std::string_view prefab_path, std::string_view root_path) {
     CheckContext();
     mochi::Error error;
@@ -1762,6 +1759,8 @@ void mochi::DefineMochiPhysics_MochiPhysicsPrefab([[maybe_unused]] nb::module_& 
     , "Serialize a :class:`~superdex.physics.prefab.ScenePrefab` to a JSON string.\n\nArgs:\n    prefab (ScenePrefab): The :class:`~superdex.physics.prefab.ScenePrefab` to\n        serialize.\n\nReturns:\n    The JSON string, or an empty string on error.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Does NOT serialize nested prefabs. Only the top-level prefab data is\n    written.\n\nSee Also:\n    :func:`~superdex.physics.prefab.save_to_json_file`"
   );
 
+  Define_prefab_PrefabParams(registry);
+  Define_prefab_AddToSceneResult(registry);
   m_prefab.def("add_to_scene", [](mochi::prefab::ScenePrefab const& prefab, mochi::Scene* scene, mochi::prefab::PrefabParams const& params) {
     mochi::Error error;
     auto result = mochi::prefab::AddToScene(prefab, scene, params, error);
@@ -1896,6 +1895,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsPrefab([[maybe_unused]] nb::module_& 
     , "Ensure that all nested prefabs and shape files are loaded, skipping any that are\nalready loaded.\n\nArgs:\n    prefab (ScenePrefab): The :class:`~superdex.physics.prefab.ScenePrefab`\n        whose nested prefabs and shapes will be loaded.\n    root_path (str): Root directory for resolving relative paths, except those\n        resolved against a prefab file.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Use this if the file was loaded via\n    :func:`~superdex.physics.prefab.shallow_load_from_file` or\n    :func:`~superdex.physics.prefab.shallow_load_from_json_string` or if the\n    :class:`~superdex.physics.prefab.ScenePrefab` was created procedurally.\n\nNote:\n    You do not need to call this after\n    :func:`~superdex.physics.prefab.load_from_file` or\n    :func:`~superdex.physics.prefab.load_from_json_string` because they load all\n    nested content for you.\n\nNote:\n    A prefab must not reference itself, directly or indirectly.\n\nNote:\n    If a reference already contains a loaded prefab, this function does not\n    reload its file, even when its path is non-empty; it still loads any missing\n    nested prefabs. A reference with neither a path nor a loaded prefab is\n    invalid. See :attr:`~superdex.physics.prefab.PrefabReference.path` for when\n    a path is required.\n\nWarning:\n    If this function returns an error, the input prefab may remain partially\n    loaded. A reference that was unloaded when the call began remains unloaded\n    if its file or any prefab nested within it fails to load.\n\nSee Also:\n    :func:`~superdex.physics.prefab.load_nested_prefabs`,\n    :func:`~superdex.physics.prefab.load_shapes`,\n    :func:`~superdex.physics.prefab.add_to_scene`"
   );
 
+  Define_prefab_ExportParams(registry);
   m_prefab.def("export_scene", [](mochi::Scene const* scene, std::string_view export_name, std::string_view output_dir, mochi::prefab::ExportParams const& params) {
     mochi::Error error;
     mochi::prefab::ExportScene(scene, export_name, output_dir, params, error);

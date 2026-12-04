@@ -49,11 +49,26 @@ void mochi::DeclareMochiCore_MochiCore([[maybe_unused]] nb::module_& m, [[maybe_
     nb::cast<nb::dict>(boundEnum.attr("_member_map_")).attr("__setitem__")("INVALID", boundEnum.attr("COUNT"));
   }
 
+  registry.StoreClass(nb::class_<mochi::ArticulatedCycleJoint>(m, "ArticulatedCycleJoint", "Defines a cycle-closing joint in an articulated body.\n\nCycle joints create closed loops in the kinematic chain, allowing topologies\nbeyond simple trees."));
   nb::enum_<mochi::RoutingElementType>(m, "RoutingElementType", "Selects how a :class:`~superdex.physics.RoutingElement` is interpreted by a\nspatial tendon.")
     .value("WAYPOINT", mochi::RoutingElementType::Waypoint, "A point fixed in a link's local frame. Adjacent waypoints are joined by a\n    straight segment whose length contributes to the tendon length.")
     .value("LINEAR_JOINT", mochi::RoutingElementType::LinearJoint, "A constant moment arm contributing `coefficient * jointCoordinate`. Carries no\n    geometry and breaks the polyline between waypoints.")
   ;
 
+  registry.StoreClass(nb::class_<mochi::RoutingElement>(m, "RoutingElement", "One ordered element in a spatial tendon's heterogeneous routing list.\n\nA :class:`WAYPOINT <superdex.physics.RoutingElementType>` uses :attr:`index` (a\nlink index) and :attr:`local_position`; a :class:`LINEAR_JOINT\n<superdex.physics.RoutingElementType>` uses :attr:`index` (a joint index) and\n:attr:`coefficient`. Order matters: a segment forms only between adjacent\nwaypoints, so a linear-joint element between two waypoints leaves a gap."));
+  registry.StoreClass(nb::class_<mochi::BlendingData>(m, "BlendingData", "Blending data for one source shape within a soft skinned mesh.\n\nSee Also:\n    :class:`~superdex.physics.BlendingDataView`"));
+  registry.StoreClass(nb::class_<mochi::BlendingDataView>(m, "BlendingDataView", "Non-owning view of blending data for one source shape within a soft skinned\nmesh.\n\nSee Also:\n    :class:`~superdex.physics.BlendingData`"));
+  registry.StoreClass(nb::class_<mochi::SkinningData>(m, "SkinningData", "Skinning data for a SuperDex mesh.\n\nSee Also:\n    :class:`~superdex.physics.SkinningDataView`"));
+  registry.StoreClass(nb::class_<mochi::SkinningDataView>(m, "SkinningDataView", "Non-owning view of skinning data for a SuperDex mesh.\n\nSee Also:\n    :class:`~superdex.physics.SkinningData`"));
+  registry.StoreClass(nb::class_<mochi::MeshData>(m, "MeshData", "Mesh data for a SuperDex actor or model file.\n\nSee Also:\n    :class:`~superdex.physics.MeshDataView`"));
+  registry.StoreClass(nb::class_<mochi::MeshDataView>(m, "MeshDataView", "Non-owning view of mesh data for a SuperDex actor or model file.\n\nSee Also:\n    :class:`~superdex.physics.MeshData`"));
+  registry.StoreClass(nb::class_<mochi::GridSdfData>(m, "GridSdfData", "Data for a precomputed signed-distance-field grid.\n\nSee Also:\n    :class:`~superdex.physics.GridSdfDataView`"));
+  registry.StoreClass(nb::class_<mochi::GridSdfDataView>(m, "GridSdfDataView", "Non-owning view of data for a precomputed signed-distance-field grid.\n\nSee Also:\n    :class:`~superdex.physics.GridSdfData`"));
+  registry.StoreClass(nb::class_<mochi::Box>(m, "Box", "Oriented box represented by center, half extents, and rotation."));
+  registry.StoreClass(nb::class_<mochi::Plane>(m, "Plane", "Plane represented by a unit normal and signed distance from the origin."));
+  registry.StoreClass(nb::class_<mochi::Sphere>(m, "Sphere", "Sphere represented by center and radius."));
+  registry.StoreClass(nb::class_<mochi::ModelData>(m, "ModelData", "Contents of a SuperDex model file.\n\nSee Also:\n    :class:`~superdex.physics.ModelDataView`"));
+  registry.StoreClass(nb::class_<mochi::ModelDataView>(m, "ModelDataView", "Non-owning view of the contents of a SuperDex model file.\n\nSee Also:\n    :class:`~superdex.physics.ModelData`"));
   nb::enum_<mochi::VerbosityLevel>(m, "VerbosityLevel", "Verbosity levels for solvers and optimizers.")
     .value("SILENT", mochi::VerbosityLevel::Silent, "No output.")
     .value("ERROR", mochi::VerbosityLevel::Error, "Only errors.")
@@ -116,6 +131,17 @@ void mochi::DeclareMochiCore_MochiCore([[maybe_unused]] nb::module_& m, [[maybe_
     .value("COUNT", mochi::MeshFileType::Count)
   ;
 
+  registry.StoreClass(nb::class_<mochi::GridSdfParams>(m, "GridSdfParams", "Parameters controlling the resolution of grid-based Signed Distance Fields\n(SDF).\n\nA GridSdf represents the SDF to a closed surface mesh as a 3D grid where each\nvertex stores the signed distance to the surface mesh. The SDF grid resolution\nand bounds are controlled by these parameters."));
+  registry.StoreClass(nb::class_<mochi::LinearElasticMaterialParams>(m, "LinearElasticMaterialParams", "Parameters for a linear elastic material model."));
+  registry.StoreClass(nb::class_<mochi::StVenantKirchhoffMaterialParams>(m, "StVenantKirchhoffMaterialParams", "Parameters for the St. Venant-Kirchhoff material model."));
+  registry.StoreClass(nb::class_<mochi::NeoHookeanMaterialParams>(m, "NeoHookeanMaterialParams", "Parameters for the Smith stable Neo-Hookean material model."));
+  registry.StoreClass(nb::class_<mochi::ActiveAnisoArapMaterialParams>(m, "ActiveAnisoArapMaterialParams", "Parameters for the active anisotropic ARAP material component."));
+  registry.StoreClass(nb::class_<mochi::ActiveNeoHookeanMaterialParams>(m, "ActiveNeoHookeanMaterialParams", "Parameters for a material combining passive Neo-Hookean and active anisotropic\nterms."));
+  registry.StoreClass(nb::class_<mochi::ArapMaterialParams>(m, "ArapMaterialParams", "Parameters for an as-rigid-as-possible material model."));
+  registry.StoreClass(nb::class_<mochi::ActiveShapeTargetingArapMaterialParams>(m, "ActiveShapeTargetingArapMaterialParams", "Parameters for an active ARAP material targeting a preferred shape tensor."));
+  registry.StoreClass(nb::class_<mochi::SoftMaterialParams>(m, "SoftMaterialParams", "Parameters for a homogeneous soft material."));
+  registry.StoreClass(nb::class_<mochi::PerElementSoftMaterialData>(m, "PerElementSoftMaterialData", "Per-element soft material data for heterogeneous materials.\n\nSee Also:\n    :class:`~superdex.physics.PerElementSoftMaterialDataView`"));
+  registry.StoreClass(nb::class_<mochi::PerElementSoftMaterialDataView>(m, "PerElementSoftMaterialDataView", "Non-owning view of per-element soft material data.\n\nSee Also:\n    :class:`~superdex.physics.PerElementSoftMaterialData`"));
   nb::enum_<mochi::ColliderType>(m, "ColliderType", "Collision detection geometry for an :class:`~superdex.physics.Actor`.\n\nNote:\n    This setting controls how OTHER actors detect contact with this actor. It\n    does not affect how this actor detects contact with other actors.")
     .value("NONE", mochi::ColliderType::None, "No collision representation. Other actors cannot detect contact with this actor.\n    \n    Note:\n        It does NOT prevent this actor from detecting contact with other actors.")
     .value("AUTO", mochi::ColliderType::Auto, "Automatic collider type selection based on the actor's shape.\n    \n    Note:\n        Mochi will select the most appropriate collider type based on the actor's\n        shape and type: - Implicit sphere shapes: :class:`SPHERE\n        <superdex.physics.ColliderType>` - Implicit plane shapes: :class:`PLANE\n        <superdex.physics.ColliderType>` - Mesh shapes on volumetric actors (e.g.,\n        rigid, soft): :class:`SDF <superdex.physics.ColliderType>` - Shell and rod\n        actors: :class:`POINT_CLOUD <superdex.physics.ColliderType>`\n    \n    Note:\n        If Auto is set on an actor, a valid collider type will be assigned even if\n        the shape's default collider type is :class:`NONE\n        <superdex.physics.ColliderType>`. If you want :class:`NONE\n        <superdex.physics.ColliderType>`, set :class:`NONE\n        <superdex.physics.ColliderType>` explicitly as your collider type.\n    \n    Note:\n        After initialization, :meth:`~superdex.physics.Actor.get_collider_type` will\n        return the selected type, not :class:`AUTO <superdex.physics.ColliderType>`.")
@@ -128,6 +154,9 @@ void mochi::DeclareMochiCore_MochiCore([[maybe_unused]] nb::module_& m, [[maybe_
     .value("COUNT", mochi::ColliderType::Count, "Number of collider type enum values.")
   ;
 
+  registry.StoreClass(nb::class_<mochi::ContactParams>(m, "ContactParams", "Parameters for contact mechanics simulation.\n\nNote:\n    For each field without an actor-pair override, contact between a colliding\n    actor and a collider uses the collider's contact parameter (not the\n    colliding actor's). The exceptions are: - For friction and dissipation\n    coefficients (:attr:`viscous_friction_coefficient`,\n    :attr:`coulomb_friction_coefficient`,\n    :attr:`normal_viscous_damping_coefficient`), the geometric mean of the\n    colliding and collider's coefficients is used. This disables\n    friction/dissipation if either of them does. - For penalty coefficient\n    (:attr:`penalty_coefficient`), friction velocity threshold\n    (:attr:`friction_falloff_vel`) and presliding displacement\n    (:attr:`presliding_displacement`), the geometric mean of the colliding and\n    collider's values is used, except if the collider is static in which case\n    the colliding's values are used. - Elasto-plastic friction is preferred\n    (:attr:`prefer_elasto_plastic_friction`) only if both the colliding and the\n    collider prefer it.\n\nSee Also:\n    :meth:`~superdex.physics.Scene.set_contact_pair_params_override`"));
+  registry.StoreClass(nb::class_<mochi::ArticulatedJointFrictionParams>(m, "ArticulatedJointFrictionParams", "Per-joint friction parameters for articulated bodies.\n\nViscous and dry friction force/torque contributions are added together. -\nViscous friction force/torque is proportional to velocity with coefficient\n:attr:`viscous`. - Dry friction is elasto-plastic. Each joint keeps a friction\nanchor, and its dry friction force/torque grows with the (linear or angular)\ndisplacement of the joint from the anchor, up to the static peak :attr:`coulomb`\n+ :attr:`stiction_extra` at :attr:`presliding_displacement`. A load below the\nstatic peak is held at the displacement from the anchor that balances it. Beyond\nthe presliding displacement, the joint slides, and its anchor follows it. -\nWhile the joint slides, dry friction force/torque (excluding additional viscous\nfriction) has magnitude :attr:`coulomb` + :attr:`stiction_extra` *\nexp(-pow(``|v|`` / :attr:`stribeck_vel`, 2)) when :attr:`stribeck_vel` is\npositive, with ``|v|`` the magnitude of the (linear or angular) sliding\nvelocity. If it is zero, the Stribeck term is omitted and the magnitude is\n:attr:`coulomb`. This causes friction to decrease smoothly from the peak static\nvalue to :attr:`coulomb` at high velocities.\n\nNote:\n    The friction anchors are part of the actor history. Setting the joint\n    positions resets them; other setters keep them.\n\nNote:\n    Units are [N] and [m] for translation DoFs (prismatic joints), and [N·m] and\n    [rad] for rotation DoFs (revolute and spherical joints)."));
+  registry.StoreClass(nb::class_<mochi::ArticulatedDofInfo>(m, "ArticulatedDofInfo", "Degree-of-freedom layout information for one articulated joint."));
   nb::enum_<mochi::LogChannel>(m, "LogChannel", "Log message channel.")
     .value("VERBOSE", mochi::LogChannel::Verbose)
     .value("INFO", mochi::LogChannel::Info)
@@ -136,6 +165,8 @@ void mochi::DeclareMochiCore_MochiCore([[maybe_unused]] nb::module_& m, [[maybe_
     .value("COUNT", mochi::LogChannel::Count)
   ;
 
+  registry.StoreClass(nb::class_<mochi::SaturationHessianParams>(m, "SaturationHessianParams", "[Experimental] Controls whether force-saturation terms use a fitted quadratic\nHessian independently for each saturation pathway.\n\nFor each flag, `true` selects the fitted Hessian, which is more stable. `false`\nselects the exact analytical Hessian, which may converge faster but is less\nstable.\n\nNote:\n    When a flag is `false`, the solver will try first with the true Hessian for\n    that pathway. If a Newton attempt fails, the solver retries with fitted\n    Hessians for all pathways and keeps them for the rest of that nonlinear\n    solve. With the exact contact-friction or joint-friction Hessian and a line\n    search, it also switches to them when an iteration starts with an\n    elasto-plastic contact or joint at or past reverse presliding yield. Each\n    solve starts from these flags.\n\nWarning:\n    This is an experimental feature. It may be changed or removed in the future.\n    Use at your own risk."));
+  registry.StoreClass(nb::class_<mochi::ExperimentalEvalParams>(m, "ExperimentalEvalParams", "[Experimental] Evaluation settings common to the full scene.\n\nThey tune the evaluation of internal models (contact, constraints, etc).\n\nWarning:\n    This is an experimental feature. It may be changed or removed in the future.\n    Use at your own risk."));
   {
     auto boundEnum = nb::enum_<mochi::NonLinearSolverType>(m, "NonLinearSolverType", "Non-linear solver algorithm.");
     boundEnum
@@ -199,6 +230,7 @@ void mochi::DeclareMochiCore_MochiCore([[maybe_unused]] nb::module_& m, [[maybe_
     nb::cast<nb::dict>(boundEnum.attr("_member_map_")).attr("__setitem__")("DEFAULT", boundEnum.attr("EISENSTAT_WALKER2"));
   }
 
+  registry.StoreClass(nb::class_<mochi::NonLinearSolverParams>(m, "NonLinearSolverParams", "Parameters for non-linear implicit solves."));
   {
     auto boundEnum = nb::enum_<mochi::LinearSolverType>(m, "LinearSolverType", "Linear solver algorithm.");
     boundEnum
@@ -258,6 +290,7 @@ void mochi::DeclareMochiCore_MochiCore([[maybe_unused]] nb::module_& m, [[maybe_
     nb::cast<nb::dict>(boundEnum.attr("_member_map_")).attr("__setitem__")("DEFAULT", boundEnum.attr("PRECONDITIONED_RESIDUAL_L2"));
   }
 
+  registry.StoreClass(nb::class_<mochi::LinearSolverParams>(m, "LinearSolverParams", "Parameters for linear solves."));
   {
     auto boundEnum = nb::enum_<mochi::IntegrationMethod>(m, "IntegrationMethod", "Time-integration method.");
     boundEnum
@@ -331,39 +364,6 @@ void mochi::DeclareMochiCore_MochiCore([[maybe_unused]] nb::module_& m, [[maybe_
     nb::cast<nb::dict>(boundEnum.attr("_member_map_")).attr("__setitem__")("DEFAULT", boundEnum.attr("FLU"));
   }
 
-  registry.StoreClass(nb::class_<mochi::ArticulatedCycleJoint>(m, "ArticulatedCycleJoint", "Defines a cycle-closing joint in an articulated body.\n\nCycle joints create closed loops in the kinematic chain, allowing topologies\nbeyond simple trees."));
-  registry.StoreClass(nb::class_<mochi::RoutingElement>(m, "RoutingElement", "One ordered element in a spatial tendon's heterogeneous routing list.\n\nA :class:`WAYPOINT <superdex.physics.RoutingElementType>` uses :attr:`index` (a\nlink index) and :attr:`local_position`; a :class:`LINEAR_JOINT\n<superdex.physics.RoutingElementType>` uses :attr:`index` (a joint index) and\n:attr:`coefficient`. Order matters: a segment forms only between adjacent\nwaypoints, so a linear-joint element between two waypoints leaves a gap."));
-  registry.StoreClass(nb::class_<mochi::BlendingData>(m, "BlendingData", "Blending data for one source shape within a soft skinned mesh.\n\nSee Also:\n    :class:`~superdex.physics.BlendingDataView`"));
-  registry.StoreClass(nb::class_<mochi::BlendingDataView>(m, "BlendingDataView", "Non-owning view of blending data for one source shape within a soft skinned\nmesh.\n\nSee Also:\n    :class:`~superdex.physics.BlendingData`"));
-  registry.StoreClass(nb::class_<mochi::SkinningData>(m, "SkinningData", "Skinning data for a SuperDex mesh.\n\nSee Also:\n    :class:`~superdex.physics.SkinningDataView`"));
-  registry.StoreClass(nb::class_<mochi::SkinningDataView>(m, "SkinningDataView", "Non-owning view of skinning data for a SuperDex mesh.\n\nSee Also:\n    :class:`~superdex.physics.SkinningData`"));
-  registry.StoreClass(nb::class_<mochi::MeshData>(m, "MeshData", "Mesh data for a SuperDex actor or model file.\n\nSee Also:\n    :class:`~superdex.physics.MeshDataView`"));
-  registry.StoreClass(nb::class_<mochi::MeshDataView>(m, "MeshDataView", "Non-owning view of mesh data for a SuperDex actor or model file.\n\nSee Also:\n    :class:`~superdex.physics.MeshData`"));
-  registry.StoreClass(nb::class_<mochi::GridSdfData>(m, "GridSdfData", "Data for a precomputed signed-distance-field grid.\n\nSee Also:\n    :class:`~superdex.physics.GridSdfDataView`"));
-  registry.StoreClass(nb::class_<mochi::GridSdfDataView>(m, "GridSdfDataView", "Non-owning view of data for a precomputed signed-distance-field grid.\n\nSee Also:\n    :class:`~superdex.physics.GridSdfData`"));
-  registry.StoreClass(nb::class_<mochi::Box>(m, "Box", "Oriented box represented by center, half extents, and rotation."));
-  registry.StoreClass(nb::class_<mochi::Plane>(m, "Plane", "Plane represented by a unit normal and signed distance from the origin."));
-  registry.StoreClass(nb::class_<mochi::Sphere>(m, "Sphere", "Sphere represented by center and radius."));
-  registry.StoreClass(nb::class_<mochi::ModelData>(m, "ModelData", "Contents of a SuperDex model file.\n\nSee Also:\n    :class:`~superdex.physics.ModelDataView`"));
-  registry.StoreClass(nb::class_<mochi::ModelDataView>(m, "ModelDataView", "Non-owning view of the contents of a SuperDex model file.\n\nSee Also:\n    :class:`~superdex.physics.ModelData`"));
-  registry.StoreClass(nb::class_<mochi::GridSdfParams>(m, "GridSdfParams", "Parameters controlling the resolution of grid-based Signed Distance Fields\n(SDF).\n\nA GridSdf represents the SDF to a closed surface mesh as a 3D grid where each\nvertex stores the signed distance to the surface mesh. The SDF grid resolution\nand bounds are controlled by these parameters."));
-  registry.StoreClass(nb::class_<mochi::LinearElasticMaterialParams>(m, "LinearElasticMaterialParams", "Parameters for a linear elastic material model."));
-  registry.StoreClass(nb::class_<mochi::StVenantKirchhoffMaterialParams>(m, "StVenantKirchhoffMaterialParams", "Parameters for the St. Venant-Kirchhoff material model."));
-  registry.StoreClass(nb::class_<mochi::NeoHookeanMaterialParams>(m, "NeoHookeanMaterialParams", "Parameters for the Smith stable Neo-Hookean material model."));
-  registry.StoreClass(nb::class_<mochi::ActiveAnisoArapMaterialParams>(m, "ActiveAnisoArapMaterialParams", "Parameters for the active anisotropic ARAP material component."));
-  registry.StoreClass(nb::class_<mochi::ActiveNeoHookeanMaterialParams>(m, "ActiveNeoHookeanMaterialParams", "Parameters for a material combining passive Neo-Hookean and active anisotropic\nterms."));
-  registry.StoreClass(nb::class_<mochi::ArapMaterialParams>(m, "ArapMaterialParams", "Parameters for an as-rigid-as-possible material model."));
-  registry.StoreClass(nb::class_<mochi::ActiveShapeTargetingArapMaterialParams>(m, "ActiveShapeTargetingArapMaterialParams", "Parameters for an active ARAP material targeting a preferred shape tensor."));
-  registry.StoreClass(nb::class_<mochi::SoftMaterialParams>(m, "SoftMaterialParams", "Parameters for a homogeneous soft material."));
-  registry.StoreClass(nb::class_<mochi::PerElementSoftMaterialData>(m, "PerElementSoftMaterialData", "Per-element soft material data for heterogeneous materials.\n\nSee Also:\n    :class:`~superdex.physics.PerElementSoftMaterialDataView`"));
-  registry.StoreClass(nb::class_<mochi::PerElementSoftMaterialDataView>(m, "PerElementSoftMaterialDataView", "Non-owning view of per-element soft material data.\n\nSee Also:\n    :class:`~superdex.physics.PerElementSoftMaterialData`"));
-  registry.StoreClass(nb::class_<mochi::ContactParams>(m, "ContactParams", "Parameters for contact mechanics simulation.\n\nNote:\n    For each field without an actor-pair override, contact between a colliding\n    actor and a collider uses the collider's contact parameter (not the\n    colliding actor's). The exceptions are: - For friction and dissipation\n    coefficients (:attr:`viscous_friction_coefficient`,\n    :attr:`coulomb_friction_coefficient`,\n    :attr:`normal_viscous_damping_coefficient`), the geometric mean of the\n    colliding and collider's coefficients is used. This disables\n    friction/dissipation if either of them does. - For penalty coefficient\n    (:attr:`penalty_coefficient`), friction velocity threshold\n    (:attr:`friction_falloff_vel`) and presliding displacement\n    (:attr:`presliding_displacement`), the geometric mean of the colliding and\n    collider's values is used, except if the collider is static in which case\n    the colliding's values are used. - Elasto-plastic friction is preferred\n    (:attr:`prefer_elasto_plastic_friction`) only if both the colliding and the\n    collider prefer it.\n\nSee Also:\n    :meth:`~superdex.physics.Scene.set_contact_pair_params_override`"));
-  registry.StoreClass(nb::class_<mochi::ArticulatedJointFrictionParams>(m, "ArticulatedJointFrictionParams", "Per-joint friction parameters for articulated bodies.\n\nViscous and dry friction force/torque contributions are added together. -\nViscous friction force/torque is proportional to velocity with coefficient\n:attr:`viscous`. - Dry friction is elasto-plastic. Each joint keeps a friction\nanchor, and its dry friction force/torque grows with the (linear or angular)\ndisplacement of the joint from the anchor, up to the static peak :attr:`coulomb`\n+ :attr:`stiction_extra` at :attr:`presliding_displacement`. A load below the\nstatic peak is held at the displacement from the anchor that balances it. Beyond\nthe presliding displacement, the joint slides, and its anchor follows it. -\nWhile the joint slides, dry friction force/torque (excluding additional viscous\nfriction) has magnitude :attr:`coulomb` + :attr:`stiction_extra` *\nexp(-pow(``|v|`` / :attr:`stribeck_vel`, 2)) when :attr:`stribeck_vel` is\npositive, with ``|v|`` the magnitude of the (linear or angular) sliding\nvelocity. If it is zero, the Stribeck term is omitted and the magnitude is\n:attr:`coulomb`. This causes friction to decrease smoothly from the peak static\nvalue to :attr:`coulomb` at high velocities.\n\nNote:\n    The friction anchors are part of the actor history. Setting the joint\n    positions resets them; other setters keep them.\n\nNote:\n    Units are [N] and [m] for translation DoFs (prismatic joints), and [N·m] and\n    [rad] for rotation DoFs (revolute and spherical joints)."));
-  registry.StoreClass(nb::class_<mochi::ArticulatedDofInfo>(m, "ArticulatedDofInfo", "Degree-of-freedom layout information for one articulated joint."));
-  registry.StoreClass(nb::class_<mochi::SaturationHessianParams>(m, "SaturationHessianParams", "[Experimental] Controls whether force-saturation terms use a fitted quadratic\nHessian independently for each saturation pathway.\n\nFor each flag, `true` selects the fitted Hessian, which is more stable. `false`\nselects the exact analytical Hessian, which may converge faster but is less\nstable.\n\nNote:\n    When a flag is `false`, the solver will try first with the true Hessian for\n    that pathway. If a Newton attempt fails, the solver retries with fitted\n    Hessians for all pathways and keeps them for the rest of that nonlinear\n    solve. With the exact contact-friction or joint-friction Hessian and a line\n    search, it also switches to them when an iteration starts with an\n    elasto-plastic contact or joint at or past reverse presliding yield. Each\n    solve starts from these flags.\n\nWarning:\n    This is an experimental feature. It may be changed or removed in the future.\n    Use at your own risk."));
-  registry.StoreClass(nb::class_<mochi::ExperimentalEvalParams>(m, "ExperimentalEvalParams", "[Experimental] Evaluation settings common to the full scene.\n\nThey tune the evaluation of internal models (contact, constraints, etc).\n\nWarning:\n    This is an experimental feature. It may be changed or removed in the future.\n    Use at your own risk."));
-  registry.StoreClass(nb::class_<mochi::NonLinearSolverParams>(m, "NonLinearSolverParams", "Parameters for non-linear implicit solves."));
-  registry.StoreClass(nb::class_<mochi::LinearSolverParams>(m, "LinearSolverParams", "Parameters for linear solves."));
   registry.StoreClass(nb::class_<mochi::CoordinateSpace>(m, "CoordinateSpace", "Coordinate-axis convention and linear unit scale."));
 }
 
@@ -1654,6 +1654,30 @@ MOCHI_NO_INLINE void Define_CoordinateSpace(PybindRegistry& registry) {
 } // namespace
 
 void mochi::DefineMochiCore_MochiCore([[maybe_unused]] nb::module_& m, [[maybe_unused]] PybindRegistry& registry) {
+  m.attr("REAL3_ZEROS") = nb::cast(mochi::kReal3Zeros);
+
+  m.attr("REAL3_ONES") = nb::cast(mochi::kReal3Ones);
+
+  m.attr("REAL3_X_AXIS") = nb::cast(mochi::kReal3XAxis);
+
+  m.attr("REAL3_Y_AXIS") = nb::cast(mochi::kReal3YAxis);
+
+  m.attr("REAL3_Z_AXIS") = nb::cast(mochi::kReal3ZAxis);
+
+  m.attr("MINUS2_PI_PLUS2_PI") = nb::cast(mochi::kMinus2PiPlus2Pi);
+
+  m.attr("UNIT_INTERVAL") = nb::cast(mochi::kUnitInterval);
+
+  m.attr("MESH_DATA_SPACE_DIM") = nb::cast(mochi::kMeshDataSpaceDim);
+
+  m.attr("GRID_SDF_DEFAULT_BOUNDARY_PADDING") = nb::cast(mochi::kGridSdfDefaultBoundaryPadding);
+
+  m.attr("DEFAULT_DENSITY") = nb::cast(mochi::kDefaultDensity);
+
+  m.attr("DEFAULT_REL_STEP_TOL") = nb::cast(mochi::kDefaultRelStepTol);
+
+  m.attr("AUTO_LINEAR_SOLVER_MAX_ITER") = nb::cast(mochi::kAutoLinearSolverMaxIter);
+
   Define_ArticulatedCycleJoint(registry);
   Define_RoutingElement(registry);
   Define_BlendingData(registry);
@@ -1688,29 +1712,5 @@ void mochi::DefineMochiCore_MochiCore([[maybe_unused]] nb::module_& m, [[maybe_u
   Define_NonLinearSolverParams(registry);
   Define_LinearSolverParams(registry);
   Define_CoordinateSpace(registry);
-  m.attr("REAL3_ZEROS") = nb::cast(mochi::kReal3Zeros);
-
-  m.attr("REAL3_ONES") = nb::cast(mochi::kReal3Ones);
-
-  m.attr("REAL3_X_AXIS") = nb::cast(mochi::kReal3XAxis);
-
-  m.attr("REAL3_Y_AXIS") = nb::cast(mochi::kReal3YAxis);
-
-  m.attr("REAL3_Z_AXIS") = nb::cast(mochi::kReal3ZAxis);
-
-  m.attr("MINUS2_PI_PLUS2_PI") = nb::cast(mochi::kMinus2PiPlus2Pi);
-
-  m.attr("UNIT_INTERVAL") = nb::cast(mochi::kUnitInterval);
-
-  m.attr("MESH_DATA_SPACE_DIM") = nb::cast(mochi::kMeshDataSpaceDim);
-
-  m.attr("GRID_SDF_DEFAULT_BOUNDARY_PADDING") = nb::cast(mochi::kGridSdfDefaultBoundaryPadding);
-
-  m.attr("DEFAULT_DENSITY") = nb::cast(mochi::kDefaultDensity);
-
-  m.attr("DEFAULT_REL_STEP_TOL") = nb::cast(mochi::kDefaultRelStepTol);
-
-  m.attr("AUTO_LINEAR_SOLVER_MAX_ITER") = nb::cast(mochi::kAutoLinearSolverMaxIter);
-
 }
 // clang-format on

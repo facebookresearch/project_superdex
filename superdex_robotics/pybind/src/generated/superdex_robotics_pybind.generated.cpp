@@ -36,6 +36,11 @@ namespace mochi {
 void mochi::DeclareSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_& m, [[maybe_unused]] PybindRegistry& registry) {
   auto m_bots = m.def_submodule("bots");
 
+  registry.StoreClass(nb::class_<superdex::robotics::RoboticsHandle>(m_bots, "RoboticsHandle", "Shared base handle for bots, controllers, sensors, and actuators. The distinct\nderived handle types below encode the component kind in the C++ type\n(compile-time safety); all share this base's raw value and validity check."));
+  registry.StoreClass(nb::class_<superdex::robotics::BotHandle, superdex::robotics::RoboticsHandle>(m_bots, "BotHandle", "Distinct handle identifying a bot in its owning\n:class:`~superdex.robotics.RoboticsContext`."));
+  registry.StoreClass(nb::class_<superdex::robotics::ControllerHandle, superdex::robotics::RoboticsHandle>(m_bots, "ControllerHandle", "Distinct handle identifying a controller in its owning\n:class:`~superdex.robotics.RoboticsContext`."));
+  registry.StoreClass(nb::class_<superdex::robotics::SensorHandle, superdex::robotics::RoboticsHandle>(m_bots, "SensorHandle", "Distinct handle identifying a sensor in its owning\n:class:`~superdex.robotics.RoboticsContext`."));
+  registry.StoreClass(nb::class_<superdex::robotics::ActuatorHandle, superdex::robotics::RoboticsHandle>(m_bots, "ActuatorHandle", "Distinct handle identifying an actuator in its owning\n:class:`~superdex.robotics.RoboticsContext`."));
   nb::enum_<superdex::robotics::BotFileType>(m_bots, "BotFileType", "Type of content stored in a .superdex_bot file.")
     .value("BOT_PREFAB", superdex::robotics::BotFileType::BotPrefab, "Flat bot parameters.")
     .value("MOD_BOT_PREFAB", superdex::robotics::BotFileType::ModBotPrefab, "Mod bot recipe that produces :class:`~superdex.robotics.BotPrefab`.")
@@ -54,6 +59,17 @@ void mochi::DeclareSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module
     .value("COUNT", superdex::robotics::LinkTransformSpace::Count, "Number of enum values.")
   ;
 
+  registry.StoreClass(nb::class_<superdex::robotics::BotJointPrefab, mochi::prefab::ArticulatedJointPrefab>(m_bots, "BotJointPrefab", "Parameters describing a single joint in a bot."));
+  registry.StoreClass(nb::class_<superdex::robotics::BotSensorPrefab>(m_bots, "BotSensorPrefab", "Parameters describing a single sensor in a bot."));
+  registry.StoreClass(nb::class_<superdex::robotics::BotActuatorPrefab>(m_bots, "BotActuatorPrefab", "Parameters describing a single actuator in a bot."));
+  registry.StoreClass(nb::class_<superdex::robotics::BotLinkPrefab, mochi::prefab::ArticulatedLinkPrefab>(m_bots, "BotLinkPrefab", "Parameters describing a single link (body) in a bot."));
+  registry.StoreClass(nb::class_<superdex::robotics::BotContactOverride>(m_bots, "BotContactOverride", "Used to explicitly enable or disable contact between links in a bot. By default,\nall bots will spawn with contact disabled between links and their first ancestor\nwith a physics body not connected via a Hard joint. This structure can be used\nto either reenable contact on those pairs, or disable contact between links that\nare not strictly child-parent. A bot with a skin also spawns with contact\ndisabled between the skin and the links the bot had when the skin was added, and\nenabled with links attached later (e.g., the arm a skinned hand is attached to).\nTo override contact between the skin and a link, set :attr:`link_a` or\n:attr:`link_b` to :attr:`~superdex.robotics.BotPrefab.name`, which refers to the\nskin. Overrides are applied on bot actors after spawn using\n:meth:`~superdex.physics.Scene.enable_actor_contact_symmetric`.\n\nSee Also:\n    :attr:`~superdex.robotics.BotPrefab.contact_overrides`,\n    :meth:`~superdex.physics.Scene.enable_actor_contact_symmetric`"));
+  registry.StoreClass(nb::class_<superdex::robotics::BotTransmissionPrefab, mochi::experimental::DisplacementControlActuatorParams>(m_bots, "BotTransmissionPrefab", "Common parameters for bot transmissions (linear transmissions and spatial\ntendons).\n\nHolds fields shared by transmission-like actuators that couple joint DOFs via a\ndisplacement-control actuator. Provides the display name and inherits actuator\ntuning parameters from mochi::experimental::DisplacementControlActuatorParams."));
+  registry.StoreClass(nb::class_<superdex::robotics::BotLinearTransmissionPrefab, superdex::robotics::BotTransmissionPrefab>(m_bots, "BotLinearTransmissionPrefab", "Parameters describing a single linear transmission attached to a bot.\n\nMirrors mochi::experimental::LinearTransmissionParams with an added display\n:attr:`~superdex.robotics.BotTransmissionPrefab.name` field and SReflect markup\nso it can live inside :class:`~superdex.robotics.BotPrefab` and round-trip\nthrough the bot's JSON serialization. The three joint arrays\n(:attr:`joint_indices`, :attr:`joint_coefficients`, :attr:`joint_axis_disps`)\nmust always be the same length, with one entry per joint the transmission\ntraverses. The remaining fields are inherited from\n:class:`~superdex.robotics.BotTransmissionPrefab` which inherits\nmochi::experimental::DisplacementControlActuatorParams so that one\ndisplacement-control actuator can be configured alongside each transmission."));
+  registry.StoreClass(nb::class_<superdex::robotics::BotSpatialTendonPrefab, superdex::robotics::BotTransmissionPrefab>(m_bots, "BotSpatialTendonPrefab", "Parameters describing a single spatial tendon attached to a bot.\n\nMirrors mochi::experimental::SpatialTendonParams with an added display\n:attr:`~superdex.robotics.BotTransmissionPrefab.name` field and SReflect markup\nso it can live inside :class:`~superdex.robotics.BotPrefab` and round-trip\nthrough the bot's JSON serialization. The ordered :attr:`routing_elements` list\ndefines waypoint and linear-joint elements traversed by the tendon. The\nremaining fields are inherited from\n:class:`~superdex.robotics.BotTransmissionPrefab` which inherits\nmochi::experimental::DisplacementControlActuatorParams so that one\ndisplacement-control actuator can be configured alongside each tendon."));
+  registry.StoreClass(nb::class_<superdex::robotics::BotPrefab>(m_bots, "BotPrefab", "Complete parameter set for a bot."));
+  registry.StoreClass(nb::class_<superdex::robotics::RoboticsContext>(m_bots, "RoboticsContext", "Resource owner for bots, controllers, sensors, and actuators.\n\nOwns the memory for bots, controllers, sensors, and actuators created through\nit.", nb::never_destruct()));
+  registry.StoreClass(nb::class_<superdex::robotics::ComponentBase>(m_bots, "ComponentBase", "Base class for all bots components (controllers, sensors, actuators). Provides\ncommon state: the associated actor's stale-safe identity, a validity flag, and\nthe Destroy pattern. The validity flag is set to false by RoboticsContext before\ndeletion, allowing dangling-pointer detection alongside generational handles.\n\nThe associated actor is NOT cached as a raw pointer. Its stale-safe identity\n(:class:`~superdex.physics.ActorHandle` / :class:`~superdex.physics.SceneHandle`\n/ owning Mochi context) is retained and :meth:`get_actor` resolves the live\n:class:`~superdex.physics.Actor`\\* on demand, yielding None once the owning\nscene (or the actor) has been destroyed. A component that outlives its mochi\nScene (e.g. the Scene was destroyed before the RoboticsContext) therefore never\ndereferences a dangling Actor* — callers check :meth:`get_actor` for None. This\nassumes the mochi Mochi context outlives the RoboticsContext — the outermost\nlifetime in the mochi ownership graph.", nb::never_destruct()));
   nb::enum_<superdex::robotics::ControllerInputKind>(m_bots, "ControllerInputKind", "What a controller's float input holds (see\n:meth:`~superdex.robotics.ControllerBase.get_input_kind`).")
     .value("NONE", superdex::robotics::ControllerInputKind::None, "Not driven by floats.")
     .value("JOINT_POSITIONS", superdex::robotics::ControllerInputKind::JointPositions, "One position per controlled DOF, ascending [rad or m].")
@@ -62,6 +78,19 @@ void mochi::DeclareSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module
     .value("COUNT", superdex::robotics::ControllerInputKind::Count, "Number of enum values.")
   ;
 
+  registry.StoreClass(nb::class_<superdex::robotics::ControllerBase, superdex::robotics::ComponentBase>(m_bots, "ControllerBase", "Base class for all controllers. Inherits common lifecycle from ComponentBase.\nControllers are identified by string names via RoboticsContext registration, not\nenums.", nb::never_destruct()));
+  registry.StoreClass(nb::class_<superdex::robotics::ControllerBasicOscPdParams>(m_bots, "ControllerBasicOscPdParams", "Basic operational-space PD controller parameters.\n\nMinimal parameter set for a robot-agnostic task-space impedance controller. See\nControllerBasicOscPd for details."));
+  registry.StoreClass(nb::class_<superdex::robotics::ControllerBasicOscPdObsv>(m_bots, "ControllerBasicOscPdObsv", "Observation state — robot state variables read each control step. Fill it with\nGetCurrentObservationsFromMochi to read the live simulation, or populate it\ndirectly from an external state source (e.g., a real robot)."));
+  registry.StoreClass(nb::class_<superdex::robotics::ControllerBasicOscPdTarget>(m_bots, "ControllerBasicOscPdTarget", "Target setpoint for the controller."));
+  registry.StoreClass(nb::class_<superdex::robotics::ControllerBasicOscPd, superdex::robotics::ControllerBase>(m_bots, "ControllerBasicOscPd", "Basic operational-space PD (impedance) controller for robotic arms.\n\nComputes joint torques via the Jacobian transpose method: tau = J^T * F, where F\n= Kp * pose_error + Kd * velocity_error combines position/rotation tracking\nerrors with PD gains. This is the minimal, robot-agnostic core of\noperational-space control:\n\n- No nullspace or posture bias. Redundant (extra-DOF) arms are free to drift in\n  the nullspace; only the end-effector pose is regulated.\n- Per-DOF effort clamping (direction-preserving vector scaling), enabled by\n  default; the per-joint effort limits are harvested from the controller's\n  BotPrefab (see Initialize).\n- No joint/velocity-limit avoidance, friction/gravity compensation, or inertia\n  decoupling; those belong to richer controllers (see the internal OSC\n  variants).\n\nIntended as a clean, open-sourceable baseline that works on any articulated arm\nwithout robot-specific tuning tables.", nb::never_destruct()));
+  registry.StoreClass(nb::class_<superdex::robotics::ControllerMochiArticulatedPoseParams>(m_bots, "ControllerMochiArticulatedPoseParams", "ControllerMochiArticulatedPose parameters."));
+  registry.StoreClass(nb::class_<superdex::robotics::ControllerMochiArticulatedPoseObsv>(m_bots, "ControllerMochiArticulatedPoseObsv", "Observation state (empty — this controller is target-driven)."));
+  registry.StoreClass(nb::class_<superdex::robotics::ControllerMochiArticulatedPoseTarget>(m_bots, "ControllerMochiArticulatedPoseTarget", "Target to drive the ArticulatedPoseController toward. Provide exactly one of\n:attr:`local_to_parent_transforms` or :attr:`pose_dofs`."));
+  registry.StoreClass(nb::class_<superdex::robotics::ControllerMochiArticulatedPose, superdex::robotics::ControllerBase>(m_bots, "ControllerMochiArticulatedPose", "ControllerMochiArticulatedPose -- drives a mochi ArticulatedPoseController via\neither per-link LocalToParent transforms (converted to world-space targets) or\nnon-root pose DOFs combined with a world-space root transform.", nb::never_destruct()));
+  registry.StoreClass(nb::class_<superdex::robotics::Bot>(m_bots, "Bot", "Runtime interface to a bot instance in a :class:`~superdex.physics.Scene`.\n\nA :class:`~superdex.robotics.Bot` wraps a single articulated\n:class:`~superdex.physics.Actor` with the controllers, sensors, and actuators\ncreated for it. Bots are created via :func:`~superdex.robotics.create_bot` and\ndestroyed via :func:`~superdex.robotics.destroy_bot`. The\n:class:`~superdex.robotics.RoboticsContext` owns the bot memory allocated and\ndeallocated by these functions, respectively. The raw\n:class:`~superdex.robotics.Bot`\\* returned by\n:func:`~superdex.robotics.create_bot` remains valid until\n:func:`~superdex.robotics.destroy_bot` is called or the\n:class:`~superdex.robotics.RoboticsContext` is destroyed.\n\nNote:\n    Not thread-safe -- like the underlying :class:`~superdex.physics.Scene`, a\n    :class:`~superdex.robotics.Bot` must only be accessed from the thread that\n    owns its scene (usually in an async callback if using async scenes.)", nb::never_destruct()));
+  registry.StoreClass(nb::class_<superdex::robotics::ControllerBasicJscPdParams>(m_bots, "ControllerBasicJscPdParams", "Joint-space PD controller parameters."));
+  registry.StoreClass(nb::class_<superdex::robotics::ControllerBasicJscPdObsv>(m_bots, "ControllerBasicJscPdObsv", "Observation state — robot state variables read each control step. Fill it with\nGetCurrentObservationsFromMochi to read the live simulation, or populate it\ndirectly from an external state source (e.g., a real robot)."));
+  registry.StoreClass(nb::class_<superdex::robotics::ControllerBasicJscPdTarget>(m_bots, "ControllerBasicJscPdTarget", "Target setpoint for the controller."));
   nb::enum_<superdex::robotics::CameraExposureMethod>(m_bots, "CameraExposureMethod", "How a camera meters its exposure.")
     .value("MANUAL", superdex::robotics::CameraExposureMethod::Manual, "A fixed exposure: compensationEv, or with physical, shutter, ISO and f-number.")
     .value("AUTO_AVERAGE", superdex::robotics::CameraExposureMethod::AutoAverage, "Meters the frame's mean luminance and adapts toward its target.")
@@ -79,6 +108,8 @@ void mochi::DeclareSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module
     .value("ACES", superdex::robotics::CameraToneCurve::Aces, "The ACES filmic curve.")
   ;
 
+  registry.StoreClass(nb::class_<superdex::robotics::SensorCameraExposure>(m_bots, "SensorCameraExposure", "How a camera exposes, meters, adapts and tone-maps, in renderer-neutral terms. A\nrenderer translates these fields to its own and refuses what it cannot render.\nThe defaults are a manual exposure at compensation 0 with a linear curve and no\nvignette."));
+  registry.StoreClass(nb::class_<superdex::robotics::SensorCameraParams>(m_bots, "SensorCameraParams", "Image size, pinhole intrinsics and clip planes of a rectified camera (no\ndistortion).\n\nThe sensor's frame is the camera's optical frame (OpenCV/ROS): +Z looks forward,\n+X points right in the image and +Y down. Its parentFromSensor places that frame\non its link (a bot sensor) or in the scene root (a scene sensor). An\noptical-frame point (x, y, z) with z > 0 projects to u = fx x / z + cx, v = fy y\n/ z + cy [px], measured from the image's top-left corner: pixel (i, j) covers\n[i, i + 1) x [j, j + 1) and its center is (i + 0.5, j + 0.5). A centered\nprincipal point is (width / 2, height / 2); an OpenCV or ROS calibration, whose\npixel centers are at whole numbers, has cx and cy 0.5 smaller. A crop of a\nlarger image is the same camera with the crop's width and height, and cx, cy\nless the crop's top-left corner.\n\nThe default params (all zero) are an unconfigured camera: it loads, but\nrenderers refuse it. Other params need positive width, height, fx and fy, finite\ncx and cy, and 0 < nearClip < farClip."));
   nb::enum_<superdex::robotics::TactileRectProjectionType>(m_bots, "TactileRectProjectionType", "Geometry used to flatten a tactile spherical cap into a rectangle.")
     .value("AZIMUTHAL_EQUAL_AREA", superdex::robotics::TactileRectProjectionType::AzimuthalEqualArea, "Lambert azimuthal equal-area disk followed by a concentric square transform.")
     .value("AZIMUTHAL_EQUIDISTANT", superdex::robotics::TactileRectProjectionType::AzimuthalEquidistant, "Azimuthal equidistant disk followed by a concentric square transform.")
@@ -95,41 +126,6 @@ void mochi::DeclareSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module
     .value("EXCLUDE", superdex::robotics::TactileRectOutsidePolicy::Exclude, "Explicitly exclude taxels outside the configured cap.")
   ;
 
-  nb::enum_<superdex::robotics::SensorDType>(m_bots, "SensorDType", "Scalar representation of one sensor tensor element.")
-    .value("FLOAT32", superdex::robotics::SensorDType::Float32)
-  ;
-
-  registry.StoreClass(nb::class_<superdex::robotics::RoboticsHandle>(m_bots, "RoboticsHandle", "Shared base handle for bots, controllers, sensors, and actuators. The distinct\nderived handle types below encode the component kind in the C++ type\n(compile-time safety); all share this base's raw value and validity check."));
-  registry.StoreClass(nb::class_<superdex::robotics::BotHandle, superdex::robotics::RoboticsHandle>(m_bots, "BotHandle", "Distinct handle identifying a bot in its owning\n:class:`~superdex.robotics.RoboticsContext`."));
-  registry.StoreClass(nb::class_<superdex::robotics::ControllerHandle, superdex::robotics::RoboticsHandle>(m_bots, "ControllerHandle", "Distinct handle identifying a controller in its owning\n:class:`~superdex.robotics.RoboticsContext`."));
-  registry.StoreClass(nb::class_<superdex::robotics::SensorHandle, superdex::robotics::RoboticsHandle>(m_bots, "SensorHandle", "Distinct handle identifying a sensor in its owning\n:class:`~superdex.robotics.RoboticsContext`."));
-  registry.StoreClass(nb::class_<superdex::robotics::ActuatorHandle, superdex::robotics::RoboticsHandle>(m_bots, "ActuatorHandle", "Distinct handle identifying an actuator in its owning\n:class:`~superdex.robotics.RoboticsContext`."));
-  registry.StoreClass(nb::class_<superdex::robotics::BotJointPrefab, mochi::prefab::ArticulatedJointPrefab>(m_bots, "BotJointPrefab", "Parameters describing a single joint in a bot."));
-  registry.StoreClass(nb::class_<superdex::robotics::BotSensorPrefab>(m_bots, "BotSensorPrefab", "Parameters describing a single sensor in a bot."));
-  registry.StoreClass(nb::class_<superdex::robotics::BotActuatorPrefab>(m_bots, "BotActuatorPrefab", "Parameters describing a single actuator in a bot."));
-  registry.StoreClass(nb::class_<superdex::robotics::BotLinkPrefab, mochi::prefab::ArticulatedLinkPrefab>(m_bots, "BotLinkPrefab", "Parameters describing a single link (body) in a bot."));
-  registry.StoreClass(nb::class_<superdex::robotics::BotContactOverride>(m_bots, "BotContactOverride", "Used to explicitly enable or disable contact between links in a bot. By default,\nall bots will spawn with contact disabled between links and their first ancestor\nwith a physics body not connected via a Hard joint. This structure can be used\nto either reenable contact on those pairs, or disable contact between links that\nare not strictly child-parent. A bot with a skin also spawns with contact\ndisabled between the skin and the links the bot had when the skin was added, and\nenabled with links attached later (e.g., the arm a skinned hand is attached to).\nTo override contact between the skin and a link, set :attr:`link_a` or\n:attr:`link_b` to :attr:`~superdex.robotics.BotPrefab.name`, which refers to the\nskin. Overrides are applied on bot actors after spawn using\n:meth:`~superdex.physics.Scene.enable_actor_contact_symmetric`.\n\nSee Also:\n    :attr:`~superdex.robotics.BotPrefab.contact_overrides`,\n    :meth:`~superdex.physics.Scene.enable_actor_contact_symmetric`"));
-  registry.StoreClass(nb::class_<superdex::robotics::BotTransmissionPrefab, mochi::experimental::DisplacementControlActuatorParams>(m_bots, "BotTransmissionPrefab", "Common parameters for bot transmissions (linear transmissions and spatial\ntendons).\n\nHolds fields shared by transmission-like actuators that couple joint DOFs via a\ndisplacement-control actuator. Provides the display name and inherits actuator\ntuning parameters from mochi::experimental::DisplacementControlActuatorParams."));
-  registry.StoreClass(nb::class_<superdex::robotics::BotLinearTransmissionPrefab, superdex::robotics::BotTransmissionPrefab>(m_bots, "BotLinearTransmissionPrefab", "Parameters describing a single linear transmission attached to a bot.\n\nMirrors mochi::experimental::LinearTransmissionParams with an added display\n:attr:`~superdex.robotics.BotTransmissionPrefab.name` field and SReflect markup\nso it can live inside :class:`~superdex.robotics.BotPrefab` and round-trip\nthrough the bot's JSON serialization. The three joint arrays\n(:attr:`joint_indices`, :attr:`joint_coefficients`, :attr:`joint_axis_disps`)\nmust always be the same length, with one entry per joint the transmission\ntraverses. The remaining fields are inherited from\n:class:`~superdex.robotics.BotTransmissionPrefab` which inherits\nmochi::experimental::DisplacementControlActuatorParams so that one\ndisplacement-control actuator can be configured alongside each transmission."));
-  registry.StoreClass(nb::class_<superdex::robotics::BotSpatialTendonPrefab, superdex::robotics::BotTransmissionPrefab>(m_bots, "BotSpatialTendonPrefab", "Parameters describing a single spatial tendon attached to a bot.\n\nMirrors mochi::experimental::SpatialTendonParams with an added display\n:attr:`~superdex.robotics.BotTransmissionPrefab.name` field and SReflect markup\nso it can live inside :class:`~superdex.robotics.BotPrefab` and round-trip\nthrough the bot's JSON serialization. The ordered :attr:`routing_elements` list\ndefines waypoint and linear-joint elements traversed by the tendon. The\nremaining fields are inherited from\n:class:`~superdex.robotics.BotTransmissionPrefab` which inherits\nmochi::experimental::DisplacementControlActuatorParams so that one\ndisplacement-control actuator can be configured alongside each tendon."));
-  registry.StoreClass(nb::class_<superdex::robotics::BotPrefab>(m_bots, "BotPrefab", "Complete parameter set for a bot."));
-  registry.StoreClass(nb::class_<superdex::robotics::RoboticsContext>(m_bots, "RoboticsContext", "Resource owner for bots, controllers, sensors, and actuators.\n\nOwns the memory for bots, controllers, sensors, and actuators created through\nit.", nb::never_destruct()));
-  registry.StoreClass(nb::class_<superdex::robotics::ComponentBase>(m_bots, "ComponentBase", "Base class for all bots components (controllers, sensors, actuators). Provides\ncommon state: the associated actor's stale-safe identity, a validity flag, and\nthe Destroy pattern. The validity flag is set to false by RoboticsContext before\ndeletion, allowing dangling-pointer detection alongside generational handles.\n\nThe associated actor is NOT cached as a raw pointer. Its stale-safe identity\n(:class:`~superdex.physics.ActorHandle` / :class:`~superdex.physics.SceneHandle`\n/ owning Mochi context) is retained and :meth:`get_actor` resolves the live\n:class:`~superdex.physics.Actor`\\* on demand, yielding None once the owning\nscene (or the actor) has been destroyed. A component that outlives its mochi\nScene (e.g. the Scene was destroyed before the RoboticsContext) therefore never\ndereferences a dangling Actor* — callers check :meth:`get_actor` for None. This\nassumes the mochi Mochi context outlives the RoboticsContext — the outermost\nlifetime in the mochi ownership graph.", nb::never_destruct()));
-  registry.StoreClass(nb::class_<superdex::robotics::ControllerBase, superdex::robotics::ComponentBase>(m_bots, "ControllerBase", "Base class for all controllers. Inherits common lifecycle from ComponentBase.\nControllers are identified by string names via RoboticsContext registration, not\nenums.", nb::never_destruct()));
-  registry.StoreClass(nb::class_<superdex::robotics::ControllerBasicOscPdParams>(m_bots, "ControllerBasicOscPdParams", "Basic operational-space PD controller parameters.\n\nMinimal parameter set for a robot-agnostic task-space impedance controller. See\nControllerBasicOscPd for details."));
-  registry.StoreClass(nb::class_<superdex::robotics::ControllerBasicOscPdObsv>(m_bots, "ControllerBasicOscPdObsv", "Observation state — robot state variables read each control step. Fill it with\nGetCurrentObservationsFromMochi to read the live simulation, or populate it\ndirectly from an external state source (e.g., a real robot)."));
-  registry.StoreClass(nb::class_<superdex::robotics::ControllerBasicOscPdTarget>(m_bots, "ControllerBasicOscPdTarget", "Target setpoint for the controller."));
-  registry.StoreClass(nb::class_<superdex::robotics::ControllerBasicOscPd, superdex::robotics::ControllerBase>(m_bots, "ControllerBasicOscPd", "Basic operational-space PD (impedance) controller for robotic arms.\n\nComputes joint torques via the Jacobian transpose method: tau = J^T * F, where F\n= Kp * pose_error + Kd * velocity_error combines position/rotation tracking\nerrors with PD gains. This is the minimal, robot-agnostic core of\noperational-space control:\n\n- No nullspace or posture bias. Redundant (extra-DOF) arms are free to drift in\n  the nullspace; only the end-effector pose is regulated.\n- Per-DOF effort clamping (direction-preserving vector scaling), enabled by\n  default; the per-joint effort limits are harvested from the controller's\n  BotPrefab (see Initialize).\n- No joint/velocity-limit avoidance, friction/gravity compensation, or inertia\n  decoupling; those belong to richer controllers (see the internal OSC\n  variants).\n\nIntended as a clean, open-sourceable baseline that works on any articulated arm\nwithout robot-specific tuning tables.", nb::never_destruct()));
-  registry.StoreClass(nb::class_<superdex::robotics::ControllerMochiArticulatedPoseParams>(m_bots, "ControllerMochiArticulatedPoseParams", "ControllerMochiArticulatedPose parameters."));
-  registry.StoreClass(nb::class_<superdex::robotics::ControllerMochiArticulatedPoseObsv>(m_bots, "ControllerMochiArticulatedPoseObsv", "Observation state (empty — this controller is target-driven)."));
-  registry.StoreClass(nb::class_<superdex::robotics::ControllerMochiArticulatedPoseTarget>(m_bots, "ControllerMochiArticulatedPoseTarget", "Target to drive the ArticulatedPoseController toward. Provide exactly one of\n:attr:`local_to_parent_transforms` or :attr:`pose_dofs`."));
-  registry.StoreClass(nb::class_<superdex::robotics::ControllerMochiArticulatedPose, superdex::robotics::ControllerBase>(m_bots, "ControllerMochiArticulatedPose", "ControllerMochiArticulatedPose -- drives a mochi ArticulatedPoseController via\neither per-link LocalToParent transforms (converted to world-space targets) or\nnon-root pose DOFs combined with a world-space root transform.", nb::never_destruct()));
-  registry.StoreClass(nb::class_<superdex::robotics::Bot>(m_bots, "Bot", "Runtime interface to a bot instance in a :class:`~superdex.physics.Scene`.\n\nA :class:`~superdex.robotics.Bot` wraps a single articulated\n:class:`~superdex.physics.Actor` with the controllers, sensors, and actuators\ncreated for it. Bots are created via :func:`~superdex.robotics.create_bot` and\ndestroyed via :func:`~superdex.robotics.destroy_bot`. The\n:class:`~superdex.robotics.RoboticsContext` owns the bot memory allocated and\ndeallocated by these functions, respectively. The raw\n:class:`~superdex.robotics.Bot`\\* returned by\n:func:`~superdex.robotics.create_bot` remains valid until\n:func:`~superdex.robotics.destroy_bot` is called or the\n:class:`~superdex.robotics.RoboticsContext` is destroyed.\n\nNote:\n    Not thread-safe -- like the underlying :class:`~superdex.physics.Scene`, a\n    :class:`~superdex.robotics.Bot` must only be accessed from the thread that\n    owns its scene (usually in an async callback if using async scenes.)", nb::never_destruct()));
-  registry.StoreClass(nb::class_<superdex::robotics::ControllerBasicJscPdParams>(m_bots, "ControllerBasicJscPdParams", "Joint-space PD controller parameters."));
-  registry.StoreClass(nb::class_<superdex::robotics::ControllerBasicJscPdObsv>(m_bots, "ControllerBasicJscPdObsv", "Observation state — robot state variables read each control step. Fill it with\nGetCurrentObservationsFromMochi to read the live simulation, or populate it\ndirectly from an external state source (e.g., a real robot)."));
-  registry.StoreClass(nb::class_<superdex::robotics::ControllerBasicJscPdTarget>(m_bots, "ControllerBasicJscPdTarget", "Target setpoint for the controller."));
-  registry.StoreClass(nb::class_<superdex::robotics::SensorCameraExposure>(m_bots, "SensorCameraExposure", "How a camera exposes, meters, adapts and tone-maps, in renderer-neutral terms. A\nrenderer translates these fields to its own and refuses what it cannot render.\nThe defaults are a manual exposure at compensation 0 with a linear curve and no\nvignette."));
-  registry.StoreClass(nb::class_<superdex::robotics::SensorCameraParams>(m_bots, "SensorCameraParams", "Image size, pinhole intrinsics and clip planes of a rectified camera (no\ndistortion).\n\nThe sensor's frame is the camera's optical frame (OpenCV/ROS): +Z looks forward,\n+X points right in the image and +Y down. Its parentFromSensor places that frame\non its link (a bot sensor) or in the scene root (a scene sensor). An\noptical-frame point (x, y, z) with z > 0 projects to u = fx x / z + cx, v = fy y\n/ z + cy [px], measured from the image's top-left corner: pixel (i, j) covers\n[i, i + 1) x [j, j + 1) and its center is (i + 0.5, j + 0.5). A centered\nprincipal point is (width / 2, height / 2); an OpenCV or ROS calibration, whose\npixel centers are at whole numbers, has cx and cy 0.5 smaller. A crop of a\nlarger image is the same camera with the crop's width and height, and cx, cy\nless the crop's top-left corner.\n\nThe default params (all zero) are an unconfigured camera: it loads, but\nrenderers refuse it. Other params need positive width, height, fx and fy, finite\ncx and cy, and 0 < nearClip < farClip."));
   registry.StoreClass(nb::class_<superdex::robotics::SensorSeedRectMapParams>(m_bots, "SensorSeedRectMapParams", "Fixed geometry for a SEED force RectMap sensor."));
   registry.StoreClass(nb::class_<superdex::robotics::SensorSeedV1MLPParams>(m_bots, "SensorSeedV1MLPParams", "SEED tactile sensor parameters."));
   registry.StoreClass(nb::class_<superdex::robotics::SensorSeedV1MLPResult>(m_bots, "SensorSeedV1MLPResult", "SEED tactile sensor result."));
@@ -149,6 +145,10 @@ void mochi::DeclareSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module
   registry.StoreClass(nb::class_<superdex::robotics::TactileRectProjectionMap>(m_bots, "TactileRectProjectionMap", "Resolved, immutable mapping from an ordered taxel layout to a rectangular grid."));
   registry.StoreClass(nb::class_<superdex::robotics::TactileForceGrid>(m_bots, "TactileForceGrid", "Rectangular tactile force grid for one site."));
   registry.StoreClass(nb::class_<superdex::robotics::ControllerBasicJscPd, superdex::robotics::ControllerBase>(m_bots, "ControllerBasicJscPd", "A simple PD controller written in joint space.", nb::never_destruct()));
+  nb::enum_<superdex::robotics::SensorDType>(m_bots, "SensorDType", "Scalar representation of one sensor tensor element.")
+    .value("FLOAT32", superdex::robotics::SensorDType::Float32)
+  ;
+
   registry.StoreClass(nb::class_<superdex::robotics::SensorAxis>(m_bots, "SensorAxis", "Meaning of one tensor dimension. Labels are empty or contain one entry per\nelement. Units are empty, contain one broadcast unit, or contain one unit per\nelement. At most one axis in a format declares units."));
   registry.StoreClass(nb::class_<superdex::robotics::SensorFormat>(m_bots, "SensorFormat", "Immutable shape and meaning of one sensor's numeric output."));
   registry.StoreClass(nb::class_<superdex::robotics::SensorSample>(m_bots, "SensorSample", "Borrowed view of one completed sensor publication. The payload remains\nproducer-owned and is valid only until that sensor publishes, resets,\ninitializes again or is destroyed."));
@@ -3239,11 +3239,20 @@ MOCHI_NO_INLINE void Define_bots_SensorLinkContactForce(PybindRegistry& registry
 void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_& m, [[maybe_unused]] PybindRegistry& registry) {
   auto m_bots = m.def_submodule("bots");
 
+  m_bots.def("derive", &superdex::robotics::Derive
+    , nb::arg("seed")
+    , nb::arg("key")
+    , nb::arg("index").sig("...") = std::optional<uint64_t>{}
+    , "Deterministic 64-bit sub-seed from a master seed and a stable key.\n\nStateless and order-independent. Returns a seed for the caller's random\ngenerator; it does not sample values. Uses the FNV-1a key hash XOR seed,\nSplitMix64-finalized. Parity-locked to the Python DR derivation: both must match\nbit-for-bit, and the C++ and Python golden-vector sets must stay in sync. The\ngolden vectors in test/derive_test.cpp define the seed contract. Different keys\ncan collide; this is not a cryptographic hash.\n\nArgs:\n    seed (int): Master seed.\n    key (str): Stable string key, hashed as UTF-8 bytes.\n    index (Optional[int]): Optional index; None and 0 are distinct.\n\nReturns:\n    Deterministic 64-bit sub-seed in [0, 2^64)."
+  );
+
   Define_bots_RoboticsHandle(registry);
   Define_bots_BotHandle(registry);
   Define_bots_ControllerHandle(registry);
   Define_bots_SensorHandle(registry);
   Define_bots_ActuatorHandle(registry);
+  m_bots.attr("EFFORT_UNBOUNDED") = nb::cast(superdex::robotics::kEffortUnbounded);
+
   Define_bots_BotJointPrefab(registry);
   Define_bots_BotSensorPrefab(registry);
   Define_bots_BotActuatorPrefab(registry);
@@ -3253,98 +3262,6 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
   Define_bots_BotLinearTransmissionPrefab(registry);
   Define_bots_BotSpatialTendonPrefab(registry);
   Define_bots_BotPrefab(registry);
-  Define_bots_RoboticsContext(registry);
-  Define_bots_ComponentBase(registry);
-  Define_bots_ControllerBase(registry);
-  Define_bots_ControllerBasicOscPdParams(registry);
-  Define_bots_ControllerBasicOscPdObsv(registry);
-  Define_bots_ControllerBasicOscPdTarget(registry);
-  Define_bots_ControllerBasicOscPd(registry);
-  Define_bots_ControllerMochiArticulatedPoseParams(registry);
-  Define_bots_ControllerMochiArticulatedPoseObsv(registry);
-  Define_bots_ControllerMochiArticulatedPoseTarget(registry);
-  Define_bots_ControllerMochiArticulatedPose(registry);
-  Define_bots_Bot(registry);
-  Define_bots_ControllerBasicJscPdParams(registry);
-  Define_bots_ControllerBasicJscPdObsv(registry);
-  Define_bots_ControllerBasicJscPdTarget(registry);
-  Define_bots_SensorCameraExposure(registry);
-  Define_bots_SensorCameraParams(registry);
-  Define_bots_SensorSeedRectMapParams(registry);
-  Define_bots_SensorSeedV1MLPParams(registry);
-  Define_bots_SensorSeedV1MLPResult(registry);
-  Define_bots_SensorTemporalWindowParams(registry);
-  Define_bots_SensorRandomParams(registry);
-  Define_bots_SensorDelayLineParams(registry);
-  Define_bots_SensorGaussianNoiseParams(registry);
-  Define_bots_SensorJointEncoderParams(registry);
-  Define_bots_SensorUniformNoiseParams(registry);
-  Define_bots_SensorOutlierInjectionParams(registry);
-  Define_bots_SensorSceneStateParams(registry);
-  Define_bots_TactileTaxelLayout(registry);
-  Define_bots_TactileTaxelForces(registry);
-  Define_bots_TactileAggregateForce(registry);
-  Define_bots_TactileAggregateWrench(registry);
-  Define_bots_TactileHemisphereRectParams(registry);
-  Define_bots_TactileRectProjectionMap(registry);
-  Define_bots_TactileForceGrid(registry);
-  Define_bots_ControllerBasicJscPd(registry);
-  Define_bots_SensorAxis(registry);
-  Define_bots_SensorFormat(registry);
-  Define_bots_SensorSample(registry);
-  Define_bots_SensorBase(registry);
-  Define_bots_SensorArticulatedJointWrench(registry);
-  Define_bots_SensorLinkVertexForceParams(registry);
-  Define_bots_SensorLinkVertexForce(registry);
-  Define_bots_SensorAggregateForceParams(registry);
-  Define_bots_SensorAggregateForce(registry);
-  Define_bots_SensorConcatParams(registry);
-  Define_bots_SensorConcat(registry);
-  Define_bots_ActuatorBase(registry);
-  Define_bots_SensorCamera(registry);
-  Define_bots_SensorSeedRectMap(registry);
-  Define_bots_SensorSeedV1MLP(registry);
-  Define_bots_SensorTemporalWindow(registry);
-  Define_bots_SensorDelayLine(registry);
-  Define_bots_SensorGaussianNoise(registry);
-  Define_bots_SensorUniformNoise(registry);
-  Define_bots_SensorOutlierInjection(registry);
-  Define_bots_SensorJointEncoder(registry);
-  Define_bots_SensorFunction(registry);
-  Define_bots_SensorSceneState(registry);
-  Define_bots_BotSceneMetadata(registry);
-  Define_bots_PrefabEntry(registry);
-  Define_bots_BaseSceneParams(registry);
-  Define_bots_ControllerEntry(registry);
-  Define_bots_BotEntry(registry);
-  Define_bots_SensorGraphNodeView(registry);
-  Define_bots_SlotEntry(registry);
-  Define_bots_SceneSensorEntry(registry);
-  Define_bots_BotScenePrefab(registry);
-  Define_bots_SceneUrdfJointVelocityLimit(registry);
-  Define_bots_SceneUrdfLinkAlias(registry);
-  Define_bots_SceneUrdfOptions(registry);
-  Define_bots_BotScene(registry);
-  Define_bots_SpawnEntry(registry);
-  Define_bots_BotTaskPrefab(registry);
-  Define_bots_TerminationOutcome(registry);
-  Define_bots_DREpisodeEntry(registry);
-  Define_bots_DREpisode(registry);
-  Define_bots_DREpisodeList(registry);
-  Define_bots_ResolvedSpawn(registry);
-  Define_bots_AssetSnapshotEntry(registry);
-  Define_bots_AssetSnapshot(registry);
-  Define_bots_SensorLinkContactForceParams(registry);
-  Define_bots_SensorLinkContactForce(registry);
-  m_bots.attr("EFFORT_UNBOUNDED") = nb::cast(superdex::robotics::kEffortUnbounded);
-
-  m_bots.def("derive", &superdex::robotics::Derive
-    , nb::arg("seed")
-    , nb::arg("key")
-    , nb::arg("index").sig("...") = std::optional<uint64_t>{}
-    , "Deterministic 64-bit sub-seed from a master seed and a stable key.\n\nStateless and order-independent. Returns a seed for the caller's random\ngenerator; it does not sample values. Uses the FNV-1a key hash XOR seed,\nSplitMix64-finalized. Parity-locked to the Python DR derivation: both must match\nbit-for-bit, and the C++ and Python golden-vector sets must stay in sync. The\ngolden vectors in test/derive_test.cpp define the seed contract. Different keys\ncan collide; this is not a cryptographic hash.\n\nArgs:\n    seed (int): Master seed.\n    key (str): Stable string key, hashed as UTF-8 bytes.\n    index (Optional[int]): Optional index; None and 0 are distinct.\n\nReturns:\n    Deterministic 64-bit sub-seed in [0, 2^64)."
-  );
-
   m_bots.def("load_bot_prefab_from_file", [](std::string_view path) {
     mochi::Error error;
     auto result = superdex::robotics::LoadBotPrefabFromFile(path, error);
@@ -3381,6 +3298,18 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
     , "Load bot parameters from an MJCF (MuJoCo XML) file.\n\nBodies become links and joints, ``<inertial>`` becomes explicit link inertia,\nand mesh geoms are assigned as link shapes and render models. A body with\nseveral collision or visual geoms gets one Hard-jointed child link per extra\ngeom. Primitive geoms (boxes, capsules, ...) are not assigned; import the MJCF\nin SuperDex Studio to convert them. MJCF content without a SuperDex equivalent\n(tendons, sites, sensors, actuator gains, ...) is skipped with a logged warning.\n\nArgs:\n    path (str): Path to the MJCF file.\n\nReturns:\n    The loaded :class:`~superdex.robotics.BotPrefab`.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
+  Define_bots_RoboticsContext(registry);
+  Define_bots_ComponentBase(registry);
+  Define_bots_ControllerBase(registry);
+  Define_bots_ControllerBasicOscPdParams(registry);
+  Define_bots_ControllerBasicOscPdObsv(registry);
+  Define_bots_ControllerBasicOscPdTarget(registry);
+  Define_bots_ControllerBasicOscPd(registry);
+  Define_bots_ControllerMochiArticulatedPoseParams(registry);
+  Define_bots_ControllerMochiArticulatedPoseObsv(registry);
+  Define_bots_ControllerMochiArticulatedPoseTarget(registry);
+  Define_bots_ControllerMochiArticulatedPose(registry);
+  Define_bots_Bot(registry);
   m_bots.def("build_articulated_pose_from_bot_pose", [](superdex::robotics::BotPrefab const& bot_prefab, mochi::Span<mochi::real const> src_pose, int num_actor_dofs) {
     mochi::Error error;
     auto result = superdex::robotics::BuildArticulatedPoseFromBotPose(bot_prefab, src_pose, num_actor_dofs, error);
@@ -3395,6 +3324,29 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
     , "Convert a bot-space pose to an articulated-actor pose.\n\nBot DOFs never include the root joint's, whether or not the articulation has\nany: a Free root contributes 6 actor DOFs that bot space excludes, and a Hard\nroot contributes none. The two spaces therefore share an order and differ only\nby that leading offset, so this copies srcPose to pose[i + numBaseDofs] and\nzero-fills the base DOFs, producing the actor-DOF layout\n:meth:`~superdex.physics.Actor.set_articulated_pose_from_joints` expects. It\nnever permutes.\n\nArgs:\n    bot_prefab (BotPrefab): Bot describing the articulation.\n    src_pose (ArrayLikeReal): Bot-space pose (must have\n        ``superdex::robotics::BotPrefab::_numDofs`` entries).\n    num_actor_dofs (int): The actor's DOF count\n        (:meth:`~superdex.physics.Actor.get_num_dofs`).\n\nReturns:\n    Pose in actor-DOF layout, sized to numActorDofs.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nWarning:\n    This documentation references the following C++ API, which is not available\n    in Python: ``superdex::robotics::BotPrefab::_numDofs``."
   );
 
+  Define_bots_ControllerBasicJscPdParams(registry);
+  Define_bots_ControllerBasicJscPdObsv(registry);
+  Define_bots_ControllerBasicJscPdTarget(registry);
+  Define_bots_SensorCameraExposure(registry);
+  Define_bots_SensorCameraParams(registry);
+  Define_bots_SensorSeedRectMapParams(registry);
+  Define_bots_SensorSeedV1MLPParams(registry);
+  Define_bots_SensorSeedV1MLPResult(registry);
+  Define_bots_SensorTemporalWindowParams(registry);
+  Define_bots_SensorRandomParams(registry);
+  Define_bots_SensorDelayLineParams(registry);
+  Define_bots_SensorGaussianNoiseParams(registry);
+  Define_bots_SensorJointEncoderParams(registry);
+  Define_bots_SensorUniformNoiseParams(registry);
+  Define_bots_SensorOutlierInjectionParams(registry);
+  Define_bots_SensorSceneStateParams(registry);
+  Define_bots_TactileTaxelLayout(registry);
+  Define_bots_TactileTaxelForces(registry);
+  Define_bots_TactileAggregateForce(registry);
+  Define_bots_TactileAggregateWrench(registry);
+  Define_bots_TactileHemisphereRectParams(registry);
+  Define_bots_TactileRectProjectionMap(registry);
+  Define_bots_TactileForceGrid(registry);
   m_bots.def("make_tactile_taxel_layout", [](mochi::Span<mochi::Real3 const> positions) {
     mochi::Error error;
     auto result = superdex::robotics::MakeTactileTaxelLayout(positions, error);
@@ -3487,6 +3439,30 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
     , "Resolve and rasterize a per-taxel force observation in one call.\n\nArgs:\n    layout (TactileTaxelLayout): Ordered taxel positions in the sensor link\n        frame.\n    taxel_forces (TactileTaxelForces): Per-taxel forces indexed by layout.\n    params (TactileHemisphereRectParams): Hemisphere frame and output grid\n        shape.\n\nReturns:\n    Row-major rectangular force grid and per-cell taxel counts.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
+  Define_bots_ControllerBasicJscPd(registry);
+  Define_bots_SensorAxis(registry);
+  Define_bots_SensorFormat(registry);
+  Define_bots_SensorSample(registry);
+  Define_bots_SensorBase(registry);
+  Define_bots_SensorArticulatedJointWrench(registry);
+  Define_bots_SensorLinkVertexForceParams(registry);
+  Define_bots_SensorLinkVertexForce(registry);
+  Define_bots_SensorAggregateForceParams(registry);
+  Define_bots_SensorAggregateForce(registry);
+  Define_bots_SensorConcatParams(registry);
+  Define_bots_SensorConcat(registry);
+  Define_bots_ActuatorBase(registry);
+  Define_bots_SensorCamera(registry);
+  Define_bots_SensorSeedRectMap(registry);
+  Define_bots_SensorSeedV1MLP(registry);
+  Define_bots_SensorTemporalWindow(registry);
+  Define_bots_SensorDelayLine(registry);
+  Define_bots_SensorGaussianNoise(registry);
+  Define_bots_SensorUniformNoise(registry);
+  Define_bots_SensorOutlierInjection(registry);
+  Define_bots_SensorJointEncoder(registry);
+  Define_bots_SensorFunction(registry);
+  Define_bots_SensorSceneState(registry);
   m_bots.def("create_bot", [](mochi::Scene* scene, superdex::robotics::BotPrefab const& bot_prefab, superdex::robotics::RoboticsContext* bots_context) {
     mochi::Error error;
     auto result = superdex::robotics::CreateBot(scene, bot_prefab, bots_context, error);
@@ -3508,6 +3484,15 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
     , "Destroy a :class:`~superdex.robotics.Bot` previously created by\n:func:`~superdex.robotics.create_bot`. Destroys the underlying articulated actor\nin its owning scene and any controllers, sensors, and actuators the bot created.\nThis must be in the scene thread (i.e. in an async callback if using async\nscenes.)\n\nArgs:\n    scene (Scene): Scene to remove the bot from. Must be the same scene used to\n        create the bot.\n    bot (Optional[Bot]): Pointer to the bot to be destroyed."
   );
 
+  Define_bots_BotSceneMetadata(registry);
+  Define_bots_PrefabEntry(registry);
+  Define_bots_BaseSceneParams(registry);
+  Define_bots_ControllerEntry(registry);
+  Define_bots_BotEntry(registry);
+  Define_bots_SensorGraphNodeView(registry);
+  Define_bots_SlotEntry(registry);
+  Define_bots_SceneSensorEntry(registry);
+  Define_bots_BotScenePrefab(registry);
   m_bots.def("load_bot_scene_prefab_from_file", [](std::string_view path) {
     mochi::Error error;
     auto result = superdex::robotics::LoadBotScenePrefabFromFile(path, error);
@@ -3520,6 +3505,9 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
     , "Load bot scene parameters from a .superdex_scene JSON file.\n\nDeserializes the file, validates that bot, controller, and spawnable-prefab\nnames are non-empty and unique, and resolves relative paths to absolute. A scene\nwith no base scene and no bots is valid — that is the state of a newly created\nscene.\n\nArgs:\n    path (str): File path to the .superdex_scene file.\n\nReturns:\n    Loaded :class:`~superdex.robotics.BotScenePrefab`, or default-constructed on\n    failure.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
+  Define_bots_SceneUrdfJointVelocityLimit(registry);
+  Define_bots_SceneUrdfLinkAlias(registry);
+  Define_bots_SceneUrdfOptions(registry);
   m_bots.def("save_bot_scene_to_urdf_string", [](superdex::robotics::BotScenePrefab const& scene, std::string_view root_path, superdex::robotics::SceneUrdfOptions const& options) {
     mochi::Error error;
     auto result = superdex::robotics::SaveBotSceneToUrdfString(scene, root_path, options, error);
@@ -3534,6 +3522,7 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
     , "Export a bot scene to a URDF XML string, without meshes.\n\nThe URDF is rooted at a `world` link, the scene root. Each bot entry, base-scene\narticulated actor and static rigid actor hangs from it by a `fixed` joint named\n`{root link}_placement`, with its own links and joints unchanged below. Dynamic\nand soft actors, tasks and spawnable prefabs are skipped, and skins are not\nexported, so a skinned hand is rigid. SuperDex, unlike URDF, needs joint names\nto differ from link names, so a joint named like a link (e.g. \"joint_01_wrist\"\nbeside \"link_01_wrist\", with\n:attr:`~superdex.robotics.SceneUrdfOptions.strip_index_prefixes`) gets a\n`_joint` suffix.\n\nEach sensor becomes a `{name}_frame` link at its parentFromSensor on its link\n(bot sensors) or on `world` (scene sensors). A sensor whose name another sensor\nshares takes its bot's prefix, as the bot's links do, and an unnamed sensor is\nnamed `{link}_sensor_{index}`, after its URDF link and its index on that link. A\ncamera's parentFromSensor is its optical frame (Z forward, X right, Y down): it\ngets a `{name}_optical_frame` link there, and `{name}_frame` follows ROS REP-103\n(X forward, Z up). Intrinsics are not exported.\n\nNo ``<visual>`` or ``<collision>`` elements are written. SuperDex Studio's\n`scene_to_urdf` exports the meshes too, as STL.\n\nArgs:\n    scene (BotScenePrefab): Path-resolved scene, as returned by\n        :func:`~superdex.robotics.load_bot_scene_prefab_from_file`.\n    root_path (str): Root directory for the base scene's relative paths (see\n        `GetBotSceneBaseRoot`).\n    options (SceneUrdfOptions): Export options.\n\nReturns:\n    The URDF XML.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
+  Define_bots_BotScene(registry);
   m_bots.def("load_bot_scene", [](std::string_view path, superdex::robotics::RoboticsContext* bots_ctx) {
     CheckContext();
     mochi::Error error;
@@ -3592,6 +3581,8 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
     , "Load a bot scene into a caller-provided scene from a file or archive path.\n\nLike the prefab overload but loads and validates the\n:class:`~superdex.robotics.BotScenePrefab` through LoadBotScenePrefabFromFile so\narchive extraction remains transparent. The base-scene-relative root is derived\nanalogously to the path overload (bots root with a resolved base-scene\nfallback), then delegates to the prefab overload. The returned\n:class:`~superdex.robotics.BotScene` owns the bots, controllers, and base-scene\nactors it added but leaves the caller-owned :class:`~superdex.physics.Scene`\nintact.\n\nArgs:\n    scene (Scene): Caller-owned :class:`~superdex.physics.Scene` to populate.\n    path (str): File path to the .superdex_scene file or\n        .superdex_scene_archive.\n    bots_ctx (RoboticsContext): :class:`~superdex.robotics.RoboticsContext` for\n        controller creation and lifetime management.\n\nReturns:\n    The loaded :class:`~superdex.robotics.BotScene` (non-owning of the caller\n    scene).\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
+  Define_bots_SpawnEntry(registry);
+  Define_bots_BotTaskPrefab(registry);
   m_bots.def("load_bot_task_prefab_from_file", [](std::string_view path) {
     mochi::Error error;
     auto result = superdex::robotics::LoadBotTaskPrefabFromFile(path, error);
@@ -3604,6 +3595,10 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
     , "Load task parameters from a .superdex_task JSON file.\n\nDeserializes the file and validates that spawn names are non-empty, unique, and\nnot equal to kTaskRootParentName; that each spawn references a non-empty prefab\nname; and that :attr:`~superdex.robotics.SpawnEntry.parent` references either\nkTaskRootParentName or the name of another spawn in this task. Parent graphs\nmust be acyclic. Existence of :attr:`~superdex.robotics.SpawnEntry.prefab_name`\nin any scene is intentionally NOT validated here (loose binding) — that is\nchecked at apply time against the loaded scene.\n\nArgs:\n    path (str): File path to the .superdex_task file.\n\nReturns:\n    Loaded :class:`~superdex.robotics.BotTaskPrefab`, or default-constructed on\n    failure.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
+  Define_bots_TerminationOutcome(registry);
+  Define_bots_DREpisodeEntry(registry);
+  Define_bots_DREpisode(registry);
+  Define_bots_DREpisodeList(registry);
   m_bots.def("load_dr_episode_list_from_file", [](std::string_view path) {
     mochi::Error error;
     auto result = superdex::robotics::LoadDREpisodeListFromFile(path, error);
@@ -3672,6 +3667,7 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
     , "The candidates of an entry's PrefabSelection.\n\nArgs:\n    entry (SpawnEntry): The reset-state entry.\n\nReturns:\n    The prefab names, or empty if the entry has no PrefabSelection."
   );
 
+  Define_bots_ResolvedSpawn(registry);
   m_bots.def("compute_world_from_task", &superdex::robotics::ComputeWorldFromTask
     , nb::arg("scene")
     , nb::arg("task")
@@ -3704,6 +3700,8 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
     , "ResolveResetState with the task in its own coordinates (identity worldFromTask).\n\nArgs:\n    task (BotTaskPrefab): The task.\n    values (bots.ArrayLikeDREpisodeEntry): The episode's DR values; keys this\n        does not read are ignored.\n\nReturns:\n    One entry per reset-state entry, parents before their children.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
+  Define_bots_AssetSnapshotEntry(registry);
+  Define_bots_AssetSnapshot(registry);
   m_bots.def("load_asset_snapshot", [](std::string_view path) {
     mochi::Error error;
     auto result = superdex::robotics::LoadAssetSnapshot(path, error);
@@ -3745,5 +3743,7 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
     , "Stop applying the snapshot :func:`~superdex.robotics.apply_asset_snapshot`\napplied, so files load from their tips again. Loads already done are unaffected."
   );
 
+  Define_bots_SensorLinkContactForceParams(registry);
+  Define_bots_SensorLinkContactForce(registry);
 }
 // clang-format on

@@ -500,6 +500,77 @@ class SpanConstSensorGraphNodeView:
     def __getitem__(self, index: int) -> SensorGraphNodeView: ...
     def __iter__(self) -> Iterator[SensorGraphNodeView]: ...
 
+def derive(seed: int, key: str, index: Optional[int] = ...) -> int:
+    """Deterministic 64-bit sub-seed from a master seed and a stable key.
+
+    Stateless and order-independent. Returns a seed for the caller's random
+    generator; it does not sample values. Uses the FNV-1a key hash XOR seed,
+    SplitMix64-finalized. Parity-locked to the Python DR derivation: both must match
+    bit-for-bit, and the C++ and Python golden-vector sets must stay in sync. The
+    golden vectors in test/derive_test.cpp define the seed contract. Different keys
+    can collide; this is not a cryptographic hash.
+
+    Args:
+        seed (int): Master seed.
+        key (str): Stable string key, hashed as UTF-8 bytes.
+        index (Optional[int]): Optional index; None and 0 are distinct.
+
+    Returns:
+        Deterministic 64-bit sub-seed in [0, 2^64).
+    """
+
+class RoboticsHandle:
+    """Shared base handle for bots, controllers, sensors, and actuators. The distinct
+    derived handle types below encode the component kind in the C++ type
+    (compile-time safety); all share this base's raw value and validity check.
+    """
+    value: int
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(self, *, value: int = ...) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+    def __lt__(self, other: RoboticsHandle) -> bool: ...
+    def __hash__(self) -> int: ...
+    def is_valid(self) -> bool: ...
+
+class BotHandle(RoboticsHandle):
+    """Distinct handle identifying a bot in its owning
+    :class:`~superdex.robotics.RoboticsContext`.
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(self, *, value: int = ...) -> None: ...
+
+class ControllerHandle(RoboticsHandle):
+    """Distinct handle identifying a controller in its owning
+    :class:`~superdex.robotics.RoboticsContext`.
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(self, *, value: int = ...) -> None: ...
+
+class SensorHandle(RoboticsHandle):
+    """Distinct handle identifying a sensor in its owning
+    :class:`~superdex.robotics.RoboticsContext`.
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(self, *, value: int = ...) -> None: ...
+
+class ActuatorHandle(RoboticsHandle):
+    """Distinct handle identifying an actuator in its owning
+    :class:`~superdex.robotics.RoboticsContext`.
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(self, *, value: int = ...) -> None: ...
+
 class BotFileType:
     """Type of content stored in a .superdex_bot file."""
     BOT_PREFAB: BotFileType
@@ -556,182 +627,10 @@ class LinkTransformSpace:
     def __int__(self) -> int: ...
     def __index__(self) -> int: ...
 
-class ControllerInputKind:
-    """What a controller's float input holds (see
-    :meth:`~superdex.robotics.ControllerBase.get_input_kind`).
-    """
-    NONE: ControllerInputKind
-    """Not driven by floats."""
-    JOINT_POSITIONS: ControllerInputKind
-    """One position per controlled DOF, ascending [rad or m]."""
-    POSE: ControllerInputKind
-    """The tool pose in the root frame: x y z [m], then qx qy qz qw."""
-    CUSTOM: ControllerInputKind
-    """The controller's own layout; only callers that know its type drive it."""
-    COUNT: ControllerInputKind
-    """Number of enum values."""
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class CameraExposureMethod:
-    """How a camera meters its exposure."""
-    MANUAL: CameraExposureMethod
-    """A fixed exposure: compensationEv, or with physical, shutter, ISO and f-number."""
-    AUTO_AVERAGE: CameraExposureMethod
-    """Meters the frame's mean luminance and adapts toward its target."""
-    AUTO_HISTOGRAM: CameraExposureMethod
-    """Meters the luminance between two histogram percentiles and adapts toward it."""
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class CameraAdaptationSnap:
-    """When an auto-exposed camera takes its metered target at once instead of
-    adapting.
-    """
-    OFF: CameraAdaptationSnap
-    """Always adapts from the previous exposure, except after a reset of its history."""
-    EVERY: CameraAdaptationSnap
-    """Takes the metered target on every frame."""
-    RESET: CameraAdaptationSnap
-    """Takes the metered target on the first frame after each reset, then adapts."""
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class CameraToneCurve:
-    """The curve a camera maps exposed scene luminance to display values with."""
-    LINEAR: CameraToneCurve
-    """Clamps the exposed value."""
-    ACES: CameraToneCurve
-    """The ACES filmic curve."""
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class TactileRectProjectionType:
-    """Geometry used to flatten a tactile spherical cap into a rectangle."""
-    AZIMUTHAL_EQUAL_AREA: TactileRectProjectionType
-    """Lambert azimuthal equal-area disk followed by a concentric square transform."""
-    AZIMUTHAL_EQUIDISTANT: TactileRectProjectionType
-    """Azimuthal equidistant disk followed by a concentric square transform."""
-    OCTAHEDRAL: TactileRectProjectionType
-    """Standard octahedral direction encoding."""
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class TactileRectRasterizationType:
-    """Resampling from projected taxels into the output grid."""
-    CONSERVATIVE_VORONOI: TactileRectRasterizationType
-    """Distribute every taxel's force across its discrete projected Voronoi region."""
-    NEAREST_CELL: TactileRectRasterizationType
-    """Accumulate every taxel's complete force into its nearest output cell."""
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class TactileRectOutsidePolicy:
-    """Handling for source taxels outside a configured tactile spherical cap."""
-    REJECT: TactileRectOutsidePolicy
-    """Reject a layout containing any taxel outside the configured cap."""
-    EXCLUDE: TactileRectOutsidePolicy
-    """Explicitly exclude taxels outside the configured cap."""
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class SensorDType:
-    """Scalar representation of one sensor tensor element."""
-    FLOAT32: SensorDType
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class RoboticsHandle:
-    """Shared base handle for bots, controllers, sensors, and actuators. The distinct
-    derived handle types below encode the component kind in the C++ type
-    (compile-time safety); all share this base's raw value and validity check.
-    """
-    value: int
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(self, *, value: int = ...) -> None: ...
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
-    def __lt__(self, other: RoboticsHandle) -> bool: ...
-    def __hash__(self) -> int: ...
-    def is_valid(self) -> bool: ...
-
-class BotHandle(RoboticsHandle):
-    """Distinct handle identifying a bot in its owning
-    :class:`~superdex.robotics.RoboticsContext`.
-    """
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(self, *, value: int = ...) -> None: ...
-
-class ControllerHandle(RoboticsHandle):
-    """Distinct handle identifying a controller in its owning
-    :class:`~superdex.robotics.RoboticsContext`.
-    """
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(self, *, value: int = ...) -> None: ...
-
-class SensorHandle(RoboticsHandle):
-    """Distinct handle identifying a sensor in its owning
-    :class:`~superdex.robotics.RoboticsContext`.
-    """
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(self, *, value: int = ...) -> None: ...
-
-class ActuatorHandle(RoboticsHandle):
-    """Distinct handle identifying an actuator in its owning
-    :class:`~superdex.robotics.RoboticsContext`.
-    """
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(self, *, value: int = ...) -> None: ...
+EFFORT_UNBOUNDED: float
+"""Sentinel :attr:`~superdex.robotics.BotJointPrefab.effort_limit` value: the
+joint's actuation effort is unbounded.
+"""
 
 class BotJointPrefab(mochi_physics.prefab.ArticulatedJointPrefab):
     """Parameters describing a single joint in a bot."""
@@ -1140,6 +1039,73 @@ class BotPrefab:
         self_contact_filter: Optional[SelfContactFilter | int] = ...,
     ) -> None: ...
 
+def load_bot_prefab_from_file(path: str) -> BotPrefab:
+    """Load bot parameters from a .superdex_bot file using the default file-based
+    loader. Automatically resolves ModBotPrefab files by building the final
+    :class:`~superdex.robotics.BotPrefab`.
+
+    If path is a .superdex_bot_archive file (see ArchiveBot), the archive is
+    transparently extracted and cached into a temp directory and the embedded target
+    bot is loaded.
+
+    Args:
+        path (str): File path to the .superdex_bot or .superdex_bot_archive file.
+
+    Returns:
+        Loaded or built :class:`~superdex.robotics.BotPrefab`, or
+        default-constructed on failure.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
+def load_bot_prefab_from_urdf_file(path: str) -> BotPrefab:
+    """Load bot parameters from a URDF file.
+
+    Parses the URDF and resolves each link's visual and collision mesh references
+    relative to the URDF location (ROS `package://` URIs are supported), storing the
+    resolved on-disk paths in the returned prefab. Collision meshes may be any
+    format the shape loader accepts (e.g. .stl, .obj, .ply, .off, .mochi.h5); when a
+    collision mesh carries no baked SDF, one is generated on demand at bot creation.
+    A free `world_joint` is injected at index 0. A link with several mesh
+    ``<collision>`` or ``<visual>`` elements gets one Hard-jointed child link per
+    extra mesh, named after the link with a `_collision_k` or `_visual_k` suffix and
+    appended after the existing links.
+
+    Args:
+        path (str): Path to the .urdf file.
+
+    Returns:
+        The loaded or built :class:`~superdex.robotics.BotPrefab`.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+
+    Note:
+        Only ``<mesh>`` geometry is assigned. Primitive URDF shapes (``<box>``,
+        ``<cylinder>``, ``<sphere>``) have no file to point at and are skipped.
+    """
+
+def load_bot_prefab_from_mjcf_file(path: str) -> BotPrefab:
+    """Load bot parameters from an MJCF (MuJoCo XML) file.
+
+    Bodies become links and joints, ``<inertial>`` becomes explicit link inertia,
+    and mesh geoms are assigned as link shapes and render models. A body with
+    several collision or visual geoms gets one Hard-jointed child link per extra
+    geom. Primitive geoms (boxes, capsules, ...) are not assigned; import the MJCF
+    in SuperDex Studio to convert them. MJCF content without a SuperDex equivalent
+    (tendons, sites, sensors, actuator gains, ...) is skipped with a logged warning.
+
+    Args:
+        path (str): Path to the MJCF file.
+
+    Returns:
+        The loaded :class:`~superdex.robotics.BotPrefab`.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
 class RoboticsContext:
     """Resource owner for bots, controllers, sensors, and actuators.
 
@@ -1545,6 +1511,28 @@ class ComponentBase:
         Use between episodes to clear stale state (e.g., derivative tracking, timing
         diagnostics).
         """
+
+class ControllerInputKind:
+    """What a controller's float input holds (see
+    :meth:`~superdex.robotics.ControllerBase.get_input_kind`).
+    """
+    NONE: ControllerInputKind
+    """Not driven by floats."""
+    JOINT_POSITIONS: ControllerInputKind
+    """One position per controlled DOF, ascending [rad or m]."""
+    POSE: ControllerInputKind
+    """The tool pose in the root frame: x y z [m], then qx qy qz qw."""
+    CUSTOM: ControllerInputKind
+    """The controller's own layout; only callers that know its type drive it."""
+    COUNT: ControllerInputKind
+    """Number of enum values."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
 
 class ControllerBase(ComponentBase):
     """Base class for all controllers. Inherits common lifecycle from ComponentBase.
@@ -2301,6 +2289,39 @@ class Bot:
             Handles of every match in creation order; empty if none.
         """
 
+def build_articulated_pose_from_bot_pose(
+    bot_prefab: BotPrefab,
+    src_pose: mochi_physics.ArrayLikeReal,
+    num_actor_dofs: int,
+) -> mochi_physics.DynamicArrayReal:
+    """Convert a bot-space pose to an articulated-actor pose.
+
+    Bot DOFs never include the root joint's, whether or not the articulation has
+    any: a Free root contributes 6 actor DOFs that bot space excludes, and a Hard
+    root contributes none. The two spaces therefore share an order and differ only
+    by that leading offset, so this copies srcPose to pose[i + numBaseDofs] and
+    zero-fills the base DOFs, producing the actor-DOF layout
+    :meth:`~superdex.physics.Actor.set_articulated_pose_from_joints` expects. It
+    never permutes.
+
+    Args:
+        bot_prefab (BotPrefab): Bot describing the articulation.
+        src_pose (ArrayLikeReal): Bot-space pose (must have
+            ``superdex::robotics::BotPrefab::_numDofs`` entries).
+        num_actor_dofs (int): The actor's DOF count
+            (:meth:`~superdex.physics.Actor.get_num_dofs`).
+
+    Returns:
+        Pose in actor-DOF layout, sized to numActorDofs.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+
+    Warning:
+        This documentation references the following C++ API, which is not available
+        in Python: ``superdex::robotics::BotPrefab::_numDofs``.
+    """
+
 class ControllerBasicJscPdParams:
     """Joint-space PD controller parameters."""
     @property
@@ -2403,6 +2424,54 @@ class ControllerBasicJscPdTarget:
     def __init__(self) -> None: ...
     @overload
     def __init__(self, *, target_pose: mochi_physics.ArrayLikeReal = ...) -> None: ...
+
+class CameraExposureMethod:
+    """How a camera meters its exposure."""
+    MANUAL: CameraExposureMethod
+    """A fixed exposure: compensationEv, or with physical, shutter, ISO and f-number."""
+    AUTO_AVERAGE: CameraExposureMethod
+    """Meters the frame's mean luminance and adapts toward its target."""
+    AUTO_HISTOGRAM: CameraExposureMethod
+    """Meters the luminance between two histogram percentiles and adapts toward it."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class CameraAdaptationSnap:
+    """When an auto-exposed camera takes its metered target at once instead of
+    adapting.
+    """
+    OFF: CameraAdaptationSnap
+    """Always adapts from the previous exposure, except after a reset of its history."""
+    EVERY: CameraAdaptationSnap
+    """Takes the metered target on every frame."""
+    RESET: CameraAdaptationSnap
+    """Takes the metered target on the first frame after each reset, then adapts."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class CameraToneCurve:
+    """The curve a camera maps exposed scene luminance to display values with."""
+    LINEAR: CameraToneCurve
+    """Clamps the exposed value."""
+    ACES: CameraToneCurve
+    """The ACES filmic curve."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
 
 class SensorCameraExposure:
     """How a camera exposes, meters, adapts and tone-maps, in renderer-neutral terms. A
@@ -2525,6 +2594,50 @@ class SensorCameraParams:
         far_clip: float = ...,
         exposure: SensorCameraExposure = ...,
     ) -> None: ...
+
+class TactileRectProjectionType:
+    """Geometry used to flatten a tactile spherical cap into a rectangle."""
+    AZIMUTHAL_EQUAL_AREA: TactileRectProjectionType
+    """Lambert azimuthal equal-area disk followed by a concentric square transform."""
+    AZIMUTHAL_EQUIDISTANT: TactileRectProjectionType
+    """Azimuthal equidistant disk followed by a concentric square transform."""
+    OCTAHEDRAL: TactileRectProjectionType
+    """Standard octahedral direction encoding."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class TactileRectRasterizationType:
+    """Resampling from projected taxels into the output grid."""
+    CONSERVATIVE_VORONOI: TactileRectRasterizationType
+    """Distribute every taxel's force across its discrete projected Voronoi region."""
+    NEAREST_CELL: TactileRectRasterizationType
+    """Accumulate every taxel's complete force into its nearest output cell."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class TactileRectOutsidePolicy:
+    """Handling for source taxels outside a configured tactile spherical cap."""
+    REJECT: TactileRectOutsidePolicy
+    """Reject a layout containing any taxel outside the configured cap."""
+    EXCLUDE: TactileRectOutsidePolicy
+    """Explicitly exclude taxels outside the configured cap."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
 
 class SensorSeedRectMapParams:
     """Fixed geometry for a SEED force RectMap sensor."""
@@ -3019,6 +3132,140 @@ class TactileForceGrid:
         height: int = ...,
     ) -> None: ...
 
+def make_tactile_taxel_layout(
+    positions: mochi_physics.ArrayLikeReal3,
+) -> TactileTaxelLayout:
+    """Build an ordered tactile taxel layout.
+
+    Args:
+        positions (ArrayLikeReal3): Taxel positions [m] in sensor link frame, in
+            stable taxel order.
+
+    Returns:
+        Validated layout. Empty layouts and non-finite positions raise an error.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
+def read_tactile_taxel_forces(
+    actor: mochi_physics.Actor,
+    world_from_sensor: mochi_physics.TransformRT,
+    layout: TactileTaxelLayout,
+) -> TactileTaxelForces:
+    """Read a dense per-taxel force observation from a Mochi actor.
+
+    The caller must register QueryType::NodeContactForces before stepping the scene
+    and keep that query registered while reading.
+
+    Args:
+        actor (Actor): Actor whose node-force query is read.
+        world_from_sensor (TransformRT): Sensor-frame pose in world space. Pass the
+            actor root transform when the actor and sensor frames coincide.
+        layout (TactileTaxelLayout): Ordered taxel layout matching the actor's node
+            indices.
+
+    Returns:
+        One sensor-link-frame force per layout taxel.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
+def aggregate_tactile_force(taxel_forces: TactileTaxelForces) -> TactileAggregateForce:
+    """Sum per-taxel forces into one aggregate force observation.
+
+    No learned response, calibration, threshold, or torque model is applied.
+
+    Args:
+        taxel_forces (TactileTaxelForces): Dense per-taxel force observation.
+
+    Returns:
+        Sum of all taxel forces.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
+def aggregate_tactile_wrench(
+    layout: TactileTaxelLayout,
+    taxel_forces: TactileTaxelForces,
+    reference_point: mochi_physics.Real3Like,
+) -> TactileAggregateWrench:
+    """Aggregate per-taxel forces into a wrench about referencePoint.
+
+    Args:
+        layout (TactileTaxelLayout): Ordered taxel positions in the sensor link
+            frame.
+        taxel_forces (TactileTaxelForces): Per-taxel forces indexed by layout.
+        reference_point (Real3Like): Torque reference point [m] in the sensor link
+            frame.
+
+    Returns:
+        Force and torque about the configured reference point.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
+def build_tactile_rect_projection(
+    layout: TactileTaxelLayout,
+    params: TactileHemisphereRectParams,
+) -> TactileRectProjectionMap:
+    """Resolve a tactile spherical-cap layout into a rectangular projection.
+
+    Args:
+        layout (TactileTaxelLayout): Ordered taxel positions in the sensor link
+            frame.
+        params (TactileHemisphereRectParams): Projection frame, geometry, selection
+            and output grid shape.
+
+    Returns:
+        Stable coordinates, nearest cells and a force-conserving contribution map.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
+def rasterize_tactile_rect_projection(
+    projection: TactileRectProjectionMap,
+    taxel_forces: TactileTaxelForces,
+) -> TactileForceGrid:
+    """Rasterize per-taxel forces through a resolved tactile projection.
+
+    Args:
+        projection (TactileRectProjectionMap): Resolved mapping built for the source
+            layout.
+        taxel_forces (TactileTaxelForces): Per-taxel forces indexed by that layout.
+
+    Returns:
+        Row-major rectangular force grid and per-cell taxel counts.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
+def map_tactile_hemisphere_to_rect(
+    layout: TactileTaxelLayout,
+    taxel_forces: TactileTaxelForces,
+    params: TactileHemisphereRectParams,
+) -> TactileForceGrid:
+    """Resolve and rasterize a per-taxel force observation in one call.
+
+    Args:
+        layout (TactileTaxelLayout): Ordered taxel positions in the sensor link
+            frame.
+        taxel_forces (TactileTaxelForces): Per-taxel forces indexed by layout.
+        params (TactileHemisphereRectParams): Hemisphere frame and output grid
+            shape.
+
+    Returns:
+        Row-major rectangular force grid and per-cell taxel counts.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
 class ControllerBasicJscPd(ControllerBase):
     """A simple PD controller written in joint space."""
     @staticmethod
@@ -3071,6 +3318,17 @@ class ControllerBasicJscPd(ControllerBase):
         Raises:
             :class:`~superdex.physics.Error`: If an error occurs.
         """
+
+class SensorDType:
+    """Scalar representation of one sensor tensor element."""
+    FLOAT32: SensorDType
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
 
 class SensorAxis:
     """Meaning of one tensor dimension. Labels are empty or contain one entry per
@@ -3488,6 +3746,44 @@ class SensorSceneState(SensorBase):
             :class:`~superdex.physics.Error`: If an error occurs.
         """
 
+def create_bot(
+    scene: mochi_physics.Scene,
+    bot_prefab: BotPrefab,
+    bots_context: RoboticsContext,
+) -> Optional[Bot]:
+    """Create a :class:`~superdex.robotics.Bot` runtime object from a
+    :class:`~superdex.robotics.BotPrefab`. Builds the underlying articulated actor
+    in scene and seeds its default pose. The returned
+    :class:`~superdex.robotics.Bot` owns no scene resources beyond the actor —
+    destroy it with :func:`~superdex.robotics.destroy_bot`. This must be in the
+    scene thread (i.e. in an async callback if using async scenes.)
+
+    Args:
+        scene (Scene): Target scene in which to create the bot and its components.
+        bot_prefab (BotPrefab): Bot parameters describing the articulation.
+        bots_context (RoboticsContext): Bots context used for components created on
+            the bot. Must outlive the returned :class:`~superdex.robotics.Bot`.
+
+    Returns:
+        Pointer to the created :class:`~superdex.robotics.Bot`.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
+def destroy_bot(scene: mochi_physics.Scene, bot: Optional[Bot]) -> None:
+    """Destroy a :class:`~superdex.robotics.Bot` previously created by
+    :func:`~superdex.robotics.create_bot`. Destroys the underlying articulated actor
+    in its owning scene and any controllers, sensors, and actuators the bot created.
+    This must be in the scene thread (i.e. in an async callback if using async
+    scenes.)
+
+    Args:
+        scene (Scene): Scene to remove the bot from. Must be the same scene used to
+            create the bot.
+        bot (Optional[Bot]): Pointer to the bot to be destroyed.
+    """
+
 class BotSceneMetadata:
     """Human-readable metadata for a .superdex_scene file. Not consumed by the runtime.
     """
@@ -3762,6 +4058,25 @@ class BotScenePrefab:
         slots: ArrayLikeSlotEntry = ...,
     ) -> None: ...
 
+def load_bot_scene_prefab_from_file(path: str) -> BotScenePrefab:
+    """Load bot scene parameters from a .superdex_scene JSON file.
+
+    Deserializes the file, validates that bot, controller, and spawnable-prefab
+    names are non-empty and unique, and resolves relative paths to absolute. A scene
+    with no base scene and no bots is valid — that is the state of a newly created
+    scene.
+
+    Args:
+        path (str): File path to the .superdex_scene file.
+
+    Returns:
+        Loaded :class:`~superdex.robotics.BotScenePrefab`, or default-constructed on
+        failure.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
 class SceneUrdfJointVelocityLimit:
     """Velocity limit for every exported joint whose SuperDex name (after
     :attr:`~superdex.robotics.SceneUrdfOptions.strip_index_prefixes`) is
@@ -3835,6 +4150,48 @@ class SceneUrdfOptions:
         require_velocity_limits: bool = ...,
         link_aliases: ArrayLikeSceneUrdfLinkAlias = ...,
     ) -> None: ...
+
+def save_bot_scene_to_urdf_string(
+    scene: BotScenePrefab,
+    root_path: str,
+    options: SceneUrdfOptions,
+) -> str:
+    """Export a bot scene to a URDF XML string, without meshes.
+
+    The URDF is rooted at a `world` link, the scene root. Each bot entry, base-scene
+    articulated actor and static rigid actor hangs from it by a `fixed` joint named
+    `{root link}_placement`, with its own links and joints unchanged below. Dynamic
+    and soft actors, tasks and spawnable prefabs are skipped, and skins are not
+    exported, so a skinned hand is rigid. SuperDex, unlike URDF, needs joint names
+    to differ from link names, so a joint named like a link (e.g. "joint_01_wrist"
+    beside "link_01_wrist", with
+    :attr:`~superdex.robotics.SceneUrdfOptions.strip_index_prefixes`) gets a
+    `_joint` suffix.
+
+    Each sensor becomes a `{name}_frame` link at its parentFromSensor on its link
+    (bot sensors) or on `world` (scene sensors). A sensor whose name another sensor
+    shares takes its bot's prefix, as the bot's links do, and an unnamed sensor is
+    named `{link}_sensor_{index}`, after its URDF link and its index on that link. A
+    camera's parentFromSensor is its optical frame (Z forward, X right, Y down): it
+    gets a `{name}_optical_frame` link there, and `{name}_frame` follows ROS REP-103
+    (X forward, Z up). Intrinsics are not exported.
+
+    No ``<visual>`` or ``<collision>`` elements are written. SuperDex Studio's
+    `scene_to_urdf` exports the meshes too, as STL.
+
+    Args:
+        scene (BotScenePrefab): Path-resolved scene, as returned by
+            :func:`~superdex.robotics.load_bot_scene_prefab_from_file`.
+        root_path (str): Root directory for the base scene's relative paths (see
+            `GetBotSceneBaseRoot`).
+        options (SceneUrdfOptions): Export options.
+
+    Returns:
+        The URDF XML.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
 
 class BotScene:
     """Runtime representation of a loaded .superdex_scene.
@@ -4173,6 +4530,119 @@ class BotScene:
             Both outcomes.
         """
 
+@overload
+def load_bot_scene(path: str, bots_ctx: RoboticsContext) -> BotScene:
+    """Load a .superdex_scene file and instantiate all scene objects.
+
+    Creates the physics scene from the base_scene, instantiates all bots with
+    placement and initial pose, and creates controllers via the provided
+    RoboticsContext.
+
+    Args:
+        path (str): File path to the .superdex_scene file.
+        bots_ctx (RoboticsContext): RoboticsContext for controller creation and
+            lifetime management.
+
+    Returns:
+        The loaded BotScene.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
+@overload
+def load_bot_scene(
+    path: str,
+    bots: mochi_physics.ArrayLikeString,
+    edits: str,
+    bots_ctx: RoboticsContext,
+) -> BotScene:
+    """Like the path overload above, but instantiates only the declared bots named in
+    bots, each with its edit set in its prefab before the bot is created, e.g. to
+    rebuild the bots a recording was made with.
+
+    The rest stay declared, and :meth:`~superdex.robotics.BotScene.initialize_bot`
+    brings them up unedited. Errors if bots names a bot the scene does not declare,
+    or an edit is for a bot not in bots or does not fit it.
+
+    Args:
+        path (str): File path to the .superdex_scene file.
+        bots (ArrayLikeString): The bots to instantiate.
+        edits (str): The fields to set in each bot's prefab, as a JSON object of
+            edits by bot name (`DiffPrefab` writes each), or empty for none.
+        bots_ctx (RoboticsContext): RoboticsContext for controller creation and
+            lifetime management.
+
+    Returns:
+        The loaded BotScene.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
+@overload
+def load_bot_scene(
+    scene: mochi_physics.Scene,
+    prefab: BotScenePrefab,
+    root_path: str,
+    bots_ctx: RoboticsContext,
+) -> BotScene:
+    """Load a bot scene into a caller-provided scene from an already-loaded prefab.
+
+    Like the path-based :func:`~superdex.robotics.load_bot_scene` overload but does
+    not create or own the scene: bots and controllers are created in scene and the
+    base prefab (already loaded and path-resolved, e.g. by an asset) is added
+    directly. The returned :class:`~superdex.robotics.BotScene` destroys the bots
+    and controllers it created but leaves scene intact (the caller retains ownership
+    of the scene).
+
+    Args:
+        scene (Scene): Caller-owned scene to populate.
+        prefab (BotScenePrefab): Already-loaded, path-resolved bot scene parameters.
+        root_path (str): Root directory used to resolve the base scene's relative
+            shape/prefab paths.
+        bots_ctx (RoboticsContext): RoboticsContext for controller creation and
+            lifetime management.
+
+    Returns:
+        The loaded BotScene (non-owning of scene).
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
+@overload
+def load_bot_scene(
+    scene: mochi_physics.Scene,
+    path: str,
+    bots_ctx: RoboticsContext,
+) -> BotScene:
+    """Load a bot scene into a caller-provided scene from a file or archive path.
+
+    Like the prefab overload but loads and validates the
+    :class:`~superdex.robotics.BotScenePrefab` through LoadBotScenePrefabFromFile so
+    archive extraction remains transparent. The base-scene-relative root is derived
+    analogously to the path overload (bots root with a resolved base-scene
+    fallback), then delegates to the prefab overload. The returned
+    :class:`~superdex.robotics.BotScene` owns the bots, controllers, and base-scene
+    actors it added but leaves the caller-owned :class:`~superdex.physics.Scene`
+    intact.
+
+    Args:
+        scene (Scene): Caller-owned :class:`~superdex.physics.Scene` to populate.
+        path (str): File path to the .superdex_scene file or
+            .superdex_scene_archive.
+        bots_ctx (RoboticsContext): :class:`~superdex.robotics.RoboticsContext` for
+            controller creation and lifetime management.
+
+    Returns:
+        The loaded :class:`~superdex.robotics.BotScene` (non-owning of the caller
+        scene).
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
 class SpawnEntry:
     """A single named object instance to spawn on top of a .superdex_scene.
 
@@ -4257,6 +4727,28 @@ class BotTaskPrefab:
         physics_hz: int = ...,
         time_limit_s: float = ...,
     ) -> None: ...
+
+def load_bot_task_prefab_from_file(path: str) -> BotTaskPrefab:
+    """Load task parameters from a .superdex_task JSON file.
+
+    Deserializes the file and validates that spawn names are non-empty, unique, and
+    not equal to kTaskRootParentName; that each spawn references a non-empty prefab
+    name; and that :attr:`~superdex.robotics.SpawnEntry.parent` references either
+    kTaskRootParentName or the name of another spawn in this task. Parent graphs
+    must be acyclic. Existence of :attr:`~superdex.robotics.SpawnEntry.prefab_name`
+    in any scene is intentionally NOT validated here (loose binding) — that is
+    checked at apply time against the loaded scene.
+
+    Args:
+        path (str): File path to the .superdex_task file.
+
+    Returns:
+        Loaded :class:`~superdex.robotics.BotTaskPrefab`, or default-constructed on
+        failure.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
 
 class TerminationOutcome:
     """Both outcomes of a task."""
@@ -4375,593 +4867,6 @@ class DREpisodeList:
         metadata: str = ...,
     ) -> None: ...
 
-class ResolvedSpawn:
-    """One entry of a task's reset state, after its randomization was applied."""
-    name: str
-    """The entry's name."""
-    prefab_name: str
-    """The prefab to place: the PrefabSelection draw, or the nominal prefab without
-    one.
-    """
-    parent: str
-    """As declared; empty or task_root for the task root."""
-    parent_from_spawn: mochi_physics.TransformRT
-    """The declared parentFromSpawn with the PoseRandomization offset applied."""
-    world_from_spawn: mochi_physics.TransformRT
-    """The entry's pose composed through its parent chain, with the task root at the
-    worldFromTask passed to ResolveResetState.
-    """
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        name: str = ...,
-        prefab_name: str = ...,
-        parent: str = ...,
-        parent_from_spawn: mochi_physics.TransformRT = ...,
-        world_from_spawn: mochi_physics.TransformRT = ...,
-    ) -> None: ...
-
-class AssetSnapshotEntry:
-    """One file an asset snapshot pins: the bot path a scene's references resolve to,
-    and the bot path of the version to load in its place. Both are `//`- or
-    `@tag/`-prefixed, relative to the scene's .superdex_root.
-    """
-    file: str
-    version: str
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(self, *, file: str = ..., version: str = ...) -> None: ...
-
-class AssetSnapshot:
-    """The contents of a .superdex_scene_snapshot file: every file a scene uses, each
-    mapped to a pinned version. Where the versions come from is up to whoever writes
-    the snapshot.
-    """
-    scene: str
-    """The scene the snapshot was taken of."""
-    created_at: int
-    """When the snapshot was taken, as Unix time."""
-    source_revision: str
-    """The source revision the versions were read at."""
-    @property
-    def files(self) -> DynamicArrayAssetSnapshotEntry: ...
-    @files.setter
-    def files(self, value: ArrayLikeAssetSnapshotEntry) -> None: ...
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        scene: str = ...,
-        created_at: int = ...,
-        source_revision: str = ...,
-        files: ArrayLikeAssetSnapshotEntry = ...,
-    ) -> None: ...
-
-class SensorLinkContactForceParams:
-    """Parameters for reading a link's total contact force."""
-    sample_rate_hz: float
-    """Samples per second, or zero to capture every graph step."""
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(self, *, sample_rate_hz: float = ...) -> None: ...
-
-class SensorLinkContactForce(SensorBase):
-    """Total contact force on a link, in the sensor frame, including contacts sampled
-    on the other body.
-    """
-    @staticmethod
-    def type_name() -> str:
-        """Canonical serialized sensor type identifier.
-
-        Returns:
-            Stable type identifier.
-        """
-    def get_params(self) -> SensorLinkContactForceParams:
-        """Get sensor parameters.
-
-        Returns:
-            Current parameters.
-        """
-
-EFFORT_UNBOUNDED: float
-"""Sentinel :attr:`~superdex.robotics.BotJointPrefab.effort_limit` value: the
-joint's actuation effort is unbounded.
-"""
-
-def derive(seed: int, key: str, index: Optional[int] = ...) -> int:
-    """Deterministic 64-bit sub-seed from a master seed and a stable key.
-
-    Stateless and order-independent. Returns a seed for the caller's random
-    generator; it does not sample values. Uses the FNV-1a key hash XOR seed,
-    SplitMix64-finalized. Parity-locked to the Python DR derivation: both must match
-    bit-for-bit, and the C++ and Python golden-vector sets must stay in sync. The
-    golden vectors in test/derive_test.cpp define the seed contract. Different keys
-    can collide; this is not a cryptographic hash.
-
-    Args:
-        seed (int): Master seed.
-        key (str): Stable string key, hashed as UTF-8 bytes.
-        index (Optional[int]): Optional index; None and 0 are distinct.
-
-    Returns:
-        Deterministic 64-bit sub-seed in [0, 2^64).
-    """
-
-def load_bot_prefab_from_file(path: str) -> BotPrefab:
-    """Load bot parameters from a .superdex_bot file using the default file-based
-    loader. Automatically resolves ModBotPrefab files by building the final
-    :class:`~superdex.robotics.BotPrefab`.
-
-    If path is a .superdex_bot_archive file (see ArchiveBot), the archive is
-    transparently extracted and cached into a temp directory and the embedded target
-    bot is loaded.
-
-    Args:
-        path (str): File path to the .superdex_bot or .superdex_bot_archive file.
-
-    Returns:
-        Loaded or built :class:`~superdex.robotics.BotPrefab`, or
-        default-constructed on failure.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-    """
-
-def load_bot_prefab_from_urdf_file(path: str) -> BotPrefab:
-    """Load bot parameters from a URDF file.
-
-    Parses the URDF and resolves each link's visual and collision mesh references
-    relative to the URDF location (ROS `package://` URIs are supported), storing the
-    resolved on-disk paths in the returned prefab. Collision meshes may be any
-    format the shape loader accepts (e.g. .stl, .obj, .ply, .off, .mochi.h5); when a
-    collision mesh carries no baked SDF, one is generated on demand at bot creation.
-    A free `world_joint` is injected at index 0. A link with several mesh
-    ``<collision>`` or ``<visual>`` elements gets one Hard-jointed child link per
-    extra mesh, named after the link with a `_collision_k` or `_visual_k` suffix and
-    appended after the existing links.
-
-    Args:
-        path (str): Path to the .urdf file.
-
-    Returns:
-        The loaded or built :class:`~superdex.robotics.BotPrefab`.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-
-    Note:
-        Only ``<mesh>`` geometry is assigned. Primitive URDF shapes (``<box>``,
-        ``<cylinder>``, ``<sphere>``) have no file to point at and are skipped.
-    """
-
-def load_bot_prefab_from_mjcf_file(path: str) -> BotPrefab:
-    """Load bot parameters from an MJCF (MuJoCo XML) file.
-
-    Bodies become links and joints, ``<inertial>`` becomes explicit link inertia,
-    and mesh geoms are assigned as link shapes and render models. A body with
-    several collision or visual geoms gets one Hard-jointed child link per extra
-    geom. Primitive geoms (boxes, capsules, ...) are not assigned; import the MJCF
-    in SuperDex Studio to convert them. MJCF content without a SuperDex equivalent
-    (tendons, sites, sensors, actuator gains, ...) is skipped with a logged warning.
-
-    Args:
-        path (str): Path to the MJCF file.
-
-    Returns:
-        The loaded :class:`~superdex.robotics.BotPrefab`.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-    """
-
-def build_articulated_pose_from_bot_pose(
-    bot_prefab: BotPrefab,
-    src_pose: mochi_physics.ArrayLikeReal,
-    num_actor_dofs: int,
-) -> mochi_physics.DynamicArrayReal:
-    """Convert a bot-space pose to an articulated-actor pose.
-
-    Bot DOFs never include the root joint's, whether or not the articulation has
-    any: a Free root contributes 6 actor DOFs that bot space excludes, and a Hard
-    root contributes none. The two spaces therefore share an order and differ only
-    by that leading offset, so this copies srcPose to pose[i + numBaseDofs] and
-    zero-fills the base DOFs, producing the actor-DOF layout
-    :meth:`~superdex.physics.Actor.set_articulated_pose_from_joints` expects. It
-    never permutes.
-
-    Args:
-        bot_prefab (BotPrefab): Bot describing the articulation.
-        src_pose (ArrayLikeReal): Bot-space pose (must have
-            ``superdex::robotics::BotPrefab::_numDofs`` entries).
-        num_actor_dofs (int): The actor's DOF count
-            (:meth:`~superdex.physics.Actor.get_num_dofs`).
-
-    Returns:
-        Pose in actor-DOF layout, sized to numActorDofs.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-
-    Warning:
-        This documentation references the following C++ API, which is not available
-        in Python: ``superdex::robotics::BotPrefab::_numDofs``.
-    """
-
-def make_tactile_taxel_layout(
-    positions: mochi_physics.ArrayLikeReal3,
-) -> TactileTaxelLayout:
-    """Build an ordered tactile taxel layout.
-
-    Args:
-        positions (ArrayLikeReal3): Taxel positions [m] in sensor link frame, in
-            stable taxel order.
-
-    Returns:
-        Validated layout. Empty layouts and non-finite positions raise an error.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-    """
-
-def read_tactile_taxel_forces(
-    actor: mochi_physics.Actor,
-    world_from_sensor: mochi_physics.TransformRT,
-    layout: TactileTaxelLayout,
-) -> TactileTaxelForces:
-    """Read a dense per-taxel force observation from a Mochi actor.
-
-    The caller must register QueryType::NodeContactForces before stepping the scene
-    and keep that query registered while reading.
-
-    Args:
-        actor (Actor): Actor whose node-force query is read.
-        world_from_sensor (TransformRT): Sensor-frame pose in world space. Pass the
-            actor root transform when the actor and sensor frames coincide.
-        layout (TactileTaxelLayout): Ordered taxel layout matching the actor's node
-            indices.
-
-    Returns:
-        One sensor-link-frame force per layout taxel.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-    """
-
-def aggregate_tactile_force(taxel_forces: TactileTaxelForces) -> TactileAggregateForce:
-    """Sum per-taxel forces into one aggregate force observation.
-
-    No learned response, calibration, threshold, or torque model is applied.
-
-    Args:
-        taxel_forces (TactileTaxelForces): Dense per-taxel force observation.
-
-    Returns:
-        Sum of all taxel forces.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-    """
-
-def aggregate_tactile_wrench(
-    layout: TactileTaxelLayout,
-    taxel_forces: TactileTaxelForces,
-    reference_point: mochi_physics.Real3Like,
-) -> TactileAggregateWrench:
-    """Aggregate per-taxel forces into a wrench about referencePoint.
-
-    Args:
-        layout (TactileTaxelLayout): Ordered taxel positions in the sensor link
-            frame.
-        taxel_forces (TactileTaxelForces): Per-taxel forces indexed by layout.
-        reference_point (Real3Like): Torque reference point [m] in the sensor link
-            frame.
-
-    Returns:
-        Force and torque about the configured reference point.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-    """
-
-def build_tactile_rect_projection(
-    layout: TactileTaxelLayout,
-    params: TactileHemisphereRectParams,
-) -> TactileRectProjectionMap:
-    """Resolve a tactile spherical-cap layout into a rectangular projection.
-
-    Args:
-        layout (TactileTaxelLayout): Ordered taxel positions in the sensor link
-            frame.
-        params (TactileHemisphereRectParams): Projection frame, geometry, selection
-            and output grid shape.
-
-    Returns:
-        Stable coordinates, nearest cells and a force-conserving contribution map.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-    """
-
-def rasterize_tactile_rect_projection(
-    projection: TactileRectProjectionMap,
-    taxel_forces: TactileTaxelForces,
-) -> TactileForceGrid:
-    """Rasterize per-taxel forces through a resolved tactile projection.
-
-    Args:
-        projection (TactileRectProjectionMap): Resolved mapping built for the source
-            layout.
-        taxel_forces (TactileTaxelForces): Per-taxel forces indexed by that layout.
-
-    Returns:
-        Row-major rectangular force grid and per-cell taxel counts.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-    """
-
-def map_tactile_hemisphere_to_rect(
-    layout: TactileTaxelLayout,
-    taxel_forces: TactileTaxelForces,
-    params: TactileHemisphereRectParams,
-) -> TactileForceGrid:
-    """Resolve and rasterize a per-taxel force observation in one call.
-
-    Args:
-        layout (TactileTaxelLayout): Ordered taxel positions in the sensor link
-            frame.
-        taxel_forces (TactileTaxelForces): Per-taxel forces indexed by layout.
-        params (TactileHemisphereRectParams): Hemisphere frame and output grid
-            shape.
-
-    Returns:
-        Row-major rectangular force grid and per-cell taxel counts.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-    """
-
-def create_bot(
-    scene: mochi_physics.Scene,
-    bot_prefab: BotPrefab,
-    bots_context: RoboticsContext,
-) -> Optional[Bot]:
-    """Create a :class:`~superdex.robotics.Bot` runtime object from a
-    :class:`~superdex.robotics.BotPrefab`. Builds the underlying articulated actor
-    in scene and seeds its default pose. The returned
-    :class:`~superdex.robotics.Bot` owns no scene resources beyond the actor —
-    destroy it with :func:`~superdex.robotics.destroy_bot`. This must be in the
-    scene thread (i.e. in an async callback if using async scenes.)
-
-    Args:
-        scene (Scene): Target scene in which to create the bot and its components.
-        bot_prefab (BotPrefab): Bot parameters describing the articulation.
-        bots_context (RoboticsContext): Bots context used for components created on
-            the bot. Must outlive the returned :class:`~superdex.robotics.Bot`.
-
-    Returns:
-        Pointer to the created :class:`~superdex.robotics.Bot`.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-    """
-
-def destroy_bot(scene: mochi_physics.Scene, bot: Optional[Bot]) -> None:
-    """Destroy a :class:`~superdex.robotics.Bot` previously created by
-    :func:`~superdex.robotics.create_bot`. Destroys the underlying articulated actor
-    in its owning scene and any controllers, sensors, and actuators the bot created.
-    This must be in the scene thread (i.e. in an async callback if using async
-    scenes.)
-
-    Args:
-        scene (Scene): Scene to remove the bot from. Must be the same scene used to
-            create the bot.
-        bot (Optional[Bot]): Pointer to the bot to be destroyed.
-    """
-
-def load_bot_scene_prefab_from_file(path: str) -> BotScenePrefab:
-    """Load bot scene parameters from a .superdex_scene JSON file.
-
-    Deserializes the file, validates that bot, controller, and spawnable-prefab
-    names are non-empty and unique, and resolves relative paths to absolute. A scene
-    with no base scene and no bots is valid — that is the state of a newly created
-    scene.
-
-    Args:
-        path (str): File path to the .superdex_scene file.
-
-    Returns:
-        Loaded :class:`~superdex.robotics.BotScenePrefab`, or default-constructed on
-        failure.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-    """
-
-def save_bot_scene_to_urdf_string(
-    scene: BotScenePrefab,
-    root_path: str,
-    options: SceneUrdfOptions,
-) -> str:
-    """Export a bot scene to a URDF XML string, without meshes.
-
-    The URDF is rooted at a `world` link, the scene root. Each bot entry, base-scene
-    articulated actor and static rigid actor hangs from it by a `fixed` joint named
-    `{root link}_placement`, with its own links and joints unchanged below. Dynamic
-    and soft actors, tasks and spawnable prefabs are skipped, and skins are not
-    exported, so a skinned hand is rigid. SuperDex, unlike URDF, needs joint names
-    to differ from link names, so a joint named like a link (e.g. "joint_01_wrist"
-    beside "link_01_wrist", with
-    :attr:`~superdex.robotics.SceneUrdfOptions.strip_index_prefixes`) gets a
-    `_joint` suffix.
-
-    Each sensor becomes a `{name}_frame` link at its parentFromSensor on its link
-    (bot sensors) or on `world` (scene sensors). A sensor whose name another sensor
-    shares takes its bot's prefix, as the bot's links do, and an unnamed sensor is
-    named `{link}_sensor_{index}`, after its URDF link and its index on that link. A
-    camera's parentFromSensor is its optical frame (Z forward, X right, Y down): it
-    gets a `{name}_optical_frame` link there, and `{name}_frame` follows ROS REP-103
-    (X forward, Z up). Intrinsics are not exported.
-
-    No ``<visual>`` or ``<collision>`` elements are written. SuperDex Studio's
-    `scene_to_urdf` exports the meshes too, as STL.
-
-    Args:
-        scene (BotScenePrefab): Path-resolved scene, as returned by
-            :func:`~superdex.robotics.load_bot_scene_prefab_from_file`.
-        root_path (str): Root directory for the base scene's relative paths (see
-            `GetBotSceneBaseRoot`).
-        options (SceneUrdfOptions): Export options.
-
-    Returns:
-        The URDF XML.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-    """
-
-@overload
-def load_bot_scene(path: str, bots_ctx: RoboticsContext) -> BotScene:
-    """Load a .superdex_scene file and instantiate all scene objects.
-
-    Creates the physics scene from the base_scene, instantiates all bots with
-    placement and initial pose, and creates controllers via the provided
-    RoboticsContext.
-
-    Args:
-        path (str): File path to the .superdex_scene file.
-        bots_ctx (RoboticsContext): RoboticsContext for controller creation and
-            lifetime management.
-
-    Returns:
-        The loaded BotScene.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-    """
-
-@overload
-def load_bot_scene(
-    path: str,
-    bots: mochi_physics.ArrayLikeString,
-    edits: str,
-    bots_ctx: RoboticsContext,
-) -> BotScene:
-    """Like the path overload above, but instantiates only the declared bots named in
-    bots, each with its edit set in its prefab before the bot is created, e.g. to
-    rebuild the bots a recording was made with.
-
-    The rest stay declared, and :meth:`~superdex.robotics.BotScene.initialize_bot`
-    brings them up unedited. Errors if bots names a bot the scene does not declare,
-    or an edit is for a bot not in bots or does not fit it.
-
-    Args:
-        path (str): File path to the .superdex_scene file.
-        bots (ArrayLikeString): The bots to instantiate.
-        edits (str): The fields to set in each bot's prefab, as a JSON object of
-            edits by bot name (`DiffPrefab` writes each), or empty for none.
-        bots_ctx (RoboticsContext): RoboticsContext for controller creation and
-            lifetime management.
-
-    Returns:
-        The loaded BotScene.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-    """
-
-@overload
-def load_bot_scene(
-    scene: mochi_physics.Scene,
-    prefab: BotScenePrefab,
-    root_path: str,
-    bots_ctx: RoboticsContext,
-) -> BotScene:
-    """Load a bot scene into a caller-provided scene from an already-loaded prefab.
-
-    Like the path-based :func:`~superdex.robotics.load_bot_scene` overload but does
-    not create or own the scene: bots and controllers are created in scene and the
-    base prefab (already loaded and path-resolved, e.g. by an asset) is added
-    directly. The returned :class:`~superdex.robotics.BotScene` destroys the bots
-    and controllers it created but leaves scene intact (the caller retains ownership
-    of the scene).
-
-    Args:
-        scene (Scene): Caller-owned scene to populate.
-        prefab (BotScenePrefab): Already-loaded, path-resolved bot scene parameters.
-        root_path (str): Root directory used to resolve the base scene's relative
-            shape/prefab paths.
-        bots_ctx (RoboticsContext): RoboticsContext for controller creation and
-            lifetime management.
-
-    Returns:
-        The loaded BotScene (non-owning of scene).
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-    """
-
-@overload
-def load_bot_scene(
-    scene: mochi_physics.Scene,
-    path: str,
-    bots_ctx: RoboticsContext,
-) -> BotScene:
-    """Load a bot scene into a caller-provided scene from a file or archive path.
-
-    Like the prefab overload but loads and validates the
-    :class:`~superdex.robotics.BotScenePrefab` through LoadBotScenePrefabFromFile so
-    archive extraction remains transparent. The base-scene-relative root is derived
-    analogously to the path overload (bots root with a resolved base-scene
-    fallback), then delegates to the prefab overload. The returned
-    :class:`~superdex.robotics.BotScene` owns the bots, controllers, and base-scene
-    actors it added but leaves the caller-owned :class:`~superdex.physics.Scene`
-    intact.
-
-    Args:
-        scene (Scene): Caller-owned :class:`~superdex.physics.Scene` to populate.
-        path (str): File path to the .superdex_scene file or
-            .superdex_scene_archive.
-        bots_ctx (RoboticsContext): :class:`~superdex.robotics.RoboticsContext` for
-            controller creation and lifetime management.
-
-    Returns:
-        The loaded :class:`~superdex.robotics.BotScene` (non-owning of the caller
-        scene).
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-    """
-
-def load_bot_task_prefab_from_file(path: str) -> BotTaskPrefab:
-    """Load task parameters from a .superdex_task JSON file.
-
-    Deserializes the file and validates that spawn names are non-empty, unique, and
-    not equal to kTaskRootParentName; that each spawn references a non-empty prefab
-    name; and that :attr:`~superdex.robotics.SpawnEntry.parent` references either
-    kTaskRootParentName or the name of another spawn in this task. Parent graphs
-    must be acyclic. Existence of :attr:`~superdex.robotics.SpawnEntry.prefab_name`
-    in any scene is intentionally NOT validated here (loose binding) — that is
-    checked at apply time against the loaded scene.
-
-    Args:
-        path (str): File path to the .superdex_task file.
-
-    Returns:
-        Loaded :class:`~superdex.robotics.BotTaskPrefab`, or default-constructed on
-        failure.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-    """
-
 def load_dr_episode_list_from_file(path: str) -> DREpisodeList:
     """Load and validate schema-2 resolved episodes using standard reflection.
 
@@ -5063,6 +4968,35 @@ def get_prefab_selection(entry: SpawnEntry) -> mochi_physics.DynamicArrayString:
         The prefab names, or empty if the entry has no PrefabSelection.
     """
 
+class ResolvedSpawn:
+    """One entry of a task's reset state, after its randomization was applied."""
+    name: str
+    """The entry's name."""
+    prefab_name: str
+    """The prefab to place: the PrefabSelection draw, or the nominal prefab without
+    one.
+    """
+    parent: str
+    """As declared; empty or task_root for the task root."""
+    parent_from_spawn: mochi_physics.TransformRT
+    """The declared parentFromSpawn with the PoseRandomization offset applied."""
+    world_from_spawn: mochi_physics.TransformRT
+    """The entry's pose composed through its parent chain, with the task root at the
+    worldFromTask passed to ResolveResetState.
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        name: str = ...,
+        prefab_name: str = ...,
+        parent: str = ...,
+        parent_from_spawn: mochi_physics.TransformRT = ...,
+        world_from_spawn: mochi_physics.TransformRT = ...,
+    ) -> None: ...
+
 def compute_world_from_task(
     scene: BaseSceneParams,
     task: BotTaskPrefab,
@@ -5123,6 +5057,45 @@ def resolve_reset_state(
         :class:`~superdex.physics.Error`: If an error occurs.
     """
 
+class AssetSnapshotEntry:
+    """One file an asset snapshot pins: the bot path a scene's references resolve to,
+    and the bot path of the version to load in its place. Both are `//`- or
+    `@tag/`-prefixed, relative to the scene's .superdex_root.
+    """
+    file: str
+    version: str
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(self, *, file: str = ..., version: str = ...) -> None: ...
+
+class AssetSnapshot:
+    """The contents of a .superdex_scene_snapshot file: every file a scene uses, each
+    mapped to a pinned version. Where the versions come from is up to whoever writes
+    the snapshot.
+    """
+    scene: str
+    """The scene the snapshot was taken of."""
+    created_at: int
+    """When the snapshot was taken, as Unix time."""
+    source_revision: str
+    """The source revision the versions were read at."""
+    @property
+    def files(self) -> DynamicArrayAssetSnapshotEntry: ...
+    @files.setter
+    def files(self, value: ArrayLikeAssetSnapshotEntry) -> None: ...
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        scene: str = ...,
+        created_at: int = ...,
+        source_revision: str = ...,
+        files: ArrayLikeAssetSnapshotEntry = ...,
+    ) -> None: ...
+
 def load_asset_snapshot(path: str) -> AssetSnapshot:
     """Read a .superdex_scene_snapshot file. Fails unless its formatVersion is the one
     this reader supports.
@@ -5180,5 +5153,32 @@ def clear_asset_snapshot() -> None:
     """Stop applying the snapshot :func:`~superdex.robotics.apply_asset_snapshot`
     applied, so files load from their tips again. Loads already done are unaffected.
     """
+
+class SensorLinkContactForceParams:
+    """Parameters for reading a link's total contact force."""
+    sample_rate_hz: float
+    """Samples per second, or zero to capture every graph step."""
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(self, *, sample_rate_hz: float = ...) -> None: ...
+
+class SensorLinkContactForce(SensorBase):
+    """Total contact force on a link, in the sensor frame, including contacts sampled
+    on the other body.
+    """
+    @staticmethod
+    def type_name() -> str:
+        """Canonical serialized sensor type identifier.
+
+        Returns:
+            Stable type identifier.
+        """
+    def get_params(self) -> SensorLinkContactForceParams:
+        """Get sensor parameters.
+
+        Returns:
+            Current parameters.
+        """
 
 def create_context() -> RoboticsContext: ...

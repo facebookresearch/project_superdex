@@ -209,6 +209,8 @@ MOCHI_NO_INLINE void Define_QueryHandle(PybindRegistry& registry) {
 } // namespace
 
 void mochi::DefineMochiPhysics_MochiPhysicsHandle([[maybe_unused]] nb::module_& m, [[maybe_unused]] PybindRegistry& registry) {
+  m.attr("INVALID_HANDLE") = nb::cast(mochi::kInvalidHandle);
+
   Define_Handle(registry);
   Define_SceneHandle(registry);
   Define_ActorHandle(registry);
@@ -217,7 +219,5 @@ void mochi::DefineMochiPhysics_MochiPhysicsHandle([[maybe_unused]] nb::module_& 
   Define_ConstraintHandle(registry);
   Define_StateHandle(registry);
   Define_QueryHandle(registry);
-  m.attr("INVALID_HANDLE") = nb::cast(mochi::kInvalidHandle);
-
 }
 // clang-format on

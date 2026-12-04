@@ -3568,6 +3568,111 @@ class ScenePrefab:
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
 
+def load_from_file(prefab_path: str, root_path: str) -> ScenePrefab:
+    """Fully load a :class:`~superdex.physics.prefab.ScenePrefab` from a file,
+    including all nested prefabs and shapes.
+
+    Args:
+        prefab_path (str): File path to the prefab file.
+        root_path (str): Root directory for resolving relative paths, except those
+            resolved against a prefab file.
+
+    Returns:
+        The fully loaded :class:`~superdex.physics.prefab.ScenePrefab`, or a
+        default-constructed :class:`~superdex.physics.prefab.ScenePrefab` on error.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+
+    Note:
+        Prefab files are in JSON format.
+
+    Note:
+        A prefab must not reference itself, directly or indirectly.
+
+    See Also:
+        :func:`~superdex.physics.prefab.load_from_json_string`,
+        :func:`~superdex.physics.prefab.shallow_load_from_file`,
+        :func:`~superdex.physics.prefab.shallow_load_from_json_string`
+    """
+
+def load_from_json_string(json: str, root_path: str) -> ScenePrefab:
+    """Fully load a :class:`~superdex.physics.prefab.ScenePrefab` from a JSON string,
+    including all nested prefabs and shapes.
+
+    Args:
+        json (str): JSON string containing the serialized prefab.
+        root_path (str): Root directory for resolving relative paths, except those
+            resolved against a prefab file.
+
+    Returns:
+        The fully loaded :class:`~superdex.physics.prefab.ScenePrefab`, or a
+        default-constructed :class:`~superdex.physics.prefab.ScenePrefab` on error.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+
+    Note:
+        The top-level prefab has no source file, so prefab-relative ("./"-prefixed)
+        nested prefab and shape paths written in ``json`` resolve against
+        ``root_path``, not against a prefab directory. Nested prefabs that are
+        loaded from files resolve their own "./"-prefixed paths relative to the
+        directory containing the nested prefab file. Use
+        :func:`~superdex.physics.prefab.load_from_file` if you need prefab-relative
+        resolution at the top level.
+
+    Note:
+        A prefab must not reference itself, directly or indirectly.
+
+    See Also:
+        :func:`~superdex.physics.prefab.load_from_file`,
+        :func:`~superdex.physics.prefab.shallow_load_from_file`,
+        :func:`~superdex.physics.prefab.shallow_load_from_json_string`
+    """
+
+def save_to_json_file(prefab: ScenePrefab, path: str) -> None:
+    """Serialize a :class:`~superdex.physics.prefab.ScenePrefab` to a JSON file.
+
+    Args:
+        prefab (ScenePrefab): The :class:`~superdex.physics.prefab.ScenePrefab` to
+            serialize.
+        path (str): Output file path.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+
+    Note:
+        Does NOT serialize nested prefabs. Only the top-level prefab data is
+        written.
+
+    Note:
+        Automatically creates the output directory path, as needed.
+
+    See Also:
+        :func:`~superdex.physics.prefab.save_to_json_string`
+    """
+
+def save_to_json_string(prefab: ScenePrefab) -> str:
+    """Serialize a :class:`~superdex.physics.prefab.ScenePrefab` to a JSON string.
+
+    Args:
+        prefab (ScenePrefab): The :class:`~superdex.physics.prefab.ScenePrefab` to
+            serialize.
+
+    Returns:
+        The JSON string, or an empty string on error.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+
+    Note:
+        Does NOT serialize nested prefabs. Only the top-level prefab data is
+        written.
+
+    See Also:
+        :func:`~superdex.physics.prefab.save_to_json_file`
+    """
+
 class PrefabParams:
     """Parameters for instantiating a :class:`~superdex.physics.prefab.ScenePrefab`
     into a :class:`~superdex.physics.Scene`.
@@ -3822,179 +3927,6 @@ class AddToSceneResult:
             For a single prefab (no nested prefabs), the result will be 1-to-1 with the
             constraint list in the prefab (same size, same order).
         """
-
-class ExportParams:
-    """Options for :func:`~superdex.physics.prefab.export_scene` and
-    :func:`~superdex.physics.prefab.export_actor`.
-    """
-    @property
-    def exclude_actors(self) -> mochi_physics.DynamicArrayActorHandle:
-        """Handles of actors that :func:`~superdex.physics.prefab.export_scene` should
-        not
-        export.
-
-        Excluding an articulated actor also excludes all of its nested link actors.
-        Excluding a soft-skinned actor also excludes all of its nested link actors and
-        nested soft actors. Any contact filter or contact-pair parameter override
-        entries that reference excluded actors are dropped.
-
-        Note:
-            Nested link and nested soft actor handles are rejected. Pass the top-level
-            articulated or soft-skinned actor handle instead.
-
-        Note:
-            Ignored by :func:`~superdex.physics.prefab.export_actor`.
-        """
-    @exclude_actors.setter
-    def exclude_actors(self, value: mochi_physics.ArrayLikeActorHandle) -> None: ...
-    export_current_pose: bool
-    """Whether to export the current pose of deformable and articulated actors.
-
-    When true, the current elastic displacements of soft actors (including nested
-    soft actors of soft-skinned actors) are written to
-    :attr:`~superdex.physics.prefab.SoftActorPrefab.node_displacements`, the current
-    joint pose of articulated actors (including soft-skinned skeletons) is written
-    to :attr:`~superdex.physics.prefab.ArticulatedActorPrefab.joint_pose`, the
-    current node displacements and element frame axes of rod actors are written to
-    :attr:`~superdex.physics.prefab.RodActorPrefab.pose`, and the current node
-    displacements of shell actors are written to
-    :attr:`~superdex.physics.prefab.ShellActorPrefab.node_displacements`. Adding the
-    exported prefab to a scene then restores that pose. Actors exactly at rest omit
-    these fields.
-
-    Note:
-        When false (the default), these fields are omitted. Actor transforms are
-        exported regardless of this option.
-
-    Note:
-        Displacements of ROM soft actors are never exported.
-
-    Note:
-        Velocities are never exported.
-
-    Note:
-        A prefab with exported soft displacements cannot be added to a scene with
-        ``mochi::experimental::RomParams``. Set this to false to export a prefab for
-        that use.
-
-    Warning:
-        This documentation references the following C++ API, which is not available
-        in Python: ``mochi::experimental::RomParams``.
-    """
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        exclude_actors: mochi_physics.ArrayLikeActorHandle = ...,
-        export_current_pose: bool = ...,
-    ) -> None: ...
-
-def load_from_file(prefab_path: str, root_path: str) -> ScenePrefab:
-    """Fully load a :class:`~superdex.physics.prefab.ScenePrefab` from a file,
-    including all nested prefabs and shapes.
-
-    Args:
-        prefab_path (str): File path to the prefab file.
-        root_path (str): Root directory for resolving relative paths, except those
-            resolved against a prefab file.
-
-    Returns:
-        The fully loaded :class:`~superdex.physics.prefab.ScenePrefab`, or a
-        default-constructed :class:`~superdex.physics.prefab.ScenePrefab` on error.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-
-    Note:
-        Prefab files are in JSON format.
-
-    Note:
-        A prefab must not reference itself, directly or indirectly.
-
-    See Also:
-        :func:`~superdex.physics.prefab.load_from_json_string`,
-        :func:`~superdex.physics.prefab.shallow_load_from_file`,
-        :func:`~superdex.physics.prefab.shallow_load_from_json_string`
-    """
-
-def load_from_json_string(json: str, root_path: str) -> ScenePrefab:
-    """Fully load a :class:`~superdex.physics.prefab.ScenePrefab` from a JSON string,
-    including all nested prefabs and shapes.
-
-    Args:
-        json (str): JSON string containing the serialized prefab.
-        root_path (str): Root directory for resolving relative paths, except those
-            resolved against a prefab file.
-
-    Returns:
-        The fully loaded :class:`~superdex.physics.prefab.ScenePrefab`, or a
-        default-constructed :class:`~superdex.physics.prefab.ScenePrefab` on error.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-
-    Note:
-        The top-level prefab has no source file, so prefab-relative ("./"-prefixed)
-        nested prefab and shape paths written in ``json`` resolve against
-        ``root_path``, not against a prefab directory. Nested prefabs that are
-        loaded from files resolve their own "./"-prefixed paths relative to the
-        directory containing the nested prefab file. Use
-        :func:`~superdex.physics.prefab.load_from_file` if you need prefab-relative
-        resolution at the top level.
-
-    Note:
-        A prefab must not reference itself, directly or indirectly.
-
-    See Also:
-        :func:`~superdex.physics.prefab.load_from_file`,
-        :func:`~superdex.physics.prefab.shallow_load_from_file`,
-        :func:`~superdex.physics.prefab.shallow_load_from_json_string`
-    """
-
-def save_to_json_file(prefab: ScenePrefab, path: str) -> None:
-    """Serialize a :class:`~superdex.physics.prefab.ScenePrefab` to a JSON file.
-
-    Args:
-        prefab (ScenePrefab): The :class:`~superdex.physics.prefab.ScenePrefab` to
-            serialize.
-        path (str): Output file path.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-
-    Note:
-        Does NOT serialize nested prefabs. Only the top-level prefab data is
-        written.
-
-    Note:
-        Automatically creates the output directory path, as needed.
-
-    See Also:
-        :func:`~superdex.physics.prefab.save_to_json_string`
-    """
-
-def save_to_json_string(prefab: ScenePrefab) -> str:
-    """Serialize a :class:`~superdex.physics.prefab.ScenePrefab` to a JSON string.
-
-    Args:
-        prefab (ScenePrefab): The :class:`~superdex.physics.prefab.ScenePrefab` to
-            serialize.
-
-    Returns:
-        The JSON string, or an empty string on error.
-
-    Raises:
-        :class:`~superdex.physics.Error`: If an error occurs.
-
-    Note:
-        Does NOT serialize nested prefabs. Only the top-level prefab data is
-        written.
-
-    See Also:
-        :func:`~superdex.physics.prefab.save_to_json_file`
-    """
 
 @overload
 def add_to_scene(
@@ -4414,6 +4346,74 @@ def ensure_fully_loaded(prefab: ScenePrefab, root_path: str) -> None:
         :func:`~superdex.physics.prefab.load_shapes`,
         :func:`~superdex.physics.prefab.add_to_scene`
     """
+
+class ExportParams:
+    """Options for :func:`~superdex.physics.prefab.export_scene` and
+    :func:`~superdex.physics.prefab.export_actor`.
+    """
+    @property
+    def exclude_actors(self) -> mochi_physics.DynamicArrayActorHandle:
+        """Handles of actors that :func:`~superdex.physics.prefab.export_scene` should
+        not
+        export.
+
+        Excluding an articulated actor also excludes all of its nested link actors.
+        Excluding a soft-skinned actor also excludes all of its nested link actors and
+        nested soft actors. Any contact filter or contact-pair parameter override
+        entries that reference excluded actors are dropped.
+
+        Note:
+            Nested link and nested soft actor handles are rejected. Pass the top-level
+            articulated or soft-skinned actor handle instead.
+
+        Note:
+            Ignored by :func:`~superdex.physics.prefab.export_actor`.
+        """
+    @exclude_actors.setter
+    def exclude_actors(self, value: mochi_physics.ArrayLikeActorHandle) -> None: ...
+    export_current_pose: bool
+    """Whether to export the current pose of deformable and articulated actors.
+
+    When true, the current elastic displacements of soft actors (including nested
+    soft actors of soft-skinned actors) are written to
+    :attr:`~superdex.physics.prefab.SoftActorPrefab.node_displacements`, the current
+    joint pose of articulated actors (including soft-skinned skeletons) is written
+    to :attr:`~superdex.physics.prefab.ArticulatedActorPrefab.joint_pose`, the
+    current node displacements and element frame axes of rod actors are written to
+    :attr:`~superdex.physics.prefab.RodActorPrefab.pose`, and the current node
+    displacements of shell actors are written to
+    :attr:`~superdex.physics.prefab.ShellActorPrefab.node_displacements`. Adding the
+    exported prefab to a scene then restores that pose. Actors exactly at rest omit
+    these fields.
+
+    Note:
+        When false (the default), these fields are omitted. Actor transforms are
+        exported regardless of this option.
+
+    Note:
+        Displacements of ROM soft actors are never exported.
+
+    Note:
+        Velocities are never exported.
+
+    Note:
+        A prefab with exported soft displacements cannot be added to a scene with
+        ``mochi::experimental::RomParams``. Set this to false to export a prefab for
+        that use.
+
+    Warning:
+        This documentation references the following C++ API, which is not available
+        in Python: ``mochi::experimental::RomParams``.
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        exclude_actors: mochi_physics.ArrayLikeActorHandle = ...,
+        export_current_pose: bool = ...,
+    ) -> None: ...
 
 @overload
 def export_scene(

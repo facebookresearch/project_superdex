@@ -1218,8 +1218,8 @@ MOCHI_NO_INLINE void Define_Scene(PybindRegistry& registry) {
 } // namespace
 
 void mochi::DefineMochiPhysics_MochiPhysicsScene([[maybe_unused]] nb::module_& m, [[maybe_unused]] PybindRegistry& registry) {
-  Define_Scene(registry);
   m.attr("DEFAULT_GRAVITY") = nb::cast(mochi::kDefaultGravity);
 
+  Define_Scene(registry);
 }
 // clang-format on

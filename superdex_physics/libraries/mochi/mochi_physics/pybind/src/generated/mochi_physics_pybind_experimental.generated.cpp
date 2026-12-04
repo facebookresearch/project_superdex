@@ -457,19 +457,6 @@ MOCHI_NO_INLINE void Define_experimental_RecordingParams(PybindRegistry& registr
 void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::module_& m, [[maybe_unused]] PybindRegistry& registry) {
   auto m_experimental = m.def_submodule("experimental");
 
-  Define_experimental_LinearTransmissionParams(registry);
-  Define_experimental_SpatialTendonParams(registry);
-  Define_experimental_DisplacementControlActuatorParams(registry);
-  Define_experimental_ForceControlActuatorParams(registry);
-  Define_experimental_McKibbenActuatorParams(registry);
-  Define_experimental_IKSolverParams(registry);
-  Define_experimental_IKSolver(registry);
-  Define_experimental_NewtonEulerTerms(registry);
-  Define_experimental_ExperimentalSoftActorParams(registry);
-  Define_experimental_ExperimentalSoftSkinnedActorParams(registry);
-  Define_experimental_SleepParams(registry);
-  Define_experimental_DebugStats(registry);
-  Define_experimental_RecordingParams(registry);
   m_experimental.def("restore_state_from_scene", [](mochi::Scene* scene_to, mochi::Scene const* scene_from, mochi::StateHandle handle_from) {
     mochi::Error error;
     mochi::experimental::RestoreStateFromScene(scene_to, scene_from, handle_from, error);
@@ -576,6 +563,11 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
     , "Set force, target pose, or other control modes for an articulated actor.\n\nArgs:\n    actor (Actor): Articulated actor to control.\n    target (ArrayLikeReal): The combined control values. Size must match the sum\n        of values consumed by each control type (1 for single-DoF modes, 3 for\n        3D modes).\n    control_types (experimental.ArrayLikeControlType): A span indicating the\n        control type for each control channel.\n    dof_or_link_indices (ArrayLikeInt): A span indicating the DoF index (for\n        single-DoF modes) or link index (for 3D modes) for each control channel.\n        Must be same size as controlTypes.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Only applicable to articulated actors.\n\nNote:\n    Supports 4 control types: :class:`SINGLE_DOF\n    <superdex.physics.experimental.ControlType>`, :class:`LINK_POS\n    <superdex.physics.experimental.ControlType>`, :class:`LINK_ROT\n    <superdex.physics.experimental.ControlType>`, :class:`FORCE\n    <superdex.physics.experimental.ControlType>`.\n\nNote:\n    For 3D rotation mode (:class:`LINK_ROT\n    <superdex.physics.experimental.ControlType>`), values are rotation vectors\n    (axis * angle in radians).\n\nNote:\n    :class:`SINGLE_DOF <superdex.physics.experimental.ControlType>`,\n    :class:`LINK_POS <superdex.physics.experimental.ControlType>`, and\n    :class:`LINK_ROT <superdex.physics.experimental.ControlType>` control types\n    require a pose controller. :class:`FORCE\n    <superdex.physics.experimental.ControlType>` does not require a pose\n    controller.\n\nNote:\n    A link-joint pair cannot be controlled by both link-level (:class:`LINK_POS\n    <superdex.physics.experimental.ControlType>`, :class:`LINK_ROT\n    <superdex.physics.experimental.ControlType>`) and DoF-level\n    (:class:`SINGLE_DOF <superdex.physics.experimental.ControlType>`) controls\n    simultaneously.\n\nNote:\n    Control indices must be unique within their control groups.\n    :class:`SINGLE_DOF <superdex.physics.experimental.ControlType>` and\n    :class:`FORCE <superdex.physics.experimental.ControlType>` share DoF\n    indices, so a DoF may appear at most once across those modes.\n    :class:`LINK_POS <superdex.physics.experimental.ControlType>` and\n    :class:`LINK_ROT <superdex.physics.experimental.ControlType>` are checked\n    separately, so each link may have at most one position target and at most\n    one rotation target.\n\nSee Also:\n    :class:`~superdex.physics.experimental.ControlType`,\n    :meth:`~superdex.physics.Actor.set_articulated_target_pose`,\n    :meth:`~superdex.physics.Actor.set_articulated_target_link_transforms`,\n    :meth:`~superdex.physics.Actor.set_external_forces_on_dofs`"
   );
 
+  Define_experimental_LinearTransmissionParams(registry);
+  Define_experimental_SpatialTendonParams(registry);
+  Define_experimental_DisplacementControlActuatorParams(registry);
+  Define_experimental_ForceControlActuatorParams(registry);
+  Define_experimental_McKibbenActuatorParams(registry);
   m_experimental.def("add_linear_transmission", [](mochi::Actor* actor, mochi::experimental::LinearTransmissionParams const& params) {
     mochi::Error error;
     auto result = mochi::experimental::AddLinearTransmission(actor, params, error);
@@ -697,6 +689,8 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
     , nb::arg("transmission_index")
   );
 
+  Define_experimental_IKSolverParams(registry);
+  Define_experimental_IKSolver(registry);
   m_experimental.def("create_ik_solver", [](mochi::Scene* scene) {
     CheckContext();
     mochi::Error error;
@@ -736,6 +730,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
     , "Check if an IK solver pointer is valid.\n\nArgs:\n    solver (Optional[IKSolver]): :class:`~superdex.physics.experimental.IKSolver`\n        pointer to check.\n\nReturns:\n    True if the solver is valid (not destroyed) and belongs to this Mochi\n    context, false otherwise.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Call on any thread.\n\nSee Also:\n    :func:`~superdex.physics.experimental.create_ik_solver`,\n    :func:`~superdex.physics.experimental.destroy_ik_solver`"
   );
 
+  Define_experimental_NewtonEulerTerms(registry);
   m_experimental.def("create_newton_euler_terms", [](mochi::Actor* robot) {
     CheckContext();
     mochi::Error error;
@@ -772,6 +767,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
     , nb::arg("newton_euler_terms").none()
   );
 
+  Define_experimental_ExperimentalSoftActorParams(registry);
   m_experimental.def("create_soft_actor", [](mochi::Scene* scene, mochi::SoftActorParams const& params, mochi::experimental::ExperimentalSoftActorParams const& experimental_params) {
     mochi::Error error;
     auto result = mochi::experimental::CreateSoftActor(scene, params, experimental_params, error);
@@ -786,6 +782,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
     , nb::rv_policy::reference
   );
 
+  Define_experimental_ExperimentalSoftSkinnedActorParams(registry);
   m_experimental.def("generate_tubular_rod_model_data", [](mochi::Span<mochi::Real3 const> nodes, mochi::Span<mochi::Real3 const> element_frame_axes, mochi::real radius, int num_cross_section_segments, bool is_closed_loop) {
     mochi::Error error;
     auto result = mochi::experimental::GenerateTubularRodModelData(nodes, element_frame_axes, radius, num_cross_section_segments, is_closed_loop, error);
@@ -841,6 +838,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
     , "Effective coefficient of restitution (CoR) produced by a normal viscous damping\ncoefficient at an impact velocity.\n\nExact inverse of\n:func:`~superdex.physics.experimental.calibrate_normal_viscous_damping_coefficient`:\nsolves the calibration relation for the positive root:\n\n::\n\n    e = (-B + sqrt(B^2 + 4A)) / (2A)\n    A = a + b*alpha\n    B = alpha + 1 - a\n    alpha = c * v\n\nwhere a = 9/2 and b = 8/3.\n\nArgs:\n    normal_viscous_damping_coefficient (float): Normal viscous damping\n        coefficient [s/m]. Must be finite and non-negative.\n    impact_velocity (float): Characteristic impact velocity [m/s]. Must be\n        finite and positive.\n\nReturns:\n    Effective coefficient of restitution; 0 on error.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nSee Also:\n    :func:`~superdex.physics.experimental.calibrate_normal_viscous_damping_coefficient`,\n    :attr:`~superdex.physics.ContactParams.normal_viscous_damping_coefficient`"
   );
 
+  Define_experimental_SleepParams(registry);
   m_experimental.def("get_sleep_params", [](mochi::Scene const* scene) {
     mochi::Error error;
     auto result = mochi::experimental::GetSleepParams(scene, error);
@@ -865,6 +863,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
     , "[Experimental] Set the island sleeping parameters of a scene.\n\nArgs:\n    scene (Scene): Scene to modify.\n    params (SleepParams): Sleep parameters to set.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Wakes all islands if the parameters change.\n\nSee Also:\n    :func:`~superdex.physics.experimental.get_sleep_params`,\n    :class:`~superdex.physics.experimental.SleepParams`"
   );
 
+  Define_experimental_DebugStats(registry);
   m_experimental.def("get_debug_stats", [](mochi::Scene const* scene) {
     mochi::Error error;
     auto result = mochi::experimental::GetDebugStats(scene, error);
@@ -876,6 +875,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
     , nb::arg("scene").none()
   );
 
+  Define_experimental_RecordingParams(registry);
   m_experimental.def("is_recording", [](mochi::Scene const* scene) {
     mochi::Error error;
     auto result = mochi::experimental::IsRecording(scene, error);

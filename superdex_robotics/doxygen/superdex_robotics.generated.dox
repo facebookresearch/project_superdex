@@ -22,164 +22,16 @@
 /// @namespace superdex::robotics
 ///
 
-/// @enum superdex::robotics::SelfContactFilter
+/// @fn uint64_t superdex::robotics::Derive(uint64_t seed, std::string_view key, std::optional<uint64_t> index)
 ///
-/// @brief Which of a bot's own link pairs collide by default, before its @ref superdex::robotics::BotPrefab::contactOverrides "bots::BotPrefab::contactOverrides".
+/// @brief Deterministic 64-bit sub-seed from a master seed and a stable key.
 ///
-
-/// @var superdex::robotics::SelfContactFilter::Mochi
+/// Stateless and order-independent. Returns a seed for the caller's random generator; it does not sample values. Uses the FNV-1a key hash XOR seed, SplitMix64-finalized. Parity-locked to the Python DR derivation: both must match bit-for-bit, and the C++ and Python golden-vector sets must stay in sync. The golden vectors in test/derive_test.cpp define the seed contract. Different keys can collide; this is not a cryptographic hash.
 ///
-/// @brief Mochi's rule: links joined directly, through hard joints or through links with no shape do not collide (the rule at articulated actor creation).
-///
-
-/// @var superdex::robotics::SelfContactFilter::Mujoco
-///
-/// @brief MuJoCo's filterparent rule: links on one weld (hard joints) and a weld and its parent weld do not collide; the bot's root is its own weld, not the world's, and links joined by a cycle joint do not collide either (MJCF models exclude both by hand).
-///
-
-/// @var superdex::robotics::SelfContactFilter::Count
-///
-/// @brief Number of enum values.
-///
-
-/// @enum superdex::robotics::ControllerInputKind
-///
-/// @brief What a controller's float input holds (see @ref superdex::robotics::ControllerBase::GetInputKind "ControllerBase::GetInputKind").
-///
-
-/// @var superdex::robotics::ControllerInputKind::None
-///
-/// @brief Not driven by floats.
-///
-
-/// @var superdex::robotics::ControllerInputKind::JointPositions
-///
-/// @brief One position per controlled DOF, ascending [rad or m].
-///
-
-/// @var superdex::robotics::ControllerInputKind::Pose
-///
-/// @brief The tool pose in the root frame: x y z [m], then qx qy qz qw.
-///
-
-/// @var superdex::robotics::ControllerInputKind::Custom
-///
-/// @brief The controller's own layout; only callers that know its type drive it.
-///
-
-/// @var superdex::robotics::ControllerInputKind::Count
-///
-/// @brief Number of enum values.
-///
-
-/// @enum superdex::robotics::CameraExposureMethod
-///
-/// @brief How a camera meters its exposure.
-///
-
-/// @var superdex::robotics::CameraExposureMethod::Manual
-///
-/// @brief A fixed exposure: compensationEv, or with physical, shutter, ISO and f-number.
-///
-
-/// @var superdex::robotics::CameraExposureMethod::AutoAverage
-///
-/// @brief Meters the frame's mean luminance and adapts toward its target.
-///
-
-/// @var superdex::robotics::CameraExposureMethod::AutoHistogram
-///
-/// @brief Meters the luminance between two histogram percentiles and adapts toward it.
-///
-
-/// @enum superdex::robotics::CameraAdaptationSnap
-///
-/// @brief When an auto-exposed camera takes its metered target at once instead of adapting.
-///
-
-/// @var superdex::robotics::CameraAdaptationSnap::Off
-///
-/// @brief Always adapts from the previous exposure, except after a reset of its history.
-///
-
-/// @var superdex::robotics::CameraAdaptationSnap::Every
-///
-/// @brief Takes the metered target on every frame.
-///
-
-/// @var superdex::robotics::CameraAdaptationSnap::Reset
-///
-/// @brief Takes the metered target on the first frame after each reset, then adapts.
-///
-
-/// @enum superdex::robotics::CameraToneCurve
-///
-/// @brief The curve a camera maps exposed scene luminance to display values with.
-///
-
-/// @var superdex::robotics::CameraToneCurve::Linear
-///
-/// @brief Clamps the exposed value.
-///
-
-/// @var superdex::robotics::CameraToneCurve::Aces
-///
-/// @brief The ACES filmic curve.
-///
-
-/// @enum superdex::robotics::TactileRectProjectionType
-///
-/// @brief Geometry used to flatten a tactile spherical cap into a rectangle.
-///
-
-/// @var superdex::robotics::TactileRectProjectionType::AzimuthalEqualArea
-///
-/// @brief Lambert azimuthal equal-area disk followed by a concentric square transform.
-///
-
-/// @var superdex::robotics::TactileRectProjectionType::AzimuthalEquidistant
-///
-/// @brief Azimuthal equidistant disk followed by a concentric square transform.
-///
-
-/// @var superdex::robotics::TactileRectProjectionType::Octahedral
-///
-/// @brief Standard octahedral direction encoding.
-///
-
-/// @enum superdex::robotics::TactileRectRasterizationType
-///
-/// @brief Resampling from projected taxels into the output grid.
-///
-
-/// @var superdex::robotics::TactileRectRasterizationType::ConservativeVoronoi
-///
-/// @brief Distribute every taxel's force across its discrete projected Voronoi region.
-///
-
-/// @var superdex::robotics::TactileRectRasterizationType::NearestCell
-///
-/// @brief Accumulate every taxel's complete force into its nearest output cell.
-///
-
-/// @enum superdex::robotics::TactileRectOutsidePolicy
-///
-/// @brief Handling for source taxels outside a configured tactile spherical cap.
-///
-
-/// @var superdex::robotics::TactileRectOutsidePolicy::Reject
-///
-/// @brief Reject a layout containing any taxel outside the configured cap.
-///
-
-/// @var superdex::robotics::TactileRectOutsidePolicy::Exclude
-///
-/// @brief Explicitly exclude taxels outside the configured cap.
-///
-
-/// @enum superdex::robotics::SensorDType
-///
-/// @brief Scalar representation of one sensor tensor element.
+/// @param[in] seed Master seed.
+/// @param[in] key Stable string key, hashed as UTF-8 bytes.
+/// @param[in] index Optional index; None and 0 are distinct.
+/// @return Deterministic 64-bit sub-seed in [0, 2^64).
 ///
 
 /// @struct superdex::robotics::RoboticsHandle
@@ -205,6 +57,26 @@
 /// @struct superdex::robotics::ActuatorHandle
 ///
 /// @brief Distinct handle identifying an actuator in its owning @ref superdex::robotics::RoboticsContext "RoboticsContext".
+///
+
+/// @enum superdex::robotics::SelfContactFilter
+///
+/// @brief Which of a bot's own link pairs collide by default, before its @ref superdex::robotics::BotPrefab::contactOverrides "bots::BotPrefab::contactOverrides".
+///
+
+/// @var superdex::robotics::SelfContactFilter::Mochi
+///
+/// @brief Mochi's rule: links joined directly, through hard joints or through links with no shape do not collide (the rule at articulated actor creation).
+///
+
+/// @var superdex::robotics::SelfContactFilter::Mujoco
+///
+/// @brief MuJoCo's filterparent rule: links on one weld (hard joints) and a weld and its parent weld do not collide; the bot's root is its own weld, not the world's, and links joined by a cycle joint do not collide either (MJCF models exclude both by hand).
+///
+
+/// @var superdex::robotics::SelfContactFilter::Count
+///
+/// @brief Number of enum values.
 ///
 
 /// @var superdex::robotics::BotJointPrefab::effortLimit
@@ -340,6 +212,17 @@
 /// @var superdex::robotics::BotPrefab::selfContactFilter
 ///
 /// @brief Which of the bot's own link pairs collide before @ref superdex::robotics::BotPrefab::contactOverrides "contactOverrides": Mochi's rule or MuJoCo's (see @ref superdex::robotics::SelfContactFilter "bots::SelfContactFilter"); unset spawns Mochi's. A combo has one rule: its base's, else the one an attached bot names; a base and an attached bot that name different rules refuse the combo.
+///
+
+/// @fn BotPrefab superdex::robotics::LoadBotPrefabFromMjcfFile(std::string_view path, superdex::Error& error)
+///
+/// @brief Load bot parameters from an MJCF (MuJoCo XML) file.
+///
+/// @details Bodies become links and joints, `<inertial>` becomes explicit link inertia, and mesh geoms are assigned as link shapes and render models. A body with several collision or visual geoms gets one Hard-jointed child link per extra geom. Primitive geoms (boxes, capsules, ...) are not assigned; import the MJCF in SuperDex Studio to convert them. MJCF content without a SuperDex equivalent (tendons, sites, sensors, actuator gains, ...) is skipped with a logged warning.
+///
+/// @param[in] path Path to the MJCF file.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return The loaded @ref superdex::robotics::BotPrefab "BotPrefab".
 ///
 
 /// @class superdex::robotics::RoboticsContext
@@ -607,6 +490,36 @@
 /// @fn void superdex::robotics::ComponentBase::Reset()
 ///
 /// @brief Reset internal state without destroying the component. Parameters are preserved. Use between episodes to clear stale state (e.g., derivative tracking, timing diagnostics).
+///
+
+/// @enum superdex::robotics::ControllerInputKind
+///
+/// @brief What a controller's float input holds (see @ref superdex::robotics::ControllerBase::GetInputKind "ControllerBase::GetInputKind").
+///
+
+/// @var superdex::robotics::ControllerInputKind::None
+///
+/// @brief Not driven by floats.
+///
+
+/// @var superdex::robotics::ControllerInputKind::JointPositions
+///
+/// @brief One position per controlled DOF, ascending [rad or m].
+///
+
+/// @var superdex::robotics::ControllerInputKind::Pose
+///
+/// @brief The tool pose in the root frame: x y z [m], then qx qy qz qw.
+///
+
+/// @var superdex::robotics::ControllerInputKind::Custom
+///
+/// @brief The controller's own layout; only callers that know its type drive it.
+///
+
+/// @var superdex::robotics::ControllerInputKind::Count
+///
+/// @brief Number of enum values.
 ///
 
 /// @class superdex::robotics::ControllerBase
@@ -984,6 +897,61 @@
 /// @brief Target joint positions [m or rad]
 ///
 
+/// @enum superdex::robotics::CameraExposureMethod
+///
+/// @brief How a camera meters its exposure.
+///
+
+/// @var superdex::robotics::CameraExposureMethod::Manual
+///
+/// @brief A fixed exposure: compensationEv, or with physical, shutter, ISO and f-number.
+///
+
+/// @var superdex::robotics::CameraExposureMethod::AutoAverage
+///
+/// @brief Meters the frame's mean luminance and adapts toward its target.
+///
+
+/// @var superdex::robotics::CameraExposureMethod::AutoHistogram
+///
+/// @brief Meters the luminance between two histogram percentiles and adapts toward it.
+///
+
+/// @enum superdex::robotics::CameraAdaptationSnap
+///
+/// @brief When an auto-exposed camera takes its metered target at once instead of adapting.
+///
+
+/// @var superdex::robotics::CameraAdaptationSnap::Off
+///
+/// @brief Always adapts from the previous exposure, except after a reset of its history.
+///
+
+/// @var superdex::robotics::CameraAdaptationSnap::Every
+///
+/// @brief Takes the metered target on every frame.
+///
+
+/// @var superdex::robotics::CameraAdaptationSnap::Reset
+///
+/// @brief Takes the metered target on the first frame after each reset, then adapts.
+///
+
+/// @enum superdex::robotics::CameraToneCurve
+///
+/// @brief The curve a camera maps exposed scene luminance to display values with.
+///
+
+/// @var superdex::robotics::CameraToneCurve::Linear
+///
+/// @brief Clamps the exposed value.
+///
+
+/// @var superdex::robotics::CameraToneCurve::Aces
+///
+/// @brief The ACES filmic curve.
+///
+
 /// @struct superdex::robotics::SensorCameraExposure
 ///
 /// @brief How a camera exposes, meters, adapts and tone-maps, in renderer-neutral terms. A renderer translates these fields to its own and refuses what it cannot render. The defaults are a manual exposure at compensation 0 with a linear curve and no vignette.
@@ -1111,6 +1079,56 @@
 /// @var superdex::robotics::SensorCameraParams::exposure
 ///
 /// @brief How the camera exposes.
+///
+
+/// @enum superdex::robotics::TactileRectProjectionType
+///
+/// @brief Geometry used to flatten a tactile spherical cap into a rectangle.
+///
+
+/// @var superdex::robotics::TactileRectProjectionType::AzimuthalEqualArea
+///
+/// @brief Lambert azimuthal equal-area disk followed by a concentric square transform.
+///
+
+/// @var superdex::robotics::TactileRectProjectionType::AzimuthalEquidistant
+///
+/// @brief Azimuthal equidistant disk followed by a concentric square transform.
+///
+
+/// @var superdex::robotics::TactileRectProjectionType::Octahedral
+///
+/// @brief Standard octahedral direction encoding.
+///
+
+/// @enum superdex::robotics::TactileRectRasterizationType
+///
+/// @brief Resampling from projected taxels into the output grid.
+///
+
+/// @var superdex::robotics::TactileRectRasterizationType::ConservativeVoronoi
+///
+/// @brief Distribute every taxel's force across its discrete projected Voronoi region.
+///
+
+/// @var superdex::robotics::TactileRectRasterizationType::NearestCell
+///
+/// @brief Accumulate every taxel's complete force into its nearest output cell.
+///
+
+/// @enum superdex::robotics::TactileRectOutsidePolicy
+///
+/// @brief Handling for source taxels outside a configured tactile spherical cap.
+///
+
+/// @var superdex::robotics::TactileRectOutsidePolicy::Reject
+///
+/// @brief Reject a layout containing any taxel outside the configured cap.
+///
+
+/// @var superdex::robotics::TactileRectOutsidePolicy::Exclude
+///
+/// @brief Explicitly exclude taxels outside the configured cap.
 ///
 
 /// @struct superdex::robotics::SensorSeedRectMapParams
@@ -1463,6 +1481,81 @@
 /// @brief Number of grid rows.
 ///
 
+/// @fn TactileTaxelLayout superdex::robotics::MakeTactileTaxelLayout(Span<Real3 const> positions, superdex::Error& error)
+///
+/// @brief Build an ordered tactile taxel layout.
+///
+/// @param[in] positions Taxel positions [m] in sensor link frame, in stable taxel order.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return Validated layout. Empty layouts and non-finite positions raise an error.
+///
+
+/// @fn TactileTaxelForces superdex::robotics::ReadTactileTaxelForces(Actor const* actor, TransformRT const& worldFromSensor, TactileTaxelLayout const& layout, superdex::Error& error)
+///
+/// @brief Read a dense per-taxel force observation from a Mochi actor.
+///
+/// The caller must register QueryType::NodeContactForces before stepping the scene and keep that query registered while reading.
+///
+/// @param[in] actor Actor whose node-force query is read.
+/// @param[in] worldFromSensor Sensor-frame pose in world space. Pass the actor root transform when the actor and sensor frames coincide.
+/// @param[in] layout Ordered taxel layout matching the actor's node indices.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return One sensor-link-frame force per layout taxel.
+///
+
+/// @fn TactileAggregateForce superdex::robotics::AggregateTactileForce(TactileTaxelForces const& taxelForces, superdex::Error& error)
+///
+/// @brief Sum per-taxel forces into one aggregate force observation.
+///
+/// No learned response, calibration, threshold, or torque model is applied.
+///
+/// @param[in] taxelForces Dense per-taxel force observation.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return Sum of all taxel forces.
+///
+
+/// @fn TactileAggregateWrench superdex::robotics::AggregateTactileWrench(TactileTaxelLayout const& layout, TactileTaxelForces const& taxelForces, Real3 const& referencePoint, superdex::Error& error)
+///
+/// @brief Aggregate per-taxel forces into a wrench about referencePoint.
+///
+/// @param[in] layout Ordered taxel positions in the sensor link frame.
+/// @param[in] taxelForces Per-taxel forces indexed by layout.
+/// @param[in] referencePoint Torque reference point [m] in the sensor link frame.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return Force and torque about the configured reference point.
+///
+
+/// @fn TactileRectProjectionMap superdex::robotics::BuildTactileRectProjection(TactileTaxelLayout const& layout, TactileHemisphereRectParams const& params, superdex::Error& error)
+///
+/// @brief Resolve a tactile spherical-cap layout into a rectangular projection.
+///
+/// @param[in] layout Ordered taxel positions in the sensor link frame.
+/// @param[in] params Projection frame, geometry, selection and output grid shape.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return Stable coordinates, nearest cells and a force-conserving contribution map.
+///
+
+/// @fn TactileForceGrid superdex::robotics::RasterizeTactileRectProjection(TactileRectProjectionMap const& projection, TactileTaxelForces const& taxelForces, superdex::Error& error)
+///
+/// @brief Rasterize per-taxel forces through a resolved tactile projection.
+///
+/// @param[in] projection Resolved mapping built for the source layout.
+/// @param[in] taxelForces Per-taxel forces indexed by that layout.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return Row-major rectangular force grid and per-cell taxel counts.
+///
+
+/// @fn TactileForceGrid superdex::robotics::MapTactileHemisphereToRect(TactileTaxelLayout const& layout, TactileTaxelForces const& taxelForces, TactileHemisphereRectParams const& params, superdex::Error& error)
+///
+/// @brief Resolve and rasterize a per-taxel force observation in one call.
+///
+/// @param[in] layout Ordered taxel positions in the sensor link frame.
+/// @param[in] taxelForces Per-taxel forces indexed by layout.
+/// @param[in] params Hemisphere frame and output grid shape.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return Row-major rectangular force grid and per-cell taxel counts.
+///
+
 /// @class superdex::robotics::ControllerBasicJscPd
 ///
 /// @brief A simple PD controller written in joint space.
@@ -1506,6 +1599,11 @@
 /// @param[in] target Target setpoint.
 /// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
 /// @return Efforts for all DOFs [N or Nm]. Returns empty span on error.
+///
+
+/// @enum superdex::robotics::SensorDType
+///
+/// @brief Scalar representation of one sensor tensor element.
 ///
 
 /// @struct superdex::robotics::SensorAxis
@@ -2059,6 +2157,17 @@
 /// @brief Slots this scene offers, and which bots may fill each. A map in meaning, an array of named entries in the file, as every other named collection in this schema is. Empty means the scene declares no slots and offers no choice.
 ///
 
+/// @fn BotScenePrefab superdex::robotics::LoadBotScenePrefabFromFile(std::string_view path, superdex::Error& error)
+///
+/// @brief Load bot scene parameters from a .superdex_scene JSON file.
+///
+/// Deserializes the file, validates that bot, controller, and spawnable-prefab names are non-empty and unique, and resolves relative paths to absolute. A scene with no base scene and no bots is valid — that is the state of a newly created scene.
+///
+/// @param[in] path File path to the .superdex_scene file.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return Loaded @ref superdex::robotics::BotScenePrefab "BotScenePrefab", or default-constructed on failure.
+///
+
 /// @struct superdex::robotics::SceneUrdfJointVelocityLimit
 ///
 /// @brief Velocity limit for every exported joint whose SuperDex name (after @ref superdex::robotics::SceneUrdfOptions::stripIndexPrefixes "SceneUrdfOptions::stripIndexPrefixes") is @ref superdex::robotics::SceneUrdfJointVelocityLimit::joint "joint".
@@ -2122,6 +2231,23 @@
 /// @var superdex::robotics::SceneUrdfOptions::linkAliases
 ///
 /// @brief Extra frames to add, e.g. ROS names for a bot's base and tool links.
+///
+
+/// @fn DynamicString superdex::robotics::SaveBotSceneToUrdfString(BotScenePrefab const& scene, std::string_view rootPath, SceneUrdfOptions const& options, superdex::Error& error)
+///
+/// @brief Export a bot scene to a URDF XML string, without meshes.
+///
+/// @details The URDF is rooted at a `world` link, the scene root. Each bot entry, base-scene articulated actor and static rigid actor hangs from it by a `fixed` joint named `{root link}_placement`, with its own links and joints unchanged below. Dynamic and soft actors, tasks and spawnable prefabs are skipped, and skins are not exported, so a skinned hand is rigid. SuperDex, unlike URDF, needs joint names to differ from link names, so a joint named like a link (e.g. "joint_01_wrist" beside "link_01_wrist", with @ref superdex::robotics::SceneUrdfOptions::stripIndexPrefixes "SceneUrdfOptions::stripIndexPrefixes") gets a `_joint` suffix.
+///
+/// Each sensor becomes a `{name}_frame` link at its parentFromSensor on its link (bot sensors) or on `world` (scene sensors). A sensor whose name another sensor shares takes its bot's prefix, as the bot's links do, and an unnamed sensor is named `{link}_sensor_{index}`, after its URDF link and its index on that link. A camera's parentFromSensor is its optical frame (Z forward, X right, Y down): it gets a `{name}_optical_frame` link there, and `{name}_frame` follows ROS REP-103 (X forward, Z up). Intrinsics are not exported.
+///
+/// No `<visual>` or `<collision>` elements are written. SuperDex Studio's `scene_to_urdf` exports the meshes too, as STL.
+///
+/// @param[in] scene Path-resolved scene, as returned by @ref superdex::robotics::LoadBotScenePrefabFromFile "LoadBotScenePrefabFromFile".
+/// @param[in] rootPath Root directory for the base scene's relative paths (see `GetBotSceneBaseRoot`).
+/// @param[in] options Export options.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return The URDF XML.
 ///
 
 /// @class superdex::robotics::BotScene
@@ -2370,6 +2496,63 @@
 /// @return Both outcomes.
 ///
 
+/// @fn BotScene superdex::robotics::LoadBotScene(std::string_view path, Context* context, RoboticsContext* botsCtx, superdex::Error& error)
+///
+/// @brief Load a .superdex_scene file and instantiate all scene objects.
+///
+/// Creates the physics scene from the base_scene, instantiates all bots with placement and initial pose, and creates controllers via the provided RoboticsContext.
+///
+/// @param[in] path File path to the .superdex_scene file.
+/// @param[in] context Mochi context.
+/// @param[in] botsCtx RoboticsContext for controller creation and lifetime management.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return The loaded BotScene.
+///
+
+/// @fn BotScene superdex::robotics::LoadBotScene(std::string_view path, DynamicArray<DynamicString> const& bots, std::string_view edits, Context* context, RoboticsContext* botsCtx, superdex::Error& error)
+///
+/// @brief Like the path overload above, but instantiates only the declared bots named in bots, each with its edit set in its prefab before the bot is created, e.g. to rebuild the bots a recording was made with.
+///
+/// The rest stay declared, and @ref superdex::robotics::BotScene::InitializeBot "BotScene::InitializeBot" brings them up unedited. Errors if bots names a bot the scene does not declare, or an edit is for a bot not in bots or does not fit it.
+///
+/// @param[in] path File path to the .superdex_scene file.
+/// @param[in] bots The bots to instantiate.
+/// @param[in] edits The fields to set in each bot's prefab, as a JSON object of edits by bot name (`DiffPrefab` writes each), or empty for none.
+/// @param[in] context Mochi context.
+/// @param[in] botsCtx RoboticsContext for controller creation and lifetime management.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return The loaded BotScene.
+///
+
+/// @fn BotScene superdex::robotics::LoadBotScene(Scene* scene, BotScenePrefab const& prefab, std::string_view rootPath, Context* context, RoboticsContext* botsCtx, superdex::Error& error)
+///
+/// @brief Load a bot scene into a caller-provided scene from an already-loaded prefab.
+///
+/// Like the path-based @ref superdex::robotics::LoadBotScene "LoadBotScene" overload but does not create or own the scene: bots and controllers are created in scene and the base prefab (already loaded and path-resolved, e.g. by an asset) is added directly. The returned @ref superdex::robotics::BotScene "BotScene" destroys the bots and controllers it created but leaves scene intact (the caller retains ownership of the scene).
+///
+/// @param[in] scene Caller-owned scene to populate.
+/// @param[in] prefab Already-loaded, path-resolved bot scene parameters.
+/// @param[in] rootPath Root directory used to resolve the base scene's relative shape/prefab paths.
+/// @param[in] context Mochi context.
+/// @param[in] botsCtx RoboticsContext for controller creation and lifetime management.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return The loaded BotScene (non-owning of scene).
+///
+
+/// @fn BotScene superdex::robotics::LoadBotScene(Scene* scene, std::string_view path, Context* context, RoboticsContext* botsCtx, superdex::Error& error)
+///
+/// @brief Load a bot scene into a caller-provided scene from a file or archive path.
+///
+/// Like the prefab overload but loads and validates the @ref superdex::robotics::BotScenePrefab "BotScenePrefab" through LoadBotScenePrefabFromFile so archive extraction remains transparent. The base-scene-relative root is derived analogously to the path overload (bots root with a resolved base-scene fallback), then delegates to the prefab overload. The returned @ref superdex::robotics::BotScene "BotScene" owns the bots, controllers, and base-scene actors it added but leaves the caller-owned @ref mochi::Scene "Scene" intact.
+///
+/// @param[in] scene Caller-owned @ref mochi::Scene "Scene" to populate.
+/// @param[in] path File path to the .superdex_scene file or .superdex_scene_archive.
+/// @param[in] context Mochi @ref mochi::Context "Context".
+/// @param[in] botsCtx @ref superdex::robotics::RoboticsContext "RoboticsContext" for controller creation and lifetime management.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return The loaded @ref superdex::robotics::BotScene "BotScene" (non-owning of the caller scene).
+///
+
 /// @struct superdex::robotics::SpawnEntry
 ///
 /// @brief A single named object instance to spawn on top of a .superdex_scene.
@@ -2439,6 +2622,17 @@
 /// @brief How long an episode may run before it ends with neither outcome, in seconds of sim time. 0 means the task sets no limit.
 ///
 
+/// @fn BotTaskPrefab superdex::robotics::LoadBotTaskPrefabFromFile(std::string_view path, superdex::Error& error)
+///
+/// @brief Load task parameters from a .superdex_task JSON file.
+///
+/// Deserializes the file and validates that spawn names are non-empty, unique, and not equal to kTaskRootParentName; that each spawn references a non-empty prefab name; and that @ref superdex::robotics::SpawnEntry::parent "SpawnEntry::parent" references either kTaskRootParentName or the name of another spawn in this task. Parent graphs must be acyclic. Existence of @ref superdex::robotics::SpawnEntry::prefabName "SpawnEntry::prefabName" in any scene is intentionally NOT validated here (loose binding) — that is checked at apply time against the loaded scene.
+///
+/// @param[in] path File path to the .superdex_task file.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return Loaded @ref superdex::robotics::BotTaskPrefab "BotTaskPrefab", or default-constructed on failure.
+///
+
 /// @struct superdex::robotics::TerminationOutcome
 ///
 /// @brief Both outcomes of a task.
@@ -2503,284 +2697,6 @@
 /// @var superdex::robotics::DREpisodeList::metadata
 ///
 /// @brief Opaque producer JSON object, emitted under metadata in schema 2. Empty means no extra fields. Numeric metadata uses signed-int64 or binary64; encode full uint64 IDs as strings.
-///
-
-/// @struct superdex::robotics::ResolvedSpawn
-///
-/// @brief One entry of a task's reset state, after its randomization was applied.
-///
-
-/// @var superdex::robotics::ResolvedSpawn::name
-///
-/// @brief The entry's name.
-///
-
-/// @var superdex::robotics::ResolvedSpawn::prefabName
-///
-/// @brief The prefab to place: the PrefabSelection draw, or the nominal prefab without one.
-///
-
-/// @var superdex::robotics::ResolvedSpawn::parent
-///
-/// @brief As declared; empty or task_root for the task root.
-///
-
-/// @var superdex::robotics::ResolvedSpawn::parentFromSpawn
-///
-/// @brief The declared parentFromSpawn with the PoseRandomization offset applied.
-///
-
-/// @var superdex::robotics::ResolvedSpawn::worldFromSpawn
-///
-/// @brief The entry's pose composed through its parent chain, with the task root at the worldFromTask passed to ResolveResetState.
-///
-
-/// @struct superdex::robotics::AssetSnapshotEntry
-///
-/// @brief One file an asset snapshot pins: the bot path a scene's references resolve to, and the bot path of the version to load in its place. Both are `//`- or `@tag/`-prefixed, relative to the scene's .superdex_root.
-///
-
-/// @struct superdex::robotics::AssetSnapshot
-///
-/// @brief The contents of a .superdex_scene_snapshot file: every file a scene uses, each mapped to a pinned version. Where the versions come from is up to whoever writes the snapshot.
-///
-
-/// @var superdex::robotics::AssetSnapshot::scene
-///
-/// @brief The scene the snapshot was taken of.
-///
-
-/// @var superdex::robotics::AssetSnapshot::createdAt
-///
-/// @brief When the snapshot was taken, as Unix time.
-///
-
-/// @var superdex::robotics::AssetSnapshot::sourceRevision
-///
-/// @brief The source revision the versions were read at.
-///
-
-/// @struct superdex::robotics::SensorLinkContactForceParams
-///
-/// @brief Parameters for reading a link's total contact force.
-///
-
-/// @var superdex::robotics::SensorLinkContactForceParams::sampleRateHz
-///
-/// @brief Samples per second, or zero to capture every graph step.
-///
-
-/// @class superdex::robotics::SensorLinkContactForce
-///
-/// @brief Total contact force on a link, in the sensor frame, including contacts sampled on the other body.
-///
-
-/// @fn std::string_view superdex::robotics::SensorLinkContactForce::TypeName()
-///
-/// @brief Canonical serialized sensor type identifier.
-///
-/// @return Stable type identifier.
-///
-
-/// @fn SensorLinkContactForceParams const& superdex::robotics::SensorLinkContactForce::GetParams() const
-///
-/// @brief Get sensor parameters.
-///
-/// @return Current parameters.
-///
-
-/// @fn uint64_t superdex::robotics::Derive(uint64_t seed, std::string_view key, std::optional<uint64_t> index)
-///
-/// @brief Deterministic 64-bit sub-seed from a master seed and a stable key.
-///
-/// Stateless and order-independent. Returns a seed for the caller's random generator; it does not sample values. Uses the FNV-1a key hash XOR seed, SplitMix64-finalized. Parity-locked to the Python DR derivation: both must match bit-for-bit, and the C++ and Python golden-vector sets must stay in sync. The golden vectors in test/derive_test.cpp define the seed contract. Different keys can collide; this is not a cryptographic hash.
-///
-/// @param[in] seed Master seed.
-/// @param[in] key Stable string key, hashed as UTF-8 bytes.
-/// @param[in] index Optional index; None and 0 are distinct.
-/// @return Deterministic 64-bit sub-seed in [0, 2^64).
-///
-
-/// @fn BotPrefab superdex::robotics::LoadBotPrefabFromMjcfFile(std::string_view path, superdex::Error& error)
-///
-/// @brief Load bot parameters from an MJCF (MuJoCo XML) file.
-///
-/// @details Bodies become links and joints, `<inertial>` becomes explicit link inertia, and mesh geoms are assigned as link shapes and render models. A body with several collision or visual geoms gets one Hard-jointed child link per extra geom. Primitive geoms (boxes, capsules, ...) are not assigned; import the MJCF in SuperDex Studio to convert them. MJCF content without a SuperDex equivalent (tendons, sites, sensors, actuator gains, ...) is skipped with a logged warning.
-///
-/// @param[in] path Path to the MJCF file.
-/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
-/// @return The loaded @ref superdex::robotics::BotPrefab "BotPrefab".
-///
-
-/// @fn TactileTaxelLayout superdex::robotics::MakeTactileTaxelLayout(Span<Real3 const> positions, superdex::Error& error)
-///
-/// @brief Build an ordered tactile taxel layout.
-///
-/// @param[in] positions Taxel positions [m] in sensor link frame, in stable taxel order.
-/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
-/// @return Validated layout. Empty layouts and non-finite positions raise an error.
-///
-
-/// @fn TactileTaxelForces superdex::robotics::ReadTactileTaxelForces(Actor const* actor, TransformRT const& worldFromSensor, TactileTaxelLayout const& layout, superdex::Error& error)
-///
-/// @brief Read a dense per-taxel force observation from a Mochi actor.
-///
-/// The caller must register QueryType::NodeContactForces before stepping the scene and keep that query registered while reading.
-///
-/// @param[in] actor Actor whose node-force query is read.
-/// @param[in] worldFromSensor Sensor-frame pose in world space. Pass the actor root transform when the actor and sensor frames coincide.
-/// @param[in] layout Ordered taxel layout matching the actor's node indices.
-/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
-/// @return One sensor-link-frame force per layout taxel.
-///
-
-/// @fn TactileAggregateForce superdex::robotics::AggregateTactileForce(TactileTaxelForces const& taxelForces, superdex::Error& error)
-///
-/// @brief Sum per-taxel forces into one aggregate force observation.
-///
-/// No learned response, calibration, threshold, or torque model is applied.
-///
-/// @param[in] taxelForces Dense per-taxel force observation.
-/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
-/// @return Sum of all taxel forces.
-///
-
-/// @fn TactileAggregateWrench superdex::robotics::AggregateTactileWrench(TactileTaxelLayout const& layout, TactileTaxelForces const& taxelForces, Real3 const& referencePoint, superdex::Error& error)
-///
-/// @brief Aggregate per-taxel forces into a wrench about referencePoint.
-///
-/// @param[in] layout Ordered taxel positions in the sensor link frame.
-/// @param[in] taxelForces Per-taxel forces indexed by layout.
-/// @param[in] referencePoint Torque reference point [m] in the sensor link frame.
-/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
-/// @return Force and torque about the configured reference point.
-///
-
-/// @fn TactileRectProjectionMap superdex::robotics::BuildTactileRectProjection(TactileTaxelLayout const& layout, TactileHemisphereRectParams const& params, superdex::Error& error)
-///
-/// @brief Resolve a tactile spherical-cap layout into a rectangular projection.
-///
-/// @param[in] layout Ordered taxel positions in the sensor link frame.
-/// @param[in] params Projection frame, geometry, selection and output grid shape.
-/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
-/// @return Stable coordinates, nearest cells and a force-conserving contribution map.
-///
-
-/// @fn TactileForceGrid superdex::robotics::RasterizeTactileRectProjection(TactileRectProjectionMap const& projection, TactileTaxelForces const& taxelForces, superdex::Error& error)
-///
-/// @brief Rasterize per-taxel forces through a resolved tactile projection.
-///
-/// @param[in] projection Resolved mapping built for the source layout.
-/// @param[in] taxelForces Per-taxel forces indexed by that layout.
-/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
-/// @return Row-major rectangular force grid and per-cell taxel counts.
-///
-
-/// @fn TactileForceGrid superdex::robotics::MapTactileHemisphereToRect(TactileTaxelLayout const& layout, TactileTaxelForces const& taxelForces, TactileHemisphereRectParams const& params, superdex::Error& error)
-///
-/// @brief Resolve and rasterize a per-taxel force observation in one call.
-///
-/// @param[in] layout Ordered taxel positions in the sensor link frame.
-/// @param[in] taxelForces Per-taxel forces indexed by layout.
-/// @param[in] params Hemisphere frame and output grid shape.
-/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
-/// @return Row-major rectangular force grid and per-cell taxel counts.
-///
-
-/// @fn BotScenePrefab superdex::robotics::LoadBotScenePrefabFromFile(std::string_view path, superdex::Error& error)
-///
-/// @brief Load bot scene parameters from a .superdex_scene JSON file.
-///
-/// Deserializes the file, validates that bot, controller, and spawnable-prefab names are non-empty and unique, and resolves relative paths to absolute. A scene with no base scene and no bots is valid — that is the state of a newly created scene.
-///
-/// @param[in] path File path to the .superdex_scene file.
-/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
-/// @return Loaded @ref superdex::robotics::BotScenePrefab "BotScenePrefab", or default-constructed on failure.
-///
-
-/// @fn DynamicString superdex::robotics::SaveBotSceneToUrdfString(BotScenePrefab const& scene, std::string_view rootPath, SceneUrdfOptions const& options, superdex::Error& error)
-///
-/// @brief Export a bot scene to a URDF XML string, without meshes.
-///
-/// @details The URDF is rooted at a `world` link, the scene root. Each bot entry, base-scene articulated actor and static rigid actor hangs from it by a `fixed` joint named `{root link}_placement`, with its own links and joints unchanged below. Dynamic and soft actors, tasks and spawnable prefabs are skipped, and skins are not exported, so a skinned hand is rigid. SuperDex, unlike URDF, needs joint names to differ from link names, so a joint named like a link (e.g. "joint_01_wrist" beside "link_01_wrist", with @ref superdex::robotics::SceneUrdfOptions::stripIndexPrefixes "SceneUrdfOptions::stripIndexPrefixes") gets a `_joint` suffix.
-///
-/// Each sensor becomes a `{name}_frame` link at its parentFromSensor on its link (bot sensors) or on `world` (scene sensors). A sensor whose name another sensor shares takes its bot's prefix, as the bot's links do, and an unnamed sensor is named `{link}_sensor_{index}`, after its URDF link and its index on that link. A camera's parentFromSensor is its optical frame (Z forward, X right, Y down): it gets a `{name}_optical_frame` link there, and `{name}_frame` follows ROS REP-103 (X forward, Z up). Intrinsics are not exported.
-///
-/// No `<visual>` or `<collision>` elements are written. SuperDex Studio's `scene_to_urdf` exports the meshes too, as STL.
-///
-/// @param[in] scene Path-resolved scene, as returned by @ref superdex::robotics::LoadBotScenePrefabFromFile "LoadBotScenePrefabFromFile".
-/// @param[in] rootPath Root directory for the base scene's relative paths (see `GetBotSceneBaseRoot`).
-/// @param[in] options Export options.
-/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
-/// @return The URDF XML.
-///
-
-/// @fn BotScene superdex::robotics::LoadBotScene(std::string_view path, Context* context, RoboticsContext* botsCtx, superdex::Error& error)
-///
-/// @brief Load a .superdex_scene file and instantiate all scene objects.
-///
-/// Creates the physics scene from the base_scene, instantiates all bots with placement and initial pose, and creates controllers via the provided RoboticsContext.
-///
-/// @param[in] path File path to the .superdex_scene file.
-/// @param[in] context Mochi context.
-/// @param[in] botsCtx RoboticsContext for controller creation and lifetime management.
-/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
-/// @return The loaded BotScene.
-///
-
-/// @fn BotScene superdex::robotics::LoadBotScene(std::string_view path, DynamicArray<DynamicString> const& bots, std::string_view edits, Context* context, RoboticsContext* botsCtx, superdex::Error& error)
-///
-/// @brief Like the path overload above, but instantiates only the declared bots named in bots, each with its edit set in its prefab before the bot is created, e.g. to rebuild the bots a recording was made with.
-///
-/// The rest stay declared, and @ref superdex::robotics::BotScene::InitializeBot "BotScene::InitializeBot" brings them up unedited. Errors if bots names a bot the scene does not declare, or an edit is for a bot not in bots or does not fit it.
-///
-/// @param[in] path File path to the .superdex_scene file.
-/// @param[in] bots The bots to instantiate.
-/// @param[in] edits The fields to set in each bot's prefab, as a JSON object of edits by bot name (`DiffPrefab` writes each), or empty for none.
-/// @param[in] context Mochi context.
-/// @param[in] botsCtx RoboticsContext for controller creation and lifetime management.
-/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
-/// @return The loaded BotScene.
-///
-
-/// @fn BotScene superdex::robotics::LoadBotScene(Scene* scene, BotScenePrefab const& prefab, std::string_view rootPath, Context* context, RoboticsContext* botsCtx, superdex::Error& error)
-///
-/// @brief Load a bot scene into a caller-provided scene from an already-loaded prefab.
-///
-/// Like the path-based @ref superdex::robotics::LoadBotScene "LoadBotScene" overload but does not create or own the scene: bots and controllers are created in scene and the base prefab (already loaded and path-resolved, e.g. by an asset) is added directly. The returned @ref superdex::robotics::BotScene "BotScene" destroys the bots and controllers it created but leaves scene intact (the caller retains ownership of the scene).
-///
-/// @param[in] scene Caller-owned scene to populate.
-/// @param[in] prefab Already-loaded, path-resolved bot scene parameters.
-/// @param[in] rootPath Root directory used to resolve the base scene's relative shape/prefab paths.
-/// @param[in] context Mochi context.
-/// @param[in] botsCtx RoboticsContext for controller creation and lifetime management.
-/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
-/// @return The loaded BotScene (non-owning of scene).
-///
-
-/// @fn BotScene superdex::robotics::LoadBotScene(Scene* scene, std::string_view path, Context* context, RoboticsContext* botsCtx, superdex::Error& error)
-///
-/// @brief Load a bot scene into a caller-provided scene from a file or archive path.
-///
-/// Like the prefab overload but loads and validates the @ref superdex::robotics::BotScenePrefab "BotScenePrefab" through LoadBotScenePrefabFromFile so archive extraction remains transparent. The base-scene-relative root is derived analogously to the path overload (bots root with a resolved base-scene fallback), then delegates to the prefab overload. The returned @ref superdex::robotics::BotScene "BotScene" owns the bots, controllers, and base-scene actors it added but leaves the caller-owned @ref mochi::Scene "Scene" intact.
-///
-/// @param[in] scene Caller-owned @ref mochi::Scene "Scene" to populate.
-/// @param[in] path File path to the .superdex_scene file or .superdex_scene_archive.
-/// @param[in] context Mochi @ref mochi::Context "Context".
-/// @param[in] botsCtx @ref superdex::robotics::RoboticsContext "RoboticsContext" for controller creation and lifetime management.
-/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
-/// @return The loaded @ref superdex::robotics::BotScene "BotScene" (non-owning of the caller scene).
-///
-
-/// @fn BotTaskPrefab superdex::robotics::LoadBotTaskPrefabFromFile(std::string_view path, superdex::Error& error)
-///
-/// @brief Load task parameters from a .superdex_task JSON file.
-///
-/// Deserializes the file and validates that spawn names are non-empty, unique, and not equal to kTaskRootParentName; that each spawn references a non-empty prefab name; and that @ref superdex::robotics::SpawnEntry::parent "SpawnEntry::parent" references either kTaskRootParentName or the name of another spawn in this task. Parent graphs must be acyclic. Existence of @ref superdex::robotics::SpawnEntry::prefabName "SpawnEntry::prefabName" in any scene is intentionally NOT validated here (loose binding) — that is checked at apply time against the loaded scene.
-///
-/// @param[in] path File path to the .superdex_task file.
-/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
-/// @return Loaded @ref superdex::robotics::BotTaskPrefab "BotTaskPrefab", or default-constructed on failure.
 ///
 
 /// @fn DREpisodeList superdex::robotics::LoadDREpisodeListFromFile(std::string_view path, superdex::Error& error)
@@ -2857,6 +2773,36 @@
 /// @return The prefab names, or empty if the entry has no PrefabSelection.
 ///
 
+/// @struct superdex::robotics::ResolvedSpawn
+///
+/// @brief One entry of a task's reset state, after its randomization was applied.
+///
+
+/// @var superdex::robotics::ResolvedSpawn::name
+///
+/// @brief The entry's name.
+///
+
+/// @var superdex::robotics::ResolvedSpawn::prefabName
+///
+/// @brief The prefab to place: the PrefabSelection draw, or the nominal prefab without one.
+///
+
+/// @var superdex::robotics::ResolvedSpawn::parent
+///
+/// @brief As declared; empty or task_root for the task root.
+///
+
+/// @var superdex::robotics::ResolvedSpawn::parentFromSpawn
+///
+/// @brief The declared parentFromSpawn with the PoseRandomization offset applied.
+///
+
+/// @var superdex::robotics::ResolvedSpawn::worldFromSpawn
+///
+/// @brief The entry's pose composed through its parent chain, with the task root at the worldFromTask passed to ResolveResetState.
+///
+
 /// @fn TransformRT superdex::robotics::ComputeWorldFromTask(BaseSceneParams const& scene, BotTaskPrefab const& task)
 ///
 /// @brief Where a task's root-level spawns go on a scene: scene.taskRoot * task.taskRootOffset, with an absent offset taken as identity; identity when the scene declares no task root.
@@ -2887,6 +2833,31 @@
 /// @param[in] values The episode's DR values; keys this does not read are ignored.
 /// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
 /// @return One entry per reset-state entry, parents before their children.
+///
+
+/// @struct superdex::robotics::AssetSnapshotEntry
+///
+/// @brief One file an asset snapshot pins: the bot path a scene's references resolve to, and the bot path of the version to load in its place. Both are `//`- or `@tag/`-prefixed, relative to the scene's .superdex_root.
+///
+
+/// @struct superdex::robotics::AssetSnapshot
+///
+/// @brief The contents of a .superdex_scene_snapshot file: every file a scene uses, each mapped to a pinned version. Where the versions come from is up to whoever writes the snapshot.
+///
+
+/// @var superdex::robotics::AssetSnapshot::scene
+///
+/// @brief The scene the snapshot was taken of.
+///
+
+/// @var superdex::robotics::AssetSnapshot::createdAt
+///
+/// @brief When the snapshot was taken, as Unix time.
+///
+
+/// @var superdex::robotics::AssetSnapshot::sourceRevision
+///
+/// @brief The source revision the versions were read at.
 ///
 
 /// @fn AssetSnapshot superdex::robotics::LoadAssetSnapshot(std::string_view path, superdex::Error& error)
@@ -2922,4 +2893,33 @@
 /// @fn void superdex::robotics::ClearAssetSnapshot()
 ///
 /// @brief Stop applying the snapshot @ref superdex::robotics::ApplyAssetSnapshot "ApplyAssetSnapshot" applied, so files load from their tips again. Loads already done are unaffected.
+///
+
+/// @struct superdex::robotics::SensorLinkContactForceParams
+///
+/// @brief Parameters for reading a link's total contact force.
+///
+
+/// @var superdex::robotics::SensorLinkContactForceParams::sampleRateHz
+///
+/// @brief Samples per second, or zero to capture every graph step.
+///
+
+/// @class superdex::robotics::SensorLinkContactForce
+///
+/// @brief Total contact force on a link, in the sensor frame, including contacts sampled on the other body.
+///
+
+/// @fn std::string_view superdex::robotics::SensorLinkContactForce::TypeName()
+///
+/// @brief Canonical serialized sensor type identifier.
+///
+/// @return Stable type identifier.
+///
+
+/// @fn SensorLinkContactForceParams const& superdex::robotics::SensorLinkContactForce::GetParams() const
+///
+/// @brief Get sensor parameters.
+///
+/// @return Current parameters.
 ///

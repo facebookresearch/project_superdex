@@ -58,6 +58,13 @@
 #define MOCHI_ASSERT_EQ(a, b, message) MOCHI_ASSERT((a) == (b), message)
 #endif
 
+// free function superdex::robotics::Derive
+static_assert(std::is_same_v<decltype(&superdex::robotics::Derive), uint64_t (*)(uint64_t, std::string_view, std::optional<uint64_t>)>, "\n  ERROR: Function superdex::robotics::Derive is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// struct superdex::robotics::RoboticsHandle
+static_assert(std::is_same_v<decltype(&superdex::robotics::RoboticsHandle::value), uint64_t superdex::robotics::RoboticsHandle::*>, "\n  ERROR: Field superdex::robotics::RoboticsHandle::value is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&superdex::robotics::RoboticsHandle::IsValid), bool (superdex::robotics::RoboticsHandle::*)() const>, "\n  ERROR: Function superdex::robotics::RoboticsHandle::IsValid is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
 // enum superdex::robotics::BotFileType
 static_assert(static_cast<int>(superdex::robotics::BotFileType::BotPrefab) == 0, "\n  ERROR: enum value superdex::robotics::BotFileType::BotPrefab is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
 static_assert(static_cast<int>(superdex::robotics::BotFileType::ModBotPrefab) == 1, "\n  ERROR: enum value superdex::robotics::BotFileType::ModBotPrefab is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
@@ -72,47 +79,6 @@ static_assert(static_cast<int>(superdex::robotics::SelfContactFilter::Count) == 
 static_assert(static_cast<int>(superdex::robotics::LinkTransformSpace::ParentFromLink) == 0, "\n  ERROR: enum value superdex::robotics::LinkTransformSpace::ParentFromLink is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
 static_assert(static_cast<int>(superdex::robotics::LinkTransformSpace::RootFromParent) == 1, "\n  ERROR: enum value superdex::robotics::LinkTransformSpace::RootFromParent is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
 static_assert(static_cast<int>(superdex::robotics::LinkTransformSpace::Count) == 2, "\n  ERROR: enum value superdex::robotics::LinkTransformSpace::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-
-// enum superdex::robotics::ControllerInputKind
-static_assert(static_cast<int>(superdex::robotics::ControllerInputKind::None) == 0, "\n  ERROR: enum value superdex::robotics::ControllerInputKind::None is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(superdex::robotics::ControllerInputKind::JointPositions) == 1, "\n  ERROR: enum value superdex::robotics::ControllerInputKind::JointPositions is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(superdex::robotics::ControllerInputKind::Pose) == 2, "\n  ERROR: enum value superdex::robotics::ControllerInputKind::Pose is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(superdex::robotics::ControllerInputKind::Custom) == 3, "\n  ERROR: enum value superdex::robotics::ControllerInputKind::Custom is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(superdex::robotics::ControllerInputKind::Count) == 4, "\n  ERROR: enum value superdex::robotics::ControllerInputKind::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-
-// enum superdex::robotics::CameraExposureMethod
-static_assert(static_cast<int>(superdex::robotics::CameraExposureMethod::Manual) == 0, "\n  ERROR: enum value superdex::robotics::CameraExposureMethod::Manual is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(superdex::robotics::CameraExposureMethod::AutoAverage) == 1, "\n  ERROR: enum value superdex::robotics::CameraExposureMethod::AutoAverage is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(superdex::robotics::CameraExposureMethod::AutoHistogram) == 2, "\n  ERROR: enum value superdex::robotics::CameraExposureMethod::AutoHistogram is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-
-// enum superdex::robotics::CameraAdaptationSnap
-static_assert(static_cast<int>(superdex::robotics::CameraAdaptationSnap::Off) == 0, "\n  ERROR: enum value superdex::robotics::CameraAdaptationSnap::Off is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(superdex::robotics::CameraAdaptationSnap::Every) == 1, "\n  ERROR: enum value superdex::robotics::CameraAdaptationSnap::Every is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(superdex::robotics::CameraAdaptationSnap::Reset) == 2, "\n  ERROR: enum value superdex::robotics::CameraAdaptationSnap::Reset is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-
-// enum superdex::robotics::CameraToneCurve
-static_assert(static_cast<int>(superdex::robotics::CameraToneCurve::Linear) == 0, "\n  ERROR: enum value superdex::robotics::CameraToneCurve::Linear is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(superdex::robotics::CameraToneCurve::Aces) == 1, "\n  ERROR: enum value superdex::robotics::CameraToneCurve::Aces is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-
-// enum superdex::robotics::TactileRectProjectionType
-static_assert(static_cast<int>(superdex::robotics::TactileRectProjectionType::AzimuthalEqualArea) == 1, "\n  ERROR: enum value superdex::robotics::TactileRectProjectionType::AzimuthalEqualArea is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(superdex::robotics::TactileRectProjectionType::AzimuthalEquidistant) == 2, "\n  ERROR: enum value superdex::robotics::TactileRectProjectionType::AzimuthalEquidistant is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(superdex::robotics::TactileRectProjectionType::Octahedral) == 3, "\n  ERROR: enum value superdex::robotics::TactileRectProjectionType::Octahedral is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-
-// enum superdex::robotics::TactileRectRasterizationType
-static_assert(static_cast<int>(superdex::robotics::TactileRectRasterizationType::ConservativeVoronoi) == 1, "\n  ERROR: enum value superdex::robotics::TactileRectRasterizationType::ConservativeVoronoi is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(superdex::robotics::TactileRectRasterizationType::NearestCell) == 2, "\n  ERROR: enum value superdex::robotics::TactileRectRasterizationType::NearestCell is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-
-// enum superdex::robotics::TactileRectOutsidePolicy
-static_assert(static_cast<int>(superdex::robotics::TactileRectOutsidePolicy::Reject) == 1, "\n  ERROR: enum value superdex::robotics::TactileRectOutsidePolicy::Reject is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(superdex::robotics::TactileRectOutsidePolicy::Exclude) == 2, "\n  ERROR: enum value superdex::robotics::TactileRectOutsidePolicy::Exclude is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-
-// enum superdex::robotics::SensorDType
-static_assert(static_cast<int>(superdex::robotics::SensorDType::Float32) == 0, "\n  ERROR: enum value superdex::robotics::SensorDType::Float32 is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-
-// struct superdex::robotics::RoboticsHandle
-static_assert(std::is_same_v<decltype(&superdex::robotics::RoboticsHandle::value), uint64_t superdex::robotics::RoboticsHandle::*>, "\n  ERROR: Field superdex::robotics::RoboticsHandle::value is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&superdex::robotics::RoboticsHandle::IsValid), bool (superdex::robotics::RoboticsHandle::*)() const>, "\n  ERROR: Function superdex::robotics::RoboticsHandle::IsValid is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
 // struct superdex::robotics::BotJointPrefab
 static_assert(std::is_same_v<decltype(&superdex::robotics::BotJointPrefab::effortLimit), mochi::real superdex::robotics::BotJointPrefab::*>, "\n  ERROR: Field superdex::robotics::BotJointPrefab::effortLimit is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -208,6 +174,15 @@ static_assert(std::is_same_v<decltype(&superdex::robotics::BotArchiveMetadata::t
 static_assert(std::is_same_v<decltype(&superdex::robotics::BotArchiveMetadata::comment), std::optional<mochi::DynamicString> superdex::robotics::BotArchiveMetadata::*>, "\n  ERROR: Field superdex::robotics::BotArchiveMetadata::comment is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::BotArchiveMetadata::warnings), mochi::DynamicArray<mochi::DynamicString> superdex::robotics::BotArchiveMetadata::*>, "\n  ERROR: Field superdex::robotics::BotArchiveMetadata::warnings is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
+// free function superdex::robotics::LoadBotPrefabFromFile
+static_assert(std::is_same_v<decltype(&superdex::robotics::LoadBotPrefabFromFile), superdex::robotics::BotPrefab (*)(std::string_view, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadBotPrefabFromFile is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function superdex::robotics::LoadBotPrefabFromUrdfFile
+static_assert(std::is_same_v<decltype(static_cast<superdex::robotics::BotPrefab (*)(std::string_view, mochi::Error&)>(&superdex::robotics::LoadBotPrefabFromUrdfFile)), superdex::robotics::BotPrefab (*)(std::string_view, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadBotPrefabFromUrdfFile is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function superdex::robotics::LoadBotPrefabFromMjcfFile
+static_assert(std::is_same_v<decltype(static_cast<superdex::robotics::BotPrefab (*)(std::string_view, mochi::Error&)>(&superdex::robotics::LoadBotPrefabFromMjcfFile)), superdex::robotics::BotPrefab (*)(std::string_view, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadBotPrefabFromMjcfFile is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
 // class superdex::robotics::RoboticsContext
 static_assert(std::is_same_v<decltype(&superdex::robotics::RoboticsContext::CreateController), superdex::robotics::ControllerHandle (superdex::robotics::RoboticsContext::*)(std::string_view, superdex::robotics::BotPrefab const*, mochi::Actor*, std::string_view, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::RoboticsContext::CreateController is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::RoboticsContext::GetController), superdex::robotics::ControllerBase* (superdex::robotics::RoboticsContext::*)(superdex::robotics::ControllerHandle) const>, "\n  ERROR: Function superdex::robotics::RoboticsContext::GetController is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
@@ -235,6 +210,12 @@ static_assert(std::is_same_v<decltype(static_cast<mochi::DynamicArray<superdex::
 static_assert(std::is_same_v<decltype(static_cast<mochi::DynamicArray<superdex::robotics::ActuatorHandle> (superdex::robotics::RoboticsContext::*)(std::string_view) const>(&superdex::robotics::RoboticsContext::FindActuatorsByType)), mochi::DynamicArray<superdex::robotics::ActuatorHandle> (superdex::robotics::RoboticsContext::*)(std::string_view) const>, "\n  ERROR: Function superdex::robotics::RoboticsContext::FindActuatorsByType is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::RoboticsContext::FindBotsByName), mochi::DynamicArray<superdex::robotics::BotHandle> (superdex::robotics::RoboticsContext::*)(std::string_view) const>, "\n  ERROR: Function superdex::robotics::RoboticsContext::FindBotsByName is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
+// free function superdex::robotics::CreateRoboticsContext
+static_assert(std::is_same_v<decltype(&superdex::robotics::CreateRoboticsContext), superdex::robotics::RoboticsContext* (*)()>, "\n  ERROR: Function superdex::robotics::CreateRoboticsContext is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function superdex::robotics::DestroyRoboticsContext
+static_assert(std::is_same_v<decltype(&superdex::robotics::DestroyRoboticsContext), void (*)(superdex::robotics::RoboticsContext*)>, "\n  ERROR: Function superdex::robotics::DestroyRoboticsContext is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
 // class superdex::robotics::ComponentBase
 static_assert(std::is_same_v<decltype(&superdex::robotics::ComponentBase::IsValid), bool (superdex::robotics::ComponentBase::*)() const>, "\n  ERROR: Function superdex::robotics::ComponentBase::IsValid is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::ComponentBase::GetActor), mochi::Actor* (superdex::robotics::ComponentBase::*)() const>, "\n  ERROR: Function superdex::robotics::ComponentBase::GetActor is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
@@ -242,6 +223,13 @@ static_assert(std::is_same_v<decltype(&superdex::robotics::ComponentBase::GetOwn
 static_assert(std::is_same_v<decltype(&superdex::robotics::ComponentBase::GetName), std::string_view (superdex::robotics::ComponentBase::*)() const>, "\n  ERROR: Function superdex::robotics::ComponentBase::GetName is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::ComponentBase::GetTypeName), std::string_view (superdex::robotics::ComponentBase::*)() const>, "\n  ERROR: Function superdex::robotics::ComponentBase::GetTypeName is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::ComponentBase::Reset), void (superdex::robotics::ComponentBase::*)()>, "\n  ERROR: Function superdex::robotics::ComponentBase::Reset is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// enum superdex::robotics::ControllerInputKind
+static_assert(static_cast<int>(superdex::robotics::ControllerInputKind::None) == 0, "\n  ERROR: enum value superdex::robotics::ControllerInputKind::None is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(superdex::robotics::ControllerInputKind::JointPositions) == 1, "\n  ERROR: enum value superdex::robotics::ControllerInputKind::JointPositions is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(superdex::robotics::ControllerInputKind::Pose) == 2, "\n  ERROR: enum value superdex::robotics::ControllerInputKind::Pose is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(superdex::robotics::ControllerInputKind::Custom) == 3, "\n  ERROR: enum value superdex::robotics::ControllerInputKind::Custom is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(superdex::robotics::ControllerInputKind::Count) == 4, "\n  ERROR: enum value superdex::robotics::ControllerInputKind::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
 
 // class superdex::robotics::ControllerBase
 static_assert(std::is_same_v<decltype(&superdex::robotics::ControllerBase::GetInputSize), int (superdex::robotics::ControllerBase::*)() const>, "\n  ERROR: Function superdex::robotics::ControllerBase::GetInputSize is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
@@ -332,6 +320,9 @@ static_assert(std::is_same_v<decltype(&superdex::robotics::Bot::FindSensorsByTyp
 static_assert(std::is_same_v<decltype(&superdex::robotics::Bot::FindActuatorsByName), mochi::DynamicArray<superdex::robotics::ActuatorHandle> (superdex::robotics::Bot::*)(std::string_view) const>, "\n  ERROR: Function superdex::robotics::Bot::FindActuatorsByName is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::Bot::FindActuatorsByType), mochi::DynamicArray<superdex::robotics::ActuatorHandle> (superdex::robotics::Bot::*)(std::string_view) const>, "\n  ERROR: Function superdex::robotics::Bot::FindActuatorsByType is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
+// free function superdex::robotics::BuildArticulatedPoseFromBotPose
+static_assert(std::is_same_v<decltype(&superdex::robotics::BuildArticulatedPoseFromBotPose), mochi::DynamicArray<mochi::real> (*)(superdex::robotics::BotPrefab const&, mochi::Span<mochi::real const>, int, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::BuildArticulatedPoseFromBotPose is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
 // struct superdex::robotics::ControllerBasicJscPdParams
 static_assert(std::is_same_v<decltype(&superdex::robotics::ControllerBasicJscPdParams::Kp), mochi::DynamicArray<mochi::real> superdex::robotics::ControllerBasicJscPdParams::*>, "\n  ERROR: Field superdex::robotics::ControllerBasicJscPdParams::Kp is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::ControllerBasicJscPdParams::Kd), mochi::DynamicArray<mochi::real> superdex::robotics::ControllerBasicJscPdParams::*>, "\n  ERROR: Field superdex::robotics::ControllerBasicJscPdParams::Kd is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -347,6 +338,20 @@ static_assert(std::is_same_v<decltype(&superdex::robotics::ControllerBasicJscPdO
 
 // struct superdex::robotics::ControllerBasicJscPdTarget
 static_assert(std::is_same_v<decltype(&superdex::robotics::ControllerBasicJscPdTarget::targetPose), mochi::DynamicArray<mochi::real> superdex::robotics::ControllerBasicJscPdTarget::*>, "\n  ERROR: Field superdex::robotics::ControllerBasicJscPdTarget::targetPose is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
+// enum superdex::robotics::CameraExposureMethod
+static_assert(static_cast<int>(superdex::robotics::CameraExposureMethod::Manual) == 0, "\n  ERROR: enum value superdex::robotics::CameraExposureMethod::Manual is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(superdex::robotics::CameraExposureMethod::AutoAverage) == 1, "\n  ERROR: enum value superdex::robotics::CameraExposureMethod::AutoAverage is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(superdex::robotics::CameraExposureMethod::AutoHistogram) == 2, "\n  ERROR: enum value superdex::robotics::CameraExposureMethod::AutoHistogram is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+
+// enum superdex::robotics::CameraAdaptationSnap
+static_assert(static_cast<int>(superdex::robotics::CameraAdaptationSnap::Off) == 0, "\n  ERROR: enum value superdex::robotics::CameraAdaptationSnap::Off is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(superdex::robotics::CameraAdaptationSnap::Every) == 1, "\n  ERROR: enum value superdex::robotics::CameraAdaptationSnap::Every is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(superdex::robotics::CameraAdaptationSnap::Reset) == 2, "\n  ERROR: enum value superdex::robotics::CameraAdaptationSnap::Reset is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+
+// enum superdex::robotics::CameraToneCurve
+static_assert(static_cast<int>(superdex::robotics::CameraToneCurve::Linear) == 0, "\n  ERROR: enum value superdex::robotics::CameraToneCurve::Linear is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(superdex::robotics::CameraToneCurve::Aces) == 1, "\n  ERROR: enum value superdex::robotics::CameraToneCurve::Aces is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
 
 // struct superdex::robotics::SensorCameraExposure
 static_assert(std::is_same_v<decltype(&superdex::robotics::SensorCameraExposure::method), superdex::robotics::CameraExposureMethod superdex::robotics::SensorCameraExposure::*>, "\n  ERROR: Field superdex::robotics::SensorCameraExposure::method is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -377,6 +382,19 @@ static_assert(std::is_same_v<decltype(&superdex::robotics::SensorCameraParams::c
 static_assert(std::is_same_v<decltype(&superdex::robotics::SensorCameraParams::nearClip), mochi::real superdex::robotics::SensorCameraParams::*>, "\n  ERROR: Field superdex::robotics::SensorCameraParams::nearClip is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::SensorCameraParams::farClip), mochi::real superdex::robotics::SensorCameraParams::*>, "\n  ERROR: Field superdex::robotics::SensorCameraParams::farClip is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::SensorCameraParams::exposure), superdex::robotics::SensorCameraExposure superdex::robotics::SensorCameraParams::*>, "\n  ERROR: Field superdex::robotics::SensorCameraParams::exposure is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
+// enum superdex::robotics::TactileRectProjectionType
+static_assert(static_cast<int>(superdex::robotics::TactileRectProjectionType::AzimuthalEqualArea) == 1, "\n  ERROR: enum value superdex::robotics::TactileRectProjectionType::AzimuthalEqualArea is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(superdex::robotics::TactileRectProjectionType::AzimuthalEquidistant) == 2, "\n  ERROR: enum value superdex::robotics::TactileRectProjectionType::AzimuthalEquidistant is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(superdex::robotics::TactileRectProjectionType::Octahedral) == 3, "\n  ERROR: enum value superdex::robotics::TactileRectProjectionType::Octahedral is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+
+// enum superdex::robotics::TactileRectRasterizationType
+static_assert(static_cast<int>(superdex::robotics::TactileRectRasterizationType::ConservativeVoronoi) == 1, "\n  ERROR: enum value superdex::robotics::TactileRectRasterizationType::ConservativeVoronoi is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(superdex::robotics::TactileRectRasterizationType::NearestCell) == 2, "\n  ERROR: enum value superdex::robotics::TactileRectRasterizationType::NearestCell is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+
+// enum superdex::robotics::TactileRectOutsidePolicy
+static_assert(static_cast<int>(superdex::robotics::TactileRectOutsidePolicy::Reject) == 1, "\n  ERROR: enum value superdex::robotics::TactileRectOutsidePolicy::Reject is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(superdex::robotics::TactileRectOutsidePolicy::Exclude) == 2, "\n  ERROR: enum value superdex::robotics::TactileRectOutsidePolicy::Exclude is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
 
 // struct superdex::robotics::SensorSeedRectMapParams
 static_assert(std::is_same_v<decltype(&superdex::robotics::SensorSeedRectMapParams::center), mochi::Real3 superdex::robotics::SensorSeedRectMapParams::*>, "\n  ERROR: Field superdex::robotics::SensorSeedRectMapParams::center is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -488,12 +506,36 @@ static_assert(std::is_same_v<decltype(&superdex::robotics::TactileForceGrid::tax
 static_assert(std::is_same_v<decltype(&superdex::robotics::TactileForceGrid::width), int superdex::robotics::TactileForceGrid::*>, "\n  ERROR: Field superdex::robotics::TactileForceGrid::width is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::TactileForceGrid::height), int superdex::robotics::TactileForceGrid::*>, "\n  ERROR: Field superdex::robotics::TactileForceGrid::height is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
+// free function superdex::robotics::MakeTactileTaxelLayout
+static_assert(std::is_same_v<decltype(&superdex::robotics::MakeTactileTaxelLayout), superdex::robotics::TactileTaxelLayout (*)(mochi::Span<mochi::Real3 const>, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::MakeTactileTaxelLayout is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function superdex::robotics::ReadTactileTaxelForces
+static_assert(std::is_same_v<decltype(&superdex::robotics::ReadTactileTaxelForces), superdex::robotics::TactileTaxelForces (*)(mochi::Actor const*, mochi::TransformRT const&, superdex::robotics::TactileTaxelLayout const&, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::ReadTactileTaxelForces is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function superdex::robotics::AggregateTactileForce
+static_assert(std::is_same_v<decltype(&superdex::robotics::AggregateTactileForce), superdex::robotics::TactileAggregateForce (*)(superdex::robotics::TactileTaxelForces const&, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::AggregateTactileForce is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function superdex::robotics::AggregateTactileWrench
+static_assert(std::is_same_v<decltype(&superdex::robotics::AggregateTactileWrench), superdex::robotics::TactileAggregateWrench (*)(superdex::robotics::TactileTaxelLayout const&, superdex::robotics::TactileTaxelForces const&, mochi::Real3 const&, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::AggregateTactileWrench is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function superdex::robotics::BuildTactileRectProjection
+static_assert(std::is_same_v<decltype(&superdex::robotics::BuildTactileRectProjection), superdex::robotics::TactileRectProjectionMap (*)(superdex::robotics::TactileTaxelLayout const&, superdex::robotics::TactileHemisphereRectParams const&, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::BuildTactileRectProjection is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function superdex::robotics::RasterizeTactileRectProjection
+static_assert(std::is_same_v<decltype(&superdex::robotics::RasterizeTactileRectProjection), superdex::robotics::TactileForceGrid (*)(superdex::robotics::TactileRectProjectionMap const&, superdex::robotics::TactileTaxelForces const&, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::RasterizeTactileRectProjection is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function superdex::robotics::MapTactileHemisphereToRect
+static_assert(std::is_same_v<decltype(&superdex::robotics::MapTactileHemisphereToRect), superdex::robotics::TactileForceGrid (*)(superdex::robotics::TactileTaxelLayout const&, superdex::robotics::TactileTaxelForces const&, superdex::robotics::TactileHemisphereRectParams const&, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::MapTactileHemisphereToRect is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
 // class superdex::robotics::ControllerBasicJscPd
 static_assert(std::is_same_v<decltype(&superdex::robotics::ControllerBasicJscPd::TypeName), std::string_view (*)()>, "\n  ERROR: Function superdex::robotics::ControllerBasicJscPd::TypeName is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::ControllerBasicJscPd::GetParams), superdex::robotics::ControllerBasicJscPdParams const& (superdex::robotics::ControllerBasicJscPd::*)() const>, "\n  ERROR: Function superdex::robotics::ControllerBasicJscPd::GetParams is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::ControllerBasicJscPd::SetParams), void (superdex::robotics::ControllerBasicJscPd::*)(superdex::robotics::ControllerBasicJscPdParams const&, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::ControllerBasicJscPd::SetParams is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::ControllerBasicJscPd::GetCurrentObservationsFromMochi), superdex::robotics::ControllerBasicJscPdObsv (superdex::robotics::ControllerBasicJscPd::*)(mochi::Error&)>, "\n  ERROR: Function superdex::robotics::ControllerBasicJscPd::GetCurrentObservationsFromMochi is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(static_cast<mochi::Span<mochi::real const> (superdex::robotics::ControllerBasicJscPd::*)(superdex::robotics::ControllerBasicJscPdObsv const&, superdex::robotics::ControllerBasicJscPdTarget const&, mochi::Error&)>(&superdex::robotics::ControllerBasicJscPd::ComputeOutput)), mochi::Span<mochi::real const> (superdex::robotics::ControllerBasicJscPd::*)(superdex::robotics::ControllerBasicJscPdObsv const&, superdex::robotics::ControllerBasicJscPdTarget const&, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::ControllerBasicJscPd::ComputeOutput is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// enum superdex::robotics::SensorDType
+static_assert(static_cast<int>(superdex::robotics::SensorDType::Float32) == 0, "\n  ERROR: enum value superdex::robotics::SensorDType::Float32 is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
 
 // struct superdex::robotics::SensorAxis
 static_assert(std::is_same_v<decltype(&superdex::robotics::SensorAxis::name), mochi::DynamicString superdex::robotics::SensorAxis::*>, "\n  ERROR: Field superdex::robotics::SensorAxis::name is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -596,6 +638,12 @@ static_assert(std::is_same_v<decltype(&superdex::robotics::SensorSceneState::Typ
 static_assert(std::is_same_v<decltype(&superdex::robotics::SensorSceneState::GetParams), superdex::robotics::SensorSceneStateParams const& (superdex::robotics::SensorSceneState::*)() const>, "\n  ERROR: Function superdex::robotics::SensorSceneState::GetParams is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::SensorSceneState::SetParams), void (superdex::robotics::SensorSceneState::*)(superdex::robotics::SensorSceneStateParams const&, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::SensorSceneState::SetParams is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
+// free function superdex::robotics::CreateBot
+static_assert(std::is_same_v<decltype(&superdex::robotics::CreateBot), superdex::robotics::Bot* (*)(mochi::Scene*, superdex::robotics::BotPrefab const&, superdex::robotics::RoboticsContext*, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::CreateBot is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function superdex::robotics::DestroyBot
+static_assert(std::is_same_v<decltype(&superdex::robotics::DestroyBot), void (*)(mochi::Scene*, superdex::robotics::Bot*)>, "\n  ERROR: Function superdex::robotics::DestroyBot is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
 // struct superdex::robotics::BotSceneArchiveMetadata
 static_assert(std::is_same_v<decltype(&superdex::robotics::BotSceneArchiveMetadata::date), mochi::DynamicString superdex::robotics::BotSceneArchiveMetadata::*>, "\n  ERROR: Field superdex::robotics::BotSceneArchiveMetadata::date is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::BotSceneArchiveMetadata::sceneHash), mochi::DynamicString superdex::robotics::BotSceneArchiveMetadata::*>, "\n  ERROR: Field superdex::robotics::BotSceneArchiveMetadata::sceneHash is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -659,6 +707,9 @@ static_assert(std::is_same_v<decltype(&superdex::robotics::BotScenePrefab::bots)
 static_assert(std::is_same_v<decltype(&superdex::robotics::BotScenePrefab::sensors), mochi::DynamicArray<superdex::robotics::SceneSensorEntry> superdex::robotics::BotScenePrefab::*>, "\n  ERROR: Field superdex::robotics::BotScenePrefab::sensors is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::BotScenePrefab::slots), mochi::DynamicArray<superdex::robotics::SlotEntry> superdex::robotics::BotScenePrefab::*>, "\n  ERROR: Field superdex::robotics::BotScenePrefab::slots is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
+// free function superdex::robotics::LoadBotScenePrefabFromFile
+static_assert(std::is_same_v<decltype(&superdex::robotics::LoadBotScenePrefabFromFile), superdex::robotics::BotScenePrefab (*)(std::string_view, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadBotScenePrefabFromFile is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
 // struct superdex::robotics::SceneUrdfJointVelocityLimit
 static_assert(std::is_same_v<decltype(&superdex::robotics::SceneUrdfJointVelocityLimit::joint), mochi::DynamicString superdex::robotics::SceneUrdfJointVelocityLimit::*>, "\n  ERROR: Field superdex::robotics::SceneUrdfJointVelocityLimit::joint is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::SceneUrdfJointVelocityLimit::velocity), mochi::real superdex::robotics::SceneUrdfJointVelocityLimit::*>, "\n  ERROR: Field superdex::robotics::SceneUrdfJointVelocityLimit::velocity is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -674,6 +725,9 @@ static_assert(std::is_same_v<decltype(&superdex::robotics::SceneUrdfOptions::str
 static_assert(std::is_same_v<decltype(&superdex::robotics::SceneUrdfOptions::jointVelocityLimits), mochi::DynamicArray<superdex::robotics::SceneUrdfJointVelocityLimit> superdex::robotics::SceneUrdfOptions::*>, "\n  ERROR: Field superdex::robotics::SceneUrdfOptions::jointVelocityLimits is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::SceneUrdfOptions::requireVelocityLimits), bool superdex::robotics::SceneUrdfOptions::*>, "\n  ERROR: Field superdex::robotics::SceneUrdfOptions::requireVelocityLimits is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::SceneUrdfOptions::linkAliases), mochi::DynamicArray<superdex::robotics::SceneUrdfLinkAlias> superdex::robotics::SceneUrdfOptions::*>, "\n  ERROR: Field superdex::robotics::SceneUrdfOptions::linkAliases is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
+// free function superdex::robotics::SaveBotSceneToUrdfString
+static_assert(std::is_same_v<decltype(static_cast<mochi::DynamicString (*)(superdex::robotics::BotScenePrefab const&, std::string_view, superdex::robotics::SceneUrdfOptions const&, mochi::Error&)>(&superdex::robotics::SaveBotSceneToUrdfString)), mochi::DynamicString (*)(superdex::robotics::BotScenePrefab const&, std::string_view, superdex::robotics::SceneUrdfOptions const&, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::SaveBotSceneToUrdfString is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
 // class superdex::robotics::BotScene
 static_assert(std::is_same_v<decltype(&superdex::robotics::BotScene::GetScene), mochi::Scene* (superdex::robotics::BotScene::*)() const>, "\n  ERROR: Function superdex::robotics::BotScene::GetScene is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
@@ -708,6 +762,18 @@ static_assert(std::is_same_v<decltype(&superdex::robotics::BotScene::StopTermina
 static_assert(std::is_same_v<decltype(&superdex::robotics::BotScene::RestartTerminationProgress), void (superdex::robotics::BotScene::*)()>, "\n  ERROR: Function superdex::robotics::BotScene::RestartTerminationProgress is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::BotScene::GetTerminationOutcome), superdex::robotics::TerminationOutcome (superdex::robotics::BotScene::*)() const>, "\n  ERROR: Function superdex::robotics::BotScene::GetTerminationOutcome is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
+// free function superdex::robotics::LoadBotScene
+static_assert(std::is_same_v<decltype(static_cast<superdex::robotics::BotScene (*)(std::string_view, mochi::Context*, superdex::robotics::RoboticsContext*, mochi::Error&)>(&superdex::robotics::LoadBotScene)), superdex::robotics::BotScene (*)(std::string_view, mochi::Context*, superdex::robotics::RoboticsContext*, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadBotScene is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function superdex::robotics::LoadBotScene
+static_assert(std::is_same_v<decltype(static_cast<superdex::robotics::BotScene (*)(std::string_view, mochi::DynamicArray<mochi::DynamicString> const&, std::string_view, mochi::Context*, superdex::robotics::RoboticsContext*, mochi::Error&)>(&superdex::robotics::LoadBotScene)), superdex::robotics::BotScene (*)(std::string_view, mochi::DynamicArray<mochi::DynamicString> const&, std::string_view, mochi::Context*, superdex::robotics::RoboticsContext*, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadBotScene is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function superdex::robotics::LoadBotScene
+static_assert(std::is_same_v<decltype(static_cast<superdex::robotics::BotScene (*)(mochi::Scene*, superdex::robotics::BotScenePrefab const&, std::string_view, mochi::Context*, superdex::robotics::RoboticsContext*, mochi::Error&)>(&superdex::robotics::LoadBotScene)), superdex::robotics::BotScene (*)(mochi::Scene*, superdex::robotics::BotScenePrefab const&, std::string_view, mochi::Context*, superdex::robotics::RoboticsContext*, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadBotScene is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function superdex::robotics::LoadBotScene
+static_assert(std::is_same_v<decltype(static_cast<superdex::robotics::BotScene (*)(mochi::Scene*, std::string_view, mochi::Context*, superdex::robotics::RoboticsContext*, mochi::Error&)>(&superdex::robotics::LoadBotScene)), superdex::robotics::BotScene (*)(mochi::Scene*, std::string_view, mochi::Context*, superdex::robotics::RoboticsContext*, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadBotScene is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
 // struct superdex::robotics::SpawnEntry
 static_assert(std::is_same_v<decltype(&superdex::robotics::SpawnEntry::name), mochi::DynamicString superdex::robotics::SpawnEntry::*>, "\n  ERROR: Field superdex::robotics::SpawnEntry::name is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::SpawnEntry::prefabName), mochi::DynamicString superdex::robotics::SpawnEntry::*>, "\n  ERROR: Field superdex::robotics::SpawnEntry::prefabName is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -722,6 +788,9 @@ static_assert(std::is_same_v<decltype(&superdex::robotics::BotTaskPrefab::resetS
 static_assert(std::is_same_v<decltype(&superdex::robotics::BotTaskPrefab::taskRootOffset), std::optional<mochi::TransformRT> superdex::robotics::BotTaskPrefab::*>, "\n  ERROR: Field superdex::robotics::BotTaskPrefab::taskRootOffset is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::BotTaskPrefab::physicsHz), int superdex::robotics::BotTaskPrefab::*>, "\n  ERROR: Field superdex::robotics::BotTaskPrefab::physicsHz is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::BotTaskPrefab::timeLimitS), mochi::real superdex::robotics::BotTaskPrefab::*>, "\n  ERROR: Field superdex::robotics::BotTaskPrefab::timeLimitS is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
+// free function superdex::robotics::LoadBotTaskPrefabFromFile
+static_assert(std::is_same_v<decltype(&superdex::robotics::LoadBotTaskPrefabFromFile), superdex::robotics::BotTaskPrefab (*)(std::string_view, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadBotTaskPrefabFromFile is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
 // struct superdex::robotics::TerminationOutcome
 static_assert(std::is_same_v<decltype(&superdex::robotics::TerminationOutcome::successAuthored), bool superdex::robotics::TerminationOutcome::*>, "\n  ERROR: Field superdex::robotics::TerminationOutcome::successAuthored is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -748,99 +817,6 @@ static_assert(std::is_same_v<decltype(&superdex::robotics::DREpisodeList::episod
 static_assert(std::is_same_v<decltype(&superdex::robotics::DREpisodeList::provenance), mochi::DynamicString superdex::robotics::DREpisodeList::*>, "\n  ERROR: Field superdex::robotics::DREpisodeList::provenance is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::DREpisodeList::metadata), mochi::DynamicString superdex::robotics::DREpisodeList::*>, "\n  ERROR: Field superdex::robotics::DREpisodeList::metadata is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
-// struct superdex::robotics::ResolvedSpawn
-static_assert(std::is_same_v<decltype(&superdex::robotics::ResolvedSpawn::name), mochi::DynamicString superdex::robotics::ResolvedSpawn::*>, "\n  ERROR: Field superdex::robotics::ResolvedSpawn::name is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&superdex::robotics::ResolvedSpawn::prefabName), mochi::DynamicString superdex::robotics::ResolvedSpawn::*>, "\n  ERROR: Field superdex::robotics::ResolvedSpawn::prefabName is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&superdex::robotics::ResolvedSpawn::parent), mochi::DynamicString superdex::robotics::ResolvedSpawn::*>, "\n  ERROR: Field superdex::robotics::ResolvedSpawn::parent is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&superdex::robotics::ResolvedSpawn::parentFromSpawn), mochi::TransformRT superdex::robotics::ResolvedSpawn::*>, "\n  ERROR: Field superdex::robotics::ResolvedSpawn::parentFromSpawn is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&superdex::robotics::ResolvedSpawn::worldFromSpawn), mochi::TransformRT superdex::robotics::ResolvedSpawn::*>, "\n  ERROR: Field superdex::robotics::ResolvedSpawn::worldFromSpawn is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-
-// struct superdex::robotics::AssetSnapshotEntry
-static_assert(std::is_same_v<decltype(&superdex::robotics::AssetSnapshotEntry::file), mochi::DynamicString superdex::robotics::AssetSnapshotEntry::*>, "\n  ERROR: Field superdex::robotics::AssetSnapshotEntry::file is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&superdex::robotics::AssetSnapshotEntry::version), mochi::DynamicString superdex::robotics::AssetSnapshotEntry::*>, "\n  ERROR: Field superdex::robotics::AssetSnapshotEntry::version is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-
-// struct superdex::robotics::AssetSnapshot
-static_assert(std::is_same_v<decltype(&superdex::robotics::AssetSnapshot::scene), mochi::DynamicString superdex::robotics::AssetSnapshot::*>, "\n  ERROR: Field superdex::robotics::AssetSnapshot::scene is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&superdex::robotics::AssetSnapshot::createdAt), uint64_t superdex::robotics::AssetSnapshot::*>, "\n  ERROR: Field superdex::robotics::AssetSnapshot::createdAt is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&superdex::robotics::AssetSnapshot::sourceRevision), mochi::DynamicString superdex::robotics::AssetSnapshot::*>, "\n  ERROR: Field superdex::robotics::AssetSnapshot::sourceRevision is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&superdex::robotics::AssetSnapshot::files), mochi::DynamicArray<superdex::robotics::AssetSnapshotEntry> superdex::robotics::AssetSnapshot::*>, "\n  ERROR: Field superdex::robotics::AssetSnapshot::files is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-
-// struct superdex::robotics::SensorLinkContactForceParams
-static_assert(std::is_same_v<decltype(&superdex::robotics::SensorLinkContactForceParams::sampleRateHz), mochi::real superdex::robotics::SensorLinkContactForceParams::*>, "\n  ERROR: Field superdex::robotics::SensorLinkContactForceParams::sampleRateHz is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-
-// class superdex::robotics::SensorLinkContactForce
-static_assert(std::is_same_v<decltype(&superdex::robotics::SensorLinkContactForce::TypeName), std::string_view (*)()>, "\n  ERROR: Function superdex::robotics::SensorLinkContactForce::TypeName is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&superdex::robotics::SensorLinkContactForce::GetParams), superdex::robotics::SensorLinkContactForceParams const& (superdex::robotics::SensorLinkContactForce::*)() const>, "\n  ERROR: Function superdex::robotics::SensorLinkContactForce::GetParams is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::Derive
-static_assert(std::is_same_v<decltype(&superdex::robotics::Derive), uint64_t (*)(uint64_t, std::string_view, std::optional<uint64_t>)>, "\n  ERROR: Function superdex::robotics::Derive is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::LoadBotPrefabFromFile
-static_assert(std::is_same_v<decltype(&superdex::robotics::LoadBotPrefabFromFile), superdex::robotics::BotPrefab (*)(std::string_view, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadBotPrefabFromFile is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::LoadBotPrefabFromUrdfFile
-static_assert(std::is_same_v<decltype(static_cast<superdex::robotics::BotPrefab (*)(std::string_view, mochi::Error&)>(&superdex::robotics::LoadBotPrefabFromUrdfFile)), superdex::robotics::BotPrefab (*)(std::string_view, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadBotPrefabFromUrdfFile is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::LoadBotPrefabFromMjcfFile
-static_assert(std::is_same_v<decltype(static_cast<superdex::robotics::BotPrefab (*)(std::string_view, mochi::Error&)>(&superdex::robotics::LoadBotPrefabFromMjcfFile)), superdex::robotics::BotPrefab (*)(std::string_view, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadBotPrefabFromMjcfFile is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::CreateRoboticsContext
-static_assert(std::is_same_v<decltype(&superdex::robotics::CreateRoboticsContext), superdex::robotics::RoboticsContext* (*)()>, "\n  ERROR: Function superdex::robotics::CreateRoboticsContext is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::DestroyRoboticsContext
-static_assert(std::is_same_v<decltype(&superdex::robotics::DestroyRoboticsContext), void (*)(superdex::robotics::RoboticsContext*)>, "\n  ERROR: Function superdex::robotics::DestroyRoboticsContext is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::BuildArticulatedPoseFromBotPose
-static_assert(std::is_same_v<decltype(&superdex::robotics::BuildArticulatedPoseFromBotPose), mochi::DynamicArray<mochi::real> (*)(superdex::robotics::BotPrefab const&, mochi::Span<mochi::real const>, int, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::BuildArticulatedPoseFromBotPose is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::MakeTactileTaxelLayout
-static_assert(std::is_same_v<decltype(&superdex::robotics::MakeTactileTaxelLayout), superdex::robotics::TactileTaxelLayout (*)(mochi::Span<mochi::Real3 const>, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::MakeTactileTaxelLayout is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::ReadTactileTaxelForces
-static_assert(std::is_same_v<decltype(&superdex::robotics::ReadTactileTaxelForces), superdex::robotics::TactileTaxelForces (*)(mochi::Actor const*, mochi::TransformRT const&, superdex::robotics::TactileTaxelLayout const&, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::ReadTactileTaxelForces is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::AggregateTactileForce
-static_assert(std::is_same_v<decltype(&superdex::robotics::AggregateTactileForce), superdex::robotics::TactileAggregateForce (*)(superdex::robotics::TactileTaxelForces const&, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::AggregateTactileForce is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::AggregateTactileWrench
-static_assert(std::is_same_v<decltype(&superdex::robotics::AggregateTactileWrench), superdex::robotics::TactileAggregateWrench (*)(superdex::robotics::TactileTaxelLayout const&, superdex::robotics::TactileTaxelForces const&, mochi::Real3 const&, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::AggregateTactileWrench is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::BuildTactileRectProjection
-static_assert(std::is_same_v<decltype(&superdex::robotics::BuildTactileRectProjection), superdex::robotics::TactileRectProjectionMap (*)(superdex::robotics::TactileTaxelLayout const&, superdex::robotics::TactileHemisphereRectParams const&, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::BuildTactileRectProjection is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::RasterizeTactileRectProjection
-static_assert(std::is_same_v<decltype(&superdex::robotics::RasterizeTactileRectProjection), superdex::robotics::TactileForceGrid (*)(superdex::robotics::TactileRectProjectionMap const&, superdex::robotics::TactileTaxelForces const&, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::RasterizeTactileRectProjection is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::MapTactileHemisphereToRect
-static_assert(std::is_same_v<decltype(&superdex::robotics::MapTactileHemisphereToRect), superdex::robotics::TactileForceGrid (*)(superdex::robotics::TactileTaxelLayout const&, superdex::robotics::TactileTaxelForces const&, superdex::robotics::TactileHemisphereRectParams const&, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::MapTactileHemisphereToRect is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::CreateBot
-static_assert(std::is_same_v<decltype(&superdex::robotics::CreateBot), superdex::robotics::Bot* (*)(mochi::Scene*, superdex::robotics::BotPrefab const&, superdex::robotics::RoboticsContext*, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::CreateBot is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::DestroyBot
-static_assert(std::is_same_v<decltype(&superdex::robotics::DestroyBot), void (*)(mochi::Scene*, superdex::robotics::Bot*)>, "\n  ERROR: Function superdex::robotics::DestroyBot is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::LoadBotScenePrefabFromFile
-static_assert(std::is_same_v<decltype(&superdex::robotics::LoadBotScenePrefabFromFile), superdex::robotics::BotScenePrefab (*)(std::string_view, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadBotScenePrefabFromFile is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::SaveBotSceneToUrdfString
-static_assert(std::is_same_v<decltype(static_cast<mochi::DynamicString (*)(superdex::robotics::BotScenePrefab const&, std::string_view, superdex::robotics::SceneUrdfOptions const&, mochi::Error&)>(&superdex::robotics::SaveBotSceneToUrdfString)), mochi::DynamicString (*)(superdex::robotics::BotScenePrefab const&, std::string_view, superdex::robotics::SceneUrdfOptions const&, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::SaveBotSceneToUrdfString is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::LoadBotScene
-static_assert(std::is_same_v<decltype(static_cast<superdex::robotics::BotScene (*)(std::string_view, mochi::Context*, superdex::robotics::RoboticsContext*, mochi::Error&)>(&superdex::robotics::LoadBotScene)), superdex::robotics::BotScene (*)(std::string_view, mochi::Context*, superdex::robotics::RoboticsContext*, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadBotScene is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::LoadBotScene
-static_assert(std::is_same_v<decltype(static_cast<superdex::robotics::BotScene (*)(std::string_view, mochi::DynamicArray<mochi::DynamicString> const&, std::string_view, mochi::Context*, superdex::robotics::RoboticsContext*, mochi::Error&)>(&superdex::robotics::LoadBotScene)), superdex::robotics::BotScene (*)(std::string_view, mochi::DynamicArray<mochi::DynamicString> const&, std::string_view, mochi::Context*, superdex::robotics::RoboticsContext*, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadBotScene is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::LoadBotScene
-static_assert(std::is_same_v<decltype(static_cast<superdex::robotics::BotScene (*)(mochi::Scene*, superdex::robotics::BotScenePrefab const&, std::string_view, mochi::Context*, superdex::robotics::RoboticsContext*, mochi::Error&)>(&superdex::robotics::LoadBotScene)), superdex::robotics::BotScene (*)(mochi::Scene*, superdex::robotics::BotScenePrefab const&, std::string_view, mochi::Context*, superdex::robotics::RoboticsContext*, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadBotScene is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::LoadBotScene
-static_assert(std::is_same_v<decltype(static_cast<superdex::robotics::BotScene (*)(mochi::Scene*, std::string_view, mochi::Context*, superdex::robotics::RoboticsContext*, mochi::Error&)>(&superdex::robotics::LoadBotScene)), superdex::robotics::BotScene (*)(mochi::Scene*, std::string_view, mochi::Context*, superdex::robotics::RoboticsContext*, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadBotScene is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function superdex::robotics::LoadBotTaskPrefabFromFile
-static_assert(std::is_same_v<decltype(&superdex::robotics::LoadBotTaskPrefabFromFile), superdex::robotics::BotTaskPrefab (*)(std::string_view, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadBotTaskPrefabFromFile is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
 // free function superdex::robotics::LoadDREpisodeListFromFile
 static_assert(std::is_same_v<decltype(&superdex::robotics::LoadDREpisodeListFromFile), superdex::robotics::DREpisodeList (*)(std::string_view, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadDREpisodeListFromFile is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
@@ -865,6 +841,13 @@ static_assert(std::is_same_v<decltype(&superdex::robotics::GetPoseRandomizationC
 // free function superdex::robotics::GetPrefabSelection
 static_assert(std::is_same_v<decltype(&superdex::robotics::GetPrefabSelection), mochi::DynamicArray<mochi::DynamicString> (*)(superdex::robotics::SpawnEntry const&)>, "\n  ERROR: Function superdex::robotics::GetPrefabSelection is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
+// struct superdex::robotics::ResolvedSpawn
+static_assert(std::is_same_v<decltype(&superdex::robotics::ResolvedSpawn::name), mochi::DynamicString superdex::robotics::ResolvedSpawn::*>, "\n  ERROR: Field superdex::robotics::ResolvedSpawn::name is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&superdex::robotics::ResolvedSpawn::prefabName), mochi::DynamicString superdex::robotics::ResolvedSpawn::*>, "\n  ERROR: Field superdex::robotics::ResolvedSpawn::prefabName is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&superdex::robotics::ResolvedSpawn::parent), mochi::DynamicString superdex::robotics::ResolvedSpawn::*>, "\n  ERROR: Field superdex::robotics::ResolvedSpawn::parent is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&superdex::robotics::ResolvedSpawn::parentFromSpawn), mochi::TransformRT superdex::robotics::ResolvedSpawn::*>, "\n  ERROR: Field superdex::robotics::ResolvedSpawn::parentFromSpawn is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&superdex::robotics::ResolvedSpawn::worldFromSpawn), mochi::TransformRT superdex::robotics::ResolvedSpawn::*>, "\n  ERROR: Field superdex::robotics::ResolvedSpawn::worldFromSpawn is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
 // free function superdex::robotics::ComputeWorldFromTask
 static_assert(std::is_same_v<decltype(&superdex::robotics::ComputeWorldFromTask), mochi::TransformRT (*)(superdex::robotics::BaseSceneParams const&, superdex::robotics::BotTaskPrefab const&)>, "\n  ERROR: Function superdex::robotics::ComputeWorldFromTask is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
@@ -873,6 +856,16 @@ static_assert(std::is_same_v<decltype(static_cast<mochi::DynamicArray<superdex::
 
 // free function superdex::robotics::ResolveResetState
 static_assert(std::is_same_v<decltype(static_cast<mochi::DynamicArray<superdex::robotics::ResolvedSpawn> (*)(superdex::robotics::BotTaskPrefab const&, mochi::DynamicArray<superdex::robotics::DREpisodeEntry> const&, mochi::Error&)>(&superdex::robotics::ResolveResetState)), mochi::DynamicArray<superdex::robotics::ResolvedSpawn> (*)(superdex::robotics::BotTaskPrefab const&, mochi::DynamicArray<superdex::robotics::DREpisodeEntry> const&, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::ResolveResetState is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// struct superdex::robotics::AssetSnapshotEntry
+static_assert(std::is_same_v<decltype(&superdex::robotics::AssetSnapshotEntry::file), mochi::DynamicString superdex::robotics::AssetSnapshotEntry::*>, "\n  ERROR: Field superdex::robotics::AssetSnapshotEntry::file is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&superdex::robotics::AssetSnapshotEntry::version), mochi::DynamicString superdex::robotics::AssetSnapshotEntry::*>, "\n  ERROR: Field superdex::robotics::AssetSnapshotEntry::version is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
+// struct superdex::robotics::AssetSnapshot
+static_assert(std::is_same_v<decltype(&superdex::robotics::AssetSnapshot::scene), mochi::DynamicString superdex::robotics::AssetSnapshot::*>, "\n  ERROR: Field superdex::robotics::AssetSnapshot::scene is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&superdex::robotics::AssetSnapshot::createdAt), uint64_t superdex::robotics::AssetSnapshot::*>, "\n  ERROR: Field superdex::robotics::AssetSnapshot::createdAt is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&superdex::robotics::AssetSnapshot::sourceRevision), mochi::DynamicString superdex::robotics::AssetSnapshot::*>, "\n  ERROR: Field superdex::robotics::AssetSnapshot::sourceRevision is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&superdex::robotics::AssetSnapshot::files), mochi::DynamicArray<superdex::robotics::AssetSnapshotEntry> superdex::robotics::AssetSnapshot::*>, "\n  ERROR: Field superdex::robotics::AssetSnapshot::files is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
 // free function superdex::robotics::LoadAssetSnapshot
 static_assert(std::is_same_v<decltype(&superdex::robotics::LoadAssetSnapshot), superdex::robotics::AssetSnapshot (*)(std::string_view, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadAssetSnapshot is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
@@ -885,4 +878,11 @@ static_assert(std::is_same_v<decltype(&superdex::robotics::ApplyAssetSnapshot), 
 
 // free function superdex::robotics::ClearAssetSnapshot
 static_assert(std::is_same_v<decltype(&superdex::robotics::ClearAssetSnapshot), void (*)()>, "\n  ERROR: Function superdex::robotics::ClearAssetSnapshot is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// struct superdex::robotics::SensorLinkContactForceParams
+static_assert(std::is_same_v<decltype(&superdex::robotics::SensorLinkContactForceParams::sampleRateHz), mochi::real superdex::robotics::SensorLinkContactForceParams::*>, "\n  ERROR: Field superdex::robotics::SensorLinkContactForceParams::sampleRateHz is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
+// class superdex::robotics::SensorLinkContactForce
+static_assert(std::is_same_v<decltype(&superdex::robotics::SensorLinkContactForce::TypeName), std::string_view (*)()>, "\n  ERROR: Function superdex::robotics::SensorLinkContactForce::TypeName is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&superdex::robotics::SensorLinkContactForce::GetParams), superdex::robotics::SensorLinkContactForceParams const& (superdex::robotics::SensorLinkContactForce::*)() const>, "\n  ERROR: Function superdex::robotics::SensorLinkContactForce::GetParams is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 // clang-format on
