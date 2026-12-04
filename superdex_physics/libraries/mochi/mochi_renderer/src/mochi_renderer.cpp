@@ -43,6 +43,8 @@ std::unique_ptr<MochiRenderer> MochiRenderer::Create(Config const& config) {
   if (backend == filament::Engine::Backend::DEFAULT) {
 #if defined(__APPLE__)
     backend = filament::Engine::Backend::METAL;
+#elif defined(__EMSCRIPTEN__)
+    backend = filament::Engine::Backend::OPENGL; // WebGL2
 #else
     backend = filament::Engine::Backend::VULKAN;
 #endif

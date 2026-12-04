@@ -143,6 +143,9 @@ class ResourceManager {
       utils::Path const& filename,
       filament::gltfio::FilamentAsset* asset,
       bool async) const;
+  // Loads @p asset's buffers and textures with the configuration set on the resource loader. A
+  // blocking load (@p async false) returns once they are loaded.
+  bool LoadAssetResources(filament::gltfio::FilamentAsset* asset, bool async) const;
   // Parses @p path with @p reader and builds a render model from the resulting sections. When
   // @p sourceIsMochiSpace the geometry is brought into @ref RenderSpace via
   // @ref SourceToRenderConverter first; pass false for a reader that already emits renderer-space

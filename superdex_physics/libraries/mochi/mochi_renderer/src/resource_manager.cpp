@@ -34,6 +34,7 @@
 #include <materials/uberarchive.h>
 #include <mochi_core/utils/coordinate_space_converter.h>
 #include <mochi_core/utils/debug.h>
+#include <utils/compiler.h>
 
 #include <cgltf.h>
 #include <algorithm>
@@ -470,8 +471,22 @@ void ResourceManager::PumpAsyncLoad() const {
 }
 
 void ResourceManager::WaitAsyncLoad() const {
+  // Without threads each update decodes a pending texture, so an update that pops none means that
+  // the rest cannot load: an image in a separate file, which gltfio does not read under Emscripten,
+  // or a texture that asyncCancelLoad() discarded, which keeps the progress below 1.
+  auto poppedCount = [this] {
+    return _gltfStbProvider->getPoppedCount() + _gltfKtxProvider->getPoppedCount();
+  };
+  size_t popped = poppedCount();
   while (_gltfResourceLoader->asyncGetLoadProgress() < 1.0f) {
     _gltfResourceLoader->asyncUpdateLoad();
+    if constexpr (!UTILS_HAS_THREADING) {
+      if (poppedCount() == popped) {
+        MOCHI_LOG_ERROR("[gltf] Some textures cannot load");
+        return;
+      }
+      popped = poppedCount();
+    }
   }
 }
 
@@ -839,7 +854,7 @@ filament::gltfio::FilamentAsset* ResourceManager::LoadFilamentGltfAssetFromBuffe
   configuration.gltfPath = ""; // Must not be nullptr — Filament assigns it to std::string.
   configuration.normalizeSkinningWeights = true;
   _gltfResourceLoader->setConfiguration(configuration);
-  if (!_gltfResourceLoader->loadResources(asset)) {
+  if (!LoadAssetResources(asset, false)) {
     MOCHI_LOG_ERROR("Unable to load resources from in-memory GLB");
     return nullptr;
   }
@@ -861,21 +876,29 @@ bool ResourceManager::LoadFilamentGltfResources(
   configuration.gltfPath = gltfPath.c_str();
   configuration.normalizeSkinningWeights = true;
   _gltfResourceLoader->setConfiguration(configuration);
-  if (async) {
-    if (!_gltfResourceLoader->asyncBeginLoad(asset)) {
-      MOCHI_LOG_ERROR("Unable to start loading resources for: %s", filename.c_str());
-      return false;
-    }
-  } else {
-    if (!_gltfResourceLoader->loadResources(asset)) {
-      MOCHI_LOG_ERROR("Unable to load resources for: %s", filename.c_str());
-      return false;
-    }
+  if (!LoadAssetResources(asset, async)) {
+    MOCHI_LOG_ERROR("Unable to load resources for: %s", filename.c_str());
+    return false;
   }
   // Source data is intentionally retained (no releaseSourceData) so instances can grow lazily
   // via AssetLoader::createInstance for the model's lifetime. Per-instance setup (stencil config +
   // bounding-box recompute) is applied by RenderModel::ConfigureInstance.
   return true;
+}
+
+bool ResourceManager::LoadAssetResources(filament::gltfio::FilamentAsset* asset, bool async) const {
+  // Without threads gltfio requires its asynchronous API: its synchronous load asserts, or without
+  // assertions decodes only a few of an asset's textures and leaves the rest empty.
+  if (async || !UTILS_HAS_THREADING) {
+    if (!_gltfResourceLoader->asyncBeginLoad(asset)) {
+      return false;
+    }
+    if (!async) {
+      WaitAsyncLoad();
+    }
+    return true;
+  }
+  return _gltfResourceLoader->loadResources(asset);
 }
 
 } // namespace mochi_renderer

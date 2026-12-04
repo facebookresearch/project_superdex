@@ -52,8 +52,8 @@ class MochiRenderer {
   struct Config {
     PipelineMode pipelineMode = PipelineMode::Synchronized;
     SceneViewSettings viewSettings = {};
-    // Backend selection: VULKAN on Linux/Windows, METAL on macOS.
-    // Set to DEFAULT to let Filament auto-select.
+    // Backend selection. DEFAULT selects METAL on Apple platforms, OPENGL (WebGL2) in WebAssembly
+    // builds and VULKAN elsewhere.
     filament::Engine::Backend backend = filament::Engine::Backend::DEFAULT;
     // OpenGL shared context for interop with host app (e.g., ImGuiOS).
     // Set to non-null to use Engine::Builder with sharedContext().
