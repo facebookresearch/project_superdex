@@ -1,0 +1,109 @@
+{
+  "modifiers": [
+    {
+      "collapsed": false,
+      "enabled": true,
+      "method": "Parts",
+      "modifier": "Source from Parts",
+      "properties": {
+        "parts": [
+          {
+            "shape": "Cylinder",
+            "path": "",
+            "size": [
+              0.025,
+              0.065,
+              0.025
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "translation": [
+              0,
+              0,
+              0.065
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "collapsed": false,
+      "enabled": true,
+      "method": "Incremental Isotropic Remesh",
+      "modifier": "Remesh",
+      "properties": {
+        "adaptiveSizingTolerance": 0.001,
+        "detectFeatures": true,
+        "edgeSize": 0.004,
+        "maxEdgeSizeFactor": 4,
+        "minEdgeSizeFactor": 0.2,
+        "protectConstraints": false,
+        "relativeToMeshSize": false,
+        "relaxConstraints": false,
+        "relaxationStepsPerIteration": 3,
+        "sharpFeatureAngle": 50,
+        "smoothingIterations": 3,
+        "useAdaptiveSizing": false
+      }
+    },
+    {
+      "collapsed": true,
+      "enabled": true,
+      "method": "Make Manifold",
+      "modifier": "Refine Mesh",
+      "properties": {
+        "removeAlmostDegenerateFaces": true,
+        "thenMakeWatertight": true
+      }
+    },
+    {
+      "collapsed": false,
+      "enabled": true,
+      "method": "Mesh File",
+      "modifier": "Export Mesh File",
+      "properties": {
+        "color": [
+          0.13,
+          0.36,
+          0.72
+        ],
+        "path": "../render/cylinder.glb"
+      }
+    },
+    {
+      "collapsed": false,
+      "enabled": true,
+      "method": "SDF",
+      "modifier": "Export Mochi Model",
+      "properties": {
+        "bakeSdf": true,
+        "exportPath": "../collision/cylinder.mochi.h5",
+        "sdf": {
+          "boundaryPaddingDist": 0.005,
+          "minGridResolution": [
+            6,
+            6,
+            6
+          ],
+          "resolutionDelta": [
+            0.00075,
+            0.00075,
+            0.00075
+          ],
+          "resolutionMode": "Explicit"
+        }
+      }
+    }
+  ],
+  "referenceModels": [],
+  "version": 1
+}

@@ -1,0 +1,20 @@
+{
+  "_comment": "A painted cylinder 50 mm across and 130 mm tall, its bottom at its origin.",
+  "actors": {
+    "rigid": [
+      {
+        "name": "cylinder",
+        "shape": "./collision/cylinder.mochi.h5",
+        "renderModel": "./render/cylinder.glb",
+        "colliderType": "Sdf",
+        "density": 500,
+        "contact": {
+          "coulombFrictionCoefficient": 0.8,
+          "penaltyCoefficient": 100000000000.0,
+          "penaltyThresholdDefault": 0.0001,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      }
+    ]
+  }
+}
