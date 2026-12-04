@@ -511,16 +511,18 @@ articulated::compound::CollectDefaultNoContactPairs(
   auto const& shape = *reg.get<CArticulatedBodyShape const>(e).shape;
   auto const& linkParents = *shape.GetBoneParents();
   auto const* joints = shape.GetJointsData();
-  auto const* attachments = reg.try_get<CSoftAttachmentLinks const>(e);
-  auto const softAttachLinks =
-      attachments ? MakeConstSpan(attachments->softAttachLinks) : Span<int const>{};
-  auto const softActors = attachments ? MakeConstSpan(reg.get<CBlendedComposition const>(e).soft)
-                                      : Span<entt::entity const>{};
+  DynamicArray<entt::entity> softActors; // Nested soft actors attached to links
+  if (auto const* composition = reg.try_get<CBlendedComposition const>(e)) {
+    softActors.reserve(composition->soft.size());
+    std::ranges::copy_if(composition->soft, std::back_inserter(softActors), [&](entt::entity soft) {
+      return reg.all_of<CSoftAttachmentLink>(soft);
+    });
+  }
 
   // The links, followed by the attached nested soft actors. Joint i enters link i. Since a nested
   // soft actor deforms, the joint with its attachment link is not hard.
   int const numLinks = isize(links);
-  int const numNodes = numLinks + isize(softAttachLinks);
+  int const numNodes = numLinks + isize(softActors);
   DynamicArray<int> parents(numNodes);
   DynamicArray<ArticulatedJointType> jointTypes(numNodes);
   DynamicArray<bool> nodeHasShape(numNodes);
@@ -529,8 +531,8 @@ articulated::compound::CollectDefaultNoContactPairs(
     jointTypes[i] = joints->jointTypes[i];
     nodeHasShape[i] = linkHasShape[i];
   }
-  for (int i = 0; i < isize(softAttachLinks); ++i) {
-    parents[numLinks + i] = softAttachLinks[i];
+  for (int i = 0; i < isize(softActors); ++i) {
+    parents[numLinks + i] = reg.get<CSoftAttachmentLink const>(softActors[i]).linkIndex;
     jointTypes[numLinks + i] = ArticulatedJointType::Free;
     nodeHasShape[numLinks + i] = true;
   }

@@ -78,12 +78,11 @@ struct CSoftSkinnedAssemblyScratchMemory {
   Matrix<real> JartT_A_Jart; // Will be resized on the fly.
 };
 
-// Component to store soft attachment links for soft skinned actors. They define default contacts
-// (see articulated::compound::CollectDefaultNoContactPairs) and are exported.
-// Note: This only stores external attachments (softAttachLinks parameter).
-// Internal skinning data (whole-hand skins) is stored in the shape file, not here.
-struct CSoftAttachmentLinks {
-  DynamicArray<int> softAttachLinks; // softAttachLinks[softIndex] = linkIndex
+// Component on a nested soft actor attached to a link with SoftSkinnedActorParams::softAttachLinks.
+// The attachment defines default contacts (see articulated::compound::CollectDefaultNoContactPairs)
+// and is exported. Nested soft actors skinned by the skinning data of their shape do not have it.
+struct CSoftAttachmentLink {
+  int linkIndex = kSentinelIndex; // Index of the attachment link in the articulated actor
 };
 
 /*

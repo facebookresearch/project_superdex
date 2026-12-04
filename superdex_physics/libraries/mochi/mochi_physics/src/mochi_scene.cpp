@@ -2976,8 +2976,9 @@ Actor* SceneImpl::CreateSoftSkinnedActorImpl(
   MOCHI_ERROR_RETURN(error, {});
 
   // Store the soft attachment links, which define default contacts and are exported
-  if (!softLinkParents.empty()) {
-    _registry.emplace<CSoftAttachmentLinks>(skeletonEntity, std::move(softLinkParents));
+  for (int i = 0; i < isize(softLinkParents); ++i) {
+    _registry.emplace<CSoftAttachmentLink>(
+        GetEntity(_registry, softActors[i], ErrorAssert{}), softLinkParents[i]);
   }
 
   // Disable the default contacts between adjacent actors, and between the skin and the links (see

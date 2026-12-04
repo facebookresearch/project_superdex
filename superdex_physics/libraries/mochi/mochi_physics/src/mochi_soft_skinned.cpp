@@ -863,5 +863,5 @@ void skinned::InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CDenseArticulatedJacobian>(reg);
   ecs::RegisterComponent<CSoftSkinnedJacobianDynamic>(reg);
   ecs::RegisterComponent<CSoftSkinnedJacobianRest>(reg);
-  ecs::RegisterComponent<CSoftAttachmentLinks>(reg);
+  ecs::RegisterComponent<CSoftAttachmentLink>(reg);
 }

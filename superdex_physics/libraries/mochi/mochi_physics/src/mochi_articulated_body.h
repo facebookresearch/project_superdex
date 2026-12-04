@@ -622,7 +622,7 @@ void GetLinkTransformsComFromPose(
 /**
  * Collect the pairs of actors of an articulated actor whose contact is disabled at creation, each
  * pair once:
- * - Links and attached nested soft actors (see CSoftAttachmentLinks) per
+ * - Links and attached nested soft actors (see CSoftAttachmentLink) per
  *   articulated::CollectDefaultNoContactLinkPairs, where each nested soft actor has a shape and is
  *   joined to its attachment link by a joint that is not hard.
  * - The articulated actor and each link, if it has a skin (see ArticulatedSkinParams).

@@ -1118,35 +1118,29 @@ static SoftSkinnedActorPrefab ExportSoftSkinnedActor(
     }
   }
 
-  // Recover soft attachment links from the stored ECS component
-  auto const* attachmentLinksComp = registry.try_get<CSoftAttachmentLinks const>(entity);
-
+  // Recover soft attachment links from the nested soft actors. Either all or none are attached.
   // Only emit softAttachLinks when external attachments exist. For internally skinned soft-skinned
   // actors it must stay empty. The loader treats a non-empty softAttachLinks array as one link name
   // per soft actor, so unconditionally resizing it would serialize empty link names that fail to
   // resolve on re-import.
-  if (attachmentLinksComp && !attachmentLinksComp->softAttachLinks.empty()) {
-    MOCHI_ASSERT(
-        isize(attachmentLinksComp->softAttachLinks) == isize(prefab.softParams),
-        "Soft attachment link count does not match soft actor count.");
-
-    // Resize to match the number of soft actors
-    prefab.softAttachLinks.resize(prefab.softParams.size());
-
+  if (registry.all_of<CSoftAttachmentLink>(
+          GetEntity(registry, nestedSoftActors[0], ErrorAssert{}))) {
     // Get articulated shape info to convert link indices to names
     auto artInfo = actor->GetArticulatedShapeInfo(error);
     MOCHI_ERROR_RETURN(error, {});
 
     // Convert from link indices back to link names for the prefab format
-    for (int softIndex = 0; softIndex < isize(attachmentLinksComp->softAttachLinks); ++softIndex) {
-      int linkIndex = attachmentLinksComp->softAttachLinks[softIndex];
-
+    prefab.softAttachLinks.reserve(nestedSoftActors.size());
+    for (int softIndex = 0; softIndex < isize(nestedSoftActors); ++softIndex) {
+      entt::entity const softEntity =
+          GetEntity(registry, nestedSoftActors[softIndex], ErrorAssert{});
+      int const linkIndex = registry.get<CSoftAttachmentLink const>(softEntity).linkIndex;
       MOCHI_ASSERT(
           linkIndex >= 0 && linkIndex < isize(artInfo.linkNames),
           "Invalid link index %d for soft actor %d. Link indices should be validated during soft skinned actor creation.",
           linkIndex,
           softIndex);
-      prefab.softAttachLinks[softIndex] = DynamicString(artInfo.linkNames[linkIndex]);
+      prefab.softAttachLinks.push_back(DynamicString(artInfo.linkNames[linkIndex]));
     }
   }
 
