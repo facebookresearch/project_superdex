@@ -414,7 +414,7 @@ class TestArticulatedOverlay(MochiContextTestCase):
         from superdex.physics.utils.scene_helpers import create_scene_from_prefab
 
         scene = create_scene_from_prefab(
-            "samples/wuji_skinned_hands_drop_benchmark.mochi_scene"
+            "samples/articulations_skinned_double_pendulum.mochi_scene"
         )
         with self._create_logger() as logger:
             overlay = logger.create_overlay("ghost", scene=scene)
