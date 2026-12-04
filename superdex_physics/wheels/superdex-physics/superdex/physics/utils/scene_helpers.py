@@ -84,7 +84,8 @@ def create_ground_plane(
     """
 
     # Initialize the plane shape.
-    normal = normal or sdp.Real3(0.0, 1.0, 0.0)
+    if normal is None:
+        normal = sdp.Real3(0.0, 1.0, 0.0)
     shape = sdp.create_plane_shape(normal, offset)
 
     # Create the ground plane actor.
