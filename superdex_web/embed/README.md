@@ -36,7 +36,9 @@ scene's settings, by the same path the pages use:
 
 Every setting is optional. The variants appear in the scene's menu, each under the `label` of its
 own settings; the poster is a file in the site's folder. Captions, layout and everything else on
-the page belong to the page.
+the page belong to the page. A few scenes are C++ programs built into the runtime from the
+examples (`examples/built_in_scenes.*`), such as the proxy hand scenes (`hands_press`: a hand
+pressing on a workbench); their settings are their own.
 
 ## Three ways to use a scene
 
@@ -44,16 +46,16 @@ the page belong to the page.
 - **Play**: the page drives the tuner file's loads instead of the script, e.g. a button that presses
   a key: `scene.drive("white_key", 1.5)`, then `scene.release("white_key")`.
 - **Program**: anything else, from page code with the API below (two scenes stepped together, labels
-  that follow bodies).
+  that follow bodies), or as a C++ scene built into the runtime.
 
 The test site, `../examples/site/`, has an example of each: `gallery.html`, `play.html`,
-`compare.html`, and `index.html`.
+`compare.html`, and `index.html`, and `proxy_hands.html` has a scene per proxy hand vignette.
 
 ## `<superdex-scene>` attributes
 
 | Attribute | Meaning |
 |---|---|
-| `src` | the scene: a tuner file or prefab path under the assets folder |
+| `src` | the scene: a tuner file or prefab path under the assets folder, or a built-in scene's name |
 | `bundle` | the bundle's `index.json`; by default the one next to `superdex-embed.js` |
 | `rate` | physics rate [Hz], at least 60; the tuner file's own by default |
 | `loop` | `true` or `false`: replay the run when its duration ends; the scene's settings by default |

@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include "proxy_hands.h"
+
 #include <mochi_physics/mochi_physics.h>
 #include <superdex_asset_tuner/tuner_spec.h>
 #include <superdex_physics.h>
@@ -40,6 +42,9 @@ struct TunerSceneOptions {
   /* @brief Prefab overrides applied after the tuner file's own: (JSON path, value), as in a
    * `.superdex_tuner` file's `prefabOverrides`. */
   std::vector<std::pair<std::string, std::string>> prefabOverrides;
+  /* @brief Simulated hands that follow @ref handMotion, added to the scene: see @ref ProxyHands. */
+  std::vector<HandSpec> hands;
+  std::vector<HandKey> handMotion;
 };
 
 /* @brief A rigid body, or a link of an articulated actor, and its render model. */
@@ -52,6 +57,29 @@ struct TunerBody {
   std::string renderModelFile;
   mochi::TransformRT actorFromRenderModel = mochi::TransformRT::Identity();
   mochi::Real3 renderModelScale = {1_r, 1_r, 1_r};
+  /* @brief False for a link whose collision a skin stands in for: a collision view leaves it out.
+   */
+  bool collides = true;
+};
+
+/* @brief An articulated actor's skin: a render model skinned over its links, and the surface it
+ * collides with. Bone b carries the model's vertices from their rest pose by
+ * rootFromBone_b * inverse(rootFromBoneRest[b]), in the actor's root frame, as Studio and
+ * `BotScene` pose it; the model's own inverse-bind matrices are not used. */
+struct TunerSkin {
+  std::string name;
+  mochi::ActorHandle actor;
+  /* @brief Absolute path of the skinned render model. */
+  std::string renderModelFile;
+  /* @brief The model's pose in the actor's root frame at the rest pose, and its scale. */
+  mochi::TransformRT rootFromModel = mochi::TransformRT::Identity();
+  mochi::Real3 renderModelScale = {1_r, 1_r, 1_r};
+  /* @brief Per bone of the model's skin: the link it follows, or -1. */
+  std::vector<int> boneLinks;
+  /* @brief Per bone: its link's pose in the actor's root frame at the zero pose. */
+  std::vector<mochi::TransformRT> rootFromBoneRest;
+  /* @brief The collision surface's triangles (3 node indices each), or empty. */
+  std::vector<int> triangles;
 };
 
 /* @brief Which of a deformable actor's meshes is drawn. */
@@ -86,7 +114,8 @@ struct TunerDeformable {
 /* @brief A `.superdex_tuner` file, or a prefab, simulated step by step the way SuperDex Studio and
  * `superdex_asset_tuner` set it up: the prefab, or the bot scene with its robots and their
  * controllers, with the tuner's overrides, a ground plane and the tuner's loads. A prefab plays as
- * a tuner file with no loads. Any dynamic rigid body can be dragged.
+ * a tuner file with no loads. Any dynamic rigid body can be dragged. Hands that follow scripted
+ * tracked-hand motion can be added.
  */
 class TunerScene {
  public:
@@ -106,8 +135,8 @@ class TunerScene {
   [[nodiscard]] double GetTimeStep() const;
   void SetTimeStep(double timeStep);
   [[nodiscard]] double GetSimulationTime() const;
-  /* @brief The tuner file's run duration [s], or its task's time limit if sooner: its loads are
-   * scripted over this time. */
+  /* @brief The tuner file's run duration [s], or its task's time limit if sooner: its loads, and
+   * the hands' motion, are scripted over this time. */
   [[nodiscard]] double GetDuration() const;
 
   [[nodiscard]] std::vector<TunerBody> const& GetBodies() const;
@@ -168,6 +197,25 @@ class TunerScene {
   /* @brief Where the drag holds its body and where its hand is, in the world frame, if there is a
    * drag. */
   [[nodiscard]] bool GetDrag(mochi::Real3& outAttachment, mochi::Real3& outHand) const;
+
+  /* @brief The skins of the scene's articulated actors: those of its hands. */
+  [[nodiscard]] std::vector<TunerSkin> const& GetSkins() const;
+  /* @brief @p skin's actor's root in the world, and each bone's link in the root's frame. */
+  void GetSkinPose(
+      int skin,
+      mochi::TransformRT& outWorldFromRoot,
+      std::vector<mochi::TransformRT>& outRootFromBones) const;
+  /* @brief The world positions and normals of @p skin's collision surface after the last step, as
+   * @ref GetDeformableNodes gives them. */
+  void GetSkinCollisionNodes(
+      int skin,
+      std::vector<mochi::real>& outPositions,
+      std::vector<mochi::real>& outNormals) const;
+
+  /* @brief Whether the scene has hands: see @ref TunerSceneOptions::hands. */
+  [[nodiscard]] bool HasHands() const;
+  /* @brief The bones of the tracked hand each hand follows, as line segments in the world. */
+  void GetTrackedHandBones(std::vector<std::pair<mochi::Real3, mochi::Real3>>& outBones) const;
 
   /* @brief The tuner file's loads, as scripted. */
   [[nodiscard]] mochi::Span<tuner::LoadSpec const> GetLoads() const;
@@ -230,12 +278,14 @@ class TunerScene {
   // A bot scene's robots and controllers, or null.
   std::unique_ptr<tuner::TunerBots> _bots;
   std::unique_ptr<tuner::TunerSession> _session;
+  std::unique_ptr<ProxyHands> _hands;
   mochi::CallbackHandle _preStep;
   mochi::CallbackHandle _postStep;
   double _timeStep = 0.0;
   double _duration = 0.0;
   std::vector<TunerBody> _bodies;
   std::vector<TunerDeformable> _deformables;
+  std::vector<TunerSkin> _skins;
   Drag _drag;
   mochi::DynamicArray<tuner::LoadSpec> _scriptedLoads;
   // The loads as applied: scripted, or driven.

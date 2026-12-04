@@ -32,6 +32,7 @@
 #include <mochi_renderer/resource_manager.h>
 #include <mochi_renderer/scene.h>
 #include <mochi_renderer/scene_object.h>
+#include <mochi_renderer/type_conversions.h>
 
 #include <algorithm>
 #include <array>
@@ -50,6 +51,7 @@ constexpr filament::math::float4 kGray{0.75f, 0.75f, 0.78f, 1.0f};
 // Deformable surfaces without a render model of their own.
 constexpr filament::math::float3 kSoftColor{0.86f, 0.72f, 0.45f};
 constexpr filament::math::float4 kRodColor{0.35f, 0.55f, 0.85f, 1.0f};
+constexpr filament::math::float4 kTrackedHandColor{0.2f, 0.8f, 1.0f, 1.0f};
 // See-through render models over the collision meshes.
 constexpr filament::math::float3 kGhostColor{0.85f, 0.87f, 0.9f};
 constexpr float kGhostAlpha = 0.25f;
@@ -194,7 +196,8 @@ class TunerView final : public ViewerScene {
   TunerView(std::unique_ptr<TunerScene> scene, TunerViewOptions options)
       : _scene(std::move(scene)), _options(std::move(options)) {
     _loop = _options.loop.value_or(false);
-    _isTunerFile = std::string_view(_options.path).ends_with(tuner::kTunerFileExtension);
+    _scripted =
+        std::string_view(_options.path).ends_with(tuner::kTunerFileExtension) || _scene->HasHands();
   }
 
   double GetTimeStep() const override {
@@ -209,7 +212,7 @@ class TunerView final : public ViewerScene {
 
   void Step() override {
     // With the script off the scene runs on past the script's end.
-    if (_isTunerFile && _scene->IsScriptEnabled() &&
+    if (_scripted && _scene->IsScriptEnabled() &&
         _scene->GetSimulationTime() >= _scene->GetDuration()) {
       if (_loop) {
         // Replay the script from the start; the same file gives the same bodies.
@@ -263,6 +266,15 @@ class TunerView final : public ViewerScene {
         SetUpDeformable(render, i);
       }
     }
+    for (TunerSkin const& skin : _scene->GetSkins()) {
+      SkinObject object;
+      object.model = AddRenderModel(render, skin.renderModelFile);
+      mochi::TransformRT const modelFromRoot = mochi::Invert(skin.rootFromModel);
+      for (mochi::TransformRT const& rootFromBone : skin.rootFromBoneRest) {
+        object.restInverse.push_back(inverse(ToMatrix(render, modelFromRoot * rootFromBone)));
+      }
+      _skinObjects.push_back(object);
+    }
     return true;
   }
 
@@ -291,6 +303,16 @@ class TunerView final : public ViewerScene {
       }
     }
     UpdateDeformables(render);
+    UpdateSkins(render);
+    // Where the tracked hands are, which the hands follow as far as nothing stops them: drawn over
+    // everything, so it shows where it passes through what stops the hands.
+    _scene->GetTrackedHandBones(_trackedBones);
+    for (auto const& [from, to] : _trackedBones) {
+      filament::math::float3 const a = ToRender(render, from);
+      filament::math::float3 const b = ToRender(render, to);
+      render.debugDraw->DrawSolidCylinder(a, b - a, 0.0015f, kTrackedHandColor, 6, false, true);
+      render.debugDraw->DrawSolidSphere(b, 0.003f, kTrackedHandColor, 6, 8, true);
+    }
     mochi::Real3 attachment;
     mochi::Real3 hand;
     if (_scene->GetDrag(attachment, hand)) {
@@ -359,6 +381,7 @@ class TunerView final : public ViewerScene {
     outResult["show"] = picojson::value(ShowName(_show));
     outResult["loop"] = picojson::value(_loop);
     outResult["script"] = picojson::value(_scene->IsScriptEnabled());
+    outResult["hands"] = picojson::value(_scene->HasHands());
   }
 
   bool RunCommand(std::string const& op, picojson::object const& args, picojson::object& outResult)
@@ -482,11 +505,12 @@ class TunerView final : public ViewerScene {
   }
 
   // A collision surface, flat-lit with its triangles' edges drawn over it, from the vertices in
-  // `_vertexPositions` and `_vertexNormals`.
+  // `_vertexPositions` and `_vertexNormals`. A dynamic one's vertices can move with Update.
   mochi_renderer::WireframeMesh* AddCollisionMesh(
       RenderContext const& render,
       std::vector<int> const& triangles,
-      std::string const& name) const {
+      std::string const& name,
+      bool isDynamic = false) const {
     filament::math::float3 const color = CollisionColor(name);
     filament::math::float3 const edges = WireframeColor(color);
     return render.scene->AddSceneObjectToScene(
@@ -498,7 +522,8 @@ class TunerView final : public ViewerScene {
             render.resources->CreateWireframeMaterial({edges.x, edges.y, edges.z, 1.0f}),
             render.resources->CreateFlatLitOpaqueMaterial(color),
             /*isClosed=*/true,
-            /*castShadows=*/true));
+            /*castShadows=*/true,
+            isDynamic));
   }
 
   // Shows the render models, the collision meshes or both, creating what is shown the first time.
@@ -506,16 +531,32 @@ class TunerView final : public ViewerScene {
     bool const collision = _show != Show::Render;
     bool const ghosts = _show == Show::Both;
     auto const& bodies = _scene->GetBodies();
+    auto const& skins = _scene->GetSkins();
     if (collision && _collisionMeshes.empty()) {
       std::vector<int> triangles;
       for (size_t i = 0; i < bodies.size(); ++i) {
         _scene->GetBodyCollisionMesh(static_cast<int>(i), _nodePositions, triangles);
-        if (triangles.empty()) {
+        if (triangles.empty() || !bodies[i].collides) {
           _collisionMeshes.push_back(nullptr);
           continue;
         }
         ToRenderVertices(render, _nodePositions, {}, triangles, _vertexPositions, _vertexNormals);
         _collisionMeshes.push_back(AddCollisionMesh(render, triangles, bodies[i].name));
+      }
+      for (int i = 0; i < static_cast<int>(skins.size()); ++i) {
+        if (skins[i].triangles.empty()) {
+          continue;
+        }
+        _scene->GetSkinCollisionNodes(i, _nodePositions, _nodeNormals);
+        ToRenderVertices(
+            render,
+            _nodePositions,
+            _nodeNormals,
+            skins[i].triangles,
+            _vertexPositions,
+            _vertexNormals);
+        _skinObjects[i].collision =
+            AddCollisionMesh(render, skins[i].triangles, skins[i].name, /*isDynamic=*/true);
       }
     }
     if (ghosts && _ghosts.empty()) {
@@ -529,6 +570,14 @@ class TunerView final : public ViewerScene {
         }
         _ghosts.push_back(ghost);
       }
+      for (int i = 0; i < static_cast<int>(skins.size()); ++i) {
+        _skinObjects[i].ghost = AddRenderModel(render, skins[i].renderModelFile);
+        if (_skinObjects[i].ghost != nullptr) {
+          _skinObjects[i].ghost->SetMaterial(
+              render.resources->CreateLitSeeThroughMaterial(kGhostColor, kGhostAlpha));
+          _skinObjects[i].ghost->SetShadows(false, false);
+        }
+      }
     }
     for (size_t i = 0; i < bodies.size(); ++i) {
       if (_objects[i] != nullptr) {
@@ -541,8 +590,77 @@ class TunerView final : public ViewerScene {
         mesh->SetVisible(collision);
       }
     }
+    for (SkinObject const& skin : _skinObjects) {
+      if (skin.model != nullptr) {
+        skin.model->SetVisible(_show == Show::Render);
+      }
+      if (skin.ghost != nullptr) {
+        skin.ghost->SetVisible(ghosts);
+      }
+      if (skin.collision != nullptr) {
+        skin.collision->SetVisible(collision);
+      }
+    }
     _shown = _show;
   }
+
+  // A transform in simulation coordinates as a renderer-space matrix.
+  static filament::math::mat4f ToMatrix(RenderContext const& render, mochi::TransformRT const& t) {
+    mochi::TransformRT const r = render.toRender->TransformToOutput(t);
+    return filament::math::mat4f::translation(mochi_renderer::ToFilament(r.GetTranslation())) *
+        filament::math::mat4f{mochi_renderer::ToFilament(r.GetRotation())};
+  }
+
+  // Poses each skin's render models by its bones, and moves its collision surface.
+  void UpdateSkins(RenderContext const& render) {
+    auto const& skins = _scene->GetSkins();
+    for (int i = 0; i < static_cast<int>(skins.size()); ++i) {
+      SkinObject const& object = _skinObjects[i];
+      mochi::TransformRT worldFromRoot;
+      _scene->GetSkinPose(i, worldFromRoot, _rootFromBones);
+      mochi::TransformRT const modelFromRoot = mochi::Invert(skins[i].rootFromModel);
+      _boneMatrices.resize(std::min(_rootFromBones.size(), object.restInverse.size()));
+      // The model's scale applies outside its bones: their translations are in unscaled units.
+      float const inverseScale = 1.0f / static_cast<float>(skins[i].renderModelScale[0]);
+      for (size_t b = 0; b < _boneMatrices.size(); ++b) {
+        _boneMatrices[b] =
+            ToMatrix(render, modelFromRoot * _rootFromBones[b]) * object.restInverse[b];
+        _boneMatrices[b][3].xyz *= inverseScale;
+      }
+      for (mochi_renderer::SceneObject* model : {object.model, object.ghost}) {
+        if (model == nullptr) {
+          continue;
+        }
+        model->SetLocalTransform(
+            worldFromRoot * skins[i].rootFromModel, skins[i].renderModelScale, render.toRender);
+        if (mochi_renderer::SkinnedModelInstance* skinned = model->AsSkinnedModelInstance()) {
+          skinned->SetBoneMatrices(mochi::MakeConstSpan(_boneMatrices));
+        }
+      }
+      if (object.collision != nullptr) {
+        _scene->GetSkinCollisionNodes(i, _nodePositions, _nodeNormals);
+        ToRenderVertices(
+            render,
+            _nodePositions,
+            _nodeNormals,
+            skins[i].triangles,
+            _vertexPositions,
+            _vertexNormals);
+        object.collision->Update(
+            mochi::MakeConstSpan(_vertexPositions), mochi::MakeConstSpan(_vertexNormals));
+      }
+    }
+  }
+
+  // A skin's render model, posed by its bones, its see-through copy for Show::Both, and its
+  // collision surface, both made the first time they are shown.
+  struct SkinObject {
+    mochi_renderer::SceneObject* model = nullptr;
+    mochi_renderer::SceneObject* ghost = nullptr;
+    mochi_renderer::WireframeMesh* collision = nullptr;
+    // Per bone: the inverse of its rest pose in the model's frame.
+    std::vector<filament::math::mat4f> restInverse;
+  };
 
   // A deformable actor's drawn surface: its render model when that is the surface's mesh (same
   // vertices and triangles), else a mesh of the surface itself.
@@ -677,7 +795,8 @@ class TunerView final : public ViewerScene {
   std::unique_ptr<TunerScene> _scene;
   TunerViewOptions _options;
   bool _loop = false;
-  bool _isTunerFile = false;
+  // A tuner file, or a scene with hands, plays a script to its end.
+  bool _scripted = false;
   bool _ended = false;
   std::vector<mochi_renderer::SceneObject*> _objects;
   // Created the first time they are shown.
@@ -686,7 +805,11 @@ class TunerView final : public ViewerScene {
   Show _show = Show::Render;
   Show _shown = Show::Render;
   std::vector<DeformableObject> _deformableObjects;
+  std::vector<SkinObject> _skinObjects;
+  std::vector<mochi::TransformRT> _rootFromBones;
+  std::vector<filament::math::mat4f> _boneMatrices;
   std::vector<mochi::TransformRT> _poses;
+  std::vector<std::pair<mochi::Real3, mochi::Real3>> _trackedBones;
   // Scratch buffers for deformable actors' nodes and vertices.
   std::vector<mochi::real> _nodePositions;
   std::vector<mochi::real> _nodeNormals;

@@ -1,0 +1,95 @@
+<!doctype html>
+<!--
+  Copyright (c) Meta Platforms, Inc. and affiliates.
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+
+  Proxy hands: a live scene per vignette, each a scene built into the runtime (examples/proxy_hands).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SuperDex proxy hands</title>
+<meta name="superdex-scenes" content="hands_press hands_cylinder hands_pinch hands_robots_press hands_robots">
+<style>
+  body { font: 16px system-ui, sans-serif; margin: 0; background: #16171a; color: #ddd; }
+  main { max-width: 860px; margin: 32px auto; padding: 0 16px; }
+  h1 { font-weight: 600; font-size: 26px; margin: 0 0 12px; }
+  h2 { font-weight: 600; font-size: 19px; margin: 36px 0 10px; }
+  p { line-height: 1.5; color: #bbb; }
+  .note { font-size: 14px; color: #888; }
+  superdex-scene { display: block; aspect-ratio: 16 / 10; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Proxy hands</h1>
+  <p>
+    In VR, a tracked hand goes wherever you put it, even through a table. A proxy hand is a
+    simulated hand that follows it: a pose controller pulls the wrist and every joint toward the
+    tracked pose with finite strength, so the hand stops at what it touches and can pick things up.
+    The thin blue skeleton is the tracked hand; the solid hand is simulated in Mochi.
+  </p>
+  <p>
+    A robot hand is the same problem. Retarget the tracked hand onto the robot hand, then let the
+    robot hand follow it the same way.
+  </p>
+  <p class="note">
+    The tracked hand in these scenes is scripted: a wrist path, with hand shapes blended from a
+    recorded tracked hand opening, closing and pinching. Drag to orbit, drag a body to pull it, and
+    switch Render to Collision to see what the hands touch with.
+  </p>
+
+  <h2>Pressing on a table</h2>
+  <superdex-scene src="hands_press" autoplay label=""></superdex-scene>
+  <p>
+    The tracked hand pushes 6 cm into the workbench. The proxy hand stops on the top, flattens
+    against it, slides along it, and follows the tracked hand back up. Then it curls a little and
+    pushes its fingertips 2.5 cm into the top: the pads press flat and the fingers bend back.
+  </p>
+
+  <h2>Picking up a cylinder</h2>
+  <superdex-scene src="hands_cylinder" autoplay label=""></superdex-scene>
+  <p>
+    The hand reaches for a cylinder from the side with its thumb turned out, wraps its fingers and
+    thumb around it, and lifts it by friction alone, then sets it down and lets go.
+  </p>
+
+  <h2>Pinching a block</h2>
+  <superdex-scene src="hands_pinch" autoplay label=""></superdex-scene>
+  <p>
+    The thumb and index finger pinch a 2.5 cm block from the Box and Block Test and lift it.
+  </p>
+
+  <h2>Robot hands stop at the table too</h2>
+  <superdex-scene src="hands_robots_press" autoplay label=""></superdex-scene>
+  <p>
+    The same tracked hand presses into the workbench, followed, from left to right, by the proxy
+    hand, a Tesollo DG-5F hand, a Wuji hand, and the Wuji hand with its deformable skin, each
+    retargeted from it. All four stop on the top.
+  </p>
+
+  <h2>One tracked hand, four hands</h2>
+  <superdex-scene src="hands_robots" autoplay label=""></superdex-scene>
+  <p>
+    The same tracked pinch, followed by the same four hands. Each robot hand's joints come from
+    inverse kinematics that matches its fingertips to the tracked hand's, scaled up 1.375 times for
+    the larger DG-5F. Then it follows them as the proxy hand does, and each picks up its own block.
+    The skinned Wuji hand pinches with its skin: a surface skinned over its links, which is what
+    touches the block, drawn with a render model from a scan of the hand.
+  </p>
+</main>
+<script src="superdex-embed.js"></script>
+</body>
+</html>

@@ -36,11 +36,12 @@ struct TunerViewOptions {
   std::optional<OrbitCamera> camera;
 };
 
-/* @brief The viewer scene a "load" command names, or null with @p outError set: the path of a
- * `.superdex_tuner` file or prefab, or a JSON object with the file and options: {"file": <path>,
- * "rate": <Hz>, "loop": <bool>, "camera": {"target": [x, y, z], "yaw": <deg>, "pitch": <deg>,
- * "distance": <m>}, "overrides": [[<JSON path>, <value>], ...]}. A camera's missing fields keep the
- * default orbit. Paths are in the module's file system. */
+/* @brief The viewer scene a "load" command names, or null with @p outError set: a scene built in
+ * from the examples (see built_in_scenes.h), the path of a `.superdex_tuner` file or prefab, or a
+ * JSON object with the file and options: {"file": <path>, "rate": <Hz>, "loop": <bool>, "camera":
+ * {"target": [x, y, z], "yaw": <deg>, "pitch": <deg>, "distance": <m>}, "overrides": [[<JSON
+ * path>, <value>], ...]}. A camera's missing fields keep the default orbit. Paths are in the
+ * module's file system. */
 std::unique_ptr<ViewerScene> CreateViewerScene(std::string_view scene, std::string& outError);
 
 std::unique_ptr<ViewerScene> CreateTunerView(

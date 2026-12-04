@@ -1,0 +1,45 @@
+{
+  "_comment": "The workbench with four blocks of the Box and Block Test 30 cm apart on its top, for the proxy hand scenes of superdex_web.",
+  "prefabs": [
+    {
+      "name": "workbench",
+      "path": "./../workbench.superdex_prefab"
+    },
+    {
+      "name": "block_yellow",
+      "path": "./../../box_and_blocks/block_yellow.mochi_prefab",
+      "translation": [
+        0.0,
+        -0.45,
+        0.901
+      ]
+    },
+    {
+      "name": "block_red",
+      "path": "./../../box_and_blocks/block_red.mochi_prefab",
+      "translation": [
+        0.0,
+        -0.15,
+        0.901
+      ]
+    },
+    {
+      "name": "block_blue",
+      "path": "./../../box_and_blocks/block_blue.mochi_prefab",
+      "translation": [
+        0.0,
+        0.15,
+        0.901
+      ]
+    },
+    {
+      "name": "block_green",
+      "path": "./../../box_and_blocks/block_green.mochi_prefab",
+      "translation": [
+        0.0,
+        0.45,
+        0.901
+      ]
+    }
+  ]
+}

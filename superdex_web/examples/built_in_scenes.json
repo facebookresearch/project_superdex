@@ -1,0 +1,43 @@
+{
+  "hands_press": {
+    "title": "A proxy hand presses on a workbench",
+    "files": [
+      "bots/hands/openxr/right/openxr_hand_lowpoly_right.superdex_bot",
+      "prefabs/workbench/workbench.superdex_prefab"
+    ]
+  },
+  "hands_cylinder": {
+    "title": "A proxy hand picks up a cylinder",
+    "files": [
+      "bots/hands/openxr/right/openxr_hand_lowpoly_right.superdex_bot",
+      "prefabs/workbench/tuning/cylinder_on_top.superdex_prefab"
+    ]
+  },
+  "hands_pinch": {
+    "title": "A proxy hand pinches a block",
+    "files": [
+      "bots/hands/openxr/right/openxr_hand_lowpoly_right.superdex_bot",
+      "prefabs/workbench/tuning/block_on_top.superdex_prefab"
+    ]
+  },
+  "hands_robots_press": {
+    "title": "A proxy hand and three robot hands press on a workbench",
+    "files": [
+      "bots/hands/openxr/right/openxr_hand_lowpoly_right.superdex_bot",
+      "bots/hands/dg5f_long/right/dg5f_long_right_retarget_openxr.superdex_ik",
+      "bots/hands/wuji_hand2_beta1/right/wuji_hand2_beta1_right_retarget_openxr.superdex_ik",
+      "bots/hands/wuji_hand2_beta1/right/wuji_hand2_beta1_skinned_right.superdex_bot",
+      "prefabs/workbench/workbench.superdex_prefab"
+    ]
+  },
+  "hands_robots": {
+    "title": "A proxy hand and three robot hands follow one tracked hand",
+    "files": [
+      "bots/hands/openxr/right/openxr_hand_lowpoly_right.superdex_bot",
+      "bots/hands/dg5f_long/right/dg5f_long_right_retarget_openxr.superdex_ik",
+      "bots/hands/wuji_hand2_beta1/right/wuji_hand2_beta1_right_retarget_openxr.superdex_ik",
+      "bots/hands/wuji_hand2_beta1/right/wuji_hand2_beta1_skinned_right.superdex_bot",
+      "prefabs/workbench/tuning/blocks_on_top.superdex_prefab"
+    ]
+  }
+}

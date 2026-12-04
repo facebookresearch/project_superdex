@@ -16,7 +16,7 @@
 """Bundle SuperDex scenes for superdex-embed.js: a folder to host, or one self-contained page.
 
 A scene is a `.superdex_tuner` file or prefab path under the assets folder, which brings the files
-it references.
+it references, or a scene built into the runtime from the examples (examples/built_in_scenes.json).
 
   bundle: index.json, superdex-embed.js, the runtime, the asset packs and posters, to host anywhere:
     pack_embeds.py bundle --runtime <viewer output dir> --out <dir> [--site <dir>] [--public] [SCENE ...]
@@ -45,6 +45,7 @@ import struct
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _SUPERDEX_ROOT = os.path.normpath(os.path.join(_HERE, "..", ".."))
+_BUILT_IN_SCENES = os.path.join(_HERE, "..", "examples", "built_in_scenes.json")
 _SETTINGS = "scenes.json"
 _SETTINGS_KEYS = ("label", "alt", "poster", "posterTime", "camera", "loop", "variants")
 _SCRIPT = os.path.join(_HERE, "superdex-embed.js")
@@ -62,7 +63,12 @@ _JSON_EXTENSIONS = (
 # Files that reference other files as superdex_robotics resolves them: "//..." from the folder of
 # the nearest .superdex_root, "@tag/..." through that marker's tags, anything else from their own
 # folder.
-_BOT_EXTENSIONS = (".superdex_scene", ".superdex_bot", ".superdex_controller")
+_BOT_EXTENSIONS = (
+    ".superdex_scene",
+    ".superdex_bot",
+    ".superdex_ik",
+    ".superdex_controller",
+)
 _PREFAB_EXTENSIONS = (".superdex_prefab", ".mochi_prefab")
 _PRIVATE_FOLDERS = ("internal", "experimental")
 _LICENSE_NAMES = (
@@ -97,11 +103,14 @@ class Packer:
         assets: str,
         public: bool,
         ibl_folder: str = _IBL_FOLDER,
+        built_in: dict[str, dict[str, object]] | None = None,
         site: str | None = None,
     ) -> None:
         self.assets = os.path.abspath(assets)
         self.public = public
         self.ibl_folder = ibl_folder
+        # Built-in scene name -> {"title": ..., "files": [asset folders and files it reads]}.
+        self.built_in = built_in or {}
         # The site folder, and its settings for file scenes: scene id -> settings.
         self.site = os.path.abspath(site) if site else None
         self.settings = self._load_settings()
@@ -114,12 +123,17 @@ class Packer:
     # -- Scenes -----------------------------------------------------------------------------
 
     def add(self, scene: str) -> None:
-        """Adds a tuner file or prefab by its path under the assets."""
+        """Adds a built-in scene, or a tuner file or prefab by its path under the assets."""
+        if scene in self.built_in:
+            self._add_built_in(scene)
+            return
         path = os.path.normpath(os.path.join(self.assets, scene))
         if os.path.commonpath([path, self.assets]) != self.assets or not os.path.isfile(
             path
         ):
-            raise SystemExit(f"{scene}: not a file under {self.assets}")
+            raise SystemExit(
+                f"{scene}: not a built-in scene or a file under {self.assets}"
+            )
         self._add_file(path)
 
     def _load_settings(self) -> dict[str, dict[str, object]]:
@@ -128,10 +142,24 @@ class Packer:
         path = os.path.join(self.site, _SETTINGS)
         settings = self._json(path)
         for scene, entry in settings.items():
+            if scene in self.built_in:
+                raise SystemExit(f"{path}: {scene} is built in; settings are for files")
             unknown = sorted(set(entry) - set(_SETTINGS_KEYS))
             if unknown:
                 raise SystemExit(f"{path}: {scene}: unknown settings {unknown}")
         return settings
+
+    def _add_built_in(self, scene: str) -> None:
+        title, sources = self.built_in[scene]["title"], self.built_in[scene]["files"]
+        found: set[str] = set()
+        for source in (os.path.join(self.assets, s) for s in sources):
+            if os.path.isfile(source):
+                found.add(self._superdex_root(source))
+                self._referenced_files(source, found)
+            else:
+                found.update(self._walk(source))
+        keys = {self._add_asset(file) for file in sorted(found)}
+        self.scenes[scene] = {"title": title, "builtIn": True, "packs": sorted(keys)}
 
     def _add_file(self, path: str) -> None:
         scene = self._id(path)
@@ -212,7 +240,7 @@ class Packer:
 
     def _referenced_files(self, path: str, found: set[str]) -> None:
         """Adds `path` and every file it references, recursively, to `found`: by "./" paths, or from
-        a bot scene, bot or controller file as superdex_robotics resolves its paths."""
+        a bot scene, bot, IK or controller file as superdex_robotics resolves its paths."""
         if path in found:
             return
         found.add(path)
@@ -419,6 +447,11 @@ def _readme_heading(folder: str) -> str:
         return next((line[2:].strip() for line in f if line.startswith("# ")), "")
 
 
+def _load_built_in() -> dict[str, dict[str, object]]:
+    with open(_BUILT_IN_SCENES, encoding="utf-8") as f:
+        return json.load(f)
+
+
 def _page_scenes(page: str) -> list[str]:
     with open(page, encoding="utf-8") as f:
         match = re.search(r'<meta name="superdex-scenes" content="([^"]*)"', f.read())
@@ -524,7 +557,7 @@ def main() -> None:
         if args.command == "page"
         else args.site
     )
-    packer = Packer(args.assets, args.public, site=site)
+    packer = Packer(args.assets, args.public, built_in=_load_built_in(), site=site)
     if args.command == "page":
         scenes = _page_scenes(args.page) + args.scenes
     else:

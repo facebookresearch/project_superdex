@@ -364,6 +364,34 @@ await attempt('show', async () => {
   page.close();
 });
 
+// proxy_hands.html: every scene loads with its hands, and the proxy hand pinches its block.
+await attempt('proxy hands', async () => {
+  const page = await open('proxy_hands.html');
+  const result = await page.run(`const scenes = [...document.querySelectorAll('superdex-scene')];
+    const infos = [];
+    for (const el of scenes) {
+      el.scrollIntoView();
+      infos.push(await el.start());
+    }
+    // Scenes out of view pause.
+    const pinch = scenes.find(el => el.getAttribute('src') === 'hands_pinch');
+    pinch.scrollIntoView();
+    await pinch.reset();
+    const block = async () => (await pinch.poses()).find(b => b.name === 'block/Block_red').position[2];
+    const rest = await block();
+    // Software rendering is slow: wait up to 90 s for the pinch to lift the block, at 5.5 s.
+    const startedAt = performance.now();
+    while ((await simTime(pinch)) < 5.5 && performance.now() - startedAt < 90000) {
+      await new Promise(r => setTimeout(r, 250));
+    }
+    return {hands: infos.map(info => info.hands), t: await simTime(pinch), lift: (await block()) - rest};`);
+  check('proxy hands: five scenes with hands, and the pinch lifts its block',
+    result.hands.length === 5 && result.hands.every(Boolean) && result.lift > 0.08,
+    `lift ${(result.lift * 100).toFixed(1)} cm at ${result.t.toFixed(1)} s`);
+  await page.screenshot(join(shots, 'proxy_hands.png'));
+  page.close();
+});
+
 // gallery.html: every tab loads.
 await attempt('gallery', async () => {
   const page = await open('gallery.html');

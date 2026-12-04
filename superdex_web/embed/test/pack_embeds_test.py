@@ -14,7 +14,7 @@
 # limitations under the License.
 
 """pack_embeds.py on a small assets folder of its own: scenes, a site's settings and variants,
-packs, credits, the public gate and reproducible output."""
+built-in scenes, packs, credits, the public gate and reproducible output."""
 
 import argparse
 import gzip
@@ -101,8 +101,11 @@ class PackEmbedsTest(unittest.TestCase):
         self,
         *scenes: str,
         public: bool = False,
+        built_in: dict[str, dict[str, object]] | None = None,
     ) -> tuple[dict[str, object], dict[str, bytes]]:
-        packer = pack_embeds.Packer(self.assets, public, self.ibl, site=self.site)
+        packer = pack_embeds.Packer(
+            self.assets, public, self.ibl, built_in=built_in, site=self.site
+        )
         for scene in scenes:
             packer.add(scene)
         return packer.files(self.runtime, None, None)
@@ -182,6 +185,62 @@ class PackEmbedsTest(unittest.TestCase):
         self._settings({_STAND: {"lable": "typo"}})
         with self.assertRaises(SystemExit):
             self._pack(_STAND)
+
+    def test_settings_are_for_files_only(self) -> None:
+        demo = {"demo": {"title": "Demo", "files": ["prefabs/box/render"]}}
+        self._settings({"demo": {"label": "demo"}})
+        with self.assertRaises(SystemExit):
+            self._pack("demo", built_in=demo)
+
+    def test_a_built_in_scene_brings_its_files(self) -> None:
+        demo = {"demo": {"title": "Demo", "files": ["prefabs/box/render"]}}
+        index, files = self._pack("demo", built_in=demo)
+        self.assertEqual(
+            index["scenes"]["demo"],
+            {"title": "Demo", "builtIn": True, "packs": ["prefabs/box"]},
+        )
+        box = _unpack(files[index["packs"]["prefabs/box"]["file"]])
+        self.assertEqual(sorted(box), ["/assets/prefabs/box/render/box.glb"])
+
+    def test_a_built_in_scene_brings_the_files_its_bot_files_reference(self) -> None:
+        hand = "bots/hand/"
+        _write(self.assets, hand + "LICENSE", _CC_BY)
+        _write(
+            self.assets,
+            hand + "hand.superdex_bot",
+            {
+                "links": [
+                    {"renderModel": "render/palm.glb", "shape": "collision/palm.h5"}
+                ]
+            },
+        )
+        _write(self.assets, hand + "render/palm.glb", b"glb")
+        _write(self.assets, hand + "collision/palm.h5", b"h5")
+        _write(self.assets, hand + "unused.glb", b"not referenced")
+        robot = "bots/robot/"
+        _write(self.assets, robot + "LICENSE", _CC_BY)
+        _write(
+            self.assets,
+            robot + "retarget.superdex_ik",
+            {
+                "inputBot": "../hand/hand.superdex_bot",
+                "outputBot": "robot.superdex_bot",
+            },
+        )
+        _write(self.assets, robot + "robot.superdex_bot", {"links": []})
+        built_in = {
+            "hands": {"title": "Hands", "files": [robot + "retarget.superdex_ik"]}
+        }
+        index, files = self._pack("hands", built_in=built_in)
+        self.assertTrue(index["scenes"]["hands"]["builtIn"])
+        self.assertEqual(
+            sorted(_unpack(files[index["packs"]["bots/hand"]["file"]])),
+            [
+                "/assets/bots/hand/collision/palm.h5",
+                "/assets/bots/hand/hand.superdex_bot",
+                "/assets/bots/hand/render/palm.glb",
+            ],
+        )
 
     def test_packs_carry_the_credits_of_their_folder(self) -> None:
         index, _ = self._pack(_STAND)

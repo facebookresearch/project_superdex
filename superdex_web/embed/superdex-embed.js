@@ -21,11 +21,11 @@
 //
 // or, from a script: const scene = await SuperDex.create(element, {src: ...}). See README.md.
 //
-// A scene is a tuner file or prefab path under the assets folder. Scenes, their assets and the
-// runtime come from a bundle: the index.json next to this script, which pack_embeds.py writes, or
-// the bundle a page carries inline (window.SUPERDEX_BUNDLE). Each running scene has its own runtime
-// instance, in a worker drawing to an OffscreenCanvas, or on the page's thread where workers cannot
-// draw with WebGL.
+// A scene is a tuner file or prefab path under the assets folder, or the name of a scene built into
+// the runtime (hands_press). Scenes, their assets and the runtime come from a bundle: the
+// index.json next to this script, which pack_embeds.py writes, or the bundle a page carries inline
+// (window.SUPERDEX_BUNDLE). Each running scene has its own runtime instance, in a worker drawing to
+// an OffscreenCanvas, or on the page's thread where workers cannot draw with WebGL.
 
 (function () {
   'use strict';
@@ -576,7 +576,7 @@
         }
         return result;
       };
-      if (this.options.script === false && info.loads && info.loads.length > 0) {
+      if (this.options.script === false && ((info.loads && info.loads.length > 0) || info.hands)) {
         info.script = (await apply({op: 'script', on: false})).script;
       }
       if (this.options.show && info.show && this.options.show !== info.show) {
@@ -807,7 +807,7 @@
         select.value = this.info.show;
         select.addEventListener('change', () => this.setShow(select.value).catch(() => {}));
       }
-      if (this.options.controls === 'full') {
+      if (this.options.controls === 'full' && !this._isBuiltIn(this.src)) {
         const select = element('select', null, this._bar);
         select.title = 'Physics rate';
         select.setAttribute('aria-label', 'Physics rate');
@@ -822,11 +822,11 @@
       }
     }
 
-    // A switch for the tuner file's script, and with it off a hold button per load it can drive
-    // with a magnitude.
+    // A switch for the tuner file's script, or its hands' motion, and with it off a hold button
+    // per load it can drive with a magnitude.
     _buildScriptControls() {
       const loads = (this.info && this.info.loads) || [];
-      if (loads.length === 0) {
+      if (loads.length === 0 && !(this.info && this.info.hands)) {
         return;
       }
       const on = this.info.script !== false;
@@ -1166,6 +1166,9 @@
     }
 
     _sceneSpec(src) {
+      if (this._isBuiltIn(src)) {
+        return src;
+      }
       const spec = {file: '/assets/' + src};
       // The page's options win over the scene's settings in the bundle.
       const scene = (this._bundle && this._bundle.index.scenes[src]) || {};
@@ -1184,6 +1187,11 @@
         spec.overrides = this.options.unstable_overrides;
       }
       return spec;
+    }
+
+    _isBuiltIn(src) {
+      const scene = this._bundle && this._bundle.index.scenes[src];
+      return !!(scene && scene.builtIn);
     }
 
     // `check` throws if the scene stopped while its packs were fetched.

@@ -17,6 +17,7 @@
 // The scenes "load" commands make (see viewer.h). The host writes the assets under /assets first
 // (see embed/superdex-embed.js).
 
+#include "built_in_scenes.h"
 #include "views.h"
 
 #include <mochi_core/mochi_init.h>
@@ -28,6 +29,8 @@
 namespace superdex::web {
 
 namespace {
+
+constexpr char const* kAssetsRoot = "/assets";
 
 std::unique_ptr<ViewerScene> CreateTunerViewFromJson(std::string_view json, std::string& outError) {
   picojson::value root;
@@ -75,6 +78,9 @@ std::unique_ptr<ViewerScene> CreateTunerViewFromJson(std::string_view json, std:
 } // namespace
 
 std::unique_ptr<ViewerScene> CreateViewerScene(std::string_view scene, std::string& outError) {
+  if (IsBuiltInScene(scene)) {
+    return CreateBuiltInScene(scene, kAssetsRoot, outError);
+  }
   if (scene.starts_with("{")) {
     return CreateTunerViewFromJson(scene, outError);
   }

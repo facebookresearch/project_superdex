@@ -1,0 +1,18 @@
+{
+  "_comment": "The workbench with a cylinder 50 mm across and 130 mm tall standing on its top, for the proxy hand scenes of superdex_web.",
+  "prefabs": [
+    {
+      "name": "workbench",
+      "path": "./../workbench.superdex_prefab"
+    },
+    {
+      "name": "cylinder",
+      "path": "./../../cylinder/cylinder.superdex_prefab",
+      "translation": [
+        0.0,
+        0.0,
+        0.9
+      ]
+    }
+  ]
+}

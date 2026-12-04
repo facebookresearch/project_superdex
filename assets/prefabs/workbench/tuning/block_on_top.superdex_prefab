@@ -1,0 +1,18 @@
+{
+  "_comment": "The workbench with a block of the Box and Block Test on its top, for the proxy hand scenes of superdex_web.",
+  "prefabs": [
+    {
+      "name": "workbench",
+      "path": "./../workbench.superdex_prefab"
+    },
+    {
+      "name": "block",
+      "path": "./../../box_and_blocks/block_red.mochi_prefab",
+      "translation": [
+        0.0,
+        0.0,
+        0.901
+      ]
+    }
+  ]
+}

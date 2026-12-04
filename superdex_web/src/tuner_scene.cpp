@@ -255,6 +255,102 @@ MakeDeformable(mochi::Actor& actor, std::string const& renderModelFile, real rod
   return deformable;
 }
 
+// The world positions of @p actor's nodes of @p surface after the last step, or of its rest mesh
+// before the first, and their normals if they are reported.
+void ReadDeformableNodes(
+    mochi::Actor const& actor,
+    DeformableSurface surface,
+    std::vector<real>& outPositions,
+    std::vector<real>& outNormals) {
+  mochi::Error error;
+  mochi::Error normalsError; // without normals, the positions still count
+  mochi::Span<real const> positions;
+  mochi::Span<real const> normals;
+  std::vector<real> centerline;
+  switch (surface) {
+    case DeformableSurface::Visual:
+      positions = actor.GetVisualMeshNodePositionsLocal(error);
+      normals = actor.GetVisualMeshNodeNormalsLocal(normalsError);
+      break;
+    case DeformableSurface::ContactSkin:
+      positions = actor.GetContactSkinMeshNodePositionsLocal(error);
+      normals = actor.GetContactSkinMeshNodeNormalsLocal(normalsError);
+      break;
+    case DeformableSurface::Surface:
+      positions = actor.GetSurfaceMeshNodePositionsLocal(error);
+      normals = actor.GetSurfaceMeshNodeNormalsLocal(normalsError);
+      break;
+    case DeformableSurface::Centerline:
+      centerline = GetRodNodesLocal(actor, error);
+      positions = mochi::MakeConstSpan(centerline);
+      break;
+  }
+  if (!normalsError.IsOK()) {
+    normals = {};
+  }
+  // Before the first step the queries have reported nothing: the rest mesh, without normals.
+  if (!error.IsOK() || positions.empty()) {
+    error = {};
+    switch (surface) {
+      case DeformableSurface::Visual:
+        positions = actor.GetVisualMesh().coordinates;
+        break;
+      case DeformableSurface::ContactSkin:
+        positions = actor.GetContactSkinMesh().coordinates;
+        break;
+      case DeformableSurface::Surface:
+        positions = actor.GetSurfaceMesh().coordinates;
+        break;
+      case DeformableSurface::Centerline:
+        break;
+    }
+    normals = {};
+  }
+  mochi::TransformRT const worldFromLocal = actor.GetRootTransform();
+  size_t const numNodes = error.IsOK() ? positions.size() / 3 : 0;
+  bool const hasNormals = normals.size() == positions.size();
+  outPositions.resize(numNodes * 3);
+  outNormals.resize(hasNormals ? numNodes * 3 : 0);
+  for (size_t node = 0; node < numNodes; ++node) {
+    Real3 const p = worldFromLocal.TransformPoint(
+        Real3{positions[3 * node], positions[3 * node + 1], positions[3 * node + 2]});
+    std::copy(p.begin(), p.end(), outPositions.begin() + 3 * node);
+    if (hasNormals) {
+      Real3 const n = worldFromLocal.TransformDirection(
+          Real3{normals[3 * node], normals[3 * node + 1], normals[3 * node + 2]});
+      std::copy(n.begin(), n.end(), outNormals.begin() + 3 * node);
+    }
+  }
+}
+
+// A hand's skin, with its rest pose and collision surface, and the queries that report the surface.
+TunerSkin MakeSkin(mochi::Actor& actor, HandSkin const& hand) {
+  TunerSkin skin;
+  skin.name = hand.name;
+  skin.actor = hand.actor;
+  skin.renderModelFile = hand.renderModelFile;
+  skin.renderModelScale = hand.renderModelScale;
+  skin.boneLinks = hand.boneLinks;
+  mochi::ErrorLog error;
+  mochi::Span<mochi::TransformRT const> const rest =
+      actor.GetArticulatedShapeInfo(error).rootFromLinksAtRest;
+  for (int const link : skin.boneLinks) {
+    skin.rootFromBoneRest.push_back(
+        link >= 0 && link < static_cast<int>(rest.size()) ? rest[link]
+                                                          : mochi::TransformRT::Identity());
+  }
+  if (!skin.rootFromBoneRest.empty()) {
+    skin.rootFromModel = skin.rootFromBoneRest.front() * hand.boneFromModel;
+  }
+  mochi::MeshDataView const surface = actor.GetSurfaceMesh();
+  if (!surface.IsEmpty()) {
+    skin.triangles.assign(surface.connectivity.begin(), surface.connectivity.end());
+    actor.RegisterQuery(mochi::QueryType::SurfaceNodePositions, error);
+    actor.RegisterQuery(mochi::QueryType::SurfaceNodeNormals, error);
+  }
+  return skin;
+}
+
 } // namespace
 
 TunerScene::TunerScene() = default;
@@ -383,10 +479,33 @@ TunerScene::Load(std::string const& path, TunerSceneOptions const& options, std:
           radius != rodRadii.end() ? radius->second : TunerDeformable{}.radius));
     }
   }
+
+  if (!options.hands.empty()) {
+    result->_hands =
+        ProxyHands::Create(&scene, options.hands, HandMotion(options.handMotion), outError);
+    if (result->_hands == nullptr) {
+      return nullptr;
+    }
+    for (HandLink const& link : result->_hands->GetLinks()) {
+      TunerBody body;
+      body.name = link.name;
+      body.actor = link.actor;
+      body.link = link.link;
+      body.renderModelFile = link.renderModelFile;
+      body.actorFromRenderModel = link.linkFromRenderModel;
+      body.renderModelScale = link.renderModelScale;
+      body.collides = link.collides;
+      result->_bodies.push_back(body);
+    }
+    for (HandSkin const& hand : result->_hands->GetSkins()) {
+      result->_skins.push_back(MakeSkin(*scene.GetActor(hand.actor), hand));
+    }
+  }
   return result;
 }
 
 TunerScene::~TunerScene() {
+  _hands.reset();
   if (_session != nullptr) {
     _scene->CancelCallback(_preStep);
     _scene->CancelCallback(_postStep);
@@ -400,6 +519,9 @@ TunerScene::~TunerScene() {
 }
 
 void TunerScene::Step() {
+  if (_hands != nullptr && _scriptEnabled) {
+    _hands->Update(GetSimulationTime());
+  }
   MoveDragHand();
   _scene->Step(_timeStep);
 }
@@ -417,7 +539,7 @@ double TunerScene::GetSimulationTime() const {
 }
 
 double TunerScene::GetDuration() const {
-  return _duration;
+  return _hands != nullptr ? std::max(_duration, _hands->GetDuration()) : _duration;
 }
 
 std::vector<TunerBody> const& TunerScene::GetBodies() const {
@@ -851,6 +973,17 @@ bool TunerScene::GetDrag(Real3& outAttachment, Real3& outHand) const {
   return true;
 }
 
+bool TunerScene::HasHands() const {
+  return _hands != nullptr;
+}
+
+void TunerScene::GetTrackedHandBones(std::vector<std::pair<Real3, Real3>>& outBones) const {
+  outBones.clear();
+  if (_hands != nullptr) {
+    _hands->GetTrackedBones(outBones);
+  }
+}
+
 mochi::Span<tuner::LoadSpec const> TunerScene::GetLoads() const {
   return mochi::MakeConstSpan(_scriptedLoads);
 }
@@ -958,66 +1091,39 @@ void TunerScene::GetDeformableNodes(
     std::vector<real>& outPositions,
     std::vector<real>& outNormals) const {
   TunerDeformable const& info = _deformables[deformable];
+  ReadDeformableNodes(*_scene->GetActor(info.actor), info.surface, outPositions, outNormals);
+}
+
+std::vector<TunerSkin> const& TunerScene::GetSkins() const {
+  return _skins;
+}
+
+void TunerScene::GetSkinPose(
+    int skin,
+    mochi::TransformRT& outWorldFromRoot,
+    std::vector<mochi::TransformRT>& outRootFromBones) const {
+  TunerSkin const& info = _skins[skin];
   mochi::Actor const& actor = *_scene->GetActor(info.actor);
-  mochi::Error error;
-  mochi::Error normalsError; // without normals, the positions still count
-  mochi::Span<real const> positions;
-  mochi::Span<real const> normals;
-  std::vector<real> centerline;
-  switch (info.surface) {
-    case DeformableSurface::Visual:
-      positions = actor.GetVisualMeshNodePositionsLocal(error);
-      normals = actor.GetVisualMeshNodeNormalsLocal(normalsError);
-      break;
-    case DeformableSurface::ContactSkin:
-      positions = actor.GetContactSkinMeshNodePositionsLocal(error);
-      normals = actor.GetContactSkinMeshNodeNormalsLocal(normalsError);
-      break;
-    case DeformableSurface::Surface:
-      positions = actor.GetSurfaceMeshNodePositionsLocal(error);
-      normals = actor.GetSurfaceMeshNodeNormalsLocal(normalsError);
-      break;
-    case DeformableSurface::Centerline:
-      centerline = GetRodNodesLocal(actor, error);
-      positions = mochi::MakeConstSpan(centerline);
-      break;
+  mochi::ErrorAssert error;
+  std::vector<mochi::TransformRT> links(actor.GetArticulatedShapeInfo(error).linkNames.size());
+  actor.GetArticulatedLinkTransforms(mochi::MakeSpan(links), error);
+  outWorldFromRoot = actor.GetRootTransform();
+  mochi::TransformRT const rootFromWorld = mochi::Invert(outWorldFromRoot);
+  outRootFromBones.resize(info.boneLinks.size());
+  for (size_t b = 0; b < info.boneLinks.size(); ++b) {
+    int const link = info.boneLinks[b];
+    outRootFromBones[b] = link >= 0 && link < static_cast<int>(links.size())
+        ? rootFromWorld * links[link]
+        : info.rootFromBoneRest[b];
   }
-  if (!normalsError.IsOK()) {
-    normals = {};
-  }
-  // Before the first step the queries have reported nothing: the rest mesh, without normals.
-  if (!error.IsOK() || positions.empty()) {
-    error = {};
-    switch (info.surface) {
-      case DeformableSurface::Visual:
-        positions = actor.GetVisualMesh().coordinates;
-        break;
-      case DeformableSurface::ContactSkin:
-        positions = actor.GetContactSkinMesh().coordinates;
-        break;
-      case DeformableSurface::Surface:
-        positions = actor.GetSurfaceMesh().coordinates;
-        break;
-      case DeformableSurface::Centerline:
-        break;
-    }
-    normals = {};
-  }
-  mochi::TransformRT const worldFromLocal = actor.GetRootTransform();
-  size_t const numNodes = error.IsOK() ? positions.size() / 3 : 0;
-  bool const hasNormals = normals.size() == positions.size();
-  outPositions.resize(numNodes * 3);
-  outNormals.resize(hasNormals ? numNodes * 3 : 0);
-  for (size_t node = 0; node < numNodes; ++node) {
-    Real3 const p = worldFromLocal.TransformPoint(
-        Real3{positions[3 * node], positions[3 * node + 1], positions[3 * node + 2]});
-    std::copy(p.begin(), p.end(), outPositions.begin() + 3 * node);
-    if (hasNormals) {
-      Real3 const n = worldFromLocal.TransformDirection(
-          Real3{normals[3 * node], normals[3 * node + 1], normals[3 * node + 2]});
-      std::copy(n.begin(), n.end(), outNormals.begin() + 3 * node);
-    }
-  }
+}
+
+void TunerScene::GetSkinCollisionNodes(
+    int skin,
+    std::vector<real>& outPositions,
+    std::vector<real>& outNormals) const {
+  ReadDeformableNodes(
+      *_scene->GetActor(_skins[skin].actor), DeformableSurface::Surface, outPositions, outNormals);
 }
 
 } // namespace superdex::web

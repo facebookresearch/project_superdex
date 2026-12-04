@@ -8,6 +8,7 @@ precomputed or streamed. A page embeds a scene with one element, `<superdex-scen
 | Scene | What it shows | Interaction |
 |---|---|---|
 | a `.superdex_tuner` file or prefab | the prefab, set up as SuperDex Studio and `superdex_asset_tuner` set it up, with the tuner file's loads | drag a body, a moving link, or a soft or rod actor to pull it; the page can drive the loads |
+| `hands_press`, `hands_cylinder`, `hands_pinch`, `hands_robots_press`, `hands_robots` | proxy hands at the workbench (`examples/proxy_hands/`): the OpenXR hand bot, and robot hands retargeted from it with their `.superdex_ik` files (the Wuji hand also with its skin, drawn as Studio draws a bot's skin), follow a scripted tracked hand with a pose controller, so they stop at what they touch and pick things up | as for a prefab; the script switch holds the hands where they are |
 
 Any `.superdex_tuner` file or prefab under `assets` plays: rigid bodies and articulated links are
 drawn with their render models. Soft and rod actors are drawn deformed as simulated, from Mochi's
@@ -21,24 +22,28 @@ as `assets/tasks/box_and_blocks/pick_place_red.superdex_tuner`, plays its robots
 controllers, which its Controller Input loads drive along waypoints or keys, as
 `superdex_asset_tuner` runs them; bot skins are not drawn yet.
 `examples/site/` is a test site for the embeds: a gallery, two scenes stepped in lockstep, a page
-that plays the MIDI keyboard's loads from buttons and an index page, with its scenes' settings
+that plays the MIDI keyboard's loads from buttons, the proxy hand scenes and an index page, with
+its scenes' settings
 (`scenes.json`) and posters.
 
 ## Layout
 
-- `src/`: the runtime, with no specific content.
+- `src/`: the runtime, with no specific content; its entry point, `viewer_main.cpp`, builds in the
+  examples' scenes.
   - `tuner_scene.*`: tuner files and prefabs as scenes, without rendering; `scene_bench.cpp` steps
     one and reports its speed and how closely its pose loads track their targets, natively or in
-    WebAssembly under node.
+    WebAssembly under node. `proxy_hands.*` adds hands that follow tracked hand motion
+    (`hand_motion.*`) to a tuner scene.
   - `viewer.*`: the runtime. It creates the WebGL2 context on its module's canvas, steps a
     `ViewerScene` in animation frames, orbits the camera, forwards pointer drags to the scene, and
     takes JSON commands from its host (see `viewer.h`). It runs in a worker on an `OffscreenCanvas`,
     or on a page's thread.
   - `tuner_view.cpp`: a tuner file's or prefab's rendering, interaction and commands;
-    `viewer_main.cpp` makes the scene a `load` command names: a file, or a JSON object with a file
-    and options (physics rate, looping, camera).
-- `examples/`: what is built on it. `site/` is the test site, with `check_site.mjs`, which checks
-  its pages through the public API, and `capture_posters.mjs`.
+    `viewer_main.cpp` makes the scene a `load` command names: a built-in scene, a file, or a JSON
+    object with a file and options (physics rate, looping, camera).
+- `examples/`: what is built on it. `proxy_hands/` defines the proxy hand scenes, which
+  `built_in_scenes.*` builds into the runtime as the `hands_*` scenes. `site/` is the test site,
+  with `check_site.mjs`, which checks its pages through the public API, and `capture_posters.mjs`.
 - `embed/`: `superdex-embed.js` (the `<superdex-scene>` element and the JavaScript API) and
   `pack_embeds.py`, which bundles the runtime with the scenes' assets for hosting, or into one
   self-contained page.
