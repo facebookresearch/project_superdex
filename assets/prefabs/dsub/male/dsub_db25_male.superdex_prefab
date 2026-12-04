@@ -1,0 +1,99 @@
+{
+  "_comment": "Exported using SuperDex CAD Exporter V1.1.0",
+  "actors": {
+    "articulated": [
+      {
+        "joints": [
+          {
+            "name": "world_joint",
+            "type": "Free"
+          },
+          {
+            "name": "joint_connector",
+            "type": "Hard"
+          },
+          {
+            "name": "joint_shroud",
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "centerOfMass": [
+              -2.559017641782331e-18,
+              5.4952947833620811e-19,
+              0.02256227470934391
+            ],
+            "contact": {
+              "penaltyCoefficient": 10000000000,
+              "penaltySmoothingHalfDistance": 9.9999997473787516e-05,
+              "penaltyThresholdDefault": 9.9999997473787516e-05
+            },
+            "mass": 0.030105050653219223,
+            "momentOfInertia": [
+              1.0332113561162259e-05,
+              -9.6145144525949106e-14,
+              2.2768706767309156e-22,
+              4.6772956920904107e-06,
+              -8.7557441443262692e-22,
+              6.9577890826622024e-06
+            ],
+            "name": "body",
+            "renderModel": "./render/body_render.glb",
+            "shape": "./collision/body_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              -1.1850163900817279e-05,
+              5.0930726270390367e-18,
+              0.0037222544196993113
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.40000000596046448,
+              "penaltyCoefficient": 10000000000,
+              "penaltySmoothingHalfDistance": 9.9999997473787516e-06,
+              "penaltyThresholdDefault": 9.9999997473787516e-06
+            },
+            "mass": 0.00044885592069476843,
+            "momentOfInertia": [
+              4.2433509150896498e-08,
+              -5.5254507817366471e-24,
+              1.8783470601396041e-13,
+              9.9551344945325582e-10,
+              -6.9171497243966934e-24,
+              4.2540950317970783e-08
+            ],
+            "name": "connector",
+            "parentLink": 0,
+            "shape": "./collision/connector_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              -6.48508794256486e-05,
+              3.8311684016116229e-17,
+              0.0027729948051273823
+            ],
+            "contact": {
+              "penaltyCoefficient": 10000000000,
+              "penaltySmoothingHalfDistance": 9.9999997473787516e-06,
+              "penaltyThresholdDefault": 9.9999997473787516e-06
+            },
+            "mass": 0.00023884844267740846,
+            "momentOfInertia": [
+              3.8077050845686244e-08,
+              9.150579819006569e-24,
+              1.8569904796273025e-14,
+              4.2995873528184347e-09,
+              5.5768313435320451e-23,
+              4.1242085302428677e-08
+            ],
+            "name": "shroud",
+            "parentLink": 0,
+            "shape": "./collision/shroud_collision.mochi.h5"
+          }
+        ],
+        "name": "dsub_male"
+      }
+    ]
+  }
+}

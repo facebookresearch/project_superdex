@@ -1,0 +1,71 @@
+{
+  "_comment": "Exported using SuperDex CAD Exporter V1.1.0",
+  "actors": {
+    "articulated": [
+      {
+        "joints": [
+          {
+            "name": "world_joint",
+            "type": "Hard"
+          },
+          {
+            "name": "joint_link_1",
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "centerOfMass": [
+              -7.9365425854321748e-19,
+              -6.86911822070866e-19,
+              -0.01712227426469326
+            ],
+            "contact": {
+              "penaltyCoefficient": 10000000000,
+              "penaltySmoothingHalfDistance": 9.9999997473787516e-06,
+              "penaltyThresholdDefault": 9.9999997473787516e-06
+            },
+            "mass": 0.030105050653219223,
+            "momentOfInertia": [
+              1.0332113561162259e-05,
+              9.6145144525949106e-14,
+              4.425040653150068e-22,
+              4.6772956920904107e-06,
+              -3.7714733059245496e-22,
+              6.9577890826622024e-06
+            ],
+            "name": "body",
+            "renderModel": "./render/body_render.glb",
+            "shape": "./collision/body_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              -4.1720984881976619e-05,
+              1.4461424941335947e-17,
+              0.0022830618545413017
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.40000000596046448,
+              "penaltyCoefficient": 10000000000,
+              "penaltySmoothingHalfDistance": 4.9999998736893758e-06,
+              "penaltyThresholdDefault": 2.4999999368446879e-05
+            },
+            "mass": 0.0011225325288251042,
+            "momentOfInertia": [
+              1.4185776819886087e-07,
+              4.9961284275491501e-23,
+              1.2356290469972553e-11,
+              1.0083816448513971e-08,
+              -9.5163817205056992e-24,
+              1.4651210733518383e-07
+            ],
+            "name": "connector",
+            "parentLink": 0,
+            "shape": "./collision/connector_collision.mochi.h5"
+          }
+        ],
+        "name": "dsub_female"
+      }
+    ]
+  }
+}

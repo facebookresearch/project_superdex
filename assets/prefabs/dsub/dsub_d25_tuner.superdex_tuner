@@ -1,0 +1,176 @@
+{
+  "assetsRoot": "",
+  "loads": [
+    {
+      "direction": [
+        0,
+        0,
+        -1
+      ],
+      "drive": {
+        "dampingRatio": 1,
+        "maxAcceleration": 30,
+        "maxAngularAcceleration": 30,
+        "responseHz": 6,
+        "rotDampingRatio": 1,
+        "rotResponseHz": 4,
+        "rotation": true
+      },
+      "enabled": true,
+      "frame": "World",
+      "name": "push",
+      "pointLocal": [
+        0,
+        0,
+        0.02256227470934391
+      ],
+      "pointWorld": [
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "animateDirection": false,
+        "animatePoint": false,
+        "end": 2.5,
+        "fallTime": 0,
+        "freqHz": 1,
+        "keys": [],
+        "kind": "Envelope",
+        "magnitude": 25,
+        "offset": 0,
+        "phase": 0,
+        "riseTime": 2.5,
+        "start": 0
+      },
+      "target": "male/dsub_male/body",
+      "type": "Force",
+      "waypoints": []
+    },
+    {
+      "direction": [
+        0,
+        0,
+        1
+      ],
+      "drive": {
+        "dampingRatio": 1,
+        "maxAcceleration": 30,
+        "maxAngularAcceleration": 30,
+        "responseHz": 6,
+        "rotDampingRatio": 1,
+        "rotResponseHz": 4,
+        "rotation": true
+      },
+      "enabled": true,
+      "frame": "World",
+      "name": "pull",
+      "pointLocal": [
+        0,
+        0,
+        0.02256227470934391
+      ],
+      "pointWorld": [
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "animateDirection": false,
+        "animatePoint": false,
+        "end": 5.5,
+        "fallTime": 0,
+        "freqHz": 1,
+        "keys": [],
+        "kind": "Envelope",
+        "magnitude": 25,
+        "offset": 0,
+        "phase": 0,
+        "riseTime": 2.5,
+        "start": 3
+      },
+      "target": "male/dsub_male/body",
+      "type": "Force",
+      "waypoints": []
+    }
+  ],
+  "plots": [
+    {
+      "channels": [
+        "male/dsub_male/body.pos.z"
+      ],
+      "height": 200
+    },
+    {
+      "channels": [
+        "load.push.mag",
+        "load.pull.mag"
+      ],
+      "height": 200
+    },
+    {
+      "channels": [
+        "male/dsub_male/connector.contactForce.z",
+        "male/dsub_male/shroud.contactForce.z"
+      ],
+      "height": 200
+    }
+  ],
+  "prefab": "./dsub_d25.superdex_prefab",
+  "prefabOverrides": [
+    {
+      "path": "prefabs[name=male].translation",
+      "value": "[0, 0, 0.006]"
+    }
+  ],
+  "probes": [
+    {
+      "ignoreGround": false,
+      "kind": "BodyPose",
+      "target": "male/dsub_male/body"
+    },
+    {
+      "ignoreGround": false,
+      "kind": "ContactForce",
+      "target": "male/dsub_male/connector"
+    },
+    {
+      "ignoreGround": false,
+      "kind": "ContactForce",
+      "target": "male/dsub_male/shroud"
+    }
+  ],
+  "run": {
+    "dt": 0.0050000000000000001,
+    "duration": 5.5,
+    "groundPlane": true,
+    "record": {
+      "contactForces": false,
+      "enabled": true
+    },
+    "singleThreaded": true
+  },
+  "stopConditions": [
+    {
+      "boxMax": [
+        1,
+        1,
+        1
+      ],
+      "boxMin": [
+        -1,
+        -1,
+        -1
+      ],
+      "channel": "male/dsub_male/body.pos.z",
+      "comparison": "Above",
+      "enabled": true,
+      "holdTime": 0,
+      "kind": "ChannelThreshold",
+      "name": "pulled_out",
+      "start": 3,
+      "target": "",
+      "threshold": 0.0099999997764825821
+    }
+  ]
+}

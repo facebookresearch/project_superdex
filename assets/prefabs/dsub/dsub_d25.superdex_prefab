@@ -1,0 +1,12 @@
+{
+  "prefabs": [
+    {
+      "name": "male",
+      "path": "./male/dsub_db25_male.superdex_prefab"
+    },
+    {
+      "name": "female",
+      "path": "./female/dsub_db25_female.superdex_prefab"
+    }
+  ]
+}
