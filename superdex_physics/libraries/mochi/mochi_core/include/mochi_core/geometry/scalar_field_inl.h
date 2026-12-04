@@ -19,6 +19,7 @@
 #include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/mochi_config.h>
 #include <mochi_core/utils/basic_utils.h>
+#include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/debug.h>
 #include <mochi_core/utils/lagrange_polynomials.h>
 #include <mochi_core/utils/math_utils.h>
@@ -250,6 +251,24 @@ MOCHI_FORCE_INLINE void DenseGrid3D<T>::TrilinearSampleBatch(
   TVec const v0 = v00 + param[1] * (v01 - v00);
   TVec const v1 = v10 + param[1] * (v11 - v10);
 
+  // UpperBound and LowerBound extrapolation use each point's offset from its closest point in the
+  // grid bounds, which is zero inside them. UpperBound adds the offset's norm to the values, and
+  // the offset's direction gives the gradient along the axes where the point is outside the bounds.
+  [[maybe_unused]] TVec3 exteriorOffset MOCHI_NO_INIT;
+  [[maybe_unused]] TVec exteriorDistSqr MOCHI_NO_INIT;
+  [[maybe_unused]] TVec exteriorDist MOCHI_NO_INIT;
+  if constexpr (
+      kExtrapolationType == GridExtrapolation::UpperBound ||
+      kExtrapolationType == GridExtrapolation::LowerBound) {
+    auto const minBounds = BroadcastEach<TVec>(_bounds.GetMin());
+    auto const maxBounds = BroadcastEach<TVec>(_bounds.GetMax());
+    exteriorOffset = points - Clamp(points, minBounds, maxBounds);
+    exteriorDistSqr = NormSqr(exteriorOffset);
+  }
+  if constexpr (kExtrapolationType == GridExtrapolation::UpperBound) {
+    exteriorDist = Sqrt(exteriorDistSqr);
+  }
+
   if constexpr (kComputeValues) {
     // Finally interpolate along X.
     TVec values = v0 + param[0] * (v1 - v0);
@@ -259,26 +278,19 @@ MOCHI_FORCE_INLINE void DenseGrid3D<T>::TrilinearSampleBatch(
         kExtrapolationType == GridExtrapolation::UpperBound ||
         kExtrapolationType == GridExtrapolation::LowerBound) {
       // Add additional term comprising of the distance of the point to the boundary of the grid
-      auto const minBounds = BroadcastEach<TVec>(_bounds.GetMin());
-      auto const maxBounds = BroadcastEach<TVec>(_bounds.GetMax());
-      TVec3 const pointsClamped = Clamp(points, minBounds, maxBounds);
-      TVec const extrapolatedDistSqr = NormSqr(points - pointsClamped);
       MOCHI_ASSERT_VERBOSE(
-          AllTrue((values >= TVec{}) || VEqual(extrapolatedDistSqr, TVec{})),
+          AllTrue((values >= TVec{}) || VEqual(exteriorDistSqr, TVec{})),
           "Clamped extrapolated point has negative signed distance.");
 
       if constexpr (kExtrapolationType == GridExtrapolation::UpperBound) {
-        // Note: Sqrt is expensive and could be avoided by using the L1 distance for the
-        // extrapolation term. This would provide a looser upper bound but that may be acceptable
-        // for collision purposes.
-        values += Sqrt(extrapolatedDistSqr);
+        values += exteriorDist;
       } else {
         /**
         NOTE: A tighter lower bound is given by:
 
-        TVec const extrDist0 = Abs(points[0] - pointsClamped[0]);
-        TVec const extrDist1 = Abs(points[1] - pointsClamped[1]);
-        TVec const extrDist2 = Abs(points[2] - pointsClamped[2]);
+        TVec const extrDist0 = Abs(exteriorOffset[0]);
+        TVec const extrDist1 = Abs(exteriorOffset[1]);
+        TVec const extrDist2 = Abs(exteriorOffset[2]);
         values = Select(
             values < TVec{},
             values,
@@ -290,7 +302,7 @@ MOCHI_FORCE_INLINE void DenseGrid3D<T>::TrilinearSampleBatch(
         practice.
         */
 
-        values = Select(values < TVec{}, values, Sqrt(Sqr(values) + extrapolatedDistSqr));
+        values = Select(values < TVec{}, values, Sqrt(Sqr(values) + exteriorDistSqr));
       }
     } else {
       static_assert(
@@ -346,23 +358,14 @@ MOCHI_FORCE_INLINE void DenseGrid3D<T>::TrilinearSampleBatch(
             Select(interiorIndicator[2], grad[2], SimdZero<TVec>())};
 
       } else if constexpr (kExtrapolationType == GridExtrapolation::UpperBound) {
-        auto const halfExtents = bounds.GetHalfExtents();
-        auto const center = bounds.GetCenter();
-
-        // Direction from the closest point on the boundary of the grid.
-        TVec3 exteriorGrad = {
-            points[0] - center[0] +
-                Clamp(center[0] - points[0], TVec{-halfExtents[0]}, TVec{halfExtents[0]}),
-            points[1] - center[1] +
-                Clamp(center[1] - points[1], TVec{-halfExtents[1]}, TVec{halfExtents[1]}),
-            points[2] - center[2] +
-                Clamp(center[2] - points[2], TVec{-halfExtents[2]}, TVec{halfExtents[2]})};
-        TVec const exteriorGradNorm = Norm(exteriorGrad) + std::numeric_limits<T>::min();
-
+        // Direction from the closest point in the grid bounds. Flooring the distance at
+        // kSqrtMinNormal keeps the direction's components within [-1, 1] when the squared norm of a
+        // tiny offset underflows.
+        TVec const exteriorDistInv = one / Max(exteriorDist, TVec{kSqrtMinNormal<T>});
         grad = {
-            Select(interiorIndicator[0], grad[0], exteriorGrad[0] / exteriorGradNorm),
-            Select(interiorIndicator[1], grad[1], exteriorGrad[1] / exteriorGradNorm),
-            Select(interiorIndicator[2], grad[2], exteriorGrad[2] / exteriorGradNorm)};
+            Select(interiorIndicator[0], grad[0], exteriorOffset[0] * exteriorDistInv),
+            Select(interiorIndicator[1], grad[1], exteriorOffset[1] * exteriorDistInv),
+            Select(interiorIndicator[2], grad[2], exteriorOffset[2] * exteriorDistInv)};
       }
     } else {
       static_assert(

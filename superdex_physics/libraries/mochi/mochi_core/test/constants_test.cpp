@@ -27,3 +27,5 @@ static_assert(NearEqual(2_r, Sqr(kSqrt2), 2_r * std::numeric_limits<real>::epsil
 static_assert(NearEqual(3_r, Sqr(2_r * kSqrt3Over2), 2_r * std::numeric_limits<real>::epsilon()));
 static_assert(kLn2<float> == std::numbers::ln2_v<float>);
 static_assert(kLn2<double> == std::numbers::ln2_v<double>);
+static_assert(Sqr(kSqrtMinNormal<float>) == std::numeric_limits<float>::min());
+static_assert(Sqr(kSqrtMinNormal<double>) == std::numeric_limits<double>::min());

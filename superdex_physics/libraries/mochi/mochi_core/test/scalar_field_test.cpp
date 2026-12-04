@@ -28,6 +28,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cmath>
 #include <functional>
 #include <limits>
 
@@ -376,4 +377,26 @@ TEST(DenseGrid3D, PlaneSdf) {
   for (auto plane : kTestPlanes) {
     TestPlaneSdf(plane);
   }
+}
+
+// Verifies that UpperBound gradients take the direction of the offset from the grid bounds on the
+// axes where the point is outside them. The direction stays exact one ulp outside a face far from
+// the bounds' center, where the offset is below epsilon, and within [-1, 1] for a nonzero offset
+// whose squared norm underflows.
+TEST(DenseGrid3D, UpperBoundExteriorGradient) {
+  Aabb const bounds{Real3{-8_r, 0_r, -1_r}, Real3{0.0625_r, 2_r, 1_r}};
+  DenseGrid3D<real> const grid{Int3{2, 2, 2}, bounds, bounds};
+
+  Real3 const cornerOutside{3.0625_r, 6_r, 0_r};
+  EXPECT_NEAR_EQ(
+      (Real3{0.6_r, 0.8_r, 0_r}),
+      SampleGradient<GridExtrapolation::UpperBound>(grid, cornerOutside));
+
+  Real3 const justOutside{std::nextafter(0.0625_r, kInf), 1_r, 0_r};
+  EXPECT_EQ(1_r, SampleGradient<GridExtrapolation::UpperBound>(grid, justOutside)[0]);
+
+  real const tinyOffset =
+      Sqrt(std::numeric_limits<real>::min()) * std::numeric_limits<real>::epsilon();
+  Real3 const tinyOutside{0_r, -tinyOffset, 0_r};
+  EXPECT_LE(Abs(SampleGradient<GridExtrapolation::UpperBound>(grid, tinyOutside)[1]), 1_r);
 }

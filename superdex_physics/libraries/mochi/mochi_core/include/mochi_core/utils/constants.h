@@ -27,6 +27,21 @@ template <typename T>
 constexpr T kMinusOne = T{0} - 1;
 template <typename T>
 inline constexpr T kLn2 = T(0.693147180559945309417232121458176568L);
+
+// Square root of the smallest positive normal number, below which squares underflow.
+template <typename T>
+inline constexpr T kSqrtMinNormal = [] {
+  using Limits = std::numeric_limits<T>;
+  // The smallest normal number is 2^(min_exponent - 1), whose square root is exact when that
+  // exponent is even, as in IEEE 754 binary formats.
+  static_assert(Limits::radix == 2 && Limits::min_exponent % 2 != 0, "Inexact square root");
+  T result = T{1};
+  for (int i = 0; i < (1 - Limits::min_exponent) / 2; ++i) {
+    result /= T{2};
+  }
+  return result;
+}();
+
 inline constexpr real kPI = 3.14159265358979323846_r;
 inline constexpr real kRadiansPerDegree = kPI / 180_r;
 inline constexpr real kDegreesPerRadian = 180_r / kPI;
