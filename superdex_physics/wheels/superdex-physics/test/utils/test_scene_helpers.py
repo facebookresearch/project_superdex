@@ -238,7 +238,7 @@ class AssetSnapshotTest(unittest.TestCase):
         # which copy they are.
         for tag, suffix in (("tip", ""), ("pinned", "-2")):
             self._write(
-                f"scenes/s{suffix}.mochi_bot_scene",
+                f"scenes/s{suffix}.superdex_scene",
                 {
                     "scene": {
                         "spawnablePrefabs": [
@@ -248,7 +248,7 @@ class AssetSnapshotTest(unittest.TestCase):
                 },
             )
             self._write(
-                f"tasks/t{suffix}.mochi_bot_task",
+                f"tasks/t{suffix}.superdex_task",
                 {"resetState": [{"name": f"spawn_{tag}", "prefabName": "box"}]},
             )
             self._write(f"scenes/box{suffix}.mochi_prefab", {})
@@ -256,13 +256,13 @@ class AssetSnapshotTest(unittest.TestCase):
             "s.superdex_scene_snapshot",
             {
                 "formatVersion": 1,
-                "scene": "//scenes/s.mochi_bot_scene",
+                "scene": "//scenes/s.superdex_scene",
                 "createdAt": 1792520967,
                 "sourceRevision": "abc123",
                 "files": {
-                    "//scenes/s.mochi_bot_scene": "//scenes/s-2.mochi_bot_scene",
+                    "//scenes/s.superdex_scene": "//scenes/s-2.superdex_scene",
                     "//scenes/box.mochi_prefab": "//scenes/box-2.mochi_prefab",
-                    "//tasks/t.mochi_bot_task": "//tasks/t-2.mochi_bot_task",
+                    "//tasks/t.superdex_task": "//tasks/t-2.superdex_task",
                 },
             },
         )
@@ -279,12 +279,12 @@ class AssetSnapshotTest(unittest.TestCase):
 
     def _loaded_tags(self, scene_path: str) -> tuple[str, str]:
         scene = load_bot_scene_prefab(scene_path)
-        task = load_bot_task_prefab(str(self._root / "tasks/t.mochi_bot_task"))
+        task = load_bot_task_prefab(str(self._root / "tasks/t.superdex_task"))
         return str(scene.scene.spawnable_prefabs[0].name), str(task.reset_state[0].name)
 
     def test_without_a_snapshot_tips_load(self) -> None:
         self.assertEqual(
-            self._loaded_tags(str(self._root / "scenes/s.mochi_bot_scene")),
+            self._loaded_tags(str(self._root / "scenes/s.superdex_scene")),
             ("box_tip", "spawn_tip"),
         )
 
@@ -292,7 +292,7 @@ class AssetSnapshotTest(unittest.TestCase):
         scene_path = apply_asset_snapshot(self._snapshot, str(self._root))
         self.assertEqual(
             pathlib.Path(scene_path).resolve(),
-            (self._root / "scenes/s.mochi_bot_scene").resolve(),
+            (self._root / "scenes/s.superdex_scene").resolve(),
         )
         self.assertEqual(self._loaded_tags(scene_path), ("box_pinned", "spawn_pinned"))
 
