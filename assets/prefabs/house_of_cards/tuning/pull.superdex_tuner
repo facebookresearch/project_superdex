@@ -1,0 +1,129 @@
+{
+  "comment": "Pull the middle flat card on the first level (10 of hearts) straight out of the house, like a Physics Drag in Studio: from t = 1 s its center follows a straight path 15 cm along +X over 1 s. The cards it held up fall.",
+  "assetsRoot": "",
+  "prefab": "./../house_of_cards.superdex_prefab",
+  "prefabOverrides": [],
+  "loads": [
+    {
+      "name": "pull_out",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "10_of_hearts/card",
+      "pointLocal": [
+        0,
+        0,
+        0
+      ],
+      "waypoints": [
+        {
+          "time": 0,
+          "position": [
+            0.0004,
+            -0.0001,
+            0.0539
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "drive": "Off"
+        },
+        {
+          "time": 1,
+          "position": [
+            0.0004,
+            -0.0001,
+            0.0539
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "drive": "PositionOnly",
+          "interpolation": "Linear"
+        },
+        {
+          "time": 2,
+          "position": [
+            0.1504,
+            -0.0001,
+            0.0539
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "drive": "PositionOnly"
+        }
+      ],
+      "drive": {
+        "responseHz": 20,
+        "dampingRatio": 1,
+        "maxAcceleration": 1000,
+        "rotation": false
+      }
+    }
+  ],
+  "probes": [
+    {
+      "kind": "SolverStats",
+      "target": ""
+    },
+    {
+      "kind": "Performance",
+      "target": ""
+    },
+    {
+      "kind": "BodyPose",
+      "target": "black_joker/card"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "red_joker/card"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "7_of_spades/card"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "10_of_hearts/card"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "ace_of_spades/card"
+    }
+  ],
+  "stopConditions": [],
+  "run": {
+    "singleThreaded": true,
+    "dt": 0.008,
+    "duration": 4.0,
+    "groundPlane": true,
+    "groundHeight": 0.0,
+    "groundContact": {
+      "coulombFrictionCoefficient": 0.7,
+      "penaltyThresholdDefault": 0.0001,
+      "penaltySmoothingHalfDistance": 5e-05
+    },
+    "record": {
+      "enabled": true,
+      "contactForces": false
+    }
+  },
+  "plots": [
+    {
+      "channels": [
+        "black_joker/card.pos.z",
+        "red_joker/card.pos.z",
+        "7_of_spades/card.pos.z",
+        "10_of_hearts/card.pos.z",
+        "ace_of_spades/card.pos.z"
+      ],
+      "height": 160
+    }
+  ]
+}

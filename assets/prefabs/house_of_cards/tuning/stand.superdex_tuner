@@ -1,0 +1,66 @@
+{
+  "comment": "Let the house of cards stand for 5 s with no loads. It starts relaxed into contact, so no card should move more than about 0.1 mm.",
+  "assetsRoot": "",
+  "prefab": "./../house_of_cards.superdex_prefab",
+  "prefabOverrides": [],
+  "loads": [],
+  "probes": [
+    {
+      "kind": "SolverStats",
+      "target": ""
+    },
+    {
+      "kind": "Performance",
+      "target": ""
+    },
+    {
+      "kind": "BodyPose",
+      "target": "black_joker/card"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "red_joker/card"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "7_of_spades/card"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "10_of_hearts/card"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "ace_of_spades/card"
+    }
+  ],
+  "stopConditions": [],
+  "run": {
+    "singleThreaded": true,
+    "dt": 0.008,
+    "duration": 5.0,
+    "groundPlane": true,
+    "groundHeight": 0.0,
+    "groundContact": {
+      "coulombFrictionCoefficient": 0.7,
+      "penaltyThresholdDefault": 0.0001,
+      "penaltySmoothingHalfDistance": 5e-05
+    },
+    "record": {
+      "enabled": true,
+      "contactForces": false
+    }
+  },
+  "plots": [
+    {
+      "channels": [
+        "black_joker/card.pos.z",
+        "red_joker/card.pos.z",
+        "7_of_spades/card.pos.z",
+        "10_of_hearts/card.pos.z",
+        "ace_of_spades/card.pos.z"
+      ],
+      "height": 160
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+House of Cards Prefab
+
+The house's layout (the cards' poses), the card size and the card mass are derived from
+MuJoCo's model/cards (MuJoCo 3.13.0, https://github.com/google-deepmind/mujoco),
+Copyright DeepMind Technologies Limited, licensed under the Apache License, Version 2.0
+(see LICENSE-Apache-2.0).
+
+Changes: the poses were relaxed into contact with SuperDex Physics, and rounded to seven
+significant digits.

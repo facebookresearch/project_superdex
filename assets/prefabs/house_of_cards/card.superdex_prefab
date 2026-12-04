@@ -1,0 +1,18 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "colliderType": "Box",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltySmoothingHalfDistance": 5e-05,
+          "penaltyThresholdDefault": 0.0001
+        },
+        "mass": 0.002,
+        "name": "card",
+        "renderModel": "./render/card.glb",
+        "shape": "./collision/card.mochi.h5"
+      }
+    ]
+  }
+}

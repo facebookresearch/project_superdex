@@ -1,0 +1,402 @@
+{
+  "scene": {
+    "description": "MuJoCo's 26-card house of cards, relaxed into contact: it stands still.",
+    "gravity": [
+      0,
+      0,
+      -9.81
+    ]
+  },
+  "prefabs": [
+    {
+      "name": "ace_of_spades",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        0.472113,
+        0.0001222354,
+        0.0002462623,
+        0.881538
+      ],
+      "translation": [
+        0.0003203326,
+        -0.1224517,
+        0.02682692
+      ]
+    },
+    {
+      "name": "ace_of_hearts",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        -0.4723388,
+        -0.0001376474,
+        0.0002407652,
+        0.8814172
+      ],
+      "translation": [
+        1.088276e-05,
+        -0.08828107,
+        0.02682755
+      ]
+    },
+    {
+      "name": "ace_of_clubs",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        0.4594294,
+        0.0001228864,
+        0.0002539129,
+        0.8882143
+      ],
+      "translation": [
+        0.0004325871,
+        -0.05340327,
+        0.02630983
+      ]
+    },
+    {
+      "name": "ace_of_diamonds",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        -0.4595377,
+        -0.0001356258,
+        0.0002491345,
+        0.8881583
+      ],
+      "translation": [
+        -5.511691e-05,
+        -0.01781166,
+        0.02631067
+      ]
+    },
+    {
+      "name": "king_of_spades",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        0.4592294,
+        0.0001227505,
+        0.000255781,
+        0.8883178
+      ],
+      "translation": [
+        0.0002151714,
+        0.01779039,
+        0.02629803
+      ]
+    },
+    {
+      "name": "king_of_hearts",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        -0.4591123,
+        -0.0001335067,
+        0.0002493805,
+        0.8883782
+      ],
+      "translation": [
+        -0.0002047173,
+        0.05341664,
+        0.02629687
+      ]
+    },
+    {
+      "name": "king_of_clubs",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        0.4730343,
+        0.000125435,
+        0.0002510755,
+        0.881044
+      ],
+      "translation": [
+        0.0003164082,
+        0.08827311,
+        0.02685532
+      ]
+    },
+    {
+      "name": "king_of_diamonds",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        -0.4727908,
+        -0.0001372006,
+        0.000244349,
+        0.8811747
+      ],
+      "translation": [
+        -7.012914e-05,
+        0.1223667,
+        0.02685432
+      ]
+    },
+    {
+      "name": "10_of_spades",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        -0.005296145,
+        0.005234378,
+        0.7073818,
+        0.7067925
+      ],
+      "translation": [
+        0.0001638687,
+        -0.07100981,
+        0.0534961
+      ]
+    },
+    {
+      "name": "10_of_hearts",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        -9.621518e-05,
+        3.607255e-05,
+        0.7064204,
+        0.7077926
+      ],
+      "translation": [
+        0.0004275822,
+        -0.0001282176,
+        0.05388154
+      ]
+    },
+    {
+      "name": "10_of_diamonds",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        0.005656275,
+        -0.005706865,
+        0.7079353,
+        0.7062316
+      ],
+      "translation": [
+        -6.560535e-05,
+        0.07087986,
+        0.05350991
+      ]
+    },
+    {
+      "name": "queen_of_spades",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        0.5161619,
+        0.000168012,
+        0.000340187,
+        0.856491
+      ],
+      "translation": [
+        0.0001332565,
+        -0.08364108,
+        0.08272429
+      ]
+    },
+    {
+      "name": "queen_of_hearts",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        -0.5163994,
+        -0.0002201501,
+        0.0003085361,
+        0.8563478
+      ],
+      "translation": [
+        0.0002653311,
+        -0.05470158,
+        0.08271316
+      ]
+    },
+    {
+      "name": "queen_of_clubs",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        0.5300499,
+        -0.000596702,
+        -0.0008737842,
+        0.8479658
+      ],
+      "translation": [
+        -0.0002004469,
+        -0.01371933,
+        0.08317389
+      ]
+    },
+    {
+      "name": "queen_of_diamonds",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        -0.5301583,
+        0.0005295259,
+        -0.0009187347,
+        0.8478979
+      ],
+      "translation": [
+        2.464593e-05,
+        0.01347363,
+        0.08316743
+      ]
+    },
+    {
+      "name": "jack_of_spades",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        0.5160604,
+        0.0005501027,
+        0.0009615199,
+        0.8565515
+      ],
+      "translation": [
+        -7.589289e-05,
+        0.05440295,
+        0.08268521
+      ]
+    },
+    {
+      "name": "jack_of_hearts",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        -0.5150439,
+        -0.0005969374,
+        0.0009399257,
+        0.8571631
+      ],
+      "translation": [
+        0.0003195823,
+        0.0834363,
+        0.0827326
+      ]
+    },
+    {
+      "name": "9_of_spades",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        0.004510575,
+        -0.00462165,
+        0.7072875,
+        0.7068965
+      ],
+      "translation": [
+        -0.0003149662,
+        -0.03558837,
+        0.1119849
+      ]
+    },
+    {
+      "name": "9_of_hearts",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        -0.01094807,
+        0.01082553,
+        0.7073028,
+        0.7067431
+      ],
+      "translation": [
+        0.0002224454,
+        0.03481962,
+        0.1125597
+      ]
+    },
+    {
+      "name": "jack_of_clubs",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        0.5307115,
+        0.0001604764,
+        0.0003150516,
+        0.8475524
+      ],
+      "translation": [
+        -6.20444e-05,
+        -0.04921062,
+        0.1409401
+      ]
+    },
+    {
+      "name": "jack_of_diamonds",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        -0.4996617,
+        -0.0002163169,
+        0.000293608,
+        0.8662206
+      ],
+      "translation": [
+        -0.0003278288,
+        -0.02016529,
+        0.1420027
+      ]
+    },
+    {
+      "name": "8_of_spades",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        0.5172772,
+        0.0001436287,
+        0.0003481637,
+        0.8558179
+      ],
+      "translation": [
+        -6.765327e-06,
+        0.02211992,
+        0.1422649
+      ]
+    },
+    {
+      "name": "8_of_hearts",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        -0.5431372,
+        -0.0002570552,
+        0.0002615621,
+        0.839644
+      ],
+      "translation": [
+        -0.0003462995,
+        0.04928977,
+        0.1414171
+      ]
+    },
+    {
+      "name": "7_of_spades",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        0.00425599,
+        -0.004332543,
+        0.7060975,
+        0.7080886
+      ],
+      "translation": [
+        0.0001126077,
+        0.0002437448,
+        0.1706781
+      ]
+    },
+    {
+      "name": "black_joker",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        0.5354663,
+        -0.0008179055,
+        -0.00121836,
+        0.8445554
+      ],
+      "translation": [
+        4.292835e-05,
+        -0.01369865,
+        0.1998077
+      ]
+    },
+    {
+      "name": "red_joker",
+      "path": "./card.superdex_prefab",
+      "rotation": [
+        -0.5251614,
+        0.0007432051,
+        -0.001267407,
+        0.8510014
+      ],
+      "translation": [
+        0.0002746941,
+        0.01347124,
+        0.200137
+      ]
+    }
+  ]
+}
