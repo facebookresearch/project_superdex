@@ -16,3 +16,7 @@ set(CMAKE_C_COMPILER [==[@CMAKE_C_COMPILER@]==])
 set(CMAKE_CXX_COMPILER [==[@CMAKE_CXX_COMPILER@]==])
 set(CMAKE_RC_COMPILER [==[@_superdex_arrow_rc@]==])
 set(CMAKE_LIBTOOL [==[@CMAKE_AR@]==])
+# SuperDex compiles every Windows object with _ITERATOR_DEBUG_LEVEL=0 (root_project_setup.cmake),
+# and the linker refuses objects that disagree, so Arrow's Debug build has to match.
+set(CMAKE_C_FLAGS_INIT "/D_ITERATOR_DEBUG_LEVEL=0")
+set(CMAKE_CXX_FLAGS_INIT "/D_ITERATOR_DEBUG_LEVEL=0")
