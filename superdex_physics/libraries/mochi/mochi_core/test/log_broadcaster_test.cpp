@@ -16,6 +16,7 @@
 
 #include <mochi_core/utils/log_broadcaster.h>
 
+#include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/test/wait_until.h>
 #include <mochi_core/utils/defer.h>
 
@@ -159,7 +160,7 @@ TEST(LogBroadcaster, AllOfManyCallbacksReceiveMessage) {
   EXPECT_EQ(callCounts, std::vector<int>(kNumCallbacks, 1));
 }
 
-TEST(LogBroadcaster, RemoveWaitsForCallbackOnAnotherThread) {
+TEST_IF(MOCHI_HAS_THREADS, LogBroadcaster, RemoveWaitsForCallbackOnAnotherThread) {
   std::atomic<int> mainCount{0};
   ScopedLogCallback const mainLog{[&](LogChannel, char const*, char const*, int) { ++mainCount; }};
 
@@ -206,7 +207,7 @@ TEST(LogBroadcaster, RemoveWaitsForCallbackOnAnotherThread) {
   EXPECT_FALSE(ranAfterRemoveReturned);
 }
 
-TEST(LogBroadcaster, CallbacksRunConcurrentlyOnDifferentThreads) {
+TEST_IF(MOCHI_HAS_THREADS, LogBroadcaster, CallbacksRunConcurrentlyOnDifferentThreads) {
   ScopedLogCallback const mainLog{[](LogChannel, char const*, char const*, int) {}};
 
   std::atomic<int> callbacksInside{0};

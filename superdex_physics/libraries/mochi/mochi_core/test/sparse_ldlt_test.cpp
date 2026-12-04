@@ -317,11 +317,10 @@ TEST(SparseLDLt, RefactorizeAfterSchedulerDestroyed) {
 }
 
 // Simulation factorizes inside scheduler tasks, so factorize from two of them.
-TEST(SparseLDLt, FactorizeFromWorkers) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, SparseLDLt, FactorizeFromWorkers) {
   ASSERT_EQ(nullptr, TaskScheduler::TryGet());
 
-  TaskScheduler scheduler(Min(TaskScheduler::GetNumSupportedLogicalProcessors() - 1, 4));
+  TaskScheduler scheduler(Clamp(TaskScheduler::GetNumSupportedLogicalProcessors() - 1, 1, 4));
   auto const initial = ShiftedLaplacian(0_r);
   auto const shifted = ShiftedLaplacian(1_r);
   TaskSemaphore done;

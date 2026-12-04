@@ -252,8 +252,10 @@ static void ExpectCost(
   EXPECT_EQ(expected.numTeamBarriers, actual.numTeamBarriers);
 }
 
-TEST(PerActorPreconditioner, ReuseMatVecRangesCoverRowsWithoutFinalSynchronization) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(
+    MOCHI_HAS_THREADS,
+    PerActorPreconditioner,
+    ReuseMatVecRangesCoverRowsWithoutFinalSynchronization) {
   ActorPreconditionerCost const suffixCost{
       .fixedCost = 0.0, .parallelCost = 1000.0, .maxUsefulWorkers = 1};
   RecordingActorPreconditioner actor(ActorPreconditionerParallelMode::IndependentRows, 2, 2_r);
@@ -286,8 +288,7 @@ TEST(PerActorPreconditioner, ReuseMatVecRangesCoverRowsWithoutFinalSynchronizati
   EXPECT_TRUE(suffix.SolvePhysicalWorkerIds().empty());
 }
 
-TEST(PerActorPreconditioner, ReuseMatVecRangesWinsCostTie) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, PerActorPreconditioner, ReuseMatVecRangesWinsCostTie) {
   // Four times the two-worker barrier cost makes a 1:3 ownership split tie Broad's balanced
   // 2:2 split plus its final barrier.
   ActorPreconditionerCost const cost{
@@ -306,8 +307,7 @@ TEST(PerActorPreconditioner, ReuseMatVecRangesWinsCostTie) {
   EXPECT_TRUE(mochi::test::NearEqualMatrices(Px, expected, real{0}));
 }
 
-TEST(PerActorPreconditioner, BroadWinsWhenReuseMatVecRangesIsSlower) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, PerActorPreconditioner, BroadWinsWhenReuseMatVecRangesIsSlower) {
   // Just above the tie cost, Broad's balanced 2:2 split plus its final barrier beats the 1:3
   // ownership split.
   ActorPreconditionerCost const cost{
@@ -326,8 +326,7 @@ TEST(PerActorPreconditioner, BroadWinsWhenReuseMatVecRangesIsSlower) {
   EXPECT_TRUE(mochi::test::NearEqualMatrices(Px, expected, real{0}));
 }
 
-TEST(PerActorPreconditioner, IndependentRowsHonorsMaxUsefulWorkers) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, PerActorPreconditioner, IndependentRowsHonorsMaxUsefulWorkers) {
   ActorPreconditionerCost const cost{
       .fixedCost = 0.0, .parallelCost = 100000.0, .maxUsefulWorkers = 2};
   RecordingActorPreconditioner actor(
@@ -346,8 +345,7 @@ TEST(PerActorPreconditioner, IndependentRowsHonorsMaxUsefulWorkers) {
   EXPECT_TRUE(mochi::test::NearEqualMatrices(Px, expected, real{0}));
 }
 
-TEST(PerActorPreconditioner, IndependentRowsAvoidsAlreadyLoadedWorker) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, PerActorPreconditioner, IndependentRowsAvoidsAlreadyLoadedWorker) {
   ActorPreconditionerCost const singleCost{
       .fixedCost = 100.0, .parallelCost = 0.0, .maxUsefulWorkers = 1};
   ActorPreconditionerCost const independentCost{
@@ -384,8 +382,7 @@ TEST(PerActorPreconditioner, IndependentRowsPlanningDoesNotScaleWithRowCount) {
   prec.PrepareConcurrentSolve(MakeConstSpan(workerRowRanges));
 }
 
-TEST(PerActorPreconditioner, OneWorkerHandlesEveryExecutionMode) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, PerActorPreconditioner, OneWorkerHandlesEveryExecutionMode) {
   RecordingActorPreconditioner independent(
       ActorPreconditionerParallelMode::IndependentRows, 2, 2_r);
   RecordingActorPreconditioner single(ActorPreconditionerParallelMode::SingleWorker, 1, 3_r);
@@ -415,8 +412,7 @@ TEST(PerActorPreconditioner, OneWorkerHandlesEveryExecutionMode) {
   EXPECT_TRUE(mochi::test::NearEqualMatrices(Px, expected, real{0}));
 }
 
-TEST(PerActorPreconditioner, SingleWorkerUsesLocalityToBreakLoadTies) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, PerActorPreconditioner, SingleWorkerUsesLocalityToBreakLoadTies) {
   RecordingActorPreconditioner actor(ActorPreconditionerParallelMode::SingleWorker, 0, 3_r);
   PerActorPrec<real> prec(
       {ActorPreconditionerEntry<real>{.offset = 0, .size = 10, .preconditioner = actor}},
@@ -432,8 +428,10 @@ TEST(PerActorPreconditioner, SingleWorkerUsesLocalityToBreakLoadTies) {
   EXPECT_TRUE(mochi::test::NearEqualMatrices(Px, expected, real{0}));
 }
 
-TEST(PerActorPreconditioner, SingleWorkerPrefersMidpointOwnerForUnevenRanges) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(
+    MOCHI_HAS_THREADS,
+    PerActorPreconditioner,
+    SingleWorkerPrefersMidpointOwnerForUnevenRanges) {
   ActorPreconditionerCost const cheapCost{
       .fixedCost = 1.0, .parallelCost = 0.0, .maxUsefulWorkers = 1};
   ActorPreconditionerCost const targetCost{
@@ -461,8 +459,7 @@ TEST(PerActorPreconditioner, SingleWorkerPrefersMidpointOwnerForUnevenRanges) {
   EXPECT_TRUE(mochi::test::NearEqualMatrices(Px, x, real{0}));
 }
 
-TEST(PerActorPreconditioner, NonlocalWritesCompleteBeforeWorkersReturn) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, PerActorPreconditioner, NonlocalWritesCompleteBeforeWorkersReturn) {
   RecordingActorPreconditioner actor(ActorPreconditionerParallelMode::SingleWorker, 1, 2_r);
   PerActorPrec<real> prec(
       {ActorPreconditionerEntry<real>{.offset = 0, .size = 4, .preconditioner = actor}},
@@ -489,8 +486,7 @@ TEST(PerActorPreconditioner, NonlocalWritesCompleteBeforeWorkersReturn) {
   EXPECT_TRUE(mochi::test::NearEqualMatrices(Px, expected, real{0}));
 }
 
-TEST(PerActorPreconditioner, SynchronizedTeamUsesDenseIdsAndReusableBarrier) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, PerActorPreconditioner, SynchronizedTeamUsesDenseIdsAndReusableBarrier) {
   RecordingActorPreconditioner actor(
       ActorPreconditionerParallelMode::SynchronizedTeam,
       2,
@@ -537,8 +533,10 @@ TEST(PerActorPreconditioner, SynchronizedTeamUsesDenseIdsAndReusableBarrier) {
   EXPECT_TRUE(mochi::test::NearEqualMatrices(Px, expected, real{0}));
 }
 
-TEST(PerActorPreconditioner, OverlappingSynchronizedTeamsCompleteWithoutDeadlock) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(
+    MOCHI_HAS_THREADS,
+    PerActorPreconditioner,
+    OverlappingSynchronizedTeamsCompleteWithoutDeadlock) {
   // Overlapping 2-wide teams are predicted faster than running actor0 and actor1 on one worker
   // each: 151420 vs 165140.
   ActorPreconditionerCost const actor0Cost{
@@ -581,8 +579,7 @@ TEST(PerActorPreconditioner, OverlappingSynchronizedTeamsCompleteWithoutDeadlock
   EXPECT_TRUE(mochi::test::NearEqualMatrices(Px, expected, real{0}));
 }
 
-TEST(PerActorPreconditioner, MixedModesMatchSerialSolve) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, PerActorPreconditioner, MixedModesMatchSerialSolve) {
   RecordingActorPreconditioner independent(
       ActorPreconditionerParallelMode::IndependentRows, 2, 2_r);
   RecordingActorPreconditioner single(ActorPreconditionerParallelMode::SingleWorker, 1, 3_r);
@@ -609,8 +606,7 @@ TEST(PerActorPreconditioner, MixedModesMatchSerialSolve) {
   EXPECT_FALSE(synchronized.Calls().empty());
 }
 
-TEST(PerActorPreconditioner, RepreparesForDifferentWorkerCount) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, PerActorPreconditioner, RepreparesForDifferentWorkerCount) {
   ActorPreconditionerCost const cost{
       .fixedCost = 0.0, .parallelCost = 100000.0, .maxUsefulWorkers = 4, .numTeamBarriers = 2};
   RecordingActorPreconditioner actor(
@@ -640,8 +636,7 @@ TEST(PerActorPreconditioner, RepreparesForDifferentWorkerCount) {
             }));
 }
 
-TEST(PerActorPreconditioner, EqualSynchronizedActorsUseSingleWorkerTeams) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, PerActorPreconditioner, EqualSynchronizedActorsUseSingleWorkerTeams) {
   ActorPreconditionerCost const cost{
       .fixedCost = 0.0, .parallelCost = 100000.0, .maxUsefulWorkers = 4};
   RecordingActorPreconditioner actor0(
@@ -679,8 +674,7 @@ TEST(PerActorPreconditioner, EqualSynchronizedActorsUseSingleWorkerTeams) {
   EXPECT_TRUE(mochi::test::NearEqualMatrices(Px, x, real{0}));
 }
 
-TEST(PerActorPreconditioner, IdleWorkersJoinRemainingSynchronizedActor) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, PerActorPreconditioner, IdleWorkersJoinRemainingSynchronizedActor) {
   ActorPreconditionerCost const cost{
       .fixedCost = 25000.0, .parallelCost = 100000.0, .maxUsefulWorkers = 4};
   RecordingActorPreconditioner actor0(
@@ -721,8 +715,7 @@ TEST(PerActorPreconditioner, IdleWorkersJoinRemainingSynchronizedActor) {
   EXPECT_TRUE(mochi::test::NearEqualMatrices(Px, x, real{0}));
 }
 
-TEST(PerActorPreconditioner, TeamLeavesWorkersForLaterActorsWhenFaster) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, PerActorPreconditioner, TeamLeavesWorkersForLaterActorsWhenFaster) {
   ActorPreconditionerCost const largeCost{
       .fixedCost = 0.0, .parallelCost = 200000.0, .maxUsefulWorkers = 4};
   ActorPreconditionerCost const smallCost{
@@ -755,8 +748,7 @@ TEST(PerActorPreconditioner, TeamLeavesWorkersForLaterActorsWhenFaster) {
   EXPECT_TRUE(mochi::test::NearEqualMatrices(Px, x, real{0}));
 }
 
-TEST(PerActorPreconditioner, IndependentRowsKeepRaisedCapWhenTeamsAreHeld) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, PerActorPreconditioner, IndependentRowsKeepRaisedCapWhenTeamsAreHeld) {
   ActorPreconditionerCost const largeCost{
       .fixedCost = 0.0, .parallelCost = 400000.0, .maxUsefulWorkers = 6};
   ActorPreconditionerCost const rowsCost{
@@ -796,8 +788,7 @@ TEST(PerActorPreconditioner, IndependentRowsKeepRaisedCapWhenTeamsAreHeld) {
   EXPECT_TRUE(mochi::test::NearEqualMatrices(Px, x, real{0}));
 }
 
-TEST(PerActorPreconditioner, SynchronizedBarrierCostLimitsTeamWidth) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, PerActorPreconditioner, SynchronizedBarrierCostLimitsTeamWidth) {
   auto selectedWidth = [](int numTeamBarriers) {
     ActorPreconditionerCost const cost{
         .fixedCost = 0.0,
@@ -852,8 +843,10 @@ TEST(PerActorPreconditioner, SynchronizedBarrierCostLimitsTeamWidth) {
   return isize(synchronizedActor.Calls());
 }
 
-TEST(PerActorPreconditioner, ShortActorLeavesSpareWorkerToSynchronizedActorWhenFaster) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(
+    MOCHI_HAS_THREADS,
+    PerActorPreconditioner,
+    ShortActorLeavesSpareWorkerToSynchronizedActorWhenFaster) {
   ActorPreconditionerCost const synchronizedCost{
       .fixedCost = 100000.0, .parallelCost = 20000.0, .maxUsefulWorkers = 4};
   // The busiest worker's load is 112000 with a 2-wide team and 120000 on one worker.
@@ -863,8 +856,7 @@ TEST(PerActorPreconditioner, ShortActorLeavesSpareWorkerToSynchronizedActorWhenF
   EXPECT_EQ(1, SynchronizedWidthBesideShortActor(synchronizedCost, 10000.0));
 }
 
-TEST(PerActorPreconditioner, ShortActorsHoldingMoreThanHalfAWorkerKeepIt) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, PerActorPreconditioner, ShortActorsHoldingMoreThanHalfAWorkerKeepIt) {
   // At 40000, the short actor holds exactly half of each worker's 80000 share of the total cost. A
   // 2-wide team is predicted faster in both cases.
   ActorPreconditionerCost const synchronizedCost{.parallelCost = 120000.0, .maxUsefulWorkers = 4};
@@ -898,24 +890,27 @@ TEST(PerActorPreconditioner, ShortActorsHoldingMoreThanHalfAWorkerKeepIt) {
   return SortedCalls(wide);
 }
 
-TEST(PerActorPreconditioner, SpareWorkerDoesNotOverrideReuseMatVecRanges) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, PerActorPreconditioner, SpareWorkerDoesNotOverrideReuseMatVecRanges) {
   // The 1:3 ownership split beats Broad without the spare worker, but not with it.
   EXPECT_EQ(
       (DynamicArray<ConcurrentCall>{{0, 2, 0, 1, 0}, {1, 2, 1, 4, 1}}),
       WideCallsBesideShortActor({0, 3, 6}));
 }
 
-TEST(PerActorPreconditioner, SpareWorkerAppliesWhenReuseMatVecRangesIsInvalidOrSlower) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(
+    MOCHI_HAS_THREADS,
+    PerActorPreconditioner,
+    SpareWorkerAppliesWhenReuseMatVecRangesIsInvalidOrSlower) {
   // The short actor, limited to one worker, straddles both matvec ranges.
   EXPECT_EQ(2, isize(WideCallsBesideShortActor({0, 1, 6})));
   // One worker owns every row, so reusing the matvec ranges is slower than Broad.
   EXPECT_EQ(2, isize(WideCallsBesideShortActor({0, 0, 6})));
 }
 
-TEST(PerActorPreconditioner, BuiltInCostsAreValidAndRepresentativeModesMatchSerialExecution) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(
+    MOCHI_HAS_THREADS,
+    PerActorPreconditioner,
+    BuiltInCostsAreValidAndRepresentativeModesMatchSerialExecution) {
   int constexpr kBlockSize = 3;
   int constexpr kActorSize = 2 * kBlockSize;
 
@@ -997,8 +992,7 @@ TEST(PerActorPreconditioner, BuiltInCostsAreValidAndRepresentativeModesMatchSeri
   expectPlanMatchesSerial({0, 6, 12, 18, 24});
 }
 
-TEST(PerActorPreconditioner, SolveSplitsActorsAcrossThreads) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, PerActorPreconditioner, SolveSplitsActorsAcrossThreads) {
   // Called from a bound thread that is not a worker, with one worker, ParallelForN queues every
   // item but the last for the worker and runs the last item on the caller. The caller's item waits
   // until the worker has solved its item; otherwise the caller could run that item itself.

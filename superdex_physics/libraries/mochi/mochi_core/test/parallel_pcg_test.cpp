@@ -137,9 +137,7 @@ class TrackingDiagonalPreconditioner final : public Preconditioner<real> {
 class ParallelPcgTest : public testing::Test {
  protected:
   void SetUp() override {
-    if (TaskScheduler::GetNumSupportedLogicalProcessors() < 3) {
-      GTEST_SKIP() << "At least three logical processors are required.";
-    }
+    MOCHI_SKIP_IF_FEWER_PROCESSORS(3);
     _scheduler.emplace(2);
   }
 
@@ -350,7 +348,7 @@ template <typename Dot>
 class ParallelPcgConvergenceTest : public ParallelPcgTest,
                                    public testing::WithParamInterface<ConvergenceParam> {};
 
-TEST_P(ParallelPcgConvergenceTest, SolvesKnownSystem) {
+TEST_IF_P(MOCHI_HAS_THREADS, ParallelPcgConvergenceTest, SolvesKnownSystem) {
   auto problem = MakeProblem();
   ASSERT_GE(krylov::parallel_pcg::GetNumParallelWorkers(problem.A), 3);
   if (std::get<2>(GetParam()) == InitialGuessHint::Unknown) {
@@ -402,7 +400,7 @@ INSTANTIATE_TEST_SUITE_P(
         testing::Bool()),
     GetConvergenceParamName);
 
-TEST_F(ParallelPcgTest, KeepsConfiguredDotInstancesDistinct) {
+TEST_IF_F(MOCHI_HAS_THREADS, ParallelPcgTest, KeepsConfiguredDotInstancesDistinct) {
   auto const problem = MakeProblem(/*identity*/ true);
   ASSERT_GE(krylov::parallel_pcg::GetNumParallelWorkers(problem.A), 3);
   auto const result = RunParallelPcg(
@@ -417,7 +415,7 @@ TEST_F(ParallelPcgTest, KeepsConfiguredDotInstancesDistinct) {
   ExpectValidExecution(result, problem.A.Rows());
 }
 
-TEST_F(ParallelPcgTest, ConvergesImmediatelyFromExactInitialGuess) {
+TEST_IF_F(MOCHI_HAS_THREADS, ParallelPcgTest, ConvergesImmediatelyFromExactInitialGuess) {
   auto problem = MakeProblem();
   problem.initialGuess = problem.expectedSolution;
   ASSERT_GE(krylov::parallel_pcg::GetNumParallelWorkers(problem.A), 3);
@@ -432,7 +430,10 @@ TEST_F(ParallelPcgTest, ConvergesImmediatelyFromExactInitialGuess) {
   ExpectValidExecution(result, problem.A.Rows());
 }
 
-TEST_F(ParallelPcgTest, ConvergesImmediatelyForZeroSystemWithPreconditionedResidual) {
+TEST_IF_F(
+    MOCHI_HAS_THREADS,
+    ParallelPcgTest,
+    ConvergesImmediatelyForZeroSystemWithPreconditionedResidual) {
   auto problem = MakeProblem();
   problem.b.SetZero();
   problem.expectedSolution.SetZero();
@@ -454,7 +455,7 @@ using NonSpdParam = std::tuple<bool, real>;
 class ParallelPcgNonSpdTest : public ParallelPcgTest,
                               public testing::WithParamInterface<NonSpdParam> {};
 
-TEST_P(ParallelPcgNonSpdTest, HonorsAbortPolicy) {
+TEST_IF_P(MOCHI_HAS_THREADS, ParallelPcgNonSpdTest, HonorsAbortPolicy) {
   auto const [abortIfNotSpd, diagonal] = GetParam();
   auto problem = MakeProblem(/*identity*/ true);
   for (int row = 0; row < problem.A.Rows(); ++row) {
@@ -490,7 +491,7 @@ INSTANTIATE_TEST_SUITE_P(
         NonSpdParam{true, std::numeric_limits<real>::quiet_NaN()}),
     GetAbortPolicyName);
 
-TEST_F(ParallelPcgTest, ReportsSingularPreconditionerBreakdown) {
+TEST_IF_F(MOCHI_HAS_THREADS, ParallelPcgTest, ReportsSingularPreconditionerBreakdown) {
   auto problem = MakeProblem(/*identity*/ true);
   problem.b.SetZero();
   problem.b[0] = 1_r;
@@ -510,7 +511,7 @@ TEST_F(ParallelPcgTest, ReportsSingularPreconditionerBreakdown) {
 
 // The weighted residual criterion stops at its second iteration, whose status check is fused with
 // the r^T z reduction. Both runs apply the preconditioner three times.
-TEST_F(ParallelPcgTest, StopsAtIterationLimit) {
+TEST_IF_F(MOCHI_HAS_THREADS, ParallelPcgTest, StopsAtIterationLimit) {
   auto problem = MakeProblem();
   problem.initialGuess = 0.25_r * problem.expectedSolution;
   ASSERT_GE(krylov::parallel_pcg::GetNumParallelWorkers(problem.A), 3);
@@ -553,8 +554,7 @@ TEST_F(ParallelPcgTest, StopsAtIterationLimit) {
       DotKind::Weighted);
 }
 
-TEST(ParallelPcg, FallsBackWhenWorkIsInsufficient) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, ParallelPcg, FallsBackWhenWorkIsInsufficient) {
   constexpr int kSize = 4;
   TaskScheduler scheduler(1);
   Matrix<real> A(kSize, kSize);
@@ -578,7 +578,7 @@ TEST(ParallelPcg, FallsBackWhenWorkIsInsufficient) {
   EXPECT_EQ(0, result.concurrentSolveCalls);
 }
 
-TEST_F(ParallelPcgTest, SolvesWithMixedModePerActorPreconditioner) {
+TEST_IF_F(MOCHI_HAS_THREADS, ParallelPcgTest, SolvesWithMixedModePerActorPreconditioner) {
   constexpr int kBlockSize = 3;
   // Wider than any of the three equal worker ranges, so the single-worker actor writes rows that
   // other workers own.

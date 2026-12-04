@@ -165,7 +165,9 @@ struct MochiDifferentiableTestParam {
 // Various parameter combinations
 constexpr MochiDifferentiableTestParam kThreadingParams[] = {
     {.numWorkerThreads = 0}, // Single-threaded
+#if MOCHI_HAS_THREADS
     {.numWorkerThreads = -1} // Multi-threaded with all available cores.
+#endif
 };
 
 enum class InitialHistory { PoseOnly, ZeroStepQuery, Quasistatic };

@@ -81,8 +81,10 @@ class MochiContextTest : public MochiContextTestWithParam {
 // Various parameter cominations
 static constexpr MochiContextTestParams kThreadingParams[] = {
     {0, false}, // No worker threads. Implicitly single-threaded.
+#if MOCHI_HAS_THREADS
     {2, true}, // Has worker threads, but forces single-threaded mode anyway.
     {4, false} // Has worker threads and uses them
+#endif
 };
 
 // Repeat all test in this file multiple times with different parameters
@@ -608,8 +610,7 @@ void MochiContextTest::TestFileCacheConcurrency(std::initializer_list<std::strin
   }
 }
 
-TEST_P(MochiContextTest, FileCacheConcurrency) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF_P(MOCHI_HAS_THREADS, MochiContextTest, FileCacheConcurrency) {
   TestFileCacheConcurrency({
       "cube/cube_mesh.mochi.json",
       "sphere/icosphere_3subdiv.1.mochi.json",
@@ -1016,8 +1017,7 @@ void MochiContextTest::TestLoadShapeFromFileConcurrent(
   EXPECT_EQ(0, _mochiContext->GetNumShapes()); // All shapes should have been released by now
 }
 
-TEST_P(MochiContextTest, LoadShapeFromFile_Concurrent) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF_P(MOCHI_HAS_THREADS, MochiContextTest, LoadShapeFromFile_Concurrent) {
   TestLoadShapeFromFileConcurrent({
       "cube/cube_mesh.mochi.json",
 #if MOCHI_USE_HDF5
@@ -1338,8 +1338,7 @@ static void RepeatMultithreaded(Context* context, std::function<void()> const& f
   }
 }
 
-TEST_P(MochiContextTest, ShapeCreateMultithreaded) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF_P(MOCHI_HAS_THREADS, MochiContextTest, ShapeCreateMultithreaded) {
   // Create and destroy shapes from multiple threads
 
   auto mesh = CreateMinimalTetMeshUnitCube();
@@ -1366,8 +1365,7 @@ TEST_P(MochiContextTest, ShapeCreateMultithreaded) {
   RepeatMultithreaded(_mochiContext, fn, 2);
 }
 
-TEST_P(MochiContextTest, ShapeAutoReleaseMultithreaded) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF_P(MOCHI_HAS_THREADS, MochiContextTest, ShapeAutoReleaseMultithreaded) {
   // Create and destroy shapes from multiple threads
   EXPECT_EQ(0, _mochiContext->GetNumShapes());
 
@@ -1442,8 +1440,7 @@ TEST_P(MochiContextTest, GetScene) {
   EXPECT_EQ(nullptr, _mochiContext->GetScene(invalidHandle));
 }
 
-TEST_P(MochiContextTest, GetSceneWhileOtherThreadsCreateAndDestroyScenes) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF_P(MOCHI_HAS_THREADS, MochiContextTest, GetSceneWhileOtherThreadsCreateAndDestroyScenes) {
   constexpr int kLiveScenes = 8;
   constexpr int kReaders = 4;
   constexpr int kChurners = 2;
@@ -1583,8 +1580,7 @@ TEST(Context, DestroyContextWhileSceneDestructionCreatesAScene) {
   EXPECT_EQ(numCreated, 2);
 }
 
-TEST_P(MochiContextTest, CreateSceneMultithreaded) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF_P(MOCHI_HAS_THREADS, MochiContextTest, CreateSceneMultithreaded) {
   // Create and destroy scenes from multiple threads
   auto fn = [&]() {
     for (int i = 0; i < 100; ++i) {
@@ -1853,7 +1849,7 @@ TEST_P(MochiContextTest, CreateAsyncScenePaused) {
   }
 }
 
-TEST_P(MochiContextTest, CreateAsyncSceneMultithreaded) {
+TEST_IF_P(MOCHI_HAS_THREADS, MochiContextTest, CreateAsyncSceneMultithreaded) {
   // This TEST_P is parameterized by the number of worker threads.
   // Skip this test when that number is zero because AsyncScene requires at least one.
   if (_mochiContext->GetNumThreads() > 0) {
@@ -1900,14 +1896,12 @@ static void ExpectCreateAsyncSceneFromMochiWorkerFails(bool startPaused) {
   EXPECT_EQ((AsyncScene*)nullptr, nestedScene);
 }
 
-TEST(MochiAsyncScene, CreateAsyncSceneExpectedFailures) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, MochiAsyncScene, CreateAsyncSceneExpectedFailures) {
   ExpectCreateAsyncSceneFromMochiWorkerFails(/*startPaused*/ false);
   ExpectCreateAsyncSceneFromMochiWorkerFails(/*startPaused*/ true);
 }
 
-TEST(MochiAsyncScene, CreateIKSolver_AsyncSceneOwnedSceneReturnsError) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, MochiAsyncScene, CreateIKSolver_AsyncSceneOwnedSceneReturnsError) {
   auto* context = CreateContext(2);
   ASSERT_NE(nullptr, context);
   MOCHI_DEFER(DestroyContext(context));
@@ -1943,8 +1937,7 @@ TEST(MochiAsyncScene, CreateIKSolver_AsyncSceneOwnedSceneReturnsError) {
 }
 
 // DestroyScene refuses a scene an AsyncScene owns, and the scene stays findable.
-TEST(MochiAsyncScene, RefusedDestroySceneKeepsTheSceneFindable) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, MochiAsyncScene, RefusedDestroySceneKeepsTheSceneFindable) {
   Context* const context = CreateContext(2);
   ASSERT_NE(nullptr, context);
   MOCHI_DEFER(DestroyContext(context));
@@ -2339,8 +2332,7 @@ static void TestGridSdfCache(Context* context, ShapeHandle shape1, ShapeHandle s
   scene->CreateRigidActor(actorParams, ExpectOK{});
 }
 
-TEST(GridSdfShapeTest, PendingGridSdfTaskKeepsSurfaceMeshAlive) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, GridSdfShapeTest, PendingGridSdfTaskKeepsSurfaceMeshAlive) {
   // RequestGridSdf snapshots the surface mesh before scheduling async work. The pending task must
   // keep that mesh alive independently of the shape, because destroying a shape tears down derived
   // mesh state before GridSdfShape waits for the pending task to finish.

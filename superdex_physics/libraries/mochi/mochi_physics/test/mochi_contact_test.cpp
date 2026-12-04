@@ -2455,7 +2455,7 @@ class MochiParallelSkinnedArticulatedStaticContact : public MochiSkinnedArticula
   }
 };
 
-TEST_P(MochiParallelSkinnedArticulatedStaticContact, MatchesSerialAssembly) {
+TEST_IF_P(MOCHI_HAS_THREADS, MochiParallelSkinnedArticulatedStaticContact, MatchesSerialAssembly) {
   RunSerialVsParallelTest();
   if (FixtureHasDissipation()) {
     ExpectDissipationIsNonPotential(std::nullopt);
@@ -2555,7 +2555,7 @@ class MochiParallelSkinnedArticulatedRigidContact : public MochiSkinnedArticulat
   }
 };
 
-TEST_P(MochiParallelSkinnedArticulatedRigidContact, MatchesSerialAssembly) {
+TEST_IF_P(MOCHI_HAS_THREADS, MochiParallelSkinnedArticulatedRigidContact, MatchesSerialAssembly) {
   RunSerialVsParallelTest();
 }
 
@@ -2740,7 +2740,7 @@ class MochiParallelSkinnedArticulatedLinkContact : public MochiSkinnedArticulate
   }
 };
 
-TEST_P(MochiParallelSkinnedArticulatedLinkContact, MatchesSerialAssembly) {
+TEST_IF_P(MOCHI_HAS_THREADS, MochiParallelSkinnedArticulatedLinkContact, MatchesSerialAssembly) {
   RunSerialVsParallelTest();
 }
 
@@ -3178,7 +3178,7 @@ class MochiParallelPartiallyBlendedStaticContact : public MochiPartiallyBlendedS
   }
 };
 
-TEST_P(MochiParallelPartiallyBlendedStaticContact, MatchesSerialAssembly) {
+TEST_IF_P(MOCHI_HAS_THREADS, MochiParallelPartiallyBlendedStaticContact, MatchesSerialAssembly) {
   RunSerialVsParallelTest();
   ExpectSumsAndGenericPartitionsInContact();
 }
@@ -3359,12 +3359,12 @@ class MochiParallelSkinnedSoftStaticContact : public MochiSkinnedSoftStaticConta
   }
 };
 
-TEST_P(MochiParallelSkinnedSoftStaticContact, MappedMatchesSerialAssembly) {
+TEST_IF_P(MOCHI_HAS_THREADS, MochiParallelSkinnedSoftStaticContact, MappedMatchesSerialAssembly) {
   RunSerialVsParallelTest();
   ExpectMappedContactSkinCollisions</*kIsSync*/ false>();
 }
 
-TEST_P(MochiParallelSkinnedSoftStaticContact, LegacyMatchesSerialAssembly) {
+TEST_IF_P(MOCHI_HAS_THREADS, MochiParallelSkinnedSoftStaticContact, LegacyMatchesSerialAssembly) {
   RunSerialVsParallelTest(/*removeLinearContactSkinMap*/ true);
 }
 
@@ -3620,7 +3620,7 @@ class MochiParallelSkinnedSoftRigidContact : public MochiSkinnedSoftRigidContact
   }
 };
 
-TEST_P(MochiParallelSkinnedSoftRigidContact, MappedMatchesSerialAssembly) {
+TEST_IF_P(MOCHI_HAS_THREADS, MochiParallelSkinnedSoftRigidContact, MappedMatchesSerialAssembly) {
   RunSerialVsParallelTest();
   ExpectMappedContactSkinCollisions</*kIsSync*/ true>();
 }
@@ -5459,7 +5459,7 @@ class MochiTrustMarginScene : public test::MochiSceneTestBase,
 // Once an actor touches the ground or the slab, the trust margin of its island is the minimum of
 // those of its contacts, whatever the contact path. The contacts use elasto-plastic friction, the
 // default: without it, the margin is +inf (see ContactPenalties.TrustMargin_Eligibility).
-TEST_P(MochiTrustMarginScene, MinimumOverContacts) {
+TEST_IF_P(MOCHI_HAS_THREADS, MochiTrustMarginScene, MinimumOverContacts) {
   AddGroundPlane(_scene);
   GetParam().addActors(_scene);
   test::TestIslandsAfterTouch(

@@ -551,7 +551,6 @@ TEST(ElementAssembler, SyntheticPaddedStencil) {
 }
 
 TEST(ElementAssembler, SyntheticDeterminism) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   TetrahedralMesh mesh = test::CreateMinimalTetMeshUnitGrid({2.0_r, 2.0_r, 2.0_r}, {2, 2, 2});
   Local2GlobalMap l2g;
   l2g.InitializeFromMesh(&mesh, kShapeFields);

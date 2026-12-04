@@ -336,8 +336,7 @@ TEST(Net, NoSpuriousMessages) {
 }
 
 // A message sent from a background thread is delivered to the server's receive callback.
-TEST(Net, ServerReceivesMessageCrossThread) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, Net, ServerReceivesMessageCrossThread) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -668,7 +667,7 @@ TEST(Net, StatusCallback) {
   server.Stop();
 }
 
-TEST(Net, InProcDisconnectLeavesServerDuringDelivery) {
+TEST_IF(MOCHI_HAS_THREADS, Net, InProcDisconnectLeavesServerDuringDelivery) {
   ServerSocket server;
   std::atomic<int> disconnectCount{0};
   Guarded<std::thread::id> disconnectThread;
@@ -1149,8 +1148,7 @@ TEST(Net, MaxClientsEnforced) {
 
 // SendTo is documented as thread-safe. Two threads concurrently sending to the same client must
 // deliver every message and preserve each sender's relative order.
-TEST(Net, ConcurrentSendToSameClient) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, Net, ConcurrentSendToSameClient) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -1212,8 +1210,7 @@ TEST(Net, ConcurrentSendToSameClient) {
 // Racing client.Disconnect() against server.Stop() from two threads must never crash or hang. The
 // terminal status is last-writer-wins (None if Disconnect wins, Lost if Stop wins); both are valid.
 // Repeated to shake out ordering races.
-TEST(Net, ConcurrentDisconnectAndServerStop) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, Net, ConcurrentDisconnectAndServerStop) {
   constexpr int kIterations = 50;
   for (int i = 0; i < kIterations; ++i) {
     ServerSocket server;
@@ -1465,8 +1462,7 @@ TEST(Net, FullLocalDiscoveryRangeStillAcceptsConnections) {
 // Disconnect interrupts a pending TCP connect to a blackholed target instead of waiting for the OS
 // connect timeout. This private-network address is commonly unrouted from dev hosts, leaving
 // connect() pending long enough to exercise the in-flight TCP SYN path rather than a fast refusal.
-TEST(Net, DisconnectDuringPendingConnectReturnsPromptly) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, Net, DisconnectDuringPendingConnectReturnsPromptly) {
   auto client = std::make_shared<ClientSocket>();
   client->Connect("10.255.255.1", kTestPort);
   ASSERT_TRUE(PollUntil([&] { return client->GetStatus() == SocketStatus::Pending; }));

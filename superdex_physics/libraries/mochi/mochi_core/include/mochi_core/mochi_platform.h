@@ -339,6 +339,13 @@
 #define MOCHI_PLATFORM_WEB 0
 #endif
 
+// Whether the target supports creating OS threads, regardless of hardware concurrency.
+#if MOCHI_PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
+#define MOCHI_HAS_THREADS 0
+#else
+#define MOCHI_HAS_THREADS 1
+#endif
+
 /**************************************************************************************************
   CUDA Function Attributes:
     - MOCHI_ANY         Function can run on host or device

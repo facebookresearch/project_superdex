@@ -736,10 +736,7 @@ static void TestInvokeForEach() {
 
 // Without a TaskScheduler, Schedule runs systems inline; with one, it runs them as async tasks.
 template <MethodToTest kMethod>
-static void TestInvokeForEachSyncAndAsync() {
-  TestInvokeForEach<kMethod>();
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
-
+static void TestInvokeForEachAsync() {
   constexpr int kNumThreads = 2;
   bool const wasWarningEnabled = IsLogChannelEnabled(LogChannel::Warning);
   if (kNumThreads > TaskScheduler::GetNumSupportedLogicalProcessors()) {
@@ -760,7 +757,11 @@ TEST(EcsSystem, TryInvokeOnEntity) {
 }
 
 TEST(EcsSystem, TryScheduleInvokeOnEntity) {
-  TestInvokeForEachSyncAndAsync<MethodToTest::TryScheduleInvokeOnEntity>();
+  TestInvokeForEach<MethodToTest::TryScheduleInvokeOnEntity>();
+}
+
+TEST_IF(MOCHI_HAS_THREADS, EcsSystem, TryScheduleInvokeOnEntityAsync) {
+  TestInvokeForEachAsync<MethodToTest::TryScheduleInvokeOnEntity>();
 }
 
 TEST(EcsSystem, InvokeForEach) {
@@ -769,13 +770,23 @@ TEST(EcsSystem, InvokeForEach) {
 }
 
 TEST(EcsSystem, ParallelInvokeForEach) {
-  TestInvokeForEachSyncAndAsync<MethodToTest::ParallelInvokeForEach>();
-  TestInvokeForEachSyncAndAsync<MethodToTest::ParallelInvokeForEachGlobal>();
+  TestInvokeForEach<MethodToTest::ParallelInvokeForEach>();
+  TestInvokeForEach<MethodToTest::ParallelInvokeForEachGlobal>();
+}
+
+TEST_IF(MOCHI_HAS_THREADS, EcsSystem, ParallelInvokeForEachAsync) {
+  TestInvokeForEachAsync<MethodToTest::ParallelInvokeForEach>();
+  TestInvokeForEachAsync<MethodToTest::ParallelInvokeForEachGlobal>();
 }
 
 TEST(EcsSystem, ScheduleInvokeForEach) {
-  TestInvokeForEachSyncAndAsync<MethodToTest::ScheduleInvokeForEach>();
-  TestInvokeForEachSyncAndAsync<MethodToTest::ScheduleInvokeForEachGlobal>();
+  TestInvokeForEach<MethodToTest::ScheduleInvokeForEach>();
+  TestInvokeForEach<MethodToTest::ScheduleInvokeForEachGlobal>();
+}
+
+TEST_IF(MOCHI_HAS_THREADS, EcsSystem, ScheduleInvokeForEachAsync) {
+  TestInvokeForEachAsync<MethodToTest::ScheduleInvokeForEach>();
+  TestInvokeForEachAsync<MethodToTest::ScheduleInvokeForEachGlobal>();
 }
 
 TEST(EcsSystem, TestAccessTokens) {

@@ -248,7 +248,7 @@ class MochiIslandParallel : public MochiIsland {
 */
 
 // Verifies that a static articulated link remains stable while serving as an async collider.
-TEST_F(MochiIslandParallel, StaticArticulatedLinkIsStableAsyncCollider) {
+TEST_IF_F(MOCHI_HAS_THREADS, MochiIslandParallel, StaticArticulatedLinkIsStableAsyncCollider) {
   TransformRT const prescribedRoot{Real3{0.25_r, -0.5_r, 0.75_r}};
   auto linkShape = test::CreateUnitCubeTetMeshShape(_mochiContext);
 

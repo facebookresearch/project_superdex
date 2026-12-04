@@ -1296,8 +1296,7 @@ class TrunkWorkCASConcurrencyTest : public ::testing::Test {
   }
 };
 
-TEST_F(TrunkWorkCASConcurrencyTest, ConcurrentEnterWorkRespectsLimit) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF_F(MOCHI_HAS_THREADS, TrunkWorkCASConcurrencyTest, ConcurrentEnterWorkRespectsLimit) {
   numPanels = 4;
   completedPanelCount = 0;
   activeWorkerCount = 0;
@@ -1325,8 +1324,7 @@ TEST_F(TrunkWorkCASConcurrencyTest, ConcurrentEnterWorkRespectsLimit) {
   EXPECT_EQ(activeWorkerCount.load(), successfulEnters.load());
 }
 
-TEST_F(TrunkWorkCASConcurrencyTest, ConcurrentEnterAndLeaveWorkBalances) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF_F(MOCHI_HAS_THREADS, TrunkWorkCASConcurrencyTest, ConcurrentEnterAndLeaveWorkBalances) {
   numPanels = 10;
   completedPanelCount = 0;
   activeWorkerCount = 0;
@@ -1374,8 +1372,10 @@ TEST_F(TrunkWorkCASConcurrencyTest, ConcurrentEnterAndLeaveWorkBalances) {
   EXPECT_LE(finalWorkers, numPanels);
 }
 
-TEST_F(TrunkWorkCASConcurrencyTest, ConcurrentWorkersDecreaseAsWorkCompletes) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF_F(
+    MOCHI_HAS_THREADS,
+    TrunkWorkCASConcurrencyTest,
+    ConcurrentWorkersDecreaseAsWorkCompletes) {
   numPanels = 8;
   completedPanelCount = 0;
   activeWorkerCount = 0;

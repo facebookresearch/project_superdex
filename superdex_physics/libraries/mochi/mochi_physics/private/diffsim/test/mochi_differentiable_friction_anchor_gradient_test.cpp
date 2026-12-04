@@ -545,6 +545,16 @@ TEST_P(FrictionAnchorGradient, ContactForceLossOnDynamicBox) {
           {0.5_r}));
 }
 
-INSTANTIATE_TEST_SUITE_P(ThreadingVariations, FrictionAnchorGradient, testing::Values(0, -1));
+static constexpr int kNumWorkerThreads[] = {
+    0,
+#if MOCHI_HAS_THREADS
+    -1,
+#endif
+};
+
+INSTANTIATE_TEST_SUITE_P(
+    ThreadingVariations,
+    FrictionAnchorGradient,
+    testing::ValuesIn(kNumWorkerThreads));
 
 #endif // MOCHI_USE_DOUBLE_PRECISION

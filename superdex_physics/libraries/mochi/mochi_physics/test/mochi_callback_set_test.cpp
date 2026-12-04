@@ -721,8 +721,7 @@ TEST(CallbackSet, NonVoidReturn) {
   }
 }
 
-TEST(CallbackSet, ConcurrentCallFromMultipleThreads) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, CallbackSet, ConcurrentCallFromMultipleThreads) {
   CallbackSet<void()> cs;
   std::atomic<int> totalCalls{0};
   cs.Register(1, [&]() { ++totalCalls; });
@@ -730,8 +729,7 @@ TEST(CallbackSet, ConcurrentCallFromMultipleThreads) {
   EXPECT_EQ(totalCalls.load(), kNumThreads * kNumIterations);
 }
 
-TEST(CallbackSet, ConcurrentNoCrash) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, CallbackSet, ConcurrentNoCrash) {
   // Call + Register concurrently
   {
     CallbackSet<void()> cs;
@@ -795,8 +793,7 @@ TEST(CallbackSet, ConcurrentNoCrash) {
   }
 }
 
-TEST(CallbackSet, ConcurrentCallAndDeregister) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, CallbackSet, ConcurrentCallAndDeregister) {
   // Permanent callback ensures minimum call count regardless of deregister timing.
   constexpr int kCallbackCount = 200;
   CallbackSet<void()> cs;
@@ -821,8 +818,7 @@ TEST(CallbackSet, ConcurrentCallAndDeregister) {
   EXPECT_GE(totalCalls.load(), (kNumThreads / 2) * kNumIterations);
 }
 
-TEST(CallbackSet, ConcurrentMixedStress) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, CallbackSet, ConcurrentMixedStress) {
   CallbackSet<void()> cs;
   constexpr int kStressIterations = 1000;
   std::atomic<int> ready{0};
@@ -853,8 +849,7 @@ TEST(CallbackSet, ConcurrentMixedStress) {
   // No crash or TSAN error is the primary assertion.
 }
 
-TEST(CallbackSet, ConcurrentIsEmptyAndRegister) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, CallbackSet, ConcurrentIsEmptyAndRegister) {
   // Regression: IsEmpty() must hold _callbackDataMutex when reading _callbacks.empty().
   CallbackSet<void()> cs;
   std::atomic<uint64_t> nextId{1};
@@ -882,8 +877,7 @@ TEST(CallbackSet, ConcurrentIsEmptyAndRegister) {
   // No crash or TSAN error is the primary assertion.
 }
 
-TEST(CallbackSet, ConcurrentCallWithReentrantCallback) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, CallbackSet, ConcurrentCallWithReentrantCallback) {
   // Multiple threads call cs.Call() concurrently; one callback performs a single nested
   // cs.Call(). Verifies _callDepth accounting is correct under concurrent + reentrant use.
   CallbackSet<void()> cs;

@@ -697,7 +697,7 @@ TEST_F(ActorQueryTest, NodePositions_RigidStatic) {
       });
 }
 
-TEST_F(ActorQueryTestAsync, NodePositions_Soft) {
+TEST_IF_F(MOCHI_HAS_THREADS, ActorQueryTestAsync, NodePositions_Soft) {
   // This time, use AsyncScene::RegisterActorQuery (asynchronous API). We don't bother testing all
   // the query types this way because they should all be identical with regard to the deferred
   // registration mechanism.
@@ -2045,7 +2045,7 @@ class StageContactQueryTest
 };
 } // namespace
 
-TEST_P(StageContactQueryTest, MovingSyncContactsUseLastAssemblyStage) {
+TEST_IF_P(MOCHI_HAS_THREADS, StageContactQueryTest, MovingSyncContactsUseLastAssemblyStage) {
   auto* bottom = CreateRigidCube(_scene, 1_r, Real3{});
   auto* top = CreateRigidCube(_scene, 0.5_r, Real3{0.25_r, 0.99_r, 0.25_r});
   for (auto* actor : {top, bottom}) {

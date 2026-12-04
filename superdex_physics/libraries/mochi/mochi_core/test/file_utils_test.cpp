@@ -83,8 +83,7 @@ TEST(FileUtils, CreateTempDirectory) {
   }
 }
 
-TEST(FileUtils, CreateTempDirectoryConcurrent) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, FileUtils, CreateTempDirectoryConcurrent) {
   int constexpr kNumThreads = 4;
   int constexpr kNumPathsPerThread = 1000;
   DynamicArray<std::thread> threads;
@@ -195,8 +194,7 @@ TEST(FileUtils, CreateTempFile) {
   }
 }
 
-TEST(FileUtils, CreateTempFileConcurrent) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, FileUtils, CreateTempFileConcurrent) {
   int constexpr kNumThreads = 4;
   int constexpr kNumPathsPerThread = 1000;
   DynamicArray<std::thread> threads;

@@ -59,7 +59,7 @@ namespace mochi::test {
     TEST_IF(condition, testFixtureName, testCaseName)
 
   Any disabled test names will be prefixed with "DISABLED_". When you run the test executable, it
-  will warn your that some tests were disabled. Use argument "--gtest_also_run_disabled_test" to run
+  will warn you that some tests were disabled. Use argument "--gtest_also_run_disabled_test" to run
   them anyway.
 
   Example: To enable a test ONLY if MOCHI_USE_FEATURE_XXX is 1, you can write:
@@ -81,16 +81,17 @@ namespace mochi::test {
 #define MOCHI_TEST_IF_IMPL_1(macro, fixture, name) macro(fixture, name)
 
 /**
-  Skip the current test unless numThreads threads, counting the calling thread, can run
-  concurrently. For tests that need worker threads, which WebAssembly builds without threads cannot
-  create. Like GTEST_SKIP, it only returns from the current function, so call it from the test body
-  or from SetUp.
+  Skip the current test unless numConcurrentThreads threads, counting the calling thread, can run
+  concurrently in hardware. Use only when time-sliced execution cannot satisfy the test (for
+  example, tight spin waits with short deadlines). Use TEST_IF with MOCHI_HAS_THREADS for tests that
+  require thread creation. Like GTEST_SKIP, it only returns from the current function, so call it
+  from the test body or from SetUp. Tests skipped in this way will be reported as warnings by CI.
 */
-#define MOCHI_SKIP_IF_FEWER_PROCESSORS(numThreads)                                  \
-  if (::mochi::TaskScheduler::GetNumSupportedLogicalProcessors() >= (numThreads)) { \
-  } else                                                                            \
-    GTEST_SKIP() << "Needs " << (numThreads) << " concurrent threads, but only "    \
-                 << ::mochi::TaskScheduler::GetNumSupportedLogicalProcessors()      \
+#define MOCHI_SKIP_IF_FEWER_PROCESSORS(numConcurrentThreads)                                  \
+  if (::mochi::TaskScheduler::GetNumSupportedLogicalProcessors() >= (numConcurrentThreads)) { \
+  } else                                                                                      \
+    GTEST_SKIP() << "Needs " << (numConcurrentThreads) << " concurrent threads, but only "    \
+                 << ::mochi::TaskScheduler::GetNumSupportedLogicalProcessors()                \
                  << " are available."
 
 /**

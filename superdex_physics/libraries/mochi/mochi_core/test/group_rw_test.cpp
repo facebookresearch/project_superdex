@@ -359,7 +359,13 @@ TEST(GroupReaderWriter, H5Bytes) {
   FullGroupReaderWriterTest(/*readFromBytes*/ true);
 }
 
-TEST_IF(MOCHI_USE_HDF5, GroupReaderWriter, H5Concurrent) {
+#if MOCHI_USE_HDF5 && MOCHI_HAS_THREADS
+#define MOCHI_TEST_HDF5_THREADS 1
+#else
+#define MOCHI_TEST_HDF5_THREADS 0
+#endif
+
+TEST_IF(MOCHI_TEST_HDF5_THREADS, GroupReaderWriter, H5Concurrent) {
   int constexpr kNumThreads = 4;
   int constexpr kNumIters = 8;
 

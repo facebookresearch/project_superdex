@@ -369,15 +369,14 @@ TEST(ActorPreconditionerTest, MissingInteractionEntryPolicies) {
   checkInteractionFormat(blockSparseInteraction);
 }
 
-TEST(ActorPreconditionerTest, RefreshBlockSparseCopyAcrossWorkers) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, ActorPreconditionerTest, RefreshBlockSparseCopyAcrossWorkers) {
   // More values than one task copies, so the refresh splits the copy.
   auto const actor = MakeBlockSparseMatrix<real, 3>(7, 7, 7);
   ActorPseudoMatrix<real> const pseudoMatrix{
       .offset = 0, .actorMatrix = AsConstView(actor), .interactionMatrices = {}};
   auto copy = ToBlockSparseMatrix<3, MissingSparsityPolicy::Discard>(pseudoMatrix);
   copy.SetZero();
-  TaskScheduler scheduler(2);
+  TaskScheduler scheduler(Min(2, TaskScheduler::GetNumSupportedLogicalProcessors()));
   details::RefreshBlockSparseCopy<MissingSparsityPolicy::Discard>(pseudoMatrix, copy);
   EXPECT_SPAN_EQ(actor.Values(), copy.Values());
 }

@@ -67,13 +67,6 @@ MochiContextTestBase::~MochiContextTestBase() {
 */
 
 void MochiContextTestBase::SetUp() {
-  // Skip tests that need worker threads where none can run. The context is still created, without
-  // workers, because derived fixtures continue their SetUp after this one.
-  if (_numWorkerThreads > 0 && TaskScheduler::GetNumSupportedLogicalProcessors() < 2) {
-    [] { MOCHI_SKIP_IF_FEWER_PROCESSORS(2); }();
-    _numWorkerThreads = 0;
-  }
-
   // Create mochi::Context
   _mochiContext = mochi::CreateContext(_numWorkerThreads);
   EXPECT_NE((Context*)nullptr, _mochiContext);

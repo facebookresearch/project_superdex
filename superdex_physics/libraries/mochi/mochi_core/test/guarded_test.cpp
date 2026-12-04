@@ -272,8 +272,7 @@ TEST(Guarded, TryMutateRunsWhenUncontended) {
   EXPECT_EQ(g.Load(), 5);
 }
 
-TEST(Guarded, TryMutateFailsWhenLockHeld) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, Guarded, TryMutateFailsWhenLockHeld) {
   Guarded<int> g(1);
 
   std::atomic<bool> lockHeld{false};
@@ -304,8 +303,7 @@ TEST(Guarded, TryMutateFailsWhenLockHeld) {
 // Multi-threaded serialization: these fail (lost updates / TSAN races) without a real lock
 // -------------------------------------------------------------------------------------------------
 
-TEST(Guarded, ConcurrentMutationsHaveNoLostUpdates) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, Guarded, ConcurrentMutationsHaveNoLostUpdates) {
   constexpr int kThreads = 8;
   constexpr int kIncrements = 5000;
 
@@ -320,8 +318,7 @@ TEST(Guarded, ConcurrentMutationsHaveNoLostUpdates) {
   EXPECT_EQ(counter.Load(), static_cast<long long>(kThreads) * kIncrements);
 }
 
-TEST(Guarded, ConcurrentContainerInsertionsPreserveAllElements) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, Guarded, ConcurrentContainerInsertionsPreserveAllElements) {
   constexpr int kThreads = 8;
   constexpr int kPerThread = 1000;
 
@@ -348,8 +345,7 @@ TEST(Guarded, ConcurrentContainerInsertionsPreserveAllElements) {
 // SharedGuarded: concurrent readers never observe a half-applied mutation
 // -------------------------------------------------------------------------------------------------
 
-TEST(SharedGuarded, ConcurrentReadersNeverSeeTornWrites) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, SharedGuarded, ConcurrentReadersNeverSeeTornWrites) {
   constexpr int kWriters = 4;
   constexpr int kWrites = 5000;
   constexpr int kReaders = 4;
@@ -385,12 +381,7 @@ TEST(SharedGuarded, ConcurrentReadersNeverSeeTornWrites) {
   EXPECT_EQ(finalPair.b, kWriters * kWrites);
 }
 
-TEST(SharedGuarded, AllowsConcurrentReaders) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
-  if (std::thread::hardware_concurrency() < 2) {
-    GTEST_SKIP() << "Concurrent reader overlap requires at least 2 hardware threads.";
-  }
-
+TEST_IF(MOCHI_HAS_THREADS, SharedGuarded, AllowsConcurrentReaders) {
   constexpr int kReaders = 4;
   constexpr int kRequiredOverlap = 2;
   constexpr auto kTimeout = std::chrono::seconds(60); // Way more than enough time.
@@ -441,8 +432,7 @@ TEST(Guarded, CrossTraitsMoveTransfersValue) {
   EXPECT_EQ(sg2.Load(), 42);
 }
 
-TEST(Guarded, CrossTraitsMoveIsDeadlockFreeUnderContention) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, Guarded, CrossTraitsMoveIsDeadlockFreeUnderContention) {
   constexpr int kIters = 5000;
 
   // Both start equal, so every move copies the same value regardless of interleaving; the result is

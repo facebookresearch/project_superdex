@@ -903,7 +903,7 @@ class ArticulatedJointWrenchMatrixTest : public test::MochiSceneTestBase,
                                          public ::testing::WithParamInterface<WrenchCase> {
  public:
   ArticulatedJointWrenchMatrixTest() {
-    _numWorkerThreads = 4;
+    _numWorkerThreads = MOCHI_HAS_THREADS ? 4 : 0;
   }
 };
 
@@ -948,7 +948,10 @@ INSTANTIATE_TEST_SUITE_P(
 
 using ArticulatedJointWrenchThreadingTest = ArticulatedJointWrenchMatrixTest;
 
-TEST_P(ArticulatedJointWrenchThreadingTest, SameWrenchesWithAndWithoutWorkerThreads) {
+TEST_IF_P(
+    MOCHI_HAS_THREADS,
+    ArticulatedJointWrenchThreadingTest,
+    SameWrenchesWithAndWithoutWorkerThreads) {
   Actor* actor = nullptr;
   auto run = [&](bool singleThreaded) {
     _mochiContext->SetIsSingleThreaded(singleThreaded);

@@ -926,29 +926,23 @@ TEST(TaskScheduler, UnboundUtils) {
   TestUtilityFunctions();
 }
 
-TEST(TaskScheduler, NumThreads0) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(
-      2); // TestTaskScheduler(0) runs a TaskScheduler within another thread
+TEST_IF(MOCHI_HAS_THREADS, TaskScheduler, NumThreads0) {
   TestTaskScheduler(0);
 }
 
-TEST(TaskScheduler, NumThreads1) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, TaskScheduler, NumThreads1) {
   TestTaskScheduler(1);
 }
 
-TEST(TaskScheduler, NumThreads2) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, TaskScheduler, NumThreads2) {
   TestTaskScheduler(2);
 }
 
-TEST(TaskScheduler, NumThreads3) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, TaskScheduler, NumThreads3) {
   TestTaskScheduler(3);
 }
 
-TEST(TaskScheduler, ParallelForRangeClaimsUnstartedSubRanges) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, TaskScheduler, ParallelForRangeClaimsUnstartedSubRanges) {
   // The only worker stays busy until ParallelForRange returns, so the calling thread must run every
   // sub-range. Waiting for the worker instead would deadlock.
   TaskScheduler scheduler(1);
@@ -987,8 +981,7 @@ TEST(TaskScheduler, ParallelForRangeClaimsUnstartedSubRanges) {
   });
 }
 
-TEST(TaskScheduler, IsCurrentThreadAWorker) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, TaskScheduler, IsCurrentThreadAWorker) {
   TaskScheduler scheduler(1);
   EXPECT_FALSE(TaskScheduler::IsCurrentThreadAWorker());
 
@@ -1006,8 +999,7 @@ TEST(TaskScheduler, IsCurrentThreadAWorker) {
   sem.Wait();
 }
 
-TEST(TaskScheduler, GetNumOtherThreads) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, TaskScheduler, GetNumOtherThreads) {
   bool const wasWarningEnabled = IsLogChannelEnabled(LogChannel::Warning);
   if (TaskScheduler::GetNumSupportedLogicalProcessors() < 3) {
     // Disable warnings about using more threads than can run concurrently on the device.
@@ -1068,7 +1060,7 @@ TEST(TaskScheduler, GetNumOtherThreads) {
   }
 }
 
-TEST(TaskScheduler, ParallelBarrier) {
+TEST_IF(MOCHI_HAS_THREADS, TaskScheduler, ParallelBarrier) {
   MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
   TestParallelBarrier(true, false);
   TestParallelBarrier(false, false);

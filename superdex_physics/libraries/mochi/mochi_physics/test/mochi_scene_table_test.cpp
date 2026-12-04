@@ -109,8 +109,7 @@ TEST(SceneTable, ReserveFailsAfterTheLastHandle) {
   EXPECT_FALSE(table.Reserve().IsValid());
 }
 
-TEST(SceneTable, WritersOnManyThreadsNeverShareAHandle) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, SceneTable, WritersOnManyThreadsNeverShareAHandle) {
   constexpr int kWriters = 4;
   constexpr int kChurnsPerWriter = 20'000;
   // More slots than writers, so Reserve never runs out, but few enough that writers reuse each
@@ -153,8 +152,7 @@ TEST(SceneTable, WritersOnManyThreadsNeverShareAHandle) {
   EXPECT_EQ(unique.size(), total);
 }
 
-TEST(SceneTable, FindNeverReturnsAnotherHandlesSceneWhileSlotsAreReused) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, SceneTable, FindNeverReturnsAnotherHandlesSceneWhileSlotsAreReused) {
   constexpr int kReaders = 4;
   constexpr int kStable = 4;
   constexpr int kChurned = 4;

@@ -2157,8 +2157,8 @@ TEST_F(SceneSleep, LateRestoreFailureQueuesRecoveryWake) {
   _scene->CaptureStateToBytes(captured, test::ExpectOK{});
   DynamicArray<uint8_t> invalid = captured;
   auto const payload = GetCapturedPayload(invalid, SReflect::GetTypeId<CWakeUpRequests>());
-  ASSERT_EQ(sizeof(bool) + sizeof(size_t), payload.size());
-  size_t const invalidRegionCount = 1;
+  uint64_t const invalidRegionCount = 1;
+  ASSERT_EQ(sizeof(bool) + sizeof(invalidRegionCount), payload.size());
   std::memcpy(payload.data() + sizeof(bool), &invalidRegionCount, sizeof(invalidRegionCount));
   _scene->RestoreStateFromBytes(invalid, test::ExpectNotOK{});
   EXPECT_TRUE(GetRegistry().ctx<CWakeUpRequests const>().wakeAll);

@@ -1479,8 +1479,7 @@ TEST(AMG, RigidModesAcceptanceTransitions) {
 // single-threaded results. The bar, 2084 x 2 x 2 nodes, is just long enough for each parallel loop
 // of the setup over the fine nodes, their weights or their aggregates to split into several tasks.
 // Node 0 is pinned as in the pinned bar, so that its first coarse level is stiffened and kept.
-TEST(AMG, RigidModesParallelSetup) {
-  MOCHI_SKIP_IF_FEWER_PROCESSORS(2);
+TEST_IF(MOCHI_HAS_THREADS, AMG, RigidModesParallelSetup) {
   constexpr Int3 kCells{2083, 1, 1};
   AMGProblem<BlockSparseMatrix<real, 3>> problem{
       .A = mochi::test::MakeBlockSparseMatrix<real, 3>(kCells[0], kCells[1], kCells[2])};
@@ -1514,7 +1513,7 @@ TEST(AMG, RigidModesParallelSetup) {
     return z;
   };
   ColumnVector<real> const serial = solveOutputs();
-  TaskScheduler scheduler(2);
+  TaskScheduler scheduler(Min(2, TaskScheduler::GetNumSupportedLogicalProcessors()));
   EXPECT_TRUE(NearEqualVectors(serial, solveOutputs()));
 }
 
