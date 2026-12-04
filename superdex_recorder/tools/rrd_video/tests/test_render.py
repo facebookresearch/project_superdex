@@ -24,13 +24,14 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import numpy as np
 import pyarrow.compute as pc
 import rerun as rr  # @manual
 import rerun.experimental as rre  # @manual
 from PIL import Image
-from rrd_video import encode, viewer
+from rrd_video import cli, encode, viewer
 from rrd_video.camera import CameraPose
 from rrd_video.cli import run
 from rrd_video.recording import Recording
@@ -216,6 +217,20 @@ class RenderTest(unittest.TestCase):
             quiet_run(["render", str(good), "--out", str(out), "--size", "320x180"]), 1
         )
         self.assertEqual([p.name for p in out.iterdir()], ["a_slide.last.png"])
+
+    def test_a_render_that_leaves_no_manifest_or_video_exits_1(self) -> None:
+        recording = synthetic.write(
+            self.dir / "slide.rrd", synthetic.sliding_box_scene(frames=3)
+        )
+        out = self.dir / "out"
+        missing = [{"outputs": [str(out / "slide.webm")]}]
+        with mock.patch.object(cli, "_publish_all", return_value=missing):
+            self.assertEqual(
+                quiet_run(
+                    ["render", str(recording), "--out", str(out), "--size", "320x180"]
+                ),
+                1,
+            )
 
     def test_errors_exit_1_without_writing(self) -> None:
         recording = synthetic.write(

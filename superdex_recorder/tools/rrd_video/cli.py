@@ -353,7 +353,26 @@ def _render(context: _Context) -> dict[str, Any]:
         _render_one(args, tools, chooser, item, work / "out" / str(index))
         for index, item in enumerate(inputs)
     ]
-    return {"videos": _publish_all(context, staged)}
+    videos = _publish_all(context, staged)
+    for video in videos:
+        _check_written(context, video["outputs"])
+    return {"videos": videos}
+
+
+def _check_written(context: _Context, outputs: list[str]) -> None:
+    """After publishing, refuses a render that left no manifest or no video, so it cannot pass
+    as a success (what it did publish stays)."""
+    for suffixes in ((".video.json",), (".mp4", ".webm")):
+        written = [
+            o
+            for o in outputs
+            if o.endswith(suffixes)
+            and (context.storage(o) is not None or Path(o).is_file())
+        ]
+        if not written:
+            raise RecordingError(
+                f"The render wrote no {' or '.join(suffixes)}: {outputs}"
+            )
 
 
 @dataclass(frozen=True)
