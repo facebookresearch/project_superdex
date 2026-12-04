@@ -18,6 +18,8 @@
 #include <mochi_renderer/render_space.h>
 #include <mochi_renderer/types.h>
 
+#include <mochi_core/mochi_platform.h>
+#include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/coordinate_space_converter.h>
 
 #include <gtest/gtest.h>
@@ -134,7 +136,7 @@ TEST(ProducerConsumerBufferTest, LatestValueWins) {
   EXPECT_TRUE(val >= 1 && val <= 3);
 }
 
-TEST(ProducerConsumerBufferTest, ThreadSafety) {
+TEST_IF(MOCHI_HAS_THREADS, ProducerConsumerBufferTest, ThreadSafety) {
   ProducerConsumerBuffer<int> buffer;
   constexpr int kIterations = 10000;
 
