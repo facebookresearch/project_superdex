@@ -1,0 +1,125 @@
+<!doctype html>
+<!--
+  Copyright (c) Meta Platforms, Inc. and affiliates.
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+
+  Two scenes side by side in lockstep: both are paused, and the page steps them together.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SuperDex: two scenes in lockstep</title>
+<meta name="superdex-scenes" content="prefabs/house_of_cards/tuning/stand.superdex_tuner">
+<style>
+  body { font: 15px system-ui, sans-serif; margin: 0; background: #16171a; color: #ddd; }
+  main { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+  h1 { font-weight: 600; font-size: 22px; margin: 0 0 6px; }
+  p { color: #bbb; line-height: 1.45; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pair figure { margin: 0; }
+  figcaption { margin-top: 6px; font-weight: 600; }
+  .bar { display: flex; gap: 10px; align-items: center; margin: 10px 0; }
+  button { font: 600 13px system-ui, sans-serif; padding: 6px 14px; border: 0; border-radius: 6px;
+           background: #ffb347; color: #16171a; cursor: pointer; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  #time { font: 13px ui-monospace, monospace; color: #9ad; }
+  @media (max-width: 700px) { .pair { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Two scenes, in lockstep</h1>
+  <p>The house of cards standing (left), and with a card pulled out of it (right). The page pauses
+    both and steps them together, so they stay at the same simulation time even when one is slower
+    to compute.</p>
+  <div class="pair">
+    <figure>
+      <superdex-scene id="left" src="prefabs/house_of_cards/tuning/stand.superdex_tuner" rate="240"
+                      controls="none" paused start-label="&#9654; Start both"></superdex-scene>
+      <figcaption>Standing</figcaption>
+    </figure>
+    <figure>
+      <superdex-scene id="right" src="prefabs/house_of_cards/tuning/pull.superdex_tuner"
+                      rate="240" controls="none" paused start-label="&#9654; Start both"></superdex-scene>
+      <figcaption>A card pulled out</figcaption>
+    </figure>
+  </div>
+  <div class="bar">
+    <button id="toggle" disabled>Pause</button>
+    <button id="reset" disabled>Restart</button>
+    <span id="time"></span>
+  </div>
+</main>
+<script src="superdex-embed.js"></script>
+<script>
+  const left = document.getElementById('left');
+  const right = document.getElementById('right');
+  const toggle = document.getElementById('toggle');
+  const reset = document.getElementById('reset');
+  let running = false;
+  let timeStep = 1 / 240;
+
+  async function startBoth() {
+    const [info] = await Promise.all([left.start(), right.start()]);
+    timeStep = info.timeStep;
+    toggle.disabled = reset.disabled = false;
+    if (!running) {
+      running = true;
+      run();
+    }
+  }
+  left.addEventListener('superdex-loaded', () => startBoth());
+  right.addEventListener('superdex-loaded', () => startBoth());
+
+  // One frame's worth of steps for both, then the next frame: if either is slow, both slow down. A
+  // new loop ends the one before, even while its steps are on their way.
+  let loop = 0;
+  function run() {
+    const id = ++loop;
+    let last = 0;
+    const tick = async now => {
+      if (!running || id !== loop) {
+        return;
+      }
+      const elapsed = last ? Math.min((now - last) / 1000, 0.05) : 1 / 60;
+      last = now;
+      const steps = Math.max(1, Math.round(elapsed / timeStep));
+      try {
+        const [a] = await Promise.all([left.step(steps), right.step(steps)]);
+        document.getElementById('time').textContent = `sim time ${a.simTime.toFixed(2)} s`;
+      } catch (error) {
+        console.error(error);
+        running = false;
+        toggle.textContent = 'Play';
+        return;
+      }
+      requestAnimationFrame(tick);
+    };
+    tick(performance.now());
+  }
+
+  toggle.addEventListener('click', () => {
+    running = !running;
+    toggle.textContent = running ? 'Pause' : 'Play';
+    if (running) {
+      run();
+    }
+  });
+  reset.addEventListener('click', async () => {
+    await Promise.all([left.reset(), right.reset()]);
+  });
+</script>
+</body>
+</html>

@@ -20,6 +20,9 @@ models see-through (the `show` command). A tuner file of a SuperDex scene (`.sup
 as `assets/tasks/box_and_blocks/pick_place_red.superdex_tuner`, plays its robots under their
 controllers, which its Controller Input loads drive along waypoints or keys, as
 `superdex_asset_tuner` runs them; bot skins are not drawn yet.
+`examples/site/` is a test site for the embeds: a gallery, two scenes stepped in lockstep, a page
+that plays the MIDI keyboard's loads from buttons and an index page, with its scenes' settings
+(`scenes.json`) and posters.
 
 ## Layout
 
@@ -34,6 +37,8 @@ controllers, which its Controller Input loads drive along waypoints or keys, as
   - `tuner_view.cpp`: a tuner file's or prefab's rendering, interaction and commands;
     `viewer_main.cpp` makes the scene a `load` command names: a file, or a JSON object with a file
     and options (physics rate, looping, camera).
+- `examples/`: what is built on it. `site/` is the test site, with `check_site.mjs`, which checks
+  its pages through the public API, and `capture_posters.mjs`.
 - `embed/`: `superdex-embed.js` (the `<superdex-scene>` element and the JavaScript API) and
   `pack_embeds.py`, which bundles the runtime with the scenes' assets for hosting, or into one
   self-contained page.
@@ -71,8 +76,8 @@ Links are fast by default (`-O1`, about a minute) for quick iteration. Pages tha
 full link, `-c superdex_web.wasm_link=full` (`-O3`, which also runs Binaryen's optimizer): a 12%
 smaller download, with about the same physics speed in Chrome, for a link of 13 to 19 minutes.
 
-Then bundle scenes with their assets (see [embed/README.md](embed/README.md)):
+Then bundle the test site and its scenes (see [embed/README.md](embed/README.md)):
 
 ```
-python3 embed/pack_embeds.py bundle --runtime <the viewer build> --out embed_bundle <scene ...>
+python3 embed/pack_embeds.py bundle --runtime <the viewer build> --out embed_site --site examples/site
 ```

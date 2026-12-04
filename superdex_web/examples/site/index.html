@@ -1,0 +1,52 @@
+<!doctype html>
+<!--
+  Copyright (c) Meta Platforms, Inc. and affiliates.
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+
+  One embedded scene, the snippet that makes it, and the other examples.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SuperDex embeds</title>
+<meta name="superdex-scenes" content="prefabs/house_of_cards/tuning/pull.superdex_tuner">
+<style>
+  body { font: 15px system-ui, sans-serif; margin: 0; background: #16171a; color: #ddd; }
+  main { max-width: 820px; margin: 24px auto; padding: 0 16px; line-height: 1.5; }
+  h1 { font-weight: 600; font-size: 22px; margin: 0 0 6px; }
+  p, li { color: #bbb; }
+  a { color: #ffb347; }
+  pre { background: #1f2126; border-radius: 8px; padding: 12px; overflow-x: auto; font-size: 13px; color: #ddd; }
+</style>
+</head>
+<body>
+<main>
+  <h1>SuperDex embeds</h1>
+  <p>A live SuperDex scene in a page: Mochi steps the physics in WebAssembly and Filament draws it
+    with WebGL2, in a worker so the page stays responsive. Drag a card to pull it.</p>
+  <superdex-scene src="prefabs/house_of_cards/tuning/pull.superdex_tuner" rate="240"></superdex-scene>
+  <p>The scene is the house of cards' <code>pull.superdex_tuner</code> file; the site's
+    <code>scenes.json</code> names the variants in the menu. The page needs only this:</p>
+  <pre>&lt;script src="superdex-embed.js"&gt;&lt;/script&gt;
+&lt;superdex-scene src="prefabs/house_of_cards/tuning/pull.superdex_tuner" rate="240"&gt;&lt;/superdex-scene&gt;</pre>
+  <ul>
+    <li><a href="gallery.html">Gallery</a>: one live scene with a tab per scene.</li>
+    <li><a href="compare.html">Two scenes in lockstep</a>: two scenes stepped together by the page.</li>
+    <li><a href="play.html">Play the MIDI keyboard</a>: the page drives a tuner file's loads.</li>
+  </ul>
+</main>
+<script src="superdex-embed.js"></script>
+</body>
+</html>

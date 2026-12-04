@@ -1,0 +1,135 @@
+{
+  "prefabs/house_of_cards/tuning/pull.superdex_tuner": {
+    "label": "pull a card",
+    "alt": "A card pulled straight out of the first level of a house of cards; the cards it held up fall.",
+    "poster": "./posters/house_of_cards_pull.webp",
+    "loop": true,
+    "variants": [
+      "prefabs/house_of_cards/tuning/stand.superdex_tuner"
+    ]
+  },
+  "prefabs/house_of_cards/tuning/stand.superdex_tuner": {
+    "label": "standing",
+    "alt": "A house of 26 playing cards standing still.",
+    "poster": "./posters/house_of_cards_stand.webp",
+    "variants": [
+      "prefabs/house_of_cards/tuning/pull.superdex_tuner"
+    ]
+  },
+  "prefabs/kitchen/sponge/tuning/lift.superdex_tuner": {
+    "label": "lift and press",
+    "alt": "A kitchen sponge lifted by its rigid grip, waved side to side, then pressed onto the ground: the soft foam pad sways, squashes and springs back.",
+    "poster": "./posters/kitchen_sponge_lift.webp",
+    "posterTime": 1.3,
+    "camera": {
+      "target": [
+        0.0,
+        0.0,
+        0.08
+      ],
+      "yaw": 35,
+      "pitch": 20,
+      "distance": 0.5
+    },
+    "loop": true,
+    "variants": [
+      "prefabs/kitchen/sponge/tuning/pinch.superdex_tuner"
+    ]
+  },
+  "prefabs/kitchen/sponge/tuning/pinch.superdex_tuner": {
+    "label": "pinch",
+    "alt": "Two fingertips pinch the foam pad of a kitchen sponge near one end and drag it while the grip is held: the pad dents, stretches and springs back.",
+    "poster": "./posters/kitchen_sponge_pinch.webp",
+    "posterTime": 1.5,
+    "camera": {
+      "target": [
+        0.03,
+        0.0,
+        0.03
+      ],
+      "yaw": 30,
+      "pitch": 25,
+      "distance": 0.3
+    },
+    "loop": true,
+    "variants": [
+      "prefabs/kitchen/sponge/tuning/lift.superdex_tuner"
+    ]
+  },
+  "prefabs/kitchen/tuning/rest.superdex_tuner": {
+    "label": "the kitchen",
+    "alt": "A kitchen counter with an inset sink, a faucet, a soap dispenser, a light switch on a tiled wall and a wall cabinet, with a jar, a sponge and plates; the props settle where they are placed.",
+    "poster": "./posters/kitchen_rest.webp",
+    "posterTime": 1.0,
+    "camera": {
+      "target": [
+        0.3,
+        0.0,
+        1.3
+      ],
+      "yaw": 20,
+      "pitch": 12,
+      "distance": 2.6
+    }
+  },
+  "prefabs/midi/tuning/feel.superdex_tuner": {
+    "label": "feel",
+    "alt": "A MIDI keyboard whose keys, buttons, slider, knob, pitch wheel, mod wheel and joystick are pressed together, then released.",
+    "poster": "./posters/midi_feel.webp",
+    "camera": {
+      "target": [
+        0.0,
+        0.0,
+        0.05
+      ],
+      "yaw": 0,
+      "pitch": 46,
+      "distance": 0.75
+    },
+    "loop": true
+  },
+  "prefabs/paper_cups/tuning/rest_pyramid.superdex_tuner": {
+    "label": "pyramid",
+    "alt": "A pyramid of ten upside-down paper cups, each resting with its rim on the bottoms of the two cups below.",
+    "poster": "./posters/paper_cups_rest_pyramid.webp"
+  },
+  "prefabs/puzzle_cube/tuning/solve.superdex_tuner": {
+    "label": "solve",
+    "alt": "A scrambled 2x2 puzzle cube solved in nine moves, then turned to show all six faces.",
+    "poster": "./posters/puzzle_cube_solve.webp",
+    "loop": true
+  },
+  "prefabs/shape_box/tuning/insert_lid.superdex_tuner": {
+    "label": "insert",
+    "alt": "The triangle, cross and square blocks pushed through their holes in a shape sorter's lid.",
+    "poster": "./posters/shape_box_insert_lid.webp",
+    "camera": {
+      "target": [
+        0.0,
+        0.0,
+        0.1
+      ],
+      "yaw": 34,
+      "pitch": 32,
+      "distance": 0.55
+    },
+    "loop": true
+  },
+  "tasks/box_and_blocks/pick_place_red.superdex_tuner": {
+    "label": "pick and place",
+    "alt": "An FR3 arm with a two-finger gripper picks the red block out of one compartment of a box, lifts it over the partition and places it in the other.",
+    "poster": "./posters/box_and_blocks_pick_place_red.webp",
+    "posterTime": 5.4,
+    "camera": {
+      "target": [
+        0.05,
+        0.0,
+        1.08
+      ],
+      "yaw": 35,
+      "pitch": 18,
+      "distance": 1.4
+    },
+    "loop": true
+  }
+}

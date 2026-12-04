@@ -1,0 +1,126 @@
+<!doctype html>
+<!--
+  Copyright (c) Meta Platforms, Inc. and affiliates.
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+
+  Play: the visitor drives a tuner file's loads instead of its script. Every load of the MIDI
+  keyboard's feel tuner gets a button; holding it applies the load.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SuperDex: play the MIDI keyboard</title>
+<meta name="superdex-scenes" content="prefabs/midi/tuning/feel.superdex_tuner">
+<style>
+  body { font: 15px system-ui, sans-serif; margin: 0; background: #16171a; color: #ddd; }
+  main { max-width: 960px; margin: 24px auto; padding: 0 16px; }
+  h1 { font-weight: 600; font-size: 22px; margin: 0 0 6px; }
+  p { color: #bbb; line-height: 1.45; }
+  #loads { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  #loads button { font: 600 13px system-ui, sans-serif; padding: 10px 14px; border: 1px solid #3a3d44;
+                  border-radius: 8px; background: #1f2126; color: #ddd; cursor: pointer; user-select: none;
+                  touch-action: none; }
+  #loads button.down { background: #ffb347; color: #16171a; border-color: #ffb347; }
+  kbd { font: 11px ui-monospace, monospace; color: #999; margin-left: 6px; }
+  label { color: #bbb; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Play the MIDI keyboard</h1>
+  <p>The tuner file scripts each control's load. Here the page holds every load at zero and applies
+    one while you hold its button (or its key), through <code>scene.drive(load, value)</code>.</p>
+  <superdex-scene id="scene" src="prefabs/midi/tuning/feel.superdex_tuner" rate="200" loop="false"
+                  autoplay></superdex-scene>
+  <div id="loads"></div>
+  <label>Strength <input id="strength" type="range" min="0.25" max="3" step="0.25" value="1">
+    <span id="strength-value">1x</span></label>
+</main>
+<script src="superdex-embed.js"></script>
+<script>
+  const scene = document.getElementById('scene');
+  const loads = document.getElementById('loads');
+  const strength = document.getElementById('strength');
+  const KEYS = 'asdfghjk';
+  strength.addEventListener('input', () => {
+    document.getElementById('strength-value').textContent = strength.value + 'x';
+  });
+
+  // Key -> [press, lift] for the scene loaded now. With Shift, a key still lifts what it pressed,
+  // and leaving the window lifts them all: their keyups come here no more.
+  const keyActions = {};
+  document.addEventListener('keydown', event => {
+    const action = keyActions[event.key.toLowerCase()];
+    if (action && !event.repeat) {
+      action[0]();
+    }
+  });
+  document.addEventListener('keyup', event => {
+    const action = keyActions[event.key.toLowerCase()];
+    if (action) {
+      action[1]();
+    }
+  });
+  window.addEventListener('blur', () => Object.values(keyActions).forEach(([, lift]) => lift()));
+
+  scene.addEventListener('superdex-loaded', async event => {
+    loads.innerHTML = '';
+    const list = event.detail.loads || [];
+    // Off until pressed: a driven load replaces its script.
+    await Promise.all(list.map(load => scene.drive(load.name, 0)));
+    list.forEach((load, i) => {
+      const button = document.createElement('button');
+      button.textContent = load.name.replace(/_/g, ' ');
+      const press = () => {
+        button.classList.add('down');
+        scene.drive(load.name, load.magnitude * Number(strength.value));
+      };
+      const lift = () => {
+        if (button.classList.contains('down')) {
+          button.classList.remove('down');
+          scene.drive(load.name, 0);
+        }
+      };
+      button.addEventListener('pointerdown', event => {
+        button.setPointerCapture(event.pointerId);
+        press();
+      });
+      button.addEventListener('pointerup', lift);
+      button.addEventListener('pointercancel', lift);
+      const isKey = event => event.key === 'Enter' || event.key === ' ';
+      button.addEventListener('keydown', event => {
+        if (isKey(event) && !event.repeat) {
+          event.preventDefault();
+          press();
+        }
+      });
+      button.addEventListener('keyup', event => {
+        if (isKey(event)) {
+          lift();
+        }
+      });
+      const key = KEYS[i];
+      if (key) {
+        const hint = document.createElement('kbd');
+        hint.textContent = key.toUpperCase();
+        button.appendChild(hint);
+        keyActions[key] = [press, lift];
+      }
+      loads.appendChild(button);
+    });
+  });
+</script>
+</body>
+</html>

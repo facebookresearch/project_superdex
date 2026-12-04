@@ -46,6 +46,9 @@ the page belong to the page.
 - **Program**: anything else, from page code with the API below (two scenes stepped together, labels
   that follow bodies).
 
+The test site, `../examples/site/`, has an example of each: `gallery.html`, `play.html`,
+`compare.html`, and `index.html`.
+
 ## `<superdex-scene>` attributes
 
 | Attribute | Meaning |

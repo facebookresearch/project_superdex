@@ -1,0 +1,169 @@
+<!doctype html>
+<!--
+  Copyright (c) Meta Platforms, Inc. and affiliates.
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+
+  The gallery: one live scene, a tab per scene, and a link per scene (#house_of_cards).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SuperDex gallery</title>
+<meta name="superdex-scenes" content="prefabs/house_of_cards/tuning/stand.superdex_tuner prefabs/puzzle_cube/tuning/solve.superdex_tuner prefabs/paper_cups/tuning/rest_pyramid.superdex_tuner prefabs/midi/tuning/feel.superdex_tuner prefabs/shape_box/tuning/insert_lid.superdex_tuner prefabs/kitchen/sponge/tuning/lift.superdex_tuner prefabs/kitchen/tuning/rest.superdex_tuner tasks/box_and_blocks/pick_place_red.superdex_tuner">
+<style>
+  body { font: 15px system-ui, sans-serif; margin: 0; background: #16171a; color: #ddd; }
+  main { max-width: 960px; margin: 24px auto; padding: 0 16px; }
+  h1 { font-weight: 600; font-size: 22px; margin: 0 0 12px; }
+  nav { display: flex; gap: 6px; margin: 0 0 10px; flex-wrap: wrap; }
+  nav a { font: 600 13px system-ui, sans-serif; padding: 6px 12px; border: 1px solid #3a3d44;
+          border-radius: 6px; background: #1f2126; color: #ccc; text-decoration: none; }
+  nav a.active { background: #ffb347; color: #16171a; border-color: #ffb347; }
+  #status { margin: 10px 0 6px; font: 13px ui-monospace, monospace; color: #9ad; min-height: 1.2em; }
+  #caption { margin: 6px 0; color: #bbb; line-height: 1.45; }
+  details { margin-top: 8px; color: #777; }
+  #log { font: 11px ui-monospace, monospace; white-space: pre-wrap; max-height: 160px; overflow: auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1>SuperDex</h1>
+  <nav id="tabs"></nav>
+  <div id="stage"></div>
+  <div id="status"></div>
+  <p id="caption"></p>
+  <details><summary>log</summary><div id="log"></div></details>
+</main>
+<script src="superdex-embed.js"></script>
+<script>
+  const SCENES = [
+    {
+      id: 'house_of_cards',
+      title: 'House of cards',
+      src: 'prefabs/house_of_cards/tuning/stand.superdex_tuner',
+      rate: 240,
+      caption: '26 playing cards standing still: a contact holds a load below the friction limit ' +
+        'without slipping. Grab a card and drag to pull it; drag empty space to orbit. Thin cards need ' +
+        'small time steps: below 240 Hz, falling cards can sink into each other and stick.',
+    },
+    {
+      id: 'puzzle_cube',
+      title: 'Puzzle cube',
+      src: 'prefabs/puzzle_cube/tuning/solve.superdex_tuner',
+      rate: 120,
+      caption: 'A scrambled 2x2 puzzle cube solved in the optimal nine moves, then turned to show all ' +
+        'six faces. Pose paths drag the turning layer\u2019s corners around the arc by position only; ' +
+        'their orientation comes from contact with the rest of the cube. It replays from the scramble.',
+    },
+    {
+      id: 'paper_cups',
+      title: 'Paper cups',
+      src: 'prefabs/paper_cups/tuning/rest_pyramid.superdex_tuner',
+      rate: 120,
+      caption: 'A pyramid of ten upside-down paper cups, each resting with its rim on the bottoms of the ' +
+        'two cups below. Grab a cup and drag to pull it out; drag empty space to orbit.',
+    },
+    {
+      id: 'midi_keyboard',
+      title: 'MIDI keyboard',
+      src: 'prefabs/midi/tuning/feel.superdex_tuner',
+      rate: 200,
+      caption: 'Every kind of control on a MIDI keyboard at once: keys, buttons, sliders, knobs, the ' +
+        'pitch wheel and the joystick, joints of one articulated actor. Each load ramps up over 3 s ' +
+        'and lets go. It replays.',
+    },
+    {
+      id: 'shape_sorter',
+      title: 'Shape sorter',
+      src: 'prefabs/shape_box/tuning/insert_lid.superdex_tuner',
+      rate: 200,
+      caption: 'The triangle, cross and square blocks pushed through their holes in a shape sorter\u2019s ' +
+        'lid with about a millimeter of clearance, without catching. Grab a block and drag; it replays.',
+    },
+    {
+      id: 'sponge',
+      title: 'Kitchen sponge',
+      src: 'prefabs/kitchen/sponge/tuning/lift.superdex_tuner',
+      rate: 200,
+      caption: 'A soft foam pad, a tetrahedral mesh simulated as a hyperelastic solid, hanging from a ' +
+        'rigid grip. The tuner lifts the sponge, waves it and presses it onto the ground; the pad sways, ' +
+        'squashes and springs back. Turn the script off to play with it: drag the grip around, or hold ' +
+        '"press" to push it down with 30 N. Switch to the pinch to see two fingertips dent the foam.',
+    },
+    {
+      id: 'kitchen',
+      title: 'The kitchen sink',
+      src: 'prefabs/kitchen/tuning/rest.superdex_tuner',
+      rate: 200,
+      caption: 'The literal kitchen sink: a counter with an inset sink, a faucet with a swiveling ' +
+        'spout, a soap dispenser, a light switch, a wall cabinet, a jar with a screw-on lid, the ' +
+        'sponge and four plates, every one a SuperDex prefab of its own. Open the cabinet doors, ' +
+        'swing the spout, flip the switch, or move the plates, the jar and the sponge around.',
+    },
+    {
+      id: 'pick_and_place',
+      title: 'Pick and place',
+      src: 'tasks/box_and_blocks/pick_place_red.superdex_tuner',
+      caption: 'An FR3 arm with a 2F-85 gripper picks the red block out of one compartment of a Box ' +
+        'and Block Test box, lifts it over the partition and places it in the other. The tuner file ' +
+        'scripts the robot\u2019s controllers: tool poses for the arm\u2019s operational space ' +
+        'controller and knuckle angles for the gripper\u2019s joint space controller. Drag a block or ' +
+        'a link of the arm; it replays.',
+    },
+  ];
+
+  const byHash = () => SCENES.find(s => '#' + s.id === location.hash) || SCENES[0];
+  const tabs = document.getElementById('tabs');
+  const scene = document.createElement('superdex-scene');
+  const first = byHash();
+  scene.setAttribute('src', first.src);
+  if (first.rate) {
+    scene.setAttribute('rate', first.rate);
+  }
+  scene.setAttribute('controls', 'full');
+  scene.setAttribute('autoplay', '');
+  scene.setAttribute('label', '');
+  document.getElementById('stage').appendChild(scene);
+
+  function show(entry) {
+    document.getElementById('caption').textContent = entry.caption;
+    for (const tab of tabs.children) {
+      tab.classList.toggle('active', tab.hash === '#' + entry.id);
+    }
+  }
+  for (const entry of SCENES) {
+    const tab = document.createElement('a');
+    tab.href = '#' + entry.id;
+    tab.textContent = entry.title;
+    tabs.appendChild(tab);
+  }
+  window.addEventListener('hashchange', () => {
+    const entry = byHash();
+    show(entry);
+    scene.load(entry.src, {rate: entry.rate}).catch(() => {});
+  });
+  show(first);
+
+  const log = document.getElementById('log');
+  scene.addEventListener('superdex-log', event => (log.textContent += event.detail.text + '\n'));
+  scene.addEventListener('superdex-error', event => (log.textContent += 'ERROR: ' + event.detail.message + '\n'));
+  scene.addEventListener('superdex-status', event => {
+    const s = event.detail;
+    document.getElementById('status').textContent =
+      `sim time ${s.simTime.toFixed(1)} s   |   ${Math.round(s.rate)} Hz physics, ` +
+      `${s.realTime.toFixed(2)}x real time   |   ${s.scene}`;
+  });
+</script>
+</body>
+</html>
