@@ -35,7 +35,22 @@
 #include <windows.h>
 #endif
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#include <emscripten/html5.h>
+#endif
+
 namespace ImGuios {
+
+#ifdef __EMSCRIPTEN__
+// In the browser the window fills the page. Emscripten's GLFW sets the canvas' CSS size from the
+// window's, so the window follows the browser window instead.
+static EM_BOOL OnBrowserWindowResize(int, EmscriptenUiEvent const* event, void* window) {
+  glfwSetWindowSize(
+      static_cast<GLFWwindow*>(window), event->windowInnerWidth, event->windowInnerHeight);
+  return EM_FALSE;
+}
+#endif
 
 Application::Application(std::unique_ptr<Window> mainWindow, McpConfig mcpConfig)
     : _mcpConfig(mcpConfig) {
@@ -69,7 +84,10 @@ Application::Application(std::unique_ptr<Window> mainWindow, McpConfig mcpConfig
     style.Colors[ImGuiCol_WindowBg].w = 1.0f;
   }
 
-#if defined(IMGUI_IMPL_OPENGL_ES2)
+#if defined(__EMSCRIPTEN__)
+  // WebGL 2 + GLSL ES 3.0
+  const char* glsl_version = "#version 300 es";
+#elif defined(IMGUI_IMPL_OPENGL_ES2)
   // GL ES 2.0 + GLSL 100
   const char* glsl_version = "#version 100";
 #elif defined(__APPLE__)
@@ -92,8 +110,17 @@ Application::Application(std::unique_ptr<Window> mainWindow, McpConfig mcpConfig
     ImGui_ImplGlfw_InitForOpenGL(_mainWindow->_window, true);
     ImGui_ImplOpenGL3_Init(glsl_version);
 
+#ifdef __EMSCRIPTEN__
+    // Dear ImGui's resize callback sizes the window to the canvas' CSS size, which follows the
+    // window here: remove it, and size the window to the browser window instead.
+    ImGui_ImplGlfw_InstallEmscriptenCallbacks(_mainWindow->_window, "#canvas");
+    emscripten_set_resize_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, false, nullptr);
+    emscripten_set_resize_callback(
+        EMSCRIPTEN_EVENT_TARGET_WINDOW, _mainWindow->_window, false, OnBrowserWindowResize);
+#else
     // enable MSAA
     glEnable(GL_MULTISAMPLE);
+#endif
   }
 
   // add fonts
@@ -108,13 +135,13 @@ Application::Application(std::unique_ptr<Window> mainWindow, McpConfig mcpConfig
   LoadFont("Roboto Mono Italic", 16, RobotoMono_Italic_ttf, RobotoMono_Italic_ttf_len);
 
   // Font/style DPI compensation differs by platform because of how GLFW reports coordinates:
-  // - macOS: ImGui works in logical points (screen coords ≠ framebuffer pixels).
+  // - macOS and the browser: ImGui works in logical points (screen coords ≠ framebuffer pixels).
   //   Fonts rasterized at dpiScale * fontSize are oversized in logical coords, so
   //   FontGlobalScale compensates.
   // - Windows/Linux: ImGui works in physical pixels (screen coords == framebuffer pixels
   //   when DPI-aware). Fonts are already the correct physical size. Instead, scale all
   //   style sizes (padding, scrollbar, etc.) so UI elements match the display DPI.
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__EMSCRIPTEN__)
   io.FontGlobalScale = 1.0f / _dpiScale;
 #else
   if (_dpiScale > 1.0f) {
@@ -198,34 +225,56 @@ void Application::Run() {
   }
   OnInitialize();
   McpInitialize();
-  ImGuiIO& io = ImGui::GetIO();
+#ifdef __EMSCRIPTEN__
+  // The browser owns the loop: it runs a frame per animation frame, and Run does not return.
+  emscripten_set_main_loop_arg(
+      [](void* application) {
+        auto* app = static_cast<Application*>(application);
+        if (app->_running) {
+          app->RunFrame();
+        } else {
+          emscripten_cancel_main_loop();
+          app->OnShutdown();
+          app->McpShutdown();
+        }
+      },
+      this,
+      0,
+      true);
+#else
   while (!glfwWindowShouldClose(_mainWindow->_window) && _running) {
-    glfwPollEvents();
-    // Start the Dear ImGui frame
-    ImGui_ImplOpenGL3_NewFrame();
-    ImGui_ImplGlfw_NewFrame();
-    ImGui::NewFrame();
-    OnUpdate();
-    // Rendering
-    ImGui::Render();
-    int display_w, display_h;
-    glfwGetFramebufferSize(_mainWindow->_window, &display_w, &display_h);
-    glViewport(0, 0, display_w, display_h);
-    OnMainWindowRender();
-    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-    if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
-      GLFWwindow* backup_current_context = glfwGetCurrentContext();
-      ImGui::UpdatePlatformWindows();
-      ImGui::RenderPlatformWindowsDefault();
-      glfwMakeContextCurrent(backup_current_context);
-    }
-    glfwSwapBuffers(_mainWindow->_window);
-    OnPostSwap();
-    McpPostSwap();
+    RunFrame();
   }
   OnShutdown();
   McpShutdown();
   _running = false;
+#endif
+}
+
+void Application::RunFrame() {
+  glfwPollEvents();
+  // Start the Dear ImGui frame
+  ImGui_ImplOpenGL3_NewFrame();
+  ImGui_ImplGlfw_NewFrame();
+  ImGui::NewFrame();
+  OnUpdate();
+  // Rendering
+  ImGui::Render();
+  int display_w = 0;
+  int display_h = 0;
+  glfwGetFramebufferSize(_mainWindow->_window, &display_w, &display_h);
+  glViewport(0, 0, display_w, display_h);
+  OnMainWindowRender();
+  ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+  if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
+    GLFWwindow* backup_current_context = glfwGetCurrentContext();
+    ImGui::UpdatePlatformWindows();
+    ImGui::RenderPlatformWindowsDefault();
+    glfwMakeContextCurrent(backup_current_context);
+  }
+  glfwSwapBuffers(_mainWindow->_window);
+  OnPostSwap();
+  McpPostSwap();
 }
 
 void Application::OnMainWindowRender() {

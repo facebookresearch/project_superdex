@@ -23,6 +23,10 @@
 #include <windows.h>
 #endif
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 namespace ImGuios {
 
 static void glfw_window_close_callback(GLFWwindow* glfwWindow) {
@@ -104,6 +108,12 @@ Window::Window(int w, int h, const char* title, WindowFlags flags) {
   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 2);
   glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
   glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
+#elif defined(__EMSCRIPTEN__)
+  // WebGL 2 (OpenGL ES 3.0) on the page's canvas, which is opaque
+  glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+  glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
+  glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_ES_API);
+  glfwWindowHint(GLFW_ALPHA_BITS, 0);
 #elif defined(IMGUI_IMPL_OPENGL_ES2)
   // GL ES 2.0 + GLSL 100
   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
@@ -152,6 +162,15 @@ Window::Window(int w, int h, const char* title, WindowFlags flags) {
     glfwWindowHint(GLFW_REFRESH_RATE, mode->refreshRate);
     _window = glfwCreateWindow(mode->width, mode->height, title, monitor, nullptr);
   } else {
+#if defined(__EMSCRIPTEN__)
+    // In the browser the window fills the page (see Application), once the page has a size.
+    int const pageWidth = EM_ASM_INT({ return window.innerWidth; });
+    int const pageHeight = EM_ASM_INT({ return window.innerHeight; });
+    if (pageWidth > 0 && pageHeight > 0) {
+      w = pageWidth;
+      h = pageHeight;
+    }
+#endif
     _window = glfwCreateWindow(w, h, title, nullptr, nullptr);
   }
 
@@ -163,7 +182,10 @@ Window::Window(int w, int h, const char* title, WindowFlags flags) {
     return;
   }
 
-#if !defined(IMGUIOS_USE_METAL)
+#if defined(__EMSCRIPTEN__)
+  // The browser paces frames, and Emscripten provides the GL functions: no loader.
+  glfwMakeContextCurrent(_window);
+#elif !defined(IMGUIOS_USE_METAL)
   // OpenGL context setup (not needed for Metal)
   glfwMakeContextCurrent(_window);
   glfwSwapInterval(1);

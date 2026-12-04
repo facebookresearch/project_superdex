@@ -20,9 +20,12 @@
 #ifdef _WIN32
 #include <Windows.h>  // Must come before glad.h
 #endif // _WIN32
-#ifndef IMGUIOS_USE_METAL
+#if defined(__EMSCRIPTEN__)
+// WebGL 2: Emscripten provides OpenGL ES 3.0 and GLFW itself.
+#define GLFW_INCLUDE_ES3
+#elif !defined(IMGUIOS_USE_METAL)
 #include <glad/glad.h>
-#endif // !IMGUIOS_USE_METAL
+#endif
 #include <GLFW/glfw3.h> // Must come after glad.h
 // clang-format on
 

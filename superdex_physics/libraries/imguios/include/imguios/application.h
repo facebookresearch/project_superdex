@@ -49,7 +49,8 @@ class Application {
   // Called at the bottom of Run.
   virtual void OnShutdown() { /* implement me */ }
 
-  // Runs the application.
+  // Runs the application. In the browser (Emscripten) the page runs the frames, and Run does not
+  // return: create the application with new, not on the stack, so that it outlives its caller.
   void Run();
   // Stops the application.
   void Stop();
@@ -77,6 +78,9 @@ class Application {
   std::unique_ptr<Window> _mainWindow;
   std::map<std::string, ImFont*> _fonts;
   std::atomic_bool _running = false;
+
+  // Polls events, then updates, renders and presents one frame.
+  void RunFrame();
 
   // MCP bridge support (opt-in via McpConfig)
   McpConfig _mcpConfig;
