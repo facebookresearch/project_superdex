@@ -70,7 +70,7 @@ void SensorBase::PrepareOutput(SensorFormat format, Error& error) {
   MOCHI_ERROR_RETURN(error);
   std::size_t const elementCount = GetSensorFormatElementCount(format, error);
   MOCHI_ERROR_RETURN(error);
-  if (elementCount > static_cast<std::size_t>(std::numeric_limits<int64_t>::max())) {
+  if (std::cmp_greater(elementCount, std::numeric_limits<int64_t>::max())) {
     MOCHI_ERROR_SET(error, "Sensor output element count overflows int64_t");
     return;
   }
