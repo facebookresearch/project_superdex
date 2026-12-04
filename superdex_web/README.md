@@ -16,13 +16,17 @@ model when that is the visual mesh, as Studio processing makes it), else its con
 its tetrahedral boundary; a rod's visual mesh, else its contact skin, else a tube along its
 centerline. Rigid bodies, links not welded to the world, and soft and rod actors can be dragged.
 A scene can draw what its bodies collide with instead of their render models, or both, the render
-models see-through (the `show` command).
+models see-through (the `show` command). A tuner file of a SuperDex scene (`.superdex_scene`), such
+as `assets/tasks/box_and_blocks/pick_place_red.superdex_tuner`, plays its robots under their
+controllers, which its Controller Input loads drive along waypoints or keys, as
+`superdex_asset_tuner` runs them; bot skins are not drawn yet.
 
 ## Layout
 
 - `src/`: the runtime, with no specific content.
   - `tuner_scene.*`: tuner files and prefabs as scenes, without rendering; `scene_bench.cpp` steps
-    one and reports its speed, natively or in WebAssembly under node.
+    one and reports its speed and how closely its pose loads track their targets, natively or in
+    WebAssembly under node.
   - `viewer.*`: the runtime. It creates the WebGL2 context on its module's canvas, steps a
     `ViewerScene` in animation frames, orbits the camera, forwards pointer drags to the scene, and
     takes JSON commands from its host (see `viewer.h`). It runs in a worker on an `OffscreenCanvas`,

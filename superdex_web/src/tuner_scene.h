@@ -27,6 +27,7 @@
 #include <vector>
 
 namespace superdex::tuner {
+class TunerBots;
 class TunerSession;
 } // namespace superdex::tuner
 
@@ -83,9 +84,9 @@ struct TunerDeformable {
 };
 
 /* @brief A `.superdex_tuner` file, or a prefab, simulated step by step the way SuperDex Studio and
- * `superdex_asset_tuner` set it up: the prefab with the tuner's overrides, a ground plane and the
- * tuner's loads. A prefab plays as a tuner file with no loads. Any dynamic rigid body can be
- * dragged.
+ * `superdex_asset_tuner` set it up: the prefab, or the bot scene with its robots and their
+ * controllers, with the tuner's overrides, a ground plane and the tuner's loads. A prefab plays as
+ * a tuner file with no loads. Any dynamic rigid body can be dragged.
  */
 class TunerScene {
  public:
@@ -105,7 +106,8 @@ class TunerScene {
   [[nodiscard]] double GetTimeStep() const;
   void SetTimeStep(double timeStep);
   [[nodiscard]] double GetSimulationTime() const;
-  /* @brief The tuner file's run duration [s]: its loads are scripted over this time. */
+  /* @brief The tuner file's run duration [s], or its task's time limit if sooner: its loads are
+   * scripted over this time. */
   [[nodiscard]] double GetDuration() const;
 
   [[nodiscard]] std::vector<TunerBody> const& GetBodies() const;
@@ -169,9 +171,14 @@ class TunerScene {
 
   /* @brief The tuner file's loads, as scripted. */
   [[nodiscard]] mochi::Span<tuner::LoadSpec const> GetLoads() const;
+  /* @brief How far load @p load's target was from where it is after the last step: for a
+   * Controller Input load of a tool pose, the tool's distance from its waypoint path [m]; of joint
+   * positions, the largest joint's from its keys [rad or m]; for a PosePath load, the point's from
+   * its path [m]; 0 for other loads. */
+  [[nodiscard]] mochi::real GetLoadTrackingError(int load) const;
   /* @brief Applies load @p name with a constant @p magnitude from now on instead of its script,
    * until @ref ReleaseLoad: a force [N], torque [N m] or joint effort along the load's direction.
-   * Fails for a PosePath load. */
+   * Fails for a PosePath or Controller Input load. */
   bool DriveLoad(std::string_view name, mochi::real magnitude, std::string& outError);
   /* @brief Drives PosePath load @p name's point to the world @p position from now on, leaving the
    * orientation free, until @ref ReleaseLoad. */
@@ -220,6 +227,8 @@ class TunerScene {
 
   mochi::Context* _context = nullptr;
   mochi::Scene* _scene = nullptr;
+  // A bot scene's robots and controllers, or null.
+  std::unique_ptr<tuner::TunerBots> _bots;
   std::unique_ptr<tuner::TunerSession> _session;
   mochi::CallbackHandle _preStep;
   mochi::CallbackHandle _postStep;
@@ -233,6 +242,8 @@ class TunerScene {
   mochi::DynamicArray<tuner::LoadSpec> _loads;
   // Whether each load is being driven.
   mochi::DynamicArray<bool> _driven;
+  // Each load's tracking error after the last step.
+  std::vector<mochi::real> _trackingErrors;
   bool _scriptEnabled = true;
 };
 

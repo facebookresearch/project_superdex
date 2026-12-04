@@ -413,6 +413,61 @@ TEST(TunerScene, DragSwingsALinkOnItsJointButNotOneWeldedToTheWorld) {
   EXPECT_GT(attachment[0], start[0] + 0.05_r);
 }
 
+std::string PickPlaceRed() {
+  return mochi::test::GetAssetPath("tasks/box_and_blocks/pick_place_red.superdex_tuner");
+}
+
+// Load @p load's mean tracking error over @p duration s, from @p from s on.
+real MeanTrackingError(TunerScene& scene, int load, double from, double duration) {
+  StepFor(scene, from);
+  long const steps = std::lround(duration / scene.GetTimeStep());
+  real sum = 0_r;
+  for (long i = 0; i < steps; ++i) {
+    scene.Step();
+    sum += scene.GetLoadTrackingError(load);
+  }
+  return sum / static_cast<real>(steps);
+}
+
+TEST(TunerScene, LoadsASuperDexSceneTunerWithItsRobotsLinksAndRenderModels) {
+  std::unique_ptr<TunerScene> scene = LoadScene(PickPlaceRed());
+  ASSERT_NE(scene, nullptr);
+  EXPECT_EQ(scene->GetTimeStep(), 0.01);
+  EXPECT_EQ(scene->GetDuration(), 12.0);
+  int withRenderModels = 0;
+  for (TunerBody const& body : scene->GetBodies()) {
+    withRenderModels += body.link >= 0 && std::filesystem::exists(body.renderModelFile) ? 1 : 0;
+  }
+  // The FR3's eight links fr3_link0 to fr3_link7 have render models, and so do the gripper's.
+  EXPECT_GE(withRenderModels, 8);
+  // Its links above the first joint swing; its base is welded to the workbench.
+  int const base = FindBody(*scene, "fr3_v2_2f_85/fr3_link0");
+  int const forearm = FindBody(*scene, "fr3_v2_2f_85/fr3_link5");
+  ASSERT_GE(base, 0);
+  ASSERT_GE(forearm, 0);
+  EXPECT_FALSE(scene->IsDraggable(base));
+  EXPECT_TRUE(scene->IsDraggable(forearm));
+}
+
+TEST(TunerScene, RobotsFollowTheirControllerInputs) {
+  // The task's script: the FR3 and its gripper pick the red block out of one compartment of the box
+  // and place it in the other, 30 cm along y. The tool keeps on average within 4 cm of its
+  // waypoints.
+  std::unique_ptr<TunerScene> scene = LoadScene(PickPlaceRed());
+  ASSERT_NE(scene, nullptr);
+  ASSERT_EQ(scene->GetLoads()[0].name, "arm");
+  int const block = FindBody(*scene, "box_and_blocks/Block_red/Block_red");
+  ASSERT_GE(block, 0);
+  real const start = scene->GetBodyPose(block).GetTranslation()[1];
+  EXPECT_LT(MeanTrackingError(*scene, 0, 1.5, 7.0), 0.04_r);
+  StepFor(*scene, 1.0); // the gripper let go at 7.5 s
+  EXPECT_GT(scene->GetBodyPose(block).GetTranslation()[1], start + 0.2_r);
+  // A controller plays only as scripted.
+  std::string error;
+  EXPECT_FALSE(scene->DriveLoad("arm", 1_r, error));
+  EXPECT_FALSE(error.empty());
+}
+
 TEST_IF(MOCHI_INTERNAL, TunerScene, DrawsARodsContactSkin) {
   std::unique_ptr<TunerScene> scene = LoadScene(
       mochi::test::GetAssetPath(

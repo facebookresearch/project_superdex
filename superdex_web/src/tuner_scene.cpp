@@ -21,6 +21,8 @@
 #include <superdex_asset_tuner/tuner_runner.h>
 #include <superdex_asset_tuner/tuner_session.h>
 #include <superdex_asset_tuner/tuner_spec.h>
+#include <superdex_robotics/scene/bot_scene.h>
+#include <superdex_robotics/superdex_robotics.h>
 
 #include <algorithm>
 #include <cmath>
@@ -121,6 +123,59 @@ void CollectRenderModels(
         scale * nested.scale,
         outBodies,
         outRodRadii);
+  }
+}
+
+// A bot scene's actors (its base scene's, its prefab instances' and its bots'), and their render
+// models and their links', by name as CollectRenderModels gives them.
+void CollectBotSceneActors(
+    robotics::BotScene const& bots,
+    mochi::Scene& scene,
+    std::vector<mochi::Actor*>& outActors,
+    std::unordered_map<std::string, TunerBody>& outBodies) {
+  auto const renderModel = [&](mochi::ActorHandle part, TunerBody& body) {
+    if (robotics::ActorRenderModel const* model = bots.FindRenderModel(part)) {
+      body.renderModelFile = model->file.c_str();
+      body.actorFromRenderModel = model->actorFromModel;
+      body.renderModelScale = model->scale;
+    }
+  };
+  auto const add = [&](mochi::ActorHandle handle) {
+    mochi::Actor* actor = scene.GetActor(handle);
+    if (actor == nullptr) {
+      return;
+    }
+    outActors.push_back(actor);
+    std::string const name = actor->GetName();
+    if (actor->GetType() != mochi::ActorType::Articulated) {
+      TunerBody body;
+      body.name = name;
+      renderModel(handle, body);
+      outBodies[name] = body;
+      return;
+    }
+    mochi::Error error;
+    auto const linkNames = actor->GetArticulatedShapeInfo(error).linkNames;
+    mochi::Span<mochi::ActorHandle const> const links = actor->GetNestedLinkActors(error);
+    for (size_t link = 0; error.IsOK() && link < links.size() && link < linkNames.size(); ++link) {
+      TunerBody body;
+      body.name = name + "/" + linkNames[link].c_str();
+      renderModel(links[link], body);
+      outBodies[name + "#" + linkNames[link].c_str()] = body;
+    }
+  };
+  for (mochi::ActorHandle const handle : bots.GetBaseSceneActorHandles()) {
+    add(handle);
+  }
+  for (mochi::DynamicString const& instance : bots.GetPrefabInstanceNames()) {
+    for (mochi::ActorHandle const handle : bots.GetPrefabInstanceActors(instance)) {
+      add(handle);
+    }
+  }
+  for (robotics::BotEntry const& entry : bots.GetBotScenePrefab().bots) {
+    if (robotics::Bot const* bot = bots.GetBot(entry.name)) {
+      add(bot->GetArticulatedActor()->GetHandle());
+    }
   }
 }
 
@@ -233,44 +288,73 @@ TunerScene::Load(std::string const& path, TunerSceneOptions const& options, std:
   result->_scene = result->_context->CreateScene(std::filesystem::path(path).stem().c_str());
   mochi::Scene& scene = *result->_scene;
 
-  tuner::PrepareScene(scene);
-  mochi::prefab::ScenePrefab prefab;
-  if (!tuner::LoadTunerPrefab(spec, path, result->_context, prefab, outError)) {
-    return nullptr;
-  }
+  // The actors to draw, and their render models and their links' by name.
+  std::vector<mochi::Actor*> actors;
+  std::unordered_map<std::string, TunerBody> renderModels;
+  std::unordered_map<std::string, real> rodRadii;
   mochi::Error error;
-  mochi::prefab::AddToSceneResult const added = mochi::prefab::AddToScene(prefab, &scene, error);
-  if (!error.IsOK()) {
-    outError = std::string("Failed to add the prefab to the scene: ") + error.GetDescription();
-    return nullptr;
+  if (spec.scene.empty()) {
+    tuner::PrepareScene(scene);
+    mochi::prefab::ScenePrefab prefab;
+    if (!tuner::LoadTunerPrefab(spec, path, result->_context, prefab, outError)) {
+      return nullptr;
+    }
+    mochi::prefab::AddToSceneResult const added = mochi::prefab::AddToScene(prefab, &scene, error);
+    if (!error.IsOK()) {
+      outError = std::string("Failed to add the prefab to the scene: ") + error.GetDescription();
+      return nullptr;
+    }
+    tuner::AddGroundPlane(scene, spec.run, mochi::MakeConstSpan(added.actors));
+    tuner::ApplyRunSpecOverrides(scene, spec.run);
+    actors.assign(added.actors.begin(), added.actors.end());
+    std::string const prefabPath = tuner::ResolvePrefabPath(spec, path).string();
+    std::string const assetsRoot = tuner::ResolveAssetsRoot(spec, path, prefabPath).string();
+    CollectRenderModels(prefab, prefabPath, assetsRoot, "", 1_r, renderModels, rodRadii);
+  } else {
+    // A bot scene, its robots and their controllers, built as superdex_asset_tuner builds them.
+    result->_bots = std::make_unique<tuner::TunerBots>();
+    std::optional<real> groundHeight;
+    mochi::DynamicArray<mochi::Actor*> taskActors;
+    if (!tuner::BuildTunerScene(
+            spec,
+            path,
+            result->_context,
+            scene,
+            *result->_bots,
+            groundHeight,
+            taskActors,
+            outError)) {
+      return nullptr;
+    }
+    CollectBotSceneActors(*result->_bots->Get(), scene, actors, renderModels);
+    result->_duration = tuner::GetRunDuration(spec, result->_bots->GetTaskTimeLimit());
   }
-  tuner::AddGroundPlane(scene, spec.run, mochi::MakeConstSpan(added.actors));
-  tuner::ApplyRunSpecOverrides(scene, spec.run);
 
   // Probes are for the tuner's plots; the scene only needs the loads.
   spec.probes.clear();
   spec.stopConditions.clear();
   auto session = std::make_unique<tuner::TunerSession>();
-  if (!session->Bind(scene, spec, outError)) {
+  if (!session->Bind(
+          scene, spec, outError, result->_bots != nullptr ? result->_bots->Get() : nullptr)) {
     return nullptr;
   }
   result->_session = std::move(session);
+  result->_trackingErrors.resize(spec.loads.size());
   tuner::TunerSession* boundSession = result->_session.get();
+  TunerScene* self = result.get();
   result->_preStep = scene.RegisterPreStepCallback(
       "superdex_web::Loads",
       [boundSession](mochi::StepInfo const& info) { boundSession->OnPreStep(info); });
   result->_postStep = scene.RegisterPostStepCallback(
-      "superdex_web::Time", [boundSession](mochi::StepInfo const& info) {
+      "superdex_web::Time", [boundSession, self](mochi::StepInfo const& info) {
         tuner::Sample sample;
         boundSession->OnPostStep(info, sample);
+        for (size_t i = 0; i < sample.loads.size() && i < self->_trackingErrors.size(); ++i) {
+          self->_trackingErrors[i] = sample.loads[i].trackingError;
+        }
       });
 
-  std::string const prefabPath = tuner::ResolvePrefabPath(spec, path).string();
-  std::string const assetsRoot = tuner::ResolveAssetsRoot(spec, path, prefabPath).string();
-  std::unordered_map<std::string, TunerBody> renderModels;
-  std::unordered_map<std::string, real> rodRadii;
-  CollectRenderModels(prefab, prefabPath, assetsRoot, "", 1_r, renderModels, rodRadii);
-  for (mochi::Actor* actor : added.actors) {
+  for (mochi::Actor* actor : actors) {
     std::string const name = actor->GetName();
     if (actor->GetType() == mochi::ActorType::Rigid) {
       auto const it = renderModels.find(name);
@@ -308,6 +392,8 @@ TunerScene::~TunerScene() {
     _scene->CancelCallback(_postStep);
     _session->Unbind(*_scene);
   }
+  // The bots and their controllers go while their scene is alive.
+  _bots.reset();
   if (_scene != nullptr) {
     _context->DestroyScene(_scene);
   }
@@ -769,6 +855,10 @@ mochi::Span<tuner::LoadSpec const> TunerScene::GetLoads() const {
   return mochi::MakeConstSpan(_scriptedLoads);
 }
 
+mochi::real TunerScene::GetLoadTrackingError(int load) const {
+  return _trackingErrors[load];
+}
+
 int TunerScene::FindLoad(std::string_view name, std::string& outError) const {
   for (size_t i = 0; i < _loads.size(); ++i) {
     if (std::string_view(_loads[i].name.c_str()) == name) {
@@ -787,6 +877,10 @@ bool TunerScene::DriveLoad(std::string_view name, mochi::real magnitude, std::st
   tuner::LoadSpec& load = _loads[index];
   if (load.type == tuner::LoadType::PosePath) {
     outError = "'" + std::string(name) + "' is a pose path: drive it to a position";
+    return false;
+  }
+  if (load.type == tuner::LoadType::ControllerInput) {
+    outError = "'" + std::string(name) + "' drives a controller: it plays only as scripted";
     return false;
   }
   load.enabled = true;

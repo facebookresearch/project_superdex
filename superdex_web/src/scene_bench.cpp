@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 
-// Steps a tuner file or prefab without rendering and reports its speed and how far its bodies
-// moved, natively or in WebAssembly under node.
+// Steps a tuner file or prefab without rendering and reports its speed, how far its bodies moved
+// and how closely its pose loads (a robot's tool path, a PosePath) tracked their targets, natively
+// or in WebAssembly under node.
 //
 // Usage: scene_bench <file> [duration in s, by default the tuner file's]
 
@@ -33,6 +34,9 @@
 #include <vector>
 
 namespace {
+
+// Tracking errors count from this time on [s], once a robot has reached its path.
+constexpr double kTrackingStartTime = 2.0;
 
 // Each body's position, so that the bench can report the largest move.
 std::vector<mochi::Real3> Positions(superdex::web::TunerScene const& scene) {
@@ -57,10 +61,28 @@ int Run(std::string const& path, char const* durationArg) {
     return 2;
   }
   long const steps = std::lround(duration / scene->GetTimeStep());
+  // Loads that follow a pose: a Controller Input load along waypoints, or a PosePath load.
+  std::vector<int> tracked;
+  mochi::Span<superdex::tuner::LoadSpec const> const loads = scene->GetLoads();
+  for (int i = 0; i < static_cast<int>(loads.size()); ++i) {
+    if (loads[i].type == superdex::tuner::LoadType::PosePath ||
+        (loads[i].type == superdex::tuner::LoadType::ControllerInput &&
+         !loads[i].waypoints.empty())) {
+      tracked.push_back(i);
+    }
+  }
+  std::vector<double> errorSums(tracked.size(), 0.0);
+  long trackedSteps = 0;
   std::vector<mochi::Real3> const start = Positions(*scene);
   auto const begin = std::chrono::steady_clock::now();
   for (long i = 0; i < steps; ++i) {
     scene->Step();
+    if (scene->GetSimulationTime() > kTrackingStartTime) {
+      for (size_t k = 0; k < tracked.size(); ++k) {
+        errorSums[k] += scene->GetLoadTrackingError(tracked[k]);
+      }
+      ++trackedSteps;
+    }
   }
   double const wall =
       std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
@@ -70,12 +92,19 @@ int Run(std::string const& path, char const* durationArg) {
     largestMove = std::max(largestMove, mochi::Norm(end[i] - start[i]));
   }
   std::printf(
-      "%ld steps in %.2f s: %.0f steps/s, %.1fx real time, largest body move %.2f mm\n",
+      "%ld steps in %.2f s: %.0f steps/s, %.1fx real time, largest body move %.2f mm",
       steps,
       wall,
       steps / wall,
       duration / wall,
       largestMove * 1000.0);
+  for (size_t k = 0; k < tracked.size() && trackedSteps > 0; ++k) {
+    std::printf(
+        ", mean %s tracking error %.2f cm",
+        loads[tracked[k]].name.c_str(),
+        errorSums[k] / trackedSteps * 100.0);
+  }
+  std::printf("\n");
   return 0;
 }
 

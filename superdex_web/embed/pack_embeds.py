@@ -59,6 +59,10 @@ _JSON_EXTENSIONS = (
     ".mochi_prefab",
     ".mochi_scene",
 )
+# Files that reference other files as superdex_robotics resolves them: "//..." from the folder of
+# the nearest .superdex_root, "@tag/..." through that marker's tags, anything else from their own
+# folder.
+_BOT_EXTENSIONS = (".superdex_scene", ".superdex_bot", ".superdex_controller")
 _PREFAB_EXTENSIONS = (".superdex_prefab", ".mochi_prefab")
 _PRIVATE_FOLDERS = ("internal", "experimental")
 _LICENSE_NAMES = (
@@ -207,16 +211,54 @@ class Packer:
         return file
 
     def _referenced_files(self, path: str, found: set[str]) -> None:
-        """Adds `path` and every file it references by a "./" path, recursively, to `found`."""
+        """Adds `path` and every file it references, recursively, to `found`: by "./" paths, or from
+        a bot scene, bot or controller file as superdex_robotics resolves its paths."""
         if path in found:
             return
         found.add(path)
+        if path.endswith(_BOT_EXTENSIONS):
+            for reference in _strings(self._json(path)):
+                file = self._resolve_bot_path(path, reference, found)
+                if file:
+                    self._referenced_files(file, found)
+            return
         if not path.endswith(_JSON_EXTENSIONS):
             return
         document = self._json(path)
         for reference in _strings(document):
             if reference.startswith("./"):
                 self._referenced_files(self._resolve(path, reference), found)
+
+    def _resolve_bot_path(
+        self, referrer: str, reference: str, found: set[str]
+    ) -> str | None:
+        """The file under the assets that `reference`, a string of the bot scene, bot or controller
+        file `referrer`, names, else None (a name, a type): "//..." from the folder of the nearest
+        .superdex_root, "@tag/..." through that marker's tags, anything else from the referrer's
+        folder. The markers a path resolves through join `found`."""
+        if reference.startswith(("//", "@")):
+            marker = self._superdex_root(referrer)
+            folder = os.path.dirname(marker)
+            rest = reference[2:]
+            if reference.startswith("@"):
+                tag, _, rest = reference.partition("/")
+                with open(marker, encoding="utf-8") as f:
+                    text = f.read()
+                tags = json.loads(text) if text.strip() else {}
+                if tag not in tags:
+                    return None
+                folder = os.path.normpath(os.path.join(folder, tags[tag]))
+                if os.path.isfile(os.path.join(folder, ".superdex_root")):
+                    found.add(os.path.join(folder, ".superdex_root"))
+            found.add(marker)
+            file = os.path.normpath(os.path.join(folder, rest))
+        else:
+            file = os.path.normpath(os.path.join(os.path.dirname(referrer), reference))
+        try:
+            under_assets = os.path.commonpath([file, self.assets]) == self.assets
+        except ValueError:  # on another drive
+            under_assets = False
+        return file if under_assets and os.path.isfile(file) else None
 
     def _superdex_root(self, path: str) -> str:
         """The .superdex_root marker of the folder that non-"./" paths in `path` are relative to."""
@@ -237,16 +279,18 @@ class Packer:
         return files
 
     def _pack_key(self, file: str) -> str:
-        """The nearest folder of `file` with a LICENSE, else its own folder, under the assets. Files
-        of the assets' top folders, such as their .superdex_root markers, go in the base pack."""
-        folder = os.path.dirname(file)
-        while (
-            folder != self.assets
-            and os.path.commonpath([folder, self.assets]) == self.assets
-        ):
-            if any(name.startswith("LICENSE") for name in os.listdir(folder)):
-                return self._id(folder)
-            folder = os.path.dirname(folder)
+        """The nearest folder of `file` with a LICENSE, else with a README (an assembly of other
+        assets), else its own folder, under the assets. Files of the assets' top folders, such as
+        their .superdex_root markers, go in the base pack."""
+        for marker in ("LICENSE", "README.md"):
+            folder = os.path.dirname(file)
+            while (
+                folder != self.assets
+                and os.path.commonpath([folder, self.assets]) == self.assets
+            ):
+                if any(name.startswith(marker) for name in os.listdir(folder)):
+                    return self._id(folder)
+                folder = os.path.dirname(folder)
         key = self._id(os.path.dirname(file))
         return "base" if "/" not in key else key
 

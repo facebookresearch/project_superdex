@@ -191,6 +191,38 @@ class PackEmbedsTest(unittest.TestCase):
         self.assertEqual([n["name"] for n in credits["notices"]], ["LICENSE"])
         self.assertEqual(index["packs"]["base"]["credits"]["license"], "CC0 1.0")
 
+    def test_an_assembly_without_a_license_packs_in_the_folder_of_its_readme(
+        self,
+    ) -> None:
+        assembly = "bots/arm_hand/right/"
+        _write(self.assets, "bots/arm_hand/README.md", "# Arm With Hand\n")
+        _write(self.assets, assembly + "arm_hand.superdex_bot", {"name": "arm_hand"})
+        _write(
+            self.assets,
+            assembly + "tuning/wave.superdex_tuner",
+            {"scene": "./wave.superdex_scene"},
+        )
+        _write(
+            self.assets,
+            assembly + "tuning/wave.superdex_scene",
+            {
+                "bots": [
+                    {
+                        "name": "arm_hand",
+                        "path": "//" + assembly + "arm_hand.superdex_bot",
+                    }
+                ]
+            },
+        )
+        index, _ = self._pack(assembly + "tuning/wave.superdex_tuner")
+        self.assertEqual(
+            index["scenes"][assembly + "tuning/wave.superdex_tuner"]["title"],
+            "Arm With Hand",
+        )
+        self.assertEqual(
+            index["packs"]["bots/arm_hand"]["credits"]["license"], "see source"
+        )
+
     def test_a_public_bundle_refuses_internal_files(self) -> None:
         scene = "prefabs/box/tuning/secret.superdex_prefab"
         self._pack(scene)
@@ -235,6 +267,71 @@ class PackEmbedsTest(unittest.TestCase):
         self.assertNotIn("<", bundle)
         credits = json.loads(bundle)["index"]["packs"]["prefabs/box"]["credits"]
         self.assertIn(notice, [n["text"] for n in credits["notices"]])
+
+    def test_a_bot_scene_tuner_brings_its_scene_bots_and_controllers(self) -> None:
+        # The scene names its bot from the .superdex_root of bots/, or through the tag of test/'s.
+        _write(self.assets, "bots/.superdex_root", "")
+        _write(self.assets, "bots/arm/LICENSE", _CC_BY)
+        _write(
+            self.assets,
+            "bots/arm/arm.superdex_bot",
+            {"name": "arm", "links": [{"renderModelFile": "render/arm.glb"}]},
+        )
+        _write(self.assets, "bots/arm/render/arm.glb", b"glb")
+        _write(self.assets, "test/.superdex_root", {"@bots": "../bots"})
+        for bot, folder in (("//arm", "bots/arm/tuning"), ("@bots/arm", "test/arm")):
+            _write(
+                self.assets,
+                folder + "/circle.superdex_scene",
+                {
+                    "bots": [
+                        {
+                            "name": "arm",
+                            "path": bot + "/arm.superdex_bot",
+                            "controllers": [
+                                {
+                                    "type": "BASIC_OSC_PD",
+                                    "name": "osc",
+                                    "params": "./controllers/osc.superdex_controller",
+                                }
+                            ],
+                        }
+                    ]
+                },
+            )
+            _write(
+                self.assets,
+                folder + "/controllers/osc.superdex_controller",
+                {"Kp_p": 900},
+            )
+            _write(
+                self.assets,
+                folder + "/circle.superdex_tuner",
+                {"scene": "./circle.superdex_scene"},
+            )
+        index, files = self._pack("bots/arm/tuning/circle.superdex_tuner")
+        arm = _unpack(files[index["packs"]["bots/arm"]["file"]])
+        self.assertEqual(
+            sorted(arm),
+            [
+                "/assets/bots/arm/arm.superdex_bot",
+                "/assets/bots/arm/render/arm.glb",
+                "/assets/bots/arm/tuning/circle.superdex_scene",
+                "/assets/bots/arm/tuning/circle.superdex_tuner",
+                "/assets/bots/arm/tuning/controllers/osc.superdex_controller",
+            ],
+        )
+        base = _unpack(files[index["packs"]["base"]["file"]])
+        self.assertIn("/assets/bots/.superdex_root", base)
+        index, files = self._pack("test/arm/circle.superdex_tuner")
+        self.assertIn(
+            "bots/arm", index["scenes"]["test/arm/circle.superdex_tuner"]["packs"]
+        )
+        base = _unpack(files[index["packs"]["base"]["file"]])
+        self.assertIn("/assets/bots/.superdex_root", base)
+        self.assertIn("/assets/test/.superdex_root", base)
+        # SuperDex scenes are public.
+        self._pack("bots/arm/tuning/circle.superdex_tuner", public=True)
 
     def test_the_output_is_reproducible(self) -> None:
         self._settings({_STAND: {"label": "stand", "poster": "./posters/stand.webp"}})
