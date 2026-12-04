@@ -337,10 +337,7 @@ MOCHI_FORCE_INLINE void DenseGrid3D<T>::TrilinearSampleBatch(
 
     TVec3 grad = {dfdx * _deltaInv[0], dfdy * _deltaInv[1], dfdz * _deltaInv[2]};
 
-    if constexpr (
-        kExtrapolationType == GridExtrapolation::Clamp ||
-        kExtrapolationType == GridExtrapolation::UpperBound) {
-      // This sampler is using extrapolation.
+    if constexpr (kExtrapolationType == GridExtrapolation::Clamp) {
       auto const bounds = GetBounds();
       auto const minBounds = bounds.GetMin();
       auto const maxBounds = bounds.GetMax();
@@ -351,22 +348,19 @@ MOCHI_FORCE_INLINE void DenseGrid3D<T>::TrilinearSampleBatch(
           (points[1] >= minBounds[1]) & (points[1] <= maxBounds[1]),
           (points[2] >= minBounds[2]) & (points[2] <= maxBounds[2])};
 
-      if constexpr (kExtrapolationType == GridExtrapolation::Clamp) {
-        grad = {
-            Select(interiorIndicator[0], grad[0], SimdZero<TVec>()),
-            Select(interiorIndicator[1], grad[1], SimdZero<TVec>()),
-            Select(interiorIndicator[2], grad[2], SimdZero<TVec>())};
-
-      } else if constexpr (kExtrapolationType == GridExtrapolation::UpperBound) {
-        // Direction from the closest point in the grid bounds. Flooring the distance at
-        // kSqrtMinNormal keeps the direction's components within [-1, 1] when the squared norm of a
-        // tiny offset underflows.
-        TVec const exteriorDistInv = one / Max(exteriorDist, TVec{kSqrtMinNormal<T>});
-        grad = {
-            Select(interiorIndicator[0], grad[0], exteriorOffset[0] * exteriorDistInv),
-            Select(interiorIndicator[1], grad[1], exteriorOffset[1] * exteriorDistInv),
-            Select(interiorIndicator[2], grad[2], exteriorOffset[2] * exteriorDistInv)};
-      }
+      grad = {
+          Select(interiorIndicator[0], grad[0], SimdZero<TVec>()),
+          Select(interiorIndicator[1], grad[1], SimdZero<TVec>()),
+          Select(interiorIndicator[2], grad[2], SimdZero<TVec>())};
+    } else if constexpr (kExtrapolationType == GridExtrapolation::UpperBound) {
+      // Direction from the closest point in the grid bounds. Flooring the distance at
+      // kSqrtMinNormal keeps the direction's components within [-1, 1] when the squared norm of a
+      // tiny offset underflows.
+      TVec const exteriorDistInv = one / Max(exteriorDist, TVec{kSqrtMinNormal<T>});
+      grad = {
+          Select(VEqual(exteriorOffset[0], TVec{}), grad[0], exteriorOffset[0] * exteriorDistInv),
+          Select(VEqual(exteriorOffset[1], TVec{}), grad[1], exteriorOffset[1] * exteriorDistInv),
+          Select(VEqual(exteriorOffset[2], TVec{}), grad[2], exteriorOffset[2] * exteriorDistInv)};
     } else {
       static_assert(
           kExtrapolationType == GridExtrapolation::Unsupported, "Unimplemented extrapolation type");

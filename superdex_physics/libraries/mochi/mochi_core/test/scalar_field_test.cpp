@@ -380,16 +380,17 @@ TEST(DenseGrid3D, PlaneSdf) {
 }
 
 // Verifies that UpperBound gradients take the direction of the offset from the grid bounds on the
-// axes where the point is outside them. The direction stays exact one ulp outside a face far from
-// the bounds' center, where the offset is below epsilon, and within [-1, 1] for a nonzero offset
-// whose squared norm underflows.
+// axes where the point is outside them, and keep the grid gradient on the others, faces included.
+// The direction stays exact one ulp outside a face far from the bounds' center, where the offset is
+// below epsilon, and within [-1, 1] for a nonzero offset whose squared norm underflows.
 TEST(DenseGrid3D, UpperBoundExteriorGradient) {
   Aabb const bounds{Real3{-8_r, 0_r, -1_r}, Real3{0.0625_r, 2_r, 1_r}};
-  DenseGrid3D<real> const grid{Int3{2, 2, 2}, bounds, bounds};
+  DenseGrid3D<real> const grid{
+      Int3{2, 2, 2}, bounds, bounds, {0_r, 2_r, 0_r, 2_r, 0_r, 2_r, 0_r, 2_r}};
 
-  Real3 const cornerOutside{3.0625_r, 6_r, 0_r};
+  Real3 const cornerOutside{3.0625_r, 6_r, 1_r};
   EXPECT_NEAR_EQ(
-      (Real3{0.6_r, 0.8_r, 0_r}),
+      (Real3{0.6_r, 0.8_r, 1_r}),
       SampleGradient<GridExtrapolation::UpperBound>(grid, cornerOutside));
 
   Real3 const justOutside{std::nextafter(0.0625_r, kInf), 1_r, 0_r};
