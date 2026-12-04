@@ -1,0 +1,142 @@
+{
+  "_comment": "Exported using SuperDex CAD Exporter V1.1.0",
+  "actors": {
+    "articulated": [
+      {
+        "joints": [
+          {
+            "name": "world_joint",
+            "type": "Free"
+          },
+          {
+            "name": "joint_boot",
+            "type": "Hard"
+          },
+          {
+            "name": "joint_cable",
+            "type": "Spherical",
+            "parentLinkFromJoint": {
+              "translation": [
+                0.050999999046325684,
+                0,
+                0
+              ]
+            },
+            "minLimit": [
+              0,
+              -0.034906588494777679,
+              -0.034906588494777679
+            ],
+            "maxLimit": [
+              0,
+              0.034906588494777679,
+              0.034906588494777679
+            ],
+            "limitStiffness": 0.05000000074505806,
+            "limitDamping": 0.0099999997764825821
+          }
+        ],
+        "links": [
+          {
+            "boundaryElementType": "P1Q1",
+            "centerOfMass": [
+              0.008395463228225708,
+              -0.00041276949923485518,
+              1.9286900965198583e-07
+            ],
+            "colliderType": "Sdf",
+            "contact": {
+              "penaltyCoefficient": 99999997952,
+              "penaltySmoothingHalfDistance": 9.9999997473787516e-05,
+              "penaltyThresholdDefault": 9.9999997473787516e-05
+            },
+            "mass": 0.00049147172830998898,
+            "momentOfInertia": [
+              7.2058474742675571e-09,
+              -6.316100420455939e-10,
+              2.2015976010574673e-13,
+              1.6304904093544792e-08,
+              1.5836060219230619e-13,
+              1.0854305898533312e-08
+            ],
+            "name": "male_plug",
+            "renderModel": "./render/male_plug_render.glb",
+            "shape": "./collision/male_plug_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              0.02893650159239769,
+              4.330213869252475e-06,
+              -5.0117243688418966e-08
+            ],
+            "colliderType": "Sdf",
+            "mass": 0.0034413863904774189,
+            "momentOfInertia": [
+              7.0029194887410995e-08,
+              1.0476020051441992e-10,
+              2.6731030583482251e-12,
+              3.9489432879236119e-07,
+              -7.0554993054569581e-13,
+              3.5883257964997028e-07
+            ],
+            "name": "boot",
+            "parentLink": 0,
+            "shape": "./collision/boot_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              0.024319494143128395,
+              9.0977336775210915e-10,
+              1.6048286255454514e-08
+            ],
+            "colliderType": "Sdf",
+            "contact": {
+              "penaltyCoefficient": 99999997952,
+              "penaltySmoothingHalfDistance": 9.9999997473787516e-05,
+              "penaltyThresholdDefault": 9.9999997473787516e-05
+            },
+            "mass": 0.00064536998979747295,
+            "momentOfInertia": [
+              1.2842084062825165e-09,
+              1.1540448670744208e-14,
+              2.0340571945959979e-13,
+              1.4255846281230333e-07,
+              -7.5267744739711154e-16,
+              1.4255846281230333e-07
+            ],
+            "name": "cable",
+            "parentLink": 1,
+            "renderModel": "./render/cable_render.glb",
+            "shape": "./collision/cable_collision.mochi.h5"
+          }
+        ],
+        "name": "usb_a_male"
+      }
+    ]
+  },
+  "contactFilter": {
+    "actorContactSymmetric": [
+      {
+        "actors": [
+          "usb_a_male/boot",
+          "usb_a_male/male_plug"
+        ],
+        "enable": false
+      },
+      {
+        "actors": [
+          "usb_a_male/boot",
+          "usb_a_male/cable"
+        ],
+        "enable": false
+      },
+      {
+        "actors": [
+          "usb_a_male/cable",
+          "usb_a_male/male_plug"
+        ],
+        "enable": false
+      }
+    ]
+  }
+}

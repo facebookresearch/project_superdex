@@ -1,0 +1,330 @@
+{
+  "_comment": "Exported from usb_a_female.superdex_bot using SuperDex Studio",
+  "actors": {
+    "articulated": [
+      {
+        "joints": [
+          {
+            "name": "world_joint",
+            "type": "Hard"
+          },
+          {
+            "name": "joint_base",
+            "type": "Hard"
+          },
+          {
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "name": "joint_detent_1",
+            "parentLinkFromJoint": {
+              "rotation": [
+                1,
+                0,
+                0,
+                6.1230317691118863e-17
+              ],
+              "translation": [
+                0.0014199999859556556,
+                0.0032599999103695154,
+                -0.0030000000260770321
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "name": "joint_detent_2",
+            "parentLinkFromJoint": {
+              "rotation": [
+                1,
+                0,
+                0,
+                6.1230317691118863e-17
+              ],
+              "translation": [
+                0.0014199999859556556,
+                0.0032599999103695154,
+                0.0030000000260770321
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "name": "joint_detent_3",
+            "parentLinkFromJoint": {
+              "translation": [
+                0.0014199999859556556,
+                -0.0032599999103695154,
+                0.0030000000260770321
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "name": "joint_detent_4",
+            "parentLinkFromJoint": {
+              "translation": [
+                0.0014199999859556556,
+                -0.0032599999103695154,
+                -0.0030000000260770321
+              ]
+            },
+            "type": "Revolute"
+          }
+        ],
+        "links": [
+          {
+            "centerOfMass": [
+              0.0016504990635439754,
+              4.2284704250050709e-05,
+              -5.3910819169017051e-19
+            ],
+            "colliderType": "Sdf",
+            "contact": {
+              "penaltyCoefficient": 99999997952,
+              "penaltySmoothingHalfDistance": 9.9999997473787516e-05,
+              "penaltyThresholdDefault": 9.9999997473787516e-05
+            },
+            "density": 1000.0096435546875,
+            "momentOfInertia": [
+              1.9342543566835957e-07,
+              -3.8516201339433564e-10,
+              6.978383474442664e-24,
+              1.6490344023623038e-07,
+              2.153099451858895e-25,
+              1.4737968001554691e-07
+            ],
+            "name": "female_receptacle",
+            "renderModel": "./render/female_receptacle_render.glb",
+            "shape": "./collision/female_receptacle_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              -0.01916000060737133,
+              0,
+              -7.3314746368808108e-21
+            ],
+            "colliderType": "Sdf",
+            "density": 999.99969482421875,
+            "momentOfInertia": [
+              4.0831412206898676e-07,
+              0,
+              2.2336697521337584e-41,
+              7.8170472761485144e-07,
+              0,
+              7.3660714861034648e-07
+            ],
+            "name": "base",
+            "parentLink": 0,
+            "shape": "./collision/base_collision.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "centerOfMass": [
+              0.0029078021179884672,
+              0.00044997496297582984,
+              4.006346036172781e-12
+            ],
+            "colliderType": "Sdf",
+            "density": 1002.0025024414062,
+            "momentOfInertia": [
+              7.563541806754337e-12,
+              -1.4280560241275442e-12,
+              -4.0773732489610493e-20,
+              4.0218186420082347e-11,
+              -6.1814806510478553e-20,
+              3.46895116798418e-11
+            ],
+            "name": "detent_1",
+            "parentLink": 0,
+            "shape": "./collision/detent_collision.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "centerOfMass": [
+              0.0029078021179884672,
+              0.00044997496297582984,
+              4.006344301449305e-12
+            ],
+            "colliderType": "Sdf",
+            "density": 1002.0025024414062,
+            "momentOfInertia": [
+              7.563541806754337e-12,
+              -1.4280560241275442e-12,
+              -4.0773745414307564e-20,
+              4.0218186420082347e-11,
+              -6.1814806510478553e-20,
+              3.46895116798418e-11
+            ],
+            "name": "detent_2",
+            "parentLink": 0,
+            "shape": "./collision/detent_collision.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "centerOfMass": [
+              0.0029078023508191109,
+              0.00044997525401413441,
+              4.006344735130174e-12
+            ],
+            "colliderType": "Sdf",
+            "density": 1002.0027465820312,
+            "momentOfInertia": [
+              7.5635470109247649e-12,
+              -1.4280619872394928e-12,
+              -4.0773732489610493e-20,
+              4.0218193358976251e-11,
+              -6.181478066108441e-20,
+              3.4689522088182656e-11
+            ],
+            "name": "detent_3",
+            "parentLink": 0,
+            "shape": "./collision/detent_collision.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "centerOfMass": [
+              0.0029078023508191109,
+              0.00044997525401413441,
+              4.006342566725829e-12
+            ],
+            "colliderType": "Sdf",
+            "density": 1002.0027465820312,
+            "momentOfInertia": [
+              7.5635470109247649e-12,
+              -1.4280619872394928e-12,
+              -4.0773745414307564e-20,
+              4.0218193358976251e-11,
+              -6.181478066108441e-20,
+              3.4689522088182656e-11
+            ],
+            "name": "detent_4",
+            "parentLink": 0,
+            "shape": "./collision/detent_collision.mochi.h5"
+          }
+        ],
+        "name": "usb_a_female"
+      }
+    ]
+  },
+  "contactFilter": {
+    "actorContactSymmetric": [
+      {
+        "actors": [
+          "usb_a_female/base",
+          "usb_a_female/detent_1"
+        ],
+        "enable": false
+      },
+      {
+        "actors": [
+          "usb_a_female/base",
+          "usb_a_female/detent_2"
+        ],
+        "enable": false
+      },
+      {
+        "actors": [
+          "usb_a_female/base",
+          "usb_a_female/detent_3"
+        ],
+        "enable": false
+      },
+      {
+        "actors": [
+          "usb_a_female/base",
+          "usb_a_female/detent_4"
+        ],
+        "enable": false
+      },
+      {
+        "actors": [
+          "usb_a_female/base",
+          "usb_a_female/female_receptacle"
+        ],
+        "enable": false
+      },
+      {
+        "actors": [
+          "usb_a_female/detent_1",
+          "usb_a_female/female_receptacle"
+        ],
+        "enable": false
+      },
+      {
+        "actors": [
+          "usb_a_female/detent_2",
+          "usb_a_female/female_receptacle"
+        ],
+        "enable": false
+      },
+      {
+        "actors": [
+          "usb_a_female/detent_3",
+          "usb_a_female/female_receptacle"
+        ],
+        "enable": false
+      },
+      {
+        "actors": [
+          "usb_a_female/detent_4",
+          "usb_a_female/female_receptacle"
+        ],
+        "enable": false
+      }
+    ]
+  },
+  "constraints": {
+    "articulatedSingleDofTarget": [
+      {
+        "actor": "usb_a_female",
+        "jointIndex": 2,
+        "dofIndex": 0,
+        "targetValue": 0.0,
+        "stiffness": 1.0,
+        "damping": 2.4e-05
+      },
+      {
+        "actor": "usb_a_female",
+        "jointIndex": 3,
+        "dofIndex": 0,
+        "targetValue": 0.0,
+        "stiffness": 1.0,
+        "damping": 2.4e-05
+      },
+      {
+        "actor": "usb_a_female",
+        "jointIndex": 4,
+        "dofIndex": 0,
+        "targetValue": 0.0,
+        "stiffness": 1.0,
+        "damping": 2.4e-05
+      },
+      {
+        "actor": "usb_a_female",
+        "jointIndex": 5,
+        "dofIndex": 0,
+        "targetValue": 0.0,
+        "stiffness": 1.0,
+        "damping": 2.4e-05
+      }
+    ]
+  }
+}

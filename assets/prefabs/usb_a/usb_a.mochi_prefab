@@ -1,0 +1,86 @@
+{
+  "prefabs": [
+    {
+      "name": "female",
+      "path": "./usb_a_female/usb_a_female.mochi_prefab",
+      "rotation": [
+        0,
+        -0.70710712671279907,
+        0,
+        0.70710659027099609
+      ],
+      "scale": 0.99997943639755249
+    },
+    {
+      "name": "male",
+      "path": "./usb_a_male/usb_a_male.superdex_prefab",
+      "rotation": [
+        0,
+        -0.70710712671279907,
+        0,
+        0.70710659027099609
+      ],
+      "scale": 0.99997001886367798,
+      "translation": [
+        9.434634762328642e-08,
+        0,
+        0.0093796858564019203
+      ]
+    }
+  ],
+  "scene": {
+    "gravity": [
+      0,
+      0,
+      -9.8100004196166992
+    ],
+    "solver": {}
+  },
+  "contactPairParamsOverrides": [
+    {
+      "actors": [
+        "male/usb_a_male/male_plug",
+        "female/usb_a_female/female_receptacle"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.35
+      }
+    },
+    {
+      "actors": [
+        "male/usb_a_male/male_plug",
+        "female/usb_a_female/detent_1"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.35
+      }
+    },
+    {
+      "actors": [
+        "male/usb_a_male/male_plug",
+        "female/usb_a_female/detent_2"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.35
+      }
+    },
+    {
+      "actors": [
+        "male/usb_a_male/male_plug",
+        "female/usb_a_female/detent_3"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.35
+      }
+    },
+    {
+      "actors": [
+        "male/usb_a_male/male_plug",
+        "female/usb_a_female/detent_4"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.35
+      }
+    }
+  ]
+}

@@ -1,0 +1,236 @@
+{
+  "assetsRoot": "",
+  "loads": [
+    {
+      "direction": [
+        2.479580416547833e-07,
+        0,
+        -0.99999982118606567
+      ],
+      "drive": {
+        "dampingRatio": 1,
+        "maxAcceleration": 30,
+        "maxAngularAcceleration": 30,
+        "responseHz": 6,
+        "rotDampingRatio": 1,
+        "rotResponseHz": 4,
+        "rotation": true
+      },
+      "enabled": true,
+      "frame": "World",
+      "name": "force",
+      "pointLocal": [
+        -1.8626469255877964e-09,
+        0,
+        -2.3870205811959977e-09
+      ],
+      "pointWorld": [
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "animateDirection": false,
+        "animatePoint": false,
+        "end": 1,
+        "fallTime": 0,
+        "freqHz": 1,
+        "keys": [],
+        "kind": "Envelope",
+        "magnitude": 8,
+        "offset": 0,
+        "phase": 0,
+        "riseTime": 0.25,
+        "start": 0
+      },
+      "target": "male/usb_a_male/male_plug",
+      "type": "Force",
+      "waypoints": []
+    },
+    {
+      "direction": [
+        1,
+        0,
+        0
+      ],
+      "drive": {
+        "dampingRatio": 1,
+        "maxAcceleration": 4668.70703125,
+        "maxAngularAcceleration": 13729975,
+        "responseHz": 1000,
+        "rotDampingRatio": 1,
+        "rotResponseHz": 500,
+        "rotation": true
+      },
+      "enabled": true,
+      "frame": "World",
+      "name": "path",
+      "pointLocal": [
+        0.0057678236626088619,
+        -0.00067146006040275097,
+        -1.2028965933274229e-18
+      ],
+      "pointWorld": [
+        2.3321710784784955e-08,
+        -0.00067146006040275097,
+        0.01514766737818718
+      ],
+      "profile": {
+        "animateDirection": false,
+        "animatePoint": false,
+        "end": 0,
+        "fallTime": 0,
+        "freqHz": 1,
+        "keys": [],
+        "kind": "Constant",
+        "magnitude": 1,
+        "offset": 0,
+        "phase": 0,
+        "riseTime": 1,
+        "start": 0
+      },
+      "target": "male/usb_a_male/male_plug",
+      "type": "PosePath",
+      "waypoints": [
+        {
+          "drive": "Off",
+          "interpolation": "Smooth",
+          "position": [
+            1.7752365693013417e-06,
+            -0.00067146006040275097,
+            0.11514747887849808
+          ],
+          "rotation": [
+            0,
+            -1.5707970857620239,
+            0
+          ],
+          "time": 0
+        },
+        {
+          "drive": "On",
+          "interpolation": "Smooth",
+          "position": [
+            2.3321710784784955e-08,
+            -0.00067146006040275097,
+            0.01514766737818718
+          ],
+          "rotation": [
+            0,
+            -1.5707970857620239,
+            0
+          ],
+          "time": 2
+        },
+        {
+          "drive": "On",
+          "interpolation": "Smooth",
+          "position": [
+            8.4940511442255229e-06,
+            -0.00067146006040275097,
+            0.088656961917877197
+          ],
+          "rotation": [
+            0,
+            -1.5707970857620239,
+            0
+          ],
+          "time": 4
+        }
+      ]
+    }
+  ],
+  "plots": [
+    {
+      "channels": [
+        "perf.solveMs"
+      ],
+      "height": 200
+    },
+    {
+      "channels": [
+        "female/usb_a_female/joint_detent_1.q0",
+        "female/usb_a_female/joint_detent_2.q0",
+        "female/usb_a_female/joint_detent_3.q0",
+        "female/usb_a_female/joint_detent_4.q0"
+      ],
+      "height": 200
+    },
+    {
+      "channels": [
+        "male/usb_a_male/male_plug.pos.z"
+      ],
+      "height": 200
+    },
+    {
+      "channels": [
+        "load.force.mag",
+        "load.path.mag"
+      ],
+      "height": 200
+    },
+    {
+      "channels": [
+        "male/usb_a_male/male_plug.contactForce.x",
+        "male/usb_a_male/male_plug.contactForce.y",
+        "male/usb_a_male/male_plug.contactForce.z"
+      ],
+      "height": 200
+    }
+  ],
+  "prefab": "./usb_a.mochi_prefab",
+  "prefabOverrides": [],
+  "probes": [
+    {
+      "ignoreGround": false,
+      "kind": "SolverStats",
+      "target": ""
+    },
+    {
+      "ignoreGround": false,
+      "kind": "Performance",
+      "target": ""
+    },
+    {
+      "ignoreGround": false,
+      "kind": "JointState",
+      "target": "female/usb_a_female/joint_detent_1"
+    },
+    {
+      "ignoreGround": false,
+      "kind": "JointState",
+      "target": "female/usb_a_female/joint_detent_2"
+    },
+    {
+      "ignoreGround": false,
+      "kind": "JointState",
+      "target": "female/usb_a_female/joint_detent_3"
+    },
+    {
+      "ignoreGround": false,
+      "kind": "JointState",
+      "target": "female/usb_a_female/joint_detent_4"
+    },
+    {
+      "ignoreGround": false,
+      "kind": "BodyPose",
+      "target": "male/usb_a_male/male_plug"
+    },
+    {
+      "ignoreGround": false,
+      "kind": "ContactForce",
+      "target": "male/usb_a_male/male_plug"
+    }
+  ],
+  "run": {
+    "dt": 0.01,
+    "duration": 4,
+    "groundPlane": true,
+    "record": {
+      "contactForces": true,
+      "enabled": true
+    },
+    "singleThreaded": true
+  },
+  "stopConditions": []
+}
