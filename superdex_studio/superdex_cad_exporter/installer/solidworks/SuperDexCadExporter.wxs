@@ -7,6 +7,10 @@
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
 
   <?define AddinClsid = {65c9fc17-6a74-45a3-8f84-55185900275d} ?>
+  <?define AddinClass = CADRobotExporter.SW.SwAddin ?>
+  <!-- The DLL does not declare a separate file version. -->
+  <?define AddinVersion = !(bind.FileVersion.SuperDexCADExporter.dll) ?>
+  <?define ComClassKey = SOFTWARE\Classes\CLSID\$(AddinClsid) ?>
 
   <Package Name="SuperDex CAD Exporter for SolidWorks"
            Manufacturer="SuperDex"
@@ -80,16 +84,39 @@
         <!-- Kept so the Serilog stack traces users send in retain file and line numbers. -->
         <File Id="SuperDexCADExporter.pdb" Name="SuperDexCADExporter.pdb"
               Source="$(BinDir)\SuperDexCADExporter.pdb" />
-        <RemoveRegistryKey Root="HKLM" Action="removeOnUninstall"
-                           Key="SOFTWARE\SolidWorks\Addins\$(AddinClsid)" />
+        <!-- Clear stale version entries before writing the registration for this DLL. -->
+        <RemoveRegistryKey Root="HKLM" Action="removeOnInstall" Key="$(ComClassKey)" />
+        <RegistryKey Root="HKLM" Key="$(ComClassKey)">
+          <RegistryValue Type="string" Value="$(AddinClass)" />
+          <RegistryValue Key="ProgId" Type="string" Value="$(AddinClass)" />
+        </RegistryKey>
+        <RegistryKey Root="HKLM" Key="$(ComClassKey)\Implemented Categories\{62C8FE65-4EBB-45E7-B440-6E39B2CDBF29}"
+                     ForceCreateOnInstall="yes" ForceDeleteOnUninstall="yes" />
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\$(AddinClass)">
+          <RegistryValue Type="string" Value="$(AddinClass)" />
+          <RegistryValue Key="CLSID" Type="string" Value="$(AddinClsid)" />
+        </RegistryKey>
+        <RegistryKey Root="HKLM" Key="$(ComClassKey)\InprocServer32">
+          <RegistryValue Type="string" Value="mscoree.dll" />
+          <RegistryValue Name="ThreadingModel" Type="string" Value="Both" />
+        </RegistryKey>
+        <?foreach ServerKey in InprocServer32;InprocServer32\$(AddinVersion) ?>
+        <RegistryKey Root="HKLM" Key="$(ComClassKey)\$(ServerKey)">
+          <RegistryValue Name="Class" Type="string" Value="$(AddinClass)" />
+          <RegistryValue Name="Assembly" Type="string" Value="SuperDexCADExporter, Version=$(AddinVersion), Culture=neutral, PublicKeyToken=null" />
+          <RegistryValue Name="RuntimeVersion" Type="string" Value="v4.0.30319" />
+          <RegistryValue Name="CodeBase" Type="string" Value="[#SuperDexCADExporter.dll]" />
+        </RegistryKey>
+        <?endforeach?>
+        <RegistryKey Root="HKLM" Key="SOFTWARE\SolidWorks\Addins\$(AddinClsid)">
+          <RegistryValue Type="integer" Value="0" />
+          <RegistryValue Name="Description" Type="string" Value="Exports robots from SolidWorks to .superdex_bot, URDF and MJCF" />
+          <RegistryValue Name="Title" Type="string" Value="SuperDex CAD Exporter" />
+        </RegistryKey>
         <RemoveRegistryKey Root="HKLM" Action="removeOnInstall"
                            Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{E43E85A9-071D-430A-91B2-84B7AB923170}_is1" />
-        <!-- Clear out old versions: COM loads the highest one registered, and RegAsm only removes its own. -->
-        <RemoveRegistryKey Root="HKLM" Action="removeOnInstall"
-                           Key="SOFTWARE\Classes\CLSID\$(AddinClsid)" />
       </Component>
 
-      <!-- Set here because RegAsm runs as SYSTEM and can't write to the user's HKCU. -->
       <Component Id="AddinStartup" Bitness="always64">
         <RegistryValue Root="HKCU" Key="Software\SolidWorks\AddInsStartup\$(AddinClsid)"
                        Type="integer" Value="1" KeyPath="yes" />
@@ -107,36 +134,6 @@
         <Exclude Files="$(BinDir)\*.pdb" />
       </Files>
     </ComponentGroup>
-
-    <!-- ############################################################ -->
-    <!-- COM registration                                             -->
-    <!-- ############################################################ -->
-
-    <Property Id="REGASMEXE" Value="RegAsm.exe" />
-    <!-- Only override the fallback when the search actually resolved. Otherwise the
-         formatted value collapses to a relative "v4.0.30319\RegAsm.exe", which silently
-         fails to launch. -->
-    <SetProperty Id="REGASMEXE"
-                 Value="[NETFRAMEWORKINSTALLROOT]v4.0.30319\RegAsm.exe"
-                 Condition="NETFRAMEWORKINSTALLROOT"
-                 Before="CostFinalize" Sequence="both" />
-
-    <CustomAction Id="RegAsmRegister" Property="REGASMEXE"
-                  ExeCommand="&quot;[INSTALLFOLDER]SuperDexCADExporter.dll&quot; /codebase"
-                  Execute="deferred" Impersonate="no" Return="check" />
-    <CustomAction Id="RegAsmRegisterRollback" Property="REGASMEXE"
-                  ExeCommand="&quot;[INSTALLFOLDER]SuperDexCADExporter.dll&quot; /unregister"
-                  Execute="rollback" Impersonate="no" Return="ignore" />
-    <!-- Return="ignore": a failed unregister must never block removal. -->
-    <CustomAction Id="RegAsmUnregister" Property="REGASMEXE"
-                  ExeCommand="&quot;[INSTALLFOLDER]SuperDexCADExporter.dll&quot; /unregister"
-                  Execute="deferred" Impersonate="no" Return="ignore" />
-
-    <InstallExecuteSequence>
-      <Custom Action="RegAsmUnregister" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
-      <Custom Action="RegAsmRegisterRollback" After="InstallFiles" Condition="NOT REMOVE" />
-      <Custom Action="RegAsmRegister" After="RegAsmRegisterRollback" Condition="NOT REMOVE" />
-    </InstallExecuteSequence>
 
     <!-- ############################################################ -->
     <!-- UI                                                           -->
