@@ -285,7 +285,7 @@ struct CArticulatedAsyncContactLinkResidual : ArticulatedLinkResidual {
 };
 
 // On an articulated actor. Written by the constraints of its outer compound, i.e., constraints
-// between its links and other actors.
+// between its links and other actors, and constraints on nested soft actors attached to its links.
 struct CArticulatedConstraintLinkResidual : ArticulatedLinkResidual {
   using ArticulatedLinkResidual::ArticulatedLinkResidual;
 };

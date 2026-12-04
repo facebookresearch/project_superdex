@@ -80,17 +80,17 @@ void AddToRigidState(entt::registry& reg, entt::entity e, int i, real eps) {
 }
 
 template <TimeStep kTimeStep>
-void SetSoftState(entt::registry& reg, entt::entity e, Real3 const& disp) {
+void SetSoftState(entt::registry& reg, entt::entity e, Real3 const& disp, int node = 0) {
   auto& sol = reg.get<CDisplacementSlice<real, kTimeStep>>(e).value;
   for (int i = 0; i < 3; ++i) {
-    sol[i] = disp[i];
+    sol[3 * node + i] = disp[i];
   }
 }
 
 template <TimeStep kTimeStep>
-void AddToSoftState(entt::registry& reg, entt::entity e, int i, real eps) {
+void AddToSoftState(entt::registry& reg, entt::entity e, int i, real eps, int node = 0) {
   auto& sol = reg.get<CDisplacementSlice<real, kTimeStep>>(e).value;
-  sol[i] += eps;
+  sol[3 * node + i] += eps;
 }
 
 template <TimeStep kTimeStep>
@@ -101,8 +101,8 @@ void UpdateLinkStates(entt::registry& reg, entt::entity e) {
   auto const& parents = reg.get<CArticulatedParents const>(e);
   auto const& restTransforms = reg.get<CArticulatedRestTransforms const>(e);
   auto const& worldFromRoot = reg.get<CRootTransform const>(e).worldFromLocal;
-  DynamicArray<TransformRT> jointTransforms(parents.size());
-  DynamicArray<TransformRT> linkTransforms(parents.size());
+  auto& jointTransforms = reg.get<CArticulatedJointTransforms<kTimeStep>>(e);
+  auto& linkTransforms = reg.get<CArticulatedLinkTransforms<kTimeStep>>(e);
   articulated::ComputeTransformsFromReducedPose(
       joints->jointTypes,
       joints->jointAxes,

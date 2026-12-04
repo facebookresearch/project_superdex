@@ -206,6 +206,11 @@ Actor* CreateThreeBoneSoftSkinnedActor(
   softParams.contact.viscousFrictionCoefficient = viscousCoefficient;
   softParams.contact.normalViscousDampingCoefficient = dampingCoefficient;
   params.softParams.push_back(std::move(softParams));
+  if (mode == ThreeBoneSoftSkinnedMode::AttachedFom) {
+    params.skeletonParams.links[2].parentJointFromLink =
+        TransformRT{Quaternion::FromRotationVector(Real3{0.3_r, -0.2_r, 0.4_r})};
+    params.softAttachLinks = {"link_2"};
+  }
 
   if (!UsesRom(mode)) {
     return scene->CreateSoftSkinnedActor(params, ExpectOK{});

@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include "mochi_articulated_test_scenes.h"
 #include "mochi_constraint_test.h"
 
 #include <array>
@@ -459,4 +460,202 @@ class ConstraintDeformableNodePosition : public ConstraintTestBaseT<DeformableNo
 
 TEST_F(ConstraintDeformableNodePosition, Test) {
   RunAllTests();
+}
+
+/********************************************************************************
+  DeformableNodePositionConstraint on a node of a nested soft actor, attached to a link
+********************************************************************************/
+namespace {
+
+struct DeformableNodePositionAttachedData {
+  static bool constexpr kHasDifferentiableTarget = false;
+  // Not CConstraintInfo::hasMixedLinks, but like those constraints, the global DoFs include link
+  // DoFs, mapped through the articulated Jacobian.
+  static bool constexpr kHasMixedLinks = true;
+  // A node away from the rest origin and from the node pinned to the link
+  static int constexpr kNode = 7;
+  TimeStepPair<Real3> disp = {};
+  TimeStepPair<ColumnVector<real, 8>> articulatedPose = {}; // 2 spherical joints (quaternions)
+  ColumnVector<real, 8> restPose = {};
+
+  template <TimeStep kTimeStep>
+  void InitState(entt::registry& reg, Span<entt::entity const> entities) {
+    // entities[0] is the nested soft actor, entities[1] its articulated actor
+    SetSoftState<kTimeStep>(reg, entities[0], disp[kTimeStep], kNode);
+    SetArticulatedStateFromDofs<kTimeStep>(reg, entities[1], articulatedPose[kTimeStep]);
+    ecs::InvokeForEachGlobal(&articulated::compound::UpdateJacobianState<kTimeStep>, reg);
+  }
+
+  // The constraint DoFs are the node DoFs
+  template <TimeStep kTimeStep>
+  void AddToState(
+      entt::registry& reg,
+      Span<entt::entity const> entities,
+      int idxi,
+      real di,
+      int idxj,
+      real dj) {
+    AddToSoftState<kTimeStep>(reg, entities[0], idxi, di, kNode);
+    AddToSoftState<kTimeStep>(reg, entities[0], idxj, dj, kNode);
+  }
+
+  // The global DoFs are the node DoFs, then the 6 DoFs of the 2 spherical joints that move the link
+  template <TimeStep kTimeStep>
+  void AddToStateFull(
+      entt::registry& reg,
+      Span<entt::entity const> entities,
+      int idxi,
+      real di,
+      int idxj,
+      real dj) {
+    auto addToDof = [&](int idx, real d) {
+      if (idx < 3) {
+        AddToSoftState<kTimeStep>(reg, entities[0], idx, d, kNode);
+      } else {
+        AddToArticulatedState<kTimeStep>(reg, entities[1], idx - 3, d);
+      }
+    };
+    addToDof(idxi, di);
+    addToDof(idxj, dj);
+  }
+
+  ConstraintHandle InitConstraint(
+      entt::registry& reg,
+      Scene* scene,
+      Span<entt::entity const> entities,
+      real stiffness,
+      real damping,
+      real saturation,
+      real dtStage,
+      Real3& cVal,
+      Real3& dCVal) {
+    // Rotate both joints from the rest pose, differently at stage start and at the end of the
+    // stage, and displace the node
+    auto rotatePose = [&](real angle) {
+      SetArticulatedStateFromDofs<TimeStep::Current>(reg, entities[1], restPose);
+      for (int i = 0; i < 6; ++i) {
+        AddToArticulatedState<TimeStep::Current>(reg, entities[1], i, angle * real(i + 1));
+      }
+    };
+    rotatePose(0.08_r);
+    articulatedPose[TimeStep::StageStart] =
+        reg.get<CArticulatedReducedPose<TimeStep::Current> const>(entities[1]).value;
+    rotatePose(0.1_r);
+    articulatedPose[TimeStep::Current] =
+        reg.get<CArticulatedReducedPose<TimeStep::Current> const>(entities[1]).value;
+    disp[TimeStep::Current] = Real3{0.01_r, -0.02_r, 0.03_r};
+    disp[TimeStep::StageStart] = disp[TimeStep::Current];
+    InitState<TimeStep::Current>(reg, entities);
+    InitState<TimeStep::StageStart>(reg, entities);
+
+    DeformableNodePositionConstraintParams conParams;
+    conParams.nodeIndex = kNode;
+    conParams.actor = GetActorHandle(entities[0], scene->GetHandle());
+    conParams.stiffness = stiffness;
+    conParams.damping = damping;
+    conParams.saturation = saturation;
+    auto const* constraint = scene->CreateDeformableNodePositionConstraint(conParams, ExpectOK{});
+    entt::entity const e = GetEntity(reg, constraint->GetHandle(), ExpectOK{});
+
+    // With a zero target, the constraint value is the skinned node position (checked independently
+    // by ConstraintDeformableNodePositionAttachedScene.MeasuresSkinnedNode). Place the target at
+    // -cVal from it.
+    ColumnVector<real> nodePos(3);
+    bool isActive{};
+    EvalConstraint<TimeStep::Current>(reg, e, nodePos, {}, {}, isActive);
+    Real3 const target = Real3{nodePos[0], nodePos[1], nodePos[2]} - cVal;
+    SetPositionTarget<TimeStep::Current>(reg, e, target);
+    SetPositionTarget<TimeStep::StageStart>(reg, e, target);
+
+    // Displace the node at stage start so that the constraint value is cVal - dtStage * dCVal. The
+    // Jacobian wrt the node DoFs is a rotation.
+    ColumnVector<real> cOld(3);
+    RowMatrix<real> jacOld(3, 3);
+    EvalConstraint<TimeStep::StageStart>(reg, e, cOld, jacOld, {}, isActive);
+    for (int i = 0; i < 3; ++i) {
+      for (int j = 0; j < 3; ++j) {
+        disp[TimeStep::StageStart][i] += jacOld(j, i) * (cVal[j] - dtStage * dCVal[j] - cOld[j]);
+      }
+    }
+    InitState<TimeStep::StageStart>(reg, entities);
+
+    return constraint->GetHandle();
+  }
+};
+
+class ConstraintDeformableNodePositionAttached
+    : public ConstraintTestBaseT<DeformableNodePositionAttachedData> {
+ public:
+  void SetUp() override {
+    ConstraintTestBase::SetUp();
+
+    _conSize = 3;
+    _supSize = 3;
+
+    // A soft actor attached to link_2 of a hard root and 2 spherical joints
+    Actor const* actor = CreateThreeBoneSoftSkinnedActor(
+        _mochiContext,
+        _scene,
+        ThreeBoneSoftSkinnedMode::AttachedFom,
+        TransformRT::Identity(),
+        0_r,
+        0_r,
+        0_r,
+        ActorBoundaryElementType::Default);
+    _entitiesActors.push_back(GetEntity(actor->GetNestedSoftActors(ExpectOK{})[0]));
+    _entitiesActors.push_back(GetEntity(actor->GetHandle()));
+    _constraintData.restPose =
+        GetRegistry()
+            .get<CArticulatedReducedPose<TimeStep::Current> const>(_entitiesActors[1])
+            .value;
+
+    InitBase();
+  }
+};
+
+using ConstraintDeformableNodePositionAttachedScene = test::MochiSceneTestBase;
+
+} // namespace
+
+TEST_F(ConstraintDeformableNodePositionAttached, Test) {
+  RunAllTests();
+}
+
+// The constraint measures the skinned node position, which the NodePositions query reports, also
+// far from the origin.
+TEST_F(ConstraintDeformableNodePositionAttachedScene, MeasuresSkinnedNode) {
+  TransformRT const worldFromRoot{
+      Quaternion::FromRotationVector(Real3{0.2_r, -0.4_r, 0.3_r}), Real3{1e3_r, 0_r, 0_r}};
+  Actor const* actor = CreateThreeBoneSoftSkinnedActor(
+      _mochiContext,
+      _scene,
+      ThreeBoneSoftSkinnedMode::AttachedFom,
+      worldFromRoot,
+      0_r,
+      0_r,
+      0_r,
+      ActorBoundaryElementType::Default,
+      {.linkDensity = 1e3_r, .softYoungsModulus = 1e5_r, .softHasInertia = true});
+  Actor* soft = _scene->GetActor(actor->GetNestedSoftActors(ExpectOK{})[0]);
+  soft->RegisterQuery(QueryType::NodePositions, ExpectOK{});
+
+  // Pulls a node, so that the joints rotate and the soft actor deforms
+  int constexpr kNode = 7;
+  DeformableNodePositionConstraintParams params;
+  params.stiffness = 1e3_r;
+  params.nodeIndex = kNode;
+  params.position =
+      worldFromRoot.TransformPoint(Unflatten<Real3 const>(soft->GetMesh().coordinates)[kNode]) +
+      Real3{0.1_r, 0.2_r, 0_r};
+  params.actor = soft->GetHandle();
+  Constraint const* constraint = _scene->CreateDeformableNodePositionConstraint(params, ExpectOK{});
+  for (int step = 0; step < 5; ++step) {
+    _scene->Step(0.01_r);
+  }
+
+  Real3 const node = soft->GetRootTransform().TransformPoint(
+      Unflatten<Real3 const>(soft->GetNodePositionsLocal(ExpectOK{}))[kNode]);
+  DynamicArray<real> const deviation = constraint->GetDeviation();
+  Real3 const measured = params.position + Real3{deviation[0], deviation[1], deviation[2]};
+  EXPECT_NEAR_TOL(node, measured, 1e-4_r);
 }

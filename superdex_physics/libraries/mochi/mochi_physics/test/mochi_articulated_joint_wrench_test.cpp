@@ -659,6 +659,26 @@ DynamicArray<WrenchCase> GetWrenchCases() {
   cases.push_back(SoftSkinnedCase("Blended", ThreeBoneSoftSkinnedMode::BlendedFom));
   cases.push_back(
       SoftSkinnedCase("PartiallyBlended", ThreeBoneSoftSkinnedMode::PartiallyBlendedFom));
+  WrenchCase attachedNodeConstraint =
+      SoftSkinnedCase("SoftSkinnedAttachedNodeConstraint", ThreeBoneSoftSkinnedMode::AttachedFom);
+  attachedNodeConstraint.build = [build = attachedNodeConstraint.build](
+                                     Context* context, Scene* scene) {
+    // Pulls a node of the soft actor, which is at rest in the world frame, so that the joints carry
+    // load.
+    Actor* actor = build(context, scene);
+    Actor const* soft = scene->GetActor(actor->GetNestedSoftActors(test::ExpectOK{})[0]);
+    int constexpr kNode = 7;
+    DeformableNodePositionConstraintParams params;
+    params.stiffness = kConstraintStiffness;
+    params.nodeIndex = kNode;
+    params.position =
+        Unflatten<Real3 const>(soft->GetMesh().coordinates)[kNode] + Real3{0.01_r, 0_r, 0_r};
+    params.actor = soft->GetHandle();
+    scene->CreateDeformableNodePositionConstraint(params, test::ExpectOK{});
+    return actor;
+  };
+  attachedNodeConstraint.numSteps = 2;
+  cases.push_back(std::move(attachedNodeConstraint));
 #if MOCHI_ENABLE_ROM_ACTORS
   cases.push_back(SoftSkinnedCase("SoftSkinnedRom", ThreeBoneSoftSkinnedMode::Rom));
   cases.push_back(SoftSkinnedCase("BlendedRom", ThreeBoneSoftSkinnedMode::BlendedRom));

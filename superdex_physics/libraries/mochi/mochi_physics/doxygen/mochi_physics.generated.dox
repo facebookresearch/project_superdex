@@ -6342,7 +6342,8 @@
 /// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
 /// @return Pointer to the created @ref mochi::Constraint "Constraint", or nullptr on error.
 ///
-/// @note Not supported on nested soft actors (see @ref mochi::Actor::GetNestedSoftActors "Actor::GetNestedSoftActors") or ROM actors.
+/// @note On a nested soft actor (see @ref mochi::Actor::GetNestedSoftActors "Actor::GetNestedSoftActors"), only supported if it is attached to a link with @ref mochi::SoftSkinnedActorParams::softAttachLinks "SoftSkinnedActorParams::softAttachLinks". The constraint then also acts on that link, but @ref mochi::Constraint::GetActor "Constraint::GetActor", @ref mochi::Constraint::GetDofIndicesForActor "Constraint::GetDofIndicesForActor" and @ref mochi::Constraint::GetForce "Constraint::GetForce" report only the nested soft actor, the node DoFs and the generalized force on them.
+/// @note Not supported on ROM actors.
 ///
 /// @see @ref mochi::ConstraintType::DeformableNodePosition "ConstraintType::DeformableNodePosition", @ref mochi::DeformableNodePositionConstraintParams "DeformableNodePositionConstraintParams", @ref mochi::Scene::DestroyConstraint "DestroyConstraint"
 ///

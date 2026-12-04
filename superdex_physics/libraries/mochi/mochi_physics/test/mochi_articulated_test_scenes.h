@@ -78,13 +78,17 @@ Actor* CreateThreeBoneSkinnedActor(
 //   colliding skin blended with it.
 // - PartiallyBlendedFom: like BlendedFom, but only the skin nodes with x < 0.5 are blended.
 // - PosedFom: like Fom, but with posed (world-space) gravity and stress of the soft actor.
+// - AttachedFom: like Fom, but the soft actor is attached to link_2 with
+//   SoftSkinnedActorParams::softAttachLinks. The frame of link_2 is rotated, so that the skinning
+//   pre-transform of the attachment has a rotation.
 enum class ThreeBoneSoftSkinnedMode {
   Fom,
   Rom,
   BlendedFom,
   BlendedRom,
   PartiallyBlendedFom,
-  PosedFom
+  PosedFom,
+  AttachedFom
 };
 
 [[nodiscard]] inline bool UsesRom(ThreeBoneSoftSkinnedMode mode) {

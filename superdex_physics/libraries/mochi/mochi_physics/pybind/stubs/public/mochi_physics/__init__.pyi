@@ -15481,8 +15481,18 @@ class Scene:
             :class:`~superdex.physics.Error`: If an error occurs.
 
         Note:
-            Not supported on nested soft actors (see
-            :meth:`~superdex.physics.Actor.get_nested_soft_actors`) or ROM actors.
+            On a nested soft actor (see
+            :meth:`~superdex.physics.Actor.get_nested_soft_actors`), only supported if
+            it is attached to a link with
+            :attr:`~superdex.physics.SoftSkinnedActorParams.soft_attach_links`. The
+            constraint then also acts on that link, but
+            :meth:`~superdex.physics.Constraint.get_actor`,
+            :meth:`~superdex.physics.Constraint.get_dof_indices_for_actor` and
+            :meth:`~superdex.physics.Constraint.get_force` report only the nested soft
+            actor, the node DoFs and the generalized force on them.
+
+        Note:
+            Not supported on ROM actors.
 
         See Also:
             :class:`DEFORMABLE_NODE_POSITION <superdex.physics.ConstraintType>`,

@@ -455,17 +455,25 @@ void compound::UpdateConstraintGlobalSparsity(
     auto& constraintGlobalResIndices = reg.get<CConstraintGlobalSparsityCache>(c).resIndices;
     constraintGlobalResIndices.clear();
 
+    // Appends the DoFs of the constraint's actor o
+    auto appendActorDofs = [&](int o) {
+      AppendSum(
+          constraintGlobalResIndices,
+          info.actorDofs[o],
+          reg.get<CDofOffset const>(info.actors[o]).dofsOffset);
+    };
+    // Appends the reduced DoFs of an articulated actor that move one of its links
+    auto appendLinkDofs = [&](entt::entity articulated, int linkIndex) {
+      AppendSum(
+          constraintGlobalResIndices,
+          reg.get<CArticulatedJacobian const>(articulated).value.Link(linkIndex).dofs,
+          reg.get<CDofOffset const>(articulated).dofsOffset);
+    };
+
     // Check if this constraint involves articulated link actors (set at constraint initialization)
     bool const hasMixedLinks = info.hasMixedLinks;
 
-    if (!hasMixedLinks) {
-      // Simple case: no link actors, use direct DoF mapping (identity Jacobian)
-      for (int o = 0; o < isize(info.actors); ++o) {
-        auto actorOffset = reg.get<CDofOffset>(info.actors[o]).dofsOffset;
-        auto const& actorDofs = info.actorDofs[o];
-        AppendSum(constraintGlobalResIndices, actorDofs, actorOffset);
-      }
-    } else {
+    if (hasMixedLinks) {
       // Complex case: some actors are links of articulations.
       // We need to map through the link-to-articulated Jacobian.
 
@@ -484,20 +492,28 @@ void compound::UpdateConstraintGlobalSparsity(
 
       // Collect all compound DoF indices that are affected
       for (int o = 0; o < isize(info.actors); ++o) {
-        entt::entity actor = info.actors[o];
-        if (auto const* articulatedEntity = reg.try_get<CArticulatedEntity const>(actor)) {
+        if (auto const* articulatedEntity = reg.try_get<CArticulatedEntity const>(info.actors[o])) {
           // This actor is a link. The compound DoFs are from the parent articulated actor,
           // specifically the subset that affects this link.
-          auto const linkJacobian = reg.get<CArticulatedJacobian const>(articulatedEntity->entity)
-                                        .value.Link(articulatedEntity->linkIndex);
-          int const articulatedDofOffset =
-              reg.get<CDofOffset const>(articulatedEntity->entity).dofsOffset;
-          AppendSum(constraintGlobalResIndices, linkJacobian.dofs, articulatedDofOffset);
+          appendLinkDofs(articulatedEntity->entity, articulatedEntity->linkIndex);
         } else {
           // Regular actor, use direct DoF mapping
-          auto actorOffset = reg.get<CDofOffset>(actor).dofsOffset;
-          AppendSum(constraintGlobalResIndices, info.actorDofs[o], actorOffset);
+          appendActorDofs(o);
         }
+      }
+    } else if (auto const* attachment = reg.try_get<CSoftAttachmentLink const>(info.actors[0])) {
+      // A node of a nested soft actor attached to a link: its DoFs, then the DoFs of the
+      // articulated actor that move the link.
+      MOCHI_ASSERT_VERBOSE(
+          info.type == ConstraintType::DeformableNodePosition,
+          "Only deformable node position constraints act on nested soft actors attached to links.");
+      appendActorDofs(0);
+      appendLinkDofs(
+          reg.get<CSkinnedComposition const>(info.actors[0]).articulated, attachment->linkIndex);
+    } else {
+      // Simple case: no link actors, use direct DoF mapping (identity Jacobian)
+      for (int o = 0; o < isize(info.actors); ++o) {
+        appendActorDofs(o);
       }
     }
 
