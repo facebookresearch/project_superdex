@@ -1,0 +1,239 @@
+/*
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#pragma once
+
+#include <mochi_physics/mochi_physics.h>
+#include <superdex_asset_tuner/tuner_spec.h>
+#include <superdex_physics.h>
+
+#include <memory>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace superdex::tuner {
+class TunerSession;
+} // namespace superdex::tuner
+
+namespace superdex::web {
+
+/* @brief How to load a @ref TunerScene. */
+struct TunerSceneOptions {
+  /* @brief Replaces the tuner file's time step [s] when positive. */
+  double timeStep = 0.0;
+  /* @brief Prefab overrides applied after the tuner file's own: (JSON path, value), as in a
+   * `.superdex_tuner` file's `prefabOverrides`. */
+  std::vector<std::pair<std::string, std::string>> prefabOverrides;
+};
+
+/* @brief A rigid body, or a link of an articulated actor, and its render model. */
+struct TunerBody {
+  std::string name;
+  mochi::ActorHandle actor;
+  /* @brief The link of an articulated actor, or -1 for a rigid body. */
+  int link = -1;
+  /* @brief Absolute path of the render model, or empty. */
+  std::string renderModelFile;
+  mochi::TransformRT actorFromRenderModel = mochi::TransformRT::Identity();
+  mochi::Real3 renderModelScale = {1_r, 1_r, 1_r};
+};
+
+/* @brief Which of a deformable actor's meshes is drawn. */
+enum class DeformableSurface {
+  /* @brief Its visual mesh, which Mochi deforms with the simulation mesh. */
+  Visual,
+  /* @brief Its contact skin. */
+  ContactSkin,
+  /* @brief The boundary of a soft actor's tetrahedral mesh. */
+  Surface,
+  /* @brief A rod's centerline: line segments, no triangles. */
+  Centerline,
+};
+
+/* @brief A soft or rod actor, drawn with one of its meshes. */
+struct TunerDeformable {
+  std::string name;
+  mochi::ActorHandle actor;
+  bool isRod = false;
+  /* @brief A soft actor draws its visual mesh when Mochi deforms it, else its contact skin, else
+   * its boundary. A rod draws its visual mesh, else its contact skin, else its centerline. */
+  DeformableSurface surface = DeformableSurface::Surface;
+  /* @brief The surface's triangles (3 node indices each), or the centerline's segments (2 each). */
+  std::vector<int> indices;
+  /* @brief Absolute path of the actor's render model, or empty. A renderer can draw it deformed
+   * in place of the visual mesh when its vertices are the visual mesh's nodes. */
+  std::string renderModelFile;
+  /* @brief The centerline's radius [m]: its point-cloud collider's. */
+  mochi::real radius = 0.005_r;
+};
+
+/* @brief A `.superdex_tuner` file, or a prefab, simulated step by step the way SuperDex Studio and
+ * `superdex_asset_tuner` set it up: the prefab with the tuner's overrides, a ground plane and the
+ * tuner's loads. A prefab plays as a tuner file with no loads. Any dynamic rigid body can be
+ * dragged.
+ */
+class TunerScene {
+ public:
+  /* @return The scene, or null with @p outError set. */
+  static std::unique_ptr<TunerScene>
+  Load(std::string const& path, TunerSceneOptions const& options, std::string& outError);
+
+  ~TunerScene();
+  TunerScene(TunerScene const&) = delete;
+  TunerScene& operator=(TunerScene const&) = delete;
+  TunerScene(TunerScene&&) = delete;
+  TunerScene& operator=(TunerScene&&) = delete;
+
+  /* @brief Moves the drag's hand, if any; the tuner's loads apply during the step. */
+  void Step();
+
+  [[nodiscard]] double GetTimeStep() const;
+  void SetTimeStep(double timeStep);
+  [[nodiscard]] double GetSimulationTime() const;
+  /* @brief The tuner file's run duration [s]: its loads are scripted over this time. */
+  [[nodiscard]] double GetDuration() const;
+
+  [[nodiscard]] std::vector<TunerBody> const& GetBodies() const;
+  [[nodiscard]] mochi::TransformRT GetBodyPose(int body) const;
+  /* @brief Every body's pose, in the order of @ref GetBodies. */
+  void GetBodyPoses(std::vector<mochi::TransformRT>& outPoses) const;
+  /* @brief A rigid body's bounds in its frame. */
+  [[nodiscard]] mochi::Aabb GetBodyBoundsLocal(int body) const;
+  /* @brief The triangle surface @p body collides with, in its frame: node positions (3 per node)
+   * and triangles (3 node indices each). Empty for a body with no mesh shape. */
+  void GetBodyCollisionMesh(
+      int body,
+      std::vector<mochi::real>& outPositions,
+      std::vector<int>& outTriangles) const;
+  /* @brief World bounds of the bodies, static ones included, and of the deformable actors. */
+  [[nodiscard]] mochi::Aabb GetBounds() const;
+
+  [[nodiscard]] std::vector<TunerDeformable> const& GetDeformables() const;
+  /* @brief A soft or rod actor's world bounds. */
+  [[nodiscard]] mochi::Aabb GetDeformableBounds(int deformable) const;
+  /* @brief The world positions of @p deformable's drawn nodes after the last step (3 per node), and
+   * for a triangle surface their normals, which are empty before the first step. */
+  void GetDeformableNodes(
+      int deformable,
+      std::vector<mochi::real>& outPositions,
+      std::vector<mochi::real>& outNormals) const;
+
+  /* @brief Whether @p body can be picked and dragged: a dynamic rigid body, or a link not welded to
+   * the world. */
+  [[nodiscard]] bool IsDraggable(int body) const;
+  /* @brief The draggable body whose bounds a ray hits first, or -1. Returns how far along the
+   * unit @p direction it hit and where, in the body's frame. */
+  [[nodiscard]] int PickBody(
+      mochi::Real3 const& origin,
+      mochi::Real3 const& direction,
+      mochi::real& outDistance,
+      mochi::Real3& outLocalPoint) const;
+
+  /* @brief The soft or rod actor whose simulation node a ray passes nearest, within a centimeter of
+   * its surface, or -1. Returns how far along the unit @p direction that node is, and the node. */
+  [[nodiscard]] int PickDeformable(
+      mochi::Real3 const& origin,
+      mochi::Real3 const& direction,
+      mochi::real& outDistance,
+      int& outNode) const;
+
+  /* @brief Drags @p body by @p localPoint toward the world point @p target, until @ref ClearDrag.
+   * Like Studio's Physics Drag, a hand chases the target and pulls the body with a stiff, damped
+   * spring scaled by its mass. A rigid body keeps the orientation it had when grabbed; a link is
+   * pulled by the grabbed point, with the mass of its whole articulation. A @p body that is not
+   * one, such as -1 from a missed pick, ends the drag. */
+  void SetDrag(int body, mochi::Real3 const& localPoint, mochi::Real3 const& target);
+  /* @brief Drags soft or rod actor @p deformable by simulation node @p node toward @p target, like
+   * @ref SetDrag: a rod by that node, a soft actor by the nodes around it, so as not to pinch it.
+   */
+  void SetDeformableDrag(int deformable, int node, mochi::Real3 const& target);
+  void ClearDrag();
+  /* @brief Where the drag holds its body and where its hand is, in the world frame, if there is a
+   * drag. */
+  [[nodiscard]] bool GetDrag(mochi::Real3& outAttachment, mochi::Real3& outHand) const;
+
+  /* @brief The tuner file's loads, as scripted. */
+  [[nodiscard]] mochi::Span<tuner::LoadSpec const> GetLoads() const;
+  /* @brief Applies load @p name with a constant @p magnitude from now on instead of its script,
+   * until @ref ReleaseLoad: a force [N], torque [N m] or joint effort along the load's direction.
+   * Fails for a PosePath load. */
+  bool DriveLoad(std::string_view name, mochi::real magnitude, std::string& outError);
+  /* @brief Drives PosePath load @p name's point to the world @p position from now on, leaving the
+   * orientation free, until @ref ReleaseLoad. */
+  bool DriveLoadTo(std::string_view name, mochi::Real3 const& position, std::string& outError);
+  /* @brief Puts load @p name back on its script. */
+  bool ReleaseLoad(std::string_view name, std::string& outError);
+  /* @brief Turns the tuner file's script off, or back on: with it off, a load acts only while
+   * driven. Loads being driven stay driven. */
+  bool SetScriptEnabled(bool enabled, std::string& outError);
+  [[nodiscard]] bool IsScriptEnabled() const;
+
+ private:
+  // Load @p index as the script has it now: off while the script is off.
+  [[nodiscard]] tuner::LoadSpec ScriptedLoad(int index) const;
+
+  struct Drag {
+    // The dragged body and the point grabbed in its frame, or the dragged deformable and node.
+    int body = -1;
+    mochi::Real3 localPoint = {};
+    int deformable = -1;
+    int node = -1;
+    // Where the position constraint holds a body, in its frame: a rigid body's center of mass,
+    // whose orientation the orientation constraint holds, or a link's grabbed point.
+    mochi::Real3 pivotLocal = {};
+    mochi::Quaternion rotation;
+    mochi::Real3 target = {};
+    mochi::Real3 hand = {};
+    mochi::ConstraintHandle position;
+    mochi::ConstraintHandle orientation;
+    // A deformable's node constraints, and each node's offset from the grabbed node.
+    std::vector<mochi::ConstraintHandle> nodes;
+    std::vector<mochi::Real3> nodeOffsets;
+  };
+
+  TunerScene();
+  void StartDrag(int body, mochi::Real3 const& localPoint);
+  void StartDeformableDrag(int deformable, int node);
+  void StartLinkDrag(int body, mochi::Real3 const& localPoint);
+  void MoveDragHand();
+  [[nodiscard]] mochi::Real3 GetDragAttachment() const;
+  // A link's own actor, which constraints and bounds take.
+  [[nodiscard]] mochi::Actor* GetLinkActor(int body) const;
+  // The world positions of a soft actor's simulation nodes or a rod's centerline nodes.
+  void GetSimulationNodes(int deformable, std::vector<mochi::Real3>& outNodes) const;
+  [[nodiscard]] int FindLoad(std::string_view name, std::string& outError) const;
+
+  mochi::Context* _context = nullptr;
+  mochi::Scene* _scene = nullptr;
+  std::unique_ptr<tuner::TunerSession> _session;
+  mochi::CallbackHandle _preStep;
+  mochi::CallbackHandle _postStep;
+  double _timeStep = 0.0;
+  double _duration = 0.0;
+  std::vector<TunerBody> _bodies;
+  std::vector<TunerDeformable> _deformables;
+  Drag _drag;
+  mochi::DynamicArray<tuner::LoadSpec> _scriptedLoads;
+  // The loads as applied: scripted, or driven.
+  mochi::DynamicArray<tuner::LoadSpec> _loads;
+  // Whether each load is being driven.
+  mochi::DynamicArray<bool> _driven;
+  bool _scriptEnabled = true;
+};
+
+} // namespace superdex::web

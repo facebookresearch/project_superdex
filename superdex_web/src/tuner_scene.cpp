@@ -1,0 +1,929 @@
+/*
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "tuner_scene.h"
+#include "scene_context.h"
+
+#include <mochi_physics/utils/mochi_prefab.h>
+#include <superdex_asset_tuner/tuner_runner.h>
+#include <superdex_asset_tuner/tuner_session.h>
+#include <superdex_asset_tuner/tuner_spec.h>
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+
+namespace superdex::web {
+
+namespace {
+
+using mochi::real;
+using mochi::Real3;
+
+// The drag, like Studio's Physics Drag, uses Mochi constraints, which the solver integrates
+// implicitly, so it is stable at any time step: a spring of stiffness m (2π f)² and damping
+// 2 m (2π f), whose pull saturates at m times a maximum acceleration, and one that holds the
+// orientation the body had when grabbed. Unlike Studio's, the spring pulls the center of mass, not
+// the grabbed point, so that light, thin bodies such as playing cards don't whirl around it.
+constexpr real kDragResponseHz = 6_r;
+constexpr real kDragMaxAcceleration = 100_r; // [m/s²], enough to pull a loaded card free
+constexpr real kDragRotationResponseHz = 4_r;
+constexpr real kDragMaxAngularAcceleration = 300_r; // [rad/s²]
+// The hand chases the target at a bounded speed and stays within reach of the body, so that a fast
+// pointer can't fling the body through thin parts or wind up the spring of a stuck one.
+constexpr real kDragMaxHandSpeed = 2_r; // [m/s]
+constexpr real kDragMaxStretch = 0.25_r; // [m]
+// A soft actor is grabbed by up to this many nodes, within this fraction of its size of the grabbed
+// node, so that one node doesn't pinch its mesh. A rod takes a point load fine.
+constexpr int kSoftGrabMaxNodes = 32;
+constexpr real kSoftGrabRadiusFraction = 0.15_r;
+// A ray picks a deformable when it passes this close to a node of its surface.
+constexpr real kDeformablePickRadius = 0.01_r; // [m]
+
+Real3 ClampNorm(Real3 const& v, real maxNorm) {
+  real const norm = mochi::Norm(v);
+  return norm > maxNorm ? v * (maxNorm / norm) : v;
+}
+
+// Render models of the prefab's actors, and of its nested prefabs', and its rods' radii, by full
+// actor name.
+void CollectRenderModels(
+    mochi::prefab::ScenePrefab const& prefab,
+    std::string const& prefabPath,
+    std::string const& assetsRoot,
+    std::string const& namePrefix,
+    real scale,
+    std::unordered_map<std::string, TunerBody>& outBodies,
+    std::unordered_map<std::string, real>& outRodRadii) {
+  auto const fullName = [&](std::string_view name) {
+    return namePrefix.empty() ? std::string(name) : namePrefix + "/" + std::string(name);
+  };
+  auto const renderModel = [&](auto const& part, TunerBody& body) {
+    if (!part.renderModelFile.empty()) {
+      body.renderModelFile =
+          mochi::prefab::GetPrefabFullPath(part.renderModelFile.c_str(), assetsRoot, prefabPath)
+              .c_str();
+    }
+    body.actorFromRenderModel =
+        mochi::TransformRT(part.renderModelRotation, scale * part.renderModelTranslation);
+    body.renderModelScale = scale * part.renderModelScale;
+  };
+  auto const addActors = [&](auto const& actors) {
+    for (auto const& actor : actors) {
+      TunerBody body;
+      body.name = fullName(actor.name.c_str());
+      renderModel(actor, body);
+      outBodies[body.name] = body;
+    }
+  };
+  addActors(prefab.actors.rigid);
+  addActors(prefab.actors.soft);
+  addActors(prefab.actors.rod);
+  for (mochi::prefab::RodActorPrefab const& actor : prefab.actors.rod) {
+    outRodRadii[fullName(actor.name.c_str())] = scale * actor.pointCloudCollider.radius;
+  }
+  // Links by "<actor>#<link>".
+  for (mochi::prefab::ArticulatedActorPrefab const& actor : prefab.actors.articulated) {
+    for (mochi::prefab::ArticulatedLinkPrefab const& link : actor.links) {
+      TunerBody body;
+      body.name = fullName(actor.name.c_str()) + "/" + link.name.c_str();
+      renderModel(link, body);
+      outBodies[fullName(actor.name.c_str()) + "#" + link.name.c_str()] = body;
+    }
+  }
+  for (mochi::prefab::PrefabReference const& nested : prefab.prefabs) {
+    if (nested.prefab == nullptr) {
+      continue;
+    }
+    std::string const nestedPath =
+        mochi::prefab::GetPrefabFullPath(nested.path.c_str(), assetsRoot, prefabPath).c_str();
+    CollectRenderModels(
+        *nested.prefab,
+        nestedPath,
+        assetsRoot,
+        fullName(nested.name.c_str()),
+        scale * nested.scale,
+        outBodies,
+        outRodRadii);
+  }
+}
+
+// A rod's centerline nodes in its frame: the rest nodes plus the pose's displacements.
+std::vector<real> GetRodNodesLocal(mochi::Actor const& rod, mochi::Error& error) {
+  mochi::MeshDataView const mesh = rod.GetMesh();
+  int const numElements =
+      mesh.connectivity.empty() ? std::max(0, mesh.GetNumNodes() - 1) : mesh.GetNumElements();
+  std::vector<real> nodes(mesh.coordinates.size());
+  std::vector<real> frameAxes(static_cast<size_t>(numElements) * 3);
+  rod.GetRodPose(mochi::MakeSpan(nodes), mochi::MakeSpan(frameAxes), error);
+  for (size_t i = 0; i < nodes.size(); ++i) {
+    nodes[i] += mesh.coordinates[i];
+  }
+  return nodes;
+}
+
+// The mesh a deformable actor is drawn with, its triangles or segments, and the queries that report
+// its nodes.
+TunerDeformable
+MakeDeformable(mochi::Actor& actor, std::string const& renderModelFile, real rodRadius) {
+  TunerDeformable deformable;
+  deformable.name = actor.GetName();
+  deformable.actor = actor.GetHandle();
+  deformable.isRod = actor.GetType() == mochi::ActorType::Rod;
+  mochi::MeshDataView const visual = actor.GetVisualMesh();
+  mochi::MeshDataView const contactSkin = actor.GetContactSkinMesh();
+  // A soft actor's visual mesh deforms only with an embedding in its simulation mesh; Mochi embeds
+  // a rod's visual mesh itself.
+  if (!visual.IsEmpty() && (deformable.isRod || visual.skinning.has_value())) {
+    deformable.surface = DeformableSurface::Visual;
+  } else if (!contactSkin.IsEmpty()) {
+    deformable.surface = DeformableSurface::ContactSkin;
+  } else {
+    deformable.surface =
+        deformable.isRod ? DeformableSurface::Centerline : DeformableSurface::Surface;
+  }
+  // A query that fails to register leaves the actor drawn at rest: log why.
+  mochi::ErrorLog error;
+  if (!deformable.isRod) {
+    // For picking and dragging it.
+    actor.RegisterQuery(mochi::QueryType::NodePositions, error);
+  }
+  auto const registerQueries = [&](mochi::QueryType positions, mochi::QueryType normals) {
+    actor.RegisterQuery(positions, error);
+    actor.RegisterQuery(normals, error);
+  };
+  mochi::MeshDataView mesh;
+  switch (deformable.surface) {
+    case DeformableSurface::Visual:
+      mesh = visual;
+      registerQueries(mochi::QueryType::VisualNodePositions, mochi::QueryType::VisualNodeNormals);
+      deformable.renderModelFile = renderModelFile;
+      break;
+    case DeformableSurface::ContactSkin:
+      mesh = contactSkin;
+      registerQueries(
+          mochi::QueryType::ContactSkinNodePositions, mochi::QueryType::ContactSkinNodeNormals);
+      break;
+    case DeformableSurface::Surface:
+      mesh = actor.GetSurfaceMesh();
+      registerQueries(mochi::QueryType::SurfaceNodePositions, mochi::QueryType::SurfaceNodeNormals);
+      break;
+    case DeformableSurface::Centerline: {
+      mesh = actor.GetMesh();
+      if (mesh.connectivity.empty()) {
+        for (int node = 0; node + 1 < mesh.GetNumNodes(); ++node) {
+          deformable.indices.insert(deformable.indices.end(), {node, node + 1});
+        }
+      }
+      break;
+    }
+  }
+  deformable.indices.insert(
+      deformable.indices.end(), mesh.connectivity.begin(), mesh.connectivity.end());
+  deformable.radius = rodRadius;
+  return deformable;
+}
+
+} // namespace
+
+TunerScene::TunerScene() = default;
+
+std::unique_ptr<TunerScene>
+TunerScene::Load(std::string const& path, TunerSceneOptions const& options, std::string& outError) {
+  tuner::TunerSpec spec;
+  if (!std::string_view(path).ends_with(tuner::kTunerFileExtension)) {
+    // Relative to the prefab itself, which stands in for the tuner file.
+    spec.prefab = ("./" + std::filesystem::path(path).filename().string()).c_str();
+  } else if (!tuner::LoadTunerSpecFromFile(path, {}, spec, outError)) {
+    return nullptr;
+  }
+  for (auto const& [overridePath, value] : options.prefabOverrides) {
+    tuner::PrefabOverride prefabOverride;
+    prefabOverride.path = overridePath.c_str();
+    prefabOverride.value = value.c_str();
+    spec.prefabOverrides.push_back(prefabOverride);
+  }
+  if (options.timeStep > 0.0) {
+    spec.run.dt = options.timeStep;
+  }
+
+  std::unique_ptr<TunerScene> result(new TunerScene());
+  result->_timeStep = spec.run.dt;
+  result->_duration = spec.run.duration;
+  result->_scriptedLoads = spec.loads;
+  result->_loads = spec.loads;
+  result->_driven.resize(spec.loads.size());
+  result->_context = GetSceneContext();
+  result->_scene = result->_context->CreateScene(std::filesystem::path(path).stem().c_str());
+  mochi::Scene& scene = *result->_scene;
+
+  tuner::PrepareScene(scene);
+  mochi::prefab::ScenePrefab prefab;
+  if (!tuner::LoadTunerPrefab(spec, path, result->_context, prefab, outError)) {
+    return nullptr;
+  }
+  mochi::Error error;
+  mochi::prefab::AddToSceneResult const added = mochi::prefab::AddToScene(prefab, &scene, error);
+  if (!error.IsOK()) {
+    outError = std::string("Failed to add the prefab to the scene: ") + error.GetDescription();
+    return nullptr;
+  }
+  tuner::AddGroundPlane(scene, spec.run, mochi::MakeConstSpan(added.actors));
+  tuner::ApplyRunSpecOverrides(scene, spec.run);
+
+  // Probes are for the tuner's plots; the scene only needs the loads.
+  spec.probes.clear();
+  spec.stopConditions.clear();
+  auto session = std::make_unique<tuner::TunerSession>();
+  if (!session->Bind(scene, spec, outError)) {
+    return nullptr;
+  }
+  result->_session = std::move(session);
+  tuner::TunerSession* boundSession = result->_session.get();
+  result->_preStep = scene.RegisterPreStepCallback(
+      "superdex_web::Loads",
+      [boundSession](mochi::StepInfo const& info) { boundSession->OnPreStep(info); });
+  result->_postStep = scene.RegisterPostStepCallback(
+      "superdex_web::Time", [boundSession](mochi::StepInfo const& info) {
+        tuner::Sample sample;
+        boundSession->OnPostStep(info, sample);
+      });
+
+  std::string const prefabPath = tuner::ResolvePrefabPath(spec, path).string();
+  std::string const assetsRoot = tuner::ResolveAssetsRoot(spec, path, prefabPath).string();
+  std::unordered_map<std::string, TunerBody> renderModels;
+  std::unordered_map<std::string, real> rodRadii;
+  CollectRenderModels(prefab, prefabPath, assetsRoot, "", 1_r, renderModels, rodRadii);
+  for (mochi::Actor* actor : added.actors) {
+    std::string const name = actor->GetName();
+    if (actor->GetType() == mochi::ActorType::Rigid) {
+      auto const it = renderModels.find(name);
+      TunerBody body = it != renderModels.end() ? it->second : TunerBody{};
+      body.name = name;
+      body.actor = actor->GetHandle();
+      result->_bodies.push_back(body);
+    } else if (actor->GetType() == mochi::ActorType::Articulated) {
+      auto const linkNames = actor->GetArticulatedShapeInfo(error).linkNames;
+      for (int link = 0; link < static_cast<int>(linkNames.size()); ++link) {
+        auto const it = renderModels.find(name + "#" + linkNames[link].c_str());
+        if (it != renderModels.end()) {
+          TunerBody body = it->second;
+          body.actor = actor->GetHandle();
+          body.link = link;
+          result->_bodies.push_back(body);
+        }
+      }
+    } else if (
+        actor->GetType() == mochi::ActorType::Soft || actor->GetType() == mochi::ActorType::Rod) {
+      auto const model = renderModels.find(name);
+      auto const radius = rodRadii.find(name);
+      result->_deformables.push_back(MakeDeformable(
+          *actor,
+          model != renderModels.end() ? model->second.renderModelFile : std::string(),
+          radius != rodRadii.end() ? radius->second : TunerDeformable{}.radius));
+    }
+  }
+  return result;
+}
+
+TunerScene::~TunerScene() {
+  if (_session != nullptr) {
+    _scene->CancelCallback(_preStep);
+    _scene->CancelCallback(_postStep);
+    _session->Unbind(*_scene);
+  }
+  if (_scene != nullptr) {
+    _context->DestroyScene(_scene);
+  }
+}
+
+void TunerScene::Step() {
+  MoveDragHand();
+  _scene->Step(_timeStep);
+}
+
+double TunerScene::GetTimeStep() const {
+  return _timeStep;
+}
+
+void TunerScene::SetTimeStep(double timeStep) {
+  _timeStep = timeStep;
+}
+
+double TunerScene::GetSimulationTime() const {
+  return _session->GetTime();
+}
+
+double TunerScene::GetDuration() const {
+  return _duration;
+}
+
+std::vector<TunerBody> const& TunerScene::GetBodies() const {
+  return _bodies;
+}
+
+mochi::TransformRT TunerScene::GetBodyPose(int body) const {
+  mochi::Actor const* actor = _scene->GetActor(_bodies[body].actor);
+  if (_bodies[body].link < 0) {
+    return actor->GetRootTransform();
+  }
+  mochi::ErrorAssert error;
+  std::vector<mochi::TransformRT> links(actor->GetArticulatedShapeInfo(error).linkNames.size());
+  actor->GetArticulatedLinkTransforms(mochi::MakeSpan(links), error);
+  return _bodies[body].link < static_cast<int>(links.size()) ? links[_bodies[body].link]
+                                                             : actor->GetRootTransform();
+}
+
+void TunerScene::GetBodyPoses(std::vector<mochi::TransformRT>& outPoses) const {
+  outPoses.resize(_bodies.size());
+  std::vector<mochi::TransformRT> links;
+  mochi::ActorHandle linksActor;
+  for (size_t i = 0; i < _bodies.size(); ++i) {
+    mochi::Actor const* actor = _scene->GetActor(_bodies[i].actor);
+    if (_bodies[i].link < 0) {
+      outPoses[i] = actor->GetRootTransform();
+      continue;
+    }
+    if (!(linksActor == _bodies[i].actor)) {
+      mochi::ErrorAssert error;
+      links.resize(actor->GetArticulatedShapeInfo(error).linkNames.size());
+      actor->GetArticulatedLinkTransforms(mochi::MakeSpan(links), error);
+      linksActor = _bodies[i].actor;
+    }
+    outPoses[i] = _bodies[i].link < static_cast<int>(links.size()) ? links[_bodies[i].link]
+                                                                   : actor->GetRootTransform();
+  }
+}
+
+mochi::Aabb TunerScene::GetBodyBoundsLocal(int body) const {
+  mochi::Error error;
+  mochi::Actor const* actor =
+      _bodies[body].link < 0 ? _scene->GetActor(_bodies[body].actor) : GetLinkActor(body);
+  return actor != nullptr ? actor->GetAabbLocal(error) : mochi::Aabb{};
+}
+
+void TunerScene::GetBodyCollisionMesh(
+    int body,
+    std::vector<real>& outPositions,
+    std::vector<int>& outTriangles) const {
+  mochi::Actor const* actor =
+      _bodies[body].link < 0 ? _scene->GetActor(_bodies[body].actor) : GetLinkActor(body);
+  mochi::MeshDataView const mesh =
+      actor != nullptr ? actor->GetSurfaceMesh() : mochi::MeshDataView{};
+  outPositions.assign(mesh.coordinates.begin(), mesh.coordinates.end());
+  outTriangles.assign(mesh.connectivity.begin(), mesh.connectivity.end());
+}
+
+mochi::Actor* TunerScene::GetLinkActor(int body) const {
+  mochi::Error error;
+  mochi::Span<mochi::ActorHandle const> const links =
+      _scene->GetActor(_bodies[body].actor)->GetNestedLinkActors(error);
+  int const link = _bodies[body].link;
+  return error.IsOK() && link < static_cast<int>(links.size()) ? _scene->GetActor(links[link])
+                                                               : nullptr;
+}
+
+mochi::Aabb TunerScene::GetBounds() const {
+  // Articulated actors have no bounds query: a link counts as a box this size around its origin.
+  constexpr real kLinkHalfSize = 0.05_r; // [m]
+  Real3 lo{1e30_r, 1e30_r, 1e30_r};
+  Real3 hi{-1e30_r, -1e30_r, -1e30_r};
+  std::vector<mochi::TransformRT> poses;
+  GetBodyPoses(poses);
+  for (size_t i = 0; i < _bodies.size(); ++i) {
+    Real3 bodyLo = poses[i].GetTranslation() - Real3{kLinkHalfSize, kLinkHalfSize, kLinkHalfSize};
+    Real3 bodyHi = poses[i].GetTranslation() + Real3{kLinkHalfSize, kLinkHalfSize, kLinkHalfSize};
+    if (_bodies[i].link < 0) {
+      mochi::Error error;
+      mochi::Aabb const bounds = _scene->GetActor(_bodies[i].actor)->GetAabbWorld(error);
+      bodyLo = bounds.GetMin();
+      bodyHi = bounds.GetMax();
+    }
+    for (int axis = 0; axis < 3; ++axis) {
+      lo[axis] = std::min(lo[axis], bodyLo[axis]);
+      hi[axis] = std::max(hi[axis], bodyHi[axis]);
+    }
+  }
+  for (int i = 0; i < static_cast<int>(_deformables.size()); ++i) {
+    mochi::Aabb const bounds = GetDeformableBounds(i);
+    for (int axis = 0; axis < 3; ++axis) {
+      lo[axis] = std::min(lo[axis], bounds.GetMin()[axis]);
+      hi[axis] = std::max(hi[axis], bounds.GetMax()[axis]);
+    }
+  }
+  if (lo[0] > hi[0]) {
+    return mochi::Aabb(Real3{-0.5_r, -0.5_r, 0_r}, Real3{0.5_r, 0.5_r, 0.5_r});
+  }
+  return mochi::Aabb(lo, hi);
+}
+
+bool TunerScene::IsDraggable(int body) const {
+  if (_bodies[body].link < 0) {
+    return !_scene->GetActor(_bodies[body].actor)->IsStatic();
+  }
+  // A link moves when a joint between it and the world is not a weld.
+  mochi::Error error;
+  mochi::ArticulatedShapeInfo const info =
+      _scene->GetActor(_bodies[body].actor)->GetArticulatedShapeInfo(error);
+  for (int link = _bodies[body].link; error.IsOK() && link >= 0; link = info.parents[link]) {
+    if (info.jointTypes[link] != mochi::ArticulatedJointType::Hard) {
+      return GetLinkActor(body) != nullptr;
+    }
+  }
+  return false;
+}
+
+int TunerScene::PickBody(
+    Real3 const& origin,
+    Real3 const& direction,
+    real& outDistance,
+    Real3& outLocalPoint) const {
+  int best = -1;
+  real bestDistance = 0_r;
+  std::vector<mochi::TransformRT> poses;
+  GetBodyPoses(poses);
+  for (int i = 0; i < static_cast<int>(_bodies.size()); ++i) {
+    if (!IsDraggable(i)) {
+      continue;
+    }
+    // Slab test against the body's bounds, in its frame.
+    mochi::Aabb const bounds = GetBodyBoundsLocal(i);
+    mochi::TransformRT const& pose = poses[i];
+    Real3 const o = pose.TransformPointInverse(origin);
+    Real3 const d = pose.TransformDirectionInverse(direction);
+    real tNear = -1e30_r;
+    real tFar = 1e30_r;
+    bool hit = true;
+    for (int axis = 0; axis < 3 && hit; ++axis) {
+      real const lo = bounds.GetMin()[axis];
+      real const hi = bounds.GetMax()[axis];
+      if (std::abs(d[axis]) < 1e-9_r) {
+        hit = o[axis] >= lo && o[axis] <= hi;
+        continue;
+      }
+      real const t0 = (lo - o[axis]) / d[axis];
+      real const t1 = (hi - o[axis]) / d[axis];
+      tNear = std::max(tNear, std::min(t0, t1));
+      tFar = std::min(tFar, std::max(t0, t1));
+      hit = tNear <= tFar;
+    }
+    // Where the ray enters the bounds, or leaves them if it starts inside.
+    real const distance = tNear >= 0_r ? tNear : tFar;
+    if (hit && tFar > 0_r && (best < 0 || distance < bestDistance)) {
+      best = i;
+      bestDistance = distance;
+    }
+  }
+  if (best >= 0) {
+    outDistance = bestDistance;
+    outLocalPoint = poses[best].TransformPointInverse(origin + bestDistance * direction);
+  }
+  return best;
+}
+
+void TunerScene::GetSimulationNodes(int deformable, std::vector<Real3>& outNodes) const {
+  mochi::Actor const& actor = *_scene->GetActor(_deformables[deformable].actor);
+  mochi::Error error;
+  std::vector<real> rodNodes;
+  mochi::Span<real const> local;
+  if (_deformables[deformable].isRod) {
+    rodNodes = GetRodNodesLocal(actor, error);
+    local = mochi::MakeConstSpan(rodNodes);
+  } else {
+    local = actor.GetNodePositionsLocal(error);
+    // Before the first step the query has reported nothing: the rest mesh.
+    if (!error.IsOK() || local.empty()) {
+      local = actor.GetMesh().coordinates;
+    }
+  }
+  mochi::TransformRT const worldFromLocal = actor.GetRootTransform();
+  outNodes.resize(local.size() / 3);
+  for (size_t i = 0; i < outNodes.size(); ++i) {
+    outNodes[i] =
+        worldFromLocal.TransformPoint(Real3{local[3 * i], local[3 * i + 1], local[3 * i + 2]});
+  }
+}
+
+int TunerScene::PickDeformable(
+    Real3 const& origin,
+    Real3 const& direction,
+    real& outDistance,
+    int& outNode) const {
+  int best = -1;
+  std::vector<Real3> nodes;
+  for (int i = 0; i < static_cast<int>(_deformables.size()); ++i) {
+    // A rod's nodes are on its centerline.
+    real const radius =
+        kDeformablePickRadius + (_deformables[i].isRod ? _deformables[i].radius : 0_r);
+    GetSimulationNodes(i, nodes);
+    for (int node = 0; node < static_cast<int>(nodes.size()); ++node) {
+      real const along = mochi::Dot(nodes[node] - origin, direction);
+      if (along <= 0_r || (best >= 0 && along >= outDistance) ||
+          mochi::Norm(nodes[node] - (origin + along * direction)) > radius) {
+        continue;
+      }
+      best = i;
+      outDistance = along;
+      outNode = node;
+    }
+  }
+  return best;
+}
+
+void TunerScene::SetDrag(int body, Real3 const& localPoint, Real3 const& target) {
+  if (body < 0 || body >= static_cast<int>(_bodies.size())) {
+    ClearDrag();
+    return;
+  }
+  if (_drag.body != body) {
+    ClearDrag();
+    StartDrag(body, localPoint);
+  }
+  _drag.target = target;
+}
+
+void TunerScene::SetDeformableDrag(int deformable, int node, Real3 const& target) {
+  if (deformable < 0 || deformable >= static_cast<int>(_deformables.size())) {
+    ClearDrag();
+    return;
+  }
+  if (_drag.deformable != deformable || _drag.node != node) {
+    ClearDrag();
+    StartDeformableDrag(deformable, node);
+  }
+  _drag.target = target;
+}
+
+void TunerScene::StartDeformableDrag(int deformable, int node) {
+  mochi::Actor const* actor = _scene->GetActor(_deformables[deformable].actor);
+  std::vector<Real3> nodes;
+  GetSimulationNodes(deformable, nodes);
+  if (node < 0 || node >= static_cast<int>(nodes.size())) {
+    return;
+  }
+  // The grabbed node, then the nearest others within the radius.
+  std::vector<int> cluster = {node};
+  if (!_deformables[deformable].isRod) {
+    Real3 lo = nodes[0];
+    Real3 hi = nodes[0];
+    std::vector<std::pair<real, int>> byDistance;
+    for (int i = 0; i < static_cast<int>(nodes.size()); ++i) {
+      lo = mochi::Min(lo, nodes[i]);
+      hi = mochi::Max(hi, nodes[i]);
+      if (i != node) {
+        byDistance.emplace_back(mochi::Norm(nodes[i] - nodes[node]), i);
+      }
+    }
+    std::sort(byDistance.begin(), byDistance.end());
+    real const radius = kSoftGrabRadiusFraction * mochi::Norm(hi - lo);
+    for (auto const& [distance, i] : byDistance) {
+      if (static_cast<int>(cluster.size()) >= kSoftGrabMaxNodes || distance > radius) {
+        break;
+      }
+      cluster.push_back(i);
+    }
+  }
+  // The actor's mass, split across the nodes, with the rigid drag's response.
+  mochi::Error error;
+  real const mass = actor->GetMass(error) / static_cast<real>(cluster.size());
+  real const omega = 2_r * mochi::kPI * kDragResponseHz;
+  Drag drag;
+  drag.deformable = deformable;
+  drag.node = node;
+  drag.hand = nodes[node];
+  for (int const i : cluster) {
+    mochi::DeformableNodePositionConstraintParams params;
+    params.actor = actor->GetHandle();
+    params.nodeIndex = i;
+    params.position = nodes[i];
+    params.stiffness = mass * omega * omega;
+    params.damping = 2_r * mass * omega;
+    params.saturation = kDragMaxAcceleration / (omega * omega); // a distance [m]
+    if (mochi::Constraint* constraint =
+            _scene->CreateDeformableNodePositionConstraint(params, error)) {
+      drag.nodes.push_back(constraint->GetHandle());
+      drag.nodeOffsets.push_back(nodes[i] - nodes[node]);
+    }
+  }
+  if (!drag.nodes.empty()) {
+    _drag = drag;
+  }
+}
+
+void TunerScene::StartLinkDrag(int body, Real3 const& localPoint) {
+  mochi::Actor const* link = GetLinkActor(body);
+  if (link == nullptr) {
+    return;
+  }
+  // The whole articulation's mass, so that a light link moves the chain behind it.
+  mochi::Error error;
+  real mass = 0_r;
+  for (mochi::ActorHandle const handle :
+       _scene->GetActor(_bodies[body].actor)->GetNestedLinkActors(error)) {
+    mass += _scene->GetActor(handle)->GetMass(error);
+  }
+  real const omega = 2_r * mochi::kPI * kDragResponseHz;
+  Drag drag;
+  drag.body = body;
+  drag.localPoint = localPoint;
+  drag.pivotLocal = localPoint;
+  drag.hand = GetBodyPose(body).TransformPoint(localPoint);
+  mochi::RigidPivotPositionConstraintParams position;
+  position.actor = link->GetHandle();
+  position.localPosition = localPoint;
+  position.targetPosition = drag.hand;
+  position.stiffness = mass * omega * omega;
+  position.damping = 2_r * mass * omega;
+  position.saturation = kDragMaxAcceleration / (omega * omega); // a distance [m]
+  if (mochi::Constraint* constraint = _scene->CreateRigidPivotPositionConstraint(position, error)) {
+    drag.position = constraint->GetHandle();
+    _drag = drag;
+  }
+}
+
+void TunerScene::StartDrag(int body, Real3 const& localPoint) {
+  if (_bodies[body].link >= 0) {
+    StartLinkDrag(body, localPoint);
+    return;
+  }
+  mochi::Actor const* actor = _scene->GetActor(_bodies[body].actor);
+  mochi::Error error;
+  real const mass = actor->GetMass(error);
+  mochi::Real6 const inertia = actor->GetRigidMomentOfInertiaLocal(error);
+  // Real6 is [ixx, ixy, ixz, iyy, iyz, izz]: the mean of the diagonal.
+  real const meanInertia = (inertia[0] + inertia[3] + inertia[5]) / 3_r;
+  mochi::TransformRT const pose = actor->GetRootTransform();
+  Drag drag;
+  drag.body = body;
+  drag.localPoint = localPoint;
+  drag.pivotLocal = actor->GetRigidCenterOfMassLocal(error);
+  drag.rotation = pose.GetRotation();
+  drag.hand = pose.TransformPoint(localPoint);
+
+  real const omega = 2_r * mochi::kPI * kDragResponseHz;
+  mochi::RigidPivotPositionConstraintParams position;
+  position.actor = actor->GetHandle();
+  position.localPosition = drag.pivotLocal;
+  position.targetPosition = pose.TransformPoint(drag.pivotLocal);
+  position.stiffness = mass * omega * omega;
+  position.damping = 2_r * mass * omega;
+  position.saturation = kDragMaxAcceleration / (omega * omega); // a distance [m]
+  mochi::Constraint* positionConstraint =
+      _scene->CreateRigidPivotPositionConstraint(position, error);
+
+  real const omegaRotation = 2_r * mochi::kPI * kDragRotationResponseHz;
+  mochi::RigidPivotRotationConstraintParams orientation;
+  orientation.actor = actor->GetHandle();
+  orientation.targetRotation = drag.rotation.ToRotationVector();
+  orientation.stiffness = meanInertia * omegaRotation * omegaRotation;
+  orientation.damping = 2_r * meanInertia * omegaRotation;
+  orientation.saturation = kDragMaxAngularAcceleration / (omegaRotation * omegaRotation); // [rad]
+  mochi::Constraint* orientationConstraint = positionConstraint != nullptr
+      ? _scene->CreateRigidPivotRotationConstraint(orientation, error)
+      : nullptr;
+  if (orientationConstraint == nullptr) {
+    if (positionConstraint != nullptr) {
+      _scene->DestroyConstraint(positionConstraint);
+    }
+    return;
+  }
+  drag.position = positionConstraint->GetHandle();
+  drag.orientation = orientationConstraint->GetHandle();
+  _drag = drag;
+}
+
+void TunerScene::MoveDragHand() {
+  if (_drag.body < 0 && _drag.deformable < 0) {
+    return;
+  }
+  auto const step = static_cast<real>(_timeStep);
+  Real3 const attachment = GetDragAttachment();
+  _drag.hand += ClampNorm(_drag.target - _drag.hand, kDragMaxHandSpeed * step);
+  _drag.hand = attachment + ClampNorm(_drag.hand - attachment, kDragMaxStretch);
+  mochi::Error error;
+  if (_drag.deformable >= 0) {
+    // The grabbed nodes move together.
+    for (size_t i = 0; i < _drag.nodes.size(); ++i) {
+      _scene->GetConstraint(_drag.nodes[i])
+          ->SetTargetPosition(_drag.hand + _drag.nodeOffsets[i], error);
+    }
+  } else if (_bodies[_drag.body].link >= 0) {
+    _scene->GetConstraint(_drag.position)->SetTargetPosition(_drag.hand, error);
+  } else {
+    // With the orientation held, the center of mass goes where it puts the grabbed point at the
+    // hand.
+    _scene->GetConstraint(_drag.position)
+        ->SetTargetPosition(
+            _drag.hand - _drag.rotation * (_drag.localPoint - _drag.pivotLocal), error);
+  }
+}
+
+Real3 TunerScene::GetDragAttachment() const {
+  if (_drag.deformable >= 0) {
+    std::vector<Real3> nodes;
+    GetSimulationNodes(_drag.deformable, nodes);
+    return _drag.node < static_cast<int>(nodes.size()) ? nodes[_drag.node] : _drag.hand;
+  }
+  return GetBodyPose(_drag.body).TransformPoint(_drag.localPoint);
+}
+
+void TunerScene::ClearDrag() {
+  if (_drag.body >= 0) {
+    _scene->DestroyConstraint(_drag.position);
+    if (_bodies[_drag.body].link < 0) {
+      _scene->DestroyConstraint(_drag.orientation);
+    }
+  }
+  for (mochi::ConstraintHandle const node : _drag.nodes) {
+    _scene->DestroyConstraint(node);
+  }
+  _drag = {};
+}
+
+bool TunerScene::GetDrag(Real3& outAttachment, Real3& outHand) const {
+  if (_drag.body < 0 && _drag.deformable < 0) {
+    return false;
+  }
+  outAttachment = GetDragAttachment();
+  outHand = _drag.hand;
+  return true;
+}
+
+mochi::Span<tuner::LoadSpec const> TunerScene::GetLoads() const {
+  return mochi::MakeConstSpan(_scriptedLoads);
+}
+
+int TunerScene::FindLoad(std::string_view name, std::string& outError) const {
+  for (size_t i = 0; i < _loads.size(); ++i) {
+    if (std::string_view(_loads[i].name.c_str()) == name) {
+      return static_cast<int>(i);
+    }
+  }
+  outError = "no load named '" + std::string(name) + "'";
+  return -1;
+}
+
+bool TunerScene::DriveLoad(std::string_view name, mochi::real magnitude, std::string& outError) {
+  int const index = FindLoad(name, outError);
+  if (index < 0) {
+    return false;
+  }
+  tuner::LoadSpec& load = _loads[index];
+  if (load.type == tuner::LoadType::PosePath) {
+    outError = "'" + std::string(name) + "' is a pose path: drive it to a position";
+    return false;
+  }
+  load.enabled = true;
+  load.profile = {};
+  load.profile.magnitude = magnitude;
+  _driven[index] = true;
+  return _session->UpdateLoads(mochi::MakeConstSpan(_loads), outError);
+}
+
+bool TunerScene::DriveLoadTo(
+    std::string_view name,
+    mochi::Real3 const& position,
+    std::string& outError) {
+  int const index = FindLoad(name, outError);
+  if (index < 0) {
+    return false;
+  }
+  tuner::LoadSpec& load = _loads[index];
+  if (load.type != tuner::LoadType::PosePath) {
+    outError = "'" + std::string(name) + "' is not a pose path: drive it with a magnitude";
+    return false;
+  }
+  tuner::PoseWaypoint waypoint;
+  waypoint.position = position;
+  waypoint.interpolation = tuner::Interpolation::Step;
+  waypoint.drive = tuner::PathDriveMode::PositionOnly;
+  load.enabled = true;
+  load.waypoints.clear();
+  load.waypoints.push_back(waypoint);
+  _driven[index] = true;
+  return _session->UpdateLoads(mochi::MakeConstSpan(_loads), outError);
+}
+
+bool TunerScene::ReleaseLoad(std::string_view name, std::string& outError) {
+  int const index = FindLoad(name, outError);
+  if (index < 0) {
+    return false;
+  }
+  _loads[index] = ScriptedLoad(index);
+  _driven[index] = false;
+  return _session->UpdateLoads(mochi::MakeConstSpan(_loads), outError);
+}
+
+bool TunerScene::SetScriptEnabled(bool enabled, std::string& outError) {
+  _scriptEnabled = enabled;
+  for (int i = 0; i < static_cast<int>(_loads.size()); ++i) {
+    if (!_driven[i]) {
+      _loads[i] = ScriptedLoad(i);
+    }
+  }
+  return _session->UpdateLoads(mochi::MakeConstSpan(_loads), outError);
+}
+
+bool TunerScene::IsScriptEnabled() const {
+  return _scriptEnabled;
+}
+
+tuner::LoadSpec TunerScene::ScriptedLoad(int index) const {
+  tuner::LoadSpec load = _scriptedLoads[index];
+  load.enabled = load.enabled && _scriptEnabled;
+  return load;
+}
+
+std::vector<TunerDeformable> const& TunerScene::GetDeformables() const {
+  return _deformables;
+}
+
+mochi::Aabb TunerScene::GetDeformableBounds(int deformable) const {
+  mochi::Error error;
+  return _scene->GetActor(_deformables[deformable].actor)->GetAabbWorld(error);
+}
+
+void TunerScene::GetDeformableNodes(
+    int deformable,
+    std::vector<real>& outPositions,
+    std::vector<real>& outNormals) const {
+  TunerDeformable const& info = _deformables[deformable];
+  mochi::Actor const& actor = *_scene->GetActor(info.actor);
+  mochi::Error error;
+  mochi::Error normalsError; // without normals, the positions still count
+  mochi::Span<real const> positions;
+  mochi::Span<real const> normals;
+  std::vector<real> centerline;
+  switch (info.surface) {
+    case DeformableSurface::Visual:
+      positions = actor.GetVisualMeshNodePositionsLocal(error);
+      normals = actor.GetVisualMeshNodeNormalsLocal(normalsError);
+      break;
+    case DeformableSurface::ContactSkin:
+      positions = actor.GetContactSkinMeshNodePositionsLocal(error);
+      normals = actor.GetContactSkinMeshNodeNormalsLocal(normalsError);
+      break;
+    case DeformableSurface::Surface:
+      positions = actor.GetSurfaceMeshNodePositionsLocal(error);
+      normals = actor.GetSurfaceMeshNodeNormalsLocal(normalsError);
+      break;
+    case DeformableSurface::Centerline:
+      centerline = GetRodNodesLocal(actor, error);
+      positions = mochi::MakeConstSpan(centerline);
+      break;
+  }
+  if (!normalsError.IsOK()) {
+    normals = {};
+  }
+  // Before the first step the queries have reported nothing: the rest mesh, without normals.
+  if (!error.IsOK() || positions.empty()) {
+    error = {};
+    switch (info.surface) {
+      case DeformableSurface::Visual:
+        positions = actor.GetVisualMesh().coordinates;
+        break;
+      case DeformableSurface::ContactSkin:
+        positions = actor.GetContactSkinMesh().coordinates;
+        break;
+      case DeformableSurface::Surface:
+        positions = actor.GetSurfaceMesh().coordinates;
+        break;
+      case DeformableSurface::Centerline:
+        break;
+    }
+    normals = {};
+  }
+  mochi::TransformRT const worldFromLocal = actor.GetRootTransform();
+  size_t const numNodes = error.IsOK() ? positions.size() / 3 : 0;
+  bool const hasNormals = normals.size() == positions.size();
+  outPositions.resize(numNodes * 3);
+  outNormals.resize(hasNormals ? numNodes * 3 : 0);
+  for (size_t node = 0; node < numNodes; ++node) {
+    Real3 const p = worldFromLocal.TransformPoint(
+        Real3{positions[3 * node], positions[3 * node + 1], positions[3 * node + 2]});
+    std::copy(p.begin(), p.end(), outPositions.begin() + 3 * node);
+    if (hasNormals) {
+      Real3 const n = worldFromLocal.TransformDirection(
+          Real3{normals[3 * node], normals[3 * node + 1], normals[3 * node + 2]});
+      std::copy(n.begin(), n.end(), outNormals.begin() + 3 * node);
+    }
+  }
+}
+
+} // namespace superdex::web
