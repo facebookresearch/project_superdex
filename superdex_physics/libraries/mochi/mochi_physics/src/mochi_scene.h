@@ -428,6 +428,8 @@ inline Real3 SceneImpl::GetGravity() const {
 /// @return Pointer to the cloned actor in the newly created scene, or null on error.
 Actor* CopyActorToSingletonScene(Actor const* actor, Context* context, Error& error);
 
-// Internal implementation of the API function MakeSceneDifferentiable.
-void MakeSceneDifferentiableInternal(Scene* scene, Error& error);
+// Internal implementation of the API function MakeSceneDifferentiable. Engine tests only:
+// validate = false skips the scene validation, to test unsupported actors in a differentiable scene
+// (e.g. constraint input derivatives on deformable actors).
+void MakeSceneDifferentiableInternal(Scene* scene, Error& error, bool validate = true);
 } // namespace mochi

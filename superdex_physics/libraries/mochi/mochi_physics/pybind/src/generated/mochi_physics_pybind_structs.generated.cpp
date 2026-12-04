@@ -108,7 +108,7 @@ MOCHI_NO_INLINE void Define_SolverParams(PybindRegistry& registry) {
     .def("__deepcopy__", [](mochi::SolverParams const& self, nb::dict) { return mochi::SolverParams(self); })
     .def_rw("non_linear_solver", &mochi::SolverParams::nonLinearSolver, "Nonlinear solver settings.")
     .def_rw("linear_solver", &mochi::SolverParams::linearSolver, "Linear solver settings.")
-    .def_rw("integration_method", &mochi::SolverParams::integrationMethod, "Time integration method.")
+    .def_rw("integration_method", &mochi::SolverParams::integrationMethod, "Time integration method.\n\nNote:\n    Differentiable scenes require :class:`BACKWARD_EULER\n    <superdex.physics.IntegrationMethod>` while differentiability is on.")
     .def_rw("experimental_eval", &mochi::SolverParams::experimentalEval, "[Experimental] Evaluation settings common to the full scene.\n\nWarning:\n    This is an experimental feature. It may be changed or removed in the future.\n    Use at your own risk.")
   ;
 

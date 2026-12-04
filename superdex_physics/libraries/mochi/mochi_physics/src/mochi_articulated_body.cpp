@@ -1924,6 +1924,14 @@ void mochi::articulated::compound::ValidateDifferentiabilitySupport(
       "Differentiable articulated actors do not support skinning.");
 }
 
+void mochi::articulated::compound::ValidateDifferentiabilitySupport(
+    ArticulatedActorParams const& params,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  MOCHI_ERROR_IF(
+      params.skin.has_value(), error, "Differentiable articulated actors do not support skinning.");
+}
+
 void mochi::articulated::compound::InitDifferentiableActor(
     entt::registry& reg,
     entt::entity e,

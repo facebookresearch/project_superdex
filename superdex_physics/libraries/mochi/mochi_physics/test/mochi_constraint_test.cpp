@@ -77,10 +77,15 @@ void ConstraintTestBase::SetUp() {
   MochiSceneTestBase::SetUp();
   // Back-propagation requires backward Euler.
   SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
-  MakeSceneDifferentiableInternal(_scene, ExpectOK{});
 }
 
 void ConstraintTestBase::InitBase() {
+  // Only differentiable targets need a differentiable scene. Make it once the actors exist, without
+  // validation, since differentiable scenes reject deformable actors.
+  if (HasDifferentiableTarget()) {
+    MakeSceneDifferentiableInternal(_scene, ExpectOK{}, /*validate*/ false);
+  }
+
   // Resize constraint values
   _cVal.Resize(_conSize);
   _cVal.SetZero();

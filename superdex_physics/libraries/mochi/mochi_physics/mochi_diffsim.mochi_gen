@@ -84,12 +84,14 @@ struct diffsim::BackPropagationSceneStats [no_reflection] {
 // @brief Make a scene differentiable.
 //
 // @details For accuracy reasons, differentiability is only recommended in double precision.
-// Differentiability is only supported for rigid and articulated actors without boundary
-// conditions, with finite time steps. Pose and velocity setters of dynamic actors are only
-// supported before the first step of a rollout, after @ref MakeSceneDifferentiable or
-// @ref ResetBackPropagation. Static actors can be moved at any time.
+// Differentiability is only supported for rigid and articulated actors without skinning or
+// boundary conditions, with finite time steps. Creating other actors in a differentiable scene
+// returns an error. Pose and velocity setters of dynamic actors are only supported before the first
+// step of a rollout, after @ref MakeSceneDifferentiable or @ref ResetBackPropagation. Static actors
+// can be moved at any time.
 // It requires @ref SolverParams::integrationMethod to be
-// @ref IntegrationMethod::BackwardEuler. Articulated actors may have transmissions (linear
+// @ref IntegrationMethod::BackwardEuler, and changing it while differentiability is on is an error.
+// Articulated actors may have transmissions (linear
 // transmissions and spatial tendons, with any actuator). Gradients flow through the transmission
 // forces. The actuator state variables set with
 // @ref experimental::SetTransmissionActuatorStateVariables are not differentiable inputs. This
@@ -98,7 +100,7 @@ struct diffsim::BackPropagationSceneStats [no_reflection] {
 // overriding non-default scene or actor settings selected by the user. Consider changing those
 // settings to retain the same simulation behavior if the scene is used elsewhere. For more
 // accurate gradients, use @ref ContactParams::frictionWithColliderNormal true (the default);
-// @ref BackPropagate warns otherwise.
+// @ref PrepareBackPropagate warns otherwise.
 //
 // @param[in] scene The scene to make differentiable.
 fn diffsim::MakeSceneDifferentiable(Scene* scene) -> void [mochi_error];
@@ -107,7 +109,8 @@ fn diffsim::MakeSceneDifferentiable(Scene* scene) -> void [mochi_error];
 //
 // @details Forward simulation is unchanged, while @ref BackPropagate and the gradient functions
 // return an error. @ref MakeSceneDifferentiable turns it back on and calls
-// @ref ResetBackPropagation. Does nothing if the scene is not differentiable.
+// @ref ResetBackPropagation. Unsupported actors still cannot be created. Does nothing if the scene
+// is not differentiable.
 //
 // @param[in] scene The scene to turn off differentiability for.
 fn diffsim::MakeSceneNotDifferentiable(Scene* scene) -> void [mochi_error];
@@ -149,7 +152,9 @@ fn diffsim::ResetBackPropagation(Scene* scene) -> void [mochi_error];
 //
 // @details Validates the state pair and marks the scene as ready for per-step output backward
 // functions and @ref BackPropagate. Must be called after @ref ResetBackPropagation or
-// @ref BackPropagate, not twice in a row.
+// @ref BackPropagate, not twice in a row. The state pair must come from a step taken while
+// differentiability was on. A step taken while it was off (e.g. with another integrator) is not
+// supported.
 //
 // @param[in] scene The differentiable scene.
 // @param[in] stateNew State handle at step k (q_k).

@@ -338,8 +338,10 @@ void InitArticulatedBodyActor(
     Span<ActorHandle const> bones,
     Error& error);
 
-// Validate that an articulated actor supports differentiability.
+// Errors if the articulated actor has skinning, which differentiability doesn't support. The params
+// overload checks the same rule before creation.
 void ValidateDifferentiabilitySupport(entt::registry const& reg, entt::entity e, Error& error);
+void ValidateDifferentiabilitySupport(ArticulatedActorParams const& params, Error& error);
 
 // Initialization specific to a differentiable scene
 void InitDifferentiableActor(entt::registry& reg, entt::entity e, Error& error);

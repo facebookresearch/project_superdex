@@ -55,9 +55,8 @@ struct CBackPropagationPhase {
   BackPropagationPhase value = BackPropagationPhase::Idle;
 };
 
-// Stores the prepared state pair and current backward step.
-struct CStatePair {
-  StateHandle stateNew;
+// The backward step set up by PrepareBackPropagate: the state before the step and its dt.
+struct CBackPropagationStep {
   StateHandle stateOld;
   real dtCurrent = 0_r;
 };

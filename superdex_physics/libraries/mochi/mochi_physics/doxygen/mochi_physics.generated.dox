@@ -628,6 +628,8 @@
 ///
 /// @brief Time integration method.
 ///
+/// @note Differentiable scenes require @ref mochi::IntegrationMethod::BackwardEuler "IntegrationMethod::BackwardEuler" while differentiability is on.
+///
 
 /// @var mochi::SolverParams::experimentalEval
 ///

@@ -115,16 +115,18 @@ def make_scene_differentiable(scene: mochi_physics.Scene) -> None:
 
     For accuracy reasons, differentiability is only recommended in double precision.
     Differentiability is only supported for rigid and articulated actors without
-    boundary conditions, with finite time steps. Pose and velocity setters of
-    dynamic actors are only supported before the first step of a rollout, after
+    skinning or boundary conditions, with finite time steps. Creating other actors
+    in a differentiable scene returns an error. Pose and velocity setters of dynamic
+    actors are only supported before the first step of a rollout, after
     :func:`~superdex.physics.diffsim.make_scene_differentiable` or
     :func:`~superdex.physics.diffsim.reset_back_propagation`. Static actors can be
     moved at any time. It requires
     :attr:`~superdex.physics.SolverParams.integration_method` to be
-    :class:`BACKWARD_EULER <superdex.physics.IntegrationMethod>`. Articulated actors
-    may have transmissions (linear transmissions and spatial tendons, with any
-    actuator). Gradients flow through the transmission forces. The actuator state
-    variables set with
+    :class:`BACKWARD_EULER <superdex.physics.IntegrationMethod>`, and changing it
+    while differentiability is on is an error. Articulated actors may have
+    transmissions (linear transmissions and spatial tendons, with any actuator).
+    Gradients flow through the transmission forces. The actuator state variables set
+    with
     :func:`~superdex.physics.experimental.set_transmission_actuator_state_variables`
     are not differentiable inputs. This function adds internal data to support the
     invocation of the function :func:`~superdex.physics.diffsim.back_propagate`. It
@@ -134,7 +136,8 @@ def make_scene_differentiable(scene: mochi_physics.Scene) -> None:
     the user. Consider changing those settings to retain the same simulation
     behavior if the scene is used elsewhere. For more accurate gradients, use
     :attr:`~superdex.physics.ContactParams.friction_with_collider_normal` true (the
-    default); :func:`~superdex.physics.diffsim.back_propagate` warns otherwise.
+    default); :func:`~superdex.physics.diffsim.prepare_back_propagate` warns
+    otherwise.
 
     Args:
         scene (Scene): The scene to make differentiable.
@@ -150,8 +153,8 @@ def make_scene_not_differentiable(scene: mochi_physics.Scene) -> None:
     :func:`~superdex.physics.diffsim.back_propagate` and the gradient functions
     return an error. :func:`~superdex.physics.diffsim.make_scene_differentiable`
     turns it back on and calls
-    :func:`~superdex.physics.diffsim.reset_back_propagation`. Does nothing if the
-    scene is not differentiable.
+    :func:`~superdex.physics.diffsim.reset_back_propagation`. Unsupported actors
+    still cannot be created. Does nothing if the scene is not differentiable.
 
     Args:
         scene (Scene): The scene to turn off differentiability for.
@@ -238,7 +241,9 @@ def prepare_back_propagate(
     Validates the state pair and marks the scene as ready for per-step output
     backward functions and :func:`~superdex.physics.diffsim.back_propagate`. Must be
     called after :func:`~superdex.physics.diffsim.reset_back_propagation` or
-    :func:`~superdex.physics.diffsim.back_propagate`, not twice in a row.
+    :func:`~superdex.physics.diffsim.back_propagate`, not twice in a row. The state
+    pair must come from a step taken while differentiability was on. A step taken
+    while it was off (e.g. with another integrator) is not supported.
 
     Args:
         scene (Scene): The differentiable scene.

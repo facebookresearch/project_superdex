@@ -25,6 +25,7 @@
 #include <mochi_physics/src/mochi_differentiable.h>
 #include <mochi_physics/src/mochi_rigid.h>
 
+#include <array>
 #include <limits>
 #include <numeric>
 #include <string>
@@ -990,7 +991,7 @@ TEST_IF_P(
   Differentiability Settings Test
 */
 
-// Not parameterized: BackPropagate logs each settings warning once per process.
+// Not parameterized: PrepareBackPropagate logs each settings warning once per process.
 using MochiDifferentiableSettings = MochiSceneTestBase;
 
 TEST_F(MochiDifferentiableSettings, SetBackPropagationSolverParams_RejectsInvalidValues) {
@@ -1066,9 +1067,10 @@ TEST_F(MochiDifferentiableSettings, RejectsStateSettersAfterFirstStep) {
   actor->SetVelocity({}, {}, test::ExpectOK{});
 }
 
-// MakeSceneDifferentiable keeps ContactParams.frictionWithColliderNormal = false, and BackPropagate
-// warns about it. SetSolverParams rejects implicitNormalForceForDissipation = true, even with
-// explicitNormals = false.
+// MakeSceneDifferentiable keeps ContactParams.frictionWithColliderNormal = false, and
+// PrepareBackPropagate warns about it. SetSolverParams rejects implicitNormalForceForDissipation =
+// true, even with explicitNormals = false, and other integrators while differentiability is on.
+// MakeSceneDifferentiable rejects them when turning it back on.
 TEST_F(MochiDifferentiableSettings, HandlesUnsupportedSettings) {
   test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
   RigidActorParams params;
@@ -1089,9 +1091,80 @@ TEST_F(MochiDifferentiableSettings, HandlesUnsupportedSettings) {
   _scene->Step(kDt);
   StateHandle const stateNew = _scene->CaptureState(test::ExpectOK{});
   ResetBackPropagation(_scene, test::ExpectOK{});
-  PrepareBackPropagate(_scene, stateNew, stateOld, test::ExpectOK{});
-  test::ExpectLoggingInScope expectWarning(_mochiContext, LogChannel::Warning);
+  solverParams = before;
+  solverParams.integrationMethod = IntegrationMethod::BDF2;
+  _scene->SetSolverParams(solverParams, test::ExpectNotOK{});
+  EXPECT_EQ(before, _scene->GetSolverParams());
+  MakeSceneNotDifferentiable(_scene, test::ExpectOK{});
+  _scene->SetSolverParams(solverParams, test::ExpectOK{});
+  MakeSceneDifferentiable(_scene, test::ExpectNotOK{});
+  _scene->SetSolverParams(before, test::ExpectOK{});
+  MakeSceneDifferentiable(_scene, test::ExpectOK{});
+  {
+    test::ExpectLoggingInScope expectWarning(_mochiContext, LogChannel::Warning);
+    PrepareBackPropagate(_scene, stateNew, stateOld, test::ExpectOK{});
+  }
   BackPropagate(_scene, test::ExpectOK{});
+}
+
+// Creation rejects unsupported actors, also with differentiability turned off. The same params
+// succeed in a non-differentiable scene.
+TEST_F(MochiDifferentiableSettings, DifferentiableSceneRejectsUnsupportedActors) {
+  test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
+  RigidActorParams params;
+  params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
+  _scene->CreateRigidActor(params, test::ExpectOK{});
+  MakeSceneDifferentiable(_scene, test::ExpectOK{});
+
+  auto [coordinates, connectivity] = test::CreateMinimalTriMeshUnitCube(Real3{1_r, 1_r, 1_r});
+  ShellActorParams shellParams;
+  shellParams.shape = _mochiContext->CreateTriMeshShape(
+      Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), test::ExpectOK{});
+  Real3 const rodNodes[] = {Real3{}, Real3{1_r, 0_r, 0_r}};
+  Real3 const rodAxes[] = {Real3{0_r, 1_r, 0_r}};
+  RodActorParams rodParams;
+  rodParams.shape = experimental::CreatePolylineShape(
+      _mochiContext, rodNodes, rodAxes, /*isClosedLoop*/ false, test::ExpectOK{});
+  SoftActorParams softParams;
+  softParams.shape = params.shape;
+  SoftSkinnedActorParams softSkinnedParams;
+  softSkinnedParams.skeletonParams.joints = {{.type = ArticulatedJointType::Free}};
+  softSkinnedParams.skeletonParams.links = {
+      {.parentLink = -1, .shape = params.shape, .colliderType = ColliderType::None}};
+  auto& nestedSoftParams = softSkinnedParams.softParams.push_back();
+  nestedSoftParams.shape = test::CreateUnitCubeTetSoftShape(_mochiContext);
+  nestedSoftParams.hasGravity = false;
+  ArticulatedActorParams skinnedParams = softSkinnedParams.skeletonParams;
+  skinnedParams.skin.emplace().shape = test::CreateUnitCubeTetSoftShape(_mochiContext);
+  auto createUnsupported = [&](Scene* scene) {
+    std::array<Error, 5> errors;
+    scene->CreateSoftActor(softParams, errors[0]);
+    scene->CreateShellActor(shellParams, errors[1]);
+    scene->CreateRodActor(rodParams, errors[2]);
+    scene->CreateSoftSkinnedActor(softSkinnedParams, errors[3]);
+    scene->CreateArticulatedActor(skinnedParams, errors[4]);
+    std::array<std::string, 5> messages;
+    for (int i = 0; i < 5; ++i) {
+      messages[i] = errors[i].IsOK() ? "" : errors[i].ToString();
+    }
+    return messages;
+  };
+  for (bool const differentiable : {true, false}) {
+    if (!differentiable) {
+      MakeSceneNotDifferentiable(_scene, test::ExpectOK{});
+    }
+    auto const messages = createUnsupported(_scene);
+    for (int i = 0; i < 4; ++i) {
+      EXPECT_NE(std::string::npos, messages[i].find("only support rigid and articulated actors"));
+    }
+    EXPECT_NE(std::string::npos, messages[4].find("do not support skinning"));
+    EXPECT_EQ(1, _scene->GetNumActors());
+  }
+  Scene* plainScene = _mochiContext->CreateScene("plain");
+  MOCHI_DEFER(_mochiContext->DestroyScene(plainScene));
+  for (auto const& message : createUnsupported(plainScene)) {
+    EXPECT_EQ("", message);
+  }
 }
 
 // A quasistatic step in a differentiable scene logs an error and leaves the state unchanged.

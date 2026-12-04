@@ -5382,7 +5382,12 @@ class SolverParams:
     linear_solver: LinearSolverParams
     """Linear solver settings."""
     integration_method: IntegrationMethod
-    """Time integration method."""
+    """Time integration method.
+
+    Note:
+        Differentiable scenes require :class:`BACKWARD_EULER
+        <superdex.physics.IntegrationMethod>` while differentiability is on.
+    """
     experimental_eval: ExperimentalEvalParams
     """[Experimental] Evaluation settings common to the full scene.
 

@@ -299,6 +299,7 @@ void island::RemoveActor(entt::registry& reg, entt::entity actor) {
 
 void island::InitDifferentiableIsland(entt::registry& reg, entt::entity island) {
   reg.emplace_or_replace<CIslandDiffInputInfo>(island);
+  reg.emplace_or_replace<CIslandBackPropSolverStats>(island);
 }
 
 // Remove an actor from srcIsland and add it to dstIsland.

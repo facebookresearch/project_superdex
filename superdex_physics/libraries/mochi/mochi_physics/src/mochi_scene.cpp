@@ -611,6 +611,11 @@ void SceneImpl::SetSolverParams(SolverParams const& params, Error& error) {
           _registry.try_ctx<TagDifferentiableScene>(),
       error,
       "implicitNormalForceForDissipation = true is not supported in differentiable scenes.");
+  MOCHI_ERROR_IF(
+      params.integrationMethod != IntegrationMethod::BackwardEuler &&
+          _registry.try_ctx<TagDifferentiabilityEnabled>(),
+      error,
+      "Differentiable scenes require SolverParams.integrationMethod to be backward Euler.");
   MOCHI_ERROR_RETURN(error);
 
   // After validation, since NaN can compare equal under MSVC /fp:fast.
@@ -1382,7 +1387,7 @@ void SceneImpl::RestoreStatePair(StateHandle curr, StateHandle prev, Error& err)
   MOCHI_ERROR_RETURN(err);
 
   // Freeze inherited velocity construction steps before replay.
-  auto& statePair = _registry.ctx<CStatePair>();
+  auto& backPropStep = _registry.ctx<CBackPropagationStep>();
   _registry.clear<CVelocityConstructionStep>();
   bool const noProducerStep = _registry.ctx<CSceneStepCounter const>().value == 0;
   real const dtPrevious =
@@ -1410,9 +1415,8 @@ void SceneImpl::RestoreStatePair(StateHandle curr, StateHandle prev, Error& err)
   // Set the current state (including start and end targets), excluding adjoints.
   RestorePartialState(curr, /*releaseImmediately*/ false, excludeAdjoints, err);
   MOCHI_ERROR_RETURN(err);
-  statePair.stateNew = curr;
-  statePair.stateOld = prev;
-  statePair.dtCurrent = dtCurrent;
+  backPropStep.stateOld = prev;
+  backPropStep.dtCurrent = dtCurrent;
 }
 
 bool SceneImpl::IsContactEnabled(ActorHandle colliding, ActorHandle collider, Error& error) const {
@@ -1490,42 +1494,56 @@ void SceneImpl::ApplyImprovedConvergenceSettings(bool logWarnings) {
   SetSolverParams(solverParams, ErrorAssert{});
 }
 
-static void WarnIfNotDifferentiabilitySettings(SceneImpl const& scene) {
-  // Validate ContactParams.frictionWithColliderNormal = true.
+// Errors if the scene breaks a differentiability requirement. MakeSceneDifferentiable calls it.
+// Afterwards, eager guards keep the scene valid, so PrepareBackPropagate only checks it in verbose
+// builds.
+static void ValidateDifferentiableScene(SceneImpl const& scene, Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  auto const& reg = scene.GetRegistry();
+
+  // The adjoint keeps a single step of state history and treats the stage solution as the
+  // step-end state, so backward Euler is the only supported integrator.
+  MOCHI_ERROR_IF(
+      reg.ctx<CSimulationParams const>().integrationMethod != IntegrationMethod::BackwardEuler,
+      error,
+      "Differentiable scenes require SolverParams.integrationMethod to be backward Euler.");
+  MOCHI_ERROR_RETURN(error);
+
+  // Static actors are always rigid (stand-alone or links), so the type rule covers them.
   scene.ForEachActor([&](Actor const* actor) {
-    Error error;
-    ContactParams contactParams = actor->GetContactParams(error);
-    if (error.IsOK() && !contactParams.frictionWithColliderNormal) {
-      MOCHI_LOG_WARNING_ONCE("\nExpected ContactParams.frictionWithColliderNormal = true.");
+    MOCHI_ERROR_RETURN(error);
+    ActorType const type = actor->GetType();
+    MOCHI_ERROR_IF(
+        type != ActorType::Rigid && type != ActorType::Articulated,
+        error,
+        "Differentiable scenes only support rigid and articulated actors.");
+    if (type == ActorType::Articulated) {
+      articulated::compound::ValidateDifferentiabilitySupport(
+          reg, GetEntity(reg, actor->GetHandle(), ErrorAssert{}), error);
     }
+    MOCHI_ERROR_IF(
+        !actor->GetBoundaryConditionDofIndices().empty(),
+        error,
+        "Dirichlet boundary conditions are not supported in differentiable scenes.");
   });
+}
 
-  // Validate EnableNewtonEulerInertia(false).
-  scene.ForEachActor([&](Actor const* actor) {
-    Error error;
-    bool const hasNewtonEulerInertia = IsNewtonEulerInertiaEnabled(actor, error);
-    if (error.IsOK() && hasNewtonEulerInertia) {
-      MOCHI_LOG_WARNING_ONCE("\nExpected EnableNewtonEulerInertia(false).");
-    }
-  });
-
-  // Validate SolverParams.experimentalEval.implicitNormalForceForDissipation = false.
-  auto solverParams = scene.GetSolverParams();
-  if (solverParams.experimentalEval.implicitNormalForceForDissipation) {
-    MOCHI_LOG_WARNING_ONCE(
-        "\nExpected SolverParams.experimentalEval.implicitNormalForceForDissipation = false.");
-  }
-
-  // Validate SolverParams.experimentalEval.explicitNormals = true.
-  if (!solverParams.experimentalEval.explicitNormals) {
-    MOCHI_LOG_WARNING_ONCE("\nExpected SolverParams.experimentalEval.explicitNormals = true.");
-  }
-
-  // Validate that SolverParams.nonlinearSolver.lineSearchType uses the merit.
-  if (!LineSearchUsesMerit(solverParams.nonLinearSolver.lineSearchType)) {
+// Warns once about settings that reduce gradient accuracy. PrepareBackPropagate calls it, after
+// MakeSceneDifferentiable has applied the improved convergence settings.
+static void WarnIfNotDifferentiabilitySettings(entt::registry const& reg) {
+  if (!LineSearchUsesMerit(reg.ctx<CSimulationParams const>().nonLinearSolver.lineSearchType)) {
     MOCHI_LOG_WARNING_ONCE(
         "\nExpected a SolverParams.nonLinearSolver.lineSearchType that uses the merit, such as "
         "LineSearchType::WolfeStrong.");
+  }
+  auto const contactParams = reg.view<CContactParams const>();
+  if (std::ranges::any_of(contactParams, [&](entt::entity e) {
+        return !contactParams.get<CContactParams const>(e).frictionWithColliderNormal;
+      })) {
+    MOCHI_LOG_WARNING_ONCE("\nExpected ContactParams.frictionWithColliderNormal = true.");
+  }
+  if (!reg.view<TagUseNewtonEulerInertia const>().empty()) {
+    MOCHI_LOG_WARNING_ONCE("\nExpected EnableNewtonEulerInertia(false).");
   }
 }
 
@@ -1533,7 +1551,7 @@ void SceneImpl::ResetBackPropagation() {
   ecs::InvokeForEachGlobal(&ResetBackPropagationContainers, _registry);
   ecs::InvokeForEachGlobal(&ResetFrictionAnchorAdjoints, _registry);
   ecs::InvokeForEachGlobal(&ResetJointFrictionAnchorAdjoints, _registry);
-  _registry.ctx<CStatePair>() = {};
+  _registry.ctx<CBackPropagationStep>() = {};
   _registry.ctx<CBackPropagationPhase>() = {};
   _registry.set<TagDifferentiableSimulationNotStarted>();
   _registry.clear<CVelocityConstructionStep>();
@@ -1551,6 +1569,11 @@ void SceneImpl::PrepareBackPropagate(StateHandle stateNew, StateHandle stateOld,
   FindState(stateNew, error);
   FindState(stateOld, error);
   MOCHI_ERROR_RETURN(error);
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+  // Unreachable: SetSolverParams, actor creation, the boundary-condition setters and
+  // MakeSceneDifferentiable keep a differentiable scene valid.
+  ValidateDifferentiableScene(*this, ErrorAssert{});
+#endif
   MOCHI_DEFER({
     if (phase != BackPropagationPhase::Prepared) {
       _registry.clear<CVelocityConstructionStep>();
@@ -1588,6 +1611,7 @@ void SceneImpl::PrepareBackPropagate(StateHandle stateNew, StateHandle stateOld,
     MOCHI_ERROR_RETURN(error);
   }
 
+  WarnIfNotDifferentiabilitySettings(_registry);
   PrepareBackPropagation(_registry);
   phase = BackPropagationPhase::Prepared;
 }
@@ -1610,34 +1634,16 @@ void SceneImpl::BackPropagate(Error& error) {
   });
 
   // Validate that the old state is still available
-  StateHandle stateOld = _registry.ctx<CStatePair>().stateOld;
+  StateHandle stateOld = _registry.ctx<CBackPropagationStep>().stateOld;
   FindState(stateOld, error);
   MOCHI_ERROR_RETURN(error);
 
-  // Differentiable actors. Currently only rigid and articulated actors are supported. The per-actor
+  // Dynamic stand-alone rigid and articulated actors, the ones with a state adjoint. The per-actor
   // passes below are too cheap to parallelize.
-  MOCHI_FILO_STACK_ALLOCATOR(allocator, 100 * sizeof(entt::entity)); // Stack mem for 100 actors
-  DynamicArray<entt::entity> actors(&allocator);
-  actors.reserve(GetNumActors()); // Conservative
-  bool allActorsValid = true;
-  ForEachActor([&](Actor* actor) {
-    allActorsValid &=
-        (actor->GetType() == ActorType::Rigid || actor->GetType() == ActorType::Articulated);
-    if (!allActorsValid) {
-      return;
-    }
-    if (!actor->IsStatic() && !actor->IsNestedLinkActor()) {
-      actors.push_back(GetEntity(_registry, actor->GetHandle(), ErrorAssert{}));
-    }
-  });
-  MOCHI_ERROR_IF(!allActorsValid, error, "All actors must be rigid or articulated");
-  MOCHI_ERROR_RETURN(error);
+  auto const actors = _registry.view<CDiffStateGrad>();
 
   // Enforce scheduler binding to this thread, for parallel work.
   ScopedSchedulerBinding schedulerBinding(this);
-
-  // Validate necessary solver settings for accurate differentiability
-  WarnIfNotDifferentiabilitySettings(*this);
 
   // Process the rigid current and previous contact force adjoints.
   AccumulateContactForceAdjoints(_registry);
@@ -1647,7 +1653,7 @@ void SceneImpl::BackPropagate(Error& error) {
   // Add to the pose adjoint the projected derived-step adjoint. Store in CDiffContainerState.
   // λq_k += λΔx_k * ∂Δx_k/∂x_k * ∂x_k/∂q_k; with ∂Δx_k/∂x_k = I
   // Also add the contact-force adjoints wrt the current state.
-  real const dtCurrent = _registry.ctx<CStatePair const>().dtCurrent;
+  real const dtCurrent = _registry.ctx<CBackPropagationStep const>().dtCurrent;
   real const invDtCurrent = 1_r / dtCurrent;
   for (entt::entity e : actors) {
     auto& derivedStepGrad = _registry.get<CDiffDerivedVelGrad>(e).value;
@@ -1823,6 +1829,10 @@ Actor* SceneImpl::CreateSoftActorImpl(
       isNestedSoft && experimentalParams.colliderType != ColliderType::None,
       error,
       "Nested soft actors do not support colliders. ColliderType must be ColliderType::None.");
+  MOCHI_ERROR_IF(
+      _registry.try_ctx<TagDifferentiableScene>(),
+      error,
+      "Differentiable scenes only support rigid and articulated actors.");
   MOCHI_ERROR_RETURN(error, {});
   ScopedSchedulerBinding schedulerBinding(this);
 
@@ -1860,6 +1870,10 @@ Actor* SceneImpl::CreateShellActorImpl(
     ShellActorParams const& params,
     std::shared_ptr<TriangularMeshShape const> shapePtr,
     Error& error) {
+  MOCHI_ERROR_IF(
+      _registry.try_ctx<TagDifferentiableScene>(),
+      error,
+      "Differentiable scenes only support rigid and articulated actors.");
   MOCHI_ERROR_RETURN(error, {})
   ScopedSchedulerBinding schedulerBinding(this);
 
@@ -1884,6 +1898,10 @@ Actor* SceneImpl::CreateRodActorImpl(
     RodActorParams const& params,
     std::shared_ptr<PolylineShape const> shapePtr,
     Error& error) {
+  MOCHI_ERROR_IF(
+      _registry.try_ctx<TagDifferentiableScene>(),
+      error,
+      "Differentiable scenes only support rigid and articulated actors.");
   MOCHI_ERROR_RETURN(error, {})
   ScopedSchedulerBinding schedulerBinding(this);
 
@@ -2128,6 +2146,12 @@ Actor* mochi::experimental::CreateSoftSkinnedActor(
     Error& error) {
   MOCHI_ERROR_IF(!scene, error, "Null scene pointer.");
   MOCHI_ERROR_RETURN(error, nullptr);
+  auto* sceneImpl = assert_cast<SceneImpl*>(scene);
+  MOCHI_ERROR_IF(
+      sceneImpl->GetRegistry().try_ctx<TagDifferentiableScene>(),
+      error,
+      "Differentiable scenes only support rigid and articulated actors.");
+  MOCHI_ERROR_RETURN(error, nullptr);
 
   auto paramsCopy = params;
   ValidateAndAutoCorrect(paramsCopy, error);
@@ -2137,7 +2161,6 @@ Actor* mochi::experimental::CreateSoftSkinnedActor(
   auto articulatedShapePtr = GetArticulatedShape(paramsCopy.skeletonParams, error);
   MOCHI_ERROR_RETURN(error, nullptr);
 
-  auto* sceneImpl = assert_cast<SceneImpl*>(scene);
   Actor* newActor = sceneImpl->CreateSoftSkinnedActorImpl(
       paramsCopy, experimentalParams, std::move(articulatedShapePtr), error);
   MOCHI_ERROR_RETURN(error, nullptr);
@@ -2647,6 +2670,10 @@ Actor* SceneImpl::CreateArticulatedActorImpl(
 
 Actor* SceneImpl::CreateArticulatedActor(ArticulatedActorParams const& params, Error& error) {
   MOCHI_ERROR_RETURN(error, nullptr);
+  if (_registry.try_ctx<TagDifferentiableScene>()) {
+    articulated::compound::ValidateDifferentiabilitySupport(params, error);
+    MOCHI_ERROR_RETURN(error, nullptr);
+  }
 
   auto paramsCopy = params;
   AutoCorrect(paramsCopy, error);
@@ -3594,10 +3621,14 @@ void experimental::ApplyImprovedConvergenceSettings(Scene* scene, Error& error) 
   sceneImpl->ApplyImprovedConvergenceSettings();
 }
 
-void MakeSceneDifferentiableInternal(Scene* scene, Error& error) {
+void MakeSceneDifferentiableInternal(Scene* scene, Error& error, bool validate) {
   MOCHI_ERROR_IF(!scene, error, "Invalid scene");
   MOCHI_ERROR_RETURN(error);
   auto* sceneImpl = assert_cast<SceneImpl*>(scene);
+  if (validate) {
+    ValidateDifferentiableScene(*sceneImpl, error);
+    MOCHI_ERROR_RETURN(error);
+  }
 
   // On an already differentiable scene, only turn differentiability back on if needed.
   auto& reg = sceneImpl->GetRegistry();
@@ -3608,34 +3639,6 @@ void MakeSceneDifferentiableInternal(Scene* scene, Error& error) {
     }
     return;
   }
-
-  // The adjoint keeps a single step of state history and treats the stage solution as the
-  // step-end state, so backward Euler is the only supported integrator.
-  MOCHI_ERROR_IF(
-      sceneImpl->GetSolverParams().integrationMethod != IntegrationMethod::BackwardEuler,
-      error,
-      "Differentiable scenes require SolverParams.integrationMethod to be backward Euler.");
-  MOCHI_ERROR_RETURN(error);
-
-  // Check all actors are differentiable.
-  sceneImpl->ForEachActor([&](Actor* actor) {
-    auto e = GetEntity(reg, actor->GetHandle(), error);
-    MOCHI_ERROR_RETURN(error);
-    if (actor->IsStatic() || actor->GetType() == ActorType::Rigid) {
-      return;
-    } else if (actor->GetType() == ActorType::Articulated) {
-      articulated::compound::ValidateDifferentiabilitySupport(reg, e, error);
-    } else {
-      MOCHI_ERROR_SET(error, "Actor type is not differentiable.");
-    }
-  });
-  sceneImpl->ForEachActor([&](Actor* actor) {
-    MOCHI_ERROR_IF(
-        !actor->GetBoundaryConditionDofIndices().empty(),
-        error,
-        "Dirichlet boundary conditions are not supported in differentiable scenes.");
-  });
-  MOCHI_ERROR_RETURN(error);
 
   // Apply robust convergence settings. Log warnings if scene or actor settings are overridden.
   sceneImpl->ApplyImprovedConvergenceSettings(/*logWarnings*/ true);
@@ -3649,10 +3652,12 @@ void MakeSceneDifferentiableInternal(Scene* scene, Error& error) {
     } else if (actor->GetType() == ActorType::Rigid) {
       // Handle rigid actor
       InitDifferentiableRigidActor(reg, e, reg.all_of<TagArticulatedLinkActor>(e));
-    } else {
+    } else if (actor->GetType() == ActorType::Articulated) {
       // Handle articulated actor
-      MOCHI_ASSERT(actor->GetType() == ActorType::Articulated);
       articulated::compound::InitDifferentiableActor(reg, e, ErrorAssert{});
+    } else {
+      // Only without validation, in engine tests. Other actor types get no components.
+      MOCHI_ASSERT_VERBOSE(!validate);
     }
 
     // Emplace differentiability components for the actor's island.
@@ -3680,8 +3685,8 @@ void MakeSceneDifferentiableInternal(Scene* scene, Error& error) {
   // Create the component holding the metrics of the last back-propagation step
   reg.set<CBackPropagationSceneStats>();
 
-  // Create the components to store state pairs and the back-propagation phase
-  reg.set<CStatePair>();
+  // Create the components to store the backward step and the back-propagation phase
+  reg.set<CBackPropagationStep>();
   reg.set<CBackPropagationPhase>();
   reg.set<TagDifferentiableSimulationNotStarted>();
 }

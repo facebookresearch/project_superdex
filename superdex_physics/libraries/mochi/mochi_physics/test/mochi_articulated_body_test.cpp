@@ -3070,14 +3070,13 @@ TEST_F(CreateSkinnedArticulatedActorTest, InvalidSkinContactLeavesSceneUnchanged
   EXPECT_EQ(numActorsBefore, _scene->GetNumActors());
 }
 
-TEST_F(CreateSkinnedArticulatedActorTest, UnsupportedDifferentiableSkinLeavesSceneUsable) {
+TEST_F(CreateSkinnedArticulatedActorTest, DifferentiableSceneRejectsSkinBeforeCreation) {
   auto params = MakeMinimalSkinnedParams(CreateUnitCubeTetMeshShapeWithSkinning(_mochiContext));
   params.joints[0].type = ArticulatedJointType::Spherical;
   params.joints[0].minLimit = Real3{-1_r, -1_r, -1_r};
   params.joints[0].maxLimit = Real3{1_r, 1_r, 1_r};
 
-  // Differentiability rejects skinned articulations late enough to exercise cleanup after link and
-  // joint-limit constraint creation.
+  // Differentiable scenes reject skinned articulations before creating any link or joint limit.
   test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
   MakeSceneDifferentiableInternal(_scene, test::ExpectOK{});
   int const numActorsBefore = _scene->GetNumActors();

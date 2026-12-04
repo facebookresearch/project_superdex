@@ -22,6 +22,9 @@ struct SolverParams [equality(default)] {
   LinearSolverParams linearSolver = {};
 
   // @brief Time integration method.
+  //
+  // @note Differentiable scenes require @ref IntegrationMethod::BackwardEuler while
+  // differentiability is on.
   IntegrationMethod integrationMethod = IntegrationMethod::Default;
 
   // @brief [Experimental] Evaluation settings common to the full scene.

@@ -15,6 +15,7 @@
  */
 
 #include "mochi_articulated_actor_params.h"
+#include "mochi_differentiable.h"
 #include "mochi_ecs_utils.h"
 #include "mochi_rod.h"
 #include "mochi_scene.h"
@@ -39,6 +40,7 @@
 #include <mochi_physics/utils/mochi_path_remap.h>
 #include <mochi_physics/utils/mochi_prefab.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -1506,15 +1508,16 @@ static void AddToSceneImpl(
   MOCHI_VALIDATE_POSE(params.rotation, params.translation, "PrefabParams", error);
   MOCHI_ERROR_RETURN(error);
 
+  // Solver params first, since they can be rejected.
   if (params.applySceneSettings && prefab.scene.has_value()) {
+    if (prefab.scene->solver.has_value()) {
+      scene->SetSolverParams(*prefab.scene->solver, error);
+      MOCHI_ERROR_RETURN(error);
+    }
     if (prefab.scene->gravity.has_value()) {
       scene->SetGravity(*prefab.scene->gravity);
     }
-    if (prefab.scene->solver.has_value()) {
-      scene->SetSolverParams(*prefab.scene->solver, error);
-    }
   }
-  MOCHI_ERROR_RETURN(error);
 
   TransformSRT worldFromPrefab(params.scale, Normalize(params.rotation), params.translation);
 
@@ -1954,6 +1957,34 @@ DynamicArray<Constraint*> AddToSceneResult::Filter(ConstraintType type) const {
   return FilterImpl<Constraint>(constraints, type);
 }
 
+// Errors if the prefab tree has actors that differentiable scenes don't support. Called only for
+// differentiable scenes, before changing the scene, so a failed load leaves it unchanged.
+static void ValidateDifferentiableActors(
+    ScenePrefab const& prefab,
+    DynamicArray<ScenePrefab const*>& activePrefabs,
+    Error& error) {
+  ActivePrefabGuard activePrefabGuard(activePrefabs, &prefab, error);
+  MOCHI_ERROR_RETURN(error);
+  auto const& actors = prefab.actors;
+  MOCHI_ERROR_IF(
+      !actors.soft.empty() || !actors.shell.empty() || !actors.rod.empty() ||
+          !actors.softSkinned.empty(),
+      error,
+      "Differentiable scenes only support rigid and articulated actors.");
+  MOCHI_ERROR_IF(
+      std::ranges::any_of(
+          actors.articulated, [](auto const& actor) { return actor.skin.has_value(); }),
+      error,
+      "Differentiable articulated actors do not support skinning.");
+  MOCHI_ERROR_RETURN(error);
+  for (auto const& nested : prefab.prefabs) {
+    if (nested.prefab) {
+      ValidateDifferentiableActors(*nested.prefab, activePrefabs, error);
+      MOCHI_ERROR_RETURN(error);
+    }
+  }
+}
+
 // Owns the result/actor-map/AddToSceneImpl tail shared by three AddToScene overloads, which differ
 // only in how they obtain and validate the prefab before instantiating it.
 // TODO: Decide whether prefab::AddToScene should be transactional on error. Today failures after
@@ -1965,11 +1996,16 @@ static AddToSceneResult AddToSceneFromLoaded(
     PrefabParams const& params,
     RomParams const* romParams,
     Error& error) {
+  MOCHI_ERROR_IF(!scene, error, "Invalid scene");
   MOCHI_ERROR_RETURN(error, {});
+  DynamicArray<ScenePrefab const*> activePrefabs;
+  if (assert_cast<SceneImpl*>(scene)->GetRegistry().try_ctx<TagDifferentiableScene>()) {
+    ValidateDifferentiableActors(prefab, activePrefabs, error);
+    MOCHI_ERROR_RETURN(error, {});
+  }
   AddToSceneResult result;
   ActorNameRegistry actorNames;
   ActorPrefabMetricScaleMap actorPrefabMetricScale;
-  DynamicArray<ScenePrefab const*> activePrefabs;
   AddToSceneImpl(
       prefab,
       scene,

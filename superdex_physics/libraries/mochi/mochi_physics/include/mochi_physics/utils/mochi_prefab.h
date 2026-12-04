@@ -249,6 +249,7 @@ struct SoftSkinnedActorPrefab {
 #endif
 };
 
+// A new actor kind must also be handled by ValidateDifferentiableActors in mochi_prefab.cpp.
 struct ActorLists {
   std::optional<DynamicString> comment = std::nullopt;
   DynamicArray<ArticulatedActorPrefab> articulated{};

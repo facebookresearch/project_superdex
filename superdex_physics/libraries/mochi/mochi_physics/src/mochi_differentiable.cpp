@@ -82,7 +82,7 @@ static void UpdateTargetPoseGrad(
     ColumnVectorView<real const> currentGrad,
     ColumnVectorView<real const> previousGrad,
     uint64_t stepCounter,
-    ecs::CtxGlobal<CStatePair const> statePair,
+    ecs::CtxGlobal<CBackPropagationStep const> backPropStep,
     CActorDiffInputInfo const& size,
     CDiffInputOffset const& offset,
     CTargetOwners const& owner,
@@ -101,7 +101,7 @@ static void UpdateTargetPoseGrad(
 
   // Reconstructed old targets pull back by Exp(-dtCurrent * omega)^T.
   if (owner.velStep == stepCounter - 1) {
-    real const dtCurrent = statePair->dtCurrent;
+    real const dtCurrent = backPropStep->dtCurrent;
     MOCHI_FILO_STACK_ALLOCATOR(allocator, 256 * sizeof(real));
     ColumnVector<real> oldPoseGrad(outTargetPoseGrad.previous, &allocator);
     ColumnVector<real> rotationIncrement((-dtCurrent) * motion.targetVelocity, &allocator);
@@ -666,9 +666,7 @@ static void BackPropagationSolveIslandAsync(
 
 void mochi::BackPropagationSolve(entt::registry& reg) {
   MOCHI_PROFILE_SCOPE();
-  // Emplace CIslandBackPropSolverStats for all islands.
-  reg.view<TagIsland>().each(
-      [&](entt::entity island) { reg.emplace_or_replace<CIslandBackPropSolverStats>(island); });
+  reg.view<CIslandBackPropSolverStats>().each([](auto& islandStats) { islandStats = {}; });
 
   TaskSemaphore eachTask;
   reg.view<CIslandDescendants const>().each(
@@ -791,7 +789,7 @@ namespace mochi::differentiable {
 void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<TagDifferentiableScene>(reg);
   ecs::RegisterComponent<TagDifferentiabilityEnabled>(reg);
-  ecs::RegisterComponent<CStatePair>(reg);
+  ecs::RegisterComponent<CBackPropagationStep>(reg);
   ecs::RegisterComponent<CBackPropagationPhase>(reg);
   ecs::RegisterComponent<TagDifferentiableSimulationNotStarted>(reg);
   ecs::RegisterComponent<CVelocityConstructionStep>(reg);

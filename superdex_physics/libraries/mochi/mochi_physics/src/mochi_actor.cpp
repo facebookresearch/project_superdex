@@ -3296,7 +3296,7 @@ void diffsim::SetArticulatedPoseFromJointsBackward(
   MOCHI_ERROR_IF_NOT(
       isize(outGradPose) == actor->GetNumDofs(), error, "outGradPose size must equal GetNumDofs()");
   MOCHI_ERROR_RETURN(error);
-  real const dtCurrent = reg.ctx<CStatePair const>().dtCurrent;
+  real const dtCurrent = reg.ctx<CBackPropagationStep const>().dtCurrent;
 
   // When a controller is present, SetArticulatedPoseFromJoints sets the body pose and resets the
   // controller target pose to the provided pose with zero target velocity. The input pose can
@@ -3356,7 +3356,7 @@ void diffsim::SetArticulatedTargetVelocityBackward(
       error,
       "outGradTargetVelocity size must equal GetNumDofs()");
   MOCHI_ERROR_RETURN(error);
-  real const dtCurrent = reg.ctx<CStatePair const>().dtCurrent;
+  real const dtCurrent = reg.ctx<CBackPropagationStep const>().dtCurrent;
 
   // Only claim PreviousInput if this backward function's forward counterpart was the last to set
   // it.
@@ -3411,7 +3411,7 @@ void diffsim::SetArticulatedJointVelocitiesBackward(
   MOCHI_ERROR_IF_NOT(
       isize(outGradVelocities) == numDofs, error, "outGradVelocities size must equal GetNumDofs()");
   MOCHI_ERROR_RETURN(error);
-  real const dtCurrent = reg.ctx<CStatePair const>().dtCurrent;
+  real const dtCurrent = reg.ctx<CBackPropagationStep const>().dtCurrent;
 
   // Correct the normalized velocity covectors before projection in the joint outer frame.
   auto const& jacobian = reg.get<CArticulatedJacobian const>(e).value;
@@ -3447,7 +3447,7 @@ void diffsim::SetVelocityBackward(
   MOCHI_ERROR_IF_NOT(
       isize(outGradAngularVel) == RigidSize::kDRot, error, "outGradAngularVel size must be 3.");
   MOCHI_ERROR_RETURN(error);
-  real const dtCurrent = reg.ctx<CStatePair const>().dtCurrent;
+  real const dtCurrent = reg.ctx<CBackPropagationStep const>().dtCurrent;
 
   // The stored adjoint is already dual to velocity. The rigid projection is the identity.
   auto const& velocityGrad = reg.get<CDiffDerivedVelGrad const>(e).value;
