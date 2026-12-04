@@ -135,8 +135,12 @@ class Simd<float, 4> {
 
   MOCHI_FORCE_INLINE static void
   LoadIndexedPairs(Scalar const* ptr, Simd<int, 4> const& indices, Simd& out0, Simd& out1) {
-    out0 = LoadIndexed(ptr, indices);
-    out1 = LoadIndexed(ptr + 1, indices);
+    v128_t const a =
+        wasm_v128_load64_lane(ptr + indices[1], wasm_v128_load64_zero(ptr + indices[0]), 1);
+    v128_t const b =
+        wasm_v128_load64_lane(ptr + indices[3], wasm_v128_load64_zero(ptr + indices[2]), 1);
+    out0.raw = wasm_i32x4_shuffle(a, b, 0, 2, 4, 6);
+    out1.raw = wasm_i32x4_shuffle(a, b, 1, 3, 5, 7);
   }
 
   template <int kTupleCount = kSize>
