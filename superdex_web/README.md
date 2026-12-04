@@ -2,7 +2,8 @@
 
 SuperDex scenes running live in web pages: Mochi steps the physics in single-threaded WebAssembly,
 and `mochi_renderer` draws it with Filament on WebGL2, lit like SuperDex Studio's viewport. Nothing is
-precomputed or streamed.
+precomputed or streamed. A page embeds a scene with one element, `<superdex-scene>`; see
+[embed/README.md](embed/README.md).
 
 | Scene | What it shows | Interaction |
 |---|---|---|
@@ -29,6 +30,10 @@ models see-through (the `show` command).
   - `tuner_view.cpp`: a tuner file's or prefab's rendering, interaction and commands;
     `viewer_main.cpp` makes the scene a `load` command names: a file, or a JSON object with a file
     and options (physics rate, looping, camera).
+- `embed/`: `superdex-embed.js` (the `<superdex-scene>` element and the JavaScript API) and
+  `pack_embeds.py`, which bundles the runtime with the scenes' assets for hosting, or into one
+  self-contained page.
+- `tools/`: headless Chromium scripts over the DevTools protocol (Node 22, no dependencies).
 - `test/`: tests, which run natively and, in SuperDex's web mode, in WebAssembly under node.
 
 ## Stepping
@@ -61,3 +66,9 @@ web yet. It needs:
 Links are fast by default (`-O1`, about a minute) for quick iteration. Pages that others use take a
 full link, `-c superdex_web.wasm_link=full` (`-O3`, which also runs Binaryen's optimizer): a 12%
 smaller download, with about the same physics speed in Chrome, for a link of 13 to 19 minutes.
+
+Then bundle scenes with their assets (see [embed/README.md](embed/README.md)):
+
+```
+python3 embed/pack_embeds.py bundle --runtime <the viewer build> --out embed_bundle <scene ...>
+```

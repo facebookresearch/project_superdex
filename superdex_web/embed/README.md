@@ -1,0 +1,129 @@
+# SuperDex embeds
+
+Live SuperDex scenes in web pages. Mochi steps the physics in WebAssembly and Filament draws it with
+WebGL2, in a worker for each scene so the page stays responsive.
+
+```html
+<script src="https://projectsuperdex.com/embed/v1/superdex-embed.js"></script>
+<superdex-scene src="prefabs/paper_cups/tuning/stack.superdex_tuner"></superdex-scene>
+```
+
+The scene starts when the visitor clicks it (or when it scrolls into view, with `autoplay`).
+
+- Mouse: drag a body (a rigid body, a moving link, or a soft or rod actor) to pull it, drag empty space to orbit; the wheel zooms once the scene has focus
+  (or with Ctrl), and otherwise scrolls the page.
+- Touch: one finger on a body grabs it (within 16 px of it), anywhere else it scrolls the page; two
+  fingers turn and zoom the camera. A hint says so when the scene first shows.
+
+## What a scene is
+
+A scene is a file you already have: a `.superdex_tuner` file or a prefab, by its path under the
+assets folder. How a site shows it is the site's: a `scenes.json` beside its pages gives a file
+scene's settings, by the same path the pages use:
+
+```json
+{
+  "prefabs/paper_cups/tuning/stack.superdex_tuner": {
+    "label": "stack",
+    "alt": "Four nested paper cups; the top one is pulled out and dropped back in.",
+    "poster": "./posters/paper_cups_stack.webp",
+    "camera": {"target": [0, 0, 0.08], "yaw": 25, "pitch": 18, "distance": 0.45},
+    "loop": true,
+    "variants": ["prefabs/paper_cups/tuning/rest_pyramid.superdex_tuner"]
+  }
+}
+```
+
+Every setting is optional. The variants appear in the scene's menu, each under the `label` of its
+own settings; the poster is a file in the site's folder. Captions, layout and everything else on
+the page belong to the page.
+
+## Three ways to use a scene
+
+- **Watch**: the tuner file's script plays. Visitors can still drag bodies and orbit.
+- **Play**: the page drives the tuner file's loads instead of the script, e.g. a button that presses
+  a key: `scene.drive("white_key", 1.5)`, then `scene.release("white_key")`.
+- **Program**: anything else, from page code with the API below (two scenes stepped together, labels
+  that follow bodies).
+
+## `<superdex-scene>` attributes
+
+| Attribute | Meaning |
+|---|---|
+| `src` | the scene: a tuner file or prefab path under the assets folder |
+| `bundle` | the bundle's `index.json`; by default the one next to `superdex-embed.js` |
+| `rate` | physics rate [Hz], at least 60; the tuner file's own by default |
+| `loop` | `true` or `false`: replay the run when its duration ends; the scene's settings by default |
+| `script` | `off` starts with the tuner file's script off: the scene runs on, untouched until you drag a body or hold a load's button |
+| `show` | `collision` draws what the bodies collide with, flat-lit with its triangles' edges, instead of their render models; `both` draws both, the render models see-through |
+| `camera` | JSON `{"target": [x, y, z], "yaw": deg, "pitch": deg, "distance": m}`; the scene's settings by default, else it frames the bodies |
+| `autoplay` | start when visible, without a click |
+| `paused` | load with the physics paused (the page steps it) |
+| `controls` | `minimal` (play and pause, restart, variants, render or collision geometry, and for a tuner file with loads a script switch: with the script off, a button per force, torque or joint-effort load applies it while held), `full` (and the physics rate), or `none` |
+| `status` | show the simulation time and speed |
+| `label`, `poster`, `start-label` | replace the title shown over the scene, its poster image, and the start button's text |
+| `worker` | `off` runs the scene on the page's thread |
+
+Size the element with CSS; it is 16:10 and as wide as its container by default, and at most 85% of
+the window's height, so it fits a phone held sideways.
+
+## JavaScript API
+
+`const scene = await SuperDex.create(element, options)` makes the same scene in any element, with
+the attributes as options (`autoplay: true`, `rate: 240`, ...). The element's methods are the same:
+
+| Method | Does |
+|---|---|
+| `start()` | loads the scene and runs it; resolves with its loads, bodies and camera. Every command starts the scene first. |
+| `play()`, `pause()`, `step(n)` | run, pause, or advance `n` steps |
+| `reset()`, `load(src, {rate, loop, camera})`, `setVariant(label)`, `variants()` | change the scene |
+| `setRate(hz)`, `setSpeed(fraction)` | physics rate; fraction of real time |
+| `getCamera()`, `setCamera({target, yaw, pitch, distance})` | the camera |
+| `drive(load, value)`, `release(load)` | apply a load live (a magnitude, or `[x, y, z]` for a pose path) or put it back on its script |
+| `setScript(on)` | turn the tuner file's script off, or back on (replaying it from the start); with it off, a load acts only while driven |
+| `setShow(mode)` | draw the render models (`render`), the collision geometry (`collision`), or both (`both`) |
+| `poses()` | each body's name, position and rotation vector |
+| `project([x, y, z])` | where a point is on the canvas, in CSS pixels |
+| `on(type, listener)` | events, also dispatched on the element as `superdex-<type>` |
+
+Events: `ready`, `loaded` (the result of `start()` or `load()`), `revealed` (the first frame is
+drawn), `frame` (`simTime`), `status` (`simTime`, `rate`, `realTime`), `looped`, `ended`, `error`,
+`contextlost`, `log`.
+
+A page shows at most six running scenes (two on phones); starting another pauses the one used least
+recently. A scene that scrolls out of view stops stepping and drawing.
+
+## Bundles
+
+`pack_embeds.py` writes a bundle: `index.json`, `superdex-embed.js`, the runtime, and the asset packs.
+A pack holds the files one asset folder contributes, with its license and notices, which the scene's
+credits button lists. Scenes share packs, and every file name carries a hash of its content, so
+browsers can cache them for good.
+
+```
+python3 pack_embeds.py bundle --runtime <folder with superdex_viewer.js and .wasm> --out embed --site my_site
+python3 pack_embeds.py page --runtime <folder> my_site/gallery.html gallery.html
+```
+
+`--site` adds a site folder's pages and its `scenes.json`; `page` makes one self-contained HTML
+file, for hosts without network access, with the `scenes.json` beside the page. A page names its
+scenes in `<meta name="superdex-scenes" content="...">`; scenes on the command line are added to
+them.
+
+### Scenes of your own assets
+
+Point the packer at your assets folder (it needs a `.superdex_root` marker) and use the hosted
+runtime, so you need no build:
+
+```
+python3 pack_embeds.py bundle --assets my_assets --runtime-url https://projectsuperdex.com/embed/v1/ \
+  --out my_embed prefabs/my_robot/tuning/demo.superdex_tuner
+```
+
+Add `--site <folder>` for its pages and their `scenes.json`; a folder with only a `scenes.json` gives
+your scenes their settings.
+
+Host `my_embed/` anywhere that serves files with CORS, and point the element at it:
+`<superdex-scene bundle="https://example.org/my_embed/index.json" src="prefabs/my_robot/tuning/demo.superdex_tuner">`.
+A page with a Content Security Policy needs `'wasm-unsafe-eval'` in `script-src`, `blob:` in
+`worker-src`, and the bundle's host in `connect-src`.
