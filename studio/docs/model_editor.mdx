@@ -590,6 +590,60 @@ legacy VTK `.vtk` (ASCII) holding its tetrahedra, in the same Z-up coordinates
 as an exported `.mochi.h5`, so it opens in ParaView, Gmsh, and other meshing
 tools. For a polyline stage, use **Export Mochi Model** rather than **Save**.
 
+### Section Tool
+
+The **Section** tool cuts every displayed mesh along a plane so you can look
+inside it. Turn it on with the scissors button on the viewport's right-hand
+toolbar, under the Measure ruler, or from the viewport's **Show** menu. The half
+behind the plane is drawn solid, and the half in front of it, on the side its
+normal points to, is see-through. The Section and Measure tools switch each
+other off.
+
+A tetrahedral mesh (a [Tetrahedralize](#tetrahedralize) stage's output, or a
+tetrahedral collision model) is cut element by element: each tetrahedron goes
+to the side its center is on, so the cut face is made of whole tetrahedra and
+shows their faces and edges rather than a flat slice. Every other triangle mesh
+is cut the same way, triangle by triangle. A mesh is cut only while its
+**Surface** or **Wireframe** is shown, and its own surface and wireframe are
+hidden while it is. A [polyline](#polyline-models) is not cut: it is drawn as
+usual, whether or not the tool is on.
+
+<FigureRow minWidth={125}>
+  <Figure
+    src="../../img/model_editor/section_uncut.webp"
+    alt="An uncut duck-shaped tetrahedral collision model with its surface and triangle edges drawn."
+    caption={<><FigureLabel>Uncut</FigureLabel> a tetrahedral collision model</>}
+  />
+  <Figure
+    src="../../img/model_editor/section_default.webp"
+    alt="The duck with the Section tool enabled: the front half is see-through, revealing contrasting interior tetrahedron faces, and an outline marks the cutting plane."
+    caption={<><FigureLabel>Cut</FigureLabel> the near half is see-through, and the faces the cut exposes are in a contrasting hue</>}
+  />
+  <Figure
+    src="../../img/model_editor/section_solid_half.webp"
+    alt="The solid half of the duck with the front half and plane hidden. The exposed cut consists of whole tetrahedron faces and edges."
+    caption={<><FigureLabel>Front Opacity 0</FigureLabel> the cut face is made of whole tetrahedra rather than a flat slice</>}
+  />
+</FigureRow>
+
+<Figure
+  src="../../img/model_editor/section_panel.webp"
+  alt="The Section panel with plane orientation and offset controls, display controls for opacity, element edges, cut-face colors and plane visibility, and a table of element counts on each side."
+  variant="float"
+  maxWidth={300}
+/>
+
+The plane starts through the middle of the displayed meshes, facing the camera.
+Drag the gizmo's arrow to move it along its normal, or its rings to tilt it; the
+cut follows when you let go. The **Section** panel also sets the normal to an
+axis or toward the camera, flips which half is solid, and sets the plane's
+offset, the see-through half's opacity, and whether the solid half's element
+edges are drawn. **Cut faces** sets how the faces the cut exposes inside a mesh
+are colored, so they stand out from its outer surface: in a hue contrasting with
+the mesh's (the default), in a darker shade of it, or all in a color you pick.
+The panel lists the meshes being cut and how many of each one's elements landed
+on each side.
+
 ## Modifier Reference
 
 Every method's parameters carry hover tooltips in the app, which are the
@@ -911,8 +965,9 @@ them by index stays valid. When it's off, Studio reorders the nodes to speed up
 the soft actor's simulation.
 
 Its output is a tetrahedral mesh. The stage shows and measures the mesh's
-boundary surface, its stats add the node and tetrahedron counts, and **Save**
-writes the tetrahedra to a legacy VTK `.vtk`.
+boundary surface, the [Section tool](#section-tool) cuts it open to show its
+tetrahedra, its stats add the node and tetrahedron counts, and **Save** writes
+the tetrahedra to a legacy VTK `.vtk`.
 Only **Extract Surface**, **Apply SRT Transformation**, the
 [Embed modifiers](#embed-contact-skin-embed-visual-mesh) and **Export Mochi Model** take a tetrahedral mesh as input; any other modifier placed after
 **Tetrahedralize** fails with an error asking you to move it above.
