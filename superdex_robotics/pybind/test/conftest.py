@@ -15,10 +15,12 @@
 import json
 import os
 import unittest
+from pathlib import Path
 
 import numpy as np
 import superdex.physics as sdp
 import superdex.robotics as sdr  # noqa: F401
+from superdex.physics.environment import get_env_var_value
 
 
 np_real = np.float64 if sdp.uses_double_precision() else np.float32
@@ -40,44 +42,38 @@ default_num_worker_threads = 0
 sdp.initialize(num_worker_threads=default_num_worker_threads)
 
 
-def find_repo_root() -> str | None:
-    current_dir = os.path.abspath(os.getcwd())
-    while current_dir != os.path.dirname(current_dir):
-        if os.path.exists(os.path.join(current_dir, ".buckconfig")):
-            return current_dir
-        current_dir = os.path.dirname(current_dir)
-    return None
+def _find_source_asset_root(relative_root: str, reference: str, override: str) -> str:
+    """Find a source-owned asset tree above this test file."""
+    for ancestor in Path(__file__).resolve().parents:
+        candidate = ancestor / relative_root
+        if (candidate / reference).is_file():
+            return str(candidate) + "/"
+    raise RuntimeError(f"Cannot find source test assets. Set {override}.")
 
 
 def find_assets_dir() -> str:
-    env_path = os.environ.get("MOCHI_ASSETS_PATH")
+    env_path = get_env_var_value("SUPERDEX_ASSETS_PATH", "MOCHI_ASSETS_PATH")
     if env_path:
         return env_path if env_path.endswith("/") else env_path + "/"
-    repo_root = find_repo_root()
-    if repo_root:
-        path = os.path.join(repo_root, "arvr", "libraries", "mochi", "assets") + "/"
-        if os.path.isdir(path):
-            return path
-    raise RuntimeError("Cannot find Mochi assets directory")
+    return _find_source_asset_root(
+        "superdex_physics/assets",
+        "cube/cube_mesh.mochi.h5",
+        "SUPERDEX_ASSETS_PATH",
+    )
 
 
 assets_dir = find_assets_dir()
 
 
 def find_bots_assets_dir() -> str:
-    # Bot assets live under Superdex (outside the mochi assets tree), so they
-    # are resolved separately from the mochi assets.
-    # Case 1: MOCHI_BOTS_ASSETS_PATH environment variable (set by the test runner).
-    env_path = os.environ.get("MOCHI_BOTS_ASSETS_PATH")
+    env_path = get_env_var_value("SUPERDEX_BOTS_ASSETS_PATH", "MOCHI_BOTS_ASSETS_PATH")
     if env_path:
         return env_path if env_path.endswith("/") else env_path + "/"
-    # Case 2: running in fbsource — resolve relative to the repo root.
-    repo_root = find_repo_root()
-    if repo_root:
-        path = os.path.join(repo_root, "arvr", "projects", "superdex", "assets") + "/"
-        if os.path.isdir(path):
-            return path
-    raise RuntimeError("Cannot find bot assets directory")
+    return _find_source_asset_root(
+        "assets",
+        "bots/arms/fr3/fr3.superdex_bot",
+        "SUPERDEX_BOTS_ASSETS_PATH",
+    )
 
 
 bots_assets_dir = find_bots_assets_dir()
