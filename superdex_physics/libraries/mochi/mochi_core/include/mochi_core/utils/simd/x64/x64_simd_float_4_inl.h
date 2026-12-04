@@ -152,6 +152,14 @@ class Simd<float, 4> {
     return _mm_i32gather_ps(ptr, indices.raw, sizeof(float)); // AVX2
   }
 
+  static MOCHI_FORCE_INLINE void
+  LoadIndexedPairs(Scalar const* ptr, Simd<int, 4> const& indices, Simd& out0, Simd& out1) {
+    __m128 const a = x64_simd::LoadFloatPairs(ptr + indices[0], ptr + indices[1]);
+    __m128 const b = x64_simd::LoadFloatPairs(ptr + indices[2], ptr + indices[3]);
+    out0.raw = _mm_shuffle_ps(a, b, _MM_SHUFFLE(2, 0, 2, 0)); // SSE
+    out1.raw = _mm_shuffle_ps(a, b, _MM_SHUFFLE(3, 1, 3, 1)); // SSE
+  }
+
   template <int kTupleCount = kSize>
   MOCHI_FORCE_INLINE static void
   LoadTransposed(Scalar const* ptr, Simd& out0, Simd& out1, Simd& out2) {

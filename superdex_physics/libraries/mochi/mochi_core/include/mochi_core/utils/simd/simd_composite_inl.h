@@ -438,6 +438,17 @@ class Simd<T, N, std::enable_if_t<(details::kCompositeFirstSize<T, N> > 0), Simd
         Second::LoadIndexed(ptr, matchingIndices.second)};
   }
 
+  template <typename IntT, MOCHI_CONCEPT(std::is_integral_v<IntT>)>
+  static MOCHI_ANY MOCHI_FORCE_INLINE void
+  LoadIndexedPairs(Scalar const* ptr, Simd<IntT, kSize> const& indices, Simd& out0, Simd& out1) {
+    using IMatch = std::conditional_t<sizeof(Scalar) == 4, int, int64_t>; // int same size as Scalar
+    using IVec = Simd<IMatch, kSize>;
+    static_assert(IVec::kIsComposite && sizeof(IVec) == sizeof(Simd));
+    auto const matchingIndices = StaticCast<IVec>(indices); // maybe no change
+    First::LoadIndexedPairs(ptr, matchingIndices.first, out0.first, out1.first);
+    Second::LoadIndexedPairs(ptr, matchingIndices.second, out0.second, out1.second);
+  }
+
   template <int kTupleCount = kSize, class... OutputVectors>
   static MOCHI_ANY MOCHI_FORCE_INLINE void LoadTransposed(
       Scalar const* ptr,

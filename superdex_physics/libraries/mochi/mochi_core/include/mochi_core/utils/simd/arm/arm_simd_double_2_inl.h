@@ -134,6 +134,14 @@ class Simd<double, 2> {
     return Simd<double, 2>{ptr[indices.raw[0]], ptr[indices.raw[1]]};
   }
 
+  MOCHI_FORCE_INLINE static void
+  LoadIndexedPairs(double const* ptr, Simd<int64_t, 2> const& indices, Simd& out0, Simd& out1) {
+    float64x2_t const a = vld1q_f64(ptr + indices.raw[0]);
+    float64x2_t const b = vld1q_f64(ptr + indices.raw[1]);
+    out0.raw = vzip1q_f64(a, b);
+    out1.raw = vzip2q_f64(a, b);
+  }
+
   template <int kTupleCount = kSize>
   MOCHI_FORCE_INLINE static void
   LoadTransposed(double const* ptr, Simd& out0, Simd& out1, Simd& out2) {

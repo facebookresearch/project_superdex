@@ -117,6 +117,12 @@ class Simd<double, 2> {
     return Simd{ptr[indices[0]], ptr[indices[1]]};
   }
 
+  MOCHI_FORCE_INLINE static void
+  LoadIndexedPairs(Scalar const* ptr, Simd<int64_t, 2> const& indices, Simd& out0, Simd& out1) {
+    out0 = LoadIndexed(ptr, indices);
+    out1 = LoadIndexed(ptr + 1, indices);
+  }
+
   template <int kTupleCount = kSize>
   MOCHI_FORCE_INLINE static void
   LoadTransposed(Scalar const* ptr, Simd& out0, Simd& out1, Simd& out2) {

@@ -408,20 +408,32 @@ TEST(Vec16r, ComparisonsMasksAndSelect) {
 }
 
 TEST(Vec16r, IndexedAndTransposedIO) {
-  std::array<real, 2 * Vec16r::kSize> values{};
-  using IndexScalar = std::conditional_t<std::is_same_v<real, double>, int64_t, int>;
-  std::array<IndexScalar, Vec16r::kSize> indices{};
+  std::array<real, 2 * Vec16r::kSize + 1> values{}; // + 1 for the pair at the last index
   for (int i = 0; i < static_cast<int>(values.size()); ++i) {
     values[i] = static_cast<real>(i + 1);
   }
-  for (int i = 0; i < Vec16r::kSize; ++i) {
-    indices[i] = 2 * (Vec16r::kSize - i) - 1;
-  }
-  auto const indexed =
-      LoadIndexed<Vec16r>(values.data(), Load<Simd<IndexScalar, Vec16r::kSize>>(indices.data()));
-  for (int i = 0; i < Vec16r::kSize; ++i) {
-    EXPECT_EQ(values[indices[i]], indexed[i]);
-  }
+  auto const expectIndexedLoads = [&values](auto indexScalar) {
+    using IndexScalar = decltype(indexScalar);
+    std::array<IndexScalar, Vec16r::kSize> indices{};
+    for (int i = 0; i < Vec16r::kSize; ++i) {
+      indices[i] = 2 * (Vec16r::kSize - i) - 1;
+    }
+    auto const indexVector = Load<Simd<IndexScalar, Vec16r::kSize>>(indices.data());
+    auto const indexed = LoadIndexed<Vec16r>(values.data(), indexVector);
+    Vec16r first;
+    Vec16r second;
+    LoadIndexedPairs(values.data(), indexVector, first, second);
+    for (int i = 0; i < Vec16r::kSize; ++i) {
+      EXPECT_EQ(values[indices[i]], indexed[i]);
+      EXPECT_EQ(values[indices[i]], first[i]);
+      EXPECT_EQ(values[indices[i] + 1], second[i]);
+    }
+  };
+  expectIndexedLoads(int{});
+  // Double vectors also take int64_t indices.
+#if MOCHI_USE_DOUBLE_PRECISION
+  expectIndexedLoads(int64_t{});
+#endif // MOCHI_USE_DOUBLE_PRECISION
 
   std::array<real, 3 * Vec16r::kSize> tuples{};
   for (int i = 0; i < static_cast<int>(tuples.size()); ++i) {

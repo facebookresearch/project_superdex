@@ -185,6 +185,17 @@ class Simd<double, 4> {
     return _mm256_i64gather_pd(ptr, indices.raw, sizeof(double)); // AVX2
   }
 
+  template <typename IntT>
+  static MOCHI_FORCE_INLINE void
+  LoadIndexedPairs(Scalar const* ptr, Simd<IntT, 4> const& indices, Simd& out0, Simd& out1) {
+    static_assert(std::is_same_v<IntT, int> || std::is_same_v<IntT, int64_t>);
+    // a = [p0 | p2] and b = [p1 | p3], where pi holds the pair of lane i.
+    __m256d const a = _mm256_loadu2_m128d(ptr + indices[2], ptr + indices[0]); // AVX
+    __m256d const b = _mm256_loadu2_m128d(ptr + indices[3], ptr + indices[1]); // AVX
+    out0.raw = _mm256_unpacklo_pd(a, b); // AVX
+    out1.raw = _mm256_unpackhi_pd(a, b); // AVX
+  }
+
   template <int kTupleCount = kSize>
   MOCHI_FORCE_INLINE static void
   LoadTransposed(Scalar const* ptr, Simd& out0, Simd& out1, Simd& out2) {

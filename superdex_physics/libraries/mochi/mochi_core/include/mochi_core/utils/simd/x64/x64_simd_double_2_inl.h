@@ -110,6 +110,14 @@ class Simd<double, 2> {
     return _mm_i64gather_pd(ptr, indices.raw, sizeof(double)); // AVX2
   }
 
+  static MOCHI_FORCE_INLINE void
+  LoadIndexedPairs(Scalar const* ptr, Simd<int64_t, 2> const& indices, Simd& out0, Simd& out1) {
+    __m128d const a = _mm_loadu_pd(ptr + indices[0]); // SSE2
+    __m128d const b = _mm_loadu_pd(ptr + indices[1]); // SSE2
+    out0.raw = _mm_unpacklo_pd(a, b); // SSE2
+    out1.raw = _mm_unpackhi_pd(a, b); // SSE2
+  }
+
   template <int N = kSize>
   [[nodiscard]] static MOCHI_FORCE_INLINE Simd Load([[maybe_unused]] Scalar const* ptr) {
     static_assert(N >= 0 && N <= kSize);

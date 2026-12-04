@@ -158,6 +158,20 @@ class Simd<double, 8> {
     return _mm512_i64gather_pd(indices.raw, ptr, sizeof(double)); // AVX512F
   }
 
+  template <typename IntT>
+  static MOCHI_FORCE_INLINE void
+  LoadIndexedPairs(Scalar const* ptr, Simd<IntT, 8> const& indices, Simd& out0, Simd& out1) {
+    using HalfT = Simd<Scalar, 4>;
+    HalfT low0 MOCHI_NO_INIT;
+    HalfT low1 MOCHI_NO_INIT;
+    HalfT high0 MOCHI_NO_INIT;
+    HalfT high1 MOCHI_NO_INIT;
+    HalfT::LoadIndexedPairs(ptr, Simd<IntT, 8>::template GetHalf<0>(indices), low0, low1);
+    HalfT::LoadIndexedPairs(ptr, Simd<IntT, 8>::template GetHalf<1>(indices), high0, high1);
+    out0 = Simd(low0, high0);
+    out1 = Simd(low1, high1);
+  }
+
   template <int kTupleCount = kSize>
   MOCHI_FORCE_INLINE static void
   LoadTransposed(Scalar const* ptr, Simd& out0, Simd& out1, Simd& out2) {

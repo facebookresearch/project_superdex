@@ -170,8 +170,7 @@ class DenseGrid3D {
   MOCHI_FORCE_INLINE void GetClampedParametricCoordsAt(
       NdArray<Simd<real, kBatchSize>, 3> const& point,
       NdArray<Simd<T, kBatchSize>, 3>& outParametric,
-      NdArray<Simd<IType, kBatchSize>, 3>& outLowerIndex,
-      NdArray<Simd<IType, kBatchSize>, 3>& outUpperIndex) const;
+      NdArray<Simd<IType, kBatchSize>, 3>& outLowerIndex) const;
 
   Aabb _bounds = {};
   Aabb _negativeValueBounds = {};

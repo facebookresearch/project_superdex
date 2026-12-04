@@ -316,6 +316,15 @@ class Simd<T, N> {
     return eval(ptr, indices, std::make_index_sequence<N>{});
   }
 
+  template <typename IntT>
+  MOCHI_ANY MOCHI_FORCE_INLINE static void
+  LoadIndexedPairs(Scalar const* ptr, Simd<IntT, N> const& indices, Simd& out0, Simd& out1)
+    requires(std::integral<IntT>)
+  {
+    out0 = LoadIndexed(ptr, indices);
+    out1 = LoadIndexed(ptr + 1, indices);
+  }
+
   template <int kTupleCount = kSize>
   MOCHI_ANY MOCHI_FORCE_INLINE static void
   LoadTransposed(Scalar const* ptr, Simd& out0, Simd& out1, Simd& out2) {

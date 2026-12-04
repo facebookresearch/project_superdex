@@ -37,6 +37,18 @@
 
 #include "x64_simd_tables_inl.h"
 
+namespace mochi::x64_simd {
+
+// Loads the pairs of adjacent floats at lo and hi, one 64-bit load each: {lo[0], lo[1], hi[0],
+// hi[1]}. Used by Simd<float, 4>, Simd<float, 8>
+MOCHI_FORCE_INLINE __m128 LoadFloatPairs(float const* lo, float const* hi) {
+  __m128 const low =
+      _mm_castsi128_ps(_mm_loadl_epi64(reinterpret_cast<__m128i const*>(lo))); // SSE2
+  return _mm_loadh_pi(low, reinterpret_cast<__m64 const*>(hi)); // SSE
+}
+
+} // namespace mochi::x64_simd
+
 #include "x64_simd_int_4_inl.h"
 
 #include "x64_simd_int_8_inl.h"

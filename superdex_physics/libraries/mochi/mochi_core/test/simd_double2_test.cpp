@@ -516,6 +516,15 @@ TEST(Vec2d, LoadIndexed) {
   EXPECT_VEC2D(2.0, 4.0, LoadIndexed<Vec2d>(&values[1], Vec2l(1, 3)));
 }
 
+TEST(Vec2d, LoadIndexedPairs) {
+  alignas(alignof(Vec2d)) double const values[] = {0.0, 1.0, 2.0, 3.0, 4.0};
+  Vec2d first;
+  Vec2d second;
+  LoadIndexedPairs(&values[1], Vec2l(2, 0), first, second);
+  EXPECT_VEC2D(3.0, 1.0, first);
+  EXPECT_VEC2D(4.0, 2.0, second);
+}
+
 TEST(Vec2d, LoadTransposed) {
   alignas(alignof(Vec2d)) double const values[] = {0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0};
   auto const* ptr = values + 1; // Not an aligned address

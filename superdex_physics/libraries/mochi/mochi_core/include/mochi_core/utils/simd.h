@@ -256,6 +256,7 @@ using Vec16r = Simd<real, 16>;
                   Ln | x     |       | x     | x     |       |       | x     | x     |       |       |       | x      |        |        |        |
                 Load | x     | x     | x     | x     | x     | x     | x     | x     | x     | x     | x     | x      | x      | x      | x      |
          LoadIndexed | x     |       | x     | x     |       |       | x     | x     |       |       |       | x      |        |        |        |
+    LoadIndexedPairs | x     |       | x     | x     |       |       | x     | x     |       |       |       | x      |        |        |        |
       LoadTransposed | x     | x     | x     | x     | x     | x     | x     | x     |       | x     | x     | x      |        | x      |        |
                  Max | x     | x     | x     | x     | x     | x     | x     | x     |       | x     | x     | x      |        | x      |        |
                  Min | x     | x     | x     | x     | x     | x     | x     | x     |       | x     | x     | x      |        | x      |        |
@@ -369,6 +370,12 @@ MOCHI_ANY MOCHI_FORCE_INLINE V Load(typename V::Scalar const* ptr, int n);
 template <class V, class I, MOCHI_CONCEPT(IsSimd<V>)>
 MOCHI_ANY MOCHI_FORCE_INLINE V
 LoadIndexed(typename V::Scalar const* ptr, Simd<I, V::kSize> indices);
+
+// Equivalent to two LoadIndexed calls: out0[i] = ptr[indices[i]] and out1[i] = ptr[indices[i] + 1].
+// Some backends (e.g. x64, NEON) read each pair of adjacent scalars with one load.
+template <class V, class I, MOCHI_CONCEPT(IsSimd<V>)>
+MOCHI_ANY MOCHI_FORCE_INLINE void
+LoadIndexedPairs(typename V::Scalar const* ptr, Simd<I, V::kSize> indices, V& out0, V& out1);
 
 // Load (kTupleCount * 3) values from memory. Deinterleave into 3 output vectors.
 // By default (kTupleCount == N). Lanes [kTupleCount, N) are zero.

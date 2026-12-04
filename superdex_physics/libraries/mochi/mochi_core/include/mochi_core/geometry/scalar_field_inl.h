@@ -65,17 +65,16 @@ DenseGrid3D<T>::DenseGrid3D(
   }
 }
 
-// Get the parametric coordinates and grid indices of 'kBatchSize' sample points.
+// Get the parametric coordinates and lower grid indices of 'kBatchSize' sample points. The upper
+// indices of their cells are the lower ones plus 1.
 //   outParametric has range (0,0,0) to (1,1,1)
 //   outLowerIndex has range (0,0,0) to (_shape - 2)
-//   outUpperIndex has range (1,1,1) to (_shape - 1)
 template <typename T>
 template <int kBatchSize, GridExtrapolation kExtrapolationType>
 MOCHI_FORCE_INLINE void DenseGrid3D<T>::GetClampedParametricCoordsAt(
     NdArray<Simd<real, kBatchSize>, 3> const& points,
     NdArray<Simd<T, kBatchSize>, 3>& outParametric,
-    NdArray<Simd<IType, kBatchSize>, 3>& outLowerIndex,
-    NdArray<Simd<IType, kBatchSize>, 3>& outUpperIndex) const {
+    NdArray<Simd<IType, kBatchSize>, 3>& outLowerIndex) const {
   using TVec = Simd<T, kBatchSize>;
   using IVec = Simd<IType, kBatchSize>;
   static_assert(
@@ -105,7 +104,6 @@ MOCHI_FORCE_INLINE void DenseGrid3D<T>::GetClampedParametricCoordsAt(
     IVec const clampUpper = (outLowerIndex[i] > maxLowerIndex);
     outLowerIndex[i] = Select(clampUpper, maxLowerIndex, outLowerIndex[i]);
     outParametric[i] = Select(clampUpper, TVec{1}, outParametric[i]);
-    outUpperIndex[i] = outLowerIndex[i] + 1;
   }
 }
 
@@ -205,18 +203,28 @@ MOCHI_FORCE_INLINE void DenseGrid3D<T>::TrilinearSampleBatch(
 
   // Get grid indices and parametric coordinates in the range (0,0,0) to (1,1,1).
   TVec3 param;
-  IVec3 indexLo, indexUp;
-  GetClampedParametricCoordsAt<kBatchSize, kExtrapolationType>(points, param, indexLo, indexUp);
+  IVec3 indexLo;
+  GetClampedParametricCoordsAt<kBatchSize, kExtrapolationType>(points, param, indexLo);
 
-  // Get values at voxel coordinates. Indexing: v[x][y][z] with x,y,z ∈ {0,1}.
-  TVec const v000 = operator()(indexLo[0], indexLo[1], indexLo[2]);
-  TVec const v001 = operator()(indexLo[0], indexLo[1], indexUp[2]);
-  TVec const v010 = operator()(indexLo[0], indexUp[1], indexLo[2]);
-  TVec const v011 = operator()(indexLo[0], indexUp[1], indexUp[2]);
-  TVec const v100 = operator()(indexUp[0], indexLo[1], indexLo[2]);
-  TVec const v101 = operator()(indexUp[0], indexLo[1], indexUp[2]);
-  TVec const v110 = operator()(indexUp[0], indexUp[1], indexLo[2]);
-  TVec const v111 = operator()(indexUp[0], indexUp[1], indexUp[2]);
+  // Get values at voxel coordinates. Indexing: v[x][y][z] with x,y,z ∈ {0,1}. The two corners of
+  // each edge along z are adjacent in memory, so they are loaded together.
+  IVec const offset = GetOffsetForIndex(indexLo[0], indexLo[1], indexLo[2]);
+  T const* const data = _data.data();
+  IType const strideY = _shape[2];
+  IType const strideX = _shape[1] * strideY;
+
+  TVec v000 MOCHI_NO_INIT;
+  TVec v001 MOCHI_NO_INIT;
+  TVec v010 MOCHI_NO_INIT;
+  TVec v011 MOCHI_NO_INIT;
+  TVec v100 MOCHI_NO_INIT;
+  TVec v101 MOCHI_NO_INIT;
+  TVec v110 MOCHI_NO_INIT;
+  TVec v111 MOCHI_NO_INIT;
+  LoadIndexedPairs(data, offset, v000, v001);
+  LoadIndexedPairs(data + strideY, offset, v010, v011);
+  LoadIndexedPairs(data + strideX, offset, v100, v101);
+  LoadIndexedPairs(data + strideX + strideY, offset, v110, v111);
 
   // Z-direction differences. Reused for both interpolation and gradient.
   TVec const dv00dz = v001 - v000;

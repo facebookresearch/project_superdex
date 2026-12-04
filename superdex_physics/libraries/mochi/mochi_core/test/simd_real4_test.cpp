@@ -753,6 +753,22 @@ TEST(Vec4r, LoadIndexed) {
   EXPECT_VEC4R(2_r, 4_r, 6_r, 8_r, LoadIndexed<Vec4r>(&values[1], Vec4i(1, 3, 5, 7)));
 }
 
+TEST(Vec4r, LoadIndexedPairs) {
+  alignas(alignof(Vec4r)) real const values[] = {0_r, 1_r, 2_r, 3_r, 4_r, 5_r, 6_r, 7_r, 8_r};
+  auto const expectPairs = [&values](auto const& indices) {
+    Vec4r first;
+    Vec4r second;
+    LoadIndexedPairs(&values[1], indices, first, second);
+    EXPECT_VEC4R(7_r, 1_r, 4_r, 5_r, first);
+    EXPECT_VEC4R(8_r, 2_r, 5_r, 6_r, second);
+  };
+  expectPairs(Vec4i(6, 0, 3, 4));
+  // Double vectors also take int64_t indices.
+#if MOCHI_USE_DOUBLE_PRECISION
+  expectPairs(Vec4l(6, 0, 3, 4));
+#endif // MOCHI_USE_DOUBLE_PRECISION
+}
+
 TEST(Vec4r, LoadTransposed) {
   alignas(alignof(Vec4r))
       real const values[] = {0_r, 1_r, 2_r, 3_r, 4_r, 5_r, 6_r, 7_r, 8_r, 9_r, 10_r, 11_r, 12_r};

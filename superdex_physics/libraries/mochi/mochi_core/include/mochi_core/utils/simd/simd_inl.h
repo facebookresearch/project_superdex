@@ -204,6 +204,13 @@ LoadIndexed(typename V::Scalar const* ptr, Simd<I, V::kSize> indices) {
   return V::LoadIndexed(ptr, indices);
 }
 
+template <class V, class I, MOCHI_CONCEPT_DEF(IsSimd<V>)>
+MOCHI_ANY MOCHI_FORCE_INLINE void
+LoadIndexedPairs(typename V::Scalar const* ptr, Simd<I, V::kSize> indices, V& out0, V& out1) {
+  static_assert(std::is_integral_v<I>, "Requires integral type");
+  V::LoadIndexedPairs(ptr, indices, out0, out1);
+}
+
 template <int kTupleCount, class T, int N>
 MOCHI_ANY MOCHI_FORCE_INLINE void
 LoadTransposed(T const* ptr, Simd<T, N>& out0, Simd<T, N>& out1, Simd<T, N>& out2) {

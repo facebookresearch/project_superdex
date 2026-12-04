@@ -965,6 +965,22 @@ TEST(Vec8r, LoadIndexed) {
   // clang-format on
 }
 
+TEST(Vec8r, LoadIndexedPairs) {
+  alignas(alignof(Vec8r)) real const values[] = {0_r, 1_r, 2_r, 3_r, 4_r, 5_r, 6_r, 7_r, 8_r, 9_r};
+  auto const expectPairs = [&values](auto const& indices) {
+    Vec8r first;
+    Vec8r second;
+    LoadIndexedPairs(&values[1], indices, first, second);
+    EXPECT_VEC8R(7_r, 1_r, 4_r, 5_r, 2_r, 6_r, 3_r, 8_r, first);
+    EXPECT_VEC8R(8_r, 2_r, 5_r, 6_r, 3_r, 7_r, 4_r, 9_r, second);
+  };
+  expectPairs(Vec8i(6, 0, 3, 4, 1, 5, 2, 7));
+  // Double vectors also take int64_t indices.
+#if MOCHI_USE_DOUBLE_PRECISION
+  expectPairs(Vec8l(6, 0, 3, 4, 1, 5, 2, 7));
+#endif // MOCHI_USE_DOUBLE_PRECISION
+}
+
 TEST(Vec8r, LoadTransposed) {
   alignas(alignof(Vec8r)) real const values[] = {
       0_r,  1_r,  2_r,  3_r,  4_r,  5_r,  6_r,  7_r,  8_r,  9_r,  10_r, 11_r, 12_r,

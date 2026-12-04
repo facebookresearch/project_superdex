@@ -161,6 +161,19 @@ class Simd<float, 8> {
     return _mm256_i32gather_ps(ptr, indices.raw, sizeof(float)); // AVX2
   }
 
+  static MOCHI_FORCE_INLINE void
+  LoadIndexedPairs(Scalar const* ptr, Simd<int, 8> const& indices, Simd& out0, Simd& out1) {
+    // a = [p0, p1 | p4, p5] and b = [p2, p3 | p6, p7], where pi holds the pair of lane i.
+    __m256 const a = _mm256_set_m128( // AVX
+        x64_simd::LoadFloatPairs(ptr + indices[4], ptr + indices[5]),
+        x64_simd::LoadFloatPairs(ptr + indices[0], ptr + indices[1]));
+    __m256 const b = _mm256_set_m128( // AVX
+        x64_simd::LoadFloatPairs(ptr + indices[6], ptr + indices[7]),
+        x64_simd::LoadFloatPairs(ptr + indices[2], ptr + indices[3]));
+    out0.raw = _mm256_shuffle_ps(a, b, _MM_SHUFFLE(2, 0, 2, 0)); // AVX
+    out1.raw = _mm256_shuffle_ps(a, b, _MM_SHUFFLE(3, 1, 3, 1)); // AVX
+  }
+
   template <int N = kSize>
   static MOCHI_FORCE_INLINE void Store([[maybe_unused]] Scalar* ptr, [[maybe_unused]] Simd v) {
     static_assert(N >= 0 && N <= kSize);
