@@ -381,7 +381,7 @@ TunerScene::Load(std::string const& path, TunerSceneOptions const& options, std:
   result->_loads = spec.loads;
   result->_driven.resize(spec.loads.size());
   result->_context = GetSceneContext();
-  result->_scene = result->_context->CreateScene(std::filesystem::path(path).stem().c_str());
+  result->_scene = result->_context->CreateScene(std::filesystem::path(path).stem().string());
   mochi::Scene& scene = *result->_scene;
 
   // The actors to draw, and their render models and their links' by name.

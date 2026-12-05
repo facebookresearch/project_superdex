@@ -20,6 +20,7 @@
 #include "hand_scenes.h"
 
 #include <cmath>
+#include <numbers>
 
 namespace superdex::web {
 
@@ -78,8 +79,8 @@ HandKey Key(
 OrbitCamera Camera(Real3 const& target, double yaw, double pitch, double distance) {
   OrbitCamera camera;
   camera.target = target;
-  camera.yaw = yaw * M_PI / 180.0;
-  camera.pitch = pitch * M_PI / 180.0;
+  camera.yaw = yaw * std::numbers::pi / 180.0;
+  camera.pitch = pitch * std::numbers::pi / 180.0;
   camera.distance = distance; // [m]
   return camera;
 }
