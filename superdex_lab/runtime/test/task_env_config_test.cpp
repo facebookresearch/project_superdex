@@ -159,7 +159,9 @@ TEST(LabFileTest, LoadsCameraImages) {
   std::string error;
   ASSERT_TRUE(LoadLabFile(path.string(), config, error)) << error;
   ASSERT_EQ(config.images.size(), 2u);
+  EXPECT_EQ(config.images[0].name, "bev_left");
   EXPECT_EQ(config.images[0].camera, "image.bev_left");
+  EXPECT_EQ(config.images[1].name, "wrist");
   EXPECT_EQ(config.images[0].crop, (mochi::DynamicArray<int32_t>{141, 161, 442, 345}));
   EXPECT_EQ(config.images[0].blur.sigma, (mochi::DynamicArray<mochi::real>{0.6, 0.68}));
   EXPECT_EQ(config.images[1].resizeShortSide, 256);
@@ -167,9 +169,18 @@ TEST(LabFileTest, LoadsCameraImages) {
 
 TEST(LabFileTest, RefusesBadCameraImages) {
   for (std::string const images : {
-           R"([{"camera": "a", "resize": [256, 410]}, {"camera": "a", "resize": [8, 8]}])",
-           R"([{"resize": [256, 410]}])",
-           R"([{"camera": "a", "resize": [256]}])",
+           R"([{"name": "a", "camera": "a", "resize": [8, 8]},
+               {"name": "b", "camera": "a", "resize": [8, 8]}])",
+           R"([{"name": "a", "resize": [256, 410]}])",
+           R"([{"name": "a", "camera": "a", "resize": [256]}])",
+           // Each image has a name: an identifier, unique, other than the feature groups'.
+           R"([{"camera": "a", "resize": [8, 8]}])",
+           R"([{"name": "a", "camera": "a", "resize": [8, 8]},
+               {"name": "a", "camera": "b", "resize": [8, 8]}])",
+           R"([{"name": "image.a", "camera": "a", "resize": [8, 8]}])",
+           R"([{"name": "1a", "camera": "a", "resize": [8, 8]}])",
+           R"([{"name": "actor", "camera": "a", "resize": [8, 8]}])",
+           R"([{"name": "critic", "camera": "a", "resize": [8, 8]}])",
        }) {
     std::filesystem::path const path =
         WriteLabFile("bad_images.superdex_lab", "{" + kScene + R"(, "images": )" + images + "}");
