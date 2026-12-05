@@ -21,7 +21,7 @@
 #include "mochi_constraint.h"
 #include "mochi_contact_filter.h"
 #include "mochi_discretization_components.h"
-#include "mochi_ecs_utils.h"
+#include "mochi_ecs.h"
 #include "mochi_group.h"
 #include "mochi_island.h"
 #include "mochi_rigid.h"
@@ -790,7 +790,7 @@ void mochi::compound::UpdateAutoCompounds(entt::registry& reg) {
     compoundsToRemove.emplace_back(compound);
   }
   for (entt::entity compound : compoundsToRemove) {
-    auto& members = reg.get<CGroupMembers>(compound);
+    auto& members = ecs::Get<CGroupMembers>(reg, compound);
     // Make a copy of the actors for later
     std::vector<entt::entity> actors(members.actors);
 
@@ -805,7 +805,7 @@ void mochi::compound::UpdateAutoCompounds(entt::registry& reg) {
     while (!members.actors.empty()) {
       entt::entity actor = members.actors.back();
       RemoveActorFromCompound(reg, compound, actor, ErrorAssert{});
-      if (reg.any_of<TagBlendedActor>(actor)) {
+      if (ecs::Has<TagBlendedActor>(reg, actor)) {
         reg.emplace_or_replace<TagEnsureEntityInCompound>(actor);
       }
     }
@@ -822,9 +822,9 @@ void mochi::compound::UpdateAutoCompounds(entt::registry& reg) {
 
   // Create necessary auto-compounds
   for (auto&& [e] : reg.view<TagEnsureEntityInCompound>().each()) {
-    if (reg.all_of<CConstraintInfo>(e)) {
+    if (ecs::Has<CConstraintInfo>(reg, e)) {
       EnsureConstraintInCompound(reg, e);
-    } else if (reg.all_of<TagBlendedActor>(e)) {
+    } else if (ecs::Has<TagBlendedActor>(reg, e)) {
       EnsureBlendedActorInCompound(reg, e);
     } else {
       MOCHI_ASSERT(false, "This entity does not require an auto compound");

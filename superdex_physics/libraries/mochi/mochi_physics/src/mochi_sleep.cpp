@@ -21,6 +21,7 @@
 #include "mochi_constraint.h"
 #include "mochi_contact.h"
 #include "mochi_differentiable.h"
+#include "mochi_ecs.h"
 #include "mochi_group.h"
 #include "mochi_island.h"
 #include "mochi_rigid.h"
@@ -73,7 +74,7 @@ real sleep::StageRestValue(NewtonSolverStatus<real> const& status) {
 
 void sleep::RecordStep(entt::registry& reg, entt::entity island, real restValue) {
   auto const& params = reg.ctx<CSleepParams const>();
-  auto& state = reg.get<CIslandSleepState>(island);
+  auto& state = ecs::Get<CIslandSleepState>(reg, island);
   if (!params.canSleep || (restValue < params.sleepThreshold)) {
     state.numConsecutiveRestSteps = 0;
   } else if (state.numConsecutiveRestSteps < params.minStepsBeforeSleep) {

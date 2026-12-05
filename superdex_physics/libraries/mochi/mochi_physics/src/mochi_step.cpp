@@ -26,6 +26,7 @@
 #include "mochi_contact_anchors.h"
 #include "mochi_deformable.h"
 #include "mochi_discretization_functions.h"
+#include "mochi_ecs.h"
 #include "mochi_group.h"
 #include "mochi_island.h"
 #include "mochi_joint_friction.h"
@@ -145,8 +146,8 @@ static void UpdateConservativeStepBounds(entt::registry& reg) {
     //   limits.
 
     // Every actor with CConservativeStepBounds should have these
-    auto const& root = reg.get<CRootTransform const>(e);
-    auto const& bounds = reg.get<CBoundingVolume const>(e);
+    auto const& root = ecs::Get<CRootTransform const>(reg, e);
+    auto const& bounds = ecs::Get<CBoundingVolume const>(reg, e);
 
     // Start with tight fitting world-space bounds.
     Aabb const currWorldAabb = GetAabb(TransformShape(root.worldFromLocal, bounds.localShape));
@@ -162,7 +163,7 @@ static void UpdateConservativeStepBounds(entt::registry& reg) {
     predictedMaxSpeed += kMaxPredicatedAccel * currTimeStep;
 
     // Add the acceleration of gravity
-    if (reg.all_of<TagUseGravity>(e)) {
+    if (ecs::Has<TagUseGravity>(reg, e)) {
       predictedMaxSpeed += gravitySpeedDelta;
     }
 
@@ -377,7 +378,8 @@ void mochi::PreStepIslandAsync(entt::registry& reg, CIslandDescendants const& de
  */
 static void
 UpdateActorNonAssemblyQueriesAsync(TaskSemaphore const& sem, entt::registry& reg, entt::entity e) {
-  bool isDeformable = reg.any_of<TagSoftActor, TagBlendedActor, TagShellActor, TagRodActor>(e);
+  bool isDeformable =
+      ecs::HasAny<TagSoftActor, TagBlendedActor, TagShellActor, TagRodActor>(reg, e);
   if (isDeformable) {
     // Update CBoundingVolume for actors that deform
     // NOTE: Invoke in this thread since CBoundingVolume is NOT a CQuery component and it's read by
@@ -484,8 +486,8 @@ void mochi::UpdateIslandContactQueries(
   // Contact-derived queries require assembly (see QueryRequiresAssembly), so only actors tagged
   // with TagQueryRequiresAssembly can have any.
   auto const needsUpdate = [&](entt::entity e) {
-    return reg.all_of<TagQueryRequiresAssembly>(e) &&
-        reg.any_of<CRequiresFarSdfEvaluation>(e) == farSdfActors;
+    return ecs::Has<TagQueryRequiresAssembly>(reg, e) &&
+        ecs::Has<CRequiresFarSdfEvaluation>(reg, e) == farSdfActors;
   };
   if (std::ranges::none_of(descendants.actors, needsUpdate)) {
     return;
@@ -540,7 +542,7 @@ static void PostStepIslandAsync(entt::registry& reg, CIslandDescendants const& d
   }
 
   for (auto e : descendants.actors) {
-    if (reg.any_of<TagSoftActor, TagBlendedActor, TagShellActor>(e)) {
+    if (ecs::HasAny<TagSoftActor, TagBlendedActor, TagShellActor>(reg, e)) {
       // Query updates for these actor types may be quite expensive, so we schedule an async task
       // for each one.
       Schedule(sem, "PostStepDeformableActorAsync", [&sem, &reg, e]() {
@@ -567,7 +569,7 @@ void mochi::StepEcs(entt::registry& reg) {
               !MOCHI_COMPILER_TSAN && island::ShouldRunSingleThreaded(reg, island, descendants);
           ScopedLocalSingleThreadedMode const singleThreaded(useLocalSingleThreadedMode);
 
-          if (auto* stats = reg.try_get<CIslandStats>(island)) {
+          if (auto* stats = ecs::TryGet<CIslandStats>(reg, island)) {
             *stats = {};
           }
           PreStepIslandAsync(reg, descendants);

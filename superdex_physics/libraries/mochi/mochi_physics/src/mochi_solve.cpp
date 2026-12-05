@@ -27,6 +27,7 @@
 #include "mochi_contact_filter.h"
 #include "mochi_deformable.h"
 #include "mochi_discretization_components.h"
+#include "mochi_ecs.h"
 #include "mochi_group.h"
 #include "mochi_island.h"
 #include "mochi_joint_friction.h"
@@ -68,12 +69,12 @@ void mochi::GetSolutions(
     int baseOffset) {
   MOCHI_PROFILE_SCOPE();
   for (auto e : entities) {
-    if (reg.any_of<TagArticulatedLinkActor>(e)) {
+    if (ecs::Has<TagArticulatedLinkActor>(reg, e)) {
       // Skip articulated links. The articulated actor will get the reduced solution.
       continue;
     }
-    auto const* dofOffset = reg.try_get<CDofOffset const>(e);
-    auto const* dofInfo = reg.try_get<CActorDofInfo const>(e);
+    auto const* dofOffset = ecs::TryGet<CDofOffset const>(reg, e);
+    auto const* dofInfo = ecs::TryGet<CActorDofInfo const>(reg, e);
     if (dofOffset && dofInfo) {
       auto outActorSln =
           outSolutions.MiddleRows(dofOffset->poseOffset - baseOffset, dofInfo->poseSize);
@@ -93,12 +94,12 @@ void mochi::SetSolutions(
     ColumnVectorView<real const> solution) {
   MOCHI_PROFILE_SCOPE();
   for (auto e : descendants.actors) {
-    if (reg.any_of<TagArticulatedLinkActor>(e)) {
+    if (ecs::Has<TagArticulatedLinkActor>(reg, e)) {
       // Skip articulated links. The articulated actor will set the reduced solution.
       continue;
     }
-    auto const* dofOffset = reg.try_get<CDofOffset const>(e);
-    auto const* dofInfo = reg.try_get<CActorDofInfo const>(e);
+    auto const* dofOffset = ecs::TryGet<CDofOffset const>(reg, e);
+    auto const* dofInfo = ecs::TryGet<CActorDofInfo const>(reg, e);
     if (dofOffset && dofInfo) {
       auto const actorSln = solution.MiddleRows(dofOffset->poseOffset, dofInfo->poseSize);
       ecs::TryInvokeOnEntity(soft::EntitySetSolution, reg, e, actorSln);
@@ -140,7 +141,7 @@ void mochi::SetSolutions(
 
   ConvergenceStatus worstStatus = ConvergenceStatus::None;
   for (auto e : actors) {
-    auto* convergence = reg.try_get<CConvergenceStatus>(e);
+    auto* convergence = ecs::TryGet<CConvergenceStatus>(reg, e);
     if (!convergence) {
       continue;
     }
@@ -151,8 +152,8 @@ void mochi::SetSolutions(
     if (usePerActor) {
       // Look up this actor's per-actor convergence. Only solver-participating actors (useInSolver)
       // are available in actorResiduals.
-      auto const* dofOffset = reg.try_get<CDofOffset const>(e);
-      auto const* snle = reg.try_get<CActorSnle const>(e);
+      auto const* dofOffset = ecs::TryGet<CDofOffset const>(reg, e);
+      auto const* snle = ecs::TryGet<CActorSnle const>(reg, e);
       if (dofOffset && snle && snle->useInSolver) {
         int i = 0;
         for (; i < isize(problem.actorResiduals); ++i) {
@@ -370,12 +371,12 @@ static void ApplyBoundaryConditionsToProblem(
   MOCHI_PROFILE_SCOPE();
   // TODO: Schedule SetZeroOnRows as non-blocking tasks if the number of zeros to set is large.
   for (auto e : actors) {
-    auto const* dirichlet = reg.try_get<CDirichletBC<real> const>(e);
+    auto const* dirichlet = ecs::TryGet<CDirichletBC<real> const>(reg, e);
     if (dirichlet && !dirichlet->dofIndices.empty()) {
       MOCHI_ASSERT_VERBOSE(
           params.gradTarget == GradTarget::Current,
           "BCs only apply to assemblies wrt the current state.");
-      int dofOffset = reg.get<CDofOffset const>(e).dofsOffset;
+      int dofOffset = ecs::Get<CDofOffset const>(reg, e).dofsOffset;
 
       // Apply BCs to actors and interactions
       if (params.assemObj) {
@@ -441,14 +442,14 @@ static bool ApplyBoundaryConditionsToSolution(
 
   // Set boundary conditions to solution (if any)
   for (auto actor : actors) {
-    auto const* dirichlet = reg.try_get<CDirichletBC<real> const>(actor);
+    auto const* dirichlet = ecs::TryGet<CDirichletBC<real> const>(reg, actor);
     if (dirichlet && !dirichlet->poseIndices.empty()) {
-      MOCHI_ASSERT((!reg.any_of<TagRomActor>(actor)), "ROM does not support Dirichlet bc yet!");
+      MOCHI_ASSERT((!ecs::Has<TagRomActor>(reg, actor)), "ROM does not support Dirichlet bc yet!");
       int bcSize = isize(dirichlet->poseIndices);
       MOCHI_ASSERT(isize(dirichlet->poseValues) == bcSize);
       if (bcSize > 0) {
         bcActive = true;
-        int poseOffset = reg.get<CDofOffset const>(actor).poseOffset;
+        int poseOffset = ecs::Get<CDofOffset const>(reg, actor).poseOffset;
         for (size_t i = 0; i < bcSize; ++i) {
           outSolutions[dirichlet->poseIndices[i] + poseOffset] = dirichlet->poseValues[i];
         }
@@ -480,11 +481,11 @@ std::optional<PreconditionerType> mochi::GetActorPreconditionerType(
     entt::entity island,
     entt::entity actor) {
   if (auto const typeOverride =
-          reg.get<CActorSnle const>(actor).GetActivePreconditionerTypeOverride()) {
+          ecs::Get<CActorSnle const>(reg, actor).GetActivePreconditionerTypeOverride()) {
     return typeOverride;
   }
   auto const selectedType =
-      reg.get<CIslandActorPreconditionerPolicy const>(island).GetSelectedType();
+      ecs::Get<CIslandActorPreconditionerPolicy const>(reg, island).GetSelectedType();
   return selectedType && IsEligibleForAdaptivePreconditioner(reg, actor) ? selectedType
                                                                          : std::nullopt;
 }
@@ -497,12 +498,12 @@ static void ForEachIslandSnle(
     Span<entt::entity const> actors,
     Visitor&& visit) {
   for (auto e : actors) {
-    visit(e, reg.try_get<CActorSnle>(e));
-    visit(e, reg.try_get<CCompoundConstraintSnle>(e));
-    visit(e, reg.try_get<CSkinnedContactSnle>(e));
-    visit(e, reg.try_get<CSkinnedInteractionSnle>(e));
+    visit(e, ecs::TryGet<CActorSnle>(reg, e));
+    visit(e, ecs::TryGet<CCompoundConstraintSnle>(reg, e));
+    visit(e, ecs::TryGet<CSkinnedContactSnle>(reg, e));
+    visit(e, ecs::TryGet<CSkinnedInteractionSnle>(reg, e));
   }
-  visit(island, reg.try_get<CIslandContactSnle>(island));
+  visit(island, ecs::TryGet<CIslandContactSnle>(reg, island));
 }
 
 static void GatherSnleDataFromActors(
@@ -543,7 +544,7 @@ static void GatherSnleDataFromActors(
       if (params.assemRes) {
         MOCHI_ASSERT(isInputTarget || !res.empty(), "Residual must not be empty.");
         outProblem.actorResiduals.emplace_back(dofOffset, &res);
-        auto const& weights = reg.get<CActorConvergenceWeights const>(actor);
+        auto const& weights = ecs::Get<CActorConvergenceWeights const>(reg, actor);
         MOCHI_ASSERT(weights.isValid, "Invalid actor convergence weights.");
         outProblem.actorConvergenceWeights.emplace_back(dofOffset, &weights.values);
       }
@@ -553,11 +554,12 @@ static void GatherSnleDataFromActors(
 
         NodePositionsView<real> nodePositions;
         if (!useReduced &&
-            reg.all_of<CSimplicialMesh, CDisplacementSlice<real, TimeStep::StageStart>>(actor)) {
-          auto const& simplicial = reg.get<CSimplicialMesh const>(actor);
+            ecs::HasAll<CSimplicialMesh, CDisplacementSlice<real, TimeStep::StageStart>>(
+                reg, actor)) {
+          auto const& simplicial = ecs::Get<CSimplicialMesh const>(reg, actor);
           // Stage-start positions stay fixed during the stage solve.
           auto const& stageStartDispl =
-              reg.get<CDisplacementSlice<real, TimeStep::StageStart> const>(actor);
+              ecs::Get<CDisplacementSlice<real, TimeStep::StageStart> const>(reg, actor);
           nodePositions = {
               .reference = Flatten(simplicial.mesh->GetNodeCoordinates()),
               .displacement = stageStartDispl.value.GetConstSpan()};
@@ -634,7 +636,7 @@ static void GatherSnleDataFromActors(
       switch (params.gradTarget) {
         case GradTarget::Current:
         case GradTarget::Previous:
-          dofOffset = reg.get<CDofOffset const>(e).dofsOffset;
+          dofOffset = ecs::Get<CDofOffset const>(reg, e).dofsOffset;
           break;
         case GradTarget::PreviousDelta:
           dofOffset = derivedStateOffset;
@@ -643,7 +645,7 @@ static void GatherSnleDataFromActors(
           break;
         case GradTarget::CurrentInput:
         case GradTarget::PreviousInput:
-          dofOffset = reg.get<CDiffInputOffset const>(e).dofsOffset;
+          dofOffset = ecs::Get<CDiffInputOffset const>(reg, e).dofsOffset;
           break;
         default:
           MOCHI_ASSERT_VERBOSE(false, "Unexpected grad target");
@@ -662,8 +664,8 @@ static void GatherSnleDataFromActors(
 // Ordered sequence of systems to assemble a single soft actor (includes soft ROM)
 static void
 AssembleSoftActorPipeline(AssemblyParams const& params, entt::registry& reg, entt::entity e) {
-  auto* semComp = reg.try_get<CActorAsyncContactSemaphore>(e);
-  bool useContact = reg.all_of<TagUseContact>(e);
+  auto* semComp = ecs::TryGet<CActorAsyncContactSemaphore>(reg, e);
+  bool useContact = ecs::Has<TagUseContact>(reg, e);
 
   ecs::InvokeOnEntity(soft::AssembleBody, reg, e, std::cref(params));
   ecs::TryInvokeOnEntity(rom::AssembleAndProjectBody, reg, e, std::cref(params));
@@ -735,11 +737,11 @@ void mochi::solver::AssembleIslandPipeline(
       static_cast<int>(params.assemRes),
       static_cast<int>(params.assemDRes));
 
-  auto* stats = reg.try_get<CIslandStats>(island);
+  auto* stats = ecs::TryGet<CIslandStats>(reg, island);
   double const contactSecAtStart = stats ? stats->contactSec : 0.0;
   TimePoint const assemblyStart = stats ? Timer::Now() : TimePoint{};
 
-  auto const& descendants = reg.get<CIslandDescendants const>(island);
+  auto const& descendants = ecs::Get<CIslandDescendants const>(reg, island);
 
 #if MOCHI_ASSERT_VERBOSE_ENABLED
   // The previous assembly's gather reset them (see GatherSnleDataFromActors).
@@ -758,8 +760,8 @@ void mochi::solver::AssembleIslandPipeline(
   bool hasSolutionChanged = problem.HasSolutionChangedSinceLastAssembly();
   if (hasSolutionChanged) {
     for (auto e : descendants.actors) {
-      if (reg.all_of<TagUseContact>(e)) {
-        if (auto* comp = reg.try_get<CActorAsyncContactSemaphore>(e)) {
+      if (ecs::Has<TagUseContact>(reg, e)) {
+        if (auto* comp = ecs::TryGet<CActorAsyncContactSemaphore>(reg, e)) {
           MOCHI_ASSERT(
               comp->asyncContactUpToDate->IsDone(),
               "Should be incremented and decremented exactly once per assembly");
@@ -805,13 +807,13 @@ void mochi::solver::AssembleIslandPipeline(
   bool useBlockSparse3x3ForInteractions = true;
   if (params.assemDRes) {
     for (auto e : descendants.actors) {
-      if (auto* actorSnle = reg.try_get<CActorSnle>(e)) {
+      if (auto* actorSnle = ecs::TryGet<CActorSnle>(reg, e)) {
         auto& dRes =
             actorSnle->UseReduced() ? actorSnle->reducedDResidual : actorSnle->fullDResidual;
         bool const isBlockable3x3 = (std::holds_alternative<BlockSparseMatrix<real, 3>>(dRes) ||
                                      std::holds_alternative<Matrix<real>>(dRes) ||
                                      std::holds_alternative<SparseMatrix<real>>(dRes)) &&
-            (reg.get<CActorDofInfo>(e).dofsSize % 3 == 0);
+            (ecs::Get<CActorDofInfo>(reg, e).dofsSize % 3 == 0);
         if (!isBlockable3x3) {
           useBlockSparse3x3ForInteractions = false;
           break;
@@ -882,7 +884,7 @@ void mochi::solver::AssembleIslandPipeline(
   [[maybe_unused]] int numNestedSoftActors = 0;
   for (auto e : descendants.compoundActors) {
     // Zero-DoF articulated actors have no SNLE and cannot have nested soft actors.
-    if (!reg.all_of<TagArticulatedActor, CActorSnle>(e)) {
+    if (!ecs::HasAll<TagArticulatedActor, CActorSnle>(reg, e)) {
       continue;
     }
 
@@ -896,7 +898,7 @@ void mochi::solver::AssembleIslandPipeline(
 
     // Adding the posed energy terms to a nested soft actor's dresidual may wait for soft assembly.
     // Each nested soft actor gets its own task: in a shared task, a wait could stall later actors.
-    if (auto const* blendedComposition = reg.try_get<CBlendedComposition const>(e)) {
+    if (auto const* blendedComposition = ecs::TryGet<CBlendedComposition const>(reg, e)) {
       numNestedSoftActors += isize(blendedComposition->soft);
       for (entt::entity const soft : blendedComposition->soft) {
         ecs::TryScheduleInvokeOnEntity(
@@ -958,7 +960,7 @@ void mochi::solver::SetTimeIntegratorState(
   MOCHI_PROFILE_SCOPE();
   auto dt = static_cast<real>(reg.ctx<CSceneTime const>().DeltaTime());
   for (auto e : actors) {
-    if (auto* intState = reg.try_get<CTimeIntegratorState>(e)) {
+    if (auto* intState = ecs::TryGet<CTimeIntegratorState>(reg, e)) {
       intState->Set(params, iStage, dt);
     }
   }
@@ -1245,7 +1247,7 @@ static SnleProblem<real> InitIslandProblem(
     entt::entity island,
     CIslandDescendants const& descendants,
     bool withSolve) {
-  CIslandDofInfo const& islandDofInfo = reg.get<CIslandDofInfo>(island);
+  CIslandDofInfo const& islandDofInfo = ecs::Get<CIslandDofInfo>(reg, island);
   int const solutionSize = islandDofInfo.poseSize;
   int const numDofs = islandDofInfo.dofsSize;
 
@@ -1261,7 +1263,7 @@ static SnleProblem<real> InitIslandProblem(
     };
     functions.onPostNewIncrement = [&reg, island](auto& problem) {
       ApplyBoundaryConditionsToIncrement(
-          reg, reg.get<CIslandDescendants const>(island).actors, problem.increment);
+          reg, ecs::Get<CIslandDescendants const>(reg, island).actors, problem.increment);
       solver::PostNewIncrementLocalPipeline(reg, island, problem.increment, problem.solution);
     };
   }
@@ -1343,13 +1345,13 @@ bool mochi::solver::StepIslandNewtonAsync(
   MOCHI_PROFILE_SCOPE();
   MOCHI_ASSERT(descendants.actors.size() > 0, "Empty islands should have been pruned");
 
-  auto& islandSolverStats = reg.get<CIslandSolverStats>(island);
+  auto& islandSolverStats = ecs::Get<CIslandSolverStats>(reg, island);
   islandSolverStats.stages.clear();
 
   // Reset step-level convergence status. DistributeConvergenceStatus accumulates via
   // stepStatus = Max(stepStatus, stageStatus) across stages, so the initial value must be None.
   for (auto e : descendants.actors) {
-    if (auto* convergence = reg.try_get<CConvergenceStatus>(e)) {
+    if (auto* convergence = ecs::TryGet<CConvergenceStatus>(reg, e)) {
       convergence->stepStatus = ConvergenceStatus::None;
     }
   }
@@ -1360,11 +1362,11 @@ bool mochi::solver::StepIslandNewtonAsync(
   NewtonSolverParams newtonParams;
   GetIslandNewtonParams(reg, island, newtonParams);
 
-  auto& actorPreconditionerPolicy = reg.get<CIslandActorPreconditionerPolicy>(island);
+  auto& actorPreconditionerPolicy = ecs::Get<CIslandActorPreconditionerPolicy>(reg, island);
   ConfigureIslandActorPreconditionerPolicy(
       actorPreconditionerPolicy, reg, descendants, newtonParams.lParams);
 
-  auto& preconditioner = reg.get<CIslandPreconditioner>(island);
+  auto& preconditioner = ecs::Get<CIslandPreconditioner>(reg, island);
   NewtonSolver<real> snleSolver(newtonParams, preconditioner);
 
   // SNLE Problem
@@ -1391,7 +1393,7 @@ bool mochi::solver::StepIslandNewtonAsync(
     // Stage solve: the non-linear problem is solved. Islands have no knowledge on the physical
     // problem being solved here, they only serve as a brigde between solver and actors.
     NewtonSolverStatus<real> result = snleSolver.Solve(problem);
-    if (auto* stats = reg.try_get<CIslandStats>(island)) {
+    if (auto* stats = ecs::TryGet<CIslandStats>(reg, island)) {
       stats->solveSec += result.linearSolveSec;
     }
     success &= (result.convergence == ConvergenceStatus::Converged);

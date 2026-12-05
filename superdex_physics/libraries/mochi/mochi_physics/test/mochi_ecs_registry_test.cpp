@@ -232,6 +232,37 @@ TEST(EcsRegistry, FindPool) {
   EXPECT_TRUE(unregistered.storage().begin() == unregistered.storage().end());
 }
 
+TEST(EcsRegistry, HasAllAndHasAny) {
+  entt::registry reg;
+  ecs::InitializeComponentRegistryOnce(reg);
+  ecs::RegisterComponent<CCompA>(reg);
+  ecs::RegisterComponent<CCompB>(reg);
+  ecs::RegisterComponent<TagA>(reg);
+
+  // The entity has CCompA and the tag TagA, not CCompB, and CCompC has no pool.
+  entt::entity const e = reg.create();
+  reg.emplace<CCompA>(e);
+  reg.emplace<TagA>(e);
+
+  // No components, one present or absent, and several with all, some or none present.
+  auto const expectHasAllAndHasAny = [e](auto& registry) {
+    EXPECT_TRUE(ecs::HasAll<>(registry, e));
+    EXPECT_FALSE(ecs::HasAny<>(registry, e));
+    EXPECT_TRUE(ecs::HasAll<CCompA>(registry, e));
+    EXPECT_TRUE(ecs::HasAny<CCompA>(registry, e));
+    EXPECT_FALSE(ecs::HasAll<CCompB>(registry, e));
+    EXPECT_FALSE(ecs::HasAny<CCompB>(registry, e));
+    EXPECT_TRUE((ecs::HasAll<CCompA, TagA>(registry, e)));
+    EXPECT_TRUE((ecs::HasAny<CCompA, TagA>(registry, e)));
+    EXPECT_FALSE((ecs::HasAll<CCompA, CCompB>(registry, e)));
+    EXPECT_TRUE((ecs::HasAny<CCompA, CCompB>(registry, e)));
+    EXPECT_FALSE((ecs::HasAll<CCompB, CCompC>(registry, e)));
+    EXPECT_FALSE((ecs::HasAny<CCompB, CCompC>(registry, e)));
+  };
+  expectHasAllAndHasAny(reg);
+  expectHasAllAndHasAny(std::as_const(reg));
+}
+
 TEST(EcsRegistry, EnumerateComponentTypesForEntity) {
   entt::registry reg;
 

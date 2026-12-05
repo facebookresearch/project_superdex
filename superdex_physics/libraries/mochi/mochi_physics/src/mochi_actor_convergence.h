@@ -17,6 +17,7 @@
 #pragma once
 
 #include "mochi_common_components.h"
+#include "mochi_ecs.h"
 #include "mochi_snle.h"
 
 #include <mochi_core/linear_algebra/matrix.h>
@@ -66,7 +67,7 @@ inline void InvalidateActorConvergenceWeights(entt::registry& reg, entt::entity 
 inline void InvalidateConfigDependentActorConvergenceWeights(
     entt::registry& reg,
     entt::entity actor) {
-  if (reg.any_of<TagArticulatedActor, TagRigidActor, TagRomActor, TagRodActor>(actor)) {
+  if (ecs::HasAny<TagArticulatedActor, TagRigidActor, TagRomActor, TagRodActor>(reg, actor)) {
     // - Articulated actors have configuration-dependent Jacobian and generalized masses, and their
     //   weights count joint inertia only in dynamic steps.
     // - Rigid actors have rotation-dependent world-frame MOI.

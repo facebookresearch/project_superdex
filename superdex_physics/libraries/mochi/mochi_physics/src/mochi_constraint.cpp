@@ -17,6 +17,7 @@
 #include "mochi_constraint.h"
 
 #include "mochi_articulated_body.h"
+#include "mochi_ecs.h"
 #include "mochi_ecs_utils.h"
 #include "mochi_group.h"
 #include "mochi_query.h"
@@ -2213,11 +2214,11 @@ void mochi::AssembleConstraint(
       "Input grad targets assemble the residual.");
 
   // Early exit if the request is an input gradient and the constraint has no differentiable input
-  if (IsInputGradTarget(kGradTarget) && !reg.all_of<TagConstraintWithDifferentiableInput>(e)) {
+  if (IsInputGradTarget(kGradTarget) && !ecs::Has<TagConstraintWithDifferentiableInput>(reg, e)) {
     return;
   }
 
-  auto const& info = reg.get<CConstraintInfo const>(e);
+  auto const& info = ecs::Get<CConstraintInfo const>(reg, e);
 
   // Per constrained actor, the link-space residual of its articulation if the actor is a link of an
   // articulation with reduced DoFs and the constraint has mixed links, or null otherwise. For a
@@ -2238,7 +2239,7 @@ void mochi::AssembleConstraint(
     for (int o = 0; o < isize(info.actors); ++o) {
       entt::entity const articulated = TryGetParentArticulatedActor(reg, info.actors[o]);
       if (articulated != entt::null) {
-        linkResiduals[o] = reg.try_get<CArticulatedConstraintLinkResidual>(articulated);
+        linkResiduals[o] = ecs::TryGet<CArticulatedConstraintLinkResidual>(reg, articulated);
       }
     }
   } else if (reg.all_of<CSoftAttachmentLink>(info.actors[0])) {

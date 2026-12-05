@@ -110,7 +110,7 @@ void InitializeOnce(entt::registry& reg) {
     entt::registry const& reg,
     entt::entity island,
     CIslandDescendants const& descendants) {
-  MOCHI_ASSERT(reg.all_of<TagIsland>(island), "Expected an island.");
+  MOCHI_ASSERT(ecs::Has<TagIsland>(reg, island), "Expected an island.");
 
   // Covers typical rigid and articulated islands while excluding pathological many-actor islands.
   constexpr int kMaxNumDofs = 128;
@@ -120,7 +120,7 @@ void InitializeOnce(entt::registry& reg) {
   constexpr int kMaxNumContactSamples = 6000;
 
   // Check the DoF threshold.
-  if (reg.get<CIslandDofInfo const>(island).dofsSize >= kMaxNumDofs) {
+  if (ecs::Get<CIslandDofInfo const>(reg, island).dofsSize >= kMaxNumDofs) {
     return false;
   }
 
@@ -130,7 +130,7 @@ void InitializeOnce(entt::registry& reg) {
     MOCHI_ASSERT_VERBOSE(
         !reg.all_of<TagArticulatedActor>(e) || reg.all_of<TagCompoundActor>(e),
         "Expected articulated actors to be compounds.");
-    if (!reg.any_of<TagRigidActor, TagStaticActor, TagCompoundActor>(e)) {
+    if (!ecs::HasAny<TagRigidActor, TagStaticActor, TagCompoundActor>(reg, e)) {
       return false;
     }
   }
@@ -138,13 +138,13 @@ void InitializeOnce(entt::registry& reg) {
   // Check the contact-sample threshold.
   int numSamples = 0;
   for (entt::entity e : descendants.actors) {
-    if (!reg.all_of<TagUseContact, CContactSamples<TimeStep::Current>>(e)) {
+    if (!ecs::HasAll<TagUseContact, CContactSamples<TimeStep::Current>>(reg, e)) {
       continue;
     }
-    auto const& samples = reg.get<CContactSamples<TimeStep::Current> const>(e);
+    auto const& samples = ecs::Get<CContactSamples<TimeStep::Current> const>(reg, e);
     // CContactSamples::activePositions is only populated during the step, so derive the active
     // sample count from CActiveBoundaryFaces, which is up-to-date even before the first step.
-    auto const* activeBoundaryFaces = reg.try_get<CActiveBoundaryFaces const>(e);
+    auto const* activeBoundaryFaces = ecs::TryGet<CActiveBoundaryFaces const>(reg, e);
     int const numActorSamples = activeBoundaryFaces
         ? isize(activeBoundaryFaces->ViewIndices()) * activeBoundaryFaces->NumQuadPerFace()
         : isize(samples.positions);
@@ -533,14 +533,16 @@ static void UpdateIslandDofInfo(
   int dofsSizeFound = 0;
   int poseSizeFound = 0;
   for (auto actor : members.actors) {
-    auto& actorDof = reg.get<CDofOffset>(actor);
+    auto& actorDof = ecs::Get<CDofOffset>(reg, actor);
     if (actorDof.poseOffset != poseSizeFound || actorDof.dofsOffset != dofsSizeFound) {
       actorDof.dofsOffset = dofsSizeFound;
       actorDof.poseOffset = poseSizeFound;
       reg.emplace_or_replace<TagGlobalDofsChanged>(actor); // Notify actor
     }
-    dofsSizeFound += reg.get<CActorDofInfo const>(actor).dofsSize;
-    poseSizeFound += reg.get<CActorDofInfo const>(actor).poseSize;
+
+    auto const& actorDofInfo = ecs::Get<CActorDofInfo const>(reg, actor);
+    dofsSizeFound += actorDofInfo.dofsSize;
+    poseSizeFound += actorDofInfo.poseSize;
   }
   // Store the total
   outDofInfo.dofsSize = dofsSizeFound;
@@ -654,7 +656,7 @@ static void UpdateChangedIslands(entt::registry& reg, bool queueWakeUp) {
        reg.view<TagIslandCompositionChanged, CIslandMembers, CIslandDescendants>().each()) {
     SortIslandMembers(members);
     UpdateIslandDescendants(reg, members, descendants);
-    reg.get<CIslandPreconditioner>(island).Reset();
+    ecs::Get<CIslandPreconditioner>(reg, island).Reset();
     if (queueWakeUp) {
       reg.emplace_or_replace<TagWakeUp>(island);
     }

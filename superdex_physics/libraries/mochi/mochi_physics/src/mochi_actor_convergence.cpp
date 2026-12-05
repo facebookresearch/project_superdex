@@ -19,6 +19,7 @@
 #include "mochi_articulated_body.h"
 #include "mochi_common_components.h"
 #include "mochi_discretization_components.h"
+#include "mochi_ecs.h"
 #include "mochi_group.h"
 #include "mochi_rod.h"
 #include "mochi_rom_jacobian.h"
@@ -465,7 +466,7 @@ static DynamicArray<SubtreeInertia> ComputeSubtreeInertias(
   DynamicArray<SubtreeInertia> subtrees(allocator);
   subtrees.resize_noinit(numLinks);
   for (int i = 0; i < numLinks; ++i) {
-    auto const& inertia = reg.get<CRigidBodyInertia>(groupMembers.actors[i]);
+    auto const& inertia = ecs::Get<CRigidBodyInertia const>(reg, groupMembers.actors[i]);
     subtrees[i] = {
         .mass = inertia.GetMass(),
         .comOffset = Vec4r{},
@@ -644,7 +645,7 @@ void UpdateActorConvergenceWeights(
       "Please update this function when adding new actor types");
   MOCHI_ASSERT(
       !outWeights.isValid || outWeights.values.empty() ||
-          (outWeights.values.Rows() == reg.get<CActorDofInfo>(actor).dofsSize),
+          (outWeights.values.Rows() == ecs::Get<CActorDofInfo const>(reg, actor).dofsSize),
       "Convergence weights have stale DoF count. Please call InvalidateActorConvergenceWeights.");
 
   if (!actorSnle.useInSolver || outWeights.isValid) {
@@ -654,15 +655,15 @@ void UpdateActorConvergenceWeights(
   // Use gravity as characteristic acceleration (clamped to ≥1 m/s²).
   real const aRef = Max(1_r, Norm<3>(reg.ctx<CSceneGravity>().accel));
 
-  if (reg.any_of<TagArticulatedActor>(actor)) {
+  if (ecs::Has<TagArticulatedActor>(reg, actor)) {
     GetArticulatedActorResidualWeights(reg, actor, aRef, outWeights.values);
-  } else if (reg.any_of<TagRigidActor>(actor)) {
+  } else if (ecs::Has<TagRigidActor>(reg, actor)) {
     GetRigidActorResidualWeights(reg, actor, aRef, outWeights.values);
-  } else if (reg.any_of<TagSoftActor>(actor)) {
+  } else if (ecs::Has<TagSoftActor>(reg, actor)) {
     outWeights.values = GetSoftActorResidualWeights(reg, actor, aRef);
-  } else if (reg.any_of<TagShellActor>(actor)) {
+  } else if (ecs::Has<TagShellActor>(reg, actor)) {
     outWeights.values = GetShellActorResidualWeights(reg, actor, aRef);
-  } else if (reg.any_of<TagRodActor>(actor)) {
+  } else if (ecs::Has<TagRodActor>(reg, actor)) {
     outWeights.values = GetRodActorResidualWeights(reg, actor, aRef);
   } else MOCHI_UNLIKELY {
     MOCHI_ASSERT(false, "Unexpected actor type.");

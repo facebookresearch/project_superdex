@@ -48,7 +48,7 @@ void Disable(entt::registry& reg);
 class ScopedIslandTimer : NoCopy {
  public:
   ScopedIslandTimer(entt::registry& reg, entt::entity island, double CIslandStats::* field)
-      : _stats(reg.try_get<CIslandStats>(island)),
+      : _stats(ecs::TryGet<CIslandStats>(reg, island)),
         _field(field),
         _start(_stats ? Timer::Now() : TimePoint{}) {}
 

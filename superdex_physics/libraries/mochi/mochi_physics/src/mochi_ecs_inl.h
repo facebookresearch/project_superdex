@@ -190,6 +190,17 @@ template <typename T, typename RegistryT>
   return TryGet(FindPool<T>(reg), e);
 }
 
+// Like entt::registry::all_of and any_of for several components, but on the pools of FindPool.
+template <typename... T, typename RegistryT>
+[[nodiscard]] MOCHI_FORCE_INLINE bool HasAll(RegistryT& reg, entt::entity e) {
+  return (Has<T>(reg, e) && ...);
+}
+
+template <typename... T, typename RegistryT>
+[[nodiscard]] MOCHI_FORCE_INLINE bool HasAny(RegistryT& reg, entt::entity e) {
+  return (Has<T>(reg, e) || ...);
+}
+
 /**************************************************************************
   Base Traits for System Parameters
 */
@@ -704,7 +715,7 @@ class PartialRegistryWrite {
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
         "You do not have the necessary permission to check for this component (read-access necessary!)");
-    return (Has<Component>(_registry, entity) && ...);
+    return HasAll<Component...>(_registry, entity);
   }
 
   template <typename... Component>
@@ -713,7 +724,7 @@ class PartialRegistryWrite {
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
         "You do not have the necessary permission to check for this component (read-access necessary!)");
-    return (Has<Component>(_registry, entity) || ...);
+    return HasAny<Component...>(_registry, entity);
   }
 
   template <typename... Component>
@@ -857,7 +868,7 @@ class PartialRegistryRead {
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
         "You do not have the necessary permission to check for this component (read-access necessary!)");
-    return (Has<Component>(_registry, entity) && ...);
+    return HasAll<Component...>(_registry, entity);
   }
 
   template <typename... Component>
@@ -866,7 +877,7 @@ class PartialRegistryRead {
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
         "You do not have the necessary permission to check for this component (read-access necessary!)");
-    return (Has<Component>(_registry, entity) || ...);
+    return HasAny<Component...>(_registry, entity);
   }
 
   template <typename... Component>
