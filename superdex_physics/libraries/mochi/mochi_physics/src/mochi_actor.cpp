@@ -2509,7 +2509,7 @@ class ActorInterfaceImpl : public ActorInterface {
     }
   }
 
-  void GetExternalForces(Span<real> outForces, Error& error) override {
+  void GetExternalForces(Span<real> outForces, Error& error) const override {
     int const numDofs = GetNumDofs();
     MOCHI_ERROR_IF(isize(outForces) != numDofs, error, "outForces size must equal number of DOFs.");
     MOCHI_ERROR_RETURN(error);
@@ -3242,28 +3242,26 @@ static void AddControllerTargetVelocityGradient(
 
 void diffsim::SetArticulatedTargetPoseBackward(
     Actor const* actor,
-    Span<real> outGradTargetPose,
+    Span<real> outGradPose,
     Error& error) {
   MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const, BackPropagationPhase::Propagated);
   MOCHI_ERROR_IF_NOT(ecs::Has<CControllerConstraints>(reg, e), error, "No pose controller.");
   MOCHI_ERROR_IF_NOT(
-      isize(outGradTargetPose) == actor->GetNumDofs(),
-      error,
-      "outGradTargetPose size must equal GetNumDofs()");
+      isize(outGradPose) == actor->GetNumDofs(), error, "outGradPose size must equal GetNumDofs()");
   MOCHI_ERROR_RETURN(error);
 
   // Only claim CurrentInput if this backward function's forward counterpart was the last to set it.
   auto const& owner = ecs::Get<CTargetOwners const>(reg, e);
   if (owner.newPoseOwner != TargetOwner::TargetPose) {
-    AsView(outGradTargetPose).SetZero();
+    AsView(outGradPose).SetZero();
     return;
   }
 
   // `current` already includes the old-target pullback when a velocity target was imposed.
-  AsView(outGradTargetPose) = AsConstView(ecs::Get<CDiffTargetPoseGrad const>(reg, e).current);
+  AsView(outGradPose) = AsConstView(ecs::Get<CDiffTargetPoseGrad const>(reg, e).current);
 
   // Convert from Lie gradient to rotation vector gradient.
-  ConvertArticulatedGradientLieToRotationVectorImpl(actor, /*useTarget*/ true, outGradTargetPose);
+  ConvertArticulatedGradientLieToRotationVectorImpl(actor, /*useTarget*/ true, outGradPose);
 }
 
 static void GetArticulatedJointVelocityGradient(
@@ -3362,20 +3360,20 @@ void diffsim::SetArticulatedPoseFromJointsBackward(
 
 void diffsim::SetArticulatedTargetVelocityBackward(
     Actor const* actor,
-    Span<real> outGradTargetVelocity,
+    Span<real> outGradVelocity,
     Error& error) {
   MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const, BackPropagationPhase::Propagated);
   MOCHI_ERROR_IF_NOT(ecs::Has<CControllerConstraints>(reg, e), error, "No pose controller.");
   MOCHI_ERROR_IF_NOT(
-      isize(outGradTargetVelocity) == actor->GetNumDofs(),
+      isize(outGradVelocity) == actor->GetNumDofs(),
       error,
-      "outGradTargetVelocity size must equal GetNumDofs()");
+      "outGradVelocity size must equal GetNumDofs()");
   MOCHI_ERROR_RETURN(error);
   real const dtCurrent = reg.ctx<CBackPropagationStep const>().dtCurrent;
 
   // Only claim PreviousInput if this backward function's forward counterpart was the last to set
   // it.
-  auto outGrad = AsView(outGradTargetVelocity);
+  auto outGrad = AsView(outGradVelocity);
   outGrad.SetZero();
   if (ecs::Get<CTargetOwners const>(reg, e).velOwner == TargetOwner::TargetVelocity) {
     AddControllerTargetVelocityGradient(reg, e, dtCurrent, outGrad);
@@ -3475,7 +3473,7 @@ void diffsim::SetVelocityBackward(
 
 void diffsim::SetCenterOfMassTransformBackward(
     Actor const* actor,
-    Span<real> outGradTransform,
+    Span<real> outGradWorldFromCom,
     Error& error) {
   MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const, BackPropagationPhase::Propagated);
   MOCHI_ERROR_RETURN_IF_STATIC();
@@ -3484,7 +3482,7 @@ void diffsim::SetCenterOfMassTransformBackward(
       error,
       "Only standalone rigid actors are supported.");
   MOCHI_ERROR_IF_NOT(
-      isize(outGradTransform) == RigidSize::kAll, error, "outGradTransform size must be 7.");
+      isize(outGradWorldFromCom) == RigidSize::kAll, error, "outGradWorldFromCom size must be 7.");
   MOCHI_ERROR_RETURN(error);
 
   // SetCenterOfMassTransform directly sets the rigid body's state (pose). The gradient
@@ -3492,7 +3490,7 @@ void diffsim::SetCenterOfMassTransformBackward(
   // is in quaternion representation.
   auto const gradLie = AsConstView(ecs::Get<CDiffStateGrad const>(reg, e).value);
   auto const transform = actor->GetCenterOfMassTransform(ErrorAssert{});
-  ConvertRigidGradientLieToQuaternion(transform, gradLie, outGradTransform, ErrorAssert{});
+  ConvertRigidGradientLieToQuaternion(transform, gradLie, outGradWorldFromCom, ErrorAssert{});
 }
 
 #undef MOCHI_ERROR_RETURN_IF_STATIC

@@ -1084,7 +1084,7 @@ class Actor [no_init, no_destruct, use_scene] {
   // @note Returned values use the same frame convention as @ref SetExternalForcesOnDofs.
   //
   // @see SetExternalForcesOnDofs, ClearExternalForces
-  fn GetExternalForces(Span<real> outForces) -> void [pure, virtual, mochi_error, no_reflection];
+  fn GetExternalForces(Span<real> outForces) -> void [pure, virtual, const, mochi_error, no_reflection];
 
   # Contact Info
   // @brief Get all the active contact points of the actor.

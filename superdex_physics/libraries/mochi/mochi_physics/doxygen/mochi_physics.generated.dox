@@ -4717,7 +4717,7 @@
 /// @see @ref mochi::Actor::SetExternalForcesOnDofs "SetExternalForcesOnDofs"
 ///
 
-/// @fn void mochi::Actor::GetExternalForces(Span<real> outForces, Error& error)
+/// @fn void mochi::Actor::GetExternalForces(Span<real> outForces, Error& error) const
 ///
 /// @brief Get the external forces currently set on this actor as a dense array over all DoFs.
 ///

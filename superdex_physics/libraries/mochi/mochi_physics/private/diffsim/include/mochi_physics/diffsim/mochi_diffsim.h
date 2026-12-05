@@ -87,15 +87,13 @@ MOCHI_API void GetContactForceFromActorWorldBackward(
 MOCHI_API void GetArticulatedPoseBackward(Actor* actor, Span<real const> gradOutput, Error& error);
 
 MOCHI_API void
-SetArticulatedTargetPoseBackward(Actor const* actor, Span<real> outGradTargetPose, Error& error);
+SetArticulatedTargetPoseBackward(Actor const* actor, Span<real> outGradPose, Error& error);
 
 MOCHI_API void
 SetArticulatedPoseFromJointsBackward(Actor const* actor, Span<real> outGradPose, Error& error);
 
-MOCHI_API void SetArticulatedTargetVelocityBackward(
-    Actor const* actor,
-    Span<real> outGradTargetVelocity,
-    Error& error);
+MOCHI_API void
+SetArticulatedTargetVelocityBackward(Actor const* actor, Span<real> outGradVelocity, Error& error);
 
 MOCHI_API void SetArticulatedJointVelocitiesBackward(
     Actor const* actor,
@@ -115,6 +113,6 @@ MOCHI_API void SetVelocityBackward(
     Error& error);
 
 MOCHI_API void
-SetCenterOfMassTransformBackward(Actor const* actor, Span<real> outGradTransform, Error& error);
+SetCenterOfMassTransformBackward(Actor const* actor, Span<real> outGradWorldFromCom, Error& error);
 
 } // namespace mochi::diffsim

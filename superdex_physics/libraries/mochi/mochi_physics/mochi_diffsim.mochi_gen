@@ -291,9 +291,9 @@ fn diffsim::GetArticulatedPoseBackward(Actor* actor, Span<real const> gradOutput
 // pose. Must be called after @ref BackPropagate and before the next @ref PrepareBackPropagate.
 //
 // @param[in] actor The articulated actor with a pose controller.
-// @param[out] outGradTargetPose Gradient wrt target pose (dg/dgamma_k + dg/dgamma_{k-1}). Must be
+// @param[out] outGradPose Gradient wrt target pose (dg/dgamma_k + dg/dgamma_{k-1}). Must be
 // of size @ref Actor::GetNumDofs. The caller is responsible for accumulation.
-fn diffsim::SetArticulatedTargetPoseBackward(Actor const* actor, Span<real> outGradTargetPose) -> void [mochi_error];
+fn diffsim::SetArticulatedTargetPoseBackward(Actor const* actor, Span<real> outGradPose) -> void [mochi_error];
 
 // @brief Backward pass for @ref Actor::SetArticulatedPoseFromJoints.
 //
@@ -315,9 +315,9 @@ fn diffsim::SetArticulatedPoseFromJointsBackward(Actor const* actor, Span<real> 
 // Must be called after @ref BackPropagate and before the next @ref PrepareBackPropagate.
 //
 // @param[in] actor The articulated actor with a pose controller.
-// @param[out] outGradTargetVelocity Gradient wrt target velocity. Must be of size
+// @param[out] outGradVelocity Gradient wrt target velocity. Must be of size
 // @ref Actor::GetNumDofs. The caller is responsible for accumulation.
-fn diffsim::SetArticulatedTargetVelocityBackward(Actor const* actor, Span<real> outGradTargetVelocity) -> void [mochi_error];
+fn diffsim::SetArticulatedTargetVelocityBackward(Actor const* actor, Span<real> outGradVelocity) -> void [mochi_error];
 
 // @brief Backward pass for @ref Actor::SetArticulatedJointVelocities.
 //
@@ -373,6 +373,6 @@ fn diffsim::SetVelocityBackward(Actor const* actor, Span<real> outGradLinearVel,
 // supported. Must be called after @ref BackPropagate and before the next @ref PrepareBackPropagate.
 //
 // @param[in] actor The rigid actor.
-// @param[out] outGradTransform Gradient wrt the CoM transform. Must be of size 7
+// @param[out] outGradWorldFromCom Gradient wrt the CoM transform. Must be of size 7
 // (translation(3) + quaternion_XYZW(4)). The caller is responsible for accumulation.
-fn diffsim::SetCenterOfMassTransformBackward(Actor const* actor, Span<real> outGradTransform) -> void [mochi_error];
+fn diffsim::SetCenterOfMassTransformBackward(Actor const* actor, Span<real> outGradWorldFromCom) -> void [mochi_error];

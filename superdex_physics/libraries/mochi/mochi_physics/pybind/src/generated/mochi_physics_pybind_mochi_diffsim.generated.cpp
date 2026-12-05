@@ -326,16 +326,16 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     , "Backward pass for :meth:`~superdex.physics.Actor.get_articulated_pose`.\n\nConverts the gradient w.r.t. the articulated pose output (joint DOFs in\nrotation-vector representation) to a Lie-parameterized state gradient and\naccumulates it into the actor. Only articulated actors are supported. Must be\ncalled after :func:`~superdex.physics.diffsim.prepare_back_propagate` and before\n:func:`~superdex.physics.diffsim.back_propagate`.\n\nArgs:\n    actor (Actor): The articulated actor.\n    grad_output (ArrayLikeReal): Gradient w.r.t. articulated pose output. Must\n        be of size :meth:`~superdex.physics.Actor.get_num_dofs`.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
-  m_diffsim.def("set_articulated_target_pose_backward", [](mochi::Actor const* actor, mochi::Span<mochi::real> out_grad_target_pose) {
+  m_diffsim.def("set_articulated_target_pose_backward", [](mochi::Actor const* actor, mochi::Span<mochi::real> out_grad_pose) {
     mochi::Error error;
-    mochi::diffsim::SetArticulatedTargetPoseBackward(actor, out_grad_target_pose, error);
+    mochi::diffsim::SetArticulatedTargetPoseBackward(actor, out_grad_pose, error);
     if (!error.IsOK()) {
       throw MochiErrorException(error);
     }
   }
     , nb::arg("actor").none()
-    , nb::arg("out_grad_target_pose")
-    , "Backward pass for :meth:`~superdex.physics.Actor.set_articulated_target_pose`.\n\nReads the accumulated gradients wrt current and previous pose-controller targets\n(dg/dgamma_k and dg/dgamma_{k-1}) and sums them into a single output gradient\nwrt the target pose. Must be called after\n:func:`~superdex.physics.diffsim.back_propagate` and before the next\n:func:`~superdex.physics.diffsim.prepare_back_propagate`.\n\nArgs:\n    actor (Actor): The articulated actor with a pose controller.\n    out_grad_target_pose (ArrayLikeReal): Gradient wrt target pose (dg/dgamma_k\n        + dg/dgamma_{k-1}). Must be of size\n        :meth:`~superdex.physics.Actor.get_num_dofs`. The caller is responsible\n        for accumulation.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    , nb::arg("out_grad_pose")
+    , "Backward pass for :meth:`~superdex.physics.Actor.set_articulated_target_pose`.\n\nReads the accumulated gradients wrt current and previous pose-controller targets\n(dg/dgamma_k and dg/dgamma_{k-1}) and sums them into a single output gradient\nwrt the target pose. Must be called after\n:func:`~superdex.physics.diffsim.back_propagate` and before the next\n:func:`~superdex.physics.diffsim.prepare_back_propagate`.\n\nArgs:\n    actor (Actor): The articulated actor with a pose controller.\n    out_grad_pose (ArrayLikeReal): Gradient wrt target pose (dg/dgamma_k +\n        dg/dgamma_{k-1}). Must be of size\n        :meth:`~superdex.physics.Actor.get_num_dofs`. The caller is responsible\n        for accumulation.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
   m_diffsim.def("set_articulated_pose_from_joints_backward", [](mochi::Actor const* actor, mochi::Span<mochi::real> out_grad_pose) {
@@ -350,16 +350,16 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     , "Backward pass for\n:meth:`~superdex.physics.Actor.set_articulated_pose_from_joints`.\n\n:meth:`~superdex.physics.Actor.set_articulated_pose_from_joints` sets the body\npose AND initializes the controller targets (both current and previous). This\ndual sums the gradient contributions from all three paths: state, current\ntarget, and previous target. Must be called after\n:func:`~superdex.physics.diffsim.back_propagate` and before the next\n:func:`~superdex.physics.diffsim.prepare_back_propagate`.\n\nArgs:\n    actor (Actor): The articulated actor.\n    out_grad_pose (ArrayLikeReal): Gradient wrt the joint pose. Must be of size\n        :meth:`~superdex.physics.Actor.get_num_dofs`. The caller is responsible\n        for accumulation.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
-  m_diffsim.def("set_articulated_target_velocity_backward", [](mochi::Actor const* actor, mochi::Span<mochi::real> out_grad_target_velocity) {
+  m_diffsim.def("set_articulated_target_velocity_backward", [](mochi::Actor const* actor, mochi::Span<mochi::real> out_grad_velocity) {
     mochi::Error error;
-    mochi::diffsim::SetArticulatedTargetVelocityBackward(actor, out_grad_target_velocity, error);
+    mochi::diffsim::SetArticulatedTargetVelocityBackward(actor, out_grad_velocity, error);
     if (!error.IsOK()) {
       throw MochiErrorException(error);
     }
   }
     , nb::arg("actor").none()
-    , nb::arg("out_grad_target_velocity")
-    , "Backward pass for\n:meth:`~superdex.physics.Actor.set_articulated_target_velocity`.\n\nThe target velocity is applied by computing the previous controller target as\ntarget_old = target_current - dt * velocity. Therefore, the gradient wrt\nvelocity is -dt * dg/dgamma_{k-1}, where dg/dgamma_{k-1} is the gradient wrt the\nprevious controller target. Must be called after\n:func:`~superdex.physics.diffsim.back_propagate` and before the next\n:func:`~superdex.physics.diffsim.prepare_back_propagate`.\n\nArgs:\n    actor (Actor): The articulated actor with a pose controller.\n    out_grad_target_velocity (ArrayLikeReal): Gradient wrt target velocity. Must\n        be of size :meth:`~superdex.physics.Actor.get_num_dofs`. The caller is\n        responsible for accumulation.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    , nb::arg("out_grad_velocity")
+    , "Backward pass for\n:meth:`~superdex.physics.Actor.set_articulated_target_velocity`.\n\nThe target velocity is applied by computing the previous controller target as\ntarget_old = target_current - dt * velocity. Therefore, the gradient wrt\nvelocity is -dt * dg/dgamma_{k-1}, where dg/dgamma_{k-1} is the gradient wrt the\nprevious controller target. Must be called after\n:func:`~superdex.physics.diffsim.back_propagate` and before the next\n:func:`~superdex.physics.diffsim.prepare_back_propagate`.\n\nArgs:\n    actor (Actor): The articulated actor with a pose controller.\n    out_grad_velocity (ArrayLikeReal): Gradient wrt target velocity. Must be of\n        size :meth:`~superdex.physics.Actor.get_num_dofs`. The caller is\n        responsible for accumulation.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
   m_diffsim.def("set_articulated_joint_velocities_backward", [](mochi::Actor const* actor, mochi::Span<mochi::real> out_grad_velocities) {
@@ -400,16 +400,16 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     , "Backward pass for :meth:`~superdex.physics.Actor.set_velocity`.\n\n:meth:`~superdex.physics.Actor.set_velocity` sets the rigid-body velocity v =\n(v_com, omega). The velocity determines the derived step dx = v * dt. Therefore:\ndL/dv = dt * dL/d(dx), where dL/d(dx) is the derived-state adjoint. Only\nstandalone rigid actors are supported (not articulated links, not soft actors).\nMust be called after :func:`~superdex.physics.diffsim.back_propagate` and before\nthe next :func:`~superdex.physics.diffsim.prepare_back_propagate`.\n\nArgs:\n    actor (Actor): The rigid actor.\n    out_grad_linear_vel (ArrayLikeReal): Gradient wrt linear velocity. Must be\n        of size 3. The caller is responsible for accumulation.\n    out_grad_angular_vel (ArrayLikeReal): Gradient wrt angular velocity. Must be\n        of size 3. The caller is responsible for accumulation.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
-  m_diffsim.def("set_center_of_mass_transform_backward", [](mochi::Actor const* actor, mochi::Span<mochi::real> out_grad_transform) {
+  m_diffsim.def("set_center_of_mass_transform_backward", [](mochi::Actor const* actor, mochi::Span<mochi::real> out_grad_world_from_com) {
     mochi::Error error;
-    mochi::diffsim::SetCenterOfMassTransformBackward(actor, out_grad_transform, error);
+    mochi::diffsim::SetCenterOfMassTransformBackward(actor, out_grad_world_from_com, error);
     if (!error.IsOK()) {
       throw MochiErrorException(error);
     }
   }
     , nb::arg("actor").none()
-    , nb::arg("out_grad_transform")
-    , "Backward pass for :meth:`~superdex.physics.Actor.set_center_of_mass_transform`.\n\n:meth:`~superdex.physics.Actor.set_center_of_mass_transform` directly sets the\nrigid-body state (pose), so this function reads the gradient dL/d(state). The\noutput is in quaternion representation (7 elements: translation(3) +\nquaternion(4)), matching the forward API. Only standalone rigid actors are\nsupported. Must be called after :func:`~superdex.physics.diffsim.back_propagate`\nand before the next :func:`~superdex.physics.diffsim.prepare_back_propagate`.\n\nArgs:\n    actor (Actor): The rigid actor.\n    out_grad_transform (ArrayLikeReal): Gradient wrt the CoM transform. Must be\n        of size 7 (translation(3) + quaternion_XYZW(4)). The caller is\n        responsible for accumulation.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    , nb::arg("out_grad_world_from_com")
+    , "Backward pass for :meth:`~superdex.physics.Actor.set_center_of_mass_transform`.\n\n:meth:`~superdex.physics.Actor.set_center_of_mass_transform` directly sets the\nrigid-body state (pose), so this function reads the gradient dL/d(state). The\noutput is in quaternion representation (7 elements: translation(3) +\nquaternion(4)), matching the forward API. Only standalone rigid actors are\nsupported. Must be called after :func:`~superdex.physics.diffsim.back_propagate`\nand before the next :func:`~superdex.physics.diffsim.prepare_back_propagate`.\n\nArgs:\n    actor (Actor): The rigid actor.\n    out_grad_world_from_com (ArrayLikeReal): Gradient wrt the CoM transform.\n        Must be of size 7 (translation(3) + quaternion_XYZW(4)). The caller is\n        responsible for accumulation.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
   m.attr("DEFAULT_BACK_PROPAGATION_EPS_FINITE_DIFF") = nb::cast(mochi::kDefaultBackPropagationEpsFiniteDiff);

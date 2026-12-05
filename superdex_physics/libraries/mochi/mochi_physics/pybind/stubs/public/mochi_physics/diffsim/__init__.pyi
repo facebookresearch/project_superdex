@@ -479,7 +479,7 @@ def get_articulated_pose_backward(
 
 def set_articulated_target_pose_backward(
     actor: mochi_physics.Actor,
-    out_grad_target_pose: mochi_physics.ArrayLikeReal,
+    out_grad_pose: mochi_physics.ArrayLikeReal,
 ) -> None:
     """Backward pass for :meth:`~superdex.physics.Actor.set_articulated_target_pose`.
 
@@ -491,8 +491,8 @@ def set_articulated_target_pose_backward(
 
     Args:
         actor (Actor): The articulated actor with a pose controller.
-        out_grad_target_pose (ArrayLikeReal): Gradient wrt target pose (dg/dgamma_k
-            + dg/dgamma_{k-1}). Must be of size
+        out_grad_pose (ArrayLikeReal): Gradient wrt target pose (dg/dgamma_k +
+            dg/dgamma_{k-1}). Must be of size
             :meth:`~superdex.physics.Actor.get_num_dofs`. The caller is responsible
             for accumulation.
 
@@ -526,7 +526,7 @@ def set_articulated_pose_from_joints_backward(
 
 def set_articulated_target_velocity_backward(
     actor: mochi_physics.Actor,
-    out_grad_target_velocity: mochi_physics.ArrayLikeReal,
+    out_grad_velocity: mochi_physics.ArrayLikeReal,
 ) -> None:
     """Backward pass for
     :meth:`~superdex.physics.Actor.set_articulated_target_velocity`.
@@ -540,8 +540,8 @@ def set_articulated_target_velocity_backward(
 
     Args:
         actor (Actor): The articulated actor with a pose controller.
-        out_grad_target_velocity (ArrayLikeReal): Gradient wrt target velocity. Must
-            be of size :meth:`~superdex.physics.Actor.get_num_dofs`. The caller is
+        out_grad_velocity (ArrayLikeReal): Gradient wrt target velocity. Must be of
+            size :meth:`~superdex.physics.Actor.get_num_dofs`. The caller is
             responsible for accumulation.
 
     Raises:
@@ -629,7 +629,7 @@ def set_velocity_backward(
 
 def set_center_of_mass_transform_backward(
     actor: mochi_physics.Actor,
-    out_grad_transform: mochi_physics.ArrayLikeReal,
+    out_grad_world_from_com: mochi_physics.ArrayLikeReal,
 ) -> None:
     """Backward pass for :meth:`~superdex.physics.Actor.set_center_of_mass_transform`.
 
@@ -642,8 +642,8 @@ def set_center_of_mass_transform_backward(
 
     Args:
         actor (Actor): The rigid actor.
-        out_grad_transform (ArrayLikeReal): Gradient wrt the CoM transform. Must be
-            of size 7 (translation(3) + quaternion_XYZW(4)). The caller is
+        out_grad_world_from_com (ArrayLikeReal): Gradient wrt the CoM transform.
+            Must be of size 7 (translation(3) + quaternion_XYZW(4)). The caller is
             responsible for accumulation.
 
     Raises:

@@ -230,7 +230,7 @@ class Actor {
 
   virtual void ClearExternalForces() = 0;
 
-  virtual void GetExternalForces(Span<real> outForces, Error& error) = 0;
+  virtual void GetExternalForces(Span<real> outForces, Error& error) const = 0;
 
   [[nodiscard]] virtual Span<ContactPoint const> GetContactPointsWorld(Error& error) const = 0;
 
