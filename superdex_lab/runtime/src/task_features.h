@@ -61,6 +61,9 @@ namespace superdex::lab {
 ///   LabConfig::jointGroups is a copy of one of those under another name.
 /// - `<group>.joints.from_initial`: the group's joint positions minus their initial values, the
 ///   robot's pose in the scene file.
+/// - `<group>.joints.sincos`: the sine and cosine of each of the group's joint positions, a sine
+///   then a cosine per joint: a revolute joint's angle without its jump at a full turn (mjlab's
+///   CartPole observes its pole so, cosine first).
 /// - `<group>.joint_velocities`: the group's joint velocities.
 /// - `<group>.joints.soft_limit_violation`: how far each joint lies outside its soft limits, the
 ///   middle of its range plus or minus `softLimitFactor` (FeatureOptions) of its half range; 0
@@ -175,7 +178,7 @@ namespace superdex::lab {
 ///
 /// A measured feature (see FeatureOptions::measured) reads a group's joint positions from its
 /// measurement (JointGroup::measurement), when it has one: the joint position features (`joints`,
-/// `joints.from_initial`, `joints.soft_limit_violation`, `joints.normalized`,
+/// `joints.from_initial`, `joints.sincos`, `joints.soft_limit_violation`, `joints.normalized`,
 /// `target_error.normalized`, `target_offset`). Every other feature reads the simulation.
 ///
 /// Names match the longest object, group or link name followed by '.', so object names may contain

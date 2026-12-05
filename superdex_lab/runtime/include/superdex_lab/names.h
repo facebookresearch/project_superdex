@@ -90,6 +90,7 @@ inline constexpr std::string_view kJoints = "joints";
 inline constexpr std::string_view kJointsFromInitial = "joints.from_initial";
 inline constexpr std::string_view kJointsSoftLimitViolation = "joints.soft_limit_violation";
 inline constexpr std::string_view kJointsNormalized = "joints.normalized";
+inline constexpr std::string_view kJointsSinCos = "joints.sincos";
 inline constexpr std::string_view kJointVelocities = "joint_velocities";
 inline constexpr std::string_view kEffort = "effort";
 inline constexpr std::string_view kEffortRatio = "effort_ratio";

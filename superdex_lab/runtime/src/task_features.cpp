@@ -450,7 +450,7 @@ FeatureReader GroupReader(
   bool const contiguous = !dofs.empty() && dofs.back() - dofs.front() + 1 == count &&
       std::is_sorted(dofs.begin(), dofs.end());
   std::vector<mochi::real> buffer(actor != nullptr ? actor->GetNumDofs() : 0);
-  bool const positions = rest == kJoints || rest == kJointsFromInitial ||
+  bool const positions = rest == kJoints || rest == kJointsFromInitial || rest == kJointsSinCos ||
       rest == kJointsSoftLimitViolation || rest == kJointsNormalized ||
       rest == kTargetErrorNormalized || rest == kTargetOffset || rest == kReferenceOffset;
   robotics::SensorBase const* const measurement =
@@ -472,6 +472,15 @@ FeatureReader GroupReader(
               reader.Read();
               for (std::size_t i = 0; i < initial.size(); ++i) {
                 out[i] = static_cast<float>(reader[static_cast<int>(i)] - initial[i]);
+              }
+            }};
+  }
+  if (rest == kJointsSinCos) {
+    return {2 * count, [count, reader](mochi::Span<float> out) mutable {
+              reader.Read();
+              for (int i = 0; i < count; ++i) {
+                out[2 * i] = static_cast<float>(std::sin(reader[i]));
+                out[2 * i + 1] = static_cast<float>(std::cos(reader[i]));
               }
             }};
   }
