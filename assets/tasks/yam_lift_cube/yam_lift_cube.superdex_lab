@@ -1,0 +1,182 @@
+{
+  "metadata": {
+    "name": "YAM lift cube",
+    "description": "mjlab 1.6.0's Mjlab-Lift-Cube-Yam: lift a 4 cm cube to a target resampled every 8-12 s, with mjlab's lift terms in C++ (see README.md)."
+  },
+  "scene": "yam_lift_cube.superdex_scene",
+  "task": "yam_lift_cube.superdex_task",
+  "slots": {"arm": {"bot": "yam", "gravityCompensated": false, "baseLink": "arm", "softLimitFactor": 0.9}},
+  "controlHz": 50,
+  "physicsHz": 200,
+  "episodeS": 20.0,
+  "randomInitialStep": true,
+  "settleSteps": 0,
+  "actions": [
+    {
+      "controller": "arm",
+      "scale": [
+        0.3599426554453139,
+        0.1597918534090456,
+        0.1904427157497401,
+        0.5250193985879242,
+        1.7347616639294616,
+        5.520026131457555,
+        0.08657395590844981
+      ]
+    }
+  ],
+  "observations": [
+    {
+      "name": "joint_pos",
+      "feature": "yam.joints.from_initial",
+      "noise": "Uniform",
+      "noiseLow": -0.01,
+      "noiseHigh": 0.01
+    },
+    {
+      "name": "joint_vel",
+      "feature": "yam.joint_velocities",
+      "noise": "Uniform",
+      "noiseLow": -1.5,
+      "noiseHigh": 1.5
+    },
+    {
+      "name": "ee_to_cube",
+      "feature": "cube.translation_from_grasp_site",
+      "noise": "Uniform",
+      "noiseLow": -0.01,
+      "noiseHigh": 0.01
+    },
+    {
+      "name": "cube_to_goal",
+      "feature": "lift_height.target.translation_from_cube",
+      "noise": "Uniform",
+      "noiseLow": -0.01,
+      "noiseHigh": 0.01
+    },
+    {"name": "actions", "feature": "action"}
+  ],
+  "critic": [
+    {"name": "joint_pos", "feature": "yam.joints.from_initial"},
+    {"name": "joint_vel", "feature": "yam.joint_velocities"},
+    {"name": "ee_to_cube", "feature": "cube.translation_from_grasp_site"},
+    {"name": "cube_to_goal", "feature": "lift_height.target.translation_from_cube"},
+    {"name": "actions", "feature": "action"}
+  ],
+  "commands": [
+    {
+      "name": "lift_height",
+      "kind": "position_command",
+      "params": {
+        "object": "cube",
+        "targetBox": [[0.3, 0.5], [-0.2, 0.2], [0.19, 0.39]],
+        "periodS": [8.0, 12.0],
+        "replacePoseClass": "cube_spawn",
+        "successM": 0.05
+      }
+    }
+  ],
+  "terminations": [
+    {
+      "name": "ee_ground_collision",
+      "feature": "links:{link_6,link_left_finger,link_right_finger}.contact_force.StaticPlane",
+      "compare": "Above",
+      "threshold": 10.0,
+      "substeps": true
+    }
+  ],
+  "rewards": [
+    {
+      "name": "lift",
+      "kind": "staged_position_reward",
+      "weight": 1.0,
+      "params": {
+        "command": "lift_height",
+        "object": "cube",
+        "site": "grasp_site",
+        "reachingStd": 0.2,
+        "bringingStd": 0.3
+      }
+    },
+    {
+      "name": "lift_precise",
+      "kind": "bring_object_reward",
+      "weight": 1.0,
+      "params": {"command": "lift_height", "object": "cube", "std": 0.05}
+    },
+    {"name": "action_rate_l2", "kind": "action_rate_l2", "weight": -0.01},
+    {
+      "name": "joint_pos_limits",
+      "kind": "joint_pos_limits",
+      "weight": -10.0,
+      "params": {"joints": "yam"}
+    },
+    {
+      "name": "joint_vel_hinge",
+      "kind": "joint_velocity_hinge_penalty",
+      "weightGlobal": "joint_vel_hinge_weight",
+      "params": {"joints": "yam", "maxVel": 0.5}
+    }
+  ],
+  "metrics": [
+    {
+      "name": "lift_height/object_height",
+      "kind": "object_height",
+      "reduce": "Last",
+      "params": {"object": "cube"}
+    },
+    {
+      "name": "lift_height/position_error",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {"feature": "lift_height.error"}
+    },
+    {
+      "name": "lift_height/at_goal",
+      "kind": "at_goal",
+      "reduce": "Last",
+      "params": {"command": "lift_height", "threshold": 0.05}
+    },
+    {
+      "name": "lift_height/episode_success",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {"feature": "lift_height.success"}
+    }
+  ],
+  "curricula": [
+    {
+      "name": "joint_vel_hinge_weight",
+      "kind": "reward_curriculum",
+      "global": "joint_vel_hinge_weight",
+      "params": {
+        "stages": [
+          {"step": 0, "weight": -0.01},
+          {"step": 12000, "weight": -0.1},
+          {"step": 24000, "weight": -1.0}
+        ]
+      }
+    }
+  ],
+  "globals": [{"name": "joint_vel_hinge_weight", "default": -0.01, "eval": -0.01}],
+  "poseClasses": {
+    "cube_spawn": {
+      "posX": [-0.1, 0.1],
+      "posY": [-0.2, 0.2],
+      "posZ": [-0.015, 0.015],
+      "yaw": [-3.14, 3.14]
+    }
+  },
+  "dr": [
+    {
+      "key": "dr/robot/fingertip_friction",
+      "distribution": ["uniform_vec", 0.3, 1.5, 2],
+      "temporal": "startup",
+      "target": "bot/yam/links/link_{left,right}_finger"
+    }
+  ],
+  "variants": {
+    "eval": {"randomInitialStep": false},
+    "play": {"randomInitialStep": false, "dropNoise": true, "dropStartupDr": true}
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "colliderType": "Plane",
+        "isStatic": true,
+        "layer": "Environment",
+        "name": "StaticPlane",
+        "shape": "./ground_plane.mochi.json"
+      }
+    ]
+  },
+  "scene": {
+    "description": "The YAM lift-cube scene's physics: Z-up, Mochi's default gravity magnitude, and a ground plane at z = 0",
+    "gravity": [0, 0, -9.8]
+  }
+}

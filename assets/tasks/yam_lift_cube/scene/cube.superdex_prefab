@@ -1,0 +1,16 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "name": "",
+        "shape": "./cube_mesh.mochi.json",
+        "scale": [0.04, 0.04, 0.04],
+        "shapeTranslation": [-0.02, -0.02, -0.02],
+        "isStatic": false,
+        "density": 780,
+        "layer": "Object",
+        "contact": {"coulombFrictionCoefficient": 2.0}
+      }
+    ]
+  }
+}

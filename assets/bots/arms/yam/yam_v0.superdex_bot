@@ -1,0 +1,700 @@
+{
+  "contactOverrides": [
+    {
+      "enable": false,
+      "linkA": "arm",
+      "linkB": "link_2"
+    },
+    {
+      "enable": false,
+      "linkA": "link_3",
+      "linkB": "link_6"
+    },
+    {
+      "enable": false,
+      "linkA": "link_3",
+      "linkB": "camera_d405"
+    },
+    {
+      "enable": false,
+      "linkA": "link_3",
+      "linkB": "link_left_finger"
+    },
+    {
+      "enable": false,
+      "linkA": "link_3",
+      "linkB": "link_right_finger"
+    },
+    {
+      "enable": false,
+      "linkA": "link_4",
+      "linkB": "link_6"
+    },
+    {
+      "enable": false,
+      "linkA": "link_4",
+      "linkB": "camera_d405"
+    },
+    {
+      "enable": false,
+      "linkA": "link_4",
+      "linkB": "link_left_finger"
+    },
+    {
+      "enable": false,
+      "linkA": "link_4",
+      "linkB": "link_right_finger"
+    },
+    {
+      "enable": false,
+      "linkA": "link_5",
+      "linkB": "camera_d405"
+    },
+    {
+      "enable": false,
+      "linkA": "link_5",
+      "linkB": "link_left_finger"
+    },
+    {
+      "enable": false,
+      "linkA": "link_5",
+      "linkB": "link_right_finger"
+    },
+    {
+      "enable": false,
+      "linkA": "link_left_finger",
+      "linkB": "link_right_finger"
+    }
+  ],
+  "defaultPose": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "joints": [
+    {
+      "name": "world_joint",
+      "type": "Hard"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "effortLimit": 28,
+      "maxLimit": [
+        0,
+        0,
+        3.0543301105499268
+      ],
+      "minLimit": [
+        0,
+        0,
+        -2.6179900169372559
+      ],
+      "name": "joint1",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0,
+          0,
+          0.70710670948028564,
+          0.70710670948028564
+        ],
+        "translation": [
+          0,
+          0,
+          0.063100002706050873
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "effortLimit": 28,
+      "maxLimit": [
+        0,
+        0,
+        3.6651899814605713
+      ],
+      "minLimit": [
+        0,
+        0,
+        0
+      ],
+      "name": "joint2",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.49999994039535522,
+          0.49999994039535522,
+          0.49999994039535522,
+          0.49999994039535522
+        ],
+        "translation": [
+          2.4999999368446879e-05,
+          -0.019999999552965164,
+          0.040899999439716339
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "effortLimit": 28,
+      "maxLimit": [
+        0,
+        0,
+        3.6651899814605713
+      ],
+      "minLimit": [
+        0,
+        0,
+        0
+      ],
+      "name": "joint3",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.99999982118606567,
+          0,
+          0,
+          -8.74227694680485e-08
+        ],
+        "translation": [
+          0.26399999856948853,
+          0,
+          0
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "effortLimit": 10,
+      "maxLimit": [
+        0,
+        0,
+        1.5707999467849731
+      ],
+      "minLimit": [
+        0,
+        0,
+        -1.5707999467849731
+      ],
+      "name": "joint4",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0,
+          0,
+          0,
+          0.99999988079071045
+        ],
+        "translation": [
+          -0.24500000476837158,
+          -0.059999998658895493,
+          0
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "effortLimit": 10,
+      "maxLimit": [
+        0,
+        0,
+        1.5707999467849731
+      ],
+      "minLimit": [
+        0,
+        0,
+        -1.5707999467849731
+      ],
+      "name": "joint5",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.49999997019767761,
+          0.49999997019767761,
+          0.49999997019767761,
+          0.49999997019767761
+        ],
+        "translation": [
+          -0.074000000953674316,
+          -0.039500001817941666,
+          2.4999999368446879e-05
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "effortLimit": 10,
+      "maxLimit": [
+        0,
+        0,
+        2.0943999290466309
+      ],
+      "minLimit": [
+        0,
+        0,
+        -2.0943999290466309
+      ],
+      "name": "joint6",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.70710670948028564,
+          0,
+          0,
+          0.70710670948028564
+        ],
+        "translation": [
+          0,
+          0.035300001502037048,
+          0.039500001817941666
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "name": "link_6_to_camera_d405",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.30070576071739197,
+          0,
+          0,
+          0.95371675491333008
+        ],
+        "translation": [
+          -0.010700000450015068,
+          0.079728998243808746,
+          0.06602100282907486
+        ]
+      },
+      "type": "Hard"
+    },
+    {
+      "name": "camera_d405_to_camera_frame",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0,
+          0,
+          0.99999988079071045,
+          -8.74227694680485e-08
+        ],
+        "translation": [
+          0.008999999612569809,
+          0,
+          0
+        ]
+      },
+      "type": "Hard"
+    },
+    {
+      "name": "camera_frame_to_camera_d405_optical_frame",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.99999982118606567,
+          0,
+          0,
+          -8.74227694680485e-08
+        ]
+      },
+      "type": "Hard"
+    },
+    {
+      "name": "link_6_to_grasp_site",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0,
+          0,
+          -0.70710670948028564,
+          0.70710670948028564
+        ],
+        "translation": [
+          0,
+          -0.029999999329447746,
+          0.12470000237226486
+        ]
+      },
+      "type": "Hard"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "effortLimit": 38.028167724609375,
+      "limitStiffness": 1000,
+      "maxLimit": [
+        0,
+        0,
+        0.037523999810218811
+      ],
+      "minLimit": [
+        0,
+        0,
+        -0.0020500000100582838
+      ],
+      "name": "left_finger",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0,
+          0.70710670948028564,
+          0,
+          0.70710670948028564
+        ],
+        "translation": [
+          -0.037000000476837158,
+          0.039200000464916229,
+          0.060499999672174454
+        ]
+      },
+      "type": "Prismatic"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "effortLimit": 38.028167724609375,
+      "limitStiffness": 1000,
+      "maxLimit": [
+        0,
+        0,
+        0.0020500000100582838
+      ],
+      "minLimit": [
+        0,
+        0,
+        -0.037523999810218811
+      ],
+      "name": "right_finger",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0,
+          0.70710670948028564,
+          0,
+          0.70710670948028564
+        ],
+        "translation": [
+          0.037000000476837158,
+          -0.039200000464916229,
+          0.060499999672174454
+        ]
+      },
+      "type": "Prismatic"
+    },
+    {
+      "name": "link_6_to_tcp_site",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0,
+          0,
+          -0.70710670948028564,
+          0.70710670948028564
+        ]
+      },
+      "type": "Hard"
+    }
+  ],
+  "links": [
+    {
+      "centerOfMass": [
+        0,
+        0,
+        0.026000000536441803
+      ],
+      "mass": 0.21895644068717957,
+      "momentOfInertia": [
+        0.00013879124890081584,
+        0,
+        0,
+        0.00013879124890081584,
+        0,
+        0.00010282878793077543
+      ],
+      "name": "arm",
+      "renderModel": "render/arm.glb",
+      "shape": "collision/arm_collision.mochi.h5"
+    },
+    {
+      "centerOfMass": [
+        -0.0019286100286990404,
+        -0.0079573504626750946,
+        0.020817600190639496
+      ],
+      "mass": 0.12415000051259995,
+      "momentOfInertia": [
+        5.9803776821354404e-05,
+        -4.5901138037152123e-06,
+        7.4111221692874096e-06,
+        0.00016921490896493196,
+        1.683384834905155e-05,
+        0.00015618221368640661
+      ],
+      "name": "link_1",
+      "parentLink": 0,
+      "renderModel": "render/link_1.glb",
+      "shape": "collision/link_1.mochi.h5"
+    },
+    {
+      "centerOfMass": [
+        0.13200800120830536,
+        2.1059900063846726e-06,
+        0.0002930730115622282
+      ],
+      "mass": 1.2443399429321289,
+      "momentOfInertia": [
+        0.00068330398062244058,
+        0,
+        0,
+        0.012190200388431549,
+        0,
+        0.012131799943745136
+      ],
+      "name": "link_2",
+      "parentLink": 1,
+      "renderModel": "render/link_2.glb",
+      "shape": "collision/link_2_collision.mochi.h5"
+    },
+    {
+      "centerOfMass": [
+        -0.1218160018324852,
+        -0.054845999926328659,
+        -0.00011110799823654816
+      ],
+      "mass": 0.8536980152130127,
+      "momentOfInertia": [
+        0.00078824401134625077,
+        0,
+        0,
+        0.006997319869697094,
+        0,
+        0.0069611198268830776
+      ],
+      "name": "link_3",
+      "parentLink": 2,
+      "renderModel": "render/link_3.glb",
+      "shape": "collision/link_3_collision.mochi.h5"
+    },
+    {
+      "centerOfMass": [
+        -0.076977796852588654,
+        -0.052710399031639099,
+        0.00015487799828406423
+      ],
+      "mass": 0.46351099014282227,
+      "momentOfInertia": [
+        0.00059004244394600391,
+        -0.00024908626801334321,
+        0,
+        0.00048360557411797345,
+        0,
+        0.00074473302811384201
+      ],
+      "name": "link_4",
+      "parentLink": 3,
+      "renderModel": "render/link_4.glb",
+      "shape": "collision/link_4_collision.mochi.h5"
+    },
+    {
+      "centerOfMass": [
+        3.6486100725596771e-05,
+        0.00025665000430308282,
+        0.035352598875761032
+      ],
+      "mass": 0.35096201300621033,
+      "momentOfInertia": [
+        0.00019780200091190636,
+        0,
+        0,
+        0.00017749999824445695,
+        0,
+        0.00014740199549123645
+      ],
+      "name": "link_5",
+      "parentLink": 4,
+      "renderModel": "render/link_5.glb",
+      "shape": "collision/link_5_collision.mochi.h5"
+    },
+    {
+      "centerOfMass": [
+        -0.00021776699577458203,
+        7.3705901741050184e-05,
+        0.027054499834775925
+      ],
+      "mass": 0.36747598648071289,
+      "momentOfInertia": [
+        0.0002659579913597554,
+        0,
+        0,
+        0.00022740899294149131,
+        0,
+        0.00024268600100185722
+      ],
+      "name": "link_6",
+      "parentLink": 5,
+      "renderModel": "render/link_6.glb",
+      "shape": "collision/link_6_collision.mochi.h5"
+    },
+    {
+      "centerOfMass": [
+        0,
+        0,
+        -0.0099999997764825821
+      ],
+      "mass": 0.025919999927282333,
+      "momentOfInertia": [
+        3.6633600757340901e-06,
+        0,
+        0,
+        3.6633600757340901e-06,
+        0,
+        5.5987197811191436e-06
+      ],
+      "name": "camera_d405",
+      "parentLink": 6,
+      "renderModel": "render/camera_d405.glb",
+      "shape": "collision/camera_d405_collision.mochi.h5"
+    },
+    {
+      "centerOfMass": [
+        0.008999999612569809,
+        0,
+        0
+      ],
+      "mass": 0,
+      "momentOfInertia": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "name": "camera_frame",
+      "parentLink": 7
+    },
+    {
+      "centerOfMass": [
+        0,
+        0,
+        0
+      ],
+      "mass": 0,
+      "momentOfInertia": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "name": "camera_d405_optical_frame",
+      "parentLink": 8
+    },
+    {
+      "centerOfMass": [
+        0,
+        0,
+        0
+      ],
+      "mass": 0,
+      "momentOfInertia": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "name": "grasp_site",
+      "parentLink": 6
+    },
+    {
+      "centerOfMass": [
+        -0.019299499690532684,
+        -0.036590199917554855,
+        0.039774000644683838
+      ],
+      "mass": 0.11800000071525574,
+      "momentOfInertia": [
+        0.00013204179413150996,
+        -4.6570534323109314e-05,
+        9.3793078121962026e-06,
+        7.479335181415081e-05,
+        1.3080582903057802e-05,
+        0.00015352334594354033
+      ],
+      "name": "link_left_finger",
+      "parentLink": 6,
+      "renderModel": "render/link_left_finger.glb",
+      "shape": "collision/link_left_finger.mochi.h5"
+    },
+    {
+      "centerOfMass": [
+        -0.019299499690532684,
+        0.036590199917554855,
+        -0.039774000644683838
+      ],
+      "mass": 0.11800000071525574,
+      "momentOfInertia": [
+        0.00013204179413150996,
+        -4.6570534323109314e-05,
+        -9.3793078121962026e-06,
+        7.479335181415081e-05,
+        -1.3080582903057802e-05,
+        0.00015352334594354033
+      ],
+      "name": "link_right_finger",
+      "parentLink": 6,
+      "renderModel": "render/link_right_finger.glb",
+      "shape": "collision/link_right_finger.mochi.h5"
+    },
+    {
+      "centerOfMass": [
+        0,
+        0,
+        0
+      ],
+      "mass": 0,
+      "momentOfInertia": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "name": "tcp_site",
+      "parentLink": 6
+    }
+  ],
+  "name": "yam_v0"
+}

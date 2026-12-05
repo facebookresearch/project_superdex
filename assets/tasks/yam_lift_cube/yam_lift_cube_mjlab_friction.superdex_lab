@@ -1,0 +1,23 @@
+{
+  "metadata": {
+    "name": "YAM lift cube, mjlab friction",
+    "description": "yam_lift_cube with mjlab's fingertip friction: the contact friction between each finger and the cube is U(0.3, 1.5), drawn once per env, as Mjlab-Lift-Cube-Yam gets from its fingertip geoms' priority (MuJoCo takes a priority geom's own friction). Mochi takes the geometric mean of the two surfaces' frictions and the cube's is 2.0, so each finger link's own friction is drawn as U(0.3, 1.5)^2 / 2, i.e. U(0.3 / sqrt 2, 1.5 / sqrt 2) squared, in [0.045, 1.125]: sqrt(2.0 mu) is U(0.3, 1.5). yam_lift_cube's draw, U(0.3, 1.5) on the finger itself, makes the contact's friction sqrt(2 U(0.3, 1.5)), in [0.77, 1.73]. A finger on the ground (friction 0.5) gets half the draw, U(0.15, 0.75), where mjlab's fingertip gets the draw itself; only the ground-contact termination sees that. Everything else is yam_lift_cube's."
+  },
+  "base": "yam_lift_cube.superdex_lab",
+  "dr": [
+    {
+      "key": "dr/robot/fingertip_friction",
+      "target": "bot/yam/links/link_{left,right}_finger",
+      "temporal": "startup",
+      "distribution": [
+        "uniform_vec",
+        0.21213203435596423,
+        1.0606601717798212,
+        2,
+        {
+          "power": 2
+        }
+      ]
+    }
+  ]
+}

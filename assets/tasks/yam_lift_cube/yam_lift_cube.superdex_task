@@ -1,0 +1,16 @@
+{
+  "metadata": {
+    "name": "YAM lift cube",
+    "description": "A 4 cm cube on the ground in front of a YAM arm, after mjlab's Mjlab-Lift-Cube-Yam; the lift target, its resampling and the ground-contact termination live in the lab file"
+  },
+  "physicsHz": 200,
+  "timeLimitS": 20.0,
+  "resetState": [
+    {
+      "name": "cube",
+      "prefabName": "cube",
+      "parentFromSpawn": {"translation": [0.3, 0.0, 0.035]},
+      "randomization": [{"PoseRandomization": {"domainRandomizationClass": "cube_spawn"}}]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "metadata": {
+    "name": "YAM lift cube",
+    "description": "A YAM arm on the ground at the origin, Z-up, at home, with mjlab 1.6.0's actuators: native-damping position PDs on joint1..joint6 and left_finger, the right finger mirroring the left"
+  },
+  "scene": {
+    "baseScene": "./scene/yam_lift_cube.mochi_scene",
+    "spawnablePrefabs": [
+      {
+        "name": "cube",
+        "path": "./scene/cube.superdex_prefab"
+      }
+    ]
+  },
+  "bots": [
+    {
+      "name": "yam",
+      "path": "./bots/yam_v0_lift_cube.superdex_bot",
+      "parentFromBot": {
+        "translation": [0, 0, 0.01]
+      },
+      "initialPose": [0.0, 1.047, 1.05, -0.9, 0.0, 0.0, 0.01875, -0.01875],
+      "controllers": [
+        {
+          "type": "LAB_JOINT_PD",
+          "name": "arm",
+          "params": "./controllers/yam_arm_jsc.superdex_controller",
+          "initArgs": {
+            "joints": ["joint1", "joint2", "joint3", "joint4", "joint5", "joint6", "left_finger"]
+          }
+        },
+        {
+          "type": "LAB_JOINT_PD",
+          "name": "right_finger",
+          "params": "./controllers/yam_arm_jsc.superdex_controller",
+          "initArgs": {
+            "joints": ["right_finger"]
+          }
+        }
+      ]
+    }
+  ],
+  "slots": [{"name": "arm", "controlledBots": ["yam"]}]
+}

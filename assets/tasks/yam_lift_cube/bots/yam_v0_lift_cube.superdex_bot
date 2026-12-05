@@ -1,0 +1,656 @@
+{
+  "contactOverrides": [],
+  "defaultPose": [
+    0.0,
+    1.047,
+    1.05,
+    -0.9,
+    0.0,
+    0.0,
+    0.01875,
+    -0.01875
+  ],
+  "joints": [
+    {
+      "name": "world_joint",
+      "type": "Hard"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "effortLimit": 28,
+      "inertia": 0.032,
+      "maxLimit": [
+        0,
+        0,
+        3.0543301105499268
+      ],
+      "minLimit": [
+        0,
+        0,
+        -2.617990016937256
+      ],
+      "name": "joint1",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0,
+          0,
+          0.7071067094802856,
+          0.7071067094802856
+        ],
+        "translation": [
+          0,
+          0,
+          0.06310000270605087
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "effortLimit": 28,
+      "inertia": 0.032,
+      "maxLimit": [
+        0,
+        0,
+        3.6651899814605713
+      ],
+      "minLimit": [
+        0,
+        0,
+        0
+      ],
+      "name": "joint2",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.4999999403953552,
+          0.4999999403953552,
+          0.4999999403953552,
+          0.4999999403953552
+        ],
+        "translation": [
+          2.499999936844688e-05,
+          -0.019999999552965164,
+          0.04089999943971634
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "effortLimit": 28,
+      "inertia": 0.032,
+      "maxLimit": [
+        0,
+        0,
+        3.6651899814605713
+      ],
+      "minLimit": [
+        0,
+        0,
+        0
+      ],
+      "name": "joint3",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.9999998211860657,
+          0,
+          0,
+          -8.74227694680485e-08
+        ],
+        "translation": [
+          0.2639999985694885,
+          0,
+          0
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "effortLimit": 10,
+      "inertia": 0.0018,
+      "maxLimit": [
+        0,
+        0,
+        1.5707999467849731
+      ],
+      "minLimit": [
+        0,
+        0,
+        -1.5707999467849731
+      ],
+      "name": "joint4",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0,
+          0,
+          0,
+          0.9999998807907104
+        ],
+        "translation": [
+          -0.24500000476837158,
+          -0.05999999865889549,
+          0
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "effortLimit": 10,
+      "inertia": 0.0018,
+      "maxLimit": [
+        0,
+        0,
+        1.5707999467849731
+      ],
+      "minLimit": [
+        0,
+        0,
+        -1.5707999467849731
+      ],
+      "name": "joint5",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.4999999701976776,
+          0.4999999701976776,
+          0.4999999701976776,
+          0.4999999701976776
+        ],
+        "translation": [
+          -0.07400000095367432,
+          -0.039500001817941666,
+          2.499999936844688e-05
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "effortLimit": 10,
+      "inertia": 0.0018,
+      "maxLimit": [
+        0,
+        0,
+        2.094399929046631
+      ],
+      "minLimit": [
+        0,
+        0,
+        -2.094399929046631
+      ],
+      "name": "joint6",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.7071067094802856,
+          0,
+          0,
+          0.7071067094802856
+        ],
+        "translation": [
+          0,
+          0.03530000150203705,
+          0.039500001817941666
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "name": "link_6_to_camera_d405",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.30070576071739197,
+          0,
+          0,
+          0.9537167549133301
+        ],
+        "translation": [
+          -0.010700000450015068,
+          0.07972899824380875,
+          0.06602100282907486
+        ]
+      },
+      "type": "Hard"
+    },
+    {
+      "name": "camera_d405_to_camera_frame",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0,
+          0,
+          0.9999998807907104,
+          -8.74227694680485e-08
+        ],
+        "translation": [
+          0.008999999612569809,
+          0,
+          0
+        ]
+      },
+      "type": "Hard"
+    },
+    {
+      "name": "camera_frame_to_camera_d405_optical_frame",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.9999998211860657,
+          0,
+          0,
+          -8.74227694680485e-08
+        ]
+      },
+      "type": "Hard"
+    },
+    {
+      "name": "link_6_to_grasp_site",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0,
+          0,
+          -0.7071067094802856,
+          0.7071067094802856
+        ],
+        "translation": [
+          0,
+          -0.029999999329447746,
+          0.12470000237226486
+        ]
+      },
+      "type": "Hard"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "effortLimit": 38.028167724609375,
+      "inertia": 2.603054949414799,
+      "limitStiffness": 1000,
+      "maxLimit": [
+        0,
+        0,
+        0.03752399981021881
+      ],
+      "minLimit": [
+        0,
+        0,
+        -0.002050000010058284
+      ],
+      "name": "left_finger",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0,
+          0.7071067094802856,
+          0,
+          0.7071067094802856
+        ],
+        "translation": [
+          -0.03700000047683716,
+          0.03920000046491623,
+          0.060499999672174454
+        ]
+      },
+      "type": "Prismatic"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "effortLimit": 38.028167724609375,
+      "inertia": 0.0,
+      "limitStiffness": 1000,
+      "maxLimit": [
+        0,
+        0,
+        0.002050000010058284
+      ],
+      "minLimit": [
+        0,
+        0,
+        -0.03752399981021881
+      ],
+      "name": "right_finger",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0,
+          0.7071067094802856,
+          0,
+          0.7071067094802856
+        ],
+        "translation": [
+          0.03700000047683716,
+          -0.03920000046491623,
+          0.060499999672174454
+        ]
+      },
+      "type": "Prismatic"
+    },
+    {
+      "name": "link_6_to_tcp_site",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0,
+          0,
+          -0.7071067094802856,
+          0.7071067094802856
+        ]
+      },
+      "type": "Hard"
+    }
+  ],
+  "linearTransmissions": [
+    {
+      "allowCompressiveForce": true,
+      "damping": 70.0,
+      "jointAxisDisps": [
+        0.0,
+        0.0
+      ],
+      "jointCoefficients": [
+        1.0,
+        1.0
+      ],
+      "jointIndices": [
+        11,
+        12
+      ],
+      "name": "finger_equality",
+      "stiffness": 10000.0,
+      "targetDisplacement": 0.0
+    }
+  ],
+  "links": [
+    {
+      "centerOfMass": [
+        0,
+        0,
+        0.026000000536441803
+      ],
+      "mass": 0.21895644068717957,
+      "momentOfInertia": [
+        0.00013879124890081584,
+        0,
+        0,
+        0.00013879124890081584,
+        0,
+        0.00010282878793077543
+      ],
+      "name": "arm",
+      "renderModel": "@bots/arms/yam/render/arm.glb"
+    },
+    {
+      "centerOfMass": [
+        -0.0019286100286990404,
+        -0.007957350462675095,
+        0.020817600190639496
+      ],
+      "mass": 0.12415000051259995,
+      "momentOfInertia": [
+        5.9803776821354404e-05,
+        -4.590113803715212e-06,
+        7.41112216928741e-06,
+        0.00016921490896493196,
+        1.683384834905155e-05,
+        0.0001561822136864066
+      ],
+      "name": "link_1",
+      "parentLink": 0,
+      "renderModel": "@bots/arms/yam/render/link_1.glb"
+    },
+    {
+      "centerOfMass": [
+        0.13200800120830536,
+        2.1059900063846726e-06,
+        0.0002930730115622282
+      ],
+      "mass": 1.244339942932129,
+      "momentOfInertia": [
+        0.0006833039806224406,
+        0,
+        0,
+        0.012190200388431549,
+        0,
+        0.012131799943745136
+      ],
+      "name": "link_2",
+      "parentLink": 1,
+      "renderModel": "@bots/arms/yam/render/link_2.glb"
+    },
+    {
+      "centerOfMass": [
+        -0.1218160018324852,
+        -0.05484599992632866,
+        -0.00011110799823654816
+      ],
+      "mass": 0.8536980152130127,
+      "momentOfInertia": [
+        0.0007882440113462508,
+        0,
+        0,
+        0.006997319869697094,
+        0,
+        0.006961119826883078
+      ],
+      "name": "link_3",
+      "parentLink": 2,
+      "renderModel": "@bots/arms/yam/render/link_3.glb"
+    },
+    {
+      "centerOfMass": [
+        -0.07697779685258865,
+        -0.0527103990316391,
+        0.00015487799828406423
+      ],
+      "mass": 0.46351099014282227,
+      "momentOfInertia": [
+        0.0005900424439460039,
+        -0.0002490862680133432,
+        0,
+        0.00048360557411797345,
+        0,
+        0.000744733028113842
+      ],
+      "name": "link_4",
+      "parentLink": 3,
+      "renderModel": "@bots/arms/yam/render/link_4.glb"
+    },
+    {
+      "centerOfMass": [
+        3.648610072559677e-05,
+        0.0002566500043030828,
+        0.03535259887576103
+      ],
+      "mass": 0.3509620130062103,
+      "momentOfInertia": [
+        0.00019780200091190636,
+        0,
+        0,
+        0.00017749999824445695,
+        0,
+        0.00014740199549123645
+      ],
+      "name": "link_5",
+      "parentLink": 4,
+      "renderModel": "@bots/arms/yam/render/link_5.glb"
+    },
+    {
+      "centerOfMass": [
+        -0.00021776699577458203,
+        7.370590174105018e-05,
+        0.027054499834775925
+      ],
+      "mass": 0.3674759864807129,
+      "momentOfInertia": [
+        0.0002659579913597554,
+        0,
+        0,
+        0.0002274089929414913,
+        0,
+        0.00024268600100185722
+      ],
+      "name": "link_6",
+      "parentLink": 5,
+      "renderModel": "@bots/arms/yam/render/link_6.glb",
+      "shape": "@bots/arms/yam/collision/link_6_collision.mochi.h5"
+    },
+    {
+      "centerOfMass": [
+        0,
+        0,
+        -0.009999999776482582
+      ],
+      "mass": 0.025919999927282333,
+      "momentOfInertia": [
+        3.66336007573409e-06,
+        0,
+        0,
+        3.66336007573409e-06,
+        0,
+        5.598719781119144e-06
+      ],
+      "name": "camera_d405",
+      "parentLink": 6,
+      "renderModel": "@bots/arms/yam/render/camera_d405.glb"
+    },
+    {
+      "centerOfMass": [
+        0.008999999612569809,
+        0,
+        0
+      ],
+      "mass": 0,
+      "momentOfInertia": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "name": "camera_frame",
+      "parentLink": 7
+    },
+    {
+      "centerOfMass": [
+        0,
+        0,
+        0
+      ],
+      "mass": 0,
+      "momentOfInertia": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "name": "camera_d405_optical_frame",
+      "parentLink": 8
+    },
+    {
+      "centerOfMass": [
+        0,
+        0,
+        0
+      ],
+      "mass": 0,
+      "momentOfInertia": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "name": "grasp_site",
+      "parentLink": 6
+    },
+    {
+      "centerOfMass": [
+        -0.019299499690532684,
+        -0.036590199917554855,
+        0.03977400064468384
+      ],
+      "mass": 0.11800000071525574,
+      "momentOfInertia": [
+        0.00013204179413150996,
+        -4.6570534323109314e-05,
+        9.379307812196203e-06,
+        7.479335181415081e-05,
+        1.3080582903057802e-05,
+        0.00015352334594354033
+      ],
+      "name": "link_left_finger",
+      "parentLink": 6,
+      "renderModel": "@bots/arms/yam/render/link_left_finger.glb",
+      "shape": "@bots/arms/yam/collision/link_left_finger.mochi.h5"
+    },
+    {
+      "centerOfMass": [
+        -0.019299499690532684,
+        0.036590199917554855,
+        -0.03977400064468384
+      ],
+      "mass": 0.11800000071525574,
+      "momentOfInertia": [
+        0.00013204179413150996,
+        -4.6570534323109314e-05,
+        -9.379307812196203e-06,
+        7.479335181415081e-05,
+        -1.3080582903057802e-05,
+        0.00015352334594354033
+      ],
+      "name": "link_right_finger",
+      "parentLink": 6,
+      "renderModel": "@bots/arms/yam/render/link_right_finger.glb",
+      "shape": "@bots/arms/yam/collision/link_right_finger.mochi.h5"
+    },
+    {
+      "centerOfMass": [
+        0,
+        0,
+        0
+      ],
+      "mass": 0,
+      "momentOfInertia": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "name": "tcp_site",
+      "parentLink": 6
+    }
+  ],
+  "name": "yam_v0_lift_cube"
+}
