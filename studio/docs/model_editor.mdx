@@ -170,6 +170,8 @@ same set will focus the window and update the visualization toggles to show that
 new file. A collision model opens with its surface *and* wireframe on; CAD and
 render models open with surface only.
 
+Alt+click any **Surface**, **Wireframe** or **Polyline** toggle, in a section or on a header, to show only that mesh and hide everything else in the editor.
+
 :::note
 The three fixed slots are **view/reference-only**. They are bound to the
 filename set, so they take no drag-and-drop and have no clear button. To bring
@@ -479,6 +481,8 @@ is already up to date is skipped, and one that is not is rebuilt first.
 | **Generate** | On any modifier | That modifier, plus any stale stages above it — back to the nearest preceding source. Its own segment only. |
 | **Export** | On an export modifier | Generates as above, then writes that modifier's input mesh to its configured file. |
 | **Build/Export All** | Bottom of the window | Generates and Exports each modifier in sequence from the first enabled source down the pipeline. |
+
+When one finishes, Studio shows the result: the surface and wireframe of the last modifier it generated, with every other model and stage hidden. Turn this off with **Show Result After Generating** under **Model Editor** in the Settings window.
 
 A stage is stale when it has never generated, when its own parameters or method
 changed, or when a mesh it derives from has been regenerated since. Staleness
