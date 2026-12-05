@@ -82,6 +82,10 @@ struct OptionalTag {
 template <typename... T>
 using RequiredTag = Included<T...>;
 
+// Used in a templated system definition in place of a component that some of its instantiations
+// don't have. Nothing is looked up.
+struct NoComponent {};
+
 // A view that includes all of the types used in T. To exclude types as well, use ViewEx.
 template <typename... T>
 using View = entt::basic_view<entt::entity, entt::get_t<T...>, entt::exclude_t<>>;
@@ -183,6 +187,9 @@ Usage:
         const pointer (const lookuptypei*) =>
             specifies that the component lookuptypei is optional, nullptr is returned if
             not emplaced. Read access.
+        no component (NoComponent) =>
+            nothing is retrieved. Templated systems use it in place of a component that some
+            of their instantiations don't have.
         optional tag (OptionalTag<lookuptypei>) =>
             specifies that the tag lookuptypei may or may not be emplaced on the entity.
             OptionalTag<lookuptypei> is a boolean-like type that is true if the tag was

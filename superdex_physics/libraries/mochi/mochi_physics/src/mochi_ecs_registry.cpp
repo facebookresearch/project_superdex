@@ -305,7 +305,8 @@ void ecs::detail::DetectUnregisteredComponentImpl(
     MOCHI_LOG_WARNING(
         "Unregistered ECS component type %s was used after mochi::ecs::FinalizeComponentRegistration "
         "was called! Please register it by adding a call to mochi::ecs::RegisterComponent in the "
-        "appropriate file's InitializeOnce method.",
+        "appropriate file's InitializeOnce method. If no entity can have it, remove the lookup "
+        "instead.",
         GetRttiTypeName(stdInfo).c_str());
   }
 }

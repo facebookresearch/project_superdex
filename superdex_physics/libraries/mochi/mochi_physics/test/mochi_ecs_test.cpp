@@ -563,10 +563,10 @@ static void TestInvokeForEach() {
     EXPECT_EQ(reg.get<ComponentB>(e4).value, 1); // Skipped. No A.
   }
 
-  // Optional read ComponentA, write ComponentB
+  // Optional read ComponentA, no component, write ComponentB
   {
     reset(1);
-    auto fn = +[](ComponentA const* compA, ComponentB& compB) {
+    auto fn = +[](ComponentA const* compA, NoComponent, ComponentB& compB) {
       compB.value += compA ? compA->value : -1;
     };
     TestInvokeForEach<kMethod>(fn, reg);

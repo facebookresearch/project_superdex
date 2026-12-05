@@ -129,6 +129,16 @@ constexpr bool LooksLikeMutableDataAccess() {
 template <typename T>
 using PoolT = typename entt::storage_traits<entt::entity, std::remove_const_t<T>>::storage_type;
 
+// In debug builds, warns by name if one of the given components isn't registered. System
+// invocations call it for every component that their view includes or excludes before they look up
+// any pool, so that their warning doesn't depend on which pools exist or on where a check stops.
+template <typename... T>
+MOCHI_FORCE_INLINE void WarnIfUnregistered([[maybe_unused]] entt::registry const& reg) {
+#if MOCHI_DEBUG
+  (DetectUnregisteredComponent<T>(reg), ...);
+#endif // MOCHI_DEBUG
+}
+
 namespace detail {
 
 // FindPool's search through the registry, out of line so that its call sites only inline the check
@@ -136,6 +146,7 @@ namespace detail {
 template <typename ComponentT>
 [[nodiscard]] MOCHI_NO_INLINE PoolT<ComponentT> const& FindPoolInRegistry(
     entt::registry const& reg) {
+  WarnIfUnregistered<ComponentT>(reg);
   return reg.storage<ComponentT>();
 }
 
@@ -144,7 +155,9 @@ template <typename ComponentT>
 // Finds the registry's pool of component T at the position RegisterComponent last recorded for it,
 // and otherwise through the const registry, which unlike the mutable one never inserts a pool. For
 // a missing pool, it returns EnTT's empty placeholder, a static shared by all registries, which
-// callers must only read, as views do.
+// callers must only read, as views do. In debug builds, the search through the registry also warns
+// about an unregistered component, even one without a pool, which DetectUnregisteredComponents
+// can't count.
 template <typename T>
 [[nodiscard]] MOCHI_FORCE_INLINE PoolT<T> const& FindPool(entt::registry const& reg) {
   using ComponentT = std::remove_const_t<T>;
@@ -432,6 +445,13 @@ template <>
 struct SystemParamFetchSingleFromRegistry<entt::entity> {
   MOCHI_FORCE_INLINE static entt::entity Get(entt::registry& /*reg*/, entt::entity e) {
     return e;
+  }
+};
+
+template <>
+struct SystemParamFetchSingleFromRegistry<NoComponent> {
+  MOCHI_FORCE_INLINE static NoComponent Get(entt::registry const& /*reg*/, entt::entity /*e*/) {
+    return {};
   }
 };
 
@@ -1071,16 +1091,6 @@ struct ExcludeFromViewFilter<entt::type_list<typesT...>>
 
 template <typename T>
 using ExcludeFromViewFilter_t = typename ExcludeFromViewFilter<T>::type;
-
-// In debug builds, warns by name if one of the given components isn't registered. The views below
-// call it for all of their components before they look up any pool, so it doesn't depend on which
-// pools exist or on where a check stops.
-template <typename... T>
-MOCHI_FORCE_INLINE void WarnIfUnregistered([[maybe_unused]] entt::registry const& reg) {
-#if MOCHI_DEBUG
-  (DetectUnregisteredComponent<T>(reg), ...);
-#endif // MOCHI_DEBUG
-}
 
 // Converts an inclusion type list and exclusion type list into an ENTT view
 template <typename includeListT, typename excludeListT>

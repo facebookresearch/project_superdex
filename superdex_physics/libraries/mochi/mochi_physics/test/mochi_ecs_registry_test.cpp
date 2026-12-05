@@ -194,13 +194,16 @@ TEST(EcsRegistry, FindPool) {
   ecs::InitializeComponentRegistryOnce(regAB);
   ecs::RegisterComponent<CCompA>(regAB);
   ecs::RegisterComponent<CCompB>(regAB);
+  ecs::FinalizeComponentRegistration(regAB);
 
   entt::registry regBA;
   ecs::InitializeComponentRegistryOnce(regBA);
   ecs::RegisterComponent<CCompB>(regBA);
   ecs::RegisterComponent<CCompA>(regBA);
+  ecs::FinalizeComponentRegistration(regBA);
 
-  // The hints hold regBA's positions, so regAB's lookups fall back to EnTT's.
+  // The hints hold regBA's positions, so regAB's lookups fall back to EnTT's, which mustn't warn
+  // about these registered components.
   using ecs::detail::PoolHint;
   EXPECT_EQ(
       (PoolHint{1, entt::type_hash<CCompA>::value()}), ecs::detail::g_poolHint<CCompA>.load());
@@ -443,6 +446,15 @@ TEST(EcsRegistry, DetectUnregisteredComponent) {
   };
   expectWarningFromEveryInvocation(+[](CCompA const&, CCompC const&) {});
   expectWarningFromEveryInvocation(+[](CCompA const&, ecs::Excluded<CCompC>) {});
+
+  // A lookup that creates no pool, which DetectUnregisteredComponents can't count, warns the same
+  // way. CCompC has no pool, so its lookup always reaches the search that warns.
+  entt::registry reg;
+  ecs::InitializeComponentRegistryOnce(reg);
+  ecs::FinalizeComponentRegistration(reg);
+  warnings.clear();
+  EXPECT_EQ(nullptr, ecs::TryGet<CCompC const>(std::as_const(reg), reg.create()));
+  EXPECT_EQ(MOCHI_DEBUG != 0, warnings.find("ecs_registry_test::CCompC") != std::string::npos);
 }
 
 TEST(EcsRegistry, TryGet) {

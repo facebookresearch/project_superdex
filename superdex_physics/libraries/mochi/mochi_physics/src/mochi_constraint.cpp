@@ -1161,8 +1161,9 @@ using RodConstraintReg = ecs::PartialRegistry<
 using LinkActorAssemblyReg =
     ecs::PartialRegistry<CArticulatedEntity const, CArticulatedJacobian const, CDofOffset const>;
 
-// Empty target type, used for constraints that do not have a target value.
-struct NoTarget {};
+// The target type of constraints that have no target value. It is only declared, so that a lookup
+// of their target components, which they don't have, fails to compile.
+struct NoTarget;
 
 // Traits to map ConstraintType to its PartialRegistry type and target type
 template <ConstraintType kType>
@@ -2031,6 +2032,14 @@ using ConstraintSparsityCacheFor = std::conditional_t<
     CConstraintGlobalInputSparsityCache,
     CConstraintGlobalSparsityCache>;
 
+// The constraint target at the given time step, which targeted constraints have from creation
+// (EmplaceConstraintTargets). Target-less constraints look nothing up.
+template <ConstraintType kType, TimeStep kTimeStep>
+using ConstraintTargetParam = std::conditional_t<
+    std::is_same_v<typename ConstraintTraits<kType>::TargetType, NoTarget>,
+    ecs::NoComponent,
+    CConstraintTarget<typename ConstraintTraits<kType>::TargetType, kTimeStep> const&>;
+
 // Assembles the constraint terms wrt the DoFs, or wrt the constraint target for input grad targets.
 template <ConstraintType kType, GradTarget kGradTarget>
 static void AssembleConstraintT(
@@ -2041,10 +2050,8 @@ static void AssembleConstraintT(
     typename ConstraintTraits<kType>::RegistryType reg,
     CConstraintInfo const& info,
     CConstraintData<kType> const& data,
-    CConstraintTarget<typename ConstraintTraits<kType>::TargetType, TimeStep::Current> const*
-        target,
-    CConstraintTarget<typename ConstraintTraits<kType>::TargetType, TimeStep::StageStart> const*
-        targetOld,
+    ConstraintTargetParam<kType, TimeStep::Current> target,
+    ConstraintTargetParam<kType, TimeStep::StageStart> targetOld,
     ConstraintSparsityCacheFor<kGradTarget> const& sparsity,
     CQueryConstraintForce* outQuery) {
   MOCHI_PROFILE_SCOPE();
@@ -2108,8 +2115,7 @@ static void AssembleConstraintT(
     if constexpr (std::is_same_v<typename ConstraintTraits<kType>::TargetType, NoTarget>) {
       EvalConstraintImpl<kTimeStep>(reg, info, data, outC, outJac, outActive);
     } else {
-      MOCHI_ASSERT_VERBOSE(target && targetOld, "Missing target");
-      auto const stageTarget = GetConstraintStageTarget<kTimeStep>(intState, *target, *targetOld);
+      auto const stageTarget = GetConstraintStageTarget<kTimeStep>(intState, target, targetOld);
       if constexpr (kIsInput) {
         EvalConstraintImpl<kTimeStep>(reg, info, data, stageTarget, outC, {}, outJac, outActive);
       } else {
