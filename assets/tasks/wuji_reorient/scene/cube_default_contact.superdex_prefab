@@ -1,0 +1,21 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "name": "",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./cube_fine_mesh.mochi.h5",
+        "renderModel": "./render/wuji_cube_faces.glb",
+        "scale": [0.054, 0.054, 0.054],
+        "shapeTranslation": [-0.027, -0.027, -0.027],
+        "isStatic": false,
+        "density": 762.0789513793629,
+        "layer": "Object",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7
+        }
+      }
+    ]
+  }
+}

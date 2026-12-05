@@ -1,0 +1,55 @@
+{
+  "base": "wuji_reorient.base.superdex_lab",
+  "metadata": {
+    "name": "Wuji palm-up cube reorientation, skinned hand",
+    "description": "The shared palm-up reorientation task on the registry's skinned Wuji Hand 2 (right): the skin stands in for the fingers' proximal, middle and tip links, and its contacts with the cube count toward the link whose bone lies nearest (the contact features' skin mapping), so the palm-contact and distal-contact terms see them. The task's frame is the wrist (the slot's taskFrame), as in the palm-up lab (see README.md). Contact and joints are the robots' own, not wuji-mjlab's (README.md's table): the registry bot's friction, joint friction, rotor inertia and collision overrides (the slot's endEffectorJoints \"bot\"), Mochi's default contact stiffness and smoothing, and a 0.7-friction cube (scene/cube_default_contact.superdex_prefab). A reset redraw also redraws the reset grasp's offsets (resetValidity.redrawResetDr), so no start begins with the cube inside the hand."
+  },
+  "scene": "wuji_reorient_skinned.superdex_scene",
+  "task": "wuji_reorient.superdex_task",
+  "robots": "../robots/lab_robots.superdex_robots",
+  "slots": {
+    "hand": {
+      "bot": "wuji",
+      "pinnedRoot": true,
+      "taskFrame": "link_01_wrist",
+      "gravityCompensated": false,
+      "controllers": {"end_effector": "actuator"},
+      "endEffectorJoints": "bot"
+    }
+  },
+  "resetValidity": {
+    "object": "cube",
+    "links": "end_effector.groups.collision",
+    "depth": 0.002,
+    "retries": 10,
+    "redrawResetDr": true
+  },
+  "variants": {
+    "eval": {"randomInitialStep": false},
+    "play": {"randomInitialStep": false, "dropNoise": true, "dropStartupDr": true, "dropEvents": ["joint_encoder_offset"]},
+    "mjlab_100hz": {"physicsHz": 100, "integrationMethod": "backward_euler", "newtonRelStepTol": 1.1920928955078125e-06},
+    "eval500_1sm": {
+      "randomInitialStep": false,
+      "physicsHz": 500,
+      "dr": [
+        {"key": "dr/contact/hand_normal_damping", "distribution": ["constant", 1.0], "temporal": "startup", "target": "robot/groups/collision"},
+        {"key": "dr/contact/object_normal_damping", "distribution": ["constant", 1.0], "temporal": "reset", "target": "spawn/cube"}
+      ]
+    },
+    "damped": {
+      "dr": [
+        {"key": "dr/contact/hand_normal_damping", "distribution": ["constant", 1.0], "temporal": "startup", "target": "robot/groups/collision"},
+        {"key": "dr/contact/object_normal_damping", "distribution": ["constant", 1.0], "temporal": "reset", "target": "spawn/cube"}
+      ]
+    },
+    "eval_damped": {
+      "randomInitialStep": false,
+      "dr": [
+        {"key": "dr/contact/hand_normal_damping", "distribution": ["constant", 1.0], "temporal": "startup", "target": "robot/groups/collision"},
+        {"key": "dr/contact/object_normal_damping", "distribution": ["constant", 1.0], "temporal": "reset", "target": "spawn/cube"}
+      ]
+    },
+    "skin_dr": {"dr": [{"key": "dr/robot/skin_friction_scale", "distribution": ["uniform", 0.7, 1.3, {"power": 2.0}], "temporal": "startup", "target": "robot/groups/collision"}]},
+    "eval_skin_dr": {"randomInitialStep": false, "dr": [{"key": "dr/robot/skin_friction_scale", "distribution": ["uniform", 0.7, 1.3, {"power": 2.0}], "temporal": "startup", "target": "robot/groups/collision"}]}
+  }
+}

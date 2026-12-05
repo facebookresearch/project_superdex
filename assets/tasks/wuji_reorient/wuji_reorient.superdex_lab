@@ -1,0 +1,91 @@
+{
+  "base": "wuji_reorient.base.superdex_lab",
+  "metadata": {
+    "name": "Wuji palm-up cube reorientation",
+    "description": "wuji-mjlab's WujiHand2_Reorient with the reference implementation's constants: turn a 5.4 cm cube in a palm-up hand to successive goal orientations, with wuji-mjlab's reorient terms in C++ (see README.md). For parity its bot copy, cube and scene keep wuji-mjlab's contact and joints (friction 0.7, contact stiffness x4, 1 mm smoothing, link1 colliding with nothing, palm-proximal pairs excluded, damping only from the actuators); the other Wuji labs use the robots' own (README.md's table)."
+  },
+  "scene": "wuji_reorient.superdex_scene",
+  "task": "wuji_reorient.superdex_task",
+  "slots": {
+    "hand": {
+      "bot": "wuji",
+      "baseLink": "link_01_wrist",
+      "gravityCompensated": false,
+      "softLimitFactor": 0.9,
+      "controllers": {"end_effector": "actuator:hand"},
+      "linkGroups": {
+        "palm": ["link_01_wrist", "link_02_thumb_proximal", "link_03_thumb_proximal_abd", "link_09_index_finger_proximal", "link_10_index_finger_proximal_abd", "link_16_middle_finger_proximal", "link_17_middle_finger_proximal_abd", "link_23_ring_finger_proximal", "link_24_ring_finger_proximal_abd", "link_30_pinky_proximal", "link_31_pinky_proximal_abd"],
+        "distal": ["link_04_thumb_middle", "link_05_thumb_distal", "link_06_thumb_nail", "link_07_thumb_pad", "link_11_index_finger_middle", "link_12_index_finger_distal", "link_13_index_finger_nail", "link_14_index_finger_pad", "link_18_middle_finger_middle", "link_19_middle_finger_distal", "link_20_middle_finger_nail", "link_21_middle_finger_pad", "link_25_ring_finger_middle", "link_26_ring_finger_distal", "link_27_ring_finger_nail", "link_28_ring_finger_pad", "link_32_pinky_middle", "link_33_pinky_distal", "link_34_pinky_nail", "link_35_pinky_pad"],
+        "cage": ["link_01_wrist", "link_02_thumb_proximal", "link_03_thumb_proximal_abd", "link_04_thumb_middle", "link_05_thumb_distal", "link_09_index_finger_proximal", "link_10_index_finger_proximal_abd", "link_11_index_finger_middle", "link_12_index_finger_distal", "link_16_middle_finger_proximal", "link_17_middle_finger_proximal_abd", "link_18_middle_finger_middle", "link_19_middle_finger_distal", "link_23_ring_finger_proximal", "link_24_ring_finger_proximal_abd", "link_25_ring_finger_middle", "link_26_ring_finger_distal", "link_30_pinky_proximal", "link_31_pinky_proximal_abd", "link_32_pinky_middle", "link_33_pinky_distal"],
+        "collision": ["link_01_wrist", "link_02_thumb_proximal", "link_03_thumb_proximal_abd", "link_04_thumb_middle", "link_05_thumb_distal", "link_06_thumb_nail", "link_07_thumb_pad", "link_09_index_finger_proximal", "link_10_index_finger_proximal_abd", "link_11_index_finger_middle", "link_12_index_finger_distal", "link_13_index_finger_nail", "link_14_index_finger_pad", "link_16_middle_finger_proximal", "link_17_middle_finger_proximal_abd", "link_18_middle_finger_middle", "link_19_middle_finger_distal", "link_20_middle_finger_nail", "link_21_middle_finger_pad", "link_23_ring_finger_proximal", "link_24_ring_finger_proximal_abd", "link_25_ring_finger_middle", "link_26_ring_finger_distal", "link_27_ring_finger_nail", "link_28_ring_finger_pad", "link_30_pinky_proximal", "link_31_pinky_proximal_abd", "link_32_pinky_middle", "link_33_pinky_distal", "link_34_pinky_nail", "link_35_pinky_pad"],
+        "geometry": ["link_03_thumb_proximal_abd", "link_04_thumb_middle", "link_10_index_finger_proximal_abd", "link_11_index_finger_middle", "link_17_middle_finger_proximal_abd", "link_18_middle_finger_middle", "link_24_ring_finger_proximal_abd", "link_25_ring_finger_middle", "link_31_pinky_proximal_abd", "link_32_pinky_middle"],
+        "selfContactCount": ["link_03_thumb_proximal_abd", "link_04_thumb_middle", "link_07_thumb_pad", "link_10_index_finger_proximal_abd", "link_11_index_finger_middle", "link_14_index_finger_pad", "link_17_middle_finger_proximal_abd", "link_18_middle_finger_middle", "link_21_middle_finger_pad", "link_24_ring_finger_proximal_abd", "link_25_ring_finger_middle", "link_28_ring_finger_pad", "link_31_pinky_proximal_abd", "link_32_pinky_middle", "link_35_pinky_pad"],
+        "fingers": {
+          "thumb": {"tip": ["link_05_thumb_distal", "link_06_thumb_nail", "link_07_thumb_pad"], "tipSelfContact": ["link_05_thumb_distal", "link_06_thumb_nail"], "distal": ["link_05_thumb_distal"], "tipLink": ["link_08_thumb_tip"]},
+          "index": {"tip": ["link_12_index_finger_distal", "link_13_index_finger_nail", "link_14_index_finger_pad"], "tipSelfContact": ["link_12_index_finger_distal", "link_13_index_finger_nail"], "distal": ["link_12_index_finger_distal"], "tipLink": ["link_15_index_finger_tip"]},
+          "middle": {"tip": ["link_19_middle_finger_distal", "link_20_middle_finger_nail", "link_21_middle_finger_pad"], "tipSelfContact": ["link_19_middle_finger_distal", "link_20_middle_finger_nail"], "distal": ["link_19_middle_finger_distal"], "tipLink": ["link_22_middle_finger_tip"]},
+          "ring": {"tip": ["link_26_ring_finger_distal", "link_27_ring_finger_nail", "link_28_ring_finger_pad"], "tipSelfContact": ["link_26_ring_finger_distal", "link_27_ring_finger_nail"], "distal": ["link_26_ring_finger_distal"], "tipLink": ["link_29_ring_finger_tip"]},
+          "little": {"tip": ["link_33_pinky_distal", "link_34_pinky_nail", "link_35_pinky_pad"], "tipSelfContact": ["link_33_pinky_distal", "link_34_pinky_nail"], "distal": ["link_33_pinky_distal"], "tipLink": ["link_36_pinky_tip"]}
+        }
+      },
+      "actuators": [
+        {
+          "name": "end_effector",
+          "type": "position",
+          "joints": [
+            "^joint_02_thumb_cmc_flex$",
+            "^joint_03_thumb_cmc_abd$",
+            "^joint_04_thumb_mcp$",
+            "^joint_05_thumb_ip$",
+            "^joint_09_index_finger_mcp_flex$",
+            "^joint_10_index_finger_mcp_abd$",
+            "^joint_11_index_finger_pip$",
+            "^joint_12_index_finger_dip$",
+            "^joint_16_middle_finger_mcp_flex$",
+            "^joint_17_middle_finger_mcp_abd$",
+            "^joint_18_middle_finger_pip$",
+            "^joint_19_middle_finger_dip$",
+            "^joint_23_ring_finger_mcp_flex$",
+            "^joint_24_ring_finger_mcp_abd$",
+            "^joint_25_ring_finger_pip$",
+            "^joint_26_ring_finger_dip$",
+            "^joint_30_pinky_mcp_flex$",
+            "^joint_31_pinky_mcp_abd$",
+            "^joint_32_pinky_pip$",
+            "^joint_33_pinky_dip$"
+          ],
+          "stiffness": [1.354985, 2.198821, 0.886467, 0.654026, 1.345207, 0.88946, 0.779361, 0.656424, 1.299313, 0.942641, 0.73725, 0.710314, 1.276892, 1.013334, 0.859159, 0.648064, 1.102915, 0.910201, 0.861968, 0.656704],
+          "damping": [0.04769, 0.062838, 0.027982, 0.020457, 0.047402, 0.027239, 0.024489, 0.020508, 0.045699, 0.027846, 0.023408, 0.022366, 0.046209, 0.028704, 0.027436, 0.020448, 0.043816, 0.026593, 0.027476, 0.020611],
+          "effortLimit": [1.02, 0.83, 0.35, 0.21, 1.05, 0.38, 0.31, 0.3, 1.06, 0.39, 0.32, 0.29, 1.02, 0.41, 0.28, 0.3, 0.87, 0.36, 0.28, 0.3]
+        }
+      ]
+    }
+  },
+  "variants": {
+    "eval": {"randomInitialStep": false},
+    "play": {"randomInitialStep": false, "episodeS": 60, "dropNoise": true, "dropStartupDr": true, "dropEvents": ["push", "joint_encoder_offset"]},
+    "play_with_pushes": {"randomInitialStep": false, "dropNoise": true, "dropStartupDr": true, "dropEvents": ["joint_encoder_offset"]},
+    "mjlab_100hz": {"physicsHz": 100, "integrationMethod": "backward_euler", "newtonRelStepTol": 1.1920928955078125e-06},
+    "eval500_1sm": {
+      "randomInitialStep": false,
+      "physicsHz": 500,
+      "dr": [
+        {"key": "dr/contact/hand_normal_damping", "distribution": ["constant", 1.0], "temporal": "startup", "target": "bot/wuji/links/*_{wrist,proximal,proximal_abd,middle,distal,nail,pad}"},
+        {"key": "dr/contact/object_normal_damping", "distribution": ["constant", 1.0], "temporal": "reset", "target": "spawn/cube"}
+      ]
+    },
+    "damped": {
+      "dr": [
+        {"key": "dr/contact/hand_normal_damping", "distribution": ["constant", 1.0], "temporal": "startup", "target": "bot/wuji/links/*_{wrist,proximal,proximal_abd,middle,distal,nail,pad}"},
+        {"key": "dr/contact/object_normal_damping", "distribution": ["constant", 1.0], "temporal": "reset", "target": "spawn/cube"}
+      ]
+    },
+    "eval_damped": {
+      "randomInitialStep": false,
+      "dr": [
+        {"key": "dr/contact/hand_normal_damping", "distribution": ["constant", 1.0], "temporal": "startup", "target": "bot/wuji/links/*_{wrist,proximal,proximal_abd,middle,distal,nail,pad}"},
+        {"key": "dr/contact/object_normal_damping", "distribution": ["constant", 1.0], "temporal": "reset", "target": "spawn/cube"}
+      ]
+    }
+  }
+}

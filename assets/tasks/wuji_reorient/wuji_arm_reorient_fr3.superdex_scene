@@ -1,0 +1,49 @@
+{
+  "metadata": {
+    "name": "Wuji reorientation on an FR3 (right)",
+    "description": "The registry's FR3 v2 + skinned Wuji Hand 2 (right) in the Y-up world of the Wuji reorientation scenes, its base at the origin turned from Z up to Y up: the arm at a palm-up start pose (the right wrist at (0.45, 0.30, 0.10) m with the palm-up parity hand's axes, every joint at least 18% of its range from a limit, found with the arm's IK), the hand in the reference default grasp. Its controllers and actuators come from the robots registry."
+  },
+  "scene": {
+    "baseScene": "./scene/wuji_reorient.mochi_scene",
+    "spawnablePrefabs": [{"name": "cube", "path": "./scene/cube_default_contact.superdex_prefab"}]
+  },
+  "bots": [
+    {
+      "name": "fr3_wuji",
+      "path": "@bots/arm_hand_combos/fr3_v2_wuji2_beta1/right/fr3_v2_wuji2_beta1_right.superdex_bot",
+      "parentFromBot": {
+        "rotation": [-0.7071067811865476, 0, 0, 0.7071067811865476]
+      },
+      "initialPose": [
+        -0.4179,
+        0.1918,
+        -0.1918,
+        -2.3786,
+        1.6109,
+        1.3725,
+        0.6701,
+        0.8,
+        -0.3,
+        0.5,
+        0.4,
+        0.45,
+        -0.15,
+        0.8,
+        0.5,
+        0.45,
+        0.0,
+        0.9,
+        0.3,
+        0.6,
+        0.15,
+        1.1,
+        0.2,
+        1.2,
+        0.2,
+        0.8,
+        0.4
+      ]
+    }
+  ],
+  "slots": [{"name": "right", "controlledBots": ["fr3_wuji"]}]
+}

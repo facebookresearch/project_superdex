@@ -1,0 +1,774 @@
+{
+  "metadata": {
+    "name": "Wuji cube reorientation (the shared task)",
+    "description": "wuji-mjlab's WujiHand2_Reorient task with the reference implementation's constants: the action, observations, goal, palm tilt, pushes, cage termination, wuji-mjlab's reorient terms, curricula, DR and variants that every Wuji reorientation lab shares. Not a lab by itself: a lab names it as its \"base\" and adds its scene, task and robot (see README.md). Contact and joints: the palm-up parity lab (wuji_reorient) keeps wuji-mjlab's; the other labs use the robots' own (README.md's table)."
+  },
+  "controlHz": 20,
+  "physicsHz": 200,
+  "integrationMethod": "bdf2",
+  "episodeS": 50.0,
+  "randomInitialStep": true,
+  "settleSteps": 0,
+  "actions": [
+    {
+      "controller": "end_effector",
+      "scale": [0.5],
+      "clampToSoftLimits": true,
+      "warmupS": 0.4
+    }
+  ],
+  "observations": [
+    {
+      "name": "joint_pos_norm",
+      "feature": "end_effector.joints.normalized",
+      "history": 3,
+      "noise": "Uniform",
+      "noiseLow": -0.06,
+      "noiseHigh": 0.06
+    },
+    {
+      "name": "joint_target_error",
+      "feature": "end_effector.target_error.normalized",
+      "history": 3
+    },
+    {
+      "name": "cube_position",
+      "feature": "cube.translation_from_base",
+      "history": 3,
+      "noise": "Uniform",
+      "noiseLow": -0.008,
+      "noiseHigh": 0.008,
+      "noiseInjectProb": 0.02,
+      "noiseInjectUniform": 0.5
+    },
+    {
+      "name": "rotation_error",
+      "feature": "cube.rotation_error_to_goal.pose.rot6d_mjlab",
+      "history": 3,
+      "noise": "Gaussian",
+      "noiseStd": 0.05,
+      "noiseInjectProb": 0.02,
+      "noiseInjectSo3": true
+    },
+    {"name": "last_action_t1", "feature": "action", "history": 3}
+  ],
+  "measurements": {"end_effector": "joint_encoder"},
+  "jointGroups": {"end_effector_sim": "end_effector"},
+  "critic": [
+    {
+      "name": "joint_pos_norm",
+      "feature": "end_effector_sim.joints.normalized",
+      "history": 3
+    },
+    {
+      "name": "joint_target_error",
+      "feature": "end_effector_sim.target_error.normalized",
+      "history": 3
+    },
+    {"name": "cube_position", "feature": "cube.translation_from_base", "history": 3},
+    {
+      "name": "rotation_error",
+      "feature": "cube.rotation_error_to_goal.pose.rot6d_mjlab",
+      "history": 3
+    },
+    {"name": "last_action_t1", "feature": "action", "history": 3},
+    {
+      "name": "joint_pos_offset",
+      "feature": "end_effector_sim.joints.from_initial",
+      "history": 3
+    },
+    {"name": "joint_vel", "feature": "end_effector_sim.joint_velocities", "history": 3},
+    {
+      "name": "fingertips",
+      "feature": "end_effector.fingers.*.groups.distal.translation_from_base",
+      "history": 3,
+      "scale": [5.0]
+    },
+    {"name": "cube_pos", "feature": "cube.translation_from_base"},
+    {"name": "rot_error", "feature": "cube.rotation_error_to_goal.pose.rot6d_mjlab"},
+    {"name": "cube_linvel", "feature": "cube.linear_velocity_from_base"},
+    {"name": "cube_angvel", "feature": "cube.angular_velocity_from_base"},
+    {"name": "push_direction", "feature": "push.direction"},
+    {"name": "push_velocity", "feature": "push.velocity"},
+    {"name": "hold_progress", "feature": "goal.hold_progress"},
+    {"name": "window_progress", "feature": "goal.window_progress"},
+    {"name": "episode_progress", "feature": "episode.progress"},
+    {"name": "reach_count", "feature": "goal.reach_count"},
+    {
+      "name": "cage_fill",
+      "feature": "cage_escape.state",
+      "clip": [0.0, 10.0],
+      "scale": [0.1]
+    },
+    {
+      "name": "dr_params",
+      "feature": "dr",
+      "keys": [
+        "dr/robot/hand_link_friction_scale",
+        "dr/task/object_mass_com[0]",
+        "dr/robot/actuator_stiffness_scale",
+        "dr/robot/actuator_damping_scale",
+        "",
+        "dr/task/object_size_scale"
+      ]
+    },
+    {"name": "palm_rotation", "feature": "palm_tilt.rotation"}
+  ],
+  "events": [
+    {
+      "name": "palm_tilt",
+      "kind": "palm_tilt",
+      "params": {
+        "axis": [1.0, 0.0, 0.0],
+        "gravity": 9.81,
+        "object": "cube",
+        "pitch": [-0.4, 0.1],
+        "pivot": [-0.0030000041, -0.000250110803, 0.0285],
+        "root": [0.5, 0.5, 0.5, 0.5]
+      }
+    },
+    {
+      "name": "push",
+      "kind": "interval_push",
+      "params": {
+        "intervalS": [0.6, 1.8],
+        "maxSpeedIncrease": 0.1,
+        "minSpeed": 0.05,
+        "object": "cube",
+        "ramp": "global.push_ramp",
+        "scale": "global.push_scale",
+        "startS": 3.0
+      }
+    },
+    {
+      "name": "joint_encoder_offset",
+      "kind": "randomize_field",
+      "params": {
+        "field": "encoder.offset",
+        "target": "robot/end_effector/joints",
+        "distribution": ["uniform_vec", -0.01, 0.01, 20],
+        "temporal": "reset"
+      }
+    }
+  ],
+  "commands": [
+    {
+      "name": "goal",
+      "kind": "orientation_goal",
+      "params": {"holdSteps": 5, "object": "cube", "switchDelay": 20, "threshold": 0.2}
+    }
+  ],
+  "terminations": [
+    {
+      "name": "cage_drop",
+      "feature": "cage_escape.state",
+      "compare": "AtLeast",
+      "threshold": 10.0
+    }
+  ],
+  "rewards": [
+    {
+      "name": "orientation_alignment",
+      "kind": "orientation_alignment",
+      "weight": 15.0,
+      "params": {"bound": 0.2, "command": "goal", "margin": 3.141592653589793, "object": "cube"}
+    },
+    {
+      "name": "hand_pose",
+      "kind": "hand_pose_penalty",
+      "weight": -0.2,
+      "params": {"joints": "end_effector"}
+    },
+    {"name": "action_rate", "kind": "action_rate_combined", "weight": -1.0},
+    {
+      "name": "action_hf",
+      "kind": "action_high_freq_penalty",
+      "weight": 0.0,
+      "params": {"joints": "end_effector"}
+    },
+    {
+      "name": "torque",
+      "kind": "torque_penalty",
+      "weight": -24.0,
+      "params": {"joints": "end_effector"}
+    },
+    {
+      "name": "tip_slide",
+      "kind": "tip_slide_penalty",
+      "weight": -0.3,
+      "params": {
+        "contactThreshold": 0.0,
+        "contacts": [
+          "end_effector.fingers.thumb.groups.tip.contact.any.cube",
+          "end_effector.fingers.index.groups.tip.contact.any.cube",
+          "end_effector.fingers.middle.groups.tip.contact.any.cube",
+          "end_effector.fingers.ring.groups.tip.contact.any.cube",
+          "end_effector.fingers.little.groups.tip.contact.any.cube"
+        ],
+        "object": "cube",
+        "tips": "end_effector.fingers.*.groups.tipLink"
+      }
+    },
+    {
+      "name": "cage_escape",
+      "kind": "cage_escape_penalty",
+      "weight": -500.0,
+      "params": {
+        "counterDecayRate": 0.5,
+        "dropScale": 4.0,
+        "links": "end_effector.groups.cage",
+        "margin": 0.01,
+        "maxCount": 15.0,
+        "maxOutsideSteps": 10,
+        "object": "cube",
+        "upAxis": 1,
+        "upMargin": 0.03
+      }
+    },
+    {
+      "name": "finger_collision",
+      "kind": "finger_self_collision_penalty",
+      "weight": -1.0,
+      "params": {
+        "contacts": [
+          "end_effector.groups.selfContactCount.contact.count.other_than.cube",
+          "end_effector.fingers.thumb.groups.tipSelfContact.contact.any.other_than.cube",
+          "end_effector.fingers.index.groups.tipSelfContact.contact.any.other_than.cube",
+          "end_effector.fingers.middle.groups.tipSelfContact.contact.any.other_than.cube",
+          "end_effector.fingers.ring.groups.tipSelfContact.contact.any.other_than.cube",
+          "end_effector.fingers.little.groups.tipSelfContact.contact.any.other_than.cube"
+        ]
+      }
+    },
+    {
+      "name": "hold_escalation",
+      "kind": "hold_escalation",
+      "weight": 11.4,
+      "params": {"command": "goal"}
+    },
+    {
+      "name": "palm_detach",
+      "kind": "palm_detach_reward",
+      "weight": 0.5,
+      "params": {
+        "distal": "end_effector.groups.distal.contact.any.cube",
+        "palm": "end_effector.groups.palm.contact.any.cube"
+      }
+    }
+  ],
+  "metrics": [
+    {"name": "action_delta_rms", "kind": "action_delta_rms", "reduce": "Mean"},
+    {
+      "name": "cage_escape_frequency",
+      "kind": "cage_escape_frequency",
+      "reduce": "Mean",
+      "params": {"counter": "cage_escape.state"}
+    },
+    {
+      "name": "fingertip_contact_count",
+      "kind": "fingertip_contact_count",
+      "reduce": "Mean",
+      "params": {
+        "contacts": [
+          "end_effector.fingers.thumb.groups.tip.contact.any.cube",
+          "end_effector.fingers.index.groups.tip.contact.any.cube",
+          "end_effector.fingers.middle.groups.tip.contact.any.cube",
+          "end_effector.fingers.ring.groups.tip.contact.any.cube",
+          "end_effector.fingers.little.groups.tip.contact.any.cube"
+        ]
+      }
+    },
+    {
+      "name": "joint_vel_rms",
+      "kind": "joint_vel_rms",
+      "reduce": "Mean",
+      "params": {"joints": "end_effector"}
+    },
+    {
+      "name": "cube_height_above_palm",
+      "kind": "cube_height_above_palm",
+      "reduce": "Mean",
+      "params": {"object": "cube", "upAxis": 1}
+    },
+    {
+      "name": "finger_collision_frequency",
+      "kind": "finger_collision_frequency",
+      "reduce": "Mean",
+      "params": {
+        "contacts": [
+          "end_effector.groups.selfContactCount.contact.count.other_than.cube",
+          "end_effector.fingers.thumb.groups.tipSelfContact.contact.any.other_than.cube",
+          "end_effector.fingers.index.groups.tipSelfContact.contact.any.other_than.cube",
+          "end_effector.fingers.middle.groups.tipSelfContact.contact.any.other_than.cube",
+          "end_effector.fingers.ring.groups.tipSelfContact.contact.any.other_than.cube",
+          "end_effector.fingers.little.groups.tipSelfContact.contact.any.other_than.cube"
+        ]
+      }
+    },
+    {
+      "name": "palm_detach_frequency",
+      "kind": "palm_detach_frequency",
+      "reduce": "Mean",
+      "params": {
+        "distal": "end_effector.groups.distal.contact.any.cube",
+        "palm": "end_effector.groups.palm.contact.any.cube"
+      }
+    },
+    {"name": "cube_survival_steps", "kind": "cube_survival_steps", "reduce": "Mean"},
+    {
+      "name": "success_interval",
+      "kind": "success_interval",
+      "reduce": "Mean",
+      "params": {"command": "goal"}
+    },
+    {
+      "name": "goal_reach_count",
+      "kind": "curriculum_progress",
+      "reduce": "Mean",
+      "params": {"command": "goal"}
+    },
+    {
+      "name": "reorient_command/ori_error",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {"feature": "goal.error"}
+    },
+    {
+      "name": "reorient_command/goal_reach_count",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {"feature": "goal.reach_count"}
+    }
+  ],
+  "curricula": [
+    {
+      "name": "success_curriculum",
+      "kind": "reorient_success_curriculum",
+      "params": {"command": "goal", "countThreshold": 3, "deltaPerLoop": 0.08}
+    },
+    {
+      "name": "adaptive_episode",
+      "kind": "adaptive_episode_curriculum",
+      "global": "push_scale",
+      "params": {
+        "decRate": 0.2,
+        "dropGamma": 1.0,
+        "incRate": 0.1,
+        "minScale": 0.05,
+        "targetSteps": 800
+      }
+    },
+    {
+      "name": "push_ramp",
+      "kind": "linear_progress",
+      "global": "push_ramp",
+      "params": {"rampupSteps": 160000, "warmupSteps": 10000}
+    }
+  ],
+  "globals": [
+    {"name": "push_ramp", "default": 0.0, "eval": 1.0},
+    {"name": "push_scale", "default": 0.05, "eval": 1.0}
+  ],
+  "resetValidity": {
+    "object": "cube",
+    "links": "end_effector.groups.collision",
+    "depth": 0.002,
+    "retries": 10
+  },
+  "poseClasses": {
+    "cube_spawn": {
+      "posX": [-0.01, 0.01],
+      "posY": [-0.01, 0.01],
+      "posZ": [-0.01, 0.01],
+      "uniformRotation": true
+    }
+  },
+  "dr": [
+    {
+      "key": "dr/robot/hand_link_friction_scale",
+      "target": "robot/groups/collision",
+      "temporal": "startup",
+      "distribution": [
+        "uniform_vec",
+        0.7,
+        1.3,
+        31,
+        {"power": 2.0}
+      ]
+    },
+    {
+      "key": "dr/robot/link_pseudo_inertia",
+      "target": "robot/groups/collision",
+      "temporal": "startup",
+      "distribution": [
+        "uniform_box",
+        [
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25
+        ],
+        [
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25
+        ]
+      ]
+    },
+    {
+      "key": "dr/task/object_size_scale",
+      "target": "spawn/cube",
+      "temporal": "startup",
+      "distribution": ["uniform", 0.85, 1.15]
+    },
+    {
+      "key": "dr/robot/link_shape_scale",
+      "target": "robot/groups/geometry",
+      "temporal": "startup",
+      "distribution": ["uniform", 0.97, 1.03]
+    },
+    {
+      "key": "dr/task/object_mass_com",
+      "target": "spawn/cube",
+      "temporal": "startup",
+      "distribution": ["uniform_box", [0.4, -0.003, -0.003, -0.003], [1.6, 0.003, 0.003, 0.003]]
+    },
+    {
+      "key": "dr/robot/actuator_stiffness_scale",
+      "target": "actuator/robot/end_effector",
+      "temporal": "startup",
+      "distribution": ["log_uniform_vec", 0.75, 1.5, 20]
+    },
+    {
+      "key": "dr/robot/actuator_damping_scale",
+      "target": "actuator/robot/end_effector",
+      "temporal": "startup",
+      "distribution": ["log_uniform_vec", 0.5, 2.0, 20]
+    },
+    {
+      "key": "dr/robot/hand_joint_inertia_scale",
+      "target": "robot/end_effector/joints",
+      "temporal": "startup",
+      "distribution": ["uniform_vec", 0.75, 1.3, 20]
+    },
+    {
+      "key": "dr/robot/hand_joint_offsets",
+      "target": "robot/end_effector/joints",
+      "temporal": "reset",
+      "distribution": [
+        "uniform_box",
+        [
+          -0.3,
+          0.0,
+          -0.3,
+          -0.3,
+          -0.3,
+          0.0,
+          -0.3,
+          -0.3,
+          -0.3,
+          0.0,
+          -0.3,
+          -0.3,
+          -0.3,
+          0.0,
+          -0.3,
+          -0.3,
+          -0.3,
+          0.0,
+          -0.3,
+          -0.3
+        ],
+        [
+          -0.1,
+          0.0,
+          -0.1,
+          -0.1,
+          -0.1,
+          0.0,
+          -0.1,
+          -0.1,
+          -0.1,
+          0.0,
+          -0.1,
+          -0.1,
+          -0.1,
+          0.0,
+          -0.1,
+          -0.1,
+          -0.1,
+          0.0,
+          -0.1,
+          -0.1
+        ]
+      ]
+    }
+  ],
+  "variants": {
+    "eval": {"randomInitialStep": false},
+    "play": {"randomInitialStep": false, "dropNoise": true, "dropStartupDr": true, "dropEvents": ["joint_encoder_offset"]},
+    "mjlab_100hz": {"physicsHz": 100, "integrationMethod": "backward_euler", "newtonRelStepTol": 1.1920928955078125e-06},
+    "eval500_1sm": {
+      "randomInitialStep": false,
+      "physicsHz": 500,
+      "dr": [
+        {"key": "dr/contact/hand_normal_damping", "distribution": ["constant", 1.0], "temporal": "startup", "target": "robot/groups/collision"},
+        {"key": "dr/contact/object_normal_damping", "distribution": ["constant", 1.0], "temporal": "reset", "target": "spawn/cube"}
+      ]
+    },
+    "damped": {
+      "dr": [
+        {"key": "dr/contact/hand_normal_damping", "distribution": ["constant", 1.0], "temporal": "startup", "target": "robot/groups/collision"},
+        {"key": "dr/contact/object_normal_damping", "distribution": ["constant", 1.0], "temporal": "reset", "target": "spawn/cube"}
+      ]
+    },
+    "eval_damped": {
+      "randomInitialStep": false,
+      "dr": [
+        {"key": "dr/contact/hand_normal_damping", "distribution": ["constant", 1.0], "temporal": "startup", "target": "robot/groups/collision"},
+        {"key": "dr/contact/object_normal_damping", "distribution": ["constant", 1.0], "temporal": "reset", "target": "spawn/cube"}
+      ]
+    }
+  }
+}

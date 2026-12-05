@@ -1,0 +1,16 @@
+{
+  "metadata": {
+    "name": "Wuji reorientation on an FR3 (left)",
+    "description": "A 5.4 cm cube resting in the palm-up Wuji Hand 2 of an FR3 at its start pose: at the palm-up spawn (0.0042, 0.06135, -0.0795) m in the right-hand mirror of the left wrist's frame, as the palm-up labs spawn it; goals, pushes and the cage live in the lab file"
+  },
+  "physicsHz": 100,
+  "timeLimitS": 50.0,
+  "resetState": [
+    {
+      "name": "cube",
+      "prefabName": "cube",
+      "parentFromSpawn": {"translation": [0.454287928, 0.361422551, -0.020589454]},
+      "randomization": [{"PoseRandomization": {"domainRandomizationClass": "cube_spawn"}}]
+    }
+  ]
+}

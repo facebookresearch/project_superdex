@@ -1,0 +1,42 @@
+{
+  "metadata": {
+    "name": "Wuji palm-up reorientation, skinned hand",
+    "description": "The registry's skinned Wuji Hand 2 (right) mounted palm up at the origin of a Y-up world in the reference default grasp, as the palm-up parity scene mounts its hand: a deformable skin stands in for the fingers' proximal, middle and tip links. Its free root is pinned by the lab (the slot's pinnedRoot); its controllers and actuators come from the robots registry."
+  },
+  "scene": {
+    "baseScene": "./scene/wuji_reorient.mochi_scene",
+    "spawnablePrefabs": [{"name": "cube", "path": "./scene/cube_default_contact.superdex_prefab"}]
+  },
+  "bots": [
+    {
+      "name": "wuji",
+      "path": "@bots/hands/wuji_hand2_beta1/right/wuji_hand2_beta1_skinned_right.superdex_bot",
+      "parentFromBot": {
+        "rotation": [0.7071067811865476, 0.7071067811865476, 0, 0]
+      },
+      "initialPose": [
+        0.8,
+        -0.3,
+        0.5,
+        0.4,
+        0.45,
+        -0.15,
+        0.8,
+        0.5,
+        0.45,
+        0.0,
+        0.9,
+        0.3,
+        0.6,
+        0.15,
+        1.1,
+        0.2,
+        1.2,
+        0.2,
+        0.8,
+        0.4
+      ]
+    }
+  ],
+  "slots": [{"name": "hand", "controlledBots": ["wuji"]}]
+}
