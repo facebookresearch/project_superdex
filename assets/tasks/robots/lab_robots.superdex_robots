@@ -990,6 +990,14 @@
   ],
   "robots": [
     {
+      "name": "fr3_v2_right",
+      "arm": "fr3_v2",
+      "side": "right",
+      "bots": [
+        "bots/arms/fr3_v2/fr3_v2.superdex_bot"
+      ]
+    },
+    {
       "name": "fr3_v2_2f_85_right",
       "arm": "fr3_v2",
       "side": "right",

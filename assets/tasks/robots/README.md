@@ -9,6 +9,7 @@ infers it from the slot's bot, and its parts' controllers by type (`slots.<slot>
 
 | Robot | Bot | Parts |
 | :---- | :---- | :---- |
+| `fr3_v2_right` | `@bots/arms/fr3_v2` | FR3 v2 arm, its flange bare |
 | `fr3_v2_2f_85_right` | `@bots/arm_hand_combos/fr3_v2_2f_85` | FR3 v2 arm, Robotiq 2F-85 gripper |
 | `fr3_v2_wuji_right`, `fr3_v2_wuji_left` | `@bots/arm_hand_combos/fr3_v2_wuji2_beta1` | FR3 v2 arm, skinned Wuji Hand 2 |
 | `wuji_hand2_beta1_right` | `@bots/hands/wuji_hand2_beta1` | Wuji Hand 2 on a fixed mount |

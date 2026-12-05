@@ -1,0 +1,8 @@
+{
+  "metadata": {
+    "name": "Reach",
+    "description": "Bring the TCP to a goal position above the table: mjlab_manipulation's Reach MDP: physics at 500 Hz, 1 s episodes; the goal, the rewards and the arm-table termination live in the lab files"
+  },
+  "physicsHz": 500,
+  "timeLimitS": 1.0
+}

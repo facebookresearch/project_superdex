@@ -1,0 +1,16 @@
+# SuperDex Lab task scenes
+
+SuperDex scenes (`.superdex_scene`) that SuperDex Lab's tasks build their robots from. One scene
+per arm family; its `right` slot offers every robot the tasks run on that arm, each entry with its
+own bot, placement and start pose (`initialPose`, every DOF). A lab picks an entry with its slot's
+`bot`.
+
+- `fr3_tabletop`: FR3 v2 with the 2F-85, the Wuji hand, and bare (`fr3`, the flange as TCP, starting
+  where the 2F-85's TCP starts). Its `left` slot offers the FR3 + left Wuji hand at the
+  same base, posed as the mirror image of the right entry; a lab fills one of the two slots, never both.
+
+Every base is at the origin, Z up, X toward the table. `prefabs/tabletop.mochi_scene` holds the lab
+table (`lab_table.mochi_prefab`, 0.7 x 0.7 x 0.5 m, friction 1): its top at z = 0, the base's height,
+its near edge 0.15 m ahead of the base. Its actor is `scene/table/table`. `cube_50mm.mochi_prefab` is
+the 5 cm cube the tasks spawn. Both scale the unit cube mesh in `assets/cube` (CC-BY-4.0, Meta); their
+frame is the box's corner. The bots' own terms are in their READMEs and LICENSEs.

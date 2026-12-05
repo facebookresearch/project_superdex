@@ -1,0 +1,197 @@
+{
+  "bots": [
+    {
+      "name": "fr3_2f85",
+      "path": "//arm_hand_combos/fr3_v2_2f_85/fr3_v2_2f_85.superdex_bot",
+      "initialPose": [
+        0.0,
+        -0.785398,
+        0.0,
+        -2.356194,
+        0.0,
+        1.570796,
+        1.570796,
+        0.349066,
+        0.349066,
+        -0.349066,
+        -0.349066,
+        -0.349066,
+        0.349066
+      ],
+      "parentFromBot": {
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "translation": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "fr3_wuji",
+      "path": "//arm_hand_combos/fr3_v2_wuji2_beta1/right/fr3_v2_wuji2_beta1_right.superdex_bot",
+      "initialPose": [
+        0.0,
+        -0.785398,
+        0.0,
+        -2.356194,
+        0.0,
+        1.570796,
+        1.570796,
+        0.1926,
+        -0.37,
+        0.2088,
+        0.2429,
+        0.2542,
+        0.0756,
+        0.1179,
+        0.1173,
+        0.2511,
+        0.1542,
+        0.1594,
+        0.16,
+        0.1083,
+        0.1505,
+        0.2391,
+        0.1346,
+        0.1007,
+        0.2693,
+        0.2425,
+        0.1008
+      ],
+      "parentFromBot": {
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "translation": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "fr3",
+      "path": "//arms/fr3_v2/fr3_v2.superdex_bot",
+      "initialPose": [
+        -4e-06,
+        -0.814451,
+        1e-06,
+        -2.659172,
+        -1.6e-05,
+        1.842823,
+        1.570799
+      ],
+      "parentFromBot": {
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "translation": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "fr3_wuji_left",
+      "path": "//arm_hand_combos/fr3_v2_wuji2_beta1/left/fr3_v2_wuji2_beta1_left.superdex_bot",
+      "initialPose": [
+        0.0,
+        -0.785398,
+        0.0,
+        -2.356194,
+        0.0,
+        1.570796,
+        -1.570796,
+        0.1926,
+        -0.37,
+        0.2088,
+        0.2429,
+        0.2542,
+        0.0756,
+        0.1179,
+        0.1173,
+        0.2511,
+        0.1542,
+        0.1594,
+        0.16,
+        0.1083,
+        0.1505,
+        0.2391,
+        0.1346,
+        0.1007,
+        0.2693,
+        0.2425,
+        0.1008
+      ],
+      "parentFromBot": {
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "translation": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "metadata": {
+    "name": "FR3 tabletop",
+    "description": "An FR3 v2 with the 2F-85 and the Wuji hand, and bare (its flange the TCP, starting where the 2F-85's TCP starts). Its left slot offers the FR3 + left Wuji hand, at the same base and mirrored: its TCP starts at the mirror image of the right Wuji's. Every base is at the origin (Z up, X toward the table) and at the height of the lab table's top, the table's near edge 0.15 m ahead.",
+    "version": "1.0"
+  },
+  "scene": {
+    "baseScene": "//lab_scenes/prefabs/tabletop.mochi_scene",
+    "spawnablePrefabs": [
+      {
+        "name": "cube_50mm",
+        "path": "//lab_scenes/prefabs/cube_50mm.mochi_prefab"
+      }
+    ],
+    "taskRoot": {
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "translation": [
+        0.5,
+        0,
+        0
+      ]
+    }
+  },
+  "slots": [
+    {
+      "name": "right",
+      "controlledBots": [
+        "fr3_2f85",
+        "fr3_wuji",
+        "fr3"
+      ]
+    },
+    {
+      "name": "left",
+      "controlledBots": [
+        "fr3_wuji_left"
+      ]
+    }
+  ]
+}
