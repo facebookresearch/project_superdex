@@ -822,11 +822,14 @@ NB_MODULE(superdex_lab_py, m) {
 #if MOCHI_INTERNAL
           "- a `BatchedPolicy` `batched` (e.g. a `VisionPolicy`).\n"
 #endif
-          "Giving a file and `mlp` raises. The Collector adds `action_std` noise to the policy's "
-          "action means. `teacher_policy` takes the same file types; `teacher_episode_fraction` "
-          "is the share of training episodes it drives end to end, without noise. `tanh_scale` "
-          "(one per action, for a policy whose means are `tanh_scale * tanh(u)`): add the noise "
-          "to `u`, before the tanh.")
+          "Giving a file and `mlp` raises. `action_std` is noise on the policy's action means, in "
+          "physical action units, except for policy-driven decisions with `tanh_scale` (one per "
+          "action, for a policy whose means are `tanh_scale * tanh(u)`), where it is in pre-tanh "
+          "units. Mixed expert and scripted actions still get additive physical noise; whole "
+          "teacher episodes (`teacher_episode_fraction`: the share of training episodes "
+          "`teacher_policy`, which takes the same file types, drives end to end) get none. "
+          "`sample=True` uses the MLP's own distribution and requires empty `action_std` and "
+          "`tanh_scale`.")
       .def(
           "start",
           &PyCollector::Start,

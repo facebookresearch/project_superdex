@@ -23,10 +23,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 
-// The reference defines the bytes: every step of a weighted sum is one fused multiply-add
-// (std::fma, correctly rounded), as the GPU kernels' are, so neither compiler contraction flags nor
-// the device change them.
+/* The reference defines the bytes: every step of a weighted sum is one fused multiply-add
+ * (std::fma, correctly rounded), as the GPU kernels' are, so neither compiler contraction flags nor
+ * the device change them. */
 
 using namespace mochi;
 using namespace superdex::robotics;
@@ -201,14 +202,25 @@ ImageTransformGeometry superdex::robotics::ResolveImageTransform(
     bool const wide = windowWidth >= windowHeight;
     int const shorter = wide ? windowHeight : windowWidth;
     int const longer = wide ? windowWidth : windowHeight;
-    int const resizedLonger =
-        static_cast<int>(static_cast<int64_t>(p.resizeShortSide) * longer / shorter);
-    g.resizedWidth = wide ? resizedLonger : p.resizeShortSide;
-    g.resizedHeight = wide ? p.resizeShortSide : resizedLonger;
+    int64_t const resizedLonger = static_cast<int64_t>(p.resizeShortSide) * longer / shorter;
+    MOCHI_ERROR_IF_NOT(
+        resizedLonger <= std::numeric_limits<int>::max(),
+        error,
+        "image transform: the resized dimension exceeds the supported range");
+    MOCHI_ERROR_RETURN(error, {});
+    g.resizedWidth = wide ? static_cast<int>(resizedLonger) : p.resizeShortSide;
+    g.resizedHeight = wide ? p.resizeShortSide : static_cast<int>(resizedLonger);
   }
   if (p.density > 0_r) {
-    g.renderWidth = static_cast<int>(std::lround(windowWidth * static_cast<double>(p.density)));
-    g.renderHeight = static_cast<int>(std::lround(windowHeight * static_cast<double>(p.density)));
+    double const width = std::round(windowWidth * static_cast<double>(p.density));
+    double const height = std::round(windowHeight * static_cast<double>(p.density));
+    MOCHI_ERROR_IF_NOT(
+        width <= std::numeric_limits<int>::max() && height <= std::numeric_limits<int>::max(),
+        error,
+        "image transform: the render dimension exceeds the supported range");
+    MOCHI_ERROR_RETURN(error, {});
+    g.renderWidth = static_cast<int>(width);
+    g.renderHeight = static_cast<int>(height);
   } else {
     g.renderWidth = g.resizedWidth;
     g.renderHeight = g.resizedHeight;

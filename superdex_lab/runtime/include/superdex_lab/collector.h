@@ -94,18 +94,18 @@ struct CollectorPolicy {
   /// Optional teacher labels/fallback. Binding and episode state are local to each Env.
   std::shared_ptr<ScriptedPolicyFactory const> teacher{};
   bool sample = false;
-  /// Physical Gaussian stds applied to the selected driver's action. On Expert rows the
-  /// producing mean is the teacher label; on Scripted rows it is the script output and
-  /// policyMean is absent. Neither is a draw around policyMean; PPO must refuse mixing.
+  /// Gaussian stds in physical action units, except on Policy rows when `tanhScale` is set.
+  /// Expert mixing and Scripted rows use additive noise in physical units. Their means are not
+  /// `policyMean`; PPO must refuse mixing. Whole teacher episodes receive no noise.
   std::vector<float> actionStd{};
   double expertFraction = 0.0;
   /// The share of training episodes the teacher drives end to end, drawn once per episode at its
   /// reset: their decisions are Expert rows with the teacher's action and no action noise. A
   /// batched policy still sees, and records, every decision.
   double teacherEpisodeFraction = 0.0;
-  /// With a policy whose means are tanhScale * tanh(u): actionStd is in u's units and its noise
-  /// goes before the tanh, a = tanhScale * tanh(atanh(mean / tanhScale) + std * noise).
-  /// Empty: the noise is added to the mean.
+  /// For Policy rows with means `tanhScale * tanh(u)`, use `actionStd` in u's units:
+  /// a = tanhScale * tanh(atanh(mean / tanhScale) + std * noise).
+  /// Empty: add noise in physical action units. Must be empty when `sample` is true.
   std::vector<float> tanhScale{};
   int64_t version = 0;
 };

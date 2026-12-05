@@ -152,6 +152,21 @@ TEST(ImageTransformTest, RefusesImpossibleRecords) {
   EXPECT_TRUE(refused(p)) << "blur reaching past the image";
 }
 
+TEST(ImageTransformTest, RefusesDimensionsThatCannotBeRepresented) {
+  auto const quiet = SuppressLogError();
+  ImageTransformParams p;
+  p.density = std::numeric_limits<real>::max();
+  Error densityError;
+  (void)ResolveImageTransform(p, 64, 32, densityError);
+  EXPECT_FALSE(densityError.IsOK());
+
+  p.density = 0_r;
+  p.resizeShortSide = std::numeric_limits<int>::max();
+  Error resizeError;
+  (void)ResolveImageTransform(p, 2, 1, resizeError);
+  EXPECT_FALSE(resizeError.IsOK());
+}
+
 // A hand-built geometry that ResolveImageTransform would refuse reads past its buffers, so the
 // reference refuses it too.
 TEST(ImageTransformTest, ApplyRefusesGeometriesThatDoNotFit) {

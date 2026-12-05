@@ -1503,6 +1503,10 @@ void Collector::SetPolicy(CollectorPolicy policy, mochi::Error& error) {
         error,
         "Teacher episodes need an explicit teacher.");
     MOCHI_ERROR_IF(
+        policy.sample && !policy.tanhScale.empty(),
+        error,
+        "Collector noise before the tanh cannot be combined with policy sampling.");
+    MOCHI_ERROR_IF(
         !policy.tanhScale.empty() &&
             (policy.tanhScale.size() != static_cast<std::size_t>(s.actionDim) ||
              !std::all_of(
@@ -1527,7 +1531,7 @@ void Collector::SetPolicy(CollectorPolicy policy, mochi::Error& error) {
                  policy.actionStd.end(),
                  [](float x) { return std::isfinite(x) && x >= 0.0f; })),
         error,
-        "Collector Gaussian sampling needs finite nonnegative physical action stds.");
+        "Collector Gaussian sampling needs finite nonnegative action stds.");
     MOCHI_ERROR_IF(
         policy.sample && (!policy.mlp || !policy.mlp->IsStochastic() || !policy.actionStd.empty()),
         error,
