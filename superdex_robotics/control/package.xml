@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>superdex_control</name>
+  <version>0.1.0</version>
+  <description>Robot-agnostic control core shared by the SuperDex simulator and ROS 2 robot stacks.</description>
+  <maintainer email="opensource@meta.com">SuperDex Team</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>cmake</buildtool_depend>
+  <depend>eigen</depend>
+  <depend>pinocchio</depend>
+  <depend>nlohmann-json-dev</depend>
+
+  <export>
+    <build_type>cmake</build_type>
+  </export>
+</package>
