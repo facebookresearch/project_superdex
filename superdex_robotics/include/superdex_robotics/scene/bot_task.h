@@ -520,7 +520,7 @@ struct TerminationOutcome {
  * is silent: treat "no criteria declared" as "criteria said no" and a task that never opted in
  * starts reporting failure instead of deferring to the consumer's built-in predicate.
  */
-class TerminationMonitor {
+class MOCHI_API TerminationMonitor {
  public:
   TerminationMonitor() = default;
   explicit TerminationMonitor(TerminationCriteria criteria);
