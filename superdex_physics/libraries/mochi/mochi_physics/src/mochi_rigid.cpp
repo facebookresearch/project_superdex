@@ -492,7 +492,7 @@ void rigid::SetupCollidingJacobiansImpl(
 
   // Compute Jacobians
   for (auto& jac : outJacobians) {
-    // Pairs without contacts keep their invalidated, inactive slices.
+    // Async pairs and pairs without contacts leave any slices inactive, as invalidated.
     if (!jac.isSync || jac.query->sampleIndices.empty()) {
       continue;
     }
@@ -536,6 +536,10 @@ void rigid::SetupColliderJacobiansImpl(
 
   // Compute Jacobians
   for (auto& jac : outJacobians) {
+    // Pairs without contacts leave any slices inactive, as invalidated.
+    if (jac.query->sampleIndices.empty()) {
+      continue;
+    }
     auto jacs = jac.PrepareJacs(1);
     if (jac.useContactSums) {
       dmapRigidStructure.GetJac(jac.query->sampleIndices, jacs);
