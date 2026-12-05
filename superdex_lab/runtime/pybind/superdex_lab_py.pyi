@@ -20,12 +20,14 @@ import numpy as np
 from numpy.typing import NDArray
 
 class ImageInfo(TypedDict):
-    """A lab camera image (EnvSpec::images): its name, camera and size after its transform."""
+    """A lab camera image (EnvSpec::images): its name, camera, size after its transform and frame
+    history."""
 
     name: str
     camera: str
     width: int
     height: int
+    history: int
 
 RUNNING: int
 SUCCESS: int

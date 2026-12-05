@@ -1007,11 +1007,16 @@ struct CameraImageSpec : robotics::ImageTransformParams {
   /// lab's images, and neither "actor" nor "critic", which name the lab's feature groups.
   std::string name;
   std::string camera;
+  /// The decisions whose images of this camera the policy sees, the decision's last: its frame
+  /// history (an episode's first decision repeats its own image), which the policy keeps; 1: the
+  /// decision's image alone. Part of the camera's image record (VisionStage::CameraRecords).
+  int history = 1;
 
   MOCHI_STRUCT_BEGIN(superdex::lab::CameraImageSpec)
   MOCHI_BASE_CLASS(superdex::robotics::ImageTransformParams)
   MOCHI_FIELD(name)
   MOCHI_FIELD(camera)
+  MOCHI_FIELD(history)
   MOCHI_STRUCT_END()
 };
 

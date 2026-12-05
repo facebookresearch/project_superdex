@@ -120,12 +120,14 @@ struct Features {
 };
 
 /// A camera image the lab defines for camera policies (LabConfig::images): its name, by which a
-/// learner's observation groups read it, its camera, and its size after the image transform [px].
+/// learner's observation groups read it, its camera, its size after the image transform [px], and
+/// its frame history (CameraImageSpec::history).
 struct ImageSpec {
   std::string name;
   std::string camera;
   int width = 0;
   int height = 0;
+  int history = 1;
 };
 
 /// What an env's policy and records see, fixed for the env's life.

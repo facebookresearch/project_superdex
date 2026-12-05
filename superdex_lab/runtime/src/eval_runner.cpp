@@ -598,7 +598,8 @@ std::string DescribeLab(std::string const& lab, LabKinds const& kinds, mochi::Er
               {"name", picojson::value{image.name}},
               {"camera", picojson::value{image.camera}},
               {"width", picojson::value{static_cast<double>(image.width)}},
-              {"height", picojson::value{static_cast<double>(image.height)}}});
+              {"height", picojson::value{static_cast<double>(image.height)}},
+              {"history", picojson::value{static_cast<double>(image.history)}}});
     }
     description["images"] = picojson::value{images};
   }

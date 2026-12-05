@@ -6079,7 +6079,8 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
           {.name = image.name,
            .camera = image.camera,
            .width = geometry.outputWidth,
-           .height = geometry.outputHeight});
+           .height = geometry.outputHeight,
+           .history = image.history});
     }
     return true;
   }

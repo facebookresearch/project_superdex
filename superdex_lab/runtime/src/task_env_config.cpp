@@ -869,6 +869,9 @@ std::string CheckSettings(LabConfig const& config) {
           ": each entry has a name, an identifier other than actor and critic, unique ('" +
           image.name + "')";
     }
+    if (image.history < 1) {
+      return "images: " + image.camera + ": history is at least 1";
+    }
     superdex::Error status;
     robotics::ValidateImageTransform(image, status);
     if (!status.IsOK()) {

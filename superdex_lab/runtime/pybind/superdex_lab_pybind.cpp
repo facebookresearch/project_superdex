@@ -951,13 +951,14 @@ NB_MODULE(superdex_lab_py, m) {
               entry["camera"] = image.camera;
               entry["width"] = image.width;
               entry["height"] = image.height;
+              entry["history"] = image.history;
               images.append(entry);
             }
             return images;
           },
           "The lab's camera images in its order (EnvSpec::images), each a dict of its name (a "
-          "learner's observation group), camera, and width and height after the image transform; "
-          "empty for a lab without images.")
+          "learner's observation group), camera, width and height after the image transform, and "
+          "frame history; empty for a lab without images.")
       .def_prop_ro(
           "curriculum_names", [](PyCollector const& c) { return c.Get().Spec().curricula; })
       .def_prop_ro("metric_reduce", &PyCollector::MetricReduce)
