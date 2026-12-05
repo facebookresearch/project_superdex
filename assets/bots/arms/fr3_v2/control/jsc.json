@@ -1,0 +1,54 @@
+{
+  "description": "Joint goals through a jerk-limited joint trajectory into the inverse-dynamics joint-space law on an FR3 v2 arm; kp = 900 and kd = 60 (wn 30 rad/s, damping ratio 1), with velocity and acceleration feed-forward of the filtered trajectory. The QP has zero weights, so the law is exact until a position, velocity or effort limit binds. The trajectory filter's limits are a first setting.",
+  "armature": [
+    0.1095493957400322,
+    0.1095493957400322,
+    0.1095493957400322,
+    0.1095493957400322,
+    0.11079134792089462,
+    0.11079134792089462,
+    0.11079134792089462
+  ],
+  "effort_limits": [
+    87.0,
+    87.0,
+    87.0,
+    87.0,
+    12.0,
+    12.0,
+    12.0
+  ],
+  "velocity_limits": [
+    2.62,
+    2.62,
+    2.62,
+    2.62,
+    5.26,
+    4.18,
+    5.26
+  ],
+  "effort_limit_scale": 0.9,
+  "hold_stiffness": 100.0,
+  "hold_damping": 20.0,
+  "jsc": {
+    "feedback_law": "inverse_dynamics",
+    "kp": 900.0,
+    "kd": 60.0,
+    "velocity_feed_forward": true,
+    "acceleration_feed_forward": true,
+    "setpoint_mode": false,
+    "filter": {
+      "max_velocity": 1.0,
+      "max_acceleration": 5.0,
+      "max_jerk": 100.0
+    },
+    "qp": {
+      "position_margin": 0.08,
+      "velocity_margin": 0.005,
+      "position_preview": 0.2,
+      "acceleration_weights": 0.0,
+      "effort_weights": 0.0,
+      "effort_smoothing": 0.0
+    }
+  }
+}

@@ -1,0 +1,1039 @@
+{
+  "metadata": {
+    "name": "SuperDex Lab robots",
+    "description": "The robots SuperDex Lab's example labs run on, as data: arms, end effectors and robots with their roles, controller specs and the bot files each robot simulates. A lab names this file as its \"robots\". The arms' and end effectors' actuators are mjlab-style: the arm's motors carry its JSC_V3 or IK-JSC specs' effort limits and armature, and the grippers' and hands' position actuators their width or joint_pd specs. An arm's \"armatures\" and \"frictions\" are named rotor inertia and joint friction sets, and \"armature\" and \"friction\" the ones its plant and controller models take unless a lab's robot.armature or robot.friction names another: the FR3's \"stock\" (its bot's and specs' values)."
+  },
+  "assetsRoot": "../..",
+  "arms": [
+    {
+      "name": "fr3_v2",
+      "sides": {
+        "right": {
+          "bot": "bots/arms/fr3_v2/fr3_v2.superdex_bot",
+          "joints": [
+            "fr3_joint1",
+            "fr3_joint2",
+            "fr3_joint3",
+            "fr3_joint4",
+            "fr3_joint5",
+            "fr3_joint6",
+            "fr3_joint7"
+          ],
+          "baseLink": "fr3_link0",
+          "toolLink": "fr3_link8",
+          "collisionLinks": [
+            "fr3_link1",
+            "fr3_link2",
+            "fr3_link3",
+            "fr3_link4",
+            "fr3_link5",
+            "fr3_link6",
+            "fr3_link7"
+          ]
+        },
+        "left": {
+          "bot": "bots/arms/fr3_v2/fr3_v2.superdex_bot",
+          "joints": [
+            "fr3_joint1",
+            "fr3_joint2",
+            "fr3_joint3",
+            "fr3_joint4",
+            "fr3_joint5",
+            "fr3_joint6",
+            "fr3_joint7"
+          ],
+          "baseLink": "fr3_link0",
+          "toolLink": "fr3_link8",
+          "collisionLinks": [
+            "fr3_link1",
+            "fr3_link2",
+            "fr3_link3",
+            "fr3_link4",
+            "fr3_link5",
+            "fr3_link6",
+            "fr3_link7"
+          ]
+        }
+      },
+      "controllers": {
+        "ik_jsc": "bots/arms/fr3_v2/control/ik_jsc.json",
+        "jsc_v3": "bots/arms/fr3_v2/control/jsc.json"
+      },
+      "velocityLimits": "fr3",
+      "actuators": [
+        {
+          "name": "arm",
+          "joints": [
+            "fr3_joint[1-7]"
+          ],
+          "type": "motor",
+          "effortLimit": [
+            87.0,
+            87.0,
+            87.0,
+            87.0,
+            12.0,
+            12.0,
+            12.0
+          ],
+          "armature": [
+            0.1095493957400322,
+            0.1095493957400322,
+            0.1095493957400322,
+            0.1095493957400322,
+            0.11079134792089462,
+            0.11079134792089462,
+            0.11079134792089462
+          ]
+        }
+      ],
+      "armatures": {
+        "stock": [
+          0.1095493957400322,
+          0.1095493957400322,
+          0.1095493957400322,
+          0.1095493957400322,
+          0.11079134792089462,
+          0.11079134792089462,
+          0.11079134792089462
+        ]
+      },
+      "armature": "stock",
+      "frictions": {
+        "stock": {
+          "coulomb": [
+            1.0715941190719604,
+            1.2971571683883667,
+            1.2087597846984863,
+            0.7226251363754272,
+            0.8657688498497009,
+            0.47905969619750977,
+            0.8344756960868835
+          ],
+          "viscous": [
+            1.17708420753479,
+            1.17708420753479,
+            1.17708420753479,
+            1.17708420753479,
+            0.5445902943611145,
+            0.5445902943611145,
+            0.5445902943611145
+          ]
+        }
+      },
+      "friction": "stock"
+    }
+  ],
+  "endEffectors": [
+    {
+      "name": "robotiq_2f_85",
+      "kind": "gripper",
+      "bots": {
+        "right": "bots/grippers/2f_85/2f_85.superdex_bot",
+        "left": "bots/grippers/2f_85/2f_85.superdex_bot"
+      },
+      "mountLink": "2f_85_world",
+      "tcp": {
+        "link": "2f_85_base_link",
+        "offset": [
+          0.0,
+          0.0,
+          0.1118
+        ]
+      },
+      "width": {
+        "actuated": [
+          "2f_85_left_knuckle_joint",
+          "2f_85_right_knuckle_joint"
+        ],
+        "open": [
+          0.0,
+          0.0
+        ],
+        "closed": [
+          0.8,
+          -0.8
+        ]
+      },
+      "graspSurfaces": [
+        "2f_85_left_finger_tip_link",
+        "2f_85_right_finger_tip_link"
+      ],
+      "controllers": {
+        "width": "bots/grippers/2f_85/control/width.json"
+      },
+      "actuators": [
+        {
+          "name": "end_effector",
+          "joints": [
+            "2f_85_left_knuckle_joint",
+            "2f_85_right_knuckle_joint"
+          ],
+          "type": "position",
+          "stiffness": [
+            10.0,
+            10.0
+          ],
+          "damping": [
+            0.5,
+            0.5
+          ],
+          "effortLimit": [
+            50.0,
+            50.0
+          ],
+          "armature": [
+            0.001,
+            0.001
+          ],
+          "frictionloss": 0.0,
+          "viscousDamping": 0.0
+        }
+      ]
+    },
+    {
+      "name": "wuji_hand2_beta1",
+      "kind": "hand",
+      "bots": {
+        "right": "bots/hands/wuji_hand2_beta1/right/wuji_hand2_beta1_right.superdex_bot",
+        "left": "bots/hands/wuji_hand2_beta1/left/wuji_hand2_beta1_left.superdex_bot"
+      },
+      "mountLink": "link_00_mount",
+      "tcp": {
+        "link": "link_01_wrist"
+      },
+      "joints": [
+        "joint_02_thumb_cmc_flex",
+        "joint_03_thumb_cmc_abd",
+        "joint_04_thumb_mcp",
+        "joint_05_thumb_ip",
+        "joint_09_index_finger_mcp_flex",
+        "joint_10_index_finger_mcp_abd",
+        "joint_11_index_finger_pip",
+        "joint_12_index_finger_dip",
+        "joint_16_middle_finger_mcp_flex",
+        "joint_17_middle_finger_mcp_abd",
+        "joint_18_middle_finger_pip",
+        "joint_19_middle_finger_dip",
+        "joint_23_ring_finger_mcp_flex",
+        "joint_24_ring_finger_mcp_abd",
+        "joint_25_ring_finger_pip",
+        "joint_26_ring_finger_dip",
+        "joint_30_pinky_mcp_flex",
+        "joint_31_pinky_mcp_abd",
+        "joint_32_pinky_pip",
+        "joint_33_pinky_dip"
+      ],
+      "graspSurfaces": [
+        "link_07_thumb_pad",
+        "link_14_index_finger_pad",
+        "link_21_middle_finger_pad",
+        "link_28_ring_finger_pad",
+        "link_35_pinky_pad"
+      ],
+      "fingers": {
+        "thumb": {
+          "base": "link_02_thumb_proximal",
+          "tip": "link_08_thumb_tip",
+          "surfaces": [
+            "link_06_thumb_nail",
+            "link_07_thumb_pad"
+          ],
+          "linkGroups": {
+            "tip": [
+              "link_05_thumb_distal",
+              "link_06_thumb_nail",
+              "link_07_thumb_pad"
+            ],
+            "tipSelfContact": [
+              "link_05_thumb_distal",
+              "link_06_thumb_nail"
+            ],
+            "distal": [
+              "link_05_thumb_distal"
+            ]
+          }
+        },
+        "index": {
+          "base": "link_09_index_finger_proximal",
+          "tip": "link_15_index_finger_tip",
+          "surfaces": [
+            "link_13_index_finger_nail",
+            "link_14_index_finger_pad"
+          ],
+          "linkGroups": {
+            "tip": [
+              "link_12_index_finger_distal",
+              "link_13_index_finger_nail",
+              "link_14_index_finger_pad"
+            ],
+            "tipSelfContact": [
+              "link_12_index_finger_distal",
+              "link_13_index_finger_nail"
+            ],
+            "distal": [
+              "link_12_index_finger_distal"
+            ]
+          }
+        },
+        "middle": {
+          "base": "link_16_middle_finger_proximal",
+          "tip": "link_22_middle_finger_tip",
+          "surfaces": [
+            "link_20_middle_finger_nail",
+            "link_21_middle_finger_pad"
+          ],
+          "linkGroups": {
+            "tip": [
+              "link_19_middle_finger_distal",
+              "link_20_middle_finger_nail",
+              "link_21_middle_finger_pad"
+            ],
+            "tipSelfContact": [
+              "link_19_middle_finger_distal",
+              "link_20_middle_finger_nail"
+            ],
+            "distal": [
+              "link_19_middle_finger_distal"
+            ]
+          }
+        },
+        "ring": {
+          "base": "link_23_ring_finger_proximal",
+          "tip": "link_29_ring_finger_tip",
+          "surfaces": [
+            "link_27_ring_finger_nail",
+            "link_28_ring_finger_pad"
+          ],
+          "linkGroups": {
+            "tip": [
+              "link_26_ring_finger_distal",
+              "link_27_ring_finger_nail",
+              "link_28_ring_finger_pad"
+            ],
+            "tipSelfContact": [
+              "link_26_ring_finger_distal",
+              "link_27_ring_finger_nail"
+            ],
+            "distal": [
+              "link_26_ring_finger_distal"
+            ]
+          }
+        },
+        "little": {
+          "base": "link_30_pinky_proximal",
+          "tip": "link_36_pinky_tip",
+          "surfaces": [
+            "link_34_pinky_nail",
+            "link_35_pinky_pad"
+          ],
+          "linkGroups": {
+            "tip": [
+              "link_33_pinky_distal",
+              "link_34_pinky_nail",
+              "link_35_pinky_pad"
+            ],
+            "tipSelfContact": [
+              "link_33_pinky_distal",
+              "link_34_pinky_nail"
+            ],
+            "distal": [
+              "link_33_pinky_distal"
+            ]
+          }
+        }
+      },
+      "palmLink": "link_01_wrist",
+      "linkGroups": {
+        "palm": [
+          "link_01_wrist",
+          "link_02_thumb_proximal",
+          "link_03_thumb_proximal_abd",
+          "link_09_index_finger_proximal",
+          "link_10_index_finger_proximal_abd",
+          "link_16_middle_finger_proximal",
+          "link_17_middle_finger_proximal_abd",
+          "link_23_ring_finger_proximal",
+          "link_24_ring_finger_proximal_abd",
+          "link_30_pinky_proximal",
+          "link_31_pinky_proximal_abd"
+        ],
+        "distal": [
+          "link_04_thumb_middle",
+          "link_05_thumb_distal",
+          "link_06_thumb_nail",
+          "link_07_thumb_pad",
+          "link_11_index_finger_middle",
+          "link_12_index_finger_distal",
+          "link_13_index_finger_nail",
+          "link_14_index_finger_pad",
+          "link_18_middle_finger_middle",
+          "link_19_middle_finger_distal",
+          "link_20_middle_finger_nail",
+          "link_21_middle_finger_pad",
+          "link_25_ring_finger_middle",
+          "link_26_ring_finger_distal",
+          "link_27_ring_finger_nail",
+          "link_28_ring_finger_pad",
+          "link_32_pinky_middle",
+          "link_33_pinky_distal",
+          "link_34_pinky_nail",
+          "link_35_pinky_pad"
+        ],
+        "cage": [
+          "link_01_wrist",
+          "link_02_thumb_proximal",
+          "link_03_thumb_proximal_abd",
+          "link_04_thumb_middle",
+          "link_05_thumb_distal",
+          "link_09_index_finger_proximal",
+          "link_10_index_finger_proximal_abd",
+          "link_11_index_finger_middle",
+          "link_12_index_finger_distal",
+          "link_16_middle_finger_proximal",
+          "link_17_middle_finger_proximal_abd",
+          "link_18_middle_finger_middle",
+          "link_19_middle_finger_distal",
+          "link_23_ring_finger_proximal",
+          "link_24_ring_finger_proximal_abd",
+          "link_25_ring_finger_middle",
+          "link_26_ring_finger_distal",
+          "link_30_pinky_proximal",
+          "link_31_pinky_proximal_abd",
+          "link_32_pinky_middle",
+          "link_33_pinky_distal"
+        ],
+        "collision": [
+          "link_01_wrist",
+          "link_02_thumb_proximal",
+          "link_03_thumb_proximal_abd",
+          "link_04_thumb_middle",
+          "link_05_thumb_distal",
+          "link_06_thumb_nail",
+          "link_07_thumb_pad",
+          "link_09_index_finger_proximal",
+          "link_10_index_finger_proximal_abd",
+          "link_11_index_finger_middle",
+          "link_12_index_finger_distal",
+          "link_13_index_finger_nail",
+          "link_14_index_finger_pad",
+          "link_16_middle_finger_proximal",
+          "link_17_middle_finger_proximal_abd",
+          "link_18_middle_finger_middle",
+          "link_19_middle_finger_distal",
+          "link_20_middle_finger_nail",
+          "link_21_middle_finger_pad",
+          "link_23_ring_finger_proximal",
+          "link_24_ring_finger_proximal_abd",
+          "link_25_ring_finger_middle",
+          "link_26_ring_finger_distal",
+          "link_27_ring_finger_nail",
+          "link_28_ring_finger_pad",
+          "link_30_pinky_proximal",
+          "link_31_pinky_proximal_abd",
+          "link_32_pinky_middle",
+          "link_33_pinky_distal",
+          "link_34_pinky_nail",
+          "link_35_pinky_pad"
+        ],
+        "geometry": [
+          "link_03_thumb_proximal_abd",
+          "link_04_thumb_middle",
+          "link_10_index_finger_proximal_abd",
+          "link_11_index_finger_middle",
+          "link_17_middle_finger_proximal_abd",
+          "link_18_middle_finger_middle",
+          "link_24_ring_finger_proximal_abd",
+          "link_25_ring_finger_middle",
+          "link_31_pinky_proximal_abd",
+          "link_32_pinky_middle"
+        ],
+        "selfContactCount": [
+          "link_03_thumb_proximal_abd",
+          "link_04_thumb_middle",
+          "link_07_thumb_pad",
+          "link_10_index_finger_proximal_abd",
+          "link_11_index_finger_middle",
+          "link_14_index_finger_pad",
+          "link_17_middle_finger_proximal_abd",
+          "link_18_middle_finger_middle",
+          "link_21_middle_finger_pad",
+          "link_24_ring_finger_proximal_abd",
+          "link_25_ring_finger_middle",
+          "link_28_ring_finger_pad",
+          "link_31_pinky_proximal_abd",
+          "link_32_pinky_middle",
+          "link_35_pinky_pad"
+        ]
+      },
+      "controllers": {
+        "joint_pd": "bots/hands/wuji_hand2_beta1/control/joint_pd.json",
+        "basic_jsc_pd": "bots/hands/wuji_hand2_beta1/control/basic_jsc_pd.superdex_controller"
+      },
+      "actuators": [
+        {
+          "name": "end_effector",
+          "joints": [
+            "joint_02_thumb_cmc_flex",
+            "joint_03_thumb_cmc_abd",
+            "joint_04_thumb_mcp",
+            "joint_05_thumb_ip",
+            "joint_09_index_finger_mcp_flex",
+            "joint_10_index_finger_mcp_abd",
+            "joint_11_index_finger_pip",
+            "joint_12_index_finger_dip",
+            "joint_16_middle_finger_mcp_flex",
+            "joint_17_middle_finger_mcp_abd",
+            "joint_18_middle_finger_pip",
+            "joint_19_middle_finger_dip",
+            "joint_23_ring_finger_mcp_flex",
+            "joint_24_ring_finger_mcp_abd",
+            "joint_25_ring_finger_pip",
+            "joint_26_ring_finger_dip",
+            "joint_30_pinky_mcp_flex",
+            "joint_31_pinky_mcp_abd",
+            "joint_32_pinky_pip",
+            "joint_33_pinky_dip"
+          ],
+          "type": "position",
+          "stiffness": [
+            1.354985,
+            2.198821,
+            0.886467,
+            0.654026,
+            1.345207,
+            0.88946,
+            0.779361,
+            0.656424,
+            1.299313,
+            0.942641,
+            0.73725,
+            0.710314,
+            1.276892,
+            1.013334,
+            0.859159,
+            0.648064,
+            1.102915,
+            0.910201,
+            0.861968,
+            0.656704
+          ],
+          "damping": [
+            0.04769,
+            0.062838,
+            0.027982,
+            0.020457,
+            0.047402,
+            0.027239,
+            0.024489,
+            0.020508,
+            0.045699,
+            0.027846,
+            0.023408,
+            0.022366,
+            0.046209,
+            0.028704,
+            0.027436,
+            0.020448,
+            0.043816,
+            0.026593,
+            0.027476,
+            0.020611
+          ],
+          "effortLimit": [
+            1.02,
+            0.83,
+            0.35,
+            0.21,
+            1.05,
+            0.38,
+            0.31,
+            0.3,
+            1.06,
+            0.39,
+            0.32,
+            0.29,
+            1.02,
+            0.41,
+            0.28,
+            0.3,
+            0.87,
+            0.36,
+            0.28,
+            0.3
+          ],
+          "armature": [
+            0.0005,
+            0.0005,
+            0.0002,
+            0.0002,
+            0.0005,
+            0.0002,
+            0.0002,
+            0.0002,
+            0.0005,
+            0.0002,
+            0.0002,
+            0.0002,
+            0.0005,
+            0.0002,
+            0.0002,
+            0.0002,
+            0.0005,
+            0.0002,
+            0.0002,
+            0.0002
+          ],
+          "frictionloss": 0.0,
+          "viscousDamping": 0.0
+        }
+      ]
+    },
+    {
+      "name": "wuji_hand2_beta1_skinned",
+      "kind": "hand",
+      "bots": {
+        "right": "bots/hands/wuji_hand2_beta1/right/wuji_hand2_beta1_skinned_right.superdex_bot",
+        "left": "bots/hands/wuji_hand2_beta1/left/wuji_hand2_beta1_skinned_left.superdex_bot"
+      },
+      "mountLink": "link_00_mount",
+      "tcp": {
+        "link": "link_01_wrist"
+      },
+      "joints": [
+        "joint_02_thumb_cmc_flex",
+        "joint_03_thumb_cmc_abd",
+        "joint_04_thumb_mcp",
+        "joint_05_thumb_ip",
+        "joint_09_index_finger_mcp_flex",
+        "joint_10_index_finger_mcp_abd",
+        "joint_11_index_finger_pip",
+        "joint_12_index_finger_dip",
+        "joint_16_middle_finger_mcp_flex",
+        "joint_17_middle_finger_mcp_abd",
+        "joint_18_middle_finger_pip",
+        "joint_19_middle_finger_dip",
+        "joint_23_ring_finger_mcp_flex",
+        "joint_24_ring_finger_mcp_abd",
+        "joint_25_ring_finger_pip",
+        "joint_26_ring_finger_dip",
+        "joint_30_pinky_mcp_flex",
+        "joint_31_pinky_mcp_abd",
+        "joint_32_pinky_pip",
+        "joint_33_pinky_dip"
+      ],
+      "graspSurfaces": [
+        "link_07_thumb_pad",
+        "link_14_index_finger_pad",
+        "link_21_middle_finger_pad",
+        "link_28_ring_finger_pad",
+        "link_35_pinky_pad"
+      ],
+      "fingers": {
+        "thumb": {
+          "base": "link_02_thumb_proximal",
+          "tip": "link_08_thumb_tip",
+          "surfaces": [
+            "link_06_thumb_nail",
+            "link_07_thumb_pad"
+          ],
+          "linkGroups": {
+            "tip": [
+              "link_05_thumb_distal",
+              "link_06_thumb_nail",
+              "link_07_thumb_pad"
+            ],
+            "tipSelfContact": [
+              "link_05_thumb_distal",
+              "link_06_thumb_nail"
+            ],
+            "distal": [
+              "link_05_thumb_distal"
+            ]
+          }
+        },
+        "index": {
+          "base": "link_09_index_finger_proximal",
+          "tip": "link_15_index_finger_tip",
+          "surfaces": [
+            "link_13_index_finger_nail",
+            "link_14_index_finger_pad"
+          ],
+          "linkGroups": {
+            "tip": [
+              "link_12_index_finger_distal",
+              "link_13_index_finger_nail",
+              "link_14_index_finger_pad"
+            ],
+            "tipSelfContact": [
+              "link_12_index_finger_distal",
+              "link_13_index_finger_nail"
+            ],
+            "distal": [
+              "link_12_index_finger_distal"
+            ]
+          }
+        },
+        "middle": {
+          "base": "link_16_middle_finger_proximal",
+          "tip": "link_22_middle_finger_tip",
+          "surfaces": [
+            "link_20_middle_finger_nail",
+            "link_21_middle_finger_pad"
+          ],
+          "linkGroups": {
+            "tip": [
+              "link_19_middle_finger_distal",
+              "link_20_middle_finger_nail",
+              "link_21_middle_finger_pad"
+            ],
+            "tipSelfContact": [
+              "link_19_middle_finger_distal",
+              "link_20_middle_finger_nail"
+            ],
+            "distal": [
+              "link_19_middle_finger_distal"
+            ]
+          }
+        },
+        "ring": {
+          "base": "link_23_ring_finger_proximal",
+          "tip": "link_29_ring_finger_tip",
+          "surfaces": [
+            "link_27_ring_finger_nail",
+            "link_28_ring_finger_pad"
+          ],
+          "linkGroups": {
+            "tip": [
+              "link_26_ring_finger_distal",
+              "link_27_ring_finger_nail",
+              "link_28_ring_finger_pad"
+            ],
+            "tipSelfContact": [
+              "link_26_ring_finger_distal",
+              "link_27_ring_finger_nail"
+            ],
+            "distal": [
+              "link_26_ring_finger_distal"
+            ]
+          }
+        },
+        "little": {
+          "base": "link_30_pinky_proximal",
+          "tip": "link_36_pinky_tip",
+          "surfaces": [
+            "link_34_pinky_nail",
+            "link_35_pinky_pad"
+          ],
+          "linkGroups": {
+            "tip": [
+              "link_33_pinky_distal",
+              "link_34_pinky_nail",
+              "link_35_pinky_pad"
+            ],
+            "tipSelfContact": [
+              "link_33_pinky_distal",
+              "link_34_pinky_nail"
+            ],
+            "distal": [
+              "link_33_pinky_distal"
+            ]
+          }
+        }
+      },
+      "palmLink": "link_01_wrist",
+      "linkGroups": {
+        "palm": [
+          "link_01_wrist",
+          "link_02_thumb_proximal",
+          "link_03_thumb_proximal_abd",
+          "link_09_index_finger_proximal",
+          "link_10_index_finger_proximal_abd",
+          "link_16_middle_finger_proximal",
+          "link_17_middle_finger_proximal_abd",
+          "link_23_ring_finger_proximal",
+          "link_24_ring_finger_proximal_abd",
+          "link_30_pinky_proximal",
+          "link_31_pinky_proximal_abd"
+        ],
+        "distal": [
+          "link_04_thumb_middle",
+          "link_05_thumb_distal",
+          "link_06_thumb_nail",
+          "link_07_thumb_pad",
+          "link_11_index_finger_middle",
+          "link_12_index_finger_distal",
+          "link_13_index_finger_nail",
+          "link_14_index_finger_pad",
+          "link_18_middle_finger_middle",
+          "link_19_middle_finger_distal",
+          "link_20_middle_finger_nail",
+          "link_21_middle_finger_pad",
+          "link_25_ring_finger_middle",
+          "link_26_ring_finger_distal",
+          "link_27_ring_finger_nail",
+          "link_28_ring_finger_pad",
+          "link_32_pinky_middle",
+          "link_33_pinky_distal",
+          "link_34_pinky_nail",
+          "link_35_pinky_pad"
+        ],
+        "cage": [
+          "link_01_wrist",
+          "link_02_thumb_proximal",
+          "link_03_thumb_proximal_abd",
+          "link_04_thumb_middle",
+          "link_05_thumb_distal",
+          "link_09_index_finger_proximal",
+          "link_10_index_finger_proximal_abd",
+          "link_11_index_finger_middle",
+          "link_12_index_finger_distal",
+          "link_16_middle_finger_proximal",
+          "link_17_middle_finger_proximal_abd",
+          "link_18_middle_finger_middle",
+          "link_19_middle_finger_distal",
+          "link_23_ring_finger_proximal",
+          "link_24_ring_finger_proximal_abd",
+          "link_25_ring_finger_middle",
+          "link_26_ring_finger_distal",
+          "link_30_pinky_proximal",
+          "link_31_pinky_proximal_abd",
+          "link_32_pinky_middle",
+          "link_33_pinky_distal"
+        ],
+        "collision": [
+          "link_01_wrist",
+          "link_02_thumb_proximal",
+          "link_03_thumb_proximal_abd",
+          "link_04_thumb_middle",
+          "link_05_thumb_distal",
+          "link_06_thumb_nail",
+          "link_07_thumb_pad",
+          "link_09_index_finger_proximal",
+          "link_10_index_finger_proximal_abd",
+          "link_11_index_finger_middle",
+          "link_12_index_finger_distal",
+          "link_13_index_finger_nail",
+          "link_14_index_finger_pad",
+          "link_16_middle_finger_proximal",
+          "link_17_middle_finger_proximal_abd",
+          "link_18_middle_finger_middle",
+          "link_19_middle_finger_distal",
+          "link_20_middle_finger_nail",
+          "link_21_middle_finger_pad",
+          "link_23_ring_finger_proximal",
+          "link_24_ring_finger_proximal_abd",
+          "link_25_ring_finger_middle",
+          "link_26_ring_finger_distal",
+          "link_27_ring_finger_nail",
+          "link_28_ring_finger_pad",
+          "link_30_pinky_proximal",
+          "link_31_pinky_proximal_abd",
+          "link_32_pinky_middle",
+          "link_33_pinky_distal",
+          "link_34_pinky_nail",
+          "link_35_pinky_pad"
+        ],
+        "geometry": [
+          "link_03_thumb_proximal_abd",
+          "link_04_thumb_middle",
+          "link_10_index_finger_proximal_abd",
+          "link_11_index_finger_middle",
+          "link_17_middle_finger_proximal_abd",
+          "link_18_middle_finger_middle",
+          "link_24_ring_finger_proximal_abd",
+          "link_25_ring_finger_middle",
+          "link_31_pinky_proximal_abd",
+          "link_32_pinky_middle"
+        ],
+        "selfContactCount": [
+          "link_03_thumb_proximal_abd",
+          "link_04_thumb_middle",
+          "link_07_thumb_pad",
+          "link_10_index_finger_proximal_abd",
+          "link_11_index_finger_middle",
+          "link_14_index_finger_pad",
+          "link_17_middle_finger_proximal_abd",
+          "link_18_middle_finger_middle",
+          "link_21_middle_finger_pad",
+          "link_24_ring_finger_proximal_abd",
+          "link_25_ring_finger_middle",
+          "link_28_ring_finger_pad",
+          "link_31_pinky_proximal_abd",
+          "link_32_pinky_middle",
+          "link_35_pinky_pad"
+        ]
+      },
+      "controllers": {
+        "joint_pd": "bots/hands/wuji_hand2_beta1/control/joint_pd.json",
+        "basic_jsc_pd": "bots/hands/wuji_hand2_beta1/control/basic_jsc_pd.superdex_controller"
+      },
+      "actuators": [
+        {
+          "name": "end_effector",
+          "joints": [
+            "joint_02_thumb_cmc_flex",
+            "joint_03_thumb_cmc_abd",
+            "joint_04_thumb_mcp",
+            "joint_05_thumb_ip",
+            "joint_09_index_finger_mcp_flex",
+            "joint_10_index_finger_mcp_abd",
+            "joint_11_index_finger_pip",
+            "joint_12_index_finger_dip",
+            "joint_16_middle_finger_mcp_flex",
+            "joint_17_middle_finger_mcp_abd",
+            "joint_18_middle_finger_pip",
+            "joint_19_middle_finger_dip",
+            "joint_23_ring_finger_mcp_flex",
+            "joint_24_ring_finger_mcp_abd",
+            "joint_25_ring_finger_pip",
+            "joint_26_ring_finger_dip",
+            "joint_30_pinky_mcp_flex",
+            "joint_31_pinky_mcp_abd",
+            "joint_32_pinky_pip",
+            "joint_33_pinky_dip"
+          ],
+          "type": "position",
+          "stiffness": [
+            1.354985,
+            2.198821,
+            0.886467,
+            0.654026,
+            1.345207,
+            0.88946,
+            0.779361,
+            0.656424,
+            1.299313,
+            0.942641,
+            0.73725,
+            0.710314,
+            1.276892,
+            1.013334,
+            0.859159,
+            0.648064,
+            1.102915,
+            0.910201,
+            0.861968,
+            0.656704
+          ],
+          "damping": [
+            0.04769,
+            0.062838,
+            0.027982,
+            0.020457,
+            0.047402,
+            0.027239,
+            0.024489,
+            0.020508,
+            0.045699,
+            0.027846,
+            0.023408,
+            0.022366,
+            0.046209,
+            0.028704,
+            0.027436,
+            0.020448,
+            0.043816,
+            0.026593,
+            0.027476,
+            0.020611
+          ],
+          "effortLimit": [
+            1.02,
+            0.83,
+            0.35,
+            0.21,
+            1.05,
+            0.38,
+            0.31,
+            0.3,
+            1.06,
+            0.39,
+            0.32,
+            0.29,
+            1.02,
+            0.41,
+            0.28,
+            0.3,
+            0.87,
+            0.36,
+            0.28,
+            0.3
+          ],
+          "armature": [
+            0.0005,
+            0.0005,
+            0.0002,
+            0.0002,
+            0.0005,
+            0.0002,
+            0.0002,
+            0.0002,
+            0.0005,
+            0.0002,
+            0.0002,
+            0.0002,
+            0.0005,
+            0.0002,
+            0.0002,
+            0.0002,
+            0.0005,
+            0.0002,
+            0.0002,
+            0.0002
+          ],
+          "frictionloss": 0.0,
+          "viscousDamping": 0.0
+        }
+      ]
+    }
+  ],
+  "robots": [
+    {
+      "name": "fr3_v2_2f_85_right",
+      "arm": "fr3_v2",
+      "side": "right",
+      "endEffector": "robotiq_2f_85",
+      "bots": [
+        "bots/arm_hand_combos/fr3_v2_2f_85/fr3_v2_2f_85.superdex_bot"
+      ],
+      "firmwareCompensatesEndEffector": true
+    },
+    {
+      "name": "fr3_v2_wuji_right",
+      "arm": "fr3_v2",
+      "side": "right",
+      "endEffector": "wuji_hand2_beta1_skinned",
+      "bots": [
+        "bots/arm_hand_combos/fr3_v2_wuji2_beta1/right/fr3_v2_wuji2_beta1_right.superdex_bot"
+      ],
+      "firmwareCompensatesEndEffector": true
+    },
+    {
+      "name": "fr3_v2_wuji_left",
+      "arm": "fr3_v2",
+      "side": "left",
+      "endEffector": "wuji_hand2_beta1_skinned",
+      "bots": [
+        "bots/arm_hand_combos/fr3_v2_wuji2_beta1/left/fr3_v2_wuji2_beta1_left.superdex_bot"
+      ],
+      "firmwareCompensatesEndEffector": true
+    },
+    {
+      "name": "wuji_hand2_beta1_right",
+      "endEffector": "wuji_hand2_beta1",
+      "side": "right",
+      "bots": [
+        "bots/hands/wuji_hand2_beta1/right/wuji_hand2_beta1_right.superdex_bot"
+      ]
+    },
+    {
+      "name": "wuji_hand2_beta1_skinned_right",
+      "endEffector": "wuji_hand2_beta1_skinned",
+      "side": "right",
+      "bots": [
+        "bots/hands/wuji_hand2_beta1/right/wuji_hand2_beta1_skinned_right.superdex_bot"
+      ]
+    }
+  ]
+}

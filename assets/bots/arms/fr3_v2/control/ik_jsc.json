@@ -1,0 +1,104 @@
+{
+  "description": "Pose goals through differential IK into the inverse-dynamics joint-space law on an FR3 v2 arm. kp = 900 and kd = 60 (wn 30 rad/s, damping ratio 1); IK at 200 Hz with the joint-limit damper, the first-order hold, the reference velocity low-passed at 10 Hz, and every goal shaped by the OSC's target filter. The QP has zero weights, so the effort, velocity and position limits bind through the QP rather than a clamp.",
+  "armature": [
+    0.1095493957400322,
+    0.1095493957400322,
+    0.1095493957400322,
+    0.1095493957400322,
+    0.11079134792089462,
+    0.11079134792089462,
+    0.11079134792089462
+  ],
+  "effort_limits": [
+    87.0,
+    87.0,
+    87.0,
+    87.0,
+    12.0,
+    12.0,
+    12.0
+  ],
+  "velocity_limits": [
+    2.62,
+    2.62,
+    2.62,
+    2.62,
+    5.26,
+    4.18,
+    5.26
+  ],
+  "effort_limit_scale": 0.9,
+  "hold_stiffness": 100.0,
+  "hold_damping": 20.0,
+  "jsc": {
+    "feedback_law": "inverse_dynamics",
+    "kp": 900.0,
+    "kd": 60.0,
+    "velocity_feed_forward": true,
+    "acceleration_feed_forward": false,
+    "setpoint_mode": true,
+    "qp": {
+      "position_margin": 0.08,
+      "velocity_margin": 0.005,
+      "position_preview": 0.2,
+      "acceleration_weights": 0.0,
+      "effort_weights": 0.0,
+      "effort_smoothing": 0.0
+    },
+    "ik": {
+      "solve_rate": 200.0,
+      "velocity_hold": "first_order",
+      "damping": 0.001,
+      "gain": 30.0,
+      "position_weight": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "orientation_weight": [
+        0.1,
+        0.1,
+        0.1
+      ],
+      "joint_limits": {
+        "mode": "damper",
+        "margin": 0.05,
+        "influence": 0.1,
+        "stop_distance": 0.0025
+      },
+      "reference_velocity_cutoff": 10.0,
+      "target_filter": {
+        "max_linear_velocity": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "max_linear_acceleration": [
+          5.0,
+          5.0,
+          5.0
+        ],
+        "max_linear_jerk": [
+          200.0,
+          200.0,
+          200.0
+        ],
+        "max_angular_velocity": [
+          2.5,
+          2.5,
+          2.5
+        ],
+        "max_angular_acceleration": [
+          17.0,
+          17.0,
+          17.0
+        ],
+        "max_angular_jerk": [
+          1066.666667,
+          1066.666667,
+          1066.666667
+        ]
+      }
+    }
+  }
+}

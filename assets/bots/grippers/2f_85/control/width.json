@@ -1,0 +1,8 @@
+{
+  "description": "Joint PD on the Robotiq 2F-85's actuated knuckle joints for SuperDex Lab's gripper width controller: stiffness [N m/rad], damping [N m s/rad], effort limits [N m] and armature [kg m^2] per joint, in the order of joints. No station drives this gripper in simulation, so the gains are simulation values: an overdamped closure (time constant damping / stiffness = 0.05 s) that settles within about 0.2 s. The effort limits are the bot's. The joints carry the damping as viscous friction and the armature as rotor inertia, replacing the bot's 0.1 N m s/rad viscous friction.",
+  "joints": ["2f_85_left_knuckle_joint", "2f_85_right_knuckle_joint"],
+  "stiffness": [10.0, 10.0],
+  "damping": [0.5, 0.5],
+  "effort_limits": [50.0, 50.0],
+  "armature": [0.001, 0.001]
+}
