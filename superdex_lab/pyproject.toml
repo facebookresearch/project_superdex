@@ -28,7 +28,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "superdex-lab"
-version = "1.1.0"
+version = "1.2.0"
 requires-python = ">=3.12"
 authors = [{name = "SuperDex Team"}]
 description = "SuperDex Lab: the C++ lab runtime for learning, its Python module, and Gymnasium environments"
@@ -37,8 +37,8 @@ license = "Apache-2.0"
 license-files = ["LICENSE", "thirdparty_licenses/**/*"]
 # superdex-robotics pins superdex-physics; the Gymnasium environments import superdex.physics.
 dependencies = [
-    "superdex-physics==1.1.0",
-    "superdex-robotics==1.1.0",
+    "superdex-physics==1.2.0",
+    "superdex-robotics==1.2.0",
     "gymnasium>=1.1.1",
     "h5py>=3.11.0",
     "numpy>=1.26.4",

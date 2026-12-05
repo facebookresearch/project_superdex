@@ -18,7 +18,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "superdex-recorder"
-version = "1.1.0"
+version = "1.2.0"
 requires-python = ">=3.12"
 authors = [{name = "SuperDex Team"}]
 description = "Episode recording to Rerun RRD files for SuperDex"
@@ -30,8 +30,8 @@ license-files = ["LICENSE", "thirdparty_licenses/**/*"]
 dependencies = [
     "pyarrow>=18.0.0",
     "rerun-sdk==0.33.0",
-    "superdex-physics==1.1.0",
-    "superdex-robotics==1.1.0",
+    "superdex-physics==1.2.0",
+    "superdex-robotics==1.2.0",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -44,7 +44,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-fp64 = ["superdex-recorder-fp64==1.1.0"]
+fp64 = ["superdex-recorder-fp64==1.2.0"]
 
 [project.urls]
 Homepage = "https://github.com/facebookresearch/project_superdex"
