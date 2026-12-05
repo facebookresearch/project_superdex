@@ -1,13 +1,33 @@
 # SuperDex Lab
 
-[SuperDex Lab](https://projectsuperdex.com/lab/) provides Gymnasium-based
-environment and benchmarking surfaces for Project SuperDex.
-
-Provides the `superdex.lab` package: reinforcement-learning environments, reference
-benchmark tasks, and the vectorized runners built on `superdex-robotics`.
+[SuperDex Lab](https://projectsuperdex.com/lab/) provides the lab runtime for learning on
+Project SuperDex, and Gymnasium-based environment and benchmarking surfaces.
 
 ```bash
 pip install superdex-lab
+```
+
+On a Mac its wheel needs macOS 14 or newer.
+
+It carries the `superdex.lab` package:
+
+- The C++ lab runtime for Python trainers: task envs built from lab files, the collector,
+  policies (`superdex.lab.Collector`, `superdex.lab.MlpPolicy`, ...). The `superdex-learning`
+  distribution's `superdex-train` trains on it. Its native module uses the physics and robotics
+  libraries of `superdex-physics` and `superdex-robotics`; it is single precision only.
+- `superdex.lab.artifacts`, `superdex.lab.clips` and `superdex.lab.tools`: writing policy files,
+  meshcat clips of recorded episodes (`superdex-make-clip`), and near-limit goal pools
+  (`superdex-near-limit-goals`).
+- `superdex.lab.gym`: reinforcement-learning environments, reference benchmark tasks, and the
+  vectorized runners built on `superdex-robotics`.
+
+The C++ apps (`superdex_lab_cli`, `superdex_eval`, `superdex_record_episodes`, `superdex_clip`,
+`superdex_pose_pools`) and the tests build with CMake from the repository root:
+
+```bash
+cmake -S . -B build -DSUPERDEX_BUILD_LAB=ON -DMOCHI_BUILD_TESTS=ON
+cmake --build build
+ctest --test-dir build -R superdex_lab
 ```
 
 The benchmark assets are not included with `pip install superdex-lab`. Clone the

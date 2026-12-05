@@ -14,9 +14,7 @@
 
 from __future__ import annotations
 
-import io
 import os
-import tarfile
 import tempfile
 import unittest
 import zipfile
@@ -31,39 +29,32 @@ def _source() -> Path:
 
 
 def _members(project: Path) -> dict[str, bytes]:
-    return dict.fromkeys(check_artifacts.package_data_paths(project), b"fixture\n")
+    members = dict.fromkeys(check_artifacts.package_data_paths(project), b"fixture\n")
+    members.update(dict.fromkeys(check_artifacts.INSTALLED_FILES, b"fixture\n"))
+    members["superdex/lab/_native/superdex_lab_py.abi3.so"] = b"fixture\n"
+    return members
 
 
-def _write_pair(
+def _write_wheel(
     root: Path,
     project: Path,
     version: str = "1.0.0",
     *,
     dist_info: str | None = None,
-    duplicate_pkg_info: bool = False,
-) -> tuple[Path, Path]:
-    members = _members(project)
-    wheel = root / f"superdex_lab-{version}-py3-none-any.whl"
+    skip: str | None = None,
+) -> Path:
+    wheel = root / f"superdex_lab-{version}-cp312-abi3-manylinux_2_28_x86_64.whl"
     metadata = (
         f"Metadata-Version: 2.4\nName: superdex-lab\nVersion: {version}\n\n"
     ).encode()
     with zipfile.ZipFile(wheel, "w") as archive:
-        for name, content in members.items():
-            archive.writestr(name, content)
+        for name, content in _members(project).items():
+            if name != skip:
+                archive.writestr(name, content)
         archive.writestr(
             f"{dist_info or f'superdex_lab-{version}.dist-info'}/METADATA", metadata
         )
-
-    sdist = root / f"superdex_lab-{version}.tar.gz"
-    entries = [*members.items(), ("PKG-INFO", metadata)]
-    if duplicate_pkg_info:
-        entries.append(("PKG-INFO", metadata))
-    with tarfile.open(sdist, "w:gz") as archive:
-        for name, content in entries:
-            info = tarfile.TarInfo(f"superdex_lab-{version}/{name}")
-            info.size = len(content)
-            archive.addfile(info, io.BytesIO(content))
-    return wheel, sdist
+    return wheel
 
 
 class PackagingTest(unittest.TestCase):
@@ -76,15 +67,17 @@ class PackagingTest(unittest.TestCase):
         for member in package_data:
             self.assertTrue((project / member).is_file(), member)
 
-    def test_package_data_parser_expands_globs_and_rejects_escapes(self) -> None:
+    def test_package_data_parser_applies_excludes_and_rejects_escapes(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary)
             data = project / "superdex" / "lab" / "data"
-            data.mkdir(parents=True)
+            (data / "internal").mkdir(parents=True)
             (data / "one.json").write_text("{}")
             (data / "two.json").write_text("{}")
+            (data / "internal" / "three.json").write_text("{}")
             (project / "pyproject.toml").write_text(
-                '[tool.setuptools.package-data]\n"superdex.lab" = ["data/*.json"]\n'
+                '[tool.scikit-build]\nwheel.packages = ["superdex"]\n'
+                'wheel.exclude = ["**/internal/**"]\n'
             )
             self.assertEqual(
                 (
@@ -94,70 +87,63 @@ class PackagingTest(unittest.TestCase):
                 check_artifacts.package_data_paths(project),
             )
             (project / "pyproject.toml").write_text(
-                '[tool.setuptools.package-data]\n"superdex.lab" = ["../secret.json"]\n'
+                '[tool.scikit-build]\nwheel.packages = ["../secret"]\n'
             )
-            with self.assertRaisesRegex(ValueError, "unsafe relative path"):
+            with self.assertRaisesRegex(ValueError, "unsafe package directory"):
                 check_artifacts.package_data_paths(project)
 
-    def test_matching_archives_satisfy_the_public_contract(self) -> None:
+    def test_matching_wheel_satisfies_the_public_contract(self) -> None:
         project = _source()
         with tempfile.TemporaryDirectory() as temporary:
-            wheel, sdist = _write_pair(Path(temporary), project)
-            check_artifacts.check_archives(wheel, sdist, project)
+            wheel = _write_wheel(Path(temporary), project)
+            check_artifacts.check_wheel(wheel, project)
 
-    def test_archive_contract_rejects_internal_and_undeclared_data(self) -> None:
+    def test_wheel_contract_rejects_internal_and_undeclared_data(self) -> None:
         project = _source()
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            wheel, sdist = _write_pair(root, project)
+            wheel = _write_wheel(root, project)
             with zipfile.ZipFile(wheel, "a") as archive:
                 archive.writestr("superdex/lab/example/internal/marker.py", b"fixture")
             with self.assertRaisesRegex(ValueError, "internal paths"):
-                check_artifacts.check_archives(wheel, sdist, project)
+                check_artifacts.check_wheel(wheel, project)
 
             for version, filename in (
                 ("1.0.1", "extra.json"),
                 ("1.0.2", "extra_test.json"),
             ):
-                wheel, sdist = _write_pair(root, project, version)
+                wheel = _write_wheel(root, project, version)
                 with zipfile.ZipFile(wheel, "a") as archive:
                     archive.writestr(
                         f"superdex/lab/gym/envs/benchmarks/{filename}", b"{}"
                     )
                 with self.assertRaisesRegex(ValueError, "package data inventory"):
-                    check_artifacts.check_archives(wheel, sdist, project)
+                    check_artifacts.check_wheel(wheel, project)
 
-    def test_archive_contract_requires_all_package_data_in_sdist(self) -> None:
+    def test_wheel_contract_requires_the_module_and_the_tools(self) -> None:
         project = _source()
-        missing = check_artifacts.package_data_paths(project)[0]
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            wheel, sdist = _write_pair(root, project)
-            replacement = root / "missing.tar.gz"
-            with (
-                tarfile.open(sdist, "r:gz") as source,
-                tarfile.open(replacement, "w:gz") as target,
+            for missing in (
+                "superdex/lab/_native/superdex_lab_py.abi3.so",
+                *check_artifacts.INSTALLED_FILES,
             ):
-                for member in source.getmembers():
-                    if member.name.endswith(f"/{missing}"):
-                        continue
-                    content = source.extractfile(member) if member.isfile() else None
-                    target.addfile(member, content)
-            replacement.replace(sdist)
-            with self.assertRaisesRegex(ValueError, "missing package data"):
-                check_artifacts.check_archives(wheel, sdist, project)
+                with self.subTest(missing=missing):
+                    wheel = _write_wheel(root, project, skip=missing)
+                    with self.assertRaisesRegex(ValueError, "missing"):
+                        check_artifacts.check_wheel(wheel, project)
 
-    def test_archive_contract_rejects_duplicate_wheel_members(self) -> None:
+    def test_wheel_contract_rejects_duplicate_wheel_members(self) -> None:
         project = _source()
         with tempfile.TemporaryDirectory() as temporary:
-            wheel, sdist = _write_pair(Path(temporary), project)
+            wheel = _write_wheel(Path(temporary), project)
             duplicate = check_artifacts.package_data_paths(project)[0]
             with zipfile.ZipFile(wheel, "a") as archive:
                 archive.writestr(duplicate, b"duplicate")
             with self.assertRaisesRegex(ValueError, "duplicate members"):
-                check_artifacts.check_archives(wheel, sdist, project)
+                check_artifacts.check_wheel(wheel, project)
 
-    def test_archive_contract_rejects_undeclared_recipe_json(self) -> None:
+    def test_wheel_contract_rejects_undeclared_recipe_json(self) -> None:
         project = _source()
         declared_recipe = next(
             Path(path)
@@ -166,36 +152,24 @@ class PackagingTest(unittest.TestCase):
         )
         undeclared_recipe = (declared_recipe.parent / "undeclared.json").as_posix()
         with tempfile.TemporaryDirectory() as temporary:
-            wheel, sdist = _write_pair(Path(temporary), project)
+            wheel = _write_wheel(Path(temporary), project)
             with zipfile.ZipFile(wheel, "a") as archive:
                 archive.writestr(undeclared_recipe, b"{}")
             with self.assertRaisesRegex(ValueError, "package data inventory"):
-                check_artifacts.check_archives(wheel, sdist, project)
+                check_artifacts.check_wheel(wheel, project)
 
-    def test_archive_contract_rejects_misplaced_metadata(self) -> None:
+    def test_wheel_contract_rejects_misplaced_metadata(self) -> None:
         project = _source()
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            wheel, sdist = _write_pair(root, project, dist_info="wrong-1.0.0.dist-info")
+            wheel = _write_wheel(
+                Path(temporary), project, dist_info="wrong-1.0.0.dist-info"
+            )
             with self.assertRaisesRegex(ValueError, "METADATA is outside"):
-                check_artifacts.check_archives(wheel, sdist, project)
-
-            wheel, sdist = _write_pair(root, project, duplicate_pkg_info=True)
-            with self.assertRaisesRegex(ValueError, "exactly one root PKG-INFO"):
-                check_artifacts.check_archives(wheel, sdist, project)
-
-    def test_archive_contract_rejects_version_mismatch(self) -> None:
-        project = _source()
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            wheel, _ = _write_pair(root, project, "1.0.0")
-            _, sdist = _write_pair(root, project, "2.0.0")
-            with self.assertRaisesRegex(ValueError, "artifact version mismatch"):
-                check_artifacts.check_archives(wheel, sdist, project)
+                check_artifacts.check_wheel(wheel, project)
 
     def test_install_uses_gymnasium_then_exact_wheel_without_dependencies(self) -> None:
         project = _source()
-        wheel = Path("superdex_lab-1.0.0-py3-none-any.whl")
+        wheel = Path("superdex_lab-1.0.0-cp312-abi3-manylinux_2_28_x86_64.whl")
         python = Path("venv") / "bin" / "python"
         with (
             mock.patch.object(check_artifacts, "_venv_python", return_value=python),
@@ -208,7 +182,8 @@ class PackagingTest(unittest.TestCase):
         self.assertEqual(str(wheel.resolve()), commands[1][-1])
         self.assertEqual([str(python), "-I", "-P", "-c"], commands[2][:4])
         for member in check_artifacts.package_data_paths(project):
-            self.assertIn(member, commands[2][-1])
+            if check_artifacts._is_relevant_data(member):
+                self.assertIn(member, commands[2][-1])
 
     def test_probe_derives_installed_registries_without_concrete_values(self) -> None:
         probe = check_artifacts._probe_source(

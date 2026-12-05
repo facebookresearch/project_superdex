@@ -63,14 +63,19 @@ superdex_lab_add_library(superdex_lab_reorient
 target_include_directories(superdex_lab_reorient PUBLIC reorient/include PRIVATE reorient/src)
 target_link_libraries(superdex_lab_reorient PUBLIC superdex_lab_runtime)
 
+# superdex_pose_pools' command line, for the executable and superdex_lab_py (the superdex-lab
+# wheel's superdex_pose_pools command).
+superdex_lab_add_library(superdex_lab_pose_pools_cli pose/src/pose_pools_cli.cpp)
+target_include_directories(superdex_lab_pose_pools_cli PUBLIC pose/include PRIVATE pose/src)
+target_link_libraries(superdex_lab_pose_pools_cli PRIVATE
+    superdex_lab_lift superdex_lab_pose superdex_lab_reach superdex_lab_reorient superdex_control
+)
+
 # Builds a robot's start and goal pools for pose-reaching tasks from a lab file's scene and arm.
 add_executable(superdex_pose_pools pose/apps/superdex_pose_pools.cpp)
 superdex_lab_set_options(superdex_pose_pools)
 mochi_set_long_path_aware(superdex_pose_pools)
-target_include_directories(superdex_pose_pools PRIVATE pose/src)
-target_link_libraries(superdex_pose_pools PRIVATE
-    superdex_lab_lift superdex_lab_pose superdex_lab_reach superdex_lab_reorient superdex_control
-)
+target_link_libraries(superdex_pose_pools PRIVATE superdex_lab_pose_pools_cli)
 if (TARGET superdex_lab_allocator)
     target_link_libraries(superdex_pose_pools PRIVATE superdex_lab_allocator)
 endif ()

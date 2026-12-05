@@ -147,6 +147,29 @@ if (MOCHI_USE_PYBIND)
     add_subdirectory(pybind)
 endif ()
 
+# The Python tools of the superdex.lab package, which the superdex-lab wheel installs into
+# site-packages (scikit-build-core's platlib): writing .superdex_policy files from trained weights
+# (superdex.lab.artifacts), turning superdex_clip recordings into meshcat clips (superdex.lab.clips,
+# NumPy), and near-limit goal pools (superdex.lab.tools).
+if (DEFINED SKBUILD_PLATLIB_DIR)
+    set(_superdex_lab_package "${SKBUILD_PLATLIB_DIR}/superdex/lab")
+    install(FILES tools/export_mlp.py
+        DESTINATION "${_superdex_lab_package}/artifacts"
+        COMPONENT superdex_lab_py
+    )
+    install(FILES
+        tools/clips/make_clip.py
+        tools/clips/meshcat_page.py
+        tools/clips/visual.py
+        DESTINATION "${_superdex_lab_package}/clips"
+        COMPONENT superdex_lab_py
+    )
+    install(FILES tools/near_limit_goals.py
+        DESTINATION "${_superdex_lab_package}/tools"
+        COMPONENT superdex_lab_py
+    )
+endif ()
+
 #-----------------------------------------------------------------------------
 # Tests
 #-----------------------------------------------------------------------------

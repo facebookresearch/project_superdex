@@ -199,7 +199,7 @@ jobs:
           # Map package names to wheel prefixes and expected platform counts.
           projects = {
               "superdex": ("superdex", 1),
-              "superdex-lab": ("superdex_lab", 1),
+              "superdex-lab": ("superdex_lab", 3),
               "superdex-learning": ("superdex_learning", 1),
               "superdex-mesh-cli": ("superdex_mesh_cli", 3),
               "superdex-physics": ("superdex_physics", 3),
@@ -211,7 +211,7 @@ jobs:
               "superdex-robotics-fp64": ("superdex_robotics_fp64", 3),
               "superdex-studio": ("superdex_studio", 3),
           }
-          # Emit one publishing job, or all eleven after bootstrap is complete.
+          # Emit one publishing job, or all twelve after bootstrap is complete.
           selected = os.environ["PROJECT"]
           names = projects if selected == "all" else (selected,)
           include = [

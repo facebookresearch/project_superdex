@@ -31,7 +31,9 @@ else ()
 endif ()
 superdex_lab_set_options(superdex_lab_py)
 target_include_directories(superdex_lab_py PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(superdex_lab_py PRIVATE superdex_lab_runtime superdex_lab_standard_kinds)
+target_link_libraries(superdex_lab_py PRIVATE
+    superdex_lab_pose_pools_cli superdex_lab_runtime superdex_lab_standard_kinds
+)
 mochi_set_pybind_rpath(superdex_lab_py)
 
 # On Linux, export only the module's init function, so the static libraries linked into the
@@ -51,3 +53,6 @@ if (WIN32)
 elseif (NOT SKBUILD_SABI_VERSION)
     set_target_properties(superdex_lab_py PROPERTIES SUFFIX ".so")
 endif ()
+
+install(TARGETS superdex_lab_py DESTINATION . COMPONENT superdex_lab_py)
+install(FILES superdex_lab_py.pyi DESTINATION . COMPONENT superdex_lab_py)

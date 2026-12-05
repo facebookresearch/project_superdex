@@ -69,7 +69,7 @@ def _root_folder(owner: str) -> str:
 
 def _tag_folder(owner: str, tag: str) -> str:
     folder = _root_folder(owner)
-    text = Path(folder, _ROOT_MARKER).read_text()
+    text = Path(folder, _ROOT_MARKER).read_text(encoding="utf-8")
     tags = json.loads(text) if text.strip() else {}
     if tag not in tags:
         raise KeyError(f"{tag} is not a tag of {os.path.join(folder, _ROOT_MARKER)}")
@@ -119,7 +119,7 @@ def recorded(actor: dict) -> Model | None:
 
 
 def links(bot: str) -> dict[str, Model | None]:
-    spec = json.loads(Path(bot).read_text())
+    spec = json.loads(Path(bot).read_text(encoding="utf-8"))
     out: dict[str, Model | None] = (
         links(_resolve(bot, spec["base"])) if "base" in spec else {}
     )

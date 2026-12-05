@@ -24,6 +24,7 @@
 #include <superdex_lab/standard_kinds.h>
 #include <superdex_lab/task_env.h>
 #include <superdex_lab/task_env_config.h>
+#include <superdex_lab/tasks/pose_pools_cli.h>
 
 #include "lab_error.h"
 #if MOCHI_INTERNAL
@@ -48,6 +49,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -58,6 +60,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -269,12 +272,10 @@ class PyCollector {
 
   ~PyCollector() {
     if (_collector && !_collector->Closed()) {
-      if (Py_IsInitialized() && PyGILState_Check()) {
-        nb::gil_scoped_release release;
-        _collector->Close();
-      } else {
-        _collector->Close();
-      }
+      // nanobind destroys a collector only when its Python object is deallocated, which holds the
+      // GIL.
+      nb::gil_scoped_release release;
+      _collector->Close();
     }
   }
   PyCollector(PyCollector const&) = delete;
@@ -653,6 +654,34 @@ NB_MODULE(superdex_lab_py, m) {
     }
     return taken;
   });
+  m.def(
+      "pose_pools",
+      [](std::optional<std::vector<std::string>> argv) {
+        if (!argv) {
+          argv = nb::cast<std::vector<std::string>>(nb::module_::import_("sys").attr("argv"));
+        }
+        std::vector<char const*> args;
+        for (std::string const& arg : *argv) {
+          args.push_back(arg.c_str());
+        }
+        nb::gil_scoped_release const release;
+        // On a thread of its own: superdex_pose_pools binds its thread to the Mochi context it
+        // creates, and this one may already be bound to another.
+        int code = 1;
+        std::exception_ptr failure;
+        std::thread{[&] {
+          try {
+            code = RunPosePools(static_cast<int>(args.size()), args.data());
+          } catch (...) {
+            failure = std::current_exception();
+          }
+        }}.join();
+        if (failure) {
+          std::rethrow_exception(failure);
+        }
+        return code;
+      },
+      nb::arg("argv") = nb::none());
 
   nb::class_<PyMlpPolicy>(m, "MlpPolicy")
       .def(

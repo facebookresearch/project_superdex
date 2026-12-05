@@ -42,6 +42,12 @@ def take_suppressed_logs() -> list[tuple[str, int, int, str]]:
     not printed, since the last call, by file and line; their counts then start again from 0."""
     ...
 
+def pose_pools(argv: Sequence[str] | None = None) -> int:
+    """superdex_pose_pools: builds a lab's pose pools, argv being its command line (sys.argv when
+    None), and returns its exit code: 0, 1 on failure, 2 for bad flags. The superdex-lab wheel's
+    superdex_pose_pools command."""
+    ...
+
 class RecordEvent(TypedDict):
     """Read-only, independently owned buffers. T decisions surround T+1 genuine state rows.
 
@@ -56,6 +62,9 @@ class RecordEvent(TypedDict):
     outcome: int
     failure: str
     non_finite: str
+    solver: dict[str, int | float | list[int]]
+    """The physics solver over the episode: its steps, the steps that hit an iteration cap, the
+    largest capped residual and its Newton and line-search iterations."""
     window: int
     t0: int
     steps: int
@@ -139,12 +148,12 @@ class Collector:
     """
     def __init__(
         self,
-        env_path: str,
+        lab_path: str,
         threads: int,
         seed: int = 0,
         record: Sequence[str] | None = None,
         *,
-        bot: str | None = None,
+        variant: str = "train",
     ) -> None: ...
     def set_policy(
         self,

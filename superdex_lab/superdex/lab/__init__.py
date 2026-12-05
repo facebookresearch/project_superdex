@@ -23,10 +23,35 @@ episodes) and `tools` (goal pools).
 from __future__ import annotations
 
 import importlib
+from pathlib import Path
+from types import ModuleType
 from typing import TYPE_CHECKING
 
 _NATIVE_MODULE = "superdex_lab_py"
 _SUBPACKAGES = ("artifacts", "clips", "gym", "tools")
+
+
+def _import_native() -> ModuleType:
+    """The runtime module.
+
+    Buck links the module and its Mochi into the binary, so it imports as is: superdex.physics
+    would load a second Mochi, Python's. A wheel's module links the physics and robotics libraries
+    that superdex-physics and superdex-robotics install; superdex.robotics loads them first, so the
+    process holds one copy of each, and superdex.physics' loader finds the module in `_native/`, as
+    it finds superdex.robotics'. Lab is single precision only.
+    """
+    if not (Path(__file__).resolve().parent / "_native").is_dir():
+        return importlib.import_module(_NATIVE_MODULE)
+    loader = importlib.import_module("superdex.physics.loader")
+    if loader.USE_DOUBLE_PRECISION:
+        raise ImportError(
+            "SuperDex Lab is single precision only; set SUPERDEX_PRECISION=fp32."
+        )
+    importlib.import_module("superdex.robotics")
+    payload = loader.NativePayload(
+        subpackage="lab", distribution="superdex-lab", fp64_package="superdex_lab_fp64"
+    )
+    return loader.import_module(_NATIVE_MODULE, payload=payload)
 
 
 def __getattr__(name: str) -> object:
@@ -36,7 +61,7 @@ def __getattr__(name: str) -> object:
         return module
     if name.startswith("_"):
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    native = importlib.import_module(_NATIVE_MODULE)
+    native = _import_native()
     public = {
         key: value for key, value in vars(native).items() if not key.startswith("_")
     }
@@ -49,4 +74,8 @@ def __getattr__(name: str) -> object:
 __all__ = list(_SUBPACKAGES)
 
 if TYPE_CHECKING:
-    from superdex_lab_py import *  # noqa: F401,F403
+    # The module's stub: a wheel installs it beside the module, in _native/; Buck at the top level.
+    try:
+        from ._native.superdex_lab_py import *  # noqa: F401,F403
+    except ImportError:
+        from superdex_lab_py import *  # noqa: F401,F403

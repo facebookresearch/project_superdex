@@ -57,7 +57,7 @@ from . import meshcat_page, visual
 
 
 def viewer_js(source: Path) -> str:
-    text = source.read_text()
+    text = source.read_text(encoding="utf-8")
     match = re.search(r'id="viewer-js">([^<]+)<', text)
     if match:
         return gzip.decompress(base64.b64decode(match.group(1))).decode()
@@ -146,7 +146,7 @@ def with_ghosts(
 
 
 def load(rec: Path) -> tuple[dict, dict]:
-    meta = json.loads((rec / "meta.json").read_text())
+    meta = json.loads((rec / "meta.json").read_text(encoding="utf-8"))
     names = [a["name"] for a in meta["actors"]]
     frames = int(meta["frames"])
     poses = np.fromfile(rec / "poses.bin", np.float32).reshape(frames, len(names), 7)
@@ -881,7 +881,7 @@ def main() -> None:
             viewer_js(args.viewer),
             cmds,
             args.title,
-            args.note.read_text()
+            args.note.read_text(encoding="utf-8")
             if args.note
             else note(meta, args.checkpoint)
             + (
@@ -898,7 +898,8 @@ def main() -> None:
                 "grows while a reached goal is held and turns when the next goal is drawn.</p>"
             ),
             credit,
-        )
+        ),
+        encoding="utf-8",
     )
     facts = {
         "title": args.title,
@@ -921,7 +922,9 @@ def main() -> None:
         "ghost": ghost,
         "ghost_offset": ghost_offset,
     }
-    args.out.with_suffix(".json").write_text(json.dumps(facts, indent=1))
+    args.out.with_suffix(".json").write_text(
+        json.dumps(facts, indent=1), encoding="utf-8"
+    )
     print(
         json.dumps(
             {k: facts[k] for k in ("title", "bytes", "visuals", "neutral", "ghost")}

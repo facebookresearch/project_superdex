@@ -141,6 +141,15 @@ NATIVE_DISTRIBUTIONS = (
         own_libraries=(),
         sibling_libraries=("superdex_robotics",),
     ),
+    # The Lab extension links the robotics library that superdex-robotics ships, as the recorder's
+    # does; superdex.lab loads it from its _native/ folder.
+    NativeDistribution(
+        wheel_name="superdex_lab",
+        payload_dir="superdex/lab/_native/",
+        extension="superdex_lab_py",
+        own_libraries=(),
+        sibling_libraries=("superdex_robotics",),
+    ),
 )
 
 # The GUI tools and the helper they spawn. Each carries a program plus every shared library that
@@ -182,7 +191,7 @@ TOOL_DISTRIBUTIONS = (
     ),
 )
 
-PURE_WHEEL_NAMES = ("superdex_lab", "superdex_learning", "superdex")
+PURE_WHEEL_NAMES = ("superdex_learning", "superdex")
 FP64_WHEEL_NAMES = (
     "superdex_physics_fp64",
     "superdex_robotics_fp64",
@@ -304,6 +313,24 @@ _RENDERER_THIRD_PARTY_LICENSE_FILES = _CORE_THIRD_PARTY_LICENSE_FILES + (
     "stl_reader/LICENSE",
     "tinyxml2/LICENSE",
 )
+# What the Lab extension links statically: superdex_control, the recorder's episode reader with
+# Arrow, Eigen, picojson and nanobind (the physics and robotics libraries are their own wheels').
+_LAB_THIRD_PARTY_LICENSE_FILES = (
+    "arrow/LICENSE.txt",
+    "arrow/NOTICE.txt",
+    "eigen/COPYING.APACHE",
+    "eigen/COPYING.BSD",
+    "eigen/COPYING.MINPACK",
+    "eigen/COPYING.MPL2",
+    "eigen/COPYING.README",
+    "eigen/LICENSE",
+    "lz4/LICENSE",
+    "nanobind/LICENSE",
+    "picojson/LICENSE",
+    "robin_map/LICENSE",
+    "tinyxml2/LICENSE",
+    "xsimd/LICENSE",
+) + _CONTROL_LICENSE_FILES
 THIRD_PARTY_LICENSE_FILES = {
     "superdex_mesh_cli": (
         "NOTICE.md",
@@ -331,6 +358,7 @@ THIRD_PARTY_LICENSE_FILES = {
     "superdex_recorder": ("NOTICE.md",) + _RECORDER_THIRD_PARTY_LICENSE_FILES,
     "superdex_recorder_fp64": ("NOTICE.md",) + _RECORDER_THIRD_PARTY_LICENSE_FILES,
     "superdex_physics_debugger": ("NOTICE.md",) + _RENDERER_THIRD_PARTY_LICENSE_FILES,
+    "superdex_lab": ("NOTICE.md",) + _LAB_THIRD_PARTY_LICENSE_FILES,
     "superdex_studio": ("NOTICE.md",)
     + _RENDERER_THIRD_PARTY_LICENSE_FILES
     + (
@@ -1180,8 +1208,8 @@ def check_wheel_contents(wheels: list[Path]) -> list[str]:
 # a package mirror and GitHub, which is every CI run. A wheelhouse missing them is now incomplete rather than expected,
 # so a regression fails here instead of passing quietly.
 UNBUILT_WHEELS = {
-    "Darwin": ("superdex", "superdex_lab", "superdex_learning"),
-    "Windows": ("superdex", "superdex_lab", "superdex_learning"),
+    "Darwin": ("superdex", "superdex_learning"),
+    "Windows": ("superdex", "superdex_learning"),
 }
 
 # Listed rather than taken from the keys above, so that emptying an entry cannot silently
@@ -1667,6 +1695,89 @@ print("recorder smoke ok:", "fp64" if reported else "fp32", sdrec.__file__)
 """
 )
 
+# superdex.lab loads its native module after superdex.robotics, with the physics and robotics
+# libraries superdex-physics and superdex-robotics ship: the process loads one copy of each.
+LAB_SMOKE_TEST = (
+    """
+import re
+import sys
+import sysconfig
+from pathlib import Path
+
+import superdex.lab
+import superdex.lab.artifacts.export_mlp
+import superdex.lab.clips.make_clip
+import superdex.lab.tools.near_limit_goals
+import superdex.physics
+import superdex.robotics
+
+assert hasattr(superdex.lab, "Collector"), dir(superdex.lab)
+native = sys.modules["superdex_lab_py"]
+native_dir = Path(native.__file__).resolve().parent
+assert native_dir.parts[-3:] == ("superdex", "lab", "_native"), native.__file__
+
+
+def loaded_libraries():
+    # The paths of the shared libraries this process has loaded.
+    if sys.platform == "linux":
+        with open("/proc/self/maps") as maps:
+            # A path is the sixth field and may hold spaces.
+            fields = [line.split(maxsplit=5) for line in maps]
+            return {f[5].strip() for f in fields if len(f) > 5}
+    import ctypes
+
+    if sys.platform == "darwin":
+        dyld = ctypes.CDLL(None)
+        dyld._dyld_get_image_name.argtypes = [ctypes.c_uint32]
+        dyld._dyld_get_image_name.restype = ctypes.c_char_p
+        return {dyld._dyld_get_image_name(i).decode() for i in range(dyld._dyld_image_count())}
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.K32EnumProcessModules.argtypes = [
+        wintypes.HANDLE, ctypes.POINTER(wintypes.HMODULE), wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    kernel32.GetModuleFileNameW.argtypes = [wintypes.HMODULE, wintypes.LPWSTR, wintypes.DWORD]
+    modules = (wintypes.HMODULE * 4096)()
+    needed = wintypes.DWORD()
+    assert kernel32.K32EnumProcessModules(
+        kernel32.GetCurrentProcess(), modules, ctypes.sizeof(modules), ctypes.byref(needed)
+    ), ctypes.get_last_error()
+    name = ctypes.create_unicode_buffer(32768)
+    paths = set()
+    for module in modules[: needed.value // ctypes.sizeof(wintypes.HMODULE)]:
+        if kernel32.GetModuleFileNameW(module, name, len(name)):
+            paths.add(name.value)
+    return paths
+
+
+# One copy of each Mochi library and of the Lab module: a second would carry its own Mochi state.
+# Shared-library names as each platform's linker and wheel repair tool write them.
+suffix = {
+    "linux": r"(-[0-9a-f]+)?\\.so(\\.[0-9]+)*",
+    "darwin": r"(\\.[0-9][0-9A-Za-z.-]*)?\\.dylib",
+    "win32": r"(-[0-9a-f]+)?\\.dll",
+}[sys.platform]
+prefix = "" if sys.platform == "win32" else "lib"
+loaded = loaded_libraries()
+patterns = [
+    re.compile(rf"{prefix}{stem}{suffix}", re.IGNORECASE)
+    for stem in ("mochi_physics", "mochi_pybind_core", "marl", "superdex_robotics")
+]
+patterns.append(re.compile(r"superdex_lab_py(\\.[^.]+)*\\.(so|pyd)", re.IGNORECASE))
+for pattern in patterns:
+    copies = sorted(path for path in loaded if pattern.fullmatch(Path(path).name))
+    assert len(copies) == 1, (pattern.pattern, copies)
+"""
+    + MODULE_ORIGIN_AUDIT
+    + """
+
+print("lab smoke ok:", native.__file__)
+"""
+)
+
 MISSING_ISA_PAYLOAD_TEST = """
 import platform
 import sys
@@ -1850,6 +1961,7 @@ def check_complete_install(workspace: Path, wheelhouse: Path, deps: Path) -> Non
 
     python = _create_venv(workspace / "complete")
     _install_offline(python, wheelhouse, deps, "superdex")
+    _run_script(python, LAB_SMOKE_TEST, {})
     for script in (SMOKE_TEST, RECORDER_SMOKE_TEST):
         _run_script(python, script, {"SUPERDEX_EXPECT_DOUBLE": "0"})
         _run_script(

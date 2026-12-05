@@ -28,7 +28,7 @@
 
 Run from the repository root.
 
-The default path builds the nine native distributions with `cibuildwheel` and the two pure
+The default path builds the ten native distributions with `cibuildwheel` and the two pure
 ones with `python -m build`. That is the one that produces publishable artifacts: correct
 platform tags, and the per-platform wheel repair.
 
@@ -73,9 +73,9 @@ NATIVE_DISTRIBUTIONS = (
     "superdex_mesh_cli",
     "superdex_physics_debugger",
     "superdex_studio",
+    "superdex_lab",
 )
 PURE_DISTRIBUTIONS = (
-    "superdex_lab",
     "superdex_learning",
     "superdex_meta",
 )
@@ -114,8 +114,8 @@ RENDERER_DISTRIBUTIONS = ("superdex_physics_debugger", "superdex_studio")
 
 # The recorder's distributions. CMake downloads the Rerun C++ SDK and LZ4 at configure time, and
 # the SDK's Arrow build downloads Arrow and xsimd, so these need a route out. The studio
-# links the recorder too, and is already a renderer.
-RECORDER_DISTRIBUTIONS = ("superdex_recorder", "superdex_recorder_fp64")
+# links the recorder too, and is already a renderer. Lab links the recorder.
+RECORDER_DISTRIBUTIONS = ("superdex_recorder", "superdex_recorder_fp64", "superdex_lab")
 
 # What a platform does not produce, and why. An entry is either a gap, where the wheel is meant
 # to ship from here and does not yet, or a duplicate, where another platform already produces an
@@ -174,6 +174,7 @@ CONTROL_DISTRIBUTIONS = (
     "superdex_robotics",
     "superdex_robotics_fp64",
     "superdex_studio",
+    "superdex_lab",
 )
 CONTROL_SOURCES_DIR = "build-control-sources"
 CONTROL_SOURCES = (
@@ -875,6 +876,26 @@ def host_repair_command(
     return [*_repair_program(program), *arguments]
 
 
+def host_distribution_environment(
+    root: Path, name: str, env: dict[str, str]
+) -> dict[str, str]:
+    """`env` with this distribution's own macOS deployment target, if it declares one.
+
+    cibuildwheel applies `[tool.cibuildwheel.macos.environment]` over its default target and
+    tags the wheel for it; a --host build does the same here.
+    """
+
+    environment = _cibuildwheel_table(root, name, "macos").get("environment", {})
+    target = environment.get("MACOSX_DEPLOYMENT_TARGET")
+    if platform.system() != "Darwin" or target is None:
+        return env
+    return {
+        **env,
+        "MACOSX_DEPLOYMENT_TARGET": str(target),
+        "_PYTHON_HOST_PLATFORM": f"macosx-{target}-arm64",
+    }
+
+
 def build_host(name: str, *, root: Path, output: Path, env: dict[str, str]) -> None:
     """Build one native distribution with this interpreter, then repair it.
 
@@ -886,6 +907,7 @@ def build_host(name: str, *, root: Path, output: Path, env: dict[str, str]) -> N
     See `HOST_NO_ISOLATION_FLAGS` for why neither frontend flag is optional here.
     """
 
+    env = host_distribution_environment(root, name, env)
     with tempfile.TemporaryDirectory(prefix=f"{name}-raw-") as workspace:
         raw = Path(workspace)
         _run(

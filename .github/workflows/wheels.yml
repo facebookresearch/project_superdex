@@ -5,7 +5,7 @@
 # producing a release set means; narrow the inputs when you are chasing one toolchain problem.
 #
 #   distribution   which artifact set. `superdex_python` builds `superdex-physics`; `pure`
-#                  builds the two py3-none-any wheels and the SuperDex Lab sdist.
+#                  builds the two py3-none-any wheels.
 #   platform       which runner. `all` fans out to the three.
 #   verify         run the check stage. Only meaningful on a full matrix, because
 #                  `check_wheels.py` judges the wheelhouse as a set and a partial one fails its
@@ -42,7 +42,7 @@ on:
   workflow_dispatch:
     inputs:
       distribution:
-        description: 'Artifact set (pure includes the separate SuperDex Lab sdist)'
+        description: 'Artifact set'
         type: choice
         default: all
         options:
@@ -55,6 +55,7 @@ on:
           - superdex_mesh_cli
           - superdex_physics_debugger
           - superdex_studio
+          - superdex_lab
           - pure
           - all
       platform:
@@ -123,6 +124,7 @@ jobs:
               "superdex_mesh_cli",
               "superdex_physics_debugger",
               "superdex_studio",
+              "superdex_lab",
           ]
           OSES = ["ubuntu-22.04", "macos-26", "windows-2022"]
 
@@ -236,6 +238,22 @@ jobs:
             --only "${{ matrix.dist }}" \
             --container-network
 
+      # The Lab wheel's own contract: no internal paths, its package data, the native module and
+      # the tools in superdex/lab, and an install that registers the Gymnasium environments. The
+      # verify job's check_wheels.py imports the module beside superdex-physics and superdex-robotics.
+      - name: Check the SuperDex Lab wheel
+        if: matrix.dist == 'superdex_lab'
+        shell: bash
+        run: |
+          shopt -s nullglob
+          lab_wheels=(wheelhouse/superdex_lab-*.whl)
+          if (( ${#lab_wheels[@]} != 1 )); then
+            echo "::error::expected one SuperDex Lab wheel; found ${#lab_wheels[@]}"
+            exit 1
+          fi
+          PYTHONPATH="$PWD/superdex_lab" python -m test.packaging.check_artifacts \
+            --wheel "${lab_wheels[0]}"
+
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: wheel-${{ matrix.os }}-${{ matrix.dist }}
@@ -265,35 +283,13 @@ jobs:
         run: |
           python tools/build_wheels.py \
             --output wheelhouse \
-            --only superdex_lab \
             --only superdex_learning \
             --only superdex_meta
 
-      - name: Build the SuperDex Lab source distribution
-        shell: bash
-        run: python -m build --sdist --outdir lab-sdist superdex_lab
-      - name: Check the SuperDex Lab artifacts
-        shell: bash
-        run: |
-          shopt -s nullglob
-          lab_wheels=(wheelhouse/superdex_lab-*.whl)
-          lab_sdists=(lab-sdist/superdex_lab-*.tar.gz)
-          if (( ${#lab_wheels[@]} != 1 || ${#lab_sdists[@]} != 1 )); then
-            echo "::error::expected one SuperDex Lab wheel and sdist; found ${#lab_wheels[@]} and ${#lab_sdists[@]}"
-            exit 1
-          fi
-          PYTHONPATH="$PWD/superdex_lab" python -m test.packaging.check_artifacts \
-            --wheel "${lab_wheels[0]}" \
-            --sdist "${lab_sdists[0]}"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: wheel-pure
           path: wheelhouse/*.whl
-          if-no-files-found: error
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: sdist-superdex-lab
-          path: lab-sdist/*.tar.gz
           if-no-files-found: error
 
   # Every wheel the run produced, flat, in one artifact, so `pip install --find-links` can be

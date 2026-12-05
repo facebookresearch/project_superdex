@@ -13,16 +13,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Validate and install an explicit SuperDex Lab wheel/sdist pair."""
+"""Validate and install an explicit SuperDex Lab wheel."""
 
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import os
 import re
 import subprocess
 import sys
-import tarfile
 import tempfile
 import tomllib
 import venv
@@ -34,12 +34,28 @@ from pathlib import Path, PurePosixPath
 
 DISTRIBUTION = "superdex-lab"
 
+# What CMake installs into the superdex.lab package: the native module in its _native/ folder (its
+# file name depends on the platform and ABI) with its stub, and the tools.
+NATIVE_MODULE = "superdex_lab_py"
+NATIVE_DIR = "superdex/lab/_native"
+INSTALLED_FILES = (
+    f"{NATIVE_DIR}/superdex_lab_py.pyi",
+    "superdex/lab/artifacts/export_mlp.py",
+    "superdex/lab/clips/make_clip.py",
+    "superdex/lab/clips/meshcat_page.py",
+    "superdex/lab/clips/visual.py",
+    "superdex/lab/tools/near_limit_goals.py",
+)
+_NATIVE_MODULE_FILE = re.compile(
+    rf"{NATIVE_DIR}/{NATIVE_MODULE}(\.[A-Za-z0-9_-]+)?\.(so|pyd)"
+)
+
 
 def _project_root(project_root: Path | None = None) -> Path:
     return (project_root or Path(__file__).resolve().parents[2]).resolve()
 
 
-def _safe_pattern(value: str, source: str) -> PurePosixPath:
+def _safe_package(value: str, source: str) -> PurePosixPath:
     parts = value.split("/")
     path = PurePosixPath(value)
     if (
@@ -49,52 +65,43 @@ def _safe_pattern(value: str, source: str) -> PurePosixPath:
         or path.is_absolute()
         or any(part in {"", ".", ".."} for part in parts)
     ):
-        raise ValueError(f"{source}: unsafe relative path pattern {value!r}")
+        raise ValueError(f"{source}: unsafe package directory {value!r}")
     return path
 
 
-def _expand_source_pattern(root: Path, pattern: PurePosixPath, source: str) -> set[str]:
-    matches: set[str] = set()
-    for match in root.glob(pattern.as_posix()):
-        if not match.is_file():
-            continue
-        resolved = match.resolve()
-        try:
-            relative = resolved.relative_to(root)
-        except ValueError as error:
-            raise ValueError(f"{source}: path escapes project root: {match}") from error
-        matches.add(relative.as_posix())
-    if not matches:
-        raise ValueError(f"{source}: pattern matches no source files: {pattern}")
-    return matches
+def _excluded(relative: str, patterns: Sequence[str]) -> bool:
+    return any(fnmatch.fnmatchcase(relative, pattern) for pattern in patterns)
 
 
 def package_data_paths(project_root: Path | None = None) -> tuple[str, ...]:
-    """Return concrete package-data paths declared by pyproject.toml."""
+    """Return every file the wheel's packages carry, as scikit-build-core selects them.
+
+    The packages are `[tool.scikit-build] wheel.packages`, every file in them, less
+    `wheel.exclude`.
+    """
     root = _project_root(project_root)
     with (root / "pyproject.toml").open("rb") as stream:
-        package_data = tomllib.load(stream)["tool"]["setuptools"]["package-data"]
+        wheel = tomllib.load(stream)["tool"]["scikit-build"]["wheel"]
+    excludes = tuple(wheel.get("exclude", ()))
     paths: set[str] = set()
-    for package, entries in package_data.items():
-        components = package.split(".")
-        if (
-            not components
-            or any(not part or part in {".", ".."} for part in components)
-            or "/" in package
-            or "\\" in package
-        ):
-            raise ValueError(f"pyproject.toml: unsafe package name {package!r}")
-        for entry in entries:
-            pattern = PurePosixPath(*components) / _safe_pattern(
-                entry, "pyproject.toml"
+    for package in wheel["packages"]:
+        directory = root / _safe_package(package, "pyproject.toml wheel.packages")
+        if not directory.is_dir():
+            raise ValueError(
+                f"pyproject.toml: package directory {package!r} is missing"
             )
-            paths.update(
-                _expand_source_pattern(
-                    root,
-                    pattern,
-                    f"pyproject.toml package-data {package!r} entry {entry!r}",
-                )
-            )
+        for path in directory.rglob("*"):
+            if not path.is_file():
+                continue
+            resolved = path.resolve()
+            try:
+                relative = resolved.relative_to(root).as_posix()
+            except ValueError as error:
+                raise ValueError(
+                    f"pyproject.toml: path escapes project root: {path}"
+                ) from error
+            if not _excluded(relative, excludes):
+                paths.add(relative)
     return tuple(sorted(paths))
 
 
@@ -134,44 +141,6 @@ def _wheel(path: Path) -> tuple[str, set[str]]:
     return match.group(1), set(names)
 
 
-def _sdist(path: Path) -> tuple[str, set[str], set[str]]:
-    match = re.fullmatch(r"superdex_lab-([^-]+)\.tar\.gz", path.name)
-    if match is None:
-        raise ValueError(f"{path.name}: expected a superdex_lab sdist filename")
-    try:
-        with tarfile.open(path, "r:gz") as archive:
-            members = archive.getmembers()
-            roots = {PurePosixPath(member.name).parts[0] for member in members}
-            expected_root = f"superdex_lab-{match.group(1)}"
-            if roots != {expected_root}:
-                raise ValueError(f"{path.name}: expected one root {expected_root!r}")
-            pkg_info_members = [
-                member
-                for member in members
-                if member.name == f"{expected_root}/PKG-INFO" and member.isfile()
-            ]
-            if len(pkg_info_members) != 1:
-                raise ValueError(f"{path.name}: expected exactly one root PKG-INFO")
-            pkg_info = archive.extractfile(pkg_info_members[0])
-            assert pkg_info is not None
-            identity = _metadata(pkg_info.read(), path.name)
-            names = {
-                PurePosixPath(*PurePosixPath(member.name).parts[1:]).as_posix()
-                for member in members
-                if len(PurePosixPath(member.name).parts) > 1
-            }
-            files = {
-                PurePosixPath(*PurePosixPath(member.name).parts[1:]).as_posix()
-                for member in members
-                if member.isfile() and len(PurePosixPath(member.name).parts) > 1
-            }
-    except (OSError, tarfile.TarError, KeyError) as error:
-        raise ValueError(f"{path.name}: cannot read sdist: {error}") from error
-    if identity != (DISTRIBUTION, match.group(1)):
-        raise ValueError(f"{path.name}: filename and PKG-INFO identity differ")
-    return match.group(1), names, files
-
-
 def _check_no_internal_paths(source: str, names: set[str]) -> None:
     internal = sorted(
         name
@@ -189,33 +158,26 @@ def _is_relevant_data(name: str) -> bool:
     )
 
 
-def check_archives(
-    wheel: Path,
-    sdist: Path,
-    project_root: Path | None = None,
-) -> None:
-    wheel_version, wheel_names = _wheel(wheel)
-    sdist_version, sdist_names, sdist_files = _sdist(sdist)
-    if wheel_version != sdist_version:
-        raise ValueError(
-            f"artifact version mismatch: wheel={wheel_version}, sdist={sdist_version}"
-        )
+def check_wheel(wheel: Path, project_root: Path | None = None) -> None:
+    _, wheel_names = _wheel(wheel)
+    _check_no_internal_paths(wheel.name, wheel_names)
 
     root = _project_root(project_root)
     expected_data = {
         name for name in package_data_paths(root) if _is_relevant_data(name)
     }
     actual_data = {name for name in wheel_names if _is_relevant_data(name)}
-    _check_no_internal_paths(wheel.name, wheel_names)
-    _check_no_internal_paths(sdist.name, sdist_names)
     if actual_data != expected_data:
         raise ValueError(
             f"{wheel.name}: package data inventory differs: "
             f"expected={sorted(expected_data)!r}, actual={sorted(actual_data)!r}"
         )
-    missing_sdist = sorted(expected_data - sdist_files)
-    if missing_sdist:
-        raise ValueError(f"{sdist.name}: missing package data {missing_sdist!r}")
+
+    missing = [name for name in INSTALLED_FILES if name not in wheel_names]
+    if not any(_NATIVE_MODULE_FILE.fullmatch(name) for name in wheel_names):
+        missing.append(f"the {NATIVE_MODULE} extension module in {NATIVE_DIR}")
+    if missing:
+        raise ValueError(f"{wheel.name}: missing {missing!r}")
 
 
 def _venv_python(root: Path) -> Path:
@@ -327,6 +289,17 @@ if recipe_path.is_file() and manifest_path.is_file():
         actual_recipe_json,
         expected_recipe_json,
     )
+
+# The native module loads beside superdex-physics and superdex-robotics, which this install leaves
+# out (tools/check_wheels.py imports it with them): here, it and the tools are in place.
+installed_files = {INSTALLED_FILES!r}
+missing = [name for name in installed_files if not (root / name).is_file()]
+assert not missing, missing
+native_dir = root / {NATIVE_DIR!r}
+assert any(
+    path.name.startswith({NATIVE_MODULE!r} + ".") and path.suffix in {{".so", ".pyd"}}
+    for path in native_dir.iterdir()
+), sorted(path.name for path in native_dir.iterdir())
 """
 
 
@@ -374,17 +347,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--wheel", required=True, type=lambda value: _artifact(value, ".whl")
     )
-    parser.add_argument(
-        "--sdist", required=True, type=lambda value: _artifact(value, ".tar.gz")
-    )
     args = parser.parse_args(argv)
     try:
-        check_archives(args.wheel, args.sdist)
+        check_wheel(args.wheel)
         check_install(args.wheel)
     except (ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
-    print(f"Checked {args.wheel} and {args.sdist}")
+    print(f"Checked {args.wheel}")
     return 0
 
 
