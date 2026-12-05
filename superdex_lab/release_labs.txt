@@ -1,0 +1,26 @@
+# The release labs: the labs every release builds and trains from the exported tree.
+#
+# One lab per line, as `<lab> [<learn>]`: the lab file and, optionally, the learn file it trains
+# with, both relative to assets/ and outside any internal/ directory. Without a learn file the
+# trainer's defaults apply. Lines starting with # are comments.
+#
+# What checks each lab:
+#   - superdex_lab_test (ReleaseLabsTest) loads it and steps it with the standard kinds.
+#   - tools/smoke_release_labs.py trains it for two iterations with superdex-train, from installed
+#     superdex-lab and superdex-learning wheels.
+tasks/wuji_reorient/wuji_reorient.superdex_lab tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn
+tasks/wuji_reorient/wuji_reorient_palm_down.superdex_lab tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn
+tasks/wuji_reorient/wuji_reorient_skinned.superdex_lab tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn
+tasks/wuji_reorient/wuji_arm_reorient_fr3.superdex_lab tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn
+tasks/wuji_reorient/wuji_arm_reorient_fr3_left.superdex_lab tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn
+tasks/yam_lift_cube/yam_lift_cube.superdex_lab tasks/yam_lift_cube/yam_lift_cube.ppo.superdex_learn
+tasks/lift/lift_fr3_2f85.superdex_lab tasks/lift/lift.ppo.superdex_learn
+tasks/lift/lift_fr3_2f85_epfoff.superdex_lab tasks/lift/lift.ppo.superdex_learn
+tasks/reach/reach_fr3.superdex_lab tasks/reach/reach.ppo.superdex_learn
+tasks/reach/reach_fr3_2f85.superdex_lab tasks/reach/reach.ppo.superdex_learn
+tasks/reach/reach_fr3_wuji.superdex_lab tasks/reach/reach.ppo.superdex_learn
+tasks/reach/reach_fr3_wuji_left.superdex_lab tasks/reach/reach.ppo.superdex_learn
+tasks/policyik/policyik_fr3_2f85_gm_ft_above_table_v1_jqp_tablestop_cmdclip.superdex_lab tasks/policyik/policyik.ppo.superdex_learn
+tasks/g1_velocity_flat/g1_velocity_flat.superdex_lab tasks/g1_velocity_flat/g1_velocity_flat.ppo.superdex_learn
+tasks/g1_velocity_flat/g1_velocity_flat_mjlab.superdex_lab tasks/g1_velocity_flat/g1_velocity_flat.ppo.superdex_learn
+tasks/g1_velocity_flat/g1_velocity_flat_mjlab_full_collision.superdex_lab tasks/g1_velocity_flat/g1_velocity_flat.ppo.superdex_learn

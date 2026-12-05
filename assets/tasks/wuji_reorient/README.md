@@ -41,6 +41,27 @@ contact and joint settings are the bots' own. `wuji_reorient.ppo.superdex_learn`
 | DR | At startup: link friction, link mass and inertia, cube size, mass and center of mass, finger shape scale, actuator stiffness and damping, joint armature. Each episode: a joint encoder offset of up to 0.01 rad. The reset opens the flex joints U(-0.3, -0.1) rad from the default grasp |
 | Variants | `eval`, `play` (no noise, DR, encoder offset or pushes; 60 s), `damped` and `eval_damped` (1 s/m normal contact damping on the hand and the cube), `eval500_1sm` (500 Hz and that damping) |
 
+## Train and evaluate
+
+Run these from the repository root, with the `superdex-lab` and `superdex-learning` wheels installed and `superdex_eval` from the Lab
+CMake build (`-DSUPERDEX_BUILD_LAB=ON`, see `superdex_lab/README.md`). `--threads` is the collector's and torch's threads: the
+release's results used 88 on one host; fewer threads train the same lab but not bit for bit the same run. Pass `--iterations`: the run's
+length is otherwise the learn file's `max_iterations`.
+
+```bash
+superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_reorient.superdex_lab \
+  --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --log_dir runs/wuji_reorient \
+  --num_envs 8192 --threads 88 --stop quota --seed 1 --iterations 10000
+superdex_eval --lab runs/wuji_reorient/params/wuji_reorient.superdex_lab --variant play \
+  --policy runs/wuji_reorient/model_9999.superdex_policy --episodes 256 \
+  --out runs/wuji_reorient/eval.jsonl
+```
+
+The release trains 10,000 iterations (`wuji_reorient.ppo.superdex_learn` says 5000) and evaluates the `play` variant at
+the lab's own seed (no `--seed`; `--seed N` draws other episodes). The score is goals per episode: the mean over the 256
+rows of `reorient_command/goal_reach_count`. The bar: at least 29.1 goals per episode. Drops are rows whose outcome is
+`cage_drop`. Episodes end on the time limit, so the summary's `successRate` reads 0.
+
 ## Known limits
 
 - `wuji_reorient_palm_down`: 35 of the 256 fixed test starts (the `play` variant at the lab's seed) drop the cube for every policy tried and at zero action, each at the same decision, while the hand-over still carries half the cube's weight. They cluster at a small spawn offset across the palm and score near 0 goals for every policy.

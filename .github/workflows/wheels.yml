@@ -398,3 +398,15 @@ jobs:
       - name: Check
         shell: bash
         run: python tools/check_wheels.py wheelhouse
+
+      # Every release lab (superdex_lab/release_labs.txt) trains for two iterations from this
+      # platform's superdex-lab and superdex-learning wheels, in an environment of its own. Once
+      # per platform rather than per Python, because it installs Torch (PyTorch's CPU build).
+      - name: Train the release labs
+        if: matrix.python == env.PYTHON_VERSION
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          python tools/smoke_release_labs.py \
+            --wheelhouse wheelhouse \
+            --torch-index-url https://download.pytorch.org/whl/cpu

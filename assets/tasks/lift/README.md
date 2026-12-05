@@ -16,6 +16,32 @@ mjlab_manipulation's Lift as a SuperDex Lab lab, with its terms in C++. The rele
 
 The robot (`fr3_v2_2f_85_right`) comes from `../robots/lab_robots.superdex_robots`.
 
+## Train and evaluate
+
+The release lab is `lift_fr3_2f85_epfoff`. Run these from the repository root, with the `superdex-lab` and `superdex-learning` wheels installed and `superdex_eval` from the Lab
+CMake build (`-DSUPERDEX_BUILD_LAB=ON`, see `superdex_lab/README.md`). `--threads` is the collector's and torch's threads: the
+release's results used 88 on one host; fewer threads train the same lab but not bit for bit the same run. Pass `--iterations`: the run's
+length is otherwise the learn file's `max_iterations`.
+
+```bash
+superdex-train ppo --lab assets/tasks/lift/lift_fr3_2f85_epfoff.superdex_lab \
+  --learn assets/tasks/lift/lift.ppo.superdex_learn --log_dir runs/lift_epfoff \
+  --num_envs 1024 --threads 88 --stop quota --seed 1 --iterations 3000
+superdex_eval --lab runs/lift_epfoff/params/lift_fr3_2f85_epfoff.superdex_lab --variant eval \
+  --policy runs/lift_epfoff/model_2999.superdex_policy --episodes 256 --seed 0 \
+  --out runs/lift_epfoff/eval.jsonl
+```
+
+The release trains 3000 iterations (`lift.ppo.superdex_learn` says 1500, upstream's) and scores the last checkpoint.
+Success is `lift/episode_success`: 1 when the cube came within 5 cm of the goal at any decision of the episode (reduce Max).
+Read it per row (`metrics`) or as its mean in the summary line. The summary's `successRate` counts only episodes that end
+with the outcome `success`; Lift's labs record no `success` outcome, so it reads 0 here. The bar: `lift/episode_success` in at
+least 254 of 256 episodes.
+
+`lift/at_goal` (`at_goal` reduced by `Last`) is the final-state version of the same test. For the release policy on
+`lift_fr3_2f85_epfoff` the two agree closely: 256/256 and 254/256 over 256 episodes. Both are `at_goal` terms
+(`superdex_lab/tasks/lift/src/lift_terms.h`).
+
 ## Contact and friction
 
 The 2F-85's contact is Mochi's default on both labs: all nine of its collision links run penalty 1e9 with 5 mm

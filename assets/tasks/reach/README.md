@@ -23,6 +23,28 @@ at the end.
 Contacts are undamped (zero normal contact damping on every actor of the four labs); MuJoCo's default contact is
 critically damped.
 
+## Train and evaluate
+
+Run these from the repository root, with the `superdex-lab` and `superdex-learning` wheels installed and `superdex_eval` from the Lab
+CMake build (`-DSUPERDEX_BUILD_LAB=ON`, see `superdex_lab/README.md`). `--threads` is the collector's and torch's threads: the
+release's results used 88 on one host; fewer threads train the same lab but not bit for bit the same run. Pass `--iterations`: the run's
+length is otherwise the learn file's `max_iterations`.
+
+```bash
+superdex-train ppo --lab assets/tasks/reach/reach_fr3_2f85.superdex_lab \
+  --learn assets/tasks/reach/reach.ppo.superdex_learn --log_dir runs/reach_fr3_2f85 \
+  --num_envs 1024 --threads 88 --stop quota --seed 1 --iterations 1500
+superdex_eval --lab runs/reach_fr3_2f85/params/reach_fr3_2f85.superdex_lab --variant eval \
+  --policy runs/reach_fr3_2f85/model_1499.superdex_policy --episodes 256 --seed 0 \
+  --out runs/reach_fr3_2f85/eval.jsonl
+```
+
+Every robot's lab trains and evaluates the same way (replace `reach_fr3_2f85`). Success is `reach/episode_success`: 1 when
+the TCP came within 5 cm of the goal at any decision (reduce Max); `reach/success` is the same test at the episode's last
+decision (reduce Last). Read them per row (`metrics`) or as means in the summary line. The summary's `successRate` counts
+only episodes that end with the outcome `success`; Reach's labs record no `success` outcome, so it reads 0 here. The bar:
+`reach/episode_success` in at least 254 of 256 episodes.
+
 ## Provenance and license
 
 The task reimplements mjlab_manipulation's Reach MDP (its goal range, rewards, terminations and PPO

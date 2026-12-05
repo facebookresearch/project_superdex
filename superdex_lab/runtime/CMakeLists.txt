@@ -195,6 +195,7 @@ if (MOCHI_BUILD_TESTS)
         test/params_test.cpp
         test/pose_test.cpp
         test/prefab_dr_test.cpp
+        test/release_labs_test.cpp
         test/reset_sampler_test.cpp
         test/rotation_6d_test.cpp
         test/task_env_config_test.cpp
@@ -227,6 +228,7 @@ if (MOCHI_BUILD_TESTS)
         superdex_lab_lift
         superdex_lab_locomotion
         superdex_lab_pose
+        superdex_lab_pose_pools_cli
         superdex_lab_reach
         superdex_lab_reorient
         superdex_control
