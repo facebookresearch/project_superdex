@@ -27,6 +27,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -67,6 +68,56 @@ struct RobotInterpenetrations {
   std::vector<std::string> scene;
   double deepestSelf = 0.0;
   double deepestScene = 0.0;
+};
+
+/// What the last reset's depenetration did (LabConfig::resetDepenetration); TaskEnv::Depenetration.
+struct ResetDepenetrationStats {
+  /// Draws of the reset: 1 + bodyRedraws + selfRedraws.
+  int draws = 0;
+  /// Redraws of the bodies' pose (and reset DR with redrawResetDr) after a failed full check.
+  int bodyRedraws = 0;
+  /// Redraws of the hand-joint reset draw after a self pair below the margin.
+  int selfRedraws = 0;
+  /// Draws the projection moved a body in, and its iterations over all draws.
+  int projectedDraws = 0;
+  int iterations = 0;
+  /// The kept draw's projection shift, summed over its bodies [m].
+  double shift = 0.0;
+  /// Whether the cap ran out; then `pair` and `depth` name the kept draw's deepest failing pair.
+  bool exhausted = false;
+  std::string pair;
+  double depth = 0.0;
+  /// The kept draw's deepest body pair and self pair after the reset [m] (+inf without contact).
+  double bodyMin = 0.0;
+  double selfMin = 0.0;
+  /// Canary: self pairs first seen in the full check after a projection (expected 0).
+  int selfAfterProjection = 0;
+  /// Draws the push-through check stopped: the push clearly away from the body, or uncertain.
+  int pushThroughStops = 0;
+  int uncertainSideStops = 0;
+  /// Draws stopped because a body-side-only overlap was deeper than its counterpart's maxDepth, by
+  /// a pinch (the pushes cancel), or by maxShift.
+  int maxDepthStops = 0;
+  int pinchStops = 0;
+  int maxShiftStops = 0;
+  /// Full-check failures from the exact triangle test (bodyExact "box"), and self-check failures
+  /// from the exact mesh test (selfExact "mesh").
+  int boxStops = 0;
+  int selfMeshStops = 0;
+  /// The smallest push-direction cosine any check of the reset saw (+inf without a check).
+  double minSideCosine = 0.0;
+  /// The kept draw's body draw index and self attempt, and its projection (world, m).
+  int bodyDraw = 0;
+  int selfAttempt = 0;
+  std::array<double, 3> shiftVector{};
+};
+
+/// For tests: one depenetration body contact (TaskEnv::DepenetrationBodyContacts).
+struct DepenetrationContactView {
+  std::string pair;
+  int sample = 0;
+  double distance = 0.0;
+  std::array<double, 3> out{};
 };
 
 /// An env built from files: a bot scene (the robot, station and cameras), a task (the objects
@@ -317,6 +368,33 @@ class TaskEnv final : public Env {
   /// Whether the lab's reset rule refuses the robot's and the object's poses now; false without a
   /// rule.
   [[nodiscard]] bool ResetOverlaps() const;
+  /// The last reset's depenetration counters; empty without LabConfig::resetDepenetration.
+  [[nodiscard]] std::optional<ResetDepenetrationStats> Depenetration() const;
+  /// The DR keys the depenetration's self redraw draws again (the hand-joint draw); empty without
+  /// the block.
+  [[nodiscard]] std::vector<std::string> DepenetrationHandKeys() const;
+  /// For tests: the deepest distance over the depenetration's body pairs now (+inf without contact)
+  /// [m]; empty without the block.
+  [[nodiscard]] std::optional<double> DepenetrationBodyMin(mochi::Error& error);
+  /// For tests only (not used outside test/): the exact checks' own geometry on the current state,
+  /// whatever the lab's bodyExact and selfExact say. ExactBoxDepth: the deepest any counterpart
+  /// triangle (separating axes, bisection) or collision plane (deepest corner) lies inside a
+  /// box-shaped task-object body's box [m]. ExactSelfDepth: the deepest selfLinks pair the scene
+  /// lets collide, by the exact mesh test [m]. 0 when none overlaps; empty without the block.
+  [[nodiscard]] std::optional<double> DepenetrationExactBoxDepth(mochi::Error& error);
+  [[nodiscard]] std::optional<double> DepenetrationExactSelfDepth(mochi::Error& error);
+  /// For tests only (not used outside test/): the projection's push-through direction from the
+  /// counterpart named `counterpart` (its last path component) toward the first body, in world
+  /// coordinates; empty without the block or without such a counterpart.
+  [[nodiscard]] std::optional<std::array<double, 3>> DepenetrationAwayFrom(
+      std::string_view counterpart) const;
+  /// For tests only (not used outside test/): the maxDepth the projection trusts for the
+  /// counterpart named `counterpart` (its last path component); empty without the block or without
+  /// such a counterpart.
+  [[nodiscard]] std::optional<double> DepenetrationMaxDepth(std::string_view counterpart) const;
+  /// For tests: the depenetration's body contacts now; empty without the block.
+  [[nodiscard]] std::vector<DepenetrationContactView> DepenetrationBodyContacts(
+      mochi::Error& error);
   /// A task object's pose at the episode's reset, in the base frame.
   [[nodiscard]] mochi::TransformRT ResetPoseFromBase(std::string_view object, mochi::Error& error)
       const;

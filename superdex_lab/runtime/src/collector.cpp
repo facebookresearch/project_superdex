@@ -1158,6 +1158,7 @@ struct Collector::Impl {
       r.failure = env.Result().failure;
       r.nonFinite = env.Result().nonFinite;
       r.solver = env.Result().solver;
+      r.reset = env.Result().reset;
     }
   }
 

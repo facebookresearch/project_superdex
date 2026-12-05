@@ -56,6 +56,8 @@ struct EpisodeRecord {
   std::string nonFinite;
   /// For an ended episode, its solver stats (TaskEpisodeResult::solver); zero before the end.
   SolverEpisodeStats solver;
+  /// The episode's reset depenetration row (TaskEpisodeResult::reset); unset without the block.
+  std::optional<TaskEpisodeResult::ResetRow> reset;
   int t0 = 0;
   int steps = 0;
   /// T+1 genuine states, including the final pre-reset successor.

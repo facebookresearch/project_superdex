@@ -146,6 +146,8 @@ struct EvalEpisode {
   SolverEpisodeStats solver;
   /// The env's episode seed it ran with; unset for an episode made without it.
   std::optional<uint64_t> envSeed;
+  /// The reset depenetration row (TaskEpisodeResult::reset); unset without the block.
+  std::optional<TaskEpisodeResult::ResetRow> reset;
   /// Each metric of the lab over the episode, reduced by its reduce as the learner reduces it, in
   /// the lab's order; empty for an env without metrics.
   std::vector<std::pair<std::string, double>> metrics;

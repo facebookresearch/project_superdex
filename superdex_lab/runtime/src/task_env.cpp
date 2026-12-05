@@ -20,6 +20,7 @@
 #include "actions/action_slice.h"
 #include "actions/pose_input.h"
 #include "component_runner.h"
+#include "depen_geometry.h"
 #include "dr/apply.h"
 #include "finite_state.h"
 #include "pose_features.h"
@@ -85,6 +86,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <deque>
 #include <filesystem>
 #include <fstream>
@@ -523,6 +525,117 @@ bool Overlaps(
     }
   }
   return false;
+}
+
+/* The plane shapes of the base scene's rigid actors with colliderType "Plane", by actor name, read
+   from their shape files (mochi::Plane: normal and distance; "./" paths from the scene file's
+   directory, others from `root`). A plane whose shape file cannot be read, whose actor transforms
+   its shape (shapeRotation, shapeTranslation or shapeScale other than identity), or whose name
+   another plane shares, maps to nullopt. */
+std::map<std::string, std::optional<depen_geometry::PlaneShape>> ScenePlanes(
+    std::string const& sceneFile,
+    std::string const& root) {
+  std::map<std::string, std::optional<depen_geometry::PlaneShape>> planes;
+  auto const read = [](std::string const& path) {
+    std::ifstream in(path);
+    std::stringstream text;
+    text << in.rdbuf();
+    return in ? text.str() : std::string{};
+  };
+  picojson::value scene;
+  std::string const sceneText = sceneFile.empty() ? std::string{} : read(sceneFile);
+  std::string parseError;
+  picojson::parse(scene, sceneText.begin(), sceneText.end(), &parseError);
+  if (sceneText.empty() || !parseError.empty() || !scene.is<picojson::object>()) {
+    return planes;
+  }
+  picojson::object const& top = scene.get<picojson::object>();
+  auto const actors = top.find("actors");
+  if (actors == top.end() || !actors->second.is<picojson::object>()) {
+    return planes;
+  }
+  auto const rigid = actors->second.get<picojson::object>().find("rigid");
+  if (rigid == actors->second.get<picojson::object>().end() ||
+      !rigid->second.is<picojson::array>()) {
+    return planes;
+  }
+  std::string const dir = std::filesystem::path(sceneFile).parent_path().string();
+  for (picojson::value const& a : rigid->second.get<picojson::array>()) {
+    if (!a.is<picojson::object>()) {
+      continue;
+    }
+    picojson::object const& o = a.get<picojson::object>();
+    auto const text = [&o](char const* key) {
+      auto const it = o.find(key);
+      return it != o.end() && it->second.is<std::string>() ? it->second.get<std::string>()
+                                                           : std::string{};
+    };
+    if (text("colliderType") != "Plane") {
+      continue;
+    }
+    std::optional<depen_geometry::PlaneShape> plane;
+    std::string const shape = text("shape");
+    if (!shape.empty()) {
+      std::string const path = shape.starts_with("./") ? dir + "/" + shape.substr(2)
+          : shape.starts_with("/")                     ? shape
+                                                       : root + "/" + shape;
+      plane = depen_geometry::ParsePlaneShape(read(path));
+    }
+    auto const isIdentity = [&o](char const* key, std::vector<std::vector<double>> const& ok) {
+      auto const it = o.find(key);
+      if (it == o.end()) {
+        return true;
+      }
+      if (!it->second.is<picojson::array>()) {
+        return false;
+      }
+      std::vector<double> v;
+      for (picojson::value const& c : it->second.get<picojson::array>()) {
+        v.push_back(c.is<double>() ? c.get<double>() : 1e9);
+      }
+      return std::find(ok.begin(), ok.end(), v) != ok.end();
+    };
+    // Mochi bakes the shape's rotation (X, Y, Z, W), translation and scale into the shape; only
+    // the identity is read.
+    if (!isIdentity("shapeRotation", {{0.0, 0.0, 0.0, 1.0}, {0.0, 0.0, 0.0, -1.0}}) ||
+        !isIdentity("shapeTranslation", {{0.0, 0.0, 0.0}}) ||
+        !isIdentity("shapeScale", {{1.0, 1.0, 1.0}})) {
+      plane.reset();
+    }
+    std::string const name = text("name");
+    if (planes.contains(name)) {
+      plane.reset(); // two planes of one name: which is which cannot be told
+    }
+    planes[name] = plane;
+  }
+  return planes;
+}
+
+/* An actor's surface mesh as triangles in the frame `frameFromWorld` (positions from Mochi, then
+   double; polygons fanned), for the exact checks (bodyExact, selfExact). */
+depen_geometry::Mesh AuditMesh(Actor const& actor, TransformRT const& frameFromWorld) {
+  depen_geometry::Mesh out;
+  MeshDataView const m = actor.GetSurfaceMesh();
+  TransformRT const frameFromActor = frameFromWorld * actor.GetRootTransform();
+  for (std::size_t n = 0; n + 2 < m.coordinates.size(); n += 3) {
+    Real3 const p = frameFromActor.TransformPoint(
+        Real3{m.coordinates[n], m.coordinates[n + 1], m.coordinates[n + 2]});
+    out.v.push_back({p[0], p[1], p[2]});
+  }
+  int const per = m.nodesPerElement;
+  int const nodes = static_cast<int>(out.v.size());
+  for (std::size_t e = 0; per >= 3 && e + per <= m.connectivity.size(); e += per) {
+    for (int k = 1; k + 1 < per; ++k) {
+      std::array<int, 3> const t{
+          static_cast<int>(m.connectivity[e]),
+          static_cast<int>(m.connectivity[e + k]),
+          static_cast<int>(m.connectivity[e + k + 1])};
+      if (t[0] < nodes && t[1] < nodes && t[2] < nodes) {
+        out.t.push_back(t);
+      }
+    }
+  }
+  return out;
 }
 
 /* DR target `target` written out for the robot's bot `bot` if it is a role target:
@@ -2101,6 +2214,11 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   /// Every robot the env drives: this unit first, then the further slots' robots (owned by
   /// `slotUnits`), in the bot scene's slot order.
   std::vector<RobotUnit*> units;
+  /// The primary robot's end-effector joints by name (empty: every joint), as role targets write
+  /// them.
+  std::vector<std::string> effectorJointNames;
+  /// The base scene's collision planes by actor name (ScenePlanes); nullopt for one not readable.
+  std::map<std::string, std::optional<depen_geometry::PlaneShape>> scenePlanes;
   std::vector<std::unique_ptr<RobotUnit>> slotUnits;
   /// The slots' arms' shared IK (LabConfig::sharedIk), or null; its arms are units' controllers.
   std::unique_ptr<SharedArmIk> sharedIk;
@@ -2229,6 +2347,38 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   std::vector<Actor const*> validityLinks;
   /// The pose-class draws the last reset took (see TaskEnv::ResetDraws).
   int resetDraws = 0;
+  /// The bound reset depenetration (LabConfig::resetDepenetration); `on` false without the block.
+  struct Depenetration {
+    bool on = false;
+    ResetDepenetration rule;
+    /// A body to move: its name, the actor moved (an object's actor or the robot's root actor)
+    /// and every actor whose contacts are the body's (the object's actor, or the robot's links).
+    struct Body {
+      std::string name;
+      Actor* moved = nullptr;
+      std::vector<ActorHandle> own;
+    };
+    std::vector<Body> bodies;
+    std::vector<ActorHandle> counterparts;
+    std::vector<ActorHandle> selfLinks;
+    /// selfExact "mesh": the selfLinks index pairs the scene lets collide (bound once).
+    std::vector<std::pair<int, int>> selfMeshPairs;
+    /// The actors with sample points, which register the contact query.
+    std::vector<ActorHandle> sampled;
+    /// The reset DR keys of the hand-joint draw (targets on joints), redrawn after a self overlap.
+    std::set<std::string> handKeys;
+    /// Set by ResetEpisode around its draws; read by BeginEpisode.
+    bool active = false;
+    int handDraw = 0;
+    /// The current draw's verdict after BeginEpisode: 0 clear, 1 self overlap, 2 body overlap.
+    int verdict = 0;
+    std::string failPair;
+    double failDepth = 0.0;
+    double drawShift = 0.0;
+    std::array<double, 3> drawShiftVector{};
+    int drawIterations = 0;
+    ResetDepenetrationStats stats;
+  } depen;
   /// See TaskEnv::InertKeys.
   std::vector<TaskEnv::InertKey> inertKeys;
   bool ready = false;
@@ -5135,12 +5285,14 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
      ResetValidity), or given
      (LabConfig::drValues). Sets `error` for given values that are missing, hold other keys than the
      env draws, or other startup values than the env's. */
-  DREpisode EpisodeValues(int64_t episode, Error& error, int draw = 0) const {
+  DREpisode EpisodeValues(int64_t episode, Error& error, int draw = 0, int handDraw = 0) const {
     DREpisode drawn = DrawReset(episode);
     DynamicArray<DREpisodeEntry> offsets;
     std::string detail;
     uint64_t const seed = EpisodeSeed(config.seed, episode);
-    if (draw > 0 && config.resetValidity.redrawResetDr) {
+    bool const redrawReset =
+        depen.on ? depen.rule.redrawResetDr.value_or(false) : config.resetValidity.redrawResetDr;
+    if (draw > 0 && redrawReset) {
       // The episode keeps its seed; only the reset entries' values are drawn again.
       drawn.values = randomizer
                          ->Draw(
@@ -5148,6 +5300,23 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
                              episode,
                              Derive(seed, "reset_validity_dr", static_cast<uint64_t>(draw)))
                          .values;
+    }
+    if (handDraw > 0) {
+      // Reset depenetration's self redraw: only the hand-joint entries are drawn again.
+      DREpisode const hand = randomizer->Draw(
+          dr::Temporal::Reset,
+          episode,
+          Derive(seed, "reset_depenetration_hand", static_cast<uint64_t>(handDraw)));
+      for (DREpisodeEntry& entry : drawn.values) {
+        if (!depen.handKeys.contains(std::string{View(entry.key)})) {
+          continue;
+        }
+        for (DREpisodeEntry const& fresh : hand.values) {
+          if (View(fresh.key) == View(entry.key)) {
+            entry = fresh;
+          }
+        }
+      }
     }
     if (!SampleResetValues(
             draw == 0 ? seed : Derive(seed, "reset_validity", static_cast<uint64_t>(draw)),
@@ -5215,6 +5384,10 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
       int64_t frame,
       Error& error) {
     MOCHI_ERROR_RETURN(error);
+    if (depen.on && restore == nullptr && !config.drValues) {
+      ResetEpisodeDepenetrated(episode, error);
+      return;
+    }
     // The reset rule redraws only drawn starts; each draw starts the episode as the first did, its
     // random initial step included.
     int const retries = validityObject != nullptr && restore == nullptr && !config.drValues
@@ -5236,6 +5409,658 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
     }
   }
 
+  /* ResetEpisode under LabConfig::resetDepenetration: draws until a draw clears, in the fixed order
+     hand draw, self check, projection, full check (see ResetDepenetration); self and body redraws
+     share the one retries cap. On exhaust the last draw stands, flagged ("count"), or the reset
+     fails ("error"). */
+  void ResetEpisodeDepenetrated(int64_t episode, Error& error) {
+    ResetDepenetration const& rule = depen.rule;
+    int const retries = *rule.retries;
+    bool const wasStarted = started;
+    depen.stats = {};
+    depen.stats.minSideCosine = std::numeric_limits<double>::infinity();
+    int bodyDraw = 0;
+    depen.handDraw = 0;
+    depen.active = true;
+    for (int attempt = 0; attempt <= retries; ++attempt) {
+      started = wasStarted;
+      ResetDraw(episode, bodyDraw, nullptr, 0, 0, error);
+      if (!error.IsOK()) {
+        depen.active = false;
+        return;
+      }
+      depen.stats.draws = attempt + 1;
+      depen.stats.iterations += depen.drawIterations;
+      depen.stats.projectedDraws += depen.drawIterations > 0 ? 1 : 0;
+      if (depen.verdict == 0) {
+        break;
+      }
+      if (attempt == retries) {
+        depen.stats.exhausted = true;
+        depen.stats.pair = depen.failPair;
+        depen.stats.depth = depen.failDepth;
+        break;
+      }
+      if (depen.verdict == 1) {
+        ++depen.stats.selfRedraws;
+        // A unique index per attempt, so a new body draw never retries the same hand candidates.
+        depen.handDraw = attempt + 1;
+      } else {
+        ++depen.stats.bodyRedraws;
+        ++bodyDraw;
+        depen.handDraw = 0;
+      }
+    }
+    depen.active = false;
+    resetDraws = depen.stats.draws;
+    depen.stats.shift = depen.drawShift;
+    depen.stats.shiftVector = depen.drawShiftVector;
+    depen.stats.bodyDraw = bodyDraw;
+    depen.stats.selfAttempt = depen.handDraw;
+    DepenetrationMinima(depen.stats.bodyMin, depen.stats.selfMin, error);
+    MOCHI_ERROR_RETURN(error);
+    if (depen.stats.exhausted && *rule.onExhaust == "error") {
+      std::string const message = "reset depenetration exhausted " + std::to_string(retries) +
+          " retries: lab '" + std::string{config.metadata.name.c_str()} + "', env seed " +
+          std::to_string(config.seed) + ", episode " + std::to_string(episode) + ", pair " +
+          depen.stats.pair + ", depth " + std::to_string(depen.stats.depth * 1000.0) + " mm";
+      MOCHI_LOG_ERROR("TaskEnv: %s", message.c_str());
+      MOCHI_ERROR_SET(error, "reset depenetration exhausted its retries");
+      ready = false;
+      return;
+    }
+    StartEpisode(error);
+    if (!error.IsOK()) {
+      ready = false;
+      return;
+    }
+    ResetDepenetrationStats const& d = depen.stats;
+    result.reset = TaskEpisodeResult::ResetRow{
+        .draws = d.draws,
+        .bodyRedraws = d.bodyRedraws,
+        .selfRedraws = d.selfRedraws,
+        .bodyDraw = d.bodyDraw,
+        .selfAttempt = d.selfAttempt,
+        .shift = d.shiftVector,
+        .exhausted = d.exhausted,
+        .pair = d.pair,
+        .depth = d.depth};
+  }
+
+  /* For tests (TaskEnv::DepenetrationExactBoxDepth): the exact box test's geometry on the current
+     state, at any depth: the deepest counterpart triangle or collision plane inside a box-shaped
+     task-object body's box [m], 0 when none. */
+  double ExactBoxDepth() const {
+    namespace g = depen_geometry;
+    double deepest = 0.0;
+    for (Depenetration::Body const& body : depen.bodies) {
+      if (body.name == "robot" || body.moved->GetType() != ActorType::Rigid) {
+        continue;
+      }
+      Bounds const box = ObjectBounds(*body.moved, {});
+      g::V3 center;
+      g::V3 half;
+      for (int k = 0; k < 3; ++k) {
+        center[k] = 0.5 * (box.lo[k] + box.hi[k]);
+        half[k] = 0.5 * (box.hi[k] - box.lo[k]);
+      }
+      TransformRT const bodyFromWorld = Invert(body.moved->GetRootTransform());
+      for (ActorHandle const counterpart : depen.counterparts) {
+        Actor const* const actor = scene->GetActor(counterpart);
+        if (actor->GetSurfaceMesh().coordinates.size() < 3) {
+          if (auto const plane = PlaneInFrame(*actor, bodyFromWorld)) {
+            deepest =
+                std::max(deepest, g::PlaneBoxDepth(center, half, plane->first, plane->second));
+          }
+          continue;
+        }
+        g::Mesh const m = AuditMesh(*actor, bodyFromWorld);
+        for (auto const& t : m.t) {
+          double const depth =
+              g::BoxDepth(center, half, m.v[t[0]], m.v[t[1]], m.v[t[2]], 0.0, 1e-6);
+          deepest = std::max(deepest, depth);
+        }
+      }
+    }
+    return deepest;
+  }
+
+  /* For tests (TaskEnv::DepenetrationExactSelfDepth): the exact self test's geometry on the current
+     state: the deepest selfLinks pair the scene lets collide [m], 0 when none. */
+  double ExactSelfDepth(Error& error) const {
+    TransformRT const identity{};
+    std::vector<depen_geometry::Mesh> meshes;
+    meshes.reserve(depen.selfLinks.size());
+    for (ActorHandle const link : depen.selfLinks) {
+      meshes.push_back(AuditMesh(*scene->GetActor(link), identity));
+    }
+    double deepest = 0.0;
+    for (std::size_t i = 0; i < depen.selfLinks.size(); ++i) {
+      for (std::size_t j = i + 1; j < depen.selfLinks.size(); ++j) {
+        bool const enabled =
+            scene->IsContactEnabled(depen.selfLinks[i], depen.selfLinks[j], error) ||
+            scene->IsContactEnabled(depen.selfLinks[j], depen.selfLinks[i], error);
+        MOCHI_ERROR_RETURN(error, 0.0);
+        if (!enabled || meshes[i].t.empty() || meshes[j].t.empty()) {
+          continue;
+        }
+        depen_geometry::PairDepth const pd =
+            depen_geometry::MeshPairDepth(meshes[i], meshes[j], 5e-5);
+        deepest = std::max(deepest, pd.depth);
+      }
+    }
+    return deepest;
+  }
+
+  /* A static collision plane counterpart in a frame: a point on it and its unit outward normal,
+     from its Mochi plane shape (ScenePlanes) and its root transform; nullopt when the actor is not
+     a readable base-scene collision plane. */
+  [[nodiscard]] std::optional<std::pair<depen_geometry::V3, depen_geometry::V3>> PlaneInFrame(
+      Actor const& actor,
+      TransformRT const& frameFromWorld) const {
+    if (!actor.IsStatic() || actor.GetColliderType() != ColliderType::Plane) {
+      return std::nullopt;
+    }
+    std::string const name{actor.GetName()};
+    auto const it = scenePlanes.find(name.substr(name.find_last_of('/') + 1));
+    if (it == scenePlanes.end() || !it->second) {
+      return std::nullopt;
+    }
+    depen_geometry::PlaneShape const& plane = *it->second;
+    TransformRT const frameFromActor = frameFromWorld * actor.GetRootTransform();
+    auto const at = [&frameFromActor](depen_geometry::V3 const& p) {
+      Real3 const q = frameFromActor.TransformPoint(
+          Real3{static_cast<real>(p[0]), static_cast<real>(p[1]), static_cast<real>(p[2])});
+      return depen_geometry::V3{q[0], q[1], q[2]};
+    };
+    depen_geometry::V3 const onPlane = depen_geometry::Scale(plane.normal, plane.distance);
+    depen_geometry::V3 const point = at(onPlane);
+    depen_geometry::V3 const tip = at(depen_geometry::Add(onPlane, plane.normal));
+    return std::pair{point, depen_geometry::Sub(tip, point)};
+  }
+
+  /* One contact point the depenetration reads: a body against a counterpart, or a self pair. */
+  struct DepenContact {
+    /// -1 for a self pair, else the body's index.
+    int body = -1;
+    ActorHandle counterpart{};
+    /// Whether the sample point is on the counterpart (actorA = counterpart, actorB = body).
+    bool counterpartSide = false;
+    double distance = 0.0;
+    Real3 normal{};
+    double weight = 0.0;
+    int sample = 0;
+    std::string pair;
+  };
+
+  /// The push-through check's threshold on the cosine between a counterpart's mean push and the
+  /// direction from it toward the body.
+
+  [[nodiscard]] static bool Among(std::vector<ActorHandle> const& handles, ActorHandle handle) {
+    return std::find(handles.begin(), handles.end(), handle) != handles.end();
+  }
+
+  /* The depenetration's contact points now, from Mochi's contact query without a step. */
+  std::vector<DepenContact> DepenetrationContacts(Error& error) {
+    std::vector<std::pair<Actor*, QueryHandle>> queries;
+    for (ActorHandle const handle : depen.sampled) {
+      Actor* const actor = scene->GetActor(handle);
+      Error noSamples;
+      QueryHandle const query = actor->RegisterQuery(QueryType::ContactPoints, noSamples);
+      if (noSamples.IsOK()) {
+        queries.emplace_back(actor, query);
+      }
+    }
+    scene->UpdateQueries(error);
+    std::vector<DepenContact> found;
+    auto const name = [this](ActorHandle h) { return std::string{scene->GetActor(h)->GetName()}; };
+    auto const bodyOf = [this](ActorHandle h) {
+      for (std::size_t b = 0; b < depen.bodies.size(); ++b) {
+        if (Among(depen.bodies[b].own, h)) {
+          return static_cast<int>(b);
+        }
+      }
+      return -1;
+    };
+    for (auto const& [actor, query] : queries) {
+      ActorHandle const own = actor->GetHandle();
+      for (ContactPoint const& point : actor->GetContactPointsWorld(error)) {
+        if (point.actorA != own) {
+          continue; // each point once, from its sampling side
+        }
+        DepenContact c;
+        c.distance = point.distance;
+        c.normal = point.normal;
+        c.weight = point.intWeight;
+        c.sample = point.sampleIndex;
+        c.pair = name(point.actorA) + " x " + name(point.actorB);
+        int const bodyA = bodyOf(point.actorA);
+        int const bodyB = bodyOf(point.actorB);
+        if (bodyA >= 0 && Among(depen.counterparts, point.actorB)) {
+          c.body = bodyA;
+          c.counterpart = point.actorB;
+          c.counterpartSide = false;
+        } else if (bodyB >= 0 && Among(depen.counterparts, point.actorA)) {
+          c.body = bodyB;
+          c.counterpart = point.actorA;
+          c.counterpartSide = true;
+        } else if (
+            Among(depen.selfLinks, point.actorA) && Among(depen.selfLinks, point.actorB) &&
+            point.actorA != point.actorB) {
+          c.body = -1;
+        } else {
+          continue;
+        }
+        found.push_back(std::move(c));
+      }
+    }
+    for (auto const& [actor, query] : queries) {
+      actor->CancelQuery(query);
+    }
+    return found;
+  }
+
+  /* For tests: the body contacts now, each with its pair, sample index, distance and the direction
+     that moves the body out of it. */
+  std::vector<DepenetrationContactView> DepenetrationBodyContacts(Error& error) {
+    std::vector<DepenetrationContactView> out;
+    for (DepenContact const& c : DepenetrationContacts(error)) {
+      if (c.body < 0) {
+        continue;
+      }
+      double const sign = c.counterpartSide ? -1.0 : 1.0;
+      out.push_back(
+          {.pair = c.pair,
+           .sample = c.sample,
+           .distance = c.distance,
+           .out = {sign * c.normal[0], sign * c.normal[1], sign * c.normal[2]}});
+    }
+    return out;
+  }
+
+  /* The deepest body pair and self pair now (+inf without contact). */
+  void DepenetrationMinima(double& bodyMin, double& selfMin, Error& error) {
+    bodyMin = std::numeric_limits<double>::infinity();
+    selfMin = std::numeric_limits<double>::infinity();
+    for (DepenContact const& c : DepenetrationContacts(error)) {
+      (c.body < 0 ? selfMin : bodyMin) = std::min(c.body < 0 ? selfMin : bodyMin, c.distance);
+    }
+  }
+
+  /* Whether a counterpart has no surface mesh (an analytic shape such as a plane): its distance
+     field is exact at any depth, so body-side samples against it are trusted. */
+  [[nodiscard]] bool DepenAnalytic(ActorHandle counterpart) const {
+    return scene->GetActor(counterpart)->GetSurfaceMesh().coordinates.size() < 3;
+  }
+
+  /* The direction from a counterpart toward a body, for the push-through check: from the
+     counterpart's collision-mesh centroid to the body's (its root for the robot), or a collision
+     plane's outward normal from its Mochi plane shape. */
+  [[nodiscard]] std::array<double, 3> DepenAwayFrom(
+      ActorHandle counterpart,
+      Depenetration::Body const& body) const {
+    Actor const* const actor = scene->GetActor(counterpart);
+    auto const centroid = [](Actor const* a) {
+      Span<real const> const v = a->GetSurfaceMesh().coordinates;
+      Real3 local{0_r, 0_r, 0_r};
+      std::size_t const n = v.size() / 3;
+      for (std::size_t i = 0; i + 2 < v.size(); i += 3) {
+        for (int k = 0; k < 3; ++k) {
+          local[k] += v[i + k] / static_cast<real>(n);
+        }
+      }
+      return a->GetRootTransform().TransformPoint(local);
+    };
+    if (DepenAnalytic(counterpart)) {
+      // A collision plane's outward normal, from its Mochi plane shape (bind refuses any other
+      // analytic counterpart).
+      if (auto const plane = PlaneInFrame(*actor, TransformRT{})) {
+        return plane->second;
+      }
+      return {0.0, 0.0, 0.0};
+    }
+    Real3 const from = centroid(actor);
+    Real3 const to = body.name == "robot" || body.moved->GetSurfaceMesh().coordinates.size() < 3
+        ? body.moved->GetRootTransform().GetTranslation()
+        : centroid(body.moved);
+    return {to[0] - from[0], to[1] - from[1], to[2] - from[2]};
+  }
+
+  /* The maxDepth of a counterpart seen only from the body's side: the smallest depth over every
+     glob that matches its name or its last path component (independent of the map's order), 0
+     without a matching glob. */
+  [[nodiscard]] double DepenMaxDepth(ActorHandle counterpart) const {
+    std::string const name{scene->GetActor(counterpart)->GetName()};
+    std::string const leaf = name.substr(name.find_last_of('/') + 1);
+    std::optional<double> smallest;
+    for (auto const& [glob, depth] : *depen.rule.maxDepth) {
+      if (dr::GlobMatch(glob, name) || dr::GlobMatch(glob, leaf)) {
+        smallest = smallest ? std::min(*smallest, depth) : depth;
+      }
+    }
+    return smallest.value_or(0.0);
+  }
+
+  /* The depenetration's part of BeginEpisode, after the reset DR: the self check, the projection,
+     the full check; sets depen.verdict. */
+  void DepenetrateAfterDR(Error& error) {
+    ResetDepenetration const& rule = depen.rule;
+    double const trigger = *rule.trigger;
+    double const margin = *rule.margin;
+    double const tolerance = margin - trigger;
+    depen.verdict = 0;
+    depen.failPair.clear();
+    depen.failDepth = 0.0;
+    depen.drawShift = 0.0;
+    depen.drawShiftVector = {0.0, 0.0, 0.0};
+    depen.drawIterations = 0;
+    auto const fail = [this](int verdict, DepenContact const& c) {
+      depen.verdict = verdict;
+      depen.failPair = c.pair;
+      depen.failDepth = c.distance;
+    };
+    // A projection stop always fails the draw, naming its deepest pair or, failing that, the body.
+    auto const stop =
+        [this, &fail](
+            std::optional<DepenContact> const& worst, std::string const& body, int& counter) {
+          ++counter;
+          if (worst) {
+            fail(2, *worst);
+          } else {
+            depen.verdict = 2;
+            depen.failPair = body + " (projection stopped)";
+            depen.failDepth = 0.0;
+          }
+        };
+    // Self check: a self pair below the margin redraws the hand draw.
+    std::vector<DepenContact> contacts = DepenetrationContacts(error);
+    MOCHI_ERROR_RETURN(error);
+    for (DepenContact const& c : contacts) {
+      if (c.body < 0 && c.distance < tolerance &&
+          (depen.verdict == 0 || c.distance < depen.failDepth)) {
+        fail(1, c);
+      }
+    }
+    // Exact self check (selfExact "mesh"): a filter-allowed selfLinks pair deeper than the trigger
+    // (triangle-triangle, then the depth inside the other closed mesh) redraws the hand draw. The
+    // projection moves bodies rigidly, not the hand's links, so this is also the full check's
+    // answer for these pairs.
+    if (depen.verdict == 0 && *rule.selfExact == "mesh") {
+      TransformRT const identity{};
+      std::vector<std::optional<depen_geometry::Mesh>> meshes(depen.selfLinks.size());
+      auto const mesh = [&](int i) -> depen_geometry::Mesh const& {
+        if (!meshes[i]) {
+          meshes[i] = AuditMesh(*scene->GetActor(depen.selfLinks[i]), identity);
+        }
+        return *meshes[i];
+      };
+      for (auto const& [i, j] : depen.selfMeshPairs) {
+        depen_geometry::PairDepth const pd = depen_geometry::MeshPairDepth(mesh(i), mesh(j), 5e-5);
+        if (pd.intersects && pd.depth > trigger) {
+          ++depen.stats.selfMeshStops;
+          depen.verdict = 1;
+          depen.failPair = std::string{scene->GetActor(depen.selfLinks[i])->GetName()} + "|" +
+              std::string{scene->GetActor(depen.selfLinks[j])->GetName()} + " (exact mesh)";
+          depen.failDepth = -pd.depth;
+          break;
+        }
+      }
+    }
+    if (depen.verdict != 0) {
+      return;
+    }
+    // Projection, body by body.
+    std::vector<double> shift(depen.bodies.size(), 0.0);
+    // The projection's bookkeeping, on every way out once a body may have moved: the draw's
+    // shift is what was applied, and a moved task object's reset pose is where the projection
+    // left it (ResetPoseFromBase, the displacement features), so a stopped draw kept on exhaust
+    // starts from a consistent pose.
+    auto const settle = [this, &shift]() {
+      for (double const s : shift) {
+        depen.drawShift += s;
+      }
+      if (depen.drawShift > 0.0) {
+        for (TaskObject& object : objects) {
+          for (Depenetration::Body const& body : depen.bodies) {
+            if (!object.actors.empty() && object.actors.front() == body.moved) {
+              object.resetWorld = WorldFromObject(object);
+            }
+          }
+        }
+      }
+    };
+    for (int iteration = 0; iteration < *rule.maxIterations; ++iteration) {
+      bool moved = false;
+      for (std::size_t b = 0; b < depen.bodies.size(); ++b) {
+        Depenetration::Body const& body = depen.bodies[b];
+        // Per counterpart: counterpart-side samples give the push; body-side samples only when the
+        // counterpart has none, within its maxDepth.
+        std::map<ActorHandle, bool> hasCounterpartSide;
+        double deepest = std::numeric_limits<double>::infinity();
+        for (DepenContact const& c : contacts) {
+          if (c.body != static_cast<int>(b)) {
+            continue;
+          }
+          deepest = std::min(deepest, c.distance);
+          hasCounterpartSide[c.counterpart] =
+              hasCounterpartSide[c.counterpart] || c.counterpartSide;
+        }
+        // Every iteration: act only on an overlap deeper than the tolerance (margin - trigger), so
+        // resting contact a hair below the margin is never micro-moved.
+        if (!(deepest < tolerance)) {
+          continue;
+        }
+        std::array<double, 3> sum{0.0, 0.0, 0.0};
+        double weights = 0.0;
+        double deepestResidual = 0.0;
+        std::array<double, 3> deepestDirection{0.0, 0.0, 0.0};
+        std::map<ActorHandle, std::array<double, 3>> pushes;
+        bool untrusted = false;
+        std::optional<DepenContact> worst;
+        // Sample areas as weights, or uniform weights for the body if any sample has none (no
+        // mixing of units).
+        bool uniform = false;
+        for (DepenContact const& c : contacts) {
+          if (c.body == static_cast<int>(b) && c.distance < margin && !(c.weight > 0.0)) {
+            uniform = true;
+          }
+        }
+        for (DepenContact const& c : contacts) {
+          if (c.body != static_cast<int>(b) || !(c.distance < margin)) {
+            continue;
+          }
+          if (c.counterpartSide != hasCounterpartSide[c.counterpart]) {
+            continue;
+          }
+          if (!c.counterpartSide && !DepenAnalytic(c.counterpart) &&
+              -c.distance > DepenMaxDepth(c.counterpart)) {
+            untrusted = true;
+            worst = c;
+          }
+          double const residual = margin - c.distance;
+          double const w = uniform ? 1.0 : c.weight;
+          double const sideSign = c.counterpartSide ? -1.0 : 1.0;
+          std::array<double, 3> const u{
+              sideSign * c.normal[0], sideSign * c.normal[1], sideSign * c.normal[2]};
+          for (int k = 0; k < 3; ++k) {
+            sum[k] += w * residual * u[k];
+            pushes[c.counterpart][k] += w * u[k];
+          }
+          weights += w;
+          if (residual > deepestResidual) {
+            deepestResidual = residual;
+            deepestDirection = u;
+            if (!untrusted) {
+              worst = c;
+            }
+          }
+        }
+        if (untrusted) {
+          stop(worst, body.name, depen.stats.maxDepthStops);
+          settle();
+          return;
+        }
+        if (weights == 0.0 || deepestResidual <= 0.0) {
+          continue;
+        }
+        std::array<double, 3> move{sum[0] / weights, sum[1] / weights, sum[2] / weights};
+        double const along = move[0] * deepestDirection[0] + move[1] * deepestDirection[1] +
+            move[2] * deepestDirection[2];
+        double const length = std::sqrt(move[0] * move[0] + move[1] * move[1] + move[2] * move[2]);
+        double meanResidual = 0.0;
+        for (DepenContact const& c : contacts) {
+          if (c.body == static_cast<int>(b) && c.distance < margin &&
+              c.counterpartSide == hasCounterpartSide[c.counterpart]) {
+            meanResidual += (uniform ? 1.0 : c.weight) * (margin - c.distance);
+          }
+        }
+        meanResidual /= weights;
+        // Pinch: the pushes cancel (the mean push is under a tenth of the mean residual), or the
+        // mean push does not move the deepest sample out.
+        if (!(along > 1e-9) || length < 0.1 * meanResidual) {
+          stop(worst, body.name, depen.stats.pinchStops);
+          settle();
+          return;
+        }
+        double const alpha = deepestResidual / along;
+        for (double& v : move) {
+          v *= alpha;
+        }
+        double const moveLength = alpha * length;
+        // Counted in shift[b] only once applied (after the push-through check).
+        double const shifted = shift[b] + moveLength;
+        if (shifted > *rule.maxShift) {
+          stop(worst, body.name, depen.stats.maxShiftStops);
+          settle();
+          return;
+        }
+        // Push-through check, from the first iteration on: each contacted counterpart's mean push
+        // points from the counterpart toward the body (centroid to centroid), or along an analytic
+        // counterpart's (plane's) normal.
+        TransformRT const root = body.moved->GetRootTransform();
+        for (auto const& [counterpart, push] : pushes) {
+          std::array<double, 3> const toward = DepenAwayFrom(counterpart, body);
+          double const side = push[0] * toward[0] + push[1] * toward[1] + push[2] * toward[2];
+          double const norms =
+              std::sqrt(push[0] * push[0] + push[1] * push[1] + push[2] * push[2]) *
+              std::sqrt(toward[0] * toward[0] + toward[1] * toward[1] + toward[2] * toward[2]);
+          double const cosine = norms > 0.0 ? side / norms : 0.0;
+          // Clearly toward the body passes; clearly away is a push-through; near zero is uncertain.
+          // Both of the latter redraw, counted apart; neither ever passes.
+          double const tau = *rule.tau;
+          depen.stats.minSideCosine = std::min(depen.stats.minSideCosine, cosine);
+          if (!(cosine > tau)) {
+            stop(
+                worst,
+                body.name,
+                cosine < -tau ? depen.stats.pushThroughStops : depen.stats.uncertainSideStops);
+            settle();
+            return;
+          }
+        }
+        Real3 position = root.GetTranslation();
+        for (int k = 0; k < 3; ++k) {
+          position[k] += static_cast<real>(move[k]);
+          depen.drawShiftVector[k] += move[k];
+        }
+        body.moved->SetRootTransform(TransformRT{root.GetRotation(), position}, error);
+        if (body.moved->GetType() == ActorType::Rigid) {
+          body.moved->SetVelocity(Real3{0_r, 0_r, 0_r}, Real3{0_r, 0_r, 0_r}, error);
+        }
+        MOCHI_ERROR_RETURN(error);
+        shift[b] = shifted;
+        moved = true;
+      }
+      if (!moved) {
+        break;
+      }
+      ++depen.drawIterations;
+      contacts = DepenetrationContacts(error);
+      MOCHI_ERROR_RETURN(error);
+    }
+    settle();
+    // Full check: every body and self pair within the tolerance; counterpart-side samples at the
+    // margin.
+    for (DepenContact const& c : contacts) {
+      bool const bad = c.distance < tolerance;
+      if (bad && (depen.verdict == 0 || c.distance < depen.failDepth)) {
+        fail(c.body < 0 ? 1 : 2, c);
+      }
+    }
+    // Exact triangle test (bodyExact "box"): any counterpart triangle meeting a box body's exact
+    // box shrunk by the trigger fails the draw; it sees thin unsampled parts and edges poking
+    // between the body's samples, which the contacts miss.
+    if (depen.verdict == 0 && *rule.bodyExact == "box") {
+      namespace g = depen_geometry;
+      for (Depenetration::Body const& body : depen.bodies) {
+        Bounds const box = ObjectBounds(*body.moved, {});
+        g::V3 center;
+        g::V3 half;
+        g::V3 shrunk;
+        for (int k = 0; k < 3; ++k) {
+          center[k] = 0.5 * (box.lo[k] + box.hi[k]);
+          half[k] = 0.5 * (box.hi[k] - box.lo[k]);
+          shrunk[k] = half[k] - trigger;
+        }
+        TransformRT const bodyFromWorld = Invert(body.moved->GetRootTransform());
+        double deepest = -1.0;
+        std::string deepestName;
+        for (ActorHandle const counterpart : depen.counterparts) {
+          Actor const* const actor = scene->GetActor(counterpart);
+          if (actor->GetSurfaceMesh().coordinates.size() < 3) {
+            if (actor->GetColliderType() == ColliderType::None) {
+              continue; // a frame link: no collision geometry
+            }
+            // A collision plane (bind refuses any other meshless collider under box): the deepest
+            // box corner below it, from its Mochi plane shape.
+            if (auto const plane = PlaneInFrame(*actor, bodyFromWorld)) {
+              double const below = g::PlaneBoxDepth(center, half, plane->first, plane->second);
+              if (below > trigger && below > deepest) {
+                deepest = below;
+                deepestName = std::string{actor->GetName()};
+              }
+            }
+            continue;
+          }
+          g::Mesh const m = AuditMesh(*actor, bodyFromWorld);
+          for (auto const& t : m.t) {
+            g::V3 const& a = m.v[t[0]];
+            g::V3 const& b = m.v[t[1]];
+            g::V3 const& c = m.v[t[2]];
+            bool outside = false;
+            for (int k = 0; k < 3 && !outside; ++k) {
+              double const lo = std::min({a[k], b[k], c[k]}) - center[k];
+              double const hi = std::max({a[k], b[k], c[k]}) - center[k];
+              outside = lo > shrunk[k] || hi < -shrunk[k];
+            }
+            if (outside || !g::TriBoxOverlap(center, shrunk, a, b, c)) {
+              continue;
+            }
+            double const depth = g::BoxDepth(center, half, a, b, c, trigger, 1e-5);
+            if (depth > deepest) {
+              deepest = depth;
+              deepestName = std::string{actor->GetName()};
+            }
+          }
+        }
+        if (deepest >= 0.0) {
+          ++depen.stats.boxStops;
+          depen.verdict = 2;
+          depen.failPair = deepestName + " inside " + body.name + " (exact)";
+          depen.failDepth = -deepest;
+          break;
+        }
+      }
+    }
+    // A self pair found only after the projection still redraws the bodies (the order is fixed).
+    // The projection moves bodies rigidly, so this should never happen: counted as a canary for a
+    // stale query.
+    if (depen.verdict == 1) {
+      depen.verdict = 2;
+      ++depen.stats.selfAfterProjection;
+    }
+  }
+
   /* Whether the reset rule refuses the robot's and the object's poses now (see ResetValidity). */
   [[nodiscard]] bool Overlapping() const {
     return validityObject != nullptr &&
@@ -5251,7 +6076,7 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
       int64_t frame,
       Error& error) {
     ready = false;
-    DREpisode values = EpisodeValues(episode, error, draw);
+    DREpisode values = EpisodeValues(episode, error, draw, depen.active ? depen.handDraw : 0);
     uint64_t const seed = ParseSeed(View(values.episodeSeed), error);
     MOCHI_ERROR_RETURN(error);
     stationAlpha = DrawStationAlpha(seed);
@@ -5765,6 +6590,12 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
     // After the custom resets, so every reset path writes the same physics.
     ApplyDR(values, error);
     MOCHI_ERROR_RETURN(error);
+    // Reset depenetration: after the reset DR (the hand's start joints are final), before anything
+    // takes the start state (see ResetDepenetration).
+    if (depen.active) {
+      DepenetrateAfterDR(error);
+      MOCHI_ERROR_RETURN(error);
+    }
     // After the reset events and DR, so a pose input holds the tool where the reset left it.
     if (!inputsRestored) {
       SetInitialInputs();
@@ -6013,6 +6844,447 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
     if (validityLinks.empty()) {
       return Refuse(error, "resetValidity: '" + rule.links + "' matches no link with a surface");
     }
+    return true;
+  }
+
+  /* Resolves a link glob or "end_effector.<link set>" to the robot's link actors; false with
+     `error` set for an unknown set. */
+  [[nodiscard]] bool
+  DepenLinks(std::string const& linkSpec, std::vector<ActorHandle>& out, std::string& error) {
+    if (linkSpec.empty()) {
+      return true;
+    }
+    std::string glob = linkSpec;
+    if (constexpr std::string_view kSet = "end_effector."; linkSpec.starts_with(kSet)) {
+      auto const set = linkSets.find(linkSpec.substr(kSet.size()));
+      if (set == linkSets.end()) {
+        return Refuse(error, "resetDepenetration: the robot has no link set '" + linkSpec + "'");
+      }
+      glob = Alternatives(set->second);
+    }
+    for (auto const& [name, link] : features.links) {
+      if (dr::GlobMatch(glob, name)) {
+        out.push_back(link->GetHandle());
+      }
+    }
+    if (out.empty()) {
+      return Refuse(error, "resetDepenetration: '" + linkSpec + "' matches no link");
+    }
+    return true;
+  }
+
+  /* Binds LabConfig::resetDepenetration (see ResetDepenetration); refuses a lab that also sets
+     resetValidity's object, a missing key, a multi-slot lab, an unaudited reset event kind, an
+     unknown body, link or actor, and pairs that nobody samples. */
+  [[nodiscard]] bool BindResetDepenetration(std::string& error) {
+    if (!config.resetDepenetration) {
+      return true;
+    }
+    ResetDepenetration const& rule = *config.resetDepenetration;
+    if (!config.resetValidity.object.empty()) {
+      return Refuse(
+          error,
+          "resetDepenetration: the lab also sets resetValidity's object; one block owns the reset "
+          "loop");
+    }
+    std::vector<std::string> missing;
+    for (auto const& [present, key] : std::initializer_list<std::pair<bool, char const*>>{
+             {rule.bodies.has_value(), "bodies"},
+             {rule.against.has_value(), "against"},
+             {rule.actors.has_value(), "actors"},
+             {rule.selfLinks.has_value(), "selfLinks"},
+             {rule.trigger.has_value(), "trigger"},
+             {rule.margin.has_value(), "margin"},
+             {rule.maxIterations.has_value(), "maxIterations"},
+             {rule.maxShift.has_value(), "maxShift"},
+             {rule.tau.has_value(), "tau"},
+             {rule.maxDepth.has_value(), "maxDepth"},
+             {rule.retries.has_value(), "retries"},
+             {rule.redrawResetDr.has_value(), "redrawResetDr"},
+             {rule.onExhaust.has_value(), "onExhaust"},
+             {rule.bodyExact.has_value(), "bodyExact"},
+             {rule.selfExact.has_value(), "selfExact"}}) {
+      if (!present) {
+        missing.emplace_back(key);
+      }
+    }
+    if (!missing.empty()) {
+      std::string list;
+      for (std::string const& key : missing) {
+        list += (list.empty() ? "" : ", ") + key;
+      }
+      return Refuse(error, "resetDepenetration: every key is required; missing " + list);
+    }
+    if (*rule.bodyExact != "box" && *rule.bodyExact != "none") {
+      return Refuse(error, R"(resetDepenetration: bodyExact is "box" or "none")");
+    }
+    if (*rule.selfExact != "mesh" && *rule.selfExact != "none") {
+      return Refuse(error, R"(resetDepenetration: selfExact is "mesh" or "none")");
+    }
+    if (*rule.onExhaust != "count" && *rule.onExhaust != "error") {
+      return Refuse(error, R"(resetDepenetration: onExhaust is "count" or "error")");
+    }
+    if (!(*rule.trigger >= 0.0) || !(*rule.margin >= 0.0) || *rule.maxIterations < 0 ||
+        !(*rule.maxShift > 0.0) || *rule.retries < 0 || !(*rule.tau >= 0.0 && *rule.tau < 1.0)) {
+      return Refuse(
+          error,
+          "resetDepenetration: trigger and margin must be >= 0, maxShift > 0, maxIterations and "
+          "retries >= 0");
+    }
+    if (config.slots.size() > 1) {
+      return Refuse(error, "resetDepenetration: not for a multi-slot lab");
+    }
+    if (config.drValues) {
+      return Refuse(
+          error,
+          "resetDepenetration: given DR values cannot replay a depenetrated start (the projection and "
+          "the redraws are not in them); replay from (seed, episode)");
+    }
+    // The reset event kinds checked to stay valid after a projection that follows the reset DR.
+    static constexpr std::array<std::string_view, 7> kAudited = {
+        "pose_from_start",
+        "object_support_fadeout",
+        "interval_push",
+        "push_robot",
+        "palm_tilt",
+        "constraint_scale",
+        "randomize_field"};
+    for (EventSpec const& event : config.events) {
+      if (std::find(kAudited.begin(), kAudited.end(), event.kind) == kAudited.end()) {
+        return Refuse(
+            error,
+            "resetDepenetration: event '" + event.name + "' of kind '" + event.kind +
+                "' is not audited against the projection");
+      }
+    }
+    depen = {};
+    depen.rule = rule;
+    for (std::string const& name : *rule.bodies) {
+      Depenetration::Body body;
+      body.name = name;
+      if (name == "robot") {
+        if (units.size() != 1) {
+          return Refuse(error, "resetDepenetration: body 'robot' needs exactly one robot");
+        }
+        Actor* const robot = units.front()->robot;
+        Error linksError;
+        Span<ActorHandle const> const links = robot->GetNestedLinkActors(linksError);
+        if (!linksError.IsOK()) {
+          return Refuse(
+              error,
+              "resetDepenetration: body 'robot': the robot's links cannot be read: " +
+                  linksError.ToString());
+        }
+        body.own.assign(links.begin(), links.end());
+        body.own.push_back(robot->GetHandle());
+        body.moved = robot;
+      } else {
+        for (TaskObject const& object : objects) {
+          if (object.name == name && object.actors.size() == 1 && object.links.empty() &&
+              object.actors.front()->GetType() == ActorType::Rigid) {
+            body.moved = object.actors.front();
+            body.own.push_back(body.moved->GetHandle());
+          }
+        }
+        if (body.moved == nullptr) {
+          return Refuse(
+              error,
+              "resetDepenetration: body '" + name + "' is not a one-actor rigid task object");
+        }
+      }
+      depen.bodies.push_back(std::move(body));
+    }
+    if (!DepenLinks(*rule.against, depen.counterparts, error) ||
+        !DepenLinks(*rule.selfLinks, depen.selfLinks, error)) {
+      return false;
+    }
+    for (std::string const& name : *rule.actors) {
+      bool found = false;
+      int matches = 0;
+      scene->ForEachActor([&](Actor* actor) {
+        std::string const full{actor->GetName()};
+        if (full == name || full.substr(full.find_last_of('/') + 1) == name) {
+          ++matches;
+          if (!found) {
+            depen.counterparts.push_back(actor->GetHandle());
+            found = true;
+          }
+        }
+      });
+      if (matches > 1) {
+        return Refuse(
+            error, "resetDepenetration: actor name '" + name + "' matches more than one actor");
+      }
+      if (!found) {
+        std::string names;
+        scene->ForEachActor([&](Actor* actor) {
+          if (actor->IsStatic()) {
+            names += (names.empty() ? "" : ", ") + std::string{actor->GetName()};
+          }
+        });
+        return Refuse(
+            error,
+            "resetDepenetration: the scene has no actor '" + name + "' (static actors: " + names +
+                ")");
+      }
+    }
+    for (Depenetration::Body const& body : depen.bodies) {
+      for (ActorHandle const counterpart : depen.counterparts) {
+        if (Among(body.own, counterpart)) {
+          return Refuse(
+              error,
+              "resetDepenetration: counterpart '" +
+                  std::string{scene->GetActor(counterpart)->GetName()} + "' is part of body '" +
+                  body.name + "', which would be pushed against itself");
+        }
+      }
+    }
+    // A counterpart that collides without a mesh must be a base-scene collision plane whose shape
+    // is read: the projection's push-through direction and the exact test use that plane.
+    for (ActorHandle const counterpart : depen.counterparts) {
+      Actor const* const actor = scene->GetActor(counterpart);
+      if (actor->GetSurfaceMesh().coordinates.size() < 3 &&
+          actor->GetColliderType() != ColliderType::None && !PlaneInFrame(*actor, TransformRT{})) {
+        return Refuse(
+            error,
+            "resetDepenetration: counterpart '" + std::string{actor->GetName()} +
+                "' collides without a mesh and is not a base-scene collision plane whose shape "
+                "could be read");
+      }
+    }
+    if (*rule.bodyExact == "box") {
+      for (Depenetration::Body const& body : depen.bodies) {
+        if (body.name == "robot" || body.moved->GetType() != ActorType::Rigid) {
+          return Refuse(
+              error,
+              "resetDepenetration: bodyExact box needs rigid task-object bodies; '" + body.name +
+                  "' is not one");
+        }
+        Bounds const box = ObjectBounds(*body.moved, {});
+        Span<real const> const v = body.moved->GetSurfaceMesh().coordinates;
+        double const extent =
+            std::max({box.hi[0] - box.lo[0], box.hi[1] - box.lo[1], box.hi[2] - box.lo[2]});
+        double const tolerance = 1e-3 * extent;
+        // An extruded shape (a cylinder, a prism) also has every vertex on its bounding box's
+        // faces; a box fills its bounding box, so its closed surface encloses the box's volume.
+        double const boxVolume =
+            (box.hi[0] - box.lo[0]) * (box.hi[1] - box.lo[1]) * (box.hi[2] - box.lo[2]);
+        double const volume = std::abs(
+            depen_geometry::MeshVolume(
+                AuditMesh(*body.moved, Invert(body.moved->GetRootTransform()))));
+        if (!(std::abs(volume - boxVolume) <= 1e-3 * boxVolume)) {
+          return Refuse(
+              error,
+              "resetDepenetration: bodyExact box: body '" + body.name +
+                  "' is not a box (its surface does not enclose its bounding box's volume)");
+        }
+        for (std::size_t n = 0; n + 2 < v.size(); n += 3) {
+          double nearest = std::numeric_limits<double>::infinity();
+          for (std::size_t k = 0; k < 3; ++k) {
+            nearest = std::min(
+                nearest, std::min(std::abs(v[n + k] - box.lo[k]), std::abs(box.hi[k] - v[n + k])));
+          }
+          if (nearest > tolerance) {
+            return Refuse(
+                error,
+                "resetDepenetration: bodyExact box: body '" + body.name +
+                    "' is not a box (a surface vertex lies inside its bounding box)");
+          }
+        }
+      }
+    }
+    // Which actors have sample points: a ContactPoints query registers only on those.
+    std::vector<ActorHandle> all = depen.counterparts;
+    all.insert(all.end(), depen.selfLinks.begin(), depen.selfLinks.end());
+    for (Depenetration::Body const& body : depen.bodies) {
+      all.insert(all.end(), body.own.begin(), body.own.end());
+    }
+    for (ActorHandle const handle : all) {
+      if (Among(depen.sampled, handle)) {
+        continue;
+      }
+      Actor* const actor = scene->GetActor(handle);
+      Error noSamples;
+      QueryHandle const query = actor->RegisterQuery(QueryType::ContactPoints, noSamples);
+      if (noSamples.IsOK()) {
+        actor->CancelQuery(query);
+        depen.sampled.push_back(handle);
+      }
+    }
+    auto const sampled = [this](ActorHandle h) { return Among(depen.sampled, h); };
+    for (Depenetration::Body const& body : depen.bodies) {
+      bool const bodySampled = std::any_of(body.own.begin(), body.own.end(), sampled);
+      for (ActorHandle const counterpart : depen.counterparts) {
+        if (!bodySampled && !sampled(counterpart)) {
+          return Refuse(
+              error,
+              "resetDepenetration: neither body '" + body.name + "' nor '" +
+                  std::string{scene->GetActor(counterpart)->GetName()} +
+                  "' has sample points, so their contact is never seen");
+        }
+      }
+    }
+    // A counterpart without sample points is seen only through its distance field from the body's
+    // samples; a hollow (non-watertight) shell hides a corner in its cavity as d > 0, so such a
+    // counterpart must be a closed solid. Every counterpart's status is logged.
+    for (ActorHandle const counterpart : depen.counterparts) {
+      Actor const* const actor = scene->GetActor(counterpart);
+      MeshDataView const mesh = actor->GetSurfaceMesh();
+      if (mesh.coordinates.size() < 3) {
+        continue; // analytic (a plane)
+      }
+      std::map<std::pair<int, int>, int> edges;
+      int const per = mesh.nodesPerElement;
+      for (std::size_t e = 0; per >= 3 && e + per <= mesh.connectivity.size(); e += per) {
+        for (int k = 0; k < per; ++k) {
+          int const a = mesh.connectivity[e + k];
+          int const b = mesh.connectivity[e + (k + 1) % per];
+          ++edges[{std::min(a, b), std::max(a, b)}];
+        }
+      }
+      bool const watertight = per >= 3 && !edges.empty() &&
+          std::all_of(edges.begin(), edges.end(), [](auto const& kv) { return kv.second == 2; });
+      std::string const name{actor->GetName()};
+      MOCHI_LOG_WARNING(
+          "TaskEnv: resetDepenetration: counterpart %s: %s, %s",
+          name.c_str(),
+          watertight ? "watertight" : "NOT watertight",
+          sampled(counterpart) ? "sampled" : "unsampled");
+      if (!watertight && !sampled(counterpart)) {
+        return Refuse(
+            error,
+            "resetDepenetration: counterpart '" + name +
+                "' has no sample points and its collision mesh is not a closed solid, so a body "
+                "corner inside it would read as clear");
+      }
+    }
+    std::string unsampledSelf;
+    for (ActorHandle const link : depen.selfLinks) {
+      if (!sampled(link)) {
+        unsampledSelf +=
+            (unsampledSelf.empty() ? "" : ", ") + std::string{scene->GetActor(link)->GetName()};
+      }
+    }
+    if (!unsampledSelf.empty()) {
+      // Their pairs with each other are never seen (nor does Mochi find contact there); their pairs
+      // with sampled links are seen from the sampled side.
+      MOCHI_LOG_WARNING(
+          "TaskEnv: resetDepenetration: selfLinks without sample points (their pairs with each other "
+          "are not checked): %s",
+          unsampledSelf.c_str());
+    }
+    // The hand-joint draw: the reset DR entries, and the reset randomize_field
+    // events, whose resolved field is joint.position (through the key alias table or an explicit
+    // field) and whose target, role targets written out, selects only the end effector's joints of
+    // the robot's bot.
+    {
+      Error jointsStatus;
+      ArticulatedShapeInfo const shape = robot->GetArticulatedShapeInfo(jointsStatus);
+      if (!jointsStatus.IsOK()) {
+        return Refuse(
+            error,
+            std::string{"resetDepenetration: the robot's joints cannot be read: "} +
+                jointsStatus.GetDescription());
+      }
+      std::string const prefix = "bot/" + robotChoice.bot + "/joints/";
+      auto const handJoints = [&](std::string const& target) {
+        if (!target.starts_with(prefix)) {
+          return false;
+        }
+        std::string const selector = target.substr(prefix.size());
+        int matched = 0;
+        for (DynamicString const& joint : shape.jointNames) {
+          std::string const name{joint.c_str()};
+          if (!dr::GlobMatch(selector, name)) {
+            continue;
+          }
+          if (!effectorJointNames.empty() &&
+              std::find(effectorJointNames.begin(), effectorJointNames.end(), name) ==
+                  effectorJointNames.end()) {
+            return false; // selects a joint outside the end effector
+          }
+          ++matched;
+        }
+        return matched > 0;
+      };
+      auto const consider = [&](dr::Entry const& entry, std::string target) {
+        std::string problem;
+        if (!WriteRoleTarget(target, robotChoice.bot, linkSets, effectorJointNames, problem)) {
+          return;
+        }
+        // The entry's field: its own, or its key's alias (dr::BuiltinKeys, as the randomizer
+        // resolves it).
+        std::string field{entry.field.c_str()};
+        if (field.empty()) {
+          for (dr::KeyAlias const& alias : Keys()) {
+            if (dr::GlobMatch(alias.keyPattern, entry.key.c_str())) {
+              field = std::string{alias.field};
+              break;
+            }
+          }
+        }
+        if (entry.temporal == dr::Temporal::Reset && field == "joint.position" &&
+            handJoints(target)) {
+          depen.handKeys.insert(std::string{entry.key.c_str()});
+        }
+      };
+      Error parseStatus;
+      mochi::DynamicArray<dr::Entry> const entries =
+          dr::ParseEntries(config.dr.empty() ? "[]" : config.dr, parseStatus);
+      if (parseStatus.IsOK()) {
+        for (dr::Entry const& entry : entries) {
+          consider(entry, std::string{entry.target.c_str()});
+        }
+      }
+      for (EventSpec const& event : config.events) {
+        if (event.kind != kRandomizeField || !event.enabled) {
+          continue; // a disabled event draws nothing
+        }
+        std::string problem;
+        dr::Entry const entry = RandomizeFieldEntry(event, problem);
+        if (problem.empty()) {
+          consider(entry, std::string{entry.target.c_str()});
+        }
+      }
+    }
+    std::string keys;
+    for (std::string const& key : depen.handKeys) {
+      keys += (keys.empty() ? "" : ", ") + key;
+    }
+    MOCHI_LOG_WARNING(
+        "TaskEnv: resetDepenetration: hand-joint draw keys: %s",
+        keys.empty() ? "(none)" : keys.c_str());
+    if (*rule.selfExact == "mesh") {
+      if (depen.selfLinks.empty()) {
+        return Refuse(error, "resetDepenetration: selfExact mesh needs selfLinks");
+      }
+      for (std::size_t i = 0; i < depen.selfLinks.size(); ++i) {
+        for (std::size_t j = i + 1; j < depen.selfLinks.size(); ++j) {
+          Error filterError;
+          bool const enabled =
+              scene->IsContactEnabled(depen.selfLinks[i], depen.selfLinks[j], filterError) ||
+              scene->IsContactEnabled(depen.selfLinks[j], depen.selfLinks[i], filterError);
+          if (!filterError.IsOK()) {
+            return Refuse(error, "resetDepenetration: selfExact mesh: " + filterError.ToString());
+          }
+          if (enabled &&
+              scene->GetActor(depen.selfLinks[i])->GetSurfaceMesh().coordinates.size() >= 3 &&
+              scene->GetActor(depen.selfLinks[j])->GetSurfaceMesh().coordinates.size() >= 3) {
+            depen.selfMeshPairs.emplace_back(static_cast<int>(i), static_cast<int>(j));
+          }
+        }
+      }
+      MOCHI_LOG_WARNING(
+          "TaskEnv: resetDepenetration: selfExact mesh tests %zu selfLinks pairs",
+          depen.selfMeshPairs.size());
+    }
+    if (!depen.selfLinks.empty() && depen.handKeys.empty()) {
+      return Refuse(
+          error,
+          "resetDepenetration: selfLinks is set, but no reset DR entry writes the end effector's joint "
+          "positions, so a self overlap could never be redrawn");
+    }
+    depen.on = true;
     return true;
   }
 
@@ -6765,6 +8037,10 @@ bool TaskEnv::Build(
       }
     }
   }
+  s.effectorJointNames = effectorJoints;
+  s.scenePlanes = ScenePlanes(
+      std::string{View(scenePrefab.scene.baseScene)},
+      GetBotSceneBaseRoot(config.botScene, View(scenePrefab.scene.baseScene)));
   if (!WriteRoleTargets(
           s.config.dr, s.robotChoice.bot, s.linkSets, effectorJoints, s.units.size() > 1, error)) {
     return false;
@@ -7520,7 +8796,8 @@ bool TaskEnv::Build(
   if (!(config.stateBounds.maxDisplacement >= 0.0) || !(config.stateBounds.maxSpeed >= 0.0)) {
     return Refuse(error, "stateBounds: maxDisplacement and maxSpeed must not be negative");
   }
-  if (!s.BindResetValidity(error) || !s.BindJointGroups(error) || !s.BindMeasurements(error)) {
+  if (!s.BindResetValidity(error) || !s.BindResetDepenetration(error) ||
+      !s.BindJointGroups(error) || !s.BindMeasurements(error)) {
     return false;
   }
   Features& actions = s.spec.action;
@@ -8345,6 +9622,79 @@ int TaskEnv::ResetDraws() const {
 
 bool TaskEnv::ResetOverlaps() const {
   return _impl->Overlapping();
+}
+
+std::vector<std::string> TaskEnv::DepenetrationHandKeys() const {
+  return {_impl->depen.handKeys.begin(), _impl->depen.handKeys.end()};
+}
+
+std::optional<ResetDepenetrationStats> TaskEnv::Depenetration() const {
+  if (!_impl->depen.on) {
+    return std::nullopt;
+  }
+  return _impl->depen.stats;
+}
+
+std::optional<double> TaskEnv::DepenetrationMaxDepth(std::string_view counterpart) const {
+  Impl const& s = *_impl;
+  if (!s.depen.on) {
+    return std::nullopt;
+  }
+  for (ActorHandle const handle : s.depen.counterparts) {
+    std::string const name{s.scene->GetActor(handle)->GetName()};
+    if (name.substr(name.find_last_of('/') + 1) == counterpart) {
+      return s.DepenMaxDepth(handle);
+    }
+  }
+  return std::nullopt;
+}
+
+std::optional<std::array<double, 3>> TaskEnv::DepenetrationAwayFrom(
+    std::string_view counterpart) const {
+  Impl const& s = *_impl;
+  if (!s.depen.on || s.depen.bodies.empty()) {
+    return std::nullopt;
+  }
+  for (ActorHandle const handle : s.depen.counterparts) {
+    std::string const name{s.scene->GetActor(handle)->GetName()};
+    if (name.substr(name.find_last_of('/') + 1) == counterpart) {
+      return s.DepenAwayFrom(handle, s.depen.bodies.front());
+    }
+  }
+  return std::nullopt;
+}
+
+std::optional<double> TaskEnv::DepenetrationExactBoxDepth(Error& error) {
+  MOCHI_ERROR_RETURN(error, std::nullopt);
+  if (!_impl->depen.on) {
+    return std::nullopt;
+  }
+  return _impl->ExactBoxDepth();
+}
+
+std::optional<double> TaskEnv::DepenetrationExactSelfDepth(Error& error) {
+  MOCHI_ERROR_RETURN(error, std::nullopt);
+  if (!_impl->depen.on) {
+    return std::nullopt;
+  }
+  return _impl->ExactSelfDepth(error);
+}
+
+std::vector<DepenetrationContactView> TaskEnv::DepenetrationBodyContacts(Error& error) {
+  if (!_impl->depen.on) {
+    return {};
+  }
+  return _impl->DepenetrationBodyContacts(error);
+}
+
+std::optional<double> TaskEnv::DepenetrationBodyMin(Error& error) {
+  if (!_impl->depen.on) {
+    return std::nullopt;
+  }
+  double bodyMin = 0.0;
+  double selfMin = 0.0;
+  _impl->DepenetrationMinima(bodyMin, selfMin, error);
+  return bodyMin;
 }
 
 DREpisode const& TaskEnv::DrValues() const {

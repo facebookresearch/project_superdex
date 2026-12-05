@@ -54,6 +54,13 @@
 // superdex_lab_cli dump --lab LAB.superdex_lab [--variant train]
 //   Prints the variant's resolved config (DumpLabConfig): a lab file of every field, defaults
 //   included, with the variant applied and its paths absolute, which loads back as `train`.
+// superdex_lab_cli resets --lab LAB.superdex_lab [--variant train] [--episode 0] [--count 1]
+//     [--rebuild-every K] [--out quiet]
+//   Runs only the resets of episodes episode..episode+count-1, building the env again every K
+//   episodes (its startup DR drawn for that chunk's first episode), and prints a JSON row per
+//   reset, then a summary row: the draws histogram and tail, exhausts, the redraw causes, resets
+//   with a projected draw, kept projections under 2 mm, and the projection shift. With --out (any
+//   value) only the rows of changed resets (a redraw, a projection or an exhaust) are printed.
 // superdex_lab_cli engine-defaults --lab LAB.superdex_lab [--variant train] [--out FILE.json]
 //   Builds one env of the variant with its DR at nominal (NominalConfig) and prints, or writes to
 //   FILE.json, its engine values as a flat JSON table sorted by key, each with its value, source
@@ -112,6 +119,7 @@
 #include <functional>
 #include <initializer_list>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -153,6 +161,10 @@ struct Options {
   std::string drValues;
   // step: actions to take, float32 rows of the action width, instead of the policy's.
   std::string actions;
+  /// `resets`: how many episodes' resets to run, and how often to build the env again (its startup
+  /// DR drawn for the chunk's first episode), so the sample spans the startup draws too.
+  int resetCount = 1;
+  int rebuildEvery = 1000000000;
   int consecutiveDecisions = 8;
 };
 
@@ -194,6 +206,10 @@ bool SetOption(std::string_view flag, std::string const& value, Options& options
     return count(options.consecutiveDecisions, 1);
   } else if (flag == "--steps") {
     return count(options.steps.emplace(), 0);
+  } else if (flag == "--count") {
+    return count(options.resetCount, 1);
+  } else if (flag == "--rebuild-every") {
+    return count(options.rebuildEvery, 1);
   } else if (flag == "--policy") {
     options.policy = value;
   } else if (flag == "--action-std") {
@@ -538,6 +554,54 @@ void ResumeFromBank(Options const& options, TaskEnv& env, mochi::Error& error) {
       picojson::value{picojson::object{{"resume", picojson::value{resumed}}}}.serialize().c_str());
 }
 
+/* A name -> count map as a JSON object. */
+picojson::object CountsJson(std::map<std::string, int64_t> const& counts) {
+  picojson::object o;
+  for (auto const& [name, count] : counts) {
+    o[name] = picojson::value{count};
+  }
+  return o;
+}
+
+/* The reset depenetration's counters as JSON (TaskEnv::Depenetration). */
+picojson::value DepenetrationJson(ResetDepenetrationStats const& d) {
+  auto const mm = [](double m) {
+    return std::isfinite(m) ? picojson::value{1000.0 * m} : picojson::value{};
+  };
+  picojson::object o{
+      {"draws", picojson::value{static_cast<int64_t>(d.draws)}},
+      {"bodyRedraws", picojson::value{static_cast<int64_t>(d.bodyRedraws)}},
+      {"selfRedraws", picojson::value{static_cast<int64_t>(d.selfRedraws)}},
+      {"projectedDraws", picojson::value{static_cast<int64_t>(d.projectedDraws)}},
+      {"iterations", picojson::value{static_cast<int64_t>(d.iterations)}},
+      {"shiftMm", mm(d.shift)},
+      {"exhausted", picojson::value{d.exhausted}},
+      {"bodyMinMm", mm(d.bodyMin)},
+      {"selfMinMm", mm(d.selfMin)},
+      {"selfAfterProjection", picojson::value{static_cast<int64_t>(d.selfAfterProjection)}},
+      {"pushThroughStops", picojson::value{static_cast<int64_t>(d.pushThroughStops)}},
+      {"uncertainSideStops", picojson::value{static_cast<int64_t>(d.uncertainSideStops)}},
+      {"maxDepthStops", picojson::value{static_cast<int64_t>(d.maxDepthStops)}},
+      {"pinchStops", picojson::value{static_cast<int64_t>(d.pinchStops)}},
+      {"maxShiftStops", picojson::value{static_cast<int64_t>(d.maxShiftStops)}},
+      {"boxStops", picojson::value{static_cast<int64_t>(d.boxStops)}},
+      {"selfMeshStops", picojson::value{static_cast<int64_t>(d.selfMeshStops)}},
+      {"minSideCosine",
+       std::isfinite(d.minSideCosine) ? picojson::value{d.minSideCosine} : picojson::value{}},
+      {"bodyDraw", picojson::value{static_cast<int64_t>(d.bodyDraw)}},
+      {"selfAttempt", picojson::value{static_cast<int64_t>(d.selfAttempt)}},
+      {"shiftVectorMm",
+       picojson::value{picojson::array{
+           picojson::value{1000.0 * d.shiftVector[0]},
+           picojson::value{1000.0 * d.shiftVector[1]},
+           picojson::value{1000.0 * d.shiftVector[2]}}}}};
+  if (d.exhausted) {
+    o["pair"] = picojson::value{d.pair};
+    o["depthMm"] = mm(d.depth);
+  }
+  return picojson::value{o};
+}
+
 int RunStep(
     Options const& options,
     LabKinds const& kinds,
@@ -650,8 +714,152 @@ int RunStep(
       {"outcome", picojson::value{env->Done() ? ToString(result.outcome) : "running"}},
       {"failure", picojson::value{result.failure}},
       {"steps", picojson::value{static_cast<int64_t>(result.steps)}}};
-  std::printf("%s\n", picojson::value{outcome}.serialize().c_str());
+  picojson::object line = outcome;
+  if (auto const depen = static_cast<TaskEnv&>(*env).Depenetration()) {
+    line["resetDepenetration"] = DepenetrationJson(*depen);
+  }
+  std::printf("%s\n", picojson::value{line}.serialize().c_str());
   return 0;
+}
+
+/* `resets`: runs the resets of episodes [episode, episode + count) with no step, and prints one
+   JSON line per episode with the reset depenetration's counters, then a summary line: draws
+   histogram, exhausts and the time per reset. */
+int Resets(Options const& options, LabKinds const& kinds) {
+  LabConfig config;
+  if (!Load(options, config)) {
+    return 1;
+  }
+  mochi::Context* const context = mochi::CreateContext(0);
+  int status = 0;
+  {
+    mochi::Error error;
+    std::unique_ptr<Env> env = TaskEnv::Create(context, config, kinds, options.episode, error);
+    if (env == nullptr) {
+      MOCHI_LOG_ERROR("superdex_lab_cli: %s", error.ToString().c_str());
+      status = 1;
+    } else {
+      int64_t builds = 1;
+      std::map<int, int64_t> draws;
+      std::map<std::string, int64_t> exhaustPairs;
+      int64_t canary = 0;
+      std::map<std::string, int64_t> causes;
+      int64_t changed = 0;
+      int64_t exhausted = 0;
+      int64_t projected = 0;
+      double seconds = 0.0;
+      double shiftMax = 0.0;
+      double shiftSum = 0.0;
+      for (int64_t e = options.episode; status == 0 && e < options.episode + options.resetCount;
+           ++e) {
+        if (e > options.episode && (e - options.episode) % options.rebuildEvery == 0) {
+          env.reset();
+          env = TaskEnv::Create(context, config, kinds, e, error);
+          ++builds;
+          if (env == nullptr) {
+            MOCHI_LOG_ERROR("superdex_lab_cli: %s", error.ToString().c_str());
+            status = 1;
+            break;
+          }
+        }
+        auto const start = Clock::now();
+        env->Reset(e, error);
+        double const elapsed = Since(start);
+        if (!error.IsOK()) {
+          MOCHI_LOG_ERROR(
+              "superdex_lab_cli: reset of episode %lld failed: %s",
+              static_cast<long long>(e),
+              error.ToString().c_str());
+          status = 1;
+          break;
+        }
+        seconds += elapsed;
+        std::optional<ResetDepenetrationStats> const depen =
+            static_cast<TaskEnv&>(*env).Depenetration();
+        int const n = depen ? depen->draws : static_cast<TaskEnv&>(*env).ResetDraws();
+        ++draws[n];
+        picojson::object row{
+            {"episode", picojson::value{e}}, {"draws", picojson::value{static_cast<int64_t>(n)}}};
+        if (depen) {
+          row["resetDepenetration"] = DepenetrationJson(*depen);
+          exhausted += depen->exhausted ? 1 : 0;
+          if (depen->exhausted) {
+            ++exhaustPairs[depen->pair];
+          }
+          canary += depen->selfAfterProjection;
+          causes["pushThrough"] += depen->pushThroughStops;
+          causes["uncertainSide"] += depen->uncertainSideStops;
+          causes["maxDepth"] += depen->maxDepthStops;
+          causes["pinch"] += depen->pinchStops;
+          causes["maxShift"] += depen->maxShiftStops;
+          causes["boxStops"] += depen->boxStops;
+          causes["selfMeshStops"] += depen->selfMeshStops;
+          causes["projectedUnder2mm"] += depen->shift > 0.0 && depen->shift < 0.002 ? 1 : 0;
+          causes["selfRedraws"] += depen->selfRedraws;
+          causes["bodyRedraws"] += depen->bodyRedraws;
+          changed += (depen->draws > 1 || depen->shift > 0 || depen->exhausted) ? 1 : 0;
+          projected += depen->projectedDraws > 0 ? 1 : 0;
+          shiftMax = std::max(shiftMax, depen->shift);
+          shiftSum += depen->shift;
+        }
+        if (options.out.empty() || (depen && (depen->exhausted || n > 1 || depen->shift > 0))) {
+          std::printf("%s\n", picojson::value{row}.serialize().c_str());
+        }
+      }
+      picojson::object histogram;
+      for (auto const& [n, count] : draws) {
+        histogram[std::to_string(n)] = picojson::value{count};
+      }
+      // The resets that completed (all requested ones unless a build or reset failed).
+      int64_t total = 0;
+      for (auto const& [n, count] : draws) {
+        total += count;
+      }
+      // The draws' tail: the smallest n with at least q of the resets at or under it.
+      auto const quantile = [&draws, total](double q) {
+        int64_t seen = 0;
+        for (auto const& [n, count] : draws) {
+          seen += count;
+          if (static_cast<double>(seen) >= q * static_cast<double>(total)) {
+            return static_cast<int64_t>(n);
+          }
+        }
+        return draws.empty() ? int64_t{0} : static_cast<int64_t>(draws.rbegin()->first);
+      };
+      picojson::object pairs;
+      for (auto const& [pair, count] : exhaustPairs) {
+        pairs[pair] = picojson::value{count};
+      }
+      picojson::object const summary{
+          {"summary", picojson::value{true}},
+          {"envBuilds", picojson::value{builds}},
+          {"requested", picojson::value{static_cast<int64_t>(options.resetCount)}},
+          {"resets", picojson::value{total}},
+          {"drawsHistogram", picojson::value{histogram}},
+          {"exhausted", picojson::value{exhausted}},
+          {"exhaustPairs", picojson::value{pairs}},
+          {"drawsP99", picojson::value{quantile(0.99)}},
+          {"drawsP999", picojson::value{quantile(0.999)}},
+          {"drawsMax",
+           picojson::value{
+               draws.empty() ? int64_t{0} : static_cast<int64_t>(draws.rbegin()->first)}},
+          {"selfAfterProjection", picojson::value{canary}},
+          {"redrawCauses", picojson::value{CountsJson(causes)}},
+          {"changedResets", picojson::value{changed}},
+          {"shiftMeanOverProjectedMm",
+           picojson::value{
+               projected > 0 ? 1000.0 * shiftSum / static_cast<double>(projected) : 0.0}},
+          {"projectedResets", picojson::value{projected}},
+          {"shiftMeanMm",
+           picojson::value{total > 0 ? 1000.0 * shiftSum / static_cast<double>(total) : 0.0}},
+          {"shiftMaxMm", picojson::value{1000.0 * shiftMax}},
+          {"secondsPerReset",
+           picojson::value{total > 0 ? seconds / static_cast<double>(total) : 0.0}}};
+      std::printf("%s\n", picojson::value{summary}.serialize().c_str());
+    }
+  }
+  mochi::DestroyContext(context);
+  return status;
 }
 
 int Step(Options const& options, LabKinds const& kinds) {
@@ -847,6 +1055,10 @@ int main(int argc, char** argv) {
        {"--variant", "--globals"},
        &Frames},
       {"dump", {"--lab"}, {"--variant", "--globals"}, &Dump},
+      {"resets",
+       {"--lab"},
+       {"--variant", "--globals", "--episode", "--count", "--rebuild-every", "--out"},
+       &Resets},
       {"engine-defaults", {"--lab"}, {"--variant", "--globals", "--out"}, &EngineDefaults},
   };
   auto const mode = std::find_if(modes.begin(), modes.end(), [&](Mode const& m) {
@@ -870,6 +1082,8 @@ int main(int argc, char** argv) {
       "   or: superdex_lab_cli frames --lab LAB.superdex_lab [--variant train] --bank BANK.superdex_framebank --bank-episode E\n"
       "           --out ROWS.f32\n"
       "   or: superdex_lab_cli dump --lab LAB.superdex_lab [--variant train]\n"
+      "   or: superdex_lab_cli resets --lab LAB.superdex_lab [--variant train] [--episode 0] [--count 1]\n"
+      "           [--rebuild-every K] [--out quiet]\n"
       "   or: superdex_lab_cli engine-defaults --lab LAB.superdex_lab [--variant train] [--out FILE.json]");
   return 2;
 }

@@ -725,6 +725,7 @@ EvalResult RunEval(
            .decisions = record->steps,
            .solver = record->solver,
            .envSeed = config.seed,
+           .reset = record->reset,
            .metrics = Reduced(config.metrics, record->metrics)});
       if (onRecord) {
         onRecord(*record);
@@ -806,6 +807,26 @@ std::string EvalRow(EvalEpisode const& episode) {
   }
   if (episode.envSeed) {
     row["envSeed"] = picojson::value{static_cast<double>(*episode.envSeed)};
+  }
+  if (episode.reset) {
+    TaskEpisodeResult::ResetRow const& r = *episode.reset;
+    picojson::object reset{
+        {"draws", picojson::value{static_cast<int64_t>(r.draws)}},
+        {"bodyRedraws", picojson::value{static_cast<int64_t>(r.bodyRedraws)}},
+        {"selfRedraws", picojson::value{static_cast<int64_t>(r.selfRedraws)}},
+        {"bodyDraw", picojson::value{static_cast<int64_t>(r.bodyDraw)}},
+        {"selfAttempt", picojson::value{static_cast<int64_t>(r.selfAttempt)}},
+        {"shift",
+         picojson::value{picojson::array{
+             picojson::value{r.shift[0]},
+             picojson::value{r.shift[1]},
+             picojson::value{r.shift[2]}}}},
+        {"exhausted", picojson::value{static_cast<int64_t>(r.exhausted ? 1 : 0)}}};
+    if (r.exhausted) {
+      reset["pair"] = picojson::value{r.pair};
+      reset["depth"] = picojson::value{r.depth};
+    }
+    row["reset"] = picojson::value{reset};
   }
   if (!episode.metrics.empty()) {
     picojson::object metrics;

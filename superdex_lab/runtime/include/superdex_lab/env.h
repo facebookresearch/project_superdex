@@ -25,6 +25,7 @@
 #include <functional>
 #include <memory>
 #include <numeric>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -99,6 +100,21 @@ struct TaskEpisodeResult {
   /// a non-finite value, `effect: <component> <effect>`; empty for a termination's feature.
   std::string nonFinite;
   SolverEpisodeStats solver;
+  /// With LabConfig::resetDepenetration, what its reset did (the row's "reset"); unset without.
+  struct ResetRow {
+    int draws = 0;
+    int bodyRedraws = 0;
+    int selfRedraws = 0;
+    /// The kept draw's body draw index and self attempt (0 = the first hand draw).
+    int bodyDraw = 0;
+    int selfAttempt = 0;
+    /// The kept draw's projection, summed over its bodies (world, m).
+    std::array<double, 3> shift{};
+    bool exhausted = false;
+    std::string pair;
+    double depth = 0.0;
+  };
+  std::optional<ResetRow> reset;
 };
 
 /// Named features in order; a feature of width w is w consecutive values.

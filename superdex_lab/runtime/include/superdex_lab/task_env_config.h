@@ -844,6 +844,78 @@ struct ResetValidity {
   MOCHI_STRUCT_END()
 };
 
+/// Reset depenetration: after the reset DR, moves
+/// the listed free bodies out of the listed counterparts along the counterpart-side contact normals
+/// of Mochi's contact query (translation only, no physics step), checks the hand's self pairs, and
+/// redraws what it cannot resolve. The order inside one draw is fixed: the hand draw; the self
+/// check (a self pair deeper than `trigger` below `margin` redraws only the hand-joint reset draw,
+/// the reset DR entries on the end effector's joints, keeping the object pose); the projection; a
+/// full check of body and self pairs (a failure redraws the bodies' pose-class offsets, and the
+/// reset DR with `redrawResetDr`). Self and body redraws share one `retries` cap. On exhaust
+/// `onExhaust` says what happens: "count" (the episode runs from the last draw, flagged and
+/// counted) or "error" (the reset fails, naming the lab, env, episode, pair and depth). A lab holds
+/// it as an optional block: absent, nothing changes and the dump has no such key. Every key is
+/// required inside it (a container may be written empty). A lab may not set it with
+/// `resetValidity.object`.
+struct ResetDepenetration {
+  /// Task objects (rigid, one actor each) to move, or "robot" for the single robot's free root.
+  std::optional<std::vector<std::string>> bodies;
+  /// The robot links the bodies are cleared from: a link glob or "end_effector.<link set>"; "" for
+  /// none. Never the skin, which is no link.
+  std::optional<std::string> against;
+  /// Scene actors the bodies are cleared from (e.g. "StaticPlane" for a floor), by name.
+  std::optional<std::vector<std::string>> actors;
+  /// The links whose self pairs are checked (a glob or "end_effector.<link set>"); "" for none.
+  std::optional<std::string> selfLinks;
+  /// Overlaps shallower than this below `margin` are tolerated (resting contact) [m].
+  std::optional<double> trigger;
+  /// The clearance the projection aims for [m].
+  std::optional<double> margin;
+  std::optional<int> maxIterations;
+  /// The most a body may move in one reset [m].
+  std::optional<double> maxShift;
+  /// The push-through check's dead band: the cosine between a counterpart's mean push and the
+  /// direction from it toward the body must be above tau; below -tau is a push-through, within
+  /// +-tau uncertain; both redraw, counted apart.
+  std::optional<double> tau;
+  /// For pairs seen only from the body's side (the counterpart has no sample points): the deepest
+  /// overlap the projection trusts, by counterpart name glob [m]; deeper, or no glob matching,
+  /// redraws. A counterpart that several globs match gets the smallest of their depths.
+  std::optional<std::unordered_map<std::string, double>> maxDepth;
+  std::optional<int> retries;
+  std::optional<bool> redrawResetDr;
+  /// "count" or "error" (see above).
+  std::optional<std::string> onExhaust;
+  /// "box": the full check also runs the exact triangle test: every
+  /// counterpart triangle against each box-shaped body's exact box shrunk by `trigger`, 13-axis
+  /// separating-axis test; a hit redraws the bodies (boxStops). It sees thin parts and edges that
+  /// slip between the body's sample points; bind refuses a body that is not a box. "none": no test.
+  std::optional<std::string> bodyExact;
+  /// "mesh": the self check also runs the exact mesh test on every selfLinks pair the scene lets
+  /// collide (triangle-triangle, then the depth inside the other closed mesh); a pair deeper than
+  /// `trigger` redraws the hand-joint draw (selfMeshStops). Bind refuses it without selfLinks or
+  /// without a hand-joint draw. "none": no test.
+  std::optional<std::string> selfExact;
+
+  MOCHI_STRUCT_BEGIN(superdex::lab::ResetDepenetration)
+  MOCHI_FIELD(bodies)
+  MOCHI_FIELD(against)
+  MOCHI_FIELD(actors)
+  MOCHI_FIELD(selfLinks)
+  MOCHI_FIELD(trigger) MOCHI_ATTRIBUTE(Units("m"));
+  MOCHI_FIELD(margin) MOCHI_ATTRIBUTE(Units("m"));
+  MOCHI_FIELD(maxIterations)
+  MOCHI_FIELD(maxShift) MOCHI_ATTRIBUTE(Units("m"));
+  MOCHI_FIELD(tau)
+  MOCHI_FIELD(maxDepth)
+  MOCHI_FIELD(retries)
+  MOCHI_FIELD(redrawResetDr)
+  MOCHI_FIELD(onExhaust)
+  MOCHI_FIELD(bodyExact)
+  MOCHI_FIELD(selfExact);
+  MOCHI_STRUCT_END()
+};
+
 /// Franka Desk's end-effector load, which the arm's firmware carries: a
 /// constant force of `mass` times the lab's
 /// gravity, against it (a gravity event leaves it), at `center` in the frame of the arm's tool link
@@ -1227,6 +1299,8 @@ struct LabConfig {
   std::string dr;
   /// Redraws a reset that starts the object inside the robot; none when its object is empty.
   ResetValidity resetValidity;
+  /// Moves reset bodies out of overlap (see ResetDepenetration); absent: off, and not dumped.
+  std::optional<ResetDepenetration> resetDepenetration;
   /// Randomizes the station's geometry (see StationSpec); off when its `alpha` is empty.
   StationSpec station;
   /// Randomizes the robots' mounts (see BasePoseSpec); off when both its ranges are 0.
@@ -1320,6 +1394,7 @@ struct LabConfig {
   MOCHI_FIELD(successMetric) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(dr) MOCHI_ATTRIBUTE(JsonString);
   MOCHI_FIELD(resetValidity);
+  MOCHI_FIELD(resetDepenetration);
   MOCHI_FIELD(station) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(basePose) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(poseClasses);
