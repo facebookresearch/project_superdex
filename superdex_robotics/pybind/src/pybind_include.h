@@ -30,6 +30,8 @@
 
 // Bots headers
 #include <superdex_robotics/controllers/controller_basic_jsc_pd.h>
+#include <superdex_robotics/controllers/controller_osc_v3.h>
+#include <superdex_robotics/controllers/joint_space_ik_controller.h>
 #include <superdex_robotics/core/context.h>
 #include <superdex_robotics/domain_randomization/derive.h>
 #include <superdex_robotics/domain_randomization/domain_randomization_episode.h>

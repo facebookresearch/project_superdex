@@ -25,6 +25,8 @@
 #include <superdex_robotics/controllers/controller_basic_jsc_pd.h>
 #include <superdex_robotics/controllers/controller_basic_osc_pd.h>
 #include <superdex_robotics/controllers/controller_mochi_articulated_pose.h>
+#include <superdex_robotics/controllers/controller_osc_v3.h>
+#include <superdex_robotics/controllers/joint_space_ik_controller.h>
 #include <superdex_robotics/sensors/sensor_camera.h>
 #include <superdex_robotics/sensors/sensor_concat.h>
 #include <superdex_robotics/sensors/sensor_delay_line.h>
@@ -173,6 +175,68 @@ MOCHI_STRUCT_END_EX()
 
 MOCHI_STRUCT_BEGIN_EX(superdex::robotics::SensorDelayLine)
 MOCHI_BASE_CLASS(superdex::robotics::SensorBase)
+MOCHI_STRUCT_END_EX()
+
+MOCHI_STRUCT_BEGIN_EX(superdex::robotics::ControllerOscV3Obsv)
+MOCHI_FIELD(dofPositions)
+MOCHI_FIELD(dofVelocities)
+MOCHI_FIELD(worldFromRoot)
+MOCHI_STRUCT_END_EX()
+
+MOCHI_STRUCT_BEGIN_EX(superdex::robotics::ControllerOscV3Target)
+MOCHI_FIELD(rootFromTargetEE)
+MOCHI_FIELD(jointPositions)
+MOCHI_FIELD(jointVelocities)
+MOCHI_FIELD(jointAccelerations)
+MOCHI_STRUCT_END_EX()
+
+MOCHI_STRUCT_BEGIN_EX(superdex::robotics::ControllerOscV3FilterReference)
+MOCHI_FIELD(pose)
+MOCHI_FIELD(linearVelocity)
+MOCHI_FIELD(angularVelocity)
+MOCHI_FIELD(linearAcceleration)
+MOCHI_FIELD(angularAcceleration)
+MOCHI_FIELD(goal)
+MOCHI_FIELD(valid)
+MOCHI_STRUCT_END_EX()
+
+MOCHI_STRUCT_BEGIN_EX(superdex::robotics::ControllerOscV3)
+MOCHI_BASE_CLASS(superdex::robotics::ControllerBase)
+MOCHI_STRUCT_END_EX()
+
+MOCHI_STRUCT_BEGIN_EX(superdex::robotics::JointSpaceIkDiagnostics)
+MOCHI_FIELD(solves)
+MOCHI_FIELD(iterations)
+MOCHI_FIELD(maxPositionError)
+MOCHI_FIELD(maxOrientationError)
+MOCHI_FIELD(commandDeviation)
+MOCHI_FIELD(jointBoundActive)
+MOCHI_FIELD(minSingularValue)
+MOCHI_FIELD(minCollisionDistance)
+MOCHI_FIELD(collisionMarginViolated)
+MOCHI_FIELD(activePairs)
+MOCHI_FIELD(pairsDropped)
+MOCHI_FIELD(collisionScale)
+MOCHI_FIELD(droppedBelowSafety)
+MOCHI_FIELD(trackingError)
+MOCHI_FIELD(trackingExceedsSafety)
+MOCHI_FIELD(collisionSeconds)
+MOCHI_FIELD(qpSeconds)
+MOCHI_STRUCT_END_EX()
+
+MOCHI_STRUCT_BEGIN_EX(superdex::robotics::ControllerJscV3)
+MOCHI_BASE_CLASS(superdex::robotics::ControllerOscV3)
+MOCHI_STRUCT_END_EX()
+
+MOCHI_STRUCT_BEGIN_EX(superdex::robotics::JointSpaceIkControllerObsv)
+MOCHI_FIELD(positions)
+MOCHI_FIELD(velocities)
+MOCHI_FIELD(passivePositions)
+MOCHI_FIELD(passiveVelocities)
+MOCHI_FIELD(worldFromRoot)
+MOCHI_STRUCT_END_EX()
+
+MOCHI_STRUCT_BEGIN_EX(superdex::robotics::JointSpaceIkController)
 MOCHI_STRUCT_END_EX()
 
 // clang-format on

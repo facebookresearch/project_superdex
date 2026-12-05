@@ -175,6 +175,16 @@ void mochi::DeclareSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module
   registry.StoreClass(nb::class_<superdex::robotics::BotSceneMetadata>(m_bots, "BotSceneMetadata", "Human-readable metadata for a .superdex_scene file. Not consumed by the runtime."));
   registry.StoreClass(nb::class_<superdex::robotics::PrefabEntry>(m_bots, "PrefabEntry", "A named reference to a spawnable scene, prefab, bot, or bot archive."));
   registry.StoreClass(nb::class_<superdex::robotics::BaseSceneParams>(m_bots, "BaseSceneParams", "Scene definition within a .superdex_scene.\n\nThe base_scene is optional — a scene under construction may not have one yet.\nWhen present it is the authoritative source for all simulation physics\nparameters (gravity, solver config, contact filtering, collision layers, etc.);\nwhen absent the scene keeps its default parameters."));
+  registry.StoreClass(nb::class_<superdex::robotics::ControllerOscV3Params>(m_bots, "ControllerOscV3Params", "Parameters for :class:`~superdex.robotics.ControllerOscV3`, the Mochi adapter of\nthe shared constrained operational-space controller\n(superdex::control::OscQpController).\n\nThe controller's behavior (rotor inertia, limits, gains, filter limits, weights,\nmargins, and solver settings) comes from :attr:`spec_path`, the same\nsuperdex::control spec the robot loads. These fields only bind it to the\nsimulation."));
+  registry.StoreClass(nb::class_<superdex::robotics::ControllerOscV3Obsv>(m_bots, "ControllerOscV3Obsv", "Robot state consumed by :class:`~superdex.robotics.ControllerOscV3`."));
+  registry.StoreClass(nb::class_<superdex::robotics::ControllerOscV3Target>(m_bots, "ControllerOscV3Target", "Goal for :class:`~superdex.robotics.ControllerOscV3` and\n:class:`~superdex.robotics.ControllerJscV3`: a task-frame pose for pose-driven\nspecs (osc_qp, or jsc with ik); joint positions for a jsc spec without ik.\n\nA changed pose or joint goal replans from the current reference (the spec's\nfilter). With a jsc spec in setpoint mode, joint positions with velocities are a\nstreamed reference instead: every call tracks them as given, which is how a\npolicy commands q_r = q_ref + delta with dq_r = dq_ref; positions alone hold a\nsetpoint. Joint fields are in\n:meth:`~superdex.robotics.ControllerOscV3.get_controlled_dofs` order."));
+  registry.StoreClass(nb::class_<superdex::robotics::ControllerOscV3FilterReference>(m_bots, "ControllerOscV3FilterReference", "The pose trajectory filter's state at the last update, in the articulation-root\nframe (for a mounted arm its base, the frame of the robot host's target poses\nand plans): the reference it sampled, its twist and acceleration (world-aligned\nat the task frame), and the goal it plans toward. With a jsc spec and ik this is\nthe filter's output, which the IK then follows."));
+  registry.StoreClass(nb::class_<superdex::robotics::ControllerOscV3, superdex::robotics::ControllerBase>(m_bots, "ControllerOscV3", "Constrained operational-space controller shared with the ROS 2 stack.\n\nThe chain from the base link to the EE link is controlled and every other\narticulated DOF is passive, so the hand's mass and motion enter the dynamics. A\ntime-optimal, jerk-limited trajectory filter shapes the goal, and a QP enforces\njoint position, velocity, and effort limits.", nb::never_destruct()));
+  registry.StoreClass(nb::class_<superdex::robotics::JointSpaceIkControllerParams>(m_bots, "JointSpaceIkControllerParams", "Parameters for :class:`~superdex.robotics.JointSpaceIkController`.\n\nIts behavior comes from :attr:`spec_path`: a superdex::control spec with a jsc\nsection in setpoint mode and an ik section\n(superdex::control::JointSpaceIkConfig documents the IK settings and the\nevidence for them). When the IK keeps bodies apart, the spec's\ncollision_geometry, relative to the spec, gives them. These fields bind it to a\nhost."));
+  registry.StoreClass(nb::class_<superdex::robotics::JointSpaceIkDiagnostics>(m_bots, "JointSpaceIkDiagnostics", "The last IK solve's outcome, from\n:meth:`~superdex.robotics.JointSpaceIkController.get_ik_diagnostics`."));
+  registry.StoreClass(nb::class_<superdex::robotics::ControllerJscV3, superdex::robotics::ControllerOscV3>(m_bots, "ControllerJscV3", "Shared joint-space controller (a jsc spec), with the binding of\n:class:`~superdex.robotics.ControllerOscV3`.\n\nWith the spec's ik section the target is the task-frame pose, which differential\nIK turns into the joint reference; without it the target is the controlled DOFs'\npositions, which the spec's joint trajectory filter (or setpoint) tracks.", nb::never_destruct()));
+  registry.StoreClass(nb::class_<superdex::robotics::JointSpaceIkControllerObsv>(m_bots, "JointSpaceIkControllerObsv", "Measured state consumed by :class:`~superdex.robotics.JointSpaceIkController`,\nin the order of its parameters' joint lists."));
+  registry.StoreClass(nb::class_<superdex::robotics::JointSpaceIkController>(m_bots, "JointSpaceIkController", "Differential IK streaming into the shared joint-space controller, over one robot\nmodel.\n\nEvery task frame follows its target pose through superdex::control::DiffIk,\nwhose joint reference drives superdex::control::JointSpaceController. Both use\nthe same robot model, so a model with several arms (and their hands as passive\njoints) is one plant: one IK problem and one controller for all of them. It is\nnot tied to a Mochi actor: the host maps state from and efforts to however many\nactors carry the joints. Create it with\n:func:`~superdex.robotics.create_joint_space_ik_controller`."));
   registry.StoreClass(nb::class_<superdex::robotics::ControllerEntry>(m_bots, "ControllerEntry", "A controller instance to create and attach to a bot."));
   registry.StoreClass(nb::class_<superdex::robotics::BotEntry>(m_bots, "BotEntry", "A bot (robot) to instantiate in the scene."));
   registry.StoreClass(nb::class_<superdex::robotics::SensorGraphNodeView>(m_bots, "SensorGraphNodeView", "Borrowed identity of a selected sensor graph output. Valid only until graph\nmutation or destruction."));
@@ -2521,6 +2531,538 @@ MOCHI_NO_INLINE void Define_bots_BaseSceneParams(PybindRegistry& registry) {
 
 }
 
+MOCHI_NO_INLINE void Define_bots_ControllerOscV3Params(PybindRegistry& registry) {
+  registry.GetClass<superdex::robotics::ControllerOscV3Params>()
+    .def("__init__", [](superdex::robotics::ControllerOscV3Params* self, nb::object model_path, nb::object spec_path, nb::object spec_overrides, nb::object gravity_compensation, nb::object actuator_model_path, nb::object load_frame, nb::object load_mass, nb::object load_center_of_mass, nb::object load_inertia, nb::object emulate_actuator_gravity, nb::object world_gravity, nb::object ee_link_from_ee, nb::object control_dt, nb::object fault_policy) {
+      superdex::robotics::ControllerOscV3Params result{};
+      result.modelPath = nb::cast<mochi::DynamicString>(model_path);
+      result.specPath = nb::cast<mochi::DynamicString>(spec_path);
+      result.specOverrides = nb::cast<mochi::DynamicString>(spec_overrides);
+      result.gravityCompensation = nb::cast<mochi::DynamicString>(gravity_compensation);
+      result.actuatorModelPath = nb::cast<mochi::DynamicString>(actuator_model_path);
+      result.loadFrame = nb::cast<mochi::DynamicString>(load_frame);
+      result.loadMass = nb::cast<mochi::real>(load_mass);
+      result.loadCenterOfMass = nb::cast<mochi::Real3>(load_center_of_mass);
+      result.loadInertia = nb::cast<mochi::DynamicArray<mochi::real>>(load_inertia);
+      result.emulateActuatorGravity = nb::cast<bool>(emulate_actuator_gravity);
+      result.worldGravity = nb::cast<mochi::Real3>(world_gravity);
+      result.EELinkFromEE = nb::cast<mochi::TransformRT>(ee_link_from_ee);
+      result.controlDt = nb::cast<mochi::real>(control_dt);
+      result.faultPolicy = nb::cast<mochi::DynamicString>(fault_policy);
+      new (self) superdex::robotics::ControllerOscV3Params(std::move(result));
+    }
+      , nb::kw_only()
+      , nb::arg("model_path") = superdex::robotics::ControllerOscV3Params{}.modelPath
+      , nb::arg("spec_path") = superdex::robotics::ControllerOscV3Params{}.specPath
+      , nb::arg("spec_overrides") = superdex::robotics::ControllerOscV3Params{}.specOverrides
+      , nb::arg("gravity_compensation") = superdex::robotics::ControllerOscV3Params{}.gravityCompensation
+      , nb::arg("actuator_model_path") = superdex::robotics::ControllerOscV3Params{}.actuatorModelPath
+      , nb::arg("load_frame") = superdex::robotics::ControllerOscV3Params{}.loadFrame
+      , nb::arg("load_mass") = superdex::robotics::ControllerOscV3Params{}.loadMass
+      , nb::arg("load_center_of_mass").sig("...") = superdex::robotics::ControllerOscV3Params{}.loadCenterOfMass
+      , nb::arg("load_inertia").sig("...") = superdex::robotics::ControllerOscV3Params{}.loadInertia
+      , nb::arg("emulate_actuator_gravity") = superdex::robotics::ControllerOscV3Params{}.emulateActuatorGravity
+      , nb::arg("world_gravity").sig("...") = superdex::robotics::ControllerOscV3Params{}.worldGravity
+      , nb::arg("ee_link_from_ee").sig("...") = superdex::robotics::ControllerOscV3Params{}.EELinkFromEE
+      , nb::arg("control_dt") = superdex::robotics::ControllerOscV3Params{}.controlDt
+      , nb::arg("fault_policy") = superdex::robotics::ControllerOscV3Params{}.faultPolicy
+    )
+    .def(nb::init<>())
+    .def("__copy__", [](superdex::robotics::ControllerOscV3Params const& self) { return superdex::robotics::ControllerOscV3Params(self); })
+    .def("__deepcopy__", [](superdex::robotics::ControllerOscV3Params const& self, nb::dict) { return superdex::robotics::ControllerOscV3Params(self); })
+    .def_rw("model_path", &superdex::robotics::ControllerOscV3Params::modelPath, "URDF whose joints and root match the actor. Relative paths resolve against the\nparams file.")
+    .def_rw("spec_path", &superdex::robotics::ControllerOscV3Params::specPath, "superdex::control controller spec (JSON) shared with the robot. Relative paths\nresolve against the params file.")
+    .def_rw("spec_overrides", &superdex::robotics::ControllerOscV3Params::specOverrides, "Optional JSON merge patch applied to the spec, e.g. randomized gains. Empty\napplies none; unknown keys are errors.")
+    .def_rw("gravity_compensation", &superdex::robotics::ControllerOscV3Params::gravityCompensation, "Gravity the controller commands: \"full\", \"none\", or \"exclude_actuator_model\".")
+    .def_rw("actuator_model_path", &superdex::robotics::ControllerOscV3Params::actuatorModelPath, "Model the actuator compensates internally (e.g. the bare arm): it adds its\ngravity after the command, so the effort limits bound both. Required for\n\"exclude_actuator_model\"; not allowed with \"full\".")
+    .def_rw("load_frame", &superdex::robotics::ControllerOscV3Params::loadFrame, "Frame of an optional payload lumped into the actuator model, as given to\nlibfranka set_load. Empty disables the load.")
+    .def_rw("load_mass", &superdex::robotics::ControllerOscV3Params::loadMass, "Lumped payload mass [kg].")
+    .def_prop_rw("load_center_of_mass", [](superdex::robotics::ControllerOscV3Params& self) -> mochi::Real3& { return self.loadCenterOfMass; }, [](superdex::robotics::ControllerOscV3Params& self, nb::object val) { self.loadCenterOfMass = nb::cast<mochi::Real3>(val); }, "Lumped payload center of mass in\n:attr:`~superdex.robotics.ControllerOscV3Params.load_frame` [m].")
+    .def_prop_rw("load_inertia", [](superdex::robotics::ControllerOscV3Params& self) -> mochi::DynamicArray<mochi::real>& { return self.loadInertia; }, [](superdex::robotics::ControllerOscV3Params& self, nb::object val) { self.loadInertia = nb::cast<mochi::DynamicArray<mochi::real>>(val); }, "Lumped payload inertia about its center of mass, in\n:attr:`~superdex.robotics.ControllerOscV3Params.load_frame` axes: [ixx, iyy,\nizz, ixy, ixz, iyz] [kg*m^2]. Empty is zero.")
+    .def_rw("emulate_actuator_gravity", &superdex::robotics::ControllerOscV3Params::emulateActuatorGravity, "Add the actuator model's gravity to the applied efforts, reproducing an actuator\nthat compensates its own model internally (e.g. the Franka). Requires\n:attr:`~superdex.robotics.ControllerOscV3Params.actuator_model_path`.")
+    .def_prop_rw("world_gravity", [](superdex::robotics::ControllerOscV3Params& self) -> mochi::Real3& { return self.worldGravity; }, [](superdex::robotics::ControllerOscV3Params& self, nb::object val) { self.worldGravity = nb::cast<mochi::Real3>(val); }, "Gravity acceleration in the simulation world frame [m/s^2].")
+    .def_rw("ee_link_from_ee", &superdex::robotics::ControllerOscV3Params::EELinkFromEE, "Pose of the controlled task frame in the EE link frame.")
+    .def_rw("control_dt", &superdex::robotics::ControllerOscV3Params::controlDt, "Control step: advances the controller clock per\n:meth:`~superdex.robotics.ControllerOscV3.compute_output` and sets the QP's\none-step bounds [s]. :meth:`~superdex.robotics.ControllerOscV3.set_control_dt`\nreplaces it.")
+    .def_rw("fault_policy", &superdex::robotics::ControllerOscV3Params::faultPolicy, "Failure handling: \"return_error\" (efforts are gravity only) or \"hold_position\"\n(latched joint hold, with the spec's hold gains, until\n:meth:`~superdex.robotics.ControllerOscV3.reset`). Either way\n:meth:`~superdex.robotics.ControllerOscV3.did_last_update_fail` reports the\nfailure.")
+    .def_static("load_from_file", [](std::string_view path) {
+      mochi::Error error;
+      auto result = superdex::robotics::ControllerOscV3Params::LoadFromFile(path, error);
+      if (!error.IsOK()) {
+        throw MochiErrorException(error);
+      }
+      return result;
+    }
+      , nb::arg("path")
+      , "Load controller parameters from a JSON file.\n\nArgs:\n    path (str): Path to a .superdex_controller JSON file.\n\nReturns:\n    Loaded parameters, or default-constructed on failure.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    )
+    .def("save_to_file", [](superdex::robotics::ControllerOscV3Params& self, std::string_view path) {
+      mochi::Error error;
+      self.SaveToFile(path, error);
+      if (!error.IsOK()) {
+        throw MochiErrorException(error);
+      }
+    }
+      , nb::arg("path")
+      , "Save controller parameters to a JSON file.\n\nArgs:\n    path (str): Destination file path.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    )
+  ;
+
+}
+
+MOCHI_NO_INLINE void Define_bots_ControllerOscV3Obsv(PybindRegistry& registry) {
+  registry.GetClass<superdex::robotics::ControllerOscV3Obsv>()
+    .def("__init__", [](superdex::robotics::ControllerOscV3Obsv* self, nb::object dof_positions, nb::object dof_velocities, nb::object world_from_root) {
+      superdex::robotics::ControllerOscV3Obsv result{};
+      result.dofPositions = nb::cast<mochi::DynamicArray<mochi::real>>(dof_positions);
+      result.dofVelocities = nb::cast<mochi::DynamicArray<mochi::real>>(dof_velocities);
+      result.worldFromRoot = nb::cast<mochi::TransformRT>(world_from_root);
+      new (self) superdex::robotics::ControllerOscV3Obsv(std::move(result));
+    }
+      , nb::kw_only()
+      , nb::arg("dof_positions").sig("...") = superdex::robotics::ControllerOscV3Obsv{}.dofPositions
+      , nb::arg("dof_velocities").sig("...") = superdex::robotics::ControllerOscV3Obsv{}.dofVelocities
+      , nb::arg("world_from_root").sig("...") = superdex::robotics::ControllerOscV3Obsv{}.worldFromRoot
+    )
+    .def(nb::init<>())
+    .def("__copy__", [](superdex::robotics::ControllerOscV3Obsv const& self) { return superdex::robotics::ControllerOscV3Obsv(self); })
+    .def("__deepcopy__", [](superdex::robotics::ControllerOscV3Obsv const& self, nb::dict) { return superdex::robotics::ControllerOscV3Obsv(self); })
+    .def_prop_rw("dof_positions", [](superdex::robotics::ControllerOscV3Obsv& self) -> mochi::DynamicArray<mochi::real>& { return self.dofPositions; }, [](superdex::robotics::ControllerOscV3Obsv& self, nb::object val) { self.dofPositions = nb::cast<mochi::DynamicArray<mochi::real>>(val); }, "All articulated DOF positions [rad or m].")
+    .def_prop_rw("dof_velocities", [](superdex::robotics::ControllerOscV3Obsv& self) -> mochi::DynamicArray<mochi::real>& { return self.dofVelocities; }, [](superdex::robotics::ControllerOscV3Obsv& self, nb::object val) { self.dofVelocities = nb::cast<mochi::DynamicArray<mochi::real>>(val); }, "All articulated DOF velocities [rad/s or m/s].")
+    .def_rw("world_from_root", &superdex::robotics::ControllerOscV3Obsv::worldFromRoot, "Root-link pose in the simulation world frame.")
+  ;
+
+}
+
+MOCHI_NO_INLINE void Define_bots_ControllerOscV3Target(PybindRegistry& registry) {
+  registry.GetClass<superdex::robotics::ControllerOscV3Target>()
+    .def("__init__", [](superdex::robotics::ControllerOscV3Target* self, nb::object root_from_target_ee, nb::object joint_positions, nb::object joint_velocities, nb::object joint_accelerations) {
+      superdex::robotics::ControllerOscV3Target result{};
+      result.rootFromTargetEE = nb::cast<mochi::TransformRT>(root_from_target_ee);
+      result.jointPositions = nb::cast<mochi::DynamicArray<mochi::real>>(joint_positions);
+      result.jointVelocities = nb::cast<mochi::DynamicArray<mochi::real>>(joint_velocities);
+      result.jointAccelerations = nb::cast<mochi::DynamicArray<mochi::real>>(joint_accelerations);
+      new (self) superdex::robotics::ControllerOscV3Target(std::move(result));
+    }
+      , nb::kw_only()
+      , nb::arg("root_from_target_ee").sig("...") = superdex::robotics::ControllerOscV3Target{}.rootFromTargetEE
+      , nb::arg("joint_positions").sig("...") = superdex::robotics::ControllerOscV3Target{}.jointPositions
+      , nb::arg("joint_velocities").sig("...") = superdex::robotics::ControllerOscV3Target{}.jointVelocities
+      , nb::arg("joint_accelerations").sig("...") = superdex::robotics::ControllerOscV3Target{}.jointAccelerations
+    )
+    .def(nb::init<>())
+    .def("__copy__", [](superdex::robotics::ControllerOscV3Target const& self) { return superdex::robotics::ControllerOscV3Target(self); })
+    .def("__deepcopy__", [](superdex::robotics::ControllerOscV3Target const& self, nb::dict) { return superdex::robotics::ControllerOscV3Target(self); })
+    .def_rw("root_from_target_ee", &superdex::robotics::ControllerOscV3Target::rootFromTargetEE, "Goal pose of the task frame in the articulation-root frame.")
+    .def_prop_rw("joint_positions", [](superdex::robotics::ControllerOscV3Target& self) -> mochi::DynamicArray<mochi::real>& { return self.jointPositions; }, [](superdex::robotics::ControllerOscV3Target& self, nb::object val) { self.jointPositions = nb::cast<mochi::DynamicArray<mochi::real>>(val); }, "Joint positions [rad or m].")
+    .def_prop_rw("joint_velocities", [](superdex::robotics::ControllerOscV3Target& self) -> mochi::DynamicArray<mochi::real>& { return self.jointVelocities; }, [](superdex::robotics::ControllerOscV3Target& self, nb::object val) { self.jointVelocities = nb::cast<mochi::DynamicArray<mochi::real>>(val); }, "Setpoint mode only: reference velocities; empty holds\n:attr:`~superdex.robotics.ControllerOscV3Target.joint_positions` [rad/s or m/s].")
+    .def_prop_rw("joint_accelerations", [](superdex::robotics::ControllerOscV3Target& self) -> mochi::DynamicArray<mochi::real>& { return self.jointAccelerations; }, [](superdex::robotics::ControllerOscV3Target& self, nb::object val) { self.jointAccelerations = nb::cast<mochi::DynamicArray<mochi::real>>(val); }, "Setpoint mode only, with\n:attr:`~superdex.robotics.ControllerOscV3Target.joint_velocities`: reference\naccelerations; empty is zero. The spec's acceleration_feed_forward decides\nwhether the law uses them [rad/s^2 or m/s^2].")
+  ;
+
+}
+
+MOCHI_NO_INLINE void Define_bots_ControllerOscV3FilterReference(PybindRegistry& registry) {
+  registry.GetClass<superdex::robotics::ControllerOscV3FilterReference>()
+    .def("__init__", [](superdex::robotics::ControllerOscV3FilterReference* self, nb::object pose, nb::object linear_velocity, nb::object angular_velocity, nb::object linear_acceleration, nb::object angular_acceleration, nb::object goal, nb::object valid) {
+      superdex::robotics::ControllerOscV3FilterReference result{};
+      result.pose = nb::cast<mochi::TransformRT>(pose);
+      result.linearVelocity = nb::cast<mochi::Real3>(linear_velocity);
+      result.angularVelocity = nb::cast<mochi::Real3>(angular_velocity);
+      result.linearAcceleration = nb::cast<mochi::Real3>(linear_acceleration);
+      result.angularAcceleration = nb::cast<mochi::Real3>(angular_acceleration);
+      result.goal = nb::cast<mochi::TransformRT>(goal);
+      result.valid = nb::cast<bool>(valid);
+      new (self) superdex::robotics::ControllerOscV3FilterReference(std::move(result));
+    }
+      , nb::kw_only()
+      , nb::arg("pose").sig("...") = superdex::robotics::ControllerOscV3FilterReference{}.pose
+      , nb::arg("linear_velocity").sig("...") = superdex::robotics::ControllerOscV3FilterReference{}.linearVelocity
+      , nb::arg("angular_velocity").sig("...") = superdex::robotics::ControllerOscV3FilterReference{}.angularVelocity
+      , nb::arg("linear_acceleration").sig("...") = superdex::robotics::ControllerOscV3FilterReference{}.linearAcceleration
+      , nb::arg("angular_acceleration").sig("...") = superdex::robotics::ControllerOscV3FilterReference{}.angularAcceleration
+      , nb::arg("goal").sig("...") = superdex::robotics::ControllerOscV3FilterReference{}.goal
+      , nb::arg("valid") = superdex::robotics::ControllerOscV3FilterReference{}.valid
+    )
+    .def(nb::init<>())
+    .def("__copy__", [](superdex::robotics::ControllerOscV3FilterReference const& self) { return superdex::robotics::ControllerOscV3FilterReference(self); })
+    .def("__deepcopy__", [](superdex::robotics::ControllerOscV3FilterReference const& self, nb::dict) { return superdex::robotics::ControllerOscV3FilterReference(self); })
+    .def_rw("pose", &superdex::robotics::ControllerOscV3FilterReference::pose, "Reference pose.")
+    .def_prop_rw("linear_velocity", [](superdex::robotics::ControllerOscV3FilterReference& self) -> mochi::Real3& { return self.linearVelocity; }, [](superdex::robotics::ControllerOscV3FilterReference& self, nb::object val) { self.linearVelocity = nb::cast<mochi::Real3>(val); }, "Reference linear velocity [m/s].")
+    .def_prop_rw("angular_velocity", [](superdex::robotics::ControllerOscV3FilterReference& self) -> mochi::Real3& { return self.angularVelocity; }, [](superdex::robotics::ControllerOscV3FilterReference& self, nb::object val) { self.angularVelocity = nb::cast<mochi::Real3>(val); }, "Reference angular velocity [rad/s].")
+    .def_prop_rw("linear_acceleration", [](superdex::robotics::ControllerOscV3FilterReference& self) -> mochi::Real3& { return self.linearAcceleration; }, [](superdex::robotics::ControllerOscV3FilterReference& self, nb::object val) { self.linearAcceleration = nb::cast<mochi::Real3>(val); }, "Reference linear acceleration [m/s^2].")
+    .def_prop_rw("angular_acceleration", [](superdex::robotics::ControllerOscV3FilterReference& self) -> mochi::Real3& { return self.angularAcceleration; }, [](superdex::robotics::ControllerOscV3FilterReference& self, nb::object val) { self.angularAcceleration = nb::cast<mochi::Real3>(val); }, "Reference angular acceleration [rad/s^2].")
+    .def_rw("goal", &superdex::robotics::ControllerOscV3FilterReference::goal, "Goal pose the active plan ends at, at rest.")
+    .def_rw("valid", &superdex::robotics::ControllerOscV3FilterReference::valid, "False before the first update after a reset, and for specs without a pose\nfilter.")
+  ;
+
+}
+
+MOCHI_NO_INLINE void Define_bots_ControllerOscV3(PybindRegistry& registry) {
+  registry.GetClass<superdex::robotics::ControllerOscV3, superdex::robotics::ControllerBase>()
+    .def_static("type_name", &superdex::robotics::ControllerOscV3::TypeName
+      , "Registration type name for this controller.\n\nReturns:\n    This controller's registration type name."
+    )
+    .def("initialize", [](superdex::robotics::ControllerOscV3& self, std::string_view base_link_name, std::string_view ee_link_name) {
+      mochi::Error error;
+      self.Initialize(base_link_name, ee_link_name, error);
+      if (!error.IsOK()) {
+        throw MochiErrorException(error);
+      }
+    }
+      , nb::arg("base_link_name")
+      , nb::arg("ee_link_name")
+      , "Resolve the base and EE links. Call before\n:meth:`~superdex.robotics.ControllerOscV3.set_params`.\n\nArgs:\n    base_link_name (str): Base link (root of the controlled chain).\n    ee_link_name (str): End-effector link.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    )
+    .def("get_params", &superdex::robotics::ControllerOscV3::GetParams
+      , "Get controller parameters.\n\nReturns:\n    A copy of the parameters."
+    )
+    .def("set_params", [](superdex::robotics::ControllerOscV3& self, superdex::robotics::ControllerOscV3Params const& params) {
+      mochi::Error error;
+      self.SetParams(params, error);
+      if (!error.IsOK()) {
+        throw MochiErrorException(error);
+      }
+    }
+      , nb::arg("params")
+      , "Build the robot model and controller from params.\n\nArgs:\n    params (ControllerOscV3Params): New parameters.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    )
+    .def("get_controlled_dofs", &superdex::robotics::ControllerOscV3::GetControlledDofs
+      , "Get the controlled DOF indices.\n\nReturns:\n    Span of DOF indices."
+    )
+    .def("get_controlled_links", &superdex::robotics::ControllerOscV3::GetControlledLinks
+      , "Get the controlled link indices.\n\nReturns:\n    Span of link indices."
+    )
+    .def("get_ee_link_index", &superdex::robotics::ControllerOscV3::GetEELinkIndex
+      , "Get the end-effector link index.\n\nReturns:\n    EE link index."
+    )
+    .def("get_current_observations_from_mochi", [](superdex::robotics::ControllerOscV3& self) {
+      mochi::Error error;
+      auto result = self.GetCurrentObservationsFromMochi(error);
+      if (!error.IsOK()) {
+        throw MochiErrorException(error);
+      }
+      return result;
+    }
+      , "Read the current robot state from the Mochi actor.\n\nReturns:\n    Observation populated from the actor.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    )
+    .def("compute_output", [](superdex::robotics::ControllerOscV3& self, superdex::robotics::ControllerOscV3Obsv const& obsv, superdex::robotics::ControllerOscV3Target const& target) {
+      mochi::Error error;
+      auto result = self.ComputeOutput(obsv, target, error);
+      if (!error.IsOK()) {
+        throw MochiErrorException(error);
+      }
+      return result;
+    }
+      , nb::arg("obsv")
+      , nb::arg("target")
+      , "Compute efforts for all actor DOFs and advance the controller clock by\ncontrolDt.\n\nA controller failure is not an error: the efforts are then the fault-policy\ncommand and :meth:`~superdex.robotics.ControllerOscV3.did_last_update_fail`\nreports it. Errors are reserved for misuse, such as mismatched observations or\nmissing params.\n\nArgs:\n    obsv (ControllerOscV3Obsv): Current robot state.\n    target (ControllerOscV3Target): Task-frame goal.\n\nReturns:\n    Efforts for all DOFs [Nm]; passive DOFs are zero.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    )
+    .def("reset", &superdex::robotics::ControllerOscV3::Reset
+      , "Restart from the next observed state (references hold it, fault latch clears)."
+    )
+    .def("set_control_dt", [](superdex::robotics::ControllerOscV3& self, mochi::real dt) {
+      mochi::Error error;
+      self.SetControlDt(dt, error);
+      if (!error.IsOK()) {
+        throw MochiErrorException(error);
+      }
+    }
+      , nb::arg("dt")
+      , "Set the control step: how far each\n:meth:`~superdex.robotics.ControllerOscV3.compute_output` advances the\ncontroller clock and the step of the QP's one-step bounds. Simulators call it\nwhen they step the controller at another rate.\n\nArgs:\n    dt (float): Control step [s].\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    )
+    .def("get_last_status", &superdex::robotics::ControllerOscV3::GetLastStatus
+      , "Status of the last update as a superdex::control::Status integer; 0 is Ok.\n\nReturns:\n    Last status."
+    )
+    .def("did_last_update_fail", &superdex::robotics::ControllerOscV3::DidLastUpdateFail
+      , "Whether the last update failed.\n\nReturns:\n    True when the last update did not return Ok."
+    )
+    .def("get_last_qp_iterations", &superdex::robotics::ControllerOscV3::GetLastQpIterations
+      , "OSQP iterations of the last solve.\n\nReturns:\n    Iteration count."
+    )
+    .def("get_last_qp_primal_residual", &superdex::robotics::ControllerOscV3::GetLastQpPrimalResidual
+      , "OSQP primal residual of the last solve.\n\nReturns:\n    Primal residual."
+    )
+    .def("get_last_qp_dual_residual", &superdex::robotics::ControllerOscV3::GetLastQpDualResidual
+      , "OSQP dual residual of the last solve.\n\nReturns:\n    Dual residual."
+    )
+    .def("get_last_max_constraint_violation", &superdex::robotics::ControllerOscV3::GetLastMaxConstraintViolation
+      , "Largest hard-constraint violation of the last solve.\n\nReturns:\n    Maximum violation."
+    )
+    .def("get_last_effort_limit_active", &superdex::robotics::ControllerOscV3::GetLastEffortLimitActive
+      , "Whether an effort limit was active in the last solve.\n\nReturns:\n    True when active."
+    )
+    .def("get_last_velocity_limit_active", &superdex::robotics::ControllerOscV3::GetLastVelocityLimitActive
+      , "Whether a velocity limit was active in the last solve.\n\nReturns:\n    True when active."
+    )
+    .def("get_last_position_limit_active", &superdex::robotics::ControllerOscV3::GetLastPositionLimitActive
+      , "Whether a position limit was active in the last solve.\n\nReturns:\n    True when active."
+    )
+    .def("get_last_compute_seconds", &superdex::robotics::ControllerOscV3::GetLastComputeSeconds
+      , "Wall-clock cost of the last update [s].\n\nReturns:\n    Compute time [s]."
+    )
+    .def("get_last_reference_pose", &superdex::robotics::ControllerOscV3::GetLastReferencePose
+      , "Filtered task reference used by the last update, in the articulation-root frame.\n\nReturns:\n    Reference pose."
+    )
+    .def("get_last_filter_reference", &superdex::robotics::ControllerOscV3::GetLastFilterReference
+      , "The pose trajectory filter's state at the last update.\n\nReturns:\n    Filter reference; not valid before an update or without a pose filter."
+    )
+    .def("get_active_plan_json", &superdex::robotics::ControllerOscV3::GetActivePlanJson
+      , "The plan the pose trajectory filter follows (the OSC task's, or the IK target\nfilter's), in the articulation-root frame, as\nsuperdex::control::SerializePosePlanRecord JSON: the record the robot host\npublishes on ~/plans, numbers round-trip exact.\n\nReturns:\n    Plan JSON; empty before an update or without a pose filter."
+    )
+    .def("get_active_trajectory_id", &superdex::robotics::ControllerOscV3::GetActiveTrajectoryId
+      , "UUID of the trajectory that produced the last command.\n\nReturns:\n    Trajectory ID in canonical 8-4-4-4-12 form."
+    )
+    .def("get_setup_json", &superdex::robotics::ControllerOscV3::GetSetupJson
+      , "The setup the controller was built from, as self-contained JSON: the spec after\n:attr:`~superdex.robotics.ControllerOscV3Params.spec_overrides`, the binding,\nand the URDFs, with the current control step.\nsuperdex::control::CreateController rebuilds the same controller from it.\n\nReturns:\n    Setup JSON, or empty before\n    :meth:`~superdex.robotics.ControllerOscV3.set_params` succeeds."
+    )
+  ;
+
+}
+
+MOCHI_NO_INLINE void Define_bots_JointSpaceIkControllerParams(PybindRegistry& registry) {
+  registry.GetClass<superdex::robotics::JointSpaceIkControllerParams>()
+    .def("__init__", [](superdex::robotics::JointSpaceIkControllerParams* self, nb::object model_path, nb::object controlled_joints, nb::object passive_joints, nb::object task_frames, nb::object spec_path, nb::object spec_overrides, nb::object gravity_compensation, nb::object world_gravity, nb::object control_dt, nb::object fault_policy) {
+      superdex::robotics::JointSpaceIkControllerParams result{};
+      result.modelPath = nb::cast<mochi::DynamicString>(model_path);
+      result.controlledJoints = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(controlled_joints);
+      result.passiveJoints = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(passive_joints);
+      result.taskFrames = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(task_frames);
+      result.specPath = nb::cast<mochi::DynamicString>(spec_path);
+      result.specOverrides = nb::cast<mochi::DynamicString>(spec_overrides);
+      result.gravityCompensation = nb::cast<mochi::DynamicString>(gravity_compensation);
+      result.worldGravity = nb::cast<mochi::Real3>(world_gravity);
+      result.controlDt = nb::cast<mochi::real>(control_dt);
+      result.faultPolicy = nb::cast<mochi::DynamicString>(fault_policy);
+      new (self) superdex::robotics::JointSpaceIkControllerParams(std::move(result));
+    }
+      , nb::kw_only()
+      , nb::arg("model_path") = superdex::robotics::JointSpaceIkControllerParams{}.modelPath
+      , nb::arg("controlled_joints").sig("...") = superdex::robotics::JointSpaceIkControllerParams{}.controlledJoints
+      , nb::arg("passive_joints").sig("...") = superdex::robotics::JointSpaceIkControllerParams{}.passiveJoints
+      , nb::arg("task_frames").sig("...") = superdex::robotics::JointSpaceIkControllerParams{}.taskFrames
+      , nb::arg("spec_path") = superdex::robotics::JointSpaceIkControllerParams{}.specPath
+      , nb::arg("spec_overrides") = superdex::robotics::JointSpaceIkControllerParams{}.specOverrides
+      , nb::arg("gravity_compensation") = superdex::robotics::JointSpaceIkControllerParams{}.gravityCompensation
+      , nb::arg("world_gravity").sig("...") = superdex::robotics::JointSpaceIkControllerParams{}.worldGravity
+      , nb::arg("control_dt") = superdex::robotics::JointSpaceIkControllerParams{}.controlDt
+      , nb::arg("fault_policy") = superdex::robotics::JointSpaceIkControllerParams{}.faultPolicy
+    )
+    .def(nb::init<>())
+    .def("__copy__", [](superdex::robotics::JointSpaceIkControllerParams const& self) { return superdex::robotics::JointSpaceIkControllerParams(self); })
+    .def("__deepcopy__", [](superdex::robotics::JointSpaceIkControllerParams const& self, nb::dict) { return superdex::robotics::JointSpaceIkControllerParams(self); })
+    .def_rw("model_path", &superdex::robotics::JointSpaceIkControllerParams::modelPath, "URDF with every controlled and passive joint under one root, e.g. two arms and\ntheir hands.")
+    .def_prop_rw("controlled_joints", [](superdex::robotics::JointSpaceIkControllerParams& self) -> mochi::DynamicArray<mochi::DynamicString>& { return self.controlledJoints; }, [](superdex::robotics::JointSpaceIkControllerParams& self, nb::object val) { self.controlledJoints = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(val); }, "Joints the controller commands, in the order of observations and efforts.")
+    .def_prop_rw("passive_joints", [](superdex::robotics::JointSpaceIkControllerParams& self) -> mochi::DynamicArray<mochi::DynamicString>& { return self.passiveJoints; }, [](superdex::robotics::JointSpaceIkControllerParams& self, nb::object val) { self.passiveJoints = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(val); }, "Joints entered at their measured state but not commanded (e.g. the hands).")
+    .def_prop_rw("task_frames", [](superdex::robotics::JointSpaceIkControllerParams& self) -> mochi::DynamicArray<mochi::DynamicString>& { return self.taskFrames; }, [](superdex::robotics::JointSpaceIkControllerParams& self, nb::object val) { self.taskFrames = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(val); }, "One IK task per frame; targets come in this order.")
+    .def_rw("spec_path", &superdex::robotics::JointSpaceIkControllerParams::specPath, "superdex::control spec (JSON) with a jsc section in setpoint mode and an ik\nsection.")
+    .def_rw("spec_overrides", &superdex::robotics::JointSpaceIkControllerParams::specOverrides, "Optional JSON merge patch applied to the spec. Empty applies none.")
+    .def_rw("gravity_compensation", &superdex::robotics::JointSpaceIkControllerParams::gravityCompensation, "Gravity the controller commands: \"full\" (default) or \"none\".")
+    .def_prop_rw("world_gravity", [](superdex::robotics::JointSpaceIkControllerParams& self) -> mochi::Real3& { return self.worldGravity; }, [](superdex::robotics::JointSpaceIkControllerParams& self, nb::object val) { self.worldGravity = nb::cast<mochi::Real3>(val); }, "Gravity acceleration in the world frame [m/s^2].")
+    .def_rw("control_dt", &superdex::robotics::JointSpaceIkControllerParams::controlDt, "Control step: how far each\n:meth:`~superdex.robotics.JointSpaceIkController.compute_output` advances the\ncontroller clock [s]; at most one IK solve period.")
+    .def_rw("fault_policy", &superdex::robotics::JointSpaceIkControllerParams::faultPolicy, "Failure handling: \"return_error\" (default) or \"hold_position\".")
+    .def_static("load_from_file", [](std::string_view path) {
+      mochi::Error error;
+      auto result = superdex::robotics::JointSpaceIkControllerParams::LoadFromFile(path, error);
+      if (!error.IsOK()) {
+        throw MochiErrorException(error);
+      }
+      return result;
+    }
+      , nb::arg("path")
+      , "Load parameters from a JSON file.\n\nArgs:\n    path (str): Path to a JSON file.\n\nReturns:\n    Loaded parameters, or default-constructed on failure.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    )
+    .def("save_to_file", [](superdex::robotics::JointSpaceIkControllerParams& self, std::string_view path) {
+      mochi::Error error;
+      self.SaveToFile(path, error);
+      if (!error.IsOK()) {
+        throw MochiErrorException(error);
+      }
+    }
+      , nb::arg("path")
+      , "Save parameters to a JSON file.\n\nArgs:\n    path (str): Destination file path.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    )
+  ;
+
+}
+
+MOCHI_NO_INLINE void Define_bots_JointSpaceIkDiagnostics(PybindRegistry& registry) {
+  registry.GetClass<superdex::robotics::JointSpaceIkDiagnostics>()
+    .def("__init__", [](superdex::robotics::JointSpaceIkDiagnostics* self, nb::object solves, nb::object iterations, nb::object max_position_error, nb::object max_orientation_error, nb::object command_deviation, nb::object joint_bound_active, nb::object min_singular_value, nb::object min_collision_distance, nb::object collision_margin_violated, nb::object active_pairs, nb::object pairs_dropped, nb::object collision_scale, nb::object dropped_below_safety, nb::object tracking_error, nb::object tracking_exceeds_safety, nb::object collision_seconds, nb::object qp_seconds) {
+      superdex::robotics::JointSpaceIkDiagnostics result{};
+      result.solves = nb::cast<uint64_t>(solves);
+      result.iterations = nb::cast<int>(iterations);
+      result.maxPositionError = nb::cast<mochi::real>(max_position_error);
+      result.maxOrientationError = nb::cast<mochi::real>(max_orientation_error);
+      result.commandDeviation = nb::cast<mochi::real>(command_deviation);
+      result.jointBoundActive = nb::cast<bool>(joint_bound_active);
+      result.minSingularValue = nb::cast<mochi::real>(min_singular_value);
+      result.minCollisionDistance = nb::cast<mochi::real>(min_collision_distance);
+      result.collisionMarginViolated = nb::cast<bool>(collision_margin_violated);
+      result.activePairs = nb::cast<int>(active_pairs);
+      result.pairsDropped = nb::cast<int>(pairs_dropped);
+      result.collisionScale = nb::cast<mochi::real>(collision_scale);
+      result.droppedBelowSafety = nb::cast<int>(dropped_below_safety);
+      result.trackingError = nb::cast<mochi::real>(tracking_error);
+      result.trackingExceedsSafety = nb::cast<bool>(tracking_exceeds_safety);
+      result.collisionSeconds = nb::cast<mochi::real>(collision_seconds);
+      result.qpSeconds = nb::cast<mochi::real>(qp_seconds);
+      new (self) superdex::robotics::JointSpaceIkDiagnostics(std::move(result));
+    }
+      , nb::kw_only()
+      , nb::arg("solves") = superdex::robotics::JointSpaceIkDiagnostics{}.solves
+      , nb::arg("iterations") = superdex::robotics::JointSpaceIkDiagnostics{}.iterations
+      , nb::arg("max_position_error") = superdex::robotics::JointSpaceIkDiagnostics{}.maxPositionError
+      , nb::arg("max_orientation_error") = superdex::robotics::JointSpaceIkDiagnostics{}.maxOrientationError
+      , nb::arg("command_deviation") = superdex::robotics::JointSpaceIkDiagnostics{}.commandDeviation
+      , nb::arg("joint_bound_active") = superdex::robotics::JointSpaceIkDiagnostics{}.jointBoundActive
+      , nb::arg("min_singular_value") = superdex::robotics::JointSpaceIkDiagnostics{}.minSingularValue
+      , nb::arg("min_collision_distance") = superdex::robotics::JointSpaceIkDiagnostics{}.minCollisionDistance
+      , nb::arg("collision_margin_violated") = superdex::robotics::JointSpaceIkDiagnostics{}.collisionMarginViolated
+      , nb::arg("active_pairs") = superdex::robotics::JointSpaceIkDiagnostics{}.activePairs
+      , nb::arg("pairs_dropped") = superdex::robotics::JointSpaceIkDiagnostics{}.pairsDropped
+      , nb::arg("collision_scale") = superdex::robotics::JointSpaceIkDiagnostics{}.collisionScale
+      , nb::arg("dropped_below_safety") = superdex::robotics::JointSpaceIkDiagnostics{}.droppedBelowSafety
+      , nb::arg("tracking_error") = superdex::robotics::JointSpaceIkDiagnostics{}.trackingError
+      , nb::arg("tracking_exceeds_safety") = superdex::robotics::JointSpaceIkDiagnostics{}.trackingExceedsSafety
+      , nb::arg("collision_seconds") = superdex::robotics::JointSpaceIkDiagnostics{}.collisionSeconds
+      , nb::arg("qp_seconds") = superdex::robotics::JointSpaceIkDiagnostics{}.qpSeconds
+    )
+    .def(nb::init<>())
+    .def("__copy__", [](superdex::robotics::JointSpaceIkDiagnostics const& self) { return superdex::robotics::JointSpaceIkDiagnostics(self); })
+    .def("__deepcopy__", [](superdex::robotics::JointSpaceIkDiagnostics const& self, nb::dict) { return superdex::robotics::JointSpaceIkDiagnostics(self); })
+    .def_rw("solves", &superdex::robotics::JointSpaceIkDiagnostics::solves, "IK solves since creation.")
+    .def_rw("iterations", &superdex::robotics::JointSpaceIkDiagnostics::iterations, "OSQP iterations of the last solve.")
+    .def_rw("max_position_error", &superdex::robotics::JointSpaceIkDiagnostics::maxPositionError, "Largest task position error at the commanded configuration [m].")
+    .def_rw("max_orientation_error", &superdex::robotics::JointSpaceIkDiagnostics::maxOrientationError, "Largest task orientation error at the commanded configuration [rad].")
+    .def_rw("command_deviation", &superdex::robotics::JointSpaceIkDiagnostics::commandDeviation, "|q_d - q| [rad].")
+    .def_rw("joint_bound_active", &superdex::robotics::JointSpaceIkDiagnostics::jointBoundActive, "Whether a joint velocity or position bound was active.")
+    .def_rw("min_singular_value", &superdex::robotics::JointSpaceIkDiagnostics::minSingularValue, "Smallest singular value over the tasks, with ikSingularityThreshold > 0.")
+    .def_rw("min_collision_distance", &superdex::robotics::JointSpaceIkDiagnostics::minCollisionDistance, "Smallest gap over the collision pairs [m].")
+    .def_rw("collision_margin_violated", &superdex::robotics::JointSpaceIkDiagnostics::collisionMarginViolated, "Whether the smallest gap was below the safety distance.")
+    .def_rw("active_pairs", &superdex::robotics::JointSpaceIkDiagnostics::activePairs, "Collision rows in use.")
+    .def_rw("pairs_dropped", &superdex::robotics::JointSpaceIkDiagnostics::pairsDropped, "Pairs inside the influence distance left without a row.")
+    .def_rw("collision_scale", &superdex::robotics::JointSpaceIkDiagnostics::collisionScale, "Factor in (0, 1] the velocity was scaled toward zero by to meet the collision\nrows.")
+    .def_rw("dropped_below_safety", &superdex::robotics::JointSpaceIkDiagnostics::droppedBelowSafety, "Pairs left without a row although already closer than the safety distance.")
+    .def_rw("tracking_error", &superdex::robotics::JointSpaceIkDiagnostics::trackingError, "Largest distance between any collision body at the commanded and the measured\nconfiguration [m].")
+    .def_rw("tracking_exceeds_safety", &superdex::robotics::JointSpaceIkDiagnostics::trackingExceedsSafety, "Whether trackingError exceeds the safety distance.")
+    .def_rw("collision_seconds", &superdex::robotics::JointSpaceIkDiagnostics::collisionSeconds, "Wall time of the last solve's collision work [s].")
+    .def_rw("qp_seconds", &superdex::robotics::JointSpaceIkDiagnostics::qpSeconds, "Wall time of the last solve's QP [s].")
+  ;
+
+}
+
+MOCHI_NO_INLINE void Define_bots_ControllerJscV3(PybindRegistry& registry) {
+  registry.GetClass<superdex::robotics::ControllerJscV3, superdex::robotics::ControllerOscV3>()
+    .def_static("type_name", &superdex::robotics::ControllerJscV3::TypeName
+      , "Registration type name for this controller.\n\nReturns:\n    This controller's registration type name."
+    )
+    .def("get_last_reference_positions", &superdex::robotics::ControllerJscV3::GetLastReferencePositions
+      , "Joint reference of the last update, in\n:meth:`~superdex.robotics.ControllerOscV3.get_controlled_dofs` order.\n\nReturns:\n    Reference positions; empty before the first update."
+    )
+    .def("get_last_ik_status", &superdex::robotics::ControllerJscV3::GetLastIkStatus
+      , "Status of the last IK update as a superdex::control::Status integer; 0 is Ok\n(also without ik). An IK failure holds the reference and is not a controller\nfailure.\n\nReturns:\n    Last IK status."
+    )
+    .def("get_ik_diagnostics", &superdex::robotics::ControllerJscV3::GetIkDiagnostics
+      , "Diagnostics of the last IK solve; default without ik.\n\nReturns:\n    Diagnostics."
+    )
+  ;
+
+}
+
+MOCHI_NO_INLINE void Define_bots_JointSpaceIkControllerObsv(PybindRegistry& registry) {
+  registry.GetClass<superdex::robotics::JointSpaceIkControllerObsv>()
+    .def("__init__", [](superdex::robotics::JointSpaceIkControllerObsv* self, nb::object positions, nb::object velocities, nb::object passive_positions, nb::object passive_velocities, nb::object world_from_root) {
+      superdex::robotics::JointSpaceIkControllerObsv result{};
+      result.positions = nb::cast<mochi::DynamicArray<mochi::real>>(positions);
+      result.velocities = nb::cast<mochi::DynamicArray<mochi::real>>(velocities);
+      result.passivePositions = nb::cast<mochi::DynamicArray<mochi::real>>(passive_positions);
+      result.passiveVelocities = nb::cast<mochi::DynamicArray<mochi::real>>(passive_velocities);
+      result.worldFromRoot = nb::cast<mochi::TransformRT>(world_from_root);
+      new (self) superdex::robotics::JointSpaceIkControllerObsv(std::move(result));
+    }
+      , nb::kw_only()
+      , nb::arg("positions").sig("...") = superdex::robotics::JointSpaceIkControllerObsv{}.positions
+      , nb::arg("velocities").sig("...") = superdex::robotics::JointSpaceIkControllerObsv{}.velocities
+      , nb::arg("passive_positions").sig("...") = superdex::robotics::JointSpaceIkControllerObsv{}.passivePositions
+      , nb::arg("passive_velocities").sig("...") = superdex::robotics::JointSpaceIkControllerObsv{}.passiveVelocities
+      , nb::arg("world_from_root").sig("...") = superdex::robotics::JointSpaceIkControllerObsv{}.worldFromRoot
+    )
+    .def(nb::init<>())
+    .def("__copy__", [](superdex::robotics::JointSpaceIkControllerObsv const& self) { return superdex::robotics::JointSpaceIkControllerObsv(self); })
+    .def("__deepcopy__", [](superdex::robotics::JointSpaceIkControllerObsv const& self, nb::dict) { return superdex::robotics::JointSpaceIkControllerObsv(self); })
+    .def_prop_rw("positions", [](superdex::robotics::JointSpaceIkControllerObsv& self) -> mochi::DynamicArray<mochi::real>& { return self.positions; }, [](superdex::robotics::JointSpaceIkControllerObsv& self, nb::object val) { self.positions = nb::cast<mochi::DynamicArray<mochi::real>>(val); }, "Controlled joint positions [rad or m].")
+    .def_prop_rw("velocities", [](superdex::robotics::JointSpaceIkControllerObsv& self) -> mochi::DynamicArray<mochi::real>& { return self.velocities; }, [](superdex::robotics::JointSpaceIkControllerObsv& self, nb::object val) { self.velocities = nb::cast<mochi::DynamicArray<mochi::real>>(val); }, "Controlled joint velocities [rad/s or m/s].")
+    .def_prop_rw("passive_positions", [](superdex::robotics::JointSpaceIkControllerObsv& self) -> mochi::DynamicArray<mochi::real>& { return self.passivePositions; }, [](superdex::robotics::JointSpaceIkControllerObsv& self, nb::object val) { self.passivePositions = nb::cast<mochi::DynamicArray<mochi::real>>(val); }, "Passive joint positions [rad or m].")
+    .def_prop_rw("passive_velocities", [](superdex::robotics::JointSpaceIkControllerObsv& self) -> mochi::DynamicArray<mochi::real>& { return self.passiveVelocities; }, [](superdex::robotics::JointSpaceIkControllerObsv& self, nb::object val) { self.passiveVelocities = nb::cast<mochi::DynamicArray<mochi::real>>(val); }, "Passive joint velocities [rad/s or m/s].")
+    .def_rw("world_from_root", &superdex::robotics::JointSpaceIkControllerObsv::worldFromRoot, "Pose of the model root in the world, for the direction of gravity.")
+  ;
+
+}
+
+MOCHI_NO_INLINE void Define_bots_JointSpaceIkController(PybindRegistry& registry) {
+  registry.GetClass<superdex::robotics::JointSpaceIkController>()
+    .def("get_params", &superdex::robotics::JointSpaceIkController::GetParams
+      , "Get the parameters it was created from.\n\nReturns:\n    A copy of the parameters."
+    )
+    .def("compute_output", [](superdex::robotics::JointSpaceIkController& self, superdex::robotics::JointSpaceIkControllerObsv const& obsv, mochi::DynamicArray<mochi::TransformRT> const& targets) {
+      mochi::Error error;
+      auto result = self.ComputeOutput(obsv, targets, error);
+      if (!error.IsOK()) {
+        throw MochiErrorException(error);
+      }
+      return result;
+    }
+      , nb::arg("obsv")
+      , nb::arg("targets")
+      , "Compute efforts for the controlled joints and advance the controller clock by\ncontrolDt.\n\nA controller or IK failure is not an error: the efforts are then the\nfault-policy command and\n:meth:`~superdex.robotics.JointSpaceIkController.did_last_update_fail` reports\nit. Errors are reserved for misuse, such as mismatched observations.\n\nArgs:\n    obsv (JointSpaceIkControllerObsv): Current state.\n    targets (ArrayLikeTransformRT): One task-frame pose per task, in the model\n        root frame.\n\nReturns:\n    Efforts for the controlled joints [Nm].\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    )
+    .def("reset", &superdex::robotics::JointSpaceIkController::Reset
+      , "Restart from the next observed state: the IK command jumps to it and the fault\nlatch clears. That update ignores its targets, so every task holds its current\npose (read it with\n:meth:`~superdex.robotics.JointSpaceIkController.get_ik_task_pose`); targets\napply from the update after."
+    )
+    .def("set_control_dt", [](superdex::robotics::JointSpaceIkController& self, mochi::real dt) {
+      mochi::Error error;
+      self.SetControlDt(dt, error);
+      if (!error.IsOK()) {
+        throw MochiErrorException(error);
+      }
+    }
+      , nb::arg("dt")
+      , "Set the control step [s].\n\nArgs:\n    dt (float): Control step [s].\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    )
+    .def("get_last_status", &superdex::robotics::JointSpaceIkController::GetLastStatus
+      , "Status of the last joint-space controller update as a superdex::control::Status\ninteger; 0 is Ok.\n\nReturns:\n    Last status."
+    )
+    .def("get_last_ik_status", &superdex::robotics::JointSpaceIkController::GetLastIkStatus
+      , "Status of the last IK update as a superdex::control::Status integer; 0 is Ok.\n\nReturns:\n    Last IK status."
+    )
+    .def("did_last_update_fail", &superdex::robotics::JointSpaceIkController::DidLastUpdateFail
+      , "Whether the last update failed (controller or IK).\n\nReturns:\n    True when either status is not Ok."
+    )
+    .def("get_last_reference_positions", &superdex::robotics::JointSpaceIkController::GetLastReferencePositions
+      , "Joint reference of the last update, in controlled-joint order [rad].\n\nReturns:\n    Reference positions."
+    )
+    .def("get_ik_task_pose", &superdex::robotics::JointSpaceIkController::GetIkTaskPose
+      , nb::arg("task")
+      , "Task frame pose at the IK's commanded configuration, in the model root frame.\n\nArgs:\n    task (int): Task index.\n\nReturns:\n    Task pose."
+    )
+    .def("get_ik_diagnostics", &superdex::robotics::JointSpaceIkController::GetIkDiagnostics
+      , "Diagnostics of the last IK solve.\n\nReturns:\n    Diagnostics."
+    )
+    .def("get_ik_collision_rows", &superdex::robotics::JointSpaceIkController::GetIkCollisionRows
+      , "The collision rows of the last IK solve, 10 values each: pair index (in the\ngeometry's pair order), gap [m], witness points on the first and second body\n(model root frame) [m], the bound on a'v [m/s], and the slack a'v - bound [m/s]\nof the solve's velocity (zero when the row binds).\n\nReturns:\n    Row values."
+    )
+    .def("get_effort_clamped_ticks", &superdex::robotics::JointSpaceIkController::GetEffortClampedTicks
+      , "Updates whose command the effort limits clamped.\n\nReturns:\n    Clamped ticks."
+    )
+    .def("get_last_compute_seconds", &superdex::robotics::JointSpaceIkController::GetLastComputeSeconds
+      , "Wall-clock cost of the last update [s].\n\nReturns:\n    Compute time [s]."
+    )
+    .def("get_setup_json", &superdex::robotics::JointSpaceIkController::GetSetupJson
+      , "The joint-space controller's setup as self-contained JSON.\n\nReturns:\n    Setup JSON."
+    )
+  ;
+
+}
+
 MOCHI_NO_INLINE void Define_bots_ControllerEntry(PybindRegistry& registry) {
   registry.GetClass<superdex::robotics::ControllerEntry>()
     .def("__init__", [](superdex::robotics::ControllerEntry* self, nb::object type, nb::object name, nb::object params, nb::object init_args) {
@@ -3487,6 +4029,28 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
   Define_bots_BotSceneMetadata(registry);
   Define_bots_PrefabEntry(registry);
   Define_bots_BaseSceneParams(registry);
+  Define_bots_ControllerOscV3Params(registry);
+  Define_bots_ControllerOscV3Obsv(registry);
+  Define_bots_ControllerOscV3Target(registry);
+  Define_bots_ControllerOscV3FilterReference(registry);
+  Define_bots_ControllerOscV3(registry);
+  Define_bots_JointSpaceIkControllerParams(registry);
+  Define_bots_JointSpaceIkDiagnostics(registry);
+  Define_bots_ControllerJscV3(registry);
+  Define_bots_JointSpaceIkControllerObsv(registry);
+  Define_bots_JointSpaceIkController(registry);
+  m_bots.def("create_joint_space_ik_controller", [](superdex::robotics::JointSpaceIkControllerParams const& params) {
+    mochi::Error error;
+    auto result = superdex::robotics::CreateJointSpaceIkController(params, error);
+    if (!error.IsOK()) {
+      throw MochiErrorException(error);
+    }
+    return result;
+  }
+    , nb::arg("params")
+    , "Build the robot model, the joint-space controller, and the differential IK.\n\nArgs:\n    params (JointSpaceIkControllerParams): Parameters.\n\nReturns:\n    The controller.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+  );
+
   Define_bots_ControllerEntry(registry);
   Define_bots_BotEntry(registry);
   Define_bots_SensorGraphNodeView(registry);

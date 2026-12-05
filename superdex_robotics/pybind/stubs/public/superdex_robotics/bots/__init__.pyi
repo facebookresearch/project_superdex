@@ -3855,6 +3855,829 @@ class BaseSceneParams:
         task_root: Optional[mochi_physics.TransformRT] = ...,
     ) -> None: ...
 
+class ControllerOscV3Params:
+    """Parameters for :class:`~superdex.robotics.ControllerOscV3`, the Mochi adapter of
+    the shared constrained operational-space controller
+    (superdex::control::OscQpController).
+
+    The controller's behavior (rotor inertia, limits, gains, filter limits, weights,
+    margins, and solver settings) comes from :attr:`spec_path`, the same
+    superdex::control spec the robot loads. These fields only bind it to the
+    simulation.
+    """
+    model_path: str
+    """URDF whose joints and root match the actor. Relative paths resolve against the
+    params file.
+    """
+    spec_path: str
+    """superdex::control controller spec (JSON) shared with the robot. Relative paths
+    resolve against the params file.
+    """
+    spec_overrides: str
+    """Optional JSON merge patch applied to the spec, e.g. randomized gains. Empty
+    applies none; unknown keys are errors.
+    """
+    gravity_compensation: str
+    """Gravity the controller commands: "full", "none", or "exclude_actuator_model"."""
+    actuator_model_path: str
+    """Model the actuator compensates internally (e.g. the bare arm): it adds its
+    gravity after the command, so the effort limits bound both. Required for
+    "exclude_actuator_model"; not allowed with "full".
+    """
+    load_frame: str
+    """Frame of an optional payload lumped into the actuator model, as given to
+    libfranka set_load. Empty disables the load.
+    """
+    load_mass: float
+    """Lumped payload mass [kg]."""
+    @property
+    def load_center_of_mass(self) -> mochi_physics.Real3:
+        """Lumped payload center of mass in
+        :attr:`~superdex.robotics.ControllerOscV3Params.load_frame` [m].
+        """
+    @load_center_of_mass.setter
+    def load_center_of_mass(self, value: mochi_physics.Real3Like) -> None: ...
+    @property
+    def load_inertia(self) -> mochi_physics.DynamicArrayReal:
+        """Lumped payload inertia about its center of mass, in
+        :attr:`~superdex.robotics.ControllerOscV3Params.load_frame` axes: [ixx, iyy,
+        izz, ixy, ixz, iyz] [kg*m^2]. Empty is zero.
+        """
+    @load_inertia.setter
+    def load_inertia(self, value: mochi_physics.ArrayLikeReal) -> None: ...
+    emulate_actuator_gravity: bool
+    """Add the actuator model's gravity to the applied efforts, reproducing an actuator
+    that compensates its own model internally (e.g. the Franka). Requires
+    :attr:`~superdex.robotics.ControllerOscV3Params.actuator_model_path`.
+    """
+    @property
+    def world_gravity(self) -> mochi_physics.Real3:
+        """Gravity acceleration in the simulation world frame [m/s^2]."""
+    @world_gravity.setter
+    def world_gravity(self, value: mochi_physics.Real3Like) -> None: ...
+    ee_link_from_ee: mochi_physics.TransformRT
+    """Pose of the controlled task frame in the EE link frame."""
+    control_dt: float
+    """Control step: advances the controller clock per
+    :meth:`~superdex.robotics.ControllerOscV3.compute_output` and sets the QP's
+    one-step bounds [s]. :meth:`~superdex.robotics.ControllerOscV3.set_control_dt`
+    replaces it.
+    """
+    fault_policy: str
+    """Failure handling: "return_error" (efforts are gravity only) or "hold_position"
+    (latched joint hold, with the spec's hold gains, until
+    :meth:`~superdex.robotics.ControllerOscV3.reset`). Either way
+    :meth:`~superdex.robotics.ControllerOscV3.did_last_update_fail` reports the
+    failure.
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        model_path: str = ...,
+        spec_path: str = ...,
+        spec_overrides: str = ...,
+        gravity_compensation: str = ...,
+        actuator_model_path: str = ...,
+        load_frame: str = ...,
+        load_mass: float = ...,
+        load_center_of_mass: mochi_physics.Real3Like = ...,
+        load_inertia: mochi_physics.ArrayLikeReal = ...,
+        emulate_actuator_gravity: bool = ...,
+        world_gravity: mochi_physics.Real3Like = ...,
+        ee_link_from_ee: mochi_physics.TransformRT = ...,
+        control_dt: float = ...,
+        fault_policy: str = ...,
+    ) -> None: ...
+    @staticmethod
+    def load_from_file(path: str) -> ControllerOscV3Params:
+        """Load controller parameters from a JSON file.
+
+        Args:
+            path (str): Path to a .superdex_controller JSON file.
+
+        Returns:
+            Loaded parameters, or default-constructed on failure.
+
+        Raises:
+            :class:`~superdex.physics.Error`: If an error occurs.
+        """
+    def save_to_file(self, path: str) -> None:
+        """Save controller parameters to a JSON file.
+
+        Args:
+            path (str): Destination file path.
+
+        Raises:
+            :class:`~superdex.physics.Error`: If an error occurs.
+        """
+
+class ControllerOscV3Obsv:
+    """Robot state consumed by :class:`~superdex.robotics.ControllerOscV3`."""
+    @property
+    def dof_positions(self) -> mochi_physics.DynamicArrayReal:
+        """All articulated DOF positions [rad or m]."""
+    @dof_positions.setter
+    def dof_positions(self, value: mochi_physics.ArrayLikeReal) -> None: ...
+    @property
+    def dof_velocities(self) -> mochi_physics.DynamicArrayReal:
+        """All articulated DOF velocities [rad/s or m/s]."""
+    @dof_velocities.setter
+    def dof_velocities(self, value: mochi_physics.ArrayLikeReal) -> None: ...
+    world_from_root: mochi_physics.TransformRT
+    """Root-link pose in the simulation world frame."""
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        dof_positions: mochi_physics.ArrayLikeReal = ...,
+        dof_velocities: mochi_physics.ArrayLikeReal = ...,
+        world_from_root: mochi_physics.TransformRT = ...,
+    ) -> None: ...
+
+class ControllerOscV3Target:
+    """Goal for :class:`~superdex.robotics.ControllerOscV3` and
+    :class:`~superdex.robotics.ControllerJscV3`: a task-frame pose for pose-driven
+    specs (osc_qp, or jsc with ik); joint positions for a jsc spec without ik.
+
+    A changed pose or joint goal replans from the current reference (the spec's
+    filter). With a jsc spec in setpoint mode, joint positions with velocities are a
+    streamed reference instead: every call tracks them as given, which is how a
+    policy commands q_r = q_ref + delta with dq_r = dq_ref; positions alone hold a
+    setpoint. Joint fields are in
+    :meth:`~superdex.robotics.ControllerOscV3.get_controlled_dofs` order.
+    """
+    root_from_target_ee: mochi_physics.TransformRT
+    """Goal pose of the task frame in the articulation-root frame."""
+    @property
+    def joint_positions(self) -> mochi_physics.DynamicArrayReal:
+        """Joint positions [rad or m]."""
+    @joint_positions.setter
+    def joint_positions(self, value: mochi_physics.ArrayLikeReal) -> None: ...
+    @property
+    def joint_velocities(self) -> mochi_physics.DynamicArrayReal:
+        """Setpoint mode only: reference velocities; empty holds
+        :attr:`~superdex.robotics.ControllerOscV3Target.joint_positions` [rad/s or m/s].
+        """
+    @joint_velocities.setter
+    def joint_velocities(self, value: mochi_physics.ArrayLikeReal) -> None: ...
+    @property
+    def joint_accelerations(self) -> mochi_physics.DynamicArrayReal:
+        """Setpoint mode only, with
+        :attr:`~superdex.robotics.ControllerOscV3Target.joint_velocities`: reference
+        accelerations; empty is zero. The spec's acceleration_feed_forward decides
+        whether the law uses them [rad/s^2 or m/s^2].
+        """
+    @joint_accelerations.setter
+    def joint_accelerations(self, value: mochi_physics.ArrayLikeReal) -> None: ...
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        root_from_target_ee: mochi_physics.TransformRT = ...,
+        joint_positions: mochi_physics.ArrayLikeReal = ...,
+        joint_velocities: mochi_physics.ArrayLikeReal = ...,
+        joint_accelerations: mochi_physics.ArrayLikeReal = ...,
+    ) -> None: ...
+
+class ControllerOscV3FilterReference:
+    """The pose trajectory filter's state at the last update, in the articulation-root
+    frame (for a mounted arm its base, the frame of the robot host's target poses
+    and plans): the reference it sampled, its twist and acceleration (world-aligned
+    at the task frame), and the goal it plans toward. With a jsc spec and ik this is
+    the filter's output, which the IK then follows.
+    """
+    pose: mochi_physics.TransformRT
+    """Reference pose."""
+    @property
+    def linear_velocity(self) -> mochi_physics.Real3:
+        """Reference linear velocity [m/s]."""
+    @linear_velocity.setter
+    def linear_velocity(self, value: mochi_physics.Real3Like) -> None: ...
+    @property
+    def angular_velocity(self) -> mochi_physics.Real3:
+        """Reference angular velocity [rad/s]."""
+    @angular_velocity.setter
+    def angular_velocity(self, value: mochi_physics.Real3Like) -> None: ...
+    @property
+    def linear_acceleration(self) -> mochi_physics.Real3:
+        """Reference linear acceleration [m/s^2]."""
+    @linear_acceleration.setter
+    def linear_acceleration(self, value: mochi_physics.Real3Like) -> None: ...
+    @property
+    def angular_acceleration(self) -> mochi_physics.Real3:
+        """Reference angular acceleration [rad/s^2]."""
+    @angular_acceleration.setter
+    def angular_acceleration(self, value: mochi_physics.Real3Like) -> None: ...
+    goal: mochi_physics.TransformRT
+    """Goal pose the active plan ends at, at rest."""
+    valid: bool
+    """False before the first update after a reset, and for specs without a pose
+    filter.
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        pose: mochi_physics.TransformRT = ...,
+        linear_velocity: mochi_physics.Real3Like = ...,
+        angular_velocity: mochi_physics.Real3Like = ...,
+        linear_acceleration: mochi_physics.Real3Like = ...,
+        angular_acceleration: mochi_physics.Real3Like = ...,
+        goal: mochi_physics.TransformRT = ...,
+        valid: bool = ...,
+    ) -> None: ...
+
+class ControllerOscV3(ControllerBase):
+    """Constrained operational-space controller shared with the ROS 2 stack.
+
+    The chain from the base link to the EE link is controlled and every other
+    articulated DOF is passive, so the hand's mass and motion enter the dynamics. A
+    time-optimal, jerk-limited trajectory filter shapes the goal, and a QP enforces
+    joint position, velocity, and effort limits.
+    """
+    @staticmethod
+    def type_name() -> str:
+        """Registration type name for this controller.
+
+        Returns:
+            This controller's registration type name.
+        """
+    def initialize(self, base_link_name: str, ee_link_name: str) -> None:
+        """Resolve the base and EE links. Call before
+        :meth:`~superdex.robotics.ControllerOscV3.set_params`.
+
+        Args:
+            base_link_name (str): Base link (root of the controlled chain).
+            ee_link_name (str): End-effector link.
+
+        Raises:
+            :class:`~superdex.physics.Error`: If an error occurs.
+        """
+    def get_params(self) -> ControllerOscV3Params:
+        """Get controller parameters.
+
+        Returns:
+            A copy of the parameters.
+        """
+    def set_params(self, params: ControllerOscV3Params) -> None:
+        """Build the robot model and controller from params.
+
+        Args:
+            params (ControllerOscV3Params): New parameters.
+
+        Raises:
+            :class:`~superdex.physics.Error`: If an error occurs.
+        """
+    def get_controlled_dofs(self) -> mochi_physics.SpanConstInt:
+        """Get the controlled DOF indices.
+
+        Returns:
+            Span of DOF indices.
+        """
+    def get_controlled_links(self) -> mochi_physics.SpanConstInt:
+        """Get the controlled link indices.
+
+        Returns:
+            Span of link indices.
+        """
+    def get_ee_link_index(self) -> int:
+        """Get the end-effector link index.
+
+        Returns:
+            EE link index.
+        """
+    def get_current_observations_from_mochi(self) -> ControllerOscV3Obsv:
+        """Read the current robot state from the Mochi actor.
+
+        Returns:
+            Observation populated from the actor.
+
+        Raises:
+            :class:`~superdex.physics.Error`: If an error occurs.
+        """
+    def compute_output(
+        self,
+        obsv: ControllerOscV3Obsv,
+        target: ControllerOscV3Target,
+    ) -> mochi_physics.SpanConstReal:
+        """Compute efforts for all actor DOFs and advance the controller clock by
+        controlDt.
+
+        A controller failure is not an error: the efforts are then the fault-policy
+        command and :meth:`~superdex.robotics.ControllerOscV3.did_last_update_fail`
+        reports it. Errors are reserved for misuse, such as mismatched observations or
+        missing params.
+
+        Args:
+            obsv (ControllerOscV3Obsv): Current robot state.
+            target (ControllerOscV3Target): Task-frame goal.
+
+        Returns:
+            Efforts for all DOFs [Nm]; passive DOFs are zero.
+
+        Raises:
+            :class:`~superdex.physics.Error`: If an error occurs.
+        """
+    def reset(self) -> None:
+        """Restart from the next observed state (references hold it, fault latch
+        clears).
+        """
+    def set_control_dt(self, dt: float) -> None:
+        """Set the control step: how far each
+        :meth:`~superdex.robotics.ControllerOscV3.compute_output` advances the
+        controller clock and the step of the QP's one-step bounds. Simulators call it
+        when they step the controller at another rate.
+
+        Args:
+            dt (float): Control step [s].
+
+        Raises:
+            :class:`~superdex.physics.Error`: If an error occurs.
+        """
+    def get_last_status(self) -> int:
+        """Status of the last update as a superdex::control::Status integer; 0 is Ok.
+
+        Returns:
+            Last status.
+        """
+    def did_last_update_fail(self) -> bool:
+        """Whether the last update failed.
+
+        Returns:
+            True when the last update did not return Ok.
+        """
+    def get_last_qp_iterations(self) -> int:
+        """OSQP iterations of the last solve.
+
+        Returns:
+            Iteration count.
+        """
+    def get_last_qp_primal_residual(self) -> float:
+        """OSQP primal residual of the last solve.
+
+        Returns:
+            Primal residual.
+        """
+    def get_last_qp_dual_residual(self) -> float:
+        """OSQP dual residual of the last solve.
+
+        Returns:
+            Dual residual.
+        """
+    def get_last_max_constraint_violation(self) -> float:
+        """Largest hard-constraint violation of the last solve.
+
+        Returns:
+            Maximum violation.
+        """
+    def get_last_effort_limit_active(self) -> bool:
+        """Whether an effort limit was active in the last solve.
+
+        Returns:
+            True when active.
+        """
+    def get_last_velocity_limit_active(self) -> bool:
+        """Whether a velocity limit was active in the last solve.
+
+        Returns:
+            True when active.
+        """
+    def get_last_position_limit_active(self) -> bool:
+        """Whether a position limit was active in the last solve.
+
+        Returns:
+            True when active.
+        """
+    def get_last_compute_seconds(self) -> float:
+        """Wall-clock cost of the last update [s].
+
+        Returns:
+            Compute time [s].
+        """
+    def get_last_reference_pose(self) -> mochi_physics.TransformRT:
+        """Filtered task reference used by the last update, in the articulation-root
+        frame.
+
+        Returns:
+            Reference pose.
+        """
+    def get_last_filter_reference(self) -> ControllerOscV3FilterReference:
+        """The pose trajectory filter's state at the last update.
+
+        Returns:
+            Filter reference; not valid before an update or without a pose filter.
+        """
+    def get_active_plan_json(self) -> str:
+        """The plan the pose trajectory filter follows (the OSC task's, or the IK target
+        filter's), in the articulation-root frame, as
+        superdex::control::SerializePosePlanRecord JSON: the record the robot host
+        publishes on ~/plans, numbers round-trip exact.
+
+        Returns:
+            Plan JSON; empty before an update or without a pose filter.
+        """
+    def get_active_trajectory_id(self) -> str:
+        """UUID of the trajectory that produced the last command.
+
+        Returns:
+            Trajectory ID in canonical 8-4-4-4-12 form.
+        """
+    def get_setup_json(self) -> str:
+        """The setup the controller was built from, as self-contained JSON: the spec
+        after
+        :attr:`~superdex.robotics.ControllerOscV3Params.spec_overrides`, the binding,
+        and the URDFs, with the current control step.
+        superdex::control::CreateController rebuilds the same controller from it.
+
+        Returns:
+            Setup JSON, or empty before
+            :meth:`~superdex.robotics.ControllerOscV3.set_params` succeeds.
+        """
+
+class JointSpaceIkControllerParams:
+    """Parameters for :class:`~superdex.robotics.JointSpaceIkController`.
+
+    Its behavior comes from :attr:`spec_path`: a superdex::control spec with a jsc
+    section in setpoint mode and an ik section
+    (superdex::control::JointSpaceIkConfig documents the IK settings and the
+    evidence for them). When the IK keeps bodies apart, the spec's
+    collision_geometry, relative to the spec, gives them. These fields bind it to a
+    host.
+    """
+    model_path: str
+    """URDF with every controlled and passive joint under one root, e.g. two arms and
+    their hands.
+    """
+    @property
+    def controlled_joints(self) -> mochi_physics.DynamicArrayString:
+        """Joints the controller commands, in the order of observations and efforts."""
+    @controlled_joints.setter
+    def controlled_joints(self, value: mochi_physics.ArrayLikeString) -> None: ...
+    @property
+    def passive_joints(self) -> mochi_physics.DynamicArrayString:
+        """Joints entered at their measured state but not commanded (e.g. the hands)."""
+    @passive_joints.setter
+    def passive_joints(self, value: mochi_physics.ArrayLikeString) -> None: ...
+    @property
+    def task_frames(self) -> mochi_physics.DynamicArrayString:
+        """One IK task per frame; targets come in this order."""
+    @task_frames.setter
+    def task_frames(self, value: mochi_physics.ArrayLikeString) -> None: ...
+    spec_path: str
+    """superdex::control spec (JSON) with a jsc section in setpoint mode and an ik
+    section.
+    """
+    spec_overrides: str
+    """Optional JSON merge patch applied to the spec. Empty applies none."""
+    gravity_compensation: str
+    """Gravity the controller commands: "full" (default) or "none"."""
+    @property
+    def world_gravity(self) -> mochi_physics.Real3:
+        """Gravity acceleration in the world frame [m/s^2]."""
+    @world_gravity.setter
+    def world_gravity(self, value: mochi_physics.Real3Like) -> None: ...
+    control_dt: float
+    """Control step: how far each
+    :meth:`~superdex.robotics.JointSpaceIkController.compute_output` advances the
+    controller clock [s]; at most one IK solve period.
+    """
+    fault_policy: str
+    """Failure handling: "return_error" (default) or "hold_position"."""
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        model_path: str = ...,
+        controlled_joints: mochi_physics.ArrayLikeString = ...,
+        passive_joints: mochi_physics.ArrayLikeString = ...,
+        task_frames: mochi_physics.ArrayLikeString = ...,
+        spec_path: str = ...,
+        spec_overrides: str = ...,
+        gravity_compensation: str = ...,
+        world_gravity: mochi_physics.Real3Like = ...,
+        control_dt: float = ...,
+        fault_policy: str = ...,
+    ) -> None: ...
+    @staticmethod
+    def load_from_file(path: str) -> JointSpaceIkControllerParams:
+        """Load parameters from a JSON file.
+
+        Args:
+            path (str): Path to a JSON file.
+
+        Returns:
+            Loaded parameters, or default-constructed on failure.
+
+        Raises:
+            :class:`~superdex.physics.Error`: If an error occurs.
+        """
+    def save_to_file(self, path: str) -> None:
+        """Save parameters to a JSON file.
+
+        Args:
+            path (str): Destination file path.
+
+        Raises:
+            :class:`~superdex.physics.Error`: If an error occurs.
+        """
+
+class JointSpaceIkDiagnostics:
+    """The last IK solve's outcome, from
+    :meth:`~superdex.robotics.JointSpaceIkController.get_ik_diagnostics`.
+    """
+    solves: int
+    """IK solves since creation."""
+    iterations: int
+    """OSQP iterations of the last solve."""
+    max_position_error: float
+    """Largest task position error at the commanded configuration [m]."""
+    max_orientation_error: float
+    """Largest task orientation error at the commanded configuration [rad]."""
+    command_deviation: float
+    """|q_d - q| [rad]."""
+    joint_bound_active: bool
+    """Whether a joint velocity or position bound was active."""
+    min_singular_value: float
+    """Smallest singular value over the tasks, with ikSingularityThreshold > 0."""
+    min_collision_distance: float
+    """Smallest gap over the collision pairs [m]."""
+    collision_margin_violated: bool
+    """Whether the smallest gap was below the safety distance."""
+    active_pairs: int
+    """Collision rows in use."""
+    pairs_dropped: int
+    """Pairs inside the influence distance left without a row."""
+    collision_scale: float
+    """Factor in (0, 1] the velocity was scaled toward zero by to meet the collision
+    rows.
+    """
+    dropped_below_safety: int
+    """Pairs left without a row although already closer than the safety distance."""
+    tracking_error: float
+    """Largest distance between any collision body at the commanded and the measured
+    configuration [m].
+    """
+    tracking_exceeds_safety: bool
+    """Whether trackingError exceeds the safety distance."""
+    collision_seconds: float
+    """Wall time of the last solve's collision work [s]."""
+    qp_seconds: float
+    """Wall time of the last solve's QP [s]."""
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        solves: int = ...,
+        iterations: int = ...,
+        max_position_error: float = ...,
+        max_orientation_error: float = ...,
+        command_deviation: float = ...,
+        joint_bound_active: bool = ...,
+        min_singular_value: float = ...,
+        min_collision_distance: float = ...,
+        collision_margin_violated: bool = ...,
+        active_pairs: int = ...,
+        pairs_dropped: int = ...,
+        collision_scale: float = ...,
+        dropped_below_safety: int = ...,
+        tracking_error: float = ...,
+        tracking_exceeds_safety: bool = ...,
+        collision_seconds: float = ...,
+        qp_seconds: float = ...,
+    ) -> None: ...
+
+class ControllerJscV3(ControllerOscV3):
+    """Shared joint-space controller (a jsc spec), with the binding of
+    :class:`~superdex.robotics.ControllerOscV3`.
+
+    With the spec's ik section the target is the task-frame pose, which differential
+    IK turns into the joint reference; without it the target is the controlled DOFs'
+    positions, which the spec's joint trajectory filter (or setpoint) tracks.
+    """
+    @staticmethod
+    def type_name() -> str:
+        """Registration type name for this controller.
+
+        Returns:
+            This controller's registration type name.
+        """
+    def get_last_reference_positions(self) -> mochi_physics.SpanConstReal:
+        """Joint reference of the last update, in
+        :meth:`~superdex.robotics.ControllerOscV3.get_controlled_dofs` order.
+
+        Returns:
+            Reference positions; empty before the first update.
+        """
+    def get_last_ik_status(self) -> int:
+        """Status of the last IK update as a superdex::control::Status integer; 0 is Ok
+        (also without ik). An IK failure holds the reference and is not a controller
+        failure.
+
+        Returns:
+            Last IK status.
+        """
+    def get_ik_diagnostics(self) -> JointSpaceIkDiagnostics:
+        """Diagnostics of the last IK solve; default without ik.
+
+        Returns:
+            Diagnostics.
+        """
+
+class JointSpaceIkControllerObsv:
+    """Measured state consumed by :class:`~superdex.robotics.JointSpaceIkController`,
+    in the order of its parameters' joint lists.
+    """
+    @property
+    def positions(self) -> mochi_physics.DynamicArrayReal:
+        """Controlled joint positions [rad or m]."""
+    @positions.setter
+    def positions(self, value: mochi_physics.ArrayLikeReal) -> None: ...
+    @property
+    def velocities(self) -> mochi_physics.DynamicArrayReal:
+        """Controlled joint velocities [rad/s or m/s]."""
+    @velocities.setter
+    def velocities(self, value: mochi_physics.ArrayLikeReal) -> None: ...
+    @property
+    def passive_positions(self) -> mochi_physics.DynamicArrayReal:
+        """Passive joint positions [rad or m]."""
+    @passive_positions.setter
+    def passive_positions(self, value: mochi_physics.ArrayLikeReal) -> None: ...
+    @property
+    def passive_velocities(self) -> mochi_physics.DynamicArrayReal:
+        """Passive joint velocities [rad/s or m/s]."""
+    @passive_velocities.setter
+    def passive_velocities(self, value: mochi_physics.ArrayLikeReal) -> None: ...
+    world_from_root: mochi_physics.TransformRT
+    """Pose of the model root in the world, for the direction of gravity."""
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        positions: mochi_physics.ArrayLikeReal = ...,
+        velocities: mochi_physics.ArrayLikeReal = ...,
+        passive_positions: mochi_physics.ArrayLikeReal = ...,
+        passive_velocities: mochi_physics.ArrayLikeReal = ...,
+        world_from_root: mochi_physics.TransformRT = ...,
+    ) -> None: ...
+
+class JointSpaceIkController:
+    """Differential IK streaming into the shared joint-space controller, over one robot
+    model.
+
+    Every task frame follows its target pose through superdex::control::DiffIk,
+    whose joint reference drives superdex::control::JointSpaceController. Both use
+    the same robot model, so a model with several arms (and their hands as passive
+    joints) is one plant: one IK problem and one controller for all of them. It is
+    not tied to a Mochi actor: the host maps state from and efforts to however many
+    actors carry the joints. Create it with
+    :func:`~superdex.robotics.create_joint_space_ik_controller`.
+    """
+    def get_params(self) -> JointSpaceIkControllerParams:
+        """Get the parameters it was created from.
+
+        Returns:
+            A copy of the parameters.
+        """
+    def compute_output(
+        self,
+        obsv: JointSpaceIkControllerObsv,
+        targets: mochi_physics.ArrayLikeTransformRT,
+    ) -> mochi_physics.SpanConstReal:
+        """Compute efforts for the controlled joints and advance the controller clock by
+        controlDt.
+
+        A controller or IK failure is not an error: the efforts are then the
+        fault-policy command and
+        :meth:`~superdex.robotics.JointSpaceIkController.did_last_update_fail` reports
+        it. Errors are reserved for misuse, such as mismatched observations.
+
+        Args:
+            obsv (JointSpaceIkControllerObsv): Current state.
+            targets (ArrayLikeTransformRT): One task-frame pose per task, in the model
+                root frame.
+
+        Returns:
+            Efforts for the controlled joints [Nm].
+
+        Raises:
+            :class:`~superdex.physics.Error`: If an error occurs.
+        """
+    def reset(self) -> None:
+        """Restart from the next observed state: the IK command jumps to it and the
+        fault
+        latch clears. That update ignores its targets, so every task holds its current
+        pose (read it with
+        :meth:`~superdex.robotics.JointSpaceIkController.get_ik_task_pose`); targets
+        apply from the update after.
+        """
+    def set_control_dt(self, dt: float) -> None:
+        """Set the control step [s].
+
+        Args:
+            dt (float): Control step [s].
+
+        Raises:
+            :class:`~superdex.physics.Error`: If an error occurs.
+        """
+    def get_last_status(self) -> int:
+        """Status of the last joint-space controller update as a
+        superdex::control::Status
+        integer; 0 is Ok.
+
+        Returns:
+            Last status.
+        """
+    def get_last_ik_status(self) -> int:
+        """Status of the last IK update as a superdex::control::Status integer; 0 is Ok.
+
+        Returns:
+            Last IK status.
+        """
+    def did_last_update_fail(self) -> bool:
+        """Whether the last update failed (controller or IK).
+
+        Returns:
+            True when either status is not Ok.
+        """
+    def get_last_reference_positions(self) -> mochi_physics.SpanConstReal:
+        """Joint reference of the last update, in controlled-joint order [rad].
+
+        Returns:
+            Reference positions.
+        """
+    def get_ik_task_pose(self, task: int) -> mochi_physics.TransformRT:
+        """Task frame pose at the IK's commanded configuration, in the model root frame.
+
+        Args:
+            task (int): Task index.
+
+        Returns:
+            Task pose.
+        """
+    def get_ik_diagnostics(self) -> JointSpaceIkDiagnostics:
+        """Diagnostics of the last IK solve.
+
+        Returns:
+            Diagnostics.
+        """
+    def get_ik_collision_rows(self) -> mochi_physics.SpanConstReal:
+        """The collision rows of the last IK solve, 10 values each: pair index (in the
+        geometry's pair order), gap [m], witness points on the first and second body
+        (model root frame) [m], the bound on a'v [m/s], and the slack a'v - bound [m/s]
+        of the solve's velocity (zero when the row binds).
+
+        Returns:
+            Row values.
+        """
+    def get_effort_clamped_ticks(self) -> int:
+        """Updates whose command the effort limits clamped.
+
+        Returns:
+            Clamped ticks.
+        """
+    def get_last_compute_seconds(self) -> float:
+        """Wall-clock cost of the last update [s].
+
+        Returns:
+            Compute time [s].
+        """
+    def get_setup_json(self) -> str:
+        """The joint-space controller's setup as self-contained JSON.
+
+        Returns:
+            Setup JSON.
+        """
+
+def create_joint_space_ik_controller(
+    params: JointSpaceIkControllerParams,
+) -> JointSpaceIkController:
+    """Build the robot model, the joint-space controller, and the differential IK.
+
+    Args:
+        params (JointSpaceIkControllerParams): Parameters.
+
+    Returns:
+        The controller.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
 class ControllerEntry:
     """A controller instance to create and attach to a bot."""
     type: str

@@ -17,6 +17,7 @@
 #include <superdex_robotics/controllers/controller_basic_jsc_pd.h>
 #include <superdex_robotics/controllers/controller_basic_osc_pd.h>
 #include <superdex_robotics/controllers/controller_mochi_articulated_pose.h>
+#include <superdex_robotics/controllers/controller_osc_v3.h>
 #include <superdex_robotics/core/context.h>
 #include <superdex_robotics/sensors/sensor_aggregate_force.h>
 #include <superdex_robotics/sensors/sensor_articulated_joint_wrench.h>
@@ -699,6 +700,10 @@ void RoboticsContext::RegisterBuiltinTypes() {
   RegisterController<ControllerMochiArticulatedPose>();
   RegisterController<ControllerBasicJscPd>();
   RegisterController<ControllerBasicOscPd>();
+#ifndef SUPERDEX_ROBOTICS_WITHOUT_CONTROL
+  RegisterController<ControllerOscV3>();
+  RegisterController<ControllerJscV3>();
+#endif
   RegisterSensor<SensorAggregateForce>();
   RegisterSensor<SensorConcat>();
   RegisterSensor<SensorArticulatedJointWrench>();

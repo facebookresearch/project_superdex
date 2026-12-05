@@ -50,6 +50,14 @@ if (SUPERDEX_BUILD_CONTROL)
     if (TARGET superdex_robotics_test)
         target_link_libraries(superdex_robotics_test PRIVATE superdex_control)
     endif ()
+else ()
+    # Without superdex_control there are no V3 controllers: neither compiled nor registered.
+    set_source_files_properties(
+        src/controllers/controller_osc_v3.cpp
+        src/controllers/joint_space_ik_controller.cpp
+        PROPERTIES HEADER_FILE_ONLY ON
+    )
+    target_compile_definitions(superdex_robotics PRIVATE SUPERDEX_ROBOTICS_WITHOUT_CONTROL=1)
 endif ()
 
 if (MOCHI_BUILD_SHARED)
@@ -67,5 +75,9 @@ endif ()
 # with the bots C++ library it binds. It is added when building with pybind; the EXISTS
 # guard keeps a standalone superdex_robotics build robust if the pybind/ dir is absent.
 if (MOCHI_USE_PYBIND AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/pybind")
+    if (NOT SUPERDEX_BUILD_CONTROL)
+        message(FATAL_ERROR "[superdex_robotics] The Python bindings bind the V3 controllers: "
+            "they need SUPERDEX_BUILD_CONTROL=ON (or MOCHI_USE_PYBIND=OFF).")
+    endif ()
     add_subdirectory(pybind)
 endif()

@@ -1978,6 +1978,732 @@
 /// @brief Where this scene's task frame (the nominal table top) is in the world. Every task's root-level spawns are placed onto it, through the task's taskRootOffset when it declares one. Unset leaves every task where its own coordinates put it.
 ///
 
+/// @struct superdex::robotics::ControllerOscV3Params
+///
+/// @brief Parameters for @ref superdex::robotics::ControllerOscV3 "ControllerOscV3", the Mochi adapter of the shared constrained operational-space controller (superdex::control::OscQpController).
+///
+/// The controller's behavior (rotor inertia, limits, gains, filter limits, weights, margins, and solver settings) comes from @ref superdex::robotics::ControllerOscV3Params::specPath "specPath", the same superdex::control spec the robot loads. These fields only bind it to the simulation.
+///
+
+/// @var superdex::robotics::ControllerOscV3Params::modelPath
+///
+/// @brief URDF whose joints and root match the actor. Relative paths resolve against the params file.
+///
+
+/// @var superdex::robotics::ControllerOscV3Params::specPath
+///
+/// @brief superdex::control controller spec (JSON) shared with the robot. Relative paths resolve against the params file.
+///
+
+/// @var superdex::robotics::ControllerOscV3Params::specOverrides
+///
+/// @brief Optional JSON merge patch applied to the spec, e.g. randomized gains. Empty applies none; unknown keys are errors.
+///
+
+/// @var superdex::robotics::ControllerOscV3Params::gravityCompensation
+///
+/// @brief Gravity the controller commands: "full", "none", or "exclude_actuator_model".
+///
+
+/// @var superdex::robotics::ControllerOscV3Params::actuatorModelPath
+///
+/// @brief Model the actuator compensates internally (e.g. the bare arm): it adds its gravity after the command, so the effort limits bound both. Required for "exclude_actuator_model"; not allowed with "full".
+///
+
+/// @var superdex::robotics::ControllerOscV3Params::loadFrame
+///
+/// @brief Frame of an optional payload lumped into the actuator model, as given to libfranka set_load. Empty disables the load.
+///
+
+/// @var superdex::robotics::ControllerOscV3Params::loadMass
+///
+/// @brief Lumped payload mass [kg].
+///
+
+/// @var superdex::robotics::ControllerOscV3Params::loadCenterOfMass
+///
+/// @brief Lumped payload center of mass in @ref superdex::robotics::ControllerOscV3Params::loadFrame "loadFrame" [m].
+///
+
+/// @var superdex::robotics::ControllerOscV3Params::loadInertia
+///
+/// @brief Lumped payload inertia about its center of mass, in @ref superdex::robotics::ControllerOscV3Params::loadFrame "loadFrame" axes: [ixx, iyy, izz, ixy, ixz, iyz] [kg*m^2]. Empty is zero.
+///
+
+/// @var superdex::robotics::ControllerOscV3Params::emulateActuatorGravity
+///
+/// @brief Add the actuator model's gravity to the applied efforts, reproducing an actuator that compensates its own model internally (e.g. the Franka). Requires @ref superdex::robotics::ControllerOscV3Params::actuatorModelPath "actuatorModelPath".
+///
+
+/// @var superdex::robotics::ControllerOscV3Params::worldGravity
+///
+/// @brief Gravity acceleration in the simulation world frame [m/s^2].
+///
+
+/// @var superdex::robotics::ControllerOscV3Params::EELinkFromEE
+///
+/// @brief Pose of the controlled task frame in the EE link frame.
+///
+
+/// @var superdex::robotics::ControllerOscV3Params::controlDt
+///
+/// @brief Control step: advances the controller clock per @ref superdex::robotics::ControllerOscV3::ComputeOutput "ControllerOscV3::ComputeOutput" and sets the QP's one-step bounds [s]. @ref superdex::robotics::ControllerOscV3::SetControlDt "ControllerOscV3::SetControlDt" replaces it.
+///
+
+/// @var superdex::robotics::ControllerOscV3Params::faultPolicy
+///
+/// @brief Failure handling: "return_error" (efforts are gravity only) or "hold_position" (latched joint hold, with the spec's hold gains, until @ref superdex::robotics::ControllerOscV3::Reset "ControllerOscV3::Reset"). Either way @ref superdex::robotics::ControllerOscV3::DidLastUpdateFail "ControllerOscV3::DidLastUpdateFail" reports the failure.
+///
+
+/// @fn ControllerOscV3Params superdex::robotics::ControllerOscV3Params::LoadFromFile(std::string_view path, superdex::Error& error)
+///
+/// @brief Load controller parameters from a JSON file.
+///
+/// @param[in] path Path to a .superdex_controller JSON file.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return Loaded parameters, or default-constructed on failure.
+///
+
+/// @fn void superdex::robotics::ControllerOscV3Params::SaveToFile(std::string_view path, superdex::Error& error) const
+///
+/// @brief Save controller parameters to a JSON file.
+///
+/// @param[in] path Destination file path.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+///
+
+/// @struct superdex::robotics::ControllerOscV3Obsv
+///
+/// @brief Robot state consumed by @ref superdex::robotics::ControllerOscV3 "ControllerOscV3".
+///
+
+/// @var superdex::robotics::ControllerOscV3Obsv::dofPositions
+///
+/// @brief All articulated DOF positions [rad or m].
+///
+
+/// @var superdex::robotics::ControllerOscV3Obsv::dofVelocities
+///
+/// @brief All articulated DOF velocities [rad/s or m/s].
+///
+
+/// @var superdex::robotics::ControllerOscV3Obsv::worldFromRoot
+///
+/// @brief Root-link pose in the simulation world frame.
+///
+
+/// @struct superdex::robotics::ControllerOscV3Target
+///
+/// @brief Goal for @ref superdex::robotics::ControllerOscV3 "ControllerOscV3" and @ref superdex::robotics::ControllerJscV3 "ControllerJscV3": a task-frame pose for pose-driven specs (osc_qp, or jsc with ik); joint positions for a jsc spec without ik.
+///
+/// A changed pose or joint goal replans from the current reference (the spec's filter). With a jsc spec in setpoint mode, joint positions with velocities are a streamed reference instead: every call tracks them as given, which is how a policy commands q_r = q_ref + delta with dq_r = dq_ref; positions alone hold a setpoint. Joint fields are in @ref superdex::robotics::ControllerOscV3::GetControlledDofs "ControllerOscV3::GetControlledDofs" order.
+///
+
+/// @var superdex::robotics::ControllerOscV3Target::rootFromTargetEE
+///
+/// @brief Goal pose of the task frame in the articulation-root frame.
+///
+
+/// @var superdex::robotics::ControllerOscV3Target::jointPositions
+///
+/// @brief Joint positions [rad or m].
+///
+
+/// @var superdex::robotics::ControllerOscV3Target::jointVelocities
+///
+/// @brief Setpoint mode only: reference velocities; empty holds @ref superdex::robotics::ControllerOscV3Target::jointPositions "jointPositions" [rad/s or m/s].
+///
+
+/// @var superdex::robotics::ControllerOscV3Target::jointAccelerations
+///
+/// @brief Setpoint mode only, with @ref superdex::robotics::ControllerOscV3Target::jointVelocities "jointVelocities": reference accelerations; empty is zero. The spec's acceleration_feed_forward decides whether the law uses them [rad/s^2 or m/s^2].
+///
+
+/// @struct superdex::robotics::ControllerOscV3FilterReference
+///
+/// @brief The pose trajectory filter's state at the last update, in the articulation-root frame (for a mounted arm its base, the frame of the robot host's target poses and plans): the reference it sampled, its twist and acceleration (world-aligned at the task frame), and the goal it plans toward. With a jsc spec and ik this is the filter's output, which the IK then follows.
+///
+
+/// @var superdex::robotics::ControllerOscV3FilterReference::pose
+///
+/// @brief Reference pose.
+///
+
+/// @var superdex::robotics::ControllerOscV3FilterReference::linearVelocity
+///
+/// @brief Reference linear velocity [m/s].
+///
+
+/// @var superdex::robotics::ControllerOscV3FilterReference::angularVelocity
+///
+/// @brief Reference angular velocity [rad/s].
+///
+
+/// @var superdex::robotics::ControllerOscV3FilterReference::linearAcceleration
+///
+/// @brief Reference linear acceleration [m/s^2].
+///
+
+/// @var superdex::robotics::ControllerOscV3FilterReference::angularAcceleration
+///
+/// @brief Reference angular acceleration [rad/s^2].
+///
+
+/// @var superdex::robotics::ControllerOscV3FilterReference::goal
+///
+/// @brief Goal pose the active plan ends at, at rest.
+///
+
+/// @var superdex::robotics::ControllerOscV3FilterReference::valid
+///
+/// @brief False before the first update after a reset, and for specs without a pose filter.
+///
+
+/// @class superdex::robotics::ControllerOscV3
+///
+/// @brief Constrained operational-space controller shared with the ROS 2 stack.
+///
+/// The chain from the base link to the EE link is controlled and every other articulated DOF is passive, so the hand's mass and motion enter the dynamics. A time-optimal, jerk-limited trajectory filter shapes the goal, and a QP enforces joint position, velocity, and effort limits.
+///
+
+/// @fn std::string_view superdex::robotics::ControllerOscV3::TypeName()
+///
+/// @brief Registration type name for this controller.
+///
+/// @return This controller's registration type name.
+///
+
+/// @fn void superdex::robotics::ControllerOscV3::Initialize(std::string_view baseLinkName, std::string_view eeLinkName, superdex::Error& error)
+///
+/// @brief Resolve the base and EE links. Call before @ref superdex::robotics::ControllerOscV3::SetParams "SetParams".
+///
+/// @param[in] baseLinkName Base link (root of the controlled chain).
+/// @param[in] eeLinkName End-effector link.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+///
+
+/// @fn ControllerOscV3Params superdex::robotics::ControllerOscV3::GetParams() const
+///
+/// @brief Get controller parameters.
+///
+/// @return A copy of the parameters.
+///
+
+/// @fn void superdex::robotics::ControllerOscV3::SetParams(ControllerOscV3Params const& params, superdex::Error& error)
+///
+/// @brief Build the robot model and controller from params.
+///
+/// @param[in] params New parameters.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+///
+
+/// @fn Span<int const> superdex::robotics::ControllerOscV3::GetControlledDofs() const
+///
+/// @brief Get the controlled DOF indices.
+///
+/// @return Span of DOF indices.
+///
+
+/// @fn Span<int const> superdex::robotics::ControllerOscV3::GetControlledLinks()
+///
+/// @brief Get the controlled link indices.
+///
+/// @return Span of link indices.
+///
+
+/// @fn int superdex::robotics::ControllerOscV3::GetEELinkIndex() const
+///
+/// @brief Get the end-effector link index.
+///
+/// @return EE link index.
+///
+
+/// @fn ControllerOscV3Obsv superdex::robotics::ControllerOscV3::GetCurrentObservationsFromMochi(superdex::Error& error)
+///
+/// @brief Read the current robot state from the Mochi actor.
+///
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return Observation populated from the actor.
+///
+
+/// @fn Span<real const> superdex::robotics::ControllerOscV3::ComputeOutput(ControllerOscV3Obsv const& obsv, ControllerOscV3Target const& target, superdex::Error& error)
+///
+/// @brief Compute efforts for all actor DOFs and advance the controller clock by controlDt.
+///
+/// A controller failure is not an error: the efforts are then the fault-policy command and @ref superdex::robotics::ControllerOscV3::DidLastUpdateFail "DidLastUpdateFail" reports it. Errors are reserved for misuse, such as mismatched observations or missing params.
+///
+/// @param[in] obsv Current robot state.
+/// @param[in] target Task-frame goal.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return Efforts for all DOFs [Nm]; passive DOFs are zero.
+///
+
+/// @fn void superdex::robotics::ControllerOscV3::Reset()
+///
+/// @brief Restart from the next observed state (references hold it, fault latch clears).
+///
+
+/// @fn void superdex::robotics::ControllerOscV3::SetControlDt(real dt, superdex::Error& error)
+///
+/// @brief Set the control step: how far each @ref superdex::robotics::ControllerOscV3::ComputeOutput "ComputeOutput" advances the controller clock and the step of the QP's one-step bounds. Simulators call it when they step the controller at another rate.
+///
+/// @param[in] dt Control step [s].
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+///
+
+/// @fn int superdex::robotics::ControllerOscV3::GetLastStatus() const
+///
+/// @brief Status of the last update as a superdex::control::Status integer; 0 is Ok.
+///
+/// @return Last status.
+///
+
+/// @fn bool superdex::robotics::ControllerOscV3::DidLastUpdateFail() const
+///
+/// @brief Whether the last update failed.
+///
+/// @return True when the last update did not return Ok.
+///
+
+/// @fn int superdex::robotics::ControllerOscV3::GetLastQpIterations() const
+///
+/// @brief OSQP iterations of the last solve.
+///
+/// @return Iteration count.
+///
+
+/// @fn real superdex::robotics::ControllerOscV3::GetLastQpPrimalResidual() const
+///
+/// @brief OSQP primal residual of the last solve.
+///
+/// @return Primal residual.
+///
+
+/// @fn real superdex::robotics::ControllerOscV3::GetLastQpDualResidual() const
+///
+/// @brief OSQP dual residual of the last solve.
+///
+/// @return Dual residual.
+///
+
+/// @fn real superdex::robotics::ControllerOscV3::GetLastMaxConstraintViolation() const
+///
+/// @brief Largest hard-constraint violation of the last solve.
+///
+/// @return Maximum violation.
+///
+
+/// @fn bool superdex::robotics::ControllerOscV3::GetLastEffortLimitActive() const
+///
+/// @brief Whether an effort limit was active in the last solve.
+///
+/// @return True when active.
+///
+
+/// @fn bool superdex::robotics::ControllerOscV3::GetLastVelocityLimitActive() const
+///
+/// @brief Whether a velocity limit was active in the last solve.
+///
+/// @return True when active.
+///
+
+/// @fn bool superdex::robotics::ControllerOscV3::GetLastPositionLimitActive() const
+///
+/// @brief Whether a position limit was active in the last solve.
+///
+/// @return True when active.
+///
+
+/// @fn double superdex::robotics::ControllerOscV3::GetLastComputeSeconds() const
+///
+/// @brief Wall-clock cost of the last update [s].
+///
+/// @return Compute time [s].
+///
+
+/// @fn TransformRT superdex::robotics::ControllerOscV3::GetLastReferencePose() const
+///
+/// @brief Filtered task reference used by the last update, in the articulation-root frame.
+///
+/// @return Reference pose.
+///
+
+/// @fn ControllerOscV3FilterReference superdex::robotics::ControllerOscV3::GetLastFilterReference() const
+///
+/// @brief The pose trajectory filter's state at the last update.
+///
+/// @return Filter reference; not valid before an update or without a pose filter.
+///
+
+/// @fn DynamicString superdex::robotics::ControllerOscV3::GetActivePlanJson() const
+///
+/// @brief The plan the pose trajectory filter follows (the OSC task's, or the IK target filter's), in the articulation-root frame, as superdex::control::SerializePosePlanRecord JSON: the record the robot host publishes on ~/plans, numbers round-trip exact.
+///
+/// @return Plan JSON; empty before an update or without a pose filter.
+///
+
+/// @fn DynamicString superdex::robotics::ControllerOscV3::GetActiveTrajectoryId() const
+///
+/// @brief UUID of the trajectory that produced the last command.
+///
+/// @return Trajectory ID in canonical 8-4-4-4-12 form.
+///
+
+/// @fn DynamicString superdex::robotics::ControllerOscV3::GetSetupJson() const
+///
+/// @brief The setup the controller was built from, as self-contained JSON: the spec after @ref superdex::robotics::ControllerOscV3Params::specOverrides "ControllerOscV3Params::specOverrides", the binding, and the URDFs, with the current control step. superdex::control::CreateController rebuilds the same controller from it.
+///
+/// @return Setup JSON, or empty before @ref superdex::robotics::ControllerOscV3::SetParams "SetParams" succeeds.
+///
+
+/// @struct superdex::robotics::JointSpaceIkControllerParams
+///
+/// @brief Parameters for @ref superdex::robotics::JointSpaceIkController "JointSpaceIkController".
+///
+/// Its behavior comes from @ref superdex::robotics::JointSpaceIkControllerParams::specPath "specPath": a superdex::control spec with a jsc section in setpoint mode and an ik section (superdex::control::JointSpaceIkConfig documents the IK settings and the evidence for them). When the IK keeps bodies apart, the spec's collision_geometry, relative to the spec, gives them. These fields bind it to a host.
+///
+
+/// @var superdex::robotics::JointSpaceIkControllerParams::modelPath
+///
+/// @brief URDF with every controlled and passive joint under one root, e.g. two arms and their hands.
+///
+
+/// @var superdex::robotics::JointSpaceIkControllerParams::controlledJoints
+///
+/// @brief Joints the controller commands, in the order of observations and efforts.
+///
+
+/// @var superdex::robotics::JointSpaceIkControllerParams::passiveJoints
+///
+/// @brief Joints entered at their measured state but not commanded (e.g. the hands).
+///
+
+/// @var superdex::robotics::JointSpaceIkControllerParams::taskFrames
+///
+/// @brief One IK task per frame; targets come in this order.
+///
+
+/// @var superdex::robotics::JointSpaceIkControllerParams::specPath
+///
+/// @brief superdex::control spec (JSON) with a jsc section in setpoint mode and an ik section.
+///
+
+/// @var superdex::robotics::JointSpaceIkControllerParams::specOverrides
+///
+/// @brief Optional JSON merge patch applied to the spec. Empty applies none.
+///
+
+/// @var superdex::robotics::JointSpaceIkControllerParams::gravityCompensation
+///
+/// @brief Gravity the controller commands: "full" (default) or "none".
+///
+
+/// @var superdex::robotics::JointSpaceIkControllerParams::worldGravity
+///
+/// @brief Gravity acceleration in the world frame [m/s^2].
+///
+
+/// @var superdex::robotics::JointSpaceIkControllerParams::controlDt
+///
+/// @brief Control step: how far each @ref superdex::robotics::JointSpaceIkController::ComputeOutput "JointSpaceIkController::ComputeOutput" advances the controller clock [s]; at most one IK solve period.
+///
+
+/// @var superdex::robotics::JointSpaceIkControllerParams::faultPolicy
+///
+/// @brief Failure handling: "return_error" (default) or "hold_position".
+///
+
+/// @fn JointSpaceIkControllerParams superdex::robotics::JointSpaceIkControllerParams::LoadFromFile(std::string_view path, superdex::Error& error)
+///
+/// @brief Load parameters from a JSON file.
+///
+/// @param[in] path Path to a JSON file.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return Loaded parameters, or default-constructed on failure.
+///
+
+/// @fn void superdex::robotics::JointSpaceIkControllerParams::SaveToFile(std::string_view path, superdex::Error& error) const
+///
+/// @brief Save parameters to a JSON file.
+///
+/// @param[in] path Destination file path.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+///
+
+/// @struct superdex::robotics::JointSpaceIkDiagnostics
+///
+/// @brief The last IK solve's outcome, from @ref superdex::robotics::JointSpaceIkController::GetIkDiagnostics "JointSpaceIkController::GetIkDiagnostics".
+///
+
+/// @var superdex::robotics::JointSpaceIkDiagnostics::solves
+///
+/// @brief IK solves since creation.
+///
+
+/// @var superdex::robotics::JointSpaceIkDiagnostics::iterations
+///
+/// @brief OSQP iterations of the last solve.
+///
+
+/// @var superdex::robotics::JointSpaceIkDiagnostics::maxPositionError
+///
+/// @brief Largest task position error at the commanded configuration [m].
+///
+
+/// @var superdex::robotics::JointSpaceIkDiagnostics::maxOrientationError
+///
+/// @brief Largest task orientation error at the commanded configuration [rad].
+///
+
+/// @var superdex::robotics::JointSpaceIkDiagnostics::commandDeviation
+///
+/// @brief |q_d - q| [rad].
+///
+
+/// @var superdex::robotics::JointSpaceIkDiagnostics::jointBoundActive
+///
+/// @brief Whether a joint velocity or position bound was active.
+///
+
+/// @var superdex::robotics::JointSpaceIkDiagnostics::minSingularValue
+///
+/// @brief Smallest singular value over the tasks, with ikSingularityThreshold > 0.
+///
+
+/// @var superdex::robotics::JointSpaceIkDiagnostics::minCollisionDistance
+///
+/// @brief Smallest gap over the collision pairs [m].
+///
+
+/// @var superdex::robotics::JointSpaceIkDiagnostics::collisionMarginViolated
+///
+/// @brief Whether the smallest gap was below the safety distance.
+///
+
+/// @var superdex::robotics::JointSpaceIkDiagnostics::activePairs
+///
+/// @brief Collision rows in use.
+///
+
+/// @var superdex::robotics::JointSpaceIkDiagnostics::pairsDropped
+///
+/// @brief Pairs inside the influence distance left without a row.
+///
+
+/// @var superdex::robotics::JointSpaceIkDiagnostics::collisionScale
+///
+/// @brief Factor in (0, 1] the velocity was scaled toward zero by to meet the collision rows.
+///
+
+/// @var superdex::robotics::JointSpaceIkDiagnostics::droppedBelowSafety
+///
+/// @brief Pairs left without a row although already closer than the safety distance.
+///
+
+/// @var superdex::robotics::JointSpaceIkDiagnostics::trackingError
+///
+/// @brief Largest distance between any collision body at the commanded and the measured configuration [m].
+///
+
+/// @var superdex::robotics::JointSpaceIkDiagnostics::trackingExceedsSafety
+///
+/// @brief Whether trackingError exceeds the safety distance.
+///
+
+/// @var superdex::robotics::JointSpaceIkDiagnostics::collisionSeconds
+///
+/// @brief Wall time of the last solve's collision work [s].
+///
+
+/// @var superdex::robotics::JointSpaceIkDiagnostics::qpSeconds
+///
+/// @brief Wall time of the last solve's QP [s].
+///
+
+/// @class superdex::robotics::ControllerJscV3
+///
+/// @brief Shared joint-space controller (a jsc spec), with the binding of @ref superdex::robotics::ControllerOscV3 "ControllerOscV3".
+///
+/// With the spec's ik section the target is the task-frame pose, which differential IK turns into the joint reference; without it the target is the controlled DOFs' positions, which the spec's joint trajectory filter (or setpoint) tracks.
+///
+
+/// @fn std::string_view superdex::robotics::ControllerJscV3::TypeName()
+///
+/// @brief Registration type name for this controller.
+///
+/// @return This controller's registration type name.
+///
+
+/// @fn Span<real const> superdex::robotics::ControllerJscV3::GetLastReferencePositions()
+///
+/// @brief Joint reference of the last update, in @ref superdex::robotics::ControllerOscV3::GetControlledDofs "ControllerOscV3::GetControlledDofs" order.
+///
+/// @return Reference positions; empty before the first update.
+///
+
+/// @fn int superdex::robotics::ControllerJscV3::GetLastIkStatus() const
+///
+/// @brief Status of the last IK update as a superdex::control::Status integer; 0 is Ok (also without ik). An IK failure holds the reference and is not a controller failure.
+///
+/// @return Last IK status.
+///
+
+/// @fn JointSpaceIkDiagnostics superdex::robotics::ControllerJscV3::GetIkDiagnostics() const
+///
+/// @brief Diagnostics of the last IK solve; default without ik.
+///
+/// @return Diagnostics.
+///
+
+/// @struct superdex::robotics::JointSpaceIkControllerObsv
+///
+/// @brief Measured state consumed by @ref superdex::robotics::JointSpaceIkController "JointSpaceIkController", in the order of its parameters' joint lists.
+///
+
+/// @var superdex::robotics::JointSpaceIkControllerObsv::positions
+///
+/// @brief Controlled joint positions [rad or m].
+///
+
+/// @var superdex::robotics::JointSpaceIkControllerObsv::velocities
+///
+/// @brief Controlled joint velocities [rad/s or m/s].
+///
+
+/// @var superdex::robotics::JointSpaceIkControllerObsv::passivePositions
+///
+/// @brief Passive joint positions [rad or m].
+///
+
+/// @var superdex::robotics::JointSpaceIkControllerObsv::passiveVelocities
+///
+/// @brief Passive joint velocities [rad/s or m/s].
+///
+
+/// @var superdex::robotics::JointSpaceIkControllerObsv::worldFromRoot
+///
+/// @brief Pose of the model root in the world, for the direction of gravity.
+///
+
+/// @class superdex::robotics::JointSpaceIkController
+///
+/// @brief Differential IK streaming into the shared joint-space controller, over one robot model.
+///
+/// Every task frame follows its target pose through superdex::control::DiffIk, whose joint reference drives superdex::control::JointSpaceController. Both use the same robot model, so a model with several arms (and their hands as passive joints) is one plant: one IK problem and one controller for all of them. It is not tied to a Mochi actor: the host maps state from and efforts to however many actors carry the joints. Create it with @ref superdex::robotics::CreateJointSpaceIkController "CreateJointSpaceIkController".
+///
+
+/// @fn JointSpaceIkControllerParams superdex::robotics::JointSpaceIkController::GetParams() const
+///
+/// @brief Get the parameters it was created from.
+///
+/// @return A copy of the parameters.
+///
+
+/// @fn Span<real const> superdex::robotics::JointSpaceIkController::ComputeOutput(JointSpaceIkControllerObsv const& obsv, DynamicArray<TransformRT> const& targets, superdex::Error& error)
+///
+/// @brief Compute efforts for the controlled joints and advance the controller clock by controlDt.
+///
+/// A controller or IK failure is not an error: the efforts are then the fault-policy command and @ref superdex::robotics::JointSpaceIkController::DidLastUpdateFail "DidLastUpdateFail" reports it. Errors are reserved for misuse, such as mismatched observations.
+///
+/// @param[in] obsv Current state.
+/// @param[in] targets One task-frame pose per task, in the model root frame.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return Efforts for the controlled joints [Nm].
+///
+
+/// @fn void superdex::robotics::JointSpaceIkController::Reset()
+///
+/// @brief Restart from the next observed state: the IK command jumps to it and the fault latch clears. That update ignores its targets, so every task holds its current pose (read it with @ref superdex::robotics::JointSpaceIkController::GetIkTaskPose "GetIkTaskPose"); targets apply from the update after.
+///
+
+/// @fn void superdex::robotics::JointSpaceIkController::SetControlDt(real dt, superdex::Error& error)
+///
+/// @brief Set the control step [s].
+///
+/// @param[in] dt Control step [s].
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+///
+
+/// @fn int superdex::robotics::JointSpaceIkController::GetLastStatus() const
+///
+/// @brief Status of the last joint-space controller update as a superdex::control::Status integer; 0 is Ok.
+///
+/// @return Last status.
+///
+
+/// @fn int superdex::robotics::JointSpaceIkController::GetLastIkStatus() const
+///
+/// @brief Status of the last IK update as a superdex::control::Status integer; 0 is Ok.
+///
+/// @return Last IK status.
+///
+
+/// @fn bool superdex::robotics::JointSpaceIkController::DidLastUpdateFail() const
+///
+/// @brief Whether the last update failed (controller or IK).
+///
+/// @return True when either status is not Ok.
+///
+
+/// @fn Span<real const> superdex::robotics::JointSpaceIkController::GetLastReferencePositions() const
+///
+/// @brief Joint reference of the last update, in controlled-joint order [rad].
+///
+/// @return Reference positions.
+///
+
+/// @fn TransformRT superdex::robotics::JointSpaceIkController::GetIkTaskPose(int task) const
+///
+/// @brief Task frame pose at the IK's commanded configuration, in the model root frame.
+///
+/// @param[in] task Task index.
+/// @return Task pose.
+///
+
+/// @fn JointSpaceIkDiagnostics superdex::robotics::JointSpaceIkController::GetIkDiagnostics() const
+///
+/// @brief Diagnostics of the last IK solve.
+///
+/// @return Diagnostics.
+///
+
+/// @fn Span<real const> superdex::robotics::JointSpaceIkController::GetIkCollisionRows() const
+///
+/// @brief The collision rows of the last IK solve, 10 values each: pair index (in the geometry's pair order), gap [m], witness points on the first and second body (model root frame) [m], the bound on a'v [m/s], and the slack a'v - bound [m/s] of the solve's velocity (zero when the row binds).
+///
+/// @return Row values.
+///
+
+/// @fn uint64_t superdex::robotics::JointSpaceIkController::GetEffortClampedTicks() const
+///
+/// @brief Updates whose command the effort limits clamped.
+///
+/// @return Clamped ticks.
+///
+
+/// @fn double superdex::robotics::JointSpaceIkController::GetLastComputeSeconds() const
+///
+/// @brief Wall-clock cost of the last update [s].
+///
+/// @return Compute time [s].
+///
+
+/// @fn DynamicString superdex::robotics::JointSpaceIkController::GetSetupJson() const
+///
+/// @brief The joint-space controller's setup as self-contained JSON.
+///
+/// @return Setup JSON.
+///
+
+/// @fn JointSpaceIkController superdex::robotics::CreateJointSpaceIkController(JointSpaceIkControllerParams const& params, superdex::Error& error)
+///
+/// @brief Build the robot model, the joint-space controller, and the differential IK.
+///
+/// @param[in] params Parameters.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return The controller.
+///
+
 /// @struct superdex::robotics::ControllerEntry
 ///
 /// @brief A controller instance to create and attach to a bot.
