@@ -25,6 +25,8 @@
 #include <algorithm>
 #include <string>
 #include <string_view>
+#include <type_traits>
+#include <utility>
 
 using namespace mochi;
 
@@ -183,6 +185,51 @@ TEST(EcsRegistry, RegisterComponent) {
   ExpectComponentInfo<TagA>(reg, componentTypes[4], "ecs_registry_test::TagA", true);
   ExpectComponentInfo<TagB>(reg, componentTypes[5], "ecs_registry_test::TagB", true);
   ExpectComponentInfo<TagC>(reg, componentTypes[6], "ecs_registry_test::TagC", true);
+}
+
+TEST(EcsRegistry, FindPool) {
+  // Registries that register their components in different orders keep their pools at different
+  // positions. Each must find its own pools, whichever of them registered last.
+  entt::registry regAB;
+  ecs::InitializeComponentRegistryOnce(regAB);
+  ecs::RegisterComponent<CCompA>(regAB);
+  ecs::RegisterComponent<CCompB>(regAB);
+
+  entt::registry regBA;
+  ecs::InitializeComponentRegistryOnce(regBA);
+  ecs::RegisterComponent<CCompB>(regBA);
+  ecs::RegisterComponent<CCompA>(regBA);
+
+  // The hints hold regBA's positions, so regAB's lookups fall back to EnTT's.
+  using ecs::detail::PoolHint;
+  EXPECT_EQ(
+      (PoolHint{1, entt::type_hash<CCompA>::value()}), ecs::detail::g_poolHint<CCompA>.load());
+  EXPECT_EQ(
+      (PoolHint{0, entt::type_hash<CCompB>::value()}), ecs::detail::g_poolHint<CCompB>.load());
+
+  for (entt::registry* reg : {&regAB, &regBA}) {
+    entt::entity const e = reg->create();
+    reg->emplace<CCompA>(e, 11);
+    EXPECT_EQ(&reg->storage<CCompA>(), &ecs::FindPool<CCompA>(*reg));
+    EXPECT_EQ(&reg->storage<CCompB>(), &ecs::FindPool<CCompB const>(std::as_const(*reg)));
+    EXPECT_TRUE(ecs::Has<CCompA>(*reg, e));
+    EXPECT_EQ(11, ecs::Get<CCompA>(*reg, e).value);
+    EXPECT_EQ(&ecs::Get<CCompA>(*reg, e), ecs::TryGet<CCompA>(std::as_const(*reg), e));
+    EXPECT_EQ(nullptr, ecs::TryGet<CCompB>(*reg, e));
+  }
+
+  // As with the registry, a const registry gives const components.
+  static_assert(std::is_same_v<decltype(ecs::Get<CCompA>(regAB, {})), CCompA&>);
+  static_assert(std::is_same_v<decltype(ecs::Get<CCompA const>(regAB, {})), CCompA const&>);
+  static_assert(
+      std::is_same_v<decltype(ecs::TryGet<CCompA>(std::as_const(regAB), {})), CCompA const*>);
+
+  // Without a pool, the lookup falls back to EnTT's empty placeholder and creates no pool, whether
+  // the hinted position is past the end of the pool list (CCompA) or at its end (CCompB).
+  entt::registry unregistered;
+  EXPECT_TRUE(ecs::FindPool<CCompA>(unregistered).empty());
+  EXPECT_TRUE(ecs::FindPool<CCompB>(unregistered).empty());
+  EXPECT_TRUE(unregistered.storage().begin() == unregistered.storage().end());
 }
 
 TEST(EcsRegistry, EnumerateComponentTypesForEntity) {

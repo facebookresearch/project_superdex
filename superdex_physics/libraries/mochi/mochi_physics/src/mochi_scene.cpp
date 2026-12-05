@@ -392,6 +392,18 @@ SceneImpl::SceneImpl(ContextImpl* context, std::string_view name, uint64_t uniqu
   // It is illegal to register additional component types after this point
   ecs::FinalizeComponentRegistration(_registry);
 
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+  // Component lookups are fast only where pools sit at the positions recorded by the last
+  // registration, so every scene must create its pools in the same order.
+  DynamicArray<entt::id_type> poolIds;
+  for (auto const entry : std::as_const(_registry).storage()) {
+    poolIds.push_back(entry.first);
+  }
+  static DynamicArray<entt::id_type> const firstScenePoolIds = poolIds;
+  MOCHI_ASSERT_VERBOSE(
+      poolIds == firstScenePoolIds, "Every scene must create its ECS pools in the same order.");
+#endif // MOCHI_ASSERT_VERBOSE_ENABLED
+
   // The first entity created by the EnTT registry will have an identifier value of zero, but the
   // Mochi public API handle's assume that zero will always be an invalid value. We can make that
   // assumption true by claiming ID zero now, and never releasing it.

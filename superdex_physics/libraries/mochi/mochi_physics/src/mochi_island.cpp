@@ -24,7 +24,6 @@
 #include "mochi_contact_filter.h"
 #include "mochi_differentiable.h"
 #include "mochi_ecs.h"
-#include "mochi_ecs_utils.h"
 #include "mochi_scene_profiler.h"
 #include "mochi_simulation.h"
 #include "mochi_sleep.h"
@@ -371,7 +370,7 @@ static void TryMergeIslands(entt::registry& reg) {
            .each()) {
     entt::entity dstIsland = membership.island;
     for (entt::entity const col : syncColls) {
-      auto const* memberInfo = TryGet(memberInfos, col);
+      auto const* memberInfo = ecs::TryGet(memberInfos, col);
       if (memberInfo) {
         entt::entity srcIsland = memberInfo->island;
         if (srcIsland != dstIsland) {
@@ -438,7 +437,7 @@ static void TrySplitIslands(entt::registry& reg) {
 
       // Find all entities that might collide with iActor, or with any of iActor's descendants.
       ForEntityAndEachDescendant(reg, iActor, [&](entt::entity e) {
-        if (auto const* potentialColliders = TryGet(syncColliders, e)) {
+        if (auto const* potentialColliders = ecs::TryGet(syncColliders, e)) {
           for (entt::entity jActor : *potentialColliders) {
             auto const* jInfo = &memberInfos.get(jActor);
             MOCHI_ASSERT_VERBOSE(
@@ -793,7 +792,7 @@ static void ValidateCapturedIslandMembership(
       continue;
     }
     for (entt::entity member : members) {
-      auto const* info = reg.valid(member) ? TryGet(memberInfos, member) : nullptr;
+      auto const* info = reg.valid(member) ? ecs::TryGet(memberInfos, member) : nullptr;
       MOCHI_ERROR_IF(
           info == nullptr || info->isNested,
           error,

@@ -22,6 +22,7 @@
 #include "mochi_contact_anchors.h"
 #include "mochi_contact_filter.h"
 #include "mochi_deformable.h"
+#include "mochi_ecs.h"
 #include "mochi_ecs_utils.h"
 #include "mochi_group.h"
 #include "mochi_hyper_reduction.h"
@@ -311,7 +312,7 @@ struct CColliderWorldBounds {
 [[nodiscard]] static bool IsPotentialSyncCollider(
     entt::storage<CColliderWorldBounds> const& colliderWorldBounds,
     entt::entity e) {
-  auto const* bounds = TryGet(colliderWorldBounds, e);
+  auto const* bounds = ecs::TryGet(colliderWorldBounds, e);
   return bounds && bounds->isPotentialSyncCollider;
 }
 
@@ -1718,7 +1719,7 @@ template <class StorageT>
 [[nodiscard]] static MOCHI_FORCE_INLINE bool HasCollJacs(
     StorageT const& collJacsStorage,
     entt::entity e) {
-  auto const* collJacs = TryGet(collJacsStorage, e);
+  auto const* collJacs = ecs::TryGet(collJacsStorage, e);
   return collJacs && !collJacs->empty();
 }
 
@@ -1907,13 +1908,13 @@ static void RegisterContactJacobians(entt::registry& reg, Span<entt::entity cons
   // At input, the contact Jacobians are from the previous assembly. Invalidate them, since their
   // queries point to the previous collision results and they may no longer be in contact.
   for (auto const& e : actors) {
-    if (auto* collidingJacs = TryGet(collidingJacsStorage, e)) {
+    if (auto* collidingJacs = ecs::TryGet(collidingJacsStorage, e)) {
       for (auto& collJac : *collidingJacs) {
         MOCHI_ASSERT_VERBOSE(collJac.query, "Expected a registered contact Jacobian.");
         collJac.Invalidate();
       }
     }
-    if (auto* colliderJacs = TryGet(colliderJacsStorage, e)) {
+    if (auto* colliderJacs = ecs::TryGet(colliderJacsStorage, e)) {
       for (auto& collJac : *colliderJacs) {
         MOCHI_ASSERT_VERBOSE(collJac.query, "Expected a registered contact Jacobian.");
         collJac.Invalidate();
@@ -1923,8 +1924,8 @@ static void RegisterContactJacobians(entt::registry& reg, Span<entt::entity cons
 
   // Register the contact Jacobians for all the active collisions.
   for (auto const& e : actors) {
-    auto* activeCollsAsync = TryGet(activeCollsAsyncStorage, e);
-    auto* activeCollsSync = TryGet(activeCollsSyncStorage, e);
+    auto* activeCollsAsync = ecs::TryGet(activeCollsAsyncStorage, e);
+    auto* activeCollsSync = ecs::TryGet(activeCollsSyncStorage, e);
     if (!activeCollsAsync && !activeCollsSync) {
       continue; // No active collisions.
     }
@@ -2037,25 +2038,25 @@ static void RegisterContactJacobians(entt::registry& reg, Span<entt::entity cons
   for (int i = 0; i < numActors; ++i) {
     auto const e = actors[i];
 
-    if (auto* colliderJacs = TryGet(colliderJacsStorage, e)) {
+    if (auto* colliderJacs = ecs::TryGet(colliderJacsStorage, e)) {
       colliderJacIdMappings.emplace_back(e, JacIdArray(&filoAllocator)); // Insert pair
       removeInactiveJacs(*colliderJacs, colliderJacIdMappings.back().second);
     }
 
     JacIdArray collidingJacIdMapping(&filoAllocator);
 
-    if (auto* collidingJacs = TryGet(collidingJacsStorage, e)) {
+    if (auto* collidingJacs = ecs::TryGet(collidingJacsStorage, e)) {
       removeInactiveJacs(*collidingJacs, collidingJacIdMapping);
     }
 
     // Update colliding Jacobian IDs.
-    if (auto* activeCollsAsync = TryGet(activeCollsAsyncStorage, e)) {
+    if (auto* activeCollsAsync = ecs::TryGet(activeCollsAsyncStorage, e)) {
       for (auto& activeColl : *activeCollsAsync) {
         MOCHI_ASSERT_VERBOSE(collidingJacIdMapping[activeColl.collidingJacId] >= 0);
         activeColl.collidingJacId = collidingJacIdMapping[activeColl.collidingJacId];
       }
     }
-    if (auto* activeCollsSync = TryGet(activeCollsSyncStorage, e)) {
+    if (auto* activeCollsSync = ecs::TryGet(activeCollsSyncStorage, e)) {
       for (auto& activeColl : *activeCollsSync) {
         MOCHI_ASSERT_VERBOSE(collidingJacIdMapping[activeColl.collidingJacId] >= 0);
         activeColl.collidingJacId = collidingJacIdMapping[activeColl.collidingJacId];
@@ -2065,7 +2066,7 @@ static void RegisterContactJacobians(entt::registry& reg, Span<entt::entity cons
 
   // Update collider Jacobian IDs now that colliderJacIdMappings has been computed for all actors.
   for (auto const& e : actors) {
-    if (auto* activeCollsSync = TryGet(activeCollsSyncStorage, e)) {
+    if (auto* activeCollsSync = ecs::TryGet(activeCollsSyncStorage, e)) {
       for (auto& activeColl : *activeCollsSync) {
         // Linear search for the collider entity (the list is usually pretty short)
         [[maybe_unused]] bool foundIt = false;

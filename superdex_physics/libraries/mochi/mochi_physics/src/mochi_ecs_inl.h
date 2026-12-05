@@ -22,9 +22,11 @@
 #include <mochi_core/utils/reflection.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <functional>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <string_view>
 #include <tuple>
@@ -120,6 +122,75 @@ constexpr bool LooksLikeMutableDataAccess() {
 }
 
 /**************************************************************************
+  Finding Pools and Components
+*/
+
+// The type of the registry's pool of component T
+template <typename T>
+using PoolT = typename entt::storage_traits<entt::entity, std::remove_const_t<T>>::storage_type;
+
+// Finds the registry's pool of component T at the position RegisterComponent last recorded for it,
+// and otherwise through the const registry, which unlike the mutable one never inserts a pool. For
+// a missing pool, it returns EnTT's empty placeholder, a static shared by all registries, which
+// callers must only read, as views do.
+template <typename T>
+[[nodiscard]] MOCHI_FORCE_INLINE PoolT<T> const& FindPool(entt::registry const& reg) {
+  using ComponentT = std::remove_const_t<T>;
+  auto const pools = reg.storage();
+  auto const hint = detail::g_poolHint<ComponentT>.load(std::memory_order_relaxed);
+  if (hint.position < static_cast<std::size_t>(pools.end() - pools.begin())) {
+    auto const [id, pool] = pools.begin()[hint.position];
+    if (id == hint.id) {
+      return static_cast<PoolT<T> const&>(pool);
+    }
+  }
+  return reg.storage<ComponentT>();
+}
+
+template <typename T>
+[[nodiscard]] MOCHI_FORCE_INLINE PoolT<T>& FindPool(entt::registry& reg) {
+  return const_cast<PoolT<T>&>(FindPool<T>(std::as_const(reg)));
+}
+
+// Like entt::registry::try_get, but on a storage returned by entt::registry::storage. Loops over
+// many entities fetch the storage once, which skips the registry's storage lookup per entity.
+template <class StorageT>
+[[nodiscard]] MOCHI_FORCE_INLINE auto* TryGet(StorageT& storage, entt::entity e) {
+  return storage.contains(e) ? std::addressof(storage.get(e)) : nullptr;
+}
+
+// The component type that Get and TryGet give access to: const for a const registry, as with
+// entt::registry.
+template <typename T, typename RegistryT>
+using ComponentAccessT = std::conditional_t<std::is_const_v<RegistryT>, T const, T>;
+
+// Like entt::registry::all_of, get and try_get for a single component, but faster, since they find
+// the pool with FindPool. Empty components (tags) have no value to get: use Has.
+template <typename T, typename RegistryT>
+[[nodiscard]] MOCHI_FORCE_INLINE bool Has(RegistryT& reg, entt::entity e) {
+  MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity.");
+  return FindPool<T>(reg).contains(e);
+}
+
+template <typename T, typename RegistryT>
+[[nodiscard]] MOCHI_FORCE_INLINE ComponentAccessT<T, RegistryT>& Get(
+    RegistryT& reg,
+    entt::entity e) {
+  static_assert(!entt::ignore_as_empty_v<std::remove_const_t<T>>, "Tags have no value: use Has.");
+  MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity.");
+  return FindPool<T>(reg).get(e);
+}
+
+template <typename T, typename RegistryT>
+[[nodiscard]] MOCHI_FORCE_INLINE ComponentAccessT<T, RegistryT>* TryGet(
+    RegistryT& reg,
+    entt::entity e) {
+  static_assert(!entt::ignore_as_empty_v<std::remove_const_t<T>>, "Tags have no value: use Has.");
+  MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity.");
+  return TryGet(FindPool<T>(reg), e);
+}
+
+/**************************************************************************
   Base Traits for System Parameters
 */
 
@@ -170,7 +241,7 @@ struct ParamDependencies : entt::type_list<> {};
 template <typename T>
 struct SystemParamFetchSingleFromRegistry<T const*> {
   MOCHI_FORCE_INLINE static T const* Get(entt::registry const& reg, entt::entity e) {
-    return reg.try_get<T const>(e);
+    return ecs::TryGet<T const>(reg, e);
   }
 };
 
@@ -186,7 +257,7 @@ struct ParamViewExcludeDependencies<T const*> : entt::type_list<> {};
 template <typename T>
 struct SystemParamFetchSingleFromRegistry<T const&> {
   MOCHI_FORCE_INLINE static T const& Get(entt::registry const& reg, entt::entity e) {
-    return reg.template get<T const>(e);
+    return ecs::Get<T const>(reg, e);
   }
 };
 
@@ -213,7 +284,7 @@ struct ParamViewExcludeDependencies<T const&> : entt::type_list<> {};
 template <typename T>
 struct SystemParamFetchSingleFromRegistry<T*> {
   MOCHI_FORCE_INLINE static T* Get(entt::registry& reg, entt::entity e) {
-    return reg.template try_get<T>(e);
+    return ecs::TryGet<T>(reg, e);
   }
 };
 
@@ -229,7 +300,7 @@ struct ParamViewExcludeDependencies<T*> : entt::type_list<> {};
 template <typename T>
 struct SystemParamFetchSingleFromRegistry<T&> {
   MOCHI_FORCE_INLINE static T& Get(entt::registry& reg, entt::entity e) {
-    return reg.template get<T>(e);
+    return ecs::Get<T>(reg, e);
   }
 };
 
@@ -255,7 +326,7 @@ struct ParamViewExcludeDependencies<T&> : entt::type_list<> {};
 template <typename T>
 struct SystemParamFetchSingleFromRegistry<OptionalTag<T>> {
   MOCHI_FORCE_INLINE static OptionalTag<T> Get(entt::registry const& reg, entt::entity e) {
-    return OptionalTag<T>(reg.all_of<T>(e));
+    return OptionalTag<T>(ecs::Has<T>(reg, e));
   }
 };
 
@@ -633,7 +704,7 @@ class PartialRegistryWrite {
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
         "You do not have the necessary permission to check for this component (read-access necessary!)");
-    return _registry.template all_of<Component...>(entity);
+    return (Has<Component>(_registry, entity) && ...);
   }
 
   template <typename... Component>
@@ -642,7 +713,7 @@ class PartialRegistryWrite {
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
         "You do not have the necessary permission to check for this component (read-access necessary!)");
-    return _registry.template any_of<Component...>(entity);
+    return (Has<Component>(_registry, entity) || ...);
   }
 
   template <typename... Component>
@@ -651,7 +722,11 @@ class PartialRegistryWrite {
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
         "You do not have permission to access this component!");
-    return _registry.template get<Component...>(entity);
+    if constexpr (sizeof...(Component) == 1) {
+      return Get<Component...>(_registry, entity);
+    } else {
+      return std::forward_as_tuple(Get<Component>(_registry, entity)...);
+    }
   }
 
   template <typename Component, typename... Args>
@@ -671,7 +746,11 @@ class PartialRegistryWrite {
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
         "You do not have permission to access this component!");
-    return _registry.template try_get<Component...>(entity);
+    if constexpr (sizeof...(Component) == 1) {
+      return TryGet<Component...>(_registry, entity);
+    } else {
+      return std::make_tuple(TryGet<Component>(_registry, entity)...);
+    }
   }
 
   template <typename Component, typename... Other>
@@ -778,7 +857,7 @@ class PartialRegistryRead {
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
         "You do not have the necessary permission to check for this component (read-access necessary!)");
-    return _registry.template all_of<Component...>(entity);
+    return (Has<Component>(_registry, entity) && ...);
   }
 
   template <typename... Component>
@@ -787,7 +866,7 @@ class PartialRegistryRead {
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
         "You do not have the necessary permission to check for this component (read-access necessary!)");
-    return _registry.template any_of<Component...>(entity);
+    return (Has<Component>(_registry, entity) || ...);
   }
 
   template <typename... Component>
@@ -796,7 +875,11 @@ class PartialRegistryRead {
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
         "You do not have permission to access this component!");
-    return _registry.template get<Component...>(entity);
+    if constexpr (sizeof...(Component) == 1) {
+      return Get<Component...>(_registry, entity);
+    } else {
+      return std::forward_as_tuple(Get<Component>(_registry, entity)...);
+    }
   }
 
   template <typename... Component>
@@ -805,7 +888,11 @@ class PartialRegistryRead {
     static_assert(
         IsAccessTokenValid_v<requested_access, _access_token>,
         "You do not have permission to access this component!");
-    return _registry.template try_get<Component...>(entity);
+    if constexpr (sizeof...(Component) == 1) {
+      return TryGet<Component...>(_registry, entity);
+    } else {
+      return std::make_tuple(TryGet<Component>(_registry, entity)...);
+    }
   }
 
   template <typename Component, typename... Other, typename... Exclude>
@@ -961,18 +1048,6 @@ struct ExcludeFromViewFilter<entt::type_list<typesT...>>
 template <typename T>
 using ExcludeFromViewFilter_t = typename ExcludeFromViewFilter<T>::type;
 
-// The type of the registry's pool of component T
-template <typename T>
-using PoolT = typename entt::storage_traits<entt::entity, std::remove_const_t<T>>::storage_type;
-
-// Finds the registry's pool of component T through the const registry, which is faster than the
-// mutable one because it never tries to insert the pool. For a missing pool, it returns EnTT's
-// empty placeholder, a static shared by all registries, which callers must only read, as views do.
-template <typename T>
-MOCHI_FORCE_INLINE PoolT<T>& FindPool(entt::registry& reg) {
-  return const_cast<PoolT<T>&>(std::as_const(reg).storage<std::remove_const_t<T>>());
-}
-
 // In debug builds, warns by name if one of the given components isn't registered. The views below
 // call it for all of their components before they look up any pool, so it doesn't depend on which
 // pools exist or on where a check stops.
@@ -1054,8 +1129,7 @@ struct IsEntityInView<ViewEx<Included<IncludeT...>, Excluded<ExcludeT...>>> {
   static bool Test(entt::registry& reg, entt::entity e) {
     WarnIfUnregistered<IncludeT..., ExcludeT...>(reg);
     // Entity must have all of the component types in IncludeT and none in ExcludeT
-    return reg.all_of<std::remove_const_t<IncludeT>...>(e) &&
-        !reg.any_of<std::remove_const_t<ExcludeT>...>(e);
+    return (Has<IncludeT>(reg, e) && ...) && !(Has<ExcludeT>(reg, e) || ...);
   }
 };
 

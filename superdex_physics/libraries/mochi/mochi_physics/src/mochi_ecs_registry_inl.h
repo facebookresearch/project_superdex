@@ -18,14 +18,40 @@
 
 #include "mochi_ecs_registry.h" // Reverse include for intellisense
 
+#include <atomic>
+#include <cstdint>
+#include <limits>
+
 namespace mochi::ecs {
 
 namespace detail {
+
+// A pool's position in a registry's pool list, and its EnTT id, which FindPool checks before it
+// trusts the position. Keeping the id here spares FindPool entt::type_hash, which reads a lazily
+// initialized static.
+struct PoolHint {
+  uint32_t position = std::numeric_limits<uint32_t>::max();
+  entt::id_type id = 0;
+
+  bool operator==(PoolHint const&) const = default;
+};
+
+static_assert(
+    std::atomic<PoolHint>::is_always_lock_free,
+    "FindPool loads the hint on every component access.");
+
+// Where the last registry to register ComponentT keeps its pool. EnTT keeps pools in creation
+// order, so registries that register their components in the same order, like those of all scenes,
+// keep each pool at the same position.
+template <class ComponentT>
+inline std::atomic<PoolHint> g_poolHint{PoolHint{}};
+
 void RegisterComponentImpl(
     entt::registry& reg,
     SReflect::TypeInfo const* reflectionInfo,
     entt::type_info const& enttInfo,
     std::type_info const& stdInfo,
+    std::atomic<PoolHint>& poolHint,
     std::function<entt::registry::base_type&(entt::registry& reg)>&& getStorage,
     std::function<void*(entt::registry::base_type& storage, entt::entity)>&& getComponent,
     std::function<void*(entt::registry::base_type& storage)>&& compactAndGetRawStorage,
@@ -52,6 +78,7 @@ void RegisterComponent(entt::registry& reg) {
         SReflect::TryGetTypeInfo<ComponentT>(),
         entt::type_id<ComponentT>(),
         typeid(ComponentT),
+        detail::g_poolHint<ComponentT>,
         [](entt::registry& reg) -> entt::registry::base_type& { return reg.storage<ComponentT>(); },
         {}, // getComponent
         {}, // compactAndGetRawStorage
@@ -63,6 +90,7 @@ void RegisterComponent(entt::registry& reg) {
         SReflect::TryGetTypeInfo<ComponentT>(),
         entt::type_id<ComponentT>(),
         typeid(ComponentT),
+        detail::g_poolHint<ComponentT>,
         [](entt::registry& reg) -> entt::registry::base_type& { return reg.storage<ComponentT>(); },
         [](entt::registry::base_type& storage, entt::entity e) -> void* {
           using StorageT = typename entt::storage_traits<entt::entity, ComponentT>::storage_type;

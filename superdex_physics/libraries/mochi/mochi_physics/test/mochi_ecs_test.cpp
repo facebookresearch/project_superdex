@@ -26,6 +26,7 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <tuple>
 #include <type_traits>
 #include <unordered_set>
 #include <vector>
@@ -898,6 +899,9 @@ TEST(EcsSystem, PartialRegistryCallFunctions) {
   EXPECT_TRUE(preg_w.all_of<ComponentB>(e));
   preg_w.patch<ComponentB>(e, [](ComponentB& b) { b.value = 2; });
   EXPECT_EQ(preg_w.get<ComponentB>(e).value, 2);
+  preg_w.emplace<ComponentC>(e, 3);
+  EXPECT_EQ(&std::get<1>(preg_w.get<ComponentB, ComponentC>(e)), &reg.get<ComponentC>(e));
+  EXPECT_EQ(std::get<0>(preg_w.try_get<ComponentA, ComponentC>(e)), nullptr);
 
   preg_w.set<GlobalData>().valueToAdd = 1;
   preg_w.ctx_or_set<GlobalData>().valueToAdd = 1;
@@ -913,10 +917,15 @@ TEST(EcsSystem, PartialRegistryCallFunctions) {
 
   EXPECT_FALSE(preg_r.all_of<ComponentA>(e));
   EXPECT_FALSE(preg_r.any_of<ComponentA>(e));
+  EXPECT_FALSE((preg_r.all_of<ComponentA, ComponentB>(e)));
+  EXPECT_TRUE((preg_r.any_of<ComponentA, ComponentB>(e)));
   EXPECT_EQ(preg_r.ctx<GlobalData const>().valueToAdd, 1);
   EXPECT_EQ(preg_r.try_ctx<GlobalData const>()->valueToAdd, 1);
   EXPECT_EQ(preg_r.get<ComponentB const>(e).value, 2);
   EXPECT_EQ(preg_r.try_get<ComponentB const>(e)->value, 2);
+  EXPECT_EQ(
+      &std::get<0>(preg_r.get<ComponentB const, ComponentC const>(e)), &reg.get<ComponentB>(e));
+  EXPECT_EQ(std::get<1>(preg_r.try_get<ComponentA const, ComponentB const>(e))->value, 2);
 
   auto view2 = preg_r.view<ComponentB const>();
   EXPECT_EQ(view2.size(), 1);

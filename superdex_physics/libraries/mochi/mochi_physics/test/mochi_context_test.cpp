@@ -15,6 +15,7 @@
  */
 
 #include "mochi_physics_test_fixture.h"
+#include "mochi_test_scene_builders.h"
 
 #include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/geometry/mesh_data_utils.h>
@@ -50,6 +51,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -68,6 +70,13 @@ using namespace mochi::test;
 #define MOCHI_DEEP_FLOW_DISABLED 0
 #else
 #define MOCHI_DEEP_FLOW_DISABLED 1
+#endif
+
+// The soft Allegro actor of the scene with every actor type requires an internal-only asset.
+#if MOCHI_USE_HDF5 && MOCHI_INTERNAL
+#define MOCHI_HDF5_AND_INTERNAL 1
+#else
+#define MOCHI_HDF5_AND_INTERNAL 0
 #endif
 
 // Test fixture used to group tests in this file.
@@ -1578,6 +1587,24 @@ TEST(Context, DestroyContextWhileSceneDestructionCreatesAScene) {
   DestroyContext(context);
 
   EXPECT_EQ(numCreated, 2);
+}
+
+// Component lookups first check where the last registration recorded each pool, so every scene must
+// create its ECS pools in the same order, which scene creation checks in verbose-assert builds.
+// Scenes with every actor type or none and two integrators, each created after the earlier ones
+// have stepped, in two contexts in turn, must all pass that check.
+TEST_IF(MOCHI_HDF5_AND_INTERNAL, Context, ScenesShareEcsPoolLayout) {
+  for (int i = 0; i < 2; ++i) {
+    Context* const context = CreateContext(/*numWorkerThreads*/ 0);
+    for (IntegrationMethod const method :
+         {IntegrationMethod::BackwardEuler, IntegrationMethod::BDF2}) {
+      Scene* const actorTypes =
+          std::get<Scene*>(test::CreateSceneActorTypes(context, "ActorTypes", method));
+      test::AdvanceScene(actorTypes, 2);
+      test::AdvanceScene(context->CreateScene("Empty"), 2);
+    }
+    DestroyContext(context);
+  }
 }
 
 TEST_IF_P(MOCHI_HAS_THREADS, MochiContextTest, CreateSceneMultithreaded) {
