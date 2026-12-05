@@ -986,10 +986,7 @@ add_subdirectory(${FILAMENT}/filament)
 
 set(FILAMENT_SAMPLES_BINARY_DIR ${PROJECT_BINARY_DIR}/samples)
 
-if (WASM)
-    add_subdirectory(web/filament-js)
-    add_subdirectory(web/examples)
-endif()
+# [Mochi] Removed upstream's web/filament-js and web/examples (Filament content trimmed down).
 
 if (IS_HOST_PLATFORM)
     if (FILAMENT_SUPPORTS_OPENGL)
@@ -1028,6 +1025,13 @@ if (IS_HOST_PLATFORM)
     # add_subdirectory(${TOOLS}/uberz) # [Mochi] Filament content trimmed down
     # add_subdirectory(${TOOLS}/specgen) # [Mochi] Filament content trimmed down
 endif()
+
+# [Mochi] mochi_renderer reads images in WebAssembly builds too.
+if (WASM)
+    add_subdirectory(${LIBRARIES}/imageio)
+    add_subdirectory(${EXTERNAL}/libpng/tnt)
+    add_subdirectory(${EXTERNAL}/tinyexr/tnt)
+endif() # [Mochi]
 
 # Generate exported executables for cross-compiled builds (Android, WASM, and iOS)
 if ((NOT CMAKE_CROSSCOMPILING AND NOT FILAMENT_IMPORT_PREBUILT_EXECUTABLES) OR FILAMENT_EXPORT_PREBUILT_EXECUTABLES)

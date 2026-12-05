@@ -46,13 +46,18 @@ if (MOCHI_BUILD_TESTS)
         SOURCES "${_mochi_renderer_test_srcs}")
     unset(_mochi_renderer_test_srcs)
 
-    mochi_add_test_executable(
-        mochi_renderer_gpu_test
-        "${CMAKE_CURRENT_SOURCE_DIR}/test")
-    set_target_properties(mochi_renderer_gpu_test PROPERTIES
-        SOURCES
-        "${CMAKE_CURRENT_SOURCE_DIR}/test/main.cpp;${CMAKE_CURRENT_SOURCE_DIR}/test/mochi_renderer_test.cpp")
-    target_link_libraries(mochi_renderer_gpu_test PRIVATE mochi_renderer)
+    # The GPU test needs a graphics context, which WebAssembly tests under node do not have.
+    set(_mochi_renderer_tests mochi_renderer_test)
+    if (NOT EMSCRIPTEN)
+        mochi_add_test_executable(
+            mochi_renderer_gpu_test
+            "${CMAKE_CURRENT_SOURCE_DIR}/test")
+        set_target_properties(mochi_renderer_gpu_test PROPERTIES
+            SOURCES
+            "${CMAKE_CURRENT_SOURCE_DIR}/test/main.cpp;${CMAKE_CURRENT_SOURCE_DIR}/test/mochi_renderer_test.cpp")
+        target_link_libraries(mochi_renderer_gpu_test PRIVATE mochi_renderer)
+        list(APPEND _mochi_renderer_tests mochi_renderer_gpu_test)
+    endif ()
 
     # WORK-AROUND: the export-all hack above causes linker errors when mochi_core types
     # are used, because mochi_core is statically linked into mochi_renderer_test and all
@@ -79,8 +84,9 @@ if (MOCHI_BUILD_TESTS)
     # Meshes loaded from disk by glb_sections_test.cpp and stl_import_test.cpp.
     # Buck stages these; ctest reads them from the source tree. APPEND so the
     # MOCHI_ASSETS_PATH that mochi_add_test_executable sets survives.
-    set_property(TEST mochi_renderer_test mochi_renderer_gpu_test APPEND PROPERTY
+    set_property(TEST ${_mochi_renderer_tests} APPEND PROPERTY
         ENVIRONMENT "MOCHI_RENDERER_TEST_ASSETS=${CMAKE_CURRENT_SOURCE_DIR}/test/assets/")
+    unset(_mochi_renderer_tests)
 endif ()
 
 # -----------------------------------------------------------------------------
@@ -108,6 +114,13 @@ set(_mochi_renderer_materials
     WireframeDepth
 )
 
+# Materials compiled for desktop backends, or for WebGL2 (ESSL 3.0) in WebAssembly builds.
+if (EMSCRIPTEN)
+    set(_mochi_renderer_resources "resources_web")
+else ()
+    set(_mochi_renderer_resources "resources")
+endif ()
+
 set(_mochi_renderer_generated_resources_dir "${CMAKE_CURRENT_BINARY_DIR}/resources")
 file(MAKE_DIRECTORY "${_mochi_renderer_generated_resources_dir}")
 
@@ -120,7 +133,7 @@ set(_mochi_renderer_generated_sources)
 foreach (_name IN LISTS _mochi_renderer_materials)
     string(TOUPPER "${_name}" _upper)
     set(_symbol "MOCHI_RENDERER_MATERIALS_${_upper}")
-    set(_bin "${CMAKE_CURRENT_SOURCE_DIR}/resources/${_name}.bin")
+    set(_bin "${CMAKE_CURRENT_SOURCE_DIR}/${_mochi_renderer_resources}/${_name}.bin")
     set(_c "${_mochi_renderer_generated_resources_dir}/${_name}.c")
 
     execute_process(
@@ -149,9 +162,10 @@ target_include_directories(mochi_renderer
     PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/resources"
+    "${CMAKE_CURRENT_SOURCE_DIR}/${_mochi_renderer_resources}"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
+unset(_mochi_renderer_resources)
 
 # -----------------------------------------------------------------------------
 # Preprocessor defines

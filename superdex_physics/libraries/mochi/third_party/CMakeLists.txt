@@ -585,6 +585,9 @@ if (MOCHI_BUILD_RENDERER)
     # We have patched out matc/resgen calls, but turn off the prebuilt-executables
     # branch defensively to keep Filament from trying to include ImportExecutables*.cmake.
     set(FILAMENT_IMPORT_PREBUILT_EXECUTABLES OFF CACHE BOOL "" FORCE)
+    # The pre-built DFG lookup table (dfg.bin, below) is 128x128. Filament's mobile targets,
+    # WebAssembly among them, would otherwise expect 64x64.
+    set(DFG_LUT_SIZE 128)
 
     # Filament's top-level CMakeLists does an unconditional
     # `find_program(CCACHE_PROGRAM ccache)` and, if it hits, routes every
@@ -651,6 +654,16 @@ if (MOCHI_BUILD_RENDERER)
 
     # Filament uses bin_to_c.py from its tools/ directory.
     set(MOCHI_FILAMENT_TOOLS_DIR "${MOCHI_FILAMENT_SOURCE_DIR}/tools")
+
+    # In WebAssembly builds, WASM (which Filament's own build scripts pass) selects the WebGL2 platform
+    # and the mobile (OpenGL ES) feature set, and the pre-built materials below are the ones compiled
+    # for WebGL2 (ESSL 3.0) rather than for desktop backends.
+    if (EMSCRIPTEN)
+        set(WASM ON)
+        set(_mochi_filament_prebuilt "prebuilt_web")
+    else ()
+        set(_mochi_filament_prebuilt "prebuilt")
+    endif ()
 
     # libpng/tnt and tinyexr/tnt link to a 'z' target. Map it to whichever ZLIB
     # target Mochi configured so usage requirements such as include paths propagate.
@@ -823,7 +836,7 @@ if (MOCHI_BUILD_RENDERER)
     if (TARGET filament-iblprefilter)
         _mochi_filament_wire_prebuilt_resource(
             filament-iblprefilter
-            "${MOCHI_FILAMENT_SOURCE_DIR}/libs/iblprefilter/src/prebuilt/generated/resources"
+            "${MOCHI_FILAMENT_SOURCE_DIR}/libs/iblprefilter/src/${_mochi_filament_prebuilt}/generated/resources"
             iblprefilter_materials
             IBLPREFILTER_MATERIALS
         )
@@ -848,7 +861,7 @@ if (MOCHI_BUILD_RENDERER)
             ssao
             taa
         )
-        set(_filament_prebuilt_dir "${MOCHI_FILAMENT_SOURCE_DIR}/filament/src/prebuilt/generated/resources")
+        set(_filament_prebuilt_dir "${MOCHI_FILAMENT_SOURCE_DIR}/filament/src/${_mochi_filament_prebuilt}/generated/resources")
         foreach (_pkg IN LISTS _filament_resource_packages)
             string(TOUPPER "${_pkg}" _sym)
             _mochi_filament_wire_prebuilt_resource(
@@ -872,7 +885,7 @@ if (MOCHI_BUILD_RENDERER)
         set(_uberarchive_bin_dir "${_mochi_filament_binary_dir}/libs/gltfio")
         set(_uberarchive_resource_dir "${_uberarchive_bin_dir}/materials")
         file(MAKE_DIRECTORY "${_uberarchive_resource_dir}")
-        set(_uberarchive_prebuilt_dir "${MOCHI_FILAMENT_SOURCE_DIR}/libs/gltfio/src/prebuilt/generated/materials")
+        set(_uberarchive_prebuilt_dir "${MOCHI_FILAMENT_SOURCE_DIR}/libs/gltfio/src/${_mochi_filament_prebuilt}/generated/materials")
         configure_file(
             "${_uberarchive_prebuilt_dir}/uberarchive.h"
             "${_uberarchive_resource_dir}/uberarchive.h"
@@ -1062,8 +1075,25 @@ if (MOCHI_BUILD_RENDERER)
         endforeach ()
     endif ()
 
+    if (EMSCRIPTEN)
+        # The OpenGL driver calls OpenGL ES 3.0 functions, which Emscripten links only for WebGL2.
+        target_link_options(backend INTERFACE "-sMIN_WEBGL_VERSION=2" "-sMAX_WEBGL_VERSION=2")
+
+        # Buck compiles draco with -O3 for the web too, rather than the WebAssembly default -Oz.
+        _mochi_filament_collect_targets("${MOCHI_FILAMENT_SOURCE_DIR}/third_party/draco/tnt" _mochi_draco_targets)
+        foreach (_t IN LISTS _mochi_draco_targets)
+            get_target_property(_type ${_t} TYPE)
+            if (NOT _type STREQUAL "INTERFACE_LIBRARY")
+                target_compile_options(${_t} PRIVATE $<$<CONFIG:Release>:-O3>)
+            endif ()
+        endforeach ()
+        unset(_mochi_draco_targets)
+    endif ()
+
     unset(_all_filament_targets)
     unset(_mochi_filament_targets)
     unset(_mochi_filament_binary_dir)
+    unset(_mochi_filament_prebuilt)
+    unset(WASM)
 
 endif ()

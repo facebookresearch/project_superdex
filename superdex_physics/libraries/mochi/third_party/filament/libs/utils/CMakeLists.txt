@@ -118,7 +118,8 @@ if (APPLE)
     list(APPEND SRCS src/darwin/Tracing.cpp)
 endif()
 if (WASM)
-    list(APPEND SRCS src/web/Path.cpp)
+    # [Mochi] The POSIX implementation rather than src/web/Path.cpp, for Path::listContents.
+    list(APPEND SRCS src/linux/Path.cpp)
 endif()
 
 # ==================================================================================================
