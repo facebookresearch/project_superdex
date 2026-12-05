@@ -6609,8 +6609,9 @@ bool TaskEnv::Build(
   }
   LabConfig const& config = s.config;
   PhysicsProfileSettings const physics = ResolvePhysicsProfile(config);
-  if (config.observation.empty() || config.actions.empty()) {
-    return Refuse(error, "the env needs observation features and action slices");
+  // A camera policy's actor may observe nothing but its cameras' images.
+  if ((config.observation.empty() && config.images.empty()) || config.actions.empty()) {
+    return Refuse(error, "the env needs action slices, and observation features or camera images");
   }
   s.robotics = CreateRoboticsContext();
   for (LabKinds::ControllerRegistrar const registrar : kinds.ControllerRegistrars()) {
