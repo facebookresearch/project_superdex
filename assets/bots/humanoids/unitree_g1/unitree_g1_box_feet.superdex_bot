@@ -950,7 +950,8 @@
         0.0,
         0.007918401676419037
       ],
-      "name": "pelvis"
+      "name": "pelvis",
+      "renderModel": "render/pelvis.glb"
     },
     {
       "centerOfMass": [
@@ -968,7 +969,8 @@
         0.0012812021428274855
       ],
       "name": "left_hip_pitch_link",
-      "parentLink": 0
+      "parentLink": 0,
+      "renderModel": "render/left_hip_pitch_link.glb"
     },
     {
       "centerOfMass": [
@@ -986,7 +988,8 @@
         0.0016595016001494428
       ],
       "name": "left_hip_roll_link",
-      "parentLink": 1
+      "parentLink": 1,
+      "renderModel": "render/left_hip_roll_link.glb"
     },
     {
       "centerOfMass": [
@@ -1004,7 +1007,8 @@
         0.0031490014902769816
       ],
       "name": "left_hip_yaw_link",
-      "parentLink": 2
+      "parentLink": 2,
+      "renderModel": "render/left_hip_yaw_link.glb"
     },
     {
       "centerOfMass": [
@@ -1022,7 +1026,8 @@
         0.0015167952563303485
       ],
       "name": "left_knee_link",
-      "parentLink": 3
+      "parentLink": 3,
+      "renderModel": "render/left_knee_link.glb"
     },
     {
       "centerOfMass": [
@@ -1040,7 +1045,8 @@
         1.2600002849649002e-05
       ],
       "name": "left_ankle_pitch_link",
-      "parentLink": 4
+      "parentLink": 4,
+      "renderModel": "render/left_ankle_pitch_link.glb"
     },
     {
       "centerOfMass": [
@@ -1058,7 +1064,8 @@
         0.001666701222263733
       ],
       "name": "left_ankle_roll_link",
-      "parentLink": 5
+      "parentLink": 5,
+      "renderModel": "render/left_ankle_roll_link.glb"
     },
     {
       "centerOfMass": [
@@ -1076,7 +1083,8 @@
         0.0012812021428274855
       ],
       "name": "right_hip_pitch_link",
-      "parentLink": 0
+      "parentLink": 0,
+      "renderModel": "render/right_hip_pitch_link.glb"
     },
     {
       "centerOfMass": [
@@ -1094,7 +1102,8 @@
         0.0016595016001494428
       ],
       "name": "right_hip_roll_link",
-      "parentLink": 7
+      "parentLink": 7,
+      "renderModel": "render/right_hip_roll_link.glb"
     },
     {
       "centerOfMass": [
@@ -1112,7 +1121,8 @@
         0.0031490014902769816
       ],
       "name": "right_hip_yaw_link",
-      "parentLink": 8
+      "parentLink": 8,
+      "renderModel": "render/right_hip_yaw_link.glb"
     },
     {
       "centerOfMass": [
@@ -1130,7 +1140,8 @@
         0.001516798871242411
       ],
       "name": "right_knee_link",
-      "parentLink": 9
+      "parentLink": 9,
+      "renderModel": "render/right_knee_link.glb"
     },
     {
       "centerOfMass": [
@@ -1148,7 +1159,8 @@
         1.2600002849649002e-05
       ],
       "name": "right_ankle_pitch_link",
-      "parentLink": 10
+      "parentLink": 10,
+      "renderModel": "render/right_ankle_pitch_link.glb"
     },
     {
       "centerOfMass": [
@@ -1166,7 +1178,8 @@
         0.001666701222263733
       ],
       "name": "right_ankle_roll_link",
-      "parentLink": 11
+      "parentLink": 11,
+      "renderModel": "render/right_ankle_roll_link.glb"
     },
     {
       "centerOfMass": [
@@ -1184,7 +1197,8 @@
         0.000162500399434979
       ],
       "name": "waist_yaw_link",
-      "parentLink": 0
+      "parentLink": 0,
+      "renderModel": "render/waist_yaw_link.glb"
     },
     {
       "centerOfMass": [
@@ -1202,7 +1216,8 @@
         8.245e-06
       ],
       "name": "waist_roll_link",
-      "parentLink": 13
+      "parentLink": 13,
+      "renderModel": "render/waist_roll_link.glb"
     },
     {
       "centerOfMass": [
@@ -1220,7 +1235,8 @@
         0.02752197571755568
       ],
       "name": "torso_link",
-      "parentLink": 14
+      "parentLink": 14,
+      "renderModel": "render/torso_link.glb"
     },
     {
       "centerOfMass": [
@@ -1238,7 +1254,8 @@
         0.0004230000586673234
       ],
       "name": "left_shoulder_pitch_link",
-      "parentLink": 15
+      "parentLink": 15,
+      "renderModel": "render/left_shoulder_pitch_link.glb"
     },
     {
       "centerOfMass": [
@@ -1256,7 +1273,8 @@
         0.00038939955270243294
       ],
       "name": "left_shoulder_roll_link",
-      "parentLink": 16
+      "parentLink": 16,
+      "renderModel": "render/left_shoulder_roll_link.glb"
     },
     {
       "centerOfMass": [
@@ -1274,7 +1292,8 @@
         0.0004354004005043336
       ],
       "name": "left_shoulder_yaw_link",
-      "parentLink": 17
+      "parentLink": 17,
+      "renderModel": "render/left_shoulder_yaw_link.glb"
     },
     {
       "centerOfMass": [
@@ -1292,7 +1311,8 @@
         0.0004197004046900353
       ],
       "name": "left_elbow_link",
-      "parentLink": 18
+      "parentLink": 18,
+      "renderModel": "render/left_elbow_link.glb"
     },
     {
       "centerOfMass": [
@@ -1310,7 +1330,8 @@
         5.4821094680281596e-05
       ],
       "name": "left_wrist_roll_link",
-      "parentLink": 19
+      "parentLink": 19,
+      "renderModel": "render/left_wrist_roll_link.glb"
     },
     {
       "centerOfMass": [
@@ -1328,7 +1349,8 @@
         0.0004295369467377675
       ],
       "name": "left_wrist_pitch_link",
-      "parentLink": 20
+      "parentLink": 20,
+      "renderModel": "render/left_wrist_pitch_link.glb"
     },
     {
       "centerOfMass": [
@@ -1346,7 +1368,8 @@
         0.0005601135240097897
       ],
       "name": "left_wrist_yaw_link",
-      "parentLink": 21
+      "parentLink": 21,
+      "renderModel": "render/left_wrist_yaw_link.glb"
     },
     {
       "centerOfMass": [
@@ -1364,7 +1387,8 @@
         0.0004230000586673234
       ],
       "name": "right_shoulder_pitch_link",
-      "parentLink": 15
+      "parentLink": 15,
+      "renderModel": "render/right_shoulder_pitch_link.glb"
     },
     {
       "centerOfMass": [
@@ -1382,7 +1406,8 @@
         0.00038939955270243294
       ],
       "name": "right_shoulder_roll_link",
-      "parentLink": 23
+      "parentLink": 23,
+      "renderModel": "render/right_shoulder_roll_link.glb"
     },
     {
       "centerOfMass": [
@@ -1400,7 +1425,8 @@
         0.0004354004005043336
       ],
       "name": "right_shoulder_yaw_link",
-      "parentLink": 24
+      "parentLink": 24,
+      "renderModel": "render/right_shoulder_yaw_link.glb"
     },
     {
       "centerOfMass": [
@@ -1418,7 +1444,8 @@
         0.0004197004046900351
       ],
       "name": "right_elbow_link",
-      "parentLink": 25
+      "parentLink": 25,
+      "renderModel": "render/right_elbow_link.glb"
     },
     {
       "centerOfMass": [
@@ -1436,7 +1463,8 @@
         5.4821094680281596e-05
       ],
       "name": "right_wrist_roll_link",
-      "parentLink": 26
+      "parentLink": 26,
+      "renderModel": "render/right_wrist_roll_link.glb"
     },
     {
       "centerOfMass": [
@@ -1454,7 +1482,8 @@
         0.0004295369467377675
       ],
       "name": "right_wrist_pitch_link",
-      "parentLink": 27
+      "parentLink": 27,
+      "renderModel": "render/right_wrist_pitch_link.glb"
     },
     {
       "centerOfMass": [
@@ -1472,7 +1501,8 @@
         0.0005601135240097897
       ],
       "name": "right_wrist_yaw_link",
-      "parentLink": 28
+      "parentLink": 28,
+      "renderModel": "render/right_wrist_yaw_link.glb"
     },
     {
       "centerOfMass": [

@@ -18,7 +18,8 @@ Source: unitree_rl_mjlab @1425b15 (Apache-2.0), ``src/assets/robots/unitree_g1/x
 ``g1_constants.py``; tarball sha256 186d70765121c2aa356798cc9c51c0e29d0027891b72fce62856b3111c79ad4d.
 Run from this directory: ``python3 generate.py --xml <path to g1.xml>``. It reads the MJCF as XML
 text (nothing of the upstream repo runs) and rewrites ``unitree_g1.superdex_bot``,
-``unitree_g1_box_feet.superdex_bot`` and ``shapes/``, and the LAB_JOINT_ACTUATORS init args of
+``unitree_g1_box_feet.superdex_bot``, ``shapes/`` and ``render/`` (the render models, from g1.xml's ``visual``
+geom STLs), and the LAB_JOINT_ACTUATORS init args of
 ``tasks/g1_velocity_flat/g1_velocity.superdex_scene``. It also writes the full-collision variant
 (g1_constants.py's FULL_COLLISION, opted into by a lab that names its scene):
 ``unitree_g1_full_collision.superdex_bot`` (body colliders, frictionless body spheres, and
@@ -40,6 +41,7 @@ import argparse
 import json
 import math
 import re
+import struct
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -488,6 +490,233 @@ def box_mesh(half: tuple[float, float, float], cells: tuple[int, int, int]) -> d
     return _tet_mesh(points, tets)
 
 
+_RENDER_DIR = "render"
+_WELD = 1e-6
+"""m: render vertices closer than this are one vertex."""
+_CREASE_COS = math.cos(math.radians(30.0))
+"""A vertex normal averages the faces at the vertex within 30 degrees of the corner's face."""
+_GLB_MAGIC, _GLB_JSON, _GLB_BIN = 0x46546C67, 0x4E4F534A, 0x004E4942
+
+
+def _stl_triangles(path: Path) -> list[tuple[float, ...]]:
+    """A binary STL's triangles, 9 floats each."""
+    data = path.read_bytes()
+    count = struct.unpack_from("<I", data, 80)[0]
+    return [struct.unpack_from("<9f", data, 84 + 50 * i + 12) for i in range(count)]
+
+
+def _welded(
+    triangles: list[tuple[float, ...]], rotation: list[list[float]], offset: list[float]
+) -> tuple[list[list[float]], list[tuple[int, int, int]]]:
+    """The triangles moved into the body frame, with shared vertices merged and degenerate ones dropped."""
+    index: dict[tuple[int, ...], int] = {}
+    points: list[list[float]] = []
+    faces: list[tuple[int, int, int]] = []
+    for tri in triangles:
+        corner = []
+        for k in range(3):
+            p = tri[3 * k : 3 * k + 3]
+            q = [
+                sum(rotation[i][j] * p[j] for j in range(3)) + offset[i]
+                for i in range(3)
+            ]
+            key = tuple(round(c / _WELD) for c in q)
+            if key not in index:
+                index[key] = len(points)
+                points.append(q)
+            corner.append(index[key])
+        if len(set(corner)) == 3:
+            faces.append((corner[0], corner[1], corner[2]))
+    return points, faces
+
+
+def _face_normals(
+    points: list[list[float]], faces: list[tuple[int, int, int]]
+) -> list[list[float]]:
+    """Area-weighted face normals."""
+    normals = []
+    for a, b, c in faces:
+        u = [points[b][i] - points[a][i] for i in range(3)]
+        v = [points[c][i] - points[a][i] for i in range(3)]
+        normals.append(
+            [
+                u[1] * v[2] - u[2] * v[1],
+                u[2] * v[0] - u[0] * v[2],
+                u[0] * v[1] - u[1] * v[0],
+            ]
+        )
+    return normals
+
+
+def _unit(v: list[float]) -> list[float]:
+    n = math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) or 1.0
+    return [c / n for c in v]
+
+
+def _shaded(
+    points: list[list[float]], faces: list[tuple[int, int, int]]
+) -> tuple[list[list[float]], list[list[float]], list[tuple[int, ...]]]:
+    """Vertices, normals and faces with crease-angle normals: a vertex splits where its faces' normals
+    differ by more than the crease angle."""
+    area = _face_normals(points, faces)
+    unit = [_unit(n) for n in area]
+    around: list[list[int]] = [[] for _ in points]
+    for f, face in enumerate(faces):
+        for v in face:
+            around[v].append(f)
+    index: dict[tuple[int, ...], int] = {}
+    out_points, out_normals, out_faces = [], [], []
+    for f, face in enumerate(faces):
+        corner = []
+        for v in face:
+            near = [
+                g
+                for g in around[v]
+                if sum(a * b for a, b in zip(unit[f], unit[g])) >= _CREASE_COS
+            ]
+            normal = _unit([sum(area[g][i] for g in near) for i in range(3)])
+            key = (v, *(round(c * 1e4) for c in normal))
+            if key not in index:
+                index[key] = len(out_points)
+                out_points.append(points[v])
+                out_normals.append(normal)
+            corner.append(index[key])
+        out_faces.append(tuple(corner))
+    return out_points, out_normals, out_faces
+
+
+def _glb_primitive(
+    points: list[list[float]],
+    normals: list[list[float]],
+    faces: list[tuple[int, ...]],
+    binary: bytearray,
+    gltf: dict,
+) -> dict:
+    """Appends one primitive's buffers to `binary` and `gltf`; glTF is Y-up, so Z-up (x, y, z) is
+    written as (x, z, -y)."""
+    y_up = [[p[0], p[2], -p[1]] for p in points]
+    wide = len(points) > 0xFFFF
+    blobs = [
+        (b"".join(struct.pack("<3f", *p) for p in y_up), 5126, "VEC3", len(points)),
+        (
+            b"".join(struct.pack("<3f", n[0], n[2], -n[1]) for n in normals),
+            5126,
+            "VEC3",
+            len(points),
+        ),
+        (
+            struct.pack(
+                f"<{3 * len(faces)}{'I' if wide else 'H'}",
+                *(i for f in faces for i in f),
+            ),
+            5125 if wide else 5123,
+            "SCALAR",
+            3 * len(faces),
+        ),
+    ]
+    first = len(gltf["accessors"])
+    for data, component, kind, count in blobs:
+        binary.extend(b"\0" * (-len(binary) % 4))
+        gltf["bufferViews"].append(
+            {"buffer": 0, "byteOffset": len(binary), "byteLength": len(data)}
+        )
+        binary.extend(data)
+        accessor = {
+            "bufferView": len(gltf["bufferViews"]) - 1,
+            "componentType": component,
+            "count": count,
+            "type": kind,
+        }
+        gltf["accessors"].append(accessor)
+    gltf["accessors"][first]["min"] = [min(p[i] for p in y_up) for i in range(3)]
+    gltf["accessors"][first]["max"] = [max(p[i] for p in y_up) for i in range(3)]
+    return {
+        "attributes": {"POSITION": first, "NORMAL": first + 1},
+        "indices": first + 2,
+    }
+
+
+def _write_glb(
+    path: Path,
+    parts: list[
+        tuple[list[tuple[float, ...]], list[list[float]], list[float], list[float]]
+    ],
+) -> None:
+    """One mesh of one primitive per part: (STL triangles, geom rotation, geom position, rgba)."""
+    binary = bytearray()
+    gltf: dict = {
+        "asset": {"version": "2.0", "generator": "unitree_g1/generate.py"},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0}],
+        "meshes": [{"primitives": []}],
+        "materials": [],
+        "accessors": [],
+        "bufferViews": [],
+    }
+    for triangles, rotation, offset, rgba in parts:
+        primitive = _glb_primitive(
+            *_shaded(*_welded(triangles, rotation, offset)), binary, gltf
+        )
+        primitive["material"] = len(gltf["materials"])
+        gltf["materials"].append(
+            {
+                "pbrMetallicRoughness": {
+                    "baseColorFactor": rgba,
+                    "metallicFactor": 0.0,
+                    "roughnessFactor": 0.5,
+                }
+            }
+        )
+        gltf["meshes"][0]["primitives"].append(primitive)
+    binary.extend(b"\0" * (-len(binary) % 4))
+    gltf["buffers"] = [{"byteLength": len(binary)}]
+    text = json.dumps(gltf, separators=(",", ":"), sort_keys=True).encode()
+    text += b" " * (-len(text) % 4)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(
+        struct.pack("<3I", _GLB_MAGIC, 2, 28 + len(text) + len(binary))
+        + struct.pack("<2I", len(text), _GLB_JSON)
+        + text
+        + struct.pack("<2I", len(binary), _GLB_BIN)
+        + bytes(binary)
+    )
+
+
+def write_render_models(xml: Path, out: Path) -> dict[str, str]:
+    """One GLB per g1.xml body from its `visual` geoms (the upstream STLs at their geom poses, one
+    material each); returns each body's renderModel path relative to the bot file."""
+    root = ET.parse(xml).getroot()
+    compiler = root.find("compiler")
+    meshdir = xml.parent / (
+        compiler.get("meshdir", ".") if compiler is not None else "."
+    )
+    meshes = {m.get("name"): meshdir / m.get("file") for m in root.iter("mesh")}
+    colors = {m.get("name"): _floats(m.get("rgba"), []) for m in root.iter("material")}
+    models: dict[str, str] = {}
+    for body in root.iter("body"):
+        parts = [
+            (
+                _stl_triangles(meshes[geom.get("mesh")]),
+                _rotation_matrix(_floats(geom.get("quat"), [1, 0, 0, 0])),
+                _floats(geom.get("pos"), [0, 0, 0]),
+                colors[geom.get("material", "silver")],
+            )
+            for geom in body.findall("geom")
+            if geom.get("class") == "visual"
+        ]
+        if parts:
+            models[body.get("name")] = f"{_RENDER_DIR}/{body.get('name')}.glb"
+            _write_glb(out / models[body.get("name")], parts)
+    return models
+
+
+def _add_render_models(bot: dict, models: dict[str, str]) -> None:
+    for link in bot["links"]:
+        if link["name"] in models:
+            link["renderModel"] = models[link["name"]]
+
+
 def actuators(actuated: list[str]) -> dict:
     """LAB_JOINT_ACTUATORS init args: g1_constants.py's 6 BuiltinPositionActuatorCfg as mjlab-style
     `position` actuators (implicit damping), each over its joint patterns with one value for all."""
@@ -607,9 +836,11 @@ def main() -> None:
         "--body-colliders", action="store_true", help="also the 19 body capsules"
     )
     args = parser.parse_args()
+    models = write_render_models(args.xml, args.out)
     radii: set[float] = set()
     for feet, name in (("spheres", "unitree_g1"), ("box", "unitree_g1_box_feet")):
         bot, actuated, used = build_bot(args.xml, feet, args.body_colliders)
+        _add_render_models(bot, models)
         radii |= used
         _write(args.out / f"{name}.superdex_bot", bot)
     for radius in sorted(radii):
@@ -622,6 +853,7 @@ def main() -> None:
     _write_scene_actuators(actuators(actuated))
     full, _, used = build_bot(args.xml, "spheres", True, frictionless_body=True)
     full["name"] += "_full_collision"
+    _add_render_models(full, models)
     excludes = [
         (e.get("body1"), e.get("body2"))
         for e in ET.parse(args.xml).getroot().iter("exclude")
