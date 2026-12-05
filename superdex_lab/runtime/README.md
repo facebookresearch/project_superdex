@@ -307,6 +307,9 @@ Each tool does one job, and any policy file drives any of them.
 policy's JSON file (the reach family's `reachDls`, say).
 `superdex_lab_cli` also takes `random` and `zero`.
 
+Every lab C++ app links `superdex_lab_allocator`: mimalloc's operator new and delete (malloc stays
+the C library's). The trainer, a Python binary, uses jemalloc.
+
 ## Batched policies: parked envs
 
 A `BatchedPolicy` (`batched_policy.h`, no CUDA) acts on batches of envs from its own threads, as a
