@@ -1,0 +1,28 @@
+/*
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#pragma once
+
+#include <string_view>
+
+namespace superdex::lab::lift {
+
+// The position_command's outputs, which the lift terms read: "<command>.<output>".
+inline constexpr std::string_view kTargetOutput = "target";
+inline constexpr std::string_view kErrorOutput = "error";
+inline constexpr std::string_view kSuccessOutput = "success";
+
+} // namespace superdex::lab::lift

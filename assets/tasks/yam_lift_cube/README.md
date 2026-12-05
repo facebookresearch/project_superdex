@@ -9,7 +9,7 @@ constant below against mjlab's config, and every term against mjlab's function.
 
 | File | What |
 |---|---|
-| `yam_lift_cube.superdex_lab` | The lab: rates, the action, observations, the lift command, the termination, rewards, metrics and the curriculum (mjlab's term names; kinds are mjlab's functions, `superdex_lab/internal/tasks/lift/src/lift_terms.h`), the cube's pose class, DR, the eval and play variants |
+| `yam_lift_cube.superdex_lab` | The lab: rates, the action, observations, the lift command, the termination, rewards, metrics and the curriculum (mjlab's term names; kinds are mjlab's functions, `superdex_lab/tasks/lift/src/lift_terms.h`), the cube's pose class, DR, the eval and play variants |
 | `yam_lift_cube_mjlab_friction.superdex_lab` | The lab with mjlab's fingertip friction: each finger link's friction drawn as U(0.3, 1.5)² / 2, so that its contact with the cube (2.0) has friction U(0.3, 1.5), as mjlab's priority fingertips give (see Not matched) |
 | `yam_lift_cube.ppo.superdex_learn` | mjlab's YAM PPO settings (RSL-RL's runner config, `rl_cfg.py`) |
 | `yam_lift_cube.superdex_scene` | Bot `yam` at z = 0.01 in its home pose; controllers `arm` and `right_finger`; spawnable `cube` |
