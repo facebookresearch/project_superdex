@@ -70,7 +70,9 @@ rows of `reorient_command/goal_reach_count`. The bar: at least 29.1 goals per ep
 ## Provenance and license
 
 The task, its terms and its constants follow wuji-mjlab's `WujiHand2_Reorient` and
-`WujiHand2_Reorient_PalmDown`. The parity lab's hand bot is a modification of
+`WujiHand2_Reorient_PalmDown`, at [wuji-mjlab](https://github.com/wuji-technology/wuji-mjlab)'s
+[v2026.9.27](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.9.27) release
+(Wuji Technology, Apache-2.0). The parity lab's hand bot is a modification of
 `@bots/hands/wuji_hand2_beta1` (Wuji Technology's Wuji Hand 2 description; see that package's
 README and MIT [LICENSE](../../bots/hands/wuji_hand2_beta1/LICENSE)). The cube mesh is the original
 work of Meta Platforms, Inc. and affiliates, distributed under the Creative Commons Attribution 4.0
