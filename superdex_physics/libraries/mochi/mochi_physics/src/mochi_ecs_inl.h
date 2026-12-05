@@ -177,8 +177,8 @@ template <typename T, typename RegistryT>
 using ComponentAccessT = std::conditional_t<std::is_const_v<RegistryT>, T const, T>;
 
 // Like entt::registry::all_of, get and try_get for a single component, but faster, since they find
-// the pool with FindPool. Mochi code uses them instead of the registry's members. Empty components
-// (tags) have no value to get: use Has.
+// the pool with FindPool. Prefer them over the registry's members. Empty components (tags) have no
+// value to get: use Has.
 template <typename T, typename RegistryT>
 [[nodiscard]] MOCHI_FORCE_INLINE bool Has(RegistryT& reg, entt::entity e) {
   MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity.");
