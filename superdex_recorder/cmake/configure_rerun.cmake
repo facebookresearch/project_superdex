@@ -30,10 +30,27 @@ function(_superdex_add_arrow_patches)
     if(NOT TARGET arrow_cpp)
         return()
     endif()
-    _superdex_add_arrow_patch(superdex_mimalloc_policy_patch patch_arrow_mimalloc_policy.cmake)
+    _superdex_add_arrow_patch(superdex_no_mimalloc_patch patch_arrow_no_mimalloc.cmake)
     _superdex_add_arrow_patch(superdex_warning_level_patch patch_arrow_warning_level.cmake)
-    if(WIN32)
-        _superdex_add_arrow_patch(superdex_clang_cl_bundle_patch patch_arrow_bundling.cmake)
+    # Without mimalloc, Arrow bundles no static library: there is no bundled-dependencies archive.
+    # Nothing links one. Rerun's install rules still copy it, so an empty file stands in, and the
+    # installed package config links nothing in its place.
+    if(TARGET arrow_targetBundledDeps)
+        set_property(TARGET rerun_arrow_target PROPERTY INTERFACE_LINK_LIBRARIES "")
+        get_target_property(bundled arrow_targetBundledDeps IMPORTED_LOCATION)
+        ExternalProject_Add_Step(arrow_cpp superdex_no_bundled_dependencies
+            COMMAND "${CMAKE_COMMAND}" -E touch "${bundled}"
+            DEPENDEES install
+        )
+        set(config "${CMAKE_CURRENT_BINARY_DIR}/rerun_sdkConfig.cmake")
+        set(link "target_link_libraries(rerun_arrow_target INTERFACE arrow_targetBundledDeps)")
+        file(READ "${config}" text)
+        string(FIND "${text}" "${link}" at)
+        if(at EQUAL -1)
+            message(FATAL_ERROR "Rerun's package config has changed; update the bundled-dependencies patch.")
+        endif()
+        string(REPLACE "${link}" "" text "${text}")
+        file(WRITE "${config}" "${text}")
     endif()
 endfunction()
 

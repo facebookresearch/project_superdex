@@ -104,11 +104,6 @@ if (SUPERDEX_BUILD_ROBOTICS)
 endif ()
 
 if (SUPERDEX_BUILD_RECORDER)
-    if (APPLE)
-        set(_superdex_rerun_project_include "${CMAKE_PROJECT_rerun_sdk_INCLUDE}")
-        set(CMAKE_PROJECT_rerun_sdk_INCLUDE
-            "${CMAKE_CURRENT_SOURCE_DIR}/cmake/rerun_apple_libtool_compat.cmake")
-    endif ()
     add_subdirectory(superdex_recorder)
 endif ()
 

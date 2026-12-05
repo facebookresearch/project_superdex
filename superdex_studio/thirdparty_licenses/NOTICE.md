@@ -31,7 +31,6 @@ crates are provided in the adjacent directories.
 | Marl | Apache-2.0 | https://github.com/google/marl |
 | meshoptimizer | MIT | https://github.com/zeux/meshoptimizer |
 | MikkTSpace | zlib | https://github.com/mmikk/MikkTSpace |
-| mimalloc | MIT | https://github.com/microsoft/mimalloc |
 | miniz | MIT | https://github.com/richgel999/miniz |
 | OSQP | Apache-2.0 | https://github.com/osqp/osqp |
 | picojson derivative (Steven Lovegrove modifications) | BSD-2-Clause | https://github.com/kazuho/picojson |
@@ -58,6 +57,6 @@ crates are provided in the adjacent directories.
 | xxHash | BSD-2-Clause | https://github.com/Cyan4973/xxHash |
 | zlib | zlib | https://github.com/madler/zlib |
 
-The Apache Arrow build bundles mimalloc and xsimd. The vendored picojson header identifies
+The Apache Arrow build bundles xsimd. The vendored picojson header identifies
 Kazuho Oku's repository as its original upstream and retains a 2014 modification notice for
 Steven Lovegrove.

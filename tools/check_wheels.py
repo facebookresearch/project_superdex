@@ -256,13 +256,12 @@ _ROBOTICS_THIRD_PARTY_LICENSE_FILES = (
     )
     + _CONTROL_LICENSE_FILES
 )
-# What the recorder adds: the Rerun C++ SDK, the Arrow it builds with bundled mimalloc and xsimd,
-# and LZ4. The Rust crates in Rerun's C library are attributed in NOTICE.md.
+# What the recorder adds: the Rerun C++ SDK, the Arrow it builds with bundled xsimd, and LZ4. The
+# Rust crates in Rerun's C library are attributed in NOTICE.md.
 _RECORDER_LICENSE_FILES = (
     "arrow/LICENSE.txt",
     "arrow/NOTICE.txt",
     "lz4/LICENSE",
-    "mimalloc/LICENSE",
     "rerun/LICENSE-APACHE",
     "rerun/LICENSE-MIT",
     "xsimd/LICENSE",

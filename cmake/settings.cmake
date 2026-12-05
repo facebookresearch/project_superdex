@@ -24,7 +24,7 @@ option(SUPERDEX_BUILD_ROBOTICS "Build the superdex_robotics subproject" ON)
 option(SUPERDEX_BUILD_CONTROL "Build superdex_control, the robot control core of superdex_robotics" ON)
 option(SUPERDEX_BUILD_ASSET_TUNER "Build the superdex_asset_tuner library and command line tool" OFF)
 # The recorder downloads the Rerun C++ SDK and LZ4 at configure time, and the SDK's Arrow build
-# downloads Arrow, mimalloc and xsimd. Turn it off for builds that cannot reach GitHub.
+# downloads Arrow and xsimd. Turn it off for builds that cannot reach GitHub.
 option(SUPERDEX_BUILD_RECORDER "Build the SuperDex episode recorder (also lets superdex_asset_tuner write sim.rrd and Studio play back IK recordings)" ON)
 option(SUPERDEX_BUILD_STUDIO "Build the superdex_studio application" OFF)
 

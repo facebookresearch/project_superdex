@@ -113,7 +113,7 @@ MESH_CLI_DISTRIBUTIONS = ("superdex_mesh_cli", "superdex_studio")
 RENDERER_DISTRIBUTIONS = ("superdex_physics_debugger", "superdex_studio")
 
 # The recorder's distributions. CMake downloads the Rerun C++ SDK and LZ4 at configure time, and
-# the SDK's Arrow build downloads Arrow, mimalloc and xsimd, so these need a route out. The studio
+# the SDK's Arrow build downloads Arrow and xsimd, so these need a route out. The studio
 # links the recorder too, and is already a renderer.
 RECORDER_DISTRIBUTIONS = ("superdex_recorder", "superdex_recorder_fp64")
 

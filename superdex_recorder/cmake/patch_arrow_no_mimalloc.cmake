@@ -12,16 +12,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Passes CMAKE_POLICY_VERSION_MINIMUM on to Arrow's mimalloc build, which CMake 4 otherwise
-# rejects. The Rerun SDK 0.33 does the same with `git apply`, which silently does nothing when the
-# build directory is inside a git checkout. Later Rerun SDKs fix that; delete this with the upgrade.
-set(toolchain "${ARROW_SOURCE_DIR}/cpp/cmake_modules/ThirdpartyToolchain.cmake")
-file(READ "${toolchain}" contents)
-set(anchor [=[
-      -DMI_BUILD_TESTS=OFF]=])
-set(patched [=[
-      -DMI_BUILD_TESTS=OFF
-      "-DCMAKE_POLICY_VERSION_MINIMUM=${CMAKE_POLICY_VERSION_MINIMUM}"]=])
+# Builds Arrow without its mimalloc allocator, which the Rerun SDK turns on. Arrow would otherwise
+# bundle a static mimalloc into everything that links the recorder, and a binary that links its
+# own mimalloc (SuperDex Lab's apps) would carry two with the same symbols. Arrow then allocates
+# with the system allocator.
+set(options "${ARROW_SOURCE_DIR}/cpp/cmake_modules/DefineOptions.cmake")
+file(READ "${options}" contents)
+set(anchor [=[define_option(ARROW_MIMALLOC "Build the Arrow mimalloc-based allocator" OFF)]=])
+set(patched "${anchor}\n  set(ARROW_MIMALLOC OFF CACHE BOOL \"\" FORCE)")
 
 string(FIND "${contents}" "${patched}" patched_position)
 if(NOT patched_position EQUAL -1)
@@ -30,8 +28,8 @@ endif()
 
 string(FIND "${contents}" "${anchor}" anchor_position)
 if(anchor_position EQUAL -1)
-    message(FATAL_ERROR "Arrow's mimalloc arguments have changed; update the mimalloc policy patch.")
+    message(FATAL_ERROR "Arrow's mimalloc option has changed; update the mimalloc patch.")
 endif()
 
 string(REPLACE "${anchor}" "${patched}" contents "${contents}")
-file(WRITE "${toolchain}" "${contents}")
+file(WRITE "${options}" "${contents}")
