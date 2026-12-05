@@ -1810,6 +1810,70 @@ struct RobotUnit {
     return bones;
   }
 
+  /* With skinContactBones: the bones the skin's points go to (FingerBones, else every link to each
+     child, then a bone beyond each link with no child that isn't welded to its parent, counted in
+     `leaves`; see FeatureScene::skinBones) in `bones`, and per bone the links its points count
+     for: the bone's link (a bone beyond a leaf: the leaf) and every link welded to it (Hard joints,
+     either way). */
+  std::vector<std::vector<Actor const*>> SkinBoneLinks(
+      ArticulatedShapeInfo const& shape,
+      Span<ActorHandle const> links,
+      std::vector<std::pair<Actor const*, Actor const*>>& bones,
+      std::size_t& leaves) const {
+    bool const everyLink = bones.empty();
+    std::size_t const count = std::min(links.size(), shape.parents.size());
+    if (bones.empty()) {
+      for (std::size_t l = 0; l < count; ++l) {
+        int const parent = shape.parents[l];
+        if (parent >= 0) {
+          bones.emplace_back(scene->GetActor(links[parent]), scene->GetActor(links[l]));
+        }
+      }
+    }
+    // Each link's weld group by its topmost link reached through Hard joints (parents come first).
+    std::vector<std::size_t> group(count);
+    for (std::size_t l = 0; l < count; ++l) {
+      int const parent = shape.parents[l];
+      bool const welded = parent >= 0 && l < shape.jointTypes.size() &&
+          shape.jointTypes[l] == ArticulatedJointType::Hard;
+      group[l] = welded ? group[parent] : l;
+    }
+    std::vector<std::vector<Actor const*>> boneLinks;
+    for (auto const& bone : bones) {
+      std::vector<Actor const*>& counted = boneLinks.emplace_back();
+      for (std::size_t l = 0; l < count; ++l) {
+        if (scene->GetActor(links[l]) != bone.first) {
+          continue;
+        }
+        for (std::size_t m = 0; m < count; ++m) {
+          if (group[m] == group[l]) {
+            counted.push_back(scene->GetActor(links[m]));
+          }
+        }
+      }
+    }
+    leaves = 0;
+    if (everyLink) {
+      std::vector<bool> hasChild(count);
+      for (std::size_t l = 0; l < count; ++l) {
+        int const parent = shape.parents[l];
+        if (parent >= 0 && static_cast<std::size_t>(parent) < l) {
+          hasChild[parent] = true;
+        }
+      }
+      // A leaf not welded to its parent is a weld group of its own, credited by its own bone.
+      for (std::size_t l = 0; l < count; ++l) {
+        int const parent = shape.parents[l];
+        if (!hasChild[l] && parent >= 0 && static_cast<std::size_t>(parent) < l && group[l] == l) {
+          bones.emplace_back(scene->GetActor(links[parent]), scene->GetActor(links[l]));
+          boneLinks.push_back({scene->GetActor(links[l])});
+          ++leaves;
+        }
+      }
+    }
+    return boneLinks;
+  }
+
   /* Steps the robot's controllers toward their inputs and applies their efforts for the next
      physics step, `physicsDt` long. */
   void StepControl(double physicsDt, Error& error) {
@@ -2890,6 +2954,10 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
         u == static_cast<RobotUnit const*>(this) && bot != nullptr && bot->GetBotPrefab().skin) {
       featureScene.skin = u->robot;
       featureScene.skinBones = u->FingerBones(shape, links);
+      if (u->robotChoice.skinContactBones) {
+        featureScene.skinBoneLinks =
+            u->SkinBoneLinks(shape, links, featureScene.skinBones, featureScene.skinBoneLeaves);
+      }
     }
   }
 

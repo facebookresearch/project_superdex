@@ -258,6 +258,16 @@ struct FeatureScene {
   /// contacts.
   mochi::Actor* skin = nullptr;
   std::vector<std::pair<mochi::Actor const*, mochi::Actor const*>> skinBones;
+  /// With skinContactBones on a robot without fingers' tip links, the bones run along every link
+  /// to each child, and the last skinBoneLeaves of them, each a (parent, leaf) pair, stand for the
+  /// bones beyond the links with no child that aren't welded to their parent: from the leaf's
+  /// origin on, along and as long as its parent's bone (a heuristic; the leaf's geometry isn't
+  /// read). 0 otherwise.
+  std::size_t skinBoneLeaves = 0;
+  /// With the slot's skinContactBones (see SlotBot): per bone, the links the skin's points at it
+  /// count for, the bone's link and those welded to it; and every link contact feature reads them.
+  /// Empty without the key.
+  std::vector<std::vector<mochi::Actor const*>> skinBoneLinks;
   /// The last decision's action, for `action`, and the one before it, for `action.previous`; null
   /// when the env offers none.
   std::vector<float> const* action = nullptr;

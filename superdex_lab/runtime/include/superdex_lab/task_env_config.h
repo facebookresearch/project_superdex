@@ -121,6 +121,13 @@ struct SlotBot {
   /// root such as a registry hand standing alone on its mount (Python pins it with boundary
   /// conditions).
   bool pinnedRoot = false;
+  /// For a skinned robot, whether the skin's contact points count for the links under it in every
+  /// link contact feature: each point goes to the nearest bone (along the fingers when the robot
+  /// names its fingers' tip links, else along every link to each child and beyond each link with no
+  /// child that isn't welded to its parent) and counts for the bone's link (beyond a leaf: the
+  /// leaf) and the links welded to it; `contact_force_sum` sums the skin's force per weld group.
+  /// Off: as before, only `contact.any.<task object>` reads the skin, along the fingers.
+  bool skinContactBones = false;
   /// The bot link whose frame poses are given in ("base"); empty for the default: its root link,
   /// the frame of its controllers' pose inputs.
   std::string baseLink{};
@@ -256,6 +263,7 @@ struct SlotBot {
   MOCHI_FIELD(gravityCompensated)
   MOCHI_FIELD(endEffectorGravity);
   MOCHI_FIELD(pinnedRoot);
+  MOCHI_FIELD(skinContactBones) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(baseLink);
   MOCHI_FIELD(taskFrame);
   MOCHI_FIELD(taskFrameRotation);

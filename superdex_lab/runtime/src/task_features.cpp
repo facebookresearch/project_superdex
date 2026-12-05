@@ -650,6 +650,17 @@ std::vector<mochi::Actor const*> ContactSources(
   return {links->second.begin(), links->second.end()};
 }
 
+/* The actor handles whose contacts count as `actor`'s (see ContactSources). */
+std::vector<mochi::ActorHandle> SourceHandles(
+    mochi::Actor const* actor,
+    FeatureScene const& scene) {
+  std::vector<mochi::ActorHandle> handles;
+  for (mochi::Actor const* const source : ContactSources(actor, scene)) {
+    handles.push_back(source->GetHandle());
+  }
+  return handles;
+}
+
 /* The contact force [N, world axes] on `link` from any of `sources`. */
 mochi::Real3 ContactForceFrom(
     mochi::Actor const* link,
@@ -662,9 +673,62 @@ mochi::Real3 ContactForceFrom(
   return force;
 }
 
-/* A task object's contact points with a robot's skin, read for some of the robot's links: whether
+/* The skin bones' segments: from each bone's link origin to its child's, and for the last `leaves`
+   bones, from the child's origin on as far again (see FeatureScene::skinBoneLeaves). */
+std::vector<std::pair<mochi::Real3, mochi::Real3>> BoneSegments(
+    std::vector<std::pair<mochi::Actor const*, mochi::Actor const*>> const& bones,
+    std::size_t leaves) {
+  std::vector<std::pair<mochi::Real3, mochi::Real3>> segments;
+  segments.reserve(bones.size());
+  for (std::size_t b = 0; b < bones.size(); ++b) {
+    mochi::Real3 const start = bones[b].first->GetRootTransform().GetTranslation();
+    mochi::Real3 const end = bones[b].second->GetRootTransform().GetTranslation();
+    segments.emplace_back(b + leaves < bones.size() ? start : end, end - start);
+  }
+  return segments;
+}
+
+/* The index of the segment nearest `p`. */
+std::size_t NearestBone(
+    mochi::Real3 const& p,
+    std::vector<std::pair<mochi::Real3, mochi::Real3>> const& segments) {
+  std::size_t nearest = 0;
+  mochi::real best = std::numeric_limits<mochi::real>::infinity();
+  for (std::size_t b = 0; b < segments.size(); ++b) {
+    auto const& [start, along] = segments[b];
+    mochi::real const t = std::clamp(
+        mochi::Dot(p - start, along) / std::max(mochi::NormSqr(along), mochi::real{1e-12}),
+        mochi::real{0},
+        mochi::real{1});
+    mochi::real const d = mochi::NormSqr(p - start - t * along);
+    if (d < best) {
+      best = d;
+      nearest = b;
+    }
+  }
+  return nearest;
+}
+
+/* Per skin bone, whether its points count for one of `links`: the bone's link is one, or with
+   skinContactBones a link welded to it is (see FeatureScene::skinBoneLinks). */
+std::vector<bool> OwnedBones(std::vector<mochi::Actor*> const& links, FeatureScene const& scene) {
+  std::vector<bool> owned;
+  for (std::size_t b = 0; b < scene.skinBones.size(); ++b) {
+    auto const isRead = [&links](mochi::Actor const* link) {
+      return std::find(links.begin(), links.end(), link) != links.end();
+    };
+    owned.push_back(
+        scene.skinBoneLinks.empty()
+            ? isRead(scene.skinBones[b].first)
+            : std::any_of(scene.skinBoneLinks[b].begin(), scene.skinBoneLinks[b].end(), isRead));
+  }
+  return owned;
+}
+
+/* A scene actor's contact points with a robot's skin, read for some of the robot's links: whether
    one lies nearest a bone of those links (see FeatureScene::skinBones). The points are the
-   object's, or the skin's own when the object has no contact sample points (an Sdf collider). */
+   object's, or the skin's own when the object has no contact sample points (an Sdf collider) or is
+   no task object (with skinContactBones). */
 struct SkinContacts {
   /// The actor whose contact points are read: the object, else the skin.
   mochi::Actor const* pointsOf = nullptr;
@@ -673,7 +737,8 @@ struct SkinContacts {
   /// else the object itself) the points must touch; empty when the object's own are read.
   std::vector<mochi::ActorHandle> sources;
   std::vector<std::pair<mochi::Actor const*, mochi::Actor const*>> bones;
-  /// Per bone, whether its link is one of those read.
+  std::size_t leaves = 0;
+  /// Per bone, whether its points count for the links read.
   std::vector<bool> owned;
 
   [[nodiscard]] bool Touches() const {
@@ -685,12 +750,7 @@ struct SkinContacts {
     if (!unsolved.IsOK() || points.empty()) {
       return false;
     }
-    std::vector<std::pair<mochi::Real3, mochi::Real3>> segments;
-    segments.reserve(bones.size());
-    for (auto const& [link, child] : bones) {
-      mochi::Real3 const start = link->GetRootTransform().GetTranslation();
-      segments.emplace_back(start, child->GetRootTransform().GetTranslation() - start);
-    }
+    std::vector<std::pair<mochi::Real3, mochi::Real3>> const segments = BoneSegments(bones, leaves);
     for (mochi::ContactPoint const& point : points) {
       if (point.actorA != skin && point.actorB != skin) {
         continue;
@@ -699,22 +759,7 @@ struct SkinContacts {
       if (!sources.empty() && std::find(sources.begin(), sources.end(), other) == sources.end()) {
         continue;
       }
-      mochi::Real3 const p = point.actorA == skin ? point.posA : point.posB;
-      std::size_t nearest = 0;
-      mochi::real best = std::numeric_limits<mochi::real>::infinity();
-      for (std::size_t b = 0; b < segments.size(); ++b) {
-        auto const& [start, along] = segments[b];
-        mochi::real const t = std::clamp(
-            mochi::Dot(p - start, along) / std::max(mochi::NormSqr(along), mochi::real{1e-12}),
-            mochi::real{0},
-            mochi::real{1});
-        mochi::real const d = mochi::NormSqr(p - start - t * along);
-        if (d < best) {
-          best = d;
-          nearest = b;
-        }
-      }
-      if (owned[nearest]) {
+      if (owned[NearestBone(point.actorA == skin ? point.posA : point.posB, segments)]) {
         return true;
       }
     }
@@ -722,8 +767,8 @@ struct SkinContacts {
   }
 };
 
-/* The skin contacts feature `name` of `links` reads with `actor`: none when no bone is one of the
-   links' or `actor` is no task object. */
+/* The skin contacts feature `name` of `links` reads with `actor`: none when no bone counts for the
+   links, or `actor` is no task object without skinContactBones. */
 SkinContacts SkinContactsOf(
     std::string_view name,
     std::vector<mochi::Actor*> const& links,
@@ -732,31 +777,33 @@ SkinContacts SkinContactsOf(
     std::string& error) {
   auto const object = std::find_if(
       scene.objects.begin(), scene.objects.end(), [&](auto const& o) { return o.second == actor; });
-  SkinContacts skin{.pointsOf = actor, .skin = scene.skin->GetHandle(), .bones = scene.skinBones};
-  bool any = false;
-  for (auto const& bone : scene.skinBones) {
-    bool const owned = std::find(links.begin(), links.end(), bone.first) != links.end();
-    skin.owned.push_back(owned);
-    any = any || owned;
-  }
-  if (object == scene.objects.end() || !any) {
+  bool const isObject = object != scene.objects.end();
+  SkinContacts skin{
+      .pointsOf = actor,
+      .skin = scene.skin->GetHandle(),
+      .bones = scene.skinBones,
+      .leaves = scene.skinBoneLeaves,
+      .owned = OwnedBones(links, scene)};
+  bool const any = std::find(skin.owned.begin(), skin.owned.end(), true) != skin.owned.end();
+  if ((!isObject && scene.skinBoneLinks.empty()) || !any) {
     return {};
   }
   mochi::Error status;
-  object->second->RegisterQuery(mochi::QueryType::ContactPoints, status);
-  if (status.IsOK()) {
-    return skin;
+  if (isObject) {
+    object->second->RegisterQuery(mochi::QueryType::ContactPoints, status);
+    if (status.IsOK()) {
+      return skin;
+    }
   }
   mochi::Error skinStatus;
   scene.skin->RegisterQuery(mochi::QueryType::ContactPoints, skinStatus);
   if (!skinStatus.IsOK()) {
-    error = "'" + std::string{name} + "': " + status.GetDescription();
+    error = "'" + std::string{name} +
+        "': " + (status.IsOK() ? skinStatus.GetDescription() : status.GetDescription());
     return {};
   }
   skin.pointsOf = scene.skin;
-  for (mochi::Actor const* const source : ContactSources(actor, scene)) {
-    skin.sources.push_back(source->GetHandle());
-  }
+  skin.sources = SourceHandles(actor, scene);
   return skin;
 }
 
@@ -849,6 +896,99 @@ constexpr std::string_view kContactForceSumPrefix = "contact_force_sum.";
 constexpr std::string_view kContactForceOtherThanPrefix = "contact_force_other_than.";
 constexpr std::string_view kArticulation = "articulation";
 
+/* With skinContactBones, the contact forces between a robot's skin and some scene actors at the
+   bones of some links (see FeatureScene::skinBoneLinks): each point counts once, at its nearest
+   bone, for that bone's weld group (links that move as one body); per actor and group, the norm
+   of the force the points carry, summed. As `contact_force_sum` sums each link's norm, pushes on
+   different bodies add up rather than cancel. */
+struct SkinForces {
+  mochi::Actor const* skinActor = nullptr;
+  mochi::ActorHandle skin{};
+  /// Per actor, its handles (an articulated task object's links, else the actor itself).
+  std::vector<std::vector<mochi::ActorHandle>> sources;
+  std::vector<std::pair<mochi::Actor const*, mochi::Actor const*>> bones;
+  std::size_t leaves = 0;
+  /// Per bone, whether its points count for the links read; empty when none does.
+  std::vector<bool> owned;
+  /// Per bone, its weld group's index, of `groups`.
+  std::vector<std::size_t> group;
+  std::size_t groups = 0;
+
+  [[nodiscard]] double Sum() const {
+    if (owned.empty()) {
+      return 0.0;
+    }
+    mochi::Error unsolved;
+    mochi::Span<mochi::ContactPoint const> const points =
+        skinActor->GetContactPointsWorld(unsolved);
+    if (!unsolved.IsOK() || points.empty()) {
+      return 0.0;
+    }
+    std::vector<std::pair<mochi::Real3, mochi::Real3>> const segments = BoneSegments(bones, leaves);
+    std::vector<mochi::Real3> forces(sources.size() * groups, mochi::Real3{});
+    for (mochi::ContactPoint const& point : points) {
+      if (point.actorA != skin && point.actorB != skin) {
+        continue;
+      }
+      mochi::ActorHandle const other = point.actorA == skin ? point.actorB : point.actorA;
+      for (std::size_t a = 0; a < sources.size(); ++a) {
+        if (std::find(sources[a].begin(), sources[a].end(), other) == sources[a].end()) {
+          continue;
+        }
+        std::size_t const b = NearestBone(point.actorA == skin ? point.posA : point.posB, segments);
+        if (owned[b]) {
+          forces[a * groups + group[b]] += point.force;
+        }
+      }
+    }
+    double sum = 0.0;
+    for (mochi::Real3 const& force : forces) {
+      sum += mochi::Norm(force);
+    }
+    return sum;
+  }
+};
+
+/* The skin forces feature `name` of `links` reads from `actors`: none when no bone counts for the
+   links. */
+SkinForces SkinForcesOf(
+    std::string_view name,
+    std::vector<mochi::Actor*> const& links,
+    std::vector<mochi::Actor const*> const& actors,
+    FeatureScene const& scene,
+    std::string& error) {
+  SkinForces skin{
+      .skinActor = scene.skin,
+      .skin = scene.skin->GetHandle(),
+      .bones = scene.skinBones,
+      .leaves = scene.skinBoneLeaves,
+      .owned = OwnedBones(links, scene)};
+  if (std::find(skin.owned.begin(), skin.owned.end(), true) == skin.owned.end()) {
+    return {};
+  }
+  // A bone's links are its weld group in link order, so the first names the group.
+  std::vector<mochi::Actor const*> firsts;
+  for (std::vector<mochi::Actor const*> const& counted : scene.skinBoneLinks) {
+    mochi::Actor const* const first = counted.empty() ? nullptr : counted.front();
+    auto const at = std::find(firsts.begin(), firsts.end(), first);
+    skin.group.push_back(static_cast<std::size_t>(at - firsts.begin()));
+    if (at == firsts.end()) {
+      firsts.push_back(first);
+    }
+  }
+  skin.groups = firsts.size();
+  mochi::Error status;
+  scene.skin->RegisterQuery(mochi::QueryType::ContactPoints, status);
+  if (!status.IsOK()) {
+    error = "'" + std::string{name} + "': " + status.GetDescription();
+    return {};
+  }
+  for (mochi::Actor const* const actor : actors) {
+    skin.sources.push_back(SourceHandles(actor, scene));
+  }
+  return skin;
+}
+
 /* The reader for `links:<glob>.contact_force_sum.<others>`, or an empty one with `error` set. */
 FeatureReader ContactForceSumReader(
     std::string_view name,
@@ -874,6 +1014,7 @@ FeatureReader ContactForceSumReader(
     others = bar == std::string_view::npos ? std::string_view{} : others.substr(bar + 1);
   }
   std::vector<mochi::Actor*> touching;
+  std::vector<mochi::Actor*> matched;
   auto const addIfItCanTouch = [&touching](mochi::Actor* actor) {
     mochi::Error status;
     actor->RegisterQuery(mochi::QueryType::TotalContactForce, status);
@@ -884,6 +1025,7 @@ FeatureReader ContactForceSumReader(
   for (auto const& [link, actor] : scene.links) {
     if (dr::GlobMatch(glob, link)) {
       addIfItCanTouch(actor);
+      matched.push_back(actor);
     }
   }
   for (auto const& [link, actor] : scene.heldLinks) {
@@ -891,14 +1033,24 @@ FeatureReader ContactForceSumReader(
       addIfItCanTouch(actor);
     }
   }
-  if (scene.skin != nullptr && dr::GlobMatch(glob, kArticulation)) {
+  bool const readsSkin = scene.skin != nullptr && dr::GlobMatch(glob, kArticulation);
+  if (readsSkin) {
     addIfItCanTouch(scene.skin);
   }
-  if (touching.empty() || actors.empty()) {
+  // With skinContactBones, the skin's points at the bones of the matched links, unless the set
+  // reads the whole skin already.
+  SkinForces skinForces;
+  if (!readsSkin && scene.skin != nullptr && !scene.skinBoneLinks.empty()) {
+    skinForces = SkinForcesOf(name, matched, actors, scene, error);
+    if (!error.empty()) {
+      return {};
+    }
+  }
+  if ((touching.empty() && skinForces.owned.empty()) || actors.empty()) {
     error = "'" + std::string{name} + "': no link of the set can touch, or no actor named";
     return {};
   }
-  return {1, [touching, actors](mochi::Span<float> out) {
+  return {1, [touching, actors, skinForces = std::move(skinForces)](mochi::Span<float> out) {
             double sum = 0.0;
             for (mochi::Actor const* const link : touching) {
               for (mochi::Actor const* const actor : actors) {
@@ -909,7 +1061,7 @@ FeatureReader ContactForceSumReader(
                 }
               }
             }
-            out[0] = static_cast<float>(sum);
+            out[0] = static_cast<float>(sum + skinForces.Sum());
           }};
 }
 
