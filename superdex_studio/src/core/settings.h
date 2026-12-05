@@ -107,6 +107,18 @@ struct PrefabEditorSettings {
   MOCHI_STRUCT_END()
 };
 
+struct ModelEditorSettings {
+  bool showResultAfterGenerating = true;
+
+  MOCHI_STRUCT_BEGIN(superdex::studio::ModelEditorSettings)
+  MOCHI_FIELD(showResultAfterGenerating)
+  MOCHI_ATTRIBUTE(DisplayName("Show Result After Generating"));
+  MOCHI_ATTRIBUTE(Description(
+      "After Generate, Export, or Build/Export All, show only the last generated modifier's "
+      "surface and wireframe and hide everything else."));
+  MOCHI_STRUCT_END()
+};
+
 // Linear RGBA in [0, 1]. A plain 4-float array so the settings header stays free of renderer
 // types; converted to the renderer's color type at the draw call sites.
 using Color4 = mochi::NdArray<float, 4>;
@@ -633,6 +645,7 @@ struct AppSettings {
   BotEditorSettings botEditor;
   PrefabEditorSettings prefabEditor;
   BotVisualizationSettings botVisualization;
+  ModelEditorSettings modelEditor;
   TaskSettings tasks;
   AssetTunerSettings assetTuner;
   RecentEntriesSettings recentEntries;
@@ -650,6 +663,7 @@ struct AppSettings {
   MOCHI_FIELD(botEditor)
   MOCHI_FIELD(prefabEditor)
   MOCHI_FIELD(botVisualization)
+  MOCHI_FIELD(modelEditor)
   MOCHI_FIELD(tasks)
   MOCHI_FIELD(assetTuner)
   MOCHI_FIELD(recentEntries) MOCHI_ATTRIBUTE(HideFromEditor);

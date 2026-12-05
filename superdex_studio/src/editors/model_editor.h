@@ -232,6 +232,19 @@ class ModelEditor : public AssetEditor {
   // Recolors an existing wireframe's edges to match @p surfaceColor (via WireframeColorForSurface),
   // without rebuilding the mesh -- used when a color override changes a surface color live.
   void RecolorWireframe(mochi_renderer::WireframeMesh* wireframe, mochi::Real3 const& surfaceColor);
+  // Shows or hides the fixed slots' (CAD / render / mochi / SDF) scene objects per their
+  // _show*Surface / _show*Wireframe flags.
+  void ApplySlotVisibility();
+  // Turns off every surface and wireframe toggle in the editor (fixed slots, the collision model's
+  // contact skin and visual mesh, reference models, and processing stages) and hides their scene
+  // objects. Backs Alt+click on a toggle, which then turns
+  // its own toggle back on.
+  void HideAllVisualizations();
+  // Hides everything but @p modifier's output, whose surface and wireframe are shown. For a method
+  // that also shows its input (Export Mochi Model's SDF), only the input mesh's surface and
+  // wireframe are shown, not the SDF. Used after generation when the Model Editor setting
+  // showResultAfterGenerating is on; a no-op when @p modifier has no output.
+  void ShowOnlyModifierResult(MeshProcessingModifier& modifier);
   // Destroys every processing stage's scene objects and clears its sections (e.g. when the CAD slot
   // changes). The stage buffers are per-stage manual, so they are not recomputed here.
   void ResetStageBuffers();

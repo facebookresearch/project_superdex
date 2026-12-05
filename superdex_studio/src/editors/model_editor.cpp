@@ -383,11 +383,39 @@ void DrawMeshStatsBlock(char const* id, std::string const& text, ImFont* font) {
   ImGui::ReadOnlyTextBlock(id, text, font);
 }
 
+// Hover tooltip for the most recently submitted widget (shown even when disabled); long text wraps.
+void HoverTooltip(char const* text) {
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, IM_COL32(45, 55, 72, 230));
+    ImGui::BeginTooltip();
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
+    ImGui::TextUnformatted(text);
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
+    ImGui::PopStyleColor();
+  }
+}
+
+// Finishes a click on a visibility toggle whose @p value the widget has already flipped. An
+// Alt+click shows only this mesh.
+void OnVisibilityToggled(
+    bool& value,
+    std::function<void()> const& hideAll,
+    std::function<void()> const& apply) {
+  if (ImGui::GetIO().KeyAlt) {
+    hideAll();
+    value = true;
+  }
+  apply();
+}
+
 // Shared visualization controls for one held mesh: Surface / Wireframe / Stats toggles on one row,
 // an Opacity slider, and (when Stats is on) the read-only statistics block. Each on-change callback
 // fires only when its control is edited; the caller performs the effect (visibility / material),
-// which differs per mesh. @p statsText is precomputed by the caller when the geometry changes.
-// @p idScope keeps ImGui ids distinct between co-located control groups (e.g. Mochi vs SDF).
+// which differs per mesh. @p hideAll hides every mesh in the editor, for an Alt+click on Surface or
+// Wireframe (see OnVisibilityToggled). @p statsText is precomputed by the caller when the geometry
+// changes. @p idScope keeps ImGui ids distinct between co-located control groups (e.g. Mochi vs
+// SDF).
 void DrawMeshVizControls(
     char const* idScope,
     bool& showSurface,
@@ -396,19 +424,24 @@ void DrawMeshVizControls(
     float& opacity,
     std::string const& statsText,
     ImFont* statsFont,
+    std::function<void()> const& hideAll,
     std::function<void()> const& onShowSurface,
     std::function<void()> const& onShowWireframe,
     std::function<void()> const& onOpacity,
     bool isPolyline = false) {
   ImGui::PushID(idScope);
   if (ImGui::Checkbox(isPolyline ? "Polyline" : "Surface", &showSurface)) {
-    onShowSurface();
+    OnVisibilityToggled(showSurface, hideAll, onShowSurface);
   }
+  HoverTooltip(
+      isPolyline ? "Show the polyline. Alt+click to show only this polyline."
+                 : "Show the surface. Alt+click to show only this surface.");
   if (!isPolyline) {
     ImGui::SameLine();
     if (ImGui::Checkbox("Wireframe", &showWireframe)) {
-      onShowWireframe();
+      OnVisibilityToggled(showWireframe, hideAll, onShowWireframe);
     }
+    HoverTooltip("Show the wireframe. Alt+click to show only this wireframe.");
   }
   ImGui::SameLine();
   ImGui::Checkbox("Stats", &showStats);
@@ -458,54 +491,49 @@ bool IconToggle(char const* label, bool& value) {
   return clicked;
 }
 
-// Hover tooltip for the most recently submitted widget (shown even when disabled); long text wraps.
-void HoverTooltip(char const* text) {
-  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-    ImGui::PushStyleColor(ImGuiCol_PopupBg, IM_COL32(45, 55, 72, 230));
-    ImGui::BeginTooltip();
-    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
-    ImGui::TextUnformatted(text);
-    ImGui::PopTextWrapPos();
-    ImGui::EndTooltip();
-    ImGui::PopStyleColor();
-  }
-}
-
 // Surface / wireframe icon toggles for a header row, mirroring a mesh's Surface / Wireframe
-// checkboxes. @p what names the mesh in the tooltips.
+// checkboxes (including Alt+click, see OnVisibilityToggled). @p what names the mesh in the
+// tooltips.
 void DrawVizToggles(
     char const* idScope,
     char const* what,
     bool& showSurface,
     bool& showWireframe,
+    std::function<void()> const& hideAll,
     std::function<void()> const& onShowSurface,
     std::function<void()> const& onShowWireframe,
     bool isPolyline = false) {
   ImGui::PushID(idScope);
   if (IconToggle(isPolyline ? ICON_FA_DRAW_POLYGON : ICON_FA_CUBE, showSurface)) {
-    onShowSurface();
+    OnVisibilityToggled(showSurface, hideAll, onShowSurface);
   }
-  HoverTooltip(
-      ("Show the " + std::string(what) + (isPolyline ? " polyline." : " surface.")).c_str());
+  HoverTooltip(("Show the " + std::string(what) +
+                (isPolyline ? " polyline. Alt+click to show only this polyline."
+                            : " surface. Alt+click to show only this surface."))
+                   .c_str());
   if (!isPolyline) {
     ImGui::SameLine();
     if (IconToggle(ICON_FA_DRAW_POLYGON, showWireframe)) {
-      onShowWireframe();
+      OnVisibilityToggled(showWireframe, hideAll, onShowWireframe);
     }
-    HoverTooltip(("Show the " + std::string(what) + " wireframe.").c_str());
+    HoverTooltip(
+        ("Show the " + std::string(what) + " wireframe. Alt+click to show only this wireframe.")
+            .c_str());
   }
   ImGui::PopID();
 }
 
 // Frame-axes / polyline icon toggles for a header row, a polyline's counterpart of DrawVizToggles,
-// mirroring its Frame Axes / Polyline checkboxes. @p what names the polyline in the tooltips; the
-// frame-axes toggle is disabled unless @p hasFrameAxes.
+// mirroring its Frame Axes / Polyline checkboxes (including Alt+click on Polyline, see
+// OnVisibilityToggled). @p what names the polyline in the tooltips; the frame-axes toggle is
+// disabled unless @p hasFrameAxes.
 void DrawPolylineVizToggles(
     char const* idScope,
     char const* what,
     bool& showFrameAxes,
     bool hasFrameAxes,
     bool& showPolyline,
+    std::function<void()> const& hideAll,
     std::function<void()> const& onShowPolyline) {
   ImGui::PushID(idScope);
   ImGui::BeginDisabled(!hasFrameAxes);
@@ -514,15 +542,16 @@ void DrawPolylineVizToggles(
   ImGui::EndDisabled();
   ImGui::SameLine();
   if (IconToggle(ICON_FA_DRAW_POLYGON, showPolyline)) {
-    onShowPolyline();
+    OnVisibilityToggled(showPolyline, hideAll, onShowPolyline);
   }
-  HoverTooltip(("Show the " + std::string(what) + ".").c_str());
+  HoverTooltip(
+      ("Show the " + std::string(what) + ". Alt+click to show only this polyline.").c_str());
   ImGui::PopID();
 }
 
 // A polyline's counterpart of DrawMeshVizControls: Polyline / Frame Axes / Stats toggles on one
 // row and (when Stats is on) the read-only statistics block. The frame-axes toggle is disabled
-// unless @p hasFrameAxes.
+// unless @p hasFrameAxes. @p hideAll is for an Alt+click on Polyline (see OnVisibilityToggled).
 void DrawPolylineVizControls(
     char const* idScope,
     bool& showPolyline,
@@ -531,11 +560,13 @@ void DrawPolylineVizControls(
     bool& showStats,
     std::string const& statsText,
     ImFont* statsFont,
+    std::function<void()> const& hideAll,
     std::function<void()> const& onShowPolyline) {
   ImGui::PushID(idScope);
   if (ImGui::Checkbox("Polyline", &showPolyline)) {
-    onShowPolyline();
+    OnVisibilityToggled(showPolyline, hideAll, onShowPolyline);
   }
+  HoverTooltip("Show the polyline. Alt+click to show only this polyline.");
   ImGui::SameLine();
   ImGui::BeginDisabled(!hasFrameAxes);
   ImGui::Checkbox("Frame axes", &showFrameAxes);
@@ -551,7 +582,11 @@ void DrawPolylineVizControls(
   ImGui::PopID();
 }
 
-void DrawVizToggles(char const* idScope, char const* what, StageBuffer& buffer) {
+void DrawVizToggles(
+    char const* idScope,
+    char const* what,
+    StageBuffer& buffer,
+    std::function<void()> const& hideAll) {
   if (ShowsPolyline(buffer)) {
     DrawPolylineVizToggles(
         idScope,
@@ -559,6 +594,7 @@ void DrawVizToggles(char const* idScope, char const* what, StageBuffer& buffer) 
         buffer.viz.showFrameAxes,
         buffer.full.elementFrameAxes.has_value(),
         buffer.viz.showWireframe,
+        hideAll,
         [&buffer] { ApplyWireframeVisibility(buffer); });
     return;
   }
@@ -567,6 +603,7 @@ void DrawVizToggles(char const* idScope, char const* what, StageBuffer& buffer) 
       what,
       buffer.viz.showSurface,
       buffer.viz.showWireframe,
+      hideAll,
       [&buffer] { ApplySurfaceVisibility(buffer); },
       [&buffer] { ApplyWireframeVisibility(buffer); });
 }
@@ -1020,7 +1057,16 @@ void ModelEditor::OnReopenedFor(Asset* asset) {
   _showFrameAxes = false;
   _showSdfSurface = false;
   _showSdfWireframe = false;
+  ApplySlotVisibility();
+  for (StageBuffer* buffer : {&_contactSkinBuffer, &_visualMeshBuffer}) {
+    buffer->viz.showSurface = false;
+    buffer->viz.showWireframe = false;
+    ApplySurfaceVisibility(*buffer);
+    ApplyWireframeVisibility(*buffer);
+  }
+}
 
+void ModelEditor::ApplySlotVisibility() {
   if (_cadModelSurfaceMesh) {
     _cadModelSurfaceMesh->SetVisible(_showCadModelSurface);
   }
@@ -1048,9 +1094,59 @@ void ModelEditor::OnReopenedFor(Asset* asset) {
   if (_sdfWireframeMesh) {
     _sdfWireframeMesh->SetVisible(_showSdfWireframe);
   }
-  for (StageBuffer* buffer : {&_contactSkinBuffer, &_visualMeshBuffer}) {
-    buffer->viz.showSurface = false;
-    buffer->viz.showWireframe = false;
+}
+
+void ModelEditor::HideAllVisualizations() {
+  for (bool* const show :
+       {&_showCadModelSurface,
+        &_showCadModelWireframe,
+        &_showRenderModelSurface,
+        &_showRenderModelWireframe,
+        &_showMochiModelSurface,
+        &_showMochiModelWireframe,
+        &_showSdfSurface,
+        &_showSdfWireframe,
+        &_showFrameAxes}) {
+    *show = false;
+  }
+  ApplySlotVisibility();
+
+  auto const hide = [](StageBuffer& buffer) {
+    buffer.viz.showSurface = false;
+    buffer.viz.showWireframe = false;
+    buffer.viz.showFrameAxes = false;
+    ApplySurfaceVisibility(buffer);
+    ApplyWireframeVisibility(buffer);
+  };
+  hide(_contactSkinBuffer);
+  hide(_visualMeshBuffer);
+  for (ReferenceModel& rm : _referenceModels) {
+    hide(rm.buffer);
+  }
+  for (auto const& modifier : _modifiers) {
+    hide(modifier->output);
+    hide(modifier->inputView);
+  }
+  // Reference model visibility is persisted.
+  SaveProcessingPipelineToDisk();
+}
+
+void ModelEditor::ShowOnlyModifierResult(MeshProcessingModifier& modifier) {
+  bool const isPolyline = ShowsPolyline(modifier.output);
+  if (modifier.output.sections.empty() && !isPolyline) {
+    return;
+  }
+  HideAllVisualizations();
+  if (isPolyline) {
+    modifier.output.viz.showWireframe = true; // a polyline is drawn as its wireframe mesh
+  } else if (ShowsInputView(modifier)) {
+    modifier.inputView.viz.showSurface = true;
+    modifier.inputView.viz.showWireframe = true;
+  } else {
+    modifier.output.viz.showSurface = true;
+    modifier.output.viz.showWireframe = true;
+  }
+  for (StageBuffer const* const buffer : {&modifier.output, &modifier.inputView}) {
     ApplySurfaceVisibility(*buffer);
     ApplyWireframeVisibility(*buffer);
   }
@@ -1486,6 +1582,7 @@ void ModelEditor::DrawStageVizControls(
         buffer.viz.showStats,
         buffer.stats.display,
         _studio->GetFont("Roboto Mono"),
+        [this] { HideAllVisualizations(); },
         [&buffer] { ApplyWireframeVisibility(buffer); });
     return;
   }
@@ -1497,6 +1594,7 @@ void ModelEditor::DrawStageVizControls(
       buffer.viz.opacity,
       buffer.stats.display,
       _studio->GetFont("Roboto Mono"),
+      [this] { HideAllVisualizations(); },
       [&buffer] { ApplySurfaceVisibility(buffer); },
       [&buffer] { ApplyWireframeVisibility(buffer); },
       [this, &buffer, &colorFn] {
@@ -2228,6 +2326,7 @@ void ModelEditor::ShowMeshModifierStack() {
   // Hover tooltip for the most recently submitted widget (shown even when disabled); long text
   // wraps.
   auto tooltip = [](char const* text) { HoverTooltip(text); };
+  auto const hideAll = [this] { HideAllVisualizations(); };
 
   // Populate Default Processing: replace the stack with a shipped preset pipeline (from
   // processing_presets/ next to the studio exe). Selecting a preset loads it (confirmed first when
@@ -2357,14 +2456,14 @@ void ModelEditor::ShowMeshModifierStack() {
         0,
         !modifier.enabled,
         showsInput ? 2 : 1,
-        [&modifier, showsInput] {
+        [&modifier, showsInput, &hideAll] {
           if (showsInput) {
             // Export Mochi Model's SDF method holds two meshes: the mesh it exports, then the SDF.
-            DrawVizToggles("inputViz", "Mochi mesh", modifier.inputView);
+            DrawVizToggles("inputViz", "Mochi mesh", modifier.inputView, hideAll);
             SameLineAfterTogglePair();
-            DrawVizToggles("stageViz", "SDF", modifier.output);
+            DrawVizToggles("stageViz", "SDF", modifier.output, hideAll);
           } else {
-            DrawVizToggles("stageViz", "output", modifier.output);
+            DrawVizToggles("stageViz", "output", modifier.output, hideAll);
           }
         });
     window->WorkRect.Max.x = savedWorkRectMaxX;
@@ -2670,6 +2769,9 @@ void ModelEditor::GenerateChainWithExports(
     MOCHI_LOG(
         "Nothing to do: '%s' is already up to date; request fulfilled by existing output.",
         _modifiers[chain.back()]->DisplayName());
+    if (_studio->GetAppSettings().modelEditor.showResultAfterGenerating) {
+      ShowOnlyModifierResult(*_modifiers[chain.back()]);
+    }
     return;
   }
 
@@ -2886,6 +2988,9 @@ void ModelEditor::RunGenerationCascade(
         if (!allSucceeded) {
           MOCHI_LOG_WARNING(
               "Generation cascade: one or more stages failed or were skipped (see log).");
+        }
+        if (_studio->GetAppSettings().modelEditor.showResultAfterGenerating) {
+          ShowOnlyModifierResult(*_modifiers[chain.back()]);
         }
         if (hadExports) {
           // Newly written / overwritten export files only appear once the browser rescans.
@@ -3436,6 +3541,7 @@ void ModelEditor::ShowModelViewerWindow(bool* open) {
       _sdfWireframeMesh->SetVisible(_showSdfWireframe);
     }
   };
+  auto const hideAll = [this] { HideAllVisualizations(); };
 
   ImGuiTreeNodeFlags flags = _cadModelPath.empty() ? 0 : ImGuiTreeNodeFlags_DefaultOpen;
   bool const cadOpen =
@@ -3446,6 +3552,7 @@ void ModelEditor::ShowModelViewerWindow(bool* open) {
             "CAD model",
             _showCadModelSurface,
             _showCadModelWireframe,
+            hideAll,
             showCadSurface,
             showCadWireframe);
         ImGui::EndDisabled();
@@ -3537,6 +3644,7 @@ void ModelEditor::ShowModelViewerWindow(bool* open) {
           _cadModelOpacity,
           _cadStats.display,
           _studio->GetFont("Roboto Mono"),
+          hideAll,
           showCadSurface,
           showCadWireframe,
           [&applyCadMaterial] { applyCadMaterial(); });
@@ -3563,6 +3671,7 @@ void ModelEditor::ShowModelViewerWindow(bool* open) {
             "render model",
             _showRenderModelSurface,
             _showRenderModelWireframe,
+            hideAll,
             showRenderSurface,
             showRenderWireframe);
         ImGui::EndDisabled();
@@ -3606,6 +3715,7 @@ void ModelEditor::ShowModelViewerWindow(bool* open) {
           _renderModelOpacity,
           _renderStats.display,
           _studio->GetFont("Roboto Mono"),
+          hideAll,
           showRenderSurface,
           showRenderWireframe,
           [this] { RebuildRenderModelSurface(); });
@@ -3632,6 +3742,7 @@ void ModelEditor::ShowModelViewerWindow(bool* open) {
               _showFrameAxes,
               !_frameAxisGlyphs.empty(),
               _showMochiModelWireframe,
+              hideAll,
               showMochiWireframe);
         } else {
           DrawVizToggles(
@@ -3639,6 +3750,7 @@ void ModelEditor::ShowModelViewerWindow(bool* open) {
               "Mochi triangle mesh",
               _showMochiModelSurface,
               _showMochiModelWireframe,
+              hideAll,
               showMochiSurface,
               showMochiWireframe);
         }
@@ -3650,16 +3762,17 @@ void ModelEditor::ShowModelViewerWindow(bool* open) {
             "SDF",
             _showSdfSurface,
             _showSdfWireframe,
+            hideAll,
             showSdfSurface,
             showSdfWireframe);
         ImGui::EndDisabled();
         SameLineAfterTogglePair();
         ImGui::BeginDisabled(!mochiHasContactSkin);
-        DrawVizToggles("contactSkinHeaderViz", "contact skin", _contactSkinBuffer);
+        DrawVizToggles("contactSkinHeaderViz", "contact skin", _contactSkinBuffer, hideAll);
         ImGui::EndDisabled();
         SameLineAfterTogglePair();
         ImGui::BeginDisabled(!mochiHasVisualMesh);
-        DrawVizToggles("visualMeshHeaderViz", "visual mesh", _visualMeshBuffer);
+        DrawVizToggles("visualMeshHeaderViz", "visual mesh", _visualMeshBuffer, hideAll);
         ImGui::EndDisabled();
       });
   if (mochiOpen) {
@@ -3709,6 +3822,7 @@ void ModelEditor::ShowModelViewerWindow(bool* open) {
             _showMochiModelStats,
             _mochiStats.display,
             _studio->GetFont("Roboto Mono"),
+            hideAll,
             showMochiWireframe);
       } else {
         DrawMeshVizControls(
@@ -3719,6 +3833,7 @@ void ModelEditor::ShowModelViewerWindow(bool* open) {
             _mochiModelOpacity,
             _mochiStats.display,
             _studio->GetFont("Roboto Mono"),
+            hideAll,
             showMochiSurface,
             showMochiWireframe,
             [&applyMochiMaterial] { applyMochiMaterial(); });
@@ -3738,6 +3853,7 @@ void ModelEditor::ShowModelViewerWindow(bool* open) {
           _sdfOpacity,
           _sdfStats.display,
           _studio->GetFont("Roboto Mono"),
+          hideAll,
           showSdfSurface,
           showSdfWireframe,
           [this] {
@@ -3817,6 +3933,7 @@ void ModelEditor::ShowReferenceModelsSection() {
       ApplyWireframeVisibility(rm.buffer);
       SaveProcessingPipelineToDisk();
     };
+    auto const hideAll = [this] { HideAllVisualizations(); };
 
     std::array<char const*, 3> const kTypeItems{"CAD Model", "Render Model", "Collision Model"};
     std::array<AssetType, 3> const kTypeValues{
@@ -3847,6 +3964,7 @@ void ModelEditor::ShowReferenceModelsSection() {
               "reference model",
               viz.showSurface,
               viz.showWireframe,
+              hideAll,
               showSurface,
               showWireframe,
               rm.isPolyline);
@@ -3932,6 +4050,7 @@ void ModelEditor::ShowReferenceModelsSection() {
           viz.opacity,
           rm.buffer.stats.display,
           _studio->GetFont("Roboto Mono"),
+          hideAll,
           showSurface,
           showWireframe,
           [this, &rm] {
