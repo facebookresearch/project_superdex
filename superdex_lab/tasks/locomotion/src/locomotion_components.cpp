@@ -23,7 +23,7 @@
 #include <superdex_lab/lab_kinds.h>
 #include <superdex_lab/names.h>
 
-#include <superdex_robotics/internal/domain_randomization/random.h>
+#include <superdex_robotics/domain_randomization/random.h>
 
 #include <algorithm>
 #include <array>
