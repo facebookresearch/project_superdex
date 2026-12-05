@@ -21,6 +21,7 @@
 #include "mochi_contact.h"
 #include "mochi_discretization_components.h"
 #include "mochi_discretization_functions.h"
+#include "mochi_ecs.h"
 #include "mochi_ecs_utils.h"
 #include "mochi_island.h"
 #include "mochi_pose_controller.h"
@@ -55,7 +56,7 @@ void AddRemoveOrRefAuxiliaryMeshQuery(
     bool computeImmediately,
     RodSystemT rodSystem,
     SystemT system) {
-  if (!reg.any_of<TagRigidActor, TagStaticActor, TagRodActor>(e)) {
+  if (!ecs::HasAny<TagRigidActor, TagStaticActor, TagRodActor>(reg, e)) {
     // Prerequisite for deformable actors (rods don't have CSimplicialMesh).
     AddRemoveOrRefComponentsForQuery(reg, e, QueryType::NodePositions, add, computeImmediately);
   }
@@ -176,7 +177,7 @@ void mochi::AddRemoveOrRefComponentsForQuery(
 
     case QueryType::ArticulatedControllerForce: {
       // Enable the equivalent of CQueryConstraintForce on each constraint
-      if (auto* constraints = reg.try_get<CControllerConstraints>(e)) {
+      if (auto* constraints = ecs::TryGet<CControllerConstraints>(reg, e)) {
         for (auto const& c : constraints->impl) {
           // Get the constraint entity. It must be valid if the Constraint* address is valid.
           entt::entity cEntity = GetEntity(reg, c.constraint->GetHandle(), ErrorAssert{});
@@ -209,24 +210,25 @@ void mochi::SetErrorIfQueryNotSupported(
   switch (type) {
     case QueryType::NodePositions:
       MOCHI_ERROR_IF_NOT(
-          (reg.any_of<TagSoftActor const, TagShellActor const>(e)),
+          (ecs::HasAny<TagSoftActor const, TagShellActor const>(reg, e)),
           error,
           "QueryType::NodePositions is only supported for soft and shell actors.");
       break;
     case QueryType::SurfaceNodePositions:
     case QueryType::SurfaceNodeNormals:
       MOCHI_ERROR_IF_NOT(
-          reg.any_of<CSurfaceMesh const>(e),
+          ecs::Has<CSurfaceMesh const>(reg, e),
           error,
           "Surface node queries are only supported for actors with a surface mesh.");
       break;
     case QueryType::VisualNodePositions:
     case QueryType::VisualNodeNormals:
       MOCHI_ERROR_IF_NOT(
-          reg.all_of<CVisualMesh const>(e) &&
-              (reg.any_of<TagRigidActor const, TagStaticActor const, CRodVisualMeshEmbedding const>(
-                   e) ||
-               reg.get<CVisualMesh>(e).embedding),
+          ecs::Has<CVisualMesh const>(reg, e) &&
+              (ecs::
+                   HasAny<TagRigidActor const, TagStaticActor const, CRodVisualMeshEmbedding const>(
+                       reg, e) ||
+               ecs::Get<CVisualMesh const>(reg, e).embedding),
           error,
           "Visual node queries are only supported for actors with a visual mesh. "
           "Deformable actors also require a visual mesh embedding.");
@@ -234,55 +236,55 @@ void mochi::SetErrorIfQueryNotSupported(
     case QueryType::ContactSkinNodePositions:
     case QueryType::ContactSkinNodeNormals:
       MOCHI_ERROR_IF_NOT(
-          reg.all_of<CContactSkinMesh const>(e),
+          ecs::Has<CContactSkinMesh const>(reg, e),
           error,
           "Contact skin node queries are only supported for actors with a contact skin and its "
           "embedding.");
       break;
     case QueryType::ArticulatedControllerForce:
       MOCHI_ERROR_IF_NOT(
-          reg.any_of<CControllerConstraints>(e),
+          ecs::Has<CControllerConstraints>(reg, e),
           error,
           "QueryType::ArticulatedControllerForce is only supported for articulated actors with a pose controller.");
       break;
     case QueryType::ConstraintForce:
       MOCHI_ERROR_IF_NOT(
-          reg.any_of<CConstraintInfo>(e),
+          ecs::Has<CConstraintInfo>(reg, e),
           error,
           "QueryType::ConstraintForce is only supported for constraints.");
       break;
     case QueryType::ArticulatedJointWrenches:
       MOCHI_ERROR_IF_NOT(
-          (reg.all_of<TagArticulatedActor, CActorSnle>(e)),
+          (ecs::HasAll<TagArticulatedActor, CActorSnle>(reg, e)),
           error,
           "QueryType::ArticulatedJointWrenches is only supported for articulated actors with at least one degree of freedom.");
       break;
     case QueryType::NodeContactForces:
       MOCHI_ERROR_IF(
-          reg.any_of<TagRodActor const>(e),
+          ecs::Has<TagRodActor const>(reg, e),
           error,
           "QueryType::NodeContactForces is not supported for rod actors.");
       [[fallthrough]];
     case QueryType::ContactPoints: // fallthrough
     case QueryType::TotalContactForce:
       MOCHI_ERROR_IF(
-          reg.all_of<CRequiresFarSdfEvaluation const>(e),
+          ecs::Has<CRequiresFarSdfEvaluation const>(reg, e),
           error,
           "Contact queries are not supported for actors with far SDF evaluation enabled.");
       MOCHI_ERROR_IF_NOT(
-          reg.all_of<CContactSamples<TimeStep::Current> const>(e),
+          ecs::Has<CContactSamples<TimeStep::Current> const>(reg, e),
           error,
           "Contact queries are only supported for actors with contact sample points.");
       break;
     case QueryType::ElementsDeformationGradient:
       MOCHI_ERROR_IF(
-          reg.any_of<TagRomActor const>(e),
+          ecs::Has<TagRomActor const>(reg, e),
           error,
           "QueryType::ElementsDeformationGradient is not supported for ROM actors.");
       [[fallthrough]];
     case QueryType::ElasticEnergy:
       MOCHI_ERROR_IF_NOT(
-          reg.all_of<TagSoftActor const>(e), error, "Query only supported for soft actors.");
+          ecs::Has<TagSoftActor const>(reg, e), error, "Query only supported for soft actors.");
       break;
     case QueryType::SdfDistances:
       break;
@@ -313,7 +315,7 @@ void mochi::RegisterQuery(
 
   // Standalone static actors don't belong to islands, so the step never updates their queries.
   // Compute them now, except those that require assembly, which can't be computed immediately.
-  if (reg.all_of<TagStaticActor>(e) && !QueryRequiresAssembly(queryType)) {
+  if (ecs::Has<TagStaticActor>(reg, e) && !QueryRequiresAssembly(queryType)) {
     computeImmediately = true;
   }
 
@@ -328,13 +330,13 @@ void mochi::RegisterQuery(
 
   // Sleeping islands don't compute queries. Waking is conservative: some queries could be satisfied
   // without it.
-  if (!reg.all_of<TagStaticActor>(e)) {
+  if (!ecs::Has<TagStaticActor>(reg, e)) {
     sleep::WakeUp(reg, e);
   }
 }
 
 void mochi::CancelQuery(entt::registry& reg, entt::entity e, QueryHandle handle) {
-  auto* querySet = reg.try_get<CActiveQuerySet>(e);
+  auto* querySet = ecs::TryGet<CActiveQuerySet>(reg, e);
   if (!querySet) {
     return; // No queries registered. Must be invalid.
   }
@@ -356,7 +358,7 @@ void mochi::ValidateQueryHandle(
     QueryHandle handle,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
-  auto const* querySet = reg.try_get<CActiveQuerySet>(e);
+  auto const* querySet = ecs::TryGet<CActiveQuerySet const>(reg, e);
   bool isRegistered = handle.IsValid() && querySet &&
       (querySet->handles.find(handle.value) != querySet->handles.end());
   MOCHI_ERROR_IF(!isRegistered, error, "Invalid QueryHandle");

@@ -17,6 +17,7 @@
 #include "mochi_soft_rom_init.h"
 #include "mochi_actor_convergence.h"
 #include "mochi_discretization_functions.h"
+#include "mochi_ecs.h"
 #include "mochi_hyper_reduction.h"
 #include "mochi_rom_jacobian.h"
 #include "mochi_shape.h"
@@ -113,7 +114,7 @@ static std::pair<int, int> EmplaceRigidTransform(
 
   Real3 rigidPivotPos = {};
   int rigidPivotEleIdx = -1;
-  auto const& femVolDisc = reg.get<CFemVolumeDiscretizationP1Q1 const>(e);
+  auto const& femVolDisc = ecs::Get<CFemVolumeDiscretizationP1Q1 const>(reg, e);
   bool const grp = mesh.GetRigidPivot(rigidPivotEleIdx, rigidPivotPos);
   MOCHI_ASSERT(grp);
   MOCHI_ASSERT(rigidPivotEleIdx >= 0);
@@ -234,7 +235,7 @@ static void EnableModelAdaptivity(
   // 1. Check preconditions
   //
   MOCHI_ERROR_IF_NOT(
-      reg.all_of<CRomLinearBasis>(e),
+      ecs::Has<CRomLinearBasis>(reg, e),
       error,
       "ROM adaptivity requires the starting model to be a linear ROM.");
   MOCHI_ERROR_RETURN(error);
@@ -281,7 +282,7 @@ static void EnableModelAdaptivity(
           // modes adaptively chosen from a candidate basis. The 1st order polynomial modes are
           // needed to capture rotation and translation if the rigid transform is fixed during the
           // solve.
-          bool const needBaselineModes = reg.all_of<TagRomActorFixRigidTransformInSolve>(e);
+          bool const needBaselineModes = ecs::Has<TagRomActorFixRigidTransformInSolve>(reg, e);
           if (needBaselineModes) {
             // Orthogonalize monomial basis (via QR factorization) to improve numerical stability.
             ThinQR<real> qrBaseline(
@@ -400,7 +401,7 @@ static void EmplaceDynamicSampleMeshStrategy(
 
   reg.emplace<rom::CDynamicSampleMeshStrategy<DynamicSampleMeshBsh>>(e, s);
 
-  auto const& shapeComp = reg.get<CShape const>(e);
+  auto const& shapeComp = ecs::Get<CShape const>(reg, e);
   auto const* tetMeshShape = assert_cast<TetrahedralMeshShape const*>(shapeComp.shape.get());
   auto const& bshs = tetMeshShape->GetBoundingSphereHierarchies();
 
@@ -443,7 +444,7 @@ static void InitializeHyperReductionIfApplicable(
 
   // the CShape is emplaced by the soft actor initialization which is done before
   // this ROM initialization, so this component is/should be present.
-  auto const& shapeComp = reg.get<CShape const>(e);
+  auto const& shapeComp = ecs::Get<CShape const>(reg, e);
   auto const* tetMeshShape = assert_cast<TetrahedralMeshShape const*>(shapeComp.shape.get());
 
   /*
@@ -456,7 +457,7 @@ static void InitializeHyperReductionIfApplicable(
             reg.emplace<CActiveVolumeElements>(e, CreateActiveVolumeElements(s, *tetMeshShape));
         MOCHI_ERROR_IF(activeVolElC.empty(), error, "Active volume elements must not be empty.");
 
-        auto const& femBoundaryDisc = reg.get<CFemBoundaryDiscretization>(e);
+        auto const& femBoundaryDisc = ecs::Get<CFemBoundaryDiscretization>(reg, e);
         auto const& activeBoundaryFaces = reg.emplace<CActiveBoundaryFaces>(
             e, CreateActiveBoundaryFaces(s, *tetMeshShape, femBoundaryDisc));
 
@@ -598,7 +599,7 @@ void mochi::rom::InitSoftActorRom(
   // Step b: Enable adaptivity of the model emplaced in (a), if needed
   //
   if (romParams.adaptivity) {
-    auto const* recenteringParams = reg.try_get<CRecenteringParams>(e);
+    auto const* recenteringParams = ecs::TryGet<CRecenteringParams>(reg, e);
     MOCHI_ERROR_IF(
         recenteringParams && recenteringParams->useRecentering,
         error,
@@ -615,7 +616,7 @@ void mochi::rom::InitSoftActorRom(
   MOCHI_ERROR_RETURN(error);
 
   // Check the number of DoFs does not cause an under-determined problem.
-  auto const* activeNodes = reg.try_get<CActiveUniqueNodes>(e);
+  auto const* activeNodes = ecs::TryGet<CActiveUniqueNodes>(reg, e);
   MOCHI_ERROR_IF(
       (activeNodes && (activeNodes->Count() * kSpaceDim3 < romProperties.reducedDofsDim)),
       error,
@@ -627,7 +628,7 @@ void mochi::rom::InitSoftActorRom(
   // 3. more storage things
   // -------------------------------------------------------------------
   // Enabled reduced SNLE.
-  reg.get<CActorSnle>(e).EnableReduced(
+  ecs::Get<CActorSnle>(reg, e).EnableReduced(
       Matrix<real>::Zero(romProperties.reducedDofsDim, romProperties.reducedDofsDim));
 
   // Invalidate convergence weights from InitSoftActor.
@@ -674,7 +675,7 @@ void mochi::rom::InitSoftActorRom(
     // Unreachable unless initialization invariants regress. Fail with a clear message.
     using CurrentRomVelocity = CRomVelocity<real, TimeStep::Current>;
     using PreviousRomVelocity = CRomVelocity<real, TimeStep::Previous>;
-    bool const hasRomVelocity = reg.any_of<CurrentRomVelocity, PreviousRomVelocity>(e);
+    bool const hasRomVelocity = ecs::HasAny<CurrentRomVelocity, PreviousRomVelocity>(reg, e);
     MOCHI_ASSERT(!hasRomVelocity, "Adaptivity not supported with ROM velocity.");
   }
 }

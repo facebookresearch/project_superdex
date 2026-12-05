@@ -16,32 +16,34 @@
 
 #include "mochi_integration.h"
 
+#include "mochi_ecs.h"
+
 using namespace mochi;
 
 void mochi::integration::ClearMultiStepIntegrationData(entt::registry& reg, entt::entity e) {
-  if (auto* intRigidPoses = reg.try_get<CIntegrationRigidStates>(e)) {
+  if (auto* intRigidPoses = ecs::TryGet<CIntegrationRigidStates>(reg, e)) {
     intRigidPoses->prevSteps.clear();
   }
-  if (auto* intRigidVels = reg.try_get<CIntegrationRigidVels>(e)) {
+  if (auto* intRigidVels = ecs::TryGet<CIntegrationRigidVels>(reg, e)) {
     intRigidVels->prevSteps.clear();
   }
-  if (auto* intDispls = reg.try_get<CIntegrationDisplacementSlices>(e)) {
+  if (auto* intDispls = ecs::TryGet<CIntegrationDisplacementSlices>(reg, e)) {
     intDispls->prevSteps.clear();
   }
-  if (auto* intVels = reg.try_get<CIntegrationVelocitySlices<DisplacementLayer::Default>>(e)) {
+  if (auto* intVels = ecs::TryGet<CIntegrationVelocitySlices<DisplacementLayer::Default>>(reg, e)) {
     intVels->prevSteps.clear();
   }
   if (auto* intSkinnedVels =
-          reg.try_get<CIntegrationVelocitySlices<DisplacementLayer::Skinned>>(e)) {
+          ecs::TryGet<CIntegrationVelocitySlices<DisplacementLayer::Skinned>>(reg, e)) {
     intSkinnedVels->prevSteps.clear();
   }
-  if (auto* intReducedPoses = reg.try_get<CIntegrationArticulatedReducedPose>(e)) {
+  if (auto* intReducedPoses = ecs::TryGet<CIntegrationArticulatedReducedPose>(reg, e)) {
     intReducedPoses->prevSteps.clear();
   }
-  if (auto* intJointVels = reg.try_get<CIntegrationArticulatedJointVels>(e)) {
+  if (auto* intJointVels = ecs::TryGet<CIntegrationArticulatedJointVels>(reg, e)) {
     intJointVels->prevSteps.clear();
   }
-  if (auto* intRodPoses = reg.try_get<CIntegrationRodPoses>(e)) {
+  if (auto* intRodPoses = ecs::TryGet<CIntegrationRodPoses>(reg, e)) {
     intRodPoses->prevSteps.clear();
   }
 }

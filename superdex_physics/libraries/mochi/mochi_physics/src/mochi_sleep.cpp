@@ -86,10 +86,10 @@ static void AddWakeUpRegionForStaticCollider(entt::registry& reg, entt::entity e
   // If the actor has a collider, then wake up dynamic actors that overlap its Aabb.
   // NOTE: This is a conservative heuristic. It may wake actors that would not actually interact
   // through contact.
-  auto const* colliderInfo = reg.try_get<CColliderInfo const>(e);
-  auto const* root = reg.try_get<CRootTransform const>(e);
-  auto const* bounds = reg.try_get<CBoundingVolume const>(e);
-  auto const* contactParams = reg.try_get<CContactParams const>(e);
+  auto const* colliderInfo = ecs::TryGet<CColliderInfo const>(reg, e);
+  auto const* root = ecs::TryGet<CRootTransform const>(reg, e);
+  auto const* bounds = ecs::TryGet<CBoundingVolume const>(reg, e);
+  auto const* contactParams = ecs::TryGet<CContactParams const>(reg, e);
   if (!colliderInfo || colliderInfo->type == ColliderType::None || !root || !bounds ||
       !contactParams) {
     return; // Cannot touch anything
@@ -99,17 +99,17 @@ static void AddWakeUpRegionForStaticCollider(entt::registry& reg, entt::entity e
       *root,
       *bounds,
       *contactParams,
-      reg.try_get<CStaticPrescribedMotion const>(e),
+      ecs::TryGet<CStaticPrescribedMotion const>(reg, e),
       GetStaticColliderStageFractionRange(reg)));
 }
 
 static void AddWakeUpRegionsForStaticDescendants(entt::registry& reg, entt::entity e) {
-  auto const* members = reg.try_get<CGroupMembers const>(e);
+  auto const* members = ecs::TryGet<CGroupMembers const>(reg, e);
   if (!members) {
     return;
   }
   ForEachDescendant(reg, *members, [&](entt::entity child) {
-    if (reg.all_of<TagStaticActor>(child)) {
+    if (ecs::Has<TagStaticActor>(reg, child)) {
       AddWakeUpRegionForStaticCollider(reg, child);
     }
   });
@@ -119,29 +119,29 @@ void sleep::WakeUp(entt::registry& reg, entt::entity e) {
   if (!reg.ctx<CSleepParams const>().canSleep || reg.ctx<CWakeUpRequests const>().wakeAll) {
     return;
   }
-  if (reg.all_of<TagIsland>(e)) {
+  if (ecs::Has<TagIsland>(reg, e)) {
     reg.emplace_or_replace<TagWakeUp>(e);
     return;
   }
-  if (reg.all_of<TagArticulatedActor>(e)) {
+  if (ecs::Has<TagArticulatedActor>(reg, e)) {
     AddWakeUpRegionsForStaticDescendants(reg, e);
   }
-  if (reg.all_of<TagStaticActor>(e)) {
+  if (ecs::Has<TagStaticActor>(reg, e)) {
     AddWakeUpRegionForStaticCollider(reg, e);
     // Static articulated links also belong to their articulation's island.
-    if (auto const* memberInfo = reg.try_get<CIslandMemberInfo const>(e)) {
+    if (auto const* memberInfo = ecs::TryGet<CIslandMemberInfo const>(reg, e)) {
       reg.emplace_or_replace<TagWakeUp>(memberInfo->island);
     }
     return;
   }
-  if (auto const* memberInfo = reg.try_get<CIslandMemberInfo const>(e)) {
+  if (auto const* memberInfo = ecs::TryGet<CIslandMemberInfo const>(reg, e)) {
     reg.emplace_or_replace<TagWakeUp>(memberInfo->island);
     return;
   }
-  if (auto const* constraintInfo = reg.try_get<CConstraintInfo const>(e)) {
+  if (auto const* constraintInfo = ecs::TryGet<CConstraintInfo const>(reg, e)) {
     for (entt::entity actor : constraintInfo->actors) {
       // Wake the actor's island. Do not add wake regions for nested static links.
-      if (auto const* memberInfo = reg.try_get<CIslandMemberInfo const>(actor)) {
+      if (auto const* memberInfo = ecs::TryGet<CIslandMemberInfo const>(reg, actor)) {
         reg.emplace_or_replace<TagWakeUp>(memberInfo->island);
       }
     }
@@ -164,7 +164,7 @@ void sleep::EnsureAllIslandsAwake(entt::registry& reg) {
 static void EmplaceTagWakeUpOnOverlappingIslands(entt::registry& reg, Span<Aabb const> regions) {
   for (auto&& [e, stepBounds, memberInfo] :
        reg.view<CConservativeStepBounds const, CIslandMemberInfo const>().each()) {
-    if (reg.all_of<TagWakeUp>(memberInfo.island)) {
+    if (ecs::Has<TagWakeUp>(reg, memberInfo.island)) {
       continue;
     }
     for (Aabb const& region : regions) {
@@ -205,7 +205,7 @@ static void ApplyWakeRequests(entt::registry& reg) {
 }
 
 static void PutActorToSleep(entt::registry& reg, entt::entity e) {
-  if (auto* convergence = reg.try_get<CConvergenceStatus>(e)) {
+  if (auto* convergence = ecs::TryGet<CConvergenceStatus>(reg, e)) {
     convergence->stageStatus = ConvergenceStatus::None;
     convergence->stepStatus = ConvergenceStatus::None;
   }
@@ -213,14 +213,14 @@ static void PutActorToSleep(entt::registry& reg, entt::entity e) {
 
 static void PutIslandToSleep(entt::registry& reg, entt::entity island) {
   MOCHI_ASSERT_VERBOSE(
-      reg.all_of<TagIslandIsAwake>(island), "Expected an island that was awake to begin with");
+      ecs::Has<TagIslandIsAwake>(reg, island), "Expected an island that was awake to begin with");
 
   // Remove TagIslandIsAwake which marked this island as awake. Note that it is safe to do this
   // while iterating over a view that is filtered by TagIslandIsAwake.
   reg.remove<TagIslandIsAwake>(island);
 
   // Prepare island members for sleep
-  for (entt::entity e : reg.get<CIslandDescendants const>(island).actors) {
+  for (entt::entity e : ecs::Get<CIslandDescendants const>(reg, island).actors) {
     PutActorToSleep(reg, e);
   }
 }
@@ -251,12 +251,12 @@ void sleep::PreStep(entt::registry& reg) {
 }
 
 bool sleep::IsIslandAwake(entt::registry const& reg, entt::entity island) {
-  MOCHI_ASSERT_VERBOSE(reg.all_of<TagIsland>(island), "Not an island.");
-  return reg.all_of<TagIslandIsAwake>(island);
+  MOCHI_ASSERT_VERBOSE(ecs::Has<TagIsland>(reg, island), "Not an island.");
+  return ecs::Has<TagIslandIsAwake>(reg, island);
 }
 
 void sleep::ForceSleep(entt::registry& reg, entt::entity island) {
-  MOCHI_ASSERT_VERBOSE(reg.all_of<TagIsland>(island), "Not an island.");
+  MOCHI_ASSERT_VERBOSE(ecs::Has<TagIsland>(reg, island), "Not an island.");
   reg.remove<TagIslandIsAwake>(island);
   reg.remove<TagWakeUp>(island);
 }

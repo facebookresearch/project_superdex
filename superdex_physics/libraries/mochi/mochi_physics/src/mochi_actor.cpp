@@ -27,6 +27,7 @@
 #include "mochi_contact_filter.h"
 #include "mochi_context.h"
 #include "mochi_differentiable.h"
+#include "mochi_ecs.h"
 #include "mochi_ecs_utils.h"
 #include "mochi_group.h"
 #include "mochi_integration.h"
@@ -139,17 +140,17 @@ enum class ActorMeshSource {
   // Use the primary simplicial simulation mesh before falling back to surface meshes.
   // Note: Skinned and blended actors also have a surface mesh, but their primary mesh is the
   // skin/blended simulation mesh.
-  if (reg.all_of<CSimplicialMesh>(e)) {
+  if (ecs::Has<CSimplicialMesh>(reg, e)) {
     return ActorMeshSource::Simplicial;
   }
 
   // Rod actors store their simulation mesh as a polyline instead of a simplicial mesh.
-  if (reg.all_of<CPolylineMesh>(e)) {
+  if (ecs::Has<CPolylineMesh>(reg, e)) {
     return ActorMeshSource::Polyline;
   }
 
   // Mesh-backed rigid actors store their simulation mesh as a surface mesh.
-  if (reg.any_of<TagRigidActor, TagStaticActor>(e)) {
+  if (ecs::HasAny<TagRigidActor, TagStaticActor>(reg, e)) {
     return ActorMeshSource::Surface;
   }
 
@@ -256,15 +257,15 @@ class ActorInterfaceImpl : public ActorInterface {
   }
 
   char const* GetName() const override {
-    return reg.get<CActorInfo>(e).name.c_str();
+    return ecs::Get<CActorInfo>(reg, e).name.c_str();
   }
 
   ActorType GetType() const override {
-    return reg.get<CActorInfo>(e).type;
+    return ecs::Get<CActorInfo>(reg, e).type;
   }
 
   ConvergenceStatus GetConvergenceStatus() const override {
-    auto* convergence = reg.try_get<CConvergenceStatus>(e);
+    auto* convergence = ecs::TryGet<CConvergenceStatus>(reg, e);
     if (convergence) {
       return convergence->stepStatus;
     } else {
@@ -273,15 +274,15 @@ class ActorInterfaceImpl : public ActorInterface {
   }
 
   bool IsStatic() const override {
-    return reg.all_of<TagStaticActor>(e);
+    return ecs::Has<TagStaticActor>(reg, e);
   }
 
   bool HasRootTransform() const override {
-    return reg.try_get<CRootTransform const>(e) != nullptr;
+    return ecs::Has<CRootTransform>(reg, e);
   }
 
   TransformRT GetRootTransform() const override {
-    auto const* transform = reg.try_get<CRootTransform const>(e);
+    auto const* transform = ecs::TryGet<CRootTransform const>(reg, e);
     return transform ? transform->worldFromLocal : TransformRT{};
   }
 
@@ -296,11 +297,11 @@ class ActorInterfaceImpl : public ActorInterface {
 
   void SetRootTransformImpl(TransformRT const& worldFromLocal, Error& error) {
     MOCHI_ERROR_IF(
-        reg.any_of<TagArticulatedLinkActor>(e),
+        ecs::Has<TagArticulatedLinkActor>(reg, e),
         error,
         "The transform of a nested link actor cannot be directly set. Please use the articulated actor's transform and pose instead.");
     MOCHI_ERROR_IF(
-        reg.any_of<TagNestedSoftActor>(e),
+        ecs::Has<TagNestedSoftActor>(reg, e),
         error,
         "The transform of a nested soft actor cannot be directly set.");
     CheckDiffStateOverwrite(error);
@@ -311,7 +312,7 @@ class ActorInterfaceImpl : public ActorInterface {
     MOCHI_DEFER(WakeUp());
 
     // Articulated actors: set the root and recompute derived state (including mesh skinning).
-    if (reg.all_of<TagArticulatedActor>(e)) {
+    if (ecs::Has<TagArticulatedActor>(reg, e)) {
       ScopedSchedulerBinding schedulerBinding(assert_cast<SceneImpl*>(scene));
       articulated::compound::SetArticulatedRootTransform(reg, e, worldFromLocal);
       return;
@@ -324,12 +325,12 @@ class ActorInterfaceImpl : public ActorInterface {
         ecs::TryInvokeOnEntity(&rigid::SetStaticRootTransform, reg, e, std::cref(worldFromLocal));
     if (!invoked) {
       // Otherwise, just set the root transform
-      MOCHI_ASSERT_VERBOSE(reg.all_of<CRootTransform>(e), "Expected a root transform");
-      reg.get<CRootTransform>(e).worldFromLocal = worldFromLocal;
+      MOCHI_ASSERT_VERBOSE(ecs::Has<CRootTransform>(reg, e), "Expected a root transform");
+      ecs::Get<CRootTransform>(reg, e).worldFromLocal = worldFromLocal;
     }
 
     // An external transform change invalidates step history, except for static actors.
-    if (!reg.all_of<TagStaticActor>(e)) {
+    if (!ecs::Has<TagStaticActor>(reg, e)) {
       InvalidateActorStepHistory(reg, e);
     }
   }
@@ -341,12 +342,12 @@ class ActorInterfaceImpl : public ActorInterface {
   Real3 GetRigidCenterOfMassLocal(Error& error) const override {
     MOCHI_ERROR_RETURN(error, {});
 
-    if (auto const* rbInertia = reg.try_get<CRigidBodyInertia const>(e)) {
+    if (auto const* rbInertia = ecs::TryGet<CRigidBodyInertia const>(reg, e)) {
       // Rigid actor.
       return ToReal3(rbInertia->GetCenterOfMassLocal());
-    } else if (reg.any_of<TagSoftActor>(e)) {
+    } else if (ecs::Has<TagSoftActor>(reg, e)) {
       // Soft actor: the volume-weighted barycenter of its rest mesh.
-      return reg.get<CTetrahedralMesh const>(e).mesh->GetBarycenter();
+      return ecs::Get<CTetrahedralMesh const>(reg, e).mesh->GetBarycenter();
     } else {
       MOCHI_ERROR_SET(error, "Center of mass not supported for this type of actor.");
       return {};
@@ -359,14 +360,14 @@ class ActorInterfaceImpl : public ActorInterface {
     MOCHI_ERROR_RETURN(error, {});
 
     // Get the root transform. Reuse the rotation, modify the translation.
-    TransformRT transform = reg.get<CRootTransform const>(e).worldFromLocal;
+    TransformRT transform = ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
     transform.SetTranslation(transform.TransformPoint(rbInertia->GetCenterOfMassLocal()));
     return transform;
   }
 
   void SetCenterOfMassTransform(TransformRT const& worldFromCom, Error& error) override {
     MOCHI_ERROR_RETURN(error);
-    auto const* rbInertia = reg.try_get<CRigidBodyInertia const>(e);
+    auto const* rbInertia = ecs::TryGet<CRigidBodyInertia const>(reg, e);
     MOCHI_ERROR_IF_NOT(rbInertia, error, "Only supported for dynamic rigid actors");
     MOCHI_ERROR_RETURN(error);
     TransformRT rootTransform;
@@ -377,7 +378,7 @@ class ActorInterfaceImpl : public ActorInterface {
 
   Real6 GetRigidMomentOfInertiaLocal(Error& error) const override {
     // If the entity is a rigid body, simply return the data in the component.
-    auto const* rbInertia = reg.try_get<CRigidBodyInertia const>(e);
+    auto const* rbInertia = ecs::TryGet<CRigidBodyInertia const>(reg, e);
     if (rbInertia) {
       auto const& moi = rbInertia->GetMomentOfInertiaLocal();
       // Return just the upper-right triangle of the 3x3 matrix
@@ -390,8 +391,8 @@ class ActorInterfaceImpl : public ActorInterface {
 
   void SetVelocity(Real3 const& linearVel, Real3 const& angularVel, Error& error) override {
     MOCHI_ERROR_IF(
-        (!reg.any_of<TagStaticActor, TagRigidActor, TagSoftActor>(e) ||
-         reg.any_of<TagArticulatedLinkActor, TagRomActor, TagNestedSoftActor>(e)),
+        (!ecs::HasAny<TagStaticActor, TagRigidActor, TagSoftActor>(reg, e) ||
+         ecs::HasAny<TagArticulatedLinkActor, TagRomActor, TagNestedSoftActor>(reg, e)),
         error,
         "SetVelocity is not supported for this actor type.");
     MOCHI_ERROR_IF_NOT(IsFinite(linearVel), error, "Linear velocity must be finite.");
@@ -409,11 +410,11 @@ class ActorInterfaceImpl : public ActorInterface {
     if (!invoked) {
       // TODO[Nate] - It would be great if there was a way to give a soft actor an "angular"
       //              velocity about some pivot point.
-      MOCHI_ASSERT_VERBOSE(reg.all_of<TagSoftActor>(e), "Unexpected actor type.");
+      MOCHI_ASSERT_VERBOSE(ecs::Has<TagSoftActor>(reg, e), "Unexpected actor type.");
       MOCHI_ERROR_IF(
           Norm(angularVel) > 0_r, error, "Soft actors do not support setting angular velocity.");
 
-      auto const& actorDofInfo = reg.get<CActorDofInfo const>(e);
+      auto const& actorDofInfo = ecs::Get<CActorDofInfo const>(reg, e);
       int numNodes = GetNumNodes();
       MOCHI_ERROR_IF(
           actorDofInfo.dofsSize != numNodes * 3,
@@ -425,7 +426,7 @@ class ActorInterfaceImpl : public ActorInterface {
       auto const localFromWorld = Invert(GetRootTransform());
       auto const localLinearVel = localFromWorld.TransformDirection(linearVel);
 
-      auto& currVel = reg.get<CVelocitySlice<real, TimeStep::Current>>(e);
+      auto& currVel = ecs::Get<CVelocitySlice<real, TimeStep::Current>>(reg, e);
       for (int i = 0; i < numNodes; ++i) {
         for (int k = 0; k < 3; ++k) {
           currVel.value[3 * i + k] = localLinearVel[k];
@@ -433,7 +434,7 @@ class ActorInterfaceImpl : public ActorInterface {
       }
 
       // Soft actors report their velocity from CPrevRigidVelocity.
-      auto& prevRigidVelocity = reg.get<CPrevRigidVelocity>(e);
+      auto& prevRigidVelocity = ecs::Get<CPrevRigidVelocity>(reg, e);
       prevRigidVelocity.linearVelocityWorld = ToSimd(linearVel);
       prevRigidVelocity.angularVelocityWorld = ToSimd(angularVel);
     }
@@ -463,7 +464,7 @@ class ActorInterfaceImpl : public ActorInterface {
 
 #define MOCHI_ERROR_RETURN_IF_STATIC(functionName, ...)                               \
   MOCHI_ERROR_IF(                                                                     \
-      reg.all_of<TagStaticActor>(e) && !reg.all_of<TagArticulatedLinkActor>(e),       \
+      ecs::Has<TagStaticActor>(reg, e) && !ecs::Has<TagArticulatedLinkActor>(reg, e), \
       error,                                                                          \
       functionName " is not supported for static actors, except articulated links."); \
   MOCHI_ERROR_RETURN(error, __VA_ARGS__);
@@ -474,15 +475,15 @@ class ActorInterfaceImpl : public ActorInterface {
     static_assert(
         static_cast<int>(ActorType::Count) == 6,
         "Please update the logic below if new actor types are introduced");
-    if (reg.any_of<TagArticulatedActor>(e)) {
+    if (ecs::Has<TagArticulatedActor>(reg, e)) {
       return articulated::GetActorMass(reg, e);
-    } else if (reg.any_of<TagRigidActor>(e)) {
+    } else if (ecs::Has<TagRigidActor>(reg, e)) {
       return rigid::GetActorMass(reg, e);
-    } else if (reg.any_of<TagSoftActor>(e)) {
+    } else if (ecs::Has<TagSoftActor>(reg, e)) {
       return soft::GetActorMass(reg, e);
-    } else if (reg.any_of<TagShellActor>(e)) {
+    } else if (ecs::Has<TagShellActor>(reg, e)) {
       return shell::GetActorMass(reg, e);
-    } else if (reg.any_of<TagRodActor>(e)) {
+    } else if (ecs::Has<TagRodActor>(reg, e)) {
       return rod::GetActorMass(reg, e);
     } else {
       MOCHI_ERROR_SET(error, "Unsupported actor type");
@@ -493,10 +494,10 @@ class ActorInterfaceImpl : public ActorInterface {
   real GetDensity(Error& error) const override {
     MOCHI_ERROR_RETURN_IF_STATIC("GetDensity", 0_r);
 
-    if (auto const* rigid = reg.try_get<CRigidBodyInertia const>(e)) {
+    if (auto const* rigid = ecs::TryGet<CRigidBodyInertia const>(reg, e)) {
       // Rigid
       return rigid->GetDensity();
-    } else if (auto const* material = reg.try_get<CSoftMaterialParams const>(e)) {
+    } else if (auto const* material = ecs::TryGet<CSoftMaterialParams const>(reg, e)) {
       // Soft
       return material->density;
     } else {
@@ -510,13 +511,13 @@ class ActorInterfaceImpl : public ActorInterface {
         !IsFinite(density) || (density <= 0_r), error, "Density must be positive and finite.");
     MOCHI_ERROR_RETURN_IF_STATIC("SetDensity");
 
-    if (auto* rigidInertia = reg.try_get<CRigidBodyInertia>(e)) {
+    if (auto* rigidInertia = ecs::TryGet<CRigidBodyInertia>(reg, e)) {
       // Rigid. Links without a shape have no volume, so density does not apply to them.
       if (rigidInertia->GetVolume() == 0_r || rigidInertia->GetDensity() == density) {
         return; // No change
       }
       rigidInertia->SetDensity(density);
-    } else if (auto* material = reg.try_get<CSoftMaterialParams>(e)) {
+    } else if (auto* material = ecs::TryGet<CSoftMaterialParams>(reg, e)) {
       // Soft
       if (material->density == density) {
         return; // No change
@@ -542,11 +543,11 @@ class ActorInterfaceImpl : public ActorInterface {
       Real6 const& momentOfInertia,
       Error& error) override {
     MOCHI_ERROR_IF(
-        reg.any_of<TagStaticActor>(e),
+        ecs::Has<TagStaticActor>(reg, e),
         error,
         "SetInertiaProperties is not supported for static actors.");
     MOCHI_ERROR_IF(
-        reg.any_of<TagArticulatedLinkActor>(e),
+        ecs::Has<TagArticulatedLinkActor>(reg, e),
         error,
         "SetInertiaProperties is not supported for articulated links. It is only supported for standalone dynamic rigid actors.");
     MOCHI_ERROR_IF(!IsFinite(mass) || mass <= 0_r, error, "Mass must be positive and finite.");
@@ -554,7 +555,7 @@ class ActorInterfaceImpl : public ActorInterface {
     MOCHI_ERROR_IF(!IsFinite(momentOfInertia), error, "Moment of inertia tensor must be finite.");
     MOCHI_ERROR_RETURN(error);
 
-    auto* rigidInertia = reg.try_get<CRigidBodyInertia>(e);
+    auto* rigidInertia = ecs::TryGet<CRigidBodyInertia>(reg, e);
     MOCHI_ERROR_IF_NOT(
         rigidInertia, error, "SetInertiaProperties is only supported for rigid actors.");
     MOCHI_ERROR_RETURN(error);
@@ -565,11 +566,11 @@ class ActorInterfaceImpl : public ActorInterface {
     bool const comChanged = !Equal<3>(comLocal, prevComLocal);
     // Translation BCs pin absolute world CoM positions. ClearBoundaryConditions empties the
     // component without removing it.
-    auto const* bc = reg.try_get<CDofPositionsBC const>(e);
+    auto const* bc = ecs::TryGet<CDofPositionsBC const>(reg, e);
     bool const hasTranslationBC =
         bc && std::ranges::any_of(bc->poseIndices, [](int i) { return i < RigidSize::kTrans; });
     MOCHI_ERROR_IF(
-        comChanged && (reg.all_of<CConstraintMemberInfo>(e) || hasTranslationBC),
+        comChanged && (ecs::Has<CConstraintMemberInfo>(reg, e) || hasTranslationBC),
         error,
         "Cannot change the center of mass of an actor with constraints or translation boundary conditions. Set the center of mass before adding them.");
     MOCHI_ERROR_RETURN(error);
@@ -597,12 +598,12 @@ class ActorInterfaceImpl : public ActorInterface {
     if (comChanged) {
       // The rigid state stores the CoM pose. Re-derive it from the unchanged root transform so the
       // actor does not move.
-      TransformRT const worldFromLocal = reg.get<CRootTransform const>(e).worldFromLocal;
+      TransformRT const worldFromLocal = ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
       ecs::InvokeOnEntity(&rigid::SetRootTransform, reg, e, std::cref(worldFromLocal));
 
       // Preserve the rigid velocity field: vcom' = vcom + omega x dcom.
       Vec4r const comShiftWorld = worldFromLocal.GetRotation() * (comLocal - prevComLocal);
-      auto& rigidVel = reg.get<CRigidVel<TimeStep::Current>>(e).value;
+      auto& rigidVel = ecs::Get<CRigidVel<TimeStep::Current>>(reg, e).value;
       rigidVel.SetVCom(
           rigidVel.GetVCom() + Cross3(rigidVel.GetOmegaAndVSym().first, comShiftWorld));
 
@@ -616,7 +617,7 @@ class ActorInterfaceImpl : public ActorInterface {
   }
 
   real GetElasticEnergy(Error& error) const override {
-    auto const* energy = reg.try_get<CQueryElasticEnergy const>(e);
+    auto const* energy = ecs::TryGet<CQueryElasticEnergy const>(reg, e);
     MOCHI_ERROR_IF_NOT(energy, error, "Elastic energy query not registered.");
     MOCHI_ERROR_RETURN(error, {});
 
@@ -638,7 +639,7 @@ class ActorInterfaceImpl : public ActorInterface {
     MOCHI_ERROR_RETURN(error);
     ValidateContactParams(newParams, error);
     MOCHI_ERROR_RETURN(error);
-    auto const* pointCloudParams = reg.try_get<CPointCloudColliderParams const>(e);
+    auto const* pointCloudParams = ecs::TryGet<CPointCloudColliderParams const>(reg, e);
     if (pointCloudParams) {
       ValidatePointCloudColliderParams(*pointCloudParams, newParams, error);
       MOCHI_ERROR_RETURN(error);
@@ -651,15 +652,16 @@ class ActorInterfaceImpl : public ActorInterface {
       real const oldContactThreshold = params->GetPenaltyThresholdDist(/*addPadding*/ true);
       real const newContactThreshold = newParams.GetPenaltyThresholdDist(/*addPadding*/ true);
       if (oldContactThreshold != newContactThreshold) {
-        auto const& colliderDiscretization = reg.get<CColliderPointCloudDiscretization const>(e);
+        auto const& colliderDiscretization =
+            ecs::Get<CColliderPointCloudDiscretization const>(reg, e);
         auto newSpatialHash =
             CreateSpatialHashTable(*pointCloudParams, colliderDiscretization, newContactThreshold);
         UpdateSpatialHashTable(
             ecs::Included<TagUsePointCloudContact>{},
             colliderDiscretization,
-            reg.get<CFinalDisplacementRef<TimeStep::Current> const>(e),
+            ecs::Get<CFinalDisplacementRef<TimeStep::Current> const>(reg, e),
             newSpatialHash);
-        reg.get<CSpatialHashTable>(e) = std::move(newSpatialHash);
+        ecs::Get<CSpatialHashTable>(reg, e) = std::move(newSpatialHash);
       }
     }
 
@@ -670,12 +672,12 @@ class ActorInterfaceImpl : public ActorInterface {
   }
 
   ColliderType GetColliderType() const override {
-    auto const* colliderInfo = reg.try_get<CColliderInfo const>(e);
+    auto const* colliderInfo = ecs::TryGet<CColliderInfo const>(reg, e);
     return colliderInfo ? colliderInfo->type : ColliderType::None;
   }
 
   RecenteringParams GetRecenteringParams() const override {
-    auto const* comp = reg.try_get<CRecenteringParams const>(e);
+    auto const* comp = ecs::TryGet<CRecenteringParams const>(reg, e);
     return comp ? *comp : RecenteringParams{.useRecentering = false};
   }
 
@@ -692,7 +694,7 @@ class ActorInterfaceImpl : public ActorInterface {
   Span<real const> GetDisplacements(Error& error) const override {
     using CurrentDisplacement = CFinalDisplacementRef<TimeStep::Current>;
     MOCHI_ERROR_IF(
-        reg.all_of<TagRodActor>(e),
+        ecs::Has<TagRodActor>(reg, e),
         error,
         "GetDisplacements is not supported for rod actors. Use GetRodPose.");
     MOCHI_ERROR_RETURN(error, {});
@@ -704,7 +706,7 @@ class ActorInterfaceImpl : public ActorInterface {
   void SetDisplacements(Span<real const> displacements, Error& error) override {
     using CurrentDisplacement = CDisplacementSlice<real, TimeStep::Current>;
     MOCHI_ERROR_IF(
-        reg.all_of<TagRodActor>(e),
+        ecs::Has<TagRodActor>(reg, e),
         error,
         "SetDisplacements is not supported for rod actors. Use SetRodPose.");
     MOCHI_ERROR_RETURN(error);
@@ -719,7 +721,7 @@ class ActorInterfaceImpl : public ActorInterface {
 
     currentDisplacement->value = AsConstView(displacements);
 
-    if (reg.all_of<TagNestedSoftActor>(e)) {
+    if (ecs::Has<TagNestedSoftActor>(reg, e)) {
       ScopedSchedulerBinding schedulerBinding(assert_cast<SceneImpl*>(scene));
       skinned::SynchronizeAfterExternalChange(reg, e);
     }
@@ -732,7 +734,7 @@ class ActorInterfaceImpl : public ActorInterface {
   void GetRodPose(Span<real> outDisplacements, Span<real> outElementFrameAxes, Error& error)
       const override {
     MOCHI_ERROR_IF_NOT(
-        reg.all_of<TagRodActor>(e), error, "GetRodPose is only supported for rod actors.");
+        ecs::Has<TagRodActor>(reg, e), error, "GetRodPose is only supported for rod actors.");
     MOCHI_ERROR_RETURN(error);
     rod::GetPose(reg, e, outDisplacements, outElementFrameAxes, error);
   }
@@ -740,7 +742,7 @@ class ActorInterfaceImpl : public ActorInterface {
   void SetRodPose(Span<real const> displacements, Span<real const> elementFrameAxes, Error& error)
       override {
     MOCHI_ERROR_IF_NOT(
-        reg.all_of<TagRodActor>(e), error, "SetRodPose is only supported for rod actors.");
+        ecs::Has<TagRodActor>(reg, e), error, "SetRodPose is only supported for rod actors.");
     MOCHI_ERROR_RETURN(error);
     rod::SetPose(reg, e, displacements, elementFrameAxes, error);
     MOCHI_ERROR_RETURN(error);
@@ -752,7 +754,7 @@ class ActorInterfaceImpl : public ActorInterface {
 
   SoftMaterialParams GetSoftMaterialParams(Error& error) const override {
     MOCHI_ERROR_IF_NOT(
-        reg.all_of<TagSoftActor>(e),
+        ecs::Has<TagSoftActor>(reg, e),
         error,
         "GetSoftMaterialParams is only supported for soft actors.");
     MOCHI_ERROR_RETURN(error, {});
@@ -760,20 +762,20 @@ class ActorInterfaceImpl : public ActorInterface {
     // TODO[T135019972] - Store the SoftMaterialParams as a component, instead of translating
     // between SoftMaterialParams and SmithNeoHookean here.
     SoftMaterialParams outParams;
-    soft::GetMaterialParams(reg.get<CSoftMaterialParams>(e), outParams);
+    soft::GetMaterialParams(ecs::Get<CSoftMaterialParams>(reg, e), outParams);
     return outParams;
   }
 
   void SetSoftMaterialParams(SoftMaterialParams const& params, Error& error) override {
     MOCHI_ERROR_IF_NOT(
-        reg.all_of<TagSoftActor>(e),
+        ecs::Has<TagSoftActor>(reg, e),
         error,
         "SetSoftMaterialParams is only supported for soft actors.");
     MOCHI_ERROR_RETURN(error);
     ValidateSoftMaterialParams(params, error);
     MOCHI_ERROR_RETURN(error);
 
-    auto& softMaterialParams = reg.get<CSoftMaterialParams>(e);
+    auto& softMaterialParams = ecs::Get<CSoftMaterialParams>(reg, e);
     auto prevDensity = softMaterialParams.density;
     soft::SetMaterialParams(params, softMaterialParams);
     if (softMaterialParams.density != prevDensity) {
@@ -785,7 +787,7 @@ class ActorInterfaceImpl : public ActorInterface {
     InvalidateActorConvergenceWeights(reg, e);
 
     // Invalidate cached reference elastic energy.
-    if (auto* query = reg.try_get<CQueryElasticEnergy>(e)) {
+    if (auto* query = ecs::TryGet<CQueryElasticEnergy>(reg, e)) {
       query->isEnergyAtRestInitialized = false;
     }
     WakeUp();
@@ -794,20 +796,20 @@ class ActorInterfaceImpl : public ActorInterface {
   void
   SetSoftMaterialParamsField(SoftMaterialParams const& params, int elementIndex, Error& error) {
     MOCHI_ERROR_IF_NOT(
-        reg.all_of<TagSoftActor>(e),
+        ecs::Has<TagSoftActor>(reg, e),
         error,
         "SetSoftMaterialParamsField is only supported for soft actors.");
     MOCHI_ERROR_RETURN(error);
 
     soft::SetMaterialParamsField(
-        params, elementIndex, GetNumElements(), reg.get<CSoftMaterialParams>(e), error);
+        params, elementIndex, GetNumElements(), ecs::Get<CSoftMaterialParams>(reg, e), error);
     MOCHI_ERROR_RETURN(error);
 
     // Invalidate actor convergence weights.
     InvalidateActorConvergenceWeights(reg, e);
 
     // Invalidate cached reference elastic energy.
-    if (auto* query = reg.try_get<CQueryElasticEnergy>(e)) {
+    if (auto* query = ecs::TryGet<CQueryElasticEnergy>(reg, e)) {
       query->isEnergyAtRestInitialized = false;
     }
     WakeUp();
@@ -815,7 +817,7 @@ class ActorInterfaceImpl : public ActorInterface {
 
   SoftMaterialParams GetSoftMaterialParamsField(int elementIndex, Error& error) const {
     MOCHI_ERROR_IF_NOT(
-        reg.all_of<TagSoftActor>(e),
+        ecs::Has<TagSoftActor>(reg, e),
         error,
         "GetSoftMaterialParamsField is only supported for soft actors.");
     MOCHI_ERROR_RETURN(error, {});
@@ -830,17 +832,17 @@ class ActorInterfaceImpl : public ActorInterface {
     // TODO[T135019972] - Store the SoftMaterialParams as a component, instead of translating
     // between SoftMaterialParams and SmithNeoHookean here.
     SoftMaterialParams outParams;
-    soft::GetMaterialParamsField(reg.get<CSoftMaterialParams>(e), elementIndex, outParams);
+    soft::GetMaterialParamsField(ecs::Get<CSoftMaterialParams>(reg, e), elementIndex, outParams);
     return outParams;
   }
 
   std::string_view GetContactLayer() const override {
-    auto const* layer = reg.try_get<CContactLayer>(e);
+    auto const* layer = ecs::TryGet<CContactLayer>(reg, e);
     return layer ? std::string_view(layer->name) : std::string_view();
   }
 
   void SetContactLayer(std::string_view const& layer) override {
-    auto* comp = reg.try_get<CContactLayer>(e);
+    auto* comp = ecs::TryGet<CContactLayer>(reg, e);
     if (!comp || comp->name == layer) {
       return; // No contact layer (e.g. links without a shape), or no change
     }
@@ -851,7 +853,7 @@ class ActorInterfaceImpl : public ActorInterface {
   }
 
   int GetNumDofs() const override {
-    auto* dofInfo = reg.try_get<CActorDofInfo>(e);
+    auto* dofInfo = ecs::TryGet<CActorDofInfo>(reg, e);
     return dofInfo ? dofInfo->dofsSize : 0;
   }
 
@@ -882,12 +884,15 @@ class ActorInterfaceImpl : public ActorInterface {
     }
 
     // GetSolutions skips links, whose pose is part of the articulated actor's solution.
-    if (reg.all_of<TagArticulatedLinkActor>(e)) {
-      auto const& state = reg.get<CRigidState<TimeStep::Current> const>(e).value;
+    if (ecs::Has<TagArticulatedLinkActor>(reg, e)) {
+      auto const& state = ecs::Get<CRigidState<TimeStep::Current> const>(reg, e).value;
       TransformToRawPose(state, AsView(pose).TopRows<RigidSize::kAll>(RigidSize::kAll));
     } else {
       GetSolutions(
-          AsView(pose), reg, MakeSingletonConstSpan(e), reg.get<CDofOffset const>(e).poseOffset);
+          AsView(pose),
+          reg,
+          MakeSingletonConstSpan(e),
+          ecs::Get<CDofOffset const>(reg, e).poseOffset);
     }
 
     // Check if we're done
@@ -904,18 +909,18 @@ class ActorInterfaceImpl : public ActorInterface {
         dofsContainer.resize(dofInfo->dofsSize);
         dofs = dofsContainer;
       }
-      if (reg.all_of<TagRigidActor>(e)) {
+      if (ecs::Has<TagRigidActor>(reg, e)) {
         ConvertRigidPoseToDofs(pose, dofs);
-      } else if (reg.all_of<TagArticulatedActor>(e)) {
-        auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
-        auto const& poseInfo = reg.get<CArticulatedJointPoseInfo const>(e);
+      } else if (ecs::Has<TagArticulatedActor>(reg, e)) {
+        auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+        auto const& poseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e);
         articulated::ConvertPoseToDofs(
             joints->jointTypes, joints->dofInfo, poseInfo, AsConstView(pose), AsView(dofs));
-      } else if (reg.all_of<TagRodActor>(e)) {
+      } else if (ecs::Has<TagRodActor>(reg, e)) {
         // For rods, DoFs are the first dofsSize entries of the pose; the remainder are axes.
         std::copy_n(pose.data(), dofInfo->dofsSize, dofs.data());
       } else {
-        MOCHI_ASSERT_VERBOSE(reg.all_of<TagRomActor>(e), "Unexpected actor type");
+        MOCHI_ASSERT_VERBOSE(ecs::Has<TagRomActor>(reg, e), "Unexpected actor type");
         rom::pivoted::ConvertPoseToDofs(pose, dofs);
       }
 
@@ -975,14 +980,14 @@ class ActorInterfaceImpl : public ActorInterface {
     MOCHI_ERROR_IF(
         !colliderInfo || colliderInfo->type == ColliderType::None, error, "Actor has no collider");
     MOCHI_ERROR_IF(
-        reg.all_of<CSdfMapping<TimeStep::Current>>(e),
+        ecs::Has<CSdfMapping<TimeStep::Current>>(reg, e),
         error,
         "Distance queries against soft actors is not yet supported");
     MOCHI_ERROR_RETURN(error);
 
     // Mapped SDF colliders are not supported.
     if (colliderInfo->type == ColliderType::Sdf) {
-      auto const* map = reg.try_get<CSdfMapping<TimeStep::Current> const>(e);
+      auto const* map = ecs::TryGet<CSdfMapping<TimeStep::Current> const>(reg, e);
       MOCHI_ERROR_IF(map, error, "Distance queries on soft actors are not supported");
       MOCHI_ERROR_RETURN(error);
     }
@@ -1012,7 +1017,7 @@ class ActorInterfaceImpl : public ActorInterface {
       case ColliderType::Sphere:
         FindPointContactsParallel(
             pointsLocal,
-            &reg.get<CSphereCollider const>(e).shape,
+            &ecs::Get<CSphereCollider const>(reg, e).shape,
             params,
             TransformRT{},
             indices,
@@ -1023,7 +1028,7 @@ class ActorInterfaceImpl : public ActorInterface {
       case ColliderType::Box:
         FindPointContactsParallel(
             pointsLocal,
-            &reg.get<CBoxCollider const>(e).shape,
+            &ecs::Get<CBoxCollider const>(reg, e).shape,
             params,
             TransformRT{},
             indices,
@@ -1034,7 +1039,7 @@ class ActorInterfaceImpl : public ActorInterface {
       case ColliderType::Mesh:
         FindPointContactsParallel(
             pointsLocal,
-            static_cast<MeshCollider const*>(&reg.get<CMeshCollider const>(e)),
+            static_cast<MeshCollider const*>(&ecs::Get<CMeshCollider const>(reg, e)),
             params,
             TransformRT{},
             indices,
@@ -1045,7 +1050,7 @@ class ActorInterfaceImpl : public ActorInterface {
       case ColliderType::Plane:
         FindPointContactsParallel(
             pointsLocal,
-            &reg.get<CPlaneCollider const>(e).shape,
+            &ecs::Get<CPlaneCollider const>(reg, e).shape,
             params,
             TransformRT{},
             indices,
@@ -1055,9 +1060,9 @@ class ActorInterfaceImpl : public ActorInterface {
         break;
       case ColliderType::Sdf: {
         // NOTE: SDF generation is asynchronous. If not yet ready, wait until it is available.
-        std::shared_ptr<Sdf const> sdfShape = reg.get<CSdfCollider const>(e).shape;
+        std::shared_ptr<Sdf const> sdfShape = ecs::Get<CSdfCollider const>(reg, e).shape;
         if (!sdfShape) {
-          auto const& gridSdfShape = reg.get<CSdfColliderPending const>(e).gridSdfShape;
+          auto const& gridSdfShape = ecs::Get<CSdfColliderPending const>(reg, e).gridSdfShape;
           gridSdfShape->GetGridSdfSemaphore().Wait();
           sdfShape = gridSdfShape->GetGridSdf();
         }
@@ -1114,9 +1119,9 @@ class ActorInterfaceImpl : public ActorInterface {
   MeshDataView GetMesh() const override {
     switch (GetActorMeshSource(reg, e)) {
       case ActorMeshSource::Simplicial: {
-        auto const& meshComp = reg.get<CSimplicialMesh>(e);
+        auto const& meshComp = ecs::Get<CSimplicialMesh>(reg, e);
         MeshDataView view = MakeActorMeshDataView(*meshComp.mesh);
-        if (auto const* shapeComp = reg.try_get<CShape const>(e)) {
+        if (auto const* shapeComp = ecs::TryGet<CShape const>(reg, e)) {
           if (auto const& skinning = shapeComp->shape->GetMeshSkinning()) {
             view.skinning = SkinningDataView{*skinning};
           }
@@ -1124,7 +1129,7 @@ class ActorInterfaceImpl : public ActorInterface {
         return view;
       }
       case ActorMeshSource::Polyline: {
-        auto const& plMeshComp = reg.get<CPolylineMesh>(e);
+        auto const& plMeshComp = ecs::Get<CPolylineMesh>(reg, e);
         MeshDataView view{};
         view.nodesPerElement = 2;
         view.coordinates = Flatten(plMeshComp.nodes);
@@ -1142,7 +1147,7 @@ class ActorInterfaceImpl : public ActorInterface {
   }
 
   MeshDataView GetSurfaceMesh() const override {
-    if (auto const* component = reg.try_get<CSurfaceMesh>(e)) {
+    if (auto const* component = ecs::TryGet<CSurfaceMesh>(reg, e)) {
       return MakeActorSurfaceMeshDataView(*component->mesh);
     }
 
@@ -1150,13 +1155,13 @@ class ActorInterfaceImpl : public ActorInterface {
   }
 
   MeshDataView GetVisualMesh() const override {
-    auto const* component = reg.try_get<CVisualMesh>(e);
+    auto const* component = ecs::TryGet<CVisualMesh>(reg, e);
     return component ? MakeActorAuxiliaryMeshDataView(*component->mesh, component->embedding.get())
                      : MeshDataView{};
   }
 
   MeshDataView GetContactSkinMesh() const override {
-    auto const* component = reg.try_get<CContactSkinMesh>(e);
+    auto const* component = ecs::TryGet<CContactSkinMesh>(reg, e);
     return component ? MakeActorAuxiliaryMeshDataView(*component->mesh, component->embedding.get())
                      : MeshDataView{};
   }
@@ -1167,7 +1172,7 @@ class ActorInterfaceImpl : public ActorInterface {
 
   ShapeHandle GetReferenceShape(Error& error) const override {
     MOCHI_ERROR_RETURN(error, {});
-    auto const* shapeComp = reg.try_get<CShape const>(e);
+    auto const* shapeComp = ecs::TryGet<CShape const>(reg, e);
     MOCHI_ERROR_IF_NOT(shapeComp && shapeComp->shape, error, "Actor has no shape.");
     MOCHI_ERROR_RETURN(error, {});
     auto* contextImpl = assert_cast<ContextImpl*>(scene->GetContext());
@@ -1191,25 +1196,25 @@ class ActorInterfaceImpl : public ActorInterface {
   Span<ArticulatedJointFrictionParams const> GetArticulatedJointFrictionParams(
       Error& error) const override {
     MOCHI_ERROR_IF_NOT(
-        reg.all_of<TagArticulatedActor>(e),
+        ecs::Has<TagArticulatedActor>(reg, e),
         error,
         "GetArticulatedJointFrictionParams is only supported for articulated actors.");
     MOCHI_ERROR_RETURN(error, {});
 
     // The joint-friction component is always present on articulated actors.
-    return reg.get<CArticulatedJointFrictionParams const>(e);
+    return ecs::Get<CArticulatedJointFrictionParams const>(reg, e);
   }
 
   void SetArticulatedJointFrictionParams(
       Span<ArticulatedJointFrictionParams const> friction,
       Error& error) override {
     MOCHI_ERROR_IF_NOT(
-        reg.all_of<TagArticulatedActor>(e),
+        ecs::Has<TagArticulatedActor>(reg, e),
         error,
         "SetArticulatedJointFrictionParams is only supported for articulated actors.");
     MOCHI_ERROR_RETURN(error);
 
-    auto& current = reg.get<CArticulatedJointFrictionParams>(e);
+    auto& current = ecs::Get<CArticulatedJointFrictionParams>(reg, e);
     MOCHI_ERROR_IF_NOT(
         isize(friction) == isize(current),
         error,
@@ -1219,7 +1224,7 @@ class ActorInterfaceImpl : public ActorInterface {
     // Validate through the shared per-joint validator so the runtime API and the build-time
     // ArticulatedActorParams validation stay in sync.
     auto const& jointTypes =
-        reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData()->jointTypes;
+        ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData()->jointTypes;
     for (int i = 0; i < isize(friction); ++i) {
       ValidateFriction(jointTypes[i], friction[i], error);
     }
@@ -1228,33 +1233,33 @@ class ActorInterfaceImpl : public ActorInterface {
     if (articulated::compound::StoreJointFrictionParams(friction, current)) {
       articulated::compound::SettleJointFrictionAnchors(
           lastParams,
-          reg.get<CArticulatedBodyShape const>(e),
-          reg.get<CArticulatedJointPoseInfo const>(e),
-          reg.get<CArticulatedReducedPose<TimeStep::Current> const>(e),
-          reg.get<CArticulatedJointFrictionAnchors>(e));
+          ecs::Get<CArticulatedBodyShape const>(reg, e),
+          ecs::Get<CArticulatedJointPoseInfo const>(reg, e),
+          ecs::Get<CArticulatedReducedPose<TimeStep::Current> const>(reg, e),
+          ecs::Get<CArticulatedJointFrictionAnchors>(reg, e));
       WakeUp();
     }
   }
 
   Span<real const> GetArticulatedJointInertiaParams(Error& error) const override {
     MOCHI_ERROR_IF_NOT(
-        reg.all_of<TagArticulatedActor>(e),
+        ecs::Has<TagArticulatedActor>(reg, e),
         error,
         "GetArticulatedJointInertiaParams is only supported for articulated actors.");
     MOCHI_ERROR_RETURN(error, {});
 
     // The joint-inertia component is always present on articulated actors.
-    return reg.get<CArticulatedInertiaParams const>(e);
+    return ecs::Get<CArticulatedInertiaParams const>(reg, e);
   }
 
   void SetArticulatedJointInertiaParams(Span<real const> inertia, Error& error) override {
     MOCHI_ERROR_IF_NOT(
-        reg.all_of<TagArticulatedActor>(e),
+        ecs::Has<TagArticulatedActor>(reg, e),
         error,
         "SetArticulatedJointInertiaParams is only supported for articulated actors.");
     MOCHI_ERROR_RETURN(error);
 
-    auto& current = reg.get<CArticulatedInertiaParams>(e);
+    auto& current = ecs::Get<CArticulatedInertiaParams>(reg, e);
     MOCHI_ERROR_IF_NOT(
         isize(inertia) == isize(current),
         error,
@@ -1264,7 +1269,7 @@ class ActorInterfaceImpl : public ActorInterface {
     // Validate through the shared per-joint validator (short-circuits once error is set),
     // mirroring the friction setter above.
     auto const& jointTypes =
-        reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData()->jointTypes;
+        ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData()->jointTypes;
     for (int i = 0; i < isize(inertia); ++i) {
       ValidateInertia(jointTypes[i], inertia[i], error);
     }
@@ -1277,9 +1282,9 @@ class ActorInterfaceImpl : public ActorInterface {
     WakeUp();
   }
 
-#define MOCHI_ERROR_RETURN_IF_NOT_ARTICULATED(...)                                            \
-  MOCHI_ERROR_RETURN(error, __VA_ARGS__);                                                     \
-  MOCHI_ERROR_IF_NOT(reg.all_of<TagArticulatedActor>(e), error, "Not an articulated actor."); \
+#define MOCHI_ERROR_RETURN_IF_NOT_ARTICULATED(...)                                               \
+  MOCHI_ERROR_RETURN(error, __VA_ARGS__);                                                        \
+  MOCHI_ERROR_IF_NOT(ecs::Has<TagArticulatedActor>(reg, e), error, "Not an articulated actor."); \
   MOCHI_ERROR_RETURN(error, __VA_ARGS__);
 
   void GetArticulatedDofLimits(Span<Real2> outDofLimits, Error& error) const override {
@@ -1294,7 +1299,7 @@ class ActorInterfaceImpl : public ActorInterface {
     Fill(outDofLimits, Real2{-kInf, kInf});
 
     // Populate from the joint-limit constraints.
-    auto const& constraints = reg.get<CArticulatedJointLimits const>(e);
+    auto const& constraints = ecs::Get<CArticulatedJointLimits const>(reg, e);
     for (auto const* constr : constraints) {
       auto dofs = constr->GetDofIndicesForActor(0);
       auto minValues = constr->GetLimitMinValues(error);
@@ -1315,12 +1320,12 @@ class ActorInterfaceImpl : public ActorInterface {
 
   Span<ActorHandle const> GetNestedLinkActors(Error& error) const override {
     MOCHI_ERROR_RETURN_IF_NOT_ARTICULATED({});
-    return reg.get<CBoneHandles const>(e).bones;
+    return ecs::Get<CBoneHandles const>(reg, e).bones;
   }
 
   Span<ActorHandle const> GetNestedSoftActors(Error& error) const override {
     MOCHI_ERROR_RETURN_IF_NOT_ARTICULATED({});
-    if (auto const* blended = reg.try_get<CBlendedComposition const>(e)) {
+    if (auto const* blended = ecs::TryGet<CBlendedComposition const>(reg, e)) {
       return blended->softHandles;
     } else {
       return {};
@@ -1373,7 +1378,7 @@ class ActorInterfaceImpl : public ActorInterface {
 
   // Set differentiability target owners after a target reset. No-op for non-differentiable actors.
   void SetArticulatedTargetOwnersAfterReset(TargetOwner owner) {
-    auto* targetOwners = reg.try_get<CTargetOwners>(e);
+    auto* targetOwners = ecs::TryGet<CTargetOwners>(reg, e);
     if (targetOwners == nullptr) {
       return;
     }
@@ -1391,7 +1396,7 @@ class ActorInterfaceImpl : public ActorInterface {
     CheckDiffStateOverwrite(error);
     MOCHI_ERROR_RETURN(error);
 
-    auto const& links = reg.get<CGroupMembers const>(e).actors;
+    auto const& links = ecs::Get<CGroupMembers const>(reg, e).actors;
     MOCHI_ERROR_IF(
         isize(links) != isize(worldFromLinks), error, "Incorrect number of link transforms");
     MOCHI_ERROR_IF_NOT(IsFinite(worldFromLinks), error, "Link transforms must be finite.");
@@ -1407,7 +1412,7 @@ class ActorInterfaceImpl : public ActorInterface {
     articulated::compound::SetArticulatedPoseFromLinks(reg, e);
 
     // If there is a controller, reset the target pose.
-    if (reg.all_of<CControllerConstraints>(e)) {
+    if (ecs::Has<CControllerConstraints>(reg, e)) {
       articulated::compound::ResetTargetLinkTransforms(reg, e, worldFromLinks, error);
       MOCHI_ERROR_RETURN(error);
       SetArticulatedTargetOwnersAfterReset(TargetOwner::PoseFromLinks);
@@ -1420,14 +1425,14 @@ class ActorInterfaceImpl : public ActorInterface {
       Error& error) const {
     MOCHI_ERROR_RETURN(error, {});
 
-    auto const& dofInfo = reg.get<CActorDofInfo const>(e);
+    auto const& dofInfo = ecs::Get<CActorDofInfo const>(reg, e);
     MOCHI_ERROR_IF(isize(dofs) != dofInfo.dofsSize, error, "Invalid pose size");
     MOCHI_ERROR_RETURN(error, {});
 
     if (dofInfo.poseSize != dofInfo.dofsSize) {
       poseContainer.resize_noinit(dofInfo.poseSize);
-      auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
-      auto const& poseInfo = reg.get<CArticulatedJointPoseInfo const>(e);
+      auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+      auto const& poseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e);
       articulated::ConvertDofsToPose(
           joints->jointTypes, joints->dofInfo, poseInfo, AsConstView(dofs), AsView(poseContainer));
       return poseContainer;
@@ -1454,7 +1459,7 @@ class ActorInterfaceImpl : public ActorInterface {
     MOCHI_DEFER(WakeUp());
 
     // If there is a controller, reset the target pose.
-    if (reg.all_of<CControllerConstraints>(e)) {
+    if (ecs::Has<CControllerConstraints>(reg, e)) {
       articulated::compound::ResetTargetPose(reg, e, poseSpan, error);
       MOCHI_ERROR_RETURN(error);
       SetArticulatedTargetOwnersAfterReset(TargetOwner::PoseFromJoints);
@@ -1472,10 +1477,10 @@ class ActorInterfaceImpl : public ActorInterface {
     MOCHI_DEFER(WakeUp());
 
     // If there is a controller, set the target velocity
-    if (reg.all_of<CControllerConstraints>(e)) {
+    if (ecs::Has<CControllerConstraints>(reg, e)) {
       articulated::compound::SetTargetJointVelocities(reg, e, velocities, error);
       MOCHI_ERROR_RETURN(error);
-      if (auto* targetOwners = reg.try_get<CTargetOwners>(e)) {
+      if (auto* targetOwners = ecs::TryGet<CTargetOwners>(reg, e)) {
         SetArticulatedTargetVelOwner(
             TargetOwner::JointVelocities, reg.ctx<CSceneStepCounter const>().value, *targetOwners);
       }
@@ -1488,9 +1493,9 @@ class ActorInterfaceImpl : public ActorInterface {
       Span<real> outPose,
       Error& error) const override {
     MOCHI_ERROR_RETURN_IF_NOT_ARTICULATED();
-    auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
-    auto const& poseInfo = reg.get<CArticulatedJointPoseInfo const>(e);
-    auto const& actorDofInfo = reg.get<CActorDofInfo const>(e);
+    auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+    auto const& poseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e);
+    auto const& actorDofInfo = ecs::Get<CActorDofInfo const>(reg, e);
     int const numDofs = actorDofInfo.dofsSize;
     MOCHI_ERROR_IF(isize(pose) != numDofs, error, "Invalid size of pose");
     MOCHI_ERROR_IF(isize(deltaDofs) != numDofs, error, "Invalid size of delta DoFs");
@@ -1533,9 +1538,9 @@ class ActorInterfaceImpl : public ActorInterface {
       Span<real> outDeltaDofs,
       Error& error) const override {
     MOCHI_ERROR_RETURN_IF_NOT_ARTICULATED();
-    auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
-    auto const& poseInfo = reg.get<CArticulatedJointPoseInfo const>(e);
-    auto const& actorDofInfo = reg.get<CActorDofInfo const>(e);
+    auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+    auto const& poseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e);
+    auto const& actorDofInfo = ecs::Get<CActorDofInfo const>(reg, e);
     int const numDofs = actorDofInfo.dofsSize;
     MOCHI_ERROR_IF(isize(outDeltaDofs) != numDofs, error, "Invalid size of delta");
     MOCHI_ERROR_RETURN(error);
@@ -1568,8 +1573,8 @@ class ActorInterfaceImpl : public ActorInterface {
       Span<real> outRotDistances,
       Error& error) const override {
     MOCHI_ERROR_RETURN_IF_NOT_ARTICULATED();
-    auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
-    auto const& poseInfo = reg.get<CArticulatedJointPoseInfo const>(e);
+    auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+    auto const& poseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e);
     MOCHI_ERROR_IF_NOT(
         outTransDistances.size() == isize(joints->jointTypes), error, "Invalid output size.");
     MOCHI_ERROR_IF_NOT(
@@ -1597,7 +1602,7 @@ class ActorInterfaceImpl : public ActorInterface {
 
   bool HasArticulatedPoseController(Error& error) const override {
     MOCHI_ERROR_RETURN_IF_NOT_ARTICULATED(false);
-    return reg.all_of<CControllerConstraints>(e);
+    return ecs::Has<CControllerConstraints>(reg, e);
   }
 
   void AddArticulatedPoseController(PoseControllerParams const& params, Error& error) override {
@@ -1650,7 +1655,7 @@ class ActorInterfaceImpl : public ActorInterface {
 
     // Validate dofOrLinkIndices values and check for duplicates
     int const numDofs = GetNumDofs();
-    auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
+    auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
     int const numLinks = isize(GetNestedLinkActors(ErrorAssert{})); // = num active joints
 
     {
@@ -1714,7 +1719,7 @@ class ActorInterfaceImpl : public ActorInterface {
         }
 
         MOCHI_ERROR_IF(
-            (hasLinkTarget || hasPoseTarget) && !reg.all_of<CControllerConstraints>(e),
+            (hasLinkTarget || hasPoseTarget) && !ecs::Has<CControllerConstraints>(reg, e),
             error,
             "No pose controller.");
         MOCHI_ERROR_RETURN(error);
@@ -1812,9 +1817,9 @@ class ActorInterfaceImpl : public ActorInterface {
 
 #undef MOCHI_ERROR_RETURN_IF_NOT_ARTICULATED
 
-#define MOCHI_ERROR_RETURN_IF_NO_CONTROLLER(...)                                           \
-  MOCHI_ERROR_RETURN(error, __VA_ARGS__);                                                  \
-  MOCHI_ERROR_IF_NOT(reg.all_of<CControllerConstraints>(e), error, "No pose controller."); \
+#define MOCHI_ERROR_RETURN_IF_NO_CONTROLLER(...)                                              \
+  MOCHI_ERROR_RETURN(error, __VA_ARGS__);                                                     \
+  MOCHI_ERROR_IF_NOT(ecs::Has<CControllerConstraints>(reg, e), error, "No pose controller."); \
   MOCHI_ERROR_RETURN(error, __VA_ARGS__);
 
   void RemoveArticulatedPoseController(Error& error) override {
@@ -1822,10 +1827,10 @@ class ActorInterfaceImpl : public ActorInterface {
     MOCHI_DEFER(WakeUp());
 
     // Destroy controller constraints
-    auto const& constraints = reg.get<CControllerConstraints>(e).impl;
+    auto const& constraints = ecs::Get<CControllerConstraints>(reg, e).impl;
     for (auto const& constraint : constraints) {
       auto& constraintInfo =
-          reg.get<CConstraintInfo>(GetEntityUnchecked(constraint.constraint->GetHandle()));
+          ecs::Get<CConstraintInfo>(reg, GetEntityUnchecked(constraint.constraint->GetHandle()));
       MOCHI_ASSERT_VERBOSE(
           constraintInfo.isActorOwned, "Pose-controller constraints must be actor-owned.");
       constraintInfo.isActorOwned = false;
@@ -1857,7 +1862,7 @@ class ActorInterfaceImpl : public ActorInterface {
     if (changed) {
       WakeUp();
     }
-    if (auto* targetOwners = reg.try_get<CTargetOwners>(e)) {
+    if (auto* targetOwners = ecs::TryGet<CTargetOwners>(reg, e)) {
       SetArticulatedTargetPoseOwner(
           TargetOwner::TargetLinkTransforms,
           reg.ctx<CSceneStepCounter const>().value,
@@ -1881,7 +1886,7 @@ class ActorInterfaceImpl : public ActorInterface {
     if (changed) {
       WakeUp();
     }
-    if (auto* targetOwners = reg.try_get<CTargetOwners>(e)) {
+    if (auto* targetOwners = ecs::TryGet<CTargetOwners>(reg, e)) {
       SetArticulatedTargetPoseOwner(
           TargetOwner::TargetPose, reg.ctx<CSceneStepCounter const>().value, *targetOwners);
     }
@@ -1922,7 +1927,7 @@ class ActorInterfaceImpl : public ActorInterface {
     articulated::compound::SetTargetJointVelocities(reg, e, velocity, error);
     MOCHI_ERROR_RETURN(error);
     WakeUp();
-    if (auto* targetOwners = reg.try_get<CTargetOwners>(e)) {
+    if (auto* targetOwners = ecs::TryGet<CTargetOwners>(reg, e)) {
       SetArticulatedTargetVelOwner(
           TargetOwner::TargetVelocity, reg.ctx<CSceneStepCounter const>().value, *targetOwners);
     }
@@ -1953,14 +1958,15 @@ class ActorInterfaceImpl : public ActorInterface {
     MOCHI_ERROR_IF(outPose.size() != GetNumDofs(), error, "Invalid pose size");
     MOCHI_ERROR_RETURN(error);
 
-    auto pose = MakeConstSpan(reg.get<CControllerTarget<TimeStep::Current> const>(e).JointPose());
+    auto pose =
+        MakeConstSpan(ecs::Get<CControllerTarget<TimeStep::Current> const>(reg, e).JointPose());
 
     // Copy the pose or convert pose to dofs if necessary
     if (pose.size() == outPose.size()) {
       std::ranges::copy(pose, outPose.begin());
     } else {
-      auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
-      auto const& poseInfo = reg.get<CArticulatedJointPoseInfo const>(e);
+      auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+      auto const& poseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e);
       articulated::ConvertPoseToDofs(
           joints->jointTypes, joints->dofInfo, poseInfo, AsConstView(pose), AsView(outPose));
     }
@@ -2001,25 +2007,25 @@ class ActorInterfaceImpl : public ActorInterface {
     MOCHI_ERROR_RETURN(error);
     MOCHI_PROFILE_SCOPE();
 
-    if (reg.all_of<TagRodActor>(e)) {
+    if (ecs::Has<TagRodActor>(reg, e)) {
       // The frame axes hold the accumulated twist, so reset them along with the twist DoFs.
-      auto& currPose = reg.get<CRodPose<TimeStep::Current>>(e).value;
+      auto& currPose = ecs::Get<CRodPose<TimeStep::Current>>(reg, e).value;
       currPose.displacements.SetZero();
-      currPose.frameAxes = reg.get<CReferenceElementFrameAxes const>(e).axes;
-      reg.get<CRodPose<TimeStep::Previous>>(e).value = currPose;
-      reg.get<CVelocitySlice<real, TimeStep::Current>>(e).value.SetZero();
-      reg.get<CVelocitySlice<real, TimeStep::Previous>>(e).value.SetZero();
+      currPose.frameAxes = ecs::Get<CReferenceElementFrameAxes const>(reg, e).axes;
+      ecs::Get<CRodPose<TimeStep::Previous>>(reg, e).value = currPose;
+      ecs::Get<CVelocitySlice<real, TimeStep::Current>>(reg, e).value.SetZero();
+      ecs::Get<CVelocitySlice<real, TimeStep::Previous>>(reg, e).value.SetZero();
     } else {
-      auto* currDispl = reg.try_get<CDisplacementSlice<real, TimeStep::Current>>(e);
+      auto* currDispl = ecs::TryGet<CDisplacementSlice<real, TimeStep::Current>>(reg, e);
       MOCHI_ERROR_IF(
           currDispl == nullptr, error, "CDisplacementSlice<real, TimeStep::Current> required.");
-      auto* prevDispl = reg.try_get<CDisplacementSlice<real, TimeStep::Previous>>(e);
+      auto* prevDispl = ecs::TryGet<CDisplacementSlice<real, TimeStep::Previous>>(reg, e);
       MOCHI_ERROR_IF(
           prevDispl == nullptr, error, "CDisplacementSlice<real, TimeStep::Previous> required.");
-      auto* currVel = reg.try_get<CVelocitySlice<real, TimeStep::Current>>(e);
+      auto* currVel = ecs::TryGet<CVelocitySlice<real, TimeStep::Current>>(reg, e);
       MOCHI_ERROR_IF(
           currVel == nullptr, error, "CVelocitySlice<real, TimeStep::Current> required.");
-      auto* prevVel = reg.try_get<CVelocitySlice<real, TimeStep::Previous>>(e);
+      auto* prevVel = ecs::TryGet<CVelocitySlice<real, TimeStep::Previous>>(reg, e);
       MOCHI_ERROR_IF(
           prevVel == nullptr, error, "CVelocitySlice<real, TimeStep::Previous> required.");
       MOCHI_ERROR_RETURN(error);
@@ -2029,7 +2035,7 @@ class ActorInterfaceImpl : public ActorInterface {
       prevVel->value.SetZero();
     }
 
-    if (reg.all_of<TagNestedSoftActor>(e)) {
+    if (ecs::Has<TagNestedSoftActor>(reg, e)) {
       ScopedSchedulerBinding schedulerBinding(assert_cast<SceneImpl*>(scene));
       skinned::SynchronizeAfterExternalChange(reg, e);
     }
@@ -2054,16 +2060,16 @@ class ActorInterfaceImpl : public ActorInterface {
 
   Span<real const> GetNodeVelocitiesLocal(Error& error) const override {
     MOCHI_ERROR_IF_NOT(
-        reg.any_of<TagDeformableActor>(e),
+        ecs::Has<TagDeformableActor>(reg, e),
         error,
         "GetNodeVelocitiesLocal is only supported for soft, shell and rod actors.");
     MOCHI_ERROR_IF(
-        reg.any_of<TagNestedSoftActor>(e),
+        ecs::Has<TagNestedSoftActor>(reg, e),
         error,
         "GetNodeVelocitiesLocal is not currently implemented for nested soft actors, whose "
         "velocities combine their links' motion with their own deformation.");
     MOCHI_ERROR_RETURN(error, {});
-    return reg.get<CVelocitySlice<real, TimeStep::Current> const>(e).value;
+    return ecs::Get<CVelocitySlice<real, TimeStep::Current> const>(reg, e).value;
   }
 
   void SetNodeVelocitiesLocal(Span<real const> velocitiesLocal, Error& error) override {
@@ -2093,12 +2099,12 @@ class ActorInterfaceImpl : public ActorInterface {
   }
 
   Span<int const> GetBoundaryConditionDofIndices() const override {
-    auto const* bc = reg.try_get<CDofPositionsBC>(e); // optional component
+    auto const* bc = ecs::TryGet<CDofPositionsBC>(reg, e); // optional component
     return bc ? bc->dofIndices : Span<int const>{};
   }
 
   Span<real const> GetBoundaryConditionDofValuesWorld() const override {
-    auto const* bc = reg.try_get<CDofPositionsBC>(e); // optional component
+    auto const* bc = ecs::TryGet<CDofPositionsBC>(reg, e); // optional component
     return bc ? bc->dofValues : Span<real const>{};
   }
 
@@ -2107,15 +2113,15 @@ class ActorInterfaceImpl : public ActorInterface {
       entt::entity e,
       Error& error) {
     MOCHI_ERROR_IF(
-        reg.any_of<TagNestedSoftActor>(e),
+        ecs::Has<TagNestedSoftActor>(reg, e),
         error,
         "Boundary condition setters are not supported for nested soft actors.");
     MOCHI_ERROR_IF(
-        reg.any_of<TagArticulatedLinkActor>(e),
+        ecs::Has<TagArticulatedLinkActor>(reg, e),
         error,
         "Boundary condition setters are not supported for nested link actors. Set boundary conditions on the articulated actor instead.");
     MOCHI_ERROR_IF(
-        reg.any_of<TagRodActor>(e),
+        ecs::Has<TagRodActor>(reg, e),
         error,
         "Boundary conditions are not supported for rod actors. Use constraints instead.");
   }
@@ -2132,9 +2138,11 @@ class ActorInterfaceImpl : public ActorInterface {
     // General error checking
     auto const* dofInfo = MOCHI_TRY_GET(CActorDofInfo, reg, e, error);
     MOCHI_ERROR_IF(
-        (reg.any_of<TagRomActor>(e)), error, "ROM actors do not yet support boundary conditions.");
+        (ecs::Has<TagRomActor>(reg, e)),
+        error,
+        "ROM actors do not yet support boundary conditions.");
     MOCHI_ERROR_IF(
-        !reg.all_of<CDirichletBC<real>>(e),
+        !ecs::Has<CDirichletBC<real>>(reg, e),
         error,
         "This type of actor does not support boundary conditions.");
     MOCHI_ERROR_IF(
@@ -2168,7 +2176,7 @@ class ActorInterfaceImpl : public ActorInterface {
 
       // Append cache for efficient column zeroing in sparse and block sparse actor matrices. It
       // indexes the dresidual the solver uses, the reduced one for articulated actors.
-      if (auto const* actorSnle = reg.try_get<CActorSnle const>(e)) {
+      if (auto const* actorSnle = ecs::TryGet<CActorSnle const>(reg, e)) {
         AppendColValueIndexCache(
             AsConstView(
                 actorSnle->UseReduced() ? actorSnle->reducedDResidual : actorSnle->fullDResidual),
@@ -2204,7 +2212,7 @@ class ActorInterfaceImpl : public ActorInterface {
       }
     };
 
-    if (reg.any_of<TagSoftActor, TagShellActor>(e)) {
+    if (ecs::HasAny<TagSoftActor, TagShellActor>(reg, e)) {
       // Soft actor
       MOCHI_ERROR_IF(
           (dofIndices.size() % 3) != 0,
@@ -2243,15 +2251,15 @@ class ActorInterfaceImpl : public ActorInterface {
       return hasSomeRotation(rotInds) != hasAllRotations(rotInds);
     };
 
-    if (reg.all_of<TagRigidActor>(e)) {
+    if (ecs::Has<TagRigidActor>(reg, e)) {
       // Rigid actor
       std::array<int, RigidSize::kDRot> constexpr kRotInds = {
           RigidSize::kDTrans, RigidSize::kDTrans + 1, RigidSize::kDTrans + 2};
       MOCHI_ERROR_IF(hasPartialRotationBCs(kRotInds), error, "Rotation BCs must be all or none.");
     } else {
       // Articulated actor
-      MOCHI_ASSERT_VERBOSE(reg.all_of<TagArticulatedActor>(e), "Unexpected actor type");
-      auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
+      MOCHI_ASSERT_VERBOSE(ecs::Has<TagArticulatedActor>(reg, e), "Unexpected actor type");
+      auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
       for (auto const& dof : joints->dofInfo) {
         if (dof.rotSize <= 1) {
           continue;
@@ -2289,13 +2297,13 @@ class ActorInterfaceImpl : public ActorInterface {
       pose.resize_noinit(dofInfo->poseSize);
       DynamicArray<bool> indsPose(&allocator);
       indsPose.resize_noinit(dofInfo->poseSize);
-      if (reg.all_of<TagRigidActor>(e)) {
+      if (ecs::Has<TagRigidActor>(reg, e)) {
         ConvertRigidDofsToPose(dofs, pose);
         ConvertRigidDofFlagsToPoseFlags(indsDofs, indsPose);
       } else {
-        MOCHI_ASSERT_VERBOSE(reg.all_of<TagArticulatedActor>(e), "Unexpected actor type");
-        auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
-        auto const& poseInfo = reg.get<CArticulatedJointPoseInfo const>(e);
+        MOCHI_ASSERT_VERBOSE(ecs::Has<TagArticulatedActor>(reg, e), "Unexpected actor type");
+        auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+        auto const& poseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e);
         articulated::ConvertDofsToPose(
             joints->jointTypes, joints->dofInfo, poseInfo, AsConstView(dofs), AsView(pose));
         articulated::ConvertDofFlagsToPoseFlags(
@@ -2344,7 +2352,7 @@ class ActorInterfaceImpl : public ActorInterface {
     MOCHI_ERROR_RETURN(error);
 
     MOCHI_ERROR_IF(
-        !(reg.any_of<TagSoftActor, TagShellActor>(e)),
+        !(ecs::HasAny<TagSoftActor, TagShellActor>(reg, e)),
         error,
         "This function is only supported by soft and shell actors. For other types of actors, use AddBoundaryConditionDofsWorld.");
     MOCHI_ERROR_RETURN(error);
@@ -2383,7 +2391,7 @@ class ActorInterfaceImpl : public ActorInterface {
     MOCHI_ERROR_RETURN(error);
 
     MOCHI_ERROR_IF(
-        !(reg.any_of<TagSoftActor, TagShellActor>(e)),
+        !(ecs::HasAny<TagSoftActor, TagShellActor>(reg, e)),
         error,
         "This function is only supported by soft and shell actors.");
     auto const* shapeComp = MOCHI_TRY_GET(CShape, reg, e, error);
@@ -2408,7 +2416,7 @@ class ActorInterfaceImpl : public ActorInterface {
 
     if (!constrainedNodes.empty()) {
       VMatrix4x4r const worldFromLocalT =
-          ToVMatrix4x4Transpose(reg.get<CRootTransform const>(e).worldFromLocal);
+          ToVMatrix4x4Transpose(ecs::Get<CRootTransform const>(reg, e).worldFromLocal);
       auto const referencePositions3 = Unflatten<Real3 const>(referencePositions);
       DynamicArray<Real3> constrainedPositionsWorld;
       constrainedPositionsWorld.reserve(constrainedNodes.size());
@@ -2434,7 +2442,7 @@ class ActorInterfaceImpl : public ActorInterface {
   }
 
   void ClearBoundaryConditions() override {
-    auto* bc = reg.try_get<CDofPositionsBC>(e); // Optional component
+    auto* bc = ecs::TryGet<CDofPositionsBC>(reg, e); // Optional component
     if (bc && bc->Clear()) {
       WakeUp();
     }
@@ -2448,7 +2456,7 @@ class ActorInterfaceImpl : public ActorInterface {
 
     MOCHI_ERROR_IF(dofIndices.size() != forceValues.size(), error, "Sizes do not match.");
     MOCHI_ERROR_IF_NOT(IsFinite(forceValues), error, "External forces must be finite.");
-    auto* externalForces = reg.try_get<CExternalForces>(e);
+    auto* externalForces = ecs::TryGet<CExternalForces>(reg, e);
     MOCHI_ERROR_IF_NOT(externalForces, error, "This actor does not support external forces.");
     MOCHI_ERROR_RETURN(error);
 
@@ -2457,7 +2465,7 @@ class ActorInterfaceImpl : public ActorInterface {
       return;
     }
 
-    int const numDofs = reg.get<CActorDofInfo const>(e).dofsSize;
+    int const numDofs = ecs::Get<CActorDofInfo const>(reg, e).dofsSize;
     MOCHI_ERROR_IF(
         Min(dofIndices) < 0 || Max(dofIndices) >= numDofs,
         error,
@@ -2465,7 +2473,7 @@ class ActorInterfaceImpl : public ActorInterface {
     MOCHI_ERROR_RETURN(error);
     MOCHI_ERROR_IF_NOT(IsUnique(dofIndices), error, "External force DoF indices must be unique.");
     MOCHI_ERROR_RETURN(error);
-    if (reg.any_of<TagRodActor>(e) && !reg.get<CPolylineMesh>(e).isClosedLoop) {
+    if (ecs::Has<TagRodActor>(reg, e) && !ecs::Get<CPolylineMesh>(reg, e).isClosedLoop) {
       int const paddingDofIndex = numDofs - 1;
       for (int i = 0; i < isize(dofIndices); ++i) {
         MOCHI_ERROR_IF(
@@ -2485,7 +2493,7 @@ class ActorInterfaceImpl : public ActorInterface {
   }
 
   void ClearExternalForces() override {
-    auto* externalForces = reg.try_get<CExternalForces>(e); // optional component
+    auto* externalForces = ecs::TryGet<CExternalForces>(reg, e); // optional component
     if (externalForces && !externalForces->Empty()) {
       externalForces->Clear();
       WakeUp();
@@ -2496,7 +2504,7 @@ class ActorInterfaceImpl : public ActorInterface {
   // Records a write of the external forces for back-propagation. No-op for non-differentiable
   // actors.
   void RecordExternalForcesWrite() {
-    if (auto* setStep = reg.try_get<CExternalForcesSetStep>(e)) {
+    if (auto* setStep = ecs::TryGet<CExternalForcesSetStep>(reg, e)) {
       setStep->value = reg.ctx<CSceneStepCounter const>().value;
     }
   }
@@ -2506,7 +2514,7 @@ class ActorInterfaceImpl : public ActorInterface {
     MOCHI_ERROR_IF(isize(outForces) != numDofs, error, "outForces size must equal number of DOFs.");
     MOCHI_ERROR_RETURN(error);
     std::ranges::fill(outForces, real{});
-    auto const* ef = reg.try_get<CExternalForces const>(e);
+    auto const* ef = ecs::TryGet<CExternalForces const>(reg, e);
     if (ef && !ef->Empty()) {
       for (int i = 0; i < isize(ef->dofs); ++i) {
         outForces[ef->dofs[i]] = ef->forces[i];
@@ -2515,7 +2523,7 @@ class ActorInterfaceImpl : public ActorInterface {
   }
 
   Span<ContactPoint const> GetContactPointsWorld(Error& error) const override {
-    auto* query = reg.try_get<CQueryContactPoints>(e);
+    auto* query = ecs::TryGet<CQueryContactPoints>(reg, e);
     MOCHI_ERROR_IF(
         !query || !query->isInitialized,
         error,
@@ -2525,7 +2533,7 @@ class ActorInterfaceImpl : public ActorInterface {
   }
 
   SdfDistances GetSdfDistances(Error& error) const override {
-    auto* query = reg.try_get<CQuerySdfDistances>(e);
+    auto* query = ecs::TryGet<CQuerySdfDistances>(reg, e);
     MOCHI_ERROR_IF(
         !query,
         error,
@@ -2541,7 +2549,7 @@ class ActorInterfaceImpl : public ActorInterface {
   }
 
   Span<NodeContactForce const> GetNodeContactForcesWorld(Error& error) const override {
-    auto* query = reg.try_get<CQueryNodeContactForces>(e);
+    auto* query = ecs::TryGet<CQueryNodeContactForces>(reg, e);
     MOCHI_ERROR_IF(
         !query || !query->isInitialized,
         error,
@@ -2552,7 +2560,7 @@ class ActorInterfaceImpl : public ActorInterface {
 
 #define MOCHI_ERROR_RETURN_IF_NO_CONTACT_QUERY(...)                                                         \
   MOCHI_ERROR_RETURN(error, __VA_ARGS__);                                                                   \
-  auto* query = reg.try_get<CQueryActorContactForces>(e);                                                   \
+  auto* query = ecs::TryGet<CQueryActorContactForces>(reg, e);                                              \
   MOCHI_ERROR_IF(                                                                                           \
       !query || !query->isInitialized,                                                                      \
       error,                                                                                                \
@@ -2567,7 +2575,7 @@ class ActorInterfaceImpl : public ActorInterface {
 
   Real3 GetContactTorqueWorld(Error& error) const override {
     MOCHI_ERROR_IF_NOT(
-        reg.all_of<TagRigidActor>(e),
+        ecs::Has<TagRigidActor>(reg, e),
         error,
         "GetContactTorqueWorld only supported for rigid actors.");
     MOCHI_ERROR_RETURN_IF_NO_CONTACT_QUERY({});
@@ -2622,20 +2630,20 @@ class ActorInterfaceImpl : public ActorInterface {
   }
 
   void* GetUserData() const override {
-    auto const* cdata = reg.try_get<CUserData>(e);
+    auto const* cdata = ecs::TryGet<CUserData>(reg, e);
     return cdata ? cdata->userData : nullptr;
   }
 
   bool IsNestedLinkActor() const override {
-    return reg.all_of<TagArticulatedLinkActor>(e);
+    return ecs::Has<TagArticulatedLinkActor>(reg, e);
   }
 
   ActorHandle GetArticulatedActor(Error& error) const override {
     MOCHI_ERROR_RETURN(error, {});
-    if (auto const* articulated = reg.try_get<CArticulatedEntity const>(e)) {
+    if (auto const* articulated = ecs::TryGet<CArticulatedEntity const>(reg, e)) {
       return GetActorHandle(articulated->entity, scene->GetHandle());
     }
-    if (auto const* composition = reg.try_get<CSkinnedComposition const>(e)) {
+    if (auto const* composition = ecs::TryGet<CSkinnedComposition const>(reg, e)) {
       return composition->articulatedHandle;
     }
     MOCHI_ERROR_SET(error, "Actor is not a nested link or nested soft actor.");
@@ -2644,18 +2652,18 @@ class ActorInterfaceImpl : public ActorInterface {
 
 #define MOCHI_ERROR_RETURN_IF_NOT_LINK(...)                                   \
   MOCHI_ERROR_RETURN(error, __VA_ARGS__);                                     \
-  auto const* articulated = reg.try_get<CArticulatedEntity const>(e);         \
+  auto const* articulated = ecs::TryGet<CArticulatedEntity const>(reg, e);    \
   MOCHI_ERROR_IF_NOT(articulated, error, "Actor is not an articulated link"); \
   MOCHI_ERROR_RETURN(error, __VA_ARGS__);
 
   bool IsNestedSoftActor() const override {
-    return reg.all_of<TagNestedSoftActor>(e);
+    return ecs::Has<TagNestedSoftActor>(reg, e);
   }
 
   Span<real const> GetArticulatedJacobian(Error& error) const override {
     MOCHI_ERROR_RETURN_IF_NOT_LINK({});
-    auto const& jacobian = reg.get<CArticulatedJacobian const>(articulated->entity).value;
-    auto& rows = reg.get<CArticulatedLinkJacobianRows>(e).value;
+    auto const& jacobian = ecs::Get<CArticulatedJacobian const>(reg, articulated->entity).value;
+    auto& rows = ecs::Get<CArticulatedLinkJacobianRows>(reg, e).value;
     rows.Resize(RigidSize::kDAll, jacobian.NumDofs());
     jacobian.LinkToDense(articulated->linkIndex, rows);
     return rows;
@@ -2883,7 +2891,7 @@ void experimental::SetActorPreconditionerType(
 
   auto& reg = actorImpl->reg;
   auto const e = actorImpl->e;
-  auto* actorSnle = reg.try_get<CActorSnle>(e);
+  auto* actorSnle = ecs::TryGet<CActorSnle>(reg, e);
   MOCHI_ERROR_IF(
       !actorSnle || !actorSnle->useInSolver,
       error,
@@ -2891,21 +2899,21 @@ void experimental::SetActorPreconditionerType(
   MOCHI_ERROR_RETURN(error);
 
   bool supported = false;
-  if (reg.any_of<TagRigidActor, TagArticulatedActor>(e)) {
+  if (ecs::HasAny<TagRigidActor, TagArticulatedActor>(reg, e)) {
     supported = preconditionerType == PreconditionerType::Jacobi ||
         preconditionerType == PreconditionerType::SymInverse;
-  } else if (reg.any_of<TagSoftActor>(e)) {
+  } else if (ecs::Has<TagSoftActor>(reg, e)) {
     supported = preconditionerType == PreconditionerType::Jacobi ||
         preconditionerType == PreconditionerType::SymInverse ||
         (!actorSnle->UseReduced() &&
          (preconditionerType == PreconditionerType::BlockJacobi ||
           preconditionerType == PreconditionerType::AMG));
-  } else if (reg.any_of<TagShellActor>(e)) {
+  } else if (ecs::Has<TagShellActor>(reg, e)) {
     supported = preconditionerType == PreconditionerType::Jacobi ||
         preconditionerType == PreconditionerType::BlockJacobi ||
         preconditionerType == PreconditionerType::AMG ||
         preconditionerType == PreconditionerType::SymInverse;
-  } else if (reg.any_of<TagRodActor>(e)) {
+  } else if (ecs::Has<TagRodActor>(reg, e)) {
     supported = preconditionerType == PreconditionerType::Jacobi ||
         preconditionerType == PreconditionerType::BlockJacobi ||
         preconditionerType == PreconditionerType::SymInverse ||
@@ -2919,8 +2927,8 @@ void experimental::SetActorPreconditionerType(
     return;
   }
 
-  if (preconditionerType == PreconditionerType::SymInverse && reg.any_of<TagDeformableActor>(e) &&
-      !actorSnle->UseReduced()) {
+  if (preconditionerType == PreconditionerType::SymInverse &&
+      ecs::Has<TagDeformableActor>(reg, e) && !actorSnle->UseReduced()) {
     MOCHI_LOG_WARNING(
         "SymInverse preconditioner may be prohibitively expensive for full-order deformable actors.");
   }
@@ -2939,7 +2947,7 @@ void experimental::EnableNewtonEulerInertia(Actor* actor, bool enable, Error& er
   auto e = actorImpl->e;
 
   MOCHI_ERROR_IF_NOT(
-      (reg.any_of<TagRigidActor, TagArticulatedActor>(e)),
+      (ecs::HasAny<TagRigidActor, TagArticulatedActor>(reg, e)),
       error,
       "EnableNewtonEulerInertia is only supported for rigid and articulated actors.");
   MOCHI_ERROR_RETURN(error);
@@ -2947,7 +2955,7 @@ void experimental::EnableNewtonEulerInertia(Actor* actor, bool enable, Error& er
 
   // Newton-Euler inertia should not be used with differentiability. But perhaps the user is not
   // setting it up to compute derivatives, so just log a warning.
-  if (enable && reg.any_of<CDiffStateGrad>(e)) {
+  if (enable && ecs::Has<CDiffStateGrad>(reg, e)) {
     MOCHI_LOG_WARNING_ONCE("\nNewton-Euler inertia is not supported with differentiability.");
   }
 
@@ -2963,7 +2971,7 @@ void experimental::EnableNewtonEulerInertia(Actor* actor, bool enable, Error& er
   enableActor(e);
 
   // If the actor is articulated, enable/disable on all of its links
-  auto const* links = reg.try_get<CBoneHandles const>(e);
+  auto const* links = ecs::TryGet<CBoneHandles const>(reg, e);
   if (!links) {
     return;
   }
@@ -2981,12 +2989,12 @@ bool experimental::IsNewtonEulerInertiaEnabled(Actor const* actor, Error& error)
   auto e = actorImpl->e;
 
   MOCHI_ERROR_IF_NOT(
-      (reg.any_of<TagRigidActor, TagArticulatedActor>(e)),
+      (ecs::HasAny<TagRigidActor, TagArticulatedActor>(reg, e)),
       error,
       "IsNewtonEulerInertiaEnabled is only supported for rigid and articulated actors.");
   MOCHI_ERROR_RETURN(error, {});
 
-  return reg.all_of<TagUseNewtonEulerInertia>(e);
+  return ecs::Has<TagUseNewtonEulerInertia>(reg, e);
 }
 
 // Output duals (Get*Backward) require BackPropagationPhase::Prepared. Input duals (Set*Backward)
@@ -3025,7 +3033,7 @@ static void GetRigidTransformBackward(
     Error& error) {
   MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(, BackPropagationPhase::Prepared);
   MOCHI_ERROR_IF(
-      actor->GetType() != ActorType::Rigid || !reg.all_of<CRigidBodyInertia>(actorImpl->e),
+      actor->GetType() != ActorType::Rigid || !ecs::Has<CRigidBodyInertia>(reg, actorImpl->e),
       error,
       "Only rigid actors (including links) are supported.");
   MOCHI_ERROR_IF_NOT(isize(gradOutput) == RigidSize::kAll, error, "gradOutput size must be 7.");
@@ -3041,7 +3049,7 @@ static void GetRigidTransformBackward(
   if (isRootTransform) {
     // The rigid state stores the center-of-mass transform, while GetRootTransform returns
     // x_root = x_com - R * com_local. Add the indirect rotation gradient from the root translation.
-    auto const& rbInertia = reg.get<CRigidBodyInertia const>(actorImpl->e);
+    auto const& rbInertia = ecs::Get<CRigidBodyInertia const>(reg, actorImpl->e);
     Vec4r const comOffsetWorld = transform.GetRotation() * rbInertia.GetCenterOfMassLocal();
     auto const gradTranslation = Load<Vec4r>(gradOutput.data()); // The 4th entry is not used.
     Vec4r const gradRotationFromTranslation = Cross3(gradTranslation, comOffsetWorld);
@@ -3051,13 +3059,13 @@ static void GetRigidTransformBackward(
 
   if (actor->IsNestedLinkActor()) {
     // For link actors, project through the FK Jacobian to the parent articulated actor's DoFs.
-    auto const& artEntity = reg.get<CArticulatedEntity const>(actorImpl->e);
-    auto const& jacobian = reg.get<CArticulatedJacobian const>(artEntity.entity).value;
-    auto& stateGrad = reg.get<CDiffStateGrad>(artEntity.entity);
+    auto const& artEntity = ecs::Get<CArticulatedEntity const>(reg, actorImpl->e);
+    auto const& jacobian = ecs::Get<CArticulatedJacobian const>(reg, artEntity.entity).value;
+    auto& stateGrad = ecs::Get<CDiffStateGrad>(reg, artEntity.entity);
     jacobian.AddLinkTransposeProduct(artEntity.linkIndex, gradLie, stateGrad.value);
   } else {
     // For standalone rigid actors, accumulate directly.
-    auto& stateGrad = reg.get<CDiffStateGrad>(actorImpl->e);
+    auto& stateGrad = ecs::Get<CDiffStateGrad>(reg, actorImpl->e);
     stateGrad.value += gradLie;
   }
 }
@@ -3096,7 +3104,7 @@ static void AccumulateContactForceWorldAdjoints(
   gradForce = DotMatVec3x3(collisionResult.jacColliderFromWorld[0], gradForce);
 
   // Accumulate into each contact's adjoint
-  auto const& collidingSamples = reg.get<CContactSamples<TimeStep::Current> const>(colliding);
+  auto const& collidingSamples = ecs::Get<CContactSamples<TimeStep::Current> const>(reg, colliding);
   for (int i = 0; i < numContacts; ++i) {
     // Multiply by the contact weight of the colliding actor's sample
     int const sample = collisionResult.sampleIndices[i];
@@ -3111,12 +3119,12 @@ static void GetContactForceWorldBackwardImpl(
     Error& error) {
   MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(, BackPropagationPhase::Prepared);
   MOCHI_ERROR_IF(
-      actor->GetType() != ActorType::Rigid || !reg.all_of<CRigidBodyInertia>(actorImpl->e),
+      actor->GetType() != ActorType::Rigid || !ecs::Has<CRigidBodyInertia>(reg, actorImpl->e),
       error,
       "Only rigid actors (including links) are supported.");
   MOCHI_ERROR_IF_NOT(isize(gradOutput) == RigidSize::kDTrans, error, "gradOutput size must be 3.");
   MOCHI_ERROR_IF_NOT(IsFinite(gradOutput), error, "gradOutput must be finite.");
-  MOCHI_ERROR_IF_NOT(reg.all_of<CQueryActorContactForces>(e), error, "No contact query.");
+  MOCHI_ERROR_IF_NOT(ecs::Has<CQueryActorContactForces>(reg, e), error, "No contact query.");
   MOCHI_ERROR_RETURN(error);
 
   auto const exclusiveEntity =
@@ -3125,7 +3133,7 @@ static void GetContactForceWorldBackwardImpl(
 
   Vec4r const gradForceWorld = Load<RigidSize::kDTrans, Vec4r>(gradOutput.data());
   if (auto* collisionsAsync =
-          reg.try_get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(e)) {
+          ecs::TryGet<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(reg, e)) {
     for (auto& collision : *collisionsAsync) {
       if (exclusiveEntity == entt::null || collision.colliderEntity == exclusiveEntity) {
         AccumulateContactForceWorldAdjoints(reg, e, collision.collisionResult, gradForceWorld);
@@ -3133,20 +3141,20 @@ static void GetContactForceWorldBackwardImpl(
     }
   }
   if (auto* collisionsSync =
-          reg.try_get<CActiveCollisions</*kIsSync*/ true, TimeStep::Current>>(e)) {
+          ecs::TryGet<CActiveCollisions</*kIsSync*/ true, TimeStep::Current>>(reg, e)) {
     for (auto& collision : *collisionsSync) {
       if (exclusiveEntity == entt::null || collision.colliderEntity == exclusiveEntity) {
         AccumulateContactForceWorldAdjoints(reg, e, collision.collisionResult, gradForceWorld);
       }
     }
   }
-  if (auto* colliderJacs = reg.try_get<CCollJacs<CollRole::Collider>>(e)) {
+  if (auto* colliderJacs = ecs::TryGet<CCollJacs<CollRole::Collider>>(reg, e)) {
     for (auto& jac : *colliderJacs) {
       if (exclusiveEntity == entt::null || jac.otherEntity == exclusiveEntity) {
         // Entities that use "far sdf" queries are not compatible with contact point reporting.
         // If the other actor uses that feature, then do not attempt to store adjoints
         // because we won't have the matching forcePerUnitArea data.
-        if (reg.any_of<CRequiresFarSdfEvaluation>(jac.otherEntity)) {
+        if (ecs::Has<CRequiresFarSdfEvaluation>(reg, jac.otherEntity)) {
           continue;
         }
         AccumulateContactForceWorldAdjoints(reg, jac.otherEntity, *jac.query, -gradForceWorld);
@@ -3193,7 +3201,7 @@ void diffsim::GetArticulatedPoseBackward(Actor* actor, Span<real const> gradOutp
   actor->GetArticulatedPose(pose, ErrorAssert{});
   ConvertArticulatedGradientRotationVectorToLie(actor, pose, gradLie, ErrorAssert{});
 
-  auto& stateGrad = reg.get<CDiffStateGrad>(actorImpl->e);
+  auto& stateGrad = ecs::Get<CDiffStateGrad>(reg, actorImpl->e);
   stateGrad.value += gradLie;
 }
 
@@ -3217,13 +3225,13 @@ static void AddControllerTargetVelocityGradient(
     entt::entity e,
     real dtCurrent,
     ColumnVectorView<real> outGrad) {
-  auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
-  auto const& velocity = reg.get<CControllerPrescribedMotion const>(e).targetVelocity;
+  auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+  auto const& velocity = ecs::Get<CControllerPrescribedMotion const>(reg, e).targetVelocity;
   MOCHI_FILO_STACK_ALLOCATOR(allocator, 256 * sizeof(real));
   ColumnVector<real> rotationIncrement((-dtCurrent) * velocity, &allocator);
   // Target covectors are pose-dual, not normalized velocity adjoints.
   ColumnVector<real> gradient(
-      (-dtCurrent) * reg.get<CDiffTargetPoseGrad const>(e).previous, &allocator);
+      (-dtCurrent) * ecs::Get<CDiffTargetPoseGrad const>(reg, e).previous, &allocator);
   articulated::TransportInputOfLieJacobian(
       joints->jointTypes,
       joints->dofInfo,
@@ -3237,7 +3245,7 @@ void diffsim::SetArticulatedTargetPoseBackward(
     Span<real> outGradTargetPose,
     Error& error) {
   MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const, BackPropagationPhase::Propagated);
-  MOCHI_ERROR_IF_NOT(reg.all_of<CControllerConstraints>(e), error, "No pose controller.");
+  MOCHI_ERROR_IF_NOT(ecs::Has<CControllerConstraints>(reg, e), error, "No pose controller.");
   MOCHI_ERROR_IF_NOT(
       isize(outGradTargetPose) == actor->GetNumDofs(),
       error,
@@ -3245,14 +3253,14 @@ void diffsim::SetArticulatedTargetPoseBackward(
   MOCHI_ERROR_RETURN(error);
 
   // Only claim CurrentInput if this backward function's forward counterpart was the last to set it.
-  auto const& owner = reg.get<CTargetOwners const>(e);
+  auto const& owner = ecs::Get<CTargetOwners const>(reg, e);
   if (owner.newPoseOwner != TargetOwner::TargetPose) {
     AsView(outGradTargetPose).SetZero();
     return;
   }
 
   // `current` already includes the old-target pullback when a velocity target was imposed.
-  AsView(outGradTargetPose) = AsConstView(reg.get<CDiffTargetPoseGrad const>(e).current);
+  AsView(outGradTargetPose) = AsConstView(ecs::Get<CDiffTargetPoseGrad const>(reg, e).current);
 
   // Convert from Lie gradient to rotation vector gradient.
   ConvertArticulatedGradientLieToRotationVectorImpl(actor, /*useTarget*/ true, outGradTargetPose);
@@ -3263,9 +3271,9 @@ static void GetArticulatedJointVelocityGradient(
     entt::entity e,
     real dt,
     ColumnVectorView<real> outGradient) {
-  auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
-  auto const& velocities = reg.get<CArticulatedJointVels<TimeStep::Current> const>(e).value;
-  outGradient = reg.get<CDiffDerivedVelGrad const>(e).value.TopRows(outGradient.Rows());
+  auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+  auto const& velocities = ecs::Get<CArticulatedJointVels<TimeStep::Current> const>(reg, e).value;
+  outGradient = ecs::Get<CDiffDerivedVelGrad const>(reg, e).value.TopRows(outGradient.Rows());
   for (int i = 0; i < isize(joints->dofInfo); ++i) {
     auto const& dofInfo = joints->dofInfo[i];
     if (dofInfo.rotSize == RigidSize::kDRot) {
@@ -3282,9 +3290,9 @@ static void GetArticulatedLinkVelocityGradient(
     entt::entity e,
     real dt,
     ColumnVectorView<real> outGradient) {
-  auto const& velocities = reg.get<CArticulatedLinkVels const>(e);
+  auto const& velocities = ecs::Get<CArticulatedLinkVels const>(reg, e);
   auto const velocityGradient =
-      reg.get<CDiffDerivedVelGrad const>(e).value.BottomRows(outGradient.Rows());
+      ecs::Get<CDiffDerivedVelGrad const>(reg, e).value.BottomRows(outGradient.Rows());
   outGradient = velocityGradient;
   for (int i = 0; i < isize(velocities); ++i) {
     int const offset = i * RigidSize::kDAll + RigidSize::kDTrans;
@@ -3310,7 +3318,7 @@ void diffsim::SetArticulatedPoseFromJointsBackward(
   // therefore own state, current-target, and previous-target gradients. Only add target gradients
   // that are still owned by SetArticulatedPoseFromJoints; later target setters may overwrite them.
   auto outGrad = AsView(outGradPose);
-  outGrad = reg.get<CDiffStateGrad const>(e).value;
+  outGrad = ecs::Get<CDiffStateGrad const>(reg, e).value;
 
   // A pose reset also updates the link velocities as v_link = J(q) * v_joint. Account for
   // d(v_link)/dq = dJ(q)/dq * v_joint. It is zero for a reset at rest.
@@ -3318,31 +3326,31 @@ void diffsim::SetArticulatedPoseFromJointsBackward(
   ColumnVector<real> jointVelocity(numDofs);
   actor->GetArticulatedJointVelocities(MakeSpan(jointVelocity), ErrorAssert{});
   if (!IsZero(jointVelocity)) {
-    auto const& jacobian = reg.get<CArticulatedJacobian const>(e).value;
+    auto const& jacobian = ecs::Get<CArticulatedJacobian const>(reg, e).value;
     int const linkDofs = RigidSize::kDAll * jacobian.NumLinks();
     RowMatrix<real> denseJacobian(linkDofs, numDofs);
     jacobian.ToDense(denseJacobian);
     ColumnVector<real> linkVelocityGrad(linkDofs);
     GetArticulatedLinkVelocityGradient(reg, e, dtCurrent, linkVelocityGrad);
 
-    auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
+    auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
     articulated::JacobianDerivativeDoubleContract(
         joints->dofInfo,
         joints->jointAxes,
-        reg.get<CArticulatedParents const>(e),
-        reg.get<CArticulatedRestTransforms const>(e),
-        reg.get<CRootTransform const>(e).worldFromLocal,
-        reg.get<CArticulatedJointTransforms<TimeStep::Current> const>(e),
-        reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(e),
+        ecs::Get<CArticulatedParents const>(reg, e),
+        ecs::Get<CArticulatedRestTransforms const>(reg, e),
+        ecs::Get<CRootTransform const>(reg, e).worldFromLocal,
+        ecs::Get<CArticulatedJointTransforms<TimeStep::Current> const>(reg, e),
+        ecs::Get<CArticulatedLinkTransforms<TimeStep::Current> const>(reg, e),
         linkVelocityGrad,
         denseJacobian,
         MakeConstSpan(jointVelocity),
         outGrad);
   }
 
-  if (reg.all_of<CControllerConstraints>(e)) {
-    auto const& targetPoseGrad = reg.get<CDiffTargetPoseGrad const>(e);
-    auto const& owner = reg.get<CTargetOwners const>(e);
+  if (ecs::Has<CControllerConstraints>(reg, e)) {
+    auto const& targetPoseGrad = ecs::Get<CDiffTargetPoseGrad const>(reg, e);
+    auto const& owner = ecs::Get<CTargetOwners const>(reg, e);
     if (owner.newPoseOwner == TargetOwner::PoseFromJoints) {
       outGrad += AsConstView(targetPoseGrad.current);
     }
@@ -3357,7 +3365,7 @@ void diffsim::SetArticulatedTargetVelocityBackward(
     Span<real> outGradTargetVelocity,
     Error& error) {
   MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const, BackPropagationPhase::Propagated);
-  MOCHI_ERROR_IF_NOT(reg.all_of<CControllerConstraints>(e), error, "No pose controller.");
+  MOCHI_ERROR_IF_NOT(ecs::Has<CControllerConstraints>(reg, e), error, "No pose controller.");
   MOCHI_ERROR_IF_NOT(
       isize(outGradTargetVelocity) == actor->GetNumDofs(),
       error,
@@ -3369,7 +3377,7 @@ void diffsim::SetArticulatedTargetVelocityBackward(
   // it.
   auto outGrad = AsView(outGradTargetVelocity);
   outGrad.SetZero();
-  if (reg.get<CTargetOwners const>(e).velOwner == TargetOwner::TargetVelocity) {
+  if (ecs::Get<CTargetOwners const>(reg, e).velOwner == TargetOwner::TargetVelocity) {
     AddControllerTargetVelocityGradient(reg, e, dtCurrent, outGrad);
   }
 }
@@ -3398,7 +3406,7 @@ void diffsim::SetExternalForcesOnDofsBackward(
   }
 
   int const numDofs = actor->GetNumDofs();
-  auto const& forceGrad = reg.get<CDiffExternalForceGrad const>(e).current;
+  auto const& forceGrad = ecs::Get<CDiffExternalForceGrad const>(reg, e).current;
 
   for (int i = 0; i < isize(dofIndices); ++i) {
     MOCHI_ERROR_IF(dofIndices[i] >= numDofs || dofIndices[i] < 0, error, "DOF index out of range.");
@@ -3421,7 +3429,7 @@ void diffsim::SetArticulatedJointVelocitiesBackward(
   real const dtCurrent = reg.ctx<CBackPropagationStep const>().dtCurrent;
 
   // Correct the normalized velocity covectors before projection in the joint outer frame.
-  auto const& jacobian = reg.get<CArticulatedJacobian const>(e).value;
+  auto const& jacobian = ecs::Get<CArticulatedJacobian const>(reg, e).value;
   int const linkDofs = RigidSize::kDAll * jacobian.NumLinks();
   MOCHI_FILO_STACK_ALLOCATOR(allocator, 512 * sizeof(real));
   ColumnVector<real> velocityGrad(numDofs + linkDofs, &allocator);
@@ -3432,8 +3440,8 @@ void diffsim::SetArticulatedJointVelocitiesBackward(
       jacobian, AsConstView(velocityGrad), outGrad);
 
   // Add the owned controller increment pullback.
-  if (reg.all_of<CControllerConstraints>(e) &&
-      reg.get<CTargetOwners const>(e).velOwner == TargetOwner::JointVelocities) {
+  if (ecs::Has<CControllerConstraints>(reg, e) &&
+      ecs::Get<CTargetOwners const>(reg, e).velOwner == TargetOwner::JointVelocities) {
     AddControllerTargetVelocityGradient(reg, e, dtCurrent, outGrad);
   }
 }
@@ -3457,11 +3465,11 @@ void diffsim::SetVelocityBackward(
   real const dtCurrent = reg.ctx<CBackPropagationStep const>().dtCurrent;
 
   // The stored adjoint is already dual to velocity. The rigid projection is the identity.
-  auto const& velocityGrad = reg.get<CDiffDerivedVelGrad const>(e).value;
+  auto const& velocityGrad = ecs::Get<CDiffDerivedVelGrad const>(reg, e).value;
   AsView(outGradLinearVel) = velocityGrad.TopRows<RigidSize::kDTrans>(RigidSize::kDTrans);
   AsView(outGradAngularVel) =
       velocityGrad.MiddleRows<RigidSize::kDRot>(RigidSize::kDTrans, RigidSize::kDRot);
-  auto const& velocity = reg.get<CRigidVel<TimeStep::Current> const>(e).value;
+  auto const& velocity = ecs::Get<CRigidVel<TimeStep::Current> const>(reg, e).value;
   ChainFiniteRotationStepGradientToOmega(velocity, dtCurrent, outGradAngularVel);
 }
 
@@ -3482,7 +3490,7 @@ void diffsim::SetCenterOfMassTransformBackward(
   // SetCenterOfMassTransform directly sets the rigid body's state (pose). The gradient
   // dL/d(transform) = dL/d(state) is stored in CDiffStateGrad in Lie representation. The output
   // is in quaternion representation.
-  auto const gradLie = AsConstView(reg.get<CDiffStateGrad const>(e).value);
+  auto const gradLie = AsConstView(ecs::Get<CDiffStateGrad const>(reg, e).value);
   auto const transform = actor->GetCenterOfMassTransform(ErrorAssert{});
   ConvertRigidGradientLieToQuaternion(transform, gradLie, outGradTransform, ErrorAssert{});
 }
@@ -3529,12 +3537,12 @@ static void ConvertArticulatedGradient(
   auto const& reg = actorImpl->reg;
   auto e = actorImpl->e;
 
-  auto const* shapePtr = reg.try_get<CArticulatedBodyShape const>(e);
+  auto const* shapePtr = ecs::TryGet<CArticulatedBodyShape const>(reg, e);
   MOCHI_ERROR_IF(!shapePtr, error, "Actor must be articulated");
   MOCHI_ERROR_RETURN(error);
 
   auto const* joints = shapePtr->shape->GetJointsData();
-  auto const numDofs = reg.get<CActorDofInfo const>(e).dofsSize;
+  auto const numDofs = ecs::Get<CActorDofInfo const>(reg, e).dofsSize;
   MOCHI_ERROR_IF(isize(pose) != numDofs, error, "Invalid pose size");
   MOCHI_ERROR_IF(isize(outGrad) != numDofs, error, "Invalid gradient size");
   MOCHI_ERROR_RETURN(error);

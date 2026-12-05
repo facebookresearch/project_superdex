@@ -38,6 +38,7 @@
 #include <mochi_core/memory/filo_allocator.h>
 #include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/basic_utils.h>
+#include "mochi_ecs.h"
 #include "mochi_hyper_reduction.h"
 
 #include <algorithm>
@@ -544,19 +545,20 @@ static void MoveSampleMeshToCache(
 static void RomToFomImpl(entt::registry& reg, entt::entity e) {
   reg.remove<TagRomActor>(e);
 
-  CActorDofInfo& dofInfo = reg.get<CActorDofInfo>(e);
-  auto const& mesh = reg.get<CTetrahedralMesh const>(e);
+  auto& dofInfo = ecs::Get<CActorDofInfo>(reg, e);
+  auto const& mesh = ecs::Get<CTetrahedralMesh const>(reg, e);
   dofInfo.poseSize = mesh.mesh->GetNumNodes() * kSpaceDim3;
   dofInfo.dofsSize = dofInfo.poseSize;
 
   // Disable reduced SNLE.
-  reg.get<CActorSnle>(e).DisableReduced();
+  ecs::Get<CActorSnle>(reg, e).DisableReduced();
 
   // Invalidate cached convergence weights.
   InvalidateActorConvergenceWeights(reg, e);
 
-  if (reg.any_of<CActiveVolumeElements, CActiveBoundaryFaces, CActiveUniqueNodes>(e)) {
-    MOCHI_ASSERT((reg.all_of<CActiveVolumeElements, CActiveBoundaryFaces, CActiveUniqueNodes>(e)));
+  if (ecs::HasAny<CActiveVolumeElements, CActiveBoundaryFaces, CActiveUniqueNodes>(reg, e)) {
+    MOCHI_ASSERT(
+        (ecs::HasAll<CActiveVolumeElements, CActiveBoundaryFaces, CActiveUniqueNodes>(reg, e)));
     // First, move sample mesh components to the cache.
     mochi::ecs::InvokeOnEntity(&MoveSampleMeshToCache, reg, e);
 
@@ -572,18 +574,18 @@ static void RomToFomImpl(entt::registry& reg, entt::entity e) {
 static void FomToRomImpl(entt::registry& reg, entt::entity e) {
   reg.emplace<TagRomActor>(e);
 
-  CActorDofInfo& dofInfo = reg.get<CActorDofInfo>(e);
-  auto const& romProp = reg.get<CRomCommonProperties>(e);
+  auto& dofInfo = ecs::Get<CActorDofInfo>(reg, e);
+  auto const& romProp = ecs::Get<CRomCommonProperties>(reg, e);
   dofInfo.poseSize = romProp.value.reducedPoseDim;
   dofInfo.dofsSize = romProp.value.reducedDofsDim;
 
-  reg.get<CActorSnle>(e).EnableReduced(
+  ecs::Get<CActorSnle>(reg, e).EnableReduced(
       Matrix<real>::Zero(romProp.value.reducedDofsDim, romProp.value.reducedDofsDim));
 
   // Invalidate cached convergence weights.
   InvalidateActorConvergenceWeights(reg, e);
 
-  if (auto* sampleMeshToRestore = reg.try_get<CSampleMeshCaching>(e)) {
+  if (auto* sampleMeshToRestore = ecs::TryGet<CSampleMeshCaching>(reg, e)) {
     // First, emplace sample mesh components.
     reg.emplace<CActiveVolumeElements>(e, std::move(*sampleMeshToRestore->activeVolumeElements));
     reg.emplace<CActiveBoundaryFaces>(e, std::move(*sampleMeshToRestore->activeBoundaryFaces));
@@ -615,15 +617,15 @@ static bool ShouldSwitchModel(
     entt::entity e,
     SwitchDirection const& direction) {
   MOCHI_ASSERT_VERBOSE(
-      (reg.all_of<
+      (ecs::HasAll<
           CActiveCollisions</*kIsSync*/ false, TimeStep::Current>,
-          CActiveCollisions</*kIsSync*/ true, TimeStep::Current>>(e)),
+          CActiveCollisions</*kIsSync*/ true, TimeStep::Current>>(reg, e)),
       "Missing required components.");
 
   auto const& activeCollisionsAsync =
-      reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const>(e);
+      ecs::Get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const>(reg, e);
   auto const& activeCollisionsSync =
-      reg.get<CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const>(e);
+      ecs::Get<CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const>(reg, e);
   int const count = CountActiveCollisionPoints(activeCollisionsAsync, activeCollisionsSync);
 
   switch (direction) {
@@ -643,7 +645,7 @@ void mochi::rom::RomFomSwitchingPipeline(
     CRomFomSwitchingParams const& params) {
   MOCHI_PROFILE_SCOPE();
 
-  if (reg.all_of<TagRomActor>(e)) {
+  if (ecs::Has<TagRomActor>(reg, e)) {
     bool const shouldSwitch = std::visit(
         [&](auto const& p) -> bool {
           return ShouldSwitchModel(p, reg, e, SwitchDirection::RomToFom);

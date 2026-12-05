@@ -19,6 +19,7 @@
 #include "mochi_blended.h"
 #include "mochi_common_components.h"
 #include "mochi_contact_filter.h"
+#include "mochi_ecs.h"
 #include "mochi_integration.h"
 #include "mochi_island.h"
 #include "mochi_rom_jacobian.h"
@@ -252,11 +253,11 @@ InitSoftSkinnedMesh(entt::registry& reg, entt::entity e, bool useContact, Error&
   MOCHI_ERROR_RETURN(error);
   MOCHI_PROFILE_SCOPE();
 
-  auto articulated = reg.get<CSkinnedComposition const>(e).articulated;
+  auto articulated = ecs::Get<CSkinnedComposition const>(reg, e).articulated;
 
   // Init skinning components
   auto shapePtr =
-      std::dynamic_pointer_cast<TetrahedralMeshShape const>(reg.get<CShape const>(e).shape);
+      std::dynamic_pointer_cast<TetrahedralMeshShape const>(ecs::Get<CShape const>(reg, e).shape);
   InitSkinnedMesh(reg, e, articulated, shapePtr, error);
   MOCHI_ERROR_RETURN(error);
 
@@ -270,13 +271,14 @@ InitSoftSkinnedMesh(entt::registry& reg, entt::entity e, bool useContact, Error&
   }
 
   MOCHI_ASSERT(
-      reg.all_of<CFemBoundaryDiscretization>(e),
+      ecs::Has<CFemBoundaryDiscretization>(reg, e),
       "Nested soft actor with contact must have a boundary discretization");
-  int const numCollidingSamples = reg.get<CFemBoundaryDiscretization const>(e).GetNumQuadPoints();
+  int const numCollidingSamples =
+      ecs::Get<CFemBoundaryDiscretization const>(reg, e).GetNumQuadPoints();
 
   // Initialize components for colliding-actor role.
   auto strategy = ContactPartitionStrategy::SharedBones;
-  auto const& contactParams = reg.get<CContactParams>(e);
+  auto const& contactParams = ecs::Get<CContactParams>(reg, e);
   InitCollidingSkinMesh(
       reg,
       e,
@@ -303,7 +305,7 @@ InitEnergyTerms(entt::registry& reg, entt::entity e, SoftSkinnedActorParams cons
   MOCHI_PROFILE_SCOPE();
 
   // Get the size of the actor's mesh.
-  auto const* tetMesh = reg.get<CTetrahedralMesh const>(e).mesh.get();
+  auto const* tetMesh = ecs::Get<CTetrahedralMesh const>(reg, e).mesh.get();
   int numNodes = tetMesh->GetNumNodes();
 
   // Velocity history for the inertial term.
@@ -316,7 +318,7 @@ InitEnergyTerms(entt::registry& reg, entt::entity e, SoftSkinnedActorParams cons
   }
 
   // Tags
-  auto& skinnedEnergy = reg.get<CSkinnedEnergy>(e);
+  auto& skinnedEnergy = ecs::Get<CSkinnedEnergy>(reg, e);
   if (params.hasGravity) {
     reg.emplace<TagUseGravity>(e);
     skinnedEnergy.gravity = true;
@@ -330,7 +332,8 @@ InitEnergyTerms(entt::registry& reg, entt::entity e, SoftSkinnedActorParams cons
     skinnedEnergy.stress = true;
     // Modify the displacement-slice reference for elasticity computations.
     auto const& dispCurr =
-        reg.get<CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned> const>(e);
+        ecs::Get<CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned> const>(
+            reg, e);
     reg.emplace_or_replace<CStressDisplacementRef>(e, dispCurr.value);
   }
 
@@ -341,16 +344,16 @@ InitEnergyTerms(entt::registry& reg, entt::entity e, SoftSkinnedActorParams cons
   }
 
   // SNLE data for the soft actor body assembly.
-  AnyMatrix<real> softDres = reg.get<CActorSnle const>(e).fullDResidual; // Owning copy.
+  AnyMatrix<real> softDres = ecs::Get<CActorSnle const>(reg, e).fullDResidual; // Owning copy.
   auto& softSnle = reg.emplace<CSoftSkinnedUnposedSnle>(e, std::move(softDres));
   softSnle.useInSolver = false;
 
   // SNLE data for the soft actor terms transformed to the full DoFs. The residual holds the soft
   // entry only: the articulated one is in CArticulatedSkinnedBodyLinkResidual, in link space.
-  int softDofs = reg.get<CActorDofInfo const>(e).dofsSize;
-  auto articulated = reg.get<CSkinnedComposition const>(e).articulated;
-  auto const& articulatedProps = reg.get<CArticulatedProps const>(articulated);
-  int artDofs = reg.get<CActorDofInfo const>(articulated).dofsSize;
+  int softDofs = ecs::Get<CActorDofInfo const>(reg, e).dofsSize;
+  auto articulated = ecs::Get<CSkinnedComposition const>(reg, e).articulated;
+  auto const& articulatedProps = ecs::Get<CArticulatedProps const>(reg, articulated);
+  int artDofs = ecs::Get<CActorDofInfo const>(reg, articulated).dofsSize;
   auto& actorSnle = reg.emplace<CSkinnedInteractionSnle>(e);
   actorSnle.residuals.resize(1);
   actorSnle.residuals[kSoftIdx].second = ColumnVector<real>::Zero(softDofs);
@@ -378,14 +381,14 @@ InitEnergyTerms(entt::registry& reg, entt::entity e, SoftSkinnedActorParams cons
   // Emplace Jacobians for the soft actor mesh.
   auto& jacobianArticulated = reg.emplace<CSoftSkinnedJacobianArticulated>(e);
   jacobianArticulated.dBones =
-      reg.get<CArticulatedSkinningData const>(e).skinningTransform.CreateDBones();
+      ecs::Get<CArticulatedSkinningData const>(reg, e).skinningTransform.CreateDBones();
   jacobianArticulated.dJoints =
       RowMatrix<real>::Zero(3 * numNodes, articulatedProps.reducedDofsDim);
   reg.get_or_emplace<CDenseArticulatedJacobian>(articulated)
       .value.Resize(articulatedProps.fullDofsDim, articulatedProps.reducedDofsDim);
   auto& softJacobianRest = reg.emplace<CSoftSkinnedJacobianRest>(e);
   softJacobianRest.value = CreateSkinningJacobianRest(numNodes);
-  auto const* romJacobian = reg.try_get<rom::CRomJacobian const>(e);
+  auto const* romJacobian = ecs::TryGet<rom::CRomJacobian const>(reg, e);
   auto numRows = 3 * numNodes;
   auto numCols = romJacobian ? romJacobian->Cols() : 3;
   bool useBlockDiagForSoftJacobian = romJacobian == nullptr;
@@ -455,8 +458,8 @@ void skinned::ResolveAllNodeSkinningDisplacementsPipeline(
 void skinned::SynchronizeAfterExternalChange(entt::registry& reg, entt::entity e) {
   skinned::ResolveAllNodeSkinningDisplacementsPipeline(reg, MakeSingletonConstSpan(e));
 
-  auto const parent = reg.get<CSkinnedComposition const>(e).articulated;
-  if (reg.all_of<CBlendingData>(parent)) {
+  auto const parent = ecs::Get<CSkinnedComposition const>(reg, e).articulated;
+  if (ecs::Has<CBlendingData>(reg, parent)) {
     articulated::compound::ResolveAllNodeSkinningDisplacementsPipeline(
         reg, MakeSingletonConstSpan(parent));
     blended::ResolveAllNodeBlendingDisplacementsPipeline(reg, MakeSingletonConstSpan(parent));
@@ -543,22 +546,22 @@ void skinned::InitSkinnedActor(
   MOCHI_ERROR_RETURN(error);
   MOCHI_PROFILE_SCOPE();
 
-  MOCHI_ASSERT(reg.all_of<TagSoftActor const>(e), "Not a soft actor.");
-  MOCHI_ASSERT(reg.all_of<TagNestedSoftActor const>(e), "Not a nested soft actor.");
+  MOCHI_ASSERT(ecs::Has<TagSoftActor const>(reg, e), "Not a soft actor.");
+  MOCHI_ASSERT(ecs::Has<TagNestedSoftActor const>(reg, e), "Not a nested soft actor.");
   MOCHI_ASSERT(
-      (reg.any_of<CDofPositionsBC, TagRomActorFixRigidTransformInSolve>(e)),
+      (ecs::HasAny<CDofPositionsBC, TagRomActorFixRigidTransformInSolve>(reg, e)),
       "Nested soft actor must have Dirichlet boundary conditions or it must be a ROM with no rigid DoFs.");
   MOCHI_ASSERT(
-      !reg.all_of<CRecenteringParams>(e), "Nested soft actor must have recentering disabled");
+      !ecs::Has<CRecenteringParams>(reg, e), "Nested soft actor must have recentering disabled");
 
   MOCHI_ERROR_IF(
-      reg.any_of<TagUseGravity>(e), error, "Nested soft actor cannot use unposed gravity");
+      ecs::Has<TagUseGravity>(reg, e), error, "Nested soft actor cannot use unposed gravity");
   MOCHI_ERROR_IF(
-      reg.any_of<TagUseInertia>(e) && params.hasInertia,
+      ecs::Has<TagUseInertia>(reg, e) && params.hasInertia,
       error,
       "Nested soft actor cannot use both posed and unposed inertia");
   MOCHI_ERROR_IF(
-      reg.any_of<TagUseStress>(e) && params.hasStress,
+      ecs::Has<TagUseStress>(reg, e) && params.hasStress,
       error,
       "Nested soft actor cannot use both posed and unposed stress");
   MOCHI_ERROR_RETURN(error);

@@ -21,7 +21,7 @@
 #include "mochi_contact.h"
 #include "mochi_contact_filter.h"
 #include "mochi_deformable.h"
-#include "mochi_ecs_utils.h"
+#include "mochi_ecs.h"
 #include "mochi_island.h"
 #include "mochi_linear_contact_skin.h"
 #include "mochi_point_cloud_contact.h"
@@ -106,11 +106,11 @@ static void EmplaceShellShellContact(
     ShellActorParams const& params,
     TriangularMesh const& actorTriMesh,
     Error& error) {
-  if (reg.get<CColliderInfo>(e).type == ColliderType::None) {
+  if (ecs::Get<CColliderInfo>(reg, e).type == ColliderType::None) {
     return;
   }
   MOCHI_ERROR_IF_NOT(
-      reg.get<CColliderInfo>(e).type == ColliderType::PointCloud,
+      ecs::Get<CColliderInfo>(reg, e).type == ColliderType::PointCloud,
       error,
       "Collider type not supported for shell actors.");
   MOCHI_ERROR_RETURN(error);
@@ -125,7 +125,7 @@ static void EmplaceShellShellContact(
   pcComponent.integralDim = 2;
   int const numNodes = actorTriMesh.GetNumNodes();
   auto const& nodalWeights = reg.emplace<CNodalWeights>(
-      e, InitializeNodalWeights(reg.get<CFemSurfaceDiscretizationP1Q1>(e), numNodes));
+      e, InitializeNodalWeights(ecs::Get<CFemSurfaceDiscretizationP1Q1>(reg, e), numNodes));
   // Create collider surface discretization from colliderTriangleElementType.
   CColliderPointCloudDiscretization colliderDisc = [&]() -> CColliderPointCloudDiscretization {
     if (!params.pointCloudCollider.colliderTriangleElementType.has_value()) {

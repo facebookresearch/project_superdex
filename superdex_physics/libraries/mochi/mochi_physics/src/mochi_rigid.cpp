@@ -24,7 +24,7 @@
 #include "mochi_differentiable.h"
 #include "mochi_discretization_components.h"
 #include "mochi_discretization_functions.h"
-#include "mochi_ecs_utils.h"
+#include "mochi_ecs.h"
 #include "mochi_integration.h"
 #include "mochi_simulation.h"
 #include "mochi_snle.h"
@@ -880,7 +880,7 @@ static void InitRigidActor_Dynamic(
   MOCHI_ASSERT(reg.valid(e), "Expected the caller to create the entity");
   MOCHI_ASSERT(!params.isStatic, "This function is for dynamic rigid actors only");
 
-  auto const* meshComponent = reg.try_get<CSurfaceMesh const>(e);
+  auto const* meshComponent = ecs::TryGet<CSurfaceMesh const>(reg, e);
   MOCHI_ERROR_IF(
       useContact && !meshComponent,
       error,
@@ -1044,7 +1044,7 @@ static void InitRigidActor_Dynamic(
   reg.emplace<CTimeIntegratorState>(e);
 
   // Initialize from root transform
-  auto const& rootTransform = reg.get<CRootTransform const>(e);
+  auto const& rootTransform = ecs::Get<CRootTransform const>(reg, e);
   auto const& currState = reg.emplace<CRigidState<TimeStep::Current>>(e).value;
   ecs::InvokeOnEntity(&rigid::SetRootTransform, reg, e, std::cref(rootTransform.worldFromLocal));
   reg.emplace<CRigidState<TimeStep::Previous>>(e, currState);
@@ -1165,7 +1165,7 @@ static void InitRigidActor_Dynamic(
     reg.emplace<CCollJacs<CollRole::Colliding>>(e);
   }
 
-  if (reg.get<CColliderInfo const>(e).type != ColliderType::None) {
+  if (ecs::Get<CColliderInfo const>(reg, e).type != ColliderType::None) {
     reg.emplace<CCollJacs<CollRole::Collider>>(e);
   }
 
@@ -1404,7 +1404,7 @@ void mochi::InitDifferentiableRigidActor(
     entt::registry& reg,
     entt::entity e,
     bool isArticulatedLink) {
-  MOCHI_ASSERT_VERBOSE(!reg.any_of<TagStaticActor>(e), "Do not call on static actors");
+  MOCHI_ASSERT_VERBOSE(!ecs::Has<TagStaticActor>(reg, e), "Do not call on static actors");
 
   // Emplace general components needed for differentiability. Stand-alone rigid actors only. Links
   // get only the solve adjoint in their rigid DoFs, projected from their articulated actor after
@@ -1648,16 +1648,16 @@ void ApplyStaticStepStart(
 }
 
 real GetActorMass(entt::registry const& reg, entt::entity actor) {
-  MOCHI_ASSERT(reg.all_of<TagRigidActor>(actor), "Expected rigid actor.");
+  MOCHI_ASSERT(ecs::Has<TagRigidActor>(reg, actor), "Expected rigid actor.");
   MOCHI_ASSERT(
-      !reg.all_of<TagStaticActor>(actor) || reg.all_of<TagArticulatedLinkActor>(actor),
+      !ecs::Has<TagStaticActor>(reg, actor) || ecs::Has<TagArticulatedLinkActor>(reg, actor),
       "Cannot get mass of static actor.");
-  return reg.get<CRigidBodyInertia>(actor).GetMass();
+  return ecs::Get<CRigidBodyInertia const>(reg, actor).GetMass();
 }
 
 std::optional<RigidVelocity> TryGetRigidVelocity(entt::registry const& reg, entt::entity actor) {
   // Soft actors
-  if (auto const* prev = reg.try_get<CPrevRigidVelocity const>(actor)) {
+  if (auto const* prev = ecs::TryGet<CPrevRigidVelocity const>(reg, actor)) {
     return RigidVelocity{
         .linearVelocityWorld = ToReal3(prev->linearVelocityWorld),
         .angularVelocityWorld = ToReal3(prev->angularVelocityWorld),
@@ -1665,7 +1665,7 @@ std::optional<RigidVelocity> TryGetRigidVelocity(entt::registry const& reg, entt
     };
   }
   // Standalone static rigid actors
-  if (auto const* motion = reg.try_get<CStaticPrescribedMotion const>(actor)) {
+  if (auto const* motion = ecs::TryGet<CStaticPrescribedMotion const>(reg, actor)) {
     RigidVelocity velocity{.referencePointLocal = motion->pivotLocal};
     auto const dt = static_cast<real>(reg.ctx<CSceneTime const>().DeltaTime());
     if (motion->hasVelocity) {
@@ -1673,7 +1673,7 @@ std::optional<RigidVelocity> TryGetRigidVelocity(entt::registry const& reg, entt
       velocity.angularVelocityWorld = motion->angularVelocityWorld;
     } else if (IsFinite(dt)) {
       // After SetRootTransform, the size of the next step is unknown, so the last one is used.
-      auto const& root = reg.get<CRootTransform const>(actor);
+      auto const& root = ecs::Get<CRootTransform const>(reg, actor);
       Vec4r linearVelocityWorld;
       Vec4r angularVelocityWorld;
       FiniteDifferenceRigidTransformLie(
@@ -1689,12 +1689,12 @@ std::optional<RigidVelocity> TryGetRigidVelocity(entt::registry const& reg, entt
     return velocity;
   }
   // Dynamic rigid actors and links
-  if (auto const* vel = reg.try_get<CRigidVel<TimeStep::Current> const>(actor)) {
+  if (auto const* vel = ecs::TryGet<CRigidVel<TimeStep::Current> const>(reg, actor)) {
     return RigidVelocity{
         .linearVelocityWorld = ToReal3(vel->value.GetVCom()),
         .angularVelocityWorld = ToReal3(vel->value.GetOmegaAndVSym().first),
         .referencePointLocal =
-            ToReal3(reg.get<CRigidBodyInertia const>(actor).GetCenterOfMassLocal()),
+            ToReal3(ecs::Get<CRigidBodyInertia const>(reg, actor).GetCenterOfMassLocal()),
     };
   }
   return std::nullopt;

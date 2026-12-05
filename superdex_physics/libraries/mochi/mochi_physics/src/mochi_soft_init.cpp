@@ -22,6 +22,7 @@
 #include "mochi_contact.h"
 #include "mochi_contact_filter.h"
 #include "mochi_deformable.h"
+#include "mochi_ecs.h"
 #include "mochi_island.h"
 #include "mochi_linear_contact_skin.h"
 #include "mochi_scene_recorder.h"
@@ -124,7 +125,7 @@ static void EmplaceSoftActorContactSdf(
   colliderObj.shape = std::make_unique<GridSdf>(surfMesh, gridSdfParams, error);
   MOCHI_ERROR_RETURN(error);
 
-  LogSdfColliderDiagnostics(colliderObj, reg.get<CActorInfo>(e).name);
+  LogSdfColliderDiagnostics(colliderObj, ecs::Get<CActorInfo>(reg, e).name);
 }
 
 static void EmplaceSoftActorContact(
@@ -408,11 +409,11 @@ void mochi::InitSoftActor(
 }
 
 void mochi::WarnIfSoftDampingInactive(entt::registry const& reg, entt::entity e) {
-  auto const& material = reg.get<CSoftMaterialParams const>(e);
-  if (!reg.all_of<TagUseInertia>(e) && material.massDampingCoefficient > 0_r) {
+  auto const& material = ecs::Get<CSoftMaterialParams const>(reg, e);
+  if (!ecs::Has<TagUseInertia>(reg, e) && material.massDampingCoefficient > 0_r) {
     MOCHI_LOG_WARNING("Nonzero soft mass damping inactive because hasInertia is false.");
   }
-  if (!reg.all_of<TagUseStress>(e) && material.stiffnessDampingCoefficient > 0_r) {
+  if (!ecs::Has<TagUseStress>(reg, e) && material.stiffnessDampingCoefficient > 0_r) {
     MOCHI_LOG_WARNING("Nonzero soft stiffness damping inactive because hasStress is false.");
   }
 }

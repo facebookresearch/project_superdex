@@ -21,6 +21,7 @@
 #include "mochi_core/element_operations/element_assembler.h"
 #include "mochi_core/utils/quaternion_utils.h"
 #include "mochi_deformable.h"
+#include "mochi_ecs.h"
 #include "mochi_integration.h"
 
 #include <optional>
@@ -35,9 +36,9 @@ void InitializeOnce(entt::registry& reg) {
 }
 
 real GetActorMass(entt::registry const& reg, entt::entity actor) {
-  MOCHI_ASSERT(reg.all_of<TagShellActor>(actor), "Expected shell actor.");
-  auto const& material = reg.get<CShellMaterialParams>(actor);
-  auto const& mesh = reg.get<CTriangularMesh>(actor);
+  MOCHI_ASSERT(ecs::Has<TagShellActor>(reg, actor), "Expected shell actor.");
+  auto const& material = ecs::Get<CShellMaterialParams const>(reg, actor);
+  auto const& mesh = ecs::Get<CTriangularMesh const>(reg, actor);
   real const area = mesh.mesh->GetTotalMeasure();
   return material.arealDensity * area;
 }

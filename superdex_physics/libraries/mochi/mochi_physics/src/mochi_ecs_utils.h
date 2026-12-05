@@ -123,9 +123,9 @@ GetEntity(entt::registry const& reg, ConstraintHandle handle, Error& error);
 // MOCHI_TRY_GET returns a component pointer or return nullptr and sets an error.
 #define MOCHI_TRY_GET(ComponentT, reg, e, error)                                  \
   [&]() {                                                                         \
-    using ReturnT = decltype((reg).try_get<ComponentT>(e));                       \
+    using ReturnT = decltype(ecs::TryGet<ComponentT>(reg, e));                    \
     if ((error).IsOK()) {                                                         \
-      ReturnT comp = (reg).try_get<ComponentT>(e);                                \
+      ReturnT comp = ecs::TryGet<ComponentT>(reg, e);                             \
       MOCHI_ERROR_IF(comp == nullptr, error, #ComponentT " component not found"); \
       return comp;                                                                \
     }                                                                             \
@@ -137,7 +137,7 @@ GetEntity(entt::registry const& reg, ConstraintHandle handle, Error& error);
 // any default-constructible component type that has an integer member named "referenceCount".
 template <class ComponentT>
 inline ComponentT* AddOrIncRefComponent(entt::registry& reg, entt::entity e) {
-  auto* comp = reg.try_get<ComponentT>(e);
+  auto* comp = ecs::TryGet<ComponentT>(reg, e);
   if (comp) {
     ++comp->referenceCount;
     return comp;
@@ -153,7 +153,7 @@ inline ComponentT* AddOrIncRefComponent(entt::registry& reg, entt::entity e) {
 // reaches zero.
 template <class ComponentT>
 inline void RemoveOrDecRefComponent(entt::registry& reg, entt::entity e) {
-  auto* comp = reg.try_get<ComponentT>(e);
+  auto* comp = ecs::TryGet<ComponentT>(reg, e);
   MOCHI_ASSERT(
       comp != nullptr,
       "Component not found. Please make sure that DecRefComponent is called exactly once for each call to AddOrIncRefComponent.");

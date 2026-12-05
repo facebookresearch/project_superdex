@@ -17,6 +17,7 @@
 #include "mochi_actor_preconditioner_policy.h"
 
 #include "mochi_common_components.h"
+#include "mochi_ecs.h"
 #include "mochi_island.h"
 #include "mochi_snle.h"
 
@@ -398,10 +399,10 @@ void IslandActorPreconditionerPolicy::EnterBlockJacobiAfterAmgDivergence() {
 }
 
 bool IsEligibleForAdaptivePreconditioner(entt::registry const& reg, entt::entity actor) {
-  auto const* actorSnle = reg.try_get<CActorSnle const>(actor);
+  auto const* actorSnle = ecs::TryGet<CActorSnle const>(reg, actor);
   return actorSnle && actorSnle->useInSolver && !actorSnle->UseReduced() &&
       !actorSnle->GetActivePreconditionerTypeOverride() &&
-      reg.any_of<TagSoftActor, TagShellActor>(actor);
+      ecs::HasAny<TagSoftActor, TagShellActor>(reg, actor);
 }
 
 // The policy in the copies of the island's actors if all of them were made with the island's

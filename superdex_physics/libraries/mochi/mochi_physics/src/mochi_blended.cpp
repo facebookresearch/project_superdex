@@ -19,6 +19,7 @@
 #include "mochi_common_components.h"
 #include "mochi_compound.h"
 #include "mochi_contact_filter.h"
+#include "mochi_ecs.h"
 #include "mochi_island.h"
 
 #include <mochi_core/utils/basic_utils.h>
@@ -49,7 +50,7 @@ static void AugmentSoftActorBoundaryDiscretization(
     entt::entity soft,
     Span<int const> necessaryNodesSpan) {
   // If the soft actor has no hyper-reduction, we're done.
-  auto* activeBdFacesSoft = reg.try_get<CActiveBoundaryFaces>(soft);
+  auto* activeBdFacesSoft = ecs::TryGet<CActiveBoundaryFaces>(reg, soft);
   if (!activeBdFacesSoft) {
     return;
   }
@@ -65,7 +66,7 @@ static void AugmentSoftActorBoundaryDiscretization(
     inds.erase(end, inds.end());
   }
 
-  auto const& femBoundaryDisc = reg.get<CFemBoundaryDiscretization const>(soft);
+  auto const& femBoundaryDisc = ecs::Get<CFemBoundaryDiscretization const>(reg, soft);
   femBoundaryDisc.Visit([&](auto const& femBoundaryDiscImpl) {
     auto const& tracesAll = femBoundaryDiscImpl.femElements;
 
@@ -90,8 +91,8 @@ static void AugmentSoftActorBoundaryDiscretization(
 
     // Update active elements and unique nodes of the soft actor.
     activeBdFacesSoft->Recompute(newTracesSoft, MakeConstSpan(tracesAll));
-    auto const& activeVolElements = reg.get<CActiveVolumeElements const>(soft);
-    reg.get<CActiveUniqueNodes>(soft).Recompute(activeVolElements, *activeBdFacesSoft);
+    auto const& activeVolElements = ecs::Get<CActiveVolumeElements const>(reg, soft);
+    ecs::Get<CActiveUniqueNodes>(reg, soft).Recompute(activeVolElements, *activeBdFacesSoft);
   });
 }
 
@@ -108,10 +109,11 @@ static void InitBlendedMesh(
   int numCollidingSamples = InitDiscretizationSkinMesh(
       reg, e, *shape, params.boundarySubsampling, params.boundaryElementType, error);
   MOCHI_ERROR_RETURN(error);
-  reg.emplace<CNodePositions>(e, reg.get<CArticulatedSkinningData const>(e).restCoords.Rows());
+  reg.emplace<CNodePositions>(
+      e, ecs::Get<CArticulatedSkinningData const>(reg, e).restCoords.Rows());
 
   // Emplace the blending data component.
-  auto const& softActors = reg.get<CBlendedComposition const>(e).soft;
+  auto const& softActors = ecs::Get<CBlendedComposition const>(reg, e).soft;
   auto& blending = reg.emplace<CBlendingData>(e);
   blending.reserve(softActors.size());
 
@@ -120,7 +122,7 @@ static void InitBlendedMesh(
   MOCHI_ERROR_IF_NOT(blendingData, error, "Blended skin shape carries no blending data.");
   MOCHI_ERROR_RETURN(error);
   for (auto soft : softActors) {
-    auto const& sourceShapeName = reg.get<CActorInfo>(soft).name;
+    auto const& sourceShapeName = ecs::Get<CActorInfo>(reg, soft).name;
     // Soft actor name may be a slash-separated path. Get just the last part.
     auto const lastSlash = sourceShapeName.find_last_of('/');
     auto const nameHasSlash = (lastSlash != std::string::npos);
@@ -133,13 +135,13 @@ static void InitBlendedMesh(
         error,
         "No blending data for this soft actor");
     MOCHI_ERROR_RETURN(error);
-    int const numNodes = reg.get<CSimplicialMesh const>(soft).mesh->GetNumNodes();
+    int const numNodes = ecs::Get<CSimplicialMesh const>(reg, soft).mesh->GetNumNodes();
     blending.emplace_back(blendingDataTarget->second.GetSourceBlendingData(numNodes));
   }
 
   // If needed, emplace the per-soft-actor active node component
   CBlendedActiveNodes* activeNodesBlended = nullptr;
-  if (auto const* activeNodes = reg.try_get<CActiveUniqueNodes>(e)) {
+  if (auto const* activeNodes = ecs::TryGet<CActiveUniqueNodes>(reg, e)) {
     activeNodesBlended = &reg.emplace<CBlendedActiveNodes>(e);
     activeNodesBlended->reserve(softActors.size());
 
@@ -273,7 +275,7 @@ void blended::AttachNestedSoftActors(
     entt::registry& reg,
     entt::entity e,
     Span<ActorHandle const> softHandles) {
-  MOCHI_ASSERT(reg.all_of<TagArticulatedActor const>(e), "Not an articulated actor.");
+  MOCHI_ASSERT(ecs::Has<TagArticulatedActor const>(reg, e), "Not an articulated actor.");
 
   auto const articulatedHandle = GetActorHandle(e, GetSceneHandle(reg));
   auto& composition = reg.emplace<CBlendedComposition>(e);

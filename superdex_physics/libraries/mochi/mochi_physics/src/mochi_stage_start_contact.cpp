@@ -17,6 +17,7 @@
 #include "mochi_contact.h"
 
 #include "mochi_deformable.h"
+#include "mochi_ecs.h"
 #include "mochi_point_cloud_contact.h"
 #include "mochi_rigid.h"
 #include "mochi_shell.h"
@@ -103,8 +104,9 @@ static void TransformToColliderSpacePointCloud(
     VMatrix4x4r const& colliderFromCollidingT,
     Span<ContactCorrespondence::Pair const> missingSamples,
     Span<Real3> outPos) {
-  auto const& colliderDiscretization = reg.get<CColliderPointCloudDiscretization const>(collider);
-  auto const& disp = reg.get<CFinalDisplacementRef<TimeStep::Current> const>(collider).value;
+  auto const& colliderDiscretization =
+      ecs::Get<CColliderPointCloudDiscretization const>(reg, collider);
+  auto const& disp = ecs::Get<CFinalDisplacementRef<TimeStep::Current> const>(reg, collider).value;
 
   // The computation of collider-space positions for point-cloud colliders mimics the approach in
   // ComputePointCloudContactDetectionFields() in mochi_point_cloud_contact.cpp. Each collider
@@ -164,12 +166,11 @@ static void AddPerCollisionMissingStageStartContacts(
   }
 
   // Identify collider type.
-  bool const isMappedCollider =
-      reg.try_get<CSdfMapping<TimeStep::Current> const>(collider) != nullptr;
-  bool const isPointCloudCollider = reg.all_of<TagUsePointCloudContact>(collider);
+  bool const isMappedCollider = ecs::Has<CSdfMapping<TimeStep::Current>>(reg, collider);
+  bool const isPointCloudCollider = ecs::Has<TagUsePointCloudContact>(reg, collider);
 
   // Get the transform of the collider.
-  auto const& root = reg.get<CRootTransform const>(collider);
+  auto const& root = ecs::Get<CRootTransform const>(reg, collider);
   TransformRT const worldFromCollider = kIsSync
       ? root.worldFromLocal
       : GetStaticColliderTransform<TimeStep::Current>(intState, reg, collider, root);

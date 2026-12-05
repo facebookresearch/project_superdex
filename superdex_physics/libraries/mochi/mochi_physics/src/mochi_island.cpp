@@ -128,7 +128,7 @@ void InitializeOnce(entt::registry& reg) {
   // Compound members are flattened into descendants.actors, so each is checked individually.
   for (entt::entity e : descendants.actors) {
     MOCHI_ASSERT_VERBOSE(
-        !reg.all_of<TagArticulatedActor>(e) || reg.all_of<TagCompoundActor>(e),
+        !ecs::Has<TagArticulatedActor>(reg, e) || ecs::Has<TagCompoundActor>(reg, e),
         "Expected articulated actors to be compounds.");
     if (!ecs::HasAny<TagRigidActor, TagStaticActor, TagCompoundActor>(reg, e)) {
       return false;
@@ -200,7 +200,7 @@ AddIslandMemberInfo(entt::registry& reg, entt::entity island, entt::entity actor
   memberInfo.isNested = isNested;
 
   // If actor is a compound, then also add the component to every nested member
-  auto const* children = reg.try_get<CGroupMembers const>(actor);
+  auto const* children = ecs::TryGet<CGroupMembers const>(reg, actor);
   if (children) {
     ForEachDescendant(reg, *children, [&](entt::entity e) {
       auto& nestedInfo = reg.emplace<CIslandMemberInfo>(e);
@@ -212,17 +212,17 @@ AddIslandMemberInfo(entt::registry& reg, entt::entity island, entt::entity actor
 
 void island::AddActor(entt::registry& reg, entt::entity island, entt::entity actor) {
   MOCHI_PROFILE_SCOPE();
-  MOCHI_ASSERT(reg.all_of<TagIsland>(island), "Not an island");
-  MOCHI_ASSERT(reg.all_of<CActorInfo>(actor), "Not an actor");
+  MOCHI_ASSERT(ecs::Has<TagIsland>(reg, island), "Not an island");
+  MOCHI_ASSERT(ecs::Has<CActorInfo>(reg, actor), "Not an actor");
   MOCHI_ASSERT(
-      !reg.any_of<CIslandMemberInfo>(actor),
+      !ecs::Has<CIslandMemberInfo>(reg, actor),
       "Actor must first be removed from its previous island");
   MOCHI_ASSERT(
-      !reg.any_of<CGroupMemberInfo>(actor),
+      !ecs::Has<CGroupMemberInfo>(reg, actor),
       "An actor in a group cannot be added to an island directly.");
 
   // Add actor to CIslandMembers
-  auto& members = reg.get<CIslandMembers>(island);
+  auto& members = ecs::Get<CIslandMembers>(reg, island);
   MOCHI_ASSERT(!Contains(members.actors, actor));
   members.actors.push_back(actor);
 
@@ -238,12 +238,13 @@ void island::AddNestedActor(
     entt::entity island,
     entt::entity parentCompound,
     entt::entity nestedChild) {
-  MOCHI_ASSERT(reg.all_of<TagIsland>(island), "Not an island");
-  MOCHI_ASSERT(reg.all_of<TagCompoundActor>(parentCompound), "Not a compound");
+  MOCHI_ASSERT(ecs::Has<TagIsland>(reg, island), "Not an island");
+  MOCHI_ASSERT(ecs::Has<TagCompoundActor>(reg, parentCompound), "Not a compound");
   MOCHI_ASSERT(
-      reg.get<CIslandMemberInfo const>(parentCompound).island == island, "Not an island member");
+      ecs::Get<CIslandMemberInfo const>(reg, parentCompound).island == island,
+      "Not an island member");
   MOCHI_ASSERT(
-      reg.get<CGroupMemberInfo const>(nestedChild).group == parentCompound,
+      ecs::Get<CGroupMemberInfo const>(reg, nestedChild).group == parentCompound,
       "Not a compound member");
 
   // Add CIslandMemberInfo to the nested child and any nested grandchildren.
@@ -255,7 +256,7 @@ void island::AddNestedActor(
 
 entt::entity island::CreateForActor(entt::registry& reg, entt::entity actor) {
   MOCHI_PROFILE_SCOPE();
-  MOCHI_ASSERT(reg.try_get<CActorInfo const>(actor), "Not an actor");
+  MOCHI_ASSERT(ecs::Has<CActorInfo>(reg, actor), "Not an actor");
   entt::entity island = island::CreateEmpty(reg);
   island::AddActor(reg, island, actor);
   return island;
@@ -263,19 +264,19 @@ entt::entity island::CreateForActor(entt::registry& reg, entt::entity actor) {
 
 void island::RemoveActor(entt::registry& reg, entt::entity actor) {
   MOCHI_PROFILE_SCOPE();
-  MOCHI_ASSERT(reg.try_get<CActorInfo const>(actor), "Not an actor");
-  auto const* info = reg.try_get<CIslandMemberInfo const>(actor);
+  MOCHI_ASSERT(ecs::Has<CActorInfo>(reg, actor), "Not an actor");
+  auto const* info = ecs::TryGet<CIslandMemberInfo const>(reg, actor);
   if (info == nullptr) {
     return; // Not in an island
   }
 
   entt::entity island = info->island;
-  MOCHI_ASSERT(reg.all_of<TagIsland>(island), "Not an island");
-  MOCHI_ASSERT(!reg.try_get<CActorInfo const>(island), "Island cannot be an actor");
+  MOCHI_ASSERT(ecs::Has<TagIsland>(reg, island), "Not an island");
+  MOCHI_ASSERT(!ecs::Has<CActorInfo>(reg, island), "Island cannot be an actor");
 
   // Remove the actor from CIslandMembers unless it was nested within a compound (in which case it
   // shouldn't be listed there).
-  auto& members = reg.get<CIslandMembers>(island);
+  auto& members = ecs::Get<CIslandMembers>(reg, island);
   auto foundIt = std::ranges::find(members.actors, actor);
   if (info->isNested) {
     MOCHI_ASSERT(foundIt == members.actors.end(), "CIslandMemberInfo::isNested was incorrect");
@@ -311,13 +312,13 @@ static void TransferActor(
     entt::entity dstIsland) {
   MOCHI_PROFILE_SCOPE();
   MOCHI_ASSERT_VERBOSE(srcIsland != dstIsland);
-  MOCHI_ASSERT_VERBOSE(reg.all_of<CActorInfo>(actor), "Not an actor");
-  MOCHI_ASSERT_VERBOSE(reg.all_of<TagIsland>(srcIsland), "Not an island");
-  MOCHI_ASSERT_VERBOSE(reg.all_of<TagIsland>(dstIsland), "Not an island");
+  MOCHI_ASSERT_VERBOSE(ecs::Has<CActorInfo>(reg, actor), "Not an actor");
+  MOCHI_ASSERT_VERBOSE(ecs::Has<TagIsland>(reg, srcIsland), "Not an island");
+  MOCHI_ASSERT_VERBOSE(ecs::Has<TagIsland>(reg, dstIsland), "Not an island");
 
   // Update CIslandMembers on both islands
-  auto& srcMembers = reg.get<CIslandMembers>(srcIsland);
-  auto& dstMembers = reg.get<CIslandMembers>(dstIsland);
+  auto& srcMembers = ecs::Get<CIslandMembers>(reg, srcIsland);
+  auto& dstMembers = ecs::Get<CIslandMembers>(reg, dstIsland);
   MOCHI_ASSERT_VERBOSE(srcIndex < isize(srcMembers.actors));
   MOCHI_ASSERT_VERBOSE(srcMembers.actors[srcIndex] == actor);
   EraseIndexUnordered(srcMembers.actors, srcIndex);
@@ -326,7 +327,7 @@ static void TransferActor(
 
   // Update CIslandMemberInfo on all actors being transferred, including nested ones.
   ForEntityAndEachDescendant(reg, actor, [&](entt::entity e) {
-    auto& memberInfo = reg.get<CIslandMemberInfo>(e);
+    auto& memberInfo = ecs::Get<CIslandMemberInfo>(reg, e);
     MOCHI_ASSERT_VERBOSE(memberInfo.island == srcIsland);
     MOCHI_ASSERT_VERBOSE(memberInfo.isNested == (e != actor));
     memberInfo.island = dstIsland;
@@ -343,14 +344,14 @@ static void MergeIslandPair(entt::registry& reg, entt::entity srcIsland, entt::e
   MOCHI_ASSERT_VERBOSE(srcIsland != dstIsland);
 
   // Move actors and constraints to dstIsland
-  auto const& srcMembers = reg.get<CIslandMembers const>(srcIsland);
-  auto& dstMembers = reg.get<CIslandMembers>(dstIsland);
+  auto const& srcMembers = ecs::Get<CIslandMembers const>(reg, srcIsland);
+  auto& dstMembers = ecs::Get<CIslandMembers>(reg, dstIsland);
   Append(dstMembers.actors, srcMembers.actors);
   Append(dstMembers.constraints, srcMembers.constraints);
 
   // Update CIslandMemberInfo for each actor that moved, including nested ones.
   ForEachDescendant(reg, srcMembers, [&](entt::entity e) {
-    auto& memberInfo = reg.get<CIslandMemberInfo>(e);
+    auto& memberInfo = ecs::Get<CIslandMemberInfo>(reg, e);
     MOCHI_ASSERT_VERBOSE(memberInfo.island == srcIsland);
     memberInfo.island = dstIsland;
   });
@@ -410,7 +411,7 @@ static void TrySplitIslands(entt::registry& reg) {
   int const numIslandsBeforeAnySplits = isize(islands);
   for (int islandIdx = 0; islandIdx < numIslandsBeforeAnySplits; ++islandIdx) {
     entt::entity island = islands[islandIdx];
-    auto const& members = reg.get<CIslandMembers>(island).actors;
+    auto const& members = ecs::Get<CIslandMembers>(reg, island).actors;
     auto& actorPartitions = ctx.actorPartitions;
 
     // actorPartitions[i] is the partition index for actor i
@@ -512,7 +513,7 @@ static void TrySplitIslands(entt::registry& reg) {
           if (newIsland == entt::null) {
             newIsland = island::CreateEmpty(reg);
           }
-          TransferActor(reg, reg.get<CIslandMembers>(island).actors[i], i, island, newIsland);
+          TransferActor(reg, ecs::Get<CIslandMembers>(reg, island).actors[i], i, island, newIsland);
         }
       }
       // Prune any entt::null values from the islands array. These correspond to the unused (merged)
@@ -556,12 +557,12 @@ static void UpdateIslandDiffInputInfo(
   // Assign each member an input offset
   int inputSizeFound = 0;
   for (auto actor : members.actors) {
-    auto& actorInput = reg.get<CDiffInputOffset>(actor);
+    auto& actorInput = ecs::Get<CDiffInputOffset>(reg, actor);
     if (actorInput.dofsOffset != inputSizeFound) {
       actorInput.dofsOffset = inputSizeFound;
       reg.emplace_or_replace<TagGlobalDofsChanged>(actor); // Notify actor
     }
-    inputSizeFound += reg.get<CActorDiffInputInfo const>(actor).dofsSize;
+    inputSizeFound += ecs::Get<CActorDiffInputInfo const>(reg, actor).dofsSize;
   }
   // Store the total
   outInputInfo.size = inputSizeFound;
@@ -580,7 +581,7 @@ static bool UpdateForceGlobalIsland(entt::registry& reg) {
   if (needsGlobalIsland) {
     // Ensure that the global island exists, unless it would be empty. The handle may outlive the
     // island, and once the entity's version wraps around, it can refer to an unrelated entity.
-    if (!reg.valid(global.island) || !reg.all_of<TagIsland>(global.island)) {
+    if (!reg.valid(global.island) || !ecs::Has<TagIsland>(reg, global.island)) {
       global.island = reg.view<TagIsland>().empty() ? entt::null : island::CreateEmpty(reg);
     }
 
@@ -622,30 +623,30 @@ static void UpdateIslandDescendants(
     outDescendants.actors.push_back(e);
 
     // Add entity to type-specific lists
-    if (reg.any_of<TagCompoundActor>(e)) {
+    if (ecs::Has<TagCompoundActor>(reg, e)) {
       outDescendants.compoundActors.push_back(e);
     }
-    if (reg.any_of<TagRigidActor>(e)) {
+    if (ecs::Has<TagRigidActor>(reg, e)) {
       outDescendants.rigidActors.push_back(e);
     }
-    if (reg.any_of<TagArticulatedLinkActor>(e)) {
+    if (ecs::Has<TagArticulatedLinkActor>(reg, e)) {
       MOCHI_ASSERT_VERBOSE(
-          reg.all_of<TagRigidActor>(e), "An articulated link must also be a rigid actor.");
+          ecs::Has<TagRigidActor>(reg, e), "An articulated link must also be a rigid actor.");
       outDescendants.articulatedLinkActors.push_back(e);
     }
-    if (reg.any_of<TagSoftActor>(e)) {
+    if (ecs::Has<TagSoftActor>(reg, e)) {
       outDescendants.softActors.push_back(e);
     }
-    if (reg.any_of<TagShellActor>(e)) {
+    if (ecs::Has<TagShellActor>(reg, e)) {
       outDescendants.shellActors.push_back(e);
     }
-    if (reg.any_of<TagRodActor>(e)) {
+    if (ecs::Has<TagRodActor>(reg, e)) {
       outDescendants.rodActors.push_back(e);
     }
-    if (reg.any_of<TagNestedSoftActor>(e)) {
+    if (ecs::Has<TagNestedSoftActor>(reg, e)) {
       outDescendants.nestedSoftActors.push_back(e);
     }
-    if (reg.any_of<TagBlendedActor>(e)) {
+    if (ecs::Has<TagBlendedActor>(reg, e)) {
       outDescendants.blendedActors.push_back(e);
     }
   });
@@ -704,11 +705,12 @@ static void PrepareForCapture(entt::registry& reg) {
     if (island == globalIsland) {
       captured.globalIsland = isize(captured.numMembers);
     }
-    auto const& actors = reg.get<CIslandMembers const>(island).actors;
+    auto const& actors = ecs::Get<CIslandMembers const>(reg, island).actors;
     captured.members.append(actors.begin(), actors.end());
     captured.numMembers.push_back(isize(actors));
-    captured.restSteps.push_back(reg.get<CIslandSleepState const>(island).numConsecutiveRestSteps);
-    captured.awake.push_back(reg.all_of<TagIslandIsAwake>(island));
+    captured.restSteps.push_back(
+        ecs::Get<CIslandSleepState const>(reg, island).numConsecutiveRestSteps);
+    captured.awake.push_back(ecs::Has<TagIslandIsAwake>(reg, island));
   }
 }
 
@@ -758,7 +760,7 @@ static void ValidateCapturedIslandMembership(
   size_t currentMemberCount = 0;
   for (size_t i = 0; i < currentIslands.size(); ++i) {
     if (!currentIslandUsed[i]) {
-      currentMemberCount += reg.get<CIslandMembers const>(currentIslands[i]).actors.size();
+      currentMemberCount += ecs::Get<CIslandMembers const>(reg, currentIslands[i]).actors.size();
     }
   }
   MOCHI_ERROR_IF(
@@ -778,7 +780,7 @@ static void ValidateCapturedIslandMembership(
   seen.resize_noinit(memberInfos.size());
   for (size_t i = 0; i < currentIslands.size(); ++i) {
     if (!currentIslandUsed[i]) {
-      for (entt::entity actor : reg.get<CIslandMembers const>(currentIslands[i]).actors) {
+      for (entt::entity actor : ecs::Get<CIslandMembers const>(reg, currentIslands[i]).actors) {
         seen[memberInfos.index(actor)] = false;
       }
     }
@@ -844,10 +846,10 @@ static void RestoreIslands(entt::registry& reg, Error& error) {
         MakeConstSpan(capturedIslands.members).subspan(offset, capturedIslands.numMembers[i]);
     offset += members.size();
     auto const* info =
-        reg.valid(members[0]) ? reg.try_get<CIslandMemberInfo const>(members[0]) : nullptr;
+        reg.valid(members[0]) ? ecs::TryGet<CIslandMemberInfo const>(reg, members[0]) : nullptr;
     if (info && !info->isNested) {
       entt::entity const island = info->island;
-      if (std::ranges::equal(reg.get<CIslandMembers const>(island).actors, members)) {
+      if (std::ranges::equal(ecs::Get<CIslandMembers const>(reg, island).actors, members)) {
         auto& entry = currentIslandUsed[islandPool.index(island)];
         MOCHI_ERROR_IF(entry, error, "Duplicate captured island member");
         MOCHI_ERROR_RETURN(error);
@@ -883,16 +885,16 @@ static void RestoreIslands(entt::registry& reg, Error& error) {
       } else {
         island = island::CreateEmpty(reg);
       }
-      auto& actors = reg.get<CIslandMembers>(island).actors;
+      auto& actors = ecs::Get<CIslandMembers>(reg, island).actors;
       actors.assign(members.begin(), members.end());
       for (entt::entity member : members) {
         ForEntityAndEachDescendant(reg, member, [&](entt::entity actor) {
-          reg.get<CIslandMemberInfo>(actor).island = island;
+          ecs::Get<CIslandMemberInfo>(reg, actor).island = island;
         });
       }
       reg.emplace<TagIslandCompositionChanged>(island);
     }
-    reg.get<CIslandSleepState>(island).numConsecutiveRestSteps = capturedIslands.restSteps[i];
+    ecs::Get<CIslandSleepState>(reg, island).numConsecutiveRestSteps = capturedIslands.restSteps[i];
     if (capturedIslands.awake[i]) {
       reg.emplace_or_replace<TagIslandIsAwake>(island);
     } else {

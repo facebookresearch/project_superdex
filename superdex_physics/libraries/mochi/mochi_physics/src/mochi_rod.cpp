@@ -20,6 +20,7 @@
 #include "mochi_contact_filter.h"
 #include "mochi_deformable.h"
 #include "mochi_discretization_functions.h"
+#include "mochi_ecs.h"
 #include "mochi_integration.h"
 #include "mochi_island.h"
 #include "mochi_point_cloud_contact.h"
@@ -346,8 +347,8 @@ void EntityPostLastStage(
 }
 
 real GetActorMass(entt::registry const& reg, entt::entity actor) {
-  MOCHI_ASSERT(reg.all_of<TagRodActor>(actor), "Expected rod actor.");
-  auto const& nodalMasses = reg.get<CNodalMasses>(actor);
+  MOCHI_ASSERT(ecs::Has<TagRodActor>(reg, actor), "Expected rod actor.");
+  auto const& nodalMasses = ecs::Get<CNodalMasses const>(reg, actor);
   real totalMass = 0_r;
   for (auto const& m : nodalMasses.values) {
     totalMass += m;
@@ -377,15 +378,15 @@ void GetPose(
     Span<real> outElementFrameAxes,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
-  MOCHI_ASSERT(reg.all_of<TagRodActor>(actor), "Expected rod actor.");
+  MOCHI_ASSERT(ecs::Has<TagRodActor>(reg, actor), "Expected rod actor.");
   ValidatePoseSizes(
-      reg.get<CPolylineMesh const>(actor),
+      ecs::Get<CPolylineMesh const>(reg, actor),
       isize(outDisplacements),
       isize(outElementFrameAxes),
       error);
   MOCHI_ERROR_RETURN(error);
 
-  auto const& pose = reg.get<CRodPose<TimeStep::Current> const>(actor).value;
+  auto const& pose = ecs::Get<CRodPose<TimeStep::Current> const>(reg, actor).value;
   auto const displacements = Unflatten<Real4 const>(pose.displacements.GetConstSpan());
   auto const out = Unflatten<Real3>(outDisplacements);
   for (int i = 0; i < isize(out); ++i) {
@@ -402,8 +403,8 @@ void SetPose(
     Span<real const> elementFrameAxes,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
-  MOCHI_ASSERT(reg.all_of<TagRodActor>(actor), "Expected rod actor.");
-  auto const& mesh = reg.get<CPolylineMesh const>(actor);
+  MOCHI_ASSERT(ecs::Has<TagRodActor>(reg, actor), "Expected rod actor.");
+  auto const& mesh = ecs::Get<CPolylineMesh const>(reg, actor);
   int const numNodes = isize(mesh.nodes);
   ValidatePoseSizes(mesh, isize(displacements), isize(elementFrameAxes), error);
   MOCHI_ERROR_RETURN(error);
@@ -435,7 +436,7 @@ void SetPose(
           diagnostic.GetDescription());
     }
   }
-  auto& pose = reg.get<CRodPose<TimeStep::Current>>(actor).value;
+  auto& pose = ecs::Get<CRodPose<TimeStep::Current>>(reg, actor).value;
   auto const poseDisplacements = Unflatten<Real4>(pose.displacements.GetSpan());
   for (int i = 0; i < numNodes; ++i) {
     Real3 const& d = nodalDisplacements[i];
@@ -1331,8 +1332,8 @@ void mochi::InitRodActor(
 
     auto& skinningData = reg.emplace<CContactSkinningData>(e);
     rod::InitializeContactSkinningJacobian(
-        reg.get<CContactSkinMesh const>(e),
-        reg.get<CRodContactSkinEmbedding const>(e),
+        ecs::Get<CContactSkinMesh const>(reg, e),
+        ecs::Get<CRodContactSkinEmbedding const>(reg, e),
         mesh,
         skinningData);
     InitializeContactSkinningColumnCoalescingMap(surfaceDisc, skinningData);

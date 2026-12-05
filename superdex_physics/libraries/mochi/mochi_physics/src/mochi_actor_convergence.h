@@ -58,7 +58,7 @@ void UpdateActorConvergenceWeights(
 
 /** @brief Invalidates convergence weights. Called e.g. when mass or material properties change. */
 inline void InvalidateActorConvergenceWeights(entt::registry& reg, entt::entity actor) {
-  if (auto* weights = reg.try_get<CActorConvergenceWeights>(actor)) {
+  if (auto* weights = ecs::TryGet<CActorConvergenceWeights>(reg, actor)) {
     weights->isValid = false;
   }
 }

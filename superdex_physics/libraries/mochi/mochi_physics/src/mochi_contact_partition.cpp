@@ -18,6 +18,7 @@
 #include "mochi_articulated_body.h"
 #include "mochi_blended.h"
 #include "mochi_discretization_components.h"
+#include "mochi_ecs.h"
 
 #include <mochi_core/utils/array_utils.h>
 
@@ -39,10 +40,10 @@ static std::vector<Int3> GetNodeIndices(entt::registry const& reg, entt::entity 
       return outNodeIndices;
     });
   };
-  if (auto const* boundary = reg.try_get<CFemBoundaryDiscretization const>(entity)) {
+  if (auto const* boundary = ecs::TryGet<CFemBoundaryDiscretization const>(reg, entity)) {
     return extract(*boundary);
   }
-  return extract(reg.get<CFemSurfaceDiscretization const>(entity));
+  return extract(ecs::Get<CFemSurfaceDiscretization const>(reg, entity));
 }
 
 // Gather, per collision sample, the sorted-unique set of governing bones that depend on articulated
@@ -50,14 +51,14 @@ static std::vector<Int3> GetNodeIndices(entt::registry const& reg, entt::entity 
 static DynamicArray<DynamicArray<int>>
 CreateSharedBoneIds(entt::registry const& reg, entt::entity entity, entt::entity articulated) {
   // Fetch skinning of the entity that will be partitioned.
-  auto const& skinningData = reg.get<CArticulatedSkinningData const>(entity).skinningData;
+  auto const& skinningData = ecs::Get<CArticulatedSkinningData const>(reg, entity).skinningData;
 
   // Prepare node indices per collision sample.
   auto nodeIndices = GetNodeIndices(reg, entity);
 
   // Static bones, i.e., with no joint DoFs, are skipped. TagStaticActor is not assigned yet at
   // partition initialization, so static bones are detected from their empty DoF list.
-  auto const& jacobian = reg.get<CArticulatedJacobian const>(articulated).value;
+  auto const& jacobian = ecs::Get<CArticulatedJacobian const>(reg, articulated).value;
 
   DynamicArray<DynamicArray<int>> boneIdsPerSample;
   boneIdsPerSample.reserve(nodeIndices.size());
@@ -88,7 +89,7 @@ CreateSharedBoneIds(entt::registry const& reg, entt::entity entity, entt::entity
 
 static std::vector<int> CreateSoftActorIds(entt::registry const& reg, entt::entity entity) {
   // Fetch blending of the entity that will be partitioned.
-  auto const& blending = reg.get<CBlendingData const>(entity);
+  auto const& blending = ecs::Get<CBlendingData const>(reg, entity);
 
   // Prepare node indices per collision sample
   auto nodeIndices = GetNodeIndices(reg, entity);

@@ -216,7 +216,7 @@ struct CConservativeStepBounds : NoCopy {
 };
 
 inline void RelaxConservativeStepBoundsOnNextStep(entt::registry& reg, entt::entity actor) {
-  if (auto* stepBounds = reg.try_get<CConservativeStepBounds>(actor)) {
+  if (auto* stepBounds = ecs::TryGet<CConservativeStepBounds>(reg, actor)) {
     stepBounds->needsNextStepRelaxation = true;
   }
 }

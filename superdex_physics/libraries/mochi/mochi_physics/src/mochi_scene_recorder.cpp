@@ -20,6 +20,7 @@
 #include "mochi_articulated_body.h"
 #include "mochi_common_components.h"
 #include "mochi_deformable.h"
+#include "mochi_ecs.h"
 #include "mochi_ecs_utils.h"
 #include "mochi_island.h"
 #include "mochi_rod.h"
@@ -129,7 +130,7 @@ void SceneRecorder::OnCreateActor(entt::registry& reg, entt::entity e) {
   reg.emplace<CRecordingData>(e, _params);
 
   // Enable queries that the user wants to record
-  if (!reg.any_of<TagStaticActor>(e)) {
+  if (!ecs::Has<TagStaticActor>(reg, e)) {
     constexpr bool kComputeImmediately = false;
     if (_params.recordContactPoints) {
       Error ignore; // Some actors may not support this query. Just skip it.
@@ -215,26 +216,26 @@ void SceneRecorder::AddCreateActorEvents() {
 
   // Write an event for each actor that has been created since the last call
   for (entt::entity e : _createdActors) {
-    auto const& info = _registry.get<CActorInfo>(e);
+    auto const& info = ecs::Get<CActorInfo>(_registry, e);
 
     auto group = EnterNewEvent("CreateActor");
     WriteActorInfoAttributes(*_writer, _registry, e, info, _error);
 
-    int isStatic = _registry.all_of<TagStaticActor>(e) ? 1 : 0;
+    int isStatic = ecs::Has<TagStaticActor>(_registry, e) ? 1 : 0;
     _writer->AddAttribute("static", isStatic, _error);
 
-    if (auto const* root = _registry.try_get<CRootTransform const>(e)) {
+    if (auto const* root = ecs::TryGet<CRootTransform const>(_registry, e)) {
       WriteTransformAttributes("translation", "rotation", root->worldFromLocal, *_writer, _error);
     }
 
-    if (auto const* evalPoint = _registry.try_get<CRigidTransformEvalPoint const>(e)) {
+    if (auto const* evalPoint = ecs::TryGet<CRigidTransformEvalPoint const>(_registry, e)) {
       _writer->AddAttribute("rigidTransformEvalPoint", evalPoint->GetPositionReference(), _error);
     }
 
     // TODO: Save the rest of the information necessary to replay the creation of this actor
 
     if (_params.recordActorMeshes) {
-      if (auto const* volMesh = _registry.try_get<CTetrahedralMesh>(e)) {
+      if (auto const* volMesh = ecs::TryGet<CTetrahedralMesh>(_registry, e)) {
         auto const* mesh = volMesh->mesh.get();
         _writer->AddAttribute("numNodes", mesh->GetNumNodes(), _error);
         _writer->AddAttribute("numEdges", mesh->GetNumEdges(), _error);
@@ -254,7 +255,7 @@ void SceneRecorder::AddCreateActorEvents() {
         _writer->AddDataSet("refPositions", refPos, MakeSpan(posDims), _error);
       }
 
-      if (auto const* surfMesh = _registry.try_get<CSurfaceMesh>(e)) {
+      if (auto const* surfMesh = ecs::TryGet<CSurfaceMesh>(_registry, e)) {
         auto const* mesh = surfMesh->mesh.get();
         _writer->AddAttribute("numSurfNodes", mesh->GetNumNodes(), _error);
         _writer->AddAttribute("numSurfEdges", mesh->GetNumEdges(), _error);
@@ -276,7 +277,7 @@ void SceneRecorder::AddCreateActorEvents() {
         MOCHI_ASSERT(refPos.size() % 3 == 0);
         size_t const posDims[2] = {refPos.size() / 3, 3};
         _writer->AddDataSet("surfRefPositions", refPos, MakeSpan(posDims), _error);
-      } else if (auto const* polylineMesh = _registry.try_get<CPolylineMesh>(e)) {
+      } else if (auto const* polylineMesh = ecs::TryGet<CPolylineMesh>(_registry, e)) {
         int const numNodes = isize(polylineMesh->nodes);
 
         // For rod actors, all nodes are "surface" nodes
@@ -292,7 +293,7 @@ void SceneRecorder::AddCreateActorEvents() {
         _writer->AddDataSet("surfRefPositions", refPos, MakeSpan(posDims), _error);
       }
 
-      if (auto const* vizMesh = _registry.try_get<CVisualMesh>(e)) {
+      if (auto const* vizMesh = ecs::TryGet<CVisualMesh>(_registry, e)) {
         auto const* mesh = vizMesh->mesh.get();
 
         Span<int const> vizFaceIndices = mesh->GetFlatConnectivity();
@@ -320,7 +321,7 @@ void SceneRecorder::AddCreateActorEvents() {
     }
 
     if (_params.recordActorLocalToGlobalMap) {
-      if (auto const* local2Global = _registry.try_get<CLocal2GlobalMap>(e)) {
+      if (auto const* local2Global = ecs::TryGet<CLocal2GlobalMap>(_registry, e)) {
         // Record local 2 global map
         auto l2gGroup = _writer->EnterGroup("localToGlobal", _error);
 
@@ -497,10 +498,10 @@ static void WriteActorStepEvent(
 
   // Write information about the state of the actor, if requested.
   // These fields are hard coded rather than being part of CRecordingData.
-  bool isStatic = reg.all_of<TagStaticActor>(e);
+  bool isStatic = ecs::Has<TagStaticActor>(reg, e);
   if ((isStatic && params.recordStaticActorState) ||
       (!isStatic && params.recordDynamicActorState)) {
-    auto const* root = reg.try_get<CRootTransform const>(e);
+    auto const* root = ecs::TryGet<CRootTransform const>(reg, e);
     if (root) {
       WriteTransformAttributes("translation", "rotation", root->worldFromLocal, writer, error);
       MOCHI_ERROR_RETURN(error);
@@ -508,13 +509,13 @@ static void WriteActorStepEvent(
 
     // Info of an actor (not state) that is not guaranteed to be invariant across simulation
     // runs
-    if (auto const* memberInfo = reg.try_get<CIslandMemberInfo const>(e)) {
+    if (auto const* memberInfo = ecs::TryGet<CIslandMemberInfo const>(reg, e)) {
       writer.AddAttribute(
           "solverGroup", GetActorHandle(memberInfo->island, sceneHandle).value, error);
       MOCHI_ERROR_RETURN(error);
     }
 
-    if (auto const* dofOffset = reg.try_get<CDofOffset const>(e)) {
+    if (auto const* dofOffset = ecs::TryGet<CDofOffset const>(reg, e)) {
       writer.AddAttribute("solverDofOffset", dofOffset->dofsOffset, error);
       writer.AddAttribute("solverPoseOffset", dofOffset->poseOffset, error);
       MOCHI_ERROR_RETURN(error);
@@ -522,7 +523,7 @@ static void WriteActorStepEvent(
   }
 
   // Write any additional information that ECS systems recorded for this actor.
-  if (auto const* recordingData = reg.try_get<CRecordingData const>(e)) {
+  if (auto const* recordingData = ecs::TryGet<CRecordingData const>(reg, e)) {
     if (!recordingData->entries.empty()) {
       WriteActorRecordingData(writer, *recordingData, error);
     }

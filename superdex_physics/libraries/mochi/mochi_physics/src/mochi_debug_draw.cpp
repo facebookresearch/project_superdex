@@ -19,6 +19,7 @@
 
 #include "mochi_common_components.h"
 #include "mochi_context.h"
+#include "mochi_ecs.h"
 #include "mochi_ecs_utils.h"
 
 #include <mochi_core/geometry/geometry_utils.h>
@@ -649,7 +650,7 @@ DebugDrawData DebugDrawImpl::GatherData() {
       // CRootTransform is always a member of requiredComponentTypes in this case.
       entt::runtime_view view{system->requiredComponentTypes, system->excludedComponentTypes};
       for (entt::entity e : view) {
-        auto const& root = _registry.get<CRootTransform>(e);
+        auto const& root = ecs::Get<CRootTransform>(_registry, e);
         _collector.SetTransform(root.worldFromLocal);
         system->onDrawEntityLocalSpace(_registry, e, _collector);
       }

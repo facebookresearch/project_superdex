@@ -33,6 +33,7 @@
 #include "mochi_context.h"
 #include "mochi_debug_draw.h"
 #include "mochi_differentiable.h"
+#include "mochi_ecs.h"
 #include "mochi_ecs_init.h"
 #include "mochi_ecs_utils.h"
 #include "mochi_hdf5.h"
@@ -108,7 +109,7 @@ class ScopedActorCreationRollback {
       auto const& registry = _scene.GetRegistry();
       MOCHI_ASSERT_VERBOSE(
           (!registry.valid(entity) ||
-           !registry.any_of<CGroupMemberInfo, CSkinnedComposition>(entity)),
+           !ecs::HasAny<CGroupMemberInfo, CSkinnedComposition>(registry, entity)),
           "Actor creation rollback cannot directly own a nested actor.");
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
       _scene.DestroyActor(_actors[i]);
@@ -142,11 +143,11 @@ class ScopedActorCreationRollback {
 static void
 DestroyAllItemsInArticulatedActor(SceneImpl& scene, entt::registry& registry, entt::entity e) {
   MOCHI_ASSERT(
-      registry.valid(e) && registry.all_of<TagArticulatedActor>(e),
+      registry.valid(e) && ecs::Has<TagArticulatedActor>(registry, e),
       "Not a valid articulated actor.");
 
   // Detach the nested soft actors, then destroy them (legal now that they are detached).
-  if (auto const* blended = registry.try_get<CBlendedComposition const>(e)) {
+  if (auto const* blended = ecs::TryGet<CBlendedComposition const>(registry, e)) {
     for (auto const soft : blended->soft) {
       registry.erase<CSkinnedComposition>(soft);
     }
@@ -155,13 +156,13 @@ DestroyAllItemsInArticulatedActor(SceneImpl& scene, entt::registry& registry, en
     }
   }
 
-  auto& groupMembers = registry.get<CGroupMembers>(e);
+  auto& groupMembers = ecs::Get<CGroupMembers>(registry, e);
   std::vector<entt::entity> memberActorsCopy = groupMembers.actors;
   std::vector<entt::entity> memberConstraintsCopy = groupMembers.constraints;
 
   // Destroy constraints in the articulation.
   for (auto const& constraint : memberConstraintsCopy) {
-    registry.get<CConstraintInfo>(constraint).isActorOwned = false;
+    ecs::Get<CConstraintInfo>(registry, constraint).isActorOwned = false;
     scene.DestroyConstraint(GetConstraintHandle(constraint, scene.GetHandle()));
   }
 
@@ -182,22 +183,22 @@ static void DestroyActorEntity(SceneImpl& scene, entt::registry& registry, entt:
   sleep::WakeUp(registry, e);
 
   // If this actor was affected by constraint, then destroy those constraints.
-  if (auto* constraintMemberInfo = registry.try_get<CConstraintMemberInfo>(e)) {
+  if (auto* constraintMemberInfo = ecs::TryGet<CConstraintMemberInfo>(registry, e)) {
     auto constraintsCopy = constraintMemberInfo->constraints;
     for (entt::entity c : constraintsCopy) {
-      registry.get<CConstraintInfo>(c).isActorOwned = false;
+      ecs::Get<CConstraintInfo>(registry, c).isActorOwned = false;
       scene.DestroyConstraint(GetConstraintHandle(c, scene.GetHandle()));
     }
   }
 
   // If this actor belongs to a compound, then remove it from that compound.
-  auto* groupInfo = registry.try_get<CGroupMemberInfo>(e);
+  auto* groupInfo = ecs::TryGet<CGroupMemberInfo>(registry, e);
   if (groupInfo) {
     RemoveActorFromCompound(registry, groupInfo->group, e, ErrorAssert{});
   }
 
   // If this actor is an articulation, destroy its nested actors and constraints.
-  if (registry.all_of<TagArticulatedActor>(e)) {
+  if (ecs::Has<TagArticulatedActor>(registry, e)) {
     DestroyAllItemsInArticulatedActor(scene, registry, e);
   }
 
@@ -445,7 +446,7 @@ SceneImpl::~SceneImpl() {
   _registry.clear<CSdfColliderPending>();
 
   // Indicate that it is now OK to destroy the entity with ID zero
-  _registry.get<ZeroEntityWatchdogPtr>((entt::entity)0)->isShuttingDown = true;
+  ecs::Get<ZeroEntityWatchdogPtr>(_registry, (entt::entity)0)->isShuttingDown = true;
 
   // Destroy all remaining entities and components
   _registry.clear();
@@ -923,7 +924,7 @@ void SceneImpl::UpdateQueries(Error& error) {
           CIslandDescendants const& descendants,
           CIslandDofInfo const& dofInfo) {
         bool const diverged = std::ranges::any_of(descendants.actors, [&reg](entt::entity e) {
-          auto const* convergence = reg.try_get<CConvergenceStatus const>(e);
+          auto const* convergence = ecs::TryGet<CConvergenceStatus const>(reg, e);
           return convergence && convergence->stepStatus == ConvergenceStatus::Diverged;
         });
         if (diverged) {
@@ -1317,7 +1318,7 @@ void SceneImpl::SetContactPairParamsOverride(
   entt::entity const entityB = GetEntity(_registry, actorB, error);
   MOCHI_ERROR_RETURN(error);
   MOCHI_ERROR_IF_NOT(
-      _registry.all_of<CContactParams>(entityA) && _registry.all_of<CContactParams>(entityB),
+      ecs::Has<CContactParams>(_registry, entityA) && ecs::Has<CContactParams>(_registry, entityB),
       error,
       "Both actors must have contact parameters.");
   MOCHI_ERROR_RETURN(error);
@@ -1438,7 +1439,7 @@ bool SceneImpl::IsContactEnabled(ActorHandle colliding, ActorHandle collider, Er
 
   // Actors without contact layer (e.g. links without a shape) are in the empty layer
   auto getLayer = [&](entt::entity e) {
-    auto const* layer = _registry.try_get<CContactLayer const>(e);
+    auto const* layer = ecs::TryGet<CContactLayer const>(_registry, e);
     return layer ? layer->id : ContactLayerId::None;
   };
   auto const& table = _registry.ctx<CContactFilterTable const>();
@@ -1668,18 +1669,18 @@ void SceneImpl::BackPropagate(Error& error) {
   real const dtCurrent = _registry.ctx<CBackPropagationStep const>().dtCurrent;
   real const invDtCurrent = 1_r / dtCurrent;
   for (entt::entity e : actors) {
-    auto& derivedStepGrad = _registry.get<CDiffDerivedVelGrad>(e).value;
+    auto& derivedStepGrad = ecs::Get<CDiffDerivedVelGrad>(_registry, e).value;
     derivedStepGrad *= invDtCurrent;
-    AsView(_registry.get<CDiffContainerDerivedState>(e)) = derivedStepGrad;
+    AsView(ecs::Get<CDiffContainerDerivedState>(_registry, e)) = derivedStepGrad;
 
     ecs::TryInvokeOnEntity(rigid::ProjectDerivedStateGradient, _registry, e);
     ecs::TryInvokeOnEntity(articulated::compound::ProjectDerivedStateGradient, _registry, e);
     ecs::TryInvokeOnEntity<ecs::policy::AllowReadWriteSameComponent>(
         articulated::compound::ProjectContactForceAdjoints<GradTarget::Current>, _registry, e);
 
-    auto container = AsView(_registry.get<CDiffContainerState>(e));
-    container += _registry.get<CDiffStateGrad const>(e).value;
-    container += _registry.get<CDiffContactGrad<GradTarget::Current> const>(e);
+    auto container = AsView(ecs::Get<CDiffContainerState>(_registry, e));
+    container += ecs::Get<CDiffStateGrad const>(_registry, e).value;
+    container += ecs::Get<CDiffContactGrad<GradTarget::Current> const>(_registry, e);
   }
 
   // Perform back-propagation solve (linear solve for z and gradient assembly):
@@ -1703,13 +1704,14 @@ void SceneImpl::BackPropagate(Error& error) {
   // 1. Shift λΔx_k ⇐ λΔx_k * ∂Δx_k/∂x_{k-1}
   for (entt::entity e : actors) {
     // Swap: container gets the accumulated adjoint (for shift), accumulated gets the solve result.
-    ColumnVector<real>& derivedStateContainer = _registry.get<CDiffContainerDerivedState>(e);
-    std::swap(derivedStateContainer, _registry.get<CDiffDerivedVelGrad>(e).value);
+    ColumnVector<real>& derivedStateContainer = ecs::Get<CDiffContainerDerivedState>(_registry, e);
+    std::swap(derivedStateContainer, ecs::Get<CDiffDerivedVelGrad>(_registry, e).value);
 
     ecs::TryInvokeOnEntity(rigid::ShiftDerivedStateGradient, _registry, e);
     ecs::TryInvokeOnEntity(articulated::compound::ShiftDerivedStateGradient, _registry, e);
 
-    _registry.get<CDiffStateGrad>(e).value = _registry.get<CDiffContainerState const>(e);
+    ecs::Get<CDiffStateGrad>(_registry, e).value =
+        ecs::Get<CDiffContainerState const>(_registry, e);
   }
 
   // 2. Restore state q_{k-1} (to get the correct Jacobian for projection), but not adjoints or
@@ -1735,25 +1737,25 @@ void SceneImpl::BackPropagate(Error& error) {
     ecs::TryInvokeOnEntity<ecs::policy::AllowReadWriteSameComponent>(
         articulated::compound::ProjectContactForceAdjoints<GradTarget::Previous>, _registry, e);
 
-    auto stateGrad = AsView(_registry.get<CDiffStateGrad>(e).value);
-    stateGrad += _registry.get<CDiffContainerState const>(e);
-    stateGrad += _registry.get<CDiffContactGrad<GradTarget::Previous> const>(e);
+    auto stateGrad = AsView(ecs::Get<CDiffStateGrad>(_registry, e).value);
+    stateGrad += ecs::Get<CDiffContainerState const>(_registry, e);
+    stateGrad += ecs::Get<CDiffContactGrad<GradTarget::Previous> const>(_registry, e);
 
     // Convert λΔx_{k-1} from step space back to the velocity dual kept between backward calls.
-    _registry.get<CDiffDerivedVelGrad>(e).value *= dtCurrent;
+    ecs::Get<CDiffDerivedVelGrad>(_registry, e).value *= dtCurrent;
   }
   backPropStats.totalDurationSec = ToSeconds(totalBackPropTimer.GetElapsed());
   ComputeAggregateBackPropSolverSceneStats(_registry, backPropStats);
 }
 
-#define MOCHI_DESTROY_AND_RETURN_IF_ERROR()         \
-  if (!error.IsOK()) {                              \
-    if (_registry.all_of<TagArticulatedActor>(e)) { \
-      DestroyActorEntity(*this, _registry, e);      \
-    } else {                                        \
-      _registry.destroy(e);                         \
-    }                                               \
-  }                                                 \
+#define MOCHI_DESTROY_AND_RETURN_IF_ERROR()            \
+  if (!error.IsOK()) {                                 \
+    if (ecs::Has<TagArticulatedActor>(_registry, e)) { \
+      DestroyActorEntity(*this, _registry, e);         \
+    } else {                                           \
+      _registry.destroy(e);                            \
+    }                                                  \
+  }                                                    \
   MOCHI_ERROR_RETURN(error, {});
 
 Actor* SceneImpl::CreateRigidActorImpl(
@@ -2379,8 +2381,8 @@ void SceneImpl::CreateArticulatedActorJointLimitsImpl(
         // Create constraint
         auto* constraint =
             CreateArticulated3dRotationRangeConstraint(dofRangeParams, ErrorAssert{});
-        _registry.get<CConstraintInfo>(GetEntityUnchecked(constraint->GetHandle())).isActorOwned =
-            true;
+        ecs::Get<CConstraintInfo>(_registry, GetEntityUnchecked(constraint->GetHandle()))
+            .isActorOwned = true;
         constraints.emplace_back(constraint);
       } break;
 
@@ -2421,8 +2423,8 @@ void SceneImpl::CreateArticulatedActorJointLimitsImpl(
 
         // Create constraint
         auto* constraint = CreateArticulatedSingleDofRangeConstraint(dofRangeParams, ErrorAssert{});
-        _registry.get<CConstraintInfo>(GetEntityUnchecked(constraint->GetHandle())).isActorOwned =
-            true;
+        ecs::Get<CConstraintInfo>(_registry, GetEntityUnchecked(constraint->GetHandle()))
+            .isActorOwned = true;
         constraints.emplace_back(constraint);
       } break;
 
@@ -2474,8 +2476,8 @@ void SceneImpl::CreateArticulatedActorCycleJointsImpl(
       jointParams.stiffness = params.cycles[i - numLinks].stiffness;
       auto* newConstraint = CreateRigidSphericalJointConstraint(jointParams, error);
       MOCHI_ERROR_RETURN(error);
-      _registry.get<CConstraintInfo>(GetEntityUnchecked(newConstraint->GetHandle())).isActorOwned =
-          true;
+      ecs::Get<CConstraintInfo>(_registry, GetEntityUnchecked(newConstraint->GetHandle()))
+          .isActorOwned = true;
       constraints.push_back(newConstraint->GetHandle());
     }
   }
@@ -3057,15 +3059,15 @@ void SceneImpl::DestroyActor(ActorHandle actorHandle) {
   }
 
   MOCHI_ASSERT(
-      (!_registry.any_of<TagCompoundActor>(e) && !_registry.any_of<CGroupMembers>(e)) ||
-          _registry.all_of<TagArticulatedActor>(e),
+      (!ecs::Has<TagCompoundActor>(_registry, e) && !ecs::Has<CGroupMembers>(_registry, e)) ||
+          ecs::Has<TagArticulatedActor>(_registry, e),
       "Non-articulated compounds must not be accessible through the public API.");
 
   // Nested actors cannot be destroyed individually: the user must destroy their articulated actor
   // instead, which detaches them before destroying them. This only warns because the user may be
   // destroying all of their actors in any order.
-  if (_registry.all_of<TagArticulatedLinkActor, CGroupMemberInfo>(e) ||
-      _registry.all_of<TagNestedSoftActor, CSkinnedComposition>(e)) {
+  if (ecs::HasAll<TagArticulatedLinkActor, CGroupMemberInfo>(_registry, e) ||
+      ecs::HasAll<TagNestedSoftActor, CSkinnedComposition>(_registry, e)) {
     MOCHI_LOG_WARNING(
         "Nested actors cannot be destroyed individually. Please destroy the entire articulated actor instead.");
     return;
@@ -3087,7 +3089,7 @@ Actor* SceneImpl::GetActor(ActorHandle actor) {
   }
   entt::entity e = GetEntityUnchecked(actor); // We'll check it ourselves
   if (_registry.valid(e)) {
-    auto* api = _registry.try_get<CActorInterface>(e);
+    auto* api = ecs::TryGet<CActorInterface>(_registry, e);
     if (api) {
       return api->ptr.get();
     }
@@ -3117,7 +3119,7 @@ Constraint* SceneImpl::CreateConstraintImpl(
 
   // Upate CConstraintMemberInfo on each of the affected actors, so that they point back to the
   // constraint entity.
-  auto const& info = _registry.get<CConstraintInfo>(e);
+  auto const& info = ecs::Get<CConstraintInfo>(_registry, e);
   for (entt::entity actor : info.actors) {
     auto& actorInfo = _registry.get_or_emplace<CConstraintMemberInfo>(actor);
     // It's possible that a constraint acts on two nodes of the same actor. Skip if already present
@@ -3318,7 +3320,7 @@ Constraint* SceneImpl::GetConstraint(ConstraintHandle constraint) {
   }
   entt::entity e = GetEntityUnchecked(constraint); // We'll check it ourselves
   if (_registry.valid(e)) {
-    auto* api = _registry.try_get<CConstraintInterface>(e);
+    auto* api = ecs::TryGet<CConstraintInterface>(_registry, e);
     if (api) {
       return api->ptr.get();
     }
@@ -3358,7 +3360,7 @@ void SceneImpl::DestroyConstraint(ConstraintHandle constraint) {
     return;
   }
 
-  auto& constraintInfo = _registry.get<CConstraintInfo>(constraintEntity);
+  auto& constraintInfo = ecs::Get<CConstraintInfo>(_registry, constraintEntity);
   if (constraintInfo.isActorOwned) {
     MOCHI_LOG_WARNING(
         "Constraints created automatically while creating or configuring an actor cannot be destroyed individually. Remove the corresponding actor feature, if supported, or destroy the actor.");
@@ -3376,7 +3378,7 @@ void SceneImpl::DestroyConstraint(ConstraintHandle constraint) {
       continue;
     }
 
-    auto& actorConstraints = _registry.get<CConstraintMemberInfo>(actor).constraints;
+    auto& actorConstraints = ecs::Get<CConstraintMemberInfo>(_registry, actor).constraints;
     auto itr = std::ranges::find(actorConstraints, constraintEntity);
     MOCHI_ASSERT(
         itr != actorConstraints.end(),
@@ -3389,7 +3391,7 @@ void SceneImpl::DestroyConstraint(ConstraintHandle constraint) {
   }
 
   // The constraint probably belongs to a compound. If so, remove it from the compound.
-  if (auto* groupMember = _registry.try_get<CGroupMemberInfo>(constraintEntity)) {
+  if (auto* groupMember = ecs::TryGet<CGroupMemberInfo>(_registry, constraintEntity)) {
     RemoveConstraintFromCompound(_registry, groupMember->group, constraintEntity, ErrorAssert{});
   }
 
@@ -3501,76 +3503,77 @@ void SceneImpl::RegisterActorQuery(
 void SceneImpl::ValidateNewActorComposition(entt::entity e) const {
 #if MOCHI_ASSERT_ENABLED
   MOCHI_ASSERT(_registry.valid(e));
-  MOCHI_ASSERT(_registry.all_of<CActorInfo>(e), "Missing required component");
-  MOCHI_ASSERT(_registry.all_of<TagFullyInitialized>(e), "Missing required component");
+  MOCHI_ASSERT(ecs::Has<CActorInfo>(_registry, e), "Missing required component");
+  MOCHI_ASSERT(ecs::Has<TagFullyInitialized>(_registry, e), "Missing required component");
   MOCHI_ASSERT(
-      !_registry.all_of<CActorSnle>(e) || _registry.all_of<CActorConvergenceWeights>(e),
+      !ecs::Has<CActorSnle>(_registry, e) || ecs::Has<CActorConvergenceWeights>(_registry, e),
       "Actors with CActorSnle must also have CActorConvergenceWeights, even if useInSolver = false at initialization.");
   MOCHI_ASSERT(
-      _registry.all_of<CActorPreconditionerPolicyCopy>(e) ==
-          (_registry.any_of<TagSoftActor, TagShellActor>(e)),
+      ecs::Has<CActorPreconditionerPolicyCopy>(_registry, e) ==
+          (ecs::HasAny<TagSoftActor, TagShellActor>(_registry, e)),
       "Soft and shell actors, and only they, have a CActorPreconditionerPolicyCopy.");
 
   // Stuff needed for contact
-  auto const* colliderInfo = _registry.try_get<CColliderInfo const>(e);
+  auto const* colliderInfo = ecs::TryGet<CColliderInfo const>(_registry, e);
   bool const hasCollider = colliderInfo && (colliderInfo->type != ColliderType::None);
-  bool const canDetectContact = _registry.all_of<TagUseContact>(e);
+  bool const canDetectContact = ecs::Has<TagUseContact>(_registry, e);
   if (hasCollider || canDetectContact) {
-    MOCHI_ASSERT(_registry.all_of<CBoundingVolume>(e), "Missing required component");
-    MOCHI_ASSERT(_registry.all_of<CContactLayer>(e), "Missing required component");
-    MOCHI_ASSERT(_registry.all_of<CContactParams>(e), "Missing required component");
+    MOCHI_ASSERT(ecs::Has<CBoundingVolume>(_registry, e), "Missing required component");
+    MOCHI_ASSERT(ecs::Has<CContactLayer>(_registry, e), "Missing required component");
+    MOCHI_ASSERT(ecs::Has<CContactParams>(_registry, e), "Missing required component");
   }
   if (canDetectContact) {
     MOCHI_ASSERT(
-        !_registry.any_of<TagStaticActor>(e), "Static actor should not have TagUseContact");
-    MOCHI_ASSERT(_registry.all_of<CConservativeStepBounds>(e), "Missing required component");
+        !ecs::Has<TagStaticActor>(_registry, e), "Static actor should not have TagUseContact");
+    MOCHI_ASSERT(ecs::Has<CConservativeStepBounds>(_registry, e), "Missing required component");
     MOCHI_ASSERT(
-        _registry.all_of<CPotentialColliders</*kIsSync*/ false>>(e), "Missing required component");
+        ecs::Has<CPotentialColliders</*kIsSync*/ false>>(_registry, e),
+        "Missing required component");
     MOCHI_ASSERT(
-        _registry.all_of<CPotentialColliders</*kIsSync*/ true>>(e), "Missing required component");
+        ecs::Has<CPotentialColliders</*kIsSync*/ true>>(_registry, e),
+        "Missing required component");
   }
 
-  bool const usesContactSkin = _registry.all_of<TagUseDeformableContactSkin>(e);
-  bool const hasContactSkinComponents = _registry.all_of<
+  bool const usesContactSkin = ecs::Has<TagUseDeformableContactSkin>(_registry, e);
+  bool const hasContactSkinComponents = ecs::HasAll<
       CContactSkinningData,
       CDeformedContactSkinNodes,
       CFemSurfaceDiscretization,
       CSkinnedContactSnle,
-      TagSkinnedContact>(e);
+      TagSkinnedContact>(_registry, e);
   MOCHI_ASSERT(
       usesContactSkin == hasContactSkinComponents,
       "Contact-skin tag and shared components must be installed together.");
-  if (auto const* contactSkin = _registry.try_get<CContactSkinMesh const>(e)) {
+  if (auto const* contactSkin = ecs::TryGet<CContactSkinMesh const>(_registry, e)) {
     MOCHI_ASSERT(
-        contactSkin->embedding != nullptr || _registry.all_of<CRodContactSkinEmbedding>(e),
+        contactSkin->embedding != nullptr || ecs::Has<CRodContactSkinEmbedding>(_registry, e),
         "Contact skin requires an embedding.");
   }
   MOCHI_ASSERT(
-      !usesContactSkin || _registry.all_of<CContactSkinMesh>(e),
+      !usesContactSkin || ecs::Has<CContactSkinMesh>(_registry, e),
       "Contact-skin contact requires the contact skin mesh.");
 
-  bool const hasLinearContactSkinMap = _registry.all_of<CLinearContactSkinElementMap>(e);
+  bool const hasLinearContactSkinMap = ecs::Has<CLinearContactSkinElementMap>(_registry, e);
   MOCHI_ASSERT(
       hasLinearContactSkinMap ==
-          (usesContactSkin && _registry.any_of<TagSoftActor, TagShellActor>(e)),
+          (usesContactSkin && ecs::HasAny<TagSoftActor, TagShellActor>(_registry, e)),
       "Contact-skinned soft and shell actors, and only they, have a linear contact-skin element map.");
-  if (_registry.all_of<TagRodActor>(e)) {
+  if (ecs::Has<TagRodActor>(_registry, e)) {
     MOCHI_ASSERT(
-        usesContactSkin != _registry.all_of<CFemSegmentDiscretization>(e),
+        usesContactSkin != ecs::Has<CFemSegmentDiscretization>(_registry, e),
         "Rod contact must use exactly one of contact-skin or centerline discretization.");
   }
-  if (_registry.all_of<TagShellActor>(e)) {
+  if (ecs::Has<TagShellActor>(_registry, e)) {
     bool const hasDirectContactAssembly =
-        _registry.all_of<CContactLocal2GlobalMap, CContactNodalBasedStructure>(e);
+        ecs::HasAll<CContactLocal2GlobalMap, CContactNodalBasedStructure>(_registry, e);
     MOCHI_ASSERT(
         usesContactSkin != hasDirectContactAssembly,
         "Shell contact must use exactly one of contact-skin or direct assembly.");
   }
-  if (_registry.all_of<TagSoftActor>(e) && !_registry.all_of<TagNestedSoftActor>(e)) {
-    bool const hasDirectContactDiscretization = _registry.all_of<
-        CFemBoundaryDiscretization,
-        CBoundaryLocal2GlobalMap,
-        CBoundaryNodalBasedStructure>(e);
+  if (ecs::Has<TagSoftActor>(_registry, e) && !ecs::Has<TagNestedSoftActor>(_registry, e)) {
+    bool const hasDirectContactDiscretization = ecs::
+        HasAll<CFemBoundaryDiscretization, CBoundaryLocal2GlobalMap, CBoundaryNodalBasedStructure>(
+            _registry, e);
     MOCHI_ASSERT(
         usesContactSkin != hasDirectContactDiscretization,
         "Soft contact must use exactly one of contact-skin or direct boundary discretization.");
@@ -3578,12 +3581,13 @@ void SceneImpl::ValidateNewActorComposition(entt::entity e) const {
 
   // All actors must have a CConvergenceStatus, except static actors and internal-only compounds
   // (not accessible through the public API).
-  bool const isStatic = _registry.any_of<TagStaticActor>(e);
+  bool const isStatic = ecs::Has<TagStaticActor>(_registry, e);
   bool const isInternalCompound =
-      _registry.all_of<TagCompoundActor>(e) && !_registry.any_of<TagArticulatedActor>(e);
+      ecs::Has<TagCompoundActor>(_registry, e) && !ecs::Has<TagArticulatedActor>(_registry, e);
   if (!isStatic && !isInternalCompound) {
     MOCHI_ASSERT(
-        _registry.all_of<CConvergenceStatus>(e), "Missing required CConvergenceStatus component.");
+        ecs::Has<CConvergenceStatus>(_registry, e),
+        "Missing required CConvergenceStatus component.");
   }
 #endif // MOCHI_ASSERT_ENABLED
 }
@@ -3663,7 +3667,7 @@ void MakeSceneDifferentiableInternal(Scene* scene, Error& error, bool validate) 
       return;
     } else if (actor->GetType() == ActorType::Rigid) {
       // Handle rigid actor
-      InitDifferentiableRigidActor(reg, e, reg.all_of<TagArticulatedLinkActor>(e));
+      InitDifferentiableRigidActor(reg, e, ecs::Has<TagArticulatedLinkActor>(reg, e));
     } else if (actor->GetType() == ActorType::Articulated) {
       // Handle articulated actor
       articulated::compound::InitDifferentiableActor(reg, e, ErrorAssert{});
@@ -3673,7 +3677,7 @@ void MakeSceneDifferentiableInternal(Scene* scene, Error& error, bool validate) 
     }
 
     // Emplace differentiability components for the actor's island.
-    auto island = reg.get<CIslandMemberInfo const>(e).island;
+    auto island = ecs::Get<CIslandMemberInfo const>(reg, e).island;
     island::InitDifferentiableIsland(reg, island);
   });
 

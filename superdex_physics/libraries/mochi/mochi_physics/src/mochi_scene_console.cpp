@@ -20,6 +20,7 @@
 #include "mochi_constraint_interface.h"
 #include "mochi_context.h"
 #include "mochi_debug_draw.h"
+#include "mochi_ecs.h"
 #include "mochi_ecs_utils.h"
 #include "mochi_scene.h"
 
@@ -139,7 +140,7 @@ void dbg::AssignDebugNames(SceneImpl& scene, ActorDebugNameSuffixes& nextSuffixe
   std::unordered_map<ActorHandle, std::unordered_set<std::string>> takenNames;
   DynamicArray<Actor*> unnamed;
   scene.ForEachActor([&](Actor* actor) {
-    if (auto const* debugName = reg.try_get<CDebugName const>(ToEntity(actor))) {
+    if (auto const* debugName = ecs::TryGet<CDebugName const>(reg, ToEntity(actor))) {
       takenNames[GetParent(actor)].insert(debugName->name);
     } else {
       unnamed.push_back(actor);
@@ -169,7 +170,7 @@ template <class Fn>
 static void ForEachActorEntry(SceneImpl& scene, Actor const* parent, Fn const& fn) {
   entt::registry const& reg = scene.GetRegistry();
   auto const visit = [&](Actor* actor) {
-    fn(std::string_view{reg.get<CDebugName>(ToEntity(actor)).name}, actor);
+    fn(std::string_view{ecs::Get<CDebugName const>(reg, ToEntity(actor)).name}, actor);
   };
   if (parent == nullptr) {
     scene.ForEachActor([&](Actor* actor) {
@@ -248,7 +249,7 @@ static DynamicArray<SReflect::ConsoleListEntry> ListConstraintEntries(SceneImpl&
       if (i != 0) {
         actors += ", ";
       }
-      actors += scene.GetRegistry().get<CDebugName>(ToEntity(constraint->GetActor(i))).name;
+      actors += ecs::Get<CDebugName>(scene.GetRegistry(), ToEntity(constraint->GetActor(i))).name;
     }
     actors += "])";
     entries.push_back({

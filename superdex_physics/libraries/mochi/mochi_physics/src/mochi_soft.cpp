@@ -20,6 +20,7 @@
 #include "mochi_contact.h"
 #include "mochi_deformable.h"
 #include "mochi_discretization_components.h"
+#include "mochi_ecs.h"
 #include "mochi_ecs_utils.h"
 #include "mochi_integration.h"
 #include "mochi_rom_jacobian.h"
@@ -1108,13 +1109,13 @@ void mochi::SetNodePositionsLocal(
   MOCHI_PROFILE_SCOPE();
 
   MOCHI_ERROR_IF(
-      reg.any_of<TagNestedSoftActor>(e),
+      ecs::Has<TagNestedSoftActor>(reg, e),
       error,
       "SetNodePositionsLocal is not supported for nested soft actors.");
-  auto* currDispl = reg.try_get<CDisplacementSlice<real, TimeStep::Current>>(e);
+  auto* currDispl = ecs::TryGet<CDisplacementSlice<real, TimeStep::Current>>(reg, e);
   MOCHI_ERROR_IF(
       currDispl == nullptr, error, "CDisplacementSlice<real, TimeStep::Current> required.");
-  auto* prevDispl = reg.try_get<CDisplacementSlice<real, TimeStep::Previous>>(e);
+  auto* prevDispl = ecs::TryGet<CDisplacementSlice<real, TimeStep::Previous>>(reg, e);
   MOCHI_ERROR_IF(
       prevDispl == nullptr, error, "CDisplacementSlice<real, TimeStep::Previous> required.");
   auto const* cmesh = MOCHI_TRY_GET(CSimplicialMesh const, reg, e, error);
@@ -1147,14 +1148,14 @@ void mochi::SetNodeVelocitiesLocal(
   MOCHI_PROFILE_SCOPE();
 
   MOCHI_ERROR_IF(
-      reg.any_of<TagNestedSoftActor>(e),
+      ecs::Has<TagNestedSoftActor>(reg, e),
       error,
       "SetNodeVelocitiesLocal is not supported for nested soft actors.");
-  auto* prevVel = reg.try_get<CVelocitySlice<real, TimeStep::Previous>>(e);
+  auto* prevVel = ecs::TryGet<CVelocitySlice<real, TimeStep::Previous>>(reg, e);
   MOCHI_ERROR_IF(prevVel == nullptr, error, "Requires CVelocitySlice<real, TimeStep::Previous>.");
   MOCHI_ERROR_IF(
       prevVel && prevVel->value.size() != inVelocitiesLocal.size(), error, "Array size mismatch");
-  auto* currVel = reg.try_get<CVelocitySlice<real, TimeStep::Current>>(e);
+  auto* currVel = ecs::TryGet<CVelocitySlice<real, TimeStep::Current>>(reg, e);
   MOCHI_ERROR_IF(currVel == nullptr, error, "Requires CVelocitySlice<real, TimeStep::Current>.");
   MOCHI_ERROR_IF(
       currVel && currVel->value.size() != inVelocitiesLocal.size(), error, "Array size mismatch");
@@ -1470,9 +1471,9 @@ void soft::InitializeOnce(entt::registry& reg) {
 }
 
 real soft::GetActorMass(entt::registry const& reg, entt::entity actor) {
-  MOCHI_ASSERT(reg.all_of<TagSoftActor>(actor), "Expected soft actor.");
-  auto const& material = reg.get<CSoftMaterialParams>(actor);
-  auto const& mesh = reg.get<CTetrahedralMesh>(actor);
+  MOCHI_ASSERT(ecs::Has<TagSoftActor>(reg, actor), "Expected soft actor.");
+  auto const& material = ecs::Get<CSoftMaterialParams const>(reg, actor);
+  auto const& mesh = ecs::Get<CTetrahedralMesh const>(reg, actor);
   real const volume = mesh.mesh->GetTotalMeasure();
   return material.density * volume;
 }

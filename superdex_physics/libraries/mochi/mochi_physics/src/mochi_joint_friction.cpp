@@ -16,6 +16,8 @@
 
 #include "mochi_joint_friction.h"
 
+#include "mochi_ecs.h"
+
 #include <mochi_core/articulated_body/joint_friction.h>
 #include <mochi_core/utils/quaternion.h>
 #include <mochi_core/utils/rigid_body_size.h>
@@ -26,7 +28,7 @@ bool articulated::HasJointDryFriction(
     entt::registry const& reg,
     Span<entt::entity const> entities) {
   return std::ranges::any_of(entities, [&](entt::entity e) {
-    auto const* friction = reg.try_get<CArticulatedJointFrictionParams>(e);
+    auto const* friction = ecs::TryGet<CArticulatedJointFrictionParams const>(reg, e);
     return friction && HasDryFriction(*friction);
   });
 }

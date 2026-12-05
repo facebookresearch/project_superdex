@@ -18,6 +18,7 @@
 #include "mochi_active_collisions.h"
 #include "mochi_common_components.h"
 #include "mochi_constraint.h"
+#include "mochi_ecs.h"
 #include "mochi_ecs_utils.h"
 #include "mochi_island.h"
 #include "mochi_scene.h"
@@ -74,7 +75,7 @@ static bool TracksRealTime(StepMode mode) {
 }
 
 static bool IsActorAwake(entt::registry const& reg, entt::entity e) {
-  auto const* memberInfo = reg.try_get<CIslandMemberInfo const>(e);
+  auto const* memberInfo = ecs::TryGet<CIslandMemberInfo const>(reg, e);
   return memberInfo && sleep::IsIslandAwake(reg, memberInfo->island);
 }
 
@@ -96,7 +97,8 @@ static int32_t CountActiveContacts(entt::registry const& reg) {
   for (auto&& [island, descendants] :
        reg.view<CIslandDescendants const, TagIslandIsAwake const>().each()) {
     for (entt::entity e : descendants.actors) {
-      auto const* collisions = reg.try_get<CActiveCollisions<kIsSync, TimeStep::Current> const>(e);
+      auto const* collisions =
+          ecs::TryGet<CActiveCollisions<kIsSync, TimeStep::Current> const>(reg, e);
       if (collisions) {
         for (ActiveCollision const& collision : *collisions) {
           numContacts += isize(collision.collisionResult.sampleIndices);
@@ -123,7 +125,7 @@ static protocol::StepProfileData RecordStepProfileData(
     profile.activeActors += isize(members.actors);
     profile.activeDofs += dofs.dofsSize;
     if (hasBreakdown) {
-      if (auto const* stats = reg.try_get<CIslandStats const>(island)) {
+      if (auto const* stats = ecs::TryGet<CIslandStats const>(reg, island)) {
         totals.contactSec += stats->contactSec;
         totals.assemblySec += stats->assemblySec;
         totals.solveSec += stats->solveSec;
@@ -831,7 +833,7 @@ void SceneDebuggerImpl::SendSyncReply(
       a.type = actor->GetType();
       a.handle = actor->GetHandle();
       a.name = actor->GetName();
-      a.debugName = reg.get<CDebugName>(GetEntityUnchecked(a.handle)).name;
+      a.debugName = ecs::Get<CDebugName const>(reg, GetEntityUnchecked(a.handle)).name;
       auto const& rt = actor->GetRootTransform();
       a.position = StaticCast<Float3>(rt.GetTranslation());
       a.rotation = StaticCast<Float4>(rt.GetRotation().ToReal4());

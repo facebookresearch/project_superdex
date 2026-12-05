@@ -26,6 +26,7 @@
 #include "mochi_contact_partition.h"
 #include "mochi_deformable.h"
 #include "mochi_discretization_functions.h"
+#include "mochi_ecs.h"
 #include "mochi_ecs_utils.h"
 #include "mochi_group.h"
 #include "mochi_integration.h"
@@ -263,10 +264,10 @@ static void UpdateDerivedVelocityFromJointVelocities(
   jacobian.value.Apply(velReduced, velFull);
   for (int i = 0; i < isize(members.actors); ++i) {
     entt::entity const link = members.actors[i];
-    int const offset = reg.get<CDofOffset const>(link).dofsOffset;
+    int const offset = ecs::Get<CDofOffset const>(reg, link).dofsOffset;
     auto const velocity =
         AsConstView(velFull).template MiddleRows<RigidSize::kDAll>(offset, RigidSize::kDAll);
-    auto& linkVelocity = reg.get<CRigidVel<TimeStep::Current>>(link).value;
+    auto& linkVelocity = ecs::Get<CRigidVel<TimeStep::Current>>(reg, link).value;
     linkVelocity.SetVCom(Load<RigidSize::kDTrans, Vec4r>(&velocity[0]));
     linkVelocity.SetOmega(Load<RigidSize::kDRot, Vec4r>(&velocity[RigidSize::kDTrans]));
     outLinkVels[i] = linkVelocity;
@@ -298,7 +299,7 @@ static void InvalidateArticulatedActorStepHistory(
 
 static void SynchronizeAfterExternalPoseChange(entt::registry& reg, entt::entity e) {
   MOCHI_ASSERT_VERBOSE(
-      reg.all_of<TagArticulatedActor>(e),
+      ecs::Has<TagArticulatedActor>(reg, e),
       "SynchronizeAfterExternalPoseChange requires an articulated actor.");
 
   ecs::InvokeOnEntity<ecs::policy::AllowFullRegistryAccess>(UpdateDerivedStateFromPose, reg, e);
@@ -328,7 +329,7 @@ void articulated::compound::SetArticulatedBodyPose(
     Error& error) {
   MOCHI_ERROR_RETURN(error);
 
-  auto& current = reg.get<CArticulatedReducedPose<TimeStep::Current>>(e).value;
+  auto& current = ecs::Get<CArticulatedReducedPose<TimeStep::Current>>(reg, e).value;
   MOCHI_ERROR_IF(pose.size() != current.size(), error, "Size of pose must be num dofs.");
   MOCHI_ERROR_IF_NOT(IsFinite(pose), error, "Articulated pose values must be finite.");
   MOCHI_ERROR_RETURN(error);
@@ -346,7 +347,7 @@ void articulated::compound::SetArticulatedRootTransform(
     entt::entity e,
     TransformRT const& worldFromRoot) {
   // The link world transforms depend on the root transform via forward kinematics.
-  reg.get<CRootTransform>(e).worldFromLocal = worldFromRoot;
+  ecs::Get<CRootTransform>(reg, e).worldFromLocal = worldFromRoot;
 
   // Recompute derived state and velocity from the reduced pose and velocity.
   SynchronizeAfterExternalPoseChange(reg, e);
@@ -360,12 +361,12 @@ void articulated::compound::GetLinkTransforms(
     Span<TransformRT> outWorldFromLink,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
-  auto const& members = reg.get<CGroupMembers const>(e);
+  auto const& members = ecs::Get<CGroupMembers const>(reg, e);
   MOCHI_ERROR_IF(
       outWorldFromLink.size() != members.actors.size(), error, "Incorrect number of transforms");
   MOCHI_ERROR_RETURN(error);
   for (int i = 0; i < outWorldFromLink.size(); ++i) {
-    outWorldFromLink[i] = reg.get<CRootTransform const>(members.actors[i]).worldFromLocal;
+    outWorldFromLink[i] = ecs::Get<CRootTransform const>(reg, members.actors[i]).worldFromLocal;
   }
 }
 
@@ -375,14 +376,14 @@ void articulated::compound::SetArticulatedJointVelocities(
     Span<real const> vel,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
-  auto const& props = reg.get<CArticulatedProps const>(e);
+  auto const& props = ecs::Get<CArticulatedProps const>(reg, e);
   MOCHI_ERROR_IF(vel.size() != props.reducedDofsDim, error, "Size of vel must be num dofs.");
   MOCHI_ERROR_IF_NOT(IsFinite(vel), error, "Articulated joint velocities must be finite.");
   MOCHI_ERROR_RETURN(error);
 
   // Set the current velocity of active joints
-  auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
-  auto& jointVels = reg.get<CArticulatedJointVels<TimeStep::Current>>(e).value;
+  auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+  auto& jointVels = ecs::Get<CArticulatedJointVels<TimeStep::Current>>(reg, e).value;
   for (int i = 0; i < props.numLinks; ++i) {
     auto const& dofInfo = joints->dofInfo[i];
     auto& jointVel = jointVels[i];
@@ -417,9 +418,10 @@ static void RootLinkTransformsToCoMLinkTransforms(
     entt::entity e,
     Span<TransformRT const> transformsRoot,
     Span<TransformRT> outTransformsCom) {
-  auto const& links = reg.get<CGroupMembers const>(e).actors;
+  auto const& links = ecs::Get<CGroupMembers const>(reg, e).actors;
   for (auto i = 0; i < links.size(); ++i) {
-    auto comLocal = ToReal3(reg.get<CRigidBodyInertia const>(links[i]).GetCenterOfMassLocal());
+    auto comLocal =
+        ToReal3(ecs::Get<CRigidBodyInertia const>(reg, links[i]).GetCenterOfMassLocal());
     outTransformsCom[i] = TransformRT{
         transformsRoot[i].GetRotation(),
         transformsRoot[i].GetTranslation() + transformsRoot[i].GetRotation() * comLocal};
@@ -431,9 +433,10 @@ static void ComLinkTransformsToRootLinkTransforms(
     entt::entity e,
     Span<TransformRT const> transformsCom,
     Span<TransformRT> outTransformsRoot) {
-  auto const& links = reg.get<CGroupMembers const>(e).actors;
+  auto const& links = ecs::Get<CGroupMembers const>(reg, e).actors;
   for (auto i = 0; i < links.size(); ++i) {
-    auto comLocal = ToReal3(reg.get<CRigidBodyInertia const>(links[i]).GetCenterOfMassLocal());
+    auto comLocal =
+        ToReal3(ecs::Get<CRigidBodyInertia const>(reg, links[i]).GetCenterOfMassLocal());
     outTransformsRoot[i] = TransformRT{
         transformsCom[i].GetRotation(),
         transformsCom[i].GetTranslation() - transformsCom[i].GetRotation() * comLocal};
@@ -445,13 +448,13 @@ static void GetPoseFromLinkTransformsCom(
     entt::entity e,
     Span<TransformRT const> linkTransformsCom,
     Span<real> outPose) {
-  auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
-  auto const& poseInfo = reg.get<CArticulatedJointPoseInfo const>(e);
-  auto const& parents = reg.get<CArticulatedParents const>(e);
-  auto const& restTransforms = reg.get<CArticulatedRestTransforms const>(e);
-  auto const& worldFromRoot = reg.get<CRootTransform const>(e).worldFromLocal;
-  auto const& props = reg.get<CArticulatedProps const>(e);
-  auto const& links = reg.get<CGroupMembers const>(e).actors;
+  auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+  auto const& poseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e);
+  auto const& parents = ecs::Get<CArticulatedParents const>(reg, e);
+  auto const& restTransforms = ecs::Get<CArticulatedRestTransforms const>(reg, e);
+  auto const& worldFromRoot = ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
+  auto const& props = ecs::Get<CArticulatedProps const>(reg, e);
+  auto const& links = ecs::Get<CGroupMembers const>(reg, e).actors;
   MOCHI_ASSERT(linkTransformsCom.size() == links.size(), "Invalid number of link transforms");
   MOCHI_ASSERT(outPose.size() == props.reducedPoseDim, "Invalid pose size");
 
@@ -476,12 +479,12 @@ void articulated::compound::GetLinkTransformsComFromPose(
     entt::entity e,
     Span<real const> pose,
     Span<TransformRT> outLinkTransformsCom) {
-  auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
-  auto const& poseInfo = reg.get<CArticulatedJointPoseInfo const>(e);
-  auto const& parents = reg.get<CArticulatedParents const>(e);
-  auto const& restTransforms = reg.get<CArticulatedRestTransforms const>(e);
-  auto const& props = reg.get<CArticulatedProps const>(e);
-  auto const& worldFromRoot = reg.get<CRootTransform const>(e).worldFromLocal;
+  auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+  auto const& poseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e);
+  auto const& parents = ecs::Get<CArticulatedParents const>(reg, e);
+  auto const& restTransforms = ecs::Get<CArticulatedRestTransforms const>(reg, e);
+  auto const& props = ecs::Get<CArticulatedProps const>(reg, e);
+  auto const& worldFromRoot = ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
   MOCHI_ASSERT(isize(pose) == props.reducedPoseDim, "Invalid pose size");
   MOCHI_ASSERT(outLinkTransformsCom.size() == parents.size(), "Invalid number of transforms");
 
@@ -506,16 +509,16 @@ articulated::compound::CollectDefaultNoContactPairs(
     entt::registry const& reg,
     entt::entity e,
     Span<bool const> linkHasShape) {
-  auto const& links = reg.get<CGroupMembers const>(e).actors;
+  auto const& links = ecs::Get<CGroupMembers const>(reg, e).actors;
   MOCHI_ASSERT_VERBOSE(linkHasShape.size() == links.size(), "Expected one shape flag per link.");
-  auto const& shape = *reg.get<CArticulatedBodyShape const>(e).shape;
+  auto const& shape = *ecs::Get<CArticulatedBodyShape const>(reg, e).shape;
   auto const& linkParents = *shape.GetBoneParents();
   auto const* joints = shape.GetJointsData();
   DynamicArray<entt::entity> softActors; // Nested soft actors attached to links
-  if (auto const* composition = reg.try_get<CBlendedComposition const>(e)) {
+  if (auto const* composition = ecs::TryGet<CBlendedComposition const>(reg, e)) {
     softActors.reserve(composition->soft.size());
     std::ranges::copy_if(composition->soft, std::back_inserter(softActors), [&](entt::entity soft) {
-      return reg.all_of<CSoftAttachmentLink>(soft);
+      return ecs::Has<CSoftAttachmentLink>(reg, soft);
     });
   }
 
@@ -532,7 +535,7 @@ articulated::compound::CollectDefaultNoContactPairs(
     nodeHasShape[i] = linkHasShape[i];
   }
   for (int i = 0; i < isize(softActors); ++i) {
-    parents[numLinks + i] = reg.get<CSoftAttachmentLink const>(softActors[i]).linkIndex;
+    parents[numLinks + i] = ecs::Get<CSoftAttachmentLink const>(reg, softActors[i]).linkIndex;
     jointTypes[numLinks + i] = ArticulatedJointType::Free;
     nodeHasShape[numLinks + i] = true;
   }
@@ -543,7 +546,7 @@ articulated::compound::CollectDefaultNoContactPairs(
   };
 
   // Each node pair gives one pair, and a skin gives one pair per link
-  bool const hasSkin = reg.all_of<CArticulatedSkinningData>(e);
+  bool const hasSkin = ecs::Has<CArticulatedSkinningData>(reg, e);
   DynamicArray<std::pair<entt::entity, entt::entity>> pairs;
   pairs.reserve(nodePairs.size() + (hasSkin ? links.size() : 0));
   for (auto const& [nodeA, nodeB] : nodePairs) {
@@ -565,12 +568,12 @@ void articulated::compound::GetArticulatedJointVelocities(
     Span<real> outVel,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
-  auto const& props = reg.get<CArticulatedProps const>(e);
+  auto const& props = ecs::Get<CArticulatedProps const>(reg, e);
   MOCHI_ERROR_IF(outVel.size() != props.reducedDofsDim, error, "Size of outVel must be num dofs.");
   MOCHI_ERROR_RETURN(error);
 
-  auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
-  auto const& jointVels = reg.get<CArticulatedJointVels<TimeStep::Current> const>(e);
+  auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+  auto const& jointVels = ecs::Get<CArticulatedJointVels<TimeStep::Current> const>(reg, e);
   GetArticulatedJointVelocities(
       joints->jointTypes, joints->jointAxes, joints->dofInfo, jointVels.value, AsView(outVel));
 }
@@ -578,7 +581,7 @@ void articulated::compound::GetArticulatedJointVelocities(
 static CQueryArticulatedJointWrenches const*
 GetValidJointWrenchesQuery(entt::registry const& reg, entt::entity e, Error& error) {
   MOCHI_ERROR_RETURN(error, nullptr);
-  auto const* query = reg.try_get<CQueryArticulatedJointWrenches const>(e);
+  auto const* query = ecs::TryGet<CQueryArticulatedJointWrenches const>(reg, e);
   MOCHI_ERROR_IF(
       !query,
       error,
@@ -600,7 +603,7 @@ void articulated::compound::GetJointWrenches(
     Span<Real3> outTorques,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
-  auto const numLinks = isize(reg.get<CArticulatedParents const>(e));
+  auto const numLinks = isize(ecs::Get<CArticulatedParents const>(reg, e));
   MOCHI_ERROR_IF(
       isize(outForces) != numLinks || isize(outTorques) != numLinks,
       error,
@@ -627,7 +630,7 @@ void articulated::compound::GetJointWrenches(
     Error& error) {
   static_assert(RigidSize::kDTrans == 3 && RigidSize::kDRot == 3);
   MOCHI_ERROR_RETURN(error, {});
-  auto const numLinks = isize(reg.get<CArticulatedParents const>(e));
+  auto const numLinks = isize(ecs::Get<CArticulatedParents const>(reg, e));
   MOCHI_ERROR_IF(
       jointIndex < 0 || jointIndex >= numLinks,
       error,
@@ -725,11 +728,11 @@ void articulated::compound::AddPoseController(
     Scene* scene,
     PoseControllerParams const& params,
     Error& error) {
-  MOCHI_ERROR_IF(reg.all_of<CControllerConstraints>(e), error, "Controller already exists.")
+  MOCHI_ERROR_IF(ecs::Has<CControllerConstraints>(reg, e), error, "Controller already exists.")
   MOCHI_ERROR_RETURN(error);
 
   // Validate params
-  auto const& actors = reg.get<CGroupMembers const>(e).actors;
+  auto const& actors = ecs::Get<CGroupMembers const>(reg, e).actors;
   int const numLinks = isize(actors);
   ValidatePoseTrackingParams(params.jointTracking, numLinks, error);
   ValidatePoseTrackingParams(params.linkPosTracking, numLinks, error);
@@ -738,15 +741,16 @@ void articulated::compound::AddPoseController(
 
   // Fetch necessary data
   SceneHandle sceneHandle = reg.ctx<CSceneHandle const>().value;
-  auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
-  auto const& poseInfo = reg.get<CArticulatedJointPoseInfo const>(e);
-  auto const& parents = reg.get<CArticulatedParents const>(e);
-  auto const& props = reg.get<CArticulatedProps const>(e);
+  auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+  auto const& poseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e);
+  auto const& parents = ecs::Get<CArticulatedParents const>(reg, e);
+  auto const& props = ecs::Get<CArticulatedProps const>(reg, e);
   std::vector<ActorHandle> links(actors.size());
   std::ranges::transform(
       actors, links.begin(), [&](auto e) { return GetActorHandle(e, sceneHandle); });
-  auto const& linkTransformsCom = reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(e);
-  auto const& pose = reg.get<CArticulatedReducedPose<TimeStep::Current> const>(e).value;
+  auto const& linkTransformsCom =
+      ecs::Get<CArticulatedLinkTransforms<TimeStep::Current> const>(reg, e);
+  auto const& pose = ecs::Get<CArticulatedReducedPose<TimeStep::Current> const>(reg, e).value;
 
   // Container to gather all constraints
   std::vector<PoseConstraintInfo> info;
@@ -805,7 +809,7 @@ void articulated::compound::AddPoseController(
   }
 
   for (auto const& constraint : info) {
-    reg.get<CConstraintInfo>(GetEntityUnchecked(constraint.handle)).isActorOwned = true;
+    ecs::Get<CConstraintInfo>(reg, GetEntityUnchecked(constraint.handle)).isActorOwned = true;
   }
 
   // Emplace component with all pose constraints
@@ -837,23 +841,23 @@ void articulated::compound::InitializeDifferentiablePoseController(
     entt::registry& reg,
     entt::entity e) {
   // Component to store gradients wrt pose targets.
-  auto const& props = reg.get<CArticulatedProps const>(e);
+  auto const& props = ecs::Get<CArticulatedProps const>(reg, e);
   reg.emplace<CDiffTargetPoseGrad>(e, props.reducedDofsDim);
 
   // Component to track which forward function owns each controller-target gradient.
   reg.emplace<CTargetOwners>(e);
 
   // Components for differentiable-input vector indexing
-  auto& diffInputInfo = reg.get<CActorDiffInputInfo>(e);
+  auto& diffInputInfo = ecs::Get<CActorDiffInputInfo>(reg, e);
   diffInputInfo.dofsSize = props.reducedDofsDim;
-  for (auto link : reg.get<CGroupMembers const>(e).actors) {
+  for (auto link : ecs::Get<CGroupMembers const>(reg, e).actors) {
     auto& diffInputInfoLink = reg.emplace<CActorDiffInputInfo>(link);
     diffInputInfoLink.dofsSize = RigidSize::kDAll;
     reg.emplace<CDiffInputOffset>(link);
   }
 
   // Components for the constraints
-  for (auto const& c : reg.get<CControllerConstraints>(e).impl) {
+  for (auto const& c : ecs::Get<CControllerConstraints>(reg, e).impl) {
     auto constraintEntity = GetEntity(reg, c.constraint->GetHandle(), ErrorAssert{});
     EmplaceConstraintDifferentiabilityComponents(reg, constraintEntity);
   }
@@ -871,11 +875,11 @@ void articulated::compound::RemoveDifferentiablePoseController(
   }
 
   // Remove/resize components of the articulated actor
-  reg.get<CActorDiffInputInfo>(e).dofsSize = 0;
+  ecs::Get<CActorDiffInputInfo>(reg, e).dofsSize = 0;
   reg.remove<CDiffTargetPoseGrad, CTargetOwners>(e);
 
   // Remove components of the links
-  for (auto link : reg.get<CGroupMembers const>(e).actors) {
+  for (auto link : ecs::Get<CGroupMembers const>(reg, e).actors) {
     reg.remove<CActorDiffInputInfo, CDiffInputOffset>(link);
   }
 
@@ -887,14 +891,14 @@ static void SetControllerTargets(
     entt::entity e,
     Span<real const> pose,
     Span<TransformRT const> linkTransformsCom) {
-  auto const& poseInfo = reg.get<CArticulatedJointPoseInfo const>(e);
-  if (auto* linkPosController = reg.try_get<CLinkPosController>(e)) {
+  auto const& poseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e);
+  if (auto* linkPosController = ecs::TryGet<CLinkPosController>(reg, e)) {
     controller::SetTargets(pose, linkTransformsCom, poseInfo, *linkPosController);
   }
-  if (auto* linkRotController = reg.try_get<CLinkRotController>(e)) {
+  if (auto* linkRotController = ecs::TryGet<CLinkRotController>(reg, e)) {
     controller::SetTargets(pose, linkTransformsCom, poseInfo, *linkRotController);
   }
-  if (auto* jointController = reg.try_get<CJointController>(e)) {
+  if (auto* jointController = ecs::TryGet<CJointController>(reg, e)) {
     controller::SetTargets(pose, linkTransformsCom, poseInfo, *jointController);
   }
 }
@@ -917,11 +921,11 @@ static bool SetTargetPoseImpl(
 
 static void InitializeOldTargetImpl(entt::registry& reg, entt::entity e) {
   // Set the old target pose on the constraints using the stored links
-  auto const& targetOld = reg.get<CControllerTarget<TimeStep::Previous> const>(e);
+  auto const& targetOld = ecs::Get<CControllerTarget<TimeStep::Previous> const>(reg, e);
   SetControllerTargets(reg, e, targetOld.JointPose(), targetOld.LinkTransformsCom());
 
   // Update the internal old target of the constraints
-  auto& constraints = reg.get<CControllerConstraints>(e).impl;
+  auto& constraints = ecs::Get<CControllerConstraints>(reg, e).impl;
   for (auto& c : constraints) {
     c.constraint->UpdateOldTarget(ErrorAssert{});
   }
@@ -932,13 +936,14 @@ void articulated::compound::GetTargetLinkTransforms(
     entt::entity e,
     Span<TransformRT> outWorldFromTarget,
     Error& error) {
-  auto const& props = reg.get<CArticulatedProps const>(e);
+  auto const& props = ecs::Get<CArticulatedProps const>(reg, e);
   MOCHI_ERROR_IF(
       outWorldFromTarget.size() != props.numLinks, error, "Invalid number of transforms");
   MOCHI_ERROR_RETURN(error);
 
   // Get the stored target link transforms (CoM frame)
-  auto const linksCom = reg.get<CControllerTarget<TimeStep::Current> const>(e).LinkTransformsCom();
+  auto const linksCom =
+      ecs::Get<CControllerTarget<TimeStep::Current> const>(reg, e).LinkTransformsCom();
 
   // Convert internal link transforms (with CoM translation) to external link transforms (with root
   // translation).
@@ -950,7 +955,7 @@ bool articulated::compound::SetTargetLinkTransforms(
     entt::entity e,
     Span<TransformRT const> worldFromTarget,
     Error& error) {
-  auto const& props = reg.get<CArticulatedProps const>(e);
+  auto const& props = ecs::Get<CArticulatedProps const>(reg, e);
   MOCHI_ERROR_IF(worldFromTarget.size() != props.numLinks, error, "Invalid number of transforms");
   MOCHI_ERROR_RETURN(error, false);
 
@@ -979,15 +984,15 @@ void articulated::compound::CombinePoseAndLinkTargets(
     Span<bool const> isLinkRotControlled,
     Span<TransformRT> outLinkTransforms) {
   int const numLinks = isize(outLinkTransforms);
-  auto const& parents = reg.get<CArticulatedParents const>(e);
-  auto const& restTransforms = reg.get<CArticulatedRestTransforms const>(e);
-  auto const& worldFromRoot = reg.get<CRootTransform const>(e).worldFromLocal;
-  auto const& links = reg.get<CGroupMembers const>(e).actors;
-  auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
-  auto const& poseInfo = reg.get<CArticulatedJointPoseInfo const>(e);
+  auto const& parents = ecs::Get<CArticulatedParents const>(reg, e);
+  auto const& restTransforms = ecs::Get<CArticulatedRestTransforms const>(reg, e);
+  auto const& worldFromRoot = ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
+  auto const& links = ecs::Get<CGroupMembers const>(reg, e).actors;
+  auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+  auto const& poseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e);
 
   // If necessary, convert dofs to pose
-  auto const& dofInfo = reg.get<CActorDofInfo const>(e);
+  auto const& dofInfo = ecs::Get<CActorDofInfo const>(reg, e);
   MOCHI_FILO_STACK_ALLOCATOR(alloc, sizeof(real) * 4 * 256); // 4 values × 256 joints
   DynamicArray<real> poseContainer(&alloc);
   Span<real const> poseSpan = pose;
@@ -1021,7 +1026,7 @@ void articulated::compound::CombinePoseAndLinkTargets(
 
     TransformRT const targetTransformRoot = outLinkTransforms[i];
     Real3 const comLocal =
-        ToReal3(reg.get<CRigidBodyInertia const>(links[i]).GetCenterOfMassLocal());
+        ToReal3(ecs::Get<CRigidBodyInertia const>(reg, links[i]).GetCenterOfMassLocal());
     Real3 const fkTranslationRoot =
         fkTransformCom.GetTranslation() - fkTransformCom.GetRotation() * comLocal;
 
@@ -1044,7 +1049,7 @@ bool articulated::compound::SetTargetPose(
     entt::entity e,
     Span<real const> pose,
     Error& error) {
-  auto const& props = reg.get<CArticulatedProps const>(e);
+  auto const& props = ecs::Get<CArticulatedProps const>(reg, e);
   MOCHI_ERROR_IF(pose.size() != props.reducedPoseDim, error, "Invalid pose size");
   MOCHI_ERROR_RETURN(error, false);
 
@@ -1058,7 +1063,7 @@ bool articulated::compound::SetTargetPose(
 }
 
 static void SetZeroTargetJointVelocity(entt::registry& reg, entt::entity e, Error& error) {
-  auto const& props = reg.get<CArticulatedProps const>(e);
+  auto const& props = ecs::Get<CArticulatedProps const>(reg, e);
   // Reserve stack memory for the velocity (up to 256 joint DoFs).
   MOCHI_FILO_STACK_ALLOCATOR(allocator, sizeof(real) * 256);
   ColumnVector<real> velocity(props.reducedDofsDim, &allocator);
@@ -1091,12 +1096,12 @@ void articulated::compound::SetTargetJointVelocities(
     entt::entity e,
     Span<real const> vel,
     Error& error) {
-  auto const& props = reg.get<CArticulatedProps const>(e);
+  auto const& props = ecs::Get<CArticulatedProps const>(reg, e);
   MOCHI_ERROR_IF(vel.size() != props.reducedDofsDim, error, "Invalid velocity size");
   MOCHI_ERROR_RETURN(error);
 
   // Store the target velocity for a deferred update once the time step size is known
-  auto& motion = reg.get<CControllerPrescribedMotion>(e);
+  auto& motion = ecs::Get<CControllerPrescribedMotion>(reg, e);
   motion.targetVelocity.Reset(AsConstView(vel));
   motion.hasVelocity = true;
 }
@@ -1110,8 +1115,8 @@ static void MoveTargetsBackByVelocity(
     CControllerTarget<TimeStep::Current> const& target,
     ColumnVector<real> const& targetVelocity,
     CControllerTarget<TimeStep::Previous>& outTargetOld) {
-  auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
-  auto const& poseInfo = reg.get<CArticulatedJointPoseInfo const>(e);
+  auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+  auto const& poseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e);
 
   // Reserve stack memory for the delta and the result pose
   MOCHI_FILO_STACK_ALLOCATOR(allocator, 2 * 256 * sizeof(real) + 2 * 50 * sizeof(TransformRT));
@@ -1190,8 +1195,8 @@ void articulated::compound::GetPoseControllerParams(
     PoseControllerParams& outParams,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
-  auto const& constraints = reg.get<CControllerConstraints const>(e);
-  auto const& props = reg.get<CArticulatedProps const>(e);
+  auto const& constraints = ecs::Get<CControllerConstraints const>(reg, e);
+  auto const& props = ecs::Get<CArticulatedProps const>(reg, e);
   int const numLinks = static_cast<int>(props.numLinks);
 
   // All three constraint types are always present (see AddPoseController) and link-indexed. The
@@ -1240,8 +1245,8 @@ void articulated::compound::SetPoseControllerParams(
     PoseControllerParams const& params,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
-  auto& constraints = reg.get<CControllerConstraints>(e);
-  auto const& props = reg.get<CArticulatedProps const>(e);
+  auto& constraints = ecs::Get<CControllerConstraints>(reg, e);
+  auto const& props = ecs::Get<CArticulatedProps const>(reg, e);
   int const numLinks = static_cast<int>(props.numLinks);
 
   // Validate every entry before the first write so an error leaves the controller unchanged.
@@ -1261,7 +1266,7 @@ void articulated::compound::SetPoseControllerParams(
   auto const joint = params.jointTracking.empty() ? MakeSingletonConstSpan(paramsZero)
                                                   : MakeConstSpan(params.jointTracking);
 
-  auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
+  auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
   WarnOnIgnoredJointTrackingParams(joints->jointTypes, params.jointTracking, numLinks);
 
   for (int i = 0; i < isize(constraints.info); ++i) {
@@ -1290,7 +1295,7 @@ articulated::compound::GetPoseControllerForce(entt::registry& reg, entt::entity 
   //       interface (GetForce, GetDofIndicesForActor). This is an antipattern. The internals of
   //       mochi_physics should use ECS entities and not reach out to the public API layer.
 
-  auto* query = reg.try_get<CQueryArticulatedControllerForce>(e);
+  auto* query = ecs::TryGet<CQueryArticulatedControllerForce>(reg, e);
   MOCHI_ERROR_IF(
       !query,
       error,
@@ -1299,7 +1304,7 @@ articulated::compound::GetPoseControllerForce(entt::registry& reg, entt::entity 
 
   // Resize the first time
   if (query->force.empty()) {
-    int numDofs = reg.get<CActorDofInfo const>(e).dofsSize;
+    int numDofs = ecs::Get<CActorDofInfo const>(reg, e).dofsSize;
     query->force.Resize(numDofs);
   }
 
@@ -1326,15 +1331,15 @@ static void EmplaceArticulatedSkinningData(
   // Fetch root-from-bone-CoM transforms while the rigid actors are in their reference pose. These
   // encode each bone's reference orientation and center-of-mass offset in the local frame of the
   // articulated actor, where the skin is defined.
-  auto const& groupMembers = reg.get<CGroupMembers const>(articulated);
+  auto const& groupMembers = ecs::Get<CGroupMembers const>(reg, articulated);
   int const numActors = isize(groupMembers.actors);
   DynamicArray<TransformRT> preTransforms;
   preTransforms.reserve(numActors);
   TransformRT const rootFromWorld =
-      Invert(reg.get<CRootTransform const>(articulated).worldFromLocal);
+      Invert(ecs::Get<CRootTransform const>(reg, articulated).worldFromLocal);
   for (entt::entity const actor : groupMembers.actors) {
     TransformRT const& worldFromBoneCenterOfMass =
-        reg.get<CRigidState<TimeStep::Current> const>(actor).value;
+        ecs::Get<CRigidState<TimeStep::Current> const>(reg, actor).value;
     preTransforms.emplace_back(Invert(rootFromWorld * worldFromBoneCenterOfMass));
   }
 
@@ -1384,12 +1389,12 @@ void mochi::InitSkinnedMesh(
   MOCHI_ERROR_IF_NOT(skinningData, error, "Skinning data not available");
   MOCHI_ERROR_RETURN(error);
 
-  auto const& actors = reg.get<CGroupMembers const>(articulated).actors;
+  auto const& actors = ecs::Get<CGroupMembers const>(reg, articulated).actors;
   model::ValidateSkinning(*skinningData, mesh->GetNumNodes(), isize(actors), error);
   MOCHI_ERROR_RETURN(error);
 
   // Create mesh and basic transform components if not present
-  if (!reg.try_get<CSimplicialMesh>(entity)) {
+  if (!ecs::Has<CSimplicialMesh>(reg, entity)) {
     reg.emplace<CSimplicialMesh>(entity, mesh);
     reg.emplace<CSurfaceMesh>(entity, surfaceMesh);
     reg.emplace<CShape>(entity, shape);
@@ -1581,7 +1586,7 @@ void mochi::InitCollidingSkinMesh(
   // Needed for skinned contact assembly.
   reg.emplace<CSkinnedContactSnle>(e);
   reg.emplace<CArticulatedAsyncContactLinkResidual>(
-      e, static_cast<int>(reg.get<CArticulatedProps const>(articulated).fullDofsDim));
+      e, static_cast<int>(ecs::Get<CArticulatedProps const>(reg, articulated).fullDofsDim));
   reg.emplace<TagSkinnedContact>(e);
 
   reg.emplace_or_replace<CBoundingVolume>(e, shape.GetBoundingVolume(ErrorAssert{}));
@@ -1592,13 +1597,13 @@ void mochi::InitCollidingSkinMesh(
 
   // Initialize the bone points of the contact samples from the rest positions. Only articulated
   // skins use contact sums.
-  if (reg.all_of<TagArticulatedActor>(e)) {
+  if (ecs::Has<TagArticulatedActor>(reg, e)) {
     auto& bonePoints = reg.emplace<CContactSampleBonePoints>(e);
-    auto const& skinningData = reg.get<CArticulatedSkinningData const>(e);
-    if (auto const* boundary = reg.try_get<CFemBoundaryDiscretization const>(e)) {
+    auto const& skinningData = ecs::Get<CArticulatedSkinningData const>(reg, e);
+    if (auto const* boundary = ecs::TryGet<CFemBoundaryDiscretization const>(reg, e)) {
       InitContactSampleBonePoints(*boundary, skinningData, contactPartitions, bonePoints);
     } else {
-      auto const& surface = reg.get<CFemSurfaceDiscretization const>(e);
+      auto const& surface = ecs::Get<CFemSurfaceDiscretization const>(reg, e);
       InitContactSampleBonePoints(surface, skinningData, contactPartitions, bonePoints);
     }
   }
@@ -1668,7 +1673,7 @@ void mochi::articulated::compound::UpdateFullDofInfo(entt::registry& reg, entt::
   mochi::compound::UpdateDofInfo(
       reg,
       e, // compound
-      reg.get<CGroupMembers const>(e),
+      ecs::Get<CGroupMembers const>(reg, e),
       0, // Start at zero dofs offset
       0, // Start at zero pose offset
       0 // Start at zero diff input offset (relative to the articulation, like the DoF offset)
@@ -1693,10 +1698,10 @@ static void AddLinkActorsToArticulatedCompound(
     entt::entity compound,
     Span<ActorHandle const> links) {
   MOCHI_ASSERT(
-      (reg.valid(compound) && reg.all_of<TagCompoundActor, CGroupMembers>(compound)),
+      (reg.valid(compound) && ecs::HasAll<TagCompoundActor, CGroupMembers>(reg, compound)),
       "Not a valid compound");
 
-  auto& members = reg.get<CGroupMembers>(compound);
+  auto& members = ecs::Get<CGroupMembers>(reg, compound);
   members.actors.reserve(members.actors.size() + links.size());
 
   for (auto const link : links) {
@@ -1732,7 +1737,8 @@ void mochi::articulated::compound::InitArticulatedBodyActor(
   // Update actor info component
   reg.emplace_or_replace<CActorInfo>(e, std::string(params.name), ActorType::Articulated);
 
-  MOCHI_ASSERT(reg.all_of<CDofOffset>(e), "Expected InitCompoundActor to add CDofOffset already");
+  MOCHI_ASSERT(
+      ecs::Has<CDofOffset>(reg, e), "Expected InitCompoundActor to add CDofOffset already");
 
   // Add root transform
   reg.emplace<CRootTransform>(e, params.worldFromRoot);
@@ -1764,7 +1770,7 @@ void mochi::articulated::compound::InitArticulatedBodyActor(
   ParentIndexArray const& parents = *articulatedShapePtr->GetBoneParents();
 
   // Add articulated compound properties
-  auto const& groupMembers = reg.get<CGroupMembers const>(e);
+  auto const& groupMembers = ecs::Get<CGroupMembers const>(reg, e);
   auto numActors = isize(groupMembers.actors);
   auto fullPoseDim = numActors * RigidSize::kAll;
   auto fullDofsDim = numActors * RigidSize::kDAll;
@@ -1800,7 +1806,8 @@ void mochi::articulated::compound::InitArticulatedBodyActor(
   DynamicArray<Real3> comLocals;
   comLocals.reserve(numActors);
   for (auto const actor : groupMembers.actors) {
-    comLocals.emplace_back(ToReal3(reg.get<CRigidBodyInertia const>(actor).GetCenterOfMassLocal()));
+    comLocals.emplace_back(
+        ToReal3(ecs::Get<CRigidBodyInertia const>(reg, actor).GetCenterOfMassLocal()));
   }
 
   // Transforms that define the state of the articulated compound. We use the Paired Joint
@@ -1831,7 +1838,7 @@ void mochi::articulated::compound::InitArticulatedBodyActor(
   reg.emplace<CArticulatedLinkTransforms<TimeStep::StageStart>>(e, numActors);
 
   // CActorDofInfo needs to report the reduced pose and DOFs, as seen by the island.
-  auto& actorDofInfo = reg.get<CActorDofInfo>(e);
+  auto& actorDofInfo = ecs::Get<CActorDofInfo>(reg, e);
   actorDofInfo.poseSize = reducedPoseDim;
   actorDofInfo.dofsSize = reducedDofsDim;
 
@@ -1863,13 +1870,13 @@ void mochi::articulated::compound::InitArticulatedBodyActor(
   // This method must be called after the compound has already been initialized
   for (auto a = 0; a < numActors; ++a) {
     MOCHI_ASSERT_VERBOSE(
-        reg.get<CDofOffset const>(groupMembers.actors[a]).dofsOffset == RigidSize::kDAll * a,
+        ecs::Get<CDofOffset const>(reg, groupMembers.actors[a]).dofsOffset == RigidSize::kDAll * a,
         "Unexpected link DoF offset.");
     reg.emplace<TagArticulatedLinkActor>(groupMembers.actors[a]);
     reg.emplace<CArticulatedEntity>(groupMembers.actors[a], e, a);
     reg.emplace<CArticulatedLinkJacobianRows>(groupMembers.actors[a]);
     reg.emplace<CArticulatedFullPoseRef>(groupMembers.actors[a], AsConstView(fullPose.value));
-    reg.get<CActorSnle>(groupMembers.actors[a]).useInSolver = false;
+    ecs::Get<CActorSnle>(reg, groupMembers.actors[a]).useInSolver = false;
 
     // Rigid poses are algebraic variables that depend on the articulated body's DoFs. They are NOT
     // differential variables to be integrated. Remove CIntegrationRigidStates component to prevent
@@ -1895,9 +1902,9 @@ void mochi::articulated::compound::InitArticulatedBodyActor(
   MOCHI_FILO_STACK_ALLOCATOR(allocator, 256 * sizeof(real));
   ColumnVector<real> zeroDofs(reducedDofsDim, &allocator);
   zeroDofs.SetZero();
-  auto pose = AsView(reg.get<CArticulatedReducedPose<TimeStep::Current>>(e).value);
+  auto pose = AsView(ecs::Get<CArticulatedReducedPose<TimeStep::Current>>(reg, e).value);
   articulated::ConvertDofsToPose(joints->jointTypes, joints->dofInfo, poseInfo, zeroDofs, pose);
-  reg.get<CArticulatedReducedPose<TimeStep::Previous>>(e).value = pose;
+  ecs::Get<CArticulatedReducedPose<TimeStep::Previous>>(reg, e).value = pose;
 
   // Recompute all pose-derived state (transforms, link states, Jacobian, skinning) from the reduced
   // pose.
@@ -1917,9 +1924,9 @@ void mochi::articulated::compound::ValidateDifferentiabilitySupport(
     entt::entity e,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
-  MOCHI_ASSERT_VERBOSE(reg.all_of<TagArticulatedActor>(e), "Expected an articulated actor.");
+  MOCHI_ASSERT_VERBOSE(ecs::Has<TagArticulatedActor>(reg, e), "Expected an articulated actor.");
   MOCHI_ERROR_IF(
-      reg.any_of<CArticulatedSkinningData>(e),
+      ecs::Has<CArticulatedSkinningData>(reg, e),
       error,
       "Differentiable articulated actors do not support skinning.");
 }
@@ -1942,7 +1949,7 @@ void mochi::articulated::compound::InitDifferentiableActor(
 
   // The derived state is (conservatively) the union of joint dofs (for joint inertia) and link dofs
   // (for link inertia)
-  auto const& props = reg.get<CArticulatedProps>(e);
+  auto const& props = ecs::Get<CArticulatedProps>(reg, e);
   int const numDerivedStateDofs = props.reducedDofsDim + props.fullDofsDim;
 
   // Emplace general components needed for differentiability
@@ -1957,7 +1964,7 @@ void mochi::articulated::compound::InitDifferentiableActor(
   reg.emplace<CDiffJointFrictionAnchorGrad>(e);
 
   // If the actor has a pose controller, initialize it too
-  if (reg.all_of<CControllerConstraints>(e)) {
+  if (ecs::Has<CControllerConstraints>(reg, e)) {
     InitializeDifferentiablePoseController(reg, e);
   }
 }
@@ -3070,10 +3077,10 @@ void articulated::compound::ProjectFullResidual(
   consume(constraintLinkResidual);
   if (blendedComposition) {
     for (entt::entity const soft : blendedComposition->soft) {
-      if (auto* softContact = reg.try_get<CArticulatedAsyncContactLinkResidual>(soft)) {
+      if (auto* softContact = ecs::TryGet<CArticulatedAsyncContactLinkResidual>(reg, soft)) {
         consume(*softContact);
       }
-      if (auto* softBody = reg.try_get<CArticulatedSkinnedBodyLinkResidual>(soft)) {
+      if (auto* softBody = ecs::TryGet<CArticulatedSkinnedBodyLinkResidual>(reg, soft)) {
         consume(*softBody);
       }
     }
@@ -3812,12 +3819,12 @@ void InitializeOnce(entt::registry& reg) {
 }
 
 real GetActorMass(entt::registry const& reg, entt::entity actor) {
-  MOCHI_ASSERT(reg.all_of<TagArticulatedActor>(actor), "Expected articulated actor.");
-  auto const& groupMembers = reg.get<CGroupMembers>(actor);
+  MOCHI_ASSERT(ecs::Has<TagArticulatedActor>(reg, actor), "Expected articulated actor.");
+  auto const& groupMembers = ecs::Get<CGroupMembers const>(reg, actor);
 
   real totalMass = 0_r;
   for (auto const& link : groupMembers.actors) {
-    totalMass += reg.get<CRigidBodyInertia>(link).GetMass();
+    totalMass += ecs::Get<CRigidBodyInertia const>(reg, link).GetMass();
   }
   return totalMass;
 }

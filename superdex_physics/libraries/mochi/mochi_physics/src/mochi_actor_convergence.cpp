@@ -142,13 +142,13 @@ static void GetRigidActorResidualWeights(
     real aRef,
     ColumnVector<real>& outWeights) {
   MOCHI_ASSERT_VERBOSE(
-      reg.all_of<TagRigidActor>(actor) && !reg.any_of<TagStaticActor>(actor),
+      ecs::Has<TagRigidActor>(reg, actor) && !ecs::Has<TagStaticActor>(reg, actor),
       "Expected rigid dynamic actor.");
   MOCHI_ASSERT_VERBOSE(aRef > 0_r, "Characteristic acceleration must be positive.");
 
-  auto const& inertia = reg.get<CRigidBodyInertia>(actor);
+  auto const& inertia = ecs::Get<CRigidBodyInertia const>(reg, actor);
   real const mass = inertia.GetMass();
-  auto const& rootTransform = reg.get<CRootTransform>(actor);
+  auto const& rootTransform = ecs::Get<CRootTransform const>(reg, actor);
   auto const moiWorld =
       RotateInertia(inertia.GetMomentOfInertiaLocal(), rootTransform.worldFromLocal.GetRotation());
 
@@ -201,11 +201,11 @@ ResidualWeightsFromMasses(Span<real const> masses, real totalMass, real aRef) {
  */
 static ColumnVector<real>
 GetRomActorResidualWeights(entt::registry const& reg, entt::entity actor, real aRef) {
-  MOCHI_ASSERT_VERBOSE((reg.all_of<TagSoftActor, TagRomActor>(actor)), "Expected ROM actor.");
+  MOCHI_ASSERT_VERBOSE((ecs::HasAll<TagSoftActor, TagRomActor>(reg, actor)), "Expected ROM actor.");
 
-  auto const& romJac = reg.get<rom::CRomJacobian const>(actor);
-  auto const& lumpedMass = reg.get<CLumpedMassMatrix const>(actor);
-  auto const* activeNodes = reg.try_get<CActiveUniqueNodes>(actor);
+  auto const& romJac = ecs::Get<rom::CRomJacobian const>(reg, actor);
+  auto const& lumpedMass = ecs::Get<CLumpedMassMatrix const>(reg, actor);
+  auto const* activeNodes = ecs::TryGet<CActiveUniqueNodes const>(reg, actor);
 
   auto const& J = romJac.Get<rom::CRomJacobianTypes::DenseT>();
   int const fullDofs = J.Rows();
@@ -253,14 +253,14 @@ GetRomActorResidualWeights(entt::registry const& reg, entt::entity actor, real a
  */
 static ColumnVector<real>
 GetSoftActorResidualWeights(entt::registry const& reg, entt::entity actor, real aRef) {
-  MOCHI_ASSERT_VERBOSE(reg.all_of<TagSoftActor>(actor), "Expected soft actor.");
+  MOCHI_ASSERT_VERBOSE(ecs::Has<TagSoftActor>(reg, actor), "Expected soft actor.");
 
-  if (reg.any_of<TagRomActor>(actor)) {
+  if (ecs::Has<TagRomActor>(reg, actor)) {
     return GetRomActorResidualWeights(reg, actor, aRef);
   }
 
   return ResidualWeightsFromMasses(
-      MakeConstSpan(reg.get<CLumpedMassMatrix>(actor).values),
+      MakeConstSpan(ecs::Get<CLumpedMassMatrix const>(reg, actor).values),
       soft::GetActorMass(reg, actor),
       aRef);
 }
@@ -274,10 +274,10 @@ GetSoftActorResidualWeights(entt::registry const& reg, entt::entity actor, real 
  */
 static ColumnVector<real>
 GetShellActorResidualWeights(entt::registry const& reg, entt::entity actor, real aRef) {
-  MOCHI_ASSERT_VERBOSE(reg.all_of<TagShellActor>(actor), "Expected shell actor.");
+  MOCHI_ASSERT_VERBOSE(ecs::Has<TagShellActor>(reg, actor), "Expected shell actor.");
 
   return ResidualWeightsFromMasses(
-      MakeConstSpan(reg.get<CLumpedMassMatrix>(actor).values),
+      MakeConstSpan(ecs::Get<CLumpedMassMatrix const>(reg, actor).values),
       shell::GetActorMass(reg, actor),
       aRef);
 }
@@ -303,14 +303,14 @@ GetShellActorResidualWeights(entt::registry const& reg, entt::entity actor, real
  */
 static ColumnVector<real>
 GetRodActorResidualWeights(entt::registry const& reg, entt::entity actor, real aRef) {
-  MOCHI_ASSERT_VERBOSE(reg.all_of<TagRodActor>(actor), "Expected rod actor.");
+  MOCHI_ASSERT_VERBOSE(ecs::Has<TagRodActor>(reg, actor), "Expected rod actor.");
   MOCHI_ASSERT_VERBOSE(aRef > 0_r, "Characteristic acceleration must be positive.");
 
-  auto const& dofInfo = reg.get<CActorDofInfo>(actor);
-  auto const& nodalMasses = reg.get<CNodalMasses>(actor);
-  auto const& elementRotationalInertias = reg.get<CElementRotationalInertias>(actor);
-  auto const& material = reg.get<CRodMaterialParams>(actor);
-  auto const& polyline = reg.get<CPolylineMesh>(actor);
+  auto const& dofInfo = ecs::Get<CActorDofInfo const>(reg, actor);
+  auto const& nodalMasses = ecs::Get<CNodalMasses const>(reg, actor);
+  auto const& elementRotationalInertias = ecs::Get<CElementRotationalInertias const>(reg, actor);
+  auto const& material = ecs::Get<CRodMaterialParams const>(reg, actor);
+  auto const& polyline = ecs::Get<CPolylineMesh const>(reg, actor);
 
   int const numDofs = dofInfo.dofsSize;
   int const numNodes = isize(nodalMasses.values);
@@ -326,8 +326,8 @@ GetRodActorResidualWeights(entt::registry const& reg, entt::entity actor, real a
 
   // --- Curvature-based twist weights ---
 
-  auto const& refCurvatureBinormal = reg.get<CReferenceNodeCurvatureBinormal>(actor);
-  auto const& currPose = reg.get<CRodPose<TimeStep::Current>>(actor);
+  auto const& refCurvatureBinormal = ecs::Get<CReferenceNodeCurvatureBinormal const>(reg, actor);
+  auto const& currPose = ecs::Get<CRodPose<TimeStep::Current> const>(reg, actor);
 
   constexpr std::size_t kStackSizeBytes = 1024 * 8;
   MOCHI_FILO_STACK_ALLOCATOR(allocator, kStackSizeBytes);
@@ -555,18 +555,19 @@ static void GetArticulatedActorResidualWeights(
     entt::entity actor,
     real aRef,
     ColumnVector<real>& outWeights) {
-  MOCHI_ASSERT_VERBOSE(reg.all_of<TagArticulatedActor>(actor), "Expected articulated actor.");
+  MOCHI_ASSERT_VERBOSE(ecs::Has<TagArticulatedActor>(reg, actor), "Expected articulated actor.");
   MOCHI_ASSERT_VERBOSE(aRef > 0_r, "Characteristic acceleration must be positive.");
 
   // Per-type normalization: w_j = g_j²/(Q_type · Q_c,j), yielding O(1) weighted norm.
-  auto const& groupMembers = reg.get<CGroupMembers>(actor);
-  auto const& parents = reg.get<CArticulatedParents>(actor);
-  auto const* joints = reg.get<CArticulatedBodyShape const>(actor).shape->GetJointsData();
-  auto const& jacobian = reg.get<CArticulatedJacobian>(actor).value;
-  auto const& linkTransforms = reg.get<CArticulatedLinkTransforms<TimeStep::Current>>(actor);
-  auto const& dofInfo = reg.get<CActorDofInfo>(actor);
-  auto const& jointInertias = reg.get<CArticulatedInertiaParams const>(actor);
-  bool const isDynamicStep = IsFinite(reg.get<CTimeIntegratorState const>(actor).dtStage);
+  auto const& groupMembers = ecs::Get<CGroupMembers const>(reg, actor);
+  auto const& parents = ecs::Get<CArticulatedParents const>(reg, actor);
+  auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, actor).shape->GetJointsData();
+  auto const& jacobian = ecs::Get<CArticulatedJacobian const>(reg, actor).value;
+  auto const& linkTransforms =
+      ecs::Get<CArticulatedLinkTransforms<TimeStep::Current> const>(reg, actor);
+  auto const& dofInfo = ecs::Get<CActorDofInfo const>(reg, actor);
+  auto const& jointInertias = ecs::Get<CArticulatedInertiaParams const>(reg, actor);
+  bool const isDynamicStep = IsFinite(ecs::Get<CTimeIntegratorState const>(reg, actor).dtStage);
   int const numDofs = dofInfo.dofsSize;
 
   // Stack allocator for temporaries (subtree inertias + Qc and g per DoF).

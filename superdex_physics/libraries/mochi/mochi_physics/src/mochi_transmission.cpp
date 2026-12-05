@@ -16,6 +16,7 @@
 
 #include "mochi_transmission.h"
 #include "mochi_articulated_body.h"
+#include "mochi_ecs.h"
 #include "mochi_group.h"
 
 #include <mochi_core/articulated_body/transmission.h>
@@ -30,11 +31,11 @@ namespace mochi::transmission {
 static Transmission*
 GetTransmission(entt::registry& reg, entt::entity e, int transmissionIndex, Error& error) {
   MOCHI_ERROR_IF_NOT(
-      reg.all_of<TagArticulatedActor>(e),
+      ecs::Has<TagArticulatedActor>(reg, e),
       error,
       "Transmissions are currently only supported for articulated actors.");
   MOCHI_ERROR_RETURN(error, nullptr);
-  auto& transmissions = reg.get<CTransmissions>(e).transmissions;
+  auto& transmissions = ecs::Get<CTransmissions>(reg, e).transmissions;
   MOCHI_ERROR_IF_NOT(
       transmissionIndex >= 0 && isize(transmissions) > transmissionIndex,
       error,
@@ -64,14 +65,14 @@ int AddLinearTransmission(
     experimental::LinearTransmissionParams const& params,
     Error& error) {
   MOCHI_ERROR_IF_NOT(
-      reg.all_of<TagArticulatedActor>(e),
+      ecs::Has<TagArticulatedActor>(reg, e),
       error,
       "AddLinearTransmission is currently only supported for articulated actors.");
   MOCHI_ERROR_RETURN(error, kSentinelIndex);
   // Validate that the input joint indices are valid and all refer to single-DoF joints, which is
   // required for the linear transmission model.
-  auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
-  auto const& poseInfo = reg.get<CArticulatedJointPoseInfo const>(e);
+  auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+  auto const& poseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e);
   int const numJoints = isize(joints->dofInfo);
   MOCHI_ERROR_IF_NOT(
       isize(params.jointIndices) == isize(params.jointCoefficients),
@@ -91,7 +92,7 @@ int AddLinearTransmission(
   }
   MOCHI_ERROR_RETURN(error, kSentinelIndex);
 
-  auto& transmissions = reg.get<CTransmissions>(e).transmissions;
+  auto& transmissions = ecs::Get<CTransmissions>(reg, e).transmissions;
   // This new transmission will have a null actuator, which will need to be set separately, using
   // one of the API methods for different actuator types.
   transmissions.emplace_back(
@@ -106,14 +107,14 @@ int AddSpatialTendon(
     experimental::SpatialTendonParams const& params,
     Error& error) {
   MOCHI_ERROR_IF_NOT(
-      reg.all_of<TagArticulatedActor>(e),
+      ecs::Has<TagArticulatedActor>(reg, e),
       error,
       "AddSpatialTendon is currently only supported for articulated actors.");
   MOCHI_ERROR_RETURN(error, kSentinelIndex);
-  auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
-  auto const& poseInfo = reg.get<CArticulatedJointPoseInfo const>(e);
-  auto const& parents = reg.get<CArticulatedParents const>(e);
-  auto const& restTransforms = reg.get<CArticulatedRestTransforms const>(e);
+  auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+  auto const& poseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e);
+  auto const& parents = ecs::Get<CArticulatedParents const>(reg, e);
+  auto const& restTransforms = ecs::Get<CArticulatedRestTransforms const>(reg, e);
   int const numLinks = isize(parents);
   int const numJoints = isize(joints->dofInfo);
   MOCHI_ERROR_IF(
@@ -201,13 +202,14 @@ int AddSpatialTendon(
   // link's mesh and `RoutingElement::localPosition` live), used by the SpatialTendon constructor
   // to convert each waypoint's `localPosition` from the public-API local frame to the internal
   // CoM frame.
-  auto const& links = reg.get<CGroupMembers const>(e).actors;
+  auto const& links = ecs::Get<CGroupMembers const>(reg, e).actors;
   DynamicArray<Real3> comLocals;
   comLocals.reserve(numLinks);
   for (auto const link : links) {
-    comLocals.emplace_back(ToReal3(reg.get<CRigidBodyInertia const>(link).GetCenterOfMassLocal()));
+    comLocals.emplace_back(
+        ToReal3(ecs::Get<CRigidBodyInertia const>(reg, link).GetCenterOfMassLocal()));
   }
-  auto& transmissions = reg.get<CTransmissions>(e).transmissions;
+  auto& transmissions = ecs::Get<CTransmissions>(reg, e).transmissions;
   // This new transmission will have a null actuator, which will need to be set separately, using
   // one of the API methods for different actuator types.
   transmissions.emplace_back(
@@ -319,8 +321,8 @@ real GetTransmissionDisplacement(
     Error& error) {
   Transmission const* transmission = GetTransmission(reg, e, transmissionIndex, error);
   MOCHI_ERROR_RETURN(error, 0_r);
-  auto const& props = reg.get<CArticulatedProps const>(e);
-  auto const& pose = reg.get<CArticulatedReducedPose<TimeStep::Current> const>(e).value;
+  auto const& props = ecs::Get<CArticulatedProps const>(reg, e);
+  auto const& pose = ecs::Get<CArticulatedReducedPose<TimeStep::Current> const>(reg, e).value;
 
   // Reserve stack memory for the transforms (up to 256 links).
   MOCHI_FILO_STACK_ALLOCATOR(allocator, sizeof(TransformRT) * 256);
@@ -338,7 +340,7 @@ void GetTransmissionDisplacementJacobian(
     Error& error) {
   Transmission const* transmission = GetTransmission(reg, e, transmissionIndex, error);
   MOCHI_ERROR_RETURN(error);
-  int const numDofs = reg.get<CActorDofInfo const>(e).dofsSize;
+  int const numDofs = ecs::Get<CActorDofInfo const>(reg, e).dofsSize;
   MOCHI_ERROR_IF_NOT(
       isize(outJacobian) == numDofs,
       error,
@@ -346,8 +348,9 @@ void GetTransmissionDisplacementJacobian(
   MOCHI_ERROR_RETURN(error);
 
   // The link transforms and the Jacobian are up to date.
-  auto const& linkTransforms = reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(e);
-  auto const& bodyJacobian = reg.get<CArticulatedJacobian const>(e).value;
+  auto const& linkTransforms =
+      ecs::Get<CArticulatedLinkTransforms<TimeStep::Current> const>(reg, e);
+  auto const& bodyJacobian = ecs::Get<CArticulatedJacobian const>(reg, e).value;
   transmission->DisplacementJacobian(MakeConstSpan(linkTransforms), bodyJacobian, outJacobian);
 }
 

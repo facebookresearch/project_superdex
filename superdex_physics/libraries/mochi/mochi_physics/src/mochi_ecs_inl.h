@@ -129,6 +129,18 @@ constexpr bool LooksLikeMutableDataAccess() {
 template <typename T>
 using PoolT = typename entt::storage_traits<entt::entity, std::remove_const_t<T>>::storage_type;
 
+namespace detail {
+
+// FindPool's search through the registry, out of line so that its call sites only inline the check
+// of the recorded position.
+template <typename ComponentT>
+[[nodiscard]] MOCHI_NO_INLINE PoolT<ComponentT> const& FindPoolInRegistry(
+    entt::registry const& reg) {
+  return reg.storage<ComponentT>();
+}
+
+} // namespace detail
+
 // Finds the registry's pool of component T at the position RegisterComponent last recorded for it,
 // and otherwise through the const registry, which unlike the mutable one never inserts a pool. For
 // a missing pool, it returns EnTT's empty placeholder, a static shared by all registries, which
@@ -138,13 +150,13 @@ template <typename T>
   using ComponentT = std::remove_const_t<T>;
   auto const pools = reg.storage();
   auto const hint = detail::g_poolHint<ComponentT>.load(std::memory_order_relaxed);
-  if (hint.position < static_cast<std::size_t>(pools.end() - pools.begin())) {
+  if (hint.position < static_cast<std::size_t>(pools.end() - pools.begin())) MOCHI_LIKELY {
     auto const [id, pool] = pools.begin()[hint.position];
-    if (id == hint.id) {
+    if (id == hint.id) MOCHI_LIKELY {
       return static_cast<PoolT<T> const&>(pool);
     }
   }
-  return reg.storage<ComponentT>();
+  return detail::FindPoolInRegistry<ComponentT>(reg);
 }
 
 template <typename T>
@@ -165,7 +177,8 @@ template <typename T, typename RegistryT>
 using ComponentAccessT = std::conditional_t<std::is_const_v<RegistryT>, T const, T>;
 
 // Like entt::registry::all_of, get and try_get for a single component, but faster, since they find
-// the pool with FindPool. Empty components (tags) have no value to get: use Has.
+// the pool with FindPool. Mochi code uses them instead of the registry's members. Empty components
+// (tags) have no value to get: use Has.
 template <typename T, typename RegistryT>
 [[nodiscard]] MOCHI_FORCE_INLINE bool Has(RegistryT& reg, entt::entity e) {
   MOCHI_ASSERT_VERBOSE(reg.valid(e), "Invalid entity.");

@@ -44,14 +44,14 @@ struct CGroupMemberInfo : NoCopy {
 
 // Enumerate the actors within a group, including those nested within sub-groups.
 // OnEachFunc is any callable object with signature: void(entt::entity)
-template <typename RegistryT, typename OnEachFunc>
+template <typename OnEachFunc>
 void ForEachDescendant(
-    RegistryT const& reg,
+    entt::registry const& reg,
     CGroupMembers const& children,
     OnEachFunc const& onEach) {
   for (entt::entity child : children.actors) {
     onEach(child);
-    if (auto const* grandchildren = reg.template try_get<CGroupMembers const>(child)) {
+    if (auto const* grandchildren = ecs::TryGet<CGroupMembers const>(reg, child)) {
       ForEachDescendant(reg, *grandchildren, onEach);
     }
   }
@@ -59,13 +59,13 @@ void ForEachDescendant(
 
 // Call OnEachFunc for the given "parent" entity. If it is a group, then also
 // call ForEachDescendant (see above).
-template <typename RegistryT, typename OnEachFunc>
+template <typename OnEachFunc>
 void ForEntityAndEachDescendant(
-    RegistryT const& reg,
+    entt::registry const& reg,
     entt::entity& parent,
     OnEachFunc const& onEach) {
   onEach(parent);
-  if (auto const* children = reg.template try_get<CGroupMembers>(parent)) {
+  if (auto const* children = ecs::TryGet<CGroupMembers const>(reg, parent)) {
     ForEachDescendant(reg, *children, onEach);
   }
 }

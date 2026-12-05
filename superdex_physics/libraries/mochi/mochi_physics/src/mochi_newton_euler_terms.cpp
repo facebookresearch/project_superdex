@@ -17,6 +17,7 @@
 #include "mochi_newton_euler_terms.h"
 #include "mochi_articulated_body.h"
 #include "mochi_context.h"
+#include "mochi_ecs.h"
 #include "mochi_ecs_utils.h"
 #include "mochi_scene.h"
 #include "mochi_solve.h"
@@ -74,7 +75,7 @@ void NewtonEulerTermsImpl::Compute(
     Error& error) {
   auto& reg = _scene->GetRegistry();
   auto entity = GetEntity(reg, _robot->GetHandle(), ErrorAssert{});
-  auto const& groupMembers = reg.get<CGroupMembers const>(entity);
+  auto const& groupMembers = ecs::Get<CGroupMembers const>(reg, entity);
   int numLinks = isize(groupMembers.actors);
   int numDofs = _robot->GetNumDofs();
 
@@ -110,7 +111,7 @@ void NewtonEulerTermsImpl::Compute(
   MOCHI_DEFER(_scene->SetSolverParams(solverParamsSaved, ErrorAssert{}));
 
   // Jacobian
-  auto const& jacobian = reg.get<CArticulatedJacobian const>(entity).value;
+  auto const& jacobian = ecs::Get<CArticulatedJacobian const>(reg, entity).value;
   if (!outJ.empty()) {
     jacobian.ToDense(RowMatrixView<real>(outJ.data(), numLinks * RigidSize::kDAll, numDofs));
   }
@@ -142,7 +143,7 @@ void NewtonEulerTermsImpl::Compute(
     auto JtF = AsView(outJtF);
     JtF.SetZero();
     for (int link = 0; link < numLinks; ++link) {
-      auto const& inertia = reg.get<CRigidBodyInertia const>(groupMembers.actors[link]);
+      auto const& inertia = ecs::Get<CRigidBodyInertia const>(reg, groupMembers.actors[link]);
 
       Vec4r const mg = inertia.GetMass() * ToSimd(gravitySaved);
       ColumnVector<real, RigidSize::kDAll> gravityWrench{};

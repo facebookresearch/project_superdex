@@ -19,6 +19,7 @@
 #include "mochi_articulated_body.h"
 #include "mochi_contact.h"
 #include "mochi_contact_anchors.h"
+#include "mochi_ecs.h"
 #include "mochi_rigid.h"
 
 #include <mochi_core/memory/filo_allocator.h>
@@ -259,7 +260,7 @@ static void AccumulateAllSyncRigidContactForceAdjoints(
   auto const& simParams = reg.ctx<CSimulationParams const>();
   for (auto e : actors) {
     auto const* activeCollisions =
-        reg.try_get<CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const>(e);
+        ecs::TryGet<CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const>(reg, e);
     if (!activeCollisions) {
       continue;
     }
@@ -269,12 +270,12 @@ static void AccumulateAllSyncRigidContactForceAdjoints(
         {},
         {},
         simParams,
-        reg.get<CTimeIntegratorState const>(e),
+        ecs::Get<CTimeIntegratorState const>(reg, e),
         *activeCollisions,
-        reg.try_get<CFrictionAnchors<AnchorSet::Active> const>(e),
-        reg.try_get<CFrictionAnchorIndex<AnchorSet::Active> const>(e),
-        reg.try_get<CDiffFrictionAnchorGrad<AnchorSet::Active>>(e),
-        reg.get<CDiffContactGrad<kGradTarget>>(e));
+        ecs::TryGet<CFrictionAnchors<AnchorSet::Active> const>(reg, e),
+        ecs::TryGet<CFrictionAnchorIndex<AnchorSet::Active> const>(reg, e),
+        ecs::TryGet<CDiffFrictionAnchorGrad<AnchorSet::Active>>(reg, e),
+        ecs::Get<CDiffContactGrad<kGradTarget>>(reg, e));
   }
 }
 
@@ -438,8 +439,8 @@ void AccumulateAllSyncAnchorAdvanceAdjoints(entt::registry& reg, Span<entt::enti
   auto const& simParams = reg.ctx<CSimulationParams const>();
   for (auto e : actors) {
     auto const* activeCollisions =
-        reg.try_get<CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const>(e);
-    auto* activeGrad = reg.try_get<CDiffFrictionAnchorGrad<AnchorSet::Active>>(e);
+        ecs::TryGet<CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const>(reg, e);
+    auto* activeGrad = ecs::TryGet<CDiffFrictionAnchorGrad<AnchorSet::Active>>(reg, e);
     if (!activeCollisions || !activeGrad) {
       continue;
     }
@@ -448,14 +449,14 @@ void AccumulateAllSyncAnchorAdvanceAdjoints(entt::registry& reg, Span<entt::enti
         e,
         simParams,
         *activeCollisions,
-        reg.get<CFrictionAnchors<AnchorSet::Active> const>(e),
-        reg.get<CFrictionAnchorIndex<AnchorSet::Active> const>(e),
-        reg.get<CFrictionAnchors<AnchorSet::Pending> const>(e),
-        reg.get<CFrictionAnchorIndex<AnchorSet::Pending> const>(e),
-        reg.get<CDiffFrictionAnchorGrad<AnchorSet::Pending> const>(e),
+        ecs::Get<CFrictionAnchors<AnchorSet::Active> const>(reg, e),
+        ecs::Get<CFrictionAnchorIndex<AnchorSet::Active> const>(reg, e),
+        ecs::Get<CFrictionAnchors<AnchorSet::Pending> const>(reg, e),
+        ecs::Get<CFrictionAnchorIndex<AnchorSet::Pending> const>(reg, e),
+        ecs::Get<CDiffFrictionAnchorGrad<AnchorSet::Pending> const>(reg, e),
         *activeGrad,
-        reg.get<CDiffContactGrad<GradTarget::Current>>(e),
-        reg.get<CDiffContactGrad<GradTarget::Previous>>(e));
+        ecs::Get<CDiffContactGrad<GradTarget::Current>>(reg, e),
+        ecs::Get<CDiffContactGrad<GradTarget::Previous>>(reg, e));
   }
 }
 

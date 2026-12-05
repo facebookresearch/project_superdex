@@ -16,6 +16,7 @@
 
 #include "mochi_articulated_actor_params.h"
 #include "mochi_differentiable.h"
+#include "mochi_ecs.h"
 #include "mochi_ecs_utils.h"
 #include "mochi_rod.h"
 #include "mochi_scene.h"
@@ -1135,7 +1136,7 @@ ApplyPrefabTransformToConstraint(TransformSRT const&, ActorPrefabMetricScaleMap 
     int dofIndex) {
   auto const& reg = assert_cast<SceneImpl const*>(scene)->GetRegistry();
   entt::entity const entity = GetEntity(reg, actor, ErrorAssert{});
-  auto const* articulatedShape = reg.try_get<CArticulatedBodyShape const>(entity);
+  auto const* articulatedShape = ecs::TryGet<CArticulatedBodyShape const>(reg, entity);
   if (articulatedShape == nullptr) {
     return 1_r;
   }

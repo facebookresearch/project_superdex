@@ -24,6 +24,7 @@
 #include "mochi_constraint.h"
 #include "mochi_contact_filter.h"
 #include "mochi_contact_pair_params.h"
+#include "mochi_ecs.h"
 #include "mochi_ecs_utils.h"
 #include "mochi_rod.h"
 #include "mochi_rod_pose.h"
@@ -214,7 +215,7 @@ static DynamicString SaveActorMeshToFile(
   auto entity = GetEntity(registry, actor->GetHandle(), ErrorAssert{});
 
   // Get the actor's Shape from the registry
-  auto const* shapeComponent = registry.try_get<CShape const>(entity);
+  auto const* shapeComponent = ecs::TryGet<CShape const>(registry, entity);
   MOCHI_ERROR_IF(!shapeComponent, error, "Could not determine the model shape for export");
   MOCHI_ERROR_RETURN(error, "");
 
@@ -251,7 +252,7 @@ static RigidActorParams ExtractRigidActorParamsHelper(
   // Static rigid actors must be tagged "static"; static articulated links must not.
   // Static actors and dummy articulated links with no mass do not have mass-related properties.
   bool const actorIsStatic = actor->IsStatic();
-  bool const shouldExtractPhysics = registry.all_of<TagUseInertia>(entity);
+  bool const shouldExtractPhysics = ecs::Has<TagUseInertia>(registry, entity);
   params.isStatic = actorIsStatic && !actor->IsNestedLinkActor();
 
   if (shouldExtractPhysics) {
@@ -279,7 +280,7 @@ static RigidActorParams ExtractRigidActorParamsHelper(
     }
     params.centerOfMass = centerOfMass;
     params.momentOfInertia = momentOfInertia;
-    params.hasGravity = registry.all_of<TagUseGravity>(entity);
+    params.hasGravity = ecs::Has<TagUseGravity>(registry, entity);
   }
 
   // Extract contact parameters
@@ -293,12 +294,13 @@ static RigidActorParams ExtractRigidActorParamsHelper(
   params.layer = actor->GetContactLayer();
 
   // Extract collider type from ECS registry
-  auto const* colliderInfo = registry.try_get<CColliderInfo const>(entity);
+  auto const* colliderInfo = ecs::TryGet<CColliderInfo const>(registry, entity);
   params.colliderType = colliderInfo ? colliderInfo->type : ColliderType::None;
 
   MOCHI_ASSERT(
-      registry.all_of<CRigidExportParams>(entity), "Missing CRigidExportParams on a rigid actor.");
-  auto const& exportParams = registry.get<CRigidExportParams const>(entity);
+      ecs::Has<CRigidExportParams>(registry, entity),
+      "Missing CRigidExportParams on a rigid actor.");
+  auto const& exportParams = ecs::Get<CRigidExportParams const>(registry, entity);
   params.boundaryElementType = exportParams.boundaryElementType;
   params.boundarySubsampling = exportParams.boundarySubsampling;
 
@@ -415,26 +417,27 @@ static SoftActorPrefab ExportSoftActor(
   prefab.shapeFile = shapeFile;
 
   // Physics properties - query ECS tags
-  prefab.hasGravity = registry.all_of<TagUseGravity>(entity);
-  prefab.hasInertia = registry.all_of<TagUseInertia>(entity);
-  prefab.hasStress = registry.all_of<TagUseStress>(entity);
+  prefab.hasGravity = ecs::Has<TagUseGravity>(registry, entity);
+  prefab.hasInertia = ecs::Has<TagUseInertia>(registry, entity);
+  prefab.hasStress = ecs::Has<TagUseStress>(registry, entity);
 
-  if (auto const* recentering = registry.try_get<CRecenteringParams const>(entity)) {
+  if (auto const* recentering = ecs::TryGet<CRecenteringParams const>(registry, entity)) {
     prefab.useRecentering = recentering->useRecentering;
   } else {
     prefab.useRecentering = false;
   }
 
   // Export collider type from ECS
-  if (auto const* colliderInfo = registry.try_get<CColliderInfo>(entity)) {
+  if (auto const* colliderInfo = ecs::TryGet<CColliderInfo const>(registry, entity)) {
     prefab.colliderType = colliderInfo->type;
   }
 
   // Export boundary element type
   MOCHI_ASSERT(
-      registry.all_of<CSoftExportParams>(entity), "Missing CSoftExportParams on a soft actor.");
-  prefab.boundaryElementType = registry.get<CSoftExportParams const>(entity).boundaryElementType;
-  prefab.useContactSkin = registry.all_of<TagUseDeformableContactSkin>(entity);
+      ecs::Has<CSoftExportParams>(registry, entity), "Missing CSoftExportParams on a soft actor.");
+  prefab.boundaryElementType =
+      ecs::Get<CSoftExportParams const>(registry, entity).boundaryElementType;
+  prefab.useContactSkin = ecs::Has<TagUseDeformableContactSkin>(registry, entity);
 
   // Export physics properties
   prefab.contact = actor->GetContactParams(error);
@@ -448,11 +451,11 @@ static SoftActorPrefab ExportSoftActor(
   // is the runtime rest shape with an identity model transform, so its model space is the actor's
   // local frame and the displacements need no remapping. ROM actors recompute displacements from
   // their reduced state, so they are skipped.
-  if (exportCurrentPose && !registry.all_of<TagRomActor>(entity)) {
+  if (exportCurrentPose && !ecs::Has<TagRomActor>(registry, entity)) {
     using ElasticDisplacement =
         CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Default>;
-    prefab.nodeDisplacements =
-        NonZeroOrNullopt(MakeConstSpan(registry.get<ElasticDisplacement const>(entity).value));
+    prefab.nodeDisplacements = NonZeroOrNullopt(
+        MakeConstSpan(ecs::Get<ElasticDisplacement const>(registry, entity).value));
   }
 
   MOCHI_LOG("Exported soft actor '%s'", prefab.name.c_str());
@@ -465,8 +468,8 @@ static SoftActorPrefab ExportSoftActor(
 [[nodiscard]] static std::optional<prefab::RodPose> ExportRodPose(
     entt::registry const& registry,
     entt::entity entity) {
-  auto const& pose = registry.get<CRodPose<TimeStep::Current> const>(entity).value;
-  auto const& restAxes = registry.get<CReferenceElementFrameAxes const>(entity).axes;
+  auto const& pose = ecs::Get<CRodPose<TimeStep::Current> const>(registry, entity).value;
+  auto const& restAxes = ecs::Get<CReferenceElementFrameAxes const>(registry, entity).axes;
   prefab::RodPose snapshot;
   for (Real4 const& d : Unflatten<Real4 const>(pose.displacements.GetConstSpan())) {
     for (int i = 0; i < kSpaceDim3; ++i) {
@@ -516,17 +519,17 @@ static RodActorPrefab ExportRodActor(
       SaveActorMeshToFile(actor, fullShapePath.string(), relativePath, shapeCache, error);
   MOCHI_ERROR_RETURN(error, {});
 
-  prefab.hasGravity = registry.all_of<TagUseGravity>(entity);
-  prefab.useContactSkin = registry.all_of<TagUseDeformableContactSkin>(entity);
-  prefab.colliderType = registry.get<CColliderInfo const>(entity).type;
-  if (auto const* pointCloud = registry.try_get<CPointCloudColliderParams const>(entity)) {
+  prefab.hasGravity = ecs::Has<TagUseGravity>(registry, entity);
+  prefab.useContactSkin = ecs::Has<TagUseDeformableContactSkin>(registry, entity);
+  prefab.colliderType = ecs::Get<CColliderInfo const>(registry, entity).type;
+  if (auto const* pointCloud = ecs::TryGet<CPointCloudColliderParams const>(registry, entity)) {
     prefab.pointCloudCollider = static_cast<PointCloudColliderParams const&>(*pointCloud);
   }
   prefab.material =
-      static_cast<RodMaterialParams const&>(registry.get<CRodMaterialParams const>(entity));
+      static_cast<RodMaterialParams const&>(ecs::Get<CRodMaterialParams const>(registry, entity));
   prefab.contact = actor->GetContactParams(error);
   MOCHI_ERROR_RETURN(error, {});
-  auto const& exportParams = registry.get<CRodExportParams const>(entity);
+  auto const& exportParams = ecs::Get<CRodExportParams const>(registry, entity);
   prefab.contactElementType = exportParams.contactElementType;
   prefab.contactSkinElementType = exportParams.contactSkinElementType;
   if (exportCurrentPose) {
@@ -570,17 +573,18 @@ static ShellActorPrefab ExportShellActor(
       SaveActorMeshToFile(actor, fullShapePath.string(), relativePath, shapeCache, error);
   MOCHI_ERROR_RETURN(error, {});
 
-  prefab.hasGravity = registry.all_of<TagUseGravity>(entity);
-  prefab.useContactSkin = registry.all_of<TagUseDeformableContactSkin>(entity);
-  prefab.colliderType = registry.get<CColliderInfo const>(entity).type;
-  if (auto const* pointCloud = registry.try_get<CPointCloudColliderParams const>(entity)) {
+  prefab.hasGravity = ecs::Has<TagUseGravity>(registry, entity);
+  prefab.useContactSkin = ecs::Has<TagUseDeformableContactSkin>(registry, entity);
+  prefab.colliderType = ecs::Get<CColliderInfo const>(registry, entity).type;
+  if (auto const* pointCloud = ecs::TryGet<CPointCloudColliderParams const>(registry, entity)) {
     prefab.pointCloudCollider = static_cast<PointCloudColliderParams const&>(*pointCloud);
   }
-  prefab.material =
-      static_cast<ShellMaterialParams const&>(registry.get<CShellMaterialParams const>(entity));
+  prefab.material = static_cast<ShellMaterialParams const&>(
+      ecs::Get<CShellMaterialParams const>(registry, entity));
   prefab.contact = actor->GetContactParams(error);
   MOCHI_ERROR_RETURN(error, {});
-  prefab.contactElementType = registry.get<CShellExportParams const>(entity).contactElementType;
+  prefab.contactElementType =
+      ecs::Get<CShellExportParams const>(registry, entity).contactElementType;
   // The exported mesh is the runtime rest shape with an identity model transform, so the
   // actor-local displacements need no remapping.
   if (exportCurrentPose) {
@@ -658,8 +662,8 @@ static std::optional<ContactFilter> ExportContactFilter(
     ActorContactEntry entry;
     entry.enable = enable;
     entry.actors = {itA->second, itB->second};
-    if (actor::CanOwnNestedActors(registry.get<CActorInfo const>(entityA).type) ||
-        actor::CanOwnNestedActors(registry.get<CActorInfo const>(entityB).type)) {
+    if (actor::CanOwnNestedActors(ecs::Get<CActorInfo const>(registry, entityA).type) ||
+        actor::CanOwnNestedActors(ecs::Get<CActorInfo const>(registry, entityB).type)) {
       // Each exported entry represents one concrete pair. Prevent a parent name from expanding to
       // additional pairs when the exported prefab is loaded.
       entry.includeNestedActors = false;
@@ -832,11 +836,11 @@ static ArticulatedActorPrefab ExportArticulatedActorImpl(
   int const numJoints = numJointsAndCycles - numCycles;
 
   // More required components
-  auto const& inertiaParams = registry.get<CArticulatedInertiaParams const>(entity);
-  auto const& frictionParams = registry.get<CArticulatedJointFrictionParams const>(entity);
-  auto const* jointLimitConstraints = registry.try_get<CArticulatedJointLimits const>(entity);
+  auto const& inertiaParams = ecs::Get<CArticulatedInertiaParams const>(registry, entity);
+  auto const& frictionParams = ecs::Get<CArticulatedJointFrictionParams const>(registry, entity);
+  auto const* jointLimitConstraints = ecs::TryGet<CArticulatedJointLimits const>(registry, entity);
   auto const* cycleConstraints =
-      registry.try_get<CArticulatedCycleJoints const>(entity); // Required if there are cycles
+      ecs::TryGet<CArticulatedCycleJoints const>(registry, entity); // Required if there are cycles
   MOCHI_ERROR_IF(
       !jointLimitConstraints || (numCycles && !cycleConstraints),
       error,
@@ -935,11 +939,11 @@ static ArticulatedActorPrefab ExportArticulatedActorImpl(
     MOCHI_ASSERT(constraint != nullptr, "List should not contain null pointers");
     auto constraintEntity = GetEntity(registry, constraint->GetHandle(), ErrorAssert{});
     auto const* data3d =
-        registry.try_get<CConstraintData<ConstraintType::Articulated3dRotationRange> const>(
-            constraintEntity);
+        ecs::TryGet<CConstraintData<ConstraintType::Articulated3dRotationRange> const>(
+            registry, constraintEntity);
     auto const* data1d =
-        registry.try_get<CConstraintData<ConstraintType::ArticulatedSingleDofRange> const>(
-            constraintEntity);
+        ecs::TryGet<CConstraintData<ConstraintType::ArticulatedSingleDofRange> const>(
+            registry, constraintEntity);
     if (!data3d && !data1d) {
       continue; // Skip non-articulated-joint constraints (e.g. cycle joint rotation range)
     }
@@ -991,7 +995,8 @@ static ArticulatedActorPrefab ExportArticulatedActorImpl(
     MOCHI_ERROR_RETURN(error, {});
 
     // Recover boundary params from the export component (stored during creation via the New API)
-    auto const* skinExportParams = registry.try_get<CArticulatedSkinExportParams const>(entity);
+    auto const* skinExportParams =
+        ecs::TryGet<CArticulatedSkinExportParams const>(registry, entity);
     if (skinExportParams) {
       skinPrefab.boundaryElementType = skinExportParams->boundaryElementType;
       skinPrefab.boundarySubsampling = skinExportParams->boundarySubsampling;
@@ -1062,8 +1067,8 @@ static SoftSkinnedActorPrefab ExportSoftSkinnedActor(
 
   // The posed terms are the skeleton's, so all its nested soft actors share them.
   MOCHI_ASSERT_VERBOSE(!nestedSoftActors.empty(), "Expected at least one nested soft actor.");
-  auto const& posedTerms =
-      registry.get<CSkinnedEnergy const>(GetEntity(registry, nestedSoftActors[0], ErrorAssert{}));
+  auto const& posedTerms = ecs::Get<CSkinnedEnergy const>(
+      registry, GetEntity(registry, nestedSoftActors[0], ErrorAssert{}));
   prefab.hasGravity = posedTerms.gravity;
   prefab.hasInertia = posedTerms.inertia;
   prefab.hasStress = posedTerms.stress;
@@ -1095,7 +1100,7 @@ static SoftSkinnedActorPrefab ExportSoftSkinnedActor(
     softPrefab.hasGravity = false;
 
     // ExportSoftActor's flags also count the posed terms.
-    auto const& skinnedEnergy = registry.get<CSkinnedEnergy const>(softEntity);
+    auto const& skinnedEnergy = ecs::Get<CSkinnedEnergy const>(registry, softEntity);
     MOCHI_ASSERT_VERBOSE(
         skinnedEnergy.gravity == posedTerms.gravity &&
             skinnedEnergy.inertia == posedTerms.inertia &&
@@ -1112,7 +1117,7 @@ static SoftSkinnedActorPrefab ExportSoftSkinnedActor(
   prefab.enableCollidingLinks = false; // Default to false
   for (auto linkHandle : linkActors) {
     auto linkEntity = GetEntity(registry, linkHandle, ErrorAssert{});
-    if (registry.all_of<TagUseContact>(linkEntity)) {
+    if (ecs::Has<TagUseContact>(registry, linkEntity)) {
       prefab.enableCollidingLinks = true;
       break; // At least one link has TagUseContact, so we're done
     }
@@ -1123,8 +1128,8 @@ static SoftSkinnedActorPrefab ExportSoftSkinnedActor(
   // actors it must stay empty. The loader treats a non-empty softAttachLinks array as one link name
   // per soft actor, so unconditionally resizing it would serialize empty link names that fail to
   // resolve on re-import.
-  if (registry.all_of<CSoftAttachmentLink>(
-          GetEntity(registry, nestedSoftActors[0], ErrorAssert{}))) {
+  if (ecs::Has<CSoftAttachmentLink>(
+          registry, GetEntity(registry, nestedSoftActors[0], ErrorAssert{}))) {
     // Get articulated shape info to convert link indices to names
     auto artInfo = actor->GetArticulatedShapeInfo(error);
     MOCHI_ERROR_RETURN(error, {});
@@ -1134,7 +1139,7 @@ static SoftSkinnedActorPrefab ExportSoftSkinnedActor(
     for (int softIndex = 0; softIndex < isize(nestedSoftActors); ++softIndex) {
       entt::entity const softEntity =
           GetEntity(registry, nestedSoftActors[softIndex], ErrorAssert{});
-      int const linkIndex = registry.get<CSoftAttachmentLink const>(softEntity).linkIndex;
+      int const linkIndex = ecs::Get<CSoftAttachmentLink const>(registry, softEntity).linkIndex;
       MOCHI_ASSERT(
           linkIndex >= 0 && linkIndex < isize(artInfo.linkNames),
           "Invalid link index %d for soft actor %d. Link indices should be validated during soft skinned actor creation.",
@@ -1361,8 +1366,8 @@ void prefab::ExportScene(
     }
     if (actor->IsNestedSoftActor()) {
       auto entity = GetEntity(registry, actor->GetHandle(), ErrorAssert{});
-      MOCHI_ASSERT(registry.all_of<CSkinnedComposition>(entity), "Missing skinned composition.");
-      auto const& composition = registry.get<CSkinnedComposition const>(entity);
+      MOCHI_ASSERT(ecs::Has<CSkinnedComposition>(registry, entity), "Missing skinned composition.");
+      auto const& composition = ecs::Get<CSkinnedComposition const>(registry, entity);
       if (excludeSet.contains(composition.articulatedHandle)) {
         return true;
       }

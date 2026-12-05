@@ -56,28 +56,28 @@ using namespace mochi;
       "to disable saturation or a positive value to enable it.");                     \
   MOCHI_ERROR_RETURN(error);
 
-#define MOCHI_VALIDATE_DEFORMABLE_ACTOR(reg, e, error)              \
-  MOCHI_ERROR_IF(                                                   \
-      !((reg).any_of<TagSoftActor, TagShellActor, TagRodActor>(e)), \
-      error,                                                        \
-      "Invalid actor type. Expected a soft, shell, or rod actor."); \
-  MOCHI_ERROR_IF(                                                   \
-      ((reg).any_of<TagRomActor, CRomFomSwitchingParams>(e)),       \
-      error,                                                        \
+#define MOCHI_VALIDATE_DEFORMABLE_ACTOR(reg, e, error)                  \
+  MOCHI_ERROR_IF(                                                       \
+      !(ecs::HasAny<TagSoftActor, TagShellActor, TagRodActor>(reg, e)), \
+      error,                                                            \
+      "Invalid actor type. Expected a soft, shell, or rod actor.");     \
+  MOCHI_ERROR_IF(                                                       \
+      (ecs::HasAny<TagRomActor, CRomFomSwitchingParams>(reg, e)),       \
+      error,                                                            \
       "Deformable node constraints are not supported on ROM actors.");
 
 #define MOCHI_VALIDATE_NOT_NESTED_SOFT_ACTOR(reg, e, error)                                  \
   MOCHI_ERROR_IF(                                                                            \
-      (reg).any_of<TagNestedSoftActor>(e),                                                   \
+      ecs::Has<TagNestedSoftActor>(reg, e),                                                  \
       error,                                                                                 \
       "Deformable node coupling constraints are not supported on nested soft actors, whose " \
       "nodes are posed by skinning.");
 
 static int DofsPerNode(entt::registry const& reg, entt::entity e) {
-  if (reg.any_of<TagSoftActor, TagShellActor>(e)) {
+  if (ecs::HasAny<TagSoftActor, TagShellActor>(reg, e)) {
     // These actors only have displacement DoFs
     return 3;
-  } else if (reg.all_of<TagRodActor>(e)) {
+  } else if (ecs::Has<TagRodActor>(reg, e)) {
     // Rod actors have an additional twist angle per node
     return 4;
   } else {
@@ -123,8 +123,8 @@ void mochi::InitConstraint_RigidSphericalJoint(
   MOCHI_ERROR_RETURN(error);
 
   // Make sure they are rigid bodies
-  MOCHI_ERROR_IF(!reg.all_of<TagRigidActor>(objA), error, "Invalid actor A type");
-  MOCHI_ERROR_IF(!reg.all_of<TagRigidActor>(objB), error, "Invalid actor B type");
+  MOCHI_ERROR_IF(!ecs::Has<TagRigidActor>(reg, objA), error, "Invalid actor A type");
+  MOCHI_ERROR_IF(!ecs::Has<TagRigidActor>(reg, objB), error, "Invalid actor B type");
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info
@@ -143,9 +143,9 @@ void mochi::InitConstraint_RigidSphericalJoint(
   // Create specific constraint data
   auto& data = reg.emplace<CConstraintData<ConstraintType::RigidSphericalJoint>>(e);
   data.posLocalA =
-      params.localPosA - ToReal3(reg.get<CRigidBodyInertia>(objA).GetCenterOfMassLocal());
+      params.localPosA - ToReal3(ecs::Get<CRigidBodyInertia>(reg, objA).GetCenterOfMassLocal());
   data.posLocalB =
-      params.localPosB - ToReal3(reg.get<CRigidBodyInertia>(objB).GetCenterOfMassLocal());
+      params.localPosB - ToReal3(ecs::Get<CRigidBodyInertia>(reg, objB).GetCenterOfMassLocal());
 }
 
 void mochi::InitConstraint_RigidPrismaticJoint(
@@ -174,8 +174,8 @@ void mochi::InitConstraint_RigidPrismaticJoint(
   MOCHI_ERROR_RETURN(error);
 
   // Make sure they are rigid bodies
-  MOCHI_ERROR_IF(!reg.all_of<TagRigidActor>(objA), error, "Invalid actor A type");
-  MOCHI_ERROR_IF(!reg.all_of<TagRigidActor>(objB), error, "Invalid actor B type");
+  MOCHI_ERROR_IF(!ecs::Has<TagRigidActor>(reg, objA), error, "Invalid actor A type");
+  MOCHI_ERROR_IF(!ecs::Has<TagRigidActor>(reg, objB), error, "Invalid actor B type");
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info
@@ -194,7 +194,7 @@ void mochi::InitConstraint_RigidPrismaticJoint(
   // Create specific constraint data
   auto& data = reg.emplace<CConstraintData<ConstraintType::RigidPrismaticJoint>>(e);
   // Compute local axis
-  auto const& stateA = reg.get<CRigidState<TimeStep::Current> const>(objA).value;
+  auto const& stateA = ecs::Get<CRigidState<TimeStep::Current> const>(reg, objA).value;
   auto localAxis = stateA.GetRotation().GetConjugate() * params.freeAxis;
   localAxis = Normalize(localAxis);
   // Compute local frame, the rotation taking localAxis onto +Z. Within 1e-3 rad of -Z, where the
@@ -209,7 +209,7 @@ void mochi::InitConstraint_RigidPrismaticJoint(
   }
   data.localFrame = Quaternion::FromRotationVector(axis) * flip;
   // Compute reference translation
-  auto const& stateB = reg.get<CRigidState<TimeStep::Current> const>(objB).value;
+  auto const& stateB = ecs::Get<CRigidState<TimeStep::Current> const>(reg, objB).value;
   Real3 trel =
       stateA.GetRotation().GetConjugate() * (stateB.GetTranslation() - stateA.GetTranslation());
   data.tRef = data.localFrame * trel;
@@ -226,11 +226,11 @@ static int FindClosestBoundaryNode(
     Real3 const& point,
     Error& error) {
   MOCHI_ERROR_IF(
-      !reg.all_of<TagSoftActor>(e), error, "findClosest is only supported for soft actors.");
+      !ecs::Has<TagSoftActor>(reg, e), error, "findClosest is only supported for soft actors.");
   MOCHI_ERROR_RETURN(error, {});
 
-  auto const& mesh = reg.get<CTetrahedralMesh>(e).mesh;
-  auto const& softTrans = reg.get<CRootTransform const>(e).worldFromLocal;
+  auto const& mesh = ecs::Get<CTetrahedralMesh const>(reg, e).mesh;
+  auto const& softTrans = ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
   auto nodes = mesh->GetNodeCoordinates();
   auto pointMeshLocal = softTrans.TransformPointInverse(point);
 
@@ -258,17 +258,17 @@ static std::vector<int> NodeIndexToDisplacementDofs(int nodeIndex, int dofsPerNo
 static Real3
 GetNodeCoordinates(entt::registry const& reg, entt::entity e, int index, Error& error) {
   auto allCoords = [&]() {
-    if (auto const* tetMesh = reg.try_get<CTetrahedralMesh const>(e)) {
+    if (auto const* tetMesh = ecs::TryGet<CTetrahedralMesh const>(reg, e)) {
       // Soft actor
       return tetMesh->mesh->GetNodeCoordinates();
-    } else if (auto const* polylineMesh = reg.try_get<CPolylineMesh const>(e)) {
+    } else if (auto const* polylineMesh = ecs::TryGet<CPolylineMesh const>(reg, e)) {
       // Rod actor. Rod constraints always use centerline node indices, even when the actor exposes
       // an authored surface mesh.
-      MOCHI_ASSERT_VERBOSE(reg.all_of<TagRodActor>(e), "Expected a rod actor");
+      MOCHI_ASSERT_VERBOSE(ecs::Has<TagRodActor>(reg, e), "Expected a rod actor");
       return polylineMesh->nodes;
-    } else if (auto const* triMesh = reg.try_get<CTriangularMesh const>(e)) {
+    } else if (auto const* triMesh = ecs::TryGet<CTriangularMesh const>(reg, e)) {
       // Shell actor
-      MOCHI_ASSERT_VERBOSE(reg.all_of<TagShellActor>(e), "Expected a shell actor");
+      MOCHI_ASSERT_VERBOSE(ecs::Has<TagShellActor>(reg, e), "Expected a shell actor");
       return triMesh->mesh->GetNodeCoordinates();
     } else {
       MOCHI_ERROR_SET(error, "Expected a soft, shell, or rod actor");
@@ -303,8 +303,8 @@ void mochi::InitConstraint_DeformableNodeToDeformableNode(
   // If requested, define constraint based on closest nodes to the mid-point of the transforms
   DeformableNodeToDeformableNodeConstraintParams paramsIn = params;
   if (params.findClosest) {
-    auto const* softTransA = &reg.get<CRootTransform>(objA).worldFromLocal;
-    auto const* softTransB = &reg.get<CRootTransform>(objB).worldFromLocal;
+    auto const* softTransA = &ecs::Get<CRootTransform>(reg, objA).worldFromLocal;
+    auto const* softTransB = &ecs::Get<CRootTransform>(reg, objB).worldFromLocal;
     Real3 midPoint = 0.5_r * (softTransA->GetTranslation() + softTransB->GetTranslation());
     paramsIn.nodeIndexA = FindClosestBoundaryNode(reg, objA, midPoint, error);
     paramsIn.nodeIndexB = FindClosestBoundaryNode(reg, objB, midPoint, error);
@@ -358,7 +358,7 @@ static std::array<int, 2 * fem::kNumRodFields> GetRodElementDofs(
     entt::entity rodActor,
     int elementIndex,
     Error& error) {
-  auto const& polylineMesh = reg.get<CPolylineMesh const>(rodActor);
+  auto const& polylineMesh = ecs::Get<CPolylineMesh const>(reg, rodActor);
   MOCHI_ERROR_IF(
       elementIndex < 0 || elementIndex >= polylineMesh.NumElements(),
       error,
@@ -432,13 +432,13 @@ void mochi::InitConstraint_DeformableNodeToRigid(
   MOCHI_ERROR_RETURN(error);
 
   // Make sure they are rigid and deformable bodies
-  MOCHI_ERROR_IF(!reg.all_of<TagRigidActor>(objRigid), error, "Invalid rigid actor type");
+  MOCHI_ERROR_IF(!ecs::Has<TagRigidActor>(reg, objRigid), error, "Invalid rigid actor type");
   MOCHI_VALIDATE_DEFORMABLE_ACTOR(reg, objDeformable, error);
   MOCHI_VALIDATE_NOT_NESTED_SOFT_ACTOR(reg, objDeformable, error);
   MOCHI_ERROR_RETURN(error);
 
-  TransformRT const& rbState = reg.get<CRigidState<TimeStep::Current> const>(objRigid).value;
-  auto rbLocalCom = reg.get<CRigidBodyInertia const>(objRigid).GetCenterOfMassLocal();
+  TransformRT const& rbState = ecs::Get<CRigidState<TimeStep::Current> const>(reg, objRigid).value;
+  auto rbLocalCom = ecs::Get<CRigidBodyInertia const>(reg, objRigid).GetCenterOfMassLocal();
 
   // If requested, define constraint based on the closest node to the rigid actor's point
   DeformableNodeToRigidConstraintParams paramsIn = params;
@@ -475,7 +475,7 @@ void mochi::InitConstraint_DeformableNodeToRigid(
     auto const dofs = NodeIndexToDisplacementDofs(paramsIn.deformableNodeIndex, dofsPerNode);
     Real3 dispDeformable =
         GetDeformableDisplacement<TimeStep::Current>(reg, objDeformable, MakeConstSpan(dofs));
-    auto const& deformableTrans = reg.get<CRootTransform const>(objDeformable).worldFromLocal;
+    auto const& deformableTrans = ecs::Get<CRootTransform const>(reg, objDeformable).worldFromLocal;
     // Form the node's offset from the rigid body from the frames' relative translation, not from
     // world positions, so that the attachment starts at zero deviation far from the origin too.
     Quaternion const& rotDeformable = deformableTrans.GetRotation();
@@ -505,8 +505,8 @@ void mochi::InitConstraint_JointRotationRange(
   MOCHI_ERROR_RETURN(error);
 
   // Make sure they are rigid bodies
-  MOCHI_ERROR_IF(!reg.all_of<TagRigidActor>(objA), error, "Invalid actor A type");
-  MOCHI_ERROR_IF(!reg.all_of<TagRigidActor>(objB), error, "Invalid actor B type");
+  MOCHI_ERROR_IF(!ecs::Has<TagRigidActor>(reg, objA), error, "Invalid actor A type");
+  MOCHI_ERROR_IF(!ecs::Has<TagRigidActor>(reg, objB), error, "Invalid actor B type");
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info
@@ -525,12 +525,13 @@ void mochi::InitConstraint_JointRotationRange(
   // Create specific constraint data
   auto& data = reg.emplace<CConstraintData<ConstraintType::JointRotationRange>>(e);
   // Compute joint frame in rest configuration
-  auto const& rotA = reg.get<CRigidState<TimeStep::Current> const>(objA).value.GetRotation();
+  auto const& rotA = ecs::Get<CRigidState<TimeStep::Current> const>(reg, objA).value.GetRotation();
   Quaternion qR = Quaternion::FromRotationVector(params.refFrameRotVec);
   data.q0 = Normalize(rotA.GetConjugate() * qR);
   // Set reference rotation
   if (params.rangeAroundRest) {
-    auto const& rotB = reg.get<CRigidState<TimeStep::Current> const>(objB).value.GetRotation();
+    auto const& rotB =
+        ecs::Get<CRigidState<TimeStep::Current> const>(reg, objB).value.GetRotation();
     data.qr = Normalize(RelativeRotation_Reference(rotA, rotB, data.q0));
   } else {
     data.qr = Quaternion::Identity();
@@ -558,8 +559,8 @@ void mochi::InitConstraint_JointRotationTracking(
   MOCHI_ERROR_RETURN(error);
 
   // Make sure they are rigid bodies
-  MOCHI_ERROR_IF(!reg.all_of<TagRigidActor>(objA), error, "Invalid actor A type");
-  MOCHI_ERROR_IF(!reg.all_of<TagRigidActor>(objB), error, "Invalid actor B type");
+  MOCHI_ERROR_IF(!ecs::Has<TagRigidActor>(reg, objA), error, "Invalid actor A type");
+  MOCHI_ERROR_IF(!ecs::Has<TagRigidActor>(reg, objB), error, "Invalid actor B type");
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info
@@ -578,8 +579,8 @@ void mochi::InitConstraint_JointRotationTracking(
   // Create specific constraint data
   auto& data = reg.emplace<CConstraintData<ConstraintType::JointRotationTracking>>(e);
   // Compute joint frame in rest configuration
-  auto const& rotA = reg.get<CRigidState<TimeStep::Current> const>(objA).value.GetRotation();
-  auto const& rotB = reg.get<CRigidState<TimeStep::Current> const>(objB).value.GetRotation();
+  auto const& rotA = ecs::Get<CRigidState<TimeStep::Current> const>(reg, objA).value.GetRotation();
+  auto const& rotB = ecs::Get<CRigidState<TimeStep::Current> const>(reg, objB).value.GetRotation();
   Quaternion qR = Quaternion::FromRotationVector(params.refFrameRotVec);
   data.q0 = Normalize(rotA.GetConjugate() * qR);
 
@@ -603,8 +604,8 @@ void mochi::InitConstraint_RodElementRotationToRigid(
   MOCHI_ERROR_RETURN(error);
 
   // Make sure they are rigid and rod actors
-  MOCHI_ERROR_IF(!reg.all_of<TagRigidActor>(rigidActor), error, "Invalid rigid actor type");
-  MOCHI_ERROR_IF(!reg.all_of<TagRodActor>(rodActor), error, "Invalid rod actor type");
+  MOCHI_ERROR_IF(!ecs::Has<TagRigidActor>(reg, rigidActor), error, "Invalid rigid actor type");
+  MOCHI_ERROR_IF(!ecs::Has<TagRodActor>(reg, rodActor), error, "Invalid rod actor type");
   MOCHI_ERROR_RETURN(error);
 
   auto const rodDofs = GetRodElementDofs(reg, rodActor, params.elementIndex, error);
@@ -629,7 +630,7 @@ void mochi::InitConstraint_RodElementRotationToRigid(
   data.elementIndex = params.elementIndex;
   // Compute joint frame in rest configuration
   auto const& rotRigid =
-      reg.get<CRigidState<TimeStep::Current> const>(rigidActor).value.GetRotation();
+      ecs::Get<CRigidState<TimeStep::Current> const>(reg, rigidActor).value.GetRotation();
   Quaternion qR = Quaternion::FromRotationVector(params.refFrameRotVec);
   data.q0 = Normalize(rotRigid.GetConjugate() * qR);
 
@@ -651,7 +652,7 @@ void mochi::InitConstraint_RodElementRotation(
   // Get actor entity
   entt::entity rodActor = GetEntity(reg, ActorHandle(params.actor), error);
   MOCHI_ERROR_RETURN(error);
-  MOCHI_ERROR_IF(!reg.all_of<TagRodActor>(rodActor), error, "Invalid rod actor type");
+  MOCHI_ERROR_IF(!ecs::Has<TagRodActor>(reg, rodActor), error, "Invalid rod actor type");
   MOCHI_ERROR_RETURN(error);
 
   auto const rodDofs = GetRodElementDofs(reg, rodActor, params.elementIndex, error);
@@ -693,7 +694,7 @@ void mochi::InitConstraint_RigidPivotPosition(
   auto actore = GetEntity(reg, handle, error);
   MOCHI_ERROR_RETURN(error);
   MOCHI_ERROR_IF(
-      !reg.all_of<CRigidState<TimeStep::Current>>(actore),
+      !ecs::Has<CRigidState<TimeStep::Current>>(reg, actore),
       error,
       "Invalid actor type for this handle");
   MOCHI_ERROR_RETURN(error);
@@ -732,7 +733,7 @@ void mochi::InitConstraint_RigidPivotToRigidTarget(
   auto actore = GetEntity(reg, handle, error);
   MOCHI_ERROR_RETURN(error);
   MOCHI_ERROR_IF(
-      !reg.all_of<CRigidState<TimeStep::Current>>(actore),
+      !ecs::Has<CRigidState<TimeStep::Current>>(reg, actore),
       error,
       "Invalid actor type for this handle");
   MOCHI_ERROR_RETURN(error);
@@ -773,7 +774,7 @@ void mochi::InitConstraint_RigidPivotRotation(
   auto actore = GetEntity(reg, handle, error);
   MOCHI_ERROR_RETURN(error);
   MOCHI_ERROR_IF(
-      !reg.all_of<CRigidState<TimeStep::Current>>(actore),
+      !ecs::Has<CRigidState<TimeStep::Current>>(reg, actore),
       error,
       "Invalid actor type for this handle");
   MOCHI_ERROR_RETURN(error);
@@ -820,7 +821,7 @@ void mochi::InitConstraint_DeformableNodePosition(
   // Nodes of a nested soft actor are posed by skinning. Only a nested soft actor attached to a link
   // is supported, which the link moves rigidly. The constraint then also acts on the link.
   MOCHI_ERROR_IF(
-      reg.all_of<TagNestedSoftActor>(obj) && !reg.all_of<CSoftAttachmentLink>(obj),
+      ecs::Has<TagNestedSoftActor>(reg, obj) && !ecs::Has<CSoftAttachmentLink>(reg, obj),
       error,
       "Deformable node position constraints on nested soft actors require a nested soft actor "
       "attached with SoftSkinnedActorParams::softAttachLinks.");
@@ -867,11 +868,11 @@ void mochi::InitConstraint_ArticulatedSingleDofTarget(
   MOCHI_ERROR_RETURN(error);
 
   // Make sure the actor is an articulated body
-  MOCHI_ERROR_IF_NOT(reg.all_of<TagArticulatedActor>(obj), error, "Invalid actor type");
+  MOCHI_ERROR_IF_NOT(ecs::Has<TagArticulatedActor>(reg, obj), error, "Invalid actor type");
   MOCHI_ERROR_RETURN(error);
 
   // Ensure the joint is in the valid range
-  auto const* joints = reg.get<CArticulatedBodyShape const>(obj).shape->GetJointsData();
+  auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, obj).shape->GetJointsData();
   MOCHI_ERROR_IF(
       params.jointIndex < 0 || params.jointIndex >= isize(joints->dofInfo),
       error,
@@ -932,11 +933,11 @@ void mochi::InitConstraint_Articulated3dRotationTarget(
   MOCHI_ERROR_RETURN(error);
 
   // Make sure the actor is an articulated body
-  MOCHI_ERROR_IF_NOT(reg.all_of<TagArticulatedActor>(obj), error, "Invalid actor type");
+  MOCHI_ERROR_IF_NOT(ecs::Has<TagArticulatedActor>(reg, obj), error, "Invalid actor type");
   MOCHI_ERROR_RETURN(error);
 
   // Ensure the joint is in the valid range
-  auto const* joints = reg.get<CArticulatedBodyShape const>(obj).shape->GetJointsData();
+  auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, obj).shape->GetJointsData();
   MOCHI_ERROR_IF(
       params.jointIndex < 0 || params.jointIndex >= isize(joints->dofInfo),
       error,
@@ -988,11 +989,11 @@ void mochi::InitConstraint_ArticulatedSingleDofRange(
   MOCHI_ERROR_RETURN(error);
 
   // Make sure the actor is an articulated body
-  MOCHI_ERROR_IF_NOT(reg.all_of<TagArticulatedActor>(obj), error, "Invalid actor type");
+  MOCHI_ERROR_IF_NOT(ecs::Has<TagArticulatedActor>(reg, obj), error, "Invalid actor type");
   MOCHI_ERROR_RETURN(error);
 
   // Ensure the joint is in the valid range
-  auto const* joints = reg.get<CArticulatedBodyShape const>(obj).shape->GetJointsData();
+  auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, obj).shape->GetJointsData();
   MOCHI_ERROR_IF(
       params.jointIndex < 0 || params.jointIndex >= isize(joints->dofInfo),
       error,
@@ -1050,11 +1051,11 @@ void mochi::InitConstraint_Articulated3dRotationRange(
   MOCHI_ERROR_RETURN(error);
 
   // Make sure the actor is an articulated body
-  MOCHI_ERROR_IF_NOT(reg.all_of<TagArticulatedActor>(obj), error, "Invalid actor type");
+  MOCHI_ERROR_IF_NOT(ecs::Has<TagArticulatedActor>(reg, obj), error, "Invalid actor type");
   MOCHI_ERROR_RETURN(error);
 
   // Ensure the joint is in the valid range
-  auto const* joints = reg.get<CArticulatedBodyShape const>(obj).shape->GetJointsData();
+  auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, obj).shape->GetJointsData();
   MOCHI_ERROR_IF(
       params.jointIndex < 0 || params.jointIndex >= isize(joints->dofInfo),
       error,
@@ -1603,13 +1604,13 @@ static void EvalConstraintT(
   auto* jacPtr = outJac ? &jac : nullptr;
 
   // Fetch constraint data and call evaluation
-  auto const& info = reg.get<CConstraintInfo const>(e);
-  auto const& data = reg.get<CConstraintData<kType> const>(e);
+  auto const& info = ecs::Get<CConstraintInfo const>(reg, e);
+  auto const& data = ecs::Get<CConstraintData<kType> const>(reg, e);
   if constexpr (std::is_same_v<typename ConstraintTraits<kType>::TargetType, NoTarget>) {
     EvalConstraintImpl<kTimeStep>(reg, info, data, cPtr, jacPtr, outActive);
   } else {
     using CTarget = CConstraintTarget<typename ConstraintTraits<kType>::TargetType, kTimeStep>;
-    auto const& target = reg.get<CTarget const>(e).value;
+    auto const& target = ecs::Get<CTarget const>(reg, e).value;
     RowMatrix<real, kCSize, kTargetSize> jacTarget;
     auto* jacTargetPtr = outJacTarget ? &jacTarget : nullptr;
     EvalConstraintImpl<kTimeStep>(reg, info, data, target, cPtr, jacPtr, jacTargetPtr, outActive);
@@ -1639,7 +1640,7 @@ void mochi::EvalConstraint(
     bool& outActive) {
   static_assert(kTimeStep == TimeStep::Current || kTimeStep == TimeStep::StageStart);
 
-  auto const& type = reg.get<CConstraintInfo const>(e).type;
+  auto const& type = ecs::Get<CConstraintInfo const>(reg, e).type;
 
   static_assert(
       static_cast<int>(ConstraintType::Count) == 17,
@@ -2242,12 +2243,12 @@ void mochi::AssembleConstraint(
         linkResiduals[o] = ecs::TryGet<CArticulatedConstraintLinkResidual>(reg, articulated);
       }
     }
-  } else if (reg.all_of<CSoftAttachmentLink>(info.actors[0])) {
+  } else if (ecs::Has<CSoftAttachmentLink>(reg, info.actors[0])) {
     MOCHI_ASSERT_VERBOSE(
         info.type == ConstraintType::DeformableNodePosition,
         "Only deformable node position constraints act on nested soft actors attached to links.");
-    linkResiduals[0] = reg.try_get<CArticulatedConstraintLinkResidual>(
-        reg.get<CSkinnedComposition const>(info.actors[0]).articulated);
+    linkResiduals[0] = ecs::TryGet<CArticulatedConstraintLinkResidual>(
+        reg, ecs::Get<CSkinnedComposition const>(reg, info.actors[0]).articulated);
   }
 
   static_assert(

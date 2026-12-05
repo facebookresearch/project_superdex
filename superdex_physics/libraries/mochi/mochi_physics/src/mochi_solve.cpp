@@ -187,7 +187,7 @@ void mochi::solver::PostNewSolutionLocalPipeline(
   MOCHI_PROFILE_SCOPE();
 
   ColumnVectorView<real const> solution = AsConstView(outSolution);
-  auto const& descendants = reg.get<CIslandDescendants const>(island);
+  auto const& descendants = ecs::Get<CIslandDescendants const>(reg, island);
   ecs::InvokeForEach(rigid::EntityPostNewSolution, reg, descendants.rigidActors, solution);
   ecs::InvokeForEach(soft::EntityPostNewSolution, reg, descendants.softActors, solution);
   ecs::InvokeForEach(shell::EntityPostNewSolution, reg, descendants.shellActors, solution);
@@ -222,7 +222,7 @@ void mochi::solver::PostNewIncrementLocalPipeline(
 
   ColumnVectorView<real const> solution = AsConstView(outSolution);
 
-  auto const& descendants = reg.get<CIslandDescendants const>(island);
+  auto const& descendants = ecs::Get<CIslandDescendants const>(reg, island);
   ecs::InvokeForEach(
       rigid::EntityPostNewIncrement, reg, descendants.rigidActors, solution, increment);
   ecs::InvokeForEach(
@@ -535,7 +535,7 @@ static void GatherSnleDataFromActors(
         if (actorSnle->hasNonPotentialResidual) {
           MOCHI_ASSERT_VERBOSE(
               actorSnle->nonPotentialResidual.Rows() ==
-                  reg.get<CActorDofInfo const>(actor).dofsSize,
+                  ecs::Get<CActorDofInfo const>(reg, actor).dofsSize,
               "An actor's non-potential residual must span its DoFs.");
           outProblem.nonPotentialResiduals.emplace_back(
               dofOffset, &actorSnle->nonPotentialResidual);
@@ -566,7 +566,7 @@ static void GatherSnleDataFromActors(
         }
         MOCHI_ASSERT_VERBOSE(
             (useReduced || !nodePositions.reference.empty() ||
-             !reg.any_of<TagSoftActor, TagShellActor>(actor)),
+             !ecs::HasAny<TagSoftActor, TagShellActor>(reg, actor)),
             "Full-order soft and shell actors must have node positions.");
         outProblem.actorPreconditioners.push_back(
             {.offset = dofOffset,
@@ -682,8 +682,8 @@ AssembleSoftActorPipeline(AssemblyParams const& params, entt::registry& reg, ent
 
 static void
 AssembleShellActorPipeline(AssemblyParams const& params, entt::registry& reg, entt::entity e) {
-  auto* semComp = reg.try_get<CActorAsyncContactSemaphore>(e);
-  bool useContact = reg.all_of<TagUseContact>(e);
+  auto* semComp = ecs::TryGet<CActorAsyncContactSemaphore>(reg, e);
+  bool useContact = ecs::Has<TagUseContact>(reg, e);
 
   ecs::InvokeOnEntity(shell::AssembleBody, reg, e, std::cref(params));
 
@@ -697,8 +697,8 @@ AssembleShellActorPipeline(AssemblyParams const& params, entt::registry& reg, en
 
 static void
 AssembleRodActorPipeline(AssemblyParams const& params, entt::registry& reg, entt::entity e) {
-  auto* semComp = reg.try_get<CActorAsyncContactSemaphore>(e);
-  bool const useContact = reg.any_of<TagUseContact>(e);
+  auto* semComp = ecs::TryGet<CActorAsyncContactSemaphore>(reg, e);
+  bool const useContact = ecs::Has<TagUseContact>(reg, e);
 
   ecs::InvokeOnEntity(rod::AssembleBody, reg, e, std::cref(params));
 
@@ -710,7 +710,7 @@ AssembleRodActorPipeline(AssemblyParams const& params, entt::registry& reg, entt
   // Centerline async contact (uses CFemSegmentDiscretization). Contact-skin async contact
   // is assembled through CSkinnedContactSnle to avoid merging
   // contact sparsity into the rod's incompatible pentadiagonal body matrix.
-  if (!reg.all_of<TagUseDeformableContactSkin>(e)) {
+  if (!ecs::Has<TagUseDeformableContactSkin>(reg, e)) {
     ecs::TryInvokeOnEntity(rod::AssembleAsyncContact, reg, e, std::cref(params));
   }
 }
@@ -1145,20 +1145,22 @@ TimeIntegratorParams const& mochi::solver::GetIslandTimeIntegratorParams(
       int numPrevStepsActor = -1;
 
       // WARNING: Order of branches matters.
-      if (reg.any_of<TagStaticActor>(actor)) {
+      if (ecs::Has<TagStaticActor>(reg, actor)) {
         // Static actors do not participate in time integration and therefore don't limit the number
         // of previous steps available.
         numPrevStepsActor = kMaxIntegrationSteps;
-      } else if (reg.any_of<TagRigidActor>(actor)) {
-        numPrevStepsActor = isize(reg.get<CIntegrationRigidVels>(actor).prevSteps);
-      } else if (reg.any_of<TagSoftActor, TagShellActor>(actor)) {
-        numPrevStepsActor = isize(reg.get<CIntegrationDisplacementSlices>(actor).prevSteps);
-      } else if (reg.any_of<TagRodActor>(actor)) {
-        numPrevStepsActor = isize(reg.get<CIntegrationRodPoses>(actor).prevSteps);
-      } else if (reg.any_of<TagArticulatedActor>(actor)) {
-        numPrevStepsActor = isize(reg.get<CIntegrationArticulatedReducedPose>(actor).prevSteps);
+      } else if (ecs::Has<TagRigidActor>(reg, actor)) {
+        numPrevStepsActor = isize(ecs::Get<CIntegrationRigidVels const>(reg, actor).prevSteps);
+      } else if (ecs::HasAny<TagSoftActor, TagShellActor>(reg, actor)) {
+        numPrevStepsActor =
+            isize(ecs::Get<CIntegrationDisplacementSlices const>(reg, actor).prevSteps);
+      } else if (ecs::Has<TagRodActor>(reg, actor)) {
+        numPrevStepsActor = isize(ecs::Get<CIntegrationRodPoses const>(reg, actor).prevSteps);
+      } else if (ecs::Has<TagArticulatedActor>(reg, actor)) {
+        numPrevStepsActor =
+            isize(ecs::Get<CIntegrationArticulatedReducedPose const>(reg, actor).prevSteps);
       } else {
-        MOCHI_ASSERT_VERBOSE(reg.any_of<TagCompoundActor>(actor), "Unexpected actor type.");
+        MOCHI_ASSERT_VERBOSE(ecs::Has<TagCompoundActor>(reg, actor), "Unexpected actor type.");
         // Compound actors that are not articulated actors do not participate in time integration
         // and therefore don't limit the number of previous steps available.
         numPrevStepsActor = kMaxIntegrationSteps;
@@ -1166,21 +1168,24 @@ TimeIntegratorParams const& mochi::solver::GetIslandTimeIntegratorParams(
 
 #if MOCHI_ASSERT_VERBOSE_ENABLED
       // Consistency checks.
-      if (auto const* intRigidStates = reg.try_get<CIntegrationRigidStates>(actor)) {
+      if (auto const* intRigidStates = ecs::TryGet<CIntegrationRigidStates const>(reg, actor)) {
         MOCHI_ASSERT_VERBOSE(numPrevStepsActor == isize(intRigidStates->prevSteps));
       }
       if (auto const* intVels =
-              reg.try_get<CIntegrationVelocitySlices<DisplacementLayer::Default>>(actor)) {
+              ecs::TryGet<CIntegrationVelocitySlices<DisplacementLayer::Default> const>(
+                  reg, actor)) {
         MOCHI_ASSERT_VERBOSE(numPrevStepsActor == isize(intVels->prevSteps));
       }
       if (auto const* intSkinnedVels =
-              reg.try_get<CIntegrationVelocitySlices<DisplacementLayer::Skinned>>(actor)) {
+              ecs::TryGet<CIntegrationVelocitySlices<DisplacementLayer::Skinned> const>(
+                  reg, actor)) {
         MOCHI_ASSERT_VERBOSE(numPrevStepsActor == isize(intSkinnedVels->prevSteps));
       }
-      if (auto const* intJointVels = reg.try_get<CIntegrationArticulatedJointVels>(actor)) {
+      if (auto const* intJointVels =
+              ecs::TryGet<CIntegrationArticulatedJointVels const>(reg, actor)) {
         MOCHI_ASSERT_VERBOSE(numPrevStepsActor == isize(intJointVels->prevSteps));
       }
-      if (auto const* intRodPoses = reg.try_get<CIntegrationRodPoses>(actor)) {
+      if (auto const* intRodPoses = ecs::TryGet<CIntegrationRodPoses const>(reg, actor)) {
         MOCHI_ASSERT_VERBOSE(numPrevStepsActor == isize(intRodPoses->prevSteps));
       }
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
@@ -1222,14 +1227,14 @@ TimeIntegratorParams const& mochi::solver::GetIslandTimeIntegratorParams(
   if (replacement != method) {
     // A skinned parent's posed inertia also tags its nested soft actors.
     auto const it = std::ranges::find_if(descendants.softActors, [&reg](entt::entity actor) {
-      return !reg.all_of<TagUseInertia>(actor);
+      return !ecs::Has<TagUseInertia>(reg, actor);
     });
     if (it != descendants.softActors.end()) {
       MOCHI_LOG_WARNING_ONCE(
           "Actor '%s' has no inertia, so its island uses %s instead of %s, whose step end "
           "extrapolates the stages and needs inertia. Enable the actor's inertia, or set "
           "SolverParams::integrationMethod to %s, to avoid this.",
-          reg.get<CActorInfo const>(*it).name.c_str(),
+          ecs::Get<CActorInfo const>(reg, *it).name.c_str(),
           SReflect::EnumToString(replacement),
           SReflect::EnumToString(method),
           SReflect::EnumToString(replacement));

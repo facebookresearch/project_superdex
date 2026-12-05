@@ -20,6 +20,7 @@
 #include "mochi_articulated_body.h"
 #include "mochi_constraint.h"
 #include "mochi_contact_anchors.h"
+#include "mochi_ecs.h"
 #include "mochi_rigid.h"
 #include "mochi_simulation.h"
 #include "mochi_solve.h"
@@ -46,11 +47,11 @@ template <typename Visit>
 static void
 ForEachStateContainer(entt::registry& reg, CIslandDescendants const& descendants, Visit&& visit) {
   for (entt::entity const e : descendants.actors) {
-    if (auto* container = reg.try_get<CDiffContainerState>(e)) {
+    if (auto* container = ecs::TryGet<CDiffContainerState>(reg, e)) {
       MOCHI_ASSERT_VERBOSE(
-          container->Rows() == reg.get<CActorDofInfo const>(e).dofsSize,
+          container->Rows() == ecs::Get<CActorDofInfo const>(reg, e).dofsSize,
           "The state container must span the actor's DoFs.");
-      visit(reg.get<CDofOffset const>(e).dofsOffset, *container);
+      visit(ecs::Get<CDofOffset const>(reg, e).dofsOffset, *container);
     }
   }
 }
@@ -65,11 +66,11 @@ static void ForEachDerivedStateContainer(
     Visit&& visit) {
   int offset = 0;
   for (entt::entity const e : descendants.actors) {
-    auto const* snle = reg.try_get<CActorSnle const>(e);
+    auto const* snle = ecs::TryGet<CActorSnle const>(reg, e);
     if (!snle || !snle->useInSolver) {
       continue;
     }
-    auto* container = reg.try_get<CDiffContainerDerivedState>(e);
+    auto* container = ecs::TryGet<CDiffContainerDerivedState>(reg, e);
     MOCHI_ASSERT_VERBOSE(
         container, "Every actor that the island problem gathers must be differentiable.");
     visit(offset, *container);
@@ -144,7 +145,7 @@ static void GetHessianVectorProduct(
   if (!IsFinite(eps) || eps <= 0_r) {
     outHvp.SetConstant(std::numeric_limits<real>::quiet_NaN());
     if (solverParams.validateFiniteDiff) {
-      reg.get<CIslandBackPropSolverStats>(island).finiteDiffValid = false;
+      ecs::Get<CIslandBackPropSolverStats>(reg, island).finiteDiffValid = false;
     }
     return;
   }
@@ -176,7 +177,7 @@ static void GetHessianVectorProduct(
       // the target is GradTarget::Current, the gradient is evaluated at slightly offset rotations,
       // hence the local parameterizations are slightly incorrect. The gradient must be transported
       // to account for the correct local parameterization of rotations.
-      auto const& descendants = reg.get<CIslandDescendants const>(island);
+      auto const& descendants = ecs::Get<CIslandDescendants const>(reg, island);
       ecs::InvokeForEach(
           rigid::TransportGradient,
           reg,
@@ -225,7 +226,7 @@ static void GetHessianVectorProduct(
     real const norm = outHvp.Norm() + std::numeric_limits<real>::min();
     real constexpr kFiniteDiffTol = 1e-2_r;
     ColumnVector<real> auxHvp(outHvp.Rows(), &allocator);
-    auto& islandBackPropStats = reg.get<CIslandBackPropSolverStats>(island);
+    auto& islandBackPropStats = ecs::Get<CIslandBackPropSolverStats>(reg, island);
 
     auto checkError = [&](real epsScale) {
       evalHvpAtEps(epsScale, auxHvp);
@@ -376,7 +377,7 @@ static void KrylovSolveZ(
     ColumnVectorView<real const> rhs,
     ColumnVectorView<real> outZ) {
   // Retrieve backpropagation solver stats component.
-  auto& islandBackPropSolverStats = reg.get<CIslandBackPropSolverStats>(island);
+  auto& islandBackPropSolverStats = ecs::Get<CIslandBackPropSolverStats>(reg, island);
 
   // Get outer and inner solver parameters
   auto const& backpropParams = reg.ctx<CBackPropagationSolverParams const>();
@@ -414,7 +415,7 @@ static void KrylovSolveZ(
       : ApproxHessian(ToMatrix(problemForward.GetDResidual()));
 
   // Create linear solver for the preconditioner (inner solver) using scene's linear solver settings
-  auto& preconditionerRecyclingMgr = reg.get<CIslandPreconditioner>(island);
+  auto& preconditionerRecyclingMgr = ecs::Get<CIslandPreconditioner>(reg, island);
   LinearSolver<real> precLinearSolver(innerLParams, preconditionerRecyclingMgr);
 
   // Create callable operator for matrix-vector product via finite differences
@@ -498,11 +499,11 @@ static void SetLinkSolveAdjoint(
 // Whether the back-propagation of the step of an actor goes through friction anchors: those the
 // step read (Active) or produced (Pending). Their adjoints need the contacts at the solution.
 static bool HasFrictionAnchorAdjoints(entt::registry const& reg, entt::entity e) {
-  if (!reg.all_of<CDiffFrictionAnchorGrad<AnchorSet::Active>>(e)) {
+  if (!ecs::Has<CDiffFrictionAnchorGrad<AnchorSet::Active>>(reg, e)) {
     return false;
   }
-  return !reg.get<CFrictionAnchors<AnchorSet::Active> const>(e).anchors.empty() ||
-      !reg.get<CFrictionAnchors<AnchorSet::Pending> const>(e).anchors.empty();
+  return !ecs::Get<CFrictionAnchors<AnchorSet::Active> const>(reg, e).anchors.empty() ||
+      !ecs::Get<CFrictionAnchors<AnchorSet::Pending> const>(reg, e).anchors.empty();
 }
 
 static void PrepareBackPropagationIslandAsync(
@@ -525,7 +526,7 @@ static void PrepareBackPropagationIslandAsync(
   solver::SetTimeIntegratorState(reg, descendants.actors, integrationParams, /*iStage*/ 0);
 
   // General settings and SNLE forward problem for contact assembly
-  auto const& islandDofInfo = reg.get<CIslandDofInfo const>(island);
+  auto const& islandDofInfo = ecs::Get<CIslandDofInfo const>(reg, island);
   SnleProblemFunctions<real> functions;
   SnleProblem<real> problem(islandDofInfo.dofsSize, islandDofInfo.poseSize, std::move(functions));
 
@@ -536,7 +537,7 @@ static void PrepareBackPropagationIslandAsync(
   // Run collision detection if some actor has queries enabled or friction anchors, whose adjoint
   // reads the current contacts.
   if (std::ranges::any_of(descendants.actors, [&](auto const& e) {
-        return reg.all_of<CQueryActorContactForces>(e) || HasFrictionAnchorAdjoints(reg, e);
+        return ecs::Has<CQueryActorContactForces>(reg, e) || HasFrictionAnchorAdjoints(reg, e);
       })) {
     // We must visit the full island, to account for cases where the queried actors act as
     // colliders.
@@ -583,7 +584,7 @@ static void BackPropagationSolveIslandAsync(
   MOCHI_PROFILE_SCOPE();
 
   // General settings and SNLE forward problem for gradient assembly
-  auto const& islandDofInfo = reg.get<CIslandDofInfo const>(island);
+  auto const& islandDofInfo = ecs::Get<CIslandDofInfo const>(reg, island);
   int const solutionSize = islandDofInfo.poseSize;
   int const dofsSize = islandDofInfo.dofsSize;
   int derivedDofsSize = 0;
@@ -634,7 +635,7 @@ static void BackPropagationSolveIslandAsync(
       });
 
   // 4. Update input gradient containers if needed
-  int const diffInputSize = reg.get<CIslandDiffInputInfo const>(island).size;
+  int const diffInputSize = ecs::Get<CIslandDiffInputInfo const>(reg, island).size;
   if (diffInputSize > 0) {
     auto currentGrad =
         vec0.TopRows(diffInputSize); // use vec0 as currentGrad; derivedStepGrad is no longer needed
@@ -660,12 +661,13 @@ static void BackPropagationSolveIslandAsync(
   // at the stage start, at the old target pose, or at the last Krylov perturbation if Krylov kept a
   // zero iterate. Only the contact anchor adjoints read them.
   bool const readsContactAnchors = std::ranges::any_of(descendants.actors, [&](entt::entity e) {
-    auto const* anchors = reg.try_get<CFrictionAnchors<AnchorSet::Active> const>(e);
+    auto const* anchors = ecs::TryGet<CFrictionAnchors<AnchorSet::Active> const>(reg, e);
     return anchors && !anchors->anchors.empty();
   });
   if (readsContactAnchors) {
     // Krylov can perturb the contacts even when it retains a zero iterate.
-    bool const ranKrylov = reg.get<CIslandBackPropSolverStats const>(island).stats.numIterDone > 0;
+    bool const ranKrylov =
+        ecs::Get<CIslandBackPropSolverStats const>(reg, island).stats.numIterDone > 0;
     if (!IsZero(zSolve) || ranKrylov) {
       solver::UpdateDerivedStateBeforeAssembly(reg, island, GradTarget::Current, descendants);
     }
@@ -726,13 +728,13 @@ void mochi::EmplaceDifferentiableContactComponents(
   // Emplace components to store contact-force adjoints per-entity.
   reg.emplace<CDiffContactGrad<GradTarget::Current>>(e, dofInfo.dofsSize);
   reg.emplace<CDiffContactGrad<GradTarget::Previous>>(e, dofInfo.dofsSize);
-  if (reg.all_of<CFrictionAnchors<AnchorSet::Active>>(e)) {
+  if (ecs::Has<CFrictionAnchors<AnchorSet::Active>>(reg, e)) {
     EmplaceDifferentiableFrictionAnchorComponents(reg, e);
   }
 }
 
 void mochi::EmplaceConstraintDifferentiabilityComponents(entt::registry& reg, entt::entity e) {
-  auto const& info = reg.get<CConstraintInfo const>(e);
+  auto const& info = ecs::Get<CConstraintInfo const>(reg, e);
   MOCHI_ASSERT(
       GetNumConstrainedTargets(info.type) > 0,
       "A constraint with no target does not require differentiability components");

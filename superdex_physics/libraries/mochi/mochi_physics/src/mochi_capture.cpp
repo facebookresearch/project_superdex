@@ -18,6 +18,7 @@
 #include "mochi_attributes.h"
 #include "mochi_common_components.h"
 #include "mochi_constraint.h"
+#include "mochi_ecs.h"
 #include "mochi_island.h"
 #include "mochi_sleep.h"
 
@@ -720,9 +721,9 @@ mochi::capture::CaptureStateToJson(entt::registry& reg, bool prettyMultiLine, Er
             GetCaptureEntities(reg, allEntities, *attrib, filteredEntities);
         for (entt::entity e : captureEntities.entities) {
           picojson::value* value = nullptr;
-          if (reg.all_of<CActorInfo const>(e)) {
+          if (ecs::Has<CActorInfo const>(reg, e)) {
             value = &actorComponents[e][typeInfo->_name];
-          } else if (reg.all_of<CConstraintInfo const>(e)) {
+          } else if (ecs::Has<CConstraintInfo const>(reg, e)) {
             value = &constraintComponents[e][typeInfo->_name];
           } else {
             value = &miscComponents[e][typeInfo->_name];
@@ -737,7 +738,7 @@ mochi::capture::CaptureStateToJson(entt::registry& reg, bool prettyMultiLine, Er
   auto actors = picojson::object();
   for (auto&& [e, components] : actorComponents) {
     // Give this actor a unique name
-    auto const& actorInfo = reg.get<CActorInfo>(e);
+    auto const& actorInfo = ecs::Get<CActorInfo>(reg, e);
     std::string type = SReflect::EnumToString(actorInfo.type);
     std::string name = actorInfo.name.empty() ? type : actorInfo.name;
     if (actors.find(name) != actors.end()) {
@@ -762,7 +763,7 @@ mochi::capture::CaptureStateToJson(entt::registry& reg, bool prettyMultiLine, Er
   // Build a JSON dictionary of constraint data
   auto constraints = picojson::object();
   for (auto&& [e, components] : constraintComponents) {
-    auto const& constraintInfo = reg.get<CConstraintInfo const>(e);
+    auto const& constraintInfo = ecs::Get<CConstraintInfo const>(reg, e);
     std::string typeName = SReflect::EnumToString(constraintInfo.type);
 
     // Give this constraint a unique name

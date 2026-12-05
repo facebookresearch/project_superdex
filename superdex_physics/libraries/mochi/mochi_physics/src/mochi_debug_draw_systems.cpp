@@ -18,6 +18,7 @@
 #include "mochi_common_components.h"
 #include "mochi_debug_draw.h"
 #include "mochi_discretization_components.h"
+#include "mochi_ecs.h"
 #include "mochi_ecs_utils.h"
 #include "mochi_group.h"
 #include "mochi_hyper_reduction.h"
@@ -69,8 +70,8 @@ static void RegisterDebugDrawSystem_ActorRigidPivotEvalPoint(DebugDrawInternal& 
       "Draw an RGB tri-axis for the point used to evaluate a soft actor's rigid pivot. Usually near the center-of-mass.";
   system.onDrawEntityLocalSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const& pivotEval = reg.get<CRigidTransformEval>(e);
-        auto const& mesh = reg.get<CSimplicialMesh>(e);
+        auto const& pivotEval = ecs::Get<CRigidTransformEval const>(reg, e);
+        auto const& mesh = ecs::Get<CSimplicialMesh const>(reg, e);
         // The pivot is inside the mesh. Scale the tri-axis so it sticks out of the mesh.
         real scale = Max(mesh.mesh->GetAabb().GetSize());
         out.AddTriAxis(pivotEval.value, scale);
@@ -87,8 +88,8 @@ static void RegisterDebugDrawSystem_ActorRigidBodyInertia(DebugDrawInternal& deb
   system.onDrawEntityWorldSpace = [](entt::registry const& reg,
                                      entt::entity e,
                                      DebugDrawCollector& out) {
-    auto const& inertia = reg.get<CRigidBodyInertia const>(e);
-    auto const& root = reg.get<CRootTransform>(e);
+    auto const& inertia = ecs::Get<CRigidBodyInertia const>(reg, e);
+    auto const& root = ecs::Get<CRootTransform const>(reg, e);
     auto moiSym = SimdFullToSym(inertia.GetMomentOfInertiaLocal());
     if (moiSym == VSymMatrix3x3r{}) {
       return; // no inertia, no drawing for you
@@ -131,8 +132,8 @@ static void RegisterDebugDrawSystem_ActorAabbWorld(DebugDrawInternal& debugDraw)
   system.sortingDepth -= 3_r; // Draw on top of default stuff, in case they overlap
   system.onDrawEntityWorldSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const& root = reg.get<CRootTransform>(e);
-        auto const& bv = reg.get<CBoundingVolume>(e);
+        auto const& root = ecs::Get<CRootTransform const>(reg, e);
+        auto const& bv = ecs::Get<CBoundingVolume const>(reg, e);
         if (std::holds_alternative<Plane>(bv.localShape)) {
           // This is an infinite plane. Don't draw anything.
         } else {
@@ -151,7 +152,7 @@ static void RegisterDebugDrawSystem_ActorAabbWorldConservative(DebugDrawInternal
   system.sortingDepth -= 4_r; // Draw on top of default stuff, in case they overlap
   system.onDrawEntityWorldSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const& worldBounds = reg.get<CConservativeStepBounds const>(e).worldAabb;
+        auto const& worldBounds = ecs::Get<CConservativeStepBounds const>(reg, e).worldAabb;
         out.AddWireframeAabb(worldBounds, MakeColor(0xFF9933FF));
       };
   debugDraw.RegisterSystem<CConservativeStepBounds>(system);
@@ -164,7 +165,7 @@ static void RegisterDebugDrawSystem_ActorAabbLocal(DebugDrawInternal& debugDraw)
   system.sortingDepth -= 2_r; // Draw after the world-space Aabb, but before most other stuff
   system.onDrawEntityLocalSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const& bv = reg.get<CBoundingVolume>(e);
+        auto const& bv = ecs::Get<CBoundingVolume const>(reg, e);
         if (std::holds_alternative<Plane>(bv.localShape)) {
           // This is an infinite plane. Don't draw anything.
         } else {
@@ -181,8 +182,8 @@ static std::optional<Aabb> GetGroupWorldBounds(
   Vec4r min = {}, max = {};
   bool hasBounds = false;
   ForEachDescendant(reg, members, [&](auto e) {
-    auto const* root = reg.try_get<CRootTransform const>(e);
-    auto const* bounds = reg.try_get<CBoundingVolume const>(e);
+    auto const* root = ecs::TryGet<CRootTransform const>(reg, e);
+    auto const* bounds = ecs::TryGet<CBoundingVolume const>(reg, e);
     if (root && bounds) {
       Aabb worldAabb = GetAabb(TransformShape(root->worldFromLocal, bounds->localShape));
       if (hasBounds) {
@@ -209,7 +210,7 @@ static void RegisterDebugDrawSystem_CompoundAabbWorld(DebugDrawInternal& debugDr
   system.sortingDepth -= 5_r; // Draw on top of default stuff, in case they overlap
   system.onDrawEntityWorldSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const& members = reg.get<CGroupMembers const>(e);
+        auto const& members = ecs::Get<CGroupMembers const>(reg, e);
         if (auto worldAabb = GetGroupWorldBounds(reg, members)) {
           out.AddWireframeAabb(*worldAabb, MakeColor(0xFF8080FF));
         }
@@ -225,7 +226,7 @@ static void RegisterDebugDrawSystem_IslandAabbWorld(DebugDrawInternal& debugDraw
   system.sortingDepth -= 6_r; // Draw on top of default stuff, in case they overlap
   system.onDrawEntityWorldSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const& members = reg.get<CIslandMembers const>(e);
+        auto const& members = ecs::Get<CIslandMembers const>(reg, e);
         if (auto worldAabb = GetGroupWorldBounds(reg, members)) {
           auto const color = sleep::IsIslandAwake(reg, e) ? MakeColor(0xFF33FFFF) : colors::kSilver;
           out.AddWireframeAabb(*worldAabb, color);
@@ -242,11 +243,11 @@ static void RegisterDebugDrawSystem_IslandAabbWorldConservative(DebugDrawInterna
   system.sortingDepth -= 7_r; // Draw on top of default stuff, in case they overlap
   system.onDrawEntityWorldSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const& members = reg.get<CIslandMembers const>(e);
+        auto const& members = ecs::Get<CIslandMembers const>(reg, e);
         Vec4r min = {}, max = {};
         bool hasBounds = false;
         ForEachDescendant(reg, members, [&](auto e) {
-          if (auto const* stepBounds = reg.try_get<CConservativeStepBounds const>(e)) {
+          if (auto const* stepBounds = ecs::TryGet<CConservativeStepBounds const>(reg, e)) {
             if (hasBounds) {
               min = Min(min, stepBounds->worldAabb.VGetMin());
               max = Max(max, stepBounds->worldAabb.VGetMax());
@@ -274,9 +275,9 @@ static void RegisterDebugDrawSystem_MeshSurface(DebugDrawInternal& debugDraw) {
   };
   system.onDrawEntityLocalSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const* query = reg.try_get<CQuerySurfaceNodePositions>(e);
-        auto const& mesh = reg.get<CSurfaceMesh>(e);
-        auto const* color = reg.try_get<CMeshColor>(e);
+        auto const* query = ecs::TryGet<CQuerySurfaceNodePositions const>(reg, e);
+        auto const& mesh = ecs::Get<CSurfaceMesh const>(reg, e);
+        auto const* color = ecs::TryGet<CMeshColor const>(reg, e);
         if (query && !query->nodePositions.empty()) { // just in case
           out.AddWireframeMesh(
               Unflatten<Real3 const>(MakeSpan(query->nodePositions)),
@@ -297,9 +298,9 @@ static void RegisterDebugDrawSystem_ActiveBoundaryFaces(DebugDrawInternal& debug
   system.onDrawEntityLocalSpace = [](entt::registry const& reg,
                                      entt::entity e,
                                      DebugDrawCollector& out) {
-    auto const* query = reg.try_get<CQueryNodePositions const>(e);
-    auto const* tetMesh = reg.try_get<CTetrahedralMesh const>(e);
-    auto const* activeBoundaryFaces = reg.try_get<CActiveBoundaryFaces const>(e);
+    auto const* query = ecs::TryGet<CQueryNodePositions const>(reg, e);
+    auto const* tetMesh = ecs::TryGet<CTetrahedralMesh const>(reg, e);
+    auto const* activeBoundaryFaces = ecs::TryGet<CActiveBoundaryFaces const>(reg, e);
     auto const chosenColor = colors::kPurple;
 
     if (query && tetMesh && tetMesh->mesh && activeBoundaryFaces && !activeBoundaryFaces->empty()) {
@@ -333,10 +334,10 @@ static void RegisterDebugDrawSystem_RodPolyline(DebugDrawInternal& debugDraw) {
                                      entt::entity e,
                                      DebugDrawCollector& out) {
     // Get the reference polyline mesh (undeformed configuration)
-    auto const& polylineMesh = reg.get<CPolylineMesh>(e);
+    auto const& polylineMesh = ecs::Get<CPolylineMesh const>(reg, e);
 
     // Get the current displacement + twist values from the rod pose
-    auto const& currPose = reg.get<CRodPose<TimeStep::Current>>(e);
+    auto const& currPose = ecs::Get<CRodPose<TimeStep::Current> const>(reg, e);
     auto const& dispTwist = currPose.value.displacements;
 
     int const numNodes = isize(polylineMesh.nodes);
@@ -380,10 +381,10 @@ static void RegisterDebugDrawSystem_RodElementFrameAxes(DebugDrawInternal& debug
   system.onDrawEntityLocalSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
         // Get the reference polyline mesh (undeformed configuration)
-        auto const& polylineMesh = reg.get<CPolylineMesh>(e);
+        auto const& polylineMesh = ecs::Get<CPolylineMesh const>(reg, e);
 
         // Get the current rod pose (displacements + frame axes)
-        auto const& currPose = reg.get<CRodPose<TimeStep::Current>>(e);
+        auto const& currPose = ecs::Get<CRodPose<TimeStep::Current> const>(reg, e);
         auto const& dispTwist = currPose.value.displacements;
         auto const& axes = currPose.value.frameAxes;
 
@@ -453,39 +454,40 @@ static void RegisterDebugDrawSystem_BshDistanceSamples(DebugDrawInternal& debugD
   DebugDrawSystem system;
   system.name = "Actor Bsh Distance Samples";
   system.description = "Draw wireframe points for distance.";
-  system.onDrawEntityLocalSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const* bshManager = reg.try_get<rom::hyper::CDynamicSampleMeshBshManager const>(e);
-        auto const* root = reg.try_get<CRootTransform const>(e);
+  system.onDrawEntityLocalSpace = [](entt::registry const& reg,
+                                     entt::entity e,
+                                     DebugDrawCollector& out) {
+    auto const* bshManager = ecs::TryGet<rom::hyper::CDynamicSampleMeshBshManager const>(reg, e);
+    auto const* root = ecs::TryGet<CRootTransform const>(reg, e);
 
-        if (bshManager) {
-          real maxVal = -std::numeric_limits<real>::infinity();
-          real minVal = std::numeric_limits<real>::infinity();
+    if (bshManager) {
+      real maxVal = -std::numeric_limits<real>::infinity();
+      real minVal = std::numeric_limits<real>::infinity();
 
-          auto const& bsh = bshManager->value.GetBsh();
-          for (int nodeIdx = 0; nodeIdx < isize(bsh); ++nodeIdx) {
-            auto const& nodeData = bsh.GetNodeData(nodeIdx);
-            if (nodeData.sampleIdx >= 0) {
-              auto const& sample = bshManager->value.LastSampleData(nodeData.sampleIdx);
-              if (sample.distance != -std::numeric_limits<real>::infinity()) {
-                maxVal = std::max(maxVal, sample.distance);
-                minVal = std::min(minVal, sample.distance);
-              }
-            }
-          }
-          for (int nodeIdx = 0; nodeIdx < isize(bsh); ++nodeIdx) {
-            auto const& nodeData = bsh.GetNodeData(nodeIdx);
-            if (nodeData.sampleIdx >= 0) {
-              auto const& sample = bshManager->value.LastSampleData(nodeData.sampleIdx);
-              out.AddSphere(
-                  {.position = root ? root->worldFromLocal.TransformPointInverse(sample.position)
-                                    : sample.position,
-                   .radius = 0.01_r,
-                   .color = RedBlueColorMap(sample.distance, minVal, maxVal)});
-            }
+      auto const& bsh = bshManager->value.GetBsh();
+      for (int nodeIdx = 0; nodeIdx < isize(bsh); ++nodeIdx) {
+        auto const& nodeData = bsh.GetNodeData(nodeIdx);
+        if (nodeData.sampleIdx >= 0) {
+          auto const& sample = bshManager->value.LastSampleData(nodeData.sampleIdx);
+          if (sample.distance != -std::numeric_limits<real>::infinity()) {
+            maxVal = std::max(maxVal, sample.distance);
+            minVal = std::min(minVal, sample.distance);
           }
         }
-      };
+      }
+      for (int nodeIdx = 0; nodeIdx < isize(bsh); ++nodeIdx) {
+        auto const& nodeData = bsh.GetNodeData(nodeIdx);
+        if (nodeData.sampleIdx >= 0) {
+          auto const& sample = bshManager->value.LastSampleData(nodeData.sampleIdx);
+          out.AddSphere(
+              {.position = root ? root->worldFromLocal.TransformPointInverse(sample.position)
+                                : sample.position,
+               .radius = 0.01_r,
+               .color = RedBlueColorMap(sample.distance, minVal, maxVal)});
+        }
+      }
+    }
+  };
   debugDraw.RegisterSystem<CSimplicialMesh>(system, ecs::Excluded<TagExcludedFromDebugDraw>{});
 }
 
@@ -493,41 +495,42 @@ static void RegisterDebugDrawSystem_BshProxyValues(DebugDrawInternal& debugDraw)
   DebugDrawSystem system;
   system.name = "Actor Bsh Proxy Values";
   system.description = "Draw wireframe points for distance.";
-  system.onDrawEntityLocalSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const* bshManager = reg.try_get<rom::hyper::CDynamicSampleMeshBshManager const>(e);
-        auto const* time = reg.try_ctx<CSceneTime const>();
-        auto const* root = reg.try_get<CRootTransform const>(e);
+  system.onDrawEntityLocalSpace = [](entt::registry const& reg,
+                                     entt::entity e,
+                                     DebugDrawCollector& out) {
+    auto const* bshManager = ecs::TryGet<rom::hyper::CDynamicSampleMeshBshManager const>(reg, e);
+    auto const* time = reg.try_ctx<CSceneTime const>();
+    auto const* root = ecs::TryGet<CRootTransform const>(reg, e);
 
-        if (bshManager && time) {
-          real maxVal = -std::numeric_limits<real>::infinity();
-          real minVal = std::numeric_limits<real>::infinity();
+    if (bshManager && time) {
+      real maxVal = -std::numeric_limits<real>::infinity();
+      real minVal = std::numeric_limits<real>::infinity();
 
-          auto const& bsh = bshManager->value.GetBsh();
-          for (int nodeIdx = 0; nodeIdx < isize(bsh); ++nodeIdx) {
-            auto const& nodeData = bsh.GetNodeData(nodeIdx);
-            if (nodeData.sampleIdx >= 0) {
-              auto value = bshManager->value.EvaluateSdfLowerBound(nodeIdx, nodeData.position);
-              if (value != -std::numeric_limits<real>::infinity()) {
-                maxVal = std::max(maxVal, value);
-                minVal = std::min(minVal, value);
-              }
-            }
-          }
-
-          for (int nodeIdx = 0; nodeIdx < isize(bsh); ++nodeIdx) {
-            auto const& nodeData = bsh.GetNodeData(nodeIdx);
-            if (nodeData.sampleIdx >= 0) {
-              auto value = bshManager->value.EvaluateSdfLowerBound(nodeIdx, nodeData.position);
-              out.AddSphere(
-                  {root ? root->worldFromLocal.TransformPointInverse(nodeData.position)
-                        : nodeData.position,
-                   0.01_r,
-                   RedBlueColorMap(value, minVal, maxVal)});
-            }
+      auto const& bsh = bshManager->value.GetBsh();
+      for (int nodeIdx = 0; nodeIdx < isize(bsh); ++nodeIdx) {
+        auto const& nodeData = bsh.GetNodeData(nodeIdx);
+        if (nodeData.sampleIdx >= 0) {
+          auto value = bshManager->value.EvaluateSdfLowerBound(nodeIdx, nodeData.position);
+          if (value != -std::numeric_limits<real>::infinity()) {
+            maxVal = std::max(maxVal, value);
+            minVal = std::min(minVal, value);
           }
         }
-      };
+      }
+
+      for (int nodeIdx = 0; nodeIdx < isize(bsh); ++nodeIdx) {
+        auto const& nodeData = bsh.GetNodeData(nodeIdx);
+        if (nodeData.sampleIdx >= 0) {
+          auto value = bshManager->value.EvaluateSdfLowerBound(nodeIdx, nodeData.position);
+          out.AddSphere(
+              {root ? root->worldFromLocal.TransformPointInverse(nodeData.position)
+                    : nodeData.position,
+               0.01_r,
+               RedBlueColorMap(value, minVal, maxVal)});
+        }
+      }
+    }
+  };
   debugDraw.RegisterSystem<CSimplicialMesh>(system, ecs::Excluded<TagExcludedFromDebugDraw>{});
 }
 
@@ -538,8 +541,8 @@ static void RegisterDebugDrawSystem_BshStructure(DebugDrawInternal& debugDraw) {
   system.onDrawEntityLocalSpace = [](entt::registry const& reg,
                                      entt::entity e,
                                      DebugDrawCollector& out) {
-    auto const* bshManager = reg.try_get<rom::hyper::CDynamicSampleMeshBshManager const>(e);
-    auto const* root = reg.try_get<CRootTransform const>(e);
+    auto const* bshManager = ecs::TryGet<rom::hyper::CDynamicSampleMeshBshManager const>(reg, e);
+    auto const* root = ecs::TryGet<CRootTransform const>(reg, e);
     Color clr = colors::kWhite;
 
     if (bshManager) {
@@ -587,7 +590,7 @@ static void RegisterDebugDrawSystem_MeshSurfaceLocal(DebugDrawInternal& debugDra
     // Remember the initial transform
     if (enabled) {
       auto& initialTransform = reg.get_or_emplace<mesh_surface_local::CInitialRootTransform>(e);
-      initialTransform.worldFromLocal = reg.get<CRootTransform>(e).worldFromLocal;
+      initialTransform.worldFromLocal = ecs::Get<CRootTransform>(reg, e).worldFromLocal;
     }
 
     // Ref count required components when enabled
@@ -595,9 +598,9 @@ static void RegisterDebugDrawSystem_MeshSurfaceLocal(DebugDrawInternal& debugDra
   };
   system.onDrawEntityWorldSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const* query = reg.try_get<CQuerySurfaceNodePositions>(e);
-        auto const& mesh = reg.get<CSurfaceMesh>(e);
-        auto const& initialRoot = reg.get<mesh_surface_local::CInitialRootTransform>(e);
+        auto const* query = ecs::TryGet<CQuerySurfaceNodePositions const>(reg, e);
+        auto const& mesh = ecs::Get<CSurfaceMesh const>(reg, e);
+        auto const& initialRoot = ecs::Get<mesh_surface_local::CInitialRootTransform const>(reg, e);
         // Freeze the pivot in world-space at the location where it spawned.
         TransformRT meshTransform = initialRoot.worldFromLocal;
         if (query && !query->nodePositions.empty()) {
@@ -631,8 +634,8 @@ static void RegisterDebugDrawSystem_MeshDeformationLocal(DebugDrawInternal& debu
   system.onEntityEnable = [](entt::registry& reg, entt::entity e, bool enabled) {
     // Remember the initial transform
     if (enabled) {
-      auto const& root = reg.get<CRootTransform>(e);
-      auto& pivotEval = reg.get<CRigidTransformEval>(e);
+      auto const& root = ecs::Get<CRootTransform>(reg, e);
+      auto& pivotEval = ecs::Get<CRigidTransformEval>(reg, e);
       auto& initial = reg.get_or_emplace<mesh_deformation_local::CInitialPivotTransform>(e);
       initial.worldFromPivot = root.worldFromLocal * pivotEval.value;
     }
@@ -642,12 +645,12 @@ static void RegisterDebugDrawSystem_MeshDeformationLocal(DebugDrawInternal& debu
   };
   system.onDrawEntityWorldSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const* query = reg.try_get<CQueryNodePositions>(e);
-        auto const& mesh = reg.get<CSimplicialMesh>(e);
+        auto const* query = ecs::TryGet<CQueryNodePositions const>(reg, e);
+        auto const& mesh = ecs::Get<CSimplicialMesh const>(reg, e);
         // auto const& root = reg.get<CRootTransform>(e);
-        auto const& pivotEval = reg.get<CRigidTransformEval>(e);
+        auto const& pivotEval = ecs::Get<CRigidTransformEval const>(reg, e);
         auto const& frozenWorldFromPivot =
-            reg.get<mesh_deformation_local::CInitialPivotTransform>(e).worldFromPivot;
+            ecs::Get<mesh_deformation_local::CInitialPivotTransform const>(reg, e).worldFromPivot;
         // Freeze the pivot in world-space
         TransformRT meshTransform = frozenWorldFromPivot * Invert(pivotEval.value);
         if (query && !query->nodePositions.empty()) {
@@ -675,9 +678,9 @@ static void RegisterDebugDrawSystem_MeshEnergy(DebugDrawInternal& debugDraw) {
   };
   system.onDrawEntityLocalSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const& mesh = reg.get<CSimplicialMesh>(e);
-        auto const* posQuery = reg.try_get<CQueryNodePositions>(e);
-        auto const* energyQuery = reg.try_get<CQueryElasticEnergy>(e);
+        auto const& mesh = ecs::Get<CSimplicialMesh const>(reg, e);
+        auto const* posQuery = ecs::TryGet<CQueryNodePositions const>(reg, e);
+        auto const* energyQuery = ecs::TryGet<CQueryElasticEnergy const>(reg, e);
         if (posQuery && !posQuery->nodePositions.empty() && energyQuery &&
             energyQuery->isEnergyAtRestInitialized) {
           // Compute mesh color based on elastic energy, as a percentage of an arbitrary "high
@@ -712,8 +715,8 @@ static void RegisterDebugDrawSystem_MeshInterior(DebugDrawInternal& debugDraw) {
   };
   system.onDrawEntityLocalSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const* query = reg.try_get<CQueryNodePositions>(e);
-        auto const& mesh = reg.get<CSimplicialMesh>(e);
+        auto const* query = ecs::TryGet<CQueryNodePositions const>(reg, e);
+        auto const& mesh = ecs::Get<CSimplicialMesh const>(reg, e);
         if (query && !query->nodePositions.empty()) { // just in case
           out.AddWireframeMesh(
               Unflatten<Real3 const>(MakeSpan(query->nodePositions)),
@@ -736,8 +739,8 @@ static void RegisterDebugDrawSystem_NodeNormals(DebugDrawInternal& debugDraw) {
   };
   system.onDrawEntityLocalSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const* posQuery = reg.try_get<CQuerySurfaceNodePositions>(e);
-        auto const* normQuery = reg.try_get<CQuerySurfaceNodeNormals>(e);
+        auto const* posQuery = ecs::TryGet<CQuerySurfaceNodePositions const>(reg, e);
+        auto const* normQuery = ecs::TryGet<CQuerySurfaceNodeNormals const>(reg, e);
         if (posQuery && !posQuery->nodePositions.empty() && normQuery &&
             (posQuery->nodePositions.size() == normQuery->nodeNormals.size())) {
           Span<Real3 const> coords = Unflatten<Real3 const>(MakeSpan(posQuery->nodePositions));
@@ -765,7 +768,7 @@ static void RegisterDebugDrawSystem_ActorNodeBCs(DebugDrawInternal& debugDraw) {
   system.description = "Draw little boxes for each soft node with a boundary condition.";
   system.onDrawEntityWorldSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const& bcs = reg.get<CDofPositionsBC>(e);
+        auto const& bcs = ecs::Get<CDofPositionsBC const>(reg, e);
         real constexpr kScale = 0.002_r;
         for (Real3 const& pt : Unflatten<Real3 const>(MakeSpan(bcs.poseValues))) {
           out.AddWireframeAabb(pt, kScale, colors::kGreen);
@@ -785,7 +788,7 @@ static void RegisterDebugDrawSystem_SdfNormals(DebugDrawInternal& debugDraw) {
   };
   system.onDrawEntityLocalSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const* query = reg.try_get<CQuerySdfSurface>(e);
+        auto const* query = ecs::TryGet<CQuerySdfSurface const>(reg, e);
         if (query && (query->positions.size() == query->normals.size())) {
           std::vector<DebugDrawLineVertex> verts;
           verts.resize(2 * query->positions.size());
@@ -824,8 +827,8 @@ static void RegisterAuxiliaryMeshWireframeSystem(
   };
   system.onDrawEntityLocalSpace =
       [color](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        TriangularMesh const& mesh = *reg.get<MeshT>(e).mesh;
-        auto const* query = reg.try_get<PositionsQueryT>(e);
+        TriangularMesh const& mesh = *ecs::Get<MeshT const>(reg, e).mesh;
+        auto const* query = ecs::TryGet<PositionsQueryT const>(reg, e);
         if (query &&
             (query->nodePositions.size() == static_cast<size_t>(mesh.GetNumNodes()) * kSpaceDim3)) {
           out.AddWireframeMesh(
@@ -854,13 +857,13 @@ static void RegisterAuxiliaryMeshNormalsSystem(
   };
   system.onDrawEntityLocalSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const* posQuery = reg.try_get<PositionsQueryT>(e);
-        auto const* normQuery = reg.try_get<NormalsQueryT>(e);
+        auto const* posQuery = ecs::TryGet<PositionsQueryT const>(reg, e);
+        auto const* normQuery = ecs::TryGet<NormalsQueryT const>(reg, e);
         if (posQuery && !posQuery->nodePositions.empty() && normQuery &&
             (posQuery->nodePositions.size() == normQuery->nodeNormals.size())) {
           Span<Real3 const> coords = Unflatten<Real3 const>(MakeSpan(posQuery->nodePositions));
           Span<Real3 const> normals = Unflatten<Real3 const>(MakeSpan(normQuery->nodeNormals));
-          int const numNodes = reg.get<MeshT>(e).mesh->GetNumNodes();
+          int const numNodes = ecs::Get<MeshT const>(reg, e).mesh->GetNumNodes();
           std::vector<LineVertex> verts(numNodes * 2);
           Vec4r const scale = 0.01_r;
           size_t vi = 0;
@@ -930,7 +933,7 @@ static void RegisterDebugDrawSystem_ContactSamples(DebugDrawInternal& debugDraw)
   };
   system.onDrawEntityLocalSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const* samplesQuery = reg.try_get<CQueryContactSamples>(e);
+        auto const* samplesQuery = ecs::TryGet<CQueryContactSamples const>(reg, e);
         if (samplesQuery && !samplesQuery->contactSamples.empty()) {
           Span<Real3 const> points = Unflatten<Real3 const>(MakeSpan(samplesQuery->contactSamples));
           for (auto const& point : points) {
@@ -969,7 +972,7 @@ static void RegisterDebugDrawSystem_ContactSamplesBsh(DebugDrawInternal& debugDr
         Format("Draw the contact sample bounding sphere hierarchy at tree depth %d.", depth);
     system.onDrawEntityLocalSpace =
         [depth](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-          auto const& samples = reg.get<CContactSamples<TimeStep::Current>>(e);
+          auto const& samples = ecs::Get<CContactSamples<TimeStep::Current> const>(reg, e);
           if (samples.bsh.has_value()) {
             DrawBshLevel(*samples.bsh, depth, out);
           }
@@ -992,13 +995,14 @@ static void RegisterDebugDrawSystem_QuadraturePoints(DebugDrawInternal& debugDra
   system.onDrawEntityLocalSpace = [](entt::registry const& reg,
                                      entt::entity e,
                                      DebugDrawCollector& out) {
-    auto const* quadratureQuery = reg.try_get<CQueryQuadraturePointsPosition>(e);
+    auto const* quadratureQuery = ecs::TryGet<CQueryQuadraturePointsPosition const>(reg, e);
     if (quadratureQuery && !quadratureQuery->quadraturePointsWorldPosition.empty()) {
       Span<Real3 const> points =
           Unflatten<Real3 const>(MakeSpan(quadratureQuery->quadraturePointsWorldPosition));
       // Plots the quadrature points in the world space and scales
       // their size based on the Frobenius norm of the deformation gradient.
-      auto const* deformationGradientQuery = reg.try_get<CQueryElementsDeformationGradient>(e);
+      auto const* deformationGradientQuery =
+          ecs::TryGet<CQueryElementsDeformationGradient const>(reg, e);
 
       // If we did compute the deformation gradient, we can use it to scale the size of the
       // quadrature points. Otherwise, we just use the default size.
@@ -1044,7 +1048,7 @@ static void RegisterDebugDrawSystem_ContactDistances(DebugDrawInternal& debugDra
   };
   system.onDrawEntityWorldSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const& query = reg.get<CQuerySdfDistances>(e);
+        auto const& query = ecs::Get<CQuerySdfDistances const>(reg, e);
 
         MOCHI_ASSERT(isize(query.distances) == isize(query.worldPositions));
 
@@ -1076,7 +1080,7 @@ static void RegisterDebugDrawSystem_ActiveContactForces(DebugDrawInternal& debug
   system.onDrawEntityWorldSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
         SceneHandle sceneHandle = reg.ctx<CSceneHandle const>().value;
-        auto const& query = reg.get<CQueryContactPoints>(e);
+        auto const& query = ecs::Get<CQueryContactPoints const>(reg, e);
         std::vector<LineVertex> verts(query.contactPoints.size() * 2);
         size_t vi = 0;
         for (auto const& contact : query.contactPoints) {
@@ -1114,7 +1118,7 @@ static void RegisterDebugDrawSystem_ActiveContactNormals(DebugDrawInternal& debu
   };
   system.onDrawEntityWorldSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const& query = reg.get<CQueryContactPoints>(e);
+        auto const& query = ecs::Get<CQueryContactPoints const>(reg, e);
         std::vector<LineVertex> verts(query.contactPoints.size() * 2);
         size_t vi = 0;
         for (auto const& contact : query.contactPoints) {
@@ -1145,7 +1149,7 @@ static void RegisterDebugDrawSystem_ActiveContactPositions(DebugDrawInternal& de
   system.onDrawEntityWorldSpace = [](entt::registry const& reg,
                                      entt::entity e,
                                      DebugDrawCollector& out) {
-    auto const& query = reg.get<CQueryContactPoints const>(e);
+    auto const& query = ecs::Get<CQueryContactPoints const>(reg, e);
     if (query.contactPoints.empty()) {
       return;
     }
@@ -1155,24 +1159,25 @@ static void RegisterDebugDrawSystem_ActiveContactPositions(DebugDrawInternal& de
     Span<Int3 const> faces = {};
     TransformRT const* transform = {};
     DynamicArray<Real3> shellContactPositions;
-    bool const isRodActor = reg.all_of<TagRodActor>(e);
+    bool const isRodActor = ecs::Has<TagRodActor>(reg, e);
     // Contact samples are computed from the DIRK stage variable during the Newton
     // solve, while surface node positions reflect the full-step displacement computed
     // in PostLastStageLocalPipeline. These differ when the stage variable is not the
     // full-step value (e.g., implicit midpoint with c=0.5).
     bool const stageEqualsStepEnd = [&] {
-      auto const* intState = reg.try_get<CTimeIntegratorState const>(e);
+      auto const* intState = ecs::TryGet<CTimeIntegratorState const>(reg, e);
       return intState && isize(intState->bTilde) == 1 && intState->bTilde[0] == 1_r;
     }();
     if (!isRodActor && stageEqualsStepEnd) {
-      if (reg.all_of<TagUseDeformableContactSkin>(e)) {
-        auto const& contactSkinMesh = reg.get<CContactSkinMesh const>(e).mesh;
-        coords = Unflatten<Real3 const>(reg.get<CDeformedContactSkinNodes const>(e).positions);
+      if (ecs::Has<TagUseDeformableContactSkin>(reg, e)) {
+        auto const& contactSkinMesh = ecs::Get<CContactSkinMesh const>(reg, e).mesh;
+        coords =
+            Unflatten<Real3 const>(ecs::Get<CDeformedContactSkinNodes const>(reg, e).positions);
         faces = Unflatten<Int3 const>(contactSkinMesh->GetActiveNodesFlatConnectivity());
-      } else if (reg.all_of<TagShellActor>(e)) {
-        auto const& physicsMesh = reg.get<CTriangularMesh const>(e).mesh;
+      } else if (ecs::Has<TagShellActor>(reg, e)) {
+        auto const& physicsMesh = ecs::Get<CTriangularMesh const>(reg, e).mesh;
         auto const& displacements =
-            reg.get<CFinalDisplacementRef<TimeStep::Current> const>(e).value;
+            ecs::Get<CFinalDisplacementRef<TimeStep::Current> const>(reg, e).value;
         auto const referencePositions = physicsMesh->GetNodeCoordinates();
         auto const displacementVectors = Unflatten<Real3 const>(displacements.GetConstSpan());
         shellContactPositions.resize_noinit(referencePositions.size());
@@ -1182,11 +1187,12 @@ static void RegisterDebugDrawSystem_ActiveContactPositions(DebugDrawInternal& de
         coords = MakeConstSpan(shellContactPositions);
         faces = physicsMesh->GetElementConnectivity();
       } else {
-        coords = Unflatten<Real3 const>(reg.get<CQuerySurfaceNodePositions const>(e).nodePositions);
+        coords = Unflatten<Real3 const>(
+            ecs::Get<CQuerySurfaceNodePositions const>(reg, e).nodePositions);
         faces = Unflatten<Int3 const>(
-            reg.get<CSurfaceMesh const>(e).mesh->GetActiveNodesFlatConnectivity());
+            ecs::Get<CSurfaceMesh const>(reg, e).mesh->GetActiveNodesFlatConnectivity());
       }
-      transform = &reg.get<CRootTransform const>(e).worldFromLocal;
+      transform = &ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
     }
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
 
@@ -1228,7 +1234,7 @@ static void RegisterDebugDrawSystem_ActiveContactVelocities(DebugDrawInternal& d
   };
   system.onDrawEntityWorldSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const& query = reg.get<CQueryContactPoints>(e);
+        auto const& query = ecs::Get<CQueryContactPoints const>(reg, e);
         std::vector<LineVertex> verts(query.contactPoints.size() * 4);
         size_t vi = 0;
         for (auto const& contact : query.contactPoints) {
@@ -1258,32 +1264,33 @@ static void RegisterDebugDrawSystem_NodeContactForces(DebugDrawInternal& debugDr
   system.name = "Actor Node Contact Forces";
   system.description = "Draw a magenta line representing the contact force on each surface node.";
   system.onEntityEnable = [](entt::registry& reg, entt::entity e, bool enabled) {
-    if (reg.any_of<TagRodActor>(e)) {
+    if (ecs::Has<TagRodActor>(reg, e)) {
       return;
     }
     AddRemoveOrRefComponentsForQuery(reg, e, QueryType::NodeContactForces, enabled);
     AddRemoveOrRefComponentsForQuery(reg, e, QueryType::NodePositions, enabled);
     AddRemoveOrRefComponentsForQuery(reg, e, QueryType::SurfaceNodePositions, enabled);
-    if (reg.all_of<TagUseDeformableContactSkin>(e)) {
+    if (ecs::Has<TagUseDeformableContactSkin>(reg, e)) {
       AddRemoveOrRefComponentsForQuery(reg, e, QueryType::ContactSkinNodePositions, enabled);
     }
   };
   system.onDrawEntityWorldSpace = [](entt::registry const& reg,
                                      entt::entity e,
                                      DebugDrawCollector& out) {
-    auto const& transform = reg.get<CRootTransform const>(e).worldFromLocal;
-    auto const& contacts = reg.get<CQueryNodeContactForces const>(e).nodeContactForces;
+    auto const& transform = ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
+    auto const& contacts = ecs::Get<CQueryNodeContactForces const>(reg, e).nodeContactForces;
     // Contact forces on a contact skin are indexed by its active nodes, while the query holds
     // all skin nodes.
     Span<int const> activeSkinNodes;
     Span<real const> flatPositions;
-    if (reg.all_of<TagUseDeformableContactSkin>(e)) {
-      flatPositions = MakeConstSpan(reg.get<CQueryContactSkinNodePositions const>(e).nodePositions);
-      activeSkinNodes = reg.get<CContactSkinMesh const>(e).mesh->GetActiveNodes();
+    if (ecs::Has<TagUseDeformableContactSkin>(reg, e)) {
+      flatPositions =
+          MakeConstSpan(ecs::Get<CQueryContactSkinNodePositions const>(reg, e).nodePositions);
+      activeSkinNodes = ecs::Get<CContactSkinMesh const>(reg, e).mesh->GetActiveNodes();
     } else {
-      auto const& volumePositions = reg.get<CQueryNodePositions const>(e).nodePositions;
+      auto const& volumePositions = ecs::Get<CQueryNodePositions const>(reg, e).nodePositions;
       flatPositions = MakeConstSpan(
-          volumePositions.empty() ? reg.get<CQuerySurfaceNodePositions const>(e).nodePositions
+          volumePositions.empty() ? ecs::Get<CQuerySurfaceNodePositions const>(reg, e).nodePositions
                                   : volumePositions);
     }
     auto const positions = Unflatten<Real3 const>(flatPositions);
@@ -1318,20 +1325,20 @@ static void RegisterDebugDrawSystem_Collider(DebugDrawInternal& debugDraw) {
         color[3] = 64;
 
         // Box collider
-        auto const* boxColl = reg.try_get<CBoxCollider>(e);
+        auto const* boxColl = ecs::TryGet<CBoxCollider const>(reg, e);
         if (boxColl) {
           out.AddWireframeObb(boxColl->shape, color);
         }
 
         // Sphere collider
-        auto const* sphereColl = reg.try_get<CSphereCollider>(e);
+        auto const* sphereColl = ecs::TryGet<CSphereCollider const>(reg, e);
         if (sphereColl) {
           out.AddSphere(
               DebugDrawSphere{sphereColl->shape.GetCenter(), sphereColl->shape.GetRadius(), color});
         }
 
         // Mesh collider
-        auto const* meshColl = reg.try_get<CMeshCollider>(e);
+        auto const* meshColl = ecs::TryGet<CMeshCollider const>(reg, e);
         if (meshColl) {
           out.AddWireframeMesh(meshColl->GetCoordinates(), meshColl->GetMesh()->GetEdges(), color);
         }
@@ -1348,9 +1355,9 @@ static void RegisterDebugDrawSystem_PointCloudCollider(DebugDrawInternal& debugD
       "radius";
   system.onDrawEntityLocalSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const& params = reg.get<CPointCloudColliderParams>(e);
-        auto const& disc = reg.get<CColliderPointCloudDiscretization>(e);
-        auto const& dispRef = reg.get<CFinalDisplacementRef<TimeStep::Current>>(e);
+        auto const& params = ecs::Get<CPointCloudColliderParams const>(reg, e);
+        auto const& disc = ecs::Get<CColliderPointCloudDiscretization const>(reg, e);
+        auto const& dispRef = ecs::Get<CFinalDisplacementRef<TimeStep::Current> const>(reg, e);
         real const radius = params.radius;
         int const dofsPerNode = disc.dofsPerNode;
         ColumnVectorView<real const> disp = dispRef.value;
@@ -1386,16 +1393,16 @@ static void RegisterDebugDrawSystem_PotentialColliders(DebugDrawInternal& debugD
   system.onDrawEntityWorldSpace = [](entt::registry const& reg,
                                      entt::entity e,
                                      DebugDrawCollector& out) {
-    auto const& actorRoot = reg.get<CRootTransform const>(e);
-    auto const& actorBv = reg.get<CBoundingVolume const>(e);
+    auto const& actorRoot = ecs::Get<CRootTransform const>(reg, e);
+    auto const& actorBv = ecs::Get<CBoundingVolume const>(reg, e);
     auto const actorCenter =
         actorRoot.worldFromLocal.TransformPoint(GetBoundingSphere(actorBv.localShape).GetCenter());
 
     // Async and sync colliders
     auto registerCollisionsFunc = [&](Span<entt::entity const> colls) {
       for (entt::entity const coll : colls) {
-        auto const& collRoot = reg.get<CRootTransform const>(coll);
-        auto const& collBv = reg.get<CBoundingVolume const>(coll);
+        auto const& collRoot = ecs::Get<CRootTransform const>(reg, coll);
+        auto const& collBv = ecs::Get<CBoundingVolume const>(reg, coll);
         auto const collCenter = collRoot.worldFromLocal.TransformPoint(
             GetBoundingSphere(collBv.localShape).GetCenter());
         LineVertex verts[2];
@@ -1406,10 +1413,12 @@ static void RegisterDebugDrawSystem_PotentialColliders(DebugDrawInternal& debugD
         out.AddLines(verts);
       }
     };
-    if (auto const* asyncColliders = reg.try_get<CPotentialColliders</*kIsSync*/ false> const>(e)) {
+    if (auto const* asyncColliders =
+            ecs::TryGet<CPotentialColliders</*kIsSync*/ false> const>(reg, e)) {
       registerCollisionsFunc(*asyncColliders);
     }
-    if (auto const* syncColliders = reg.try_get<CPotentialColliders</*kIsSync*/ true> const>(e)) {
+    if (auto const* syncColliders =
+            ecs::TryGet<CPotentialColliders</*kIsSync*/ true> const>(reg, e)) {
       registerCollisionsFunc(*syncColliders);
     }
   };
@@ -1427,7 +1436,7 @@ static void RegisterDebugDrawSystem_RigidVelocity(DebugDrawInternal& debugDraw) 
         if (!velocity) {
           return;
         }
-        auto const& worldFromLocal = reg.get<CRootTransform const>(e).worldFromLocal;
+        auto const& worldFromLocal = ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
         auto const comWorld = worldFromLocal.TransformPoint(velocity->referencePointLocal);
         LineVertex verts[2];
         verts[0].position = comWorld;
@@ -1453,7 +1462,7 @@ static void RegisterDebugDrawSystem_ArticulatedTargetPose(DebugDrawInternal& deb
   system.onDrawEntityWorldSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
         // Get the target link transforms from the controller
-        auto const& props = reg.get<CArticulatedProps const>(e);
+        auto const& props = ecs::Get<CArticulatedProps const>(reg, e);
         std::vector<TransformRT> targetTransforms(props.numLinks);
         Error error;
         articulated::compound::GetTargetLinkTransforms(reg, e, MakeSpan(targetTransforms), error);
@@ -1462,14 +1471,14 @@ static void RegisterDebugDrawSystem_ArticulatedTargetPose(DebugDrawInternal& deb
         }
 
         // Draw each link's mesh at its target transform
-        auto const& members = reg.get<CGroupMembers const>(e);
+        auto const& members = ecs::Get<CGroupMembers const>(reg, e);
         Color constexpr kTargetColor = MakeColor(0x40FF40A0); // Semi-transparent green
 
         for (int i = 0; i < isize(members.actors); ++i) {
           auto link = members.actors[i];
 
           // Get the surface mesh for this link (contains reference/rest positions)
-          auto const* surfaceMesh = reg.try_get<CSurfaceMesh const>(link);
+          auto const* surfaceMesh = ecs::TryGet<CSurfaceMesh const>(reg, link);
 
           if (surfaceMesh && surfaceMesh->mesh) {
             // Get the reference positions directly from the mesh - no query needed for rigid bodies
@@ -1630,14 +1639,15 @@ static void RegisterDebugDrawSystem_SpatialTendon(DebugDrawInternal& debugDraw) 
   system.onDrawEntityWorldSpace = [](entt::registry const& reg,
                                      entt::entity e,
                                      DebugDrawCollector& out) {
-    auto const& transmissions = reg.get<CTransmissions const>(e).transmissions;
-    auto const& linkTransforms = reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(e);
-    auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
+    auto const& transmissions = ecs::Get<CTransmissions const>(reg, e).transmissions;
+    auto const& linkTransforms =
+        ecs::Get<CArticulatedLinkTransforms<TimeStep::Current> const>(reg, e);
+    auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
     MOCHI_ASSERT_VERBOSE(
         joints != nullptr, "An articulated actor with transmissions must have joint data.");
-    auto const& jointPoseInfo = reg.get<CArticulatedJointPoseInfo const>(e);
-    auto const& restTransforms = reg.get<CArticulatedRestTransforms const>(e);
-    auto const& reducedPose = reg.get<CArticulatedReducedPose<TimeStep::Current> const>(e);
+    auto const& jointPoseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e);
+    auto const& restTransforms = ecs::Get<CArticulatedRestTransforms const>(reg, e);
+    auto const& reducedPose = ecs::Get<CArticulatedReducedPose<TimeStep::Current> const>(reg, e);
 
     Color constexpr kWaypointLineColor = colors::kPurple;
     Color constexpr kWaypointMarkerColor = colors::kOrange;
@@ -1727,14 +1737,15 @@ static void RegisterDebugDrawSystem_LinearTransmission(DebugDrawInternal& debugD
   system.onDrawEntityWorldSpace = [](entt::registry const& reg,
                                      entt::entity e,
                                      DebugDrawCollector& out) {
-    auto const& transmissions = reg.get<CTransmissions const>(e).transmissions;
-    auto const& linkTransforms = reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(e);
-    auto const* joints = reg.get<CArticulatedBodyShape const>(e).shape->GetJointsData();
+    auto const& transmissions = ecs::Get<CTransmissions const>(reg, e).transmissions;
+    auto const& linkTransforms =
+        ecs::Get<CArticulatedLinkTransforms<TimeStep::Current> const>(reg, e);
+    auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
     MOCHI_ASSERT_VERBOSE(
         joints != nullptr, "An articulated actor with transmissions must have joint data.");
-    auto const& jointPoseInfo = reg.get<CArticulatedJointPoseInfo const>(e);
-    auto const& restTransforms = reg.get<CArticulatedRestTransforms const>(e);
-    auto const& reducedPose = reg.get<CArticulatedReducedPose<TimeStep::Current> const>(e);
+    auto const& jointPoseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e);
+    auto const& restTransforms = ecs::Get<CArticulatedRestTransforms const>(reg, e);
+    auto const& reducedPose = ecs::Get<CArticulatedReducedPose<TimeStep::Current> const>(reg, e);
 
     Color constexpr kLineColor = colors::kCyan;
     Color constexpr kMarkerColor = colors::kYellow;

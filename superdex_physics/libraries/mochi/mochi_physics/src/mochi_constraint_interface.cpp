@@ -18,6 +18,7 @@
 
 #include "generated/mochi_physics_reflection_declarations.generated.h"
 #include "mochi_constraint.h"
+#include "mochi_ecs.h"
 #include "mochi_ecs_utils.h"
 #include "mochi_query.h"
 #include "mochi_scene.h"
@@ -47,7 +48,7 @@ class ConstraintInterfaceImpl final : public ConstraintInterface {
   }
 
   ConstraintType GetType() const override {
-    return reg.get<CConstraintInfo const>(e).type;
+    return ecs::Get<CConstraintInfo const>(reg, e).type;
   }
 
   ConstraintHandle GetHandle() const override {
@@ -55,7 +56,7 @@ class ConstraintInterfaceImpl final : public ConstraintInterface {
   }
 
   real GetStiffness() const override {
-    return reg.get<CConstraintInfo const>(e).stiffness;
+    return ecs::Get<CConstraintInfo const>(reg, e).stiffness;
   }
 
   void SetStiffness(real stiffness, Error& error) override {
@@ -64,7 +65,7 @@ class ConstraintInterfaceImpl final : public ConstraintInterface {
         error,
         "Stiffness must be non-negative and finite.");
     MOCHI_ERROR_RETURN(error);
-    auto& current = reg.get<CConstraintInfo>(e).stiffness;
+    auto& current = ecs::Get<CConstraintInfo>(reg, e).stiffness;
     if (current == stiffness) {
       return; // No change
     }
@@ -73,14 +74,14 @@ class ConstraintInterfaceImpl final : public ConstraintInterface {
   }
 
   real GetDamping() const override {
-    return reg.get<CConstraintInfo const>(e).damping;
+    return ecs::Get<CConstraintInfo const>(reg, e).damping;
   }
 
   void SetDamping(real damping, Error& error) override {
     MOCHI_ERROR_IF(
         damping < 0_r || !IsFinite(damping), error, "Damping must be non-negative and finite.");
     MOCHI_ERROR_RETURN(error);
-    auto& current = reg.get<CConstraintInfo>(e).damping;
+    auto& current = ecs::Get<CConstraintInfo>(reg, e).damping;
     if (current == damping) {
       return; // No change
     }
@@ -89,7 +90,7 @@ class ConstraintInterfaceImpl final : public ConstraintInterface {
   }
 
   real GetSaturation() const override {
-    return reg.get<CConstraintInfo const>(e).saturation;
+    return ecs::Get<CConstraintInfo const>(reg, e).saturation;
   }
 
   void SetSaturation(real saturation, Error& error) override {
@@ -99,7 +100,7 @@ class ConstraintInterfaceImpl final : public ConstraintInterface {
         error,
         "Saturation must not be zero. Use any negative value to disable saturation or a positive value to enable it.");
     MOCHI_ERROR_RETURN(error);
-    auto& current = reg.get<CConstraintInfo>(e).saturation;
+    auto& current = ecs::Get<CConstraintInfo>(reg, e).saturation;
     if (current == saturation) {
       return; // No change
     }
@@ -116,7 +117,7 @@ class ConstraintInterfaceImpl final : public ConstraintInterface {
 
   Span<real const> GetForce(Error& error) const override {
     MOCHI_ERROR_RETURN(error, {});
-    auto const* query = reg.try_get<CQueryConstraintForce const>(e);
+    auto const* query = ecs::TryGet<CQueryConstraintForce const>(reg, e);
     MOCHI_ERROR_IF_NOT(
         query && query->force.Rows() > 0,
         error,
@@ -126,11 +127,11 @@ class ConstraintInterfaceImpl final : public ConstraintInterface {
   }
 
   int GetNumActors() const override {
-    return isize(reg.get<CConstraintInfo const>(e).actors);
+    return isize(ecs::Get<CConstraintInfo const>(reg, e).actors);
   }
 
   Actor* GetActor(int actorIndex) override {
-    auto const& actors = reg.get<CConstraintInfo const>(e).actors;
+    auto const& actors = ecs::Get<CConstraintInfo const>(reg, e).actors;
     if (actorIndex < 0 || actorIndex >= isize(actors)) {
       MOCHI_LOG_ERROR(
           "Constraint::GetActor: actor index %d is outside [0, %d).", actorIndex, isize(actors));
@@ -148,7 +149,7 @@ class ConstraintInterfaceImpl final : public ConstraintInterface {
   }
 
   Span<int const> GetDofIndicesForActor(int actorIndex) const override {
-    auto const& info = reg.get<CConstraintInfo const>(e);
+    auto const& info = ecs::Get<CConstraintInfo const>(reg, e);
     auto const numActors = isize(info.actors);
     if (actorIndex < 0 || actorIndex >= numActors) {
       MOCHI_LOG_ERROR(
@@ -167,7 +168,7 @@ class ConstraintInterfaceImpl final : public ConstraintInterface {
     if (!ecs::TryInvokeOnEntity<ecs::policy::AllowMutableExternalParams>(
             SetConstraintTarget<Real3>, reg, e, std::cref(position), std::ref(changed))) {
       auto const* transformTarget =
-          reg.try_get<CConstraintTarget<TransformRT, TimeStep::Current> const>(e);
+          ecs::TryGet<CConstraintTarget<TransformRT, TimeStep::Current> const>(reg, e);
       MOCHI_ERROR_IF_NOT(transformTarget, error, "Constraint type has no position target");
       MOCHI_ERROR_RETURN(error);
       TransformRT value = transformTarget->value;
@@ -189,7 +190,7 @@ class ConstraintInterfaceImpl final : public ConstraintInterface {
     if (!ecs::TryInvokeOnEntity<ecs::policy::AllowMutableExternalParams>(
             SetConstraintTarget<Quaternion>, reg, e, std::cref(rot), std::ref(changed))) {
       auto const* transformTarget =
-          reg.try_get<CConstraintTarget<TransformRT, TimeStep::Current> const>(e);
+          ecs::TryGet<CConstraintTarget<TransformRT, TimeStep::Current> const>(reg, e);
       MOCHI_ERROR_IF_NOT(transformTarget, error, "Constraint type has no rotation target");
       MOCHI_ERROR_RETURN(error);
       TransformRT value = transformTarget->value;
@@ -233,9 +234,9 @@ class ConstraintInterfaceImpl final : public ConstraintInterface {
         error,
         "Reference quaternions must be non-zero.");
     MOCHI_ERROR_RETURN(error);
-    bool const hasRotationTarget = reg.any_of<
+    bool const hasRotationTarget = ecs::HasAny<
         CConstraintData<ConstraintType::JointRotationTracking>,
-        CConstraintData<ConstraintType::RodElementRotationToRigid>>(e);
+        CConstraintData<ConstraintType::RodElementRotationToRigid>>(reg, e);
     MOCHI_ERROR_IF(!hasRotationTarget, error, "Constraint must have a relative rotation target");
     MOCHI_ERROR_RETURN(error);
     auto const rot = Normalize(Normalize(qA).GetConjugate() * Normalize(qB));
@@ -250,17 +251,17 @@ class ConstraintInterfaceImpl final : public ConstraintInterface {
   Span<real const> GetLimitMinValues(Error& error) const override {
     MOCHI_ERROR_RETURN(error, {});
     auto const* articulated3dRotationRangeData =
-        reg.try_get<CConstraintData<ConstraintType::Articulated3dRotationRange> const>(e);
+        ecs::TryGet<CConstraintData<ConstraintType::Articulated3dRotationRange> const>(reg, e);
     if (articulated3dRotationRangeData) {
       return articulated3dRotationRangeData->minValues;
     }
     auto const* articulatedSingleDofRangeData =
-        reg.try_get<CConstraintData<ConstraintType::ArticulatedSingleDofRange> const>(e);
+        ecs::TryGet<CConstraintData<ConstraintType::ArticulatedSingleDofRange> const>(reg, e);
     if (articulatedSingleDofRangeData) {
       return MakeSingletonConstSpan(articulatedSingleDofRangeData->minValue);
     }
     auto const* jointRotationRangeData =
-        reg.try_get<CConstraintData<ConstraintType::JointRotationRange> const>(e);
+        ecs::TryGet<CConstraintData<ConstraintType::JointRotationRange> const>(reg, e);
     if (jointRotationRangeData) {
       return jointRotationRangeData->minRotVec;
     }
@@ -271,17 +272,17 @@ class ConstraintInterfaceImpl final : public ConstraintInterface {
   Span<real const> GetLimitMaxValues(Error& error) const override {
     MOCHI_ERROR_RETURN(error, {});
     auto const* articulated3dRotationRangeData =
-        reg.try_get<CConstraintData<ConstraintType::Articulated3dRotationRange> const>(e);
+        ecs::TryGet<CConstraintData<ConstraintType::Articulated3dRotationRange> const>(reg, e);
     if (articulated3dRotationRangeData) {
       return articulated3dRotationRangeData->maxValues;
     }
     auto const* articulatedSingleDofRangeData =
-        reg.try_get<CConstraintData<ConstraintType::ArticulatedSingleDofRange> const>(e);
+        ecs::TryGet<CConstraintData<ConstraintType::ArticulatedSingleDofRange> const>(reg, e);
     if (articulatedSingleDofRangeData) {
       return MakeSingletonConstSpan(articulatedSingleDofRangeData->maxValue);
     }
     auto const* jointRotationRangeData =
-        reg.try_get<CConstraintData<ConstraintType::JointRotationRange> const>(e);
+        ecs::TryGet<CConstraintData<ConstraintType::JointRotationRange> const>(reg, e);
     if (jointRotationRangeData) {
       return jointRotationRangeData->maxRotVec;
     }

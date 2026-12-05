@@ -432,21 +432,23 @@ static void UpdatePotentialColliders(
 #if MOCHI_ASSERT_VERBOSE_ENABLED
     for (entt::entity const collider : conservativeColliders) {
       MOCHI_ASSERT_VERBOSE(
-          (reg.all_of<CBoundingVolume, CColliderInfo, CContactParams, CRootTransform>(collider)),
+          (ecs::HasAll<CBoundingVolume, CColliderInfo, CContactParams, CRootTransform>(
+              reg, collider)),
           "Entities listed by CConservativePotentialColliders should have all of these components.");
 
       // Colliders must not have type "none".
       MOCHI_ASSERT_VERBOSE(
-          reg.get<CColliderInfo const>(collider).type != ColliderType::None,
+          ecs::Get<CColliderInfo const>(reg, collider).type != ColliderType::None,
           "CConservativePotentialColliders should only list entities with valid colliders.");
 
       MOCHI_ASSERT_VERBOSE(
-          !kIsSync || (reg.get<CIslandMemberInfo const>(collider).island == islandColliding.island),
+          !kIsSync ||
+              (ecs::Get<CIslandMemberInfo const>(reg, collider).island == islandColliding.island),
           "Sync colliders should be members of the colliding actor's island.");
       MOCHI_ASSERT_VERBOSE(
           !kIsSync ||
-              (reg.all_of<CColliderWorldBounds>(collider) &&
-               reg.get<CColliderWorldBounds const>(collider).isPotentialSyncCollider),
+              (ecs::Has<CColliderWorldBounds>(reg, collider) &&
+               ecs::Get<CColliderWorldBounds const>(reg, collider).isPotentialSyncCollider),
           "Sync colliders should be flagged, so that their island computes their bounds.");
     }
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
@@ -539,7 +541,7 @@ static void QueryMesh(
     DynamicArray<VMatrix3x3r>* /* outMapJac */,
     DynamicArray<ColliderJacDofs>* /* outDofsJac */) {
   // Run the query
-  auto const& meshCollider = reg.get<CMeshCollider const>(collider);
+  auto const& meshCollider = ecs::Get<CMeshCollider const>(reg, collider);
   auto const collidingFromCollider = Invert(worldFromColliding) * worldFromCollider;
   FindPointContactsParallel(
       positionsInColliding,
@@ -674,7 +676,7 @@ static void QueryPointCloud(
       colliderFeatureIndices.empty() == (outColliderFeatureIndices != nullptr),
       "Provide or request collider features, but not both or neither.");
   MOCHI_ASSERT_VERBOSE(
-      reg.all_of<TagUsePointCloudContact>(collider),
+      ecs::Has<TagUsePointCloudContact>(reg, collider),
       "QueryPointCloud must only be called for point-cloud colliders.");
 
   // SDF gradients are explicitly normalized for point-cloud colliders.
@@ -683,22 +685,23 @@ static void QueryPointCloud(
   bool const selfContact = (colliding == collider);
 
   // Get collider-side data from registry.
-  auto const& colliderDiscretization = reg.get<CColliderPointCloudDiscretization>(collider);
+  auto const& colliderDiscretization =
+      ecs::Get<CColliderPointCloudDiscretization const>(reg, collider);
   ColumnVectorView<real const> colliderDisplacements =
-      reg.get<CFinalDisplacementRef<kTimeStep>>(collider).value;
-  CPointCloudColliderParams const& params = reg.get<CPointCloudColliderParams>(collider);
-  ContactParams const& contactParams = reg.get<CContactParams const>(collider);
+      ecs::Get<CFinalDisplacementRef<kTimeStep> const>(reg, collider).value;
+  auto const& params = ecs::Get<CPointCloudColliderParams const>(reg, collider);
+  auto const& contactParams = ecs::Get<CContactParams const>(reg, collider);
 
   if (colliderFeatureIndices.empty()) {
-    SpatialHashTable const& colliderSpatialHashTable = reg.get<CSpatialHashTable>(collider);
+    auto const& colliderSpatialHashTable = ecs::Get<CSpatialHashTable const>(reg, collider);
 
     // The colliding-side discretization provides access to precomputed reference-configuration
     // positions of samples, used for self-contact exclusion.
     CollidingPointCloudDiscretization collidingDiscretization = [&] {
-      if (auto const* surfDisc = reg.try_get<CFemSurfaceDiscretization>(collider)) {
+      if (auto const* surfDisc = ecs::TryGet<CFemSurfaceDiscretization const>(reg, collider)) {
         return CollidingPointCloudDiscretization{surfDisc};
       }
-      auto const* segDisc = reg.try_get<CFemSegmentDiscretization>(collider);
+      auto const* segDisc = ecs::TryGet<CFemSegmentDiscretization const>(reg, collider);
       MOCHI_ASSERT_VERBOSE(
           segDisc != nullptr,
           "No surface or segment discretization found for point cloud collider.");
@@ -816,7 +819,7 @@ static void TransformToCollider(
     DynamicArray<int>& /* outIndices */,
     DynamicArray<Real3>& outPosCollidingStageStart) {
   MOCHI_ASSERT_VERBOSE(
-      (reg.any_of<TagRigidActor, TagStaticActor>(collider)),
+      (ecs::HasAny<TagRigidActor, TagStaticActor>(reg, collider)),
       "TransformToCollider must only be called for rigid colliders.");
   MOCHI_ASSERT_VERBOSE(
       posColliding.size() == sampleIndices.size(), "Expected one current position per contact.");
@@ -858,7 +861,7 @@ static void MapToCollider(
   // The SDF frame may be different than the Collider frame, e.g. they may differ by the rigid
   // transform for ROM colliders.
   TransformRT worldFromSdf = worldFromColliderStageStart;
-  if (reg.all_of<TagRomActor>(collider)) {
+  if (ecs::Has<TagRomActor>(reg, collider)) {
     if (auto rigidTransform = rom::GetRigidTransform<TimeStep::StageStart>(reg, collider)) {
       worldFromSdf *= rigidTransform.value();
     }
@@ -873,8 +876,8 @@ static void MapToCollider(
   }
 
   // Get collider shape and mapping
-  auto const& sdfCollider = reg.get<CSdfCollider>(collider);
-  auto const& map = reg.get<CSdfMapping<TimeStep::StageStart> const>(collider);
+  auto const& sdfCollider = ecs::Get<CSdfCollider const>(reg, collider);
+  auto const& map = ecs::Get<CSdfMapping<TimeStep::StageStart> const>(reg, collider);
 
   // Create a MappedSdfCollider
   MappedSdfCollider mappedCollider{.shape = sdfCollider.shape.get(), .mapping = map.get()};
@@ -928,9 +931,10 @@ static void QueryPointCloudPointsOnly(
   }
 
   // Get collider-side data from registry.
-  auto const& colliderDiscretization = reg.get<CColliderPointCloudDiscretization>(collider);
+  auto const& colliderDiscretization =
+      ecs::Get<CColliderPointCloudDiscretization const>(reg, collider);
   ColumnVectorView<real const> colliderDisplacements =
-      reg.get<CFinalDisplacementRef<TimeStep::StageStart>>(collider).value;
+      ecs::Get<CFinalDisplacementRef<TimeStep::StageStart> const>(reg, collider).value;
 
   // Call ComputePointCloudContactDetectionFields with null optional outputs. It reads the samples
   // through sampleIndices, so they need not be gathered.
@@ -1115,7 +1119,7 @@ template <TimeStep kTimeStep, bool kAllowFarSdfQuery>
     return {{}, {}};
   }
 
-  auto const* activeBoundaryFaces = reg.try_get<CActiveBoundaryFaces const>(colliding);
+  auto const* activeBoundaryFaces = ecs::TryGet<CActiveBoundaryFaces const>(reg, colliding);
   if (activeBoundaryFaces) {
     [[maybe_unused]] auto const numActiveSamples =
         activeBoundaryFaces->ViewIndices().size() * activeBoundaryFaces->NumQuadPerFace();
@@ -1141,7 +1145,7 @@ template <TimeStep kTimeStep, bool kAllowFarSdfQuery>
 
     AnyBoundingVolume colliderBvForCulling;
     bool shouldCull = true;
-    auto const colliderType = reg.get<CColliderInfo const>(collider).type;
+    auto const colliderType = ecs::Get<CColliderInfo const>(reg, collider).type;
     switch (colliderType) {
       case ColliderType::Box:
       case ColliderType::Sphere:
@@ -1160,15 +1164,15 @@ template <TimeStep kTimeStep, bool kAllowFarSdfQuery>
       case ColliderType::Sdf: {
         // For SDF colliders, cull against their SDF level set.
         // TODO(T225595100): Support culling with mapping and/or rigid transform.
-        shouldCull = !reg.any_of<CSdfMapping<kTimeStep>>(collider) &&
+        shouldCull = !ecs::Has<CSdfMapping<kTimeStep>>(reg, collider) &&
             !rom::GetRigidTransform<kTimeStep>(reg, collider);
         if (shouldCull) {
           auto const* gridSdf =
-              assert_cast<GridSdf const*>(reg.get<CSdfCollider>(collider).shape.get());
+              assert_cast<GridSdf const*>(ecs::Get<CSdfCollider const>(reg, collider).shape.get());
           auto const gridFromCollidingT = Dot4x4(
               ToVMatrix4x4Transpose(Invert(collidingFromCollider)),
               gridSdf->GetGridFromActorTranspose());
-          auto const& contactParams = reg.get<CContactParams const>(collider);
+          auto const& contactParams = ecs::Get<CContactParams const>(reg, collider);
           colliderBvForCulling = SdfBv{
               .gridSdf = gridSdf,
               .distanceThreshold = GetColliderPadding(contactParams) +
@@ -1514,7 +1518,7 @@ static void DetectCollisionsWithPotentialColliders(
 #if MOCHI_ASSERT_VERBOSE_ENABLED
   for (entt::entity const potentialCollider : potentialColliders) {
     MOCHI_ASSERT_VERBOSE(
-        kIsSync != reg.all_of<TagStaticActor>(potentialCollider),
+        kIsSync != ecs::Has<TagStaticActor>(reg, potentialCollider),
         "Wrong contact type for this collider");
   }
 #endif
@@ -1881,15 +1885,16 @@ static bool UseContactSums(
     entt::entity colliding,
     entt::entity collider,
     int collidingPartitionId) {
-  if (reg.all_of<TagRigidActor>(colliding)) {
-    return reg.all_of<TagRigidActor>(collider);
+  if (ecs::Has<TagRigidActor>(reg, colliding)) {
+    return ecs::Has<TagRigidActor>(reg, collider);
   }
-  if (reg.all_of<TagArticulatedActor>(colliding) &&
-      reg.any_of<TagRigidActor, TagStaticActor>(collider)) {
+  if (ecs::Has<TagArticulatedActor>(reg, colliding) &&
+      ecs::HasAny<TagRigidActor, TagStaticActor>(reg, collider)) {
     auto const& descriptors =
-        reg.get<CContactPartitions const>(colliding)[collidingPartitionId].GetDofDescriptors();
+        ecs::Get<CContactPartitions const>(reg, colliding)[collidingPartitionId]
+            .GetDofDescriptors();
     bool const hasSoftSlice =
-        reg.all_of<TagBlendedActor>(colliding) && std::get<int>(descriptors[1]) >= 0;
+        ecs::Has<TagBlendedActor>(reg, colliding) && std::get<int>(descriptors[1]) >= 0;
     return !hasSoftSlice && !std::get<DynamicArray<int>>(descriptors[0]).empty();
   }
   return false;
@@ -2906,11 +2911,12 @@ static SkinnedContactSlices GetSkinnedContactSlices(
     ContactDetectionResult const& query,
     std::optional<Vec4r> rigidColliderOrigin,
     DynamicArray<VMatrix3x3r>& outBoneRotations) {
-  auto const& bonePoints = reg.get<CContactSampleBonePoints const>(skinned);
-  auto const& partition = reg.get<CContactPartitions const>(skinned)[query.collidingPartitionId];
+  auto const& bonePoints = ecs::Get<CContactSampleBonePoints const>(reg, skinned);
+  auto const& partition =
+      ecs::Get<CContactPartitions const>(reg, skinned)[query.collidingPartitionId];
   auto const& boneIds = std::get<DynamicArray<int>>(partition.GetDofDescriptors()[0]);
   auto const& linkTransforms =
-      reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(skinned);
+      ecs::Get<CArticulatedLinkTransforms<TimeStep::Current> const>(reg, skinned);
   MOCHI_ASSERT_VERBOSE(query.jacColliderFromWorld.size() == 1, "Expected a rigid collider frame.");
   VMatrix3x3r const& colliderFromWorld = query.jacColliderFromWorld[0];
   outBoneRotations.reserve(isize(boneIds));
@@ -3602,8 +3608,8 @@ void mochi::UpdateQuerySdfDistances(
 // except skinned contact, which stores them in the collider's local frame like all other contact.
 static bool
 IsQueryForceCollidingLocal(entt::registry const& reg, entt::entity colliding, bool isSync) {
-  return !isSync && reg.all_of<TagDeformableActor>(colliding) &&
-      !reg.all_of<TagSkinnedContact>(colliding);
+  return !isSync && ecs::Has<TagDeformableActor>(reg, colliding) &&
+      !ecs::Has<TagSkinnedContact>(reg, colliding);
 }
 
 // Like the collider's local frame, the colliding actor's local frame for query forces is that of
@@ -3614,7 +3620,7 @@ static VMatrix3x3r GetQueryForceJacCollidingFromWorld(
     entt::registry const& reg,
     entt::entity colliding) {
   return ToVMatrix3x3Transpose(
-      reg.get<CRootTransform const>(colliding).worldFromLocalPrev.GetRotation());
+      ecs::Get<CRootTransform const>(reg, colliding).worldFromLocalPrev.GetRotation());
 }
 
 void mochi::UpdateQueryActiveContactsWorldSpace(
@@ -3665,21 +3671,22 @@ void mochi::UpdateQueryActiveContactsWorldSpace(
       // Fetch colliding actor data
       auto const forceIsCollidingLocal = IsQueryForceCollidingLocal(reg, colliding, isSync);
       auto const jacCollidingFromWorld = GetQueryForceJacCollidingFromWorld(reg, colliding);
-      auto const& rootColliding = reg.get<CRootTransform const>(colliding);
-      auto const& intStateColliding = reg.get<CTimeIntegratorState const>(colliding);
+      auto const& rootColliding = ecs::Get<CRootTransform const>(reg, colliding);
+      auto const& intStateColliding = ecs::Get<CTimeIntegratorState const>(reg, colliding);
       auto const& transformCurrent = rootColliding.worldFromLocal;
       TransformRT const transformStageStart =
           GetRootTransform<TimeStep::StageStart>(intStateColliding, reg, colliding, rootColliding);
-      auto const& samples = reg.get<CContactSamples<TimeStep::Current> const>(colliding);
+      auto const& samples = ecs::Get<CContactSamples<TimeStep::Current> const>(reg, colliding);
       auto const* samplesStageStart =
-          reg.try_get<CContactSamples<TimeStep::StageStart> const>(colliding);
-      auto const* boundaryDiscretization = reg.try_get<CFemBoundaryDiscretization const>(colliding);
+          ecs::TryGet<CContactSamples<TimeStep::StageStart> const>(reg, colliding);
+      auto const* boundaryDiscretization =
+          ecs::TryGet<CFemBoundaryDiscretization const>(reg, colliding);
       auto const* surfaceDiscretization =
-          reg.try_get<CFemSurfaceDiscretizationLite const>(colliding);
+          ecs::TryGet<CFemSurfaceDiscretizationLite const>(reg, colliding);
 
       // Fetch dtStage for velocity computation
       real const dtStage = intStateColliding.dtStage;
-      auto const isRodActor = reg.any_of<TagRodActor>(colliding);
+      auto const isRodActor = ecs::Has<TagRodActor>(reg, colliding);
       MOCHI_ASSERT(
           boundaryDiscretization || surfaceDiscretization || isRodActor,
           "Colliding actor must have a boundary or surface discretization unless it is a rod actor");
@@ -3824,7 +3831,7 @@ void mochi::UpdateQueryActiveContactsWorldSpace(
         // Entities that use "far sdf" queries are not compatible with contact point reporting.
         // If the other actor uses that feature, then do not attempt to report contacts
         // because we won't have the matching forcePerUnitArea data.
-        if (reg.any_of<CRequiresFarSdfEvaluation>(jac.otherEntity)) {
+        if (ecs::Has<CRequiresFarSdfEvaluation>(reg, jac.otherEntity)) {
           continue;
         }
         // Collider jacs are always from sync contact
@@ -3889,13 +3896,14 @@ void mochi::UpdateQueryActorContactForces(
         "Expected a force vector for every contact between this pair of entities");
 
     // Define the source entity's samples.
-    auto const& collidingSamples =
-        !isColliderRole ? samples : reg.get<CContactSamples<TimeStep::Current> const>(colliding);
+    auto const& collidingSamples = !isColliderRole
+        ? samples
+        : ecs::Get<CContactSamples<TimeStep::Current> const>(reg, colliding);
 
     // Define the source entity's transform.
     auto const forceIsCollidingLocal = IsQueryForceCollidingLocal(reg, colliding, isSync);
     auto const jacCollidingFromWorld = GetQueryForceJacCollidingFromWorld(reg, colliding);
-    auto const& worldFromColliding = reg.get<CRootTransform const>(colliding).worldFromLocal;
+    auto const& worldFromColliding = ecs::Get<CRootTransform const>(reg, colliding).worldFromLocal;
     VMatrix4x4r const worldFromCollidingMatT = ToVMatrix4x4Transpose(worldFromColliding);
 
     // Force and torque accumulators
@@ -3957,7 +3965,7 @@ void mochi::UpdateQueryActorContactForces(
       // Entities that use "far sdf" queries are not compatible with contact point reporting.
       // If the other actor uses that feature, then do not attempt to report contacts
       // because we won't have the matching forcePerUnitArea data.
-      if (reg.any_of<CRequiresFarSdfEvaluation>(jac.otherEntity)) {
+      if (ecs::Has<CRequiresFarSdfEvaluation>(reg, jac.otherEntity)) {
         continue;
       }
       // Collider jacs are always from sync contact
@@ -4003,12 +4011,12 @@ Graph<int, int> mochi::MakeContactGraph(
   ptr.push_back(0);
   for (auto e : actors) {
     auto const* activeCollisions =
-        reg.try_get<CActiveCollisions<kIsSync, TimeStep::Current> const>(e);
+        ecs::TryGet<CActiveCollisions<kIsSync, TimeStep::Current> const>(reg, e);
     if (!activeCollisions) {
       continue; // No collisions
     }
-    auto const* elementMap = reg.try_get<CLinearContactSkinElementMap const>(e);
-    int const mappedDofOffset = elementMap ? reg.get<CDofOffset const>(e).dofsOffset : 0;
+    auto const* elementMap = ecs::TryGet<CLinearContactSkinElementMap const>(reg, e);
+    int const mappedDofOffset = elementMap ? ecs::Get<CDofOffset const>(reg, e).dofsOffset : 0;
 
     // A row of a mapped contact holds the DoFs of its element's physics nodes, plus in sync contact
     // those of the contact's collider Jacobians. So the contacts of a physics-node set can share
@@ -4022,8 +4030,8 @@ Graph<int, int> mochi::MakeContactGraph(
       auto const& coll = (*activeCollisions)[pairIndex];
       [[maybe_unused]] JacData const* colliderJacData = nullptr;
       if constexpr (kIsSync) {
-        colliderJacData =
-            &reg.get<CCollJacs<CollRole::Collider> const>(coll.colliderEntity)[coll.colliderJacId];
+        colliderJacData = &ecs::Get<CCollJacs<CollRole::Collider> const>(
+            reg, coll.colliderEntity)[coll.colliderJacId];
       }
 
       if (elementMap) {
@@ -4083,7 +4091,7 @@ Graph<int, int> mochi::MakeContactGraph(
 
       // Lambda on active contact Jacobians of the pair. Async contact has only colliding Jacobians.
       auto const& collidingJacData =
-          reg.get<CCollJacs<CollRole::Colliding> const>(e)[coll.collidingJacId];
+          ecs::Get<CCollJacs<CollRole::Colliding> const>(reg, e)[coll.collidingJacId];
       auto const forEachActiveJac = [&](auto const& fn) {
         collidingJacData.ForEachActiveJac(fn);
         if constexpr (kIsSync) {
@@ -4474,8 +4482,8 @@ static void AssembleContactPairRanges(
       entt::entity const entity1 = pair.collision->colliderEntity;
       bool const useContactSums = pair.useContactSums;
       int const numContacts = isize(pair.collision->collisionResult.sampleIndices);
-      real const dtStage = reg.get<CTimeIntegratorState const>(entity0).dtStage;
-      auto const& samples = reg.get<CContactSamples<TimeStep::Current> const>(entity0);
+      real const dtStage = ecs::Get<CTimeIntegratorState const>(reg, entity0).dtStage;
+      auto const& samples = ecs::Get<CContactSamples<TimeStep::Current> const>(reg, entity0);
 
       // Compute collision response and assemble it
       auto const& query = pair.collision->collisionResult;
@@ -4507,12 +4515,12 @@ static void AssembleContactPairRanges(
       bool const storeForces = assemRes && pair.retainForces;
       Span<Real3> const retainedForces =
           storeForces ? MakeSpan(pair.collision->collisionResult.forcePerUnitArea) : Span<Real3>{};
-      if (useContactSums && reg.all_of<TagRigidActor>(entity0)) {
+      if (useContactSums && ecs::Has<TagRigidActor>(reg, entity0)) {
         // Between rigid actors, only sums of the per-point response are needed. Async contact never
         // reaches here; see the TagRigidActor assert in AssembleAsyncSkinnedContact.
         MOCHI_ASSERT_VERBOSE(isSync, "Rigid contact sums require sync contact.");
         Vec4r const comBLocal = (assemRes || assemDRes || reportsNonPotential)
-            ? reg.get<CRigidBodyInertia const>(entity1).GetCenterOfMassLocal()
+            ? ecs::Get<CRigidBodyInertia const>(reg, entity1).GetCenterOfMassLocal()
             : Vec4r{};
         std::optional<RigidContactSums> nonPotentialSums;
         if (reportsNonPotential) {
@@ -4556,7 +4564,7 @@ static void AssembleContactPairRanges(
         std::optional<Vec4r> rigidColliderOrigin;
         if (isSync) {
           rigidColliderOrigin = (assemRes || assemDRes || reportsNonPotential)
-              ? reg.get<CRigidBodyInertia const>(entity1).GetCenterOfMassLocal()
+              ? ecs::Get<CRigidBodyInertia const>(reg, entity1).GetCenterOfMassLocal()
               : Vec4r{};
         }
         DynamicArray<VMatrix3x3r> boneRotations(&taskLocalAlloc);
@@ -4634,10 +4642,10 @@ static void AssembleContactPairRanges(
             linear_contact_skin::AssembleContactResponseRange(
                 query,
                 *pair.linearElementMap,
-                reg.get<CFemSurfaceDiscretization const>(entity0),
-                reg.get<CRootTransform const>(entity0),
+                ecs::Get<CFemSurfaceDiscretization const>(reg, entity0),
+                ecs::Get<CRootTransform const>(reg, entity0),
                 samples.weights,
-                reg.get<CDofOffset const>(entity0).dofsOffset,
+                ecs::Get<CDofOffset const>(reg, entity0).dofsOffset,
                 pairWork.pointRange,
                 anyResponse,
                 jacs,
@@ -5004,7 +5012,7 @@ static ColumnVectorView<real> SetUpAsyncSkinnedContactSnle(
       // to another residual/dresidual of the same size. For now, it produces an
       // interactionResidual and interactionMatrix for the island's SNLE problem, so they need to
       // be the size of the island.
-      auto const& islandDofInfo = reg.get<CIslandDofInfo>(islandMember.island);
+      auto const& islandDofInfo = ecs::Get<CIslandDofInfo const>(reg, islandMember.island);
       outContactSnle.residuals.resize(1);
       outContactSnle.residuals[0].second.Resize(islandDofInfo.dofsSize);
       outContactResidual.Reset(AsView(outContactSnle.residuals[0].second));
@@ -5052,7 +5060,7 @@ void mochi::AssembleAsyncSkinnedContact(
   // TagSkinnedContact is only on articulated skins and on nested-soft, blended, and contact-skinned
   // deformable actors.
   MOCHI_ASSERT_VERBOSE(
-      !reg.all_of<TagRigidActor>(e), "Rigid actors have no async skinned contact.");
+      !ecs::Has<TagRigidActor>(reg, e), "Rigid actors have no async skinned contact.");
 
   // Mapped contact reaches the DoFs through the linear element map rather than through colliding
   // Jacobians, so all of its collisions have solver DoFs.
@@ -5179,7 +5187,7 @@ void mochi::AssembleAsyncSkinnedContact(
       params.fittedSaturationHessian.contactFriction,
       reportsNonPotential ? &outContactSnle : nullptr,
       (reportsNonPotential && NeedResidual(reg, MakeSingletonConstSpan(e)))
-          ? reg.get<CIslandDofInfo const>(islandMember.island).dofsSize
+          ? ecs::Get<CIslandDofInfo const>(reg, islandMember.island).dofsSize
           : 0);
 }
 
@@ -5212,19 +5220,19 @@ void mochi::CheckConservativeStepBounds(entt::registry const& reg, entt::entity 
     return;
   }
 
-  if (reg.all_of<TagIsland>(e)) {
-    auto const& descendants = reg.get<CIslandDescendants const>(e).actors;
+  if (ecs::Has<TagIsland>(reg, e)) {
+    auto const& descendants = ecs::Get<CIslandDescendants const>(reg, e).actors;
     for (entt::entity child : descendants) {
       CheckConservativeStepBounds(reg, child);
     }
     return;
   }
 
-  auto const* csb = reg.try_get<CConservativeStepBounds const>(e);
+  auto const* csb = ecs::TryGet<CConservativeStepBounds const>(reg, e);
   if (csb) {
     // Any actor with CConservativeStepBounds should also have these:
-    auto const& root = reg.get<CRootTransform const>(e);
-    auto const& bounds = reg.get<CBoundingVolume>(e);
+    auto const& root = ecs::Get<CRootTransform const>(reg, e);
+    auto const& bounds = ecs::Get<CBoundingVolume const>(reg, e);
 
     // Compute the current world bounds
     Aabb worldAabb = GetAabb(TransformShape(root.worldFromLocal, bounds.localShape));
@@ -5239,7 +5247,7 @@ void mochi::CheckConservativeStepBounds(entt::registry const& reg, entt::entity 
           Max(csb->worldAabb.VGetMin() - worldAabb.VGetMin(),
               worldAabb.VGetMax() - csb->worldAabb.VGetMax()));
 
-      [[maybe_unused]] auto const* actorInfo = reg.try_get<CActorInfo const>(e);
+      [[maybe_unused]] auto const* actorInfo = ecs::TryGet<CActorInfo const>(reg, e);
 
       // TODO: Use MOCHI_LOG_WARNING here so that it causes unit tests to fail.
       //       It isn't a critical failure yet because:

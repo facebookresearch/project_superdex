@@ -19,7 +19,7 @@
 #include "mochi_actor_convergence.h"
 #include "mochi_articulated_body.h"
 #include "mochi_contact_anchors.h"
-#include "mochi_ecs_utils.h"
+#include "mochi_ecs.h"
 #include "mochi_integration.h"
 #include "mochi_island.h"
 #include "mochi_joint_friction.h"
@@ -41,8 +41,8 @@ void mochi::GetIslandNewtonParams(
     entt::entity island,
     NewtonSolverParams& outNewtonParams) {
   MOCHI_PROFILE_SCOPE();
-  int const numDofs = reg.get<CIslandDofInfo>(island).dofsSize;
-  auto const& descendants = reg.get<CIslandDescendants>(island);
+  int const numDofs = ecs::Get<CIslandDofInfo const>(reg, island).dofsSize;
+  auto const& descendants = ecs::Get<CIslandDescendants const>(reg, island);
   auto const& simParams = reg.ctx<CSimulationParams const>();
 
   // Solver type
@@ -89,7 +89,7 @@ void mochi::GetIslandNewtonParams(
   outNewtonParams.consistencyResNorm = simParams.experimentalEval.consistencyResNorm;
   outNewtonParams.consistencyResNormStep = simParams.experimentalEval.consistencyResNormStep;
   // Only the island profiler reads it (see CIslandStats::solveSec).
-  outNewtonParams.measureLinearSolveTime = reg.all_of<CIslandStats>(island);
+  outNewtonParams.measureLinearSolveTime = ecs::Has<CIslandStats>(reg, island);
 
   // Linear solver and preconditioner type
   outNewtonParams.lParams.preconditionerType = simParams.linearSolver.preconditionerType;
@@ -147,7 +147,7 @@ void mochi::InvalidateActorStepHistory(entt::registry& reg, entt::entity actor) 
   RelaxConservativeStepBoundsOnNextStep(reg, actor);
 
   // The overwritten state is no longer the output of the last solve.
-  if (auto* convergence = reg.try_get<CConvergenceStatus>(actor)) {
+  if (auto* convergence = ecs::TryGet<CConvergenceStatus>(reg, actor)) {
     convergence->stageStatus = ConvergenceStatus::None;
     convergence->stepStatus = ConvergenceStatus::None;
   }
