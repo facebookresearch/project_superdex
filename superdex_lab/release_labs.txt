@@ -15,7 +15,6 @@ tasks/wuji_reorient/wuji_arm_reorient_fr3.superdex_lab tasks/wuji_reorient/wuji_
 tasks/wuji_reorient/wuji_arm_reorient_fr3_left.superdex_lab tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn
 tasks/yam_lift_cube/yam_lift_cube.superdex_lab tasks/yam_lift_cube/yam_lift_cube.ppo.superdex_learn
 tasks/lift/lift_fr3_2f85.superdex_lab tasks/lift/lift.ppo.superdex_learn
-tasks/lift/lift_fr3_2f85_epfoff.superdex_lab tasks/lift/lift.ppo.superdex_learn
 tasks/reach/reach_fr3.superdex_lab tasks/reach/reach.ppo.superdex_learn
 tasks/reach/reach_fr3_2f85.superdex_lab tasks/reach/reach.ppo.superdex_learn
 tasks/reach/reach_fr3_wuji.superdex_lab tasks/reach/reach.ppo.superdex_learn
