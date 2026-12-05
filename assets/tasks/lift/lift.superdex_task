@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "name": "Lift",
+    "description": "Lift a 5 cm cube from the table to a goal in the air: mjlab_manipulation's Lift MDP with 1 s episodes, physics at 100 Hz (upstream: 500 Hz; the labs step backward Euler and evaluate at 500 Hz too); the cube's placement, the goal, the rewards and the terminations live in the lab files"
+  },
+  "physicsHz": 100,
+  "timeLimitS": 1.0,
+  "resetState": [
+    {
+      "name": "cube",
+      "prefabName": "cube_50mm",
+      "parentFromSpawn": {
+        "translation": [
+          -0.075,
+          -0.025,
+          0.0
+        ]
+      }
+    }
+  ]
+}

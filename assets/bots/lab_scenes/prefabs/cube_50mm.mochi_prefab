@@ -1,0 +1,24 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "name": "cube",
+        "shape": "./../../../cube/cube_mesh.mochi.json",
+        "renderModel": "./../../../prefabs/box_and_blocks/render/block_red.glb",
+        "renderModelScale": [40, 40, 40],
+        "scale": [
+          0.05,
+          0.05,
+          0.05
+        ],
+        "colliderType": "Box",
+        "isStatic": false,
+        "layer": "Object",
+        "density": 800.0,
+        "contact": {
+          "coulombFrictionCoefficient": 1.0
+        }
+      }
+    ]
+  }
+}

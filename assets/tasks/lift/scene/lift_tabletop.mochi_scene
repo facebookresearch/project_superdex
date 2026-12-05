@@ -1,0 +1,42 @@
+{
+ "scene": {
+  "description": "The lab table (its top at z = 0, its near edge 0.15 m ahead of the origin along X, centered on Y) standing on a floor at z = -0.5, as mjlab's Lift stands its 0.5 m table on a ground plane: a cube that leaves the table comes to rest on the floor.",
+  "gravity": [
+   0,
+   0,
+   -9.81
+  ]
+ },
+ "prefabs": [
+  {
+   "name": "table",
+   "path": "./../../../bots/lab_scenes/prefabs/lab_table.mochi_prefab",
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "translation": [
+    0.15,
+    -0.35,
+    -0.5
+   ]
+  },
+  {
+   "name": "floor",
+   "path": "./floor.mochi_prefab",
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "translation": [
+    -1.5,
+    -2.0,
+    -0.6
+   ]
+  }
+ ]
+}

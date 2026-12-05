@@ -1,0 +1,21 @@
+{
+ "actors": {
+  "rigid": [
+   {
+    "name": "floor",
+    "shape": "./../../../cube/cube_mesh.mochi.json",
+    "scale": [
+     4.0,
+     4.0,
+     0.1
+    ],
+    "colliderType": "Box",
+    "isStatic": true,
+    "layer": "Environment",
+    "contact": {
+     "coulombFrictionCoefficient": 1.0
+    }
+   }
+  ]
+ }
+}

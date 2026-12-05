@@ -1,0 +1,71 @@
+{
+ "metadata": {
+  "name": "FR3 + 2F-85 tabletop with a floor",
+  "description": "The FR3 + 2F-85 at the tabletop start pose, its base at the origin, on lift_tabletop.mochi_scene: the lab table on a floor 0.5 m below its top. For the Lift labs, so a dropped cube stays in reach of its observations' range, as on upstream's ground plane.",
+  "version": "1.0"
+ },
+ "scene": {
+  "baseScene": "./lift_tabletop.mochi_scene",
+  "spawnablePrefabs": [
+   {
+    "name": "cube_50mm",
+    "path": "@bots/lab_scenes/prefabs/cube_50mm.mochi_prefab"
+   }
+  ],
+  "taskRoot": {
+   "rotation": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "translation": [
+    0.5,
+    0,
+    0
+   ]
+  }
+ },
+ "bots": [
+  {
+   "name": "fr3_2f85",
+   "path": "@bots/arm_hand_combos/fr3_v2_2f_85/fr3_v2_2f_85.superdex_bot",
+   "initialPose": [
+    0.0,
+    -0.785398,
+    0.0,
+    -2.356194,
+    0.0,
+    1.570796,
+    1.570796,
+    0.349066,
+    0.349066,
+    -0.349066,
+    -0.349066,
+    -0.349066,
+    0.349066
+   ],
+   "parentFromBot": {
+    "rotation": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "translation": [
+     0,
+     0,
+     0
+    ]
+   }
+  }
+ ],
+ "slots": [
+  {
+   "name": "right",
+   "controlledBots": [
+    "fr3_2f85"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,27 @@
+{
+  "scene": {
+    "description": "The lab table, its top at z = 0, its near edge 0.15 m ahead of the origin along X, centered on Y.",
+    "gravity": [
+      0,
+      0,
+      -9.81
+    ]
+  },
+  "prefabs": [
+    {
+      "name": "table",
+      "path": "./lab_table.mochi_prefab",
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "translation": [
+        0.15,
+        -0.35,
+        -0.5
+      ]
+    }
+  ]
+}
