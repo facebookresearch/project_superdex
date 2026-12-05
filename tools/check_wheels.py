@@ -230,12 +230,31 @@ _PHYSICS_THIRD_PARTY_LICENSE_FILES = _CORE_THIRD_PARTY_LICENSE_FILES + (
     "nanobind/LICENSE",
     "robin_map/LICENSE",
 )
-_ROBOTICS_THIRD_PARTY_LICENSE_FILES = _CORE_THIRD_PARTY_LICENSE_FILES + (
-    "miniz/LICENSE",
-    "nanobind/LICENSE",
-    "robin_map/LICENSE",
-    "tinyxml2/LICENSE",
-    "xxhash/LICENSE",
+# What superdex_control adds to superdex_robotics: Pinocchio and its URDF parser, the QP solvers
+# and the trajectory generator.
+_CONTROL_LICENSE_FILES = (
+    "amd/LICENSE",
+    "boost/LICENSE_1_0.txt",
+    "console_bridge/LICENSE",
+    "nlohmann_json/LICENSE.MIT",
+    "osqp/LICENSE",
+    "osqp/NOTICE",
+    "pinocchio/LICENSE",
+    "qdldl/LICENSE",
+    "ruckig/LICENSE",
+    "urdfdom/LICENSE",
+    "urdfdom_headers/LICENSE",
+)
+_ROBOTICS_THIRD_PARTY_LICENSE_FILES = (
+    _CORE_THIRD_PARTY_LICENSE_FILES
+    + (
+        "miniz/LICENSE",
+        "nanobind/LICENSE",
+        "robin_map/LICENSE",
+        "tinyxml2/LICENSE",
+        "xxhash/LICENSE",
+    )
+    + _CONTROL_LICENSE_FILES
 )
 # What the recorder adds: the Rerun C++ SDK, the Arrow it builds with bundled mimalloc and xsimd,
 # and LZ4. The Rust crates in Rerun's C library are attributed in NOTICE.md.
@@ -322,6 +341,7 @@ THIRD_PARTY_LICENSE_FILES = {
         "tinyfiledialogs/LICENSE",
         "xxhash/LICENSE",
     )
+    + _CONTROL_LICENSE_FILES
     + _RECORDER_LICENSE_FILES,
 }
 

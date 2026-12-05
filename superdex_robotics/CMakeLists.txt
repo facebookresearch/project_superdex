@@ -16,6 +16,12 @@
 # Mochi's own assets/ is the wrong root for this target.
 set(MOCHI_TEST_ASSETS_DIR "${PROJECT_SOURCE_DIR}/assets")
 
+# The robot control core behind the inverse-dynamics actuators and the joint- and task-space
+# controllers. Its tests need no HDF5.
+if (SUPERDEX_BUILD_CONTROL)
+    add_subdirectory(control)
+endif ()
+
 # Most robotics tests load bot geometry from HDF5, so the no-HDF5 configuration
 # validates the library build while the full configuration builds and runs its tests.
 set(_superdex_robotics_build_tests "${MOCHI_BUILD_TESTS}")
@@ -36,6 +42,15 @@ target_link_libraries(superdex_robotics
     miniz
     tinyxml2
 )
+
+if (SUPERDEX_BUILD_CONTROL)
+    target_link_libraries(superdex_robotics PRIVATE superdex_control)
+    # The tests build robot models of their own, and superdex_robotics does not export
+    # superdex_control.
+    if (TARGET superdex_robotics_test)
+        target_link_libraries(superdex_robotics_test PRIVATE superdex_control)
+    endif ()
+endif ()
 
 if (MOCHI_BUILD_SHARED)
     target_compile_definitions(superdex_robotics

@@ -548,6 +548,9 @@ def build_natives(
         f"-DSUPERDEX_MOCHI_SOURCE_DIR={roots.mochi}",
         "-DMOCHI_BUILD_SHARED=ON",
         "-DSUPERDEX_BUILD_ROBOTICS=ON",
+        # The plugins use no controller that needs superdex_control, which would bring Pinocchio,
+        # urdfdom and Boost.
+        "-DSUPERDEX_BUILD_CONTROL=OFF",
         "-DMOCHI_USE_TRACY=OFF",
         "-DMOCHI_USE_PYBIND=OFF",
         "-DMOCHI_BUILD_DEBUGGER=OFF",

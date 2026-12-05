@@ -19,6 +19,9 @@ include_guard(GLOBAL)
 #-----------------------------------------------------------------------------
 
 option(SUPERDEX_BUILD_ROBOTICS "Build the superdex_robotics subproject" ON)
+# superdex_control downloads Pinocchio, urdfdom, console_bridge and the Boost headers at configure
+# time. The Unreal plugins turn it off until they build superdex_control too; then the option goes.
+option(SUPERDEX_BUILD_CONTROL "Build superdex_control, the robot control core of superdex_robotics" ON)
 option(SUPERDEX_BUILD_ASSET_TUNER "Build the superdex_asset_tuner library and command line tool" OFF)
 # The recorder downloads the Rerun C++ SDK and LZ4 at configure time, and the SDK's Arrow build
 # downloads Arrow, mimalloc and xsimd. Turn it off for builds that cannot reach GitHub.

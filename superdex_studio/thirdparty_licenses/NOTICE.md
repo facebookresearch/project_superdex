@@ -5,10 +5,13 @@ crates are provided in the adjacent directories.
 
 | Component | License | Source |
 | --- | --- | --- |
+| AMD (bundled with OSQP) | BSD-3-Clause | https://github.com/DrTimothyAldenDavis/SuiteSparse |
 | Apache Arrow C++ | Apache-2.0 and bundled third-party terms | https://github.com/apache/arrow |
 | Basis Universal and its bundled Zstandard code | Apache-2.0, BSD, zlib, and Zstandard terms | https://github.com/BinomialLLC/basis_universal |
+| Boost | BSL-1.0 | https://www.boost.org/ |
 | cgltf | MIT | https://github.com/jkuhlmann/cgltf |
 | CityHash | MIT | https://github.com/google/cityhash |
+| console_bridge | BSD-3-Clause | https://github.com/ros/console_bridge |
 | Dear ImGui | MIT | https://github.com/ocornut/imgui |
 | Draco | Apache-2.0 | https://github.com/google/draco |
 | Eigen | MPL-2.0 and bundled third-party terms | https://gitlab.com/libeigen/eigen |
@@ -22,6 +25,7 @@ crates are provided in the adjacent directories.
 | HDF5 | HDF5 license | https://github.com/HDFGroup/hdf5 |
 | ImGuizmo | MIT | https://github.com/CedricGuillemet/ImGuizmo |
 | ImPlot | MIT | https://github.com/epezent/implot |
+| JSON for Modern C++ | MIT | https://github.com/nlohmann/json |
 | libpng | libpng license | https://github.com/pnggroup/libpng |
 | LZ4 library | BSD-2-Clause | https://github.com/lz4/lz4 |
 | Marl | Apache-2.0 | https://github.com/google/marl |
@@ -29,8 +33,12 @@ crates are provided in the adjacent directories.
 | MikkTSpace | zlib | https://github.com/mmikk/MikkTSpace |
 | mimalloc | MIT | https://github.com/microsoft/mimalloc |
 | miniz | MIT | https://github.com/richgel999/miniz |
+| OSQP | Apache-2.0 | https://github.com/osqp/osqp |
 | picojson derivative (Steven Lovegrove modifications) | BSD-2-Clause | https://github.com/kazuho/picojson |
+| Pinocchio | BSD-2-Clause | https://github.com/stack-of-tasks/pinocchio |
+| QDLDL | Apache-2.0 | https://github.com/osqp/qdldl |
 | Rerun | MIT or Apache-2.0 | https://github.com/rerun-io/rerun |
+| Ruckig | MIT | https://github.com/pantor/ruckig |
 | Rust crates linked into Rerun's C library (`rerun_c`) | Each crate's own license | https://github.com/rerun-io/rerun/tree/0.33.0/crates/top/rerun_c |
 | robin-map | MIT | https://github.com/Tessil/robin-map |
 | Roboto and Roboto Mono fonts | Apache-2.0 | https://github.com/googlefonts/roboto |
@@ -43,6 +51,8 @@ crates are provided in the adjacent directories.
 | tinyfiledialogs | zlib | https://sourceforge.net/projects/tinyfiledialogs/ |
 | tinyobjloader | MIT | https://github.com/tinyobjloader/tinyobjloader |
 | TinyXML-2 | zlib | https://github.com/leethomason/tinyxml2 |
+| urdfdom | BSD-3-Clause | https://github.com/ros/urdfdom |
+| urdfdom_headers | BSD-3-Clause | https://github.com/ros/urdfdom_headers |
 | Vulkan Memory Allocator | MIT | https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator |
 | xsimd | BSD-3-Clause | https://github.com/xtensor-stack/xsimd |
 | xxHash | BSD-2-Clause | https://github.com/Cyan4973/xxHash |

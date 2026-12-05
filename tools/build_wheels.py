@@ -165,9 +165,48 @@ MESH_CLI_SOURCES = (
     ("SUPERDEX_MESH_CLI_OCCT_SOURCE_DIR", "MOCHI_OCCT_SOURCE_DIR", "occt"),
 )
 
+# The same for superdex_control's third-party sources, which control/cmake/third_party.cmake
+# otherwise downloads at configure time. Every distribution that links superdex_robotics builds
+# superdex_control. Its Boost is the mesh helper's, so the two share that cache variable.
+CONTROL_DISTRIBUTIONS = (
+    "superdex_robotics",
+    "superdex_robotics_fp64",
+    "superdex_studio",
+)
+CONTROL_SOURCES_DIR = "build-control-sources"
+CONTROL_SOURCES = (
+    (
+        "SUPERDEX_CONTROL_PINOCCHIO_SOURCE_DIR",
+        "SUPERDEX_CONTROL_PINOCCHIO_SOURCE_DIR",
+        "pinocchio",
+    ),
+    (
+        "SUPERDEX_CONTROL_URDFDOM_SOURCE_DIR",
+        "SUPERDEX_CONTROL_URDFDOM_SOURCE_DIR",
+        "urdfdom",
+    ),
+    (
+        "SUPERDEX_CONTROL_URDFDOM_HEADERS_SOURCE_DIR",
+        "SUPERDEX_CONTROL_URDFDOM_HEADERS_SOURCE_DIR",
+        "urdfdom_headers",
+    ),
+    (
+        "SUPERDEX_CONTROL_CONSOLE_BRIDGE_SOURCE_DIR",
+        "SUPERDEX_CONTROL_CONSOLE_BRIDGE_SOURCE_DIR",
+        "console_bridge",
+    ),
+    ("SUPERDEX_CONTROL_BOOST_SOURCE_DIR", "MOCHI_BOOST_SOURCE_DIR", "boost"),
+)
+
+# Each set of stageable sources: what needs them, the variables, and where they are staged.
+STAGED_SOURCES = (
+    ("the mesh helper", MESH_CLI_DISTRIBUTIONS, MESH_CLI_SOURCES, MESH_CLI_SOURCES_DIR),
+    ("superdex_control", CONTROL_DISTRIBUTIONS, CONTROL_SOURCES, CONTROL_SOURCES_DIR),
+)
+
 # scikit-build-core reads `[tool.scikit-build.cmake] define` from this variable as a
 # ';'-separated list of `NAME=value` pairs and forwards each as a `-D` on the configure line.
-MESH_CLI_DEFINE_VARIABLE = "SKBUILD_CMAKE_DEFINE"
+SOURCES_DEFINE_VARIABLE = "SKBUILD_CMAKE_DEFINE"
 
 # scikit-build-core adds these at `get_requires_for_build_wheel` time when the environment has
 # no new-enough cmake or ninja, as in the manylinux images. They are computed rather than
@@ -410,34 +449,34 @@ def prepare_offline_build_requirements(root: Path, names: list[str]) -> list[str
     return ["PIP_NO_INDEX=1", f"PIP_FIND_LINKS={find_links}"]
 
 
-def _mesh_cli_source_directories() -> list[tuple[str, str, Path]] | None:
-    """The configured mesh-helper source overrides, if the caller provided them.
+def _source_directories(
+    label: str, sources: tuple[tuple[str, str, str], ...]
+) -> list[tuple[str, str, Path]] | None:
+    """The configured source overrides of one set, if the caller provided them.
 
-    These are a set: mixing a local CGAL or Boost tree with a fetched OCCT tree is legal in
-    CMake, but it makes the build origin depend on whichever subset happened to be exported
-    into the environment. Accept either every SuperDex-owned variable above or none.
+    Each set is all or nothing: mixing a local CGAL or Boost tree with a fetched OCCT tree is
+    legal in CMake, but it makes the build origin depend on whichever subset happened to be
+    exported into the environment. Accept either every driver-owned variable of the set or none.
     """
 
     values = {
         input_variable: os.environ.get(input_variable)
-        for input_variable, _, _ in MESH_CLI_SOURCES
+        for input_variable, _, _ in sources
     }
     if not any(values.values()):
         return None
 
     missing = [input_variable for input_variable, value in values.items() if not value]
     if missing:
-        expected = ", ".join(
-            input_variable for input_variable, _, _ in MESH_CLI_SOURCES
-        )
+        expected = ", ".join(input_variable for input_variable, _, _ in sources)
         raise SystemExit(
-            f"mesh helper source overrides are partial: set {expected} together, "
+            f"{label} source overrides are partial: set {expected} together, "
             f"or leave them all unset. Missing: {', '.join(missing)}"
         )
 
     directories = []
     invalid = []
-    for input_variable, output_variable, name in MESH_CLI_SOURCES:
+    for input_variable, output_variable, name in sources:
         value = values[input_variable]
         if value is None:
             raise AssertionError(f"{input_variable} unexpectedly unset")
@@ -449,51 +488,49 @@ def _mesh_cli_source_directories() -> list[tuple[str, str, Path]] | None:
 
     if invalid:
         raise SystemExit(
-            "mesh helper source overrides must point at existing directories: "
+            f"{label} source overrides must point at existing directories: "
             + ", ".join(invalid)
         )
     return directories
 
 
-def stage_mesh_cli_sources(root: Path, names: list[str]) -> bool:
-    """Copy the mesh helper's third-party sources into the tree.
+def stage_sources(root: Path, names: list[str]) -> list[tuple[str, Path]]:
+    """Copy the third-party sources CMake would download into the tree.
 
-    The mesh helper is the only part of SuperDex with third-party sources that CMake fetches
-    at configure time rather than finding vendored. When callers provide explicit source
-    directories through the `SUPERDEX_MESH_CLI_*_SOURCE_DIR` variables, copy those into
-    the tree so the build can stay offline with no CMake change.
+    The mesh helper and superdex_control are the parts of SuperDex with third-party sources
+    that CMake fetches at configure time rather than finding vendored. When callers provide
+    explicit source directories through a set's driver-owned variables (`MESH_CLI_SOURCES`,
+    `CONTROL_SOURCES`), copy those into the tree so the build can stay offline with no CMake
+    change.
 
-    True when everything is staged and the corresponding `MOCHI_*_SOURCE_DIR` cache
-    variables can be pointed at it. False when there is nothing to do, or no overrides
-    were configured.
+    Returns each staged source's cache variable and its directory relative to `root`, each
+    variable once. Empty when nothing was staged.
     """
 
-    if not any(name in MESH_CLI_DISTRIBUTIONS for name in names):
-        return False
-
-    sources = _mesh_cli_source_directories()
-    if sources is None:
-        configured = ", ".join(
-            input_variable for input_variable, _, _ in MESH_CLI_SOURCES
-        )
-        print(
-            f"[build_wheels] no {configured} overrides set; the mesh helper's "
-            "sources will have to be downloaded by CMake"
-        )
-        return False
-
-    destination = root / MESH_CLI_SOURCES_DIR
-    for _, name, source in sources:
-        staged = destination / name
-        if not staged.is_dir():
-            print(f"[build_wheels] staging {source} -> {MESH_CLI_SOURCES_DIR}/{name}")
-            # `symlinks=False` on purpose: cibuildwheel tars this tree into the container,
-            # where a link pointing back out at the checkout would dangle.
-            shutil.copytree(source, staged, symlinks=False)
-    return True
+    staged: dict[str, Path] = {}
+    for label, distributions, sources, directory in STAGED_SOURCES:
+        if not any(name in distributions for name in names):
+            continue
+        found = _source_directories(label, sources)
+        if found is None:
+            configured = ", ".join(input_variable for input_variable, _, _ in sources)
+            print(
+                f"[build_wheels] no {configured} overrides set; {label}'s "
+                "sources will have to be downloaded by CMake"
+            )
+            continue
+        for variable, name, source in found:
+            relative = Path(directory) / name
+            if not (root / relative).is_dir():
+                print(f"[build_wheels] staging {source} -> {relative.as_posix()}")
+                # `symlinks=False` on purpose: cibuildwheel tars this tree into the container,
+                # where a link pointing back out at the checkout would dangle.
+                shutil.copytree(source, root / relative, symlinks=False)
+            staged.setdefault(variable, relative)
+    return list(staged.items())
 
 
-def prepare_offline_mesh_cli_sources(root: Path, names: list[str]) -> list[str]:
+def prepare_offline_sources(root: Path, names: list[str]) -> list[str]:
     """The staged sources as an in-container assignment, for `CIBW_ENVIRONMENT_LINUX`.
 
     Empty when nothing was staged. A build that reaches CMake without this is not broken,
@@ -503,17 +540,18 @@ def prepare_offline_mesh_cli_sources(root: Path, names: list[str]) -> list[str]:
     assignments: unquoted, the ';' separators would terminate the command.
     """
 
-    if not stage_mesh_cli_sources(root, names):
+    staged = stage_sources(root, names)
+    if not staged:
         return []
     defines = ";".join(
-        f"{variable}={CONTAINER_PROJECT_PATH}/{MESH_CLI_SOURCES_DIR}/{name}"
-        for _, variable, name in MESH_CLI_SOURCES
+        f"{variable}={CONTAINER_PROJECT_PATH}/{relative.as_posix()}"
+        for variable, relative in staged
     )
-    return [f'{MESH_CLI_DEFINE_VARIABLE}="{defines}"']
+    return [f'{SOURCES_DEFINE_VARIABLE}="{defines}"']
 
 
-def host_mesh_cli_environment(root: Path, names: list[str]) -> dict[str, str]:
-    """The same override for a `--host` build, as absolute paths on this filesystem.
+def host_sources_environment(root: Path, names: list[str]) -> dict[str, str]:
+    """The same override for a build on this machine, as absolute paths on this filesystem.
 
     The container build can name a fixed path because cibuildwheel mounts the project at
     `/project`. A host build has no such mount, so the value has to carry the real
@@ -524,15 +562,12 @@ def host_mesh_cli_environment(root: Path, names: list[str]) -> dict[str, str]:
     network access. Callers that need this path to stay offline must set the variables first.
     """
 
-    requested = [name for name in names if name in MESH_CLI_DISTRIBUTIONS]
-    if not requested:
+    staged = stage_sources(root, names)
+    if not staged:
         return {}
-    if not stage_mesh_cli_sources(root, names):
-        return {}
-    destination = root / MESH_CLI_SOURCES_DIR
     return {
-        MESH_CLI_DEFINE_VARIABLE: ";".join(
-            f"{variable}={destination / name}" for _, variable, name in MESH_CLI_SOURCES
+        SOURCES_DEFINE_VARIABLE: ";".join(
+            f"{variable}={root / relative}" for variable, relative in staged
         )
     }
 
@@ -896,7 +931,7 @@ def build_host_wheelhouse(
             "over the network. Linux publishes them instead; see `SKIPPED_DISTRIBUTIONS`."
         )
     environment = host_environment()
-    environment.update(host_mesh_cli_environment(root, native))
+    environment.update(host_sources_environment(root, native))
     for name in native:
         build_host(name, root=root, output=output, env=environment)
     return _report(output)
@@ -1033,6 +1068,7 @@ def build_fast_wheelhouse(
     native: list[str], pure: list[str], *, root: Path, output: Path
 ) -> int:
     environment = dict(os.environ)
+    environment.update(host_sources_environment(root, native))
     for name in [*native, *pure]:
         build_fast(name, root=root, output=output, env=environment)
     return _report(output)
@@ -1056,7 +1092,7 @@ def build_cibuildwheel_wheelhouse(
         ]
         assignments += prepare_offline_build_requirements(
             root, native
-        ) + prepare_offline_mesh_cli_sources(root, native)
+        ) + prepare_offline_sources(root, native)
         environment["CIBW_ENVIRONMENT_LINUX"] = " ".join(assignments)
     frontend = build_frontend() if pure else []
     for name in native:
