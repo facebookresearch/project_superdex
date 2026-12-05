@@ -16,6 +16,7 @@
 
 #include <superdex_lab/collector.h>
 #include <superdex_lab/engine_settings.h>
+#include <superdex_lab/eval_runner.h>
 #include <superdex_lab/lab_kinds.h>
 #include <superdex_lab/log_repeats.h>
 #include <superdex_lab/policy/mlp_policy.h>
@@ -362,12 +363,14 @@ class PyCollector {
 
   void OpenStream(int64_t first, int envs) {
     mochi::Error error;
+    _evaluating = false;
     _collector->OpenStream(first, envs, error);
     Check(error);
   }
 
   int64_t StartWindow(int stepsPerEnv, int balanceFrom) {
     mochi::Error error;
+    _evaluating = false;
     int64_t const window = _collector->StartWindow(stepsPerEnv, balanceFrom, error);
     Check(error);
     return window;
@@ -388,6 +391,24 @@ class PyCollector {
     mochi::Error error;
     _collector->Start(first, count, error);
     Check(error);
+    _evaluating = true;
+    _evalEpisodes.clear();
+  }
+
+  /* superdex_eval's summary and rows (EvalSummary, EvalRow) of the last evaluation's episodes
+   * popped so far: each an EvalEpisode as RunEval makes it from its record. */
+  std::pair<std::string, std::vector<std::string>> EvalScores() const {
+    EvalResult result{.episodes = _evalEpisodes, .successMetric = _config.successMetric};
+    std::sort(
+        result.episodes.begin(),
+        result.episodes.end(),
+        [](EvalEpisode const& a, EvalEpisode const& b) { return a.episode < b.episode; });
+    std::vector<std::string> rows;
+    rows.reserve(result.episodes.size());
+    for (EvalEpisode const& episode : result.episodes) {
+      rows.push_back(EvalRow(episode));
+    }
+    return {EvalSummary(result), std::move(rows)};
   }
 
   void Close() {
@@ -459,6 +480,18 @@ class PyCollector {
         }
         Check(error);
         if (event) {
+          if (event->record && _evaluating) {
+            EpisodeRecord const& r = *event->record;
+            _evalEpisodes.push_back(
+                {.episode = r.episode,
+                 .outcome = r.outcome,
+                 .failure = r.failure,
+                 .nonFinite = r.nonFinite,
+                 .decisions = r.steps,
+                 .solver = r.solver,
+                 .envSeed = _config.seed,
+                 .metrics = ReduceMetrics(_config.metrics, r.metrics)});
+          }
           nb::object result =
               event->record ? ToDict(std::move(event->record)) : CompleteDict(*event->complete);
           if (PyErr_CheckSignals() != 0) {
@@ -644,6 +677,9 @@ class PyCollector {
   std::string _bot;
   /* The config the collector was built from. */
   LabConfig _config;
+  /* Between Start and the next window or stream: the evaluation's episodes popped so far. */
+  bool _evaluating = false;
+  std::vector<EvalEpisode> _evalEpisodes;
 };
 
 } // namespace
@@ -797,6 +833,16 @@ NB_MODULE(superdex_lab_py, m) {
           nb::arg("first_episode"),
           nb::arg("count"),
           nb::call_guard<nb::gil_scoped_release>())
+      .def(
+          "eval_summary",
+          &PyCollector::EvalScores,
+          "Score the episodes of the last `start` popped so far with superdex_eval's rules "
+          "(eval_runner.h), as superdex_eval writes them: (summary, rows), JSON objects. The "
+          "summary has episodes, successRate (the lab's successMetric above 0.5, else the "
+          "Success outcome) with successWilson95, solver/cappedEpisodes and "
+          "solver/severeEpisodes, and each metric's mean and median; one row per episode, by "
+          "episode id, has its outcome, failure, decisions, solver stats and each metric reduced "
+          "over its decisions as the lab reduces it.")
       .def(
           "set_globals",
           &PyCollector::SetGlobals,

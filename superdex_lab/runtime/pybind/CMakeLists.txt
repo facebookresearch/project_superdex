@@ -32,6 +32,7 @@ endif ()
 superdex_lab_set_options(superdex_lab_py)
 target_include_directories(superdex_lab_py PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(superdex_lab_py PRIVATE
+    superdex_lab_eval
     superdex_lab_pose_pools_cli superdex_lab_runtime superdex_lab_standard_kinds
 )
 mochi_set_pybind_rpath(superdex_lab_py)
