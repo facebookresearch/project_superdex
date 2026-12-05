@@ -97,7 +97,7 @@ mochi::SoftMaterialParams UMochiMaterialParams::ToMochi() const {
 }
 
 void UMochiMaterialParams::FromMochi(const mochi::SoftMaterialParams& Mochi) {
-  constexpr mochi::real PaToMPa = 1e-6;
+  constexpr mochi::real PaToMPa = static_cast<mochi::real>(1e-6);
   MaterialType = ToUnreal(Mochi.type);
   Density = Mochi.density;
   MassDampingCoefficient = Mochi.massDampingCoefficient;
@@ -118,22 +118,23 @@ void UMochiMaterialParams::FromMochi(const mochi::SoftMaterialParams& Mochi) {
 
   switch (Mochi.type) {
     case mochi::SoftMaterialType::NeoHookean:
-      YoungsModulus = Mochi.neoHookean.youngsModulus * PaToMPa;
+      YoungsModulus = static_cast<float>(Mochi.neoHookean.youngsModulus * PaToMPa);
       PoissonRatio = Mochi.neoHookean.poissonRatio;
       PsdStrategy = ToUnreal(Mochi.neoHookean.psdStrategy);
       break;
     case mochi::SoftMaterialType::StVenantKirchhoff:
-      YoungsModulus = Mochi.stVenantKirchhoff.youngsModulus * PaToMPa;
+      YoungsModulus = static_cast<float>(Mochi.stVenantKirchhoff.youngsModulus * PaToMPa);
       PoissonRatio = Mochi.stVenantKirchhoff.poissonRatio;
       PsdStrategy = ToUnreal(Mochi.stVenantKirchhoff.psdStrategy);
       break;
     case mochi::SoftMaterialType::LinearElastic:
       // Linear elastic has a constant, already-PSD Hessian and so no strategy to mirror.
-      YoungsModulus = Mochi.linearElastic.youngsModulus * PaToMPa;
+      YoungsModulus = static_cast<float>(Mochi.linearElastic.youngsModulus * PaToMPa);
       PoissonRatio = Mochi.linearElastic.poissonRatio;
       break;
     case mochi::SoftMaterialType::ActiveNeoHookean:
-      YoungsModulus = Mochi.activeNeoHookean.passiveIsotropic.youngsModulus * PaToMPa;
+      YoungsModulus =
+          static_cast<float>(Mochi.activeNeoHookean.passiveIsotropic.youngsModulus * PaToMPa);
       PoissonRatio = Mochi.activeNeoHookean.passiveIsotropic.poissonRatio;
       PsdStrategy = ToUnreal(Mochi.activeNeoHookean.passiveIsotropic.psdStrategy);
       break;
@@ -296,8 +297,8 @@ mochi::ContactParams UMochiContactParams::ToMochi() const {
 }
 
 void UMochiContactParams::FromMochi(const mochi::ContactParams& Mochi) {
-  constexpr mochi::real PaToMPa = 1e-6;
-  PenaltyCoefficient = Mochi.penaltyCoefficient * PaToMPa;
+  constexpr mochi::real PaToMPa = static_cast<mochi::real>(1e-6);
+  PenaltyCoefficient = static_cast<float>(Mochi.penaltyCoefficient * PaToMPa);
   PenaltyThresholdDist = Mochi.GetPenaltyThresholdDist(false);
   PenaltyExtraPadding = Mochi.GetPenaltyThresholdDist(true) - PenaltyThresholdDist;
   CollidingPenaltyThresholdPadding = Mochi.collidingPenaltyThresholdPadding;

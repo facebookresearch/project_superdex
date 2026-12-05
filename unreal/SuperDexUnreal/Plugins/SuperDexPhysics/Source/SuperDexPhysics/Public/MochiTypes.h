@@ -625,8 +625,8 @@ struct SUPERDEXPHYSICS_API FMochiMaterialModifier {
 
   /** Initialize material-modifier values from native material defaults. */
   FMochiMaterialModifier() {
-    constexpr mochi::real PaToMPa = 1e-6;
-    YoungsModulus = mochi::kDefaultYoungsModulus * PaToMPa;
+    constexpr mochi::real PaToMPa = static_cast<mochi::real>(1e-6);
+    YoungsModulus = static_cast<float>(mochi::kDefaultYoungsModulus * PaToMPa);
     PoissonRatio = mochi::kDefaultPoissonRatio;
   }
 
