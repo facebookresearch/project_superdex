@@ -228,6 +228,8 @@ NOTE: The build includes SuperDex Recorder, which downloads the Rerun C++ SDK an
 
 NOTE: SuperDex Robotics downloads the sources of its robot-model dependencies when configuring CMake: Boost (headers), Pinocchio, urdfdom, urdfdom_headers and console_bridge, about 140 MB, most of it Boost. Its solvers (OSQP, QDLDL, Ruckig) and nlohmann-json are embedded in `superdex_robotics/control/third_party/`. To leave that library out (and with it the V3 controllers, which SuperDex Lab and the Python bindings need), add `-DSUPERDEX_BUILD_CONTROL=OFF` with `-DMOCHI_USE_PYBIND=OFF`, in a build without Lab.
 
+NOTE: SuperDex in the browser (`superdex_web`) builds with the Emscripten SDK: see [superdex_web/README.md](superdex_web/README.md#building).
+
 ---
 ## Documentation
 

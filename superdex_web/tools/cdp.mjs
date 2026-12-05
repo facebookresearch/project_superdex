@@ -15,24 +15,29 @@
  */
 
 // A headless Chromium page driven over the DevTools protocol, with no dependencies beyond Node 22.
-// Chromium renders WebGL2 in software (SwiftShader), so frame rates are far below a real GPU's.
+// Chromium renders WebGL2 in software (SwiftShader), so frame rates are far below a real GPU's. The
+// CHROMIUM environment variable names the browser to run (default: chromium-browser), such as Chrome
+// on macOS or Windows.
 
 import {spawn} from 'node:child_process';
 import {writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 
 export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // With log, every console message is printed; otherwise only errors and milestones. onConsole, if
 // given, receives each console message's text.
 export async function openPage(url, {
-  width = 1000, height = 820, chromium = 'chromium-browser', log = false, onConsole = null,
+  width = 1000, height = 820, chromium = process.env.CHROMIUM || 'chromium-browser', log = false,
+  onConsole = null,
 } = {}) {
   const port = 9300 + Math.floor(Math.random() * 600);
   const browser = spawn(chromium, [
     '--headless=new', '--no-sandbox', `--remote-debugging-port=${port}`,
     '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
     '--ignore-gpu-blocklist', `--window-size=${width + 100},${height + 80}`,
-    `--user-data-dir=/tmp/superdex-web-cdp-${port}`, 'about:blank',
+    `--user-data-dir=${join(tmpdir(), `superdex-web-cdp-${port}`)}`, 'about:blank',
   ], {stdio: ['ignore', 'ignore', 'ignore']});
 
   let target = null;

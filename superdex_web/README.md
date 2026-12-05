@@ -67,8 +67,24 @@ nodes around the grabbed one, so as not to pinch its mesh.
 
 ## Building
 
-The viewer builds with Buck2 and Emscripten 4 in Meta's monorepo; there is no CMake build for the
-web yet. It needs:
+The runtime builds with CMake and the [Emscripten SDK](https://emscripten.org/docs/getting_started/downloads.html)
+4.0.19 or newer (Meta's own build uses Buck2 with 4.0.19 and links with the same flags). From the
+repository root, with the SDK activated:
+
+```
+emcmake cmake -G Ninja -S . -B build-web -DCMAKE_BUILD_TYPE=Release -DMOCHI_BUILD_TESTS=ON
+cmake --build build-web --target superdex_viewer scene_bench_node superdex_web_test
+ctest --test-dir build-web -R superdex_web_test --output-on-failure
+```
+
+`build-web/bin` then holds the runtime, `superdex_viewer.js` and `superdex_viewer.wasm`, and
+`scene_bench_node.js`. `ctest` runs the tests (built with `-DMOCHI_BUILD_TESTS=ON`) under node, on
+Linux and macOS hosts: on Windows, Emscripten's node file system cannot report the working
+directory, which the tests need, so copy their `.js` files to a Linux or macOS host to run them. A
+native build with `-DSUPERDEX_BUILD_WEB=ON` builds the scenes, `scene_bench` and the tests, without
+the runtime.
+
+The runtime needs:
 
 - Mochi's open-source configuration (no internal sources).
 - One thread: Mochi runs with no worker threads, since a page that is not cross-origin isolated
@@ -78,11 +94,16 @@ web yet. It needs:
 - Filament's OpenGL backend on WebGL2, with materials compiled for OpenGL ES 3.0.
 
 Links are fast by default (`-O1`, about a minute) for quick iteration. Pages that others use take a
-full link, `-c superdex_web.wasm_link=full` (`-O3`, which also runs Binaryen's optimizer): a 12%
-smaller download, with about the same physics speed in Chrome, for a link of 13 to 19 minutes.
+full link, `-DSUPERDEX_WEB_WASM_LINK=full` (`-O3`, which also runs Binaryen's optimizer): a 12%
+smaller download, with about the same physics speed in Chrome, for a link about three times as long
+(3 minutes on 64 cores).
 
 Then bundle the test site and its scenes (see [embed/README.md](embed/README.md)):
 
 ```
-python3 embed/pack_embeds.py bundle --runtime <the viewer build> --out embed_site --site examples/site
+python3 superdex_web/embed/pack_embeds.py bundle --runtime build-web/bin --out embed_site \
+  --site superdex_web/examples/site
 ```
+
+`examples/site/check_site.mjs` checks the bundle in headless Chromium; set `CHROMIUM` to the browser
+to run, such as Chrome. The `web` GitHub workflow does all of the above.

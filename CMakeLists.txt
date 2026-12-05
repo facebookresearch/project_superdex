@@ -73,8 +73,12 @@ if (SUPERDEX_BUILD_ALL)
 endif ()
 
 if (SUPERDEX_BUILD_WEB)
-    # Its scenes are tuner files and prefabs.
+    # Its scenes are tuner files and prefabs; in WebAssembly builds the browser runtime draws them
+    # with mochi_renderer.
     set(SUPERDEX_BUILD_ASSET_TUNER ON CACHE BOOL "" FORCE)
+    if (EMSCRIPTEN)
+        set(MOCHI_BUILD_RENDERER ON CACHE BOOL "" FORCE)
+    endif ()
 endif ()
 
 # Lab needs the recorder, which downloads the Rerun SDK at configure time, so an "all" build
