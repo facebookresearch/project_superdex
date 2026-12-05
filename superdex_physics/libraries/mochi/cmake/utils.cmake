@@ -257,6 +257,35 @@ function (mochi_add_interface lib_name)
 endfunction ()
 
 #-----------------------------------------------------------------------------
+# mochi_set_node_program
+#-----------------------------------------------------------------------------
+
+# In WebAssembly builds, links an executable as a program that node runs: one .js with the .wasm
+# embedded, the host file system, and the host environment for getenv(). Its own sources skip LTO.
+# These are the flags of Meta's Buck build for web tests and binaries (_MOCHI_WEB_LINKER_FLAGS and
+# _MOCHI_WEB_COMPILER_FLAGS in tools/build_defs/mochi.bzl, which say why): keep them the same.
+# -O1 comes after the build type's -O flag, and emcc honors the last one. Native builds are unchanged.
+function (mochi_set_node_program target_name)
+    if (NOT EMSCRIPTEN)
+        return ()
+    endif ()
+    target_compile_options(${target_name} PRIVATE -fno-lto)
+    target_link_options(${target_name} PRIVATE
+        -O1
+        -g0
+        --profiling-funcs
+        -sENVIRONMENT=node
+        -sNODERAWFS=1
+        -sEXIT_RUNTIME=1
+        -sSINGLE_FILE=1
+        -sALLOW_MEMORY_GROWTH=1
+        -sSTACK_SIZE=8388608 # 8 MB
+        "SHELL:--pre-js \"${CMAKE_CURRENT_FUNCTION_LIST_DIR}/node_env_pre.js\""
+    )
+    set_property(TARGET ${target_name} APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/node_env_pre.js")
+endfunction ()
+
+#-----------------------------------------------------------------------------
 # mochi_add_executable
 #-----------------------------------------------------------------------------
 
@@ -274,6 +303,7 @@ function (mochi_add_executable target_name target_dir)
     mochi_set_compiler_options(${target_name})
     mochi_set_output_directories(${target_name})
     mochi_set_long_path_aware(${target_name})
+    mochi_set_node_program(${target_name})
 
     # Enable reflection for src files within this executable.
     target_compile_definitions(${target_name} PRIVATE "MOCHI_USE_REFLECTION=1")
