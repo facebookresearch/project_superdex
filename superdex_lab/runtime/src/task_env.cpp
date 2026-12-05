@@ -1825,17 +1825,20 @@ struct RobotUnit {
     if (bones.empty()) {
       for (std::size_t l = 0; l < count; ++l) {
         int const parent = shape.parents[l];
-        if (parent >= 0) {
+        if (parent >= 0 && parent < static_cast<int>(l)) {
           bones.emplace_back(scene->GetActor(links[parent]), scene->GetActor(links[l]));
         }
       }
     }
-    // Each link's weld group by its topmost link reached through Hard joints (parents come first).
+    // Each link's weld group by its topmost link reached through Hard joints. Mochi's
+    // ArticulatedShapeInfo puts a parent before its child (parents[l] < l) and link l's own joint
+    // at jointTypes[l] (cycle joints come after the links'); a link that breaks either is left
+    // unwelded.
     std::vector<std::size_t> group(count);
     for (std::size_t l = 0; l < count; ++l) {
       int const parent = shape.parents[l];
-      bool const welded = parent >= 0 && l < shape.jointTypes.size() &&
-          shape.jointTypes[l] == ArticulatedJointType::Hard;
+      bool const welded = parent >= 0 && parent < static_cast<int>(l) &&
+          l < shape.jointTypes.size() && shape.jointTypes[l] == ArticulatedJointType::Hard;
       group[l] = welded ? group[parent] : l;
     }
     std::vector<std::vector<Actor const*>> boneLinks;
