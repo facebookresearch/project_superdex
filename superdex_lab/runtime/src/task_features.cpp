@@ -663,10 +663,15 @@ mochi::Real3 ContactForceFrom(
 }
 
 /* A task object's contact points with a robot's skin, read for some of the robot's links: whether
-   one lies nearest a bone of those links (see FeatureScene::skinBones). */
+   one lies nearest a bone of those links (see FeatureScene::skinBones). The points are the
+   object's, or the skin's own when the object has no contact sample points (an Sdf collider). */
 struct SkinContacts {
-  mochi::Actor const* object = nullptr;
+  /// The actor whose contact points are read: the object, else the skin.
+  mochi::Actor const* pointsOf = nullptr;
   mochi::ActorHandle skin{};
+  /// When the skin's points are read, the object's actors (an articulated task object's links,
+  /// else the object itself) the points must touch; empty when the object's own are read.
+  std::vector<mochi::ActorHandle> sources;
   std::vector<std::pair<mochi::Actor const*, mochi::Actor const*>> bones;
   /// Per bone, whether its link is one of those read.
   std::vector<bool> owned;
@@ -676,7 +681,7 @@ struct SkinContacts {
       return false;
     }
     mochi::Error unsolved;
-    mochi::Span<mochi::ContactPoint const> const points = object->GetContactPointsWorld(unsolved);
+    mochi::Span<mochi::ContactPoint const> const points = pointsOf->GetContactPointsWorld(unsolved);
     if (!unsolved.IsOK() || points.empty()) {
       return false;
     }
@@ -688,6 +693,10 @@ struct SkinContacts {
     }
     for (mochi::ContactPoint const& point : points) {
       if (point.actorA != skin && point.actorB != skin) {
+        continue;
+      }
+      mochi::ActorHandle const other = point.actorA == skin ? point.actorB : point.actorA;
+      if (!sources.empty() && std::find(sources.begin(), sources.end(), other) == sources.end()) {
         continue;
       }
       mochi::Real3 const p = point.actorA == skin ? point.posA : point.posB;
@@ -723,7 +732,7 @@ SkinContacts SkinContactsOf(
     std::string& error) {
   auto const object = std::find_if(
       scene.objects.begin(), scene.objects.end(), [&](auto const& o) { return o.second == actor; });
-  SkinContacts skin{.object = actor, .skin = scene.skin->GetHandle(), .bones = scene.skinBones};
+  SkinContacts skin{.pointsOf = actor, .skin = scene.skin->GetHandle(), .bones = scene.skinBones};
   bool any = false;
   for (auto const& bone : scene.skinBones) {
     bool const owned = std::find(links.begin(), links.end(), bone.first) != links.end();
@@ -735,9 +744,18 @@ SkinContacts SkinContactsOf(
   }
   mochi::Error status;
   object->second->RegisterQuery(mochi::QueryType::ContactPoints, status);
-  if (!status.IsOK()) {
+  if (status.IsOK()) {
+    return skin;
+  }
+  mochi::Error skinStatus;
+  scene.skin->RegisterQuery(mochi::QueryType::ContactPoints, skinStatus);
+  if (!skinStatus.IsOK()) {
     error = "'" + std::string{name} + "': " + status.GetDescription();
     return {};
+  }
+  skin.pointsOf = scene.skin;
+  for (mochi::Actor const* const source : ContactSources(actor, scene)) {
+    skin.sources.push_back(source->GetHandle());
   }
   return skin;
 }
