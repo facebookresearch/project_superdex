@@ -154,7 +154,8 @@ TEST(LabFileTest, LoadsCameraImages) {
                 "crop": [141, 161, 442, 345], "resize": [256, 410],
                 "blur": {"kernel": 7, "sigma": [0.6, 0.68]}},
                {"name": "wrist", "camera": "image.wrist", "resizeShortSide": 256,
-                "pad": [256, 410]}]})");
+                "pad": [256, 410],
+                "history": 4}]})");
   LabConfig config;
   std::string error;
   ASSERT_TRUE(LoadLabFile(path.string(), config, error)) << error;
@@ -165,6 +166,8 @@ TEST(LabFileTest, LoadsCameraImages) {
   EXPECT_EQ(config.images[0].crop, (mochi::DynamicArray<int32_t>{141, 161, 442, 345}));
   EXPECT_EQ(config.images[0].blur.sigma, (mochi::DynamicArray<mochi::real>{0.6, 0.68}));
   EXPECT_EQ(config.images[1].resizeShortSide, 256);
+  EXPECT_EQ(config.images[0].history, 1);
+  EXPECT_EQ(config.images[1].history, 4);
 }
 
 TEST(LabFileTest, RefusesBadCameraImages) {
@@ -181,6 +184,7 @@ TEST(LabFileTest, RefusesBadCameraImages) {
            R"([{"name": "1a", "camera": "a", "resize": [8, 8]}])",
            R"([{"name": "actor", "camera": "a", "resize": [8, 8]}])",
            R"([{"name": "critic", "camera": "a", "resize": [8, 8]}])",
+           R"([{"name": "a", "camera": "a", "resize": [8, 8], "history": 0}])",
        }) {
     std::filesystem::path const path =
         WriteLabFile("bad_images.superdex_lab", "{" + kScene + R"(, "images": )" + images + "}");
