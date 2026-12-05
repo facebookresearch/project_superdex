@@ -872,6 +872,14 @@ bool FEngine::flushAndWait(uint64_t const timeout) {
     // enqueue finish command -- this will stall in the driver until the GPU is done
     getDriverApi().finish();
 
+    // [Mochi] Without threads, flush() executes every command up to finish() on this thread, so
+    // there is nothing left to wait for (and a fence wait with a timeout requires threads).
+    if constexpr (!UTILS_HAS_THREADING) {
+        flush();
+        getDriver().purge();
+        return true;
+    } // [Mochi]
+
     FFence* fence = createFence();
     FenceStatus const status = fence->wait(FFence::Mode::FLUSH, timeout);
     destroy(fence);
