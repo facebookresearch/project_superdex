@@ -312,4 +312,8 @@ struct FeatureOptions {
     FeatureOptions const& options,
     std::string& error);
 
+/// `text` as one float, read as std::from_chars reads it (no leading space or plus, no hexadecimal,
+/// nothing after it) in the classic locale, whatever the process's locale; false when it is not.
+[[nodiscard]] bool ParseFloat(std::string_view text, float& value);
+
 } // namespace superdex::lab

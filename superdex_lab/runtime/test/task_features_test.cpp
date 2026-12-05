@@ -20,8 +20,12 @@
 
 #include <gtest/gtest.h>
 
+#include <clocale>
 #include <cmath>
+#include <cstdlib>
+#include <locale>
 #include <numbers>
+#include <string>
 #include <vector>
 
 using namespace superdex::lab;
@@ -304,6 +308,46 @@ TEST(TaskFeaturesTest, DisplacementIsFromTheEpisodesStart) {
   reader.read({&drift, 1});
 
   EXPECT_NEAR(drift, 0.005, 1e-6);
+}
+
+/* A decimal comma, as many locales write numbers. */
+struct DecimalComma : std::numpunct<char> {
+  char do_decimal_point() const override {
+    return ',';
+  }
+};
+
+// A float reads as std::from_chars reads it, whatever the process's locale: "0.5" in a
+// decimal-comma locale too, where std::strtof stops at the point, and no leading space or plus,
+// hexadecimal or text after the number.
+TEST(ParseFloatTest, ReadsAsFromCharsInAnyLocale) {
+  std::string const numeric = std::setlocale(LC_NUMERIC, nullptr);
+  bool comma = false;
+  for (char const* name : {"de_DE.UTF-8", "de_DE", "de-DE", "en_DK.UTF-8"}) {
+    if (std::setlocale(LC_NUMERIC, name) != nullptr) {
+      comma = std::localeconv()->decimal_point[0] == ',';
+      break;
+    }
+  }
+  std::locale const global =
+      std::locale::global(std::locale{std::locale::classic(), new DecimalComma});
+  if (comma) {
+    char* end = nullptr;
+    std::strtof("0.5", &end);
+    EXPECT_EQ(*end, '.');
+  }
+  float value = 0.0f;
+  EXPECT_TRUE(ParseFloat("0.5", value));
+  EXPECT_EQ(value, 0.5f);
+  EXPECT_TRUE(ParseFloat("-2.5e-1", value));
+  EXPECT_EQ(value, -0.25f);
+  EXPECT_TRUE(ParseFloat("1e+2", value));
+  EXPECT_EQ(value, 100.0f);
+  for (char const* refused : {"", "+0.5", " 0.5", "0.5 ", "0,5", "0x1p0", "1e", "abc"}) {
+    EXPECT_FALSE(ParseFloat(refused, value)) << refused;
+  }
+  std::locale::global(global);
+  std::setlocale(LC_NUMERIC, numeric.c_str());
 }
 
 } // namespace

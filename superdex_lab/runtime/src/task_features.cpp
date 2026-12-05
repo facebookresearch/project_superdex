@@ -33,6 +33,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <limits>
+#include <locale>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -1459,6 +1461,17 @@ FeatureReader MakeFeatureReader(
   }
   error = NoFeature(name);
   return {};
+}
+
+bool ParseFloat(std::string_view text, float& value) {
+  // Not std::from_chars: libc++ has the floating-point one from macOS 26 only.
+  if (text.empty() || text.front() == '+' || text.find_first_of("xX") != std::string_view::npos) {
+    return false;
+  }
+  std::istringstream in{std::string{text}};
+  in.imbue(std::locale::classic());
+  in >> std::noskipws >> value;
+  return !in.fail() && in.eof();
 }
 
 } // namespace superdex::lab

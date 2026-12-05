@@ -29,6 +29,7 @@
 #include <array>
 #include <cmath>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -611,7 +612,7 @@ class InGraspOrientationGoal final : public Component {
     ctx.Output(_approach)[0] = approach;
     ctx.Output(_bothPinch)[0] = pinch[0] && pinch[1] ? 1.0f : 0.0f;
     ctx.Output(_hover)[0] = approach > 0.5f ? 1.0f : 0.0f;
-    double const gated = alone ? error : M_PI;
+    double const gated = alone ? error : std::numbers::pi;
     ctx.Output(_error)[0] = static_cast<float>(error);
     ctx.Output(_gatedError)[0] = static_cast<float>(gated);
     WriteRotationRows(ctx.Output(_errorRotation), inNamed * _goal.GetConjugate());

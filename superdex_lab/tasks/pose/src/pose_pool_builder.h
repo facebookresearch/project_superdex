@@ -100,9 +100,10 @@ class ArmPoser {
 /// nor on what it placed before), so that results do not depend on the worker count.
 class PoserPool {
  public:
-  /// `workers` posers of `config`'s env (reset to episode 0) on `context`, which needs at least
-  /// `workers` - 1 worker threads; null with `error` set when the env or the poser cannot be built.
-  /// The pool binds the calling thread to the context's scheduler while it lives: use it there.
+  /// `workers` posers of `config`'s env (reset to episode 0) on `context`, each built and run on a
+  /// thread of its own; null with `error` set when the env or the poser cannot be built. While it
+  /// lives the pool binds the calling thread to the context's scheduler (use it there) and makes
+  /// the context single-threaded.
   [[nodiscard]] static std::unique_ptr<PoserPool> Create(
       mochi::Context* context,
       LabConfig const& config,
@@ -132,6 +133,7 @@ class PoserPool {
   PoserPool() = default;
 
   mochi::Context* _context = nullptr;
+  bool _wasSingleThreaded = false;
   std::vector<std::unique_ptr<TaskEnv>> _envs;
   std::vector<std::unique_ptr<ArmPoser>> _posers;
 };

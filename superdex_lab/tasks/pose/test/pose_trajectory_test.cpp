@@ -63,9 +63,10 @@ std::string WritePools(std::string& samplesHash, std::string& segmentsHash) {
   segments.columns = 18;
   segments.values.assign(18, 0.0f);
   segments.values[1] = kSamples;
+  // Forward slashes: the stem goes into JSON strings, where Windows backslashes are escapes.
   std::string const stem = (std::filesystem::temp_directory_path() /
                             ("pose_trajectory_" + std::to_string(std::random_device{}())))
-                               .string();
+                               .generic_string();
   std::string error;
   samplesHash = WritePosePool(stem + "_samples.pose_pool", samples, error);
   segmentsHash = WritePosePool(stem + "_segments.pose_pool", segments, error);

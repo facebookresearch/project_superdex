@@ -83,7 +83,6 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <deque>
@@ -4421,11 +4420,8 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
       std::string& error) const {
     std::size_t const colon = rest.find(':');
     float threshold = 0.0f;
-    std::string_view const number = rest.substr(0, colon);
-    auto const [end, parsed] =
-        std::from_chars(number.data(), number.data() + number.size(), threshold);
-    if (colon == std::string_view::npos || parsed != std::errc{} ||
-        end != number.data() + number.size() || !std::isfinite(threshold)) {
+    if (colon == std::string_view::npos || !ParseFloat(rest.substr(0, colon), threshold) ||
+        !std::isfinite(threshold)) {
       error = "'" + std::string{full} +
           "': takes substeps_above:<threshold>:<feature>, a finite threshold";
       return {};

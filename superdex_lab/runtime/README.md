@@ -18,6 +18,10 @@ learning problem, one per task and one per task and algorithm, beside the task's
 
 Each asset directory's README gives where every constant comes from.
 
+An env caches the controller models it exports from bots in `$SUPERDEX_LAB_CACHE`, else
+`%LOCALAPPDATA%\superdex_lab` on Windows, `~/Library/Caches/superdex_lab` on macOS, and
+`$XDG_CACHE_HOME/superdex_lab` or `~/.cache/superdex_lab` on Linux.
+
 ## `.superdex_lab`
 
 JSON whose keys are `LabConfig`'s reflected fields (`mochi::simple_reflection`): the loader refuses
@@ -120,6 +124,8 @@ bots may fill each slot (a role, such as the policy's arm); the lab picks one pe
 
 A lab's resolved config, `DumpLabConfig` (`task_env_config.h`), is a lab file of every field, defaults included, with its variant applied, `variants` empty and its paths absolute: loaded as `train` from any folder, it gives the same config, and its own dump is the same text. Keys are sorted, so two dumps compare with `diff -u`.
 
+Every run writes the config it ran beside its outputs (`WriteRunConfig`, `run_config.h`), from the exact `LabConfig` it hands to `Collector::Create` or `TaskEnv::Create`: `superdex_eval` as `<out stem>.resolved.superdex_lab` and `<out stem>.run.json`, `superdex_record_episodes` and `superdex_clip` as `resolved.superdex_lab` and `run.json` in their output folder, and superdex_learning's trainer (rank 0, `Collector.write_run_config`) in `params/`. `run.json` holds the program, its command line, the variant, the policy, the episodes, the revision its caller gives (`--revision`, else null), the seed, each global's value at the start (training: its default; otherwise its eval value), `globalsFrom` (the tool's `--globals`: `eval`, every tool's default, or `default`, which starts the globals of `superdex_eval`, `superdex_clip`, `superdex_lab_cli` and `superdex_record_episodes` where training starts), a `--dr-values` file with its hash, and the scene's and task's XXH3 hashes; `superdex_eval --actuators robot`'s also holds `armEffortLimitScale`, the effort scale each slot's arm runs at with its source, as `engine-defaults` lists it. `superdex_lab_cli dump --lab LAB [--variant V]` prints a lab's resolved config. `superdex_lab_cli engine-defaults --lab LAB [--variant V] [--out FILE]` builds one env of it with its DR at nominal (`NominalConfig`: the startup DR dropped, before any reset) and writes its engine values as a flat JSON table sorted by key (`EngineSettings`, `engine_settings.h`): the scene's solver settings and gravity, each actor's contact parameters and mass, the contact pair overrides, the env's rates, settle steps and `taskCriteriaAt`, each slot's arm effort scale, and each slot's built controllers (`superdex.slots.<slot>.controllers.<name>`: the type, and a `LAB_JOINT_PD`'s stiffness, damping and effort limit per joint or a `LAB_JOINT_ACTUATORS`' actuators, with the source `registry default: <type>, spec <file>`, `lab: <type>` or `scene`; e.g. a registry gripper's default `width` controller, whose registry end-effector actuator rows apply only with `"end_effector": "actuator"`; the setup log lists them too, once per process), each with its value, its source (`lab`, `lab default`, `SuperDex default`, `asset` or `Mochi default`; an arm's effort scale has those of `armEffortLimitScale` in `slots`) and the lab field or `randomize_field` family that sets it. Run it on a run's `resolved.superdex_lab`; superdex_learning's trainer writes `params/engine_defaults.json` on rank 0 (`superdex.lab.engine_defaults`) before its `Collector` starts.
+
 ## Randomizing any field
 
 A `randomize_field` event randomizes a field of the world by path, as mjlab's `randomize_field` event term: its params say what to draw, how, and when (`temporal`).
@@ -189,6 +195,36 @@ Two settings run a lab's actuators explicitly. Neither changes the lab file or t
 
 A joint controller that is not an actuator part, such as a gripper's BASIC_JSC_PD, keeps its native damping. The env logs a warning naming it.
 
+`superdex_eval` runs a trained policy this way:
+
+```
+superdex_eval --lab lift_fr3_2f85.superdex_lab --variant eval --policy model_1499.superdex_policy \
+    --episodes 256 --seed 0 --out transfer/rows.jsonl --transfer lab,explicit,explicit@1000,robot \
+    --velocity-limits 2.62,2.62,2.62,2.62,5.26,4.18,5.26
+```
+
+- `--transfer` runs the same episodes once per row. A row is `lab`, `explicit` (`explicitActuators`) or `robot` (`actuatorMode` explicit), at the lab's physics rate or at `@<Hz>`.
+- It writes each row's episodes to `transfer/rows.<row>.jsonl` (`@` written `_`) and the table to `transfer/rows.md`.
+- Each row adds the drive metrics of `--drive-group` (default `arm`):
+  - `drive/tracking_rms` and `drive/tracking_max`: the arm's |q* − q|;
+  - `drive/effort_ratio_max`: the peak |τ| / limit;
+  - `drive/saturated_share`: the share of decisions with a joint at or above 0.98 of its limit;
+  - `drive/joint_speed_max`: the fastest joint;
+  - with `--velocity-limits` (one per joint of the group, e.g. the arm spec's `velocity_limits`), `drive/over_velocity_share`: the share of decisions with a joint at or above its limit.
+- The effort metrics read each decision's last physics substep.
+- `--actuators lab|explicit|robot`, `--physics-hz` and `--integrator` set one run the same way.
+
+The metrics come from the features `<group>.target_offset`, `<group>.effort_ratio` and `<group>.joint_velocities`, through the term kinds `feature_rms`, `feature_abs_max` and `feature_any_above`. A lab can name them too.
+
+These five need the group to have joint targets and actuator effort limits, which an arm behind an action filter (diff_ik, joint_qp: e.g. an idc_jsc lift arm or a joint_qp reaching arm), a pose-input arm (OSC) or a JSC_V3 arm (which clips in the controller, so `effort_ratio` reads 0) lacks. `--drive-metrics extended` (default `basic`, the five above) adds each of these whose feature the group has and leaves out the others (the log names them):
+
+- `drive/reference_tracking_rms` and `drive/reference_tracking_max`, from `<group>.reference_offset`: the joint reference the arm's filter last wrote, which its controller tracks, minus the measured joints (reference − measured, as `target_offset`);
+- `drive/clip_ratio_max` and `drive/clip_saturated_share` (at 0.98), from `<group>.clip_ratio`: |τ| over the effort the controller clips at, an actuator's limit as it stands or a JSC_V3's or OSC_V3's spec effort limit times its `effort_limit_scale` (saturation);
+- `drive/effort_vs_rating_max`, from `<group>.effort_vs_rating`: |τ| over the rated limit, an actuator's `effortLimit` before its `effortScale` or the spec's effort limit (hardware);
+- `drive/pose_position_error_max` and `drive/pose_rotation_error_max`, from `<group>.pose_tracking_error.position` (m) and `.rotation` (rad): a pose controller's tool pose against its pose input (`<group>.pose_tracking_error` is the pair); an OSC's, not a joint arm's behind `diff_ik`, whose controller reads joints, so diff_ik arms have neither.
+
+The basic metrics, and `effort_ratio`, are unchanged.
+
 ## Actuator constraints: signal, reward, termination
 
 An actuator's `constraints` (see `slots`) are the bounds the robot's controller keeps. Builtin, nothing enforces them; with `actuatorMode: "explicit"` an inverse_dynamics arm's JSC_V3 QP does. Three opt-in tools measure them. They work in both modes, and each takes the worst value over the decision's physics steps.
@@ -253,8 +289,23 @@ An episode ends at the first of these, in this order each decision:
 
 A non-finite value ends the episode as outcome `non_finite`, without an error: the step's terms are zero, the transition is invalid for learning, and the next reset starts a new episode as after any other ending, so training and evals go on. The episode's result says which value it was (`TaskEpisodeResult::nonFinite`), e.g. `action[3]`, `targets: arm[3] (fr3_joint4)`, `state: fr3_v2_dg5f_right joint fr3_joint4 velocity` or `effect: lifter push`. It is logged like a termination:
 
+- `superdex_eval` rows: `"outcome": "non_finite"` and `"nonFinite": "<value>"`;
 - the collector's episode records and the Python records: `non_finite`;
 - training logs: `Episode_Termination/nan_guard` (the training-log name of the `non_finite` outcome), and `Episode_NonFinite/action`, `/targets`, `/state` or `/effect` for what it was, next to the lab terms' `Episode_Termination/<term>`.
+
+## Tools
+
+Each tool does one job, and any policy file drives any of them.
+
+| Tool | Job |
+|---|---|
+| `superdex_eval` | Scores a policy on a lab's episodes: a row per episode and the success rate with its 95% Wilson interval. `--describe` prints the lab's policy interface |
+| `superdex_record_episodes` | Records a policy's episodes as `.rrd`, one file per episode, to view (`--series` adds every feature and component output) or to pack into a frame bank (`.superdex_framebank`, superdex_recorder) |
+| `superdex_lab_cli` | `collect` measures collection speed (`--consecutive-decisions` sets the most decisions a worker takes in a row on one env), `step` prints the features after each decision (`--bank` resumes a frame bank's frame first), `frames` writes a frame bank episode's observations |
+
+`--policy` takes a `.superdex_policy` file (an MLP, acting deterministically) or a scripted
+policy's JSON file (the reach family's `reachDls`, say).
+`superdex_lab_cli` also takes `random` and `zero`.
 
 ## Batched policies: parked envs
 

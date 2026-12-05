@@ -379,32 +379,45 @@ uint64_t Fnv1a(std::string const& text) {
   return hash;
 }
 
-/* Writes `text` to `path` unless the file holds it already, through a private temporary file
-   renamed into place, so concurrent writers of the same content never expose a partial file. */
+/* Writes `text` to `path`, which names the text's hash, unless the file there holds it already. A
+   file only ever appears there whole (written to a private temporary file, then linked or renamed
+   into place). An existing file is never replaced: on Windows a rename cannot replace a file
+   another env has open, and an env opening the file while it is replaced can fail. So a file with
+   other bytes (cut short, or an older build's) is refused, naming the file to delete. */
 bool WriteOnce(fs::path const& path, std::string const& text, std::string& error) {
-  if (std::ifstream in{path, std::ios::binary};
-      in && std::string{std::istreambuf_iterator<char>{in}, {}} == text) {
-    return true;
+  auto const holds = [&path, &text] {
+    std::ifstream in{path, std::ios::binary};
+    return in && std::string{std::istreambuf_iterator<char>{in}, {}} == text;
+  };
+  auto const present = [&path] {
+    std::error_code unknown;
+    return fs::exists(path, unknown);
+  };
+  if (present()) {
+    return holds() || Refuse(error, path.string() + " does not hold the model it names: delete it");
   }
   std::error_code status;
   fs::create_directories(path.parent_path(), status);
   fs::path const temporary =
       path.parent_path() / (".tmp" + std::to_string(std::random_device{}()) + ".urdf");
   {
-    std::ofstream out{temporary};
+    // Binary: Windows text mode would write CRLF.
+    std::ofstream out{temporary, std::ios::binary};
     out << text;
+    out.close();
     if (!out) {
+      fs::remove(temporary, status);
       return Refuse(error, "cannot write " + temporary.string());
     }
   }
-  fs::rename(temporary, path, status);
-  if (status) {
-    fs::remove(temporary, status);
-    if (!fs::exists(path)) {
-      return Refuse(error, "cannot write " + path.string());
-    }
+  // A hard link puts the file in place only where none is yet; a file system without hard links
+  // gets a rename.
+  fs::create_hard_link(temporary, path, status);
+  if (status && !present()) {
+    fs::rename(temporary, path, status);
   }
-  return true;
+  fs::remove(temporary, status);
+  return holds() || Refuse(error, "cannot write " + path.string());
 }
 
 /* The URDF the arm's model-based controller loads (see SetUpRegistryControllers). */
@@ -1286,19 +1299,30 @@ std::optional<double> ActuatorsArmSpecEffortScale(
 }
 
 std::string ControllerModelCache() {
-  for (char const* variable : {"SUPERDEX_LAB_CACHE", "XDG_CACHE_HOME", "HOME"}) {
-    char const* const value = std::getenv(variable);
-    if (value == nullptr || *value == '\0') {
-      continue;
-    }
-    fs::path const root{value};
-    if (std::string{variable} == "SUPERDEX_LAB_CACHE") {
-      return root.string();
-    }
-    return (std::string{variable} == "HOME" ? root / ".cache" / "superdex_lab"
-                                            : root / "superdex_lab")
-        .string();
+  auto const variable = [](char const* name) -> char const* {
+    char const* const value = std::getenv(name);
+    return value != nullptr && *value != '\0' ? value : nullptr;
+  };
+  if (char const* const root = variable("SUPERDEX_LAB_CACHE")) {
+    return root;
   }
+#if defined(_WIN32)
+  if (char const* const root = variable("LOCALAPPDATA")) {
+    return (fs::path{root} / "superdex_lab").string();
+  }
+#elif defined(__APPLE__)
+  if (char const* const home = variable("HOME")) {
+    return (fs::path{home} / "Library" / "Caches" / "superdex_lab").string();
+  }
+#else
+  // The XDG spec has a relative XDG_CACHE_HOME ignored.
+  if (char const* const root = variable("XDG_CACHE_HOME"); root && fs::path{root}.is_absolute()) {
+    return (fs::path{root} / "superdex_lab").string();
+  }
+  if (char const* const home = variable("HOME")) {
+    return (fs::path{home} / ".cache" / "superdex_lab").string();
+  }
+#endif
   return (fs::temp_directory_path() / "superdex_lab").string();
 }
 

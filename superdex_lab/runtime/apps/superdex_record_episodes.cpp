@@ -92,10 +92,12 @@
 #include <cmath>
 #include <filesystem>
 #include <functional>
+#include <locale>
 #include <map>
 #include <memory>
 #include <optional>
 #include <span>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -234,7 +236,15 @@ bool ParseOptions(int argc, char** argv, Options& o) {
     } else if (arg == "--revision") {
       o.revision = value;
     } else if (arg == "--seconds") {
-      parsed = whole(o.seconds) && o.seconds > 0.0;
+      // Read as std::from_chars reads it, in the classic locale (libc++ has the floating-point
+      // from_chars from macOS 26 only). At most a million seconds, so that the episode's steps
+      // fit an int.
+      std::istringstream in{value};
+      in.imbue(std::locale::classic());
+      parsed = !value.empty() && value.front() != '+' &&
+          value.find_first_of("xX") == std::string::npos &&
+          !(in >> std::noskipws >> o.seconds).fail() && in.eof() && o.seconds > 0.0 &&
+          o.seconds <= 1e6;
     } else {
       return false;
     }

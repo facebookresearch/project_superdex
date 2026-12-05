@@ -27,5 +27,7 @@ option(SUPERDEX_BUILD_ASSET_TUNER "Build the superdex_asset_tuner library and co
 # downloads Arrow and xsimd. Turn it off for builds that cannot reach GitHub.
 option(SUPERDEX_BUILD_RECORDER "Build the SuperDex episode recorder (also lets superdex_asset_tuner write sim.rrd and Studio play back IK recordings)" ON)
 option(SUPERDEX_BUILD_STUDIO "Build the superdex_studio application" OFF)
+# Lab links robotics and the recorder, so it turns both on.
+option(SUPERDEX_BUILD_LAB "Build SuperDex Lab: its C++ runtime, apps, tests and the superdex_lab_py module (turns on robotics, superdex_control and the recorder)" OFF)
 
-option(SUPERDEX_BUILD_ALL "Build all SuperDex CMake targets (the recorder follows SUPERDEX_BUILD_RECORDER)" OFF)
+option(SUPERDEX_BUILD_ALL "Build all SuperDex CMake targets (the recorder, and Lab with it, follow SUPERDEX_BUILD_RECORDER)" OFF)

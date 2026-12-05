@@ -56,6 +56,19 @@ if (SUPERDEX_BUILD_ALL)
     set(SUPERDEX_PHYSICS_BUILD_ALL ON CACHE BOOL "" FORCE)
 endif ()
 
+# Lab needs the recorder, which downloads the Rerun SDK at configure time, so an "all" build
+# without the recorder leaves Lab out rather than turning the recorder back on.
+set(_superdex_build_lab "${SUPERDEX_BUILD_LAB}")
+if (SUPERDEX_BUILD_ALL AND SUPERDEX_BUILD_RECORDER)
+    set(_superdex_build_lab ON)
+endif ()
+if (_superdex_build_lab)
+    set(SUPERDEX_BUILD_ROBOTICS ON CACHE BOOL "" FORCE)
+    set(SUPERDEX_BUILD_RECORDER ON CACHE BOOL "" FORCE)
+    # Lab's runtime drives the V3 controllers and superdex_control's QPs.
+    set(SUPERDEX_BUILD_CONTROL ON CACHE BOOL "" FORCE)
+endif ()
+
 if (SUPERDEX_BUILD_STUDIO)
     # Needed to build the studio: it links all five.
     set(SUPERDEX_BUILD_ROBOTICS ON CACHE BOOL "" FORCE)
@@ -109,6 +122,10 @@ endif ()
 
 if (SUPERDEX_BUILD_ASSET_TUNER)
     add_subdirectory(superdex_asset_tuner)
+endif ()
+
+if (_superdex_build_lab)
+    add_subdirectory(superdex_lab)
 endif ()
 
 if (SUPERDEX_BUILD_STUDIO)

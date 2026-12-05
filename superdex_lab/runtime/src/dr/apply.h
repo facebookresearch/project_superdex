@@ -180,7 +180,7 @@ std::string_view NameOf(Entry const& entry);
  * @param[in] params JSON object.
  * @param[out] problem Set to what is wrong (naming the field at fault), or cleared.
  * @return The entry; meaningless when @p problem is set. */
-MOCHI_API Entry ParseFieldEntry(
+Entry ParseFieldEntry(
     std::string_view name,
     Temporal temporal,
     std::string_view params,
@@ -416,14 +416,14 @@ struct FieldFamily {
  * - `filter.spec.<json path>` (filter): the same of a diff_ik filter's ik_jsc spec, e.g.
  *   `filter.spec.jsc.ik.gain`, written by the env into the filter's specOverrides before it builds
  *   it (startup only); the randomizer writes nothing. */
-MOCHI_API Span<FieldFamily const> BuiltinFields();
+Span<FieldFamily const> BuiltinFields();
 
 /* @brief A field entry's values: @p nominal (targets times @p components, target-major) with the
  * drawn components replaced by @p draw as the entry's operation says (see @ref BuiltinFields for
  * the draw's width).
  * @param[out] out As many values as @p nominal.
  * @param[in,out] error Set for a value that is not finite. */
-MOCHI_API void FieldValue(
+void FieldValue(
     Entry const& entry,
     int32_t components,
     Span<real const> nominal,
@@ -435,7 +435,7 @@ MOCHI_API void FieldValue(
  * (targets times @p components, target-major), which it computes as @ref FieldValue does for each
  * draw (and writes back on @ref Applier::Restore) and gives to @p write; @p writes are the fields
  * @p write sets. */
-MOCHI_API std::unique_ptr<Applier> MakeFieldApplier(
+std::unique_ptr<Applier> MakeFieldApplier(
     Entry const& entry,
     int32_t components,
     DynamicArray<real> nominal,
@@ -444,12 +444,15 @@ MOCHI_API std::unique_ptr<Applier> MakeFieldApplier(
 
 /* @brief The numbers at dotted path @p path of JSON object text @p json: a number, or an array of
  * numbers (@p array). False for anything else. */
-MOCHI_API bool
-ReadJsonNumbers(std::string_view json, std::string_view path, DynamicArray<real>& out, bool& array);
+bool ReadJsonNumbers(
+    std::string_view json,
+    std::string_view path,
+    DynamicArray<real>& out,
+    bool& array);
 
 /* @brief JSON merge patch @p overrides (empty for none) with @p path set to @p values (an array
  * if @p array, else its one number). */
-MOCHI_API std::string WithJsonNumbers(
+std::string WithJsonNumbers(
     std::string_view overrides,
     std::string_view path,
     Span<real const> values,
@@ -457,7 +460,7 @@ MOCHI_API std::string WithJsonNumbers(
 
 /* @brief What is wrong with field entry @p entry's field for @p families, listing the families or
  * the family's fields; or empty. */
-MOCHI_API std::string CheckField(Entry const& entry, Span<FieldFamily const> families);
+std::string CheckField(Entry const& entry, Span<FieldFamily const> families);
 
 /* @brief The DR entries of one env: draws their values, writes them into its world, and records
  * them.

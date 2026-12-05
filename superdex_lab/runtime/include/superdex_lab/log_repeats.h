@@ -27,7 +27,8 @@ namespace superdex::lab {
    `repeats` warnings through the log callback set before and counts the rest, for
    TakeSuppressedLogs. Each call starts the printed counts again. 0 (or less) prints every warning
    again and restores the callback that was set when the limit was first applied, even if another
-   was set since. Other channels always print. */
+   was set since. Other channels always print. It covers the warnings of this library and of the
+   Mochi physics library, which in a shared build logs through its own callback. */
 void LimitLogRepeats(int repeats);
 
 /* A site's warnings counted, not printed, since the last TakeSuppressedLogs. */

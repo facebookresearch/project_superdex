@@ -17,9 +17,11 @@
 #include <superdex_lab/log_repeats.h>
 
 #include <mochi_core/utils/log.h>
+#include <mochi_physics/mochi_physics.h>
 
 #include <gtest/gtest.h>
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -135,5 +137,20 @@ TEST(LogRepeats, ZeroPrintsEveryWarningAgain) {
   std::vector<std::string> const printed{
       "0 of limit 1\n", "0 of limit 0\n", "1 of limit 0\n", "2 of limit 0\n"};
   EXPECT_EQ(logs.Messages(), printed);
+  EXPECT_EQ(Suppressed(TakeSuppressedLogs()), 2);
+}
+
+TEST(LogRepeats, TheMochiPhysicsLibrarysWarningsAreLimitedToo) {
+  CapturedLogs const logs;
+  std::unique_ptr<mochi::Context, void (*)(mochi::Context*)> const context{
+      mochi::CreateContext(0), mochi::DestroyContext};
+  mochi::Scene* const scene = context->CreateScene("log_repeats");
+  LimitLogRepeats(1);
+  // A callback handle of another scene: the scene warns that it ignores it, from one site.
+  mochi::CallbackHandle const foreign{(0xFFFFFFull << 40) | 1};
+  for (int i = 0; i < 3; ++i) {
+    scene->CancelCallback(foreign);
+  }
+
   EXPECT_EQ(Suppressed(TakeSuppressedLogs()), 2);
 }

@@ -309,9 +309,9 @@ bool EditRegistryPrefab(
     robotics::BotPrefab& prefab,
     std::string& error);
 
-/// The directory controller models are cached in: $SUPERDEX_LAB_CACHE, else
-/// $XDG_CACHE_HOME/superdex_lab, else ~/.cache/superdex_lab, else the temporary directory's
-/// superdex_lab.
+/// The directory controller models are cached in: $SUPERDEX_LAB_CACHE, else the platform's cache
+/// directory's superdex_lab (%LOCALAPPDATA% on Windows, ~/Library/Caches on macOS,
+/// $XDG_CACHE_HOME or ~/.cache elsewhere), else the temporary directory's superdex_lab.
 std::string ControllerModelCache();
 
 /// The URDF of `nominal` (a bot file's robot, before the env's prefab edits and startup DR), its

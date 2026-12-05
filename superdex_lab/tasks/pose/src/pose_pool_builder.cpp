@@ -20,15 +20,18 @@
 
 #include <superdex_robotics/domain_randomization/random.h>
 
-#include <mochi_core/utils/task_scheduler.h>
+#include <mochi_core/utils/defer.h>
 #include <mochi_physics/mochi_physics.h>
 
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <numbers>
+#include <thread>
 #include <utility>
+#include <vector>
 
 namespace superdex::lab {
 namespace {
@@ -184,6 +187,28 @@ ArmPlacement ArmPoser::Place(mochi::Span<mochi::real const> joints, mochi::Error
   return placed;
 }
 
+namespace {
+
+/* Runs job(w) for each w in [first, last), each on a thread of its own bound to `context`. Not
+   Mochi's ParallelForRange: in a shared build Lab's code links a Mochi core of its own, beside the
+   physics library's, so it does not see the scheduler Context::BindThisThread binds and would run
+   the jobs one after another. */
+void OnThreads(mochi::Context* context, int first, int last, std::function<void(int)> const& job) {
+  std::vector<std::thread> threads;
+  // Also when a thread fails to start: the ones started must finish first.
+  MOCHI_DEFER(for (std::thread& thread : threads) { thread.join(); });
+  threads.reserve(static_cast<std::size_t>(std::max(0, last - first)));
+  for (int w = first; w < last; ++w) {
+    threads.emplace_back([context, &job, w] {
+      context->BindThisThread();
+      job(w);
+      context->UnbindThisThread();
+    });
+  }
+}
+
+} // namespace
+
 std::unique_ptr<PoserPool> PoserPool::Create(
     mochi::Context* context,
     LabConfig const& config,
@@ -196,6 +221,9 @@ std::unique_ptr<PoserPool> PoserPool::Create(
   auto pool = std::unique_ptr<PoserPool>(new PoserPool);
   pool->_context = context;
   context->BindThisThread();
+  // The workers run on threads of their own, each env's Mochi work inline on its worker's thread.
+  pool->_wasSingleThreaded = context->IsSingleThreaded();
+  context->SetIsSingleThreaded(true);
   pool->_envs.resize(static_cast<std::size_t>(workers));
   pool->_posers.resize(static_cast<std::size_t>(workers));
   std::vector<std::string> errors(static_cast<std::size_t>(workers));
@@ -217,11 +245,7 @@ std::unique_ptr<PoserPool> PoserPool::Create(
   // The first env fills the shared caches (the controller model file); the others read them.
   build(0);
   if (pool->_posers[0] != nullptr) {
-    mochi::ParallelForRange("PoserPool::Create", 1, workers, 1, 1, [&](int begin, int end) {
-      for (int w = begin; w < end; ++w) {
-        build(w);
-      }
-    });
+    OnThreads(context, 1, workers, build);
   }
   for (int w = 0; w < workers; ++w) {
     if (pool->_posers[w] == nullptr) {
@@ -233,20 +257,17 @@ std::unique_ptr<PoserPool> PoserPool::Create(
 }
 
 PoserPool::~PoserPool() {
+  _context->SetIsSingleThreaded(_wasSingleThreaded);
   _context->UnbindThisThread();
 }
 
 void PoserPool::Run(int64_t n, int64_t chunk, std::function<void(ArmPoser&, int64_t)> const& job)
     const {
   std::atomic<int64_t> next{0};
-  mochi::ParallelForRange("PoserPool::Run", 0, Workers(), 1, 1, [&](int begin, int end) {
-    // Each worker runs its env's own Mochi work inline.
-    mochi::ScopedLocalSingleThreadedMode const singleThreaded;
-    for (int w = begin; w < end; ++w) {
-      for (int64_t first = next.fetch_add(chunk); first < n; first = next.fetch_add(chunk)) {
-        for (int64_t i = first; i < std::min(n, first + chunk); ++i) {
-          job(*_posers[w], i);
-        }
+  OnThreads(_context, 0, Workers(), [&](int w) {
+    for (int64_t first = next.fetch_add(chunk); first < n; first = next.fetch_add(chunk)) {
+      for (int64_t i = first; i < std::min(n, first + chunk); ++i) {
+        job(*_posers[w], i);
       }
     }
   });
