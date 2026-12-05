@@ -767,31 +767,51 @@ struct StressResult {
   uint64_t lastId = 0;
 };
 
-void ReadUntil(SharedReferenceChannel const& channel, uint64_t lastId, StressResult& result) {
-  SharedSegment read;
-  while (result.lastId < lastId) {
-    if (!channel.ReadSegment(0, read)) {
-      ++result.failures;
-      continue;
-    }
-    ++result.reads;
-    result.torn += MatchesPattern(read) ? 0 : 1;
-    result.backwards += read.id < result.lastId ? 1 : 0;
-    result.lastId = std::max(result.lastId, read.id);
+void ReadOnce(SharedReferenceChannel const& channel, SharedSegment& read, StressResult& result) {
+  if (!channel.ReadSegment(0, read)) {
+    ++result.failures;
+    return;
   }
+  ++result.reads;
+  result.torn += MatchesPattern(read) ? 0 : 1;
+  result.backwards += read.id < result.lastId ? 1 : 0;
+  result.lastId = std::max(result.lastId, read.id);
 }
 
+/* The writer starts once the reader runs and goes on past kWrites until the reader has read
+ * kReads times, so the reads overlap the writes however the threads are scheduled. A reader first
+ * scheduled after the writer finished would otherwise read only the last segment. */
 TEST(SharedReferenceStressTest, ThreadsNeverSeeATornSegment) {
   LocalBlock block;
   auto channel = AttachOrFail(block.Data());
   constexpr uint64_t kWrites = 200'000;
+  constexpr uint64_t kReads = 1'000;
+  // Bounds both loops, so a channel that never reads back fails the test instead of hanging it.
+  auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+  std::atomic<bool> started = false;
+  std::atomic<uint64_t> reads = 0;
+  std::atomic<uint64_t> finalId = 0; // the last id published, once the writer is done
   StressResult result;
-  std::thread reader([&] { ReadUntil(*channel, kWrites, result); });
-  for (uint64_t id = 1; id <= kWrites; ++id) {
-    channel->PublishSegment(0, Pattern(id));
+  std::thread reader([&] {
+    started = true;
+    SharedSegment read;
+    while ((finalId == 0 || result.lastId < finalId) &&
+           std::chrono::steady_clock::now() < deadline) {
+      ReadOnce(*channel, read, result);
+      reads = result.reads;
+    }
+  });
+  while (!started) {
+    std::this_thread::yield();
   }
+  uint64_t id = 0;
+  while (id < kWrites || (reads < kReads && std::chrono::steady_clock::now() < deadline)) {
+    channel->PublishSegment(0, Pattern(++id));
+  }
+  finalId = id;
   reader.join();
-  EXPECT_GT(result.reads, 1000U);
+  EXPECT_GE(result.reads, kReads);
+  EXPECT_EQ(result.lastId, id);
   EXPECT_EQ(result.torn, 0U);
   EXPECT_EQ(result.backwards, 0U);
 }
@@ -897,7 +917,10 @@ TEST(SharedReferenceStressTest, ProcessesNeverSeeATornSegment) {
           return 2;
         }
         StressResult result;
-        ReadUntil(*own, kWrites, result);
+        SharedSegment read;
+        while (result.lastId < kWrites) {
+          ReadOnce(*own, read, result);
+        }
         return write(pipeWrite, &result, sizeof(result)) == sizeof(result) ? 0 : 3;
       },
       pipeRead);
