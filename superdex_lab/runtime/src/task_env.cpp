@@ -6054,17 +6054,32 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
     }
   }
 
-  /* Refuses an `images` entry for a camera the bot scene lacks. */
-  [[nodiscard]] bool CheckImages(std::string& error) const {
+  /* Resolves each `images` entry for its camera into spec.images; refuses an entry for a camera
+     the bot scene lacks or whose transform does not fit the camera's frame. */
+  [[nodiscard]] bool ResolveImages(std::string& error) {
     RoboticsContext const* const context = botScene->GetRoboticsContext();
-    std::set<std::string, std::less<>> names;
+    std::map<std::string, SensorCamera const*, std::less<>> cameraByName;
     for (SensorHandle const handle : botScene->FindSensorsByType(SensorCamera::TypeName())) {
-      names.insert(std::string{context->GetSensor(handle)->GetName()});
+      auto const* const camera = static_cast<SensorCamera const*>(context->GetSensor(handle));
+      cameraByName.emplace(std::string{camera->GetName()}, camera);
     }
     for (CameraImageSpec const& image : config.images) {
-      if (!names.contains(image.camera)) {
+      auto const found = cameraByName.find(image.camera);
+      if (found == cameraByName.end()) {
         return Refuse(error, "images: the bot scene has no camera '" + image.camera + "'");
       }
+      SensorCameraParams const& params = found->second->GetParams();
+      superdex::Error status;
+      robotics::ImageTransformGeometry const geometry =
+          robotics::ResolveImageTransform(image, params.width, params.height, status);
+      if (!status.IsOK()) {
+        return Refuse(error, "images: " + image.name + ": " + status.GetDescription());
+      }
+      spec.images.push_back(
+          {.name = image.name,
+           .camera = image.camera,
+           .width = geometry.outputWidth,
+           .height = geometry.outputHeight});
     }
     return true;
   }
@@ -7653,7 +7668,7 @@ bool TaskEnv::Build(
   if (!status.IsOK()) {
     return Refuse(error, std::string{"cameras: "} + status.GetDescription());
   }
-  if (!s.CheckImages(error)) {
+  if (!s.ResolveImages(error)) {
     return false;
   }
   // Let the objects come to rest and the robot settle before the baseline.
@@ -8099,6 +8114,18 @@ robotics::SensorCamera const* TaskEnv::Camera(std::string_view name) const {
     }
   }
   return nullptr;
+}
+
+bool TaskEnv::HasCameraClock(std::string_view name) const {
+  BotScene const& bots = *_impl->botScene;
+  RoboticsContext const* const context = bots.GetRoboticsContext();
+  for (SensorHandle const handle : bots.FindSensorsByType(SensorCamera::TypeName())) {
+    auto const* const camera = static_cast<SensorCamera const*>(context->GetSensor(handle));
+    if (camera->GetName() == name) {
+      return HasInputs(bots, handle, *camera);
+    }
+  }
+  return false;
 }
 
 robotics::BotScene const& TaskEnv::Bots() const {

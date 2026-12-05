@@ -998,14 +998,19 @@ struct LabVariant {
   MOCHI_STRUCT_END()
 };
 
-/// A camera's image as the lab's policies take it: the camera sensor's name, then the fields of a
-/// robotics::ImageTransformParams (crop, density, resize, pad, blur). The lab is the only
-/// definition of a camera's transform; an exported policy keeps a copy only to check it.
+/// A camera's image as the lab's policies take it: its name, the camera sensor's name, then the
+/// fields of a robotics::ImageTransformParams (crop, density, resize, pad, blur). The lab is the
+/// only definition of a camera's transform; an exported policy keeps a copy only to check it.
 struct CameraImageSpec : robotics::ImageTransformParams {
+  /// The image's name, by which a learner's observation groups read it (EnvSpec::images): an
+  /// identifier (letters, digits and underscores, not starting with a digit), unique among the
+  /// lab's images, and neither "actor" nor "critic", which name the lab's feature groups.
+  std::string name;
   std::string camera;
 
   MOCHI_STRUCT_BEGIN(superdex::lab::CameraImageSpec)
   MOCHI_BASE_CLASS(superdex::robotics::ImageTransformParams)
+  MOCHI_FIELD(name)
   MOCHI_FIELD(camera)
   MOCHI_STRUCT_END()
 };

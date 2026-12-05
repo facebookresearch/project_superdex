@@ -392,6 +392,8 @@ class TaskEnv final : public Env {
   /// steps after every physics step from zero at each reset, where it publishes the scene as it is;
   /// its latest sample is the scene capture to render (see robotics::SensorCamera).
   [[nodiscard]] robotics::SensorCamera const* Camera(std::string_view name) const;
+  /// Whether the scene wires this camera to a clock, even if capture clocks are off.
+  [[nodiscard]] bool HasCameraClock(std::string_view name) const;
 
   /// The env's physics scene and robot, and each task object's actors by object name, for
   /// recorders.

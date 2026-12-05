@@ -19,6 +19,14 @@ from typing import Literal, TypedDict
 import numpy as np
 from numpy.typing import NDArray
 
+class ImageInfo(TypedDict):
+    """A lab camera image (EnvSpec::images): its name, camera and size after its transform."""
+
+    name: str
+    camera: str
+    width: int
+    height: int
+
 RUNNING: int
 SUCCESS: int
 TIME_LIMIT: int
@@ -28,6 +36,8 @@ DRIVER_POLICY: int
 DRIVER_EXPERT: int
 DRIVER_SCRIPTED: int
 CAPPED_RESIDUAL_EDGES: tuple[float, ...]
+HAS_VISION: bool
+"""Whether this build has the camera policies (the trainer's fbcode GPU builds)."""
 
 class Error(RuntimeError): ...
 
@@ -47,6 +57,64 @@ def pose_pools(argv: Sequence[str] | None = None) -> int:
     None), and returns its exit code: 0, 1 on failure, 2 for bad flags. The superdex-lab wheel's
     superdex_pose_pools command."""
     ...
+
+class BatchedPolicy:
+    """A policy that decides for many envs at once on its own threads, while those envs wait.
+    Pass a subclass such as `VisionPolicy` to `Collector.set_policy(batched=...)`."""
+
+class VisionPolicy(BatchedPolicy):
+    """A camera policy: renders each env's cameras on the GPU and runs a TorchScript model
+    ``forward(images: list[Tensor], observation: Tensor)`` on the images. Pass it to
+    `Collector.set_policy(batched=...)`. Envs wait while render shards (each with its own renderer,
+    CUDA stream and thread) render and run the model in batches. GPU builds only."""
+
+    def __init__(
+        self,
+        model: str,
+        *,
+        shards: int = 1,
+        max_batch: int = 512,
+        cuda_graphs: bool = True,
+        backend: str = "cubql-wavefront",
+        device: int = 0,
+        frames: int = 0,
+        frames_on_host: bool = False,
+        feature_dim: int = 0,
+        policy_context: bool = False,
+        allow_image_mismatch: bool = False,
+        check_image_records: bool = True,
+    ) -> None: ...
+    @property
+    def cameras(self) -> list[tuple[str, int, int]]: ...
+    @property
+    def image_records(self) -> str: ...
+    def load_parameters(
+        self, names: Sequence[str], tensors: Sequence[object]
+    ) -> None: ...
+    def begin_frames(self, slots: int) -> None: ...
+    def end_frames(self) -> None: ...
+    def frames(
+        self,
+    ) -> tuple[object, NDArray[np.int64], NDArray[np.int64], NDArray[np.int64]]: ...
+    def stats(self) -> dict[str, float]: ...
+    def clear_stats(self) -> None: ...
+
+class TorchScriptPolicy:
+    """A TorchScript camera policy run by the C++ side, for tests (GPU builds only)."""
+
+    def __init__(
+        self, path: str, device: int = 0, cuda_graphs: bool = True
+    ) -> None: ...
+    def load_parameters(
+        self, names: Sequence[str], tensors: Sequence[object]
+    ) -> None: ...
+    def forward(
+        self,
+        images: Sequence[object],
+        observation: object,
+        actions: object,
+        features: object | None = None,
+    ) -> None: ...
 
 class RecordEvent(TypedDict):
     """Read-only, independently owned buffers. T decisions surround T+1 genuine state rows.
@@ -154,6 +222,7 @@ class Collector:
         record: Sequence[str] | None = None,
         *,
         variant: str = "train",
+        cameras: bool = False,
     ) -> None: ...
     def set_policy(
         self,
@@ -164,6 +233,9 @@ class Collector:
         sample: bool = False,
         teacher_policy: str | None = None,
         mlp: MlpPolicy | None = None,
+        batched: BatchedPolicy | None = None,
+        teacher_episode_fraction: float = 0.0,
+        tanh_scale: Sequence[float] = (),
     ) -> None: ...
     def set_globals(self, values: dict[str, float]) -> None: ...
     def global_names(self) -> list[str]: ...
@@ -237,6 +309,10 @@ class Collector:
     def reward_names(self) -> list[str]: ...
     @property
     def metric_names(self) -> list[str]: ...
+    @property
+    def images(self) -> list[ImageInfo]:
+        """The lab's camera images in its order (EnvSpec::images); empty for none."""
+        ...
     @property
     def curriculum_names(self) -> list[str]: ...
     @property

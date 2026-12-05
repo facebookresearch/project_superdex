@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <exception>
 #include <filesystem>
@@ -48,6 +49,13 @@ constexpr std::string_view kSlotsKey = "slots";
 constexpr std::string_view kPoseClassesKey = "poseClasses";
 constexpr std::string_view kObjectFramesKey = "objectFrames";
 constexpr std::string_view kVariantsKey = "variants";
+
+/* Whether `name` can name a lab image (CameraImageSpec::name). */
+bool IsImageName(std::string_view name) {
+  auto const word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+  return !name.empty() && !std::isdigit(static_cast<unsigned char>(name.front())) &&
+      std::all_of(name.begin(), name.end(), word) && name != "actor" && name != "critic";
+}
 
 /* Whether `params` is a JSON object; empty params are the empty object. */
 bool IsObject(std::string const& params) {
@@ -851,9 +859,15 @@ std::string CheckSettings(LabConfig const& config) {
            "quaternion";
   }
   std::set<std::string, std::less<>> cameras;
+  std::set<std::string, std::less<>> imageNames;
   for (CameraImageSpec const& image : config.images) {
     if (image.camera.empty() || !cameras.insert(image.camera).second) {
       return "images: each entry names a camera, at most once ('" + image.camera + "')";
+    }
+    if (!IsImageName(image.name) || !imageNames.insert(image.name).second) {
+      return "images: " + image.camera +
+          ": each entry has a name, an identifier other than actor and critic, unique ('" +
+          image.name + "')";
     }
     superdex::Error status;
     robotics::ValidateImageTransform(image, status);

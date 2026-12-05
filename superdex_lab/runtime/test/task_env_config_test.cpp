@@ -150,9 +150,11 @@ TEST(LabFileTest, LoadsATerminationsTimeOut) {
 
 TEST(LabFileTest, LoadsCameraImages) {
   std::filesystem::path const path = WriteLabFile("images.superdex_lab", "{" + kScene + R"(,
-    "images": [{"camera": "image.bev_left", "format": 1, "crop": [141, 161, 442, 345],
-                "resize": [256, 410], "blur": {"kernel": 7, "sigma": [0.6, 0.68]}},
-               {"camera": "image.wrist", "resizeShortSide": 256, "pad": [256, 410]}]})");
+    "images": [{"name": "bev_left", "camera": "image.bev_left", "format": 1,
+                "crop": [141, 161, 442, 345], "resize": [256, 410],
+                "blur": {"kernel": 7, "sigma": [0.6, 0.68]}},
+               {"name": "wrist", "camera": "image.wrist", "resizeShortSide": 256,
+                "pad": [256, 410]}]})");
   LabConfig config;
   std::string error;
   ASSERT_TRUE(LoadLabFile(path.string(), config, error)) << error;

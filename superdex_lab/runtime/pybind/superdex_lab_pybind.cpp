@@ -29,6 +29,7 @@
 #include "lab_error.h"
 #if MOCHI_INTERNAL
 #include "internal/internal_bindings.h"
+#include "internal/py_batched_policy.h"
 #endif // MOCHI_INTERNAL
 
 #include <mochi_physics/mochi_physics.h>
@@ -67,6 +68,9 @@
 
 namespace nb = nanobind;
 using namespace superdex::lab;
+#if MOCHI_INTERNAL
+using superdex::lab::py::PyBatchedPolicy;
+#endif
 
 namespace {
 
@@ -233,7 +237,8 @@ class PyCollector {
       int threads,
       uint64_t seed,
       std::optional<std::vector<std::string>> const& record,
-      std::string const& variant) {
+      std::string const& variant,
+      bool cameras) {
     // A .superdex_labs pool spreads the collector's envs over its labs (see LabPool).
     std::vector<LabConfig> configs;
     std::string detail;
@@ -242,6 +247,7 @@ class PyCollector {
       if (!LoadLabFile(path, variant, config, detail)) {
         throw LabError(detail);
       }
+      config.cameras = cameras;
       if (record) {
         config.record.assign(record->begin(), record->end());
       }
@@ -290,7 +296,12 @@ class PyCollector {
       int64_t version,
       bool sample,
       std::optional<std::string> const& teacherPolicy,
-      PyMlpPolicy const* mlp) {
+      PyMlpPolicy const* mlp,
+#if MOCHI_INTERNAL
+      PyBatchedPolicy const* batched,
+#endif
+      double teacherEpisodeFraction,
+      std::vector<float> tanhScale) {
     if (policyPath && mlp != nullptr) {
       throw LabError("Give a policy path or an MLP policy, not both.");
     }
@@ -299,6 +310,11 @@ class PyCollector {
       if (mlp != nullptr) {
         policy.mlp = mlp->Get();
       }
+#if MOCHI_INTERNAL
+      if (batched != nullptr) {
+        policy.batched = batched->Policy();
+      }
+#endif
       if (policyPath) {
         std::string bytes = ReadArtifact(*policyPath);
         bool const scripted = std::filesystem::path{*policyPath}.extension() != ".superdex_policy";
@@ -314,10 +330,22 @@ class PyCollector {
         }
       }
       if (teacherPolicy) {
-        policy.teacher = LoadScript(*teacherPolicy, scripts.teacher, ReadArtifact(*teacherPolicy));
+        std::string bytes = ReadArtifact(*teacherPolicy);
+        if (std::filesystem::path{*teacherPolicy}.extension() == ".superdex_policy") {
+          std::string detail;
+          std::shared_ptr<MlpPolicy const> teacherMlp = MlpPolicy::Parse(bytes, detail);
+          if (!teacherMlp) {
+            throw LabError(detail);
+          }
+          policy.teacher = MlpScriptedPolicy(std::move(teacherMlp));
+        } else {
+          policy.teacher = LoadScript(*teacherPolicy, scripts.teacher, std::move(bytes));
+        }
       }
       policy.actionStd = std::move(actionStd);
       policy.expertFraction = expertFraction;
+      policy.teacherEpisodeFraction = teacherEpisodeFraction;
+      policy.tanhScale = std::move(tanhScale);
       policy.version = version;
       policy.sample = sample;
       mochi::Error error;
@@ -683,6 +711,19 @@ NB_MODULE(superdex_lab_py, m) {
       },
       nb::arg("argv") = nb::none());
 
+#if MOCHI_INTERNAL
+  m.attr("HAS_VISION") = SUPERDEX_LAB_VISION != 0;
+
+  nb::class_<PyBatchedPolicy> const batchedPolicy(
+      m,
+      "BatchedPolicy",
+      "A policy that decides for many envs at once on its own threads, while those envs wait. "
+      "Pass a subclass such as `VisionPolicy` to `Collector.set_policy(batched=...)`.");
+#if SUPERDEX_LAB_VISION
+  superdex::lab::py::RegisterVision(m);
+#endif
+#endif // MOCHI_INTERNAL
+
   nb::class_<PyMlpPolicy>(m, "MlpPolicy")
       .def(
           nb::new_(&PyMlpPolicy::Make),
@@ -709,14 +750,20 @@ NB_MODULE(superdex_lab_py, m) {
               int,
               uint64_t,
               std::optional<std::vector<std::string>> const&,
-              std::string const&>(),
+              std::string const&,
+              bool>(),
           nb::arg("lab_path"),
           nb::arg("threads"),
           nb::arg("seed") = 0,
           nb::arg("record") = nb::none(),
           nb::kw_only(),
           nb::arg("variant") = kTrainVariant,
-          nb::call_guard<nb::gil_scoped_release>())
+          nb::arg("cameras") = false,
+          nb::call_guard<nb::gil_scoped_release>(),
+          "Collect episodes from the envs of the lab file `lab_path`.\n\n"
+          "`cameras` (default False): also run the bot scene's cameras that have a capture clock "
+          "(a delay line setting when each image is captured; see `LabConfig::cameras`), so a "
+          "`VisionPolicy` can render their latest captures.")
       .def(
           "set_policy",
           &PyCollector::SetPolicy,
@@ -727,7 +774,23 @@ NB_MODULE(superdex_lab_py, m) {
           nb::arg("sample") = false,
           nb::arg("teacher_policy") = nb::none(),
           nb::arg("mlp").none() = nb::none(),
-          nb::call_guard<nb::gil_scoped_release>())
+#if MOCHI_INTERNAL
+          nb::arg("batched").none() = nb::none(),
+#endif
+          nb::arg("teacher_episode_fraction") = 0.0,
+          nb::arg("tanh_scale") = std::vector<float>{},
+          nb::call_guard<nb::gil_scoped_release>(),
+          "Set the policy the envs act with:\n"
+          "- a policy file `policy_path` (`.superdex_policy` or scripted);\n"
+          "- an in-memory MLP `mlp`;\n"
+#if MOCHI_INTERNAL
+          "- a `BatchedPolicy` `batched` (e.g. a `VisionPolicy`).\n"
+#endif
+          "Giving a file and `mlp` raises. The Collector adds `action_std` noise to the policy's "
+          "action means. `teacher_policy` takes the same file types; `teacher_episode_fraction` "
+          "is the share of training episodes it drives end to end, without noise. `tanh_scale` "
+          "(one per action, for a policy whose means are `tanh_scale * tanh(u)`): add the noise "
+          "to `u`, before the tanh.")
       .def(
           "start",
           &PyCollector::Start,
@@ -832,6 +895,23 @@ NB_MODULE(superdex_lab_py, m) {
       .def_prop_ro("action_widths", [](PyCollector const& c) { return c.Get().ActionWidths(); })
       .def_prop_ro("reward_names", [](PyCollector const& c) { return c.Get().Spec().rewards; })
       .def_prop_ro("metric_names", [](PyCollector const& c) { return c.Get().Spec().metrics; })
+      .def_prop_ro(
+          "images",
+          [](PyCollector const& c) {
+            nb::list images;
+            for (ImageSpec const& image : c.Get().Spec().images) {
+              nb::dict entry;
+              entry["name"] = image.name;
+              entry["camera"] = image.camera;
+              entry["width"] = image.width;
+              entry["height"] = image.height;
+              images.append(entry);
+            }
+            return images;
+          },
+          "The lab's camera images in its order (EnvSpec::images), each a dict of its name (a "
+          "learner's observation group), camera, and width and height after the image transform; "
+          "empty for a lab without images.")
       .def_prop_ro(
           "curriculum_names", [](PyCollector const& c) { return c.Get().Spec().curricula; })
       .def_prop_ro("metric_reduce", &PyCollector::MetricReduce)

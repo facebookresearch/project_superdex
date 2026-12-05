@@ -591,6 +591,16 @@ std::string DescribeLab(std::string const& lab, LabKinds const& kinds, mochi::Er
     description["observation"] = Describe(taskEnv->Spec().observation);
     description["action"] = Describe(taskEnv->Spec().action);
     description["critic"] = Describe(taskEnv->Spec().critic);
+    picojson::array images;
+    for (ImageSpec const& image : taskEnv->Spec().images) {
+      images.emplace_back(
+          picojson::object{
+              {"name", picojson::value{image.name}},
+              {"camera", picojson::value{image.camera}},
+              {"width", picojson::value{static_cast<double>(image.width)}},
+              {"height", picojson::value{static_cast<double>(image.height)}}});
+    }
+    description["images"] = picojson::value{images};
   }
   // The env lives in the context.
   taskEnv.reset();

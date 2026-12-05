@@ -119,6 +119,15 @@ struct Features {
   }
 };
 
+/// A camera image the lab defines for camera policies (LabConfig::images): its name, by which a
+/// learner's observation groups read it, its camera, and its size after the image transform [px].
+struct ImageSpec {
+  std::string name;
+  std::string camera;
+  int width = 0;
+  int height = 0;
+};
+
 /// What an env's policy and records see, fixed for the env's life.
 struct EnvSpec {
   Features observation{};
@@ -127,6 +136,9 @@ struct EnvSpec {
   /// The critic observation group: privileged inputs that value functions read in training. Every
   /// critic or value head reads this one group; deployed policies never do. Empty for none.
   Features critic{};
+  /// The lab's camera images in its order (LabConfig::images); empty for none. The env renders
+  /// nothing: a camera policy renders them (superdex_lab's VisionPolicy).
+  std::vector<ImageSpec> images{};
   /// The physics time of one decision (s), the physics rate (Hz) and the decisions an episode may
   /// take.
   double controlDt = 0.0;

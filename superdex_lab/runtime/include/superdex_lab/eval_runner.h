@@ -179,7 +179,8 @@ struct EvalResult {
 /// The lab file `lab`'s policy interface as a JSON object on one line: "observation", "action"
 /// and "critic" (EnvSpec::critic, empty when the lab declares no critic group), each a list of
 /// {"name", "width"} features in order, with a "signature" too for a feature that has one
-/// (Features::signatures). Sets `error` when the lab does not load or build from `kinds`.
+/// (Features::signatures), and "images" (EnvSpec::images: {"name", "camera", "width", "height"}
+/// in order, empty for none). Sets `error` when the lab does not load or build from `kinds`.
 [[nodiscard]] std::string
 DescribeLab(std::string const& lab, LabKinds const& kinds, mochi::Error& error);
 
