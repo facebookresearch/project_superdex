@@ -1,0 +1,270 @@
+{
+  "description": "fr3_2f85: one capsule per arm link and a few for the end effector at its held pose, each the smallest capsule enclosing that link's own collision mesh, and the lab table's box collider; every capsule is paired with the table. For the joint_qp action filter's collision rows.",
+  "provenance": {
+    "generator": "jointspace_qp/design/capsules/capsules.py (min-volume enclosing capsule per link collision mesh)",
+    "urdf": "robot.urdf",
+    "robot": "fr3_2f85"
+  },
+  "bodies": [
+    {
+      "name": "fr3_link1_capsule",
+      "frame": "fr3_link1",
+      "type": "capsule",
+      "start": [
+        0.00142,
+        -0.000371,
+        -0.14069
+      ],
+      "end": [
+        4.2e-05,
+        -0.05369,
+        0.000699
+      ],
+      "radius": 0.076297,
+      "provenance": {
+        "mesh_vertices": 662,
+        "capsule_volume_m3": 0.004623982
+      }
+    },
+    {
+      "name": "fr3_link2_capsule",
+      "frame": "fr3_link2",
+      "type": "capsule",
+      "start": [
+        -1e-06,
+        5e-06,
+        0.053567
+      ],
+      "end": [
+        0.001354,
+        -0.140379,
+        -0.00011
+      ],
+      "radius": 0.076426,
+      "provenance": {
+        "mesh_vertices": 663,
+        "capsule_volume_m3": 0.004627883
+      }
+    },
+    {
+      "name": "fr3_link3_capsule",
+      "frame": "fr3_link3",
+      "type": "capsule",
+      "start": [
+        3.3e-05,
+        -7e-06,
+        -0.078601
+      ],
+      "end": [
+        0.083478,
+        0.04305,
+        -0.001311
+      ],
+      "radius": 0.070803,
+      "provenance": {
+        "mesh_vertices": 606,
+        "capsule_volume_m3": 0.003402063
+      }
+    },
+    {
+      "name": "fr3_link4_capsule",
+      "frame": "fr3_link4",
+      "type": "capsule",
+      "start": [
+        -0.001445,
+        -9.5e-05,
+        0.042515
+      ],
+      "end": [
+        -0.081985,
+        0.080073,
+        -0.001224
+      ],
+      "radius": 0.070842,
+      "provenance": {
+        "mesh_vertices": 585,
+        "capsule_volume_m3": 0.003409066
+      }
+    },
+    {
+      "name": "fr3_link5_capsule",
+      "frame": "fr3_link5",
+      "type": "capsule",
+      "start": [
+        0.000832,
+        0.008594,
+        -0.241607
+      ],
+      "end": [
+        -0.000212,
+        0.063967,
+        0.001744
+      ],
+      "radius": 0.066256,
+      "provenance": {
+        "mesh_vertices": 662,
+        "capsule_volume_m3": 0.004660299
+      }
+    },
+    {
+      "name": "fr3_link6_capsule",
+      "frame": "fr3_link6",
+      "type": "capsule",
+      "start": [
+        0.021612,
+        0.002371,
+        0.005437
+      ],
+      "end": [
+        0.088,
+        0.0098,
+        -1e-06
+      ],
+      "radius": 0.073863,
+      "provenance": {
+        "mesh_vertices": 422,
+        "capsule_volume_m3": 0.002836786
+      }
+    },
+    {
+      "name": "fr3_link7_capsule",
+      "frame": "fr3_link7",
+      "type": "capsule",
+      "start": [
+        -3e-05,
+        -5.7e-05,
+        0.073349
+      ],
+      "end": [
+        0.032854,
+        0.03241,
+        0.079172
+      ],
+      "radius": 0.049748,
+      "provenance": {
+        "mesh_vertices": 1891,
+        "capsule_volume_m3": 0.000877858
+      }
+    },
+    {
+      "name": "2f_85_body_capsule",
+      "frame": "2f_85_base_link",
+      "type": "capsule",
+      "start": [
+        -1.1e-05,
+        -1.9e-05,
+        0.050009
+      ],
+      "end": [
+        0.000238,
+        1.6e-05,
+        0.02399
+      ],
+      "radius": 0.043213,
+      "provenance": {
+        "mesh_vertices": 2104,
+        "capsule_volume_m3": 0.000490672
+      }
+    },
+    {
+      "name": "2f_85_left_capsule",
+      "frame": "2f_85_base_link",
+      "type": "capsule",
+      "start": [
+        0.035601,
+        -0.000833,
+        0.126874
+      ],
+      "end": [
+        0.037153,
+        -0.000642,
+        0.065067
+      ],
+      "radius": 0.034969,
+      "provenance": {
+        "mesh_vertices": 7527,
+        "capsule_volume_m3": 0.000416648
+      }
+    },
+    {
+      "name": "2f_85_right_capsule",
+      "frame": "2f_85_base_link",
+      "type": "capsule",
+      "start": [
+        -0.037158,
+        2.4e-05,
+        0.127574
+      ],
+      "end": [
+        -0.037361,
+        6.7e-05,
+        0.064999
+      ],
+      "radius": 0.034805,
+      "provenance": {
+        "mesh_vertices": 7529,
+        "capsule_volume_m3": 0.000414753
+      }
+    },
+    {
+      "name": "table",
+      "frame": "world",
+      "type": "box",
+      "center": [
+        0.5,
+        0.0,
+        -0.25
+      ],
+      "half_extents": [
+        0.35,
+        0.35,
+        0.25
+      ],
+      "provenance": {
+        "source": "lab_table.mochi_prefab box collider (0.7 x 0.7 x 0.5 m), in the arm's base frame"
+      }
+    }
+  ],
+  "pairs": [
+    {
+      "first": "fr3_link1_capsule",
+      "second": "table"
+    },
+    {
+      "first": "fr3_link2_capsule",
+      "second": "table"
+    },
+    {
+      "first": "fr3_link3_capsule",
+      "second": "table"
+    },
+    {
+      "first": "fr3_link4_capsule",
+      "second": "table"
+    },
+    {
+      "first": "fr3_link5_capsule",
+      "second": "table"
+    },
+    {
+      "first": "fr3_link6_capsule",
+      "second": "table"
+    },
+    {
+      "first": "fr3_link7_capsule",
+      "second": "table"
+    },
+    {
+      "first": "2f_85_body_capsule",
+      "second": "table"
+    },
+    {
+      "first": "2f_85_left_capsule",
+      "second": "table"
+    },
+    {
+      "first": "2f_85_right_capsule",
+      "second": "table"
+    }
+  ]
+}

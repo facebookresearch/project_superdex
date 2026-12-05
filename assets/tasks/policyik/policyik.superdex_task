@@ -1,0 +1,8 @@
+{
+  "metadata": {
+    "name": "PolicyIK",
+    "description": "Bring the TCP to a full goal pose (position and orientation) within 1 mm and 0.2 degrees: PolicyIK's pose-reaching task (arXiv 2611.05372) with its start and goal pools; physics at 200 Hz, 12 s episodes; the goals, pools, rewards and gains live in the lab files"
+  },
+  "physicsHz": 200,
+  "timeLimitS": 12.0
+}

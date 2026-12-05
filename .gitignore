@@ -34,3 +34,5 @@ recordings/
 audit_reports/
 default.profraw
 *.egg-info/
+# Pose pools that superdex_pose_pools generates (see assets/tasks/policyik/README.md).
+assets/tasks/policyik/pools/*.pose_pool

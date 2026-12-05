@@ -1,0 +1,434 @@
+{
+  "metadata": {
+    "name": "PolicyIK (base)",
+    "description": "PolicyIK's pose-reaching task (arXiv 2611.05372), ported from its Isaac Lab env (Apache 2.0, see README.md): bring the TCP to a full goal pose, 1 mm and 0.2 degrees over the last second. Episodes last 12 s (600 decisions of 4 physics steps at 200 Hz, BDF2) from a start drawn from the robot's start pool, with a goal drawn from its goal pool at the reset and every 4 s (goals after the first start where the last left the arm). The arm's joints are an idc_jsc actuator; each action adds g(e) x 0.0375 rad per unit to the arm's joint targets (PolicyIK's accumulated joint reference), g from 0.1 at 0.5 mm / 0.415 degrees to 1 at 9.31 mm / 2.328 degrees, and the end effector holds its start. Observations, actor and critic alike (the actor's joints and velocities with U(+-0.01) noise), 54 values for a 7-joint arm: the joints from the scene's start pose, their velocities, the goal position, 3 goal keypoint offsets, the TCP-frame position and rotation errors at two zooms (1 cm / 20 degrees and 0.5 mm / 0.25 degrees), the error history, the reference minus the joints, and the last action. Rewards per second: PolicyIK's ten (position, keypoint kernels, tolerance backslide, potential shaping, dwell, joint margin, improvement, action rate and joint velocity, the last two stepping up at 7800 decisions). No terminations but the time limit. The robot labs give the scene, the arm's gains and the pools."
+  },
+  "task": "policyik.superdex_task",
+  "robots": "../robots/lab_robots.superdex_robots",
+  "physicsHz": 200,
+  "integrationMethod": "bdf2",
+  "controlHz": 50,
+  "settleSteps": 0,
+  "episodeS": 12.0,
+  "actions": [
+    {
+      "controller": "arm",
+      "clampToLimits": true,
+      "deltaFrom": "target",
+      "scale": [
+        0.0375
+      ],
+      "gainCommand": "goal",
+      "gainMin": 0.1,
+      "gainPositionRamp": [
+        0.0005,
+        0.00931
+      ],
+      "gainRotationRampDeg": [
+        0.415,
+        2.328
+      ]
+    }
+  ],
+  "observations": [
+    {
+      "name": "joint_pos",
+      "feature": "arm.joints.from_initial",
+      "noise": "Uniform",
+      "noiseLow": -0.01,
+      "noiseHigh": 0.01
+    },
+    {
+      "name": "joint_vel",
+      "feature": "arm.joint_velocities",
+      "noise": "Uniform",
+      "noiseLow": -0.01,
+      "noiseHigh": 0.01
+    },
+    {
+      "name": "goal_position",
+      "feature": "goal.target.translation_from_base"
+    },
+    {
+      "name": "keypoint_offsets",
+      "feature": "goal.keypoint_offsets"
+    },
+    {
+      "name": "position_coarse",
+      "feature": "goal.position_error_in_frame",
+      "clip": [
+        -0.01,
+        0.01
+      ],
+      "scale": [
+        100.0
+      ]
+    },
+    {
+      "name": "orientation_coarse",
+      "feature": "goal.rotation_error_in_frame",
+      "clip": [
+        -0.3490658503988659,
+        0.3490658503988659
+      ],
+      "scale": [
+        2.864788975654116
+      ]
+    },
+    {
+      "name": "position_fine",
+      "feature": "goal.position_error_in_frame",
+      "clip": [
+        -0.0005,
+        0.0005
+      ],
+      "scale": [
+        2000.0
+      ]
+    },
+    {
+      "name": "orientation_fine",
+      "feature": "goal.rotation_error_in_frame",
+      "clip": [
+        -0.004363323129985824,
+        0.004363323129985824
+      ],
+      "scale": [
+        229.1831180523293
+      ]
+    },
+    {
+      "name": "error_history",
+      "feature": "goal.error_history"
+    },
+    {
+      "name": "command_state",
+      "feature": "arm.target_offset"
+    },
+    {
+      "name": "action",
+      "feature": "action"
+    }
+  ],
+  "critic": [
+    {
+      "name": "joint_pos",
+      "feature": "arm.joints.from_initial"
+    },
+    {
+      "name": "joint_vel",
+      "feature": "arm.joint_velocities"
+    },
+    {
+      "name": "goal_position",
+      "feature": "goal.target.translation_from_base"
+    },
+    {
+      "name": "keypoint_offsets",
+      "feature": "goal.keypoint_offsets"
+    },
+    {
+      "name": "position_coarse",
+      "feature": "goal.position_error_in_frame",
+      "clip": [
+        -0.01,
+        0.01
+      ],
+      "scale": [
+        100.0
+      ]
+    },
+    {
+      "name": "orientation_coarse",
+      "feature": "goal.rotation_error_in_frame",
+      "clip": [
+        -0.3490658503988659,
+        0.3490658503988659
+      ],
+      "scale": [
+        2.864788975654116
+      ]
+    },
+    {
+      "name": "position_fine",
+      "feature": "goal.position_error_in_frame",
+      "clip": [
+        -0.0005,
+        0.0005
+      ],
+      "scale": [
+        2000.0
+      ]
+    },
+    {
+      "name": "orientation_fine",
+      "feature": "goal.rotation_error_in_frame",
+      "clip": [
+        -0.004363323129985824,
+        0.004363323129985824
+      ],
+      "scale": [
+        229.1831180523293
+      ]
+    },
+    {
+      "name": "error_history",
+      "feature": "goal.error_history"
+    },
+    {
+      "name": "command_state",
+      "feature": "arm.target_offset"
+    },
+    {
+      "name": "action",
+      "feature": "action"
+    }
+  ],
+  "terminations": [],
+  "globals": [
+    {
+      "name": "action_rate_weight",
+      "default": -0.0005,
+      "eval": -0.0005
+    },
+    {
+      "name": "joint_vel_weight",
+      "default": -0.0005,
+      "eval": -0.0005
+    }
+  ],
+  "rewards": [
+    {
+      "name": "position_tracking",
+      "kind": "feature",
+      "weight": -0.2,
+      "params": {
+        "feature": "goal.error"
+      }
+    },
+    {
+      "name": "position_tracking_fine",
+      "kind": "bring_object_reward",
+      "weight": 0.1,
+      "params": {
+        "command": "goal",
+        "object": "arm.tcp",
+        "std": 0.1,
+        "kernel": "tanh"
+      }
+    },
+    {
+      "name": "keypoint_tracking",
+      "kind": "pose_keypoint_reward",
+      "weight": 1.0,
+      "params": {
+        "command": "goal",
+        "frame": "arm.tcp",
+        "std": 0.2,
+        "size": 0.45,
+        "centred": true
+      }
+    },
+    {
+      "name": "keypoint_tracking_sharp",
+      "kind": "pose_keypoint_reward",
+      "weight": 1.0,
+      "params": {
+        "command": "goal",
+        "frame": "arm.tcp",
+        "std": 0.05,
+        "size": 0.45,
+        "centred": true
+      }
+    },
+    {
+      "name": "backslide",
+      "kind": "tolerance_backslide",
+      "weight": 0.2,
+      "params": {
+        "command": "goal",
+        "cap": 3
+      }
+    },
+    {
+      "name": "potential_shaping",
+      "kind": "tolerance_potential",
+      "weight": 1.0,
+      "params": {
+        "command": "goal",
+        "gamma": 0.994,
+        "cap": 50
+      }
+    },
+    {
+      "name": "dwell",
+      "kind": "tolerance_dwell",
+      "weight": 1.0,
+      "params": {
+        "command": "goal",
+        "rhoMax": 1
+      }
+    },
+    {
+      "name": "joint_margin",
+      "kind": "joint_margin",
+      "weight": -1.0,
+      "params": {
+        "joints": "arm",
+        "command": "goal",
+        "epsilon": 0.05,
+        "rhoGate": 10
+      }
+    },
+    {
+      "name": "improvement",
+      "kind": "tolerance_improvement",
+      "weight": 26.831,
+      "params": {
+        "command": "goal",
+        "beta": 0.5
+      }
+    },
+    {
+      "name": "action_rate",
+      "kind": "action_rate_l2",
+      "weightGlobal": "action_rate_weight"
+    },
+    {
+      "name": "joint_vel",
+      "kind": "squared_norm",
+      "weightGlobal": "joint_vel_weight",
+      "params": {
+        "feature": "arm.joint_velocities"
+      }
+    }
+  ],
+  "metrics": [
+    {
+      "name": "pose/position_error",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.error"
+      }
+    },
+    {
+      "name": "pose/rotation_error",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.rotation_error"
+      }
+    },
+    {
+      "name": "pose/strict_success",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.strict_success"
+      }
+    },
+    {
+      "name": "pose/coarse_success",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.coarse_success"
+      }
+    },
+    {
+      "name": "pose/window_error",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.window_error"
+      }
+    },
+    {
+      "name": "pose/window_rotation_error",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.window_rotation_error"
+      }
+    },
+    {
+      "name": "pose/entered",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.entered"
+      }
+    },
+    {
+      "name": "pose/entered_fraction",
+      "kind": "feature",
+      "reduce": "Mean",
+      "params": {
+        "feature": "goal.entered"
+      }
+    },
+    {
+      "name": "pose/contained",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.contained"
+      }
+    },
+    {
+      "name": "contact/table_force_max",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "collision_links.contact_force.scene/table/table"
+      }
+    }
+  ],
+  "curricula": [
+    {
+      "name": "action_rate_weight",
+      "kind": "reward_curriculum",
+      "global": "action_rate_weight",
+      "params": {
+        "stages": [
+          {
+            "step": 0,
+            "weight": -0.0005
+          },
+          {
+            "step": 7800,
+            "weight": -0.025
+          }
+        ]
+      }
+    },
+    {
+      "name": "joint_vel_weight",
+      "kind": "reward_curriculum",
+      "global": "joint_vel_weight",
+      "params": {
+        "stages": [
+          {
+            "step": 0,
+            "weight": -0.0005
+          },
+          {
+            "step": 7800,
+            "weight": -0.005
+          }
+        ]
+      }
+    }
+  ],
+  "variants": {
+    "eval": {
+      "randomInitialStep": false
+    },
+    "play": {
+      "randomInitialStep": false,
+      "dropNoise": true,
+      "dropStartupDr": true
+    }
+  }
+}

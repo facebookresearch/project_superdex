@@ -53,7 +53,9 @@ LoadPosePool(std::string const& path, std::string const& fnv1a64, int columns, s
   if (pool == nullptr) {
     std::ifstream file{path, std::ios::binary};
     if (!file) {
-      error = "cannot read pose pool " + path;
+      error = "cannot read pose pool " + path +
+          ": pose pools are generated, not shipped; README.md in its folder gives the "
+          "superdex_pose_pools command that builds it";
       return nullptr;
     }
     std::string const bytes{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
@@ -94,7 +96,8 @@ LoadPosePool(std::string const& path, std::string const& fnv1a64, int columns, s
     cached = {pool, Fnv1a64Hex({bytes.data(), bytes.size()})};
   }
   if (!fnv1a64.empty() && cached.hash != fnv1a64) {
-    error = "pose pool " + path + " hashes to " + cached.hash + ", not " + fnv1a64;
+    error = "pose pool " + path + " hashes to " + cached.hash + ", not the " + fnv1a64 +
+        " the lab pins: README.md in its folder says how to build the pools it was trained with";
     return nullptr;
   }
   if (columns > 0 && pool->columns != columns) {

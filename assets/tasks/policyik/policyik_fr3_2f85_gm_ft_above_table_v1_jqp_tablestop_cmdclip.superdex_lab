@@ -1,0 +1,814 @@
+{
+  "base": "policyik.base.superdex_lab",
+  "metadata": {
+    "name": "PolicyIK FR3 + 2F-85 on the above-table goal bank (gm_ft recipe), joint_qp filter, minimum-violation second fallback, no joint-limit clamp on the targets, table contact over the threshold ends the episode, small fallback penalty, observation ablation V1: the policy observes its target offset and its previous action",
+    "description": "PolicyIK's gm_ft recipe on the above-table goal bank, its action filter joint_qp (control::JointQp, jerk formulation, tracking Ruckig's plan to the targets within Ruckig's limits) under the joints' 0.08 rad position margin (the JSC_V3 QP's), effort rows at the arm spec's effort limits times its effort_limit_scale (0.9, the JSC_V3's; the arm's idc_jsc servo itself clips at the full effort limits), and collision rows keeping every capsule of jqp/fr3_2f85_table.collision_geometry.json 5 mm off the table; a filter fault (no admissible reference) ends the episode, as an arm fault does. Collision rows that admit no command together give way by the least squared shortfall (collisionRelaxation minimum_violation) instead of relaxing to braking every joint. The policy's joint targets are not clamped to the joint limits (clampToLimits false); JointQp's position rows keep the motion inside them. A robot-table contact force above 50 N, checked at every physics step, ends the episode as a failure, as a fault does: on the arm (arm_table_contact, the force contact/table_force_max reports) or on the end effector (ee_table_contact, its links that can touch the table, the force contact/ee_table_force_max reports); contact/arm_table_force_peak and contact/ee_table_force_peak log each part's largest force over the episode's physics steps. Commanding into the table stays allowed. A fallback still only brakes (an unsafe collision pair brakes, the filter's built-in behaviour; no lab key sets it): rewards fallback_step1 and fallback_step2 charge each decision's increase of the step-1 and step-2 fallback counters over its solves (weight -2, so 2 per second spent in a fallback step), fallback/step1_rate and fallback/step2_rate log each step's share of the episode's solves and fallback/step1_episodes and fallback/step2_episodes whether it occurred. No re-anchoring, no look-ahead. Observation ablation V1 against the clamp-off action runaway: the policy observes its target offset (command_state) clipped to +-6.2832 rad and its previous action clipped to +-50; the critic observes both, its previous action clipped to +-50 and its target offset to +-6.2832 rad. Actions and targets stay unclipped."
+  },
+  "lineSearchType": "ResidualNorm",
+  "lineSearchMaxIter": 4,
+  "scene": "../../bots/lab_scenes/fr3_tabletop/fr3_tabletop.superdex_scene",
+  "slots": {
+    "right": {
+      "armEffortLimitScale": 0.9,
+      "bot": "fr3_2f85",
+      "gravityCompensated": false,
+      "controllers": {
+        "arm": "idc_jsc"
+      },
+      "requires": [
+        "tcp",
+        "collision_links"
+      ],
+      "actuators": [
+        {
+          "joints": [
+            "fr3_joint[1-7]"
+          ],
+          "type": "idc_jsc",
+          "kp": [
+            900,
+            900,
+            900,
+            900,
+            1600,
+            1600,
+            1600
+          ],
+          "kd": [
+            30,
+            30,
+            30,
+            30,
+            80,
+            80,
+            80
+          ],
+          "velocityFeedForward": true,
+          "accelerationFeedForward": true
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "name": "start",
+      "kind": "joint_pool_reset",
+      "params": {
+        "joints": "arm",
+        "pool": "pools/reach_fr3_2f85_above_table_v1_starts.pose_pool",
+        "poolFnv1a64": "9390a4bd45dd9364"
+      }
+    }
+  ],
+  "commands": [
+    {
+      "name": "goal",
+      "kind": "pose_command",
+      "params": {
+        "frame": "arm.tcp",
+        "periodS": [
+          4.0,
+          4.0
+        ],
+        "strictM": 0.001,
+        "strictDeg": 0.2,
+        "coarseM": 0.01,
+        "coarseDeg": 2.0,
+        "windowS": 1.0,
+        "keypointSize": 0.3,
+        "historyScale": 20.0,
+        "goalBank": "above_table_v1",
+        "goalBanks": "pools/reach_fr3_2f85.goal_banks.json"
+      }
+    }
+  ],
+  "observations": [
+    {
+      "name": "joint_pos",
+      "feature": "arm.joints.from_initial",
+      "noise": "Uniform",
+      "noiseLow": -0.01,
+      "noiseHigh": 0.01
+    },
+    {
+      "name": "joint_vel",
+      "feature": "arm.joint_velocities",
+      "noise": "Uniform",
+      "noiseLow": -0.01,
+      "noiseHigh": 0.01
+    },
+    {
+      "name": "goal_position",
+      "feature": "goal.target.translation_from_base"
+    },
+    {
+      "name": "keypoint_offsets",
+      "feature": "goal.keypoint_offsets"
+    },
+    {
+      "name": "position_coarse",
+      "feature": "goal.position_error_in_frame",
+      "clip": [
+        -0.01,
+        0.01
+      ],
+      "scale": [
+        100.0
+      ]
+    },
+    {
+      "name": "orientation_coarse",
+      "feature": "goal.rotation_error_in_frame",
+      "clip": [
+        -0.3490658503988659,
+        0.3490658503988659
+      ],
+      "scale": [
+        2.864788975654116
+      ]
+    },
+    {
+      "name": "position_fine",
+      "feature": "goal.position_error_in_frame",
+      "clip": [
+        -0.0005,
+        0.0005
+      ],
+      "scale": [
+        2000.0
+      ]
+    },
+    {
+      "name": "orientation_fine",
+      "feature": "goal.rotation_error_in_frame",
+      "clip": [
+        -0.004363323129985824,
+        0.004363323129985824
+      ],
+      "scale": [
+        229.1831180523293
+      ]
+    },
+    {
+      "name": "error_history",
+      "feature": "goal.error_history"
+    },
+    {
+      "name": "command_state",
+      "feature": "arm.target_offset",
+      "clip": [
+        -6.283185307179586,
+        6.283185307179586
+      ]
+    },
+    {
+      "name": "action",
+      "feature": "action",
+      "clip": [
+        -50.0,
+        50.0
+      ]
+    },
+    {
+      "name": "filter_pos",
+      "feature": "arm.filter.position.from_initial"
+    },
+    {
+      "name": "filter_vel",
+      "feature": "arm.filter.velocity"
+    },
+    {
+      "name": "filter_acc",
+      "feature": "arm.filter.acceleration"
+    },
+    {
+      "name": "filter_stop",
+      "feature": "arm.filter.stop.from_initial"
+    }
+  ],
+  "critic": [
+    {
+      "name": "joint_pos",
+      "feature": "arm.joints.from_initial"
+    },
+    {
+      "name": "joint_vel",
+      "feature": "arm.joint_velocities"
+    },
+    {
+      "name": "goal_position",
+      "feature": "goal.target.translation_from_base"
+    },
+    {
+      "name": "keypoint_offsets",
+      "feature": "goal.keypoint_offsets"
+    },
+    {
+      "name": "position_coarse",
+      "feature": "goal.position_error_in_frame",
+      "clip": [
+        -0.01,
+        0.01
+      ],
+      "scale": [
+        100.0
+      ]
+    },
+    {
+      "name": "orientation_coarse",
+      "feature": "goal.rotation_error_in_frame",
+      "clip": [
+        -0.3490658503988659,
+        0.3490658503988659
+      ],
+      "scale": [
+        2.864788975654116
+      ]
+    },
+    {
+      "name": "position_fine",
+      "feature": "goal.position_error_in_frame",
+      "clip": [
+        -0.0005,
+        0.0005
+      ],
+      "scale": [
+        2000.0
+      ]
+    },
+    {
+      "name": "orientation_fine",
+      "feature": "goal.rotation_error_in_frame",
+      "clip": [
+        -0.004363323129985824,
+        0.004363323129985824
+      ],
+      "scale": [
+        229.1831180523293
+      ]
+    },
+    {
+      "name": "error_history",
+      "feature": "goal.error_history"
+    },
+    {
+      "name": "command_state",
+      "feature": "arm.target_offset",
+      "clip": [
+        -6.283185307179586,
+        6.283185307179586
+      ]
+    },
+    {
+      "name": "action",
+      "feature": "action",
+      "clip": [
+        -50.0,
+        50.0
+      ]
+    },
+    {
+      "name": "filter_pos",
+      "feature": "arm.filter.position.from_initial"
+    },
+    {
+      "name": "filter_vel",
+      "feature": "arm.filter.velocity"
+    },
+    {
+      "name": "filter_acc",
+      "feature": "arm.filter.acceleration"
+    },
+    {
+      "name": "filter_stop",
+      "feature": "arm.filter.stop.from_initial"
+    }
+  ],
+  "actionFilters": [
+    {
+      "kind": "joint_qp",
+      "controller": "arm",
+      "maxVelocity": [
+        2.358,
+        2.358,
+        2.358,
+        2.358,
+        4.734,
+        3.762,
+        4.734
+      ],
+      "maxAcceleration": [
+        9.0,
+        9.0,
+        9.0,
+        9.0,
+        9.0,
+        9.0,
+        9.0
+      ],
+      "maxJerk": [
+        4500.0,
+        4500.0,
+        4500.0,
+        4500.0,
+        4500.0,
+        4500.0,
+        4500.0
+      ],
+      "positionMargin": [
+        0.08
+      ],
+      "collisionGeometry": "jqp/fr3_2f85_table.collision_geometry.json",
+      "collisionRelaxation": "minimum_violation",
+      "obstacleInfeasible": "relax",
+      "solveFailure": "brake_and_fault"
+    }
+  ],
+  "actions": [
+    {
+      "controller": "arm",
+      "deltaFrom": "stop",
+      "scale": [
+        0.075
+      ],
+      "gainCommand": "goal",
+      "gainMin": 0.1,
+      "gainPositionRamp": [
+        0.0005,
+        0.00931
+      ],
+      "gainRotationRampDeg": [
+        0.415,
+        2.328
+      ],
+      "actionMap": "square",
+      "clampToLimits": false
+    }
+  ],
+  "globals": [
+    {
+      "name": "tolerance_scale",
+      "default": 50.0,
+      "eval": 1.0
+    },
+    {
+      "name": "action_rate_weight",
+      "default": -0.0005,
+      "eval": -0.0005
+    },
+    {
+      "name": "joint_vel_weight",
+      "default": -0.0005,
+      "eval": -0.0005
+    }
+  ],
+  "curricula": [
+    {
+      "name": "action_rate_weight",
+      "kind": "reward_curriculum",
+      "global": "action_rate_weight",
+      "params": {
+        "stages": [
+          {
+            "step": 0,
+            "weight": -0.0005
+          },
+          {
+            "step": 7800,
+            "weight": -0.025
+          }
+        ]
+      }
+    },
+    {
+      "name": "joint_vel_weight",
+      "kind": "reward_curriculum",
+      "global": "joint_vel_weight",
+      "params": {
+        "stages": [
+          {
+            "step": 0,
+            "weight": -0.0005
+          },
+          {
+            "step": 7800,
+            "weight": -0.005
+          }
+        ]
+      }
+    },
+    {
+      "name": "tolerance",
+      "kind": "tolerance_curriculum",
+      "global": "tolerance_scale",
+      "params": {
+        "command": "goal",
+        "toleranceScale": "tolerance_scale",
+        "threshold": 0.5,
+        "shrink": 0.7,
+        "min": 1.0
+      }
+    }
+  ],
+  "rewards": [
+    {
+      "name": "position_tracking",
+      "kind": "feature",
+      "weight": -0.2,
+      "params": {
+        "feature": "goal.error"
+      }
+    },
+    {
+      "name": "position_tracking_fine",
+      "kind": "bring_object_reward",
+      "weight": 0.1,
+      "params": {
+        "command": "goal",
+        "object": "arm.tcp",
+        "std": 0.1,
+        "kernel": "tanh"
+      }
+    },
+    {
+      "name": "keypoint_tracking",
+      "kind": "pose_keypoint_reward",
+      "weight": 1.0,
+      "params": {
+        "command": "goal",
+        "frame": "arm.tcp",
+        "std": 0.2,
+        "size": 0.45,
+        "centred": true
+      }
+    },
+    {
+      "name": "keypoint_tracking_sharp",
+      "kind": "pose_keypoint_reward",
+      "weight": 1.0,
+      "params": {
+        "command": "goal",
+        "frame": "arm.tcp",
+        "std": 0.05,
+        "size": 0.45,
+        "centred": true
+      }
+    },
+    {
+      "name": "backslide",
+      "kind": "tolerance_backslide",
+      "weight": 0.2,
+      "params": {
+        "command": "goal",
+        "cap": 3,
+        "toleranceScale": "tolerance_scale"
+      }
+    },
+    {
+      "name": "potential_shaping",
+      "kind": "tolerance_potential",
+      "weight": 1.0,
+      "params": {
+        "command": "goal",
+        "gamma": 0.994,
+        "cap": 50
+      }
+    },
+    {
+      "name": "dwell",
+      "kind": "tolerance_dwell",
+      "weight": 1.0,
+      "params": {
+        "command": "goal",
+        "rhoMax": 1,
+        "toleranceScale": "tolerance_scale"
+      }
+    },
+    {
+      "name": "joint_margin",
+      "kind": "joint_margin",
+      "weight": -1.0,
+      "params": {
+        "joints": "arm",
+        "command": "goal",
+        "epsilon": 0.05,
+        "rhoGate": 10
+      }
+    },
+    {
+      "name": "improvement",
+      "kind": "tolerance_improvement",
+      "weight": 26.831,
+      "params": {
+        "command": "goal",
+        "beta": 0.5,
+        "toleranceScale": "tolerance_scale"
+      }
+    },
+    {
+      "name": "action_rate",
+      "kind": "action_rate_l2",
+      "weightGlobal": "action_rate_weight"
+    },
+    {
+      "name": "joint_vel",
+      "kind": "squared_norm",
+      "params": {
+        "feature": "arm.joint_velocities"
+      },
+      "weightGlobal": "joint_vel_weight"
+    },
+    {
+      "name": "fallback_step1",
+      "kind": "feature",
+      "weight": -2.0,
+      "params": {
+        "feature": "arm.filter.unsafe_pair_share"
+      }
+    },
+    {
+      "name": "fallback_step2",
+      "kind": "feature",
+      "weight": -2.0,
+      "params": {
+        "feature": "arm.filter.relaxed_share"
+      }
+    }
+  ],
+  "terminations": [
+    {
+      "name": "arm_fault",
+      "feature": "arm.fault",
+      "compare": "Above",
+      "threshold": 0.5
+    },
+    {
+      "name": "filter_fault",
+      "feature": "arm.filter.fault",
+      "compare": "Above",
+      "threshold": 0.5
+    },
+    {
+      "name": "arm_table_contact",
+      "feature": "collision_links.contact_force.scene/table/table",
+      "compare": "Above",
+      "threshold": 50.0,
+      "substeps": true
+    },
+    {
+      "name": "ee_table_contact",
+      "feature": "links:2f_85_{base_link,left_*,right_*}.contact_force.scene/table/table",
+      "compare": "Above",
+      "threshold": 50.0,
+      "substeps": true
+    }
+  ],
+  "metrics": [
+    {
+      "name": "pose/position_error",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.error"
+      }
+    },
+    {
+      "name": "pose/rotation_error",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.rotation_error"
+      }
+    },
+    {
+      "name": "pose/strict_success",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.strict_success"
+      }
+    },
+    {
+      "name": "pose/coarse_success",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.coarse_success"
+      }
+    },
+    {
+      "name": "pose/window_error",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.window_error"
+      }
+    },
+    {
+      "name": "pose/window_rotation_error",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.window_rotation_error"
+      }
+    },
+    {
+      "name": "pose/entered",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.entered"
+      }
+    },
+    {
+      "name": "pose/entered_fraction",
+      "kind": "feature",
+      "reduce": "Mean",
+      "params": {
+        "feature": "goal.entered"
+      }
+    },
+    {
+      "name": "pose/contained",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.contained"
+      }
+    },
+    {
+      "name": "contact/table_force_max",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "collision_links.contact_force.scene/table/table"
+      }
+    },
+    {
+      "name": "drive/arm_fault",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "arm.fault"
+      }
+    },
+    {
+      "name": "drive/filter_fault",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "arm.filter.fault"
+      }
+    },
+    {
+      "name": "drive/reference_jerk_max",
+      "kind": "feature_abs_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "arm.filter.jerk"
+      }
+    },
+    {
+      "name": "drive/reference_jerk_mean",
+      "kind": "feature_abs_max",
+      "reduce": "Mean",
+      "params": {
+        "feature": "arm.filter.jerk"
+      }
+    },
+    {
+      "name": "drive/limit_excess_max",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "arm.filter.limit_excess"
+      }
+    },
+    {
+      "name": "drive/unsafe_pair_solves",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "arm.filter.unsafe_pairs"
+      }
+    },
+    {
+      "name": "drive/relaxed_solves",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "arm.filter.relaxed"
+      }
+    },
+    {
+      "name": "fallback/step1_rate",
+      "kind": "feature",
+      "reduce": "Mean",
+      "params": {
+        "feature": "arm.filter.unsafe_pair_share"
+      }
+    },
+    {
+      "name": "fallback/step2_rate",
+      "kind": "feature",
+      "reduce": "Mean",
+      "params": {
+        "feature": "arm.filter.relaxed_share"
+      }
+    },
+    {
+      "name": "fallback/step1_episodes",
+      "kind": "feature_any_above",
+      "reduce": "Max",
+      "params": {
+        "feature": "arm.filter.unsafe_pairs",
+        "threshold": 0.5
+      }
+    },
+    {
+      "name": "fallback/step2_episodes",
+      "kind": "feature_any_above",
+      "reduce": "Max",
+      "params": {
+        "feature": "arm.filter.relaxed",
+        "threshold": 0.5
+      }
+    },
+    {
+      "name": "drive/relaxation_fallbacks",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "arm.filter.relaxation_fallbacks"
+      }
+    },
+    {
+      "name": "contact/ee_table_force_max",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "links:2f_85_{base_link,left_*,right_*}.contact_force.scene/table/table"
+      }
+    },
+    {
+      "name": "contact/arm_table_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:collision_links.contact_force.scene/table/table"
+      }
+    },
+    {
+      "name": "contact/ee_table_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:2f_85_{base_link,left_*,right_*}.contact_force.scene/table/table"
+      }
+    },
+    {
+      "name": "bound/active",
+      "kind": "feature_any_above",
+      "reduce": "Mean",
+      "params": {
+        "feature": "arm.bound_targets",
+        "threshold": 0.5
+      }
+    },
+    {
+      "name": "target/past_limit_share",
+      "kind": "feature_any_above",
+      "reduce": "Mean",
+      "params": {
+        "feature": "arm.target_limit_excess",
+        "threshold": 1e-06
+      }
+    },
+    {
+      "name": "target/past_limit_max",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "arm.target_limit_excess"
+      }
+    },
+    {
+      "name": "clip/action_share",
+      "kind": "feature_any_above",
+      "reduce": "Mean",
+      "params": {
+        "feature": "action",
+        "threshold": 50.0
+      }
+    },
+    {
+      "name": "clip/offset_share",
+      "kind": "feature_any_above",
+      "reduce": "Mean",
+      "params": {
+        "feature": "arm.target_offset",
+        "threshold": 6.283185307179586
+      }
+    }
+  ]
+}
