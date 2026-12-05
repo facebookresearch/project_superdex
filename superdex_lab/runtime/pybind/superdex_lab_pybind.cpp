@@ -747,19 +747,6 @@ NB_MODULE(superdex_lab_py, m) {
       },
       nb::arg("argv") = nb::none());
 
-#if MOCHI_INTERNAL
-  m.attr("HAS_VISION") = SUPERDEX_LAB_VISION != 0;
-
-  nb::class_<PyBatchedPolicy> const batchedPolicy(
-      m,
-      "BatchedPolicy",
-      "A policy that decides for many envs at once on its own threads, while those envs wait. "
-      "Pass a subclass such as `VisionPolicy` to `Collector.set_policy(batched=...)`.");
-#if SUPERDEX_LAB_VISION
-  superdex::lab::py::RegisterVision(m);
-#endif
-#endif // MOCHI_INTERNAL
-
   nb::class_<PyMlpPolicy>(m, "MlpPolicy")
       .def(
           nb::new_(&PyMlpPolicy::Make),
@@ -798,8 +785,7 @@ NB_MODULE(superdex_lab_py, m) {
           nb::call_guard<nb::gil_scoped_release>(),
           "Collect episodes from the envs of the lab file `lab_path`.\n\n"
           "`cameras` (default False): also run the bot scene's cameras that have a capture clock "
-          "(a delay line setting when each image is captured; see `LabConfig::cameras`), so a "
-          "`VisionPolicy` can render their latest captures.")
+          "(a delay line setting when each image is captured; see `LabConfig::cameras`).")
       .def(
           "set_policy",
           &PyCollector::SetPolicy,
@@ -820,7 +806,7 @@ NB_MODULE(superdex_lab_py, m) {
           "- a policy file `policy_path` (`.superdex_policy` or scripted);\n"
           "- an in-memory MLP `mlp`;\n"
 #if MOCHI_INTERNAL
-          "- a `BatchedPolicy` `batched` (e.g. a `VisionPolicy`).\n"
+          "- a `BatchedPolicy` `batched`.\n"
 #endif
           "Giving a file and `mlp` raises. `action_std` is noise on the policy's action means, in "
           "physical action units, except for policy-driven decisions with `tanh_scale` (one per "

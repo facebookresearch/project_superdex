@@ -1089,7 +1089,7 @@ struct CameraImageSpec : robotics::ImageTransformParams {
   std::string camera;
   /// The decisions whose images of this camera the policy sees, the decision's last: its frame
   /// history (an episode's first decision repeats its own image), which the policy keeps; 1: the
-  /// decision's image alone. Part of the camera's image record (VisionStage::CameraRecords).
+  /// decision's image alone.
   int history = 1;
 
   MOCHI_STRUCT_BEGIN(superdex::lab::CameraImageSpec)

@@ -155,7 +155,7 @@ struct EnvSpec {
   /// critic or value head reads this one group; deployed policies never do. Empty for none.
   Features critic{};
   /// The lab's camera images in its order (LabConfig::images); empty for none. The env renders
-  /// nothing: a camera policy renders them (superdex_lab's VisionPolicy).
+  /// nothing: a camera policy renders them.
   std::vector<ImageSpec> images{};
   /// The physics time of one decision (s), the physics rate (Hz) and the decisions an episode may
   /// take.
