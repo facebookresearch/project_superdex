@@ -40,7 +40,14 @@ endif ()
 # What library type to build:
 #-----------------------------------------------------------------------------
 
-option(MOCHI_BUILD_SHARED "Build mochi subprojects as shared/dynamic libraries (else static)" ON)
+# WebAssembly builds are static, with no Python bindings and no desktop applications.
+if (EMSCRIPTEN)
+    set(_mochi_native_default OFF)
+else ()
+    set(_mochi_native_default ON)
+endif ()
+
+option(MOCHI_BUILD_SHARED "Build mochi subprojects as shared/dynamic libraries (else static)" ${_mochi_native_default})
 
 #-----------------------------------------------------------------------------
 # What targets to build:
@@ -48,7 +55,7 @@ option(MOCHI_BUILD_SHARED "Build mochi subprojects as shared/dynamic libraries (
 
 option(MOCHI_BUILD_BENCHMARKS "Build mochi benchmark applications" OFF)
 option(MOCHI_BUILD_IMGUIOS "Build imguios (first-party dependency)" OFF)
-option(MOCHI_BUILD_DEBUGGER "Build mochi debugger application" ON)
+option(MOCHI_BUILD_DEBUGGER "Build mochi debugger application" ${_mochi_native_default})
 option(MOCHI_BUILD_TESTS "Build mochi unit test applications" OFF)
 option(MOCHI_BUILD_RENDERER "Build mochi_renderer subproject (requires Filament)" OFF)
 option(MOCHI_BUILD_MESH_LIB "Build the mochi_mesh library" OFF)
@@ -65,7 +72,7 @@ option(MOCHI_USE_CCACHE "Let third-party builds wrap the compiler in ccache if o
 option(MOCHI_USE_DOUBLE_PRECISION "Use 64-bit double-precision floating point" OFF)
 option(MOCHI_USE_EIGEN "Compile with Eigen to enable some experimental features" ON)
 option(MOCHI_USE_HDF5 "Compile with HDF5 to enable use of the H5 file format" ON)
-option(MOCHI_USE_PYBIND "Compile Python bindings for select subprojects" ON)
+option(MOCHI_USE_PYBIND "Compile Python bindings for select subprojects" ${_mochi_native_default})
 option(MOCHI_USE_TINYFILEDIALOG "Compile with tinyfiledialog for file dialog support in ImGui applications" OFF)
 option(MOCHI_USE_TRACY "Compile with Tracy to enable profiling" OFF)
 option(MOCHI_BUILD_TRACY_GUI "Build the tracy-profiler GUI alongside Mochi" OFF)
@@ -77,6 +84,17 @@ if (MOCHI_INTERNAL)
     message(FATAL_ERROR "[Mochi] Internal builds are not supported with CMake.")
 endif ()
 set(MOCHI_INTERNAL OFF CACHE BOOL "Only external builds are supported with CMake." FORCE)
+
+if (EMSCRIPTEN)
+    foreach (_mochi_option IN ITEMS MOCHI_BUILD_ALL MOCHI_BUILD_SHARED MOCHI_USE_PYBIND MOCHI_BUILD_DEBUGGER
+             MOCHI_BUILD_IMGUIOS MOCHI_BUILD_MESH_CLI)
+        if (${_mochi_option})
+            message(FATAL_ERROR "[Mochi] ${_mochi_option} is not supported in WebAssembly builds.")
+        endif ()
+    endforeach ()
+    unset(_mochi_option)
+endif ()
+unset(_mochi_native_default)
 
 if (MOCHI_USE_AVX512 AND NOT MOCHI_ARCH_X64)
     message(FATAL_ERROR "[Mochi] MOCHI_USE_AVX512 requires an x64 target architecture.")
@@ -116,8 +134,13 @@ include(CheckCXXCompilerFlag)
 
 set(MOCHI_COMPILE_OPTIONS)
 
+if (EMSCRIPTEN)
+    # WebAssembly SIMD128, and none of the native settings below, as Meta's Buck build compiles Mochi
+    # for the web.
+    list(APPEND MOCHI_COMPILE_OPTIONS -msimd128)
+
 # Settings shared by Clang and GCC (but not ClangCL)
-if ((_mochi_compiler_clang AND NOT _mochi_compiler_clang_cl) OR _mochi_compiler_gcc)
+elseif ((_mochi_compiler_clang AND NOT _mochi_compiler_clang_cl) OR _mochi_compiler_gcc)
     list(APPEND MOCHI_COMPILE_OPTIONS
         -ffunction-sections
         -fdata-sections
@@ -180,7 +203,9 @@ endif ()
 
 # Settings unique to Clang (not GCC, not ClangCL)
 if (_mochi_compiler_clang AND NOT _mochi_compiler_clang_cl)
-    list(APPEND MOCHI_COMPILE_OPTIONS -ftrivial-auto-var-init=zero)
+    if (NOT EMSCRIPTEN)
+        list(APPEND MOCHI_COMPILE_OPTIONS -ftrivial-auto-var-init=zero)
+    endif ()
 
     # Mochi uses C++ designated initializers with optional fields (unspecified fields use defaults).
     # Clang versions that support -Wmissing-designated-field-initializers warn on this pattern, which

@@ -200,7 +200,17 @@ if (MOCHI_USE_HDF5 OR MOCHI_BUILD_RENDERER)
         # The zlib target still exists for CMake logic, but won't be built.
         if(TARGET zlib)
             set_target_properties(zlib PROPERTIES EXCLUDE_FROM_ALL TRUE)
+            # Emscripten builds every library static, so the shared target would name its archive
+            # libz.a too, which Ninja rejects as two rules for one file.
+            if (EMSCRIPTEN)
+                set_target_properties(zlib PROPERTIES OUTPUT_NAME z_shared)
+            endif ()
         endif()
+
+        # Buck compiles zlib with -O3 for the web too, rather than the WebAssembly default -Oz.
+        if (EMSCRIPTEN)
+            target_compile_options(zlibstatic PRIVATE $<$<CONFIG:Release>:-O3>)
+        endif ()
 
         mochi_target_ignore_all_warnings(zlibstatic)
         set_target_properties(
@@ -278,6 +288,11 @@ if (MOCHI_USE_HDF5)
             target_include_directories(hdf5-static PRIVATE "${ZLIB_INCLUDE_DIR_GEN}")
         endif ()
 
+        # WebAssembly has no floating-point exception flags: Emscripten's fenv.h defines no FE_INVALID.
+        if (EMSCRIPTEN)
+            target_compile_definitions(hdf5-static PRIVATE FE_INVALID=0)
+        endif ()
+
         set_target_properties(hdf5_cpp-static PROPERTIES FOLDER "third_party")
         set_target_properties(hdf5_hl_cpp-static PROPERTIES FOLDER "third_party")
         set_target_properties(hdf5_hl-static PROPERTIES FOLDER "third_party")
@@ -322,6 +337,12 @@ endif ()
 add_library(xxhash INTERFACE)
 target_include_directories(xxhash INTERFACE "xxhash")
 set_target_properties(xxhash PROPERTIES FOLDER "third_party")
+
+# With -msimd128, xxhash.h includes Emscripten's <arm_neon.h> inside its extern "C" block, which does
+# not compile as C++. Hiding <arm_neon.h> from it selects the scalar code instead.
+if (EMSCRIPTEN)
+    target_compile_options(xxhash INTERFACE "-DXXH_HAS_INCLUDE(x)=0")
+endif ()
 
 #-----------------------------------------------------------------------------
 # miniz (zip archive read/write)

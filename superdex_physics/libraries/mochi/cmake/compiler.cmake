@@ -76,6 +76,11 @@ set(_mochi_msvc_toolset_min "14.30")
 set(_mochi_apple_clang_min "21")
 
 function (_mochi_check_64bit_target)
+    # WebAssembly builds are wasm32.
+    if (EMSCRIPTEN)
+        return ()
+    endif ()
+
     set(_hint "Configure with a compiler that targets 64-bit, in a fresh build directory.")
     if (WIN32)
         string(APPEND _hint
@@ -122,6 +127,18 @@ function (_mochi_check_language_compiler lang)
                 "${_detected}\n"
                 "Install a newer NDK with the Android SDK Manager, for example: sdkmanager \"ndk;27.2.12479018\"\n"
                 "and configure with -DCMAKE_TOOLCHAIN_FILE=<ndk>/build/cmake/android.toolchain.cmake.\n"
+                "${_mochi_stale}\n"
+                "${_mochi_bypass}")
+        endif ()
+    elseif (EMSCRIPTEN)
+        # WebAssembly, configured through Emscripten's toolchain file (emcmake). emcc reports the Clang it
+        # bundles.
+        if (NOT _id STREQUAL "Clang" OR _version VERSION_LESS 17)
+            message(FATAL_ERROR
+                "[Mochi] Supported ${lang} compiler for WebAssembly: Emscripten's Clang 17 or newer.\n"
+                "${_detected}\n"
+                "Install and activate the Emscripten SDK (https://emscripten.org/docs/getting_started/downloads.html),\n"
+                "then configure with: emcmake cmake ...\n"
                 "${_mochi_stale}\n"
                 "${_mochi_bypass}")
         endif ()

@@ -238,6 +238,12 @@ function (mochi_set_compiler_options target_name)
             ${MOCHI_COMPILE_OPTIONS}
     )
 
+    # In WebAssembly Release builds the default is -Oz; Mochi's own code is optimized for speed, as in
+    # Buck. PRIVATE, so that code using Mochi keeps its own optimization level.
+    if (EMSCRIPTEN)
+        target_compile_options(${target_name} PRIVATE $<$<CONFIG:Release>:-O3>)
+    endif ()
+
 endfunction ()
 
 #-----------------------------------------------------------------------------

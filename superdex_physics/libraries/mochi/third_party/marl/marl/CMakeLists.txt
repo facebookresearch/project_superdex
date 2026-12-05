@@ -24,9 +24,9 @@ project(Marl
     LANGUAGES C CXX ASM
 )
 
-if (EMSCRIPTEN)
-    add_compile_options(-O3 -pthread)
-endif()
+# [Mochi] Removed upstream's `add_compile_options(-O3 -pthread)` for EMSCRIPTEN. Mochi's WebAssembly
+# build is single-threaded and builds marl as Buck does: -pthread would build marl for shared-memory
+# threads, which need SharedArrayBuffer, and -O3 would override the build type's optimization level.
 
 include(CheckCXXSourceCompiles)
 

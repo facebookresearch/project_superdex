@@ -64,7 +64,13 @@ if (WIN32 AND (NOT CMAKE_SYSTEM_PROCESSOR OR CMAKE_SYSTEM_PROCESSOR STREQUAL "")
     message(STATUS "[Mochi] CMAKE_SYSTEM_PROCESSOR was empty. Defaulting to: ${CMAKE_SYSTEM_PROCESSOR}")
 endif()
 
-if (${CMAKE_SYSTEM_PROCESSOR} MATCHES "arm64|armv|aarch64")
+# Emscripten's toolchain file reports CMAKE_SYSTEM_PROCESSOR as x86 for projects that test bitness, so
+# WebAssembly is identified by the toolchain instead.
+if (EMSCRIPTEN)
+    message(STATUS "[Mochi] Target Architecture: wasm32")
+    set(MOCHI_ARCH_ARM false)
+    set(MOCHI_ARCH_X64 false)
+elseif (${CMAKE_SYSTEM_PROCESSOR} MATCHES "arm64|armv|aarch64")
     message(STATUS "[Mochi] Target Architecture: ${CMAKE_SYSTEM_PROCESSOR}")
     set(MOCHI_ARCH_ARM true)
     set(MOCHI_ARCH_X64 false)
@@ -116,4 +122,26 @@ if (MSVC)
     # Debug and inherits the MSVC default of 0 in optimized configs. Match that across all targets.
     # To enable iterator debugging instead, we would also have to modify Filament's CMake configuration.
     add_compile_definitions($<$<COMPILE_LANGUAGE:C,CXX>:_ITERATOR_DEBUG_LEVEL=0>)
+endif ()
+
+#-----------------------------------------------------------------------------
+# WebAssembly: global compiler options (including third-party libraries built from source)
+#-----------------------------------------------------------------------------
+
+if (EMSCRIPTEN)
+    # WebAssembly exception handling, for C++ exceptions and for setjmp/longjmp in C. Every object and
+    # the link must use the same exception model.
+    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-fwasm-exceptions>)
+    add_link_options(-fwasm-exceptions)
+
+    # ThinLTO except in Debug builds, as Meta's Buck build compiles and links for the web.
+    add_compile_options($<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<NOT:$<CONFIG:Debug>>>:-flto=thin>)
+    add_link_options($<$<NOT:$<CONFIG:Debug>>:-flto=thin>)
+
+    # Release builds optimize for size (-Oz), as Buck's WebAssembly platform does. Mochi's own targets
+    # (mochi_set_compiler_options), zlib and draco ask for -O3, as they do in Buck.
+    foreach (_mochi_lang IN ITEMS C CXX)
+        string(REGEX REPLACE "-O[0-9sz]" "-Oz" CMAKE_${_mochi_lang}_FLAGS_RELEASE "${CMAKE_${_mochi_lang}_FLAGS_RELEASE}")
+    endforeach ()
+    unset(_mochi_lang)
 endif ()
