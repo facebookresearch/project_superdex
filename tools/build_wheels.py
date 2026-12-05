@@ -76,6 +76,7 @@ NATIVE_DISTRIBUTIONS = (
 )
 PURE_DISTRIBUTIONS = (
     "superdex_lab",
+    "superdex_learning",
     "superdex_meta",
 )
 ALL_DISTRIBUTIONS = NATIVE_DISTRIBUTIONS + PURE_DISTRIBUTIONS
@@ -91,6 +92,7 @@ DISTRIBUTION_DIRECTORIES = {
     "superdex_physics_debugger": Path("superdex_physics_debugger"),
     "superdex_studio": Path("superdex_studio"),
     "superdex_lab": Path("superdex_lab"),
+    "superdex_learning": Path("superdex_learning"),
     "superdex_meta": Path("superdex_meta"),
 }
 

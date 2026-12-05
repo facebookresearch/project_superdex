@@ -266,6 +266,7 @@ jobs:
           python tools/build_wheels.py \
             --output wheelhouse \
             --only superdex_lab \
+            --only superdex_learning \
             --only superdex_meta
 
       - name: Build the SuperDex Lab source distribution

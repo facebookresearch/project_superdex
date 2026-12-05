@@ -182,7 +182,7 @@ TOOL_DISTRIBUTIONS = (
     ),
 )
 
-PURE_WHEEL_NAMES = ("superdex_lab", "superdex")
+PURE_WHEEL_NAMES = ("superdex_lab", "superdex_learning", "superdex")
 FP64_WHEEL_NAMES = (
     "superdex_physics_fp64",
     "superdex_robotics_fp64",
@@ -1181,8 +1181,8 @@ def check_wheel_contents(wheels: list[Path]) -> list[str]:
 # a package mirror and GitHub, which is every CI run. A wheelhouse missing them is now incomplete rather than expected,
 # so a regression fails here instead of passing quietly.
 UNBUILT_WHEELS = {
-    "Darwin": ("superdex", "superdex_lab"),
-    "Windows": ("superdex", "superdex_lab"),
+    "Darwin": ("superdex", "superdex_lab", "superdex_learning"),
+    "Windows": ("superdex", "superdex_lab", "superdex_learning"),
 }
 
 # Listed rather than taken from the keys above, so that emptying an entry cannot silently
@@ -1771,6 +1771,11 @@ def _base_environment() -> dict[str, str]:
 ########################################################################################
 
 
+# Distributions no runtime check installs, so their requirements are not downloaded: Torch alone,
+# which superdex-learning needs, is gigabytes per platform.
+UNINSTALLED_WHEEL_NAMES = ("superdex_learning",)
+
+
 def third_party_requirements(wheels: list[Path]) -> tuple[list[str], list[str]]:
     """Requirements of the SuperDex wheels that are not SuperDex wheels themselves."""
 
@@ -1781,6 +1786,8 @@ def third_party_requirements(wheels: list[Path]) -> tuple[list[str], list[str]]:
     requirements = set()
     problems = []
     for wheel in wheels:
+        if _wheel_distribution(wheel) in UNINSTALLED_WHEEL_NAMES:
+            continue
         message = BytesParser(policy=policy.default).parsebytes(
             _metadata(wheel).encode("utf-8")
         )
