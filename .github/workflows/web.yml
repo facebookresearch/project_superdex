@@ -1,0 +1,108 @@
+# Build SuperDex in the browser (superdex_web) with Emscripten, test it under node, and check the test
+# site in headless Chrome.
+#
+# Run it by hand from the Actions tab, like the other workflows here: there is no pull request to
+# check. `link` picks the WebAssembly link: `fast` (-O1, about a minute) for checking a change,
+# `full` (-O3 and Binaryen's optimizer, a 30% smaller .wasm) for a runtime that pages will use.
+#
+# It uploads the test site, bundled with the runtime it built, as the `superdex-web` artifact: serve
+# its folder over HTTP and open index.html.
+#
+# Every `uses:` is pinned to a 40-character commit SHA, with the release in a trailing comment (see
+# wheels.yml), and so is the Emscripten SDK: the commit of its 4.0.19 tag, which installs the release
+# that superdex_web's CMake build is tested with.
+name: web
+
+on:
+  workflow_dispatch:
+    inputs:
+      link:
+        description: 'WebAssembly link: fast (-O1) or full (-O3)'
+        type: choice
+        default: fast
+        options:
+          - fast
+          - full
+
+# Read-only. Nothing here writes to the repository or needs a secret.
+permissions:
+  contents: read
+
+concurrency:
+  # A fast run and a full run build different runtimes, so neither cancels the other.
+  group: web-${{ github.ref }}-${{ inputs.link }}
+  cancel-in-progress: true
+
+env:
+  EMSDK_VERSION: 4.0.19
+  EMSDK_COMMIT: 0939a8fc46e98816b0b62ec69568f59791d7f1a6 # 4.0.19
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    # A runaway guard, not a target.
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.12'
+
+      - name: Install Ninja and the Emscripten SDK
+        shell: bash
+        run: |
+          python -m pip install ninja
+          git init --quiet "$RUNNER_TEMP/emsdk"
+          git -C "$RUNNER_TEMP/emsdk" fetch --quiet --depth 1 https://github.com/emscripten-core/emsdk.git "$EMSDK_COMMIT"
+          git -C "$RUNNER_TEMP/emsdk" checkout --quiet FETCH_HEAD
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+
+      - name: Configure
+        shell: bash
+        env:
+          LINK: ${{ inputs.link }}
+        # One link at a time: a ThinLTO link of a whole program takes a few GB of memory.
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          emcmake cmake -G Ninja -S . -B build-web \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DMOCHI_BUILD_TESTS=ON \
+            -DSUPERDEX_WEB_WASM_LINK="$LINK" \
+            -DCMAKE_JOB_POOLS=link=1 \
+            -DCMAKE_JOB_POOL_LINK=link
+
+      - name: Build
+        shell: bash
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          cmake --build build-web --target superdex_viewer scene_bench_node superdex_web_test
+
+      - name: Test under node
+        shell: bash
+        run: ctest --test-dir build-web -R superdex_web_test --no-tests=error --output-on-failure
+
+      - name: Check the test site in Chrome
+        shell: bash
+        env:
+          CHROMIUM: google-chrome
+        # The SDK's node (24): check_site.mjs needs node 22 or newer, for its WebSocket client.
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          python superdex_web/embed/pack_embeds.py bundle --runtime build-web/bin --out superdex-web \
+            --site superdex_web/examples/site
+          node superdex_web/examples/site/check_site.mjs superdex-web "$RUNNER_TEMP/shots"
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: superdex-web
+          path: superdex-web
+
+      - name: Upload the site check's screenshots
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: superdex-web-screenshots
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
