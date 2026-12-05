@@ -81,6 +81,7 @@ class VisionPolicy(BatchedPolicy):
         frames_on_host: bool = False,
         feature_dim: int = 0,
         policy_context: bool = False,
+        encoder: str = "",
         allow_image_mismatch: bool = False,
         check_image_records: bool = True,
     ) -> None: ...
@@ -103,7 +104,11 @@ class TorchScriptPolicy:
     """A TorchScript camera policy run by the C++ side, for tests (GPU builds only)."""
 
     def __init__(
-        self, path: str, device: int = 0, cuda_graphs: bool = True
+        self,
+        path: str,
+        device: int = 0,
+        cuda_graphs: bool = True,
+        encoder: str = "",
     ) -> None: ...
     def load_parameters(
         self, names: Sequence[str], tensors: Sequence[object]
