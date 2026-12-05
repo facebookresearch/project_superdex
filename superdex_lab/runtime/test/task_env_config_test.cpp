@@ -1,0 +1,1761 @@
+/*
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "test_helpers.h"
+
+#include <superdex_lab/task_env_config.h>
+
+#include <mochi_core/utils/error.h>
+#include <mochi_core/utils/file_utils.h>
+#include <mochi_physics/mochi_physics.h>
+
+#include <gtest/gtest.h>
+#include <picojson/picojson.h>
+
+#include <array>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <optional>
+#include <string>
+#include <tuple>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+using namespace superdex::lab;
+
+namespace {
+
+using test::WriteLabFile;
+
+/* Makes `dir` the current directory while it lives. */
+class CurrentDirectoryAt {
+ public:
+  explicit CurrentDirectoryAt(std::filesystem::path const& dir)
+      : _old{std::filesystem::current_path()} {
+    std::filesystem::current_path(dir);
+  }
+  CurrentDirectoryAt(CurrentDirectoryAt const&) = delete;
+  CurrentDirectoryAt& operator=(CurrentDirectoryAt const&) = delete;
+  ~CurrentDirectoryAt() {
+    std::filesystem::current_path(_old);
+  }
+
+ private:
+  std::filesystem::path _old;
+};
+
+std::string const kFiles = R"("scene": "a.mochi_bot_scene", "task": "a.mochi_bot_task")";
+// The files, with slot "arm" of the bot scene choosing bot "robot".
+std::string const kScene = kFiles + R"(, "slots": {"arm": {"bot": "robot"}})";
+
+TEST(LabFileTest, LoadsEveryField) {
+  std::string const task =
+      (std::filesystem::temp_directory_path() / "abs/lift.mochi_bot_task").generic_string();
+  std::filesystem::path const path = WriteLabFile("full.superdex_lab", R"({
+    "metadata": {"name": "lift", "description": "notes"},
+    "scene": "scenes/lift.mochi_bot_scene",
+    "task": ")" + task + R"(",
+    "slots": {"left": {"bot": "left_arm", "jointInputsAtReset": "measured"}},
+    "controlHz": 20, "maxSteps": 150, "settleSteps": 4, "resetSettleSteps": 3,
+    "observations": [{"feature": "arm.joints"}, {"name": "b", "feature": "block.translation_from_arm.tcp"}],
+    "actions": [{"controller": "arm", "deltaFrom": "measured", "maxStep": [0.05, 0.4]},
+                {"controller": "hand"}],
+    "poseClasses": {"lift": {"posX": [-0.05, 0.05], "yaw": [-1, 1]},
+                    "spun": {"uniformRotation": true}},
+    "taskCriteriaAt": "decision",
+    "seed": 7
+  })");
+  LabConfig config;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(path.string(), config, error)) << error;
+
+  EXPECT_EQ(config.metadata.description.c_str(), std::string{"notes"});
+  EXPECT_EQ(
+      config.botScene,
+      (path.parent_path() / "scenes/lift.mochi_bot_scene").lexically_normal().string());
+  EXPECT_EQ(config.task, task);
+  EXPECT_EQ(config.slots.size(), 1u);
+  EXPECT_EQ(config.slots.at("left").bot, "left_arm");
+  EXPECT_EQ(config.slots.at("left").jointInputsAtReset, "measured");
+  EXPECT_EQ(config.maxSteps, 150);
+  EXPECT_EQ(config.settleSteps, 4);
+  EXPECT_EQ(config.resetSettleSteps, 3);
+  EXPECT_EQ(config.observation[0].name, "arm.joints");
+  EXPECT_EQ(config.observation[1].name, "b");
+  EXPECT_EQ(config.actions.size(), 2u);
+  EXPECT_EQ(config.poseClasses.at("lift").posX[1], 0.05);
+  EXPECT_EQ(config.poseClasses.at("lift").posY[1], 0.0);
+  EXPECT_EQ(config.poseClasses.at("lift").yaw[0], -1.0);
+  EXPECT_FALSE(config.poseClasses.at("lift").uniformRotation);
+  EXPECT_TRUE(config.poseClasses.at("spun").uniformRotation);
+  EXPECT_EQ(config.taskCriteriaAt, "decision");
+  EXPECT_EQ(config.seed, 7u);
+  EXPECT_EQ(config.source, path.string());
+}
+
+// `entities` and a termination's `thresholds` load as written.
+TEST(LabFileTest, LoadsEntitiesAndPerValueThresholds) {
+  std::filesystem::path const path = WriteLabFile("entities.superdex_lab", "{" + kScene + R"(,
+    "entities": {"knob": "Knob_M8_50mm_4273T84/knob", "foam2": "scene/Foam2___Actor"},
+    "terminations": [{"name": "knob_outside", "feature": "knob.horizontal_offset_from_foam2",
+                      "compare": "AtLeast", "thresholds": [0.3025, 0.4525]}]
+  })");
+  LabConfig config;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(path.string(), config, error)) << error;
+
+  EXPECT_EQ(
+      config.entities,
+      (std::unordered_map<std::string, std::string>{
+          {"knob", "Knob_M8_50mm_4273T84/knob"}, {"foam2", "scene/Foam2___Actor"}}));
+  ASSERT_EQ(config.terminations.size(), 1u);
+  EXPECT_EQ(config.terminations[0].thresholds, (std::vector<float>{0.3025f, 0.4525f}));
+  EXPECT_FALSE(config.terminations[0].timeOut);
+}
+
+// A termination's `timeOut` loads as written; it is off unless the lab sets it.
+TEST(LabFileTest, LoadsATerminationsTimeOut) {
+  std::filesystem::path const path = WriteLabFile("time_out.superdex_lab", "{" + kScene + R"(,
+    "terminations": [{"name": "segment_done", "feature": "traj.done", "compare": "Above",
+                      "threshold": 0.5, "timeOut": true},
+                     {"name": "arm_fault", "feature": "arm.fault", "compare": "Above",
+                      "threshold": 0.5}]
+  })");
+  LabConfig config;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(path.string(), config, error)) << error;
+
+  ASSERT_EQ(config.terminations.size(), 2u);
+  EXPECT_TRUE(config.terminations[0].timeOut);
+  EXPECT_FALSE(config.terminations[1].timeOut);
+}
+
+TEST(LabFileTest, LoadsCameraImages) {
+  std::filesystem::path const path = WriteLabFile("images.superdex_lab", "{" + kScene + R"(,
+    "images": [{"camera": "image.bev_left", "format": 1, "crop": [141, 161, 442, 345],
+                "resize": [256, 410], "blur": {"kernel": 7, "sigma": [0.6, 0.68]}},
+               {"camera": "image.wrist", "resizeShortSide": 256, "pad": [256, 410]}]})");
+  LabConfig config;
+  std::string error;
+  ASSERT_TRUE(LoadLabFile(path.string(), config, error)) << error;
+  ASSERT_EQ(config.images.size(), 2u);
+  EXPECT_EQ(config.images[0].camera, "image.bev_left");
+  EXPECT_EQ(config.images[0].crop, (mochi::DynamicArray<int32_t>{141, 161, 442, 345}));
+  EXPECT_EQ(config.images[0].blur.sigma, (mochi::DynamicArray<mochi::real>{0.6, 0.68}));
+  EXPECT_EQ(config.images[1].resizeShortSide, 256);
+}
+
+TEST(LabFileTest, RefusesBadCameraImages) {
+  for (std::string const images : {
+           R"([{"camera": "a", "resize": [256, 410]}, {"camera": "a", "resize": [8, 8]}])",
+           R"([{"resize": [256, 410]}])",
+           R"([{"camera": "a", "resize": [256]}])",
+       }) {
+    std::filesystem::path const path =
+        WriteLabFile("bad_images.superdex_lab", "{" + kScene + R"(, "images": )" + images + "}");
+    LabConfig config;
+    std::string error;
+    EXPECT_FALSE(LoadLabFile(path.string(), config, error)) << images;
+    EXPECT_NE(error.find("images"), std::string::npos) << error;
+  }
+}
+
+TEST(LabFileTest, LoadsTheSlotsAndActionSlices) {
+  std::filesystem::path const path = WriteLabFile("robot.superdex_lab", "{" + kFiles + R"(,
+    "slots": {"arm": {"bot": "yam", "gravityCompensated": false, "baseLink": "base_link",
+                      "softLimitFactor": 0.9}},
+    "physicsHz": 200, "episodeS": 20.5, "randomInitialStep": true,
+    "actions": [
+      {"controller": "arm", "scale": [0.5, 0.25],
+       "clip": 1, "clampToSoftLimits": true, "ema": 0.5, "warmupS": 0.4},
+      {"controller": "gripper", "offset": "zero", "scale": [0.02]},
+      {"controller": "osc", "deltaFrom": "target", "maxLead": [0.05, 0.4], "scale": [0.05]}
+    ]
+  })");
+  LabConfig config;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(path.string(), config, error)) << error;
+
+  SlotBot const& arm = config.slots.at("arm");
+  EXPECT_EQ(arm.bot, "yam");
+  EXPECT_FALSE(arm.gravityCompensated);
+  EXPECT_EQ(arm.baseLink, "base_link");
+  EXPECT_EQ(arm.softLimitFactor, 0.9);
+  EXPECT_EQ(config.physicsHz, 200);
+  EXPECT_EQ(config.episodeS, 20.5);
+  EXPECT_TRUE(config.randomInitialStep);
+  ASSERT_EQ(config.actions.size(), 3u);
+  ActionSpec const& joints = config.actions[0];
+  EXPECT_EQ(joints.controller, "arm");
+  EXPECT_TRUE(joints.deltaFrom.empty());
+  EXPECT_EQ(joints.offset, "initial");
+  EXPECT_EQ(joints.scale, (std::vector<mochi::real>{0.5, 0.25}));
+  EXPECT_EQ(joints.clip, 1.0f);
+  EXPECT_TRUE(joints.clampToSoftLimits);
+  EXPECT_EQ(joints.ema, 0.5f);
+  EXPECT_EQ(joints.warmupS, 0.4);
+  ActionSpec const& gripper = config.actions[1];
+  EXPECT_EQ(gripper.offset, "zero");
+  EXPECT_EQ(gripper.scale, std::vector<mochi::real>{0.02f});
+  EXPECT_FALSE(gripper.ema);
+  ActionSpec const& turn = config.actions[2];
+  EXPECT_EQ(turn.deltaFrom, "target");
+  EXPECT_EQ(turn.maxLead, (std::vector<mochi::real>{0.05f, 0.4f}));
+  EXPECT_EQ(turn.scale, std::vector<mochi::real>{0.05f});
+}
+
+// Trajectory-tracking slices on a diff_ik arm load: a pose_trajectory stream and a posture delta on
+// the command's posture stream; an observation may be soft-saturated.
+TEST(LabFileTest, LoadsAStreamAndAPostureSlice) {
+  std::filesystem::path const path = WriteLabFile("traj.superdex_lab", "{" + kScene + R"(,
+    "actions": [{"controller": "arm", "stream": "traj"},
+                {"controller": "arm", "posture": "absolute", "scale": [0.01], "stream": "traj"}],
+    "observations": [{"feature": "traj.tracking", "scale": [10], "tanh": true}]
+  })");
+  LabConfig config;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(path.string(), config, error)) << error;
+  ASSERT_EQ(config.actions.size(), 2u);
+  EXPECT_EQ(config.actions[0].stream, "traj");
+  EXPECT_EQ(config.actions[1].posture, "absolute");
+  EXPECT_EQ(config.actions[1].stream, "traj");
+  EXPECT_EQ(config.actions[1].scale, std::vector<mochi::real>{0.01f});
+  EXPECT_TRUE(config.observation[0].tanh);
+}
+
+// joints.normalized and target_error.normalized take normalizedClip and normalizedLimits ("soft"
+// or "hard"), each defaulting to today's clamped soft map; no other feature takes them.
+TEST(LabFileTest, LoadsTheNormalizedJointsOptions) {
+  LabConfig config;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile("normalized.superdex_lab", "{" + kScene + R"(, "observations": [
+        {"feature": "arm.joints.normalized", "normalizedClip": false, "normalizedLimits": "hard"},
+        {"feature": "arm.joints"},
+        {"feature": "arm.target_error.normalized", "normalizedClip": false,
+         "normalizedLimits": "hard"}]})")
+          .string(),
+      config,
+      error))
+      << error;
+  EXPECT_FALSE(config.observation[0].normalizedClip);
+  EXPECT_EQ(config.observation[0].normalizedLimits, "hard");
+  EXPECT_TRUE(config.observation[1].normalizedClip);
+  EXPECT_EQ(config.observation[1].normalizedLimits, "soft");
+  EXPECT_FALSE(config.observation[2].normalizedClip);
+  EXPECT_EQ(config.observation[2].normalizedLimits, "hard");
+  for (std::string const name : {"medium", "joints", "target_offset"}) {
+    SCOPED_TRACE(name);
+    std::string const entry = name == "medium"
+        ? R"({"feature": "arm.joints.normalized", "normalizedLimits": "medium"})"
+        : name == "joints" ? R"({"feature": "arm.joints", "normalizedClip": false})"
+                           : R"({"feature": "arm.target_offset", "normalizedLimits": "hard"})";
+    LabConfig refused;
+    error.clear();
+    EXPECT_FALSE(LoadLabFile(
+        WriteLabFile(name + ".superdex_lab", "{" + kScene + R"(, "observations": [)" + entry + "]}")
+            .string(),
+        refused,
+        error));
+    EXPECT_NE(
+        error.find(
+            name == "medium" ? R"(normalizedLimits must be "soft" or "hard")"
+                             : "are for <group>.joints.normalized"),
+        std::string::npos)
+        << error;
+  }
+}
+
+// A resolved dump from before clampToLimits defaulted to false sets it on every slice: a stream and
+// a posture slice, which it does not clamp, still load.
+TEST(LabFileTest, LoadsClampToLimitsOnAStreamAndAPostureSlice) {
+  std::filesystem::path const path = WriteLabFile("dump.superdex_lab", "{" + kScene + R"(,
+    "actions": [{"controller": "arm", "stream": "traj", "clampToLimits": true},
+                {"controller": "arm", "posture": "absolute", "scale": [0.01], "stream": "traj",
+                 "clampToLimits": true}]
+  })");
+  LabConfig config;
+  std::string error;
+
+  EXPECT_TRUE(LoadLabFile(path.string(), config, error)) << error;
+}
+
+// A stream takes no action values or other options, and a posture slice takes a scale and needs
+// a stream.
+TEST(LabFileTest, RefusesBadStreamAndPostureSlices) {
+  for (std::string const actions :
+       {R"([{"controller": "arm", "stream": "traj", "scale": [2]}])",
+        R"([{"controller": "arm", "stream": "traj", "deltaFrom": "target"}])",
+        R"([{"controller": "arm", "posture": "delta"}])",
+        R"([{"controller": "arm", "posture": "sum", "stream": "traj"}])",
+        R"([{"controller": "arm", "posture": "delta", "stream": "traj", "clip": 1}])",
+        R"([{"controller": "arm", "posture": "delta", "stream": "traj"},
+           {"controller": "arm", "posture": "absolute", "stream": "traj"}])"}) {
+    LabConfig config;
+    std::string error;
+    EXPECT_FALSE(LoadLabFile(
+        WriteLabFile("bad_traj.superdex_lab", "{" + kScene + R"(, "actions": )" + actions + "}")
+            .string(),
+        config,
+        error))
+        << actions;
+  }
+}
+
+// collisionObjects places bodies of a joint_qp filter's collision geometry: it loads there, and is
+// refused on another filter or without a geometry.
+TEST(LabFileTest, CollisionObjectsArePlacedInAJointQpGeometry) {
+  std::string const objects = R"("collisionObjects": {"obstacle_0": "sphere_0"})";
+  LabConfig config;
+  std::string error;
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile(
+          "objects.superdex_lab",
+          "{" + kScene + R"(, "actionFilters": [{"kind": "joint_qp", "controller": "arm", )" +
+              R"("collisionGeometry": "geometry.json", )" + objects + "}]}")
+          .string(),
+      config,
+      error))
+      << error;
+  ASSERT_EQ(config.actionFilters.size(), 1u);
+  EXPECT_EQ(config.actionFilters[0].collisionObjects.at("obstacle_0"), "sphere_0");
+  for (std::string const kind : {"joint_qp", "ruckig"}) {
+    LabConfig bad;
+    EXPECT_FALSE(LoadLabFile(
+        WriteLabFile(
+            "objects_bad.superdex_lab",
+            "{" + kScene + R"(, "actionFilters": [{"kind": ")" + kind +
+                R"(", "controller": "arm", )" + objects + "}]}")
+            .string(),
+        bad,
+        error))
+        << kind;
+    EXPECT_NE(
+        error.find("collisionObjects is joint_qp's, with a collisionGeometry"), std::string::npos)
+        << error;
+  }
+}
+
+// faultOnPredictedOverlap faults a joint_qp filter on a solve that predicts an overlap of its
+// collision geometry: it loads there, and is refused on another filter or without a geometry.
+TEST(LabFileTest, FaultOnPredictedOverlapNeedsAJointQpGeometry) {
+  std::string const fault = R"("faultOnPredictedOverlap": true)";
+  LabConfig config;
+  std::string error;
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile(
+          "overlap.superdex_lab",
+          "{" + kScene + R"(, "actionFilters": [{"kind": "joint_qp", "controller": "arm", )" +
+              R"("collisionGeometry": "geometry.json", )" + fault + "}]}")
+          .string(),
+      config,
+      error))
+      << error;
+  ASSERT_EQ(config.actionFilters.size(), 1u);
+  EXPECT_TRUE(config.actionFilters[0].faultOnPredictedOverlap);
+  for (std::string const kind : {"joint_qp", "ruckig"}) {
+    LabConfig bad;
+    EXPECT_FALSE(LoadLabFile(
+        WriteLabFile(
+            "overlap_bad.superdex_lab",
+            "{" + kScene + R"(, "actionFilters": [{"kind": ")" + kind +
+                R"(", "controller": "arm", )" + fault + "}]}")
+            .string(),
+        bad,
+        error))
+        << kind;
+    EXPECT_NE(
+        error.find("faultOnPredictedOverlap is joint_qp's, with a collisionGeometry"),
+        std::string::npos)
+        << error;
+  }
+}
+
+TEST(LabFileTest, ObstacleInfeasibleBrakeNeedsAJointQpGeometry) {
+  std::string const qp = R"("kind": "joint_qp", "controller": "arm", )";
+  std::string const geometry = R"("collisionGeometry": "geometry.json", )";
+  auto const load = [](std::string const& filter, LabConfig& config, std::string& error) {
+    return LoadLabFile(
+        WriteLabFile(
+            "brake.superdex_lab", "{" + kScene + R"(, "actionFilters": [{)" + filter + "}]}")
+            .string(),
+        config,
+        error);
+  };
+  std::string const brake = R"("obstacleInfeasible": "brake", )";
+  std::string const slack = R"("obstacleFloorSlackM": 0.0005)";
+  LabConfig config;
+  std::string error;
+  ASSERT_TRUE(load(qp + geometry + brake + R"("obstacleMaxBrakes": 4, )" + slack, config, error))
+      << error;
+  ASSERT_EQ(config.actionFilters.size(), 1u);
+  EXPECT_EQ(config.actionFilters[0].obstacleInfeasible, "brake");
+  EXPECT_EQ(config.actionFilters[0].obstacleMaxBrakes.value_or(-1), 4);
+  EXPECT_EQ(config.actionFilters[0].obstacleFloorSlackM.value_or(-1.0), 0.0005);
+  LabConfig notFinite = config;
+  notFinite.actionFilters[0].obstacleFloorSlackM = std::numeric_limits<double>::quiet_NaN();
+  EXPECT_NE(
+      CheckLabConfig(notFinite).find("obstacleFloorSlackM is a finite slack"), std::string::npos);
+  LabConfig relax;
+  ASSERT_TRUE(load(qp + geometry + R"("obstacleInfeasible": "relax")", relax, error)) << error;
+  EXPECT_FALSE(relax.actionFilters[0].obstacleMaxBrakes.has_value());
+  EXPECT_FALSE(relax.actionFilters[0].obstacleFloorSlackM.has_value());
+  std::string const needs =
+      R"(obstacleInfeasible "brake" needs obstacleMaxBrakes and obstacleFloorSlackM)";
+  std::string const maxBrakes =
+      R"(obstacleMaxBrakes is a positive count, with obstacleInfeasible "brake")";
+  std::string const badSlack =
+      R"(obstacleFloorSlackM is a finite slack of at least 0 m, below the 0.005 m safety distance, with obstacleInfeasible "brake")";
+  struct Refusal {
+    std::string filter;
+    std::string message;
+  };
+  for (Refusal const& refusal :
+       {Refusal{
+            R"("kind": "ruckig", "controller": "arm", "obstacleInfeasible": "brake")",
+            "obstacleInfeasible is joint_qp's, with a collisionGeometry"},
+        Refusal{
+            qp + R"("obstacleInfeasible": "brake")",
+            "obstacleInfeasible is joint_qp's, with a collisionGeometry"},
+        Refusal{
+            qp + geometry + R"("obstacleInfeasible": "stop")",
+            R"(obstacleInfeasible is "relax", "brake" or "fault")"},
+        Refusal{qp + geometry + R"("obstacleInfeasible": "brake")", needs},
+        Refusal{qp + geometry + brake + slack, needs},
+        Refusal{qp + geometry + brake + R"("obstacleMaxBrakes": 4)", needs},
+        Refusal{qp + geometry + R"("obstacleMaxBrakes": 4)", maxBrakes},
+        Refusal{
+            qp + geometry + R"("obstacleInfeasible": "relax", "obstacleMaxBrakes": 4)", maxBrakes},
+        Refusal{qp + geometry + brake + R"("obstacleMaxBrakes": 0, )" + slack, maxBrakes},
+        Refusal{qp + geometry + slack, badSlack},
+        Refusal{qp + geometry + R"("obstacleInfeasible": "relax", )" + slack, badSlack},
+        Refusal{
+            qp + geometry + brake + R"("obstacleMaxBrakes": 4, "obstacleFloorSlackM": -0.0001)",
+            badSlack},
+        Refusal{
+            qp + geometry + brake + R"("obstacleMaxBrakes": 4, "obstacleFloorSlackM": 0.005)",
+            badSlack}}) {
+    LabConfig bad;
+    EXPECT_FALSE(load(refusal.filter, bad, error)) << refusal.filter;
+    EXPECT_NE(error.find(refusal.message), std::string::npos) << error;
+  }
+}
+
+// obstacleInfeasible "fault" is joint_qp's, with a collisionGeometry; it takes no
+// collisionRelaxation, and the brake-only keys stay refused with it.
+TEST(LabFileTest, ObstacleInfeasibleFaultNeedsAJointQpGeometryAndNoRelaxation) {
+  std::string const qp = R"("kind": "joint_qp", "controller": "arm", )";
+  std::string const geometry = R"("collisionGeometry": "geometry.json", )";
+  std::string const fault = R"("obstacleInfeasible": "fault")";
+  auto const load = [](std::string const& filter, LabConfig& config, std::string& error) {
+    return LoadLabFile(
+        WriteLabFile(
+            "fault.superdex_lab", "{" + kScene + R"(, "actionFilters": [{)" + filter + "}]}")
+            .string(),
+        config,
+        error);
+  };
+  LabConfig config;
+  std::string error;
+  ASSERT_TRUE(load(qp + geometry + fault, config, error)) << error;
+  ASSERT_EQ(config.actionFilters.size(), 1u);
+  EXPECT_EQ(config.actionFilters[0].obstacleInfeasible, "fault");
+  struct Refusal {
+    std::string filter;
+    std::string message;
+  };
+  for (Refusal const& refusal :
+       {Refusal{qp + fault, "obstacleInfeasible is joint_qp's, with a collisionGeometry"},
+        Refusal{
+            qp + geometry + R"("collisionRelaxation": "brake_every_joint", )" + fault,
+            R"(collisionRelaxation is unused with obstacleInfeasible "fault")"},
+        Refusal{
+            qp + geometry + R"("obstacleMaxBrakes": 10, )" + fault,
+            R"(obstacleMaxBrakes is a positive count, with obstacleInfeasible "brake")"},
+        Refusal{
+            qp + geometry + R"("obstacleFloorSlackM": 0.0005, )" + fault,
+            "obstacleFloorSlackM is a finite slack"}}) {
+    LabConfig bad;
+    EXPECT_FALSE(load(refusal.filter, bad, error)) << refusal.filter;
+    EXPECT_NE(error.find(refusal.message), std::string::npos) << error;
+  }
+}
+
+// collisionRelaxation is joint_qp's "brake_every_joint", "brake" (its old spelling, kept as the lab
+// wrote it) or "minimum_violation", or unset; anything else is refused.
+TEST(LabFileTest, CollisionRelaxationIsBrakeEveryJointItsOldSpellingOrMinimumViolation) {
+  std::string const qp = R"("kind": "joint_qp", "controller": "arm")";
+  auto const load = [](std::string const& filter, LabConfig& config, std::string& error) {
+    return LoadLabFile(
+        WriteLabFile(
+            "relaxation.superdex_lab", "{" + kScene + R"(, "actionFilters": [{)" + filter + "}]}")
+            .string(),
+        config,
+        error);
+  };
+  std::string error;
+  for (std::string const value : {"brake_every_joint", "brake", "minimum_violation"}) {
+    LabConfig config;
+    ASSERT_TRUE(load(qp + R"(, "collisionRelaxation": ")" + value + R"(")", config, error))
+        << error;
+    ASSERT_EQ(config.actionFilters.size(), 1u);
+    EXPECT_EQ(config.actionFilters[0].collisionRelaxation, value);
+    if (value == "brake") {
+      std::string const dump = DumpLabConfig(config);
+      EXPECT_NE(dump.find(R"("brake")"), std::string::npos) << dump;
+      EXPECT_EQ(dump.find("brake_every_joint"), std::string::npos) << dump;
+    }
+  }
+  LabConfig unset;
+  ASSERT_TRUE(load(qp, unset, error)) << error;
+  EXPECT_TRUE(unset.actionFilters[0].collisionRelaxation.empty());
+  LabConfig bad;
+  EXPECT_FALSE(load(qp + R"(, "collisionRelaxation": "relax")", bad, error));
+  EXPECT_NE(
+      error.find(
+          R"(its collisionRelaxation is "brake_every_joint" (old spelling "brake" accepted) or "minimum_violation")"),
+      std::string::npos)
+      << error;
+}
+
+// solveFailure is joint_qp's: unset (today's behaviour), "brake_and_fault" or "fault".
+TEST(LabFileTest, SolveFailureIsJointQpsBrakeAndFaultOrFault) {
+  auto const load = [](std::string const& filter, LabConfig& config, std::string& error) {
+    return LoadLabFile(
+        WriteLabFile(
+            "solve_failure.superdex_lab",
+            "{" + kScene + R"(, "actionFilters": [{)" + filter + "}]}")
+            .string(),
+        config,
+        error);
+  };
+  std::string const qp = R"("kind": "joint_qp", "controller": "arm")";
+  std::string error;
+  for (std::string const value : {"brake_and_fault", "fault"}) {
+    LabConfig config;
+    ASSERT_TRUE(load(qp + R"(, "solveFailure": ")" + value + R"(")", config, error)) << error;
+    ASSERT_EQ(config.actionFilters.size(), 1u);
+    EXPECT_EQ(config.actionFilters[0].solveFailure, value);
+  }
+  LabConfig unset;
+  ASSERT_TRUE(load(qp, unset, error)) << error;
+  EXPECT_TRUE(unset.actionFilters[0].solveFailure.empty());
+  struct Refusal {
+    std::string filter;
+    std::string message;
+  };
+  for (Refusal const& refusal :
+       {Refusal{
+            R"("kind": "ruckig", "controller": "arm", "solveFailure": "fault")",
+            "solveFailure is joint_qp's"},
+        Refusal{
+            qp + R"(, "solveFailure": "brake")",
+            R"(solveFailure is "brake_and_fault" or "fault")"}}) {
+    LabConfig bad;
+    EXPECT_FALSE(load(refusal.filter, bad, error)) << refusal.filter;
+    EXPECT_NE(error.find(refusal.message), std::string::npos) << error;
+  }
+}
+
+// effortInfeasible is joint_qp's: unset (today's behaviour), "drop" or "fault". startInsideSafety
+// is joint_qp's with a collisionGeometry: unset (today's behaviour), "hold_gap" or "fault". Any
+// other value, another filter's key and startInsideSafety without a geometry are refused.
+TEST(LabFileTest, EffortInfeasibleIsDropOrFaultAndStartInsideSafetyHoldGapOrFault) {
+  auto const load = [](std::string const& filter, LabConfig& config, std::string& error) {
+    return LoadLabFile(
+        WriteLabFile(
+            "effort_start.superdex_lab", "{" + kScene + R"(, "actionFilters": [{)" + filter + "}]}")
+            .string(),
+        config,
+        error);
+  };
+  std::string const qp = R"("kind": "joint_qp", "controller": "arm")";
+  std::string const geometry = R"(, "collisionGeometry": "geometry.json")";
+  std::string error;
+  for (std::string const value : {"drop", "fault"}) {
+    LabConfig config;
+    ASSERT_TRUE(load(qp + R"(, "effortInfeasible": ")" + value + R"(")", config, error)) << error;
+    ASSERT_EQ(config.actionFilters.size(), 1u);
+    EXPECT_EQ(config.actionFilters[0].effortInfeasible, value);
+  }
+  for (std::string const value : {"hold_gap", "fault"}) {
+    LabConfig config;
+    ASSERT_TRUE(load(qp + geometry + R"(, "startInsideSafety": ")" + value + R"(")", config, error))
+        << error;
+    ASSERT_EQ(config.actionFilters.size(), 1u);
+    EXPECT_EQ(config.actionFilters[0].startInsideSafety, value);
+  }
+  LabConfig unset;
+  ASSERT_TRUE(load(qp + geometry, unset, error)) << error;
+  EXPECT_TRUE(unset.actionFilters[0].effortInfeasible.empty());
+  EXPECT_TRUE(unset.actionFilters[0].startInsideSafety.empty());
+  struct Refusal {
+    std::string filter;
+    std::string message;
+  };
+  for (Refusal const& refusal :
+       {Refusal{
+            R"("kind": "ruckig", "controller": "arm", "effortInfeasible": "fault")",
+            "effortInfeasible is joint_qp's"},
+        Refusal{
+            qp + R"(, "effortInfeasible": "relax")", R"(effortInfeasible is "drop" or "fault")"},
+        Refusal{
+            qp + R"(, "startInsideSafety": "fault")",
+            "startInsideSafety is joint_qp's, with a collisionGeometry"},
+        Refusal{
+            R"("kind": "ruckig", "controller": "arm", "startInsideSafety": "hold_gap")",
+            "startInsideSafety is joint_qp's, with a collisionGeometry"},
+        Refusal{
+            qp + geometry + R"(, "startInsideSafety": "relax")",
+            R"(startInsideSafety is "hold_gap" or "fault")"}}) {
+    LabConfig bad;
+    EXPECT_FALSE(load(refusal.filter, bad, error)) << refusal.filter;
+    EXPECT_NE(error.find(refusal.message), std::string::npos) << error;
+  }
+}
+
+// A joint delta from the filter's stop point loads, with a maxLead per joint, clamped.
+TEST(LabFileTest, LoadsAJointDeltaFromTheStopPoint) {
+  std::filesystem::path const path = WriteLabFile("stop.superdex_lab", "{" + kFiles + R"(,
+    "slots": {"arm": {"bot": "yam"}},
+    "actions": [{"controller": "arm", "deltaFrom": "stop", "scale": [0.05], "clampToLimits": true,
+                 "maxLead": [0.5, 0.5]}]
+  })");
+  LabConfig config;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(path.string(), config, error)) << error;
+  ASSERT_EQ(config.actions.size(), 1u);
+  EXPECT_EQ(config.actions[0].deltaFrom, "stop");
+  EXPECT_TRUE(config.actions[0].clampToLimits);
+  EXPECT_EQ(config.actions[0].maxLead, (std::vector<mochi::real>{0.5f, 0.5f}));
+}
+
+// A delta from the target takes actionMap "linear" or "square"; an absolute slice or another map is
+// refused.
+TEST(LabFileTest, AnActionMapIsADeltaFromTheTargetsLinearOrSquare) {
+  auto const load = [](std::string const& action, std::string& error) {
+    LabConfig config;
+    bool const loaded = LoadLabFile(
+        WriteLabFile(
+            "map.superdex_lab",
+            "{" + kFiles + R"(, "slots": {"arm": {"bot": "yam"}}, "actions": [)" + action + "]}")
+            .string(),
+        config,
+        error);
+    return std::pair{loaded, config};
+  };
+  std::string error;
+  auto const [loaded, config] =
+      load(R"({"controller": "arm", "deltaFrom": "stop", "actionMap": "square"})", error);
+  ASSERT_TRUE(loaded) << error;
+  EXPECT_EQ(config.actions[0].actionMap, "square");
+  for (std::string const action :
+       {R"({"controller": "arm", "actionMap": "square"})",
+        R"({"controller": "arm", "deltaFrom": "measured", "actionMap": "square"})",
+        R"({"controller": "arm", "deltaFrom": "target", "actionMap": "cube"})"}) {
+    EXPECT_FALSE(load(action, error).first) << action;
+    EXPECT_NE(error.find("actionMap is for deltas from the target"), std::string::npos) << error;
+  }
+}
+
+// lineSearchType and lineSearchMaxIter pin the scene's Newton line search; a lab without them keeps
+// Mochi's default.
+TEST(LabFileTest, LoadsTheLineSearch) {
+  LabConfig pinned;
+  LabConfig stock;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile(
+          "line_search.superdex_lab",
+          "{" + kScene + R"(, "lineSearchType": "ResidualNorm", "lineSearchMaxIter": 4})")
+          .string(),
+      pinned,
+      error))
+      << error;
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile("no_line_search.superdex_lab", "{" + kScene + "}").string(), stock, error))
+      << error;
+
+  EXPECT_EQ(pinned.lineSearchType, mochi::LineSearchType::ResidualNorm);
+  EXPECT_EQ(pinned.lineSearchMaxIter, 4);
+  EXPECT_FALSE(stock.lineSearchType.has_value());
+  EXPECT_FALSE(stock.lineSearchMaxIter.has_value());
+}
+
+// newtonMaxIter caps the scene's Newton iterations, at least 1; a lab without it keeps the scene's.
+TEST(LabFileTest, LoadsTheNewtonMaxIter) {
+  LabConfig capped;
+  LabConfig stock;
+  LabConfig zero;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile("max_iter.superdex_lab", "{" + kScene + R"(, "newtonMaxIter": 16})").string(),
+      capped,
+      error))
+      << error;
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile("no_max_iter.superdex_lab", "{" + kScene + "}").string(), stock, error))
+      << error;
+  EXPECT_FALSE(LoadLabFile(
+      WriteLabFile("zero_max_iter.superdex_lab", "{" + kScene + R"(, "newtonMaxIter": 0})")
+          .string(),
+      zero,
+      error));
+
+  EXPECT_EQ(capped.newtonMaxIter, 16);
+  EXPECT_FALSE(stock.newtonMaxIter.has_value());
+  EXPECT_NE(error.find("newtonMaxIter must be at least 1"), std::string::npos) << error;
+}
+
+// faultPolicy is "end_episode" or "hold_position"; a lab without it ends the episode on a fault.
+TEST(LabFileTest, LoadsTheFaultPolicy) {
+  LabConfig holding;
+  LabConfig stock;
+  LabConfig braking;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile(
+          "hold_position.superdex_lab", "{" + kScene + R"(, "faultPolicy": "hold_position"})")
+          .string(),
+      holding,
+      error))
+      << error;
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile("no_fault_policy.superdex_lab", "{" + kScene + "}").string(), stock, error))
+      << error;
+  EXPECT_FALSE(LoadLabFile(
+      WriteLabFile("brake.superdex_lab", "{" + kScene + R"(, "faultPolicy": "brake"})").string(),
+      braking,
+      error));
+
+  EXPECT_EQ(holding.faultPolicy, "hold_position");
+  EXPECT_EQ(stock.faultPolicy, "end_episode");
+  EXPECT_NE(error.find(R"(faultPolicy: "hold_position" or "end_episode")"), std::string::npos)
+      << error;
+}
+
+// armEffortLimitScale is a fraction in (0, 1] of a registry arm's effort limits, set once: not
+// beside the arm's motors' effortScale or an effort_limit_scale in armSpecOverrides.
+TEST(LabFileTest, LoadsTheArmEffortLimitScale) {
+  std::string const robots = R"("robots": "r.superdex_robots", )";
+  auto const load = [](std::string const& name, std::string const& json, std::string& error) {
+    LabConfig config;
+    bool const ok = LoadLabFile(WriteLabFile(name, json).string(), config, error);
+    return ok ? config.slots.begin()->second.armEffortLimitScale : std::optional<double>{-1.0};
+  };
+  std::string error;
+
+  EXPECT_EQ(
+      load(
+          "scale.superdex_lab",
+          "{" + kFiles + ", " + robots +
+              R"("slots": {"arm": {"bot": "robot", "armEffortLimitScale": 0.5}}})",
+          error),
+      0.5)
+      << error;
+  EXPECT_FALSE(load(
+                   "no_scale.superdex_lab",
+                   "{" + kFiles + ", " + robots + R"("slots": {"arm": {"bot": "robot"}}})",
+                   error)
+                   .has_value())
+      << error;
+  for (auto const& [name, slot, expected] :
+       std::vector<std::tuple<std::string, std::string, std::string>>{
+           {"zero", R"("armEffortLimitScale": 0)", "armEffortLimitScale: must be in (0, 1]"},
+           {"above_one", R"("armEffortLimitScale": 1.5)", "armEffortLimitScale: must be in (0, 1]"},
+           {"patched",
+            R"("controllers": {"arm": "jsc_v3"}, "armEffortLimitScale": 0.5, )"
+            R"("armSpecOverrides": {"effort_limit_scale": 0.8})",
+            "also sets the effort limit scale"},
+           {"motors",
+            R"("controllers": {"arm": "jsc_v3"}, "armEffortLimitScale": 0.5, "actuators": )"
+            R"([{"joints": ["j.*"], "type": "motor", "effortLimit": 10, "effortScale": 0.8}])",
+            "also sets the effort limit scale"}}) {
+    SCOPED_TRACE(name);
+    error.clear();
+    EXPECT_EQ(
+        load(
+            name + ".superdex_lab",
+            "{" + kFiles + ", " + robots + R"("slots": {"arm": {"bot": "robot", )" + slot + "}}}",
+            error),
+        -1.0);
+    EXPECT_NE(error.find(expected), std::string::npos) << error;
+  }
+  error.clear();
+  EXPECT_EQ(
+      load(
+          "no_registry.superdex_lab",
+          "{" + kFiles + R"(, "slots": {"arm": {"bot": "robot", "armEffortLimitScale": 0.5}}})",
+          error),
+      -1.0);
+  EXPECT_NE(error.find("need a robots registry"), std::string::npos) << error;
+}
+
+// A chosen bot is weightless (gravity-compensated) by default.
+TEST(LabFileTest, DefaultsToAWeightlessRobot) {
+  SlotBot const choice;
+
+  EXPECT_TRUE(choice.gravityCompensated);
+  EXPECT_FALSE(choice.endEffectorGravity);
+  EXPECT_TRUE(choice.baseLink.empty());
+  EXPECT_EQ(choice.softLimitFactor, 1.0);
+  EXPECT_FALSE(LabConfig{}.randomInitialStep);
+}
+
+// The env drives one robot: a lab chooses exactly one slot, naming it and its bot.
+TEST(LabFileTest, RefusesAnythingButOneNamedSlot) {
+  std::vector<std::pair<std::string, std::string>> const cases{
+      {"", "slots: the env drives one robot, so a lab chooses one slot"},
+      {R"(, "slots": {})", "slots: the env drives one robot, so a lab chooses one slot"},
+      {R"(, "slots": {"left": {"bot": "a"}, "right": {"bot": "b"}})",
+       "slots: the env drives one robot, so a lab chooses one slot"},
+      {R"(, "slots": {"arm": {}})", "slots: a slot and its bot need names"},
+      {R"(, "slots": {"": {"bot": "robot"}})", "slots: a slot and its bot need names"},
+      {R"(, "slots": {"arm": {"bot": "robot", "softLimitFactor": 0}})",
+       "slots.arm.softLimitFactor: must be in (0, 1]"},
+      {R"(, "slots": {"arm": {"bot": "robot", "softLimitFactor": 1.5}})",
+       "slots.arm.softLimitFactor: must be in (0, 1]"}};
+  for (auto const& [slots, expected] : cases) {
+    std::filesystem::path const path =
+        WriteLabFile("slots.superdex_lab", "{" + kFiles + slots + "}");
+    LabConfig config;
+    std::string error;
+
+    EXPECT_FALSE(LoadLabFile(path.string(), config, error)) << slots;
+    EXPECT_EQ(error, path.string() + ": " + expected) << slots;
+  }
+}
+
+// A slot's driver loads with its gravity and totalLimit; its gravity needs the links' gravity on,
+// and its totalLimit needs its gravity.
+TEST(LabFileTest, LoadsTheRobotDriver) {
+  std::filesystem::path const path = WriteLabFile("driver.superdex_lab", "{" + kFiles + R"(,
+    "slots": {"arm": {"bot": "robot", "gravityCompensated": false, "driver": {"gravity": "robot",
+      "totalLimit": [61, 61, 48.5, 48.5, 7.3, 7.3, 7.3]}}}
+  })");
+  LabConfig config;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(path.string(), config, error)) << error;
+  RobotDriverConfig const& driver = config.slots.at("arm").driver;
+  EXPECT_EQ(driver.gravity, "robot");
+  EXPECT_EQ(driver.totalLimit[2], 48.5f);
+  EXPECT_EQ(SlotBot{}.driver, RobotDriverConfig{});
+
+  std::filesystem::path const weightless = WriteLabFile(
+      "weightless.superdex_lab",
+      "{" + kFiles + R"(, "slots": {"arm": {"bot": "robot", "driver": {"gravity": "robot"}}}})");
+  EXPECT_FALSE(LoadLabFile(weightless.string(), config, error));
+  EXPECT_NE(error.find("needs gravityCompensated false"), std::string::npos) << error;
+  std::filesystem::path const limitsOnly = WriteLabFile(
+      "limits.superdex_lab",
+      "{" + kFiles +
+          R"(, "slots": {"arm": {"bot": "robot", "gravityCompensated": false, "driver": )"
+          R"({"totalLimit": [1]}}}})");
+  EXPECT_FALSE(LoadLabFile(limitsOnly.string(), config, error));
+  EXPECT_NE(error.find("needs its gravity"), std::string::npos) << error;
+}
+
+// Events and commands are separate lists; the env runs events first.
+TEST(LabFileTest, LoadsEventsAndCommands) {
+  std::filesystem::path const path = WriteLabFile("parts.superdex_lab", "{" + kScene + R"(,
+    "events": [{"name": "push", "kind": "interval_push", "params": {"a": 1}},
+               {"name": "tilt", "kind": "palm_tilt"}],
+    "commands": [{"name": "goal", "kind": "orientation_goal", "params": {"object": "cube"}}]
+  })");
+  LabConfig config;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(path.string(), config, error)) << error;
+
+  ASSERT_EQ(config.events.size(), 2u);
+  EXPECT_EQ(config.events[1].kind, "palm_tilt");
+  EXPECT_EQ(config.events[0].params, R"({"a":1})");
+  ASSERT_EQ(config.commands.size(), 1u);
+  EXPECT_EQ(config.commands[0].kind, "orientation_goal");
+}
+
+// "train" is the lab as written; another variant changes what it lists.
+TEST(LabFileTest, LoadsVariants) {
+  std::filesystem::path const path = WriteLabFile("variants.superdex_lab", "{" + kScene + R"(,
+    "randomInitialStep": true,
+    "observations": [{"feature": "arm.joints", "noise": "Uniform", "noiseLow": -1, "noiseHigh": 1}],
+    "critic": [{"feature": "arm.joints", "noise": "Gaussian", "noiseStd": 0.5}],
+    "dr": [{"key": "dr/robot/fingertip_friction", "distribution": ["uniform", 0.3, 1.5],
+            "temporal": "startup", "target": "bot/robot/links/*"},
+           {"key": "dr/task/object_mass_com", "distribution": ["uniform_box", [0.5, 0, 0, 0],
+            [1.5, 0, 0, 0]], "temporal": "reset", "target": "spawn/cube"}],
+    "variants": {"eval": {"randomInitialStep": false},
+                 "eval500": {"physicsHz": 500},
+                 "play": {"randomInitialStep": false, "dropNoise": true, "dropStartupDr": true}}
+  })");
+  LabConfig train;
+  LabConfig eval;
+  LabConfig play;
+  LabConfig eval500;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(path.string(), train, error)) << error;
+  ASSERT_TRUE(LoadLabFile(path.string(), "eval", eval, error)) << error;
+  ASSERT_TRUE(LoadLabFile(path.string(), "eval500", eval500, error)) << error;
+  ASSERT_TRUE(LoadLabFile(path.string(), "play", play, error)) << error;
+
+  EXPECT_TRUE(train.randomInitialStep);
+  EXPECT_FALSE(eval.randomInitialStep);
+  EXPECT_EQ(eval.observation, train.observation);
+  EXPECT_EQ(eval.dr, train.dr);
+  EXPECT_EQ(eval.physicsHz, train.physicsHz);
+  EXPECT_EQ(eval500.physicsHz, 500);
+  EXPECT_EQ(play.observation[0].noise, FeatureSpec::Noise::None);
+  EXPECT_EQ(play.critic[0].noiseStd, 0.0);
+  EXPECT_EQ(play.dr, train.dr);
+  EXPECT_TRUE(play.dropStartupDr);
+  EXPECT_FALSE(train.dropStartupDr);
+  EXPECT_FALSE(LoadLabFile(path.string(), "sim2real", play, error));
+  EXPECT_NE(
+      error.find("no variant 'sim2real' (the lab has eval, eval500, play, train)"),
+      std::string::npos)
+      << error;
+}
+
+// A variant's integrator and Newton relative step tolerance replace the lab's.
+TEST(LabFileTest, AVariantReplacesTheLabsSolver) {
+  std::filesystem::path const path = WriteLabFile("variant_solver.superdex_lab", "{" + kScene + R"(,
+    "variants": {"parity": {"integrationMethod": "backward_euler", "newtonRelStepTol": 1e-6}}
+  })");
+  LabConfig train;
+  LabConfig parity;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(path.string(), train, error)) << error;
+  ASSERT_TRUE(LoadLabFile(path.string(), "parity", parity, error)) << error;
+
+  EXPECT_EQ(train.integrationMethod, "");
+  EXPECT_FALSE(train.newtonRelStepTol);
+  EXPECT_EQ(parity.integrationMethod, "backward_euler");
+  EXPECT_EQ(parity.newtonRelStepTol, mochi::real{1e-6});
+}
+
+// Under a physics profile a variant's integrator or Newton tolerance refuses the variant: it would
+// keep the profile's other settings with another integrator or tolerance.
+TEST(LabFileTest, AVariantIntegratorUnderAPhysicsProfileRefusesTheVariant) {
+  std::filesystem::path const path =
+      WriteLabFile("variant_profile.superdex_lab", "{" + kScene + R"(,
+    "physicsProfile": "mochi_recommended_2026_11",
+    "variants": {"parity": {"integrationMethod": "backward_euler"}}
+  })");
+  LabConfig train;
+  LabConfig parity;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(path.string(), train, error)) << error;
+  EXPECT_FALSE(LoadLabFile(path.string(), "parity", parity, error));
+  EXPECT_NE(
+      error.find(
+          "variant 'parity' sets integrationMethod under physicsProfile "
+          "'mochi_recommended_2026_11'"),
+      std::string::npos)
+      << error;
+  std::filesystem::path const tolerance =
+      WriteLabFile("variant_profile_tol.superdex_lab", "{" + kScene + R"(,
+    "physicsProfile": "mochi_recommended_2026_11",
+    "variants": {"parity": {"newtonRelStepTol": 1e-6}}
+  })");
+  LabConfig tight;
+  EXPECT_FALSE(LoadLabFile(tolerance.string(), "parity", tight, error));
+  EXPECT_NE(
+      error.find("variant 'parity' sets newtonRelStepTol under physicsProfile"), std::string::npos)
+      << error;
+}
+
+// A variant may change the episode's length and disable events by name; disabling an event the lab
+// lacks, or a negative length, refuses the variant.
+TEST(LabFileTest, AVariantChangesTheEpisodeLengthAndDisablesEvents) {
+  std::filesystem::path const path = WriteLabFile("variant_events.superdex_lab", "{" + kScene + R"(,
+    "episodeS": 50,
+    "events": [{"name": "tilt", "kind": "palm_tilt"}, {"name": "push", "kind": "interval_push"}],
+    "variants": {"play": {"episodeS": 60, "dropEvents": ["push"]},
+                 "typo": {"dropEvents": ["pushes"]},
+                 "negative": {"episodeS": -1}}
+  })");
+  LabConfig train;
+  LabConfig play;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(path.string(), train, error)) << error;
+  ASSERT_TRUE(LoadLabFile(path.string(), "play", play, error)) << error;
+
+  EXPECT_EQ(train.episodeS, 50.0);
+  ASSERT_EQ(train.events.size(), 2u);
+  EXPECT_TRUE(train.events[1].enabled);
+  EXPECT_EQ(play.episodeS, 60.0);
+  ASSERT_EQ(play.events.size(), 2u);
+  EXPECT_TRUE(play.events[0].enabled);
+  EXPECT_EQ(play.events[1].name, "push");
+  EXPECT_FALSE(play.events[1].enabled);
+  EXPECT_FALSE(LoadLabFile(path.string(), "typo", play, error));
+  EXPECT_NE(error.find("'pushes'"), std::string::npos) << error;
+  EXPECT_FALSE(LoadLabFile(path.string(), "negative", play, error));
+}
+
+// The hold probability is a probability, and action noise is a non-negative standard deviation on
+// slices that take it: not a velocity or effort command, substeps or a translationOnly delta.
+TEST(LabFileTest, RefusesBadActionHoldsAndNoise) {
+  std::vector<std::pair<std::string, std::string>> const cases{
+      {R"(, "actionHoldProbability": 1.5)", "actionHoldProbability must be in [0, 1]"},
+      {R"(, "actions": [{"controller": "arm", "noiseStd": -0.1}])",
+       "noiseStd must be non-negative and finite"},
+      {R"(, "actions": [{"controller": "arm", "command": "velocity", "noiseStd": 0.1}])",
+       "a velocity command takes scale and clip only"},
+      {R"(, "actions": [{"controller": "arm", "deltaFrom": "measured", "substeps": true,)"
+       R"( "noiseStd": 0.1}])",
+       "without ema or noiseStd"},
+      {R"(, "actions": [{"controller": "arm", "deltaFrom": "target", "translationOnly": true,)"
+       R"( "ema": 0.5}])",
+       "translationOnly is for pose deltas, without ema or noiseStd"},
+      {R"(, "actions": [{"controller": "arm", "deltaFrom": "measured", "noiseStd": 0.1}])",
+       "for legacyParity labs only"},
+      {R"(, "actionHoldProbability": 0.05)", "for legacyParity labs only"},
+      {R"(, "actions": [{"controller": "hand", "targetConstraints": true}])",
+       "for legacyParity labs only"},
+      {R"(, "actions": [{"controller": "hand", "command": "effort", "targetConstraints": true}])",
+       "effort command takes scale and clip only"}};
+  for (auto const& [keys, expected] : cases) {
+    std::filesystem::path const path =
+        WriteLabFile("noise.superdex_lab", "{" + kScene + keys + "}");
+    LabConfig config;
+    std::string error;
+
+    EXPECT_FALSE(LoadLabFile(path.string(), config, error)) << keys;
+    EXPECT_NE(error.find(expected), std::string::npos) << error;
+  }
+}
+
+// A legacy-parity lab takes the legacy action noise and held decisions.
+TEST(LabFileTest, ALegacyParityLabTakesActionNoiseAndHolds) {
+  std::filesystem::path const path = WriteLabFile("parity.superdex_lab", "{" + kScene + R"(,
+    "legacyParity": true, "actionHoldProbability": 0.05,
+    "actions": [{"controller": "arm", "deltaFrom": "measured", "noiseStd": 0.002}]
+  })");
+  LabConfig config;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(path.string(), config, error)) << error;
+
+  EXPECT_TRUE(config.legacyParity);
+  EXPECT_EQ(config.actionHoldProbability, 0.05);
+  EXPECT_EQ(config.actions[0].noiseStd, mochi::real{0.002});
+}
+
+// A gravity-compensated registry robot's end effector may keep its gravity; a robot whose links all
+// feel gravity, or a robot without a registry, may not.
+TEST(LabFileTest, AnEndEffectorWithGravityIsForAGravityCompensatedRegistryRobot) {
+  std::string const robots = R"(, "robots": "r.superdex_robots")";
+  std::vector<std::string> const refused{
+      kFiles + robots +
+          R"(, "slots": {"arm": {"bot": "robot", "gravityCompensated": false, "endEffectorGravity": true}})",
+      kFiles + R"(, "slots": {"arm": {"bot": "robot", "endEffectorGravity": true}})"};
+  LabConfig config;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile(
+          "hand_gravity.superdex_lab",
+          "{" + kFiles + robots +
+              R"(, "slots": {"arm": {"bot": "robot", "endEffectorGravity": true}}})")
+          .string(),
+      config,
+      error))
+      << error;
+
+  EXPECT_TRUE(config.slots.at("arm").endEffectorGravity);
+  for (std::string const& keys : refused) {
+    LabConfig bad;
+    EXPECT_FALSE(LoadLabFile(
+        WriteLabFile("hand_gravity_bad.superdex_lab", "{" + keys + "}").string(), bad, error))
+        << keys;
+    EXPECT_NE(
+        error.find("endEffectorGravity: for a gravityCompensated robot of a robots registry"),
+        std::string::npos)
+        << error;
+  }
+}
+
+// A legacy-parity lab whose slot's end effector feels gravity takes the arm's Desk load; another
+// lab, a slot without endEffectorGravity or a negative mass is refused, and so is a non-finite
+// center (which JSON cannot hold, but a config built in code can).
+TEST(LabFileTest, OnlyALegacyParityLabTakesADeskLoad) {
+  std::string const slot = kFiles +
+      R"(, "robots": "r.superdex_robots", "slots": {"arm": {"bot": "robot", "endEffectorGravity": true}})";
+  std::string const parity = R"(, "legacyParity": true)";
+  std::string const load = R"(, "deskLoad": {"mass": 2.2, "center": [0, 0, 0.125]})";
+  std::vector<std::pair<std::string, std::string>> const refused{
+      {slot + load, "deskLoad is the legacy Desk load, for legacyParity labs only"},
+      {kScene + parity + load, "deskLoad carries an end effector that feels gravity"},
+      {slot + parity + R"(, "deskLoad": {"mass": -1, "center": [0, 0, 0]})",
+       "deskLoad takes a non-negative mass and a finite center"}};
+  LabConfig config;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile("desk.superdex_lab", "{" + slot + parity + load + "}").string(), config, error))
+      << error;
+
+  EXPECT_EQ(config.deskLoad.mass, 2.2);
+  EXPECT_EQ(config.deskLoad.center, (std::array<double, 3>{0.0, 0.0, 0.125}));
+  LabConfig infinite = config;
+  infinite.deskLoad.center[2] = std::numeric_limits<double>::infinity();
+  EXPECT_NE(
+      CheckLabConfig(infinite).find("deskLoad takes a non-negative mass and a finite center"),
+      std::string::npos);
+  for (auto const& [keys, expected] : refused) {
+    LabConfig bad;
+    EXPECT_FALSE(
+        LoadLabFile(WriteLabFile("desk_bad.superdex_lab", "{" + keys + "}").string(), bad, error))
+        << keys;
+    EXPECT_NE(error.find(expected), std::string::npos) << error;
+  }
+}
+
+// A lab's keys replace its base's whole; the base's paths stay relative to the base, whether the
+// lab's path is absolute or relative, and a base cannot name a base.
+TEST(LabFileTest, MergesItsBase) {
+  WriteLabFile(
+      "bases/base.superdex_lab", R"({"scene": "a.mochi_bot_scene", "task": "a.mochi_bot_task",
+    "slots": {"arm": {"bot": "robot"}}, "controlHz": 25, "physicsHz": 200, "variants": {"eval": {"randomInitialStep": false}}})");
+  std::filesystem::path const path = WriteLabFile("lab_on_a_base.superdex_lab", R"({
+    "base": "bases/base.superdex_lab", "physicsHz": 100, "variants": {"play": {"dropNoise": true}}})");
+  LabConfig config;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(path.string(), config, error)) << error;
+
+  EXPECT_EQ(config.controlHz, 25);
+  EXPECT_EQ(config.physicsHz, 100);
+  EXPECT_EQ(config.variants.size(), 1u);
+  EXPECT_TRUE(config.variants.contains("play"));
+  EXPECT_EQ(
+      std::filesystem::path{config.botScene},
+      (path.parent_path() / "bases" / "a.mochi_bot_scene").lexically_normal());
+  {
+    CurrentDirectoryAt const at{path.parent_path().parent_path()};
+    std::filesystem::path const relative = path.parent_path().filename() / path.filename();
+    ASSERT_TRUE(LoadLabFile(relative.string(), config, error)) << error;
+    EXPECT_EQ(
+        std::filesystem::path{config.botScene},
+        (relative.parent_path() / "bases" / "a.mochi_bot_scene").lexically_normal());
+  }
+  // From a relative lab path no relative path leads to an absolute base's files (nor, on Windows,
+  // to a base on another drive): the lab takes them absolute.
+  std::filesystem::path const onAnAbsoluteBase = WriteLabFile(
+      "lab_on_an_absolute_base.superdex_lab",
+      R"({"base": ")" + (path.parent_path() / "bases" / "base.superdex_lab").generic_string() +
+          R"("})");
+  {
+    CurrentDirectoryAt const at{path.parent_path()};
+    ASSERT_TRUE(LoadLabFile(onAnAbsoluteBase.filename().string(), config, error)) << error;
+    EXPECT_EQ(
+        std::filesystem::path{config.botScene},
+        (path.parent_path() / "bases" / "a.mochi_bot_scene").lexically_normal());
+  }
+  std::filesystem::path const nested = WriteLabFile(
+      "lab_on_a_nested_base.superdex_lab", R"({"base": "lab_on_a_base.superdex_lab"})");
+  EXPECT_FALSE(LoadLabFile(nested.string(), config, error));
+  EXPECT_NE(error.find("names a base itself"), std::string::npos) << error;
+}
+
+// An unknown key, in a list, a slot or a variant too, or an unknown enum value refuses the file, in
+// an error that names it with its path; so does a value of the wrong type.
+TEST(LabFileTest, RefusesUnknownKeysAndValuesOfTheWrongType) {
+  std::filesystem::path const path = WriteLabFile("typo.superdex_lab", "{" + kScene + R"(,
+    "observations": [{"feature": "arm.joints"}, {"feature": "b", "noize": "Uniform"}]})");
+  LabConfig config;
+  std::string error;
+
+  EXPECT_FALSE(LoadLabFile(path.string(), config, error));
+  EXPECT_EQ(error, path.string() + ": unknown key 'observations[1].noize'");
+
+  WriteLabFile(
+      "typo.superdex_lab", "{" + kScene + R"(, "actions": [{"controller": "a", "kind": "b"}]})");
+  EXPECT_FALSE(LoadLabFile(path.string(), config, error));
+  EXPECT_EQ(error, path.string() + ": unknown key 'actions[0].kind'");
+
+  WriteLabFile(
+      "typo.superdex_lab", "{" + kFiles + R"(, "slots": {"arm": {"bot": "a", "baselink": "b"}}})");
+  EXPECT_FALSE(LoadLabFile(path.string(), config, error));
+  EXPECT_EQ(error, path.string() + ": unknown key 'slots.arm.baselink'");
+
+  WriteLabFile(
+      "typo.superdex_lab",
+      "{" + kScene + R"(, "observations": [{"feature": "b", "noise": "Gausian"}]})");
+  EXPECT_FALSE(LoadLabFile(path.string(), config, error));
+  EXPECT_EQ(error, path.string() + ": unknown value 'Gausian' for 'observations[0].noise'");
+
+  WriteLabFile(
+      "typo.superdex_lab", "{" + kScene + R"(, "observations": [{"feature": "b", "noise": ""}]})");
+  EXPECT_FALSE(LoadLabFile(path.string(), config, error));
+  EXPECT_EQ(error, path.string() + ": unknown value '' for 'observations[0].noise'");
+
+  WriteLabFile(
+      "typo.superdex_lab",
+      "{" + kScene + R"(, "variants": {"eval": {"randomInitalStep": false}}})");
+  EXPECT_FALSE(LoadLabFile(path.string(), config, error));
+  EXPECT_EQ(error, path.string() + ": unknown key 'variants.eval.randomInitalStep'");
+
+  WriteLabFile("typo.superdex_lab", "{" + kScene + R"(, "controlHz": "fast"})");
+  EXPECT_FALSE(LoadLabFile(path.string(), config, error));
+  EXPECT_EQ(error, path.string() + ": values do not fit the lab's fields");
+
+  WriteLabFile("typo.superdex_lab", "{" + kFiles + R"(, "slots": 3})");
+  EXPECT_FALSE(LoadLabFile(path.string(), config, error));
+  EXPECT_EQ(error.rfind(path.string() + ": a value does not fit the lab's fields", 0), 0u) << error;
+}
+
+// Action slices are checked strictly, in range; TaskEnv checks the rest against each input.
+TEST(LabFileTest, RejectsBadActionSlices) {
+  std::string const head = "{" + kScene + R"(, "actions": [)";
+  for (
+      std::string const& action : std::vector<std::string>{
+          R"({"kind": "joint_position", "controller": "arm"})",
+          R"({"scale": [1]})",
+          R"({"controller": "arm"}, {"controller": "arm"})",
+          R"({"controller": "arm", "speed": 1})",
+          R"({"controller": "arm", "deltaFrom": "start"})",
+          R"({"controller": "arm", "offset": "home"})",
+          R"({"controller": "arm", "scale": []})",
+          R"({"controller": "arm", "scale": 1})",
+          R"({"controller": "arm", "clip": 0})",
+          R"({"controller": "arm", "softLimitFactor": 1.5})",
+          R"({"controller": "arm", "ema": 0})",
+          R"({"controller": "arm", "warmupS": -1})",
+          R"({"controller": "arm", "deltaFrom": "measured", "maxStep": [0.05]})",
+          R"({"controller": "arm", "deltaFrom": "measured", "maxStep": [0.05, 0]})",
+          R"({"controller": "arm", "maxStep": [0.05, 0.4]})",
+          R"({"controller": "arm", "deltaFrom": "measured", "maxLead": [0.05, 0.4]})",
+          R"({"controller": "arm", "deltaFrom": "target", "maxLead": [0.1, 0]})",
+          R"({"controller": "arm", "deltaFrom": "target", "frame": "tool"})",
+          R"({"controller": "arm", "deltaFrom": "target", "workspace": [0]})",
+          R"({"controller": "arm", "deltaFrom": "target", "workspace": [0.1, 0.1]})",
+          R"({"controller": "arm", "deltaFrom": "target", "maxTilt": -0.6})",
+          R"({"controller": "arm", "command": "acceleration"})",
+          R"({"controller": "arm", "command": "velocity", "warmupS": 1})",
+          R"({"controller": "arm", "command": "effort"}, {"controller": "arm", "command": "effort"})",
+          R"({"controller": "arm"}, "hand.closure")"}) {
+    std::string const body = head + action + "]}";
+    LabConfig config;
+    std::string error;
+    EXPECT_FALSE(LoadLabFile(WriteLabFile("bad_action.superdex_lab", body).string(), config, error))
+        << body;
+    EXPECT_FALSE(error.empty()) << body;
+  }
+}
+
+// Arm actions as target deltas: each decision's move norm-clipped (maxStep), the target held
+// within maxLead of the measured pose.
+TEST(LabFileTest, ReadsTargetDeltasWithAStepAndALeadBound) {
+  std::string const body = "{" + kScene +
+      R"(, "actions": [{"controller": "arm", "deltaFrom": "target", "maxStep": [0.015, 0.13],)"
+      R"( "maxLead": [0.05, 0.4]}]})";
+  LabConfig config;
+  std::string error;
+  ASSERT_TRUE(
+      LoadLabFile(WriteLabFile("target_step_lead.superdex_lab", body).string(), config, error))
+      << error;
+  std::vector<mochi::real> const maxStep{0.015, 0.13};
+  std::vector<mochi::real> const maxLead{0.05, 0.4};
+  EXPECT_EQ(config.actions.at(0).maxStep, maxStep);
+  EXPECT_EQ(config.actions.at(0).maxLead, maxLead);
+}
+
+TEST(LabFileTest, ReadsStateBoundsOffByDefault) {
+  std::string const body =
+      "{" + kScene + R"(, "stateBounds": {"maxDisplacement": 2, "maxSpeed": 100}})";
+  LabConfig bounded;
+  LabConfig unbounded;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(WriteLabFile("bounds.superdex_lab", body).string(), bounded, error))
+      << error;
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile("no_bounds.superdex_lab", "{" + kScene + "}").string(), unbounded, error))
+      << error;
+
+  EXPECT_EQ(bounded.stateBounds.maxDisplacement, 2.0);
+  EXPECT_EQ(bounded.stateBounds.maxSpeed, 100.0);
+  EXPECT_EQ(unbounded.stateBounds.maxDisplacement, 0.0);
+  EXPECT_EQ(unbounded.stateBounds.maxSpeed, 0.0);
+}
+
+// A component's random streams are "<name>/<key>", so it cannot take the name that prefixes the
+// Collector's, the CLI's or DR's streams.
+TEST(LabFileTest, RefusesComponentsNamedLikeOtherRandomStreams) {
+  for (std::string const name : {"collector", "cli", "dr"}) {
+    std::string const body =
+        "{" + kScene + R"(, "commands": [{"name": ")" + name + R"(", "kind": "k", "params": {}}]})";
+    LabConfig config;
+    std::string error;
+
+    bool const loaded =
+        LoadLabFile(WriteLabFile("reserved.superdex_lab", body).string(), config, error);
+
+    EXPECT_FALSE(loaded) << name;
+    EXPECT_NE(error.find("'" + name + "' names the Collector's"), std::string::npos) << error;
+  }
+}
+
+TEST(LabFileTest, RejectsBadFiles) {
+  for (
+      std::string const& body :
+      {std::string{R"({"scene": "a.mochi_bot_scene"})"},
+       "{" + kScene + R"(, "speed": 3})",
+       "{" + kScene + R"(, "physicsHz": -1})",
+       "{" + kScene + R"(, "resetSettleSteps": -1})",
+       "{" + kScene + R"(, "integrationMethod": "rk4"})",
+       "{" + kScene + R"(, "taskCriteriaAt": "step"})",
+       "{" + kScene + R"(, "senseTiming": "now"})",
+       "{" + kScene + R"(, "newtonRelStepTol": -1})",
+       "{" + kScene + R"(, "newtonRelStepTol": "mochi"})",
+       "{" + kScene + R"(, "variants": {"eval": {"newtonRelStepTol": -1}}})",
+       "{" + kScene + R"(, "lineSearchType": "Bisection"})",
+       "{" + kScene + R"(, "lineSearchMaxIter": 0})",
+       "{" + kScene +
+           R"(, "contactPairs": [{"pair": "spawn/cube", "params": {"penaltyCoefficient": 1e9}}]})",
+       "{" + kScene + R"(, "contactPairs": [{"pair": "pair/spawn/cube|scene/floor"}]})",
+       "{" + kScene +
+           R"(, "contactPairs": [{"pair": "pair/spawn/cube|scene/floor",
+                                   "params": {"coulombFrictionCoefficient": -0.5}}]})",
+       "{" + kScene + R"(, "variants": {"eval": {"physicsHz": "fast"}}})",
+       "{" + kScene + R"(, "randomInitialStep": 1})",
+       "{" + kScene + R"(, "robot": {"tcpOffset": [0, 0, 0.1]}})",
+       "{" + kFiles + R"(, "slots": {"arm": {"bot": "robot", "gravityCompensated": "no"}}})",
+       "{" + kFiles + R"(, "slots": {"arm": "robot"}})",
+       "{" + kFiles + R"(, "slots": {"arm": {"bot": "robot", "taskFrameRotation": [0, 0, 0, 0]}}})",
+       "{" + kFiles + R"(, "slots": {"arm": {"bot": "robot", "endEffectorJoints": "registry"}}})",
+       "{" + kFiles + R"(, "slots": {"arm": {"bot": "robot", "jointInputsAtReset": "start"}}})",
+       "{" + kFiles + R"(, "clipActions": 0})",
+       "{" + kFiles + R"(, "slots": {"arm": {"bot": "robot", "tcpFrame": "flange"}}})",
+       "{" + kFiles +
+           R"(, "robots": "r.superdex_robots", "slots": {"arm": {"bot": "robot", "tcpFrame": "tool"}}})",
+       "{" + kScene + R"(, "actions": [{"kind": "closure", "controller": "hand"}]})",
+       "{" + kScene + R"(, "poseClasses": {"c": {"posX": [1, 0]}}})",
+       "{" + kScene + R"(, "poseClasses": {"c": {"spin": [0, 1]}}})",
+       "{" + kScene + R"(, "poseClasses": {"c": {"uniformRotation": true, "yaw": [0, 1]}}})",
+       "{" + kScene + R"(, "observations": [{"feature": "a", "noise": "Pink"}]})",
+       "{" + kScene + R"(, "observations": [{"feature": "a", "noiseLow": 1}]})",
+       "{" + kScene + R"(, "observations": [{"feature": "a"}, {"feature": "a"}]})",
+       "{" + kScene + R"(, "records": [{"feature": "a", "history": 2}]})",
+       "{" + kScene + R"(, "rewards": [{"name": "r", "kind": "k", "reduce": "Last"}]})",
+       "{" + kScene + R"(, "metrics": [{"name": "m", "kind": "k", "reduce": "median"}]})",
+       "{" + kScene + R"(, "metrics": [{"name": "m", "kind": "k", "params": [1]}]})",
+       "{" + kScene + R"(, "commands": [{"name": "a.b", "kind": "k"}]})",
+       "{" + kScene + R"(, "components": [{"name": "a", "kind": "k"}]})",
+       "{" + kScene + R"(, "events": [{"name": "a", "kind": "k", "mode": "Reset"}]})",
+       "{" + kScene + R"(, "events": [{"name": "a", "kind": "k"}],
+            "commands": [{"name": "a", "kind": "c"}]})",
+       "{" + kScene + R"(, "terminations": [{"name": "t"}]})",
+       "{" + kScene + R"(, "dr": [{"key": "dr/nothing"}]})",
+       "{" + kScene + R"(, "variants": {"train": {}}})",
+       "{" + kScene + R"(, "variants": {"eval": {"dropNoise": 1}}})",
+       "{" + kScene + R"(, "controlHz": 0})",
+       "{" + kScene + R"(, "controlHz": 2.5})",
+       "{" + kScene + R"(, "extends": "other.superdex_lab"})",
+       "{" + kScene + R"(, "seed": 1.5})",
+       "{" + kScene + R"(, "seed": 1e20})"}) {
+    LabConfig config;
+    std::string error;
+    EXPECT_FALSE(LoadLabFile(WriteLabFile("bad.superdex_lab", body).string(), config, error))
+        << body;
+    EXPECT_FALSE(error.empty()) << body;
+  }
+}
+
+} // namespace
+
+// A file's relative paths, its base's and scene's included, resolve against its "directory",
+// itself relative to the file; without one, against the file's folder. A base may not set it.
+TEST(LabFileTest, ResolvesItsPathsAgainstItsDirectory) {
+  std::filesystem::path const assets =
+      WriteLabFile("assets/bases/base.superdex_lab", "{" + kScene + "}")
+          .parent_path()
+          .parent_path();
+  std::filesystem::path const copy = WriteLabFile("copies/lab.superdex_lab", R"({
+    "directory": "../assets", "base": "bases/base.superdex_lab", "task": "b.mochi_bot_task"})");
+  LabConfig config;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(copy.string(), config, error)) << error;
+
+  EXPECT_EQ(std::filesystem::path{config.directory}, assets.lexically_normal());
+  EXPECT_EQ(LabDirectory(config), config.directory);
+  EXPECT_EQ(std::filesystem::path{config.task}, (assets / "b.mochi_bot_task").lexically_normal());
+  EXPECT_EQ(
+      std::filesystem::path{config.botScene},
+      (assets / "bases" / "a.mochi_bot_scene").lexically_normal());
+
+  ASSERT_TRUE(LoadLabFile((assets / "bases" / "base.superdex_lab").string(), config, error))
+      << error;
+  EXPECT_EQ(std::filesystem::path{config.directory}, assets / "bases");
+
+  WriteLabFile("assets/bases/directed.superdex_lab", "{" + kScene + R"(, "directory": "."})");
+  std::filesystem::path const onADirectedBase = WriteLabFile(
+      "assets/on_a_directed_base.superdex_lab", R"({"base": "bases/directed.superdex_lab"})");
+  EXPECT_FALSE(LoadLabFile(onADirectedBase.string(), config, error));
+  EXPECT_NE(error.find("sets directory"), std::string::npos) << error;
+}
+
+// A feature's clip is a range, which may be asymmetric; unset clips nothing.
+TEST(LabFileTest, LoadsAnOptionalClip) {
+  LabConfig config;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile("clip.superdex_lab", "{" + kScene + R"(, "observations": [
+        {"feature": "joint.position", "clip": [0, 10]}, {"feature": "joint.velocity"}]})")
+          .string(),
+      config,
+      error))
+      << error;
+
+  ASSERT_EQ(config.observation.size(), 2u);
+  EXPECT_EQ(config.observation[0].clip, (std::array<double, 2>{0.0, 10.0}));
+  EXPECT_FALSE(config.observation[1].clip.has_value());
+}
+
+// A dump writes every field, those the file leaves out included, with the variant applied:
+// `variants` empty, and the variant's dropped events and startup DR as file keys.
+TEST(LabDumpTest, WritesEveryFieldWithTheVariantApplied) {
+  std::filesystem::path const path = WriteLabFile("dump_play.superdex_lab", "{" + kScene + R"(,
+    "observations": [{"feature": "joint.position", "scale": [0.5]}],
+    "events": [{"name": "push", "kind": "interval_push"}],
+    "variants": {"play": {"dropEvents": ["push"], "dropStartupDr": true}}
+  })");
+  LabConfig play;
+  std::string error;
+  ASSERT_TRUE(LoadLabFile(path.string(), "play", play, error)) << error;
+  LabConfig const defaults;
+  FeatureSpec const feature;
+
+  std::string const text = DumpLabConfig(play);
+  picojson::value dump;
+  std::string problem;
+  picojson::parse(dump, text.begin(), text.end(), &problem);
+  ASSERT_EQ(problem, "") << text;
+  picojson::object const& keys = dump.get<picojson::object>();
+
+  EXPECT_EQ(keys.at("settleSteps").get<int64_t>(), defaults.settleSteps);
+  EXPECT_EQ(keys.at("resetSettleSteps").get<int64_t>(), defaults.resetSettleSteps);
+  EXPECT_TRUE(keys.at("variants").get<picojson::object>().empty());
+  EXPECT_TRUE(keys.at("dropStartupDr").get<bool>());
+  EXPECT_FALSE(keys.contains("contactPairs"));
+  EXPECT_EQ(
+      std::filesystem::path{keys.at("directory").get<std::string>()},
+      std::filesystem::absolute(path.parent_path()).lexically_normal());
+  picojson::object const& push =
+      keys.at("events").get<picojson::array>()[0].get<picojson::object>();
+  EXPECT_FALSE(push.at("enabled").get<bool>());
+  picojson::object const& observed =
+      keys.at("observations").get<picojson::array>()[0].get<picojson::object>();
+  EXPECT_EQ(observed.at("history").get<int64_t>(), feature.history);
+  EXPECT_FALSE(observed.contains("clip"));
+}
+
+// The Mochi team's profile resolves to exactly its four settings, and each key the lab sets wins.
+TEST(PhysicsProfileTest, TheMochiRecommendedProfileResolvesToItsSettingsUnderTheLabsKeys) {
+  LabConfig none;
+  LabConfig profiled;
+  profiled.physicsProfile = "mochi_recommended_2026_11";
+  LabConfig overridden = profiled;
+  overridden.integrationMethod = "backward_euler";
+  overridden.contactDamping = 0.5;
+  overridden.implicitNormalForceForDissipation = false;
+  overridden.fittedContactFrictionHessian = true;
+  overridden.newtonRelStepTol = 1e-9;
+
+  PhysicsProfileSettings const unset = ResolvePhysicsProfile(none);
+  PhysicsProfileSettings const recommended = ResolvePhysicsProfile(profiled);
+  PhysicsProfileSettings const own = ResolvePhysicsProfile(overridden);
+
+  EXPECT_EQ(unset.integrationMethod, "");
+  EXPECT_EQ(unset.contactDamping, std::nullopt);
+  EXPECT_EQ(unset.implicitNormalForceForDissipation, std::nullopt);
+  EXPECT_EQ(unset.fittedContactFrictionHessian, std::nullopt);
+  EXPECT_EQ(unset.newtonRelStepTol, std::nullopt);
+  EXPECT_EQ(recommended.integrationMethod, "bdf2");
+  EXPECT_EQ(recommended.contactDamping, std::optional<mochi::real>{1});
+  EXPECT_EQ(recommended.implicitNormalForceForDissipation, std::optional<bool>{true});
+  EXPECT_EQ(recommended.fittedContactFrictionHessian, std::optional<bool>{false});
+  EXPECT_EQ(recommended.newtonRelStepTol, std::optional<mochi::real>{mochi::kDefaultRelStepTol});
+  EXPECT_EQ(own.integrationMethod, "backward_euler");
+  EXPECT_EQ(own.contactDamping, std::optional<mochi::real>{0.5});
+  EXPECT_EQ(own.implicitNormalForceForDissipation, std::optional<bool>{false});
+  EXPECT_EQ(own.fittedContactFrictionHessian, std::optional<bool>{true});
+  EXPECT_EQ(own.newtonRelStepTol, std::optional<mochi::real>{1e-9});
+}
+
+// successMetric must name one of the lab's metrics, and is no key of a dump that leaves it empty.
+TEST(SuccessMetricTest, NamesALabMetricAndIsDumpedOnlyWhenSet) {
+  LabConfig unset;
+  std::string error;
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile("success_metric_unset.superdex_lab", "{" + kScene + "}").string(), unset, error))
+      << error;
+  LabConfig named = unset;
+  named.metrics.push_back({.name = "lift/episode_success", .kind = "feature"});
+  named.successMetric = "lift/episode_success";
+  LabConfig unknown = named;
+  unknown.successMetric = "lift/at_goal";
+
+  EXPECT_EQ(CheckLabConfig(named).find("successMetric"), std::string::npos);
+  EXPECT_EQ(
+      CheckLabConfig(unknown), "successMetric 'lift/at_goal' names none of the lab's metrics");
+  EXPECT_EQ(DumpLabConfig(unset).find("successMetric"), std::string::npos);
+  EXPECT_NE(
+      DumpLabConfig(named).find(R"("successMetric": "lift/episode_success")"), std::string::npos);
+}
+
+// An unknown profile and a negative or non-finite damping refuse the lab; the profile and the
+// three physics keys are no keys of a dump that leaves them out.
+TEST(PhysicsProfileTest, ProfileAndKeysAreCheckedAndDumpedOnlyWhenSet) {
+  LabConfig unset;
+  std::string error;
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile("profile_unset.superdex_lab", "{" + kScene + "}").string(), unset, error))
+      << error;
+  LabConfig unknown = unset;
+  unknown.physicsProfile = "mochi_recommended";
+  LabConfig negative = unset;
+  negative.contactDamping = -1;
+
+  std::string const text = DumpLabConfig(unset);
+
+  EXPECT_EQ(CheckLabConfig(unknown), "physicsProfile: empty or \"mochi_recommended_2026_11\"");
+  EXPECT_EQ(CheckLabConfig(negative), "contactDamping must be non-negative and finite");
+  for (char const* key :
+       {"physicsProfile",
+        "implicitNormalForceForDissipation",
+        "fittedContactFrictionHessian",
+        "contactDamping"}) {
+    EXPECT_EQ(text.find(key), std::string::npos) << key;
+  }
+}
+
+// An unset solveFailure is no key of the dump, so labs that leave it out dump as before; a set one
+// is.
+TEST(LabDumpTest, SolveFailureIsDumpedOnlyWhenSet) {
+  std::string const filter = R"(, "actionFilters": [{"kind": "joint_qp", "controller": "arm")";
+  std::string error;
+  LabConfig unset;
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile("solve_failure_unset.superdex_lab", "{" + kScene + filter + "}]}").string(),
+      unset,
+      error))
+      << error;
+  std::string const unsetText = DumpLabConfig(unset);
+  EXPECT_EQ(unsetText.find("solveFailure"), std::string::npos) << unsetText;
+  LabConfig set;
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile(
+          "solve_failure_set.superdex_lab",
+          "{" + kScene + filter + R"(, "solveFailure": "fault"}]})")
+          .string(),
+      set,
+      error))
+      << error;
+  EXPECT_NE(DumpLabConfig(set).find(R"("solveFailure")"), std::string::npos);
+}
+
+// Unset effortInfeasible and startInsideSafety are no keys of the dump, so labs that leave them out
+// dump as before; set ones are.
+TEST(LabDumpTest, EffortInfeasibleAndStartInsideSafetyAreDumpedOnlyWhenSet) {
+  std::string const filter = R"(, "actionFilters": [{"kind": "joint_qp", "controller": "arm", )"
+                             R"("collisionGeometry": "geometry.json")";
+  std::string error;
+  LabConfig unset;
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile("effort_start_unset.superdex_lab", "{" + kScene + filter + "}]}").string(),
+      unset,
+      error))
+      << error;
+  std::string const unsetText = DumpLabConfig(unset);
+  EXPECT_EQ(unsetText.find("effortInfeasible"), std::string::npos) << unsetText;
+  EXPECT_EQ(unsetText.find("startInsideSafety"), std::string::npos) << unsetText;
+  LabConfig set;
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile(
+          "effort_start_set.superdex_lab",
+          "{" + kScene + filter +
+              R"(, "effortInfeasible": "drop", "startInsideSafety": "hold_gap"}]})")
+          .string(),
+      set,
+      error))
+      << error;
+  std::string const setText = DumpLabConfig(set);
+  EXPECT_NE(setText.find(R"("effortInfeasible")"), std::string::npos) << setText;
+  EXPECT_NE(setText.find(R"("startInsideSafety")"), std::string::npos) << setText;
+}
+
+// An unset elastoPlasticFriction is no key of the dump, so labs that leave it out dump as before;
+// a set one, either value, loads back.
+TEST(LabDumpTest, ElastoPlasticFrictionIsDumpedOnlyWhenSet) {
+  LabConfig unset;
+  std::string error;
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile("friction_unset.superdex_lab", "{" + kScene + "}").string(), unset, error))
+      << error;
+  std::string const unsetText = DumpLabConfig(unset);
+  EXPECT_EQ(unsetText.find("elastoPlasticFriction"), std::string::npos) << unsetText;
+
+  for (bool const value : {false, true}) {
+    std::string const text = value ? "true" : "false";
+    LabConfig set;
+    LabConfig reloaded;
+    ASSERT_TRUE(LoadLabFile(
+        WriteLabFile(
+            "friction_" + text + ".superdex_lab",
+            "{" + kScene + R"(, "elastoPlasticFriction": )" + text + "}")
+            .string(),
+        set,
+        error))
+        << error;
+    ASSERT_TRUE(LoadLabFile(
+        WriteLabFile("elsewhere/friction_" + text + ".superdex_lab", DumpLabConfig(set)).string(),
+        reloaded,
+        error))
+        << error;
+
+    EXPECT_EQ(set.elastoPlasticFriction, std::optional<bool>{value});
+    EXPECT_EQ(reloaded.elastoPlasticFriction, std::optional<bool>{value});
+  }
+}
+
+// A dump of a lab loaded from a relative path loads, from another folder and as the lab's training
+// variant, back to the config it was written from, and its own dump is the same text.
+TEST(LabDumpTest, LoadsBackFromElsewhereToTheConfigItWasWrittenFrom) {
+  std::filesystem::path const path = WriteLabFile("dump_source.superdex_lab", "{" + kScene + R"(,
+    "observations": [{"feature": "joint.position", "scale": [0.1], "clip": [0, 10],
+                      "noise": "Gaussian", "noiseStd": 0.01}],
+    "events": [{"name": "push", "kind": "interval_push", "params": {"speed": 0.3}}],
+    "contactPairs": [{"pair": "pair/spawn/cube|scene/floor",
+                      "params": {"coulombFrictionCoefficient": 0.4}}],
+    "variants": {"play": {"dropEvents": ["push"], "dropNoise": true, "dropStartupDr": true}}
+  })");
+  LabConfig play;
+  LabConfig reloaded;
+  std::string error;
+  std::string text;
+  {
+    CurrentDirectoryAt const at{path.parent_path().parent_path()};
+    ASSERT_TRUE(LoadLabFile(
+        (path.parent_path().filename() / path.filename()).string(), "play", play, error))
+        << error;
+    text = DumpLabConfig(play);
+  }
+
+  ASSERT_TRUE(
+      LoadLabFile(WriteLabFile("elsewhere/dump.superdex_lab", text).string(), reloaded, error))
+      << error;
+
+  EXPECT_EQ(DumpLabConfig(reloaded), text);
+  EXPECT_EQ(reloaded.observation, play.observation);
+  mochi::ContactPairParamsOverride floor;
+  floor.coulombFrictionCoefficient = static_cast<mochi::real>(0.4);
+  ASSERT_EQ(reloaded.contactPairs.size(), 1u);
+  EXPECT_EQ(reloaded.contactPairs[0].pair, "pair/spawn/cube|scene/floor");
+  EXPECT_EQ(reloaded.contactPairs[0].params, floor);
+  EXPECT_EQ(reloaded.observation[0].scale[0], 0.1f);
+  EXPECT_EQ(reloaded.observation[0].clip, (std::array<double, 2>{0.0, 10.0}));
+  EXPECT_EQ(
+      std::filesystem::path{reloaded.botScene},
+      std::filesystem::absolute(path.parent_path() / "a.mochi_bot_scene").lexically_normal());
+  EXPECT_EQ(reloaded.events[0].params, play.events[0].params);
+  EXPECT_FALSE(reloaded.events[0].enabled);
+  EXPECT_TRUE(reloaded.dropStartupDr);
+}
+
+// A config without a directory (built in code, or loaded from a bare file name) dumps the working
+// directory, which its relative paths resolve against.
+TEST(LabDumpTest, AConfigWithoutADirectoryDumpsTheWorkingDirectory) {
+  LabConfig config;
+  std::string error;
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile("no_directory.superdex_lab", "{" + kScene + "}").string(), config, error))
+      << error;
+  config.directory.clear();
+  config.source.clear();
+  LabConfig reloaded;
+
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile("elsewhere/no_directory.superdex_lab", DumpLabConfig(config)).string(),
+      reloaded,
+      error))
+      << error;
+
+  EXPECT_EQ(std::filesystem::path{reloaded.directory}, std::filesystem::current_path());
+}
+
+// Every lab under assets/tasks, in each of its variants, loads back from its dump to the same
+// dump. Public builds skip internal/ folders, which the export does not hold.
+TEST(LabDumpTest, EveryLabAndVariantRoundTrips) {
+  std::filesystem::path const tasks = test::Assets("tasks");
+  ASSERT_TRUE(std::filesystem::exists(tasks)) << "no assets";
+  int pairs = 0;
+  for (auto it = std::filesystem::recursive_directory_iterator(tasks);
+       it != std::filesystem::recursive_directory_iterator();
+       ++it) {
+    std::filesystem::path const& lab = it->path();
+    if (!MOCHI_INTERNAL && it->is_directory() && lab.filename() == "internal") {
+      it.disable_recursion_pending();
+      continue;
+    }
+    if (lab.extension() != ".superdex_lab" || lab.stem().extension() == ".base") {
+      continue;
+    }
+    LabConfig train;
+    std::string error;
+    ASSERT_TRUE(LoadLabFile(lab.string(), train, error)) << error;
+    std::vector<std::string> variants{kTrainVariant};
+    variants.reserve(train.variants.size() + 1);
+    for (auto const& [name, variant] : train.variants) {
+      variants.push_back(name);
+    }
+    for (std::string const& variant : variants) {
+      LabConfig config;
+      LabConfig reloaded;
+      ASSERT_TRUE(LoadLabFile(lab.string(), variant, config, error)) << error;
+      std::string const text = DumpLabConfig(config);
+
+      ASSERT_TRUE(
+          LoadLabFile(WriteLabFile("round_trip.superdex_lab", text).string(), reloaded, error))
+          << lab << " " << variant << ": " << error;
+
+      EXPECT_EQ(DumpLabConfig(reloaded), text) << lab << " " << variant;
+      ++pairs;
+    }
+  }
+  EXPECT_GT(pairs, 0);
+}

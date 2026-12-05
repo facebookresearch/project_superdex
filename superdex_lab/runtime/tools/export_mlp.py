@@ -1,0 +1,93 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""Write MLP policies as `.superdex_policy` files, the JSON the lab runtime's `MlpPolicy` loads.
+
+The action is ``offset + scale * squash(u)``, with u the network's mean output, or the mean plus a
+standard deviation times noise for a sampling policy; see `mlp_policy.h` for the keys.
+"""
+
+import json
+
+
+def dense(weight, bias, activation="identity"):
+    """A dense layer from numpy arrays: `weight` [out, in] and `bias` [out]."""
+    return {"weight": weight.tolist(), "bias": bias.tolist(), "activation": activation}
+
+
+def layer_norm(weight, bias, eps):
+    """A LayerNorm layer from numpy arrays: its `weight` and `bias` [width]."""
+    return {
+        "layerNorm": {
+            "weight": weight.tolist(),
+            "bias": bias.tolist(),
+            "eps": float(eps),
+        }
+    }
+
+
+def residual(layers):
+    """A residual block: x plus its dense and LayerNorm `layers` of x."""
+    return {"residual": list(layers)}
+
+
+def group(width, layers=(), obs_mean=None, obs_std=None, scale=1.0):
+    """An input group: `width` consecutive inputs, read as (x - obs_mean) / obs_std times `scale`
+    and passed through `layers`."""
+    out = {"width": int(width), "scale": float(scale), "layers": list(layers)}
+    if (obs_mean is None) != (obs_std is None):
+        raise ValueError("obs_mean and obs_std go together")
+    if obs_mean is not None:
+        out["obsNorm"] = {"mean": _floats(obs_mean), "std": _floats(obs_std)}
+    return out
+
+
+def write_policy(
+    path,
+    inputs,
+    outputs,
+    layers,
+    obs_mean=None,
+    obs_std=None,
+    scale=None,
+    offset=None,
+    squash="none",
+    std=None,
+    groups=None,
+):
+    """Writes a policy file. `inputs` and `outputs` are {"name", "width"} features and `layers`
+    dense, LayerNorm or residual layers. The network reads (obs - obs_mean) / obs_std, split into
+    `groups` whose outputs `layers` read; `scale`, `offset` (per action) and `squash` map its mean
+    to the action; `std`, {"kind", "min", "max"}, makes it a sampling policy."""
+    policy = {"inputs": list(inputs), "outputs": list(outputs), "layers": list(layers)}
+    if (obs_mean is None) != (obs_std is None):
+        raise ValueError("obs_mean and obs_std go together")
+    if obs_mean is not None:
+        policy["obsNorm"] = {"mean": _floats(obs_mean), "std": _floats(obs_std)}
+    if groups is not None:
+        policy["groups"] = list(groups)
+    action = {"squash": squash}
+    if scale is not None:
+        action["scale"] = _floats(scale)
+    if offset is not None:
+        action["offset"] = _floats(offset)
+    policy["action"] = action
+    if std is not None:
+        policy["std"] = std
+    with open(path, "w") as f:
+        json.dump(policy, f, allow_nan=False)
+
+
+def _floats(values):
+    return [float(v) for v in values]

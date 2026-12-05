@@ -1,0 +1,4 @@
+{
+  global: PyInit_superdex_lab_py;
+  local: *;
+};

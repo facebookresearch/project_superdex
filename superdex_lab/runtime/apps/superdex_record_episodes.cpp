@@ -1,0 +1,1111 @@
+/*
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// Records a lab's episodes as superdex_recorder episodes (.rrd), one file per episode, to view or
+// to start learning episodes from, driven by a policy file. The policy is a
+// .superdex_policy file (an MLP acting deterministically, whose features must be the env's, as
+// CheckPolicy checks) or a scripted policy file. Each frame records the scene (PhysicsRecorder)
+// and the robot's controllers (RoboticsRecorder) at the end of a control step. --series also
+// records each observation, record and action feature as a scalar series,
+// data/env/{observation,record,action}/<name>; each component output, data/env/output/<name>, a
+// pose output also as a point with its x axis at world/env/<name>; and the episode and its step,
+// data/env/episode. Each episode's properties name the lab, its variant and its globals, the bot
+// scene and task files with their content hashes (scene.archive.* and scene.task.*, as Unreal
+// records them), the
+// source and the episode, each slot's bot (scene.slot.<slot>, empty for a slot the lab leaves
+// unchosen), the episode's DR values (lab.dr_values, see TaskEnv::DrValues) and the scene's gravity
+// after its reset (scene.gravity, see StepContext::RestoredGravity). Static values hold
+// the fields the env's build changed in each bot and task object prefab (gravity off, startup DR;
+// superdex.scene.bot_edits and spawn_edits, JSON objects by name). superdex_recorder's
+// rebuild_scene checks the hashes and reads the slots and the edits, and LabConfig::drValues takes
+// the DR values to replay the episode. Episodes are kept only when they succeed (EpisodeSucceeded:
+// the lab's successMetric, else the Success outcome), or all of them with --all. Open a file with
+// `rerun FILE.rrd`, or on a remote machine with `rerun --serve-web FILE.rrd` and the forwarded port
+// 9090.
+//
+//   superdex_record_episodes --lab LAB.superdex_lab --out DIR --policy POLICY [--variant train]
+//       [--globals eval|default] [--episodes N] [--first E] [--threads T] [--all] [--series]
+//       [--revision REV] [--viz]
+//       [--seconds S]
+//
+// --globals: the globals start at the lab's eval values (the default), or at their defaults, where
+// training starts (see ApplyGlobals); the tool prints its variant and globals, and lab.globals and
+// run.json record them.
+//
+// --viz also records the env-viz layers (VizLayers): the actuator command arm, the plan target
+// (arm or end effector) and the goal end effector, as robot shadows. It adds the records they read
+// to the lab (AddVizRecords; resolved.superdex_lab lists them), which do not change the episodes.
+// --seconds S sets the episodes' length (maxSteps), as superdex_clip's --seconds.
+//
+// DIR also gets the config the episodes ran, resolved.superdex_lab, and its run file, run.json
+// (see WriteRunConfig), REV the revision the caller gives.
+
+#include <superdex_lab/collector.h>
+#include <superdex_lab/component.h>
+#include <superdex_lab/eval_runner.h>
+#include <superdex_lab/lab_kinds.h>
+#include <superdex_lab/names.h>
+#include <superdex_lab/policy/mlp_policy.h>
+#include <superdex_lab/policy_check.h>
+#include <superdex_lab/run_config.h>
+#include <superdex_lab/scripted_policy.h>
+#include <superdex_lab/standard_kinds.h>
+#include <superdex_lab/task_env.h>
+#include <superdex_lab/task_env_config.h>
+
+#include <superdex_recorder/link_kinematics.h>
+#include <superdex_recorder/physics_recorder.h>
+#include <superdex_recorder/recorder.h>
+#include <superdex_recorder/robot_shadow.h>
+#include <superdex_recorder/robotics_recorder.h>
+#include <superdex_recorder/series.h>
+
+#include <superdex_robotics/controllers/controller_base.h>
+#include <superdex_robotics/scene/bot_scene.h>
+#include <superdex_robotics/utils/file_utils.h>
+
+#include <mochi_core/utils/error.h>
+#include <mochi_core/utils/json_utils.h>
+#include <mochi_core/utils/log.h>
+#include <mochi_physics/mochi_physics.h>
+#include <picojson/picojson.h>
+#include <simple_reflection/simple_reflection.h>
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <charconv>
+#include <cinttypes>
+#include <cmath>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <thread>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+using namespace superdex::lab;
+namespace rec = superdex::recorder;
+
+namespace {
+
+constexpr char const* kTaskResult = "superdex.archetypes.TaskResult";
+constexpr char const* kOutcome = "superdex.task.outcome";
+constexpr char const* kSteps = "superdex.task.steps";
+constexpr char const* kResultEntity = "episode/result";
+// Rerun plots a scalar series of this archetype field on its own.
+constexpr char const* kScalars = "rerun.archetypes.Scalars";
+constexpr char const* kScalarsField = "Scalars:scalars";
+// An episode property per slot, naming its bot, as Unreal records its ControlledBots; empty for a
+// slot the lab leaves unchosen. The recorder's rebuild_scene builds none of the bots a recorded
+// slot offers but did not choose.
+constexpr std::string_view kSlotProperty = "scene.slot.";
+constexpr char const* kVariantProperty = "lab.variant";
+constexpr char const* kGlobalsProperty = "lab.globals";
+// The bot scene and task files, as Unreal's recorder names them: <prefix>.filename,
+// <prefix>.hash (XXH3 64-bit of the file's bytes, 16 hex digits) and <prefix>.hash_algorithm. The
+// recorder's rebuild_scene refuses files with another hash.
+constexpr char const* kSceneFileProperty = "scene.archive";
+constexpr char const* kTaskFileProperty = "scene.task";
+constexpr char const* kHashAlgorithm = "xxh3_64";
+constexpr char const* kSceneEdits = "superdex.archetypes.SceneEdits";
+constexpr char const* kBotEdits = "superdex.scene.bot_edits";
+constexpr char const* kSpawnEdits = "superdex.scene.spawn_edits";
+constexpr char const* kSceneEditsEntity = "scene/edits";
+constexpr char const* kObservationSeries = "data/env/observation/";
+constexpr char const* kRecordSeries = "data/env/record/";
+constexpr char const* kActionSeries = "data/env/action/";
+constexpr char const* kOutputSeries = "data/env/output/";
+constexpr char const* kEpisodeSeries = "data/env/episode";
+constexpr char const* kPoseEntities = "world/env/";
+
+static_assert(std::is_same_v<mochi::real, float>, "features are written as Mochi reals");
+
+/* The kinds lab and policy files may name: the standard kinds and, in internal builds, the
+   scripted policies and the recipes'. */
+LabKinds const& Kinds() {
+  static LabKinds const kinds = [] {
+    LabKinds made;
+    RegisterStandardKinds(made);
+    return made;
+  }();
+  return kinds;
+}
+
+/* The env of `config` for episode `startupEpisode`; null with `error` set when it cannot be built.
+ */
+std::unique_ptr<TaskEnv> CreateEnv(
+    mochi::Context* context,
+    LabConfig const& config,
+    int64_t startupEpisode,
+    std::string& error) {
+  mochi::Error status;
+  std::unique_ptr<TaskEnv> env = TaskEnv::Create(context, config, Kinds(), startupEpisode, status);
+  if (!env) {
+    error = status.GetDescription();
+  }
+  return env;
+}
+
+struct Options {
+  std::string lab;
+  std::string variant = kTrainVariant;
+  std::string globals = kGlobalsEval;
+  std::string out;
+  int64_t episodes = 100;
+  int64_t firstEpisode = 0;
+  int threads = 8;
+  /// Keep every episode, not only the successful ones.
+  bool all = false;
+  /// Also record the env's features, component outputs and step as series.
+  bool series = false;
+  /// Also record the env-viz layers (see VizLayers).
+  bool viz = false;
+  /// The episodes' length (s) instead of the lab's; 0 keeps it.
+  double seconds = 0.0;
+  /// The policy file that drives (see LoadPolicyFile).
+  std::string policy;
+  /// The revision the program was built from, as the caller gives it; empty for none.
+  std::string revision;
+};
+
+bool ParseOptions(int argc, char** argv, Options& o) {
+  for (int i = 1; i < argc; ++i) {
+    std::string const arg = argv[i];
+    if (arg == "--all") {
+      o.all = true;
+      continue;
+    }
+    if (arg == "--series") {
+      o.series = true;
+      continue;
+    }
+    if (arg == "--viz") {
+      o.viz = true;
+      continue;
+    }
+    if (i + 1 >= argc) {
+      return false;
+    }
+    std::string const value = argv[++i];
+    char const* const end = value.data() + value.size();
+    auto const whole = [&](auto& out) {
+      auto const [at, error] = std::from_chars(value.data(), end, out);
+      return error == std::errc{} && at == end;
+    };
+    bool parsed = true;
+    if (arg == "--lab") {
+      o.lab = value;
+    } else if (arg == "--variant") {
+      o.variant = value;
+    } else if (arg == "--globals") {
+      o.globals = value;
+      parsed = o.globals == kGlobalsEval || o.globals == kGlobalsDefault;
+    } else if (arg == "--out") {
+      o.out = value;
+    } else if (arg == "--episodes") {
+      parsed = whole(o.episodes);
+    } else if (arg == "--first") {
+      parsed = whole(o.firstEpisode) && o.firstEpisode >= 0;
+    } else if (arg == "--threads") {
+      parsed = whole(o.threads);
+    } else if (arg == "--policy") {
+      o.policy = value;
+    } else if (arg == "--revision") {
+      o.revision = value;
+    } else if (arg == "--seconds") {
+      parsed = whole(o.seconds) && o.seconds > 0.0;
+    } else {
+      return false;
+    }
+    if (!parsed) {
+      return false;
+    }
+  }
+  return !o.lab.empty() && !o.out.empty() && !o.policy.empty() && o.episodes > 0 && o.threads > 0;
+}
+
+/* Episodes run, the successful ones, and those kept as files, across workers. */
+struct Counts {
+  std::atomic<int64_t> episodes{0};
+  std::atomic<int64_t> successes{0};
+  std::atomic<int64_t> timeLimits{0};
+  std::atomic<int64_t> kept{0};
+  std::atomic<int64_t> failed{0};
+};
+
+// The records VizLayers reads, named kVizRecordPrefix + their feature.
+constexpr std::string_view kVizRecordPrefix = "viz/";
+constexpr std::string_view kFilterPosition = ".filter.position";
+constexpr std::string_view kTargetOffset = ".target_offset";
+constexpr std::string_view kJointPositionAction = "joint_position";
+constexpr std::string_view kTcp = "arm.tcp";
+constexpr std::string_view kTcpTarget = ".tcp_target";
+constexpr std::string_view kGoalSuffix = ".target";
+
+/* Adds to `config` the records VizLayers draws from: the reference of each joint filter ("ruckig"
+   and "joint_qp"; a diff_ik filter has none), `<controller>.filter.position`, and the joint targets
+   less the joints of each controller a joint position action drives (`<controller>.joint_position*`
+   action features), `<controller>.target_offset`. Records do not change the episodes. Sets `error`
+   when an env of `config` cannot be built with them. */
+void AddVizRecords(mochi::Context* context, LabConfig& config, mochi::Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  std::string detail;
+  std::unique_ptr<TaskEnv> const probe = CreateEnv(context, config, 0, detail);
+  if (probe == nullptr) {
+    MOCHI_LOG_ERROR("%s", detail.c_str());
+    MOCHI_ERROR_SET(error, "Cannot build the lab's env.");
+    return;
+  }
+  std::vector<std::string> features;
+  for (ActionFilterSpec const& filter : config.actionFilters) {
+    if (filter.kind == "ruckig" || filter.kind == "joint_qp") {
+      features.push_back(filter.controller + std::string{kFilterPosition});
+    }
+  }
+  for (std::string const& action : probe->Spec().action.names) {
+    std::size_t const dot = action.find('.');
+    if (dot != std::string::npos &&
+        std::string_view{action}.substr(dot + 1).starts_with(kJointPositionAction)) {
+      std::string feature = action.substr(0, dot) + std::string{kTargetOffset};
+      if (std::ranges::find(features, feature) == features.end()) {
+        features.push_back(std::move(feature));
+      }
+    }
+  }
+  for (std::string const& feature : features) {
+    FeatureSpec record{feature};
+    record.name = std::string{kVizRecordPrefix} + feature;
+    config.record.push_back(std::move(record));
+  }
+  if (!features.empty() && CreateEnv(context, config, 0, detail) == nullptr) {
+    MOCHI_LOG_ERROR("%s", detail.c_str());
+    MOCHI_ERROR_SET(error, "The lab's env does not take the --viz records.");
+  }
+}
+
+/* The env-viz layers (docs/env_viz/ENV_VIZ_SPEC.md), as robot shadows beside the measured robot:
+   the actuator command, the arm at its filters' references, transparent blue ("command"); the plan
+   target of joint actions, the arm at its joint targets, transparent orange ("plan_target"); and
+   the end effector, from the child of the arm's last joint down, carried from the tracked TCP
+   (arm.tcp) onto each goal pose (`<name>.target`), transparent green ("goal_<name>"), and onto a
+   pose action's target (`<controller>.tcp_target`), transparent yellow
+   ("plan_target_<controller>"). Joints a layer does not set stay at their measured values.
+   Obstacles need no layer: the scene's bodies are recorded as they are. */
+class VizLayers {
+ public:
+  VizLayers(rec::Episode& episode, TaskEnv& env, mochi::Error& error) : _env{env} {
+    MOCHI_ERROR_RETURN(error);
+    superdex::robotics::Bot& bot = env.Robot();
+    _actor = bot.GetArticulatedActor();
+    _scene = bot.GetScene();
+    MOCHI_ERROR_IF(
+        _actor == nullptr || _scene == nullptr, error, "The robot has no articulated actor.");
+    MOCHI_ERROR_RETURN(error);
+    _measured.resize(static_cast<std::size_t>(_actor->GetNumDofs()));
+    _allDofs.resize(_measured.size());
+    for (std::size_t i = 0; i < _allDofs.size(); ++i) {
+      _allDofs[i] = static_cast<int>(i);
+    }
+    std::map<std::string, std::vector<int>, std::less<>> dofs;
+    for (auto const handle : bot.GetControllerHandles()) {
+      superdex::robotics::ControllerBase const* const controller = bot.GetController(handle, error);
+      MOCHI_ERROR_RETURN(error);
+      mochi::Span<int const> const controlled = controller->GetControlledDofs();
+      dofs[std::string{controller->GetName()}].assign(controlled.begin(), controlled.end());
+    }
+    Features const& records = env.Spec().record;
+    int offset = 0;
+    for (std::size_t i = 0; i < records.names.size(); ++i) {
+      std::string_view const name = records.names[i];
+      int const width = records.widths[i];
+      if (name.starts_with(kVizRecordPrefix)) {
+        std::string_view const feature = name.substr(kVizRecordPrefix.size());
+        bool const offsetFromMeasured = feature.ends_with(kTargetOffset);
+        std::string_view const controller = feature.substr(
+            0, feature.size() - (offsetFromMeasured ? kTargetOffset : kFilterPosition).size());
+        auto const found = dofs.find(controller);
+        MOCHI_ERROR_IF(
+            found == dofs.end() || std::cmp_not_equal(found->second.size(), width),
+            error,
+            "No controller of the record's width for an env-viz record.");
+        MOCHI_ERROR_RETURN(error);
+        (offsetFromMeasured ? _targets : _references)
+            .push_back(
+                {.offset = offset, .dofs = found->second, .fromMeasured = offsetFromMeasured});
+      }
+      offset += width;
+    }
+    _row.resize(static_cast<std::size_t>(records.Dim()));
+    if (!_references.empty()) {
+      _command = std::make_unique<rec::RobotShadow>(
+          episode, bot, rec::RobotShadowConfig{.id = "command", .colorRgba = kBlue}, error);
+    }
+    if (!_targets.empty()) {
+      _planTarget = std::make_unique<rec::RobotShadow>(
+          episode, bot, rec::RobotShadowConfig{.id = "plan_target", .colorRgba = kOrange}, error);
+    }
+    auto const shapeInfo = _actor->GetArticulatedShapeInfo(error);
+    mochi::Span<mochi::ActorHandle const> const links = _actor->GetNestedLinkActors(error);
+    MOCHI_ERROR_RETURN(error);
+    std::size_t const numLinks = links.size();
+    _links.assign(links.begin(), links.end());
+    _parents.assign(shapeInfo.parents.begin(), shapeInfo.parents.begin() + numLinks);
+    _kinematics.emplace(
+        shapeInfo.parents.subspan(0, numLinks),
+        shapeInfo.jointTypes.subspan(0, numLinks),
+        shapeInfo.jointAxes.subspan(0, numLinks),
+        shapeInfo.jointFromChildLink.subspan(0, numLinks),
+        shapeInfo.parentLinkFromJoint.subspan(0, numLinks),
+        error);
+    std::optional<std::size_t> const root = EndEffectorRoot(dofs, shapeInfo.dofInfo, error);
+    if (_planTarget && root) {
+      // Each arm link and the end effector's root, along the plan.
+      std::vector<int> const& arm = dofs.find("arm")->second;
+      for (std::size_t i = 0; i < numLinks && i < shapeInfo.dofInfo.size(); ++i) {
+        if (std::ranges::find(arm, shapeInfo.dofInfo[i].offset) != arm.end()) {
+          _trailLinks.push_back(i);
+        }
+      }
+      _trailLinks.push_back(*root);
+      _planTrail =
+          CreateTrail(episode, "plan_target_trail", _trailLinks.size(), Opaque(kOrange), error);
+    }
+    std::vector<std::string> const poses = env.PoseNames();
+    if (!root || std::ranges::find(poses, kTcp) == poses.end()) {
+      return;
+    }
+    _endEffectorRoot = *root;
+    for (std::string const& pose : poses) {
+      bool const goal = pose.ends_with(kGoalSuffix);
+      bool const target = pose.ends_with(kTcpTarget);
+      if (!goal && !target) {
+        continue;
+      }
+      std::string const name =
+          pose.substr(0, pose.size() - (goal ? kGoalSuffix : kTcpTarget).size());
+      _endEffectors.push_back(
+          {.pose = pose,
+           .trail = goal
+               ? nullptr
+               : CreateTrail(episode, "plan_target_" + name + "_trail", 1, Opaque(kYellow), error),
+           .shadow = std::make_unique<rec::RobotShadow>(
+               episode,
+               bot,
+               rec::RobotShadowConfig{
+                   .id = (goal ? "goal_" : "plan_target_") + name,
+                   .subtreeRootLinkIndex = *root,
+                   .colorRgba = goal ? kGreen : kYellow},
+               error)});
+    }
+  }
+
+  void Record(rec::SampleTime time, mochi::Error& error) {
+    MOCHI_ERROR_RETURN(error);
+    _actor->GetDofValues(_allDofs, _measured, error);
+    _env.WriteRecord({_row.data(), _row.size()}, error);
+    MOCHI_ERROR_RETURN(error);
+    mochi::TransformRT const worldFromRoot = _actor->GetRootTransform();
+    if (_command) {
+      _command->Record(time, worldFromRoot, Joints(_references), error);
+    }
+    if (_planTarget) {
+      mochi::Span<mochi::real const> const target = Joints(_targets);
+      _planTarget->Record(time, worldFromRoot, target, error);
+      if (_planTrail != nullptr) {
+        _trailTo.assign(target.begin(), target.end());
+        mochi::Span<mochi::real const> const from = Joints(_references);
+        _trailFrom.assign(from.begin(), from.end());
+        RecordJointTrail(time, worldFromRoot, error);
+      }
+    }
+    if (_endEffectors.empty()) {
+      return;
+    }
+    mochi::TransformRT const worldFromBase = _env.WorldFromBase();
+    mochi::TransformRT const worldFromTcp = worldFromBase * _env.PoseFromBase(kTcp, error);
+    mochi::TransformRT const tcpFromRoot = mochi::Invert(worldFromTcp) * LinkWorld(error);
+    for (EndEffector const& endEffector : _endEffectors) {
+      mochi::TransformRT const worldFromPose =
+          worldFromBase * _env.PoseFromBase(endEffector.pose, error);
+      endEffector.shadow->Record(time, worldFromPose * tcpFromRoot, _measured, error);
+      if (endEffector.trail != nullptr) {
+        mochi::Real3 const from = worldFromTcp.GetTranslation();
+        mochi::Real3 const to = worldFromPose.GetTranslation();
+        for (std::size_t i = 0; i < kTrailDots; ++i) {
+          mochi::real const u = static_cast<mochi::real>(i) / (kTrailDots - 1);
+          _dots[i] = from + u * (to - from);
+        }
+        endEffector.trail->Append(time, {_dots.data(), kTrailDots}, error);
+      }
+    }
+  }
+
+ private:
+  static constexpr std::array<uint8_t, 4> kBlue{47, 111, 222, 80};
+  static constexpr std::array<uint8_t, 4> kOrange{242, 140, 40, 80};
+  static constexpr std::array<uint8_t, 4> kGreen{46, 173, 75, 90};
+  static constexpr std::array<uint8_t, 4> kYellow{242, 183, 5, 90};
+  static constexpr std::size_t kTrailDots = 64;
+  static constexpr float kTrailRadius = 0.004f;
+
+  // A record's values in the row, and the robot DOFs they set: the joints themselves, or offsets
+  // from the measured joints.
+  struct JointRecord {
+    int offset = 0;
+    std::vector<int> dofs;
+    bool fromMeasured = false;
+  };
+  struct EndEffector {
+    std::string pose;
+    rec::Points3DSeries* trail = nullptr;
+    std::unique_ptr<rec::RobotShadow> shadow;
+  };
+
+  /* The measured joints with each of `records` written over its DOFs. */
+  mochi::Span<mochi::real const> Joints(std::vector<JointRecord> const& records) {
+    _joints = _measured;
+    for (JointRecord const& record : records) {
+      for (std::size_t i = 0; i < record.dofs.size(); ++i) {
+        mochi::real& joint = _joints[static_cast<std::size_t>(record.dofs[i])];
+        joint = (record.fromMeasured ? joint : mochi::real{0}) +
+            _row[static_cast<std::size_t>(record.offset) + i];
+      }
+    }
+    return {_joints.data(), _joints.size()};
+  }
+
+  /* The link after the arm's last joint (the "arm" controller's highest DOF): the end effector's
+     root; nullopt without an arm controller. */
+  std::optional<std::size_t> EndEffectorRoot(
+      std::map<std::string, std::vector<int>, std::less<>> const& dofs,
+      mochi::Span<mochi::ArticulatedDofInfo const> dofInfo,
+      mochi::Error& error) {
+    MOCHI_ERROR_RETURN(error, std::nullopt);
+    auto const arm = dofs.find("arm");
+    if (arm == dofs.end() || arm->second.empty()) {
+      return std::nullopt;
+    }
+    int const last = std::ranges::max(arm->second);
+    std::optional<std::size_t> lastLink;
+    for (std::size_t i = 0; i < dofInfo.size() && i < _links.size(); ++i) {
+      if (dofInfo[i].offset == last) {
+        lastLink = i;
+      }
+    }
+    if (!lastLink) {
+      return std::nullopt;
+    }
+    for (std::size_t i = 0; i < _parents.size(); ++i) {
+      if (_parents[i] == static_cast<int>(*lastLink)) {
+        return i;
+      }
+    }
+    return lastLink;
+  }
+
+  /* Trail dots are drawn opaque: points are not shaded, so a translucent dot reads darker. */
+  static constexpr std::array<uint8_t, 4> Opaque(std::array<uint8_t, 4> color) {
+    return {color[0], color[1], color[2], 255};
+  }
+
+  /* A points entity beside the shadows for `count` trails of kTrailDots dots each, in `color`. */
+  rec::Points3DSeries* CreateTrail(
+      rec::Episode& episode,
+      std::string const& id,
+      std::size_t count,
+      std::array<uint8_t, 4> const& color,
+      mochi::Error& error) {
+    std::string const path = rec::detail::ShadowEntityPath(_actor->GetName(), id, error);
+    MOCHI_ERROR_RETURN(error, nullptr);
+    rec::Points3DSeries* const series = episode.CreatePoints3DSeries(path, error);
+    // Keypoint labels give the points one color and radius; the dots are not connected.
+    std::vector<std::string> names(count * kTrailDots);
+    for (std::size_t i = 0; i < names.size(); ++i) {
+      names[i] = std::to_string(i);
+    }
+    episode.WriteKeypointSkeleton(path, id, names, {}, color, kTrailRadius, error);
+    _dots.resize(std::max(_dots.size(), count * kTrailDots));
+    return series;
+  }
+
+  /* Each trail link's origin at kTrailDots joint vectors evenly spaced from _trailFrom to
+     _trailTo. */
+  void RecordJointTrail(
+      rec::SampleTime time,
+      mochi::TransformRT const& worldFromRoot,
+      mochi::Error& error) {
+    std::vector<mochi::real>& q = _trailJoints;
+    std::vector<mochi::TransformRT>& rootFromLinks = _rootFromLinks;
+    q.resize(_trailFrom.size());
+    rootFromLinks.resize(_parents.size());
+    for (std::size_t dot = 0; dot < kTrailDots; ++dot) {
+      mochi::real const u = static_cast<mochi::real>(dot) / (kTrailDots - 1);
+      for (std::size_t j = 0; j < q.size(); ++j) {
+        q[j] = _trailFrom[j] + u * (_trailTo[j] - _trailFrom[j]);
+      }
+      _kinematics->Compute(q, error);
+      MOCHI_ERROR_RETURN(error);
+      mochi::Span<mochi::TransformRT const> const parentFromLinks =
+          _kinematics->GetParentFromLinks();
+      // Mochi orders links parents first.
+      for (std::size_t i = 0; i < _parents.size(); ++i) {
+        rootFromLinks[i] = _parents[i] < 0
+            ? parentFromLinks[i]
+            : rootFromLinks[static_cast<std::size_t>(_parents[i])] * parentFromLinks[i];
+      }
+      for (std::size_t k = 0; k < _trailLinks.size(); ++k) {
+        _dots[k * kTrailDots + dot] =
+            (worldFromRoot * rootFromLinks[_trailLinks[k]]).GetTranslation();
+      }
+    }
+    _planTrail->Append(time, {_dots.data(), _trailLinks.size() * kTrailDots}, error);
+  }
+
+  /* The end effector root link's pose in the world. */
+  mochi::TransformRT LinkWorld(mochi::Error& error) const {
+    mochi::Actor const* const link = _scene->GetActor(_links[_endEffectorRoot]);
+    MOCHI_ERROR_IF(link == nullptr, error, "The end effector's root link is unavailable.");
+    MOCHI_ERROR_RETURN(error, mochi::TransformRT::Identity());
+    return link->GetRootTransform();
+  }
+
+  TaskEnv& _env;
+  mochi::Actor* _actor = nullptr;
+  mochi::Scene const* _scene = nullptr;
+  std::vector<int> _allDofs;
+  std::vector<mochi::real> _measured;
+  std::vector<mochi::real> _joints;
+  std::vector<float> _row;
+  std::vector<JointRecord> _references;
+  std::vector<JointRecord> _targets;
+  std::unique_ptr<rec::RobotShadow> _command;
+  std::unique_ptr<rec::RobotShadow> _planTarget;
+  std::vector<mochi::ActorHandle> _links;
+  std::vector<int> _parents;
+  std::optional<rec::detail::LinkKinematics> _kinematics;
+  std::vector<std::size_t> _trailLinks;
+  rec::Points3DSeries* _planTrail = nullptr;
+  std::vector<mochi::Real3> _dots;
+  // Scratch for the joint trail, reused every sample.
+  std::vector<mochi::real> _trailFrom;
+  std::vector<mochi::real> _trailTo;
+  std::vector<mochi::real> _trailJoints;
+  std::vector<mochi::TransformRT> _rootFromLinks;
+  std::size_t _endEffectorRoot = 0;
+  std::vector<EndEffector> _endEffectors;
+};
+
+/* One episode being recorded: its file, the recorders that write the scene and the robot, and with
+   series the env's features, component outputs and step beside them. The recorders and series
+   refer to the episode, so they are declared after it and destroyed first. */
+class Recording {
+ public:
+  Recording(
+      rec::Recorder const& recorder,
+      TaskEnv& env,
+      std::map<std::string, std::string> properties,
+      int controlHz,
+      bool series,
+      bool viz,
+      mochi::Error& error)
+      : _env{env},
+        _controlHz{controlHz},
+        _episode{recorder.BeginEpisode({std::move(properties)}, error)} {
+    MOCHI_ERROR_IF(_episode == nullptr, error, "Cannot begin an episode.");
+    MOCHI_ERROR_RETURN(error);
+    rec::PhysicsRecorderConfig config;
+    config.spawnNames = env.TaskObjectActors();
+    _physics = std::make_unique<rec::PhysicsRecorder>(*_episode, env.PhysicsScene(), config, error);
+    _robotics = std::make_unique<rec::RoboticsRecorder>(*_episode, env.Robot(), error);
+    WriteEdits(kBotEdits, env.BotEdits(), error);
+    WriteEdits(kSpawnEdits, env.ObjectEdits(), error);
+    if (series) {
+      CreateSeries(error);
+    }
+    if (viz) {
+      _viz = std::make_unique<VizLayers>(*_episode, env, error);
+    }
+  }
+
+  /* Records the env's state at the end of control step `step` of episode `episode`, which `action`
+     led to (none after a reset). */
+  void Record(int64_t episode, int64_t step, std::span<float const> action, mochi::Error& error) {
+    MOCHI_ERROR_RETURN(error);
+    rec::SampleTime const time{
+        .frame = static_cast<uint64_t>(step),
+        .simulationTimeSec = static_cast<double>(step) / _controlHz};
+    _physics->Record(time, error);
+    _robotics->Record(time, error);
+    if (_viz) {
+      _viz->Record(time, error);
+    }
+    if (_series) {
+      RecordSeries(time, episode, step, action, error);
+    }
+  }
+
+  /* Commits the episode with its outcome, or aborts it. Returns the file written, or empty. */
+  std::filesystem::path End(bool keep, char const* outcome, int steps, mochi::Error& error) {
+    if (_episode == nullptr) {
+      return {};
+    }
+    _episode->WriteConstantText(
+        kResultEntity, {.archetype = kTaskResult, .component = kOutcome}, outcome, error);
+    std::array<double, 1> const stepCount{static_cast<double>(steps)};
+    _episode->WriteConstantScalars(
+        kResultEntity, {.archetype = kTaskResult, .component = kSteps}, stepCount, error);
+    _physics.reset();
+    _robotics.reset();
+    _viz.reset();
+    if (!keep || !error.IsOK()) {
+      mochi::Error ignored;
+      _episode->Abort(keep ? "recording failed" : outcome, ignored);
+      return {};
+    }
+    _episode->CommitSync(error);
+    return error.IsOK() ? _episode->GetOutputPath() : std::filesystem::path{};
+  }
+
+ private:
+  // A feature's values' offset in its row, and its series.
+  struct FeatureSeries {
+    rec::ScalarSeries* series = nullptr;
+    int offset = 0;
+    int width = 0;
+  };
+
+  // A pose output drawn as a point at its position and an arrow along its x axis, in world
+  // coordinates.
+  struct PoseSeries {
+    int slot = 0;
+    rec::Points3DSeries* position = nullptr;
+    rec::Arrow3DSeries* xAxis = nullptr;
+  };
+
+  /* Writes `edits`, each a JSON object, as one JSON object by name; nothing when empty. */
+  void WriteEdits(
+      char const* component,
+      std::map<std::string, std::string> const& edits,
+      mochi::Error& error) {
+    MOCHI_ERROR_RETURN(error);
+    if (edits.empty()) {
+      return;
+    }
+    picojson::object byName;
+    for (auto const& [name, edit] : edits) {
+      byName[name] = mochi::ParseJsonFromString({edit.data(), edit.size()}, error);
+    }
+    _episode->WriteConstantText(
+        kSceneEditsEntity,
+        {.archetype = kSceneEdits, .component = component},
+        picojson::value(byName).serialize(),
+        error);
+  }
+
+  void CreateSeries(mochi::Error& error) {
+    _series = true;
+    EnvSpec const& spec = _env.Spec();
+    _observation = CreateFeatureSeries(kObservationSeries, spec.observation, error);
+    _record = CreateFeatureSeries(kRecordSeries, spec.record, error);
+    _action = CreateFeatureSeries(kActionSeries, spec.action, error);
+    _episodeStep = _episode->CreateScalarSeries(kEpisodeSeries, {{kScalars, kScalarsField}}, error);
+    Outputs const& outputs = _env.ComponentOutputs();
+    for (int slot = 0; slot < outputs.Size() && error.IsOK(); ++slot) {
+      std::string const name = rec::detail::EncodeEntityPathSegment(outputs.Name(slot));
+      _outputs.emplace_back(
+          slot,
+          _episode->CreateScalarSeries(kOutputSeries + name, {{kScalars, kScalarsField}}, error));
+      if (outputs.IsPose(slot)) {
+        _poses.push_back(
+            {.slot = slot,
+             .position = _episode->CreatePoints3DSeries(kPoseEntities + name, error),
+             .xAxis = _episode->CreateArrow3DSeries(kPoseEntities + name + "/x_axis", error)});
+      }
+    }
+  }
+
+  std::vector<FeatureSeries>
+  CreateFeatureSeries(std::string const& prefix, Features const& features, mochi::Error& error) {
+    std::vector<FeatureSeries> out;
+    int offset = 0;
+    for (std::size_t i = 0; i < features.names.size() && error.IsOK(); ++i) {
+      out.push_back(
+          {.series = _episode->CreateScalarSeries(
+               prefix + rec::detail::EncodeEntityPathSegment(features.names[i]),
+               {{kScalars, kScalarsField}},
+               error),
+           .offset = offset,
+           .width = features.widths[i]});
+      offset += features.widths[i];
+    }
+    return out;
+  }
+
+  static void Append(
+      rec::ScalarSeries& series,
+      rec::SampleTime time,
+      std::span<float const> values,
+      mochi::Error& error) {
+    std::array<mochi::Span<mochi::real const>, 1> const fields{
+        mochi::Span<mochi::real const>{values.data(), values.size()}};
+    series.Append(time, {fields.data(), fields.size()}, error);
+  }
+
+  static void Append(
+      std::vector<FeatureSeries> const& features,
+      rec::SampleTime time,
+      std::span<float const> row,
+      mochi::Error& error) {
+    for (FeatureSeries const& feature : features) {
+      Append(*feature.series, time, row.subspan(feature.offset, feature.width), error);
+    }
+  }
+
+  void RecordSeries(
+      rec::SampleTime time,
+      int64_t episode,
+      int64_t step,
+      std::span<float const> action,
+      mochi::Error& error) {
+    EnvSpec const& spec = _env.Spec();
+    _row.resize(std::max(spec.observation.Dim(), spec.record.Dim()));
+    _env.WriteObservation({_row.data(), static_cast<std::size_t>(spec.observation.Dim())}, error);
+    Append(_observation, time, _row, error);
+    _env.WriteRecord({_row.data(), static_cast<std::size_t>(spec.record.Dim())}, error);
+    Append(_record, time, _row, error);
+    if (!action.empty()) {
+      Append(_action, time, action, error);
+    }
+    std::array<float, 2> const episodeStep{static_cast<float>(episode), static_cast<float>(step)};
+    Append(*_episodeStep, time, episodeStep, error);
+    Outputs const& outputs = _env.ComponentOutputs();
+    for (auto const& [slot, series] : _outputs) {
+      mochi::Span<float const> const values = outputs.Read(slot);
+      Append(*series, time, {values.data(), values.size()}, error);
+    }
+    mochi::TransformRT const worldFromBase = _env.WorldFromBase();
+    for (PoseSeries const& pose : _poses) {
+      mochi::Span<float const> const v = outputs.Read(pose.slot);
+      mochi::TransformRT const world = worldFromBase *
+          mochi::TransformRT(mochi::Quaternion(v[3], v[4], v[5], v[6]),
+                             mochi::Real3{v[0], v[1], v[2]});
+      mochi::Real3 const origin = world.GetTranslation();
+      std::array<mochi::Real3, 1> const origins{origin};
+      std::array<mochi::Real3, 1> const axes{
+          (world * mochi::TransformRT{mochi::Real3{0.05f, 0.0f, 0.0f}}).GetTranslation() - origin};
+      pose.position->Append(time, {origins.data(), origins.size()}, error);
+      pose.xAxis->Append(time, {origins.data(), origins.size()}, {axes.data(), axes.size()}, error);
+    }
+  }
+
+  TaskEnv& _env;
+  int _controlHz = 0;
+  bool _series = false;
+  std::unique_ptr<rec::Episode> _episode;
+  std::unique_ptr<rec::PhysicsRecorder> _physics;
+  std::unique_ptr<rec::RoboticsRecorder> _robotics;
+  std::unique_ptr<VizLayers> _viz;
+  std::vector<FeatureSeries> _observation;
+  std::vector<FeatureSeries> _record;
+  std::vector<FeatureSeries> _action;
+  rec::ScalarSeries* _episodeStep = nullptr;
+  std::vector<std::pair<int, rec::ScalarSeries*>> _outputs;
+  std::vector<PoseSeries> _poses;
+  std::vector<float> _row;
+};
+
+/* Adds the name and content hash of the file at `path` to `properties`, as `prefix`.filename, .hash
+   and .hash_algorithm. */
+void AddFileProperties(
+    std::string const& prefix,
+    std::string const& path,
+    std::map<std::string, std::string>& properties,
+    mochi::Error& error) {
+  auto const hash = superdex::robotics::HashGenericFile(path, error);
+  MOCHI_ERROR_RETURN(error);
+  properties[prefix + ".filename"] = std::filesystem::path{path}.filename().string();
+  properties[prefix + ".hash"] = std::string{hash.c_str(), hash.size()};
+  properties[prefix + ".hash_algorithm"] = kHashAlgorithm;
+}
+
+/* The scene's gravity now (world axes) as names::kGravityProperty holds it. */
+std::string GravityJson(TaskEnv& env) {
+  mochi::Real3 const g = env.PhysicsScene().GetGravity();
+  return picojson::value{picojson::array{
+                             picojson::value{static_cast<double>(g[0])},
+                             picojson::value{static_cast<double>(g[1])},
+                             picojson::value{static_cast<double>(g[2])}}}
+      .serialize();
+}
+
+std::map<std::string, std::string> Properties(
+    Options const& opts,
+    LabConfig const& config,
+    TaskEnv& env,
+    std::map<std::string, std::string> const& files,
+    char const* source,
+    int64_t episode) {
+  std::map<std::string, std::string> properties{
+      {"lab", opts.lab},
+      {kVariantProperty, opts.variant},
+      {kGlobalsProperty, opts.globals},
+      {"source", source},
+      {"episode", std::to_string(episode)},
+      {std::string{names::kDrValuesProperty}, SReflect::ToJsonString(env.DrValues(), false)},
+      {std::string{names::kGravityProperty}, GravityJson(env)},
+      {std::string{names::kEncoderOffsetsProperty}, env.EncoderOffsetsJson()}};
+  properties.insert(files.begin(), files.end());
+  for (superdex::robotics::SlotEntry const& slot : env.Bots().GetBotScenePrefab().slots) {
+    std::string const name{slot.name};
+    auto const chosen = config.slots.find(name);
+    properties.emplace(
+        std::string{kSlotProperty} + name, chosen == config.slots.end() ? "" : chosen->second.bot);
+  }
+  return properties;
+}
+
+/* Sets `error` when `policy` does not fit an env of `config`: an MLP whose features are not the
+   env's, or a scripted policy that does not bind to it. Returns the config that env ran
+   (WithImplicitBinds), for the run's resolved lab. */
+LabConfig CheckFits(
+    mochi::Context* context,
+    LabConfig const& config,
+    CollectorPolicy const& policy,
+    mochi::Error& error) {
+  MOCHI_ERROR_RETURN(error, config);
+  std::string detail;
+  std::unique_ptr<TaskEnv> const probe = CreateEnv(context, config, 0, detail);
+  if (probe == nullptr) {
+    MOCHI_LOG_ERROR("%s", detail.c_str());
+    MOCHI_ERROR_SET(error, "Cannot build the lab's env.");
+    return config;
+  }
+  if (policy.mlp) {
+    CheckPolicy(*policy.mlp, probe->Spec().observation, probe->Spec().action, error);
+  } else {
+    (void)policy.scripted->Bind(*probe, error);
+  }
+  return WithImplicitBinds(config, probe->ImplicitTerminations(), probe->AppliedDefaults());
+}
+
+/* Records episodes first + worker, first + worker + threads, ... driven by `policy`, in an env
+   built for the first of them, or for each episode when the env carries episode state (startup DR).
+   Each episode's properties include `files`, the bot scene and task files' (see AddFileProperties).
+ */
+void RecordEpisodes(
+    mochi::Context* context,
+    LabConfig const& config,
+    CollectorPolicy const& policy,
+    Options const& opts,
+    std::map<std::string, std::string> const& files,
+    int worker,
+    Counts& counts) {
+  rec::Recorder const recorder{{.outputDirectory = opts.out}};
+  std::unique_ptr<TaskEnv> env;
+  std::unique_ptr<ScriptedPolicy> scripted;
+  std::vector<float> observation;
+  std::vector<float> action;
+  std::vector<float> scratch;
+  char const* const source = policy.mlp ? "policy" : "scripted";
+  for (int64_t e = opts.firstEpisode + worker; e < opts.firstEpisode + opts.episodes;
+       e += opts.threads) {
+    if (env == nullptr || env->Spec().carriesEpisodeState) {
+      env.reset();
+      std::string error;
+      env = CreateEnv(context, config, e, error);
+      mochi::Error bound;
+      scripted = env && policy.scripted ? policy.scripted->Bind(*env, bound) : nullptr;
+      if (!env || (policy.scripted && !scripted)) {
+        MOCHI_LOG_ERROR("worker %d: %s%s", worker, error.c_str(), bound.GetDescription());
+        ++counts.failed;
+        return;
+      }
+      observation.resize(env->Spec().observation.Dim());
+      action.resize(env->Spec().action.Dim());
+    }
+    env->Reset(e, mochi::ErrorAssert{});
+    if (scripted) {
+      scripted->Reset(*env, mochi::ErrorAssert{});
+    }
+    mochi::Error status;
+    Recording recording{
+        recorder,
+        *env,
+        Properties(opts, config, *env, files, source, e),
+        config.controlHz,
+        opts.series,
+        opts.viz,
+        status};
+    recording.Record(e, 0, {}, status);
+    // With a successMetric, each decision's metrics, reduced at the episode's end as the eval does.
+    bool const scoreMetric = !config.successMetric.empty();
+    std::vector<float> metricValues;
+    std::vector<float> rewards(scoreMetric ? env->Spec().rewards.size() : 0);
+    std::vector<float> metrics(scoreMetric ? env->Spec().metrics.size() : 0);
+    std::vector<float> curricula(scoreMetric ? env->Spec().curricula.size() : 0);
+    while (!env->Done() && status.IsOK()) {
+      if (scripted) {
+        scripted->Act(*env, {action.data(), action.size()}, mochi::ErrorAssert{});
+      } else {
+        env->WriteObservation({observation.data(), observation.size()}, mochi::ErrorAssert{});
+        policy.mlp->Infer(
+            {observation.data(), observation.size()},
+            {action.data(), action.size()},
+            scratch,
+            mochi::ErrorAssert{});
+      }
+      env->Step({action.data(), action.size()}, mochi::ErrorAssert{});
+      if (scoreMetric) {
+        env->WriteTerms(
+            {rewards.data(), rewards.size()},
+            {metrics.data(), metrics.size()},
+            {curricula.data(), curricula.size()},
+            mochi::ErrorAssert{});
+        metricValues.insert(metricValues.end(), metrics.begin(), metrics.end());
+      }
+      recording.Record(e, env->Result().steps, action, status);
+    }
+    TaskEpisodeResult const& result = env->Result();
+    bool const success = EpisodeSucceeded(
+        {.outcome = result.outcome, .metrics = ReduceMetrics(config.metrics, metricValues)},
+        config.successMetric);
+    ++counts.episodes;
+    counts.successes += success ? 1 : 0;
+    counts.timeLimits += result.outcome == TaskOutcome::TimeLimit ? 1 : 0;
+    bool const keep = opts.all || success;
+    std::filesystem::path const file =
+        recording.End(keep, ToString(result.outcome), result.steps, status);
+    if (!status.IsOK()) {
+      ++counts.failed;
+      MOCHI_LOG_ERROR("episode %" PRId64 ": %s", e, status.ToString().c_str());
+    } else if (!file.empty()) {
+      ++counts.kept;
+    }
+  }
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+  Options opts;
+  if (!ParseOptions(argc, argv, opts)) {
+    MOCHI_LOG_ERROR(
+        "usage: %s --lab LAB.superdex_lab --out DIR --policy (POLICY.superdex_policy | SCRIPTED.json)\n"
+        "          [--variant train] [--globals eval|default] [--episodes N] [--first E] [--threads T] [--all] [--series]\n"
+        "          [--revision REV] [--viz] [--seconds S]",
+        argv[0]);
+    return 2;
+  }
+  LabConfig config;
+  std::string error;
+  if (!LoadLabFile(opts.lab, opts.variant, config, error)) {
+    MOCHI_LOG_ERROR("%s", error.c_str());
+    return 1;
+  }
+  if (!ApplyGlobals(opts.globals, config)) {
+    return 2;
+  }
+  MOCHI_LOG(
+      "superdex_record_episodes: %s, variant %s, globals at their %s values",
+      opts.lab.c_str(),
+      opts.variant.c_str(),
+      opts.globals.c_str());
+  if (opts.seconds > 0.0) {
+    config.maxSteps = static_cast<int>(std::lround(opts.seconds * config.controlHz));
+  }
+  mochi::Context* const context = mochi::CreateContext(0);
+  mochi::Error status;
+  if (opts.viz) {
+    AddVizRecords(context, config, status);
+    if (!status.IsOK()) {
+      MOCHI_LOG_ERROR("%s: %s", opts.lab.c_str(), status.GetDescription());
+      return 1;
+    }
+  }
+  std::map<std::string, std::string> files;
+  AddFileProperties(kSceneFileProperty, config.botScene, files, status);
+  AddFileProperties(kTaskFileProperty, config.task, files, status);
+  if (!status.IsOK()) {
+    MOCHI_LOG_ERROR("%s: %s", opts.lab.c_str(), status.GetDescription());
+    return 1;
+  }
+  CollectorPolicy policy;
+  LoadPolicyFile(opts.policy, Kinds(), policy, status);
+  LabConfig const ran = CheckFits(context, config, policy, status);
+  if (!status.IsOK()) {
+    MOCHI_LOG_ERROR("%s: %s", opts.policy.c_str(), status.GetDescription());
+    return 1;
+  }
+  std::filesystem::create_directories(opts.out);
+  WriteRunConfig(
+      (std::filesystem::path{opts.out} / "").string(),
+      ran,
+      RunProvenance(
+          {.program = "superdex_record_episodes",
+           .argv = {argv, argv + argc},
+           .variant = opts.variant,
+           .policy = opts.policy,
+           .first = opts.firstEpisode,
+           .episodes = opts.episodes,
+           .revision = opts.revision,
+           .globalsFrom = opts.globals},
+          config,
+          false,
+          status),
+      status);
+  if (!status.IsOK()) {
+    MOCHI_LOG_ERROR("%s: %s", opts.out.c_str(), status.GetDescription());
+    return 1;
+  }
+  Counts counts;
+  std::vector<std::thread> workers;
+  workers.reserve(opts.threads);
+  for (int t = 0; t < opts.threads; ++t) {
+    workers.emplace_back(
+        [&, t] { RecordEpisodes(context, config, policy, opts, files, t, counts); });
+  }
+  for (std::thread& worker : workers) {
+    worker.join();
+  }
+  mochi::DestroyContext(context);
+  if (counts.timeLimits == counts.episodes) {
+    std::string const warning = TimeLimitSuccessWarning(
+        std::vector<TaskOutcome>(
+            static_cast<std::size_t>(counts.episodes.load()), TaskOutcome::TimeLimit),
+        config.successMetric);
+    if (!warning.empty()) {
+      MOCHI_LOG_WARNING(
+          "superdex_record_episodes: %s%s",
+          warning.c_str(),
+          opts.all ? "" : "; without --all, no episode is kept");
+    }
+  }
+  MOCHI_LOG(
+      "recorded %" PRId64 " of %" PRId64 " episodes (%" PRId64 " successful) to %s",
+      counts.kept.load(),
+      counts.episodes.load(),
+      counts.successes.load(),
+      opts.out.c_str());
+  return counts.failed == 0 ? 0 : 1;
+}

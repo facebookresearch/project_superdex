@@ -1,0 +1,446 @@
+/*
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "countdown_env.h"
+
+#include <superdex_lab/collector.h>
+#include <superdex_lab/policy/mlp_policy.h>
+#include <superdex_lab/scripted_policy.h>
+#include <superdex_lab/task_env.h>
+
+#include "policy_files.h"
+#include "test_kinds.h"
+
+#include <mochi_core/utils/error.h>
+#include <mochi_core/utils/guarded.h>
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+using namespace superdex::lab;
+using test::CountdownEnv;
+using test::Countdowns;
+using test::StepGate;
+
+namespace {
+
+/* A one-layer policy of the countdown env's features. */
+std::shared_ptr<MlpPolicy const> TinyPolicy() {
+  picojson::object const file{
+      {"inputs", test::Features({"a", "b"}, {4, 2})},
+      {"outputs", test::Features({"act"}, {3})},
+      {"layers",
+       picojson::value{
+           picojson::array{test::Dense(std::vector<float>(18, 0.1f), {0.0f, 0.1f, -0.1f})}}}};
+  std::string detail;
+  std::shared_ptr<MlpPolicy const> policy =
+      MlpPolicy::Parse(picojson::value{file}.serialize(), detail);
+  EXPECT_NE(policy, nullptr) << detail;
+  return policy;
+}
+
+std::unique_ptr<Collector> Driven(EnvFactory factory, int threads, int streams) {
+  mochi::Error error;
+  std::unique_ptr<Collector> collector =
+      Collector::Create(std::move(factory), LabKinds{}, threads, 7, error);
+  if (streams > 0) {
+    collector->OpenStream(0, streams, error);
+  }
+  collector->SetPolicy({.mlp = TinyPolicy()}, error);
+  EXPECT_TRUE(error.IsOK()) << error.ToString();
+  return collector;
+}
+
+struct Drained {
+  std::vector<std::unique_ptr<EpisodeRecord>> pieces;
+  CollectorComplete complete;
+  /// Decisions per episode.
+  std::map<int64_t, int> decisions;
+};
+
+Drained Drain(Collector& collector) {
+  Drained drained;
+  for (;;) {
+    mochi::Error error;
+    std::unique_ptr<CollectorEvent> event = collector.Pop(std::chrono::seconds{60}, error);
+    if (!error.IsOK() || event == nullptr) {
+      ADD_FAILURE() << "No event: " << error.ToString();
+      return drained;
+    }
+    if (event->complete) {
+      drained.complete = *event->complete;
+      return drained;
+    }
+    drained.decisions[event->record->episode] += event->record->steps;
+    drained.pieces.push_back(std::move(event->record));
+  }
+}
+
+/// Waits until `done` holds, failing the test after a minute.
+void WaitFor(std::function<bool()> const& done) {
+  auto const deadline = std::chrono::steady_clock::now() + std::chrono::minutes{1};
+  while (!done()) {
+    ASSERT_LT(std::chrono::steady_clock::now(), deadline) << "Timed out waiting.";
+    std::this_thread::yield();
+  }
+}
+
+class NoScript final : public ScriptedPolicyFactory {
+ public:
+  std::unique_ptr<ScriptedPolicy> Bind(TaskEnv const& /*env*/, mochi::Error& /*error*/)
+      const override {
+    return nullptr;
+  }
+};
+
+} // namespace
+
+TEST(CollectorEnv, DrivesAnyEnvFromItsFactory) {
+  std::unique_ptr<Collector> collector = Driven(Countdowns(), 2, 2);
+  mochi::Error error;
+  EXPECT_EQ(collector->StartWindow(3, error), 1);
+  Drained const drained = Drain(*collector);
+
+  std::vector<std::vector<float>> records;
+  for (auto const& piece : drained.pieces) {
+    EXPECT_EQ(piece->outcome, TaskOutcome::TimeLimit);
+    records.push_back(piece->record);
+  }
+  std::sort(records.begin(), records.end());
+  std::vector<std::vector<float>> const expected{
+      {0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 3, 0}, {1, 0, 0, 1, 1, 0, 1, 2, 0, 1, 3, 0}};
+  EXPECT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(records, expected);
+  EXPECT_EQ(drained.complete.status, CollectorStatus::Complete);
+  EXPECT_EQ(drained.complete.decisions, 6);
+  EXPECT_DOUBLE_EQ(collector->Spec().controlDt, 0.125);
+}
+
+// A factory env's spec must allow a decision per episode and give each global a default.
+TEST(CollectorEnv, RefusesASpecItCannotDrive) {
+  for (CountdownEnv::Options const& options :
+       {CountdownEnv::Options{.maxSteps = 0}, CountdownEnv::Options{.globalNames = {"g"}}}) {
+    mochi::Error error;
+
+    std::unique_ptr<Collector> const collector =
+        Collector::Create(Countdowns(options), LabKinds{}, 1, 7, error);
+
+    EXPECT_EQ(collector, nullptr);
+    EXPECT_STREQ(
+        error.GetDescription(),
+        "Collector env spec needs a positive step limit and one default per global.");
+  }
+}
+
+TEST(CollectorEnv, RefusesTaskEnvFeaturesForOtherEnvs) {
+  std::unique_ptr<Collector> collector = Driven(Countdowns(), 1, 0);
+
+  mochi::Error scripted;
+  collector->SetPolicy({.scripted = std::make_shared<NoScript>()}, scripted);
+  mochi::Error teacher;
+  collector->SetPolicy({.mlp = TinyPolicy(), .teacher = std::make_shared<NoScript>()}, teacher);
+
+  EXPECT_NE(std::string{scripted.GetDescription()}.find("TaskEnvs"), std::string::npos);
+  EXPECT_NE(std::string{teacher.GetDescription()}.find("TaskEnvs"), std::string::npos);
+}
+
+TEST(CollectorEnv, EvaluationBuildsAFreshEnvForEachEpisodeOfEnvsThatCarryState) {
+  auto earlier = [](bool carriesEpisodeState) {
+    std::unique_ptr<Collector> collector =
+        Driven(Countdowns({.maxSteps = 2, .carriesEpisodeState = carriesEpisodeState}), 2, 0);
+    mochi::Error error;
+    collector->Start(0, 8, error);
+    EXPECT_TRUE(error.IsOK()) << error.ToString();
+    float most = 0.0f;
+    for (auto const& piece : Drain(*collector).pieces) {
+      most = std::max(most, piece->record[2]);
+    }
+    return most;
+  };
+
+  // The evaluation runs 8 episodes on 2 envs; reused envs remember earlier episodes.
+  EXPECT_EQ(earlier(true), 0.0f);
+  EXPECT_GT(earlier(false), 0.0f);
+}
+
+TEST(CollectorEnv, ALeaseKeepsAnEnvOnOneWorkerForEightDecisions) {
+  mochi::Guarded<std::vector<std::shared_ptr<std::vector<std::thread::id>>>> envThreads;
+  EnvFactory const factory = [&](mochi::Context*, mochi::Error&) -> std::unique_ptr<Env> {
+    auto threads = std::make_shared<std::vector<std::thread::id>>();
+    envThreads.Mutate([&](auto& all) { all.push_back(threads); });
+    return std::make_unique<CountdownEnv>(
+        CountdownEnv::Options{.maxSteps = 1000, .threads = threads});
+  };
+  std::unique_ptr<Collector> collector = Driven(factory, 4, 8);
+  mochi::Error error;
+  EXPECT_EQ(collector->StartWindow(48, error), 1);
+  Drain(*collector);
+  collector->Close();
+
+  // The startup env never steps; each of the 8 training envs takes 48 decisions in 6 leases.
+  int stepping = 0;
+  auto const allThreads = envThreads.Read([](auto const& all) { return all; });
+  for (auto const& threads : allThreads) {
+    if (threads->empty()) {
+      continue;
+    }
+    ++stepping;
+    ASSERT_EQ(threads->size(), 48u);
+    for (std::size_t i = 1; i < threads->size(); ++i) {
+      if (i % 8 != 0) {
+        EXPECT_EQ((*threads)[i], (*threads)[i - 1]) << "decision " << i;
+      }
+    }
+  }
+  EXPECT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(stepping, 8);
+}
+
+// A worker takes up to CollectorScheduling::consecutiveDecisions decisions in a row on one env: on
+// one worker, two streams take turns of that many decisions.
+TEST(CollectorEnv, AWorkerTakesItsConsecutiveDecisionsOnOneEnv) {
+  for (int const consecutive : {1, 3, 8}) {
+    auto const steps = std::make_shared<mochi::Guarded<std::vector<int>>>();
+    std::atomic<int> built{0};
+    EnvFactory const factory = [&](mochi::Context*, mochi::Error&) -> std::unique_ptr<Env> {
+      return std::make_unique<CountdownEnv>(
+          CountdownEnv::Options{.maxSteps = 1000, .steps = steps, .id = built++});
+    };
+    mochi::Error error;
+    std::unique_ptr<Collector> collector = Collector::Create(factory, LabKinds{}, 1, 7, error);
+    collector->SetScheduling({.consecutiveDecisions = consecutive}, error);
+    collector->OpenStream(0, 2, error);
+    collector->SetPolicy({.mlp = TinyPolicy()}, error);
+    EXPECT_GE(collector->StartWindow(12, error), 0);
+    Drain(*collector);
+
+    // The startup env (id 0) never steps; the streams' envs (1, 2) take turns.
+    std::vector<int> expected;
+    for (int done = 0; done < 12; done += consecutive) {
+      int const turn = std::min(consecutive, 12 - done);
+      expected.insert(expected.end(), turn, 1);
+      expected.insert(expected.end(), turn, 2);
+    }
+    EXPECT_TRUE(error.IsOK()) << error.ToString();
+    EXPECT_EQ(steps->Read([](auto const& s) { return s; }), expected) << consecutive;
+  }
+}
+
+TEST(CollectorEnv, StopWindowEndsEachStreamWhereItIsAndTheNextWindowContinues) {
+  // The first training env built is slow: its first step waits until the gate opens.
+  auto const slow = std::make_shared<StepGate>();
+  slow->Allow(0);
+  auto const started = std::make_shared<std::atomic<int>>(0);
+  std::atomic<int> built{0};
+  EnvFactory const factory = [&](mochi::Context*, mochi::Error&) -> std::unique_ptr<Env> {
+    // The startup env is built first and never steps.
+    bool const first = ++built == 2;
+    return std::make_unique<CountdownEnv>(CountdownEnv::Options{
+        .maxSteps = 100000, .gate = first ? slow : nullptr, .started = started});
+  };
+  std::unique_ptr<Collector> collector = Driven(factory, 3, 6);
+  mochi::Error error;
+  EXPECT_EQ(collector->StartWindow(1000, error), 1);
+  // Stop once every stream has begun a decision, the slow one is inside its first, and the others
+  // have run. A stream leased but not yet stepping would end the window at no decisions.
+  WaitFor([&] { return slow->Waiting() && *started == 6 && collector->WindowDecisions() >= 60; });
+  bool const stopped = collector->StopWindow(error);
+  bool const again = collector->StopWindow(error);
+  slow->Open();
+  Drained const window = Drain(*collector);
+  EXPECT_EQ(collector->StartWindow(2, error), 2);
+  Drained const next = Drain(*collector);
+
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_TRUE(stopped);
+  EXPECT_FALSE(again);
+  ASSERT_EQ(window.decisions.size(), 6u);
+  // The slow stream ends after its one decision in flight; no stream catches up to another.
+  int64_t total = 0;
+  int slowest = 1000;
+  int fastest = 0;
+  for (auto const& [episode, count] : window.decisions) {
+    total += count;
+    slowest = std::min(slowest, count);
+    fastest = std::max(fastest, count);
+  }
+  EXPECT_EQ(slowest, 1);
+  EXPECT_GE(fastest, 12);
+  for (auto const& piece : window.pieces) {
+    EXPECT_EQ(piece->outcome, TaskOutcome::Running);
+  }
+  EXPECT_EQ(window.complete.status, CollectorStatus::Complete);
+  EXPECT_EQ(window.complete.decisions, total);
+  EXPECT_EQ(window.complete.admittedDecisions, total);
+  ASSERT_EQ(next.pieces.size(), 6u);
+  for (auto const& piece : next.pieces) {
+    int const t0 = window.decisions.at(piece->episode);
+    EXPECT_EQ(piece->t0, t0);
+    EXPECT_EQ(piece->steps, 2);
+    std::vector<float> const continued{static_cast<float>(piece->episode), static_cast<float>(t0)};
+    EXPECT_EQ(std::vector<float>(piece->record.begin(), piece->record.begin() + 2), continued);
+  }
+  EXPECT_EQ(collector->WindowDecisions(), 12);
+}
+
+TEST(CollectorEnv, StopWindowCountsEveryDecisionWhenStepsAreInstant) {
+  // Steps are instant until a window's permits run out; there are fewer than its 120'000
+  // decisions, so the window is still open however late the stop comes.
+  auto const gate = std::make_shared<StepGate>();
+  std::unique_ptr<Collector> collector =
+      Driven(Countdowns({.maxSteps = 100000, .gate = gate}), 8, 24);
+  mochi::Error error;
+  // Each stream's decisions so far, by its episode; every window continues where it stopped.
+  std::map<int64_t, int> taken;
+  for (int64_t window = 1; window <= 20; ++window) {
+    gate->Allow(24'000);
+    EXPECT_EQ(collector->StartWindow(5000, error), window);
+    WaitFor([&] { return collector->WindowDecisions() >= 13 * window; });
+    EXPECT_TRUE(collector->StopWindow(error));
+    gate->Open();
+    Drained const drained = Drain(*collector);
+    ASSERT_EQ(drained.complete.status, CollectorStatus::Complete);
+    ASSERT_EQ(drained.complete.decisions, drained.complete.admittedDecisions);
+    for (auto const& piece : drained.pieces) {
+      ASSERT_EQ(piece->t0, taken[piece->episode]) << "window " << window;
+      taken[piece->episode] += piece->steps;
+    }
+  }
+  EXPECT_TRUE(error.IsOK()) << error.ToString();
+}
+
+TEST(CollectorEnv, ABalancePointKeepsTheStreamsWithinOneDecision) {
+  // One worker, so that leases run in FIFO order: with more, streams past the balance point keep
+  // taking leases while another worker is still in a lease below it, and how far they get depends
+  // on thread timing.
+  auto const gate = std::make_shared<StepGate>();
+  gate->Allow(4 * 5 + 2);
+  std::unique_ptr<Collector> collector =
+      Driven(Countdowns({.maxSteps = 100000, .gate = gate}), 1, 4);
+  mochi::Error error;
+  EXPECT_EQ(collector->StartWindow(100, 5, error), 1);
+  WaitFor([&] { return collector->WindowDecisions() == 22; });
+  EXPECT_TRUE(collector->StopWindow(error));
+  gate->Open();
+  Drained const drained = Drain(*collector);
+
+  // Each stream's first lease stops at 5 decisions and past that a lease takes one, so the stop
+  // finds streams 0 and 1 at 6, stream 3 at 5 and stream 2 at 5, or at 6 with its sixth decision
+  // in flight. 8-decision leases would have left streams 0 and 1 at 8 and stream 3 at 0.
+  EXPECT_TRUE(error.IsOK()) << error.ToString();
+  ASSERT_EQ(drained.decisions.size(), 4u);
+  EXPECT_EQ(drained.decisions.at(0), 6);
+  EXPECT_EQ(drained.decisions.at(1), 6);
+  EXPECT_GE(drained.decisions.at(2), 5);
+  EXPECT_LE(drained.decisions.at(2), 6);
+  EXPECT_EQ(drained.decisions.at(3), 5);
+  EXPECT_EQ(drained.complete.decisions, 17 + drained.decisions.at(2));
+  EXPECT_EQ(drained.complete.admittedDecisions, drained.complete.decisions);
+}
+
+TEST(CollectorEnv, StopWindowEndsAnOpenWindowButNoEvaluation) {
+  // The gate holds the budget window and the evaluation open while StopWindow is called on them.
+  auto const gate = std::make_shared<StepGate>();
+  std::unique_ptr<Collector> collector = Driven(Countdowns({.gate = gate}), 2, 2);
+  mochi::Error error;
+  bool const beforeAnyWindow = collector->StopWindow(error);
+  EXPECT_EQ(collector->StartWindow(3, error), 1);
+  Drain(*collector);
+  bool const afterComplete = collector->StopWindow(error);
+  gate->Allow(0);
+  EXPECT_EQ(collector->StartWindow(2, error), 2);
+  mochi::Error budget;
+  bool const budgetStopped = collector->StopWindow(budget);
+  gate->Open();
+  Drained const stopped = Drain(*collector);
+  gate->Allow(0);
+  collector->Start(100, 1, error);
+  mochi::Error evaluation;
+  collector->StopWindow(evaluation);
+  gate->Open();
+  collector->Close();
+
+  EXPECT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_FALSE(beforeAnyWindow);
+  EXPECT_FALSE(afterComplete);
+  EXPECT_TRUE(budget.IsOK()) << budget.ToString();
+  EXPECT_TRUE(budgetStopped);
+  EXPECT_EQ(stopped.complete.status, CollectorStatus::Complete);
+  EXPECT_EQ(stopped.complete.admittedDecisions, stopped.complete.decisions);
+  EXPECT_NE(std::string{evaluation.GetDescription()}.find("evaluation"), std::string::npos);
+}
+
+TEST(CollectorEnv, StopWindowAfterCloseBeganReturnsFalse) {
+  auto const gate = std::make_shared<StepGate>();
+  std::unique_ptr<Collector> collector = Driven(Countdowns({.maxSteps = 1000, .gate = gate}), 2, 2);
+  mochi::Error error;
+  gate->Allow(0);
+  EXPECT_EQ(collector->StartWindow(100, error), 1);
+  WaitFor([&] { return gate->Waiting(); });
+  std::thread closer([&] { collector->Close(); });
+  // Close has begun once it refuses new work.
+  WaitFor([&] {
+    mochi::Error refused;
+    (void)collector->StartWindow(1, refused);
+    return std::string{refused.GetDescription()}.find("closed") != std::string::npos;
+  });
+  mochi::Error stopError;
+  bool const stopped = collector->StopWindow(stopError);
+  gate->Open();
+  closer.join();
+  Drained const drained = Drain(*collector);
+
+  EXPECT_TRUE(stopError.IsOK()) << stopError.ToString();
+  EXPECT_FALSE(stopped);
+  EXPECT_EQ(drained.complete.status, CollectorStatus::Cancelled);
+}
+
+TEST(CollectorEnv, StopWindowRacingTheNaturalEndCountsEveryDecisionOnce) {
+  std::unique_ptr<Collector> collector = Driven(Countdowns({.maxSteps = 5}), 8, 16);
+  mochi::Error error;
+  std::map<int64_t, int> taken;
+  for (int64_t window = 1; window <= 400; ++window) {
+    ASSERT_EQ(collector->StartWindow(1 + window % 3, error), window);
+    for (int spin = 0; spin < window % 7; ++spin) {
+      std::this_thread::yield();
+    }
+    collector->StopWindow(error);
+    Drained const drained = Drain(*collector);
+    ASSERT_TRUE(error.IsOK()) << error.ToString();
+    ASSERT_EQ(drained.complete.status, CollectorStatus::Complete);
+    ASSERT_EQ(drained.complete.decisions, drained.complete.admittedDecisions);
+    int64_t total = 0;
+    for (auto const& piece : drained.pieces) {
+      ASSERT_GT(piece->steps, 0) << "window " << window;
+      ASSERT_EQ(piece->t0, taken[piece->episode]) << "window " << window;
+      taken[piece->episode] += piece->steps;
+      total += piece->steps;
+    }
+    ASSERT_EQ(total, drained.complete.decisions);
+    mochi::Error popError;
+    EXPECT_EQ(collector->Pop(std::chrono::microseconds{0}, popError), nullptr);
+  }
+}
