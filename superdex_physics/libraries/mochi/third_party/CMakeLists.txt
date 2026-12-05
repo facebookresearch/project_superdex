@@ -767,7 +767,7 @@ if (MOCHI_BUILD_RENDERER)
     # ---------------------------------------------------------------------
     # Replace Filament's matc/resgen-driven material pipeline with a tiny
     # bin_to_c.py-based wiring on the pre-built blobs that ship under each
-    # library's src/buck_generated/. The corresponding upstream blocks in
+    # library's src/prebuilt/. The corresponding upstream blocks in
     # libs/iblprefilter/CMakeLists.txt, libs/gltfio/CMakeLists.txt, and
     # filament/CMakeLists.txt are commented out (the last two via an
     # `if (FALSE) # [Mochi] ...` wrapper) so this is the only place those
@@ -823,7 +823,7 @@ if (MOCHI_BUILD_RENDERER)
     if (TARGET filament-iblprefilter)
         _mochi_filament_wire_prebuilt_resource(
             filament-iblprefilter
-            "${MOCHI_FILAMENT_SOURCE_DIR}/libs/iblprefilter/src/buck_generated/generated/resources"
+            "${MOCHI_FILAMENT_SOURCE_DIR}/libs/iblprefilter/src/prebuilt/generated/resources"
             iblprefilter_materials
             IBLPREFILTER_MATERIALS
         )
@@ -848,7 +848,7 @@ if (MOCHI_BUILD_RENDERER)
             ssao
             taa
         )
-        set(_filament_prebuilt_dir "${MOCHI_FILAMENT_SOURCE_DIR}/filament/src/buck_generated/generated/resources")
+        set(_filament_prebuilt_dir "${MOCHI_FILAMENT_SOURCE_DIR}/filament/src/prebuilt/generated/resources")
         foreach (_pkg IN LISTS _filament_resource_packages)
             string(TOUPPER "${_pkg}" _sym)
             _mochi_filament_wire_prebuilt_resource(
@@ -872,7 +872,7 @@ if (MOCHI_BUILD_RENDERER)
         set(_uberarchive_bin_dir "${_mochi_filament_binary_dir}/libs/gltfio")
         set(_uberarchive_resource_dir "${_uberarchive_bin_dir}/materials")
         file(MAKE_DIRECTORY "${_uberarchive_resource_dir}")
-        set(_uberarchive_prebuilt_dir "${MOCHI_FILAMENT_SOURCE_DIR}/libs/gltfio/src/buck_generated/generated/materials")
+        set(_uberarchive_prebuilt_dir "${MOCHI_FILAMENT_SOURCE_DIR}/libs/gltfio/src/prebuilt/generated/materials")
         configure_file(
             "${_uberarchive_prebuilt_dir}/uberarchive.h"
             "${_uberarchive_resource_dir}/uberarchive.h"

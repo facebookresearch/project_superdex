@@ -378,7 +378,7 @@ add_definitions(
 
 if (FALSE) # [Mochi] Start of disabled matc/cmgen/resgen block; resources are wired in externally
            # from mochi/third_party/CMakeLists.txt using the pre-built blobs under
-           # src/buck_generated/. Closed at the matching `endif ()` below.
+           # src/prebuilt/. Closed at the matching `endif ()` below.
 
 if (CMAKE_CROSSCOMPILING OR FILAMENT_IMPORT_PREBUILT_EXECUTABLES)
     include(${IMPORT_EXECUTABLES})

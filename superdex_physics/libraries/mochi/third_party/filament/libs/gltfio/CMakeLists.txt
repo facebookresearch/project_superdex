@@ -74,7 +74,7 @@ if (FALSE)  # [Mochi] The matc/uberz/resgen-driven block below is fully disabled
             # The uberarchive target (and its generated C source) is constructed
             # inline in mochi/third_party/CMakeLists.txt (see the
             # `if (NOT TARGET uberarchive)` block) using bin_to_c.py on the
-            # pre-built blobs under src/buck_generated/.
+            # pre-built blobs under src/prebuilt/.
 
 if (CMAKE_CROSSCOMPILING OR FILAMENT_IMPORT_PREBUILT_EXECUTABLES)
     include(${IMPORT_EXECUTABLES})
