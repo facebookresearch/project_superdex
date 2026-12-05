@@ -74,6 +74,7 @@ target_compile_definitions(superdex_asset_tuner PRIVATE MOCHI_USE_REFLECTION=1)
 
 mochi_set_compiler_options(superdex_asset_tuner)
 mochi_set_output_directories(superdex_asset_tuner)
+mochi_set_node_program(superdex_asset_tuner)
 
 # The `superdex_asset_tuner` component tag lets a consumer install exactly this tool's files.
 mochi_install_runtime_dependencies(superdex_asset_tuner COMPONENT superdex_asset_tuner)

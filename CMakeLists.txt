@@ -49,11 +49,32 @@ if (MOCHI_INTERNAL)
 endif ()
 set(MOCHI_INTERNAL OFF CACHE BOOL "Only external builds are supported with CMake." FORCE)
 
+# Checked before SUPERDEX_BUILD_ALL turns the others on, so the error names the option that was set.
+if (EMSCRIPTEN)
+    foreach (_superdex_option IN ITEMS SUPERDEX_BUILD_ALL SUPERDEX_BUILD_STUDIO SUPERDEX_BUILD_LAB
+             SUPERDEX_BUILD_RECORDER SUPERDEX_BUILD_CONTROL SUPERDEX_PHYSICS_BUILD_ALL)
+        if (${_superdex_option})
+            message(FATAL_ERROR "[SuperDex] ${_superdex_option} is not supported in WebAssembly builds.")
+        endif ()
+    endforeach ()
+    unset(_superdex_option)
+endif ()
+
 if (SUPERDEX_BUILD_ALL)
     set(SUPERDEX_BUILD_ROBOTICS ON CACHE BOOL "" FORCE)
     set(SUPERDEX_BUILD_ASSET_TUNER ON CACHE BOOL "" FORCE)
     set(SUPERDEX_BUILD_STUDIO ON CACHE BOOL "" FORCE)
     set(SUPERDEX_PHYSICS_BUILD_ALL ON CACHE BOOL "" FORCE)
+    # Natively, superdex_web is part of everything on Linux only, as in Buck. It builds elsewhere too,
+    # with SUPERDEX_BUILD_WEB.
+    if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        set(SUPERDEX_BUILD_WEB ON CACHE BOOL "" FORCE)
+    endif ()
+endif ()
+
+if (SUPERDEX_BUILD_WEB)
+    # Its scenes are tuner files and prefabs.
+    set(SUPERDEX_BUILD_ASSET_TUNER ON CACHE BOOL "" FORCE)
 endif ()
 
 # Lab needs the recorder, which downloads the Rerun SDK at configure time, so an "all" build
@@ -130,4 +151,8 @@ endif ()
 
 if (SUPERDEX_BUILD_STUDIO)
     add_subdirectory(superdex_studio)
+endif ()
+
+if (SUPERDEX_BUILD_WEB)
+    add_subdirectory(superdex_web)
 endif ()
