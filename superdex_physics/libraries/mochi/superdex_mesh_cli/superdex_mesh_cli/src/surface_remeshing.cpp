@@ -289,8 +289,9 @@ bool RemeshViaACVD(
     }
   }
 
+  // A fixed seed for ACVD's initial clusters keeps the output deterministic.
   PMP::approximated_centroidal_Voronoi_diagram_remeshing(
-      sm, nbVertices, PMP::parameters::gradation_factor(gradationFactor));
+      sm, nbVertices, PMP::parameters::gradation_factor(gradationFactor).random_seed(0));
 
   MOCHI_MESH_CLI_ERROR_IF(
       sm.number_of_vertices() == 0, error, "ACVD remeshing produced no vertices.");
