@@ -67,6 +67,10 @@ struct FBotSceneVizSnapshotEntry {
   uint64 ShapeKey = 0; // RefShape.value
   mochi::TransformRT WorldFromLink;
   FBotSceneVizRenderModel RenderModel;
+  // Set on the links of a bot with render models: the bot's articulated actor handle, and whether
+  // the link is a helper collider (see FVisualEntry::bHelperCollider).
+  uint64 BotKey = 0;
+  bool bHelperCollider = false;
 };
 
 // A bot's skin render model (see superdex::robotics::ActorSkinRenderModel), with the world
@@ -372,14 +376,31 @@ bool USuperDexBotSceneVisualizationComponent::TrySnapshotLinkTransforms(
         }
       }
 
+      bool bHasRenderModels = false;
+      for (int32 i = 0; bBot && !bHasRenderModels && i < (int32)LinkHandles.size(); ++i) {
+        bHasRenderModels = BotScene->FindRenderModel(LinkHandles[i]) != nullptr;
+      }
+      TSet<uint64> SkinLinks;
+      if (const superdex::robotics::ActorSkinRenderModel* const Skin =
+              bHasRenderModels ? BotScene->FindSkinRenderModel(Actor->GetHandle()) : nullptr) {
+        for (const mochi::ActorHandle Link : Skin->hiddenLinks) {
+          SkinLinks.Add(Link.value);
+        }
+      }
       for (int32 i = 0; i < (int32)LinkHandles.size(); ++i) {
         mochi::Actor* LinkActor = Scene ? Scene->GetActor(LinkHandles[i]) : nullptr;
         if (!LinkActor) {
           continue;
         }
-        AppendEntry(
+        const bool bAppended = AppendEntry(
             LinkActor,
             (i < WorldFromLinks.Num()) ? WorldFromLinks[i] : LinkActor->GetRootTransform());
+        if (bAppended && bHasRenderModels) {
+          FBotSceneVizSnapshotEntry& E = Local.Last();
+          E.BotKey = Actor->GetHandle().value;
+          E.bHelperCollider =
+              E.RenderModel.File.IsEmpty() && !SkinLinks.Contains(E.LinkHandle.value);
+        }
       }
 
       // A soft-skinned actor's soft actors, e.g. a bot's soft links.
@@ -503,6 +524,8 @@ void USuperDexBotSceneVisualizationComponent::EnsureVisualsForSnapshot(
           bSameActor) {
         Existing.ActorName = Entry.ActorName;
         Existing.bBot = Entry.bBot;
+        Existing.BotKey = Entry.BotKey;
+        Existing.bHelperCollider = Entry.bHelperCollider;
         if (IsValid(Existing.MeshComp) && !Existing.bSelfPosing) {
           Existing.MeshComp->SetWorldTransform(Existing.ComponentToLink * LinkToWorld);
         }
@@ -519,6 +542,8 @@ void USuperDexBotSceneVisualizationComponent::EnsureVisualsForSnapshot(
     V->ActorType = Entry.ActorType;
     V->ActorName = Entry.ActorName;
     V->bBot = Entry.bBot;
+    V->BotKey = Entry.BotKey;
+    V->bHelperCollider = Entry.bHelperCollider;
     V->ShapeKey = Entry.ShapeKey;
     V->RefShape = Entry.RefShape;
     V->LinkToWorld = LinkToWorld;
@@ -564,6 +589,7 @@ void USuperDexBotSceneVisualizationComponent::EnsureVisualsForSnapshot(
       Visuals.RemoveAtSwap(i);
     }
   }
+  UpdateCoveredLinkVisibility();
 }
 
 void USuperDexBotSceneVisualizationComponent::EnsureSkinsForSnapshot(
@@ -731,9 +757,25 @@ void USuperDexBotSceneVisualizationComponent::UpdateCoveredLinkVisibility() {
       Covered.Append(Skin.CoveredLinks);
     }
   }
+  // Bots with a render model still importing or fallen back to its Mochi shape keep their helper
+  // colliders.
+  TSet<uint64> BotsDrawingAllRenderModels;
+  TSet<uint64> BotsNotDrawingSome;
+  for (const FVisualEntry& V : Visuals) {
+    if (V.BotKey == 0 || V.RenderModelFile.IsEmpty()) {
+      continue;
+    }
+    if (V.bDrawsRenderModel && IsValid(V.MeshComp)) {
+      BotsDrawingAllRenderModels.Add(V.BotKey);
+    } else {
+      BotsNotDrawingSome.Add(V.BotKey);
+    }
+  }
   for (const FVisualEntry& V : Visuals) {
     if (IsValid(V.MeshComp)) {
-      V.MeshComp->SetVisibility(!Covered.Contains(V.HandleValue));
+      const bool bHiddenHelper = V.bHelperCollider &&
+          BotsDrawingAllRenderModels.Contains(V.BotKey) && !BotsNotDrawingSome.Contains(V.BotKey);
+      V.MeshComp->SetVisibility(!Covered.Contains(V.HandleValue) && !bHiddenHelper);
     }
   }
 }
@@ -974,6 +1016,7 @@ void USuperDexBotSceneVisualizationComponent::OnRenderModelLoaded(
     Comp->SetStaticMesh(Mesh);
     Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     V->MeshComp = Comp;
+    V->bDrawsRenderModel = true;
   } else {
     V->ComponentToLink = FTransform::Identity;
     V->MeshComp = CreateShapeMeshComponent(V->RefShape, V->HandleValue, SceneObject);

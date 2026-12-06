@@ -57,8 +57,9 @@ struct FBotSceneVizSkinSnapshot;
  *
  * An entry with a render model (.glb) is drawn with that model instead, imported at runtime by
  * USuperDexRuntimeMeshSubsystem. Its visual appears once the import finishes; if the import fails
- * the entry falls back to its Mochi shape. -NoRenderModels on the command line draws every entry
- * from its Mochi shape.
+ * the entry falls back to its Mochi shape. A bot with render models hides its helper colliders,
+ * links with neither a render model nor a skin over them, while all of its render models draw.
+ * -NoRenderModels on the command line draws every entry from its Mochi shape.
  *
  * A deformable actor is drawn by the level-authored component for its type, e.g.
  * UMochiSoftMeshComponent, bound to the existing Mochi actor, so it deforms and poses itself
@@ -187,6 +188,17 @@ class SUPERDEXROBOTICS_API USuperDexBotSceneVisualizationComponent : public USce
 
     /** Set while a rigid entry's render model imports. */
     bool bAwaitingRenderModel = false;
+
+    /** Set once a rigid entry draws its render model, not its Mochi shape in place of it. */
+    bool bDrawsRenderModel = false;
+
+    /**
+     * On a bot with render models: the bot's articulated actor handle, and whether this link is a
+     * helper collider (a finger pad, a thread stand-in lying on rendered parts). It shows while one
+     * of the bot's render models imports or after one falls back to its Mochi shape.
+     */
+    uint64 BotKey = 0;
+    bool bHelperCollider = false;
 
     /**
      * A component bound to a deformable actor, which poses itself; the transforms below are
