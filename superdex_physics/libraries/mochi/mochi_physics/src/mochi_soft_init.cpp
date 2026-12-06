@@ -119,9 +119,7 @@ static void EmplaceSoftActorContactSdf(
   // Create the SDF
   auto& colliderObj = reg.emplace<CSdfCollider>(e);
   GridSdfParams gridSdfParams = experimentalParams.sdf;
-  // Define the padding based on the most conservative penalty threshold distance.
-  gridSdfParams.boundaryPaddingDist =
-      contactParamsComponent.GetPenaltyThresholdDist(/* addPadding */ true);
+  gridSdfParams.boundaryPaddingDist = GetGridSdfPadding(contactParamsComponent);
   colliderObj.shape = std::make_unique<GridSdf>(surfMesh, gridSdfParams, error);
   MOCHI_ERROR_RETURN(error);
 

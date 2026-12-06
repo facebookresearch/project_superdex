@@ -2328,6 +2328,8 @@ static void TestGridSdfCache(Context* context, ShapeHandle shape1, ShapeHandle s
   auto& reg = test::GetRegistry(scene);
   EXPECT_TRUE(reg.view<CSdfCollider const>().empty());
 
+  // A negative contact threshold, which is legal, does not prevent starting a grid.
+  actorParams.contact.penaltyThresholdDefault = -0.01_r;
   actorParams.sdf = GridSdfParams{.resolutionDelta = {0.1_r, 0.1_r, 0.1_r}};
   actorParams.shape = shapes[0];
   auto* firstActor = scene->CreateRigidActor(actorParams, ExpectOK{});

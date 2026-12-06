@@ -1345,10 +1345,8 @@ void mochi::InitRigidActor(
         if (auto gridSdfShape = std::dynamic_pointer_cast<GridSdfShape const>(shapePtr)) {
           auto& sdfCollider = reg.emplace<CSdfCollider>(e);
 
-          // Define the padding based on the most conservative penalty threshold distance.
           GridSdfParams gridSdfParams = params.sdf;
-          gridSdfParams.boundaryPaddingDist =
-              contactParams.GetPenaltyThresholdDist(/* addPadding */ true);
+          gridSdfParams.boundaryPaddingDist = GetGridSdfPadding(contactParams);
 
           // Get or request the GridSdf.
           bool isPending = false;

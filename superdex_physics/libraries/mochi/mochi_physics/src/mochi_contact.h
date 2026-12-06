@@ -1344,6 +1344,13 @@ inline real GetColliderPadding(ContactParams const& contactParams) {
       contactParams.distanceErrorBound;
 }
 
+// Boundary padding of a collider's grid SDF: the most conservative penalty threshold distance. A
+// negative threshold detects contact only inside the mesh, so the grid needs no padding, like the
+// contact bounds (see ExpandColliderBoundsForContact).
+[[nodiscard]] inline real GetGridSdfPadding(ContactParams const& contactParams) {
+  return Max(0_r, contactParams.GetPenaltyThresholdDist(/* addPadding */ true));
+}
+
 /// @brief Returns the contact detection threshold [m] between a colliding actor and a collider.
 [[nodiscard]] inline real GetPairPenaltyThresholdDist(
     ContactAssemblyReg const& reg,
