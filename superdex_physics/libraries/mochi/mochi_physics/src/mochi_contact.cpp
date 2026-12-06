@@ -1900,7 +1900,17 @@ static bool UseContactSums(
   return false;
 }
 
-static void RegisterContactJacobians(entt::registry& reg, Span<entt::entity const> actors) {
+namespace {
+// Whether any actor of an island has contact Jacobians of each role.
+struct ContactJacobianRoles {
+  bool hasCollidingJacs = false;
+  bool hasColliderJacs = false;
+};
+} // namespace
+
+[[nodiscard]] static ContactJacobianRoles RegisterContactJacobians(
+    entt::registry& reg,
+    Span<entt::entity const> actors) {
   MOCHI_PROFILE_SCOPE();
 
   auto& collidingJacsStorage = reg.storage<CCollJacs<CollRole::Colliding>>();
@@ -1931,15 +1941,15 @@ static void RegisterContactJacobians(entt::registry& reg, Span<entt::entity cons
   for (auto const& e : actors) {
     auto* activeCollsAsync = ecs::TryGet(activeCollsAsyncStorage, e);
     auto* activeCollsSync = ecs::TryGet(activeCollsSyncStorage, e);
-    if (!activeCollsAsync && !activeCollsSync) {
-      continue; // No active collisions.
+    int const numActiveColls = (activeCollsAsync ? isize(*activeCollsAsync) : 0) +
+        (activeCollsSync ? isize(*activeCollsSync) : 0);
+    if (numActiveColls == 0) {
+      continue;
     }
 
     auto& collidingJacs = collidingJacsStorage.get(e);
     int const prevCollidingJacs = isize(collidingJacs);
-    collidingJacs.reserve(
-        prevCollidingJacs + (activeCollsAsync ? isize(*activeCollsAsync) : 0) +
-        (activeCollsSync ? isize(*activeCollsSync) : 0));
+    collidingJacs.reserve(prevCollidingJacs + numActiveColls);
 
     auto registerJacobians = [&](auto& activeColls, bool isSync) {
       for (auto& activeColl : activeColls) {
@@ -2030,6 +2040,7 @@ static void RegisterContactJacobians(entt::registry& reg, Span<entt::entity cons
     jacs.erase(jacs.begin() + writeIdx, jacs.end());
   };
 
+  ContactJacobianRoles roles;
   for (auto const& e : actors) {
     // A colliding Jacobian's collision is in the actor's active collisions, under its collider
     // (the other entity) and partition.
@@ -2045,6 +2056,7 @@ static void RegisterContactJacobians(entt::registry& reg, Span<entt::entity cons
               .collidingJacId = jacId;
         }
       });
+      roles.hasCollidingJacs |= !collidingJacs->empty();
     }
 
     // A collider Jacobian's collision is in the sync active collisions of its colliding actor (the
@@ -2055,6 +2067,7 @@ static void RegisterContactJacobians(entt::registry& reg, Span<entt::entity cons
             .GetActiveCollision(e, jac.collidingPartitionId)
             .colliderJacId = jacId;
       });
+      roles.hasColliderJacs |= !colliderJacs->empty();
     }
   }
 
@@ -2065,9 +2078,11 @@ static void RegisterContactJacobians(entt::registry& reg, Span<entt::entity cons
         (*jacs)[jacId].query == &activeColl.collisionResult;
   };
 
+  ContactJacobianRoles neededRoles;
   for (auto const& e : actors) {
     auto const* collidingJacs = ecs::TryGet(collidingJacsStorage, e);
     if (auto const* activeCollsAsync = ecs::TryGet(activeCollsAsyncStorage, e)) {
+      neededRoles.hasCollidingJacs |= !activeCollsAsync->empty();
       for (auto const& activeColl : *activeCollsAsync) {
         MOCHI_ASSERT_VERBOSE(
             indexesJacOf(collidingJacs, activeColl.collidingJacId, activeColl),
@@ -2075,6 +2090,8 @@ static void RegisterContactJacobians(entt::registry& reg, Span<entt::entity cons
       }
     }
     if (auto const* activeCollsSync = ecs::TryGet(activeCollsSyncStorage, e)) {
+      neededRoles.hasCollidingJacs |= !activeCollsSync->empty();
+      neededRoles.hasColliderJacs |= !activeCollsSync->empty();
       for (auto const& activeColl : *activeCollsSync) {
         MOCHI_ASSERT_VERBOSE(
             indexesJacOf(collidingJacs, activeColl.collidingJacId, activeColl),
@@ -2088,7 +2105,13 @@ static void RegisterContactJacobians(entt::registry& reg, Span<entt::entity cons
       }
     }
   }
+  MOCHI_ASSERT_VERBOSE(
+      roles.hasCollidingJacs == neededRoles.hasCollidingJacs &&
+          roles.hasColliderJacs == neededRoles.hasColliderJacs,
+      "Expected colliding Jacobians exactly when there are active collisions, and collider Jacobians exactly when there are sync ones.");
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
+
+  return roles;
 }
 
 template <TimeStep kTimeStep>
@@ -6014,22 +6037,30 @@ void mochi::ContactJacobiansPipeline(
   ////////////////////////////////////////////////////////////////////////////////
 
   // Register contact Jacobians. This call cannot be parallelized, as it will write collider data.
-  RegisterContactJacobians(reg, descendants.actors);
+  ContactJacobianRoles const roles = RegisterContactJacobians(reg, descendants.actors);
 
   // Wait for UpdateJacobiansSubpipeline (which has probably already finished), then call
-  // InitCollidingJacobians and InitColliderJacobians.
+  // InitCollidingJacobians and InitColliderJacobians for the roles that have contact Jacobians.
   // TODO: It may be possible to start InitCollidingJacobians earlier.
   updateJacobianSem.Wait();
 
   // Schedule work to initialize collision jacobians. Dispatch to the appropriate templatized
   // implementations based on gradTarget.
   if (gradTarget == GradTarget::Current) {
-    InitCollidingJacobians<TimeStep::Current>(sem, reg, descendants);
-    InitColliderJacobians<TimeStep::Current>(sem, reg, descendants);
+    if (roles.hasCollidingJacs) {
+      InitCollidingJacobians<TimeStep::Current>(sem, reg, descendants);
+    }
+    if (roles.hasColliderJacs) {
+      InitColliderJacobians<TimeStep::Current>(sem, reg, descendants);
+    }
   } else {
     MOCHI_ASSERT_VERBOSE(gradTarget == GradTarget::Previous, "Unsupported gradient target");
-    InitCollidingJacobians<TimeStep::StageStart>(sem, reg, descendants);
-    InitColliderJacobians<TimeStep::StageStart>(sem, reg, descendants);
+    if (roles.hasCollidingJacs) {
+      InitCollidingJacobians<TimeStep::StageStart>(sem, reg, descendants);
+    }
+    if (roles.hasColliderJacs) {
+      InitColliderJacobians<TimeStep::StageStart>(sem, reg, descendants);
+    }
   }
 
   sem.Wait();
