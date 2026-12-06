@@ -83,6 +83,37 @@ template <typename LHS, typename RHS>
 inline constexpr bool kIsMatrixProduct<BinOp<LHS, RHS, ops::Mul>> =
     IsMatrixLike<LHS> && IsMatrixLike<RHS>;
 
+/// @brief Whether the matrix at data is a term of expr, possibly scaled, negated or nested in sums
+/// and differences, as A is in `2_r * A - B * C`. Empty terms don't count: empty matrices may share
+/// an address without aliasing.
+template <typename T>
+[[nodiscard]] MOCHI_ANY bool IsTermOf(void const* data, T const& expr) {
+  if constexpr (IsMatrixLike<T>) {
+    return expr.Data() == data && expr.Rows() != 0 && expr.Cols() != 0;
+  } else {
+    return false;
+  }
+}
+
+template <typename L, typename R, typename Op>
+[[nodiscard]] MOCHI_ANY bool IsTermOf(void const* data, BinOp<L, R, Op> const& expr) {
+  if constexpr (Op::kIsElementWise) {
+    return IsTermOf(data, expr.lhs) || IsTermOf(data, expr.rhs);
+  } else {
+    return false;
+  }
+}
+
+template <typename Scalar, typename E>
+[[nodiscard]] MOCHI_ANY bool IsTermOf(void const* data, ScaledExpr<Scalar, E> const& expr) {
+  return IsTermOf(data, expr.matExpr);
+}
+
+template <typename E>
+[[nodiscard]] MOCHI_ANY bool IsTermOf(void const* data, UnaryNeg<E> const& expr) {
+  return IsTermOf(data, expr.arg);
+}
+
 template <typename T>
   requires std::is_arithmetic_v<T>
 MOCHI_ANY auto GetSimpleAccessor(T v) {
@@ -329,6 +360,11 @@ MOCHI_ANY auto Eval(
     // Check if the RHS will write to the destAccessor we pass it.
     using EvalType = decltype(Eval(expr.rhs, destAccessor, IntOrEmpty<-1>{1}, IntOrEmpty<-1>{1}));
     static_assert(!kEvalDidSet<EvalType>, "Currently cannot deal with this case");
+    // IsTermOf skips an empty right operand, but not an empty output at the operand's address.
+    MOCHI_ASSERT_VERBOSE(
+        expr.lhs.Rows() == 0 || !IsTermOf(destAccessor.Data(), expr.rhs),
+        "In-place product is not supported.");
+
     auto rhsAcc = Eval(expr.rhs, destAccessor, IntOrEmpty<-1>{1}, IntOrEmpty<-1>{1});
     expr.lhs.AccessorApplyToRange(
         rhsAcc, destAccessor, 0, expr.lhs.Rows(), expr.rhs.CECols().iVal());
@@ -581,6 +617,12 @@ AssignTo(Dest const& dest, [[maybe_unused]] Expr const& expr, LHS const& lhs_, R
     using Scalar = typename Dest::Scalar;
     auto const rows = dest.CERows();
     auto const cols = dest.CECols();
+
+    if constexpr (kIsAccessorWithSet<RHS>) {
+      MOCHI_ASSERT_VERBOSE(
+          !IsTermOf(dest.Data(), expr),
+          "The destination can't be a term next to a product, as in C = C + A * B.");
+    }
 
     // If the rhs has partially filled the lhs, the destination accessor must account for it.
     auto const& lhs = After(lhs_, rhs_);

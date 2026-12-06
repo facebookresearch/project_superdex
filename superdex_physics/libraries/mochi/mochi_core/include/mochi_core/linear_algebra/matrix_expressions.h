@@ -107,6 +107,12 @@
  while the up-going information, notifying that the destination contains partial
  data is carried by `AccessorWithSet<T>`.
 
+ Since `eval` writes products straight into the destination while reading their
+ operands, the expression must not read the destination while or after such a
+ product writes it. In particular, the destination can be neither an operand of that
+ product, as in `Y = A * Y`, nor another term, as in `Y = Y + A * B` (write
+ `Y += A * B`). Debug builds assert these two cases.
+
  One important detail to note, to check the correctness of the code is that
  down-going (in the call sequence) destination accessors are never owning. They
  reference memory owned by an ancestor caller. Thus `DestinationAccessor<op, T>`

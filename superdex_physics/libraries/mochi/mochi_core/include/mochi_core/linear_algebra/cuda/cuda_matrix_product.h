@@ -72,6 +72,9 @@ void CudaProduct(
   auto dataA = A.ScaledData();
   auto dataB = B.ScaledData();
   auto dataC = C.accessor.DestData();
+  MOCHI_ASSERT_VERBOSE(
+      m == 0 || n == 0 || k == 0 || (dataC.v != dataA.v && dataC.v != dataB.v),
+      "In-place product is not supported.");
 
   ExecuteCudaProduct(dataC, dataA, dataB, m, n, k, prodCoef, cCoef);
 }

@@ -39,6 +39,8 @@ namespace mochi {
  *
  * @note When one matrix in the expression has its data on the device,
  * the assignment is only implemented when the storage orientation matches.
+ * @note With matrix products, the destination must not be another term, as in
+ * `C = C + A * B`: write `C += A * B`.
  */
 template <
     typename Scalar,
@@ -95,9 +97,7 @@ operator=(RHS const& rhs) {
   } else {
     // The RHS is an expression.
     if constexpr (krylov::IsCuda(kOwnership)) {
-      auto dest = details::SetDest(details::GetAccessor(*this));
-      auto res = details::CudaEval(rhs, dest, this->CERows(), this->CECols());
-      details::CudaAssign<Scalar>(dest, res, this->CERows(), this->CECols());
+      details::AssignCuda<details::DestOp::Set>(*this, rhs);
     } else {
       details::Assign<details::DestOp::Set>(*this, rhs);
     }
@@ -133,9 +133,7 @@ operator+=(RHSExpr const& rhs) {
           (this->CECols().iVal() == rhs.CECols().iVal()),
       "Dimensions do not match");
   if constexpr (krylov::IsCuda(kOwnership)) {
-    auto dest = details::SumDest(details::GetAccessor(*this));
-    auto res = details::CudaEval(rhs, dest, this->CERows(), this->CECols());
-    details::CudaAssign<Scalar>(dest, res, this->CERows(), this->CECols());
+    details::AssignCuda<details::DestOp::Add>(*this, rhs);
   } else {
     details::Assign<details::DestOp::Add>(*this, rhs);
   }
@@ -170,9 +168,7 @@ operator-=(RHSExpr const& rhs) {
           (this->CECols().iVal() == rhs.CECols().iVal()),
       "Dimensions do not match");
   if constexpr (krylov::IsCuda(kOwnership)) {
-    auto dest = details::SubtractDest(details::GetAccessor(*this));
-    auto res = details::CudaEval(rhs, dest, this->CERows(), this->CECols());
-    details::CudaAssign<Scalar>(dest, res, this->CERows(), this->CECols());
+    details::AssignCuda<details::DestOp::Sub>(*this, rhs);
   } else {
     details::Assign<details::DestOp::Sub>(*this, rhs);
   }

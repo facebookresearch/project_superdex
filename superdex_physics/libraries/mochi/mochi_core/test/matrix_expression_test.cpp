@@ -23,8 +23,11 @@
 #include <mochi_core/linear_algebra/base_tools.h>
 #include <mochi_core/linear_algebra/krylov/tools/tensor_functions.h>
 #include <mochi_core/linear_algebra/matrix.h>
+#include <mochi_core/linear_algebra/sparse_matrix.h>
 #include <mochi_core/linear_algebra/utils/matrix_concepts.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/debug.h>
+#include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/math_utils.h>
 
 #include "matrix_expression_test.h"
@@ -779,4 +782,48 @@ TEST(MatrixExpression, OneRunAssignment) {
   M = L - (-L);
   M -= L;
   EXPECT_TRUE(test::IsNear(M, L, 0.0L));
+}
+
+// The destination of an expression with products must be neither one of its other terms nor a
+// product operand (see the "Matrix-Matrix Products" section of matrix_expressions.h), which debug
+// builds assert.
+TEST(MatrixExpression, IsTermOf) {
+  Matrix<real, 2, 2> A, B, C, D;
+  void const* const c = C.Data();
+
+  EXPECT_TRUE(details::IsTermOf(c, C + A * B));
+  EXPECT_TRUE(details::IsTermOf(c, A * B - C));
+  EXPECT_TRUE(details::IsTermOf(c, 2_r * C - A * B));
+  EXPECT_TRUE(details::IsTermOf(c, -(C - A * B) + D));
+  EXPECT_TRUE(details::IsTermOf(c, AsConstView(C) + A * B));
+  EXPECT_FALSE(details::IsTermOf(c, D + 1_r + A * B));
+  EXPECT_FALSE(details::IsTermOf(c, D + A * C)); // Operands of products aren't terms.
+
+  ColumnVector<real> const b; // Empty, so it can't alias even its own address.
+  ColumnVector<real, 2> x, y;
+  Matrix<real> const J(0, 2);
+
+  EXPECT_FALSE(details::IsTermOf(b.Data(), b - J * x));
+
+  // Builds with verbose asserts report the destination as a term and as a product operand, but not
+  // an empty destination at an operand's address.
+  SparseMatrix<real> const S(2, {0, 1, 2}, {0, 1}, {1_r, 1_r});
+  x.SetZero();
+  y.SetZero();
+  int numFailures = 0;
+  auto const prevAssertFn = GetAssertionFailureCallback();
+  SetAssertionFailureCallback([&numFailures](char const*, char const*, char const*, int) {
+    ++numFailures;
+    return false;
+  });
+  MOCHI_DEFER(SetAssertionFailureCallback(prevAssertFn));
+  int const numReports = MOCHI_ASSERT_VERBOSE_ENABLED ? 1 : 0;
+
+  y = y - S * x;
+  EXPECT_EQ(numFailures, numReports);
+  y = S * y;
+  EXPECT_EQ(numFailures, 2 * numReports);
+  MatrixView<real> out(x.Data(), 0, 1);
+  out = SparseMatrix<real>(2, {0}, {}, {}) * x;
+  EXPECT_EQ(numFailures, 2 * numReports);
 }

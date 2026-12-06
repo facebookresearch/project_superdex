@@ -347,6 +347,23 @@ void CudaAssign(LHS const& lhs_, RHS const& rhs_, IntOrEmpty<kRows> rows, IntOrE
   }
 }
 
+/// @brief Evaluates expr into the CUDA matrix dest with the destination operation kOp.
+template <DestOp kOp, typename Dest, typename Expr>
+void AssignCuda(Dest& dest, Expr const& expr) {
+  auto const rows = dest.CERows();
+  auto const cols = dest.CECols();
+  DestinationAccessor<kOp, decltype(details::GetAccessor(dest))> lhs{details::GetAccessor(dest)};
+  auto res = details::CudaEval(expr, lhs, rows, cols);
+
+  if constexpr (kIsAccessorWithSet<decltype(res)>) {
+    MOCHI_ASSERT_VERBOSE(
+        !IsTermOf(dest.Data(), expr),
+        "The destination can't be a term next to a product, as in C = C + A * B.");
+  }
+
+  details::CudaAssign<typename Dest::Scalar>(lhs, res, rows, cols);
+}
+
 template <typename Mat>
 auto CudaGetSimpleAccessor(Mat const& mat) {
   return GetAccessor(mat);
