@@ -123,7 +123,10 @@ struct SampleMeshInitRandomSampling {
   MOCHI_STRUCT_END()
 };
 
+// Initializes hyper-reduction from the given volume elements and their boundary faces.
 struct SampleMeshInitFromSpecificVolumeElements {
+  // IDs of the volume elements to keep: at least one, each in [0, number of volume elements),
+  // without duplicates.
   DynamicArray<int> ids = {};
 
 #if MOCHI_LANGUAGE_CPP20

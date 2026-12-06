@@ -1096,11 +1096,26 @@ TEST_IF_P(MOCHI_ENABLE_ROM_ACTORS, MochiContextTest, CreateModelShapeWithLinearR
   MOCHI_DEFER(_mochiContext->DestroyScene(scene));
   experimental::CreateSoftActor(scene, params, experimentalParams, ExpectOK{});
 
-  // An unknown sample mesh fails creation.
+  // Invalid sample meshes fail creation.
+  int const numElements = isize(unitCube.second);
+  experimental::SampleMeshInitStrategy const invalidStrategies[] = {
+      experimental::SampleMeshInitFromFile{.source = "unknown"},
+      experimental::SampleMeshInitFromSpecificVolumeElements{.ids = {}},
+      experimental::SampleMeshInitFromSpecificVolumeElements{.ids = {-1}},
+      experimental::SampleMeshInitFromSpecificVolumeElements{.ids = {numElements}},
+      experimental::SampleMeshInitFromSpecificVolumeElements{.ids = {0, 0}}};
+  for (auto const& strategy : invalidStrategies) {
+    experimentalParams.rom->hyperReduction =
+        experimental::HyperReductionParams{.initializationStrategy = strategy};
+    EXPECT_EQ(
+        nullptr, experimental::CreateSoftActor(scene, params, experimentalParams, ExpectNotOK{}));
+  }
+
+  // Ids at both ends of the range, in any order, are valid.
   experimentalParams.rom->hyperReduction = experimental::HyperReductionParams{
-      .initializationStrategy = experimental::SampleMeshInitFromFile{.source = "unknown"}};
-  EXPECT_EQ(
-      nullptr, experimental::CreateSoftActor(scene, params, experimentalParams, ExpectNotOK{}));
+      .initializationStrategy =
+          experimental::SampleMeshInitFromSpecificVolumeElements{.ids = {numElements - 1, 0}}};
+  EXPECT_NE(nullptr, experimental::CreateSoftActor(scene, params, experimentalParams, ExpectOK{}));
 }
 
 TEST_IF_P(MOCHI_ROM_DISABLED, MochiContextTest, CreateModelShapeWithLinearRom_FeatureDisabled) {

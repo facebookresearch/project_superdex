@@ -29,8 +29,10 @@
 #include <mochi_core/linear_algebra/qr.h>
 #include <mochi_core/mochi_config.h>
 #include <mochi_core/rom/dynamic_sample_mesh_bsh_manager.h>
+#include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/profile.h>
+#include <mochi_core/utils/span.h>
 
 #include <algorithm>
 #include <charconv>
@@ -449,6 +451,18 @@ static void InitializeHyperReductionIfApplicable(
         tetMeshShape->GetSampleMeshes().contains(std::string(fromFile->source)),
         error,
         "SampleMeshInitFromFile::source must name a sample mesh of the shape.");
+  } else if (
+      auto const* elements = std::get_if<SampleMeshInitFromSpecificVolumeElements>(&strategy)) {
+    int const numElements = tetMeshShape->GetMesh()->GetNumElements();
+    MOCHI_ERROR_IF_NOT(
+        std::ranges::all_of(
+            elements->ids, [numElements](int id) { return 0 <= id && id < numElements; }),
+        error,
+        "SampleMeshInitFromSpecificVolumeElements::ids must be in [0, number of volume elements).");
+    MOCHI_ERROR_IF_NOT(
+        IsUnique(MakeConstSpan(elements->ids)),
+        error,
+        "SampleMeshInitFromSpecificVolumeElements::ids must not contain duplicates.");
   }
   MOCHI_ERROR_RETURN(error);
 
