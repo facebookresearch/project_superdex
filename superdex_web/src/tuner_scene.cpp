@@ -76,21 +76,22 @@ void CollectRenderModels(
   auto const fullName = [&](std::string_view name) {
     return namePrefix.empty() ? std::string(name) : namePrefix + "/" + std::string(name);
   };
-  auto const renderModel = [&](auto const& part, TunerBody& body) {
+  // The actor's own scale scales its render model as it scales its collider (as BotScene does).
+  auto const renderModel = [&](auto const& part, Real3 const& actorScale, TunerBody& body) {
     if (!part.renderModelFile.empty()) {
       body.renderModelFile =
           mochi::prefab::GetPrefabFullPath(part.renderModelFile.c_str(), assetsRoot, prefabPath)
               .c_str();
     }
     body.actorFromRenderModel =
-        mochi::TransformRT(part.renderModelRotation, scale * part.renderModelTranslation);
-    body.renderModelScale = scale * part.renderModelScale;
+        mochi::TransformRT(part.renderModelRotation, actorScale * part.renderModelTranslation);
+    body.renderModelScale = actorScale * part.renderModelScale;
   };
   auto const addActors = [&](auto const& actors) {
     for (auto const& actor : actors) {
       TunerBody body;
       body.name = fullName(actor.name.c_str());
-      renderModel(actor, body);
+      renderModel(actor, scale * actor.scale, body);
       outBodies[body.name] = body;
     }
   };
@@ -98,14 +99,16 @@ void CollectRenderModels(
   addActors(prefab.actors.soft);
   addActors(prefab.actors.rod);
   for (mochi::prefab::RodActorPrefab const& actor : prefab.actors.rod) {
-    outRodRadii[fullName(actor.name.c_str())] = scale * actor.pointCloudCollider.radius;
+    outRodRadii[fullName(actor.name.c_str())] =
+        scale * mochi::Abs(actor.scale[0]) * actor.pointCloudCollider.radius;
   }
   // Links by "<actor>#<link>".
   for (mochi::prefab::ArticulatedActorPrefab const& actor : prefab.actors.articulated) {
+    real const actorScale = scale * actor.scale;
     for (mochi::prefab::ArticulatedLinkPrefab const& link : actor.links) {
       TunerBody body;
       body.name = fullName(actor.name.c_str()) + "/" + link.name.c_str();
-      renderModel(link, body);
+      renderModel(link, Real3{actorScale, actorScale, actorScale}, body);
       outBodies[fullName(actor.name.c_str()) + "#" + link.name.c_str()] = body;
     }
   }

@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -112,6 +113,29 @@ TEST(TunerScene, LoadsAPrefabWithItsRenderModels) {
     EXPECT_TRUE(std::filesystem::exists(body.renderModelFile)) << body.name;
   }
   EXPECT_GE(FindBody(*scene, "Cup"), 0);
+}
+
+// A rigid actor's own scale scales its render model's offset and scale, as it scales its collider.
+TEST(TunerScene, RenderModelsFollowTheActorsScale) {
+  std::filesystem::path const cups =
+      std::filesystem::path(PaperCups("paper_cup.mochi_prefab")).parent_path();
+  std::filesystem::path const path =
+      std::filesystem::path(testing::TempDir()) / "scaled_cup.mochi_prefab";
+  std::ofstream(path) << R"({"actors": {"rigid": [{"name": "Cup", "shape": ")"
+                      << (cups / "collision/paper_cup.mochi.h5").generic_string()
+                      << R"(", "renderModel": ")"
+                      << (cups / "render/paper_cup_render_cube.glb").generic_string()
+                      << R"(", "scale": [2, 3, 0.5], "renderModelTranslation": [0.01, 0.02, 0.03],
+                         "renderModelScale": [1, 1, 2]}]}})";
+  std::unique_ptr<TunerScene> scene = LoadScene(path.string());
+  ASSERT_NE(scene, nullptr);
+  int const cup = FindBody(*scene, "Cup");
+  ASSERT_GE(cup, 0);
+  TunerBody const& body = scene->GetBodies()[cup];
+  EXPECT_TRUE(
+      mochi::test::NearEqualSpan(
+          body.actorFromRenderModel.GetTranslation(), Real3{0.02_r, 0.06_r, 0.015_r}));
+  EXPECT_TRUE(mochi::test::NearEqualSpan(body.renderModelScale, Real3{2_r, 3_r, 1_r}));
 }
 
 TEST(TunerScene, LoadsArticulatedLinksWithTheirRenderModels) {
