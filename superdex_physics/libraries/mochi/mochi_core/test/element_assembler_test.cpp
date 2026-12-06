@@ -1102,7 +1102,7 @@ TEST(ElementAssembler, PhysicalInvariantsAndPsd) {
                            int q,
                            BatchDouble<kBatchSize>* /*cbEnergy*/,
                            BatchReal3<kBatchSize>* cbForce,
-                           NdArray<BatchReal3<kBatchSize>, 3>* /*cbDForce*/,
+                           BatchReal3x3<kBatchSize>* /*cbDForce*/,
                            NdArray<bool, kBatchSize>& hasForce) {
       alignas(alignof(V)) real sx[V::kSize]{};
       alignas(alignof(V)) real sy[V::kSize]{};

@@ -42,7 +42,7 @@ namespace mochi::fem {
 ///         // Non-null iff residual is requested. Values may be uninitialized at input.
 ///         BatchReal3<kBatchSize>* outForce,
 ///         // Non-null iff dresidual is requested. Values may be uninitialized at input.
-///         NdArray<BatchReal3<kBatchSize>, 3>* outDForce,
+///         BatchReal3x3<kBatchSize>* outDForce,
 ///         // True for each batch point that produced force.
 ///         NdArray<bool, kBatchSize>& hasForce);
 ///   @endcode
@@ -99,7 +99,7 @@ bool TractionWork(
     // Call the batched traction callback.
     Vd cbEnergy = Vd{0.0};
     V3 cbForce MOCHI_NO_INIT;
-    NdArray<V3, kSpaceDim> cbDForce MOCHI_NO_INIT;
+    BatchReal3x3<kBatchSize> cbDForce MOCHI_NO_INIT;
     NdArray<bool, kBatchSize> hasForce = {};
 
     tractionFunc(
@@ -152,7 +152,7 @@ bool TractionWork(
 
     // DRes: dres[(f*nFields+r)*nDof + (g*nFields+c)] -= dforce[r][c] * N_f(q)*w_q * N_g(q)
     if (evalDRes) {
-      NdArray<V3, kSpaceDim> maskedDForce MOCHI_NO_INIT;
+      BatchReal3x3<kBatchSize> maskedDForce MOCHI_NO_INIT;
       for (int r = 0; r < kSpaceDim; ++r) {
         for (int c = 0; c < kSpaceDim; ++c) {
           maskedDForce[r][c] = Select(mask, cbDForce[r][c], zero);

@@ -83,7 +83,7 @@ static auto MakeBatchedTraction(DynamicArray<TraceT> const& traces) {
              int quadPointIndex,
              Vd* outEnergy,
              V3* outForce,
-             NdArray<V3, 3>* outDForce,
+             BatchReal3x3<kBS>* outDForce,
              NdArray<bool, kBS>& outHasForce) {
     for (int b = 0; b < kBS; ++b) {
       outHasForce[b] = (elementIndices[b] % 2 == 0);

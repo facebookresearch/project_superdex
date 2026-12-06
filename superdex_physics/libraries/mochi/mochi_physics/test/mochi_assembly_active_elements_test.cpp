@@ -341,7 +341,7 @@ void TestImpl(
                                int q,
                                Vd* cbEnergy,
                                BatchReal3<kBatchSize>* cbForce,
-                               NdArray<BatchReal3<kBatchSize>, 3>* cbDForce,
+                               BatchReal3x3<kBatchSize>* cbDForce,
                                NdArray<bool, kBatchSize>& hasForce) {
       double energy[Vd::kSize]{};
       real sx[V::kSize]{};

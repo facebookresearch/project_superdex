@@ -130,7 +130,7 @@ template <
                                 int q,
                                 Vd* cbEnergy,
                                 V3* cbForce,
-                                NdArray<V3, 3>* cbDForce,
+                                BatchReal3x3<kBatchSize>* cbDForce,
                                 NdArray<bool, kBatchSize>& hasForce) {
       // sf is only accessed when cbForce is non-null, so it only needs zeroing then.
       Real3 sf[V::kSize] MOCHI_NO_INIT;

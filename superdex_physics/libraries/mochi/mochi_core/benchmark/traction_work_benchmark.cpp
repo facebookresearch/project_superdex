@@ -49,7 +49,7 @@ static auto MakeTractionCallback() {
             int /*quadPointIndex*/,
             BatchDouble<kBatchSize>* outEnergy,
             BatchReal3<kBatchSize>* outForce,
-            NdArray<BatchReal3<kBatchSize>, 3>* outDForce,
+            BatchReal3x3<kBatchSize>* outDForce,
             NdArray<bool, kBatchSize>& outHasForce) {
     for (int b = 0; b < kBatchSize; ++b) {
       outHasForce[b] = true;
