@@ -2014,82 +2014,81 @@ static void RegisterContactJacobians(entt::registry& reg, Span<entt::entity cons
   }
 
   // Remove contact Jacobians that were previously active (in contact) but are no longer active,
-  // i.e., whose query was not registered again.
-  auto removeInactiveJacs = [](auto& jacs, auto& jacIdMapping) {
-    jacIdMapping.resize(isize(jacs), -1);
+  // i.e., whose query was not registered again. Each Jacobian that moves gets its new ID set in its
+  // active collision.
+  auto removeInactiveJacs = [](auto& jacs, auto const& setJacId) {
     int writeIdx = 0;
     for (int readIdx = 0; readIdx < isize(jacs); ++readIdx) {
       if (jacs[readIdx].query) {
         if (writeIdx != readIdx) {
           jacs[writeIdx] = std::move(jacs[readIdx]);
+          setJacId(jacs[writeIdx], writeIdx);
         }
-        jacIdMapping[readIdx] = writeIdx;
         ++writeIdx;
       }
     }
     jacs.erase(jacs.begin() + writeIdx, jacs.end());
   };
 
-  using JacIdArray = DynamicArray<int>;
-  int const numActors = isize(actors);
-
-  // Temporary storage
-  MOCHI_FILO_STACK_ALLOCATOR(filoAllocator, 4096);
-
-  // Mapping of entity -> JacIdArray
-  DynamicArray<std::pair<entt::entity, JacIdArray>> colliderJacIdMappings(&filoAllocator);
-  colliderJacIdMappings.reserve(numActors);
-
-  for (int i = 0; i < numActors; ++i) {
-    auto const e = actors[i];
-
-    if (auto* colliderJacs = ecs::TryGet(colliderJacsStorage, e)) {
-      colliderJacIdMappings.emplace_back(e, JacIdArray(&filoAllocator)); // Insert pair
-      removeInactiveJacs(*colliderJacs, colliderJacIdMappings.back().second);
-    }
-
-    JacIdArray collidingJacIdMapping(&filoAllocator);
-
-    if (auto* collidingJacs = ecs::TryGet(collidingJacsStorage, e)) {
-      removeInactiveJacs(*collidingJacs, collidingJacIdMapping);
-    }
-
-    // Update colliding Jacobian IDs.
-    if (auto* activeCollsAsync = ecs::TryGet(activeCollsAsyncStorage, e)) {
-      for (auto& activeColl : *activeCollsAsync) {
-        MOCHI_ASSERT_VERBOSE(collidingJacIdMapping[activeColl.collidingJacId] >= 0);
-        activeColl.collidingJacId = collidingJacIdMapping[activeColl.collidingJacId];
-      }
-    }
-    if (auto* activeCollsSync = ecs::TryGet(activeCollsSyncStorage, e)) {
-      for (auto& activeColl : *activeCollsSync) {
-        MOCHI_ASSERT_VERBOSE(collidingJacIdMapping[activeColl.collidingJacId] >= 0);
-        activeColl.collidingJacId = collidingJacIdMapping[activeColl.collidingJacId];
-      }
-    }
-  }
-
-  // Update collider Jacobian IDs now that colliderJacIdMappings has been computed for all actors.
   for (auto const& e : actors) {
-    if (auto* activeCollsSync = ecs::TryGet(activeCollsSyncStorage, e)) {
-      for (auto& activeColl : *activeCollsSync) {
-        // Linear search for the collider entity (the list is usually pretty short)
-        [[maybe_unused]] bool foundIt = false;
-        for (auto const& pair : colliderJacIdMappings) {
-          if (pair.first == activeColl.colliderEntity) {
-            auto remappedId = pair.second[activeColl.colliderJacId];
-            MOCHI_ASSERT_VERBOSE(remappedId >= 0);
-            activeColl.colliderJacId = remappedId;
-            foundIt = true;
-            break;
-          }
+    // A colliding Jacobian's collision is in the actor's active collisions, under its collider
+    // (the other entity) and partition.
+    if (auto* collidingJacs = ecs::TryGet(collidingJacsStorage, e)) {
+      removeInactiveJacs(*collidingJacs, [&](JacData const& jac, int jacId) {
+        if (jac.isSync) {
+          activeCollsSyncStorage.get(e)
+              .GetActiveCollision(jac.otherEntity, jac.collidingPartitionId)
+              .collidingJacId = jacId;
+        } else {
+          activeCollsAsyncStorage.get(e)
+              .GetActiveCollision(jac.otherEntity, jac.collidingPartitionId)
+              .collidingJacId = jacId;
         }
+      });
+    }
+
+    // A collider Jacobian's collision is in the sync active collisions of its colliding actor (the
+    // other entity), under this collider and the colliding partition.
+    if (auto* colliderJacs = ecs::TryGet(colliderJacsStorage, e)) {
+      removeInactiveJacs(*colliderJacs, [&](JacData const& jac, int jacId) {
+        activeCollsSyncStorage.get(jac.otherEntity)
+            .GetActiveCollision(e, jac.collidingPartitionId)
+            .colliderJacId = jacId;
+      });
+    }
+  }
+
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+  // Every active collision must index the Jacobians registered for it.
+  auto indexesJacOf = [](auto const* jacs, int jacId, ActiveCollision const& activeColl) {
+    return jacs && jacId >= 0 && jacId < isize(*jacs) &&
+        (*jacs)[jacId].query == &activeColl.collisionResult;
+  };
+
+  for (auto const& e : actors) {
+    auto const* collidingJacs = ecs::TryGet(collidingJacsStorage, e);
+    if (auto const* activeCollsAsync = ecs::TryGet(activeCollsAsyncStorage, e)) {
+      for (auto const& activeColl : *activeCollsAsync) {
         MOCHI_ASSERT_VERBOSE(
-            foundIt,
-            "Expected to find collider entity in colliderJacIdMappings. The code above is broken.");
+            indexesJacOf(collidingJacs, activeColl.collidingJacId, activeColl),
+            "Expected the colliding Jacobian registered for this collision.");
+      }
+    }
+    if (auto const* activeCollsSync = ecs::TryGet(activeCollsSyncStorage, e)) {
+      for (auto const& activeColl : *activeCollsSync) {
+        MOCHI_ASSERT_VERBOSE(
+            indexesJacOf(collidingJacs, activeColl.collidingJacId, activeColl),
+            "Expected the colliding Jacobian registered for this collision.");
+        MOCHI_ASSERT_VERBOSE(
+            indexesJacOf(
+                ecs::TryGet(colliderJacsStorage, activeColl.colliderEntity),
+                activeColl.colliderJacId,
+                activeColl),
+            "Expected the collider Jacobian registered for this collision.");
       }
     }
   }
+#endif // MOCHI_ASSERT_VERBOSE_ENABLED
 }
 
 template <TimeStep kTimeStep>

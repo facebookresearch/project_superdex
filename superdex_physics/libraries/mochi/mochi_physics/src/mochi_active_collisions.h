@@ -153,8 +153,9 @@ struct CActiveCollisions : private DynamicArray<ActiveCollision> {
     MOCHI_ASSERT_VERBOSE(IsSortedAndUnique(), "Duplicate active contact partition.");
   }
 
-  // Requires sorted entries: after setup, or after finalization if pairs were activated.
-  ContactDetectionResult& GetActivePartitionResult(entt::entity colliderEntity, int partitionId) {
+  // Requires an active pair and sorted entries: after setup, or after finalization if pairs were
+  // activated.
+  ActiveCollision& GetActiveCollision(entt::entity colliderEntity, int partitionId) {
     ColliderPartitionLess::Key const key{colliderEntity, partitionId};
     auto const it = std::lower_bound(
         begin(),
@@ -165,7 +166,11 @@ struct CActiveCollisions : private DynamicArray<ActiveCollision> {
     MOCHI_ASSERT_VERBOSE(
         it != end() && ColliderPartitionLess::GetKey(*it) == key,
         "Expected an active contact partition.");
-    return it->collisionResult;
+    return *it;
+  }
+
+  ContactDetectionResult& GetActivePartitionResult(entt::entity colliderEntity, int partitionId) {
+    return GetActiveCollision(colliderEntity, partitionId).collisionResult;
   }
 
   // Returns per-collider narrow-phase storage. In multi-partition mode, it must not be used after
