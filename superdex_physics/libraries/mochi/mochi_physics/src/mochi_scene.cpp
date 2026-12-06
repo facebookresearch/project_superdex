@@ -2231,16 +2231,9 @@ static std::vector<bool> IdentifyStaticLinks(ArticulatedBodyShape const* shape) 
 // Disable contact between the actors of a new articulated actor whose contact is disabled by
 // default (see articulated::compound::CollectDefaultNoContactPairs). The table is written directly:
 // the new actor's island is awake, and tagging its static links already woke their surroundings.
-static void DisableDefaultContacts(
-    entt::registry& reg,
-    ActorHandle actor,
-    ArticulatedActorParams const& params) {
-  DynamicArray<bool> linkHasShape(params.links.size());
-  for (int i = 0; i < isize(params.links); ++i) {
-    linkHasShape[i] = params.links[i].shape.IsValid();
-  }
+static void DisableDefaultContacts(entt::registry& reg, ActorHandle actor) {
   auto const pairs = articulated::compound::CollectDefaultNoContactPairs(
-      reg, GetEntity(reg, actor, ErrorAssert{}), linkHasShape);
+      reg, GetEntity(reg, actor, ErrorAssert{}));
   auto& table = reg.ctx<CContactFilterTable>();
   for (auto const& [entityA, entityB] : pairs) {
     table.EnableEntityContact(entityA, entityB, /*enable*/ false);
@@ -2677,7 +2670,7 @@ Actor* SceneImpl::CreateArticulatedActorImpl(
 
   // Disable the default contacts between adjacent actors, and between the skin and the links (see
   // articulated::compound::CollectDefaultNoContactPairs).
-  DisableDefaultContacts(_registry, actor->GetHandle(), params);
+  DisableDefaultContacts(_registry, actor->GetHandle());
   actorRollback.Release();
   return actor;
 }
@@ -3024,7 +3017,7 @@ Actor* SceneImpl::CreateSoftSkinnedActorImpl(
 
   // Disable the default contacts between adjacent actors, and between the skin and the links (see
   // articulated::compound::CollectDefaultNoContactPairs).
-  DisableDefaultContacts(_registry, skeletonActor->GetHandle(), skeletonParams);
+  DisableDefaultContacts(_registry, skeletonActor->GetHandle());
 
   // Return the skeleton actor
   actorRollback.Release();

@@ -4423,7 +4423,7 @@ def export_scene(
     params: ExportParams,
 ) -> None:
     """Export a :class:`~superdex.physics.Scene` to a folder containing a prefab file
-    and all generated mesh files.
+    and all generated shape files.
 
     Args:
         scene (Scene): The :class:`~superdex.physics.Scene` to export.
@@ -4440,16 +4440,14 @@ def export_scene(
         :class:`~superdex.physics.Error`: If an error occurs.
 
     Note:
-        Generated mesh files (.mochi.h5) are written under generated_assets/ and
+        Generated shape files (.mochi.h5) are written under generated_assets/ and
         referenced from the prefab using "./generated_assets/" paths.
 
     Note:
         The actor contact filter omits the pairs whose contact is disabled by
         default when the exported articulated and soft-skinned actors are created,
         as adding the prefab to a scene disables them again. Such pairs whose
-        contact is enabled in the scene are exported as enabling entries. The
-        defaults are those of the exported actors, e.g., without the implicit link
-        shapes.
+        contact is enabled in the scene are exported as enabling entries.
 
     Note:
         Exported actor names are made unique: when two actors share a name, later
@@ -4462,8 +4460,7 @@ def export_scene(
         trip of any prefab used to create the scene.
 
     Warning:
-        Constraints, pose controllers, and implicit (non-mesh) shapes are NOT
-        exported. A link with an implicit shape is exported without a shape.
+        Constraints and pose controllers are NOT exported.
 
     Warning:
         Velocities are NOT exported. The current poses of deformable and articulated
@@ -4503,7 +4500,7 @@ def export_actor(
     ``outputDir/exportName/<exportName>.mochi_scene``.
 
     Extracts creation parameters from the actor and writes the prefab plus any
-    generated mesh assets to disk.
+    generated shape assets to disk.
 
     Args:
         actor (Actor): The actor to export. Must not be None.
@@ -4530,7 +4527,7 @@ def export_actor(
         not a nested actor.
 
     Note:
-        Generated mesh files (.mochi.h5) are written under generated_assets/ and
+        Generated shape files (.mochi.h5) are written under generated_assets/ and
         referenced from the prefab using "./generated_assets/" paths.
 
     Warning:

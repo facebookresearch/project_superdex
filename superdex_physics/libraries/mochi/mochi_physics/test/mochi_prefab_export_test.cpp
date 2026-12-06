@@ -15,7 +15,6 @@
  */
 
 #include <mochi_core/articulated_body/articulated_body.h>
-#include <mochi_core/test/log_suppression.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/dynamic_array.h>
@@ -2956,10 +2955,20 @@ TEST_IF(MOCHI_USE_HDF5, PrefabExport, ExportContactFilter_RoundTripsEnabledDefau
   }
 }
 
+// Whether a prefab's contact filter has no actor entries.
+[[nodiscard]] static bool HasNoActorContactEntries(prefab::ScenePrefab const& scenePrefab) {
+  auto const& filter = scenePrefab.contactFilter;
+  return !filter.has_value() ||
+      ((!filter->actorContactSymmetric.has_value() || filter->actorContactSymmetric->empty()) &&
+       (!filter->actorContactAsymmetric.has_value() || filter->actorContactAsymmetric->empty()));
+}
+
 // Contact is disabled at creation between links with shape that are adjacent, or connected through
 // hard joints or links with no shape, and between nested soft actors and their attachment links.
-// Export omits these defaults, and adding the exported prefab to a scene disables them again.
+// Export omits these defaults, and adding the exported prefab to a scene disables them again. A
+// link with an implicit shape is exported with its shape, so it keeps its bounds and mass.
 TEST_IF(MOCHI_USE_HDF5, PrefabExport, ExportContactFilter_DefaultPairsRoundTrip) {
+  auto constexpr kSphereMass = 1_r;
   auto* context = CreateContext(0);
   MOCHI_DEFER(DestroyContext(context));
   auto* scene = context->CreateScene("contact_filter_default_pairs_round_trip_test");
@@ -3002,6 +3011,27 @@ TEST_IF(MOCHI_USE_HDF5, PrefabExport, ExportContactFilter_DefaultPairsRoundTrip)
   skinned.softAttachLinks.push_back("child");
   scene->CreateSoftSkinnedActor(skinned, ExpectOK{});
 
+  // l0 - s (static, implicit shape) - l1
+  ArticulatedActorParams sphereChain;
+  sphereChain.name = "SphereChain";
+  sphereChain.worldFromRoot =
+      TransformRT(Quaternion::FromAxisAngle(axis, 0.7_r), Real3{1_r, 2_r, 3_r});
+  sphereChain.joints = {
+      {.type = ArticulatedJointType::Hard},
+      {.type = ArticulatedJointType::Revolute, .axis = axis},
+      {.type = ArticulatedJointType::Revolute, .axis = axis}};
+  sphereChain.links = {
+      {.name = "s",
+       .parentLink = -1,
+       .shape = context->CreateSphereShape(Real3{0.1_r, 0.2_r, 0.3_r}, 0.5_r, ExpectOK{}),
+       .colliderType = ColliderType::None,
+       .mass = kSphereMass,
+       .centerOfMass = Real3{},
+       .momentOfInertia = Real6{1_r, 0_r, 0_r, 1_r, 0_r, 1_r}},
+      makeLink("l0", 0),
+      makeLink("l1", 0)};
+  scene->CreateArticulatedActor(sphereChain, ExpectOK{});
+
   constexpr std::string_view kActors[] = {
       "Chain/l0",
       "Chain/l1",
@@ -3010,14 +3040,19 @@ TEST_IF(MOCHI_USE_HDF5, PrefabExport, ExportContactFilter_DefaultPairsRoundTrip)
       "Chain/l4",
       "Skel/root",
       "Skel/child",
-      "Skel/soft"};
+      "Skel/soft",
+      "SphereChain/s",
+      "SphereChain/l0",
+      "SphereChain/l1"};
   constexpr std::pair<std::string_view, std::string_view> kDisabled[] = {
       {"Chain/l0", "Chain/l1"},
       {"Chain/l0", "Chain/l3"},
       {"Chain/l1", "Chain/l3"},
       {"Chain/l3", "Chain/l4"},
       {"Skel/root", "Skel/child"},
-      {"Skel/child", "Skel/soft"}};
+      {"Skel/child", "Skel/soft"},
+      {"SphereChain/s", "SphereChain/l0"},
+      {"SphereChain/s", "SphereChain/l1"}};
   auto expectDefaultContacts = [&](Scene const* s) {
     auto const* sceneImpl = static_cast<SceneImpl const*>(s);
     for (std::string_view const colliding : kActors) {
@@ -3043,79 +3078,19 @@ TEST_IF(MOCHI_USE_HDF5, PrefabExport, ExportContactFilter_DefaultPairsRoundTrip)
 
   auto tempDir = CreateTempDirectory("export_contact_filter_default_pairs_round_trip", ExpectOK{});
   auto prefabFile = ExportScene(scene, "contact_filter_default_pairs_round_trip", tempDir.Path());
-  auto exportedPrefab = prefab::ShallowLoadFromFile(prefabFile.string(), ExpectOK{});
-  auto const& filter = exportedPrefab.contactFilter;
-  EXPECT_TRUE(
-      !filter.has_value() ||
-      ((!filter->actorContactSymmetric.has_value() || filter->actorContactSymmetric->empty()) &&
-       (!filter->actorContactAsymmetric.has_value() || filter->actorContactAsymmetric->empty())));
-
   auto reloaded =
       prefab::LoadFromFile(prefabFile.string(), tempDir.Path().string(), context, ExpectOK{});
+  EXPECT_TRUE(HasNoActorContactEntries(reloaded));
+
   auto* newScene = context->CreateScene("roundtrip");
   MOCHI_DEFER(context->DestroyScene(newScene));
   prefab::AddToScene(reloaded, newScene, {}, ExpectOK{});
   expectDefaultContacts(newScene);
-}
 
-// A link with an implicit shape is exported without a shape, so the loaded prefab gets other
-// default contacts: l0/l1 is disabled through the shapeless s. The exported filter restores the
-// contacts of the scene.
-TEST_IF(MOCHI_USE_HDF5, PrefabExport, ExportContactFilter_ImplicitLinkShapeRoundTrip) {
-  auto suppressWarning = test::SuppressLogWarning();
-  auto* context = CreateContext(0);
-  MOCHI_DEFER(DestroyContext(context));
-  auto* scene = context->CreateScene("contact_filter_implicit_link_shape_round_trip_test");
-  MOCHI_DEFER(context->DestroyScene(scene));
-  ShapeHandle const shape = CreateUnitCubeTetMeshShape(context);
-  Real3 const axis{0_r, 0_r, 1_r};
-
-  // l0 - s (static, implicit shape) - l1
-  ArticulatedActorParams chain;
-  chain.name = "Chain";
-  chain.joints = {
-      {.type = ArticulatedJointType::Hard},
-      {.type = ArticulatedJointType::Revolute, .axis = axis},
-      {.type = ArticulatedJointType::Revolute, .axis = axis}};
-  chain.links = {
-      {.name = "s",
-       .parentLink = -1,
-       .shape = context->CreateSphereShape(Real3{}, 0.5_r, ExpectOK{}),
-       .colliderType = ColliderType::None,
-       .mass = 1_r,
-       .centerOfMass = Real3{},
-       .momentOfInertia = Real6{1_r, 0_r, 0_r, 1_r, 0_r, 1_r}},
-      {.name = "l0", .parentLink = 0, .shape = shape, .colliderType = ColliderType::None},
-      {.name = "l1", .parentLink = 0, .shape = shape, .colliderType = ColliderType::None}};
-  scene->CreateArticulatedActor(chain, ExpectOK{});
-
-  constexpr std::string_view kLinks[] = {"Chain/s", "Chain/l0", "Chain/l1"};
-  auto isContactEnabled =
-      [](Scene const* s, std::string_view colliding, std::string_view collider) {
-        return static_cast<SceneImpl const*>(s)->IsActorContactEnabled(
-            FindActorByName(s, colliding)->GetHandle(),
-            FindActorByName(s, collider)->GetHandle(),
-            ExpectOK{});
-      };
-  EXPECT_FALSE(isContactEnabled(scene, "Chain/s", "Chain/l0"));
-  EXPECT_TRUE(isContactEnabled(scene, "Chain/l0", "Chain/l1"));
-
-  auto tempDir = CreateTempDirectory("export_contact_filter_implicit_link_shape", ExpectOK{});
-  auto prefabFile = ExportScene(scene, "contact_filter_implicit_link_shape", tempDir.Path());
-  auto reloaded =
-      prefab::LoadFromFile(prefabFile.string(), tempDir.Path().string(), context, ExpectOK{});
-  ASSERT_TRUE(reloaded.actors.articulated[0].links[0].shapeFile.empty());
-  auto* newScene = context->CreateScene("roundtrip");
-  MOCHI_DEFER(context->DestroyScene(newScene));
-  prefab::AddToScene(reloaded, newScene, {}, ExpectOK{});
-  for (std::string_view const colliding : kLinks) {
-    for (std::string_view const collider : kLinks) {
-      if (colliding != collider) {
-        EXPECT_EQ(
-            isContactEnabled(scene, colliding, collider),
-            isContactEnabled(newScene, colliding, collider))
-            << colliding << " vs " << collider;
-      }
-    }
-  }
+  Actor const* sphereLink = FindActorByName(newScene, "SphereChain/s");
+  Aabb const bounds = FindActorByName(scene, "SphereChain/s")->GetAabbWorld(ExpectOK{});
+  Aabb const loadedBounds = sphereLink->GetAabbWorld(ExpectOK{});
+  EXPECT_NEAR_EQ(bounds.GetMin(), loadedBounds.GetMin());
+  EXPECT_NEAR_EQ(bounds.GetMax(), loadedBounds.GetMax());
+  EXPECT_NEAR_RTOL(kSphereMass, sphereLink->GetMass(ExpectOK{}), 1e-5_r);
 }

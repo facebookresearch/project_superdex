@@ -505,12 +505,8 @@ void articulated::compound::GetLinkTransformsComFromPose(
 }
 
 DynamicArray<std::pair<entt::entity, entt::entity>>
-articulated::compound::CollectDefaultNoContactPairs(
-    entt::registry const& reg,
-    entt::entity e,
-    Span<bool const> linkHasShape) {
+articulated::compound::CollectDefaultNoContactPairs(entt::registry const& reg, entt::entity e) {
   auto const& links = ecs::Get<CGroupMembers const>(reg, e).actors;
-  MOCHI_ASSERT_VERBOSE(linkHasShape.size() == links.size(), "Expected one shape flag per link.");
   auto const& shape = *ecs::Get<CArticulatedBodyShape const>(reg, e).shape;
   auto const& linkParents = *shape.GetBoneParents();
   auto const* joints = shape.GetJointsData();
@@ -532,7 +528,7 @@ articulated::compound::CollectDefaultNoContactPairs(
   for (int i = 0; i < numLinks; ++i) {
     parents[i] = linkParents[i];
     jointTypes[i] = joints->jointTypes[i];
-    nodeHasShape[i] = linkHasShape[i];
+    nodeHasShape[i] = ecs::Has<CShape>(reg, links[i]);
   }
   for (int i = 0; i < isize(softActors); ++i) {
     parents[numLinks + i] = ecs::Get<CSoftAttachmentLink const>(reg, softActors[i]).linkIndex;

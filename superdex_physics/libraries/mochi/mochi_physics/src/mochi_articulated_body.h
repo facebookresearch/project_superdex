@@ -628,14 +628,11 @@ void GetLinkTransformsComFromPose(
  *   articulated::CollectDefaultNoContactLinkPairs, where each nested soft actor has a shape and is
  *   joined to its attachment link by a joint that is not hard.
  * - The articulated actor and each link, if it has a skin (see ArticulatedSkinParams).
- * The joints are those of the actor's shape. linkHasShape tells which links have a shape: those
- * of the creation params, or of the exported prefab when prefab export omits the defaults the
- * loaded prefab gets.
+ * The joints are those of the actor's shape.
  */
 [[nodiscard]] DynamicArray<std::pair<entt::entity, entt::entity>> CollectDefaultNoContactPairs(
     entt::registry const& reg,
-    entt::entity e,
-    Span<bool const> linkHasShape);
+    entt::entity e);
 
 /**
  * System to assemble the objective, residual and dresidual of the inertia forces acting on joints

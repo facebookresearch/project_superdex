@@ -8828,7 +8828,7 @@
 
 /// @fn void mochi::prefab::ExportScene(Scene const* scene, std::string_view exportName, std::string_view outputDir, ExportParams const& params, Error& error)
 ///
-/// @brief Export a @ref mochi::Scene "Scene" to a folder containing a prefab file and all generated mesh files.
+/// @brief Export a @ref mochi::Scene "Scene" to a folder containing a prefab file and all generated shape files.
 ///
 /// @param[in] scene The @ref mochi::Scene "Scene" to export.
 /// @param[in] exportName Name for the exported prefab. Used both for the export subdirectory and for the prefab filename (`<exportName>.mochi_scene`).
@@ -8836,12 +8836,12 @@
 /// @param[in] params Export options, see @ref mochi::prefab::ExportParams "ExportParams". Can optionally be omitted in Python.
 /// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
 ///
-/// @note Generated mesh files (.mochi.h5) are written under generated_assets/ and referenced from the prefab using "./generated_assets/" paths.
-/// @note The actor contact filter omits the pairs whose contact is disabled by default when the exported articulated and soft-skinned actors are created, as adding the prefab to a scene disables them again. Such pairs whose contact is enabled in the scene are exported as enabling entries. The defaults are those of the exported actors, e.g., without the implicit link shapes.
+/// @note Generated shape files (.mochi.h5) are written under generated_assets/ and referenced from the prefab using "./generated_assets/" paths.
+/// @note The actor contact filter omits the pairs whose contact is disabled by default when the exported articulated and soft-skinned actors are created, as adding the prefab to a scene disables them again. Such pairs whose contact is enabled in the scene are exported as enabling entries.
 /// @note Exported actor names are made unique: when two actors share a name, later ones receive a numeric suffix (e.g. "box", "box1"), so an exported name may differ from the runtime name.
 /// @note Scene export reconstructs supported creation and configuration data from effective runtime state. It is not a lossless or structure-preserving round trip of any prefab used to create the scene.
 ///
-/// @warning Constraints, pose controllers, and implicit (non-mesh) shapes are NOT exported. A link with an implicit shape is exported without a shape.
+/// @warning Constraints and pose controllers are NOT exported.
 /// @warning Velocities are NOT exported. The current poses of deformable and articulated actors are exported only when @ref mochi::prefab::ExportParams::exportCurrentPose "ExportParams::exportCurrentPose" is true.
 ///
 /// @see @ref mochi::prefab::ExportParams "ExportParams", @ref mochi::prefab::ExportActor "ExportActor"
@@ -8863,7 +8863,7 @@
 ///
 /// @brief Export a single actor to a prefab file under `outputDir/exportName/<exportName>.mochi_scene`.
 ///
-/// Extracts creation parameters from the actor and writes the prefab plus any generated mesh assets to disk.
+/// Extracts creation parameters from the actor and writes the prefab plus any generated shape assets to disk.
 ///
 /// @param[in] actor The actor to export. Must not be null.
 /// @param[in] exportName Label used for the actor's name, the export subdirectory, and the prefab filename (`<exportName>.mochi_scene`).
@@ -8873,7 +8873,7 @@
 ///
 /// @note Any limitations documented in @ref mochi::prefab::ExportScene "ExportScene" also apply here.
 /// @note When exporting an articulated actor, pass the articulated actor itself (the one returned by @ref mochi::Scene::CreateArticulatedActor "Scene::CreateArticulatedActor" or by @ref mochi::Actor::GetArticulatedActor "Actor::GetArticulatedActor" on a nested link), not a nested actor.
-/// @note Generated mesh files (.mochi.h5) are written under generated_assets/ and referenced from the prefab using "./generated_assets/" paths.
+/// @note Generated shape files (.mochi.h5) are written under generated_assets/ and referenced from the prefab using "./generated_assets/" paths.
 ///
 /// @warning Not supported for soft-skinned actors or for nested link and soft actors.
 /// @warning Scene-level contact-filter settings and contact-pair parameter overrides are not exported. Adding an exported articulated actor to a scene applies automatic contact filtering (e.g. adjacent links), even if contact for such a pair was explicitly enabled before export. To preserve this behavior, add an equivalent enabling entry to the exported prefab or re-enable the pair after adding the prefab to a scene.

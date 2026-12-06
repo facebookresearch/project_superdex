@@ -1747,7 +1747,7 @@ struct prefab::ExportParams [no_reflection] {
 };
 
 // @brief Export a @ref Scene to a folder containing a prefab file and all
-// generated mesh files.
+// generated shape files.
 //
 // @param[in] scene The @ref Scene to export.
 // @param[in] exportName Name for the exported prefab. Used both for the export
@@ -1757,17 +1757,16 @@ struct prefab::ExportParams [no_reflection] {
 // @code <outputDir>/<exportName>/generated_assets @endcode are created automatically.
 // @param[in] params Export options, see @ref ExportParams. Can optionally be omitted in Python.
 //
-// @warning Constraints, pose controllers, and implicit (non-mesh) shapes are NOT exported. A link
-// with an implicit shape is exported without a shape.
+// @warning Constraints and pose controllers are NOT exported.
 // @warning Velocities are NOT exported. The current poses of deformable and articulated actors are
 // exported only when @ref ExportParams::exportCurrentPose is true.
 //
-// @note Generated mesh files (.mochi.h5) are written under generated_assets/ and referenced
+// @note Generated shape files (.mochi.h5) are written under generated_assets/ and referenced
 // from the prefab using "./generated_assets/" paths.
 // @note The actor contact filter omits the pairs whose contact is disabled by default when the
 // exported articulated and soft-skinned actors are created, as adding the prefab to a scene
 // disables them again. Such pairs whose contact is enabled in the scene are exported as enabling
-// entries. The defaults are those of the exported actors, e.g., without the implicit link shapes.
+// entries.
 // @note Exported actor names are made unique: when two actors share a name, later ones receive a
 // numeric suffix (e.g. "box", "box1"), so an exported name may differ from the runtime name.
 // @note Scene export reconstructs supported creation and configuration data from effective runtime
@@ -1789,7 +1788,7 @@ fn prefab::ExportScene(Scene const* scene, StringView exportName, StringView out
 // @brief Export a single actor to a prefab file under
 // @code outputDir/exportName/<exportName>.mochi_scene @endcode.
 //
-// Extracts creation parameters from the actor and writes the prefab plus any generated mesh assets
+// Extracts creation parameters from the actor and writes the prefab plus any generated shape assets
 // to disk.
 //
 // @param[in] actor The actor to export. Must not be null.
@@ -1811,7 +1810,7 @@ fn prefab::ExportScene(Scene const* scene, StringView exportName, StringView out
 // @note When exporting an articulated actor, pass the articulated actor itself (the one returned by
 // @ref Scene::CreateArticulatedActor or by @ref Actor::GetArticulatedActor on a nested link), not
 // a nested actor.
-// @note Generated mesh files (.mochi.h5) are written under generated_assets/ and referenced
+// @note Generated shape files (.mochi.h5) are written under generated_assets/ and referenced
 // from the prefab using "./generated_assets/" paths.
 //
 // @see ExportParams, ExportScene

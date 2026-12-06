@@ -600,7 +600,6 @@ static ShellActorPrefab ExportShellActor(
 static std::optional<ContactFilter> ExportContactFilter(
     entt::registry const& registry,
     std::unordered_map<entt::entity, DynamicString> const& exportedActorNames,
-    ScenePrefab const& prefab,
     Error& error) {
   MOCHI_ERROR_RETURN(error, {});
 
@@ -674,26 +673,10 @@ static std::optional<ContactFilter> ExportContactFilter(
   // Articulated actors disable contact between some of their actors at creation (see
   // articulated::compound::CollectDefaultNoContactPairs). Do not export the defaults of the
   // exported actors, which loading the prefab applies.
-  std::unordered_map<std::string_view, ArticulatedActorPrefab const*> exportedArticulated;
-  for (auto const& actor : prefab.actors.articulated) {
-    exportedArticulated.emplace(actor.name, &actor);
-  }
-  for (auto const& actor : prefab.actors.softSkinned) {
-    exportedArticulated.emplace(actor.skeletonParams.name, &actor.skeletonParams);
-  }
   DynamicArray<std::pair<entt::entity, entt::entity>> defaultPairs;
   for (entt::entity const e : registry.view<TagArticulatedActor const>()) {
-    if (auto const name = exportedActorNames.find(e); name != exportedActorNames.end()) {
-      auto const actor = exportedArticulated.find(name->second);
-      MOCHI_ASSERT_VERBOSE(
-          actor != exportedArticulated.end(), "Exported articulated actor not found.");
-      auto const& exportedLinks = actor->second->links;
-      DynamicArray<bool> linkHasShape(exportedLinks.size());
-      for (int i = 0; i < isize(exportedLinks); ++i) {
-        linkHasShape[i] = !exportedLinks[i].shapeFile.empty();
-      }
-      defaultPairs.append(
-          articulated::compound::CollectDefaultNoContactPairs(registry, e, linkHasShape));
+    if (exportedActorNames.contains(e)) {
+      defaultPairs.append(articulated::compound::CollectDefaultNoContactPairs(registry, e));
     }
   }
   std::unordered_set<CContactFilterTable::EntityPair, CContactFilterTable::EntityPairHash>
@@ -879,7 +862,7 @@ static ArticulatedActorPrefab ExportArticulatedActorImpl(
 
     // Export the link shape (if any)
     DynamicString linkShapeFilePath;
-    if (!linkActor->GetSurfaceMesh().IsEmpty()) {
+    if (ecs::Has<CShape>(registry, linkEntity)) {
       auto linkFileBaseName =
           DynamicString(Format("%s_%s", actorName.c_str(), artInfo.linkNames[i].c_str()));
       auto [linkRelativePath, linkFullPath] =
@@ -1538,10 +1521,6 @@ void prefab::ExportScene(
 
   // TODO: Export constraints (iterate through scene constraints and convert to prefab format)
   // TODO: Export controllers (access articulated actor controllers)
-  // TODO: Export implicit shapes (generate shape files for non-infinite shapes like
-  // boxes/spheres)
-  // TODO: Fix implicit shape friction inconsistencies (export friction params or generate
-  // explicit geometry)
 
   MOCHI_ERROR_RETURN(error);
 
@@ -1561,7 +1540,7 @@ void prefab::ExportScene(
   });
 
   // Export scene-level contact configuration after all actors are named.
-  prefab.contactFilter = ExportContactFilter(registry, exportActorNames, prefab, error);
+  prefab.contactFilter = ExportContactFilter(registry, exportActorNames, error);
   MOCHI_ERROR_RETURN(error);
   prefab.contactPairParamsOverrides = ExportContactPairParamsOverrides(registry, exportActorNames);
 
