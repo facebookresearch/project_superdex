@@ -76,8 +76,8 @@ auto CallWithErrorResult(Function&& function) {
 
 using RealArray = nb::ndarray<mochi::real const, nb::ndim<1>, nb::c_contig, nb::device::cpu>;
 
-/* A bank's size and precision, its actors (and whether a static one's pose varies across
- * episodes) and its controllers' target fields. */
+/* A bank's size and precision, its actors (and whether a static one moves during episodes or its
+ * pose varies across them) and its controllers' target fields. */
 std::string DescribeFrameBank(
     std::filesystem::path const& path,
     superdex::recorder::FrameBank const& bank) {
@@ -100,7 +100,13 @@ std::string DescribeFrameBank(
                 !(other.actors[a].rootRotations == actor.rootRotations) ||
                 !(other.actors[a].rootTranslations == actor.rootTranslations);
           });
-      text += varies ? ", pose varies across episodes" : ", one pose in every episode";
+      bool const moves =
+          std::any_of(bank.episodes.begin(), bank.episodes.end(), [&](BankEpisode const& other) {
+            return a < other.actors.size() && other.actors[a].rootTranslations.size() > 3;
+          });
+      text += moves ? ", moves during episodes"
+          : varies  ? ", pose varies across episodes"
+                    : ", one pose in every episode";
     }
     text += "\n";
   }

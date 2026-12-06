@@ -28,7 +28,7 @@ import rerun.experimental as rr_experimental
 _rr_experimental: Any = rr_experimental
 
 SCHEMA_NAME = "superdex.episode"
-SCHEMA_VERSION = "1.1"
+SCHEMA_VERSION = "1.2"
 SCHEMA_VERSION_MAJOR = 1
 
 

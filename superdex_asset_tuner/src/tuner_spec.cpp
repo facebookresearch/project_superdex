@@ -46,7 +46,7 @@ bool ReadTextFile(std::filesystem::path const& path, std::string& out, std::stri
 }
 
 // Brings the record settings of files written before sim.rrd replaced sim.h5 up to date:
-// `contactPoints` is now `contactForces`, and static actors are always recorded once.
+// `contactPoints` is now `contactForces`, and static actors are always recorded.
 void MigrateRecordSpec(picojson::value& document) {
   if (!document.is<picojson::object>()) {
     return;

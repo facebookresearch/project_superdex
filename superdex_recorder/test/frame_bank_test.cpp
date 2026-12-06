@@ -35,6 +35,7 @@
 #include <memory>
 #include <random>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace superdex::recorder {
@@ -534,6 +535,30 @@ TEST_F(FrameBankSceneTest, PlacesStaticActorsAtTheirEpisodesPoses) {
     mochi::Real3 const translation = table->GetRootTransform().GetTranslation();
     EXPECT_NEAR(translation[0], x, 1e-6) << "episode " << episode;
     EXPECT_NEAR(translation[1], -0.5, 1e-6) << "episode " << episode;
+  }
+  EXPECT_TRUE(error.IsOK()) << error.ToString();
+}
+
+TEST_F(FrameBankSceneTest, PlacesAStaticActorThatMovesInOneEpisodeAtEachFramesPose) {
+  AddActorsOfTwoEpisodes();
+  FrameBank moved = TwoEpisodes();
+  // Episode 0's table moves 0.2 m along y at its second frame; episode 1's never moves.
+  BankActor& table0 = moved.episodes[0].actors[3];
+  table0.rootRotations = Rotations(2);
+  table0.rootTranslations = {-0.4_r, -0.5_r, 0_r, -0.4_r, -0.3_r, 0_r};
+  TemporaryDirectory const directory;
+  std::filesystem::path const path = directory.Path() / "moved.superdex_framebank";
+  SaveFrameBank(moved, path, error);
+
+  auto const restorer = EpisodeRestorer::Create(*scene, LoadFrameBank(path, error), error);
+
+  ASSERT_NE(restorer, nullptr) << error.ToString();
+  for (auto const& [episode, frame, x, y] :
+       {std::tuple{0, 1, -0.4, -0.3}, std::tuple{1, 0, 0.6, -0.5}, std::tuple{0, 0, -0.4, -0.5}}) {
+    restorer->RestoreFrame(episode, frame, error);
+    mochi::Real3 const translation = table->GetRootTransform().GetTranslation();
+    EXPECT_NEAR(translation[0], x, 1e-6) << "episode " << episode << ", frame " << frame;
+    EXPECT_NEAR(translation[1], y, 1e-6) << "episode " << episode << ", frame " << frame;
   }
   EXPECT_TRUE(error.IsOK()) << error.ToString();
 }

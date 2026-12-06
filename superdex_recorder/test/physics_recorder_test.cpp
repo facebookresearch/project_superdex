@@ -22,8 +22,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <random>
 #include <set>
@@ -189,6 +191,68 @@ TEST_F(PhysicsRecorderTest, RecordFailsAfterRecordedActorIsDestroyed) {
   physics.Record({.frame = 0, .simulationTimeSec = 0.0}, error);
 
   EXPECT_FALSE(error.IsOK());
+}
+
+/* The values of the last row at or before `frame`. */
+std::vector<double> GetHeldRow(ScalarRows const& rows, int64_t frame) {
+  auto const after = std::ranges::upper_bound(rows.frames, frame);
+  if (after == rows.frames.begin()) {
+    return {};
+  }
+  auto const row = rows.GetRow(static_cast<size_t>(after - rows.frames.begin() - 1));
+  return {row.begin(), row.end()};
+}
+
+TEST_F(PhysicsRecorderTest, RecordsAStaticActorWhenItMoves) {
+  ShapeHandle const shape = context->CreateTriMeshShape(kCoordinates, kConnectivity, error);
+  Actor* const bucket = CreateRigidActor("bucket", shape, true);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  ASSERT_NE(bucket, nullptr);
+
+  TemporaryDirectory directory;
+  Recorder recorder{{.outputDirectory = directory.Path()}};
+  auto episode = recorder.BeginEpisode({}, error);
+  ASSERT_NE(episode, nullptr);
+  std::vector<std::vector<double>> livePositions;
+  {
+    PhysicsRecorder physics{*episode, *scene, error};
+    for (uint64_t frame = 0; frame < 6; ++frame) {
+      if (frame > 0) {
+        scene->Step(0.01);
+      }
+      // Moved between steps: at once at frame 2, and over the next step at frame 4.
+      if (frame == 2 || frame == 4) {
+        real const x = frame == 2 ? 0.3_r : -0.2_r;
+        bucket->SetRootTransform(TransformRT{Quaternion{}, Real3{x, 0.1_r, 0_r}}, error);
+      }
+      if (frame == 2) {
+        bucket->SetVelocity(Real3{}, Real3{}, error);
+      }
+      physics.Record({.frame = frame, .simulationTimeSec = scene->GetTotalSimulationTime()}, error);
+      Real3 const position = bucket->GetRootTransform().GetTranslation();
+      livePositions.push_back({position[0], position[1], position[2]});
+    }
+  }
+  episode->CommitSync(error);
+  auto const recording = EpisodeReader::Open(episode->GetOutputPath(), error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  ScalarRows const states = recording->ReadScalars(
+      "data/physics/actors/bucket", "superdex.physics.root_translation_xyz", error);
+  ScalarRows const transforms =
+      recording->ReadScalars("world/bucket", "Transform3D:translation", error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+
+  for (int64_t frame = 0; frame < 6; ++frame) {
+    std::vector<double> const& live = livePositions[static_cast<size_t>(frame)];
+    EXPECT_EQ(GetHeldRow(states, frame), live) << "frame " << frame;
+    std::vector<double> const drawn = GetHeldRow(transforms, frame);
+    ASSERT_EQ(drawn.size(), 3) << "frame " << frame;
+    for (size_t axis = 0; axis < 3; ++axis) {
+      EXPECT_EQ(drawn[axis], static_cast<float>(live[axis])) << "frame " << frame;
+    }
+  }
+  // Its pose only, at the first frame and at each move.
+  EXPECT_EQ(states.frames, (std::vector<int64_t>{0, 2, 4}));
 }
 
 TEST_F(PhysicsRecorderTest, RecordsSoftActors) {

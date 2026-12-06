@@ -177,7 +177,8 @@ void AppendRow(ScalarRows const& rows, ptrdiff_t row, std::vector<mochi::real>& 
   });
 }
 
-/* Reads an actor's state at each frame, from the last row recorded at that frame. */
+/* Reads an actor's state at each frame, from its last row at that frame. A static actor's row holds
+ * until its next one, and one that never moved has a single row. */
 std::vector<mochi::real> ReadStates(
     EpisodeReader const& recording,
     RecordedActor const& actor,
@@ -190,9 +191,11 @@ std::vector<mochi::real> ReadStates(
       ? recording.ReadScalars(actor.path, component, error)
       : ScalarRows{};
   std::vector<ptrdiff_t> const latest = FindLatestRows(rows.frames, frames);
+  size_t const numFrames =
+      actor.isStatic && rows.GetNumRows() == 1 ? std::min<size_t>(frames.size(), 1) : frames.size();
   std::vector<mochi::real> values;
-  for (size_t i = 0; i < frames.size() && error.IsOK(); ++i) {
-    if (latest[i] < 0 || rows.frames[latest[i]] != frames[i]) {
+  for (size_t i = 0; i < numFrames && error.IsOK(); ++i) {
+    if (latest[i] < 0 || (!actor.isStatic && rows.frames[latest[i]] != frames[i])) {
       SUPERDEX_ERROR_SET(
           error,
           "Actor '%s' has no '%.*s' at frame %lld.",
@@ -301,7 +304,7 @@ void ValidateStaticPose(
   }
 }
 
-/* Reads an actor's state at each frame; a static actor's pose at the first frame. */
+/* Reads an actor's state at each frame, as ReadStates does; a static actor's pose only. */
 void ReadBankActor(
     EpisodeReader const& recording,
     RecordedActor const& actor,
@@ -309,9 +312,8 @@ void ReadBankActor(
     std::map<std::string, std::vector<mochi::real>>& efforts,
     BankActor& restored,
     mochi::Error& error) {
-  std::vector<int64_t> const firstFrame{frames.front()};
   auto const read = [&](std::string_view state) {
-    return Values(ReadStates(recording, actor, state, actor.isStatic ? firstFrame : frames, error));
+    return Values(ReadStates(recording, actor, state, frames, error));
   };
   restored.rootRotations = read("root_quaternion_xyzw");
   if (actor.type == mochi::ActorType::Rigid && !actor.isStatic) {
@@ -347,7 +349,9 @@ bool HasStatePerFrame(
     mochi::Actor const& sceneActor,
     size_t numFrames) {
   if (actor.isStatic) {
-    return HasFrames(actor.rootRotations, 4, 1) && HasFrames(actor.rootTranslations, 3, 1);
+    size_t const numRows = actor.rootTranslations.size() == 3 ? 1 : numFrames;
+    return HasFrames(actor.rootRotations, 4, numRows) &&
+        HasFrames(actor.rootTranslations, 3, numRows);
   }
   if (type == mochi::ActorType::Rigid) {
     return HasFrames(actor.rootRotations, 4, numFrames) &&
@@ -737,7 +741,7 @@ void EpisodeRestorer::RestoreFrame(size_t episodeIndex, size_t frameIndex, mochi
     MOCHI_ERROR_IF(sceneActor == nullptr, error, "A restored actor was destroyed.");
     MOCHI_ERROR_RETURN(error);
     if (actor.isStatic) {
-      sceneActor->SetRootTransform(GetWorldFromRoot(actor, 0), error);
+      sceneActor->SetRootTransform(GetWorldFromRoot(actor, GetBankRow(actor, frameIndex)), error);
       // Zero velocity places the actor at once; otherwise Mochi sweeps it there over the next step.
       sceneActor->SetVelocity(mochi::Real3{0_r, 0_r, 0_r}, mochi::Real3{0_r, 0_r, 0_r}, error);
       continue;

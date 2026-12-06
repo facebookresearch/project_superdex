@@ -54,7 +54,8 @@ BindRecordedActors(mochi::Scene& scene, EpisodeReader const& recording, mochi::E
  * targets, and external forces, then takes a zero step. The integrator starts afresh from the
  * restored state. Friction preload is not recorded, so resumed contacts with elasto-plastic
  * friction start without friction anchors and may slip by up to the presliding displacement before
- * they hold again. The scene must outlive the restorer. */
+ * they hold again. Static actors are restored at rest, so a move that SetRootTransform left for the
+ * next step (without SetVelocity) is not replayed. The scene must outlive the restorer. */
 class SUPERDEX_RECORDER_API EpisodeRestorer final {
   MOCHI_DECLARE_NO_COPY_NO_MOVE(EpisodeRestorer)
 
@@ -67,8 +68,8 @@ class SUPERDEX_RECORDER_API EpisodeRestorer final {
   static std::unique_ptr<EpisodeRestorer>
   Create(mochi::Scene& scene, EpisodeReader const& recording, mochi::Error& error);
   /* @brief Binds a bank's actors once, as BindRecordedActors does. Every episode must list the same
-   * actors. A restore places each static actor at its episode's pose. Dynamic scene actors that
-   * the bank does not hold keep their state, though a restore may wake them. */
+   * actors. A restore places each static actor at its pose in the restored frame. Dynamic scene
+   * actors that the bank does not hold keep their state, though a restore may wake them. */
   static std::unique_ptr<EpisodeRestorer>
   Create(mochi::Scene& scene, std::shared_ptr<FrameBank const> bank, mochi::Error& error);
   ~EpisodeRestorer();

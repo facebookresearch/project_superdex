@@ -16,8 +16,8 @@
 
 /* PhysicsRecorder records a Mochi scene's actors at every Record, so that EpisodeRestorer can
  * restore the scene to any recorded frame:
- * - Rigid actors: root pose and velocities, and the center of mass of dynamic ones. Static actors
- *   are recorded once.
+ * - Rigid actors: root pose, velocities and center of mass. A static actor is recorded at rest:
+ *   its pose, at the first Record and whenever it moves.
  * - Articulated actors: root pose, joint positions and velocities, pose-controller targets, and
  *   link transforms.
  * - Soft actors: root pose, displacements and node velocities, and surface vertices for viewing.
@@ -108,6 +108,8 @@ class SUPERDEX_RECORDER_API PhysicsRecorder final {
     /* Rod actors: buffers for GetRodPose. */
     mochi::DynamicArray<mochi::real> displacements;
     mochi::DynamicArray<mochi::real> elementFrameAxes;
+    /* Static actors: the pose last recorded. */
+    std::optional<mochi::TransformRT> staticPose;
     /* Soft and rod actors. */
     DeformableMeshSeries* surfaceSeries = nullptr;
     /* Mochi queries this recorder registered on the actor; the destructor cancels them. */

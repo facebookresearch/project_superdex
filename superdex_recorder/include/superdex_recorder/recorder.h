@@ -59,7 +59,7 @@ class PlotSeries;
 
 inline constexpr std::string_view kSchemaName = "superdex.episode";
 inline constexpr uint32_t kSchemaVersionMajor = 1;
-inline constexpr uint32_t kSchemaVersionMinor = 1;
+inline constexpr uint32_t kSchemaVersionMinor = 2;
 inline constexpr std::string_view kSchemaCoordinateSpace = "FLU";
 inline constexpr double kSchemaUnitsPerMeter = 1.0;
 

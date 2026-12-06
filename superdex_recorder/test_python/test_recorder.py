@@ -80,7 +80,7 @@ class RecorderTest(unittest.TestCase):
             )
             self.assertEqual(
                 recording.read_static_value("superdex.episode.schema_version"),
-                "1.1",
+                "1.2",
             )
             property_keys = recording.component_samples("superdex.episode.property_key")
             self.assertCountEqual(

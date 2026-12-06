@@ -506,7 +506,8 @@ void ResumeFromBank(Options const& options, TaskEnv& env, mochi::Error& error) {
   for (std::size_t a = 0; a < bound.size(); ++a) {
     superdex::recorder::BankActor const& recorded = episode.actors[a];
     mochi::Actor const* const actor = env.PhysicsScene().GetActor(bound[a].handle);
-    int64_t const row = recorded.isStatic ? 0 : options.frame;
+    auto const row = static_cast<int64_t>(
+        superdex::recorder::GetBankRow(recorded, static_cast<std::size_t>(options.frame)));
     mochi::TransformRT const root = actor->GetRootTransform();
     largest(Doubles(root.GetRotation().ToReal4()), recorded.rootRotations, row, true, rotation);
     if (recorded.isStatic || bound[a].type != mochi::ActorType::Rigid) {

@@ -439,9 +439,10 @@ void PhysicsRecorder::RegisterActor(std::string id, mochi::Actor& actor, mochi::
       ActorField("superdex.physics.root_quaternion_xyzw"),
   };
   if (actor.GetType() == mochi::ActorType::Rigid) {
-    fields.push_back(ActorField("superdex.physics.linear_velocity_xyz"));
-    fields.push_back(ActorField("superdex.physics.angular_velocity_xyz"));
+    // A static actor is recorded at rest: its pose only.
     if (!actor.IsStatic()) {
+      fields.push_back(ActorField("superdex.physics.linear_velocity_xyz"));
+      fields.push_back(ActorField("superdex.physics.angular_velocity_xyz"));
       fields.push_back(ActorField("superdex.physics.com_translation_xyz"));
     }
   } else if (isRod || actor.GetType() == mochi::ActorType::Soft) {
@@ -795,9 +796,6 @@ void PhysicsRecorder::Record(SampleTime time, mochi::Error& error) {
   for (auto& registered : _actors) {
     mochi::Actor* const actor = ResolveActor(_scene, registered.handle, error);
     MOCHI_ERROR_RETURN(error);
-    if (actor->IsStatic() && registered.stateSeries.GetNumSamples() != 0) {
-      continue;
-    }
 
     auto const worldFromActor = actor->GetRootTransform();
     auto const rootTranslation = worldFromActor.GetTranslation();
@@ -809,15 +807,24 @@ void PhysicsRecorder::Record(SampleTime time, mochi::Error& error) {
     registered.transformSeries.Append(time, worldFromActor, error);
     MOCHI_ERROR_RETURN(error);
 
+    if (actor->IsStatic()) {
+      // At rest: its pose, when it moves.
+      if (registered.staticPose != worldFromActor) {
+        registered.staticPose = worldFromActor;
+        std::array<mochi::Span<mochi::real const>, 2> const fields{
+            AsSpan(translation), AsSpan(quaternion)};
+        registered.stateSeries.Append(time, fields, error);
+        MOCHI_ERROR_RETURN(error);
+      }
+      continue;
+    }
+
     if (actor->GetType() == mochi::ActorType::Rigid) {
       auto const linearVelocity = actor->GetLinearVelocity(error);
       auto const angularVelocity = actor->GetAngularVelocity(error);
       // The root transform is rounded from the simulated center-of-mass transform, so restoring
       // the state exactly needs the center of mass itself.
-      mochi::Real3 comTranslation;
-      if (!actor->IsStatic()) {
-        comTranslation = actor->GetCenterOfMassTransform(error).GetTranslation();
-      }
+      auto const comTranslation = actor->GetCenterOfMassTransform(error).GetTranslation();
       MOCHI_ERROR_RETURN(error);
       std::array<mochi::Span<mochi::real const>, 5> const fields{
           AsSpan(translation),
@@ -826,9 +833,7 @@ void PhysicsRecorder::Record(SampleTime time, mochi::Error& error) {
           AsSpan(angularVelocity),
           AsSpan(comTranslation),
       };
-      size_t const numFields = actor->IsStatic() ? fields.size() - 1 : fields.size();
-      registered.stateSeries.Append(
-          time, mochi::Span<mochi::Span<mochi::real const> const>(fields.data(), numFields), error);
+      registered.stateSeries.Append(time, fields, error);
       MOCHI_ERROR_RETURN(error);
       continue;
     }

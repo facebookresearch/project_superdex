@@ -16,6 +16,7 @@
 
 #include <superdex_recorder/episode_reader.h>
 #include <superdex_recorder/episode_restorer.h>
+#include <superdex_recorder/frame_bank.h>
 #include <superdex_recorder/physics_recorder.h>
 
 #include <mochi_physics/mochi_physics_experimental.h>
@@ -233,6 +234,82 @@ TEST(EpisodeRestorerTest, RestoresOpenRodActorsFromAnEpisodeFile) {
 
 TEST(EpisodeRestorerTest, RestoresClosedRodActorsFromAnEpisodeFile) {
   ExpectRestoresRodInFlight(true);
+}
+
+TEST(EpisodeRestorerTest, PlacesAStaticActorWhereItWasAtEachFrame) {
+  Error error;
+  Context* const context = CreateContext(0);
+  ShapeHandle const shape = context->CreateTriMeshShape(kCubeCoordinates, kCubeConnectivity, error);
+  // A static bucket, which moves, and a static floor, which never does. Returns the bucket.
+  auto const createStatics = [&](Scene& scene) {
+    RigidActorParams params;
+    params.shape = shape;
+    params.isStatic = true;
+    params.name = "floor";
+    params.worldFromLocal = TransformRT{Real3{0_r, 0_r, -1_r}};
+    scene.CreateRigidActor(params, error);
+    params.name = "bucket";
+    params.worldFromLocal = TransformRT{};
+    return scene.CreateRigidActor(params, error);
+  };
+  Scene* const live = context->CreateScene("live");
+  Actor* const liveBucket = createStatics(*live);
+  auto const directory = std::filesystem::temp_directory_path() /
+      ("superdex_episode_restorer_test_" + std::to_string(std::random_device{}()));
+  auto episode = Recorder{{.outputDirectory = directory}}.BeginEpisode({}, error);
+  std::vector<TransformRT> recordedPoses;
+  {
+    PhysicsRecorder physics{*episode, *live, error};
+    for (uint64_t frame = 0; frame < 5; ++frame) {
+      if (frame > 0) {
+        live->Step(0.01_r);
+      }
+      // Placed at once at frame 1; moved and turned over the next step at frame 3.
+      if (frame == 1) {
+        liveBucket->SetRootTransform(TransformRT{Real3{0.4_r, 0_r, 0_r}}, error);
+        liveBucket->SetVelocity(Real3{}, Real3{}, error);
+      } else if (frame == 3) {
+        liveBucket->SetRootTransform(
+            TransformRT{Quaternion::RotationZ(0.5_r), Real3{-0.3_r, 0.2_r, 0_r}}, error);
+      }
+      physics.Record({.frame = frame, .simulationTimeSec = live->GetTotalSimulationTime()}, error);
+      recordedPoses.push_back(liveBucket->GetRootTransform());
+    }
+  }
+  episode->CommitSync(error);
+  auto const recording = EpisodeReader::Open(episode->GetOutputPath(), error);
+  Scene* const restored = context->CreateScene("restored");
+  Actor* const restoredBucket = createStatics(*restored);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+
+  auto const restorer = EpisodeRestorer::Create(*restored, *recording, error);
+  BankEpisode const banked = ReadBankEpisode(*recording, error);
+
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  // Out of order, so that each restored pose comes from the recording.
+  for (size_t const frameIndex : {4, 0, 3, 1, 2}) {
+    restorer->RestoreFrame(frameIndex, error);
+    TransformRT const pose = restoredBucket->GetRootTransform();
+    for (size_t axis = 0; axis < 3; ++axis) {
+      EXPECT_NEAR(
+          pose.GetTranslation()[axis], recordedPoses[frameIndex].GetTranslation()[axis], 1e-6_r)
+          << "frame " << frameIndex;
+    }
+    for (int i = 0; i < 4; ++i) {
+      EXPECT_NEAR(
+          pose.GetRotation().data[i], recordedPoses[frameIndex].GetRotation().data[i], 1e-6_r)
+          << "frame " << frameIndex;
+    }
+  }
+  EXPECT_TRUE(error.IsOK()) << error.ToString();
+  // Sorted by path: the bucket has a pose per frame, the floor one pose.
+  ASSERT_EQ(banked.actors.size(), 2);
+  EXPECT_EQ(banked.actors[0].rootTranslations.size(), 3 * recordedPoses.size());
+  EXPECT_EQ(banked.actors[1].rootTranslations.size(), 3);
+  context->DestroyScene(live);
+  context->DestroyScene(restored);
+  DestroyContext(context);
+  std::filesystem::remove_all(directory);
 }
 
 } // namespace

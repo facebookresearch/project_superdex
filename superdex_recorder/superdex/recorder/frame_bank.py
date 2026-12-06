@@ -48,8 +48,8 @@ def pack(
 
 def info(path: str | os.PathLike[str]) -> str:
     """A summary of a bank file: its episodes, frames and precision, its actors (and
-    whether a static actor's pose varies across episodes) and its controllers' target
-    fields."""
+    whether a static actor moves during episodes or its pose varies across them) and its
+    controllers' target fields."""
     return _extension._describe_frame_bank(Path(path))
 
 

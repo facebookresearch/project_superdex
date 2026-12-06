@@ -23,6 +23,7 @@
 #include <mochi_core/utils/span.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -43,9 +44,9 @@ inline constexpr std::array<std::string_view, 4> kBankTargetFields{
     "closure_target",
 };
 
-/* @brief A recorded actor's state at each frame of an episode; a static actor has one row, its
- * pose at the first frame. Per frame, as EpisodeRestorer sets them: xyzw rotations and xyz
- * translations, and one value per DOF, except a rod's displacements, which are xyz per node. */
+/* @brief A recorded actor's state at each frame of an episode, as EpisodeRestorer sets them: xyzw
+ * rotations and xyz translations, and one value per DOF, except a rod's displacements, which are
+ * xyz per node. A static actor has only its pose, and one row of it if it never moved. */
 struct BankActor {
   mochi::DynamicString path{}; // "data/physics/actors/cube"
   mochi::DynamicString runtimeName{}; // binding names; spawnName is empty for none
@@ -60,6 +61,12 @@ struct BankActor {
   mochi::DynamicArray<mochi::real> displacements{}, nodeVelocities{}; // soft and rod
   mochi::DynamicArray<mochi::real> elementFrameAxes{}; // rod: xyz per element
 };
+
+/* @brief The row of `actor`'s states at frame `frameIndex`: 0 for a static actor that never moved.
+ */
+inline size_t GetBankRow(BankActor const& actor, size_t frameIndex) {
+  return actor.isStatic && actor.rootTranslations.size() == 3 ? 0 : frameIndex;
+}
 
 /* @brief One recorded target field of a controller, held at each frame from its latest sample. */
 struct BankTarget {
