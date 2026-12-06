@@ -1,14 +1,14 @@
 {
   "metadata": {
     "name": "PolicyIK goal banks, FR3 + 2F-85",
-    "description": "Named goal banks of reach_fr3_2f85 (superdex_pose_pools on ../../reach/reach_fr3_2f85.superdex_lab, see README.md here) for a pose_command's goalBank: each bank's train goals, their joints row for row and the joint margin the command keeps them inside, and the held-out eval tasks superdex_eval runs by default. above_table_v1: goal TCPs uniform over the table's footprint (x 0.15-0.85 m, |y| <= 0.35 m, arm base frame) outside 0.15 m of the base axis, from 5 cm above the table to the highest IK-feasible TCP height over it (1.2465 m), each with a uniformly random orientation, kept when a damped least-squares IK reaches it 0.08 rad inside every joint limit without scene contact or self collision; no radius rule (superdex_pose_pools --bank above_table, seed 1). 50,000 train goals with their joints, 4,000 held-out eval tasks whose starts are joint-uniform 0.08 rad inside the limits and collision free; the matching train starts are reach_fr3_2f85_above_table_v1_starts.pose_pool. The pools are generated, not shipped: README.md here gives the command."
+    "description": "Named goal banks of reach_fr3_2f85 (superdex_pose_pools on ../../reach/reach_fr3_2f85.superdex_lab, see README.md here) for a pose_command's goalBank: each bank's train goals, their joints row for row and the joint margin the command keeps them inside, and the held-out eval tasks superdex_eval runs by default. above_table_v1: goal TCPs uniform over the table's footprint (x 0.15-0.85 m, |y| <= 0.35 m, arm base frame) outside 0.15 m of the base axis, from 5 cm above the table to the highest IK-feasible TCP height over it (1.2465 m), each with a uniformly random orientation, kept when a damped least-squares IK reaches it 0.08 rad inside every joint limit without scene contact or self collision; no radius rule (superdex_pose_pools --bank above_table, seed 1). 50,000 train goals with their joints, 4,000 held-out eval tasks whose starts are joint-uniform 0.08 rad inside the limits and collision free; the matching train starts are reach_fr3_2f85_above_table_v1_starts.pose_pool. The pools are generated, not shipped: README.md here gives the command. The starts (in the lab) and evalTasks hashes are pinned: every platform builds them bit for bit. The goals and goalJoints hashes are your own build's, copied from superdex_pose_pools' output (README.md here); results from such a bank are on local train goals."
   },
   "banks": {
     "above_table_v1": {
       "goals": "reach_fr3_2f85_above_table_v1_goals.pose_pool",
-      "goalsFnv1a64": "75540827fd722e8d",
+      "goalsFnv1a64": "<the goals hash superdex_pose_pools printed>",
       "goalJoints": "reach_fr3_2f85_above_table_v1_goals_joints.pose_pool",
-      "goalJointsFnv1a64": "897718bc47aec9ff",
+      "goalJointsFnv1a64": "<the goals_joints hash superdex_pose_pools printed>",
       "goalJointMargin": 0.08,
       "evalTasks": "reach_fr3_2f85_above_table_v1_eval_tasks.pose_pool",
       "evalTasksFnv1a64": "55590083a4e3ebbe"
