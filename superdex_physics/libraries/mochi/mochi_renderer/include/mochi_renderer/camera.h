@@ -115,6 +115,7 @@ class ObservationCamera {
 
   // Asynchronous pixel readback. Kicks off GPU readback and flushes commands,
   // but does not block. Returns a future that resolves when pixels are ready.
+  // On Vulkan, at most one readback may be in flight: get this future before the next readback.
   std::future<RenderResult> ReadPixelsAsync();
 
   // Pipeline-mode-aware render + readback.
@@ -124,6 +125,7 @@ class ObservationCamera {
   // Async render + readback. Renders the frame, kicks off readback, and returns
   // a future. The caller can do other work (scene updates, etc.) while the GPU
   // works. Call future.get() to block until the result is ready.
+  // On Vulkan, at most one readback may be in flight: get this future before the next readback.
   std::future<RenderResult> RenderAndReadbackAsync();
 
   // --- Accessors ---

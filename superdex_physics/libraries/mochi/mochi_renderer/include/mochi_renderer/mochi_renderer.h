@@ -128,6 +128,7 @@ class MochiRenderer {
   // Async variant: renders cameras and returns futures that resolve when pixels
   // are ready. The caller can do other work while the GPU renders and reads back.
   // Use this for pipelining — overlap scene updates with GPU rendering.
+  // On Vulkan, at most one readback may be in flight, so pass a single camera.
   std::unordered_map<std::string, std::future<RenderResult>> RenderAndReadbackAsync(
       std::vector<std::string> const& cameraNames);
 
