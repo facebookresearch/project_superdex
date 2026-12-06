@@ -428,8 +428,13 @@ static void InitializeHyperReductionIfApplicable(
     return;
   }
 
-  if (auto const* sampling =
-          std::get_if<SampleMeshInitRandomSampling>(&hypRedParamsOpt->initializationStrategy)) {
+  // the CShape is emplaced by the soft actor initialization which is done before
+  // this ROM initialization, so this component is/should be present.
+  auto const& shapeComp = ecs::Get<CShape const>(reg, e);
+  auto const* tetMeshShape = assert_cast<TetrahedralMeshShape const*>(shapeComp.shape.get());
+
+  auto const& strategy = hypRedParamsOpt->initializationStrategy;
+  if (auto const* sampling = std::get_if<SampleMeshInitRandomSampling>(&strategy)) {
     int const boundaryStep = sampling->stepSizeForBoundaryElementsSelection;
     MOCHI_ERROR_IF_NOT(
         boundaryStep == rom::hyper::kNoElements || boundaryStep >= 1,
@@ -439,13 +444,13 @@ static void InitializeHyperReductionIfApplicable(
         sampling->stepSizeForInteriorElementsSelection >= 1,
         error,
         "SampleMeshInitRandomSampling::stepSizeForInteriorElementsSelection must be at least 1.");
-    MOCHI_ERROR_RETURN(error);
+  } else if (auto const* fromFile = std::get_if<SampleMeshInitFromFile>(&strategy)) {
+    MOCHI_ERROR_IF_NOT(
+        tetMeshShape->GetSampleMeshes().contains(std::string(fromFile->source)),
+        error,
+        "SampleMeshInitFromFile::source must name a sample mesh of the shape.");
   }
-
-  // the CShape is emplaced by the soft actor initialization which is done before
-  // this ROM initialization, so this component is/should be present.
-  auto const& shapeComp = ecs::Get<CShape const>(reg, e);
-  auto const* tetMeshShape = assert_cast<TetrahedralMeshShape const*>(shapeComp.shape.get());
+  MOCHI_ERROR_RETURN(error);
 
   /*
    * emplace the INITIAL active volume elements and boundary faces
@@ -463,7 +468,7 @@ static void InitializeHyperReductionIfApplicable(
 
         return std::make_pair(std::cref(activeVolElC), std::cref(activeBoundaryFaces));
       },
-      hypRedParamsOpt->initializationStrategy);
+      strategy);
   MOCHI_ERROR_RETURN(error);
   auto const& activeVolElems = activeVolElemsAndBdFaces.first;
   auto const& activeBdFaces = activeVolElemsAndBdFaces.second;

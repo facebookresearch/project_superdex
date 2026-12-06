@@ -87,6 +87,8 @@ namespace mochi::experimental {
  * and boundary element ID datasets must not contain duplicate IDs. Weights must be finite.
  */
 struct SampleMeshInitFromFile {
+  // The group under /sample_meshes from which to load the sample mesh. Actor creation fails if the
+  // shape has no such sample mesh.
   DynamicString source = "default";
 
 #if MOCHI_LANGUAGE_CPP20

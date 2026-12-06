@@ -1095,6 +1095,12 @@ TEST_IF_P(MOCHI_ENABLE_ROM_ACTORS, MochiContextTest, CreateModelShapeWithLinearR
   auto* scene = _mochiContext->CreateScene("TestScene");
   MOCHI_DEFER(_mochiContext->DestroyScene(scene));
   experimental::CreateSoftActor(scene, params, experimentalParams, ExpectOK{});
+
+  // An unknown sample mesh fails creation.
+  experimentalParams.rom->hyperReduction = experimental::HyperReductionParams{
+      .initializationStrategy = experimental::SampleMeshInitFromFile{.source = "unknown"}};
+  EXPECT_EQ(
+      nullptr, experimental::CreateSoftActor(scene, params, experimentalParams, ExpectNotOK{}));
 }
 
 TEST_IF_P(MOCHI_ROM_DISABLED, MochiContextTest, CreateModelShapeWithLinearRom_FeatureDisabled) {
