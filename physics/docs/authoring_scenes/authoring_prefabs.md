@@ -138,7 +138,7 @@ C++ `AddToScene` and Python [`sdp.prefab.add_to_scene()`](pathname:///generated/
 
 ## Export Scenes
 
-Export writes a prefab and generated mesh assets:
+Export writes a prefab and generated shape assets:
 
 ```cpp
 superdex::Error error;
@@ -164,7 +164,7 @@ The output layout is:
     +-- *.mochi.h5
 ```
 
-Generated mesh references use `./generated_assets/...`, so the export directory can be moved as a unit. Export may leave a partial directory on failure, so use a fresh output name and use the directory only after export succeeds.
+Generated shape references use `./generated_assets/...`, so the export directory can be moved as a unit. Export may leave a partial directory on failure, so use a fresh output name and use the directory only after export succeeds.
 
 ### Export Limitations
 
@@ -176,7 +176,6 @@ They do not export:
 
 - Generic scene constraints or articulated pose controllers.
 - Experimental transmissions.
-- Implicit non-mesh shapes.
 - Current actor poses, unless `exportCurrentPose` is set, and velocities.
 - Other runtime state, including controller targets, runtime per-element material changes such as animated shape-target tensors, callbacks, queries, and recordings.
 - Original authoring structure and metadata, including the nested-prefab hierarchy, paths, comments, render metadata, authoring transforms, and specialized shape-construction settings such as SDF authoring parameters.
