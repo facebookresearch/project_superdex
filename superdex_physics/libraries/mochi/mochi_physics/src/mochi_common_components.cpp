@@ -57,6 +57,7 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CTimeIntegratorState>(reg);
   ecs::RegisterComponent<CMeshColor>(reg);
   ecs::RegisterComponent<TagArticulatedActor>(reg);
+  ecs::RegisterComponent<TagSkinnedArticulatedActor>(reg);
   ecs::RegisterComponent<TagArticulatedLinkActor>(reg);
   ecs::RegisterComponent<TagBlendedActor>(reg);
   ecs::RegisterComponent<TagCompoundActor>(reg);

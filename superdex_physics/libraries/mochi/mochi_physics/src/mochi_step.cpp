@@ -378,8 +378,9 @@ void mochi::PreStepIslandAsync(entt::registry& reg, CIslandDescendants const& de
  */
 static void
 UpdateActorNonAssemblyQueriesAsync(TaskSemaphore const& sem, entt::registry& reg, entt::entity e) {
-  bool isDeformable =
-      ecs::HasAny<TagSoftActor, TagBlendedActor, TagShellActor, TagRodActor>(reg, e);
+  bool const isDeformable = ecs::
+      HasAny<TagSoftActor, TagBlendedActor, TagSkinnedArticulatedActor, TagShellActor, TagRodActor>(
+          reg, e);
   if (isDeformable) {
     // Update CBoundingVolume for actors that deform
     // NOTE: Invoke in this thread since CBoundingVolume is NOT a CQuery component and it's read by

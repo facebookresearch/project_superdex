@@ -62,6 +62,7 @@ struct TagRodActor {};
 struct TagDeformableActor {}; // Soft (including nested soft), Shell, and Rod actors
 struct TagRomActor {};
 struct TagArticulatedActor {};
+struct TagSkinnedArticulatedActor {}; // Articulated actors with a skin (see ArticulatedSkinParams)
 struct TagArticulatedLinkActor {};
 struct TagNestedSoftActor {};
 struct TagBlendedActor {};

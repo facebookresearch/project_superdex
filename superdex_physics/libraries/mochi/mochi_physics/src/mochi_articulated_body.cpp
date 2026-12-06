@@ -1649,6 +1649,7 @@ static void InitSkinMesh(
 
   InitSkinnedMesh(reg, e, e, shape, error);
   MOCHI_ERROR_RETURN(error);
+  reg.emplace<TagSkinnedArticulatedActor>(e);
 
   // If not colliding, we're done
   if (!useContact) {
