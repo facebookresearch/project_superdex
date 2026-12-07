@@ -28,6 +28,7 @@
 #include <cstdlib>
 #include <map>
 #include <numbers>
+#include <ranges>
 #include <set>
 #include <string>
 #include <utility>
@@ -70,10 +71,9 @@ MeshData Mesh(StepMeshBodyParams const& params, std::string const& path = Fixtur
   return MeshStepBody(path, params, expectOK);
 }
 
-// Edges used by exactly one triangle once coincident vertices are merged. MeshStepBody leaves
-// shared-edge vertices unwelded but bit-identical across faces, so exact matching suffices; any
-// open edge means two faces were sampled differently along the edge they share.
-int CountOpenEdges(MeshData const& mesh) {
+// How many triangles use each edge once coincident vertices are merged. MeshStepBody leaves
+// shared-edge vertices unwelded but bit-identical across faces, so exact matching suffices.
+std::map<std::pair<int, int>, int> CountEdgeUses(MeshData const& mesh) {
   std::map<std::array<real, 3>, int> welded;
   std::vector<int> remap(static_cast<size_t>(mesh.GetNumNodes()));
   for (int node = 0; node < mesh.GetNumNodes(); ++node) {
@@ -91,11 +91,20 @@ int CountOpenEdges(MeshData const& mesh) {
       ++edgeUses[{std::min(a, b), std::max(a, b)}];
     }
   }
-  int open = 0;
-  for (auto const& [edge, uses] : edgeUses) {
-    open += uses == 1 ? 1 : 0;
-  }
-  return open;
+  return edgeUses;
+}
+
+// Edges used by exactly one triangle: two faces were sampled differently along the edge they share.
+int CountOpenEdges(MeshData const& mesh) {
+  std::map<std::pair<int, int>, int> const edgeUses = CountEdgeUses(mesh);
+  return static_cast<int>(std::ranges::count(edgeUses | std::views::values, 1));
+}
+
+// Edges used by more than two triangles: a face was triangulated over a region outside it.
+int CountNonManifoldEdges(MeshData const& mesh) {
+  std::map<std::pair<int, int>, int> const edgeUses = CountEdgeUses(mesh);
+  return static_cast<int>(
+      std::ranges::count_if(edgeUses | std::views::values, [](int uses) { return uses > 2; }));
 }
 
 // Smallest interior angle of any triangle [deg].
@@ -310,5 +319,19 @@ TEST(StepMeshBody, SpherePolesAreWatertightAndWellShaped) {
     MeshData const mesh = Mesh(params, AssetPath("sphere.stp"));
     EXPECT_EQ(CountOpenEdges(mesh), 0);
     EXPECT_GT(MinAngleDegrees(mesh), 15.0);
+  }
+}
+
+// midi_slider.stp: the slider's flat bottom has a square hole, and samples along the face's
+// straight edges are collinear to within rounding, which makes zero-area triangles on its boundary.
+TEST(StepMeshBody, HolesStayOpen) {
+  for (StepMeshBodyParams::EdgeSampling const sampling :
+       {StepMeshBodyParams::EdgeSampling::Uniform, StepMeshBodyParams::EdgeSampling::Adaptive}) {
+    SCOPED_TRACE(static_cast<int>(sampling));
+    StepMeshBodyParams params;
+    params.edgeSampling = sampling;
+    MeshData const mesh = Mesh(params, AssetPath("midi_slider.stp"));
+    EXPECT_EQ(CountOpenEdges(mesh), 0);
+    EXPECT_EQ(CountNonManifoldEdges(mesh), 0);
   }
 }

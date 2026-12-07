@@ -20,6 +20,7 @@
 #include <CGAL/Exact_predicates_inexact_constructions_kernel.h>
 #include <CGAL/Triangulation_data_structure_2.h>
 #include <CGAL/Triangulation_vertex_base_2.h>
+#include <CGAL/mark_domain_in_triangulation.h>
 
 #include "occ_cgal_compat.h"
 
@@ -161,120 +162,47 @@ bool IsInsideDomain(
   return true;
 }
 
-/// Flood-fill from a seed face, marking in-domain faces across non-constrained edges. Returns true
-/// if a valid seed was found and flood-fill succeeded.
-bool FloodFillDomain(
-    CDT& cdt,
-    IsotropicFaceMesher::Wires const& wires,
-    double scaleU,
-    double scaleV) {
-  for (auto fit = cdt.all_faces_begin(); fit != cdt.all_faces_end(); ++fit) {
-    fit->set_in_domain(false);
-  }
-
-  CDT::Face_handle seedFace;
-  bool foundSeed = false;
-
-  for (auto fit = cdt.finite_faces_begin(); fit != cdt.finite_faces_end(); ++fit) {
-    double const cx =
-        (fit->vertex(0)->point().x() + fit->vertex(1)->point().x() + fit->vertex(2)->point().x()) /
-        3.0;
-    double const cy =
-        (fit->vertex(0)->point().y() + fit->vertex(1)->point().y() + fit->vertex(2)->point().y()) /
-        3.0;
-
-    if (IsInsideDomain(cx, cy, wires, scaleU, scaleV)) {
-      seedFace = fit;
-      foundSeed = true;
-      break;
-    }
-  }
-
-  if (!foundSeed) {
-    // Fallback: locate face nearest to outer wire centroid.
-    double sumU = 0.0;
-    double sumV = 0.0;
-    for (auto const& bp : wires[0]) {
-      sumU += bp.uv.X() * scaleU;
-      sumV += bp.uv.Y() * scaleV;
-    }
-    Point2 const centroid(sumU / wires[0].size(), sumV / wires[0].size());
-    seedFace = cdt.locate(centroid);
-    if (seedFace == nullptr || cdt.is_infinite(seedFace)) {
-      return false;
-    }
-  }
-
-  // Flood fill: mark in-domain, stop at constrained edges.
-  seedFace->set_in_domain(true);
-  std::vector<CDT::Face_handle> stack;
-  stack.push_back(seedFace);
-
-  while (!stack.empty()) {
-    auto face = stack.back();
-    stack.pop_back();
-
-    for (int i = 0; i < 3; ++i) {
-      auto neighbor = face->neighbor(i);
-      if (cdt.is_infinite(neighbor) || neighbor->is_in_domain()) {
-        continue;
-      }
-      if (cdt.is_constrained(CDT::Edge(face, i))) {
-        continue;
-      }
-      neighbor->set_in_domain(true);
-      stack.push_back(neighbor);
-    }
-  }
-
-  return true;
-}
-
-// Flood-fills the CDT domain, then corrects for the fill potentially landing on the wrong side.
-bool MarkDomain(CDT& cdt, IsotropicFaceMesher::Wires const& wires, double scaleU, double scaleV) {
-  if (!FloodFillDomain(cdt, wires, scaleU, scaleV)) {
+/// Marks the faces inside the domain: those an odd number of boundary constraints away from the
+/// infinite face, which leaves the holes out. A wire that crosses itself in parametric space also
+/// encloses the lobes past each crossing, so of the regions connected across unconstrained edges
+/// only the largest, the face proper, is kept. Returns false when the triangulation is not
+/// two-dimensional.
+bool MarkDomain(CDT& cdt) {
+  if (cdt.dimension() != 2) {
     return false;
   }
+  CGAL::mark_domain_in_triangulation(cdt);
 
-  // The flood seed can land on the wrong side when zero-area boundary triangles pass the
-  // "centroid inside" test. Detect this by comparing areas: whichever of {marked, unmarked}
-  // is closer to the known polygon area is the true interior. (Face count doesn't work
-  // because zero-area triangles inflate count without contributing area.)
-  auto wireArea = [scaleU, scaleV](IsotropicFaceMesher::Wire const& wire) {
-    double sum = 0.0;
-    for (size_t i = 0; i < wire.size(); ++i) {
-      size_t const j = (i + 1) % wire.size();
-      sum += (wire[i].uv.X() * scaleU) * (wire[j].uv.Y() * scaleV) -
-          (wire[j].uv.X() * scaleU) * (wire[i].uv.Y() * scaleV);
+  // Each region is flooded with its faces unmarked as they are reached; only the largest is marked
+  // again.
+  std::vector<CDT::Face_handle> largest;
+  std::vector<CDT::Face_handle> region;
+  double largestArea = -1.0;
+  for (CDT::Face_handle const seed : cdt.finite_face_handles()) {
+    if (!seed->is_in_domain()) {
+      continue;
     }
-    return std::abs(0.5 * sum);
-  };
-
-  // Inner wires are holes, so they do not count towards the interior's area.
-  double polygonArea = wireArea(wires[0]);
-  for (size_t w = 1; w < wires.size(); ++w) {
-    polygonArea -= wireArea(wires[w]);
-  }
-
-  double markedArea = 0.0;
-  double totalArea = 0.0;
-  for (auto fit = cdt.finite_faces_begin(); fit != cdt.finite_faces_end(); ++fit) {
-    double const x0 = fit->vertex(0)->point().x();
-    double const y0 = fit->vertex(0)->point().y();
-    double const area = 0.5 *
-        std::abs((fit->vertex(1)->point().x() - x0) * (fit->vertex(2)->point().y() - y0) -
-                 (fit->vertex(2)->point().x() - x0) * (fit->vertex(1)->point().y() - y0));
-    totalArea += area;
-    if (fit->is_in_domain()) {
-      markedArea += area;
+    seed->set_in_domain(false);
+    region.assign(1, seed);
+    double area = 0.0;
+    for (size_t k = 0; k < region.size(); ++k) {
+      CDT::Face_handle const face = region[k];
+      area += cdt.triangle(face).area();
+      for (int i = 0; i < 3; ++i) {
+        CDT::Face_handle const neighbor = face->neighbor(i);
+        if (!face->is_constrained(i) && neighbor->is_in_domain()) {
+          neighbor->set_in_domain(false);
+          region.push_back(neighbor);
+        }
+      }
+    }
+    if (area > largestArea) {
+      largestArea = area;
+      std::swap(largest, region);
     }
   }
-
-  // Flip if the complement is a better match for the polygon area.
-  if (std::abs(markedArea - polygonArea) > std::abs((totalArea - markedArea) - polygonArea)) {
-    for (auto fit = cdt.finite_faces_begin(); fit != cdt.finite_faces_end(); ++fit) {
-      fit->set_in_domain(!fit->is_in_domain());
-    }
+  for (CDT::Face_handle const face : largest) {
+    face->set_in_domain(true);
   }
   return true;
 }
@@ -886,11 +814,11 @@ void IsotropicFaceMesher::Mesh(
     }
   }
 
-  // --- Step 4: Mark in-domain faces via flood fill ---
+  // --- Step 4: Mark in-domain faces ---
   // We must NOT use refine_Delaunay_mesh_2 because it splits encroached constrained edges, adding
   // Steiner points on the boundary that won't exist on adjacent faces, causing non-manifold edges
   // in the merged mesh.
-  if (!MarkDomain(cdt, wires, scaleU, scaleV)) {
+  if (!MarkDomain(cdt)) {
     FallBack(dFace, parameters, range);
     return;
   }
@@ -943,7 +871,7 @@ void IsotropicFaceMesher::Mesh(
           cdt.insert(Point2(p.u, p.v));
         }
         // Re-mark the domain now that the interior points are in.
-        if (!MarkDomain(cdt, wires, scaleU, scaleV)) {
+        if (!MarkDomain(cdt)) {
           FallBack(dFace, parameters, range);
           return;
         }
