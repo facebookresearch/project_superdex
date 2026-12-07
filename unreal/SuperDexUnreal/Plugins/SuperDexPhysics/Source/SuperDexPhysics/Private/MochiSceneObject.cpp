@@ -17,7 +17,13 @@
 #include "MochiSceneObject.h"
 
 #include "MochiConversions.h"
+#include "MochiDebugDrawComponent.h"
+#include "MochiDebugDrawLines.h"
 #include "MochiPhysicsModule.h"
+
+#include "Engine/World.h"
+#include "EngineDefines.h"
+#include "GameFramework/Actor.h"
 
 #include <mochi_core/utils/profile.h>
 #include <mochi_physics/mochi_physics_experimental.h>
@@ -91,6 +97,9 @@ UMochiSceneObject* UMochiSceneObject::CreateScene(
 
 void UMochiSceneObject::DestroyScene() {
   MOCHI_PROFILE_SCOPE();
+  if (!HasAnyFlags(RF_BeginDestroyed)) {
+    DestroyDebugDrawComponent();
+  }
   if (!bDestructionOwnedByFriend) {
     mochi::Context* MochiContext = IMochiPhysicsModule::Get()->GetMochiContext();
     check(MochiContext);
@@ -321,44 +330,52 @@ FMochiSceneSettings UMochiSceneObject::GetSettings() const {
 }
 
 void UMochiSceneObject::DebugDrawScene(UWorld* World) {
-  // Sync data from Mochi thread
+#if UE_ENABLE_DEBUG_DRAWING
+  if (!Settings.bEnableDebugDraw) {
+    DestroyDebugDrawComponent();
+    return;
+  }
+  UWorld* const UnrealWorld = World ? World : GetWorld();
+  if (!UnrealWorld) {
+    return;
+  }
+  UMochiDebugDrawComponent* Component = DebugDrawComponent.Get();
+  if (!Component || Component->GetWorld() != UnrealWorld) {
+    DestroyDebugDrawComponent();
+    FActorSpawnParameters SpawnParams;
+    SpawnParams.ObjectFlags = RF_Transient;
+    SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    AActor* const Actor = UnrealWorld->SpawnActor<AActor>(SpawnParams);
+    if (!Actor) {
+      return;
+    }
+    Component = NewObject<UMochiDebugDrawComponent>(Actor);
+    Actor->SetRootComponent(Component);
+    Component->RegisterComponent();
+    DebugDrawComponent = Component;
+  }
+  Component->SetForeground(Settings.DebugDrawFlags.bDebugDrawForeground);
+  TSharedPtr<const FMochiDebugDrawLines> Lines;
   {
-    FReadScopeLock Lock(DebugDrawDataMutex);
-    DebugDrawDataRender.bHasChanged = false;
-    if (DebugDrawDataPending.bHasChanged) {
-      std::swap(DebugDrawDataPending, DebugDrawDataRender);
+    FWriteScopeLock Lock(DebugDrawDataMutex);
+    Lines = MoveTemp(PendingDebugDraw);
+    // The simulation space can change on level travel; the next snapshot uses the current one.
+    DebugDrawConverter = FMochiToUnrealConverter_float();
+  }
+  if (Lines) {
+    Component->SetLines(MoveTemp(Lines));
+  }
+#endif
+}
+
+void UMochiSceneObject::DestroyDebugDrawComponent() {
+  if (UMochiDebugDrawComponent* const Component = DebugDrawComponent.Get()) {
+    Component->SetLines(nullptr);
+    if (AActor* const Owner = Component->GetOwner()) {
+      Owner->Destroy();
     }
   }
-
-  const int Depth = Settings.DebugDrawFlags.bDebugDrawForeground ? SDPG_Foreground : 0;
-  const FMochiToUnrealConverter M2u;
-
-  UWorld* UnrealWorld = World ? World : GetWorld();
-  if (UnrealWorld) {
-    // Draw all lines
-    const FDebugDrawLineVerticesBuffer& LineVerts = DebugDrawDataRender.LineVerts;
-    for (size_t StartIdx = 0; StartIdx < LineVerts.Positions.size(); StartIdx += 2) {
-      size_t EndIdx = StartIdx + 1;
-      FVector StartPos = M2u.TranslationToUnreal(LineVerts.Positions[StartIdx]);
-      FVector EndPos = M2u.TranslationToUnreal(LineVerts.Positions[EndIdx]);
-      // Scale the line length based on the multiplier.
-      // NOTE: the multiplier affects all lines. So a smaller number may make contact forces look
-      // good but will cause the mochi mesh visualization to be ruined.
-      EndPos = (EndPos - StartPos) * Settings.DebugDraw_Line_Length_Multiplier + StartPos;
-      FColor StartColor = ColorToUnreal(LineVerts.Colors[StartIdx]);
-      DrawDebugLine(UnrealWorld, StartPos, EndPos, StartColor, false, -1, Depth);
-    }
-
-    // Draw all spheres
-    const FDebugDrawSpheresBuffer& Spheres = DebugDrawDataRender.Spheres;
-    for (size_t Idx = 0; Idx < Spheres.Positions.size(); ++Idx) {
-      FVector Pos = M2u.TranslationToUnreal(Spheres.Positions[Idx]);
-      float Radius = static_cast<float>(Spheres.Radii[Idx]);
-      FColor Color = ColorToUnreal(Spheres.Colors[Idx]);
-      int32 NumSegments = 32;
-      DrawDebugSphere(UnrealWorld, Pos, Radius, NumSegments, Color, false, -1, Depth);
-    }
-  }
+  DebugDrawComponent.Reset();
 }
 
 bool UMochiSceneObject::IsDebugDrawEnabled() const {
@@ -485,28 +502,27 @@ void UMochiSceneObject::InitDefaultContactLayers() {
 }
 
 void UMochiSceneObject::RegisterDebugDrawAndStatsCallbacks() {
+#if UE_ENABLE_DEBUG_DRAWING
   // Register callback to render debug draw elements to Unreal
-  [[maybe_unused]] const mochi::CallbackHandle DebugDrawHandle = RegisterPostStepCallback(
-      "DebugDraw", [this](mochi::StepInfo const& Info) { // Update debug draw data
-        const mochi::DebugDrawData& DrawData = Info.scene->GetDebugDraw().GatherData();
-
-        // Make a copy
-        DebugDrawDataMochi.LineVerts.Positions.assign(
-            DrawData.lineVertices.positions.begin(), DrawData.lineVertices.positions.end());
-        DebugDrawDataMochi.LineVerts.Colors.assign(
-            DrawData.lineVertices.colors.begin(), DrawData.lineVertices.colors.end());
-        DebugDrawDataMochi.Spheres.Positions.assign(
-            DrawData.spheres.positions.begin(), DrawData.spheres.positions.end());
-        DebugDrawDataMochi.Spheres.Radii.assign(
-            DrawData.spheres.radii.begin(), DrawData.spheres.radii.end());
-        DebugDrawDataMochi.Spheres.Colors.assign(
-            DrawData.spheres.colors.begin(), DrawData.spheres.colors.end());
-        DebugDrawDataMochi.bHasChanged = true;
-
-        // Synchronize
+  [[maybe_unused]] const mochi::CallbackHandle DebugDrawHandle =
+      RegisterPostStepCallback("DebugDraw", [this](mochi::StepInfo const& Info) {
+        if (!bDebugDrawEnabledMochiThread) {
+          return;
+        }
+        TOptional<FMochiToUnrealConverter_float> M2u;
+        {
+          FReadScopeLock Lock(DebugDrawDataMutex);
+          if (PendingDebugDraw) {
+            return;
+          }
+          M2u = DebugDrawConverter;
+        }
+        TSharedPtr<const FMochiDebugDrawLines> Lines = ToUnrealDebugDrawLines(
+            Info.scene->GetDebugDraw().GatherData(), *M2u, DebugDrawLineLengthMultiplier);
         FWriteScopeLock Lock(DebugDrawDataMutex);
-        std::swap(DebugDrawDataPending, DebugDrawDataMochi);
+        PendingDebugDraw = MoveTemp(Lines);
       });
+#endif
 
   // Register callback to get stats
   [[maybe_unused]] const mochi::CallbackHandle StatHandle =
@@ -526,17 +542,35 @@ void UMochiSceneObject::ConfigureDebugDraw(
     bool bEnableDebugDraw,
     const FMochiDebugDrawFlags& DebugDrawFlags) {
   MOCHI_PROFILE_SCOPE();
-  QueueOrExecuteCommand([this, bEnableDebugDraw, DebugDrawFlags](mochi::Scene* Scene) {
-    mochi::DebugDraw& MochiDebugDraw = Scene->GetDebugDraw();
-    MochiDebugDraw.Enable(bEnableDebugDraw);
-    FMochiDebugDrawFlags::SetMochiDebugDrawFlags(MochiDebugDraw, DebugDrawFlags);
-    Settings.bEnableDebugDraw = bEnableDebugDraw;
-    Settings.DebugDrawFlags = DebugDrawFlags;
-    // See MochiDebugDraw.h for explanation of this code.
-    if (FMochiDebugDrawFlags::bGenerateAndLogMochiDebugDrawFlagsCode) {
-      FMochiDebugDrawFlags::GenerateAndLogMochiDebugDrawFlagsCode(MochiDebugDraw);
-    }
-  });
+  Settings.bEnableDebugDraw = bEnableDebugDraw;
+  Settings.DebugDrawFlags = DebugDrawFlags;
+  if (!bEnableDebugDraw) {
+    DestroyDebugDrawComponent();
+  }
+  {
+    FWriteScopeLock Lock(DebugDrawDataMutex);
+    DebugDrawConverter = FMochiToUnrealConverter_float();
+  }
+  QueueOrExecuteCommand(
+      [this,
+       bEnableDebugDraw,
+       DebugDrawFlags,
+       LineScale = Settings.DebugDraw_Line_Length_Multiplier](mochi::Scene* Scene) {
+        mochi::DebugDraw& MochiDebugDraw = Scene->GetDebugDraw();
+        MochiDebugDraw.Enable(bEnableDebugDraw);
+        FMochiDebugDrawFlags::SetMochiDebugDrawFlags(MochiDebugDraw, DebugDrawFlags);
+        DebugDrawLineLengthMultiplier = LineScale;
+        bDebugDrawEnabledMochiThread = bEnableDebugDraw;
+        if (!bEnableDebugDraw) {
+          // Runs between steps, so no snapshot is being built.
+          FWriteScopeLock Lock(DebugDrawDataMutex);
+          ReleaseDebugDrawLinesAsync(MoveTemp(PendingDebugDraw));
+        }
+        // See MochiDebugDraw.h for explanation of this code.
+        if (FMochiDebugDrawFlags::bGenerateAndLogMochiDebugDrawFlagsCode) {
+          FMochiDebugDrawFlags::GenerateAndLogMochiDebugDrawFlagsCode(MochiDebugDraw);
+        }
+      });
 }
 
 void UMochiSceneObject::ConfigureDebugDraw(bool bEnableDebugDraw) {

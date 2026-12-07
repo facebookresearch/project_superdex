@@ -18,11 +18,15 @@
 
 #include "CoreMinimal.h"
 #include "MochiAssets.h"
+#include "MochiConversions.h"
 #include "MochiDebugDraw.h"
 #include "MochiPhysicsSettings.h"
 #include "UObject/Object.h"
 
 #include "MochiSceneObject.generated.h"
+
+struct FMochiDebugDrawLines;
+class UMochiDebugDrawComponent;
 
 /** Native scene performance data and accumulated simulation counters. */
 struct FMochiSceneStats {
@@ -234,7 +238,8 @@ class SUPERDEXPHYSICS_API UMochiSceneObject : public UObject {
 
   /**
    * Debug draw the current Mochi scene. Optionally pass a world other than the one this UMochiScene
-   * belongs to.
+   * belongs to. Call it every frame while debug draw is enabled: it hands the latest snapshot to a
+   * debug-draw component on a transient actor in that world, where the lines persist between calls.
    *
    * @param World World in which debug geometry is drawn.
    */
@@ -318,6 +323,9 @@ class SUPERDEXPHYSICS_API UMochiSceneObject : public UObject {
   void InitDefaultContactLayers();
   void RegisterDebugDrawAndStatsCallbacks();
 
+  /** Destroys the actor owning the debug-draw component, if any. */
+  void DestroyDebugDrawComponent();
+
  protected:
   /**
    * When an IKSolver is created it gains ownership of the scene and will itself call
@@ -336,25 +344,11 @@ class SUPERDEXPHYSICS_API UMochiSceneObject : public UObject {
   FMochiSceneStats Stats;
   mutable FRWLock StatsLock;
 
-  struct FDebugDrawLineVerticesBuffer {
-    std::vector<mochi::Real3> Positions;
-    std::vector<mochi::Color> Colors;
-  };
-
-  struct FDebugDrawSpheresBuffer {
-    std::vector<mochi::Real3> Positions;
-    std::vector<mochi::real> Radii;
-    std::vector<mochi::Color> Colors;
-  };
-
-  struct FDebugDrawData {
-    FDebugDrawLineVerticesBuffer LineVerts;
-    FDebugDrawSpheresBuffer Spheres;
-    bool bHasChanged = false;
-  };
-
   FRWLock DebugDrawDataMutex;
-  FDebugDrawData DebugDrawDataMochi;
-  FDebugDrawData DebugDrawDataPending;
-  FDebugDrawData DebugDrawDataRender;
+  TSharedPtr<const FMochiDebugDrawLines> PendingDebugDraw;
+  FMochiToUnrealConverter_float DebugDrawConverter = FMochiToUnrealConverter_float(MochiSpace);
+  TWeakObjectPtr<UMochiDebugDrawComponent> DebugDrawComponent;
+  // Mochi thread only.
+  float DebugDrawLineLengthMultiplier = 1.0f;
+  bool bDebugDrawEnabledMochiThread = false;
 };
