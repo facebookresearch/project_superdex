@@ -78,8 +78,8 @@ class BindContext : public KindBind {
   BindContext(ComponentRunner& runner, std::string_view name, std::string params);
 
   /// `path`, a file a param names, relative to the lab file unless absolute (as given when the env
-  /// was built from no file).
-  [[nodiscard]] std::string LabPath(std::string const& path) const;
+  /// was built from no file). The env lists it among the files it reads (TaskEnv::InputFiles).
+  [[nodiscard]] std::string LabPath(std::string const& path);
 
   /// Task object `name`'s id for effects, or -1 after failing.
   [[nodiscard]] int Object(std::string_view name);

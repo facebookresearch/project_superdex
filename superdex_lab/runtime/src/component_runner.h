@@ -28,6 +28,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -196,6 +197,10 @@ class ComponentRunner {
   [[nodiscard]] Outputs& Values() {
     return _outputs;
   }
+  /// The files the components named, through BindContext::LabPath.
+  [[nodiscard]] std::set<std::string> const& LabFiles() const {
+    return _labFiles;
+  }
 
  private:
   friend class BindContext;
@@ -210,6 +215,7 @@ class ComponentRunner {
       mochi::Error& error);
 
   ComponentHost& _host;
+  std::set<std::string> _labFiles;
   std::vector<std::unique_ptr<Component>> _components;
   std::vector<std::string> _names;
   std::vector<bool> _enabled;

@@ -54,6 +54,9 @@
 // superdex_lab_cli dump --lab LAB.superdex_lab [--variant train]
 //   Prints the variant's resolved config (DumpLabConfig): a lab file of every field, defaults
 //   included, with the variant applied and its paths absolute, which loads back as `train`.
+// superdex_lab_cli files --lab LAB.superdex_lab [--variant train]
+//   Builds one env of the variant and prints the files it read, one absolute path a line
+//   (TaskEnv::InputFiles): what a copy of the lab elsewhere needs, at the same relative paths.
 // superdex_lab_cli resets --lab LAB.superdex_lab [--variant train] [--episode 0] [--count 1]
 //     [--rebuild-every K] [--out quiet]
 //   Runs only the resets of episodes episode..episode+count-1, building the env again every K
@@ -895,6 +898,31 @@ int Dump(Options const& options, LabKinds const& /*kinds*/) {
   return 0;
 }
 
+int Files(Options const& options, LabKinds const& kinds) {
+  LabConfig config;
+  if (!Load(options, config)) {
+    return 1;
+  }
+  mochi::Context* const context = mochi::CreateContext(0);
+  mochi::Error error;
+  std::vector<std::string> files;
+  {
+    std::unique_ptr<TaskEnv> const env = TaskEnv::Create(context, config, kinds, error);
+    if (error.IsOK()) {
+      files = env->InputFiles(error);
+    }
+  }
+  mochi::DestroyContext(context);
+  if (!error.IsOK()) {
+    MOCHI_LOG_ERROR("superdex_lab_cli: %s", error.ToString().c_str());
+    return 1;
+  }
+  for (std::string const& file : files) {
+    std::printf("%s\n", file.c_str());
+  }
+  return 0;
+}
+
 int EngineDefaults(Options const& options, LabKinds const& kinds) {
   LabConfig config;
   if (!Load(options, config)) {
@@ -1056,6 +1084,7 @@ int main(int argc, char** argv) {
        {"--variant", "--globals"},
        &Frames},
       {"dump", {"--lab"}, {"--variant", "--globals"}, &Dump},
+      {"files", {"--lab"}, {"--variant", "--globals"}, &Files},
       {"resets",
        {"--lab"},
        {"--variant", "--globals", "--episode", "--count", "--rebuild-every", "--out"},
@@ -1083,6 +1112,7 @@ int main(int argc, char** argv) {
       "   or: superdex_lab_cli frames --lab LAB.superdex_lab [--variant train] --bank BANK.superdex_framebank --bank-episode E\n"
       "           --out ROWS.f32\n"
       "   or: superdex_lab_cli dump --lab LAB.superdex_lab [--variant train]\n"
+      "   or: superdex_lab_cli files --lab LAB.superdex_lab [--variant train]\n"
       "   or: superdex_lab_cli resets --lab LAB.superdex_lab [--variant train] [--episode 0] [--count 1]\n"
       "           [--rebuild-every K] [--out quiet]\n"
       "   or: superdex_lab_cli engine-defaults --lab LAB.superdex_lab [--variant train] [--out FILE.json]");

@@ -64,6 +64,7 @@
 #include <superdex_robotics/sensors/sensor_temporal_window.h>
 #include <superdex_robotics/sensors/sensor_uniform_noise.h>
 #include <superdex_robotics/superdex_robotics.h>
+#include <superdex_robotics/utils/archive_utils.h>
 #include <superdex_robotics/utils/bot_utils.h>
 #include <superdex_robotics/utils/file_utils.h>
 
@@ -862,6 +863,21 @@ std::string JsonText(std::string const& path) {
   Error error;
   std::string text = ReadFileString(path, error);
   return error.IsOK() ? text : std::string{};
+}
+
+/* The collision_geometry a superdex::control spec or a merge patch on one, as JSON text, names;
+   empty for none. */
+std::string CollisionGeometryOf(std::string const& json) {
+  picojson::value value;
+  std::string error;
+  picojson::parse(value, json.begin(), json.end(), &error);
+  if (!error.empty() || !value.is<picojson::object>()) {
+    return {};
+  }
+  picojson::object const& fields = value.get<picojson::object>();
+  auto const found = fields.find("collision_geometry");
+  return found != fields.end() && found->second.is<std::string>() ? found->second.get<std::string>()
+                                                                  : std::string{};
 }
 
 /* The first problem `check` finds with a controller entry of the bots `bots` of `prefab`, naming
@@ -2194,6 +2210,11 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   RoboticsContext* robotics = nullptr;
   /// The bot scene's chosen bots, in a physics scene the env owns.
   std::optional<BotScene> botScene;
+  /// The names of the bots botScene loads.
+  std::vector<std::string> loadedBots;
+  /// The controller specs the registry gives the robots the env runs, and their controller models.
+  std::set<std::string> robotSpecs;
+  std::set<std::string> controllerModels;
   BotTaskPrefab task;
   /// Where the task's root-level spawns go: the bot scene's task root composed with the task's
   /// offset (ComputeWorldFromTask), the identity for a scene without one.
@@ -7970,6 +7991,7 @@ bool TaskEnv::Build(
   if (!ChooseBots(scenePrefab, config.slots, bots, error)) {
     return false;
   }
+  s.loadedBots.assign(bots.begin(), bots.end());
   // The bot scene skips a controller of a type it does not know.
   std::string const unknownType =
       ControllerProblem(scenePrefab, bots, [&s](ControllerEntry const& controller) {
@@ -8234,6 +8256,12 @@ bool TaskEnv::Build(
     if (!u.robotChoice.controllerModel.empty()) {
       roles->controllerModel = u.robotChoice.controllerModel;
     }
+    for (auto const* specs : {&roles->armControllers, &roles->endEffectorControllers}) {
+      for (auto const& [kind, spec] : *specs) {
+        s.robotSpecs.insert(spec);
+      }
+    }
+    s.controllerModels.insert(roles->controllerModel);
     if (u.robotChoice.tcpFrame == "flange") {
       if (roles->toolLink.empty()) {
         return Refuse(
@@ -9447,6 +9475,71 @@ std::string const& TaskEnv::TcpLink(std::string_view slot) const {
 
 LabConfig const& TaskEnv::Config() const {
   return _impl->config;
+}
+
+std::vector<std::string> TaskEnv::InputFiles(mochi::Error& error) const {
+  MOCHI_ERROR_RETURN(error, {});
+  Impl const& s = *_impl;
+  LabConfig const& config = s.config;
+  std::set<std::filesystem::path> files;
+  auto const add = [&files, &error](std::string const& path) {
+    if (IsBotPath(path)) {
+      // A controller model given as a bot, which the env makes a URDF from.
+      files.merge(CollectBotFiles(path, error));
+    } else if (!path.empty()) {
+      files.insert(NormalizeBotPath(path));
+    }
+  };
+  for (std::string const* path :
+       {&config.source, &config.baseSource, &config.task, &config.robots, &config.sharedIk.spec}) {
+    add(*path);
+  }
+  for (ActionFilterSpec const& filter : config.actionFilters) {
+    add(filter.collisionGeometry);
+  }
+  for (std::set<std::string> const* paths : {&s.controllerModels, &s.components->LabFiles()}) {
+    for (std::string const& path : *paths) {
+      add(path);
+    }
+  }
+  // The registry may give a robot specs its controllers do not read, which need not exist.
+  std::set<std::string> specs{config.sharedIk.spec};
+  for (std::string const& spec : s.robotSpecs) {
+    if (std::filesystem::is_regular_file(spec)) {
+      add(spec);
+      specs.insert(spec);
+    }
+  }
+  // A spec's collision geometry, which the spec or a patch the lab makes to it names, resolves
+  // from the spec's folder (control::LoadSpecCollisionGeometry).
+  std::vector<std::string> patched{CollisionGeometryOf(config.sharedIk.specOverrides)};
+  for (auto const& [name, slot] : config.slots) {
+    patched.push_back(CollisionGeometryOf(slot.armSpecOverrides));
+  }
+  for (ActionFilterSpec const& filter : config.actionFilters) {
+    patched.push_back(CollisionGeometryOf(filter.specOverrides));
+  }
+  for (std::string const& spec : specs) {
+    std::vector<std::string> names = patched;
+    names.push_back(CollisionGeometryOf(JsonText(spec)));
+    for (std::string const& name : names) {
+      std::filesystem::path const geometry = std::filesystem::path{spec}.parent_path() / name;
+      if (!spec.empty() && !name.empty() && std::filesystem::is_regular_file(geometry)) {
+        add(geometry.string());
+      }
+    }
+  }
+  std::vector<std::string_view> const bots(s.loadedBots.begin(), s.loadedBots.end());
+  files.merge(CollectBotSceneFiles(config.botScene, {bots.data(), bots.size()}, error));
+  files.merge(CollectRootMarkers(files, error));
+  MOCHI_ERROR_RETURN(error, {});
+  std::vector<std::string> paths;
+  paths.reserve(files.size());
+  for (std::filesystem::path const& file : files) {
+    paths.push_back(file.string());
+  }
+  std::sort(paths.begin(), paths.end());
+  return paths;
 }
 
 std::vector<TerminationSpec> const& TaskEnv::ImplicitTerminations() const {

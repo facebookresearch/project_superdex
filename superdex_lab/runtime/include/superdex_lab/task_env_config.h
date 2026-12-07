@@ -1326,6 +1326,9 @@ struct LabConfig {
   /// The lab file this was loaded from, which TaskEnv's errors name; empty for a config built in
   /// code. Not in the file.
   std::string source;
+  /// The base lab file `source` names (see LoadLabFile), resolved; empty without one. Not in the
+  /// file.
+  std::string baseSource;
   /// Whether TaskEnv drops the DR entries drawn at startup, as a variant's
   /// LabVariant::dropStartupDr makes it. In a file, as a resolved config's dump writes it.
   bool dropStartupDr = false;

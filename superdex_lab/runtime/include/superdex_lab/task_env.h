@@ -445,6 +445,16 @@ class TaskEnv final : public Env {
       std::string_view controller,
       mochi::Error& error) const;
   [[nodiscard]] LabConfig const& Config() const;
+  /// The files a copy of the env elsewhere needs, absolute and sorted: a superset of what building,
+  /// resetting and stepping it read. They are its lab file and base, its scene with its spawnables
+  /// and the bots it loads (render models included), its task, its robots registry with every
+  /// controller spec the registry gives its robots and their URDF controller models, the shared IK
+  /// spec, the collision geometry those specs or the lab's patches to them name, action-filter
+  /// collision geometry, the files its components name through BindContext::LabPath, and the root
+  /// markers their bot paths resolve through (robotics::CollectRootMarkers). A file a component
+  /// opens without LabPath is not listed, nor are the controller models the env writes to its
+  /// cache. Fails if a file the scene or a bot names is missing.
+  [[nodiscard]] std::vector<std::string> InputFiles(mochi::Error& error) const;
   /// The terminations Create bound that the config does not list, each with its rule in
   /// `autoBound`: under faultPolicy "end_episode", `<slot>_arm_fault` on the `<slot>.arm.fault` of
   /// each arm that can fail an update and that no lab termination reads. A run's resolved lab lists

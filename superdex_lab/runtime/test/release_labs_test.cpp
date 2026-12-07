@@ -20,6 +20,8 @@
 #include <superdex_lab/tasks/pose_pool.h>
 #include <superdex_lab/tasks/pose_pools_cli.h>
 
+#include <superdex_robotics/utils/file_utils.h>
+
 #include "test_helpers.h"
 
 #include <mochi_core/utils/error.h>
@@ -255,9 +257,31 @@ TEST(ReleaseLabsTest, EveryLineNamesPublicLabAndLearnFiles) {
   }
 }
 
+/* `file` relative to `root`; empty when it is not under it. */
+std::filesystem::path Relative(
+    std::filesystem::path const& file,
+    std::filesystem::path const& root) {
+  std::filesystem::path const relative = file.lexically_relative(root);
+  return relative.empty() || *relative.begin() == ".." ? std::filesystem::path{} : relative;
+}
+
+/* `files` relative to `root` where they are under it, absolute otherwise. */
+std::set<std::string> UnderRoot(
+    std::vector<std::string> const& files,
+    std::filesystem::path const& root) {
+  std::set<std::string> paths;
+  for (std::string const& file : files) {
+    std::filesystem::path const relative = Relative(file, root);
+    paths.insert(relative.empty() ? file : relative.generic_string());
+  }
+  return paths;
+}
+
 // Every lab loads and takes a few zero-action decisions without going non-finite, with the standard
-// kinds alone, which in a public build is everything a lab can name. A lab whose pose pools are not
-// there runs on small ones that the command its pools' README.md gives builds.
+// kinds alone, which in a public build is everything a lab can name. It does so from a copy of the
+// files its env lists (TaskEnv::InputFiles) alone, at their paths under the assets, and lists the
+// same files there. A lab whose pose pools are not there runs on small ones that the command its
+// pools' README.md gives builds, which stay where they are built.
 TEST(ReleaseLabsTest, EveryLabStepsWithTheStandardKinds) {
   std::vector<std::vector<std::string>> const lines = ReleaseLabLines();
   ASSERT_FALSE(lines.empty()) << ReleaseLabsFile();
@@ -274,6 +298,8 @@ TEST(ReleaseLabsTest, EveryLabStepsWithTheStandardKinds) {
     problem = pools.Use(configs[index]);
     ASSERT_TRUE(problem.empty()) << problem;
   }
+  std::filesystem::path const assets = superdex::robotics::NormalizeBotPath(test::Assets(""));
+  std::filesystem::path const pooled = superdex::robotics::NormalizeBotPath(directory.Path());
   LabKinds kinds;
   RegisterStandardKinds(kinds);
   std::unique_ptr<mochi::Context, void (*)(mochi::Context*)> const context{
@@ -281,9 +307,32 @@ TEST(ReleaseLabsTest, EveryLabStepsWithTheStandardKinds) {
   for (size_t index = 0; index < lines.size(); ++index) {
     SCOPED_TRACE(lines[index].front());
     mochi::Error error;
-    std::unique_ptr<TaskEnv> const env =
-        TaskEnv::Create(context.get(), configs[index], kinds, error);
+    std::set<std::string> files;
+    {
+      std::unique_ptr<TaskEnv> const env =
+          TaskEnv::Create(context.get(), configs[index], kinds, error);
+      ASSERT_TRUE(error.IsOK()) << error.ToString();
+      files = UnderRoot(env->InputFiles(error), assets);
+      ASSERT_TRUE(error.IsOK()) << error.ToString();
+    }
+    std::filesystem::path const copy = directory.Path() / ("copy_" + std::to_string(index));
+    for (std::string const& file : files) {
+      if (std::filesystem::path{file}.is_absolute()) {
+        EXPECT_FALSE(Relative(file, pooled).empty()) << file << " is neither an asset nor a pool";
+        continue;
+      }
+      std::filesystem::create_directories((copy / file).parent_path());
+      std::filesystem::copy_file(assets / file, copy / file);
+    }
+    LabConfig config;
+    std::string problem;
+    ASSERT_TRUE(LoadLabFile((copy / lines[index].front()).string(), config, problem)) << problem;
+    // As the pools rewrote them.
+    config.events = configs[index].events;
+    config.commands = configs[index].commands;
+    std::unique_ptr<TaskEnv> const env = TaskEnv::Create(context.get(), config, kinds, error);
     ASSERT_TRUE(error.IsOK()) << error.ToString();
+    EXPECT_EQ(UnderRoot(env->InputFiles(error), superdex::robotics::NormalizeBotPath(copy)), files);
     env->Reset(0, error);
     ASSERT_TRUE(error.IsOK()) << error.ToString();
     std::vector<float> const action(env->Spec().action.Dim(), 0.0f);

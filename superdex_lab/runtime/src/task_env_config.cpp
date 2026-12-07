@@ -1113,8 +1113,10 @@ bool ReadJsonObject(std::string const& path, picojson::value& root, std::string&
 }
 
 /* Replaces `root`, a lab file whose relative paths resolve against `directory`, by its "base" lab
-   with root's keys over it (see LoadLabFile); a problem, or empty. */
-std::string MergeBase(std::filesystem::path const& directory, picojson::value& root) {
+   with root's keys over it (see LoadLabFile), and sets `baseFile` to the base's path; a problem,
+   or empty. */
+std::string
+MergeBase(std::filesystem::path const& directory, picojson::value& root, std::string& baseFile) {
   picojson::object& fields = root.get<picojson::object>();
   auto const found = fields.find("base");
   if (found == fields.end()) {
@@ -1132,6 +1134,7 @@ std::string MergeBase(std::filesystem::path const& directory, picojson::value& r
   if (!ReadJsonObject(basePath.string(), base, error)) {
     return "base: " + error;
   }
+  baseFile = basePath.string();
   picojson::object merged = base.get<picojson::object>();
   if (merged.contains("base")) {
     return "base " + basePath.string() + " names a base itself";
@@ -1272,7 +1275,8 @@ bool LoadLabFile(
     }
     directory = (directory / named->second.get<std::string>()).lexically_normal();
   }
-  if (std::string problem = MergeBase(directory, root); !problem.empty()) {
+  std::string baseFile;
+  if (std::string problem = MergeBase(directory, root, baseFile); !problem.empty()) {
     error = path + ": " + problem;
     return false;
   }
@@ -1328,6 +1332,7 @@ bool LoadLabFile(
     return false;
   }
   loaded.source = path;
+  loaded.baseSource = baseFile;
   config = std::move(loaded);
   return true;
 }

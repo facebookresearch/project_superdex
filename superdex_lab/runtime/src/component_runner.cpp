@@ -39,11 +39,13 @@ namespace superdex::lab {
 BindContext::BindContext(ComponentRunner& runner, std::string_view name, std::string params)
     : KindBind{std::move(params)}, _runner{runner}, _name{name} {}
 
-std::string BindContext::LabPath(std::string const& path) const {
+std::string BindContext::LabPath(std::string const& path) {
   std::string const directory = _runner._host.LabDirectory();
-  return std::filesystem::path{path}.is_absolute() || directory.empty()
+  std::string resolved = std::filesystem::path{path}.is_absolute() || directory.empty()
       ? path
       : (std::filesystem::path{directory} / path).string();
+  _runner._labFiles.insert(resolved);
+  return resolved;
 }
 
 int BindContext::Object(std::string_view name) {
