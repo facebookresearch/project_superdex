@@ -3079,19 +3079,45 @@ TEST_P(MochiPosedSoftSkinnedStaticContact, ContactAssembly) {
   RunTest();
 
   // The finite differences validate the dresidual only loosely (see RunTest), so validate the
-  // posed body's Jacobian wrt the joint DoFs against the chain rule through the bones. Assemble at
-  // a new skeleton pose first, so that a dense Jacobian left over from an earlier assembly fails.
+  // posed body's Jacobian wrt the joint DoFs against the chain rule through the bones, and the
+  // projection of its residual to the joint DoFs against that Jacobian. Assemble at a new skeleton
+  // pose with a displaced free node first, so that a dense Jacobian left over from an earlier
+  // assembly fails and the residual has stress.
   auto const& reg = GetRegistry();
   InitState();
-  AddToState(reg.get<CDofOffset const>(_articulated).dofsOffset, 0.01_r);
+  AddToState(ecs::Get<CDofOffset const>(reg, _articulated).dofsOffset, 0.01_r);
+  AddToState(ecs::Get<CDofOffset const>(reg, _soft).dofsOffset + 3, 0.01_r); // Node 1
   ComputeResponse(GradTarget::Current);
-  auto const& softJacobian = reg.get<CSoftSkinnedJacobianArticulated const>(_soft);
-  auto const& jacobian = reg.get<CArticulatedJacobian const>(_articulated).value;
+
+  auto const& softJacobian = ecs::Get<CSoftSkinnedJacobianArticulated const>(reg, _soft);
+  auto const& jacobian = ecs::Get<CArticulatedJacobian const>(reg, _articulated).value;
   RowMatrix<real> denseJacobian(RigidSize::kDAll * jacobian.NumLinks(), jacobian.NumDofs());
   jacobian.ToDense(denseJacobian);
-  RowMatrix<real> const expected = softJacobian.dBones * denseJacobian;
+
+  auto const& skinning = ecs::Get<CArticulatedSkinningData const>(reg, _soft).skinningTransform;
+  DynamicArray<RigidBodyVel> linkVelocities(jacobian.NumLinks());
+  Matrix<real> expected(softJacobian.dJoints.Rows(), jacobian.NumDofs());
+  for (int dof = 0; dof < jacobian.NumDofs(); ++dof) {
+    for (int link = 0; link < jacobian.NumLinks(); ++link) {
+      auto const at = [&](int row) { return denseJacobian(RigidSize::kDAll * link + row, dof); };
+      linkVelocities[link].SetVCom(Vec4r{at(0), at(1), at(2)});
+      linkVelocities[link].SetOmega(Vec4r{at(3), at(4), at(5)});
+    }
+    skinning.DTransformDBones</*kTangentVel=*/true>(
+        ecs::Get<CArticulatedLinkTransforms<TimeStep::Current> const>(reg, _articulated),
+        ecs::Get<CNodePositions const>(reg, _soft).value,
+        MakeConstSpan(linkVelocities),
+        expected.Col(dof));
+  }
+
   real constexpr kTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-12_r : 1e-5_r;
   EXPECT_LE(RowMatrix<real>(expected - softJacobian.dJoints).Norm(), kTol * expected.Norm());
+
+  ColumnVector<real> const expectedResidual =
+      expected.Transpose() * ecs::Get<CSoftSkinnedUnposedSnle const>(reg, _soft).fullResidual;
+  ColumnVector<real> const residual = denseJacobian.Transpose() *
+      ecs::Get<CArticulatedSkinnedBodyLinkResidual const>(reg, _soft).residual;
+  EXPECT_LE(ColumnVector<real>(residual - expectedResidual).Norm(), kTol * expectedResidual.Norm());
 }
 
 INSTANTIATE_TEST_SUITE_P(

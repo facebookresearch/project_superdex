@@ -21,7 +21,6 @@
 #include <mochi_core/linear_algebra/krylov_interop.h>
 #include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/dynamic_array.h>
-#include <mochi_core/utils/lie.h>
 #include <mochi_core/utils/task_scheduler.h>
 #include <mochi_core/utils/transform_rt_utils.h>
 
@@ -258,89 +257,65 @@ void DSkinningTransform::DTransformDBones(
   ParallelForRange("DTransformDBones", 0, numVertices, kMinVerticesPerTask, INT_MAX, workerTask);
 }
 
-void DSkinningTransform::DTransformDBones(
+void DSkinningTransform::DTransformDBonesTranspose(
     Span<TransformRT const> boneTransforms,
-    ColumnVectorView<real const, krylov::kDynamic> input,
-    SparseMatrix<real>& outputDBones,
+    ColumnVectorView<real const> unposedPositions,
+    ColumnVectorView<real const> input,
+    ColumnVectorView<real> output,
     Span<int const> activeVertices) const {
-  // NOTE: This method could be implemented using SIMD matrices instead of linear algebra library
-  // matrices. The former is slightly faster but requires introducing overloads for the transpose
-  // and matrix-matrix product of rectangular SIMD matrices that would be error-prone.
   MOCHI_PROFILE_SCOPE();
   static_assert(RigidSize::kDim == 3, "Only supported for 3D");
   MOCHI_ASSERT_VERBOSE(boneTransforms.size() == GetBoneCount());
-  MOCHI_ASSERT_VERBOSE(input.Rows() % RigidSize::kDim == 0 && input.Rows() == outputDBones.Rows());
+  MOCHI_ASSERT_VERBOSE(
+      unposedPositions.Rows() == RigidSize::kDim * GetNumVertices() &&
+      input.Rows() == unposedPositions.Rows());
+  MOCHI_ASSERT_VERBOSE(output.Rows() == RigidSize::kDAll * GetBoneCount());
+  MOCHI_ASSERT_VERBOSE(IsUnique(activeVertices));
 
-  MOCHI_FILO_STACK_ALLOCATOR(alloc, details::kBoneTransformsStackSize);
-  DynamicArray<VMatrix4x4r> preMatT(&alloc); // preMatT = (R * preTransform)^T
-  details::ComputeRotatedPreTransforms(*this, boneTransforms, preMatT);
-
-  auto workerTask = [&](int loopBegin, int loopEnd) {
-    for (int i = loopBegin; i < loopEnd; ++i) {
-      int const vertexId = activeVertices.empty() ? i : activeVertices[i];
-      auto outRowValues = outputDBones.Values(vertexId * RigidSize::kDim);
-      MOCHI_ASSERT_VERBOSE(
-          isize(outRowValues) == outputDBones.Values(vertexId * RigidSize::kDim + 1).size() &&
-          isize(outRowValues) == outputDBones.Values(vertexId * RigidSize::kDim + 2).size() &&
-          isize(outRowValues) == RigidSize::kDAll * isize(perVertexBones[vertexId]));
-
-      Vec4r inPoint = ToSimdPoint(Load<RigidSize::kDim, Vec4r>(&input[vertexId * RigidSize::kDim]));
-      int colOffset = 0;
-      for (auto const& [boneId, weight] : perVertexBones[vertexId]) {
-        // Directly operate on the RigidSize::kDim x RigidSize::kDAll block in the output sparse
-        // matrix that corresponds to the current (vertex, bone) pair.
-        RowMatrixView<real, RigidSize::kDim, RigidSize::kDAll, krylov::kDynamic> outBlock(
-            outRowValues.data() + colOffset,
-            RigidSize::kDim,
-            RigidSize::kDAll,
-            isize(outRowValues));
-
-        // Derivatives w.r.t. translation parameters.
-        auto translationBlock = outBlock.template LeftCols<RigidSize::kDTrans>(RigidSize::kDTrans);
-        translationBlock.SetZero();
-        translationBlock(0, 0) = weight;
-        translationBlock(1, 1) = weight;
-        translationBlock(2, 2) = weight;
-
-        // Derivatives w.r.t. rotation parameters.
-        auto const inPointTransformed = weight * DotVecMat4x4(inPoint, preMatT[boneId]);
-        outBlock.template RightCols<RigidSize::kDRot>(RigidSize::kDRot) =
-            AsMatrixView(lie::DMultRotVecDRot(inPointTransformed));
-
-        colOffset += RigidSize::kDAll;
-      }
-    }
+  // The block of the derivative with respect to the bone parameters, for a vertex and a bone, is
+  // [w I | sk(-p)] (see DTransformDJoints), so its transpose maps a value v to [w v; p x v].
+  struct BoneSums {
+    Vec4r forces;
+    Vec4r torques;
   };
 
-  constexpr int kMinFlopsPerTask = 200000; // 40 μs @ 5 GFLOPs (small matrix operations).
-  constexpr int kFlopsPerVertex = RigidSize::kDim *
-      (RigidSize::kDRot * (2 * RigidSize::kDim + 1) + RigidSize::kDTrans); // Lower bound.
-  constexpr int kMinVerticesPerTask = Max(1, kMinFlopsPerTask / kFlopsPerVertex);
-  int const numVertices =
-      activeVertices.empty() ? input.Rows() / RigidSize::kDim : isize(activeVertices);
-  ParallelForRange("DTransformDBones", 0, numVertices, kMinVerticesPerTask, INT_MAX, workerTask);
-}
+  MOCHI_FILO_STACK_ALLOCATOR(
+      alloc,
+      details::kBoneTransformsStackSize + details::kMaxStackBones * sizeof(BoneSums) +
+          alignof(BoneSums));
+  DynamicArray<VMatrix4x4r> preMatT(&alloc); // preMatT = (R * preTransform)^T
+  details::ComputeRotatedPreTransforms(*this, boneTransforms, preMatT);
+  DynamicArray<BoneSums> sums(GetBoneCount(), BoneSums{}, &alloc);
 
-SparseMatrix<real> DSkinningTransform::CreateDBones() const {
-  constexpr int kNumParams = RigidSize::kDAll;
+  // TODO: Explore looping over per-bone vertex lists (CSC), accumulating each bone's moment tensor
+  // sum(w (x - o_b) v^T) instead of per-pair cross products, which removes the store-to-load
+  // chains through the bone sums. A prototype made the loop 1.8-4.5x faster for ~85 more lines.
 
-  DynamicArray<int> cols;
-  DynamicArray<int> ptr;
-  cols.reserve(totalPairs * kNumParams * kDSkinningDofsPerVertex);
-  ptr.reserve(kDSkinningDofsPerVertex * GetNumVertices() + 1);
-  ptr.push_back(0);
-  for (int vertexId = 0; vertexId < GetNumVertices(); ++vertexId) {
-    for (int lr = 0; lr < kDSkinningDofsPerVertex; ++lr) {
-      for (auto const& [boneId, weight] : perVertexBones[vertexId]) {
-        for (int paramId = 0; paramId < kNumParams; ++paramId) {
-          cols.push_back(kNumParams * boneId + paramId);
-        }
-      }
-      ptr.push_back(isize(cols));
+  // SIMD stores may alias any memory, so the loop reads what it needs from locals.
+  int const* const active = activeVertices.empty() ? nullptr : activeVertices.data();
+  real const* const inPoints = unposedPositions.Data();
+  real const* const inValues = input.Data();
+  VMatrix4x4r const* const preMat = preMatT.data();
+  VertexBones const* const vertexBones = perVertexBones.data();
+  BoneSums* const boneSums = sums.data();
+  int const numVertices = active ? isize(activeVertices) : GetNumVertices();
+  for (int i = 0; i < numVertices; ++i) {
+    int const vertexId = active ? active[i] : i;
+    Vec4r const inPoint =
+        ToSimdPoint(Load<RigidSize::kDim, Vec4r>(inPoints + RigidSize::kDim * vertexId));
+    Vec4r const value = Load<RigidSize::kDim, Vec4r>(inValues + RigidSize::kDim * vertexId);
+    for (auto const [boneId, weight] : vertexBones[vertexId]) {
+      Vec4r const weightedValue = weight * value;
+      boneSums[boneId].forces += weightedValue;
+      boneSums[boneId].torques += Cross3(DotVecMat4x4(inPoint, preMat[boneId]), weightedValue);
     }
   }
 
-  return {GetBoneCount() * kNumParams, Graph<int, int>(std::move(ptr), std::move(cols))};
+  for (int boneId = 0; boneId < GetBoneCount(); ++boneId) {
+    Store<RigidSize::kDTrans>(&output[RigidSize::kDAll * boneId], sums[boneId].forces);
+    Store<RigidSize::kDRot>(
+        &output[RigidSize::kDAll * boneId + RigidSize::kDTrans], sums[boneId].torques);
+  }
 }
 
 void DSkinningTransform::DTransformDJoints(
@@ -363,9 +338,9 @@ void DSkinningTransform::DTransformDJoints(
   DynamicArray<VMatrix4x4r> preMatT(&alloc); // preMatT = (R * preTransform)^T
   details::ComputeRotatedPreTransforms(*this, boneTransforms, preMatT);
 
-  // The block of DTransformDBones's output for a vertex and a bone is [w I | sk(-p)], with p the
-  // vertex mapped by the bone's rotation and pre-transform, times w. The rows of a vertex are
-  // accumulated over its bones in registers, kSize columns at a time.
+  // The block of the derivative with respect to the bone parameters, for a vertex and a bone, is
+  // [w I | sk(-p)], with p the vertex mapped by the bone's rotation and pre-transform, times w. The
+  // rows of a vertex are accumulated over its bones in registers, kSize columns at a time.
   struct BoneTerm {
     real weight;
     Real3 point;
@@ -399,7 +374,9 @@ void DSkinningTransform::DTransformDJoints(
       for (auto const& [boneId, weight] : vertexBones[vertexId]) {
         Vec4r const point = weight * DotVecMat4x4(inPoint, preMat[boneId]);
         termData[numTerms++] = {
-            weight, ToReal3(point), inRows + RigidSize::kDAll * boneId * inStride};
+            .weight = weight,
+            .point = ToReal3(point),
+            .rows = inRows + RigidSize::kDAll * boneId * inStride};
       }
 
       real* const out = outRows + RigidSize::kDim * vertexId * outStride;

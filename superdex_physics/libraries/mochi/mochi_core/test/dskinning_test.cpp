@@ -123,9 +123,9 @@ static ColumnVector<real, 2 * RigidSize::kDAll> SampleBoneParameterDirection() {
   return {1.0_r, 2.0_r, 3.0_r, 4.0_r, 5.0_r, 6.0_r, 1.0_r, -0.5_r, 2.0_r, -3.0_r, 4.0_r, -2.0_r};
 }
 
-static std::array<RigidBodyVel, 2> SampleBoneVelocities() {
-  ColumnVector<real, 2 * RigidSize::kDAll> const direction = SampleBoneParameterDirection();
-  std::array<RigidBodyVel, 2> velocities;
+// Tangent bone velocities from bone parameter velocities, RigidSize::kDAll per bone.
+static DynamicArray<RigidBodyVel> BoneVelocities(Span<real const> direction) {
+  DynamicArray<RigidBodyVel> velocities(isize(direction) / RigidSize::kDAll);
   for (int boneId = 0; boneId < isize(velocities); ++boneId) {
     int const offset = boneId * RigidSize::kDAll;
     velocities[boneId].SetVCom(Load<RigidSize::kDTrans, Vec4r>(&direction[offset]));
@@ -155,7 +155,6 @@ TEST(DSkinning, ConstructorMergesDuplicateBonesAndDropsZeroWeights) {
       skinningIndices, skinningWeights, kWeightsPerNode, DynamicArray<TransformRT>(kNumBones));
 
   ASSERT_EQ(dskinning.perVertexBones.size(), 2);
-  EXPECT_EQ(dskinning.totalPairs, 3);
 
   auto const& firstVertexBones = dskinning.perVertexBones[0];
   ASSERT_EQ(firstVertexBones.size(), 2);
@@ -188,12 +187,9 @@ TEST(DSkinning, CompareTransformToDRT) {
   }
   RowMatrix<real, krylov::kDynamic, kDim> outJacobianTest(numDofs, kDim);
   RowMatrix<real> outJacobianTruth(numDofs, kDim);
-  RowMatrix<real> outDParamsTruth(numDofs, numDofs);
 
   dskinning.Transform(MakeConstSpan(trans), AsConstView(inputVec), AsView(outVecTest));
   dskinning.DTransform(MakeConstSpan(trans), AsConstView(inJacobian), AsView(outJacobianTest));
-  auto dOutParamsTest = dskinning.CreateDBones();
-  dskinning.DTransformDBones(MakeConstSpan(trans), AsConstView(inputVec), dOutParamsTest);
 
   for (int input = 0; input < trans.size(); ++input) {
     TransformSRT const preTransform{preTransforms[input]};
@@ -207,11 +203,6 @@ TEST(DSkinning, CompareTransformToDRT) {
         AsConstView(inJacobian.MiddleRows(input * kDim, kDim)),
         outJacobianTruth.MiddleRows(input * kDim, kDim),
         preTransform);
-    DTransformDParametersBatch(
-        trans[input],
-        inputVec.Slice(input * kDim, kDim),
-        outDParamsTruth.Block(input * kDim, 0, kDim, RigidSize::kDAll),
-        preTransform);
   }
 
   ColumnVector<real> diffTransform = outVecTest - outVecTruth;
@@ -219,21 +210,6 @@ TEST(DSkinning, CompareTransformToDRT) {
 
   RowMatrix<real> diffDTransform = outJacobianTest - outJacobianTruth;
   EXPECT_NEAR_EQ(diffDTransform.Norm(), 0_r);
-
-  // Output dparams should be block diagonal
-  for (int row = 0; row < dOutParamsTest.Rows(); ++row) {
-    auto vals = dOutParamsTest.Values(row);
-    auto idx = dOutParamsTest.Indices(row);
-
-    EXPECT_EQ(vals.size(), RigidSize::kDAll);
-    EXPECT_EQ(idx.size(), RigidSize::kDAll);
-
-    for (int param = 0; param < RigidSize::kDAll; ++param) {
-      int vertex = row / kDim;
-      EXPECT_NEAR_EQ(vals[param], outDParamsTruth(row, param));
-      EXPECT_EQ(idx[param], vertex * RigidSize::kDAll + param);
-    }
-  }
 }
 
 using dfunc_t = std::function<ColumnVector<real>(ColumnVectorView<real const>)>;
@@ -379,53 +355,8 @@ TEST(DSkinning, VectorDTransformSupportsActiveVerticesAndAliasing) {
   EXPECT_NEAR_EQ(aliasingDifference.Norm(), 0_r);
 }
 
-// Checks that the sparse matrix of derivatives with respect to bone parameters
-// is correct by manually checking the entries.
-TEST(DSkinning, ValidateDBones) {
-  auto [dskinning, trans, inputVec] = SampleTwoVerticesTwoBones(DynamicArray<TransformRT>(2));
-
-  auto dbones = dskinning.CreateDBones();
-
-  dskinning.DTransformDBones(MakeConstSpan(trans), inputVec, dbones);
-
-  constexpr int kDim = kDSkinningDofsPerVertex;
-  constexpr real kExpectedWeights[2][2] = {
-      {0.25_r, 0.75_r},
-      {0.75_r, 0.25_r},
-  };
-  for (int vertexId = 0; vertexId < dbones.Rows() / kDim; ++vertexId) {
-    for (int bone = 0; bone < trans.size(); ++bone) {
-      int start = bone * RigidSize::kDAll;
-      int len = RigidSize::kDAll;
-
-      auto vertexInput = inputVec.Slice(kDim * vertexId, kDim);
-      RowMatrix<real> dboneTruth(kDim, RigidSize::kDAll);
-      DTransformDParametersBatch(trans[bone], vertexInput, AsView(dboneTruth));
-
-      for (int dim = 0; dim < kDim; ++dim) {
-        int row = kDim * vertexId + dim;
-        auto vals = dbones.Values(row);
-        auto idx = dbones.Indices(row);
-
-        EXPECT_EQ(vals.size(), RigidSize::kDAll * trans.size());
-        EXPECT_EQ(idx.size(), RigidSize::kDAll * trans.size());
-
-        auto valsSub = vals.subspan(start, len);
-        auto idxSub = idx.subspan(start, len);
-
-        real const weight = kExpectedWeights[vertexId][bone];
-
-        for (int param = 0; param < RigidSize::kDAll; ++param) {
-          EXPECT_NEAR_EQ(valsSub[param], weight * dboneTruth(dim, param));
-          EXPECT_EQ(idxSub[param], bone * RigidSize::kDAll + param);
-        }
-      }
-    }
-  }
-}
-
-// Checks that the derivative of a skinning operation with respect to bone transform parameters
-// is consistent with finite different approximation.
+// Checks that the derivative of a skinning operation with respect to bone transform parameters,
+// applied to tangent bone velocities, is consistent with a finite difference approximation.
 TEST(DSkinning, ConsistencyTestDBones) {
   auto sample = SampleTwoVerticesTwoBones(SamplePreTransforms());
   auto& dskinning = std::get<0>(sample);
@@ -456,44 +387,22 @@ TEST(DSkinning, ConsistencyTestDBones) {
   }
 
   auto const dirVec = SampleBoneParameterDirection();
-
-  auto dbones = dskinning.CreateDBones();
-  dskinning.DTransformDBones(MakeConstSpan(trans), inputVec, dbones);
-
-  ColumnVector<real> testVec(dbones.Rows());
-  testVec = dbones * dirVec;
-
-  TestLieDerivative(func, initialParamsVec, dirVec, 0.001_r, testVec);
-}
-
-TEST(DSkinning, DTransformDBonesTangent) {
-  auto [dskinning, transforms, unposedPositions] = SampleTwoVerticesTwoBones(SamplePreTransforms());
-  auto const transformSpan = MakeConstSpan(transforms);
-  auto const direction = SampleBoneParameterDirection();
-  auto const boneVelocities = SampleBoneVelocities();
-
+  auto const boneVelocities = BoneVelocities(dirVec.GetConstSpan());
   for (RigidBodyVel const& velocity : boneVelocities) {
     EXPECT_TRUE(velocity.IsVSymDirty());
     EXPECT_EQ(ToNdArraySym3x3(velocity.GetOmegaAndVSym().second), Matrix3x3r{});
   }
 
-  ColumnVector<real> directResult(unposedPositions.Rows());
+  ColumnVector<real> testVec(inputVec.Rows());
   dskinning.DTransformDBones</*kTangentVel=*/true>(
-      transformSpan,
-      AsConstView(unposedPositions),
-      MakeConstSpan(boneVelocities),
-      AsView(directResult));
+      MakeConstSpan(trans), AsConstView(inputVec), MakeConstSpan(boneVelocities), AsView(testVec));
 
-  auto dbones = dskinning.CreateDBones();
-  dskinning.DTransformDBones(transformSpan, AsConstView(unposedPositions), dbones);
-  ColumnVector<real> const matrixResult = dbones * direction;
-  ColumnVector<real> const difference = directResult - matrixResult;
-  EXPECT_NEAR_EQ(difference.Norm(), 0_r);
+  TestLieDerivative(func, initialParamsVec, dirVec, 0.001_r, testVec);
 }
 
 TEST(DSkinning, DTransformDBonesSupportsActiveVertices) {
   auto [dskinning, transforms, unposedPositions] = SampleTwoVerticesTwoBones(SamplePreTransforms());
-  auto const boneVelocities = SampleBoneVelocities();
+  auto const boneVelocities = BoneVelocities(SampleBoneParameterDirection().GetConstSpan());
 
   ColumnVector<real> expected(unposedPositions.Rows());
   dskinning.DTransformDBones</*kTangentVel=*/true>(
@@ -569,18 +478,31 @@ TEST(DSkinning, DTransformDBonesFinite) {
   ExpectOnlySecondVertexWritten(AsConstView(activeResult), AsConstView(expected));
 }
 
-TEST(DSkinning, DTransformDJointsMatchesDBonesProduct) {
-  auto [dskinning, transforms, unposedPositions] = SampleTwoVerticesTwoBones(SamplePreTransforms());
+TEST(DSkinning, DTransformDJointsAndDBonesTransposeMatchDBones) {
+  // The third bone has no vertices.
+  auto [dskinning, transforms, unposedPositions] =
+      SampleTwoVerticesTwoBones(SampleThreePreTransforms());
+  transforms.push_back(SampleTransform3());
   auto const transformSpan = MakeConstSpan(transforms);
+  int const numBoneParams = RigidSize::kDAll * isize(transforms);
+
+  // The derivative with respect to the bone parameters, a column at a time.
+  Matrix<real> dbones(unposedPositions.Rows(), numBoneParams);
+  for (int param = 0; param < numBoneParams; ++param) {
+    ColumnVector<real> unit = ColumnVector<real>::Zero(numBoneParams);
+    unit[param] = 1_r;
+    dskinning.DTransformDBones</*kTangentVel=*/true>(
+        transformSpan,
+        AsConstView(unposedPositions),
+        MakeConstSpan(BoneVelocities(unit.GetConstSpan())),
+        dbones.Col(param));
+  }
 
   // Covers both full and partial vectors of columns.
   constexpr int kNumJoints = 19;
   static_assert(kNumJoints > Simd<real>::kSize && kNumJoints % Simd<real>::kSize != 0);
-  RowMatrix<real> dBonesDJoints(2 * RigidSize::kDAll, kNumJoints);
+  RowMatrix<real> dBonesDJoints(numBoneParams, kNumJoints);
   dBonesDJoints.SetRandom(1, -1_r, 1_r);
-
-  auto dbones = dskinning.CreateDBones();
-  dskinning.DTransformDBones(transformSpan, AsConstView(unposedPositions), dbones);
   RowMatrix<real> expected = dbones * dBonesDJoints;
 
   RowMatrix<real> result(unposedPositions.Rows(), kNumJoints);
@@ -598,4 +520,24 @@ TEST(DSkinning, DTransformDJointsMatchesDBonesProduct) {
       MakeConstSpan(activeVertices));
   expected.TopRows(kDSkinningDofsPerVertex).SetConstant(-1_r);
   EXPECT_TRUE(test::NearEqualMatrices(expected, result));
+
+  ColumnVector<real> values(unposedPositions.Rows());
+  values.SetRandom(2, -1_r, 1_r);
+  ColumnVector<real> expectedBones = dbones.Transpose() * values;
+  ColumnVector<real> bones(numBoneParams);
+  bones.SetConstant(-1_r);
+  dskinning.DTransformDBonesTranspose(
+      transformSpan, AsConstView(unposedPositions), AsConstView(values), AsView(bones));
+  EXPECT_TRUE(test::NearEqualMatrices(expectedBones, bones));
+
+  bones.SetConstant(-1_r);
+  dskinning.DTransformDBonesTranspose(
+      transformSpan,
+      AsConstView(unposedPositions),
+      AsConstView(values),
+      AsView(bones),
+      MakeConstSpan(activeVertices));
+  values.TopRows(kDSkinningDofsPerVertex).SetZero();
+  expectedBones = dbones.Transpose() * values;
+  EXPECT_TRUE(test::NearEqualMatrices(expectedBones, bones));
 }

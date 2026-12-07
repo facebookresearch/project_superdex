@@ -56,6 +56,5 @@ mochi::DSkinningTransform::DSkinningTransform(
       }
     }
     std::ranges::sort(vertexBones);
-    totalPairs += isize(vertexBones);
   }
 }

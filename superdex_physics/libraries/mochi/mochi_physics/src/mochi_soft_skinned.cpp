@@ -51,7 +51,7 @@ static constexpr int kArticulatedIdx = CSkinnedInteractionSnle::kArticulatedIdx;
 void skinned::EntityAssembleBody(
     AssemblyParams const& params, // external parameter
     TaskSemaphore const& softAssemblySem,
-    ecs::PartialRegistry<CDofOffset const> reg,
+    ecs::PartialRegistry<CDofOffset const, CArticulatedLinkTransforms<TimeStep::Current> const> reg,
     ecs::CtxGlobal<CSceneGravity const> sceneGravity,
     ecs::OptionalTag<TagUseGravity> hasGravityTag,
     ecs::OptionalTag<TagUseInertia> hasInertiaTag,
@@ -65,8 +65,11 @@ void skinned::EntityAssembleBody(
     CMassMatrix const* massMatrix,
     CDofOffset const& dofOffset,
     CActiveVolumeElements const* activeVolElems,
+    CActiveUniqueNodes const* activeNodes,
     CSkinnedComposition const& composition,
     CTimeIntegratorState const& intState,
+    CArticulatedSkinningData const& skinningData,
+    CNodePositions const& positions,
     CSoftSkinnedJacobianArticulated const& jacobianArticulated,
     CSoftSkinnedJacobianDynamic const& jacobianSoft,
     CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned> const& currDispl,
@@ -144,9 +147,16 @@ void skinned::EntityAssembleBody(
 
     // Transform the soft-actor residual to link space by the skinning Jacobian wrt bones.
     // articulated::compound::ProjectFullResidual projects it to the joint DoFs, which is equivalent
-    // to Jart^T r, since Jart = dBones * J.
-    jacobianArticulated.dBones.TransposeApply(
-        AsConstView(outSoftSkinnedSnle.fullResidual), AsView(outLinkResidual.residual));
+    // to Jart^T r, since Jart is that Jacobian times the articulated Jacobian.
+    MOCHI_ASSERT_VERBOSE(
+        !activeNodes || activeVolElems,
+        "Active nodes require active volume elements, as the projection skips the other nodes.");
+    skinningData.skinningTransform.DTransformDBonesTranspose(
+        reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(composition.articulated),
+        positions.value,
+        AsConstView(outSoftSkinnedSnle.fullResidual),
+        AsView(outLinkResidual.residual),
+        activeNodes ? activeNodes->ViewIds() : Span<int const>{});
     outLinkResidual.isActive = true;
   }
 
@@ -380,8 +390,6 @@ InitEnergyTerms(entt::registry& reg, entt::entity e, SoftSkinnedActorParams cons
 
   // Emplace Jacobians for the soft actor mesh.
   auto& jacobianArticulated = reg.emplace<CSoftSkinnedJacobianArticulated>(e);
-  jacobianArticulated.dBones =
-      ecs::Get<CArticulatedSkinningData const>(reg, e).skinningTransform.CreateDBones();
   jacobianArticulated.dJoints =
       RowMatrix<real>::Zero(3 * numNodes, articulatedProps.reducedDofsDim);
   reg.get_or_emplace<CDenseArticulatedJacobian>(articulated)
@@ -663,7 +671,7 @@ static void ExpandArticulatedJacobian(
 }
 
 /*
- * System to update the Jacobian of a soft skinned mesh wrt bones and joints.
+ * System to update the Jacobian of a soft skinned mesh wrt joints.
  */
 static void ResolveJacobianDJoints(
     ecs::PartialRegistry<
@@ -674,22 +682,12 @@ static void ResolveJacobianDJoints(
     CActiveUniqueNodes const* activeNodes,
     CArticulatedSkinningData const& skinningData,
     CSoftSkinnedJacobianArticulated& outJacobian) {
-  // Compute Jacobian DBones
-  auto const& linkTransforms =
-      reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(composition.articulated);
-  Span<int const> activeNodesSpan = activeNodes ? activeNodes->ViewIds() : Span<int const>{};
-  skinningData.skinningTransform.DTransformDBones(
-      linkTransforms, positions.value, outJacobian.dBones, activeNodesSpan);
-
-  // Compute Jacobian DJoints by chain rule with Jacobian DBones/DJoints
-  auto const& articulatedJacobian =
-      reg.get<CDenseArticulatedJacobian const>(composition.articulated);
   skinningData.skinningTransform.DTransformDJoints(
-      linkTransforms,
+      reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(composition.articulated),
       positions.value,
-      articulatedJacobian.value,
+      reg.get<CDenseArticulatedJacobian const>(composition.articulated).value,
       outJacobian.dJoints,
-      activeNodesSpan);
+      activeNodes ? activeNodes->ViewIds() : Span<int const>{});
 }
 
 /*

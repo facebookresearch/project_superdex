@@ -58,14 +58,13 @@ struct CSoftSkinnedJacobianDynamic : public VariantJacobian {
       : VariantJacobian(isBlockDiag, numRows, numCols) {}
 };
 
-// Jacobians of the skinned mesh wrt bone parameters and wrt articulated DoFs.
+// Jacobian of the skinned mesh wrt articulated DoFs.
 struct CSoftSkinnedJacobianArticulated : public NoCopy {
-  SparseMatrix<real> dBones;
   RowMatrix<real> dJoints;
 };
 
 // Jacobian of an articulated actor with soft skinned actors, in dense form, for their
-// dJoints = dBones * value. skinned::UpdateJacobiansPipeline expands it once for all of them.
+// DTransformDJoints. skinned::UpdateJacobiansPipeline expands it once for all of them.
 struct CDenseArticulatedJacobian : public NoCopy {
   RowMatrix<real> value;
 };
@@ -93,7 +92,7 @@ namespace skinned {
 void EntityAssembleBody(
     AssemblyParams const& params, // external parameter
     TaskSemaphore const& softAssemblySem,
-    ecs::PartialRegistry<CDofOffset const> reg,
+    ecs::PartialRegistry<CDofOffset const, CArticulatedLinkTransforms<TimeStep::Current> const> reg,
     ecs::CtxGlobal<CSceneGravity const> sceneGravity,
     ecs::OptionalTag<TagUseGravity> hasGravityTag,
     ecs::OptionalTag<TagUseInertia> hasInertiaTag,
@@ -107,8 +106,11 @@ void EntityAssembleBody(
     CMassMatrix const* massMatrix,
     CDofOffset const& dofOffset,
     CActiveVolumeElements const* activeVolElems,
+    CActiveUniqueNodes const* activeNodes,
     CSkinnedComposition const& composition,
     CTimeIntegratorState const& intState,
+    CArticulatedSkinningData const& skinningData,
+    CNodePositions const& positions,
     CSoftSkinnedJacobianArticulated const& jacobianArticulated,
     CSoftSkinnedJacobianDynamic const& jacobianSoft,
     CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned> const& currDispl,
