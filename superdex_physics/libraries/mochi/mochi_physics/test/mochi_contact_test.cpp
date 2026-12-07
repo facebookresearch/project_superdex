@@ -5622,6 +5622,7 @@ TEST_IF_F(MOCHI_HAS_THREADS, MochiParallelSoftPlate, MatchesSerialAssembly) {
       /*dt*/ 0.02_r,
       [&](entt::registry& reg, entt::entity /*island*/, SnleProblem<real>& /*problem*/) {
         auto& collisions = reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(plate);
+
         auto const assemble = [&](bool singleThreaded) {
           // The assembly regrows the cleared forces, which debug builds fill with NaN, so that it
           // must write each of them.
@@ -5637,6 +5638,7 @@ TEST_IF_F(MOCHI_HAS_THREADS, MochiParallelSoftPlate, MatchesSerialAssembly) {
           }
           return assembly;
         };
+
         ThreadedAssembly const serial = assemble(/*singleThreaded*/ true);
         ThreadedAssembly const parallel = assemble(/*singleThreaded*/ false);
 

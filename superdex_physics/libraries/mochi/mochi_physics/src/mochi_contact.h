@@ -170,16 +170,17 @@ struct CDeformableAsyncContactResponses : NoCopy {
   };
 
   // Responses of the contacts of a collision, by point, in the colliding actor's local frame (see
-  // TransformContactForceToCollidingLocal).
+  // TransformContactForceToCollidingLocal). A collision without contacts keeps those of its last
+  // evaluation, which no contact range refers to.
   struct CollisionResponses {
     entt::entity colliderEntity = {};
 
     // Requested energy, force and force derivative.
-    CollisionResponseResult response;
+    CollisionResponseResult response = {};
 
     // Non-potential energy and force, if the collision reports them (see
     // ReportsContactNonPotentialTerms and HasNonPotentialTerms), else empty.
-    CollisionResponseResult nonPotential;
+    CollisionResponseResult nonPotential = {};
   };
 
   // Rebuilds the index from the contacts of collisions, for numContactElements contact elements of
@@ -238,7 +239,7 @@ struct CDeformableAsyncContactResponses : NoCopy {
   DynamicArray<int> _activeElements;
   DynamicArray<bool> _isActiveElement;
 
-  // Scratch of Build: the contact ranges in collision, then point order, with their elements.
+  // Scratch of BuildIndex: the contact ranges in collision, then point order, with their elements.
   struct ElementContactRange {
     int element = 0;
     ContactRange range;

@@ -734,7 +734,7 @@ TEST(CDeformableAsyncContactResponses, MatchesResponsesToCollisionsByCollider) {
 }
 
 // The tractions of a quadrature point sum the responses of its contacts in their lane, here of two
-// contacts at quadrature point 1 of lane 1, the second with twice the response of the first.
+// contacts at quadrature point 2 of lane 1, the second with twice the response of the first.
 TEST(BatchQuadTractions, SumsTheResponsesOfTheContactsOfEachQuadraturePoint) {
   constexpr int kBatchSize = kDefaultFemBatchSize;
   VMatrix3x3r const dForce{Vec4r{1_r, 2_r, 3_r}, Vec4r{2_r, 4_r, 5_r}, Vec4r{3_r, 5_r, 6_r}};
@@ -742,17 +742,18 @@ TEST(BatchQuadTractions, SumsTheResponsesOfTheContactsOfEachQuadraturePoint) {
   response.energy = {1.0, 2.0};
   response.force = {Real3{1_r, 2_r, 3_r}, Real3{2_r, 4_r, 6_r}};
   response.dforce = {dForce, dForce + dForce};
-  deformable::details::BatchQuadTractions<kBatchSize, /*kNumQuads*/ 2> tractions;
+  deformable::details::BatchQuadTractions<kBatchSize, /*kNumQuads*/ 3> tractions;
   tractions.Reset(/*assemEnergy*/ true, /*assemForce*/ true, /*assemDForce*/ true);
   for (int const point : {0, 1}) {
-    tractions.Add(/*q*/ 1, /*b*/ 1, response, point, true, true, true);
+    tractions.Add(/*q*/ 2, /*b*/ 1, response, point, true, true, true);
   }
 
   BatchDouble<kBatchSize> energy;
   BatchReal3<kBatchSize> force;
   BatchReal3x3<kBatchSize> sumDForce;
   NdArray<bool, kBatchSize> hasContact;
-  tractions({}, /*q*/ 1, &energy, &force, &sumDForce, hasContact);
+  tractions({}, /*q*/ 2, &energy, &force, &sumDForce, hasContact);
+
   NdArray<bool, kBatchSize> expectedHasContact{};
   expectedHasContact[1] = true;
   EXPECT_EQ(hasContact, expectedHasContact);
