@@ -17,6 +17,7 @@
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/dskinning.h>
 #include <mochi_core/utils/dtransform.h>
+#include <mochi_core/utils/simd.h>
 #include <mochi_core/utils/transform_srt.h>
 
 #include <gtest/gtest.h>
@@ -566,4 +567,35 @@ TEST(DSkinning, DTransformDBonesFinite) {
       AsView(activeResult),
       MakeConstSpan(activeVertices));
   ExpectOnlySecondVertexWritten(AsConstView(activeResult), AsConstView(expected));
+}
+
+TEST(DSkinning, DTransformDJointsMatchesDBonesProduct) {
+  auto [dskinning, transforms, unposedPositions] = SampleTwoVerticesTwoBones(SamplePreTransforms());
+  auto const transformSpan = MakeConstSpan(transforms);
+
+  // Covers both full and partial vectors of columns.
+  constexpr int kNumJoints = 19;
+  static_assert(kNumJoints > Simd<real>::kSize && kNumJoints % Simd<real>::kSize != 0);
+  RowMatrix<real> dBonesDJoints(2 * RigidSize::kDAll, kNumJoints);
+  dBonesDJoints.SetRandom(1, -1_r, 1_r);
+
+  auto dbones = dskinning.CreateDBones();
+  dskinning.DTransformDBones(transformSpan, AsConstView(unposedPositions), dbones);
+  RowMatrix<real> expected = dbones * dBonesDJoints;
+
+  RowMatrix<real> result(unposedPositions.Rows(), kNumJoints);
+  dskinning.DTransformDJoints(
+      transformSpan, AsConstView(unposedPositions), AsConstView(dBonesDJoints), AsView(result));
+  EXPECT_TRUE(test::NearEqualMatrices(expected, result));
+
+  result.SetConstant(-1_r);
+  std::array<int, 1> const activeVertices = {1};
+  dskinning.DTransformDJoints(
+      transformSpan,
+      AsConstView(unposedPositions),
+      AsConstView(dBonesDJoints),
+      AsView(result),
+      MakeConstSpan(activeVertices));
+  expected.TopRows(kDSkinningDofsPerVertex).SetConstant(-1_r);
+  EXPECT_TRUE(test::NearEqualMatrices(expected, result));
 }

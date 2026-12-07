@@ -19,6 +19,7 @@
 #include "dskinning.h"
 
 #include <mochi_core/linear_algebra/krylov_interop.h>
+#include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/lie.h>
 #include <mochi_core/utils/task_scheduler.h>
@@ -340,6 +341,124 @@ SparseMatrix<real> DSkinningTransform::CreateDBones() const {
   }
 
   return {GetBoneCount() * kNumParams, Graph<int, int>(std::move(ptr), std::move(cols))};
+}
+
+void DSkinningTransform::DTransformDJoints(
+    Span<TransformRT const> boneTransforms,
+    ColumnVectorView<real const> input,
+    RowMatrixView<real const> dBonesDJoints,
+    RowMatrixView<real> output,
+    Span<int const> activeVertices) const {
+  MOCHI_PROFILE_SCOPE();
+  static_assert(RigidSize::kDim == 3, "Only supported for 3D");
+  MOCHI_ASSERT_VERBOSE(boneTransforms.size() == GetBoneCount());
+  MOCHI_ASSERT_VERBOSE(
+      input.Rows() == RigidSize::kDim * GetNumVertices() && input.Rows() == output.Rows());
+  MOCHI_ASSERT_VERBOSE(
+      dBonesDJoints.Rows() == RigidSize::kDAll * GetBoneCount() &&
+      dBonesDJoints.Cols() == output.Cols());
+  MOCHI_ASSERT_VERBOSE(IsUnique(activeVertices));
+
+  MOCHI_FILO_STACK_ALLOCATOR(alloc, details::kBoneTransformsStackSize);
+  DynamicArray<VMatrix4x4r> preMatT(&alloc); // preMatT = (R * preTransform)^T
+  details::ComputeRotatedPreTransforms(*this, boneTransforms, preMatT);
+
+  // The block of DTransformDBones's output for a vertex and a bone is [w I | sk(-p)], with p the
+  // vertex mapped by the bone's rotation and pre-transform, times w. The rows of a vertex are
+  // accumulated over its bones in registers, kSize columns at a time.
+  struct BoneTerm {
+    real weight;
+    Real3 point;
+    real const* rows; // The bone's first row in dBonesDJoints.
+  };
+
+  using V = Simd<real>;
+  auto workerTask = [&](int loopBegin, int loopEnd) {
+    // SIMD stores may alias any memory, so the loops read what they need from locals.
+    int const numCols = output.Cols();
+    auto const inStride = static_cast<size_t>(dBonesDJoints.LeadDim());
+    auto const outStride = static_cast<size_t>(output.LeadDim());
+    real const* const inRows = dBonesDJoints.Data();
+    real* const outRows = output.Data();
+    real const* const inPoints = input.Data();
+    int const* const active = activeVertices.empty() ? nullptr : activeVertices.data();
+    VMatrix4x4r const* const preMat = preMatT.data();
+    VertexBones const* const vertexBones = perVertexBones.data();
+
+    MOCHI_FILO_STACK_ALLOCATOR(
+        termAlloc, details::kMaxStackBones * sizeof(BoneTerm) + alignof(BoneTerm));
+    DynamicArray<BoneTerm> terms(&termAlloc);
+    terms.resize_noinit(GetBoneCount()); // A vertex has at most one term per bone.
+    BoneTerm* const termData = terms.data();
+
+    for (int i = loopBegin; i < loopEnd; ++i) {
+      int const vertexId = active ? active[i] : i;
+      Vec4r const inPoint =
+          ToSimdPoint(Load<RigidSize::kDim, Vec4r>(inPoints + vertexId * RigidSize::kDim));
+      int numTerms = 0;
+      for (auto const& [boneId, weight] : vertexBones[vertexId]) {
+        Vec4r const point = weight * DotVecMat4x4(inPoint, preMat[boneId]);
+        termData[numTerms++] = {
+            weight, ToReal3(point), inRows + RigidSize::kDAll * boneId * inStride};
+      }
+
+      real* const out = outRows + RigidSize::kDim * vertexId * outStride;
+      auto const accumulate = [&](int col, int count) MOCHI_FORCE_INLINE_LAMBDA {
+        auto const load = [&](real const* ptr) MOCHI_FORCE_INLINE_LAMBDA {
+          return count == V::kSize ? Load<V>(ptr) : Load<V>(ptr, count);
+        };
+
+        V row0 = {};
+        V row1 = {};
+        V row2 = {};
+        for (int t = 0; t < numTerms; ++t) {
+          BoneTerm const& term = termData[t];
+          real const* const rows = term.rows + col;
+          V const tx = load(rows);
+          V const ty = load(rows + inStride);
+          V const tz = load(rows + 2 * inStride);
+          V const rx = load(rows + 3 * inStride);
+          V const ry = load(rows + 4 * inStride);
+          V const rz = load(rows + 5 * inStride);
+          row0 += term.weight * tx;
+          row0 += term.point[2] * ry;
+          row0 -= term.point[1] * rz;
+          row1 += term.weight * ty;
+          row1 -= term.point[2] * rx;
+          row1 += term.point[0] * rz;
+          row2 += term.weight * tz;
+          row2 += term.point[1] * rx;
+          row2 -= term.point[0] * ry;
+        }
+
+        if (count == V::kSize) {
+          Store(out + col, row0);
+          Store(out + outStride + col, row1);
+          Store(out + 2 * outStride + col, row2);
+        } else {
+          Store(out + col, row0, count);
+          Store(out + outStride + col, row1, count);
+          Store(out + 2 * outStride + col, row2, count);
+        }
+      };
+
+      int col = 0;
+      for (; col + V::kSize <= numCols; col += V::kSize) {
+        accumulate(col, V::kSize);
+      }
+      if (col < numCols) {
+        accumulate(col, numCols - col);
+      }
+    }
+  };
+
+  constexpr int kMinFlopsPerTask = 100000; // 20 μs @ 5 GFLOPs (SIMD operations).
+  constexpr int kFlopsPerBoneAndCol = 2 * 3 * RigidSize::kDim; // 3 multiply-adds per row.
+  int const flopsPerVertex = kFlopsPerBoneAndCol * output.Cols(); // Lower bound: one bone.
+  int const minVerticesPerTask = Max(1, kMinFlopsPerTask / Max(1, flopsPerVertex));
+  int const numVertices =
+      activeVertices.empty() ? input.Rows() / RigidSize::kDim : isize(activeVertices);
+  ParallelForRange("DTransformDJoints", 0, numVertices, minVerticesPerTask, INT_MAX, workerTask);
 }
 
 } // namespace mochi

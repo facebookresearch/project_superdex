@@ -684,13 +684,12 @@ static void ResolveJacobianDJoints(
   // Compute Jacobian DJoints by chain rule with Jacobian DBones/DJoints
   auto const& articulatedJacobian =
       reg.get<CDenseArticulatedJacobian const>(composition.articulated);
-  static_assert(
-      krylov::details::MatTraits<decltype(outJacobian.dJoints)>::kMajorDir ==
-      krylov::Direction::RowMajor); // Enforced for performance reasons.
-  static_assert(
-      krylov::details::MatTraits<decltype(articulatedJacobian.value)>::kMajorDir ==
-      krylov::Direction::RowMajor); // Enforced for performance reasons.
-  outJacobian.dJoints = outJacobian.dBones * articulatedJacobian.value;
+  skinningData.skinningTransform.DTransformDJoints(
+      linkTransforms,
+      positions.value,
+      articulatedJacobian.value,
+      outJacobian.dJoints,
+      activeNodesSpan);
 }
 
 /*

@@ -159,6 +159,18 @@ struct DSkinningTransform {
   // Creates storage for DTransformDBones
   inline SparseMatrix<real> CreateDBones() const;
 
+  // Compute the derivative of the forward map with respect to joint parameters, given the
+  // derivative of the bone parameters with respect to them, dBonesDJoints, with RigidSize::kDAll
+  // rows per bone: DTransformDBones's output times dBonesDJoints. When activeVertices is non-empty,
+  // only the rows of its vertices, which must be distinct, are written. output must not overlap
+  // input or dBonesDJoints.
+  inline void DTransformDJoints(
+      Span<TransformRT const> worldFromBoneTransforms,
+      ColumnVectorView<real const> input,
+      RowMatrixView<real const> dBonesDJoints,
+      RowMatrixView<real> output,
+      Span<int const> activeVertices = {}) const;
+
   TransformRT const& GetBonePreTransform(int boneId) const {
     MOCHI_ASSERT_VERBOSE(boneId >= 0 && boneId < GetBoneCount(), "Invalid bone index.");
     return preTransforms[boneId];
