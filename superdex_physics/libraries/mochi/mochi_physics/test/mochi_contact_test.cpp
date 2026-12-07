@@ -5621,7 +5621,8 @@ TEST_IF_F(MOCHI_HAS_THREADS, MochiParallelSoftPlate, MatchesSerialAssembly) {
       _scene,
       /*dt*/ 0.02_r,
       [&](entt::registry& reg, entt::entity /*island*/, SnleProblem<real>& /*problem*/) {
-        auto& collisions = reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(plate);
+        auto& collisions =
+            ecs::Get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(reg, plate);
 
         auto const assemble = [&](bool singleThreaded) {
           // The assembly regrows the cleared forces, which debug builds fill with NaN, so that it
