@@ -468,7 +468,6 @@ void mochi::soft::AssembleAsyncContact(
       activeBoundaryFaces ? activeBoundaryFaces->ViewIsActive() : Span<bool const>{});
 
   if (outContacts.Empty()) {
-    // No contacts.
     return;
   }
 

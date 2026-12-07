@@ -371,22 +371,6 @@ void EntityPostLastStage(
     CIntegrationVelocitySlices<DisplacementLayer::Default>& intVels,
     CIntegrationRodPoses& intPoses);
 
-void AssembleAsyncContact(
-    AssemblyParams const& params,
-    entt::entity e,
-    ecs::Included<TagRodActor, TagUseContact>,
-    ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
-    ecs::CtxGlobal<CSimulationParams const> simParams,
-    CTimeIntegratorState const& intState,
-    ContactAssemblyReg reg,
-    CFemSegmentDiscretization const& femDisc,
-    CContactLocal2GlobalMap const& contactL2g,
-    CContactNodalBasedStructure const& contactNbs,
-    CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& collisions,
-    CRootTransform const& rootTransform,
-    CDeformableAsyncContactResponses& outContacts,
-    CActorSnle& outActorSnle);
-
 void InitializeOnce(entt::registry& reg);
 
 // Compute deformed visual surface node positions (and optionally normals) for a rod actor.

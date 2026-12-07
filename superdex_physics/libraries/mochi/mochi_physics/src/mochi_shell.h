@@ -387,23 +387,6 @@ inline void SetMaterialParams(
   outMaterial = inParams;
 }
 
-void AssembleAsyncContact(
-    AssemblyParams const& params, // external parameter
-    entt::entity e,
-    ecs::Included<TagShellActor, TagUseContact>,
-    ecs::Excluded<TagUseDeformableContactSkin>,
-    ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
-    ecs::CtxGlobal<CSimulationParams const> simParams,
-    CTimeIntegratorState const& intState,
-    ContactAssemblyReg reg,
-    CFemSurfaceDiscretization const& femDisc,
-    CContactLocal2GlobalMap const& contactL2g,
-    CContactNodalBasedStructure const& contactNbs,
-    CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& collisions,
-    CRootTransform const& rootTransform,
-    CDeformableAsyncContactResponses& outContacts,
-    CActorSnle& outActorSnle);
-
 // Update CBoundingVolume.localShape based on the deformation of the shell. kStep selects the
 // displacement state used to compute the bounds.
 template <TimeStep kStep>

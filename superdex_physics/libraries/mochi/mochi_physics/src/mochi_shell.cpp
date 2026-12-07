@@ -25,7 +25,6 @@
 #include "mochi_integration.h"
 
 #include <optional>
-#include <type_traits>
 
 using namespace mochi;
 
@@ -423,70 +422,4 @@ void mochi::shell::EntitySetSolution(
     CDisplacementSlice<real, TimeStep::Current>& currSol) {
   MOCHI_PROFILE_SCOPE();
   currSol.value = solution; // copy values
-}
-
-void mochi::shell::AssembleAsyncContact(
-    AssemblyParams const& params,
-    entt::entity e,
-    ecs::Included<TagShellActor, TagUseContact>,
-    ecs::Excluded<TagUseDeformableContactSkin>,
-    ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
-    ecs::CtxGlobal<CSimulationParams const> simParams,
-    CTimeIntegratorState const& intState,
-    ContactAssemblyReg reg,
-    CFemSurfaceDiscretization const& femDisc,
-    CContactLocal2GlobalMap const& contactL2g,
-    CContactNodalBasedStructure const& contactNbs,
-    CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& collisions,
-    CRootTransform const& rootTransform,
-    CDeformableAsyncContactResponses& outContacts,
-    CActorSnle& outActorSnle) {
-  MOCHI_PROFILE_SCOPE();
-  MOCHI_ASSERT(params.assemObj || params.assemRes || params.assemDRes, "Must assemble something");
-
-  deformable::EvaluateAsyncContacts(
-      reg,
-      e,
-      simParams.value,
-      queryActiveContacts,
-      femDisc,
-      collisions,
-      intState,
-      rootTransform,
-      params,
-      outContacts,
-      outActorSnle.trustMargin);
-
-  if (outContacts.Empty()) {
-    // No contacts.
-    return;
-  }
-
-  AssemblyResults<real> results{
-      .outObj = &outActorSnle.objective,
-      .outRes = AsView(outActorSnle.fullResidual),
-      .outDRes = AsView(outActorSnle.fullDResidual),
-      .params = params};
-
-  femDisc.Visit([&](auto const& disc) {
-    using DiscT = std::decay_t<decltype(disc)>;
-    using ElementT = typename DiscT::ElementT;
-
-    auto const elements = MakeConstSpan(disc.femElements);
-    AssembleObjResDRes<ElementT>(
-        contactL2g,
-        contactNbs,
-        deformable::MakeBatchedAsyncContactOp(
-            elements, MakeConstSpan(collisions), outContacts, Span<real const>{}),
-        results,
-        outContacts.ViewActiveElementSubset());
-    deformable::AssembleContactNonPotentialTerms<ElementT>(
-        contactL2g,
-        contactNbs,
-        elements,
-        MakeConstSpan(collisions),
-        outContacts,
-        Span<real const>{},
-        outActorSnle);
-  });
 }

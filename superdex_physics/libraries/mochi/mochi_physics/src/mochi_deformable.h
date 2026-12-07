@@ -340,6 +340,25 @@ void AssembleAndProjectContactNonPotentialTerms(
       {.assemObj = true, .assemRes = true});
 }
 
+// Assembles the async contacts of a shell or rod actor without a contact skin into its full SNLE.
+template <typename ActorTag, typename DiscretizationType>
+void AssembleAsyncContact(
+    AssemblyParams const& params,
+    entt::entity e,
+    ecs::Included<ActorTag, TagUseContact>,
+    ecs::Excluded<TagUseDeformableContactSkin>,
+    ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
+    ecs::CtxGlobal<CSimulationParams const> simParams,
+    CTimeIntegratorState const& intState,
+    ContactAssemblyReg reg,
+    DiscretizationType const& femDisc,
+    CContactLocal2GlobalMap const& contactL2g,
+    CContactNodalBasedStructure const& contactNbs,
+    CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& collisions,
+    CRootTransform const& rootTransform,
+    CDeformableAsyncContactResponses& outContacts,
+    CActorSnle& outActorSnle);
+
 // Compute the contact Jacobians as colliding actor
 template <typename ActorTag, typename DiscretizationType>
 void SetupCollidingJacobians(

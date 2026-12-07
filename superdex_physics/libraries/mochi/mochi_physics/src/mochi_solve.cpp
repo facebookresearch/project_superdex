@@ -692,7 +692,11 @@ AssembleShellActorPipeline(AssemblyParams const& params, entt::registry& reg, en
     semComp->asyncContactUpToDate->Wait();
   }
 
-  ecs::TryInvokeOnEntity(shell::AssembleAsyncContact, reg, e, std::cref(params));
+  ecs::TryInvokeOnEntity(
+      deformable::AssembleAsyncContact<TagShellActor, CFemSurfaceDiscretization>,
+      reg,
+      e,
+      std::cref(params));
 }
 
 static void
@@ -707,12 +711,13 @@ AssembleRodActorPipeline(AssemblyParams const& params, entt::registry& reg, entt
     semComp->asyncContactUpToDate->Wait();
   }
 
-  // Centerline async contact (uses CFemSegmentDiscretization). Contact-skin async contact
-  // is assembled through CSkinnedContactSnle to avoid merging
-  // contact sparsity into the rod's incompatible pentadiagonal body matrix.
-  if (!ecs::Has<TagUseDeformableContactSkin>(reg, e)) {
-    ecs::TryInvokeOnEntity(rod::AssembleAsyncContact, reg, e, std::cref(params));
-  }
+  // Centerline async contact. Contact-skin async contact is assembled through CSkinnedContactSnle
+  // to avoid merging contact sparsity into the rod's incompatible pentadiagonal body matrix.
+  ecs::TryInvokeOnEntity(
+      deformable::AssembleAsyncContact<TagRodActor, CFemSegmentDiscretization>,
+      reg,
+      e,
+      std::cref(params));
 }
 
 /*

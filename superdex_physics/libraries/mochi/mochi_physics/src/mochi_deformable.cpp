@@ -468,24 +468,107 @@ void deformable::EvaluateAsyncContacts(
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
 }
 
-#define MOCHI_EVALUATE_ASYNC_CONTACTS_INST(DISCRETIZATION_TYPE)         \
-  template void deformable::EvaluateAsyncContacts<DISCRETIZATION_TYPE>( \
-      ContactAssemblyReg,                                               \
-      entt::entity,                                                     \
-      CSimulationParams const&,                                         \
-      ecs::OptionalTag<TagQueryActiveContacts>,                         \
-      DISCRETIZATION_TYPE const&,                                       \
-      CActiveCollisions</*kIsSync*/ false, TimeStep::Current>&,         \
-      CTimeIntegratorState const&,                                      \
-      CRootTransform const&,                                            \
-      AssemblyParams const&,                                            \
-      CDeformableAsyncContactResponses&,                                \
-      real&,                                                            \
-      Span<bool const>);
-MOCHI_EVALUATE_ASYNC_CONTACTS_INST(CFemBoundaryDiscretization);
-MOCHI_EVALUATE_ASYNC_CONTACTS_INST(CFemSurfaceDiscretization);
-MOCHI_EVALUATE_ASYNC_CONTACTS_INST(CFemSegmentDiscretization);
-#undef MOCHI_EVALUATE_ASYNC_CONTACTS_INST
+template void deformable::EvaluateAsyncContacts<CFemBoundaryDiscretization>(
+    ContactAssemblyReg,
+    entt::entity,
+    CSimulationParams const&,
+    ecs::OptionalTag<TagQueryActiveContacts>,
+    CFemBoundaryDiscretization const&,
+    CActiveCollisions</*kIsSync*/ false, TimeStep::Current>&,
+    CTimeIntegratorState const&,
+    CRootTransform const&,
+    AssemblyParams const&,
+    CDeformableAsyncContactResponses&,
+    real&,
+    Span<bool const>);
+
+template <typename ActorTag, typename DiscretizationType>
+void deformable::AssembleAsyncContact(
+    AssemblyParams const& params,
+    entt::entity e,
+    ecs::Included<ActorTag, TagUseContact>,
+    ecs::Excluded<TagUseDeformableContactSkin>,
+    ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
+    ecs::CtxGlobal<CSimulationParams const> simParams,
+    CTimeIntegratorState const& intState,
+    ContactAssemblyReg reg,
+    DiscretizationType const& femDisc,
+    CContactLocal2GlobalMap const& contactL2g,
+    CContactNodalBasedStructure const& contactNbs,
+    CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& collisions,
+    CRootTransform const& rootTransform,
+    CDeformableAsyncContactResponses& outContacts,
+    CActorSnle& outActorSnle) {
+  MOCHI_PROFILE_SCOPE();
+  MOCHI_ASSERT(params.assemObj || params.assemRes || params.assemDRes, "Must assemble something");
+
+  EvaluateAsyncContacts(
+      reg,
+      e,
+      simParams.value,
+      queryActiveContacts,
+      femDisc,
+      collisions,
+      intState,
+      rootTransform,
+      params,
+      outContacts,
+      outActorSnle.trustMargin);
+
+  if (outContacts.Empty()) {
+    return;
+  }
+
+  AssemblyResults<real> results{
+      .outObj = &outActorSnle.objective,
+      .outRes = AsView(outActorSnle.fullResidual),
+      .outDRes = AsView(outActorSnle.fullDResidual),
+      .params = params};
+
+  femDisc.Visit([&](auto const& disc) {
+    using ElementT = typename std::decay_t<decltype(disc)>::ElementT;
+    int constexpr kNumFields =
+        std::is_same_v<ActorTag, TagRodActor> ? fem::kNumRodFields : ElementT::kSpaceDim;
+
+    auto const elements = MakeConstSpan(disc.femElements);
+    AssembleObjResDRes<ElementT, kNumFields>(
+        contactL2g,
+        contactNbs,
+        MakeBatchedAsyncContactOp<ElementT, kNumFields>(
+            elements, MakeConstSpan(collisions), outContacts, Span<real const>{}),
+        results,
+        outContacts.ViewActiveElementSubset());
+    AssembleContactNonPotentialTerms<ElementT, kNumFields>(
+        contactL2g,
+        contactNbs,
+        elements,
+        MakeConstSpan(collisions),
+        outContacts,
+        Span<real const>{},
+        outActorSnle);
+  });
+}
+
+#define MOCHI_ASSEMBLE_ASYNC_CONTACT_INST(ACTOR_TAG, DISCRETIZATION_TYPE)         \
+  template void deformable::AssembleAsyncContact<ACTOR_TAG, DISCRETIZATION_TYPE>( \
+      AssemblyParams const&,                                                      \
+      entt::entity,                                                               \
+      ecs::Included<ACTOR_TAG, TagUseContact>,                                    \
+      ecs::Excluded<TagUseDeformableContactSkin>,                                 \
+      ecs::OptionalTag<TagQueryActiveContacts>,                                   \
+      ecs::CtxGlobal<CSimulationParams const>,                                    \
+      CTimeIntegratorState const&,                                                \
+      ContactAssemblyReg,                                                         \
+      DISCRETIZATION_TYPE const&,                                                 \
+      CContactLocal2GlobalMap const&,                                             \
+      CContactNodalBasedStructure const&,                                         \
+      CActiveCollisions</*kIsSync*/ false, TimeStep::Current>&,                   \
+      CRootTransform const&,                                                      \
+      CDeformableAsyncContactResponses&,                                          \
+      CActorSnle&);
+MOCHI_ASSEMBLE_ASYNC_CONTACT_INST(TagShellActor, CFemSurfaceDiscretization);
+MOCHI_ASSEMBLE_ASYNC_CONTACT_INST(TagRodActor, CFemSegmentDiscretization);
+#undef MOCHI_ASSEMBLE_ASYNC_CONTACT_INST
 
 template <typename ActorTag, typename DiscretizationType>
 void deformable::SetupCollidingJacobians(
