@@ -19,6 +19,8 @@
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/rand_utils.h>
 
+#include <set>
+
 using namespace mochi;
 using namespace mochi::test;
 
@@ -33,22 +35,16 @@ class SpatialHashTableTest : public ::testing::Test {
   }
 
   // The points that IteratePointsNearCell must iterate, in order: the 3x3x3 stencil cells, x
-  // outermost and z innermost; a bin shared by several cells only at the first of them; within a
-  // bin, the last added point first.
+  // outermost and z innermost, and in the bin of each, the last added point first.
   static DynamicArray<int> ExpectedPointsNearCell(
       SpatialHashTable const& spatialHashTable,
       DynamicArray<Real3> const& points,
       Int3 const& cell) {
     DynamicArray<int> expectedPoints;
-    std::set<int> visitedBins;
     for (int dx = -1; dx <= 1; ++dx) {
       for (int dy = -1; dy <= 1; ++dy) {
         for (int dz = -1; dz <= 1; ++dz) {
           int const binIndex = spatialHashTable.GetBinIndex(cell + Int3{dx, dy, dz});
-          if (visitedBins.contains(binIndex)) {
-            continue;
-          }
-          visitedBins.insert(binIndex);
           for (int pointIndex = isize(points) - 1; pointIndex >= 0; --pointIndex) {
             Int3 const pointCell = spatialHashTable.GetCellCoordinates(points[pointIndex]);
             if (spatialHashTable.GetBinIndex(pointCell) == binIndex) {
@@ -141,33 +137,33 @@ TEST_F(SpatialHashTableTest, RefillingWithRandomPoints) {
 // Specifically test a high-load-factor case where there are guaranteed hash collisions.
 TEST_F(SpatialHashTableTest, HighLoadFactor) {
   int const numPoints = 456;
-  // A number of bins less than 27 guarantees that at least one will be visited multiple times
-  // during nearby point iteration.
+  // Rounded up to SpatialHashTable::kMinNumBins. The points occupy far more of the 10x10x10 cells
+  // than there are bins.
   int const minNumBins = 16;
   real const cellSize = 2.345_r;
-  real const minCoordinate = -1.7_r * cellSize;
-  real const maxCoordinate = 1.7_r * cellSize;
+  real const minCoordinate = -4.5_r * cellSize;
+  real const maxCoordinate = 4.5_r * cellSize;
   unsigned int const seed = 0;
   SpatialHashTable spatialHashTable(cellSize, numPoints, minNumBins);
   CompareHashingAndBruteForce(
       spatialHashTable, GenerateRandomPoints(seed, numPoints, minCoordinate, maxCoordinate));
 }
 
-// IteratePointsNearPosition de-duplicates the 3x3x3 stencil's bins with a lossy pre-filter keyed on
-// the low 6 bits of the bin index. With more than 64 bins, two distinct bins can share those low
-// bits, exercising the pre-filter's false-positive fall-through (with <= 64 bins, see
-// HighLoadFactor, that path is unreachable). CompareHashingAndBruteForce verifies no point is
-// dropped or double-reported.
-TEST_F(SpatialHashTableTest, PrefilterLowBitCollisions) {
-  int const numPoints = 512;
-  int const minNumBins = 256; // > 64 so distinct bins can alias on the pre-filter's low 6 bits.
-  real const cellSize = 2.345_r;
-  real const minCoordinate = -1.7_r * cellSize;
-  real const maxCoordinate = 1.7_r * cellSize;
-  unsigned int const seed = 0;
-  SpatialHashTable spatialHashTable(cellSize, numPoints, minNumBins);
-  CompareHashingAndBruteForce(
-      spatialHashTable, GenerateRandomPoints(seed, numPoints, minCoordinate, maxCoordinate));
+// Actors are built around their origin, so the cells around it must not share bins, here in the
+// table of a 4096-point actor at the default load factor.
+TEST_F(SpatialHashTableTest, CellsAroundTheOriginGetDistinctBins) {
+  SpatialHashTable const spatialHashTable(1_r, 1, 1 << 16);
+  int constexpr kRadius = 8;
+  std::set<int> bins;
+  for (int x = -kRadius; x <= kRadius; ++x) {
+    for (int y = -kRadius; y <= kRadius; ++y) {
+      for (int z = -kRadius; z <= kRadius; ++z) {
+        bins.insert(spatialHashTable.GetBinIndex(Int3{x, y, z}));
+      }
+    }
+  }
+  int constexpr kCellsPerAxis = 2 * kRadius + 1;
+  EXPECT_EQ(kCellsPerAxis * kCellsPerAxis * kCellsPerAxis, isize(bins));
 }
 
 TEST_F(SpatialHashTableTest, OccupiedPointBoundsTrackRefills) {

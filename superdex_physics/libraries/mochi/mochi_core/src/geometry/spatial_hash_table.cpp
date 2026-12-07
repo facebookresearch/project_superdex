@@ -22,7 +22,7 @@ namespace mochi {
 
 [[nodiscard]] static int RoundNumBins(int minNumBins) {
   MOCHI_ASSERT_VERBOSE(minNumBins > 0, "Minimum number of bins must be positive.");
-  return NextPowerOfTwo(minNumBins);
+  return NextPowerOfTwo(Max(minNumBins, SpatialHashTable::kMinNumBins));
 }
 
 SpatialHashTable::SpatialHashTable(real cellSize, int pointCapacity, int minNumBins)

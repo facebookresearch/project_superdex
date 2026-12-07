@@ -32,9 +32,15 @@ namespace mochi {
 class SpatialHashTable {
  public:
   // This is the only dynamic memory allocation for SpatialHashTable. minNumBins is rounded up to
-  // the next power of two. As long as the maximum point capacity and rounded number of bins don't
-  // need to change, the structure can be reset and repopulated with no new dynamic allocations.
+  // the next power of two, and to at least kMinNumBins. As long as the maximum point capacity and
+  // rounded number of bins don't need to change, the structure can be reset and repopulated with no
+  // new dynamic allocations.
   SpatialHashTable(real cellSize, int pointCapacity, int minNumBins);
+
+  // The fewest bins of a table, the smallest power of two above the 27 cells of a 3x3x3 stencil.
+  // The cells of a stencil take distinct bins (see the static_assert after kHashZ).
+  static constexpr int kMinNumBins = 32;
+  static_assert(IsPowerOfTwo(kMinNumBins));
 
   // This maintains the original memory allocation for the pointCapacity given at construction, but
   // resets the state to contain no points. The cost is bounded by the number of points, and is
@@ -51,56 +57,52 @@ class SpatialHashTable {
   // This iterates over a collection of points that contains AT LEAST all points within a distance
   // _cellSize (in the infinity norm) of the given position.  It is possible that some points it
   // iterates over are further away (and possibly much further in the case of hash collisions), but
-  // it is left to the callback to decide what to do with those.
+  // it is left to the callback to decide what to do with those. The callback must leave the table
+  // unchanged.
   template <typename CallbackType>
   void IteratePointsNearPosition(Real3 const& position, CallbackType&& callback) const {
     IteratePointsNearCell(GetCellCoordinates(position), callback);
   }
 
   // This iterates over the same points, in the same order, as @ref IteratePointsNearPosition does
-  // for any position in the given cell.
+  // for any position in the given cell, and has the same requirement on the callback.
   template <typename CallbackType>
   void IteratePointsNearCell(Int3 const& centerCellCoordinates, CallbackType&& callback) const {
     // Iterate the 3x3x3 grid-cell stencil centered at the given cell.
-    int binIndicesEncountered[3 * 3 * 3] MOCHI_NO_INIT;
-    int numBinsEncountered = 0;
-    // Lossy prefilter for the exact duplicate-bin scan. A set bit means the bin may have been seen;
-    // the exact scan below resolves false positives. Empty bins are not tracked.
-    uint64_t binIndexLowBitMask = 0;
     unsigned int const xCenterHash = HashCellCoordinate(centerCellCoordinates[0], kHashX);
     unsigned int const yCenterHash = HashCellCoordinate(centerCellCoordinates[1], kHashY);
     unsigned int const zCenterHash = HashCellCoordinate(centerCellCoordinates[2], kHashZ);
     unsigned int const xHashes[3] = {xCenterHash - kHashX, xCenterHash, xCenterHash + kHashX};
     unsigned int const yHashes[3] = {yCenterHash - kHashY, yCenterHash, yCenterHash + kHashY};
     unsigned int const zHashes[3] = {zCenterHash - kHashZ, zCenterHash, zCenterHash + kHashZ};
-    // Read the head of each of the 27 bins (its first point, or kSentinelIndex if it is empty) and
-    // set a bit per non-empty bin, then walk only those bins, lowest bit first, i.e. in stencil
-    // order. Whether a bin is empty is hard to predict, so a branch per bin would often mispredict.
-    int stencilBinIndices[3 * 3 * 3] MOCHI_NO_INIT;
+
+    // The 27 cells take distinct bins (see the static_assert after kHashZ), so no point is visited
+    // twice. Read the head of each of the 27 bins (its first point, or kSentinelIndex if it is
+    // empty) and set a bit per non-empty bin, then walk only those bins, lowest bit first, i.e. in
+    // stencil order. Whether a bin is empty is hard to predict, so a branch per bin would often
+    // mispredict.
     int stencilBinHeads[3 * 3 * 3] MOCHI_NO_INIT;
     uint32_t nonEmptyBinMask = 0; // Bit i is set when the bin of stencil cell i holds points.
     int stencilIndex = 0;
     for (unsigned int const xHash : xHashes) {
       for (unsigned int const yHash : yHashes) {
         for (unsigned int const zHash : zHashes) {
-          int const binIndex = GetBinIndex(xHash, yHash, zHash);
-          stencilBinIndices[stencilIndex] = binIndex;
-          stencilBinHeads[stencilIndex] = _binHeads[binIndex];
-          nonEmptyBinMask |= static_cast<uint32_t>(_binHeads[binIndex] != kSentinelIndex)
-              << stencilIndex;
+          int const binHead = _binHeads[GetBinIndex(xHash, yHash, zHash)];
+          stencilBinHeads[stencilIndex] = binHead;
+          nonEmptyBinMask |= static_cast<uint32_t>(binHead != kSentinelIndex) << stencilIndex;
           ++stencilIndex;
         }
       }
     }
+
+    // Read _binLists.data() once: the compiler can't tell that the callback leaves the table
+    // unchanged.
+    int const* const binLists = _binLists.data();
     for (uint32_t bits = nonEmptyBinMask; bits != 0; bits &= bits - 1) {
-      int const stencilCell = std::countr_zero(bits);
-      IterateBinPointsIfNotEncountered(
-          stencilBinIndices[stencilCell],
-          stencilBinHeads[stencilCell],
-          binIndicesEncountered,
-          numBinsEncountered,
-          binIndexLowBitMask,
-          callback);
+      for (int pointIndex = stencilBinHeads[std::countr_zero(bits)]; pointIndex != kSentinelIndex;
+           pointIndex = binLists[pointIndex]) {
+        callback(pointIndex);
+      }
     }
   }
 
@@ -152,9 +154,11 @@ class SpatialHashTable {
     return static_cast<unsigned int>(cellCoordinate) * multiplier;
   }
 
+  // The bin index is linear in the cell coordinates, modulo the number of bins, which the stencil
+  // walk of IteratePointsNearCell relies on: see the static_assert after kHashZ.
   MOCHI_FORCE_INLINE int GetBinIndex(unsigned int xHash, unsigned int yHash, unsigned int zHash)
       const {
-    return static_cast<int>((xHash ^ yHash ^ zHash) & _binIndexMask);
+    return static_cast<int>((xHash + yHash + zHash) & _binIndexMask);
   }
 
   MOCHI_FORCE_INLINE void ExpandOccupiedPointBounds(Real3 const& point) {
@@ -162,37 +166,32 @@ class SpatialHashTable {
     _occupiedPointMax = Max(_occupiedPointMax, point);
   }
 
-  // Calls callback on each point of a non-empty bin, unless an earlier cell of the stencil already
-  // walked this bin. binHead is _binHeads[binIndex].
-  template <typename CallbackType>
-  MOCHI_FORCE_INLINE void IterateBinPointsIfNotEncountered(
-      int binIndex,
-      int binHead,
-      int* binIndicesEncountered,
-      int& numBinsEncountered,
-      uint64_t& binIndexLowBitMask,
-      CallbackType& callback) const {
-    uint64_t const binIndexLowBit = uint64_t{1} << (static_cast<unsigned int>(binIndex) & 63u);
-    if ((binIndexLowBitMask & binIndexLowBit) != 0) {
-      for (int l = 0; l < numBinsEncountered; l++) {
-        if (binIndicesEncountered[l] == binIndex) {
-          return;
+  // Teschner et al.'s multipliers 73856093, 19349663 and 83492791, times the inverse of 83492791
+  // modulo 2^32, which relabels the bins without changing which cells share them. With kHashZ = 1,
+  // the z-neighbors of a cell take consecutive bins modulo the number of bins, whose heads usually
+  // share a cache line.
+  static constexpr unsigned int kHashX = 2888287371u;
+  static constexpr unsigned int kHashY = 2056877657u;
+  static constexpr unsigned int kHashZ = 1u;
+
+  // The bin indices of two cells of a stencil differ by dx * kHashX + dy * kHashY + dz * kHashZ
+  // modulo the number of bins, for some dx, dy and dz in [-2, 2], not all zero. That's never a
+  // multiple of kMinNumBins, so with a power of two of at least kMinNumBins bins, the cells of a
+  // stencil take distinct bins.
+  static_assert([] {
+    for (int dx = -2; dx <= 2; ++dx) {
+      for (int dy = -2; dy <= 2; ++dy) {
+        for (int dz = -2; dz <= 2; ++dz) {
+          unsigned int const binDifference = static_cast<unsigned int>(dx) * kHashX +
+              static_cast<unsigned int>(dy) * kHashY + static_cast<unsigned int>(dz) * kHashZ;
+          if ((dx != 0 || dy != 0 || dz != 0) && binDifference % kMinNumBins == 0) {
+            return false;
+          }
         }
       }
     }
-    binIndexLowBitMask |= binIndexLowBit;
-    int currentPointIndex = binHead;
-    while (currentPointIndex != kSentinelIndex) {
-      callback(currentPointIndex);
-      currentPointIndex = _binLists[currentPointIndex];
-    }
-    binIndicesEncountered[numBinsEncountered] = binIndex;
-    numBinsEncountered++;
-  }
-
-  static constexpr unsigned int kHashX = 73856093u;
-  static constexpr unsigned int kHashY = 19349663u;
-  static constexpr unsigned int kHashZ = 83492791u;
+    return true;
+  }());
 
   real _cellSize = {};
   int _pointCapacity = 0;
