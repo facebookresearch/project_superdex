@@ -48,6 +48,7 @@ import json
 import logging
 import math
 import os
+import socket
 import statistics
 import sys
 import threading
@@ -69,7 +70,7 @@ from superdex.learning.common.grid import Grid
 from superdex.learning.common.hang import dump_stacks, HangWatchdog
 from superdex.learning.common.log import RunLog, Sink
 from superdex.learning.common.records import Window
-from superdex.learning.common.timings import shared, Span
+from superdex.learning.common.timings import close_left_open, shared, Span, trace_stem
 from superdex.learning.lab_files import find_up
 
 if sys.platform != "win32":
@@ -82,6 +83,11 @@ EPISODE_STRIDE: int = 1 << 40
 
 EVAL_FIRST: int = 1 << 60
 """The first evaluation episode ID, past every rank's training IDs."""
+
+TRACE_FILE_BYTES: int = 4 << 20
+"""A rank's trace goes on in a new file past this size (uncompressed), which keeps each file quick
+to open in Perfetto and bounds what a hard kill keeps from ``--sync_dir``: it copies closed files
+only (common/timings.py)."""
 
 EVENT_TIMEOUT_S: float = 600.0
 # A rank whose collect takes this many times the median rank's is logged as a straggler.
@@ -875,6 +881,20 @@ class Runner:
             self._push_globals()
         return int(saved["iter"])
 
+    def _trace_from(self, it: int) -> None:
+        """This rank's phases from iteration `it` on go to a new trace file,
+        ``trace/rank<k>-it<it>-<unix time>.json.gz`` once closed (common/timings.py)."""
+        self.timings.trace_to(
+            trace_stem(os.path.join(self.out, "trace"), self.rank, it),
+            self.rank,
+            f"rank {self.rank} {socket.gethostname()}",
+        )
+
+    def _next_trace_file(self, it: int) -> None:
+        """Iteration `it` starts a new trace file once the open one has passed TRACE_FILE_BYTES."""
+        if self.timings.trace_bytes >= TRACE_FILE_BYTES:
+            self._trace_from(it)
+
     def run(  # noqa: C901
         self,
         iterations: range,
@@ -901,10 +921,13 @@ class Runner:
                 total_steps = 0
                 upcoming: Collected | None = None
                 timings = self.timings
+                close_left_open(os.path.join(self.out, "trace"), self.rank)
+                self._trace_from(iterations.start)
                 timings.lap("iteration")
                 timings.take()
                 cpu_s = time.process_time()
                 for it in iterations:
+                    self._next_trace_file(it)
                     if self.overlap_update:
                         watchdog.beat(f"iteration {it}'s collect and update")
                         current, metrics, learn_s, upcoming = self._overlapped(
@@ -1010,6 +1033,7 @@ class Runner:
             finally:
                 if log is not None:
                     log.close()
+                self.timings.close_trace()
         self._leave_policy()
         return early
 

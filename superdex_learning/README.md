@@ -44,6 +44,7 @@ superdex-train --lab path/to/task.superdex_lab [--learn path/to/task.ppo.superde
 
 A run directory holds `log.jsonl` (one JSON object per iteration: losses, episode returns and
 metrics, throughput, and the iteration's seconds by phase, `time/<phase>_s`), `tensorboard/`,
+`trace/` (each rank's phases as gzipped Chrome JSON traces, which https://ui.perfetto.dev opens),
 `params/` (the lab and settings it ran, with provenance) and checkpoints: `model_<it>.pt` (RSL-RL's
 layout), `model_<it>.json` and `model_<it>.superdex_policy`,
 the deterministic policy for `superdex_eval --policy` (an app of the Lab CMake build, see
