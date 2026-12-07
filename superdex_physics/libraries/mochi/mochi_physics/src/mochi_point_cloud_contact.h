@@ -237,7 +237,10 @@ DynamicArray<real> InitializeNodalWeights(
   return nodalWeights;
 }
 
-// Scratch state overwritten with the collider points of the state being evaluated.
+// Spatial hash table of the collider's points. Before each collision detection pass, its island
+// rebuilds it for the state being evaluated only if some actor's sync conservative potential
+// colliders hold the collider or any actor has CRequiresFarSdfEvaluation. Far SDF queries can also
+// read it when it holds the points of an earlier rebuild, or none (see CRequiresFarSdfEvaluation).
 using CSpatialHashTable = SpatialHashTable;
 struct CNodalWeights {
   CNodalWeights(DynamicArray<real> valuesIn) : values(std::move(valuesIn)) {}

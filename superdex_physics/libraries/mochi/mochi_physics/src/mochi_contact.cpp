@@ -300,15 +300,16 @@ namespace {
 struct CColliderWorldBounds {
   AnyShape shape;
   // Whether some actor's CConservativePotentialColliders</*kIsSync*/ true> holds this collider.
-  // Only then does collision detection read `shape`, so only then does its island compute it and
-  // update the collider's mapped SDF (see CSdfMapping).
+  // Collision detection reads `shape`, the mapped SDF (see CSdfMapping) and the spatial hash table
+  // of such colliders only, so their islands update them only when this is set. A far-SDF pass can
+  // read any table, so tables are also updated while any actor has CRequiresFarSdfEvaluation.
   bool isPotentialSyncCollider = false;
 };
 } // namespace
 
 // Whether some actor's sync conservative potential colliders hold the collider [e]. Async lists
 // need no flag: they hold only static colliders, as DetectCollisionsWithPotentialColliders asserts,
-// and mapped SDFs exist only on soft actors, which are never static.
+// and mapped SDFs and spatial hash tables exist only on deformable actors, which are never static.
 [[nodiscard]] static bool IsPotentialSyncCollider(
     entt::storage<CColliderWorldBounds> const& colliderWorldBounds,
     entt::entity e) {
@@ -5969,10 +5970,11 @@ void mochi::CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants c
         sem, "rod::UpdateBounds", &rod::UpdateBounds<kTimeStep>, reg, descendants.rodActors);
   }
 
+  auto const& colliderWorldBounds = std::as_const(reg).storage<CColliderWorldBounds>();
+
   // Update the mapped SDFs that collision detection reads (see CSdfMapping).
   {
     MOCHI_PROFILE_SCOPE_N("UpdateMap");
-    auto const& colliderWorldBounds = std::as_const(reg).storage<CColliderWorldBounds>();
     for (entt::entity const e : descendants.softActors) {
       if (IsPotentialSyncCollider(colliderWorldBounds, e)) {
         ecs::TryScheduleInvokeOnEntity(
@@ -5983,13 +5985,24 @@ void mochi::CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants c
     }
   }
 
-  // Update spatial hash tables for point-cloud contact. This is a collider-side
-  // update, and must complete before the loop over colliding actors below.
+  // Update the spatial hash tables that point-cloud contact reads. This is a collider-side update,
+  // and must complete before the loop over colliding actors below. Collision detection reads the
+  // tables of potential sync colliders only, but a far-SDF pass can read any collider's table.
+  bool const hasFarSdfQueries = !std::as_const(reg).storage<CRequiresFarSdfEvaluation>().empty();
   std::array<Span<entt::entity const>, 2> shellAndRodActors = {
       descendants.shellActors, descendants.rodActors};
   for (auto actors : shellAndRodActors) {
-    ecs::ScheduleInvokeForEach(
-        sem, "UpdateSpatialHashTable", &UpdateSpatialHashTable<kTimeStep>, reg, actors);
+    ScheduleForEachIf(
+        sem,
+        "UpdateSpatialHashTable",
+        actors,
+        [&](entt::entity e) {
+          return (hasFarSdfQueries || IsPotentialSyncCollider(colliderWorldBounds, e)) &&
+              ecs::CanInvokeOnEntity(&UpdateSpatialHashTable<kTimeStep>, reg, e);
+        },
+        [&reg](entt::entity e) {
+          ecs::InvokeOnEntity(&UpdateSpatialHashTable<kTimeStep>, reg, e);
+        });
   }
 
   // The above must complete before collision detection can start.

@@ -122,9 +122,12 @@ struct CActorAsyncContactSemaphore final : NoCopy {
  *   state if the step doesn't end at the integrator's last stage or the last stage diverged.
  * - After a conservative step-bound misprediction, it can sample a map not updated since its
  *   collider was last listed (see @ref CSdfMapping), in sleeping islands too.
+ * - In islands that haven't stepped since this component was added, sleeping ones included, it can
+ *   query point-cloud spatial hash tables not filled since their collider was last listed, or never
+ *   filled (see @ref CSpatialHashTable).
  *
- * @todo Address this by running the far pass on step-end samples, bounds and maps against every
- * collider within maxDistance, without reading islands that are still stepping.
+ * @todo Address this by running the far pass on step-end samples, bounds, maps and tables against
+ * every collider within maxDistance, without reading islands that are still stepping.
  */
 struct CRequiresFarSdfEvaluation {
   real maxDistance = 0.0_r;
@@ -1222,8 +1225,9 @@ namespace mochi::contact {
 
 // Flags the potential sync colliders, the colliders that some actor's
 // CConservativePotentialColliders</*kIsSync*/ true> holds, so that their islands compute their
-// contact bounds and update their mapped SDFs. UpdateConservativePotentialColliders calls it once
-// it has emplaced their bounds; call it again after editing sync lists.
+// contact bounds and update their mapped SDFs and spatial hash tables.
+// UpdateConservativePotentialColliders calls it once it has emplaced their bounds; call it again
+// after editing sync lists.
 void FlagPotentialSyncColliders(entt::registry& reg);
 
 // Call this at the beginning of each simulation step to update CConservativePotentialColliders for
