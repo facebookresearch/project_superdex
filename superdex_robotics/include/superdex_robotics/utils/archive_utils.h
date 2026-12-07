@@ -202,9 +202,9 @@ struct BotSceneArchiveMetadata {
  * self-contained .superdex_scene_archive zip file.
  *
  * Collects all transitive dependencies — the base scene and its nested prefabs/shapes,
- * spawnable prefabs, bot archives, and controller param files — then mirrors the on-disk
- * multi-root topology (identical to the strategy used by @ref ArchiveBot) so that path
- * resolution works identically after extraction.
+ * spawnable prefabs, bot archives, and controller param files with the files they name — then
+ * mirrors the on-disk multi-root topology (identical to the strategy used by @ref ArchiveBot) so
+ * that path resolution works identically after extraction.
  *
  * Bots given as raw .superdex_bot files are archived with @ref ArchiveBot into the scene archive,
  * beside where the raw bot sits, and the archived scene file points at those archives. No files
@@ -239,20 +239,59 @@ MOCHI_API void ArchiveBotScene(ArchiveParams const& params, superdex::Error& err
     std::filesystem::path const& prefabPath,
     superdex::Error& error);
 
-/* @brief Collect a .mochi_bot_scene file and every file loading it reads, as absolute paths: the
- * base scene and its prefab tree, spawnable prefabs, bots, controller params, and scene sensor
- * params with their companion assets.
+/* @brief Collect a .superdex_bot file and every file loading it reads, as absolute paths
+ * (@ref NormalizeBotPath): the bots a mod bot builds on, link and skin geometry and render models,
+ * and sensor params with their companion assets, as @ref CollectBotSceneFiles walks a scene's bots.
+ * A .superdex_bot_archive is collected as a single file. Fails if a file the bot names is missing.
+ *
+ * @param[in] botPath The .superdex_bot or .superdex_bot_archive file.
+ * @param[in,out] error Error status. Check @ref Error::IsOK for success.
+ * @return The bot file and its dependencies, or an empty set on failure. */
+[[nodiscard]] MOCHI_API std::set<std::filesystem::path> CollectBotFiles(
+    std::filesystem::path const& botPath,
+    superdex::Error& error);
+
+/* @brief Collect a .superdex_scene file and every file loading it reads, as absolute paths
+ * (@ref NormalizeBotPath, so a scene in a symlink farm lists paths in the farm): the base scene and
+ * its prefab tree, spawnable prefabs, bots, and controller and scene sensor params with their
+ * companion assets.
  *
  * This is the closure @ref ArchiveBotScene collects, except that raw .superdex_bot files (as scene
  * bots or spawnables) are walked down to the bots, geometry, and sensor params they load instead of
  * standing in for a generated bot archive. A .superdex_bot_archive is collected as a single file.
  * Fails if any file the scene references is missing, where archiving only warns.
  *
- * @param[in] scenePath The .mochi_bot_scene file.
+ * @param[in] scenePath The .superdex_scene file.
  * @param[in,out] error Error status. Check @ref Error::IsOK for success.
  * @return The scene file and its dependencies, or an empty set on failure. */
 [[nodiscard]] MOCHI_API std::set<std::filesystem::path> CollectBotSceneFiles(
     std::filesystem::path const& scenePath,
+    superdex::Error& error);
+
+/* @brief Like @ref CollectBotSceneFiles(std::filesystem::path const&, superdex::Error&), but with
+ * only the bots named in @p bots and their controller params: the files a @ref LoadBotScene that
+ * initializes only those bots reads. Spawnables are collected whatever @p bots names. Fails if
+ * @p bots names a bot the scene does not declare.
+ *
+ * @param[in] scenePath The .superdex_scene file.
+ * @param[in] bots Names of the scene's bots to collect.
+ * @param[in,out] error Error status. Check @ref Error::IsOK for success.
+ * @return The scene file and its dependencies, or an empty set on failure. */
+[[nodiscard]] MOCHI_API std::set<std::filesystem::path> CollectBotSceneFiles(
+    std::filesystem::path const& scenePath,
+    Span<std::string_view const> bots,
+    superdex::Error& error);
+
+/* @brief The root markers that resolving bot paths from @p files reads: the marker of each file's
+ * bots root (@ref FindBotsRoot), and the markers of the directories its tags name, used or not.
+ * Copied with the files to the same relative paths, they make `//` and `@tag` paths, and a scene's
+ * base root, resolve in the copy as they do in place.
+ *
+ * @param[in] files Files that bot paths resolve from, such as a collected scene's.
+ * @param[in,out] error Error status. Fails if a marker's tags cannot be parsed.
+ * @return The markers, or an empty set on failure. */
+[[nodiscard]] MOCHI_API std::set<std::filesystem::path> CollectRootMarkers(
+    std::set<std::filesystem::path> const& files,
     superdex::Error& error);
 
 /* @brief Extract a .superdex_scene_archive to a content-hash-keyed cache directory.

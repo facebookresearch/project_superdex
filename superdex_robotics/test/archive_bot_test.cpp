@@ -27,8 +27,11 @@
 #include <mochi_core/utils/file_utils.h>
 #include <mochi_physics/utils/mochi_prefab.h>
 
+#include <array>
 #include <filesystem>
+#include <set>
 #include <string>
+#include <string_view>
 
 using namespace mochi;
 using namespace superdex::robotics;
@@ -631,4 +634,134 @@ TEST(ArchiveBotCacheTest, CollectPrefabFiles_ShellAssets) {
   for (auto const& path : {parentPath, childPath, shape, render}) {
     EXPECT_TRUE(files.contains(path)) << path;
   }
+}
+
+/* Collecting some of a scene's bots leaves out the others with their controller params, and keeps
+ * the spawnables. A controller's params bring the files they name.
+ *
+ * Layout:
+ *   named_bots/
+ *     .superdex_root
+ *     scene.superdex_scene
+ *     arm/, spare/              (copies of bots/fun/example_bot_2dof: .superdex_bot, collision/,
+ *                                render/)
+ *     arm_params.json, spare_params.json  (each naming <bot>/model.urdf)
+ *     props/box.mochi_prefab    (spawnable naming ./box.mochi.h5)
+ *     props/box.mochi.h5 */
+TEST(ArchiveBotCacheTest, CollectBotSceneFiles_OnlyTheNamedBots) {
+  auto const tempDir = CreateTempDirectory("collect_named_bots_test", ExpectOK{});
+  auto const dir = fs::weakly_canonical(tempDir.Path()) / "named_bots";
+  fs::create_directories(dir / "props");
+  WriteFile(dir / kRootMarkerFile, std::string_view{}, ExpectOK{});
+  auto const sourceBotDir = fs::path(GetAssetsDir()) / "bots" / "fun" / "example_bot_2dof";
+  for (auto const* bot : {"arm", "spare"}) {
+    fs::create_directories(dir / bot);
+    fs::copy_file(
+        sourceBotDir / "example_bot_2dof.superdex_bot",
+        dir / bot / "example_bot_2dof.superdex_bot");
+    fs::copy(sourceBotDir / "collision", dir / bot / "collision", fs::copy_options::recursive);
+    fs::copy(sourceBotDir / "render", dir / bot / "render", fs::copy_options::recursive);
+    WriteFile(dir / bot / "model.urdf", std::string_view{"<robot/>"}, ExpectOK{});
+    WriteFile(
+        dir / (std::string{bot} + "_params.json"),
+        R"({"modelPath": ")" + std::string{bot} + R"(/model.urdf"})",
+        ExpectOK{});
+  }
+  WriteFile(
+      dir / "props" / "box.mochi_prefab",
+      std::string_view{
+          R"({ "actors": { "rigid": [{ "name": "box", "shape": "./box.mochi.h5" }] } })"},
+      ExpectOK{});
+  WriteFile(dir / "props" / "box.mochi.h5", std::string_view{"fake_shape"}, ExpectOK{});
+  auto const scenePath = dir / "scene.superdex_scene";
+  WriteFile(
+      scenePath,
+      std::string_view{R"({
+  "scene": { "spawnablePrefabs": [{ "name": "box", "path": "props/box.mochi_prefab" }] },
+  "bots": [
+    { "name": "arm", "path": "arm/example_bot_2dof.superdex_bot",
+      "controllers": [{ "type": "BASIC_JSC_PD", "name": "arm", "params": "arm_params.json" }] },
+    { "name": "spare", "path": "spare/example_bot_2dof.superdex_bot",
+      "controllers": [{ "type": "BASIC_JSC_PD", "name": "spare", "params": "spare_params.json" }] }
+  ]
+})"},
+      ExpectOK{});
+
+  std::set<fs::path> const noBots = {
+      scenePath, dir / "props" / "box.mochi_prefab", dir / "props" / "box.mochi.h5"};
+  std::set<fs::path> arm = noBots;
+  arm.insert(dir / "arm" / "example_bot_2dof.superdex_bot");
+  arm.insert(dir / "arm_params.json");
+  arm.insert(dir / "arm" / "model.urdf");
+  for (auto const* subdir : {"collision", "render"}) {
+    for (auto const& entry : fs::directory_iterator(dir / "arm" / subdir)) {
+      arm.insert(entry.path());
+    }
+  }
+  std::array<std::string_view, 1> const armOnly{"arm"};
+  EXPECT_EQ(CollectBotSceneFiles(scenePath, armOnly, ExpectOK{}), arm);
+  EXPECT_EQ(CollectBotSceneFiles(scenePath, {}, ExpectOK{}), noBots);
+
+  std::array<std::string_view, 1> const undeclared{"hand"};
+  Error error;
+  EXPECT_TRUE(CollectBotSceneFiles(scenePath, undeclared, error).empty());
+  EXPECT_NOT_OK(error);
+}
+
+/* Each file brings the marker of its bots root, and a marker brings the markers of the directories
+ * its tags name.
+ *
+ * Layout:
+ *   root/.superdex_root           ({"@lib": "../lib"})
+ *   root/a/file.json
+ *   root/nested/.superdex_root
+ *   root/nested/file.json
+ *   lib/.superdex_root
+ *   lib/unused/.superdex_root     (no file or tag names it) */
+TEST(ArchiveBotCacheTest, CollectRootMarkers_BotsRootsAndTagTargets) {
+  auto const tempDir = CreateTempDirectory("collect_root_markers_test", ExpectOK{});
+  auto const dir = fs::weakly_canonical(tempDir.Path());
+  WriteFile(dir / "root" / kRootMarkerFile, std::string_view{R"({"@lib": "../lib"})"}, ExpectOK{});
+  WriteFile(dir / "root" / "nested" / kRootMarkerFile, std::string_view{}, ExpectOK{});
+  WriteFile(dir / "lib" / kRootMarkerFile, std::string_view{}, ExpectOK{});
+  WriteFile(dir / "lib" / "unused" / kRootMarkerFile, std::string_view{}, ExpectOK{});
+  std::set<fs::path> const files = {
+      dir / "root" / "a" / "file.json", dir / "root" / "nested" / "file.json"};
+  for (auto const& file : files) {
+    WriteFile(file, std::string_view{"{}"}, ExpectOK{});
+  }
+
+  std::set<fs::path> const expected = {
+      dir / "root" / kRootMarkerFile,
+      dir / "root" / "nested" / kRootMarkerFile,
+      dir / "lib" / kRootMarkerFile,
+  };
+  EXPECT_EQ(CollectRootMarkers(files, ExpectOK{}), expected);
+}
+
+/* A bot brings its geometry; an archive is one file; a missing file fails. */
+TEST(ArchiveBotCacheTest, CollectBotFiles_WalksTheBot) {
+  auto const tempDir = CreateTempDirectory("collect_bot_files_test", ExpectOK{});
+  auto const dir = fs::weakly_canonical(tempDir.Path());
+  auto const sourceBotDir = fs::path(GetAssetsDir()) / "bots" / "fun" / "example_bot_2dof";
+  auto const bot = dir / "example_bot_2dof.superdex_bot";
+  fs::copy_file(sourceBotDir / "example_bot_2dof.superdex_bot", bot);
+  std::set<fs::path> expected = {bot};
+  for (auto const* subdir : {"collision", "render"}) {
+    fs::copy(sourceBotDir / subdir, dir / subdir, fs::copy_options::recursive);
+    for (auto const& entry : fs::directory_iterator(dir / subdir)) {
+      expected.insert(entry.path());
+    }
+  }
+  EXPECT_EQ(CollectBotFiles(bot, ExpectOK{}), expected);
+
+  auto const archive = dir / "bot.superdex_bot_archive";
+  WriteFile(archive, std::string_view{"zip"}, ExpectOK{});
+  EXPECT_EQ(CollectBotFiles(archive, ExpectOK{}), std::set<fs::path>{archive});
+
+  fs::remove(*expected.rbegin());
+  auto const suppressWarning = SuppressLogWarning();
+  Error error;
+  EXPECT_TRUE(CollectBotFiles(bot, error).empty());
+  EXPECT_NOT_OK(error);
 }

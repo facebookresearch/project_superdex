@@ -32,6 +32,7 @@
 
 #include <miniz.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <ctime>
@@ -248,13 +249,15 @@ static void NoteMissingAsset(DynamicArray<DynamicString>& warnings, std::string 
   warnings.push_back(DynamicString(message));
 }
 
-/* @brief Collect files referenced from within a sensor's params (.superdex_sensor)
- * file. Sensor params reference companion assets by bot path, resolved against
- * the params file -- a learned sensor naming its weights file, say -- and
- * without these, a sensor declared in the archive cannot load. We walk the params JSON and
- * collect any string that resolves, as a bot path from the params file, to an existing file. This
- * is type-agnostic, so it covers every sensor type (including those whose params struct lives in a
- * library the archiver does not link) without per-type knowledge here.
+/* @brief Collect files referenced from within a sensor's params (.superdex_sensor) or a
+ * controller's params file. Params reference companion assets by bot path, resolved against
+ * the params file -- a learned sensor naming its weights file, or a controller its model, say --
+ * and without these, a sensor or controller declared in the archive cannot load. We walk the params
+ * JSON and collect any string that resolves, as a bot path from the params file, to an existing
+ * file. This is type-agnostic, so it covers every sensor type (including those whose params struct
+ * lives in a library the archiver does not link) without per-type knowledge here. It reads only
+ * this file: what the files it finds name (a controller spec's collision geometry, a bot's
+ * geometry) is not collected.
  *
  * Limitation, acceptable in practice: any string that happens to resolve to an
  * existing file is collected, so an incidental value could be over-collected —
@@ -266,7 +269,7 @@ static void NoteMissingAsset(DynamicArray<DynamicString>& warnings, std::string 
  * loading from the archive fails exactly where loading from the source tree
  * does, at the same parse. Failing here instead would make a repo that loads
  * badly impossible to archive at all, and the two would stop agreeing. */
-static void CollectSensorParamsReferences(
+static void CollectParamsReferences(
     std::filesystem::path const& paramsFile,
     std::set<std::filesystem::path>& collectedFiles,
     DynamicArray<DynamicString>& warnings,
@@ -277,7 +280,7 @@ static void CollectSensorParamsReferences(
   if (!parseError.IsOK()) {
     NoteMissingAsset(
         warnings,
-        "sensor params '" + paramsFile.generic_string() +
+        "params '" + paramsFile.generic_string() +
             "' cannot be parsed; archived as-is without its companion assets");
     return;
   }
@@ -347,7 +350,7 @@ static void CollectLinkAssets(
      * geometry -- and such a sensor is skipped at load time too, so there is nothing to bundle.
      *
      * A params file that exists but cannot be parsed is bundled as-is; see the note on
-     * CollectSensorParamsReferences. Either way the archive is written and mirrors the source. */
+     * CollectParamsReferences. Either way the archive is written and mirrors the source. */
     if (!std::filesystem::exists(paramsPath)) {
       NoteMissingAsset(
           warnings,
@@ -356,7 +359,7 @@ static void CollectLinkAssets(
       continue;
     }
     collectedFiles.insert(paramsPath);
-    CollectSensorParamsReferences(paramsPath, collectedFiles, warnings, error);
+    CollectParamsReferences(paramsPath, collectedFiles, warnings, error);
     MOCHI_ERROR_RETURN(error);
   }
 }
@@ -804,14 +807,14 @@ static void CollectScenePrefabDependencies(
     std::set<std::filesystem::path>& collectedFiles,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
-  auto const canonical = std::filesystem::weakly_canonical(scenePath);
-  auto [iter, inserted] = collectedFiles.insert(canonical);
+  auto const normalized = NormalizeBotPath(scenePath);
+  auto [iter, inserted] = collectedFiles.insert(normalized);
   if (!inserted) {
     return; // Already visited (handles circular refs).
   }
-  auto prefab = mochi::prefab::ShallowLoadFromFile(canonical.generic_string(), error);
+  auto prefab = mochi::prefab::ShallowLoadFromFile(normalized.generic_string(), error);
   MOCHI_ERROR_RETURN(error);
-  auto const prefabFile = canonical.generic_string();
+  auto const prefabFile = normalized.generic_string();
   auto const Resolve = [&](DynamicString const& asset) {
     return NormalizeBotPath(
         std::string(
@@ -952,16 +955,22 @@ enum class RawBotHandling {
 
 /* Collect `sceneCanonical` (already loaded as `prefab`, paths absolute) and every file it
  * references: the base scene's prefab tree, spawnables, bots, controller params, and scene sensor
- * params with their companion assets. Bot archives are opaque; raw bots follow `rawBots`. */
+ * params with their companion assets. Bot archives are opaque; raw bots follow `rawBots`. Only the
+ * bots in `bots` are collected, with their controller params; all of them without `bots`. */
 static void CollectBotSceneDependencies(
     std::filesystem::path const& sceneCanonical,
     BotScenePrefab const& prefab,
     RawBotHandling rawBots,
+    std::optional<Span<std::string_view const>> bots,
     std::set<std::filesystem::path>& collectedFiles,
     DynamicArray<DynamicString>& warnings,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
   FileBotLoader const loader;
+  auto const isCollected = [&](BotEntry const& bot) {
+    return !bots.has_value() ||
+        std::find(bots->begin(), bots->end(), std::string_view{bot.name.c_str()}) != bots->end();
+  };
   auto const collectRawBot = [&](std::filesystem::path const& botPath) {
     if (rawBots == RawBotHandling::Walk) {
       CollectBotDependencies(botPath.generic_string(), loader, collectedFiles, warnings, error);
@@ -1003,6 +1012,9 @@ static void CollectBotSceneDependencies(
 
   // 4. Bots. Archives are opaque blobs — we do not walk their dependency trees.
   for (auto const& bot : prefab.bots) {
+    if (!isCollected(bot)) {
+      continue;
+    }
     auto const botPath = NormalizeBotPath(std::string(bot.path));
     if (IsBotArchivePath(bot.path)) {
       collectedFiles.insert(botPath);
@@ -1012,8 +1024,11 @@ static void CollectBotSceneDependencies(
     }
   }
 
-  // 5. Controller param files.
+  // 5. Controller param files and their companion assets, handled like sensor params.
   for (auto const& bot : prefab.bots) {
+    if (!isCollected(bot)) {
+      continue;
+    }
     for (auto const& ctrl : bot.controllers) {
       if (ctrl.params.empty() ||
           IsInlineJson(std::string_view(ctrl.params.c_str(), ctrl.params.size()))) {
@@ -1023,6 +1038,8 @@ static void CollectBotSceneDependencies(
       auto const paramsPath = NormalizeBotPath(std::string(ctrl.params));
       if (std::filesystem::is_regular_file(paramsPath)) {
         collectedFiles.insert(paramsPath);
+        CollectParamsReferences(paramsPath, collectedFiles, warnings, error);
+        MOCHI_ERROR_RETURN(error);
       }
     }
   }
@@ -1042,31 +1059,114 @@ static void CollectBotSceneDependencies(
       continue;
     }
     collectedFiles.insert(paramsPath);
-    CollectSensorParamsReferences(paramsPath, collectedFiles, warnings, error);
+    CollectParamsReferences(paramsPath, collectedFiles, warnings, error);
     MOCHI_ERROR_RETURN(error);
   }
 }
 
-std::set<std::filesystem::path> superdex::robotics::CollectBotSceneFiles(
+/* CollectBotSceneFiles, with only the bots in `bots`, or all of them without `bots`. */
+static std::set<std::filesystem::path> CollectSceneFiles(
     std::filesystem::path const& scenePath,
+    std::optional<Span<std::string_view const>> bots,
     Error& error) {
   MOCHI_ERROR_RETURN(error, {});
   MOCHI_ERROR_IF(
       !IsBotScenePath(scenePath.generic_string()), error, "Source must be a .superdex_scene file.");
   MOCHI_ERROR_RETURN(error, {});
-  auto const sceneCanonical =
-      std::filesystem::weakly_canonical(std::string(RemapPath(scenePath.generic_string())));
-  auto const prefab = LoadBotScenePrefabFromFile(sceneCanonical.generic_string(), error);
+  auto const scene = NormalizeBotPath(std::string(RemapPath(scenePath.generic_string())));
+  auto const prefab = LoadBotScenePrefabFromFile(scene.generic_string(), error);
   MOCHI_ERROR_RETURN(error, {});
+  if (bots.has_value()) {
+    for (std::string_view const name : *bots) {
+      MOCHI_ERROR_IF(
+          std::none_of(
+              prefab.bots.begin(),
+              prefab.bots.end(),
+              [name](BotEntry const& bot) { return std::string_view{bot.name.c_str()} == name; }),
+          error,
+          "The scene declares no bot of that name.");
+    }
+    MOCHI_ERROR_RETURN(error, {});
+  }
   std::set<std::filesystem::path> files;
   DynamicArray<DynamicString> warnings;
-  CollectBotSceneDependencies(sceneCanonical, prefab, RawBotHandling::Walk, files, warnings, error);
+  CollectBotSceneDependencies(scene, prefab, RawBotHandling::Walk, bots, files, warnings, error);
   // An archive records missing assets as warnings; a closure missing a file is incomplete.
-  MOCHI_ERROR_IF(!warnings.empty(), error, "The scene references files that do not exist.");
+  MOCHI_ERROR_IF(
+      !warnings.empty(), error, "The scene references files that are missing or cannot be read.");
   if (!error.IsOK()) {
     files.clear();
   }
   return files;
+}
+
+std::set<std::filesystem::path> superdex::robotics::CollectBotSceneFiles(
+    std::filesystem::path const& scenePath,
+    Error& error) {
+  return CollectSceneFiles(scenePath, std::nullopt, error);
+}
+
+std::set<std::filesystem::path> superdex::robotics::CollectBotSceneFiles(
+    std::filesystem::path const& scenePath,
+    Span<std::string_view const> bots,
+    Error& error) {
+  return CollectSceneFiles(scenePath, bots, error);
+}
+
+std::set<std::filesystem::path> superdex::robotics::CollectBotFiles(
+    std::filesystem::path const& botPath,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error, {});
+  auto const name = botPath.generic_string();
+  MOCHI_ERROR_IF(
+      !IsBotPath(name) && !IsBotArchivePath(name),
+      error,
+      "Source must be a .superdex_bot or .superdex_bot_archive file.");
+  MOCHI_ERROR_RETURN(error, {});
+  auto const path = NormalizeBotPath(std::string(RemapPath(name)));
+  MOCHI_ERROR_IF(!std::filesystem::is_regular_file(path), error, "The bot file does not exist.");
+  MOCHI_ERROR_RETURN(error, {});
+  std::set<std::filesystem::path> files;
+  if (IsBotArchivePath(name)) {
+    files.insert(path);
+    return files;
+  }
+  FileBotLoader const loader;
+  DynamicArray<DynamicString> warnings;
+  CollectBotDependencies(path.generic_string(), loader, files, warnings, error);
+  MOCHI_ERROR_IF(!warnings.empty(), error, "The bot references files that do not exist.");
+  if (!error.IsOK()) {
+    files.clear();
+  }
+  return files;
+}
+
+std::set<std::filesystem::path> superdex::robotics::CollectRootMarkers(
+    std::set<std::filesystem::path> const& files,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error, {});
+  std::set<std::filesystem::path> roots;
+  for (auto const& file : files) {
+    if (auto const root = FindBotsRoot(file)) {
+      roots.insert(*root);
+    }
+  }
+  std::set<std::filesystem::path> markers;
+  for (auto const& root : roots) {
+    auto const marker = *FindRootMarker(root);
+    markers.insert(marker);
+    // Parsing a marker checks that each tag's directory has one. A file under a tag's directory is
+    // in the list itself, so the marker it resolves its own paths through is found above.
+    for (auto const& [tag, directory] : ParseRootFile(marker, error).tags) {
+      if (auto const target = FindRootMarker(directory)) {
+        markers.insert(*target);
+      }
+    }
+  }
+  if (!error.IsOK()) {
+    markers.clear();
+  }
+  return markers;
 }
 
 void superdex::robotics::ArchiveBotScene(ArchiveParams const& params, Error& error) {
@@ -1140,7 +1240,13 @@ void superdex::robotics::ArchiveBotScene(ArchiveParams const& params, Error& err
   std::set<std::filesystem::path> collectedFiles;
   DynamicArray<DynamicString> warnings;
   CollectBotSceneDependencies(
-      sceneCanonical, prefab, RawBotHandling::AsGeneratedArchive, collectedFiles, warnings, error);
+      sceneCanonical,
+      prefab,
+      RawBotHandling::AsGeneratedArchive,
+      std::nullopt,
+      collectedFiles,
+      warnings,
+      error);
   MOCHI_ERROR_RETURN(error);
 
   // Map files to roots and compute deepest common ancestor (same logic as ArchiveBot).
