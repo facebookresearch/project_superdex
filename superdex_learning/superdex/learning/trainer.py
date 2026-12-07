@@ -401,12 +401,14 @@ def parse_args(
     )
     parser.add_argument(
         "--overlap_update",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
+        default=False,
         help="PPO, off by default. It changes learning: each "
         "update runs on a thread of its own while the Collector collects the next window with the "
         "policy before that update, so each window but the first is learned one update after the "
         "policy that collected it, its log-probs and values re-scored by the current actor and "
-        "critic. Curricula, evaluations and checkpoints are as without it.",
+        "critic. Curricula, evaluations and checkpoints are as without it. --no-overlap_update "
+        "turns off an --overlap_update before it, such as one a launcher passes.",
     )
     parser.add_argument(
         "--mochi_log_repeats",

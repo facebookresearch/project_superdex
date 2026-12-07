@@ -142,6 +142,13 @@ class TrainerArgsTest(unittest.TestCase):
             trainer.check_args(args, default_config(), world_size)
             self.assertEqual(args.stop, stop)
 
+    def test_no_overlap_update_turns_off_an_earlier_overlap_update(self) -> None:
+        run = ["--lab=x.superdex_lab", "--log_dir=/tmp/unused"]
+        self.assertFalse(trainer.parse_args(run).overlap_update)
+        self.assertTrue(trainer.parse_args([*run, "--overlap_update"]).overlap_update)
+        off = [*run, "--overlap_update", "--no-overlap_update"]
+        self.assertFalse(trainer.parse_args(off).overlap_update)
+
     def test_the_collector_event_timeout_must_be_positive(self) -> None:
         for timeout in ("0", "nan"):
             args = trainer.parse_args(
