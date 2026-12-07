@@ -1067,7 +1067,7 @@ class DynamicArray {
   }
 
   static void MoveConstructRange(T* dstBegin, T* srcBegin, size_type count) {
-    if constexpr (std::is_trivially_move_constructible_v<T>) {
+    if constexpr (std::is_trivially_copyable_v<T>) {
       if (count > 0) MOCHI_LIKELY {
         memcpy(dstBegin, srcBegin, count * sizeof(T));
       }
