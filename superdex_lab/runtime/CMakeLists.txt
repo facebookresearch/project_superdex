@@ -58,7 +58,7 @@ superdex_lab_add_library(superdex_lab_runtime
 target_include_directories(superdex_lab_runtime PUBLIC include PRIVATE src)
 target_link_libraries(superdex_lab_runtime
     PUBLIC superdex_lab_core superdex_lab_controllers superdex_robotics
-    PRIVATE superdex_control superdex_recorder
+    PRIVATE superdex_control superdex_recorder_banks
 )
 
 # superdex_eval's flags, run and rows, and the DR-values loading the policy tools share.

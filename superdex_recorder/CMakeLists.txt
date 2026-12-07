@@ -106,20 +106,32 @@ target_compile_features(superdex_recorder_core PUBLIC cxx_std_17)
 mochi_set_compiler_options(superdex_recorder_core)
 set_target_properties(superdex_recorder_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-add_library(superdex_recorder_physics STATIC
-    src/contact_collector.cpp
+# Frame banks and restoring frames from them, with no recording reader or writer.
+add_library(superdex_recorder_banks STATIC
+    src/actor_binding.h
     src/episode_restorer.cpp
     src/frame_bank.cpp
-    src/physics_recorder.cpp
-    include/superdex_recorder/contact_collector.h
     include/superdex_recorder/episode_restorer.h
     include/superdex_recorder/frame_bank.h
+)
+target_include_directories(superdex_recorder_banks PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+target_link_libraries(superdex_recorder_banks PUBLIC mochi_physics)
+# Frame banks are written with Mochi reflection, as BUCK's Mochi macros enable it.
+target_compile_definitions(superdex_recorder_banks PRIVATE MOCHI_USE_REFLECTION=1)
+target_compile_features(superdex_recorder_banks PUBLIC cxx_std_17)
+mochi_set_compiler_options(superdex_recorder_banks)
+set_target_properties(superdex_recorder_banks PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+add_library(superdex_recorder_physics STATIC
+    src/contact_collector.cpp
+    src/episode_bank_reader.cpp
+    src/physics_recorder.cpp
+    include/superdex_recorder/contact_collector.h
     include/superdex_recorder/physics_recorder.h
 )
 target_include_directories(superdex_recorder_physics PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
-target_link_libraries(superdex_recorder_physics PUBLIC superdex_recorder_core superdex_recorder_reader mochi_physics)
-# Frame banks are written with Mochi reflection, as BUCK's Mochi macros enable it.
-target_compile_definitions(superdex_recorder_physics PRIVATE MOCHI_USE_REFLECTION=1)
+target_link_libraries(superdex_recorder_physics
+    PUBLIC superdex_recorder_banks superdex_recorder_core superdex_recorder_reader mochi_physics)
 target_compile_features(superdex_recorder_physics PUBLIC cxx_std_17)
 mochi_set_compiler_options(superdex_recorder_physics)
 set_target_properties(superdex_recorder_physics PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -223,13 +235,13 @@ if (MOCHI_BUILD_TESTS)
     add_test(NAME superdex_recorder_restorer_test COMMAND superdex_recorder_restorer_test)
 
     add_executable(superdex_recorder_frame_bank_test test/frame_bank_test.cpp)
-    target_link_libraries(superdex_recorder_frame_bank_test PRIVATE superdex_recorder_physics gtest_main)
+    target_link_libraries(superdex_recorder_frame_bank_test PRIVATE superdex_recorder_banks gtest_main)
     mochi_set_compiler_options(superdex_recorder_frame_bank_test)
     mochi_set_output_directories(superdex_recorder_frame_bank_test)
     add_test(NAME superdex_recorder_frame_bank_test COMMAND superdex_recorder_frame_bank_test)
 
     add_executable(superdex_recorder_frames_test test/episode_restorer_frames_test.cpp)
-    target_link_libraries(superdex_recorder_frames_test PRIVATE superdex_recorder_physics gtest_main)
+    target_link_libraries(superdex_recorder_frames_test PRIVATE superdex_recorder_banks gtest_main)
     mochi_set_compiler_options(superdex_recorder_frames_test)
     mochi_set_output_directories(superdex_recorder_frames_test)
     add_test(NAME superdex_recorder_frames_test COMMAND superdex_recorder_frames_test)

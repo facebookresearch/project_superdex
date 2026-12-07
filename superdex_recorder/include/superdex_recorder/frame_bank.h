@@ -100,7 +100,9 @@ struct FrameBank {
 };
 
 /* @brief Reads what EpisodeRestorer restores from a recorded episode, and each recorded robot
- * controller's kBankTargetFields. Efforts and targets hold from their latest sample. */
+ * controller's kBankTargetFields. Efforts and targets hold from their latest sample.
+ * It and PackFrameBank read recordings, so they are in superdex_recorder_physics; the rest of this
+ * file is in superdex_recorder_banks, which needs no recording reader. */
 BankEpisode ReadBankEpisode(EpisodeReader const& recording, mochi::Error& error);
 
 /* @brief Reads recorded episodes into one bank, in the order given. */

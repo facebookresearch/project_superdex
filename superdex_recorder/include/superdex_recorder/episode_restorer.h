@@ -16,7 +16,6 @@
 
 #pragma once
 
-#include <superdex_recorder/episode_reader.h>
 #include <superdex_recorder/export.h>
 #include <superdex_recorder/frame_bank.h>
 
@@ -30,6 +29,8 @@
 #include <vector>
 
 namespace superdex::recorder {
+
+class EpisodeReader;
 
 /* @brief A recorded actor and the scene actor that it binds to. */
 struct RecordedActor {
@@ -45,7 +46,9 @@ struct RecordedActor {
 /* @brief Finds the scene actor of each recorded actor. Returns them sorted by path.
  * An actor recorded with a spawn name binds to the scene actor named "<spawn name>/<runtime name>",
  * or else "<spawn name>", or else its runtime name; other actors bind by runtime name. Fails if a
- * recorded actor has no scene actor or one of another type, or if two bind to one scene actor. */
+ * recorded actor has no scene actor or one of another type, or if two bind to one scene actor.
+ * It reads a recording, so it is in superdex_recorder_physics; the rest of this file is in
+ * superdex_recorder_banks, which needs no recording reader. */
 std::vector<RecordedActor>
 BindRecordedActors(mochi::Scene& scene, EpisodeReader const& recording, mochi::Error& error);
 
@@ -64,7 +67,8 @@ class SUPERDEX_RECORDER_API EpisodeRestorer final {
    * Static scene actors must be at their recorded poses, and every dynamic actor that is not
    * nested must have been recorded. Restoring a frame applies each robot's joint effort recorded
    * for the step after it, which holds until the next recorded effort. Actors that were spawned or
-   * destroyed during the episode are not supported. */
+   * destroyed during the episode are not supported. In superdex_recorder_physics, as
+   * BindRecordedActors is. */
   static std::unique_ptr<EpisodeRestorer>
   Create(mochi::Scene& scene, EpisodeReader const& recording, mochi::Error& error);
   /* @brief Binds a bank's actors once, as BindRecordedActors does. Every episode must list the same

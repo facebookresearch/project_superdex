@@ -16,7 +16,6 @@
 
 #include <superdex_recorder/frame_bank.h>
 
-#include <superdex_recorder/episode_reader.h>
 #include <superdex_recorder/formatted_error.h>
 
 #include <mochi_core/utils/reflection.h>
@@ -140,61 +139,7 @@ bool IsKnownSchema(uint64_t schema) {
       std::find(kLegacySchemas.begin(), kLegacySchemas.end(), schema) != kLegacySchemas.end();
 }
 
-std::filesystem::path GetAbsolutePath(std::filesystem::path const& path) {
-  std::error_code ignored;
-  return std::filesystem::absolute(path, ignored).lexically_normal();
-}
-
-/* The deepest directory that holds every recording. */
-std::filesystem::path GetCommonDirectory(mochi::Span<std::filesystem::path const> recordings) {
-  std::filesystem::path common = GetAbsolutePath(recordings[0]).parent_path();
-  for (std::filesystem::path const& recording : recordings) {
-    std::filesystem::path const directory = GetAbsolutePath(recording).parent_path();
-    std::filesystem::path shared;
-    for (auto a = common.begin(), b = directory.begin();
-         a != common.end() && b != directory.end() && *a == *b;
-         ++a, ++b) {
-      shared /= *a;
-    }
-    common = shared;
-  }
-  return common;
-}
-
-/* A recording's path relative to `directory` in UTF-8 with '/' separators, or its absolute path
- * when it has no relative one, such as on another drive. */
-mochi::DynamicString GetSource(
-    std::filesystem::path const& recording,
-    std::filesystem::path const& directory) {
-  std::filesystem::path const path = GetAbsolutePath(recording);
-  std::filesystem::path const relative = path.lexically_relative(directory);
-  std::u8string const text = (relative.empty() ? path : relative).generic_u8string();
-  return {text.begin(), text.end()};
-}
-
 } // namespace
-
-FrameBank PackFrameBank(mochi::Span<std::filesystem::path const> recordings, mochi::Error& error) {
-  MOCHI_ERROR_RETURN(error, {});
-  MOCHI_ERROR_IF(recordings.empty(), error, "No recordings to pack.");
-  MOCHI_ERROR_RETURN(error, {});
-  std::filesystem::path const directory = GetCommonDirectory(recordings);
-  FrameBank bank;
-  for (std::filesystem::path const& path : recordings) {
-    mochi::Error readError;
-    std::unique_ptr<EpisodeReader> const recording = EpisodeReader::Open(path, readError);
-    BankEpisode episode =
-        recording == nullptr ? BankEpisode{} : ReadBankEpisode(*recording, readError);
-    if (!readError.IsOK()) {
-      SUPERDEX_ERROR_SET(
-          error, "Failed to read '%s': %s", path.string().c_str(), readError.GetDescription());
-      return {};
-    }
-    episode.source = GetSource(path, directory);
-    bank.episodes.push_back(std::move(episode));
-  }
-  return bank;
-}
 
 void SaveFrameBank(FrameBank const& bank, std::filesystem::path const& path, mochi::Error& error) {
   MOCHI_ERROR_RETURN(error);
