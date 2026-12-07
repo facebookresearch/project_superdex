@@ -54,6 +54,7 @@ from superdex.learning.common.allreduce import RadixAllReduce
 from superdex.learning.common.distributed import RowWeightedPPO, update_normalization
 from superdex.learning.common.records import Window
 from superdex.learning.common.run import EnvSpec, Policy
+from superdex.learning.common.timings import shared
 from superdex.learning.ppo.export import actor_policy, actor_std, export_actor
 from superdex.learning.ppo.std_schedule import StdSchedule
 from superdex.learning.ppo.warm_start import check, hooked_update, start, WarmStart
@@ -292,7 +293,8 @@ class Ppo:
             self.anchor, started = start(self.warm_start, alg, obs.reshape(T * N)[rows])
             self.start_iteration = self.iteration
             self.lr_target = alg.learning_rate
-        with torch.inference_mode():
+        timings = shared()
+        with torch.inference_mode(), timings.phase("fill_storage"):
             final = self.groups(grid.final_obs, grid.final_critic, final=True)
             rewards, dones = cut_streams(
                 alg,
@@ -318,6 +320,7 @@ class Ppo:
             for key in nxt.keys():
                 nxt[key][rows, cols] = final[key][cols]
             seen = nxt.reshape(T * N)[self._tensor(~invalid.reshape(-1))]
+        with torch.inference_mode(), timings.phase("normalizers"):
             distributed = self.world_size > 1
             outliers = {
                 name: update_normalization(
@@ -325,21 +328,27 @@ class Ppo:
                 )
                 for name, model in (("actor", alg.actor), ("critic", alg.critic))
             }
+        with torch.inference_mode(), timings.phase("returns"):
             alg.set_rows(int(taken.sum()))
             alg.compute_returns(final, None if taken.all() else self._tensor(taken))
         skipped, reduce_s, reduces = alg.skipped_steps, alg.reduce_s, alg.reduces
         update_started = time.perf_counter()
         hooked: dict[str, float] = {}
-        if warm and self.warm_start is not None and self.start_iteration is not None:
-            losses, hooked = hooked_update(
-                self.warm_start,
-                alg,
-                self.anchor,
-                self.iteration - self.start_iteration,
-                self.lr_target,
-            )
-        else:
-            losses = alg.update()
+        with timings.phase("minibatches"):
+            if (
+                warm
+                and self.warm_start is not None
+                and self.start_iteration is not None
+            ):
+                losses, hooked = hooked_update(
+                    self.warm_start,
+                    alg,
+                    self.anchor,
+                    self.iteration - self.start_iteration,
+                    self.lr_target,
+                )
+            else:
+                losses = alg.update()
         update_s = time.perf_counter() - update_started
         return {
             **started,

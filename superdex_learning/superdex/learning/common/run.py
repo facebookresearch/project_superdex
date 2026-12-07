@@ -42,11 +42,14 @@ episodes past the IDs that window used.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import logging
+import math
 import os
 import statistics
+import sys
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -66,7 +69,11 @@ from superdex.learning.common.grid import Grid
 from superdex.learning.common.hang import dump_stacks, HangWatchdog
 from superdex.learning.common.log import RunLog, Sink
 from superdex.learning.common.records import Window
+from superdex.learning.common.timings import shared, Span
 from superdex.learning.lab_files import find_up
+
+if sys.platform != "win32":
+    import resource
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -291,7 +298,8 @@ class Collected:
 
 
 class Update:
-    """`learn(w)` on a thread of its own, on the CUDA device current where it starts."""
+    """`learn(w)` on a thread of its own (phase ``learn``), on the CUDA device current where it
+    starts."""
 
     def __init__(self, learn: Callable[[Window], dict[str, float]], w: Window) -> None:
         self._learn, self._w = learn, w
@@ -300,7 +308,7 @@ class Update:
         )
         self._metrics: dict[str, float] = {}
         self._error: BaseException | None = None
-        self.start_s = self.end_s = time.perf_counter()
+        self.learn_s = 0.0
         self._thread = threading.Thread(target=self._run, name="update", daemon=True)
         self._thread.start()
 
@@ -308,11 +316,11 @@ class Update:
         try:
             if self._device is not None:
                 torch.cuda.set_device(self._device)
-            self._metrics = self._learn(self._w)
+            with shared().phase("learn") as learning:
+                self._metrics = self._learn(self._w)
+            self.learn_s = learning.seconds
         except BaseException as error:  # noqa: B036 -- join raises it on the caller's thread
             self._error = error
-        finally:
-            self.end_s = time.perf_counter()
 
     def wait(self) -> None:
         """Waits for the update to end; logs what it raised."""
@@ -400,6 +408,8 @@ class Runner:
         self.allocated_episodes = 0
         """Training episode IDs this rank allocated, from its first: a resume opens past them."""
         self.last_grid: Grid | None = None
+        self.timings = shared()
+        """The trainer's phases: the log row's seconds and its ``time/<phase>_s``."""
 
     @property
     def common_step_counter(self) -> int:
@@ -451,15 +461,16 @@ class Runner:
         """Hands the Collector the current policy as policy `version` (in memory for a
         `HandsOverPolicy` algorithm, otherwise as its policy file) and starts a window with it
         after pushing the recipe's globals; returns the grid its decisions fill."""
-        policy = None
-        if isinstance(self.algorithm, HandsOverPolicy):
-            policy = self.algorithm.acting_policy()
-        if policy is None:
-            policy = self.algorithm.policy(self.policy_path, True)
-        validate = getattr(self.algorithm, "validate_training_policy", None)
-        if validate is not None:
-            validate(policy)
-        self._set_policy(policy, version)
+        with self.timings.phase("policy_handoff"):
+            policy = None
+            if isinstance(self.algorithm, HandsOverPolicy):
+                policy = self.algorithm.acting_policy()
+            if policy is None:
+                policy = self.algorithm.policy(self.policy_path, True)
+            validate = getattr(self.algorithm, "validate_training_policy", None)
+            if validate is not None:
+                validate(policy)
+            self._set_policy(policy, version)
         values = self.recipe.globals() if self.recipe is not None else {}
         if values:
             self.collector.set_globals(values)
@@ -482,20 +493,27 @@ class Runner:
         )
 
     def _finish_window(self, window: int, grid: Grid) -> Window:
-        """Drains the started window, the run's `window`-th, into `grid`."""
+        """Drains the started window, the run's `window`-th, into `grid`: phase ``window``, and
+        within it ``fill_grid``, this thread's share."""
         pieces = []
+        filling = 0.0
 
         def add(event: Mapping[str, Any]) -> None:
+            nonlocal filling
+            start = time.perf_counter()
             grid.add(event)
             pieces.append(event)
+            filling += time.perf_counter() - start
 
         try:
-            if self.budget is None:
-                event = self._drain(add)
-            else:
-                event = self.budget.drain(
-                    self.collector, window, add, self.event_timeout_s
-                )
+            with self.timings.phase("window"):
+                if self.budget is None:
+                    event = self._drain(add)
+                else:
+                    event = self.budget.drain(
+                        self.collector, window, add, self.event_timeout_s
+                    )
+                self.timings.record("fill_grid", filling)
         except TimeoutError as stalled:
             dump_stacks(f"rank {self.rank}: {stalled}")
             raise
@@ -508,13 +526,14 @@ class Runner:
             + 1
             - self.rank * EPISODE_STRIDE
         )
-        if self.budget is None:
-            grid.finish(int(event["decisions"]) // self.num_envs)
-        else:
-            grid.finish_ragged(int(event["decisions"]))
-        w = Window.from_episodes(
-            pieces, self.collector.record_names, self.collector.record_widths
-        )
+        with self.timings.phase("assemble"):
+            if self.budget is None:
+                grid.finish(int(event["decisions"]) // self.num_envs)
+            else:
+                grid.finish_ragged(int(event["decisions"]))
+            w = Window.from_episodes(
+                pieces, self.collector.record_names, self.collector.record_widths
+            )
         w.grid = grid
         return w
 
@@ -588,38 +607,40 @@ class Runner:
         update ran, else collected now) is pooled; then, if `more`, the next window starts with the
         current policy, and the update learns window `it` on its own thread while this one drains
         the next window. Returns window `it`, the iteration's metrics, the update's seconds and the
-        next window."""
+        next window. Phases: ``collect``, ``learn`` (on the update's thread) and ``update_wait``."""
+        timings = self.timings
         if collected is None:
-            start = time.perf_counter()
-            w = self.collect(it)
-            collected = Collected(w, time.perf_counter() - start)
+            with timings.phase("collect") as collecting:
+                w = self.collect(it)
+            collected = Collected(w, collecting.seconds)
         w = collected.w
         self._prepare(w)
         later = self._pool(w)
         self._begin_iteration(it)
-        start = time.perf_counter()
-        grid = self._start_window(it) if more else None
-        update = Update(self.algorithm.learn, w)
-        upcoming = None
-        try:
-            if grid is not None:
-                nxt = self._finish_window(it + 1, grid)
-                upcoming = Collected(nxt, time.perf_counter() - start)
-        except BaseException:
-            # The update ends with the other ranks' before this rank stops.
-            update.wait()
-            raise
-        waited = time.perf_counter()
-        metrics = update.join()
+        nxt: Window | None = None
+        following = timings.phase("collect") if more else contextlib.nullcontext(Span())
+        with following as collecting:
+            grid = self._start_window(it) if more else None
+            update = Update(self.algorithm.learn, w)
+            try:
+                if grid is not None:
+                    nxt = self._finish_window(it + 1, grid)
+            except BaseException:
+                # The update ends with the other ranks' before this rank stops.
+                update.wait()
+                raise
+        upcoming = None if nxt is None else Collected(nxt, collecting.seconds)
+        with timings.phase("update_wait") as waiting:
+            metrics = update.join()
         later = {
             **later,
             "Overlap/policy_lag": float(it - int(w["episode.policy_version"].max())),
-            "Overlap/update_wait_s": time.perf_counter() - waited,
+            "Overlap/update_wait_s": waiting.seconds,
         }
         return (
             collected,
             self._metrics(w, metrics, later),
-            update.end_s - update.start_s,
+            update.learn_s,
             upcoming,
         )
 
@@ -877,10 +898,13 @@ class Runner:
                     initial = self.evaluate()
                     if log:
                         log.write({"iteration": -1, **initial}, -1)
-                total_steps, previous = 0, time.perf_counter()
+                total_steps = 0
                 upcoming: Collected | None = None
+                timings = self.timings
+                timings.lap("iteration")
+                timings.take()
+                cpu_s = time.process_time()
                 for it in iterations:
-                    start = time.perf_counter()
                     if self.overlap_update:
                         watchdog.beat(f"iteration {it}'s collect and update")
                         current, metrics, learn_s, upcoming = self._overlapped(
@@ -888,28 +912,33 @@ class Runner:
                         )
                         w, collect_s = current.w, current.collect_s
                         wait_s = 0.0
-                        now = time.perf_counter()
                     else:
                         watchdog.beat(f"iteration {it}'s collect")
                         cpu = time.process_time()
-                        w = self.collect(it)
-                        collected = time.perf_counter()
+                        with timings.phase("collect") as collecting:
+                            w = self.collect(it)
                         metrics_cpu = time.process_time() - cpu
                         watchdog.beat(f"iteration {it}'s update")
-                        if self.world_size > 1:
-                            dist.barrier()  # the update's first all-reduce would wait here anyway
-                        waited = time.perf_counter()
-                        metrics = self.learn(w)
+                        waiting = Span()
+                        with timings.phase("learn") as learning:
+                            if self.world_size > 1:
+                                # The update's first all-reduce would wait here anyway.
+                                with timings.phase("rank_wait") as waiting:
+                                    dist.barrier()
+                            metrics = self.learn(w)
                         metrics["Perf/collect_cpu_s"] = metrics_cpu
-                        now = time.perf_counter()
-                        collect_s, learn_s = collected - start, now - collected
-                        wait_s = waited - collected
+                        collect_s, learn_s = collecting.seconds, learning.seconds
+                        wait_s = waiting.seconds
+                    iteration_s = timings.lap("iteration")
+                    phases = timings.take()
+                    busy_cpus = (time.process_time() - cpu_s) / iteration_s
+                    cpu_s = time.process_time()
                     grid = w.grid
                     assert grid is not None
                     local = [
                         collect_s,
                         learn_s,
-                        now - previous,
+                        iteration_s,
                         int(grid.lengths.sum()),
                         grid.sim_s,
                         float(stop is not None and stop.requested),
@@ -917,13 +946,17 @@ class Runner:
                         float(self.lab_index),
                         float(_log_suppressed(it)),
                         wait_s,
+                        busy_cpus,
+                        peak_rss_gb(),
                     ]
-                    previous = now
                     watchdog.beat(f"iteration {it}'s gather across ranks")
                     ranks = gather(local, self.world_size)
                     stopped = any(r[5] for r in ranks)
                     row = _row(it, [r[:5] for r in ranks], total_steps, metrics)
                     row["mochi_suppressed_logs"] = int(sum(r[8] for r in ranks))
+                    row["rank_busy_cpus"] = [r[10] for r in ranks]
+                    row["max_rss_gb"] = max(r[11] for r in ranks)
+                    row.update({f"time/{p}_s": s for p, s in phases.items()})
                     if len(self.lab_names) > 1:
                         row.update(
                             lab_shares(
@@ -944,7 +977,8 @@ class Runner:
                     ):
                         # Every rank evaluates its own lab (see evaluate).
                         watchdog.beat(f"iteration {it}'s evaluation")
-                        row.update(self.evaluate())
+                        with timings.phase("evaluate"):
+                            row.update(self.evaluate())
                     if log is not None:
                         log.write({**row, "task": self.task}, it)
                         logger.info(
@@ -966,9 +1000,10 @@ class Runner:
                         if it % save_interval == 0 or it == iterations[-1] or stopped:
                             watchdog.beat(f"iteration {it}'s checkpoint")
                             offset = int(max(r[6] for r in ranks))
-                            self.save(
-                                os.path.join(self.out, f"model_{it}.pt"), it, offset
-                            )
+                            with timings.phase("checkpoint"):
+                                self.save(
+                                    os.path.join(self.out, f"model_{it}.pt"), it, offset
+                                )
                     if stopped:
                         early = it != iterations[-1]
                         break
@@ -1020,6 +1055,15 @@ def rank_log(out_dir: str, rank: int, row: Mapping[str, Any]) -> None:
     os.makedirs(directory, exist_ok=True)
     with open(os.path.join(directory, f"rank{rank}.jsonl"), "a") as f:
         f.write(json.dumps(row) + "\n")
+
+
+def peak_rss_gb() -> float:
+    """This process's peak resident memory in GB; NaN on Windows, which has no getrusage."""
+    if sys.platform == "win32":
+        return math.nan
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    # Linux counts it in KiB, macOS in bytes.
+    return peak * (1 if sys.platform == "darwin" else 1024) / 1e9
 
 
 def _log_suppressed(it: int) -> int:

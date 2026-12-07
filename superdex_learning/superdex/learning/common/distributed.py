@@ -38,6 +38,7 @@ from rsl_rl.models import MLPModel
 from rsl_rl.modules import EmpiricalNormalization
 from rsl_rl.storage import RolloutStorage
 from superdex.learning.common.allreduce import RadixAllReduce
+from superdex.learning.common.timings import shared
 from tensordict import TensorDict
 
 OUTLIER_MAX_FRACTION: float = 1e-3
@@ -93,7 +94,8 @@ class RowWeightedPPO(PPO):
         self.local_rows = self.global_rows = local_rows
         if self.is_multi_gpu:
             rows = torch.tensor([local_rows], dtype=torch.float64)
-            dist.all_reduce(rows)
+            with shared().phase("set_rows"):
+                dist.all_reduce(rows)
             self.global_rows = int(rows.item())
 
     def compute_returns(
@@ -128,8 +130,12 @@ class RowWeightedPPO(PPO):
         """RSL-RL's mean of every rank's gradients, the actor's and critic's first scaled by this
         rank's row weight, with RSL-RL's arithmetic but a few kernels: one concatenation scaled
         at once, the all-reduce (`radix_all_reduce`'s when set), and one copy back to the
-        gradients; then the actor's and critic's clip by rank 0's norms."""
+        gradients; then the actor's and critic's clip by rank 0's norms. Phase ``grad_sync``."""
         assert self.global_rows > 0, "call set_rows before update"
+        with shared().phase("grad_sync"):
+            self._reduce_parameters()
+
+    def _reduce_parameters(self) -> None:
         weight = self.local_rows * self.gpu_world_size / self.global_rows
         weighted = [
             p.grad
@@ -153,10 +159,11 @@ class RowWeightedPPO(PPO):
             )
             events[0].record()
         start = time.perf_counter()
-        if self.radix_all_reduce is None:
-            dist.all_reduce(flat)
-        else:
-            self.radix_all_reduce(flat)
+        with shared().phase("all_reduce"):
+            if self.radix_all_reduce is None:
+                dist.all_reduce(flat)
+            else:
+                self.radix_all_reduce(flat)
         if cuda:
             events[1].record()
             self._reduce_events.append(events)
@@ -175,7 +182,8 @@ class RowWeightedPPO(PPO):
                 for m in models
             ]
         )
-        dist.broadcast(norms, src=0)
+        with shared().phase("norm_broadcast"):
+            dist.broadcast(norms, src=0)
         for model, norm in zip(models, norms):
             torch.nn.utils.clip_grads_with_norm_(
                 model.parameters(), self.clip_norm, norm
@@ -215,7 +223,8 @@ def global_moments(
     x = x.double()
     sums = torch.cat([x.sum(0), x.square().sum(0), x.new_tensor([len(x)])]).cpu()
     if distributed:
-        dist.all_reduce(sums)
+        with shared().phase("global_moments"):
+            dist.all_reduce(sums)
     dim = x.shape[-1]
     count = sums[-1]
     mean = sums[:dim] / count
@@ -241,7 +250,8 @@ def update_normalization(
     far = outlier_rows(norm, x, outlier_sigma)
     counts = torch.tensor([float(far.sum()), float(len(x))], dtype=torch.float64)
     if distributed:
-        dist.all_reduce(counts)
+        with shared().phase("outlier_counts"):
+            dist.all_reduce(counts)
     outliers = int(counts[0].item())
     if outliers > OUTLIER_MAX_FRACTION * counts[1].item():
         outliers = 0
@@ -293,5 +303,6 @@ def gather(values: list[float], world_size: int) -> list[list[float]]:
         return [values]
     local = torch.tensor(values, dtype=torch.float64)
     out = [torch.zeros_like(local) for _ in range(world_size)]
-    dist.all_gather(out, local)
+    with shared().phase("gather"):
+        dist.all_gather(out, local)
     return [o.tolist() for o in out]

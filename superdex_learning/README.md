@@ -43,8 +43,9 @@ superdex-train --lab path/to/task.superdex_lab [--learn path/to/task.ppo.superde
   ranks all-reduce gradients over Gloo, weighted by the decisions each collected.
 
 A run directory holds `log.jsonl` (one JSON object per iteration: losses, episode returns and
-metrics, throughput), `tensorboard/`, `params/` (the lab and settings it ran, with provenance) and
-checkpoints: `model_<it>.pt` (RSL-RL's layout), `model_<it>.json` and `model_<it>.superdex_policy`,
+metrics, throughput, and the iteration's seconds by phase, `time/<phase>_s`), `tensorboard/`,
+`params/` (the lab and settings it ran, with provenance) and checkpoints: `model_<it>.pt` (RSL-RL's
+layout), `model_<it>.json` and `model_<it>.superdex_policy`,
 the deterministic policy for `superdex_eval --policy` (an app of the Lab CMake build, see
 [superdex_lab](../superdex_lab)) and Lab's recorders.
 
@@ -78,6 +79,7 @@ The modules are `superdex.learning.<module>`, under `superdex/learning/`:
 |---|---|
 | `trainer.py` | The command line and the run: settings, ranks, resume, preemption |
 | `common/run.py` | The loop every algorithm shares: collect a window, learn, curricula, evaluation, checkpoints |
+| `common/timings.py` | The trainer's phases, each timed once: a log row's seconds and its `time/<phase>_s` |
 | `common/episodes.py`, `common/evaluation.py`, `common/log.py` | Episode logs across windows, a fixed evaluation's success rate with its Wilson interval, metrics to `log.jsonl` and TensorBoard |
 | `common/grid.py`, `common/records.py` | A window as RSL-RL's [T, N] grid and as episode pieces |
 | `common/distributed.py`, `common/allreduce.py`, `common/budget.py` | Row-weighted PPO over ranks, a few-step all-reduce, a global decision budget |
