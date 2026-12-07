@@ -95,7 +95,7 @@ static void EmplaceShellActorContact(
 
   // Components to detect and compute contact against other actors
   deformable::EmplaceContactComponents(reg, e, numCollidingSamples, /*numContactPartitions*/ 1);
-  reg.emplace<CDeformablePointAsyncCollisionsResponse>(e);
+  reg.emplace<CDeformableAsyncContactResponses>(e);
 
   reg.emplace<CActorAsyncContactSemaphore>(e);
 }

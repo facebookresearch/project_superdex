@@ -38,9 +38,9 @@
 #include <mochi_core/linear_algebra/any_matrix.h>
 #include <mochi_core/linear_algebra/sparse_matrix.h>
 #include <mochi_core/utils/basic_utils.h>
-#include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/graph.h>
+#include <mochi_core/utils/interval.h>
 #include <mochi_core/utils/reflection.h>
 #include <mochi_core/utils/task_scheduler.h>
 #include <mochi_core/utils/vmatrix.h>
@@ -150,294 +150,100 @@ template <TimeStep kStep>
 struct CSdfMapping : std::unique_ptr<BaseMap>, NoCopy {};
 
 /**
- * @brief Collection of response data for all points in the async
- * CActiveCollisions<TimeStep::Current>, used by deformable actors in async contact assembly.
+ * @brief Responses of the async contacts of a deformable actor at TimeStep::Current (see
+ * @ref CActiveCollisions) in the last assembly that evaluated them, and their index by contact
+ * element. Each async contact assembly evaluates them (see @ref deformable::EvaluateAsyncContacts)
+ * before its contact element op integrates the responses of each element batch (see
+ * @ref deformable::MakeBatchedAsyncContactOp).
+ *
+ * @note A contact element is an element of the contact integration discretization, e.g., a
+ * boundary trace for soft actors, a surface triangle for shell actors, or a centerline segment for
+ * rods using centerline contact. For soft actors, this discretization is not the same as the volume
+ * discretization. Contact sample s is quadrature point s % numQuads of contact element
+ * s / numQuads.
  */
-struct CDeformablePointAsyncCollisionsResponse {
-  static constexpr int kInvalidIndex = kSentinelIndex;
-  static_assert(kInvalidIndex < 0, "Invalid index must be negative.");
+struct CDeformableAsyncContactResponses : NoCopy {
+  // Consecutive contact points of a collision at the same contact element.
+  struct ContactRange {
+    int collision = 0; // Index of the collision in the active collisions
+    Interval<int> points; // Indices of the points in the collision's ContactDetectionResult
+  };
 
- private:
-  /** @brief Storage for the evaluation of contact response samples in SoA format. Some arrays may
-   * be empty if the corresponding data was not computed. */
-  DynamicArray<double> _energies;
-  DynamicArray<Real3> _gradients;
-  DynamicArray<Matrix3x3r> _hessians;
+  // Responses of the contacts of a collision, by point, in the colliding actor's local frame (see
+  // TransformContactForceToCollidingLocal).
+  struct CollisionResponses {
+    entt::entity colliderEntity = {};
 
-  /** @brief Contact sample indices that produced response data. */
-  DynamicArray<int> _sampleIndices;
+    // Requested energy, force and force derivative.
+    CollisionResponseResult response;
 
-  /** @brief Lookup from contact sample index to response data index. Entries are @ref kInvalidIndex
-   * for samples that produced no response. */
-  DynamicArray<int> _responseIndexFromSampleIndex;
+    // Non-potential energy and force, if the collision reports them (see
+    // ReportsContactNonPotentialTerms and HasNonPotentialTerms), else empty.
+    CollisionResponseResult nonPotential;
+  };
 
-  /** @brief Number of contact quadrature samples associated with each contact integration element.
-   */
-  int _numQuadsPerContactElement = 0;
+  // Rebuilds the index from the contacts of collisions, for numContactElements contact elements of
+  // numQuads quadrature points. The contact ranges of each element are ordered by collision, then
+  // point, so that the sums over the contacts of a quadrature point are deterministic.
+  void BuildIndex(Span<ActiveCollision const> collisions, int numContactElements, int numQuads);
 
-  /**
-   * @brief Contact integration elements with at least one sample that produced async contact
-   * response.
-   *
-   * @note A contact element is an element of the contact integration discretization, e.g., a
-   * boundary trace for soft actors, a surface triangle for shell actors, or a centerline segment
-   * for rods using centerline contact. For soft actors, this discretization is not the same as the
-   * volume discretization.
-   * @note "Active" here means active for the current contact response. This is distinct from
-   * hyper-reduction active elements/faces, which are preselected sample-mesh elements used to
-   * limit assembly. For ROMs with hyper-reduction, active contact elements are a subset of the
-   * hyper-reduction active boundary faces.
-   * @note Indices are unique but not necessarily sorted.
-   */
-  DynamicArray<int> _activeContactElementIndices;
+  // Matches the responses to collisions, sorted by collider (see CActiveCollisions): keeps those of
+  // the colliders still in collisions, frees the others, and adds empty responses for the new
+  // colliders.
+  void MatchResponses(Span<ActiveCollision const> collisions);
 
-  /**
-   * @brief Membership mask for @ref _activeContactElementIndices.
-   *
-   * @note _isActiveContactElement[e] is true iff contact integration element e has at least one
-   * sample that produced async contact response in the current assembly.
-   */
-  DynamicArray<bool> _isActiveContactElement;
+  // Whether the responses are matched to collisions (see MatchResponses).
+  [[nodiscard]] bool IsMatchedTo(Span<ActiveCollision const> collisions) const;
 
-  /** @brief The non-potential parts of the energies and gradients (see @ref
-   * AddContactSampleResponse and @ref HasNonPotentialTerms) if the assembly reports them (see @ref
-   * ReportsContactNonPotentialTerms), with an entry per response sample, zero for samples without
-   * them. Empty otherwise. */
-  DynamicArray<double> _nonPotentialEnergies;
-  DynamicArray<Real3> _nonPotentialGradients;
-
-  /** @brief Whether the assembly reports non-potential terms, and whether some sample reports
-   * nonzero ones. */
-  bool _reportsNonPotential = false;
-  bool _hasReportedNonPotential = false;
-
-  /** @brief Scratch for the non-potential terms of one collider's contacts (see
-   * @ref ComputeCollisionResponse), kept across assemblies to reuse its allocation. */
-  CollisionResponseResult _nonPotentialScratch;
-
- public:
-  [[nodiscard]] MOCHI_FORCE_INLINE bool Empty() const {
-    return _sampleIndices.empty();
+  // Whether the index has no contacts. The responses may still have entries, for the collisions
+  // without contacts.
+  [[nodiscard]] bool Empty() const {
+    return _activeElements.empty();
   }
 
-  [[nodiscard]] MOCHI_FORCE_INLINE int GetResponseIndexFromSampleIndex(int sampleIndex) const {
-    return _responseIndexFromSampleIndex[sampleIndex];
-  }
-
-  [[nodiscard]] MOCHI_FORCE_INLINE double GetEnergy(int responseIndex) const {
-    return _energies[responseIndex];
-  }
-
-  [[nodiscard]] MOCHI_FORCE_INLINE Real3 const& GetGradient(int responseIndex) const {
-    return _gradients[responseIndex];
-  }
-
-  [[nodiscard]] MOCHI_FORCE_INLINE Matrix3x3r const& GetHessian(int responseIndex) const {
-    return _hessians[responseIndex];
-  }
-
-  [[nodiscard]] MOCHI_FORCE_INLINE double GetNonPotentialEnergy(int responseIndex) const {
-    return _nonPotentialEnergies[responseIndex];
-  }
-
-  [[nodiscard]] MOCHI_FORCE_INLINE Real3 const& GetNonPotentialGradient(int responseIndex) const {
-    return _nonPotentialGradients[responseIndex];
-  }
-
-  // Whether some sample reported nonzero non-potential terms (see GetNonPotentialEnergy).
-  [[nodiscard]] bool HasReportedNonPotentialTerms() const {
-    return _hasReportedNonPotential;
-  }
-
-  [[nodiscard]] CollisionResponseResult& NonPotentialScratch() {
-    return _nonPotentialScratch;
-  }
-
-  void Clear() {
-    _numQuadsPerContactElement = 0;
-    _responseIndexFromSampleIndex.clear();
-    _sampleIndices.clear();
-    _energies.clear();
-    _gradients.clear();
-    _hessians.clear();
-    _activeContactElementIndices.clear();
-    _isActiveContactElement.clear();
-    _nonPotentialEnergies.clear();
-    _nonPotentialGradients.clear();
-    _reportsNonPotential = false;
-    _hasReportedNonPotential = false;
-  }
-
-  // reportsNonPotential: whether the assembly reports non-potential terms (see
-  // GetNonPotentialEnergy).
-  void
-  Reset(int numContactElements, int numQuadsPerContactElement, bool reportsNonPotential = false) {
-    MOCHI_ASSERT_VERBOSE(
-        numContactElements >= 0, "Number of contact elements must be non-negative.");
-    MOCHI_ASSERT_VERBOSE(
-        numQuadsPerContactElement > 0,
-        "Number of quadrature points per contact element must be positive.");
-    int const numSamples = numContactElements * numQuadsPerContactElement;
-    _numQuadsPerContactElement = numQuadsPerContactElement;
-
-    if (isize(_responseIndexFromSampleIndex) == numSamples) {
-      // Clear only the entries touched by the previous collision response.
-      for (int sampleIndex : _sampleIndices) {
-        _responseIndexFromSampleIndex[sampleIndex] = kInvalidIndex;
-      }
-    } else {
-      _responseIndexFromSampleIndex.clear();
-      _responseIndexFromSampleIndex.resize(numSamples, kInvalidIndex);
-    }
-    _sampleIndices.clear();
-    _energies.clear();
-    _gradients.clear();
-    _hessians.clear();
-
-    if (isize(_isActiveContactElement) == numContactElements) {
-      // Clear only the entries touched by the previous collision response.
-      for (int e : _activeContactElementIndices) {
-        _isActiveContactElement[e] = false;
-      }
-      MOCHI_ASSERT_VERBOSE(
-          std::ranges::all_of(_isActiveContactElement, [](bool active) { return !active; }),
-          "Active contact element mask must be fully cleared before reuse.");
-    } else {
-      _isActiveContactElement.clear();
-      _isActiveContactElement.resize(numContactElements, false);
-    }
-    _activeContactElementIndices.clear();
-    _activeContactElementIndices.reserve(numContactElements);
-
-    _nonPotentialEnergies.clear();
-    _nonPotentialGradients.clear();
-    _reportsNonPotential = reportsNonPotential;
-    _hasReportedNonPotential = false;
-  }
-
-  // Add response data for a contact sample. If data is provided more than once for the same sample
-  // index, the values are accumulated. The non-potential energy and gradient, the part of the
-  // response from non-potential terms (see HasNonPotentialTerms), require a Reset with
-  // reportsNonPotential.
-  void AddContactSampleResponse(
-      int sampleIndex,
-      double const* energy,
-      Real3 const* gradient,
-      VMatrix3x3r const* hessian,
-      double const* nonPotentialEnergy = nullptr,
-      Real3 const* nonPotentialGradient = nullptr) {
-    MOCHI_ASSERT_VERBOSE(sampleIndex >= 0, "Contact sample index must be non-negative.");
-    MOCHI_ASSERT_VERBOSE(
-        sampleIndex < isize(_responseIndexFromSampleIndex),
-        "Contact sample index is outside the response lookup range.");
-    MOCHI_ASSERT_VERBOSE(
-        _numQuadsPerContactElement > 0,
-        "Number of quadrature points per contact element must be positive.");
-    MOCHI_ASSERT_VERBOSE(
-        (nonPotentialEnergy == nullptr) == (nonPotentialGradient == nullptr) &&
-            (!nonPotentialEnergy || _reportsNonPotential),
-        "The non-potential energy and gradient must be given together, after a Reset with reportsNonPotential.");
-
-    int responseIndex = _responseIndexFromSampleIndex[sampleIndex];
-    if (responseIndex == kInvalidIndex) {
-      responseIndex = isize(_sampleIndices);
-      _sampleIndices.push_back(sampleIndex);
-      _responseIndexFromSampleIndex[sampleIndex] = responseIndex;
-      if (energy) {
-        _energies.push_back(*energy);
-      }
-      if (gradient) {
-        _gradients.push_back(*gradient);
-      }
-      if (hessian) {
-        _hessians.push_back(ToNdArray3x3(*hessian));
-      }
-      if (_reportsNonPotential) {
-        _nonPotentialEnergies.push_back(nonPotentialEnergy ? *nonPotentialEnergy : 0.0);
-        _nonPotentialGradients.push_back(nonPotentialGradient ? *nonPotentialGradient : Real3{});
-      }
-    } else {
-      if (energy) {
-        _energies[responseIndex] += *energy;
-      }
-      if (gradient) {
-        _gradients[responseIndex] += *gradient;
-      }
-      if (hessian) {
-        _hessians[responseIndex] += ToNdArray3x3(*hessian);
-      }
-      if (nonPotentialEnergy) {
-        _nonPotentialEnergies[responseIndex] += *nonPotentialEnergy;
-        _nonPotentialGradients[responseIndex] += *nonPotentialGradient;
-      }
-    }
-    if (nonPotentialEnergy && (*nonPotentialEnergy != 0.0 || *nonPotentialGradient != Real3{})) {
-      _hasReportedNonPotential = true;
-    }
-
-    int const contactElementIndex = sampleIndex / _numQuadsPerContactElement;
-    MOCHI_ASSERT_VERBOSE(
-        contactElementIndex < isize(_isActiveContactElement),
-        "Contact sample index maps outside the contact element range.");
-    if (!_isActiveContactElement[contactElementIndex]) {
-      _isActiveContactElement[contactElementIndex] = true;
-      _activeContactElementIndices.push_back(contactElementIndex);
-    }
-  }
-
-  void ValidateInvariants([[maybe_unused]] Span<bool const> allowedContactElementMask = {}) const {
-#if MOCHI_ASSERT_VERBOSE_ENABLED
-    MOCHI_ASSERT_VERBOSE(
-        IsUnique(MakeConstSpan(_activeContactElementIndices)),
-        "Active contact element indices must be unique.");
-    auto const activeCount = static_cast<int>(std::ranges::count(_isActiveContactElement, true));
-    MOCHI_ASSERT_VERBOSE(
-        activeCount == isize(_activeContactElementIndices),
-        "Active contact element mask is inconsistent with active contact element indices.");
-    MOCHI_ASSERT_VERBOSE(
-        _sampleIndices.empty() == _activeContactElementIndices.empty(),
-        "Contact response samples and active contact elements must be either both empty or both non-empty.");
-    MOCHI_ASSERT_VERBOSE(
-        _energies.empty() || isize(_energies) == isize(_sampleIndices),
-        "Contact response energies must be empty or match the number of response samples.");
-    MOCHI_ASSERT_VERBOSE(
-        _gradients.empty() || isize(_gradients) == isize(_sampleIndices),
-        "Contact response gradients must be empty or match the number of response samples.");
-    MOCHI_ASSERT_VERBOSE(
-        _hessians.empty() || isize(_hessians) == isize(_sampleIndices),
-        "Contact response hessians must be empty or match the number of response samples.");
-    MOCHI_ASSERT_VERBOSE(
-        isize(_nonPotentialEnergies) == (_reportsNonPotential ? isize(_sampleIndices) : 0) &&
-            isize(_nonPotentialGradients) == isize(_nonPotentialEnergies),
-        "Contact response non-potential terms must match the number of response samples if reported, and be empty otherwise.");
-    if (!allowedContactElementMask.empty()) {
-      MOCHI_ASSERT_VERBOSE(
-          isize(allowedContactElementMask) == isize(_isActiveContactElement),
-          "Allowed contact element mask size must match the number of contact elements.");
-      for (int contactElementIndex : _activeContactElementIndices) {
-        MOCHI_ASSERT_VERBOSE(
-            allowedContactElementMask[contactElementIndex],
-            "Active contact element is outside the allowed contact element set.");
-      }
-    }
-#endif // MOCHI_ASSERT_VERBOSE_ENABLED
+  [[nodiscard]] MOCHI_FORCE_INLINE Span<ContactRange const> GetContactRanges(int element) const {
+    return MakeConstSpan(_ranges).subspan(
+        _rangeEnd[element] - _numRanges[element], _numRanges[element]);
   }
 
   /**
-   * @brief Returns the contact-active element subset (active element indices and membership mask)
-   * used to restrict assembly to elements with at least one active contact sample.
+   * @brief Returns the active elements, the contact elements with at least one contact, in order of
+   * first contact, to restrict the assembly to them.
    *
    * @warning An empty @ref AssemblyActiveSubset is interpreted by the assembler as "assemble all
-   * elements", not "assemble none". This method must therefore never be called on an empty
-   * response. Otherwise assembly would silently process every element instead of skipping them.
-   * Callers must check @ref Empty() first.
+   * elements", not "assemble none". Callers must check @ref Empty() first.
    */
-  [[nodiscard]] AssemblyActiveSubset ViewActiveContactElementSubset() const {
+  [[nodiscard]] AssemblyActiveSubset ViewActiveElementSubset() const {
     MOCHI_ASSERT(
-        !_activeContactElementIndices.empty(),
-        "Cannot view an empty active contact element subset: empty AssemblyActiveSubset means all elements.");
-    return {MakeConstSpan(_activeContactElementIndices), MakeConstSpan(_isActiveContactElement)};
+        !Empty(),
+        "Cannot view an empty active element subset: empty AssemblyActiveSubset means all elements.");
+    return {MakeConstSpan(_activeElements), MakeConstSpan(_isActiveElement)};
   }
+
+  // Responses of the contacts in the index (see GetContactRanges), by collision. Like a collider's
+  // contact detection result, its responses keep their capacity while it is in the active
+  // collisions (see MatchResponses).
+  DynamicArray<CollisionResponses> responses;
+
+  // Whether some non-potential response is nonzero.
+  bool hasNonzeroNonPotential = false;
+
+ private:
+  // The contact ranges of contact element e are the _numRanges[e] ranges of _ranges that end at
+  // _rangeEnd[e], both zero for the elements without contacts.
+  DynamicArray<int> _numRanges;
+  DynamicArray<int> _rangeEnd;
+  DynamicArray<ContactRange> _ranges;
+
+  DynamicArray<int> _activeElements;
+  DynamicArray<bool> _isActiveElement;
+
+  // Scratch of Build: the contact ranges in collision, then point order, with their elements.
+  struct ElementContactRange {
+    int element = 0;
+    ContactRange range;
+  };
+  DynamicArray<ElementContactRange> _elementRanges;
 };
 
 /// @brief Contains a vector of potential contact points of an actor in local space.

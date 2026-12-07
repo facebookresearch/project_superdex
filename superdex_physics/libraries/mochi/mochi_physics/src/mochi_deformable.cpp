@@ -264,188 +264,228 @@ MOCHI_SETUP_ACTIVE_COLLISIONS_KINEMATICS_INST(/*kIsSync*/ false, CFemSurfaceDisc
 MOCHI_SETUP_ACTIVE_COLLISIONS_KINEMATICS_INST(/*kIsSync*/ true, CFemSurfaceDiscretization);
 #undef MOCHI_SETUP_ACTIVE_COLLISIONS_KINEMATICS_INST
 
-template <typename ElementT>
-static void ComputeAsyncContactResponseImpl(
-    ContactAssemblyReg reg,
-    entt::entity e,
-    ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
-    [[maybe_unused]] FemDiscretization<ElementT> const& discretization,
-    TransformRT const& transform,
-    [[maybe_unused]] CContactSamples<TimeStep::Current> const& samples,
-    ContactEvalConfig const& config,
-    real dtStage,
-    CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& collisions,
-    CDeformablePointAsyncCollisionsResponse& outResponse,
-    bool evalEner,
-    bool evalGrad,
-    bool evalHess,
-    bool reportsNonPotential,
-    real* outTrustMargin,
-    Span<bool const> allowedContactElementMask) {
-  MOCHI_PROFILE_SCOPE();
-
-  static int constexpr kSpaceDim = FemDiscretization<ElementT>::kSpaceDim;
-  static_assert(kSpaceDim == 3, "Invalid spatial dimensions");
-
-  int const numColliders = isize(collisions);
-
-  // Sanitize sample points - Make sure we're not using the wrong discretization for this!
-  int const numContactElements = isize(discretization.femElements);
-  MOCHI_ASSERT_VERBOSE(
-      isize(samples.positions) == numContactElements * FemDiscretization<ElementT>::kNumQuads,
-      "Invalid number of sample points");
-  MOCHI_ASSERT_VERBOSE(
-      allowedContactElementMask.empty() || isize(allowedContactElementMask) == numContactElements,
-      "Allowed contact element mask size must match the number of contact elements.");
-
-  // Transformation from sample space to world space.
-  auto const worldFromLocalRotation = ToVMatrix3x3(transform.GetRotation());
-
-  // Reset contact response samples.
-  outResponse.Reset(
-      numContactElements, FemDiscretization<ElementT>::kNumQuads, reportsNonPotential);
-
-  // Preallocate memory for collision response. Use stack memory if possible. 32 KiB is enough in
-  // most cases.
-  MOCHI_FILO_STACK_ALLOCATOR(allocator, 32 * 1024);
-  CollisionResponseResult collisionResponse(&allocator);
-  collisionResponse.Reserve(collisions, evalEner, evalGrad, evalHess);
-  CollisionResponseResult& nonPotential = outResponse.NonPotentialScratch();
-
-  // Compute collision response.
-  for (int c = 0; c < numColliders; ++c) {
-    auto contactParams = GetContactPairParams(reg, e, collisions[c].colliderEntity);
-    ContactDetectionResult& contactQuery = collisions[c].collisionResult;
-    if (contactQuery.sampleIndices.empty()) {
-      continue;
-    }
-
-    int const numActiveSamples = isize(contactQuery.sampleIndices);
-    collisionResponse.ResizeNoInit(numActiveSamples, evalEner, evalGrad, evalHess);
-    bool const colliderReportsNonPotential =
-        reportsNonPotential && HasNonPotentialTerms(contactParams, config.validCollidingNormals);
-    if (colliderReportsNonPotential) {
-      nonPotential.ResizeNoInit(numActiveSamples, true, true, false);
-    }
-
-    // Add the transformation between collider and world space. The response is the gradient wrt the
-    // current contact points, so map it back through the current collider frame even when explicit
-    // normals take the friction plane from the stage-start frame.
-    auto const& colliderFromWorld = contactQuery.jacColliderFromWorld;
-    MOCHI_ASSERT(
-        colliderFromWorld.size() == 1,
-        "Collider transform must be shared by all sample points for async contact.");
-    auto const colliderFromLocal = Dot3x3(colliderFromWorld[0], worldFromLocalRotation);
-
-    ComputeCollisionResponse<GradTarget::Current>(
-        contactQuery,
-        contactParams,
-        MakeContactEvalConfigForCollider(config, reg, collisions[c].colliderEntity, contactParams),
-        dtStage,
-        evalEner,
-        evalGrad,
-        evalHess,
-        /*assemDForceAnchor*/ false,
-        collisionResponse,
-        colliderReportsNonPotential ? &nonPotential : nullptr,
-        outTrustMargin);
-
-    // Assemble
-    for (size_t i = 0; i < numActiveSamples; ++i) {
-      // Fetch the response and transform to sample space.
-      double* outEnergy = evalEner ? &collisionResponse.energy[i] : nullptr;
-      Real3* outForce = nullptr;
-      if (evalGrad) {
-        outForce = &collisionResponse.force[i];
-        *outForce = TransformContactForceToCollidingLocal(colliderFromLocal, *outForce);
-      }
-      VMatrix3x3r* outDForce = nullptr;
-      if (evalHess) {
-        outDForce = &collisionResponse.dforce[i];
-        *outDForce = TransformContactDForceToCollidingLocal(colliderFromLocal, *outDForce);
-      }
-      double const* nonPotentialEnergy = nullptr;
-      Real3* nonPotentialForce = nullptr;
-      if (colliderReportsNonPotential) {
-        nonPotentialEnergy = &nonPotential.energy[i];
-        nonPotentialForce = &nonPotential.force[i];
-        *nonPotentialForce =
-            TransformContactForceToCollidingLocal(colliderFromLocal, *nonPotentialForce);
-      }
-
-      // Write energy response to buffer.
-      int const sampleIndex = contactQuery.sampleIndices[i];
-      outResponse.AddContactSampleResponse(
-          sampleIndex, outEnergy, outForce, outDForce, nonPotentialEnergy, nonPotentialForce);
-    }
-
-    // Optionally store data for queries
-    if (evalGrad && queryActiveContacts) {
-      contactQuery.forcePerUnitArea = collisionResponse.force;
-    }
-  }
-
-  outResponse.ValidateInvariants(allowedContactElementMask);
-}
-
-template <typename DiscretizationType, int kNumFields>
-void deformable::ComputeAsyncContactResponse(
+template <typename DiscretizationType>
+void deformable::EvaluateAsyncContacts(
     ContactAssemblyReg reg,
     entt::entity e,
     CSimulationParams const& simParams,
     ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
-    DiscretizationType const& femBoundaryDisc,
-    CContactSamples<TimeStep::Current> const& samples,
+    DiscretizationType const& discretization,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& collisions,
     CTimeIntegratorState const& intState,
     CRootTransform const& rootTransform,
     AssemblyParams const& params,
-    CDeformablePointAsyncCollisionsResponse& outResponse,
+    CDeformableAsyncContactResponses& outContacts,
     real& outTrustMargin,
-    Span<bool const> allowedContactElementMask) {
-  femBoundaryDisc.Visit([&](auto const& femBoundaryDiscImpl) {
-    ContactEvalConfig const config = MakeContactEvalConfigForColliding(
-        simParams, reg, e, params.psdDRes, params.fittedSaturationHessian.contactFriction);
+    [[maybe_unused]] Span<bool const> allowedContactElementMask) {
+  MOCHI_PROFILE_SCOPE();
 
-    ComputeAsyncContactResponseImpl(
-        reg,
-        e,
-        queryActiveContacts,
-        femBoundaryDiscImpl,
-        rootTransform.worldFromLocal,
-        samples,
-        config,
+  // Match the responses even if there's nothing to evaluate, to free those of past colliders.
+  outContacts.MatchResponses(MakeConstSpan(collisions));
+  if (outContacts.Empty() && !collisions.HasContact()) {
+    // Nothing to clear or evaluate.
+    return;
+  }
+
+  struct CollisionEval {
+    ContactParams pairParams;
+    ContactEvalConfig config;
+    VMatrix3x3r colliderFromLocal;
+    bool reportsNonPotential = false;
+  };
+
+  struct Chunk {
+    int collision = 0;
+    Interval<int> points;
+    real trustMargin = kInf;
+    bool hasNonzeroNonPotential = false;
+  };
+
+  auto const config = MakeContactEvalConfigForColliding(
+      simParams, reg, e, params.psdDRes, params.fittedSaturationHessian.contactFriction);
+  bool const reportsNonPotential = ReportsContactNonPotentialTerms(params, simParams);
+  bool const reportsTrustMargin = ReportsContactTrustMargin(params);
+  bool const writesQueryForces = queryActiveContacts && params.assemRes;
+  auto const worldFromLocalRotation = ToVMatrix3x3(rootTransform.worldFromLocal.GetRotation());
+
+  // Count the contact points and chunks. The evaluation is parallel if its points fill more than
+  // one task, and the chunks must be reserved: an array in the FILO allocator can't grow.
+  int const numCollisions = isize(collisions);
+  int numContactPoints = 0;
+  int numChunks = 0;
+  for (auto const& activeCollision : collisions) {
+    int const numPoints = isize(activeCollision.collisionResult.sampleIndices);
+    numContactPoints += numPoints;
+    numChunks += (numPoints + kAsyncContactChunkSize - 1) / kAsyncContactChunkSize;
+  }
+  bool const isParallel = numContactPoints > kAsyncContactChunksPerTask * kAsyncContactChunkSize;
+
+  // The index doesn't depend on the responses, so a task builds it while the contacts are set up
+  // and evaluated in parallel. BuildIndex writes only the index, which the evaluation doesn't
+  // read, and reads only the sample indices, which the evaluation doesn't write.
+  auto const buildIndex = [&discretization, &collisions, &outContacts]() {
+    discretization.Visit([&](auto const& disc) {
+      outContacts.BuildIndex(
+          MakeConstSpan(collisions),
+          isize(disc.femElements),
+          std::decay_t<decltype(disc)>::kNumQuads);
+    });
+  };
+
+  TaskSemaphore indexBuilt;
+  if (isParallel) {
+    Schedule(indexBuilt, "BuildAsyncContactIndex", buildIndex);
+  } else {
+    buildIndex();
+  }
+
+  // Holds the evaluations and chunks of, e.g., 64 collisions and 350 chunks (90k contact points) in
+  // single precision. More take a heap page.
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, 16 * 1024);
+  DynamicArray<CollisionEval> evals(&allocator);
+  evals.resize_noinit(numCollisions);
+  DynamicArray<Chunk> chunks(&allocator);
+  chunks.reserve(numChunks);
+
+  // Set up the evaluation of each collision, and split its contact points into chunks.
+  for (int collision = 0; collision < numCollisions; ++collision) {
+    auto& query = collisions[collision].collisionResult;
+    int const numPoints = isize(query.sampleIndices);
+    if (numPoints == 0) {
+      continue;
+    }
+
+    auto const collider = collisions[collision].colliderEntity;
+    auto& eval = evals[collision];
+    eval.pairParams = GetContactPairParams(reg, e, collider);
+    eval.config = MakeContactEvalConfigForCollider(config, reg, collider, eval.pairParams);
+    eval.reportsNonPotential = reportsNonPotential &&
+        HasNonPotentialTerms(eval.pairParams, eval.config.validCollidingNormals);
+
+    // The response is the gradient wrt the current contact points, so map it back through the
+    // current collider frame even when explicit normals take the friction plane from the
+    // stage-start frame.
+    MOCHI_ASSERT(
+        query.jacColliderFromWorld.size() == 1,
+        "Collider transform must be shared by all sample points for async contact.");
+    eval.colliderFromLocal = Dot3x3(query.jacColliderFromWorld[0], worldFromLocalRotation);
+
+    outContacts.responses[collision].response.ResizeNoInit(
+        numPoints, params.assemObj, params.assemRes, params.assemDRes);
+    outContacts.responses[collision].nonPotential.ResizeNoInit(
+        eval.reportsNonPotential ? numPoints : 0, true, true, false);
+    if (writesQueryForces) {
+      query.forcePerUnitArea.resize_noinit(numPoints);
+    }
+
+    for (int first = 0; first < numPoints; first += kAsyncContactChunkSize) {
+      chunks.push_back(
+          {.collision = collision,
+           .points = {first, Min(first + kAsyncContactChunkSize, numPoints)}});
+    }
+  }
+
+  // Evaluate the chunks, each with its own trust margin and nonzero flag, so that parallel tasks
+  // share no writes.
+  auto const evaluateChunk = [&](Chunk& chunk) {
+    auto& query = collisions[chunk.collision].collisionResult;
+    auto const& eval = evals[chunk.collision];
+    auto& response = outContacts.responses[chunk.collision].response;
+    auto* nonPotential =
+        eval.reportsNonPotential ? &outContacts.responses[chunk.collision].nonPotential : nullptr;
+    real trustMargin = kInf;
+    ComputeCollisionResponseRange<GradTarget::Current>(
+        chunk.points,
+        query,
+        eval.pairParams,
+        eval.config,
         intState.dtStage,
-        collisions,
-        outResponse,
         params.assemObj,
         params.assemRes,
         params.assemDRes,
-        ReportsContactNonPotentialTerms(params, simParams),
-        ReportsContactTrustMargin(params) ? &outTrustMargin : nullptr,
-        allowedContactElementMask);
-  });
+        /*assemDForceAnchor*/ false,
+        response,
+        nonPotential,
+        reportsTrustMargin ? &trustMargin : nullptr);
+
+    // A local copy, which the stores below can't alias, lets the compiler keep the rotation in
+    // registers.
+    auto const colliderFromLocal = eval.colliderFromLocal;
+    bool hasNonzeroNonPotential = false;
+    for (int const point : chunk.points) {
+      if (params.assemRes) {
+        response.force[point] =
+            TransformContactForceToCollidingLocal(colliderFromLocal, response.force[point]);
+        if (writesQueryForces) {
+          query.forcePerUnitArea[point] = response.force[point];
+        }
+      }
+      if (params.assemDRes) {
+        response.dforce[point] =
+            TransformContactDForceToCollidingLocal(colliderFromLocal, response.dforce[point]);
+      }
+      if (nonPotential) {
+        auto& nonPotentialForce = nonPotential->force[point];
+        nonPotentialForce =
+            TransformContactForceToCollidingLocal(colliderFromLocal, nonPotentialForce);
+        hasNonzeroNonPotential |=
+            nonPotential->energy[point] != 0.0 || nonPotentialForce != Real3{};
+      }
+    }
+
+    chunk.trustMargin = trustMargin;
+    chunk.hasNonzeroNonPotential = hasNonzeroNonPotential;
+  };
+
+  if (isParallel) {
+    ParallelForEach("EvaluateAsyncContacts", chunks, kAsyncContactChunksPerTask, evaluateChunk);
+  } else {
+    for (auto& chunk : chunks) {
+      evaluateChunk(chunk);
+    }
+  }
+
+  outContacts.hasNonzeroNonPotential = false;
+  for (auto const& chunk : chunks) {
+    outTrustMargin = Min(outTrustMargin, chunk.trustMargin);
+    outContacts.hasNonzeroNonPotential |= chunk.hasNonzeroNonPotential;
+  }
+
+  indexBuilt.Wait();
+
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+  if (!allowedContactElementMask.empty() && !outContacts.Empty()) {
+    auto const activeSubset = outContacts.ViewActiveElementSubset();
+    MOCHI_ASSERT_VERBOSE(
+        allowedContactElementMask.size() == activeSubset.isElementActive.size(),
+        "Allowed contact element mask size must match the number of contact elements.");
+    for (int const contactElementIndex : activeSubset.activeElementIndices) {
+      MOCHI_ASSERT_VERBOSE(
+          allowedContactElementMask[contactElementIndex],
+          "Active contact element is outside the allowed contact element set.");
+    }
+  }
+#endif // MOCHI_ASSERT_VERBOSE_ENABLED
 }
 
-#define MOCHI_COMPUTE_ASYNC_CONTACT_RESPONSE_INST(DISCRETIZATION_TYPE, NUM_FIELDS)        \
-  template void deformable::ComputeAsyncContactResponse<DISCRETIZATION_TYPE, NUM_FIELDS>( \
-      ContactAssemblyReg,                                                                 \
-      entt::entity,                                                                       \
-      CSimulationParams const&,                                                           \
-      ecs::OptionalTag<TagQueryActiveContacts>,                                           \
-      DISCRETIZATION_TYPE const&,                                                         \
-      CContactSamples<TimeStep::Current> const&,                                          \
-      CActiveCollisions</*kIsSync*/ false, TimeStep::Current>&,                           \
-      CTimeIntegratorState const&,                                                        \
-      CRootTransform const&,                                                              \
-      AssemblyParams const&,                                                              \
-      CDeformablePointAsyncCollisionsResponse&,                                           \
-      real&,                                                                              \
+#define MOCHI_EVALUATE_ASYNC_CONTACTS_INST(DISCRETIZATION_TYPE)         \
+  template void deformable::EvaluateAsyncContacts<DISCRETIZATION_TYPE>( \
+      ContactAssemblyReg,                                               \
+      entt::entity,                                                     \
+      CSimulationParams const&,                                         \
+      ecs::OptionalTag<TagQueryActiveContacts>,                         \
+      DISCRETIZATION_TYPE const&,                                       \
+      CActiveCollisions</*kIsSync*/ false, TimeStep::Current>&,         \
+      CTimeIntegratorState const&,                                      \
+      CRootTransform const&,                                            \
+      AssemblyParams const&,                                            \
+      CDeformableAsyncContactResponses&,                                \
+      real&,                                                            \
       Span<bool const>);
-MOCHI_COMPUTE_ASYNC_CONTACT_RESPONSE_INST(CFemBoundaryDiscretization, 3);
-MOCHI_COMPUTE_ASYNC_CONTACT_RESPONSE_INST(CFemSurfaceDiscretization, 3);
-MOCHI_COMPUTE_ASYNC_CONTACT_RESPONSE_INST(CFemSegmentDiscretization, 4);
-#undef MOCHI_COMPUTE_ASYNC_CONTACT_RESPONSE_INST
+MOCHI_EVALUATE_ASYNC_CONTACTS_INST(CFemBoundaryDiscretization);
+MOCHI_EVALUATE_ASYNC_CONTACTS_INST(CFemSurfaceDiscretization);
+MOCHI_EVALUATE_ASYNC_CONTACTS_INST(CFemSegmentDiscretization);
+#undef MOCHI_EVALUATE_ASYNC_CONTACTS_INST
 
 template <typename ActorTag, typename DiscretizationType>
 void deformable::SetupCollidingJacobians(

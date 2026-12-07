@@ -4221,6 +4221,108 @@ ContactEvalConfig mochi::MakeContactEvalConfigForCollider(
   return config;
 }
 
+void CDeformableAsyncContactResponses::BuildIndex(
+    Span<ActiveCollision const> collisions,
+    int numContactElements,
+    int numQuads) {
+  MOCHI_PROFILE_SCOPE();
+  MOCHI_ASSERT_VERBOSE(
+      numContactElements >= 0 && numQuads > 0, "Invalid contact integration discretization.");
+
+  // Only the previous active elements have nonzero entries: zero them, then size the arrays for the
+  // contact elements. Unless the arrays grow, the build then takes time proportional to the
+  // contacts.
+  for (int const element : _activeElements) {
+    _numRanges[element] = 0;
+    _rangeEnd[element] = 0;
+    _isActiveElement[element] = false;
+  }
+  _numRanges.resize(numContactElements);
+  _rangeEnd.resize(numContactElements);
+  _isActiveElement.resize(numContactElements);
+
+  // Split the contacts of each collision into contact ranges, count the ranges of each element, and
+  // list the active elements, the elements with contacts, in order of first contact. Detection
+  // lists the contacts of an element together, so most elements have one range per collision.
+  _elementRanges.clear();
+  _activeElements.clear();
+  for (int collision = 0; collision < isize(collisions); ++collision) {
+    auto const samples = MakeConstSpan(collisions[collision].collisionResult.sampleIndices);
+    int first = 0;
+    while (first < isize(samples)) {
+      MOCHI_ASSERT_VERBOSE(
+          samples[first] >= 0 && samples[first] < numContactElements * numQuads,
+          "Contact sample index is outside the contact elements.");
+
+      int const element = samples[first] / numQuads;
+      Interval<int> const elementSamples{element * numQuads, (element + 1) * numQuads};
+      int end = first + 1;
+      while (end < isize(samples) && elementSamples.Within(samples[end])) {
+        ++end;
+      }
+      _elementRanges.push_back(
+          {.element = element, .range = {.collision = collision, .points = {first, end}}});
+      if (_numRanges[element]++ == 0) {
+        _isActiveElement[element] = true;
+        _activeElements.push_back(element);
+      }
+      first = end;
+    }
+  }
+
+  // Place the ranges of each element together, in collision, then point order: _rangeEnd[e] is the
+  // position of the next range of element e, then the end of its ranges.
+  int numRanges = 0;
+  for (int const element : _activeElements) {
+    _rangeEnd[element] = numRanges;
+    numRanges += _numRanges[element];
+  }
+  _ranges.resize_noinit(numRanges);
+  for (auto const& elementRange : _elementRanges) {
+    _ranges[_rangeEnd[elementRange.element]++] = elementRange.range;
+  }
+}
+
+void CDeformableAsyncContactResponses::MatchResponses(Span<ActiveCollision const> collisions) {
+  MOCHI_ASSERT_VERBOSE(
+      std::ranges::is_sorted(collisions, {}, &ActiveCollision::colliderEntity),
+      "Collisions must be sorted by collider.");
+
+  // The colliders are usually unchanged.
+  if (IsMatchedTo(collisions)) {
+    return;
+  }
+
+  // Free the responses of the colliders no longer in collisions.
+  auto const removed = std::ranges::remove_if(responses, [&](auto const& entry) {
+    return !std::ranges::binary_search(
+        collisions, entry.colliderEntity, {}, &ActiveCollision::colliderEntity);
+  });
+  responses.erase(removed.begin(), removed.end());
+
+  // Move the kept responses to their collisions, from the back so that each moves at most once,
+  // and add empty responses for the new colliders.
+  int numKept = isize(responses);
+  responses.resize(collisions.size());
+  for (int collision = isize(collisions) - 1; collision >= numKept; --collision) {
+    entt::entity const collider = collisions[collision].colliderEntity;
+    if (numKept > 0 && responses[numKept - 1].colliderEntity == collider) {
+      responses[collision] = std::move(responses[--numKept]);
+    } else {
+      responses[collision] = {.colliderEntity = collider};
+    }
+  }
+}
+
+bool CDeformableAsyncContactResponses::IsMatchedTo(Span<ActiveCollision const> collisions) const {
+  return std::ranges::equal(
+      responses,
+      collisions,
+      {},
+      &CollisionResponses::colliderEntity,
+      &ActiveCollision::colliderEntity);
+}
+
 // The pairs that report non-potential terms, which require outNonPotentialSnle, also assemble their
 // non-potential terms (see HasNonPotentialTerms) into its non-potential energy and, if
 // nonPotentialResSize is positive, its non-potential residual of that size. Slices with link
@@ -5404,7 +5506,7 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CContactCorrespondence</*kIsSync*/ true>>(reg);
   ecs::RegisterComponent<CMeshCollider>(reg);
   ecs::RegisterComponent<CPlaneCollider>(reg);
-  ecs::RegisterComponent<CDeformablePointAsyncCollisionsResponse>(reg);
+  ecs::RegisterComponent<CDeformableAsyncContactResponses>(reg);
   ecs::RegisterComponent<CConservativePotentialColliders</*kIsSync*/ false>>(reg);
   ecs::RegisterComponent<CConservativePotentialColliders</*kIsSync*/ true>>(reg);
   ecs::RegisterComponent<CPotentialColliders</*kIsSync*/ false>>(reg);

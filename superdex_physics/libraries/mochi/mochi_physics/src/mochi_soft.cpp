@@ -427,12 +427,11 @@ void mochi::soft::AssembleAsyncContact(
     CFemBoundaryDiscretization const& femBoundaryDisc,
     CBoundaryLocal2GlobalMap const& bdL2g,
     CBoundaryNodalBasedStructure const& bdNbs,
-    CContactSamples<TimeStep::Current> const& samples,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& collisions,
     CRootTransform const& rootTransform,
     CRomProjectionStrategy const* romProjectionStrategy,
     rom::CRomJacobian const* romJacobian,
-    CDeformablePointAsyncCollisionsResponse& outResponse,
+    CDeformableAsyncContactResponses& outContacts,
     CActorSnle& outActorSnle,
     CActiveBoundaryFaces const* activeBoundaryFaces) {
   MOCHI_PROFILE_SCOPE();
@@ -454,28 +453,21 @@ void mochi::soft::AssembleAsyncContact(
         "Unexpected ROM projection strategy.");
   }
 
-  if (collisions.empty() || (activeBoundaryFaces && activeBoundaryFaces->empty())) {
-    // No contacts or no active boundary faces.
-    outResponse.Clear();
-    return;
-  }
-
-  deformable::ComputeAsyncContactResponse<CFemBoundaryDiscretization, kSpaceDim3>(
+  deformable::EvaluateAsyncContacts(
       reg,
       e,
       simParams.value,
       queryActiveContacts,
       femBoundaryDisc,
-      samples,
       collisions,
       intState,
       rootTransform,
       params,
-      outResponse,
+      outContacts,
       outActorSnle.trustMargin,
       activeBoundaryFaces ? activeBoundaryFaces->ViewIsActive() : Span<bool const>{});
 
-  if (outResponse.Empty()) {
+  if (outContacts.Empty()) {
     // No contacts.
     return;
   }
@@ -493,27 +485,36 @@ void mochi::soft::AssembleAsyncContact(
     using DiscT = std::decay_t<decltype(disc)>;
     using ElementT = typename DiscT::ElementT;
 
-    AssemblyActiveSubset const activeSubset = outResponse.ViewActiveContactElementSubset();
-
+    auto const elements = MakeConstSpan(disc.femElements);
     Span<real const> bdFaceWeights =
         activeBoundaryFaces ? activeBoundaryFaces->ViewWeights() : Span<real const>{};
-    auto boundaryOp = deformable::MakeBatchedBoundaryOp(
-        MakeConstSpan(disc.femElements), outResponse, bdFaceWeights);
-
-    AssembleObjResDRes<ElementT>(bdL2g, bdNbs, boundaryOp, results, activeSubset);
+    AssembleObjResDRes<ElementT>(
+        bdL2g,
+        bdNbs,
+        deformable::MakeBatchedAsyncContactOp(
+            elements, MakeConstSpan(collisions), outContacts, bdFaceWeights),
+        results,
+        outContacts.ViewActiveElementSubset());
     // ROMs project their full residual onto their reduced DoFs after assembly, but not their
     // non-potential residual, which is assembled in reduced DoFs.
     if (!isRom) {
       deformable::AssembleContactNonPotentialTerms<ElementT>(
-          bdL2g, bdNbs, MakeConstSpan(disc.femElements), outResponse, bdFaceWeights, outActorSnle);
-    } else if (outResponse.HasReportedNonPotentialTerms()) {
+          bdL2g,
+          bdNbs,
+          elements,
+          MakeConstSpan(collisions),
+          outContacts,
+          bdFaceWeights,
+          outActorSnle);
+    } else if (outContacts.hasNonzeroNonPotential) {
       MOCHI_ASSERT_VERBOSE(
           romJacobian && romJacobian->TryGet<rom::CRomJacobian::DenseT>(),
           "Expected dense ROM Jacobian.");
       deformable::AssembleAndProjectContactNonPotentialTerms<ElementT>(
           bdL2g,
-          MakeConstSpan(disc.femElements),
-          outResponse,
+          elements,
+          MakeConstSpan(collisions),
+          outContacts,
           bdFaceWeights,
           AsConstView(*romJacobian->TryGet<rom::CRomJacobian::DenseT>()),
           outActorSnle);

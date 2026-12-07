@@ -81,130 +81,234 @@ void SetupActiveCollisionNormals(
     CContactSamples<TimeStep::Current> const& contactPositions,
     CActiveCollisions<kIsSync, TimeStep::Current>& activeCollisions);
 
-// With ReportsContactNonPotentialTerms, the response also holds the non-potential terms of its
-// samples (see CDeformablePointAsyncCollisionsResponse::GetNonPotentialEnergy). With
-// ReportsContactTrustMargin, outTrustMargin is lowered to the minimum trust margin of the contacts
-// (see ComputeBatchTrustMargin).
-template <typename DiscretizationType, int kNumFields>
-void ComputeAsyncContactResponse(
+// Contact points per chunk and chunks per task of EvaluateAsyncContacts, which evaluates the
+// contact points in parallel if they fill more than one task.
+constexpr int kAsyncContactChunkSize = 256; // ~5 μs @ ~20 ns per contact point (measured on cloth).
+constexpr int kAsyncContactChunksPerTask = 4; // ~20 μs per task.
+
+// Evaluates the async contacts of a deformable actor for an assembly with params: indexes them by
+// contact element and computes their responses (see CDeformableAsyncContactResponses). It must run
+// even without collisions, to free the responses of past colliders. With a residual and
+// queryActiveContacts, it also writes their forces (see ContactDetectionResult::forcePerUnitArea).
+// With ReportsContactTrustMargin, outTrustMargin is lowered to the minimum trust margin of the
+// contacts (see ComputeBatchTrustMargin). The active elements must be in allowedContactElementMask,
+// if not empty.
+template <typename DiscretizationType>
+void EvaluateAsyncContacts(
     ContactAssemblyReg reg,
     entt::entity e,
     CSimulationParams const& simParams,
     ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
-    DiscretizationType const& femBoundaryDisc,
-    CContactSamples<TimeStep::Current> const& samples,
+    DiscretizationType const& discretization,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& collisions,
     CTimeIntegratorState const& intState,
     CRootTransform const& rootTransform,
     AssemblyParams const& params,
-    CDeformablePointAsyncCollisionsResponse& outResponse,
+    CDeformableAsyncContactResponses& outContacts,
     real& outTrustMargin,
     Span<bool const> allowedContactElementMask = {});
 
+namespace details {
+
+// Tractions of the quadrature points of a batch of contact elements, and the traction callback of
+// fem::TractionWork that reads them. The contacts are added lane by lane, so each component is
+// stored as the scalars of its lanes, which the callback loads as a batch value.
+template <int kBatchSize, int kNumQuads>
+struct BatchQuadTractions {
+  using V = BatchReal<kBatchSize>;
+  using Vd = BatchDouble<kBatchSize>;
+  using V3 = BatchReal3<kBatchSize>;
+  static_assert(V::kSize == kBatchSize, "The batch size must be a SIMD size.");
+
+  alignas(alignof(Vd)) double energy[kNumQuads][kBatchSize];
+  alignas(alignof(V)) real force[kNumQuads][3][kBatchSize];
+
+  // Components 00, 11, 22, 01, 02 and 12 of the symmetric force derivative, as in
+  // BatchSymMatrix3x3.
+  alignas(alignof(V)) real dForce[kNumQuads][6][kBatchSize];
+
+  NdArray<bool, kBatchSize> hasContact[kNumQuads];
+
+  // Zeroes the requested tractions and clears the contact flags.
+  MOCHI_FORCE_INLINE void Reset(bool assemEnergy, bool assemForce, bool assemDForce) {
+    for (int q = 0; q < kNumQuads; ++q) {
+      hasContact[q] = {};
+      if (assemEnergy) {
+        Store(energy[q], SimdZero<Vd>());
+      }
+      if (assemForce) {
+        for (int j = 0; j < 3; ++j) {
+          Store(force[q][j], SimdZero<V>());
+        }
+      }
+      if (assemDForce) {
+        for (int c = 0; c < 6; ++c) {
+          Store(dForce[q][c], SimdZero<V>());
+        }
+      }
+    }
+  }
+
+  // Adds the requested response of a contact point to the tractions of quadrature point q of lane
+  // b. The force derivative of the response must be symmetric.
+  MOCHI_FORCE_INLINE void Add(
+      int q,
+      int b,
+      CollisionResponseResult const& response,
+      int point,
+      bool assemEnergy,
+      bool assemForce,
+      bool assemDForce) {
+    hasContact[q][b] = true;
+    if (assemEnergy) {
+      energy[q][b] += response.energy[point];
+    }
+    if (assemForce) {
+      for (int j = 0; j < 3; ++j) {
+        force[q][j][b] += response.force[point][j];
+      }
+    }
+    if (assemDForce) {
+      auto const& pointDForce = response.dforce[point];
+      dForce[q][0][b] += pointDForce[0][0];
+      dForce[q][1][b] += pointDForce[1][1];
+      dForce[q][2][b] += pointDForce[2][2];
+      dForce[q][3][b] += pointDForce[0][1];
+      dForce[q][4][b] += pointDForce[0][2];
+      dForce[q][5][b] += pointDForce[1][2];
+    }
+  }
+
+  // Loads the tractions of quadrature point q (see fem::TractionWork).
+  MOCHI_FORCE_INLINE void operator()(
+      NdArray<int, kBatchSize> const& /*eleIndices*/,
+      int q,
+      Vd* outEnergy,
+      V3* outForce,
+      BatchReal3x3<kBatchSize>* outDForce,
+      NdArray<bool, kBatchSize>& hasForce) const {
+    hasForce = hasContact[q];
+    if (outEnergy) {
+      *outEnergy = Load<Vd>(energy[q]);
+    }
+    if (outForce) {
+      for (int j = 0; j < 3; ++j) {
+        (*outForce)[j] = Load<V>(force[q][j]);
+      }
+    }
+    if (outDForce) {
+      V const d00 = Load<V>(dForce[q][0]);
+      V const d11 = Load<V>(dForce[q][1]);
+      V const d22 = Load<V>(dForce[q][2]);
+      V const d01 = Load<V>(dForce[q][3]);
+      V const d02 = Load<V>(dForce[q][4]);
+      V const d12 = Load<V>(dForce[q][5]);
+      (*outDForce)[0] = V3{d00, d01, d02};
+      (*outDForce)[1] = V3{d01, d11, d12};
+      (*outDForce)[2] = V3{d02, d12, d22};
+    }
+  }
+};
+
+} // namespace details
+
 /**
- * @brief Creates a batched boundary (traction/contact) assembly operator. With kNonPotential, it
- * reads the response's non-potential terms instead (see
- * @ref CDeformablePointAsyncCollisionsResponse::GetNonPotentialEnergy), without a Hessian.
+ * @brief Creates the contact element op of async contact assembly. It integrates the responses of
+ * the contacts of each batch of contact elements: their requested energy, residual and dresidual,
+ * or with kNonPotential, their non-potential energy and residual, without a dresidual. The
+ * collisions and contacts must be those of the last @ref EvaluateAsyncContacts, for the same
+ * assembly.
  */
 template <
     class ElementT,
     int kNumFields = ElementT::kSpaceDim,
     int kBatchSize = kDefaultFemBatchSize,
     bool kNonPotential = false>
-[[nodiscard]] NoDispElOpFnType<ElementT, kNumFields, kBatchSize> MakeBatchedBoundaryOp(
+[[nodiscard]] NoDispElOpFnType<ElementT, kNumFields, kBatchSize> MakeBatchedAsyncContactOp(
     Span<ElementT const> elements,
-    CDeformablePointAsyncCollisionsResponse const& response,
+    Span<ActiveCollision const> collisions,
+    CDeformableAsyncContactResponses const& contacts,
     Span<real const> bdFaceWeights) {
-  using V = BatchReal<kBatchSize>;
-  using Vd = BatchDouble<kBatchSize>;
-  using V3 = BatchReal3<kBatchSize>;
-  return [&response, elements, bdFaceWeights](
+  MOCHI_ASSERT_VERBOSE(
+      contacts.IsMatchedTo(collisions), "The contacts must be those of the collisions.");
+
+  return [elements, collisions, &contacts, bdFaceWeights](
              NdArray<int, kBatchSize> const& elemIndices,
              Span<int const> /*indicesFlat*/,
-             Vd* outEnergy,
+             BatchDouble<kBatchSize>* outEnergy,
              fem::BatchElementVector<kBatchSize, ElementT, kNumFields>* outRes,
              fem::BatchElementMatrix<kBatchSize, ElementT, kNumFields>* outDRes,
              bool /*projectPsd*/) -> bool {
-    auto batchedContactFn = [&response](
-                                NdArray<int, kBatchSize> const& eleIndices,
-                                int q,
-                                Vd* cbEnergy,
-                                V3* cbForce,
-                                BatchReal3x3<kBatchSize>* cbDForce,
-                                NdArray<bool, kBatchSize>& hasForce) {
-      // sf is only accessed when cbForce is non-null, so it only needs zeroing then.
-      Real3 sf[V::kSize] MOCHI_NO_INIT;
-      if (cbForce) {
-        for (auto& force : sf) {
-          force = {};
-        }
+    MOCHI_ASSERT_VERBOSE(!kNonPotential || !outDRes, "Non-potential terms have no dresidual.");
+
+    bool const assemEnergy = outEnergy != nullptr;
+    bool const assemForce = outRes != nullptr;
+    bool const assemDForce = outDRes != nullptr;
+    details::BatchQuadTractions<kBatchSize, ElementT::kNumQuadPoints> tractions MOCHI_NO_INIT;
+    tractions.Reset(assemEnergy, assemForce, assemDForce);
+
+    for (int b = 0; b < kBatchSize; ++b) {
+      // The assembler pads a batch by repeating its last element, and discards the padded lanes.
+      if (b > 0 && elemIndices[b] == elemIndices[b - 1]) {
+        break;
       }
-      int respIdxByLane[kBatchSize] MOCHI_NO_INIT;
-      for (int b = 0; b < kBatchSize; ++b) {
-        int const sampleIdx = eleIndices[b] * ElementT::kNumQuadPoints + q;
-        int const respIdx = response.GetResponseIndexFromSampleIndex(sampleIdx);
-        respIdxByLane[b] = respIdx;
-        hasForce[b] = (respIdx != CDeformablePointAsyncCollisionsResponse::kInvalidIndex);
-        if (!hasForce[b]) {
+
+      // Quadrature point q of the element is contact sample firstSample + q.
+      int const firstSample = elemIndices[b] * ElementT::kNumQuadPoints;
+      for (auto const& range : contacts.GetContactRanges(elemIndices[b])) {
+        auto const& response = kNonPotential ? contacts.responses[range.collision].nonPotential
+                                             : contacts.responses[range.collision].response;
+        if (kNonPotential && response.energy.empty()) {
           continue;
         }
-        if (cbEnergy) {
-          double const energy =
-              kNonPotential ? response.GetNonPotentialEnergy(respIdx) : response.GetEnergy(respIdx);
-          *cbEnergy = Set(*cbEnergy, b, energy);
-        }
-        if (cbForce) {
-          sf[b] = kNonPotential ? response.GetNonPotentialGradient(respIdx)
-                                : response.GetGradient(respIdx);
-        }
-      }
-      if (cbForce) {
-        LoadTransposed(&sf[0][0], *cbForce);
-      }
-      MOCHI_ASSERT_VERBOSE(
-          !kNonPotential || !cbDForce, "The response holds no Hessian of the non-potential terms.");
-      if (!kNonPotential && cbDForce) {
-        for (int r = 0; r < 3; ++r) {
-          for (int c = 0; c < 3; ++c) {
-            alignas(alignof(V)) real sd[V::kSize]{};
-            for (int b = 0; b < kBatchSize; ++b) {
-              if (hasForce[b]) {
-                sd[b] = response.GetHessian(respIdxByLane[b])[r][c];
-              }
-            }
-            (*cbDForce)[r][c] = Load<V>(sd);
-          }
+
+        auto const samples =
+            MakeConstSpan(collisions[range.collision].collisionResult.sampleIndices);
+        for (int const point : range.points) {
+          tractions.Add(
+              samples[point] - firstSample,
+              b,
+              response,
+              point,
+              assemEnergy,
+              assemForce,
+              assemDForce);
         }
       }
-    };
+    }
 
     return fem::TractionWork<kBatchSize, ElementT, kNumFields>(
-        elemIndices, elements, outEnergy, outRes, outDRes, batchedContactFn, bdFaceWeights);
+        elemIndices, elements, outEnergy, outRes, outDRes, tractions, bdFaceWeights);
   };
 }
 
-// Assembles the non-potential terms of a contact response through its boundary op, as
-// non-potential terms of outSnle (see SnleProblem::nonPotentialEnergy) in its full DoFs.
+// Assembles the non-potential terms of the async contacts of collisions, if some are nonzero (see
+// CDeformableAsyncContactResponses::hasNonzeroNonPotential), as non-potential terms of outSnle (see
+// SnleProblem::nonPotentialEnergy) in its full DoFs.
 template <class ElementT, int kNumFields = ElementT::kSpaceDim>
 void AssembleContactNonPotentialTerms(
     Local2GlobalMap const& l2g,
     NodalBasedStructure const& nbs,
     Span<ElementT const> elements,
-    CDeformablePointAsyncCollisionsResponse const& response,
+    Span<ActiveCollision const> collisions,
+    CDeformableAsyncContactResponses const& contacts,
     Span<real const> bdFaceWeights,
     ActorSnle& outSnle) {
-  if (!response.HasReportedNonPotentialTerms()) {
+  if (!contacts.hasNonzeroNonPotential) {
     return;
   }
   AssembleObjResDRes<ElementT, kNumFields>(
       l2g,
       nbs,
-      MakeBatchedBoundaryOp<ElementT, kNumFields, kDefaultFemBatchSize, /*kNonPotential*/ true>(
-          elements, response, bdFaceWeights),
+      MakeBatchedAsyncContactOp<
+          ElementT,
+          kNumFields,
+          kDefaultFemBatchSize,
+          /*kNonPotential*/ true>(elements, collisions, contacts, bdFaceWeights),
       {.outObj = &outSnle.nonPotentialEnergy,
        .outRes = outSnle.NonPotentialResidual(outSnle.fullResidual.Rows()),
        .params = {.assemObj = true, .assemRes = true}},
-      response.ViewActiveContactElementSubset());
+      contacts.ViewActiveElementSubset());
 }
 
 // AssembleContactNonPotentialTerms, projected element by element onto the reduced DoFs with the
@@ -213,21 +317,22 @@ template <class ElementT>
 void AssembleAndProjectContactNonPotentialTerms(
     Local2GlobalMap const& l2g,
     Span<ElementT const> elements,
-    CDeformablePointAsyncCollisionsResponse const& response,
+    Span<ActiveCollision const> collisions,
+    CDeformableAsyncContactResponses const& contacts,
     Span<real const> bdFaceWeights,
     RowMatrixView<real const> romJacobian,
     ActorSnle& outSnle) {
-  if (!response.HasReportedNonPotentialTerms()) {
+  if (!contacts.hasNonzeroNonPotential) {
     return;
   }
   AssembleAndProjectObjResDRes<ElementT>(
       l2g,
-      MakeBatchedBoundaryOp<
+      MakeBatchedAsyncContactOp<
           ElementT,
           ElementT::kSpaceDim,
           kDefaultFemBatchSize,
-          /*kNonPotential*/ true>(elements, response, bdFaceWeights),
-      response.ViewActiveContactElementSubset(),
+          /*kNonPotential*/ true>(elements, collisions, contacts, bdFaceWeights),
+      contacts.ViewActiveElementSubset(),
       romJacobian,
       outSnle.nonPotentialEnergy,
       outSnle.NonPotentialResidual(romJacobian.Cols()),

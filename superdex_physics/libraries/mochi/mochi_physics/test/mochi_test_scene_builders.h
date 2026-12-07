@@ -34,14 +34,17 @@ inline void AdvanceScene(Scene* scene, int nSteps, double dt = 0.01) {
   }
 }
 
-// Static rigid ground plane at y = 0, slightly tilted
+// Normal of the ground plane, slightly tilted from +y toward +x.
+inline Real3 GetGroundPlaneNormal() {
+  return Normalize(Real3{0.1_r, 0.9_r, 0_r});
+}
+
+// Static rigid ground plane at y = 0, slightly tilted (see GetGroundPlaneNormal)
 inline Actor* AddGroundPlane(Scene* scene) {
   auto* context = scene->GetContext();
   RigidActorParams groundParams;
   groundParams.name = "Ground";
-  Real3 normal = Real3{0.1_r, 0.9_r, 0_r};
-  normal = Normalize(normal);
-  groundParams.shape = context->CreatePlaneShape(normal, 0_r, ErrorAssert{});
+  groundParams.shape = context->CreatePlaneShape(GetGroundPlaneNormal(), 0_r, ErrorAssert{});
   groundParams.isStatic = true;
   groundParams.colliderType = ColliderType::Plane;
   return scene->CreateRigidActor(groundParams, test::ExpectOK{});
@@ -226,6 +229,21 @@ inline Actor* AddMinimalSoftCube(Scene* scene, Actor const* support = nullptr) {
     actor->SetVelocity(support->GetLinearVelocity(test::ExpectOK{}), Real3{}, test::ExpectOK{});
   }
   return actor;
+}
+
+// Dynamic minimal soft plate of 14 x 1 x 13 cubic cells, its bottom parallel to the ground plane
+// and just above it, so that the whole bottom touches it at once.
+inline Actor* AddMinimalSoftPlate(Scene* scene) {
+  Int3 const numCells{14, 1, 13};
+  auto const [coordinates, connectivity] =
+      CreateMinimalTetMeshUnitGrid(0.02_r * StaticCast<Real3>(numCells), numCells);
+  SoftActorParams params = MakeMinimalSoftCubeParams(scene->GetContext()->CreateTetMeshShape(
+      Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), test::ExpectOK{}));
+  Real3 const groundNormal = GetGroundPlaneNormal();
+  params.worldFromLocal = TransformRT{
+      Quaternion::RotationZ(-ATan2(groundNormal[0], groundNormal[1])),
+      kMinimalCubeLift * groundNormal};
+  return scene->CreateSoftActor(params, test::ExpectOK{});
 }
 
 // Dynamic minimal soft cube with a contact skin (see CreateUnitCubeContactSkinModel), just above

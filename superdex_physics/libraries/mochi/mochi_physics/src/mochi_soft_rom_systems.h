@@ -173,12 +173,11 @@ void AssembleAndProjectAsyncContact(
     CRomProjectionStrategy const& projectionStrategy,
     CFemBoundaryDiscretization const& femBoundaryDisc,
     CBoundaryLocal2GlobalMap const& bdL2g,
-    CContactSamples<TimeStep::Current> const& samples,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& collisions,
     CRootTransform const& rootTransform,
     CTimeIntegratorState const& intState,
     CRomJacobian const& jacobian,
-    CDeformablePointAsyncCollisionsResponse& outResponse,
+    CDeformableAsyncContactResponses& outContacts,
     CActorSnle& outSnle,
     CActiveBoundaryFaces const* activeBoundaryFaces = nullptr);
 

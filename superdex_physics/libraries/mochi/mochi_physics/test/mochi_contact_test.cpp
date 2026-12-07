@@ -1285,6 +1285,55 @@ static IslandAssembly AssembleSingleIsland(
   return assembly;
 }
 
+struct ThreadedAssembly {
+  IslandAssembly island;
+
+  // Contact forces of each collision of the colliding actor, sync then async.
+  DynamicArray<DynamicArray<Real3>> forces;
+};
+
+// Expects contact assembly split across tasks to match serial assembly, including the contact
+// forces retained for queries. Both evaluate the same contacts and differ only in summation order.
+static void ExpectParallelMatchesSerial(
+    ThreadedAssembly const& serial,
+    ThreadedAssembly const& parallel) {
+  real constexpr kRelTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-12_r : 1e-5_r;
+
+  EXPECT_NEAR(
+      serial.island.objective, parallel.island.objective, kRelTol * Abs(serial.island.objective));
+  ColumnVector<real> const resDelta = serial.island.residual - parallel.island.residual;
+  EXPECT_LE(resDelta.Norm(), kRelTol * serial.island.residual.Norm());
+  Matrix<real> const dresDelta{serial.island.dresidual - parallel.island.dresidual};
+  EXPECT_LE(dresDelta.Norm(), kRelTol * serial.island.dresidual.Norm());
+
+  EXPECT_NEAR(
+      serial.island.nonPotentialEnergy,
+      parallel.island.nonPotentialEnergy,
+      kRelTol * Abs(serial.island.nonPotentialEnergy));
+  ColumnVector<real> const nonPotentialResDelta =
+      serial.island.nonPotentialResidual - parallel.island.nonPotentialResidual;
+  EXPECT_LE(nonPotentialResDelta.Norm(), kRelTol * serial.island.nonPotentialResidual.Norm());
+
+  ASSERT_EQ(serial.forces.size(), parallel.forces.size());
+  real forceScale = 0_r;
+  for (auto const& forces : serial.forces) {
+    for (Real3 const& force : forces) {
+      for (int i = 0; i < kSpaceDim3; ++i) {
+        forceScale = Max(forceScale, Abs(force[i]));
+      }
+    }
+  }
+  EXPECT_GT(forceScale, 0_r);
+  for (int c = 0; c < isize(serial.forces); ++c) {
+    ASSERT_EQ(serial.forces[c].size(), parallel.forces[c].size());
+    for (int p = 0; p < isize(serial.forces[c]); ++p) {
+      for (int i = 0; i < kSpaceDim3; ++i) {
+        EXPECT_NEAR(serial.forces[c][p][i], parallel.forces[c][p][i], kRelTol * forceScale);
+      }
+    }
+  }
+}
+
 // Base class to implement contact tests between a colliding actor and a collider actor. The tests
 // create a Mochi scene with both actors, compute objective, residual and dresidual at the initial
 // state, and validate the residual and dresidual through finite differences.
@@ -1767,9 +1816,9 @@ class MochiContactTestBase : public test::MochiSceneTestBase,
     _largeColliders = true;
   }
 
-  // Compares contact assembly split across tasks with serial assembly, including the contact forces
-  // retained for queries. If removeLinearContactSkinMap, the colliding contact skin is assembled
-  // through colliding contact Jacobians.
+  // Compares contact assembly split across tasks with serial assembly (see
+  // ExpectParallelMatchesSerial). If removeLinearContactSkinMap, the colliding contact skin is
+  // assembled through colliding contact Jacobians.
   void RunSerialVsParallelTest(bool removeLinearContactSkinMap = false) {
     InitializeSceneFromParams();
     SetUnsetStageTimeSteps();
@@ -1779,47 +1828,14 @@ class MochiContactTestBase : public test::MochiSceneTestBase,
     GetRegistry().emplace_or_replace<TagQueryActiveContacts>(_colliding);
     ThreadedAssembly const serial = AssembleWithThreading(/*singleThreaded*/ true);
     ThreadedAssembly const parallel = AssembleWithThreading(/*singleThreaded*/ false);
+    ExpectParallelMatchesSerial(serial, parallel);
 
-    // Both evaluate the same contacts and differ only in summation order.
-    real constexpr kRelTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-12_r : 1e-5_r;
-    EXPECT_NEAR(
-        serial.island.objective, parallel.island.objective, kRelTol * Abs(serial.island.objective));
-    ColumnVector<real> const resDelta = serial.island.residual - parallel.island.residual;
-    EXPECT_LE(resDelta.Norm(), kRelTol * serial.island.residual.Norm());
-    Matrix<real> const dresDelta{serial.island.dresidual - parallel.island.dresidual};
-    EXPECT_LE(dresDelta.Norm(), kRelTol * serial.island.dresidual.Norm());
     // Friction slips at the displaced state, and without friction or damping, nothing is reported.
     if (FixtureHasDissipation()) {
       EXPECT_GT(Abs(serial.island.nonPotentialEnergy), 0.0);
     } else {
       EXPECT_EQ(serial.island.nonPotentialEnergy, 0.0);
       EXPECT_EQ(serial.island.nonPotentialResidual.Norm(), 0_r);
-    }
-    EXPECT_NEAR(
-        serial.island.nonPotentialEnergy,
-        parallel.island.nonPotentialEnergy,
-        kRelTol * Abs(serial.island.nonPotentialEnergy));
-    ColumnVector<real> const nonPotentialResDelta =
-        serial.island.nonPotentialResidual - parallel.island.nonPotentialResidual;
-    EXPECT_LE(nonPotentialResDelta.Norm(), kRelTol * serial.island.nonPotentialResidual.Norm());
-
-    ASSERT_EQ(serial.forces.size(), parallel.forces.size());
-    real forceScale = 0_r;
-    for (auto const& forces : serial.forces) {
-      for (Real3 const& force : forces) {
-        for (int i = 0; i < kSpaceDim3; ++i) {
-          forceScale = Max(forceScale, Abs(force[i]));
-        }
-      }
-    }
-    EXPECT_GT(forceScale, 0_r);
-    for (int c = 0; c < isize(serial.forces); ++c) {
-      ASSERT_EQ(serial.forces[c].size(), parallel.forces[c].size());
-      for (int p = 0; p < isize(serial.forces[c]); ++p) {
-        for (int i = 0; i < kSpaceDim3; ++i) {
-          EXPECT_NEAR(serial.forces[c][p][i], parallel.forces[c][p][i], kRelTol * forceScale);
-        }
-      }
     }
   }
 
@@ -2010,12 +2026,6 @@ class MochiContactTestBase : public test::MochiSceneTestBase,
   }
 
  private:
-  struct ThreadedAssembly {
-    IslandAssembly island;
-    // Contact forces of each collision of the colliding actor, sync then async.
-    DynamicArray<DynamicArray<Real3>> forces;
-  };
-
   ThreadedAssembly AssembleWithThreading(bool singleThreaded) {
     auto& reg = GetRegistry();
     auto const forEachCollision = [&](auto&& fn) {
@@ -5333,7 +5343,11 @@ static void RemovePairDissipation(Scene* scene, Actor const* colliding, Actor co
       colliding->GetHandle(), collider->GetHandle(), paramsOverride, test::ExpectOK{});
 }
 
-// The rod and the shell duck take async FEM contact. The chain takes async contact on its links,
+// The rod, the soft plate and the shell duck take async FEM contact. The rod touches the ground and
+// two copies of it, the last without friction and damping, so that it sums colliders at each
+// quadrature point, including one that reports nothing. The plate's bottom touches the ground at
+// enough points for worker threads to evaluate them in parallel, in several chunks of one
+// collision (see deformable::EvaluateAsyncContacts). The chain takes async contact on its links,
 // next to Newton-Euler inertia. The cube takes async contact on its only actor SNLE, next to an
 // external torque, from the ground and two copies of it, the last without friction and damping, so
 // that it sums a collider that reports nothing after two that do. The cubes on the slab take sync
@@ -5345,7 +5359,14 @@ static DynamicArray<DissipationSceneParams> DissipationScenes() {
   // The ducks start just above the ground, so that they touch it within a few steps.
   static constexpr real kDuckHeight = 0.02_r;
   DynamicArray<DissipationSceneParams> scenes = {
-      {.name = "Rod", .addActors = [](Scene* scene) { AddRod(scene); }},
+      {.name = "Rod",
+       .addActors =
+           [](Scene* scene) {
+             Actor* const rod = AddRod(scene);
+             AddGroundPlane(scene);
+             RemovePairDissipation(scene, rod, AddGroundPlane(scene));
+           }},
+      {.name = "SoftPlate", .addActors = [](Scene* scene) { AddMinimalSoftPlate(scene); }},
       {.name = "NewtonEulerChain",
        .addActors =
            [](Scene* scene) {
@@ -5458,7 +5479,8 @@ class MochiTrustMarginScene : public test::MochiSceneTestBase,
 
 // Once an actor touches the ground or the slab, the trust margin of its island is the minimum of
 // those of its contacts, whatever the contact path. The contacts use elasto-plastic friction, the
-// default: without it, the margin is +inf (see ContactPenalties.TrustMargin_Eligibility).
+// default: without it, the margin is +inf (see ContactPenalties.TrustMargin_Eligibility). Once
+// contact is disabled, the deformable actors free their async contact responses.
 TEST_IF_P(MOCHI_HAS_THREADS, MochiTrustMarginScene, MinimumOverContacts) {
   AddGroundPlane(_scene);
   GetParam().addActors(_scene);
@@ -5515,6 +5537,18 @@ TEST_IF_P(MOCHI_HAS_THREADS, MochiTrustMarginScene, MinimumOverContacts) {
              .fittedSaturationHessian = SaturationHessianParams::All(false)});
         EXPECT_EQ(problem.GetTrustMargin(), kInf);
       });
+
+  // Disable contact by moving all the actors to a layer without contact.
+  DynamicArray<Actor*> actors(_scene->GetNumActors());
+  _scene->GetActors(MakeSpan(actors), test::ExpectOK{});
+  for (Actor* const actor : actors) {
+    actor->SetContactLayer("NoContact");
+  }
+  _scene->EnableLayerContactSymmetric("NoContact", "NoContact", false, test::ExpectOK{});
+
+  _scene->Step(0.02_r);
+  GetRegistry().view<CDeformableAsyncContactResponses const>().each(
+      [](auto const& contacts) { EXPECT_TRUE(contacts.responses.empty()); });
 }
 
 // A three-bone skinned actor falling just above the ground, whose skin takes skinned contact sums.
@@ -5567,3 +5601,49 @@ INSTANTIATE_TEST_SUITE_P(
     MochiTrustMarginScene,
     ::testing::ValuesIn(TrustMarginScenes()),
     [](::testing::TestParamInfo<DissipationSceneParams> const& info) { return info.param.name; });
+
+// With worker threads, which evaluate the async contacts of the soft plate in parallel.
+class MochiParallelSoftPlate : public test::MochiSceneTestBase {
+ protected:
+  MochiParallelSoftPlate() {
+    _numWorkerThreads = 3;
+  }
+};
+
+// The plate's bottom touches the ground at more contact points than one task evaluates, so that
+// worker threads evaluate them in chunks while a task indexes them (see
+// deformable::EvaluateAsyncContacts). The assembly matches the serial one.
+TEST_IF_F(MOCHI_HAS_THREADS, MochiParallelSoftPlate, MatchesSerialAssembly) {
+  AddGroundPlane(_scene);
+  entt::entity const plate = GetEntity(AddMinimalSoftPlate(_scene));
+  GetRegistry().emplace_or_replace<TagQueryActiveContacts>(plate);
+  test::TestIslandsAfterTouch(
+      _scene,
+      /*dt*/ 0.02_r,
+      [&](entt::registry& reg, entt::entity /*island*/, SnleProblem<real>& /*problem*/) {
+        auto& collisions = reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(plate);
+        auto const assemble = [&](bool singleThreaded) {
+          // The assembly regrows the cleared forces, which debug builds fill with NaN, so that it
+          // must write each of them.
+          for (auto& collision : collisions) {
+            collision.collisionResult.forcePerUnitArea.clear();
+          }
+
+          _mochiContext->SetIsSingleThreaded(singleThreaded);
+          ThreadedAssembly assembly{
+              .island = AssembleSingleIsland(reg, GradTarget::Current), .forces = {}};
+          for (auto const& collision : collisions) {
+            assembly.forces.push_back(collision.collisionResult.forcePerUnitArea);
+          }
+          return assembly;
+        };
+        ThreadedAssembly const serial = assemble(/*singleThreaded*/ true);
+        ThreadedAssembly const parallel = assemble(/*singleThreaded*/ false);
+
+        ASSERT_EQ(isize(serial.forces), 1);
+        EXPECT_GT(
+            isize(serial.forces[0]),
+            deformable::kAsyncContactChunksPerTask * deformable::kAsyncContactChunkSize);
+        ExpectParallelMatchesSerial(serial, parallel);
+      });
+}

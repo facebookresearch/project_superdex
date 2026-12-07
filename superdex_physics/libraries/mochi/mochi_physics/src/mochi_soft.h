@@ -726,12 +726,11 @@ void AssembleAsyncContact(
     CFemBoundaryDiscretization const& femBoundaryDisc,
     CBoundaryLocal2GlobalMap const& bdL2g,
     CBoundaryNodalBasedStructure const& bdNbs,
-    CContactSamples<TimeStep::Current> const& samples,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& collisions,
     CRootTransform const& rootTransform,
     CRomProjectionStrategy const* romProjectionStrategy,
     rom::CRomJacobian const* romJacobian,
-    CDeformablePointAsyncCollisionsResponse& outResponse,
+    CDeformableAsyncContactResponses& outContacts,
     CActorSnle& outActorSnle,
     CActiveBoundaryFaces const* activeBoundaryFaces = nullptr);
 

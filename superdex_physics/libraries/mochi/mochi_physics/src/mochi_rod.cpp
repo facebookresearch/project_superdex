@@ -1080,7 +1080,7 @@ static void EmplaceRodActorContact(
 
   // Components to detect and compute contact against other actors
   deformable::EmplaceContactComponents(reg, e, numCollidingSamples, /*numContactPartitions*/ 1);
-  reg.emplace<CDeformablePointAsyncCollisionsResponse>(e);
+  reg.emplace<CDeformableAsyncContactResponses>(e);
 
   reg.emplace<CActorAsyncContactSemaphore>(e);
 
@@ -1738,36 +1738,27 @@ void AssembleAsyncContact(
     CFemSegmentDiscretization const& femDisc,
     CContactLocal2GlobalMap const& contactL2g,
     CContactNodalBasedStructure const& contactNbs,
-    CContactSamples<TimeStep::Current> const& samples,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& collisions,
     CRootTransform const& rootTransform,
-    CDeformablePointAsyncCollisionsResponse& outResponse,
+    CDeformableAsyncContactResponses& outContacts,
     CActorSnle& outActorSnle) {
   MOCHI_PROFILE_SCOPE();
   MOCHI_ASSERT(params.assemObj || params.assemRes || params.assemDRes, "Must assemble something");
 
-  if (collisions.empty()) {
-    // No contacts.
-    outResponse.Clear();
-    return;
-  }
-
-  // Compute contact response per sample.
-  deformable::ComputeAsyncContactResponse<CFemSegmentDiscretization, fem::kNumRodFields>(
+  deformable::EvaluateAsyncContacts(
       reg,
       e,
       simParams.value,
       queryActiveContacts,
       femDisc,
-      samples,
       collisions,
       intState,
       rootTransform,
       params,
-      outResponse,
+      outContacts,
       outActorSnle.trustMargin);
 
-  if (outResponse.Empty()) {
+  if (outContacts.Empty()) {
     // No contacts.
     return;
   }
@@ -1783,18 +1774,20 @@ void AssembleAsyncContact(
     using DiscT = std::decay_t<decltype(disc)>;
     using ElementT = typename DiscT::ElementT;
 
-    AssemblyActiveSubset const activeSubset = outResponse.ViewActiveContactElementSubset();
-
-    auto boundaryOp = deformable::MakeBatchedBoundaryOp<ElementT, fem::kNumRodFields>(
-        MakeConstSpan(disc.femElements), outResponse, Span<real const>{});
-
+    auto const elements = MakeConstSpan(disc.femElements);
     AssembleObjResDRes<ElementT, fem::kNumRodFields>(
-        contactL2g, contactNbs, boundaryOp, results, activeSubset);
+        contactL2g,
+        contactNbs,
+        deformable::MakeBatchedAsyncContactOp<ElementT, fem::kNumRodFields>(
+            elements, MakeConstSpan(collisions), outContacts, Span<real const>{}),
+        results,
+        outContacts.ViewActiveElementSubset());
     deformable::AssembleContactNonPotentialTerms<ElementT, fem::kNumRodFields>(
         contactL2g,
         contactNbs,
-        MakeConstSpan(disc.femElements),
-        outResponse,
+        elements,
+        MakeConstSpan(collisions),
+        outContacts,
         Span<real const>{},
         outActorSnle);
   });

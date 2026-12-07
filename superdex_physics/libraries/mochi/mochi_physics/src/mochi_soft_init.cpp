@@ -175,7 +175,7 @@ static void EmplaceSoftActorContact(
   // Components to detect and compute contact against other actors
   if (useContact) {
     deformable::EmplaceContactComponents(reg, e, numCollidingSamples, /*numContactPartitions*/ 1);
-    reg.emplace<CDeformablePointAsyncCollisionsResponse>(e);
+    reg.emplace<CDeformableAsyncContactResponses>(e);
   }
   if (collider.type != ColliderType::None) {
     reg.emplace<CCollJacs<CollRole::Collider>>(e);

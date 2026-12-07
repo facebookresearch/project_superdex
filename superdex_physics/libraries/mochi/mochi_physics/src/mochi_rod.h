@@ -382,10 +382,9 @@ void AssembleAsyncContact(
     CFemSegmentDiscretization const& femDisc,
     CContactLocal2GlobalMap const& contactL2g,
     CContactNodalBasedStructure const& contactNbs,
-    CContactSamples<TimeStep::Current> const& samples,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& collisions,
     CRootTransform const& rootTransform,
-    CDeformablePointAsyncCollisionsResponse& outResponse,
+    CDeformableAsyncContactResponses& outContacts,
     CActorSnle& outActorSnle);
 
 void InitializeOnce(entt::registry& reg);

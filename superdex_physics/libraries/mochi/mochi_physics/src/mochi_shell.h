@@ -399,10 +399,9 @@ void AssembleAsyncContact(
     CFemSurfaceDiscretization const& femDisc,
     CContactLocal2GlobalMap const& contactL2g,
     CContactNodalBasedStructure const& contactNbs,
-    CContactSamples<TimeStep::Current> const& samples,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& collisions,
     CRootTransform const& rootTransform,
-    CDeformablePointAsyncCollisionsResponse& outResponse,
+    CDeformableAsyncContactResponses& outContacts,
     CActorSnle& outActorSnle);
 
 // Update CBoundingVolume.localShape based on the deformation of the shell. kStep selects the

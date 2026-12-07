@@ -138,7 +138,8 @@ namespace details {
  * The caller composes one or more batched operations (e.g. @ref StressWork, @ref GravityWork) into
  * this functor. The assembler invokes it once per batch of elements.
  *
- * @param[in]  elementIndices  Element indices for each batch lane.
+ * @param[in]  elementIndices  Element indices for each batch lane. A partial batch repeats its
+ *                             last element in its remaining lanes, whose results are discarded.
  * @param[in]  l2gFlat         Flat local-to-global DoF map.
  * @param[in]  disp            Batched displacement DoF vector (gathered from global solution).
  * @param[out] outEnergy       If non-null, accumulates per-element energy.

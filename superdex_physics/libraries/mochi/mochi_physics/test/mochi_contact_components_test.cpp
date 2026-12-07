@@ -15,10 +15,13 @@
  */
 
 #include <mochi_physics/src/mochi_contact.h>
+#include <mochi_physics/src/mochi_deformable.h>
 
 #include <mochi_core/linear_algebra/matrix.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/basic_utils.h>
+#include <mochi_core/utils/batch_config.h>
+#include <mochi_core/utils/batch_types.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/nd_array.h>
 #include <mochi_core/utils/rigid_body_size.h>
@@ -31,6 +34,7 @@
 #include <array>
 #include <initializer_list>
 #include <limits>
+#include <map>
 #include <optional>
 #include <utility>
 
@@ -478,170 +482,6 @@ TEST(ContactPairParams, RegistryLookupAppliesPairOverrideAndFallsBackForAbsentPa
 }
 
 // ---------------------------------------------------------------------------------------
-// CDeformablePointAsyncCollisionsResponse
-// ---------------------------------------------------------------------------------------
-
-static constexpr int kInvalid = CDeformablePointAsyncCollisionsResponse::kInvalidIndex;
-
-static void AddEnergyGradient(
-    CDeformablePointAsyncCollisionsResponse& response,
-    int sampleIndex,
-    double energy,
-    Real3 const& gradient) {
-  response.AddContactSampleResponse(sampleIndex, &energy, &gradient, nullptr);
-}
-
-// Adds a response whose energy and gradient have a dissipative part, scaled by 0.1.
-static void AddDissipativeEnergyGradient(
-    CDeformablePointAsyncCollisionsResponse& response,
-    int sampleIndex,
-    double energy,
-    Real3 const& gradient) {
-  double const nonPotentialEnergy = 0.1 * energy;
-  Real3 const nonPotentialGradient = 0.1_r * gradient;
-  response.AddContactSampleResponse(
-      sampleIndex, &energy, &gradient, nullptr, &nonPotentialEnergy, &nonPotentialGradient);
-}
-
-TEST(CDeformablePointAsyncCollisionsResponse, AppendsSamplesAndDedupsActiveElements) {
-  CDeformablePointAsyncCollisionsResponse response;
-  EXPECT_TRUE(response.Empty());
-
-  response.Reset(/*numContactElements*/ 2, /*numQuadsPerContactElement*/ 2);
-  // Samples 0 and 1 share contact element 0 (0/2 == 1/2); sample 3 is element 1.
-  AddEnergyGradient(response, 0, 4.0, Real3{1_r, 0_r, 0_r});
-  AddEnergyGradient(response, 1, 5.0, Real3{0_r, 1_r, 0_r});
-  AddEnergyGradient(response, 3, 6.0, Real3{0_r, 0_r, 1_r});
-  response.ValidateInvariants(MakeConstSpan(std::array<bool, 2>{true, true}));
-
-  EXPECT_FALSE(response.Empty());
-  EXPECT_EQ(response.GetResponseIndexFromSampleIndex(2), kInvalid); // produced no response
-  EXPECT_NEAR_EQ(response.GetEnergy(response.GetResponseIndexFromSampleIndex(1)), 5.0);
-
-  auto const subset = response.ViewActiveContactElementSubset();
-  EXPECT_SPAN_EQ(subset.isElementActive, MakeConstSpan(std::array<bool, 2>{true, true}));
-  EXPECT_EQ(isize(subset.activeElementIndices), 2); // element 0 recorded once despite two samples
-}
-
-TEST(CDeformablePointAsyncCollisionsResponse, AccumulatesRepeatedSample) {
-  CDeformablePointAsyncCollisionsResponse response;
-  response.Reset(2, 2, /*reportsNonPotential*/ true);
-
-  double const energy[] = {2.0, 5.0};
-  Real3 const gradient[] = {Real3{1_r, 2_r, 3_r}, Real3{10_r, 20_r, 30_r}};
-  VMatrix3x3r const hessian{Vec4r{1_r, 2_r, 3_r}, Vec4r{4_r, 5_r, 6_r}, Vec4r{7_r, 8_r, 9_r}};
-  double const nonPotentialEnergy[] = {0.2, 0.5};
-  Real3 const nonPotentialGradient[] = {0.1_r * gradient[0], 0.1_r * gradient[1]};
-
-  // Sample 1 is added twice with friction and damping, and sample 0 with them, then without them.
-  response.AddContactSampleResponse( // append
-      1, &energy[0], &gradient[0], &hessian, &nonPotentialEnergy[0], &nonPotentialGradient[0]);
-  int const idx = response.GetResponseIndexFromSampleIndex(1);
-  response.AddContactSampleResponse( // accumulate
-      1, &energy[1], &gradient[1], &hessian, &nonPotentialEnergy[1], &nonPotentialGradient[1]);
-  response.AddContactSampleResponse(
-      0, &energy[1], &gradient[1], &hessian, &nonPotentialEnergy[1], &nonPotentialGradient[1]);
-  response.AddContactSampleResponse(0, &energy[0], &gradient[0], &hessian);
-  response.ValidateInvariants(MakeConstSpan(std::array<bool, 2>{true, false}));
-
-  EXPECT_EQ(response.GetResponseIndexFromSampleIndex(1), idx); // same slot reused
-  double const expectedNonPotentialEnergy[] = {0.5, 0.7};
-  Real3 const expectedNonPotentialGradient[] = {
-      nonPotentialGradient[1], nonPotentialGradient[0] + nonPotentialGradient[1]};
-  for (int const sample : {0, 1}) {
-    int const i = response.GetResponseIndexFromSampleIndex(sample);
-    EXPECT_NEAR_EQ(response.GetEnergy(i), 7.0);
-    EXPECT_NEAR_EQ(response.GetGradient(i), gradient[0] + gradient[1]);
-    EXPECT_NEAR_EQ(response.GetHessian(i), ToNdArray3x3(hessian) + ToNdArray3x3(hessian));
-    EXPECT_NEAR_EQ(response.GetNonPotentialEnergy(i), expectedNonPotentialEnergy[sample]);
-    EXPECT_NEAR_EQ(response.GetNonPotentialGradient(i), expectedNonPotentialGradient[sample]);
-  }
-}
-
-TEST(CDeformablePointAsyncCollisionsResponse, PopulatesPresentArraysOnly) {
-  CDeformablePointAsyncCollisionsResponse response;
-
-  // Objective-only assembly.
-  response.Reset(/*numContactElements*/ 2, /*numQuadsPerContactElement*/ 2);
-  double const energy = 3.5;
-  response.AddContactSampleResponse(/*sampleIndex*/ 2, &energy, nullptr, nullptr);
-  response.ValidateInvariants(
-      MakeConstSpan(std::array<bool, 2>{false, true})); // Empty gradient/hessian arrays is valid
-  EXPECT_NEAR_EQ(response.GetEnergy(response.GetResponseIndexFromSampleIndex(2)), energy);
-
-  // Residual-only assembly.
-  response.Reset(/*numContactElements*/ 2, /*numQuadsPerContactElement*/ 2);
-  Real3 const gradient{1_r, 2_r, 3_r};
-  response.AddContactSampleResponse(/*sampleIndex*/ 2, nullptr, &gradient, nullptr);
-  response.ValidateInvariants(
-      MakeConstSpan(std::array<bool, 2>{false, true})); // Empty energy/hessian arrays is valid
-  EXPECT_NEAR_EQ(response.GetGradient(response.GetResponseIndexFromSampleIndex(2)), gradient);
-}
-
-TEST(CDeformablePointAsyncCollisionsResponse, ResetSameSizeClearsStaleState) {
-  CDeformablePointAsyncCollisionsResponse response;
-
-  // Assembly 1: elements 0 and 2 active; sample 4 has no friction or damping, and sample 0 carries
-  // energy 10, with friction and damping.
-  response.Reset(
-      /*numContactElements*/ 3, /*numQuadsPerContactElement*/ 2, /*reportsNonPotential*/ true);
-  AddEnergyGradient(response, 4, 1.0, Real3{0_r, 0_r, 1_r}); // element 2
-  EXPECT_FALSE(response.HasReportedNonPotentialTerms());
-  EXPECT_EQ(response.GetNonPotentialEnergy(response.GetResponseIndexFromSampleIndex(4)), 0.0);
-  EXPECT_EQ(response.GetNonPotentialGradient(response.GetResponseIndexFromSampleIndex(4)), Real3{});
-  AddDissipativeEnergyGradient(response, 0, 10.0, Real3{1_r, 0_r, 0_r}); // element 0
-  EXPECT_TRUE(response.HasReportedNonPotentialTerms());
-  response.ValidateInvariants(MakeConstSpan(std::array<bool, 3>{true, false, true}));
-
-  // Assembly 2, same sizes -> capacity-preserving sparse-clear of both lookup arrays.
-  response.Reset(3, 2);
-  EXPECT_TRUE(response.Empty());
-  EXPECT_EQ(response.GetResponseIndexFromSampleIndex(0), kInvalid); // stale response cleared
-
-  AddEnergyGradient(response, 0, 5.0, Real3{1_r, 0_r, 0_r}); // re-add element 0
-  response.ValidateInvariants(MakeConstSpan(std::array<bool, 3>{true, false, false}));
-  EXPECT_FALSE(response.HasReportedNonPotentialTerms());
-  EXPECT_NEAR_EQ(response.GetEnergy(response.GetResponseIndexFromSampleIndex(0)), 5.0); // not 15.0
-  EXPECT_SPAN_EQ( // element 2 from the previous assembly must not linger
-      response.ViewActiveContactElementSubset().isElementActive,
-      MakeConstSpan(std::array<bool, 3>{true, false, false}));
-}
-
-TEST(CDeformablePointAsyncCollisionsResponse, ResetDifferentSizeReinitializes) {
-  CDeformablePointAsyncCollisionsResponse response;
-
-  response.Reset(2, 2);
-  AddEnergyGradient(response, 3, 1.0, Real3{1_r, 0_r, 0_r});
-
-  response.Reset(3, 2); // sizes changed -> clear + resize branch
-  EXPECT_TRUE(response.Empty());
-  for (int s = 0; s < 6; ++s) {
-    EXPECT_EQ(response.GetResponseIndexFromSampleIndex(s), kInvalid);
-  }
-
-  AddEnergyGradient(response, 5, 1.0, Real3{0_r, 0_r, 1_r}); // element 2
-  response.ValidateInvariants(MakeConstSpan(std::array<bool, 3>{false, false, true}));
-  EXPECT_SPAN_EQ(
-      response.ViewActiveContactElementSubset().isElementActive,
-      MakeConstSpan(std::array<bool, 3>{false, false, true}));
-}
-
-TEST(CDeformablePointAsyncCollisionsResponse, ClearAllowsReuse) {
-  CDeformablePointAsyncCollisionsResponse response;
-  response.Reset(2, 2, /*reportsNonPotential*/ true);
-  AddDissipativeEnergyGradient(response, 0, 1.0, Real3{1_r, 0_r, 0_r});
-
-  response.Clear();
-  EXPECT_TRUE(response.Empty());
-  EXPECT_FALSE(response.HasReportedNonPotentialTerms());
-
-  response.Reset(2, 2); // a fresh assembly after Clear() still works
-  AddEnergyGradient(response, 1, 2.0, Real3{0_r, 1_r, 0_r});
-  response.ValidateInvariants(MakeConstSpan(std::array<bool, 2>{true, false}));
-  EXPECT_NEAR_EQ(response.GetEnergy(response.GetResponseIndexFromSampleIndex(1)), 2.0);
-}
-
-// ---------------------------------------------------------------------------------------
 // CActiveCollisions
 // ---------------------------------------------------------------------------------------
 
@@ -796,6 +636,133 @@ TEST(CActiveCollisions, RestoresAggregateStorageAfterPartitionZeroSwap) {
       activeCollisions.GetNarrowPhaseResult(static_cast<entt::entity>(10)).sampleIndices.capacity(),
       retainedCapacity);
   EXPECT_TRUE(activeCollisions.empty());
+}
+
+// ---------------------------------------------------------------------------------------
+// CDeformableAsyncContactResponses
+// ---------------------------------------------------------------------------------------
+
+// Active collisions whose contacts have the given sample indices.
+[[nodiscard]] static DynamicArray<ActiveCollision> MakeCollisions(
+    std::initializer_list<std::initializer_list<int>> sampleIndices) {
+  DynamicArray<ActiveCollision> collisions(sampleIndices.size());
+  int k = 0;
+  for (auto const& samples : sampleIndices) {
+    collisions[k++].collisionResult.sampleIndices.assign(samples.begin(), samples.end());
+  }
+  return collisions;
+}
+
+// The (collision, first point, end point) of contact ranges.
+using Ranges = DynamicArray<std::array<int, 3>>;
+
+// The contact ranges of contact element e, in index order.
+[[nodiscard]] static Ranges ContactRanges(CDeformableAsyncContactResponses const& contacts, int e) {
+  Ranges ranges;
+  for (auto const& range : contacts.GetContactRanges(e)) {
+    ranges.push_back({range.collision, range.points.Min(), range.points.Max() + 1});
+  }
+  return ranges;
+}
+
+TEST(CDeformableAsyncContactResponses, IndexesContactRangesByElementInCollisionThenPointOrder) {
+  // Two quadrature points per element. In the first collision, a contact at element 2 precedes a
+  // range of two contacts at element 0 and one at element 1. In the second one, element 0 has two
+  // ranges of one contact. The active elements are in order of first contact.
+  auto const collisions = MakeCollisions({{5, 0, 1, 2}, {1, 4, 1}});
+  CDeformableAsyncContactResponses contacts;
+  contacts.BuildIndex(MakeConstSpan(collisions), /*numContactElements*/ 4, /*numQuads*/ 2);
+
+  auto const subset = contacts.ViewActiveElementSubset();
+  EXPECT_SPAN_EQ(subset.activeElementIndices, MakeConstSpan(std::array{2, 0, 1}));
+  EXPECT_SPAN_EQ(subset.isElementActive, MakeConstSpan(std::array{true, true, true, false}));
+  EXPECT_EQ(ContactRanges(contacts, 0), (Ranges{{0, 1, 3}, {1, 0, 1}, {1, 2, 3}}));
+  EXPECT_EQ(ContactRanges(contacts, 1), (Ranges{{0, 3, 4}}));
+  EXPECT_EQ(ContactRanges(contacts, 2), (Ranges{{0, 0, 1}, {1, 1, 2}}));
+  EXPECT_EQ(ContactRanges(contacts, 3), Ranges{});
+}
+
+TEST(CDeformableAsyncContactResponses, RebuildReplacesTheIndex) {
+  CDeformableAsyncContactResponses contacts;
+  contacts.BuildIndex(
+      MakeConstSpan(MakeCollisions({{0, 3}})), /*numContactElements*/ 3, /*numQuads*/ 2);
+
+  contacts.BuildIndex(
+      MakeConstSpan(MakeCollisions({{}, {5}})), /*numContactElements*/ 3, /*numQuads*/ 2);
+  auto const subset = contacts.ViewActiveElementSubset();
+  EXPECT_SPAN_EQ(subset.activeElementIndices, MakeConstSpan(std::array{2}));
+  EXPECT_SPAN_EQ(subset.isElementActive, MakeConstSpan(std::array{false, false, true}));
+  EXPECT_EQ(ContactRanges(contacts, 0), Ranges{});
+  EXPECT_EQ(ContactRanges(contacts, 1), Ranges{});
+  EXPECT_EQ(ContactRanges(contacts, 2), (Ranges{{1, 0, 1}}));
+
+  contacts.BuildIndex(
+      MakeConstSpan(MakeCollisions({{7}})), /*numContactElements*/ 4, /*numQuads*/ 2);
+  EXPECT_SPAN_EQ(
+      contacts.ViewActiveElementSubset().isElementActive,
+      MakeConstSpan(std::array{false, false, false, true}));
+  EXPECT_EQ(ContactRanges(contacts, 3), (Ranges{{0, 0, 1}}));
+
+  contacts.BuildIndex(
+      MakeConstSpan(MakeCollisions({{}})), /*numContactElements*/ 2, /*numQuads*/ 2);
+  EXPECT_TRUE(contacts.Empty());
+}
+
+TEST(CDeformableAsyncContactResponses, MatchesResponsesToCollisionsByCollider) {
+  // The transitions free, keep and add responses at the front, middle and back, move the kept ones
+  // both ways, keep them all, and add a freed collider back.
+  std::initializer_list<std::initializer_list<int>> const transitions{
+      {10, 20, 30}, {20, 25}, {5, 20, 22, 25}, {5, 25}, {5, 25}, {10, 25}, {}};
+  CActiveAsync collisions(/*numPartitions*/ 1);
+  CDeformableAsyncContactResponses contacts;
+  std::map<entt::entity, double const*> buffers; // The energy buffer of each collider's responses
+  for (auto const& colliders : transitions) {
+    collisions.SetUp(MakePotentialColliders(colliders));
+    contacts.MatchResponses(MakeConstSpan(collisions));
+
+    // The colliders that had responses keep their buffers, and the others get empty responses.
+    ASSERT_EQ(contacts.responses.size(), collisions.size());
+    auto previous = std::exchange(buffers, {});
+    for (int c = 0; c < isize(collisions); ++c) {
+      auto& entry = contacts.responses[c];
+      EXPECT_EQ(entry.colliderEntity, collisions[c].colliderEntity);
+      EXPECT_EQ(entry.response.energy.data(), previous[entry.colliderEntity]);
+      entry.response.energy.resize(1);
+      buffers[entry.colliderEntity] = entry.response.energy.data();
+    }
+  }
+}
+
+// The tractions of a quadrature point sum the responses of its contacts in their lane, here of two
+// contacts at quadrature point 1 of lane 1, the second with twice the response of the first.
+TEST(BatchQuadTractions, SumsTheResponsesOfTheContactsOfEachQuadraturePoint) {
+  constexpr int kBatchSize = kDefaultFemBatchSize;
+  VMatrix3x3r const dForce{Vec4r{1_r, 2_r, 3_r}, Vec4r{2_r, 4_r, 5_r}, Vec4r{3_r, 5_r, 6_r}};
+  CollisionResponseResult response;
+  response.energy = {1.0, 2.0};
+  response.force = {Real3{1_r, 2_r, 3_r}, Real3{2_r, 4_r, 6_r}};
+  response.dforce = {dForce, dForce + dForce};
+  deformable::details::BatchQuadTractions<kBatchSize, /*kNumQuads*/ 2> tractions;
+  tractions.Reset(/*assemEnergy*/ true, /*assemForce*/ true, /*assemDForce*/ true);
+  for (int const point : {0, 1}) {
+    tractions.Add(/*q*/ 1, /*b*/ 1, response, point, true, true, true);
+  }
+
+  BatchDouble<kBatchSize> energy;
+  BatchReal3<kBatchSize> force;
+  BatchReal3x3<kBatchSize> sumDForce;
+  NdArray<bool, kBatchSize> hasContact;
+  tractions({}, /*q*/ 1, &energy, &force, &sumDForce, hasContact);
+  NdArray<bool, kBatchSize> expectedHasContact{};
+  expectedHasContact[1] = true;
+  EXPECT_EQ(hasContact, expectedHasContact);
+  EXPECT_EQ(energy[1], 3.0);
+  for (int i = 0; i < 3; ++i) {
+    EXPECT_EQ(force[i][1], 3_r * response.force[0][i]);
+    for (int j = 0; j < 3; ++j) {
+      EXPECT_EQ(sumDForce[i][j][1], 3_r * dForce[i][j]);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------------------

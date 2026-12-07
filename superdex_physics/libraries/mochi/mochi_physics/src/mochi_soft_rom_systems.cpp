@@ -273,12 +273,11 @@ void mochi::rom::AssembleAndProjectAsyncContact(
     CRomProjectionStrategy const& projectionStrategy,
     CFemBoundaryDiscretization const& femBoundaryDisc,
     CBoundaryLocal2GlobalMap const& bdL2g,
-    CContactSamples<TimeStep::Current> const& samples,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& collisions,
     CRootTransform const& rootTransform,
     CTimeIntegratorState const& intState,
     CRomJacobian const& jacobian,
-    CDeformablePointAsyncCollisionsResponse& outResponse,
+    CDeformableAsyncContactResponses& outContacts,
     CActorSnle& outSnle,
     CActiveBoundaryFaces const* activeBoundaryFaces) {
   MOCHI_PROFILE_SCOPE();
@@ -292,29 +291,21 @@ void mochi::rom::AssembleAndProjectAsyncContact(
   MOCHI_ASSERT_VERBOSE(
       jacobian.template TryGet<CRomJacobian::DenseT>(), "Expected dense ROM Jacobian.");
 
-  if (collisions.empty() || (activeBoundaryFaces && activeBoundaryFaces->empty())) {
-    // No contacts or no active boundary faces.
-    outResponse.Clear();
-    return;
-  }
-
-  // Compute contact response.
-  deformable::ComputeAsyncContactResponse<CFemBoundaryDiscretization, kSpaceDim3>(
+  deformable::EvaluateAsyncContacts(
       reg,
       e,
       simParams.value,
       queryActiveContacts,
       femBoundaryDisc,
-      samples,
       collisions,
       intState,
       rootTransform,
       params,
-      outResponse,
+      outContacts,
       outSnle.trustMargin,
       activeBoundaryFaces ? activeBoundaryFaces->ViewIsActive() : Span<bool const>{});
 
-  if (outResponse.Empty()) {
+  if (outContacts.Empty()) {
     // No contacts.
     return;
   }
@@ -323,25 +314,29 @@ void mochi::rom::AssembleAndProjectAsyncContact(
     using DiscT = std::decay_t<decltype(disc)>;
     using ElementT = typename DiscT::ElementT;
 
-    AssemblyActiveSubset const bdActiveSubset = outResponse.ViewActiveContactElementSubset();
-
+    auto const elements = MakeConstSpan(disc.femElements);
     Span<real const> bdFaceWeights =
         activeBoundaryFaces ? activeBoundaryFaces->ViewWeights() : Span<real const>{};
-    auto boundaryOp = deformable::MakeBatchedBoundaryOp(
-        MakeConstSpan(disc.femElements), outResponse, bdFaceWeights);
     auto const denseJacobian = AsConstView(*jacobian.template TryGet<CRomJacobian::DenseT>());
 
     AssembleAndProjectObjResDRes<ElementT>(
         bdL2g,
-        boundaryOp,
-        bdActiveSubset,
+        deformable::MakeBatchedAsyncContactOp(
+            elements, MakeConstSpan(collisions), outContacts, bdFaceWeights),
+        outContacts.ViewActiveElementSubset(),
         denseJacobian,
         outSnle.objective,
         AsView(outSnle.reducedResidual),
         AsView(std::get<Matrix<real>>(outSnle.reducedDResidual)),
         params);
     deformable::AssembleAndProjectContactNonPotentialTerms<ElementT>(
-        bdL2g, MakeConstSpan(disc.femElements), outResponse, bdFaceWeights, denseJacobian, outSnle);
+        bdL2g,
+        elements,
+        MakeConstSpan(collisions),
+        outContacts,
+        bdFaceWeights,
+        denseJacobian,
+        outSnle);
   });
 }
 
