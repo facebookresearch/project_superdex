@@ -30,6 +30,8 @@ This package also provides skinned descriptions, which cover the padded hand (`w
 
 Each lives in its side's directory (`left/` or `right/`) and attaches the skin render mesh `render/skin_render.glb` from that directory.
 
+In the variants with a skin collision mesh, the skin is the hand's contact surface against other actors and the palm's only one. The thumb and finger links keep their rigid colliders, 1-3 mm under the skin, so the fingers collide with each other as in the unskinned hand instead of passing through one another; contact between the skin and the hand's own links stays off.
+
 Skinned render assets were derived from 3D scans of the Wuji Hand 2.2, retopologized and bound to the skeleton by a professional technical artist.
 
 ## License
