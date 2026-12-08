@@ -226,7 +226,7 @@ void FSuperDexRoboticsEditorModule::RegisterSuperDexRoboticsMenu() {
       LOCTEXT("ReimportOutOfSyncBotsLabel", "Reimport Bots"),
       LOCTEXT(
           "ReimportOutOfSyncBotsTooltip",
-          "Scans all SuperDexBot assets and reimports those whose source files have changed since last import."),
+          "Scans all SuperDexBot assets and reimports those whose source files have changed, or that were moved, since last import."),
       FSlateIcon(FAppStyle::GetAppStyleSetName(), "Icons.Refresh"),
       FUIAction(
           FExecuteAction::CreateStatic(

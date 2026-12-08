@@ -16,6 +16,7 @@
 
 #include "SuperDexBotLoader.h"
 
+#include "Misc/PackageName.h"
 #include "MochiConversions.h"
 #include "MochiModel.h"
 #include "MochiPhysicsModule.h"
@@ -90,6 +91,10 @@ superdex::robotics::BotPrefab FSuperDexBotLoader::LoadBotPrefab(
       superdex::robotics::ReadFromJsonString(TCHAR_TO_UTF8(*Json), Error);
   MOCHI_ERROR_RETURN(Error, {});
 
+  // The stored model paths go stale when the bot's folder moves; resolve them through the bot's
+  // MochiModels so LoadShape and LoadModelData find the models wherever they now live.
+  ResolveGeneratedAssetPaths(*Bot, Params);
+
   // Sensor params are read straight off the filesystem by superdex_robotics, so the files the
   // import captured have to exist on disk before this prefab is handed to CreateBot.
   if (!Bot->MaterializeSensorParamFiles(Params)) {
@@ -155,4 +160,69 @@ mochi::ModelData FSuperDexBotLoader::LoadModelData(std::string_view Path, mochi:
     return {};
   }
   return Model->GetMochiModelData(Error);
+}
+
+namespace {
+
+// The model among Models that StoredPath, a UE object path written into a bot's prefab at import,
+// names: the model at exactly that path, else the first of that object name. nullptr if
+// StoredPath is not a UE object path (a disk path kept by a link whose model failed to import) or
+// names none of Models (a model renamed by hand).
+//
+// The object-name lookup is for a bot whose folder was moved. Right after the move its stale
+// paths still load through the redirectors the move leaves behind, but once those redirectors are
+// cleaned up (or in a cooked build) they no longer resolve. A move changes an asset's folder but
+// keeps its name, and the importer names each model uniquely within the bot's collision folder,
+// so the name still identifies the model and the bot keeps working until it is reimported.
+const UMochiModel* FindGeneratedMochiModel(
+    const TArray<UMochiModel*>& Models,
+    const FString& StoredPath) {
+  if (!StoredPath.StartsWith(TEXT("/"))) {
+    return nullptr; // a disk path, kept by a link whose model failed to import
+  }
+  const FString StoredName = FPackageName::ObjectPathToObjectName(StoredPath);
+  const UMochiModel* NameMatch = nullptr;
+  for (const UMochiModel* Model : Models) {
+    if (!Model) {
+      continue;
+    }
+    if (Model->GetPathName() == StoredPath) {
+      return Model;
+    }
+    if (!NameMatch && Model->GetName() == StoredName) {
+      NameMatch = Model;
+    }
+  }
+  return NameMatch;
+}
+
+} // namespace
+
+bool FSuperDexBotLoader::ResolveGeneratedAssetPaths(
+    const USuperDexBot& Bot,
+    superdex::robotics::BotPrefab& Prefab) {
+  bool bChanged = false;
+  const auto Resolve = [&Bot, &bChanged](mochi::DynamicString& Path) {
+    if (Path.empty()) {
+      return;
+    }
+    const FString StoredPath = UTF8_TO_TCHAR(Path.c_str());
+    const UMochiModel* Model = FindGeneratedMochiModel(Bot.GetMochiModels(), StoredPath);
+    if (!Model) {
+      return;
+    }
+    const FString CurrentPath = Model->GetPathName();
+    if (CurrentPath == StoredPath) {
+      return;
+    }
+    Path = mochi::DynamicString(TCHAR_TO_UTF8(*CurrentPath));
+    bChanged = true;
+  };
+  for (superdex::robotics::BotLinkPrefab& Link : Prefab.links) {
+    Resolve(Link.shapeFile);
+  }
+  if (Prefab.skin.has_value()) {
+    Resolve(Prefab.skin->shapeFile);
+  }
+  return bChanged;
 }

@@ -34,10 +34,10 @@ class FSuperDexBotSyncUtils {
   static TArray<FAssetData> FindAllBotAssets();
 
   /**
-   * Loads all USuperDexBot assets and returns those whose source files have changed since
-   * last import. Calls USuperDexBot::IsOutOfSync() on each, which computes SHA1 hashes of
-   * the source .superdex_bot file and all referenced assets (.glb, .mochi.h5) and compares
-   * against the stored hash.
+   * Loads all USuperDexBot assets and returns those that need a reimport
+   * (UReimportSuperDexBotFactory::NeedsReimport): their source .superdex_bot or the files it
+   * references (.glb, .mochi.h5) hash differently than at the last import, or they were moved
+   * since it.
    */
   static TArray<USuperDexBot*> FindOutOfSyncBots();
 

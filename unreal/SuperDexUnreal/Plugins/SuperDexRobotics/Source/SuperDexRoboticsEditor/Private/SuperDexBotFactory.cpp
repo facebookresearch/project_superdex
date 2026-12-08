@@ -34,6 +34,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "SkeletalMeshAttributes.h"
+#include "SuperDexBotLoader.h"
 #include "SuperDexImportUtils.h"
 #include "SuperDexRuntimeRenderUtils.h"
 
@@ -1034,6 +1035,24 @@ static bool NeedsSensorParamsCapture(const USuperDexBot* Bot) {
   return false;
 }
 
+bool UReimportSuperDexBotFactory::HasStaleGeneratedAssetPaths(const USuperDexBot* Bot) {
+  const FString& Json = Bot->GetBotPrefabJson();
+  if (Json.IsEmpty()) {
+    return false;
+  }
+  // Read the stored JSON rather than GetBotPrefab(): the loader has already resolved the cached
+  // prefab's paths.
+  mochi::ErrorLog JsonErr;
+  superdex::robotics::BotPrefab Prefab =
+      superdex::robotics::ReadFromJsonString(TCHAR_TO_UTF8(*Json), JsonErr);
+  return JsonErr.IsOK() && FSuperDexBotLoader::ResolveGeneratedAssetPaths(*Bot, Prefab);
+}
+
+bool UReimportSuperDexBotFactory::NeedsReimport(const USuperDexBot* Bot) {
+  return Bot->IsOutOfSync() ||
+      (FPaths::FileExists(Bot->GetSourceFilePath()) && HasStaleGeneratedAssetPaths(Bot));
+}
+
 EReimportResult::Type UReimportSuperDexBotFactory::Reimport(UObject* Obj) {
   USuperDexBot* Bot = Cast<USuperDexBot>(Obj);
   if (!Bot) {
@@ -1055,17 +1074,20 @@ EReimportResult::Type UReimportSuperDexBotFactory::Reimport(UObject* Obj) {
   }
 
   // Hash check: skip reimport only if the source is unchanged AND all previously
-  // imported assets are still present AND the importer has nothing new to bake in.
+  // imported assets are still present AND the importer has nothing new to bake in
+  // AND the asset paths stored in the bot are still current.
   // ComputeSourceHash() hashes the on-disk source files (.superdex_bot, .glb, .mochi.h5),
   // not the imported UE assets, so a hash match alone does not guarantee the outputs
   // still exist. If the user deleted generated assets (e.g. the collision folder),
-  // reimport to recreate them.
+  // reimport to recreate them. Likewise, a moved bot's generated assets resolve from its
+  // new folder, but the paths baked into its stored prefab may still name the old one.
   const FString CurrentHash = Bot->ComputeSourceHash();
   const bool bSourceUnchanged =
       !CurrentHash.IsEmpty() && CurrentHash == Bot->AssetImportData->SourceFileHash;
   const bool bAssetsPresent = bSourceUnchanged && AreImportedAssetsPresent(Bot);
   const bool bNeedsSensorParamsCapture = bAssetsPresent && NeedsSensorParamsCapture(Bot);
-  if (bAssetsPresent && !bNeedsSensorParamsCapture) {
+  const bool bStaleAssetPaths = bAssetsPresent && HasStaleGeneratedAssetPaths(Bot);
+  if (bAssetsPresent && !bNeedsSensorParamsCapture && !bStaleAssetPaths) {
     UE_LOG(
         LogSuperDexBotFactory,
         Display,
@@ -1080,6 +1102,15 @@ EReimportResult::Type UReimportSuperDexBotFactory::Reimport(UObject* Obj) {
         TEXT(
             "SuperDexBot '%s' still references its sensor params by path; reimporting to "
             "capture them into the asset even though the source is unchanged."),
+        *Bot->BotName);
+  }
+  if (bStaleAssetPaths) {
+    UE_LOG(
+        LogSuperDexBotFactory,
+        Display,
+        TEXT(
+            "SuperDexBot '%s' stores generated asset paths from before it was moved; reimporting "
+            "to update them even though the source is unchanged."),
         *Bot->BotName);
   }
 

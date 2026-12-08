@@ -69,6 +69,16 @@ class SUPERDEXROBOTICS_API FSuperDexBotLoader : public superdex::robotics::IBotL
    */
   mochi::ModelData LoadModelData(std::string_view Path, mochi::Error& Error) const override;
 
+  /**
+   * Repoints the generated MochiModel paths stored in @p Prefab at @p Bot's current models, so a
+   * bot that was moved keeps working until it is reimported. Unmatched paths are left as they are.
+   *
+   * @return Whether any path changed, i.e. the stored paths were stale.
+   */
+  static bool ResolveGeneratedAssetPaths(
+      const USuperDexBot& Bot,
+      superdex::robotics::BotPrefab& Prefab);
+
  private:
   /**
    * Resolve a path to a USuperDexBot. Tries to load as a UE asset path first,

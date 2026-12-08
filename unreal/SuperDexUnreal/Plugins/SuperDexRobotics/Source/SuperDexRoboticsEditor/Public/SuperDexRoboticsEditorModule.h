@@ -72,7 +72,7 @@ class FSuperDexRoboticsEditorModule : public IModuleInterface {
   /** Shared implementation for the bot-scene export menu entries. */
   static void ExecuteExportSuperDexBotSceneInternal(bool bCaptureLiveScene);
 
-  /** Scans all SuperDexBot assets and reimports those whose source files have changed */
+  /** Scans all SuperDexBot assets and reimports those whose source changed or that were moved */
   static void ExecuteReimportOutOfSyncBots();
 
  private:

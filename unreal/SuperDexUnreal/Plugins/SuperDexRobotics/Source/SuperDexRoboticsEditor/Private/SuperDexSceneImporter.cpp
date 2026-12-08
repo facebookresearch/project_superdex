@@ -24,6 +24,7 @@
 #include "Misc/SecureHash.h"
 #include "SuperDexBot.h"
 #include "SuperDexBotComponent.h"
+#include "SuperDexBotFactory.h"
 #include "SuperDexImportUtils.h"
 #include "SuperDexScene.h"
 
@@ -183,13 +184,13 @@ bool FSuperDexSceneImporter::IsUpToDate(const USuperDexScene* Scene) {
     return false;
   }
   for (const USuperDexBot* Bot : Scene->Bots) {
-    if (!Bot || Bot->IsOutOfSync()) {
+    if (!Bot || UReimportSuperDexBotFactory::NeedsReimport(Bot)) {
       return false;
     }
   }
   for (const FSuperDexSceneSpawnable& Spawnable : Scene->SpawnablePrefabs) {
     const bool bSpawnableUpToDate = Spawnable.Bot
-        ? !Spawnable.Bot->IsOutOfSync()
+        ? !UReimportSuperDexBotFactory::NeedsReimport(Spawnable.Bot)
         : Spawnable.Prefab && FSuperDexPrefabImporter::IsUpToDate(Spawnable.Prefab);
     if (!bSpawnableUpToDate) {
       return false;

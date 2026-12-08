@@ -20,6 +20,7 @@
 #include "Dialog/SCustomDialog.h"
 #include "MochiPhysicsEditorModule.h"
 #include "SuperDexBot.h"
+#include "SuperDexBotFactory.h"
 #include "UObject/SavePackage.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Text/STextBlock.h"
@@ -52,7 +53,7 @@ TArray<USuperDexBot*> FSuperDexBotSyncUtils::FindOutOfSyncBots() {
     if (!Bot) {
       continue;
     }
-    if (Bot->IsOutOfSync()) {
+    if (UReimportSuperDexBotFactory::NeedsReimport(Bot)) {
       UE_LOG(
           LogMochiPhysicsEditor,
           Warning,
@@ -149,7 +150,7 @@ int32 FSuperDexBotSyncUtils::ShowOutOfSyncDialog(TArray<USuperDexBot*> const& Ou
                             .Text(FText::Format(
                                 LOCTEXT(
                                     "OutOfSyncMessage",
-                                    "{0} SuperDexBot asset(s) have changed on disk since last import:"),
+                                    "{0} SuperDexBot asset(s) changed on disk or were moved since last import:"),
                                 FText::AsNumber(OutOfSyncBots.Num())))] +
                SVerticalBox::Slot()
                    .FillHeight(1.0)
