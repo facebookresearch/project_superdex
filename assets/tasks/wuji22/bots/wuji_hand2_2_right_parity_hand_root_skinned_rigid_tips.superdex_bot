@@ -1,0 +1,547 @@
+{
+  "base": "wuji_hand2_2_right_parity_hand_root.superdex_bot",
+  "contactOverrides": [
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_58_wrist_imu_frame"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_48_pinky_middle_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_34_pinky_nail"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_35_pinky_pad"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_36_pinky_tip"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_33_pinky_distal"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_32_pinky_middle"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_31_pinky_proximal_abd"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_39_ring_finger_proximal_abd_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_38_ring_finger_middle_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_27_ring_finger_nail"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_28_ring_finger_pad"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_29_ring_finger_tip"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_26_ring_finger_distal"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_25_ring_finger_middle"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_24_ring_finger_proximal_abd"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_23_ring_finger_proximal"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_30_middle_palm_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_29_middle_finger_proximal_abd_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_28_middle_finger_middle_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_20_middle_finger_nail"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_21_middle_finger_pad"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_22_middle_finger_tip"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_19_middle_finger_distal"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_18_middle_finger_middle"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_17_middle_finger_proximal_abd"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_16_middle_finger_proximal"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_20_index_palm_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_19_index_finger_proximal_abd_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_18_index_finger_middle_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_13_index_finger_nail"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_14_index_finger_pad"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_15_index_finger_tip"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_12_index_finger_distal"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_11_index_finger_middle"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_10_index_finger_proximal_abd"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_09_index_finger_proximal"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_10_thumb_palm_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_09_thumb_middle_cover"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_06_thumb_nail"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_07_thumb_pad"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_08_thumb_tip"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_05_thumb_distal"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_04_thumb_middle"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_03_thumb_proximal_abd"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_02_thumb_proximal"
+    },
+    {
+      "linkA": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips",
+      "linkB": "link_01_wrist"
+    }
+  ],
+  "modifications": [
+    {
+      "ReplaceLink": {
+        "enabled": true,
+        "link": {
+          "centerOfMass": [
+            4.0278823689732235e-06,
+            0.0014605667674914002,
+            -0.01677772030234337
+          ],
+          "contact": {
+            "coulombFrictionCoefficient": 0.7,
+            "penaltyCoefficient": 4000000000.0,
+            "penaltySmoothingHalfDistance": 0.001
+          },
+          "mass": 0.006000000052154064,
+          "momentOfInertia": [
+            3.0377029247574683e-07,
+            1.7895835854875308e-11,
+            -2.445365299141855e-10,
+            3.633716971762624e-07,
+            -4.622390648023611e-08,
+            2.3997012021936825e-07
+          ],
+          "name": "link_07_thumb_pad",
+          "renderModel": "@bots/hands/wuji_hand2_2/right/render/thumb_tip_sensor_frame_render.glb",
+          "shape": "@bots/hands/wuji_hand2_2/right/collision/thumb_skin_14k_tip_collision.mochi.h5"
+        },
+        "linkToReplace": "link_07_thumb_pad",
+        "name": "RigidSkinTip_thumb"
+      }
+    },
+    {
+      "ReplaceLink": {
+        "enabled": true,
+        "link": {
+          "centerOfMass": [
+            -1.1491487583725757e-07,
+            0.0011618663556873798,
+            -0.014969062060117722
+          ],
+          "contact": {
+            "coulombFrictionCoefficient": 0.7,
+            "penaltyCoefficient": 4000000000.0,
+            "penaltySmoothingHalfDistance": 0.001
+          },
+          "mass": 0.002899999963119626,
+          "momentOfInertia": [
+            9.677771117821976e-08,
+            7.387644098896806e-13,
+            -4.690546128588435e-12,
+            1.0815389828167099e-07,
+            -2.027761603073941e-08,
+            7.2227102521083e-08
+          ],
+          "name": "link_14_index_finger_pad",
+          "renderModel": "@bots/hands/wuji_hand2_2/right/render/index_finger_tip_sensor_frame_render.glb",
+          "shape": "@bots/hands/wuji_hand2_2/right/collision/index_skin_14k_tip_collision.mochi.h5"
+        },
+        "linkToReplace": "link_14_index_finger_pad",
+        "name": "RigidSkinTip_index"
+      }
+    },
+    {
+      "ReplaceLink": {
+        "enabled": true,
+        "link": {
+          "centerOfMass": [
+            -1.1491487583725757e-07,
+            0.0011618663556873798,
+            -0.014969062060117722
+          ],
+          "contact": {
+            "coulombFrictionCoefficient": 0.7,
+            "penaltyCoefficient": 4000000000.0,
+            "penaltySmoothingHalfDistance": 0.001
+          },
+          "mass": 0.002899999963119626,
+          "momentOfInertia": [
+            9.677771117821976e-08,
+            7.387644098896806e-13,
+            -4.690546128588435e-12,
+            1.0815389828167099e-07,
+            -2.027761603073941e-08,
+            7.2227102521083e-08
+          ],
+          "name": "link_21_middle_finger_pad",
+          "renderModel": "@bots/hands/wuji_hand2_2/right/render/index_finger_tip_sensor_frame_render.glb",
+          "shape": "@bots/hands/wuji_hand2_2/right/collision/middle_skin_14k_tip_collision.mochi.h5"
+        },
+        "linkToReplace": "link_21_middle_finger_pad",
+        "name": "RigidSkinTip_middle"
+      }
+    },
+    {
+      "ReplaceLink": {
+        "enabled": true,
+        "link": {
+          "centerOfMass": [
+            -1.1491487583725757e-07,
+            0.0011618663556873798,
+            -0.014969062060117722
+          ],
+          "contact": {
+            "coulombFrictionCoefficient": 0.7,
+            "penaltyCoefficient": 4000000000.0,
+            "penaltySmoothingHalfDistance": 0.001
+          },
+          "mass": 0.002899999963119626,
+          "momentOfInertia": [
+            9.677771117821976e-08,
+            7.387644098896806e-13,
+            -4.690546128588435e-12,
+            1.0815389828167099e-07,
+            -2.027761603073941e-08,
+            7.2227102521083e-08
+          ],
+          "name": "link_28_ring_finger_pad",
+          "renderModel": "@bots/hands/wuji_hand2_2/right/render/index_finger_tip_sensor_frame_render.glb",
+          "shape": "@bots/hands/wuji_hand2_2/right/collision/ring_skin_14k_tip_collision.mochi.h5"
+        },
+        "linkToReplace": "link_28_ring_finger_pad",
+        "name": "RigidSkinTip_ring"
+      }
+    },
+    {
+      "ReplaceLink": {
+        "enabled": true,
+        "link": {
+          "centerOfMass": [
+            -1.1491827933696186e-07,
+            0.0007764535257592797,
+            -0.014993994496762753
+          ],
+          "contact": {
+            "coulombFrictionCoefficient": 0.7,
+            "penaltyCoefficient": 4000000000.0,
+            "penaltySmoothingHalfDistance": 0.001
+          },
+          "mass": 0.002899999963119626,
+          "momentOfInertia": [
+            9.677771117821976e-08,
+            6.182821182115772e-13,
+            -4.707950609222911e-12,
+            1.0708732389730358e-07,
+            -2.117457320593985e-08,
+            7.329367690545041e-08
+          ],
+          "name": "link_35_pinky_pad",
+          "renderModel": "@bots/hands/wuji_hand2_2/right/render/pinky_tip_sensor_frame_render.glb",
+          "shape": "@bots/hands/wuji_hand2_2/right/collision/pinky_skin_14k_tip_collision.mochi.h5"
+        },
+        "linkToReplace": "link_35_pinky_pad",
+        "name": "RigidSkinTip_pinky"
+      }
+    },
+    {
+      "AttachSkin": {
+        "enabled": true,
+        "name": "AttachSkin1",
+        "skin": {
+          "boundaryElementType": "P1Q3",
+          "contact": {
+            "alignmentSmoothingFraction": 0.10000000149011612,
+            "collidingPenaltyLengthScale": 1,
+            "collidingPenaltyThresholdPadding": 0,
+            "coulombFrictionCoefficient": 1,
+            "distanceErrorBound": 0,
+            "frictionFalloffVel": 0.009999999776482582,
+            "frictionWithColliderNormal": true,
+            "maxAlignmentNormals": 0,
+            "normalViscousDampingCoefficient": 0,
+            "objScale": 1,
+            "penaltyCoefficient": 1000000000,
+            "penaltySmoothingHalfDistance": 0.004999999888241291,
+            "penaltyThresholdDefault": 0.0010000000474974513,
+            "penaltyThresholdExtraPadding": 0,
+            "preferElastoPlasticFriction": true,
+            "preslidingDisplacement": 9.999999747378752e-05,
+            "viscousFrictionCoefficient": 0
+          },
+          "hiddenLinks": [
+            "link_01_wrist",
+            "link_02_thumb_proximal",
+            "link_03_thumb_proximal_abd",
+            "link_04_thumb_middle",
+            "link_05_thumb_distal",
+            "link_08_thumb_tip",
+            "link_07_thumb_pad",
+            "link_09_thumb_middle_cover",
+            "link_10_thumb_palm_cover",
+            "link_09_index_finger_proximal",
+            "link_10_index_finger_proximal_abd",
+            "link_11_index_finger_middle",
+            "link_12_index_finger_distal",
+            "link_15_index_finger_tip",
+            "link_14_index_finger_pad",
+            "link_18_index_finger_middle_cover",
+            "link_19_index_finger_proximal_abd_cover",
+            "link_20_index_palm_cover",
+            "link_16_middle_finger_proximal",
+            "link_17_middle_finger_proximal_abd",
+            "link_18_middle_finger_middle",
+            "link_19_middle_finger_distal",
+            "link_22_middle_finger_tip",
+            "link_21_middle_finger_pad",
+            "link_28_middle_finger_middle_cover",
+            "link_29_middle_finger_proximal_abd_cover",
+            "link_30_middle_palm_cover",
+            "link_23_ring_finger_proximal",
+            "link_24_ring_finger_proximal_abd",
+            "link_25_ring_finger_middle",
+            "link_26_ring_finger_distal",
+            "link_29_ring_finger_tip",
+            "link_28_ring_finger_pad",
+            "link_38_ring_finger_middle_cover",
+            "link_39_ring_finger_proximal_abd_cover",
+            "link_40_ring_palm_cover",
+            "link_30_pinky_proximal",
+            "link_31_pinky_proximal_abd",
+            "link_32_pinky_middle",
+            "link_33_pinky_distal",
+            "link_36_pinky_tip",
+            "link_35_pinky_pad",
+            "link_48_pinky_middle_cover",
+            "link_49_pinky_proximal_abd_cover",
+            "link_50_pinky_proximal_cover",
+            "link_51_adductor_pollicis_cover",
+            "link_52_thenar_cover",
+            "link_53_midpalm_cover",
+            "link_54_hypothenar_cover",
+            "link_55_palm_index_cover",
+            "link_56_palm_middle_cover",
+            "link_57_palm_ring_cover",
+            "link_58_wrist_imu_frame"
+          ],
+          "layer": "",
+          "nonCollidingLinks": [
+            "link_01_wrist",
+            "link_02_thumb_proximal",
+            "link_03_thumb_proximal_abd",
+            "link_04_thumb_middle",
+            "link_05_thumb_distal",
+            "link_08_thumb_tip",
+            "link_09_thumb_middle_cover",
+            "link_10_thumb_palm_cover",
+            "link_09_index_finger_proximal",
+            "link_10_index_finger_proximal_abd",
+            "link_11_index_finger_middle",
+            "link_12_index_finger_distal",
+            "link_15_index_finger_tip",
+            "link_18_index_finger_middle_cover",
+            "link_19_index_finger_proximal_abd_cover",
+            "link_20_index_palm_cover",
+            "link_16_middle_finger_proximal",
+            "link_17_middle_finger_proximal_abd",
+            "link_18_middle_finger_middle",
+            "link_19_middle_finger_distal",
+            "link_22_middle_finger_tip",
+            "link_28_middle_finger_middle_cover",
+            "link_29_middle_finger_proximal_abd_cover",
+            "link_30_middle_palm_cover",
+            "link_23_ring_finger_proximal",
+            "link_24_ring_finger_proximal_abd",
+            "link_25_ring_finger_middle",
+            "link_26_ring_finger_distal",
+            "link_29_ring_finger_tip",
+            "link_38_ring_finger_middle_cover",
+            "link_39_ring_finger_proximal_abd_cover",
+            "link_40_ring_palm_cover",
+            "link_30_pinky_proximal",
+            "link_31_pinky_proximal_abd",
+            "link_32_pinky_middle",
+            "link_33_pinky_distal",
+            "link_36_pinky_tip",
+            "link_48_pinky_middle_cover",
+            "link_49_pinky_proximal_abd_cover",
+            "link_50_pinky_proximal_cover",
+            "link_51_adductor_pollicis_cover",
+            "link_52_thenar_cover",
+            "link_53_midpalm_cover",
+            "link_54_hypothenar_cover",
+            "link_55_palm_index_cover",
+            "link_56_palm_middle_cover",
+            "link_57_palm_ring_cover",
+            "link_58_wrist_imu_frame"
+          ],
+          "renderModel": "@bots/hands/wuji_hand2_2/right/render/skin_render.glb",
+          "renderModelRotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "renderModelScale": [
+            1,
+            1,
+            1
+          ],
+          "renderModelTranslation": [
+            0,
+            0,
+            0
+          ],
+          "shape": "@bots/hands/wuji_hand2_2/right/collision/skin_3k_cut_tips_collision.mochi.h5"
+        }
+      }
+    }
+  ],
+  "name": "wuji_hand2_2_right_parity_hand_root_skinned_rigid_tips"
+}

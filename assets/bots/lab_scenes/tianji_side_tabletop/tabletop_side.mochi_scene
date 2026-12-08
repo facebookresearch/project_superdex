@@ -39,7 +39,8 @@
         ],
         "contact": {
           "coulombFrictionCoefficient": 1.0
-        }
+        },
+        "renderModel": "./../../torsos/tianji_pro_stand/render/stand_base_center_render.glb"
       },
       {
         "name": "pro_shoulder",
@@ -54,7 +55,8 @@
         ],
         "contact": {
           "coulombFrictionCoefficient": 1.0
-        }
+        },
+        "renderModel": "./../../torsos/tianji_pro_shoulder/render/shoulder_base_center_render.glb"
       }
     ]
   }

@@ -41,7 +41,8 @@
           "coulombFrictionCoefficient": 0.7,
           "penaltyCoefficient": 4000000000.0,
           "penaltySmoothingHalfDistance": 0.001
-        }
+        },
+        "renderModel": "./../../../bots/torsos/tianji_pro_stand/render/stand_base_center_render.glb"
       },
       {
         "name": "pro_shoulder",
@@ -64,7 +65,8 @@
           "coulombFrictionCoefficient": 0.7,
           "penaltyCoefficient": 4000000000.0,
           "penaltySmoothingHalfDistance": 0.001
-        }
+        },
+        "renderModel": "./../../../bots/torsos/tianji_pro_shoulder/render/shoulder_base_center_render.glb"
       }
     ]
   }
