@@ -1,5 +1,5 @@
 {
-  "base": "wuji_hand2_2_right.superdex_bot",
+  "base": "wuji_hand2_2_pads_right.superdex_bot",
   "contactOverrides": [
     {
       "linkA": "wuji_hand2_2_right_skinned_3k_rigid_tips_14k",

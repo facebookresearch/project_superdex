@@ -14,9 +14,14 @@ One or more of the following modifications were made to adapt the original asset
 - Added or modified actuator descriptions.
 - Added or modified sensor descriptions where applicable.
 
+## Bots
+
+- `wuji_hand2_2_<side>.superdex_bot`: the hand without its cover pads. The OpenXR retargeting configs (`wuji_hand2_2_<side>_retarget_openxr.superdex_ik`) drive it.
+- `wuji_hand2_2_pads_<side>.superdex_bot`: the hand with its 21 rigid cover pads, attached by `AttachLink`, and their contact overrides.
+
 ## Skinned Variants
 
-This package also provides skinned descriptions, which cover the articulated hand with a deformable skin:
+This package also provides skinned descriptions, which cover the padded hand (`wuji_hand2_2_pads_<side>`) with a deformable skin:
 
 - `wuji_hand2_2_skinned_<side>.superdex_bot`: 3k skin collision mesh (`collision/skin_3k_collision.mochi.h5`).
 - `wuji_hand2_2_skinned_14k_<side>.superdex_bot`: 14k skin collision mesh (`collision/skin_14k_collision.mochi.h5`).
