@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <random>
 #include <vector>
 
 using namespace mochi;
@@ -526,6 +527,94 @@ static void ExpectOffDiagonalInteractionsOutsideActorDoNotChangeBlockSparseActor
 TEST(ActorPseudoMatrix, OffDiagonalInteractionOutsideActorDoesNotChangeBlockSparseActor) {
   ExpectOffDiagonalInteractionsOutsideActorDoNotChangeBlockSparseActor<3>();
   ExpectOffDiagonalInteractionsOutsideActorDoNotChangeBlockSparseActor<4>();
+}
+
+// Random actor and island-wide interaction patterns, compared exactly with a dense reference. The
+// actor sits inside the island, so interaction rows also hold columns of other actors that the
+// conversion skips. The actor rows are sparse, so most added blocks fall outside their pattern.
+// Sparse interactions are also added at an offset that is not a multiple of the block size.
+template <int kBlockSize, MissingSparsityPolicy kPolicy>
+static void ExpectRandomInteractionAddedExactly(unsigned seed) {
+  int constexpr kNumBlocks = 48;
+  int constexpr kOffsetBlocks = 6;
+  int constexpr kIslandBlocks = kOffsetBlocks + kNumBlocks + 10;
+  int constexpr kActorDofs = kBlockSize * kNumBlocks;
+  int constexpr kIslandDofs = kBlockSize * kIslandBlocks;
+  std::mt19937 rng(seed);
+  auto const chance = [&rng](int percent) { return static_cast<int>(rng() % 100) < percent; };
+
+  DynamicArray<int> pointers{0};
+  DynamicArray<int> indices;
+  for (int br = 0; br < kNumBlocks; ++br) {
+    for (int bc = 0; bc < kNumBlocks; ++bc) {
+      if (bc == br || chance(15)) {
+        indices.push_back(bc);
+      }
+    }
+    pointers.push_back(isize(indices));
+  }
+  DynamicArray<real> values(isize(indices) * kBlockSize * kBlockSize);
+  for (real& value : values) {
+    value = static_cast<real>(rng() % 9);
+  }
+  BlockSparseMatrix<real, kBlockSize> actorBsr{
+      kNumBlocks, std::move(pointers), std::move(indices), std::move(values)};
+
+  // Island-wide interaction; half-integer values keep every sum exact, in any order.
+  auto denseInteraction = RowMatrix<real>::Zero(kIslandDofs, kIslandDofs);
+  for (int ib = 0; ib < kIslandBlocks; ++ib) {
+    for (int jb = 0; jb < kIslandBlocks; ++jb) {
+      bool const added = chance(20);
+      for (int i = 0; added && i < kBlockSize; ++i) {
+        for (int j = 0; j < kBlockSize; ++j) {
+          if (chance(70)) {
+            denseInteraction(kBlockSize * ib + i, kBlockSize * jb + j) =
+                static_cast<real>(rng() % 10) - 4.5_r;
+          }
+        }
+      }
+    }
+  }
+  auto const sparseInteraction = ToSparseMatrix(denseInteraction, /*pruneZeros*/ true);
+  auto const blockSparseInteraction = ToBlockSparseMatrix<kBlockSize>(sparseInteraction);
+
+  auto const expectAdded = [&](auto const& interactionMatrix, int actorOffset) {
+    auto expected = ToMatrix(actorBsr);
+    for (int r = 0; r < kActorDofs; ++r) {
+      auto const blockCols = actorBsr.Indices(r / kBlockSize);
+      for (int c = 0; c < kActorDofs; ++c) {
+        real const value = denseInteraction(actorOffset + r, actorOffset + c);
+        if (std::binary_search(blockCols.begin(), blockCols.end(), c / kBlockSize)) {
+          expected(r, c) += value;
+        } else if constexpr (kPolicy == MissingSparsityPolicy::AddAbsToDiagonal) {
+          expected(r, r) += Abs(value);
+        }
+      }
+    }
+    ActorPseudoMatrix<real> const pseudoMatrix{
+        actorOffset,
+        AsConstView(actorBsr),
+        {{0, 0, interactionMatrix, /*symmetricPair*/ std::nullopt}}};
+    real constexpr kExactTolerance = 0_r;
+    EXPECT_TRUE(NearEqualMatrices(
+        expected,
+        ToMatrix(ToBlockSparseMatrix<kBlockSize, kPolicy>(pseudoMatrix)),
+        kExactTolerance));
+  };
+  int constexpr kAlignedOffset = kBlockSize * kOffsetBlocks;
+  expectAdded(sparseInteraction, kAlignedOffset);
+  expectAdded(blockSparseInteraction, kAlignedOffset);
+  expectAdded(sparseInteraction, kAlignedOffset + 1);
+}
+
+TEST(ActorPseudoMatrix, RandomInteractionAddedExactly) {
+  for (unsigned seed = 0; seed < 3; ++seed) {
+    SCOPED_TRACE(seed);
+    ExpectRandomInteractionAddedExactly<3, MissingSparsityPolicy::Discard>(seed);
+    ExpectRandomInteractionAddedExactly<3, MissingSparsityPolicy::AddAbsToDiagonal>(seed);
+    ExpectRandomInteractionAddedExactly<4, MissingSparsityPolicy::Discard>(seed);
+    ExpectRandomInteractionAddedExactly<4, MissingSparsityPolicy::AddAbsToDiagonal>(seed);
+  }
 }
 
 TEST(ActorPseudoMatrix, ActorBlockSparseWithContactSparseToBlockSparseMatrix) {

@@ -17,6 +17,8 @@
 #include <mochi_core/linear_algebra/utils/matrix_conversions.h>
 #include <mochi_core/utils/task_scheduler.h>
 
+#include <algorithm>
+
 namespace mochi::details {
 
 /** @brief Check that a series of interaction matrices can be added to a block sparse matrix.
@@ -149,16 +151,19 @@ void AddInteractionToBlockSparseMatrix(
           auto aBlockValues = ABsr.Values(aBlock);
           [[maybe_unused]] NonConstScalar diagonalIncrements[kBlockSize]{};
           [[maybe_unused]] bool hasMissingBlock = false;
-          auto aBlockColIdxItr = aBlockColIdx.begin();
+          // The added blocks come in ascending order, so each search scans forward: past a hit, or
+          // from the first larger block after a miss.
+          auto searchBegin = aBlockColIdx.begin();
           for (int k = static_cast<int>(
                    std::ranges::lower_bound(blockColIdx, bStart) - blockColIdx.begin());
                (k < isize(blockColIdx)) && (blockColIdx[k] < bEnd);
                ++k) {
             auto const aLocalBlock = blockShift + blockColIdx[k];
-            auto const targetBlock =
-                std::lower_bound(aBlockColIdxItr, aBlockColIdx.end(), aLocalBlock);
+            auto const targetBlock = std::find_if(
+                searchBegin, aBlockColIdx.end(), [&](int c) { return c >= aLocalBlock; });
             bool const targetBlockIsMissing =
                 targetBlock == aBlockColIdx.end() || *targetBlock != aLocalBlock;
+            searchBegin = targetBlockIsMissing ? targetBlock : targetBlock + 1;
             if (targetBlockIsMissing) MOCHI_UNLIKELY {
               if constexpr (kMissingSparsityPolicy == MissingSparsityPolicy::AddAbsToDiagonal) {
                 hasMissingBlock = true;
@@ -172,7 +177,6 @@ void AddInteractionToBlockSparseMatrix(
             }
             auto const targetBlockIndex = int(targetBlock - aBlockColIdx.begin());
             aBlockValues[targetBlockIndex] += blockValues[k];
-            aBlockColIdxItr = targetBlock + 1;
           }
           if constexpr (kMissingSparsityPolicy == MissingSparsityPolicy::AddAbsToDiagonal) {
             if (hasMissingBlock) {
@@ -229,10 +233,12 @@ void AddInteractionToBlockSparseMatrix(
           auto const aBlockColIdx = ABsr.Indices(aBlockRow);
           auto aBlockValues = ABsr.Values(aBlockRow);
 
-          // Track current block to avoid repeated binary searches for consecutive columns in same
-          // block.
+          // Track current block to avoid repeated searches for consecutive columns in same block.
+          // The columns come in ascending order, so each search scans forward: past a hit, or from
+          // the first larger block after a miss.
           int currentTargetBlock = -1;
           int currentTargetBlockIndex = -1;
+          auto searchBegin = aBlockColIdx.begin();
           [[maybe_unused]] NonConstScalar diagonalIncrement{};
 
           for (int k = static_cast<int>(
@@ -245,12 +251,11 @@ void AddInteractionToBlockSparseMatrix(
 
             // Find the block index (reuse if same block as previous iteration).
             if (aBlockCol != currentTargetBlock) {
-              auto const targetBlock = std::lower_bound(
-                  aBlockColIdx.begin() + (currentTargetBlockIndex + 1),
-                  aBlockColIdx.end(),
-                  aBlockCol);
+              auto const targetBlock = std::find_if(
+                  searchBegin, aBlockColIdx.end(), [&](int c) { return c >= aBlockCol; });
               bool const targetBlockIsMissing =
                   targetBlock == aBlockColIdx.end() || *targetBlock != aBlockCol;
+              searchBegin = targetBlockIsMissing ? targetBlock : targetBlock + 1;
               currentTargetBlock = aBlockCol;
               currentTargetBlockIndex =
                   targetBlockIsMissing ? -1 : static_cast<int>(targetBlock - aBlockColIdx.begin());
