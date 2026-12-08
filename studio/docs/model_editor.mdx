@@ -215,8 +215,8 @@ pair of toggles in the section header:
 |-------------|---------------|
 | **Mochi Model Visualization** | The collision surface mesh stored in the file. |
 | **SDF Visualization** | The surface reconstructed from the file's baked signed distance field, in its own color. Disabled when the model has no SDF. |
-| **Contact Skin Visualization** | The [soft actor](./prefab_editor.mdx#soft-actors) contact skin stored in the file, in its own color. Disabled when the model has no contact skin. |
-| **Visual Mesh Visualization** | The soft actor visual mesh stored in the file, in its own color. Disabled when the model has no visual mesh. |
+| **Contact Skin Visualization** | The deformable actor contact skin stored in the file, in its own color. Disabled when the model has no contact skin. |
+| **Visual Mesh Visualization** | The deformable actor visual mesh stored in the file, in its own color. Disabled when the model has no visual mesh. |
 
 The surface and SDF both affect collision: the active collision surface of one
 model is tested against the SDF of another, and vice versa. A model normally
@@ -262,6 +262,24 @@ To add a skin to an existing polyline, use this stack in **Model Processing**:
   maxWidth={558}
   caption="Source from Mochi Model, then Embed Contact Skin → Tube with a 3 mm radius and 8 segments."
 />
+
+### Shell Models
+
+A [shell actor](./prefab_editor.mdx#shell-actors)'s collision model is a
+`.mochi.h5` triangle surface, which need not be closed. The Model Viewer draws
+an open surface from both sides and flags it in red as non-watertight. The
+Prefab and Scene Editors report open shell models in their normal **Stats**
+text color. To make a shell model from a render model or another Mochi model:
+
+1. Add **Source from Render Model** or **Source from Mochi Model**, and
+   optionally **Apply SRT Transformation** to reposition, rotate, or scale the
+   surface.
+2. Finish with **Export Mochi Model** and press **Build/Export All**. An open
+   surface has no inside, so it exports without a baked SDF even with **Bake
+   SDF** on. A closed surface exports with one, which a shell does not use;
+   turn **Bake SDF** off to leave it out.
+
+Studio does not yet embed a contact skin or visual mesh in a shell's surface.
 
 ### Additional Reference Models
 
@@ -1048,14 +1066,16 @@ the Embed modifiers below it. Each role can be embedded once.
 
 | Modifier | Method | What it does |
 |----------|--------|--------------|
-| **Export Mochi Model** | SDF | Write a `.mochi.h5` with an optional baked SDF for triangle and tetrahedral meshes, or write a polyline with its element frames and without an SDF. |
+| **Export Mochi Model** | SDF | Write a `.mochi.h5` with an optional baked SDF for closed triangle surfaces and tetrahedral meshes, or write an open surface without an SDF, or a polyline with its element frames and without an SDF. |
 | **Export Mesh File** | Mesh File | Export the input mesh to a `.glb` or `.obj` in a chosen material color. |
 
 **Export Mochi Model** writes a triangle surface, tetrahedral mesh, or polyline
-to `.mochi.h5`. **Bake SDF** applies only to triangle and tetrahedral meshes;
-polylines keep their element frames and export without an SDF. Turn the bake
-off for a typical soft actor. For triangle or tetrahedral output, the stage
-shows the reconstructed SDF surface when baked, otherwise the input mesh.
+to `.mochi.h5`. **Bake SDF** applies only to closed triangle surfaces and
+tetrahedral meshes; an open surface, such as a shell's, exports without an SDF,
+and polylines keep their element frames and export without an SDF. Turn the
+bake off for a typical deformable actor. For triangle or tetrahedral output,
+the stage shows the reconstructed SDF surface when baked, otherwise the input
+mesh.
 Coincident surface vertices are welded on export. A polyline, or a mesh with
 [embedded meshes](#embed-contact-skin-embed-visual-mesh), keeps its original
 vertex order and connectivity.
