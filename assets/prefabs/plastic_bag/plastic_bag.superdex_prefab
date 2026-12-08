@@ -1,0 +1,40 @@
+{
+  "actors": {
+    "shell": [
+      {
+        "contact": {
+          "collidingPenaltyThresholdPadding": 0.005,
+          "penaltySmoothingHalfDistance": 0.001
+        },
+        "layer": "SoftObject",
+        "material": {
+          "arealDensity": 2,
+          "bendingAlpha": 2.2222222222222222e-06,
+          "bendingBeta": 6.6666666666666667e-06,
+          "massDampingCoefficient": 1,
+          "membraneLambda": 26.666666666666668,
+          "membraneMu": 40,
+          "stiffnessDampingCoefficient": 0.01
+        },
+        "name": "plastic_bag",
+        "pointCloudCollider": {
+          "radius": 0.01,
+          "selfContact": true
+        },
+        "renderModel": "./render/plastic_bag.glb",
+        "rotation": [
+          -0.70710678118654757,
+          0,
+          0,
+          0.70710678118654757
+        ],
+        "shape": "./collision/plastic_bag.mochi.h5",
+        "translation": [
+          0,
+          0,
+          0.177
+        ]
+      }
+    ]
+  }
+}

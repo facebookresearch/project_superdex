@@ -1,0 +1,27 @@
+{
+  "actors": {
+    "shell": [
+      {
+        "contact": {
+          "collidingPenaltyThresholdPadding": 0.0025
+        },
+        "layer": "SoftObject",
+        "material": {
+          "arealDensity": 2,
+          "bendingAlpha": 0.005333333333333333,
+          "bendingBeta": 0.016,
+          "membraneLambda": 800,
+          "membraneMu": 1200
+        },
+        "name": "cereal_box",
+        "pointCloudCollider": {
+          "radius": 0.005,
+          "selfContact": true
+        },
+        "renderModel": "./render/cereal_box.glb",
+        "shape": "./collision/cereal_box.mochi.h5",
+        "useContactSkin": true
+      }
+    ]
+  }
+}

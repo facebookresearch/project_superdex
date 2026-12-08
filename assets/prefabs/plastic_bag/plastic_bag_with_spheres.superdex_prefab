@@ -1,0 +1,67 @@
+{
+  "contactPairParamsOverrides": [
+    {
+      "actors": [
+        "plastic_bag/plastic_bag",
+        "sphere_1/Sphere"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.2
+      }
+    },
+    {
+      "actors": [
+        "plastic_bag/plastic_bag",
+        "sphere_2/Sphere"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.2
+      }
+    },
+    {
+      "actors": [
+        "plastic_bag/plastic_bag",
+        "sphere_3/Sphere"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.2
+      }
+    }
+  ],
+  "prefabs": [
+    {
+      "name": "plastic_bag",
+      "path": "./plastic_bag.superdex_prefab"
+    },
+    {
+      "name": "sphere_1",
+      "path": "./../sphere/sphere.mochi_prefab",
+      "scale": 2.0,
+      "translation": [
+        -0.075,
+        0.0,
+        0.045
+      ]
+    },
+    {
+      "name": "sphere_2",
+      "path": "./../sphere/sphere.mochi_prefab",
+      "scale": 2.0,
+      "translation": [
+        0.0,
+        0.0,
+        0.045
+      ]
+    },
+    {
+      "name": "sphere_3",
+      "path": "./../sphere/sphere.mochi_prefab",
+      "scale": 2.0,
+      "translation": [
+        0.075,
+        0.0,
+        0.045
+      ]
+    }
+  ]
+}

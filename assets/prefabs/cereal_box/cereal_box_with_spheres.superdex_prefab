@@ -1,0 +1,35 @@
+{
+  "prefabs": [
+    {
+      "name": "cereal_box",
+      "path": "./cereal_box.superdex_prefab"
+    },
+    {
+      "name": "sphere_1",
+      "path": "./../sphere/sphere.mochi_prefab",
+      "translation": [
+        -0.05,
+        0.0008,
+        0.025
+      ]
+    },
+    {
+      "name": "sphere_2",
+      "path": "./../sphere/sphere.mochi_prefab",
+      "translation": [
+        0.0,
+        0.0008,
+        0.025
+      ]
+    },
+    {
+      "name": "sphere_3",
+      "path": "./../sphere/sphere.mochi_prefab",
+      "translation": [
+        0.05,
+        0.0008,
+        0.025
+      ]
+    }
+  ]
+}
