@@ -16,6 +16,7 @@
 
 #include "mochi_blended.h"
 
+#include "mochi_articulated_body.h"
 #include "mochi_common_components.h"
 #include "mochi_compound.h"
 #include "mochi_contact_filter.h"
@@ -111,6 +112,9 @@ static void InitBlendedMesh(
   MOCHI_ERROR_RETURN(error);
   reg.emplace<CNodePositions>(
       e, ecs::Get<CArticulatedSkinningData const>(reg, e).restCoords.Rows());
+
+  // Blending modifies the skinned displacements in place (see ResolveBlending).
+  ecs::Get<CArticulatedSkinnedTransforms>(reg, e).modifiedAfterSkinning = true;
 
   // Emplace the blending data component.
   auto const& softActors = ecs::Get<CBlendedComposition const>(reg, e).soft;

@@ -83,6 +83,35 @@ struct CArticulatedSkinningData : public NoCopy {
 };
 
 /**
+ * @brief Component storing the root and link transforms whose skinning a compound's current
+ * skinned displacements hold, on all nodes or only on the active ones (see
+ * @ref CActiveUniqueNodes).
+ *
+ * @details Skinning depends on nothing else that changes after creation, the active nodes
+ * included, so the displacements are reused for identical transforms, unless something modifies
+ * them after skinning. Verbose builds check each reuse. Articulated skins have one (see
+ * @ref InitSkinMesh), and the systems treat it as optional: a compound without one skins at every
+ * call. Like the displacements, it isn't captured.
+ */
+struct CArticulatedSkinnedTransforms : public NoCopy {
+  TransformRT worldFromRoot;
+  DynamicArray<TransformRT> worldFromLinks; // Empty if the displacements hold no skinning.
+  bool allNodes = false;
+
+  // Set at creation if something modifies the displacements after skinning, as blending does.
+  // TODO: Explore reusing the skinning of blended compounds too.
+  bool modifiedAfterSkinning = false;
+
+  /**
+   * @brief Returns true if the displacements hold the skinning of @p root and @p links, on all
+   * nodes if @p onAllNodes: the transforms are identical to the recorded ones, the record covers
+   * all nodes if @p onAllNodes, and nothing modifies the displacements after skinning.
+   */
+  [[nodiscard]] bool
+  Matches(TransformRT const& root, Span<TransformRT const> links, bool onAllNodes) const;
+};
+
+/**
  * Component storing the contact samples of an articulated skin as weighted homogeneous points in
  * the local frames of their skinning bones. For each contact sample and each bone of the sample's
  * partition, point = [rho; s] = sum_k N_k w_k [P x_k; 1], where k spans the nodes of the sample,

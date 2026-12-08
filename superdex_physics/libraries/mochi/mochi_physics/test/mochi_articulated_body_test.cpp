@@ -23,6 +23,7 @@
 #include <mochi_physics/utils/mochi_prefab.h>
 
 #include <mochi_core/articulated_body/articulated_body.h>
+#include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/dynamic_array.h>
@@ -45,6 +46,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstring>
 #include <functional>
 #include <iterator>
 #include <limits>
@@ -2913,6 +2916,41 @@ class CreateSkinnedArticulatedActorTest : public test::MochiSceneTestBase {
     params.skin = skin;
     return params;
   }
+
+  // Returns true if the skinned displacements of an actor at kStep are the skinning of its link
+  // transforms at kStep, computed from scratch, on the given nodes, or on all nodes if null.
+  template <TimeStep kStep>
+  [[nodiscard]] bool IsSkinningOfLinkTransforms(
+      entt::entity entity,
+      CActiveUniqueNodes const* nodes = nullptr) {
+    auto const& reg = GetRegistry();
+    auto const& skinningData = ecs::Get<CArticulatedSkinningData const>(reg, entity);
+    TransformRT const rootFromWorld =
+        Invert(ecs::Get<CRootTransform const>(reg, entity).worldFromLocal);
+
+    DynamicArray<TransformRT> rootFromLinks;
+    for (TransformRT const& worldFromLink :
+         ecs::Get<CArticulatedLinkTransforms<kStep> const>(reg, entity)) {
+      rootFromLinks.push_back(rootFromWorld * worldFromLink);
+    }
+
+    ColumnVector<real> skinning(skinningData.restCoords.Rows());
+    skinningData.skinningTransform.Transform(rootFromLinks, skinningData.restCoords, skinning);
+    skinning -= skinningData.restCoords;
+
+    auto const& displacements =
+        ecs::Get<CDisplacementSlice<real, kStep, DisplacementLayer::Skinned> const>(reg, entity)
+            .value;
+    if (!nodes) {
+      return test::NearEqualMatrices(skinning, displacements);
+    }
+
+    auto const skinning3 = Unflatten<Real3 const>(skinning.GetConstSpan());
+    auto const displacements3 = Unflatten<Real3 const>(displacements.GetConstSpan());
+    return std::ranges::all_of(nodes->ViewIds(), [&](int node) {
+      return NearEqual(skinning3[node], displacements3[node]);
+    });
+  }
 };
 
 // Guards joint-pose resets from leaving skin-only public displacements stale.
@@ -2973,16 +3011,162 @@ TEST_F(CreateSkinnedArticulatedActorTest, EmptyActiveNodesLeaveDerivedStateUncha
 
   auto& reg = GetRegistry();
   entt::entity const entity = GetEntity(actor);
-  ASSERT_EQ(0, reg.get<CActiveUniqueNodes const>(entity).Count());
+  ASSERT_EQ(0, ecs::Get<CActiveUniqueNodes const>(reg, entity).Count());
   auto& displacements =
-      reg.get<CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned>>(entity)
+      ecs::Get<CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned>>(reg, entity)
           .value;
   displacements.SetConstant(9_r);
+  // Without a record, the pipeline skins instead of reusing the skinning from creation.
+  reg.remove<CArticulatedSkinnedTransforms>(entity);
   ColumnVector<real> const expectedDisplacements(displacements);
 
   articulated::compound::UpdateDerivedStatePipeline(reg, MakeSingletonConstSpan(entity));
 
   EXPECT_TRUE(test::NearEqualMatrices(expectedDisplacements, displacements));
+}
+
+// Skinning is reused only for identical transforms: a non-finite pose re-skins and then matches
+// itself, the finite pose re-skins again, and transforms that differ only in the sign of a zero
+// don't match.
+TEST_F(CreateSkinnedArticulatedActorTest, ReuseRequiresIdenticalTransforms) {
+  auto params = MakeMinimalSkinnedParams(CreateUnitCubeTetMeshShapeWithSkinning(_mochiContext));
+  auto* actor = _scene->CreateArticulatedActor(params, test::ExpectOK{});
+  ASSERT_NE(nullptr, actor);
+
+  auto& reg = GetRegistry();
+  entt::entity const entity = GetEntity(actor);
+  TransformRT& worldFromLink =
+      ecs::Get<CArticulatedLinkTransforms<TimeStep::Current>>(reg, entity)[0];
+  TransformRT const finiteWorldFromLink = worldFromLink;
+  auto const& displacements =
+      ecs::Get<CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned> const>(
+          reg, entity)
+          .value;
+
+  auto const& skinned = ecs::Get<CArticulatedSkinnedTransforms const>(reg, entity);
+  TransformRT const& worldFromRoot = ecs::Get<CRootTransform const>(reg, entity).worldFromLocal;
+
+  worldFromLink.SetTranslation(Real3{std::numeric_limits<real>::quiet_NaN(), 0_r, 0_r});
+  articulated::compound::ResolveAllNodeSkinningDisplacementsPipeline(
+      reg, MakeSingletonConstSpan(entity));
+  EXPECT_FALSE(IsFinite(displacements.GetConstSpan()));
+  EXPECT_TRUE(skinned.Matches(worldFromRoot, MakeSingletonConstSpan(worldFromLink), true));
+
+  worldFromLink = finiteWorldFromLink;
+  articulated::compound::ResolveAllNodeSkinningDisplacementsPipeline(
+      reg, MakeSingletonConstSpan(entity));
+  EXPECT_TRUE(IsSkinningOfLinkTransforms<TimeStep::Current>(entity));
+
+  CArticulatedSkinnedTransforms record;
+  record.worldFromLinks.push_back(TransformRT{});
+  record.allNodes = true;
+  TransformRT negativeZero;
+  negativeZero.SetTranslation(Real3{std::copysign(0_r, -1_r), 0_r, 0_r});
+  EXPECT_TRUE(record.Matches(TransformRT{}, record.worldFromLinks, true));
+  EXPECT_FALSE(record.Matches(negativeZero, record.worldFromLinks, true));
+  EXPECT_FALSE(record.Matches(TransformRT{}, MakeSingletonConstSpan(negativeZero), true));
+}
+
+// Under every integrator, with and without subsampling, a step leaves the skinning of the pose it
+// ends at and of its last stage start, also when it diverges or starts with boundary conditions
+// that move the pose.
+TEST_F(CreateSkinnedArticulatedActorTest, StepLeavesSkinningOfFinalPose) {
+  auto& reg = GetRegistry();
+  _scene->SetGravity(kDefaultGravity); // Moves the pose at every step.
+  for (int m = 0; m < static_cast<int>(IntegrationMethod::Count); ++m) {
+    test::SetSceneIntegrationMethod(_scene, static_cast<IntegrationMethod>(m));
+    SolverParams const solverParams = _scene->GetSolverParams();
+    // Zero tolerances and a tiny divergence threshold make a step diverge.
+    SolverParams divergingParams = solverParams;
+    divergingParams.nonLinearSolver.absTol = 0_r;
+    divergingParams.nonLinearSolver.relTol = 0_r;
+    divergingParams.nonLinearSolver.relStepTol = 0_r;
+    divergingParams.nonLinearSolver.absDivTol = 1e-30_r;
+
+    for (bool const subsampled : {false, true}) {
+      auto params = MakeMinimalSkinnedParams(CreateUnitCubeTetMeshShapeWithSkinning(_mochiContext));
+      params.skin->boundarySubsampling =
+          subsampled ? std::optional{MakeSubsampling(0.1_r)} : std::nullopt;
+      Actor* actor = _scene->CreateArticulatedActor(params, test::ExpectOK{});
+      ASSERT_NE(nullptr, actor);
+      entt::entity const entity = GetEntity(actor);
+      // Subsampling leaves some of the 8 nodes inactive.
+      auto const* activeNodes = ecs::TryGet<CActiveUniqueNodes const>(reg, entity);
+      ASSERT_EQ(subsampled, activeNodes && activeNodes->Count() > 0 && activeNodes->Count() < 8);
+
+      // Stage-start skinning writes only the active nodes, as on master, so a value written to an
+      // inactive node's stage-start displacement stays.
+      int inactiveNode = 0;
+      auto const inactiveStageStartX = [&]() -> real& {
+        return ecs::Get<CDisplacementSlice<real, TimeStep::StageStart, DisplacementLayer::Skinned>>(
+                   reg, entity)
+            .value[RigidSize::kDim * inactiveNode];
+      };
+      if (subsampled) {
+        Span<int const> const activeIds = activeNodes->ViewIds();
+        while (std::ranges::find(activeIds, inactiveNode) != activeIds.end()) {
+          ++inactiveNode;
+        }
+        inactiveStageStartX() = 9_r;
+      }
+
+      auto const stepAndExpectSkinningOfPose = [&] {
+        _scene->Step(CSceneTime::kDefaultTimeStep);
+        EXPECT_TRUE(IsSkinningOfLinkTransforms<TimeStep::Current>(entity));
+        // Subsampled compounds skin the stage start on their active nodes only.
+        EXPECT_TRUE(IsSkinningOfLinkTransforms<TimeStep::StageStart>(entity, activeNodes));
+        EXPECT_TRUE(!subsampled || inactiveStageStartX() == 9_r);
+      };
+
+      for (int i = 0; i < kMaxIntegrationSteps; ++i) {
+        stepAndExpectSkinningOfPose();
+      }
+
+      // Restoring a state skins its pose exactly as stepping did, whether the restore recomputes
+      // the skinning or, restoring twice in a row, reuses it.
+      auto const getDisplacements = [&] {
+        return ecs::Get<
+                   CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned> const>(
+                   reg, entity)
+            .value.GetConstSpan();
+      };
+
+      DynamicArray<real> const capturedDisplacements(getDisplacements());
+      StateHandle const state = _scene->CaptureState(test::ExpectOK{});
+      stepAndExpectSkinningOfPose();
+      for (bool const releaseImmediately : {false, true}) {
+        _scene->RestoreState(state, releaseImmediately, test::ExpectOK{});
+        auto const restoredDisplacements = getDisplacements();
+        ASSERT_EQ(capturedDisplacements.size(), restoredDisplacements.size());
+        EXPECT_EQ(
+            0,
+            std::memcmp(
+                capturedDisplacements.data(),
+                restoredDisplacements.data(),
+                capturedDisplacements.size() * sizeof(real)));
+      }
+
+      _scene->SetSolverParams(divergingParams, test::ExpectOK{});
+      {
+        test::ExpectLoggingInScope expectWarning(_mochiContext, LogChannel::Warning);
+        stepAndExpectSkinningOfPose();
+      }
+      EXPECT_EQ(ConvergenceStatus::Diverged, actor->GetConvergenceStatus());
+      _scene->SetSolverParams(solverParams, test::ExpectOK{});
+      stepAndExpectSkinningOfPose();
+
+      // Boundary conditions on all DoFs move the pose at the start of the step, and keep it there.
+      DynamicArray<real> pose(actor->GetNumDofs());
+      actor->GetArticulatedPose(pose, test::ExpectOK{});
+      pose[0] += 0.1_r;
+      DynamicArray<int> dofs(pose.size());
+      std::iota(dofs.begin(), dofs.end(), 0);
+      actor->AddBoundaryConditionDofsWorld(dofs, pose, test::ExpectOK{});
+      stepAndExpectSkinningOfPose();
+
+      _scene->DestroyActor(actor->GetHandle());
+    }
+  }
 }
 
 // Create a minimal one-bone articulated actor whose skin is a tetrahedral mesh, with

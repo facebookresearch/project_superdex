@@ -50,6 +50,8 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cstdint>
 #include <functional>
 #include <iterator>
 #include <memory>
@@ -66,17 +68,43 @@ using namespace mochi::articulated;
 
 static constexpr real kDResRegularizationCoefficient = 1e-6_r;
 
-// Resolve skinned local displacements.
-template <TimeStep kStep, bool kForceUseAllNodes = false>
-static void ResolveSkinning(
-    CRootTransform const& rootTransform,
-    CArticulatedLinkTransforms<kStep> const& linkTransforms,
+// Returns true if a and b hold numbers with the same bits. Unlike ==, this tells -0 from +0 and
+// matches NaN with itself, so identical inputs give identical results.
+static MOCHI_FORCE_INLINE bool BitwiseIdentical(Span<real const> a, Span<real const> b) {
+  using Bits = std::conditional_t<sizeof(real) == sizeof(uint32_t), uint32_t, uint64_t>;
+  return std::ranges::equal(
+      a, b, [](real x, real y) { return std::bit_cast<Bits>(x) == std::bit_cast<Bits>(y); });
+}
+
+// Returns true if the rotations and translations of a and b have the same bits.
+static MOCHI_FORCE_INLINE bool BitwiseIdenticalTransforms(
+    TransformRT const& a,
+    TransformRT const& b) {
+  return BitwiseIdentical(a.GetRotation().ToReal4(), b.GetRotation().ToReal4()) &&
+      BitwiseIdentical(a.GetTranslation(), b.GetTranslation());
+}
+
+bool CArticulatedSkinnedTransforms::Matches(
+    TransformRT const& root,
+    Span<TransformRT const> links,
+    bool onAllNodes) const {
+  return !modifiedAfterSkinning && !worldFromLinks.empty() && (allNodes || !onAllNodes) &&
+      BitwiseIdenticalTransforms(worldFromRoot, root) &&
+      std::ranges::equal(worldFromLinks, links, BitwiseIdenticalTransforms);
+}
+
+// Resolve skinned displacements in the root frame, on all nodes if activeNodes is null. Not
+// inlined, so that every caller runs the same code: reused displacements must equal resolved ones
+// bit for bit for capture and restore to replay exactly (see CArticulatedSkinnedTransforms).
+MOCHI_NO_INLINE static void ResolveSkinning(
+    TransformRT const& worldFromRoot,
+    Span<TransformRT const> linkTransforms,
     CArticulatedSkinningData const& skinningData,
     CActiveUniqueNodes const* activeNodes,
-    CDisplacementSlice<real, kStep, DisplacementLayer::Skinned>& outDisplacements) {
+    ColumnVectorView<real> outDisplacements) {
   MOCHI_PROFILE_SCOPE();
   Span<int const> nodeSpan;
-  if (activeNodes && !kForceUseAllNodes) {
+  if (activeNodes) {
     nodeSpan = activeNodes->ViewIds();
     if (nodeSpan.empty()) {
       return;
@@ -87,9 +115,9 @@ static void ResolveSkinning(
   Span<TransformRT const> linkTransformsSpan = linkTransforms;
   MOCHI_FILO_STACK_ALLOCATOR(allocator, 256 * sizeof(TransformRT));
   DynamicArray<TransformRT> rootFromLinkTransforms(&allocator);
-  if (rootTransform.worldFromLocal != TransformRT{}) {
+  if (worldFromRoot != TransformRT{}) {
     rootFromLinkTransforms.reserve(linkTransforms.size());
-    auto const rootFromWorld = Invert(rootTransform.worldFromLocal);
+    auto const rootFromWorld = Invert(worldFromRoot);
     for (auto const& worldFromBone : linkTransforms) {
       rootFromLinkTransforms.emplace_back(rootFromWorld * worldFromBone);
     }
@@ -98,24 +126,105 @@ static void ResolveSkinning(
 
   // Compute skinning displacements in the local frame
   skinningData.skinningTransform.Transform(
-      linkTransformsSpan, skinningData.restCoords, outDisplacements.value, nodeSpan);
+      linkTransformsSpan, skinningData.restCoords, outDisplacements, nodeSpan);
   if (!nodeSpan.empty()) {
     auto const rest3 = Unflatten<Real3 const>(MakeConstSpan(skinningData.restCoords));
-    auto displacements3 = Unflatten<Real3>(MakeSpan(outDisplacements.value));
+    auto displacements3 = Unflatten<Real3>(outDisplacements.GetSpan());
     for (int node : nodeSpan) {
       displacements3[node] -= rest3[node];
     }
     return;
   }
-  outDisplacements.value -= skinningData.restCoords;
+  outDisplacements -= skinningData.restCoords;
+}
+
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+// Returns true if the displacements are the skinning that ResolveSkinning writes for these inputs,
+// by resolving it into a copy of them and comparing. Entries it doesn't write keep their values.
+static bool IsSkinningOf(
+    ColumnVectorView<real const> displacements,
+    TransformRT const& worldFromRoot,
+    Span<TransformRT const> linkTransforms,
+    CArticulatedSkinningData const& skinningData,
+    CActiveUniqueNodes const* activeNodes) {
+  ColumnVector<real> skinning(displacements);
+  ResolveSkinning(worldFromRoot, linkTransforms, skinningData, activeNodes, skinning);
+  return BitwiseIdentical(displacements.GetConstSpan(), skinning.GetConstSpan());
+}
+#endif // MOCHI_ASSERT_VERBOSE_ENABLED
+
+// Resolves the current skinned displacements, unless their record shows they hold the skinning of
+// the current transforms already (see CArticulatedSkinnedTransforms).
+template <bool kForceUseAllNodes = false>
+static void ResolveCurrentSkinning(
+    CRootTransform const& rootTransform,
+    CArticulatedLinkTransforms<TimeStep::Current> const& linkTransforms,
+    CArticulatedSkinningData const& skinningData,
+    CActiveUniqueNodes const* activeNodes,
+    CArticulatedSkinnedTransforms* inOutSkinned,
+    CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned>& outDisplacements) {
+  TransformRT const& worldFromRoot = rootTransform.worldFromLocal;
+  CActiveUniqueNodes const* const skinnedNodes = kForceUseAllNodes ? nullptr : activeNodes;
+  bool const allNodes = !skinnedNodes;
+  if (inOutSkinned && inOutSkinned->Matches(worldFromRoot, linkTransforms, allNodes)) {
+    MOCHI_ASSERT_VERBOSE(
+        IsSkinningOf(
+            outDisplacements.value, worldFromRoot, linkTransforms, skinningData, skinnedNodes),
+        "Skinned displacements must hold the skinning of their recorded transforms.");
+    return;
+  }
+
+  ResolveSkinning(
+      worldFromRoot, linkTransforms, skinningData, skinnedNodes, outDisplacements.value);
+  if (inOutSkinned) {
+    inOutSkinned->worldFromRoot = worldFromRoot;
+    inOutSkinned->worldFromLinks = linkTransforms;
+    inOutSkinned->allNodes = allNodes;
+  }
+}
+
+// Resolves the stage-start skinned displacements, or copies the current ones if their record shows
+// they hold the skinning of the stage-start transforms, as at the first stage of a one-step method.
+// Compounds with active nodes resolve or copy only those, leaving their other stage-start nodes
+// untouched.
+static void ResolveStageStartSkinning(
+    CRootTransform const& rootTransform,
+    CArticulatedLinkTransforms<TimeStep::StageStart> const& linkTransforms,
+    CArticulatedSkinningData const& skinningData,
+    CActiveUniqueNodes const* activeNodes,
+    CArticulatedSkinnedTransforms const* currSkinned,
+    CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned> const&
+        currDisplacements,
+    CDisplacementSlice<real, TimeStep::StageStart, DisplacementLayer::Skinned>& outDisplacements) {
+  TransformRT const& worldFromRoot = rootTransform.worldFromLocal;
+  if (currSkinned &&
+      currSkinned->Matches(worldFromRoot, linkTransforms, /*onAllNodes*/ !activeNodes)) {
+    MOCHI_ASSERT_VERBOSE(
+        IsSkinningOf(
+            currDisplacements.value, worldFromRoot, linkTransforms, skinningData, activeNodes),
+        "Skinned displacements must hold the skinning of their recorded transforms.");
+
+    if (activeNodes) {
+      auto const currDisplacements3 =
+          Unflatten<Real3 const>(currDisplacements.value.GetConstSpan());
+      auto displacements3 = Unflatten<Real3>(outDisplacements.value.GetSpan());
+      for (int node : activeNodes->ViewIds()) {
+        displacements3[node] = currDisplacements3[node];
+      }
+    } else {
+      outDisplacements.CopyFrom(currDisplacements);
+    }
+    return;
+  }
+
+  ResolveSkinning(worldFromRoot, linkTransforms, skinningData, activeNodes, outDisplacements.value);
 }
 
 void articulated::compound::ResolveAllNodeSkinningDisplacementsPipeline(
     entt::registry& reg,
     Span<entt::entity const> entities) {
   MOCHI_PROFILE_SCOPE();
-  ecs::InvokeForEach(
-      &ResolveSkinning<TimeStep::Current, /* kForceUseAllNodes */ true>, reg, entities);
+  ecs::InvokeForEach(&ResolveCurrentSkinning</* kForceUseAllNodes */ true>, reg, entities);
 }
 
 // Set full pose from internal rigid actors' state
@@ -1645,6 +1754,7 @@ static void InitSkinMesh(
 
   InitSkinnedMesh(reg, e, e, shape, error);
   MOCHI_ERROR_RETURN(error);
+  reg.emplace<CArticulatedSkinnedTransforms>(e);
   reg.emplace<TagSkinnedArticulatedActor>(e);
 
   // If not colliding, we're done
@@ -1973,7 +2083,7 @@ void articulated::compound::UpdateDerivedStatePipeline(
     return;
   }
   MOCHI_PROFILE_SCOPE();
-  ecs::InvokeForEach(&ResolveSkinning<TimeStep::Current>, reg, entities);
+  ecs::InvokeForEach(&ResolveCurrentSkinning<>, reg, entities);
 }
 
 template <TimeStep kTimeStep>
@@ -3312,7 +3422,7 @@ void articulated::compound::PreStagePipeline(
   // Then, update the rigid actors in the compound (if any).
   ecs::InvokeForEach(&articulated::rigid::EntityPreStage, reg, links);
 
-  ecs::InvokeForEach(&ResolveSkinning<TimeStep::StageStart>, reg, compounds);
+  ecs::InvokeForEach(&ResolveStageStartSkinning, reg, compounds);
 }
 
 void articulated::compound::PostStagePipeline(
@@ -3331,7 +3441,7 @@ void articulated::compound::PostStagePipeline(
   // of each other.
   ecs::InvokeForEach(&PushCurrentStateAndVelocityToIntegrationStages, reg, compounds);
   ecs::InvokeForEach(&articulated::rigid::EntityPostStage, reg, links);
-  ecs::InvokeForEach(&ResolveSkinning<TimeStep::Current>, reg, compounds);
+  ecs::InvokeForEach(&ResolveCurrentSkinning<>, reg, compounds);
 }
 
 // Synchronize the derived ordered link-velocity mirror from authoritative link components.
@@ -3366,8 +3476,7 @@ void articulated::compound::PostLastStagePipeline(
 
   // Resolve skinning on the full mesh because this is where we need to do this
   // for, e.g., rendering purposes
-  ecs::InvokeForEach(
-      &ResolveSkinning<TimeStep::Current, /*kForceUseAllNodes = */ true>, reg, compounds);
+  ecs::InvokeForEach(&ResolveCurrentSkinning</*kForceUseAllNodes = */ true>, reg, compounds);
 }
 
 template <typename ContainerT, size_t... DIMS>
@@ -3799,6 +3908,7 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CArticulatedReducedPose<TimeStep::StageStart>>(reg);
   ecs::RegisterComponent<CArticulatedRestTransforms>(reg);
   ecs::RegisterComponent<CArticulatedSkinExportParams>(reg);
+  ecs::RegisterComponent<CArticulatedSkinnedTransforms>(reg);
   ecs::RegisterComponent<CArticulatedSkinningData>(reg);
   ecs::RegisterComponent<CArticulatedAsyncContactLinkResidual>(reg);
   ecs::RegisterComponent<CArticulatedSyncContactLinkResidual>(reg);

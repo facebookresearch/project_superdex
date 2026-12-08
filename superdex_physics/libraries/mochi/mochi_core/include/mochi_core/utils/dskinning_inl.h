@@ -80,6 +80,33 @@ inline void ComputeRotatedPreTransforms(
   }
 }
 
+// Transforms the vertices activeVertices[begin, end), or [begin, end) if activeVertices is empty,
+// given the transposed per-bone transforms. Not inlined, so that every caller runs the same code
+// for each vertex, whichever parallel range it falls in.
+MOCHI_NO_INLINE inline void TransformVertices(
+    DSkinningTransform const& dskinning,
+    Span<VMatrix4x4r const> transformT,
+    ColumnVectorView<real const> input,
+    ColumnVectorView<real> output,
+    Span<int const> activeVertices,
+    int begin,
+    int end) {
+  constexpr int kDim = RigidSize::kDim;
+  // This loop could be slightly faster by using full SIMD loads and stores for all vertices
+  // except the last one, and partial SIMD loads and stores for the last one.
+  for (int i = begin; i < end; ++i) {
+    int const vertexId = activeVertices.empty() ? i : activeVertices[i];
+    auto vertexBones = MakeConstSpan(dskinning.perVertexBones[vertexId]);
+    MOCHI_ASSERT_VERBOSE(!vertexBones.empty(), "Vertex has no skinning bones.");
+    VMatrix4x4r weightedTransformT = vertexBones[0].second * transformT[vertexBones[0].first];
+    for (auto const& [boneId, weight] : vertexBones.subspan(1)) {
+      weightedTransformT += weight * transformT[boneId];
+    }
+    Vec4r inPoint = ToSimdPoint(Load<kDim, Vec4r>(&input[vertexId * kDim]));
+    Store<kDim>(&output[vertexId * kDim], DotVecMat4x4(inPoint, weightedTransformT));
+  }
+}
+
 } // namespace details
 
 void DSkinningTransform::Transform(
@@ -102,27 +129,14 @@ void DSkinningTransform::Transform(
         ToVMatrix4x4Transpose(boneTransforms[boneId] * GetBonePreTransform(boneId)));
   }
 
-  auto workerTask = [&](int loopStart, int loopEnd) {
-    constexpr int kDim = RigidSize::kDim;
-    // This loop could be slightly faster by using full SIMD loads and stores for all vertices
-    // except the last one, and partial SIMD loads and stores for the last one.
-    for (int i = loopStart; i < loopEnd; ++i) {
-      int const vertexId = activeVertices.empty() ? i : activeVertices[i];
-      auto vertexBones = MakeConstSpan(perVertexBones[vertexId]);
-      MOCHI_ASSERT_VERBOSE(!vertexBones.empty(), "Vertex has no skinning bones.");
-      VMatrix4x4r weightedTransformT = vertexBones[0].second * transformT[vertexBones[0].first];
-      for (auto const& [boneId, weight] : vertexBones.subspan(1)) {
-        weightedTransformT += weight * transformT[boneId];
-      }
-      Vec4r inPoint = ToSimdPoint(Load<kDim, Vec4r>(&input[vertexId * kDim]));
-      Store<kDim>(&output[vertexId * kDim], DotVecMat4x4(inPoint, weightedTransformT));
-    }
-  };
-
   constexpr int kMinVerticesPerTask = 6000; // 30 μs @ 5 ns per vertex (empirical value).
   int const numVertices =
       activeVertices.empty() ? input.Rows() / RigidSize::kDim : isize(activeVertices);
-  ParallelForRange("Transform", 0, numVertices, kMinVerticesPerTask, INT_MAX, workerTask);
+  ParallelForRange(
+      "Transform", 0, numVertices, kMinVerticesPerTask, INT_MAX, [&](int loopStart, int loopEnd) {
+        details::TransformVertices(
+            *this, transformT, input, output, activeVertices, loopStart, loopEnd);
+      });
 }
 
 void DSkinningTransform::DTransform(
