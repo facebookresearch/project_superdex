@@ -64,6 +64,47 @@ stand as trained; re-validation retrains use `--stop quota`.
 | `test/g1_stand.superdex_lab` | The home pose held with zero actions under mjlab's gains |
 | `test/g1_stand_stiff.superdex_lab` | The same with every actuator 30x stiffer and more damped |
 
+## Train and evaluate
+
+Run these from the repository root, with the `superdex-lab` and `superdex-learning` wheels installed and
+`superdex_lab_cli` and `superdex_clip` from the Lab CMake build (`-DSUPERDEX_BUILD_LAB=ON`, see
+`superdex_lab/README.md`).
+
+```bash
+T=assets/tasks/g1_velocity_flat
+superdex-train ppo --lab $T/g1_velocity_flat_mjlab_full_collision.superdex_lab \
+  --learn $T/g1_velocity_flat.ppo.superdex_learn --log_dir runs/g1_velocity_flat \
+  --num_envs 4224 --threads 88 --stop quota --seed 1 --iterations 10001
+F='twist.command,pelvis.linear_velocity_from_base,pelvis.angular_velocity_from_base'
+F="$F,substeps_above:10:links:*.contact_force_other_than.StaticPlane"
+for E in $(seq 0 63); do
+  superdex_lab_cli step --lab $T/g1_velocity_flat_mjlab_full_collision_eval.superdex_lab --variant eval \
+    --episode $E --steps 1000 --policy runs/g1_velocity_flat/model_10000.superdex_policy --features "$F" \
+    > runs/g1_velocity_flat/eval_$E.jsonl
+done
+superdex_clip $T/g1_velocity_flat_mjlab_full_collision_clip_release.superdex_lab \
+  runs/g1_velocity_flat/model_10000.superdex_policy runs/g1_velocity_flat/clip_release \
+  --variant play --seed 0 --episodes 1
+```
+
+- **The release run:** `g1_velocity_flat_mjlab_full_collision_a1` trained 10,001 iterations on 4,224 environments, as
+  12 `torchrun` ranks of 352 each (`--num_envs 352 --threads 56 --torch_threads 16`), with `--stop global_budget` (see
+  the training stop mode above). Its policy is `model_10000`.
+- **The single process above:** it trains the same 4,224 environments with `--stop quota`, though not bit for bit the
+  same run.
+- **The eval loop:** each `step` prints one JSON row with the four records per step (0-1000, until a fall), then an
+  outcome row. Episodes 0-63, deterministic, are scored as follows:
+  - tracking: the mean over all rows of `|twist.command[0:2] - pelvis.linear_velocity_from_base[0:2]|` (m/s) and
+    `|twist.command[2] - pelvis.angular_velocity_from_base[2]|` (rad/s);
+  - self contact: the share of rows whose substep count is above 0;
+  - time limit: the episodes whose outcome is `time_limit`.
+- **The release bars on `_eval`:** self contact at most 0.88%, tracking at most 0.182 m/s and 0.172 rad/s, and at
+  least 59 of 64 at the time limit.
+- **The same loop on `_eval_full_range`:** at most 3.26%, 0.281 m/s and 0.226 rad/s, and at least 40 of 64.
+- **The clip:** it records the 40 s release schedule (`play`). The bar is that its episode ends at the time limit,
+  `outcome` 2 in `clip_release/meta.json` after 2000 decisions. `superdex_lab/runtime/tools/clips/README.md` makes a
+  viewer clip of the recording.
+
 ## The stand test (`superdex_lab/tasks/locomotion:locomotion_test`)
 
 - **mjlab's gains do not hold the G1 up**, in MuJoCo as here: at the home pose the PD is softer than gravity's pull, and
