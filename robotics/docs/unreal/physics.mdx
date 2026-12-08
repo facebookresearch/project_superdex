@@ -28,7 +28,7 @@ Drag a file into the Content Browser, or use **Import**. Each file type becomes 
 that keeps its source path, so **Reimport** picks up changes made in Studio. Reimporting a prefab
 regenerates its components under the same names, so its constraints, which find components by
 name, still connect.
-A prefab may contain only rigid bodies, or combine rigid and soft bodies,
+A prefab may contain only rigid bodies, or combine rigid, soft, rod, and shell bodies,
 articulations, and nested prefabs. **A rigid-body prefab does not require a bot,
 IK configuration, or teleoperation setup**; import it and place the resulting
 Blueprint or use the generated Map.
@@ -50,15 +50,14 @@ Blueprint import drops scene settings (the importer warns about it).
 :::warning What the importers do not bring over
 The importers log a warning and skip what Unreal cannot represent yet:
 
-- **Prefabs:** soft skinned actors, rod constraints, the render models and initial poses of rod
-  actors, pose controllers, contact pair params overrides, initial velocities, flow on soft actors,
-  soft actors with inertia or stress disabled, and actor contact filters other than symmetric
-  filters between two links of one articulation.
+- **Prefabs:** soft skinned actors, rod constraints, the initial poses of rod actors, the node
+  displacements of soft and shell actors, pose controllers, contact pair params overrides, initial
+  velocities, flow on soft actors, soft actors with inertia or stress disabled, and actor contact
+  filters other than symmetric filters between two links of one articulation.
 - **Scenes:** bot controllers and scene-level sensors. Add controllers to the placed bots in
   Unreal instead.
 
-Rod actors import as `MochiRodMeshComponent`s. Shell components exist in Unreal (see
-[Components](#components)), but no importer creates them; you add them by hand.
+Rod and shell actors import as `MochiRodMeshComponent`s and `MochiShellMeshComponent`s.
 :::
 
 ### Where imported assets go
@@ -152,7 +151,7 @@ Play, and the Unreal component follows the simulated result each frame. Its prop
 | `MochiRigidMeshComponent` | A rigid body (a Static Mesh Component) | `Model` (Mochi Model), or `bUseStaticMeshAsMochiModel` to collide the static mesh itself; `bIsStatic`, `ColliderType`, `MaterialParams`, `bOverrideMass`/`Mass`, `FreezeConstraints` |
 | `MochiImplicitShapeComponent` | A static plane or sphere | `Shape` (`Plane` or `Sphere`), `SphereRadius` in centimeters |
 | `MochiSoftMeshComponent` | A volumetric soft body | `Model`, `MaterialParams`, `ColliderType`, `bUseContactSkin`, `MaterialModifiers` |
-| `MochiShellMeshComponent` | A thin shell (cloth-like surface) | `Model`, `ShellMaterialParams`, `ColliderType` |
+| `MochiShellMeshComponent` | A thin shell (cloth-like surface) | `Model`, `ShellMaterialParams`, `ColliderType`, `PointCloudRadius` |
 | `MochiRodMeshComponent` | A rod (cable-like curve) | `Model`, `RodMaterialParams`, `ColliderType`, `PointCloudRadius` |
 | `MochiArticulationComponent` | An articulated mechanism | `Articulation` (a **Mochi Articulation** asset, generated from prefab articulations), `ArticulationController` |
 | `MochiRigidJointConstraintComponent`, `MochiRigidPivotConstraintComponent`, `MochiArticulationJointConstraintComponent`, `MochiSoftNodeConstraintComponent`, `MochiRodConstraintComponent`, `MochiNodeBoundaryConditionComponent` | Joints, pivots, and node attachments between components | Imported from prefab constraints where supported |
