@@ -44,12 +44,18 @@ from typing import Any, Sequence
 import numpy as np
 import torch
 from rsl_rl.storage import RolloutStorage
-from superdex.lab import DRIVER_POLICY, NONFINITE
+from superdex.lab import DRIVER_POLICY, NONFINITE, TIME_LIMIT
 from superdex.learning.common.distributed import update_normalization
 from superdex.learning.common.records import Window
 from superdex.learning.common.run import EnvSpec, Policy
 from superdex.learning.lab_files import find_up
-from superdex.learning.ppo.ppo import cut_streams, fill_storage, last_decisions, Ppo
+from superdex.learning.ppo.ppo import (
+    cut_invalid_predecessors,
+    cut_streams,
+    fill_storage,
+    last_decisions,
+    Ppo,
+)
 from torch import nn
 
 
@@ -326,12 +332,16 @@ class DaggerPpo:
             )
         with torch.inference_mode():
             final = ppo.groups(grid.final_obs, grid.final_critic, final=True)
+            time_limit_mask = (grid.outcome == TIME_LIMIT) & ~invalid
+            next_obs = (
+                ppo.timeout_bootstrap_groups(grid) if time_limit_mask.any() else None
+            )
             rewards, dones = cut_streams(
                 alg,
                 final,
                 grid.lengths,
                 ppo._tensor(grid.reward),
-                ppo._tensor(grid.done | invalid),
+                ppo._tensor(cut_invalid_predecessors(grid.done, invalid, taken)),
                 ppo.gamma,
             )
             fill_storage(
@@ -342,15 +352,23 @@ class DaggerPpo:
                 dones,
                 ppo._tensor(grid.time_out & ~invalid),
                 ppo.gamma,
+                next_obs=next_obs,
+                use_next_obs=ppo._tensor(time_limit_mask),
             )
             nxt = torch.cat([obs[1:], final.unsqueeze(0)])
             rows, cols = last_decisions(grid.lengths, T, ppo.device)
             for key in nxt.keys():
                 nxt[key][rows, cols] = final[key][cols]
-            seen = nxt.reshape(T * N)[ppo._tensor(~invalid.reshape(-1))]
+            next_invalid = np.zeros((T, N), bool)
+            if T > 1:
+                next_invalid[:-1] = invalid[1:]
+            next_invalid[np.maximum(grid.lengths - 1, 0), np.arange(N)] = False
+            seen = nxt.reshape(T * N)[
+                ppo._tensor((taken & ~invalid & ~next_invalid).reshape(-1))
+            ]
             update_normalization(alg.actor, seen, self.world_size > 1)
             update_normalization(alg.critic, seen, self.world_size > 1)
-            alg.set_rows(int(taken.sum()))
+            alg.set_rows(int((taken & ~invalid).sum()))
             alg.compute_returns(final)
             returns = alg.storage.returns.reshape(T * N).clone()
         std_targets = None

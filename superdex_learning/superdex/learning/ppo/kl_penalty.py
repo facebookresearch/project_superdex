@@ -22,7 +22,7 @@ from typing import Any
 import torch
 import torch.distributed as dist
 from rsl_rl.storage import RolloutStorage
-from superdex.learning.common.distributed import RowWeightedPPO
+from superdex.learning.common.distributed import global_moments, RowWeightedPPO
 from torch import nn
 
 
@@ -61,7 +61,11 @@ class KLPenaltyPPO(RowWeightedPPO):
         if not self.is_multi_gpu:
             return float(value.detach())
         assert self.global_rows > 0, "call set_rows before update"
-        weighted = value.detach() * (self.local_rows / self.global_rows)
+        weighted = (
+            torch.zeros((), dtype=value.dtype, device=value.device)
+            if self.local_rows == 0
+            else value.detach() * (self.local_rows / self.global_rows)
+        )
         dist.all_reduce(weighted)
         return float(weighted)
 
@@ -77,9 +81,11 @@ class KLPenaltyPPO(RowWeightedPPO):
         for batch in generator:
             if self.normalize_advantage_per_mini_batch:
                 with torch.no_grad():
-                    batch.advantages = (batch.advantages - batch.advantages.mean()) / (
-                        batch.advantages.std() + 1e-8
+                    count, mean, var = global_moments(
+                        batch.advantages.reshape(-1, 1), self.is_multi_gpu
                     )
+                    std = float(var * count / max(count - 1, 1)) ** 0.5
+                    batch.advantages = (batch.advantages - float(mean)) / (std + 1e-8)
             self.actor(batch.observations, stochastic_output=True)
             log_ratio = self.actor.get_output_log_prob(batch.actions) - torch.squeeze(
                 batch.old_actions_log_prob

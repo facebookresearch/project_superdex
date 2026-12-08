@@ -189,6 +189,40 @@ class RowWeightedPPO(PPO):
                 model.parameters(), self.clip_norm, norm
             )
 
+    def update(self) -> dict[str, float]:
+        """RSL-RL's update, synchronizing per-minibatch advantage normalization across ranks when
+        `normalize_advantage_per_mini_batch` and `is_multi_gpu` are both enabled."""
+        if not (self.normalize_advantage_per_mini_batch and self.is_multi_gpu):
+            return super().update()
+        st = self.storage
+        orig_gen = st.mini_batch_generator
+        orig_rec = st.recurrent_mini_batch_generator
+
+        def _wrap(fn: Any) -> Any:
+            def _wrapped(*a: Any, **k: Any) -> Any:
+                for batch in fn(*a, **k):
+                    with torch.no_grad():
+                        count, mean, var = global_moments(
+                            batch.advantages.reshape(-1, 1), True
+                        )
+                        std = float(var * count / max(count - 1, 1)) ** 0.5
+                        batch.advantages = (batch.advantages - float(mean)) / (
+                            std + 1e-8
+                        )
+                    yield batch
+
+            return _wrapped
+
+        self.normalize_advantage_per_mini_batch = False
+        st.mini_batch_generator = _wrap(orig_gen)
+        st.recurrent_mini_batch_generator = _wrap(orig_rec)
+        try:
+            return super().update()
+        finally:
+            self.normalize_advantage_per_mini_batch = True
+            st.mini_batch_generator = orig_gen
+            st.recurrent_mini_batch_generator = orig_rec
+
 
 def all_finite(tensors: list[torch.Tensor]) -> bool:
     """Whether every element of `tensors` is finite, from one fused reduction (one device sync

@@ -49,9 +49,10 @@ import numpy as np
 import torch
 from rsl_rl.storage import RolloutStorage
 from rsl_rl.utils import resolve_callable
-from superdex.lab import DRIVER_POLICY, MlpPolicy
+from superdex.lab import DRIVER_POLICY, MlpPolicy, TIME_LIMIT
 from superdex.learning.common.allreduce import RadixAllReduce
 from superdex.learning.common.distributed import RowWeightedPPO, update_normalization
+from superdex.learning.common.grid import Grid
 from superdex.learning.common.records import Window
 from superdex.learning.common.run import EnvSpec, Policy
 from superdex.learning.common.timings import shared
@@ -228,6 +229,17 @@ class Ppo:
         )
         return groups.to(self.device)
 
+    def timeout_bootstrap_groups(self, grid: Grid) -> TensorDict | None:
+        """Observation groups for timeout bootstraps (`V(s_{t+1})`), or None when matching
+        successor observations are unavailable (falling back to `V(s_t)`)."""
+        raw_next_obs = getattr(grid, "next_obs", None)
+        raw_next_critic = getattr(grid, "next_critic", None)
+        if isinstance(raw_next_obs, np.ndarray) and isinstance(
+            raw_next_critic, np.ndarray
+        ):
+            return self.groups(raw_next_obs, raw_next_critic)
+        return None
+
     def policy(self, path: str, explore: bool) -> Policy:
         std = export_actor(
             self.alg.actor,
@@ -296,12 +308,16 @@ class Ppo:
         timings = shared()
         with torch.inference_mode(), timings.phase("fill_storage"):
             final = self.groups(grid.final_obs, grid.final_critic, final=True)
+            time_limit_mask = (grid.outcome == TIME_LIMIT) & ~invalid
+            next_obs = (
+                self.timeout_bootstrap_groups(grid) if time_limit_mask.any() else None
+            )
             rewards, dones = cut_streams(
                 alg,
                 final,
                 grid.lengths,
                 self._tensor(grid.reward),
-                self._tensor(grid.done | invalid),
+                self._tensor(cut_invalid_predecessors(grid.done, invalid, taken)),
                 self.gamma,
             )
             collected = fill_storage(
@@ -312,6 +328,8 @@ class Ppo:
                 dones,
                 self._tensor(grid.time_out & ~invalid),
                 self.gamma,
+                next_obs=next_obs,
+                use_next_obs=self._tensor(time_limit_mask),
             )
             # Each decision's next observation as RSL-RL's env.step returns it: the next row (the
             # next episode's first after a done), the final successor after a stream's last.
@@ -319,7 +337,13 @@ class Ppo:
             rows, cols = last_decisions(grid.lengths, T, self.device)
             for key in nxt.keys():
                 nxt[key][rows, cols] = final[key][cols]
-            seen = nxt.reshape(T * N)[self._tensor(~invalid.reshape(-1))]
+            next_invalid = np.zeros((T, N), bool)
+            if T > 1:
+                next_invalid[:-1] = invalid[1:]
+            next_invalid[np.maximum(grid.lengths - 1, 0), np.arange(N)] = False
+            seen = nxt.reshape(T * N)[
+                self._tensor((taken & ~invalid & ~next_invalid).reshape(-1))
+            ]
         with torch.inference_mode(), timings.phase("normalizers"):
             distributed = self.world_size > 1
             outliers = {
@@ -329,8 +353,9 @@ class Ppo:
                 for name, model in (("actor", alg.actor), ("critic", alg.critic))
             }
         with torch.inference_mode(), timings.phase("returns"):
-            alg.set_rows(int(taken.sum()))
-            alg.compute_returns(final, None if taken.all() else self._tensor(taken))
+            keep = taken & ~invalid
+            alg.set_rows(int(keep.sum()))
+            alg.compute_returns(final, None if keep.all() else self._tensor(keep))
         skipped, reduce_s, reduces = alg.skipped_steps, alg.reduce_s, alg.reduces
         update_started = time.perf_counter()
         hooked: dict[str, float] = {}
@@ -487,6 +512,17 @@ def cut_streams(
     return rewards, dones
 
 
+def cut_invalid_predecessors(
+    done: np.ndarray, invalid: np.ndarray, taken: np.ndarray
+) -> np.ndarray:
+    """Marks invalid rows and any non-terminal valid row immediately preceding an invalid row as
+    done so GAE never propagates an excluded row's value into its predecessor."""
+    dones = done | invalid
+    if dones.shape[0] > 1:
+        dones[:-1] |= taken[1:] & invalid[1:] & ~invalid[:-1]
+    return dones
+
+
 def fill_storage(
     alg: RowWeightedPPO,
     obs: TensorDict,
@@ -495,18 +531,41 @@ def fill_storage(
     dones: torch.Tensor,
     time_outs: torch.Tensor,
     gamma: float,
+    next_obs: TensorDict | None = None,
+    use_next_obs: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """Adds a [T, N] window to RSL-RL's storage as ``PPO.act`` and ``process_env_step`` would:
-    values and log-probs of the recorded raw actions under the current actor and critic, and
-    ``gamma * V(s_t)`` bootstrapped into time-out rewards. Returns the actor's [T, N, A]
-    distribution parameters (mean, std) the log-probs come from."""
+    """Adds a [T, N] window to RSL-RL's storage: values and log-probs of the recorded raw actions
+    under the current actor and critic, and ``gamma * V(s_{t+1})`` bootstrapped into time-out
+    rewards from each decision's genuine pre-reset successor `next_obs` (where `use_next_obs` holds,
+    or all time-outs when omitted; falling back to `V(s_t)` otherwise). Returns the actor's
+    [T, N, A] distribution parameters (mean, std) the log-probs come from."""
     T, N = obs.batch_size
     flat = obs.reshape(T * N)
     alg.actor(flat, stochastic_output=True)
     log_prob = alg.actor.get_output_log_prob(actions.reshape(T * N, -1)).reshape(T, N)
     mean, std = (p.reshape(T, N, -1) for p in alg.actor.output_distribution_params)
     values = alg.critic(flat).reshape(T, N, 1)
-    rewards = rewards + gamma * values[..., 0] * time_outs
+    if time_outs.any():
+        if next_obs is not None:
+            from_next = (
+                time_outs if use_next_obs is None else (time_outs & use_next_obs)
+            )
+            from_curr = time_outs & ~from_next
+            if from_next.any():
+                timeout_mask = from_next.reshape(T * N)
+                next_values = torch.zeros(
+                    T * N, dtype=rewards.dtype, device=rewards.device
+                )
+                next_values[timeout_mask] = (
+                    alg.critic(next_obs.reshape(T * N)[timeout_mask])
+                    .reshape(-1)
+                    .to(rewards.dtype)
+                )
+                rewards = rewards + gamma * next_values.reshape(T, N)
+            if from_curr.any():
+                rewards = rewards + gamma * values[..., 0] * from_curr
+        else:
+            rewards = rewards + gamma * values[..., 0] * time_outs
     for t in range(T):
         transition = RolloutStorage.Transition()
         transition.observations = obs[t]

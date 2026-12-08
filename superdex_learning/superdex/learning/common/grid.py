@@ -53,8 +53,10 @@ OUTCOME_NAMES: dict[int, str] = {
 
 _PER_DECISION: tuple[str, ...] = (
     "obs",
+    "next_obs",
     "action",
     "critic",
+    "next_critic",
     "outcome",
     "episode_step",
     "valid",
@@ -107,11 +109,14 @@ class Grid:
         obs_dim = sum(w for _, w in observation)
         shape = (steps, envs)
         self.obs = np.zeros((*shape, obs_dim), np.float32)
+        self.next_obs = np.zeros((*shape, obs_dim), np.float32)
+        """Each decision's genuine pre-reset successor observation (even after episode end)."""
         self.final_obs = np.zeros((envs, obs_dim), np.float32)
         """Each stream's last decision's successor observation; the returns bootstrap from it."""
         self.action = np.zeros((*shape, action_dim), np.float32)
         self.critic_dim = critic_dim
         self.critic = np.zeros((*shape, critic_dim), np.float32)
+        self.next_critic = np.zeros((*shape, critic_dim), np.float32)
         self.final_critic = np.zeros((envs, critic_dim), np.float32)
         rewards, metrics, curricula = terms
         self.term_rewards = np.zeros((*shape, rewards), np.float32)
@@ -142,10 +147,12 @@ class Grid:
         self.obs[rows, s] = event["observation"][:k]
         self.action[rows, s] = event["action"]
         if k > 0:
+            self.next_obs[rows, s] = event["observation"][1:]
             self.final_obs[s] = event["observation"][-1]
             self.outcome[start + k - 1, s] = int(event["outcome"])
             if self.critic_dim:
                 self.critic[rows, s] = event["critic"][:k]
+                self.next_critic[rows, s] = event["critic"][1:]
                 self.final_critic[s] = event["critic"][-1]
             self.reward[rows, s] = event["reward"]
             self.term_rewards[rows, s] = event["reward_terms"]

@@ -126,12 +126,43 @@ class StartLoss:
         mean, std = (p[:n] for p in actor.output_distribution_params)
         if self.kl_limit > 0:
             with torch.no_grad():
-                kl = torch.mean(
-                    actor.get_kl_divergence(batch.old_distribution_params, (mean, std))
-                )
                 if self.alg.is_multi_gpu:
-                    torch.distributed.all_reduce(kl)
-                    kl /= self.alg.gpu_world_size
+                    global_rows = getattr(self.alg, "global_rows", 0)
+                    if global_rows > 0:
+                        local_rows = getattr(self.alg, "local_rows", 0)
+                        if local_rows == 0 or n == 0:
+                            weighted = torch.zeros(
+                                (), dtype=torch.float64, device=mean.device
+                            )
+                        else:
+                            kl_local = torch.mean(
+                                actor.get_kl_divergence(
+                                    batch.old_distribution_params, (mean, std)
+                                )
+                            )
+                            weighted = kl_local.detach().double() * (
+                                local_rows / global_rows
+                            )
+                        torch.distributed.all_reduce(weighted)
+                        kl = weighted.to(mean.dtype)
+                    else:
+                        kl = torch.mean(
+                            actor.get_kl_divergence(
+                                batch.old_distribution_params, (mean, std)
+                            )
+                        )
+                        torch.distributed.all_reduce(kl)
+                        kl /= self.alg.gpu_world_size
+                else:
+                    kl = (
+                        torch.zeros((), dtype=mean.dtype, device=mean.device)
+                        if n == 0
+                        else torch.mean(
+                            actor.get_kl_divergence(
+                                batch.old_distribution_params, (mean, std)
+                            )
+                        )
+                    )
             self.kl_max = max(self.kl_max, float(kl))
             self.skip = bool(kl > self.kl_limit)
         if self.anchor is None or self.coef <= 0:
