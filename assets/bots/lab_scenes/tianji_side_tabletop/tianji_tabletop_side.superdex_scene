@@ -1,0 +1,85 @@
+{
+  "bots": [
+    {
+      "name": "tianji_wuji",
+      "path": "//lab_scenes/tianji_side_tabletop/tianji_wuji_side_right_tabletop.superdex_bot",
+      "parentFromBot": {
+        "rotation": [
+          0.707106781,
+          0.0,
+          0.0,
+          0.707106781
+        ],
+        "translation": [
+          0.0322,
+          -0.0378,
+          0.411
+        ]
+      },
+      "initialPose": [
+        -1.2633,
+        -1.71,
+        0.9137,
+        -1.9981,
+        3.0067,
+        -0.4983,
+        0.5959,
+        0.1926,
+        -0.37,
+        0.2088,
+        0.2429,
+        0.2542,
+        0.0756,
+        0.1179,
+        0.1173,
+        0.2511,
+        0.1542,
+        0.1594,
+        0.16,
+        0.1083,
+        0.1505,
+        0.2391,
+        0.1346,
+        0.1007,
+        0.2693,
+        0.2425,
+        0.1008
+      ]
+    }
+  ],
+  "metadata": {
+    "name": "Tianji tabletop (side mount)",
+    "description": "A Tianji M6 + unskinned Wuji Hand 2 (right) on the Tianji PRO stand's shoulder, beside the lab table: Base_R at [0.0322, -0.0378, 0.411], quat [0.707106781, 0.0, 0.0, 0.707106781] (base z = world -y). The bot carries task_origin, a massless link at the pose an upright base would have (the labs' task frame), and starts at an IK solution for the upright start TCP. The lab table's top is at z = 0, its near edge 0.15 m ahead.",
+    "version": "1.0"
+  },
+  "scene": {
+    "baseScene": "//lab_scenes/tianji_side_tabletop/tabletop_side.mochi_scene",
+    "spawnablePrefabs": [
+      {
+        "name": "cube_50mm",
+        "path": "//lab_scenes/prefabs/cube_50mm.mochi_prefab"
+      }
+    ],
+    "taskRoot": {
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "translation": [
+        0.5,
+        0,
+        0
+      ]
+    }
+  },
+  "slots": [
+    {
+      "name": "right",
+      "controlledBots": [
+        "tianji_wuji"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "metadata": {
+    "name": "Wuji reorientation on a Tianji M6",
+    "description": "A 5.4 cm cube resting in the palm-up Wuji Hand 2 of a Tianji M6 at its start pose: at the palm-up spawn (0.0042, 0.06135, -0.0795) m in the wrist frame of the start pose, as the palm-up labs spawn it; goals, pushes and the cage live in the lab file"
+  },
+  "physicsHz": 100,
+  "timeLimitS": 50.0,
+  "resetState": [
+    {
+      "name": "cube",
+      "prefabName": "cube",
+      "parentFromSpawn": {
+        "translation": [
+          0.643533289,
+          -0.027228069,
+          0.138965368
+        ]
+      },
+      "randomization": [
+        {
+          "PoseRandomization": {
+            "domainRandomizationClass": "cube_spawn"
+          }
+        }
+      ]
+    }
+  ]
+}

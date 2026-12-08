@@ -1,0 +1,624 @@
+<robot name="tianji_m6_wuji2_beta1_right">
+    <link name="Base_R">
+        <inertial>
+            <mass value="0.753499985"/>
+            <origin xyz="9.21776227e-05 -1.18730981e-09 0.0329574235" rpy="0 0 0"/>
+            <inertia ixx="0.000858648389" ixy="-3.53378798e-10" ixz="2.03544005e-06" iyy="0.000855036022" iyz="-2.90442878e-11" izz="0.000792005332"/>
+        </inertial>
+    </link>
+    <link name="Link1_R">
+        <inertial>
+            <mass value="1.97049999"/>
+            <origin xyz="2.34700001e-05 0.00557149993 -0.0307599809" rpy="0 0 0"/>
+            <inertia ixx="0.00492293015" ixy="5.50000004e-06" ixz="1.93000005e-06" iyy="0.0052651302" iyz="0.000332319993" izz="0.00188106997"/>
+        </inertial>
+    </link>
+    <link name="Link2_R">
+        <inertial>
+            <mass value="2.24397993"/>
+            <origin xyz="0.000134829999 0.0617045984 0.00950639043" rpy="0 0 0"/>
+            <inertia ixx="0.0119493296" ixy="3.35999994e-06" ixz="9.09999983e-07" iyy="0.00361581007" iyz="-0.00132804003" izz="0.0109835602"/>
+        </inertial>
+    </link>
+    <link name="Link3_R">
+        <inertial>
+            <mass value="1.92420006"/>
+            <origin xyz="0.00968561973 0.00246598991 -0.0462730192" rpy="0 0 0"/>
+            <inertia ixx="0.00718224002" ixy="4.41299999e-05" ixz="0.000895519974" iyy="0.00762563013" iyz="0.000220960006" izz="0.00178596994"/>
+        </inertial>
+    </link>
+    <link name="Link4_R">
+        <inertial>
+            <mass value="1.6085"/>
+            <origin xyz="0.00850411039 -0.0471822284 0.00941509008" rpy="0 0 0"/>
+            <inertia ixx="0.00580479996" ixy="-0.000666690001" ixz="-0.000127220002" iyy="0.00223806989" iyz="0.000705229992" izz="0.00533059984"/>
+        </inertial>
+    </link>
+    <link name="Link5_R">
+        <inertial>
+            <mass value="2.08829999"/>
+            <origin xyz="-0.000511270016 -0.00101063994 -0.11271739" rpy="0 0 0"/>
+            <inertia ixx="0.00626603002" ixy="4.00899989e-05" ixz="-5.33800012e-05" iyy="0.00564387022" iyz="6.19299972e-05" izz="0.00243632006"/>
+        </inertial>
+    </link>
+    <link name="Link6_R">
+        <inertial>
+            <mass value="0.724960029"/>
+            <origin xyz="0.000326590001 -0.00531336013 0.000301819993" rpy="0 0 0"/>
+            <inertia ixx="0.000460400013" ixy="-1.89000002e-06" ixz="-8.29999976e-07" iyy="0.000517159991" iyz="-3.46000002e-06" izz="0.00042520999"/>
+        </inertial>
+    </link>
+    <link name="Link7_R">
+        <inertial>
+            <mass value="0.686060011"/>
+            <origin xyz="-9.10800009e-05 -0.0315325484 0.00889370963" rpy="0 0 0"/>
+            <inertia ixx="0.00173687004" ixy="-3.44999989e-06" ixz="-1.16000001e-06" iyy="0.000890350027" iyz="0.000306800008" izz="0.00139405997"/>
+        </inertial>
+    </link>
+    <link name="TCP_Link_R"/>
+    <link name="link_00_mount"/>
+    <link name="link_01_wrist">
+        <inertial>
+            <mass value="0.232299998"/>
+            <origin xyz="-0.00354289962 -0.00346747227 -0.0356950462" rpy="0 0 0"/>
+            <inertia ixx="9.85805018e-05" ixy="-5.21545985e-07" ixz="4.69877341e-06" iyy="0.000154959111" iyz="-7.30730062e-06" izz="7.88501347e-05"/>
+        </inertial>
+    </link>
+    <link name="link_02_thumb_proximal">
+        <inertial>
+            <mass value="0.0109999999"/>
+            <origin xyz="0.000853657431 -0.00195618463 -0.00731808553" rpy="0 0 0"/>
+            <inertia ixx="8.07001982e-07" ixy="-2.76970731e-08" ixz="2.85711952e-08" iyy="8.07898118e-07" iyz="-8.7726999e-09" izz="6.37878031e-07"/>
+        </inertial>
+    </link>
+    <link name="link_03_thumb_proximal_abd">
+        <inertial>
+            <mass value="0.0335999988"/>
+            <origin xyz="1.27934027e-05 6.4733099e-06 -0.0130543616" rpy="0 0 0"/>
+            <inertia ixx="4.11671499e-06" ixy="-5.9929782e-08" ixz="1.30616611e-08" iyy="4.19675234e-06" iyz="8.09095102e-09" izz="1.23568384e-06"/>
+        </inertial>
+    </link>
+    <link name="link_04_thumb_middle">
+        <inertial>
+            <mass value="0.0357999988"/>
+            <origin xyz="-4.929243e-05 0.00157446193 -0.0142186666" rpy="0 0 0"/>
+            <inertia ixx="4.81959705e-06" ixy="-2.92203345e-10" ixz="2.96784458e-10" iyy="4.88496107e-06" iyz="3.93987904e-07" izz="1.37050665e-06"/>
+        </inertial>
+    </link>
+    <link name="link_05_thumb_distal">
+        <inertial>
+            <mass value="0.00191793172"/>
+            <origin xyz="-0.000377493998 -0.000576761609 -0.000951741764" rpy="0 0 0"/>
+            <inertia ixx="8.00268509e-08" ixy="6.73725797e-11" ixz="1.47355045e-10" iyy="6.85652992e-08" iyz="-5.40193978e-09" izz="6.29076169e-08"/>
+        </inertial>
+    </link>
+    <link name="link_06_thumb_nail">
+        <inertial>
+            <mass value="0.00178842444"/>
+            <origin xyz="-0.000120278914 -0.00603627553 -0.0160704553" rpy="0 0 0"/>
+            <inertia ixx="8.01053375e-08" ixy="1.05350194e-10" ixz="2.30074529e-10" iyy="1.05841373e-07" iyz="-9.58418345e-10" izz="2.99225853e-08"/>
+        </inertial>
+    </link>
+    <link name="link_07_thumb_pad">
+        <inertial>
+            <mass value="0.0110369874"/>
+            <origin xyz="-5.05873686e-05 0.00180067937 -0.0172022749" rpy="0 0 0"/>
+            <inertia ixx="5.46365015e-07" ixy="-5.80739762e-11" ixz="2.35164055e-10" iyy="6.65578455e-07" iyz="-1.09507624e-07" izz="4.49006507e-07"/>
+        </inertial>
+    </link>
+    <link name="link_08_thumb_tip"/>
+    <link name="link_09_index_finger_proximal">
+        <inertial>
+            <mass value="0.0115999999"/>
+            <origin xyz="1.8316102e-09 -0.00178136944 -0.00760138687" rpy="0 0 0"/>
+            <inertia ixx="9.19683998e-07" ixy="5.28247205e-13" ixz="2.26060083e-13" iyy="9.07912693e-07" iyz="-9.11687081e-09" izz="7.89107787e-07"/>
+        </inertial>
+    </link>
+    <link name="link_10_index_finger_proximal_abd">
+        <inertial>
+            <mass value="0.0339000002"/>
+            <origin xyz="8.04675153e-08 7.30403713e-07 -0.0187993795" rpy="0 0 0"/>
+            <inertia ixx="7.01584122e-06" ixy="1.13787854e-10" ixz="-1.19062494e-11" iyy="7.01558884e-06" iyz="-1.97233396e-10" izz="9.14480438e-07"/>
+        </inertial>
+    </link>
+    <link name="link_11_index_finger_middle">
+        <inertial>
+            <mass value="0.0211999994"/>
+            <origin xyz="-5.073354e-08 -0.000247886783 -0.0190348346" rpy="0 0 0"/>
+            <inertia ixx="2.40525401e-06" ixy="4.36771626e-11" ixz="-1.01321954e-11" iyy="2.47626508e-06" iyz="5.57378712e-08" izz="6.54181633e-07"/>
+        </inertial>
+    </link>
+    <link name="link_12_index_finger_distal">
+        <inertial>
+            <mass value="0.00156076415"/>
+            <origin xyz="0.00187225465 -0.000700366218 -0.00115193392" rpy="0 0 0"/>
+            <inertia ixx="4.78674949e-08" ixy="-1.83068416e-09" ixz="-2.6581719e-09" iyy="8.95411105e-08" iyz="-4.92301e-09" izz="8.31519671e-08"/>
+        </inertial>
+    </link>
+    <link name="link_13_index_finger_nail">
+        <inertial>
+            <mass value="0.00138889218"/>
+            <origin xyz="0.000110899193 -0.00536547974 -0.0143435262" rpy="0 0 0"/>
+            <inertia ixx="3.81745089e-08" ixy="-1.77536597e-11" ixz="-9.99019409e-11" iyy="5.16551708e-08" iyz="1.23480515e-09" izz="1.77101498e-08"/>
+        </inertial>
+    </link>
+    <link name="link_14_index_finger_pad">
+        <inertial>
+            <mass value="0.00505549274"/>
+            <origin xyz="0.000103448241 0.00148893392 -0.0150328567" rpy="0 0 0"/>
+            <inertia ixx="1.73729802e-07" ixy="3.72269403e-11" ixz="-2.63320546e-11" iyy="1.98694394e-07" iyz="-4.39924399e-08" izz="1.27826041e-07"/>
+        </inertial>
+    </link>
+    <link name="link_15_index_finger_tip"/>
+    <link name="link_16_middle_finger_proximal">
+        <inertial>
+            <mass value="0.0115999999"/>
+            <origin xyz="1.8316102e-09 -0.00178136944 -0.00760138687" rpy="0 0 0"/>
+            <inertia ixx="9.19683998e-07" ixy="5.28247205e-13" ixz="2.26060083e-13" iyy="9.07912693e-07" iyz="-9.11687081e-09" izz="7.89107787e-07"/>
+        </inertial>
+    </link>
+    <link name="link_17_middle_finger_proximal_abd">
+        <inertial>
+            <mass value="0.0339000002"/>
+            <origin xyz="8.04675153e-08 7.30403713e-07 -0.0187993795" rpy="0 0 0"/>
+            <inertia ixx="7.01584122e-06" ixy="1.13787854e-10" ixz="-1.19062494e-11" iyy="7.01558884e-06" iyz="-1.97233396e-10" izz="9.14480438e-07"/>
+        </inertial>
+    </link>
+    <link name="link_18_middle_finger_middle">
+        <inertial>
+            <mass value="0.0211999994"/>
+            <origin xyz="-5.073354e-08 -0.000247886783 -0.0190348346" rpy="0 0 0"/>
+            <inertia ixx="2.40525401e-06" ixy="4.36771626e-11" ixz="-1.01321954e-11" iyy="2.47626508e-06" iyz="5.57378712e-08" izz="6.54181633e-07"/>
+        </inertial>
+    </link>
+    <link name="link_19_middle_finger_distal">
+        <inertial>
+            <mass value="0.00156076183"/>
+            <origin xyz="0.00187845249 -0.000681838719 -0.00115085265" rpy="0 0 0"/>
+            <inertia ixx="4.78674522e-08" ixy="-1.82686888e-09" ixz="-2.66058775e-09" iyy="8.9542219e-08" iyz="-4.92229368e-09" izz="8.31507165e-08"/>
+        </inertial>
+    </link>
+    <link name="link_20_middle_finger_nail">
+        <inertial>
+            <mass value="0.00138886913"/>
+            <origin xyz="0.000117294199 -0.00534600113 -0.0143429236" rpy="0 0 0"/>
+            <inertia ixx="3.81810175e-08" ixy="-1.63749101e-11" ixz="-9.97508118e-11" iyy="5.16508294e-08" iyz="1.23478949e-09" izz="1.77127983e-08"/>
+        </inertial>
+    </link>
+    <link name="link_21_middle_finger_pad">
+        <inertial>
+            <mass value="0.0050553293"/>
+            <origin xyz="0.000110440524 0.00150898646 -0.0150315072" rpy="0 0 0"/>
+            <inertia ixx="1.7372173e-07" ixy="4.17358613e-11" ixz="-2.77945913e-11" iyy="1.98695545e-07" iyz="-4.39807444e-08" izz="1.27811404e-07"/>
+        </inertial>
+    </link>
+    <link name="link_22_middle_finger_tip"/>
+    <link name="link_23_ring_finger_proximal">
+        <inertial>
+            <mass value="0.0115999999"/>
+            <origin xyz="1.8316102e-09 -0.00178136944 -0.00760138687" rpy="0 0 0"/>
+            <inertia ixx="9.19683998e-07" ixy="5.28247205e-13" ixz="2.26060083e-13" iyy="9.07912693e-07" iyz="-9.11687081e-09" izz="7.89107787e-07"/>
+        </inertial>
+    </link>
+    <link name="link_24_ring_finger_proximal_abd">
+        <inertial>
+            <mass value="0.0339000002"/>
+            <origin xyz="8.04675153e-08 7.30403713e-07 -0.0187993795" rpy="0 0 0"/>
+            <inertia ixx="7.01584122e-06" ixy="1.13787854e-10" ixz="-1.19062494e-11" iyy="7.01558884e-06" iyz="-1.97233396e-10" izz="9.14480438e-07"/>
+        </inertial>
+    </link>
+    <link name="link_25_ring_finger_middle">
+        <inertial>
+            <mass value="0.0211999994"/>
+            <origin xyz="-5.073354e-08 -0.000247886783 -0.0190348346" rpy="0 0 0"/>
+            <inertia ixx="2.40525401e-06" ixy="4.36771626e-11" ixz="-1.01321954e-11" iyy="2.47626508e-06" iyz="5.57378712e-08" izz="6.54181633e-07"/>
+        </inertial>
+    </link>
+    <link name="link_26_ring_finger_distal">
+        <inertial>
+            <mass value="0.00156076404"/>
+            <origin xyz="0.00188395672 -0.000657429919 -0.00115226232" rpy="0 0 0"/>
+            <inertia ixx="4.78674913e-08" ixy="-1.82401183e-09" ixz="-2.66246825e-09" iyy="8.95433843e-08" iyz="-4.9216573e-09" izz="8.3149672e-08"/>
+        </inertial>
+    </link>
+    <link name="link_27_ring_finger_nail">
+        <inertial>
+            <mass value="0.00138887367"/>
+            <origin xyz="0.000123075108 -0.0053202319 -0.0143448012" rpy="0 0 0"/>
+            <inertia ixx="3.81812058e-08" ixy="-1.57730339e-11" ixz="-9.90295138e-11" iyy="5.16506127e-08" iyz="1.23849841e-09" izz="1.77137487e-08"/>
+        </inertial>
+    </link>
+    <link name="link_28_ring_finger_pad">
+        <inertial>
+            <mass value="0.00505472999"/>
+            <origin xyz="0.000116354313 0.00153467059 -0.0150319422" rpy="0 0 0"/>
+            <inertia ixx="1.73692868e-07" ixy="4.44248943e-11" ixz="-3.69020439e-11" iyy="1.9866917e-07" iyz="-4.3977078e-08" izz="1.27807382e-07"/>
+        </inertial>
+    </link>
+    <link name="link_29_ring_finger_tip"/>
+    <link name="link_30_pinky_proximal">
+        <inertial>
+            <mass value="0.0115999999"/>
+            <origin xyz="-2.12647663e-07 -0.00178135652 -0.0076014488" rpy="0 0 0"/>
+            <inertia ixx="9.19664046e-07" ixy="1.97416931e-12" ixz="-5.47629043e-12" iyy="9.07907918e-07" iyz="-9.11609987e-09" izz="7.89108867e-07"/>
+        </inertial>
+    </link>
+    <link name="link_31_pinky_proximal_abd">
+        <inertial>
+            <mass value="0.0304000005"/>
+            <origin xyz="1.5564691e-06 5.45320177e-07 -0.0167849716" rpy="0 0 0"/>
+            <inertia ixx="5.37945698e-06" ixy="1.1227843e-10" ixz="-1.64165362e-10" iyy="5.38012318e-06" iyz="-2.32489805e-10" izz="8.17709804e-07"/>
+        </inertial>
+    </link>
+    <link name="link_32_pinky_middle">
+        <inertial>
+            <mass value="0.0187999997"/>
+            <origin xyz="-3.2323635e-07 -0.000264490605 -0.017880667" rpy="0 0 0"/>
+            <inertia ixx="1.98647399e-06" ixy="4.62365909e-11" ixz="4.73744481e-12" iyy="2.058071e-06" iyz="4.7056318e-08" izz="5.86414444e-07"/>
+        </inertial>
+    </link>
+    <link name="link_33_pinky_distal">
+        <inertial>
+            <mass value="0.00156076543"/>
+            <origin xyz="0.00188723765 -0.000662334671 -0.00113945012" rpy="0 0 0"/>
+            <inertia ixx="4.78673989e-08" ixy="-1.8906734e-09" ixz="-2.6148026e-09" iyy="8.92837946e-08" iyz="-5.08089748e-09" izz="8.34095033e-08"/>
+        </inertial>
+    </link>
+    <link name="link_34_pinky_nail">
+        <inertial>
+            <mass value="0.0013888753"/>
+            <origin xyz="0.000126249899 -0.00566598168 -0.0142064709" rpy="0 0 0"/>
+            <inertia ixx="3.81813514e-08" ixy="-1.80340916e-11" ixz="-9.85919332e-11" iyy="5.16923713e-08" iyz="3.56408847e-10" izz="1.76725479e-08"/>
+        </inertial>
+    </link>
+    <link name="link_35_pinky_pad">
+        <inertial>
+            <mass value="0.00505485944"/>
+            <origin xyz="0.000119887802 0.00116855546 -0.015071515" rpy="0 0 0"/>
+            <inertia ixx="1.73698766e-07" ixy="4.66911371e-11" ixz="-3.86518942e-11" iyy="1.96343038e-07" iyz="-4.57628992e-08" izz="1.30145523e-07"/>
+        </inertial>
+    </link>
+    <link name="link_36_pinky_tip"/>
+    <joint name="Joint1_R" type="revolute">
+        <origin xyz="0 0 0.174500003" rpy="0 0 0"/>
+        <axis xyz="0 0 1"/>
+        <parent link="Base_R"/>
+        <child link="Link1_R"/>
+        <dynamics damping="1.17709994" friction="1.07159996"/>
+        <limit effort="108" velocity="1" lower="-3.10669994" upper="3.10669994"/>
+    </joint>
+    <joint name="Joint2_R" type="revolute">
+        <origin xyz="0 0 0" rpy="1.57080002 0 0"/>
+        <axis xyz="0 0 1"/>
+        <parent link="Link1_R"/>
+        <child link="Link2_R"/>
+        <dynamics damping="1.17709994" friction="1.29719996"/>
+        <limit effort="108" velocity="1" lower="-2.09439993" upper="2.09439993"/>
+    </joint>
+    <joint name="Joint3_R" type="revolute">
+        <origin xyz="0 0.287 0" rpy="-1.57080002 0 0"/>
+        <axis xyz="0 0 1"/>
+        <parent link="Link2_R"/>
+        <child link="Link3_R"/>
+        <dynamics damping="1.17709994" friction="1.20879996"/>
+        <limit effort="66" velocity="1" lower="-3.10669994" upper="3.10669994"/>
+    </joint>
+    <joint name="Joint4_R" type="revolute">
+        <origin xyz="0.0179999992 0 0" rpy="-1.57080002 0 -3.14158531"/>
+        <axis xyz="0 0 1"/>
+        <parent link="Link3_R"/>
+        <child link="Link4_R"/>
+        <dynamics damping="1.17709994" friction="0.722599983"/>
+        <limit effort="66" velocity="1" lower="-2.53069997" upper="1.04719996"/>
+    </joint>
+    <joint name="Joint5_R" type="revolute">
+        <origin xyz="0.0179999992 -0.31400001 0" rpy="-1.57080002 0 -3.14158531"/>
+        <axis xyz="0 0 1"/>
+        <parent link="Link4_R"/>
+        <child link="Link5_R"/>
+        <dynamics damping="0.54460001" friction="0.865800023"/>
+        <limit effort="18" velocity="1" lower="-3.10669994" upper="3.10669994"/>
+    </joint>
+    <joint name="Joint6_R" type="revolute">
+        <origin xyz="0 0 0" rpy="1.57080002 -1.57079637 0"/>
+        <axis xyz="0 0 1"/>
+        <parent link="Link5_R"/>
+        <child link="Link6_R"/>
+        <dynamics damping="0.54460001" friction="0.479099989"/>
+        <limit effort="18" velocity="1" lower="-1.04719996" upper="1.04719996"/>
+    </joint>
+    <joint name="Joint7_R" type="revolute">
+        <origin xyz="0 0 0" rpy="1.57080002 -1.57079637 0"/>
+        <axis xyz="0 0 1"/>
+        <parent link="Link6_R"/>
+        <child link="Link7_R"/>
+        <dynamics damping="0.54460001" friction="0.834500015"/>
+        <limit effort="18" velocity="1" lower="-1.57079995" upper="1.57079995"/>
+    </joint>
+    <joint name="JointTCP_R" type="fixed">
+        <origin xyz="0 -0.0949999988 0" rpy="1.57080002 -1.57079637 0"/>
+        <axis xyz="0 0 0"/>
+        <parent link="Link7_R"/>
+        <child link="TCP_Link_R"/>
+        <dynamics damping="0" friction="0"/>
+    </joint>
+    <joint name="AttachBot1_joint" type="fixed">
+        <origin xyz="0 0 0" rpy="0 0 -1.57079627"/>
+        <axis xyz="0 0 0"/>
+        <parent link="TCP_Link_R"/>
+        <child link="link_00_mount"/>
+        <dynamics damping="0" friction="0"/>
+    </joint>
+    <joint name="joint_01_wrist" type="fixed">
+        <origin xyz="0.000233754501 0.00300277653 0.028499702" rpy="3.14159265 0 1.57079627"/>
+        <axis xyz="0 0 0"/>
+        <parent link="link_00_mount"/>
+        <child link="link_01_wrist"/>
+        <dynamics damping="0" friction="0"/>
+    </joint>
+    <joint name="joint_02_thumb_cmc_flex" type="revolute">
+        <origin xyz="0.0172096137 0.00813796744 -0.0164575409" rpy="-1.66172931 -1.05903131 1.99212421"/>
+        <axis xyz="1 0 0"/>
+        <parent link="link_01_wrist"/>
+        <child link="link_02_thumb_proximal"/>
+        <dynamics damping="0.030948" friction="0.00834400021"/>
+        <limit effort="0.600000024" velocity="1" lower="-1.18700004" upper="1.29100001"/>
+    </joint>
+    <joint name="joint_03_thumb_cmc_abd" type="revolute">
+        <origin xyz="0.00024787907 -0.000536579522 -0.01475354" rpy="0.205291965 0.700508728 0.025237872"/>
+        <axis xyz="0 1 0"/>
+        <parent link="link_02_thumb_proximal"/>
+        <child link="link_03_thumb_proximal_abd"/>
+        <dynamics damping="0.030948" friction="0.00834400021"/>
+        <limit effort="0.600000024" velocity="1" lower="-1.48399997" upper="0.698000014"/>
+    </joint>
+    <joint name="joint_04_thumb_mcp" type="revolute">
+        <origin xyz="0 0 -0.0325000025" rpy="-0.110279741 0.0872664661 0.567232013"/>
+        <axis xyz="1 0 0"/>
+        <parent link="link_03_thumb_proximal_abd"/>
+        <child link="link_04_thumb_middle"/>
+        <dynamics damping="0.030948" friction="0.00834400021"/>
+        <limit effort="0.300000012" velocity="1" lower="-1.04700005" upper="1.57000005"/>
+    </joint>
+    <joint name="joint_05_thumb_ip" type="revolute">
+        <origin xyz="-4.99999987e-05 0.00385197205 -0.0347873867" rpy="0.110279744 0 0"/>
+        <axis xyz="1 0 0"/>
+        <parent link="link_04_thumb_middle"/>
+        <child link="link_05_thumb_distal"/>
+        <dynamics damping="0.030948" friction="0.00834400021"/>
+        <limit effort="0.300000012" velocity="1" lower="-1.04700005" upper="1.57000005"/>
+    </joint>
+    <joint name="joint_06_thumb_nail" type="fixed">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <axis xyz="0 0 0"/>
+        <parent link="link_05_thumb_distal"/>
+        <child link="link_06_thumb_nail"/>
+        <dynamics damping="0" friction="0"/>
+    </joint>
+    <joint name="joint_07_thumb_pad" type="fixed">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <axis xyz="0 0 0"/>
+        <parent link="link_05_thumb_distal"/>
+        <child link="link_07_thumb_pad"/>
+        <dynamics damping="0" friction="0"/>
+    </joint>
+    <joint name="joint_08_thumb_tip_fixed" type="fixed">
+        <origin xyz="0 0 -0.0297800004" rpy="0 0 0"/>
+        <axis xyz="0 0 0"/>
+        <parent link="link_05_thumb_distal"/>
+        <child link="link_08_thumb_tip"/>
+        <dynamics damping="0" friction="0"/>
+    </joint>
+    <joint name="joint_09_index_finger_mcp_flex" type="revolute">
+        <origin xyz="0.0226610005 -0.00332519994 -0.0699750036" rpy="-0.0397920017 -0.137049995 0.100409996"/>
+        <axis xyz="1 0 0"/>
+        <parent link="link_01_wrist"/>
+        <child link="link_09_index_finger_proximal"/>
+        <dynamics damping="0.030948" friction="0.00834400021"/>
+        <limit effort="2" velocity="1" lower="-1.04700005" upper="1.57000005"/>
+    </joint>
+    <joint name="joint_10_index_finger_mcp_abd" type="revolute">
+        <origin xyz="0 -0.00120098016 -0.0144999996" rpy="0 0 0"/>
+        <axis xyz="0 1 0"/>
+        <parent link="link_09_index_finger_proximal"/>
+        <child link="link_10_index_finger_proximal_abd"/>
+        <dynamics damping="0.030948" friction="0.00834400021"/>
+        <limit effort="0.200000003" velocity="1" lower="-0.698000014" upper="0.698000014"/>
+    </joint>
+    <joint name="joint_11_index_finger_pip" type="revolute">
+        <origin xyz="0 0 -0.0375999995" rpy="0 0 0"/>
+        <axis xyz="1 0 0"/>
+        <parent link="link_10_index_finger_proximal_abd"/>
+        <child link="link_11_index_finger_middle"/>
+        <dynamics damping="0.030948" friction="0.00834400021"/>
+        <limit effort="0.300000012" velocity="1" lower="-1.04700005" upper="2.0940001"/>
+    </joint>
+    <joint name="joint_12_index_finger_dip" type="revolute">
+        <origin xyz="0 0 -0.0295000002" rpy="0 0 0"/>
+        <axis xyz="1 0 0"/>
+        <parent link="link_11_index_finger_middle"/>
+        <child link="link_12_index_finger_distal"/>
+        <dynamics damping="0.030948" friction="0.00834400021"/>
+        <limit effort="0.300000012" velocity="1" lower="-1.04700005" upper="1.57000005"/>
+    </joint>
+    <joint name="joint_13_index_finger_nail_fixed" type="fixed">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <axis xyz="0 0 0"/>
+        <parent link="link_12_index_finger_distal"/>
+        <child link="link_13_index_finger_nail"/>
+        <dynamics damping="0" friction="0"/>
+    </joint>
+    <joint name="joint_14_index_finger_pad" type="fixed">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <axis xyz="0 0 0"/>
+        <parent link="link_12_index_finger_distal"/>
+        <child link="link_14_index_finger_pad"/>
+        <dynamics damping="0" friction="0"/>
+    </joint>
+    <joint name="joint_15_index_finger_tip_fixed" type="fixed">
+        <origin xyz="0 0 -0.0247499999" rpy="0 0 0"/>
+        <axis xyz="0 0 0"/>
+        <parent link="link_12_index_finger_distal"/>
+        <child link="link_15_index_finger_tip"/>
+        <dynamics damping="0" friction="0"/>
+    </joint>
+    <joint name="joint_16_middle_finger_mcp_flex" type="revolute">
+        <origin xyz="0.000952019996 -0.00830299966 -0.0739149973" rpy="-0.0339099972 0.0110369991 -0.00071533999"/>
+        <axis xyz="1 0 0"/>
+        <parent link="link_01_wrist"/>
+        <child link="link_16_middle_finger_proximal"/>
+        <dynamics damping="0.030948" friction="0.00834400021"/>
+        <limit effort="2" velocity="1" lower="-1.04700005" upper="1.57000005"/>
+    </joint>
+    <joint name="joint_17_middle_finger_mcp_abd" type="revolute">
+        <origin xyz="0 -0.00120098016 -0.0144999996" rpy="0 0 0"/>
+        <axis xyz="0 1 0"/>
+        <parent link="link_16_middle_finger_proximal"/>
+        <child link="link_17_middle_finger_proximal_abd"/>
+        <dynamics damping="0.030948" friction="0.00834400021"/>
+        <limit effort="0.200000003" velocity="1" lower="-0.698000014" upper="0.698000014"/>
+    </joint>
+    <joint name="joint_18_middle_finger_pip" type="revolute">
+        <origin xyz="0 0 -0.0375999995" rpy="0 0 0"/>
+        <axis xyz="1 0 0"/>
+        <parent link="link_17_middle_finger_proximal_abd"/>
+        <child link="link_18_middle_finger_middle"/>
+        <dynamics damping="0.030948" friction="0.00834400021"/>
+        <limit effort="0.300000012" velocity="1" lower="-1.04700005" upper="2.0940001"/>
+    </joint>
+    <joint name="joint_19_middle_finger_dip" type="revolute">
+        <origin xyz="0 0 -0.0295000002" rpy="0 0 0"/>
+        <axis xyz="1 0 0"/>
+        <parent link="link_18_middle_finger_middle"/>
+        <child link="link_19_middle_finger_distal"/>
+        <dynamics damping="0.030948" friction="0.00834400021"/>
+        <limit effort="0.300000012" velocity="1" lower="-1.04700005" upper="1.57000005"/>
+    </joint>
+    <joint name="joint_20_middle_finger_nail" type="fixed">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <axis xyz="0 0 0"/>
+        <parent link="link_19_middle_finger_distal"/>
+        <child link="link_20_middle_finger_nail"/>
+        <dynamics damping="0" friction="0"/>
+    </joint>
+    <joint name="joint_21_middle_finger_pad" type="fixed">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <axis xyz="0 0 0"/>
+        <parent link="link_19_middle_finger_distal"/>
+        <child link="link_21_middle_finger_pad"/>
+        <dynamics damping="0" friction="0"/>
+    </joint>
+    <joint name="joint_22_middle_finger_tip_fixed" type="fixed">
+        <origin xyz="0 0 -0.0247499999" rpy="0 0 0"/>
+        <axis xyz="0 0 0"/>
+        <parent link="link_19_middle_finger_distal"/>
+        <child link="link_22_middle_finger_tip"/>
+        <dynamics damping="0" friction="0"/>
+    </joint>
+    <joint name="joint_23_ring_finger_mcp_flex" type="revolute">
+        <origin xyz="-0.0197439995 -0.00559289986 -0.0653999969" rpy="-0.0166550005 0.141630004 -0.0683199986"/>
+        <axis xyz="1 0 0"/>
+        <parent link="link_01_wrist"/>
+        <child link="link_23_ring_finger_proximal"/>
+        <dynamics damping="0.030948" friction="0.00834400021"/>
+        <limit effort="2" velocity="1" lower="-1.04700005" upper="1.57000005"/>
+    </joint>
+    <joint name="joint_24_ring_finger_mcp_abd" type="revolute">
+        <origin xyz="0 -0.00120098016 -0.0144999996" rpy="0 0 0"/>
+        <axis xyz="0 1 0"/>
+        <parent link="link_23_ring_finger_proximal"/>
+        <child link="link_24_ring_finger_proximal_abd"/>
+        <dynamics damping="0.030948" friction="0.00834400021"/>
+        <limit effort="0.200000003" velocity="1" lower="-0.698000014" upper="0.698000014"/>
+    </joint>
+    <joint name="joint_25_ring_finger_pip" type="revolute">
+        <origin xyz="0 0 -0.0375999995" rpy="0 0 0"/>
+        <axis xyz="1 0 0"/>
+        <parent link="link_24_ring_finger_proximal_abd"/>
+        <child link="link_25_ring_finger_middle"/>
+        <dynamics damping="0.030948" friction="0.00834400021"/>
+        <limit effort="0.300000012" velocity="1" lower="-1.04700005" upper="2.0940001"/>
+    </joint>
+    <joint name="joint_26_ring_finger_dip" type="revolute">
+        <origin xyz="0 0 -0.0295000002" rpy="0 0 0"/>
+        <axis xyz="1 0 0"/>
+        <parent link="link_25_ring_finger_middle"/>
+        <child link="link_26_ring_finger_distal"/>
+        <dynamics damping="0.030948" friction="0.00834400021"/>
+        <limit effort="0.300000012" velocity="1" lower="-1.04700005" upper="1.57000005"/>
+    </joint>
+    <joint name="joint_27_ring_finger_nail" type="fixed">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <axis xyz="0 0 0"/>
+        <parent link="link_26_ring_finger_distal"/>
+        <child link="link_27_ring_finger_nail"/>
+        <dynamics damping="0" friction="0"/>
+    </joint>
+    <joint name="joint_28_ring_finger_pad" type="fixed">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <axis xyz="0 0 0"/>
+        <parent link="link_26_ring_finger_distal"/>
+        <child link="link_28_ring_finger_pad"/>
+        <dynamics damping="0" friction="0"/>
+    </joint>
+    <joint name="joint_29_ring_finger_tip_fixed" type="fixed">
+        <origin xyz="0 0 -0.0247499999" rpy="0 0 0"/>
+        <axis xyz="0 0 0"/>
+        <parent link="link_26_ring_finger_distal"/>
+        <child link="link_29_ring_finger_tip"/>
+        <dynamics damping="0" friction="0"/>
+    </joint>
+    <joint name="joint_30_pinky_mcp_flex" type="revolute">
+        <origin xyz="-0.0373506136 -0.000733757741 -0.0552962087" rpy="-0.0299375058 0.248856217 -0.136021041"/>
+        <axis xyz="1 0 0"/>
+        <parent link="link_01_wrist"/>
+        <child link="link_30_pinky_proximal"/>
+        <dynamics damping="0.030948" friction="0.00834400021"/>
+        <limit effort="2" velocity="1" lower="-1.04700005" upper="1.57000005"/>
+    </joint>
+    <joint name="joint_31_pinky_mcp_abd" type="revolute">
+        <origin xyz="0 -0.00120098016 -0.0144999996" rpy="0 0 0"/>
+        <axis xyz="0 1 0"/>
+        <parent link="link_30_pinky_proximal"/>
+        <child link="link_31_pinky_proximal_abd"/>
+        <dynamics damping="0.030948" friction="0.00834400021"/>
+        <limit effort="0.200000003" velocity="1" lower="-0.698000014" upper="0.698000014"/>
+    </joint>
+    <joint name="joint_32_pinky_pip" type="revolute">
+        <origin xyz="0.000100000034 0 -0.0335999988" rpy="0 0 0"/>
+        <axis xyz="1 0 0"/>
+        <parent link="link_31_pinky_proximal_abd"/>
+        <child link="link_32_pinky_middle"/>
+        <dynamics damping="0.030948" friction="0.00834400021"/>
+        <limit effort="0.300000012" velocity="1" lower="-1.04700005" upper="2.0940001"/>
+    </joint>
+    <joint name="joint_33_pinky_dip" type="revolute">
+        <origin xyz="0 0 -0.0274999999" rpy="0 0 0"/>
+        <axis xyz="1 0 0"/>
+        <parent link="link_32_pinky_middle"/>
+        <child link="link_33_pinky_distal"/>
+        <dynamics damping="0.030948" friction="0.00834400021"/>
+        <limit effort="0.300000012" velocity="1" lower="-1.04700005" upper="1.57000005"/>
+    </joint>
+    <joint name="joint_34_pinky_nail" type="fixed">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <axis xyz="0 0 0"/>
+        <parent link="link_33_pinky_distal"/>
+        <child link="link_34_pinky_nail"/>
+        <dynamics damping="0" friction="0"/>
+    </joint>
+    <joint name="joint_35_pinky_pad" type="fixed">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <axis xyz="0 0 0"/>
+        <parent link="link_33_pinky_distal"/>
+        <child link="link_35_pinky_pad"/>
+        <dynamics damping="0" friction="0"/>
+    </joint>
+    <joint name="joint_36_pinky_tip_fixed" type="fixed">
+        <origin xyz="0 0 -0.0247499999" rpy="0 0 0"/>
+        <axis xyz="0 0 0"/>
+        <parent link="link_33_pinky_distal"/>
+        <child link="link_36_pinky_tip"/>
+        <dynamics damping="0" friction="0"/>
+    </joint>
+</robot>

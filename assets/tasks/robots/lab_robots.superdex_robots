@@ -122,6 +122,92 @@
         }
       },
       "friction": "stock"
+    },
+    {
+      "name": "tianji_m6_ik_jsc",
+      "sides": {
+        "right": {
+          "bot": "bots/arms/tianji_m6/right/Marvin_M6_S_R_CCS_696_V40.superdex_bot",
+          "joints": [
+            "Joint1_R",
+            "Joint2_R",
+            "Joint3_R",
+            "Joint4_R",
+            "Joint5_R",
+            "Joint6_R",
+            "Joint7_R"
+          ],
+          "baseLink": "Base_R",
+          "toolLink": "TCP_Link_R",
+          "collisionLinks": [
+            "Link1_R",
+            "Link2_R",
+            "Link3_R",
+            "Link4_R",
+            "Link5_R",
+            "Link6_R",
+            "Link7_R"
+          ]
+        },
+        "left": {
+          "bot": "bots/arms/tianji_m6/left/Marvin_M6_S_L_CCS_696_V40.superdex_bot",
+          "joints": [
+            "Joint1_L",
+            "Joint2_L",
+            "Joint3_L",
+            "Joint4_L",
+            "Joint5_L",
+            "Joint6_L",
+            "Joint7_L"
+          ],
+          "baseLink": "Base_L",
+          "toolLink": "TCP_Link_L",
+          "collisionLinks": [
+            "Link1_L",
+            "Link2_L",
+            "Link3_L",
+            "Link4_L",
+            "Link5_L",
+            "Link6_L",
+            "Link7_L"
+          ]
+        }
+      },
+      "controllers": {
+        "ik_jsc": "bots/arms/tianji_m6/control/ik_jsc.json"
+      },
+      "jointFilter": [
+        1.199,
+        5.995,
+        119.9
+      ],
+      "actuators": [
+        {
+          "name": "arm",
+          "joints": [
+            "Joint[1-7]_[RL]"
+          ],
+          "type": "motor",
+          "effortLimit": [
+            61.0,
+            61.0,
+            48.5,
+            48.5,
+            7.3,
+            7.3,
+            7.3
+          ],
+          "armature": [
+            0.474971,
+            0.460209,
+            0.230254,
+            0.228106,
+            0.267745,
+            0.221859,
+            0.255365
+          ]
+        }
+      ]
     }
   ],
   "endEffectors": [
@@ -1042,6 +1128,17 @@
       "bots": [
         "bots/hands/wuji_hand2_beta1/right/wuji_hand2_beta1_skinned_right.superdex_bot"
       ]
+    },
+    {
+      "name": "tianji_m6_wuji_side_right",
+      "arm": "tianji_m6_ik_jsc",
+      "side": "right",
+      "endEffector": "wuji_hand2_beta1",
+      "bots": [
+        "bots/arm_hand_combos/tianji_m6_wuji2_beta1/right/tianji_m6_wuji2_beta1_unskinned_right.superdex_bot",
+        "bots/lab_scenes/tianji_side_tabletop/tianji_wuji_side_right_tabletop.superdex_bot"
+      ],
+      "controllerModel": "bots/arm_hand_combos/tianji_m6_wuji2_beta1/right/controllers/tianji_wuji_right.urdf"
     }
   ]
 }

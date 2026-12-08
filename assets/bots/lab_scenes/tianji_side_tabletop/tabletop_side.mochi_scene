@@ -1,0 +1,61 @@
+{
+  "scene": {
+    "description": "The lab table, its top at z = 0, its near edge 0.15 m ahead of the origin along X, centered on Y. Plus the Tianji PRO stand and shoulder (static collision meshes; the arm on its right mount, 0.411 m above the table top, so the stand stands below the table and floor level).",
+    "gravity": [
+      0,
+      0,
+      -9.81
+    ]
+  },
+  "prefabs": [
+    {
+      "name": "table",
+      "path": "./../prefabs/lab_table.mochi_prefab",
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "translation": [
+        0.15,
+        -0.35,
+        -0.5
+      ]
+    }
+  ],
+  "actors": {
+    "rigid": [
+      {
+        "name": "pro_stand",
+        "shape": "./../../torsos/tianji_pro_stand/collision/stand_base_center_collision.mochi.h5",
+        "colliderType": "Sdf",
+        "isStatic": true,
+        "layer": "Environment",
+        "translation": [
+          0.0322,
+          0.0092,
+          -0.78902
+        ],
+        "contact": {
+          "coulombFrictionCoefficient": 1.0
+        }
+      },
+      {
+        "name": "pro_shoulder",
+        "shape": "./../../torsos/tianji_pro_shoulder/collision/shoulder_base_center_collision.mochi.h5",
+        "colliderType": "Sdf",
+        "isStatic": true,
+        "layer": "Environment",
+        "translation": [
+          0.032229,
+          0.009331,
+          0.269
+        ],
+        "contact": {
+          "coulombFrictionCoefficient": 1.0
+        }
+      }
+    ]
+  }
+}

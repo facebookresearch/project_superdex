@@ -1,0 +1,31 @@
+{
+  "name": "tianji_wuji_side_right_tabletop",
+  "base": "//arm_hand_combos/tianji_m6_wuji2_beta1/right/tianji_m6_wuji2_beta1_unskinned_right.superdex_bot",
+  "modifications": [
+    {
+      "AttachBot": {
+        "enabled": true,
+        "joint": {
+          "name": "task_origin_joint",
+          "type": "Hard",
+          "parentLinkFromJoint": {
+            "rotation": [
+              -0.707106781,
+              -0.0,
+              -0.0,
+              0.707106781
+            ],
+            "translation": [
+              -0.0322,
+              -0.411,
+              -0.0378
+            ]
+          }
+        },
+        "name": "task_origin",
+        "parentLinkName": "Base_R",
+        "path": "//lab_scenes/tianji_side_tabletop/task_origin.superdex_bot"
+      }
+    }
+  ]
+}
