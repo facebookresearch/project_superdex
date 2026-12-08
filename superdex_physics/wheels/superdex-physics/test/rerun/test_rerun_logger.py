@@ -42,7 +42,7 @@ def _flush_and_load_rrd(save_path):
     rr.init("test_flush", recording_id="flush")
     gc.collect()
     time.sleep(0.5)
-    return rr.experimental.RrdReader(save_path).stream().collect()
+    return rr.chunk.RrdReader(save_path).stream().collect()
 
 
 class TestRerunImport(unittest.TestCase):

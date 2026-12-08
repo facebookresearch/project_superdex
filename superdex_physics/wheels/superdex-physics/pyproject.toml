@@ -31,7 +31,7 @@ dependencies = [
     "pillow",
     "pycollada",
     "pyre-extensions",
-    "rerun-sdk==0.33.0",
+    "rerun-sdk==0.40.0",
     "scipy",
     "tabulate",
     "trimesh",
