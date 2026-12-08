@@ -26,7 +26,7 @@
 
 namespace superdex::web {
 
-/* @brief A tuner file or prefab to show, see @ref TunerScene. */
+/* @brief A tuner file, prefab or SuperDex scene to show, see @ref TunerScene. */
 struct TunerViewOptions {
   std::string path;
   TunerSceneOptions scene;

@@ -14,12 +14,12 @@
  * limitations under the License.
  */
 
-// A tuner file or prefab in the viewer: each body's render model, placed from its pose, and each
-// soft or rod actor's surface, deformed as simulated (its render model when that is the surface's
-// mesh, a rod without a surface as a tube along its centerline). Drag a rigid body to pull it; a
-// scripted tuner file can loop. Its loads can be driven live with the "drive" and "release"
-// commands, and its script turned off with "script". "show" draws the render models, what the
-// bodies collide with, or both, with the render models see-through.
+// A tuner file, prefab or SuperDex scene in the viewer: each body's render model, placed from its
+// pose, and each soft or rod actor's surface, deformed as simulated (its render model when that is
+// the surface's mesh, a rod without a surface as a tube along its centerline). Drag a rigid body to
+// pull it; a scripted tuner file can loop. Its loads can be driven live with the "drive" and
+// "release" commands, and its script turned off with "script". "show" draws the render models, what
+// the bodies collide with, or both, with the render models see-through.
 
 #include "tuner_scene.h"
 #include "views.h"

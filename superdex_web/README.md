@@ -7,10 +7,10 @@ precomputed or streamed. A page embeds a scene with one element, `<superdex-scen
 
 | Scene | What it shows | Interaction |
 |---|---|---|
-| a `.superdex_tuner` file or prefab | the prefab, set up as SuperDex Studio and `superdex_asset_tuner` set it up, with the tuner file's loads | drag a body, a moving link, or a soft or rod actor to pull it; the page can drive the loads |
+| a `.superdex_tuner` file, prefab or SuperDex scene (`.superdex_scene`) | the prefab, or the scene's robots and their controllers, set up as SuperDex Studio and `superdex_asset_tuner` set them up, with the tuner file's loads | drag a body, a moving link, or a soft or rod actor to pull it; the page can drive the loads |
 | `hands_press`, `hands_cylinder`, `hands_pinch`, `hands_robots_press`, `hands_robots` | proxy hands at the workbench (`examples/proxy_hands/`): the OpenXR hand bot, and robot hands retargeted from it with their `.superdex_ik` files (the Wuji hand also with its skin, drawn as Studio draws a bot's skin), follow a scripted tracked hand with a pose controller, so they stop at what they touch and pick things up | as for a prefab; the script switch holds the hands where they are |
 
-Any `.superdex_tuner` file or prefab under `assets` plays: rigid bodies and articulated links are
+Any `.superdex_tuner` file, prefab or SuperDex scene under `assets` plays: rigid bodies and articulated links are
 drawn with their render models. Soft and rod actors are drawn deformed as simulated, from Mochi's
 node queries: a soft actor's visual mesh when Mochi deforms it (drawn with its textured render
 model when that is the visual mesh, as Studio processing makes it), else its contact skin, else

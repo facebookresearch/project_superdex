@@ -17,8 +17,9 @@ The scene starts when the visitor clicks it (or when it scrolls into view, with 
 
 ## What a scene is
 
-A scene is a file you already have: a `.superdex_tuner` file or a prefab, by its path under the
-assets folder. How a site shows it is the site's: a `scenes.json` beside its pages gives a file
+A scene is a file you already have, by its path under the assets folder: a `.superdex_tuner` file,
+a prefab, or a SuperDex scene (`.superdex_scene`), whose robots and their controllers run on like a
+prefab's bodies. How a site shows it is the site's: a `scenes.json` beside its pages gives a file
 scene's settings, by the same path the pages use:
 
 ```json
@@ -55,7 +56,7 @@ The test site, `../examples/site/`, has an example of each: `gallery.html`, `pla
 
 | Attribute | Meaning |
 |---|---|
-| `src` | the scene: a tuner file or prefab path under the assets folder, or a built-in scene's name |
+| `src` | the scene: a tuner file, prefab or SuperDex scene path under the assets folder, or a built-in scene's name |
 | `bundle` | the bundle's `index.json`; by default the one next to `superdex-embed.js` |
 | `rate` | physics rate [Hz], at least 60; the tuner file's own by default |
 | `loop` | `true` or `false`: replay the run when its duration ends; the scene's settings by default |

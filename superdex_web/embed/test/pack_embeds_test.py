@@ -447,6 +447,55 @@ class PackEmbedsTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self._pack(scene, public=True)
 
+    def test_a_superdex_scene_brings_its_bots_and_their_sensors_files(self) -> None:
+        # The sensor names its weights from its own folder, as superdex_robotics resolves them.
+        hand = "bots/hand/"
+        _write(self.assets, "bots/.superdex_root", "")
+        _write(self.assets, hand + "LICENSE", _CC_BY)
+        _write(
+            self.assets,
+            hand + "hand.superdex_bot",
+            {
+                "name": "hand",
+                "links": [
+                    {
+                        "sensors": [
+                            {
+                                "type": "SENSOR_SEED_V1_MLP",
+                                "name": "tip",
+                                "params": "tip.superdex_sensor",
+                            }
+                        ]
+                    }
+                ],
+            },
+        )
+        _write(
+            self.assets,
+            hand + "tip.superdex_sensor",
+            {"weightsPath": "models/tip.json"},
+        )
+        _write(self.assets, hand + "models/tip.json", "{}")
+        _write(
+            self.assets,
+            hand + "tuning/wave.superdex_scene",
+            {"bots": [{"name": "hand", "path": "//hand/hand.superdex_bot"}]},
+        )
+        index, files = self._pack(hand + "tuning/wave.superdex_scene")
+        self.assertEqual(
+            sorted(_unpack(files[index["packs"]["bots/hand"]["file"]])),
+            [
+                "/assets/bots/hand/hand.superdex_bot",
+                "/assets/bots/hand/models/tip.json",
+                "/assets/bots/hand/tip.superdex_sensor",
+                "/assets/bots/hand/tuning/wave.superdex_scene",
+            ],
+        )
+
+    def test_a_scene_must_be_a_file_the_runtime_loads(self) -> None:
+        with self.assertRaises(SystemExit):
+            self._pack("prefabs/box/render/box.glb")
+
     def test_a_bundle_never_overwrites_the_assets_or_the_site(self) -> None:
         packer = pack_embeds.Packer(self.assets, False, self.ibl, site=self.site)
         packer.add(_STAND)

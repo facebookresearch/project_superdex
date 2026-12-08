@@ -474,6 +474,41 @@ TEST(TunerScene, LoadsASuperDexSceneTunerWithItsRobotsLinksAndRenderModels) {
   EXPECT_TRUE(scene->IsDraggable(forearm));
 }
 
+// The SuperDex scene the tuner file above plays, on its own: its robots and their controllers,
+// without the tuner file's task or loads.
+TEST(TunerScene, LoadsASuperDexSceneOnItsOwn) {
+  std::unique_ptr<TunerScene> scene =
+      LoadScene(mochi::test::GetAssetPath("tasks/box_and_blocks/box_and_blocks.superdex_scene"));
+  ASSERT_NE(scene, nullptr);
+  EXPECT_FALSE(scene->GetBodies().empty());
+  EXPECT_GE(FindBody(*scene, "fr3_v2_2f_85/fr3_link5"), 0);
+  EXPECT_TRUE(scene->GetLoads().empty());
+}
+
+TEST(TunerScene, RefusesAFileThatIsNoTunerFilePrefabOrScene) {
+  std::string error;
+  EXPECT_EQ(
+      TunerScene::Load(
+          mochi::test::GetAssetPath("tasks/box_and_blocks/box_and_blocks.superdex_task"),
+          {},
+          error),
+      nullptr);
+  EXPECT_NE(error.find(".superdex_scene"), std::string::npos) << error;
+}
+
+TEST(TunerScene, RefusesPrefabOverridesForASuperDexSceneOnItsOwn) {
+  TunerSceneOptions options;
+  options.prefabOverrides = {{"scene.gravity", "[0, 0, 5]"}};
+  std::string error;
+  EXPECT_EQ(
+      TunerScene::Load(
+          mochi::test::GetAssetPath("tasks/box_and_blocks/box_and_blocks.superdex_scene"),
+          options,
+          error),
+      nullptr);
+  EXPECT_FALSE(error.empty());
+}
+
 TEST(TunerScene, RobotsFollowTheirControllerInputs) {
   // The task's script: the FR3 and its gripper pick the red block out of one compartment of the box
   // and place it in the other, 30 cm along y. The tool keeps on average within 4 cm of its

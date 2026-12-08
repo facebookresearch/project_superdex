@@ -23,6 +23,7 @@
 #include <superdex_asset_tuner/tuner_spec.h>
 #include <superdex_robotics/scene/bot_scene.h>
 #include <superdex_robotics/superdex_robotics.h>
+#include <superdex_robotics/utils/file_utils.h>
 
 #include <algorithm>
 #include <cmath>
@@ -354,6 +355,12 @@ TunerSkin MakeSkin(mochi::Actor& actor, HandSkin const& hand) {
   return skin;
 }
 
+// The prefab files Mochi loads.
+bool IsPrefabPath(std::string_view path) {
+  return path.ends_with(robotics::kPrefabExtension) || path.ends_with(".mochi_prefab") ||
+      path.ends_with(".mochi_scene");
+}
+
 } // namespace
 
 TunerScene::TunerScene() = default;
@@ -361,10 +368,25 @@ TunerScene::TunerScene() = default;
 std::unique_ptr<TunerScene>
 TunerScene::Load(std::string const& path, TunerSceneOptions const& options, std::string& outError) {
   tuner::TunerSpec spec;
-  if (!std::string_view(path).ends_with(tuner::kTunerFileExtension)) {
-    // Relative to the prefab itself, which stands in for the tuner file.
-    spec.prefab = ("./" + std::filesystem::path(path).filename().string()).c_str();
-  } else if (!tuner::LoadTunerSpecFromFile(path, {}, spec, outError)) {
+  // A prefab or SuperDex scene stands in for a tuner file beside it.
+  std::string const beside = "./" + std::filesystem::path(path).filename().string();
+  if (std::string_view(path).ends_with(tuner::kTunerFileExtension)) {
+    if (!tuner::LoadTunerSpecFromFile(path, {}, spec, outError)) {
+      return nullptr;
+    }
+  } else if (robotics::IsBotScenePath(path)) {
+    // Without a tuner file's task, overrides would have nothing to apply to.
+    if (!options.prefabOverrides.empty()) {
+      outError = path + ": a SuperDex scene on its own takes no prefab overrides.";
+      return nullptr;
+    }
+    spec.scene = beside.c_str();
+  } else if (IsPrefabPath(path)) {
+    spec.prefab = beside.c_str();
+  } else {
+    outError = path +
+        ": not a tuner file (.superdex_tuner), prefab (.superdex_prefab, .mochi_prefab, "
+        ".mochi_scene) or SuperDex scene (.superdex_scene).";
     return nullptr;
   }
   for (auto const& [overridePath, value] : options.prefabOverrides) {

@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-// Steps a tuner file or prefab without rendering and reports its speed, how far its bodies moved
-// and how closely its pose loads (a robot's tool path, a PosePath) tracked their targets, natively
-// or in WebAssembly under node.
+// Steps a tuner file, prefab or SuperDex scene without rendering and reports its speed, how far its
+// bodies moved and how closely its pose loads (a robot's tool path, a PosePath) tracked their
+// targets, natively or in WebAssembly under node.
 //
 // Usage: scene_bench <file> [duration in s, by default the tuner file's]
 

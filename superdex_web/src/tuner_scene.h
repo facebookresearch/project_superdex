@@ -111,11 +111,11 @@ struct TunerDeformable {
   mochi::real radius = 0.005_r;
 };
 
-/* @brief A `.superdex_tuner` file, or a prefab, simulated step by step the way SuperDex Studio and
- * `superdex_asset_tuner` set it up: the prefab, or the bot scene with its robots and their
- * controllers, with the tuner's overrides, a ground plane and the tuner's loads. A prefab plays as
- * a tuner file with no loads. Any dynamic rigid body can be dragged. Hands that follow scripted
- * tracked-hand motion can be added.
+/* @brief A `.superdex_tuner` file, a prefab or a SuperDex scene (`.superdex_scene`), simulated step
+ * by step the way SuperDex Studio and `superdex_asset_tuner` set it up: the prefab, or the
+ * SuperDex scene with its robots and their controllers, with the tuner's overrides, a ground plane
+ * and the tuner's loads. A prefab or SuperDex scene plays as a tuner file with no loads. Any
+ * dynamic rigid body can be dragged. Hands that follow scripted tracked-hand motion can be added.
  */
 class TunerScene {
  public:

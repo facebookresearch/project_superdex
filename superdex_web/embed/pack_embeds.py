@@ -69,8 +69,15 @@ _BOT_EXTENSIONS = (
     ".superdex_bot",
     ".superdex_ik",
     ".superdex_controller",
+    ".superdex_sensor",
 )
 _PREFAB_EXTENSIONS = (".superdex_prefab", ".mochi_prefab")
+# The files the runtime loads as scenes (TunerScene::Load).
+_SCENE_EXTENSIONS = (
+    ".superdex_tuner",
+    ".superdex_scene",
+    ".mochi_scene",
+) + _PREFAB_EXTENSIONS
 _PRIVATE_FOLDERS = ("internal", "experimental")
 _LICENSE_NAMES = (
     ("Attribution 4.0 International", "CC BY 4.0"),
@@ -166,6 +173,11 @@ class Packer:
         scene = self._id(path)
         if scene in self.scenes:
             return
+        if not path.endswith(_SCENE_EXTENSIONS):
+            raise SystemExit(
+                f"{scene}: not a tuner file, prefab or SuperDex scene"
+                f" ({', '.join(_SCENE_EXTENSIONS)})"
+            )
         found = {self._superdex_root(path)}
         self._referenced_files(path, found)
         keys = sorted({self._add_asset(file) for file in found})
