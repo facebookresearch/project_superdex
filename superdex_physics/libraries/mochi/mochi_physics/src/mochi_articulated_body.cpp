@@ -69,7 +69,7 @@ using namespace mochi::articulated;
 static constexpr real kDResRegularizationCoefficient = 1e-6_r;
 
 // Returns true if a and b hold numbers with the same bits. Unlike ==, this tells -0 from +0 and
-// matches NaN with itself, so identical inputs give identical results.
+// matches NaN with itself, so the inputs it matches give identical results.
 static MOCHI_FORCE_INLINE bool BitwiseIdentical(Span<real const> a, Span<real const> b) {
   using Bits = std::conditional_t<sizeof(real) == sizeof(uint32_t), uint32_t, uint64_t>;
   return std::ranges::equal(
@@ -88,8 +88,8 @@ bool CArticulatedSkinnedTransforms::Matches(
     TransformRT const& root,
     Span<TransformRT const> links,
     bool onAllNodes) const {
-  return !modifiedAfterSkinning && !worldFromLinks.empty() && (allNodes || !onAllNodes) &&
-      BitwiseIdenticalTransforms(worldFromRoot, root) &&
+  return !modifiesDisplacementsAfterSkinning && !worldFromLinks.empty() &&
+      (allNodes || !onAllNodes) && BitwiseIdenticalTransforms(worldFromRoot, root) &&
       std::ranges::equal(worldFromLinks, links, BitwiseIdenticalTransforms);
 }
 

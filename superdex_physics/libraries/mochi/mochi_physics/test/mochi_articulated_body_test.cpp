@@ -26,6 +26,7 @@
 #include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/constants.h>
+#include <mochi_core/utils/container_utils.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_physics/src/mochi_articulated_body.h>
 #include <mochi_physics/src/mochi_blended.h>
@@ -2917,8 +2918,9 @@ class CreateSkinnedArticulatedActorTest : public test::MochiSceneTestBase {
     return params;
   }
 
-  // Returns true if the skinned displacements of an actor at kStep are the skinning of its link
-  // transforms at kStep, computed from scratch, on the given nodes, or on all nodes if null.
+  // Returns true if the skinned displacements of an actor at kStep match, to tolerance, the
+  // skinning of its link transforms at kStep, computed from scratch, on the given nodes, or on all
+  // nodes if null.
   template <TimeStep kStep>
   [[nodiscard]] bool IsSkinningOfLinkTransforms(
       entt::entity entity,
@@ -2969,6 +2971,8 @@ TEST_F(CreateSkinnedArticulatedActorTest, JointPosePublishesSkinBeforeStep) {
   ASSERT_FALSE(pose.empty());
   Real3 constexpr kTranslation{1_r, 0_r, 0_r};
   pose[0] += kTranslation[0];
+  // Without a record, the pipeline skins at every call.
+  GetRegistry().remove<CArticulatedSkinnedTransforms>(GetEntity(actor));
 
   actor->SetArticulatedPoseFromJoints(pose, test::ExpectOK{});
 
@@ -3060,8 +3064,7 @@ TEST_F(CreateSkinnedArticulatedActorTest, ReuseRequiresIdenticalTransforms) {
   CArticulatedSkinnedTransforms record;
   record.worldFromLinks.push_back(TransformRT{});
   record.allNodes = true;
-  TransformRT negativeZero;
-  negativeZero.SetTranslation(Real3{std::copysign(0_r, -1_r), 0_r, 0_r});
+  TransformRT const negativeZero{Real3{std::copysign(0_r, -1_r), 0_r, 0_r}};
   EXPECT_TRUE(record.Matches(TransformRT{}, record.worldFromLinks, true));
   EXPECT_FALSE(record.Matches(negativeZero, record.worldFromLinks, true));
   EXPECT_FALSE(record.Matches(TransformRT{}, MakeSingletonConstSpan(negativeZero), true));
@@ -3069,7 +3072,7 @@ TEST_F(CreateSkinnedArticulatedActorTest, ReuseRequiresIdenticalTransforms) {
 
 // Under every integrator, with and without subsampling, a step leaves the skinning of the pose it
 // ends at and of its last stage start, also when it diverges or starts with boundary conditions
-// that move the pose.
+// that move the pose, and restoring a state brings back its skinned displacements bit for bit.
 TEST_F(CreateSkinnedArticulatedActorTest, StepLeavesSkinningOfFinalPose) {
   auto& reg = GetRegistry();
   _scene->SetGravity(kDefaultGravity); // Moves the pose at every step.
@@ -3094,8 +3097,8 @@ TEST_F(CreateSkinnedArticulatedActorTest, StepLeavesSkinningOfFinalPose) {
       auto const* activeNodes = ecs::TryGet<CActiveUniqueNodes const>(reg, entity);
       ASSERT_EQ(subsampled, activeNodes && activeNodes->Count() > 0 && activeNodes->Count() < 8);
 
-      // Stage-start skinning writes only the active nodes, as on master, so a value written to an
-      // inactive node's stage-start displacement stays.
+      // Stage-start skinning writes only the active nodes, so a value written to an inactive node's
+      // stage-start displacement stays.
       int inactiveNode = 0;
       auto const inactiveStageStartX = [&]() -> real& {
         return ecs::Get<CDisplacementSlice<real, TimeStep::StageStart, DisplacementLayer::Skinned>>(
@@ -3104,7 +3107,7 @@ TEST_F(CreateSkinnedArticulatedActorTest, StepLeavesSkinningOfFinalPose) {
       };
       if (subsampled) {
         Span<int const> const activeIds = activeNodes->ViewIds();
-        while (std::ranges::find(activeIds, inactiveNode) != activeIds.end()) {
+        while (Contains(activeIds, inactiveNode)) {
           ++inactiveNode;
         }
         inactiveStageStartX() = 9_r;
@@ -3113,7 +3116,6 @@ TEST_F(CreateSkinnedArticulatedActorTest, StepLeavesSkinningOfFinalPose) {
       auto const stepAndExpectSkinningOfPose = [&] {
         _scene->Step(CSceneTime::kDefaultTimeStep);
         EXPECT_TRUE(IsSkinningOfLinkTransforms<TimeStep::Current>(entity));
-        // Subsampled compounds skin the stage start on their active nodes only.
         EXPECT_TRUE(IsSkinningOfLinkTransforms<TimeStep::StageStart>(entity, activeNodes));
         EXPECT_TRUE(!subsampled || inactiveStageStartX() == 9_r);
       };
@@ -3121,6 +3123,10 @@ TEST_F(CreateSkinnedArticulatedActorTest, StepLeavesSkinningOfFinalPose) {
       for (int i = 0; i < kMaxIntegrationSteps; ++i) {
         stepAndExpectSkinningOfPose();
       }
+
+      // At the pose a step ends at, updating the derived state reuses its all-node skinning.
+      articulated::compound::UpdateDerivedStatePipeline(reg, MakeSingletonConstSpan(entity));
+      EXPECT_TRUE(ecs::Get<CArticulatedSkinnedTransforms const>(reg, entity).allNodes);
 
       // Restoring a state skins its pose exactly as stepping did, whether the restore recomputes
       // the skinning or, restoring twice in a row, reuses it.

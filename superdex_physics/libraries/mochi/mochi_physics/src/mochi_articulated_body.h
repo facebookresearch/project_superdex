@@ -87,9 +87,9 @@ struct CArticulatedSkinningData : public NoCopy {
  * skinned displacements hold, on all nodes or only on the active ones (see
  * @ref CActiveUniqueNodes).
  *
- * @details Skinning depends on nothing else that changes after creation, the active nodes
- * included, so the displacements are reused for identical transforms, unless something modifies
- * them after skinning. Verbose builds check each reuse. Articulated skins have one (see
+ * @details Besides these transforms, skinning depends only on data fixed at creation, the active
+ * nodes included, so the displacements are reused for identical transforms unless something
+ * modifies them after skinning. Verbose builds check each reuse. Articulated skins have one (see
  * @ref InitSkinMesh), and the systems treat it as optional: a compound without one skins at every
  * call. Like the displacements, it isn't captured.
  */
@@ -100,12 +100,12 @@ struct CArticulatedSkinnedTransforms : public NoCopy {
 
   // Set at creation if something modifies the displacements after skinning, as blending does.
   // TODO: Explore reusing the skinning of blended compounds too.
-  bool modifiedAfterSkinning = false;
+  bool modifiesDisplacementsAfterSkinning = false;
 
   /**
    * @brief Returns true if the displacements hold the skinning of @p root and @p links, on all
-   * nodes if @p onAllNodes: the transforms are identical to the recorded ones, the record covers
-   * all nodes if @p onAllNodes, and nothing modifies the displacements after skinning.
+   * nodes if @p onAllNodes: the transforms are bitwise identical to the recorded ones, the record
+   * covers those nodes, and nothing modifies the displacements after skinning.
    */
   [[nodiscard]] bool
   Matches(TransformRT const& root, Span<TransformRT const> links, bool onAllNodes) const;

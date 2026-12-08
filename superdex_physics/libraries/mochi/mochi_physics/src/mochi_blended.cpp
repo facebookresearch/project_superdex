@@ -114,7 +114,7 @@ static void InitBlendedMesh(
       e, ecs::Get<CArticulatedSkinningData const>(reg, e).restCoords.Rows());
 
   // Blending modifies the skinned displacements in place (see ResolveBlending).
-  ecs::Get<CArticulatedSkinnedTransforms>(reg, e).modifiedAfterSkinning = true;
+  ecs::Get<CArticulatedSkinnedTransforms>(reg, e).modifiesDisplacementsAfterSkinning = true;
 
   // Emplace the blending data component.
   auto const& softActors = ecs::Get<CBlendedComposition const>(reg, e).soft;
