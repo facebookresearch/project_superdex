@@ -1,0 +1,758 @@
+{
+  "base": "wuji_reorient.base.superdex_lab",
+  "metadata": {
+    "name": "Wuji palm-up cube reorientation on a Tianji M6, side-mounted on the Tianji PRO stand, Wuji Hand 2.2 skinned, rigid tips",
+    "description": "wuji_arm_reorient_tianji_side_wuji22_skinned.superdex_lab on its scene's rigid-tips copy (wuji_arm_reorient_tianji_side_wuji22_skinned_rigidtips.superdex_scene): the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips hand's two changes). Robots: ../wuji22/wuji22_tianji_robots_rigidtips.superdex_robots (the source's robots with the rigid-tips bots, so the lab finds its robot entry). Everything else is the source lab's. Start fix: the cube must not start inside a rigid hand link. resetValidity checks every hand link ('link_*', covers and pads included; the collision group the source lab checks has no covers) at depth 0 with 100 retries, where the source lab allows 2 mm on the collision group with 10 retries. Only these three resetValidity keys differ from the source lab; spawn point, noise, orientation, size and grasp draws are unchanged, so starts are the source's draws with overlapping ones redrawn. Step-0 rigid overlap, eval episodes 0-255 at seed 0: source 109/256 draws (worst -4.99 mm), this lab 4/256 (worst -0.18 mm; episodes 24, 35, 47, 136). Those residuals are edges or corners of the cube pressed into a link face, which the rule's vertex-in-box test cannot see. No draw used all 100 retries (identical with 1000). Note that when retries run out the runtime keeps the last draw without reporting it."
+  },
+  "scene": "wuji_arm_reorient_tianji_side_wuji22_skinned_rigidtips.superdex_scene",
+  "task": "wuji_arm_reorient_tianji.superdex_task",
+  "robots": "../wuji22/wuji22_tianji_robots_rigidtips.superdex_robots",
+  "slots": {
+    "right": {
+      "armEffortLimitScale": 0.9,
+      "bot": "tianji_wuji",
+      "taskFrame": "link_01_wrist",
+      "tcpFrame": "flange",
+      "gravityCompensated": false,
+      "controllers": {
+        "arm": "jsc_v3",
+        "end_effector": "actuator"
+      },
+      "endEffectorJoints": "bot",
+      "softLimitFactor": 0.9
+    }
+  },
+  "resetValidity": {
+    "object": "cube",
+    "links": "link_*",
+    "depth": 0.0,
+    "retries": 100,
+    "redrawResetDr": true
+  },
+  "dr": [
+    {
+      "key": "dr/robot/hand_link_friction_scale",
+      "target": "robot/groups/collision",
+      "temporal": "startup",
+      "distribution": [
+        "uniform_vec",
+        0.7,
+        1.3,
+        31,
+        {
+          "power": 2.0
+        }
+      ]
+    },
+    {
+      "key": "dr/robot/link_pseudo_inertia",
+      "target": "bot/tianji_wuji/links/{link_01_wrist,link_02_thumb_proximal,link_03_thumb_proximal_abd,link_04_thumb_middle,link_05_thumb_distal,link_06_thumb_nail,link_07_thumb_pad,link_09_index_finger_proximal,link_10_index_finger_proximal_abd,link_11_index_finger_middle,link_12_index_finger_distal,link_13_index_finger_nail,link_14_index_finger_pad,link_16_middle_finger_proximal,link_17_middle_finger_proximal_abd,link_18_middle_finger_middle,link_19_middle_finger_distal,link_21_middle_finger_pad,link_23_ring_finger_proximal,link_24_ring_finger_proximal_abd,link_25_ring_finger_middle,link_26_ring_finger_distal,link_28_ring_finger_pad,link_30_pinky_proximal,link_31_pinky_proximal_abd,link_32_pinky_middle,link_33_pinky_distal,link_34_pinky_nail,link_35_pinky_pad}",
+      "temporal": "startup",
+      "distribution": [
+        "uniform_box",
+        [
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25,
+          -0.4581453659370775,
+          -0.25,
+          -0.25,
+          -0.25
+        ],
+        [
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25,
+          0.2027325540540822,
+          0.25,
+          0.25,
+          0.25
+        ]
+      ]
+    },
+    {
+      "key": "dr/task/object_size_scale",
+      "target": "spawn/cube",
+      "temporal": "startup",
+      "distribution": [
+        "uniform",
+        0.85,
+        1.15
+      ]
+    },
+    {
+      "key": "dr/robot/link_shape_scale",
+      "target": "robot/groups/geometry",
+      "temporal": "startup",
+      "distribution": [
+        "uniform",
+        0.97,
+        1.03
+      ]
+    },
+    {
+      "key": "dr/task/object_mass_com",
+      "target": "spawn/cube",
+      "temporal": "startup",
+      "distribution": [
+        "uniform_box",
+        [
+          0.4,
+          -0.003,
+          -0.003,
+          -0.003
+        ],
+        [
+          1.6,
+          0.003,
+          0.003,
+          0.003
+        ]
+      ]
+    },
+    {
+      "key": "dr/robot/actuator_stiffness_scale",
+      "target": "actuator/robot/end_effector",
+      "temporal": "startup",
+      "distribution": [
+        "log_uniform_vec",
+        0.75,
+        1.5,
+        20
+      ]
+    },
+    {
+      "key": "dr/robot/actuator_damping_scale",
+      "target": "actuator/robot/end_effector",
+      "temporal": "startup",
+      "distribution": [
+        "log_uniform_vec",
+        0.5,
+        2.0,
+        20
+      ]
+    },
+    {
+      "key": "dr/robot/hand_joint_inertia_scale",
+      "target": "robot/end_effector/joints",
+      "temporal": "startup",
+      "distribution": [
+        "uniform_vec",
+        0.75,
+        1.3,
+        20
+      ]
+    },
+    {
+      "key": "dr/robot/hand_joint_offsets",
+      "target": "robot/end_effector/joints",
+      "temporal": "reset",
+      "distribution": [
+        "uniform_box",
+        [
+          -0.375,
+          0.0,
+          -0.375,
+          -0.375,
+          -0.375,
+          0.0,
+          -0.375,
+          -0.375,
+          -0.375,
+          0.0,
+          -0.375,
+          -0.375,
+          -0.375,
+          0.0,
+          -0.375,
+          -0.375,
+          -0.375,
+          0.0,
+          -0.375,
+          -0.375
+        ],
+        [
+          -0.125,
+          0.0,
+          -0.125,
+          -0.125,
+          -0.125,
+          0.0,
+          -0.125,
+          -0.125,
+          -0.125,
+          0.0,
+          -0.125,
+          -0.125,
+          -0.125,
+          0.0,
+          -0.125,
+          -0.125,
+          -0.125,
+          0.0,
+          -0.125,
+          -0.125
+        ]
+      ]
+    }
+  ],
+  "actionFilters": [
+    {
+      "kind": "diff_ik",
+      "controller": "arm",
+      "specOverrides": {
+        "jsc": {
+          "ik": {
+            "solve_rate": "sim",
+            "posture": {
+              "weight": 0.1,
+              "gain": 2.0,
+              "target": [
+                0.4902,
+                -1.189,
+                -1.037,
+                -1.5678,
+                -2.0086,
+                -0.4905,
+                0.8608
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "actions": [
+    {
+      "controller": "end_effector",
+      "clampToSoftLimits": true,
+      "scale": [
+        0.5
+      ],
+      "warmupS": 0.4
+    },
+    {
+      "controller": "arm",
+      "deltaFrom": "target",
+      "scale": [
+        0.01,
+        0.01,
+        0.01,
+        0.05,
+        0.05,
+        0.05
+      ],
+      "frame": "world",
+      "workspace": [
+        0.1
+      ],
+      "maxTilt": 0.6
+    }
+  ],
+  "observations": [
+    {
+      "name": "joint_pos_norm",
+      "feature": "end_effector.joints.normalized",
+      "history": 3,
+      "noise": "Uniform",
+      "noiseLow": -0.06,
+      "noiseHigh": 0.06
+    },
+    {
+      "name": "joint_target_error",
+      "feature": "end_effector.target_error.normalized",
+      "history": 3
+    },
+    {
+      "name": "cube_position",
+      "feature": "cube.translation_from_base",
+      "history": 3,
+      "noise": "Uniform",
+      "noiseLow": -0.008,
+      "noiseHigh": 0.008,
+      "noiseInjectProb": 0.02,
+      "noiseInjectUniform": 0.5
+    },
+    {
+      "name": "rotation_error",
+      "feature": "cube.rotation_error_to_goal.pose.rot6d_mjlab",
+      "history": 3,
+      "noise": "Gaussian",
+      "noiseStd": 0.05,
+      "noiseInjectProb": 0.02,
+      "noiseInjectSo3": true
+    },
+    {
+      "name": "last_action_t1",
+      "feature": "action",
+      "history": 3
+    },
+    {
+      "name": "arm_joints",
+      "feature": "arm.joints.normalized",
+      "noise": "Uniform",
+      "noiseLow": -0.01,
+      "noiseHigh": 0.01
+    },
+    {
+      "name": "tcp_position",
+      "feature": "tcp_from_start.translation",
+      "scale": [
+        10.0
+      ]
+    },
+    {
+      "name": "tcp_rotation",
+      "feature": "tcp_from_start.rotation"
+    },
+    {
+      "name": "tcp_command_position",
+      "feature": "command_from_start.translation",
+      "scale": [
+        10.0
+      ]
+    },
+    {
+      "name": "tcp_command_rotation",
+      "feature": "command_from_start.rotation"
+    },
+    {
+      "name": "gravity",
+      "feature": "gravity_from_base",
+      "scale": [
+        0.1019367991845056
+      ]
+    }
+  ],
+  "critic": [
+    {
+      "name": "joint_pos_norm",
+      "feature": "end_effector_sim.joints.normalized",
+      "history": 3
+    },
+    {
+      "name": "joint_target_error",
+      "feature": "end_effector_sim.target_error.normalized",
+      "history": 3
+    },
+    {
+      "name": "cube_position",
+      "feature": "cube.translation_from_base",
+      "history": 3
+    },
+    {
+      "name": "rotation_error",
+      "feature": "cube.rotation_error_to_goal.pose.rot6d_mjlab",
+      "history": 3
+    },
+    {
+      "name": "last_action_t1",
+      "feature": "action",
+      "history": 3
+    },
+    {
+      "name": "joint_pos_offset",
+      "feature": "end_effector_sim.joints.from_initial",
+      "history": 3
+    },
+    {
+      "name": "joint_vel",
+      "feature": "end_effector_sim.joint_velocities",
+      "history": 3
+    },
+    {
+      "name": "fingertips",
+      "feature": "end_effector.fingers.*.groups.distal.translation_from_base",
+      "history": 3,
+      "scale": [
+        5.0
+      ]
+    },
+    {
+      "name": "cube_pos",
+      "feature": "cube.translation_from_base"
+    },
+    {
+      "name": "rot_error",
+      "feature": "cube.rotation_error_to_goal.pose.rot6d_mjlab"
+    },
+    {
+      "name": "cube_linvel",
+      "feature": "cube.linear_velocity_from_base"
+    },
+    {
+      "name": "cube_angvel",
+      "feature": "cube.angular_velocity_from_base"
+    },
+    {
+      "name": "push_direction",
+      "feature": "push.direction"
+    },
+    {
+      "name": "push_velocity",
+      "feature": "push.velocity"
+    },
+    {
+      "name": "hold_progress",
+      "feature": "goal.hold_progress"
+    },
+    {
+      "name": "window_progress",
+      "feature": "goal.window_progress"
+    },
+    {
+      "name": "episode_progress",
+      "feature": "episode.progress"
+    },
+    {
+      "name": "reach_count",
+      "feature": "goal.reach_count"
+    },
+    {
+      "name": "cage_fill",
+      "feature": "cage_escape.state",
+      "clip": [
+        0.0,
+        10.0
+      ],
+      "scale": [
+        0.1
+      ]
+    },
+    {
+      "name": "dr_params",
+      "feature": "dr",
+      "keys": [
+        "dr/robot/hand_link_friction_scale",
+        "dr/task/object_mass_com[0]",
+        "dr/robot/actuator_stiffness_scale",
+        "dr/robot/actuator_damping_scale",
+        "",
+        "dr/task/object_size_scale"
+      ]
+    },
+    {
+      "name": "wrist_rotation",
+      "feature": "wrist_from_start.rotation"
+    },
+    {
+      "name": "arm_joints",
+      "feature": "arm.joints.normalized"
+    },
+    {
+      "name": "tcp_position",
+      "feature": "tcp_from_start.translation",
+      "scale": [
+        10.0
+      ]
+    },
+    {
+      "name": "tcp_rotation",
+      "feature": "tcp_from_start.rotation"
+    },
+    {
+      "name": "tcp_command_position",
+      "feature": "command_from_start.translation",
+      "scale": [
+        10.0
+      ]
+    },
+    {
+      "name": "tcp_command_rotation",
+      "feature": "command_from_start.rotation"
+    },
+    {
+      "name": "gravity",
+      "feature": "gravity_from_base",
+      "scale": [
+        0.1019367991845056
+      ]
+    },
+    {
+      "name": "arm_joint_vel",
+      "feature": "arm.joint_velocities",
+      "scale": [
+        0.1
+      ]
+    },
+    {
+      "name": "tcp_tracking",
+      "feature": "arm.tcp_target.translation_from_arm.tcp",
+      "scale": [
+        100.0
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "push",
+      "kind": "interval_push",
+      "params": {
+        "intervalS": [
+          0.6,
+          1.8
+        ],
+        "maxSpeedIncrease": 0.1,
+        "minSpeed": 0.05,
+        "object": "cube",
+        "ramp": "global.push_ramp",
+        "scale": "global.push_scale",
+        "startS": 3.0
+      }
+    },
+    {
+      "name": "tcp_from_start",
+      "kind": "pose_from_start",
+      "params": {
+        "object": "arm.tcp"
+      }
+    },
+    {
+      "name": "command_from_start",
+      "kind": "pose_from_start",
+      "params": {
+        "object": "arm.tcp_target"
+      }
+    },
+    {
+      "name": "wrist_from_start",
+      "kind": "pose_from_start",
+      "params": {
+        "object": "link_01_wrist"
+      }
+    },
+    {
+      "name": "joint_encoder_offset",
+      "kind": "randomize_field",
+      "params": {
+        "field": "encoder.offset",
+        "target": "robot/end_effector/joints",
+        "distribution": [
+          "uniform_vec",
+          -0.01,
+          0.01,
+          20
+        ],
+        "temporal": "reset"
+      }
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "metadata": {
+    "name": "Wuji palm-down reorientation, Wuji Hand 2.2",
+    "description": "wuji_reorient_palm_down.superdex_scene with the registry beta1 hand swapped for its Wuji Hand 2.2 counterpart, wuji22/bots/wuji_hand2_2_right_registry.superdex_bot: the registry Hand 2.2's geometry, masses and meshes under the same rules, with the beta1 joint and link names, composed so the wrist sits where the beta1 hand's does. Everything else is the template scene's."
+  },
+  "scene": {
+    "baseScene": "//wuji_reorient/scene/wuji_reorient.mochi_scene",
+    "spawnablePrefabs": [
+      {
+        "name": "cube",
+        "path": "//wuji_reorient/scene/cube_default_contact.superdex_prefab"
+      }
+    ]
+  },
+  "bots": [
+    {
+      "name": "wuji",
+      "path": "//wuji22/bots/wuji_hand2_2_right_registry.superdex_bot",
+      "parentFromBot": {
+        "rotation": [
+          -0.7071067811865476,
+          0.7071067811865476,
+          0,
+          0
+        ]
+      },
+      "initialPose": [
+        0.8,
+        -0.3,
+        0.5,
+        0.4,
+        0.45,
+        -0.15,
+        0.8,
+        0.5,
+        0.45,
+        0.0,
+        0.9,
+        0.3,
+        0.6,
+        0.15,
+        1.1,
+        0.2,
+        1.2,
+        0.2,
+        0.8,
+        0.4
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "name": "hand",
+      "controlledBots": [
+        "wuji"
+      ]
+    }
+  ]
+}

@@ -12,6 +12,7 @@ position above the table. One lab per robot; the labs differ only in the robot t
 | `reach_fr3_wuji_left.superdex_lab` | FR3 v2 + left Wuji hand, in the scene's left slot |
 | `reach_tianji_wuji.superdex_lab` | Tianji M6 + unskinned Wuji hand on an upright base (`bots/lab_scenes/tianji_tabletop`), the hand under its joint PD; the goal box in the arm base's frame |
 | `reach_tianji_wuji_side_stationy.superdex_lab` | Tianji M6 + unskinned Wuji hand, side-mounted on the Tianji PRO stand (`bots/lab_scenes/tianji_side_tabletop`). The task frame is the bot's `task_origin` link, at the pose an upright base would have; the goal box's y max is 0.18 m (reachable space at the side mount) |
+| `reach_fr3_wuji{,_left}_wuji22_skinned_rigidtips.superdex_lab`, `reach_tianji_wuji_side_stationy_wuji22_skinned_rigidtips.superdex_lab` | The FR3 (right, left) and side-mounted Tianji labs with the skinned Wuji Hand 2.2, its five fingertip pads rigid (`../wuji22/`) |
 | `reach.ppo.superdex_learn` | Upstream's Reach PPO settings (RSL-RL's runner config, 1500 iterations) |
 
 The robots' roles (arm joints, base link, TCP, collision links) and controllers come from

@@ -10,5 +10,5 @@ and NOTICE are there); the files here put it where the labs' beta1 robots put th
 | `bots/fr3_v2_wuji22_registry*_{right,left}.superdex_bot` | FR3 v2 with the 2.2 hand on the beta1 hand's mounts, unskinned and skinned with rigid tips |
 | `bots/tianji_m6_wuji22_registry_right*.superdex_bot` | Tianji M6 with the 2.2 hand, upright, unskinned and skinned with rigid tips |
 | `bots/tianji_wuji22_side_stationy_right_tabletop*.superdex_bot` | The same on the Tianji PRO stand's side mount at the station's y, with the `task_origin` link (`bots/lab_scenes/tianji_side_tabletop`) |
-| `lab_scenes/*.mochi_bot_scene` | The FR3 tabletop and the side-mounted Tianji tabletop with the skinned rigid-tips robots |
+| `lab_scenes/*.superdex_scene` | The FR3 tabletop and the side-mounted Tianji tabletop with the skinned rigid-tips robots |
 | `wuji22_robots.superdex_robots`, `wuji22_robots_rigidtips.superdex_robots`, `wuji22_tianji_robots_rigidtips.superdex_robots` | The robots registries the 2.2 labs name (`robots`) |

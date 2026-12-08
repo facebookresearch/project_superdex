@@ -1,0 +1,66 @@
+{
+  "metadata": {
+    "name": "Wuji reorientation on an FR3 (left), Wuji Hand 2.2 skinned, rigid tips",
+    "description": "wuji_arm_reorient_fr3_left_wuji22_skinned.superdex_scene with its hand swapped for the rigid-tips hand wuji22/bots/fr3_v2_wuji22_registry_skinned_rigid_tips_left.superdex_bot: the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips hand's two changes). Everything else is the source scene's."
+  },
+  "scene": {
+    "baseScene": "//wuji_reorient/scene/wuji_reorient.mochi_scene",
+    "spawnablePrefabs": [
+      {
+        "name": "cube",
+        "path": "//wuji_reorient/scene/cube_default_contact.superdex_prefab"
+      }
+    ]
+  },
+  "bots": [
+    {
+      "name": "fr3_wuji",
+      "path": "//wuji22/bots/fr3_v2_wuji22_registry_skinned_rigid_tips_left.superdex_bot",
+      "parentFromBot": {
+        "rotation": [
+          -0.7071067811865476,
+          0,
+          0,
+          0.7071067811865476
+        ]
+      },
+      "initialPose": [
+        0.4179,
+        0.1918,
+        0.1918,
+        -2.3786,
+        -1.6109,
+        1.3725,
+        -0.6701,
+        0.8,
+        -0.3,
+        0.5,
+        0.4,
+        0.45,
+        -0.15,
+        0.8,
+        0.5,
+        0.45,
+        0.0,
+        0.9,
+        0.3,
+        0.6,
+        0.15,
+        1.1,
+        0.2,
+        1.2,
+        0.2,
+        0.8,
+        0.4
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "name": "left",
+      "controlledBots": [
+        "fr3_wuji"
+      ]
+    }
+  ]
+}
