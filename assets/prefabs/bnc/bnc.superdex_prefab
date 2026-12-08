@@ -1,0 +1,37 @@
+{
+  "contactPairParamsOverrides": [
+    {
+      "actors": [
+        "male/bnc_male/housing",
+        "female/base"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.4
+      }
+    },
+    {
+      "actors": [
+        "male/bnc_male/grip",
+        "female/base"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.4
+      }
+    }
+  ],
+  "prefabs": [
+    {
+      "name": "male",
+      "path": "./bnc_male/bnc_male.superdex_prefab"
+    },
+    {
+      "name": "female",
+      "path": "./bnc_female/bnc_female.superdex_prefab",
+      "translation": [
+        2.7694433413216757e-09,
+        1.8217214403648541e-09,
+        5.0102446063488015e-14
+      ]
+    }
+  ]
+}

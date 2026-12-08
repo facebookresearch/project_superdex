@@ -1,0 +1,32 @@
+{
+  "_comment": "Exported using SuperDex CAD Exporter V1.1.0",
+  "actors": {
+    "rigid": [
+      {
+        "centerOfMass": [
+          3.2730682608672623e-09,
+          1.0431125962995225e-09,
+          0.0067063323222100735
+        ],
+        "contact": {
+          "penaltyCoefficient": 99999997952,
+          "penaltySmoothingHalfDistance": 9.9999997473787516e-05,
+          "penaltyThresholdDefault": 9.9999997473787516e-05
+        },
+        "isStatic": true,
+        "mass": 0.0018591026309877634,
+        "momentOfInertia": [
+          8.4175653114471061e-08,
+          1.8157276084149881e-14,
+          1.9977360152419188e-14,
+          8.4234407893291063e-08,
+          -1.3561728474974829e-14,
+          4.9388248157811176e-08
+        ],
+        "name": "base",
+        "renderModel": "./render/base_render.glb",
+        "shape": "./collision/base_collision.mochi.h5"
+      }
+    ]
+  }
+}

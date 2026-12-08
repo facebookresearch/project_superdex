@@ -1,0 +1,603 @@
+{
+  "assetsRoot": "",
+  "comment": "A hand recording of this pair (the female on a force/torque sensor, the plug put on and taken off twice), as slow ramps. The plug starts on the female with its bayonet slots over the studs. Push up to 12 N: the studs clear the slots' entry lip at about 9 N (peak push in the recording: 7.8 and 9.2 N). Holding 2 N, twist clockwise: the studs climb the helix against the plunger spring and drop into the detent at about 75 mNm (recording: 74 and 87 mNm). Released, the plug stays locked. Holding 2 N, twist back: it leaves the detent at about 103 mNm (recording: 104 and 107 mNm). Then a pose path lifts it off: the grip band at the mouth of the plug holds it until the path pulls about 6.2 N (recording: 6.0 and 6.5 N).",
+  "loads": [
+    {
+      "direction": [
+        0,
+        0,
+        -1
+      ],
+      "drive": {
+        "dampingRatio": 1,
+        "maxAcceleration": 30,
+        "maxAngularAcceleration": 30,
+        "responseHz": 6,
+        "rotDampingRatio": 1,
+        "rotResponseHz": 4,
+        "rotation": true
+      },
+      "enabled": true,
+      "frame": "World",
+      "name": "push",
+      "pointLocal": [
+        0,
+        0,
+        0.017430000007152557
+      ],
+      "pointWorld": [
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "animateDirection": false,
+        "animatePoint": false,
+        "end": 0,
+        "fallTime": 0,
+        "freqHz": 1,
+        "keys": [
+          {
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "interpolation": "Linear",
+            "point": [
+              0,
+              0,
+              0
+            ],
+            "time": 0.20000000000000001,
+            "value": 0
+          },
+          {
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "interpolation": "Linear",
+            "point": [
+              0,
+              0,
+              0
+            ],
+            "time": 3.2000000000000002,
+            "value": 12
+          },
+          {
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "interpolation": "Linear",
+            "point": [
+              0,
+              0,
+              0
+            ],
+            "time": 3.5,
+            "value": 2
+          },
+          {
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "interpolation": "Linear",
+            "point": [
+              0,
+              0,
+              0
+            ],
+            "time": 6.5,
+            "value": 2
+          },
+          {
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "interpolation": "Linear",
+            "point": [
+              0,
+              0,
+              0
+            ],
+            "time": 6.5999999999999996,
+            "value": 0
+          },
+          {
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "interpolation": "Linear",
+            "point": [
+              0,
+              0,
+              0
+            ],
+            "time": 7.5999999999999996,
+            "value": 0
+          },
+          {
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "interpolation": "Linear",
+            "point": [
+              0,
+              0,
+              0
+            ],
+            "time": 7.9000000000000004,
+            "value": 2
+          },
+          {
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "interpolation": "Linear",
+            "point": [
+              0,
+              0,
+              0
+            ],
+            "time": 10.9,
+            "value": 2
+          },
+          {
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "interpolation": "Linear",
+            "point": [
+              0,
+              0,
+              0
+            ],
+            "time": 11,
+            "value": 0
+          }
+        ],
+        "kind": "Keyframes",
+        "magnitude": 1,
+        "offset": 0,
+        "phase": 0,
+        "riseTime": 1,
+        "start": 0
+      },
+      "target": "male/bnc_male/housing",
+      "type": "Force",
+      "waypoints": []
+    },
+    {
+      "direction": [
+        0,
+        0,
+        -1
+      ],
+      "drive": {
+        "dampingRatio": 1,
+        "maxAcceleration": 30,
+        "maxAngularAcceleration": 30,
+        "responseHz": 6,
+        "rotDampingRatio": 1,
+        "rotResponseHz": 4,
+        "rotation": true
+      },
+      "enabled": true,
+      "frame": "World",
+      "name": "lock",
+      "pointLocal": [
+        0,
+        0,
+        0
+      ],
+      "pointWorld": [
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "animateDirection": false,
+        "animatePoint": false,
+        "end": 0,
+        "fallTime": 0,
+        "freqHz": 1,
+        "keys": [
+          {
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "interpolation": "Linear",
+            "point": [
+              0,
+              0,
+              0
+            ],
+            "time": 3.5,
+            "value": 0
+          },
+          {
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "interpolation": "Linear",
+            "point": [
+              0,
+              0,
+              0
+            ],
+            "time": 6.5,
+            "value": 0.11999999731779099
+          },
+          {
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "interpolation": "Linear",
+            "point": [
+              0,
+              0,
+              0
+            ],
+            "time": 6.5999999999999996,
+            "value": 0
+          }
+        ],
+        "kind": "Keyframes",
+        "magnitude": 1,
+        "offset": 0,
+        "phase": 0,
+        "riseTime": 1,
+        "start": 0
+      },
+      "target": "male/bnc_male/housing",
+      "type": "Torque",
+      "waypoints": []
+    },
+    {
+      "direction": [
+        -1.4458535702033259e-07,
+        0,
+        0.9999997615814209
+      ],
+      "drive": {
+        "dampingRatio": 1,
+        "maxAcceleration": 30,
+        "maxAngularAcceleration": 30,
+        "responseHz": 6,
+        "rotDampingRatio": 1,
+        "rotResponseHz": 4,
+        "rotation": true
+      },
+      "enabled": false,
+      "frame": "World",
+      "name": "retention",
+      "pointLocal": [
+        -2.3049480102343978e-09,
+        4.1843161345602771e-19,
+        0.017429906874895096
+      ],
+      "pointWorld": [
+        -3.7193920980679734e-20,
+        4.1843161345602771e-19,
+        0.017429906874895096
+      ],
+      "profile": {
+        "animateDirection": false,
+        "animatePoint": false,
+        "end": 0,
+        "fallTime": 0,
+        "freqHz": 1,
+        "keys": [],
+        "kind": "Envelope",
+        "magnitude": 50,
+        "offset": 0,
+        "phase": 0,
+        "riseTime": 0.25,
+        "start": 7
+      },
+      "target": "male/bnc_male/housing",
+      "type": "Force",
+      "waypoints": []
+    },
+    {
+      "direction": [
+        0,
+        0,
+        1
+      ],
+      "drive": {
+        "dampingRatio": 1,
+        "maxAcceleration": 30,
+        "maxAngularAcceleration": 30,
+        "responseHz": 6,
+        "rotDampingRatio": 1,
+        "rotResponseHz": 4,
+        "rotation": true
+      },
+      "enabled": true,
+      "frame": "World",
+      "name": "unlock",
+      "pointLocal": [
+        0,
+        0,
+        0
+      ],
+      "pointWorld": [
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "animateDirection": false,
+        "animatePoint": false,
+        "end": 0,
+        "fallTime": 0,
+        "freqHz": 1,
+        "keys": [
+          {
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "interpolation": "Linear",
+            "point": [
+              0,
+              0,
+              0
+            ],
+            "time": 7.9000000000000004,
+            "value": 0
+          },
+          {
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "interpolation": "Linear",
+            "point": [
+              0,
+              0,
+              0
+            ],
+            "time": 10.9,
+            "value": 0.15000000596046448
+          },
+          {
+            "direction": [
+              1,
+              0,
+              0
+            ],
+            "interpolation": "Linear",
+            "point": [
+              0,
+              0,
+              0
+            ],
+            "time": 11,
+            "value": 0
+          }
+        ],
+        "kind": "Keyframes",
+        "magnitude": 1,
+        "offset": 0,
+        "phase": 0,
+        "riseTime": 1,
+        "start": 0
+      },
+      "target": "male/bnc_male/housing",
+      "type": "Torque",
+      "waypoints": []
+    },
+    {
+      "direction": [
+        1,
+        0,
+        0
+      ],
+      "drive": {
+        "dampingRatio": 1,
+        "maxAcceleration": 0,
+        "maxAngularAcceleration": 0,
+        "responseHz": 200,
+        "rotDampingRatio": 1,
+        "rotResponseHz": 300,
+        "rotation": true
+      },
+      "enabled": true,
+      "frame": "World",
+      "name": "pull",
+      "pointLocal": [
+        0,
+        0,
+        0.017430000007152557
+      ],
+      "pointWorld": [
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "animateDirection": false,
+        "animatePoint": false,
+        "end": 0,
+        "fallTime": 0,
+        "freqHz": 1,
+        "keys": [],
+        "kind": "Constant",
+        "magnitude": 1,
+        "offset": 0,
+        "phase": 0,
+        "riseTime": 1,
+        "start": 0
+      },
+      "target": "male/bnc_male/housing",
+      "type": "PosePath",
+      "waypoints": [
+        {
+          "drive": "Off",
+          "interpolation": "Step",
+          "position": [
+            0,
+            0,
+            0.017430000007152557
+          ],
+          "rotation": [
+            0,
+            0,
+            1.5707963705062866
+          ],
+          "time": 0
+        },
+        {
+          "drive": "On",
+          "interpolation": "Smooth",
+          "position": [
+            0,
+            0,
+            0.017729999497532845
+          ],
+          "rotation": [
+            0,
+            0,
+            1.5707963705062866
+          ],
+          "time": 11
+        },
+        {
+          "drive": "On",
+          "interpolation": "Smooth",
+          "position": [
+            0,
+            0,
+            0.029430000111460686
+          ],
+          "rotation": [
+            0,
+            0,
+            1.5707963705062866
+          ],
+          "time": 12.5
+        },
+        {
+          "drive": "On",
+          "interpolation": "Smooth",
+          "position": [
+            0,
+            0,
+            0.029430000111460686
+          ],
+          "rotation": [
+            0,
+            0,
+            1.5707963705062866
+          ],
+          "time": 13
+        }
+      ]
+    }
+  ],
+  "plots": [
+    {
+      "channels": [
+        "male/bnc_male/housing.pos.z"
+      ],
+      "height": 160
+    },
+    {
+      "channels": [
+        "male/bnc_male/housing.rotvecUnwrapped.z"
+      ],
+      "height": 160
+    },
+    {
+      "channels": [
+        "load.push.mag",
+        "load.pull.mag"
+      ],
+      "height": 160
+    },
+    {
+      "channels": [
+        "load.lock.mag",
+        "load.unlock.mag"
+      ],
+      "height": 160
+    },
+    {
+      "channels": [
+        "male/bnc_male/joint_plunger.q0"
+      ],
+      "height": 160
+    }
+  ],
+  "prefab": "./bnc.superdex_prefab",
+  "prefabOverrides": [
+    {
+      "path": "prefabs[name=male].translation",
+      "value": "[0, 0, 0.002]"
+    },
+    {
+      "path": "prefabs[name=male].rotation",
+      "value": "[0, 0, 0.70710678118654757, 0.70710678118654757]"
+    }
+  ],
+  "probes": [
+    {
+      "ignoreGround": false,
+      "kind": "BodyPose",
+      "target": "male/bnc_male/housing"
+    },
+    {
+      "ignoreGround": false,
+      "kind": "JointState",
+      "target": "male/bnc_male/joint_plunger"
+    },
+    {
+      "ignoreGround": false,
+      "kind": "ContactForce",
+      "target": "male/bnc_male/housing"
+    },
+    {
+      "ignoreGround": false,
+      "kind": "ContactForce",
+      "target": "male/bnc_male/plunger"
+    }
+  ],
+  "run": {
+    "dt": 0.001,
+    "duration": 13,
+    "groundPlane": false,
+    "record": {
+      "contactForces": false,
+      "enabled": true
+    },
+    "singleThreaded": true
+  },
+  "stopConditions": []
+}

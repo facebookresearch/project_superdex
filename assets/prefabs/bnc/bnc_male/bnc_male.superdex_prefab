@@ -1,0 +1,114 @@
+{
+  "_comment": "Exported using SuperDex CAD Exporter V1.1.0",
+  "actors": {
+    "articulated": [
+      {
+        "joints": [
+          {
+            "name": "world_joint",
+            "type": "Free"
+          },
+          {
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "limitStiffness": 18000,
+            "maxLimit": [
+              0,
+              0,
+              0.00040000000000000002
+            ],
+            "minLimit": [
+              0,
+              0,
+              0
+            ],
+            "name": "joint_plunger",
+            "type": "Prismatic"
+          },
+          {
+            "name": "joint_grip",
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "centerOfMass": [
+              -3.7193920980679734e-20,
+              4.1843161345602771e-19,
+              0.017429906874895096
+            ],
+            "contact": {
+              "penaltyCoefficient": 999999995904,
+              "penaltySmoothingHalfDistance": 9.9999997473787516e-05,
+              "penaltyThresholdDefault": 9.9999997473787516e-05
+            },
+            "mass": 0.00086873723194003105,
+            "momentOfInertia": [
+              3.2281807449408007e-08,
+              -2.3006017924043221e-10,
+              2.1343721404879811e-25,
+              3.2586267906253852e-08,
+              4.4769094882913617e-24,
+              3.0006461315679189e-08
+            ],
+            "name": "housing",
+            "renderModel": "./render/housing_render.glb",
+            "shape": "./collision/housing_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              -7.546584049177369e-36,
+              7.6354076126792158e-20,
+              0.021643476560711861
+            ],
+            "contact": {
+              "penaltySmoothingHalfDistance": 9.9999997473787516e-05,
+              "penaltyThresholdDefault": 9.9999997473787516e-05
+            },
+            "mass": 0.00046253416803665459,
+            "momentOfInertia": [
+              6.233306759639845e-09,
+              6.4165456681433374e-42,
+              -1.501631434370474e-41,
+              6.233306759639845e-09,
+              -2.3316985572289371e-29,
+              3.7253662377167984e-09
+            ],
+            "name": "plunger",
+            "parentLink": 0,
+            "renderModel": "./render/plunger_render.glb",
+            "shape": "./collision/plunger_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              0,
+              0,
+              0.0097400000000000004
+            ],
+            "contact": {
+              "penaltyCoefficient": 13000000000,
+              "penaltySmoothingHalfDistance": 9.9999997473787516e-05,
+              "penaltyThresholdDefault": 9.9999997473787516e-05
+            },
+            "mass": 1.0000000000000001e-05,
+            "momentOfInertia": [
+              1.2e-10,
+              0,
+              0,
+              1.2e-10,
+              0,
+              2.3500000000000001e-10
+            ],
+            "name": "grip",
+            "parentLink": 0,
+            "shape": "./collision/grip_collision.mochi.h5"
+          }
+        ],
+        "name": "bnc_male"
+      }
+    ]
+  }
+}
