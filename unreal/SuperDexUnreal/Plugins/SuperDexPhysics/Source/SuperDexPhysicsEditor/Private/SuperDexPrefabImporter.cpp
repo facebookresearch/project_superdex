@@ -892,10 +892,14 @@ UMochiArticulation* FSuperDexPrefabImporter::ImportArticulation(
       MassScale *= Link.shapeScale;
     }
     ApplyDiagonalScaleToInertia(Link.centerOfMass, Link.mass, Link.momentOfInertia, MassScale);
-    Link.shapeScale *= Scale;
-    Link.shapeTranslation *= Scale;
-    Link.renderModelScale *= Scale;
-    Link.renderModelTranslation *= Scale;
+    const mochi::prefab::ModelPlacement ShapePlacement =
+        mochi::prefab::GetShapePlacement(Link, Scale);
+    Link.shapeScale = ShapePlacement.scale;
+    Link.shapeTranslation = ShapePlacement.transform.GetTranslation();
+    const mochi::prefab::ModelPlacement RenderPlacement =
+        mochi::prefab::GetRenderModelPlacement(Link, Scale);
+    Link.renderModelScale = RenderPlacement.scale;
+    Link.renderModelTranslation = RenderPlacement.transform.GetTranslation();
     FMochiArticulatedLink& Converted = Links.AddDefaulted_GetRef();
     Converted.FromMochi(Link, M2U);
     if (Converted.Name.IsNone()) {
@@ -1358,13 +1362,8 @@ void FSuperDexPrefabImporter::AddRigidActor(
   const FTransform ActorToParent(
       M2U.RotationToUnreal(Actor.rotation), M2U.TranslationToUnreal(Actor.translation));
   const FTransform ShapeToActor = GetShapeToActor(Actor, M2U);
-  const FVector Scale = ShapeToActor.GetScale3D();
-  // Placed as Mochi bakes the shape: the actor's scale applies in the model's frame, not to the
-  // model's offset.
-  const FTransform RenderToActor(
-      M2U.RotationToUnreal(Actor.renderModelRotation),
-      M2U.TranslationToUnreal(Actor.renderModelTranslation),
-      M2U.DirectionToUnreal(Actor.renderModelScale).GetAbs() * Scale);
+  const FTransform RenderToActor =
+      PlacementToUnreal(mochi::prefab::GetRenderModelPlacement(Actor, 1_r), M2U);
 
   if (!Model) {
     if (RenderModel) {

@@ -482,6 +482,40 @@ TEST(Prefab, ScaleArticulatedActorParams) {
   }
 }
 
+// An actor's scale scales its models but not their offsets, which only the enclosing prefabs' scale
+// does; an articulated link's actor scale scales both.
+TEST(Prefab, ModelPlacements) {
+  Quaternion const shapeRotation = Normalize(Quaternion{0.1_r, 0.2_r, 0.3_r, 0.9_r});
+  Quaternion const renderRotation = Normalize(Quaternion{0.4_r, 0_r, 0_r, 0.9_r});
+  prefab::RigidActorPrefab rigid;
+  rigid.scale = {2_r, 3_r, 4_r};
+  rigid.shapeRotation = shapeRotation;
+  rigid.shapeTranslation = {1_r, 2_r, 3_r};
+  rigid.renderModelScale = {1_r, 2_r, 0.5_r};
+  rigid.renderModelRotation = renderRotation;
+  rigid.renderModelTranslation = {-1_r, 0_r, 1_r};
+  prefab::ModelPlacement const rigidShape = prefab::GetShapePlacement(rigid, 0.5_r);
+  EXPECT_EQ(rigidShape.scale, (Real3{1_r, 1.5_r, 2_r}));
+  EXPECT_EQ(rigidShape.transform, TransformRT(shapeRotation, Real3{0.5_r, 1_r, 1.5_r}));
+  prefab::ModelPlacement const rigidRender = prefab::GetRenderModelPlacement(rigid, 0.5_r);
+  EXPECT_EQ(rigidRender.scale, (Real3{1_r, 3_r, 1_r}));
+  EXPECT_EQ(rigidRender.transform, TransformRT(renderRotation, Real3{-0.5_r, 0_r, 0.5_r}));
+
+  prefab::ArticulatedLinkPrefab link;
+  link.shapeScale = {1_r, 2_r, 3_r};
+  link.shapeRotation = shapeRotation;
+  link.shapeTranslation = {1_r, 0_r, 0_r};
+  link.renderModelScale = {0.5_r, 0.5_r, 1_r};
+  link.renderModelRotation = renderRotation;
+  link.renderModelTranslation = {0_r, 0_r, -1_r};
+  prefab::ModelPlacement const linkShape = prefab::GetShapePlacement(link, 2_r);
+  EXPECT_EQ(linkShape.scale, (Real3{2_r, 4_r, 6_r}));
+  EXPECT_EQ(linkShape.transform, TransformRT(shapeRotation, Real3{2_r, 0_r, 0_r}));
+  prefab::ModelPlacement const linkRender = prefab::GetRenderModelPlacement(link, 2_r);
+  EXPECT_EQ(linkRender.scale, (Real3{1_r, 1_r, 2_r}));
+  EXPECT_EQ(linkRender.transform, TransformRT(renderRotation, Real3{0_r, 0_r, -2_r}));
+}
+
 // Verifies that actor.scale on an articulated actor scales both joint (parentLinkFromJoint)
 // and link (parentJointFromLink) translations, and that it composes correctly with per-link
 // shape transforms (shapeScale / shapeRotation / shapeTranslation).

@@ -76,24 +76,22 @@ void CollectRenderModels(
   auto const fullName = [&](std::string_view name) {
     return namePrefix.empty() ? std::string(name) : namePrefix + "/" + std::string(name);
   };
-  // Placed the way Mochi bakes shapes: the actor's scale applies to the model's scale, and to its
-  // offset only for an articulated link.
-  auto const renderModel =
-      [&](auto const& part, real offsetScale, Real3 const& modelScale, TunerBody& body) {
-        if (!part.renderModelFile.empty()) {
-          body.renderModelFile =
-              mochi::prefab::GetPrefabFullPath(part.renderModelFile.c_str(), assetsRoot, prefabPath)
-                  .c_str();
-        }
-        body.actorFromRenderModel =
-            mochi::TransformRT(part.renderModelRotation, offsetScale * part.renderModelTranslation);
-        body.renderModelScale = modelScale * part.renderModelScale;
-      };
+  auto const renderModel = [&](auto const& part, real partScale, TunerBody& body) {
+    if (!part.renderModelFile.empty()) {
+      body.renderModelFile =
+          mochi::prefab::GetPrefabFullPath(part.renderModelFile.c_str(), assetsRoot, prefabPath)
+              .c_str();
+    }
+    mochi::prefab::ModelPlacement const placement =
+        mochi::prefab::GetRenderModelPlacement(part, partScale);
+    body.actorFromRenderModel = placement.transform;
+    body.renderModelScale = placement.scale;
+  };
   auto const addActors = [&](auto const& actors) {
     for (auto const& actor : actors) {
       TunerBody body;
       body.name = fullName(actor.name.c_str());
-      renderModel(actor, scale, scale * actor.scale, body);
+      renderModel(actor, scale, body);
       outBodies[body.name] = body;
     }
   };
@@ -110,7 +108,7 @@ void CollectRenderModels(
     for (mochi::prefab::ArticulatedLinkPrefab const& link : actor.links) {
       TunerBody body;
       body.name = fullName(actor.name.c_str()) + "/" + link.name.c_str();
-      renderModel(link, actorScale, Real3{actorScale, actorScale, actorScale}, body);
+      renderModel(link, actorScale, body);
       outBodies[fullName(actor.name.c_str()) + "#" + link.name.c_str()] = body;
     }
   }

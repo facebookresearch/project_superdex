@@ -74,6 +74,7 @@ void mochi::DeclareMochiPhysics_MochiPhysicsPrefab([[maybe_unused]] nb::module_&
   registry.StoreClass(nb::class_<mochi::prefab::ScenePrefab>(m_prefab, "ScenePrefab", "Top-level prefab describing a complete or partial physics scene (possibly just\none actor)."));
   registry.StoreClass(nb::class_<mochi::prefab::PrefabParams>(m_prefab, "PrefabParams", "Parameters for instantiating a :class:`~superdex.physics.prefab.ScenePrefab`\ninto a :class:`~superdex.physics.Scene`."));
   registry.StoreClass(nb::class_<mochi::prefab::AddToSceneResult>(m_prefab, "AddToSceneResult", "Struct used to return all created actors and constraints from\n:func:`~superdex.physics.prefab.add_to_scene`.\n\nNote:\n    The returned pointers are non-owning. They remain valid as long as the\n    :class:`~superdex.physics.Scene` is alive and the actors/constraints have\n    not been destroyed."));
+  registry.StoreClass(nb::class_<mochi::prefab::ModelPlacement>(m_prefab, "ModelPlacement", "Where a model sits in its actor's frame: a model point p lands at\n:attr:`transform` applied to (:attr:`scale` * p)."));
   registry.StoreClass(nb::class_<mochi::prefab::ExportParams>(m_prefab, "ExportParams", "Options for :func:`~superdex.physics.prefab.export_scene` and\n:func:`~superdex.physics.prefab.export_actor`."));
 }
 
@@ -1645,6 +1646,27 @@ MOCHI_NO_INLINE void Define_prefab_AddToSceneResult(PybindRegistry& registry) {
 
 }
 
+MOCHI_NO_INLINE void Define_prefab_ModelPlacement(PybindRegistry& registry) {
+  registry.GetClass<mochi::prefab::ModelPlacement>()
+    .def("__init__", [](mochi::prefab::ModelPlacement* self, nb::object scale, nb::object transform) {
+      mochi::prefab::ModelPlacement result{};
+      result.scale = nb::cast<mochi::Real3>(scale);
+      result.transform = nb::cast<mochi::TransformRT>(transform);
+      new (self) mochi::prefab::ModelPlacement(std::move(result));
+    }
+      , nb::kw_only()
+      , nb::arg("scale").sig("...") = mochi::prefab::ModelPlacement{}.scale
+      , nb::arg("transform").sig("...") = mochi::prefab::ModelPlacement{}.transform
+    )
+    .def(nb::init<>())
+    .def("__copy__", [](mochi::prefab::ModelPlacement const& self) { return mochi::prefab::ModelPlacement(self); })
+    .def("__deepcopy__", [](mochi::prefab::ModelPlacement const& self, nb::dict) { return mochi::prefab::ModelPlacement(self); })
+    .def_prop_rw("scale", [](mochi::prefab::ModelPlacement& self) -> mochi::Real3& { return self.scale; }, [](mochi::prefab::ModelPlacement& self, nb::object val) { self.scale = nb::cast<mochi::Real3>(val); }, "Scale [x, y, z] along the model's own axes, applied first.")
+    .def_rw("transform", &mochi::prefab::ModelPlacement::transform, "Rotation and translation, applied after\n:attr:`~superdex.physics.prefab.ModelPlacement.scale`.")
+  ;
+
+}
+
 MOCHI_NO_INLINE void Define_prefab_ExportParams(PybindRegistry& registry) {
   registry.GetClass<mochi::prefab::ExportParams>()
     .def("__init__", [](mochi::prefab::ExportParams* self, nb::object exclude_actors, nb::object export_current_pose) {
@@ -1831,6 +1853,59 @@ void mochi::DefineMochiPhysics_MochiPhysicsPrefab([[maybe_unused]] nb::module_& 
     , nb::arg("params")
     , nb::arg("scale")
     , "Uniformly scale the geometry of articulated actor params in place, as\ninstantiating an :class:`~superdex.physics.prefab.ArticulatedActorPrefab` at a\nuniform :attr:`~superdex.physics.prefab.ArticulatedActorPrefab.scale` does.\n\nScales the translations of\n:attr:`~superdex.physics.ArticulatedJointParams.parent_link_from_joint`,\n:attr:`~superdex.physics.ArticulatedLinkParams.parent_joint_from_link` and\n:attr:`~superdex.physics.ArticulatedCycleJointParams.joint_from_child_link`, and\nthe limits of prismatic joints. Explicit link inertia scales as a solid of\nconstant density: :attr:`~superdex.physics.ArticulatedLinkParams.center_of_mass`\nby scale, :attr:`~superdex.physics.ArticulatedLinkParams.mass` by scale^3 and\n:attr:`~superdex.physics.ArticulatedLinkParams.moment_of_inertia` by scale^5.\n\nArgs:\n    params (ArticulatedActorParams): The params to scale.\n    scale (float): The uniform scale factor. Must be strictly positive and\n        finite.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Shapes are not modified: bake the scale into the link and skin shapes when\n    creating them. Rotations, joint limits of rotational joints, gains,\n    friction, stiffnesses and joint inertia\n    (:attr:`~superdex.physics.ArticulatedJointParams.inertia`) are unchanged.\n\nNote:\n    :attr:`~superdex.physics.ArticulatedActorParams.joint_velocities` is not\n    modified either, so the translational DoFs of the initial velocities stay in\n    unscaled units."
+  );
+
+  Define_prefab_ModelPlacement(registry);
+  m_prefab.def("get_shape_placement", nb::overload_cast<mochi::prefab::RigidActorPrefab const&, mochi::real>(&mochi::prefab::GetShapePlacement)
+    , nb::arg("actor")
+    , nb::arg("prefab_scale")
+    , "Get where an actor's shape sits in its frame, as instantiating the prefab bakes\nit.\n\nArgs:\n    actor (RigidActorPrefab): The actor.\n    prefab_scale (float): The cumulative scale of the prefabs enclosing the\n        actor.\n\nReturns:\n    The placement: :attr:`~superdex.physics.prefab.RigidActorPrefab.scale` and\n    ``prefab_scale`` scale the shape, and only ``prefab_scale`` its offset."
+  );
+  m_prefab.def("get_shape_placement", nb::overload_cast<mochi::prefab::SoftActorPrefab const&, mochi::real>(&mochi::prefab::GetShapePlacement)
+    , nb::arg("actor")
+    , nb::arg("prefab_scale")
+    , "Get where a soft actor's shape sits in its frame, like\n:func:`~superdex.physics.prefab.get_shape_placement` for a rigid actor."
+  );
+  m_prefab.def("get_shape_placement", nb::overload_cast<mochi::prefab::RodActorPrefab const&, mochi::real>(&mochi::prefab::GetShapePlacement)
+    , nb::arg("actor")
+    , nb::arg("prefab_scale")
+    , "Get where a rod actor's shape sits in its frame, like\n:func:`~superdex.physics.prefab.get_shape_placement` for a rigid actor."
+  );
+  m_prefab.def("get_shape_placement", nb::overload_cast<mochi::prefab::ShellActorPrefab const&, mochi::real>(&mochi::prefab::GetShapePlacement)
+    , nb::arg("actor")
+    , nb::arg("prefab_scale")
+    , "Get where a shell actor's shape sits in its frame, like\n:func:`~superdex.physics.prefab.get_shape_placement` for a rigid actor."
+  );
+  m_prefab.def("get_shape_placement", nb::overload_cast<mochi::prefab::ArticulatedLinkPrefab const&, mochi::real>(&mochi::prefab::GetShapePlacement)
+    , nb::arg("link")
+    , nb::arg("actor_scale")
+    , "Get where an articulated link's shape sits in the link's frame, as instantiating\nthe prefab bakes it.\n\nArgs:\n    link (ArticulatedLinkPrefab): The link.\n    actor_scale (float): The articulated actor's\n        :attr:`~superdex.physics.prefab.ArticulatedActorPrefab.scale` times the\n        cumulative scale of the prefabs enclosing it.\n\nReturns:\n    The placement: ``actor_scale`` scales the shape and its offset."
+  );
+
+  m_prefab.def("get_render_model_placement", nb::overload_cast<mochi::prefab::RigidActorPrefab const&, mochi::real>(&mochi::prefab::GetRenderModelPlacement)
+    , nb::arg("actor")
+    , nb::arg("prefab_scale")
+    , "Get where an actor's render model sits in its frame: placed the way its shape is\nbaked.\n\nArgs:\n    actor (RigidActorPrefab): The actor.\n    prefab_scale (float): The cumulative scale of the prefabs enclosing the\n        actor.\n\nReturns:\n    The placement: :attr:`~superdex.physics.prefab.RigidActorPrefab.scale` and\n    ``prefab_scale`` scale the render model, and only ``prefab_scale`` its\n    offset."
+  );
+  m_prefab.def("get_render_model_placement", nb::overload_cast<mochi::prefab::SoftActorPrefab const&, mochi::real>(&mochi::prefab::GetRenderModelPlacement)
+    , nb::arg("actor")
+    , nb::arg("prefab_scale")
+    , "Get where a soft actor's render model sits in its frame, like\n:func:`~superdex.physics.prefab.get_render_model_placement` for a rigid actor."
+  );
+  m_prefab.def("get_render_model_placement", nb::overload_cast<mochi::prefab::RodActorPrefab const&, mochi::real>(&mochi::prefab::GetRenderModelPlacement)
+    , nb::arg("actor")
+    , nb::arg("prefab_scale")
+    , "Get where a rod actor's render model sits in its frame, like\n:func:`~superdex.physics.prefab.get_render_model_placement` for a rigid actor."
+  );
+  m_prefab.def("get_render_model_placement", nb::overload_cast<mochi::prefab::ShellActorPrefab const&, mochi::real>(&mochi::prefab::GetRenderModelPlacement)
+    , nb::arg("actor")
+    , nb::arg("prefab_scale")
+    , "Get where a shell actor's render model sits in its frame, like\n:func:`~superdex.physics.prefab.get_render_model_placement` for a rigid actor."
+  );
+  m_prefab.def("get_render_model_placement", nb::overload_cast<mochi::prefab::ArticulatedLinkPrefab const&, mochi::real>(&mochi::prefab::GetRenderModelPlacement)
+    , nb::arg("link")
+    , nb::arg("actor_scale")
+    , "Get where an articulated link's render model sits in the link's frame: placed\nthe way its shape is baked.\n\nArgs:\n    link (ArticulatedLinkPrefab): The link.\n    actor_scale (float): The articulated actor's\n        :attr:`~superdex.physics.prefab.ArticulatedActorPrefab.scale` times the\n        cumulative scale of the prefabs enclosing it.\n\nReturns:\n    The placement: ``actor_scale`` scales the render model and its offset."
   );
 
   m_prefab.def("shallow_load_from_file", [](std::string_view path) {

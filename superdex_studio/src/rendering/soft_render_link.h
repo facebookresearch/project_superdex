@@ -17,8 +17,7 @@
 #pragma once
 
 #include <mochi_core/geometry/mesh_data.h>
-#include <mochi_core/utils/nd_array.h>
-#include <mochi_core/utils/transform_rt.h>
+#include <mochi_physics/utils/mochi_prefab.h>
 
 #include <string>
 
@@ -28,17 +27,9 @@ struct DeformableMeshView;
 
 namespace superdex::studio {
 
-// Where a model sits in its actor's frame: scaled per axis, then rotated and translated -- the
-// order mochi::model_utils::BakeTransform applies a soft or rod actor's scale and shape offset in.
-// Points are in Mochi's axes; a render model's are its file's, converted from renderer axes.
-struct ModelPlacement {
-  mochi::Real3 scale = {mochi::real(1), mochi::real(1), mochi::real(1)};
-  mochi::TransformRT transform = {};
-
-  [[nodiscard]] mochi::Real3 Apply(mochi::Real3 const& point) const {
-    return transform.TransformPoint(scale * point);
-  }
-};
+// Where a model sits in its actor's frame. Points are in Mochi's axes; a render model's are its
+// file's, converted from renderer axes.
+using ModelPlacement = mochi::prefab::ModelPlacement;
 
 // Whether a soft or rod actor's render model can be drawn deformed by its visual mesh, and if not,
 // why.

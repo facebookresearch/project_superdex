@@ -1164,6 +1164,40 @@ static_assert(std::is_same_v<decltype(&mochi::prefab::GetPrefabFullPath), mochi:
 // free function mochi::prefab::ScaleArticulatedActorParams
 static_assert(std::is_same_v<decltype(&mochi::prefab::ScaleArticulatedActorParams), void (*)(mochi::ArticulatedActorParams&, mochi::real, mochi::Error&)>, "\n  ERROR: Function mochi::prefab::ScaleArticulatedActorParams is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
+// struct mochi::prefab::ModelPlacement
+static_assert(std::is_same_v<decltype(&mochi::prefab::ModelPlacement::scale), mochi::Real3 mochi::prefab::ModelPlacement::*>, "\n  ERROR: Field mochi::prefab::ModelPlacement::scale is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::prefab::ModelPlacement::transform), mochi::TransformRT mochi::prefab::ModelPlacement::*>, "\n  ERROR: Field mochi::prefab::ModelPlacement::transform is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
+// free function mochi::prefab::GetShapePlacement
+static_assert(std::is_same_v<decltype(static_cast<mochi::prefab::ModelPlacement (*)(mochi::prefab::RigidActorPrefab const&, mochi::real)>(&mochi::prefab::GetShapePlacement)), mochi::prefab::ModelPlacement (*)(mochi::prefab::RigidActorPrefab const&, mochi::real)>, "\n  ERROR: Function mochi::prefab::GetShapePlacement is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function mochi::prefab::GetShapePlacement
+static_assert(std::is_same_v<decltype(static_cast<mochi::prefab::ModelPlacement (*)(mochi::prefab::SoftActorPrefab const&, mochi::real)>(&mochi::prefab::GetShapePlacement)), mochi::prefab::ModelPlacement (*)(mochi::prefab::SoftActorPrefab const&, mochi::real)>, "\n  ERROR: Function mochi::prefab::GetShapePlacement is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function mochi::prefab::GetShapePlacement
+static_assert(std::is_same_v<decltype(static_cast<mochi::prefab::ModelPlacement (*)(mochi::prefab::RodActorPrefab const&, mochi::real)>(&mochi::prefab::GetShapePlacement)), mochi::prefab::ModelPlacement (*)(mochi::prefab::RodActorPrefab const&, mochi::real)>, "\n  ERROR: Function mochi::prefab::GetShapePlacement is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function mochi::prefab::GetShapePlacement
+static_assert(std::is_same_v<decltype(static_cast<mochi::prefab::ModelPlacement (*)(mochi::prefab::ShellActorPrefab const&, mochi::real)>(&mochi::prefab::GetShapePlacement)), mochi::prefab::ModelPlacement (*)(mochi::prefab::ShellActorPrefab const&, mochi::real)>, "\n  ERROR: Function mochi::prefab::GetShapePlacement is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function mochi::prefab::GetShapePlacement
+static_assert(std::is_same_v<decltype(static_cast<mochi::prefab::ModelPlacement (*)(mochi::prefab::ArticulatedLinkPrefab const&, mochi::real)>(&mochi::prefab::GetShapePlacement)), mochi::prefab::ModelPlacement (*)(mochi::prefab::ArticulatedLinkPrefab const&, mochi::real)>, "\n  ERROR: Function mochi::prefab::GetShapePlacement is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function mochi::prefab::GetRenderModelPlacement
+static_assert(std::is_same_v<decltype(static_cast<mochi::prefab::ModelPlacement (*)(mochi::prefab::RigidActorPrefab const&, mochi::real)>(&mochi::prefab::GetRenderModelPlacement)), mochi::prefab::ModelPlacement (*)(mochi::prefab::RigidActorPrefab const&, mochi::real)>, "\n  ERROR: Function mochi::prefab::GetRenderModelPlacement is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function mochi::prefab::GetRenderModelPlacement
+static_assert(std::is_same_v<decltype(static_cast<mochi::prefab::ModelPlacement (*)(mochi::prefab::SoftActorPrefab const&, mochi::real)>(&mochi::prefab::GetRenderModelPlacement)), mochi::prefab::ModelPlacement (*)(mochi::prefab::SoftActorPrefab const&, mochi::real)>, "\n  ERROR: Function mochi::prefab::GetRenderModelPlacement is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function mochi::prefab::GetRenderModelPlacement
+static_assert(std::is_same_v<decltype(static_cast<mochi::prefab::ModelPlacement (*)(mochi::prefab::RodActorPrefab const&, mochi::real)>(&mochi::prefab::GetRenderModelPlacement)), mochi::prefab::ModelPlacement (*)(mochi::prefab::RodActorPrefab const&, mochi::real)>, "\n  ERROR: Function mochi::prefab::GetRenderModelPlacement is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function mochi::prefab::GetRenderModelPlacement
+static_assert(std::is_same_v<decltype(static_cast<mochi::prefab::ModelPlacement (*)(mochi::prefab::ShellActorPrefab const&, mochi::real)>(&mochi::prefab::GetRenderModelPlacement)), mochi::prefab::ModelPlacement (*)(mochi::prefab::ShellActorPrefab const&, mochi::real)>, "\n  ERROR: Function mochi::prefab::GetRenderModelPlacement is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function mochi::prefab::GetRenderModelPlacement
+static_assert(std::is_same_v<decltype(static_cast<mochi::prefab::ModelPlacement (*)(mochi::prefab::ArticulatedLinkPrefab const&, mochi::real)>(&mochi::prefab::GetRenderModelPlacement)), mochi::prefab::ModelPlacement (*)(mochi::prefab::ArticulatedLinkPrefab const&, mochi::real)>, "\n  ERROR: Function mochi::prefab::GetRenderModelPlacement is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
 // free function mochi::prefab::ShallowLoadFromFile
 static_assert(std::is_same_v<decltype(&mochi::prefab::ShallowLoadFromFile), mochi::prefab::ScenePrefab (*)(std::string_view, mochi::Error&)>, "\n  ERROR: Function mochi::prefab::ShallowLoadFromFile is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
@@ -1890,6 +1924,10 @@ MOCHI_API void mochi::CheckPhysicsDslDefaultValues() {
     mochi::prefab::PrefabParams params{};
     MOCHI_ASSERT_EQ(params.scale, 1.0_r, "DSL default value for PrefabParams::scale doesn't match C++ default. DSL says 1, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
     MOCHI_ASSERT((params.applySceneSettings == bool(true)), "DSL default value for PrefabParams::applySceneSettings doesn't match C++ default. DSL says true, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+  }
+  {
+    mochi::prefab::ModelPlacement params{};
+    MOCHI_ASSERT((params.scale == mochi::Real3{1.0_r, 1.0_r, 1.0_r}), "DSL default value for ModelPlacement::scale doesn't match C++ default. DSL says kReal3Ones, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }
   {
     mochi::prefab::ExportParams params{};

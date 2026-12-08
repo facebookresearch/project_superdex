@@ -8723,6 +8723,87 @@
 /// @note @ref mochi::ArticulatedActorParams::jointVelocities "ArticulatedActorParams::jointVelocities" is not modified either, so the translational DoFs of the initial velocities stay in unscaled units.
 ///
 
+/// @struct mochi::prefab::ModelPlacement
+///
+/// @brief Where a model sits in its actor's frame: a model point p lands at @ref mochi::prefab::ModelPlacement::transform "transform" applied to (@ref mochi::prefab::ModelPlacement::scale "scale" * p).
+///
+
+/// @var mochi::prefab::ModelPlacement::scale
+///
+/// @brief Scale [x, y, z] along the model's own axes, applied first.
+///
+
+/// @var mochi::prefab::ModelPlacement::transform
+///
+/// @brief Rotation and translation, applied after @ref mochi::prefab::ModelPlacement::scale "scale".
+///
+
+/// @fn ModelPlacement mochi::prefab::GetShapePlacement(RigidActorPrefab const& actor, real prefabScale)
+///
+/// @brief Get where an actor's shape sits in its frame, as instantiating the prefab bakes it.
+///
+/// @param[in] actor The actor.
+/// @param[in] prefabScale The cumulative scale of the prefabs enclosing the actor.
+/// @return The placement: @ref mochi::prefab::RigidActorPrefab::scale "RigidActorPrefab::scale" and @p prefabScale scale the shape, and only @p prefabScale its offset.
+///
+
+/// @fn ModelPlacement mochi::prefab::GetShapePlacement(SoftActorPrefab const& actor, real prefabScale)
+///
+/// @brief Get where a soft actor's shape sits in its frame, like @ref mochi::prefab::GetShapePlacement "GetShapePlacement" for a rigid actor.
+///
+
+/// @fn ModelPlacement mochi::prefab::GetShapePlacement(RodActorPrefab const& actor, real prefabScale)
+///
+/// @brief Get where a rod actor's shape sits in its frame, like @ref mochi::prefab::GetShapePlacement "GetShapePlacement" for a rigid actor.
+///
+
+/// @fn ModelPlacement mochi::prefab::GetShapePlacement(ShellActorPrefab const& actor, real prefabScale)
+///
+/// @brief Get where a shell actor's shape sits in its frame, like @ref mochi::prefab::GetShapePlacement "GetShapePlacement" for a rigid actor.
+///
+
+/// @fn ModelPlacement mochi::prefab::GetShapePlacement(ArticulatedLinkPrefab const& link, real actorScale)
+///
+/// @brief Get where an articulated link's shape sits in the link's frame, as instantiating the prefab bakes it.
+///
+/// @param[in] link The link.
+/// @param[in] actorScale The articulated actor's @ref mochi::prefab::ArticulatedActorPrefab::scale "ArticulatedActorPrefab::scale" times the cumulative scale of the prefabs enclosing it.
+/// @return The placement: @p actorScale scales the shape and its offset.
+///
+
+/// @fn ModelPlacement mochi::prefab::GetRenderModelPlacement(RigidActorPrefab const& actor, real prefabScale)
+///
+/// @brief Get where an actor's render model sits in its frame: placed the way its shape is baked.
+///
+/// @param[in] actor The actor.
+/// @param[in] prefabScale The cumulative scale of the prefabs enclosing the actor.
+/// @return The placement: @ref mochi::prefab::RigidActorPrefab::scale "RigidActorPrefab::scale" and @p prefabScale scale the render model, and only @p prefabScale its offset.
+///
+
+/// @fn ModelPlacement mochi::prefab::GetRenderModelPlacement(SoftActorPrefab const& actor, real prefabScale)
+///
+/// @brief Get where a soft actor's render model sits in its frame, like @ref mochi::prefab::GetRenderModelPlacement "GetRenderModelPlacement" for a rigid actor.
+///
+
+/// @fn ModelPlacement mochi::prefab::GetRenderModelPlacement(RodActorPrefab const& actor, real prefabScale)
+///
+/// @brief Get where a rod actor's render model sits in its frame, like @ref mochi::prefab::GetRenderModelPlacement "GetRenderModelPlacement" for a rigid actor.
+///
+
+/// @fn ModelPlacement mochi::prefab::GetRenderModelPlacement(ShellActorPrefab const& actor, real prefabScale)
+///
+/// @brief Get where a shell actor's render model sits in its frame, like @ref mochi::prefab::GetRenderModelPlacement "GetRenderModelPlacement" for a rigid actor.
+///
+
+/// @fn ModelPlacement mochi::prefab::GetRenderModelPlacement(ArticulatedLinkPrefab const& link, real actorScale)
+///
+/// @brief Get where an articulated link's render model sits in the link's frame: placed the way its shape is baked.
+///
+/// @param[in] link The link.
+/// @param[in] actorScale The articulated actor's @ref mochi::prefab::ArticulatedActorPrefab::scale "ArticulatedActorPrefab::scale" times the cumulative scale of the prefabs enclosing it.
+/// @return The placement: @p actorScale scales the render model and its offset.
+///
+
 /// @fn ScenePrefab mochi::prefab::ShallowLoadFromFile(std::string_view path, Error& error)
 ///
 /// @brief Deserialize a single @ref mochi::prefab::ScenePrefab "ScenePrefab" from a file, without loading any nested files.

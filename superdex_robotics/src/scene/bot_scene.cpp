@@ -378,9 +378,7 @@ MakeSkinRenderModel(BotPrefab const& botPrefab, Actor const& actor, Span<ActorHa
  * gathers each type's prefab entries in. Articulated actors get one model per link, in nested-link
  * order. A deformable actor's render model is drawn on its deforming visual mesh, so only its file
  * is used; soft-skinned actors get no model.
- * Models are placed the way Mochi bakes shapes: a model's scale is multiplied by its actor's scale,
- * including the scale of every enclosing nested prefab, and its offset by the nested prefabs' scale
- * only, except for an articulated link's, which its actor's scale multiplies too. */
+ * Models are placed by prefab::GetRenderModelPlacement, the way Mochi bakes shapes. */
 class PrefabRenderModelRecorder {
  public:
   PrefabRenderModelRecorder(
@@ -442,11 +440,7 @@ class PrefabRenderModelRecorder {
         Add(links[j],
             *entry.prefab,
             link.renderModelFile,
-            link.renderModelRotation,
-            link.renderModelTranslation,
-            link.renderModelScale,
-            scale,
-            Real3{scale, scale, scale});
+            prefab::GetRenderModelPlacement(link, scale));
       }
     }
     AddActors(rigid, _rigid);
@@ -500,25 +494,15 @@ class PrefabRenderModelRecorder {
       Add(created[i]->GetHandle(),
           *entry.prefab,
           entry.actor->renderModelFile,
-          entry.actor->renderModelRotation,
-          entry.actor->renderModelTranslation,
-          entry.actor->renderModelScale,
-          entry.prefabScale,
-          entry.actor->scale * entry.prefabScale);
+          prefab::GetRenderModelPlacement(*entry.actor, entry.prefabScale));
     }
   }
 
-  /* Records a render model placed as Mochi bakes a shape: @p actorScale applies in the model's
-   * frame, and only @p offsetScale, the scale of Mochi's shape offset, to @p translation. */
   void Add(
       ActorHandle actor,
       prefab::ScenePrefab const& prefab,
       DynamicString const& file,
-      Quaternion const& rotation,
-      Real3 const& translation,
-      Real3 const& modelScale,
-      real offsetScale,
-      Real3 const& actorScale) {
+      prefab::ModelPlacement const& placement) {
     if (file.empty()) {
       return;
     }
@@ -526,8 +510,8 @@ class PrefabRenderModelRecorder {
         prefab.sourceFilePath.has_value() ? std::string_view(*prefab.sourceFilePath) : "";
     ActorRenderModel& model = _models[actor.value];
     model.file = prefab::GetPrefabFullPath(file, _rootPath, prefabFile);
-    model.actorFromModel = TransformRT(rotation, translation * offsetScale);
-    model.scale = modelScale * actorScale;
+    model.actorFromModel = placement.transform;
+    model.scale = placement.scale;
     _recorded.push_back(actor);
   }
 

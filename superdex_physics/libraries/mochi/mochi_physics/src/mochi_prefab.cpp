@@ -271,9 +271,7 @@ static void LoadPrefabActorShape(
     std::string_view shapePath,
     std::string_view rootPath,
     std::string_view prefabFilePath,
-    Real3 const& shapeScale,
-    Quaternion const& shapeRotation,
-    Real3 const& shapeTranslation,
+    prefab::ModelPlacement const& placement,
     ShapeHandle& outShapeHandle,
     bool skipLoaded,
     Error& error) {
@@ -286,9 +284,9 @@ static void LoadPrefabActorShape(
   // Create key
   MochiShapeKey key;
   key.fullPath = GetPrefabFullPath(shapePath, rootPath, prefabFilePath);
-  key.shapeScale = shapeScale;
-  key.shapeRotation = shapeRotation;
-  key.shapeTranslation = shapeTranslation;
+  key.shapeScale = placement.scale;
+  key.shapeRotation = placement.transform.GetRotation();
+  key.shapeTranslation = placement.transform.GetTranslation();
   std::string keyStr = SReflect::ToJsonString(key, false);
 
   // Check cache
@@ -303,8 +301,8 @@ static void LoadPrefabActorShape(
   MOCHI_ERROR_RETURN(error);
 
   // Load it
-  outShapeHandle = context->LoadShapeFromFile(
-      key.fullPath, key.shapeScale, TransformRT{shapeRotation, shapeTranslation}, error);
+  outShapeHandle =
+      context->LoadShapeFromFile(key.fullPath, placement.scale, placement.transform, error);
   MOCHI_ERROR_RETURN(error);
 
   // Cache it
@@ -327,16 +325,13 @@ static void LoadActorShapes(
     if (link.shapeFile.empty()) {
       continue; // Dummy links have no shape file
     }
-    real const actorScale = actor.scale * scaleModifier;
     LoadPrefabActorShape(
         context,
         shapeCache,
         link.shapeFile,
         rootPath,
         prefabFilePath,
-        link.shapeScale * actorScale, // Bake scale
-        link.shapeRotation, // Bake rotation
-        link.shapeTranslation * actorScale, // Bake translation
+        GetShapePlacement(link, actor.scale * scaleModifier),
         link.shape,
         skipLoaded,
         error);
@@ -357,9 +352,7 @@ static void LoadActorShapes(
         actor.skin->shapeFile,
         rootPath,
         prefabFilePath,
-        scaleModifier * Real3{actor.scale, actor.scale, actor.scale}, // bake uniform scale
-        Quaternion::Identity(), // bake rotation
-        Real3{}, // bake translation
+        {.scale = scaleModifier * Real3{actor.scale, actor.scale, actor.scale}},
         actor.skin->shape,
         skipLoaded,
         error);
@@ -389,9 +382,7 @@ static void LoadActorShapes(
       actor.shapeFile,
       rootPath,
       prefabFilePath,
-      actor.scale * Real3{scaleModifier, scaleModifier, scaleModifier},
-      actor.shapeRotation,
-      actor.shapeTranslation * scaleModifier,
+      GetShapePlacement(actor, scaleModifier),
       actor.shape,
       skipLoaded,
       error);
@@ -420,9 +411,7 @@ static void LoadActorShapes(
       actor.shapeFile,
       rootPath,
       prefabFilePath,
-      actor.scale * scaleModifier,
-      actor.shapeRotation,
-      actor.shapeTranslation * scaleModifier,
+      GetShapePlacement(actor, scaleModifier),
       actor.shape,
       skipLoaded,
       error);
@@ -442,9 +431,7 @@ static void LoadActorShapes(
         actor.flowFile,
         rootPath,
         prefabFilePath,
-        Real3{scaleModifier, scaleModifier, scaleModifier},
-        Quaternion::Identity(),
-        Real3{},
+        {.scale = Real3{scaleModifier, scaleModifier, scaleModifier}},
         actor.flow,
         skipLoaded,
         error);
@@ -474,9 +461,7 @@ static void LoadActorShapes(
       actor.shapeFile,
       rootPath,
       prefabFilePath,
-      actor.scale * scaleModifier,
-      actor.shapeRotation,
-      actor.shapeTranslation * scaleModifier,
+      GetShapePlacement(actor, scaleModifier),
       actor.shape,
       skipLoaded,
       error);
@@ -504,9 +489,7 @@ static void LoadActorShapes(
       actor.shapeFile,
       rootPath,
       prefabFilePath,
-      actor.scale * scaleModifier,
-      actor.shapeRotation,
-      actor.shapeTranslation * scaleModifier,
+      GetShapePlacement(actor, scaleModifier),
       actor.shape,
       skipLoaded,
       error);
@@ -1302,6 +1285,78 @@ static void ApplyDiagonalScaleToInertia(
         -cyzScaled,
         cxxScaled + cyyScaled};
   }
+}
+
+template <typename ActorPrefab>
+static prefab::ModelPlacement ActorShapePlacement(ActorPrefab const& actor, real prefabScale) {
+  return {
+      actor.scale * prefabScale,
+      TransformRT{actor.shapeRotation, actor.shapeTranslation * prefabScale}};
+}
+
+template <typename ActorPrefab>
+static prefab::ModelPlacement ActorRenderModelPlacement(
+    ActorPrefab const& actor,
+    real prefabScale) {
+  return {
+      actor.renderModelScale * actor.scale * prefabScale,
+      TransformRT{actor.renderModelRotation, actor.renderModelTranslation * prefabScale}};
+}
+
+prefab::ModelPlacement prefab::GetShapePlacement(RigidActorPrefab const& actor, real prefabScale) {
+  return ActorShapePlacement(actor, prefabScale);
+}
+
+prefab::ModelPlacement prefab::GetShapePlacement(SoftActorPrefab const& actor, real prefabScale) {
+  return ActorShapePlacement(actor, prefabScale);
+}
+
+prefab::ModelPlacement prefab::GetShapePlacement(RodActorPrefab const& actor, real prefabScale) {
+  return ActorShapePlacement(actor, prefabScale);
+}
+
+prefab::ModelPlacement prefab::GetShapePlacement(ShellActorPrefab const& actor, real prefabScale) {
+  return ActorShapePlacement(actor, prefabScale);
+}
+
+prefab::ModelPlacement prefab::GetShapePlacement(
+    ArticulatedLinkPrefab const& link,
+    real actorScale) {
+  return {
+      link.shapeScale * actorScale,
+      TransformRT{link.shapeRotation, link.shapeTranslation * actorScale}};
+}
+
+prefab::ModelPlacement prefab::GetRenderModelPlacement(
+    RigidActorPrefab const& actor,
+    real prefabScale) {
+  return ActorRenderModelPlacement(actor, prefabScale);
+}
+
+prefab::ModelPlacement prefab::GetRenderModelPlacement(
+    SoftActorPrefab const& actor,
+    real prefabScale) {
+  return ActorRenderModelPlacement(actor, prefabScale);
+}
+
+prefab::ModelPlacement prefab::GetRenderModelPlacement(
+    RodActorPrefab const& actor,
+    real prefabScale) {
+  return ActorRenderModelPlacement(actor, prefabScale);
+}
+
+prefab::ModelPlacement prefab::GetRenderModelPlacement(
+    ShellActorPrefab const& actor,
+    real prefabScale) {
+  return ActorRenderModelPlacement(actor, prefabScale);
+}
+
+prefab::ModelPlacement prefab::GetRenderModelPlacement(
+    ArticulatedLinkPrefab const& link,
+    real actorScale) {
+  return {
+      link.renderModelScale * actorScale,
+      TransformRT{link.renderModelRotation, link.renderModelTranslation * actorScale}};
 }
 
 void prefab::ScaleArticulatedActorParams(ArticulatedActorParams& params, real scale, Error& error) {

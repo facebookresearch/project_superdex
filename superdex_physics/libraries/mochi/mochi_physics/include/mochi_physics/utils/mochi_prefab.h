@@ -545,6 +545,24 @@ MOCHI_API DynamicString GetPrefabFullPath(
 MOCHI_API void
 ScaleArticulatedActorParams(ArticulatedActorParams& params, real scale, Error& error);
 
+struct ModelPlacement {
+  Real3 scale = {1_r, 1_r, 1_r};
+  TransformRT transform{};
+};
+
+MOCHI_API ModelPlacement GetShapePlacement(RigidActorPrefab const& actor, real prefabScale);
+MOCHI_API ModelPlacement GetShapePlacement(SoftActorPrefab const& actor, real prefabScale);
+MOCHI_API ModelPlacement GetShapePlacement(RodActorPrefab const& actor, real prefabScale);
+MOCHI_API ModelPlacement GetShapePlacement(ShellActorPrefab const& actor, real prefabScale);
+MOCHI_API ModelPlacement GetShapePlacement(ArticulatedLinkPrefab const& link, real actorScale);
+
+MOCHI_API ModelPlacement GetRenderModelPlacement(RigidActorPrefab const& actor, real prefabScale);
+MOCHI_API ModelPlacement GetRenderModelPlacement(SoftActorPrefab const& actor, real prefabScale);
+MOCHI_API ModelPlacement GetRenderModelPlacement(RodActorPrefab const& actor, real prefabScale);
+MOCHI_API ModelPlacement GetRenderModelPlacement(ShellActorPrefab const& actor, real prefabScale);
+MOCHI_API ModelPlacement
+GetRenderModelPlacement(ArticulatedLinkPrefab const& link, real actorScale);
+
 MOCHI_API ScenePrefab ShallowLoadFromFile(std::string_view path, Error& error);
 
 MOCHI_API ScenePrefab ShallowLoadFromJsonString(std::string_view json, Error& error);

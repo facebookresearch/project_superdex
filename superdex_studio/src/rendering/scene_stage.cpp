@@ -395,19 +395,18 @@ static void BuildPrefabRequests(
       auto const it = declIndexByName.find(bareName);
       if (it != declIndexByName.end()) {
         auto const& link = art.links[it->second];
-        // Stage both representations (either may be absent); the articulated actor's uniform scale
-        // folds into each model offset and scale, as Mochi bakes link shapes.
+        // Stage both representations (either may be absent).
         req.renderModelFile = ResolvePrefabModelPath(link.renderModelFile, rootPath, prefabSource);
         if (!req.renderModelFile.IsEmpty()) {
-          req.renderModelTransform =
-              TransformRT(link.renderModelRotation, link.renderModelTranslation * effectiveScale);
-          req.renderModelScale = effectiveScale * link.renderModelScale;
+          auto const placement = prefab::GetRenderModelPlacement(link, effectiveScale);
+          req.renderModelTransform = placement.transform;
+          req.renderModelScale = placement.scale;
         }
         req.shapeModelFile = ResolvePrefabModelPath(link.shapeFile, rootPath, prefabSource);
         if (!req.shapeModelFile.IsEmpty()) {
-          req.shapeModelTransform =
-              TransformRT(link.shapeRotation, link.shapeTranslation * effectiveScale);
-          req.shapeModelScale = effectiveScale * link.shapeScale;
+          auto const placement = prefab::GetShapePlacement(link, effectiveScale);
+          req.shapeModelTransform = placement.transform;
+          req.shapeModelScale = placement.scale;
         }
         if (topLevel) {
           req.source = StagedActorSource::Articulated;
@@ -515,22 +514,18 @@ static void BuildPrefabRequests(
     req.name = CombineNames(
         prefabName, actor.name.empty() ? ("Rigid_" + std::to_string(i)) : std::string(actor.name));
     req.worldTransform = worldFromActor.GetTransformRT();
-    // Stage both representations (either may be absent) the way Mochi bakes a rigid shape: the
-    // actor's (possibly non-uniform) scale applies in each model's frame, before the model's
-    // rotation and offset, and only the nested prefab scale applies to the offset (see
-    // LoadActorShapes in mochi_prefab.cpp).
-    Real3 const scale = actor.scale * prefabScale;
+    // Stage both representations (either may be absent).
     req.renderModelFile = ResolvePrefabModelPath(actor.renderModelFile, rootPath, prefabSource);
     if (!req.renderModelFile.IsEmpty()) {
-      req.renderModelTransform =
-          TransformRT(actor.renderModelRotation, actor.renderModelTranslation * prefabScale);
-      req.renderModelScale = actor.renderModelScale * scale;
+      auto const placement = prefab::GetRenderModelPlacement(actor, prefabScale);
+      req.renderModelTransform = placement.transform;
+      req.renderModelScale = placement.scale;
     }
     req.shapeModelFile = ResolvePrefabModelPath(actor.shapeFile, rootPath, prefabSource);
     if (!req.shapeModelFile.IsEmpty()) {
-      req.shapeModelTransform =
-          TransformRT(actor.shapeRotation, actor.shapeTranslation * prefabScale);
-      req.shapeModelScale = scale;
+      auto const placement = prefab::GetShapePlacement(actor, prefabScale);
+      req.shapeModelTransform = placement.transform;
+      req.shapeModelScale = placement.scale;
     }
     ComputeStageVisibility(
         !req.renderModelFile.IsEmpty(),
@@ -576,11 +571,11 @@ static void BuildPrefabRequests(
     req.deformableVertexCount = asset.GetSurfaceVertexCount(surfaces.rendered);
     req.deformableCollisionVertexCount = asset.GetSurfaceVertexCount(surfaces.collision);
     req.deformableDataGeneration = asset.GetDataGeneration();
-    // Per-instance bake: scale then the shape offset, matching mochi::model_utils::BakeTransform
-    // (rt * diag(scale)). The asset re-bakes from these on create/refresh/reset.
-    req.deformableBakeScale = actor.scale * prefabScale;
-    req.deformableShapeTransform =
-        TransformRT{actor.shapeRotation, actor.shapeTranslation * prefabScale};
+    // Per-instance bake, as Mochi bakes the shape. The asset re-bakes from these on
+    // create/refresh/reset.
+    ModelPlacement const shapePlacement = prefab::GetShapePlacement(actor, prefabScale);
+    req.deformableBakeScale = shapePlacement.scale;
+    req.deformableShapeTransform = shapePlacement.transform;
     ComputeStageVisibility(
         /*hasRender=*/true, /*hasShape=*/true, stageType, req.renderVisible, req.shapeVisible);
     if (topLevel) {
@@ -598,13 +593,8 @@ static void BuildPrefabRequests(
           *studio,
           asset,
           req.renderModelFile,
-          ModelPlacement{
-              .scale = actor.renderModelScale * req.deformableBakeScale,
-              .transform =
-                  TransformRT{
-                      actor.renderModelRotation, actor.renderModelTranslation * prefabScale}},
-          ModelPlacement{
-              .scale = req.deformableBakeScale, .transform = req.deformableShapeTransform});
+          prefab::GetRenderModelPlacement(actor, prefabScale),
+          shapePlacement);
       req.softRenderModelLinked = link.linked;
       req.softRenderModelNotice = link.reason;
     }

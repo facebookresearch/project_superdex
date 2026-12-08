@@ -74,7 +74,9 @@ RenderModelLink CheckRenderModelLink(
         visualMesh.coordinates[3 * node],
         visualMesh.coordinates[3 * node + 1],
         visualMesh.coordinates[3 * node + 2]};
-    maxDistance = Max(maxDistance, Norm(render.Apply(renderSource) - shape.Apply(visualSource)));
+    Real3 const renderPoint = render.transform.TransformPoint(render.scale * renderSource);
+    Real3 const visualPoint = shape.transform.TransformPoint(shape.scale * visualSource);
+    maxDistance = Max(maxDistance, Norm(renderPoint - visualPoint));
     magnitude =
         Max(magnitude,
             Max(placedMagnitude(render, renderSource), placedMagnitude(shape, visualSource)));

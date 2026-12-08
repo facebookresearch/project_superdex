@@ -4187,6 +4187,144 @@ def scale_articulated_actor_params(
         unscaled units.
     """
 
+class ModelPlacement:
+    """Where a model sits in its actor's frame: a model point p lands at
+    :attr:`transform` applied to (:attr:`scale` * p).
+    """
+    @property
+    def scale(self) -> mochi_physics.Real3:
+        """Scale [x, y, z] along the model's own axes, applied first."""
+    @scale.setter
+    def scale(self, value: mochi_physics.Real3Like) -> None: ...
+    transform: mochi_physics.TransformRT
+    """Rotation and translation, applied after
+    :attr:`~superdex.physics.prefab.ModelPlacement.scale`.
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        scale: mochi_physics.Real3Like = ...,
+        transform: mochi_physics.TransformRT = ...,
+    ) -> None: ...
+
+@overload
+def get_shape_placement(actor: RigidActorPrefab, prefab_scale: float) -> ModelPlacement:
+    """Get where an actor's shape sits in its frame, as instantiating the prefab bakes
+    it.
+
+    Args:
+        actor (RigidActorPrefab): The actor.
+        prefab_scale (float): The cumulative scale of the prefabs enclosing the
+            actor.
+
+    Returns:
+        The placement: :attr:`~superdex.physics.prefab.RigidActorPrefab.scale` and
+        ``prefab_scale`` scale the shape, and only ``prefab_scale`` its offset.
+    """
+
+@overload
+def get_shape_placement(actor: SoftActorPrefab, prefab_scale: float) -> ModelPlacement:
+    """Get where a soft actor's shape sits in its frame, like
+    :func:`~superdex.physics.prefab.get_shape_placement` for a rigid actor.
+    """
+
+@overload
+def get_shape_placement(actor: RodActorPrefab, prefab_scale: float) -> ModelPlacement:
+    """Get where a rod actor's shape sits in its frame, like
+    :func:`~superdex.physics.prefab.get_shape_placement` for a rigid actor.
+    """
+
+@overload
+def get_shape_placement(actor: ShellActorPrefab, prefab_scale: float) -> ModelPlacement:
+    """Get where a shell actor's shape sits in its frame, like
+    :func:`~superdex.physics.prefab.get_shape_placement` for a rigid actor.
+    """
+
+@overload
+def get_shape_placement(
+    link: ArticulatedLinkPrefab,
+    actor_scale: float,
+) -> ModelPlacement:
+    """Get where an articulated link's shape sits in the link's frame, as instantiating
+    the prefab bakes it.
+
+    Args:
+        link (ArticulatedLinkPrefab): The link.
+        actor_scale (float): The articulated actor's
+            :attr:`~superdex.physics.prefab.ArticulatedActorPrefab.scale` times the
+            cumulative scale of the prefabs enclosing it.
+
+    Returns:
+        The placement: ``actor_scale`` scales the shape and its offset.
+    """
+
+@overload
+def get_render_model_placement(
+    actor: RigidActorPrefab,
+    prefab_scale: float,
+) -> ModelPlacement:
+    """Get where an actor's render model sits in its frame: placed the way its shape is
+    baked.
+
+    Args:
+        actor (RigidActorPrefab): The actor.
+        prefab_scale (float): The cumulative scale of the prefabs enclosing the
+            actor.
+
+    Returns:
+        The placement: :attr:`~superdex.physics.prefab.RigidActorPrefab.scale` and
+        ``prefab_scale`` scale the render model, and only ``prefab_scale`` its
+        offset.
+    """
+
+@overload
+def get_render_model_placement(
+    actor: SoftActorPrefab,
+    prefab_scale: float,
+) -> ModelPlacement:
+    """Get where a soft actor's render model sits in its frame, like
+    :func:`~superdex.physics.prefab.get_render_model_placement` for a rigid actor.
+    """
+
+@overload
+def get_render_model_placement(
+    actor: RodActorPrefab,
+    prefab_scale: float,
+) -> ModelPlacement:
+    """Get where a rod actor's render model sits in its frame, like
+    :func:`~superdex.physics.prefab.get_render_model_placement` for a rigid actor.
+    """
+
+@overload
+def get_render_model_placement(
+    actor: ShellActorPrefab,
+    prefab_scale: float,
+) -> ModelPlacement:
+    """Get where a shell actor's render model sits in its frame, like
+    :func:`~superdex.physics.prefab.get_render_model_placement` for a rigid actor.
+    """
+
+@overload
+def get_render_model_placement(
+    link: ArticulatedLinkPrefab,
+    actor_scale: float,
+) -> ModelPlacement:
+    """Get where an articulated link's render model sits in the link's frame: placed
+    the way its shape is baked.
+
+    Args:
+        link (ArticulatedLinkPrefab): The link.
+        actor_scale (float): The articulated actor's
+            :attr:`~superdex.physics.prefab.ArticulatedActorPrefab.scale` times the
+            cumulative scale of the prefabs enclosing it.
+
+    Returns:
+        The placement: ``actor_scale`` scales the render model and its offset.
+    """
+
 def shallow_load_from_file(path: str) -> ScenePrefab:
     """Deserialize a single :class:`~superdex.physics.prefab.ScenePrefab` from a file,
     without loading any nested files.

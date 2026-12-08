@@ -68,11 +68,13 @@ mochi::MeshData Embedded(
   for (size_t i = 0; i < renderMesh.restPositions.size(); i += 3) {
     mochi::Real3 const point = Unplace(
         shape,
-        render.Apply(renderToMochi.TranslationToOutput(
-            mochi::Real3{
-                renderMesh.restPositions[i],
-                renderMesh.restPositions[i + 1],
-                renderMesh.restPositions[i + 2]})));
+        render.transform.TransformPoint(
+            render.scale *
+            renderToMochi.TranslationToOutput(
+                mochi::Real3{
+                    renderMesh.restPositions[i],
+                    renderMesh.restPositions[i + 1],
+                    renderMesh.restPositions[i + 2]})));
     for (mochi::real const coordinate : point) {
       mesh.coordinates.push_back(coordinate);
     }

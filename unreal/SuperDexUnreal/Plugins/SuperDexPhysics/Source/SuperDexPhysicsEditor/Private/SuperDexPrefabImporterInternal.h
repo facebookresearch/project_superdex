@@ -34,14 +34,20 @@ FString ResolvePrefabPath(
 
 mochi::prefab::ScenePrefab LoadPrefab(const FString& SourcePath, bool& bOutSuccess);
 
-// Where a rigid, soft or rod actor's component sits in the actor's frame: Mochi bakes the actor's
-// scale, then the shape offset, into the shape.
+// A model's placement in its actor's frame, as an Unreal transform.
+inline FTransform PlacementToUnreal(
+    const mochi::prefab::ModelPlacement& Placement,
+    const FMochiToUnrealConverter& M2U) {
+  return FTransform(
+      M2U.RotationToUnreal(Placement.transform.GetRotation()),
+      M2U.TranslationToUnreal(Placement.transform.GetTranslation()),
+      M2U.DirectionToUnreal(Placement.scale).GetAbs());
+}
+
+// Where a rigid, soft or rod actor's component sits in the actor's frame, as Mochi bakes its shape.
 template <typename TActorPrefab>
 FTransform GetShapeToActor(const TActorPrefab& Actor, const FMochiToUnrealConverter& M2U) {
-  return FTransform(
-      M2U.RotationToUnreal(Actor.shapeRotation),
-      M2U.TranslationToUnreal(Actor.shapeTranslation),
-      M2U.DirectionToUnreal(Actor.scale).GetAbs());
+  return PlacementToUnreal(mochi::prefab::GetShapePlacement(Actor, mochi::real(1)), M2U);
 }
 
 } // namespace SuperDexPrefabImporterInternal
