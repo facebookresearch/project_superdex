@@ -178,6 +178,162 @@ TEST_F(ComponentTest, RecordsSnapshotOutputsBeforeAdvanceAndUpdate) {
   EXPECT_EQ(bed.Observation("lift.advances"), std::vector<float>{1});
 }
 
+// A `feature` term `name` on the one-wide feature `feature`, of weight `weight` as a reward.
+TermSpec FeatureTermOn(std::string name, std::string const& feature, double weight = 1.0) {
+  return {
+      .name = std::move(name),
+      .kind = "feature",
+      .params = R"({"feature": ")" + feature + R"("})",
+      .weight = weight};
+}
+
+// The tests check which decision's value each reader of a component's outputs sees. The
+// decision_counter "count" writes the index k of each decision (1, 2, ... after a reset) to
+// count.sensed in its Sense and to count.updated in its Update. A reset runs no Sense and writes
+// 0 to both. Under "live" (the default), Sense runs before the runtime reads the decision's
+// records and terminations. Under "previous", it runs after them.
+class DecisionCounterTest : public ComponentTest {
+ protected:
+  // The count the terminations hold at, and the decisions the per-decision tests take.
+  static constexpr int kDecisions = 3;
+  static constexpr double kWeight = 2.0;
+
+  void SetUp() override {
+    ComponentTest::SetUp();
+    config.commands = {Spec("count", "decision_counter", "{}")};
+    kinds = kTestKinds;
+    RegisterCoreKinds(kinds);
+  }
+
+  // `config` under the default sense timing, "live", and under "previous".
+  [[nodiscard]] std::vector<std::pair<std::string, LabConfig>> Timings() const {
+    LabConfig previous = config;
+    previous.senseTiming = "previous";
+    return {{"live", config}, {"previous", std::move(previous)}};
+  }
+
+  // If `substeps` is true, the termination samples `feature` at every physics substep. If not,
+  // it samples at the decision.
+  [[nodiscard]] static TerminationSpec Counted(std::string feature, bool substeps) {
+    return {
+        "counted",
+        std::move(feature),
+        TerminationSpec::Compare::AtLeast,
+        static_cast<float>(kDecisions),
+        substeps};
+  }
+
+  // The decision at which an episode of `lab` ends, and the termination that ended it.
+  [[nodiscard]] std::pair<int, std::string> Ending(LabConfig const& lab) const {
+    ComponentTestBed bed{lab, kinds};
+    EXPECT_TRUE(bed.Built()) << bed.BuildError();
+    if (!bed.Built()) {
+      return {};
+    }
+    bed.Reset();
+    TaskEpisodeResult const result = bed.RunToEnd();
+    return {static_cast<int>(result.steps), result.failure};
+  }
+
+  LabKinds kinds;
+};
+
+// In either timing, the runtime evaluates terms after the decision's Sense. So terms read the
+// Sense output of their own decision.
+TEST_F(DecisionCounterTest, TermsReadTheirOwnDecisionsSenseOutput) {
+  config.metrics = {FeatureTermOn("sensed_metric", "count.sensed")};
+  config.rewards = {FeatureTermOn("sensed_reward", "count.sensed", kWeight)};
+  for (auto const& [timing, lab] : Timings()) {
+    ComponentTestBed bed{lab, kinds};
+    ASSERT_TRUE(bed.Built()) << bed.BuildError();
+    bed.Reset();
+    double const dt = bed.Env().Spec().controlDt;
+    for (int k = 1; k <= kDecisions; ++k) {
+      bed.Step();
+
+      ComponentTestBed::Written const terms = bed.Terms();
+      EXPECT_EQ(terms.metrics, std::vector<float>{static_cast<float>(k)}) << timing << ", " << k;
+      ASSERT_EQ(terms.rewards.size(), 1u);
+      EXPECT_FLOAT_EQ(terms.rewards[0], static_cast<float>(kWeight * k * dt))
+          << timing << ", " << k;
+    }
+  }
+}
+
+// Under "live", a record reads the Sense output of its own decision. Under "previous", it reads
+// the Sense output of the previous decision.
+TEST_F(DecisionCounterTest, RecordsReadTheirOwnDecisionsSenseOutputOnlyUnderLiveTiming) {
+  config.record = {"count.sensed"};
+  for (auto const& [timing, lab] : Timings()) {
+    int const lag = timing == "live" ? 0 : 1;
+    ComponentTestBed bed{lab, kinds};
+    ASSERT_TRUE(bed.Built()) << bed.BuildError();
+    bed.Reset();
+    EXPECT_EQ(bed.Record("count.sensed"), std::vector<float>{0.0f}) << timing;
+    for (int k = 1; k <= kDecisions; ++k) {
+      bed.Step();
+
+      EXPECT_EQ(bed.Record("count.sensed"), std::vector<float>{static_cast<float>(k - lag)})
+          << timing << ", " << k;
+    }
+  }
+}
+
+// Under "live", a termination sampled at the decision reads the Sense output of its own
+// decision. Under "previous", it reads the Sense output of the previous decision.
+TEST_F(
+    DecisionCounterTest,
+    DecisionTerminationsReadTheirOwnDecisionsSenseOutputOnlyUnderLiveTiming) {
+  config.terminations = {Counted("count.sensed", /*substeps*/ false)};
+  for (auto const& [timing, lab] : Timings()) {
+    int const ends = timing == "live" ? kDecisions : kDecisions + 1;
+
+    EXPECT_EQ(Ending(lab), (std::pair{ends, std::string{"counted"}})) << timing;
+  }
+}
+
+// A decision's substeps run before its Sense. This is true in either timing. So a termination
+// sampled at every physics substep reads the Sense output of the previous decision.
+TEST_F(DecisionCounterTest, SubstepTerminationsReadThePreviousDecisionsSenseOutput) {
+  config.terminations = {Counted("count.sensed", /*substeps*/ true)};
+  for (auto const& [timing, lab] : Timings()) {
+    EXPECT_EQ(Ending(lab), (std::pair{kDecisions + 1, std::string{"counted"}})) << timing;
+  }
+}
+
+// In either timing, a decision's Update runs after its records, terminations and terms. So every
+// reader sees an Update output one decision late. At the first decision, readers see the 0 that
+// the reset's Update wrote.
+TEST_F(DecisionCounterTest, EveryReaderSeesAnUpdateOutputOneDecisionLate) {
+  config.record = {"count.updated"};
+  config.metrics = {FeatureTermOn("updated_metric", "count.updated")};
+  config.rewards = {FeatureTermOn("updated_reward", "count.updated", kWeight)};
+  for (auto const& [timing, lab] : Timings()) {
+    ComponentTestBed bed{lab, kinds};
+    ASSERT_TRUE(bed.Built()) << bed.BuildError();
+    bed.Reset();
+    double const dt = bed.Env().Spec().controlDt;
+    for (int k = 1; k <= kDecisions; ++k) {
+      bed.Step();
+
+      std::vector<float> const previous{static_cast<float>(k - 1)};
+      ComponentTestBed::Written const terms = bed.Terms();
+      EXPECT_EQ(bed.Record("count.updated"), previous) << timing << ", " << k;
+      EXPECT_EQ(terms.metrics, previous) << timing << ", " << k;
+      ASSERT_EQ(terms.rewards.size(), 1u);
+      EXPECT_FLOAT_EQ(terms.rewards[0], static_cast<float>(kWeight * (k - 1) * dt))
+          << timing << ", " << k;
+    }
+  }
+  for (bool const substeps : {false, true}) {
+    config.terminations = {Counted("count.updated", substeps)};
+    for (auto const& [timing, lab] : Timings()) {
+      EXPECT_EQ(Ending(lab), (std::pair{kDecisions + 1, std::string{"counted"}}))
+          << timing << (substeps ? ", every substep" : ", at the decision");
+    }
+  }
+}
+
 // A non-finite action ends the episode before any component runs (but the reset's Update) or any
 // sensor samples.
 TEST_F(ComponentTest, NonFiniteStepRunsNoComponentAndSamplesNothing) {

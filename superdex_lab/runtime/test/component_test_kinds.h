@@ -33,8 +33,8 @@
 #include <vector>
 
 /* The component kinds the component tests bind ("lifter", "outcome", "nan", "clock", "poison",
-   "idle", "objectless", "aim", "height_sensor", "restorer", "restoring_command", "restore_probe")
-   and their params. */
+   "idle", "objectless", "aim", "height_sensor", "decision_counter", "restorer",
+   "restoring_command", "restore_probe") and their params. */
 namespace superdex::lab::test {
 
 /* Lifter's params. */
@@ -324,6 +324,39 @@ class HeightSensor final : public Component {
   int _z = -1;
 };
 
+/* A test component that counts its episode's decisions: in Sense it adds one to its count and
+   writes it to output "sensed", the decision's index from 1; in Update it writes the count to
+   output "updated" (0 at a reset's Update); a reset writes 0 to both. It reads no physics, so a
+   reader of either output shows exactly which decision's hook wrote what it read. */
+class DecisionCounter final : public Component {
+ public:
+  static std::unique_ptr<Component> Make(BindContext& ctx) {
+    auto counter = std::make_unique<DecisionCounter>();
+    counter->_sensed = ctx.Output("sensed", 1);
+    counter->_updated = ctx.Output("updated", 1);
+    return ctx.Failed() ? nullptr : std::move(counter);
+  }
+
+  void Reset(StepContext& ctx) override {
+    _count = 0;
+    ctx.Output(_sensed)[0] = 0.0f;
+    ctx.Output(_updated)[0] = 0.0f;
+  }
+
+  void Sense(StepContext& ctx) override {
+    ctx.Output(_sensed)[0] = static_cast<float>(++_count);
+  }
+
+  void Update(StepContext& ctx) override {
+    ctx.Output(_updated)[0] = static_cast<float>(_count);
+  }
+
+ private:
+  int _sensed = -1;
+  int _updated = -1;
+  int _count = 0;
+};
+
 inline LabKinds const kTestKinds = [] {
   LabKinds kinds;
   kinds.Register(ComponentKind{.name = "lifter", .make = &Lifter::Make});
@@ -335,6 +368,7 @@ inline LabKinds const kTestKinds = [] {
   kinds.Register(ComponentKind{.name = "objectless", .make = &MakeObjectless});
   kinds.Register(ComponentKind{.name = "aim", .make = &MakeAim});
   kinds.Register(ComponentKind{.name = "height_sensor", .make = &HeightSensor::Make});
+  kinds.Register(ComponentKind{.name = "decision_counter", .make = &DecisionCounter::Make});
   kinds.Register(
       ComponentKind{.name = "restorer", .make = &Restorer::Make, /*event*/ .event = true});
   kinds.Register(ComponentKind{.name = "restoring_command", .make = &Restorer::Make});
