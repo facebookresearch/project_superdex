@@ -13,20 +13,17 @@ import Figure, {FigureRow, FigureLabel, FigureVideo} from '@site/src/components/
   alt="Banner"
 />
 
-## Assembly Preparation
-:::note
-The SolidWorks exporter currently only supports **assemblies**.
-:::
+## Part/Assembly Preparation
 
 Before we begin, the following must exist in your part or assembly:
-1. Each link must be represented as a combination of components in the assembly. This means that parts with multiple bodies that span multiple links must be split into multiple parts.
+1. **For assemblies**, each link must be represented as a combination of components in the assembly. This means that parts with multiple bodies that span multiple links must be split into multiple parts. **When exporting from a part document**, each link can be represented by one or multiple bodies, including surface bodies.
 2. **Coordinate Systems** for each link/joint's local transform/origin. These can be at any level of the assembly (i.e. nested in parts).
 3. If the joint axis is not coincident with any of the principal axes (±X, ±Y, ±Z) of the CSYS, then an **Axis** must be defined. This can also be at any level of the assembly or part. The Axis' label is considered the "arrow" signifying the pointing direction of the axis.
-4. If any link requires precise mass and inertial properties, then that link's parts/components must have a material on them.
+4. If any link requires precise mass and inertial properties, then that link's bodies/parts/components must have a material on them.
 
 ## Importing an Existing Robot (Optional)
 The exporter supports multiple ways of importing kinematic definitions of an existing robot:
-1. You can import a **URDF**, using **Tools** menu (not the tab) → **Robotics** → **Import URDF**. Coordinate Systems for all joints will be generated with the URDF's origin defined using the selected Coordinate System. Axes will be generated on joint axes that do not lie on any CSYS axis. The tool will create a Robot Configuration feature prepopulated with link/joint names, joint limits, joint types, CSYS, axes.
+1. You can import a **URDF** from the **Robotics** tab → **Import URDF**. Coordinate Systems for all joints will be generated with the URDF's origin defined using the selected Coordinate System. Axes will be generated on joint axes that do not lie on any CSYS axis. The tool will create a Robot Configuration feature prepopulated with link/joint names, joint limits, joint types, CSYS, axes.
 2. You can import an existing Robot Configuration, saved from either NX or SolidWorks (via the **Back-up configuration** button), and imported using the **Import configuration** button. The imported configuration may include valid selections (CSYS, bodies/components, axes) for links if the assembly or part is derived or copied from the original. All other properties, such as link names and joint types, should be imported.
 3. You can create a **New Robot Configuration**, and use the **Import Tree (.txt)** button under Tree Tools.
 
@@ -231,7 +228,7 @@ Let's create a robot arm from an assembly in SolidWorks.
 12. A progress bar appears briefly while the exporter creates temporary top-level CSYS, calculates inertial properties, and axis transforms. Then we're presented with the exporter form.
 
     <Figure
-      src="../../../img/cad_exporter/nx_tutorial_progress_bar.png"
+      src="../../../img/cad_exporter/sw_tutorial_progress_bar.png"
       alt="Brief progress bar"
       maxWidth="300px"
     />
@@ -294,7 +291,7 @@ Let's create a robot arm from an assembly in SolidWorks.
 
     <FigureRow cols={2}>
       <Figure
-        src="../../../img/cad_exporter/nx_tutorial_finish.png"
+        src="../../../img/cad_exporter/sw_tutorial_finish.png"
         alt="Export progress bar"
         maxWidth="500px"
       />

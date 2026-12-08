@@ -10,7 +10,7 @@ import FeatureVideo from '@site/src/components/FeatureVideo';
 
 # SuperDex CAD Exporter
 
-SuperDex CAD Exporter is a heavily modified fork of the original [SolidWorks to URDF Exporter](https://github.com/ros/solidworks_urdf_exporter), primarily designed for exporting robots from both **Siemens NX** and **SolidWorks** for import into SuperDex Studio (.superdex_bot), but supports robotic definition formats .urdf and .mjcf as well.
+SuperDex CAD Exporter is a heavily modified fork of the original [SolidWorks to URDF Exporter](https://github.com/ros/solidworks_urdf_exporter), primarily designed for exporting robots and prefabs from both **Siemens NX** and **SolidWorks** for import into SuperDex Studio (.superdex_bot, .superdex_prefab), but supports robotic definition formats .urdf and MJCF (.xml) as well.
 
 <Figure
   src="../../img/cad_exporter/superdex_cad_exporter.jpg"
@@ -32,16 +32,12 @@ SuperDex CAD Exporter is a heavily modified fork of the original [SolidWorks to 
 SuperDex CAD Exporter should **NOT** be installed alongside the original [SolidWorks to URDF Exporter](https://github.com/ros/solidworks_urdf_exporter). SuperDex CAD Exporter will migrate previous **URDF Export Configuration (v1.4)** features in assemblies upon editing the feature (Edit and Export Robot Configuration button). The resulting feature is **NOT** backwards compatible.
 :::
 
-:::warning 1080p screens
-SuperDex CAD Exporter for SolidWorks currently has a known DPI-scaling issue and will not display correctly on 1080p displays. We will address this along with a complete UI overhaul in the near future.
-:::
-
 ### Siemens NX
 
-1. As we currently do not distribute binaries for the NX plugin, please follow the building instructions shown in the [README](https://github.com/facebookresearch/project_superdex/blob/main/superdex_studio/superdex_cad_exporter/README.md).
+1. Download the installer from the latest release on the [Release page](https://github.com/facebookresearch/project_superdex/releases).
 2. Make sure Siemens NX or Teamcenter NX is closed before starting.
-3. The build process should deposit `application` and `startup` folders into `C:/NXCustom`.
-4. Add `UGII_USER_DIR` to your User or System Environment Variables (System Properties → Environment Variables...) and point it to `C:/NXCustom`.
+3. Run the installer and go through the prompts.
+4. The installer will warn you if you have system/environment variables set up for custom NX or Teamcenter integration. If so, please consult with your system administrator/maintainer before continuing.
 5. The next time you launch Siemens NX or Teamcenter NX, there should now be a Robotics tab in your ribbon bar. If not, reboot your PC and try again.
 
 ## Quickstart
@@ -53,7 +49,7 @@ SuperDex CAD Exporter for SolidWorks currently has a known DPI-scaling issue and
 
 The following serves as a general guide for the workflow between platforms. Please see the tutorial for [NX](../cad_exporter/nx_tutorial.mdx) and [SolidWorks](../cad_exporter/solidworks_tutorial.mdx) for in-depth guidance.
 
-1. Open your robot's top-level Assembly (SolidWorks) or Assembly/Part (NX).
+1. Open your robot's top-level Assembly or Part.
 2. Every Joint/Link origin must have a Coordinate System, which can be in any level of the assembly (in individual parts/components or in the assembly itself).
 3. For any Joint Axis that is not collinear with the Link's Coordinate System's primary axes (±X, ±Y, ±Z), add an Axis (Datum Axis for NX) for every prismatic or revolute joint. This axis can also be in any level of the assembly.
 4. Create a new Robot Configuration from the Robotics tab.
@@ -68,7 +64,7 @@ The following serves as a general guide for the workflow between platforms. Plea
 13. The exported .superdex_bot can be readily copied into SuperDex Studio's workspace for further processing and simulation. It is highly recommended to export **Collision meshes as STEP files** for meshing in SuperDex Studio. **Visual meshes** should be exported as **.glb** for SuperDex Studio. *All other simulation platforms may not have full compatibility for other mesh formats.*
 
 ## Link Export Guide
-The following is a table for what is used for exporting the inertial properties in the resulting `.superdex_bot`, `.urdf` and `mjcf .xml`, what is exported for the collision meshes, and what is exported for the visual meshes depending on the selections made for the Inertial, Collision and Visual bodies/components.
+The following is a table for what is used for exporting the inertial properties in the resulting `.superdex_bot/.superdex_prefab`, `.urdf` and `mjcf .xml`, what is exported for the collision meshes, and what is exported for the visual meshes depending on the selections made for the Inertial, Collision and Visual bodies/components.
 
 For instance, if you selected some **Inertial** bodies and **Collision** bodies, but **no** **Visual** bodies, then the \<inertial\> properties will be calculated using **Inertial** bodies, the \<collision\> meshes will be exported from the selected **Collision** bodies and the \<visual\> meshes will be exported from the selected **Inertial** bodies.
 
