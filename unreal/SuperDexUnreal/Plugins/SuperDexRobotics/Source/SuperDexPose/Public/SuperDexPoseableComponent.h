@@ -237,6 +237,14 @@ class SUPERDEXPOSE_API USuperDexPoseableComponent : public UPoseableMeshComponen
   virtual bool GetCachedPose(FSuperDexPose& OutPose) const;
 
   /**
+   * Checks pose availability using existing state. The default reads the pose cache without
+   * evaluating the pose graph or writing targets. Call on the game thread.
+   *
+   * @param OutReasons Receives reasons this component cannot currently supply a pose, if any.
+   */
+  virtual void CheckForUnavailablePose(TArray<FString>& OutReasons) const;
+
+  /**
    * Get the VrRoot pose in world space. The component updates its relative pose each tick so that
    * this is also the parent actor's world transform.
    *

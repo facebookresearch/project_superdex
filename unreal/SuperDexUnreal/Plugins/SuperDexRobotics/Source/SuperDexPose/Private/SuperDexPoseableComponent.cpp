@@ -102,6 +102,15 @@ bool USuperDexPoseableComponent::GetCachedPose(FSuperDexPose& OutPose) const {
   return bCacheInitialized;
 }
 
+void USuperDexPoseableComponent::CheckForUnavailablePose(TArray<FString>& OutReasons) const {
+  FSuperDexPose CachedPose;
+  if (!bEnableGetPose) {
+    OutReasons.Add(FString::Printf(TEXT("%s: pose evaluation is disabled"), *GetName()));
+  } else if (!GetCachedPose(CachedPose)) {
+    OutReasons.Add(FString::Printf(TEXT("%s: no valid cached pose"), *GetName()));
+  }
+}
+
 FTransform USuperDexPoseableComponent::GetVrRootToWorld() const {
   if (IsCacheWriterThread()) {
     return CachedVrRootToWorld;
@@ -189,12 +198,10 @@ FSuperDexPoseSourcePtrTypePair USuperDexPoseableComponent::GetSourcePoseable() c
   }
 
   // if owning actor is possessed by a SuperDex player controller, use what it says
-  if (GetOwner()->IsA<APawn>()) {
-    const APawn* OwnerPawn = static_cast<APawn*>(GetOwner());
-
-    if (OwnerPawn->GetController()->IsA<ASuperDexPlayerController>()) {
+  if (const APawn* OwnerPawn = Cast<APawn>(GetOwner())) {
+    if (auto* Controller = Cast<ASuperDexPlayerController>(OwnerPawn->GetController())) {
       return FSuperDexPoseSourcePtrTypePair{
-          ESuperDexPoseSourceType::SuperDexPlayerController, OwnerPawn->GetController()};
+          ESuperDexPoseSourceType::SuperDexPlayerController, Controller};
     }
   }
 

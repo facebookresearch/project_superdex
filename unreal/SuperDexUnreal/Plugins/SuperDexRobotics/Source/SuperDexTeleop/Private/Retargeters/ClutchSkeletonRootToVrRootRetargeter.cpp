@@ -17,9 +17,57 @@
 #include "Retargeters/ClutchSkeletonRootToVrRootRetargeter.h"
 
 #include "Engine/SkeletalMesh.h"
+#include "GameFramework/Actor.h"
 #include "SuperDexPoseUtils.h"
 #include "SuperDexTeleopModule.h"
 #include "TimerManager.h"
+
+namespace {
+
+void CollectUnreadyClutchConsumers(
+    const AActor& Owner,
+    const USuperDexPoseableComponent& Clutch,
+    TArray<FString>& OutReasons) {
+  TInlineComponentArray<USuperDexPoseableComponent*> Poseables;
+  Owner.GetComponents(Poseables);
+
+  // Resolve each source once. Attachment alone does not imply a dependency: an explicit pose
+  // source can connect components across branches or bypass an attachment parent.
+  using FPoseablePtr = const USuperDexPoseableComponent*;
+  TMap<FPoseablePtr, TArray<FPoseablePtr, TInlineAllocator<2>>> ConsumersBySource;
+  ConsumersBySource.Reserve(Poseables.Num());
+  for (const auto* Consumer : Poseables) {
+    if (!IsValid(Consumer)) {
+      continue;
+    }
+    const FSuperDexPoseSourcePtrTypePair Input = Consumer->GetSourcePoseable();
+    if (Input.Type == ESuperDexPoseSourceType::SuperDexPoseableComponent && Input.Source) {
+      ConsumersBySource.FindOrAdd(static_cast<FPoseablePtr>(Input.Source)).Add(Consumer);
+    }
+  }
+
+  // Check only the clutch's downstream consumers. Mark the clutch as visited so an authored
+  // cycle can't bring the walk back to its starting point.
+  TSet<FPoseablePtr> Visited;
+  Visited.Reserve(Poseables.Num());
+  Visited.Add(&Clutch);
+  TArray<FPoseablePtr, TInlineAllocator<8>> Pending;
+  Pending.Add(&Clutch);
+  for (int32 Index = 0; Index < Pending.Num(); ++Index) {
+    if (const auto* Consumers = ConsumersBySource.Find(Pending[Index])) {
+      for (const auto* Consumer : *Consumers) {
+        bool bAlreadyVisited = false;
+        Visited.Add(Consumer, &bAlreadyVisited);
+        if (!bAlreadyVisited) {
+          Consumer->CheckForUnavailablePose(OutReasons);
+          Pending.Add(Consumer);
+        }
+      }
+    }
+  }
+}
+
+} // namespace
 
 // #pragma optimize("", off)
 
@@ -50,8 +98,10 @@ void UClutchSkeletonRootToVrRootRetargeter::AttemptToInitialize_RecursiveOnTick(
 bool UClutchSkeletonRootToVrRootRetargeter::SetClutchEnabled(bool bNewClutchEnabled) {
   bool bChanged = false;
   bool bNowEnabled = false;
+  bool bClutchInRequested = false;
   {
     FWriteScopeLock Lock(ClutchLock);
+    bClutchInRequested = bNewClutchEnabled && !bClutchEnabled;
     // only allowed to do things if initialized
     if (bClutchInitialized) {
       if (bClutchEnabled != bNewClutchEnabled) {
@@ -65,6 +115,22 @@ bool UClutchSkeletonRootToVrRootRetargeter::SetClutchEnabled(bool bNewClutchEnab
       }
     }
     bNowEnabled = bClutchEnabled;
+  }
+  // Inspect already available state only. Evaluating the pose graph here could also write targets.
+  if (bClutchInRequested && IsInGameThread() && IsValid(GetOwner()) && GetWorld() != nullptr) {
+    TArray<FString> Reasons;
+    if (!bNowEnabled) {
+      Reasons.Add(FString::Printf(TEXT("%s: clutch origin not initialized"), *GetName()));
+    }
+    CollectUnreadyClutchConsumers(*GetOwner(), *this, Reasons);
+    if (!Reasons.IsEmpty()) {
+      UE_LOG(
+          LogSuperDexTeleop,
+          Display,
+          TEXT("[%s] Clutch-in requested; not ready: %s."),
+          *GetNameSafe(GetOwner()),
+          *FString::Join(Reasons, TEXT("; ")));
+    }
   }
   // Listeners may read or change the clutch, so they run without ClutchLock.
   if (bChanged) {
