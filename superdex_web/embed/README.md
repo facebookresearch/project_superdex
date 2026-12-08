@@ -130,5 +130,21 @@ your scenes their settings.
 
 Host `my_embed/` anywhere that serves files with CORS, and point the element at it:
 `<superdex-scene bundle="https://example.org/my_embed/index.json" src="prefabs/my_robot/tuning/demo.superdex_tuner">`.
-A page with a Content Security Policy needs `'wasm-unsafe-eval'` in `script-src`, `blob:` in
-`worker-src`, and the bundle's host in `connect-src`.
+A page with a Content Security Policy needs:
+
+- in `script-src`: `'wasm-unsafe-eval'`, `blob:` (the worker and the runtime's script run from blob
+  URLs), and the host `superdex-embed.js` comes from;
+- in `connect-src`: the bundle's host, and with `--runtime-url` the runtime's host too;
+- if the policy sets `worker-src` or `child-src`: `blob:` there;
+- if it sets `default-src` or `style-src`: `'unsafe-inline'` in `style-src` (the element's styles);
+- if it sets `default-src` or `img-src`: the bundle's host in `img-src` (posters).
+
+For a page that serves the script and a bundle with its own runtime (`--runtime`):
+
+```
+Content-Security-Policy: script-src 'self' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src 'self'
+```
+
+A single-file page (`pack_embeds.py page`) also needs `'unsafe-inline'` or its scripts' hashes in
+`script-src`, and `blob:` in `img-src` if the policy sets `img-src` or `default-src`. A policy that
+requires Trusted Types (`require-trusted-types-for`) is not supported.
