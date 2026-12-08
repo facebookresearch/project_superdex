@@ -1,0 +1,45 @@
+{
+  "joints": [
+    {
+      "name": "world_joint",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_shoulder_mount",
+      "parentLinkFromJoint": {
+        "translation": [
+          2.9142060157028027e-05,
+          0.00013146897254046053,
+          1.0580199956893921
+        ]
+      },
+      "type": "Hard"
+    }
+  ],
+  "links": [
+    {
+      "centerOfMass": [
+        0.013681881129741669,
+        0.0057124476879835129,
+        0.2677142322063446
+      ],
+      "mass": 10.466848373413086,
+      "momentOfInertia": [
+        1.283705472946167,
+        0.01368914358317852,
+        0.028158130124211311,
+        1.2674890756607056,
+        0.013161936774849892,
+        0.64633023738861084
+      ],
+      "name": "stand_base_center",
+      "renderModel": "render/stand_base_center_render.glb",
+      "shape": "collision/stand_base_center_collision.mochi.h5"
+    },
+    {
+      "name": "shoulder_mount",
+      "parentLink": 0
+    }
+  ],
+  "name": "Tianji_PRO_Stand"
+}

@@ -1,0 +1,18 @@
+{
+  "base": "//torsos/tianji_pro_stand/Tianji_PRO_Stand.superdex_bot",
+  "modifications": [
+    {
+      "AttachBot": {
+        "enabled": true,
+        "joint": {
+          "name": "shoulder_mount_joint",
+          "type": "Hard"
+        },
+        "name": "shoulder",
+        "parentLinkName": "shoulder_mount",
+        "path": "//torsos/tianji_pro_shoulder/Tianji_PRO_Shoulder.superdex_bot"
+      }
+    }
+  ],
+  "name": "Mod Bot"
+}

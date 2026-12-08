@@ -1,0 +1,72 @@
+{
+  "joints": [
+    {
+      "name": "world_joint",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_left_arm_mount",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.70710676908493042,
+          0,
+          0,
+          0.70710676908493042
+        ],
+        "translation": [
+          -2.9142060157028027e-05,
+          0.04686853289604187,
+          0.14200000464916229
+        ]
+      },
+      "type": "Hard"
+    },
+    {
+      "name": "joint_right_arm_mount",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.70710676908493042,
+          0,
+          0,
+          0.70710676908493042
+        ],
+        "translation": [
+          -2.9142060157028027e-05,
+          -0.04713146761059761,
+          0.14200000464916229
+        ]
+      },
+      "type": "Hard"
+    }
+  ],
+  "links": [
+    {
+      "centerOfMass": [
+        -1.2154989235568792e-05,
+        -0.00013829565432388335,
+        0.082492299377918243
+      ],
+      "mass": 0.62230074405670166,
+      "momentOfInertia": [
+        0.0038295600097626448,
+        1.3775816598560198e-10,
+        3.0598960165661993e-07,
+        0.0037763675209134817,
+        -2.8232747695255966e-07,
+        0.0015896479599177837
+      ],
+      "name": "shoulder_base_center",
+      "renderModel": "render/shoulder_base_center_render.glb",
+      "shape": "collision/shoulder_base_center_collision.mochi.h5"
+    },
+    {
+      "name": "left_arm_mount",
+      "parentLink": 0
+    },
+    {
+      "name": "right_arm_mount",
+      "parentLink": 0
+    }
+  ],
+  "name": "Tianji_PRO_Shoulder"
+}
