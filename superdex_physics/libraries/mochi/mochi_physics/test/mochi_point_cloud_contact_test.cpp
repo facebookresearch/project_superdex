@@ -342,6 +342,16 @@ TEST_P(MochiPointCloudColliderTest, SpatialHashTablePopulationAndContactIndexQue
   std::array<int, 1> const index1{1};
   expectContactIndices(surfaceDisc, true, selfPositions, {}, index0, index0);
 
+  // A lone point whose only candidate in range is excluded leaves its range with query points but
+  // no pairs.
+  expectContactIndices(
+      surfaceDisc,
+      true,
+      selfPositions.subspan(0, 1),
+      remappedSamples.subspan(0, 1),
+      Span<int const>{},
+      Span<int const>{});
+
   auto segmentDisc =
       CFemSegmentDiscretization::Create(ActorSegmentElementType::P1Q2, _coordinates, false);
   segmentDisc.Visit([&](auto& disc) {
@@ -356,7 +366,7 @@ TEST_P(MochiPointCloudColliderTest, SpatialHashTablePopulationAndContactIndexQue
 
 // The pairs, in order, must match a per-point reference: query the hash table at each colliding
 // point and keep the candidates within the contact range (and, for self-contact, whose reference
-// positions are at least the exclusion range apart). The colliding points span three ranges of the
+// positions are at least the exclusion range apart). The colliding points span five ranges of the
 // parallel query, which a worker thread and the calling thread compute.
 TEST_P(MochiPointCloudColliderTest, ContactIndicesMatchPerPointQueries) {
   TaskScheduler taskScheduler(Min(1, TaskScheduler::GetNumSupportedLogicalProcessors() - 1));
@@ -387,15 +397,19 @@ TEST_P(MochiPointCloudColliderTest, ContactIndicesMatchPerPointQueries) {
   CColliderPointCloudDiscretization const colliderDisc =
       MakeMeshColliderDiscretization(GetParam(), coordinates, mesh);
   real const contactThreshold = ContactParams{}.GetPenaltyThresholdDist(true);
+  // The smallest table, of SpatialHashTable::kMinNumBins bins, which are fewer than the sheets'
+  // cells, so that cells share bins.
+  _params.spatialHashLoadFactor = std::numeric_limits<real>::max();
   SpatialHashTable hashTable = CreateSpatialHashTable(_params, colliderDisc, contactThreshold);
   CFinalDisplacementRef<TimeStep::Current> const displacementsRef(AsConstView(displacements));
   UpdateSpatialHashTable(
       ecs::Included<TagUsePointCloudContact>{}, colliderDisc, displacementsRef, hashTable);
 
-  // The colliding points are the quadrature points of both sheets. Their reference positions are
-  // their positions at zero displacement.
+  // The colliding points are the quadrature points of both sheets, six per triangle, so that within
+  // a range, a bin holds one point to several vectors of them, the last vector often partial. Their
+  // reference positions are their positions at zero displacement.
   CFemSurfaceDiscretization const collidingDisc =
-      CFemSurfaceDiscretization::Create(ActorBoundaryElementType::P1Q3, mesh);
+      CFemSurfaceDiscretization::Create(ActorBoundaryElementType::P1Q6, mesh);
   DynamicArray<Real3> const collidingPositions =
       InterpolateQuadPointPositions(collidingDisc, AsConstView(displacements));
   DynamicArray<Real3> const collidingReferencePositions = InterpolateQuadPointPositions(
@@ -431,6 +445,18 @@ TEST_P(MochiPointCloudColliderTest, ContactIndicesMatchPerPointQueries) {
       }
     });
 
+    // Against another actor, the colliding points are given in a frame turned a third of a turn
+    // about (1, 1, 1). That rotation permutes the axes exactly, so the points keep their positions
+    // in the collider frame, and the expected pairs.
+    TransformRT worldFromColliding;
+    DynamicArray<Real3> queriedPositions = collidingPositions;
+    if (!selfContact) {
+      worldFromColliding = TransformRT{Quaternion(0.5_r, 0.5_r, 0.5_r, 0.5_r), Real3{}};
+      for (Real3& position : queriedPositions) {
+        position = Real3{position[1], position[2], position[0]};
+      }
+    }
+
     DynamicArray<int> pointIndices;
     DynamicArray<int> colliderPointIndices;
     ComputePointCloudContactIndices(
@@ -439,9 +465,9 @@ TEST_P(MochiPointCloudColliderTest, ContactIndicesMatchPerPointQueries) {
         TransformRT{},
         CollidingPointCloudDiscretization{&collidingDisc},
         selfContact,
-        collidingPositions,
+        queriedPositions,
         /*collidingPointSampleIndices=*/{},
-        TransformRT{},
+        worldFromColliding,
         hashTable,
         contactThreshold,
         pointIndices,

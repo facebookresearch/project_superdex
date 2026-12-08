@@ -26,6 +26,7 @@
 
 #include <bit>
 #include <cstdint>
+#include <type_traits>
 
 namespace mochi {
 
@@ -67,27 +68,40 @@ class SpatialHashTable {
   // This iterates over the same points, in the same order, as @ref IteratePointsNearPosition does
   // for any position in the given cell, and has the same requirement on the callback.
   template <typename CallbackType>
-  void IteratePointsNearCell(Int3 const& centerCellCoordinates, CallbackType&& callback) const {
-    // Iterate the 3x3x3 grid-cell stencil centered at the given cell.
-    unsigned int const xCenterHash = HashCellCoordinate(centerCellCoordinates[0], kHashX);
-    unsigned int const yCenterHash = HashCellCoordinate(centerCellCoordinates[1], kHashY);
-    unsigned int const zCenterHash = HashCellCoordinate(centerCellCoordinates[2], kHashZ);
-    unsigned int const xHashes[3] = {xCenterHash - kHashX, xCenterHash, xCenterHash + kHashX};
-    unsigned int const yHashes[3] = {yCenterHash - kHashY, yCenterHash, yCenterHash + kHashY};
-    unsigned int const zHashes[3] = {zCenterHash - kHashZ, zCenterHash, zCenterHash + kHashZ};
+  MOCHI_FORCE_INLINE void IteratePointsNearCell(
+      Int3 const& centerCellCoordinates,
+      CallbackType&& callback) const {
+    IteratePointsNearBin(GetBinIndex(centerCellCoordinates), callback);
+  }
+
+  // The bin index is linear in the cell coordinates, so cells that share a bin share the bins of
+  // their stencils. This iterates over the same points, in the same order, as
+  // @ref IteratePointsNearCell does for any cell in the given bin, an index from @ref GetBinIndex,
+  // and has the same requirement on the callback.
+  template <typename CallbackType>
+  void IteratePointsNearBin(int centerBinIndex, CallbackType&& callback) const {
+    // Iterate the 3x3x3 grid-cell stencil centered at a cell of the given bin: the bin of each
+    // stencil cell is the center bin plus the hash of the cell's offset from the center.
+    auto const centerBin = static_cast<unsigned int>(centerBinIndex);
+    unsigned int constexpr kXOffsetHashes[3] = {0u - kHashX, 0u, kHashX};
+    unsigned int constexpr kYOffsetHashes[3] = {0u - kHashY, 0u, kHashY};
+    unsigned int constexpr kZOffsetHashes[3] = {0u - kHashZ, 0u, kHashZ};
 
     // The 27 cells take distinct bins (see the static_assert after kHashZ), so no point is visited
     // twice. Read the head of each of the 27 bins (its first point, or kSentinelIndex if it is
     // empty) and set a bit per non-empty bin, then walk only those bins, lowest bit first, i.e. in
     // stencil order. Whether a bin is empty is hard to predict, so a branch per bin would often
     // mispredict.
+    //
+    // TODO: Explore loading each stencil column's 3 consecutive bin heads with one vector.
     int stencilBinHeads[3 * 3 * 3] MOCHI_NO_INIT;
     uint32_t nonEmptyBinMask = 0; // Bit i is set when the bin of stencil cell i holds points.
     int stencilIndex = 0;
-    for (unsigned int const xHash : xHashes) {
-      for (unsigned int const yHash : yHashes) {
-        for (unsigned int const zHash : zHashes) {
-          int const binHead = _binHeads[GetBinIndex(xHash, yHash, zHash)];
+    for (unsigned int const xOffsetHash : kXOffsetHashes) {
+      for (unsigned int const yOffsetHash : kYOffsetHashes) {
+        for (unsigned int const zOffsetHash : kZOffsetHashes) {
+          int const binHead =
+              _binHeads[GetBinIndexOfHash(centerBin + xOffsetHash + yOffsetHash + zOffsetHash)];
           stencilBinHeads[stencilIndex] = binHead;
           nonEmptyBinMask |= static_cast<uint32_t>(binHead != kSentinelIndex) << stencilIndex;
           ++stencilIndex;
@@ -114,10 +128,36 @@ class SpatialHashTable {
 
   // Index of the hash bin that holds the points of the given cell. Different cells can share a bin.
   MOCHI_FORCE_INLINE int GetBinIndex(Int3 const& cellCoordinates) const {
-    return GetBinIndex(
-        HashCellCoordinate(cellCoordinates[0], kHashX),
-        HashCellCoordinate(cellCoordinates[1], kHashY),
+    return GetBinIndexOfHash(
+        HashCellCoordinate(cellCoordinates[0], kHashX) +
+        HashCellCoordinate(cellCoordinates[1], kHashY) +
         HashCellCoordinate(cellCoordinates[2], kHashZ));
+  }
+
+  // Stores to binIndices[lane] the @ref GetBinIndex of the @ref GetCellCoordinates of each lane's
+  // position.
+  template <int N>
+  MOCHI_FORCE_INLINE void GetBinIndices(NdArray<Simd<real, N>, 3> const& positions, int* binIndices)
+      const {
+    // Cells are ints, as in Int3: converted in int lanes where the vector width has them, and
+    // otherwise lane by lane, as in GetCellCoordinates.
+    using Cell = std::conditional_t<Simd<int, N>::kIsSupported, int, real>;
+    NdArray<Simd<Cell, N>, 3> const cells = StaticCast<NdArray<Simd<Cell, N>, 3>>(
+        Floor(positions / Broadcast<Simd<real, N>>(_cellSize)));
+    Cell laneCells[3][N] MOCHI_NO_INIT;
+    for (int d = 0; d < 3; ++d) {
+      Store(laneCells[d], cells[d]);
+    }
+
+    // TODO: Explore hashing a vector of cells at a time, which needs the SIMD library to guarantee
+    // that integer lanes wrap on overflow.
+    for (int lane = 0; lane < N; ++lane) {
+      binIndices[lane] = GetBinIndex(
+          Int3{
+              static_cast<int>(laneCells[0][lane]),
+              static_cast<int>(laneCells[1][lane]),
+              static_cast<int>(laneCells[2][lane])});
+    }
   }
 
   // Current number of points contained in the table.
@@ -154,11 +194,11 @@ class SpatialHashTable {
     return static_cast<unsigned int>(cellCoordinate) * multiplier;
   }
 
-  // The bin index is linear in the cell coordinates, modulo the number of bins, which the stencil
-  // walk of IteratePointsNearCell relies on: see the static_assert after kHashZ.
-  MOCHI_FORCE_INLINE int GetBinIndex(unsigned int xHash, unsigned int yHash, unsigned int zHash)
-      const {
-    return static_cast<int>((xHash + yHash + zHash) & _binIndexMask);
+  // The bin index of a sum of hashes, which makes it linear in the cell coordinates, modulo the
+  // number of bins: the stencil walk of IteratePointsNearBin relies on this (see the static_assert
+  // after kHashZ).
+  MOCHI_FORCE_INLINE int GetBinIndexOfHash(unsigned int hash) const {
+    return static_cast<int>(hash & _binIndexMask);
   }
 
   MOCHI_FORCE_INLINE void ExpandOccupiedPointBounds(Real3 const& point) {
