@@ -4,6 +4,14 @@ title: Introduction
 
 # SuperDex Gym
 
+:::note[SuperDex Gym (1.x)]
+
+This page documents SuperDex Gym from the 1.x releases: the Gymnasium Python API and its RLlib
+training scripts. For the C++ task runtime, the `superdex-train` trainer and the example tasks,
+see the [Lab Preview](../lab_preview/overview.md).
+
+:::
+
 SuperDex Gym is a reinforcement-learning (RL) framework built on the SuperDex Physics
 engine. It provides an environment Python API that presents a simulated task through
 Gymnasium, a standard Python interface for reinforcement learning. You can use these

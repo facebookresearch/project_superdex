@@ -1,0 +1,28 @@
+---
+title: "Environments in this release"
+---
+
+# Environments in this release
+
+The environments whose files are public, one row each, with the robot, the task
+and where it comes from. Each name links to its example task page. See
+[Acknowledgements](./acknowledgements.md) for the upstream projects, their commits and licences.
+
+:::note[Image credits]
+
+Stills: rendered in the “Modern Scandinavian Kitchen Island” room model by QuarizonStudio ([Sketchfab](https://sketchfab.com/3d-models/modern-scandinavian-kitchen-island-a9738f4e651b4779acdddcfbb89516f6)), licensed CC BY (version as stated on the model page); simplified and re-textured. The bench is the SuperDex workbench model by Meta Platforms, Inc. (CC BY 4.0), with an oak texture derived from “Oak Veneer 05” by Jenelle van Heerden (Poly Haven, CC0 1.0); it is drawn in place of each task's table. Arm stand: Tianji stand simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0. Drawn here scaled (about 15% shorter) under every arm, including the FR3; the training environments do not mount the arms on it. The Lift cube is drawn with the red block model from the SuperDex Box and Block Test set by Meta Platforms, Inc. (CC BY 4.0). The room, stands and props are illustrative and are not part of each task's scene.
+
+:::
+
+## Arm reaching
+
+<table><thead><tr><th>Environment</th><th>Robot</th><th>Task</th><th>Still</th><th>Origin</th></tr></thead><tbody><tr><td><a href="../tasks/reach/">Reach</a></td><td>FR3</td><td>Bring the flange to a goal position</td><td><img src={require("./tasks/media/reach_fr3_2f85_wide.jpg").default} width="180" alt="Reach, FR3" /></td><td>mjlab_manipulation @7564cd6 (task design; reimplemented, no code copied)</td></tr><tr><td><a href="../tasks/reach/">Reach</a></td><td>FR3 + Robotiq 2F-85</td><td>Bring the gripper to a goal position</td><td><img src={require("./tasks/media/reach_fr3_2f85_wide.jpg").default} width="180" alt="Reach, FR3 + Robotiq 2F-85" /></td><td>mjlab_manipulation @7564cd6 (task design; reimplemented, no code copied)</td></tr><tr><td><a href="../tasks/reach/">Reach</a></td><td>FR3 + Wuji hand (right)</td><td>Bring the hand to a goal position</td><td><img src={require("./tasks/media/reach_fr3_wuji_wide.jpg").default} width="180" alt="Reach, FR3 + Wuji hand (right)" /></td><td>mjlab_manipulation @7564cd6 (task design; reimplemented, no code copied)</td></tr><tr><td><a href="../tasks/reach/">Reach</a></td><td>FR3 + Wuji hand (left)</td><td>As above, left arm position</td><td><img src={require("./tasks/media/reach_fr3_wuji_wide.jpg").default} width="180" alt="Reach, FR3 + Wuji hand (left)" /></td><td>mjlab_manipulation @7564cd6 (task design; reimplemented, no code copied)</td></tr></tbody></table>
+
+## Grasping
+
+<table><thead><tr><th>Environment</th><th>Robot</th><th>Task</th><th>Still</th><th>Origin</th></tr></thead><tbody><tr><td><a href="../tasks/lift/">Lift</a></td><td>FR3 + Robotiq 2F-85</td><td>Pick up a cube and lift it to a goal height</td><td><img src={require("./tasks/media/lift_fr3_home_wide.jpg").default} width="180" alt="Lift, FR3 + Robotiq 2F-85" /></td><td>mjlab_manipulation @7564cd6 (task design; reimplemented, no code copied)</td></tr></tbody></table>
+
+## In-hand reorientation
+
+<table><thead><tr><th>Environment</th><th>Robot</th><th>Task</th><th>Still</th><th>Origin</th></tr></thead><tbody><tr><td><a href="../tasks/wuji_reorient/">Cube reorientation, palm up</a></td><td>Wuji hand</td><td>Turn a cube to a sequence of goal orientations</td><td><img src={require("./tasks/media/wuji_reorient_wide.jpg").default} width="180" alt="Cube reorientation, palm up, Wuji hand" /></td><td>wuji-mjlab (Apache-2.0)</td></tr><tr><td><a href="../tasks/wuji_reorient/">Cube reorientation, palm down</a></td><td>Wuji hand</td><td>As above, holding the cube under the palm</td><td><img src={require("./tasks/media/wuji_reorient_palm_down_wide.jpg").default} width="180" alt="Cube reorientation, palm down, Wuji hand" /></td><td>wuji-mjlab (Apache-2.0)</td></tr><tr><td><a href="../tasks/wuji_reorient/">Cube reorientation on an arm</a></td><td>FR3 + Wuji hand (right)</td><td>As above; the policy also moves the arm</td><td><img src={require("./tasks/media/wuji_arm_reorient_fr3_wide.jpg").default} width="180" alt="Cube reorientation on an arm, FR3 + Wuji hand (right)" /></td><td>wuji-mjlab (Apache-2.0)</td></tr><tr><td><a href="../tasks/wuji_reorient/">Cube reorientation on an arm</a></td><td>FR3 + Wuji hand (left)</td><td>As above, left hand</td><td><img src={require("./tasks/media/wuji_arm_reorient_fr3_wide.jpg").default} width="180" alt="Cube reorientation on an arm, FR3 + Wuji hand (left)" /></td><td>wuji-mjlab (Apache-2.0)</td></tr></tbody></table>
+

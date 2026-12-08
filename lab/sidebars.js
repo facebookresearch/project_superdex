@@ -84,16 +84,41 @@ function internalCategoryItems() {
  * page order is obvious and stable. A single sidebar backs the Docs tab.
  *
  * SuperDex Lab is the umbrella for SuperDex's research & experimentation
- * tooling. All three components — the environments, the RLlib training scripts
- * and the benchmarking tools — are documented under the SuperDex Gym category
- * for now; additional components get their own categories as they land.
+ * tooling. The Lab Preview category documents the C++ task runtime, its task
+ * files, the superdex-train trainer, the eval tool and the example tasks. The
+ * SuperDex Gym category documents the earlier Gymnasium
+ * environments, the RLlib training scripts and the benchmarking tools.
  */
 module.exports = {
   docsSidebar: [
     'overview',
     {
       type: 'category',
-      label: 'SuperDex Gym',
+      label: 'Lab Preview',
+      collapsed: false,
+      link: {type: 'doc', id: 'lab_preview/overview'},
+      items: [
+        'lab_preview/getting_started',
+        'lab_preview/task_files',
+        'lab_preview/training',
+        'lab_preview/evaluation',
+        'lab_preview/environments',
+        {
+          type: 'category',
+          label: 'Example tasks',
+          collapsed: false,
+          items: [
+            'lab_preview/tasks/reach',
+            'lab_preview/tasks/lift',
+            'lab_preview/tasks/wuji_reorient',
+          ],
+        },
+        'lab_preview/acknowledgements',
+      ],
+    },
+    {
+      type: 'category',
+      label: 'SuperDex Gym (1.x)',
       collapsed: false,
       link: {
         type: 'generated-index',

@@ -4,6 +4,14 @@ title: Benchmarking
 
 # Benchmarking
 
+:::note[SuperDex Gym (1.x)]
+
+This page documents SuperDex Gym from the 1.x releases: the Gymnasium Python API and its RLlib
+training scripts. For the C++ task runtime, the `superdex-train` trainer and the example tasks,
+see the [Lab Preview](../lab_preview/overview.md).
+
+:::
+
 ## Prerequisites
 
 Use a source checkout of Project SuperDex. The benchmarking tools are scripts in the

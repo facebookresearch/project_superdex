@@ -4,6 +4,14 @@ title: Installation and Setup
 
 # Installation and Setup
 
+:::note[SuperDex Gym (1.x)]
+
+This page documents SuperDex Gym from the 1.x releases: the Gymnasium Python API and its RLlib
+training scripts. For the C++ task runtime, the `superdex-train` trainer and the example tasks,
+see the [Lab Preview](../lab_preview/overview.md).
+
+:::
+
 ## Install SuperDex Gym
 
 SuperDex Gym (`superdex-lab`) is installed as part of Project SuperDex. Its package

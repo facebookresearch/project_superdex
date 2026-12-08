@@ -4,6 +4,14 @@ title: Training with Ray/RLlib
 
 # Training with Ray/RLlib
 
+:::note[SuperDex Gym (1.x)]
+
+This page documents SuperDex Gym from the 1.x releases: the Gymnasium Python API and its RLlib
+training scripts. For the C++ task runtime, the `superdex-train` trainer and the example tasks,
+see the [Lab Preview](../lab_preview/overview.md).
+
+:::
+
 SuperDex Gym provides a Ray/RLlib integration for RL training on SuperDex Physics
 using Proximal Policy Optimization (PPO) or Soft Actor-Critic (SAC), and for running
 inference with trained checkpoints.

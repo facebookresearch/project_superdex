@@ -1,0 +1,89 @@
+---
+title: Getting started with the Lab Preview
+sidebar_label: Getting started
+---
+
+# Getting started
+
+This page takes you from an empty machine to a trained and scored policy, on the Reach task with the FR3 arm and the Robotiq 2F-85 gripper.
+
+## 1. Install the packages
+
+You need CPython 3.12 or newer (the standard build with the GIL). Training runs on the CPU.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install superdex-lab superdex-learning
+```
+
+`superdex-learning` brings in PyTorch and RSL-RL. To run the network update on a GPU, install a
+CUDA build of PyTorch first and pass `--device cuda` to the trainer later. Collection always stays
+on the CPU.
+
+## 2. Get the task files and assets
+
+The packages do not include the task files or the robot and scene assets. Clone the repository:
+
+```bash
+git clone https://github.com/facebookresearch/project_superdex.git
+cd project_superdex
+```
+
+Every example task lives in `assets/tasks/<task>/`. Reach is in `assets/tasks/reach/`.
+
+## 3. Train
+
+```bash
+superdex-train --lab assets/tasks/reach/reach_fr3_2f85.superdex_lab \
+  --learn assets/tasks/reach/reach.ppo.superdex_learn \
+  --iterations 1500 --num_envs 256 --threads 16 \
+  --log_dir runs/reach_fr3_2f85
+```
+
+:::note[Run length]
+`--iterations` sets the length of the run. Without it, the run takes the learn file's
+`max_iterations`; a run with neither is refused.
+:::
+
+`--num_envs` is the number of simulated robots each training process steps in parallel, and
+`--threads` is the number of CPU threads it uses. Set `--threads` to the number of cores you want
+to give the run. The run writes its log, its settings and its checkpoints to `--log_dir`. Run the
+same command again to continue an interrupted run. [Training](./training.md) explains the run
+directory and every option.
+
+## 4. Build the evaluation tool
+
+`superdex_eval` is not in the packages yet. Build it with CMake from the
+repository root (see the repository README for the compiler and tool requirements):
+
+```bash
+cmake -S . -B build -DSUPERDEX_BUILD_LAB=ON
+cmake --build build --target superdex_eval
+```
+
+The program is written to the build tree, under `build/superdex_lab/runtime/`.
+
+## 5. Score the policy
+
+Each checkpoint has a `.superdex_policy` file next to it. Score the last one on 256 episodes:
+
+```bash
+build/superdex_lab/runtime/superdex_eval \
+  --lab assets/tasks/reach/reach_fr3_2f85.superdex_lab --variant eval \
+  --policy runs/reach_fr3_2f85/model_<iteration>.superdex_policy \
+  --episodes 256 --seed 0 --out eval/reach_fr3_2f85.jsonl
+```
+
+Pass `--variant eval`: without it, `superdex_eval` runs the training settings. Each line of the
+output file is one episode with its metrics. For Reach, read `reach/episode_success` (the gripper
+came within 5 cm of the goal during the episode). [Evaluating a policy](./evaluation.md)
+explains which number to read for each task.
+
+## Next steps
+
+- [Task files](./task_files.md): how a task is put together, and how to change one.
+- [Evaluating a policy](./evaluation.md): reading the scores.
+- [Reach](./tasks/reach.md), [Lift](./tasks/lift.md) and
+  [Wuji in-hand reorientation](./tasks/wuji_reorient.md): what each example task does, and its known
+  limitations.

@@ -4,6 +4,14 @@ title: Visualizing Training History
 
 # Visualizing Training History
 
+:::note[SuperDex Gym (1.x)]
+
+This page documents SuperDex Gym from the 1.x releases: the Gymnasium Python API and its RLlib
+training scripts. For the C++ task runtime, the `superdex-train` trainer and the example tasks,
+see the [Lab Preview](../lab_preview/overview.md).
+
+:::
+
 `apps/rllib/visualize_training_history.py` combines per-checkpoint rollout videos
 from one Ray Tune trial into a labeled montage that shows how the policy changed
 during training.

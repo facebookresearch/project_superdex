@@ -1,0 +1,54 @@
+---
+title: Acknowledgements
+---
+
+# Acknowledgements
+
+## Frameworks
+
+SuperDex Lab's task framework follows the design of [Isaac Lab](https://github.com/isaac-sim/IsaacLab)
+and [mjlab](https://github.com/mujocolab/mjlab): a task is put together from observation, action,
+reward, termination, event, command and curriculum terms, and its settings live in configuration
+rather than code. Its example tasks include tasks first written for mjlab-based projects, listed
+below. SuperDex Lab writes them as task files with their terms in C++; it does not include Isaac Lab
+or mjlab code.
+
+| Project | Repository | Licence |
+| :---- | :---- | :---- |
+| Isaac Lab | [github.com/isaac-sim/IsaacLab](https://github.com/isaac-sim/IsaacLab) | BSD-3-Clause |
+| mjlab | [github.com/mujocolab/mjlab](https://github.com/mujocolab/mjlab) | Apache-2.0 |
+
+## Task sources
+
+| Source | Used for | Repository | Commit | Licence |
+| :---- | :---- | :---- | :---- | :---- |
+| wuji-mjlab (Wuji Technology Co., Ltd.) | [Wuji in-hand reorientation](./tasks/wuji_reorient.md): the task, its terms and constants (Wuji Hand 2 actuator gains, effort limits, rewards, the cage rule) | [github.com/wuji-technology/wuji-mjlab](https://github.com/wuji-technology/wuji-mjlab) | Release [v2026.9.27](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.9.27) | Apache-2.0 |
+| mjlab_manipulation | [Reach](./tasks/reach.md) and [Lift](./tasks/lift.md): task design (goal ranges, rewards, terminations and PPO settings); reimplemented, no code copied | [github.com/omarrayyann/mjlab_manipulation](https://github.com/omarrayyann/mjlab_manipulation) | `7564cd6` | — |
+| PolicyIK (New York University), [arXiv 2611.05372](https://arxiv.org/abs/2611.05372) | The pose-reaching lab in `assets/tasks/policyik/`: terms and constants, adapted C++ code | [github.com/Tinaliu0123/PolicyIK](https://github.com/Tinaliu0123/PolicyIK) | `22f3a5cd` | Apache-2.0 |
+| openarm_isaac_lab (Enactic, Inc.) | The pose-reaching lab in `assets/tasks/policyik/`: adapted C++ code | [github.com/enactic/openarm_isaac_lab](https://github.com/enactic/openarm_isaac_lab) | `bad82e23` | Apache-2.0 |
+
+## Robot models
+
+| Robot | Source | Licence |
+| :---- | :---- | :---- |
+| Wuji Hand 2 | Wuji Technology, [github.com/wuji-technology/wuji-description](https://github.com/wuji-technology/wuji-description) @ `1407beed` | MIT |
+
+The other robots' sources and licences are in each robot's README and LICENSE in `assets/bots/`.
+
+## Images
+
+The example task pages and the Environments page show renders in the
+[“Modern Scandinavian Kitchen Island”](https://sketchfab.com/3d-models/modern-scandinavian-kitchen-island-a9738f4e651b4779acdddcfbb89516f6) room model by QuarizonStudio on Sketchfab, licensed
+CC BY (version as stated on the model page). The model was simplified and re-textured for the
+renders. The room, stands and props are illustrative and are not part of the tasks' scenes.
+
+The renders also use these object models:
+
+| Model | Shown in | Source | Licence |
+| :---- | :---- | :---- | :---- |
+| Workbench | Every render: the bench, drawn in place of the task's table | Meta Platforms, Inc. The oak texture is derived from [Oak Veneer 05](https://polyhaven.com/a/oak_veneer_05) by Jenelle van Heerden, Poly Haven (CC0 1.0). | CC BY 4.0 |
+| Box and Block Test blocks | [Lift](./tasks/lift.md): the red cube | Meta Platforms, Inc. Modelled after a commercial Sammons Preston Box and Block Test kit; the geometry is Meta's own. | CC BY 4.0 |
+
+Arm stand: Tianji stand simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0. Drawn here scaled (about 15% shorter) under every arm, including the FR3; the training environments do not mount the arms on it.
+
+The workbench and block models' README and LICENSE are in their folders under `assets/prefabs/`.

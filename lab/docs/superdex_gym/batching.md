@@ -4,6 +4,14 @@ title: Training with Large Batches
 
 # Training with Large Batches
 
+:::note[SuperDex Gym (1.x)]
+
+This page documents SuperDex Gym from the 1.x releases: the Gymnasium Python API and its RLlib
+training scripts. For the C++ task runtime, the `superdex-train` trainer and the example tasks,
+see the [Lab Preview](../lab_preview/overview.md).
+
+:::
+
 SuperDex Gym scales RL training by combining two-tier vectorization with scene sharing
 within each worker. See
 [`run_with_gymnasium_vectorization.py`](./running_examples.md#2-run_with_gymnasium_vectorizationpy)
