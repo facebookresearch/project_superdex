@@ -246,10 +246,10 @@ inline double PointTriangleDistance2(V3 const& p, V3 const& a, V3 const& b, V3 c
 
 /* The parity of a ray from p along `dir` (10 m) through the closed mesh: true when p is inside. */
 inline bool RayParity(Mesh const& m, V3 const& p, V3 const& dir) {
-  V3 const far = Add(p, Scale(dir, 10.0));
+  V3 const end = Add(p, Scale(dir, 10.0));
   int crossings = 0;
   for (auto const& tri : m.t) {
-    if (SegmentTriangle(p, far, m.v[tri[0]], m.v[tri[1]], m.v[tri[2]])) {
+    if (SegmentTriangle(p, end, m.v[tri[0]], m.v[tri[1]], m.v[tri[2]])) {
       ++crossings;
     }
   }
@@ -340,7 +340,7 @@ inline PairDepth MeshPairDepth(Mesh const& a, Mesh const& b, double spacing = 5e
     lo[k] = std::max(ba[0][k], bb[0][k]);
     hi[k] = std::min(ba[1][k], bb[1][k]);
   }
-  auto const near = [&lo, &hi](Mesh const& m) {
+  auto const inCommonBox = [&lo, &hi](Mesh const& m) {
     std::vector<int> out;
     for (std::size_t i = 0; i < m.t.size(); ++i) {
       bool keep = true;
@@ -355,8 +355,8 @@ inline PairDepth MeshPairDepth(Mesh const& a, Mesh const& b, double spacing = 5e
     }
     return out;
   };
-  std::vector<int> const nearA = near(a);
-  std::vector<int> const nearB = near(b);
+  std::vector<int> const nearA = inCommonBox(a);
+  std::vector<int> const nearB = inCommonBox(b);
   std::vector<int> hitA;
   std::vector<int> hitB;
   for (int const i : nearA) {
@@ -376,9 +376,9 @@ inline PairDepth MeshPairDepth(Mesh const& a, Mesh const& b, double spacing = 5e
   // crosses nothing), deduplicated per vertex.
   auto const insideVertices =
       [&out, &lo, &hi](
-          Mesh const& m, std::vector<int> const& near, Mesh const& other, std::vector<int>& hits) {
+          Mesh const& m, std::vector<int> const& tris, Mesh const& other, std::vector<int>& hits) {
         std::vector<signed char> state(m.v.size(), -1);
-        for (int const i : near) {
+        for (int const i : tris) {
           for (int k = 0; k < 3; ++k) {
             int const v = m.t[i][k];
             bool inBox = true;
