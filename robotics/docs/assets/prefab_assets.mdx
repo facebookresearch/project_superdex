@@ -9,7 +9,7 @@ import SiteImage from "@site/src/components/SiteImage";
 
 SuperDex ships a library of physics prefabs under `assets/prefabs/`. A prefab is
 a JSON file (`.superdex_prefab`, or `.mochi_prefab` for older assets) that
-declares rigid, soft, articulated, and rod actors with their materials,
+declares rigid, soft, articulated, rod, and shell actors with their materials,
 collision models, and render models. Add one to a SuperDex Physics scene, open
 it in the <ProjectSuperdexLink site="studio" path="docs/prefab_editor/">Studio
 Prefab Editor</ProjectSuperdexLink>, import it into the SuperDex Unreal project, or list it
@@ -49,11 +49,14 @@ Simulated versions of standard clinical hand-function tests.
 
 | Thumbnail | Prefab | Asset Link | Bodies | Contents |
 |-----------|--------|------------|--------|----------|
+| <SiteImage src="img/prefab_assets/cereal_box.png" alt="Cereal Box" width="120" /> | Cereal Box | [`cereal_box`](https://github.com/facebookresearch/project_superdex/tree/main/assets/prefabs/cereal_box) | Shell | An open-topped cardboard cereal box printed with the Project SuperDex logo, with a contact skin. |
 | <SiteImage src="img/prefab_assets/duck_lamp.png" alt="Duck Lamp" width="120" /> | Duck Lamp | [`duck_lamp`](https://github.com/facebookresearch/project_superdex/tree/main/assets/prefabs/duck_lamp) | Soft | A compliant duck-shaped lamp, lying down. |
 | <SiteImage src="img/prefab_assets/headphones.png" alt="Headphones" width="120" /> | Headphones | [`headphones`](https://github.com/facebookresearch/project_superdex/tree/main/assets/prefabs/headphones) | Articulated, rigid, rod, soft | Over-ear headphones with a sprung band, swiveling cups and soft pads, and a 1/4 in audio cable with a plug at each end that seats in the headphones' jack. `headphones_set` places them on a table with the cable; `headphones/` and `cable/` are standalone prefabs. |
 | <SiteImage src="img/prefab_assets/kitchen.png" alt="Kitchen" width="120" /> | Kitchen | [`kitchen`](https://github.com/facebookresearch/project_superdex/tree/main/assets/prefabs/kitchen) | Articulated, rigid, soft | A kitchen sink scene: a counter with an inset sink, a turning faucet, a pump soap dispenser, a double light switch, a wall cabinet with doors, and loose props (a screw-top jar, plates, and a soft sponge). Each object is also its own prefab in a subfolder. |
 | <SiteImage src="img/prefab_assets/midi.png" alt="MIDI Keyboard" width="120" /> | MIDI Keyboard | [`midi`](https://github.com/facebookresearch/project_superdex/tree/main/assets/prefabs/midi) | Articulated | A 37-key MIDI controller built as a single articulation: keys, buttons, sliders, a knob, pitch and modulation wheels, a joystick, and 1/4 in jacks (L, R, and PHONES) that the headphone cable's plug seats in. |
 | <SiteImage src="img/prefab_assets/paper_cups.png" alt="Paper Cups" width="120" /> | Paper Cups | [`paper_cups`](https://github.com/facebookresearch/project_superdex/tree/main/assets/prefabs/paper_cups) | Rigid | An 8 oz paper cup that nests and stacks. `paper_cup_pyramid` stacks ten upside down; `paper_cup_pyramid_half_built` has the bottom two rows built and three cups beside them. |
+| <SiteImage src="img/prefab_assets/plastic_bag.png" alt="Plastic Bag" width="120" /> | Plastic Bag | [`plastic_bag`](https://github.com/facebookresearch/project_superdex/tree/main/assets/prefabs/plastic_bag) | Shell | A translucent plastic shopping bag with handles and self-contact, printed with the Project SuperDex logo. |
+| <SiteImage src="img/prefab_assets/tshirt.png" alt="T-Shirt" width="120" /> | T-Shirt | [`tshirt`](https://github.com/facebookresearch/project_superdex/tree/main/assets/prefabs/tshirt) | Shell | A cloth T-shirt with self-contact and a printed "PROJECT SuperDex" render model that deforms with it. |
 
 ## Fixtures and Primitives
 
