@@ -1,0 +1,93 @@
+{
+  "contactPairParamsOverrides": [
+    {
+      "actors": [
+        "mcon_e10_ss/mcon_e10_ss/tab_1",
+        "mcon_e10_sp/mcon_e10_sp/tab_1"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.4,
+        "preslidingDisplacement": 5e-05
+      }
+    },
+    {
+      "actors": [
+        "mcon_e10_ss/mcon_e10_ss/tab_1",
+        "mcon_e10_sp/mcon_e10_sp/tab_2"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.4,
+        "preslidingDisplacement": 5e-05
+      }
+    },
+    {
+      "actors": [
+        "mcon_e10_ss/mcon_e10_ss/tab2",
+        "mcon_e10_sp/mcon_e10_sp/tab_1"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.4,
+        "preslidingDisplacement": 5e-05
+      }
+    },
+    {
+      "actors": [
+        "mcon_e10_ss/mcon_e10_ss/tab2",
+        "mcon_e10_sp/mcon_e10_sp/tab_2"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.4,
+        "preslidingDisplacement": 5e-05
+      }
+    },
+    {
+      "actors": [
+        "mcon_e10_ss/mcon_e10_ss/housing",
+        "mcon_e10_sp/mcon_e10_sp/housing"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.3
+      }
+    },
+    {
+      "actors": [
+        "mcon_e10_ss/mcon_e10_ss/tab_1",
+        "mcon_e10_sp/mcon_e10_sp/housing"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.3
+      }
+    },
+    {
+      "actors": [
+        "mcon_e10_ss/mcon_e10_ss/tab2",
+        "mcon_e10_sp/mcon_e10_sp/housing"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.3
+      }
+    }
+  ],
+  "prefabs": [
+    {
+      "name": "mcon_e10_sp",
+      "path": "./mcon_e10_sp/mcon_e10_sp.superdex_prefab"
+    },
+    {
+      "name": "mcon_e10_ss",
+      "path": "./mcon_e10_ss/mcon_e10_ss.superdex_prefab",
+      "rotation": [
+        1,
+        0.00017266292707063258,
+        -0.00024333286273758858,
+        4.2003904354714905e-08
+      ],
+      "scale": 0.9998975396156311,
+      "translation": [
+        -3.0917619159298582e-11,
+        1.6087103871242903e-11,
+        0.026334330439567566
+      ]
+    }
+  ]
+}

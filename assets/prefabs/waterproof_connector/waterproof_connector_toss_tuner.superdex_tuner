@@ -1,0 +1,786 @@
+{
+  "comment": "Tosses the pair around with the receptacle free (its root joint overridden from Hard to Free). A compliant hand pushes the plug into the held receptacle, the receptacle is let go, and a stiff hand shakes the pair by the plug: 24 jerks of up to 2 cm and 70 degrees at 20 Hz, which take the receptacle to about 200 m/s^2. Then it throws the pair up with a spin and lets go; the pair lands on the ground about 0.5 m below. The latch holds throughout: the receptacle never moves more than about 0.5 mm from fully seated. The came_apart stop condition fires if it moves 5 mm (the latch lets go at about 9.6 mm).",
+  "assetsRoot": "",
+  "prefab": "./waterproof_connector.superdex_prefab",
+  "prefabOverrides": [
+    {
+      "path": "prefabs[name=mcon_e10_sp].actors.articulated[name=mcon_e10_sp].joints[name=world_joint].type",
+      "value": "Free"
+    },
+    {
+      "path": "prefabs[name=mcon_e10_ss].translation",
+      "value": "[0, 0, 0.026834330439567566]"
+    }
+  ],
+  "loads": [
+    {
+      "name": "insert",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "mcon_e10_ss/mcon_e10_ss/housing",
+      "frame": "World",
+      "pointLocal": [
+        0,
+        0,
+        0
+      ],
+      "waypoints": [
+        {
+          "time": 0,
+          "position": [
+            0.0,
+            0.0,
+            0.026834
+          ],
+          "rotation": [
+            3.141593,
+            0.0,
+            0.0
+          ],
+          "interpolation": "Linear",
+          "drive": "On"
+        },
+        {
+          "time": 0.2,
+          "position": [
+            0.0,
+            0.0,
+            0.026834
+          ],
+          "rotation": [
+            3.141593,
+            0.0,
+            0.0
+          ],
+          "interpolation": "Linear",
+          "drive": "On"
+        },
+        {
+          "time": 2.4,
+          "position": [
+            0.0,
+            0.0,
+            0.014334
+          ],
+          "rotation": [
+            3.141593,
+            0.0,
+            0.0
+          ],
+          "interpolation": "Linear",
+          "drive": "On"
+        },
+        {
+          "time": 2.6,
+          "position": [
+            0.0,
+            0.0,
+            0.014334
+          ],
+          "rotation": [
+            3.141593,
+            0.0,
+            0.0
+          ],
+          "interpolation": "Linear",
+          "drive": "On"
+        },
+        {
+          "time": 2.65,
+          "position": [
+            0.0,
+            0.0,
+            0.016694
+          ],
+          "rotation": [
+            3.141593,
+            0.0,
+            0.0
+          ],
+          "interpolation": "Linear",
+          "drive": "Off"
+        }
+      ],
+      "drive": {
+        "responseHz": 46.7,
+        "dampingRatio": 1,
+        "maxAcceleration": 0,
+        "rotation": true,
+        "rotResponseHz": 100,
+        "rotDampingRatio": 1,
+        "maxAngularAcceleration": 0
+      }
+    },
+    {
+      "name": "hold",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "mcon_e10_sp/mcon_e10_sp/housing",
+      "frame": "World",
+      "pointLocal": [
+        0,
+        0,
+        0
+      ],
+      "waypoints": [
+        {
+          "time": 0,
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "interpolation": "Linear",
+          "drive": "On"
+        },
+        {
+          "time": 2.9,
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "interpolation": "Linear",
+          "drive": "On"
+        },
+        {
+          "time": 2.95,
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "interpolation": "Linear",
+          "drive": "Off"
+        }
+      ],
+      "drive": {
+        "responseHz": 500,
+        "dampingRatio": 1,
+        "maxAcceleration": 0,
+        "rotation": true,
+        "rotResponseHz": 500,
+        "rotDampingRatio": 1,
+        "maxAngularAcceleration": 0
+      }
+    },
+    {
+      "name": "hand",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "mcon_e10_ss/mcon_e10_ss/housing",
+      "frame": "World",
+      "pointLocal": [
+        0,
+        0,
+        0
+      ],
+      "waypoints": [
+        {
+          "time": 0,
+          "position": [
+            0.0,
+            0.0,
+            0.016694
+          ],
+          "rotation": [
+            3.141593,
+            0.0,
+            0.0
+          ],
+          "interpolation": "Linear",
+          "drive": "Off"
+        },
+        {
+          "time": 2.7,
+          "position": [
+            0.0,
+            0.0,
+            0.016694
+          ],
+          "rotation": [
+            3.141593,
+            0.0,
+            0.0
+          ],
+          "interpolation": "Linear",
+          "drive": "Off"
+        },
+        {
+          "time": 2.75,
+          "position": [
+            0.0,
+            0.0,
+            0.016694
+          ],
+          "rotation": [
+            3.141593,
+            0.0,
+            0.0
+          ],
+          "interpolation": "Ease",
+          "drive": "On"
+        },
+        {
+          "time": 3.0,
+          "position": [
+            0.0,
+            0.0,
+            0.016694
+          ],
+          "rotation": [
+            3.141593,
+            0.0,
+            0.0
+          ],
+          "interpolation": "Ease",
+          "drive": "On"
+        },
+        {
+          "time": 3.6,
+          "position": [
+            0.0,
+            0.0,
+            0.116694
+          ],
+          "rotation": [
+            3.141593,
+            0.0,
+            0.0
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 3.65,
+          "position": [
+            0.017001,
+            -0.019178,
+            0.130451
+          ],
+          "rotation": [
+            2.582388,
+            -0.687077,
+            0.315026
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 3.7,
+          "position": [
+            -0.01857,
+            0.018377,
+            0.106015
+          ],
+          "rotation": [
+            2.303877,
+            -0.198963,
+            0.673603
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 3.75,
+          "position": [
+            0.016036,
+            -0.016428,
+            0.132649
+          ],
+          "rotation": [
+            2.744089,
+            -0.659588,
+            0.97246
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 3.8,
+          "position": [
+            -0.013282,
+            0.0169,
+            0.110255
+          ],
+          "rotation": [
+            2.572252,
+            1.677836,
+            -0.12462
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 3.85,
+          "position": [
+            0.017034,
+            -0.016113,
+            0.127663
+          ],
+          "rotation": [
+            2.652114,
+            -0.683853,
+            0.827315
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 3.9,
+          "position": [
+            -0.014956,
+            0.01203,
+            0.102394
+          ],
+          "rotation": [
+            -2.19251,
+            0.209825,
+            0.212176
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 3.95,
+          "position": [
+            0.018777,
+            -0.017118,
+            0.130112
+          ],
+          "rotation": [
+            2.06425,
+            0.088856,
+            -0.639787
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 4.0,
+          "position": [
+            -0.01489,
+            0.016785,
+            0.110102
+          ],
+          "rotation": [
+            2.564477,
+            0.491984,
+            1.502907
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 4.05,
+          "position": [
+            0.015036,
+            -0.01983,
+            0.128594
+          ],
+          "rotation": [
+            2.438037,
+            -0.559799,
+            -0.245446
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 4.1,
+          "position": [
+            -0.015523,
+            0.013917,
+            0.106669
+          ],
+          "rotation": [
+            2.389047,
+            0.92278,
+            0.798463
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 4.15,
+          "position": [
+            0.014403,
+            -0.018993,
+            0.129316
+          ],
+          "rotation": [
+            2.572918,
+            0.803355,
+            -1.464786
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 4.2,
+          "position": [
+            -0.016558,
+            0.013164,
+            0.10877
+          ],
+          "rotation": [
+            -2.160541,
+            0.775982,
+            0.668343
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 4.25,
+          "position": [
+            0.017133,
+            -0.016558,
+            0.126457
+          ],
+          "rotation": [
+            2.391563,
+            0.711366,
+            -1.270186
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 4.3,
+          "position": [
+            -0.015742,
+            0.016381,
+            0.107473
+          ],
+          "rotation": [
+            -2.929515,
+            -1.027086,
+            -0.464162
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 4.35,
+          "position": [
+            0.012983,
+            -0.019737,
+            0.129272
+          ],
+          "rotation": [
+            2.583123,
+            1.133805,
+            -0.082861
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 4.4,
+          "position": [
+            -0.016722,
+            0.017469,
+            0.10714
+          ],
+          "rotation": [
+            -2.742333,
+            1.070376,
+            0.313786
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 4.45,
+          "position": [
+            0.019467,
+            -0.012041,
+            0.130224
+          ],
+          "rotation": [
+            2.147258,
+            -0.826496,
+            -0.250311
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 4.5,
+          "position": [
+            -0.012114,
+            0.017028,
+            0.102764
+          ],
+          "rotation": [
+            -2.847198,
+            -0.605098,
+            1.068432
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 4.55,
+          "position": [
+            0.014905,
+            -0.013435,
+            0.126155
+          ],
+          "rotation": [
+            -2.510496,
+            -0.643358,
+            -0.698284
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 4.6,
+          "position": [
+            -0.019616,
+            0.015556,
+            0.10089
+          ],
+          "rotation": [
+            -2.531972,
+            -0.74614,
+            1.278437
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 4.65,
+          "position": [
+            0.016645,
+            -0.015413,
+            0.131476
+          ],
+          "rotation": [
+            2.477463,
+            -0.970483,
+            0.475527
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 4.7,
+          "position": [
+            -0.016156,
+            0.019608,
+            0.108184
+          ],
+          "rotation": [
+            -2.251154,
+            -0.744393,
+            0.434075
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 4.75,
+          "position": [
+            0.019772,
+            -0.014661,
+            0.126677
+          ],
+          "rotation": [
+            2.189882,
+            1.031409,
+            0.503119
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 4.8,
+          "position": [
+            -0.018721,
+            0.012899,
+            0.104657
+          ],
+          "rotation": [
+            2.420115,
+            0.114856,
+            -0.800891
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 5.0,
+          "position": [
+            0.0,
+            0.0,
+            0.116694
+          ],
+          "rotation": [
+            3.141593,
+            0.0,
+            0.0
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 5.3,
+          "position": [
+            0.0,
+            0.0,
+            0.086694
+          ],
+          "rotation": [
+            3.141593,
+            0.0,
+            0.0
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 5.336,
+          "position": [
+            0.0,
+            0.0,
+            0.146694
+          ],
+          "rotation": [
+            -2.961593,
+            -0.0,
+            -0.0
+          ],
+          "interpolation": "Smooth",
+          "drive": "On"
+        },
+        {
+          "time": 5.341,
+          "position": [
+            0.0,
+            0.0,
+            0.159194
+          ],
+          "rotation": [
+            -2.943593,
+            -0.0,
+            -0.0
+          ],
+          "interpolation": "Smooth",
+          "drive": "Off"
+        }
+      ],
+      "drive": {
+        "responseHz": 40,
+        "dampingRatio": 1,
+        "maxAcceleration": 0,
+        "rotation": true,
+        "rotResponseHz": 40,
+        "rotDampingRatio": 1,
+        "maxAngularAcceleration": 0
+      }
+    }
+  ],
+  "probes": [
+    {
+      "kind": "RelativePose",
+      "target": "mcon_e10_sp/mcon_e10_sp/housing",
+      "frame": "mcon_e10_ss/mcon_e10_ss/housing"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "mcon_e10_ss/mcon_e10_ss/housing"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "mcon_e10_sp/mcon_e10_sp/housing"
+    },
+    {
+      "kind": "BodyVelocity",
+      "target": "mcon_e10_sp/mcon_e10_sp/housing"
+    },
+    {
+      "kind": "JointState",
+      "target": "mcon_e10_sp/mcon_e10_sp/joint_tab_1"
+    },
+    {
+      "kind": "JointState",
+      "target": "mcon_e10_sp/mcon_e10_sp/joint_tab_2"
+    },
+    {
+      "kind": "SolverStats"
+    },
+    {
+      "kind": "Performance"
+    }
+  ],
+  "stopConditions": [
+    {
+      "name": "came_apart",
+      "enabled": true,
+      "kind": "ChannelThreshold",
+      "channel": "mcon_e10_sp/mcon_e10_sp/housing.in.mcon_e10_ss/mcon_e10_ss/housing.pos.z",
+      "comparison": "Above",
+      "threshold": 0.02179,
+      "start": 3.0,
+      "holdTime": 0
+    }
+  ],
+  "plots": [
+    {
+      "channels": [
+        "mcon_e10_sp/mcon_e10_sp/housing.in.mcon_e10_ss/mcon_e10_ss/housing.pos.z"
+      ],
+      "height": 160
+    },
+    {
+      "channels": [
+        "mcon_e10_ss/mcon_e10_ss/housing.pos.z",
+        "mcon_e10_sp/mcon_e10_sp/housing.pos.z"
+      ],
+      "height": 160
+    },
+    {
+      "channels": [
+        "load.hand.mag",
+        "load.insert.mag",
+        "load.hold.mag"
+      ],
+      "height": 160
+    },
+    {
+      "channels": [
+        "mcon_e10_sp/mcon_e10_sp/joint_tab_1.q0",
+        "mcon_e10_sp/mcon_e10_sp/joint_tab_2.q0"
+      ],
+      "height": 160
+    }
+  ],
+  "run": {
+    "dt": 0.001,
+    "duration": 6.94,
+    "groundPlane": true,
+    "singleThreaded": true,
+    "record": {
+      "enabled": true,
+      "contactForces": false
+    }
+  }
+}

@@ -1,0 +1,176 @@
+{
+  "_comment": "Exported using SuperDex CAD Exporter V1.1.0",
+  "actors": {
+    "articulated": [
+      {
+        "joints": [
+          {
+            "name": "world_joint",
+            "type": "Hard"
+          },
+          {
+            "axis": [
+              1,
+              0,
+              0
+            ],
+            "maxLimit": [
+              0,
+              0,
+              0
+            ],
+            "minLimit": [
+              -0.17453292519943295,
+              0,
+              0
+            ],
+            "name": "joint_tab_1",
+            "parentLinkFromJoint": {
+              "rotation": [
+                4.329637364903428e-17,
+                0.70710676908493042,
+                0.70710676908493042,
+                4.329637364903428e-17
+              ],
+              "translation": [
+                0,
+                -0.022465178743004799,
+                0.00030000001424923539
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              1,
+              0,
+              0
+            ],
+            "maxLimit": [
+              0,
+              0,
+              0
+            ],
+            "minLimit": [
+              -0.17453292519943295,
+              0,
+              0
+            ],
+            "name": "joint_tab_2",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.70710676908493042,
+                0,
+                0,
+                0.70710676908493042
+              ],
+              "translation": [
+                0,
+                0.022465178743004799,
+                0.00030000001424923539
+              ]
+            },
+            "type": "Revolute"
+          }
+        ],
+        "links": [
+          {
+            "centerOfMass": [
+              5.4369527788367122e-05,
+              -3.6678958537095241e-08,
+              -0.0059257526881992817
+            ],
+            "contact": {
+              "penaltyCoefficient": 100000000000,
+              "penaltySmoothingHalfDistance": 0.0001,
+              "penaltyThresholdDefault": 0.0001
+            },
+            "mass": 0.029311703518033028,
+            "momentOfInertia": [
+              8.8671804405748844e-06,
+              -1.3629736228537581e-11,
+              -2.0349752105630614e-08,
+              4.8946899369184393e-06,
+              1.3789257929941456e-11,
+              9.9035214589093812e-06
+            ],
+            "name": "housing",
+            "renderModel": "./render/housing_render.glb",
+            "shape": "./collision/housing_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              -5.8025029420217986e-19,
+              0.0080686779692769051,
+              -0.0013036556774750352
+            ],
+            "contact": {
+              "penaltyCoefficient": 1000000000000,
+              "penaltySmoothingHalfDistance": 5e-05,
+              "penaltyThresholdDefault": 5e-05
+            },
+            "mass": 0.00014459328667726368,
+            "momentOfInertia": [
+              2.7898259258307689e-09,
+              8.8699638512186351e-25,
+              -1.1429655772175248e-24,
+              7.3777706166566759e-10,
+              3.9716896438335425e-10,
+              3.0993085875508086e-09
+            ],
+            "name": "tab_1",
+            "parentLink": 0,
+            "renderModel": "./render/tab_1_render.glb",
+            "shape": "./collision/tab_1_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              5.5412167490437282e-19,
+              0.0080686779692769051,
+              -0.0013036556774750352
+            ],
+            "contact": {
+              "penaltyCoefficient": 1000000000000,
+              "penaltySmoothingHalfDistance": 5e-05,
+              "penaltyThresholdDefault": 5e-05
+            },
+            "mass": 0.00014459328667726368,
+            "momentOfInertia": [
+              2.7898259258307689e-09,
+              -8.2936851827365815e-25,
+              6.3794984189996919e-25,
+              7.3777706166566759e-10,
+              3.9716896438335425e-10,
+              3.0993085875508086e-09
+            ],
+            "name": "tab_2",
+            "parentLink": 0,
+            "renderModel": "./render/tab_2_render.glb",
+            "shape": "./collision/tab_2_collision.mochi.h5"
+          }
+        ],
+        "name": "mcon_e10_sp"
+      }
+    ]
+  },
+  "constraints": {
+    "articulatedSingleDofTarget": [
+      {
+        "actor": "mcon_e10_sp",
+        "damping": 0.002,
+        "dofIndex": 0,
+        "jointIndex": 1,
+        "stiffness": 0.125,
+        "targetValue": 0.4
+      },
+      {
+        "actor": "mcon_e10_sp",
+        "damping": 0.002,
+        "dofIndex": 0,
+        "jointIndex": 2,
+        "stiffness": 0.125,
+        "targetValue": 0.4
+      }
+    ]
+  }
+}

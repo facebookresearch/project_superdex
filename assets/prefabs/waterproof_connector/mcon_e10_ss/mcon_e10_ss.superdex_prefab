@@ -1,0 +1,124 @@
+{
+  "_comment": "Exported using SuperDex CAD Exporter V1.1.0",
+  "actors": {
+    "articulated": [
+      {
+        "joints": [
+          {
+            "name": "world_joint",
+            "type": "Free"
+          },
+          {
+            "name": "joint_tab2",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.011499746522509459,
+                0,
+                0,
+                0.99993387572874937
+              ],
+              "translation": [
+                0,
+                0.00035138053040262643,
+                -0.00051348176008753597
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_tab_1",
+            "parentLinkFromJoint": {
+              "rotation": [
+                -0.011499746522509459,
+                0,
+                0,
+                0.99993387572874937
+              ],
+              "translation": [
+                0,
+                -0.00035138053040262643,
+                -0.00051348176008753597
+              ]
+            },
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "centerOfMass": [
+              8.8073727965820581e-05,
+              -2.7828862163539887e-18,
+              -0.0039790100418031216
+            ],
+            "contact": {
+              "penaltyCoefficient": 100000000000,
+              "penaltySmoothingHalfDistance": 0.0001,
+              "penaltyThresholdDefault": 0.0001
+            },
+            "mass": 0.034089677035808563,
+            "momentOfInertia": [
+              1.0094240678881761e-05,
+              5.0540735426989991e-22,
+              -3.815072346924353e-08,
+              5.6850444707379211e-06,
+              1.1249656330721176e-21,
+              1.0053820005850866e-05
+            ],
+            "name": "housing",
+            "renderModel": "./render/housing_render.glb",
+            "shape": "./collision/housing_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              -3.4547620145389603e-18,
+              0.020058808848261833,
+              0.0093444017693400383
+            ],
+            "contact": {
+              "penaltyCoefficient": 1000000000000,
+              "penaltySmoothingHalfDistance": 5e-05,
+              "penaltyThresholdDefault": 5e-05
+            },
+            "mass": 0.00042631480027921498,
+            "momentOfInertia": [
+              6.8400085595499149e-09,
+              -4.7689885911082885e-25,
+              -5.3952428305312576e-26,
+              8.0989606132675362e-09,
+              2.6259539681605659e-11,
+              2.5708968287574407e-09
+            ],
+            "name": "tab2",
+            "parentLink": 0,
+            "shape": "./collision/tab2_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              -3.9753663310226844e-18,
+              -0.020058808848261833,
+              0.0093444017693400383
+            ],
+            "contact": {
+              "penaltyCoefficient": 1000000000000,
+              "penaltySmoothingHalfDistance": 5e-05,
+              "penaltyThresholdDefault": 5e-05
+            },
+            "mass": 0.00042631480027921498,
+            "momentOfInertia": [
+              6.8400085595499149e-09,
+              1.8785232250284627e-25,
+              -3.3813282711563277e-25,
+              8.0989606132675362e-09,
+              -2.6259539681605659e-11,
+              2.5708968287574407e-09
+            ],
+            "name": "tab_1",
+            "parentLink": 0,
+            "shape": "./collision/tab_1_collision.mochi.h5"
+          }
+        ],
+        "name": "mcon_e10_ss"
+      }
+    ]
+  }
+}

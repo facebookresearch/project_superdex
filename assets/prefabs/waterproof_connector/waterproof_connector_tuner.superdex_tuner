@@ -1,0 +1,228 @@
+{
+  "comment": "A hand recording of this pair (the receptacle on a force/torque sensor, the plug pushed on and pulled off once), with a compliant hand: a 3000 N/m pose path that keeps the plug straight. The path heads below the seat, so the hand force builds while the receptacle's preloaded latch tabs hold the plug at the end chamfers of its tabs; they give way at about 22 N (recording: 22 N before the snap) and the plug snaps 9.4 mm onto its stop. Released, it stays seated. Then the path heads up: the latch holds until about 6.6 N, its most at the seat, where the plug's tabs also press on the receptacle housing (recording: 6.2 N), and the plug slides off against about 5.5 N.",
+  "assetsRoot": "",
+  "prefab": "./waterproof_connector.superdex_prefab",
+  "prefabOverrides": [
+    {
+      "path": "prefabs[name=mcon_e10_ss].translation",
+      "value": "[0, 0, 0.026834330439567566]"
+    }
+  ],
+  "loads": [
+    {
+      "name": "hand",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "mcon_e10_ss/mcon_e10_ss/housing",
+      "frame": "World",
+      "pointLocal": [
+        0,
+        0,
+        0
+      ],
+      "waypoints": [
+        {
+          "time": 0,
+          "position": [
+            0,
+            0,
+            0.026834330439567566
+          ],
+          "rotation": [
+            3.141592653589793,
+            0,
+            0
+          ],
+          "interpolation": "Linear",
+          "drive": "On"
+        },
+        {
+          "time": 0.2,
+          "position": [
+            0,
+            0,
+            0.026834330439567566
+          ],
+          "rotation": [
+            3.141592653589793,
+            0,
+            0
+          ],
+          "interpolation": "Linear",
+          "drive": "On"
+        },
+        {
+          "time": 2.4,
+          "position": [
+            0,
+            0,
+            0.014334330439567566
+          ],
+          "rotation": [
+            3.141592653589793,
+            0,
+            0
+          ],
+          "interpolation": "Linear",
+          "drive": "On"
+        },
+        {
+          "time": 2.6,
+          "position": [
+            0,
+            0,
+            0.014334330439567566
+          ],
+          "rotation": [
+            3.141592653589793,
+            0,
+            0
+          ],
+          "interpolation": "Linear",
+          "drive": "On"
+        },
+        {
+          "time": 2.65,
+          "position": [
+            0,
+            0,
+            0.016694330439567563
+          ],
+          "rotation": [
+            3.141592653589793,
+            0,
+            0
+          ],
+          "interpolation": "Linear",
+          "drive": "Off"
+        },
+        {
+          "time": 3.6,
+          "position": [
+            0,
+            0,
+            0.016694330439567563
+          ],
+          "rotation": [
+            3.141592653589793,
+            0,
+            0
+          ],
+          "interpolation": "Linear",
+          "drive": "On"
+        },
+        {
+          "time": 6.6,
+          "position": [
+            0,
+            0,
+            0.032334330439567564
+          ],
+          "rotation": [
+            3.141592653589793,
+            0,
+            0
+          ],
+          "interpolation": "Linear",
+          "drive": "On"
+        },
+        {
+          "time": 7.0,
+          "position": [
+            0,
+            0,
+            0.032334330439567564
+          ],
+          "rotation": [
+            3.141592653589793,
+            0,
+            0
+          ],
+          "interpolation": "Linear",
+          "drive": "On"
+        }
+      ],
+      "drive": {
+        "responseHz": 46.7,
+        "dampingRatio": 1,
+        "maxAcceleration": 0,
+        "rotation": true,
+        "rotResponseHz": 100,
+        "rotDampingRatio": 1,
+        "maxAngularAcceleration": 0
+      }
+    }
+  ],
+  "probes": [
+    {
+      "kind": "BodyPose",
+      "target": "mcon_e10_ss/mcon_e10_ss/housing"
+    },
+    {
+      "kind": "JointState",
+      "target": "mcon_e10_sp/mcon_e10_sp/joint_tab_1"
+    },
+    {
+      "kind": "JointState",
+      "target": "mcon_e10_sp/mcon_e10_sp/joint_tab_2"
+    },
+    {
+      "kind": "ContactForce",
+      "target": "mcon_e10_ss/mcon_e10_ss/housing"
+    },
+    {
+      "kind": "ContactForce",
+      "target": "mcon_e10_ss/mcon_e10_ss/tab_1"
+    },
+    {
+      "kind": "ContactForce",
+      "target": "mcon_e10_ss/mcon_e10_ss/tab2"
+    },
+    {
+      "kind": "SolverStats"
+    },
+    {
+      "kind": "Performance"
+    }
+  ],
+  "stopConditions": [],
+  "plots": [
+    {
+      "channels": [
+        "mcon_e10_ss/mcon_e10_ss/housing.pos.z"
+      ],
+      "height": 160
+    },
+    {
+      "channels": [
+        "load.hand.mag"
+      ],
+      "height": 160
+    },
+    {
+      "channels": [
+        "mcon_e10_ss/mcon_e10_ss/housing.contactForce.z",
+        "mcon_e10_ss/mcon_e10_ss/tab_1.contactForce.z",
+        "mcon_e10_ss/mcon_e10_ss/tab2.contactForce.z"
+      ],
+      "height": 160
+    },
+    {
+      "channels": [
+        "mcon_e10_sp/mcon_e10_sp/joint_tab_1.q0",
+        "mcon_e10_sp/mcon_e10_sp/joint_tab_2.q0"
+      ],
+      "height": 160
+    }
+  ],
+  "run": {
+    "dt": 0.001,
+    "duration": 7.0,
+    "groundPlane": false,
+    "singleThreaded": true,
+    "record": {
+      "enabled": true,
+      "contactForces": false
+    }
+  }
+}
