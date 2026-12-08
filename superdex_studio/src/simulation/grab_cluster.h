@@ -25,11 +25,14 @@
 
 namespace superdex::studio {
 
-// The nodes a grab at @p grabPoint springs, nearest first: the nearest node (the anchor, first)
-// and every node within @p radiusFraction of the nodes' bounding-box diagonal, at most @p maxNodes.
-// Empty when there are no nodes.
+// The nodes a grab at @p grabPoint springs: the node of @p nodes nearest @p grabPoint (the anchor,
+// first), then, nearest the anchor first, every node whose @p referenceNodes position is within
+// @p radiusFraction of their bounding-box diagonal from the anchor's, at most @p maxNodes in all.
+// @p referenceNodes holds the same nodes as @p nodes, in the same order. Empty when there are no
+// nodes.
 std::vector<int> SelectGrabCluster(
     mochi::Span<mochi::Real3 const> nodes,
+    mochi::Span<mochi::Real3 const> referenceNodes,
     mochi::Real3 const& grabPoint,
     mochi::real radiusFraction,
     int maxNodes);

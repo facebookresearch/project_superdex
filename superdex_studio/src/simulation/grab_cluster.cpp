@@ -29,26 +29,39 @@ using mochi::Real3;
 
 std::vector<int> SelectGrabCluster(
     mochi::Span<Real3 const> nodes,
+    mochi::Span<Real3 const> referenceNodes,
     Real3 const& grabPoint,
     real radiusFraction,
     int maxNodes) {
+  MOCHI_ASSERT_VERBOSE(referenceNodes.size() == nodes.size());
   if (nodes.empty()) {
     return {};
   }
-  Real3 boundsMin = nodes[0];
-  Real3 boundsMax = nodes[0];
+  int anchor = 0;
+  real anchorDistanceSq = mochi::NormSqr(nodes[0] - grabPoint);
+  for (int i = 1; i < mochi::isize(nodes); ++i) {
+    real const distanceSq = mochi::NormSqr(nodes[i] - grabPoint);
+    if (distanceSq < anchorDistanceSq) {
+      anchor = i;
+      anchorDistanceSq = distanceSq;
+    }
+  }
+  Real3 boundsMin = referenceNodes[0];
+  Real3 boundsMax = referenceNodes[0];
   std::vector<std::pair<real, int>> byDistance;
-  byDistance.reserve(nodes.size());
-  for (int i = 0; i < mochi::isize(nodes); ++i) {
-    boundsMin = mochi::Min(boundsMin, nodes[i]);
-    boundsMax = mochi::Max(boundsMax, nodes[i]);
-    byDistance.emplace_back(mochi::NormSqr(nodes[i] - grabPoint), i);
+  byDistance.reserve(referenceNodes.size() - 1);
+  for (int i = 0; i < mochi::isize(referenceNodes); ++i) {
+    boundsMin = mochi::Min(boundsMin, referenceNodes[i]);
+    boundsMax = mochi::Max(boundsMax, referenceNodes[i]);
+    if (i != anchor) {
+      byDistance.emplace_back(mochi::NormSqr(referenceNodes[i] - referenceNodes[anchor]), i);
+    }
   }
   std::sort(byDistance.begin(), byDistance.end());
   real const radiusSq = mochi::Sqr(radiusFraction * mochi::Norm(boundsMax - boundsMin));
-  // The nearest node always, then the rest in order while within the radius and the cap.
-  std::vector<int> cluster = {byDistance[0].second};
-  for (int k = 1; k < mochi::isize(byDistance) && mochi::isize(cluster) < maxNodes &&
+  // The anchor always, then the rest in order while within the radius and the cap.
+  std::vector<int> cluster = {anchor};
+  for (int k = 0; k < mochi::isize(byDistance) && mochi::isize(cluster) < maxNodes &&
        byDistance[k].first <= radiusSq;
        ++k) {
     cluster.push_back(byDistance[k].second);

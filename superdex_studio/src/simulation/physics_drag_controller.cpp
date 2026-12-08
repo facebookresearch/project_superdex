@@ -509,10 +509,12 @@ void PhysicsDragController::OnPreStep(mochi::StepInfo const& info) {
     } else if (IsDeformableActorType(grabbed->GetType())) {
       // Grab nodes near the pick (deformable actors have no rigid pivot). A single node pinches a
       // soft body's tet mesh or a shell's triangles, so their grabs spring every node within a
-      // radius and translate them rigidly with the drag. A rod takes a point load fine, so it is
-      // grabbed by its nearest centerline node alone.
+      // radius of the nearest node in the reference mesh and translate them rigidly with the drag.
+      // A rod takes a point load fine, so it is grabbed by its nearest centerline node alone.
       auto const nodesLocal = NodePositionsLocal(*grabbed, _simRodPose);
-      if (nodesLocal.empty()) {
+      auto const referenceLocal =
+          mochi::Unflatten<mochi::Real3 const>(grabbed->GetMesh().coordinates);
+      if (nodesLocal.empty() || nodesLocal.size() != referenceLocal.size()) {
         publishDebug(false, true, {}, {}, 0_r); // node data unavailable (query not ready)
         return;
       }
@@ -522,6 +524,7 @@ void PhysicsDragController::OnPreStep(mochi::StepInfo const& info) {
       });
       std::vector<int> const cluster = SelectGrabCluster(
           mochi::MakeConstSpan(nodesWorld),
+          referenceLocal,
           target,
           settings.softGrabRadiusFraction,
           grabbed->GetType() == mochi::ActorType::Rod ? 1 : settings.softGrabMaxNodes);

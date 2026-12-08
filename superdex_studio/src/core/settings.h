@@ -488,12 +488,14 @@ struct PhysicsDragSettings {
   MOCHI_ATTRIBUTE(Units("rad/s^2"));
   MOCHI_FIELD(softGrabRadiusFraction)
   MOCHI_ATTRIBUTE(Description(
-      "Soft-body grab radius, as a fraction of the body's bounding diagonal. A larger value "
-      "moves a wider patch instead of pinching a single node."));
+      "Soft-body grab radius around the node nearest the pick, measured in the rest mesh as a "
+      "fraction of its bounding diagonal. A larger value moves a wider patch instead of pinching "
+      "a single node."));
   MOCHI_ATTRIBUTE(FloatRange(0.0, 1.0));
   MOCHI_FIELD(softGrabMaxNodes)
-  MOCHI_ATTRIBUTE(
-      Description("Upper bound on the nodes a soft-body grab springs, closest to the pick first."));
+  MOCHI_ATTRIBUTE(Description(
+      "Upper bound on the nodes a soft-body grab springs, closest to the node nearest the pick in "
+      "the rest mesh first."));
   MOCHI_ATTRIBUTE(IntRange(1, 1024));
   MOCHI_FIELD(debugSphereRadius)
   MOCHI_ATTRIBUTE(Description("Radius of the debug gizmo drawn at the grab point."));
