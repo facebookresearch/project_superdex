@@ -331,41 +331,23 @@ TEST(PrefabConstraintsTest, DeformableConstraintsNeedNodesOrFindClosest) {
   EXPECT_FALSE(ValidateConstraint(prefab, actors, toRigid).empty());
 }
 
-TEST(PrefabConstraintsTest, RodsAreDeformableConstraintActors) {
+TEST(PrefabConstraintsTest, RodsAndShellsAreDeformableConstraintActors) {
   ScenePrefab prefab = MakePrefab();
   prefab.actors.rod.emplace_back();
   prefab.actors.rod.back().name = DynamicString{"rope"};
-  auto& lists = prefab.constraints;
-  ConstraintRef const pin = AppendConstraint(lists, ConstraintType::DeformableNodePosition);
-  lists.deformableNodePosition[0].actorName = DynamicString{"rope"};
-  lists.deformableNodePosition[0].nodeIndex = 0;
-
-  EXPECT_TRUE(ValidateConstraint(prefab, BuildConstraintActorIndex(prefab, {}), pin).empty());
-}
-
-// Shells are not staged, so nested shell names come from the loaded nested prefabs.
-TEST(PrefabConstraintsTest, ShellsAreDeformableConstraintActors) {
-  auto inner = std::make_shared<ScenePrefab>();
-  inner->actors.shell.emplace_back();
-  inner->actors.shell.back().name = DynamicString{"cloth"};
-  ScenePrefab prefab = MakePrefab();
   prefab.actors.shell.emplace_back();
   prefab.actors.shell.back().name = DynamicString{"sheet"};
-  prefab.prefabs.emplace_back();
-  prefab.prefabs.back().name = DynamicString{"nested"};
-  prefab.prefabs.back().prefab = inner;
   auto& lists = prefab.constraints;
-  ConstraintRef const pin = AppendConstraint(lists, ConstraintType::DeformableNodePosition);
-  ConstraintRef const nestedPin = AppendConstraint(lists, ConstraintType::DeformableNodePosition);
-  lists.deformableNodePosition[0].actorName = DynamicString{"sheet"};
+  ConstraintRef const ropePin = AppendConstraint(lists, ConstraintType::DeformableNodePosition);
+  ConstraintRef const sheetPin = AppendConstraint(lists, ConstraintType::DeformableNodePosition);
+  lists.deformableNodePosition[0].actorName = DynamicString{"rope"};
   lists.deformableNodePosition[0].nodeIndex = 0;
-  lists.deformableNodePosition[1].actorName = DynamicString{"nested/cloth"};
+  lists.deformableNodePosition[1].actorName = DynamicString{"sheet"};
   lists.deformableNodePosition[1].nodeIndex = 0;
 
   ConstraintActorIndex const actors = BuildConstraintActorIndex(prefab, {});
-  EXPECT_TRUE(ValidateConstraint(prefab, actors, pin).empty());
-  EXPECT_TRUE(ValidateConstraint(prefab, actors, nestedPin).empty());
-  EXPECT_TRUE(RemoveInvalidConstraints(prefab, actors).empty());
+  EXPECT_TRUE(ValidateConstraint(prefab, actors, ropePin).empty());
+  EXPECT_TRUE(ValidateConstraint(prefab, actors, sheetPin).empty());
 }
 
 TEST(PrefabConstraintsTest, MetricScaleComposesNestedAndArticulatedScales) {

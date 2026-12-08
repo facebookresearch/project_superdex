@@ -462,38 +462,6 @@ std::string DescribeConstraint(ScenePrefab const& prefab, ConstraintRef ref) {
   return text;
 }
 
-// Combines a prefab path and a name the way prefab::AddToScene does.
-[[nodiscard]] static std::string CombineActorPath(std::string const& path, std::string_view name) {
-  if (path.empty()) {
-    return std::string(name);
-  }
-  if (name.empty()) {
-    return path;
-  }
-  return path + "/" + std::string(name);
-}
-
-// Shells are not staged, so `nestedActorNames` omits them. Their names come from the loaded nested
-// prefabs instead.
-static void AppendNestedShellNames(
-    ScenePrefab const& prefab,
-    std::string const& path,
-    std::vector<std::string>& outNames) {
-  for (auto const& nested : prefab.prefabs) {
-    if (!nested.prefab) {
-      continue;
-    }
-    std::string const nestedPath = CombineActorPath(path, nested.name);
-    for (auto const& shell : nested.prefab->actors.shell) {
-      std::string name = CombineActorPath(nestedPath, shell.name);
-      if (!name.empty()) {
-        outNames.push_back(std::move(name));
-      }
-    }
-    AppendNestedShellNames(*nested.prefab, nestedPath, outNames);
-  }
-}
-
 ConstraintActorIndex BuildConstraintActorIndex(
     ScenePrefab const& prefab,
     std::span<std::string const> nestedActorNames) {
@@ -503,21 +471,16 @@ ConstraintActorIndex BuildConstraintActorIndex(
       index.rigid.emplace_back(actor.name);
     }
   }
-  for (auto const& actor : prefab.actors.soft) {
-    if (!actor.name.empty()) {
-      index.deformable.emplace_back(actor.name);
+  auto const addDeformable = [&index](auto const& actors) {
+    for (auto const& actor : actors) {
+      if (!actor.name.empty()) {
+        index.deformable.emplace_back(actor.name);
+      }
     }
-  }
-  for (auto const& actor : prefab.actors.rod) {
-    if (!actor.name.empty()) {
-      index.deformable.emplace_back(actor.name);
-    }
-  }
-  for (auto const& actor : prefab.actors.shell) {
-    if (!actor.name.empty()) {
-      index.deformable.emplace_back(actor.name);
-    }
-  }
+  };
+  addDeformable(prefab.actors.soft);
+  addDeformable(prefab.actors.rod);
+  addDeformable(prefab.actors.shell);
   for (auto const& actor : prefab.actors.articulated) {
     if (actor.name.empty()) {
       continue;
@@ -538,7 +501,6 @@ ConstraintActorIndex BuildConstraintActorIndex(
       index.nested.push_back(name.substr(0, last));
     }
   }
-  AppendNestedShellNames(prefab, {}, index.nested);
   return index;
 }
 

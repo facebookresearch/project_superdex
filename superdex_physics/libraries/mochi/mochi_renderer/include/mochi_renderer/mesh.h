@@ -280,6 +280,9 @@ class WireframeMesh : public SceneObject, public IInstanceable {
       mochi::Span<float const> positions,
       mochi::Span<float const> normals,
       mochi::Span<int const> indices);
+  // Controls back-face culling for both surface and wireframe materials, including all instances
+  // sharing those materials.
+  void SetBackfaceCulling(bool enabled);
   // Lightweight per-frame deform for dynamic meshes: replaces only the position and tangent buffers
   // (topology fixed) without recreating GPU buffers or flushing. `positions`/`normals` are per-node
   // (indexed) data matching the connectivity captured at creation; they are de-indexed into the

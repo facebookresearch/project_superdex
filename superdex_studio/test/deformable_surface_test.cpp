@@ -24,42 +24,58 @@ namespace {
 
 TEST(DeformableSurfaceTest, TheVisualMeshIsDrawnAndTheUsedContactSkinShowsInTheCollisionView) {
   EXPECT_EQ(
-      ChooseSoftSurfaces(/*hasVisualMesh=*/true, /*hasContactSkin=*/true, /*useContactSkin=*/true),
+      ChooseDeformableSurfaces(/*isPolyline=*/false,
+                               /*hasVisualMesh=*/true,
+                               /*hasContactSkin=*/true,
+                               /*useContactSkin=*/true),
       (DeformableSurfaces{
           .rendered = DeformableSurface::Visual, .collision = DeformableSurface::ContactSkin}));
 }
 
 TEST(DeformableSurfaceTest, AnUnusedContactSkinLeavesTheBoundaryInTheCollisionView) {
   EXPECT_EQ(
-      ChooseSoftSurfaces(/*hasVisualMesh=*/true, /*hasContactSkin=*/true, /*useContactSkin=*/false),
+      ChooseDeformableSurfaces(/*isPolyline=*/false,
+                               /*hasVisualMesh=*/true,
+                               /*hasContactSkin=*/true,
+                               /*useContactSkin=*/false),
       (DeformableSurfaces{
           .rendered = DeformableSurface::Visual, .collision = DeformableSurface::Surface}));
 }
 
 TEST(DeformableSurfaceTest, AVisualMeshAloneIsDrawnOverTheBoundary) {
   EXPECT_EQ(
-      ChooseSoftSurfaces(/*hasVisualMesh=*/true, /*hasContactSkin=*/false, /*useContactSkin=*/true),
+      ChooseDeformableSurfaces(/*isPolyline=*/false,
+                               /*hasVisualMesh=*/true,
+                               /*hasContactSkin=*/false,
+                               /*useContactSkin=*/true),
       (DeformableSurfaces{
           .rendered = DeformableSurface::Visual, .collision = DeformableSurface::Surface}));
 }
 
 TEST(DeformableSurfaceTest, WithoutAVisualMeshTheContactSkinIsDrawnWhetherOrNotItIsUsed) {
   EXPECT_EQ(
-      ChooseSoftSurfaces(/*hasVisualMesh=*/false, /*hasContactSkin=*/true, /*useContactSkin=*/true),
+      ChooseDeformableSurfaces(/*isPolyline=*/false,
+                               /*hasVisualMesh=*/false,
+                               /*hasContactSkin=*/true,
+                               /*useContactSkin=*/true),
       (DeformableSurfaces{
           .rendered = DeformableSurface::ContactSkin,
           .collision = DeformableSurface::ContactSkin}));
   EXPECT_EQ(
-      ChooseSoftSurfaces(
-          /*hasVisualMesh=*/false, /*hasContactSkin=*/true, /*useContactSkin=*/false),
+      ChooseDeformableSurfaces(/*isPolyline=*/false,
+                               /*hasVisualMesh=*/false,
+                               /*hasContactSkin=*/true,
+                               /*useContactSkin=*/false),
       (DeformableSurfaces{
           .rendered = DeformableSurface::ContactSkin, .collision = DeformableSurface::Surface}));
 }
 
 TEST(DeformableSurfaceTest, WithNeitherTheBoundaryIsDrawn) {
   EXPECT_EQ(
-      ChooseSoftSurfaces(
-          /*hasVisualMesh=*/false, /*hasContactSkin=*/false, /*useContactSkin=*/true),
+      ChooseDeformableSurfaces(/*isPolyline=*/false,
+                               /*hasVisualMesh=*/false,
+                               /*hasContactSkin=*/false,
+                               /*useContactSkin=*/true),
       DeformableSurfaces{});
 }
 
@@ -67,53 +83,66 @@ TEST(DeformableSurfaceTest, AnUnembeddedVisualMeshFallsBack) {
   mochi::ModelData model;
   model.visualMesh.emplace();
 
-  EXPECT_EQ(ChooseSoftSurfaces(model, /*useContactSkin=*/true), DeformableSurfaces{});
+  EXPECT_EQ(ChooseDeformableSurfaces(model, /*useContactSkin=*/true), DeformableSurfaces{});
 
   model.contactSkinMesh.emplace();
   EXPECT_EQ(
-      ChooseSoftSurfaces(model, /*useContactSkin=*/true),
+      ChooseDeformableSurfaces(model, /*useContactSkin=*/true),
       (DeformableSurfaces{
           .rendered = DeformableSurface::ContactSkin,
           .collision = DeformableSurface::ContactSkin}));
 
   model.visualMesh->skinning.emplace();
   EXPECT_EQ(
-      ChooseSoftSurfaces(model, /*useContactSkin=*/true),
+      ChooseDeformableSurfaces(model, /*useContactSkin=*/true),
       (DeformableSurfaces{
           .rendered = DeformableSurface::Visual, .collision = DeformableSurface::ContactSkin}));
 }
 
-TEST(DeformableSurfaceTest, ARodIsDrawnLikeASoftActorWithItsCenterlineForTheBoundary) {
+TEST(DeformableSurfaceTest, APolylineIsDrawnWithItsCenterlineForTheSurface) {
   EXPECT_EQ(
-      ChooseRodSurfaces(/*hasVisualMesh=*/true, /*hasContactSkin=*/true, /*useContactSkin=*/true),
+      ChooseDeformableSurfaces(/*isPolyline=*/true,
+                               /*hasVisualMesh=*/true,
+                               /*hasContactSkin=*/true,
+                               /*useContactSkin=*/true),
       (DeformableSurfaces{
           .rendered = DeformableSurface::Visual, .collision = DeformableSurface::ContactSkin}));
   EXPECT_EQ(
-      ChooseRodSurfaces(/*hasVisualMesh=*/true, /*hasContactSkin=*/true, /*useContactSkin=*/false),
+      ChooseDeformableSurfaces(/*isPolyline=*/true,
+                               /*hasVisualMesh=*/true,
+                               /*hasContactSkin=*/true,
+                               /*useContactSkin=*/false),
       (DeformableSurfaces{
           .rendered = DeformableSurface::Visual, .collision = DeformableSurface::Centerline}));
   EXPECT_EQ(
-      ChooseRodSurfaces(/*hasVisualMesh=*/false, /*hasContactSkin=*/true, /*useContactSkin=*/false),
+      ChooseDeformableSurfaces(/*isPolyline=*/true,
+                               /*hasVisualMesh=*/false,
+                               /*hasContactSkin=*/true,
+                               /*useContactSkin=*/false),
       (DeformableSurfaces{
           .rendered = DeformableSurface::ContactSkin, .collision = DeformableSurface::Centerline}));
   EXPECT_EQ(
-      ChooseRodSurfaces(/*hasVisualMesh=*/false, /*hasContactSkin=*/false, /*useContactSkin=*/true),
+      ChooseDeformableSurfaces(/*isPolyline=*/true,
+                               /*hasVisualMesh=*/false,
+                               /*hasContactSkin=*/false,
+                               /*useContactSkin=*/true),
       (DeformableSurfaces{
           .rendered = DeformableSurface::Centerline, .collision = DeformableSurface::Centerline}));
 }
 
 TEST(DeformableSurfaceTest, ARodsUnembeddedVisualMeshFallsBack) {
   mochi::ModelData model;
+  model.mesh.emplace().nodesPerElement = 2;
   model.visualMesh.emplace();
 
   EXPECT_EQ(
-      ChooseRodSurfaces(model, /*useContactSkin=*/true),
+      ChooseDeformableSurfaces(model, /*useContactSkin=*/true),
       (DeformableSurfaces{
           .rendered = DeformableSurface::Centerline, .collision = DeformableSurface::Centerline}));
 
   model.visualMesh->skinning.emplace();
   EXPECT_EQ(
-      ChooseRodSurfaces(model, /*useContactSkin=*/true),
+      ChooseDeformableSurfaces(model, /*useContactSkin=*/true),
       (DeformableSurfaces{
           .rendered = DeformableSurface::Visual, .collision = DeformableSurface::Centerline}));
 }

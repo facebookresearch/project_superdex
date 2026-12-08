@@ -31,7 +31,7 @@ namespace superdex::studio {
 // file's, converted from renderer axes.
 using ModelPlacement = mochi::prefab::ModelPlacement;
 
-// Whether a soft or rod actor's render model can be drawn deformed by its visual mesh, and if not,
+// Whether a deformable actor's render model can be drawn deformed by its visual mesh, and if not,
 // why.
 struct RenderModelLink {
   bool linked = false;

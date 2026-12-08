@@ -25,7 +25,7 @@ namespace superdex::studio {
 enum class DeformableSurface {
   Visual, // ModelData::visualMesh (VisualNodePositions / VisualNodeNormals)
   ContactSkin, // ModelData::contactSkinMesh (ContactSkinNodePositions / ContactSkinNodeNormals)
-  Surface, // the boundary of the actor's mesh (SurfaceNodePositions / SurfaceNodeNormals)
+  Surface, // the actor's tetrahedral boundary or triangle mesh (SurfaceNodePositions / ...Normals)
   Centerline, // a rod's polyline mesh (Actor::GetMesh plus Actor::GetRodPose), drawn as lines
 };
 
@@ -39,48 +39,39 @@ struct DeformableSurfaces {
   bool operator==(DeformableSurfaces const& other) const = default;
 };
 
-// A soft actor is drawn with its visual mesh, else its contact skin, else its boundary. The
-// Collision Only view shows what it collides with: its contact skin when it has one and
-// SoftActorParams::useContactSkin is on, else its boundary.
-constexpr DeformableSurfaces
-ChooseSoftSurfaces(bool hasVisualMesh, bool hasContactSkin, bool useContactSkin) {
-  DeformableSurface const rendered = hasVisualMesh ? DeformableSurface::Visual
-      : hasContactSkin                             ? DeformableSurface::ContactSkin
-                                                   : DeformableSurface::Surface;
-  return {
-      .rendered = rendered,
-      .collision = hasContactSkin && useContactSkin ? DeformableSurface::ContactSkin
-                                                    : DeformableSurface::Surface};
-}
-
 // Deformable actors can update a visual mesh only when it has an embedding into the simulation
 // mesh; one without is drawn as if it had no visual mesh.
 constexpr bool HasDeformableVisualMesh(mochi::ModelData const& model) {
   return model.visualMesh && model.visualMesh->skinning;
 }
 
-constexpr DeformableSurfaces ChooseSoftSurfaces(
+// A deformable actor is drawn with its visual mesh, else its contact skin, else its own mesh: the
+// boundary of a tetrahedral mesh, a triangle surface itself, or the centerline of a polyline. The
+// Collision Only view shows what it collides with: its contact skin when it has one and the actor's
+// `useContactSkin` is on, else its own mesh.
+constexpr DeformableSurfaces ChooseDeformableSurfaces(
+    bool isPolyline,
+    bool hasVisualMesh,
+    bool hasContactSkin,
+    bool useContactSkin) {
+  DeformableSurface const own =
+      isPolyline ? DeformableSurface::Centerline : DeformableSurface::Surface;
+  DeformableSurface const rendered = hasVisualMesh ? DeformableSurface::Visual
+      : hasContactSkin                             ? DeformableSurface::ContactSkin
+                                                   : own;
+  return {
+      .rendered = rendered,
+      .collision = hasContactSkin && useContactSkin ? DeformableSurface::ContactSkin : own};
+}
+
+constexpr DeformableSurfaces ChooseDeformableSurfaces(
     mochi::ModelData const& model,
     bool useContactSkin) {
-  return ChooseSoftSurfaces(
-      HasDeformableVisualMesh(model), model.contactSkinMesh.has_value(), useContactSkin);
-}
-
-// A rod actor is drawn like a soft actor, with its centerline in place of the boundary: its visual
-// mesh, else its contact skin, else its centerline. The Collision Only view shows its contact skin
-// when it has one and RodActorParams::useContactSkin is on, else its centerline.
-constexpr DeformableSurfaces
-ChooseRodSurfaces(bool hasVisualMesh, bool hasContactSkin, bool useContactSkin) {
-  DeformableSurfaces const soft = ChooseSoftSurfaces(hasVisualMesh, hasContactSkin, useContactSkin);
-  auto const rod = [](DeformableSurface surface) {
-    return surface == DeformableSurface::Surface ? DeformableSurface::Centerline : surface;
-  };
-  return {.rendered = rod(soft.rendered), .collision = rod(soft.collision)};
-}
-
-constexpr DeformableSurfaces ChooseRodSurfaces(mochi::ModelData const& model, bool useContactSkin) {
-  return ChooseRodSurfaces(
-      HasDeformableVisualMesh(model), model.contactSkinMesh.has_value(), useContactSkin);
+  return ChooseDeformableSurfaces(
+      model.mesh && model.mesh->nodesPerElement == 2,
+      HasDeformableVisualMesh(model),
+      model.contactSkinMesh.has_value(),
+      useContactSkin);
 }
 
 constexpr char const* DeformableSurfaceLabel(DeformableSurface surface) {

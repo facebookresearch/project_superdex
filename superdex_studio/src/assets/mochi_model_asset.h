@@ -30,6 +30,7 @@
 
 #include <math/vec3.h>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -75,6 +76,9 @@ class MochiModelAsset : public Asset {
   std::unique_ptr<mochi_renderer::SceneObject> GetRenderModelInstance() const;
   // True if the model's mesh is a polyline (rod) mesh.
   bool IsPolyline() const;
+  // Whether the model's surface (a tetrahedral mesh's boundary) is closed. An open triangle
+  // surface, such as a shell's, has both sides drawn, rather than its back faces culled.
+  bool IsClosed() const;
   // The element frame axes of a polyline model as Mochi creates its shape: the authored axes, or
   // else the discrete Bishop frame Mochi generates (3 values per element). Valid until the model is
   // reloaded; empty if the model is not a polyline or its shape cannot be created.
@@ -101,16 +105,13 @@ class MochiModelAsset : public Asset {
   ModelStats const& GetStats() const;
   filament::math::float3 GetSurfaceColor() const;
 
-  // Soft Dynamic Mesh Utils
-  int GetSoftSurfaceVertexCount();
+  // Deformable Dynamic Mesh Utils
   // Node count of one of the shape's meshes, regardless of element type, or 0 if the shape has no
   // such mesh. DeformableSurface::Surface is the tetrahedral boundary or the triangle surface
   // itself; DeformableSurface::Centerline is a polyline itself.
   int GetSurfaceVertexCount(DeformableSurface surface);
-  // The meshes a soft actor of this model is drawn with (see ChooseSoftSurfaces).
-  DeformableSurfaces GetSoftSurfaces(bool useContactSkin) const;
-  // The meshes a rod actor of this model is drawn with (see ChooseRodSurfaces).
-  DeformableSurfaces GetRodSurfaces(bool useContactSkin) const;
+  // The meshes a deformable actor of this model is drawn with (see ChooseDeformableSurfaces).
+  DeformableSurfaces GetDeformableSurfaces(bool useContactSkin) const;
   // A wireframe of `surfaces.collision`, plus a solid mesh of `surfaces.rendered` when
   // @p createSolid is true, both deformable. A DeformableSurface::Centerline surface gets no mesh
   // here; a rod's centerline is a CreateCenterlineMesh line instead.
@@ -138,14 +139,15 @@ class MochiModelAsset : public Asset {
       mochi_renderer::LineSegmentMesh& centerline,
       mochi::Real3 const& bakeScale,
       mochi::TransformRT const& shapeTransform);
-  // A polyline model's rest pose (nodes and element frame axes) and its element node pairs, read
-  // from the Mochi shape baked with @p bakeScale and @p shapeTransform (see CreateShape), in Mochi
-  // space. Returns false if the model is not a polyline or its shape cannot be created.
-  bool BakeRodRestPose(
+  // The model's rest mesh, its nodes and element connectivity, read from the Mochi shape baked with
+  // @p bakeScale and @p shapeTransform (see CreateShape), in Mochi space, and with @p outFrameAxes
+  // a polyline's element frame axes. Returns false if the shape cannot be created.
+  bool BakeRestMesh(
       mochi::Real3 const& bakeScale,
       mochi::TransformRT const& shapeTransform,
-      RodPose& outPose,
-      std::vector<int>& outConnectivity) const;
+      std::vector<mochi::real>& outNodes,
+      std::vector<int>& outConnectivity,
+      std::vector<mochi::real>* outFrameAxes = nullptr) const;
   // Sets @p renderModel, a render model linked to this model's visual mesh (see
   // CheckRenderModelLink), to the visual mesh's rest pose, baked like UpdateDeformableMeshes.
   void UpdateSoftRenderModel(
@@ -221,12 +223,12 @@ class MochiModelAsset : public Asset {
   // physics engine's node data for that mesh (e.g. SurfaceNodePositions), so the same buffer can be
   // updated in place during simulation. Empty if the shape has no such mesh.
   mochi::MeshDataView GetNativeSurfaceMesh(DeformableSurface surface, mochi::Error& error);
-  // Load the model's tetrahedral boundary surface (native, unbaked); empty view + one warning if
-  // the model is not a tetrahedral mesh.
-  mochi::MeshDataView GetNativeSoftSurface(mochi::Error& error);
+  // Whether one of the shape's triangle meshes is closed (see IsWatertight), so its deformable
+  // meshes can cull back faces. Computed on first use and again after the model reloads.
+  bool IsSurfaceClosed(DeformableSurface surface);
   // Bake a native triangle mesh for `bakeScale` + `shapeTransform` into flat renderer-space buffers
-  // (area-weighted normals). Works for both tetrahedral boundaries and triangle surfaces (soft
-  // callers are already gated to tet meshes upstream). Returns false if the shape has no such mesh.
+  // (area-weighted normals). Works for both tetrahedral boundaries and triangle surfaces. Returns
+  // false if the shape has no such mesh.
   bool BakeDeformableSurface(
       DeformableSurface surface,
       mochi::Real3 const& bakeScale,
@@ -263,6 +265,7 @@ class MochiModelAsset : public Asset {
   // segments with no normals.
   struct RenderGeometry {
     bool isPolyline = false;
+    bool isClosed = true;
     std::vector<float> positions;
     std::vector<float> normals;
     std::vector<int> indices;
@@ -289,6 +292,9 @@ class MochiModelAsset : public Asset {
   filament::math::float3 _wireframeColor = {1.0f, 1.0f, 1.0f};
   mochi::ModelData _modelData;
   uint64_t _dataGeneration = 0;
+  bool _isClosed = true;
+  // IsSurfaceClosed per DeformableSurface, short of DeformableSurface::Centerline.
+  std::array<std::optional<bool>, 3> _surfaceClosed;
   mutable std::optional<ModelStats> _stats;
   std::unordered_map<std::string, mochi::ShapeHandle> _shapeCache;
 };

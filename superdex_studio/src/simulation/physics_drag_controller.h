@@ -49,7 +49,7 @@ class DebugText;
 
 // Interactive mouse force-drag for the physics editors: while simulating, a grab springs a point on
 // a rigid body / articulated link (a @ref mochi::RigidPivotPositionConstraint) or a cluster of
-// soft-body nodes (@ref mochi::DeformableNodePositionConstraint) toward a moving world-space
+// deformable actor nodes (@ref mochi::DeformableNodePositionConstraint) toward a moving world-space
 // target, removed on release.
 //
 // One controller is bound to one simulation session (constructed on start, destroyed on stop), so
@@ -169,10 +169,10 @@ class PhysicsDragController {
   // is not torn down and rebuilt (a whole-scene mass scan, two passes over the soft nodes, and the
   // same error log) on every step for as long as the button is held.
   bool _simSetupFailed = false;
-  // True when the current grab is on a soft or rod actor; the spring targets one or more nodes near
+  // True when the current grab is on a deformable actor; the spring targets one or more nodes near
   // the pick.
   bool _simSoft = false;
-  // The anchor node (nearest to the pick) of a soft or rod grab; drives the leash and debug gizmo.
+  // The anchor node (nearest to the pick) of a deformable grab; drives the leash and debug gizmo.
   // Valid only when _simSoft.
   int _simNodeIndex = -1;
   // Storage for a grabbed rod's nodes, which a rod reads from its pose rather than a query.

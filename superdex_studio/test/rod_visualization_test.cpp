@@ -229,31 +229,59 @@ INSTANTIATE_TEST_SUITE_P(
             ActorSegmentElementType::P1Q3),
         ::testing::Bool()));
 
-TEST(RodVisualizationTest, AGrabClusterIsTheNearestNodeThenItsNeighborsWithinTheRadius) {
-  // Ten nodes 0.1 apart: the diagonal is 0.9, so a 0.25 fraction reaches 0.225 from the grab.
-  std::vector<Real3> nodes;
-  nodes.reserve(10);
-  for (int i = 0; i < 10; ++i) {
-    nodes.emplace_back(0.1f * static_cast<real>(i), 0.0f, 0.0f);
+// Likewise for a shell's collider samples, on a deformed two-triangle square.
+class ShellColliderSamplesTest
+    : public ::testing::TestWithParam<std::optional<mochi::ActorBoundaryElementType>> {};
+
+TEST_P(ShellColliderSamplesTest, MatchMochisPointCloudColliderDebugDraw) {
+  mochi::Context* const context = mochi::CreateContext(0);
+  MOCHI_DEFER(mochi::DestroyContext(context));
+  mochi::Scene* const scene = context->CreateScene("shell_collider_samples_test");
+  MOCHI_DEFER(context->DestroyScene(scene));
+  std::vector<real> const coordinates = {0, 0, 0, 0.1f, 0, 0, 0.1f, 0.1f, 0, 0, 0.1f, 0};
+  std::vector<int> const connectivity = {0, 1, 2, 0, 2, 3};
+  mochi::ErrorAssert error;
+  mochi::ShellActorParams params;
+  params.shape = context->CreateTriMeshShape(
+      mochi::MakeConstSpan(coordinates), mochi::MakeConstSpan(connectivity), error);
+  params.hasGravity = false;
+  params.pointCloudCollider.radius = 0.01f;
+  params.pointCloudCollider.colliderTriangleElementType = GetParam();
+  mochi::Actor* const shell = scene->CreateShellActor(params, error);
+  std::vector<real> const displacements = {0, 0, 0, 0.01f, 0, 0.02f, 0, 0, -0.01f, 0, 0.01f, 0};
+  shell->SetDisplacements(mochi::MakeConstSpan(displacements), error);
+  std::vector<real> deformed = coordinates;
+  for (size_t i = 0; i < deformed.size(); ++i) {
+    deformed[i] += displacements[i];
   }
 
-  std::vector<int> const cluster =
-      SelectGrabCluster(mochi::MakeConstSpan(nodes), {0.41f, 0.0f, 0.0f}, 0.25f, 10);
+  mochi::DebugDraw& debugDraw = scene->GetDebugDraw();
+  debugDraw.Enable(true);
+  int const feature = debugDraw.FindFeature("Point Cloud Collider");
+  ASSERT_GE(feature, 0);
+  debugDraw.EnableFeature(feature, true);
+  mochi::DebugDrawData const drawn = debugDraw.GatherData();
+  std::vector<Real3> const samples = ComputeShellColliderSamples(
+      mochi::MakeConstSpan(deformed), mochi::MakeConstSpan(connectivity), GetParam());
 
-  EXPECT_EQ(cluster, (std::vector<int>{4, 5, 3, 6, 2}));
+  ASSERT_EQ(drawn.spheres.positions.size(), samples.size());
+  for (size_t i = 0; i < samples.size(); ++i) {
+    ExpectNear(drawn.spheres.positions[i], samples[i]);
+    EXPECT_NEAR(drawn.spheres.radii[i], 0.01f, 1e-7f);
+  }
 }
 
-TEST(RodVisualizationTest, AGrabClusterKeepsTheAnchorWhenCappedOrTheRadiusIsTooSmall) {
-  std::vector<Real3> const nodes = {{0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {2.0f, 0.0f, 0.0f}};
-
-  EXPECT_EQ(
-      SelectGrabCluster(mochi::MakeConstSpan(nodes), {1.9f, 0.0f, 0.0f}, 0.0f, 10),
-      (std::vector<int>{2}));
-  EXPECT_EQ(
-      SelectGrabCluster(mochi::MakeConstSpan(nodes), {1.1f, 0.0f, 0.0f}, 1.0f, 2),
-      (std::vector<int>{1, 2}));
-  EXPECT_TRUE(SelectGrabCluster({}, {0.0f, 0.0f, 0.0f}, 1.0f, 10).empty());
-}
+INSTANTIATE_TEST_SUITE_P(
+    AllColliderRules,
+    ShellColliderSamplesTest,
+    ::testing::Values(
+        std::nullopt,
+        mochi::ActorBoundaryElementType::P1Q1,
+        mochi::ActorBoundaryElementType::P1Q3,
+        mochi::ActorBoundaryElementType::P1Q6,
+        mochi::ActorBoundaryElementType::ExperimentalP1Q7,
+        mochi::ActorBoundaryElementType::ExperimentalP1Q12,
+        mochi::ActorBoundaryElementType::ExperimentalP1Q16));
 
 constexpr mochi::Float2 kViewportSize{200.0f, 200.0f};
 
@@ -318,9 +346,9 @@ TEST(RodVisualizationTest, PerspectivePickingReturnsTheCorrectWorldPointAndNeare
       ASSERT_TRUE(hit.has_value());
       Real3 const point = nodes[0] + (nodes[1] - nodes[0]) * hit->t;
       ExpectNear(point, testCase.point);
-      EXPECT_EQ(
-          SelectGrabCluster(mochi::MakeConstSpan(nodes), point, 0.0f, 1),
-          (std::vector<int>{reverse ? 1 : 0}));
+      Real3 const& nearNode = nodes[reverse ? 1 : 0];
+      Real3 const& farNode = nodes[reverse ? 0 : 1];
+      EXPECT_LT(mochi::NormSqr(point - nearNode), mochi::NormSqr(point - farNode));
     }
   }
 }

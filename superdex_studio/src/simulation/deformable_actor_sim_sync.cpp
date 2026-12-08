@@ -23,6 +23,21 @@
 
 namespace superdex::studio {
 
+bool IsDeformableActorType(mochi::ActorType type) {
+  switch (type) {
+    case mochi::ActorType::Soft:
+    case mochi::ActorType::Rod:
+    case mochi::ActorType::Shell:
+      return true;
+    case mochi::ActorType::None:
+    case mochi::ActorType::Rigid:
+    case mochi::ActorType::Articulated:
+    case mochi::ActorType::Count:
+      break;
+  }
+  return false;
+}
+
 bool DeformableActorSimSync::Track(
     mochi::Actor& actor,
     DeformableSurfaces surfaces,
@@ -33,7 +48,13 @@ bool DeformableActorSimSync::Track(
   _stagedIndex = stagedIndex;
   _stagedName = std::move(stagedName);
   _isRod = actor.GetType() == mochi::ActorType::Rod;
+  _isShell = actor.GetType() == mochi::ActorType::Shell;
   mochi::ErrorLog e;
+  // A shell's point-cloud collider follows its nodes, which no surface query reports when it is
+  // drawn with a visual mesh or contact skin.
+  if (_isShell) {
+    _nodePositions = actor.RegisterQuery(mochi::QueryType::NodePositions, e);
+  }
   std::tie(_positions, _normals) = RegisterDeformableSurfaceQueries(actor, _surfaces.rendered, e);
   if (_surfaces.collision != _surfaces.rendered) {
     std::tie(_collisionPositions, _collisionNormals) =
@@ -50,6 +71,7 @@ bool DeformableActorSimSync::Track(
 void DeformableActorSimSync::Untrack(mochi::Scene* scene) {
   // Unregistered (invalid) handles are ignored.
   if (auto* actor = scene->GetActor(_actor)) {
+    actor->CancelQuery(_nodePositions);
     actor->CancelQuery(_positions);
     actor->CancelQuery(_normals);
     actor->CancelQuery(_collisionPositions);
@@ -80,6 +102,12 @@ void DeformableActorSimSync::Produce(
     update.collisionPositions.clear();
     update.collisionNormals.clear();
   }
+  update.nodes.clear();
+  if (_isShell) {
+    mochi::ErrorLog nodeError;
+    mochi::Span<mochi::real const> const nodes = actor.GetNodePositionsLocal(nodeError);
+    update.nodes.assign(nodes.begin(), nodes.end());
+  }
   if (!_isRod) {
     update.rodPose.nodes.clear();
     update.rodPose.frameAxes.clear();
@@ -88,6 +116,7 @@ void DeformableActorSimSync::Produce(
   // Its own error: a failure reading the meshes must not drop the rod's pose.
   mochi::ErrorLog rodError;
   ReadRodPose(actor, update.rodPose, rodError);
+  update.nodes = update.rodPose.nodes;
   // A centerline has no node queries, so its slot's positions come from the pose. Only a rod
   // without a visual mesh or contact skin draws its centerline in the render slot, and then also in
   // the shape slot.

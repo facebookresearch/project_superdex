@@ -33,9 +33,11 @@
 #include <cctype>
 #include <cstring>
 #include <functional>
+#include <map>
 #include <set>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -48,6 +50,30 @@ namespace superdex::studio {
 // Screen-space distance (pixels) the pointer must travel during an alt+drag before the selection is
 // duplicated. Prevents an accidental alt+click (with little to no drag) from creating a stray copy.
 constexpr float kAltDuplicateDragThresholdPx = 4.0f;
+
+// Whether a deformable actor's scale must have equal magnitudes on all axes, which the radius of a
+// point-cloud collider needs.
+static bool NeedsUniformScaleMagnitude(mochi::prefab::SoftActorPrefab const& /*actor*/) {
+  return false;
+}
+template <typename ActorPrefab>
+static bool NeedsUniformScaleMagnitude(ActorPrefab const& actor) {
+  return UsesPointCloudCollider(actor.colliderType);
+}
+
+// Whether a deformable actor has an authored initial pose, which the stage does not show.
+static bool HasInitialPose(mochi::prefab::RodActorPrefab const& actor) {
+  return actor.pose.has_value();
+}
+template <typename ActorPrefab>
+static bool HasInitialPose(ActorPrefab const& actor) {
+  return actor.nodeDisplacements.has_value();
+}
+
+PrefabEditor::DeformableKind const* PrefabEditor::FindDeformableKind(Selection::Kind kind) {
+  auto const it = std::ranges::find(kDeformableKinds, kind, &DeformableKind::kind);
+  return it == kDeformableKinds.end() ? nullptr : &*it;
+}
 
 //--------------------------------------------------------------------------------------------------
 // AssetEditor
@@ -552,6 +578,8 @@ PrefabEditor::Selection PrefabEditor::ToSelection(PrefabHierarchyItem const& ite
       return {Selection::Kind::Soft, item.actorIndex, -1};
     case Kind::Rod:
       return {Selection::Kind::Rod, item.actorIndex, -1};
+    case Kind::Shell:
+      return {Selection::Kind::Shell, item.actorIndex, -1};
     case Kind::ArticulatedActor:
       return {Selection::Kind::ArticulatedActor, item.actorIndex, -1};
     case Kind::ArticulatedLink:
@@ -580,6 +608,8 @@ PrefabEditor::Selection PrefabEditor::SelectionForObject(SceneObject* object) co
       return {Selection::Kind::Soft, staged.sourceActorIndex, -1};
     case StagedActorSource::Rod:
       return {Selection::Kind::Rod, staged.sourceActorIndex, -1};
+    case StagedActorSource::Shell:
+      return {Selection::Kind::Shell, staged.sourceActorIndex, -1};
     case StagedActorSource::Articulated:
       return {Selection::Kind::ArticulatedLink, staged.sourceActorIndex, staged.sourceLinkIndex};
     case StagedActorSource::NestedPrefab:
@@ -648,12 +678,9 @@ void PrefabEditor::SyncViewportSelection() {
         }
         break;
       case Selection::Kind::Soft:
-        if (auto* o = StagedObjectForSource(StagedActorSource::Soft, sel.actorIndex)) {
-          objects.push_back(o);
-        }
-        break;
       case Selection::Kind::Rod:
-        if (auto* o = StagedObjectForSource(StagedActorSource::Rod, sel.actorIndex)) {
+      case Selection::Kind::Shell:
+        if (auto* o = StagedObjectForSource(FindDeformableKind(sel.kind)->source, sel.actorIndex)) {
           objects.push_back(o);
         }
         break;
@@ -731,7 +758,7 @@ void PrefabEditor::HandleTopLevelRowClick(int rowIndex, Selection const& sel) {
 std::optional<std::pair<mochi::TransformRT, mochi::Real3>> PrefabEditor::GetTransformGizmoTarget()
     const {
   auto const& prefab = _prefabAsset->GetPrefab();
-  // Per-axis-scale target (rigid/soft/rod): authored transform + the actor's Real3 scale.
+  // Per-axis-scale target (rigid/deformable): authored transform + the actor's Real3 scale.
   auto perAxis = [](mochi::Quaternion const& rotation,
                     mochi::Real3 const& translation,
                     mochi::Real3 const& scale) {
@@ -755,23 +782,20 @@ std::optional<std::pair<mochi::TransformRT, mochi::Real3>> PrefabEditor::GetTran
         auto const& actor = rigid[sel.actorIndex];
         return perAxis(actor.rotation, actor.translation, actor.scale);
       }
-      // Soft and rod actors expose their authored transform and per-axis scale (like rigid).
-      case Selection::Kind::Soft: {
-        auto const& soft = prefab.actors.soft;
-        if (sel.actorIndex < 0 || sel.actorIndex >= static_cast<int>(soft.size())) {
-          return std::nullopt;
-        }
-        auto const& actor = soft[sel.actorIndex];
-        return perAxis(actor.rotation, actor.translation, actor.scale);
-      }
-      case Selection::Kind::Rod: {
-        auto const& rod = prefab.actors.rod;
-        if (sel.actorIndex < 0 || sel.actorIndex >= static_cast<int>(rod.size())) {
-          return std::nullopt;
-        }
-        auto const& actor = rod[sel.actorIndex];
-        return perAxis(actor.rotation, actor.translation, actor.scale);
-      }
+      // Deformable actors expose their authored transform and per-axis scale (like rigid).
+      case Selection::Kind::Soft:
+      case Selection::Kind::Rod:
+      case Selection::Kind::Shell:
+        return VisitDeformableActors(
+            prefab,
+            sel.kind,
+            [&](auto const& actors) -> std::optional<std::pair<mochi::TransformRT, mochi::Real3>> {
+              if (sel.actorIndex < 0 || sel.actorIndex >= static_cast<int>(actors.size())) {
+                return std::nullopt;
+              }
+              auto const& actor = actors[sel.actorIndex];
+              return perAxis(actor.rotation, actor.translation, actor.scale);
+            });
       // Articulated actors expose only their root transform for gizmo editing, whether the actor
       // itself or one of its links is selected. The actor's scale is scalar.
       case Selection::Kind::ArticulatedActor:
@@ -843,20 +867,15 @@ void PrefabEditor::OnGizmoTransformDelta(
       }
       break;
     case Selection::Kind::Soft:
-      if (pivotSel.actorIndex >= 0 &&
-          pivotSel.actorIndex < static_cast<int>(prefab.actors.soft.size())) {
-        auto const& actor = prefab.actors.soft[pivotSel.actorIndex];
-        pivotRotation = actor.rotation;
-        pivotPosition = actor.translation;
-      }
-      break;
     case Selection::Kind::Rod:
-      if (pivotSel.actorIndex >= 0 &&
-          pivotSel.actorIndex < static_cast<int>(prefab.actors.rod.size())) {
-        auto const& actor = prefab.actors.rod[pivotSel.actorIndex];
-        pivotRotation = actor.rotation;
-        pivotPosition = actor.translation;
-      }
+    case Selection::Kind::Shell:
+      VisitDeformableActors(prefab, pivotSel.kind, [&](auto const& actors) {
+        if (pivotSel.actorIndex >= 0 && pivotSel.actorIndex < static_cast<int>(actors.size())) {
+          auto const& actor = actors[pivotSel.actorIndex];
+          pivotRotation = actor.rotation;
+          pivotPosition = actor.translation;
+        }
+      });
       break;
     case Selection::Kind::ArticulatedActor:
     case Selection::Kind::ArticulatedLink:
@@ -953,38 +972,25 @@ void PrefabEditor::OnGizmoTransformDelta(
         }
         break;
       }
-      case Selection::Kind::Soft: {
-        auto& soft = prefab.actors.soft;
-        if (sel.actorIndex < 0 || sel.actorIndex >= static_cast<int>(soft.size())) {
-          break;
-        }
-        auto& actor = soft[sel.actorIndex];
-        mochi::Quaternion const originalRotation = mochi::Normalize(actor.rotation);
-        applyRT(actor.rotation, actor.translation);
-        mochi::Real3 const newScale = scaledReal3(actor.scale, originalRotation);
-        if (actor.scale != newScale) {
-          actor.scale = newScale;
-          actor.shape = {};
-        }
+      case Selection::Kind::Soft:
+      case Selection::Kind::Rod:
+      case Selection::Kind::Shell:
+        VisitDeformableActors(prefab, sel.kind, [&](auto& actors) {
+          if (sel.actorIndex < 0 || sel.actorIndex >= static_cast<int>(actors.size())) {
+            return;
+          }
+          auto& actor = actors[sel.actorIndex];
+          mochi::Quaternion const originalRotation = mochi::Normalize(actor.rotation);
+          applyRT(actor.rotation, actor.translation);
+          mochi::Real3 const newScale = NeedsUniformScaleMagnitude(actor)
+              ? actor.scale * scalarMul
+              : scaledReal3(actor.scale, originalRotation);
+          if (actor.scale != newScale) {
+            actor.scale = newScale;
+            actor.shape = {};
+          }
+        });
         break;
-      }
-      case Selection::Kind::Rod: {
-        auto& rod = prefab.actors.rod;
-        if (sel.actorIndex < 0 || sel.actorIndex >= static_cast<int>(rod.size())) {
-          break;
-        }
-        auto& actor = rod[sel.actorIndex];
-        mochi::Quaternion const originalRotation = mochi::Normalize(actor.rotation);
-        applyRT(actor.rotation, actor.translation);
-        mochi::Real3 const newScale = UsesRodPointCloudCollider(actor.colliderType)
-            ? actor.scale * scalarMul
-            : scaledReal3(actor.scale, originalRotation);
-        if (actor.scale != newScale) {
-          actor.scale = newScale;
-          actor.shape = {};
-        }
-        break;
-      }
       case Selection::Kind::ArticulatedActor:
       case Selection::Kind::ArticulatedLink: {
         auto& articulated = prefab.actors.articulated;
@@ -1323,10 +1329,8 @@ void PrefabEditor::ShowHierarchyRowMenu(Selection const& item, HierarchyEdits& e
         edits.deleteSelection = true;
       } else if (item.kind == Selection::Kind::Rigid) {
         edits.rigidToDelete = item.actorIndex;
-      } else if (item.kind == Selection::Kind::Soft) {
-        edits.softToDelete = item.actorIndex;
-      } else if (item.kind == Selection::Kind::Rod) {
-        edits.rodToDelete = item.actorIndex;
+      } else if (FindDeformableKind(item.kind) != nullptr) {
+        edits.deformableToDelete = item;
       } else if (item.kind == Selection::Kind::ArticulatedActor) {
         edits.articulatedActorToDelete = item.actorIndex;
       } else if (item.kind == Selection::Kind::NestedPrefab) {
@@ -1492,17 +1496,16 @@ void PrefabEditor::ShowPrefabHierarchyWindow(bool* open) {
         prefab.constraints, std::string_view(prefab.actors.rigid[edits.rigidToDelete].name));
     prefab.actors.rigid.erase(prefab.actors.rigid.begin() + edits.rigidToDelete);
     applyDeferredEdit();
-  } else if (
-      edits.softToDelete >= 0 && edits.softToDelete < static_cast<int>(prefab.actors.soft.size())) {
-    RemoveConstraintsReferencingActor(
-        prefab.constraints, std::string_view(prefab.actors.soft[edits.softToDelete].name));
-    prefab.actors.soft.erase(prefab.actors.soft.begin() + edits.softToDelete);
-    applyDeferredEdit();
-  } else if (
-      edits.rodToDelete >= 0 && edits.rodToDelete < static_cast<int>(prefab.actors.rod.size())) {
-    RemoveConstraintsReferencingActor(
-        prefab.constraints, std::string_view(prefab.actors.rod[edits.rodToDelete].name));
-    prefab.actors.rod.erase(prefab.actors.rod.begin() + edits.rodToDelete);
+  } else if (VisitDeformableActors(prefab, edits.deformableToDelete.kind, [&](auto& actors) {
+               int const index = edits.deformableToDelete.actorIndex;
+               if (index < 0 || index >= static_cast<int>(actors.size())) {
+                 return false;
+               }
+               RemoveConstraintsReferencingActor(
+                   prefab.constraints, std::string_view(actors[index].name));
+               actors.erase(actors.begin() + index);
+               return true;
+             })) {
     applyDeferredEdit();
   } else if (
       edits.articulatedActorToDelete >= 0 &&
@@ -1538,10 +1541,8 @@ void PrefabEditor::ShowPrefabHierarchyWindow(bool* open) {
     applyDeferredEdit();
   } else if (edits.createRigid) {
     CreateRigidActor();
-  } else if (edits.createSoft) {
-    CreateSoftActor();
-  } else if (edits.createRod) {
-    CreateRodActor();
+  } else if (edits.createDeformable != Selection::Kind::None) {
+    CreateDeformableActor(edits.createDeformable);
   } else if (edits.createArticulated) {
     CreateArticulatedActor();
   } else if (edits.createNested) {
@@ -1568,26 +1569,22 @@ std::vector<std::string> PrefabEditor::CollectTopLevelNames() const {
   std::vector<std::string> names;
   names.reserve(
       prefab.actors.rigid.size() + prefab.actors.soft.size() + prefab.actors.rod.size() +
-      prefab.actors.articulated.size() + prefab.prefabs.size() + prefab.actors.shell.size());
+      prefab.actors.shell.size() + prefab.actors.articulated.size() + prefab.prefabs.size());
   for (int i = 0; i < static_cast<int>(prefab.actors.rigid.size()); ++i) {
     names.push_back(FallbackName(kRigidPrefix, prefab.actors.rigid[i].name, i));
   }
-  for (int i = 0; i < static_cast<int>(prefab.actors.soft.size()); ++i) {
-    names.push_back(FallbackName(kSoftPrefix, prefab.actors.soft[i].name, i));
-  }
-  for (int i = 0; i < static_cast<int>(prefab.actors.rod.size()); ++i) {
-    names.push_back(FallbackName(kRodPrefix, prefab.actors.rod[i].name, i));
+  for (DeformableKind const& deformable : kDeformableKinds) {
+    VisitDeformableActors(prefab, deformable.kind, [&](auto const& actors) {
+      for (int i = 0; i < static_cast<int>(actors.size()); ++i) {
+        names.push_back(FallbackName(deformable.fallbackPrefix, actors[i].name, i));
+      }
+    });
   }
   for (int i = 0; i < static_cast<int>(prefab.actors.articulated.size()); ++i) {
     names.push_back(FallbackName(kArticulatedPrefix, prefab.actors.articulated[i].name, i));
   }
   for (int i = 0; i < static_cast<int>(prefab.prefabs.size()); ++i) {
     names.push_back(FallbackName(kNestedPrefix, prefab.prefabs[i].name, i));
-  }
-  for (auto const& actor : prefab.actors.shell) {
-    if (!actor.name.empty()) {
-      names.emplace_back(actor.name);
-    }
   }
   return names;
 }
@@ -1624,24 +1621,15 @@ void PrefabEditor::CreateRigidActor() {
   GetUndoStack().PushNow();
 }
 
-void PrefabEditor::CreateSoftActor() {
+void PrefabEditor::CreateDeformableActor(Selection::Kind kind) {
   auto& prefab = _prefabAsset->GetPrefab();
-  mochi::prefab::SoftActorPrefab actor;
-  actor.name = mochi::DynamicString{MakeUniquePrefabActorName("Soft")};
-  prefab.actors.soft.push_back(std::move(actor));
-  _selections = {{Selection::Kind::Soft, static_cast<int>(prefab.actors.soft.size()) - 1, -1}};
-  _selectionAnchorRow = -1;
-  RestagePrefab();
-  _prefabAsset->SetDirty(true);
-  GetUndoStack().PushNow();
-}
-
-void PrefabEditor::CreateRodActor() {
-  auto& prefab = _prefabAsset->GetPrefab();
-  mochi::prefab::RodActorPrefab actor;
-  actor.name = mochi::DynamicString{MakeUniquePrefabActorName("Rod")};
-  prefab.actors.rod.push_back(std::move(actor));
-  _selections = {{Selection::Kind::Rod, static_cast<int>(prefab.actors.rod.size()) - 1, -1}};
+  mochi::DynamicString const name{MakeUniquePrefabActorName(FindDeformableKind(kind)->label)};
+  int const index = VisitDeformableActors(prefab, kind, [&](auto& actors) {
+    actors.emplace_back();
+    actors.back().name = name;
+    return static_cast<int>(actors.size()) - 1;
+  });
+  _selections = {{kind, index, -1}};
   _selectionAnchorRow = -1;
   RestagePrefab();
   _prefabAsset->SetDirty(true);
@@ -1704,16 +1692,14 @@ std::string PrefabEditor::BuildActorClipboardBlock(Selection::Kind kind, int act
       }
       break;
     case Selection::Kind::Soft:
-      if (actorIndex >= 0 && actorIndex < static_cast<int>(prefab.actors.soft.size())) {
-        tag = "soft";
-        json = SReflect::ToJsonString(prefab.actors.soft[actorIndex], true);
-      }
-      break;
     case Selection::Kind::Rod:
-      if (actorIndex >= 0 && actorIndex < static_cast<int>(prefab.actors.rod.size())) {
-        tag = "rod";
-        json = SReflect::ToJsonString(prefab.actors.rod[actorIndex], true);
-      }
+    case Selection::Kind::Shell:
+      VisitDeformableActors(prefab, kind, [&](auto const& actors) {
+        if (actorIndex >= 0 && actorIndex < static_cast<int>(actors.size())) {
+          tag = FindDeformableKind(kind)->clipboardTag;
+          json = SReflect::ToJsonString(actors[actorIndex], true);
+        }
+      });
       break;
     case Selection::Kind::ArticulatedActor:
     case Selection::Kind::ArticulatedLink:
@@ -1779,28 +1765,19 @@ std::optional<PrefabEditor::Selection> PrefabEditor::DuplicateActorNoCommit(
       rigid.push_back(std::move(copy));
       return Selection{Selection::Kind::Rigid, static_cast<int>(rigid.size()) - 1, -1};
     }
-    case Selection::Kind::Soft: {
-      auto& soft = prefab.actors.soft;
-      if (actorIndex < 0 || actorIndex >= static_cast<int>(soft.size())) {
-        return std::nullopt;
-      }
-      mochi::prefab::SoftActorPrefab copy = soft[actorIndex];
-      copy.name = mochi::DynamicString{
-          MakeUniquePrefabActorName(copy.name.empty() ? "Soft" : std::string(copy.name))};
-      soft.push_back(std::move(copy));
-      return Selection{Selection::Kind::Soft, static_cast<int>(soft.size()) - 1, -1};
-    }
-    case Selection::Kind::Rod: {
-      auto& rod = prefab.actors.rod;
-      if (actorIndex < 0 || actorIndex >= static_cast<int>(rod.size())) {
-        return std::nullopt;
-      }
-      mochi::prefab::RodActorPrefab copy = rod[actorIndex];
-      copy.name = mochi::DynamicString{
-          MakeUniquePrefabActorName(copy.name.empty() ? "Rod" : std::string(copy.name))};
-      rod.push_back(std::move(copy));
-      return Selection{Selection::Kind::Rod, static_cast<int>(rod.size()) - 1, -1};
-    }
+    case Selection::Kind::Soft:
+    case Selection::Kind::Rod:
+    case Selection::Kind::Shell:
+      return VisitDeformableActors(prefab, kind, [&](auto& actors) -> std::optional<Selection> {
+        if (actorIndex < 0 || actorIndex >= static_cast<int>(actors.size())) {
+          return std::nullopt;
+        }
+        auto copy = actors[actorIndex];
+        copy.name = mochi::DynamicString{MakeUniquePrefabActorName(
+            copy.name.empty() ? FindDeformableKind(kind)->label : std::string(copy.name))};
+        actors.push_back(std::move(copy));
+        return Selection{kind, static_cast<int>(actors.size()) - 1, -1};
+      });
     case Selection::Kind::ArticulatedActor:
     case Selection::Kind::ArticulatedLink: {
       auto& articulated = prefab.actors.articulated;
@@ -1928,17 +1905,17 @@ bool PrefabEditor::DeleteSelection() {
 
   // Otherwise delete every selected top-level actor. Gather per-array indices and erase in
   // descending order so earlier erases don't invalidate later indices.
-  std::vector<int> rigidIdx, softIdx, rodIdx, articulatedIdx, nestedIdx;
+  std::vector<int> rigidIdx, articulatedIdx, nestedIdx;
+  std::map<Selection::Kind, std::vector<int>> deformableIdx;
   for (Selection const& sel : _selections) {
     switch (sel.kind) {
       case Selection::Kind::Rigid:
         rigidIdx.push_back(sel.actorIndex);
         break;
       case Selection::Kind::Soft:
-        softIdx.push_back(sel.actorIndex);
-        break;
       case Selection::Kind::Rod:
-        rodIdx.push_back(sel.actorIndex);
+      case Selection::Kind::Shell:
+        deformableIdx[sel.kind].push_back(sel.actorIndex);
         break;
       case Selection::Kind::ArticulatedActor:
       case Selection::Kind::ArticulatedLink:
@@ -1952,8 +1929,7 @@ bool PrefabEditor::DeleteSelection() {
         break;
     }
   }
-  if (rigidIdx.empty() && softIdx.empty() && rodIdx.empty() && articulatedIdx.empty() &&
-      nestedIdx.empty()) {
+  if (rigidIdx.empty() && deformableIdx.empty() && articulatedIdx.empty() && nestedIdx.empty()) {
     return false;
   }
   auto eraseDescending = [&](auto& array, std::vector<int>& indices) {
@@ -1968,8 +1944,9 @@ bool PrefabEditor::DeleteSelection() {
     }
   };
   eraseDescending(prefab.actors.rigid, rigidIdx);
-  eraseDescending(prefab.actors.soft, softIdx);
-  eraseDescending(prefab.actors.rod, rodIdx);
+  for (auto& [kind, indices] : deformableIdx) {
+    VisitDeformableActors(prefab, kind, [&](auto& actors) { eraseDescending(actors, indices); });
+  }
   eraseDescending(prefab.actors.articulated, articulatedIdx);
   eraseDescending(prefab.prefabs, nestedIdx);
 
@@ -2015,25 +1992,20 @@ void PrefabEditor::PasteFromClipboard() {
       prefab.actors.rigid.push_back(std::move(actor));
       return {Selection::Kind::Rigid, static_cast<int>(prefab.actors.rigid.size()) - 1, -1};
     }
-    if (tag == "soft") {
-      mochi::prefab::SoftActorPrefab actor;
-      if (!SReflect::FromJsonString(actor, json, flags)) {
-        return {};
+    for (DeformableKind const& deformable : kDeformableKinds) {
+      if (tag != deformable.clipboardTag) {
+        continue;
       }
-      actor.name = mochi::DynamicString{
-          MakeUniquePrefabActorName(actor.name.empty() ? "Soft" : std::string(actor.name))};
-      prefab.actors.soft.push_back(std::move(actor));
-      return {Selection::Kind::Soft, static_cast<int>(prefab.actors.soft.size()) - 1, -1};
-    }
-    if (tag == "rod") {
-      mochi::prefab::RodActorPrefab actor;
-      if (!SReflect::FromJsonString(actor, json, flags)) {
-        return {};
-      }
-      actor.name = mochi::DynamicString{
-          MakeUniquePrefabActorName(actor.name.empty() ? "Rod" : std::string(actor.name))};
-      prefab.actors.rod.push_back(std::move(actor));
-      return {Selection::Kind::Rod, static_cast<int>(prefab.actors.rod.size()) - 1, -1};
+      return VisitDeformableActors(prefab, deformable.kind, [&](auto& actors) -> Selection {
+        typename std::remove_reference_t<decltype(actors)>::value_type actor;
+        if (!SReflect::FromJsonString(actor, json, flags)) {
+          return {};
+        }
+        actor.name = mochi::DynamicString{MakeUniquePrefabActorName(
+            actor.name.empty() ? deformable.label : std::string(actor.name))};
+        actors.push_back(std::move(actor));
+        return {deformable.kind, static_cast<int>(actors.size()) - 1, -1};
+      });
     }
     if (tag == "articulated") {
       mochi::prefab::ArticulatedActorPrefab actor;
@@ -2120,7 +2092,7 @@ void PrefabEditor::ShowPrefabDetailsWindow(bool* open) {
 }
 
 void PrefabEditor::ShowDetailsWindow(bool* open) {
-  auto const& prefab = _prefabAsset->GetPrefab();
+  auto& prefab = _prefabAsset->GetPrefab();
 
   ImGui::Begin("Details", open);
 
@@ -2152,16 +2124,14 @@ void PrefabEditor::ShowDetailsWindow(bool* open) {
         }
         break;
       case Selection::Kind::Soft:
-        if (primary->actorIndex >= 0 &&
-            primary->actorIndex < static_cast<int>(prefab.actors.soft.size())) {
-          ShowSoftActorDetails(primary->actorIndex);
-        }
-        break;
       case Selection::Kind::Rod:
-        if (primary->actorIndex >= 0 &&
-            primary->actorIndex < static_cast<int>(prefab.actors.rod.size())) {
-          ShowRodActorDetails(primary->actorIndex);
-        }
+      case Selection::Kind::Shell:
+        VisitDeformableActors(prefab, primary->kind, [&](auto& actors) {
+          if (primary->actorIndex >= 0 && primary->actorIndex < static_cast<int>(actors.size())) {
+            ShowDeformableActorDetails(
+                primary->kind, primary->actorIndex, actors[primary->actorIndex]);
+          }
+        });
         break;
       case Selection::Kind::ArticulatedActor:
         if (primary->actorIndex >= 0 &&
@@ -2207,8 +2177,6 @@ std::string PrefabEditor::SelectedActorDisplayName() const {
   }
   auto const& prefab = _prefabAsset->GetPrefab();
   auto const& rigid = prefab.actors.rigid;
-  auto const& soft = prefab.actors.soft;
-  auto const& rod = prefab.actors.rod;
   auto const& articulated = prefab.actors.articulated;
   switch (primary->kind) {
     case Selection::Kind::None:
@@ -2221,15 +2189,17 @@ std::string PrefabEditor::SelectedActorDisplayName() const {
       }
       return FallbackName(kRigidPrefix, rigid[primary->actorIndex].name, primary->actorIndex);
     case Selection::Kind::Soft:
-      if (primary->actorIndex < 0 || primary->actorIndex >= static_cast<int>(soft.size())) {
-        return {};
-      }
-      return FallbackName(kSoftPrefix, soft[primary->actorIndex].name, primary->actorIndex);
     case Selection::Kind::Rod:
-      if (primary->actorIndex < 0 || primary->actorIndex >= static_cast<int>(rod.size())) {
-        return {};
-      }
-      return FallbackName(kRodPrefix, rod[primary->actorIndex].name, primary->actorIndex);
+    case Selection::Kind::Shell:
+      return VisitDeformableActors(prefab, primary->kind, [&](auto const& actors) -> std::string {
+        if (primary->actorIndex < 0 || primary->actorIndex >= static_cast<int>(actors.size())) {
+          return {};
+        }
+        return FallbackName(
+            FindDeformableKind(primary->kind)->fallbackPrefix,
+            actors[primary->actorIndex].name,
+            primary->actorIndex);
+      });
     case Selection::Kind::ArticulatedActor:
     case Selection::Kind::ArticulatedLink: {
       if (primary->actorIndex < 0 || primary->actorIndex >= static_cast<int>(articulated.size())) {
@@ -2578,7 +2548,7 @@ static bool ShowSoftMaterialEditor(mochi::SoftMaterialParams& material) {
   return changed;
 }
 
-// The Mochi Model and Render Model editors of a rigid, soft or rod actor, cross-wired (link
+// The Mochi Model and Render Model editors of a rigid or deformable actor, cross-wired (link
 // transforms) so a linked render model keeps its offset in step with the shape's. Their scales are
 // not linked: the actor scale already applies to both. Returns whether either edited a path, scale
 // or offset; @p modelChanged is set only when a path changes.
@@ -2687,152 +2657,132 @@ void PrefabEditor::ShowRigidActorDetails(int rigidIndex) {
   }
 }
 
-void PrefabEditor::ShowSoftActorDetails(int softIndex) {
-  auto* actor = &_prefabAsset->GetPrefab().actors.soft[softIndex];
-  AssetManager const& assetManager = _studio->GetAssetManager();
-
-  // Track geometry/pose edits separately from cheap edits (material, contact, flags): only the
-  // former need a (relatively expensive) restage that rebuilds the soft surface mesh.
-  bool changed = false;
-  bool restage = false;
-  bool modelChanged = false;
-
-  ImGui::SeparatorText("General");
-  ImGui::LabelText("Type", "%s", "Soft");
-  bool const nameCollides = TopLevelNameCollides(FallbackName(kSoftPrefix, actor->name, softIndex));
-  bool const renamed = ImGui::NameInputWithCollisionCheck("Name", actor->name, nameCollides);
-  changed |= RenameActorInConstraints(std::string_view(actor->name), nameCollides);
-  if (renamed) {
-    changed = true;
-    // The staged actor is keyed by name (used for simulation sync), so a rename must restage.
-    restage = true;
-  }
-  changed |= ImGui::InputText("Layer", &actor->layer, ImGuiInputTextFlags_CharsNoBlank);
-  changed |= ImGui::Checkbox("Has Gravity", &actor->hasGravity);
-  ImGui::SameLine();
-  changed |= ImGui::Checkbox("Has Inertia", &actor->hasInertia);
-  ImGui::SameLine();
-  changed |= ImGui::Checkbox("Has Stress", &actor->hasStress);
-  changed |= ImGui::Checkbox("Use Recentering", &actor->useRecentering);
-
-  ImGui::SeparatorText("Transform");
-  if (ImGui::DragTransformRT("World From Local", actor->rotation, actor->translation)) {
-    changed = true;
-    restage = true;
-  }
-
-  // The actor scale and shape offset are baked into the surface geometry at load, so an edit to
-  // either model invalidates the cached shape and rebuilds the meshes.
-  bool const modelEdited = ShowActorModelEditors(_studio, assetManager, *actor, modelChanged);
-  ShowDeformableRendering(StagedActorSource::Soft, softIndex);
-
-  changed |= ShowSoftMaterialEditor(actor->material);
-
-  ImGui::SeparatorText("Collision / Contact");
-  changed |= ImGui::SimpleReflectionEnum("Collider Type", actor->colliderType);
-  changed |= ImGui::SimpleReflectionStruct(actor->contact);
-  changed |= ImGui::SimpleReflectionEnum("Boundary Element Type", actor->boundaryElementType);
-  // Restages because the Collision Only view shows the contact skin only when it is used.
-  if (ImGui::Checkbox("Use Contact Skin", &actor->useContactSkin)) {
-    changed = true;
-    restage = true;
-  }
-
-  if (modelEdited) {
-    // Invalidate the cached shape so the stage rebuilds geometry with the new model/scale/offset.
-    actor->shape = {};
-    changed = true;
-    restage = true;
-  }
-  if (modelChanged) {
-    _studio->GetAssetManager().ResyncReferencer(_prefabAsset);
-  }
-
-  if (changed) {
-    if (restage) {
-      RestagePrefab();
-    }
-    _prefabAsset->SetDirty(true);
-    GetUndoStack().MarkEdited();
-  }
-}
-
-void PrefabEditor::ShowRodActorDetails(int rodIndex) {
-  auto* actor = &_prefabAsset->GetPrefab().actors.rod[rodIndex];
-  AssetManager const& assetManager = _studio->GetAssetManager();
-
-  // As for soft actors, only geometry/pose edits need a restage.
-  bool changed = false;
-  bool restage = false;
-  bool modelChanged = false;
-
-  ImGui::SeparatorText("General");
-  ImGui::LabelText("Type", "%s", "Rod");
-  bool const nameCollides = TopLevelNameCollides(FallbackName(kRodPrefix, actor->name, rodIndex));
-  bool const renamed = ImGui::NameInputWithCollisionCheck("Name", actor->name, nameCollides);
-  changed |= RenameActorInConstraints(std::string_view(actor->name), nameCollides);
-  if (renamed) {
-    changed = true;
-    // The staged actor is keyed by name (used for simulation sync), so a rename must restage.
-    restage = true;
-  }
-  changed |= ImGui::InputText("Layer", &actor->layer, ImGuiInputTextFlags_CharsNoBlank);
-  changed |= ImGui::Checkbox("Has Gravity", &actor->hasGravity);
-
-  ImGui::SeparatorText("Transform");
-  if (ImGui::DragTransformRT("World From Local", actor->rotation, actor->translation)) {
-    changed = true;
-    restage = true;
-  }
-
-  bool const modelEdited = ShowActorModelEditors(
-      _studio, assetManager, *actor, modelChanged, UsesRodPointCloudCollider(actor->colliderType));
-  if (actor->pose.has_value()) {
-    ImGui::TextDisabled("Has an initial pose, applied in simulation (shown at rest here).");
-  }
-  ShowDeformableRendering(StagedActorSource::Rod, rodIndex);
-
-  ImGui::SeparatorText("Material");
-  changed |= ImGui::SimpleReflectionStruct(actor->material);
-
-  ImGui::SeparatorText("Collision / Contact");
-  // Restages because the Collider view draws the point-cloud collider.
-  auto const previousColliderType = actor->colliderType;
-  bool colliderChanged = ImGui::SimpleReflectionEnum("Collider Type", actor->colliderType);
-  bool const uniformScale = HasUniformScaleMagnitude(actor->scale);
-  if (colliderChanged && UsesRodPointCloudCollider(actor->colliderType) && !uniformScale) {
-    actor->colliderType = previousColliderType;
-    colliderChanged = false;
+// The collider type and point-cloud collider of a rod (@p isCurve) or a shell, which keeps a point
+// cloud off until the actor's @p scale has equal magnitudes on all axes. Returns true if either
+// changed.
+static bool ShowPointCloudColliderEditor(
+    mochi::ColliderType& colliderType,
+    mochi::PointCloudColliderParams& collider,
+    mochi::Real3 const& scale,
+    bool isCurve) {
+  auto const previousColliderType = colliderType;
+  bool changed = ImGui::SimpleReflectionEnum("Collider Type", colliderType);
+  bool const uniformScale = HasUniformScaleMagnitude(scale);
+  if (changed && UsesPointCloudCollider(colliderType) && !uniformScale) {
+    colliderType = previousColliderType;
+    changed = false;
   }
   if (!uniformScale) {
     ImGui::TextWrapped(
         "Set equal scale magnitudes on all axes before enabling a point-cloud collider.");
   }
-  colliderChanged |= ImGui::SimpleReflectionStruct(
-      actor->pointCloudCollider, [](char const*, SReflect::FieldTypeInfo const& field, void*) {
-        return std::strcmp(field._name, "colliderTriangleElementType") == 0;
-      });
-  ImGui::TextDisabled("Unchecked segment element type: nodal collider.");
-  ImGui::ItemTooltipWrapped(
-      "Leaving Collider Segment Element Type unchecked places one collider point per rod node. "
-      "Checking it uses quadrature points from the selected segment element type.");
-  if (colliderChanged) {
+  // Only the element type of the actor's own elements applies.
+  ImGui::SimpleReflectionWidgetOverride const hideOtherElementType = isCurve
+      ? +[](char const*,
+            SReflect::FieldTypeInfo const& field,
+            void*) { return std::strcmp(field._name, "colliderTriangleElementType") == 0; }
+      : +[](char const*, SReflect::FieldTypeInfo const& field, void*) {
+          return std::strcmp(field._name, "colliderSegmentElementType") == 0;
+        };
+  changed |= ImGui::SimpleReflectionStruct(collider, hideOtherElementType);
+  if (isCurve) {
+    ImGui::TextDisabled("Unchecked segment element type: nodal collider.");
+    ImGui::ItemTooltipWrapped(
+        "Leaving Collider Segment Element Type unchecked places one collider point per rod node. "
+        "Checking it uses quadrature points from the selected segment element type.");
+  } else {
+    ImGui::TextDisabled("Unchecked triangle element type: nodal collider.");
+    ImGui::ItemTooltipWrapped(
+        "Leaving Collider Triangle Element Type unchecked places one collider point per shell "
+        "node. Checking it uses quadrature points from the selected triangle element type.");
+  }
+  return changed;
+}
+
+template <typename ActorPrefab>
+void PrefabEditor::ShowDeformableActorDetails(Selection::Kind kind, int index, ActorPrefab& actor) {
+  constexpr bool kIsSoft = std::is_same_v<ActorPrefab, mochi::prefab::SoftActorPrefab>;
+  constexpr bool kIsRod = std::is_same_v<ActorPrefab, mochi::prefab::RodActorPrefab>;
+  DeformableKind const& deformable = *FindDeformableKind(kind);
+  AssetManager const& assetManager = _studio->GetAssetManager();
+
+  // Track geometry/pose edits separately from cheap edits (material, contact, flags): only the
+  // former need a (relatively expensive) restage that rebuilds the deforming meshes.
+  bool changed = false;
+  bool restage = false;
+  bool modelChanged = false;
+
+  ImGui::SeparatorText("General");
+  ImGui::LabelText("Type", "%s", deformable.label);
+  bool const nameCollides =
+      TopLevelNameCollides(FallbackName(deformable.fallbackPrefix, actor.name, index));
+  bool const renamed = ImGui::NameInputWithCollisionCheck("Name", actor.name, nameCollides);
+  changed |= RenameActorInConstraints(std::string_view(actor.name), nameCollides);
+  if (renamed) {
+    changed = true;
+    // The staged actor is keyed by name (used for simulation sync), so a rename must restage.
+    restage = true;
+  }
+  changed |= ImGui::InputText("Layer", &actor.layer, ImGuiInputTextFlags_CharsNoBlank);
+  changed |= ImGui::Checkbox("Has Gravity", &actor.hasGravity);
+  if constexpr (kIsSoft) {
+    ImGui::SameLine();
+    changed |= ImGui::Checkbox("Has Inertia", &actor.hasInertia);
+    ImGui::SameLine();
+    changed |= ImGui::Checkbox("Has Stress", &actor.hasStress);
+    changed |= ImGui::Checkbox("Use Recentering", &actor.useRecentering);
+  }
+
+  ImGui::SeparatorText("Transform");
+  if (ImGui::DragTransformRT("World From Local", actor.rotation, actor.translation)) {
     changed = true;
     restage = true;
   }
-  changed |= ImGui::SimpleReflectionStruct(actor->contact);
-  changed |= ImGui::SimpleReflectionEnum("Contact Element Type", actor->contactElementType);
+
+  // The actor scale and shape offset are baked into the deforming meshes at load, so an edit to
+  // either model invalidates the cached shape and rebuilds the meshes.
+  bool const modelEdited = ShowActorModelEditors(
+      _studio, assetManager, actor, modelChanged, NeedsUniformScaleMagnitude(actor));
+  if (HasInitialPose(actor)) {
+    ImGui::TextDisabled("Has an initial pose, applied in simulation (shown at rest here).");
+  }
+  ShowDeformableRendering(deformable.source, index);
+
+  if constexpr (kIsSoft) {
+    changed |= ShowSoftMaterialEditor(actor.material);
+  } else {
+    ImGui::SeparatorText("Material");
+    changed |= ImGui::SimpleReflectionStruct(actor.material);
+  }
+
+  ImGui::SeparatorText("Collision / Contact");
+  if constexpr (kIsSoft) {
+    changed |= ImGui::SimpleReflectionEnum("Collider Type", actor.colliderType);
+  } else if (ShowPointCloudColliderEditor(
+                 actor.colliderType, actor.pointCloudCollider, actor.scale, kIsRod)) {
+    // Restages because the Collider view draws the point-cloud collider.
+    changed = true;
+    restage = true;
+  }
+  changed |= ImGui::SimpleReflectionStruct(actor.contact);
+  if constexpr (kIsSoft) {
+    changed |= ImGui::SimpleReflectionEnum("Boundary Element Type", actor.boundaryElementType);
+  } else {
+    changed |= ImGui::SimpleReflectionEnum("Contact Element Type", actor.contactElementType);
+  }
   // Restages because the Collision Only view shows the contact skin only when it is used.
-  if (ImGui::Checkbox("Use Contact Skin", &actor->useContactSkin)) {
+  if (ImGui::Checkbox("Use Contact Skin", &actor.useContactSkin)) {
     changed = true;
     restage = true;
   }
-  changed |=
-      ImGui::SimpleReflectionEnum("Contact Skin Element Type", actor->contactSkinElementType);
+  if constexpr (kIsRod) {
+    changed |=
+        ImGui::SimpleReflectionEnum("Contact Skin Element Type", actor.contactSkinElementType);
+  }
 
   if (modelEdited) {
     // Invalidate the cached shape so the stage rebuilds geometry with the new model/scale/offset.
-    actor->shape = {};
+    actor.shape = {};
     changed = true;
     restage = true;
   }
@@ -2855,8 +2805,8 @@ void PrefabEditor::ShowDeformableRendering(StagedActorSource source, int actorIn
     return;
   }
   ImGui::SeparatorText("Rendering");
-  // Which of the model's meshes the actor is drawn with (see ChooseSoftSurfaces and
-  // ChooseRodSurfaces), or the render model linked to its visual mesh (see CheckRenderModelLink).
+  // Which of the model's meshes the actor is drawn with (see ChooseDeformableSurfaces), or the
+  // render model linked to its visual mesh (see CheckRenderModelLink).
   ImGui::LabelText(
       "Rendered As",
       "%s",

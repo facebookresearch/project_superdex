@@ -167,8 +167,8 @@ class MochiAsyncScene {
   //
   // Not a full snapshot: rigid transforms and deformable node positions come from the running
   // simulation, but ExportScene does not emit an articulated actor's current joint pose or
-  // velocities, so bots reload in their rest pose. Constraints, controllers, shell and rod actors
-  // are not exported at all.
+  // velocities, so bots reload in their rest pose. Constraints and controllers are not exported at
+  // all.
   void ExportPrefab(std::string_view exportName, std::string_view outputDir, mochi::Error& error);
 
   // Debug

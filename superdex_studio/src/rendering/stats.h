@@ -58,12 +58,18 @@ struct ModelStats {
 
 [[nodiscard]] ModelStats ComputeCollisionModelStats(mochi::ModelData const& model);
 
+// mochi::mesh::MeshStatistics::isClosed of a triangle surface: false when it is empty or open.
+[[nodiscard]] bool IsWatertight(mochi::MeshDataView const& surface);
+
 // The render or the collision models of a set of actors, summed.
 struct GeometryStats {
   int models = 0;
   int64_t triangles = 0;
   int64_t tetrahedra = 0;
   int watertightModels = 0;
+  // Open models of shells, which are open by design: counted by ComputeStageStats, which knows the
+  // actors.
+  int openShellModels = 0;
   int modelsWithSdf = 0;
   std::optional<mochi::Aabb> bounds; // editor space [m]
 
@@ -100,7 +106,7 @@ class StatsText {
   // sensors and skin.
   StatsText& AddBot(superdex::robotics::BotPrefab const& bot);
   StatsText& AddRender(GeometryStats const& render);
-  // Watertight is an error row when any model is open.
+  // Watertight is an error row when any model but a shell's is open.
   StatsText& AddCollision(GeometryStats const& collision);
   [[nodiscard]] std::vector<Line> Lines() const;
 

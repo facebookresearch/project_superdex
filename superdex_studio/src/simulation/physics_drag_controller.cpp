@@ -20,7 +20,9 @@
 #include "rendering/rod_visualization.h"
 #include "rendering/scene_stage.h"
 #include "rendering/viewport.h"
+#include "simulation/deformable_actor_sim_sync.h"
 #include "simulation/deformable_surface_queries.h"
+#include "simulation/grab_cluster.h"
 
 #include <mochi_renderer/debug.h>
 #include <mochi_renderer/type_conversions.h>
@@ -69,8 +71,8 @@ static mochi::Real3 ClampMagnitude(mochi::Real3 const& v, mochi::real maxLen) {
   return v;
 }
 
-// The deformed nodes of a grabbable deformable, in its local frame: a soft body's (from its
-// NodePositions query), or a rod's centerline (from its pose). Empty when unavailable. Sim thread.
+// The deformed nodes of a grabbable deformable, in its local frame: from its NodePositions query,
+// or for a rod, its centerline from its pose. Empty when unavailable. Sim thread.
 static mochi::Span<mochi::Real3 const> NodePositionsLocal(
     mochi::Actor const& actor,
     RodPose& rodPose) {
@@ -193,8 +195,8 @@ void PhysicsDragController::BuildActorMap(mochi::Scene* scene) {
       if (char const* name = actor->GetName()) {
         _nameToHandle[name] = actor->GetHandle();
       }
-    } else if (type == mochi::ActorType::Soft) {
-      // Soft bodies are grabbable via node constraints (chosen at grab time). Register a
+    } else if (type == mochi::ActorType::Soft || type == mochi::ActorType::Shell) {
+      // Soft bodies and shells are grabbable via node constraints (chosen at grab time). Register a
       // NodePositions query so GetNodePositionsLocal() (used to find the nearest node and the
       // anchor) returns data during simulation; it's freed when the scene is destroyed on stop.
       mochi::Error queryError;
@@ -295,7 +297,7 @@ bool PhysicsDragController::BeginDrag(
   }
   mochi::Real3 const target = FilamentToMochi(filamentHitPoint);
 
-  // Direct grab: rigid body, soft body, or articulated link.
+  // Direct grab: rigid body, deformable actor, or articulated link.
   if (auto const it = _nameToHandle.find(*name); it != _nameToHandle.end()) {
     {
       std::lock_guard<std::mutex> lock(_mutex);
@@ -429,7 +431,7 @@ void PhysicsDragController::OnPreStep(mochi::StepInfo const& info) {
     }
     return 0_r;
   };
-  // Current world position of the grab point: the tracked node for soft bodies and rods, else the
+  // Current world position of the grab point: the tracked node for deformable actors, else the
   // fixed local pivot on the (rigid/static) body.
   auto currentAnchorWorld = [this](mochi::Actor* grabbed) -> mochi::Real3 {
     mochi::TransformRT const worldFromLocal = grabbed->GetRootTransform();
@@ -504,13 +506,11 @@ void PhysicsDragController::OnPreStep(mochi::StepInfo const& info) {
       // gizmo render gray as feedback.
       _simStatic = true;
       _simLocalPosition = worldFromLocal.TransformPointInverse(target);
-    } else if (
-        grabbed->GetType() == mochi::ActorType::Soft ||
-        grabbed->GetType() == mochi::ActorType::Rod) {
-      // Grab nodes near the pick (soft bodies and rods have no rigid pivot). A single soft node
-      // pinches the tet mesh, so soft grabs spring every node within a radius and translate them
-      // rigidly with the drag. A rod takes a point load fine, so it is grabbed by its nearest
-      // centerline node alone.
+    } else if (IsDeformableActorType(grabbed->GetType())) {
+      // Grab nodes near the pick (deformable actors have no rigid pivot). A single node pinches a
+      // soft body's tet mesh or a shell's triangles, so their grabs spring every node within a
+      // radius and translate them rigidly with the drag. A rod takes a point load fine, so it is
+      // grabbed by its nearest centerline node alone.
       auto const nodesLocal = NodePositionsLocal(*grabbed, _simRodPose);
       if (nodesLocal.empty()) {
         publishDebug(false, true, {}, {}, 0_r); // node data unavailable (query not ready)

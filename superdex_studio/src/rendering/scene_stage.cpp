@@ -56,11 +56,14 @@
 
 #include <mochi_physics/cpp_api/mochi_actor.h>
 
+#include <filament/MaterialInstance.h>
+
 #include <filesystem>
 #include <memory>
 #include <optional>
 #include <set>
 #include <string>
+#include <tuple>
 
 using mochi::operator""_r;
 using namespace mochi_renderer;
@@ -162,7 +165,9 @@ static void ComputeStageVisibility(
 }
 
 // The material of a highlight clone standing in for `base`: opaque, lit like the base (flat or
-// smooth), or for a centerline the polyline material in the highlight color.
+// smooth), or for a centerline the polyline material in the highlight color. A surface is drawn
+// two-sided, so the clone of an open one shows both sides like its base, while a closed one hides
+// its back faces behind its front faces anyway.
 static std::shared_ptr<mochi_renderer::MaterialInstance> HighlightMaterial(
     ResourceManager const& resourceManager,
     StagedActor::Instance const& base,
@@ -170,8 +175,10 @@ static std::shared_ptr<mochi_renderer::MaterialInstance> HighlightMaterial(
   if (base.isPolyline) {
     return CreatePolylineMaterial(resourceManager, color);
   }
-  return base.flatShaded ? resourceManager.CreateFlatLitOpaqueMaterial(color)
-                         : resourceManager.CreateLitOpaqueMaterial(color);
+  auto material = base.flatShaded ? resourceManager.CreateFlatLitOpaqueMaterial(color)
+                                  : resourceManager.CreateLitOpaqueMaterial(color);
+  material->Get()->setCullingMode(filament::MaterialInstance::CullingMode::NONE);
+  return material;
 }
 
 static void ApplyStageVisibility(StagedActor& actor, bool renderVisible, bool shapeVisible) {
@@ -206,7 +213,7 @@ static mochi::Path ResolvePrefabModelPath(
   return resolved.empty() ? mochi::Path{} : mochi::Path(resolved);
 }
 
-// Whether a soft or rod actor of @p asset can draw the render model at @p renderModelFile deformed
+// Whether a deformable actor of @p asset can draw the render model at @p renderModelFile deformed
 // by its visual mesh, given where the two are placed in the actor's frame.
 static RenderModelLink LinkDeformableRenderModel(
     SuperDexStudio& studio,
@@ -232,7 +239,7 @@ static RenderModelLink LinkDeformableRenderModel(
       shape);
 }
 
-// Records why a soft or rod actor's render model is not drawn (empty when it is or there is none).
+// Records why a deformable actor's render model is not drawn (empty when it is or there is none).
 // Warns once as the actor starts falling back, not on every restage: an offset being dragged
 // restages repeatedly, and the reason then names a changing distance.
 static void
@@ -246,7 +253,7 @@ SetSoftRenderModelNotice(StagedActor& actor, std::string const& name, std::strin
   actor.softRenderModelNotice = std::move(notice);
 }
 
-// Calls @p fn on a soft or rod actor's linked render model, if any, and on its highlight stand-in:
+// Calls @p fn on a deformable actor's linked render model, if any, and on its highlight stand-in:
 // a separate instance, which would otherwise freeze at the pose it was cloned in.
 template <typename Fn>
 static void ForEachSoftRenderModel(StagedActor const& actor, Fn&& fn) {
@@ -261,14 +268,14 @@ static void ForEachSoftRenderModel(StagedActor const& actor, Fn&& fn) {
   }
 }
 
-// True for a staged soft or rod actor: one with a mesh that deforms per vertex with the simulation.
+// True for a staged deformable actor: one with a mesh that deforms per vertex with the simulation.
 static bool HasDeformingMeshes(StagedActor const& actor) {
   return actor.dynamicSolidMesh != nullptr || actor.dynamicWireframeMesh != nullptr ||
       actor.softRenderModel != nullptr || actor.dynamicRenderCenterline != nullptr ||
       actor.dynamicShapeCenterline != nullptr;
 }
 
-// Re-bakes a soft or rod actor's deforming meshes at their rest pose, for its current bake params.
+// Re-bakes a deformable actor's deforming meshes at their rest pose, for its current bake params.
 static void RestoreDeformableRestPose(StagedActor& actor) {
   MochiModelAsset& asset = *actor.deformableAsset;
   asset.UpdateDeformableMeshes(
@@ -314,9 +321,9 @@ bool IsSkinStagedName(std::string_view stagedName) {
 
 // Recursively append staging requests for a prefab level, mirroring prefab::AddToScene's creation
 // order: nested prefabs (recursively), then articulated actors (expanded to nested link actors),
-// then rigid actors, then soft actors, then rod actors. `worldFromPrefab` is the composed transform
+// then rigid actors, then soft, rod and shell actors. `worldFromPrefab` is the composed transform
 // of the enclosing prefab chain; `artFk`/`artCursor` supply per-articulated-actor link world
-// transforms (FK results) in the same traversal order. Soft and rod actor rest meshes are built on
+// transforms (FK results) in the same traversal order. Deformable actor rest meshes are built on
 // demand from their (baked) shapes.
 static void BuildPrefabRequests(
     SuperDexStudio* studio,
@@ -543,17 +550,36 @@ static void BuildPrefabRequests(
     out.push_back(std::move(req));
   }
 
-  // A soft or rod actor's request. Its rest pose is its authored transform; its scale and shape
-  // offset are baked into the deforming meshes of `surfaces`. The rest meshes are generated by the
-  // MochiModelAsset from the per-instance bake scale + shape offset (deferred to stage time). A
-  // mesh is staged in both the render and the shape slot, so the 1/2/3 StageType toggle switches
-  // between them like it does for rigid actors.
+  // A deformable actor's model, or null when it has none or its mesh is not of the element type
+  // the actor simulates (`nodesPerElement` nodes each), in which case the actor is not staged.
+  auto const deformableModel = [&](mochi::DynamicString const& shapeFile,
+                                   int nodesPerElement) -> MochiModelAsset* {
+    if (shapeFile.empty()) {
+      return nullptr;
+    }
+    auto* asset = studio->GetAssetManager().LoadMochiModelAsset(
+        ResolvePrefabModelPath(shapeFile, rootPath, prefabSource));
+    if (!asset) {
+      return nullptr;
+    }
+    std::optional<MeshData> const& mesh = asset->GetModelData().mesh;
+    if (!mesh || mesh->nodesPerElement != nodesPerElement) {
+      MOCHI_LOG_WARNING_ONCE(
+          "SceneStage: a deformable actor's model has the wrong element type; it will not render.");
+      return nullptr;
+    }
+    return asset;
+  };
+
+  // A deformable actor's request. Its rest pose is its authored transform; its scale and shape
+  // offset are baked into the deforming meshes of its DeformableSurfaces. The rest meshes are
+  // generated by the MochiModelAsset from the per-instance bake scale + shape offset (deferred to
+  // stage time). A mesh is staged in both the render and the shape slot, so the 1/2/3 StageType
+  // toggle switches between them like it does for rigid actors.
   auto const deformableRequest = [&](auto const& actor,
                                      std::string_view fallbackPrefix,
                                      int index,
-                                     mochi::Path const& shapePath,
                                      MochiModelAsset& asset,
-                                     DeformableSurfaces const& surfaces,
                                      StagedActorSource source) {
     TransformSRT const prefabFromActor(1_r, Normalize(actor.rotation), actor.translation);
     StageRequest req;
@@ -564,12 +590,13 @@ static void BuildPrefabRequests(
     req.worldTransform = (worldFromPrefab * prefabFromActor).GetTransformRT();
     // Carry the resolved shape path as part of the reuse key and to look up the asset that creates
     // and colors the dynamic meshes.
-    req.shapeModelFile = shapePath;
+    req.shapeModelFile = ResolvePrefabModelPath(actor.shapeFile, rootPath, prefabSource);
     req.isDeformable = true;
     // The node counts and the asset's data generation seed the reuse check.
-    req.deformableSurfaces = surfaces;
-    req.deformableVertexCount = asset.GetSurfaceVertexCount(surfaces.rendered);
-    req.deformableCollisionVertexCount = asset.GetSurfaceVertexCount(surfaces.collision);
+    req.deformableSurfaces = asset.GetDeformableSurfaces(actor.useContactSkin);
+    req.deformableVertexCount = asset.GetSurfaceVertexCount(req.deformableSurfaces.rendered);
+    req.deformableCollisionVertexCount =
+        asset.GetSurfaceVertexCount(req.deformableSurfaces.collision);
     req.deformableDataGeneration = asset.GetDataGeneration();
     // Per-instance bake, as Mochi bakes the shape. The asset re-bakes from these on
     // create/refresh/reset.
@@ -601,93 +628,95 @@ static void BuildPrefabRequests(
     return req;
   };
 
-  // 4) Soft actors of this level: a solid (render slot) and a wireframe (shape slot), with
-  // ChooseSoftSurfaces picking each one's mesh.
+  // A rod's or shell's point-cloud collider over the `nodes` and `connectivity` of its baked rest
+  // mesh, or none when it has none. Its radius scales with the actor, so a scale of unequal
+  // magnitudes, which Mochi rejects, omits it.
+  auto const pointCloudCollider =
+      [&](auto const& actor,
+          int nodesPerElement,
+          std::vector<real> nodes,
+          std::vector<int> connectivity) -> std::optional<StagedPointCloudCollider> {
+    if (!UsesPointCloudCollider(actor.colliderType)) {
+      return std::nullopt;
+    }
+    if (!HasUniformScaleMagnitude(actor.scale)) {
+      MOCHI_LOG_WARNING_ONCE(
+          "SceneStage: point-cloud colliders require equal scale magnitudes; collider preview omitted.");
+      return std::nullopt;
+    }
+    StagedPointCloudCollider collider{
+        .params = actor.pointCloudCollider,
+        .nodesPerElement = nodesPerElement,
+        .connectivity = std::move(connectivity),
+        .restNodes = nodes,
+        .nodes = std::move(nodes)};
+    collider.params.radius *= Abs(actor.scale[0]) * prefabScale;
+    return collider;
+  };
+
+  // 4) Soft actors of this level, with ChooseDeformableSurfaces picking the meshes of the render
+  // slot (a solid) and the shape slot (a wireframe).
   for (int i = 0; i < isize(prefab.actors.soft); ++i) {
     auto const& actor = prefab.actors.soft[i];
-    // Soft actors without a shape produce no geometry; skip them.
-    if (actor.shapeFile.empty()) {
-      continue;
+    if (auto* asset = deformableModel(actor.shapeFile, 4)) {
+      out.push_back(deformableRequest(actor, "Soft_", i, *asset, StagedActorSource::Soft));
     }
-    mochi::Path const shapePath = ResolvePrefabModelPath(actor.shapeFile, rootPath, prefabSource);
-    auto* asset = studio->GetAssetManager().LoadMochiModelAsset(shapePath);
+  }
+
+  // 5) Rod actors of this level, staged like soft actors, except that their centerline is drawn as
+  // lines (see MochiModelAsset::CreateCenterlineMesh) in a slot that shows it.
+  for (int i = 0; i < isize(prefab.actors.rod); ++i) {
+    auto const& actor = prefab.actors.rod[i];
+    auto* asset = deformableModel(actor.shapeFile, 2);
     if (!asset) {
       continue;
     }
-    // Skip non-tetrahedral models (no soft surface).
-    if (asset->GetSoftSurfaceVertexCount() <= 0) {
+    StageRequest req = deformableRequest(actor, "Rod_", i, *asset, StagedActorSource::Rod);
+    req.rodIsClosedLoop = IsPolylineClosedLoop(*asset->GetModelData().mesh);
+    StagedRod& rod = req.rod.emplace();
+    if (!asset->BakeRestMesh(
+            req.deformableBakeScale,
+            req.deformableShapeTransform,
+            rod.restPose.nodes,
+            rod.connectivity,
+            &rod.restPose.frameAxes)) {
+      MOCHI_LOG_WARNING_ONCE(
+          "SceneStage: a rod actor's model has no valid Mochi shape; it will not render.");
       continue;
     }
-    out.push_back(deformableRequest(
-        actor,
-        "Soft_",
-        i,
-        shapePath,
-        *asset,
-        asset->GetSoftSurfaces(actor.useContactSkin),
-        StagedActorSource::Soft));
+    rod.pose = rod.restPose;
+    req.pointCloudCollider = pointCloudCollider(actor, 2, rod.restPose.nodes, rod.connectivity);
+    ImVec4 const axesColor =
+        HashStringToColor(req.shapeModelFile.ToString() + std::string(kFrameAxesColorRole));
+    rod.frameAxesColor = {axesColor.x, axesColor.y, axesColor.z};
+    out.push_back(std::move(req));
+  }
+
+  // 6) Shell actors of this level, staged like soft actors, plus a point-cloud collider like a
+  // rod's.
+  for (int i = 0; i < isize(prefab.actors.shell); ++i) {
+    auto const& actor = prefab.actors.shell[i];
+    auto* asset = deformableModel(actor.shapeFile, 3);
+    if (!asset) {
+      continue;
+    }
+    StageRequest req = deformableRequest(actor, "Shell_", i, *asset, StagedActorSource::Shell);
+    req.isShell = true;
+    std::vector<real> nodes;
+    std::vector<int> connectivity;
+    if (UsesPointCloudCollider(actor.colliderType) &&
+        asset->BakeRestMesh(
+            req.deformableBakeScale, req.deformableShapeTransform, nodes, connectivity)) {
+      req.pointCloudCollider =
+          pointCloudCollider(actor, 3, std::move(nodes), std::move(connectivity));
+    }
+    out.push_back(std::move(req));
   }
 
   // Soft-skinned actors are not yet supported and will not render.
   if (!prefab.actors.softSkinned.empty()) {
     MOCHI_LOG_ERROR_ONCE(
         "SceneStage: soft-skinned actors are not yet supported and will not render.");
-  }
-
-  // Shell actors are not yet supported and will not render.
-  if (!prefab.actors.shell.empty()) {
-    MOCHI_LOG_WARNING_ONCE("SceneStage: shell actors are not yet supported and will not render.");
-  }
-
-  // 5) Rod actors of this level, with ChooseRodSurfaces picking each slot's mesh: a solid of the
-  // visual mesh or contact skin, or the centerline as lines (see
-  // MochiModelAsset::CreateCenterlineMesh).
-  for (int i = 0; i < isize(prefab.actors.rod); ++i) {
-    auto const& actor = prefab.actors.rod[i];
-    if (actor.shapeFile.empty()) {
-      continue;
-    }
-    mochi::Path const shapePath = ResolvePrefabModelPath(actor.shapeFile, rootPath, prefabSource);
-    auto* asset = studio->GetAssetManager().LoadMochiModelAsset(shapePath);
-    if (!asset || !asset->IsPolyline()) {
-      MOCHI_LOG_WARNING_ONCE(
-          "SceneStage: a rod actor's model is not a polyline mesh; it will not render.");
-      continue;
-    }
-    StageRequest req = deformableRequest(
-        actor,
-        "Rod_",
-        i,
-        shapePath,
-        *asset,
-        asset->GetRodSurfaces(actor.useContactSkin),
-        StagedActorSource::Rod);
-    req.rodIsClosedLoop = IsPolylineClosedLoop(*asset->GetModelData().mesh);
-    StagedRod& rod = req.rod.emplace();
-    if (!asset->BakeRodRestPose(
-            req.deformableBakeScale,
-            req.deformableShapeTransform,
-            rod.restPose,
-            rod.connectivity)) {
-      MOCHI_LOG_WARNING_ONCE(
-          "SceneStage: a rod actor's model has no valid Mochi shape; it will not render.");
-      continue;
-    }
-    rod.pose = rod.restPose;
-    // Mochi resolves a rod's Auto collider to a point cloud.
-    if (UsesRodPointCloudCollider(actor.colliderType)) {
-      if (HasUniformScaleMagnitude(actor.scale)) {
-        rod.collider = actor.pointCloudCollider;
-        rod.collider->radius *= Abs(actor.scale[0]) * prefabScale;
-      } else {
-        MOCHI_LOG_WARNING_ONCE(
-            "SceneStage: point-cloud rod colliders require equal scale magnitudes; collider preview omitted.");
-      }
-    }
-    ImVec4 const axesColor =
-        HashStringToColor(shapePath.ToString() + std::string(kFrameAxesColorRole));
-    rod.frameAxesColor = {axesColor.x, axesColor.y, axesColor.z};
-    out.push_back(std::move(req));
   }
 }
 
@@ -1402,15 +1431,21 @@ bool SceneStage::ApplyStageRequests(std::vector<StageRequest>& requests, StageTy
         reuse = false;
         break;
       }
-      // A rod's collider spheres have no in-place change of count, so turning its collider on or
-      // off or changing its sample rule rebuilds; a radius edit reuses them.
-      auto const colliderLayout = [](std::optional<StagedRod> const& rod) {
-        bool const enabled = rod && rod->collider;
-        return std::make_pair(
-            enabled, enabled ? rod->collider->colliderSegmentElementType : std::nullopt);
+      // A point-cloud collider's spheres have no in-place change of count, so turning the collider
+      // on or off or changing its sample rule rebuilds; a radius edit reuses them.
+      auto const colliderLayout = [](std::optional<StagedPointCloudCollider> const& collider) {
+        return collider ? std::make_tuple(
+                              true,
+                              collider->params.colliderSegmentElementType,
+                              collider->params.colliderTriangleElementType)
+                        : std::make_tuple(
+                              false,
+                              std::optional<ActorSegmentElementType>(),
+                              std::optional<ActorBoundaryElementType>());
       };
-      if (_actors[i].rodColliderMesh != nullptr &&
-          colliderLayout(_actors[i].rod) != colliderLayout(requests[i].rod)) {
+      if (_actors[i].pointCloudColliderMesh != nullptr &&
+          colliderLayout(_actors[i].pointCloudCollider) !=
+              colliderLayout(requests[i].pointCloudCollider)) {
         reuse = false;
         break;
       }
@@ -1434,6 +1469,7 @@ bool SceneStage::ApplyStageRequests(std::vector<StageRequest>& requests, StageTy
     actor.render.modelScale = req.renderModelScale;
     actor.shape.modelTransform = req.shapeModelTransform;
     actor.shape.modelScale = req.shapeModelScale;
+    actor.isShell = req.isShell;
     // Per-instance soft bake params are refreshed every stage (harmless defaults for non-soft), so
     // rest-pose restore and idle refresh re-bake with the current scale/offset.
     actor.rodIsClosedLoop = req.rodIsClosedLoop;
@@ -1443,8 +1479,9 @@ bool SceneStage::ApplyStageRequests(std::vector<StageRequest>& requests, StageTy
     // Reuse keeps the collider's sphere count (see the reuse key), so the spheres just move to the
     // re-baked rest pose and radius.
     actor.rod = std::move(req.rod);
-    if (actor.rodColliderMesh) {
-      UpdateRodColliderMesh(actor);
+    actor.pointCloudCollider = std::move(req.pointCloudCollider);
+    if (actor.pointCloudColliderMesh) {
+      UpdatePointCloudColliderMesh(actor);
     }
 
     // Soft actors bake scale/shape-offset into their geometry, so an edit that changes the rest
@@ -1545,7 +1582,7 @@ bool SceneStage::ApplyStageRequests(std::vector<StageRequest>& requests, StageTy
           }
         }
       } else if (req.isDeformable) {
-        // Soft and rod actors stage a deforming wireframe in the shape slot, plus either a linked
+        // Deformable actors stage a deforming wireframe in the shape slot, plus either a linked
         // render model or a solid Mochi mesh in the render slot. The solid is smooth-lit only when
         // it shows the visual mesh; recording that lets the highlight clone match its shading. The
         // asset is kept so idle refresh / simulation-stop can re-bake the rest pose.
@@ -1683,18 +1720,18 @@ bool HasDeformingSurface(StagedActor const& actor) {
 
 void SceneStage::ApplySdfVisibility(StagedActor& actor) {
   // The SDF stands in for a shown shape: shape.visible as staged, or sdf.visible once the SDF has
-  // replaced it (ApplyStageVisibility clears sdf.visible before each stage). A rod's collider is
-  // its point cloud, which follows the rod; an SDF does not follow a deforming surface.
-  bool const hasCollider =
-      actor.rod ? actor.rod->collider.has_value() : !HasDeformingSurface(actor);
+  // replaced it (ApplyStageVisibility clears sdf.visible before each stage). A rod's or shell's
+  // collider is its point cloud, which follows the actor; an SDF does not follow a deforming
+  // surface.
+  bool const hasCollider = actor.pointCloudCollider.has_value() || !HasDeformingSurface(actor);
   bool const wanted = _stageType == StageType::SdfFallbackToMochiModel &&
       actor.shape.sceneObject != nullptr && (actor.shape.visible || actor.sdf.visible) &&
       hasCollider;
   if (wanted && actor.sdf.sceneObject == nullptr) {
     std::unique_ptr<SceneObject> instance;
-    if (actor.rod) {
-      std::unique_ptr<Mesh> collider = CreateRodColliderMesh(actor);
-      actor.rodColliderMesh = collider.get();
+    if (actor.pointCloudCollider) {
+      std::unique_ptr<Mesh> collider = CreatePointCloudColliderMesh(actor);
+      actor.pointCloudColliderMesh = collider.get();
       instance = std::move(collider);
     } else if (
         auto* asset = _studio->GetAssetManager().LoadMochiModelAsset(actor.shape.modelFile)) {
@@ -1798,15 +1835,23 @@ void SceneStage::BuildMissingSdfSurfaces() {
       });
 }
 
-// A rod collider's spheres at the rod's current pose, in renderer space.
-static SphereCloudMesh RodColliderSpheres(
-    StagedRod const& rod,
+// A point-cloud collider's sample points at its current pose, in the actor's local frame.
+static std::vector<mochi::Real3> PointCloudColliderSamples(
+    StagedPointCloudCollider const& collider) {
+  auto const nodes = mochi::MakeConstSpan(collider.nodes);
+  auto const connectivity = mochi::MakeConstSpan(collider.connectivity);
+  return collider.nodesPerElement == 2
+      ? ComputeRodColliderSamples(nodes, connectivity, collider.params.colliderSegmentElementType)
+      : ComputeShellColliderSamples(
+            nodes, connectivity, collider.params.colliderTriangleElementType);
+}
+
+// A point-cloud collider's spheres at its current pose, in renderer space.
+static SphereCloudMesh PointCloudColliderSpheres(
+    StagedPointCloudCollider const& collider,
     mochi::CoordinateSpaceConverter const& converter) {
-  std::vector<mochi::Real3> const samples = ComputeRodColliderSamples(
-      mochi::MakeConstSpan(rod.pose.nodes),
-      mochi::MakeConstSpan(rod.connectivity),
-      rod.collider->colliderSegmentElementType);
-  SphereCloudMesh cloud = BuildSphereCloud(mochi::MakeConstSpan(samples), rod.collider->radius);
+  std::vector<mochi::Real3> const samples = PointCloudColliderSamples(collider);
+  SphereCloudMesh cloud = BuildSphereCloud(mochi::MakeConstSpan(samples), collider.params.radius);
   converter.TranslationsToOutput(mochi::MakeSpan(cloud.positions), mochi::ErrorAssert{});
   converter.DirectionsToOutput(mochi::MakeSpan(cloud.normals), mochi::ErrorAssert{});
   return cloud;
@@ -1816,44 +1861,41 @@ static std::vector<float> ToFloats(std::vector<mochi::real> const& values) {
   return {values.begin(), values.end()};
 }
 
-std::unique_ptr<Mesh> SceneStage::CreateRodColliderMesh(StagedActor& actor) const {
-  if (!actor.rod || !actor.rod->collider || actor.rod->pose.nodes.empty()) {
+std::unique_ptr<Mesh> SceneStage::CreatePointCloudColliderMesh(StagedActor& actor) const {
+  if (!actor.pointCloudCollider || actor.pointCloudCollider->nodes.empty()) {
     return nullptr;
   }
   auto* asset = _studio->GetAssetManager().LoadMochiModelAsset(actor.shape.modelFile);
   if (asset == nullptr) {
     return nullptr;
   }
-  SphereCloudMesh const cloud =
-      RodColliderSpheres(*actor.rod, _studio->GetEditorToRendererSpaceConverter());
+  SphereCloudMesh const cloud = PointCloudColliderSpheres(
+      *actor.pointCloudCollider, _studio->GetEditorToRendererSpaceConverter());
   std::vector<float> const positions = ToFloats(cloud.positions);
-  actor.rodColliderNormals.assign(cloud.normals.begin(), cloud.normals.end());
+  actor.pointCloudColliderNormals.assign(cloud.normals.begin(), cloud.normals.end());
   // Colored like an SDF surface: both are the collider the actor is simulated with.
   return Mesh::CreateMesh(
       _studio->GetEngine(),
       mochi::MakeConstSpan(positions),
-      mochi::MakeConstSpan(actor.rodColliderNormals),
+      mochi::MakeConstSpan(actor.pointCloudColliderNormals),
       mochi::MakeConstSpan(cloud.indices),
       _studio->GetResourceManager().CreateFlatLitOpaqueMaterial(asset->GetSdfSurfaceColor()),
       /*isDynamic=*/true,
       /*isClosed=*/true);
 }
 
-void SceneStage::UpdateRodColliderMesh(StagedActor const& actor) const {
-  if (!actor.rodColliderMesh || !actor.rod || !actor.rod->collider) {
+void SceneStage::UpdatePointCloudColliderMesh(StagedActor const& actor) const {
+  if (!actor.pointCloudColliderMesh || !actor.pointCloudCollider) {
     return;
   }
-  auto const& rod = *actor.rod;
-  auto const samples = ComputeRodColliderSamples(
-      mochi::MakeConstSpan(rod.pose.nodes),
-      mochi::MakeConstSpan(rod.connectivity),
-      rod.collider->colliderSegmentElementType);
-  auto positions = BuildSphereCloudPositions(mochi::MakeConstSpan(samples), rod.collider->radius);
+  auto const& collider = *actor.pointCloudCollider;
+  auto const samples = PointCloudColliderSamples(collider);
+  auto positions = BuildSphereCloudPositions(mochi::MakeConstSpan(samples), collider.params.radius);
   _studio->GetEditorToRendererSpaceConverter().TranslationsToOutput(
       mochi::MakeSpan(positions), mochi::ErrorAssert{});
   auto const floatPositions = ToFloats(positions);
-  actor.rodColliderMesh->Update(
-      mochi::MakeConstSpan(floatPositions), mochi::MakeConstSpan(actor.rodColliderNormals));
+  actor.pointCloudColliderMesh->Update(
+      mochi::MakeConstSpan(floatPositions), mochi::MakeConstSpan(actor.pointCloudColliderNormals));
 }
 
 void SceneStage::SetRepresentationMode(StageType stageType) {
@@ -2025,7 +2067,10 @@ void SceneStage::ResetWorldTransforms(mochi::CoordinateSpaceConverter const& con
     }
     if (actor.rod) {
       actor.rod->pose = actor.rod->restPose;
-      UpdateRodColliderMesh(actor);
+    }
+    if (actor.pointCloudCollider) {
+      actor.pointCloudCollider->nodes = actor.pointCloudCollider->restNodes;
+      UpdatePointCloudColliderMesh(actor);
     }
     // Simulation is over: hand the shape slot back to the blend-skinned surface, which tracks
     // editor-time pose changes, and drop the simulation surface entirely so its rest geometry does
@@ -2094,7 +2139,11 @@ void SceneStage::ApplyDeformableMeshUpdates(
     if (actor.rod && update.rodPose.nodes.size() == actor.rod->restPose.nodes.size() &&
         update.rodPose.frameAxes.size() == actor.rod->restPose.frameAxes.size()) {
       actor.rod->pose = update.rodPose;
-      UpdateRodColliderMesh(actor);
+    }
+    if (actor.pointCloudCollider &&
+        update.nodes.size() == actor.pointCloudCollider->restNodes.size()) {
+      actor.pointCloudCollider->nodes = update.nodes;
+      UpdatePointCloudColliderMesh(actor);
     }
     SetStagedActorWorldTransform(actor, update.worldTransform, converter);
   }

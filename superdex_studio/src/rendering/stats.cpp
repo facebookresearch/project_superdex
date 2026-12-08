@@ -41,12 +41,6 @@ namespace superdex::studio {
 
 namespace {
 
-bool IsClosed(mochi::MeshDataView const& surface) {
-  mochi::ErrorLog error;
-  return surface.GetNumElements() > 0 &&
-      mochi::mesh::ComputeMeshStatistics(surface, nullptr, error).isClosed && error.IsOK();
-}
-
 // Free joints count none: like bot poses, these leave out the floating base.
 int JointDofs(mochi::ArticulatedJointType type) {
   using mochi::ArticulatedJointType;
@@ -71,6 +65,7 @@ struct PrefabCounts {
   int jointDofs = 0;
   int soft = 0;
   int rod = 0;
+  int shell = 0;
   int nestedPrefabs = 0;
   int constraints = 0;
   int controllers = 0;
@@ -90,6 +85,7 @@ void CountPrefab(mochi::prefab::ScenePrefab const& prefab, PrefabCounts& counts)
   }
   counts.soft += mochi::isize(actors.soft) + mochi::isize(actors.softSkinned);
   counts.rod += mochi::isize(actors.rod);
+  counts.shell += mochi::isize(actors.shell);
   ForEachConstraintArray(prefab.constraints, [&](mochi::ConstraintType, auto const& array) {
     counts.constraints += mochi::isize(array);
   });
@@ -103,6 +99,12 @@ void CountPrefab(mochi::prefab::ScenePrefab const& prefab, PrefabCounts& counts)
 }
 
 } // namespace
+
+bool IsWatertight(mochi::MeshDataView const& surface) {
+  mochi::ErrorLog error;
+  return surface.GetNumElements() > 0 &&
+      mochi::mesh::ComputeMeshStatistics(surface, nullptr, error).isClosed && error.IsOK();
+}
 
 std::string FormatSize(std::optional<mochi::Aabb> const& bounds) {
   if (!bounds) {
@@ -150,7 +152,7 @@ ModelStats ComputeCollisionModelStats(mochi::ModelData const& model) {
   mochi::MeshData const& mesh = *model.mesh;
   if (mesh.nodesPerElement == 3) {
     stats.triangles = mesh.GetNumElements();
-    stats.watertight = IsClosed(mesh);
+    stats.watertight = IsWatertight(mesh);
   } else if (mesh.nodesPerElement == 4) {
     stats.tetrahedra = mesh.GetNumElements();
     mochi::TetrahedralMesh const tetMesh(
@@ -162,7 +164,7 @@ ModelStats ComputeCollisionModelStats(mochi::ModelData const& model) {
     surface.coordinates = mochi::Flatten(boundary.GetNodeCoordinates());
     surface.connectivity = mochi::Flatten(boundary.GetElementConnectivity());
     stats.triangles = surface.GetNumElements();
-    stats.watertight = IsClosed(surface);
+    stats.watertight = IsWatertight(surface);
   }
   return stats;
 }
@@ -197,12 +199,13 @@ StatsText& StatsText::AddPrefabs(std::span<mochi::prefab::ScenePrefab const* con
   }
   Add("Actors",
       FormatBreakdown(
-          c.rigid + c.articulated + c.soft + c.rod,
+          c.rigid + c.articulated + c.soft + c.rod + c.shell,
           {{c.rigid - c.staticRigid, "Dynamic"},
            {c.staticRigid, "Static"},
            {c.articulated, "Articulated"},
            {c.soft, "Soft"},
-           {c.rod, "Rod"}}));
+           {c.rod, "Rod"},
+           {c.shell, "Shell"}}));
   Add("Links", c.links);
   Add("DOFs", c.jointDofs);
   Add("Constraints", c.constraints);
@@ -259,10 +262,16 @@ StatsText& StatsText::AddCollision(GeometryStats const& collision) {
     return Add("SDF", "N/A");
   }
   std::string const total = "/" + FormatCount(collision.models);
-  int const open = collision.models - collision.watertightModels;
-  Add("Watertight",
-      open == 0 ? "Yes" : "No (" + FormatCount(open) + total + " Open)",
-      /*error=*/open > 0);
+  int const openShells = collision.openShellModels;
+  int const openOthers = collision.models - collision.watertightModels - openShells;
+  std::string open;
+  if (openOthers > 0) {
+    open = FormatCount(openOthers) + total + " Open";
+  }
+  if (openShells > 0) {
+    open += (open.empty() ? "" : ", ") + FormatCount(openShells) + total + " Open Shells";
+  }
+  Add("Watertight", open.empty() ? "Yes" : "No (" + open + ")", /*error=*/openOthers > 0);
   return Add("SDF", FormatCount(collision.modelsWithSdf) + total);
 }
 
@@ -291,8 +300,9 @@ StageStats ComputeStageStats(
           asset->GetStats(), EditorSpaceBounds(actor.render.sceneObject, rendererToEditor));
     }
     if (auto const* asset = assets.FindAssetByPath<MochiModelAsset>(actor.shape.modelFile)) {
-      stats.collision.Add(
-          asset->GetStats(), EditorSpaceBounds(actor.shape.sceneObject, rendererToEditor));
+      ModelStats const& model = asset->GetStats();
+      stats.collision.Add(model, EditorSpaceBounds(actor.shape.sceneObject, rendererToEditor));
+      stats.collision.openShellModels += actor.isShell && !model.watertight ? 1 : 0;
     }
   }
   return stats;

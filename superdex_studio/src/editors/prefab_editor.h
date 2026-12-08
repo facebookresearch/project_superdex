@@ -27,6 +27,7 @@
 
 #include <mochi_physics/utils/mochi_prefab.h>
 
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -78,6 +79,7 @@ class PrefabEditor : public AssetEditor {
       NestedPrefab,
       Soft,
       Rod,
+      Shell,
       Constraint
     };
     Kind kind = Kind::None;
@@ -90,8 +92,7 @@ class PrefabEditor : public AssetEditor {
   // built (mutating the prefab arrays mid-iteration would invalidate indices).
   struct HierarchyEdits {
     int rigidToDelete = -1;
-    int softToDelete = -1;
-    int rodToDelete = -1;
+    Selection deformableToDelete = {};
     int articulatedActorToDelete = -1;
     int nestedToDelete = -1;
     int addLinkActor = -1;
@@ -104,8 +105,7 @@ class PrefabEditor : public AssetEditor {
     bool duplicateSelection = false;
     bool deleteSelection = false;
     bool createRigid = false;
-    bool createSoft = false;
-    bool createRod = false;
+    Selection::Kind createDeformable = Selection::Kind::None;
     bool createArticulated = false;
     bool createNested = false;
     bool pasteRequested = false;
@@ -116,6 +116,46 @@ class PrefabEditor : public AssetEditor {
     std::optional<ConstraintRef> duplicateConstraint;
     std::optional<ConstraintRef> deleteConstraint;
   };
+
+  // What the editor names and stages each deformable actor kind as.
+  struct DeformableKind {
+    Selection::Kind kind;
+    StagedActorSource source;
+    // Of an unnamed actor's display name (see FallbackName).
+    std::string_view fallbackPrefix;
+    // The actor's Type, and the base of a new actor's name.
+    char const* label;
+    char const* clipboardTag;
+  };
+  static constexpr std::array<DeformableKind, 3> kDeformableKinds{{
+      {Selection::Kind::Soft, StagedActorSource::Soft, kSoftPrefix, "Soft", "soft"},
+      {Selection::Kind::Rod, StagedActorSource::Rod, kRodPrefix, "Rod", "rod"},
+      {Selection::Kind::Shell, StagedActorSource::Shell, kShellPrefix, "Shell", "shell"},
+  }};
+  // The kDeformableKinds entry of `kind`, or null for other kinds.
+  static DeformableKind const* FindDeformableKind(Selection::Kind kind);
+  // Returns `fn` called with the prefab's array of `kind`'s deformable actors, or a
+  // value-initialized result for other kinds.
+  template <typename Prefab, typename Fn>
+  static auto VisitDeformableActors(Prefab& prefab, Selection::Kind kind, Fn&& fn)
+      -> decltype(fn(prefab.actors.soft)) {
+    switch (kind) {
+      case Selection::Kind::Soft:
+        return fn(prefab.actors.soft);
+      case Selection::Kind::Rod:
+        return fn(prefab.actors.rod);
+      case Selection::Kind::Shell:
+        return fn(prefab.actors.shell);
+      case Selection::Kind::None:
+      case Selection::Kind::Rigid:
+      case Selection::Kind::ArticulatedActor:
+      case Selection::Kind::ArticulatedLink:
+      case Selection::Kind::NestedPrefab:
+      case Selection::Kind::Constraint:
+        break;
+    }
+    return decltype(fn(prefab.actors.soft))();
+  }
 
   //------------------------------------------------------------------------------------------------
   // Undo/Redo
@@ -138,8 +178,8 @@ class PrefabEditor : public AssetEditor {
   // The staged actor itself, or null.
   StagedActor const*
   StagedActorForSource(StagedActorSource source, int actorIndex, int linkIndex = -1) const;
-  // A soft or rod actor's Rendering section: which mesh it is drawn with, and why a soft actor's
-  // render model is not drawn.
+  // A deformable actor's Rendering section: which mesh it is drawn with, and why its render model
+  // is not drawn.
   void ShowDeformableRendering(StagedActorSource source, int actorIndex);
 
   //------------------------------------------------------------------------------------------------
@@ -198,8 +238,9 @@ class PrefabEditor : public AssetEditor {
   void ShowContactFilterWindow(bool* open);
   void ShowScenePrefabDetails();
   void ShowRigidActorDetails(int rigidIndex);
-  void ShowSoftActorDetails(int softIndex);
-  void ShowRodActorDetails(int rodIndex);
+  // The details of the deformable actor `actor` of `kind`, the `index`th of its kind.
+  template <typename ActorPrefab>
+  void ShowDeformableActorDetails(Selection::Kind kind, int index, ActorPrefab& actor);
   void ShowArticulatedActorDetails(int actorIndex);
   void ShowArticulatedLinkDetails(int actorIndex, int linkIndex);
   void ShowNestedPrefabDetails(int prefabIndex);
@@ -263,8 +304,7 @@ class PrefabEditor : public AssetEditor {
       bool preserveWorldTransform = true);
 
   void CreateRigidActor();
-  void CreateSoftActor();
-  void CreateRodActor();
+  void CreateDeformableActor(Selection::Kind kind);
   void CreateArticulatedActor();
   void CreateNestedPrefab();
 
@@ -305,8 +345,7 @@ class PrefabEditor : public AssetEditor {
   std::string SelectedActorDisplayName() const;
   std::string MakeUniquePrefabActorName(std::string_view base) const;
   // Resolve every top-level actor's display name (its own name, or a "<Kind>_<index>" fallback when
-  // unnamed) in hierarchy order, then the names of shells, which the hierarchy does not list.
-  // Shared so name-uniqueness and collision checks agree.
+  // unnamed) in hierarchy order. Shared so name-uniqueness and collision checks agree.
   std::vector<std::string> CollectTopLevelNames() const;
   bool TopLevelNameCollides(std::string const& name) const;
 
@@ -327,8 +366,8 @@ class PrefabEditor : public AssetEditor {
   std::unique_ptr<PhysicsDragController> _dragController;
   // UI state
   // Ordered multi-selection of hierarchy items; back() is the primary/active item. Top-level actor
-  // rows (Rigid, Soft, Articulated actor, Nested prefab) support multi-select; articulated links
-  // are always single-select.
+  // rows (rigid, deformable, articulated actor, nested prefab) support multi-select; articulated
+  // links are always single-select.
   std::vector<Selection> _selections;
   // Row index (into `_hierarchy.GetRows()`) anchoring Shift-range selection; -1 when unset.
   int _selectionAnchorRow = -1;

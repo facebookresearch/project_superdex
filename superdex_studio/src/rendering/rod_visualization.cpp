@@ -18,6 +18,7 @@
 
 #include <mochi_core/contact/contact_params.h>
 #include <mochi_core/elements/segment/simplex_quadrature.h>
+#include <mochi_core/elements/triangular/simplex_quadrature.h>
 #include <mochi_core/geometry/mesh_data_utils.h>
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/constants.h>
@@ -29,7 +30,6 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <utility>
 
 namespace superdex::studio {
 
@@ -38,7 +38,7 @@ using mochi::operator""_r;
 using mochi::real;
 using mochi::Real3;
 
-bool UsesRodPointCloudCollider(mochi::ColliderType type) {
+bool UsesPointCloudCollider(mochi::ColliderType type) {
   return type == mochi::ColliderType::PointCloud || type == mochi::ColliderType::Auto;
 }
 
@@ -119,6 +119,50 @@ std::vector<Real3> ComputeRodColliderSamples(
   return samples;
 }
 
+std::vector<Real3> ComputeShellColliderSamples(
+    mochi::Span<real const> nodeCoordinates,
+    mochi::Span<int const> connectivity,
+    std::optional<mochi::ActorBoundaryElementType> triangleElementType) {
+  using mochi::triangular::TriangleQuadrature;
+  auto const nodes = mochi::Unflatten<Real3 const>(nodeCoordinates);
+  if (!triangleElementType.has_value()) {
+    return {nodes.begin(), nodes.end()};
+  }
+  mochi::Span<mochi::Real2 const> points;
+  switch (*triangleElementType) {
+    case mochi::ActorBoundaryElementType::P1Q1:
+      points = mochi::MakeConstSpan(TriangleQuadrature<1>::points);
+      break;
+    case mochi::ActorBoundaryElementType::P1Q3:
+      points = mochi::MakeConstSpan(TriangleQuadrature<3>::points);
+      break;
+    case mochi::ActorBoundaryElementType::P1Q6:
+      points = mochi::MakeConstSpan(TriangleQuadrature<6>::points);
+      break;
+    case mochi::ActorBoundaryElementType::ExperimentalP1Q7:
+      points = mochi::MakeConstSpan(TriangleQuadrature<7>::points);
+      break;
+    case mochi::ActorBoundaryElementType::ExperimentalP1Q12:
+      points = mochi::MakeConstSpan(TriangleQuadrature<12>::points);
+      break;
+    case mochi::ActorBoundaryElementType::ExperimentalP1Q16:
+      points = mochi::MakeConstSpan(TriangleQuadrature<16>::points);
+      break;
+    case mochi::ActorBoundaryElementType::Count:
+      break;
+  }
+  std::vector<Real3> samples;
+  samples.reserve((connectivity.size() / 3) * points.size());
+  for (mochi::Int3 const& triangle : mochi::Unflatten<mochi::Int3 const>(connectivity)) {
+    for (auto const& point : points) {
+      samples.push_back(
+          nodes[triangle[0]] * (1_r - point[0] - point[1]) + nodes[triangle[1]] * point[0] +
+          nodes[triangle[2]] * point[1]);
+    }
+  }
+  return samples;
+}
+
 static constexpr int kSphereStacks = 5;
 static constexpr int kSphereSlices = 8;
 
@@ -174,35 +218,6 @@ SphereCloudMesh BuildSphereCloud(mochi::Span<Real3 const> centers, real radius) 
     }
   }
   return mesh;
-}
-
-std::vector<int> SelectGrabCluster(
-    mochi::Span<Real3 const> nodes,
-    Real3 const& grabPoint,
-    real radiusFraction,
-    int maxNodes) {
-  if (nodes.empty()) {
-    return {};
-  }
-  Real3 boundsMin = nodes[0];
-  Real3 boundsMax = nodes[0];
-  std::vector<std::pair<real, int>> byDistance;
-  byDistance.reserve(nodes.size());
-  for (int i = 0; i < mochi::isize(nodes); ++i) {
-    boundsMin = mochi::Min(boundsMin, nodes[i]);
-    boundsMax = mochi::Max(boundsMax, nodes[i]);
-    byDistance.emplace_back(mochi::NormSqr(nodes[i] - grabPoint), i);
-  }
-  std::sort(byDistance.begin(), byDistance.end());
-  real const radiusSq = mochi::Sqr(radiusFraction * mochi::Norm(boundsMax - boundsMin));
-  // The nearest node always, then the rest in order while within the radius and the cap.
-  std::vector<int> cluster = {byDistance[0].second};
-  for (int k = 1; k < mochi::isize(byDistance) && mochi::isize(cluster) < maxNodes &&
-       byDistance[k].first <= radiusSq;
-       ++k) {
-    cluster.push_back(byDistance[k].second);
-  }
-  return cluster;
 }
 
 static std::optional<mochi::Float2> ClipSegmentToNearPlane(ClipSegment const& segment) {

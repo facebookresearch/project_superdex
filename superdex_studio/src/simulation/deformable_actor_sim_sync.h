@@ -26,10 +26,13 @@
 
 namespace superdex::studio {
 
-// Mirrors one simulated soft or rod actor, or an articulated actor's skin surface, into the
+// True for the actor types SceneStage stages as deformable actors: soft, rod and shell actors.
+[[nodiscard]] bool IsDeformableActorType(mochi::ActorType type);
+
+// Mirrors one simulated deformable actor, or an articulated actor's skin surface, into the
 // deforming meshes SceneStage staged for it: reads the deformed nodes of the meshes the staged
-// actor was built from, and a rod's pose, each step. Track, Untrack and Produce run on the
-// simulation thread.
+// actor was built from, a rod's pose and a shell's nodes, each step. Track, Untrack and Produce run
+// on the simulation thread.
 class DeformableActorSimSync {
  public:
   // Starts tracking `actor` and registers the node queries of `surfaces`. The updates target the
@@ -57,6 +60,8 @@ class DeformableActorSimSync {
   int _stagedIndex = -1;
   std::string _stagedName;
   bool _isRod = false;
+  bool _isShell = false;
+  mochi::QueryHandle _nodePositions;
   mochi::QueryHandle _positions;
   mochi::QueryHandle _normals;
   mochi::QueryHandle _collisionPositions;

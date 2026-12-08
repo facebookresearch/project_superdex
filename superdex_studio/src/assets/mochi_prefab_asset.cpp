@@ -183,6 +183,9 @@ static void PreloadReferencedAssets(
   for (auto const& a : prefab.actors.soft) {
     loadModelAndRenderModel(a.shapeFile, a.renderModelFile);
   }
+  for (auto const& a : prefab.actors.shell) {
+    loadModelAndRenderModel(a.shapeFile, a.renderModelFile);
+  }
   // Rod shapes are polylines, which have no render geometry for a Mochi model asset.
   for (auto const& a : prefab.actors.rod) {
     if (!a.renderModelFile.empty()) {

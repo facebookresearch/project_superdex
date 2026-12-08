@@ -1217,6 +1217,42 @@ TEST_F(ProcessCommandTest, APolylineIsTransformedAndExportedWithItsFrameAxes) {
   EXPECT_FALSE(exported.sdf.has_value());
 }
 
+// An open triangle surface, such as a shell's, has no inside, so it exports without an SDF even
+// with Bake SDF on.
+TEST_F(ProcessCommandTest, AnOpenSurfaceIsExportedWithoutAnSdf) {
+  fs::path const source = _root / "shells" / "sheet.mochi.h5";
+  mochi::ModelData sheet;
+  sheet.mesh.emplace();
+  sheet.mesh->nodesPerElement = 3;
+  sheet.mesh->coordinates = {
+      0.0f, 0.0f, 0.0f, 0.1f, 0.0f, 0.0f, 0.1f, 0.1f, 0.0f, 0.0f, 0.1f, 0.0f};
+  sheet.mesh->connectivity = {0, 1, 2, 0, 2, 3};
+  mochi::model_utils::SaveToFile(
+      sheet, source.string(), mochi::FileFormat::H5, mochi::test::ExpectOK{});
+  fs::path const pipeline = _root / "intermediates" / "sheet.StudioProcessing.json";
+  WriteModifiers(
+      pipeline,
+      {kMochiSourceFromModelViewer,
+       R"({"modifier": "Export Mochi Model", "method": "SDF", "enabled": true, "collapsed": true,
+           "properties": {"exportPath": "sheet_out.mochi.h5"}})"});
+
+  mochi::Error error;
+  ProcessReport const report = RunProcessingPipeline(
+      {.pipelinePath = pipeline.string(), .slots = {.mochiPath = source.string()}}, error);
+
+  ASSERT_TRUE(error.IsOK()) << error.GetDescription();
+  ASSERT_TRUE(report.succeeded);
+  ASSERT_EQ(report.stages.size(), 2u);
+  EXPECT_FALSE(report.stages[1].sdfGrid.has_value());
+  mochi::ModelData const exported = mochi::model_utils::LoadFromFile(
+      (_root / "intermediates" / "sheet_out.mochi.h5").string(), error);
+  ASSERT_TRUE(error.IsOK()) << error.GetDescription();
+  ASSERT_TRUE(exported.mesh.has_value());
+  EXPECT_EQ(exported.mesh->nodesPerElement, 3);
+  EXPECT_EQ(exported.mesh->GetNumElements(), 2);
+  EXPECT_FALSE(exported.sdf.has_value());
+}
+
 // Under a rotation and a non-uniform scale, the frame axes transform as Mochi bakes a transform
 // into a polyline model (as normals), so they stay orthogonal to the stretched elements.
 TEST_F(ProcessCommandTest, APolylinesFrameAxesTransformWithItsNodes) {

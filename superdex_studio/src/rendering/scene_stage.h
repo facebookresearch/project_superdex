@@ -70,8 +70,8 @@ enum class StageType {
   RenderModelFallbackToMochiModel,
   RenderModelOnly,
   MochiModelOnly,
-  // The collider: the collision model's SDF surface where it has one, or a rod's point-cloud
-  // collider spheres, else the collision model itself.
+  // The collider: the collision model's SDF surface where it has one, or a rod's or shell's
+  // point-cloud collider spheres, else the collision model itself.
   SdfFallbackToMochiModel,
 };
 
@@ -84,19 +84,31 @@ enum class StagedActorSource {
   Articulated,
   Soft,
   Rod,
+  Shell,
 };
 
-// A staged rod's centerline, in its local frame (Mochi space), and its point-cloud collider.
+// A staged rod's centerline, in its local frame (Mochi space).
 struct StagedRod {
   // Two node indices per element.
   std::vector<int> connectivity;
   RodPose restPose;
   // The rest pose while editing, the simulated pose while simulating.
   RodPose pose;
-  // Set when the rod collides through a point cloud (ColliderType::PointCloud or Auto).
-  std::optional<mochi::PointCloudColliderParams> collider;
   // Hashed from the model path like the Model Viewer's.
   filament::math::float3 frameAxesColor = {};
+};
+
+// A staged rod's or shell's point-cloud collider (see UsesPointCloudCollider), with the mesh it
+// samples in the actor's local frame (Mochi space).
+struct StagedPointCloudCollider {
+  // Its radius scaled with the actor.
+  mochi::PointCloudColliderParams params;
+  // 2 for a rod's polyline, 3 for a shell's triangle mesh.
+  int nodesPerElement = 2;
+  std::vector<int> connectivity;
+  std::vector<mochi::real> restNodes;
+  // The rest nodes while editing, the simulated ones while simulating.
+  std::vector<mochi::real> nodes;
 };
 
 struct StagedActor {
@@ -140,7 +152,8 @@ struct StagedActor {
   // The shape's SDF surface: an instance of the collision model's shared SDF mesh, sharing the
   // shape's model file, offset and scale. Created the first time StageType::SdfFallbackToMochiModel
   // finds the surface built, then kept like the other two. Never set for deforming actors, except
-  // that a rod with a point-cloud collider shows its collider's spheres here (`rodColliderMesh`).
+  // that a rod or shell with a point-cloud collider shows its collider's spheres here
+  // (`pointCloudColliderMesh`).
   Instance sdf;
   // Hidden from the viewport by the user, whatever the StageType shows (see
   // SceneStage::SetActorHidden).
@@ -168,13 +181,15 @@ struct StagedActor {
   StagedActorSource source = StagedActorSource::NestedPrefab;
   int sourceActorIndex = -1;
   int sourceLinkIndex = -1;
-  // Soft actors only: two deforming dynamic meshes -- a solid `mochi_renderer::Mesh` (render slot,
-  // shown in RenderModelOnly / RenderModelFallbackToMochiModel) of `deformableSurfaces.rendered`
-  // and a `mochi_renderer::WireframeMesh` (shape slot, shown in MochiModelOnly) of
-  // `deformableSurfaces.collision`. Their SceneObjects live in
+  // A shell, top-level or nested (`source` names only top-level ones).
+  bool isShell = false;
+  // Deformable actors only: two deforming dynamic meshes -- a solid `mochi_renderer::Mesh` (render
+  // slot, shown in RenderModelOnly / RenderModelFallbackToMochiModel) of
+  // `deformableSurfaces.rendered` and a `mochi_renderer::WireframeMesh` (shape slot, shown in
+  // MochiModelOnly) of `deformableSurfaces.collision`. Their SceneObjects live in
   // `render.sceneObject` / `shape.sceneObject` (so picking/highlighting/visibility reuse the
   // existing machinery); the pointers here are non-owning back-pointers used to push per-frame
-  // vertex updates during simulation. Null for non-soft actors. `deformableAsset` is the
+  // vertex updates during simulation. Null for other actors. `deformableAsset` is the
   // (non-owning) MochiModelAsset that re-bakes the rest surfaces for idle edits and rest-pose
   // restore after simulation, using the per-instance `deformableBakeScale` /
   // `deformableShapeTransform`. `deformableMeshVertexCount` / `deformableCollisionVertexCount` are
@@ -189,17 +204,19 @@ struct StagedActor {
   mochi_renderer::LineSegmentMesh* dynamicRenderCenterline = nullptr;
   mochi_renderer::LineSegmentMesh* dynamicShapeCenterline = nullptr;
   bool rodIsClosedLoop = false;
-  // Rod actors only: the centerline, and the deforming sphere cloud of its point-cloud collider in
-  // the `sdf` slot (non-owning, like the meshes above).
+  // Rod actors only: the centerline.
   std::optional<StagedRod> rod;
-  mochi_renderer::Mesh* rodColliderMesh = nullptr;
-  mochi::DynamicArray<float> rodColliderNormals;
-  // Soft and rod actors whose render model is linked to their visual mesh (see
+  // Rods and shells with a point-cloud collider: the collider, and the deforming sphere cloud of it
+  // in the `sdf` slot (non-owning, like the meshes above).
+  std::optional<StagedPointCloudCollider> pointCloudCollider;
+  mochi_renderer::Mesh* pointCloudColliderMesh = nullptr;
+  mochi::DynamicArray<float> pointCloudColliderNormals;
+  // Deformable actors whose render model is linked to their visual mesh (see
   // CheckRenderModelLink): the render model, drawn in the render slot instead of the solid and
   // deformed by the visual mesh's updates. A non-owning back-pointer like dynamicSolidMesh; null
   // otherwise.
   mochi_renderer::DeformableModelInstance* softRenderModel = nullptr;
-  // Soft and rod actors only: why the prefab's render model is not drawn, or empty when it is or
+  // Deformable actors only: why the prefab's render model is not drawn, or empty when it is or
   // there is none.
   std::string softRenderModelNotice;
   // Skinned articulated skin only: the shape slot has two interchangeable surfaces. A GPU-skinned
@@ -264,8 +281,10 @@ struct ResolvedTaskSpawn {
 // `collisionPositions`/`collisionNormals` for the shape slot's (deformableSurfaces.collision), left
 // empty when the two are the same mesh. A centerline has positions but no normals. `rodPose` is a
 // rod's deformed pose (empty for other actors), which its centerline positions are converted from.
-// `worldTransform` is the actor's root transform (Mochi space, converted on apply). Matched to
-// the staged actor at `stagedIndex`, or by `name` when it is negative.
+// `nodes` are a rod's or shell's deformed nodes (empty for other actors, local Mochi space), which
+// its point-cloud collider follows. `worldTransform` is the actor's root transform (Mochi space,
+// converted on apply). Matched to the staged actor at `stagedIndex`, or by `name` when it is
+// negative.
 struct DeformableMeshUpdate {
   std::string name;
   int stagedIndex = -1;
@@ -274,6 +293,7 @@ struct DeformableMeshUpdate {
   std::vector<float> collisionPositions;
   std::vector<float> collisionNormals;
   RodPose rodPose;
+  std::vector<mochi::real> nodes;
   mochi::TransformRT worldTransform = {};
 };
 
@@ -299,7 +319,7 @@ struct SkinnedPoseUpdate {
 // Whether `stagedName` is a SkinStagedName.
 [[nodiscard]] bool IsSkinStagedName(std::string_view stagedName);
 
-// True for a staged actor whose surface deforms per vertex while simulating: a soft or rod actor
+// True for a staged actor whose surface deforms per vertex while simulating: a deformable actor
 // (its deforming meshes) or an articulated skin (its GPU-skinned surface, and the simulation
 // surface that stands in for it during a run).
 [[nodiscard]] bool HasDeformingSurface(StagedActor const& actor);
@@ -318,11 +338,12 @@ struct StageRequest {
   bool renderVisible = false;
   bool shapeVisible = false;
   mochi::TransformRT worldTransform = {};
-  // Source identity (see StagedActor). Only set for top-level rigid/articulated/soft actors.
+  // Source identity (see StagedActor). Only set for top-level actors.
   StagedActorSource source = StagedActorSource::NestedPrefab;
   int sourceActorIndex = -1;
   int sourceLinkIndex = -1;
-  // Soft actors and articulated skins: `isDeformable` marks this request as one whose solid +
+  bool isShell = false;
+  // Deformable actors and articulated skins: `isDeformable` marks this request as one whose solid +
   // wireframe deforming meshes (of `deformableSurfaces`) are created/colored by the MochiModelAsset
   // at `shapeModelFile` (which also forms part of the reuse key). `deformableBakeScale` /
   // `deformableShapeTransform` are the per-instance bake parameters the asset uses to (re)generate
@@ -339,12 +360,14 @@ struct StageRequest {
   int deformableVertexCount = 0;
   int deformableCollisionVertexCount = 0;
   uint64_t deformableDataGeneration = 0;
-  // Soft and rod actors only: whether the render model at `renderModelFile` is linked to the visual
+  // Deformable actors only: whether the render model at `renderModelFile` is linked to the visual
   // mesh, and if not, why (empty when there is no render model).
   bool softRenderModelLinked = false;
   std::string softRenderModelNotice;
-  // Rod actors only: the centerline at its rest pose and the point-cloud collider.
+  // Rod actors only: the centerline at its rest pose.
   std::optional<StagedRod> rod;
+  // Rods and shells with a point-cloud collider: the collider at its rest pose.
+  std::optional<StagedPointCloudCollider> pointCloudCollider;
   // Skinned skin only: per-link WORLD transforms (Mochi space) in the GLB's joint order (== nested
   // link / link-declaration order), captured at build time. Populated for ANY articulated skin,
   // with a collision shape (then also `isDeformable`), a render GLB, or both, so either can be
@@ -392,8 +415,8 @@ struct SceneStage {
   // pose. Rigid (and nested-rigid) poses are computed analytically; articulated actors are expanded
   // to their nested link actors, whose world transforms come from Mochi forward kinematics on a
   // scratch scene. Staging follows prefab::AddToScene order (nested prefabs, then articulated, then
-  // rigid, soft and rod actors) so the staged list aligns with the physics actors created during
-  // simulation. Soft and rod actors stage at their rest shape (an authored initial pose is not
+  // rigid and deformable actors) so the staged list aligns with the physics actors created during
+  // simulation. Deformable actors stage at their rest shape (an authored initial pose is not
   // shown). Reuses existing objects when the actor set and active model files are unchanged;
   // otherwise rebuilds. No-op if no scene is bound. `rootPath` resolves non-"./" model file
   // references.
@@ -457,10 +480,10 @@ struct SceneStage {
   // Re-apply the default-pose transforms captured during staging.
   void ResetWorldTransforms(mochi::CoordinateSpaceConverter const& converter);
 
-  // Apply per-soft-actor deforming-mesh updates (from simulation), matched by staged index or name
-  // (see DeformableMeshUpdate). For each update
+  // Apply per-deformable-actor deforming-mesh updates (from simulation), matched by staged index or
+  // name (see DeformableMeshUpdate). For each update
   // both dynamic meshes (solid + wireframe) are deformed and the actor's world transform is set.
-  // Unknown names and non-soft actors are ignored; a vertex-count mismatch skips that mesh.
+  // Unknown names and non-deformable actors are ignored; a vertex-count mismatch skips that mesh.
   void ApplyDeformableMeshUpdates(
       mochi::Span<DeformableMeshUpdate const> updates,
       mochi::CoordinateSpaceConverter const& converter);
@@ -573,11 +596,11 @@ struct SceneStage {
   // missing or another batch is running.
   void BuildMissingSdfSurfaces();
 
-  // A deforming sphere cloud of a staged rod's point-cloud collider at its current pose, for the
-  // `sdf` slot, or null if the rod has no such collider.
-  std::unique_ptr<mochi_renderer::Mesh> CreateRodColliderMesh(StagedActor& actor) const;
-  // Moves a rod's collider spheres to its current pose.
-  void UpdateRodColliderMesh(StagedActor const& actor) const;
+  // A deforming sphere cloud of a staged actor's point-cloud collider at its current pose, for the
+  // `sdf` slot, or null if the actor has no such collider.
+  std::unique_ptr<mochi_renderer::Mesh> CreatePointCloudColliderMesh(StagedActor& actor) const;
+  // Moves a point-cloud collider's spheres to its current pose.
+  void UpdatePointCloudColliderMesh(StagedActor const& actor) const;
 
   bool StageSceneImpl(
       superdex::robotics::BotScenePrefab const& scene,

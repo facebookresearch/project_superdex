@@ -39,19 +39,16 @@ bool PrefabSimSync::Track(mochi::Span<mochi::Actor* const> actors) {
   for (auto* actor : actors) {
     _actors.push_back(actor->GetHandle());
   }
-  // Register per-soft-actor node queries so the deforming meshes can be read each step. Kept until
-  // the actors are torn down (cancelled in Untrack).
+  // Register per-deformable-actor node queries so the deforming meshes can be read each step. Kept
+  // until the actors are torn down (cancelled in Untrack).
   for (auto* actor : actors) {
-    // Soft actors expose their deforming meshes; articulated actors expose a surface only when they
-    // carry a skin (folded into the compound entity, sharing the actor's handle). Both are read the
-    // same way and emitted as DeformableMeshUpdates each step, so they share this query list. Rod
-    // actors too: their visual mesh or contact skin through the same queries, their centerline from
-    // their pose.
-    bool const isSoft = actor->GetType() == mochi::ActorType::Soft;
-    bool const isRod = actor->GetType() == mochi::ActorType::Rod;
+    // Deformable actors expose their deforming meshes (a rod's centerline through its pose
+    // instead); articulated actors expose a surface only when they carry a skin (folded into the
+    // compound entity, sharing the actor's handle). Both are read the same way and emitted as
+    // DeformableMeshUpdates each step, so they share this query list.
     bool const isSkinnedArticulated =
         actor->GetType() == mochi::ActorType::Articulated && !actor->GetSurfaceMesh().IsEmpty();
-    if (!isSoft && !isRod && !isSkinnedArticulated) {
+    if (!IsDeformableActorType(actor->GetType()) && !isSkinnedArticulated) {
       continue;
     }
     char const* const name = actor->GetName();
@@ -95,8 +92,8 @@ void PrefabSimSync::Produce(mochi::Scene* scene) {
   data.actorNames.clear();
   data.skinnedPoseUpdates.clear();
   // Build the ordered transform list to match StagePrefab's staged-actor order: articulated
-  // actors expand to their nested link transforms; rigid, soft and rod actors push their root
-  // transform. Soft and rod actors are included here so their world transform is applied by name
+  // actors expand to their nested link transforms; rigid and deformable actors push their root
+  // transform. Deformable actors are included here so their world transform is applied by name
   // and their row appears in the Render Scene Stage debug view; their deformed meshes are
   // additionally applied via the per-vertex mesh-update channel below (ApplyDeformableMeshUpdates).
   for (auto const& handle : _actors) {
@@ -137,18 +134,17 @@ void PrefabSimSync::Produce(mochi::Scene* scene) {
         data.skinnedPoseUpdates.push_back(std::move(poseUpdate));
       }
     } else if (
-        actor->GetType() == mochi::ActorType::Rigid || actor->GetType() == mochi::ActorType::Soft ||
-        actor->GetType() == mochi::ActorType::Rod) {
+        actor->GetType() == mochi::ActorType::Rigid || IsDeformableActorType(actor->GetType())) {
       data.actorTransforms.push_back(actor->GetRootTransform());
       char const* const name = actor->GetName();
       data.actorNames.emplace_back(name ? name : "");
     }
   }
-  // Soft actors: overwrite per-vertex mesh deformations (matched to staged meshes by name),
-  // converting local positions/normals to renderer space. The DeformableMeshUpdate entries and
-  // their position/normal buffers are kept resident across steps and resized/overwritten in place
-  // to avoid per-step reallocation; the vector is trimmed to the number of live soft actors so the
-  // consumer sees exactly the valid updates.
+  // Deformable actors and skins: overwrite per-vertex mesh deformations (matched to staged meshes
+  // by name), converting local positions/normals to renderer space. The DeformableMeshUpdate
+  // entries and their position/normal buffers are kept resident across steps and
+  // resized/overwritten in place to avoid per-step reallocation; the vector is trimmed to the
+  // number of live deformable actors so the consumer sees exactly the valid updates.
   data.deformableMeshUpdates.resize(_deformableSyncs.size());
   int updateCount = 0;
   for (auto const& deformableSync : _deformableSyncs) {
@@ -156,7 +152,7 @@ void PrefabSimSync::Produce(mochi::Scene* scene) {
       deformableSync.Produce(*actor, _editorToRenderer, data.deformableMeshUpdates[updateCount++]);
     }
   }
-  // Trim any trailing entries left over from soft actors that were missing this step (rare;
+  // Trim any trailing entries left over from deformable actors that were missing this step (rare;
   // reuse keeps the common all-present case allocation-free).
   data.deformableMeshUpdates.resize(updateCount);
   _simData.Produce();
@@ -176,8 +172,8 @@ void PrefabSimSync::ApplyLatest(
     SceneStage& stage,
     mochi::CoordinateSpaceConverter const& editorToRenderer) {
   auto const& data = _simData.GetConsumerData();
-  // Rigid, soft, and articulated actors are matched by name here. Soft actors additionally have
-  // their deformed surface mesh applied by ApplyDeformableMeshUpdates below.
+  // Rigid, deformable, and articulated actors are matched by name here. Deformable actors
+  // additionally have their deformed surface mesh applied by ApplyDeformableMeshUpdates below.
   stage.ApplyWorldTransforms(
       mochi::MakeConstSpan(data.actorNames),
       mochi::MakeConstSpan(data.actorTransforms),

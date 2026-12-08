@@ -112,6 +112,7 @@ bool MochiModelAsset::BuildRenderGeometry(
     out.normals.clear();
     return BuildMochiPolylineGeometry(*model.mesh, converter, out.positions, out.indices);
   }
+  out.isClosed = !model.mesh || model.mesh->nodesPerElement != 3 || IsWatertight(*model.mesh);
   return BuildMochiModelGeometry(model, converter, out.positions, out.normals, out.indices);
 }
 
@@ -121,6 +122,7 @@ bool MochiModelAsset::InstallRenderGeometry(
   auto const positions = mochi::MakeConstSpan(geometry.positions);
   auto const normals = mochi::MakeConstSpan(geometry.normals);
   auto const indices = mochi::MakeConstSpan(geometry.indices);
+  _isClosed = geometry.isClosed;
   // A reload may switch between a polyline and a triangle model. The other kind's mesh is kept, so
   // its live instances stay valid (showing the old geometry) until their owners rebuild.
   if (geometry.isPolyline) {
@@ -136,6 +138,7 @@ bool MochiModelAsset::InstallRenderGeometry(
     return _polylineRenderModel != nullptr;
   }
   if (_renderModel) {
+    _renderModel->SetBackfaceCulling(geometry.isClosed);
     return _renderModel->UpdateGeometry(positions, normals, indices);
   }
   _renderModel = WireframeMesh::CreateWireframeMesh(
@@ -146,7 +149,7 @@ bool MochiModelAsset::InstallRenderGeometry(
       resourceManager.CreateWireframeMaterial(
           {_wireframeColor.x, _wireframeColor.y, _wireframeColor.z, 1.0f}),
       resourceManager.CreateFlatLitOpaqueMaterial(_color),
-      /*isClosed=*/true,
+      geometry.isClosed,
       /*castShadows=*/true,
       /*isDynamic=*/true);
   return _renderModel != nullptr;
@@ -166,6 +169,10 @@ std::shared_ptr<MaterialInstance> CreatePolylineMaterial(
 
 bool MochiModelAsset::IsPolyline() const {
   return _modelData.mesh && _modelData.mesh->nodesPerElement == 2;
+}
+
+bool MochiModelAsset::IsClosed() const {
+  return _isClosed;
 }
 
 mochi::Span<mochi::real const> MochiModelAsset::GetElementFrameAxes() {
@@ -250,16 +257,14 @@ mochi::MeshDataView MochiModelAsset::GetNativeSurfaceMesh(
   return {};
 }
 
-mochi::MeshDataView MochiModelAsset::GetNativeSoftSurface(mochi::Error& error) {
-  using namespace mochi;
-  // Only tetrahedral (volumetric) models have a soft-body boundary surface; anything else (surface
-  // meshes, analytic shapes) cannot be simulated as a soft actor.
-  if (!_modelData.mesh || _modelData.mesh->nodesPerElement != 4) {
-    MOCHI_LOG_WARNING_ONCE(
-        "MochiModelAsset: model is not a tetrahedral mesh; cannot build a soft surface.");
-    return {};
+bool MochiModelAsset::IsSurfaceClosed(DeformableSurface surface) {
+  MOCHI_ASSERT_VERBOSE(surface != DeformableSurface::Centerline, "A centerline has no triangles.");
+  std::optional<bool>& closed = _surfaceClosed[static_cast<size_t>(surface)];
+  if (!closed.has_value()) {
+    mochi::ErrorLog error;
+    closed = IsWatertight(GetNativeSurfaceMesh(surface, error));
   }
-  return GetNativeSurfaceMesh(DeformableSurface::Surface, error);
+  return *closed;
 }
 
 void MochiModelAsset::BakeNodePositions(
@@ -351,35 +356,31 @@ void MochiModelAsset::UpdateCenterlineMesh(
   }
 }
 
-bool MochiModelAsset::BakeRodRestPose(
+bool MochiModelAsset::BakeRestMesh(
     mochi::Real3 const& bakeScale,
     mochi::TransformRT const& shapeTransform,
-    RodPose& outPose,
-    std::vector<int>& outConnectivity) const {
+    std::vector<mochi::real>& outNodes,
+    std::vector<int>& outConnectivity,
+    std::vector<mochi::real>* outFrameAxes) const {
   using namespace mochi;
-  if (!IsPolyline()) {
-    return false;
-  }
+  MOCHI_ASSERT_VERBOSE(!outFrameAxes || IsPolyline(), "Only a polyline has element frame axes.");
   // A shape of its own, released on return: one per bake would pile up in the shape cache as the
   // actor's scale or offset is dragged.
   ErrorLog error;
   ShapeHandle const shape = CreateShape(bakeScale, shapeTransform, error);
   Context const* const context = _manager->GetStudio()->GetMochiContext();
   MeshDataView const mesh = context->GetShapeMesh(shape, error);
-  Span<real const> const frameAxes = context->GetShapeElementFrameAxes(shape, error);
+  Span<real const> const frameAxes =
+      outFrameAxes ? context->GetShapeElementFrameAxes(shape, error) : Span<real const>();
   if (!error.IsOK()) {
     return false;
   }
-  outPose.nodes.assign(mesh.coordinates.begin(), mesh.coordinates.end());
-  outPose.frameAxes.assign(frameAxes.begin(), frameAxes.end());
+  outNodes.assign(mesh.coordinates.begin(), mesh.coordinates.end());
   outConnectivity.assign(mesh.connectivity.begin(), mesh.connectivity.end());
+  if (outFrameAxes) {
+    outFrameAxes->assign(frameAxes.begin(), frameAxes.end());
+  }
   return true;
-}
-
-int MochiModelAsset::GetSoftSurfaceVertexCount() {
-  mochi::ErrorLog e;
-  mochi::MeshDataView const surface = GetNativeSoftSurface(e);
-  return (e.IsOK() && !surface.IsEmpty()) ? surface.GetNumNodes() : 0;
 }
 
 int MochiModelAsset::GetSurfaceVertexCount(DeformableSurface surface) {
@@ -388,12 +389,8 @@ int MochiModelAsset::GetSurfaceVertexCount(DeformableSurface surface) {
   return (e.IsOK() && !mesh.IsEmpty()) ? mesh.GetNumNodes() : 0;
 }
 
-DeformableSurfaces MochiModelAsset::GetSoftSurfaces(bool useContactSkin) const {
-  return ChooseSoftSurfaces(_modelData, useContactSkin);
-}
-
-DeformableSurfaces MochiModelAsset::GetRodSurfaces(bool useContactSkin) const {
-  return ChooseRodSurfaces(_modelData, useContactSkin);
+DeformableSurfaces MochiModelAsset::GetDeformableSurfaces(bool useContactSkin) const {
+  return ChooseDeformableSurfaces(_modelData, useContactSkin);
 }
 
 bool MochiModelAsset::CreateDeformableMeshes(
@@ -425,7 +422,7 @@ bool MochiModelAsset::CreateDeformableMeshes(
         surfaces.rendered == DeformableSurface::Visual ? rm.CreateLitOpaqueMaterial(_color)
                                                        : rm.CreateFlatLitOpaqueMaterial(_color),
         /*isDynamic=*/true,
-        /*isClosed=*/true);
+        IsSurfaceClosed(surfaces.rendered));
   }
   if (surfaces.collision == DeformableSurface::Centerline) {
     return true;
@@ -442,7 +439,7 @@ bool MochiModelAsset::CreateDeformableMeshes(
       mochi::MakeConstSpan(indices),
       rm.CreateWireframeMaterial({_wireframeColor.x, _wireframeColor.y, _wireframeColor.z, 1.0f}),
       rm.CreateFlatLitOpaqueMaterial(_color),
-      /*isClosed=*/true,
+      IsSurfaceClosed(surfaces.collision),
       /*castShadows=*/true,
       /*isDynamic=*/true);
   return true;
@@ -510,7 +507,7 @@ bool MochiModelAsset::CreateSkinnedCollisionWireframe(
       allocatedBones,
       rm.CreateWireframeMaterial({_wireframeColor.x, _wireframeColor.y, _wireframeColor.z, 1.0f}),
       rm.CreateFlatLitOpaqueMaterial(_color),
-      /*isClosed=*/true);
+      IsSurfaceClosed(DeformableSurface::Surface));
   return true;
 }
 
@@ -585,6 +582,7 @@ bool MochiModelAsset::ReloadFromDisk() {
   }
   _modelData = std::move(reloaded);
   _dataGeneration = NextDataGeneration();
+  _surfaceClosed = {};
   _stats.reset();
   // Physics shapes were baked from the previous model data; drop them everywhere they are cached so
   // consumers re-bake from the reloaded data on their next physics load.

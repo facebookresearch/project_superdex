@@ -227,8 +227,7 @@ struct ConstraintActorIndex {
 };
 
 /// Indexes the prefab's top-level actors by kind; `nestedActorNames` lists the actors of its nested
-/// prefabs (as staged, "nested/actor"). Nested shells, which are not staged, are added from the
-/// loaded nested prefabs.
+/// prefabs (as staged, "nested/actor").
 ConstraintActorIndex BuildConstraintActorIndex(
     mochi::prefab::ScenePrefab const& prefab,
     std::span<std::string const> nestedActorNames);

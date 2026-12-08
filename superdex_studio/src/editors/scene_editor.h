@@ -174,14 +174,14 @@ class SceneEditor : public AssetEditor {
   std::vector<StagedRow> _stagedRows;
   // One per simulated articulated actor whose skin is staged, so the staged skin follows it.
   std::vector<SkinSimSync> _skinSyncs;
-  // One per simulated soft or rod actor, so its staged meshes deform with it.
+  // One per simulated deformable actor, so its staged meshes deform with it.
   std::vector<DeformableActorSimSync> _deformableSyncs;
   struct SimData {
     // In staged-actor order: a skin's row follows its articulation's links.
     std::vector<std::string> actorNames;
     std::vector<mochi::TransformRT> actorTransforms;
     std::vector<mochi::TransformRT> taskTransforms;
-    // The deformed surfaces of skins and of soft and rod actors.
+    // The deformed surfaces of skins and of deformable actors.
     std::vector<DeformableMeshUpdate> deformableMeshUpdates;
     std::vector<SkinnedPoseUpdate> skinPoses;
   };

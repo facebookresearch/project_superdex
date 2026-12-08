@@ -28,6 +28,7 @@
 #include <misc/cpp/imgui_stdlib.h> // ImGui::InputText(std::string*)
 
 #include <mochi_mesh/isosurface_reconstruction.h> // ReconstructSurfaceFromSdf
+#include <mochi_mesh/mesh_statistics.h> // ComputeMeshStatistics
 
 #include <mochi_renderer/render_space.h>
 #include <mochi_renderer/utils.h> // MeshSection, ConvertMeshSectionsSpace
@@ -66,6 +67,16 @@ struct MochiModelExportProps {
   MOCHI_FIELD(exportPath)
   MOCHI_STRUCT_END()
 };
+
+// Whether an SDF can be baked from @p mesh: a tetrahedral mesh, or a closed triangle surface. An
+// open surface, such as a shell's, and a polyline have no inside.
+bool HasInside(mochi::MeshData const& mesh) {
+  if (mesh.nodesPerElement != 3) {
+    return mesh.nodesPerElement == 4;
+  }
+  mochi::ErrorLog error;
+  return mochi::mesh::ComputeMeshStatistics(mesh, nullptr, error).isClosed && error.IsOK();
+}
 
 std::string NormalizeMochiModelExportPath(std::string path) {
   if (!path.empty() && !processing::EndsWithNoCase(path, ".mochi.h5")) {
@@ -119,7 +130,7 @@ class MochiModelExportMethod : public ReflectedMethod<MochiModelExportProps> {
   }
   [[nodiscard]] char const* Description() const override {
     return "Bake a grid SDF from the input mesh and export the mesh plus SDF as a .mochi.h5 (or "
-           "the mesh alone, with Bake SDF off).";
+           "the mesh alone, with Bake SDF off or for an open surface).";
   }
   [[nodiscard]] bool ProvidesFileExport() const override {
     return true;
@@ -189,9 +200,10 @@ class MochiModelExportMethod : public ReflectedMethod<MochiModelExportProps> {
     ModifierTooltip const& tooltip = gui.tooltip;
     ImGui::Checkbox("Bake SDF", &_props.bakeSdf);
     tooltip(
-        "Bake a signed distance field into the exported model. Applies only to triangle and "
-        "tetrahedral meshes; a polyline is always exported without one. Off exports the mesh "
-        "alone, and Mochi then bakes an SDF each time it loads the model.");
+        "Bake a signed distance field into the exported model. Applies only to closed triangle "
+        "surfaces and tetrahedral meshes; an open surface, such as a shell's, and a polyline are "
+        "always exported without one. Off exports the mesh alone, and Mochi then bakes an SDF "
+        "each time it loads the model.");
     ImGui::BeginDisabled(!_props.bakeSdf);
     if (gui.host) {
       (void)gui.host->ReflectedStruct(
@@ -201,9 +213,10 @@ class MochiModelExportMethod : public ReflectedMethod<MochiModelExportProps> {
     }
     ImGui::EndDisabled();
     if (_props.bakeSdf) {
-      ImGui::TextUnformatted("Bakes a grid SDF from a triangle or tetrahedral input; the output");
-      ImGui::TextUnformatted("buffer is its reconstructed surface (preview only). A polyline is");
-      ImGui::TextUnformatted("exported as is, and the output buffer is the input.");
+      ImGui::TextUnformatted("Bakes a grid SDF from a closed triangle or tetrahedral input; the");
+      ImGui::TextUnformatted("output buffer is its reconstructed surface (preview only). An open");
+      ImGui::TextUnformatted("surface or polyline is exported as is, and the output buffer is the");
+      ImGui::TextUnformatted("input.");
     } else {
       ImGui::TextUnformatted("Exports the input mesh alone; the output buffer is the input.");
     }
@@ -284,7 +297,7 @@ class MochiModelExportMethod : public ReflectedMethod<MochiModelExportProps> {
       return;
     }
     if (!_bakedModel.mesh.has_value() ||
-        (_props.bakeSdf && !BakedPolyline() && !_bakedModel.sdf.has_value())) {
+        (_props.bakeSdf && !_bakedModel.sdf.has_value() && HasInside(*_bakedModel.mesh))) {
       MOCHI_ERROR_SET(error, "Export Mochi Model: generate the model before exporting.");
       return;
     }
@@ -311,8 +324,8 @@ class MochiModelExportMethod : public ReflectedMethod<MochiModelExportProps> {
  private:
   // Bakes the SDF once, in Mochi (Z-up) space -- what a .mochi.h5 stores -- and caches the baked
   // model, with the meshes embedded in @p input, so Export reuses it without re-baking. The preview
-  // surface returned to the stack is converted back to render space. A polyline is cached without
-  // an SDF and returned as the preview itself.
+  // surface returned to the stack is converted back to render space. A polyline or an open surface
+  // is cached without an SDF and returned as the preview itself.
   StageMesh Bake(StageMesh const& input, mochi::Error& error) const {
     _bakedModel = {};
     mochi::ModelData md = MochiSpaceModel(input, error);
@@ -334,7 +347,7 @@ class MochiModelExportMethod : public ReflectedMethod<MochiModelExportProps> {
       _bakedModel = std::move(md);
       return {.mesh = input.mesh, .elementFrameAxes = input.elementFrameAxes};
     }
-    if (!_props.bakeSdf) {
+    if (!_props.bakeSdf || !HasInside(*md.mesh)) {
       _bakedModel = std::move(md);
       return {.mesh = input.mesh};
     }
@@ -355,11 +368,6 @@ class MochiModelExportMethod : public ReflectedMethod<MochiModelExportProps> {
     mochi_renderer::ConvertMeshSectionsSpace(previewSections, mochiToRender);
     _bakedModel = std::move(md);
     return {.mesh = processing::MeshDataFromSections(previewSections)};
-  }
-
-  // Whether the model the last Run cached is a polyline.
-  [[nodiscard]] bool BakedPolyline() const {
-    return _bakedModel.mesh.has_value() && _bakedModel.mesh->nodesPerElement == 2;
   }
 
   // The path Browse offers, and what RefreshAutoExportPath keeps the field at while Auto is on.

@@ -32,9 +32,10 @@
 
 namespace superdex::studio {
 
-// Mirrors the simulated actors of a staged prefab into its SceneStage: rigid/soft root transforms,
-// articulated link transforms, soft/skin surface deformation and skin poses. Track/Untrack/Produce
-// run on the sim thread; CaptureStagedSurfaces and Apply run on the UI thread.
+// Mirrors the simulated actors of a staged prefab into its SceneStage: rigid/deformable root
+// transforms, articulated link transforms, deformable/skin surface deformation and skin poses.
+// Track/Untrack/Produce run on the sim thread; CaptureStagedSurfaces and Apply run on the UI
+// thread.
 class PrefabSimSync {
  public:
   explicit PrefabSimSync(mochi::CoordinateSpaceConverter const& editorToRenderer)
@@ -44,8 +45,8 @@ class PrefabSimSync {
   // physics actors are created.
   void CaptureStagedSurfaces(SceneStage const& stage);
   // Tracks the actors added by prefab::AddToScene and registers the node queries of the meshes each
-  // soft/skin actor's staged counterpart was built from, as last captured. Returns false (and logs)
-  // if a query cannot be registered; the queries of actors set up before the failure stay
+  // deformable/skin actor's staged counterpart was built from, as last captured. Returns false (and
+  // logs) if a query cannot be registered; the queries of actors set up before the failure stay
   // registered until Untrack, so call Untrack even after a failed Track.
   bool Track(mochi::Span<mochi::Actor* const> actors);
   // Poses `actor`'s skin bone i from its nested link `boneLinkRemap[i]` rather than link i, for a
@@ -82,7 +83,7 @@ class PrefabSimSync {
   std::unordered_map<std::string, DeformableSurfaces> _stagedSurfaces;
   std::vector<mochi::ActorHandle> _actors;
   std::vector<std::pair<mochi::ActorHandle, mochi::DynamicArray<int>>> _skinBoneLinkRemaps;
-  // One per tracked soft, rod or skinned articulated actor, held while simulating.
+  // One per tracked deformable or skinned articulated actor, held while simulating.
   std::vector<DeformableActorSimSync> _deformableSyncs;
   mochi_renderer::ProducerConsumerBuffer<SimData> _simData;
 };

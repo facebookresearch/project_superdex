@@ -80,6 +80,9 @@ std::vector<int> StagedIndicesFor(SceneStage const& stage, PrefabHierarchyItem c
     case Kind::Rod:
       source = StagedActorSource::Rod;
       break;
+    case Kind::Shell:
+      source = StagedActorSource::Shell;
+      break;
     case Kind::ArticulatedActor:
     case Kind::ArticulatedLink:
       source = StagedActorSource::Articulated;
@@ -170,7 +173,7 @@ void PrefabHierarchy::Show(
   _rows.clear();
   _rows.reserve(
       prefab.actors.rigid.size() + prefab.actors.soft.size() + prefab.actors.rod.size() +
-      prefab.actors.articulated.size() + prefab.prefabs.size());
+      prefab.actors.shell.size() + prefab.actors.articulated.size() + prefab.prefabs.size());
   for (int i = 0; i < static_cast<int>(prefab.actors.rigid.size()); ++i) {
     _rows.push_back(
         {FallbackName(kRigidPrefix, prefab.actors.rigid[i].name, i), "Rigid", {Kind::Rigid, i}});
@@ -182,6 +185,10 @@ void PrefabHierarchy::Show(
   for (int i = 0; i < static_cast<int>(prefab.actors.rod.size()); ++i) {
     _rows.push_back(
         {FallbackName(kRodPrefix, prefab.actors.rod[i].name, i), "Rod", {Kind::Rod, i}});
+  }
+  for (int i = 0; i < static_cast<int>(prefab.actors.shell.size()); ++i) {
+    _rows.push_back(
+        {FallbackName(kShellPrefix, prefab.actors.shell[i].name, i), "Shell", {Kind::Shell, i}});
   }
   for (int i = 0; i < static_cast<int>(prefab.actors.articulated.size()); ++i) {
     _rows.push_back(

@@ -1148,11 +1148,7 @@ WireframeMesh::WireframeMesh(
 
   // Back-face culling removes back-facing edges. Open meshes have no meaningful front/back, so
   // they fall back to drawing both sides. A double-sided surface material ignores this.
-  filament::MaterialInstance::CullingMode const cullingMode = isClosed
-      ? filament::MaterialInstance::CullingMode::BACK
-      : filament::MaterialInstance::CullingMode::NONE;
-  _wireframeMaterial->Get()->setCullingMode(cullingMode);
-  _surfaceMaterial->Get()->setCullingMode(cullingMode);
+  SetBackfaceCulling(isClosed);
 
   BuildWireframeRenderable(
       *_engine,
@@ -1166,6 +1162,15 @@ WireframeMesh::WireframeMesh(
       _castShadows,
       _isDynamic,
       /*boneCount=*/0);
+}
+
+void WireframeMesh::SetBackfaceCulling(bool enabled) {
+  // Instances share these material instances, so they follow too.
+  filament::MaterialInstance::CullingMode const cullingMode = enabled
+      ? filament::MaterialInstance::CullingMode::BACK
+      : filament::MaterialInstance::CullingMode::NONE;
+  _wireframeMaterial->Get()->setCullingMode(cullingMode);
+  _surfaceMaterial->Get()->setCullingMode(cullingMode);
 }
 
 std::unique_ptr<WireframeMesh> WireframeMesh::CreateSkinnedWireframeMesh(
@@ -1278,11 +1283,7 @@ WireframeMesh::WireframeMesh(
     }
   }
 
-  filament::MaterialInstance::CullingMode const cullingMode = isClosed
-      ? filament::MaterialInstance::CullingMode::BACK
-      : filament::MaterialInstance::CullingMode::NONE;
-  _wireframeMaterial->Get()->setCullingMode(cullingMode);
-  _surfaceMaterial->Get()->setCullingMode(cullingMode);
+  SetBackfaceCulling(isClosed);
 
   BuildWireframeRenderable(
       *_engine,

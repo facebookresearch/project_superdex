@@ -1562,7 +1562,8 @@ void ModelEditor::RebuildStageMeshes(StageBuffer& stage, mochi::Real3 const& sur
       mochi::Span<float const>(normals.data(), normals.size()),
       mochi::Span<int const>(indices.data(), indices.size()),
       resourceManager.CreateWireframeMaterial({wire.x, wire.y, wire.z, 1.0f}),
-      resourceManager.CreateWireframeDepthMaterial());
+      resourceManager.CreateWireframeDepthMaterial(),
+      /*isClosed=*/false);
   if (wireframe) {
     stage.wireframeMesh = scene->AddSceneObjectToScene(std::move(wireframe));
     stage.wireframeMesh->SetVisible(stage.viz.showWireframe);
@@ -2102,7 +2103,7 @@ void ModelEditor::RebuildMochiModelSurfaceMesh() {
       mochi::Span<int const>(section.indices.data(), section.indices.size()),
       material,
       /*isDynamic=*/false,
-      /*isClosed=*/true);
+      _mochiModelAsset->IsClosed());
   if (surface) {
     _mochiModelSurfaceMesh = _viewport->GetRenderScene()->AddSceneObjectToScene(std::move(surface));
     ApplyModelTransform();
@@ -2126,7 +2127,8 @@ void ModelEditor::RebuildMochiModelWireframeMesh() {
       mochi::Span<float const>(section.normals.data(), section.normals.size()),
       mochi::Span<int const>(section.indices.data(), section.indices.size()),
       resourceManager.CreateWireframeMaterial({color.x, color.y, color.z, 1.0f}),
-      resourceManager.CreateWireframeDepthMaterial());
+      resourceManager.CreateWireframeDepthMaterial(),
+      _mochiModelAsset->IsClosed());
   if (wireframe) {
     _mochiModelWireframeMesh =
         _viewport->GetRenderScene()->AddSceneObjectToScene(std::move(wireframe));
@@ -4290,7 +4292,8 @@ void ModelEditor::RebuildReferenceMeshes(ReferenceModel& rm) {
         mochi::Span<float const>(normals.data(), normals.size()),
         mochi::Span<int const>(indices.data(), indices.size()),
         resourceManager.CreateWireframeMaterial({wire.x, wire.y, wire.z, 1.0f}),
-        resourceManager.CreateWireframeDepthMaterial());
+        resourceManager.CreateWireframeDepthMaterial(),
+        /*isClosed=*/false);
     if (wireframe) {
       rm.buffer.wireframeMesh = scene->AddSceneObjectToScene(std::move(wireframe));
       rm.buffer.wireframeMesh->SetVisible(viz.showWireframe);

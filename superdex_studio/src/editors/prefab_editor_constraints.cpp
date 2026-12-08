@@ -581,11 +581,10 @@ void PrefabEditor::ShowCreateActorMenuItems(HierarchyEdits& edits) {
   if (ImGui::Selectable("Create Rigid")) {
     edits.createRigid = true;
   }
-  if (ImGui::Selectable("Create Soft")) {
-    edits.createSoft = true;
-  }
-  if (ImGui::Selectable("Create Rod")) {
-    edits.createRod = true;
+  for (DeformableKind const& deformable : kDeformableKinds) {
+    if (ImGui::Selectable((std::string("Create ") + deformable.label).c_str())) {
+      edits.createDeformable = deformable.kind;
+    }
   }
   if (ImGui::Selectable("Create Articulated")) {
     edits.createArticulated = true;
@@ -606,6 +605,7 @@ void PrefabEditor::ShowCreateConstraintMenuItems(Selection const& context, Hiera
         return category != ConstraintCategory::ArticulatedJoint;
       case Selection::Kind::Soft:
       case Selection::Kind::Rod:
+      case Selection::Kind::Shell:
         return category == ConstraintCategory::Deformable;
       case Selection::Kind::NestedPrefab:
       case Selection::Kind::Constraint:
@@ -675,7 +675,7 @@ void PrefabEditor::ShowHierarchyToolbar(
     if (ImGui::Button(ICON_FA_PLUS " Actor")) {
       ImGui::OpenPopup("CreateActorPopup");
     }
-    ImGui::SetItemTooltip("Create a rigid, soft, rod, articulated or nested prefab actor.");
+    ImGui::SetItemTooltip("Create a rigid, deformable, articulated or nested prefab actor.");
     ImGui::SameLine();
   }
   if (ImGui::Button(ICON_FA_PLUS " Constraint")) {
@@ -711,9 +711,9 @@ std::string_view PrefabEditor::PrefabActorName(Selection::Kind kind, int index) 
     case Selection::Kind::Rigid:
       return nameAt(prefab.actors.rigid);
     case Selection::Kind::Soft:
-      return nameAt(prefab.actors.soft);
     case Selection::Kind::Rod:
-      return nameAt(prefab.actors.rod);
+    case Selection::Kind::Shell:
+      return VisitDeformableActors(prefab, kind, nameAt);
     case Selection::Kind::ArticulatedActor:
     case Selection::Kind::ArticulatedLink:
       return nameAt(prefab.actors.articulated);
@@ -903,14 +903,13 @@ void PrefabEditor::CreateConstraint(ConstraintType type, Selection const& contex
         }
         break;
       case Selection::Kind::Soft:
-        if (s.actorIndex >= 0 && s.actorIndex < static_cast<int>(prefab.actors.soft.size())) {
-          addUnique(targets.deformable, prefab.actors.soft[s.actorIndex].name);
-        }
-        break;
       case Selection::Kind::Rod:
-        if (s.actorIndex >= 0 && s.actorIndex < static_cast<int>(prefab.actors.rod.size())) {
-          addUnique(targets.deformable, prefab.actors.rod[s.actorIndex].name);
-        }
+      case Selection::Kind::Shell:
+        VisitDeformableActors(prefab, s.kind, [&](auto const& actors) {
+          if (s.actorIndex >= 0 && s.actorIndex < static_cast<int>(actors.size())) {
+            addUnique(targets.deformable, actors[s.actorIndex].name);
+          }
+        });
         break;
       case Selection::Kind::ArticulatedActor:
       case Selection::Kind::ArticulatedLink:
@@ -930,11 +929,12 @@ void PrefabEditor::CreateConstraint(ConstraintType type, Selection const& contex
   for (auto const& actor : prefab.actors.rigid) {
     addUnique(targets.rigid, actor.name);
   }
-  for (auto const& actor : prefab.actors.soft) {
-    addUnique(targets.deformable, actor.name);
-  }
-  for (auto const& actor : prefab.actors.rod) {
-    addUnique(targets.deformable, actor.name);
+  for (DeformableKind const& deformable : kDeformableKinds) {
+    VisitDeformableActors(prefab, deformable.kind, [&](auto const& actors) {
+      for (auto const& actor : actors) {
+        addUnique(targets.deformable, actor.name);
+      }
+    });
   }
   if (targets.articulatedActor.empty() && !prefab.actors.articulated.empty()) {
     targets.articulatedActor = std::string(prefab.actors.articulated.front().name);

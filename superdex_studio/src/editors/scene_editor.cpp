@@ -1428,9 +1428,9 @@ void SceneEditor::CreatePhysicsActors(mochi::Scene* scene, mochi::Error& e) {
     }
   }
 
-  // Track the skins and the soft and rod actors SceneStage staged. Rows follow the per-step
-  // transform list: an articulated actor's links, then its skin if one was staged; a rigid, soft or
-  // rod actor's root.
+  // Track the skins and the deformable actors SceneStage staged. Rows follow the per-step transform
+  // list: an articulated actor's links, then its skin if one was staged; a rigid or deformable
+  // actor's root.
   int row = 0;
   for (int i = 0; i < mochi::isize(_physicsActors); ++i) {
     auto* actor = scene->GetActor(_physicsActors[i]);
@@ -1445,8 +1445,7 @@ void SceneEditor::CreatePhysicsActors(mochi::Scene* scene, mochi::Error& e) {
       }
     } else if (actor->GetType() == mochi::ActorType::Rigid) {
       ++row;
-    } else if (
-        actor->GetType() == mochi::ActorType::Soft || actor->GetType() == mochi::ActorType::Rod) {
+    } else if (IsDeformableActorType(actor->GetType())) {
       // A sync that fails to register its queries leaves the staged meshes at rest, while the row
       // still moves them with the actor's root.
       if (row < mochi::isize(_stagedRows) &&
@@ -1515,7 +1514,7 @@ mochi::CallbackHandle SceneEditor::RegisterPostStepCallback(mochi::AsyncScene* s
         };
         // Build the ordered transform list
         // actors expand to their nested link transforms (then their staged skin's row, at the
-        // actor's root), rigid, soft and rod actors push their root transform, and everything else
+        // actor's root), rigid and deformable actors push their root transform, and everything else
         // is skipped.
         for (auto const& handle : _physicsActors) {
           auto* actor = info.scene->GetActor(handle);
@@ -1548,8 +1547,7 @@ mochi::CallbackHandle SceneEditor::RegisterPostStepCallback(mochi::AsyncScene* s
             }
           } else if (
               actor->GetType() == mochi::ActorType::Rigid ||
-              actor->GetType() == mochi::ActorType::Soft ||
-              actor->GetType() == mochi::ActorType::Rod) {
+              IsDeformableActorType(actor->GetType())) {
             data.actorTransforms.push_back(actor->GetRootTransform());
             char const* const name = actor->GetName();
             data.actorNames.emplace_back(name ? name : "");
