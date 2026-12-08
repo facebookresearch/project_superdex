@@ -1,0 +1,182 @@
+{
+  "base": "sharpa_walk_im.superdex_lab",
+  "metadata": {
+    "name": "Sharpa walk im, eval, full command range",
+    "description": "sharpa_walk_im with the per-episode pass metrics, full command range; written by generate.py"
+  },
+  "commands": [
+    {
+      "name": "twist",
+      "kind": "twist_command",
+      "params": {
+        "base": "walk_base",
+        "linVelX": [
+          -0.15,
+          0.3
+        ],
+        "linVelY": [
+          -0.05,
+          0.05
+        ],
+        "angVelZ": [
+          -0.5,
+          0.5
+        ],
+        "heading": [
+          -3.141592653589793,
+          3.141592653589793
+        ],
+        "resamplingS": [
+          3.0,
+          8.0
+        ],
+        "standingShare": 0.05,
+        "headingShare": 1.0,
+        "headingCommand": true,
+        "headingStiffness": 0.5,
+        "minNorm": 0.03,
+        "phasePeriodS": 0.232,
+        "linVelXGlobals": [
+          "twist_vx_lo",
+          "twist_vx_hi"
+        ]
+      }
+    },
+    {
+      "name": "feet",
+      "kind": "foot_contact",
+      "params": {
+        "links": [
+          "links:{right_index_DP,right_index_elastomer}",
+          "links:{right_middle_DP,right_middle_elastomer}"
+        ],
+        "sites": [
+          "right_index_elastomer",
+          "right_middle_elastomer"
+        ],
+        "ground": "StaticPlane",
+        "base": "walk_base",
+        "forceThreshold": 0.2
+      }
+    },
+    {
+      "name": "foot_a",
+      "kind": "foot_contact",
+      "params": {
+        "links": [
+          "links:{right_index_DP,right_index_elastomer}"
+        ],
+        "sites": [
+          "right_index_elastomer"
+        ],
+        "ground": "StaticPlane",
+        "base": "walk_base",
+        "forceThreshold": 0.2
+      }
+    },
+    {
+      "name": "foot_b",
+      "kind": "foot_contact",
+      "params": {
+        "links": [
+          "links:{right_middle_DP,right_middle_elastomer}"
+        ],
+        "sites": [
+          "right_middle_elastomer"
+        ],
+        "ground": "StaticPlane",
+        "base": "walk_base",
+        "forceThreshold": 0.2
+      }
+    }
+  ],
+  "metrics": [
+    {
+      "name": "walk/track_kernel_005",
+      "kind": "track_linear_velocity",
+      "reduce": "Mean",
+      "params": {
+        "command": "twist",
+        "velocity": "walk_base.linear_velocity_from_base",
+        "std": 0.05
+      }
+    },
+    {
+      "name": "walk/gait_match_sum",
+      "kind": "feet_gait",
+      "reduce": "Sum",
+      "params": {
+        "period": 0.232,
+        "offset": [
+          0.0,
+          0.5
+        ],
+        "threshold": 0.56,
+        "command": "twist",
+        "contact": "feet",
+        "commandThreshold": 0.03
+      }
+    },
+    {
+      "name": "walk/gait_stance_all_sum",
+      "kind": "feet_gait",
+      "reduce": "Sum",
+      "params": {
+        "period": 0.232,
+        "offset": [
+          0.0,
+          0.5
+        ],
+        "threshold": 1.01,
+        "command": "twist",
+        "contact": "feet",
+        "commandThreshold": 0.03
+      }
+    },
+    {
+      "name": "walk/gait_swing_all_sum",
+      "kind": "feet_gait",
+      "reduce": "Sum",
+      "params": {
+        "period": 0.232,
+        "offset": [
+          0.0,
+          0.5
+        ],
+        "threshold": 0.0,
+        "command": "twist",
+        "contact": "feet",
+        "commandThreshold": 0.03
+      }
+    },
+    {
+      "name": "walk/touchdowns_a",
+      "kind": "feature",
+      "reduce": "Sum",
+      "params": {
+        "feature": "foot_a.first_contact"
+      }
+    },
+    {
+      "name": "walk/touchdowns_b",
+      "kind": "feature",
+      "reduce": "Sum",
+      "params": {
+        "feature": "foot_b.first_contact"
+      }
+    }
+  ],
+  "curricula": [],
+  "globals": [
+    {
+      "name": "twist_vx_lo",
+      "default": -0.15,
+      "eval": -0.15
+    },
+    {
+      "name": "twist_vx_hi",
+      "default": 0.3,
+      "eval": 0.3
+    }
+  ]
+}

@@ -1,0 +1,183 @@
+{
+  "metadata": {
+    "name": "Wuji walk im",
+    "description": "Free Wuji Hand 2 (right) upside down on its index and middle fingertips, Baoding parity actuator; written by generate.py"
+  },
+  "scene": {
+    "baseScene": "./scene/g1_flat_full_collision.mochi_scene",
+    "spawnablePrefabs": []
+  },
+  "bots": [
+    {
+      "name": "wuji",
+      "path": "@bots/hands/wuji_hand2_beta1/right/wuji_hand2_beta1_right.superdex_bot",
+      "parentFromBot": {
+        "translation": [
+          0,
+          0,
+          0.2052
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      "initialPose": [
+        0.6,
+        0.0,
+        0.6,
+        0.6,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        -0.27,
+        0.0,
+        0.6,
+        0.24,
+        1.2,
+        0.0,
+        1.2,
+        0.8,
+        1.2,
+        0.3,
+        1.2,
+        0.8
+      ],
+      "controllers": [
+        {
+          "type": "LAB_JOINT_ACTUATORS",
+          "name": "body",
+          "initArgs": {
+            "joints": [
+              "joint_02_thumb_cmc_flex",
+              "joint_03_thumb_cmc_abd",
+              "joint_04_thumb_mcp",
+              "joint_05_thumb_ip",
+              "joint_09_index_finger_mcp_flex",
+              "joint_10_index_finger_mcp_abd",
+              "joint_11_index_finger_pip",
+              "joint_12_index_finger_dip",
+              "joint_16_middle_finger_mcp_flex",
+              "joint_17_middle_finger_mcp_abd",
+              "joint_18_middle_finger_pip",
+              "joint_19_middle_finger_dip",
+              "joint_23_ring_finger_mcp_flex",
+              "joint_24_ring_finger_mcp_abd",
+              "joint_25_ring_finger_pip",
+              "joint_26_ring_finger_dip",
+              "joint_30_pinky_mcp_flex",
+              "joint_31_pinky_mcp_abd",
+              "joint_32_pinky_pip",
+              "joint_33_pinky_dip"
+            ],
+            "actuators": [
+              {
+                "name": "wuji_parity",
+                "type": "position",
+                "joints": [
+                  "^joint_02_thumb_cmc_flex$",
+                  "^joint_03_thumb_cmc_abd$",
+                  "^joint_04_thumb_mcp$",
+                  "^joint_05_thumb_ip$",
+                  "^joint_09_index_finger_mcp_flex$",
+                  "^joint_10_index_finger_mcp_abd$",
+                  "^joint_11_index_finger_pip$",
+                  "^joint_12_index_finger_dip$",
+                  "^joint_16_middle_finger_mcp_flex$",
+                  "^joint_17_middle_finger_mcp_abd$",
+                  "^joint_18_middle_finger_pip$",
+                  "^joint_19_middle_finger_dip$",
+                  "^joint_23_ring_finger_mcp_flex$",
+                  "^joint_24_ring_finger_mcp_abd$",
+                  "^joint_25_ring_finger_pip$",
+                  "^joint_26_ring_finger_dip$",
+                  "^joint_30_pinky_mcp_flex$",
+                  "^joint_31_pinky_mcp_abd$",
+                  "^joint_32_pinky_pip$",
+                  "^joint_33_pinky_dip$"
+                ],
+                "stiffness": [
+                  1.354985,
+                  2.198821,
+                  0.886467,
+                  0.654026,
+                  1.345207,
+                  0.88946,
+                  0.779361,
+                  0.656424,
+                  1.299313,
+                  0.942641,
+                  0.73725,
+                  0.710314,
+                  1.276892,
+                  1.013334,
+                  0.859159,
+                  0.648064,
+                  1.102915,
+                  0.910201,
+                  0.861968,
+                  0.656704
+                ],
+                "damping": [
+                  0.04769,
+                  0.062838,
+                  0.027982,
+                  0.020457,
+                  0.047402,
+                  0.027239,
+                  0.024489,
+                  0.020508,
+                  0.045699,
+                  0.027846,
+                  0.023408,
+                  0.022366,
+                  0.046209,
+                  0.028704,
+                  0.027436,
+                  0.020448,
+                  0.043816,
+                  0.026593,
+                  0.027476,
+                  0.020611
+                ],
+                "effortLimit": [
+                  1.02,
+                  0.83,
+                  0.35,
+                  0.21,
+                  1.05,
+                  0.38,
+                  0.31,
+                  0.3,
+                  1.06,
+                  0.39,
+                  0.32,
+                  0.29,
+                  1.02,
+                  0.41,
+                  0.28,
+                  0.3,
+                  0.87,
+                  0.36,
+                  0.28,
+                  0.3
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "name": "robot",
+      "controlledBots": [
+        "wuji"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,170 @@
+{
+  "base": "wuji_walk_mr.superdex_lab",
+  "metadata": {
+    "name": "Wuji walk mr, eval, abduction 0.2 N m",
+    "description": "wuji_walk_mr with the per-episode pass metrics, on the abd02 scene; written by generate.py"
+  },
+  "commands": [
+    {
+      "name": "twist",
+      "kind": "twist_command",
+      "params": {
+        "base": "link_01_wrist",
+        "linVelX": [
+          -0.05,
+          0.05
+        ],
+        "linVelY": [
+          -0.15,
+          0.3
+        ],
+        "angVelZ": [
+          -0.5,
+          0.5
+        ],
+        "heading": [
+          -3.141592653589793,
+          3.141592653589793
+        ],
+        "resamplingS": [
+          3.0,
+          8.0
+        ],
+        "standingShare": 0.05,
+        "headingShare": 1.0,
+        "headingCommand": true,
+        "headingStiffness": 0.5,
+        "minNorm": 0.03,
+        "phasePeriodS": 0.232,
+        "linVelYGlobals": [
+          "twist_vy_lo",
+          "twist_vy_hi"
+        ]
+      }
+    },
+    {
+      "name": "feet",
+      "kind": "foot_contact",
+      "params": {
+        "links": [
+          "links:link_21_middle_finger_pad",
+          "links:link_28_ring_finger_pad"
+        ],
+        "sites": [
+          "link_22_middle_finger_tip",
+          "link_29_ring_finger_tip"
+        ],
+        "ground": "StaticPlane",
+        "base": "link_01_wrist",
+        "forceThreshold": 0.1
+      }
+    },
+    {
+      "name": "foot_a",
+      "kind": "foot_contact",
+      "params": {
+        "links": [
+          "links:link_21_middle_finger_pad"
+        ],
+        "sites": [
+          "link_22_middle_finger_tip"
+        ],
+        "ground": "StaticPlane",
+        "base": "link_01_wrist",
+        "forceThreshold": 0.1
+      }
+    },
+    {
+      "name": "foot_b",
+      "kind": "foot_contact",
+      "params": {
+        "links": [
+          "links:link_28_ring_finger_pad"
+        ],
+        "sites": [
+          "link_29_ring_finger_tip"
+        ],
+        "ground": "StaticPlane",
+        "base": "link_01_wrist",
+        "forceThreshold": 0.1
+      }
+    }
+  ],
+  "metrics": [
+    {
+      "name": "walk/track_kernel_005",
+      "kind": "track_linear_velocity",
+      "reduce": "Mean",
+      "params": {
+        "command": "twist",
+        "velocity": "link_01_wrist.linear_velocity_from_base",
+        "std": 0.05
+      }
+    },
+    {
+      "name": "walk/gait_match_sum",
+      "kind": "feet_gait",
+      "reduce": "Sum",
+      "params": {
+        "period": 0.232,
+        "offset": [
+          0.0,
+          0.5
+        ],
+        "threshold": 0.56,
+        "command": "twist",
+        "contact": "feet",
+        "commandThreshold": 0.03
+      }
+    },
+    {
+      "name": "walk/gait_stance_all_sum",
+      "kind": "feet_gait",
+      "reduce": "Sum",
+      "params": {
+        "period": 0.232,
+        "offset": [
+          0.0,
+          0.5
+        ],
+        "threshold": 1.01,
+        "command": "twist",
+        "contact": "feet",
+        "commandThreshold": 0.03
+      }
+    },
+    {
+      "name": "walk/gait_swing_all_sum",
+      "kind": "feet_gait",
+      "reduce": "Sum",
+      "params": {
+        "period": 0.232,
+        "offset": [
+          0.0,
+          0.5
+        ],
+        "threshold": 0.0,
+        "command": "twist",
+        "contact": "feet",
+        "commandThreshold": 0.03
+      }
+    },
+    {
+      "name": "walk/touchdowns_a",
+      "kind": "feature",
+      "reduce": "Sum",
+      "params": {
+        "feature": "foot_a.first_contact"
+      }
+    },
+    {
+      "name": "walk/touchdowns_b",
+      "kind": "feature",
+      "reduce": "Sum",
+      "params": {
+        "feature": "foot_b.first_contact"
+      }
+    }
+  ],
+  "scene": "wuji_walk_mr_abd02.superdex_scene"
+}

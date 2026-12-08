@@ -37,3 +37,7 @@ tasks/policyik/policyik_fr3_2f85_gm_ft_above_table_v1_jqp_tablestop_cmdclip.supe
 tasks/g1_velocity_flat/g1_velocity_flat.superdex_lab tasks/g1_velocity_flat/g1_velocity_flat.ppo.superdex_learn
 tasks/g1_velocity_flat/g1_velocity_flat_mjlab.superdex_lab tasks/g1_velocity_flat/g1_velocity_flat.ppo.superdex_learn
 tasks/g1_velocity_flat/g1_velocity_flat_mjlab_full_collision.superdex_lab tasks/g1_velocity_flat/g1_velocity_flat.ppo.superdex_learn
+tasks/wuji_walk/wuji_walk_mr.superdex_lab tasks/wuji_walk/wuji_walk.ppo.superdex_learn
+tasks/wuji_walk/wuji_walk_mr_wuji22_eval.superdex_lab tasks/wuji_walk/wuji_walk.ppo.superdex_learn
+tasks/wuji_walk/wuji_walk_mr_wuji22_eval_abd02.superdex_lab tasks/wuji_walk/wuji_walk.ppo.superdex_learn
+tasks/sharpa_walk/sharpa_walk_mr.superdex_lab tasks/sharpa_walk/sharpa_walk.ppo.superdex_learn

@@ -1,15 +1,31 @@
 # Sharpa Wave (wave_01) Description
 
-These bots are a port of the upstream MJCF. They keep the upstream values exactly wherever SuperDex
-can represent them. The values that it cannot represent are listed under [Deviations](#deviations).
-Task labs that use them: `baoding/baoding_sharpa_tilt_fixed` (left) and
-`inhand_rotation/inhand_rotation_sharpa_wmap` (right), both under `tasks/internal/`.
-
 ## Overview
 
-This package contains the robot description of the Sharpa Wave (wave_01) dexterous hand, right and
-left, with 22 actuated finger joints per side. It is converted from the MJCF and STL assets of the
-upstream [sharpa-urdf-usd-xml](https://github.com/sharpa-robotics/sharpa-urdf-usd-xml) repository
+This package contains a simplified robot description of the [Sharpa Wave (wave_01)](https://github.com/sharpa-robotics/sharpa-urdf-usd-xml/tree/d323b371d02f4fc04a0873c19c5234cae6d803dd/wave_01), based on MJCF and mesh assets from the upstream [sharpa-urdf-usd-xml](https://github.com/sharpa-robotics/sharpa-urdf-usd-xml) repository.
+
+## Modifications
+
+One or more of the following modifications were made to adapt the original assets:
+
+- Simplified and/or re-authored collision geometry for compatibility with SuperDex Physics.
+- Adjusted visual geometry and/or materials to improve rendering fidelity.
+- Each body became a link, named after the body. Each hinge kept its name, axis and range.
+- Each fingertip's elastomer pad got a link of its own, Hard-jointed to the distal phalanx, so that
+  the pads keep their own collision geometry. Upstream, the pads are task keypoints, matched by
+  `(left|right)_(thumb|index|middle|ring|pinky)_elastomer`.
+- A Free root joint, `world_joint`, was added, as on the other SuperDex hand bots.
+- The MJCF's actuators are not carried over: SuperDex labs define the actuators.
+
+## Files
+
+These bots are a port of the upstream MJCF. They keep the upstream values exactly wherever SuperDex
+can represent them. The values that it cannot represent are listed under [Deviations](#deviations).
+The public lab that uses them is `tasks/sharpa_walk/sharpa_walk_mr` (right, through
+`right/sharpa_wave_01_right_walk.superdex_bot`).
+
+The bots describe the right and left hands, with 22 actuated finger joints per side. They are
+converted from the MJCF and STL assets of the upstream [sharpa-urdf-usd-xml](https://github.com/sharpa-robotics/sharpa-urdf-usd-xml) repository
 at commit
 [`d323b371d02f4fc04a0873c19c5234cae6d803dd`](https://github.com/sharpa-robotics/sharpa-urdf-usd-xml/tree/d323b371d02f4fc04a0873c19c5234cae6d803dd):
 `wave_01/right_sharpa_wave/right_sharpa_wave.xml` and `wave_01/left_sharpa_wave/left_sharpa_wave.xml`
@@ -24,6 +40,7 @@ and their colliders share a collision model.
 | Path | Contents |
 | --- | --- |
 | `<side>/sharpa_wave_01_<side>.superdex_bot` | The bot |
+| `right/sharpa_wave_01_right_walk.superdex_bot` | The right bot unchanged under a massless z-up root link `walk_base`, the palm hung upside down from it by a Hard joint, for `tasks/sharpa_walk` (written by its `generate.py`) |
 | `<side>/upstream/<side>_sharpa_wave.xml` | The upstream MJCF, byte for byte (the meshes are not included) |
 | `<side>/render/*.glb` | The render models: one per body, except that the four fingers' links share `<side>_finger_<segment>.glb`, placed on each link by its `renderModelRotation` and `renderModelTranslation` |
 | `<side>/collision/*.mochi.h5` | One collision model per distinct collider (see the elastomer pads below); the four fingers' colliders share `<side>_finger_<segment>_<n>.mochi.h5` |
@@ -74,18 +91,6 @@ metal's normal map). The four fingers share one model per segment, placed on eac
 high-fidelity left hand's body frames are the upstream ones turned 180° about x, so its meshes were
 rotated into the bot's frames. The thumb tip's skin has no material upstream, so it renders gray.
 
-## Modifications
-
-- Each body became a link, named after the body. Each hinge kept its name, axis and range.
-- Collision geometry was re-authored: each upstream collision mesh was wrapped, remeshed and
-  baked into a signed distance field for SuperDex Physics.
-- Visual geometry was replaced with the high-fidelity meshes (see [Render models](#render-models)).
-- Each fingertip's elastomer pad got a link of its own, Hard-jointed to the distal phalanx, so that
-  the pads keep their own collision geometry. Upstream, the pads are task keypoints, matched by
-  `(left|right)_(thumb|index|middle|ring|pinky)_elastomer`.
-- A Free root joint, `world_joint`, was added, as on the other SuperDex hand bots.
-- The MJCF's actuators are not carried over: SuperDex labs define the actuators.
-
 ## Deviations
 
 These are the upstream values that the bots do not represent exactly. "Lab" means that a task lab
@@ -115,11 +120,8 @@ Upstream quirks are kept as they are:
 
 ## License
 
-The upstream Sharpa Wave assets are provided under the Apache License, Version 2.0 (Copyright 2025
-Sharpa Group). `LICENSE` holds the upstream `LICENSE.txt` (its text verbatim, with Unix line endings), followed by the full text of
-the Apache License, Version 2.0. `NOTICE` gives the attribution.
+The upstream Sharpa Wave assets are provided under the [Apache License, Version 2.0](https://github.com/sharpa-robotics/sharpa-urdf-usd-xml/blob/d323b371d02f4fc04a0873c19c5234cae6d803dd/LICENSE.txt) (Copyright 2025 Sharpa Group).
 
-The render and collision models, recipes and bot files were derived from the upstream assets by
-Meta Platforms, Inc. and affiliates, and are provided under the same license.
+The render and collision models, recipes and bot files in this package were derived from the upstream assets by Meta Platforms, Inc. and affiliates and are released under the same Apache License, Version 2.0.
 
 **You are responsible for ensuring your use is compatible with all third-party licenses.**
