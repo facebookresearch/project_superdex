@@ -1,0 +1,26 @@
+{
+  "base": "@bots/arms/tianji_m6/right/Marvin_M6_S_R_CCS_696_V40.superdex_bot",
+  "modifications": [
+    {
+      "AttachBot": {
+        "enabled": true,
+        "joint": {
+          "name": "AttachBot1_joint",
+          "parentLinkFromJoint": {
+            "rotation": [
+              0,
+              0,
+              -0.7071067690849304,
+              0.7071067690849304
+            ]
+          },
+          "type": "Hard"
+        },
+        "name": "AttachBot1",
+        "parentLinkName": "TCP_Link_R",
+        "path": "wuji_hand2_2_right_registry.superdex_bot"
+      }
+    }
+  ],
+  "name": "tianji_m6_wuji22_registry_right"
+}

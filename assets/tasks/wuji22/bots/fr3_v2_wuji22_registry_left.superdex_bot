@@ -1,0 +1,30 @@
+{
+  "base": "@bots/arms/fr3_v2/fr3_v2.superdex_bot",
+  "modifications": [
+    {
+      "AttachBot": {
+        "enabled": true,
+        "joint": {
+          "name": "mount_joint",
+          "type": "Hard"
+        },
+        "name": "mount",
+        "parentLinkName": "fr3_link8",
+        "path": "@bots/arm_hand_combos/fr3_v2_wuji2_beta1/left/fr3_v2_wuji_mount_left.superdex_bot"
+      }
+    },
+    {
+      "AttachBot": {
+        "enabled": true,
+        "joint": {
+          "name": "mount_to_wuji_joint",
+          "type": "Hard"
+        },
+        "name": "wuji",
+        "parentLinkName": "mount_attach",
+        "path": "wuji_hand2_2_left_registry.superdex_bot"
+      }
+    }
+  ],
+  "name": "fr3_v2_wuji22_registry_left"
+}

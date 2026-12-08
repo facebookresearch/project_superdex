@@ -1,0 +1,5617 @@
+{
+  "contactOverrides": [
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_10_thumb_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_10_index_finger_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_11_index_finger_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_12_index_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_14_index_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_18_index_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_19_index_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_20_index_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_17_middle_finger_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_18_middle_finger_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_19_middle_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_28_middle_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_30_middle_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_24_ring_finger_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_25_ring_finger_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_26_ring_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_28_ring_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_27_ring_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_38_ring_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_39_ring_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_31_pinky_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_32_pinky_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_33_pinky_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_35_pinky_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_48_pinky_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_01_wrist",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_04_thumb_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_05_thumb_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_07_thumb_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_06_thumb_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_09_thumb_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_09_index_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_10_index_finger_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_11_index_finger_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_12_index_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_14_index_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_13_index_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_18_index_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_19_index_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_20_index_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_16_middle_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_17_middle_finger_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_18_middle_finger_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_19_middle_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_20_middle_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_28_middle_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_29_middle_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_30_middle_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_23_ring_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_24_ring_finger_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_25_ring_finger_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_26_ring_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_28_ring_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_27_ring_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_38_ring_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_39_ring_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_31_pinky_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_32_pinky_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_33_pinky_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_35_pinky_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_34_pinky_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_48_pinky_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_05_thumb_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_07_thumb_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_06_thumb_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_09_thumb_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_09_index_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_10_index_finger_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_16_middle_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_17_middle_finger_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_29_middle_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_30_middle_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_23_ring_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_24_ring_finger_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_39_ring_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_31_pinky_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_32_pinky_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_33_pinky_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_48_pinky_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_04_thumb_middle",
+      "linkB": "link_07_thumb_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_04_thumb_middle",
+      "linkB": "link_06_thumb_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_04_thumb_middle",
+      "linkB": "link_10_thumb_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_04_thumb_middle",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_04_thumb_middle",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_04_thumb_middle",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_04_thumb_middle",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_04_thumb_middle",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_04_thumb_middle",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_05_thumb_distal",
+      "linkB": "link_09_thumb_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_05_thumb_distal",
+      "linkB": "link_10_thumb_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_05_thumb_distal",
+      "linkB": "link_34_pinky_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_05_thumb_distal",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_08_thumb_tip",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_07_thumb_pad",
+      "linkB": "link_09_thumb_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_07_thumb_pad",
+      "linkB": "link_10_thumb_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_07_thumb_pad",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_07_thumb_pad",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_06_thumb_nail",
+      "linkB": "link_09_thumb_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_06_thumb_nail",
+      "linkB": "link_10_thumb_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_06_thumb_nail",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_06_thumb_nail",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_06_thumb_nail",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_thumb_middle_cover",
+      "linkB": "link_10_thumb_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_thumb_middle_cover",
+      "linkB": "link_23_ring_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_thumb_middle_cover",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_thumb_middle_cover",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_thumb_middle_cover",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_thumb_middle_cover",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_thumb_middle_cover",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_thumb_middle_cover",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_09_index_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_10_index_finger_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_14_index_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_13_index_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_18_index_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_19_index_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_20_index_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_16_middle_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_17_middle_finger_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_28_middle_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_29_middle_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_30_middle_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_23_ring_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_24_ring_finger_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_38_ring_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_39_ring_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_31_pinky_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_32_pinky_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_48_pinky_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_thumb_palm_cover",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_11_index_finger_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_12_index_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_14_index_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_13_index_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_18_index_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_19_index_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_16_middle_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_18_middle_finger_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_19_middle_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_21_middle_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_20_middle_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_28_middle_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_30_middle_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_23_ring_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_24_ring_finger_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_25_ring_finger_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_26_ring_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_28_ring_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_27_ring_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_38_ring_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_39_ring_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_31_pinky_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_32_pinky_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_33_pinky_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_35_pinky_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_34_pinky_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_48_pinky_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_09_index_finger_proximal",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_index_finger_proximal_abd",
+      "linkB": "link_12_index_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_index_finger_proximal_abd",
+      "linkB": "link_14_index_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_index_finger_proximal_abd",
+      "linkB": "link_13_index_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_index_finger_proximal_abd",
+      "linkB": "link_18_index_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_index_finger_proximal_abd",
+      "linkB": "link_20_index_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_index_finger_proximal_abd",
+      "linkB": "link_16_middle_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_index_finger_proximal_abd",
+      "linkB": "link_23_ring_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_index_finger_proximal_abd",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_index_finger_proximal_abd",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_index_finger_proximal_abd",
+      "linkB": "link_31_pinky_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_index_finger_proximal_abd",
+      "linkB": "link_34_pinky_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_index_finger_proximal_abd",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_index_finger_proximal_abd",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_index_finger_proximal_abd",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_index_finger_proximal_abd",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_index_finger_proximal_abd",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_index_finger_proximal_abd",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_index_finger_proximal_abd",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_10_index_finger_proximal_abd",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_14_index_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_13_index_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_19_index_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_20_index_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_16_middle_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_19_middle_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_21_middle_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_28_middle_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_30_middle_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_23_ring_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_11_index_finger_middle",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_12_index_finger_distal",
+      "linkB": "link_18_index_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_12_index_finger_distal",
+      "linkB": "link_19_index_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_12_index_finger_distal",
+      "linkB": "link_20_index_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_12_index_finger_distal",
+      "linkB": "link_16_middle_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_12_index_finger_distal",
+      "linkB": "link_30_middle_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_12_index_finger_distal",
+      "linkB": "link_23_ring_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_12_index_finger_distal",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_12_index_finger_distal",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_12_index_finger_distal",
+      "linkB": "link_31_pinky_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_12_index_finger_distal",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_12_index_finger_distal",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_12_index_finger_distal",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_12_index_finger_distal",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_12_index_finger_distal",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_12_index_finger_distal",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_12_index_finger_distal",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_14_index_finger_pad",
+      "linkB": "link_18_index_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_14_index_finger_pad",
+      "linkB": "link_20_index_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_14_index_finger_pad",
+      "linkB": "link_16_middle_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_14_index_finger_pad",
+      "linkB": "link_30_middle_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_14_index_finger_pad",
+      "linkB": "link_23_ring_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_14_index_finger_pad",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_14_index_finger_pad",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_14_index_finger_pad",
+      "linkB": "link_31_pinky_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_14_index_finger_pad",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_14_index_finger_pad",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_14_index_finger_pad",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_14_index_finger_pad",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_14_index_finger_pad",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_14_index_finger_pad",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_13_index_finger_nail",
+      "linkB": "link_18_index_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_13_index_finger_nail",
+      "linkB": "link_19_index_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_13_index_finger_nail",
+      "linkB": "link_20_index_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_13_index_finger_nail",
+      "linkB": "link_16_middle_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_13_index_finger_nail",
+      "linkB": "link_30_middle_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_13_index_finger_nail",
+      "linkB": "link_23_ring_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_13_index_finger_nail",
+      "linkB": "link_39_ring_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_13_index_finger_nail",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_13_index_finger_nail",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_13_index_finger_nail",
+      "linkB": "link_31_pinky_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_13_index_finger_nail",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_13_index_finger_nail",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_13_index_finger_nail",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_13_index_finger_nail",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_13_index_finger_nail",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_13_index_finger_nail",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_13_index_finger_nail",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_index_finger_middle_cover",
+      "linkB": "link_19_index_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_index_finger_middle_cover",
+      "linkB": "link_20_index_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_index_finger_middle_cover",
+      "linkB": "link_16_middle_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_index_finger_middle_cover",
+      "linkB": "link_18_middle_finger_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_index_finger_middle_cover",
+      "linkB": "link_19_middle_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_index_finger_middle_cover",
+      "linkB": "link_21_middle_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_index_finger_middle_cover",
+      "linkB": "link_20_middle_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_index_finger_middle_cover",
+      "linkB": "link_30_middle_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_index_finger_middle_cover",
+      "linkB": "link_23_ring_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_index_finger_middle_cover",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_index_finger_middle_cover",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_index_finger_middle_cover",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_index_finger_middle_cover",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_index_finger_middle_cover",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_index_finger_middle_cover",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_index_finger_middle_cover",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_index_finger_middle_cover",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_index_finger_middle_cover",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_index_finger_middle_cover",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_index_finger_middle_cover",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_20_index_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_19_middle_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_28_middle_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_23_ring_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_27_ring_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_31_pinky_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_32_pinky_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_33_pinky_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_35_pinky_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_34_pinky_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_48_pinky_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_index_finger_proximal_abd_cover",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_16_middle_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_18_middle_finger_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_19_middle_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_21_middle_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_20_middle_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_28_middle_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_30_middle_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_23_ring_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_24_ring_finger_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_25_ring_finger_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_26_ring_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_28_ring_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_27_ring_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_38_ring_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_39_ring_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_31_pinky_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_32_pinky_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_33_pinky_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_35_pinky_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_34_pinky_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_48_pinky_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_index_palm_cover",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_18_middle_finger_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_19_middle_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_21_middle_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_20_middle_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_28_middle_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_29_middle_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_23_ring_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_25_ring_finger_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_26_ring_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_28_ring_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_27_ring_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_38_ring_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_31_pinky_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_32_pinky_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_33_pinky_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_35_pinky_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_34_pinky_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_48_pinky_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_16_middle_finger_proximal",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_17_middle_finger_proximal_abd",
+      "linkB": "link_19_middle_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_17_middle_finger_proximal_abd",
+      "linkB": "link_21_middle_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_17_middle_finger_proximal_abd",
+      "linkB": "link_20_middle_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_17_middle_finger_proximal_abd",
+      "linkB": "link_28_middle_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_17_middle_finger_proximal_abd",
+      "linkB": "link_30_middle_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_17_middle_finger_proximal_abd",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_17_middle_finger_proximal_abd",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_17_middle_finger_proximal_abd",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_17_middle_finger_proximal_abd",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_17_middle_finger_proximal_abd",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_17_middle_finger_proximal_abd",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_17_middle_finger_proximal_abd",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_17_middle_finger_proximal_abd",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_17_middle_finger_proximal_abd",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_middle_finger_middle",
+      "linkB": "link_21_middle_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_middle_finger_middle",
+      "linkB": "link_20_middle_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_middle_finger_middle",
+      "linkB": "link_29_middle_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_middle_finger_middle",
+      "linkB": "link_30_middle_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_middle_finger_middle",
+      "linkB": "link_23_ring_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_middle_finger_middle",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_middle_finger_middle",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_middle_finger_middle",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_middle_finger_middle",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_middle_finger_middle",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_middle_finger_middle",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_middle_finger_middle",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_middle_finger_middle",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_18_middle_finger_middle",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_middle_finger_distal",
+      "linkB": "link_28_middle_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_middle_finger_distal",
+      "linkB": "link_29_middle_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_middle_finger_distal",
+      "linkB": "link_30_middle_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_middle_finger_distal",
+      "linkB": "link_23_ring_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_middle_finger_distal",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_middle_finger_distal",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_middle_finger_distal",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_middle_finger_distal",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_middle_finger_distal",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_middle_finger_distal",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_19_middle_finger_distal",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_21_middle_finger_pad",
+      "linkB": "link_28_middle_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_21_middle_finger_pad",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_21_middle_finger_pad",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_21_middle_finger_pad",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_21_middle_finger_pad",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_21_middle_finger_pad",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_middle_finger_nail",
+      "linkB": "link_28_middle_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_middle_finger_nail",
+      "linkB": "link_29_middle_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_middle_finger_nail",
+      "linkB": "link_30_middle_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_middle_finger_nail",
+      "linkB": "link_23_ring_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_middle_finger_nail",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_middle_finger_nail",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_middle_finger_nail",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_middle_finger_nail",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_middle_finger_nail",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_middle_finger_nail",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_middle_finger_nail",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_20_middle_finger_nail",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_28_middle_finger_middle_cover",
+      "linkB": "link_29_middle_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_28_middle_finger_middle_cover",
+      "linkB": "link_30_middle_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_28_middle_finger_middle_cover",
+      "linkB": "link_23_ring_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_28_middle_finger_middle_cover",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_28_middle_finger_middle_cover",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_28_middle_finger_middle_cover",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_28_middle_finger_middle_cover",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_28_middle_finger_middle_cover",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_28_middle_finger_middle_cover",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_28_middle_finger_middle_cover",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_28_middle_finger_middle_cover",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_28_middle_finger_middle_cover",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_28_middle_finger_middle_cover",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_29_middle_finger_proximal_abd_cover",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_29_middle_finger_proximal_abd_cover",
+      "linkB": "link_34_pinky_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_29_middle_finger_proximal_abd_cover",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_29_middle_finger_proximal_abd_cover",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_29_middle_finger_proximal_abd_cover",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_29_middle_finger_proximal_abd_cover",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_29_middle_finger_proximal_abd_cover",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_29_middle_finger_proximal_abd_cover",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_23_ring_finger_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_25_ring_finger_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_26_ring_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_28_ring_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_27_ring_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_38_ring_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_31_pinky_proximal_abd"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_32_pinky_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_33_pinky_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_35_pinky_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_34_pinky_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_48_pinky_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_middle_palm_cover",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_23_ring_finger_proximal",
+      "linkB": "link_25_ring_finger_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_23_ring_finger_proximal",
+      "linkB": "link_26_ring_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_23_ring_finger_proximal",
+      "linkB": "link_28_ring_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_23_ring_finger_proximal",
+      "linkB": "link_27_ring_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_23_ring_finger_proximal",
+      "linkB": "link_38_ring_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_23_ring_finger_proximal",
+      "linkB": "link_39_ring_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_23_ring_finger_proximal",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_23_ring_finger_proximal",
+      "linkB": "link_32_pinky_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_23_ring_finger_proximal",
+      "linkB": "link_33_pinky_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_23_ring_finger_proximal",
+      "linkB": "link_35_pinky_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_23_ring_finger_proximal",
+      "linkB": "link_34_pinky_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_23_ring_finger_proximal",
+      "linkB": "link_48_pinky_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_23_ring_finger_proximal",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_23_ring_finger_proximal",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_24_ring_finger_proximal_abd",
+      "linkB": "link_26_ring_finger_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_24_ring_finger_proximal_abd",
+      "linkB": "link_28_ring_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_24_ring_finger_proximal_abd",
+      "linkB": "link_27_ring_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_24_ring_finger_proximal_abd",
+      "linkB": "link_38_ring_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_24_ring_finger_proximal_abd",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_24_ring_finger_proximal_abd",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_24_ring_finger_proximal_abd",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_24_ring_finger_proximal_abd",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_24_ring_finger_proximal_abd",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_24_ring_finger_proximal_abd",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_24_ring_finger_proximal_abd",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_25_ring_finger_middle",
+      "linkB": "link_28_ring_finger_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_25_ring_finger_middle",
+      "linkB": "link_27_ring_finger_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_25_ring_finger_middle",
+      "linkB": "link_39_ring_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_25_ring_finger_middle",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_25_ring_finger_middle",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_25_ring_finger_middle",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_25_ring_finger_middle",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_25_ring_finger_middle",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_25_ring_finger_middle",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_25_ring_finger_middle",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_25_ring_finger_middle",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_25_ring_finger_middle",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_26_ring_finger_distal",
+      "linkB": "link_38_ring_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_26_ring_finger_distal",
+      "linkB": "link_39_ring_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_26_ring_finger_distal",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_26_ring_finger_distal",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_26_ring_finger_distal",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_26_ring_finger_distal",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_26_ring_finger_distal",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_26_ring_finger_distal",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_26_ring_finger_distal",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_28_ring_finger_pad",
+      "linkB": "link_38_ring_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_28_ring_finger_pad",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_28_ring_finger_pad",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_28_ring_finger_pad",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_27_ring_finger_nail",
+      "linkB": "link_38_ring_finger_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_27_ring_finger_nail",
+      "linkB": "link_39_ring_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_27_ring_finger_nail",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_27_ring_finger_nail",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_27_ring_finger_nail",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_27_ring_finger_nail",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_27_ring_finger_nail",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_27_ring_finger_nail",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_38_ring_finger_middle_cover",
+      "linkB": "link_39_ring_finger_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_38_ring_finger_middle_cover",
+      "linkB": "link_40_ring_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_38_ring_finger_middle_cover",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_38_ring_finger_middle_cover",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_38_ring_finger_middle_cover",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_38_ring_finger_middle_cover",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_38_ring_finger_middle_cover",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_38_ring_finger_middle_cover",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_38_ring_finger_middle_cover",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_38_ring_finger_middle_cover",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_38_ring_finger_middle_cover",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_39_ring_finger_proximal_abd_cover",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_39_ring_finger_proximal_abd_cover",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_39_ring_finger_proximal_abd_cover",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_39_ring_finger_proximal_abd_cover",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_39_ring_finger_proximal_abd_cover",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_39_ring_finger_proximal_abd_cover",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_39_ring_finger_proximal_abd_cover",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_39_ring_finger_proximal_abd_cover",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_39_ring_finger_proximal_abd_cover",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_40_ring_palm_cover",
+      "linkB": "link_30_pinky_proximal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_40_ring_palm_cover",
+      "linkB": "link_32_pinky_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_40_ring_palm_cover",
+      "linkB": "link_33_pinky_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_40_ring_palm_cover",
+      "linkB": "link_35_pinky_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_40_ring_palm_cover",
+      "linkB": "link_34_pinky_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_40_ring_palm_cover",
+      "linkB": "link_48_pinky_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_40_ring_palm_cover",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_40_ring_palm_cover",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_40_ring_palm_cover",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_40_ring_palm_cover",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_40_ring_palm_cover",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_40_ring_palm_cover",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_40_ring_palm_cover",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_pinky_proximal",
+      "linkB": "link_32_pinky_middle"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_pinky_proximal",
+      "linkB": "link_33_pinky_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_pinky_proximal",
+      "linkB": "link_35_pinky_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_pinky_proximal",
+      "linkB": "link_34_pinky_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_pinky_proximal",
+      "linkB": "link_48_pinky_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_pinky_proximal",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_30_pinky_proximal",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_31_pinky_proximal_abd",
+      "linkB": "link_33_pinky_distal"
+    },
+    {
+      "enable": false,
+      "linkA": "link_31_pinky_proximal_abd",
+      "linkB": "link_35_pinky_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_31_pinky_proximal_abd",
+      "linkB": "link_34_pinky_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_31_pinky_proximal_abd",
+      "linkB": "link_48_pinky_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_31_pinky_proximal_abd",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_31_pinky_proximal_abd",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_31_pinky_proximal_abd",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_31_pinky_proximal_abd",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_31_pinky_proximal_abd",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_31_pinky_proximal_abd",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_31_pinky_proximal_abd",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_32_pinky_middle",
+      "linkB": "link_35_pinky_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_32_pinky_middle",
+      "linkB": "link_34_pinky_nail"
+    },
+    {
+      "enable": false,
+      "linkA": "link_32_pinky_middle",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_32_pinky_middle",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_32_pinky_middle",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_32_pinky_middle",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_32_pinky_middle",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_32_pinky_middle",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_32_pinky_middle",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_32_pinky_middle",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_32_pinky_middle",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_33_pinky_distal",
+      "linkB": "link_48_pinky_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_33_pinky_distal",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_33_pinky_distal",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_33_pinky_distal",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_33_pinky_distal",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_33_pinky_distal",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_33_pinky_distal",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_33_pinky_distal",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_35_pinky_pad",
+      "linkB": "link_48_pinky_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_35_pinky_pad",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_35_pinky_pad",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_35_pinky_pad",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_35_pinky_pad",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_35_pinky_pad",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_35_pinky_pad",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_34_pinky_nail",
+      "linkB": "link_48_pinky_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_34_pinky_nail",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_34_pinky_nail",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_34_pinky_nail",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_34_pinky_nail",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_34_pinky_nail",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_34_pinky_nail",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_34_pinky_nail",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_48_pinky_middle_cover",
+      "linkB": "link_49_pinky_proximal_abd_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_48_pinky_middle_cover",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_48_pinky_middle_cover",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_48_pinky_middle_cover",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_48_pinky_middle_cover",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_48_pinky_middle_cover",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_48_pinky_middle_cover",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_48_pinky_middle_cover",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_48_pinky_middle_cover",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_49_pinky_proximal_abd_cover",
+      "linkB": "link_50_pinky_proximal_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_49_pinky_proximal_abd_cover",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_49_pinky_proximal_abd_cover",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_49_pinky_proximal_abd_cover",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_49_pinky_proximal_abd_cover",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_49_pinky_proximal_abd_cover",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_49_pinky_proximal_abd_cover",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_49_pinky_proximal_abd_cover",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_50_pinky_proximal_cover",
+      "linkB": "link_51_adductor_pollicis_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_50_pinky_proximal_cover",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_50_pinky_proximal_cover",
+      "linkB": "link_53_midpalm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_50_pinky_proximal_cover",
+      "linkB": "link_54_hypothenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_50_pinky_proximal_cover",
+      "linkB": "link_55_palm_index_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_50_pinky_proximal_cover",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_50_pinky_proximal_cover",
+      "linkB": "link_57_palm_ring_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_02_thumb_proximal",
+      "linkB": "link_52_thenar_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "link_10_thumb_palm_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_23_ring_finger_proximal",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_24_ring_finger_proximal_abd",
+      "linkB": "link_56_palm_middle_cover"
+    },
+    {
+      "enable": false,
+      "linkA": "link_23_ring_finger_proximal",
+      "linkB": "link_57_palm_ring_cover"
+    }
+  ],
+  "defaultPose": [
+    0.19259999692440033,
+    -0.3700000047683716,
+    0.20880000293254852,
+    0.24289999902248383,
+    0.2542000114917755,
+    0.07559999823570251,
+    0.11789999902248383,
+    0.11729999631643295,
+    0.25110000371932983,
+    0.1542000025510788,
+    0.15940000116825104,
+    0.1599999964237213,
+    0.10830000042915344,
+    0.15049999952316284,
+    0.23909999430179596,
+    0.13459999859333038,
+    0.1006999984383583,
+    0.26930001378059387,
+    0.24250000715255737,
+    0.10080000013113022
+  ],
+  "joints": [
+    {
+      "name": "joint_00_world_joint",
+      "type": "Free"
+    },
+    {
+      "name": "joint_01_wrist",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0,
+          0,
+          -8.169179636752233e-06,
+          1
+        ],
+        "translation": [
+          0.0030006628949195147,
+          0,
+          -0.02850150875747204
+        ]
+      },
+      "type": "Hard"
+    },
+    {
+      "axis": [
+        -1,
+        0,
+        0
+      ],
+      "effortLimit": 0.6000000238418579,
+      "friction": {
+        "coulomb": 0.06470079720020294,
+        "stictionExtra": 0.0030298898927867413,
+        "stribeckVel": 0.07110430300235748,
+        "viscous": 0.0002894870121963322
+      },
+      "inertia": 0.0005000000237487257,
+      "maxLimit": [
+        -1.2910000085830688,
+        0,
+        0
+      ],
+      "minLimit": [
+        1.187000036239624,
+        0,
+        0
+      ],
+      "name": "joint_02_thumb_cmc_flex",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.06526338309049606,
+          -0.7302207350730896,
+          -0.2845996022224426,
+          0.6176741719245911
+        ],
+        "translation": [
+          0.017734210938215256,
+          -0.008437683805823326,
+          -0.015888964757323265
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "effortLimit": 0.6000000238418579,
+      "friction": {
+        "coulomb": 0.08715780079364777,
+        "stictionExtra": 0.04884969815611839,
+        "stribeckVel": 0.21952100098133087,
+        "viscous": 0.0017601900035515428
+      },
+      "inertia": 0.0005000000237487257,
+      "maxLimit": [
+        0,
+        0.6980000138282776,
+        0
+      ],
+      "minLimit": [
+        0,
+        -1.4839999675750732,
+        0
+      ],
+      "name": "joint_03_thumb_cmc_abd",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.09192977100610733,
+          0.3425177037715912,
+          0.023366965353488922,
+          0.9347109198570251
+        ],
+        "translation": [
+          0.00024787787697277963,
+          0.0005365826073102653,
+          -0.014753540977835655
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        -1,
+        0,
+        0
+      ],
+      "effortLimit": 0.30000001192092896,
+      "friction": {
+        "coulomb": 0.01358960010111332,
+        "stictionExtra": 0.010541300289332867,
+        "stribeckVel": 0.9530640244483948,
+        "viscous": 0.006713729817420244
+      },
+      "inertia": 0.00019999999494757503,
+      "maxLimit": [
+        -1.5700000524520874,
+        0,
+        0
+      ],
+      "minLimit": [
+        1.0470000505447388,
+        0,
+        0
+      ],
+      "name": "joint_04_thumb_mcp",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.012205970473587513,
+          0.04187678545713425,
+          -0.27956268191337585,
+          0.9591361284255981
+        ],
+        "translation": [
+          -4.200910552754067e-05,
+          2.6762661946122535e-05,
+          -0.0324956439435482
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        -1,
+        0,
+        0
+      ],
+      "effortLimit": 0.30000001192092896,
+      "friction": {
+        "coulomb": 0.019677400588989258,
+        "stictionExtra": 0.016604600474238396,
+        "stribeckVel": 0.35631799697875977,
+        "viscous": 0.002792449900880456
+      },
+      "inertia": 0.00019999999494757503,
+      "maxLimit": [
+        -1.5700000524520874,
+        0,
+        0
+      ],
+      "minLimit": [
+        1.0470000505447388,
+        0,
+        0
+      ],
+      "name": "joint_05_thumb_ip",
+      "parentLinkFromJoint": {
+        "translation": [
+          4.999999873689376e-05,
+          0,
+          -0.03500000014901161
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "name": "joint_06_thumb_tip_fixed",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.024540966376662254,
+          0,
+          0,
+          0.99969881772995
+        ],
+        "translation": [
+          0.00044188566971570253,
+          0.0014720304170623422,
+          -0.029867174103856087
+        ]
+      },
+      "type": "Hard"
+    },
+    {
+      "name": "joint_07_thumb_tip_sensor_frame_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_08_thumb_nail_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_09_thumb_middle_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_10_thumb_palm_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "axis": [
+        -1,
+        0,
+        0
+      ],
+      "effortLimit": 2,
+      "friction": {
+        "coulomb": 0.05340300127863884,
+        "stictionExtra": 0.009089309722185135,
+        "stribeckVel": 0.8291630148887634,
+        "viscous": 0.002805100055411458
+      },
+      "inertia": 0.0005000000237487257,
+      "maxLimit": [
+        -1.5700000524520874,
+        0,
+        0
+      ],
+      "minLimit": [
+        1.0470000505447388,
+        0,
+        0
+      ],
+      "name": "joint_09_index_finger_mcp_flex",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.017175795510411263,
+          -0.08551199734210968,
+          -0.04841330274939537,
+          0.9950119853019714
+        ],
+        "translation": [
+          0.02491770125925541,
+          0.003025546669960022,
+          -0.06920181959867477
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "effortLimit": 0.20000000298023224,
+      "friction": {
+        "coulomb": 0.016808699816465378,
+        "stictionExtra": 0.006054580211639404,
+        "stribeckVel": 0.03401929885149002,
+        "viscous": 5.495160075952299e-05
+      },
+      "inertia": 0.00019999999494757503,
+      "maxLimit": [
+        0,
+        0.6980000138282776,
+        0
+      ],
+      "minLimit": [
+        0,
+        -0.6980000138282776,
+        0
+      ],
+      "name": "joint_10_index_finger_mcp_abd",
+      "parentLinkFromJoint": {
+        "translation": [
+          0,
+          0.0012000000569969416,
+          -0.014499999582767487
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        -1,
+        0,
+        0
+      ],
+      "effortLimit": 0.30000001192092896,
+      "friction": {
+        "coulomb": 0.01416650041937828,
+        "stictionExtra": 0.00036072201328352094,
+        "stribeckVel": 0.6908159852027893,
+        "viscous": 0.005837750155478716
+      },
+      "inertia": 0.00019999999494757503,
+      "maxLimit": [
+        -2.0940001010894775,
+        0,
+        0
+      ],
+      "minLimit": [
+        1.0470000505447388,
+        0,
+        0
+      ],
+      "name": "joint_11_index_finger_pip",
+      "parentLinkFromJoint": {
+        "translation": [
+          0,
+          0,
+          -0.03759999945759773
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        -1,
+        0,
+        0
+      ],
+      "effortLimit": 0.30000001192092896,
+      "friction": {
+        "coulomb": 0.017707999795675278,
+        "stictionExtra": 0.0011074000503867865,
+        "stribeckVel": 1.4234999418258667,
+        "viscous": 0.0021147800143808126
+      },
+      "inertia": 0.00019999999494757503,
+      "maxLimit": [
+        -1.5700000524520874,
+        0,
+        0
+      ],
+      "minLimit": [
+        1.0470000505447388,
+        0,
+        0
+      ],
+      "name": "joint_12_index_finger_dip",
+      "parentLinkFromJoint": {
+        "translation": [
+          0,
+          0,
+          -0.029500000178813934
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "name": "joint_15_index_finger_tip_fixed",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.002826577750965953,
+          0,
+          0,
+          0.9999960064888
+        ],
+        "translation": [
+          -3.353659121785313e-05,
+          -0.00013760069850832224,
+          -0.024594606831669807
+        ]
+      },
+      "type": "Hard"
+    },
+    {
+      "name": "joint_16_index_finger_tip_sensor_frame_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_17_index_finger_nail_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_18_index_finger_middle_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_19_index_finger_proximal_abd_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_20_index_palm_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "axis": [
+        -1,
+        0,
+        0
+      ],
+      "effortLimit": 2,
+      "friction": {
+        "coulomb": 0.04768909886479378,
+        "stictionExtra": 0.03805990144610405,
+        "stribeckVel": 0.4607059955596924,
+        "viscous": 0.0034424199257045984
+      },
+      "inertia": 0.0005000000237487257,
+      "maxLimit": [
+        -1.5700000524520874,
+        0,
+        0
+      ],
+      "minLimit": [
+        1.0470000505447388,
+        0,
+        0
+      ],
+      "name": "joint_16_middle_finger_mcp_flex",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.016947153955698013,
+          -0.01068858988583088,
+          0.0005470011383295059,
+          0.9997991323471069
+        ],
+        "translation": [
+          0.0033479442354291677,
+          0.008003049530088902,
+          -0.07384369522333145
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "effortLimit": 0.20000000298023224,
+      "friction": {
+        "coulomb": 0.011126399971544743,
+        "stictionExtra": 0.005311300046741962,
+        "stribeckVel": 0.03423520177602768,
+        "viscous": 1.1852100215037353e-05
+      },
+      "inertia": 0.00019999999494757503,
+      "maxLimit": [
+        0,
+        0.6980000138282776,
+        0
+      ],
+      "minLimit": [
+        0,
+        -0.6980000138282776,
+        0
+      ],
+      "name": "joint_17_middle_finger_mcp_abd",
+      "parentLinkFromJoint": {
+        "translation": [
+          0,
+          0.0012000000569969416,
+          -0.014499999582767487
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        -1,
+        0,
+        0
+      ],
+      "effortLimit": 0.30000001192092896,
+      "friction": {
+        "coulomb": 0.011488099582493305,
+        "stictionExtra": 0.008300789631903172,
+        "stribeckVel": 1.8247599601745605,
+        "viscous": 0.005033759865909815
+      },
+      "inertia": 0.00019999999494757503,
+      "maxLimit": [
+        -2.0940001010894775,
+        0,
+        0
+      ],
+      "minLimit": [
+        1.0470000505447388,
+        0,
+        0
+      ],
+      "name": "joint_18_middle_finger_pip",
+      "parentLinkFromJoint": {
+        "translation": [
+          0,
+          0,
+          -0.03759999945759773
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        -1,
+        0,
+        0
+      ],
+      "effortLimit": 0.30000001192092896,
+      "friction": {
+        "coulomb": 0.009887180291116238,
+        "stictionExtra": 0.0031361898873001337,
+        "stribeckVel": 0.07869719713926315,
+        "viscous": 0.0024278999771922827
+      },
+      "inertia": 0.00019999999494757503,
+      "maxLimit": [
+        -1.5700000524520874,
+        0,
+        0
+      ],
+      "minLimit": [
+        1.0470000505447388,
+        0,
+        0
+      ],
+      "name": "joint_19_middle_finger_dip",
+      "parentLinkFromJoint": {
+        "translation": [
+          0,
+          0,
+          -0.029500000178813934
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "name": "joint_25_middle_finger_tip_fixed",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.002826577750965953,
+          0,
+          0,
+          0.9999960064888
+        ],
+        "translation": [
+          -3.353659121785313e-05,
+          -0.00013760069850832224,
+          -0.024594606831669807
+        ]
+      },
+      "type": "Hard"
+    },
+    {
+      "name": "joint_26_middle_finger_tip_sensor_frame_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_27_middle_finger_nail_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_28_middle_finger_middle_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_29_middle_finger_proximal_abd_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_30_middle_palm_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "axis": [
+        -1,
+        0,
+        0
+      ],
+      "effortLimit": 2,
+      "friction": {
+        "coulomb": 0.04128490015864372,
+        "stictionExtra": 0.048033300787210464,
+        "stribeckVel": 0.28047600388526917,
+        "viscous": 0.008658500388264656
+      },
+      "inertia": 0.0005000000237487257,
+      "maxLimit": [
+        -1.5700000524520874,
+        0,
+        0
+      ],
+      "minLimit": [
+        1.0470000505447388,
+        0,
+        0
+      ],
+      "name": "joint_23_ring_finger_mcp_flex",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.005340816453099251,
+          0.05482413247227669,
+          0.033576641231775284,
+          0.9979170560836792
+        ],
+        "translation": [
+          -0.017613133415579796,
+          0.005292627494782209,
+          -0.06600377708673477
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "effortLimit": 0.20000000298023224,
+      "friction": {
+        "coulomb": 0.024357400834560394,
+        "stictionExtra": 0.003712200094014406,
+        "stribeckVel": 2.930190086364746,
+        "viscous": 1.0730000212788582e-05
+      },
+      "inertia": 0.00019999999494757503,
+      "maxLimit": [
+        0,
+        0.6980000138282776,
+        0
+      ],
+      "minLimit": [
+        0,
+        -0.6980000138282776,
+        0
+      ],
+      "name": "joint_24_ring_finger_mcp_abd",
+      "parentLinkFromJoint": {
+        "translation": [
+          0,
+          0.0012000000569969416,
+          -0.014499999582767487
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        -1,
+        0,
+        0
+      ],
+      "effortLimit": 0.30000001192092896,
+      "friction": {
+        "coulomb": 0.023535899817943573,
+        "stictionExtra": 0.006766289938241243,
+        "stribeckVel": 1.6579400300979614,
+        "viscous": 0.004485209938138723
+      },
+      "inertia": 0.00019999999494757503,
+      "maxLimit": [
+        -2.0940001010894775,
+        0,
+        0
+      ],
+      "minLimit": [
+        1.0470000505447388,
+        0,
+        0
+      ],
+      "name": "joint_25_ring_finger_pip",
+      "parentLinkFromJoint": {
+        "translation": [
+          0,
+          0,
+          -0.03759999945759773
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        -1,
+        0,
+        0
+      ],
+      "effortLimit": 0.30000001192092896,
+      "friction": {
+        "coulomb": 0.017059199512004852,
+        "stictionExtra": 0.0004378400044515729,
+        "stribeckVel": 0.03787979856133461,
+        "viscous": 0.00012579299800563604
+      },
+      "inertia": 0.00019999999494757503,
+      "maxLimit": [
+        -1.5700000524520874,
+        0,
+        0
+      ],
+      "minLimit": [
+        1.0470000505447388,
+        0,
+        0
+      ],
+      "name": "joint_26_ring_finger_dip",
+      "parentLinkFromJoint": {
+        "translation": [
+          0,
+          0,
+          -0.029500000178813934
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "name": "joint_35_ring_finger_tip_fixed",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.002826577750965953,
+          0,
+          0,
+          0.9999960064888
+        ],
+        "translation": [
+          -3.353656211402267e-05,
+          -0.00013760069850832224,
+          -0.024594606831669807
+        ]
+      },
+      "type": "Hard"
+    },
+    {
+      "name": "joint_36_ring_finger_tip_sensor_frame_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_37_ring_finger_nail_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_38_ring_finger_middle_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_39_ring_finger_proximal_abd_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_40_ring_palm_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "axis": [
+        -1,
+        0,
+        0
+      ],
+      "effortLimit": 2,
+      "friction": {
+        "coulomb": 0.0284791998565197,
+        "stictionExtra": 0.001529959961771965,
+        "stribeckVel": 0.746554970741272,
+        "viscous": 0.016829099506139755
+      },
+      "inertia": 0.0005000000237487257,
+      "maxLimit": [
+        -1.5700000524520874,
+        0,
+        0
+      ],
+      "minLimit": [
+        1.0470000505447388,
+        0,
+        0
+      ],
+      "name": "joint_30_pinky_mcp_flex",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.005287146661430597,
+          0.10874517261981964,
+          0.06567830592393875,
+          0.9918835163116455
+        ],
+        "translation": [
+          -0.035538140684366226,
+          0.0004331683157943189,
+          -0.05647630989551544
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "effortLimit": 0.20000000298023224,
+      "friction": {
+        "coulomb": 0.025466399267315865,
+        "stictionExtra": 0.0008819799986667931,
+        "stribeckVel": 0.40896400809288025,
+        "viscous": 1.0768399988592137e-05
+      },
+      "inertia": 0.00019999999494757503,
+      "maxLimit": [
+        0,
+        0.6980000138282776,
+        0
+      ],
+      "minLimit": [
+        0,
+        -0.6980000138282776,
+        0
+      ],
+      "name": "joint_31_pinky_mcp_abd",
+      "parentLinkFromJoint": {
+        "translation": [
+          0,
+          0.0012000000569969416,
+          -0.014499999582767487
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        -1,
+        0,
+        0
+      ],
+      "effortLimit": 0.30000001192092896,
+      "friction": {
+        "coulomb": 0.013349000364542007,
+        "stictionExtra": 0.003032959997653961,
+        "stribeckVel": 1.2086900472640991,
+        "viscous": 0.0020260498858988285
+      },
+      "inertia": 0.00019999999494757503,
+      "maxLimit": [
+        -2.0940001010894775,
+        0,
+        0
+      ],
+      "minLimit": [
+        1.0470000505447388,
+        0,
+        0
+      ],
+      "name": "joint_32_pinky_pip",
+      "parentLinkFromJoint": {
+        "translation": [
+          0,
+          0,
+          -0.03359999880194664
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        -1,
+        0,
+        0
+      ],
+      "effortLimit": 0.30000001192092896,
+      "friction": {
+        "coulomb": 0.01122680027037859,
+        "stictionExtra": 0.0006320960237644613,
+        "stribeckVel": 2.1214699745178223,
+        "viscous": 0.00366500997915864
+      },
+      "inertia": 0.00019999999494757503,
+      "maxLimit": [
+        -1.5700000524520874,
+        0,
+        0
+      ],
+      "minLimit": [
+        1.0470000505447388,
+        0,
+        0
+      ],
+      "name": "joint_33_pinky_dip",
+      "parentLinkFromJoint": {
+        "translation": [
+          0,
+          0,
+          -0.027499999850988388
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "name": "joint_45_pinky_tip_fixed",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.01003547478467226,
+          0,
+          0,
+          0.9999496340751648
+        ],
+        "translation": [
+          -3.353661304572597e-05,
+          0.0004950577858835459,
+          -0.024590007960796356
+        ]
+      },
+      "type": "Hard"
+    },
+    {
+      "name": "joint_46_pinky_tip_sensor_frame_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_47_pinky_nail_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_48_pinky_middle_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_49_pinky_proximal_abd_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_50_pinky_proximal_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_51_adductor_pollicis_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_52_thenar_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_53_midpalm_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_54_hypothenar_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_55_palm_index_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_56_palm_middle_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_57_palm_ring_cover_fixed",
+      "type": "Hard"
+    },
+    {
+      "name": "joint_58_wrist_imu_frame_fixed",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.5637261271476746,
+          0.44210681319236755,
+          -0.5692681074142456,
+          -0.40334630012512207
+        ],
+        "translation": [
+          -0.012836700305342674,
+          0.007682470139116049,
+          -0.03098450042307377
+        ]
+      },
+      "type": "Hard"
+    }
+  ],
+  "links": [
+    {
+      "centerOfMass": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "colliderType": "None",
+      "mass": 0.001,
+      "momentOfInertia": [
+        1e-07,
+        0.0,
+        0.0,
+        1e-07,
+        0.0,
+        1e-07
+      ],
+      "name": "link_00_hand_root",
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/mount_render.glb"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        -0.002318189712241292,
+        0.0032254932448267937,
+        -0.03641456738114357
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.23229999840259552,
+      "momentOfInertia": [
+        9.173725266009569e-05,
+        3.4736095244625176e-07,
+        5.141521796758752e-06,
+        0.0001493176823714748,
+        6.634217243117746e-06,
+        8.014972263481468e-05
+      ],
+      "name": "link_01_wrist",
+      "parentLink": 0,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/wrist_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/wrist_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        -0.0004782348987646401,
+        0.0009990675607696176,
+        -0.0072439503856003284
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.010999999940395355,
+      "momentOfInertia": [
+        7.92647483649489e-07,
+        1.4350729493628478e-09,
+        7.210264385548726e-08,
+        7.695667250118277e-07,
+        -3.368393208802445e-08,
+        6.658885922661284e-07
+      ],
+      "name": "link_02_thumb_proximal",
+      "parentLink": 1,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/thumb_proximal_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/thumb_proximal_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        -0.0001609452156117186,
+        0.000312785676214844,
+        -0.013090039603412151
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.03359999880194664,
+      "momentOfInertia": [
+        4.051467385579599e-06,
+        5.4444097230543775e-08,
+        -1.0036101372179473e-07,
+        4.121882284380263e-06,
+        -2.63124970700801e-08,
+        1.2816383332392434e-06
+      ],
+      "name": "link_03_thumb_proximal_abd",
+      "parentLink": 2,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/thumb_proximal_abd_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/thumb_proximal_abd_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        3.993338759755716e-05,
+        4.249380403109626e-09,
+        -0.017499106004834175
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.038100000470876694,
+      "momentOfInertia": [
+        6.387075700331479e-06,
+        4.950575539786062e-12,
+        -2.0622914576051699e-07,
+        6.3600027715438046e-06,
+        8.006726358311678e-12,
+        1.2898320846943534e-06
+      ],
+      "name": "link_04_thumb_middle",
+      "parentLink": 3,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/thumb_middle_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/thumb_middle_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        0.0009249174036085606,
+        0.003407211508601904,
+        -0.008998019620776176
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.00570000009611249,
+      "momentOfInertia": [
+        5.426443294709316e-07,
+        1.81946475663608e-08,
+        -4.7635438704674016e-08,
+        6.148057423160935e-07,
+        1.1970743685196794e-07,
+        2.2540949373706098e-07
+      ],
+      "name": "link_05_thumb_distal",
+      "parentLink": 4,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/thumb_distal_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/thumb_distal_collision.mochi.h5"
+    },
+    {
+      "name": "link_08_thumb_tip",
+      "parentLink": 5
+    },
+    {
+      "centerOfMass": [
+        4.481938049138989e-06,
+        -0.001460556872189045,
+        -0.01677756756544113
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.006000000052154064,
+      "momentOfInertia": [
+        3.0376537552001537e-07,
+        -2.769724206930224e-11,
+        -2.3131423165789755e-10,
+        3.633852827533701e-07,
+        4.622675930932019e-08,
+        2.3997563403099775e-07
+      ],
+      "name": "link_07_thumb_pad",
+      "parentLink": 5,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/thumb_tip_sensor_frame_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/thumb_tip_sensor_frame_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        -4.7744229959789664e-05,
+        0.006800581701099873,
+        -0.02210094965994358
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010714777745306492,
+      "momentOfInertia": [
+        1.6300750971254274e-08,
+        1.4923840158456714e-12,
+        7.71693852482519e-13,
+        3.3527175702374734e-08,
+        1.0609778611225806e-09,
+        1.9050871102876954e-08
+      ],
+      "name": "link_06_thumb_nail",
+      "parentLink": 5,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/thumb_nail_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/thumb_nail_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        4.935534889227711e-05,
+        -0.008070605807006359,
+        -0.012389503419399261
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        1.0937309724567967e-07,
+        8.37511743984054e-12,
+        -2.2247804726954756e-12,
+        1.3271892385091633e-07,
+        8.782882865432384e-09,
+        4.2459586069298894e-08
+      ],
+      "name": "link_09_thumb_middle_cover",
+      "parentLink": 4,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/thumb_middle_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/thumb_middle_cover_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        0.0036737797781825066,
+        -0.014602203853428364,
+        -0.0066099949181079865
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        1.6243993172793125e-07,
+        -4.099298678283958e-08,
+        -4.0716276572538845e-08,
+        3.80756233653301e-07,
+        1.9119377192566844e-09,
+        2.6809914288605796e-07
+      ],
+      "name": "link_10_thumb_palm_cover",
+      "parentLink": 2,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/thumb_palm_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/thumb_palm_cover_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        0.0008676820434629917,
+        0.0016269583720713854,
+        -0.007156216539442539
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.011599999852478504,
+      "momentOfInertia": [
+        9.16370709092007e-07,
+        1.815164374363576e-08,
+        -6.379661243727242e-08,
+        8.908390896067431e-07,
+        1.703861762791803e-08,
+        7.53035294565052e-07
+      ],
+      "name": "link_09_index_finger_proximal",
+      "parentLink": 1,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_proximal_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_proximal_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        8.239076976224169e-08,
+        -1.2584182229602447e-07,
+        -0.018799766898155212
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.033900000154972076,
+      "momentOfInertia": [
+        7.014603397692554e-06,
+        2.7933722002160266e-10,
+        -2.262860038237946e-11,
+        7.014284165052231e-06,
+        2.1231875979577097e-10,
+        9.145853709924268e-07
+      ],
+      "name": "link_10_index_finger_proximal_abd",
+      "parentLink": 11,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_proximal_abd_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_proximal_abd_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        1.4271992654357746e-07,
+        0.0002477239759173244,
+        -0.01903650164604187
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.021199999377131462,
+      "momentOfInertia": [
+        2.405263558102888e-06,
+        6.446398276294119e-11,
+        1.464565101139126e-11,
+        2.476260760886362e-06,
+        -5.570266026211357e-08,
+        6.541941957038944e-07
+      ],
+      "name": "link_11_index_finger_middle",
+      "parentLink": 12,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_middle_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_middle_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        4.363347761682235e-05,
+        0.002745272358879447,
+        -0.007189449388533831
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.004900000058114529,
+      "momentOfInertia": [
+        3.6417239357433573e-07,
+        -5.158227733836895e-10,
+        1.6734927887895878e-09,
+        4.38857483686661e-07,
+        7.927549461328454e-08,
+        1.99839405468083e-07
+      ],
+      "name": "link_12_index_finger_distal",
+      "parentLink": 13,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_distal_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_distal_collision.mochi.h5"
+    },
+    {
+      "name": "link_15_index_finger_tip",
+      "parentLink": 14
+    },
+    {
+      "centerOfMass": [
+        1.0398480299045332e-06,
+        -0.001161865540780127,
+        -0.014968841336667538
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.002899999963119626,
+      "momentOfInertia": [
+        9.677832224497251e-08,
+        2.11445444486813e-12,
+        3.014058403902342e-12,
+        1.0814713391482655e-07,
+        2.0277981960248326e-08,
+        7.222329401201932e-08
+      ],
+      "name": "link_14_index_finger_pad",
+      "parentLink": 14,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_tip_sensor_frame_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_tip_sensor_frame_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        0.00010134311742149293,
+        0.0063105858862400055,
+        -0.019310690462589264
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0006177729810588062,
+      "momentOfInertia": [
+        6.812197028693845e-09,
+        4.707839478500231e-13,
+        -4.561034275957221e-12,
+        1.2816854244590559e-08,
+        3.203944748397802e-11,
+        6.69459643276582e-09
+      ],
+      "name": "link_13_index_finger_nail",
+      "parentLink": 14,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_nail_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_nail_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        0.00015724654076620936,
+        -0.005683824885636568,
+        -0.014297373592853546
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        3.295165384997745e-08,
+        -3.5597530478881367e-10,
+        2.574901229734916e-11,
+        5.738100483654307e-08,
+        6.871994084889366e-10,
+        4.933871622370134e-08
+      ],
+      "name": "link_18_index_finger_middle_cover",
+      "parentLink": 13,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_middle_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_middle_cover_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        0.00010403334454167634,
+        -0.006806893274188042,
+        -0.01401127316057682
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        8.443355170584255e-08,
+        -2.384071551286837e-10,
+        1.0420043994319172e-10,
+        1.1035319857910508e-07,
+        2.145872812775451e-09,
+        5.348710985231264e-08
+      ],
+      "name": "link_19_index_finger_proximal_abd_cover",
+      "parentLink": 12,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_proximal_abd_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_proximal_abd_cover_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        0.003714681603014469,
+        -0.009128251112997532,
+        -0.0016980444779619575
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        5.594294449906556e-08,
+        -1.8305858162648292e-08,
+        -2.319978653630983e-09,
+        7.379793487416464e-08,
+        3.830755712641576e-09,
+        6.166884958247465e-08
+      ],
+      "name": "link_20_index_palm_cover",
+      "parentLink": 11,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_palm_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_palm_cover_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        0.0008676820434629917,
+        0.0016269583720713854,
+        -0.007156216539442539
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.011599999852478504,
+      "momentOfInertia": [
+        9.16370709092007e-07,
+        1.815164374363576e-08,
+        -6.379661243727242e-08,
+        8.908390896067431e-07,
+        1.703861762791803e-08,
+        7.53035294565052e-07
+      ],
+      "name": "link_16_middle_finger_proximal",
+      "parentLink": 1,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_proximal_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_proximal_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        8.239076976224169e-08,
+        -1.2584182229602447e-07,
+        -0.018799766898155212
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.033900000154972076,
+      "momentOfInertia": [
+        7.014603397692554e-06,
+        2.7933722002160266e-10,
+        -2.262860038237946e-11,
+        7.014284165052231e-06,
+        2.1231875979577097e-10,
+        9.145853709924268e-07
+      ],
+      "name": "link_17_middle_finger_proximal_abd",
+      "parentLink": 21,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_proximal_abd_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_proximal_abd_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        1.4271992654357746e-07,
+        0.0002477239759173244,
+        -0.01903650164604187
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.021199999377131462,
+      "momentOfInertia": [
+        2.405263558102888e-06,
+        6.446398276294119e-11,
+        1.464565101139126e-11,
+        2.476260760886362e-06,
+        -5.570266026211357e-08,
+        6.541941957038944e-07
+      ],
+      "name": "link_18_middle_finger_middle",
+      "parentLink": 22,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_middle_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_middle_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        4.363347761682235e-05,
+        0.002745272358879447,
+        -0.007189449388533831
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.004900000058114529,
+      "momentOfInertia": [
+        3.6417239357433573e-07,
+        -5.158227733836895e-10,
+        1.6734927887895878e-09,
+        4.38857483686661e-07,
+        7.927549461328454e-08,
+        1.99839405468083e-07
+      ],
+      "name": "link_19_middle_finger_distal",
+      "parentLink": 23,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_distal_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_distal_collision.mochi.h5"
+    },
+    {
+      "name": "link_22_middle_finger_tip",
+      "parentLink": 24
+    },
+    {
+      "centerOfMass": [
+        1.0398480299045332e-06,
+        -0.001161865540780127,
+        -0.014968841336667538
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.002899999963119626,
+      "momentOfInertia": [
+        9.677832224497251e-08,
+        2.11445444486813e-12,
+        3.014058403902342e-12,
+        1.0814713391482655e-07,
+        2.0277981960248326e-08,
+        7.222329401201932e-08
+      ],
+      "name": "link_21_middle_finger_pad",
+      "parentLink": 24,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_tip_sensor_frame_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_tip_sensor_frame_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "name": "link_20_middle_finger_nail",
+      "parentLink": 24,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_nail_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_nail_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        0.00015724654076620936,
+        -0.005683824885636568,
+        -0.014297373592853546
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        3.295165384997745e-08,
+        -3.5597530478881367e-10,
+        2.574901229734916e-11,
+        5.738100483654307e-08,
+        6.871994084889366e-10,
+        4.933871622370134e-08
+      ],
+      "name": "link_28_middle_finger_middle_cover",
+      "parentLink": 23,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_middle_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_middle_cover_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        0.00010403334454167634,
+        -0.006806893274188042,
+        -0.01401127316057682
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        8.443355170584255e-08,
+        -2.384071551286837e-10,
+        1.0420043994319172e-10,
+        1.1035319857910508e-07,
+        2.145872812775451e-09,
+        5.348710985231264e-08
+      ],
+      "name": "link_29_middle_finger_proximal_abd_cover",
+      "parentLink": 22,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_proximal_abd_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_proximal_abd_cover_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        0.00022675945365335792,
+        -0.013224052265286446,
+        -0.0017364644445478916
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        3.9446543809162904e-08,
+        1.998386567336752e-09,
+        -5.320336393666025e-10,
+        6.329472768129563e-08,
+        3.297347506148185e-09,
+        3.8213325836977674e-08
+      ],
+      "name": "link_30_middle_palm_cover",
+      "parentLink": 21,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/middle_palm_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/middle_palm_cover_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        0.0008676820434629917,
+        0.0016269583720713854,
+        -0.007156216539442539
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.011599999852478504,
+      "momentOfInertia": [
+        9.16370709092007e-07,
+        1.815164374363576e-08,
+        -6.379661243727242e-08,
+        8.908390896067431e-07,
+        1.703861762791803e-08,
+        7.53035294565052e-07
+      ],
+      "name": "link_23_ring_finger_proximal",
+      "parentLink": 1,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_proximal_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_proximal_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        8.239076976224169e-08,
+        -1.2584182229602447e-07,
+        -0.018799766898155212
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.033900000154972076,
+      "momentOfInertia": [
+        7.014603397692554e-06,
+        2.7933722002160266e-10,
+        -2.262860038237946e-11,
+        7.014284165052231e-06,
+        2.1231875979577097e-10,
+        9.145853709924268e-07
+      ],
+      "name": "link_24_ring_finger_proximal_abd",
+      "parentLink": 31,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_proximal_abd_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_proximal_abd_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        1.4271992654357746e-07,
+        0.0002477239759173244,
+        -0.01903650164604187
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.021199999377131462,
+      "momentOfInertia": [
+        2.405263558102888e-06,
+        6.446398276294119e-11,
+        1.464565101139126e-11,
+        2.476260760886362e-06,
+        -5.570266026211357e-08,
+        6.541941957038944e-07
+      ],
+      "name": "link_25_ring_finger_middle",
+      "parentLink": 32,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_middle_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_middle_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        4.363347761682235e-05,
+        0.002745272358879447,
+        -0.007189449388533831
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.004900000058114529,
+      "momentOfInertia": [
+        3.6417239357433573e-07,
+        -5.158228288948408e-10,
+        1.6734927887895878e-09,
+        4.38857483686661e-07,
+        7.927549461328454e-08,
+        1.99839405468083e-07
+      ],
+      "name": "link_26_ring_finger_distal",
+      "parentLink": 33,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_distal_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_distal_collision.mochi.h5"
+    },
+    {
+      "name": "link_29_ring_finger_tip",
+      "parentLink": 34
+    },
+    {
+      "centerOfMass": [
+        1.0398622407592484e-06,
+        -0.001161865540780127,
+        -0.014968841336667538
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.002899999963119626,
+      "momentOfInertia": [
+        9.677832224497251e-08,
+        2.114470924741152e-12,
+        3.0143233829132976e-12,
+        1.0814713391482655e-07,
+        2.0277981960248326e-08,
+        7.222329401201932e-08
+      ],
+      "name": "link_28_ring_finger_pad",
+      "parentLink": 34,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_tip_sensor_frame_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_tip_sensor_frame_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "name": "link_27_ring_finger_nail",
+      "parentLink": 34,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_nail_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_nail_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        0.00015724654076620936,
+        -0.005683824885636568,
+        -0.014297373592853546
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        3.295165384997745e-08,
+        -3.5597530478881367e-10,
+        2.574901229734916e-11,
+        5.738100483654307e-08,
+        6.871994084889366e-10,
+        4.933871622370134e-08
+      ],
+      "name": "link_38_ring_finger_middle_cover",
+      "parentLink": 33,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_middle_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_middle_cover_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        0.00010403334454167634,
+        -0.006806893274188042,
+        -0.01401127316057682
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        8.443355170584255e-08,
+        -2.384071551286837e-10,
+        1.0420043994319172e-10,
+        1.1035319857910508e-07,
+        2.145872812775451e-09,
+        5.348710985231264e-08
+      ],
+      "name": "link_39_ring_finger_proximal_abd_cover",
+      "parentLink": 32,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_proximal_abd_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_proximal_abd_cover_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        -0.0007245258893817663,
+        -0.012620789930224419,
+        -0.002069431124255061
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        4.3747803601945634e-08,
+        -1.4458640951175994e-09,
+        -1.8670975876489138e-09,
+        6.244851391556949e-08,
+        2.4694464251240333e-09,
+        3.284463545583094e-08
+      ],
+      "name": "link_40_ring_palm_cover",
+      "parentLink": 31,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/ring_palm_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/ring_palm_cover_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        0.0008820172515697777,
+        0.0016362951137125492,
+        -0.007153634913265705
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.011599999852478504,
+      "momentOfInertia": [
+        9.174634101327683e-07,
+        1.875028665665468e-08,
+        -6.389122830796623e-08,
+        8.912329008126108e-07,
+        1.700743013088868e-08,
+        7.527115712946397e-07
+      ],
+      "name": "link_30_pinky_proximal",
+      "parentLink": 1,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/index_finger_proximal_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/index_finger_proximal_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        1.1597534239626839e-06,
+        4.565386007016059e-07,
+        -0.0167851559817791
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.030400000512599945,
+      "momentOfInertia": [
+        5.379079539125087e-06,
+        1.573884356176336e-10,
+        -1.215283290667557e-10,
+        5.3798094086232595e-06,
+        2.2404186839075635e-10,
+        8.177249242180551e-07
+      ],
+      "name": "link_31_pinky_proximal_abd",
+      "parentLink": 41,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/pinky_proximal_abd_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/pinky_proximal_abd_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        -2.8723993850121587e-08,
+        0.0002643008774612099,
+        -0.017885619774460793
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.018799999728798866,
+      "momentOfInertia": [
+        1.986822553590173e-06,
+        5.056051410878837e-11,
+        3.212984045486422e-11,
+        2.058308837149525e-06,
+        -4.703678158080038e-08,
+        5.865249477210455e-07
+      ],
+      "name": "link_32_pinky_middle",
+      "parentLink": 42,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/pinky_middle_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/pinky_middle_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        4.3633455788949504e-05,
+        0.0029292884282767773,
+        -0.0071164583787322044
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.004900000058114529,
+      "momentOfInertia": [
+        3.6417239357433573e-07,
+        -5.5869764370442e-10,
+        1.6596704011107022e-09,
+        4.3462250687298365e-07,
+        8.531649342558012e-08,
+        2.0407438228176034e-07
+      ],
+      "name": "link_33_pinky_distal",
+      "parentLink": 43,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/pinky_distal_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/pinky_distal_collision.mochi.h5"
+    },
+    {
+      "name": "link_36_pinky_tip",
+      "parentLink": 44
+    },
+    {
+      "centerOfMass": [
+        1.0398450740467524e-06,
+        -0.0007764584152027965,
+        -0.014993773773312569
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.002899999963119626,
+      "momentOfInertia": [
+        9.677832224497251e-08,
+        2.0357077568783355e-12,
+        3.0676962706199795e-12,
+        1.0708055242503178e-07,
+        2.1174862752104673e-08,
+        7.328988260724145e-08
+      ],
+      "name": "link_35_pinky_pad",
+      "parentLink": 44,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/pinky_tip_sensor_frame_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/pinky_tip_sensor_frame_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        0.0002020142856054008,
+        0.006817651446908712,
+        -0.019137470051646233
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0006184015655890107,
+      "momentOfInertia": [
+        6.816722297742217e-09,
+        5.222082532022054e-13,
+        -4.492894337820852e-12,
+        1.2819374894945668e-08,
+        1.9153376107361453e-10,
+        6.704377941701978e-09
+      ],
+      "name": "link_34_pinky_nail",
+      "parentLink": 44,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/pinky_nail_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/pinky_nail_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        -0.00010115892655448988,
+        -0.005592138972133398,
+        -0.013398122042417526
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        2.7570717264779887e-08,
+        -2.3093449895428275e-12,
+        3.765367737659092e-13,
+        5.1462034633686926e-08,
+        3.633423839577432e-10,
+        4.7834653571499075e-08
+      ],
+      "name": "link_48_pinky_middle_cover",
+      "parentLink": 43,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/pinky_middle_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/pinky_middle_cover_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        -1.0689880127756624e-06,
+        -0.0066925841383636,
+        -0.012093843892216682
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        6.58120242746918e-08,
+        3.0540669819500987e-12,
+        -4.5456010917127587e-13,
+        9.076802598428912e-08,
+        2.207903415651913e-09,
+        5.0995314637702904e-08
+      ],
+      "name": "link_49_pinky_proximal_abd_cover",
+      "parentLink": 42,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/pinky_proximal_abd_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/pinky_proximal_abd_cover_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        -0.0035714663099497557,
+        -0.010408282279968262,
+        -0.0029377208556979895
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        4.763581529232397e-08,
+        2.0227096442226866e-08,
+        1.3515194519087004e-09,
+        7.198988072332213e-08,
+        8.113770211259919e-10,
+        6.672478747304922e-08
+      ],
+      "name": "link_50_pinky_proximal_cover",
+      "parentLink": 41,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/pinky_proximal_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/pinky_proximal_cover_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        0.037648145109415054,
+        -0.0006976128206588328,
+        -0.030699597671628
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        9.427844105402983e-08,
+        1.0815607964786977e-08,
+        -1.2436689456052363e-09,
+        9.527784072815848e-08,
+        4.070482173545997e-09,
+        3.55692186815304e-08
+      ],
+      "name": "link_51_adductor_pollicis_cover",
+      "parentLink": 1,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/adductor_pollicis_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/adductor_pollicis_cover_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        0.014823752455413342,
+        -0.023248065263032913,
+        -0.01897333189845085
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        2.8099276505599846e-07,
+        -7.129699053365357e-09,
+        5.5606939497465646e-08,
+        3.457336958945234e-07,
+        6.457652546032477e-08,
+        1.3727613179526088e-07
+      ],
+      "name": "link_52_thenar_cover",
+      "parentLink": 1,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/thenar_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/thenar_cover_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        -0.0038802868220955133,
+        -0.012145759537816048,
+        -0.04249056801199913
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        6.5456241316042e-08,
+        -4.1639927061964954e-09,
+        1.2982797059635232e-08,
+        9.656868371621385e-08,
+        1.360241785874905e-08,
+        5.189851748355068e-08
+      ],
+      "name": "link_53_midpalm_cover",
+      "parentLink": 1,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/midpalm_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/midpalm_cover_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        -0.027310732752084732,
+        -0.01640678569674492,
+        -0.02165968343615532
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        2.4061128556240874e-07,
+        3.215502886178001e-08,
+        -3.8371098298739525e-08,
+        2.94728664584909e-07,
+        3.503835088736196e-08,
+        1.334593520141425e-07
+      ],
+      "name": "link_54_hypothenar_cover",
+      "parentLink": 1,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/hypothenar_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/hypothenar_cover_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        0.028736388310790062,
+        -0.007782212924212217,
+        -0.0642172321677208
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        6.523686124637607e-08,
+        -1.7508407168520534e-08,
+        -1.3993917136190248e-08,
+        8.622883740372345e-08,
+        2.419866307334928e-09,
+        7.14760375331025e-08
+      ],
+      "name": "link_55_palm_index_cover",
+      "parentLink": 1,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/palm_index_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/palm_index_cover_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        0.004023548681288958,
+        -0.010328314267098904,
+        -0.06358702480792999
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        2.532777365615857e-08,
+        2.732241766167931e-09,
+        1.0087011226289633e-09,
+        5.108075384896438e-08,
+        -2.0272687972777703e-09,
+        3.321011732282386e-08
+      ],
+      "name": "link_56_palm_middle_cover",
+      "parentLink": 1,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/palm_middle_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/palm_middle_cover_collision.mochi.h5"
+    },
+    {
+      "boundaryElementType": "P1Q1",
+      "centerOfMass": [
+        -0.017212945967912674,
+        -0.007795718032866716,
+        -0.06642631441354752
+      ],
+      "contact": {
+        "coulombFrictionCoefficient": 1,
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503
+      },
+      "mass": 0.0010000000474974513,
+      "momentOfInertia": [
+        4.978311096692778e-08,
+        -7.096780385573709e-10,
+        -7.1749099994633525e-09,
+        6.727893264724116e-08,
+        7.875601504281349e-09,
+        3.560429817639488e-08
+      ],
+      "name": "link_57_palm_ring_cover",
+      "parentLink": 1,
+      "renderModel": "@bots/hands/wuji_hand2_2/left/render/palm_ring_cover_render.glb",
+      "shape": "@bots/hands/wuji_hand2_2/left/collision/palm_ring_cover_collision.mochi.h5"
+    },
+    {
+      "name": "link_58_wrist_imu_frame",
+      "parentLink": 1
+    }
+  ],
+  "name": "wuji_hand2_2_left_registry_hand_root"
+}

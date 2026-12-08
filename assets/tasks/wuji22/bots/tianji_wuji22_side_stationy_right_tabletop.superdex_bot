@@ -1,0 +1,31 @@
+{
+  "name": "tianji_wuji22_side_stationy_right_tabletop",
+  "base": "tianji_m6_wuji22_registry_right.superdex_bot",
+  "modifications": [
+    {
+      "AttachBot": {
+        "enabled": true,
+        "joint": {
+          "name": "task_origin_joint",
+          "type": "Hard",
+          "parentLinkFromJoint": {
+            "rotation": [
+              -0.707106781,
+              -0.0,
+              -0.0,
+              0.707106781
+            ],
+            "translation": [
+              -0.0322,
+              -0.411,
+              -0.0378
+            ]
+          }
+        },
+        "name": "task_origin",
+        "parentLinkName": "Base_R",
+        "path": "@bots/lab_scenes/tianji_side_tabletop/task_origin.superdex_bot"
+      }
+    }
+  ]
+}

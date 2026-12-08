@@ -1,0 +1,136 @@
+{
+  "bots": [
+    {
+      "name": "fr3_wuji",
+      "path": "//wuji22/bots/fr3_v2_wuji22_registry_skinned_rigid_tips_right.superdex_bot",
+      "initialPose": [
+        0.0,
+        -0.785398,
+        0.0,
+        -2.356194,
+        0.0,
+        1.570796,
+        1.570796,
+        0.1926,
+        -0.37,
+        0.2088,
+        0.2429,
+        0.2542,
+        0.0756,
+        0.1179,
+        0.1173,
+        0.2511,
+        0.1542,
+        0.1594,
+        0.16,
+        0.1083,
+        0.1505,
+        0.2391,
+        0.1346,
+        0.1007,
+        0.2693,
+        0.2425,
+        0.1008
+      ],
+      "parentFromBot": {
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "translation": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "fr3_wuji_left",
+      "path": "//wuji22/bots/fr3_v2_wuji22_registry_skinned_rigid_tips_left.superdex_bot",
+      "initialPose": [
+        0.0,
+        -0.785398,
+        0.0,
+        -2.356194,
+        0.0,
+        1.570796,
+        -1.570796,
+        0.1926,
+        -0.37,
+        0.2088,
+        0.2429,
+        0.2542,
+        0.0756,
+        0.1179,
+        0.1173,
+        0.2511,
+        0.1542,
+        0.1594,
+        0.16,
+        0.1083,
+        0.1505,
+        0.2391,
+        0.1346,
+        0.1007,
+        0.2693,
+        0.2425,
+        0.1008
+      ],
+      "parentFromBot": {
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "translation": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "metadata": {
+    "name": "FR3 tabletop, Wuji Hand 2.2 skinned, rigid tips",
+    "description": "fr3_tabletop_wuji22_skinned.mochi_bot_scene with its hands swapped for the rigid-tips hands wuji22/bots/fr3_v2_wuji22_registry_skinned_rigid_tips_right.superdex_bot, wuji22/bots/fr3_v2_wuji22_registry_skinned_rigid_tips_left.superdex_bot: the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips hand's two changes). Everything else is the source scene's."
+  },
+  "scene": {
+    "baseScene": "@bots/lab_scenes/prefabs/tabletop.mochi_scene",
+    "spawnablePrefabs": [
+      {
+        "name": "cube_50mm",
+        "path": "@bots/lab_scenes/prefabs/cube_50mm.mochi_prefab"
+      }
+    ],
+    "taskRoot": {
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "translation": [
+        0.5,
+        0,
+        0
+      ]
+    }
+  },
+  "slots": [
+    {
+      "name": "right",
+      "controlledBots": [
+        "fr3_wuji"
+      ]
+    },
+    {
+      "name": "left",
+      "controlledBots": [
+        "fr3_wuji_left"
+      ]
+    }
+  ]
+}

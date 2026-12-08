@@ -1,0 +1,31 @@
+{
+  "base": "wuji_hand2_2_registry_mount_left.superdex_bot",
+  "modifications": [
+    {
+      "AttachBot": {
+        "enabled": true,
+        "joint": {
+          "name": "joint_00_hand_root",
+          "parentLinkFromJoint": {
+            "rotation": [
+              0.7071010046806353,
+              -0.7071125576452707,
+              -4.329602069271547e-17,
+              4.329672808443547e-17
+            ],
+            "translation": [
+              0.00023380352700440223,
+              -2.1136369835906416e-06,
+              -1.8067657947574978e-06
+            ]
+          },
+          "type": "Hard"
+        },
+        "name": "hand",
+        "parentLinkName": "link_00_mount",
+        "path": "wuji_hand2_2_left_registry_hand_root_skinned_rigid_tips.superdex_bot"
+      }
+    }
+  ],
+  "name": "wuji_hand2_2_left_registry_skinned_rigid_tips"
+}

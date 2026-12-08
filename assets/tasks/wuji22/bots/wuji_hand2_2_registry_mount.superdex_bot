@@ -1,0 +1,30 @@
+{
+  "contactOverrides": [],
+  "defaultPose": [],
+  "joints": [
+    {
+      "name": "joint_00_world_joint",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0,
+          0,
+          0,
+          0.9999998807907104
+        ]
+      },
+      "type": "Free"
+    }
+  ],
+  "links": [
+    {
+      "name": "link_00_mount",
+      "sensors": [
+        {
+          "name": "joint_encoder",
+          "type": "SENSOR_JOINT_ENCODER"
+        }
+      ]
+    }
+  ],
+  "name": "wuji_hand2_2_registry_mount"
+}
