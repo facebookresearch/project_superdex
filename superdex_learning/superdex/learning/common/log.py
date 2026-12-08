@@ -1,0 +1,59 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""Metrics to log.jsonl and TensorBoard (and an optional sink, e.g. W&B); a resumed run appends to
+both."""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+from collections.abc import Callable, Mapping
+
+from tensorboardX import SummaryWriter
+
+
+Sink = Callable[[Mapping[str, float], int], None]
+"""Where `RunLog` also sends each entry's scalars, with its step."""
+
+
+class RunLog:
+    def __init__(self, directory: str, sink: Sink | None = None) -> None:
+        """`sink` gets each entry's TensorBoard scalars with its step."""
+        self._jsonl = open(os.path.join(directory, "log.jsonl"), "a", encoding="utf-8")
+        self._tensorboard = SummaryWriter(os.path.join(directory, "tensorboard"))
+        self._sink = sink
+
+    def write(self, entry: dict, step: int) -> None:
+        finite = {
+            k: None if isinstance(v, float) and not math.isfinite(v) else v
+            for k, v in entry.items()
+        }
+        self._jsonl.write(json.dumps(finite, allow_nan=False) + "\n")
+        self._jsonl.flush()
+        scalars = {
+            tag: scalar
+            for tag, scalar in entry.items()
+            if isinstance(scalar, (int, float)) and math.isfinite(scalar)
+        }
+        for tag, scalar in scalars.items():
+            self._tensorboard.add_scalar(tag, scalar, step)
+        self._tensorboard.flush()
+        if self._sink is not None:
+            self._sink(scalars, step)
+
+    def close(self) -> None:
+        self._tensorboard.close()
+        self._jsonl.close()
