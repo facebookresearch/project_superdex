@@ -1,0 +1,57 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "superdex-learning"
+version = "1.2.0"
+requires-python = ">=3.12"
+authors = [{name = "SuperDex Team"}]
+description = "PPO training of SuperDex Lab tasks on the C++ Collector"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+dependencies = [
+    "superdex-lab==1.2.0",
+    "numpy>=1.26.4",
+    "pyyaml>=6.0",
+    "rsl-rl-lib>=5.4.2,<5.5",
+    "tensorboardX>=2.6",
+    "tensordict>=0.10",
+    "torch>=2.8",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.scripts]
+superdex-train = "superdex.learning.trainer:main"
+
+# superdex.learning shares the `superdex` namespace with superdex.lab, superdex.physics and
+# superdex.robotics, so there is no superdex/__init__.py.
+[tool.setuptools.packages.find]
+include = ["superdex.learning*"]
+namespaces = true
+
+[tool.pytest.ini_options]
+testpaths = ["test"]

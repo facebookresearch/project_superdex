@@ -1,0 +1,1100 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""The trainer loop every algorithm shares.
+
+Per iteration: the algorithm hands its policy to the C++ Collector (PPO's MLP actor in memory,
+other policies as a `.superdex_policy` file); the Collector runs a window of ``steps_per_env``
+decisions per env (actions, observations, terminations, resets and randomization never run in
+Python); the window comes back as episode pieces, laid out both as a ``Window`` of pieces and as
+RSL-RL's [T, N] ``Grid``, with the env's C++ rewards, metrics and curriculum contributions; the
+algorithm learns; curricula push new globals for the next window (pooling every rank's
+contributions, step by step, as mjlab updates them at each step's resets).
+
+Curricula read one common decision clock, the decisions per env over all ranks; checkpoints carry
+it and the curriculum's globals as mjlab's RSL-RL runner does
+(``env_state.common_step_counter``, ``env_state.curriculum``).
+
+``overlap_update`` (PPO; it changes learning) runs each window's update on a thread of its own
+while the Collector collects the next window with the policy before that update: every window but
+the run's first is learned by the policy one update newer than the one that collected it, and PPO
+re-scores the window's log-probs, distribution parameters and values with the current actor and
+critic (``ppo.fill_storage``). One thread at a time issues collectives, in the same order on every
+rank: the main thread pools a window (its decisions, the recipe's and the curricula's collectives)
+before it starts the next window and the update, and then only drains the Collector until the
+update's thread (normalizers, returns, gradients) has ended. The next window starts after the one
+before it is pooled, so curricula and the recipe's globals do not lag. A checkpoint is the state
+after its iteration's update, as without overlap: the window collected meanwhile is left out, and a
+run resumed from the checkpoint collects it again with the checkpoint's policy, opening its
+episodes past the IDs that window used.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+import statistics
+import threading
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Protocol, runtime_checkable
+
+import numpy as np
+import superdex.lab as sdl
+import torch
+import torch.distributed as dist
+from superdex.learning.common.budget import GlobalBudget
+from superdex.learning.common.checkpoints import REPLAY
+from superdex.learning.common.distributed import gather
+from superdex.learning.common.episodes import EpisodeLog
+from superdex.learning.common.evaluation import success_rate, wilson
+from superdex.learning.common.grid import Grid
+from superdex.learning.common.hang import dump_stacks, HangWatchdog
+from superdex.learning.common.log import RunLog, Sink
+from superdex.learning.common.records import Window
+from superdex.learning.lab_files import find_up
+
+logger: logging.Logger = logging.getLogger(__name__)
+
+EPISODE_STRIDE: int = 1 << 40
+"""Each rank's training episode IDs start at rank * EPISODE_STRIDE."""
+
+EVAL_FIRST: int = 1 << 60
+"""The first evaluation episode ID, past every rank's training IDs."""
+
+EVENT_TIMEOUT_S: float = 600.0
+# A rank whose collect takes this many times the median rank's is logged as a straggler.
+STRAGGLER_X: float = 2.0
+"""Default for how long a window waits for its next Collector event before the run fails (superdex-train's
+``--collector_event_timeout_s``). The clock is the wall's: a paused process (SIGSTOP) counts too."""
+
+NONFINITE_CAUSES: tuple[str, ...] = (
+    "action",
+    "targets",
+    "state",
+    "termination",
+    "bounds",
+)
+"""What was not finite when an episode ended as NonFinite (the record's ``failure``): the action,
+the controllers' targets, the robot's or objects' state, or a termination's feature; or the state
+left the lab's ``stateBounds`` (finite, but physically impossible)."""
+
+
+def write_zero_policy(path: str, spec: EnvSpec) -> str:
+    """Writes a policy file whose actions are zeros for `spec`'s observation to `path`; returns
+    `path`."""
+    inputs, outputs = spec.policy_features()
+    action_dim = spec.action_dim
+    data = {
+        "inputs": inputs,
+        "outputs": outputs,
+        "layers": [
+            {
+                "weight": [[0.0] * spec.observation_dim for _ in range(action_dim)],
+                "bias": [0.0] * action_dim,
+                "activation": "identity",
+            }
+        ],
+        "action": {"squash": "none", "scale": [1.0] * action_dim},
+    }
+    with open(path, "w") as f:
+        json.dump(data, f)
+    return path
+
+
+@dataclass
+class RunConfig:
+    """Run options (a ``.superdex_learn``'s or ``--set``'s): extra record features, the action
+    scale ((width, scale) per action feature, from the actor's outputs to the env's units, for
+    tasks whose actions take physical units), and evaluation every `eval_every` iterations (0:
+    never) on `eval_episodes` fixed episodes."""
+
+    record: list[str] = field(default_factory=list)
+    action_scale: list[tuple[int, float]] = field(default_factory=list)
+    eval_every: int = 0
+    eval_episodes: int = 500
+    initial_eval: bool = False
+
+    def __post_init__(self) -> None:
+        if self.eval_every < 0 or self.eval_episodes < 1:
+            raise ValueError("invalid evaluation cadence")
+
+
+@dataclass
+class Policy:
+    """The policy the Collector acts with: a policy file (`path`), an in-memory `mlp`, or a
+    `batched` policy (internal builds only).
+
+    `prepare`, if set, is called once the policy is bound, before each window or evaluation, with
+    the number of training streams whose frames to keep (0 for an evaluation)."""
+
+    path: str
+    action_std: list[float] = field(default_factory=list)
+    sample: bool = False
+    teacher_policy: str = ""
+    expert_fraction: float = 0.0
+    mlp: sdl.MlpPolicy | None = None
+    """The policy itself, made in memory, instead of the file at `path` (then empty)."""
+    batched: sdl.BatchedPolicy | None = None
+    prepare: Callable[[int], None] | None = None
+    teacher_episode_fraction: float = 0.0
+    """Share of training episodes driven by the teacher instead of the policy."""
+    tanh_scale: list[float] = field(default_factory=list)
+    """With bounds set, action_std is in pre-tanh units on policy-driven rows only."""
+
+
+class Algorithm(Protocol):
+    def policy(self, path: str, explore: bool) -> Policy: ...
+    def learn(self, w: Window) -> dict[str, float]: ...
+    def state_dict(self) -> dict: ...
+    def load_state_dict(self, state: dict) -> None: ...
+
+
+class Recipe(Protocol):
+    """A recipe's part in the run (e.g. a curriculum of start states a trainer adds): globals to
+    push before each window, each window's metrics, and its state in checkpoints."""
+
+    def globals(self) -> dict[str, float]: ...
+
+    def observe(
+        self, w: Window, steps: int, clock: int, world_size: int
+    ) -> dict[str, float]:
+        """`steps`: the window's decisions and `clock` the decisions so far, the window's
+        included, both of every rank."""
+        ...
+
+    def state_dict(self) -> dict: ...
+
+    def load_state_dict(self, state: dict, clock: int) -> None: ...
+
+
+@runtime_checkable
+class HandsOverPolicy(Protocol):
+    """An algorithm that hands the Collector its training windows' policy in memory
+    (``Policy.mlp``) instead of writing a file each window; checkpoints and evaluations still
+    write ``policy``'s files."""
+
+    def acting_policy(self) -> Policy | None:
+        """`policy(path, True)`'s policy without its file, or None when the algorithm cannot make
+        it: the runner then calls `policy`."""
+        ...
+
+
+@runtime_checkable
+class KeepsReplay(Protocol):
+    """An algorithm whose checkpoints leave its replay out: the runner writes the replay to one
+    rolling file beside the latest checkpoint (``checkpoints.REPLAY``), tagged with its
+    iteration."""
+
+    def save_replay(self, path: str, iteration: int) -> None: ...
+    def load_replay(self, path: str, iteration: int) -> bool: ...
+
+
+def input_features(
+    observation: Sequence[tuple[str, int]], signatures: Sequence[str] = ()
+) -> list[dict]:
+    """A policy file's inputs: each observation feature's name and width, and its signature (the
+    entry options that change what it reads under its name, e.g. ``normalizedLimits=hard``) when it
+    has one, which the C++ policy check and DAgger's experts match."""
+    inputs = []
+    for i, (name, width) in enumerate(observation):
+        feature: dict[str, Any] = {"name": name, "width": width}
+        if i < len(signatures) and signatures[i]:
+            feature["signature"] = signatures[i]
+        inputs.append(feature)
+    return inputs
+
+
+@dataclass(frozen=True)
+class ImageSpec:
+    """A camera image of the lab (superdex_lab_py's ``Collector.images``): its name, which a learn
+    file's ``obs_groups`` read it by, its camera, its size after the lab's transform, and its frame
+    history (the lab's ``history``: how many images, newest last, its group stacks along
+    channels)."""
+
+    name: str
+    camera: str
+    width: int
+    height: int
+    history: int = 1
+
+
+@dataclass
+class EnvSpec:
+    observation: list[tuple[str, int]]
+    action: list[tuple[str, int]]
+    record: list[tuple[str, int]]
+    critic: list[tuple[str, int]] = field(default_factory=list)
+    """The env's critic channel; empty without one."""
+    observation_signatures: list[str] = field(default_factory=list)
+    """Each observation feature's signature (``Collector.observation_signatures``); empty for
+    none, as past the list's end."""
+    images: list[ImageSpec] = field(default_factory=list)
+    """The lab's camera images in its order (``Collector.images``); empty for none."""
+
+    @classmethod
+    def of(cls, c: sdl.Collector) -> EnvSpec:
+        return cls(
+            list(zip(c.observation_names, c.observation_widths)),
+            list(zip(c.action_names, c.action_widths)),
+            list(zip(c.record_names, c.record_widths)),
+            list(zip(c.critic_names, c.critic_widths)),
+            list(c.observation_signatures),
+            [ImageSpec(**image) for image in c.images],
+        )
+
+    @property
+    def observation_dim(self) -> int:
+        return sum(w for _, w in self.observation)
+
+    @property
+    def action_dim(self) -> int:
+        return sum(w for _, w in self.action)
+
+    def policy_features(self) -> tuple[list[dict], list[dict]]:
+        return (
+            input_features(self.observation, self.observation_signatures),
+            [{"name": n, "width": w} for n, w in self.action],
+        )
+
+    def critic_inputs(self, w: Window) -> np.ndarray:
+        return np.concatenate(
+            [w["obs.actor"], *(w[f"rec.{n}"] for n, _ in self.record)], axis=1
+        )
+
+    @property
+    def critic_dim(self) -> int:
+        return self.observation_dim + sum(w for _, w in self.record)
+
+
+@dataclass
+class Collected:
+    """A window collected while the previous update ran (``overlap_update``), with its collection
+    seconds."""
+
+    w: Window
+    collect_s: float
+
+
+class Update:
+    """`learn(w)` on a thread of its own, on the CUDA device current where it starts."""
+
+    def __init__(self, learn: Callable[[Window], dict[str, float]], w: Window) -> None:
+        self._learn, self._w = learn, w
+        self._device = (
+            torch.cuda.current_device() if torch.cuda.is_initialized() else None
+        )
+        self._metrics: dict[str, float] = {}
+        self._error: BaseException | None = None
+        self.start_s = self.end_s = time.perf_counter()
+        self._thread = threading.Thread(target=self._run, name="update", daemon=True)
+        self._thread.start()
+
+    def _run(self) -> None:
+        try:
+            if self._device is not None:
+                torch.cuda.set_device(self._device)
+            self._metrics = self._learn(self._w)
+        except BaseException as error:  # noqa: B036 -- join raises it on the caller's thread
+            self._error = error
+        finally:
+            self.end_s = time.perf_counter()
+
+    def wait(self) -> None:
+        """Waits for the update to end; logs what it raised."""
+        self._thread.join()
+        if self._error is not None:
+            logger.error("the update failed too", exc_info=self._error)
+
+    def join(self) -> dict[str, float]:
+        """The update's metrics, once it has ended; raises what it raised."""
+        self._thread.join()
+        if self._error is not None:
+            raise self._error
+        return self._metrics
+
+
+class Runner:
+    event_timeout_s: float = EVENT_TIMEOUT_S
+
+    def __init__(
+        self,
+        task: str,
+        cfg: RunConfig,
+        collector: sdl.Collector,
+        algorithm: Algorithm,
+        num_envs: int,
+        steps_per_env: int,
+        out_dir: str,
+        rank: int = 0,
+        world_size: int = 1,
+        budget: GlobalBudget | None = None,
+        recipe: Recipe | None = None,
+        overlap_update: bool = False,
+        event_timeout_s: float = EVENT_TIMEOUT_S,
+        hang_dump_s: float = 0.0,
+    ) -> None:
+        """Trains `algorithm` on `num_envs` streams of `collector`'s env, of lab `task` (its name). Every window gives each
+        env `steps_per_env` decisions; with a `budget`, windows instead stop once the ranks
+        together took the budget's decisions, each env where it is. `overlap_update`: each update
+        runs while the next window is collected (see the module's docstring). `event_timeout_s`: a
+        window that waits that long for its next Collector event fails the run, after dumping every
+        thread's stack. `hang_dump_s`: a phase of an iteration (collect, learn, the ranks' gather,
+        evaluate, save) without progress that long dumps the stacks, once, and the run goes on
+        (see common/hang.py); 0 for never."""
+        self.task, self.cfg, self.collector = task, cfg, collector
+        # The lab this rank runs among the run's labs, and the labs' names (evaluate).
+        self.lab_index = 0
+        self.lab_names = [task]
+        self.algorithm, self.num_envs, self.out = algorithm, num_envs, out_dir
+        self.rank, self.world_size, self.budget = rank, world_size, budget
+        self.overlap_update = overlap_update
+        self.event_timeout_s = event_timeout_s
+        self.hang_dump_s = hang_dump_s
+        # Under a budget a fast rank may take up to twice its share, and streams advance level
+        # past their share, so a stop there leaves them within about one decision of each other.
+        self.window_steps = 2 * steps_per_env if budget is not None else steps_per_env
+        self.balance_from = steps_per_env if budget is not None else 0
+        self.policy_path = os.path.join(out_dir, f"policy_rank{rank}.superdex_policy")
+        self.first_episode = rank * EPISODE_STRIDE
+        self.spec = EnvSpec.of(collector)
+        self.steps_per_env = steps_per_env
+        self.terms = tuple(
+            len(names)
+            for names in (
+                collector.reward_names,
+                collector.metric_names,
+                collector.curriculum_names,
+            )
+        )
+        """The envs' reward terms, metrics and curricula."""
+        self.episodes = EpisodeLog(num_envs, collector.max_steps / collector.control_hz)
+        self.envs_all = int(sum(row[0] for row in gather([num_envs], world_size)))
+        self.decisions_all = 0
+        """Decisions all ranks took; over envs_all, the common decision clock."""
+        self.env_steps = 0
+        """Decisions this rank took."""
+        self.curriculum: dict[str, float] = dict(
+            zip(collector.global_names(), collector.global_defaults)
+        )
+        """The globals' values, from the lab's defaults: what curricula set and checkpoints
+        keep."""
+        self.recipe = recipe
+        self.warned_undeclared = False
+        self.stream_open = False
+        """Training streams open at the first window."""
+        self.allocated_episodes = 0
+        """Training episode IDs this rank allocated, from its first: a resume opens past them."""
+        self.last_grid: Grid | None = None
+
+    @property
+    def common_step_counter(self) -> int:
+        """Decisions per env so far, over all ranks: the clock of curricula."""
+        return self.decisions_all // self.envs_all
+
+    def _set_policy(self, policy: Policy, version: int) -> None:
+        """Hands `policy` to the Collector."""
+        teacher = find_up(policy.teacher_policy) if policy.teacher_policy else None
+        # Only internal builds' Collector takes a batched policy.
+        batched = {"batched": policy.batched} if policy.batched is not None else {}
+        self.collector.set_policy(
+            policy.path or None,
+            action_std=policy.action_std,
+            sample=policy.sample,
+            version=version,
+            teacher_policy=teacher,
+            expert_fraction=policy.expert_fraction,
+            mlp=policy.mlp,
+            teacher_episode_fraction=policy.teacher_episode_fraction,
+            tanh_scale=policy.tanh_scale,
+            **batched,
+        )
+
+    def _leave_policy(self) -> None:
+        """Writes this rank's policy file (``policy_rank<r>.superdex_policy``) at the end of `run`,
+        for an algorithm that hands its windows' policies over in memory (PPO), which then holds
+        the final policy. The other algorithms write the file before each window, so it holds
+        the policy that collected the last window."""
+        if isinstance(self.algorithm, HandsOverPolicy):
+            self.algorithm.policy(self.policy_path, True)
+
+    def collect(self, iteration: int) -> Window:
+        """Hands the Collector the current policy (in memory for a `HandsOverPolicy` algorithm,
+        otherwise as its policy file) and collects one window with it, after pushing the recipe's
+        globals; the window's ``grid`` is the same decisions by time and stream."""
+        self._begin_iteration(iteration)
+        return self._finish_window(iteration, self._start_window(iteration))
+
+    def _begin_iteration(self, iteration: int) -> None:
+        """The algorithm's ``begin_iteration`` (e.g. PPO's std schedule), if it has one, before the
+        iteration's window and update; under ``overlap_update``, before the iteration's update and
+        the next window, which the same policy collects meanwhile."""
+        begin = getattr(self.algorithm, "begin_iteration", None)
+        if begin is not None:
+            begin(iteration)
+
+    def _start_window(self, version: int) -> Grid:
+        """Hands the Collector the current policy as policy `version` (in memory for a
+        `HandsOverPolicy` algorithm, otherwise as its policy file) and starts a window with it
+        after pushing the recipe's globals; returns the grid its decisions fill."""
+        policy = None
+        if isinstance(self.algorithm, HandsOverPolicy):
+            policy = self.algorithm.acting_policy()
+        if policy is None:
+            policy = self.algorithm.policy(self.policy_path, True)
+        validate = getattr(self.algorithm, "validate_training_policy", None)
+        if validate is not None:
+            validate(policy)
+        self._set_policy(policy, version)
+        values = self.recipe.globals() if self.recipe is not None else {}
+        if values:
+            self.collector.set_globals(values)
+            self.curriculum.update(values)
+        if not self.stream_open:
+            self.collector.open_stream(self.first_episode, self.num_envs)
+            self.stream_open = True
+        if policy.prepare is not None:
+            policy.prepare(self.num_envs)
+        self.collector.start_window(self.window_steps, balance_from=self.balance_from)
+        return Grid(
+            self.window_steps,
+            self.first_episode,
+            self.spec.observation,
+            self.num_envs,
+            self.spec.action_dim,
+            sum(w for _, w in self.spec.critic),
+            self.terms,
+            self.collector.max_steps,
+        )
+
+    def _finish_window(self, window: int, grid: Grid) -> Window:
+        """Drains the started window, the run's `window`-th, into `grid`."""
+        pieces = []
+
+        def add(event: Mapping[str, Any]) -> None:
+            grid.add(event)
+            pieces.append(event)
+
+        try:
+            if self.budget is None:
+                event = self._drain(add)
+            else:
+                event = self.budget.drain(
+                    self.collector, window, add, self.event_timeout_s
+                )
+        except TimeoutError as stalled:
+            dump_stacks(f"rank {self.rank}: {stalled}")
+            raise
+        if event["status"] != "complete":
+            raise RuntimeError(
+                f"Collector window {event['status']}: {event['failure']}"
+            )
+        self.allocated_episodes = (
+            int(event["allocated_training_episode_highwater"])
+            + 1
+            - self.rank * EPISODE_STRIDE
+        )
+        if self.budget is None:
+            grid.finish(int(event["decisions"]) // self.num_envs)
+        else:
+            grid.finish_ragged(int(event["decisions"]))
+        w = Window.from_episodes(
+            pieces, self.collector.record_names, self.collector.record_widths
+        )
+        w.grid = grid
+        return w
+
+    def _drain(self, add: Callable[[Mapping[str, Any]], None]) -> Mapping[str, Any]:
+        while True:
+            event = self.collector.pop_event(self.event_timeout_s)
+            if event is None:
+                raise TimeoutError(f"no Collector event in {self.event_timeout_s} s")
+            if event["kind"] != "record":
+                return event
+            add(event)
+
+    def learn(self, w: Window) -> dict[str, float]:
+        """The window's rewards, the algorithm's update, then curricula."""
+        self._prepare(w)
+        metrics = self.algorithm.learn(w)
+        return self._metrics(w, metrics, self._pool(w))
+
+    def _prepare(self, w: Window) -> None:
+        """Before the window's update: its rewards, zero for invalid decisions, into the episode
+        log."""
+        grid = w.grid
+        assert grid is not None
+        reward = grid.reward.copy()
+        reward[grid.invalid] = 0.0
+        grid.reward = reward
+        self.episodes.add(grid, *self._window_terms(grid), reward)
+        self.last_grid = grid
+
+    def _pool(self, w: Window) -> dict[str, float]:
+        """After the window's update (``overlap_update``: before it): every rank's decisions in it
+        advance the common clock, the recipe observes it, and the curricula pool it and push their
+        globals; returns the recipe's and the curricula's metrics."""
+        grid = w.grid
+        assert grid is not None
+        decisions = int(grid.lengths.sum())
+        window_all = int(sum(row[0] for row in gather([decisions], self.world_size)))
+        self.decisions_all += window_all
+        self.env_steps += decisions
+        later = (
+            self.recipe.observe(w, window_all, self.decisions_all, self.world_size)
+            if self.recipe is not None
+            else {}
+        )
+        return {**later, **self._update_curriculum()}
+
+    def _metrics(
+        self, w: Window, update: dict[str, float], later: dict[str, float]
+    ) -> dict[str, float]:
+        """The iteration's metrics: the update's, the window's episode logs, then `later` (the
+        recipe's and the curricula's)."""
+        grid = w.grid
+        assert grid is not None
+        decisions = int(grid.lengths.sum())
+        return {
+            **update,
+            # Rows past a stream's end (a ragged window) are invalid too.
+            "Train/invalid_decisions": float(
+                grid.invalid.sum() - (grid.steps * grid.envs - decisions)
+            ),
+            **self.episodes.summary(),
+            **finished_episodes(w),
+            **nonfinite_causes(grid),
+            **later,
+        }
+
+    def _overlapped(
+        self, it: int, collected: Collected | None, more: bool
+    ) -> tuple[Collected, dict[str, float], float, Collected | None]:
+        """Iteration `it` under ``overlap_update``: window `it` (`collected` while the previous
+        update ran, else collected now) is pooled; then, if `more`, the next window starts with the
+        current policy, and the update learns window `it` on its own thread while this one drains
+        the next window. Returns window `it`, the iteration's metrics, the update's seconds and the
+        next window."""
+        if collected is None:
+            start = time.perf_counter()
+            w = self.collect(it)
+            collected = Collected(w, time.perf_counter() - start)
+        w = collected.w
+        self._prepare(w)
+        later = self._pool(w)
+        self._begin_iteration(it)
+        start = time.perf_counter()
+        grid = self._start_window(it) if more else None
+        update = Update(self.algorithm.learn, w)
+        upcoming = None
+        try:
+            if grid is not None:
+                nxt = self._finish_window(it + 1, grid)
+                upcoming = Collected(nxt, time.perf_counter() - start)
+        except BaseException:
+            # The update ends with the other ranks' before this rank stops.
+            update.wait()
+            raise
+        waited = time.perf_counter()
+        metrics = update.join()
+        later = {
+            **later,
+            "Overlap/policy_lag": float(it - int(w["episode.policy_version"].max())),
+            "Overlap/update_wait_s": time.perf_counter() - waited,
+        }
+        return (
+            collected,
+            self._metrics(w, metrics, later),
+            update.end_s - update.start_s,
+            upcoming,
+        )
+
+    def _window_terms(
+        self, grid: Grid
+    ) -> tuple[dict[str, np.ndarray], dict[str, tuple[np.ndarray, str]]]:
+        """The window's terms as the episode log reads them: each reward term's [T, N] rewards
+        (weight * value * dt), and each metric's [T, N] values and reduction by its log key, as
+        mjlab names them: a metric term ``Episode_Metrics/<term>``, a command's metric (named
+        ``<command>/<metric>``) ``Metrics/<command>/<metric>``."""
+        c = self.collector
+        rewards = {n: grid.term_rewards[..., k] for k, n in enumerate(c.reward_names)}
+        metrics = {
+            f"{'Metrics' if '/' in n else 'Episode_Metrics'}/{n}": (
+                grid.metrics[..., m],
+                reduce,
+            )
+            for m, (n, reduce) in enumerate(zip(c.metric_names, c.metric_reduce))
+        }
+        return rewards, metrics
+
+    def _pool_curricula(self, grid: Grid) -> None:
+        """Every rank's curriculum contributions summed per step of the window, then pooled in C++
+        into the globals they set (or, setting none, values of their own name)."""
+        names = list(self.collector.curriculum_names)
+        keys = [g or n for n, g in zip(names, self.collector.curriculum_globals)]
+        sums = grid.curriculum.sum(axis=1, dtype=np.float64)
+        if self.world_size > 1:
+            rows = int(max(row[0] for row in gather([sums.shape[0]], self.world_size)))
+            padded = torch.zeros((rows, len(names)), dtype=torch.float64)
+            padded[: sums.shape[0]] = torch.from_numpy(sums)
+            dist.all_reduce(padded)
+            sums = padded.numpy()
+        values = self.collector.pool_curricula(
+            [self.curriculum.get(k, 0.0) for k in keys],
+            sums.ravel().tolist(),
+            self.common_step_counter,
+            self.envs_all,
+        )
+        self.curriculum.update(zip(keys, values))
+
+    def _update_curriculum(self) -> dict[str, float]:
+        """Pools the window's curriculum contributions of every rank and pushes the new globals to
+        the Collector."""
+        if self.terms[2] > 0:
+            grid = self.last_grid
+            assert grid is not None
+            self._pool_curricula(grid)
+            self._push_globals()
+        return {f"Curriculum/{n}": v for n, v in self.curriculum.items()}
+
+    def _push_globals(self) -> None:
+        """Pushes the curriculum's values of the globals the envs declare. The values of logged-only
+        curricula (no global) are logged and checkpointed, never pushed; other values the envs do
+        not declare (e.g. from a checkpoint of another task) stay in the curriculum and its
+        checkpoints, unpushed, with a warning."""
+        declared = set(self.collector.global_names())
+        logged_only = {
+            name
+            for name, glob in zip(
+                self.collector.curriculum_names, self.collector.curriculum_globals
+            )
+            if not glob
+        }
+        undeclared = sorted(set(self.curriculum) - declared - logged_only)
+        if undeclared and not self.warned_undeclared:
+            logger.warning(
+                f"the envs declare no globals {undeclared}: kept in checkpoints, not pushed"
+            )
+            self.warned_undeclared = True
+        pushed = {n: v for n, v in self.curriculum.items() if n in declared}
+        if pushed:
+            self.collector.set_globals(pushed)
+
+    def evaluate(self) -> dict[str, float]:
+        """Success of the deterministic policy on the fixed evaluation episodes, with Wilson 95%
+        bounds. They start from task resets: evaluations use the globals' eval values. With
+        several ranks every rank evaluates its own lab (`lab_index`, set for runs whose ranks run
+        different labs), and the counts pool over the labs, one rank per lab (ranks of one lab
+        evaluate the same episodes); ``eval/success_reset/<lab>`` is each lab's."""
+        policy = self.algorithm.policy(
+            os.path.join(self.out, f"eval_rank{self.rank}.superdex_policy"), False
+        )
+        self._set_policy(policy, -1)
+        if policy.prepare is not None:
+            policy.prepare(0)
+        self.collector.start(first_episode=EVAL_FIRST, count=self.cfg.eval_episodes)
+        pieces = []
+        event = self._drain(pieces.append)
+        if event["status"] != "complete":
+            raise RuntimeError(f"evaluation {event['status']}: {event['failure']}")
+        mine = [
+            float(self.lab_index),
+            float(sum(p["outcome"] == sdl.SUCCESS for p in pieces)),
+            float(len(pieces)),
+        ]
+        rows = gather(mine, self.world_size) if self.world_size > 1 else [mine]
+        labs: dict[int, list[float]] = {}
+        for lab, successes, count in rows:
+            labs.setdefault(int(lab), [successes, count])
+        successes = sum(v[0] for v in labs.values())
+        count = sum(v[1] for v in labs.values())
+        low, high = wilson(int(successes), int(count))
+        out = {
+            "eval/success_reset": successes / max(count, 1.0),
+            "eval/success_reset_low": low,
+            "eval/success_reset_high": high,
+        }
+        if len(labs) > 1:
+            for lab, (s, n) in sorted(labs.items()):
+                out[f"eval/success_reset/{self.lab_names[lab]}"] = s / max(n, 1.0)
+        return out
+
+    def evaluate_episodes(self, zero: bool = False) -> dict[str, Any]:
+        """Runs the fixed evaluation episodes with the deterministic policy (with `zero`, zero
+        actions) and scores them with superdex_eval's rules (`Collector.eval_summary`); fixed
+        episode IDs give every policy the same resets.
+
+        Returns `summary` (superdex_eval's: episodes, successRate with successWilson95, each
+        metric's mean and median), `rows` (superdex_eval's, one per episode: outcome, failure,
+        decisions, solver stats and each metric reduced as the lab says, plus `return`, the sum
+        of its rewards) and `policy`. Raises RuntimeError if collection does not complete."""
+        path = os.path.join(self.out, f"eval_rank{self.rank}.superdex_policy")
+        policy = (
+            Policy(write_zero_policy(path, self.spec))
+            if zero
+            else self.algorithm.policy(path, False)
+        )
+        self._set_policy(policy, -1)
+        if policy.prepare is not None:
+            policy.prepare(0)
+        self.collector.start(first_episode=EVAL_FIRST, count=self.cfg.eval_episodes)
+        returns: dict[int, float] = {}
+
+        def add(record: Mapping[str, Any]) -> None:
+            # An evaluation episode is one record (Collector::Start).
+            returns[int(record["episode"])] = float(
+                np.sum(record["reward"], dtype=np.float64)
+            )
+
+        event = self._drain(add)
+        if event["status"] != "complete":
+            raise RuntimeError(f"evaluation {event['status']}: {event['failure']}")
+        summary, rows = self.collector.eval_summary()
+        scored = [json.loads(row) for row in rows]
+        for row in scored:
+            row["return"] = returns[int(row["episode"])]
+        return {
+            "policy": "zero" if zero else "policy",
+            "summary": json.loads(summary),
+            "rows": scored,
+        }
+
+    def evaluate_policy(self, policy: Policy) -> tuple[float, float, float]:
+        self._set_policy(policy, -1)
+        if policy.prepare is not None:
+            policy.prepare(0)
+        self.collector.start(first_episode=EVAL_FIRST, count=self.cfg.eval_episodes)
+        pieces = []
+        event = self._drain(pieces.append)
+        if event["status"] != "complete":
+            raise RuntimeError(f"evaluation {event['status']}: {event['failure']}")
+        return success_rate(pieces)
+
+    def save(
+        self, path: str, iteration: int, episode_offset: int | None = None
+    ) -> None:
+        """A checkpoint: the algorithm's state (RSL-RL's layout for PPO) with ``iter`` and
+        ``infos``, whose env state carries the common step counter and the curriculum as
+        mjlab's RSL-RL runner does, plus the training episode IDs used so far per rank
+        (`episode_offset`, default this rank's) and the recipe's state. Beside it go its env state
+        as JSON (``.json``), the deterministic policy (``.superdex_policy``) and, for an algorithm
+        that keeps its replay apart, the replay (``checkpoints.REPLAY``). Each file is replaced
+        atomically and the ``.pt`` goes last, so a ``.pt`` is a whole checkpoint."""
+        env_state = {
+            "common_step_counter": self.common_step_counter,
+            "curriculum": dict(self.curriculum),
+        }
+        offset = self.allocated_episodes if episode_offset is None else episode_offset
+        infos = {
+            "env_state": env_state,
+            "episode_offset": offset,
+            "env_steps": self.env_steps,
+            "recipe": self.recipe.state_dict() if self.recipe is not None else None,
+        }
+        stem = os.path.splitext(path)[0]
+        if isinstance(self.algorithm, KeepsReplay):
+            replay = os.path.join(os.path.dirname(path), REPLAY)
+            self.algorithm.save_replay(replay, iteration)
+        save_policy = getattr(self.algorithm, "save_policy", None)
+        if save_policy is not None:
+            save_policy(stem)
+        else:
+            self.algorithm.policy(f"{stem}.superdex_policy.tmp", False)
+            os.replace(f"{stem}.superdex_policy.tmp", f"{stem}.superdex_policy")
+        with open(f"{stem}.json.tmp", "w", encoding="utf-8") as f:
+            json.dump(
+                {"iteration": iteration, "env_state": env_state}, f, sort_keys=True
+            )
+        os.replace(f"{stem}.json.tmp", f"{stem}.json")
+        state = {**self.algorithm.state_dict(), "iter": iteration, "infos": infos}
+        torch.save(state, f"{path}.tmp")
+        os.replace(f"{path}.tmp", path)
+
+    def load_saved(self, saved: Mapping[str, Any], directory: str | None = None) -> int:
+        """Restores a loaded checkpoint's algorithm, common step counter, curriculum and recipe
+        state, and opens training streams past the episode IDs it used; returns its iteration. An
+        algorithm that keeps its replay apart also loads the replay saved with the checkpoint from
+        `directory`, if it is there, and starts a new one otherwise."""
+        self.algorithm.load_state_dict(dict(saved))
+        if directory is not None and isinstance(self.algorithm, KeepsReplay):
+            replay = os.path.join(directory, REPLAY)
+            if self.algorithm.load_replay(replay, int(saved["iter"])):
+                logger.info("resumed the replay from %s", replay)
+            else:
+                logger.warning(
+                    "no replay of checkpoint %d in %s: starting a new replay",
+                    saved["iter"],
+                    directory,
+                )
+        infos = saved.get("infos") or {}
+        env_state = infos.get("env_state", {})
+        counter = int(env_state.get("common_step_counter", 0))
+        self.decisions_all = counter * self.envs_all
+        self.curriculum.update(env_state.get("curriculum", {}))
+        self.allocated_episodes = int(infos.get("episode_offset", 0))
+        self.first_episode = self.rank * EPISODE_STRIDE + self.allocated_episodes
+        self.env_steps = int(infos.get("env_steps", 0))
+        if self.recipe is not None and infos.get("recipe"):
+            self.recipe.load_state_dict(infos["recipe"], self.decisions_all)
+        if self.curriculum:
+            self._push_globals()
+        return int(saved["iter"])
+
+    def run(  # noqa: C901
+        self,
+        iterations: range,
+        save_interval: int,
+        stop: Any = None,
+        sink: Sink | None = None,
+    ) -> bool:
+        """Runs `iterations`; returns whether a stop request (`stop.requested`, e.g. SIGTERM) ended
+        them early, after a checkpoint (without a due evaluation, so a preemption need not wait for
+        it). Every rank sees the same stop: each iteration gathers the ranks' requests. Rank 0 writes
+        ``log.jsonl``, TensorBoard (and `sink`) and checkpoints; each rank then leaves its policy file, also
+        after a stop. Under ``overlap_update`` an iteration's ``collect_s`` is its window's,
+        collected during the previous iteration (the first's during its own), and ``learn_s`` its
+        update's, which ran meanwhile."""
+        log = RunLog(self.out, sink) if self.rank == 0 else None
+        early = False
+        with HangWatchdog(self.hang_dump_s, self.rank) as watchdog:
+            try:
+                if self.cfg.initial_eval and iterations.start == 0:
+                    watchdog.beat("the initial evaluation")
+                    initial = self.evaluate()
+                    if log:
+                        log.write({"iteration": -1, **initial}, -1)
+                total_steps, previous = 0, time.perf_counter()
+                upcoming: Collected | None = None
+                for it in iterations:
+                    start = time.perf_counter()
+                    if self.overlap_update:
+                        watchdog.beat(f"iteration {it}'s collect and update")
+                        current, metrics, learn_s, upcoming = self._overlapped(
+                            it, upcoming, it != iterations[-1]
+                        )
+                        w, collect_s = current.w, current.collect_s
+                        wait_s = 0.0
+                        now = time.perf_counter()
+                    else:
+                        watchdog.beat(f"iteration {it}'s collect")
+                        cpu = time.process_time()
+                        w = self.collect(it)
+                        collected = time.perf_counter()
+                        metrics_cpu = time.process_time() - cpu
+                        watchdog.beat(f"iteration {it}'s update")
+                        if self.world_size > 1:
+                            dist.barrier()  # the update's first all-reduce would wait here anyway
+                        waited = time.perf_counter()
+                        metrics = self.learn(w)
+                        metrics["Perf/collect_cpu_s"] = metrics_cpu
+                        now = time.perf_counter()
+                        collect_s, learn_s = collected - start, now - collected
+                        wait_s = waited - collected
+                    grid = w.grid
+                    assert grid is not None
+                    local = [
+                        collect_s,
+                        learn_s,
+                        now - previous,
+                        int(grid.lengths.sum()),
+                        grid.sim_s,
+                        float(stop is not None and stop.requested),
+                        self.allocated_episodes,
+                        float(self.lab_index),
+                        float(_log_suppressed(it)),
+                        wait_s,
+                    ]
+                    previous = now
+                    watchdog.beat(f"iteration {it}'s gather across ranks")
+                    ranks = gather(local, self.world_size)
+                    stopped = any(r[5] for r in ranks)
+                    row = _row(it, [r[:5] for r in ranks], total_steps, metrics)
+                    row["mochi_suppressed_logs"] = int(sum(r[8] for r in ranks))
+                    if len(self.lab_names) > 1:
+                        row.update(
+                            lab_shares(
+                                [r[3] for r in ranks],
+                                [int(r[7]) for r in ranks],
+                                self.lab_names,
+                            )
+                        )
+                    row["rank_wait_s"] = [r[9] for r in ranks]
+                    if self.world_size > 1:
+                        self._rank_log(it, local, metrics)
+                    total_steps = row["total_env_steps"]
+                    every = self.cfg.eval_every
+                    if (
+                        every
+                        and not stopped
+                        and ((it + 1) % every == 0 or it == iterations[-1])
+                    ):
+                        # Every rank evaluates its own lab (see evaluate).
+                        watchdog.beat(f"iteration {it}'s evaluation")
+                        row.update(self.evaluate())
+                    if log is not None:
+                        log.write({**row, "task": self.task}, it)
+                        logger.info(
+                            "it %d collect %.2fs learn %.2fs %.0fx real time reward %.3f",
+                            it,
+                            row["collect_s"],
+                            row["learn_s"],
+                            row["realtime_x"],
+                            metrics.get("Train/mean_reward", float("nan")),
+                        )
+                        if row["straggler_x"] >= STRAGGLER_X:
+                            logger.warning(
+                                "it %d: straggler: rank %d collected in %.2fs, %.1fx the median rank's",
+                                it,
+                                row["straggler_rank"],
+                                row["collect_s"],
+                                row["straggler_x"],
+                            )
+                        if it % save_interval == 0 or it == iterations[-1] or stopped:
+                            watchdog.beat(f"iteration {it}'s checkpoint")
+                            offset = int(max(r[6] for r in ranks))
+                            self.save(
+                                os.path.join(self.out, f"model_{it}.pt"), it, offset
+                            )
+                    if stopped:
+                        early = it != iterations[-1]
+                        break
+            finally:
+                if log is not None:
+                    log.close()
+        self._leave_policy()
+        return early
+
+    def _rank_log(self, it: int, local: list[float], metrics: dict[str, float]) -> None:
+        """This rank's own times and Perf/ metrics of the iteration, a JSON line in
+        ``ranks/rank<r>.jsonl`` (rank 0's log row has every rank's times but its own metrics).
+        `wait_s` is the time from this rank's end of collection to the slowest rank's."""
+        row = {
+            "iteration": it,
+            "time": time.time(),
+            "collect_s": local[0],
+            "wait_s": local[9],
+            "learn_s": local[1],
+            "iteration_s": local[2],
+            "env_steps": int(local[3]),
+            **{
+                k: v
+                for k, v in metrics.items()
+                if k.startswith(("Perf/", "Policy/cpp_mean_error"))
+            },
+        }
+        alg = getattr(self.algorithm, "alg", None)
+        if alg is not None:
+            row["parameters_sha256"] = parameters_sha256((alg.actor, alg.critic))
+        if torch.cuda.is_available() and torch.cuda.is_initialized():
+            row["gpu_max_allocated_gib"] = torch.cuda.max_memory_allocated() / 2**30
+        rank_log(self.out, self.rank, row)
+
+
+def parameters_sha256(models: tuple[torch.nn.Module, ...]) -> str:
+    """The SHA-256 of the models' parameters and buffers, in order: equal on every rank when
+    the ranks hold the same policy."""
+    digest = hashlib.sha256()
+    for model in models:
+        for tensor in model.state_dict().values():
+            digest.update(tensor.detach().cpu().contiguous().numpy().tobytes())
+    return digest.hexdigest()
+
+
+def rank_log(out_dir: str, rank: int, row: Mapping[str, Any]) -> None:
+    """Appends `row` to ``<out_dir>/ranks/rank<rank>.jsonl``."""
+    directory = os.path.join(out_dir, "ranks")
+    os.makedirs(directory, exist_ok=True)
+    with open(os.path.join(directory, f"rank{rank}.jsonl"), "a") as f:
+        f.write(json.dumps(row) + "\n")
+
+
+def _log_suppressed(it: int) -> int:
+    """Logs the Mochi warnings counted, not printed, since the last call (see
+    superdex.lab.limit_log_repeats), one line per site; returns their count."""
+    total = 0
+    for file, line, count, message in sdl.take_suppressed_logs():
+        logger.warning(
+            "it %d: %s(%d) logged %d more warnings, not printed; the last: %s",
+            it,
+            file,
+            line,
+            count,
+            " ".join(message.split()),
+        )
+        total += count
+    return total
+
+
+def _row(
+    it: int, ranks: list[list[float]], total_steps: int, metrics: dict[str, float]
+) -> dict[str, Any]:
+    """The iteration's log row from every rank's [collect_s, learn_s, iteration_s, env_steps,
+    sim_s]: the slowest rank's times and all ranks' counts, with the slowest collect's rank
+    (``straggler_rank``) and its time over the median rank's (``straggler_x``)."""
+    collect, learn, iteration, steps, sim = (list(column) for column in zip(*ranks))
+    median = statistics.median(collect)
+    return {
+        "iteration": it,
+        "world_size": len(ranks),
+        "collect_s": max(collect),
+        "learn_s": max(learn),
+        "iteration_s": max(iteration),
+        "env_steps": int(sum(steps)),
+        "total_env_steps": total_steps + int(sum(steps)),
+        "sim_s": sum(sim),
+        "realtime_x": sum(sim) / max(collect),
+        "rank_collect_s": collect,
+        "straggler_rank": collect.index(max(collect)),
+        "straggler_x": max(collect) / median if median > 0 else 1.0,
+        "rank_learn_s": learn,
+        "rank_env_steps": [int(s) for s in steps],
+        **metrics,
+    }
+
+
+def lab_shares(
+    steps: Sequence[float], labs: Sequence[int], names: Sequence[str]
+) -> dict[str, float]:
+    """Each lab's share of the iteration's decisions, from every rank's decisions and lab (an index
+    into `names`): ``lab_share/<lab>``. Under a global budget it follows how fast each lab's ranks
+    simulate; under quota, their envs."""
+    totals = dict.fromkeys(names, 0.0)
+    for n, lab in zip(steps, labs):
+        totals[names[lab]] += n
+    total = sum(totals.values())
+    return {f"lab_share/{name}": t / total for name, t in totals.items()}
+
+
+def finished_episodes(w: Window) -> dict[str, float]:
+    """Counts and success of the window's ended episodes."""
+    outcome = w["episode.outcome"]
+    ended = outcome != sdl.RUNNING
+    if not ended.any():
+        return {}
+    success = outcome == sdl.SUCCESS
+    return {
+        "train/episodes": float(ended.sum()),
+        "train/nonfinite": float((outcome == sdl.NONFINITE).sum()),
+        "train/success_length_biased_diagnostic": float(success[ended].mean()),
+        "train/length": float((w.t0 + w.lengths)[ended].mean()),
+    }
+
+
+def nonfinite_causes(grid: Grid) -> dict[str, float]:
+    """The window's NonFinite episodes by cause, ``train/nonfinite/<cause>``."""
+    causes = [p.failure for p in grid.pieces if p.outcome == sdl.NONFINITE]
+    return {f"train/nonfinite/{c}": float(causes.count(c)) for c in NONFINITE_CAUSES}
