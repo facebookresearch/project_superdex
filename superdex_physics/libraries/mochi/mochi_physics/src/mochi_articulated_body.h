@@ -893,8 +893,12 @@ void PreStagePipeline(
     Span<entt::entity const> compounds,
     Span<entt::entity const> links);
 
-/*
- * Pipeline executed after each time integration stage.
+/**
+ * @brief Pipeline executed after each time integration stage.
+ *
+ * @warning It doesn't skin: the compounds' current skinned displacements keep what the stage's last
+ * assembly left, whose pose can differ from the stage's final pose. The next assembly resolves them
+ * on the active nodes of compounds that have them, and @ref PostLastStagePipeline on all nodes.
  */
 void PostStagePipeline(
     entt::registry& reg,

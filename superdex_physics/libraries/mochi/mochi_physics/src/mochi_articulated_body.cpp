@@ -3436,12 +3436,10 @@ void articulated::compound::PostStagePipeline(
   // Handle potential solver divergence.
   ecs::InvokeForEach(&HandleSolverDivergence, reg, compounds);
 
-  // Then, push the state and velocity to the integration stages, update the rigid actors in the
-  // compound (if any), and compute skinning on the visual mesh. These operations are independent
-  // of each other.
+  // Then, push the state and velocity to the integration stages and update the rigid actors in the
+  // compound (if any). These operations are independent of each other.
   ecs::InvokeForEach(&PushCurrentStateAndVelocityToIntegrationStages, reg, compounds);
   ecs::InvokeForEach(&articulated::rigid::EntityPostStage, reg, links);
-  ecs::InvokeForEach(&ResolveCurrentSkinning<>, reg, compounds);
 }
 
 // Synchronize the derived ordered link-velocity mirror from authoritative link components.
