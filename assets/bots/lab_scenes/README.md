@@ -8,6 +8,8 @@ own bot, placement and start pose (`initialPose`, every DOF). A lab picks an ent
 - `fr3_tabletop`: FR3 v2 with the 2F-85, the Wuji hand, and bare (`fr3`, the flange as TCP, starting
   where the 2F-85's TCP starts). Its `left` slot offers the FR3 + left Wuji hand at the
   same base, posed as the mirror image of the right entry; a lab fills one of the two slots, never both.
+- `tianji_tabletop`: an upright Tianji M6 + unskinned Wuji Hand 2 (right), bent with its TCP above the table (its
+  straight-up home pose is a singularity).
 - `tianji_side_tabletop`: a Tianji M6 + unskinned Wuji Hand 2 (right) on the side mount of the Tianji PRO
   stand (`bots/torsos/tianji_pro_stand`, `bots/torsos/tianji_pro_shoulder`), beside the lab table: its base turned 90 deg about +x, at [0.0322, -0.0378, 0.411].
   The bot carries `task_origin`, a massless link at the pose an upright base would have, for the labs'

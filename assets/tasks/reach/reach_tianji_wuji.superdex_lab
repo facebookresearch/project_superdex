@@ -1,0 +1,211 @@
+{
+  "metadata": {
+    "name": "Reach Tianji + Wuji",
+    "description": "Reach (reach.superdex_task) on a Tianji M6 + unskinned Wuji hand (bots/lab_scenes/tianji_tabletop), the hand under its joint PD. Episodes last 1 s (50 decisions of 10 physics steps at 500 Hz) from the scene entry's start, with one goal drawn in a box above the table in the arm base's frame. The arm runs JSC_V3 in setpoint mode, without a trajectory filter and with looser QP solver settings, so that saturating its effort bound saturates rather than faults; each action moves the arm's joint targets 0.05 rad per unit from the joints measured at every physics step, each new target clamped to its joint's range, and the hand holds its start. Observations: the arm joints from their start, their velocities, the last action, the TCP and the goal in the arm base's frame, and the arm joints from their start again; the actor's first joints (0.01 rad), velocities (1.5 rad/s) and goal (1 cm) carry uniform noise, the critic's none. Rewards: 10 (1 - tanh(d / 0.2)) + 10 (1 - tanh(d / 0.05)) per second, d the TCP's distance to the goal. An episode ends on a controller fault or an arm collision link pressing on the table with more than 10 N. Success: the TCP within 5 cm of the goal at any decision."
+  },
+  "scene": "../../bots/lab_scenes/tianji_tabletop/tianji_tabletop.superdex_scene",
+  "task": "reach.superdex_task",
+  "robots": "../robots/lab_robots.superdex_robots",
+  "slots": {
+    "right": {
+      "armEffortLimitScale": 0.9,
+      "bot": "tianji_wuji",
+      "gravityCompensated": false,
+      "controllers": {
+        "arm": "jsc_v3"
+      },
+      "armFilter": "none",
+      "armSpecOverrides": {
+        "jsc": {
+          "qp": {
+            "solver": {
+              "constraint_violation_tolerance": 0.001
+            }
+          }
+        }
+      },
+      "requires": [
+        "tcp",
+        "collision_links"
+      ]
+    }
+  },
+  "controlHz": 50,
+  "settleSteps": 0,
+  "actions": [
+    {
+      "controller": "arm",
+      "clampToLimits": true,
+      "deltaFrom": "measured",
+      "scale": [
+        0.05
+      ],
+      "substeps": true
+    }
+  ],
+  "commands": [
+    {
+      "name": "goal",
+      "kind": "position_command",
+      "params": {
+        "frame": "arm.tcp",
+        "targetBox": [
+          [
+            0.3,
+            0.55
+          ],
+          [
+            -0.25,
+            0.25
+          ],
+          [
+            0.1,
+            0.35
+          ]
+        ],
+        "periodS": [
+          5.0,
+          5.0
+        ],
+        "successM": 0.05
+      }
+    }
+  ],
+  "observations": [
+    {
+      "name": "joint_pos",
+      "feature": "arm.joints.from_initial",
+      "noise": "Uniform",
+      "noiseLow": -0.01,
+      "noiseHigh": 0.01
+    },
+    {
+      "name": "joint_vel",
+      "feature": "arm.joint_velocities",
+      "noise": "Uniform",
+      "noiseLow": -1.5,
+      "noiseHigh": 1.5
+    },
+    {
+      "name": "actions",
+      "feature": "action"
+    },
+    {
+      "name": "ee_position",
+      "feature": "arm.tcp.translation_from_base"
+    },
+    {
+      "name": "target_position",
+      "feature": "goal.target.translation_from_base",
+      "noise": "Uniform",
+      "noiseLow": -0.01,
+      "noiseHigh": 0.01
+    },
+    {
+      "name": "arm_joint_pos",
+      "feature": "arm.joints.from_initial"
+    }
+  ],
+  "critic": [
+    {
+      "name": "joint_pos",
+      "feature": "arm.joints.from_initial"
+    },
+    {
+      "name": "joint_vel",
+      "feature": "arm.joint_velocities"
+    },
+    {
+      "name": "actions",
+      "feature": "action"
+    },
+    {
+      "name": "ee_position",
+      "feature": "arm.tcp.translation_from_base"
+    },
+    {
+      "name": "target_position",
+      "feature": "goal.target.translation_from_base"
+    },
+    {
+      "name": "arm_joint_pos",
+      "feature": "arm.joints.from_initial"
+    }
+  ],
+  "terminations": [
+    {
+      "name": "fault",
+      "feature": "arm.fault",
+      "compare": "Above",
+      "threshold": 0.5
+    },
+    {
+      "name": "table_collision",
+      "feature": "collision_links.contact_force.scene/table/table",
+      "compare": "Above",
+      "threshold": 10.0
+    }
+  ],
+  "rewards": [
+    {
+      "name": "reaching_target",
+      "kind": "bring_object_reward",
+      "weight": 10.0,
+      "params": {
+        "command": "goal",
+        "object": "arm.tcp",
+        "std": 0.2,
+        "kernel": "tanh"
+      }
+    },
+    {
+      "name": "reaching_target_fine",
+      "kind": "bring_object_reward",
+      "weight": 10.0,
+      "params": {
+        "command": "goal",
+        "object": "arm.tcp",
+        "std": 0.05,
+        "kernel": "tanh"
+      }
+    }
+  ],
+  "metrics": [
+    {
+      "name": "reach/position_error",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.error"
+      }
+    },
+    {
+      "name": "reach/success",
+      "kind": "at_goal",
+      "reduce": "Last",
+      "params": {
+        "command": "goal",
+        "threshold": 0.05
+      }
+    },
+    {
+      "name": "reach/episode_success",
+      "kind": "at_goal",
+      "reduce": "Max",
+      "params": {
+        "command": "goal",
+        "threshold": 0.05
+      }
+    }
+  ],
+  "variants": {
+    "eval": {
+      "randomInitialStep": false
+    },
+    "play": {
+      "randomInitialStep": false,
+      "dropNoise": true,
+      "dropStartupDr": true
+    }
+  }
+}

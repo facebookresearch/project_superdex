@@ -1,0 +1,85 @@
+{
+  "bots": [
+    {
+      "name": "tianji_wuji",
+      "path": "//arm_hand_combos/tianji_m6_wuji2_beta1/right/tianji_m6_wuji2_beta1_unskinned_right.superdex_bot",
+      "initialPose": [
+        0.0,
+        0.0,
+        0.0,
+        -2.0,
+        0.0,
+        0.75,
+        0.0,
+        0.1926,
+        -0.37,
+        0.2088,
+        0.2429,
+        0.2542,
+        0.0756,
+        0.1179,
+        0.1173,
+        0.2511,
+        0.1542,
+        0.1594,
+        0.16,
+        0.1083,
+        0.1505,
+        0.2391,
+        0.1346,
+        0.1007,
+        0.2693,
+        0.2425,
+        0.1008
+      ],
+      "parentFromBot": {
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "translation": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "metadata": {
+    "name": "Tianji tabletop",
+    "description": "A Tianji M6 + unskinned Wuji Hand 2 (right), bent with its TCP above the table (its straight-up home pose is a singularity). Its base is at the origin (Z up, X toward the table) and at the height of the lab table's top, the table's near edge 0.15 m ahead.",
+    "version": "1.0"
+  },
+  "scene": {
+    "baseScene": "//lab_scenes/prefabs/tabletop.mochi_scene",
+    "spawnablePrefabs": [
+      {
+        "name": "cube_50mm",
+        "path": "//lab_scenes/prefabs/cube_50mm.mochi_prefab"
+      }
+    ],
+    "taskRoot": {
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "translation": [
+        0.5,
+        0,
+        0
+      ]
+    }
+  },
+  "slots": [
+    {
+      "name": "right",
+      "controlledBots": [
+        "tianji_wuji"
+      ]
+    }
+  ]
+}
