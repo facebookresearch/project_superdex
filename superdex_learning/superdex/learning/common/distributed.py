@@ -81,7 +81,7 @@ class RowWeightedPPO(PPO):
                 for p in g["params"]
                 if p.grad is not None
             ]
-            if all(bool(torch.isfinite(grad).all()) for grad in grads):
+            if all_finite(grads):
                 return step(*a, **k)
             self.skipped_steps += 1
             optimizer.zero_grad()
@@ -188,6 +188,12 @@ class RowWeightedPPO(PPO):
             torch.nn.utils.clip_grads_with_norm_(
                 model.parameters(), self.clip_norm, norm
             )
+
+
+def all_finite(tensors: list[torch.Tensor]) -> bool:
+    """Whether every element of `tensors` is finite, from one fused reduction (one device sync
+    on a GPU): their largest magnitude, NaN when one is NaN, is finite exactly when they all are."""
+    return bool(torch.nn.utils.get_total_norm(tensors, math.inf).isfinite())
 
 
 def keep_rows(storage: RolloutStorage, keep: torch.Tensor) -> None:
