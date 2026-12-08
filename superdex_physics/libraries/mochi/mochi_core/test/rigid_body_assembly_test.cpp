@@ -216,7 +216,6 @@ static void TestInertiaHistory(GradTarget target, bool mixed) {
   auto const inertia =
       RotateInertia(Vec4r{1.2_r, 0.7_r, 0.1_r}, Rodrigues(Vec4r{-0.4_r, 0.2_r, 0.1_r}));
   for (real ratio : {1_r, 0.5_r, 2_r}) {
-    SCOPED_TRACE(ratio);
     real const hVel = dtStage / ratio;
     auto history = [&](TransformRT const& increment) {
       TransformRT const old{
@@ -392,7 +391,6 @@ TEST(MultiBody, RigidBodyInertiaFromMerit_GradPrevPoseIncrement) {
   RigidBodyVel history;
   history.SetFromFiniteDifferencePose(old, pose, hVel);
   for (real ratio : {0.5_r, 2_r}) {
-    SCOPED_TRACE(ratio);
     real const dtStage = ratio * hVel;
     double const b = 1.0 / (static_cast<double>(dtStage) * dtStage);
     RigidGradient gradient{};

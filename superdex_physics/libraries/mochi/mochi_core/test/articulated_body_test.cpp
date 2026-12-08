@@ -1685,7 +1685,6 @@ ColumnVector<real> MakeTransportDofs(
 
 TEST(ArticulatedBody, InverseTransportInputProductIdentity) {
   for (int layout = 0; layout < isize(kTransportLayouts); ++layout) {
-    SCOPED_TRACE(layout);
     auto const& joints = kTransportLayouts[layout];
     auto const dofInfo = SetupJointDofs(joints);
     int const n = GetReducedDofsSize(dofInfo);
@@ -1700,10 +1699,8 @@ TEST(ArticulatedBody, InverseTransportInputProductIdentity) {
       }
     }
     for (real const angle : kTransportAngles) {
-      SCOPED_TRACE(angle);
       auto const u = MakeTransportDofs(joints, dofInfo, angle);
       for (int rows : {1, 5}) {
-        SCOPED_TRACE(rows);
         RowMatrix<real> jacobian(rows, n);
         jacobian.SetRandom(44, -1_r, 1_r);
         auto const original = jacobian.Duplicate();
@@ -1787,12 +1784,10 @@ TEST(ArticulatedBody, ConvertExternalForcesToChartTerm) {
 TEST(ArticulatedBody, InverseTransportInputDuality) {
   auto rng = RandomGenerator(45);
   for (int layout = 0; layout < isize(kTransportLayouts); ++layout) {
-    SCOPED_TRACE(layout);
     auto const& joints = kTransportLayouts[layout];
     auto const dofInfo = SetupJointDofs(joints);
     int const n = GetReducedDofsSize(dofInfo);
     for (real const angle : kTransportAngles) {
-      SCOPED_TRACE(angle);
       auto const u = MakeTransportDofs(joints, dofInfo, angle);
       ColumnVector<real> g(n), v(n);
       SetRandom(rng, -1_r, 1_r, g.GetSpan());

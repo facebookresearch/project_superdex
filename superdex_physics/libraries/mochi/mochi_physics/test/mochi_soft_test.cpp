@@ -683,7 +683,6 @@ TEST_F(MochiSoftContactSkin, AuthoredSkinIsExposedIndependentlyOfContactSelectio
     return Real3{Dot(position, Real3{1_r, 2_r, 4_r}), 0_r, 0_r};
   };
   for (bool const useContactSkin : {false, true}) {
-    SCOPED_TRACE(useContactSkin ? "useContactSkin" : "!useContactSkin");
     // The shifted embedding places the skin away from the tetrahedral boundary.
     Actor* const actor =
         CreateActor(useContactSkin, ActorBoundaryElementType::Default, Embedding::Shifted);
@@ -842,7 +841,6 @@ TEST_F(MochiSoftContactSkin, PlaneContactUsesSkinnedAssemblyAndQueries) {
   // The shifted embedding blends several physics nodes into each skin node, including a negative
   // weight, so per-node forces expose distribution or skin/physics index errors.
   for (Embedding const embedding : {Embedding::Identity, Embedding::Shifted}) {
-    SCOPED_TRACE(embedding == Embedding::Identity ? "Identity" : "Shifted");
     SoftActorParams softParams;
     softParams.shape = _mochiContext->CreateModelShape(MakeModel(embedding), test::ExpectOK{});
     softParams.useContactSkin = true;
@@ -1173,7 +1171,6 @@ class MochiSoftRecenteringTetTest : public test::MochiSceneTestBase {
 TEST_F(MochiSoftRecenteringTetTest, SpinningTetHasNoLinearVelocity) {
   Actor* const actor = CreateTetSpinningAboutItsCenterOfMass();
   for (int step = 0; step < 3; ++step) {
-    SCOPED_TRACE("Step " + std::to_string(step));
     _scene->Step(kDt);
     EXPECT_NEAR_TOL(actor->GetLinearVelocity(test::ExpectOK{}), Real3{}, 1e-3_r);
     // Otherwise, the check above would be vacuous. The angular velocity precesses, since the spin

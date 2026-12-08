@@ -263,7 +263,6 @@ static void ExpectTransposedIOWithRuntimeCount() {
     unaligned[i] = static_cast<T>(i + 1);
   }
   for (int count = 0; count <= N; ++count) {
-    SCOPED_TRACE(testing::Message() << "N=" << N << " count=" << count);
     // `exact` ends after (count * 3) scalars, so ASan flags an over-read where loads are
     // instrumented (not AVX2 masked or NEON lane loads). `unaligned` continues with non-zero
     // data, so an over-read fails the zero-lane check on every backend.
@@ -271,7 +270,6 @@ static void ExpectTransposedIOWithRuntimeCount() {
     T* const exact = source.get() + 1;
     std::copy_n(unaligned, 3 * count, exact);
     for (T const* src : {exact, unaligned}) {
-      SCOPED_TRACE(src == exact ? "source=exact" : "source=unaligned");
       // Non-zero lanes before the load, so the zero check fails unless the load zeroes them.
       V x(kSentinel), y(kSentinel), z(kSentinel);
       LoadTransposed(src, x, y, z, count);

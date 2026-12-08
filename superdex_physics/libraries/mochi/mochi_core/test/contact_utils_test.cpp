@@ -1474,7 +1474,6 @@ TEST(ContactPenalties, TrustMargin_SameForContactSums) {
 
   for (int first = 0; first < numContacts; ++first) {
     for (int last = first + 1; last <= numContacts; ++last) {
-      SCOPED_TRACE("range [" + std::to_string(first) + ", " + std::to_string(last) + ")");
       Interval<int> const range{first, last};
       real const expected = RangeTrustMargin(contacts, params, config, range);
       // The per-point and contact-sum kernels are compiled separately, so they may round

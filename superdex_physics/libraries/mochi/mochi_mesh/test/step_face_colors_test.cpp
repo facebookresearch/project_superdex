@@ -313,7 +313,6 @@ TEST(StepFaceColorSizing, RejectsNegativeFraction) {
 TEST(StepMeshBody, SpherePolesAreWatertightAndWellShaped) {
   for (StepMeshBodyParams::EdgeSampling const sampling :
        {StepMeshBodyParams::EdgeSampling::Uniform, StepMeshBodyParams::EdgeSampling::Adaptive}) {
-    SCOPED_TRACE(static_cast<int>(sampling));
     StepMeshBodyParams params;
     params.edgeSampling = sampling;
     MeshData const mesh = Mesh(params, AssetPath("sphere.stp"));

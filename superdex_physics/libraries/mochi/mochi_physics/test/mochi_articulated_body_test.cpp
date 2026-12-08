@@ -1228,7 +1228,6 @@ TEST_F(ArticulatedBodyDynamicsTest, PoseControllerResetStartsAtRest) {
   real constexpr kDt = 1e-2_r;
   PoseTrackingParams const drive{.stiffness = 0_r, .damping = 1e6_r};
   for (bool const prismatic : {false, true}) {
-    SCOPED_TRACE(prismatic ? "prismatic link position" : "revolute link rotation");
     std::array const joints{
         prismatic ? ArticulatedJointType::Prismatic : ArticulatedJointType::Revolute};
     Actor* actor = CreateActor(joints, 0_r, 0_r, 0_r);
@@ -1287,7 +1286,6 @@ TEST_F(ArticulatedBodyDynamicsTest, PoseControllerDampingFollowsTargetSpeedUnder
   real constexpr kDamping = 1e2_r;
   real constexpr kSpeed = 2_r;
   for (int m = 0; m < static_cast<int>(IntegrationMethod::Count); ++m) {
-    SCOPED_TRACE(m);
     test::SetSceneIntegrationMethod(_scene, static_cast<IntegrationMethod>(m));
     std::array const joints{ArticulatedJointType::Prismatic};
     Actor* actor = CreateActor(joints, 0_r, 0_r, 0_r);
@@ -3007,7 +3005,6 @@ TEST_F(CreateSkinnedArticulatedActorTest, SharedBonesKeepsOnlyActiveSkinningBone
   Case const cases[] = {{0, {}}, {1, {1}}};
 
   for (auto const& c : cases) {
-    SCOPED_TRACE(c.skinnedBone);
     auto params = MakeMinimalSkinnedParams(
         CreateUnitCubeTetMeshShapeWithSkinning(_mochiContext, c.skinnedBone));
     ShapeHandle const linkShape = params.links[0].shape;

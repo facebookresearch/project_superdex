@@ -2451,7 +2451,6 @@ TEST_F(ActorQueryTest, QueryNodesInVolumeLocal) {
   }
 
   for (bool const isStatic : {false, true}) {
-    SCOPED_TRACE(testing::Message() << "isStatic = " << isStatic);
     RigidActorParams rigidParams;
     rigidParams.shape = shape;
     rigidParams.colliderType = ColliderType::None;
@@ -2506,7 +2505,6 @@ TEST_F(ActorQueryTest, CenterOfMassTransformRequiresAStandaloneDynamicRigidActor
       CreateRigidCube(_scene, 0.1_r, Real3{0_r, 0.1_r, 0_r}, /*isStatic=*/true);
   Actor* const softCube = CreateSoftCube(_scene, 0.1_r, Real3{0_r, 0.5_r, 0_r});
   for (Actor* const actor : {link, chain, staticCube, softCube}) {
-    SCOPED_TRACE(actor->GetName());
     Real3 const translation = actor->GetRootTransform().GetTranslation();
     actor->SetCenterOfMassTransform(TransformRT{Real3{1_r, 2_r, 3_r}}, test::ExpectNotOK{});
     EXPECT_EQ(actor->GetRootTransform().GetTranslation(), translation);

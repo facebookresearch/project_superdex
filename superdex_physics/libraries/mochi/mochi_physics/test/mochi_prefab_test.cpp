@@ -1891,7 +1891,6 @@ BakePositions(Span<real const> positions, Real3 const& scale, Real3 const& trans
 
 TEST(Prefab, RodActor_AddToScene_Scale) {
   struct Case {
-    char const* label = "";
     bool isClosedLoop = false;
     Real3 actorScale = kReal3Ones;
     real nestedScale = 1_r;
@@ -1900,32 +1899,27 @@ TEST(Prefab, RodActor_AddToScene_Scale) {
   };
   for (Case const& c : {
            Case{
-               .label = "PrefabScale",
                .isClosedLoop = false,
                .actorScale = kReal3Ones,
                .nestedScale = 1_r,
                .prefabScale = 2_r},
            Case{
-               .label = "NestedPrefabScale",
                .isClosedLoop = false,
                .actorScale = kReal3Ones,
                .nestedScale = 3_r,
                .prefabScale = 2_r},
            Case{
-               .label = "NonUniformMirroredActorScaleWithoutPointCloudCollider",
                .isClosedLoop = false,
                .actorScale = {2_r, -1_r, 0.5_r},
                .nestedScale = 1_r,
                .prefabScale = 1_r,
                .colliderType = ColliderType::None},
            Case{
-               .label = "MirroredClosedLoopContactSkin",
                .isClosedLoop = true,
                .actorScale = {1.5_r, -1.5_r, 1.5_r},
                .nestedScale = 2_r,
                .prefabScale = 1_r},
        }) {
-    SCOPED_TRACE(c.label);
     auto* context = mochi::CreateContext(0);
     MOCHI_DEFER(mochi::DestroyContext(context));
     auto* scene = context->CreateScene("test");
@@ -2184,20 +2178,17 @@ TEST(Prefab, RodActor_AddToScene_Errors) {
   addToScene(makeRodPrefab(), ExpectOK{});
 
   {
-    SCOPED_TRACE("Non-polyline shape");
     auto scenePrefab = makeRodPrefab();
     scenePrefab.actors.rod[0].shape = scenePrefab.actors.rigid[0].shape;
     expectError(scenePrefab, "Cannot create actor. Requires a PolylineShape.");
   }
   {
     // The shape is already loaded, so this reaches the validation in AddToScene.
-    SCOPED_TRACE("Zero scale");
     auto scenePrefab = makeRodPrefab();
     scenePrefab.actors.rod[0].scale = {1_r, 0_r, 1_r};
     expectError(scenePrefab, "RodActorPrefab::scale must be non-zero and finite on all 3 axes.");
   }
   {
-    SCOPED_TRACE("Non-uniform scale with a point-cloud collider");
     auto scenePrefab = makeRodPrefab();
     scenePrefab.actors.rod[0].scale = {1_r, -2_r, 1_r};
     scenePrefab.actors.rod[0].colliderType = ColliderType::Auto;
@@ -2207,13 +2198,11 @@ TEST(Prefab, RodActor_AddToScene_Errors) {
         "collider.");
   }
   {
-    SCOPED_TRACE("findClosest to rigid");
     auto scenePrefab = makeRodPrefab();
     scenePrefab.constraints.deformableNodeToRigid[0].findClosest = true;
     expectError(scenePrefab, "findClosest is only supported for soft actors.");
   }
   {
-    SCOPED_TRACE("findClosest between deformables");
     auto scenePrefab = makeRodPrefab();
     scenePrefab.constraints.deformableNodeToDeformableNode[0].findClosest = true;
     expectError(scenePrefab, "findClosest is only supported for soft actors.");
@@ -2267,7 +2256,6 @@ static void ExpectBakedRodPose(
 
 TEST(Prefab, RodActor_AddToScene_Pose) {
   struct Case {
-    char const* label = "";
     Real3 actorScale = kReal3Ones;
     Quaternion shapeRotation;
     real nestedScale = 1_r;
@@ -2275,19 +2263,16 @@ TEST(Prefab, RodActor_AddToScene_Pose) {
   };
   for (Case const& c : {
            Case{
-               .label = "IdentityBake",
                .actorScale = kReal3Ones,
                .shapeRotation = Quaternion{},
                .nestedScale = 1_r,
                .prefabScale = 1_r},
            Case{
-               .label = "NonUniformMirroredRotatedNested",
                .actorScale = {2_r, -1_r, 0.5_r},
                .shapeRotation = Quaternion::FromAxisAngle(Normalize(Real3{1_r, 2_r, 3_r}), 0.7_r),
                .nestedScale = 3_r,
                .prefabScale = 2_r},
        }) {
-    SCOPED_TRACE(c.label);
     auto* context = mochi::CreateContext(0);
     MOCHI_DEFER(mochi::DestroyContext(context));
     auto* scene = context->CreateScene("test");
@@ -2604,7 +2589,6 @@ TEST(Prefab, ShellActor_Serialization) {
 
 TEST(Prefab, ShellActor_AddToScene_Scale) {
   struct Case {
-    char const* label = "";
     Real3 actorScale = kReal3Ones;
     real nestedScale = 1_r;
     real prefabScale = 1_r;
@@ -2612,19 +2596,11 @@ TEST(Prefab, ShellActor_AddToScene_Scale) {
     bool useContactSkin = false;
   };
   for (Case const& c : {
-           Case{.label = "PrefabScale", .prefabScale = 2_r},
-           Case{.label = "NestedPrefabScale", .nestedScale = 3_r, .prefabScale = 2_r},
-           Case{
-               .label = "NonUniformMirroredActorScaleWithoutPointCloudCollider",
-               .actorScale = {2_r, -1_r, 0.5_r},
-               .colliderType = ColliderType::None},
-           Case{
-               .label = "MirroredContactSkin",
-               .actorScale = {1.5_r, -1.5_r, 1.5_r},
-               .nestedScale = 2_r,
-               .useContactSkin = true},
+           Case{.prefabScale = 2_r},
+           Case{.nestedScale = 3_r, .prefabScale = 2_r},
+           Case{.actorScale = {2_r, -1_r, 0.5_r}, .colliderType = ColliderType::None},
+           Case{.actorScale = {1.5_r, -1.5_r, 1.5_r}, .nestedScale = 2_r, .useContactSkin = true},
        }) {
-    SCOPED_TRACE(c.label);
     auto* context = mochi::CreateContext(0);
     MOCHI_DEFER(mochi::DestroyContext(context));
     auto* scene = context->CreateScene("test");
@@ -2852,20 +2828,17 @@ TEST(Prefab, ShellActor_AddToScene_Errors) {
   addToScene(makeShellPrefab(), ExpectOK{});
 
   {
-    SCOPED_TRACE("Non-triangle-mesh shape");
     auto scenePrefab = makeShellPrefab();
     scenePrefab.actors.shell[0].shape = scenePrefab.actors.rigid[0].shape;
     expectError(scenePrefab, "Cannot create actor. Requires a TriangularMeshShape.");
   }
   {
     // The shape is already loaded, so this reaches the validation in AddToScene.
-    SCOPED_TRACE("Zero scale");
     auto scenePrefab = makeShellPrefab();
     scenePrefab.actors.shell[0].scale = {1_r, 0_r, 1_r};
     expectError(scenePrefab, "ShellActorPrefab::scale must be non-zero and finite on all 3 axes.");
   }
   {
-    SCOPED_TRACE("Non-uniform scale with a point-cloud collider");
     auto scenePrefab = makeShellPrefab();
     scenePrefab.actors.shell[0].scale = {1_r, -2_r, 1_r};
     scenePrefab.actors.shell[0].colliderType = ColliderType::Auto;
@@ -2875,7 +2848,6 @@ TEST(Prefab, ShellActor_AddToScene_Errors) {
         "point-cloud collider.");
   }
   {
-    SCOPED_TRACE("Wrong number of node displacements");
     auto scenePrefab = makeShellPrefab();
     scenePrefab.actors.shell[0].nodeDisplacements = DynamicArray<real>(14, 0_r);
     expectError(scenePrefab, "ShellActorPrefab::nodeDisplacements must have 3 values per node.");
@@ -2884,22 +2856,19 @@ TEST(Prefab, ShellActor_AddToScene_Errors) {
 
 TEST(Prefab, ShellActor_AddToScene_NodeDisplacements) {
   struct Case {
-    char const* label = "";
     Real3 actorScale = kReal3Ones;
     Quaternion shapeRotation;
     real nestedScale = 1_r;
     real prefabScale = 1_r;
   };
   for (Case const& c : {
-           Case{.label = "Identity"},
+           Case{},
            Case{
-               .label = "NonUniformMirroredRotatedNested",
                .actorScale = {2_r, -1_r, 0.5_r},
                .shapeRotation = Quaternion::FromAxisAngle(Normalize(Real3{1_r, 2_r, 3_r}), 0.7_r),
                .nestedScale = 3_r,
                .prefabScale = 2_r},
        }) {
-    SCOPED_TRACE(c.label);
     auto* context = mochi::CreateContext(0);
     MOCHI_DEFER(mochi::DestroyContext(context));
     auto* scene = context->CreateScene("test");

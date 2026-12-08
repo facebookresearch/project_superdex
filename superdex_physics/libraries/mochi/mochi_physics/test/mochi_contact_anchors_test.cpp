@@ -374,7 +374,6 @@ class FrictionAnchors : public test::MochiSceneTestBase {
       std::function<void()> const& seed,
       std::function<void()> const& expect) {
     for (int i = 0; i < isize(placements); ++i) {
-      SCOPED_TRACE("placement " + std::to_string(i));
       seed();
       placements[i]();
       ApplyClearRequests();
@@ -1179,7 +1178,6 @@ TEST_F(FrictionAnchors, StaticVelocityOverridesClearAnchors) {
        .clearsAnchors = false},
   }};
   for (int i = 0; i < isize(cases); ++i) {
-    SCOPED_TRACE("case " + std::to_string(i));
     SeedAnchors(cube, {plane});
     cases[i].prescribe();
     EXPECT_EQ(cases[i].clearsAnchors, HasClearRequests());
@@ -1333,7 +1331,6 @@ TEST_F(FrictionAnchors, VelocityAndCenterOfMassSettersClearAnchors) {
            }},
   }};
   for (int i = 0; i < isize(cases); ++i) {
-    SCOPED_TRACE("case " + std::to_string(i));
     SeedAnchors(cases[i].actor, {GetEntity(_plane)});
     cases[i].reset();
     ApplyClearRequests();
@@ -1541,7 +1538,6 @@ TEST_F(FrictionAnchors, SleepingIslandKeepsAnchorsOfLastSolvedStep) {
   ASSERT_FALSE(lastPending.empty());
 
   for (int i = 0; i < 3; ++i) {
-    SCOPED_TRACE("asleep step " + std::to_string(i));
     Step(1);
     _scene->UpdateQueries(test::ExpectOK{});
     EXPECT_FALSE(isAwake());
@@ -1613,7 +1609,6 @@ TEST_P(FrictionAnchorsSleepingReset, ResetRebuildsPendingBeforeNextPromotion) {
   Step(1);
   ASSERT_FALSE(HasClearRequests());
   for (int i = 0; i < numAffected; ++i) {
-    SCOPED_TRACE("affected actor " + std::to_string(i));
     EXPECT_TRUE(isAwake(actors[i]));
     ASSERT_NE(ConvergenceStatus::Diverged, actors[i]->GetConvergenceStatus());
     EXPECT_TRUE(GetAnchors(actors[i]).empty());
@@ -1758,7 +1753,6 @@ TEST_F(FrictionAnchors, RestoreStateRestoresActiveAndPendingAnchors) {
   }
   real const forceTolerance = 1e-4_r * Max(1_r, Norm(force));
   for (int i = 0; i < 3; ++i) {
-    SCOPED_TRACE("query refresh " + std::to_string(i));
     _scene->UpdateQueries(test::ExpectOK{});
     Real3 const replayedForce = cube->GetContactForceWorld(test::ExpectOK{});
     for (int axis = 0; axis < 3; ++axis) {

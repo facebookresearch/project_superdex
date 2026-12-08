@@ -340,7 +340,6 @@ class SceneSleep : public test::MochiSceneTestBase {
     auto const actual = CaptureReplayState(actors);
     ASSERT_EQ(expected.size(), actual.size());
     for (int i = 0; i < isize(expected); ++i) {
-      SCOPED_TRACE(i);
       EXPECT_EQ(expected[i].islandActors, actual[i].islandActors);
       EXPECT_EQ(expected[i].isAwake, actual[i].isAwake);
       EXPECT_EQ(expected[i].numConsecutiveRestSteps, actual[i].numConsecutiveRestSteps);
@@ -1500,7 +1499,6 @@ TEST_F(SceneSleep, RestoreStateRepeatsSleepTiming) {
   EXPECT_EQ(island, GetIsland(actor)) << "An island that already matches is kept.";
   ASSERT_NO_FATAL_FAILURE(ExpectReplayState({actor}, beforeSteps));
   for (int i = 0; i < isize(steps); ++i) {
-    SCOPED_TRACE(i);
     _scene->Step(i % 2 == 0 ? 0.0075 : 0.0125);
     ASSERT_NO_FATAL_FAILURE(ExpectReplayState({actor}, steps[i]));
   }
@@ -1542,7 +1540,6 @@ TEST_F(SceneSleep, RestoreStateRegroupsIslands) {
   // Repeating the steps gives identical results.
   _scene->RestoreState(separate, /*releaseImmediately=*/true, test::ExpectOK{});
   for (int i = 0; i < isize(steps); ++i) {
-    SCOPED_TRACE(i);
     Step();
     ASSERT_NO_FATAL_FAILURE(ExpectReplayState({bottom, top}, steps[i]));
   }
@@ -1600,7 +1597,6 @@ TEST_F(SceneSleep, RestoreStateRepeatsRegionWakeUp) {
   EXPECT_EQ(numRegions, requests.regions.size());
   int i = 0;
   for (double dt : {0.01, 0.0075, 0.0125}) {
-    SCOPED_TRACE(i);
     _scene->Step(dt);
     ASSERT_NO_FATAL_FAILURE(ExpectReplayState({actor, farActor}, steps[i++]));
   }
@@ -1666,7 +1662,6 @@ TEST_F(SceneSleep, RestoreStateAlternatesSleepCaptureModes) {
   experimental::SetSleepParams(_scene, {.canSleep = true}, test::ExpectOK{});
   ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
   for (int i = 0; i < 2; ++i) {
-    SCOPED_TRACE(i);
     _scene->RestoreStateFromBytes(disabled, test::ExpectOK{});
     EXPECT_TRUE(IsAwake(actor));
     EXPECT_TRUE(GetRegistry().ctx<CWakeUpRequests const>().wakeAll);
@@ -1794,7 +1789,6 @@ TEST_F(SceneSleep, RestoreStateRepeatsStepAfterUnorderedMemberRemoval) {
   EXPECT_FALSE(reg.all_of<TagIslandCompositionChanged>(GetIsland(actors[0])));
   int i = 0;
   for (double dt : {0.01, 0.0075, 0.0125}) {
-    SCOPED_TRACE(i);
     _scene->Step(dt);
     ASSERT_NO_FATAL_FAILURE(ExpectReplayState({actors[0], actors[2], actors[3]}, steps[i++]));
   }
@@ -1907,7 +1901,6 @@ TEST_P(SceneSleepCompoundChange, RestoreStateRepeatsStepAfterCapture) {
   EXPECT_FALSE(reg.all_of<TagIslandCompositionChanged>(GetIsland(b)));
   EXPECT_FALSE(reg.all_of<TagIslandCompositionChanged>(GetIsland(farActor)));
   for (int i = 0; i < isize(steps); ++i) {
-    SCOPED_TRACE(i);
     Step();
     ASSERT_NO_FATAL_FAILURE(ExpectReplayState({a, b, farActor}, steps[i]));
     EXPECT_FALSE(IsAwake(farActor));
@@ -2029,7 +2022,6 @@ TEST_F(SceneSleep, InvalidCaptureHeaderPreservesCapturedState) {
   auto const& reg = GetRegistry();
   auto const actorState = CaptureReplayState({actor});
   for (int corruption = 0; corruption < 3; ++corruption) {
-    SCOPED_TRACE(corruption);
     DynamicArray<uint8_t> invalid = before;
     switch (corruption) {
       case 0:
@@ -2113,7 +2105,6 @@ TEST_F(SceneSleep, InvalidIslandSnapshotReportsError) {
   auto const actorState = CaptureReplayState({a, b});
   ASSERT_EQ(2, captured.snapshot->numMembers.size());
   for (int corruption = 0; corruption < 6; ++corruption) {
-    SCOPED_TRACE(corruption);
     CCapturedIslands malformed;
     malformed.snapshot = captured.snapshot;
     auto& snapshot = *malformed.snapshot;
@@ -2225,7 +2216,6 @@ TEST_F(SceneSleep, CaptureCompletesCompositionAndTaggedWakeRequests) {
   Actor* actor = CreateTestActor(ActorType::Rigid);
   Actor* staticBox = CreateStaticBox(Real3{5_r, 0_r, 5_r}, 0.2_r);
   for (int entryPoint = 0; entryPoint < 3; ++entryPoint) {
-    SCOPED_TRACE(entryPoint);
     ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
     auto& reg = GetRegistry();
     entt::entity const island = GetIsland(actor);
@@ -2284,7 +2274,6 @@ TEST_F(SceneSleep, CaptureCompletesPendingCompoundCreationGrowthAndRebuilding) {
   Constraint* joint = nullptr;
   auto& reg = GetRegistry();
   for (int change = 0; change < 3; ++change) {
-    SCOPED_TRACE(change);
     if (change == 1) {
       RigidSphericalJointConstraintParams params;
       params.actorA = a->GetHandle();

@@ -176,7 +176,6 @@ class ConvertArticulatedGradientTest : public test::MochiSceneTestBase {
   }
 
   void TestConvertGradient(Span<ArticulatedJointType const> joints, real angle) {
-    SCOPED_TRACE(angle);
     Actor* actor = CreateActor(joints);
     int const numDofs = actor->GetNumDofs();
     auto const* jointData =
@@ -245,7 +244,6 @@ class ConvertArticulatedGradientTest : public test::MochiSceneTestBase {
 // (b) Gradient computed using regular finite differences and then transported
 TEST_F(ConvertArticulatedGradientTest, ConvertArticulatedGradient) {
   for (int body = 0; body < isize(kBodies); ++body) {
-    SCOPED_TRACE(body);
     for (real const angle : {1e-4_r, 0.3_r, 1.2_r}) {
       TestConvertGradient(kBodies[body], angle);
     }

@@ -2599,7 +2599,6 @@ TEST_IF_F(MOCHI_USE_HDF5, PrefabExportRodTest, ExportScene_MovedRod) {
   ASSERT_NE(loopParams.worldFromLocal.GetTranslation(), rootTransform.GetTranslation());
 
   for (bool const exportCurrentPose : {false, true}) {
-    SCOPED_TRACE(exportCurrentPose ? "CurrentPose" : "Default");
     auto tempDir = CreateTempDirectory("export_moved_rod", ExpectOK{});
     auto const prefabFile =
         ExportScene(_scene, "moved_rod", tempDir.Path(), {.exportCurrentPose = exportCurrentPose});
@@ -2786,7 +2785,6 @@ TEST_IF_F(MOCHI_USE_HDF5, PrefabExportShellTest, ExportScene_MovedShell) {
   ASSERT_NE(sheetParams.worldFromLocal.GetTranslation(), rootTransform.GetTranslation());
 
   for (bool const exportCurrentPose : {false, true}) {
-    SCOPED_TRACE(exportCurrentPose ? "CurrentPose" : "Default");
     auto tempDir = CreateTempDirectory("export_moved_shell", ExpectOK{});
     auto const prefabFile = ExportScene(
         _scene, "moved_shell", tempDir.Path(), {.exportCurrentPose = exportCurrentPose});
@@ -2868,7 +2866,6 @@ TEST_IF(MOCHI_USE_HDF5, PrefabExport, ExportContactFilter_RoundTripsEnabledDefau
        {EnabledDirections{.forward = true, .reverse = false},
         EnabledDirections{.forward = false, .reverse = true},
         EnabledDirections{.forward = true, .reverse = true}}) {
-    SCOPED_TRACE(testing::Message() << "forward " << forward << ", reverse " << reverse);
     auto* context = CreateContext(0);
     MOCHI_DEFER(DestroyContext(context));
     auto* scene = context->CreateScene("contact_filter_enabled_default_pairs_export_test");

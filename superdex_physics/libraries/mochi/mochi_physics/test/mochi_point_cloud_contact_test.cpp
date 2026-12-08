@@ -404,7 +404,6 @@ TEST_P(MochiPointCloudColliderTest, ContactIndicesMatchPerPointQueries) {
   real const contactRange = _params.radius + contactThreshold;
   real const exclusionRange = _params.radius * _params.selfContactExclusionRatio + contactThreshold;
   for (bool const selfContact : {false, true}) {
-    SCOPED_TRACE(selfContact ? "self-contact" : "no self-contact");
     DynamicArray<int> expectedPointIndices;
     DynamicArray<int> expectedColliderPointIndices;
     colliderDisc.VisitCollider([&](auto const& disc) {

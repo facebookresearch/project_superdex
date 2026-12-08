@@ -244,7 +244,6 @@ TEST_P(ArticulatedJointWrenchIntegratorTest, StaticChainSupportsSubtreeWeight) {
 
   EXPECT_EQ(0_r, GetLink(_scene, actors[1], kDummyLink)->GetMass(test::ExpectOK{}));
   for (Actor const* actor : actors) {
-    SCOPED_TRACE(actor == actors[0] ? "without dummy link" : "with dummy link");
     ExpectSupportsSubtreeWeight(_scene, actor);
   }
 }

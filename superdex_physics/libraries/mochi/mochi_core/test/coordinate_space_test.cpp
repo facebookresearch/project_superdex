@@ -91,7 +91,6 @@ Real3 SemanticVector(char letter) {
 TEST(CoordinateSpace, SemanticAxesMatchTheConventionName) {
   auto const& enumInfo = SReflect::GetTypeInfo<CoordinateSpaceAxes>();
   for (auto const& item : enumInfo._items) {
-    SCOPED_TRACE(item._name);
     CoordinateSpace const space{static_cast<CoordinateSpaceAxes>(item._value), 1.0};
 
     // The name's three letters give the semantic direction of +X, +Y and +Z in order. So the

@@ -1153,7 +1153,6 @@ TEST(Rod, AllOpsFd) {
         stencils[b] = MakeStencil(static_cast<unsigned int>(1000 * trial + 31 * b + 1), kind, 3);
       }
       for (real const dampingFactor : {0_r, kStiffnessDampingFactor}) {
-        SCOPED_TRACE("dampingFactor=" + std::to_string(dampingFactor));
         auto layout = BuildShuffledIndependent<kBS>(stencils);
         if (dampingFactor > 0_r) {
           NdArray<RodStencil, kBS> stageStart;

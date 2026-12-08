@@ -2268,16 +2268,15 @@ static ModelData GetPolylineModelWithVisualMesh(bool includeSkinning) {
 }
 
 TEST(ModelUtils, SaveLoad_AuxiliaryMeshes) {
-  auto const testMesh = [](std::string_view name, auto meshMember) {
-    SCOPED_TRACE(name);
+  auto const testMesh = [](auto meshMember) {
     for (int weightsPerNode = 1; weightsPerNode <= 4; ++weightsPerNode) {
       ModelData model = GetTetMeshModelWithAuxiliaryMesh(weightsPerNode, meshMember);
       model::Validate(model, test::ExpectOK{});
       TestSerializationRoundTrip(model);
     }
   };
-  testMesh("VisualMesh", &ModelData::visualMesh);
-  testMesh("ContactSkin", &ModelData::contactSkinMesh);
+  testMesh(&ModelData::visualMesh);
+  testMesh(&ModelData::contactSkinMesh);
 }
 
 TEST(ModelUtils, SaveLoad_VisualMeshOnTriangleMesh) {
@@ -2304,8 +2303,7 @@ TEST(ModelUtils, SaveLoad_VisualMeshOnTriangleMesh) {
 
 TEST(ModelUtils, AutoCorrect_AuxiliaryMeshes) {
   int constexpr kWeightsPerNode = 3;
-  auto const testMesh = [](std::string_view name, auto meshMember) {
-    SCOPED_TRACE(name);
+  auto const testMesh = [](auto meshMember) {
     ModelData model = GetTetMeshModelWithAuxiliaryMesh(kWeightsPerNode, meshMember);
     auto& mesh = *(model.*meshMember);
     auto& skinning = *mesh.skinning;
@@ -2335,13 +2333,12 @@ TEST(ModelUtils, AutoCorrect_AuxiliaryMeshes) {
     model::AutoCorrect(model, test::ExpectOK{});
     EXPECT_FALSE((model.*meshMember).has_value());
   };
-  testMesh("VisualMesh", &ModelData::visualMesh);
-  testMesh("ContactSkin", &ModelData::contactSkinMesh);
+  testMesh(&ModelData::visualMesh);
+  testMesh(&ModelData::contactSkinMesh);
 }
 
 TEST(ModelUtils, Validate_AuxiliaryMeshes) {
-  auto const testMesh = [](std::string_view name, auto meshMember) {
-    SCOPED_TRACE(name);
+  auto const testMesh = [](auto meshMember) {
     ModelData const srcModel = GetTetMeshModelWithAuxiliaryMesh(/*weightsPerNode*/ 4, meshMember);
     model::Validate(srcModel, test::ExpectOK{});
 
@@ -2364,8 +2361,8 @@ TEST(ModelUtils, Validate_AuxiliaryMeshes) {
       TestValidateSkinningData(model, *mesh.skinning, invalidSkinningIndices);
     }
   };
-  testMesh("VisualMesh", &ModelData::visualMesh);
-  testMesh("ContactSkin", &ModelData::contactSkinMesh);
+  testMesh(&ModelData::visualMesh);
+  testMesh(&ModelData::contactSkinMesh);
 }
 
 TEST(ModelUtils, Validate_VisualMeshSkinning) {
@@ -2458,8 +2455,7 @@ TEST(ModelUtils, SaveLoad_VisualMeshAndContactSkin) {
 }
 
 TEST(ModelUtils, BakeTransformAndFlipWinding_AuxiliaryMeshes) {
-  auto const testMesh = [](std::string_view name, auto meshMember) {
-    SCOPED_TRACE(name);
+  auto const testMesh = [](auto meshMember) {
     ModelData const model = GetTetMeshModelWithAuxiliaryMesh(/*weightsPerNode*/ 1, meshMember);
     TestBakeTransformMesh(
         model,
@@ -2467,8 +2463,8 @@ TEST(ModelUtils, BakeTransformAndFlipWinding_AuxiliaryMeshes) {
         Real3{-2_r, 3_r, 4_r},
         TransformRT{Quaternion::Identity(), Real3{1_r, 2_r, 3_r}});
   };
-  testMesh("VisualMesh", &ModelData::visualMesh);
-  testMesh("ContactSkin", &ModelData::contactSkinMesh);
+  testMesh(&ModelData::visualMesh);
+  testMesh(&ModelData::contactSkinMesh);
 }
 
 // Build a ModelData whose simulation mesh is a unit-cube tetrahedralization (8 nodes, 5 tets).

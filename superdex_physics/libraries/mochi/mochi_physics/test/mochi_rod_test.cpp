@@ -1912,7 +1912,6 @@ TEST_F(MochiRodSurfaceMeshes, ContactSkinContact_BoundsIncludePointCloudCollider
   constexpr real kRadius = 0.05_r;
 
   for (ColliderType const colliderType : {ColliderType::PointCloud, ColliderType::Auto}) {
-    SCOPED_TRACE(static_cast<int>(colliderType));
     ShapeHandle const shape = CreateRodShapeWithContactSkin();
     RodActorParams params = GetRodActorParams(shape, /*useContactSkin=*/true);
     params.colliderType = colliderType;
@@ -3617,7 +3616,6 @@ class MochiRodPoseTest : public test::MochiSceneTestBase {
 // The twist DoF values are the twist accumulated during the last step.
 TEST_F(MochiRodPoseTest, TwistDofValuesAreStepIncrements) {
   for (bool const isClosedLoop : {false, true}) {
-    SCOPED_TRACE(isClosedLoop ? "ClosedLoop" : "Open");
     Actor* rod = CreateRod(CreateShape(isClosedLoop));
     EXPECT_SPAN_EQ(DynamicArray<real>(kNumNodes, 0_r), Twists(rod));
 
@@ -3636,7 +3634,6 @@ TEST_F(MochiRodPoseTest, TwistDofValuesAreStepIncrements) {
 // carry the twist.
 TEST_F(MochiRodPoseTest, SetRodPoseZeroesTwistDofs) {
   for (bool const isClosedLoop : {false, true}) {
-    SCOPED_TRACE(isClosedLoop ? "ClosedLoop" : "Open");
     Actor* rod = CreateRod(CreateShape(isClosedLoop));
     ApplyLoads(rod);
     _scene->Step(0.01);
@@ -3655,7 +3652,6 @@ TEST_F(MochiRodPoseTest, SetRodPoseZeroesTwistDofs) {
 // The pose of a bent and twisted rod transfers to a fresh rod with the same shape.
 TEST_F(MochiRodPoseTest, SetRodPoseRoundTrips) {
   for (bool const isClosedLoop : {false, true}) {
-    SCOPED_TRACE(isClosedLoop ? "ClosedLoop" : "Open");
     ShapeHandle const shape = CreateShape(isClosedLoop);
     Actor* source = CreateRod(shape);
     ApplyLoads(source);
@@ -3684,7 +3680,6 @@ TEST_F(MochiRodPoseTest, SetRodPoseRoundTrips) {
 TEST_F(MochiRodPoseTest, SetRodPoseRestartsMultistepIntegrationAndPreservesVelocities) {
   test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BDF2);
   for (bool const isClosedLoop : {false, true}) {
-    SCOPED_TRACE(isClosedLoop ? "ClosedLoop" : "Open");
     ShapeHandle const shape = CreateShape(isClosedLoop);
     Actor* source = CreateRod(shape);
     ApplyLoads(source);
@@ -3739,7 +3734,6 @@ TEST_F(MochiRodPoseTest, TwistDofsHaveNoDynamicalEffect) {
     return constraint;
   };
   for (bool const isClosedLoop : {false, true}) {
-    SCOPED_TRACE(isClosedLoop ? "ClosedLoop" : "Open");
     ShapeHandle const shape = CreateShape(isClosedLoop);
     Actor* withTwist = CreateRod(shape);
     Actor* withoutTwist = CreateRod(shape);
@@ -3777,7 +3771,6 @@ TEST_F(MochiRodPoseTest, TwistDofsHaveNoDynamicalEffect) {
 
 TEST_F(MochiRodPoseTest, SetRodPoseValidatesSizesAndFiniteness) {
   for (bool const isClosedLoop : {false, true}) {
-    SCOPED_TRACE(isClosedLoop ? "ClosedLoop" : "Open");
     Actor* rod = CreateRod(CreateShape(isClosedLoop));
     auto const rest = test::GetRodPose(*rod);
     auto const& restDisplacements = rest.displacements;
@@ -3817,7 +3810,6 @@ TEST_F(MochiRodPoseTest, SetRodPoseValidatesSizesAndFiniteness) {
 
 TEST_F(MochiRodPoseTest, SetRodPoseRestoresExtremeDeformations) {
   for (bool const isClosedLoop : {false, true}) {
-    SCOPED_TRACE(isClosedLoop ? "ClosedLoop" : "Open");
     Actor* rod = CreateRod(CreateShape(isClosedLoop));
     auto const rest = test::GetRodPose(*rod);
     auto const nodes = Unflatten<Real3 const>(rod->GetMesh().coordinates);
@@ -3859,7 +3851,6 @@ TEST_F(MochiRodPoseTest, SetRodPoseRestoresExtremeDeformations) {
 
 TEST_F(MochiRodPoseTest, SetRodPoseWarnsOnInvalidFramesWithoutChangingInput) {
   for (bool const isClosedLoop : {false, true}) {
-    SCOPED_TRACE(isClosedLoop ? "ClosedLoop" : "Open");
     Actor* rod = CreateRod(CreateShape(isClosedLoop));
     auto pose = test::GetRodPose(*rod);
     auto const axes = Unflatten<Real3>(MakeSpan(pose.elementFrameAxes));
@@ -3896,7 +3887,6 @@ TEST_F(MochiRodPoseTest, SetRodPoseWarnsOnAntiparallelEdges) {
 
 TEST_F(MochiRodPoseTest, SetRodPosePreservesFrameAxesExactly) {
   for (bool const isClosedLoop : {false, true}) {
-    SCOPED_TRACE(isClosedLoop ? "ClosedLoop" : "Open");
     Actor* rod = CreateRod(CreateShape(isClosedLoop));
     auto pose = test::GetRodPose(*rod);
     // Do not silently repair rounding errors in a captured simulation frame.
@@ -3912,7 +3902,6 @@ TEST_F(MochiRodPoseTest, SetRodPosePreservesFrameAxesExactly) {
 
 TEST_F(MochiRodPoseTest, GetRodPoseValidatesOutputSizes) {
   for (bool const isClosedLoop : {false, true}) {
-    SCOPED_TRACE(isClosedLoop ? "ClosedLoop" : "Open");
     Actor* rod = CreateRod(CreateShape(isClosedLoop));
     auto pose = test::GetRodPose(*rod);
     Error displacementsError;

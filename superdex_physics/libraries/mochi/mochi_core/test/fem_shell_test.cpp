@@ -929,7 +929,6 @@ static void VerifyPositivePartHelper() {
       for (int i = 0; i < kBS; ++i) {
         int const c = (first + i) % kNumPositivePartCases;
         Real2 const e = scaling * kPositivePartPrincipalStrains[c];
-        SCOPED_TRACE(testing::Message() << "principal strains = {" << e[0] << ", " << e[1] << "}");
         real const tol = kTol * Max(Abs(e[0]), Abs(e[1]));
         EXPECT_NEAR(part.e0[i], e[0], tol);
         EXPECT_NEAR(part.e1[i], e[1], tol);
@@ -1034,7 +1033,6 @@ static void VerifyStrainStiffeningHelpers() {
         Real2{0.3_r, -0.2_r},
         Real2{0.2_r, -0.2_r},
         Real2{0.1_r, -0.4_r}}) {
-    SCOPED_TRACE(testing::Message() << "principal strains = {" << e[0] << ", " << e[1] << "}");
     V2x2 const strain = strainWithPrincipalStrains(e);
     auto const e0 = static_cast<double>(e[0]);
     auto const e1 = static_cast<double>(Max(e[1], 0_r));
@@ -1091,7 +1089,6 @@ static void VerifyStrainStiffeningHelpers() {
 
   // Outputs are continuous where an eigenvalue changes sign.
   {
-    SCOPED_TRACE("continuity");
     real constexpr kDelta = 1e-4_r;
     V2x2 const above = strainWithPrincipalStrains(Real2{0.3_r, kDelta});
     V2x2 const below = strainWithPrincipalStrains(Real2{0.3_r, -kDelta});
@@ -1109,7 +1106,6 @@ static void VerifyStrainStiffeningHelpers() {
   // strain, respectively, down to strains where cubing the eigenvalue gap would overflow in single
   // precision; they stay finite where the strain's determinant is subnormal there.
   for (Real2 const& e : {Real2{0.3_r, -0.2_r}, Real2{0.1_r, -0.4_r}}) {
-    SCOPED_TRACE(testing::Message() << "eigenvalues = {" << e[0] << ", " << e[1] << "}");
     real constexpr kScale = 1e-15_r;
     V2x2 const strain = strainWithPrincipalStrains(e);
     auto const stress = Sym2x2Components(dpsi(strain));
@@ -1689,9 +1685,6 @@ TEST(ShellWork, BendingEnergyInvariantUnderCentralNodePermutationsAndTranslation
 
   std::array<int, kTriangleNodes> permutation = {0, 1, 2};
   while (std::next_permutation(permutation.begin(), permutation.end())) {
-    SCOPED_TRACE(
-        testing::Message() << "permutation = {" << permutation[0] << ", " << permutation[1] << ", "
-                           << permutation[2] << "}");
     ExpectNearEnergy(referenceEnergy, energy(PermuteCentralNodes(cfg, permutation)));
   }
 
@@ -2232,9 +2225,6 @@ TEST(ShellWork, StrainStiffeningEnergyInvariantUnderCentralNodePermutations) {
 
   std::array<int, kTriangleNodes> permutation = {0, 1, 2};
   while (std::ranges::next_permutation(permutation).found) {
-    SCOPED_TRACE(
-        testing::Message() << "permutation = {" << permutation[0] << ", " << permutation[1] << ", "
-                           << permutation[2] << "}");
     auto const permutedCfg = PermuteCentralNodes(cfg, permutation);
     ShellHarness<1> const permutedHarness(BroadcastConfig<1>(permutedCfg), options);
     ExpectNearEnergy(referenceEnergy, RunShell(permutedHarness, kEnergyOnly).energy[0], kTol);
@@ -2275,8 +2265,6 @@ TEST(ShellWork, StrainStiffeningFd) {
   auto const compressed = MakeStretchedInteriorConfig(0.7_r, 0.8_r);
   for (real const svkScale : {0_r, 1_r}) {
     for (real const dampingFactor : {0_r, 3_r}) {
-      SCOPED_TRACE(
-          testing::Message() << "SVK scale = " << svkScale << ", damping = " << dampingFactor);
       ShellFdOptions options;
       options.membraneLambda = svkScale * kMembraneLambda;
       options.membraneMu = svkScale * kMembraneMu;

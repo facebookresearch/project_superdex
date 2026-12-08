@@ -140,7 +140,6 @@ TEST_F(DebugDrawTest, FeatureIndicesOutsideRange) {
   auto& draw = scene->GetDebugDraw();
   auto suppressErrors = test::SuppressLogError();
   for (int const index : {-1, draw.GetNumFeatures(), draw.GetNumFeatures() + 1}) {
-    SCOPED_TRACE(index);
     draw.EnableFeature(index, true);
     EXPECT_TRUE(draw.GetFeatureName(index).empty());
     EXPECT_TRUE(draw.GetFeatureDescription(index).empty());

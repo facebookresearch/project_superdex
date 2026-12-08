@@ -117,7 +117,6 @@ TEST_F(MochiCollidingPadding, RestingCubeFloatsByPadding) {
 
   for (ColliderType const groundType :
        {ColliderType::Plane, ColliderType::Box, ColliderType::Sdf}) {
-    SCOPED_TRACE(::testing::Message() << "groundType: " << static_cast<int>(groundType));
     ContactParams cubeContact;
     cubeContact.collidingPenaltyThresholdPadding = kPadding;
     real const bottom = SimulateRestingCubeBottom(groundType, cubeContact, kExpectedBottom);
@@ -132,9 +131,6 @@ TEST_F(MochiCollidingPadding, GroundPushesCubeWithinCollidingPadding) {
   for (ColliderType const groundType :
        {ColliderType::Plane, ColliderType::Box, ColliderType::Sdf}) {
     for (real const padding : {0_r, kPadding}) {
-      SCOPED_TRACE(
-          ::testing::Message() << "groundType: " << static_cast<int>(groundType)
-                               << ", padding: " << padding);
       Actor* const ground = CreateGround(groundType);
       ContactParams cubeContact;
       cubeContact.collidingPenaltyThresholdPadding = padding;
@@ -188,7 +184,6 @@ TEST_F(MochiCollidingPadding, NegativeColliderPaddingDoesNotCullRotatedCube) {
       Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), test::ExpectOK{});
 
   for (bool const isStaticCollider : {true, false}) {
-    SCOPED_TRACE(::testing::Message() << "isStaticCollider: " << isStaticCollider);
     RigidActorParams colliderParams;
     colliderParams.shape = _cubeShape;
     colliderParams.colliderType = ColliderType::Box;

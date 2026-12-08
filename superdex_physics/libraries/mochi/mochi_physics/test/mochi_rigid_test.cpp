@@ -506,9 +506,6 @@ TEST_F(StaticActor, MovingContactMatchesStationaryFrameAcrossIntegrators) {
   for (int m = 0; m < static_cast<int>(IntegrationMethod::Count); ++m) {
     for (bool const explicitNormals : {false, true}) {
       for (Motion const motion : {Motion::Translation, Motion::Rotation, Motion::Conveyor}) {
-        SCOPED_TRACE(m);
-        SCOPED_TRACE(explicitNormals);
-        SCOPED_TRACE(static_cast<int>(motion));
         auto const method = static_cast<IntegrationMethod>(m);
         ExpectNearTransform(
             run(method, explicitNormals, motion, false),

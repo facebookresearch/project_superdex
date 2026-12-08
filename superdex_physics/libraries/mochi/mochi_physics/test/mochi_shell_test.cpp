@@ -34,7 +34,6 @@
 #include <string>
 #include <tuple>
 #include <type_traits>
-#include <utility>
 
 using namespace mochi;
 using namespace mochi::shell;
@@ -1186,7 +1185,6 @@ TEST_F(MochiShellContactSkinTest, ContactSkinSelectionRequiresContactSkin) {
 TEST_F(MochiShellContactSkinTest, AuthoredSkinIsExposedIndependentlyOfContactSelection) {
   constexpr std::array kExpectedSkinningIndices = {0, 0, 1, 1, 1, 2, 2, 3, 3};
   for (bool const useContactSkin : {false, true}) {
-    SCOPED_TRACE(useContactSkin);
     Actor* const actor = CreateActor(CreateShape(), useContactSkin);
     auto& reg = GetRegistry();
     entt::entity const entity = GetEntity(actor);
@@ -1235,7 +1233,6 @@ TEST_F(MochiShellContactSkinTest, SurfaceQueriesFollowPhysicsMeshAndSkinQueriesF
       expectedSkinPositions[2] - expectedSkinPositions[0]));
 
   for (bool const useContactSkin : {false, true}) {
-    SCOPED_TRACE(useContactSkin);
     Actor* const actor = CreateActor(CreateShape(), useContactSkin);
     auto& reg = GetRegistry();
     entt::entity const entity = GetEntity(actor);
@@ -1381,11 +1378,9 @@ TEST_F(MochiShellContactSkinTest, ContactJacobianMatchesFiniteDifferences) {
 TEST_F(MochiShellContactSkinTest, ContactForceIsDistributedThroughSkinWeights) {
   // A half turn about x keeps the shell in the z = 0 plane but flips its local frame relative to
   // the collider, so query forces transformed with the wrong frame point into the plane.
-  std::array<std::pair<char const*, Quaternion>, 2> const orientations = {
-      std::pair{"Identity", Quaternion::Identity()},
-      std::pair{"HalfTurnX", Quaternion(1_r, 0_r, 0_r, 0_r)}};
-  for (auto const& [orientationName, rotation] : orientations) {
-    SCOPED_TRACE(orientationName);
+  std::array<Quaternion, 2> const rotations = {
+      Quaternion::Identity(), Quaternion(1_r, 0_r, 0_r, 0_r)};
+  for (Quaternion const& rotation : rotations) {
     ShellActorParams shellParams;
     shellParams.shape = CreateShape();
     shellParams.material.arealDensity = 1_r;

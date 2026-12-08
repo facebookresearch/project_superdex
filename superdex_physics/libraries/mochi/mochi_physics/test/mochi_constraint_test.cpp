@@ -36,7 +36,6 @@ TEST_F(MochiSceneTestBase, ConstraintActorIndicesOutsideRange) {
   auto const* constConstraint = constraint;
   auto suppressErrors = test::SuppressLogError();
   for (int const index : {-1, constraint->GetNumActors(), constraint->GetNumActors() + 1}) {
-    SCOPED_TRACE(index);
     EXPECT_EQ(nullptr, constraint->GetActor(index));
     EXPECT_EQ(nullptr, constConstraint->GetActor(index));
     EXPECT_TRUE(constConstraint->GetDofIndicesForActor(index).empty());

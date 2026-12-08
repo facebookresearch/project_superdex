@@ -85,7 +85,6 @@ TEST(TimeIntegratorState, PrescribedFractionsFollowAlgebraicStageReferences) {
     }
   };
   for (int method = 0; method < static_cast<int>(IntegrationMethod::Count); ++method) {
-    SCOPED_TRACE(method);
     check(CreateTimeIntegratorParams(static_cast<IntegrationMethod>(method)));
   }
   check(GetTestParams());

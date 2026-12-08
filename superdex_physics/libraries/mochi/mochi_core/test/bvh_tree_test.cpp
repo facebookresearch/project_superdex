@@ -547,11 +547,7 @@ static DynamicArray<Real3> CreateMeshQueryPoints(TriangularMesh const& mesh) {
 
 // The tree must find an element as close as a brute-force scan finds, up to kSurfacePruneTol. Both
 // use the object's own element distance, so without that pruning the distances match bitwise.
-static void ExpectFindClosestMatchesBruteForce(
-    char const* treeName,
-    AabbTree const& tree,
-    Span<Real3 const> points) {
-  SCOPED_TRACE(treeName);
+static void ExpectFindClosestMatchesBruteForce(AabbTree const& tree, Span<Real3 const> points) {
   BvhObject<Aabb> const& object = *tree.GetObject();
   int numTooFar = 0;
   int numInconsistent = 0;
@@ -602,7 +598,6 @@ TEST(BvhTree, FindClosest_Stats) {
        .expectedStats = {.nodesVisited = 6, .bvTests = 7, .elementTests = 4}},
   };
   for (auto const& c : cases) {
-    SCOPED_TRACE(testing::Message() << "x = " << c.x);
     Vec4r const q = ToSimd(Real3{c.x, 0_r, 0_r});
     real distSqr = {};
     BvhNearestQueryStats stats;
@@ -639,14 +634,11 @@ TEST_IF(MOCHI_INTERNAL, BvhTree, FindClosest_MatchesBruteForceOnMesh) {
       &pointObject, BvhTreeParams{.splittingAlgorithm = BvhSplittingAlgorithm::TopDown_Mean});
 
   auto const expectAllMatch = [&]() {
-    ExpectFindClosestMatchesBruteForce("Triangle tree", triTree, points);
-    ExpectFindClosestMatchesBruteForce("Tet tree", tetTree, points);
-    ExpectFindClosestMatchesBruteForce("Point tree", pointTree, points);
+    ExpectFindClosestMatchesBruteForce(triTree, points);
+    ExpectFindClosestMatchesBruteForce(tetTree, points);
+    ExpectFindClosestMatchesBruteForce(pointTree, points);
   };
-  {
-    SCOPED_TRACE("Fresh trees");
-    expectAllMatch();
-  }
+  expectAllMatch();
 
   // Deform anisotropically and refit.
   auto const deform = [](Real3 const& x) {
@@ -657,17 +649,13 @@ TEST_IF(MOCHI_INTERNAL, BvhTree, FindClosest_MatchesBruteForceOnMesh) {
   triTree.Refit();
   tetTree.Refit();
   pointTree.Refit();
-  {
-    SCOPED_TRACE("Refit trees");
-    expectAllMatch();
-  }
+  expectAllMatch();
 }
 
 // MeshCollider must return the same signed distance, up to kSurfacePruneTol, and an equivalent
 // normal with and without the tree, even when the two searches pick different but equally close
 // faces.
 static void ExpectMeshColliderMatchesBruteForce(char const* meshPath) {
-  SCOPED_TRACE(meshPath);
   auto const tetMesh = LoadTetrahedralMesh(test::GetAssetPath(meshPath), test::ExpectOK{});
   auto const triMesh = std::make_shared<TriangularMesh const>(CreateBoundaryMesh(*tetMesh));
   MeshCollider collider(triMesh);

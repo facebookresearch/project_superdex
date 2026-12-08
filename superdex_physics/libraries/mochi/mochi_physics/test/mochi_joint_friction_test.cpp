@@ -165,7 +165,6 @@ TEST_P(JointFrictionTest, HoldsLoadBelowStaticPeak) {
         IntegrationMethod::DIRK22,
         IntegrationMethod::DIRK23,
         IntegrationMethod::SymplecticDIRK12}) {
-    SCOPED_TRACE(static_cast<int>(method));
     auto solverParams = _scene->GetSolverParams();
     solverParams.integrationMethod = method;
     _scene->SetSolverParams(solverParams, test::ExpectOK{});
@@ -221,7 +220,6 @@ TEST_P(JointFrictionTest, SettlesAtStribeckVelocity) {
         IntegrationMethod::DIRK22,
         IntegrationMethod::DIRK23,
         IntegrationMethod::SymplecticDIRK12}) {
-    SCOPED_TRACE(static_cast<int>(method));
     auto solverParams = _scene->GetSolverParams();
     solverParams.integrationMethod = method;
     // Tight solves, so that the velocity settles where the forces balance. Single precision can't

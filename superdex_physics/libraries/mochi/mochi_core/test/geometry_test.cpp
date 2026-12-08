@@ -1510,7 +1510,6 @@ TEST(GeometryUtils, CalcBoundingSpherePreservesExtremeSingletons) {
          {BoundingSphereAlgorithm::Fastest,
           BoundingSphereAlgorithm::Fast,
           BoundingSphereAlgorithm::Best}) {
-      SCOPED_TRACE(static_cast<int>(algorithm));
       EXPECT_EQ(expected, CalcBoundingSphere(points, algorithm));
       EXPECT_EQ(expected, CalcBoundingSphereIndexed(points, indices, algorithm));
     }
@@ -1592,8 +1591,8 @@ TEST(GeometryUtils, CalcBoundingSphereBestKnownSolutions) {
       tetrahedronCenter,
       Sqrt(3_r));
 
+  // Asymmetric four-point support.
   {
-    SCOPED_TRACE("Asymmetric four-point support");
     real const invSqrt14 = 1_r / Sqrt(14_r);
     ExpectBestBoundingSphere(
         std::array{
@@ -1605,8 +1604,8 @@ TEST(GeometryUtils, CalcBoundingSphereBestKnownSolutions) {
         5_r);
   }
 
+  // Nearly coplanar four-point support.
   {
-    SCOPED_TRACE("Nearly coplanar four-point support");
     real constexpr kFlatness = 0.01_r;
     ExpectBestBoundingSphere(
         std::array{

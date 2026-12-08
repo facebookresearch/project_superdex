@@ -234,7 +234,6 @@ class ConsoleTest : public MochiDebuggerTest {
 
   void CheckCompletions(Span<CompletionCase const> cases) {
     for (auto const& c : cases) {
-      SCOPED_TRACE(std::string{c.cwd} + "> " + std::string{c.command});
       auto const reply = Complete(c.cwd, c.command, c.pathTokenIndex, c.directoriesOnly);
       EXPECT_EQ(
           Lines(reply.result._candidates.begin(), reply.result._candidates.end()), c.candidates);
@@ -313,7 +312,6 @@ class ConsoleTest : public MochiDebuggerTest {
 
   void CheckCases(Span<CommandCase const> cases) {
     for (auto const& c : cases) {
-      SCOPED_TRACE(std::string{c.cwd} + "> " + std::string{c.command});
       SetDirectory(c.cwd);
       auto const lines = Run({c.command});
       ASSERT_EQ(1, lines.size());
@@ -488,7 +486,6 @@ TEST_F(ConsoleTest, ChangesDirectoryOnlyAfterValidation) {
       {"/scenes/A", "/../scenes", "/scenes/A", "Cannot go above the root"},
       {"/", "../../", "/", "Cannot go above the root"}};
   for (auto const& c : cases) {
-    SCOPED_TRACE(std::string{c.cwd} + "> cd " + std::string{c.path});
     SetDirectory(c.cwd);
     auto const lines = Run({"cd " + std::string{c.path}});
     if (c.error.empty()) {
@@ -592,7 +589,6 @@ TEST_F(ConsoleTest, LocalCommands) {
       {"ping extra", "error: Invalid number of arguments", 1},
       {R"(echo "a\q")", "error: Unsupported escape sequence", 1}};
   for (auto const& c : cases) {
-    SCOPED_TRACE(c.command);
     auto const lines = Run({c.command});
     ASSERT_EQ(c.count, lines.size());
     for (auto const& line : lines) {
@@ -621,7 +617,6 @@ TEST_F(ConsoleTest, ConnectAndDisconnectCommands) {
   Run({"disconnect"});
   test::WaitUntil([&] { return !_server->HasConnection(); });
   for (auto const& c : RemoteCases()) {
-    SCOPED_TRACE(c.command);
     ExpectOutput(c.command, "error: No connection", Run({c.command}));
   }
   EXPECT_EQ(Lines{"error: No connection"}, Run({"ping"}));
@@ -633,7 +628,6 @@ TEST_F(ConsoleTest, RemoteCommandsTimeOut) {
   MakeServerUnresponsive();
   std::string const error = "error: No reply from the server: Timeout";
   for (auto const& c : RemoteCases()) {
-    SCOPED_TRACE(c.command);
     ExpectOutput(c.command, error, Run({c.command}));
   }
   EXPECT_EQ((Lines{error, error}), Run({"cd scenes/A", "ping"}));

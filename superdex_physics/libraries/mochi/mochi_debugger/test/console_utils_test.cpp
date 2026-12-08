@@ -45,7 +45,6 @@ TEST(ConsoleUtils, RemovesOnlyUnquotedWhitespace) {
       {R"( x "a \" b" y )", R"(x"a \" b"y)"},
       {R"( x "a \\" y )", R"(x"a \\"y)"}};
   for (auto const& c : cases) {
-    SCOPED_TRACE(c.input);
     EXPECT_EQ(c.expected, test::RemoveUnquotedWhitespace(c.input));
   }
 }
@@ -203,7 +202,6 @@ TEST(ConsoleUtils, AlignsUtf8AndTruncatesAtCharacterBoundaries) {
        "a  \xC3\xA9"
        "abcdef"}};
   for (auto const& c : cases) {
-    SCOPED_TRACE(c.width);
     params._maxLineWidth = c.width;
     test::ExpectConsoleListEq(c.expected, FormatConsoleList(entries, params));
   }
@@ -264,7 +262,6 @@ TEST(ConsoleUtils, SimplifiesAdapterTypeNames) {
       {"ns::ReflectionData", "ns::ReflectionData"},
       {"FooReflectionDataOther", "FooReflectionDataOther"}};
   for (auto const& c : cases) {
-    SCOPED_TRACE(c.input);
     DynamicArray<ConsoleListEntry> const entries{
         {._kind = ConsoleEntryKind::Field,
          ._name = "field",
@@ -317,7 +314,6 @@ TEST(ConsoleUtils, LimitsValuesWithoutTruncatingMethodSignatures) {
   Case const cases[] = {
       {3, ""}, {10, "."}, {11, ".."}, {12, "..."}, {14, "ab..."}, {0, "abcdefgh"}};
   for (auto const& c : cases) {
-    SCOPED_TRACE(c.width);
     test::ExpectConsoleListEq(
         "doThing (LongArgumentType argument) -> LongReturnType\n\nname " + std::string{c.value},
         FormatConsoleList(
@@ -342,7 +338,6 @@ TEST(ConsoleUtils, ShowsSizeOnlyWhenNoValueWasCaptured) {
       {"abc", "", true, 9999, "abc..."},
       {"stale", "failed", false, 5, ""}};
   for (auto const& c : cases) {
-    SCOPED_TRACE(c.expected);
     DynamicArray<ConsoleListEntry> const entries{
         {._kind = ConsoleEntryKind::Directory,
          ._name = "data",

@@ -396,7 +396,6 @@ TEST(MochiContact, ComputeCollisionResponse) {
           }
 
           for (bool hasRigidColliderSlice : {false, true}) {
-            SCOPED_TRACE("rigid-collider slice " + std::to_string(hasRigidColliderSlice));
             SkinnedContactSlices const slices{
                 .pointOffsets = MakeConstSpan(bonePointOffsets),
                 .points = MakeConstSpan(bonePoints),
@@ -701,7 +700,6 @@ TEST_P(FarColliderContactTest, StationaryContactPositionsMatchStageStart) {
   ASSERT_NE(cube, nullptr);
 
   for (bool explicitNormals : {false, true}) {
-    SCOPED_TRACE(explicitNormals ? "explicit normals" : "implicit normals");
     SolverParams solverParams = _scene->GetSolverParams();
     solverParams.experimentalEval.explicitNormals = explicitNormals;
     _scene->SetSolverParams(solverParams, ExpectOK{});
@@ -2880,7 +2878,6 @@ class MochiSkinnedContactEquivalence : public test::MochiSceneTestBase {
 
 TEST_F(MochiSkinnedContactEquivalence, SoftSkinnedMatchesArticulatedSkin) {
   for (bool const isBoxStatic : {false, true}) {
-    SCOPED_TRACE(isBoxStatic ? "static box" : "dynamic box");
     SkinnedScene const articulated = AssembleScene(/*isSoftSkinned*/ false, isBoxStatic);
     SkinnedScene const softSkinned = AssembleScene(/*isSoftSkinned*/ true, isBoxStatic);
 

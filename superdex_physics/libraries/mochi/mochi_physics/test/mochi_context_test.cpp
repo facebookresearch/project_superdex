@@ -3425,7 +3425,6 @@ static ModelData CreateFramedPolylineModel(bool isClosedLoop = false) {
 
 TEST_P(MochiContextTest, GetShapeElementFrameAxes_ReturnsAuthoredAxes) {
   for (bool const isClosedLoop : {false, true}) {
-    SCOPED_TRACE(isClosedLoop ? "closed loop" : "open polyline");
     ModelData const model = CreateFramedPolylineModel(isClosedLoop);
     ShapeHandle const shape = _mochiContext->CreateModelShape(model, ExpectOK{});
     MeshDataView const mesh = _mochiContext->GetShapeMesh(shape, ExpectOK{});
@@ -3437,7 +3436,6 @@ TEST_P(MochiContextTest, GetShapeElementFrameAxes_ReturnsAuthoredAxes) {
 
 TEST_P(MochiContextTest, GetShapeElementFrameAxes_GeneratesBishopFrameWhenUnframed) {
   for (bool const isClosedLoop : {false, true}) {
-    SCOPED_TRACE(isClosedLoop ? "closed loop" : "open polyline");
     ModelData model = CreateFramedPolylineModel(isClosedLoop);
     model.elementFrameAxes.reset();
     ShapeHandle const shape = _mochiContext->CreateModelShape(model, ExpectOK{});
@@ -3457,7 +3455,6 @@ TEST_P(MochiContextTest, GetShapeElementFrameAxes_IncludesBakeTransform) {
   TransformRT const transform{
       Quaternion::FromAxisAngle(Normalize(Real3{1_r, 1_r, 0_r}), 0.7_r), Real3{1_r, 2_r, 3_r}};
   for (bool const framed : {true, false}) {
-    SCOPED_TRACE(framed ? "framed" : "unframed");
     ModelData model = CreateFramedPolylineModel();
     if (!framed) {
       model.elementFrameAxes.reset();

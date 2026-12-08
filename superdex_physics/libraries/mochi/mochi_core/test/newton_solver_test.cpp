@@ -28,7 +28,6 @@
 #include <functional>
 #include <limits>
 #include <optional>
-#include <string>
 #include <tuple>
 #include <utility>
 #include <variant>
@@ -1611,29 +1610,28 @@ static NewtonSolverParams GetRegularizationLatchParams(LineSearchType search, in
 // switch keeps the PSD projection mode.
 TEST(NewtonSolver, RegularizationLatch_PersistsAndResetsBetweenSolves) {
   struct Trigger {
-    std::string name;
     real unfittedCurvature;
     PsdProjectionMode psdMode;
     bool earlySwitch;
   };
   for (Trigger const& trigger :
        {Trigger{
-            .name = "line search fails",
+            // Line search fails
             .unfittedCurvature = 0.25_r,
             .psdMode = PsdProjectionMode::Never,
             .earlySwitch = false},
         Trigger{
-            .name = "linear solver fails",
+            // Linear solver fails
             .unfittedCurvature = -1_r,
             .psdMode = PsdProjectionMode::Never,
             .earlySwitch = false},
         Trigger{
-            .name = "early switch, IfFailAlways",
+            // Early switch, IfFailAlways
             .unfittedCurvature = 0.25_r,
             .psdMode = PsdProjectionMode::IfFailAlways,
             .earlySwitch = true},
         Trigger{
-            .name = "early switch, Always",
+            // Early switch, Always
             .unfittedCurvature = 0.25_r,
             .psdMode = PsdProjectionMode::Always,
             .earlySwitch = true}}) {
@@ -1653,11 +1651,6 @@ TEST(NewtonSolver, RegularizationLatch_PersistsAndResetsBetweenSolves) {
           if (trigger.earlySwitch && requested.contactFriction) {
             continue; // The margin is reported with the exact contact-friction Hessian only
           }
-          SCOPED_TRACE(
-              trigger.name + ", search " + std::to_string(static_cast<int>(search)) + ", period " +
-              std::to_string(period) + ", fitted contact/joint/constraint " +
-              std::to_string(requested.contactFriction) + std::to_string(requested.jointFriction) +
-              std::to_string(requested.constraintSaturation));
           DynamicArray<AssemblyParams> assemblies;
           // The early switch's margin keeps x = 1 outside the trust region, and 1/2 inside.
           auto problem = GetRegularizationLatchProblem(
@@ -1732,7 +1725,6 @@ TEST(NewtonSolver, LineSearchesLimitTheStepByTheTrustMargin) {
     int numIterDone = 4; // status.numLastLSIterDone
   };
   struct Case {
-    std::string name;
     std::function<real(real)> margin;
     int maxIter = 4;
     real alpha = 0.5_r;
@@ -1754,67 +1746,67 @@ TEST(NewtonSolver, LineSearchesLimitTheStepByTheTrustMargin) {
   };
   for (Case const& c :
        {Case{
-            .name = "full step with margin 0.5",
+            // Full step with margin 0.5
             .margin = LinearMargin(1_r, 0.25_r),
             .backtracking = {.scale = 1_r, .numIterDone = 0}},
         // The trial with zero margin is taken. Wolfe: it is short of the 2nd condition, the next
         // trial, at 5/8, is past the boundary, so it takes the trial at 1/4 again.
         Case{
-            .name = "zero margin at 1/4",
+            // Zero margin at 1/4
             .margin = LinearMargin(1_r, 2_r),
             .alpha = 0.25_r,
             .wolfe2 = 0.5_r,
             .backtracking = {.scale = 0.25_r, .numTrials = 2, .numIterDone = 1},
             .wolfe = Outcome{.scale = 0.25_r, .numTrials = 4, .numIterDone = 2}},
         Case{
-            .name = "zero margin at 1/6, skip to 1/8",
+            // Zero margin at 1/6, skip to 1/8
             .margin = LinearMargin(1_r, 3_r),
             .backtracking = {.scale = 0.125_r, .numTrials = 2, .numIterDone = 3}},
         Case{
-            .name = "zero margin at 1/6, skip to 1/8, exact contact friction only",
+            // Zero margin at 1/6, skip to 1/8, exact contact friction only
             .margin = LinearMargin(1_r, 3_r),
             .fitted =
                 {.contactFriction = false, .jointFriction = true, .constraintSaturation = true},
             .backtracking = {.scale = 0.125_r, .numTrials = 2, .numIterDone = 3}},
         Case{
-            .name = "more reductions than iterations left",
+            // More reductions than iterations left
             .margin = LinearMargin(1_r, 3_r),
             .maxIter = 2,
             .backtracking = {.numIterDone = 2}},
         Case{
-            .name = "zero margin at 1/10, below 1/8",
+            // Zero margin at 1/10, below 1/8
             .margin = LinearMargin(1_r, 5_r),
             .maxIter = 16,
             .backtracking = {.numIterDone = 16}},
         // The minimum is a fraction of the full step: 2 reductions by 1/4 are below it.
         Case{
-            .name = "zero margin at 1/5, below 1/8 with alpha 1/4",
+            // Zero margin at 1/5, below 1/8 with alpha 1/4
             .margin = LinearMargin(1_r, 2.5_r),
             .alpha = 0.25_r,
             .backtracking = {.numIterDone = 4}},
-        Case{.name = "zero margin at the start", .margin = LinearMargin(0_r, 1_r)},
-        Case{.name = "negative margin at the start", .margin = LinearMargin(-1_r, -0.25_r)},
-        Case{.name = "infinite margin at the start", .margin = infiniteAtStart},
+        Case{.margin = LinearMargin(0_r, 1_r)}, // Zero margin at the start
+        Case{.margin = LinearMargin(-1_r, -0.25_r)}, // Negative margin at the start
+        Case{.margin = infiniteAtStart}, // Infinite margin at the start
         Case{
-            .name = "-inf margin at the full step",
+            // -inf margin at the full step
             .margin = [](real x) { return x > 1.5_r ? -kInf : 1_r; }},
         Case{
-            .name = "rejected again after skipping",
+            // Rejected again after skipping
             .margin = convexMargin(1.2_r),
             .backtracking = {.scale = 0.25_r, .numTrials = 3, .numIterDone = 2}},
         Case{
-            .name = "rejected again after skipping to 1/8",
+            // Rejected again after skipping to 1/8
             .margin = convexMargin(3_r),
             .maxIter = 8,
             .backtracking = {.numTrials = 2, .numIterDone = 8}},
         Case{
-            .name = "skips after a merit rejection",
+            // Skips after a merit rejection
             .margin = marginBehindWall(3_r),
             .maxIter = 8,
             .backtracking = {.scale = 0.125_r, .numTrials = 3, .numIterDone = 3},
             .wall = 1.5_r},
         Case{
-            .name = "merit rejection and a skip below 1/8",
+            // Merit rejection and a skip below 1/8
             .margin = marginBehindWall(5_r),
             .maxIter = 8,
             .backtracking = {.numTrials = 2, .numIterDone = 8},
@@ -1822,19 +1814,18 @@ TEST(NewtonSolver, LineSearchesLimitTheStepByTheTrustMargin) {
         // Wolfe: the trial at 1/16 is short of the 2nd condition, and the iterations run out, so it
         // takes that trial.
         Case{
-            .name = "merit rejects the trial after skipping",
+            // Merit rejects the trial after skipping
             .margin = LinearMargin(1_r, 3_r),
             .maxIter = 5,
             .backtracking = {.scale = 0.0625_r, .numTrials = 3, .numIterDone = 4},
             .wolfe = Outcome{.scale = 0.0625_r, .numTrials = 3, .numIterDone = 5},
             .wall = 0.2_r},
         Case{
-            .name = "fitted Hessians",
+            // Fitted Hessians
             .margin = LinearMargin(1_r, 5_r),
             .fitted = SaturationHessianParams::All(true),
             .backtracking = {.scale = 1_r, .numIterDone = 0}}}) {
     for (auto const& [type, search] : kSearches) {
-      SCOPED_TRACE(c.name + ", type " + std::to_string(static_cast<int>(type)));
       DynamicArray<AssemblyParams> assemblies;
       SnleProblem<real> problem = GetTrustMarginProblem(c.margin, assemblies, c.wall);
       problem.SetSolution(ColumnVector<real>::Zero(1));
@@ -1883,7 +1874,6 @@ TEST(NewtonSolver, LineSearchesLimitTheStepByTheTrustMargin) {
 // a line search, the margin neither limits the step nor switches to fitted Hessians.
 TEST(NewtonSolver, TrustMarginEscapesToFittedCurvature) {
   struct Case {
-    std::string name;
     std::function<real(real)> margin;
     int numIterDone;
     int marginReportsBeforeFitted;
@@ -1896,14 +1886,14 @@ TEST(NewtonSolver, TrustMarginEscapesToFittedCurvature) {
   for (auto const& c : {
            // The solve starts on the boundary and goes fitted at once.
            Case{
-               .name = "start on the boundary",
+               // Start on the boundary
                .margin = LinearMargin(0_r, 1_r),
                .numIterDone = 1,
                .marginReportsBeforeFitted = 1},
            // The first iteration stops at the zero margin, halfway, so the second starts on the
            // boundary. Margin reports: the start and 2 trials of the first iteration.
            Case{
-               .name = "stop at the boundary",
+               // Stop at the boundary
                .margin = LinearMargin(1_r, 1_r),
                .numIterDone = 2,
                .marginReportsBeforeFitted = 3},
@@ -1911,7 +1901,7 @@ TEST(NewtonSolver, TrustMarginEscapesToFittedCurvature) {
            // search fails and the iteration retries fitted. Margin reports: the start, the full
            // trial and the restored start.
            Case{
-               .name = "line search fails",
+               // Line search fails
                .margin = LinearMargin(0.2_r, 1_r),
                .numIterDone = 1,
                .marginReportsBeforeFitted = 3},
@@ -1919,9 +1909,6 @@ TEST(NewtonSolver, TrustMarginEscapesToFittedCurvature) {
     for (int const period : {1, 2}) {
       for (auto const search :
            {LineSearchType::Armijo, LineSearchType::WolfeStrong, LineSearchType::ResidualNorm}) {
-        SCOPED_TRACE(
-            c.name + ", period " + std::to_string(period) + ", type " +
-            std::to_string(static_cast<int>(search)));
         params.dResidualAssemblyPeriod = period;
         params.lineSearch.type = search;
         DynamicArray<AssemblyParams> assemblies;

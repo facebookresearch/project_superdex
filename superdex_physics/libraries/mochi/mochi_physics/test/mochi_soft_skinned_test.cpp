@@ -67,7 +67,6 @@ class CreateSoftSkinnedActorNameTest : public test::MochiSceneTestBase {
 TEST_F(CreateSoftSkinnedActorNameTest, RejectsEmptySoftParamsWithoutMutation) {
   auto const params = MakeParams({});
   for (bool const useExperimental : {false, true}) {
-    SCOPED_TRACE(useExperimental);
     int const numActorsBefore = _scene->GetNumActors();
     Error error;
     Actor const* const actor = useExperimental

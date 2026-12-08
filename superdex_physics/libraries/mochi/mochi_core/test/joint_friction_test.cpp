@@ -239,7 +239,6 @@ TEST(JointFriction, RotationDerivatives) {
 TEST(JointFriction, RotationApproximateHessians) {
   real const hessianScale = 4_r / kParams.preslidingDisplacement;
   for (real d : kDisplacements) {
-    SCOPED_TRACE(d);
     Quaternion const rot = RotationAtDisplacement(kAnchorRot, d);
     Vec4r const z = (rot * kAnchorRot.GetConjugate()).VToRotationVector();
     real const theta = Norm<3>(z);

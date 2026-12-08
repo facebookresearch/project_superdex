@@ -1393,7 +1393,6 @@ TEST(Net, ListenerConnectionScope) {
         continue;
       }
 #endif
-      SCOPED_TRACE(::testing::Message() << allowRemoteConnection << " " << address);
       ClientSocket client;
       client.Connect(address, server.GetPort());
       bool const shouldConnect = allowRemoteConnection || std::strcmp(address, "127.0.0.1") == 0;

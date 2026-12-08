@@ -546,14 +546,12 @@ void TestRigidTransportProducts() {
   int constexpr kRotationColumn = 2;
   int constexpr kStateColumn = 1;
   for (real const angle : kTransportAngles) {
-    SCOPED_TRACE(angle);
     Vec4r const rvec{
         angle * kTransportAxis[0], angle * kTransportAxis[1], angle * kTransportAxis[2]};
     ColumnVector<real, 6> u;
     u.SetConstant(0.7_r);
     u.BottomRows<3>(3) = AsColumnVectorView<3>(rvec);
     for (int rows : {1, 5}) {
-      SCOPED_TRACE(rows);
       // Extra rows and columns exercise strided views and padded column-major storage.
       Matrix<real, krylov::kDynamic, 8, kMajor> jacobian(rows + 2, 8);
       jacobian.SetRandom(42, -1_r, 1_r);
@@ -627,7 +625,6 @@ TEST(RigidBodyUtils, InverseTransportInputProductIdentity) {
 TEST(RigidBodyUtils, InverseTransportInputDuality) {
   auto rng = RandomGenerator(43);
   for (real const angle : kTransportAngles) {
-    SCOPED_TRACE(angle);
     Vec4r const rvec{
         angle * kTransportAxis[0], angle * kTransportAxis[1], angle * kTransportAxis[2]};
     ColumnVector<real, 3> g, v;
