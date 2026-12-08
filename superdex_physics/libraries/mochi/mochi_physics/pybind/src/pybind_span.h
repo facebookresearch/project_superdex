@@ -258,11 +258,14 @@ auto DefSpan(nanobind::module_& m, char const* pyName) {
       nb::keep_alive<1, 2>(),
       nb::arg("array"));
   c.def("__len__", &PySpan<T>::size);
+  // For pointer types, return the pointee by reference (a span never owns it).
   // For arithmetic types, return by value (Python ints/floats are immutable anyway).
   // For const spans, also return by copy to prevent mutation through a const view.
   // For all other types, return by reference so that span[i].field = value modifies the
   // actual element — matching standard Python list semantics.
-  if constexpr (std::is_arithmetic_v<std::remove_const_t<T>> || std::is_const_v<T>) {
+  if constexpr (std::is_pointer_v<NonConstT>) {
+    c.def("__getitem__", &PySpan<T>::operator[], nb::rv_policy::reference);
+  } else if constexpr (std::is_arithmetic_v<NonConstT> || std::is_const_v<T>) {
     c.def("__getitem__", &PySpan<T>::operator[]);
   } else {
     c.def("__getitem__", &PySpan<T>::operator[], nb::rv_policy::reference_internal);
@@ -274,7 +277,14 @@ auto DefSpan(nanobind::module_& m, char const* pyName) {
       self[index] = value;
     }
   });
-  if constexpr (std::is_arithmetic_v<std::remove_const_t<T>> || std::is_const_v<T>) {
+  if constexpr (std::is_pointer_v<NonConstT>) {
+    c.def(
+        "__iter__",
+        [scope](PySpan<T>& s) {
+          return nb::make_iterator<nb::rv_policy::reference>(scope, "Iterator", s.begin(), s.end());
+        },
+        nb::keep_alive<0, 1>());
+  } else if constexpr (std::is_arithmetic_v<NonConstT> || std::is_const_v<T>) {
     c.def(
         "__iter__",
         [scope](PySpan<T>& s) {
@@ -290,9 +300,10 @@ auto DefSpan(nanobind::module_& m, char const* pyName) {
         },
         nb::keep_alive<0, 1>());
   }
-  c.def("tolist", [](PySpan<T> const& s) {
-    return std::vector<std::remove_const_t<T>>(s.begin(), s.end());
-  });
+  c.def(
+      "tolist",
+      [](PySpan<T> const& s) { return std::vector<NonConstT>(s.begin(), s.end()); },
+      std::is_pointer_v<NonConstT> ? nb::rv_policy::reference : nb::rv_policy::automatic);
 
   // copy.copy / copy.deepcopy. A Span is a non-owning view. Copy it to a DynamicArray instead.
   c.def("__copy__", [](PySpan<T> const& self) {

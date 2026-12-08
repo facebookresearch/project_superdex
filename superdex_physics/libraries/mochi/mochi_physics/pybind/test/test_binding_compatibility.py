@@ -209,6 +209,15 @@ class TestBindingCompatibility(MochiTestBase):
         recovered = scene.get_actor(handle)
         self.assertEqual(handle, recovered.get_handle())
 
+        # Spans of pointers return the same objects, neither copied nor owned by Python
+        articulated = self._create_revolute_chain_articulated_actor(
+            scene, num_joints=2, limit=1.0
+        )
+        constraints = articulated.get_articulated_joint_limit_constraints()
+        self.assertIs(scene.get_constraint(constraints[0].get_handle()), constraints[0])
+        self.assertEqual(len(list(constraints)), len(constraints))
+        self.assertEqual(constraints.tolist(), list(constraints))
+
         scene.destroy_actor(recovered)
         mochi.destroy_scene(scene)
 

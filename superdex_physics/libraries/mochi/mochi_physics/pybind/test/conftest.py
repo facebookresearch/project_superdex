@@ -191,7 +191,7 @@ class MochiTestBase(unittest.TestCase):
         as_array[0] = test_value  # So does this
 
     def _create_revolute_chain_articulated_actor(
-        self, scene, num_joints, friction=None
+        self, scene, num_joints, friction=None, limit=None
     ):
         rigid_shape = mochi.create_tet_mesh_shape(
             coordinates=small_cube_tet_mesh_coordinates,
@@ -207,6 +207,9 @@ class MochiTestBase(unittest.TestCase):
             )
             if friction is not None:
                 joint.friction = friction
+            if limit is not None:
+                joint.min_limit = [-limit, 0, 0]
+                joint.max_limit = [limit, 0, 0]
             if i == 0:
                 joint.parent_link_from_joint = mochi.TransformRT(
                     translation=mochi.Real3(1, 1, 1)
