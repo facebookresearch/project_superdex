@@ -6,7 +6,7 @@
         "shape": "./../../../cube/cube_mesh.mochi.json",
         "renderModel": "./../../../prefabs/workbench/render/workbench.glb",
         "renderModelScale": [1.6667, 0.6667, 1.1111],
-        "renderModelTranslation": [0.5, 0.5, 0],
+        "renderModelTranslation": [0.35, 0.35, 0],
         "scale": [
           0.7,
           0.7,

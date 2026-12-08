@@ -156,7 +156,8 @@ struct StagedActor {
   mochi::TransformRT worldTransform = {};
   // Default-pose world transform captured during staging (used to reset after sim).
   mochi::TransformRT defaultWorldTransform = {};
-  // Actor-frame scale applied between worldTransform's rotation and the model offset.
+  // Runtime scale applied between worldTransform's rotation and the model offsets, set by
+  // SceneStage::ApplyWorldTransform (identity after staging).
   mochi::Real3 worldScale = {mochi::real(1), mochi::real(1), mochi::real(1)};
   // Per-frame highlight request (set by selection/hover via SceneStage::RequestHighlight, consumed
   // and cleared each frame by UpdateHighlights). A link is highlighted as one identity: the swap is
@@ -317,7 +318,6 @@ struct StageRequest {
   bool renderVisible = false;
   bool shapeVisible = false;
   mochi::TransformRT worldTransform = {};
-  mochi::Real3 worldScale = {mochi::real(1), mochi::real(1), mochi::real(1)};
   // Source identity (see StagedActor). Only set for top-level rigid/articulated/soft actors.
   StagedActorSource source = StagedActorSource::NestedPrefab;
   int sourceActorIndex = -1;

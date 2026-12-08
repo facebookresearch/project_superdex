@@ -7138,7 +7138,7 @@
 
 /// @var mochi::prefab::RigidActorPrefab::shapeTranslation
 ///
-/// @brief Translation [x, y, z] to bake into the shape file.
+/// @brief Translation [x, y, z] to bake into the shape file, in the actor frame. @ref mochi::prefab::RigidActorPrefab::scale "scale" does not scale it; the enclosing prefab's scale does.
 ///
 
 /// @var mochi::prefab::RigidActorPrefab::rotation
@@ -7164,7 +7164,7 @@
 
 /// @var mochi::prefab::RigidActorPrefab::renderModelScale
 ///
-/// @brief Scale [x, y, z] to apply to the render model.
+/// @brief Scale [x, y, z] to apply to the render model along its own axes. @ref mochi::prefab::RigidActorPrefab::scale "scale" and the enclosing prefab's scale multiply it, as they scale the shape.
 ///
 /// @note Ignored if @ref mochi::prefab::RigidActorPrefab::renderModelFile "renderModelFile" is empty.
 ///
@@ -7179,6 +7179,8 @@
 /// @var mochi::prefab::RigidActorPrefab::renderModelTranslation
 ///
 /// @brief Translation [x, y, z] to apply to the render model.
+///
+/// @details In the actor frame, like @ref mochi::prefab::RigidActorPrefab::shapeTranslation "shapeTranslation": @ref mochi::prefab::RigidActorPrefab::scale "scale" does not scale it; the enclosing prefab's scale does.
 ///
 /// @note Ignored if @ref mochi::prefab::RigidActorPrefab::renderModelFile "renderModelFile" is empty.
 ///
@@ -7263,7 +7265,7 @@
 
 /// @var mochi::prefab::SoftActorPrefab::shapeTranslation
 ///
-/// @brief Translation [x, y, z] to bake into the shape file.
+/// @brief Translation [x, y, z] to bake into the shape file, in the actor frame. @ref mochi::prefab::SoftActorPrefab::scale "scale" does not scale it; the enclosing prefab's scale does.
 ///
 
 /// @var mochi::prefab::SoftActorPrefab::rotation
@@ -7291,7 +7293,7 @@
 
 /// @var mochi::prefab::SoftActorPrefab::renderModelScale
 ///
-/// @brief Scale [x, y, z] to apply to the render model.
+/// @brief Scale [x, y, z] to apply to the render model along its own axes. @ref mochi::prefab::SoftActorPrefab::scale "scale" and the enclosing prefab's scale multiply it, as they scale the shape.
 ///
 /// @note Ignored if @ref mochi::prefab::SoftActorPrefab::renderModelFile "renderModelFile" is empty.
 ///
@@ -7306,6 +7308,8 @@
 /// @var mochi::prefab::SoftActorPrefab::renderModelTranslation
 ///
 /// @brief Translation [x, y, z] to apply to the render model.
+///
+/// @details In the actor frame, like @ref mochi::prefab::SoftActorPrefab::shapeTranslation "shapeTranslation": @ref mochi::prefab::SoftActorPrefab::scale "scale" does not scale it; the enclosing prefab's scale does.
 ///
 /// @note Ignored if @ref mochi::prefab::SoftActorPrefab::renderModelFile "renderModelFile" is empty.
 ///
@@ -7378,7 +7382,7 @@
 
 /// @var mochi::prefab::RodActorPrefab::shapeTranslation
 ///
-/// @brief Translation [x, y, z] to bake into the shape file.
+/// @brief Translation [x, y, z] to bake into the shape file, in the actor frame. @ref mochi::prefab::RodActorPrefab::scale "scale" does not scale it; the enclosing prefab's scale does.
 ///
 
 /// @var mochi::prefab::RodActorPrefab::rotation
@@ -7404,7 +7408,7 @@
 
 /// @var mochi::prefab::RodActorPrefab::renderModelScale
 ///
-/// @brief Scale [x, y, z] to apply to the render model.
+/// @brief Scale [x, y, z] to apply to the render model along its own axes. @ref mochi::prefab::RodActorPrefab::scale "scale" and the enclosing prefab's scale multiply it, as they scale the shape.
 ///
 /// @note Ignored if @ref mochi::prefab::RodActorPrefab::renderModelFile "renderModelFile" is empty.
 ///
@@ -7419,6 +7423,8 @@
 /// @var mochi::prefab::RodActorPrefab::renderModelTranslation
 ///
 /// @brief Translation [x, y, z] to apply to the render model.
+///
+/// @details In the actor frame, like @ref mochi::prefab::RodActorPrefab::shapeTranslation "shapeTranslation": @ref mochi::prefab::RodActorPrefab::scale "scale" does not scale it; the enclosing prefab's scale does.
 ///
 /// @note Ignored if @ref mochi::prefab::RodActorPrefab::renderModelFile "renderModelFile" is empty.
 ///
@@ -7467,7 +7473,7 @@
 
 /// @var mochi::prefab::ShellActorPrefab::shapeTranslation
 ///
-/// @brief Translation [x, y, z] to bake into the shape file.
+/// @brief Translation [x, y, z] to bake into the shape file, in the actor frame. @ref mochi::prefab::ShellActorPrefab::scale "scale" does not scale it; the enclosing prefab's scale does.
 ///
 
 /// @var mochi::prefab::ShellActorPrefab::rotation
@@ -7493,7 +7499,7 @@
 
 /// @var mochi::prefab::ShellActorPrefab::renderModelScale
 ///
-/// @brief Scale [x, y, z] to apply to the render model.
+/// @brief Scale [x, y, z] to apply to the render model along its own axes. @ref mochi::prefab::ShellActorPrefab::scale "scale" and the enclosing prefab's scale multiply it, as they scale the shape.
 ///
 /// @note Ignored if @ref mochi::prefab::ShellActorPrefab::renderModelFile "renderModelFile" is empty.
 ///
@@ -7508,6 +7514,8 @@
 /// @var mochi::prefab::ShellActorPrefab::renderModelTranslation
 ///
 /// @brief Translation [x, y, z] to apply to the render model.
+///
+/// @details In the actor frame, like @ref mochi::prefab::ShellActorPrefab::shapeTranslation "shapeTranslation": @ref mochi::prefab::ShellActorPrefab::scale "scale" does not scale it; the enclosing prefab's scale does.
 ///
 /// @note Ignored if @ref mochi::prefab::ShellActorPrefab::renderModelFile "renderModelFile" is empty.
 ///

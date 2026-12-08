@@ -901,7 +901,10 @@ class RigidActorPrefab(mochi_physics.RigidActorParams):
     def shape_rotation(self, value: mochi_physics.QuaternionLike) -> None: ...
     @property
     def shape_translation(self) -> mochi_physics.Real3:
-        """Translation [x, y, z] to bake into the shape file."""
+        """Translation [x, y, z] to bake into the shape file, in the actor frame.
+        :attr:`~superdex.physics.prefab.RigidActorPrefab.scale` does not scale it; the
+        enclosing prefab's scale does.
+        """
     @shape_translation.setter
     def shape_translation(self, value: mochi_physics.Real3Like) -> None: ...
     @property
@@ -939,7 +942,9 @@ class RigidActorPrefab(mochi_physics.RigidActorParams):
     """
     @property
     def render_model_scale(self) -> mochi_physics.Real3:
-        """Scale [x, y, z] to apply to the render model.
+        """Scale [x, y, z] to apply to the render model along its own axes.
+        :attr:`~superdex.physics.prefab.RigidActorPrefab.scale` and the enclosing
+        prefab's scale multiply it, as they scale the shape.
 
         Note:
             Ignored if
@@ -962,6 +967,11 @@ class RigidActorPrefab(mochi_physics.RigidActorParams):
     @property
     def render_model_translation(self) -> mochi_physics.Real3:
         """Translation [x, y, z] to apply to the render model.
+
+        In the actor frame, like
+        :attr:`~superdex.physics.prefab.RigidActorPrefab.shape_translation`:
+        :attr:`~superdex.physics.prefab.RigidActorPrefab.scale` does not scale it; the
+        enclosing prefab's scale does.
 
         Note:
             Ignored if
@@ -1127,7 +1137,10 @@ class SoftActorPrefab(mochi_physics.SoftActorParams):
     def shape_rotation(self, value: mochi_physics.QuaternionLike) -> None: ...
     @property
     def shape_translation(self) -> mochi_physics.Real3:
-        """Translation [x, y, z] to bake into the shape file."""
+        """Translation [x, y, z] to bake into the shape file, in the actor frame.
+        :attr:`~superdex.physics.prefab.SoftActorPrefab.scale` does not scale it; the
+        enclosing prefab's scale does.
+        """
     @shape_translation.setter
     def shape_translation(self, value: mochi_physics.Real3Like) -> None: ...
     @property
@@ -1175,7 +1188,9 @@ class SoftActorPrefab(mochi_physics.SoftActorParams):
     """
     @property
     def render_model_scale(self) -> mochi_physics.Real3:
-        """Scale [x, y, z] to apply to the render model.
+        """Scale [x, y, z] to apply to the render model along its own axes.
+        :attr:`~superdex.physics.prefab.SoftActorPrefab.scale` and the enclosing
+        prefab's scale multiply it, as they scale the shape.
 
         Note:
             Ignored if
@@ -1196,6 +1211,11 @@ class SoftActorPrefab(mochi_physics.SoftActorParams):
     @property
     def render_model_translation(self) -> mochi_physics.Real3:
         """Translation [x, y, z] to apply to the render model.
+
+        In the actor frame, like
+        :attr:`~superdex.physics.prefab.SoftActorPrefab.shape_translation`:
+        :attr:`~superdex.physics.prefab.SoftActorPrefab.scale` does not scale it; the
+        enclosing prefab's scale does.
 
         Note:
             Ignored if
@@ -1383,7 +1403,10 @@ class RodActorPrefab(mochi_physics.RodActorParams):
     def shape_rotation(self, value: mochi_physics.QuaternionLike) -> None: ...
     @property
     def shape_translation(self) -> mochi_physics.Real3:
-        """Translation [x, y, z] to bake into the shape file."""
+        """Translation [x, y, z] to bake into the shape file, in the actor frame.
+        :attr:`~superdex.physics.prefab.RodActorPrefab.scale` does not scale it; the
+        enclosing prefab's scale does.
+        """
     @shape_translation.setter
     def shape_translation(self, value: mochi_physics.Real3Like) -> None: ...
     @property
@@ -1421,7 +1444,9 @@ class RodActorPrefab(mochi_physics.RodActorParams):
     """
     @property
     def render_model_scale(self) -> mochi_physics.Real3:
-        """Scale [x, y, z] to apply to the render model.
+        """Scale [x, y, z] to apply to the render model along its own axes.
+        :attr:`~superdex.physics.prefab.RodActorPrefab.scale` and the enclosing prefab's
+        scale multiply it, as they scale the shape.
 
         Note:
             Ignored if :attr:`~superdex.physics.prefab.RodActorPrefab.render_model_file`
@@ -1442,6 +1467,11 @@ class RodActorPrefab(mochi_physics.RodActorParams):
     @property
     def render_model_translation(self) -> mochi_physics.Real3:
         """Translation [x, y, z] to apply to the render model.
+
+        In the actor frame, like
+        :attr:`~superdex.physics.prefab.RodActorPrefab.shape_translation`:
+        :attr:`~superdex.physics.prefab.RodActorPrefab.scale` does not scale it; the
+        enclosing prefab's scale does.
 
         Note:
             Ignored if :attr:`~superdex.physics.prefab.RodActorPrefab.render_model_file`
@@ -1547,7 +1577,10 @@ class ShellActorPrefab(mochi_physics.ShellActorParams):
     def shape_rotation(self, value: mochi_physics.QuaternionLike) -> None: ...
     @property
     def shape_translation(self) -> mochi_physics.Real3:
-        """Translation [x, y, z] to bake into the shape file."""
+        """Translation [x, y, z] to bake into the shape file, in the actor frame.
+        :attr:`~superdex.physics.prefab.ShellActorPrefab.scale` does not scale it; the
+        enclosing prefab's scale does.
+        """
     @shape_translation.setter
     def shape_translation(self, value: mochi_physics.Real3Like) -> None: ...
     @property
@@ -1585,7 +1618,9 @@ class ShellActorPrefab(mochi_physics.ShellActorParams):
     """
     @property
     def render_model_scale(self) -> mochi_physics.Real3:
-        """Scale [x, y, z] to apply to the render model.
+        """Scale [x, y, z] to apply to the render model along its own axes.
+        :attr:`~superdex.physics.prefab.ShellActorPrefab.scale` and the enclosing
+        prefab's scale multiply it, as they scale the shape.
 
         Note:
             Ignored if
@@ -1608,6 +1643,11 @@ class ShellActorPrefab(mochi_physics.ShellActorParams):
     @property
     def render_model_translation(self) -> mochi_physics.Real3:
         """Translation [x, y, z] to apply to the render model.
+
+        In the actor frame, like
+        :attr:`~superdex.physics.prefab.ShellActorPrefab.shape_translation`:
+        :attr:`~superdex.physics.prefab.ShellActorPrefab.scale` does not scale it; the
+        enclosing prefab's scale does.
 
         Note:
             Ignored if

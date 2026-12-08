@@ -115,7 +115,8 @@ TEST(TunerScene, LoadsAPrefabWithItsRenderModels) {
   EXPECT_GE(FindBody(*scene, "Cup"), 0);
 }
 
-// A rigid actor's own scale scales its render model's offset and scale, as it scales its collider.
+// A rigid actor's own scale scales its render model but not the model's offset, as it scales its
+// collider.
 TEST(TunerScene, RenderModelsFollowTheActorsScale) {
   std::filesystem::path const cups =
       std::filesystem::path(PaperCups("paper_cup.mochi_prefab")).parent_path();
@@ -134,7 +135,7 @@ TEST(TunerScene, RenderModelsFollowTheActorsScale) {
   TunerBody const& body = scene->GetBodies()[cup];
   EXPECT_TRUE(
       mochi::test::NearEqualSpan(
-          body.actorFromRenderModel.GetTranslation(), Real3{0.02_r, 0.06_r, 0.015_r}));
+          body.actorFromRenderModel.GetTranslation(), Real3{0.01_r, 0.02_r, 0.03_r}));
   EXPECT_TRUE(mochi::test::NearEqualSpan(body.renderModelScale, Real3{2_r, 3_r, 1_r}));
 }
 

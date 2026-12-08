@@ -2579,8 +2579,9 @@ static bool ShowSoftMaterialEditor(mochi::SoftMaterialParams& material) {
 }
 
 // The Mochi Model and Render Model editors of a rigid, soft or rod actor, cross-wired (link
-// transforms) so a linked render model keeps its transform in step with the shape's. Returns
-// whether either edited a path, scale or offset; @p modelChanged is set only when a path changes.
+// transforms) so a linked render model keeps its offset in step with the shape's. Their scales are
+// not linked: the actor scale already applies to both. Returns whether either edited a path, scale
+// or offset; @p modelChanged is set only when a path changes.
 template <typename ActorPrefab>
 static bool ShowActorModelEditors(
     SuperDexStudio* studio,
@@ -2596,7 +2597,7 @@ static bool ShowActorModelEditors(
       actor.scale,
       actor.shapeRotation,
       actor.shapeTranslation,
-      &actor.renderModelScale,
+      nullptr,
       &actor.renderModelRotation,
       &actor.renderModelTranslation,
       assetManager,
@@ -2611,14 +2612,12 @@ static bool ShowActorModelEditors(
       actor.renderModelScale,
       actor.renderModelRotation,
       actor.renderModelTranslation,
-      &actor.scale,
+      nullptr,
       &actor.shapeRotation,
       &actor.shapeTranslation,
       assetManager,
       true,
-      modelChanged,
-      false,
-      uniformMagnitudeScale);
+      modelChanged);
   return mochiModelEdited || renderModelEdited;
 }
 

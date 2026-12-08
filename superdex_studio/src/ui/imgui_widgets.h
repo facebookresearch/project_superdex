@@ -559,8 +559,7 @@ bool InertialProperties(
 // are non-null, edits to rotation/translation/scale are mirrored onto them, keeping the Mochi-model
 // and render-model transforms in sync. Sets `modelChanged` when the asset path changes. Returns
 // true if any value changed. With uniformMagnitudeScale, editing one scale axis updates all
-// magnitudes while preserving each axis's sign. uniformMagnitudeOtherScale applies that constraint
-// only while scale edits are mirrored to otherScale.
+// magnitudes while preserving each axis's sign.
 bool ModelEditor(
     char const* label,
     superdex::studio::SuperDexStudio* studio,
@@ -575,8 +574,7 @@ bool ModelEditor(
     superdex::studio::AssetManager const& assetManager,
     bool acceptDragDropPayload,
     bool& modelChanged,
-    bool uniformMagnitudeScale = false,
-    bool uniformMagnitudeOtherScale = false);
+    bool uniformMagnitudeScale = false);
 
 // Renders a "Collision / Contact" section under a SeparatorText(label): collider-type combo,
 // contact params, boundary element type, and (only when @p boundarySubsampling is non-null) the

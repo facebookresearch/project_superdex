@@ -75,7 +75,8 @@ struct prefab::RigidActorPrefab(RigidActorParams) [equality(default), remove_ref
   // @brief Rotation quaternion [x, y, z, w] to bake into the shape file.
   Quaternion shapeRotation;
 
-  // @brief Translation [x, y, z] to bake into the shape file.
+  // @brief Translation [x, y, z] to bake into the shape file, in the actor frame. @ref scale does
+  // not scale it; the enclosing prefab's scale does.
   Real3 shapeTranslation [units("m")];
 
   // @brief Actor rotation quaternion [x, y, z, w] relative to the prefab's local frame
@@ -99,7 +100,8 @@ struct prefab::RigidActorPrefab(RigidActorParams) [equality(default), remove_ref
   // metadata for visualization in supported tools. Ignored if empty.
   DynamicString renderModelFile [reflection_name("renderModel")];
 
-  // @brief Scale [x, y, z] to apply to the render model.
+  // @brief Scale [x, y, z] to apply to the render model along its own axes. @ref scale and the
+  // enclosing prefab's scale multiply it, as they scale the shape.
   //
   // @note Ignored if @ref renderModelFile is empty.
   Real3 renderModelScale = kReal3Ones;
@@ -110,6 +112,9 @@ struct prefab::RigidActorPrefab(RigidActorParams) [equality(default), remove_ref
   Quaternion renderModelRotation;
 
   // @brief Translation [x, y, z] to apply to the render model.
+  //
+  // @details In the actor frame, like @ref shapeTranslation: @ref scale does not scale it; the
+  // enclosing prefab's scale does.
   //
   // @note Ignored if @ref renderModelFile is empty.
   Real3 renderModelTranslation [units("m")];
@@ -190,7 +195,8 @@ struct prefab::SoftActorPrefab(SoftActorParams) [equality(default), remove_refle
   // @brief Rotation quaternion [x, y, z, w] to bake into the shape file.
   Quaternion shapeRotation;
 
-  // @brief Translation [x, y, z] to bake into the shape file.
+  // @brief Translation [x, y, z] to bake into the shape file, in the actor frame. @ref scale does
+  // not scale it; the enclosing prefab's scale does.
   Real3 shapeTranslation [units("m")];
 
   // @brief Actor rotation quaternion [x, y, z, w] relative to the prefab's local frame
@@ -216,7 +222,8 @@ struct prefab::SoftActorPrefab(SoftActorParams) [equality(default), remove_refle
   // metadata for visualization in supported tools. Ignored if empty.
   DynamicString renderModelFile [reflection_name("renderModel")];
 
-  // @brief Scale [x, y, z] to apply to the render model.
+  // @brief Scale [x, y, z] to apply to the render model along its own axes. @ref scale and the
+  // enclosing prefab's scale multiply it, as they scale the shape.
   //
   // @note Ignored if @ref renderModelFile is empty.
   Real3 renderModelScale = kReal3Ones;
@@ -227,6 +234,9 @@ struct prefab::SoftActorPrefab(SoftActorParams) [equality(default), remove_refle
   Quaternion renderModelRotation;
 
   // @brief Translation [x, y, z] to apply to the render model.
+  //
+  // @details In the actor frame, like @ref shapeTranslation: @ref scale does not scale it; the
+  // enclosing prefab's scale does.
   //
   // @note Ignored if @ref renderModelFile is empty.
   Real3 renderModelTranslation [units("m")];
@@ -307,7 +317,8 @@ struct prefab::RodActorPrefab(RodActorParams) [equality(default), remove_reflect
   // @brief Rotation quaternion [x, y, z, w] to bake into the shape file.
   Quaternion shapeRotation;
 
-  // @brief Translation [x, y, z] to bake into the shape file.
+  // @brief Translation [x, y, z] to bake into the shape file, in the actor frame. @ref scale does
+  // not scale it; the enclosing prefab's scale does.
   Real3 shapeTranslation [units("m")];
 
   // @brief Actor rotation quaternion [x, y, z, w] relative to the prefab's local frame
@@ -331,7 +342,8 @@ struct prefab::RodActorPrefab(RodActorParams) [equality(default), remove_reflect
   // Ignored if empty.
   DynamicString renderModelFile [reflection_name("renderModel")];
 
-  // @brief Scale [x, y, z] to apply to the render model.
+  // @brief Scale [x, y, z] to apply to the render model along its own axes. @ref scale and the
+  // enclosing prefab's scale multiply it, as they scale the shape.
   //
   // @note Ignored if @ref renderModelFile is empty.
   Real3 renderModelScale = kReal3Ones;
@@ -342,6 +354,9 @@ struct prefab::RodActorPrefab(RodActorParams) [equality(default), remove_reflect
   Quaternion renderModelRotation;
 
   // @brief Translation [x, y, z] to apply to the render model.
+  //
+  // @details In the actor frame, like @ref shapeTranslation: @ref scale does not scale it; the
+  // enclosing prefab's scale does.
   //
   // @note Ignored if @ref renderModelFile is empty.
   Real3 renderModelTranslation [units("m")];
@@ -389,7 +404,8 @@ struct prefab::ShellActorPrefab(ShellActorParams) [equality(default), remove_ref
   // @brief Rotation quaternion [x, y, z, w] to bake into the shape file.
   Quaternion shapeRotation;
 
-  // @brief Translation [x, y, z] to bake into the shape file.
+  // @brief Translation [x, y, z] to bake into the shape file, in the actor frame. @ref scale does
+  // not scale it; the enclosing prefab's scale does.
   Real3 shapeTranslation [units("m")];
 
   // @brief Actor rotation quaternion [x, y, z, w] relative to the prefab's local frame
@@ -413,7 +429,8 @@ struct prefab::ShellActorPrefab(ShellActorParams) [equality(default), remove_ref
   // Ignored if empty.
   DynamicString renderModelFile [reflection_name("renderModel")];
 
-  // @brief Scale [x, y, z] to apply to the render model.
+  // @brief Scale [x, y, z] to apply to the render model along its own axes. @ref scale and the
+  // enclosing prefab's scale multiply it, as they scale the shape.
   //
   // @note Ignored if @ref renderModelFile is empty.
   Real3 renderModelScale = kReal3Ones;
@@ -424,6 +441,9 @@ struct prefab::ShellActorPrefab(ShellActorParams) [equality(default), remove_ref
   Quaternion renderModelRotation;
 
   // @brief Translation [x, y, z] to apply to the render model.
+  //
+  // @details In the actor frame, like @ref shapeTranslation: @ref scale does not scale it; the
+  // enclosing prefab's scale does.
   //
   // @note Ignored if @ref renderModelFile is empty.
   Real3 renderModelTranslation [units("m")];

@@ -378,8 +378,9 @@ MakeSkinRenderModel(BotPrefab const& botPrefab, Actor const& actor, Span<ActorHa
  * gathers each type's prefab entries in. Articulated actors get one model per link, in nested-link
  * order. A deformable actor's render model is drawn on its deforming visual mesh, so only its file
  * is used; soft-skinned actors get no model.
- * Scale follows the prefab importer's convention: a model's offset and scale are multiplied by its
- * actor's scale, including the scale of every enclosing nested prefab. */
+ * Models are placed the way Mochi bakes shapes: a model's scale is multiplied by its actor's scale,
+ * including the scale of every enclosing nested prefab, and its offset by the nested prefabs' scale
+ * only, except for an articulated link's, which its actor's scale multiplies too. */
 class PrefabRenderModelRecorder {
  public:
   PrefabRenderModelRecorder(
@@ -444,6 +445,7 @@ class PrefabRenderModelRecorder {
             link.renderModelRotation,
             link.renderModelTranslation,
             link.renderModelScale,
+            scale,
             Real3{scale, scale, scale});
       }
     }
@@ -501,10 +503,13 @@ class PrefabRenderModelRecorder {
           entry.actor->renderModelRotation,
           entry.actor->renderModelTranslation,
           entry.actor->renderModelScale,
+          entry.prefabScale,
           entry.actor->scale * entry.prefabScale);
     }
   }
 
+  /* Records a render model placed as Mochi bakes a shape: @p actorScale applies in the model's
+   * frame, and only @p offsetScale, the scale of Mochi's shape offset, to @p translation. */
   void Add(
       ActorHandle actor,
       prefab::ScenePrefab const& prefab,
@@ -512,6 +517,7 @@ class PrefabRenderModelRecorder {
       Quaternion const& rotation,
       Real3 const& translation,
       Real3 const& modelScale,
+      real offsetScale,
       Real3 const& actorScale) {
     if (file.empty()) {
       return;
@@ -520,7 +526,7 @@ class PrefabRenderModelRecorder {
         prefab.sourceFilePath.has_value() ? std::string_view(*prefab.sourceFilePath) : "";
     ActorRenderModel& model = _models[actor.value];
     model.file = prefab::GetPrefabFullPath(file, _rootPath, prefabFile);
-    model.actorFromModel = TransformRT(rotation, translation * actorScale);
+    model.actorFromModel = TransformRT(rotation, translation * offsetScale);
     model.scale = modelScale * actorScale;
     _recorded.push_back(actor);
   }
