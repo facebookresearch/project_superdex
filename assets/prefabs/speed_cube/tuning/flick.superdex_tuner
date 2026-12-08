@@ -283,7 +283,7 @@
       0
     ]
   },
-  "comment": "A flick: 3.5 mN m on each corner shell of the x- layer (14 mN m in total) for 0.15 s, then let go, with only the center held. The layer turns a quarter at up to about 1,500 deg/s (the video of the real cube turns 90 degrees in about 70 ms) and the detent stops it in the next aligned position. 10 mN m in total is not enough: the layer falls back to where it started.",
+  "comment": "A flick: 3.5 mN m on each corner shell of the x- layer (14 mN m in total) for 0.15 s, then let go, with only the center held. The layer turns a half turn at about 1,350 deg/s (the video of the real cube turns 90 degrees in about 70 ms) and the detent stops it in an aligned position. 12 mN m in total turns it a quarter; 10 mN m is not enough: the layer falls back to where it started.",
   "plots": [
     {
       "channels": [

@@ -108,7 +108,7 @@
       0
     ]
   },
-  "comment": "Snap check: the x- layer (corners 3, 4, 5, 7) starts 30 deg off aligned and is let go with only the center held. The detent springs pull it back to within 3 deg in 0.07 s, overshooting by less than half a degree, and it ends aligned. Started past 45 deg it snaps forward to 90 deg instead.",
+  "comment": "Snap check: the x- layer (corners 3, 4, 5, 7) starts 30 deg off aligned and is let go with only the center held. The detent springs pull it back to within 3 deg in 0.07 s, overshooting by about half a degree, and it ends aligned. Started past 45 deg it snaps forward to 90 deg instead.",
   "plots": [
     {
       "channels": [

@@ -283,7 +283,7 @@
       0
     ]
   },
-  "comment": "Turns the x- layer (corners 3, 4, 5, 7) with a torque on each corner shell that ramps from 0 to 15 mN m (60 mN m in total) over 3 s, while PosePaths hold the center and the x+ corners. The layer stays within a degree of aligned until about 9 mN m and breaks away at about 11 mN m in total (the detent springs; friction is under 1 mN m), then turns freely.",
+  "comment": "Turns the x- layer (corners 3, 4, 5, 7) with a torque on each corner shell that ramps from 0 to 15 mN m (60 mN m in total) over 3 s, while PosePaths hold the center and the x+ corners. The layer stays within a degree of aligned until about 9 mN m and breaks away at about 12 mN m in total (the detent springs; friction is under 1 mN m), then turns freely.",
   "plots": [
     {
       "channels": [

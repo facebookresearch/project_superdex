@@ -151,14 +151,14 @@
             "boundaryElementType": "P1Q1",
             "colliderType": "Sdf",
             "contact": {
-              "coulombFrictionCoefficient": 0.0025,
+              "coulombFrictionCoefficient": 0.0003,
               "frictionFalloffVel": 0.05000000074505806,
               "penaltyCoefficient": 1000000000000.0,
               "penaltySmoothingHalfDistance": 2e-05,
               "penaltyThresholdDefault": 0.0,
               "viscousFrictionCoefficient": 0.10000000149011612
             },
-            "density": 360,
+            "density": 354.25,
             "layer": "speed_cube_core",
             "name": "center_link",
             "renderModel": "./render/speed_cube_center.glb",
@@ -174,7 +174,7 @@
               "penaltySmoothingHalfDistance": 0.002,
               "penaltyThresholdDefault": 0.0
             },
-            "density": 300,
+            "density": 368.75,
             "name": "corner1_shell_link",
             "parentLink": 0,
             "renderModel": "./render/speed_cube_corner1_shell.glb",
@@ -184,14 +184,14 @@
             "boundaryElementType": "P1Q1",
             "colliderType": "Sdf",
             "contact": {
-              "coulombFrictionCoefficient": 0.0025,
+              "coulombFrictionCoefficient": 0.0003,
               "frictionFalloffVel": 0.05000000074505806,
               "penaltyCoefficient": 1000000000000.0,
               "penaltySmoothingHalfDistance": 2e-05,
               "penaltyThresholdDefault": 0.0,
               "viscousFrictionCoefficient": 0.10000000149011612
             },
-            "density": 360,
+            "density": 354.25,
             "layer": "speed_cube_core",
             "name": "corner2_link",
             "parentLink": 0,
@@ -208,7 +208,7 @@
               "penaltySmoothingHalfDistance": 0.002,
               "penaltyThresholdDefault": 0.0
             },
-            "density": 300,
+            "density": 368.75,
             "name": "corner2_shell_link",
             "parentLink": 2,
             "renderModel": "./render/speed_cube_corner2_shell.glb",
@@ -218,14 +218,14 @@
             "boundaryElementType": "P1Q1",
             "colliderType": "Sdf",
             "contact": {
-              "coulombFrictionCoefficient": 0.0025,
+              "coulombFrictionCoefficient": 0.0003,
               "frictionFalloffVel": 0.05000000074505806,
               "penaltyCoefficient": 1000000000000.0,
               "penaltySmoothingHalfDistance": 2e-05,
               "penaltyThresholdDefault": 0.0,
               "viscousFrictionCoefficient": 0.10000000149011612
             },
-            "density": 360,
+            "density": 354.25,
             "layer": "speed_cube_core",
             "name": "corner3_link",
             "parentLink": 0,
@@ -242,7 +242,7 @@
               "penaltySmoothingHalfDistance": 0.002,
               "penaltyThresholdDefault": 0.0
             },
-            "density": 300,
+            "density": 368.75,
             "name": "corner3_shell_link",
             "parentLink": 4,
             "renderModel": "./render/speed_cube_corner3_shell.glb",
@@ -252,14 +252,14 @@
             "boundaryElementType": "P1Q1",
             "colliderType": "Sdf",
             "contact": {
-              "coulombFrictionCoefficient": 0.0025,
+              "coulombFrictionCoefficient": 0.0003,
               "frictionFalloffVel": 0.05000000074505806,
               "penaltyCoefficient": 1000000000000.0,
               "penaltySmoothingHalfDistance": 2e-05,
               "penaltyThresholdDefault": 0.0,
               "viscousFrictionCoefficient": 0.10000000149011612
             },
-            "density": 360,
+            "density": 354.25,
             "layer": "speed_cube_core",
             "name": "corner4_link",
             "parentLink": 0,
@@ -276,7 +276,7 @@
               "penaltySmoothingHalfDistance": 0.002,
               "penaltyThresholdDefault": 0.0
             },
-            "density": 300,
+            "density": 368.75,
             "name": "corner4_shell_link",
             "parentLink": 6,
             "renderModel": "./render/speed_cube_corner4_shell.glb",
@@ -286,14 +286,14 @@
             "boundaryElementType": "P1Q1",
             "colliderType": "Sdf",
             "contact": {
-              "coulombFrictionCoefficient": 0.0025,
+              "coulombFrictionCoefficient": 0.0003,
               "frictionFalloffVel": 0.05000000074505806,
               "penaltyCoefficient": 1000000000000.0,
               "penaltySmoothingHalfDistance": 2e-05,
               "penaltyThresholdDefault": 0.0,
               "viscousFrictionCoefficient": 0.10000000149011612
             },
-            "density": 360,
+            "density": 354.25,
             "layer": "speed_cube_core",
             "name": "corner5_link",
             "parentLink": 0,
@@ -310,7 +310,7 @@
               "penaltySmoothingHalfDistance": 0.002,
               "penaltyThresholdDefault": 0.0
             },
-            "density": 300,
+            "density": 368.75,
             "name": "corner5_shell_link",
             "parentLink": 8,
             "renderModel": "./render/speed_cube_corner5_shell.glb",
@@ -320,14 +320,14 @@
             "boundaryElementType": "P1Q1",
             "colliderType": "Sdf",
             "contact": {
-              "coulombFrictionCoefficient": 0.0025,
+              "coulombFrictionCoefficient": 0.0003,
               "frictionFalloffVel": 0.05000000074505806,
               "penaltyCoefficient": 1000000000000.0,
               "penaltySmoothingHalfDistance": 2e-05,
               "penaltyThresholdDefault": 0.0,
               "viscousFrictionCoefficient": 0.10000000149011612
             },
-            "density": 360,
+            "density": 354.25,
             "layer": "speed_cube_core",
             "name": "corner6_link",
             "parentLink": 0,
@@ -344,7 +344,7 @@
               "penaltySmoothingHalfDistance": 0.002,
               "penaltyThresholdDefault": 0.0
             },
-            "density": 300,
+            "density": 368.75,
             "name": "corner6_shell_link",
             "parentLink": 10,
             "renderModel": "./render/speed_cube_corner6_shell.glb",
@@ -354,14 +354,14 @@
             "boundaryElementType": "P1Q1",
             "colliderType": "Sdf",
             "contact": {
-              "coulombFrictionCoefficient": 0.0025,
+              "coulombFrictionCoefficient": 0.0003,
               "frictionFalloffVel": 0.05000000074505806,
               "penaltyCoefficient": 1000000000000.0,
               "penaltySmoothingHalfDistance": 2e-05,
               "penaltyThresholdDefault": 0.0,
               "viscousFrictionCoefficient": 0.10000000149011612
             },
-            "density": 360,
+            "density": 354.25,
             "layer": "speed_cube_core",
             "name": "corner7_link",
             "parentLink": 0,
@@ -378,7 +378,7 @@
               "penaltySmoothingHalfDistance": 0.002,
               "penaltyThresholdDefault": 0.0
             },
-            "density": 300,
+            "density": 368.75,
             "name": "corner7_shell_link",
             "parentLink": 12,
             "renderModel": "./render/speed_cube_corner7_shell.glb",
@@ -388,14 +388,14 @@
             "boundaryElementType": "P1Q1",
             "colliderType": "Sdf",
             "contact": {
-              "coulombFrictionCoefficient": 0.0025,
+              "coulombFrictionCoefficient": 0.0003,
               "frictionFalloffVel": 0.05000000074505806,
               "penaltyCoefficient": 1000000000000.0,
               "penaltySmoothingHalfDistance": 2e-05,
               "penaltyThresholdDefault": 0.0,
               "viscousFrictionCoefficient": 0.10000000149011612
             },
-            "density": 360,
+            "density": 354.25,
             "layer": "speed_cube_core",
             "name": "corner8_link",
             "parentLink": 0,
@@ -412,7 +412,7 @@
               "penaltySmoothingHalfDistance": 0.002,
               "penaltyThresholdDefault": 0.0
             },
-            "density": 300,
+            "density": 368.75,
             "name": "corner8_shell_link",
             "parentLink": 14,
             "renderModel": "./render/speed_cube_corner8_shell.glb",
@@ -1199,7 +1199,7 @@
           -0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1215,7 +1215,7 @@
           -0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1231,7 +1231,7 @@
           0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1247,7 +1247,7 @@
           0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1263,7 +1263,7 @@
           -0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1279,7 +1279,7 @@
           -0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1295,7 +1295,7 @@
           0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1311,7 +1311,7 @@
           0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1327,7 +1327,7 @@
           -0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1343,7 +1343,7 @@
           -0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1359,7 +1359,7 @@
           0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1375,7 +1375,7 @@
           0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1391,7 +1391,7 @@
           -0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1407,7 +1407,7 @@
           -0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1423,7 +1423,7 @@
           0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1439,7 +1439,7 @@
           0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1455,7 +1455,7 @@
           -0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1471,7 +1471,7 @@
           -0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1487,7 +1487,7 @@
           0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1503,7 +1503,7 @@
           0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1519,7 +1519,7 @@
           -0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1535,7 +1535,7 @@
           -0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1551,7 +1551,7 @@
           0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1567,7 +1567,7 @@
           0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1583,7 +1583,7 @@
           -0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1599,7 +1599,7 @@
           -0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1615,7 +1615,7 @@
           0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1631,7 +1631,7 @@
           0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1647,7 +1647,7 @@
           -0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1663,7 +1663,7 @@
           -0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1679,7 +1679,7 @@
           0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1695,7 +1695,7 @@
           0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1711,7 +1711,7 @@
           -0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1727,7 +1727,7 @@
           -0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1743,7 +1743,7 @@
           0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1759,7 +1759,7 @@
           0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1775,7 +1775,7 @@
           -0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1791,7 +1791,7 @@
           -0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1807,7 +1807,7 @@
           0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1823,7 +1823,7 @@
           0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1839,7 +1839,7 @@
           -0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1855,7 +1855,7 @@
           -0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1871,7 +1871,7 @@
           0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1887,7 +1887,7 @@
           0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1903,7 +1903,7 @@
           -0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1919,7 +1919,7 @@
           -0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1935,7 +1935,7 @@
           0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1951,7 +1951,7 @@
           0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1967,7 +1967,7 @@
           -0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1983,7 +1983,7 @@
           -0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -1999,7 +1999,7 @@
           0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -2015,7 +2015,7 @@
           0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -2031,7 +2031,7 @@
           -0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -2047,7 +2047,7 @@
           -0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -2063,7 +2063,7 @@
           0.012991,
           -0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       },
       {
@@ -2079,7 +2079,7 @@
           0.012991,
           0.012991
         ],
-        "stiffness": 600.0,
+        "stiffness": 650.0,
         "saturation": 0.0002
       }
     ]

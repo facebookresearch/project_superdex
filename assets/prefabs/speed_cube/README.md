@@ -6,7 +6,7 @@ A Meta-owned 51 mm 2x2 speed cube prefab for SuperDex simulations. The corners t
 
 ## Modifications and Processing
 
-- Modeled in SolidWorks 2025 and exported STEP files (`cad/`). Render models (GLB) and collision geometry were generated from them in Studio.
+- Modeled in SolidWorks 2025 (`cad/`, assembled in `speed_cube.SLDASM`) and exported as STEP files. Collision geometry was generated from them in Studio. Render models (GLB) come from the `_render` parts, with plastic materials, a faint grain, baked ambient occlusion and the dial markings added.
 - Assembled as a single articulation, `speed_cube.superdex_prefab`.
 
 ## Physics Tuning

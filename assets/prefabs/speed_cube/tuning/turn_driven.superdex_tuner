@@ -1083,7 +1083,7 @@
       0
     ]
   },
-  "comment": "Drives the x- layer through 180 degrees at 90 deg/s with a position-only PosePath on each corner shell (center and x+ corners held). Each corner's load.drv*.mag times its 18 mm lever arm is that corner's share of the turning torque. In total it averages about 4 mN m (friction alone is about 0.7 mN m) and peaks at about 10 mN m to break out of each aligned position.",
+  "comment": "Drives the x- layer through 180 degrees at 90 deg/s with a position-only PosePath on each corner shell (center and x+ corners held). Each corner's load.drv*.mag times its 18 mm lever arm is that corner's share of the turning torque. In total it averages about 4.6 mN m (friction alone is about 0.7 mN m) and peaks at about 10 mN m to break out of each aligned position.",
   "plots": [
     {
       "channels": [
