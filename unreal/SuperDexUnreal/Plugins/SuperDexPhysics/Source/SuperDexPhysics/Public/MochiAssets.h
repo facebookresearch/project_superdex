@@ -280,6 +280,17 @@ class SUPERDEXPHYSICS_API UMochiShellMaterialParams : public UObject {
       Category = "SuperDex Physics|Shell Material")
   float MembraneCollapseBarrierScale;
 
+  /**
+   * Dimensionless scale of the membrane strain stiffening, which stiffens the membrane
+   * progressively under tension. Zero disables it.
+   */
+  UPROPERTY(
+      EditAnywhere,
+      BlueprintReadWrite,
+      meta = (ClampMin = 0),
+      Category = "SuperDex Physics|Shell Material")
+  float MembraneStrainStiffeningScale;
+
  public:
   /** Initialize shell-material values from native defaults. */
   UMochiShellMaterialParams();

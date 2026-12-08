@@ -212,6 +212,7 @@ mochi::ShellMaterialParams UMochiShellMaterialParams::ToMochi() const {
   Result.massDampingCoefficient = mochi::real(MassDampingCoefficient);
   Result.stiffnessDampingCoefficient = mochi::real(StiffnessDampingCoefficient);
   Result.membraneCollapseBarrierScale = mochi::real(MembraneCollapseBarrierScale);
+  Result.membraneStrainStiffeningScale = mochi::real(MembraneStrainStiffeningScale);
   return Result;
 }
 
@@ -221,6 +222,7 @@ void UMochiShellMaterialParams::FromMochi(const mochi::ShellMaterialParams& Moch
   MassDampingCoefficient = Mochi.massDampingCoefficient;
   StiffnessDampingCoefficient = Mochi.stiffnessDampingCoefficient;
   MembraneCollapseBarrierScale = Mochi.membraneCollapseBarrierScale;
+  MembraneStrainStiffeningScale = Mochi.membraneStrainStiffeningScale;
 }
 
 #if WITH_EDITOR

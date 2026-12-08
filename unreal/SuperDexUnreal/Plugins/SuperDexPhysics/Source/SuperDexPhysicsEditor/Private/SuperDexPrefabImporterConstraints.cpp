@@ -39,7 +39,7 @@ struct FConstraintActor {
   const mochi::prefab::ArticulatedActorPrefab* Articulated = nullptr;
   // The link, when the name is "<articulated actor>/<link>".
   int Link = -1;
-  // Where a rigid or soft actor's component sits in the actor's frame.
+  // Where a rigid or deformable actor's component sits in the actor's frame.
   FTransform ShapeToActor;
   FString Path;
 };
@@ -101,6 +101,12 @@ class FConstraintActorFinder {
       }
     }
     for (const mochi::prefab::RodActorPrefab& Actor : In.actors.rod) {
+      if (bLast && ToFString(Actor.name) == SegmentName) {
+        OutActor.ShapeToActor = GetShapeToActor(Actor, M2U);
+        return AppendComponent(SegmentName);
+      }
+    }
+    for (const mochi::prefab::ShellActorPrefab& Actor : In.actors.shell) {
       if (bLast && ToFString(Actor.name) == SegmentName) {
         OutActor.ShapeToActor = GetShapeToActor(Actor, M2U);
         return AppendComponent(SegmentName);
@@ -170,6 +176,9 @@ class FConstraintActorFinder {
     for (const mochi::prefab::RodActorPrefab& Actor : In.actors.rod) {
       Add(ToFString(Actor.name));
     }
+    for (const mochi::prefab::ShellActorPrefab& Actor : In.actors.shell) {
+      Add(ToFString(Actor.name));
+    }
     for (const mochi::prefab::ArticulatedActorPrefab& Actor : In.actors.articulated) {
       Add(ToFString(Actor.name));
     }
@@ -219,8 +228,8 @@ void FSuperDexPrefabImporter::AddConstraints(FPrefabContext& Context, FOutput& O
     return false;
   };
   // A position [m] in a prefab actor's frame, in the frame of the component it was imported as
-  // [cm]. A rigid, soft or rod component sits at the actor's shape frame, scale included; a link
-  // carries the articulation's scale, which Mochi applies to constraint positions too.
+  // [cm]. A rigid, soft, rod or shell component sits at the actor's shape frame, scale included; a
+  // link carries the articulation's scale, which Mochi applies to constraint positions too.
   auto LocalPosition = [&](const FConstraintActor& Actor, const mochi::Real3& Position) {
     const FVector UnrealPosition = M2U.TranslationToUnreal(Position);
     return Actor.Articulated ? UnrealPosition * Actor.Articulated->scale

@@ -44,7 +44,8 @@ inline FTransform PlacementToUnreal(
       M2U.DirectionToUnreal(Placement.scale).GetAbs());
 }
 
-// Where a rigid, soft or rod actor's component sits in the actor's frame, as Mochi bakes its shape.
+// Where a rigid, soft, rod or shell actor's component sits in the actor's frame, as Mochi bakes
+// its shape.
 template <typename TActorPrefab>
 FTransform GetShapeToActor(const TActorPrefab& Actor, const FMochiToUnrealConverter& M2U) {
   return PlacementToUnreal(mochi::prefab::GetShapePlacement(Actor, mochi::real(1)), M2U);
