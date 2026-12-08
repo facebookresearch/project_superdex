@@ -891,6 +891,21 @@ void mochi::rod::UpdateQueryContactSkinNodePositionsAndNormals(
       outNormQuery ? &outNormQuery->nodeNormals : nullptr);
 }
 
+// Returns whether sorted, unique DoFs form whole node blocks: kNumRodFields consecutive DoFs
+// starting at a multiple of kNumRodFields.
+[[maybe_unused]] static bool IsWholeNodeBlocks(Span<int const> dofs) {
+  if (isize(dofs) % fem::kNumRodFields != 0) {
+    return false;
+  }
+  for (int b = 0; b < isize(dofs); b += fem::kNumRodFields) {
+    if (dofs[b] % fem::kNumRodFields != 0 ||
+        dofs[b + fem::kNumRodFields - 1] != dofs[b] + fem::kNumRodFields - 1) {
+      return false;
+    }
+  }
+  return true;
+}
+
 void mochi::rod::InitializeContactSkinningJacobian(
     CContactSkinMesh const& contactSkin,
     CRodContactSkinEmbedding const& rodEmbedding,
@@ -934,6 +949,9 @@ void mochi::rod::InitializeContactSkinningJacobian(
     }
 
     std::ranges::sort(nodeDofs);
+    MOCHI_ASSERT_VERBOSE(
+        IsWholeNodeBlocks(MakeConstSpan(nodeDofs)),
+        "ResolveContactSkinningJacobian steps over whole node blocks");
     rowPtrs[i + 1] = rowPtrs[i] + isize(nodeDofs);
   }
 
@@ -1001,11 +1019,13 @@ void mochi::rod::ResolveContactSkinningJacobian(
       fem::ComputeEmbeddedPointElementJacobian(
           xi, embData.invReferenceLengths[elemIdx], elementDifferentials[elemIdx], elemJac);
 
-      // Find localCol0 via binary search in the pre-built sorted column indices.
-      auto const* it0 = std::ranges::lower_bound(colIndices, node0Start);
-      MOCHI_ASSERT_VERBOSE(
-          it0 != colIndices.end() && *it0 == node0Start, "node0Start not in sparsity pattern");
-      int const localCol0 = static_cast<int>(it0 - colIndices.begin());
+      // Rows hold whole node blocks of the skin node's K elements (asserted at setup), so only node
+      // starts are compared.
+      int localCol0 = 0;
+      while (colIndices[localCol0] != node0Start) {
+        localCol0 += fem::kNumRodFields;
+        MOCHI_ASSERT_VERBOSE(localCol0 < isize(colIndices), "node0Start not in sparsity pattern");
+      }
       // Second node of rod element may wrap around to zero for closed-loop rod.
       int const localCol1 = (localCol0 + fem::kNumRodFields) % isize(colIndices);
       MOCHI_ASSERT_VERBOSE(

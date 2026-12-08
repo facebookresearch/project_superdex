@@ -1140,6 +1140,7 @@ class MochiRodSurfaceMeshes : public test::MochiSceneTestBase {
   DynamicArray<int> _elementIndices;
   DynamicArray<real> _weights;
   int _weightsPerNode = 1;
+  int _numOpenRodNodes = kNumNodes;
 
   void SetUp() override {
     test::MochiSceneTestBase::SetUp();
@@ -1148,14 +1149,18 @@ class MochiRodSurfaceMeshes : public test::MochiSceneTestBase {
   // Create rod model data with a visual mesh triangle. When periodic, the visual mesh is placed on
   // the closing element to exercise wrapping; otherwise it is placed on an interior element.
   ModelData CreateRodModelWithVisualMesh(bool isClosedLoop = false, bool includeSkinning = true) {
-    _rodNodes = isClosedLoop
-        ? DynamicArray<
-              Real3>{Real3{0_r, 0_r, 0_r}, Real3{0.75_r, 0_r, 0_r}, Real3{0.75_r, 0_r, 0.75_r}, Real3{0_r, 0_r, 0.75_r}}
-        : DynamicArray<Real3>{
-              Real3{0_r, 0_r, 0_r},
-              Real3{0.25_r, 0_r, 0_r},
-              Real3{0.5_r, 0_r, 0_r},
-              Real3{0.75_r, 0_r, 0_r}};
+    if (isClosedLoop) {
+      _rodNodes = {
+          Real3{0_r, 0_r, 0_r},
+          Real3{0.75_r, 0_r, 0_r},
+          Real3{0.75_r, 0_r, 0.75_r},
+          Real3{0_r, 0_r, 0.75_r}};
+    } else {
+      _rodNodes.clear();
+      for (int i = 0; i < _numOpenRodNodes; ++i) {
+        _rodNodes.push_back(Real3{0.25_r * static_cast<real>(i), 0_r, 0_r});
+      }
+    }
     int const numNodes = isize(_rodNodes);
     int const numElements = isClosedLoop ? numNodes : numNodes - 1;
     DynamicArray<Real3> frameAxes(numElements, Real3{0_r, 1_r, 0_r});
@@ -2127,6 +2132,27 @@ TEST_F(MochiRodSurfaceMeshes, ContactSkinCollidingJacobianMatchesFiniteDifferenc
 
   pose.value.displacements = baseDisplacements;
   pose.value.frameAxes = baseFrameAxes;
+}
+
+TEST_F(MochiRodSurfaceMeshes, ContactSkinJacobian_FiniteDifferenceConsistency_WideStencil) {
+  // Each skin node blends all 9 elements of a 10-node rod, listed last to first, so its row holds
+  // 40 columns and the elements' first columns sit at 9 of its 10 node starts.
+  _numOpenRodNodes = 10;
+  _visNodePositions = {
+      Real3{1_r, 0.1_r, 0_r}, Real3{1.2_r, -0.1_r, 0.1_r}, Real3{1.1_r, 0.05_r, -0.1_r}};
+  _visTriangles = {Int3{0, 1, 2}};
+  _weightsPerNode = 9;
+  _elementIndices.clear();
+  _weights.clear();
+  for (int node = 0; node < 3; ++node) {
+    for (int e = 8; e >= 0; --e) {
+      _elementIndices.push_back(e);
+      _weights.push_back(1_r / 9_r);
+    }
+  }
+  ShapeHandle shape = CreateRodShapeWithContactSkin();
+  Actor* actor = CreateTestRodActorWithContactSkin(shape);
+  VerifySkinningJacobianFDAtRefAndDeformed(actor);
 }
 
 TEST_F(
