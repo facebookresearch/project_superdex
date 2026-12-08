@@ -159,6 +159,9 @@ std::optional<mochi::ai::details::AnyActivation<float>> Activation(std::string c
   if (name == "silu") {
     return mochi::ai::SiLUActivation<float>{};
   }
+  if (name == "tanh") {
+    return mochi::ai::TanhActivation<float>{};
+  }
   return std::nullopt;
 }
 

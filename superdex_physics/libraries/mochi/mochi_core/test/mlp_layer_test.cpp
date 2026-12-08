@@ -75,6 +75,8 @@ TEST(MlpLayer, ConstructorFromData) {
   TestConstructionFromData<ai::IdentityActivation<real>>();
   TestConstructionFromData<ai::ReLUActivation<real>>();
   TestConstructionFromData<ai::ELUActivation<real>>();
+  TestConstructionFromData<ai::SiLUActivation<real>>();
+  TestConstructionFromData<ai::TanhActivation<real>>();
 }
 
 struct MlpLayerTester : public testing::Test {

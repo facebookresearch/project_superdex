@@ -47,6 +47,9 @@ double Activate(std::string const& name, double x) {
   if (name == "silu") {
     return x / (1.0 + std::exp(-x));
   }
+  if (name == "tanh") {
+    return std::tanh(x);
+  }
   return x;
 }
 
@@ -235,7 +238,7 @@ Sample(MlpPolicy const& policy, std::vector<float> const& obs, std::vector<float
 } // namespace
 
 TEST(MlpPolicyTest, MatchesADoublePrecisionReference) {
-  for (std::string const activation : {"identity", "relu", "elu", "silu"}) {
+  for (std::string const activation : {"identity", "relu", "elu", "silu", "tanh"}) {
     SCOPED_TRACE(activation);
     TestPolicy const reference{{6, 8, 5, 3}, activation};
     std::unique_ptr<MlpPolicy> const policy = reference.Load("mlp_" + activation);
@@ -433,8 +436,8 @@ TEST(MlpPolicyTest, RefusesMalformedFiles) {
            },
        .error = "layers[0]"},
       {.name = "activation",
-       .edit = [&](picojson::object& f) { layer(f)["activation"] = picojson::value{"tanh"}; },
-       .error = "activation 'tanh'"},
+       .edit = [&](picojson::object& f) { layer(f)["activation"] = picojson::value{"gelu"}; },
+       .error = "activation 'gelu'"},
       {.name = "no layers",
        .edit = [](picojson::object& f) { f["layers"] = picojson::value{picojson::array{}}; },
        .error = "no layers"},

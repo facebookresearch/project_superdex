@@ -104,8 +104,8 @@ struct PolicyFile {
 ///   normalized, multiplied by its scale and passed through its layers, and the groups' outputs,
 ///   concatenated in order, are the input of `layers`. Without groups, the whole input is.
 /// - `layers`: each a dense layer, a `weight` (one row per output), a `bias` and an `activation`:
-///   identity (the default), relu, elu or silu; or {"layerNorm": {"weight", "bias", "eps"}}, a
-///   LayerNorm (biased variance, eps default 1e-5) and then a weight and bias per value; or
+///   identity (the default), relu, elu, silu or tanh; or {"layerNorm": {"weight", "bias", "eps"}},
+///   a LayerNorm (biased variance, eps default 1e-5) and then a weight and bias per value; or
 ///   {"residual": [layers]}, x plus its dense and LayerNorm layers of x, which end at x's width.
 /// - `action` (optional): per-dimension `scale` and `offset` (default 1 and 0), and `squash`, none
 ///   (the default) or tanh.

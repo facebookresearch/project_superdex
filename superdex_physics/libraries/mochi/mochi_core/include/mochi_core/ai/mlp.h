@@ -18,6 +18,7 @@
 
 #include <mochi_core/linear_algebra/matrix.h>
 #include <mochi_core/linear_algebra/matrix_operations.h>
+#include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/matrix_utils.h>
 #include <mochi_core/utils/task_scheduler.h>
@@ -136,6 +137,37 @@ struct SiLUActivation {
     Simd<T, N> const sigmoid = one / (one + Exp(-z));
     dfdz = sigmoid * (one + z * (one - sigmoid));
     z = z * sigmoid;
+  }
+};
+
+/*
+ * f(z) = tanh(z)
+ * f'(z) = 1 - tanh(z)^2
+ */
+template <typename T>
+struct TanhActivation {
+  MOCHI_FORCE_INLINE void operator()(T& z) const {
+    z = std::tanh(z);
+  }
+
+  template <int N>
+  MOCHI_FORCE_INLINE void operator()(Simd<T, N>& z) const {
+    static_assert(Simd<T, N>::kIsSupported);
+    z = Tanh(z);
+  }
+
+  MOCHI_FORCE_INLINE void operator()(T& z, T& dfdz) const {
+    T const t = std::tanh(z);
+    z = t;
+    dfdz = NegMulAdd(t, t, T(1));
+  }
+
+  template <int N>
+  MOCHI_FORCE_INLINE void operator()(Simd<T, N>& z, Simd<T, N>& dfdz) const {
+    static_assert(Simd<T, N>::kIsSupported);
+    Simd<T, N> const t = Tanh(z);
+    z = t;
+    dfdz = NegMulAdd(t, t, Simd<T, N>(1));
   }
 };
 
@@ -278,8 +310,12 @@ void ActivationInPlace(ActivationFunctor const& f, Input&& Z, ActivationDerivati
 }
 
 template <typename T>
-using AnyActivation =
-    std::variant<IdentityActivation<T>, ELUActivation<T>, ReLUActivation<T>, SiLUActivation<T>>;
+using AnyActivation = std::variant<
+    IdentityActivation<T>,
+    ELUActivation<T>,
+    ReLUActivation<T>,
+    SiLUActivation<T>,
+    TanhActivation<T>>;
 
 } // namespace details
 
@@ -416,6 +452,9 @@ class MlpLayer {
         break;
       case 3:
         details::ActivationInPlace(std::get<3>(_activation), Y, std::forward<Args>(args)...);
+        break;
+      case 4:
+        details::ActivationInPlace(std::get<4>(_activation), Y, std::forward<Args>(args)...);
         break;
       default:
         MOCHI_ASSERT(false, "Unsupported activation type.");

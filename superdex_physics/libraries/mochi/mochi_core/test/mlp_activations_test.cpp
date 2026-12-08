@@ -246,3 +246,77 @@ TEST(MlpActivation, SiLUSimdSaturation) {
     }
   }
 }
+
+TEST(MlpActivation, Tanh) {
+  ai::TanhActivation<real> f;
+  std::vector<real> z{-30_r, -1.2_r, 0_r, 1_r, 2_r, 30_r};
+  std::vector<real> gold_z, gold_dfdz;
+  for (real const v : z) {
+    real const t = std::tanh(v);
+    gold_z.push_back(t);
+    gold_dfdz.push_back(1_r - t * t);
+  }
+  ActivationTestImpl(f, z, gold_z, gold_dfdz);
+
+  // Independently-computed reference constants for tanh(1) and 1 - tanh(1)^2.
+  {
+    real v = 1_r, d = 0_r;
+    f(v, d);
+    EXPECT_NEAR(v, 0.7615942_r, 1e-5_r);
+    EXPECT_NEAR(d, 0.4199743_r, 1e-5_r);
+  }
+  // Near-saturation derivative where t is close to 1: compare against the factored
+  // (1 - t) * (1 + t) form on FMA builds (~1 ULP via NegMulAdd), and allow double-rounding
+  // error on WebAssembly where NegMulAdd is unfused.
+  {
+    real v = 4.5_r, d = 0_r;
+    f(v, d);
+    real const factored = (1_r - v) * (1_r + v);
+    constexpr real kRelTol = MOCHI_ARCH_WASM ? 1e-5_r : 1e-6_r;
+    EXPECT_NEAR(d, factored, kRelTol * factored);
+  }
+
+  ActivationSIMDApply<19, 3, krylov::Direction::ColMajor>(f);
+  ActivationSIMDApply<7, 17, krylov::Direction::RowMajor>(f);
+  ActivationSIMDApply<19, 3, krylov::Direction::ColMajor, 32>(f);
+  ActivationSIMDApply<7, 17, krylov::Direction::RowMajor, 32>(f);
+}
+
+TEST(MlpActivation, TanhSimdSaturation) {
+  ai::TanhActivation<real> f;
+  std::vector<real> const vals{-100_r, -30_r, -5_r, -1_r, 0_r, 1_r, 5_r, 30_r, 100_r};
+  constexpr int kRows = 41, kCols = 4;
+  Matrix<real> z0(kRows, kCols);
+  for (int i = 0; i < kRows; ++i) {
+    for (int j = 0; j < kCols; ++j) {
+      z0(i, j) = vals[static_cast<size_t>(i * kCols + j) % vals.size()];
+    }
+  }
+  Matrix<real> goldZ(z0), goldD(z0);
+  for (int i = 0; i < kRows; ++i) {
+    for (int j = 0; j < kCols; ++j) {
+      f(goldZ(i, j), goldD(i, j));
+    }
+  }
+  {
+    Matrix<real> z(z0);
+    ai::details::ActivationInPlace(f, z);
+    for (int i = 0; i < kRows; ++i) {
+      for (int j = 0; j < kCols; ++j) {
+        EXPECT_TRUE(std::isfinite(z(i, j)));
+        EXPECT_NEAR(z(i, j), goldZ(i, j), 2e-3_r);
+      }
+    }
+  }
+  {
+    Matrix<real> z(z0), d(z0);
+    ai::details::ActivationInPlace(f, z, d);
+    for (int i = 0; i < kRows; ++i) {
+      for (int j = 0; j < kCols; ++j) {
+        EXPECT_TRUE(std::isfinite(z(i, j)) && std::isfinite(d(i, j)));
+        EXPECT_NEAR(z(i, j), goldZ(i, j), 2e-3_r);
+        EXPECT_NEAR(d(i, j), goldD(i, j), 2e-3_r);
+      }
+    }
+  }
+}
