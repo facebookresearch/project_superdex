@@ -20,6 +20,7 @@ import argparse
 import gzip
 import json
 import os
+import re
 import struct
 import tempfile
 import unittest
@@ -240,6 +241,164 @@ class PackEmbedsTest(unittest.TestCase):
                 "/assets/bots/hand/hand.superdex_bot",
                 "/assets/bots/hand/render/palm.glb",
             ],
+        )
+
+    def test_paths_from_the_assets_root_bring_their_files(self) -> None:
+        # Mochi's allegro.mochi_prefab names its meshes as "allegro/mesh_000.mochi.h5": from the
+        # folder of Mochi's assets' .superdex_root, not its own.
+        assets = os.environ["MOCHI_ASSETS"]
+        with open(os.path.join(assets, "allegro/allegro.mochi_prefab")) as f:
+            meshes = set(re.findall(r'"(?:\./|allegro/)([^"/]+\.mochi\.h5)"', f.read()))
+        self.assertTrue(meshes)
+        packer = pack_embeds.Packer(assets, False, self.ibl)
+        packer.add("allegro/allegro.mochi_prefab")
+        index, files = packer.files(self.runtime, None, None)
+        allegro = _unpack(files[index["packs"]["allegro"]["file"]])
+        self.assertEqual(
+            {path for path in allegro if path.endswith(".mochi.h5")},
+            {"/assets/allegro/" + mesh for mesh in meshes},
+        )
+        base = _unpack(files[index["packs"]["base"]["file"]])
+        self.assertIn("/assets/.superdex_root", base)
+
+    def test_a_tuner_files_assets_root_resolves_its_prefabs_paths(self) -> None:
+        # From prefabs/, not the assets' .superdex_root; the actor's name and type are no files.
+        cup = "prefabs/cup/"
+        _write(self.assets, cup + "LICENSE", _CC_BY)
+        _write(
+            self.assets,
+            cup + "cup.mochi_prefab",
+            {
+                "actors": {
+                    "rigid": [{"name": "cup", "type": "Mesh", "shape": "cup/cup.h5"}]
+                }
+            },
+        )
+        _write(self.assets, cup + "cup.h5", b"h5")
+        _write(
+            self.assets,
+            cup + "tuning/drop.superdex_tuner",
+            {"assetsRoot": "../..", "prefab": "cup/cup.mochi_prefab"},
+        )
+        index, files = self._pack(cup + "tuning/drop.superdex_tuner")
+        self.assertEqual(
+            sorted(_unpack(files[index["packs"]["prefabs/cup"]["file"]])),
+            [
+                "/assets/prefabs/cup/cup.h5",
+                "/assets/prefabs/cup/cup.mochi_prefab",
+                "/assets/prefabs/cup/tuning/drop.superdex_tuner",
+            ],
+        )
+        # The viewer reads only the assets folder.
+        _write(
+            self.assets,
+            cup + "tuning/outside.superdex_tuner",
+            {"assetsRoot": "../../../..", "prefab": "cup/cup.mochi_prefab"},
+        )
+        with self.assertRaises(SystemExit):
+            self._pack(cup + "tuning/outside.superdex_tuner")
+
+    def test_a_nested_prefab_resolves_from_the_root_of_the_prefab_nesting_it(
+        self,
+    ) -> None:
+        # From props/, the table's root, not props/leg/, the leg's nearest. The marker goes in the
+        # base pack, even from a folder with a LICENSE.
+        _write(self.assets, "scenes/.superdex_root", "")
+        _write(
+            self.assets,
+            "scenes/set.superdex_tuner",
+            {"prefab": "./../props/table/table.mochi_prefab"},
+        )
+        _write(self.assets, "props/.superdex_root", "")
+        _write(self.assets, "props/LICENSE", _CC_BY)
+        _write(
+            self.assets,
+            "props/table/table.mochi_prefab",
+            {"prefabs": [{"path": "leg/leg.mochi_prefab"}]},
+        )
+        _write(self.assets, "props/leg/.superdex_root", "")
+        _write(
+            self.assets,
+            "props/leg/leg.mochi_prefab",
+            {"actors": {"rigid": [{"shape": "leg/leg.h5"}]}},
+        )
+        _write(self.assets, "props/leg/leg.h5", b"h5")
+        index, files = self._pack("scenes/set.superdex_tuner")
+        self.assertEqual(
+            sorted(_unpack(files[index["packs"]["props"]["file"]])),
+            [
+                "/assets/props/leg/leg.h5",
+                "/assets/props/leg/leg.mochi_prefab",
+                "/assets/props/table/table.mochi_prefab",
+            ],
+        )
+        base = _unpack(files[index["packs"]["base"]["file"]])
+        self.assertIn("/assets/props/.superdex_root", base)
+
+    def test_a_superdex_scene_loads_its_prefabs_from_their_roots(self) -> None:
+        # As superdex_robotics loads them: its base scene from the folder of the scene's
+        # .superdex_root, its spawnable prefabs from their own folders.
+        _write(self.assets, "scenes/.superdex_root", "")
+        _write(self.assets, "scenes/LICENSE", _CC_BY)
+        _write(self.assets, "scenes/kitchen/.superdex_root", "")
+        _write(
+            self.assets,
+            "scenes/kitchen/kitchen.mochi_scene",
+            {"actors": {"rigid": [{"shape": "kitchen/table.h5"}]}},
+        )
+        _write(self.assets, "scenes/kitchen/table.h5", b"h5")
+        _write(
+            self.assets,
+            "scenes/props/cup.mochi_prefab",
+            {"actors": {"rigid": [{"shape": "cup.h5"}]}},
+        )
+        _write(self.assets, "scenes/props/cup.h5", b"h5")
+        _write(
+            self.assets,
+            "scenes/cook/cook.superdex_scene",
+            {
+                "scene": {
+                    "baseScene": "//kitchen/kitchen.mochi_scene",
+                    "spawnablePrefabs": [
+                        {"name": "cup", "path": "//props/cup.mochi_prefab"}
+                    ],
+                }
+            },
+        )
+        index, files = self._pack("scenes/cook/cook.superdex_scene")
+        self.assertEqual(
+            sorted(_unpack(files[index["packs"]["scenes"]["file"]])),
+            [
+                "/assets/scenes/cook/cook.superdex_scene",
+                "/assets/scenes/kitchen/kitchen.mochi_scene",
+                "/assets/scenes/kitchen/table.h5",
+                "/assets/scenes/props/cup.h5",
+                "/assets/scenes/props/cup.mochi_prefab",
+            ],
+        )
+
+    def test_a_prefab_in_no_folder_with_a_superdex_root_resolves_from_its_own(
+        self,
+    ) -> None:
+        # As the viewer resolves it, with no $SUPERDEX_ASSETS_PATH.
+        os.remove(os.path.join(self.assets, ".superdex_root"))
+        _write(self.assets, "scenes/.superdex_root", "")
+        _write(
+            self.assets,
+            "scenes/drop.superdex_tuner",
+            {"prefab": "./../props/cup/cup.mochi_prefab"},
+        )
+        _write(self.assets, "props/cup/LICENSE", _CC_BY)
+        _write(
+            self.assets,
+            "props/cup/cup.mochi_prefab",
+            {"actors": {"rigid": [{"shape": "cup.h5"}]}},
+        )
+        _write(self.assets, "props/cup/cup.h5", b"h5")
+        index, files = self._pack("scenes/drop.superdex_tuner")
+        self.assertEqual(
+            sorted(_unpack(files[index["packs"]["props/cup"]["file"]])),
+            ["/assets/props/cup/cup.h5", "/assets/props/cup/cup.mochi_prefab"],
         )
 
     def test_packs_carry_the_credits_of_their_folder(self) -> None:

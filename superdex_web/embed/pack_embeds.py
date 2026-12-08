@@ -53,9 +53,10 @@ _SOURCE_URL = "https://github.com/facebookresearch/project_superdex/tree/main/"
 # Studio's environment light, in every bundle's base pack.
 _IBL_FOLDER = os.path.join(_SUPERDEX_ROOT, "superdex_studio", "assets", "ibl")
 _IBL = ("studio_small_08_1k.hdr", "/assets/ibl/studio_small_08_1k.hdr")
-# Files that reference other files by "./" paths.
+_TUNER_EXTENSION = ".superdex_tuner"
+# Files that reference other files by "./" paths, or from their assets root (see _referenced_files).
 _JSON_EXTENSIONS = (
-    ".superdex_tuner",
+    _TUNER_EXTENSION,
     ".superdex_prefab",
     ".mochi_prefab",
     ".mochi_scene",
@@ -238,24 +239,85 @@ class Packer:
             )
         return file
 
-    def _referenced_files(self, path: str, found: set[str]) -> None:
-        """Adds `path` and every file it references, recursively, to `found`: by "./" paths, or from
-        a bot scene, bot, IK or controller file as superdex_robotics resolves its paths."""
+    def _referenced_files(
+        self, path: str, found: set[str], root: str | None = None
+    ) -> None:
+        """Adds `path` and every file it references, recursively, to `found`: by "./" paths, by other
+        relative paths from the assets root as the tuner and Mochi resolve them (`root`, if the file
+        that references `path` decides it), or from a file of _BOT_EXTENSIONS as superdex_robotics
+        resolves its paths. A file reached twice is walked once, from the first root."""
         if path in found:
             return
         found.add(path)
         if path.endswith(_BOT_EXTENSIONS):
-            for reference in _strings(self._json(path)):
-                file = self._resolve_bot_path(path, reference, found)
-                if file:
-                    self._referenced_files(file, found)
+            self._bot_files(path, found)
             return
         if not path.endswith(_JSON_EXTENSIONS):
             return
         document = self._json(path)
+        # As ResolveAssetsRoot in tuner_spec.cpp: from a tuner file's assetsRoot; without one, a tuner
+        # file's own paths from the folder of its nearest .superdex_root and its prefab's from the
+        # prefab's. A nested prefab's paths are from the root of the prefab that nests it.
+        is_tuner = path.endswith(_TUNER_EXTENSION)
+        if is_tuner:
+            root = self._tuner_assets_root(path, document)
+        own_root = root or self._assets_root(path, found)
+        child_root = root if is_tuner else own_root
         for reference in _strings(document):
             if reference.startswith("./"):
-                self._referenced_files(self._resolve(path, reference), found)
+                self._referenced_files(
+                    self._resolve(path, reference), found, child_root
+                )
+            elif not os.path.isabs(reference):
+                # Names and types are strings too: follow only the files.
+                file = self._asset_file(
+                    os.path.normpath(os.path.join(own_root, reference))
+                )
+                if file:
+                    self._referenced_files(file, found, child_root)
+
+    def _bot_files(self, path: str, found: set[str]) -> None:
+        """Adds the files that `path`, a file of _BOT_EXTENSIONS, references. A SuperDex scene's base
+        scene is loaded from the folder of the scene's nearest .superdex_root, else from its own
+        (GetBotSceneBaseRoot), and its spawnable prefabs from their own folders."""
+        document = self._json(path)
+        scene = document.get("scene") if isinstance(document, dict) else None
+        base = scene.get("baseScene") if isinstance(scene, dict) else None
+        for reference in _strings(document):
+            file = self._resolve_bot_path(path, reference, found)
+            if not file:
+                continue
+            root = os.path.dirname(file)
+            marker = self._nearest_superdex_root(path) if reference == base else None
+            if marker:
+                found.add(marker)
+                root = os.path.dirname(marker)
+            self._referenced_files(file, found, root)
+
+    def _tuner_assets_root(self, path: str, document: dict[str, object]) -> str | None:
+        """The tuner file `path`'s assetsRoot, relative to it, else None."""
+        assets_root = document.get("assetsRoot")
+        if not assets_root:
+            return None
+        if not isinstance(assets_root, str):
+            raise SystemExit(f"{path}: its assetsRoot is not a string")
+        root = os.path.normpath(os.path.join(os.path.dirname(path), assets_root))
+        if not self._under_assets(root):
+            raise SystemExit(
+                f"{path}: its assetsRoot {assets_root} is outside {self.assets}, which the"
+                " viewer cannot read"
+            )
+        return root
+
+    def _assets_root(self, path: str, found: set[str]) -> str:
+        """The assets root that Mochi resolves the paths in `path` from, as the viewer finds it: the
+        folder of the nearest .superdex_root, which joins `found`, else the folder of `path` (the
+        viewer has no $SUPERDEX_ASSETS_PATH)."""
+        marker = self._nearest_superdex_root(path)
+        if not marker:
+            return os.path.dirname(path)
+        found.add(marker)
+        return os.path.dirname(marker)
 
     def _resolve_bot_path(
         self, referrer: str, reference: str, found: set[str]
@@ -282,18 +344,30 @@ class Packer:
             file = os.path.normpath(os.path.join(folder, rest))
         else:
             file = os.path.normpath(os.path.join(os.path.dirname(referrer), reference))
+        return self._asset_file(file)
+
+    def _asset_file(self, file: str) -> str | None:
+        """`file` if it is a file under the assets, else None."""
+        return file if self._under_assets(file) and os.path.isfile(file) else None
+
+    def _under_assets(self, path: str) -> bool:
         try:
-            under_assets = os.path.commonpath([file, self.assets]) == self.assets
+            return os.path.commonpath([path, self.assets]) == self.assets
         except ValueError:  # on another drive
-            under_assets = False
-        return file if under_assets and os.path.isfile(file) else None
+            return False
 
     def _superdex_root(self, path: str) -> str:
         """The .superdex_root marker of the folder that non-"./" paths in `path` are relative to."""
+        marker = self._nearest_superdex_root(path)
+        if not marker:
+            raise SystemExit(f"{path} is in no folder with a .superdex_root")
+        return marker
+
+    def _nearest_superdex_root(self, path: str) -> str | None:
         folder = os.path.dirname(path)
         while not os.path.isfile(os.path.join(folder, ".superdex_root")):
             if folder == self.assets or os.path.dirname(folder) == folder:
-                raise SystemExit(f"{path} is in no folder with a .superdex_root")
+                return None
             folder = os.path.dirname(folder)
         return os.path.join(folder, ".superdex_root")
 
@@ -308,8 +382,10 @@ class Packer:
 
     def _pack_key(self, file: str) -> str:
         """The nearest folder of `file` with a LICENSE, else with a README (an assembly of other
-        assets), else its own folder, under the assets. Files of the assets' top folders, such as
-        their .superdex_root markers, go in the base pack."""
+        assets), else its own folder, under the assets. Files of the assets' top folders, and every
+        .superdex_root marker, go in the base pack."""
+        if os.path.basename(file) == ".superdex_root":
+            return "base"
         for marker in ("LICENSE", "README.md"):
             folder = os.path.dirname(file)
             while (
