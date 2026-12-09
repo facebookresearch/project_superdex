@@ -68,15 +68,15 @@ from tensordict import TensorDict
 
 class TimeoutBootstrap(StrEnum):
     """The runner config's ``timeout_bootstrap``: what a time-limited episode's last reward
-    bootstraps. ``default_config`` sets ``"current_state"``. Either way a ``max_steps`` terminal
-    outcome (not ``TIME_LIMIT``) and a decision cut before an invalid one bootstrap
-    ``gamma * V(s_t)``."""
+    bootstraps. ``default_config`` sets ``"current_state"``. A decision cut before an invalid one
+    bootstraps ``gamma * V(s_t)`` in either mode."""
 
     CURRENT_STATE = "current_state"
     """``gamma * V(s_t)``, the last decision's own state: RSL-RL's ``PPO.process_env_step``, as
-    mjlab and Isaac Lab train."""
+    mjlab and Isaac Lab train (including terminal outcomes on ``max_steps``)."""
     NEXT_STATE = "next_state"
-    """``gamma * V(s_{t+1})``, the episode's genuine pre-reset successor."""
+    """``gamma * V(s_{t+1})``, the episode's genuine pre-reset successor (only true ``TIME_LIMIT``
+    truncations bootstrap; genuine terminal outcomes on ``max_steps`` do not)."""
 
 
 def timeout_bootstrap(value: Any) -> TimeoutBootstrap:
@@ -366,7 +366,15 @@ class Ppo:
                 self._tensor(actions.astype(np.float32)),
                 rewards,
                 dones,
-                self._tensor((grid.time_out & ~invalid) | cut_preds),
+                self._tensor(
+                    bootstrap_time_outs(
+                        self.timeout_bootstrap,
+                        grid,
+                        invalid,
+                        cut_preds,
+                        time_limit_mask,
+                    )
+                ),
                 self.gamma,
                 next_obs=next_obs,
                 use_next_obs=None
@@ -552,6 +560,22 @@ def cut_streams(
     rewards[rows, cols] += gamma * value * running
     dones[rows, cols] = True
     return rewards, dones
+
+
+def bootstrap_time_outs(
+    mode: TimeoutBootstrap,
+    grid: Grid,
+    invalid: np.ndarray,
+    cut_preds: np.ndarray,
+    time_limit_mask: np.ndarray,
+) -> np.ndarray:
+    """Decisions whose last reward bootstraps: under ``CURRENT_STATE``, RSL-RL/mjlab's
+    `grid.time_out` (which includes terminal outcomes on the last allowed step) plus `cut_preds`;
+    under ``NEXT_STATE``, only true ``TIME_LIMIT`` truncations plus `cut_preds`, so genuine
+    terminal outcomes on ``max_steps`` do not bootstrap."""
+    if mode is TimeoutBootstrap.NEXT_STATE:
+        return time_limit_mask | cut_preds
+    return (grid.time_out & ~invalid) | cut_preds
 
 
 def cut_invalid_predecessors(

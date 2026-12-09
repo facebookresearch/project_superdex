@@ -50,6 +50,7 @@ from superdex.learning.common.records import Window
 from superdex.learning.common.run import EnvSpec, Policy
 from superdex.learning.lab_files import find_up
 from superdex.learning.ppo.ppo import (
+    bootstrap_time_outs,
     cut_invalid_predecessors,
     cut_streams,
     fill_storage,
@@ -353,7 +354,11 @@ class DaggerPpo:
                 ppo._tensor(actions.astype(np.float32)),
                 rewards,
                 dones,
-                ppo._tensor((grid.time_out & ~invalid) | cut_preds),
+                ppo._tensor(
+                    bootstrap_time_outs(
+                        ppo.timeout_bootstrap, grid, invalid, cut_preds, time_limit_mask
+                    )
+                ),
                 ppo.gamma,
                 next_obs=next_obs,
                 use_next_obs=None if next_obs is None else ppo._tensor(time_limit_mask),

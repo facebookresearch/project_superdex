@@ -22,8 +22,9 @@ from unittest import mock
 
 import numpy as np
 import torch
-from superdex.lab import DRIVER_POLICY, RUNNING, TIME_LIMIT
+from superdex.lab import DRIVER_POLICY, FAILURE, RUNNING, SUCCESS, TIME_LIMIT
 from superdex.learning import trainer
+from superdex.learning.common.grid import Grid
 from superdex.learning.common.run import EnvSpec
 from superdex.learning.ppo.ppo import (
     default_config,
@@ -142,6 +143,73 @@ class TimeoutBootstrapTest(unittest.TestCase):
         values = trainer.settings(None, ["timeout_bootstrap=next"])
         with self.assertRaisesRegex(ValueError, "timeout_bootstrap must be one of"):
             trainer.Training().split_settings(values, "ppo")
+
+    def test_terminal_outcome_at_max_steps_skips_bootstrap_under_next_state(
+        self,
+    ) -> None:
+        def run(mode: str, terminal_outcome: int) -> tuple[float, float]:
+            torch.manual_seed(0)
+            ppo = Ppo(
+                EnvSpec([("x", OBS)], [("a", ACT)], []),
+                small_cfg(mode),
+                np.ones(ACT),
+                N,
+            )
+            grid = Grid(T, 100, [("x", OBS)], N, ACT, max_steps=T)
+            obs_seq = np.ones((T + 1, OBS), np.float32)
+            obs_seq[T - 1, :] = 2.0
+            obs_seq[T, :] = 10.0
+            for s, outcome in ((0, terminal_outcome), (1, TIME_LIMIT)):
+                grid.add(
+                    {
+                        "episode": 100 + s,
+                        "t0": 0,
+                        "steps": T,
+                        "outcome": outcome,
+                        "observation": obs_seq,
+                        "action": np.zeros((T, ACT), np.float32),
+                        "transition_valid": np.ones(T, bool),
+                        "advanced_seconds": 0.0,
+                        "reward": np.array([0.0] * (T - 1) + [1.0], np.float32),
+                        "reward_terms": np.zeros((T, 0), np.float32),
+                        "metrics": np.zeros((T, 0), np.float32),
+                        "curriculum": np.zeros(0, np.float32),
+                    }
+                )
+            grid.finish(T)
+            # Grid.time_out flags both streams at step T - 1 == max_steps - 1.
+            self.assertTrue(bool(grid.time_out[T - 1, 0]))
+            self.assertTrue(bool(grid.time_out[T - 1, 1]))
+            w = mock.MagicMock()
+            w.grid = grid
+            w.__getitem__.side_effect = lambda k: (
+                np.full(T * N, DRIVER_POLICY) if k == "driver" else None
+            )
+            with (
+                mock.patch.object(
+                    ppo.alg.critic,
+                    "forward",
+                    side_effect=lambda td: td["critic"][..., :1],
+                ),
+                mock.patch.object(ppo.alg, "update", return_value={"value": 0.0}),
+            ):
+                ppo.learn(w, warm=False)
+            return (
+                float(ppo.alg.storage.returns[T - 1, 0, 0]),
+                float(ppo.alg.storage.returns[T - 1, 1, 0]),
+            )
+
+        for terminal_outcome in (FAILURE, SUCCESS):
+            with self.subTest(outcome=terminal_outcome):
+                # current_state preserves RSL-RL/mjlab parity: both bootstrap r + gamma * V(s_t).
+                ret_term_curr, ret_tl_curr = run("current_state", terminal_outcome)
+                self.assertAlmostEqual(ret_term_curr, 2.8, places=5)
+                self.assertAlmostEqual(ret_tl_curr, 2.8, places=5)
+                # next_state skips bootstrapping genuine terminal outcomes on max_steps (R = r),
+                # while true TIME_LIMIT bootstraps r + gamma * V(s_{t+1}).
+                ret_term_next, ret_tl_next = run("next_state", terminal_outcome)
+                self.assertAlmostEqual(ret_term_next, 1.0, places=5)
+                self.assertAlmostEqual(ret_tl_next, 10.0, places=5)
 
 
 if __name__ == "__main__":
