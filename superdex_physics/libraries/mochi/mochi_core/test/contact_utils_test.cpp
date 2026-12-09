@@ -2723,7 +2723,6 @@ TEST(ContactJac, CompressIndicesOfRepeatedRows) {
       {0, 1, 2, 3, 4, 3},
   }};
   ContactJac jac;
-  // Per-contact DoFs, so CompressIndices forces triplets.
   jac.Resize(/*sharedDoFs*/ false, /*sharedJacs*/ false, kWidth, isize(rows));
   for (int contact = 0; contact < isize(rows); ++contact) {
     std::copy(rows[contact].begin(), rows[contact].end(), jac.Inds(contact).begin());
@@ -2733,9 +2732,11 @@ TEST(ContactJac, CompressIndicesOfRepeatedRows) {
 
   EXPECT_TRUE(jac.groupsInitialized);
   for (int contact = 0; contact < isize(rows); ++contact) {
-    EXPECT_SPAN_EQ(
-        CreateIndexGroups(rows[contact], /*forceTriplets*/ true), jac.IndGroups(contact));
+    EXPECT_SPAN_EQ(CreateIndexGroups(rows[contact]), jac.IndGroups(contact));
   }
+
+  // A run of consecutive DoFs is one group, whatever its length.
+  EXPECT_EQ(1, isize(jac.IndGroups(2)));
 }
 
 TEST(ContactJac, CoalesceColumnsByCachedMappingWithNoContacts) {

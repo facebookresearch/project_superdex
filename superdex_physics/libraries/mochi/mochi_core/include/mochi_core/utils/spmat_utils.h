@@ -52,14 +52,10 @@ struct IndexGroups : public DynamicArray<IndexGroup> {
 
 /**
   CreateIndexGroups: This function receives a span of DoF indices and produces a vector of index
-  groups, i.e., groups of consecutive DoF indices. The resulting groups are sorted in ascending
-  order. Possibly force the groups to be triplets (convenient for soft actors, where consecutive
-  groups larger than 3 are coincidental but do not indicate shared sparsity structure).
+  groups, i.e., maximal runs of consecutive DoF indices. The resulting groups are sorted in
+  ascending order.
 */
-IndexGroups CreateIndexGroups(
-    Span<int const> inds,
-    bool forceTriplets,
-    Allocator* allocator = GetDefaultAllocator());
+IndexGroups CreateIndexGroups(Span<int const> inds, Allocator* allocator = GetDefaultAllocator());
 
 /**
   MatAddSubBlocks: Add a collection of rectangular dense blocks to a sparse, block sparse, or dense

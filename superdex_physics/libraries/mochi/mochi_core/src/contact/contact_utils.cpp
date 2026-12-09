@@ -1849,9 +1849,6 @@ void mochi::ContactJac::CompressIndices() {
   }
 
   int numRows = hasSharedDoFs ? 1 : nContacts;
-  // If the DoFs are not shared, do not attempt to create DoF groups larger than 3. In a soft
-  // object, only groups of 3 indices share the same sparsity pattern.
-  bool forceTriplets = !hasSharedDoFs;
 
   // Prepare index groups. Create a temporary data structure that stores the index groups of each
   // row that differs from the previous one. Consecutive contacts often act on the same DoFs (e.g.,
@@ -1864,7 +1861,7 @@ void mochi::ContactJac::CompressIndices() {
   int maxGroups = 0;
   for (int i = 0; i < numRows; i++) {
     if (i == 0 || Inds(i) != Inds(i - 1)) {
-      auto groups = CreateIndexGroups(Inds(i), forceTriplets, &tempAlloc);
+      auto groups = CreateIndexGroups(Inds(i), &tempAlloc);
       maxGroups = Max(maxGroups, isize(groups));
       indGroupsAll.emplace_back(std::move(groups));
     }

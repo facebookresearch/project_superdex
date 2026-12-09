@@ -2339,7 +2339,7 @@ class SharedDResAccumulator {
  public:
   SharedDResAccumulator(Span<ContactJac const*> jacs, Allocator* allocator)
       : _dofs(CollectSharedDoFs(jacs, allocator)),
-        _groups(CreateIndexGroups(MakeConstSpan(_dofs), /*forceTriplets*/ false, allocator)),
+        _groups(CreateIndexGroups(MakeConstSpan(_dofs), allocator)),
         _unionOffsets(allocator),
         _unionIndices(allocator) {
     _unionOffsets.resize_noinit(jacs.size() + 1);

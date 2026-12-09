@@ -27,8 +27,7 @@
 
 using namespace mochi;
 
-IndexGroups
-mochi::CreateIndexGroups(Span<int const> inds, bool forceTriplets, Allocator* allocator) {
+IndexGroups mochi::CreateIndexGroups(Span<int const> inds, Allocator* allocator) {
   IndexGroups outGroups(allocator);
   if (inds.empty()) {
     return outGroups;
@@ -38,20 +37,14 @@ mochi::CreateIndexGroups(Span<int const> inds, bool forceTriplets, Allocator* al
   outGroups.reserve(inds.size());
 
   // Traverse the DoF indices creating consecutive groups
-  int dst = inds[0];
   int src = 0;
-  int count = 1;
   for (int j = 1; j < inds.size(); j++) {
-    if ((inds[j] != inds[j - 1] + 1) || (forceTriplets && count == 3)) {
-      outGroups.push_back(IndexGroup{src, dst, count});
+    if (inds[j] != inds[j - 1] + 1) {
+      outGroups.push_back(IndexGroup{src, inds[src], j - src});
       src = j;
-      dst = inds[j];
-      count = 1;
-    } else {
-      count++;
     }
   }
-  outGroups.push_back(IndexGroup{src, dst, count});
+  outGroups.push_back(IndexGroup{src, inds[src], isize(inds) - src});
 
   // Sort the index groups. This makes assembly into a sparse matrix a bit faster,
   // as we can assume that the index groups come in ascending order.
@@ -148,6 +141,9 @@ void mochi::MatAddSubBlocks(
           UpdateCache(dstRow); // Sparsity has changed. Update the col offsets.
           MOCHI_ASSERT_VERBOSE(dstIndices[dstColOffsets[j]] == cols[j].dst); // Just checking
         }
+        // Row indices are sorted and unique, so this checks that the whole group is in the row.
+        MOCHI_ASSERT_VERBOSE(
+            dstIndices[dstColOffsets[j] + cols[j].count - 1] == cols[j].dst + cols[j].count - 1);
         auto dst = dstValues.MiddleCols(dstColOffsets[j], cols[j].count);
         auto src = srcValues.MiddleCols(cols[j].src, cols[j].count);
         dst += src;
@@ -202,6 +198,11 @@ void MatAddSubBlocksImpl(
               dstIndices[dstBlockColOffsets[j]] == cols[j].dst / kBlockSize); // Just checking
         }
         int lc = cols[j].dst - kBlockSize * dstIndices[dstBlockColOffsets[j]];
+        // Block column indices are sorted and unique, so this checks that the whole group is in the
+        // block row.
+        MOCHI_ASSERT_VERBOSE(
+            dstIndices[dstBlockColOffsets[j] + (lc + cols[j].count - 1) / kBlockSize] ==
+            (cols[j].dst + cols[j].count - 1) / kBlockSize);
         auto dst = dstValues.Block(
             lr, kBlockSize * dstBlockColOffsets[j] + lc, numRowsInBlock, cols[j].count);
         auto src = srcValues.MiddleCols(cols[j].src, cols[j].count);
