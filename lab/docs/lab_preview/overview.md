@@ -24,7 +24,8 @@ The Preview has three parts:
 The repository includes example tasks with their task files and training settings. Each one has a
 page under **Example tasks** in the sidebar: [Reach](./tasks/reach.md), [Lift](./tasks/lift.md)
 and [Wuji in-hand reorientation](./tasks/wuji_reorient.md); [Tianji M6 arm](./tasks/tianji.md) covers
-Reach and Wuji in-hand reorientation on a Tianji M6 arm.
+Reach and Wuji in-hand reorientation on a Tianji M6 arm, and [Hand walking](./tasks/walk.md) has a
+hand walk on two fingers.
 [Environments in this release](./environments.mdx) lists the environments whose files are public, and
 [Acknowledgements](./acknowledgements.md) credits the projects the framework and tasks come from.
 

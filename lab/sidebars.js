@@ -112,6 +112,7 @@ module.exports = {
             'lab_preview/tasks/lift',
             'lab_preview/tasks/wuji_reorient',
             'lab_preview/tasks/tianji',
+            'lab_preview/tasks/walk',
           ],
         },
         'lab_preview/acknowledgements',

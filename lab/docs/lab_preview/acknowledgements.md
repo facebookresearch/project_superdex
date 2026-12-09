@@ -22,16 +22,18 @@ or mjlab code.
 
 | Source | Used for | Repository | Commit | Licence |
 | :---- | :---- | :---- | :---- | :---- |
-| wuji-mjlab (Wuji Technology Co., Ltd.) | [Wuji in-hand reorientation](./tasks/wuji_reorient.md): the task, its terms and constants (Wuji Hand 2 actuator gains, effort limits, rewards, the cage rule) | [github.com/wuji-technology/wuji-mjlab](https://github.com/wuji-technology/wuji-mjlab) | Release [v2026.9.27](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.9.27) | Apache-2.0 |
+| wuji-mjlab (Wuji Technology Co., Ltd.) | [Wuji in-hand reorientation](./tasks/wuji_reorient.md): the task, its terms and constants (Wuji Hand 2 actuator gains, effort limits, rewards, the cage rule); [Hand walking](./tasks/walk.md): the Wuji labs' actuator gains and effort limits | [github.com/wuji-technology/wuji-mjlab](https://github.com/wuji-technology/wuji-mjlab) | Release [v2026.9.27](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.9.27) | Apache-2.0 |
 | mjlab_manipulation | [Reach](./tasks/reach.md) and [Lift](./tasks/lift.md): task design (goal ranges, rewards, terminations and PPO settings); reimplemented, no code copied | [github.com/omarrayyann/mjlab_manipulation](https://github.com/omarrayyann/mjlab_manipulation) | `7564cd6` | — |
 | PolicyIK (New York University), [arXiv 2611.05372](https://arxiv.org/abs/2611.05372) | The pose-reaching lab in `assets/tasks/policyik/`: terms and constants, adapted C++ code | [github.com/Tinaliu0123/PolicyIK](https://github.com/Tinaliu0123/PolicyIK) | `22f3a5cd` | Apache-2.0 |
 | openarm_isaac_lab (Enactic, Inc.) | The pose-reaching lab in `assets/tasks/policyik/`: adapted C++ code | [github.com/enactic/openarm_isaac_lab](https://github.com/enactic/openarm_isaac_lab) | `bad82e23` | Apache-2.0 |
+| unitree_rl_mjlab | [Hand walking](./tasks/walk.md): the velocity-tracking task Unitree-G1-Flat (its terms, rewards, fall ending and PPO settings), remapped to the hands | — | `1425b15` | Apache-2.0 |
 
 ## Robot models
 
 | Robot | Source | Licence |
 | :---- | :---- | :---- |
 | Wuji Hand 2 | Wuji Technology, [github.com/wuji-technology/wuji-description](https://github.com/wuji-technology/wuji-description) @ `1407beed` | MIT |
+| Sharpa Wave (wave_01) hand ([Hand walking](./tasks/walk.md)) | Sharpa Group, [github.com/sharpa-robotics/sharpa-urdf-usd-xml](https://github.com/sharpa-robotics/sharpa-urdf-usd-xml) @ `d323b371`. Copyright 2025 Sharpa Group. The bot files, render and collision models were modified by Meta Platforms, Inc. and affiliates from the upstream MJCF and STL meshes. | Apache-2.0 |
 | Wuji Hand 2.2 | Wuji Technology, [github.com/wuji-technology/wuji-description](https://github.com/wuji-technology/wuji-description) @ `4feaeb69`; the skin assets of the skinned variants by Meta Platforms, Inc. | MIT |
 | Tianji M6 arm ([Tianji M6 arm](./tasks/tianji.md)) | Tianji arm simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0. | CC BY 4.0 |
 | Tianji PRO stand and shoulder (the side-mount labs) | Tianji stand simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0. Tianji shoulder simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0. | CC BY 4.0 |
