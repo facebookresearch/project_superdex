@@ -24,6 +24,7 @@
 #include <mochi_core/utils/task_scheduler.h>
 #include <mochi_core/utils/transform_rt_utils.h>
 
+#include <string_view>
 #include <utility>
 
 namespace mochi {
@@ -79,12 +80,45 @@ inline void ComputeRotatedPreTransforms(
   }
 }
 
-// Transforms the vertices activeVertices[begin, end), or [begin, end) if activeVertices is empty,
-// given the transposed per-bone transforms. Not inlined, so that every caller runs the same code
-// for each vertex, whichever parallel range it falls in.
-MOCHI_NO_INLINE inline void TransformVertices(
+// The affine maps that give each bone's velocity at a point, transposed as for DotVecMat4x4: a bone
+// moves a point at its linear velocity plus its rotation velocity applied to the point transformed
+// by (R * preTransform), so the map is that rotation velocity applied to each row of the
+// transform's transpose, plus the linear velocity in the translation row.
+template <bool kTangentVel>
+inline void ComputeVelocityMapsT(
     DSkinningTransform const& dskinning,
-    Span<VMatrix4x4r const> transformT,
+    Span<TransformRT const> boneTransforms,
+    Span<RigidBodyVel const> boneVelocities,
+    DynamicArray<VMatrix4x4r>& velocityMapsT) {
+  ComputeRotatedPreTransforms(dskinning, boneTransforms, velocityMapsT);
+
+  for (int boneId = 0; boneId < dskinning.GetBoneCount(); ++boneId) {
+    RigidBodyVel const& boneVelocity = boneVelocities[boneId];
+    VMatrix4x4r& velocityMapT = velocityMapsT[boneId];
+    if constexpr (kTangentVel) {
+      Vec4r const omega = boneVelocity.GetOmegaAndVSym().first;
+      for (Vec4r& row : velocityMapT) {
+        row = Cross3(omega, row);
+      }
+    } else {
+      VMatrix3x3r const rotationVelocityGradientT =
+          boneVelocity.GetFiniteRotationVelocityGradientT();
+      for (Vec4r& row : velocityMapT) {
+        row = DotVecMat3x3(row, rotationVelocityGradientT);
+      }
+    }
+    velocityMapT[3] += boneVelocity.GetVCom();
+  }
+}
+
+constexpr int kMinMappedVerticesPerTask = 6000; // 30 μs @ 5 ns per vertex (empirical value).
+
+// Maps the vertices activeVertices[begin, end), or [begin, end) if activeVertices is empty, by the
+// weighted sum of their bones' affine maps, given transposed as for DotVecMat4x4. Not inlined, so
+// that every caller runs the same code for each vertex, whichever parallel range it falls in.
+MOCHI_NO_INLINE inline void MapVertexRange(
+    DSkinningTransform const& dskinning,
+    Span<VMatrix4x4r const> mapsT,
     ColumnVectorView<real const> input,
     ColumnVectorView<real> output,
     Span<int const> activeVertices,
@@ -102,13 +136,30 @@ MOCHI_NO_INLINE inline void TransformVertices(
     int const vertexId = activeVertices.empty() ? i : activeVertices[i];
     auto const vertexBones = perVertexBones[vertexId];
     MOCHI_ASSERT_VERBOSE(!vertexBones.empty(), "Vertex has no skinning bones.");
-    VMatrix4x4r weightedTransformT = vertexBones[0].second * transformT[vertexBones[0].first];
+    VMatrix4x4r weightedMapT = vertexBones[0].second * mapsT[vertexBones[0].first];
     for (auto const& [boneId, weight] : vertexBones.subspan(1)) {
-      weightedTransformT += weight * transformT[boneId];
+      weightedMapT += weight * mapsT[boneId];
     }
     Vec4r inPoint = ToSimdPoint(Load<kDim, Vec4r>(&in[vertexId * kDim]));
-    Store<kDim>(&out[vertexId * kDim], DotVecMat4x4(inPoint, weightedTransformT));
+    Store<kDim>(&out[vertexId * kDim], DotVecMat4x4(inPoint, weightedMapT));
   }
+}
+
+// Maps the vertices activeVertices, or all of the input's vertices if activeVertices is empty, with
+// MapVertexRange in parallel ranges.
+inline void MapVertices(
+    std::string_view debugName,
+    DSkinningTransform const& dskinning,
+    Span<VMatrix4x4r const> mapsT,
+    ColumnVectorView<real const> input,
+    ColumnVectorView<real> output,
+    Span<int const> activeVertices) {
+  int const numVertices =
+      activeVertices.empty() ? input.Rows() / RigidSize::kDim : isize(activeVertices);
+  ParallelForRange(
+      debugName, 0, numVertices, kMinMappedVerticesPerTask, INT_MAX, [&](int begin, int end) {
+        MapVertexRange(dskinning, mapsT, input, output, activeVertices, begin, end);
+      });
 }
 
 } // namespace details
@@ -133,14 +184,7 @@ void DSkinningTransform::Transform(
         ToVMatrix4x4Transpose(boneTransforms[boneId] * GetBonePreTransform(boneId)));
   }
 
-  constexpr int kMinVerticesPerTask = 6000; // 30 μs @ 5 ns per vertex (empirical value).
-  int const numVertices =
-      activeVertices.empty() ? input.Rows() / RigidSize::kDim : isize(activeVertices);
-  ParallelForRange(
-      "Transform", 0, numVertices, kMinVerticesPerTask, INT_MAX, [&](int loopStart, int loopEnd) {
-        details::TransformVertices(
-            *this, transformT, input, output, activeVertices, loopStart, loopEnd);
-      });
+  details::MapVertices("Transform", *this, transformT, input, output, activeVertices);
 }
 
 void DSkinningTransform::DTransform(
@@ -177,7 +221,7 @@ void DSkinningTransform::DTransform(
   };
 
   // Use the forward-transform threshold until this overload is benchmarked independently.
-  constexpr int kMinVerticesPerTask = 6000;
+  constexpr int kMinVerticesPerTask = details::kMinMappedVerticesPerTask;
   int const numVertices =
       activeVertices.empty() ? input.Rows() / RigidSize::kDim : isize(activeVertices);
   ParallelForRange("DTransformVector", 0, numVertices, kMinVerticesPerTask, INT_MAX, workerTask);
@@ -240,54 +284,14 @@ void DSkinningTransform::DTransformDBones(
   MOCHI_ASSERT_VERBOSE(
       unposedPositions.Rows() % RigidSize::kDim == 0 && unposedPositions.Rows() == output.Rows());
 
-  constexpr size_t kStackSize =
-      details::kBoneTransformsStackSize + (kTangentVel ? 0 : details::kBoneJacobiansStackSize);
-  MOCHI_FILO_STACK_ALLOCATOR(alloc, kStackSize);
-  DynamicArray<VMatrix4x4r> preMatT(&alloc); // preMatT = (R * preTransform)^T
-  details::ComputeRotatedPreTransforms(*this, boneTransforms, preMatT);
+  // A vertex's velocity is its point mapped by the weighted sum of its bones' velocity maps, as
+  // Transform maps it by the weighted sum of their transforms.
+  MOCHI_FILO_STACK_ALLOCATOR(alloc, details::kBoneTransformsStackSize);
+  DynamicArray<VMatrix4x4r> velocityMapsT(&alloc);
+  details::ComputeVelocityMapsT<kTangentVel>(*this, boneTransforms, boneVelocities, velocityMapsT);
 
-  DynamicArray<VMatrix3x3r> rotationVelocityGradientsT(&alloc);
-  if constexpr (!kTangentVel) {
-    rotationVelocityGradientsT.reserve(GetBoneCount());
-    for (RigidBodyVel const& boneVelocity : boneVelocities) {
-      rotationVelocityGradientsT.emplace_back(boneVelocity.GetFiniteRotationVelocityGradientT());
-    }
-  }
-
-  auto workerTask = [&](int loopBegin, int loopEnd) {
-    // The stores below can't alias this local, so the loop needn't reload it.
-    auto const vertexBones = AsConstView(perVertexBones);
-
-    for (int i = loopBegin; i < loopEnd; ++i) {
-      int const vertexId = activeVertices.empty() ? i : activeVertices[i];
-      Vec4r const unposedPosition =
-          ToSimdPoint(Load<RigidSize::kDim, Vec4r>(&unposedPositions[vertexId * RigidSize::kDim]));
-      Vec4r result = {};
-      for (auto const& [boneId, weight] : vertexBones[vertexId]) {
-        Vec4r const transformedPoint = DotVecMat4x4(unposedPosition, preMatT[boneId]);
-        Vec4r pointVelocity = boneVelocities[boneId].GetVCom();
-        if constexpr (kTangentVel) {
-          pointVelocity += Cross3(boneVelocities[boneId].GetOmegaAndVSym().first, transformedPoint);
-        } else {
-          pointVelocity += DotVecMat3x3(transformedPoint, rotationVelocityGradientsT[boneId]);
-        }
-        result += weight * pointVelocity;
-      }
-      Store<RigidSize::kDim>(&output[vertexId * RigidSize::kDim], result);
-    }
-  };
-
-  constexpr int kMinFlopsPerTask = 100000; // 20 μs @ 5 GFLOPs (SIMD operations).
-  constexpr int kMatrixVectorFlopsPerComponent = 2 * RigidSize::kDim - 1;
-  constexpr int kRotationalFlopsPerComponent = kTangentVel ? 3 : kMatrixVectorFlopsPerComponent;
-  constexpr int kWeightedAccumulationFlopsPerComponent = 2;
-  constexpr int kFlopsPerVertex = RigidSize::kDim *
-      (kMatrixVectorFlopsPerComponent + kRotationalFlopsPerComponent +
-       kWeightedAccumulationFlopsPerComponent);
-  constexpr int kMinVerticesPerTask = Max(1, kMinFlopsPerTask / kFlopsPerVertex);
-  int const numVertices =
-      activeVertices.empty() ? unposedPositions.Rows() / RigidSize::kDim : isize(activeVertices);
-  ParallelForRange("DTransformDBones", 0, numVertices, kMinVerticesPerTask, INT_MAX, workerTask);
+  details::MapVertices(
+      "DTransformDBones", *this, velocityMapsT, unposedPositions, output, activeVertices);
 }
 
 void DSkinningTransform::DTransformDBonesTranspose(
