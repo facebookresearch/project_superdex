@@ -33,7 +33,6 @@ from superdex.lab.gym.utils.registry import unwrap_mochi_env
 _NUM_STEPS_TOTAL = 100
 _NUM_STEPS_BATCH = 5
 _SEED = 42
-_POSE_KEY = "agent_pose"
 
 
 class TestSceneSharing(unittest.TestCase):
@@ -99,6 +98,18 @@ def _make_scene_sharing_test(
     return test
 
 
+def _assert_observations_equal(actual: object, expected: object, prefix: str) -> None:
+    if isinstance(expected, dict):
+        assert isinstance(actual, dict), f"{prefix}: expected dict observation"
+        assert set(actual.keys()) == set(expected.keys()), (
+            f"{prefix}: observation keys differed ({set(actual.keys())} != {set(expected.keys())})"
+        )
+        for key, value in expected.items():
+            _assert_observations_equal(actual[key], value, f"{prefix}[{key!r}]")
+        return
+    assert_array_equal(actual, expected, err_msg=f"{prefix} diverged from reference.")
+
+
 def _make_batched_stepping_test(
     spec: EnvSpec,
 ) -> Callable[[unittest.TestCase], None]:
@@ -107,8 +118,6 @@ def _make_batched_stepping_test(
         with gym.make(spec.id, **{**common_cfg, "use_shared_scenes": False}) as ref_env:
             mochi_ref_env = unwrap_mochi_env(ref_env)
             ref_env.reset(seed=_SEED)
-            if _POSE_KEY not in mochi_ref_env.get_last_step().observation:
-                self.skipTest(f"{spec.id} has no {_POSE_KEY!r} observation.")
 
             ref_env.action_space.seed(_SEED)
             ref_actions = []
@@ -116,7 +125,7 @@ def _make_batched_stepping_test(
                 action = ref_env.action_space.sample()
                 ref_actions.append(action)
                 ref_env.step(action)
-            ref_final_pose = mochi_ref_env.get_last_step().observation[_POSE_KEY]
+            ref_final_obs = mochi_ref_env.get_last_step().observation
 
         shared_cfg = {**common_cfg, "use_shared_scenes": True}
         with (
@@ -134,17 +143,13 @@ def _make_batched_stepping_test(
                 for action in actions:
                     env_2.step(action)
 
-            final_pose_1 = mochi_env_1.get_last_step().observation[_POSE_KEY]
-            final_pose_2 = mochi_env_2.get_last_step().observation[_POSE_KEY]
-            assert_array_equal(
-                final_pose_1,
-                ref_final_pose,
-                err_msg=f"{spec.id}: env_1 batched pose diverged from reference.",
+            final_obs_1 = mochi_env_1.get_last_step().observation
+            final_obs_2 = mochi_env_2.get_last_step().observation
+            _assert_observations_equal(
+                final_obs_1, ref_final_obs, f"{spec.id}: env_1 batched observation"
             )
-            assert_array_equal(
-                final_pose_2,
-                ref_final_pose,
-                err_msg=f"{spec.id}: env_2 batched pose diverged from reference.",
+            _assert_observations_equal(
+                final_obs_2, ref_final_obs, f"{spec.id}: env_2 batched observation"
             )
             self.assertTrue(
                 mochi_env_1._scene.is_equal_state(
