@@ -119,8 +119,8 @@ already fails the knuckle check. All results are in simulation.
 
 ## Known limits
 
-- **Finger targets are not clamped.** The labs set `clampToLimits` on the finger slice, but the runtime
-  applies that clamp only to delta slices. The policy can drive finger targets past the hard limits.
+- **Finger targets are not clamped.** The labs' finger slice sets no clamp. The policy can drive
+  finger targets past the hard limits.
   The action clip bounds how far.
 - **Finger speeds are sim-only.** Nothing caps finger speed, apart from a small velocity penalty. The
   action clip allows target rates up to about 50 rad/s, far above the 3.0 rad/s joint-target cap used on

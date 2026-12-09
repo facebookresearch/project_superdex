@@ -138,8 +138,8 @@ The bar: at least 3 goals per episode, and the first goal reached in at least 70
 
 ## Known limits
 
-- Finger targets are not clamped. The finger slice sets `clampToLimits`, but the runtime applies that
-  clamp only to delta slices. A policy can drive finger targets past the hard limits. The action clip
+- Finger targets are not clamped. The finger slice sets no clamp. A policy can drive finger targets
+  past the hard limits. The action clip
   bounds the overshoot.
 - Nothing limits finger speed. Only the small `finger_vel_penalty` discourages it. The action clip
   bounds the finger target rate only at about 50 rad/s. Real Wuji control stacks cap joint targets at

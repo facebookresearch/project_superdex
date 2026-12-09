@@ -131,8 +131,8 @@ steps.
 
 ## Known limits
 
-- Finger targets are not clamped. The finger slice sets `clampToLimits`, but the runtime applies that
-  clamp only to delta slices. A policy can drive finger targets past the hard limits and hold the
+- Finger targets are not clamped. The finger slice sets no clamp. A policy can drive finger targets
+  past the hard limits and hold the
   joints at the stops at the actuator's effort limit.
 - The base action is not bounded, because actions are not clipped.
 - Nothing limits finger speed or target rate. Only the smoothness penalty and the action EMA discourage
