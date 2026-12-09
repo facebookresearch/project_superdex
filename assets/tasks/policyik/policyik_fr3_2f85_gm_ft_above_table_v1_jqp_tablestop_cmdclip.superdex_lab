@@ -342,7 +342,7 @@
         2.328
       ],
       "actionMap": "square",
-      "clampToLimits": false
+      "jointTargetClamp": "none"
     }
   ],
   "globals": [

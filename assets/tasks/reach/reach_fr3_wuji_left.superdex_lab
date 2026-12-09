@@ -35,7 +35,7 @@
   "actions": [
     {
       "controller": "arm",
-      "clampToLimits": true,
+      "jointTargetClamp": "limits",
       "deltaFrom": "measured",
       "scale": [
         0.05

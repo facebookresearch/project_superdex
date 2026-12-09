@@ -326,7 +326,7 @@
       "scale": [
         0.5
       ],
-      "clampToSoftLimits": true,
+      "jointTargetClamp": "soft_limits",
       "warmupS": 0.4
     }
   ],
