@@ -1,0 +1,24 @@
+{
+  "metadata": {
+    "name": "Wuji palm-up 2x2 speed cube",
+    "description": "The 51 mm speed cube resting in a palm-up Wuji Hand 2 (right): the reorientation task's cube center lowered 1.5 mm along the palm normal for the smaller cube (wuji_reorient's cube is 54 mm); goals, terms and events live in the lab files"
+  },
+  "physicsHz": 200,
+  "timeLimitS": 50.0,
+  "resetState": [
+    {
+      "name": "cube",
+      "prefabName": "cube",
+      "parentFromSpawn": {
+        "translation": [0.007202777, 0.060083755, -0.107999702]
+      },
+      "randomization": [
+        {
+          "PoseRandomization": {
+            "domainRandomizationClass": "cube_spawn"
+          }
+        }
+      ]
+    }
+  ]
+}

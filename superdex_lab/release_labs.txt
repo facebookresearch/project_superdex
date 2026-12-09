@@ -41,3 +41,4 @@ tasks/wuji_walk/wuji_walk_mr.superdex_lab tasks/wuji_walk/wuji_walk.ppo.superdex
 tasks/wuji_walk/wuji_walk_mr_wuji22_eval.superdex_lab tasks/wuji_walk/wuji_walk.ppo.superdex_learn
 tasks/wuji_walk/wuji_walk_mr_wuji22_eval_abd02.superdex_lab tasks/wuji_walk/wuji_walk.ppo.superdex_learn
 tasks/sharpa_walk/sharpa_walk_mr.superdex_lab tasks/sharpa_walk/sharpa_walk.ppo.superdex_learn
+tasks/cube2x2/wuji_speed_cube_chain_all_be100.superdex_lab

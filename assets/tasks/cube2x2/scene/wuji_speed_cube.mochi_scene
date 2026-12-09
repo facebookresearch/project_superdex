@@ -1,0 +1,11 @@
+{
+  "contactFilter": {
+    "layerContactSymmetric": [
+      {"enable": false, "layers": ["WujiLink1", "speed_cube_core"]}
+    ]
+  },
+  "scene": {
+    "description": "The Wuji palm-up speed cube scene's physics: Y-up with MuJoCo's gravity, no ground, and each finger's link1 (layer WujiLink1) kept from touching the speed cube's inner pieces (layer speed_cube_core). The speed cube's shells carry no layer, so link1 can touch them, unlike the puzzle cube scene.",
+    "gravity": [0, -9.81, 0]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "_comment": "The 51 mm 2x2 speed cube (assets/prefabs/speed_cube, unchanged) with its center at this prefab's origin: the asset places its center 25.5 mm along its own z, so that it rests on a ground plane, and a task object's pose class turns the object about its prefab's origin.",
+  "prefabs": [
+    {
+      "name": "centered",
+      "path": "../../../prefabs/speed_cube/speed_cube.superdex_prefab",
+      "translation": [0, 0, -0.0255]
+    }
+  ]
+}
