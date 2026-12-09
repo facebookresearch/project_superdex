@@ -1,0 +1,62 @@
+<!doctype html>
+<!--
+  Copyright (c) Meta Platforms, Inc. and affiliates.
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+
+  Every replay in the bundle (pack_embeds.py --replay NAME=FOLDER), one scene each.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SuperDex: replays</title>
+<style>
+  body { font: 15px system-ui, sans-serif; margin: 0; background: #16171a; color: #ddd; }
+  main { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+  h1 { font-weight: 600; font-size: 22px; margin: 0 0 6px; }
+  p { color: #bbb; line-height: 1.45; }
+  #replays { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  figure { margin: 0; }
+  figcaption { margin-top: 6px; font-weight: 600; }
+  @media (max-width: 700px) { #replays { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Replays</h1>
+  <p>Recorded episodes played back with no physics: scrub through them, pick an episode or a
+    camera shot, and show or hide their overlays.</p>
+  <div id="replays"></div>
+</main>
+<script src="superdex-embed.js"></script>
+<script>
+  SuperDex.scenes().then(scenes => {
+    for (const [src, scene] of Object.entries(scenes)) {
+      if (!scene.replay) {
+        continue;
+      }
+      const figure = document.createElement('figure');
+      const element = document.createElement('superdex-scene');
+      element.setAttribute('src', src);
+      const caption = document.createElement('figcaption');
+      caption.textContent = scene.title;
+      figure.append(element, caption);
+      document.getElementById('replays').appendChild(figure);
+    }
+  }).catch(error => {
+    document.getElementById('replays').textContent = 'Could not load the replays: ' + error.message;
+  });
+</script>
+</body>
+</html>

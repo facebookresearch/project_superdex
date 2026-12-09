@@ -16,7 +16,8 @@
 """Bundle SuperDex scenes for superdex-embed.js: a folder to host, or one self-contained page.
 
 A scene is a `.superdex_tuner` file or prefab path under the assets folder, which brings the files
-it references, or a scene built into the runtime from the examples (examples/built_in_scenes.json).
+it references, a scene built into the runtime from the examples (examples/built_in_scenes.json), or
+a replay bundle (replay/README.md) given with --replay NAME=FOLDER, as the scene replay/NAME.
 
   bundle: index.json, superdex-embed.js, the runtime, the asset packs and posters, to host anywhere:
     pack_embeds.py bundle --runtime <viewer output dir> --out <dir> [--site <dir>] [--public] [SCENE ...]
@@ -28,17 +29,22 @@ Pages name their scenes in <meta name="superdex-scenes" content="SCENE ...">. A 
 pages with an optional scenes.json: settings for its file scenes (label, alt text, poster, camera,
 looping, variants), which `bundle --site` reads, and `page` reads beside its page. A pack holds the
 files one asset folder (the nearest folder with a LICENSE) contributes, with its credits; scenes
-share packs. With --public, files under internal/ or experimental/ folders are refused.
+share packs. A replay's render models and skins go as the asset files they were exported from, in
+those folders' packs, so that replays of one robot share its pack; its manifest, samples and any
+other files go in a pack of its own. With --public, files under internal/ or experimental/ folders
+are refused, and so are replays.
 --runtime-url points the bundle at a hosted runtime instead of copying one, e.g.
 https://projectsuperdex.com/embed/v1/ for scenes of your own assets.
 """
 
 import argparse
 import base64
+import filecmp
 import gzip
 import hashlib
 import json
 import os
+import posixpath
 import re
 import shutil
 import struct
@@ -79,6 +85,12 @@ _SCENE_EXTENSIONS = (
     ".mochi_scene",
 ) + _PREFAB_EXTENSIONS
 _PRIVATE_FOLDERS = ("internal", "experimental")
+_REPLAY_FORMAT = "superdex.replay.bundle/0"
+_REPLAY_SCENE = "replay/"
+# Where replays go in the runtime's file system: a folder per replay.
+_REPLAY_ROOT = "/assets/replay/"
+# A replay bundle's sample files (bundle.h kTimesFile, kPosesFile), beside its manifest and assets.
+_REPLAY_SAMPLES = ("times.f64", "poses.f32")
 _LICENSE_NAMES = (
     ("Attribution 4.0 International", "CC BY 4.0"),
     ("CC0 1.0 Universal", "CC0 1.0"),
@@ -113,6 +125,7 @@ class Packer:
         ibl_folder: str = _IBL_FOLDER,
         built_in: dict[str, dict[str, object]] | None = None,
         site: str | None = None,
+        replays: dict[str, str] | None = None,
     ) -> None:
         self.assets = os.path.abspath(assets)
         self.public = public
@@ -121,10 +134,12 @@ class Packer:
         self.built_in = built_in or {}
         # The site folder, and its settings for file scenes: scene id -> settings.
         self.site = os.path.abspath(site) if site else None
+        # Replay name -> bundle folder.
+        self.replays = replays or {}
         self.settings = self._load_settings()
-        # Scene id -> index entry; pack key -> {destination: source file}.
+        # Scene id -> index entry; pack key -> {destination: source file or its bytes}.
         self.scenes: dict[str, dict[str, object]] = {}
-        self.pack_files: dict[str, dict[str, str]] = {"base": {}}
+        self.pack_files: dict[str, dict[str, str | bytes]] = {"base": {}}
         self.posters: dict[str, str] = {}
         self.pack_files["base"][_IBL[1]] = os.path.join(ibl_folder, _IBL[0])
 
@@ -134,6 +149,12 @@ class Packer:
         """Adds a built-in scene, or a tuner file or prefab by its path under the assets."""
         if scene in self.built_in:
             self._add_built_in(scene)
+            return
+        if (
+            scene.startswith(_REPLAY_SCENE)
+            and scene[len(_REPLAY_SCENE) :] in self.replays
+        ):
+            self._add_replay(scene)
             return
         path = os.path.normpath(os.path.join(self.assets, scene))
         if os.path.commonpath([path, self.assets]) != self.assets or not os.path.isfile(
@@ -219,6 +240,83 @@ class Packer:
             name = f"posters/{_hash(data)}{os.path.splitext(poster)[1]}"
             self.posters[name] = poster
             entry["poster"] = name
+
+    # -- Replays -----------------------------------------------------------------------------
+
+    def _add_replay(self, scene: str) -> None:
+        """Adds a replay bundle: its render models and skins as the asset files they are, in their
+        asset folders' packs, and its manifest, samples and other files in a pack of its own.
+        """
+        if scene in self.scenes:
+            return
+        name = scene[len(_REPLAY_SCENE) :]
+        folder = os.path.abspath(self.replays[name])
+        manifest = self._json(os.path.join(folder, "manifest.json"))
+        if manifest.get("format") != _REPLAY_FORMAT:
+            raise SystemExit(f"{folder}: not a {_REPLAY_FORMAT} bundle")
+        # A replay's own files (its samples, collision meshes, a model changed since its export) come
+        # from a recording, not the assets folder, so the public checks (licenses, no internal or
+        # experimental files) cannot vouch for them.
+        if self.public:
+            raise SystemExit(f"{scene}: replays cannot go in a public bundle")
+        destination = _REPLAY_ROOT + name + "/"
+        files: dict[str, str | bytes] = {}
+        keys = {scene, "base"}
+        for body in manifest["bodies"]:
+            visual = body.get("visual", {})
+            if visual.get("asset"):
+                key, packed = self._replay_asset(folder, destination, visual, files)
+                if key:
+                    keys.add(key)
+                visual["asset"] = posixpath.relpath(packed, destination)
+            skin = body.get("collisionSkin", {})
+            for collision in (body.get("collision"), skin.get("asset")):
+                if collision:
+                    self._replay_asset(folder, destination, {"asset": collision}, files)
+        for file in _REPLAY_SAMPLES:
+            files[file] = os.path.join(folder, file)
+        files["manifest.json"] = json.dumps(manifest, indent=1, sort_keys=True).encode()
+        self.pack_files.setdefault(scene, {}).update(
+            {destination + file: data for file, data in files.items()}
+        )
+        entry: dict[str, object] = {
+            "title": name,
+            "replay": destination + "manifest.json",
+            "packs": sorted(keys),
+            "duration": manifest["duration"],
+        }
+        self.scenes[scene] = entry
+        if scene in self.settings:
+            self._apply_settings(scene, entry)
+
+    def _replay_asset(
+        self,
+        folder: str,
+        destination: str,
+        visual: dict[str, object],
+        files: dict[str, str | bytes],
+    ) -> tuple[str | None, str]:
+        """Where a body's file goes, and its pack (None: the replay's own): the asset file it was
+        exported from, if it is unchanged, else the bundle's copy beside the manifest.
+        """
+        asset = visual["asset"]
+        path = os.path.normpath(os.path.join(folder, asset))
+        if os.path.commonpath([path, folder]) != folder or not os.path.isfile(path):
+            raise SystemExit(f"{folder}: its asset {asset} is not a file in it")
+        source = self._source_file(visual.get("source"))
+        if source and filecmp.cmp(source, path, shallow=False):
+            return self._add_asset(source), "/assets/" + self._id(source)
+        files[asset] = path
+        return None, destination + asset
+
+    def _source_file(self, source: object) -> str | None:
+        """The assets' file a replay's asset was exported from, if it is one. Its path is relative
+        to the SuperDex folder, the assets folder's parent ("assets/...")."""
+        if not isinstance(source, str) or not source:
+            return None
+        file = os.path.normpath(os.path.join(os.path.dirname(self.assets), source))
+        inside = os.path.commonpath([file, self.assets]) == self.assets
+        return file if inside and os.path.isfile(file) else None
 
     def _title(self, path: str) -> str:
         """The heading of the asset folder's README without "Prefab" or "Asset", else its name."""
@@ -427,6 +525,11 @@ class Packer:
     # -- Output -----------------------------------------------------------------------------
 
     def _credits(self, key: str) -> dict[str, object]:
+        if key.startswith(_REPLAY_SCENE):
+            return {
+                "title": f"{key[len(_REPLAY_SCENE) :]}: recorded episodes",
+                "notices": [],
+            }
         if key == "base":
             folder, title, source = (
                 self.ibl_folder,
@@ -514,13 +617,17 @@ class Packer:
         return index, out
 
     @staticmethod
-    def _pack(files: dict[str, str]) -> bytes:
+    def _pack(files: dict[str, str | bytes]) -> bytes:
         """gzip(u32 header size, header JSON {"files": [[path, offset, size]]}, file data)."""
         blob = bytearray()
         manifest = []
         for destination in sorted(files):
-            with open(files[destination], "rb") as f:
-                data = f.read()
+            source = files[destination]
+            if isinstance(source, bytes):
+                data = source
+            else:
+                with open(source, "rb") as f:
+                    data = f.read()
             manifest.append([destination, len(blob), len(data)])
             blob.extend(data)
         header = json.dumps({"files": manifest}, separators=(",", ":")).encode()
@@ -628,6 +735,13 @@ def main() -> None:
             "--notices", help="the runtime's third-party notices, a text file"
         )
         command.add_argument(
+            "--replay",
+            action="append",
+            default=[],
+            metavar="NAME=FOLDER",
+            help="a replay bundle, as the scene replay/NAME (added to the scenes)",
+        )
+        command.add_argument(
             "scenes", nargs="*", help="scenes to add to the pages' own"
         )
     args = parser.parse_args()
@@ -645,7 +759,24 @@ def main() -> None:
         if args.command == "page"
         else args.site
     )
-    packer = Packer(args.assets, args.public, built_in=_load_built_in(), site=site)
+    replays: dict[str, str] = {}
+    for replay in args.replay:
+        name, _, folder = replay.partition("=")
+        if not re.fullmatch(r"\w[\w.-]*", name) or not os.path.isfile(
+            os.path.join(folder, "manifest.json")
+        ):
+            parser.error(
+                f"--replay {replay}: give NAME=FOLDER, a name of letters, digits, '.', '-' and"
+                " '_', and a folder with a manifest.json"
+            )
+        replays[name] = folder
+    packer = Packer(
+        args.assets,
+        args.public,
+        built_in=_load_built_in(),
+        site=site,
+        replays=replays,
+    )
     if args.command == "page":
         scenes = _page_scenes(args.page) + args.scenes
     else:
@@ -659,6 +790,7 @@ def main() -> None:
         scenes = [
             s for page_file in args.page_files for s in _page_scenes(page_file)
         ] + args.scenes
+    scenes += [_REPLAY_SCENE + name for name in replays]
     if not scenes:
         parser.error("no scenes: name some, or use pages that do")
     for scene in dict.fromkeys(scenes):

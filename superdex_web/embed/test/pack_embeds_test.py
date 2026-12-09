@@ -14,7 +14,7 @@
 # limitations under the License.
 
 """pack_embeds.py on a small assets folder of its own: scenes, a site's settings and variants,
-built-in scenes, packs, credits, the public gate and reproducible output."""
+built-in scenes, replays, packs, credits, the public gate and reproducible output."""
 
 import argparse
 import gzip
@@ -56,6 +56,55 @@ def _unpack(data: bytes) -> dict[str, bytes]:
         path: raw[start + offset : start + offset + size]
         for path, offset, size in header["files"]
     }
+
+
+def _replay(folder: str, source: str, model: bytes = b"glb") -> None:
+    """A replay bundle of two episodes of three samples: a box drawn with the render model `model`
+    exported from `source`, a floor that is not drawn, and a lid drawn as its collision mesh; the
+    box and the lid carry their collision meshes, and the box a skinned one.
+    """
+    _write(folder, "assets/0123456789abcdef.glb", model)
+    _write(folder, "assets/1111111111111111.f32", b"box mesh")
+    _write(folder, "assets/2222222222222222.skin", b"glove")
+    _write(folder, "assets/fedcba9876543210.f32", b"mesh")
+    box = {"tier": "model", "asset": "assets/0123456789abcdef.glb", "source": source}
+    mesh = {"tier": "mesh"}
+    floor = {"tier": "frame"}
+    manifest = {
+        "format": "superdex.replay.bundle/0",
+        "duration": 2.5,
+        "episodes": [
+            {"name": "a", "start": 0, "duration": 1, "firstSample": 0, "numSamples": 3},
+            {
+                "name": "b",
+                "start": 1.5,
+                "duration": 1,
+                "firstSample": 3,
+                "numSamples": 3,
+            },
+        ],
+        "numSamples": 6,
+        "numTracks": 1,
+        "bodies": [
+            {
+                "id": "box",
+                "track": 0,
+                "visual": box,
+                "collision": "assets/1111111111111111.f32",
+                "collisionSkin": {"asset": "assets/2222222222222222.skin", "bones": []},
+            },
+            {"id": "floor", "static": True, "visual": floor},
+            {
+                "id": "lid",
+                "static": True,
+                "visual": mesh,
+                "collision": "assets/fedcba9876543210.f32",
+            },
+        ],
+    }
+    _write(folder, "manifest.json", manifest)
+    _write(folder, "times.f64", struct.pack("<6d", 0, 0.5, 1, 0, 0.5, 1))
+    _write(folder, "poses.f32", struct.pack("<42f", *range(42)))
 
 
 class PackEmbedsTest(unittest.TestCase):
@@ -599,6 +648,95 @@ class PackEmbedsTest(unittest.TestCase):
         self.assertIn("/assets/test/.superdex_root", base)
         # SuperDex scenes are public.
         self._pack("bots/arm/tuning/circle.superdex_tuner", public=True)
+
+    def _pack_replays(
+        self,
+        replays: dict[str, str],
+        public: bool = False,
+        scenes: tuple[str, ...] = (),
+    ) -> tuple[dict[str, object], dict[str, bytes]]:
+        packer = pack_embeds.Packer(
+            self.assets, public, self.ibl, site=self.site, replays=replays
+        )
+        for scene in scenes:
+            packer.add(scene)
+        for name in replays:
+            packer.add("replay/" + name)
+        return packer.files(self.runtime, None, None)
+
+    def _shipped_manifest(
+        self, index: dict[str, object], files: dict[str, bytes], name: str
+    ) -> dict[str, object]:
+        own = _unpack(files[index["packs"]["replay/" + name]["file"]])
+        return json.loads(own[f"/assets/replay/{name}/manifest.json"])
+
+    def test_replays_of_one_robot_share_its_asset_files(self) -> None:
+        # The sources are relative to the SuperDex folder, the assets folder's parent.
+        source = "assets/prefabs/box/render/box.glb"
+        for name in ("lift", "push"):
+            _replay(os.path.join(self.root, name), source)
+        # A file an older export left in the folder.
+        _write(os.path.join(self.root, "lift"), "markers.f32", b"stale")
+        replays = {name: os.path.join(self.root, name) for name in ("lift", "push")}
+        index, files = self._pack_replays(replays, scenes=(_STAND,))
+        # The tuner scene and both replays draw the one asset file.
+        box = _unpack(files[index["packs"]["prefabs/box"]["file"]])
+        self.assertEqual(
+            sorted(box),
+            [
+                "/assets/prefabs/box/box.superdex_prefab",
+                "/assets/prefabs/box/render/box.glb",
+                "/assets/" + _STAND,
+            ],
+        )
+        lift = index["scenes"]["replay/lift"]
+        self.assertEqual(lift["packs"], ["base", "prefabs/box", "replay/lift"])
+        self.assertEqual(lift["replay"], "/assets/replay/lift/manifest.json")
+        self.assertEqual((lift["title"], lift["duration"]), ("lift", 2.5))
+        manifest = self._shipped_manifest(index, files, "lift")
+        self.assertEqual(
+            manifest["bodies"][0]["visual"]["asset"], "../../prefabs/box/render/box.glb"
+        )
+        own = _unpack(files[index["packs"]["replay/lift"]["file"]])
+        # Only the files the bundle uses.
+        self.assertEqual(
+            sorted(own),
+            [
+                "/assets/replay/lift/assets/1111111111111111.f32",
+                "/assets/replay/lift/assets/2222222222222222.skin",
+                "/assets/replay/lift/assets/fedcba9876543210.f32",
+                "/assets/replay/lift/manifest.json",
+                "/assets/replay/lift/poses.f32",
+                "/assets/replay/lift/times.f64",
+            ],
+        )
+        with open(os.path.join(self.root, "lift/poses.f32"), "rb") as f:
+            self.assertEqual(own["/assets/replay/lift/poses.f32"], f.read())
+        # A collision mesh is no asset file: it stays beside the manifest.
+        self.assertEqual(
+            manifest["bodies"][2]["collision"], "assets/fedcba9876543210.f32"
+        )
+        self.assertEqual(
+            own["/assets/replay/lift/assets/fedcba9876543210.f32"], b"mesh"
+        )
+
+    def test_a_model_that_changed_since_the_export_ships_with_its_replay(self) -> None:
+        _replay(
+            os.path.join(self.root, "lift"),
+            "assets/prefabs/box/render/box.glb",
+            model=b"older glb",
+        )
+        index, files = self._pack_replays({"lift": os.path.join(self.root, "lift")})
+        self.assertNotIn("prefabs/box", index["scenes"]["replay/lift"]["packs"])
+        own = _unpack(files[index["packs"]["replay/lift"]["file"]])
+        self.assertEqual(
+            own["/assets/replay/lift/assets/0123456789abcdef.glb"], b"older glb"
+        )
+
+    def test_a_public_bundle_refuses_replays(self) -> None:
+        _replay(os.path.join(self.root, "lift"), "assets/prefabs/box/render/box.glb")
+        with self.assertRaises(SystemExit):
+            self._pack_replays({"lift": os.path.join(self.root, "lift")}, public=True)
 
     def test_the_output_is_reproducible(self) -> None:
         self._settings({_STAND: {"label": "stand", "poster": "./posters/stand.webp"}})

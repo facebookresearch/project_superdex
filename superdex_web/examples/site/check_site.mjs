@@ -15,19 +15,20 @@
  */
 
 // Checks the test site's pages in its bundle (pack_embeds.py bundle --site examples/site) in headless
-// Chromium, through the public API: node check_site.mjs <bundle dir> [screenshot dir]
+// Chromium, through the public API: node check_site.mjs <bundle dir> [screenshot dir] [check ...]
 //
 // The bundle is served on localhost. Each check prints ok or FAIL; the exit code is the number of
-// failures.
+// failures. Naming checks (index, touch, ..., replay) runs only those. The replay checks need a
+// bundle with replays: pack it with --replay NAME=FOLDER (two to check two at once).
 
 import {createServer} from 'node:http';
 import {mkdirSync, readFileSync} from 'node:fs';
 import {extname, join, normalize} from 'node:path';
 import {openPage, sleep} from '../../tools/cdp.mjs';
 
-const [root, shots = '/tmp/superdex_embed_shots'] = process.argv.slice(2);
+const [root, shots = '/tmp/superdex_embed_shots', ...only] = process.argv.slice(2);
 if (!root) {
-  console.error('usage: node check_site.mjs <bundle dir> [screenshot dir]');
+  console.error('usage: node check_site.mjs <bundle dir> [screenshot dir] [check ...]');
   process.exit(2);
 }
 mkdirSync(shots, {recursive: true});
@@ -52,12 +53,23 @@ function check(name, ok, detail = '') {
   failures += ok ? 0 : 1;
 }
 
-// Page helpers: wait(el, type, ms) resolves with the next superdex-<type> event's detail.
+// Page helpers: wait(el, type, ms) resolves with the next superdex-<type> event's detail, and
+// until(test, what, ms) once test() holds. Their limits only stop a broken page from hanging the
+// run: software rendering can be slow.
 const HELPERS = `
-  window.wait = (el, type, ms = 90000) => new Promise((resolve, reject) => {
+  window.wait = (el, type, ms = 300000) => new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('no ' + type + ' within ' + ms + ' ms')), ms);
     el.addEventListener('superdex-' + type, e => { clearTimeout(timer); resolve(e.detail); }, {once: true});
   });
+  window.until = async (test, what, ms = 300000) => {
+    const startedAt = performance.now();
+    while (!(await test())) {
+      if (performance.now() - startedAt > ms) {
+        throw new Error('no ' + what + ' within ' + ms + ' ms');
+      }
+      await new Promise(r => setTimeout(r, 100));
+    }
+  };
   window.simTime = el => el.command({op: 'camera'}).then(r => r.simTime);
   window.revealed = el => el.shadowRoot.querySelector('.frame').classList.contains('revealed')
     ? Promise.resolve() : wait(el, 'revealed');
@@ -121,6 +133,9 @@ async function open(name, {touch = false} = {}) {
 }
 
 async function attempt(name, body) {
+  if (only.length > 0 && !only.includes(name)) {
+    return;
+  }
   try {
     await body();
   } catch (error) {
@@ -414,6 +429,174 @@ await attempt('gallery', async () => {
       (problems.length ? `; ${problems.join('; ')}` : ''));
     await page.screenshot(join(shots, `gallery_${id}.png`));
   }
+  page.close();
+});
+
+// replays.html: a replay loads, reveals and plays, every overlay layer shown; seek, episode, shot,
+// layers and Show do what they say; playback loops, or stops at the end and one click plays it again;
+// two replays run at once; R starts a replay over. A bundle without replays skips these checks
+// unless they were named.
+await attempt('replay', async () => {
+  const index = JSON.parse(readFileSync(join(root, 'index.json')));
+  const replays = Object.keys(index.scenes).filter(src => index.scenes[src].replay);
+  if (replays.length === 0) {
+    if (only.includes('replay')) {
+      check('replay: the bundle has replays', false, 'pack it with --replay NAME=FOLDER');
+    } else {
+      console.log('skip replay: the bundle has no replays (pack them with --replay NAME=FOLDER)');
+    }
+    return;
+  }
+  const page = await open('replays.html');
+  const t0 = Date.now();
+  const info = await page.run(`let scenes = [];
+    for (let i = 0; i < 100 && scenes.length === 0; ++i) {
+      await new Promise(r => setTimeout(r, 100)); scenes = document.querySelectorAll('superdex-scene');
+    }
+    const el = scenes[0]; const revealed = wait(el, 'revealed');
+    const info = await el.start(); await revealed;
+    return {duration: info.duration, episodes: info.episodes, shots: info.shots, shot: info.shot,
+            layers: info.layers, loop: info.loop, scenes: scenes.length,
+            problems: el.scene.logs.filter(line => /could not|FAILED/.test(line))};`);
+  check('replay: a replay loads and reveals, following its first shot, every overlay layer shown',
+    info.scenes === replays.length && info.duration > 0 && info.episodes.length > 0 && info.loop === true &&
+      info.shot === info.shots[0] && info.problems.length === 0 && Object.values(info.layers).every(Boolean),
+    `${(Date.now() - t0) / 1000} s, ${info.duration.toFixed(1)} s long, ${info.episodes.length} episodes, ` +
+      `shots ${info.shots.join('/')}, layers ${JSON.stringify(info.layers)}` +
+      (info.problems.length ? `; ${info.problems.join('; ')}` : ''));
+  const played = await page.run(`const el = document.querySelector('superdex-scene');
+    const start = await simTime(el); let t = start;
+    await until(async () => (t = await simTime(el)) >= start + 0.2, '0.2 s of playback').catch(() => {});
+    return {start, t};`);
+  check('replay: playback advances', played.t >= played.start + 0.2,
+    `${played.start.toFixed(2)} -> ${played.t.toFixed(2)} s`);
+
+  const target = Math.min(info.duration * 0.6, info.episodes[0].duration * 0.5);
+  const seek = await page.run(`const el = document.querySelector('superdex-scene');
+    await el.pause(); const result = await el.seek(${target});
+    const scrub = el.shadowRoot.querySelector('.bar input[type=range]');
+    await until(() => Math.abs(Number(scrub.value) - ${target}) < 0.02, 'the scrub bar there').catch(() => {});
+    return {time: result.time, now: await simTime(el), scrub: Number(scrub.value),
+            readout: el.shadowRoot.querySelector('.bar .time').textContent};`);
+  check('replay: seek lands at the time asked, and the scrub bar follows',
+    Math.abs(seek.time - target) < 1e-6 && Math.abs(seek.now - target) < 1e-6 && Math.abs(seek.scrub - target) < 0.02,
+    `asked ${target.toFixed(3)} s, at ${seek.now.toFixed(3)} s, bar ${seek.scrub.toFixed(2)} (${seek.readout})`);
+
+  if (info.episodes.length > 1) {
+    const episode = await page.run(`const el = document.querySelector('superdex-scene');
+      const result = await el.setEpisode(1); await new Promise(r => setTimeout(r, 600));
+      return {time: result.time, picker: el.shadowRoot.querySelector('.bar select[title="Episode"]').value};`);
+    check('replay: an episode starts where the playlist says, and the picker shows it',
+      Math.abs(episode.time - info.episodes[1].start) < 1e-6 && episode.picker === '1',
+      `episode 2 at ${episode.time.toFixed(3)} s (playlist ${info.episodes[1].start}), picker ${episode.picker}`);
+  }
+
+  const cameras = await page.run(`const el = document.querySelector('superdex-scene');
+    const cameras = [];
+    for (const name of ${JSON.stringify(info.shots.slice(0, 2))}) {
+      const shot = await el.setShot(name); await new Promise(r => setTimeout(r, 500));
+      cameras.push({shot, camera: await el.getCamera()});
+    }
+    return cameras;`);
+  const moved = (a, b) => Math.abs(a.distance - b.distance) > 1e-3 || Math.abs(a.yaw - b.yaw) > 0.1 ||
+    a.target.some((v, i) => Math.abs(v - b.target[i]) > 1e-3);
+  check('replay: each shot moves the camera to it',
+    cameras.length === Math.min(2, info.shots.length) && cameras.every((c, i) => c.shot === info.shots[i]) &&
+      (cameras.length < 2 || moved(cameras[0].camera, cameras[1].camera)),
+    cameras.map(c => `${c.shot}: ${c.camera.distance.toFixed(2)} m, yaw ${c.camera.yaw.toFixed(1)}, ` +
+      `pitch ${c.camera.pitch.toFixed(1)}`).join('; '));
+  const box = await page.run(`const r = document.querySelector('superdex-scene').getBoundingClientRect();
+    return {x: r.x + r.width / 2, y: r.y + r.height / 3};`);
+  const shot = await page.run(`return document.querySelector('superdex-scene').getCamera();`);
+  await page.drag(box.x, box.y, box.x + 120, box.y + 30);
+  const orbit = await page.run(`const el = document.querySelector('superdex-scene');
+    const dragged = await el.getCamera(); await new Promise(r => setTimeout(r, 800));
+    return {dragged, after: await el.getCamera(),
+            picker: el.shadowRoot.querySelector('.bar select[title="Camera shot"]').value};`);
+  // A runtime still following the shot would put the camera back on it.
+  check('replay: dragging orbits the camera off the shot, and it stays there',
+    orbit.picker === '' && moved(shot, orbit.dragged) && !moved(orbit.dragged, orbit.after),
+    `picker '${orbit.picker}', yaw ${shot.yaw.toFixed(1)} -> ${orbit.dragged.yaw.toFixed(1)} -> ${orbit.after.yaw.toFixed(1)}`);
+  const picked = await page.run(`const el = document.querySelector('superdex-scene');
+    await el.setShot(${JSON.stringify(info.shots[0] || '')});
+    const picker = () => el.shadowRoot.querySelector('.bar select[title="Camera shot"]').value;
+    const before = picker(); await el.setCamera({yaw: 12}); return {before, after: picker()};`);
+  check('replay: setCamera() lets go of the shot, and the picker says so',
+    picked.before === info.shots[0] && picked.after === '', JSON.stringify(picked));
+
+  const layers = await page.run(`const el = document.querySelector('superdex-scene');
+    const results = {};
+    for (const [name, shown] of Object.entries(${JSON.stringify(info.layers)})) {
+      const flipped = await el.setLayers({[name]: !shown});
+      const buttons = [...el.shadowRoot.querySelectorAll('.bar button[aria-pressed]')].length;
+      const back = await el.setLayers({[name]: shown});
+      results[name] = {flipped: flipped[name], back: back[name], buttons};
+    }
+    return results;`);
+  const names = Object.keys(info.layers);
+  check('replay: each layer turns off and on, with a toggle each',
+    names.every(n => layers[n].flipped === !info.layers[n] && layers[n].back === info.layers[n] &&
+      layers[n].buttons === names.length),
+    names.length ? JSON.stringify(layers) : 'no layers in this replay');
+
+  const shows = await page.run(`const el = document.querySelector('superdex-scene');
+    const select = el.shadowRoot.querySelector('.bar select[aria-label="Show"]');
+    const modes = [];
+    for (const mode of select ? ['collision', 'both', 'render'] : []) {
+      select.value = mode; select.dispatchEvent(new Event('change'));
+      await new Promise(r => setTimeout(r, 500));
+      modes.push(el.scene.info.show);
+    }
+    return {options: select ? select.options.length : 0, modes};`);
+  check('replay: Show switches to the collision meshes, both, and back',
+    shows.options === 3 && shows.modes.join() === 'collision,both,render', JSON.stringify(shows));
+  await page.run(`await document.querySelector('superdex-scene').setShow('collision');
+    await new Promise(r => setTimeout(r, 1500));`);
+  await page.screenshot(join(shots, 'replay_collision.png'));
+  await page.run(`await document.querySelector('superdex-scene').setShow('render');`);
+  await page.run(`const el = document.querySelector('superdex-scene');
+    await el.setShot(${JSON.stringify(info.shots[0] || '')}).catch(() => {});
+    await el.seek(${target}); await new Promise(r => setTimeout(r, 1500));`);
+  await page.screenshot(join(shots, 'replay.png'));
+
+  const looped = await page.run(`const el = document.querySelector('superdex-scene');
+    await el.seek(${info.duration} - 0.15); const looped = wait(el, 'looped', 60000); await el.play();
+    await looped; return simTime(el);`).catch(error => -1);
+  check('replay: playback loops at the end', looped >= 0 && looped < 1, `at ${looped.toFixed(2)} s after the loop`);
+
+  const ended = await page.run(`const el = document.querySelector('superdex-scene');
+    await el.load(el.getAttribute('src'), {loop: false}); await el.seek(${info.duration} - 0.15);
+    const ended = wait(el, 'ended', 60000); await el.play(); await ended;
+    await new Promise(r => setTimeout(r, 300));
+    const button = el.shadowRoot.querySelector('.bar button.icon');
+    const label = button.getAttribute('aria-label'); button.click();
+    await new Promise(r => setTimeout(r, 1500));
+    const t = await simTime(el); await el.load(el.getAttribute('src'), {loop: true});
+    return {label, t};`).catch(error => ({label: String(error), t: -1}));
+  check('replay: without looping, a replay stops at its end and one click plays it again',
+    ended.label === 'Play' && ended.t >= 0 && ended.t < Math.min(1, info.duration - 0.2), JSON.stringify(ended));
+
+  if (replays.length < 2) {
+    console.log('skip replay: two replays at once (the bundle has one)');
+  } else {
+    const both = await page.run(`const scenes = [...document.querySelectorAll('superdex-scene')].slice(0, 2);
+    const revealed = wait(scenes[1], 'revealed'); await scenes[1].start(); await revealed;
+    await Promise.all(scenes.map(el => el.play()));
+    const start = await Promise.all(scenes.map(simTime)); let now = start;
+    await until(async () => (now = await Promise.all(scenes.map(simTime)))
+      .every((t, i) => t >= start[i] + 0.2 || t < start[i]),
+      '0.2 s of playback in both').catch(() => {});
+    return {start, now};`);
+    check('replay: two replays run on one page at once',
+      both.now.every((t, i) => t >= both.start[i] + 0.2 || t < both.start[i]),
+      both.now.map((t, i) => `${both.start[i].toFixed(2)} -> ${t.toFixed(2)} s`).join(', '));
+    await page.screenshot(join(shots, 'replays.png'));
+  }
+  const restarted = await page.run(`const el = document.querySelector('superdex-scene');
+    await el.seek(2); const frame = el.shadowRoot.querySelector('.frame'); frame.focus();
+    frame.dispatchEvent(new KeyboardEvent('keydown', {key: 'r', bubbles: true}));
+    await new Promise(r => setTimeout(r, 300)); return simTime(el);`);
+  check('replay: R starts a replay over', restarted < 1, `at ${restarted.toFixed(2)} s`);
   page.close();
 });
 

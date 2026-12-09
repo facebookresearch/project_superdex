@@ -41,6 +41,16 @@ the page belong to the page. A few scenes are C++ programs built into the runtim
 examples (`examples/built_in_scenes.*`), such as the proxy hand scenes (`hands_press`: a hand
 pressing on a workbench); their settings are their own.
 
+## Replays
+
+A replay plays back recorded episodes, as `superdex_replay_export` writes them (see
+`../replay/README.md`), with no physics: `<superdex-scene src="replay/lift-fr3-home">` once the
+bundle has it (`pack_embeds.py ... --replay lift-fr3-home=<bundle folder>`). Its controls are play
+and pause, a scrub bar with the time, and once it runs pickers for its episodes and camera shots
+(the camera follows a shot until you orbit it), a toggle for each layer of overlays its recording
+has (a goal's ghost, say), and Show: its render models (at first), its collision meshes, or both.
+It loops; `R` starts it over.
+
 ## Three ways to use a scene
 
 - **Watch**: the tuner file's script plays. Visitors can still drag bodies and orbit.
@@ -58,11 +68,11 @@ The test site, `../examples/site/`, has an example of each: `gallery.html`, `pla
 |---|---|
 | `src` | the scene: a tuner file, prefab or SuperDex scene path under the assets folder, or a built-in scene's name |
 | `bundle` | the bundle's `index.json`; by default the one next to `superdex-embed.js` |
-| `rate` | physics rate [Hz], at least 60; the tuner file's own by default |
+| `rate` | physics rate [Hz], at least 60; the tuner file's own by default (a replay plays at its recorded rate) |
 | `loop` | `true` or `false`: replay the run when its duration ends; the scene's settings by default |
 | `script` | `off` starts with the tuner file's script off: the scene runs on, untouched until you drag a body or hold a load's button |
-| `show` | `collision` draws what the bodies collide with, flat-lit with its triangles' edges, instead of their render models; `both` draws both, the render models see-through |
-| `camera` | JSON `{"target": [x, y, z], "yaw": deg, "pitch": deg, "distance": m}`; the scene's settings by default, else it frames the bodies |
+| `show` | `render` (the default, for replays too) draws the render models; `collision` draws what the bodies collide with, flat-lit with its triangles' edges, instead; `both` draws both, the render models see-through |
+| `camera` | JSON `{"target": [x, y, z], "yaw": deg, "pitch": deg, "distance": m}`; the scene's settings by default, else it frames the bodies (a replay starts on its first shot) |
 | `autoplay` | start when visible, without a click |
 | `paused` | load with the physics paused (the page steps it) |
 | `controls` | `minimal` (play and pause, restart, variants, render or collision geometry, and for a tuner file with loads a script switch: with the script off, a button per force, torque or joint-effort load applies it while held), `full` (and the physics rate), or `none` |
@@ -89,12 +99,15 @@ the attributes as options (`autoplay: true`, `rate: 240`, ...). The element's me
 | `setScript(on)` | turn the tuner file's script off, or back on (replaying it from the start); with it off, a load acts only while driven |
 | `setShow(mode)` | draw the render models (`render`), the collision geometry (`collision`), or both (`both`) |
 | `poses()` | each body's name, position and rotation vector |
+| `seek(time)`, `setEpisode(index)` | a replay: move playback to a time [s], or to an episode's start |
+| `setShot(name)`, `setLayers({layer: shown, ...})` | a replay: the camera follows a shot; show or hide overlay layers |
 | `project([x, y, z])` | where a point is on the canvas, in CSS pixels |
 | `on(type, listener)` | events, also dispatched on the element as `superdex-<type>` |
 
-Events: `ready`, `loaded` (the result of `start()` or `load()`), `revealed` (the first frame is
-drawn), `frame` (`simTime`), `status` (`simTime`, `rate`, `realTime`), `looped`, `ended`, `error`,
-`contextlost`, `log`.
+Events: `ready`, `loaded` (the result of `start()` or `load()`: a replay's has its `duration`,
+`episodes`, `shots`, `shot` and `layers`), `revealed` (the first frame is drawn), `frame`
+(`simTime`), `status` (`simTime`, `rate`, `realTime`), `looped`, `ended`, `error`, `contextlost`,
+`log`. `SuperDex.scenes()` resolves with the bundle's scenes.
 
 A page shows at most six running scenes (two on phones); starting another pauses the one used least
 recently. A scene that scrolls out of view stops stepping and drawing.
@@ -112,7 +125,12 @@ python3 pack_embeds.py page --runtime <folder> my_site/gallery.html gallery.html
 ```
 
 `--site` adds a site folder's pages and its `scenes.json`; `page` makes one self-contained HTML
-file, for hosts without network access, with the `scenes.json` beside the page. A page names its
+file, for hosts without network access, with the `scenes.json` beside the page. `--replay
+NAME=FOLDER` adds a replay bundle as the scene `replay/NAME`: its render models and skins go in the
+packs of the asset folders they came from, so a page with several replays of one robot downloads it
+once, and its samples and collision meshes in a pack of its own. `--public` refuses replays: their
+own files come from a recording, not the assets folder, so its checks (licenses, no `internal/` or
+`experimental/` files) cannot vouch for them. A page names its
 scenes in `<meta name="superdex-scenes" content="...">`; scenes on the command line are added to
 them.
 

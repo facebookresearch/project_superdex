@@ -21,11 +21,13 @@
 //
 // or, from a script: const scene = await SuperDex.create(element, {src: ...}). See README.md.
 //
-// A scene is a tuner file or prefab path under the assets folder, or the name of a scene built into
-// the runtime (hands_press). Scenes, their assets and the runtime come from a bundle: the
-// index.json next to this script, which pack_embeds.py writes, or the bundle a page carries inline
-// (window.SUPERDEX_BUNDLE). Each running scene has its own runtime instance, in a worker drawing to
-// an OffscreenCanvas, or on the page's thread where workers cannot draw with WebGL.
+// A scene is a tuner file or prefab path under the assets folder, the name of a scene built into
+// the runtime (hands_press), or a recorded replay (replay/<name>, played back with a scrub bar,
+// episode and shot pickers and layer toggles). Scenes, their assets and the runtime come from a
+// bundle: the index.json next to this script, which pack_embeds.py writes, or the bundle a page
+// carries inline (window.SUPERDEX_BUNDLE). Each running scene has its own runtime instance, in a
+// worker drawing to an OffscreenCanvas, or on the page's thread where workers cannot draw with
+// WebGL.
 
 (function () {
   'use strict';
@@ -47,6 +49,8 @@
   const TOUCH_RADIUS = 16;
   // How often a touch device refreshes where the grabbable bodies are on screen [ms].
   const TARGETS_PERIOD = 200;
+  // How often a replay's scrub bar follows playback [ms].
+  const SCRUB_PERIOD = 100;
 
   // ---------------------------------------------------------------------------------------------
   // Bundles: index.json, the runtime and the asset packs.
@@ -415,6 +419,11 @@
     .credits a { color: #ffb347; }
     .credits pre { white-space: pre-wrap; font-size: 11px; color: #aaa; }
     .credits .close { position: absolute; right: 10px; top: 8px; }
+    .bar.replay { right: 38px; flex-wrap: wrap; }
+    .bar.replay .row { display: flex; gap: 6px; align-items: center; flex: 1 1 100%; flex-wrap: wrap; }
+    .bar input[type=range] { flex: 1; min-width: 60px; accent-color: #ffb347; cursor: pointer; }
+    .bar button.icon { white-space: nowrap; }
+    .bar .time { font: 12px ui-monospace, monospace; color: #ccc; white-space: nowrap; }
     [hidden] { display: none !important; }
   `;
 
@@ -467,6 +476,11 @@
       this._targets = [];
       this._targetsTimer = 0;
       this._hinted = false;
+      // A replay's controls, and when the scrub bar last followed playback.
+      this._replay = null;
+      this._scrubbedAt = 0;
+      // A replay that does not loop has played to its end: play starts it over.
+      this._ended = false;
       this._buildDom();
       this._ready = this._prepare();
     }
@@ -524,8 +538,12 @@
       return this.command({op: 'speed', speed});
     }
 
-    setCamera(camera) {
-      return this.command(Object.assign({op: 'camera'}, camera)).then(result => result.camera);
+    async setCamera(camera) {
+      const result = await this.command(Object.assign({op: 'camera'}, camera));
+      if (['target', 'yaw', 'pitch', 'distance'].some(key => camera && camera[key] !== undefined)) {
+        this._cameraMoved();
+      }
+      return result.camera;
     }
 
     getCamera() {
@@ -562,7 +580,9 @@
       if (this.info) {
         this.info.show = result.show;
       }
-      this._buildBar();
+      if (this._showSelect) {
+        this._showSelect.value = result.show;
+      }
       return result.show;
     }
 
@@ -591,6 +611,41 @@
     // Where a point in the scene is on the canvas, in CSS pixels: {x, y, visible}.
     project(point) {
       return this.command({op: 'project', point});
+    }
+
+    // Replays: move playback to a time [s] in the playlist, or to the start of an episode.
+    seek(time) {
+      this._ended = false;
+      return this.command({op: 'seek', time});
+    }
+
+    setEpisode(index) {
+      this._ended = false;
+      return this.command({op: 'episode', index});
+    }
+
+    // Replays: the camera follows a shot ('wide', 'close', ...) until the pointer moves it.
+    async setShot(name) {
+      const result = await this.command({op: 'shot', name});
+      if (this.info) {
+        this.info.shot = result.shot;
+      }
+      this._syncReplayBar();
+      return result.shot;
+    }
+
+    // Replays: shows or hides overlay layers, e.g. {'lab/goals': false}; resolves with every layer.
+    async setLayers(layers) {
+      const result = await this.command(Object.assign({op: 'layers'}, layers));
+      if (this.info) {
+        this.info.layers = result.layers;
+      }
+      for (const button of this._bar.querySelectorAll('button[data-layer]')) {
+        const shown = !!result.layers[button.dataset.layer];
+        button.setAttribute('aria-pressed', String(shown));
+        button.title = (shown ? 'Hide ' : 'Show ') + button.dataset.layer;
+      }
+      return result.layers;
     }
 
     async setVariant(label) {
@@ -767,15 +822,16 @@
 
     _buildBar() {
       this._bar.innerHTML = '';
+      this._bar.classList.remove('replay');
+      this._replay = null;
       if (this.options.controls === 'none') {
         return;
       }
-      const pause = element('button', 'icon', this._bar);
-      pause.textContent = this.options.paused ? '\u25B6' : '\u275A\u275A';
-      pause.title = 'Play or pause (space)';
-      pause.setAttribute('aria-label', this.options.paused ? 'Play' : 'Pause');
-      pause.addEventListener('click', () => this._togglePause().catch(() => {}));
-      this._pauseButton = pause;
+      if (this._isReplay(this.src)) {
+        this._buildReplayBar();
+        return;
+      }
+      this._buildPauseButton();
       const reset = element('button', 'icon', this._bar);
       reset.textContent = '\u21BA';
       reset.title = 'Restart (R)';
@@ -795,18 +851,7 @@
         select.addEventListener('change', () => this.load(select.value).catch(() => {}));
       }
       this._buildScriptControls();
-      if (this.info && this.info.show) {
-        const select = element('select', null, this._bar);
-        select.title = 'Show';
-        select.setAttribute('aria-label', 'Show');
-        for (const [mode, label] of [['render', 'Render'], ['collision', 'Collision'], ['both', 'Both']]) {
-          const option = element('option', null, select);
-          option.value = mode;
-          option.textContent = label;
-        }
-        select.value = this.info.show;
-        select.addEventListener('change', () => this.setShow(select.value).catch(() => {}));
-      }
+      this._buildShowSelect(this._bar);
       if (this.options.controls === 'full' && !this._isBuiltIn(this.src)) {
         const select = element('select', null, this._bar);
         select.title = 'Physics rate';
@@ -820,6 +865,155 @@
         select.value = rate;
         select.addEventListener('change', () => this.setRate(Number(select.value)).catch(() => {}));
       }
+    }
+
+    // What the scene draws (see setShow), for a scene that says.
+    _buildShowSelect(parent) {
+      this._showSelect = null;
+      if (!this.info || !this.info.show) {
+        return;
+      }
+      const select = element('select', null, parent);
+      select.title = 'Show';
+      select.setAttribute('aria-label', 'Show');
+      for (const [mode, label] of [['render', 'Render'], ['collision', 'Collision'], ['both', 'Both']]) {
+        const option = element('option', null, select);
+        option.value = mode;
+        option.textContent = label;
+      }
+      select.value = this.info.show;
+      select.addEventListener('change', () => this.setShow(select.value).catch(() => {}));
+      this._showSelect = select;
+    }
+
+    // A replay's controls: play and pause, a scrub bar with the time, and once it runs, its episodes,
+    // shots and layers (from the runtime's description of it).
+    _buildReplayBar() {
+      this._bar.classList.add('replay');
+      const playback = element('div', 'row', this._bar);
+      this._buildPauseButton(playback);
+      const info = this.info && this.info.duration !== undefined ? this.info : null;
+      const scene = this._bundle && this._bundle.index.scenes[this.src];
+      const duration = info ? info.duration : (scene && scene.duration) || 0;
+      const scrub = element('input', null, playback);
+      Object.assign(scrub, {type: 'range', min: 0, max: duration, step: 0.01, value: 0});
+      scrub.title = 'Scrub';
+      scrub.setAttribute('aria-label', 'Playback time');
+      scrub.disabled = !info;
+      const time = element('span', 'time', playback);
+      const choices = element('div', 'row', this._bar);
+      const replay = {scrub, time, duration, episode: null, shot: null, dragging: false, seeking: null};
+      this._replay = replay;
+      // A seek at a time: the newest position wins while one is on its way.
+      const seek = () => {
+        if (replay.seeking) {
+          replay.again = true;
+          return;
+        }
+        replay.again = false;
+        replay.seeking = this.seek(Number(scrub.value))
+          .catch(() => {})
+          .finally(() => {
+            replay.seeking = null;
+            if (replay.again) {
+              seek();
+            }
+          });
+      };
+      scrub.addEventListener('input', () => {
+        replay.dragging = true;
+        this._showReplayTime(Number(scrub.value));
+        seek();
+      });
+      scrub.addEventListener('change', () => (replay.dragging = false));
+      if (info && info.episodes.length > 1) {
+        const select = element('select', null, choices);
+        select.title = 'Episode';
+        select.setAttribute('aria-label', 'Episode');
+        info.episodes.forEach((episode, i) => {
+          const option = element('option', null, select);
+          option.value = i;
+          option.textContent = 'Episode ' + (i + 1) + (episode.outcome ? ' \u00B7 ' + episode.outcome : '');
+        });
+        select.addEventListener('change', () => this.setEpisode(Number(select.value)).catch(() => {}));
+        replay.episode = select;
+      }
+      if (info && info.shots.length > 0) {
+        const select = element('select', null, choices);
+        select.title = 'Camera shot';
+        select.setAttribute('aria-label', 'Camera shot');
+        for (const name of info.shots) {
+          element('option', null, select).textContent = name;
+        }
+        const free = element('option', null, select);
+        free.value = '';
+        free.textContent = 'orbit';
+        free.disabled = true;
+        select.addEventListener('change', () => this.setShot(select.value).catch(() => {}));
+        replay.shot = select;
+      }
+      // A toggle per overlay layer, named by its last path segment ("lab/goals": "goals").
+      for (const [name, shown] of Object.entries((info && info.layers) || {})) {
+        const button = element('button', 'icon', choices);
+        button.textContent = name.split('/').pop();
+        button.dataset.layer = name;
+        button.setAttribute('aria-pressed', String(shown));
+        button.title = (shown ? 'Hide ' : 'Show ') + name;
+        button.addEventListener('click', () =>
+          this.setLayers({[name]: button.getAttribute('aria-pressed') !== 'true'}).catch(() => {}));
+      }
+      this._buildShowSelect(choices);
+      if (!choices.firstChild) {
+        choices.remove();
+      }
+      this._syncReplayBar();
+    }
+
+    // The replay's controls follow playback: the time, its episode and the shot.
+    _syncReplayBar(simTime) {
+      const replay = this._replay;
+      if (!replay) {
+        return;
+      }
+      if (simTime !== undefined && !replay.dragging && !replay.seeking) {
+        replay.scrub.value = simTime;
+      }
+      const t = Number(replay.scrub.value);
+      this._showReplayTime(t);
+      if (replay.episode && this.info) {
+        const episodes = this.info.episodes;
+        let index = 0;
+        while (index + 1 < episodes.length && episodes[index + 1].start <= t + 1e-6) {
+          ++index;
+        }
+        if (Number(replay.episode.value) !== index) {
+          replay.episode.value = index;
+        }
+      }
+      if (replay.shot && this.info) {
+        replay.shot.value = this.info.shot || '';
+      }
+    }
+
+    _showReplayTime(t) {
+      this._replay.time.textContent = t.toFixed(1) + ' / ' + this._replay.duration.toFixed(1) + ' s';
+    }
+
+    // The pointer moved a replay's camera: it no longer follows a shot.
+    _cameraMoved() {
+      if (this._replay && this.info && this.info.shot) {
+        this.info.shot = '';
+        this._syncReplayBar();
+      }
+    }
+
+    _buildPauseButton(parent = this._bar) {
+      const pause = element('button', 'icon', parent);
+      pause.textContent = this.options.paused ? '\u25B6' : '\u275A\u275A';
+      pause.title = 'Play or pause (space)';
+      pause.setAttribute('aria-label', this.options.paused ? 'Play' : 'Pause');
+      pause.addEventListener('click', () => this._togglePause().catch(() => {}));
+      this._pauseButton = pause;
     }
 
     // A switch for the tuner file's script, or its hands' motion, and with it off a hold button
@@ -890,6 +1084,9 @@
 
     // The pause button and Space follow pause() and play() from the page too.
     async _setPaused(paused) {
+      if (!paused && this._ended && this._isReplay(this.src)) {
+        await this.seek(0);
+      }
       const result = await this.command({op: paused ? 'pause' : 'play'});
       this.options.paused = paused;
       if (this._pauseButton) {
@@ -912,7 +1109,8 @@
           event.preventDefault();
           this._togglePause().catch(() => {});
         } else if (event.key === 'r' || event.key === 'R') {
-          this.reset().catch(() => {});
+          // A replay starts playback over; another scene restarts.
+          (this._isReplay(this.src) ? this.seek(0) : this.reset()).catch(() => {});
         }
       });
     }
@@ -941,6 +1139,7 @@
       canvas.addEventListener('pointermove', event => {
         if (dragging) {
           this._post(Object.assign({type: 'pointer', kind: 1}, point(event)));
+          this._cameraMoved();
         }
       });
       const up = event => {
@@ -957,6 +1156,7 @@
           if (this._root.activeElement === this._frame || event.ctrlKey) {
             event.preventDefault();
             this._post({type: 'wheel', deltaY: event.deltaY});
+            this._cameraMoved();
           }
         },
         {passive: false},
@@ -1018,6 +1218,7 @@
               const zoom = last.spread > 0 ? now.spread / last.spread : 1;
               this._post({type: 'orbit', dx: now.x - last.x, dy: now.y - last.y, zoom});
               last = now;
+              this._cameraMoved();
             }
           }
         },
@@ -1169,9 +1370,17 @@
       if (this._isBuiltIn(src)) {
         return src;
       }
-      const spec = {file: '/assets/' + src};
       // The page's options win over the scene's settings in the bundle.
       const scene = (this._bundle && this._bundle.index.scenes[src]) || {};
+      if (scene.replay) {
+        const spec = {replay: scene.replay};
+        const loop = this.options.loop !== undefined ? this.options.loop : (scene.view || {}).loop;
+        if (loop === false) {
+          spec.loop = false;
+        }
+        return spec;
+      }
+      const spec = {file: '/assets/' + src};
       if (this.options.rate) {
         spec.rate = Number(this.options.rate);
       }
@@ -1192,6 +1401,11 @@
     _isBuiltIn(src) {
       const scene = this._bundle && this._bundle.index.scenes[src];
       return !!(scene && scene.builtIn);
+    }
+
+    _isReplay(src) {
+      const scene = this._bundle && this._bundle.index.scenes[src];
+      return !!(scene && scene.replay);
     }
 
     // `check` throws if the scene stopped while its packs were fetched.
@@ -1243,6 +1457,11 @@
           break;
         }
         case 'event':
+          if (message.event.type === 'ended' && this._isReplay(this.src)) {
+            // The play button now starts it over (a tuner scene's script ending is not its end).
+            this._ended = true;
+            this._setPaused(true).catch(() => {});
+          }
           if (message.event.type === 'revealed') {
             this._frame.classList.add('revealed');
             if (TOUCH && !this._hinted) {
@@ -1254,6 +1473,10 @@
           this._emit(message.event.type, message.event);
           break;
         case 'frame':
+          if (this._replay && performance.now() - this._scrubbedAt > SCRUB_PERIOD) {
+            this._scrubbedAt = performance.now();
+            this._syncReplayBar(message.simTime);
+          }
           this._emit('frame', {simTime: message.simTime});
           break;
         case 'status':
@@ -1447,7 +1670,7 @@
 
   for (const method of ['start', 'play', 'pause', 'step', 'reset', 'load', 'setVariant', 'setRate',
     'setSpeed', 'setCamera', 'getCamera', 'drive', 'release', 'setScript', 'setShow', 'poses', 'project',
-    'command', 'variants', 'on', 'off']) {
+    'seek', 'setEpisode', 'setShot', 'setLayers', 'command', 'variants', 'on', 'off']) {
     SuperDexSceneElement.prototype[method] = function (...args) {
       return this.scene[method](...args);
     };
@@ -1465,6 +1688,10 @@
     // Starts downloading and compiling the runtime before any scene starts.
     preload(bundle) {
       return getBundle(bundle).then(b => b.runtime());
+    },
+    // The bundle's scenes: {src: {title, ...}}, e.g. to list its replays.
+    scenes(bundle) {
+      return getBundle(bundle).then(b => b.index.scenes);
     },
   };
   if (!customElements.get('superdex-scene')) {
