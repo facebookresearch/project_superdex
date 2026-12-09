@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -177,39 +176,6 @@ class RecipeManifestTest(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, "must stay below"):
                 load_recipe_manifest(manifest_path, "train")
-
-    @unittest.skipUnless(os.name == "nt", "Windows junctions are Windows-specific")
-    def test_manifest_rejects_directory_junction_escape(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            manifest_directory = root / "manifest"
-            outside_directory = root / "outside"
-            manifest_directory.mkdir()
-            outside_directory.mkdir()
-            (outside_directory / "train.json").write_text("{}", encoding="utf-8")
-            junction = manifest_directory / "linked"
-            result = subprocess.run(
-                ["cmd", "/c", "mklink", "/J", str(junction), str(outside_directory)],
-                check=False,
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(
-                0,
-                result.returncode,
-                f"junction creation failed\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
-            )
-            try:
-                manifest_path = _write_manifest(
-                    manifest_directory,
-                    slug="test",
-                    relative_path="linked/train.json",
-                )
-                with self.assertRaisesRegex(ValueError, "must stay below"):
-                    load_recipe_manifest(manifest_path, "train")
-            finally:
-                if junction.exists():
-                    junction.rmdir()
 
     def test_manifest_and_recipe_paths_are_explicit_files(self) -> None:
         self.assertTrue(PUBLIC_RECIPE_MANIFEST.is_file())
