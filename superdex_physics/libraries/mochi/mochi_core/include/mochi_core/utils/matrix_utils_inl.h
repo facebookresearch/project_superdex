@@ -785,13 +785,14 @@ inline constexpr NdArray<T, 3, 3> Cofactor(NdArray<T, 3, 3> const& mat) {
 template <typename T>
 inline NdArray<Simd<T, 4>, 3> Cofactor3x3(NdArray<Simd<T, 4>, 3> const& mat) {
   // Each row is the cross product of the next two rows, a x b = a.yzx * b.zxy - a.zxy * b.yzx, with
-  // the rotated rows shared by the three products.
-  auto const yzx0 = Shuffle<1, 2, 0, 3>(mat[0]);
-  auto const yzx1 = Shuffle<1, 2, 0, 3>(mat[1]);
-  auto const yzx2 = Shuffle<1, 2, 0, 3>(mat[2]);
-  auto const zxy0 = Shuffle<2, 0, 1, 3>(mat[0]);
-  auto const zxy1 = Shuffle<2, 0, 1, 3>(mat[1]);
-  auto const zxy2 = Shuffle<2, 0, 1, 3>(mat[2]);
+  // the rotated rows shared by the three products. Their last lanes repeat z rather than the
+  // input's padding, which keeps the padding out of the arithmetic.
+  auto const yzx0 = Shuffle<1, 2, 0, 2>(mat[0]);
+  auto const yzx1 = Shuffle<1, 2, 0, 2>(mat[1]);
+  auto const yzx2 = Shuffle<1, 2, 0, 2>(mat[2]);
+  auto const zxy0 = Shuffle<2, 0, 1, 2>(mat[0]);
+  auto const zxy1 = Shuffle<2, 0, 1, 2>(mat[1]);
+  auto const zxy2 = Shuffle<2, 0, 1, 2>(mat[2]);
   return {
       yzx1 * zxy2 - zxy1 * yzx2,
       yzx2 * zxy0 - zxy2 * yzx0,
