@@ -17,13 +17,16 @@
 #include "mochi_physics_test_fixture.h"
 
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/container_utils.h>
 #include <mochi_core/utils/defer.h>
+#include <mochi_physics/src/mochi_contact.h>
 #include <mochi_physics/src/mochi_island.h>
 #include <mochi_physics/src/mochi_rigid.h>
 
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cmath>
 #include <limits>
 
 using namespace mochi;
@@ -740,4 +743,32 @@ TEST_F(RigidActorParamsTest, InvalidParams) {
   params.shape = _mochiContext->CreateTriMeshShape(
       Flatten(MakeConstSpan(coordinates)), Flatten(MakeConstSpan(connectivity)), test::ExpectOK{});
   ASSERT_EQ(nullptr, _scene->CreateRigidActor(params, test::ExpectNotOK{}));
+}
+
+// The active samples of a subsampled rigid actor integrate its whole surface, as all its samples do
+// without subsampling.
+TEST_F(RigidActorParamsTest, SubsampledSamplesIntegrateSurface) {
+  RigidActorParams params;
+  params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
+  params.boundarySubsampling = BoundarySubsamplingParams{.subsamplingDensity = 0.25_r};
+  Actor* actor = _scene->CreateRigidActor(params, test::ExpectOK{});
+  ASSERT_NE(nullptr, actor);
+
+  auto const& samples =
+      GetRegistry().get<CContactSamples<TimeStep::Current> const>(GetEntity(actor));
+  real activeMeasure = 0_r;
+  for (int const sample : samples.activeIndices) {
+    activeMeasure += samples.weights[sample];
+  }
+  real constexpr kCubeArea = 6_r;
+  EXPECT_NEAR(kCubeArea, activeMeasure, 1e-5_r * kCubeArea);
+
+  // Contact detection never visits the other samples, whose weights are 0 (NaN with verbose
+  // asserts).
+  for (int sample = 0; sample < isize(samples.weights); ++sample) {
+    if (!Contains(samples.activeIndices, sample)) {
+      real const weight = samples.weights[sample];
+      EXPECT_TRUE(MOCHI_ASSERT_VERBOSE_ENABLED ? std::isnan(weight) : weight == 0_r);
+    }
+  }
 }

@@ -43,6 +43,7 @@
 #include <mochi_core/utils/spmat_utils.h>
 
 #include <functional>
+#include <limits>
 #include <memory>
 #include <string>
 #include <tuple>
@@ -1120,15 +1121,24 @@ static void InitRigidActor_Dynamic(
         contactSamples.activeIndices.reserve(numSamples);
       }
 
+      // The face weights make the active samples integrate the whole surface. Inactive samples,
+      // which contact detection never visits, get a weight of 0, or NaN in builds with verbose
+      // asserts to catch any use.
+      real constexpr kInactiveSampleWeight =
+          MOCHI_ASSERT_VERBOSE_ENABLED ? std::numeric_limits<real>::quiet_NaN() : 0_r;
+
       // Add trace samples
       int count = 0;
       for (int i = 0; i < numBoundFaces; ++i) {
         bool const storePointAsActive = activeBoundaryFaces && activeBoundaryFaces->Contains(i);
+        real const faceWeight = storePointAsActive ? activeBoundaryFaces->ViewWeights()[i]
+            : activeBoundaryFaces                  ? kInactiveSampleWeight
+                                                   : 1_r;
         auto& posLocalQuads = discrImpl.femElements[i].mapEvaluated;
         Real3 const normalLocal = discrImpl.femElements[i].Normal();
         for (int j = 0; j < kNumQuadsPerFace; ++j) {
           contactSamples.positions[count] = posLocalQuads[j];
-          contactSamples.weights[count] = discrImpl.femElements[i].quadWeights[j];
+          contactSamples.weights[count] = discrImpl.femElements[i].quadWeights[j] * faceWeight;
           (*contactSamples.normals)[count] = normalLocal;
           if (storePointAsActive) {
             contactSamples.activePositions.push_back(posLocalQuads[j]);
