@@ -49,9 +49,10 @@ namespace deformable {
 void UpdateMaxGeometrySpeed(
     ecs::Included<TagDeformableActor>,
     ecs::Excluded<TagNestedSoftActor, TagRodActor>,
+    ecs::OptionalTag<TagUseDeformableContactSkin> usesContactSkin,
     CVelocitySlice<real, TimeStep::Current> const& velocity,
     CColliderInfo const& collider,
-    CContactSkinningData const* contactSkinning,
+    CContactSkinMesh const* contactSkin,
     CConservativeStepBounds& outStepBounds);
 
 // Index of the reference node closest to the centroid of all reference nodes.

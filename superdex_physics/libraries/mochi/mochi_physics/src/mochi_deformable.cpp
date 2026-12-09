@@ -94,21 +94,22 @@ void mochi::PreStepDeformableActorAsync(entt::registry& reg, entt::entity e) {
   ecs::InvokeOnEntity(&UpdateDirichletBC, reg, e);
 }
 
-static real ComputeMaxContactSkinSpeed(
-    CContactSkinningData const& contactSkinning,
+// Skin-node velocities are the weighted sums of physics-node velocities, as skin-node displacements
+// are of physics-node displacements.
+[[nodiscard]] static real ComputeMaxContactSkinSpeed(
+    LinearMeshEmbedding const& embedding,
     ColumnVectorView<real const> velocity) {
-  auto const& jacobian = contactSkinning.jacobian;
-  MOCHI_ASSERT_VERBOSE(
-      jacobian.Cols() == velocity.Rows(),
-      "Contact-skin Jacobian and velocity dimensions must match.");
+  auto const weightsPerNode = StaticCast<int>(embedding.GetNumSkinningWeightsPerEntry());
+  Span<int const> const indices = embedding.GetIndices();
+  Span<real const> const weights = embedding.GetWeights();
+  auto const nodeVelocities = Unflatten<Real3 const>(velocity.GetConstSpan());
 
   real maxSpeedSqr = 0_r;
-  for (int row = 0; row < jacobian.Rows(); ++row) {
+  for (int first = 0; first < isize(indices); first += weightsPerNode) {
     Vec4r skinVelocity{};
-    auto const indices = jacobian.Indices(row);
-    auto const values = jacobian.Values(row);
-    for (int i = 0; i < isize(indices); ++i) {
-      skinVelocity += velocity[indices[i]] * ToSimd(values[i]);
+    for (int i = first; i < first + weightsPerNode; ++i) {
+      MOCHI_ASSERT_VERBOSE(indices[i] >= 0 && indices[i] < isize(nodeVelocities));
+      skinVelocity += weights[i] * Load<3, Vec4r>(nodeVelocities[indices[i]].data());
     }
     maxSpeedSqr = Max(maxSpeedSqr, NormSqr<3>(skinVelocity));
   }
@@ -118,16 +119,22 @@ static real ComputeMaxContactSkinSpeed(
 void deformable::UpdateMaxGeometrySpeed(
     ecs::Included<TagDeformableActor>,
     ecs::Excluded<TagNestedSoftActor, TagRodActor>,
+    ecs::OptionalTag<TagUseDeformableContactSkin> usesContactSkin,
     CVelocitySlice<real, TimeStep::Current> const& velocity,
     CColliderInfo const& collider,
-    CContactSkinningData const* contactSkinning,
+    CContactSkinMesh const* contactSkin,
     CConservativeStepBounds& outStepBounds) {
   // Match tight bounds: skin-only actors use the skin, while colliders also use the physics mesh.
-  real const physicsMaxSpeed = (collider.type != ColliderType::None || !contactSkinning)
+  real const physicsMaxSpeed = (collider.type != ColliderType::None || !usesContactSkin)
       ? MaxPackedVector3Norm<kSpaceDim3>(velocity.value.GetConstSpan())
       : 0_r;
-  real const contactSkinMaxSpeed =
-      contactSkinning ? ComputeMaxContactSkinSpeed(*contactSkinning, velocity.value) : 0_r;
+
+  real contactSkinMaxSpeed = 0_r;
+  if (usesContactSkin) {
+    MOCHI_ASSERT_VERBOSE(
+        contactSkin && contactSkin->embedding, "Contact skin requires an embedding.");
+    contactSkinMaxSpeed = ComputeMaxContactSkinSpeed(*contactSkin->embedding, velocity.value);
+  }
   outStepBounds.maxGeometrySpeed = Max(physicsMaxSpeed, contactSkinMaxSpeed);
 }
 

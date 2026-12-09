@@ -17,10 +17,13 @@
 #include "mochi_physics_test_fixture.h"
 
 #include <mochi_core/geometry/geometry_utils.h>
+#include <mochi_core/geometry/triangular_mesh.h>
+#include <mochi_core/utils/mesh_embedding.h>
 #include <mochi_physics/src/mochi_articulated_body.h>
 #include <mochi_physics/src/mochi_common_components.h>
 #include <mochi_physics/src/mochi_context.h>
 #include <mochi_physics/src/mochi_deformable.h>
+#include <mochi_physics/src/mochi_discretization_components.h>
 #include <mochi_physics/src/mochi_rigid.h>
 #include <mochi_physics/src/mochi_shell.h>
 #include <mochi_physics/src/mochi_soft.h>
@@ -28,26 +31,23 @@
 
 #include <gtest/gtest.h>
 
+#include <memory>
+
 using namespace mochi;
 
-namespace {
-void InitializeTwoNodeContactSkinningJacobian(
-    real weight0,
-    real weight1,
-    CContactSkinningData& outSkinning) {
-  outSkinning.jacobian = SparseMatrix<Real3>(
-      /*nCol=*/6,
-      DynamicArray<int>{0, 6},
-      DynamicArray<int>{0, 1, 2, 3, 4, 5},
-      DynamicArray<Real3>{
-          {weight0, 0_r, 0_r},
-          {0_r, weight0, 0_r},
-          {0_r, 0_r, weight0},
-          {weight1, 0_r, 0_r},
-          {0_r, weight1, 0_r},
-          {0_r, 0_r, weight1}});
+using UsesContactSkin = ecs::OptionalTag<TagUseDeformableContactSkin>;
+
+// A single-triangle contact skin whose nodes all embed as weight0 * node 0 + weight1 * node 1.
+[[nodiscard]] static CContactSkinMesh MakeTwoNodeContactSkin(real weight0, real weight1) {
+  return CContactSkinMesh(
+      std::make_shared<TriangularMesh const>(test::CreateMinimalTriMeshSingleTri()),
+      std::make_shared<LinearMeshEmbedding const>(
+          /*entriesPerValue=*/2,
+          DynamicArray<int>{0, 1, 0, 1, 0, 1},
+          DynamicArray<real>{weight0, weight1, weight0, weight1, weight0, weight1}));
 }
 
+namespace {
 ShapeHandle CreateUnitCubeTetMeshShapeWithSkinning(Context* context) {
   auto&& [coords, connectivity] = test::CreateMinimalTetMeshUnitCube();
   auto mesh = std::make_shared<TetrahedralMesh const>(coords, connectivity);
@@ -262,10 +262,13 @@ TEST(ConservativeStepBoundsVelocitySystemTest, DeformableMaxGeometrySpeedUsesEuc
   velocity.value[3] = 3_r;
   velocity.value[4] = -4_r;
   CColliderInfo const collider;
+  // An unused contact skin doesn't count, though it would be faster.
+  CContactSkinMesh const contactSkin = MakeTwoNodeContactSkin(-1_r, 2_r);
   CConservativeStepBounds stepBounds;
   stepBounds.maxGeometrySpeed = std::numeric_limits<real>::quiet_NaN();
 
-  deformable::UpdateMaxGeometrySpeed({}, {}, velocity, collider, nullptr, stepBounds);
+  deformable::UpdateMaxGeometrySpeed(
+      {}, {}, UsesContactSkin{false}, velocity, collider, &contactSkin, stepBounds);
 
   EXPECT_NEAR_EQ(5_r, stepBounds.maxGeometrySpeed);
 }
@@ -275,11 +278,11 @@ TEST(ConservativeStepBoundsVelocitySystemTest, DeformableSkinOnlyMaxGeometrySpee
   velocity.value[0] = 1_r;
   velocity.value[3] = -1_r;
   CColliderInfo const collider;
-  CContactSkinningData contactSkinning;
-  InitializeTwoNodeContactSkinningJacobian(2_r, -1_r, contactSkinning);
+  CContactSkinMesh const contactSkin = MakeTwoNodeContactSkin(2_r, -1_r);
   CConservativeStepBounds stepBounds;
 
-  deformable::UpdateMaxGeometrySpeed({}, {}, velocity, collider, &contactSkinning, stepBounds);
+  deformable::UpdateMaxGeometrySpeed(
+      {}, {}, UsesContactSkin{true}, velocity, collider, &contactSkin, stepBounds);
 
   EXPECT_NEAR_EQ(3_r, stepBounds.maxGeometrySpeed);
 }
@@ -289,11 +292,11 @@ TEST(ConservativeStepBoundsVelocitySystemTest, DeformableSkinOnlyExcludesPhysics
   velocity.value[0] = 5_r;
   velocity.value[3] = -3_r;
   CColliderInfo const collider;
-  CContactSkinningData contactSkinning;
-  InitializeTwoNodeContactSkinningJacobian(0.5_r, 0.5_r, contactSkinning);
+  CContactSkinMesh const contactSkin = MakeTwoNodeContactSkin(0.5_r, 0.5_r);
   CConservativeStepBounds stepBounds;
 
-  deformable::UpdateMaxGeometrySpeed({}, {}, velocity, collider, &contactSkinning, stepBounds);
+  deformable::UpdateMaxGeometrySpeed(
+      {}, {}, UsesContactSkin{true}, velocity, collider, &contactSkin, stepBounds);
 
   EXPECT_NEAR_EQ(1_r, stepBounds.maxGeometrySpeed);
 }
@@ -304,11 +307,11 @@ TEST(ConservativeStepBoundsVelocitySystemTest, DeformableSdfColliderIncludesPhys
   velocity.value[3] = -3_r;
   CColliderInfo collider;
   collider.type = ColliderType::Sdf;
-  CContactSkinningData contactSkinning;
-  InitializeTwoNodeContactSkinningJacobian(0.5_r, 0.5_r, contactSkinning);
+  CContactSkinMesh const contactSkin = MakeTwoNodeContactSkin(0.5_r, 0.5_r);
   CConservativeStepBounds stepBounds;
 
-  deformable::UpdateMaxGeometrySpeed({}, {}, velocity, collider, &contactSkinning, stepBounds);
+  deformable::UpdateMaxGeometrySpeed(
+      {}, {}, UsesContactSkin{true}, velocity, collider, &contactSkin, stepBounds);
 
   EXPECT_NEAR_EQ(5_r, stepBounds.maxGeometrySpeed);
 }

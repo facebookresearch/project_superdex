@@ -1606,6 +1606,16 @@ TEST_F(MochiShellContactSkinTest, MaxGeometrySpeedUsesContactSkinThroughEcsDispa
   UpdateMaxGeometrySpeeds(reg);
 
   EXPECT_NEAR_EQ(3_r, reg.get<CConservativeStepBounds const>(entity).maxGeometrySpeed);
+
+  // The last skin node, which moves off the x axis, is the fastest.
+  std::ranges::fill(velocity, 0_r);
+  velocity[kSpaceDim3 * 3 + 1] = 6_r;
+  velocity[kSpaceDim3 * 3 + 2] = 8_r;
+  actor->SetNodeVelocitiesLocal(MakeConstSpan(velocity), test::ExpectOK{});
+
+  UpdateMaxGeometrySpeeds(reg);
+
+  EXPECT_NEAR_EQ(5_r, reg.get<CConservativeStepBounds const>(entity).maxGeometrySpeed);
 }
 
 TEST_F(MochiShellContactSkinTest, PhysicsNodeConsumersIgnoreAuthoredSkinOrdering) {
