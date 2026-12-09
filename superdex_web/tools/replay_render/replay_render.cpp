@@ -187,6 +187,11 @@ class Host {
     _renderer->GetEngine()->flush();
   }
 
+  // Whether the replay draws a deforming surface (see ReplayScene::HasSurfaces).
+  [[nodiscard]] bool HasSurfaces() const {
+    return _scene->HasSurfaces();
+  }
+
   // Starts reading back the frame drawn last; Collect() returns it.
   std::future<mochi_renderer::RenderResult> StartReadback() {
     std::future<mochi_renderer::RenderResult> frame = _camera->ReadPixelsAsync();
@@ -277,12 +282,18 @@ bool RenderShot(
   // its own thread, from the pool that the driver thread allocates the next readback's from, so two
   // readbacks in flight corrupt the pool. A frame's readback starts once the previous frame's has
   // been delivered, which also keeps Filament from skipping a frame (a skipped frame would repeat
-  // the previous image).
+  // the previous image). A replay with a deforming surface draws a frame only once the previous one
+  // is delivered: drawing refills the surface's vertex buffers, which the previous frame's upload
+  // may still be reading.
+  bool const oneAtATime = host.HasSurfaces();
   std::future<mochi_renderer::RenderResult> reading;
   bool ok = true;
   for (int f = 0; ok && f < frames; ++f) {
+    if (oneAtATime && reading.valid()) {
+      ok = write(host.Collect(reading));
+    }
     host.Draw(shot, start + static_cast<double>(f) / o.fps);
-    if (reading.valid()) {
+    if (!oneAtATime && reading.valid()) {
       ok = write(host.Collect(reading));
     }
     reading = host.StartReadback();

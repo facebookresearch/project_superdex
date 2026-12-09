@@ -24,6 +24,7 @@
 #include <mochi_core/utils/transform_rt.h>
 
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -41,9 +42,9 @@ inline constexpr int kPoseFloats = 7;
 inline constexpr double kCutSpeed = 5.0;
 
 /* What a body is drawn with: its render model, its actor's skin (on the actor's root), its recorded
- * collision mesh (Body::collision), or nothing (a frame: a link with an empty render model, a
- * skin's bone). */
-enum class Tier { Model, Skin, Mesh, Frame };
+ * collision mesh (Body::collision), a soft or rod actor's recorded surface (a DeformingSurface), or
+ * nothing (a frame: a link with an empty render model, a skin's bone). */
+enum class Tier { Model, Skin, Mesh, Surface, Frame };
 
 } // namespace superdex::replay
 
@@ -51,6 +52,7 @@ MOCHI_ENUM_BEGIN(superdex::replay::Tier)
 MOCHI_ENUM_ITEM(Model)
 MOCHI_ENUM_ITEM(Skin)
 MOCHI_ENUM_ITEM(Mesh)
+MOCHI_ENUM_ITEM(Surface)
 MOCHI_ENUM_ITEM(Frame)
 MOCHI_ENUM_END()
 
@@ -100,9 +102,35 @@ struct SkinnedMesh {
 /* @brief Reads the SkinnedMesh at @p path, or returns false. */
 bool ReadSkinnedMesh(std::string const& path, SkinnedMesh& out);
 
+/* A soft or rod actor's recorded surface, deforming (a Surface visual's file, "assets/<XXH3-64>
+ * .surface"): little-endian uint32 vertex count V, triangle count T and keyframe count K; float32 x
+ * y z of the vertices' lowest corner and of their extent; uint32 vertex indices per triangle;
+ * uint32 per keyframe its sample (in Bundle::times), increasing, with one at each episode's first
+ * sample; then per keyframe, per vertex, uint16 x y z from that corner (0) across the extent
+ * (kSurfaceSteps), in the body's frame. */
+struct DeformingSurface {
+  mochi::Real3 lo = {0.0f, 0.0f, 0.0f};
+  mochi::Real3 extent = {0.0f, 0.0f, 0.0f};
+  std::vector<uint32_t> indices;
+  std::vector<uint32_t> samples;
+  std::vector<uint16_t> positions;
+
+  [[nodiscard]] size_t GetNumVertices() const {
+    return samples.empty() ? 0 : positions.size() / (3 * samples.size());
+  }
+};
+
+/* A surface coordinate's steps across its extent. */
+inline constexpr float kSurfaceSteps = std::numeric_limits<uint16_t>::max();
+
+[[nodiscard]] std::vector<char> DeformingSurfaceToBytes(DeformingSurface const& surface);
+/* @brief Reads the DeformingSurface at @p path for a bundle of @p numSamples samples
+ * (`Bundle::times`), or returns false, also when a keyframe is past them. */
+bool ReadDeformingSurface(std::string const& path, size_t numSamples, DeformingSurface& out);
+
 struct Visual {
   Tier tier = Tier::Frame;
-  /* A model or skin's file in the bundle ("assets/<XXH3-64>.glb"). */
+  /* A model or skin's file in the bundle ("assets/<XXH3-64>.glb"), or a surface's. */
   std::string asset;
   /* A model or skin's file as recorded, relative to the SuperDex folder. */
   std::string source;
@@ -284,6 +312,14 @@ void GetBodyPoses(
     Bundle const& bundle,
     Cursor const& cursor,
     std::vector<mochi::TransformRT>& outWorldFromBodies);
+
+/* @brief @p surface's vertices at @p cursor, x y z in its body's frame: blended linearly in time
+ * between its keyframes around the cursor, holding the last one of the episode after it. */
+void GetSurfacePositions(
+    Bundle const& bundle,
+    DeformingSurface const& surface,
+    Cursor const& cursor,
+    std::vector<mochi::real>& outPositions);
 
 /* @brief A shot's camera at playlist time @p time, Z up: a follow shot's target averages its body
  * over its smoothing window, so the camera at any time is the same however it was reached. */

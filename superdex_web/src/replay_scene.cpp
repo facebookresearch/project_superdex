@@ -178,6 +178,22 @@ bool ReplayScene::SetUpRendering(RenderContext const& render) {
     } else if (visual.tier == Tier::Mesh) {
       object.collision = AddCollisionMesh(render, InBundle(body.collision), body);
       ok = ok && object.collision != nullptr;
+    } else if (visual.tier == Tier::Surface) {
+      if (!replay::ReadDeformingSurface(
+              InBundle(visual.asset), _bundle.times.size(), object.surface)) {
+        std::printf(
+            "[replay] could not read the surface %s, or its keyframes are past the bundle's %zu "
+            "samples\n",
+            visual.asset.c_str(),
+            _bundle.times.size());
+        ok = false;
+        continue;
+      }
+      object.surfaceTriangles.assign(object.surface.indices.begin(), object.surface.indices.end());
+      PoseSurface(render, i, replay::Locate(_bundle, _time));
+      object.surfaceMesh = AddSurfaceMesh(
+          render, _vertexPositions, _vertexNormals, object.surfaceTriangles, ColorOf(body.id));
+      ok = ok && object.surfaceMesh != nullptr;
     }
     if (visual.tier == Tier::Skin) {
       object.skin.rootFromModel = visual.bodyFromModel;
@@ -231,6 +247,17 @@ void ReplayScene::ApplyShow(RenderContext const& render) {
     if (collision && object.skinCollision == nullptr && !body.collisionSkin.asset.empty()) {
       AddCollisionSkin(render, i);
     }
+    if (collision && object.surfaceCollision == nullptr && object.surfaceMesh != nullptr) {
+      PoseSurface(render, i, replay::Locate(_bundle, _time));
+      object.surfaceCollision = render.scene->AddSceneObjectToScene(CreateCollisionMesh(
+          *render.resources,
+          mochi::MakeConstSpan(_vertexPositions),
+          mochi::MakeConstSpan(_vertexNormals),
+          mochi::MakeConstSpan(object.surfaceTriangles),
+          ColorOf(body.id),
+          /*isClosed=*/true,
+          /*isDynamic=*/true));
+    }
     if (_show == Show::Both && object.ghost == nullptr && object.model != nullptr) {
       object.ghost = AddSeeThroughModel(
           render, InBundle(body.visual.asset), kSeeThroughColor, kSeeThroughAlpha);
@@ -278,6 +305,16 @@ void ReplayScene::AddCollisionSkin(RenderContext const& render, size_t body) {
       ColorOf(_bundle.bodies[body].id)));
 }
 
+void ReplayScene::PoseSurface(
+    RenderContext const& render,
+    size_t body,
+    replay::Cursor const& cursor) {
+  BodyObject const& object = _objects[body];
+  replay::GetSurfacePositions(_bundle, object.surface, cursor, _surfacePositions);
+  ToRenderVertices(
+      render, _surfacePositions, {}, object.surfaceTriangles, _vertexPositions, _vertexNormals);
+}
+
 void ReplayScene::GetRootFromBones(int frame, std::vector<replay::SkinBone> const& bones) {
   mochi::TransformRT const frameFromWorld = mochi::Invert(_poses[frame]);
   _rootFromBones.resize(bones.size());
@@ -285,6 +322,12 @@ void ReplayScene::GetRootFromBones(int frame, std::vector<replay::SkinBone> cons
     _rootFromBones[b] =
         bones[b].body >= 0 ? frameFromWorld * _poses[bones[b].body] : bones[b].frameFromBoneRest;
   }
+}
+
+bool ReplayScene::HasSurfaces() const {
+  return std::any_of(_bundle.bodies.begin(), _bundle.bodies.end(), [](Body const& body) {
+    return body.visual.tier == Tier::Surface;
+  });
 }
 
 void ReplayScene::UpdateRendering(RenderContext const& render) {
@@ -324,6 +367,25 @@ void ReplayScene::UpdateRendering(RenderContext const& render) {
             _boneMatrices);
         object.skinCollision->SetBoneMatrices(mochi::MakeConstSpan(_boneMatrices));
         object.skinCollision->SetLocalTransform(_poses[i], render.toRender);
+      }
+    }
+    // A surface: lit in its color in render mode, in collision style otherwise. Only the shown one
+    // moves; ApplyShow has made it.
+    if (object.surfaceMesh != nullptr) {
+      object.surfaceMesh->SetVisible(!collision);
+      if (object.surfaceCollision != nullptr) {
+        object.surfaceCollision->SetVisible(collision);
+      }
+      if (!collision) {
+        PoseSurface(render, i, cursor);
+        object.surfaceMesh->SetLocalTransform(_poses[i], render.toRender);
+        object.surfaceMesh->Update(
+            mochi::MakeConstSpan(_vertexPositions), mochi::MakeConstSpan(_vertexNormals));
+      } else if (object.surfaceCollision != nullptr) {
+        PoseSurface(render, i, cursor);
+        object.surfaceCollision->SetLocalTransform(_poses[i], render.toRender);
+        object.surfaceCollision->Update(
+            mochi::MakeConstSpan(_vertexPositions), mochi::MakeConstSpan(_vertexNormals));
       }
     }
     if (visual.tier == Tier::Skin && object.model != nullptr) {

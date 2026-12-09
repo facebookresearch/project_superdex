@@ -72,51 +72,6 @@ char const* ShowName(Show show) {
   return "";
 }
 
-// A deformable actor's nodes as renderer-space vertices. Without normals (before the first step)
-// they get each node's area-weighted triangle normal.
-void ToRenderVertices(
-    RenderContext const& render,
-    std::vector<mochi::real> const& positions,
-    std::vector<mochi::real> const& normals,
-    std::vector<int> const& triangles,
-    std::vector<float>& outPositions,
-    std::vector<float>& outNormals) {
-  size_t const numNodes = positions.size() / 3;
-  auto const node = [&](std::vector<mochi::real> const& values, size_t i) {
-    return mochi::Real3{values[3 * i], values[3 * i + 1], values[3 * i + 2]};
-  };
-  std::vector<mochi::real> computed;
-  if (normals.size() != positions.size()) {
-    computed.assign(positions.size(), 0_r);
-    for (size_t t = 0; t + 2 < triangles.size(); t += 3) {
-      size_t const a = triangles[t];
-      size_t const b = triangles[t + 1];
-      size_t const c = triangles[t + 2];
-      mochi::Real3 const n = mochi::Cross(
-          node(positions, b) - node(positions, a), node(positions, c) - node(positions, a));
-      for (size_t i : {a, b, c}) {
-        for (int k = 0; k < 3; ++k) {
-          computed[3 * i + k] += n[k];
-        }
-      }
-    }
-  }
-  std::vector<mochi::real> const& nodeNormals = computed.empty() ? normals : computed;
-  outPositions.resize(3 * numNodes);
-  outNormals.resize(3 * numNodes);
-  for (size_t i = 0; i < numNodes; ++i) {
-    filament::math::float3 const p = ToRender(render, node(positions, i));
-    mochi::Real3 n = node(nodeNormals, i);
-    mochi::real const length = mochi::Norm(n);
-    n = length > 0_r ? n * (1_r / length) : mochi::Real3{0_r, 0_r, 1_r};
-    mochi::Real3 const rn = render.toRender->DirectionToOutput(n);
-    for (int k = 0; k < 3; ++k) {
-      outPositions[3 * i + k] = p[k];
-      outNormals[3 * i + k] = static_cast<float>(rn[k]);
-    }
-  }
-}
-
 // A JSON array of three numbers.
 bool ToPoint(picojson::value const& value, mochi::Real3& outPoint) {
   if (!value.is<picojson::array>() || value.get<picojson::array>().size() != 3) {
@@ -634,15 +589,8 @@ class TunerView final : public ViewerScene {
         return;
       }
     }
-    object.mesh = render.scene->AddSceneObjectToScene(
-        mochi_renderer::Mesh::CreateMesh(
-            render.resources->GetEngine(),
-            mochi::MakeConstSpan(_vertexPositions),
-            mochi::MakeConstSpan(_vertexNormals),
-            mochi::MakeConstSpan(deformable.indices),
-            render.resources->CreateLitOpaqueMaterial(kSoftColor),
-            /*isDynamic=*/true,
-            /*isClosed=*/true));
+    object.mesh =
+        AddSurfaceMesh(render, _vertexPositions, _vertexNormals, deformable.indices, kSoftColor);
   }
 
   // The deformable's render model, if its vertices and triangles are the surface's, or null after

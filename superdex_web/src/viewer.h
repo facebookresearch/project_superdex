@@ -62,6 +62,7 @@ class CoordinateSpaceConverter;
 
 namespace mochi_renderer {
 class DebugDraw;
+class Mesh;
 class ResourceManager;
 class Scene;
 class SceneObject;
@@ -126,6 +127,26 @@ void PlaceSkin(
     mochi::TransformRT const& worldFromRoot,
     std::vector<filament::math::mat4f> const& boneMatrices,
     mochi_renderer::SceneObject& model);
+
+/* @brief A deforming surface's nodes as render-space vertices: @p positions and @p normals are in
+ * simulation coordinates, three values per node. Without normals, each node gets the area-weighted
+ * normal of its triangles in @p triangles. */
+void ToRenderVertices(
+    RenderContext const& render,
+    std::vector<mochi::real> const& positions,
+    std::vector<mochi::real> const& normals,
+    std::vector<int> const& triangles,
+    std::vector<float>& outPositions,
+    std::vector<float>& outNormals);
+
+/* @brief A deforming surface of render-space vertices (see ToRenderVertices), lit in @p color,
+ * whose vertices move with Mesh::Update. */
+mochi_renderer::Mesh* AddSurfaceMesh(
+    RenderContext const& render,
+    std::vector<float> const& positions,
+    std::vector<float> const& normals,
+    std::vector<int> const& triangles,
+    filament::math::float3 const& color);
 
 /* @brief A ray through the pointer, from the camera, in simulation coordinates. */
 struct PointerRay {

@@ -60,13 +60,15 @@ def _unpack(data: bytes) -> dict[str, bytes]:
 
 def _replay(folder: str, source: str, model: bytes = b"glb") -> None:
     """A replay bundle of two episodes of three samples: a box drawn with the render model `model`
-    exported from `source`, a floor that is not drawn, and a lid drawn as its collision mesh; the
-    box and the lid carry their collision meshes, and the box a skinned one.
+    exported from `source`, a floor that is not drawn, a lid drawn as its collision mesh and a soft
+    pad drawn as its recorded surface; the box and the lid carry their collision meshes, and the
+    box a skinned one.
     """
     _write(folder, "assets/0123456789abcdef.glb", model)
     _write(folder, "assets/1111111111111111.f32", b"box mesh")
     _write(folder, "assets/2222222222222222.skin", b"glove")
     _write(folder, "assets/fedcba9876543210.f32", b"mesh")
+    _write(folder, "assets/3333333333333333.surface", b"surface")
     box = {"tier": "model", "asset": "assets/0123456789abcdef.glb", "source": source}
     mesh = {"tier": "mesh"}
     floor = {"tier": "frame"}
@@ -99,6 +101,14 @@ def _replay(folder: str, source: str, model: bytes = b"glb") -> None:
                 "static": True,
                 "visual": mesh,
                 "collision": "assets/fedcba9876543210.f32",
+            },
+            {
+                "id": "pad",
+                "static": True,
+                "visual": {
+                    "tier": "Surface",
+                    "asset": "assets/3333333333333333.surface",
+                },
             },
         ],
     }
@@ -704,6 +714,7 @@ class PackEmbedsTest(unittest.TestCase):
             [
                 "/assets/replay/lift/assets/1111111111111111.f32",
                 "/assets/replay/lift/assets/2222222222222222.skin",
+                "/assets/replay/lift/assets/3333333333333333.surface",
                 "/assets/replay/lift/assets/fedcba9876543210.f32",
                 "/assets/replay/lift/manifest.json",
                 "/assets/replay/lift/poses.f32",

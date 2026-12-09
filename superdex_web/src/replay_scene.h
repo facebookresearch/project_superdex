@@ -24,6 +24,7 @@
 #include <vector>
 
 namespace mochi_renderer {
+class Mesh;
 class SceneObject;
 class WireframeMesh;
 } // namespace mochi_renderer
@@ -44,6 +45,9 @@ class ReplayScene final : public ReplayPlayer {
   bool SetUpRendering(RenderContext const& render) override;
   void UpdateRendering(RenderContext const& render) override;
   [[nodiscard]] bool UsesStudioLighting() const override;
+  /* @brief Whether it draws a deforming surface: UpdateRendering refills its vertex buffers, which
+   * the renderer uploads from in place, so a frame's upload must finish before the next update. */
+  [[nodiscard]] bool HasSurfaces() const;
 
  private:
   ReplayScene() = default;
@@ -52,6 +56,8 @@ class ReplayScene final : public ReplayPlayer {
   void ApplyShow(RenderContext const& render);
   // Makes body @p body's skinned collision mesh, posed on the GPU by its bones.
   void AddCollisionSkin(RenderContext const& render, size_t body);
+  // _vertexPositions and _vertexNormals: body @p body's surface at @p cursor, in render space.
+  void PoseSurface(RenderContext const& render, size_t body, replay::Cursor const& cursor);
   // _rootFromBones: each of @p bones in body @p frame's frame, from its body, else at rest.
   void GetRootFromBones(int frame, std::vector<replay::SkinBone> const& bones);
 
@@ -67,6 +73,11 @@ class ReplayScene final : public ReplayPlayer {
     // A skin: its rest pose, and its bones' rest poses in the model, inverted, in render space.
     SkinRest skin;
     std::vector<filament::math::mat4f> restInverse;
+    // A soft or rod actor's surface, lit in its color, and the same surface in collision style.
+    replay::DeformingSurface surface;
+    std::vector<int> surfaceTriangles;
+    mochi_renderer::Mesh* surfaceMesh = nullptr;
+    mochi_renderer::WireframeMesh* surfaceCollision = nullptr;
   };
 
   // What the objects were made for.
@@ -75,6 +86,9 @@ class ReplayScene final : public ReplayPlayer {
   std::vector<mochi::TransformRT> _poses;
   std::vector<mochi::TransformRT> _rootFromBones;
   std::vector<filament::math::mat4f> _boneMatrices;
+  std::vector<mochi::real> _surfacePositions;
+  std::vector<float> _vertexPositions;
+  std::vector<float> _vertexNormals;
 };
 
 } // namespace superdex::web

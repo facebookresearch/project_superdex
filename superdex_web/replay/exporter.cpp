@@ -74,8 +74,12 @@ constexpr char const* kWorld = "world/";
 constexpr char const* kTranslation = "Transform3D:translation";
 constexpr char const* kQuaternion = "Transform3D:quaternion";
 constexpr char const* kVertices = "Mesh3D:vertex_positions";
+constexpr char const* kTriangles = "Mesh3D:triangle_indices";
+// A soft or rod actor's recorded surface: its simulation surface, or a rod's contact skin.
+constexpr char const* kSurface = "/surface";
 constexpr char const* kFramesEntity = "data/physics/frames";
 constexpr char const* kGravityComponent = "superdex.physics.gravity_xyz";
+constexpr char const* kStepDuration = "superdex.physics.step_dt_sec";
 constexpr char const* kModelFile = "superdex.render.model_file";
 constexpr char const* kActors = "data/physics/actors/";
 constexpr char const* kActorType = "superdex.physics.actor_type";
@@ -212,13 +216,17 @@ mochi::Quaternion RotationToZUp(mochi::Real3 const& up) {
       static_cast<mochi::real>(half)};
 }
 
-// What each entity is drawn with, as one string per entity: its superdex.render.* components and
-// hashes of its collision mesh and skinned collision mesh.
+// What each entity is drawn with, as one string per entity: its superdex.render.* components,
+// hashes of its collision mesh and skinned collision mesh, and whether it has a recorded surface.
 std::map<std::string, std::string> ReadAppearances(rec::EpisodeReader const& reader) {
   std::map<std::string, std::string> appearances;
   for (rec::EpisodeComponent const& c : reader.GetComponents()) {
+    if (!c.isStatic && c.component == kVertices && c.entityPath.ends_with(kSurface)) {
+      appearances[c.entityPath] += "surface\n";
+      continue;
+    }
     bool const drawn = c.component.starts_with(kRender) || c.component.starts_with(kPhysicsSkin) ||
-        c.component == kVertices;
+        c.component == kVertices || c.component == kTriangles;
     if (!c.isStatic || !drawn) {
       continue;
     }
@@ -249,8 +257,8 @@ std::map<std::string, std::string> ReadAppearances(rec::EpisodeReader const& rea
 struct Recording {
   std::string path;
   std::unique_ptr<rec::EpisodeReader> reader;
-  // When the bodies are sampled: the transform rows' keys, thinned to at most
-  // ExportOptions::maxRateHz.
+  // When the bodies are sampled: the Records', transform rows' and surfaces' keys, thinned to at
+  // most ExportOptions::maxRateHz.
   std::vector<Key> clock;
   // Entities with a transform: world/ bodies and overlays.
   std::map<std::string, Track> tracks;
@@ -275,9 +283,43 @@ bool ReadRecording(std::string const& path, double maxRateHz, Recording& out, st
   }
   rec::EpisodeReader const& reader = *out.reader;
   std::set<Key> clock;
+  // Keys kept at any rate: each surface's first row, and each hold's first row, its end and the
+  // changed row after it.
+  std::set<Key> kept;
+  // Each hold's rows: the one it repeats and the next.
+  std::vector<std::pair<Key, Key>> holds;
   bool inWorld = false;
   for (rec::EpisodeComponent const& c : reader.GetComponents()) {
     bool const isBody = c.entityPath.starts_with(kWorld);
+    // Every Record, where nothing may move: a hold ends at its last frame's, and an episode runs to
+    // its last.
+    if (c.entityPath == kFramesEntity && c.component == kStepDuration && !c.isStatic) {
+      mochi::Error framesError;
+      rec::ScalarRows const rows = reader.ReadScalars(c.entityPath, kStepDuration, framesError);
+      for (size_t i = 0; i < rows.GetNumRows(); ++i) {
+        clock.emplace(rows.frames[i], rows.simulationTimesNs[i]);
+      }
+      continue;
+    }
+    // A soft or rod actor's surface can change while its root stays put.
+    if (isBody && c.component == kVertices && !c.isStatic && c.entityPath.ends_with(kSurface)) {
+      mochi::Error surfaceError;
+      rec::ScalarRows const rows = reader.ReadScalars(c.entityPath, kVertices, surfaceError);
+      for (size_t i = 0; i < rows.GetNumRows(); ++i) {
+        Key const key{rows.frames[i], rows.simulationTimesNs[i]};
+        clock.insert(key);
+        if (i == 0) {
+          kept.insert(key);
+        } else if (rows.frames[i] > rows.frames[i - 1] + 1) {
+          // The frames between two rows left out a surface that repeated the first: a hold.
+          Key const held{rows.frames[i - 1], rows.simulationTimesNs[i - 1]};
+          kept.insert(held);
+          kept.insert(key);
+          holds.emplace_back(held, key);
+        }
+      }
+      continue;
+    }
     if (c.component != kTranslation ||
         (!isBody && !reader.HasComponent(c.entityPath, kOverlayBody, true)) ||
         out.tracks.contains(c.entityPath)) {
@@ -296,16 +338,34 @@ bool ReadRecording(std::string const& path, double maxRateHz, Recording& out, st
       out.overlays[c.entityPath] = body.empty() ? "" : body[0];
     }
   }
+  // A hold ends at its last frame's last sample, that frame's Record (AddSurface keyframes it).
+  // Without one, a sample where evenly spaced frames put it, between the samples around it.
+  for (auto const& [held, next] : holds) {
+    int64_t const frame = next.first - 1;
+    // The latest sample before the next row's frame: the held row's at the earliest.
+    auto const last =
+        std::prev(clock.lower_bound({next.first, std::numeric_limits<int64_t>::min()}));
+    if (last->first == frame) {
+      kept.insert(*last);
+      continue;
+    }
+    int64_t const estimate = next.second -
+        std::llround(static_cast<double>(next.second - held.second) /
+                     static_cast<double>(next.first - held.first));
+    int64_t const time = std::clamp(estimate, last->second, std::max(last->second, next.second));
+    kept.insert(*clock.emplace(frame, time).first);
+  }
   clock.erase({std::numeric_limits<int64_t>::min(), 0});
   if (!inWorld || clock.empty()) {
     error = path + " has no transforms under " + kWorld + " to replay";
     return false;
   }
   // At most maxRateHz: each kept key at least 1 / maxRateHz after the one before (within 0.1 ms),
-  // and the last. Bodies are posed latest-at, so the kept samples stay exact.
+  // and the last, besides the keys kept at any rate. Bodies are posed latest-at, so the kept
+  // samples stay exact.
   double const minSpanNs = maxRateHz > 0.0 ? 1e9 / maxRateHz - 1e5 : 0.0;
   for (Key const& key : clock) {
-    if (out.clock.empty() ||
+    if (out.clock.empty() || kept.contains(key) ||
         static_cast<double>(key.second - out.clock.back().second) >= minSpanNs) {
       out.clock.push_back(key);
     }
@@ -591,15 +651,26 @@ std::vector<int> SpreadSamples(Bundle const& bundle, int perEpisode) {
   return samples;
 }
 
-// Every drawn body's points over @p samples.
+// Every drawn body's points over @p samples, and every corner of @p corners (per body, in its
+// frame: a surface's bounds over its whole motion).
 std::vector<mochi::Real3> FramedPoints(
     Bundle const& bundle,
     std::vector<std::vector<float>> const& meshes,
+    std::vector<std::vector<mochi::Real3>> const& corners,
     std::vector<int> const& samples) {
   std::vector<mochi::Real3> points;
+  std::vector<mochi::TransformRT> poses;
   for (int const sample : samples) {
     for (Placed const& p : PlaceBodies(bundle, meshes, sample)) {
       points.insert(points.end(), p.points.begin(), p.points.end());
+    }
+    Cursor cursor;
+    cursor.sampleA = cursor.sampleB = sample;
+    GetBodyPoses(bundle, cursor, poses);
+    for (size_t b = 0; b < corners.size(); ++b) {
+      for (mochi::Real3 const& corner : corners[b]) {
+        points.push_back(poses[b].TransformPoint(corner));
+      }
     }
   }
   return points;
@@ -726,8 +797,9 @@ double PlaceGround(Bundle& bundle, std::vector<std::vector<float>>& meshes) {
   int floor = -1;
   for (size_t f = 0; f < start.size(); ++f) {
     Placed const& p = start[f];
-    bool isFloor = bundle.bodies[f].isStatic && !p.points.empty() &&
-        p.hi[0] - p.lo[0] >= kMinFloor && p.hi[1] - p.lo[1] >= kMinFloor &&
+    // A soft body (a mat) deforms though its root stays put: it is no floor.
+    bool isFloor = bundle.bodies[f].isStatic && bundle.bodies[f].visual.tier != Tier::Surface &&
+        !p.points.empty() && p.hi[0] - p.lo[0] >= kMinFloor && p.hi[1] - p.lo[1] >= kMinFloor &&
         (floor < 0 || p.hi[2] < start[floor].hi[2]);
     for (size_t b = 0; isFloor && b < start.size(); ++b) {
       isFloor = b == f || start[b].points.empty() || start[b].lo[2] >= p.hi[2] - kGap;
@@ -754,6 +826,122 @@ double PlaceGround(Bundle& bundle, std::vector<std::vector<float>>& meshes) {
     }
   }
   return ground;
+}
+
+// A soft or rod actor's recorded surface (@p entity, "world/<id>/surface") over @p recordings as a
+// Surface visual: a keyframe at each sample where its latest recorded row changes, at each
+// episode's first, and where a hold ends; its vertices quantized in their bounds over every
+// keyframe, whose corners, in the body's frame, are @p outCorners.
+bool AddSurface(
+    std::vector<Recording> const& recordings,
+    std::vector<Episode> const& episodes,
+    std::string const& entity,
+    AssetWriter& assets,
+    Visual& visual,
+    std::vector<mochi::Real3>& outCorners,
+    std::string& error) {
+  mochi::Error status;
+  std::vector<uint32_t> const triangles =
+      recordings.front().reader->ReadStaticIndices(entity, kTriangles, status);
+  std::vector<double> keyframes;
+  DeformingSurface surface;
+  size_t numValues = 0;
+  for (size_t r = 0; r < recordings.size(); ++r) {
+    rec::ScalarRows const rows = recordings[r].reader->ReadScalars(entity, kVertices, status);
+    if (!status.IsOK() || rows.GetNumRows() == 0) {
+      error = std::string("its surface cannot be read: ") + status.GetDescription();
+      return false;
+    }
+    numValues = r == 0 ? rows.GetRow(0).size() : numValues;
+    std::vector<Key> keys;
+    keys.reserve(rows.GetNumRows());
+    for (size_t i = 0; i < rows.GetNumRows(); ++i) {
+      keys.emplace_back(rows.frames[i], rows.simulationTimesNs[i]);
+    }
+    auto const addKeyframe = [&](size_t sample, ptrdiff_t row) {
+      if (rows.GetRow(row).size() != numValues) {
+        error = "its surface's vertex count differs between rows or episodes";
+        return false;
+      }
+      surface.samples.push_back(static_cast<uint32_t>(episodes[r].firstSample + sample));
+      keyframes.insert(keyframes.end(), rows.GetRow(row).begin(), rows.GetRow(row).end());
+      return true;
+    };
+    std::vector<Key> const& clock = recordings[r].clock;
+    ptrdiff_t last = -1;
+    size_t lastSample = 0;
+    for (size_t i = 0; i < clock.size(); ++i) {
+      ptrdiff_t const row = std::upper_bound(keys.begin(), keys.end(), clock[i]) - keys.begin() - 1;
+      if (row < 0) {
+        // Before the surface's first row: drawn as that row, which keeps its own keyframe.
+        if (i == 0 && !addKeyframe(0, 0)) {
+          return false;
+        }
+        continue;
+      }
+      if (row == last) {
+        continue;
+      }
+      // A gap in the rows' frames after the last keyframed one is a hold: the frames between left
+      // out a surface that repeated it. It held until the last sample before the next row's frame,
+      // that frame's Record (the physics steps a frame decides come before it; ReadRecording keeps
+      // that sample), so a keyframe there ends the hold.
+      int64_t const nextFrame = last >= 0 ? rows.frames[last + 1] : 0;
+      if (last >= 0 && nextFrame > rows.frames[last] + 1) {
+        for (size_t j = i - 1; j > lastSample; --j) {
+          if (clock[j].first < nextFrame) {
+            if (!addKeyframe(j, last)) {
+              return false;
+            }
+            break;
+          }
+        }
+      }
+      last = row;
+      lastSample = i;
+      if (!addKeyframe(i, row)) {
+        return false;
+      }
+    }
+  }
+  if (keyframes.empty()) {
+    error = "its surface has no vertices";
+    return false;
+  }
+  bool ok = status.IsOK() && numValues % 3 == 0 && !triangles.empty() && triangles.size() % 3 == 0;
+  for (uint32_t const index : triangles) {
+    ok = ok && index < numValues / 3;
+  }
+  surface.indices = triangles;
+  if (!ok) {
+    error = "its surface's triangles do not index its vertices";
+    return false;
+  }
+  for (int k = 0; k < 3; ++k) {
+    double lo = keyframes[k];
+    double hi = keyframes[k];
+    for (size_t i = k; i < keyframes.size(); i += 3) {
+      lo = std::min(lo, keyframes[i]);
+      hi = std::max(hi, keyframes[i]);
+    }
+    surface.lo[k] = static_cast<mochi::real>(lo);
+    surface.extent[k] = static_cast<mochi::real>(hi - lo);
+  }
+  for (int c = 0; c < 8; ++c) {
+    mochi::Real3& corner = outCorners.emplace_back(surface.lo);
+    for (int k = 0; k < 3; ++k) {
+      corner[k] += (c >> k) & 1 ? surface.extent[k] : 0_r;
+    }
+  }
+  surface.positions.reserve(keyframes.size());
+  for (size_t i = 0; i < keyframes.size(); ++i) {
+    double const extent = surface.extent[i % 3];
+    double const step = extent > 0.0 ? (keyframes[i] - surface.lo[i % 3]) / extent : 0.0;
+    surface.positions.push_back(
+        static_cast<uint16_t>(std::lround(std::clamp(step, 0.0, 1.0) * kSurfaceSteps)));
+  }
+  visual.asset = assets.Add(DeformingSurfaceToBytes(surface), ".surface");
+  return true;
 }
 
 } // namespace
@@ -895,8 +1083,15 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
       }
     } else if (!mesh.empty()) {
       body.visual.tier = Tier::Mesh;
-    } else if (reader.HasComponent(entity + "/surface", kVertices, false)) {
-      undrawn.push_back(body.id + ": a soft or rod actor: not drawn");
+    } else if (reader.HasComponent(entity + kSurface, kVertices, false)) {
+      // A soft or rod actor: its surface, keyframed once every episode's samples are known. Its
+      // first row places it on the stage.
+      body.visual.tier = Tier::Surface;
+      mochi::Error status;
+      rec::ScalarRows const rows = reader.ReadScalars(entity + kSurface, kVertices, status);
+      if (rows.GetNumRows() != 0) {
+        mesh.assign(rows.GetRow(0).begin(), rows.GetRow(0).end());
+      }
     }
     bool const hasCollisionSkin = reader.HasComponent(entity, kSkinRestPositions, true);
     if (body.visual.tier == Tier::Frame && mesh.empty() && !bones.contains(entity) &&
@@ -982,8 +1177,13 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
     for (size_t b = 0; b < numWorldBodies; ++b) {
       std::string const& entity = entities[b];
       bool const inSubtree = entity == drawn || entity.starts_with(drawn + "/");
-      if (!inSubtree || bundle.bodies[b].visual.tier == Tier::Frame ||
-          bundle.bodies[b].visual.tier == Tier::Skin) {
+      Tier const tier = bundle.bodies[b].visual.tier;
+      if (inSubtree && tier == Tier::Surface) {
+        undrawn.push_back(
+            overlay + entity.substr(drawn.size()) +
+            ": overlays of soft and rod actors are not drawn");
+      }
+      if (!inSubtree || tier == Tier::Frame || tier == Tier::Skin || tier == Tier::Surface) {
         continue;
       }
       Body body;
@@ -1067,13 +1267,32 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
     bundle.episodes.push_back(episode);
   }
 
-  // The stage: the ground, pedestals, and every drawn body over the playlist, which framing shots
-  // frame and the ground grid covers.
+  std::vector<std::vector<mochi::Real3>> corners(numWorldBodies);
+  for (size_t b = 0; b < numWorldBodies; ++b) {
+    Body& body = bundle.bodies[b];
+    std::string error;
+    if (body.visual.tier == Tier::Surface &&
+        !AddSurface(
+            recordings,
+            bundle.episodes,
+            entities[b] + kSurface,
+            assets,
+            body.visual,
+            corners[b],
+            error)) {
+      outError = body.id + ": " + error;
+      return false;
+    }
+  }
+
+  // The stage: the ground, pedestals, and every drawn body over the playlist, a surface's whole
+  // motion included, which framing shots frame and the ground grid covers. A surface's first row
+  // places the ground.
   bundle.stage.groundHeight = PlaceGround(bundle, meshes);
   bundle.stage.pedestals = MakePedestals(bundle, meshes, bundle.stage.groundHeight);
   constexpr int kFramedSamples = 60; // per episode
   std::vector<mochi::Real3> const framed =
-      FramedPoints(bundle, meshes, SpreadSamples(bundle, kFramedSamples));
+      FramedPoints(bundle, meshes, corners, SpreadSamples(bundle, kFramedSamples));
   if (!framed.empty()) {
     GetBounds(framed, bundle.stage.lo, bundle.stage.hi);
   }

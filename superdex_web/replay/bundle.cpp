@@ -25,6 +25,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
 
 namespace superdex::replay {
@@ -388,6 +389,115 @@ bool ReadSkinnedMesh(std::string const& path, SkinnedMesh& out) {
     ok = ok && index < v;
   }
   return ok;
+}
+
+std::vector<char> DeformingSurfaceToBytes(DeformingSurface const& surface) {
+  uint32_t const counts[3] = {
+      static_cast<uint32_t>(surface.GetNumVertices()),
+      static_cast<uint32_t>(surface.indices.size() / 3),
+      static_cast<uint32_t>(surface.samples.size())};
+  float const box[6] = {
+      static_cast<float>(surface.lo[0]),
+      static_cast<float>(surface.lo[1]),
+      static_cast<float>(surface.lo[2]),
+      static_cast<float>(surface.extent[0]),
+      static_cast<float>(surface.extent[1]),
+      static_cast<float>(surface.extent[2])};
+  std::vector<char> bytes;
+  auto const append = [&bytes](void const* data, size_t size) {
+    bytes.insert(
+        bytes.end(), static_cast<char const*>(data), static_cast<char const*>(data) + size);
+  };
+  append(counts, sizeof(counts));
+  append(box, sizeof(box));
+  append(surface.indices.data(), surface.indices.size() * sizeof(uint32_t));
+  append(surface.samples.data(), surface.samples.size() * sizeof(uint32_t));
+  append(surface.positions.data(), surface.positions.size() * sizeof(uint16_t));
+  return bytes;
+}
+
+bool ReadDeformingSurface(std::string const& path, size_t numSamples, DeformingSurface& out) {
+  std::vector<char> bytes;
+  if (!ReadFile(path, bytes) || bytes.size() < 3 * sizeof(uint32_t) + 6 * sizeof(float)) {
+    return false;
+  }
+  char const* next = bytes.data();
+  auto const read = [&next](void* to, size_t size) {
+    std::copy_n(next, size, static_cast<char*>(to));
+    next += size;
+  };
+  uint32_t counts[3] = {};
+  float box[6] = {};
+  read(counts, sizeof(counts));
+  read(box, sizeof(box));
+  uint64_t const v = counts[0];
+  uint64_t const t = counts[1];
+  uint64_t const k = counts[2];
+  // In 64 bits, and v * k bounded by the file's size before it is scaled, so nothing wraps.
+  if (v == 0 || t == 0 || k == 0 || v * k > bytes.size() ||
+      bytes.size() !=
+          sizeof(counts) + sizeof(box) + (3 * t + k) * sizeof(uint32_t) +
+              3 * v * k * sizeof(uint16_t)) {
+    return false;
+  }
+  out.lo = {box[0], box[1], box[2]};
+  out.extent = {box[3], box[4], box[5]};
+  out.indices.resize(3 * t);
+  out.samples.resize(k);
+  out.positions.resize(3 * v * k);
+  read(out.indices.data(), out.indices.size() * sizeof(uint32_t));
+  read(out.samples.data(), out.samples.size() * sizeof(uint32_t));
+  read(out.positions.data(), out.positions.size() * sizeof(uint16_t));
+  // Increasing, so the last keyframe is the latest.
+  bool ok = std::adjacent_find(out.samples.begin(), out.samples.end(), std::greater_equal<>()) ==
+          out.samples.end() &&
+      out.samples.back() < numSamples;
+  for (int i = 0; i < 3; ++i) {
+    ok = ok && std::isfinite(box[i]) && std::isfinite(box[3 + i]) && box[3 + i] >= 0.0f;
+  }
+  for (uint32_t const index : out.indices) {
+    ok = ok && index < v;
+  }
+  return ok;
+}
+
+void GetSurfacePositions(
+    Bundle const& bundle,
+    DeformingSurface const& surface,
+    Cursor const& cursor,
+    std::vector<mochi::real>& outPositions) {
+  size_t const numValues = 3 * surface.GetNumVertices();
+  outPositions.resize(numValues);
+  if (numValues == 0) {
+    return;
+  }
+  // The last keyframe at or before sample A, and the episode's next, blended by time. A last
+  // keyframe in an earlier episode (only a corrupt file has one) gives way to the next.
+  Episode const& episode = bundle.episodes[cursor.episode];
+  auto const next = std::upper_bound(
+      surface.samples.begin(), surface.samples.end(), static_cast<uint32_t>(cursor.sampleA));
+  size_t a = next == surface.samples.begin() ? 0 : next - surface.samples.begin() - 1;
+  size_t b = a;
+  float weight = 0.0f;
+  bool const nextInEpisode = next != surface.samples.end() &&
+      *next < static_cast<uint32_t>(episode.firstSample + episode.numSamples);
+  if (nextInEpisode && surface.samples[a] < static_cast<uint32_t>(episode.firstSample)) {
+    a = b = next - surface.samples.begin();
+  } else if (nextInEpisode) {
+    b = next - surface.samples.begin();
+    double const timeA = bundle.times[cursor.sampleA];
+    double const time = timeA + cursor.alpha * (bundle.times[cursor.sampleB] - timeA);
+    double const from = bundle.times[surface.samples[a]];
+    double const to = bundle.times[surface.samples[b]];
+    weight =
+        to > from ? static_cast<float>(std::clamp((time - from) / (to - from), 0.0, 1.0)) : 0.0f;
+  }
+  uint16_t const* const pa = surface.positions.data() + a * numValues;
+  uint16_t const* const pb = surface.positions.data() + b * numValues;
+  for (size_t i = 0; i < numValues; ++i) {
+    float const q = pa[i] + weight * (static_cast<float>(pb[i]) - pa[i]);
+    outPositions[i] = surface.lo[i % 3] + surface.extent[i % 3] * (q / kSurfaceSteps);
+  }
 }
 
 mochi::TransformRT PoseFromFloats(float const* values) {

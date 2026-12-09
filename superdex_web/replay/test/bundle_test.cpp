@@ -22,6 +22,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <limits>
 #include <random>
 #include <string>
 #include <utility>
@@ -257,6 +258,99 @@ TEST(ReplayBundleTest, ASkinnedMeshReadsBackAsWritten) {
   std::fwrite(bytes.data(), 1, bytes.size() - 4, file);
   std::fclose(file);
   EXPECT_FALSE(ReadSkinnedMesh(path, read));
+}
+
+// One vertex of a surface over MakeBundle's samples: keyframes at x = 0 m and 2 m at the first
+// episode's first and last samples, and at 1 m at the second episode's first.
+DeformingSurface MakeSurface() {
+  DeformingSurface surface;
+  surface.extent = {2_r, 0_r, 0_r};
+  surface.indices = {0, 0, 0};
+  surface.samples = {0, 2, 3};
+  uint16_t constexpr kEnd = std::numeric_limits<uint16_t>::max();
+  surface.positions = {0, 0, 0, kEnd, 0, 0, kEnd / 2 + 1, 0, 0};
+  return surface;
+}
+
+float SurfaceXAt(Bundle const& bundle, DeformingSurface const& surface, double time) {
+  std::vector<mochi::real> positions;
+  GetSurfacePositions(bundle, surface, Locate(bundle, time), positions);
+  return positions[0];
+}
+
+TEST(ReplayBundleTest, ASurfaceBlendsBetweenItsKeyframesByTimeAndHoldsItsEpisodesLast) {
+  Bundle const bundle = MakeBundle();
+  DeformingSurface const surface = MakeSurface();
+  // Between the first episode's keyframes 1 s apart, across a sample without one.
+  EXPECT_NEAR(SurfaceXAt(bundle, surface, 0.25), 0.5, kTolerance);
+  EXPECT_NEAR(SurfaceXAt(bundle, surface, 0.75), 1.5, kTolerance);
+  // The second episode's only keyframe holds, and the first episode's does not carry over.
+  EXPECT_NEAR(SurfaceXAt(bundle, surface, 2.5), 1.0, 1e-4);
+}
+
+TEST(ReplayBundleTest, ADeformingSurfaceReadsBackAsWritten) {
+  TestFolder folder;
+  DeformingSurface const surface = MakeSurface();
+  std::string const path = folder.Path() + "/pad.surface";
+  std::vector<char> const bytes = DeformingSurfaceToBytes(surface);
+  std::FILE* file = std::fopen(path.c_str(), "wb");
+  std::fwrite(bytes.data(), 1, bytes.size(), file);
+  std::fclose(file);
+  DeformingSurface read;
+  size_t const numSamples = surface.samples.back() + 1;
+  ASSERT_TRUE(ReadDeformingSurface(path, numSamples, read));
+  EXPECT_EQ(read.extent, surface.extent);
+  EXPECT_EQ(read.indices, surface.indices);
+  EXPECT_EQ(read.samples, surface.samples);
+  EXPECT_EQ(read.positions, surface.positions);
+  // A truncated file is refused.
+  file = std::fopen(path.c_str(), "wb");
+  std::fwrite(bytes.data(), 1, bytes.size() - 2, file);
+  std::fclose(file);
+  EXPECT_FALSE(ReadDeformingSurface(path, numSamples, read));
+}
+
+TEST(ReplayBundleTest, ASurfaceWithAKeyframePastTheBundlesSamplesIsRefused) {
+  TestFolder folder;
+  DeformingSurface const surface = MakeSurface();
+  std::string const path = folder.Path() + "/pad.surface";
+  std::vector<char> const bytes = DeformingSurfaceToBytes(surface);
+  std::FILE* file = std::fopen(path.c_str(), "wb");
+  std::fwrite(bytes.data(), 1, bytes.size(), file);
+  std::fclose(file);
+  // Its last keyframe is sample 3, which a bundle of 3 samples does not have.
+  DeformingSurface read;
+  EXPECT_FALSE(ReadDeformingSurface(path, 3, read));
+  EXPECT_TRUE(ReadDeformingSurface(path, 4, read));
+}
+
+TEST(ReplayBundleTest, ACorruptSurfaceIsRefused) {
+  TestFolder folder;
+  std::string const path = folder.Path() + "/pad.surface";
+  auto const refused = [&path](DeformingSurface const& surface) {
+    std::vector<char> const bytes = DeformingSurfaceToBytes(surface);
+    std::FILE* file = std::fopen(path.c_str(), "wb");
+    std::fwrite(bytes.data(), 1, bytes.size(), file);
+    std::fclose(file);
+    DeformingSurface read;
+    return !ReadDeformingSurface(path, 4, read);
+  };
+  EXPECT_FALSE(refused(MakeSurface()));
+  // No vertices or triangles, with one keyframe.
+  DeformingSurface empty;
+  empty.samples = {0};
+  EXPECT_TRUE(refused(empty));
+  // Two keyframes at one sample.
+  DeformingSurface repeated = MakeSurface();
+  repeated.samples = {0, 2, 2};
+  EXPECT_TRUE(refused(repeated));
+  // A box that is not finite, or turned inside out.
+  DeformingSurface notFinite = MakeSurface();
+  notFinite.lo[1] = std::numeric_limits<mochi::real>::quiet_NaN();
+  EXPECT_TRUE(refused(notFinite));
+  DeformingSurface insideOut = MakeSurface();
+  insideOut.extent[0] = -2_r;
+  EXPECT_TRUE(refused(insideOut));
 }
 
 TEST(ReplayBundleTest, ASkinNamingABodyTheBundleLacksIsRefused) {

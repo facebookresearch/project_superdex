@@ -12,10 +12,12 @@ the camera shots. Its files are named by content hash, so bundles can share them
 | `assets/<XXH3-64>.glb` | Render models and skins |
 | `assets/<XXH3-64>.f32` | Collision meshes: x y z, three vertices per triangle, in the body's frame |
 | `assets/<XXH3-64>.skin` | Skinned collision meshes (`SkinnedMesh` in `bundle.h`) |
+| `assets/<XXH3-64>.surface` | Soft and rod actors' surfaces, keyframed (`DeformingSurface` in `bundle.h`) |
 
-Numbers are little-endian. A body is drawn as a `Model`, a `Skin`, its collision mesh (`Mesh`) or
-nothing (`Frame`). It also carries its `collision` mesh, if any, so that a viewer can draw collision
-meshes instead or as well. A body that never moves is stored once (`static`). A skin that collides
+Numbers are little-endian. A body is drawn as a `Model`, a `Skin`, its collision mesh (`Mesh`), its
+recorded surface (`Surface`: a soft or rod actor) or nothing (`Frame`). It also carries its
+`collision` mesh, if any, so that a viewer can draw collision meshes instead or as well. A body that
+never moves is stored once (`static`). A skin that collides
 (a glove) is a `collisionSkin` on its actor's root: the file and each bone's link body and rest pose.
 
 Within an episode positions blend linearly and rotations spherically, except that a body faster
@@ -32,8 +34,10 @@ It reads any superdex_recorder recording (Lab, tuner, teleop, ...), with bodies 
 `PhysicsRecorder` records them:
 
 - **Bodies**: every entity under `world/` with a transform, posed by composing the transforms down
-  its entity path, latest at each sample. Samples are the transform rows' times, at most
-  `--max-rate` per second (60 by default; 0 keeps them all).
+  its entity path, latest at each sample. Samples are the times of the Records
+  (`data/physics/frames`), the transform rows and the surfaces' rows, at most `--max-rate` per
+  second (60 by default; 0 keeps them all). The cap never drops a surface's first row, the row a
+  hold starts at, the end of the hold, or the changed row after it.
 - **Visuals**: the render model `PhysicsRecorder` recorded on a body, or the skin `RoboticsRecorder`
   recorded on its robot (files relative to the SuperDex folder: `--superdex-root`, else the outermost
   folder above the working directory whose `assets/` holds a `.superdex_root` marker, else, run from
@@ -42,9 +46,14 @@ It reads any superdex_recorder recording (Lab, tuner, teleop, ...), with bodies 
   `superdex.physics.link_name`: its skin draws on the actor, bound to those links, and the links it
   lists in `superdex.render.hidden_links` draw nothing. A robot two actors share a name with is
   drawn link by link, and a model missing from the checkout falls back to the collision mesh (the
-  summary says both). Every episode must draw each body the same way.
+  summary says both). A soft or rod actor draws the surface `PhysicsRecorder` records for it (a
+  rod's contact skin), keyframed at the samples where it changes. The recorder leaves out a surface
+  that repeats the last one (a sleeping actor), so a gap in its frames is a hold: the surface stays
+  put until the frame before its next row and changes over that frame only. Every episode must draw
+  each body the same way.
 - **Overlays**: an entity outside `world/` with a transform and `superdex.render.body` is a
-  see-through copy of the body it names at its own pose, in the layer of its parent path.
+  see-through copy of the body it names at its own pose, in the layer of its parent path. An overlay
+  of a soft or rod actor draws nothing (the summary says so).
 - **Stage**: the ground is the top of a floor (a static body at least 1 m wide that everything else
   stands on, then not drawn), else under the articulated bodies; a pedestal stands under each fixed
   articulated base that floats; `lo` and `hi` bound every drawn body, for the ground grid. A

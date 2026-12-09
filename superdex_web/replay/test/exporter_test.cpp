@@ -30,6 +30,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace superdex::replay {
@@ -720,6 +721,396 @@ TEST(ReplayExporterTest, AnOutputFolderThatCannotBeMadeIsReported) {
   std::string error;
   EXPECT_FALSE(Export(options, summary, error));
   EXPECT_NE(error.find("cannot write"), std::string::npos) << error;
+}
+
+// One episode of a soft pad, a triangle a metre wide whose third vertex rises 0.1 m a frame, frames
+// 0.1 s apart, except at frame 3, which records the same surface as frame 2. Its root moves 1 cm a
+// frame along x, or with @p rootStill stays put (static, though no floor).
+fs::path RecordSoftPad(fs::path const& folder, bool rootStill = false) {
+  rec::Recorder recorder{{.outputDirectory = folder}};
+  mochi::Error error;
+  auto episode = recorder.BeginEpisode({}, error);
+  EXPECT_NE(episode, nullptr) << error.ToString();
+  auto* const root = episode->CreateTransformSeries("world/pad", error);
+  std::array<uint32_t, 3> const triangle{0, 1, 2};
+  auto* const surface = episode->CreateDeformableMeshSeries(
+      "world/pad/surface", 3, triangle, {255, 255, 255, 255}, error);
+  std::array<mochi::real, 9> const normals{0_r, 0_r, 1_r, 0_r, 0_r, 1_r, 0_r, 0_r, 1_r};
+  for (uint64_t frame = 0; frame < 5; ++frame) {
+    rec::SampleTime const time{
+        .frame = frame, .simulationTimeSec = 0.1 * static_cast<double>(frame)};
+    auto const step = static_cast<mochi::real>(frame);
+    auto const z = 0.1_r * (frame == 3 ? 2_r : step);
+    std::array<mochi::real, 9> const positions{0_r, 0_r, 0_r, 1_r, 0_r, 0_r, 0_r, 1_r, z};
+    root->Append(time, {rootStill ? 0_r : 0.01_r * step, 0_r, 0.5_r}, {0_r, 0_r, 0_r, 1_r}, error);
+    surface->Append(time, positions, normals, error);
+  }
+  episode->CommitSync(error);
+  EXPECT_TRUE(error.IsOK()) << error.ToString();
+  return episode->GetOutputPath();
+}
+
+// One episode of the pad recorded as SuperDex Lab records: a frame every 0.1 s, its third vertex
+// at height @p heights[f] at frame f's Record, and three physics steps 25 ms apart before each
+// frame recording only the root's transform, which moves 1 cm a step, or with @p rootStill stays
+// put. A height that repeats the one before is a surface the recorder leaves out.
+fs::path
+RecordLabPad(fs::path const& folder, std::vector<float> const& heights, bool rootStill = false) {
+  rec::Recorder recorder{{.outputDirectory = folder}};
+  mochi::Error error;
+  auto episode = recorder.BeginEpisode({}, error);
+  EXPECT_NE(episode, nullptr) << error.ToString();
+  auto* const root = episode->CreateTransformSeries("world/pad", error);
+  std::array<uint32_t, 3> const triangle{0, 1, 2};
+  auto* const surface = episode->CreateDeformableMeshSeries(
+      "world/pad/surface", 3, triangle, {255, 255, 255, 255}, error);
+  std::array<mochi::real, 9> const normals{0_r, 0_r, 1_r, 0_r, 0_r, 1_r, 0_r, 0_r, 1_r};
+  constexpr int kSteps = 4; // physics steps a frame
+  for (uint64_t frame = 0; frame < heights.size(); ++frame) {
+    for (int step = frame == 0 ? kSteps : 1; step <= kSteps; ++step) {
+      double const t = 0.1 * (static_cast<double>(frame) - 1.0) + 0.025 * step;
+      rec::SampleTime const time{.frame = frame, .simulationTimeSec = t};
+      auto const x = rootStill ? 0_r : static_cast<mochi::real>(0.4 * t);
+      root->Append(time, {x, 0_r, 0.5_r}, {0_r, 0_r, 0_r, 1_r}, error);
+      if (step == kSteps) {
+        std::array<mochi::real, 9> const positions{
+            0_r, 0_r, 0_r, 1_r, 0_r, 0_r, 0_r, 1_r, heights[frame]};
+        surface->Append(time, positions, normals, error);
+      }
+    }
+  }
+  episode->CommitSync(error);
+  EXPECT_TRUE(error.IsOK()) << error.ToString();
+  return episode->GetOutputPath();
+}
+
+// The pad's surface as exported, and its third vertex's height at playlist time @p time.
+DeformingSurface ReadPadSurface(ExportOptions const& options, Bundle const& bundle) {
+  Body const* pad = Find(bundle, "pad");
+  EXPECT_NE(pad, nullptr);
+  EXPECT_EQ(pad->visual.tier, Tier::Surface);
+  DeformingSurface surface;
+  EXPECT_TRUE(ReadDeformingSurface(
+      (fs::path(options.out) / pad->visual.asset).string(), bundle.times.size(), surface));
+  return surface;
+}
+
+double TipHeightAt(Bundle const& bundle, DeformingSurface const& surface, double time) {
+  std::vector<mochi::real> positions;
+  GetSurfacePositions(bundle, surface, Locate(bundle, time), positions);
+  return positions[8];
+}
+
+TEST(ReplayExporterTest, ASoftActorDrawsItsSurfaceKeyframedWhereItChangesInEachEpisode) {
+  TestFolder folder;
+  fs::path const first = RecordSoftPad(folder.Path());
+  fs::path const second = RecordSoftPad(folder.Path());
+  ExportOptions const options = Options(folder.Path(), {first, second});
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(options, bundle, error)) << error;
+  DeformingSurface const surface = ReadPadSurface(options, bundle);
+  // Frame 3 repeats frame 2, so the recorder left its surface out; its keyframe ends that hold.
+  ExpectTimes(bundle, {0.0, 0.1, 0.2, 0.3, 0.4, 0.0, 0.1, 0.2, 0.3, 0.4});
+  EXPECT_EQ(surface.samples, (std::vector<uint32_t>{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}));
+  EXPECT_EQ(surface.indices, (std::vector<uint32_t>{0, 1, 2}));
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.15), 0.15, 1e-5);
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.3), 0.2, 1e-5);
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.35), 0.3, 1e-5);
+  // The second episode starts after the first's 0.4 s and its 0.5 s hold.
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.9 + 0.15), 0.15, 1e-5);
+}
+
+TEST(ReplayExporterTest, ASurfaceBlendsOverEachFramesPhysicsSteps) {
+  TestFolder folder;
+  ExportOptions const options =
+      Options(folder.Path(), {RecordLabPad(folder.Path(), {0.0f, 0.1f, 0.2f, 0.3f, 0.4f})});
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(options, bundle, error)) << error;
+  DeformingSurface const surface = ReadPadSurface(options, bundle);
+  // Keyframes at the frames' Records only, every fourth sample; the steps between blend.
+  EXPECT_EQ(surface.samples, (std::vector<uint32_t>{0, 4, 8, 12, 16}));
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.125), 0.125, 1e-5);
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.15), 0.15, 1e-5);
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.375), 0.375, 1e-5);
+}
+
+TEST(ReplayExporterTest, ASurfaceHoldsUntilTheFrameBeforeItsNextRowThenBlendsOverOneFrame) {
+  TestFolder folder;
+  // Frames 3 and 4 repeat frame 2: the surface rests, then changes over frame 5's steps.
+  ExportOptions const options =
+      Options(folder.Path(), {RecordLabPad(folder.Path(), {0.0f, 0.1f, 0.2f, 0.2f, 0.2f, 0.5f})});
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(options, bundle, error)) << error;
+  DeformingSurface const surface = ReadPadSurface(options, bundle);
+  // A keyframe at frame 4's Record (sample 16) ends the hold.
+  EXPECT_EQ(surface.samples, (std::vector<uint32_t>{0, 4, 8, 16, 20}));
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.3), 0.2, 1e-5);
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.4), 0.2, 1e-5);
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.45), 0.35, 1e-5);
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.475), 0.425, 1e-5);
+}
+
+TEST(ReplayExporterTest, AHoldWithNothingElseRecordedEndsAtTheFrameBeforeTheNextRow) {
+  TestFolder folder;
+  // As above, but nothing moves in the hold, so frames 3 and 4 recorded nothing at all.
+  ExportOptions const options = Options(
+      folder.Path(),
+      {RecordLabPad(folder.Path(), {0.0f, 0.1f, 0.2f, 0.2f, 0.2f, 0.5f}, /*rootStill=*/true)});
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(options, bundle, error)) << error;
+  DeformingSurface const surface = ReadPadSurface(options, bundle);
+  // A sample at frame 4's time (0.4 s), which the rows' even frames give, ends the hold.
+  ExpectTimes(bundle, {0.0, 0.1, 0.2, 0.4, 0.5});
+  EXPECT_EQ(surface.samples, (std::vector<uint32_t>{0, 1, 2, 3, 4}));
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.3), 0.2, 1e-5);
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.45), 0.35, 1e-5);
+}
+
+TEST(ReplayExporterTest, ASurfaceWithoutVerticesIsRefused) {
+  TestFolder folder;
+  rec::Recorder recorder{{.outputDirectory = folder.Path()}};
+  mochi::Error status;
+  auto episode = recorder.BeginEpisode({}, status);
+  ASSERT_NE(episode, nullptr) << status.ToString();
+  auto* const root = episode->CreateTransformSeries("world/pad", status);
+  auto* const surface = episode->CreateDeformableMeshSeries(
+      "world/pad/surface", 0, std::span<uint32_t const>{}, {255, 255, 255, 255}, status);
+  ASSERT_TRUE(status.IsOK()) << status.ToString();
+  for (uint64_t frame = 0; frame < 2; ++frame) {
+    rec::SampleTime const time{
+        .frame = frame, .simulationTimeSec = 0.1 * static_cast<double>(frame)};
+    root->Append(time, {0_r, 0_r, 0.5_r}, {0_r, 0_r, 0_r, 1_r}, status);
+    surface->Append(time, {}, {}, status);
+  }
+  episode->CommitSync(status);
+  ASSERT_TRUE(status.IsOK()) << status.ToString();
+  Bundle bundle;
+  std::string error;
+  EXPECT_FALSE(ExportAndRead(Options(folder.Path(), {episode->GetOutputPath()}), bundle, error));
+  EXPECT_NE(error.find("no vertices"), std::string::npos) << error;
+}
+
+TEST(ReplayExporterTest, ASurfaceSetsSamplesWhereItsRootStaysPutAtMostTheMaxRateApart) {
+  TestFolder folder;
+  ExportOptions options =
+      Options(folder.Path(), {RecordSoftPad(folder.Path(), /*rootStill=*/true)});
+  options.maxRateHz = 5.0;
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(options, bundle, error)) << error;
+  DeformingSurface const surface = ReadPadSurface(options, bundle);
+  // The surface's rows at 0, 0.1, 0.2 and 0.4 s, at most 5 a second, besides frame 3 (0.3 s), where
+  // its hold from 0.2 s ends: the sample a hold starts or ends at is kept at any rate.
+  ExpectTimes(bundle, {0.0, 0.2, 0.3, 0.4});
+  EXPECT_EQ(surface.samples, (std::vector<uint32_t>{0, 1, 2, 3}));
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.3), 0.2, 1e-5);
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.35), 0.3, 1e-5);
+}
+
+// The pad's surface at one row: its frame, time [s] and third vertex's height [m].
+struct PadRow {
+  uint64_t frame = 0;
+  double time = 0.0;
+  float height = 0.0f;
+};
+
+// One episode of the pad, row by row: its root's transform at each of @p root (moving 1 cm along x
+// a row, @p rootZ high), its surface (triangle @p triangle) at each of @p rows, and a Record
+// (data/physics/frames, as PhysicsRecorder writes every frame) at each of @p records.
+struct PadEpisode {
+  std::vector<rec::SampleTime> root;
+  std::vector<PadRow> rows;
+  std::vector<rec::SampleTime> records;
+  float rootZ = 0.5f;
+  std::array<uint32_t, 3> triangle{0, 1, 2};
+};
+
+rec::SampleTime When(uint64_t frame, double seconds) {
+  return {.frame = frame, .simulationTimeSec = seconds};
+}
+
+fs::path RecordPad(fs::path const& folder, PadEpisode const& pad) {
+  rec::Recorder recorder{{.outputDirectory = folder}};
+  mochi::Error error;
+  auto episode = recorder.BeginEpisode({}, error);
+  EXPECT_NE(episode, nullptr) << error.ToString();
+  auto* const root = episode->CreateTransformSeries("world/pad", error);
+  auto* const surface = pad.rows.empty()
+      ? nullptr
+      : episode->CreateDeformableMeshSeries(
+            "world/pad/surface", 3, pad.triangle, {255, 255, 255, 255}, error);
+  auto* const records = pad.records.empty()
+      ? nullptr
+      : episode->CreateScalarSeries(
+            "data/physics/frames",
+            {Field("superdex.archetypes.PhysicsFrame", "superdex.physics.step_dt_sec")},
+            error);
+  // Every row in time order: 0 a root's, 1 a surface's, 2 a Record, with its index.
+  std::vector<std::tuple<uint64_t, double, int, size_t>> order;
+  for (size_t i = 0; i < pad.root.size(); ++i) {
+    order.emplace_back(pad.root[i].frame, pad.root[i].simulationTimeSec, 0, i);
+  }
+  for (size_t i = 0; i < pad.rows.size(); ++i) {
+    order.emplace_back(pad.rows[i].frame, pad.rows[i].time, 1, i);
+  }
+  for (size_t i = 0; i < pad.records.size(); ++i) {
+    order.emplace_back(pad.records[i].frame, pad.records[i].simulationTimeSec, 2, i);
+  }
+  std::sort(order.begin(), order.end());
+  std::array<mochi::real, 9> const normals{0_r, 0_r, 1_r, 0_r, 0_r, 1_r, 0_r, 0_r, 1_r};
+  for (auto const& [frame, time, kind, i] : order) {
+    rec::SampleTime const at{.frame = frame, .simulationTimeSec = time};
+    if (kind == 0) {
+      auto const x = 0.01_r * static_cast<mochi::real>(i);
+      root->Append(at, {x, 0_r, pad.rootZ}, {0_r, 0_r, 0_r, 1_r}, error);
+    } else if (kind == 1) {
+      std::array<mochi::real, 9> const positions{
+          0_r, 0_r, 0_r, 1_r, 0_r, 0_r, 0_r, 1_r, pad.rows[i].height};
+      surface->Append(at, positions, normals, error);
+    } else {
+      std::array<mochi::real, 1> const step{0.005_r};
+      std::array<mochi::Span<mochi::real const>, 1> const fields{step};
+      records->Append(at, fields, error);
+    }
+  }
+  episode->CommitSync(error);
+  EXPECT_TRUE(error.IsOK()) << error.ToString();
+  return episode->GetOutputPath();
+}
+
+// Frames 10 to 13 at 1.000, 1.090, 1.095 and 1.100 s; the root moves at frame 11, and the surface
+// rests from frame 10 until frame 13.
+PadEpisode UnevenFrames() {
+  PadEpisode pad;
+  pad.root = {When(10, 1.0), When(11, 1.09)};
+  pad.rows = {{10, 1.0, 0.0f}, {13, 1.1, 0.3f}};
+  return pad;
+}
+
+TEST(ReplayExporterTest, AHoldEndsAtItsLastFramesRecordWhenFramesAreUneven) {
+  TestFolder folder;
+  PadEpisode pad = UnevenFrames();
+  pad.records = {When(10, 1.0), When(11, 1.09), When(12, 1.095), When(13, 1.1)};
+  ExportOptions const options = Options(folder.Path(), {RecordPad(folder.Path(), pad)});
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(options, bundle, error)) << error;
+  DeformingSurface const surface = ReadPadSurface(options, bundle);
+  // Frame 12's Record (1.095 s) ends the hold.
+  ExpectTimes(bundle, {0.0, 0.09, 0.095, 0.1});
+  EXPECT_EQ(surface.samples, (std::vector<uint32_t>{0, 2, 3}));
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.095), 0.0, 1e-5);
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.0975), 0.15, 1e-5);
+}
+
+TEST(ReplayExporterTest, WithoutRecordsAHoldEndsBetweenTheSamplesAroundIt) {
+  TestFolder folder;
+  ExportOptions const options = Options(folder.Path(), {RecordPad(folder.Path(), UnevenFrames())});
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(options, bundle, error)) << error;
+  DeformingSurface const surface = ReadPadSurface(options, bundle);
+  // Evenly spaced frames would end the hold at 1.067 s, before frame 11's sample: it ends at
+  // that sample's time instead, so times stay in order.
+  ExpectTimes(bundle, {0.0, 0.09, 0.09, 0.1});
+  EXPECT_EQ(surface.samples, (std::vector<uint32_t>{0, 2, 3}));
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.095), 0.15, 1e-5);
+}
+
+TEST(ReplayExporterTest, TheChangedRowAfterAHoldIsKeptAtAnyRate) {
+  TestFolder folder;
+  // Frames at 120 Hz with the root moving every frame, and the surface's rows at frames 10, 20 and
+  // 21 (its tip at 0, 8 and 2 cm), thinned to 60 Hz.
+  PadEpisode pad;
+  for (uint64_t frame = 0; frame <= 21; ++frame) {
+    pad.root.push_back(When(frame, static_cast<double>(frame) / 120.0));
+  }
+  pad.rows = {{10, 10.0 / 120.0, 0.0f}, {20, 20.0 / 120.0, 0.08f}, {21, 21.0 / 120.0, 0.02f}};
+  ExportOptions options = Options(folder.Path(), {RecordPad(folder.Path(), pad)});
+  options.maxRateHz = 60.0;
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(options, bundle, error)) << error;
+  DeformingSurface const surface = ReadPadSurface(options, bundle);
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 19.0 / 120.0), 0.0, 1e-5);
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 20.0 / 120.0), 0.08, 1e-5);
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 21.0 / 120.0), 0.02, 1e-5);
+}
+
+TEST(ReplayExporterTest, AnEpisodeRunsToItsLastRecordAfterEverythingRests) {
+  TestFolder folder;
+  // The pad deforms at frame 1 and then rests, while frames go on to frame 10, 0.1 s apart.
+  PadEpisode pad;
+  for (uint64_t frame = 0; frame <= 10; ++frame) {
+    pad.records.push_back(When(frame, 0.1 * static_cast<double>(frame)));
+  }
+  pad.root = {When(0, 0.0)};
+  pad.rows = {{0, 0.0, 0.0f}, {1, 0.1, 0.1f}};
+  ExportOptions const options = Options(folder.Path(), {RecordPad(folder.Path(), pad)});
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(options, bundle, error)) << error;
+  DeformingSurface const surface = ReadPadSurface(options, bundle);
+  EXPECT_NEAR(GetDuration(bundle), 1.0, 1e-9);
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.7), 0.1, 1e-5);
+}
+
+TEST(ReplayExporterTest, BeforeItsFirstRowASurfaceDrawsThatRow) {
+  TestFolder folder;
+  // The root moves from frame 0, 0.1 s apart; the surface is recorded from frame 3 (its tip at
+  // 0.2 m) and changes at frame 4 (0.6 m).
+  PadEpisode pad;
+  for (uint64_t frame = 0; frame <= 4; ++frame) {
+    pad.root.push_back(When(frame, 0.1 * static_cast<double>(frame)));
+  }
+  pad.rows = {{3, 0.3, 0.2f}, {4, 0.4, 0.6f}};
+  ExportOptions const options = Options(folder.Path(), {RecordPad(folder.Path(), pad)});
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(options, bundle, error)) << error;
+  DeformingSurface const surface = ReadPadSurface(options, bundle);
+  EXPECT_EQ(surface.samples, (std::vector<uint32_t>{0, 3, 4}));
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.1), 0.2, 1e-5);
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.3), 0.2, 1e-5);
+  EXPECT_NEAR(TipHeightAt(bundle, surface, 0.35), 0.4, 1e-5);
+}
+
+TEST(ReplayExporterTest, TheStageCoversASurfacesWholeMotionAndItsFirstRowPlacesTheGround) {
+  TestFolder folder;
+  // A pad resting 0.3 m down whose tip rises 0.3 m, then sinks 0.2 m below where it started.
+  PadEpisode pad;
+  pad.rootZ = -0.3f;
+  pad.root = {When(0, 0.0)};
+  pad.rows = {{0, 0.0, 0.0f}, {1, 0.1, 0.3f}, {2, 0.2, -0.2f}};
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {RecordPad(folder.Path(), pad)}), bundle, error))
+      << error;
+  EXPECT_NEAR(bundle.stage.hi[2], 0.0, 1e-5);
+  EXPECT_NEAR(bundle.stage.lo[2], -0.5, 1e-5);
+  EXPECT_NEAR(bundle.stage.groundHeight, -0.3, 1e-5);
+}
+
+TEST(ReplayExporterTest, EpisodesWhoseSurfacesDifferAreRefused) {
+  TestFolder folder;
+  PadEpisode pad;
+  pad.root = {When(0, 0.0), When(1, 0.1)};
+  pad.rows = {{0, 0.0, 0.0f}, {1, 0.1, 0.1f}};
+  fs::path const first = RecordPad(folder.Path(), pad);
+  // Its triangle wound the other way.
+  PadEpisode other = pad;
+  other.triangle = {0, 2, 1};
+  ExpectDrawnDifferently(
+      folder.Path(), first, RecordPad(folder.Path(), other), "world/pad/surface");
+  // No surface at all.
+  other = pad;
+  other.rows.clear();
+  ExpectDrawnDifferently(
+      folder.Path(), first, RecordPad(folder.Path(), other), "world/pad/surface");
 }
 
 TEST(ReplayExporterTest, ARecordingWithoutTransformsIsRefused) {
