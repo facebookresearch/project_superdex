@@ -47,11 +47,21 @@ update_normalization): more rows that far out is the distribution moving, which 
 follow."""
 
 
+def fused_adam(adam: torch.optim.Adam) -> torch.optim.Adam:
+    """`adam`, not yet stepped, as torch's fused Adam with the same parameter groups and
+    settings."""
+    fused = {"foreach": None, "fused": True}
+    return torch.optim.Adam(
+        [{**group, **fused} for group in adam.param_groups],
+        **{**adam.defaults, **fused},
+    )
+
+
 class RowWeightedPPO(PPO):
     """RSL-RL's PPO, unchanged on one rank, except that an optimizer step whose gradients are not
     all finite is skipped (and counted in `skipped_steps`) instead of writing NaNs into the
-    parameters. The gradients are reduced over the ranks before the step, so every rank skips the
-    same steps."""
+    parameters, and that Adam steps with torch's fused kernel (`fused_adam`). The gradients are
+    reduced over the ranks before the step, so every rank skips the same steps."""
 
     local_rows: int = 0
     global_rows: int = 0
@@ -71,6 +81,8 @@ class RowWeightedPPO(PPO):
         if self.is_multi_gpu:
             # reduce_parameters clips; RSL-RL's own clip then multiplies by exactly 1.
             self.max_grad_norm = math.inf
+        if type(self.optimizer) is torch.optim.Adam:
+            self.optimizer = fused_adam(self.optimizer)
         optimizer = self.optimizer
         step = optimizer.step
 
