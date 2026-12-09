@@ -4470,6 +4470,14 @@ def load_shapes(prefab: ScenePrefab, root_path: str) -> None:
         :func:`~superdex.physics.prefab.ensure_fully_loaded` to avoid reloading
         them.
 
+    Note:
+        It also sets the render model of each rigid actor and articulated link that
+        names a render model file
+        (:attr:`~superdex.physics.RigidActorParams.render_model`,
+        :attr:`~superdex.physics.ArticulatedLinkParams.render_model`), placed by
+        :func:`~superdex.physics.prefab.get_render_model_placement` with the actor
+        and prefab scales its shape is baked with.
+
     Warning:
         Shapes are loaded from nested prefabs only if those prefabs are already
         loaded. Use :func:`~superdex.physics.prefab.ensure_fully_loaded` if any

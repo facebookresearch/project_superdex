@@ -5392,6 +5392,13 @@ class RenderModelParams:
     """
     file: str
     """Path of the render model file, kept as given. SuperDex Physics does not open it.
+
+    Note:
+        For a prefab's rigid actors and articulated links,
+        :func:`~superdex.physics.prefab.load_shapes` sets it to their model file
+        resolved like their shape files
+        (:func:`~superdex.physics.prefab.get_prefab_full_path`), without
+        normalizing, so on Windows it can mix separators.
     """
     @property
     def scale(self) -> Real3:

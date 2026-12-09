@@ -685,6 +685,8 @@
 ///
 /// @brief Path of the render model file, kept as given. SuperDex Physics does not open it.
 ///
+/// @note For a prefab's rigid actors and articulated links, @ref mochi::prefab::LoadShapes "prefab::LoadShapes" sets it to their model file resolved like their shape files (@ref mochi::prefab::GetPrefabFullPath "prefab::GetPrefabFullPath"), without normalizing, so on Windows it can mix separators.
+///
 
 /// @var mochi::RenderModelParams::scale
 ///
@@ -8911,6 +8913,7 @@
 /// @note Use this if the file was loaded via @ref mochi::prefab::ShallowLoadFromFile "ShallowLoadFromFile" or @ref mochi::prefab::ShallowLoadFromJsonString "ShallowLoadFromJsonString" or if the @ref mochi::prefab::ScenePrefab "ScenePrefab" was created procedurally.
 /// @note You do not need to call this after @ref mochi::prefab::LoadFromFile "LoadFromFile" or @ref mochi::prefab::LoadFromJsonString "LoadFromJsonString" because they load all nested content for you.
 /// @note Calling this function again reloads previously loaded shapes to reflect changes to shape file paths or transforms. Use @ref mochi::prefab::EnsureFullyLoaded "EnsureFullyLoaded" to avoid reloading them.
+/// @note It also sets the render model of each rigid actor and articulated link that names a render model file (@ref mochi::RigidActorParams::renderModel "RigidActorParams::renderModel", @ref mochi::ArticulatedLinkParams::renderModel "ArticulatedLinkParams::renderModel"), placed by @ref mochi::prefab::GetRenderModelPlacement "GetRenderModelPlacement" with the actor and prefab scales its shape is baked with.
 ///
 /// @warning Shapes are loaded from nested prefabs only if those prefabs are already loaded. Use @ref mochi::prefab::EnsureFullyLoaded "EnsureFullyLoaded" if any nested prefabs may be unloaded.
 ///

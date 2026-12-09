@@ -309,6 +309,25 @@ static void LoadPrefabActorShape(
   cachedHandleRef = outShapeHandle;
 }
 
+// Fills the render model params of a prefab actor or link from its render model fields: the file
+// resolved like its shape file, placed where its shape is baked at `scale`.
+template <typename ActorPrefab>
+static void LoadRenderModel(
+    ActorPrefab& actor,
+    real scale,
+    std::string_view rootPath,
+    std::string_view prefabFilePath) {
+  if (actor.renderModelFile.empty()) {
+    actor.renderModel.reset();
+    return;
+  }
+  prefab::ModelPlacement const placement = prefab::GetRenderModelPlacement(actor, scale);
+  actor.renderModel = RenderModelParams{
+      .file = GetPrefabFullPath(actor.renderModelFile, rootPath, prefabFilePath),
+      .scale = placement.scale,
+      .actorFromModel = placement.transform};
+}
+
 static void LoadActorShapes(
     ArticulatedActorPrefab& actor,
     Context* context,
@@ -322,6 +341,7 @@ static void LoadActorShapes(
 
   // Load link shapes
   for (auto& link : actor.links) {
+    LoadRenderModel(link, actor.scale * scaleModifier, rootPath, prefabFilePath);
     if (link.shapeFile.empty()) {
       continue; // Dummy links have no shape file
     }
@@ -376,6 +396,7 @@ static void LoadActorShapes(
     bool skipLoaded,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
+  LoadRenderModel(actor, scaleModifier, rootPath, prefabFilePath);
   LoadPrefabActorShape(
       context,
       shapeCache,

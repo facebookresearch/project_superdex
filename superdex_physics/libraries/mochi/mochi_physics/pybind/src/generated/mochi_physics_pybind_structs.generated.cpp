@@ -160,7 +160,7 @@ MOCHI_NO_INLINE void Define_RenderModelParams(PybindRegistry& registry) {
     .def(nb::self != nb::self)
     .def("__copy__", [](mochi::RenderModelParams const& self) { return mochi::RenderModelParams(self); })
     .def("__deepcopy__", [](mochi::RenderModelParams const& self, nb::dict) { return mochi::RenderModelParams(self); })
-    .def_rw("file", &mochi::RenderModelParams::file, "Path of the render model file, kept as given. SuperDex Physics does not open it.")
+    .def_rw("file", &mochi::RenderModelParams::file, "Path of the render model file, kept as given. SuperDex Physics does not open it.\n\nNote:\n    For a prefab's rigid actors and articulated links,\n    :func:`~superdex.physics.prefab.load_shapes` sets it to their model file\n    resolved like their shape files\n    (:func:`~superdex.physics.prefab.get_prefab_full_path`), without\n    normalizing, so on Windows it can mix separators.")
     .def_prop_rw("scale", [](mochi::RenderModelParams& self) -> mochi::Real3& { return self.scale; }, [](mochi::RenderModelParams& self, nb::object val) { self.scale = nb::cast<mochi::Real3>(val); }, "Scale [x, y, z] along the model's own axes, applied first.")
     .def_rw("actor_from_model", &mochi::RenderModelParams::actorFromModel, "Rotation and translation of the model in the actor's frame, applied after\n:attr:`~superdex.physics.RenderModelParams.scale`.")
   ;

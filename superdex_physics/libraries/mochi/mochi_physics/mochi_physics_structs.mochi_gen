@@ -87,6 +87,10 @@ struct RecenteringParams [equality(default)] {
 // @see RigidActorParams::renderModel, ArticulatedLinkParams::renderModel, Actor::GetRenderModel
 struct RenderModelParams [equality(default)] {
   // @brief Path of the render model file, kept as given. SuperDex Physics does not open it.
+  //
+  // @note For a prefab's rigid actors and articulated links, @ref prefab::LoadShapes sets it to
+  // their model file resolved like their shape files (@ref prefab::GetPrefabFullPath), without
+  // normalizing, so on Windows it can mix separators.
   DynamicString file;
 
   // @brief Scale [x, y, z] along the model's own axes, applied first.

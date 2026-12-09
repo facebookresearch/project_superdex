@@ -1769,6 +1769,9 @@ fn prefab::LoadNestedPrefabs(prefab::ScenePrefab& prefab, StringView rootPath) -
 // LoadFromJsonString because they load all nested content for you.
 // @note Calling this function again reloads previously loaded shapes to reflect changes to shape
 // file paths or transforms. Use @ref EnsureFullyLoaded to avoid reloading them.
+// @note It also sets the render model of each rigid actor and articulated link that names a render
+// model file (@ref RigidActorParams::renderModel, @ref ArticulatedLinkParams::renderModel), placed
+// by @ref GetRenderModelPlacement with the actor and prefab scales its shape is baked with.
 //
 // @see EnsureFullyLoaded, LoadNestedPrefabs, AddToScene
 fn prefab::LoadShapes(prefab::ScenePrefab& prefab, StringView rootPath, Context* context) -> void [mochi_error];

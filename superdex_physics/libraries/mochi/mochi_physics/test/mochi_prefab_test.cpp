@@ -41,7 +41,9 @@
 #include <filesystem>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace mochi;
@@ -64,6 +66,27 @@ static ActorHandle FindActorByName(Scene const* scene, std::string_view name) {
     }
   });
   return handle;
+}
+
+// One spelling of a path, so that paths joined with '/' and '\' compare equal on Windows.
+static std::string GenericPath(std::filesystem::path const& path) {
+  return path.lexically_normal().generic_string();
+}
+
+// Expects the render model that loading gives a prefab actor or link: `file`, placed by
+// GetRenderModelPlacement at `scale`, where its shape is baked.
+template <typename ActorPrefab>
+static void ExpectRenderModel(
+    Actor const& actor,
+    ActorPrefab const& entry,
+    real scale,
+    std::filesystem::path const& file) {
+  RenderModelParams const model = actor.GetRenderModel(test::ExpectOK{});
+  prefab::ModelPlacement const placement = prefab::GetRenderModelPlacement(entry, scale);
+  EXPECT_EQ(GenericPath(file), GenericPath(model.file));
+  EXPECT_NEAR_EQ(placement.scale, model.scale);
+  EXPECT_NEAR_EQ(placement.transform.GetRotation(), model.actorFromModel.GetRotation());
+  EXPECT_NEAR_EQ(placement.transform.GetTranslation(), model.actorFromModel.GetTranslation());
 }
 
 // Inertia of two equal point masses at +r and -r with total mass totalMass:
@@ -1014,6 +1037,14 @@ TEST_IF(MOCHI_HDF5_AND_INTERNAL, Prefab, NestedPrefab_ArticulatedActor_ScaleWith
   art.links[2].colliderType = ColliderType::Box;
   art.links[2].parentJointFromLink = TransformRT(linkCTrans);
 
+  // Link B has a render model, named relative to the inner prefab's file.
+  innerPrefab->sourceFilePath =
+      (std::filesystem::path(test::GetAssetsDir()) / "robot/robot.mochi_scene").string();
+  art.links[1].renderModelFile = "./render/link_b.glb";
+  art.links[1].renderModelRotation = qJoint2;
+  art.links[1].renderModelTranslation = Real3{0.1_r, 0.2_r, 0.3_r};
+  art.links[1].renderModelScale = Real3{1_r, 2_r, 3_r};
+
   // Outer prefab nests the inner at a uniform scale.
   real const nestedScale = 3_r;
   prefab::ScenePrefab outerPrefab;
@@ -1069,6 +1100,14 @@ TEST_IF(MOCHI_HDF5_AND_INTERNAL, Prefab, NestedPrefab_ArticulatedActor_ScaleWith
   EXPECT_NEAR_EQ(rootFromLinkB.GetTranslation(), linkB->GetRootTransform().GetTranslation());
   EXPECT_NEAR_EQ(rootFromLinkC.GetRotation(), linkC->GetRootTransform().GetRotation());
   EXPECT_NEAR_EQ(rootFromLinkC.GetTranslation(), linkC->GetRootTransform().GetTranslation());
+
+  // Link B's render model is placed where its shape is baked, at the effective scale.
+  ExpectRenderModel(
+      *linkB,
+      art.links[1],
+      effectiveScale,
+      std::filesystem::path(test::GetAssetsDir()) / "robot/render/link_b.glb");
+  EXPECT_EQ(linkA->GetRenderModel(test::ExpectNotOK{}), RenderModelParams{});
 }
 
 TEST_IF(MOCHI_HDF5_AND_INTERNAL, Prefab, ArticulatedActor_InitialJointVelocities) {
@@ -1495,6 +1534,65 @@ TEST_IF(MOCHI_INTERNAL, Prefab, RigidActor_ShapeTransform) {
   auto constexpr kTol = kDefaultNearEqualEpsilon<real> * 10_r;
   EXPECT_NEAR_TOL(Real3(1_r, 1.7_r, 3_r), shapeBounds.GetMin(), kTol);
   EXPECT_NEAR_TOL(Real3(1.1_r, 2_r, 3.2_r), shapeBounds.GetMax(), kTol);
+}
+
+// A rigid actor's render model file resolves like its shape file, and the model is placed where its
+// shape is baked (GetRenderModelPlacement): the actor's scale along the model's own axes, and the
+// enclosing prefabs' scale on its offset too. The cylinder is the grasp labs': its render offset is
+// its shape's, -0.04 in z, whatever its scale.
+TEST_IF(MOCHI_INTERNAL, Prefab, RigidActor_RenderModel) {
+  auto* context = mochi::CreateContext(0);
+  MOCHI_DEFER(mochi::DestroyContext(context));
+  auto* scene = context->CreateScene("test scene");
+  MOCHI_DEFER(context->DestroyScene(scene));
+  std::filesystem::path const root = test::GetAssetsDir();
+
+  prefab::ScenePrefab outer;
+  outer.sourceFilePath = (root / "grasp/scene.mochi_scene").string();
+  auto& cylinder = outer.actors.rigid.push_back();
+  cylinder.name = "cylinder";
+  cylinder.shapeFile = "cube/cube_minimal.mochi.json";
+  cylinder.scale = Real3{2.667_r, 2.667_r, 0.32_r};
+  cylinder.shapeTranslation = Real3{0_r, 0_r, -0.04_r};
+  cylinder.renderModelFile = "./render/cylinder.glb";
+  cylinder.renderModelTranslation = Real3{0_r, 0_r, -0.04_r};
+
+  // A non-uniform scale and a rotated model: the scale applies along the model's own axes.
+  auto& skewed = outer.actors.rigid.push_back();
+  skewed.name = "skewed";
+  skewed.shapeFile = "cube/cube_minimal.mochi.json";
+  skewed.scale = Real3{1_r, 2_r, 3_r};
+  skewed.renderModelFile = "models/skewed.glb";
+  skewed.renderModelRotation = Quaternion::FromAxisAngle(Real3{0_r, 0_r, 1_r}, kPI / 4_r);
+  skewed.renderModelTranslation = Real3{0.1_r, 0.2_r, 0.3_r};
+
+  auto inner = std::make_shared<prefab::ScenePrefab>();
+  auto& box = inner->actors.rigid.push_back();
+  box.name = "box";
+  box.shapeFile = "cube/cube_minimal.mochi.json";
+  box.scale = Real3{1_r, 2_r, 3_r};
+  box.renderModelFile = "models/box.glb";
+  box.renderModelRotation = Quaternion::FromAxisAngle(Real3{0_r, 0_r, 1_r}, 0.5_r);
+  box.renderModelTranslation = Real3{0.1_r, 0.2_r, 0.3_r};
+  box.renderModelScale = Real3{1_r, 1_r, 2_r};
+  auto& ref = outer.prefabs.push_back();
+  ref.name = "nested";
+  ref.scale = 2_r;
+  ref.prefab = inner;
+
+  prefab::LoadShapes(outer, root.string(), context, test::ExpectOK{});
+  prefab::AddToScene(outer, scene, {}, test::ExpectOK{});
+
+  RenderModelParams const cylinderModel =
+      scene->GetActor(FindActorByName(scene, "cylinder"))->GetRenderModel(test::ExpectOK{});
+  EXPECT_EQ(GenericPath(root / "grasp/render/cylinder.glb"), GenericPath(cylinderModel.file));
+  EXPECT_NEAR_EQ(Real3(0_r, 0_r, -0.04_r), cylinderModel.actorFromModel.GetTranslation());
+  EXPECT_NEAR_EQ(Real3(2.667_r, 2.667_r, 0.32_r), cylinderModel.scale);
+
+  ExpectRenderModel(
+      *scene->GetActor(FindActorByName(scene, "skewed")), skewed, 1_r, root / "models/skewed.glb");
+  ExpectRenderModel(
+      *scene->GetActor(FindActorByName(scene, "nested/box")), box, 2_r, root / "models/box.glb");
 }
 
 TEST_IF(MOCHI_INTERNAL, Prefab, RigidActor_InitialVelocity) {
@@ -4095,13 +4193,15 @@ TEST_IF(MOCHI_INTERNAL, Prefab, LoadShapes_ReloadsOnScaleChange) {
       "rigid": [{
         "name": "box",
         "shape": "cube/cube_minimal.mochi.json",
-        "scale": [1, 1, 1]
+        "scale": [1, 1, 1],
+        "renderModel": "models/box.glb"
       }]
     }
   })";
   auto scenePrefab =
       prefab::LoadFromJsonString(json, test::GetAssetPath(""), context, test::ExpectOK{});
   EXPECT_EQ(1, context->GetNumShapes());
+  EXPECT_TRUE(scenePrefab.actors.rigid[0].renderModel.has_value());
 
   // Verify the AABB of the original shape (unit cube: [0,1]^3)
   auto originalShape = scenePrefab.actors.rigid[0].shape;
@@ -4109,8 +4209,9 @@ TEST_IF(MOCHI_INTERNAL, Prefab, LoadShapes_ReloadsOnScaleChange) {
   EXPECT_NEAR_EQ(Real3(0_r, 0_r, 0_r), originalBounds.GetMin());
   EXPECT_NEAR_EQ(Real3(1_r, 1_r, 1_r), originalBounds.GetMax());
 
-  // Change the baked-in scale and reload shapes
+  // Change the baked-in scale, clear the render model file and reload shapes
   scenePrefab.actors.rigid[0].scale = Real3{2_r, 3_r, 4_r};
+  scenePrefab.actors.rigid[0].renderModelFile.clear();
   prefab::LoadShapes(scenePrefab, test::GetAssetPath(""), context, test::ExpectOK{});
 
   // The reloaded shape should be different (new baked-in scale)
@@ -4122,6 +4223,14 @@ TEST_IF(MOCHI_INTERNAL, Prefab, LoadShapes_ReloadsOnScaleChange) {
   auto scaledBounds = context->GetShapeAabb(scaledShape, test::ExpectOK{});
   EXPECT_NEAR_EQ(Real3(0_r, 0_r, 0_r), scaledBounds.GetMin());
   EXPECT_NEAR_EQ(Real3(2_r, 3_r, 4_r), scaledBounds.GetMax());
+
+  // The reloaded actor has no render model
+  auto* scene = context->CreateScene("scene");
+  prefab::AddToScene(scenePrefab, scene, {}, test::ExpectOK{});
+  EXPECT_EQ(
+      scene->GetActor(FindActorByName(scene, "box"))->GetRenderModel(test::ExpectNotOK{}),
+      RenderModelParams{});
+  context->DestroyScene(scene);
 
   // Cleanup
   context->ReleaseShape(originalShape);
@@ -6164,6 +6273,10 @@ TEST_IF(MOCHI_INTERNAL, Prefab, RigidActor_PathAddToSceneScalesGeometry) {
   actor.shapeFile = "cube/cube_minimal.mochi.json";
   actor.density = 5_r;
   actor.translation = Real3{1_r, 0_r, 0_r};
+  actor.renderModelFile = "models/box.glb";
+  actor.renderModelRotation = Quaternion::FromAxisAngle(Real3{0_r, 0_r, 1_r}, 0.5_r);
+  actor.renderModelTranslation = Real3{0.1_r, 0.2_r, 0.3_r};
+  actor.renderModelScale = Real3{1_r, 1_r, 2_r};
   auto tempDir = CreateTempDirectory("path_addtoscene_scale_test", test::ExpectOK{});
   auto prefabPath = (tempDir.Path() / "box.mochi_scene").string();
   prefab::SaveToJsonFile(srcPrefab, prefabPath, test::ExpectOK{});
@@ -6180,6 +6293,9 @@ TEST_IF(MOCHI_INTERNAL, Prefab, RigidActor_PathAddToSceneScalesGeometry) {
   EXPECT_NEAR_EQ(5_r * volumeScale, a->GetMass(test::ExpectOK{})); // mass = density * scaled volume
   // Poses scale too: this overload is now the only path where non-unit pose scaling is reachable.
   EXPECT_NEAR_EQ(Real3(1_r, 0_r, 0_r) * params.scale, a->GetRootTransform().GetTranslation());
+  // So does the render model, where the shape is baked.
+  ExpectRenderModel(
+      *a, actor, params.scale, std::filesystem::path(test::GetAssetPath("")) / "models/box.glb");
 }
 
 TEST_IF(
@@ -7356,10 +7472,17 @@ TEST(Prefab, SoftSkinnedActor_Displacements) {
   actor.skeletonParams.jointPose = skeletonPose;
   actor.softParams[0].scale = Real3{3_r, 3_r, 3_r};
   actor.softParams[0].nodeDisplacements = softDisplacements;
+  auto& link = actor.skeletonParams.links[0];
+  link.renderModelFile = "models/root.glb";
+  link.renderModelRotation = Quaternion::FromAxisAngle(Real3{1_r, 0_r, 0_r}, 0.3_r);
+  link.renderModelTranslation = Real3{0.1_r, 0.2_r, 0.3_r};
+  link.renderModelScale = Real3{1_r, 2_r, 3_r};
   prefab::ScenePrefab scenePrefab;
   auto& nestedRef = scenePrefab.prefabs.push_back();
   nestedRef.scale = nestedScale;
   nestedRef.prefab = inner;
+  // The shapes are preset, so loading skips them and fills only the skeleton link's render model.
+  prefab::EnsureFullyLoaded(scenePrefab, "root", context, test::ExpectOK{});
   auto const result = prefab::AddToScene(scenePrefab, scene, test::ExpectOK{});
 
   DynamicArray<real> expectedPose = skeletonPose;
@@ -7371,6 +7494,10 @@ TEST(Prefab, SoftSkinnedActor_Displacements) {
   auto const nestedSofts = skeleton->GetNestedSoftActors(test::ExpectOK{});
   ASSERT_EQ(1, isize(nestedSofts));
   EXPECT_SPAN_EQ(softDisplacements, GetElasticDisplacements(scene, nestedSofts[0]));
+  Span<ActorHandle const> const links = skeleton->GetNestedLinkActors(test::ExpectOK{});
+  ASSERT_EQ(1, isize(links));
+  ExpectRenderModel(
+      *scene->GetActor(links[0]), link, skeletonScale * nestedScale, "root/models/root.glb");
 }
 
 TEST(Prefab, InitialState_EmptyIsIgnored) {
