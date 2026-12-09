@@ -328,7 +328,7 @@ std::string FindSuperdexRoot(std::string const& given) {
     return false;
   };
   // The outermost such folder holding the working directory, as superdex_recorder names files
-  // relative to it; else, from an fbsource checkout's root, its SuperDex folder.
+  // relative to it; else, from the monorepo root, its SuperDex folder.
   std::filesystem::path const cwd = std::filesystem::current_path(ec);
   std::string root;
   for (std::filesystem::path dir = cwd; dir.has_relative_path(); dir = dir.parent_path()) {

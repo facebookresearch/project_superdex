@@ -41,7 +41,7 @@ It reads any superdex_recorder recording (Lab, tuner, teleop, ...), with bodies 
 - **Visuals**: the render model `PhysicsRecorder` recorded on a body, or the skin `RoboticsRecorder`
   recorded on its robot (files relative to the SuperDex folder: `--superdex-root`, else the outermost
   folder above the working directory whose `assets/` holds a `.superdex_root` marker, else, run from
-  an fbsource checkout's root, its `arvr/projects/superdex`), else the collision mesh. A robot is its articulated actor whose
+  the monorepo root, its SuperDex folder), else the collision mesh. A robot is its articulated actor whose
   `superdex.physics.runtime_name` is its `superdex.robotics.robot_id`, and names links by
   `superdex.physics.link_name`: its skin draws on the actor, bound to those links, and the links it
   lists in `superdex.render.hidden_links` draw nothing. A robot two actors share a name with is

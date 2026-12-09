@@ -33,7 +33,7 @@ constexpr char const* kUsage =
     "[--max-rate HZ] EPISODE.rrd...\n"
     "  --superdex-root DIR: the folder recorded files are relative to (default: the outermost one\n"
     "    above the working directory whose assets/ holds a .superdex_root marker, else, from an\n"
-    "    fbsource checkout's root, its arvr/projects/superdex)\n"
+    "    monorepo root, its SuperDex folder)\n"
     "  --max-rate HZ: samples at least 1/HZ apart (default 60; 0 keeps every row)\n";
 
 } // namespace

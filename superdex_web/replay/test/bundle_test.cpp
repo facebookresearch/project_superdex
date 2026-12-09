@@ -431,10 +431,13 @@ TEST(ReplayBundleTest, TheSuperdexRootIsTheOutermostFolderWithAMarkedAssetsFolde
   EXPECT_EQ(FindSuperdexRoot("/given"), "/given");
 }
 
-TEST(ReplayBundleTest, FromAnFbsourceCheckoutsRootTheSuperdexRootIsItsSuperdexFolder) {
+TEST(ReplayBundleTest, FromTheMonorepoRootTheSuperdexRootIsItsSuperdexFolder) {
+  if (*kSuperdexInCheckout == '\0') {
+    GTEST_SKIP() << "this build defines no SuperDex folder below a monorepo root";
+  }
   TestFolder folder;
   namespace fs = std::filesystem;
-  fs::path const checkout = fs::path(folder.Path()) / "fbsource";
+  fs::path const checkout = fs::path(folder.Path()) / "monorepo";
   fs::path const superdex = checkout / kSuperdexInCheckout;
   fs::create_directories(superdex / "assets/bots");
   std::fclose(std::fopen((superdex / "assets/bots/.superdex_root").string().c_str(), "w"));

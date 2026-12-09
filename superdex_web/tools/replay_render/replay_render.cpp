@@ -437,7 +437,7 @@ int main(int argc, char** argv) {
         "[--ffmpeg FFMPEG]\n"
         "  --superdex-root DIR: the SuperDex folder, for its environment light (default: the\n"
         "    outermost one above the working directory whose assets/ holds a .superdex_root\n"
-        "    marker, else, from an fbsource checkout's root, its arvr/projects/superdex)\n");
+        "    marker, else, from the monorepo root, its SuperDex folder)\n");
     return 2;
   }
   return Render(o);

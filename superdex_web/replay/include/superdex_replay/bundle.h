@@ -330,13 +330,18 @@ struct Camera {
 };
 [[nodiscard]] Camera EvaluateShot(Bundle const& bundle, Shot const& shot, double time);
 
-/* @brief Where the SuperDex folder is in an fbsource checkout. */
-inline constexpr char const* kSuperdexInCheckout = "arvr/projects/superdex";
+/* @brief Where the SuperDex folder is below the monorepo root, as the build defines it
+ * (SUPERDEX_REPLAY_FOLDER_IN_MONOREPO); empty when the build defines none. */
+#ifdef SUPERDEX_REPLAY_FOLDER_IN_MONOREPO
+inline constexpr char const* kSuperdexInCheckout = SUPERDEX_REPLAY_FOLDER_IN_MONOREPO;
+#else
+inline constexpr char const* kSuperdexInCheckout = "";
+#endif
 
 /* @brief The SuperDex folder, which recorded files are relative to: @p given, else the outermost
  * folder holding the working directory whose assets/ has a subfolder holding a .superdex_root (as
  * superdex_recorder finds it), else the working directory's kSuperdexInCheckout if it is one (run
- * from an fbsource checkout's root), else empty. */
+ * from the monorepo root), else empty. */
 [[nodiscard]] std::string FindSuperdexRoot(std::string const& given);
 
 /* @brief A pose from kPoseFloats values, and back. */
