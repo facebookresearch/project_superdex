@@ -22,11 +22,16 @@
 #include <superdex_asset_tuner/tuner_spec.h>
 #include <superdex_physics.h>
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
+
+namespace superdex::robotics {
+class BotScene;
+} // namespace superdex::robotics
 
 namespace superdex::tuner {
 class TunerBots;
@@ -123,6 +128,14 @@ class TunerScene {
   static std::unique_ptr<TunerScene>
   Load(std::string const& path, TunerSceneOptions const& options, std::string& outError);
 
+  /* @brief The SuperDex scene @p bots that something else owns and steps, such as a SuperDex Lab
+   * env's, drawn and dragged as a loaded SuperDex scene is. @ref Step moves the drag's hand,
+   * advances the simulation time by @p timeStep and calls @p step, which steps the scene to that
+   * time. The bots and their scene must outlive the result, which lets go of its drag and its
+   * callbacks; the queries its skins register stay. */
+  static std::unique_ptr<TunerScene>
+  Attach(robotics::BotScene const& bots, double timeStep, std::function<void(TunerScene&)> step);
+
   ~TunerScene();
   TunerScene(TunerScene const&) = delete;
   TunerScene& operator=(TunerScene const&) = delete;
@@ -133,7 +146,8 @@ class TunerScene {
   void Step();
 
   [[nodiscard]] double GetTimeStep() const;
-  void SetTimeStep(double timeStep);
+  /* @return False for an attached scene, which steps at its owner's rate (see @ref Attach). */
+  bool SetTimeStep(double timeStep);
   [[nodiscard]] double GetSimulationTime() const;
   /* @brief The tuner file's run duration [s], or its task's time limit if sooner: its loads, and
    * the hands' motion, are scripted over this time. */
@@ -276,6 +290,11 @@ class TunerScene {
   void GetSimulationNodes(int deformable, std::vector<mochi::Real3>& outNodes) const;
   [[nodiscard]] int FindLoad(std::string_view name, std::string& outError) const;
 
+  // What steps an attached scene (see Attach), declared first so that what it holds goes last, the
+  // attached scene's time, and whether the scene is attached.
+  std::function<void(TunerScene&)> _attachedStep;
+  double _attachedTime = 0.0;
+  bool _attached = false;
   mochi::Context* _context = nullptr;
   mochi::Scene* _scene = nullptr;
   // A bot scene's robots and controllers, or null.

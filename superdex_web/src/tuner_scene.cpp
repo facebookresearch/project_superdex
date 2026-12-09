@@ -426,6 +426,46 @@ bool IsPrefabPath(std::string_view path) {
       path.ends_with(".mochi_scene");
 }
 
+// Adds @p actors' bodies, their links included, and their soft and rod actors, with their render
+// models by name (see CollectRenderModels and CollectBotSceneActors).
+void AddActors(
+    std::vector<mochi::Actor*> const& actors,
+    std::unordered_map<std::string, TunerBody> const& renderModels,
+    std::unordered_map<std::string, real> const& rodRadii,
+    std::vector<TunerBody>& outBodies,
+    std::vector<TunerDeformable>& outDeformables) {
+  mochi::Error error;
+  for (mochi::Actor* actor : actors) {
+    std::string const name = actor->GetName();
+    if (actor->GetType() == mochi::ActorType::Rigid) {
+      auto const it = renderModels.find(name);
+      TunerBody body = it != renderModels.end() ? it->second : TunerBody{};
+      body.name = name;
+      body.actor = actor->GetHandle();
+      outBodies.push_back(body);
+    } else if (actor->GetType() == mochi::ActorType::Articulated) {
+      auto const linkNames = actor->GetArticulatedShapeInfo(error).linkNames;
+      for (int link = 0; link < static_cast<int>(linkNames.size()); ++link) {
+        auto const it = renderModels.find(name + "#" + linkNames[link].c_str());
+        if (it != renderModels.end()) {
+          TunerBody body = it->second;
+          body.actor = actor->GetHandle();
+          body.link = link;
+          outBodies.push_back(body);
+        }
+      }
+    } else if (
+        actor->GetType() == mochi::ActorType::Soft || actor->GetType() == mochi::ActorType::Rod) {
+      auto const model = renderModels.find(name);
+      auto const radius = rodRadii.find(name);
+      outDeformables.push_back(MakeDeformable(
+          *actor,
+          model != renderModels.end() ? model->second.renderModelFile : std::string(),
+          radius != rodRadii.end() ? radius->second : TunerDeformable{}.radius));
+    }
+  }
+}
+
 } // namespace
 
 TunerScene::TunerScene() = default;
@@ -541,35 +581,7 @@ TunerScene::Load(std::string const& path, TunerSceneOptions const& options, std:
         }
       });
 
-  for (mochi::Actor* actor : actors) {
-    std::string const name = actor->GetName();
-    if (actor->GetType() == mochi::ActorType::Rigid) {
-      auto const it = renderModels.find(name);
-      TunerBody body = it != renderModels.end() ? it->second : TunerBody{};
-      body.name = name;
-      body.actor = actor->GetHandle();
-      result->_bodies.push_back(body);
-    } else if (actor->GetType() == mochi::ActorType::Articulated) {
-      auto const linkNames = actor->GetArticulatedShapeInfo(error).linkNames;
-      for (int link = 0; link < static_cast<int>(linkNames.size()); ++link) {
-        auto const it = renderModels.find(name + "#" + linkNames[link].c_str());
-        if (it != renderModels.end()) {
-          TunerBody body = it->second;
-          body.actor = actor->GetHandle();
-          body.link = link;
-          result->_bodies.push_back(body);
-        }
-      }
-    } else if (
-        actor->GetType() == mochi::ActorType::Soft || actor->GetType() == mochi::ActorType::Rod) {
-      auto const model = renderModels.find(name);
-      auto const radius = rodRadii.find(name);
-      result->_deformables.push_back(MakeDeformable(
-          *actor,
-          model != renderModels.end() ? model->second.renderModelFile : std::string(),
-          radius != rodRadii.end() ? radius->second : TunerDeformable{}.radius));
-    }
-  }
+  AddActors(actors, renderModels, rodRadii, result->_bodies, result->_deformables);
 
   if (!options.hands.empty()) {
     result->_hands =
@@ -595,7 +607,27 @@ TunerScene::Load(std::string const& path, TunerSceneOptions const& options, std:
   return result;
 }
 
+std::unique_ptr<TunerScene> TunerScene::Attach(
+    robotics::BotScene const& bots,
+    double timeStep,
+    std::function<void(TunerScene&)> step) {
+  std::unique_ptr<TunerScene> result(new TunerScene());
+  result->_attached = true;
+  result->_attachedStep = std::move(step);
+  result->_scene = bots.GetScene();
+  result->_timeStep = timeStep;
+  std::vector<mochi::Actor*> actors;
+  std::unordered_map<std::string, TunerBody> renderModels;
+  CollectBotSceneActors(bots, *result->_scene, actors, renderModels);
+  CollectBotSceneSkins(bots, renderModels, result->_skins);
+  AddActors(actors, renderModels, {}, result->_bodies, result->_deformables);
+  return result;
+}
+
 TunerScene::~TunerScene() {
+  if (_attached) {
+    ClearDrag();
+  }
   _hands.reset();
   if (_session != nullptr) {
     _scene->CancelCallback(_preStep);
@@ -604,7 +636,7 @@ TunerScene::~TunerScene() {
   }
   // The bots and their controllers go while their scene is alive.
   _bots.reset();
-  if (_scene != nullptr) {
+  if (_scene != nullptr && !_attached) {
     _context->DestroyScene(_scene);
   }
 }
@@ -614,19 +646,28 @@ void TunerScene::Step() {
     _hands->Update(GetSimulationTime());
   }
   MoveDragHand();
-  _scene->Step(_timeStep);
+  if (_attached) {
+    _attachedTime += _timeStep;
+    _attachedStep(*this);
+  } else {
+    _scene->Step(_timeStep);
+  }
 }
 
 double TunerScene::GetTimeStep() const {
   return _timeStep;
 }
 
-void TunerScene::SetTimeStep(double timeStep) {
+bool TunerScene::SetTimeStep(double timeStep) {
+  if (_attached) {
+    return false;
+  }
   _timeStep = timeStep;
+  return true;
 }
 
 double TunerScene::GetSimulationTime() const {
-  return _session->GetTime();
+  return _attached ? _attachedTime : _session->GetTime();
 }
 
 double TunerScene::GetDuration() const {
@@ -1165,7 +1206,8 @@ bool TunerScene::SetScriptEnabled(bool enabled, std::string& outError) {
       _loads[i] = ScriptedLoad(i);
     }
   }
-  return _session->UpdateLoads(mochi::MakeConstSpan(_loads), outError);
+  // An attached scene has no loads.
+  return _session == nullptr || _session->UpdateLoads(mochi::MakeConstSpan(_loads), outError);
 }
 
 bool TunerScene::IsScriptEnabled() const {

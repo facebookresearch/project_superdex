@@ -139,7 +139,9 @@ class TunerView final : public ViewerScene {
   }
 
   bool SetTimeStep(double timeStep) override {
-    _scene->SetTimeStep(timeStep);
+    if (!_scene->SetTimeStep(timeStep)) {
+      return false;
+    }
     _options.scene.timeStep = timeStep; // for replays
     return true;
   }

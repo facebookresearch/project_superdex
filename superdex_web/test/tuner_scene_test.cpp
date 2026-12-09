@@ -16,8 +16,12 @@
 
 #include "tuner_scene.h"
 
+#include "scene_context.h"
+
 #include <mochi_core/test/log_suppression.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <superdex_robotics/scene/bot_scene.h>
+#include <superdex_robotics/superdex_robotics.h>
 
 #include <gtest/gtest.h>
 
@@ -25,6 +29,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -535,6 +540,53 @@ TEST(TunerScene, TurnsTheWorldZUpWhenGravityPointsDownY) {
   ASSERT_NE(armScene, nullptr);
   Real3 const z = armScene->GetZUpFromWorld().TransformDirection(Real3{0_r, 0_r, 1_r});
   EXPECT_NEAR(mochi::Norm(z - Real3{0_r, 0_r, 1_r}), 0_r, 1e-6_r);
+}
+
+// A SuperDex scene that the test owns and steps, as a lab env owns and steps its own.
+class OwnedSuperDexScene {
+ public:
+  explicit OwnedSuperDexScene(std::string const& path) {
+    mochi::Error error;
+    bots = std::make_unique<robotics::BotScene>(
+        robotics::LoadBotScene(scene, path, GetSceneContext(), _robotics, error));
+    EXPECT_TRUE(error.IsOK()) << error.ToString();
+  }
+  ~OwnedSuperDexScene() {
+    bots.reset();
+    robotics::DestroyRoboticsContext(_robotics);
+    GetSceneContext()->DestroyScene(scene);
+  }
+  OwnedSuperDexScene(OwnedSuperDexScene const&) = delete;
+  OwnedSuperDexScene& operator=(OwnedSuperDexScene const&) = delete;
+
+  mochi::Scene* scene = GetSceneContext()->CreateScene("owned");
+  std::unique_ptr<robotics::BotScene> bots;
+
+ private:
+  robotics::RoboticsContext* _robotics = robotics::CreateRoboticsContext();
+};
+
+TEST(TunerScene, AttachesToASceneThatSomethingElseSteps) {
+  OwnedSuperDexScene owned(
+      mochi::test::GetAssetPath("tasks/box_and_blocks/box_and_blocks.superdex_scene"));
+  int stepped = 0;
+  std::unique_ptr<TunerScene> scene =
+      TunerScene::Attach(*owned.bots, 0.01, [&](TunerScene& attached) {
+        owned.scene->Step(attached.GetTimeStep());
+        ++stepped;
+      });
+  int const forearm = FindBody(*scene, "fr3_v2_2f_85/fr3_link5");
+  ASSERT_GE(forearm, 0);
+  EXPECT_TRUE(scene->IsDraggable(forearm));
+  StepFor(*scene, 0.1);
+  EXPECT_EQ(stepped, 10);
+  EXPECT_NEAR(scene->GetSimulationTime(), 0.1, 1e-9);
+  // The owner steps at its own rate.
+  EXPECT_FALSE(scene->SetTimeStep(0.005));
+  // The scene outlives the view of it.
+  int const actors = owned.scene->GetNumActors();
+  scene.reset();
+  EXPECT_EQ(owned.scene->GetNumActors(), actors);
 }
 
 TEST(TunerScene, RefusesAFileThatIsNoTunerFilePrefabOrScene) {
