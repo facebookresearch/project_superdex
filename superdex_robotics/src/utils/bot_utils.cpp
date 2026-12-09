@@ -1546,6 +1546,14 @@ ArticulatedActorParams superdex::robotics::BuildArticulatedActorParams(
     linkParams[i].momentOfInertia = link.momentOfInertia;
     linkParams[i].boundaryElementType = link.boundaryElementType;
     linkParams[i].boundarySubsampling = link.boundarySubsampling;
+    if (!link.renderModelFile.empty()) {
+      // Placed where the link shape is baked above.
+      prefab::ModelPlacement const placement = prefab::GetRenderModelPlacement(link, scale);
+      linkParams[i].renderModel = RenderModelParams{
+          .file = link.renderModelFile,
+          .scale = placement.scale,
+          .actorFromModel = placement.transform};
+    }
   }
 
   ArticulatedActorParams articulatedParams;

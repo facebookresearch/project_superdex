@@ -398,6 +398,11 @@ struct ActorSkinRenderModel {
   DynamicArray<ActorHandle> hiddenLinks;
 };
 
+/* @brief The render model of @p bot's skin, skinned over its links (see ActorSkinRenderModel).
+ * @return Empty if the bot has no skin render model or no skin bones, or if its articulated actor's
+ *         links do not match the bot's. */
+[[nodiscard]] MOCHI_API std::optional<ActorSkinRenderModel> MakeSkinRenderModel(Bot const& bot);
+
 /**
  * @brief Runtime representation of a loaded .superdex_scene.
  *

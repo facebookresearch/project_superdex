@@ -314,64 +314,6 @@ void DestroyAddedToScene(Scene* scene, prefab::AddToSceneResult const& result) {
 using ActorRenderModelMap = std::unordered_map<uint64_t, ActorRenderModel>;
 using ActorSkinRenderModelMap = std::unordered_map<uint64_t, ActorSkinRenderModel>;
 
-/* The skin render model of a bot whose articulated actor is `actor`, placed as Studio places it:
- * through the rest pose of the link skin bone 0 binds to. Rest poses are the actor's own link
- * frames at zero pose, so they include joint-to-link offsets and the bot's scale; the model's
- * offset and scale carry the bot's scale too. Empty, with an error logged for the last case, if the
- * bot has no skin render model or no skin bones, or if the actor's links do not match the bot's. */
-std::optional<ActorSkinRenderModel>
-MakeSkinRenderModel(BotPrefab const& botPrefab, Actor const& actor, Span<ActorHandle const> links) {
-  if (!botPrefab.skin.has_value() || botPrefab.skin->renderModelFile.empty() ||
-      isize(links) != isize(botPrefab.links)) {
-    return std::nullopt;
-  }
-  auto const& skin = *botPrefab.skin;
-  Error error;
-  ArticulatedShapeInfo const info = actor.GetArticulatedShapeInfo(error);
-  if (error.IsOK() && isize(info.rootFromLinksAtRest) != isize(links)) {
-    MOCHI_ERROR_SET(error, "the articulated actor's links do not match the bot's");
-  }
-  if (!error.IsOK()) {
-    MOCHI_LOG_ERROR(
-        "Cannot map the skin of bot '%s' onto its links (%s); drawing the links instead of the "
-        "skin.",
-        botPrefab.name.c_str(),
-        error.ToString().c_str());
-    return std::nullopt;
-  }
-  DynamicArray<DynamicString> linkNames;
-  for (auto const& link : botPrefab.links) {
-    linkNames.push_back(link.name);
-  }
-  DynamicArray<int> const boneLinks =
-      ComputeSkinBoneLinkIndices(botPrefab, MakeConstSpan(linkNames));
-  if (boneLinks.empty()) {
-    return std::nullopt;
-  }
-
-  real const scale = botPrefab.scale;
-  ActorSkinRenderModel model;
-  model.file = skin.renderModelFile;
-  int const rootLink = boneLinks[0] != kIndexNone ? boneLinks[0] : 0;
-  model.rootFromModel = info.rootFromLinksAtRest[rootLink] *
-      TransformRT(skin.renderModelRotation, skin.renderModelTranslation * scale);
-  model.scale = skin.renderModelScale * scale;
-  for (int const linkIndex : boneLinks) {
-    bool const valid = linkIndex != kIndexNone;
-    model.boneLinks.push_back(valid ? links[linkIndex] : ActorHandle{});
-    model.rootFromBoneRest.push_back(
-        valid ? info.rootFromLinksAtRest[linkIndex] : TransformRT::Identity());
-  }
-  DynamicArray<bool> const hiddenLinks =
-      ComputeSkinHiddenLinks(botPrefab, MakeConstSpan(linkNames));
-  for (int i = 0; i < isize(hiddenLinks); ++i) {
-    if (hiddenLinks[i]) {
-      model.hiddenLinks.push_back(links[i]);
-    }
-  }
-  return model;
-}
-
 /* Pairs the actors prefab::AddToScene created from a loaded prefab with their render models, one
  * actor type at a time. prefab::AddToSceneResult::Filter lists a type's actors in the prefab's
  * order, nested prefabs depth-first before their parent's own actors, which is the order Collect
@@ -551,7 +493,7 @@ void RecordBotRenderModels(
         .actorFromModel = placement.transform,
         .scale = placement.scale};
   }
-  if (auto skinModel = MakeSkinRenderModel(botPrefab, *actor, links)) {
+  if (auto skinModel = MakeSkinRenderModel(bot)) {
     skinModels[actor->GetHandle().value] = std::move(*skinModel);
   }
 }
@@ -569,6 +511,69 @@ void EraseBotRenderModels(
 }
 
 } // namespace
+
+/* Placed as Studio places it: through the rest pose of the link skin bone 0 binds to. Rest poses
+ * are the actor's own link frames at zero pose, so they include joint-to-link offsets and the bot's
+ * scale; the model's offset and scale carry the bot's scale too. An error is logged if the actor's
+ * links do not match the bot's. */
+std::optional<ActorSkinRenderModel> superdex::robotics::MakeSkinRenderModel(Bot const& bot) {
+  Actor const* const actorPtr = bot.GetArticulatedActor();
+  BotPrefab const& botPrefab = bot.GetBotPrefab();
+  if (actorPtr == nullptr || !botPrefab.skin.has_value() ||
+      botPrefab.skin->renderModelFile.empty()) {
+    return std::nullopt;
+  }
+  Actor const& actor = *actorPtr;
+  Span<ActorHandle const> const links = actor.GetNestedLinkActors(ErrorAssert{});
+  if (isize(links) != isize(botPrefab.links)) {
+    return std::nullopt;
+  }
+  auto const& skin = *botPrefab.skin;
+  Error error;
+  ArticulatedShapeInfo const info = actor.GetArticulatedShapeInfo(error);
+  if (error.IsOK() && isize(info.rootFromLinksAtRest) != isize(links)) {
+    MOCHI_ERROR_SET(error, "the articulated actor's links do not match the bot's");
+  }
+  if (!error.IsOK()) {
+    MOCHI_LOG_ERROR(
+        "Cannot map the skin of bot '%s' onto its links (%s); drawing the links instead of the "
+        "skin.",
+        botPrefab.name.c_str(),
+        error.ToString().c_str());
+    return std::nullopt;
+  }
+  DynamicArray<DynamicString> linkNames;
+  for (auto const& link : botPrefab.links) {
+    linkNames.push_back(link.name);
+  }
+  DynamicArray<int> const boneLinks =
+      ComputeSkinBoneLinkIndices(botPrefab, MakeConstSpan(linkNames));
+  if (boneLinks.empty()) {
+    return std::nullopt;
+  }
+
+  real const scale = botPrefab.scale;
+  ActorSkinRenderModel model;
+  model.file = skin.renderModelFile;
+  int const rootLink = boneLinks[0] != kIndexNone ? boneLinks[0] : 0;
+  model.rootFromModel = info.rootFromLinksAtRest[rootLink] *
+      TransformRT(skin.renderModelRotation, skin.renderModelTranslation * scale);
+  model.scale = skin.renderModelScale * scale;
+  for (int const linkIndex : boneLinks) {
+    bool const valid = linkIndex != kIndexNone;
+    model.boneLinks.push_back(valid ? links[linkIndex] : ActorHandle{});
+    model.rootFromBoneRest.push_back(
+        valid ? info.rootFromLinksAtRest[linkIndex] : TransformRT::Identity());
+  }
+  DynamicArray<bool> const hiddenLinks =
+      ComputeSkinHiddenLinks(botPrefab, MakeConstSpan(linkNames));
+  for (int i = 0; i < isize(hiddenLinks); ++i) {
+    if (hiddenLinks[i]) {
+      model.hiddenLinks.push_back(links[i]);
+    }
+  }
+  return model;
+}
 
 // ---------------------------------------------------------------------------
 // LoadBotScenePrefabFromFile
