@@ -799,22 +799,22 @@ inline NdArray<Simd<T, 4>, 3> Cofactor3x3(NdArray<Simd<T, 4>, 3> const& mat) {
   // };
 
   // Prepare multiples for row0 of the result
-  auto const a1 = Shuffle<1, 2, 2, 0>(mat[1], mat[1]);
-  auto const b1 = Shuffle<2, 1, 0, 2>(mat[2], mat[2]);
-  auto const a2 = mat[1]; // Shuffle<0, 1, 0, 0>(mat[1], mat[1]);
-  auto const b2 = Shuffle<1, 0, 0, 0>(mat[2], mat[2]);
+  auto const a1 = Shuffle<1, 2, 2, 0>(mat[1]);
+  auto const b1 = Shuffle<2, 1, 0, 2>(mat[2]);
+  auto const a2 = mat[1]; // Shuffle<0, 1, 0, 0>(mat[1]);
+  auto const b2 = Shuffle<1, 0, 0, 0>(mat[2]);
 
   // Prepare multiplies for row1 of the result
-  auto const c1 = Shuffle<2, 1, 0, 2>(mat[0], mat[0]);
-  auto const d1 = Shuffle<1, 2, 2, 0>(mat[2], mat[2]);
-  auto const c2 = Shuffle<1, 0, 0, 0>(mat[0], mat[0]);
-  auto const d2 = mat[2]; // Shuffle<0, 1, 0, 0>(mat[2], mat[2]);
+  auto const c1 = Shuffle<2, 1, 0, 2>(mat[0]);
+  auto const d1 = Shuffle<1, 2, 2, 0>(mat[2]);
+  auto const c2 = Shuffle<1, 0, 0, 0>(mat[0]);
+  auto const d2 = mat[2]; // Shuffle<0, 1, 0, 0>(mat[2]);
 
   // Prepare multiples for row2 of the result
-  auto const e1 = Shuffle<1, 2, 2, 0>(mat[0], mat[0]);
-  auto const f1 = Shuffle<2, 1, 0, 2>(mat[1], mat[1]);
-  auto const e2 = mat[0]; // Shuffle<0, 1, 0, 0>(mat[0], mat[0]);
-  auto const f2 = Shuffle<1, 0, 0, 0>(mat[1], mat[1]);
+  auto const e1 = Shuffle<1, 2, 2, 0>(mat[0]);
+  auto const f1 = Shuffle<2, 1, 0, 2>(mat[1]);
+  auto const e2 = mat[0]; // Shuffle<0, 1, 0, 0>(mat[0]);
+  auto const f2 = Shuffle<1, 0, 0, 0>(mat[1]);
 
   // Multiply cofactors
   auto const a1b1 = a1 * b1;

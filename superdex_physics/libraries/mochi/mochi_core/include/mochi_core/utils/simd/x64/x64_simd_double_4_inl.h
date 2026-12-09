@@ -338,7 +338,9 @@ class Simd<double, 4> {
     static_assert(y >= 0 && y < 4, "Invalid index");
     static_assert(z >= 0 && z < 4, "Invalid index");
     static_assert(w >= 0 && w < 4, "Invalid index");
-    return Simd{Get<x>(a), Get<y>(a), Get<z>(b), Get<w>(b)};
+    __m256d const low = _mm256_permute4x64_pd(a.raw, x | (y << 2)); // AVX2
+    __m256d const high = _mm256_permute4x64_pd(b.raw, (z << 4) | (w << 6)); // AVX2
+    return _mm256_blend_pd(low, high, 0b1100); // AVX
   }
 
   [[nodiscard]] static MOCHI_FORCE_INLINE Simd Sqrt(Simd v) {
