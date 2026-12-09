@@ -589,6 +589,35 @@ TEST(TunerScene, AttachesToASceneThatSomethingElseSteps) {
   EXPECT_EQ(owned.scene->GetNumActors(), actors);
 }
 
+// A lab steps a decision of several physics steps at a time, ahead of the time it is drawn at.
+TEST(TunerScene, FindsTheRecordedStepNearestATime) {
+  OwnedSuperDexScene owned(
+      mochi::test::GetAssetPath("tasks/box_and_blocks/box_and_blocks.superdex_scene"));
+  std::unique_ptr<TunerScene> scene = TunerScene::Attach(*owned.bots, 0.01, [](TunerScene&) {});
+  EXPECT_EQ(scene->FindStep(0.0), nullptr);
+  scene->RecordSteps(0.0);
+  for (int i = 0; i < 4; ++i) {
+    owned.scene->Step(0.0025);
+  }
+  ASSERT_NE(scene->FindStep(0.0), nullptr);
+  EXPECT_EQ(scene->FindStep(0.0)->time, 0.0);
+  EXPECT_NEAR(scene->FindStep(0.0049)->time, 0.005, 1e-12);
+  EXPECT_NEAR(scene->FindStep(1.0)->time, 0.01, 1e-12);
+  EXPECT_EQ(scene->FindStep(1.0)->bodies.size(), scene->GetBodies().size());
+  // A decision that starts at 0.005 s, as after a reset that stepped on its own, takes the steps
+  // after it over.
+  scene->RecordSteps(0.005);
+  EXPECT_EQ(scene->FindStep(1.0)->time, 0.005);
+  owned.scene->Step(0.0025);
+  EXPECT_NEAR(scene->FindStep(1.0)->time, 0.0075, 1e-12);
+  EXPECT_NEAR(scene->FindStep(0.0025)->time, 0.0025, 1e-12);
+  // Frames are drawn at the simulation time or later: the steps before the last one at or before
+  // it go.
+  scene->Step();
+  owned.scene->Step(0.0025);
+  EXPECT_NEAR(scene->FindStep(0.0)->time, 0.0075, 1e-12);
+}
+
 TEST(TunerScene, RefusesAFileThatIsNoTunerFilePrefabOrScene) {
   std::string error;
   EXPECT_EQ(

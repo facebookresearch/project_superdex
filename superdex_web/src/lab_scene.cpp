@@ -52,12 +52,15 @@ struct LabSession {
   int64_t episode = 0;
   bool failed = false;
 
-  // Takes the decisions that start by the scene's time, starting the next episode when one ends.
+  // Takes the decisions that start before the scene's time plus a time step, starting the next
+  // episode when one ends: the frames until the next step draw the physics steps around their
+  // times.
   void Advance(TunerScene& scene) {
     double const decisionTime = env->Spec().controlDt;
-    while (!failed && static_cast<double>(decisions) * decisionTime <= scene.GetSimulationTime()) {
+    double const until = scene.GetSimulationTime() + scene.GetTimeStep();
+    while (!failed && static_cast<double>(decisions) * decisionTime < until) {
       mochi::Error error;
-      Decide(scene, error);
+      Decide(scene, static_cast<double>(decisions) * decisionTime, error);
       ++decisions;
       if (!error.IsOK()) {
         // The scene stops where it went wrong.
@@ -67,13 +70,14 @@ struct LabSession {
     }
   }
 
-  void Decide(TunerScene& scene, mochi::Error& error) {
+  void Decide(TunerScene& scene, double start, mochi::Error& error) {
     if (env->Done()) {
       // The episode's drag would pull on the next one, and the env restores its scene as it was.
       scene.ClearDrag();
       env->Reset(++episode, error);
       MOCHI_ERROR_RETURN(error);
     }
+    scene.RecordSteps(start);
     if (policy != nullptr) {
       env->WriteObservation(mochi::MakeSpan(observation), error);
       policy->Infer(mochi::MakeConstSpan(observation), mochi::MakeSpan(action), scratch, error);

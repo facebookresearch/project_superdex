@@ -540,6 +540,7 @@ void Viewer::Frame() {
   FollowDirectedCamera();
   UpdateCamera();
   _render.debugDraw->Clear();
+  _render.timeSinceStep = _simBudget;
   _scene->UpdateRendering(_render);
   _render.debugDraw->Commit();
 

@@ -22,6 +22,7 @@
 #include <superdex_asset_tuner/tuner_spec.h>
 #include <superdex_physics.h>
 
+#include <deque>
 #include <functional>
 #include <memory>
 #include <string>
@@ -85,6 +86,17 @@ struct TunerSkin {
   std::vector<mochi::TransformRT> rootFromBoneRest;
   /* @brief The collision surface's triangles (3 node indices each), or empty. */
   std::vector<int> triangles;
+};
+
+/* @brief The bodies' and skins' poses after a physics step, recorded for drawing (see
+ * @ref TunerScene::RecordSteps). */
+struct TunerStep {
+  double time = 0.0; // [s]
+  /* @brief As @ref TunerScene::GetBodyPoses gives them. */
+  std::vector<mochi::TransformRT> bodies;
+  /* @brief Per skin, its root's pose and its bones, as @ref TunerScene::GetSkinPose gives them. */
+  std::vector<mochi::TransformRT> skinRoots;
+  std::vector<std::vector<mochi::TransformRT>> skinBones;
 };
 
 /* @brief Which of a deformable actor's meshes is drawn. */
@@ -170,6 +182,15 @@ class TunerScene {
   /* @brief The rotation that turns the scene's world Z up, as the viewer draws: a quarter turn
    * about X when its gravity points down its Y axis, as in SuperDex Lab's hand tasks, else none. */
   [[nodiscard]] mochi::TransformRT GetZUpFromWorld() const;
+
+  /* @brief Records the poses after each physics step, for a scene that steps ahead of the time it
+   * is drawn at, such as a lab's, which steps a decision at a time: the poses now, at @p time, and
+   * after each physics step from then on, at @p time plus the steps' durations. Forgets the steps
+   * recorded after @p time, such as an episode reset's own. Call it as each decision starts. */
+  void RecordSteps(double time);
+  /* @brief The recorded step nearest @p time, the later of two as near, or null when none is (see
+   * @ref RecordSteps). Steps before the last one at or before the simulation time are forgotten. */
+  [[nodiscard]] TunerStep const* FindStep(double time) const;
 
   [[nodiscard]] std::vector<TunerDeformable> const& GetDeformables() const;
   /* @brief A soft or rod actor's world bounds. */
@@ -289,6 +310,7 @@ class TunerScene {
   // The world positions of a soft actor's simulation nodes or a rod's centerline nodes.
   void GetSimulationNodes(int deformable, std::vector<mochi::Real3>& outNodes) const;
   [[nodiscard]] int FindLoad(std::string_view name, std::string& outError) const;
+  void RecordStep();
 
   // What steps an attached scene (see Attach), declared first so that what it holds goes last, the
   // attached scene's time, and whether the scene is attached.
@@ -303,6 +325,10 @@ class TunerScene {
   std::unique_ptr<ProxyHands> _hands;
   mochi::CallbackHandle _preStep;
   mochi::CallbackHandle _postStep;
+  // The physics steps recorded since RecordSteps, oldest first, and the clock they keep to.
+  std::deque<TunerStep> _steps;
+  double _stepClock = 0.0;
+  mochi::CallbackHandle _recordStep;
   double _timeStep = 0.0;
   double _duration = 0.0;
   std::vector<TunerBody> _bodies;

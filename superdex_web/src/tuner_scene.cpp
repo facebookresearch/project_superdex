@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -625,6 +626,9 @@ std::unique_ptr<TunerScene> TunerScene::Attach(
 }
 
 TunerScene::~TunerScene() {
+  if (_recordStep.IsValid()) {
+    _scene->CancelCallback(_recordStep);
+  }
   if (_attached) {
     ClearDrag();
   }
@@ -747,6 +751,55 @@ mochi::TransformRT TunerScene::GetZUpFromWorld() const {
   // +Y to +Z, as superdex_replay_export turns these scenes' recordings.
   real const half = std::sqrt(0.5_r);
   return mochi::TransformRT(mochi::Quaternion(half, 0_r, 0_r, half), Real3{0_r, 0_r, 0_r});
+}
+
+void TunerScene::RecordSteps(double time) {
+  if (!_recordStep.IsValid()) {
+    _recordStep = _scene->RegisterPostStepCallback(
+        "superdex_web::Steps", [this](mochi::StepInfo const& info) {
+          _stepClock += info.timeStepSec;
+          RecordStep();
+        });
+  }
+  while (!_steps.empty() && _steps.back().time > time) {
+    _steps.pop_back();
+  }
+  _stepClock = time;
+  RecordStep();
+}
+
+void TunerScene::RecordStep() {
+  // Frames are drawn at the simulation time or later.
+  double const now = GetSimulationTime();
+  while (_steps.size() > 1 && _steps[1].time <= now) {
+    _steps.pop_front();
+  }
+  TunerStep& step = _steps.emplace_back();
+  step.time = _stepClock;
+  GetBodyPoses(step.bodies);
+  step.skinRoots.resize(_skins.size());
+  step.skinBones.resize(_skins.size());
+  for (int i = 0; i < static_cast<int>(_skins.size()); ++i) {
+    GetSkinPose(i, step.skinRoots[i], step.skinBones[i]);
+  }
+}
+
+TunerStep const* TunerScene::FindStep(double time) const {
+  if (_steps.empty()) {
+    return nullptr;
+  }
+  auto const after =
+      std::upper_bound(_steps.begin(), _steps.end(), time, [](double t, TunerStep const& step) {
+        return t < step.time;
+      });
+  if (after == _steps.begin()) {
+    return &_steps.front();
+  }
+  if (after == _steps.end()) {
+    return &_steps.back();
+  }
+  auto const before = std::prev(after);
+  return time - before->time < after->time - time ? &*before : &*after;
 }
 
 mochi::Aabb TunerScene::GetBounds() const {

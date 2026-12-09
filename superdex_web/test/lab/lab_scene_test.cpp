@@ -56,6 +56,24 @@ TEST(LabScene, PlaysALabAtTheScenesPace) {
   EXPECT_NEAR(scene->GetSimulationTime(), 30 * scene->GetTimeStep(), 1e-9);
 }
 
+// Until the next step, each frame finds a physics step within half a step of its time, also as an
+// episode ends: reach steps physics at 500 Hz, and its episodes last 1 s.
+TEST(LabScene, RecordsThePhysicsStepsAroundEachFrame) {
+  std::string error;
+  std::unique_ptr<TunerScene> scene = LoadLabScene(ReachLab(), "", "play", error);
+  ASSERT_NE(scene, nullptr) << error;
+  double const timeStep = scene->GetTimeStep();
+  while (scene->GetSimulationTime() < 1.5) {
+    scene->Step();
+    for (double const sinceStep : {0.0, 0.5 * timeStep, 0.99 * timeStep}) {
+      double const time = scene->GetSimulationTime() + sinceStep;
+      TunerStep const* step = scene->FindStep(time);
+      ASSERT_NE(step, nullptr);
+      EXPECT_NEAR(step->time, time, 0.001 + 1e-9);
+    }
+  }
+}
+
 // The next episode starts as the env left it, with no drag pulling on it. Reach's episodes last at
 // most 1 s.
 TEST(LabScene, LetsGoOfADragWhenAnEpisodeEnds) {

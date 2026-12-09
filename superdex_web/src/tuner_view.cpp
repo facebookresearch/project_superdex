@@ -220,7 +220,14 @@ class TunerView final : public ViewerScene {
       ApplyShow(render);
     }
     auto const& bodies = _scene->GetBodies();
-    _scene->GetBodyPoses(_poses);
+    // A scene that steps ahead of the time it is drawn at, such as a lab's, draws its recorded
+    // physics step nearest the frame's time (see TunerScene::RecordSteps).
+    TunerStep const* step = _scene->FindStep(_scene->GetSimulationTime() + render.timeSinceStep);
+    if (step != nullptr) {
+      _poses = step->bodies;
+    } else {
+      _scene->GetBodyPoses(_poses);
+    }
     for (mochi::TransformRT& pose : _poses) {
       pose = _viewFromScene * pose;
     }
@@ -243,7 +250,7 @@ class TunerView final : public ViewerScene {
       }
     }
     UpdateDeformables(render);
-    UpdateSkins(render);
+    UpdateSkins(render, step);
     // Where the tracked hands are, which the hands follow as far as nothing stops them: drawn over
     // everything, so it shows where it passes through what stops the hands.
     _scene->GetTrackedHandBones(_trackedBones);
@@ -280,7 +287,10 @@ class TunerView final : public ViewerScene {
         continue;
       }
       mochi::Aabb const bounds = _scene->GetBodyBoundsLocal(body);
-      mochi::TransformRT const pose = _viewFromScene * _scene->GetBodyPose(body);
+      // Where the body was last drawn.
+      mochi::TransformRT const pose = body < static_cast<int>(_poses.size())
+          ? _poses[body]
+          : _viewFromScene * _scene->GetBodyPose(body);
       std::array<mochi::Real3, 8>& corners = outCorners.emplace_back();
       for (int c = 0; c < 8; ++c) {
         corners[c] = pose.TransformPoint(
@@ -575,13 +585,19 @@ class TunerView final : public ViewerScene {
     _shown = _show;
   }
 
-  // Poses each skin's render models by its bones, and moves its collision surface.
-  void UpdateSkins(RenderContext const& render) {
+  // Poses each skin's render models by its bones, as in @p step if any, and moves its collision
+  // surface.
+  void UpdateSkins(RenderContext const& render, TunerStep const* step) {
     auto const& skins = _scene->GetSkins();
     for (int i = 0; i < static_cast<int>(skins.size()); ++i) {
       SkinObject const& object = _skinObjects[i];
       mochi::TransformRT worldFromRoot;
-      _scene->GetSkinPose(i, worldFromRoot, _rootFromBones);
+      if (step != nullptr) {
+        worldFromRoot = step->skinRoots[i];
+        _rootFromBones = step->skinBones[i];
+      } else {
+        _scene->GetSkinPose(i, worldFromRoot, _rootFromBones);
+      }
       worldFromRoot = _viewFromScene * worldFromRoot;
       GetSkinBoneMatrices(render, object.rest, object.restInverse, _rootFromBones, _boneMatrices);
       for (mochi_renderer::SceneObject* model : {object.model, object.ghost}) {

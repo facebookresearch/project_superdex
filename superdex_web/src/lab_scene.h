@@ -25,7 +25,8 @@ namespace superdex::web {
 
 /* @brief A SuperDex Lab file's env, in its @p variant ("train" is the file as written), played live
  * by a `.superdex_policy`, or with zero actions when @p policy is empty: each @ref TunerScene::Step
- * takes the decisions that start by the scene's new time, and the next episode starts when one
+ * takes the decisions that start before the scene's new time plus a time step, recording their
+ * physics steps to draw (see @ref TunerScene::RecordSteps), and the next episode starts when one
  * ends. The scene is the env's (see @ref TunerScene::Attach).
  * @return The scene, or null with @p outError set when the lab or the policy does not load, the
  * policy does not fit the lab, or the variant's episodes depend on earlier ones

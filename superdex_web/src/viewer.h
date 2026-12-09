@@ -84,6 +84,9 @@ struct RenderContext {
   mochi_renderer::ResourceManager* resources = nullptr;
   mochi_renderer::DebugDraw* debugDraw = nullptr;
   mochi::CoordinateSpaceConverter const* toRender = nullptr;
+  /* @brief The scene time the viewer owes the scene but has not stepped [s]: the frame shows the
+   * scene's simulation time plus this. */
+  double timeSinceStep = 0.0;
 };
 
 /* @brief A point in simulation coordinates, in the renderer's. */
