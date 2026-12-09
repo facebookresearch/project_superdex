@@ -46,6 +46,26 @@ ComponentField ActorField(std::string component) {
   return {std::string{kActorArchetype}, std::move(component)};
 }
 
+ComponentField SkinField(std::string component) {
+  return {"superdex.archetypes.ArticulatedSkin", std::move(component)};
+}
+
+std::vector<double> Scalars(mochi::Span<mochi::real const> values) {
+  return {values.begin(), values.end()};
+}
+
+std::vector<uint32_t> Indices(mochi::Span<int const> values, mochi::Error& error) {
+  MOCHI_ERROR_RETURN(error, {});
+  std::vector<uint32_t> indices;
+  indices.reserve(values.size());
+  for (int const value : values) {
+    MOCHI_ERROR_IF(value < 0, error, "A skin index is negative.");
+    MOCHI_ERROR_RETURN(error, {});
+    indices.push_back(static_cast<uint32_t>(value));
+  }
+  return indices;
+}
+
 // Recorded in this order under superdex.physics.contact_param_names, with the Python field names.
 constexpr std::array<std::string_view, 16> kContactParamNames = {
     "penalty_coefficient",
@@ -529,6 +549,12 @@ void PhysicsRecorder::RegisterActor(std::string id, mochi::Actor& actor, mochi::
            .linkName = linkName});
     }
 
+    std::vector<std::string> fullLinkPaths;
+    for (std::string const& linkPath : linkPaths) {
+      fullLinkPaths.push_back(entityPath + "/links/" + linkPath);
+    }
+    WriteSkin(entityPath, actor, fullLinkPaths, shapeInfo.rootFromLinksAtRest, error);
+
     // A skinned articulation keeps its contact skin's parameters on the root actor. The root's
     // mass and density aren't written: they describe the whole articulation, not one body.
     mochi::Error skinContactError;
@@ -745,6 +771,48 @@ void PhysicsRecorder::RecordContacts(SampleTime time, mochi::Error& error) {
   };
   _contactSeries->Append(time, fields, error);
   _contactArrowSeries->Append(time, arrowOrigins, arrowVectors, error);
+}
+
+void PhysicsRecorder::WriteSkin(
+    std::string const& entityPath,
+    mochi::Actor const& actor,
+    std::vector<std::string> const& linkPaths,
+    mochi::Span<mochi::TransformRT const> rootFromLinksAtRest,
+    mochi::Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  // A triangle skin's mesh is its surface, with its skinning. Tetrahedral skins are not recorded.
+  auto const mesh = actor.GetMesh();
+  if (mesh.nodesPerElement != 3 || mesh.connectivity.empty() || !mesh.skinning.has_value()) {
+    return;
+  }
+  // Skin bone b is link b: Mochi binds a skin's bones to the articulation's links in link order.
+  std::vector<double> restTranslations;
+  std::vector<double> restQuaternions;
+  for (mochi::TransformRT const& rest : rootFromLinksAtRest) {
+    mochi::Real3 const translation = rest.GetTranslation();
+    mochi::Real4 const quaternion = rest.GetRotation().ToReal4();
+    restTranslations.insert(restTranslations.end(), translation.begin(), translation.end());
+    restQuaternions.insert(restQuaternions.end(), quaternion.begin(), quaternion.end());
+  }
+  auto const write = [&](char const* component, std::vector<double> const& values) {
+    _episode.WriteConstantScalars(entityPath, SkinField(component), values, error);
+  };
+  write("superdex.physics.skin_rest_positions_xyz", Scalars(mesh.coordinates));
+  write("superdex.physics.skin_vertex_weights", Scalars(mesh.skinning->weights));
+  _episode.WriteConstantIndices(
+      entityPath,
+      SkinField("superdex.physics.skin_triangle_indices"),
+      Indices(mesh.connectivity, error),
+      error);
+  _episode.WriteConstantIndices(
+      entityPath,
+      SkinField("superdex.physics.skin_vertex_bones"),
+      Indices(mesh.skinning->indices, error),
+      error);
+  write("superdex.physics.skin_bone_rest_translations_xyz", restTranslations);
+  write("superdex.physics.skin_bone_rest_quaternions_xyzw", restQuaternions);
+  _episode.WriteConstantTexts(
+      entityPath, SkinField("superdex.physics.skin_bones"), linkPaths, error);
 }
 
 void PhysicsRecorder::WriteGeometry(

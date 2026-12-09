@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <random>
@@ -237,6 +238,130 @@ TEST_F(PhysicsRecorderTest, ListsTheBodiesItRecordsByEntityPath) {
   }
   EXPECT_EQ(paths, (std::vector<std::string>{"world/cube", "world/cube_1"}));
   EXPECT_EQ(recorded, (std::set<ActorHandle>{first->GetHandle(), second->GetHandle()}));
+}
+
+TEST_F(PhysicsRecorderTest, RecordsASkinThatItsLinksPose) {
+  // Two links on a revolute joint, under a strip of skin: its middle vertices follow both links,
+  // its ends one each.
+  ShapeHandle const box = context->CreateTriMeshShape(kCoordinates, kConnectivity, error);
+  MeshData skinMesh;
+  skinMesh.nodesPerElement = 3;
+  skinMesh.coordinates = {
+      0_r,
+      0.2_r,
+      -0.1_r,
+      0_r,
+      0.2_r,
+      0.1_r,
+      0.5_r,
+      0.2_r,
+      -0.1_r,
+      0.5_r,
+      0.2_r,
+      0.1_r,
+      1_r,
+      0.2_r,
+      -0.1_r,
+      1_r,
+      0.2_r,
+      0.1_r};
+  skinMesh.connectivity = {0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5};
+  skinMesh.skinning = SkinningData{};
+  skinMesh.skinning->weightsPerNode = 2;
+  skinMesh.skinning->indices = {0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1};
+  skinMesh.skinning->weights = {1_r, 0_r, 1_r, 0_r, 0.5_r, 0.5_r, 0.5_r, 0.5_r, 0_r, 1_r, 0_r, 1_r};
+  ArticulatedActorParams params;
+  params.name = "arm";
+  params.worldFromRoot = TransformRT{Real3{0_r, 0_r, 1_r}};
+  params.joints = {
+      {.name = "base", .type = ArticulatedJointType::Hard},
+      {.name = "elbow",
+       .type = ArticulatedJointType::Revolute,
+       .parentLinkFromJoint = TransformRT{Real3{0.5_r, 0_r, 0_r}},
+       .axis = {0_r, 0_r, 1_r}},
+  };
+  params.links = {
+      {.name = "base", .parentLink = -1, .shape = box, .density = 500_r},
+      {.name = "forearm", .parentLink = 0, .shape = box, .density = 500_r},
+  };
+  params.skin = ArticulatedSkinParams{.shape = context->CreateMeshShape(skinMesh, error)};
+  Actor* const arm = scene->CreateArticulatedActor(params, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  actors.push_back(arm);
+  TemporaryDirectory directory;
+  Recorder recorder{{.outputDirectory = directory.Path()}};
+  auto episode = recorder.BeginEpisode({}, error);
+  ASSERT_NE(episode, nullptr);
+  {
+    PhysicsRecorder physics{*episode, *scene, error};
+    physics.Record({.frame = 0, .simulationTimeSec = 0.0}, error);
+  }
+  episode->CommitSync(error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+
+  auto const reader = EpisodeReader::Open(episode->GetOutputPath(), error);
+  ASSERT_NE(reader, nullptr) << error.ToString();
+  auto const read = [&](std::string const& component) {
+    return reader->ReadStaticScalars("world/arm", "superdex.physics." + component, error);
+  };
+  auto const readIndices = [&](std::string const& component) {
+    return reader->ReadStaticIndices("world/arm", "superdex.physics." + component, error);
+  };
+  std::vector<double> const rest = read("skin_rest_positions_xyz");
+  std::vector<uint32_t> const triangles = readIndices("skin_triangle_indices");
+  std::vector<uint32_t> const bones = readIndices("skin_vertex_bones");
+  std::vector<double> const weights = read("skin_vertex_weights");
+  std::vector<double> const restTranslations = read("skin_bone_rest_translations_xyz");
+  std::vector<double> const restQuaternions = read("skin_bone_rest_quaternions_xyzw");
+  std::vector<std::string> const boneLinks =
+      reader->ReadStaticTexts("world/arm", "superdex.physics.skin_bones", error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(
+      triangles, std::vector<uint32_t>(skinMesh.connectivity.begin(), skinMesh.connectivity.end()));
+  EXPECT_EQ(
+      bones,
+      std::vector<uint32_t>(skinMesh.skinning->indices.begin(), skinMesh.skinning->indices.end()));
+  EXPECT_EQ(
+      boneLinks,
+      (std::vector<std::string>{"world/arm/links/base", "world/arm/links/base/forearm"}));
+
+  // Posed by its links from the recorded rest data, the skin is where Mochi has it.
+  arm->SetArticulatedPoseFromJoints(std::array{0.7_r}, error);
+  std::array<TransformRT, 2> worldFromLinks;
+  arm->GetArticulatedLinkTransforms(worldFromLinks, error);
+  arm->RegisterQueryAndCompute(QueryType::SurfaceNodePositions, error);
+  Span<real const> const posed = arm->GetSurfaceMeshNodePositionsLocal(error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  ASSERT_EQ(posed.size(), rest.size());
+  // The forearm's end has moved.
+  EXPECT_GT(std::abs(posed[12] - static_cast<real>(rest[12])), 0.1_r);
+  TransformRT const rootFromWorld = Invert(arm->GetRootTransform());
+  size_t const perVertex = bones.size() * 3 / rest.size();
+  for (size_t v = 0; v < rest.size() / 3; ++v) {
+    Real3 expected{0_r, 0_r, 0_r};
+    for (size_t k = 0; k < perVertex; ++k) {
+      size_t const b = bones[v * perVertex + k];
+      TransformRT const restPose{
+          Quaternion{
+              static_cast<real>(restQuaternions[4 * b]),
+              static_cast<real>(restQuaternions[4 * b + 1]),
+              static_cast<real>(restQuaternions[4 * b + 2]),
+              static_cast<real>(restQuaternions[4 * b + 3])},
+          Real3{
+              static_cast<real>(restTranslations[3 * b]),
+              static_cast<real>(restTranslations[3 * b + 1]),
+              static_cast<real>(restTranslations[3 * b + 2])}};
+      Real3 const x{
+          static_cast<real>(rest[3 * v]),
+          static_cast<real>(rest[3 * v + 1]),
+          static_cast<real>(rest[3 * v + 2])};
+      expected += static_cast<real>(weights[v * perVertex + k]) *
+          (rootFromWorld * worldFromLinks[b] * Invert(restPose)).TransformPoint(x);
+    }
+    for (int i = 0; i < 3; ++i) {
+      EXPECT_NEAR(expected[i], posed[3 * v + i], 1e-5) << "vertex " << v;
+    }
+  }
 }
 
 TEST_F(PhysicsRecorderTest, RecordFailsAfterRecordedActorIsDestroyed) {

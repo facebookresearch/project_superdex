@@ -359,6 +359,30 @@ void Episode::WriteConstantScalars(
   _staticRows->batchesByEntity[std::string{entityPath}].push_back(std::move(batch.value));
 }
 
+void Episode::WriteConstantIndices(
+    std::string_view entityPath,
+    ComponentField const& field,
+    mochi::Span<uint32_t const> values,
+    mochi::Error& error) {
+  ValidateWrite(error);
+  MOCHI_ERROR_IF(entityPath.empty(), error, "Constant entity path must not be empty.");
+  MOCHI_ERROR_IF_NOT(HasValidField(field), error, "Constant field is incomplete.");
+  MOCHI_ERROR_RETURN(error);
+
+  auto batch = rerun::ComponentBatch::from_loggable(
+      rerun::Collection<rerun::datatypes::UInt32>{
+          std::vector<rerun::datatypes::UInt32>(values.begin(), values.end())},
+      rerun::ComponentDescriptor{
+          field.archetype,
+          field.component,
+          rerun::Loggable<rerun::datatypes::UInt32>::ComponentType});
+  if (batch.is_err()) {
+    SetRerunError(batch.error, error, "Failed to encode constant index data.");
+    return;
+  }
+  _staticRows->batchesByEntity[std::string{entityPath}].push_back(std::move(batch.value));
+}
+
 void Episode::WriteConstantPose(
     std::string_view entityPath,
     ComponentField const& translationField,

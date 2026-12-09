@@ -19,7 +19,14 @@
  * - Rigid actors: root pose, velocities and center of mass. A static actor is recorded at rest:
  *   its pose, at the first Record and whenever it moves.
  * - Articulated actors: root pose, joint positions and velocities, pose-controller targets, and
- *   link transforms.
+ *   link transforms. A skinned one's collision skin, once, on its world/<id> entity
+ *   (superdex.archetypes.ArticulatedSkin): the skin's surface in the actor's frame at rest
+ *   (superdex.physics.skin_rest_positions_xyz, skin_triangle_indices), each vertex's bones and
+ *   weights (skin_vertex_bones, skin_vertex_weights, as many per vertex), and each bone's link
+ *   (skin_bones, entity paths) and its pose in the actor's frame at rest
+ *   (skin_bone_rest_translations_xyz, skin_bone_rest_quaternions_xyzw). A vertex is at the sum over
+ *   its bones of weight * worldFromLink * inverse(rest pose) * rest position. Triangle skins
+ *   only.
  * - Soft actors: root pose, displacements and node velocities, and surface vertices for viewing.
  * - Rod actors: root pose, node displacements, element frame axes, node velocities with twist
  *   rates, and contact-skin vertices, if any, for viewing.
@@ -162,6 +169,14 @@ class SUPERDEX_RECORDER_API PhysicsRecorder final {
   /* Appends an articulated actor's link transforms at its joint positions. */
   void AppendLinkTransforms(Actor& registered, SampleTime time, mochi::Error& error);
   void WriteGeometry(std::string_view entityPath, mochi::Actor const& actor, mochi::Error& error);
+  /* Writes an articulated actor's collision skin, if it has one, with its links' entity paths and
+   * rest poses (in link order). */
+  void WriteSkin(
+      std::string const& entityPath,
+      mochi::Actor const& actor,
+      std::vector<std::string> const& linkPaths,
+      mochi::Span<mochi::TransformRT const> rootFromLinksAtRest,
+      mochi::Error& error);
   void
   WritePhysicalParameters(std::string_view path, mochi::Actor const& actor, mochi::Error& error);
 

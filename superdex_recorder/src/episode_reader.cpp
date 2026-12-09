@@ -53,12 +53,8 @@ std::shared_ptr<arrow::Int64Array> FindTimeline(
   return timeline == chunk.timelines.end() ? nullptr : timeline->second;
 }
 
-template <typename ArrowType>
-bool TryAppendAsDouble(
-    arrow::Array const& values,
-    int64_t begin,
-    int64_t end,
-    std::vector<double>& output) {
+template <typename ArrowType, typename Value>
+bool TryAppend(arrow::Array const& values, int64_t begin, int64_t end, std::vector<Value>& output) {
   if (values.type_id() != ArrowType::type_id) {
     return false;
   }
@@ -67,24 +63,41 @@ bool TryAppendAsDouble(
   return true;
 }
 
-/* Appends one row's values, flattening fixed-size lists such as XYZ triples. Returns false if the
- * column does not hold floats or doubles. */
-bool AppendNumbers(arrow::ListArray const& column, int64_t row, std::vector<double>& output) {
-  int64_t begin = column.value_offset(row);
-  int64_t end = column.value_offset(row + 1);
+/* One row's values, flattening fixed-size lists such as XYZ triples or triangle indices, and their
+ * range in them; null if the row holds nulls. */
+arrow::Array const*
+RowValues(arrow::ListArray const& column, int64_t row, int64_t& begin, int64_t& end) {
+  begin = column.value_offset(row);
+  end = column.value_offset(row + 1);
   arrow::Array const* values = column.values().get();
   if (values->type_id() == arrow::Type::FIXED_SIZE_LIST) {
     auto const& lists = static_cast<arrow::FixedSizeListArray const&>(*values);
     if (lists.null_count() != 0) {
-      return false;
+      return nullptr;
     }
     begin = lists.value_offset(begin);
     end = lists.value_offset(end);
     values = lists.values().get();
   }
-  return values->null_count() == 0 &&
-      (TryAppendAsDouble<arrow::DoubleType>(*values, begin, end, output) ||
-       TryAppendAsDouble<arrow::FloatType>(*values, begin, end, output));
+  return values->null_count() == 0 ? values : nullptr;
+}
+
+/* Appends one row's values. Returns false if the column does not hold floats or doubles. */
+bool AppendNumbers(arrow::ListArray const& column, int64_t row, std::vector<double>& output) {
+  int64_t begin = 0;
+  int64_t end = 0;
+  arrow::Array const* const values = RowValues(column, row, begin, end);
+  return values != nullptr &&
+      (TryAppend<arrow::DoubleType>(*values, begin, end, output) ||
+       TryAppend<arrow::FloatType>(*values, begin, end, output));
+}
+
+/* Appends one row's indices. Returns false if the column does not hold 32-bit unsigned integers. */
+bool AppendIndices(arrow::ListArray const& column, int64_t row, std::vector<uint32_t>& output) {
+  int64_t begin = 0;
+  int64_t end = 0;
+  arrow::Array const* const values = RowValues(column, row, begin, end);
+  return values != nullptr && TryAppend<arrow::UInt32Type>(*values, begin, end, output);
 }
 
 /* Appends one row's strings. Returns false if the column does not hold text. */
@@ -252,6 +265,14 @@ std::vector<double> EpisodeReader::ReadStaticScalars(
     mochi::Error& error) const {
   return _impl->ReadStatic<double>(
       entityPath, component, AppendNumbers, "floats or doubles", error);
+}
+
+std::vector<uint32_t> EpisodeReader::ReadStaticIndices(
+    std::string_view entityPath,
+    std::string_view component,
+    mochi::Error& error) const {
+  return _impl->ReadStatic<uint32_t>(
+      entityPath, component, AppendIndices, "32-bit unsigned integers", error);
 }
 
 ScalarRows EpisodeReader::ReadScalars(

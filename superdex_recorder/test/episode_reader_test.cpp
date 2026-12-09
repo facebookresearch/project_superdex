@@ -245,6 +245,41 @@ TEST(EpisodeReaderTest, ReadsConstants) {
   EXPECT_EQ(readValues, values);
 }
 
+// Indices read back as 32-bit unsigned integers: constants, and a deforming mesh's triangles
+// (Mesh3D:triangle_indices, a fixed-size list per triangle); neither reads as numbers.
+TEST(EpisodeReaderTest, ReadsIndices) {
+  TemporaryDirectory directory;
+  std::vector<uint32_t> const indices{3, 0, 4'000'000'000};
+  std::array<uint32_t, 6> const triangles{0, 2, 1, 1, 2, 3};
+  auto const path = RecordEpisode(directory, [&](Episode& episode, mochi::Error& error) {
+    episode.WriteConstantIndices(
+        "data/constants", {"superdex.archetypes.Test", "superdex.test.indices"}, indices, error);
+    auto* const surface = episode.CreateDeformableMeshSeries(
+        "world/pad/surface", 4, triangles, {255, 0, 0, 255}, error);
+    ASSERT_NE(surface, nullptr);
+    std::array<mochi::real, 12> const positions{
+        0_r, 0_r, 0_r, 1_r, 0_r, 0_r, 0_r, 1_r, 0_r, 1_r, 1_r, 0_r};
+    std::array<mochi::real, 12> const normals{
+        0_r, 0_r, 1_r, 0_r, 0_r, 1_r, 0_r, 0_r, 1_r, 0_r, 0_r, 1_r};
+    surface->Append({.frame = 0, .simulationTimeSec = 0.0}, positions, normals, error);
+  });
+  auto const reader = OpenEpisode(path);
+  ASSERT_NE(reader, nullptr);
+  mochi::Error error;
+  mochi::Error indicesAsNumbersError;
+
+  auto const readIndices =
+      reader->ReadStaticIndices("data/constants", "superdex.test.indices", error);
+  auto const readTriangles =
+      reader->ReadStaticIndices("world/pad/surface", "Mesh3D:triangle_indices", error);
+  (void)reader->ReadStaticScalars("data/constants", "superdex.test.indices", indicesAsNumbersError);
+
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(readIndices, indices);
+  EXPECT_EQ(readTriangles, std::vector<uint32_t>(triangles.begin(), triangles.end()));
+  EXPECT_FALSE(indicesAsNumbersError.IsOK());
+}
+
 TEST(EpisodeReaderTest, RejectsMissingAndMistypedComponents) {
   TemporaryDirectory directory;
   auto const path = RecordEpisode(directory, [](Episode& episode, mochi::Error& error) {

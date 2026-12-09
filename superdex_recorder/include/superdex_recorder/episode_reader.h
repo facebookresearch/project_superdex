@@ -58,9 +58,10 @@ struct ScalarRows {
 
 /* @brief Reads a SuperDex episode RRD without Rerun.
  * Open reads and validates the whole file, so reads do no file I/O, and const methods are safe to
- * call concurrently. Float and double components read as double, and a row of XYZ triples or
- * quaternions reads as one flat row. Rejects files from Rerun releases older than it supports;
- * `rerun rrd migrate` brings those up to date. */
+ * call concurrently. Float and double components read as double, 32-bit unsigned integer ones
+ * (indices) as uint32_t, and a row of XYZ triples, quaternions or triangle indices reads as one
+ * flat row. Rejects files from Rerun releases older than it supports; `rerun rrd migrate` brings
+ * those up to date. */
 class EpisodeReader final {
   MOCHI_DECLARE_NO_COPY_NO_MOVE(EpisodeReader)
 
@@ -81,6 +82,11 @@ class EpisodeReader final {
       std::string_view component,
       mochi::Error& error) const;
   [[nodiscard]] std::vector<double> ReadStaticScalars(
+      std::string_view entityPath,
+      std::string_view component,
+      mochi::Error& error) const;
+  /* Reads indices, such as a mesh's triangle indices (Mesh3D:triangle_indices). */
+  [[nodiscard]] std::vector<uint32_t> ReadStaticIndices(
       std::string_view entityPath,
       std::string_view component,
       mochi::Error& error) const;

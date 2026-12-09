@@ -147,6 +147,12 @@ class SUPERDEX_RECORDER_API Episode final {
       ComponentField const& field,
       mochi::Span<double const> values,
       mochi::Error& error);
+  /* Writes indices as 32-bit unsigned integers, as Rerun writes a mesh's triangle indices. */
+  void WriteConstantIndices(
+      std::string_view entityPath,
+      ComponentField const& field,
+      mochi::Span<uint32_t const> values,
+      mochi::Error& error);
   void WriteConstantPose(
       std::string_view entityPath,
       ComponentField const& translationField,
