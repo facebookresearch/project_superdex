@@ -22,8 +22,8 @@
 // or, from a script: const scene = await SuperDex.create(element, {src: ...}). See README.md.
 //
 // A scene is a tuner file or prefab path under the assets folder, the name of a scene built into
-// the runtime (hands_press), or a recorded replay (replay/<name>, played back with a scrub bar,
-// episode and shot pickers and layer toggles). Scenes, their assets and the runtime come from a
+// the runtime (hands_press), a recorded replay (replay/<name>, played back with a scrub bar,
+// episode and shot pickers and layer toggles), or a SuperDex Lab file played by its policy. Scenes, their assets and the runtime come from a
 // bundle: the index.json next to this script, which pack_embeds.py writes, or the bundle a page
 // carries inline (window.SUPERDEX_BUNDLE). Each running scene has its own runtime instance, in a
 // worker drawing to an OffscreenCanvas, or on the page's thread where workers cannot draw with
@@ -872,7 +872,7 @@
       }
       this._buildScriptControls();
       this._buildShowSelect(this._bar);
-      if (this.options.controls === 'full' && !this._isBuiltIn(this.src)) {
+      if (this.options.controls === 'full' && !this._isBuiltIn(this.src) && !this._isLab(this.src)) {
         const select = element('select', null, this._bar);
         select.title = 'Physics rate';
         select.setAttribute('aria-label', 'Physics rate');
@@ -1438,6 +1438,15 @@
         }
         return spec;
       }
+      // A lab plays by its policy at its own rate, without looping or overrides.
+      const camera = this.options.camera || scene.camera;
+      if (scene.lab) {
+        const spec = {lab: '/assets/' + src, policy: scene.lab.policy, variant: scene.lab.variant};
+        if (camera) {
+          spec.camera = camera;
+        }
+        return spec;
+      }
       const spec = {file: '/assets/' + src};
       if (this.options.rate) {
         spec.rate = Number(this.options.rate);
@@ -1446,7 +1455,6 @@
       if (loop !== undefined) {
         spec.loop = loop;
       }
-      const camera = this.options.camera || scene.camera;
       if (camera) {
         spec.camera = camera;
       }
@@ -1464,6 +1472,11 @@
     _isReplay(src) {
       const scene = this._bundle && this._bundle.index.scenes[src];
       return !!(scene && scene.replay);
+    }
+
+    _isLab(src) {
+      const scene = this._bundle && this._bundle.index.scenes[src];
+      return !!(scene && scene.lab);
     }
 
     // `check` throws if the scene stopped while its packs were fetched.

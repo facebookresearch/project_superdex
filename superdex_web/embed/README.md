@@ -54,6 +54,15 @@ and pause, a scrub bar with the time, and once it runs pickers for its episodes 
 has (a goal's ghost, say), and Show: its render models (at first), its collision meshes, or both.
 It loops; `R` starts it over.
 
+## Labs
+
+A lab plays a SuperDex Lab file live, its trained policy deciding in the page:
+`<superdex-scene src="tasks/g1_velocity_flat/g1_velocity_flat_mjlab_full_collision.superdex_lab">`
+once the bundle has it (`pack_embeds.py ... --lab g1.json`, see below) and its runtime is the Buck
+viewer, which has SuperDex Lab. Episodes follow one another, the lab's goal shows as replays show
+it, a walking robot keeps the camera, and visitors can drag its objects and robots. Its controls are
+those of a tuner file without a script, at the lab's own physics rate.
+
 ## Three ways to use a scene
 
 - **Watch**: the tuner file's script plays. Visitors can still drag bodies and orbit.
@@ -69,9 +78,9 @@ The test site, `../examples/site/`, has an example of each: `gallery.html`, `pla
 
 | Attribute | Meaning |
 |---|---|
-| `src` | the scene: a tuner file, prefab or SuperDex scene path under the assets folder, or a built-in scene's name |
+| `src` | the scene: a tuner file, prefab, SuperDex scene or lab path under the assets folder, or a built-in scene's name |
 | `bundle` | the bundle's `index.json`; by default the one next to `superdex-embed.js` |
-| `rate` | physics rate [Hz], at least 60; the tuner file's own by default (a replay plays at its recorded rate) |
+| `rate` | physics rate [Hz], at least 60; the tuner file's own by default (a replay plays at its recorded rate, a lab at its own) |
 | `loop` | `true` or `false`: replay the run when its duration ends; the scene's settings by default |
 | `script` | `off` starts with the tuner file's script off: the scene runs on, untouched until you drag a body or hold a load's button |
 | `show` | `render` (the default, for replays too) draws the render models; `collision` draws what the bodies collide with, flat-lit with its triangles' edges, instead; `both` draws both, the render models see-through |
@@ -133,7 +142,17 @@ NAME=FOLDER` adds a replay bundle as the scene `replay/NAME`: its render models 
 packs of the asset folders they came from, so a page with several replays of one robot downloads it
 once, and its samples and collision meshes in a pack of its own. `--public` refuses replays: their
 own files come from a recording, not the assets folder, so its checks (licenses, no `internal/` or
-`experimental/` files) cannot vouch for them. A page names its
+`experimental/` files) cannot vouch for them. `--lab SPEC` adds a lab as the scene of its lab file,
+from a JSON file that names the lab, its variant, its policy, the list of files its env reads and
+where the policy comes from (see `pack_embeds.py`):
+```
+superdex_lab_cli files --lab tasks/wuji_walk/wuji_walk_mr.superdex_lab --variant play > wuji_walk.files
+{"lab": "tasks/wuji_walk/wuji_walk_mr.superdex_lab", "variant": "play", "policy": "model_9999.superdex_policy",
+ "files": "wuji_walk.files", "source": "<training run>, model_9999, trained at <revision>"}
+```
+The lab's files go in their asset folders' packs and its policy in a pack of its own, whose credits
+show the source. `--public` takes policies only from the assets folder, where its checks apply. A
+page names its
 scenes in `<meta name="superdex-scenes" content="...">`; scenes on the command line are added to
 them.
 

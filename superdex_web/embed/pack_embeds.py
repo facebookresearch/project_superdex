@@ -16,8 +16,14 @@
 """Bundle SuperDex scenes for superdex-embed.js: a folder to host, or one self-contained page.
 
 A scene is a `.superdex_tuner` file or prefab path under the assets folder, which brings the files
-it references, a scene built into the runtime from the examples (examples/built_in_scenes.json), or
-a replay bundle (replay/README.md) given with --replay NAME=FOLDER, as the scene replay/NAME.
+it references, a scene built into the runtime from the examples (examples/built_in_scenes.json),
+a replay bundle (replay/README.md) given with --replay NAME=FOLDER, as the scene replay/NAME, or a
+SuperDex Lab file played live by its policy, given with --lab SPEC, as the scene of the lab file. SPEC
+is a JSON file {"lab": <the lab file, under the assets>, "variant": <its variant, such as play>,
+"policy": <a .superdex_policy file>, "files": <a file of the paths `superdex_lab_cli files
+--lab LAB --variant VARIANT` prints>, "source": <where the policy comes from, e.g. its training run
+and checkpoint, for the credits>}, its paths relative to it. Playing labs needs a runtime built with
+SuperDex Lab (the Buck viewer).
 
   bundle: index.json, superdex-embed.js, the runtime, the asset packs and posters, to host anywhere:
     pack_embeds.py bundle --runtime <viewer output dir> --out <dir> [--site <dir>] [--public] [SCENE ...]
@@ -31,8 +37,9 @@ looping, variants), which `bundle --site` reads, and `page` reads beside its pag
 files one asset folder (the nearest folder with a LICENSE) contributes, with its credits; scenes
 share packs. A replay's render models and skins go as the asset files they were exported from, in
 those folders' packs, so that replays of one robot share its pack; its manifest, samples and any
-other files go in a pack of its own. With --public, files under internal/ or experimental/ folders
-are refused, and so are replays.
+other files go in a pack of its own. A lab's files go in their folders' packs too, and its policy in
+a pack of its own. With --public, files under internal/ or experimental/ folders are refused, and
+so are replays and policies from outside the assets folder.
 --runtime-url points the bundle at a hosted runtime instead of copying one, e.g.
 https://projectsuperdex.com/embed/v1/ for scenes of your own assets.
 """
@@ -91,6 +98,10 @@ _REPLAY_SCENE = "replay/"
 _REPLAY_ROOT = "/assets/replay/"
 # A replay bundle's sample files (bundle.h kTimesFile, kPosesFile), beside its manifest and assets.
 _REPLAY_SAMPLES = ("times.f64", "poses.f32")
+# A lab's policy pack: its key's prefix before the lab's scene, and where its policy goes in the
+# runtime's file system.
+_POLICY_PACK = "policy/"
+_POLICY_ROOT = "/assets/policies/"
 _LICENSE_NAMES = (
     ("Attribution 4.0 International", "CC BY 4.0"),
     ("CC0 1.0 Universal", "CC0 1.0"),
@@ -126,6 +137,7 @@ class Packer:
         built_in: dict[str, dict[str, object]] | None = None,
         site: str | None = None,
         replays: dict[str, str] | None = None,
+        labs: list[str] | None = None,
     ) -> None:
         self.assets = os.path.abspath(assets)
         self.public = public
@@ -136,6 +148,9 @@ class Packer:
         self.site = os.path.abspath(site) if site else None
         # Replay name -> bundle folder.
         self.replays = replays or {}
+        # Lab scene id -> its --lab spec; each lab policy pack's source and policy, for its credits.
+        self.labs = self._lab_specs(labs or [])
+        self.policies: dict[str, tuple[str, str]] = {}
         self.settings = self._load_settings()
         # Scene id -> index entry; pack key -> {destination: source file or its bytes}.
         self.scenes: dict[str, dict[str, object]] = {}
@@ -155,6 +170,9 @@ class Packer:
             and scene[len(_REPLAY_SCENE) :] in self.replays
         ):
             self._add_replay(scene)
+            return
+        if scene in self.labs:
+            self._add_lab(scene)
             return
         path = os.path.normpath(os.path.join(self.assets, scene))
         if os.path.commonpath([path, self.assets]) != self.assets or not os.path.isfile(
@@ -284,6 +302,85 @@ class Packer:
             "replay": destination + "manifest.json",
             "packs": sorted(keys),
             "duration": manifest["duration"],
+        }
+        self.scenes[scene] = entry
+        if scene in self.settings:
+            self._apply_settings(scene, entry)
+
+    # -- Labs -----------------------------------------------------------------------------
+
+    def _lab_specs(self, paths: list[str]) -> dict[str, dict[str, str]]:
+        """Each --lab spec by its lab's scene id, its policy and file list as absolute paths."""
+        specs: dict[str, dict[str, str]] = {}
+        for path in paths:
+            spec = self._json(path)
+            missing = [
+                k
+                for k in ("lab", "variant", "policy", "files", "source")
+                if not isinstance(spec.get(k), str) or not spec[k].strip()
+            ]
+            if missing:
+                raise SystemExit(f"{path}: needs {', '.join(missing)}")
+            lab = self._asset_file(
+                os.path.normpath(os.path.join(self.assets, spec["lab"]))
+            )
+            if not lab:
+                raise SystemExit(
+                    f"{path}: {spec['lab']} is not a file under {self.assets}"
+                )
+            if self._id(lab) in specs:
+                raise SystemExit(f"{path}: another --lab spec has {spec['lab']}")
+            folder = os.path.dirname(os.path.abspath(path))
+            spec["policy"] = os.path.normpath(os.path.join(folder, spec["policy"]))
+            spec["files"] = os.path.normpath(os.path.join(folder, spec["files"]))
+            for key in ("policy", "files"):
+                if not os.path.isfile(spec[key]):
+                    raise SystemExit(f"{path}: no {key} {spec[key]}")
+            specs[self._id(lab)] = spec
+        return specs
+
+    def _add_lab(self, scene: str) -> None:
+        """Adds a lab played by its policy: the files its env reads, in their asset folders' packs,
+        and its policy in a pack of its own, whose credits name the policy's source."""
+        if scene in self.scenes:
+            return
+        spec = self.labs[scene]
+        folder = os.path.dirname(spec["files"])
+        with open(spec["files"], encoding="utf-8") as f:
+            files = [
+                os.path.normpath(os.path.join(folder, line.strip()))
+                for line in f
+                if line.strip()
+            ]
+        if os.path.normpath(os.path.join(self.assets, scene)) not in files:
+            raise SystemExit(
+                f"{spec['files']}: no {scene}: not superdex_lab_cli files' list for it"
+            )
+        keys = {"base"}
+        for file in files:
+            if not self._asset_file(file):
+                raise SystemExit(
+                    f"{spec['files']}: {file} is not a file under {self.assets}"
+                )
+            keys.add(self._add_asset(file))
+        policy = spec["policy"]
+        # Outside the assets folder, the public checks (licenses, no internal or experimental
+        # files) cannot vouch for a policy.
+        if self.public:
+            if not self._under_assets(policy):
+                raise SystemExit(
+                    f"{scene}: a public bundle takes policies from under {self.assets}"
+                )
+            self._check_public(policy)
+        key = _POLICY_PACK + scene
+        destination = _POLICY_ROOT + posixpath.splitext(scene)[0] + ".superdex_policy"
+        self.pack_files[key] = {destination: policy}
+        self.policies[key] = (spec["source"], policy)
+        keys.add(key)
+        entry: dict[str, object] = {
+            "title": self._title(os.path.join(self.assets, scene)),
+            "packs": sorted(keys),
+            "lab": {"policy": destination, "variant": spec["variant"]},
         }
         self.scenes[scene] = entry
         if scene in self.settings:
@@ -525,6 +622,12 @@ class Packer:
     # -- Output -----------------------------------------------------------------------------
 
     def _credits(self, key: str) -> dict[str, object]:
+        if key in self.policies:
+            # A policy from the assets has its folder's license and notices.
+            source, policy = self.policies[key]
+            folder = self._pack_key(policy) if self._under_assets(policy) else "base"
+            credits = self._credits(folder) if folder != "base" else {"notices": []}
+            return {**credits, "title": f"Policy: {source}"}
         if key.startswith(_REPLAY_SCENE):
             return {
                 "title": f"{key[len(_REPLAY_SCENE) :]}: recorded episodes",
@@ -742,6 +845,13 @@ def main() -> None:
             help="a replay bundle, as the scene replay/NAME (added to the scenes)",
         )
         command.add_argument(
+            "--lab",
+            action="append",
+            default=[],
+            metavar="SPEC",
+            help="a lab played by its policy, as the scene of its lab file (added to the scenes)",
+        )
+        command.add_argument(
             "scenes", nargs="*", help="scenes to add to the pages' own"
         )
     args = parser.parse_args()
@@ -776,6 +886,7 @@ def main() -> None:
         built_in=_load_built_in(),
         site=site,
         replays=replays,
+        labs=args.lab,
     )
     if args.command == "page":
         scenes = _page_scenes(args.page) + args.scenes
@@ -790,7 +901,7 @@ def main() -> None:
         scenes = [
             s for page_file in args.page_files for s in _page_scenes(page_file)
         ] + args.scenes
-    scenes += [_REPLAY_SCENE + name for name in replays]
+    scenes += [_REPLAY_SCENE + name for name in replays] + list(packer.labs)
     if not scenes:
         parser.error("no scenes: name some, or use pages that do")
     for scene in dict.fromkeys(scenes):

@@ -14,7 +14,7 @@
 # limitations under the License.
 
 """pack_embeds.py on a small assets folder of its own: scenes, a site's settings and variants,
-built-in scenes, replays, packs, credits, the public gate and reproducible output."""
+built-in scenes, replays, labs, packs, credits, the public gate and reproducible output."""
 
 import argparse
 import gzip
@@ -748,6 +748,116 @@ class PackEmbedsTest(unittest.TestCase):
         _replay(os.path.join(self.root, "lift"), "assets/prefabs/box/render/box.glb")
         with self.assertRaises(SystemExit):
             self._pack_replays({"lift": os.path.join(self.root, "lift")}, public=True)
+
+    def _pack_lab(
+        self, files: list[str], policy: str = "", public: bool = False
+    ) -> tuple[dict[str, object], dict[str, bytes]]:
+        """Packs the lab tasks/lift/lift.superdex_lab with a policy (by default one beside its
+        spec, outside the assets), its env reading `files`."""
+        _write(self.root, "lift.files", "\n".join(files) + "\n")
+        if not policy:
+            policy = os.path.join(self.root, "model_9999.superdex_policy")
+            _write(self.root, "model_9999.superdex_policy", "{}")
+        spec = {
+            "lab": "tasks/lift/lift.superdex_lab",
+            "variant": "play",
+            "policy": os.path.relpath(policy, self.root),
+            "files": "lift.files",
+            "source": "run lift_s1, model_9999",
+        }
+        _write(self.root, "lift.json", spec)
+        packer = pack_embeds.Packer(
+            self.assets, public, self.ibl, labs=[os.path.join(self.root, "lift.json")]
+        )
+        packer.add("tasks/lift/lift.superdex_lab")
+        return packer.files(self.runtime, None, None)
+
+    def _lab_files(self, *names: str) -> list[str]:
+        _write(self.assets, "tasks/lift/LICENSE", _CC_BY)
+        _write(self.assets, "tasks/lift/lift.superdex_lab", "{}")
+        return [os.path.join(self.assets, "tasks/lift/lift.superdex_lab")] + [
+            os.path.join(self.assets, name) for name in names
+        ]
+
+    def test_a_lab_brings_the_files_its_env_reads_and_its_policy(self) -> None:
+        index, packed = self._pack_lab(self._lab_files(".superdex_root"))
+        policy_pack = "policy/tasks/lift/lift.superdex_lab"
+        lift = index["scenes"]["tasks/lift/lift.superdex_lab"]
+        self.assertEqual(
+            lift["lab"],
+            {
+                "policy": "/assets/policies/tasks/lift/lift.superdex_policy",
+                "variant": "play",
+            },
+        )
+        self.assertEqual(lift["packs"], ["base", policy_pack, "tasks/lift"])
+        self.assertEqual(
+            sorted(_unpack(packed[index["packs"]["tasks/lift"]["file"]])),
+            ["/assets/tasks/lift/lift.superdex_lab"],
+        )
+        self.assertIn(
+            "/assets/.superdex_root", _unpack(packed[index["packs"]["base"]["file"]])
+        )
+        self.assertEqual(
+            _unpack(packed[index["packs"][policy_pack]["file"]]),
+            {"/assets/policies/tasks/lift/lift.superdex_policy": b"{}"},
+        )
+        self.assertEqual(
+            index["packs"][policy_pack]["credits"]["title"],
+            "Policy: run lift_s1, model_9999",
+        )
+
+    def test_a_labs_files_must_be_its_lab_and_files_in_the_assets(self) -> None:
+        files = self._lab_files()
+        for listed in (files + [os.path.join(self.root, "outside.webp")], files[1:]):
+            with self.subTest(listed=listed), self.assertRaises(SystemExit):
+                self._pack_lab(listed)
+
+    def test_a_lab_spec_names_its_lab_variant_policy_files_and_source(self) -> None:
+        files = self._lab_files()
+        self._pack_lab(files)
+        spec = os.path.join(self.root, "lift.json")
+        for key, value in (
+            ("source", " "),
+            ("variant", None),
+            ("lab", "../lift.superdex_lab"),
+        ):
+            with open(spec, encoding="utf-8") as f:
+                broken = json.load(f)
+            if value is None:
+                del broken[key]
+            else:
+                broken[key] = value
+            _write(self.root, "broken.json", broken)
+            with self.subTest(key=key), self.assertRaises(SystemExit):
+                pack_embeds.Packer(
+                    self.assets,
+                    False,
+                    self.ibl,
+                    labs=[os.path.join(self.root, "broken.json")],
+                )
+
+    def test_a_public_bundle_takes_a_labs_policy_only_from_the_assets(self) -> None:
+        files = self._lab_files()
+        with self.assertRaises(SystemExit):
+            self._pack_lab(files, public=True)
+        for name, allowed in (
+            ("tasks/lift/policies/lift.superdex_policy", True),
+            ("tasks/internal/lift.superdex_policy", False),
+        ):
+            _write(self.assets, name, "{}")
+            policy = os.path.join(self.assets, name)
+            with self.subTest(name=name):
+                if allowed:
+                    index, _ = self._pack_lab(files, policy, public=True)
+                    # With its folder's license.
+                    credits = index["packs"]["policy/tasks/lift/lift.superdex_lab"][
+                        "credits"
+                    ]
+                    self.assertEqual(credits["license"], "CC BY 4.0")
+                else:
+                    with self.assertRaises(SystemExit):
+                        self._pack_lab(files, policy, public=True)
 
     def test_the_output_is_reproducible(self) -> None:
         self._settings({_STAND: {"label": "stand", "poster": "./posters/stand.webp"}})
