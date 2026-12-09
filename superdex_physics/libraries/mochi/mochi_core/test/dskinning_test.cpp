@@ -296,14 +296,6 @@ TEST(DSkinning, ConsistencyTestDInput) {
     ColumnVector<real> inDeriv = inJacobian.Col(i);
     TestDerivative(func, inputVec, inDeriv, 0.001_r, outDerivTest);
   }
-
-  RowMatrix<real, krylov::kDynamic, kDim> activeJacobian(dirVec.Rows(), kDim);
-  activeJacobian.SetConstant(-1_r);
-  std::array<int, 1> const activeVertices = {1};
-  dskinning.DTransform(
-      transSpan, AsConstView(inJacobian), AsView(activeJacobian), MakeConstSpan(activeVertices));
-  outJacobian.TopRows(kDim).SetConstant(-1_r);
-  EXPECT_TRUE(test::NearEqualMatrices(outJacobian, activeJacobian));
 }
 
 TEST(DSkinning, VectorDTransformMatchesMatrixAndFiniteDifference) {
@@ -333,7 +325,8 @@ TEST(DSkinning, VectorDTransformMatchesMatrixAndFiniteDifference) {
   TestDerivative(func, inputVec, direction, 0.001_r, vectorResult);
 }
 
-TEST(DSkinning, VectorDTransformSupportsActiveVerticesAndAliasing) {
+TEST(DSkinning, DTransformSupportsActiveVerticesAndAliasing) {
+  constexpr int kDim = kDSkinningDofsPerVertex;
   auto [dskinning, trans, inputVec] = SampleTwoVerticesTwoBones(DynamicArray<TransformRT>(2));
   auto const transSpan = MakeConstSpan(trans);
 
@@ -347,6 +340,15 @@ TEST(DSkinning, VectorDTransformSupportsActiveVerticesAndAliasing) {
   dskinning.DTransform(
       transSpan, AsConstView(direction), AsView(activeResult), MakeConstSpan(activeVertices));
   ExpectOnlySecondVertexWritten(AsConstView(activeResult), AsConstView(expected));
+
+  auto inputJacobian = RowMatrix<real, krylov::kDynamic, kDim>::Zero(direction.Rows(), kDim);
+  inputJacobian.Col(0) = direction;
+  RowMatrix<real, krylov::kDynamic, kDim> activeJacobian(direction.Rows(), kDim);
+  activeJacobian.SetConstant(-1_r);
+  dskinning.DTransform(
+      transSpan, AsConstView(inputJacobian), AsView(activeJacobian), MakeConstSpan(activeVertices));
+  ColumnVector<real> const activeColumn = activeJacobian.Col(0);
+  ExpectOnlySecondVertexWritten(AsConstView(activeColumn), AsConstView(expected));
 
   ColumnVector<real> aliased = direction;
   dskinning.DTransform(transSpan, AsConstView(aliased), AsView(aliased));

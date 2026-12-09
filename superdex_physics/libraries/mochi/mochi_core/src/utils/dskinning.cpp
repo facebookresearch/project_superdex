@@ -51,7 +51,7 @@ mochi::DSkinningTransform::DSkinningTransform(
       int const boneId = skinIndices[index];
       MOCHI_ASSERT_VERBOSE(boneId >= 0 && boneId < GetBoneCount(), "Bone index out of range!");
       auto const matchesBoneId = [boneId](auto const& bone) { return bone.first == boneId; };
-      auto const position =
+      auto* const position =
           std::ranges::find_if(bones.begin() + bonesBegin, bones.end(), matchesBoneId);
       if (position != bones.end()) {
         position->second += weight;
