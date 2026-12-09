@@ -34,9 +34,10 @@ endif()
 
 FetchContent_Declare(
     rerun_sdk
-    URL https://github.com/rerun-io/rerun/releases/download/0.33.0/rerun_cpp_sdk.zip
+    URL https://github.com/rerun-io/rerun/releases/download/0.40.0/rerun_cpp_sdk.zip
+    URL_HASH SHA256=f73f74087dd664b374c597104ab0f6962cd5c18c65a47b615bf8b7b5b675713a
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-    FIND_PACKAGE_ARGS 0.33.0 EXACT CONFIG
+    FIND_PACKAGE_ARGS 0.40.0 EXACT CONFIG
 )
 set(_superdex_original_rerun_project_include "${CMAKE_PROJECT_rerun_sdk_INCLUDE}")
 set(CMAKE_PROJECT_rerun_sdk_INCLUDE "${CMAKE_CURRENT_LIST_DIR}/cmake/configure_rerun.cmake")
@@ -254,6 +255,9 @@ if (MOCHI_BUILD_TESTS)
     mochi_set_compiler_options(superdex_recorder_reader_test)
     mochi_set_output_directories(superdex_recorder_reader_test)
     add_test(NAME superdex_recorder_reader_test COMMAND superdex_recorder_reader_test)
+    set_tests_properties(superdex_recorder_reader_test PROPERTIES
+        ENVIRONMENT "SUPERDEX_PREVIOUS_RERUN_EPISODE=${CMAKE_CURRENT_SOURCE_DIR}/test/fixtures/previous_rerun_episode.rrd"
+    )
 
     if (TARGET superdex_recorder_robotics)
         add_executable(superdex_recorder_robotics_test test/robotics_recorder_test.cpp)

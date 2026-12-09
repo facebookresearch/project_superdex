@@ -2,4 +2,4 @@ imageio-ffmpeg>=0.5
 numpy>=1.24
 pillow>=10
 pyarrow>=14
-rerun-sdk>=0.33,<0.34
+rerun-sdk>=0.40,<0.41

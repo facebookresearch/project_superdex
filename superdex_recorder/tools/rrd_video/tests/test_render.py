@@ -23,13 +23,12 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any
 from unittest import mock
 
 import numpy as np
 import pyarrow.compute as pc
 import rerun as rr  # @manual
-import rerun.experimental as rre  # @manual
+import rerun.chunk as rr_chunk  # @manual
 from PIL import Image
 from rrd_video import cli, encode, viewer
 from rrd_video.camera import CameraPose
@@ -38,8 +37,6 @@ from rrd_video.recording import Recording
 from rrd_video.tests import synthetic_recordings as synthetic
 
 CUBE_COLOR = (220, 100, 80)
-# rerun.experimental ships no type information.
-_experimental: Any = rre
 
 
 class FolderStorage:
@@ -281,19 +278,15 @@ class RenderTest(unittest.TestCase):
         for frame in (2, 4):
             truncated = self.dir / f"truncated_{frame}.rrd"
             chunks = []
-            for chunk in _experimental.RrdReader(path).stream():
+            for chunk in rr_chunk.RrdReader(path).stream():
                 batch = chunk.to_record_batch()
                 if chunk.is_static or "frame" not in batch.schema.names:
                     chunks.append(chunk)
                 elif (
                     kept := batch.filter(pc.less_equal(batch.column("frame"), frame))
                 ).num_rows:
-                    chunks.append(
-                        _experimental.Chunk.from_record_batch(kept).with_entity_path(
-                            chunk.entity_path
-                        )
-                    )
-            _experimental.ChunkStore.from_chunks(chunks).write_rrd(
+                    chunks.extend(rr_chunk.Chunk.from_record_batch(kept))
+            rr_chunk.ChunkStore.from_chunks(chunks).write_rrd(
                 truncated, application_id="superdex", recording_id="t"
             )
             cut = self.render(path, pose, [frame])[0]

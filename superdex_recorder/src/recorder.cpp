@@ -253,7 +253,7 @@ DeformableMeshSeries* Episode::CreateDeformableMeshSeries(
           .with_triangle_indices(std::move(triangles))
           .with_albedo_factor(
               rerun::components::AlbedoFactor{
-                  rerun::datatypes::Rgba32{color[0], color[1], color[2], color[3]}}));
+                  rerun::encodings::Rgba32{color[0], color[1], color[2], color[3]}}));
   if (batches.is_err()) {
     SetRerunError(batches.error, error, "Failed to encode constant mesh triangles.");
     return nullptr;
@@ -456,7 +456,7 @@ void Episode::WriteMesh(
                   .with_vertex_normals(std::move(normals))
                   .with_albedo_factor(
                       rerun::components::AlbedoFactor{
-                          rerun::datatypes::Rgba32{color[0], color[1], color[2], color[3]}});
+                          rerun::encodings::Rgba32{color[0], color[1], color[2], color[3]}});
   auto batches = rerun::AsComponents<rerun::archetypes::Mesh3D>::as_batches(mesh);
   if (batches.is_err()) {
     SetRerunError(batches.error, error, "Failed to encode constant mesh data.");
@@ -497,8 +497,8 @@ void Episode::WriteKeypointSkeleton(
   // The viewer joins points by their class and keypoint IDs, and draws the connections in the
   // class color rather than the point color.
   constexpr uint16_t kClassId = 0;
-  rerun::datatypes::Rgba32 const rgba{color[0], color[1], color[2], color[3]};
-  std::vector<rerun::datatypes::AnnotationInfo> keypoints;
+  rerun::encodings::Rgba32 const rgba{color[0], color[1], color[2], color[3]};
+  std::vector<rerun::encodings::AnnotationInfo> keypoints;
   std::vector<rerun::components::KeypointId> keypointIds;
   keypoints.reserve(keypointNames.size());
   keypointIds.reserve(keypointNames.size());
@@ -506,15 +506,15 @@ void Episode::WriteKeypointSkeleton(
     keypoints.emplace_back(static_cast<uint16_t>(i), keypointNames[i]);
     keypointIds.emplace_back(static_cast<uint16_t>(i));
   }
-  std::vector<rerun::datatypes::KeypointPair> pairs;
+  std::vector<rerun::encodings::KeypointPair> pairs;
   pairs.reserve(connections.size());
   for (auto const& connection : connections) {
     pairs.emplace_back(connection[0], connection[1]);
   }
-  std::vector<rerun::datatypes::ClassDescriptionMapElem> classes;
+  std::vector<rerun::encodings::ClassDescriptionMapElem> classes;
   classes.emplace_back(
-      rerun::datatypes::ClassDescription{
-          rerun::datatypes::AnnotationInfo{kClassId, std::string{label}, rgba},
+      rerun::encodings::ClassDescription{
+          rerun::encodings::AnnotationInfo{kClassId, std::string{label}, rgba},
           std::move(keypoints),
           std::move(pairs)});
   auto contextBatches = rerun::AsComponents<rerun::archetypes::AnnotationContext>::as_batches(

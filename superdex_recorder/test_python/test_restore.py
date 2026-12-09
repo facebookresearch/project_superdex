@@ -18,18 +18,15 @@ import math
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any
 
 import pyarrow.compute as pc
 import rerun as rr
-import rerun.experimental as rr_experimental
+import rerun.chunk as rr_chunk
 import superdex.physics as sdp
 import superdex.recorder as recorder
 from superdex.physics.utils.scene_helpers import create_scene_from_prefab, find_actor
 from superdex.recorder.reader import EpisodeReader
 
-# The Rerun wheel does not expose its experimental API to static type checkers.
-_rr_experimental: Any = rr_experimental
 
 DT = 0.01
 # Integration methods the restore tests run under.
@@ -229,7 +226,7 @@ class EpisodeRestorerTest(unittest.TestCase):
         path = Path(tempfile.mkdtemp(dir=self.directory)) / "copy.rrd"
         with rr.RecordingStream("superdex_restore_test") as stream:
             stream.save(path)
-            for chunk in _rr_experimental.RrdReader(source).stream():
+            for chunk in rr_chunk.RrdReader(source).stream():
                 if chunk.entity_path == entity_path and not chunk.is_static:
                     states = chunk.to_record_batch()
                 else:

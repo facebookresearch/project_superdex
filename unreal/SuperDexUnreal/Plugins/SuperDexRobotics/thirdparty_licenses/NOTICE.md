@@ -28,7 +28,7 @@ components above and:
 | FlatBuffers | Apache-2.0 | https://github.com/google/flatbuffers |
 | mimalloc | MIT | https://github.com/microsoft/mimalloc |
 | Rerun C++ SDK | MIT or Apache-2.0 | https://github.com/rerun-io/rerun |
-| Rust crates linked into Rerun's C library (`rerun_c`) | Each crate's own license | https://github.com/rerun-io/rerun/tree/0.33.0/crates/top/rerun_c |
+| Rust crates linked into Rerun's C library (`rerun_c`) | Each crate's own license | https://github.com/rerun-io/rerun/tree/0.40.0/crates/top/rerun_c |
 | xsimd | BSD-3-Clause | https://github.com/xtensor-stack/xsimd |
 
 The vendored picojson header identifies Kazuho Oku's repository as its original upstream and

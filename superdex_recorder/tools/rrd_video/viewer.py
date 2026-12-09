@@ -39,10 +39,8 @@ from rrd_video.camera import CameraPose
 from rrd_video.executables import ensure_executable, packaged_executable
 from rrd_video.recording import FRAME, Recording
 
-RERUN_VERSION_PREFIX = "rerun-cli 0.33."
+RERUN_VERSION_PREFIX = "rerun-cli 0.40."
 BACKGROUND: tuple[int, int, int] = (235, 237, 241)
-# Rerun draws a view tab of 24 logical pixels above the 3D view; captures are 2x HiDPI.
-TAB_HEIGHT = 24
 HIDPI = 2
 RENDER_TIMEOUT_S = 120.0
 RENDER_ATTEMPTS = 3
@@ -73,7 +71,7 @@ class Toolchain:
 
 
 def find_toolchain(work_dir: Path) -> Toolchain:
-    """The Rerun 0.33 CLI of the rerun-sdk package (RRD_VIDEO_RERUN_CLI overrides it), and
+    """The Rerun CLI of the rerun-sdk package (RRD_VIDEO_RERUN_CLI overrides it), and
     lavapipe when RRD_VIDEO_LAVAPIPE names an install."""
     override = os.environ.get("RRD_VIDEO_RERUN_CLI")
     cli = Path(override) if override else _bundled_rerun_cli(work_dir)
@@ -185,6 +183,7 @@ def write_blueprint(
         origin="/",
         contents=contents or WORLD_CONTENTS,
         name="rrd_video",
+        titlebar=False,
         background=list(BACKGROUND),
         line_grid=False,
         eye_controls=rrb.EyeControls3D(
@@ -231,20 +230,26 @@ def render_capture(
         "--threads", str(VIEWER_THREADS),
         "--bind", "127.0.0.1",
         "--port", "0",
-        "--window-size", f"{width}x{height + TAB_HEIGHT}",
+        "--window-size", f"{width}x{height}",
         "--memory-limit", "4GB",
         "--screenshot-to", str(output),
-        str(recording),
-        str(blueprint),
+        "-",
     ]  # fmt: skip
     try:
-        result = subprocess.run(
-            command,
-            env=viewer_env(toolchain),
-            capture_output=True,
-            text=True,
-            timeout=RENDER_TIMEOUT_S,
-        )
+        # Stream the blueprint then the recording: file arguments load through Rerun's lazy
+        # catalog, which can still be loading when the startup screenshot fires.
+        with tempfile.TemporaryFile(dir=toolchain.work_dir) as stream:
+            for path in (blueprint, recording):
+                stream.write(path.read_bytes())
+            stream.seek(0)
+            result = subprocess.run(
+                command,
+                stdin=stream,
+                env=viewer_env(toolchain),
+                capture_output=True,
+                text=True,
+                timeout=RENDER_TIMEOUT_S,
+            )
     except subprocess.TimeoutExpired as e:
         raise RenderError(
             f"Rerun did not finish within {RENDER_TIMEOUT_S:.0f} s"
@@ -270,16 +275,15 @@ def _cause(stderr: str, toolchain: Toolchain) -> str:
 
 
 def crop_view(capture: Path, width: int, height: int) -> Image.Image:
-    """The 3D view of a capture, without its tab, downsampled from HiDPI."""
+    """The 3D view of a capture, downsampled from HiDPI."""
     try:
         image = Image.open(capture).convert("RGB")
     except OSError as e:
         raise RenderError(f"Unreadable capture: {e}") from e
-    expected = (width * HIDPI, (height + TAB_HEIGHT) * HIDPI)
+    expected = (width * HIDPI, height * HIDPI)
     if image.size != expected:
         raise RenderError(f"Capture is {image.size}, expected {expected}")
-    view = image.crop((0, TAB_HEIGHT * HIDPI, expected[0], expected[1]))
-    view = view.resize((width, height), Image.Resampling.LANCZOS)
+    view = image.resize((width, height), Image.Resampling.LANCZOS)
     if _is_blank(view):
         raise RenderError(
             "The view shows nothing: the camera misses the scene, or the capture ran before it loaded"

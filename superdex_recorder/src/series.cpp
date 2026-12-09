@@ -234,7 +234,7 @@ void TransformSeries::Append(
   MOCHI_ERROR_RETURN(error);
   _rows->translations.emplace_back(transform[0], transform[1], transform[2]);
   _rows->rotations.emplace_back(
-      rerun::datatypes::Quaternion::from_xyzw(
+      rerun::encodings::Quaternion::from_xyzw(
           transform[3], transform[4], transform[5], transform[6]));
   _lastTransform = transform;
 }

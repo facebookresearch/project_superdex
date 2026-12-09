@@ -28,7 +28,7 @@ from typing import Any
 
 import numpy as np
 import pyarrow as pa
-import rerun.experimental as rr_experimental
+import rerun.chunk as rr_chunk
 import superdex.physics as sdp
 import superdex.recorder as recorder
 import superdex.robotics as sdr
@@ -37,8 +37,6 @@ from superdex.physics.utils.scene_helpers import load_bot_scene
 from superdex.recorder import _extension
 from superdex.recorder.reader import EpisodeReader
 
-# The Rerun wheel does not expose its experimental API to static type checkers.
-_rr_experimental: Any = rr_experimental
 
 BOT_SCENE_PATH = resolve_asset(
     "bots/internal/tests/bot_scene/test_bot_scene.mochi_bot_scene"
@@ -66,7 +64,7 @@ def value_kind(column_type: pa.DataType) -> str:
 def stored_components(path: Path) -> dict[tuple[str, str, bool], str]:
     """Map every (entity path, component, is static) that Rerun's reader sees to its kind."""
     components = {}
-    for chunk in _rr_experimental.RrdReader(path).stream():
+    for chunk in rr_chunk.RrdReader(path).stream():
         for field in chunk.to_record_batch().schema:
             if (field.metadata or {}).get(b"rerun:kind") == b"data":
                 key = (chunk.entity_path.lstrip("/"), field.name, chunk.is_static)

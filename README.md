@@ -185,6 +185,7 @@ See the [SuperDex Teleop README](/unreal/SuperDexUnreal/README.md) for packaging
     * Or install from terminal:
         * `winget install --exact --id Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --add Microsoft.VisualStudio.Component.VC.Llvm.Clang --add Microsoft.VisualStudio.Component.VC.Llvm.ClangToolset --add Microsoft.VisualStudio.Component.Windows11SDK.26100"`
 * Ensure `uv` and the platform-specific Clang compiler are on PATH for Python builds: `clang` and `clang++` on Linux/macOS (versioned names such as `clang-17` and `clang++-17` are also supported), or `clang-cl` on Windows. For C++ builds, also ensure `cmake` and `ninja` are on PATH.
+* Put `git` on PATH when building SuperDex Recorder from source. The Rerun SDK uses it to patch Apache Arrow.
 * Other compilers such as GCC and MSVC are not officially supported or covered by CI, but can be used "at your own risk".
 
 ### Building from Source (Python)

@@ -31,7 +31,6 @@ function(_superdex_add_arrow_patches)
         return()
     endif()
     _superdex_add_arrow_patch(superdex_no_mimalloc_patch patch_arrow_no_mimalloc.cmake)
-    _superdex_add_arrow_patch(superdex_warning_level_patch patch_arrow_warning_level.cmake)
     # Without mimalloc, Arrow bundles no static library: there is no bundled-dependencies archive.
     # Nothing links one. Rerun's install rules still copy it, so an empty file stands in, and the
     # installed package config links nothing in its place.

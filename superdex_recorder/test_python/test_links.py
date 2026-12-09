@@ -18,10 +18,9 @@ import gc
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any
 
 import numpy as np
-import rerun.experimental as rr_experimental
+import rerun.chunk as rr_chunk
 import superdex.physics as sdp
 import superdex.recorder as recorder
 import superdex.robotics as sdr
@@ -31,8 +30,6 @@ from superdex.recorder.reader import EpisodeReader
 
 from . import rrd_verify
 
-# The Rerun wheel does not expose its experimental API to static type checkers.
-_rr_experimental: Any = rr_experimental
 
 BOT_SCENE_PATH = resolve_asset(
     "bots/internal/tests/bot_scene/test_bot_scene.mochi_bot_scene"
@@ -313,7 +310,7 @@ class LinkRecordingTest(unittest.TestCase):
                 if name in fixed_links:
                     self.assertEqual(counts[path], 1)
 
-        stream = _rr_experimental.RrdReader(episode.output_path).stream()
+        stream = rr_chunk.RrdReader(episode.output_path).stream()
         static_chunks = [chunk for chunk in stream if chunk.is_static]
         entity_paths = [chunk.entity_path for chunk in static_chunks]
         self.assertCountEqual(entity_paths, set(entity_paths))
@@ -392,7 +389,7 @@ class LinkRecordingTest(unittest.TestCase):
         # The topology is constant, so it is stored once, in the entity's static row.
         static_chunks = [
             chunk
-            for chunk in _rr_experimental.RrdReader(path).stream()
+            for chunk in rr_chunk.RrdReader(path).stream()
             if chunk.is_static and chunk.entity_path == TRACKED_HAND_PATH
         ]
         [[constants]] = [chunk.to_record_batch().to_pylist() for chunk in static_chunks]
@@ -487,7 +484,7 @@ class LinkRecordingTest(unittest.TestCase):
 
         batches = [
             chunk.to_record_batch()
-            for chunk in _rr_experimental.RrdReader(episode.output_path).stream()
+            for chunk in rr_chunk.RrdReader(episode.output_path).stream()
             if not chunk.is_static and chunk.entity_path == TRACKED_HAND_PATH
         ]
         self.assertEqual(sum(batch.num_rows for batch in batches), NUM_FRAMES)

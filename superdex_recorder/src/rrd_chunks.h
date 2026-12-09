@@ -40,7 +40,7 @@ struct RrdChunk {
 };
 
 /* @brief Decodes every chunk of the one recording in an RRD, in file order.
- * Accepts only whole files written by the Rerun release that the recorder links. */
+ * Accepts only whole files written by a Rerun release the reader supports. */
 std::vector<RrdChunk> ReadRrdChunks(std::filesystem::path const& path, mochi::Error& error);
 
 } // namespace superdex::recorder::detail

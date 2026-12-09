@@ -38,7 +38,7 @@ crates are provided in the adjacent directories.
 | QDLDL | Apache-2.0 | https://github.com/osqp/qdldl |
 | Rerun | MIT or Apache-2.0 | https://github.com/rerun-io/rerun |
 | Ruckig | MIT | https://github.com/pantor/ruckig |
-| Rust crates linked into Rerun's C library (`rerun_c`) | Each crate's own license | https://github.com/rerun-io/rerun/tree/0.33.0/crates/top/rerun_c |
+| Rust crates linked into Rerun's C library (`rerun_c`) | Each crate's own license | https://github.com/rerun-io/rerun/tree/0.40.0/crates/top/rerun_c |
 | robin-map | MIT | https://github.com/Tessil/robin-map |
 | Roboto and Roboto Mono fonts | Apache-2.0 | https://github.com/googlefonts/roboto |
 | smol-v | Apache-2.0 | https://github.com/aras-p/smol-v |

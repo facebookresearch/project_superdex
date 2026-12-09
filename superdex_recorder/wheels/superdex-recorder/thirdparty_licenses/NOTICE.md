@@ -15,7 +15,7 @@ crates are provided in the adjacent directories.
 | nanobind | BSD-3-Clause | https://github.com/wjakob/nanobind |
 | picojson derivative (Steven Lovegrove modifications) | BSD-2-Clause | https://github.com/kazuho/picojson |
 | Rerun | MIT or Apache-2.0 | https://github.com/rerun-io/rerun |
-| Rust crates linked into Rerun's C library (`rerun_c`) | Each crate's own license | https://github.com/rerun-io/rerun/tree/0.33.0/crates/top/rerun_c |
+| Rust crates linked into Rerun's C library (`rerun_c`) | Each crate's own license | https://github.com/rerun-io/rerun/tree/0.40.0/crates/top/rerun_c |
 | robin-map | MIT | https://github.com/Tessil/robin-map |
 | tinyobjloader | MIT | https://github.com/tinyobjloader/tinyobjloader |
 | xsimd | BSD-3-Clause | https://github.com/xtensor-stack/xsimd |

@@ -33,7 +33,7 @@ from rrd_video.camera import CameraError, CameraPose, vector
 from rrd_video.geometry import SceneGeometry
 from rrd_video.recording import FRAMES_ENTITY, Recording, static_text
 
-VERTICAL_FOV_DEG = 55.0  # Rerun 0.33's fixed 3D view field of view.
+VERTICAL_FOV_DEG = 55.0  # Rerun's fixed 3D view field of view.
 AZIMUTHS_DEG: tuple[float, ...] = tuple(range(0, 360, 15))
 ELEVATIONS_DEG: tuple[float, ...] = (15.0, 30.0, 45.0, 60.0)
 FILL = 0.75  # Subject points stay inside this fraction of the half field of view.

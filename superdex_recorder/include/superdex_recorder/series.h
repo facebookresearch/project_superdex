@@ -100,7 +100,7 @@ class SUPERDEX_RECORDER_API ScalarSeries final : public Series {
   // single-precision builds store a 32-bit datatype instead.
   using Value = std::conditional_t<
       std::is_same_v<mochi::real, float>,
-      rerun::datatypes::Float32,
+      rerun::encodings::Float32,
       rerun::components::Scalar>;
 
   struct Column {

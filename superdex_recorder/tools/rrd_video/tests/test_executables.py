@@ -31,7 +31,7 @@ from rrd_video import encode, viewer
 from rrd_video.executables import packaged_executable
 
 PACKAGE = "rrd_video_test_zipped_bins"
-FAKE_RERUN = "#!/bin/sh\necho 'rerun-cli 0.33.0 (fake)'\n"
+FAKE_RERUN = f"#!/bin/sh\necho '{viewer.RERUN_VERSION_PREFIX}0 (fake)'\n"
 FFMPEG = "ffmpeg-linux-x86_64-v7.0.2"
 FILES = {
     f"{PACKAGE}/__init__.py": "",
@@ -92,7 +92,9 @@ class ZippedPackageTest(unittest.TestCase):
 
         self.assertEqual(toolchain.rerun_cli.parent, self.work / "bin")
         self.assertTrue(toolchain.rerun_cli.is_file())
-        self.assertEqual(viewer.rerun_version(toolchain), "rerun-cli 0.33.0 (fake)")
+        self.assertEqual(
+            viewer.rerun_version(toolchain), f"{viewer.RERUN_VERSION_PREFIX}0 (fake)"
+        )
 
     def test_find_ffmpeg_returns_a_copy_of_the_zipped_ffmpeg(self) -> None:
         path = encode.find_ffmpeg(self.work)

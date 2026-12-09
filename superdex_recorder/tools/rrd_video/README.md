@@ -5,7 +5,7 @@ frame from the recording, headless; nothing is re-simulated or redrawn by hand.
 
 ## Setup
 
-Python 3.11+ with the packages in `requirements.txt` (Rerun 0.33 brings the viewer, and
+Python 3.11+ with the packages in `requirements.txt` (Rerun brings the viewer, and
 imageio-ffmpeg a static ffmpeg):
 
 ```sh

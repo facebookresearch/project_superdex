@@ -20,7 +20,15 @@ from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
-from rrd_video.recording import Clock, Recording, RecordingError
+import rerun.chunk as rr_chunk  # @manual
+from rrd_video.recording import (
+    _new_chunk,
+    Clock,
+    FRAME,
+    Recording,
+    RecordingError,
+    ROW_ID,
+)
 from rrd_video.tests import synthetic_recordings as synthetic
 from rrd_video.timing import make_schedule, playback_rate, window_frames
 
@@ -164,6 +172,35 @@ class RecordingTest(unittest.TestCase):
         self.assertEqual(self.translations_at(recording, 7), [[[1.0, 0.0, 0.0]]])
         self.assertEqual(self.translations_at(recording, 9), [[[2.0, 0.0, 0.0]]])
 
+    def test_cuts_from_one_chunk_keep_distinct_ids_and_original_rows(self) -> None:
+        rr = synthetic.rr
+        source = rr_chunk.Chunk.from_columns(
+            "/world/points",
+            [rr.TimeColumn(FRAME, sequence=[3, 8])],
+            rr.Points3D.columns(positions=[[1, 0, 0], [2, 0, 0]]),
+        )
+        batch = source.to_record_batch()
+        first, last = (_new_chunk(batch.slice(i, 1)) for i in range(2))
+        self.assertEqual(len({source.id, first.id, last.id}), 3)
+        for i, cut in enumerate((first, last)):
+            self.assertEqual(cut.entity_path, source.entity_path)
+            self.assertTrue(
+                cut.to_record_batch()
+                .column(ROW_ID)
+                .equals(batch.column(ROW_ID).slice(i, 1))
+            )
+
+        path = self.dir / "derived.rrd"
+        rr_chunk.ChunkStore.from_chunks([first, last]).write_rrd(
+            path, application_id="superdex", recording_id="derived"
+        )
+        frames = [
+            frame
+            for cut in rr_chunk.RrdReader(path).stream()
+            for frame in cut.to_record_batch().column(FRAME).to_pylist()
+        ]
+        self.assertCountEqual(frames, [3, 8])
+
     def test_cut_keeps_static_meshes_and_drops_data_entities(self) -> None:
         paths = {c.entity_path for c in self.sparse_scene().chunks_at(5)}
         self.assertIn("/world/floor", paths)
@@ -219,5 +256,10 @@ class RecordingTest(unittest.TestCase):
         )
         cut = self.dir / "cut.rrd"
         cut.write_bytes(path.read_bytes()[: path.stat().st_size // 2])
+        with self.assertRaises(RecordingError):
+            Recording(cut)
+
+        # A file cut inside its footer is refused too.
+        cut.write_bytes(path.read_bytes()[:-1])
         with self.assertRaisesRegex(RecordingError, "no footer"):
             Recording(cut)

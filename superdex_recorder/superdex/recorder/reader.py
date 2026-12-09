@@ -22,10 +22,14 @@ from typing import Any, Collection, Sequence
 
 import pyarrow as pa
 import pyarrow.compute as pc
-import rerun.experimental as rr_experimental
 
-# The Rerun wheel does not expose its experimental API to static type checkers.
-_rr_experimental: Any = rr_experimental
+try:
+    from rerun import chunk as rr_chunk  # pyrefly: ignore[missing-module-attribute]
+except ImportError:
+    # Older SDKs expose the chunk reader under `experimental`.
+    from rerun import experimental as rr_chunk
+
+_rr_chunk: Any = rr_chunk
 
 SCHEMA_NAME = "superdex.episode"
 SCHEMA_VERSION = "1.2"
@@ -52,7 +56,7 @@ class EpisodeReader:
 
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
-        self._reader = _rr_experimental.RrdReader(self.path)
+        self._reader = _rr_chunk.RrdReader(self.path)
         recordings = self._reader.recordings()
         if len(recordings) != 1:
             raise ValueError(

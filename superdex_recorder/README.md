@@ -87,9 +87,9 @@ adds its FP64 extension; see the
 CMake source builds include the recorder by default; configure with
 `-DSUPERDEX_BUILD_RECORDER=OFF` to leave it out. Its Python bindings also need `MOCHI_USE_PYBIND`
 and `SUPERDEX_BUILD_ROBOTICS`, which are on by default. The build downloads
-[LZ4](https://github.com/lz4/lz4) 1.9.4 and the [Rerun C++ SDK](https://github.com/rerun-io/rerun)
-0.33.0, which in turn builds [Apache Arrow](https://github.com/apache/arrow) 18.0.0, and links all
-three into the recorder.
+[LZ4](https://github.com/lz4/lz4) 1.9.4 and the [Rerun C++ SDK](https://github.com/rerun-io/rerun),
+which in turn builds [Apache Arrow](https://github.com/apache/arrow), and links all three into the
+recorder.
 
 ## License
 

@@ -24,6 +24,7 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -132,6 +133,25 @@ TEST(EpisodeReaderTest, ReadsScalarSeries) {
   EXPECT_EQ(rows.values, (std::vector<double>{1, 2, 3}));
   EXPECT_TRUE(reader->HasComponent("data/test", "superdex.test.values", false));
   EXPECT_FALSE(reader->HasComponent("data/test", "superdex.test.values", true));
+}
+
+TEST(EpisodeReaderTest, ReadsPreviousRerunEpisode) {
+  char const* const fixture = std::getenv("SUPERDEX_PREVIOUS_RERUN_EPISODE");
+  ASSERT_NE(fixture, nullptr);
+  auto const reader = OpenEpisode(fixture);
+  ASSERT_NE(reader, nullptr);
+  mochi::Error error;
+
+  auto const constant =
+      reader->ReadStaticScalars("data/fixture", "superdex.fixture.constant", error);
+  ScalarRows const rows = reader->ReadScalars("data/fixture", "superdex.fixture.values", error);
+
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(constant, (std::vector<double>{1.25}));
+  EXPECT_EQ(rows.frames, (std::vector<int64_t>{0, 1, 2}));
+  EXPECT_EQ(rows.simulationTimesNs, (std::vector<int64_t>{0, 250'000'000, 500'000'000}));
+  EXPECT_EQ(rows.offsets, (std::vector<size_t>{0, 2, 2, 3}));
+  EXPECT_EQ(rows.values, (std::vector<double>{1.5, -2.25, 3.75}));
 }
 
 TEST(EpisodeReaderTest, ReadsPlotSeriesAtDoublePrecision) {
@@ -549,8 +569,7 @@ TEST(EpisodeReaderTest, RejectsFilesThatAreNotWholeEpisodes) {
   };
   std::vector<char> otherRerunVersion = bytes;
   // The stream header holds the writer's Rerun version at bytes 4 to 6.
-  otherRerunVersion[5] = 34;
-  otherRerunVersion[6] = 0;
+  otherRerunVersion[4] = otherRerunVersion[5] = otherRerunVersion[6] = 0;
   std::vector<std::filesystem::path> const rejected{
       directory.Path() / "missing.rrd",
       writeFile("text.rrd", {'n', 'o', 't', ' ', 'a', 'n', ' ', 'r', 'r', 'd', '.', '.'}),
@@ -578,11 +597,9 @@ TEST(EpisodeReaderTest, RejectsFilesThatAreNotWholeEpisodes) {
     return std::string{error.GetDescription()};
   };
   std::string const versionPath = (directory.Path() / "version.rrd").string();
-  EXPECT_EQ(
-      describe(versionPath),
-      "'" + versionPath +
-          "' was written by Rerun 0.34.0, but this reader reads Rerun 0.33 files. "
-          "`rerun rrd migrate` upgrades older files.");
+  std::string const versionError = describe(versionPath);
+  EXPECT_TRUE(versionError.starts_with("'" + versionPath + "' was written by Rerun 0.0.0, "))
+      << versionError;
   std::string const halfPath = (directory.Path() / "half.rrd").string();
   EXPECT_EQ(describe(halfPath), "'" + halfPath + "' was cut short.");
 }

@@ -22,8 +22,6 @@ that frame, and its size does not grow with the frame number.
 
 from __future__ import annotations
 
-import secrets
-import time
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,7 +29,7 @@ from typing import Any
 
 import numpy as np
 import pyarrow as pa
-import rerun.experimental as rre  # @manual
+import rerun.chunk as rr_chunk  # @manual
 
 FRAME = "frame"
 SIM_TIME = "sim_time"
@@ -43,9 +41,6 @@ _NAMED_FRAME_COMPONENTS = (
     "Transform3D:child_frame",
     "Transform3D:parent_frame",
 )
-
-# rerun.experimental ships no type information.
-_experimental: Any = rre
 
 
 class RecordingError(ValueError):
@@ -130,11 +125,11 @@ class Recording:
             batch = temporal.batch.slice(row, 1).select(
                 _index_columns(temporal.batch) + components
             )
-            chunks.append(_new_chunk(batch, temporal.entity_path))
+            chunks.append(_new_chunk(batch))
         return chunks
 
     def write_at(self, frame: int, path: Path) -> None:
-        store = _experimental.ChunkStore.from_chunks(self.chunks_at(frame))
+        store = rr_chunk.ChunkStore.from_chunks(self.chunks_at(frame))
         store.write_rrd(
             path,
             application_id=self.application_id,
@@ -148,7 +143,7 @@ def _open(path: Path) -> tuple[Any, list[Any]]:
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         try:
-            reader = _experimental.RrdReader(path)
+            reader = rr_chunk.RrdReader(path)
             stores = reader.recordings()
         except (OSError, RuntimeError, ValueError) as e:
             raise RecordingError(f"Cannot read {path}: {e}") from e
@@ -182,16 +177,11 @@ def _data_columns(batch: pa.RecordBatch) -> list[str]:
     return [f.name for f in batch.schema if _kind(f) == b"data"]
 
 
-def _new_chunk(batch: pa.RecordBatch, entity_path: str) -> Any:
+def _new_chunk(batch: pa.RecordBatch) -> Any:
     """A chunk with a fresh id: a store keeps only one chunk per id."""
-    metadata = dict(batch.schema.metadata or {})
-    metadata[b"rerun:id"] = (
-        f"chunk_{time.time_ns():016X}{secrets.randbits(64):016x}".encode()
-    )
-    chunk = _experimental.Chunk.from_record_batch(
-        batch.replace_schema_metadata(metadata)
-    )
-    return chunk.with_entity_path(entity_path)
+    (chunk,) = rr_chunk.Chunk.from_record_batch(batch)
+    # from_record_batch keeps the source chunk's id; with_entity_path copies it under a new one.
+    return chunk.with_entity_path(chunk.entity_path)
 
 
 def _row_order(batch: pa.RecordBatch) -> tuple[np.ndarray, np.ndarray]:

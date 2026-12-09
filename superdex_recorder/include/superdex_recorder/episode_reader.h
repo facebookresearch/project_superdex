@@ -59,8 +59,8 @@ struct ScalarRows {
 /* @brief Reads a SuperDex episode RRD without Rerun.
  * Open reads and validates the whole file, so reads do no file I/O, and const methods are safe to
  * call concurrently. Float and double components read as double, and a row of XYZ triples or
- * quaternions reads as one flat row. Reads only files written by the Rerun release that the
- * recorder links; after a Rerun upgrade, `rerun rrd migrate` brings older episodes up to date. */
+ * quaternions reads as one flat row. Rejects files from Rerun releases older than it supports;
+ * `rerun rrd migrate` brings those up to date. */
 class EpisodeReader final {
   MOCHI_DECLARE_NO_COPY_NO_MOVE(EpisodeReader)
 

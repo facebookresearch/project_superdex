@@ -25,11 +25,10 @@ description = "Episode recording to Rerun RRD files for SuperDex"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "thirdparty_licenses/**/*"]
-# The native recorder writes with the Rerun C++ SDK 0.33.0, and the reader reads with the
-# matching Python SDK.
+# The native recorder and Python reader use matching Rerun SDK versions.
 dependencies = [
     "pyarrow>=18.0.0",
-    "rerun-sdk==0.33.0",
+    "rerun-sdk==0.40.0",
     "superdex-physics==1.2.0",
     "superdex-robotics==1.2.0",
 ]

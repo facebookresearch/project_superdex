@@ -33,6 +33,7 @@
 #include <limits>
 #include <optional>
 #include <string_view>
+#include <utility>
 
 namespace superdex::recorder::detail {
 namespace {
@@ -41,11 +42,10 @@ static_assert(std::endian::native == std::endian::little, "RRD integers are litt
 
 using Bytes = mochi::Span<uint8_t const>;
 
-/* The Rerun release whose files this reader decodes: the one the recorder links. Rerun may change
- * any layer of the format in a release, so a Rerun upgrade updates these, and the parity test
- * against Rerun's own reader shows what changed. */
-constexpr uint8_t kRerunVersionMajor = 0;
-constexpr uint8_t kRerunVersionMinor = 33;
+/* The oldest Rerun release (major, minor) whose files this reader decodes. Rerun may change any
+ * layer of the format in a release, so after a Rerun upgrade the parity test against Rerun's own
+ * reader shows what changed. */
+constexpr std::pair<uint8_t, uint8_t> kOldestRerunVersion{0, 33};
 constexpr std::string_view kSorbetVersion = "0.1.3";
 
 // Stream framing, from re_log_encoding::rrd: a header, then messages that each start with their
@@ -258,17 +258,17 @@ void ValidateStreamHeader(Bytes file, std::string const& path, mochi::Error& err
     return;
   }
   uint8_t const* const version = file.data() + 4;
-  if (version[0] != kRerunVersionMajor || version[1] != kRerunVersionMinor) {
+  if (std::pair{version[0], version[1]} < kOldestRerunVersion) {
     SUPERDEX_ERROR_SET(
         error,
-        "'%s' was written by Rerun %u.%u.%u, but this reader reads Rerun %u.%u files. "
+        "'%s' was written by Rerun %u.%u.%u, but this reader reads Rerun %u.%u and newer files. "
         "`rerun rrd migrate` upgrades older files.",
         path.c_str(),
         unsigned{version[0]},
         unsigned{version[1]},
         unsigned{version[2]},
-        unsigned{kRerunVersionMajor},
-        unsigned{kRerunVersionMinor});
+        unsigned{kOldestRerunVersion.first},
+        unsigned{kOldestRerunVersion.second});
   }
 }
 

@@ -24,23 +24,18 @@ from typing import Any
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
-import rerun.experimental as rr_experimental
+import rerun.chunk as rr_chunk
 import superdex.physics as sdp
 import superdex.recorder as recorder
 from superdex.recorder.reader import EpisodeReader
 
 from . import rrd_verify
 
-# The Rerun wheel does not expose its experimental API to static type checkers.
-_rr_experimental: Any = rr_experimental
-
 
 def stored_value_types(path: Path, components: Sequence[str]) -> dict[str, pa.DataType]:
     """Return the Arrow element type that each component is stored with."""
     types = {}
-    for chunk in (
-        _rr_experimental.RrdReader(path).stream().filter(components=components)
-    ):
+    for chunk in rr_chunk.RrdReader(path).stream().filter(components=components):
         schema = chunk.to_record_batch().schema
         for component in components:
             index = schema.get_field_index(component)
@@ -397,7 +392,7 @@ class RecorderTest(unittest.TestCase):
                 physics.record(0, 0.0)
                 episode.commit_sync()
 
-                stream = _rr_experimental.RrdReader(episode.output_path).stream()
+                stream = rr_chunk.RrdReader(episode.output_path).stream()
                 static_chunks = [chunk for chunk in stream if chunk.is_static]
                 entity_paths = [chunk.entity_path for chunk in static_chunks]
                 self.assertCountEqual(entity_paths, set(entity_paths))
@@ -812,7 +807,7 @@ class RecorderTest(unittest.TestCase):
             rrd_verify.assert_rerun_accepts(chunked)
 
             chunks_per_entity: dict[str, int] = {}
-            for chunk in _rr_experimental.RrdReader(chunked).stream():
+            for chunk in rr_chunk.RrdReader(chunked).stream():
                 if chunk.is_static:
                     continue
                 path = chunk.entity_path
