@@ -81,35 +81,120 @@ static CameraFrame GetCameraFrame(mochi_renderer::Scene const& scene) {
               -static_cast<float>(model[2].z)})};
 }
 
-// Draws the ground grid on the render-space XZ plane at `height`, as thin depth-tested cylinders.
+namespace {
+
+// The ground grid's square on the ground, and where its fine lines go; metre lines span the square.
+struct GroundGrid {
+  float corner[2] = {0.0f, 0.0f}; // [m]
+  float size[2] = {0.0f, 0.0f}; // [m]
+  float fineLo[2] = {0.0f, 0.0f}; // [m]
+  float fineHi[2] = {0.0f, 0.0f}; // [m]
+  float radius = 0.0005f; // [m], the lines'
+};
+
+} // namespace
+
+// The grid for a scene whose bounds on the ground are `lo`..`hi` and whose largest extent is
+// `extent`: the bounds with a margin as large as the scene (0.25 to 1 m), out to half metres for a
+// scene under 1 m and whole metres otherwise, `minSize` to 12 m wide. Fine lines cover the margin
+// and at least `minSize` around the scene; lines thicken with the scene from 0.5 to 1.5 mm.
+static GroundGrid FitGroundGrid(float const lo[2], float const hi[2], float extent, float minSize) {
+  constexpr float kMaxSize = 12.0f; // [m]
+  float const footprint = std::max(hi[0] - lo[0], hi[1] - lo[1]);
+  float const margin = std::clamp(footprint, 0.25f, 1.0f);
+  float const unit = footprint < 1.0f ? 0.5f : 1.0f;
+  GroundGrid grid;
+  for (int axis = 0; axis < 2; ++axis) {
+    float const start = unit * std::floor((lo[axis] - margin) / unit);
+    float const end = unit * std::ceil((hi[axis] + margin) / unit);
+    // Not std::clamp: a hand-edited Grid Extents can exceed the 12 m cap.
+    grid.size[axis] = std::min(std::max(end - start, minSize), kMaxSize);
+    grid.corner[axis] = unit * std::round((0.5f * (start + end - grid.size[axis])) / unit);
+    float const middle = 0.5f * (lo[axis] + hi[axis]);
+    grid.fineLo[axis] = std::min(lo[axis] - margin, middle - 0.5f * minSize);
+    grid.fineHi[axis] = std::max(hi[axis] + margin, middle + 0.5f * minSize);
+  }
+  grid.radius = std::clamp(0.001f * extent, 0.0005f, 0.0015f);
+  return grid;
+}
+
+// Draws the ground grid on the render-space XZ plane at `height`, as thin depth-tested cylinders:
+// a square Grid Extents wide at the origin, or, with Fit to Scene, FitGroundGrid's for the scene's
+// bounds, with a line at every whole metre across it at twice the grid color's opacity. Fine lines
+// run every Grid Spacing from the corner within the fine region (the whole square when not fitted).
 static void DrawGroundGrid(
     mochi_renderer::DebugDraw* debugDraw,
     GroundGridSettings const& settings,
-    float height) {
+    float height,
+    std::optional<filament::Box> const& sceneBox) {
   // Negated comparisons so a NaN from a hand-edited settings file also bails out.
   if (!debugDraw || !(settings.gridSpacing > 0.0f) || !(settings.gridExtents > 0.0f)) {
     return;
   }
-  constexpr float kGridLineRadius = 0.0005f; // 0.5mm radius for grid lines
   // The reflected settings are range-clamped, but a hand-edited file is not, and the loop below
   // submits geometry every frame for every viewport. Beyond this the grid is unreadable anyway.
-  constexpr int kMaxGridLines = 1024;
-  float const halfSize = settings.gridExtents * 0.5f;
-  // Computed in double and clamped before the cast: the ratio can overflow int.
-  int const numLines = static_cast<int>(std::min(
-      std::round(static_cast<double>(settings.gridExtents) / settings.gridSpacing) + 1.0,
-      static_cast<double>(kMaxGridLines)));
+  constexpr double kMaxGridLines = 1024;
+  float const half = 0.5f * settings.gridExtents;
+  GroundGrid grid{
+      {-half, -half}, {settings.gridExtents, settings.gridExtents}, {-half, -half}, {half, half}};
+  // A scene with an unbounded object keeps the fixed grid.
+  auto const finite = [](filament::math::float3 const& v) {
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+  };
+  bool const fitted =
+      sceneBox.has_value() && finite(sceneBox->getMin()) && finite(sceneBox->getMax());
+  if (fitted) {
+    filament::math::float3 const lo = sceneBox->getMin();
+    filament::math::float3 const hi = sceneBox->getMax();
+    float const groundLo[2] = {lo.x, lo.z};
+    float const groundHi[2] = {hi.x, hi.z};
+    grid = FitGroundGrid(
+        groundLo,
+        groundHi,
+        std::max({hi.x - lo.x, hi.y - lo.y, hi.z - lo.z}),
+        settings.gridExtents);
+  }
   filament::math::float4 const gridColor = ToFilament(settings.gridColor);
-  for (int i = 0; i < numLines; ++i) {
-    float const offset = -halfSize + i * settings.gridSpacing;
-    // Line parallel to X axis (constant Z)
-    filament::math::float3 const startX{-halfSize, height, offset};
-    filament::math::float3 const dirX{settings.gridExtents, 0.0f, 0.0f};
-    debugDraw->DrawSolidCylinder(startX, dirX, kGridLineRadius, gridColor, 4, true, false);
-    // Line parallel to Z axis (constant X)
-    filament::math::float3 const startZ{offset, height, -halfSize};
-    filament::math::float3 const dirZ{0.0f, 0.0f, settings.gridExtents};
-    debugDraw->DrawSolidCylinder(startZ, dirZ, kGridLineRadius, gridColor, 4, true, false);
+  filament::math::float4 const metreColor{gridColor.rgb, std::min(1.0f, 2.0f * gridColor.a)};
+  // A line at `offset` along `axis`, from `from` to `to` along the other: one at constant X runs
+  // along Z, and the other way round.
+  auto const drawLine = [&](int axis, float offset, float from, float to, bool metre) {
+    filament::math::float3 const start = axis == 0 ? filament::math::float3{offset, height, from}
+                                                   : filament::math::float3{from, height, offset};
+    filament::math::float3 const dir = axis == 0 ? filament::math::float3{0.0f, 0.0f, to - from}
+                                                 : filament::math::float3{to - from, 0.0f, 0.0f};
+    debugDraw->DrawSolidCylinder(
+        start, dir, grid.radius, metre ? metreColor : gridColor, 4, true, false);
+  };
+  double const spacing = settings.gridSpacing;
+  for (int axis = 0; axis < 2; ++axis) {
+    int const other = 1 - axis;
+    float const end = grid.corner[axis] + grid.size[axis];
+    float const otherEnd = grid.corner[other] + grid.size[other];
+    if (fitted) {
+      // Counted, not stepped: a float stepped by 1 m stops moving far from the origin.
+      double const firstMetre = std::ceil(grid.corner[axis]);
+      int const numMetres =
+          static_cast<int>(std::clamp(std::floor(end) - firstMetre + 1.0, 0.0, kMaxGridLines));
+      for (int i = 0; i < numMetres; ++i) {
+        drawLine(axis, static_cast<float>(firstMetre + i), grid.corner[other], otherEnd, true);
+      }
+    }
+    // Computed in double and clamped before the cast: the ratios can overflow int.
+    double const first = std::ceil(
+        (std::max(grid.fineLo[axis], grid.corner[axis]) - grid.corner[axis]) / spacing - 1e-3);
+    double const last =
+        std::floor((std::min(grid.fineHi[axis], end) - grid.corner[axis]) / spacing + 1e-3);
+    int const numLines = static_cast<int>(std::clamp(last - first + 1.0, 0.0, kMaxGridLines));
+    float const from = std::max(grid.corner[other], grid.fineLo[other]);
+    float const to = std::min(otherEnd, grid.fineHi[other]);
+    for (int i = 0; i < numLines; ++i) {
+      float const offset = grid.corner[axis] + static_cast<float>((first + i) * spacing);
+      // Unless it falls on a metre line, to within rounding.
+      if (!fitted || std::abs(offset - std::round(offset)) >= 0.01 * spacing) {
+        drawLine(axis, offset, from, to, false);
+      }
+    }
   }
 }
 
@@ -739,30 +824,32 @@ void Viewport::FocusCameraOnScene(std::optional<mochi::Real3> dir, bool animate)
   filament::math::double3 from = {1.0f, 0.5f, 1.0f};
   filament::math::double3 to = {0.0f, 0.0f, 0.0f};
   float orthoHeight = 10.0f;
-  // Scene::GetCameraFocusOnAllSceneObjects skips hidden objects, and a highlight hides a selected
-  // object behind an internal stand-in, so it would leave selected actors out of the frame.
-  filament::Box box;
-  bool hasBox = false;
-  for (SceneObject* object : _renderScene->GetSceneObjects()) {
-    if (object == nullptr || object->_internal || !IsShown(object)) {
-      continue;
-    }
-    filament::Box const aabb = object->GetAABB();
-    if (hasBox) {
-      box.unionSelf(aabb);
-    } else {
-      box = aabb;
-    }
-    hasBox = true;
-  }
-  if (hasBox && !box.isEmpty() &&
-      _renderScene->GetCameraFocusOnSphere(box.center, length(box.halfExtent), from, to)) {
+  std::optional<filament::Box> const box = ShownBounds();
+  if (box && !box->isEmpty() &&
+      _renderScene->GetCameraFocusOnSphere(box->center, length(box->halfExtent), from, to)) {
     // The margin Scene::GetCameraFocusOnAllSceneObjects uses.
-    orthoHeight = 2.4f * std::max({box.halfExtent.x, box.halfExtent.y, box.halfExtent.z});
+    orthoHeight = 2.4f * std::max({box->halfExtent.x, box->halfExtent.y, box->halfExtent.z});
   } else {
     GetEmptySceneFocus(from, to, orthoHeight);
   }
   ApplyCameraFocus(from, to, orthoHeight, dir, animate);
+}
+
+std::optional<filament::Box> Viewport::ShownBounds() const {
+  // Scene::GetCameraFocusOnAllSceneObjects skips hidden objects, and a highlight hides a selected
+  // object behind an internal stand-in, so it would leave selected actors out of the frame.
+  std::optional<filament::Box> box;
+  for (SceneObject* object : _renderScene->GetSceneObjects()) {
+    if (object == nullptr || object->_internal || !IsShown(object)) {
+      continue;
+    }
+    if (box) {
+      box->unionSelf(object->GetAABB());
+    } else {
+      box = object->GetAABB();
+    }
+  }
+  return box;
 }
 
 void Viewport::FocusCameraOnSelectedSceneObject(std::optional<mochi::Real3> dir) const {
@@ -1984,7 +2071,8 @@ void Viewport::HandleMeasureToolInput(bool canPick, int renderHeight, float fbSc
 void Viewport::DrawDebug() {
   auto* dd = GetRenderScene()->GetDebugDraw();
   if (_showGroundGrid) {
-    DrawGroundGrid(dd, _studio->GetAppSettings().viewport.groundGrid, _groundPlaneHeight);
+    GroundGridSettings const& grid = _studio->GetAppSettings().viewport.groundGrid;
+    DrawGroundGrid(dd, grid, _groundPlaneHeight, grid.fitToScene ? ShownBounds() : std::nullopt);
   }
   auto const& objects = GetRenderScene()->GetSceneObjects();
   for (auto const& object : objects) {

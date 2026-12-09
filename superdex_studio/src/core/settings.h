@@ -222,6 +222,7 @@ struct GroundGridSettings {
   float gridExtents = 1.0f;
   float gridSpacing = 0.1f;
   Color4 gridColor{0.3f, 0.3f, 0.3f, 0.25f};
+  bool fitToScene = true;
 
   MOCHI_STRUCT_BEGIN(superdex::studio::GroundGridSettings)
   MOCHI_FIELD(showByDefault)
@@ -239,6 +240,11 @@ struct GroundGridSettings {
   MOCHI_ATTRIBUTE(Units("m"));
   MOCHI_ATTRIBUTE(FloatRange(0.01, 10.0));
   MOCHI_FIELD(gridColor) MOCHI_ATTRIBUTE(Color);
+  MOCHI_FIELD(fitToScene)
+  MOCHI_ATTRIBUTE(DisplayName("Fit to Scene"));
+  MOCHI_ATTRIBUTE(Description(
+      "Size the grid to the scene, with a stronger line each metre and lines that thicken with the "
+      "scene. Off: a square Grid Extents wide at the origin."));
   MOCHI_STRUCT_END()
 };
 

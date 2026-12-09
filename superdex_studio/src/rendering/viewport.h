@@ -41,6 +41,7 @@
 #include <vector>
 
 namespace filament {
+class Box;
 class VertexBuffer;
 class IndexBuffer;
 } // namespace filament
@@ -271,6 +272,9 @@ class Viewport {
 
  private:
   Viewport(SuperDexStudio* studio, mochi_renderer::SceneViewSettings const& viewSettings);
+  // The bounds of the shown objects, which Home frames and the fitted ground grid covers; none
+  // without any.
+  [[nodiscard]] std::optional<filament::Box> ShownBounds() const;
   void ApplyCameraFocus(
       filament::math::double3 from,
       filament::math::double3 to,
