@@ -1,0 +1,66 @@
+{
+  "metadata": {
+    "name": "Baoding balls, Wuji palm up, Wuji Hand 2.2 skinned (2.2-as-parity), rigid tips",
+    "description": "baoding_wuji_wuji22_skinned.superdex_scene with its hand swapped for the rigid-tips hand wuji22/bots/wuji_hand2_2_right_parity_skinned_rigid_tips.superdex_bot: the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips_right's two changes). Everything else is the source scene's."
+  },
+  "scene": {
+    "baseScene": "./scene/baoding.mochi_scene",
+    "spawnablePrefabs": [
+      {
+        "name": "ball",
+        "path": "./scene/ball.superdex_prefab"
+      }
+    ]
+  },
+  "bots": [
+    {
+      "name": "wuji",
+      "path": "//wuji22/bots/wuji_hand2_2_right_parity_skinned_rigid_tips.superdex_bot",
+      "parentFromBot": {
+        "rotation": [
+          0.7071067811865476,
+          0.7071067811865476,
+          0,
+          0
+        ]
+      },
+      "initialPose": [
+        0.5,
+        -0.1387,
+        0.5,
+        0.5,
+        0.5,
+        0.0,
+        0.5,
+        0.5,
+        0.5,
+        0.0,
+        0.5,
+        0.5,
+        0.5,
+        0.0,
+        0.5,
+        0.5,
+        0.5,
+        0.0,
+        0.5,
+        0.5
+      ],
+      "controllers": [
+        {
+          "type": "LAB_JOINT_PD",
+          "name": "hand",
+          "params": "//wuji_reorient/controllers/wuji_hand_jsc.superdex_controller"
+        }
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "name": "hand",
+      "controlledBots": [
+        "wuji"
+      ]
+    }
+  ]
+}

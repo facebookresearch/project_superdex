@@ -1,0 +1,587 @@
+{
+  "metadata": {
+    "name": "Object reorientation (the shared task)",
+    "description": "mjlab_hand's Object-Reorientation-<Hand> (object_reorientation/object_reorientation_env_cfg.py on tasks_common, Apache-2.0; DexPBT allegro_kuka_reorientation): a floating hand picks a 5 cm cube off the table and brings it to a goal pose, a position in a box above the table and a uniform random orientation, within 3 cm and 0.2 rad for 0.5 s; on each success only the goal is redrawn and the hand keeps the cube. Hand-agnostic: a lab names it as its base and adds its scene, task and hand slot (README.md). Rewards are DexPBT's coefficients x 0.01 (rl_games reward scale) x the control rate (50 Hz), since SuperDex Lab scales rewards by dt and mjlab_hand does not."
+  },
+  "controlHz": 50,
+  "physicsHz": 200,
+  "integrationMethod": "bdf2",
+  "episodeS": 40.0,
+  "randomInitialStep": false,
+  "settleSteps": 0,
+  "senseTiming": "previous",
+  "entities": {
+    "cube_body": "cube"
+  },
+  "poseClasses": {
+    "cube_spawn": {
+      "posX": [
+        -0.05,
+        0.05
+      ],
+      "posY": [
+        -0.05,
+        0.05
+      ],
+      "uniformRotation": true
+    }
+  },
+  "observations": [
+    {
+      "name": "base_joint_pos",
+      "feature": "base.joints.normalized"
+    },
+    {
+      "name": "joint_pos",
+      "feature": "end_effector.joints.normalized"
+    },
+    {
+      "name": "base_joint_vel",
+      "feature": "base.joint_velocities"
+    },
+    {
+      "name": "joint_vel",
+      "feature": "end_effector.joint_velocities"
+    },
+    {
+      "name": "palm_pos",
+      "feature": "end_effector.groups.root.translation_from_base"
+    },
+    {
+      "name": "palm_quat",
+      "feature": "end_effector.groups.root.rotation_from_base.quat"
+    },
+    {
+      "name": "palm_linvel",
+      "feature": "end_effector.groups.root.linear_velocity_from_base"
+    },
+    {
+      "name": "palm_angvel",
+      "feature": "end_effector.groups.root.angular_velocity_from_base"
+    },
+    {
+      "name": "tips_rel_palm",
+      "feature": "reorient.tips_from_palm"
+    },
+    {
+      "name": "kp_rel_palm",
+      "feature": "reorient.keypoints_from_palm"
+    },
+    {
+      "name": "object_pos",
+      "feature": "cube.translation_from_base"
+    },
+    {
+      "name": "object_quat",
+      "feature": "cube.rotation_from_base.quat"
+    },
+    {
+      "name": "object_linvel",
+      "feature": "cube.linear_velocity_from_base"
+    },
+    {
+      "name": "object_angvel",
+      "feature": "cube.angular_velocity_from_base"
+    },
+    {
+      "name": "kp_rel_goal",
+      "feature": "reorient.keypoints_from_goal"
+    },
+    {
+      "name": "goal_pos",
+      "feature": "reorient.goal.translation_from_base"
+    },
+    {
+      "name": "goal_quat",
+      "feature": "reorient.goal.rotation_from_base.quat"
+    },
+    {
+      "name": "progress",
+      "feature": "reorient.progress"
+    },
+    {
+      "name": "contacts",
+      "feature": "reorient.contact"
+    },
+    {
+      "name": "obj_quat_rel_goal",
+      "feature": "reorient.rotation_from_goal"
+    },
+    {
+      "name": "last_action",
+      "feature": "action"
+    }
+  ],
+  "critic": [
+    {
+      "name": "base_joint_pos",
+      "feature": "base.joints.normalized"
+    },
+    {
+      "name": "joint_pos",
+      "feature": "end_effector.joints.normalized"
+    },
+    {
+      "name": "base_joint_vel",
+      "feature": "base.joint_velocities"
+    },
+    {
+      "name": "joint_vel",
+      "feature": "end_effector.joint_velocities"
+    },
+    {
+      "name": "palm_pos",
+      "feature": "end_effector.groups.root.translation_from_base"
+    },
+    {
+      "name": "palm_quat",
+      "feature": "end_effector.groups.root.rotation_from_base.quat"
+    },
+    {
+      "name": "palm_linvel",
+      "feature": "end_effector.groups.root.linear_velocity_from_base"
+    },
+    {
+      "name": "palm_angvel",
+      "feature": "end_effector.groups.root.angular_velocity_from_base"
+    },
+    {
+      "name": "tips_rel_palm",
+      "feature": "reorient.tips_from_palm"
+    },
+    {
+      "name": "kp_rel_palm",
+      "feature": "reorient.keypoints_from_palm"
+    },
+    {
+      "name": "object_pos",
+      "feature": "cube.translation_from_base"
+    },
+    {
+      "name": "object_quat",
+      "feature": "cube.rotation_from_base.quat"
+    },
+    {
+      "name": "object_linvel",
+      "feature": "cube.linear_velocity_from_base"
+    },
+    {
+      "name": "object_angvel",
+      "feature": "cube.angular_velocity_from_base"
+    },
+    {
+      "name": "kp_rel_goal",
+      "feature": "reorient.keypoints_from_goal"
+    },
+    {
+      "name": "goal_pos",
+      "feature": "reorient.goal.translation_from_base"
+    },
+    {
+      "name": "goal_quat",
+      "feature": "reorient.goal.rotation_from_base.quat"
+    },
+    {
+      "name": "progress",
+      "feature": "reorient.progress"
+    },
+    {
+      "name": "contacts",
+      "feature": "reorient.contact"
+    },
+    {
+      "name": "obj_quat_rel_goal",
+      "feature": "reorient.rotation_from_goal"
+    },
+    {
+      "name": "last_action",
+      "feature": "action"
+    }
+  ],
+  "records": [
+    {
+      "name": "cube.translation_from_base",
+      "feature": "cube.translation_from_base"
+    },
+    {
+      "name": "cube.rotation_from_base.quat",
+      "feature": "cube.rotation_from_base.quat"
+    },
+    {
+      "name": "reorient.goal",
+      "feature": "reorient.goal"
+    },
+    {
+      "name": "reorient.pos_error",
+      "feature": "reorient.pos_error"
+    },
+    {
+      "name": "reorient.lifted",
+      "feature": "reorient.lifted"
+    },
+    {
+      "name": "reorient.near_goal",
+      "feature": "reorient.near_goal"
+    },
+    {
+      "name": "reorient.successes",
+      "feature": "reorient.successes"
+    },
+    {
+      "name": "reorient.goal_time",
+      "feature": "reorient.goal_time"
+    },
+    {
+      "name": "reorient.contact",
+      "feature": "reorient.contact"
+    },
+    {
+      "name": "reorient.grasp",
+      "feature": "reorient.grasp"
+    },
+    {
+      "name": "reorient.clearance",
+      "feature": "reorient.clearance"
+    },
+    {
+      "name": "gravity_from_base",
+      "feature": "gravity_from_base"
+    },
+    {
+      "name": "base.joints",
+      "feature": "base.joints"
+    },
+    {
+      "name": "base.target",
+      "feature": "base.target"
+    },
+    {
+      "name": "reorient.ang_error",
+      "feature": "reorient.ang_error"
+    },
+    {
+      "name": "reorient.tolerance_scale",
+      "feature": "reorient.tolerance_scale"
+    }
+  ],
+  "globals": [
+    {
+      "name": "tolerance_scale",
+      "default": 2.5,
+      "eval": 1.0
+    }
+  ],
+  "commands": [
+    {
+      "name": "reorient",
+      "kind": "dexpbt_goal",
+      "params": {
+        "object": "cube",
+        "objectSize": [
+          0.05,
+          0.05,
+          0.05
+        ],
+        "keypoints": [
+          [
+            1.0,
+            1.0,
+            1.0
+          ],
+          [
+            1.0,
+            1.0,
+            -1.0
+          ],
+          [
+            -1.0,
+            -1.0,
+            1.0
+          ],
+          [
+            -1.0,
+            -1.0,
+            -1.0
+          ]
+        ],
+        "keypointScale": 1.5,
+        "tips": [
+          "end_effector.fingers.thumb.groups.tipLink.translation_from_base",
+          "end_effector.fingers.index.groups.tipLink.translation_from_base",
+          "end_effector.fingers.middle.groups.tipLink.translation_from_base",
+          "end_effector.fingers.ring.groups.tipLink.translation_from_base",
+          "end_effector.fingers.little.groups.tipLink.translation_from_base"
+        ],
+        "handDistance": "end_effector.groups.collision.surface_distance_to_cube_body",
+        "tipDistances": [
+          "end_effector.fingers.thumb.groups.tip.surface_distance_to_cube_body",
+          "end_effector.fingers.index.groups.tip.surface_distance_to_cube_body",
+          "end_effector.fingers.middle.groups.tip.surface_distance_to_cube_body",
+          "end_effector.fingers.ring.groups.tip.surface_distance_to_cube_body",
+          "end_effector.fingers.little.groups.tip.surface_distance_to_cube_body"
+        ],
+        "contactDistance": 0.002,
+        "thumb": 0,
+        "tableTop": 0.42,
+        "dropBelow": 0.1,
+        "goalBox": [
+          [
+            -0.12,
+            0.12
+          ],
+          [
+            -0.12,
+            0.12
+          ],
+          [
+            0.54,
+            0.72
+          ]
+        ],
+        "goalOrientation": true,
+        "posTolerance": 0.03,
+        "toleranceScale": "tolerance_scale",
+        "holdS": 0.5,
+        "liftClearance": 0.05,
+        "liftShapingMax": 0.5,
+        "tipProgressMax": 10.0,
+        "keypointProgressMax": 100.0,
+        "liftRequiresGrasp": false,
+        "holdRequiresGrasp": false,
+        "palm": "end_effector.groups.root.translation_from_base",
+        "angTolerance": 0.2,
+        "angTolExponent": 2.955
+      }
+    }
+  ],
+  "terminations": [
+    {
+      "name": "goal_timeout",
+      "feature": "reorient.goal_time",
+      "compare": "AtLeast",
+      "threshold": 10.0,
+      "timeOut": true
+    },
+    {
+      "name": "max_successes",
+      "feature": "reorient.successes",
+      "compare": "AtLeast",
+      "threshold": 50,
+      "timeOut": true
+    },
+    {
+      "name": "object_dropped",
+      "feature": "cube.translation_from_base",
+      "thresholds": [
+        -1000000000.0,
+        -1000000000.0,
+        0.32
+      ],
+      "compare": "Below"
+    },
+    {
+      "name": "hand_far",
+      "feature": "reorient.tip_max_distance",
+      "compare": "Above",
+      "threshold": 1.5
+    },
+    {
+      "name": "fault",
+      "feature": "end_effector.fault",
+      "compare": "Above",
+      "threshold": 0.5
+    },
+    {
+      "name": "base_fault",
+      "feature": "base.fault",
+      "compare": "Above",
+      "threshold": 0.5
+    }
+  ],
+  "rewards": [
+    {
+      "name": "fingertip_progress",
+      "kind": "feature",
+      "params": {
+        "feature": "reorient.tip_progress"
+      },
+      "weight": 25.0
+    },
+    {
+      "name": "lift_shaping",
+      "kind": "feature",
+      "params": {
+        "feature": "reorient.lift_shaping"
+      },
+      "weight": 10.0
+    },
+    {
+      "name": "lift_bonus",
+      "kind": "feature",
+      "params": {
+        "feature": "reorient.lift_bonus"
+      },
+      "weight": 150.0
+    },
+    {
+      "name": "grasp_contact",
+      "kind": "feature",
+      "params": {
+        "feature": "reorient.grasp"
+      },
+      "weight": 0.25
+    },
+    {
+      "name": "keypoint_progress",
+      "kind": "feature",
+      "params": {
+        "feature": "reorient.keypoint_progress"
+      },
+      "weight": 100.0
+    },
+    {
+      "name": "goal_bonus",
+      "kind": "feature",
+      "params": {
+        "feature": "reorient.near_goal"
+      },
+      "weight": 20.0
+    },
+    {
+      "name": "base_vel_penalty",
+      "kind": "feature_l1",
+      "params": {
+        "feature": "base.joint_velocities"
+      },
+      "weight": -0.0015
+    },
+    {
+      "name": "finger_vel_penalty",
+      "kind": "feature_l1",
+      "params": {
+        "feature": "end_effector.joint_velocities"
+      },
+      "weight": -0.00015
+    }
+  ],
+  "metrics": [
+    {
+      "name": "reorient/successes",
+      "kind": "feature",
+      "params": {
+        "feature": "reorient.successes"
+      },
+      "reduce": "Last"
+    },
+    {
+      "name": "reorient/lifted",
+      "kind": "feature",
+      "params": {
+        "feature": "reorient.lifted"
+      }
+    },
+    {
+      "name": "reorient/pos_err",
+      "kind": "feature",
+      "params": {
+        "feature": "reorient.pos_error"
+      }
+    },
+    {
+      "name": "reorient/ang_err",
+      "kind": "feature",
+      "params": {
+        "feature": "reorient.ang_error"
+      }
+    },
+    {
+      "name": "reorient/near_goal",
+      "kind": "feature",
+      "params": {
+        "feature": "reorient.near_goal"
+      }
+    },
+    {
+      "name": "reorient/grasp",
+      "kind": "feature",
+      "params": {
+        "feature": "reorient.grasp"
+      }
+    },
+    {
+      "name": "reorient/tol_scale",
+      "kind": "feature",
+      "params": {
+        "feature": "global.tolerance_scale"
+      }
+    },
+    {
+      "name": "reorient/any_success",
+      "kind": "feature",
+      "params": {
+        "feature": "reorient.successes"
+      },
+      "reduce": "Max"
+    }
+  ],
+  "curricula": [
+    {
+      "name": "tolerance",
+      "kind": "dexpbt_tolerance_curriculum",
+      "global": "tolerance_scale",
+      "params": {
+        "successes": "reorient.successes",
+        "minMeanSuccesses": 1.0,
+        "intervalSteps": 3000,
+        "shrink": 0.9,
+        "min": 1.0
+      }
+    }
+  ],
+  "variants": {
+    "play": {
+      "episodeS": 40.0
+    }
+  },
+  "actions": [
+    {
+      "controller": "base",
+      "deltaFrom": "target",
+      "jointTargetClamp": "limits",
+      "scale": [
+        0.02,
+        0.02,
+        0.02,
+        0.08,
+        0.08,
+        0.08
+      ]
+    },
+    {
+      "controller": "end_effector",
+      "scale": [
+        1.239,
+        1.091,
+        1.3085,
+        1.3085,
+        1.3085,
+        0.698,
+        1.5705,
+        1.3085,
+        1.3085,
+        0.698,
+        1.5705,
+        1.3085,
+        1.3085,
+        0.698,
+        1.5705,
+        1.3085,
+        1.3085,
+        0.698,
+        1.5705,
+        1.3085
+      ],
+      "jointTargetClamp": "soft_limits"
+    }
+  ]
+}

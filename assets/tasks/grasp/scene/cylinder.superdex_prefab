@@ -1,0 +1,35 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "name": "",
+        "shape": "./../../../prefabs/simple_shapes/cylinder/collision/cylinder.mochi.h5",
+        "scale": [
+          2.666666666666667,
+          2.666666666666667,
+          0.32
+        ],
+        "shapeTranslation": [
+          0.0,
+          0.0,
+          -0.04
+        ],
+        "renderModel": "./../../../prefabs/simple_shapes/cylinder/render/cylinder.glb",
+        "renderModelTranslation": [
+          0.0,
+          0.0,
+          -0.04
+        ],
+        "boundaryElementType": "P1Q6",
+        "isStatic": false,
+        "layer": "Object",
+        "density": 126.5555,
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      }
+    ]
+  }
+}

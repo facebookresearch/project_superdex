@@ -1,0 +1,35 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "name": "",
+        "boundaryElementType": "P1Q6",
+        "shape": "./cylinder.mochi.h5",
+        "renderModel": "./cylinder.glb",
+        "renderModelTranslation": [
+          0.0,
+          0.0,
+          -0.04
+        ],
+        "scale": [
+          2.666666666666667,
+          2.666666666666667,
+          0.32
+        ],
+        "shapeTranslation": [
+          0.0,
+          0.0,
+          -0.04
+        ],
+        "isStatic": false,
+        "density": 126.555,
+        "layer": "Object",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "colliderType": "Plane",
+        "isStatic": true,
+        "layer": "Environment",
+        "name": "ground",
+        "shape": "./ground_plane.mochi.json"
+      },
+      {
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "isStatic": true,
+        "layer": "Environment",
+        "name": "table",
+        "shape": "./cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.6,
+          0.6,
+          0.04
+        ],
+        "translation": [
+          0.0,
+          0.0,
+          0.4
+        ],
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        },
+        "shapeTranslation": [
+          -0.3,
+          -0.3,
+          -0.02
+        ]
+      }
+    ]
+  },
+  "contactFilter": {
+    "layerContactSymmetric": [
+      {
+        "enable": false,
+        "layers": [
+          "WujiLink1",
+          "Object"
+        ]
+      }
+    ]
+  },
+  "scene": {
+    "description": "The DexPBT single-hand tabletop (mjlab_hand tasks_common/layouts.py TABLE): Z-up with MuJoCo's gravity, a ground plane at z = 0, and a static 0.6 x 0.6 x 0.04 m table centered at (0, 0, 0.40), its top at z = 0.42; each Wuji finger's link1 (layer WujiLink1) kept from touching the object (layer Object), as in the Wuji parity scenes",
+    "gravity": [
+      0,
+      0,
+      -9.81
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "metadata": {
+    "name": "Regrasp, Wuji",
+    "description": "A 5 cm, 50 g cube on the DexPBT tabletop (top at z = 0.42): its center drawn within +-5 cm of the table center with a uniform rotation, 0.4643 m up (half the cube's diagonal plus 1 mm above the top, so no rotation starts inside the table), from where it drops flat within 1 s; 200 Hz physics, 30 s. Goals, success, rewards and the re-placement on each success live in the lab file"
+  },
+  "physicsHz": 200,
+  "timeLimitS": 30.0,
+  "resetState": [
+    {
+      "name": "cube",
+      "prefabName": "cube",
+      "parentFromSpawn": {
+        "translation": [0.0, 0.0, 0.4643]
+      },
+      "randomization": [
+        {
+          "PoseRandomization": {
+            "domainRandomizationClass": "cube_spawn"
+          }
+        }
+      ]
+    }
+  ]
+}

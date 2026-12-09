@@ -1,0 +1,32 @@
+{
+  "metadata": {
+    "name": "Baoding balls, Wuji palm up, SETTLED start for wuji22_skinned",
+    "description": "baoding_wuji.superdex_task with both balls spawned at their settled rest on the wuji22_skinned hand instead of the beta1 skinless rest: measured with superdex_lab_cli step (zero action, 150 decisions, balls dropped from 20 mm above the registered spawn) on baoding_wuji_fixed_h2_wmap_bbdamp_wuji22_skinned.superdex_lab, then raised by 1 mm + 0.0 mm and both balls moved [-2.18, -0.31, -0.13] mm (base axes) away from the thumb so that no ball overlaps any collider at step 0 (checked with superdex_lab_cli --contacts-out). Why: the registered spawn starts the balls inside this hand. An opt-in settled-start variant; the registered task is unchanged."
+  },
+  "physicsHz": 200,
+  "timeLimitS": 10.0,
+  "resetState": [
+    {
+      "name": "ball_a",
+      "prefabName": "ball",
+      "parentFromSpawn": {
+        "translation": [
+          -0.01232,
+          0.03729,
+          -0.09799
+        ]
+      }
+    },
+    {
+      "name": "ball_b",
+      "prefabName": "ball",
+      "parentFromSpawn": {
+        "translation": [
+          0.01988,
+          0.04262,
+          -0.12152
+        ]
+      }
+    }
+  ]
+}

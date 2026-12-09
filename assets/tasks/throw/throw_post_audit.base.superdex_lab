@@ -1,0 +1,611 @@
+{
+  "metadata": {
+    "name": "Throw (the shared task)",
+    "description": "mjlab_hand's Grasp-Throw-<Hand> (grasp_throw/grasp_throw_env_cfg.py on tasks_common, Apache-2.0; DexPBT allegro_kuka_throw): a floating hand picks a 5 cm cube off the table and throws it into a bucket beyond the table's edge. Regrasp's DexPBT rewards and tracker (regrasp.base.superdex_lab, restated) with the throw command ahead of it: goal 5 cm above the bucket, success when the cube lands in the bucket after a valid flight. Hand-agnostic (README.md). Rewards are DexPBT's coefficients x 0.01 x 50 Hz."
+  },
+  "controlHz": 50,
+  "physicsHz": 200,
+  "integrationMethod": "bdf2",
+  "episodeS": 24.0,
+  "randomInitialStep": false,
+  "settleSteps": 0,
+  "senseTiming": "previous",
+  "entities": {
+    "cube_body": "cube"
+  },
+  "poseClasses": {
+    "cube_spawn": {
+      "posX": [
+        -0.05,
+        0.05
+      ],
+      "posY": [
+        -0.05,
+        0.05
+      ],
+      "uniformRotation": true
+    }
+  },
+  "observations": [
+    {
+      "name": "base_joint_pos",
+      "feature": "base.joints.normalized"
+    },
+    {
+      "name": "joint_pos",
+      "feature": "end_effector.joints.normalized"
+    },
+    {
+      "name": "base_joint_vel",
+      "feature": "base.joint_velocities"
+    },
+    {
+      "name": "joint_vel",
+      "feature": "end_effector.joint_velocities"
+    },
+    {
+      "name": "palm_pos",
+      "feature": "end_effector.groups.root.translation_from_base"
+    },
+    {
+      "name": "palm_quat",
+      "feature": "end_effector.groups.root.rotation_from_base.quat"
+    },
+    {
+      "name": "palm_linvel",
+      "feature": "end_effector.groups.root.linear_velocity_from_base"
+    },
+    {
+      "name": "palm_angvel",
+      "feature": "end_effector.groups.root.angular_velocity_from_base"
+    },
+    {
+      "name": "tips_rel_palm",
+      "feature": "goal.tips_from_palm"
+    },
+    {
+      "name": "kp_rel_palm",
+      "feature": "goal.keypoints_from_palm"
+    },
+    {
+      "name": "object_pos",
+      "feature": "cube.translation_from_base"
+    },
+    {
+      "name": "object_quat",
+      "feature": "cube.rotation_from_base.quat"
+    },
+    {
+      "name": "object_linvel",
+      "feature": "cube.linear_velocity_from_base"
+    },
+    {
+      "name": "object_angvel",
+      "feature": "cube.angular_velocity_from_base"
+    },
+    {
+      "name": "kp_rel_goal",
+      "feature": "goal.keypoints_from_goal"
+    },
+    {
+      "name": "goal_pos",
+      "feature": "goal.goal.translation_from_base"
+    },
+    {
+      "name": "goal_quat",
+      "feature": "goal.goal.rotation_from_base.quat"
+    },
+    {
+      "name": "progress",
+      "feature": "goal.progress"
+    },
+    {
+      "name": "contacts",
+      "feature": "goal.contact"
+    },
+    {
+      "name": "throw_stage",
+      "feature": "throw.stage"
+    },
+    {
+      "name": "last_action",
+      "feature": "action"
+    }
+  ],
+  "critic": [
+    {
+      "name": "base_joint_pos",
+      "feature": "base.joints.normalized"
+    },
+    {
+      "name": "joint_pos",
+      "feature": "end_effector.joints.normalized"
+    },
+    {
+      "name": "base_joint_vel",
+      "feature": "base.joint_velocities"
+    },
+    {
+      "name": "joint_vel",
+      "feature": "end_effector.joint_velocities"
+    },
+    {
+      "name": "palm_pos",
+      "feature": "end_effector.groups.root.translation_from_base"
+    },
+    {
+      "name": "palm_quat",
+      "feature": "end_effector.groups.root.rotation_from_base.quat"
+    },
+    {
+      "name": "palm_linvel",
+      "feature": "end_effector.groups.root.linear_velocity_from_base"
+    },
+    {
+      "name": "palm_angvel",
+      "feature": "end_effector.groups.root.angular_velocity_from_base"
+    },
+    {
+      "name": "tips_rel_palm",
+      "feature": "goal.tips_from_palm"
+    },
+    {
+      "name": "kp_rel_palm",
+      "feature": "goal.keypoints_from_palm"
+    },
+    {
+      "name": "object_pos",
+      "feature": "cube.translation_from_base"
+    },
+    {
+      "name": "object_quat",
+      "feature": "cube.rotation_from_base.quat"
+    },
+    {
+      "name": "object_linvel",
+      "feature": "cube.linear_velocity_from_base"
+    },
+    {
+      "name": "object_angvel",
+      "feature": "cube.angular_velocity_from_base"
+    },
+    {
+      "name": "kp_rel_goal",
+      "feature": "goal.keypoints_from_goal"
+    },
+    {
+      "name": "goal_pos",
+      "feature": "goal.goal.translation_from_base"
+    },
+    {
+      "name": "goal_quat",
+      "feature": "goal.goal.rotation_from_base.quat"
+    },
+    {
+      "name": "progress",
+      "feature": "goal.progress"
+    },
+    {
+      "name": "contacts",
+      "feature": "goal.contact"
+    },
+    {
+      "name": "throw_stage",
+      "feature": "throw.stage"
+    },
+    {
+      "name": "last_action",
+      "feature": "action"
+    }
+  ],
+  "records": [
+    {
+      "name": "cube.translation_from_base",
+      "feature": "cube.translation_from_base"
+    },
+    {
+      "name": "cube.rotation_from_base.quat",
+      "feature": "cube.rotation_from_base.quat"
+    },
+    {
+      "name": "goal.goal",
+      "feature": "goal.goal"
+    },
+    {
+      "name": "goal.pos_error",
+      "feature": "goal.pos_error"
+    },
+    {
+      "name": "goal.lifted",
+      "feature": "goal.lifted"
+    },
+    {
+      "name": "goal.near_goal",
+      "feature": "goal.near_goal"
+    },
+    {
+      "name": "goal.successes",
+      "feature": "goal.successes"
+    },
+    {
+      "name": "goal.goal_time",
+      "feature": "goal.goal_time"
+    },
+    {
+      "name": "goal.contact",
+      "feature": "goal.contact"
+    },
+    {
+      "name": "goal.grasp",
+      "feature": "goal.grasp"
+    },
+    {
+      "name": "goal.clearance",
+      "feature": "goal.clearance"
+    },
+    {
+      "name": "gravity_from_base",
+      "feature": "gravity_from_base"
+    },
+    {
+      "name": "base.joints",
+      "feature": "base.joints"
+    },
+    {
+      "name": "base.target",
+      "feature": "base.target"
+    },
+    {
+      "name": "goal.tip_max_distance",
+      "feature": "goal.tip_max_distance"
+    },
+    {
+      "name": "goal.keypoint_distance",
+      "feature": "goal.keypoint_distance"
+    },
+    {
+      "name": "goal.hold_time",
+      "feature": "goal.hold_time"
+    },
+    {
+      "name": "goal.tolerance_scale",
+      "feature": "goal.tolerance_scale"
+    },
+    {
+      "name": "end_effector.groups.root.translation_from_base",
+      "feature": "end_effector.groups.root.translation_from_base"
+    },
+    {
+      "name": "cube.linear_velocity_from_base",
+      "feature": "cube.linear_velocity_from_base"
+    },
+    {
+      "name": "throw.bucket",
+      "feature": "throw.bucket"
+    },
+    {
+      "name": "throw.goal",
+      "feature": "throw.goal"
+    },
+    {
+      "name": "throw.released",
+      "feature": "throw.released"
+    },
+    {
+      "name": "throw.in_bucket",
+      "feature": "throw.in_bucket"
+    },
+    {
+      "name": "throw.flight_time",
+      "feature": "throw.flight_time"
+    },
+    {
+      "name": "throw.landed",
+      "feature": "throw.landed"
+    },
+    {
+      "name": "throw.throw_failed",
+      "feature": "throw.throw_failed"
+    },
+    {
+      "name": "throw.grasped",
+      "feature": "throw.grasped"
+    },
+    {
+      "name": "bucket.translation_from_base",
+      "feature": "bucket.translation_from_base"
+    }
+  ],
+  "commands": [
+    {
+      "name": "throw",
+      "kind": "throw_stages",
+      "params": {
+        "object": "cube",
+        "objectSize": [
+          0.05,
+          0.05,
+          0.05
+        ],
+        "bucket": "bucket",
+        "bucketBox": [
+          [
+            0.5,
+            0.66
+          ],
+          [
+            -0.12,
+            0.12
+          ],
+          [
+            0.22,
+            0.3
+          ]
+        ],
+        "goalHeight": 0.05,
+        "handDistance": "end_effector.groups.collision.surface_distance_to_cube_body",
+        "tipDistances": [
+          "end_effector.fingers.thumb.groups.tip.surface_distance_to_cube_body",
+          "end_effector.fingers.index.groups.tip.surface_distance_to_cube_body",
+          "end_effector.fingers.middle.groups.tip.surface_distance_to_cube_body",
+          "end_effector.fingers.ring.groups.tip.surface_distance_to_cube_body",
+          "end_effector.fingers.little.groups.tip.surface_distance_to_cube_body"
+        ],
+        "thumb": 0,
+        "contactDistance": 0.002,
+        "tableTop": 0.42,
+        "tableBox": [
+          [
+            -0.3,
+            0.3
+          ],
+          [
+            -0.3,
+            0.3
+          ]
+        ],
+        "liftClearance": 0.05,
+        "liftRequiresGrasp": true,
+        "graspMinTips": 2,
+        "releaseDebounceS": 0.06,
+        "minFlightS": 0.12,
+        "minFlightM": 0.15,
+        "settleSpeed": 0.3,
+        "landedHoldS": 0.1
+      }
+    },
+    {
+      "name": "goal",
+      "kind": "dexpbt_goal",
+      "params": {
+        "object": "cube",
+        "objectSize": [
+          0.05,
+          0.05,
+          0.05
+        ],
+        "keypoints": [
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        "keypointScale": 1.5,
+        "tips": [
+          "end_effector.fingers.thumb.groups.tipLink.translation_from_base",
+          "end_effector.fingers.index.groups.tipLink.translation_from_base",
+          "end_effector.fingers.middle.groups.tipLink.translation_from_base",
+          "end_effector.fingers.ring.groups.tipLink.translation_from_base",
+          "end_effector.fingers.little.groups.tipLink.translation_from_base"
+        ],
+        "handDistance": "end_effector.groups.collision.surface_distance_to_cube_body",
+        "tipDistances": [
+          "end_effector.fingers.thumb.groups.tip.surface_distance_to_cube_body",
+          "end_effector.fingers.index.groups.tip.surface_distance_to_cube_body",
+          "end_effector.fingers.middle.groups.tip.surface_distance_to_cube_body",
+          "end_effector.fingers.ring.groups.tip.surface_distance_to_cube_body",
+          "end_effector.fingers.little.groups.tip.surface_distance_to_cube_body"
+        ],
+        "contactDistance": 0.002,
+        "thumb": 0,
+        "tableTop": 0.42,
+        "dropBelow": 0.1,
+        "goalBox": [
+          [
+            -0.12,
+            0.12
+          ],
+          [
+            -0.12,
+            0.12
+          ],
+          [
+            0.54,
+            0.72
+          ]
+        ],
+        "goalOrientation": false,
+        "posTolerance": 0.1125,
+        "angTolerance": 0.2,
+        "angTolExponent": 1.0,
+        "holdS": 0.1,
+        "liftClearance": 0.05,
+        "liftShapingMax": 0.5,
+        "tipProgressMax": 10.0,
+        "keypointProgressMax": 100.0,
+        "liftRequiresGrasp": true,
+        "holdRequiresGrasp": false,
+        "replacePoseClass": "cube_spawn",
+        "palm": "end_effector.groups.root.translation_from_base",
+        "goalFrom": "throw.goal",
+        "successFrom": "throw.landed"
+      }
+    }
+  ],
+  "terminations": [
+    {
+      "name": "goal_timeout",
+      "feature": "goal.goal_time",
+      "compare": "AtLeast",
+      "threshold": 8.0,
+      "timeOut": true
+    },
+    {
+      "name": "max_successes",
+      "feature": "goal.successes",
+      "compare": "AtLeast",
+      "threshold": 50,
+      "timeOut": true
+    },
+    {
+      "name": "fault",
+      "feature": "end_effector.fault",
+      "compare": "Above",
+      "threshold": 0.5
+    },
+    {
+      "name": "throw_failed",
+      "feature": "throw.throw_failed",
+      "compare": "Above",
+      "threshold": 0.5
+    },
+    {
+      "name": "object_dropped",
+      "feature": "throw.dropped",
+      "compare": "Above",
+      "threshold": 0.5
+    }
+  ],
+  "rewards": [
+    {
+      "name": "fingertip_progress",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.tip_progress"
+      },
+      "weight": 25.0
+    },
+    {
+      "name": "lift_shaping",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.lift_shaping"
+      },
+      "weight": 10.0
+    },
+    {
+      "name": "lift_bonus",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.lift_bonus"
+      },
+      "weight": 150.0
+    },
+    {
+      "name": "grasp_contact",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.grasp"
+      },
+      "weight": 0.25
+    },
+    {
+      "name": "keypoint_progress",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.keypoint_progress"
+      },
+      "weight": 100.0
+    },
+    {
+      "name": "goal_bonus",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.success"
+      },
+      "weight": 500.0
+    },
+    {
+      "name": "base_vel_penalty",
+      "kind": "feature_l1",
+      "params": {
+        "feature": "base.joint_velocities"
+      },
+      "weight": -0.0015
+    },
+    {
+      "name": "finger_vel_penalty",
+      "kind": "feature_l1",
+      "params": {
+        "feature": "end_effector.joint_velocities"
+      },
+      "weight": -0.00015
+    }
+  ],
+  "metrics": [
+    {
+      "name": "goal/successes",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.successes"
+      },
+      "reduce": "Last"
+    },
+    {
+      "name": "goal/lifted",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.lifted"
+      }
+    },
+    {
+      "name": "goal/pos_err",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.pos_error"
+      }
+    },
+    {
+      "name": "goal/near_goal",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.near_goal"
+      }
+    },
+    {
+      "name": "goal/grasp",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.grasp"
+      }
+    },
+    {
+      "name": "throw/released",
+      "kind": "feature",
+      "params": {
+        "feature": "throw.released"
+      }
+    },
+    {
+      "name": "throw/landed_share",
+      "kind": "feature",
+      "params": {
+        "feature": "throw.landed"
+      }
+    },
+    {
+      "name": "throw/grasped",
+      "kind": "feature",
+      "params": {
+        "feature": "throw.grasped"
+      },
+      "reduce": "Last"
+    }
+  ],
+  "variants": {
+    "play": {
+      "episodeS": 24.0
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "metadata": {
+    "name": "In-hand rotation, Wuji palm up",
+    "description": "The cylinder dropped from 8 cm above the goal point [0.007, 0.075, -0.115] (base frame) along the tilted gravity, uniformly random orientation, as mjlab_hand's RotationCommand resets it; 200 Hz physics, 10 s; the goal, rewards and drop check live in the lab file"
+  },
+  "physicsHz": 200,
+  "timeLimitS": 10.0,
+  "resetState": [
+    {
+      "name": "cylinder",
+      "prefabName": "cylinder",
+      "parentFromSpawn": {
+        "translation": [
+          0.007,
+          0.1443,
+          -0.155
+        ]
+      },
+      "randomization": [
+        {
+          "PoseRandomization": {
+            "domainRandomizationClass": "cylinder_spawn"
+          }
+        }
+      ]
+    }
+  ]
+}

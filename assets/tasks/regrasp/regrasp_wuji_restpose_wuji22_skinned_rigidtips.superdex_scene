@@ -1,0 +1,103 @@
+{
+  "metadata": {
+    "name": "Regrasp, floating Wuji, Wuji Hand 2.2 skinned (2.2-as-parity), rigid tips",
+    "description": "regrasp_wuji_restpose_wuji22_skinned.superdex_scene with its hand swapped for the rigid-tips hand wuji22/bots/wuji_hand2_2_right_floating_regrasp_skinned_rigid_tips.superdex_bot: the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips_right's two changes). Everything else is the source scene's."
+  },
+  "scene": {
+    "baseScene": "./scene/regrasp.mochi_scene",
+    "spawnablePrefabs": [
+      {
+        "name": "cube",
+        "path": "./scene/cube_50mm.superdex_prefab"
+      }
+    ]
+  },
+  "bots": [
+    {
+      "name": "wuji",
+      "path": "//wuji22/bots/wuji_hand2_2_right_floating_regrasp_skinned_rigid_tips.superdex_bot",
+      "initialPose": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.8,
+        -0.3,
+        0.5,
+        0.4,
+        0.45,
+        -0.15,
+        0.8,
+        0.5,
+        0.45,
+        0.0,
+        0.9,
+        0.3,
+        0.6,
+        0.15,
+        1.1,
+        0.2,
+        1.2,
+        0.2,
+        0.8,
+        0.4
+      ],
+      "controllers": [
+        {
+          "type": "LAB_JOINT_PD",
+          "name": "base",
+          "params": "//wuji_floating/controllers/wuji_floating_base_jsc.superdex_controller",
+          "initArgs": {
+            "joints": [
+              "base_x",
+              "base_y",
+              "base_z",
+              "base_roll",
+              "base_pitch",
+              "base_yaw"
+            ]
+          }
+        },
+        {
+          "type": "LAB_JOINT_PD",
+          "name": "hand",
+          "params": "//wuji_reorient/controllers/wuji_hand_jsc.superdex_controller",
+          "initArgs": {
+            "joints": [
+              "joint_02_thumb_cmc_flex",
+              "joint_03_thumb_cmc_abd",
+              "joint_04_thumb_mcp",
+              "joint_05_thumb_ip",
+              "joint_09_index_finger_mcp_flex",
+              "joint_10_index_finger_mcp_abd",
+              "joint_11_index_finger_pip",
+              "joint_12_index_finger_dip",
+              "joint_16_middle_finger_mcp_flex",
+              "joint_17_middle_finger_mcp_abd",
+              "joint_18_middle_finger_pip",
+              "joint_19_middle_finger_dip",
+              "joint_23_ring_finger_mcp_flex",
+              "joint_24_ring_finger_mcp_abd",
+              "joint_25_ring_finger_pip",
+              "joint_26_ring_finger_dip",
+              "joint_30_pinky_mcp_flex",
+              "joint_31_pinky_mcp_abd",
+              "joint_32_pinky_pip",
+              "joint_33_pinky_dip"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "name": "hand",
+      "controlledBots": [
+        "wuji"
+      ]
+    }
+  ]
+}

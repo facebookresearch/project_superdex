@@ -1,0 +1,313 @@
+{
+  "contactOverrides": [],
+  "defaultPose": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "joints": [
+    {
+      "name": "joint_00_world_joint",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0,
+          0,
+          0,
+          0.9999998807907104
+        ]
+      },
+      "type": "Hard"
+    },
+    {
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "effortLimit": 200.0,
+      "friction": {
+        "viscous": 3.0
+      },
+      "inertia": 0.02,
+      "limitStiffness": 100000.0,
+      "maxLimit": [
+        0.25,
+        0.0,
+        0.0
+      ],
+      "minLimit": [
+        -0.25,
+        -0.0,
+        -0.0
+      ],
+      "name": "base_x",
+      "parentLinkFromJoint": {
+        "translation": [
+          -0.05,
+          0.0,
+          0.62
+        ]
+      },
+      "type": "Prismatic"
+    },
+    {
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "effortLimit": 200.0,
+      "friction": {
+        "viscous": 3.0
+      },
+      "inertia": 0.02,
+      "limitStiffness": 100000.0,
+      "maxLimit": [
+        0.0,
+        0.25,
+        0.0
+      ],
+      "minLimit": [
+        -0.0,
+        -0.25,
+        -0.0
+      ],
+      "name": "base_y",
+      "parentLinkFromJoint": {},
+      "type": "Prismatic"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "effortLimit": 200.0,
+      "friction": {
+        "viscous": 3.0
+      },
+      "inertia": 0.02,
+      "limitStiffness": 100000.0,
+      "maxLimit": [
+        0.0,
+        0.0,
+        0.25
+      ],
+      "minLimit": [
+        -0.0,
+        -0.0,
+        -0.25
+      ],
+      "name": "base_z",
+      "parentLinkFromJoint": {},
+      "type": "Prismatic"
+    },
+    {
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "effortLimit": 80.0,
+      "friction": {
+        "viscous": 0.5
+      },
+      "inertia": 0.01,
+      "limitStiffness": 10000.0,
+      "maxLimit": [
+        1.2,
+        0.0,
+        0.0
+      ],
+      "minLimit": [
+        -1.2,
+        -0.0,
+        -0.0
+      ],
+      "name": "base_roll",
+      "parentLinkFromJoint": {},
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "effortLimit": 80.0,
+      "friction": {
+        "viscous": 0.5
+      },
+      "inertia": 0.01,
+      "limitStiffness": 10000.0,
+      "maxLimit": [
+        0.0,
+        1.2,
+        0.0
+      ],
+      "minLimit": [
+        -0.0,
+        -1.2,
+        -0.0
+      ],
+      "name": "base_pitch",
+      "parentLinkFromJoint": {},
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "effortLimit": 80.0,
+      "friction": {
+        "viscous": 0.5
+      },
+      "inertia": 0.01,
+      "limitStiffness": 10000.0,
+      "maxLimit": [
+        0.0,
+        0.0,
+        1.2
+      ],
+      "minLimit": [
+        -0.0,
+        -0.0,
+        -1.2
+      ],
+      "name": "base_yaw",
+      "parentLinkFromJoint": {},
+      "type": "Revolute"
+    }
+  ],
+  "links": [
+    {
+      "name": "link_00_mount",
+      "sensors": [
+        {
+          "name": "joint_encoder",
+          "type": "SENSOR_JOINT_ENCODER"
+        }
+      ]
+    },
+    {
+      "centerOfMass": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "colliderType": "None",
+      "mass": 0.001,
+      "momentOfInertia": [
+        1e-07,
+        0.0,
+        0.0,
+        1e-07,
+        0.0,
+        1e-07
+      ],
+      "name": "link_base_x",
+      "parentLink": 0
+    },
+    {
+      "centerOfMass": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "colliderType": "None",
+      "mass": 0.001,
+      "momentOfInertia": [
+        1e-07,
+        0.0,
+        0.0,
+        1e-07,
+        0.0,
+        1e-07
+      ],
+      "name": "link_base_y",
+      "parentLink": 1
+    },
+    {
+      "centerOfMass": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "colliderType": "None",
+      "mass": 0.001,
+      "momentOfInertia": [
+        1e-07,
+        0.0,
+        0.0,
+        1e-07,
+        0.0,
+        1e-07
+      ],
+      "name": "link_base_z",
+      "parentLink": 2
+    },
+    {
+      "centerOfMass": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "colliderType": "None",
+      "mass": 0.001,
+      "momentOfInertia": [
+        1e-07,
+        0.0,
+        0.0,
+        1e-07,
+        0.0,
+        1e-07
+      ],
+      "name": "link_base_roll",
+      "parentLink": 3
+    },
+    {
+      "centerOfMass": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "colliderType": "None",
+      "mass": 0.001,
+      "momentOfInertia": [
+        1e-07,
+        0.0,
+        0.0,
+        1e-07,
+        0.0,
+        1e-07
+      ],
+      "name": "link_base_pitch",
+      "parentLink": 4
+    },
+    {
+      "centerOfMass": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "colliderType": "None",
+      "mass": 0.001,
+      "momentOfInertia": [
+        1e-07,
+        0.0,
+        0.0,
+        1e-07,
+        0.0,
+        1e-07
+      ],
+      "name": "link_base_yaw",
+      "parentLink": 5
+    }
+  ],
+  "name": "wuji22_floating_carriage_regrasp"
+}

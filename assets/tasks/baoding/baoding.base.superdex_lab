@@ -1,0 +1,309 @@
+{
+  "metadata": {
+    "name": "Baoding balls (the shared task)",
+    "description": "mjlab_hand's Baoding-<Hand> (palm_tasks.py, Apache-2.0): roll two balls around the palm normal of a palm-up hand in the direction commanded for the episode. Hand-agnostic: a lab names it as its base and adds its scene, task and hand slot (see README.md). Rewards are mjlab_hand's weights times the control rate (50 Hz), since SuperDex Lab scales rewards by dt and mjlab_hand does not."
+  },
+  "controlHz": 50,
+  "physicsHz": 200,
+  "integrationMethod": "bdf2",
+  "episodeS": 10.0,
+  "randomInitialStep": false,
+  "settleSteps": 0,
+  "senseTiming": "previous",
+  "actions": [
+    {
+      "controller": "end_effector",
+      "deltaFrom": "target",
+      "scale": [
+        0.05
+      ],
+      "jointTargetClamp": "soft_limits"
+    }
+  ],
+  "observations": [
+    {
+      "name": "joint_pos_norm",
+      "feature": "end_effector.joints.normalized"
+    },
+    {
+      "name": "joint_vel",
+      "feature": "end_effector.joint_velocities"
+    },
+    {
+      "name": "balls_from_rest",
+      "feature": "spin.relative_positions"
+    },
+    {
+      "name": "ball_a_quat",
+      "feature": "ball_a.rotation_from_base.quat"
+    },
+    {
+      "name": "ball_a_linvel",
+      "feature": "ball_a.linear_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "ball_a_angvel",
+      "feature": "ball_a.angular_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "ball_b_quat",
+      "feature": "ball_b.rotation_from_base.quat"
+    },
+    {
+      "name": "ball_b_linvel",
+      "feature": "ball_b.linear_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "ball_b_angvel",
+      "feature": "ball_b.angular_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "direction",
+      "feature": "spin.direction"
+    },
+    {
+      "name": "last_action",
+      "feature": "action"
+    }
+  ],
+  "critic": [
+    {
+      "name": "joint_pos_norm",
+      "feature": "end_effector.joints.normalized"
+    },
+    {
+      "name": "joint_vel",
+      "feature": "end_effector.joint_velocities"
+    },
+    {
+      "name": "balls_from_rest",
+      "feature": "spin.relative_positions"
+    },
+    {
+      "name": "ball_a_quat",
+      "feature": "ball_a.rotation_from_base.quat"
+    },
+    {
+      "name": "ball_a_linvel",
+      "feature": "ball_a.linear_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "ball_a_angvel",
+      "feature": "ball_a.angular_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "ball_b_quat",
+      "feature": "ball_b.rotation_from_base.quat"
+    },
+    {
+      "name": "ball_b_linvel",
+      "feature": "ball_b.linear_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "ball_b_angvel",
+      "feature": "ball_b.angular_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "direction",
+      "feature": "spin.direction"
+    },
+    {
+      "name": "last_action",
+      "feature": "action"
+    }
+  ],
+  "records": [
+    {
+      "name": "ball_a.translation_from_base",
+      "feature": "ball_a.translation_from_base"
+    },
+    {
+      "name": "ball_b.translation_from_base",
+      "feature": "ball_b.translation_from_base"
+    },
+    {
+      "name": "ball_a.linear_velocity_from_base",
+      "feature": "ball_a.linear_velocity_from_base"
+    },
+    {
+      "name": "ball_b.linear_velocity_from_base",
+      "feature": "ball_b.linear_velocity_from_base"
+    },
+    {
+      "name": "ball_a.angular_velocity_from_base",
+      "feature": "ball_a.angular_velocity_from_base"
+    },
+    {
+      "name": "ball_b.angular_velocity_from_base",
+      "feature": "ball_b.angular_velocity_from_base"
+    },
+    {
+      "name": "spin.rate",
+      "feature": "spin.rate"
+    },
+    {
+      "name": "spin.turns",
+      "feature": "spin.turns"
+    },
+    {
+      "name": "spin.dropped",
+      "feature": "spin.dropped"
+    },
+    {
+      "name": "spin.center_distance",
+      "feature": "spin.center_distance"
+    },
+    {
+      "name": "spin.direction",
+      "feature": "spin.direction"
+    },
+    {
+      "name": "spin.rest",
+      "feature": "spin.rest"
+    },
+    {
+      "name": "gravity_from_base",
+      "feature": "gravity_from_base"
+    }
+  ],
+  "globals": [
+    {
+      "name": "one",
+      "default": 1.0,
+      "eval": 1.0
+    }
+  ],
+  "commands": [
+    {
+      "name": "spin",
+      "kind": "pair_spin",
+      "params": {
+        "objects": [
+          "ball_a",
+          "ball_b"
+        ],
+        "maxRate": 6.0,
+        "dropRadius": 0.12,
+        "dropBelow": 0.06
+      }
+    }
+  ],
+  "terminations": [
+    {
+      "name": "dropped",
+      "feature": "spin.dropped",
+      "compare": "Above",
+      "threshold": 0.5
+    },
+    {
+      "name": "fault",
+      "feature": "end_effector.fault",
+      "compare": "Above",
+      "threshold": 0.5
+    }
+  ],
+  "rewards": [
+    {
+      "name": "spin",
+      "kind": "feature",
+      "params": {
+        "feature": "spin.rate"
+      },
+      "weight": 2.5
+    },
+    {
+      "name": "center",
+      "kind": "feature",
+      "params": {
+        "feature": "spin.center_distance"
+      },
+      "weight": -25.0
+    },
+    {
+      "name": "drop",
+      "kind": "feature",
+      "params": {
+        "feature": "spin.dropped"
+      },
+      "weight": -250.0
+    },
+    {
+      "name": "alive",
+      "kind": "feature",
+      "params": {
+        "feature": "global.one"
+      },
+      "weight": 0.5
+    },
+    {
+      "name": "action_rate",
+      "kind": "action_rate_l2",
+      "params": {},
+      "weight": -0.05
+    }
+  ],
+  "metrics": [
+    {
+      "name": "spin/turns",
+      "kind": "feature",
+      "params": {
+        "feature": "spin.turns"
+      },
+      "reduce": "Last"
+    },
+    {
+      "name": "spin/rate",
+      "kind": "feature",
+      "params": {
+        "feature": "spin.rate"
+      }
+    },
+    {
+      "name": "spin/center_distance",
+      "kind": "feature",
+      "params": {
+        "feature": "spin.center_distance"
+      }
+    },
+    {
+      "name": "spin/direction",
+      "kind": "feature",
+      "params": {
+        "feature": "spin.direction"
+      },
+      "reduce": "Last"
+    }
+  ],
+  "variants": {
+    "eval": {
+      "randomInitialStep": false
+    },
+    "play": {
+      "episodeS": 30.0
+    }
+  }
+}

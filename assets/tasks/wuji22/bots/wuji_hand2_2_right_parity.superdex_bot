@@ -1,0 +1,31 @@
+{
+  "base": "//wuji22/bots/wuji_hand2_2_parity_mount.superdex_bot",
+  "modifications": [
+    {
+      "AttachBot": {
+        "enabled": true,
+        "joint": {
+          "name": "joint_00_hand_root",
+          "parentLinkFromJoint": {
+            "rotation": [
+              0.7071010046812785,
+              0.7071125576446275,
+              4.329602069275485e-17,
+              4.3296728084396096e-17
+            ],
+            "translation": [
+              0.0002338035235524632,
+              2.324581546713292e-06,
+              1.4211982488632202e-06
+            ]
+          },
+          "type": "Hard"
+        },
+        "name": "hand",
+        "parentLinkName": "link_00_mount",
+        "path": "//wuji22/bots/wuji_hand2_2_right_parity_hand_root.superdex_bot"
+      }
+    }
+  ],
+  "name": "wuji_hand2_2_right_parity"
+}

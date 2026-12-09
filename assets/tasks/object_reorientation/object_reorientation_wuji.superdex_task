@@ -1,0 +1,24 @@
+{
+  "metadata": {
+    "name": "Object reorientation, Wuji",
+    "description": "A 5 cm, 50 g cube on the DexPBT tabletop (top at z = 0.42, mjh-regrasp's shared scene): its center drawn within +-5 cm of the table center with a uniform rotation, 0.4643 m up (half the cube's diagonal plus 1 mm above the top, so no rotation starts inside the table), from where it drops onto the table; 200 Hz physics, 40 s. The goal pose, success, rewards and terminations live in the lab file"
+  },
+  "physicsHz": 200,
+  "timeLimitS": 40.0,
+  "resetState": [
+    {
+      "name": "cube",
+      "prefabName": "cube",
+      "parentFromSpawn": {
+        "translation": [0.0, 0.0, 0.4643]
+      },
+      "randomization": [
+        {
+          "PoseRandomization": {
+            "domainRandomizationClass": "cube_spawn"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "metadata": {
+    "name": "Throw, Wuji",
+    "description": "Regrasp's 5 cm cube on the DexPBT tabletop, and the bucket (its bottom centre at the middle of mjlab_hand's bucket box; the lab draws its position for each goal); 200 Hz physics, 24 s"
+  },
+  "physicsHz": 200,
+  "timeLimitS": 24.0,
+  "resetState": [
+    {
+      "name": "cube",
+      "prefabName": "cube",
+      "parentFromSpawn": {
+        "translation": [
+          0.0,
+          0.0,
+          0.4643
+        ]
+      },
+      "randomization": [
+        {
+          "PoseRandomization": {
+            "domainRandomizationClass": "cube_spawn"
+          }
+        }
+      ]
+    },
+    {
+      "name": "bucket",
+      "prefabName": "bucket",
+      "parentFromSpawn": {
+        "translation": [
+          0.58,
+          0.0,
+          0.26
+        ]
+      }
+    }
+  ]
+}

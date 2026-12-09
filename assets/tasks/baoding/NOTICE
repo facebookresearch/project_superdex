@@ -1,0 +1,12 @@
+Baoding balls task for SuperDex Lab.
+
+Portions of this directory (the task definition: observations, actions, rewards, terminations,
+command and PPO settings) are adapted from mjlab_hand (https://github.com/ruoyiqiao/mjlab_hand,
+commit 28427c4), licensed under the Apache License, Version 2.0 (LICENSE in this directory).
+mjlab_hand's NOTICE: "mjlab_hand, Copyright 2026 Ruoyi Qiao".
+
+scene/ball_icosphere_4subdiv.mochi.json is the icosphere of assets/prefabs/sphere (Meta Platforms,
+Inc.), licensed under CC-BY-4.0 (scene/LICENSE).
+
+The Wuji hand model used by the labs is from wuji-technology/wuji-description (MIT), referenced from
+the wuji_reorient task.

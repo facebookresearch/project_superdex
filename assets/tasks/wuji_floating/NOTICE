@@ -1,0 +1,13 @@
+Floating Wuji Hand 2 (right) for SuperDex Lab tabletop tasks. This directory has mixed origins.
+
+The base joints' anchors, ranges, gains, damping and armature (generate.py, and the bots and the
+controller it writes) are adapted from mjlab_hand (https://github.com/ruoyiqiao/mjlab_hand, commit
+28427c4): src/mjlab_hand/robot/wuji/xmls/right_floating.xml, src/mjlab_hand/robot/wuji/__init__.py
+and src/mjlab_hand/tasks_common/layouts.py, licensed under the Apache License, Version 2.0
+(http://www.apache.org/licenses/LICENSE-2.0; the text is in ../grasp/LICENSE). mjlab_hand's NOTICE:
+"mjlab_hand, Copyright 2026 Ruoyi Qiao".
+
+The Wuji hand model the bots are built on (assets/bots/hands/wuji_hand2_beta1), and Wuji Hand 1's
+finger ranges in the *_hand1_finger_limits bots (wuji-description right.xml), are from
+wuji-technology/wuji-description, Copyright (c) 2025 Wuji Technology, licensed under the MIT License
+(LICENSE in this directory).

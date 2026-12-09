@@ -1,0 +1,28 @@
+Regrasp (SuperDex Lab task)
+Copyright (c) Meta Platforms, Inc. and affiliates.
+
+This directory is a port of the Regrasp-Wuji task of mjlab_hand
+(https://github.com/ruoyiqiao/mjlab_hand, commit 28427c4: src/mjlab_hand/regrasp/regrasp_env_cfg.py
+and src/mjlab_hand/tasks_common/), licensed under the Apache License, Version 2.0 (see LICENSE).
+mjlab_hand's NOTICE reads:
+
+  mjlab_hand
+  Copyright 2026 Ruoyi Qiao
+
+MODIFICATIONS: Meta Platforms, Inc. re-expressed the task's observations, actions, rewards,
+terminations, curriculum, events and PPO settings as SuperDex Lab files (*.superdex_lab,
+*.superdex_scene, *.superdex_task, *.superdex_learn) and added its own variants; README.md lists
+every difference from mjlab_hand ("Differences from mjlab_hand").
+
+mjlab_hand's task follows DexPBT (Petrenko et al., 2023) as published in IsaacGymEnvs
+(https://github.com/isaac-sim/IsaacGymEnvs, commit aeed298, isaacgymenvs/tasks/allegro_kuka/
+allegro_kuka_regrasping.py, BSD-3-Clause). That logic is re-implemented here and in the C++
+tracker, not copied.
+
+Not covered by this file:
+- scene/: Meta-authored scene assets under CC-BY-4.0; see scene/LICENSE.
+- The Wuji hand model (Wuji Technology, https://github.com/wuji-technology/wuji-description, MIT),
+  which the scenes reference from ../wuji_floating/ and ../wuji_reorient/; its MIT licence belongs
+  with those directories, not this one.
+- The C++ tracker (superdex_lab/tasks/dexhand/src/dexhand_dexpbt.cpp), which carries its
+  own attribution header.

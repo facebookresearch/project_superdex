@@ -1,0 +1,27 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "name": "",
+        "colliderType": "Sphere",
+        "boundaryElementType": "P1Q6",
+        "shape": "./ball_icosphere_4subdiv.mochi.json",
+        "renderModel": "./../../../prefabs/sphere/render/sphere.glb",
+        "renderModelScale": [66.6667, 66.6667, 66.6667],
+        "scale": [
+          0.02,
+          0.02,
+          0.02
+        ],
+        "isStatic": false,
+        "layer": "Object",
+        "contact": {
+          "coulombFrictionCoefficient": 1.0,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        },
+        "density": 1204.04
+      }
+    ]
+  }
+}

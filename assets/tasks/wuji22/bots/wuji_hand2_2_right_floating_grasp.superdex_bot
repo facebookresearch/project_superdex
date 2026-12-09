@@ -1,0 +1,31 @@
+{
+  "base": "wuji22_floating_carriage_grasp.superdex_bot",
+  "modifications": [
+    {
+      "AttachBot": {
+        "enabled": true,
+        "joint": {
+          "name": "joint_00_hand_root",
+          "parentLinkFromJoint": {
+            "rotation": [
+              -0.4999959153939526,
+              -0.5000040845726796,
+              0.4999959153939526,
+              0.5000040845726796
+            ],
+            "translation": [
+              -0.02849828079342842,
+              -0.003000451949955893,
+              -4.902245648742004e-08
+            ]
+          },
+          "type": "Hard"
+        },
+        "name": "hand",
+        "parentLinkName": "link_base_yaw",
+        "path": "//wuji22/bots/wuji_hand2_2_right_parity_hand_root.superdex_bot"
+      }
+    }
+  ],
+  "name": "wuji_hand2_2_right_floating_grasp"
+}

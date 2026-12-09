@@ -1,0 +1,295 @@
+{
+  "metadata": {
+    "name": "In-hand rotation (the shared task)",
+    "description": "mjlab_hand's InHand-Rotation-<Hand> (in_hand_rotation/rotation_env_cfg.py, Apache-2.0): turn a cylinder resting in a palm-up hand to a random goal orientation. Hand-agnostic: a lab names it as its base and adds its scene, task and hand slot (see README.md). Rewards are mjlab_hand's weights 1:1, since upstream keeps mjlab's scale_rewards_by_dt=True."
+  },
+  "controlHz": 20,
+  "physicsHz": 200,
+  "integrationMethod": "bdf2",
+  "episodeS": 10.0,
+  "randomInitialStep": false,
+  "settleSteps": 0,
+  "senseTiming": "previous",
+  "actions": [
+    {
+      "controller": "end_effector",
+      "offset": "initial",
+      "scale": [
+        1.239,
+        1.091,
+        1.3085,
+        1.3085,
+        1.3085,
+        0.698,
+        1.5705,
+        1.3085,
+        1.3085,
+        0.698,
+        1.5705,
+        1.3085,
+        1.3085,
+        0.698,
+        1.5705,
+        1.3085,
+        1.3085,
+        0.698,
+        1.5705,
+        1.3085
+      ],
+      "jointTargetClamp": "soft_limits"
+    }
+  ],
+  "observations": [
+    {
+      "name": "joint_pos",
+      "feature": "end_effector.joints.from_initial"
+    },
+    {
+      "name": "joint_vel",
+      "feature": "end_effector.joint_velocities"
+    },
+    {
+      "name": "object_pos",
+      "feature": "cylinder.translation_from_base"
+    },
+    {
+      "name": "object_quat",
+      "feature": "cylinder.rotation_from_base.quat"
+    },
+    {
+      "name": "object_linvel",
+      "feature": "cylinder.linear_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "object_angvel",
+      "feature": "cylinder.angular_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "goal_quat",
+      "feature": "goal.pose.rotation_from_base.quat"
+    },
+    {
+      "name": "goal_rel_rot",
+      "feature": "cylinder.rotation_error_to_goal.pose.rot6d_mjlab"
+    },
+    {
+      "name": "actions",
+      "feature": "action"
+    }
+  ],
+  "critic": [
+    {
+      "name": "joint_pos",
+      "feature": "end_effector.joints.from_initial"
+    },
+    {
+      "name": "joint_vel",
+      "feature": "end_effector.joint_velocities"
+    },
+    {
+      "name": "object_pos",
+      "feature": "cylinder.translation_from_base"
+    },
+    {
+      "name": "object_quat",
+      "feature": "cylinder.rotation_from_base.quat"
+    },
+    {
+      "name": "object_linvel",
+      "feature": "cylinder.linear_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "object_angvel",
+      "feature": "cylinder.angular_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "goal_quat",
+      "feature": "goal.pose.rotation_from_base.quat"
+    },
+    {
+      "name": "goal_rel_rot",
+      "feature": "cylinder.rotation_error_to_goal.pose.rot6d_mjlab"
+    },
+    {
+      "name": "actions",
+      "feature": "action"
+    }
+  ],
+  "records": [
+    {
+      "name": "cylinder.translation_from_base",
+      "feature": "cylinder.translation_from_base"
+    },
+    {
+      "name": "cylinder.rotation_from_base.quat",
+      "feature": "cylinder.rotation_from_base.quat"
+    },
+    {
+      "name": "cylinder.linear_velocity_from_base",
+      "feature": "cylinder.linear_velocity_from_base"
+    },
+    {
+      "name": "cylinder.angular_velocity_from_base",
+      "feature": "cylinder.angular_velocity_from_base"
+    },
+    {
+      "name": "cylinder.displacement",
+      "feature": "cylinder.displacement"
+    },
+    {
+      "name": "goal.error",
+      "feature": "goal.error"
+    },
+    {
+      "name": "goal.within_threshold",
+      "feature": "goal.within_threshold"
+    },
+    {
+      "name": "goal.pose",
+      "feature": "goal.pose"
+    },
+    {
+      "name": "gravity_from_base",
+      "feature": "gravity_from_base"
+    }
+  ],
+  "commands": [
+    {
+      "name": "goal",
+      "kind": "orientation_goal",
+      "params": {
+        "object": "cylinder",
+        "threshold": 0.1,
+        "holdSteps": 1000000,
+        "switchDelay": 1
+      }
+    }
+  ],
+  "events": [
+    {
+      "name": "palm_tilt",
+      "kind": "palm_tilt",
+      "params": {
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "pitch": [
+          0.5235987755982988,
+          0.5235987755982988
+        ],
+        "gravity": 9.81
+      }
+    }
+  ],
+  "terminations": [
+    {
+      "name": "object_dropped",
+      "feature": "cylinder.displacement",
+      "compare": "Above",
+      "threshold": 0.24
+    },
+    {
+      "name": "fault",
+      "feature": "end_effector.fault",
+      "compare": "Above",
+      "threshold": 0.5
+    }
+  ],
+  "rewards": [
+    {
+      "name": "rot_rew",
+      "kind": "rotation_alignment",
+      "params": {
+        "feature": "goal.error",
+        "rotEps": 0.1
+      },
+      "weight": 0.02
+    },
+    {
+      "name": "reach_goal_bonus",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.within_threshold"
+      },
+      "weight": 1.0
+    },
+    {
+      "name": "action_rate_l2",
+      "kind": "action_rate_l2",
+      "params": {},
+      "weight": -1e-06
+    }
+  ],
+  "metrics": [
+    {
+      "name": "rotation/rot_dist",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.error"
+      },
+      "reduce": "Mean"
+    },
+    {
+      "name": "rotation/final_rot_dist",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.error"
+      },
+      "reduce": "Last"
+    },
+    {
+      "name": "rotation/at_goal",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.within_threshold"
+      },
+      "reduce": "Mean"
+    },
+    {
+      "name": "rotation/episode_success",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.within_threshold"
+      },
+      "reduce": "Max"
+    }
+  ],
+  "poseClasses": {
+    "cylinder_spawn": {
+      "uniformRotation": true
+    }
+  },
+  "dr": [
+    {
+      "key": "dr/robot/hand_joint_offsets",
+      "target": "robot/end_effector/joints",
+      "temporal": "reset",
+      "distribution": [
+        "uniform_vec",
+        -0.1,
+        0.1,
+        20
+      ]
+    }
+  ],
+  "variants": {
+    "play": {
+      "episodeS": 30.0,
+      "dropStartupDr": true
+    }
+  }
+}

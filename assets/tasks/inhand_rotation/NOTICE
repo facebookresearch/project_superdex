@@ -1,0 +1,17 @@
+In-hand rotation labs (SuperDex Lab)
+
+Portions of this task are adapted from mjlab_hand (https://github.com/ruoyiqiao/mjlab_hand, commit 28427c4),
+src/mjlab_hand/in_hand_rotation/, licensed under the Apache License, Version 2.0 (see LICENSE). mjlab_hand's
+NOTICE reads:
+
+  mjlab_hand
+  Copyright 2026 Ruoyi Qiao
+
+Changes from mjlab_hand are listed in README.md ("Contact, and what differs from mjlab_hand").
+
+Third-party components used by these labs keep their own licenses:
+- Wuji hand model: Wuji Technology, https://github.com/wuji-technology/wuji-description. MIT. Used through
+  the wuji_reorient bot, which ships its own license.
+- scene/cylinder.mochi.h5 and scene/cylinder.glb: copies of Meta's simple-shapes cylinder,
+  (c) Meta Platforms, Inc. and affiliates, CC-BY-4.0 (see scene/LICENSE).
+No ContactDB meshes are used (mjlab_hand's cylinder_medium is replaced by the Meta cylinder above).

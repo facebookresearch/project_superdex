@@ -1,0 +1,28 @@
+{
+  "metadata": {
+    "name": "Grasp",
+    "description": "mjlab_hand's Grasp-<Hand>: a cylinder (8 cm across, 8 cm tall, 50 g; ContactDB cylinder_medium's size and mass) on a table, to be picked up and brought to a goal in the air. Its spawn is the table's centre, its lowest point at most 1 mm above the top over the pose class's roll and pitch; the goal, rewards and terminations live in the lab files. Positions are world coordinates (Z-up)."
+  },
+  "physicsHz": 200,
+  "timeLimitS": 10.0,
+  "resetState": [
+    {
+      "name": "object",
+      "prefabName": "cylinder",
+      "parentFromSpawn": {
+        "translation": [
+          0.0,
+          0.0,
+          0.477569
+        ]
+      },
+      "randomization": [
+        {
+          "PoseRandomization": {
+            "domainRandomizationClass": "object_spawn"
+          }
+        }
+      ]
+    }
+  ]
+}

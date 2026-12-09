@@ -1,0 +1,13 @@
+Grasp-and-throw task for SuperDex Lab.
+
+Portions of this directory (the task definition: observations, actions, rewards, terminations,
+events, the throw stages and goal commands, and PPO settings) are adapted from mjlab_hand
+(https://github.com/ruoyiqiao/mjlab_hand, commit 28427c4, src/mjlab_hand/tasks_common and the
+grasp-throw task), licensed under the Apache License, Version 2.0 (LICENSE in this directory).
+mjlab_hand's NOTICE: "mjlab_hand, Copyright 2026 Ruoyi Qiao".
+
+The cube is the regrasp task's (regrasp/scene/cube_50mm.superdex_prefab) and the table its scene's;
+scene/bucket.superdex_prefab is built from box shapes here.
+
+The Wuji hand model used by the labs is from wuji-technology/wuji-description (MIT), referenced from
+the wuji_floating task (its LICENSE).

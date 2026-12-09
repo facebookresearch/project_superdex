@@ -1,0 +1,14 @@
+Grasp task for SuperDex Lab.
+
+Portions of this directory (the task definition: observations, actions, rewards, terminations,
+events, goal command and PPO settings) are adapted from mjlab_hand
+(https://github.com/ruoyiqiao/mjlab_hand, commit 28427c4, src/mjlab_hand/grasp), licensed under the
+Apache License, Version 2.0 (LICENSE in this directory). mjlab_hand's NOTICE: "mjlab_hand, Copyright
+2026 Ruoyi Qiao".
+
+scene/cylinder.superdex_prefab uses the cylinder of assets/prefabs/simple_shapes/cylinder and
+scene/table.mochi_prefab the cube of assets/cube (Meta Platforms, Inc.), both licensed under
+CC-BY-4.0 (the LICENSE in each of those directories); neither is copied here.
+
+The Wuji hand model used by the labs is from wuji-technology/wuji-description (MIT), referenced from
+the wuji_floating task (its LICENSE).

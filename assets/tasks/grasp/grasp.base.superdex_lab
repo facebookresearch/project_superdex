@@ -1,0 +1,425 @@
+{
+  "metadata": {
+    "name": "Grasp (the shared task)",
+    "description": "mjlab_hand's Grasp-<Hand> (grasp/grasp_env_cfg.py, Apache-2.0): a floating hand picks a cylinder off a table and brings it to a goal position in the air. Hand-agnostic: a lab names it as its base and adds its scene, task and hand slot, with entity role `palm` (see README.md). Positions are world coordinates (Z-up): the slot's task frame is a world-fixed root at the origin. Rewards are mjlab_hand's weights times the control rate (50 Hz), since SuperDex Lab scales rewards by dt and mjlab_hand does not. ContactExplorer is not ported."
+  },
+  "controlHz": 50,
+  "physicsHz": 200,
+  "integrationMethod": "bdf2",
+  "episodeS": 10.0,
+  "randomInitialStep": false,
+  "settleSteps": 0,
+  "senseTiming": "previous",
+  "actions": [
+    {
+      "controller": "base",
+      "deltaFrom": "target",
+      "scale": [
+        0.004,
+        0.004,
+        0.004,
+        0.01570796,
+        0.01570796,
+        0.01570796
+      ],
+      "jointTargetClamp": "soft_limits"
+    },
+    {
+      "controller": "end_effector",
+      "deltaFrom": "target",
+      "scale": [
+        0.02
+      ],
+      "jointTargetClamp": "soft_limits"
+    }
+  ],
+  "observations": [
+    {
+      "name": "base_dof_pos",
+      "feature": "base.joints.from_initial"
+    },
+    {
+      "name": "hand_dof_pos",
+      "feature": "end_effector.joints.from_initial"
+    },
+    {
+      "name": "base_dof_vel",
+      "feature": "base.joint_velocities"
+    },
+    {
+      "name": "hand_dof_vel",
+      "feature": "end_effector.joint_velocities"
+    },
+    {
+      "name": "hand_root_pos",
+      "feature": "palm.translation_from_base"
+    },
+    {
+      "name": "hand_root_quat",
+      "feature": "palm.rotation_from_base.quat"
+    },
+    {
+      "name": "hand_root_linvel",
+      "feature": "end_effector.groups.palmLink.linear_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "hand_root_angvel",
+      "feature": "end_effector.groups.palmLink.angular_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "object_pos",
+      "feature": "object.translation_from_base"
+    },
+    {
+      "name": "object_quat",
+      "feature": "object.rotation_from_base.quat"
+    },
+    {
+      "name": "object_pos_rel_hand",
+      "feature": "object.translation_in_palm"
+    },
+    {
+      "name": "object_quat_rel_hand",
+      "feature": "object.rotation_in_palm.quat"
+    },
+    {
+      "name": "object_linvel",
+      "feature": "object.linear_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "object_angvel",
+      "feature": "object.angular_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "object_goal_pos",
+      "feature": "goal.target.translation_from_base"
+    },
+    {
+      "name": "object_goal_dist",
+      "feature": "progress.goal_distance"
+    },
+    {
+      "name": "keypoint_pos_rel",
+      "feature": "end_effector.fingers.*.groups.distal.translation_in_palm"
+    },
+    {
+      "name": "actions",
+      "feature": "action"
+    }
+  ],
+  "critic": [
+    {
+      "name": "base_dof_pos",
+      "feature": "base.joints.from_initial"
+    },
+    {
+      "name": "hand_dof_pos",
+      "feature": "end_effector.joints.from_initial"
+    },
+    {
+      "name": "base_dof_vel",
+      "feature": "base.joint_velocities"
+    },
+    {
+      "name": "hand_dof_vel",
+      "feature": "end_effector.joint_velocities"
+    },
+    {
+      "name": "hand_root_pos",
+      "feature": "palm.translation_from_base"
+    },
+    {
+      "name": "hand_root_quat",
+      "feature": "palm.rotation_from_base.quat"
+    },
+    {
+      "name": "hand_root_linvel",
+      "feature": "end_effector.groups.palmLink.linear_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "hand_root_angvel",
+      "feature": "end_effector.groups.palmLink.angular_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "object_pos",
+      "feature": "object.translation_from_base"
+    },
+    {
+      "name": "object_quat",
+      "feature": "object.rotation_from_base.quat"
+    },
+    {
+      "name": "object_pos_rel_hand",
+      "feature": "object.translation_in_palm"
+    },
+    {
+      "name": "object_quat_rel_hand",
+      "feature": "object.rotation_in_palm.quat"
+    },
+    {
+      "name": "object_linvel",
+      "feature": "object.linear_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "object_angvel",
+      "feature": "object.angular_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "object_goal_pos",
+      "feature": "goal.target.translation_from_base"
+    },
+    {
+      "name": "object_goal_dist",
+      "feature": "progress.goal_distance"
+    },
+    {
+      "name": "keypoint_pos_rel",
+      "feature": "end_effector.fingers.*.groups.distal.translation_in_palm"
+    },
+    {
+      "name": "actions",
+      "feature": "action"
+    }
+  ],
+  "records": [
+    {
+      "name": "object.translation_from_base",
+      "feature": "object.translation_from_base"
+    },
+    {
+      "name": "object.rotation_from_base.quat",
+      "feature": "object.rotation_from_base.quat"
+    },
+    {
+      "name": "goal.target.translation_from_base",
+      "feature": "goal.target.translation_from_base"
+    },
+    {
+      "name": "palm.translation_from_base",
+      "feature": "palm.translation_from_base"
+    },
+    {
+      "name": "progress.approach",
+      "feature": "progress.approach"
+    },
+    {
+      "name": "progress.goal_progress",
+      "feature": "progress.goal_progress"
+    },
+    {
+      "name": "progress.lifted",
+      "feature": "progress.lifted"
+    },
+    {
+      "name": "progress.near_goal",
+      "feature": "progress.near_goal"
+    },
+    {
+      "name": "progress.goal_distance",
+      "feature": "progress.goal_distance"
+    },
+    {
+      "name": "progress.lift_height",
+      "feature": "progress.lift_height"
+    },
+    {
+      "name": "progress.lift",
+      "feature": "progress.lift"
+    },
+    {
+      "name": "progress.joint_velocity_l1",
+      "feature": "progress.joint_velocity_l1"
+    }
+  ],
+  "commands": [
+    {
+      "name": "goal",
+      "kind": "position_command",
+      "params": {
+        "object": "object",
+        "targetBox": [
+          [
+            -0.15,
+            0.15
+          ],
+          [
+            -0.15,
+            0.15
+          ],
+          [
+            0.5,
+            0.9
+          ]
+        ],
+        "periodS": [
+          10.0,
+          15.0
+        ],
+        "successM": 0.03
+      }
+    },
+    {
+      "name": "progress",
+      "kind": "grasp_progress",
+      "params": {
+        "object": "object",
+        "keypoints": "end_effector.fingers.*.groups.distal.translation_from_base",
+        "goal": "goal.target.translation_from_base",
+        "jointVelocities": [
+          "base.joint_velocities",
+          "end_effector.joint_velocities"
+        ],
+        "liftThreshold": 0.05,
+        "goalTolerance": 0.03,
+        "goalBonus": 10.0,
+        "goalProgressScale": 500.0,
+        "liftBonus": 10.0
+      }
+    }
+  ],
+  "terminations": [
+    {
+      "name": "object_fallen",
+      "feature": "object.translation_from_base",
+      "compare": "Below",
+      "thresholds": [
+        -1000000000.0,
+        -1000000000.0,
+        0.2
+      ]
+    },
+    {
+      "name": "fault",
+      "feature": "end_effector.fault",
+      "compare": "Above",
+      "threshold": 0.5
+    },
+    {
+      "name": "base_fault",
+      "feature": "base.fault",
+      "compare": "Above",
+      "threshold": 0.5
+    }
+  ],
+  "rewards": [
+    {
+      "name": "smoothness",
+      "kind": "feature",
+      "params": {
+        "feature": "progress.joint_velocity_l1"
+      },
+      "weight": -0.0005
+    },
+    {
+      "name": "approach",
+      "kind": "feature",
+      "params": {
+        "feature": "progress.approach"
+      },
+      "weight": 0.5
+    },
+    {
+      "name": "goal_progress",
+      "kind": "feature",
+      "params": {
+        "feature": "progress.goal_progress"
+      },
+      "weight": 0.5
+    }
+  ],
+  "metrics": [
+    {
+      "name": "grasp/success",
+      "kind": "feature",
+      "params": {
+        "feature": "progress.near_goal"
+      },
+      "reduce": "Last"
+    },
+    {
+      "name": "grasp/lifted",
+      "kind": "feature",
+      "params": {
+        "feature": "progress.lifted"
+      },
+      "reduce": "Last"
+    },
+    {
+      "name": "grasp/goal_distance",
+      "kind": "feature",
+      "params": {
+        "feature": "progress.goal_distance"
+      },
+      "reduce": "Last"
+    },
+    {
+      "name": "grasp/lift_height",
+      "kind": "feature",
+      "params": {
+        "feature": "progress.lift_height"
+      },
+      "reduce": "Last"
+    },
+    {
+      "name": "grasp/near_goal_share",
+      "kind": "feature",
+      "params": {
+        "feature": "progress.near_goal"
+      }
+    }
+  ],
+  "poseClasses": {
+    "object_spawn": {
+      "posX": [
+        -0.05,
+        0.05
+      ],
+      "posY": [
+        -0.05,
+        0.05
+      ],
+      "roll": [
+        -1.57,
+        1.57
+      ],
+      "pitch": [
+        -1.57,
+        1.57
+      ],
+      "yaw": [
+        -3.14,
+        3.14
+      ]
+    }
+  },
+  "variants": {
+    "play": {
+      "episodeS": 30.0,
+      "dropStartupDr": true
+    }
+  }
+}

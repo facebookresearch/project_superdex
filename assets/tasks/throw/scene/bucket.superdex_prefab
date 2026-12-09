@@ -1,0 +1,856 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "name": "floor",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.168,
+          0.168,
+          0.01
+        ],
+        "shapeTranslation": [
+          -0.084,
+          -0.084,
+          -0.005
+        ],
+        "translation": [
+          0,
+          0,
+          0.005
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_00",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          0.093395,
+          0.0,
+          0.104
+        ],
+        "rotation": [
+          0.0,
+          0.08677161,
+          0.0,
+          0.99622823
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_01",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          0.090212,
+          0.024172,
+          0.104
+        ],
+        "rotation": [
+          -0.01132597,
+          0.08602926,
+          0.13003388,
+          0.98770536
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_02",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          0.080882,
+          0.046697,
+          0.104
+        ],
+        "rotation": [
+          -0.02245814,
+          0.08381493,
+          0.25784284,
+          0.96228258
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_03",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          0.06604,
+          0.06604,
+          0.104
+        ],
+        "rotation": [
+          -0.03320606,
+          0.08016651,
+          0.38124004,
+          0.92039487
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_04",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          0.046697,
+          0.080882,
+          0.104
+        ],
+        "rotation": [
+          -0.0433858,
+          0.07514641,
+          0.49811412,
+          0.86275896
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_05",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          0.024172,
+          0.090212,
+          0.104
+        ],
+        "rotation": [
+          -0.05282321,
+          0.06884054,
+          0.60646532,
+          0.79036099
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_06",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          0.0,
+          0.093395,
+          0.104
+        ],
+        "rotation": [
+          -0.06135679,
+          0.06135679,
+          0.70443974,
+          0.70443974
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_07",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          -0.024172,
+          0.090212,
+          0.104
+        ],
+        "rotation": [
+          -0.06884054,
+          0.05282321,
+          0.79036099,
+          0.60646532
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_08",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          -0.046697,
+          0.080882,
+          0.104
+        ],
+        "rotation": [
+          -0.07514641,
+          0.0433858,
+          0.86275896,
+          0.49811412
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_09",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          -0.06604,
+          0.06604,
+          0.104
+        ],
+        "rotation": [
+          -0.08016651,
+          0.03320606,
+          0.92039487,
+          0.38124004
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_10",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          -0.080882,
+          0.046697,
+          0.104
+        ],
+        "rotation": [
+          -0.08381493,
+          0.02245814,
+          0.96228258,
+          0.25784284
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_11",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          -0.090212,
+          0.024172,
+          0.104
+        ],
+        "rotation": [
+          -0.08602926,
+          0.01132597,
+          0.98770536,
+          0.13003388
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_12",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          -0.093395,
+          0.0,
+          0.104
+        ],
+        "rotation": [
+          -0.08677161,
+          0.0,
+          0.99622823,
+          0.0
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_13",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          -0.090212,
+          -0.024172,
+          0.104
+        ],
+        "rotation": [
+          -0.08602926,
+          -0.01132597,
+          0.98770536,
+          -0.13003388
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_14",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          -0.080882,
+          -0.046697,
+          0.104
+        ],
+        "rotation": [
+          -0.08381493,
+          -0.02245814,
+          0.96228258,
+          -0.25784284
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_15",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          -0.06604,
+          -0.06604,
+          0.104
+        ],
+        "rotation": [
+          -0.08016651,
+          -0.03320606,
+          0.92039487,
+          -0.38124004
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_16",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          -0.046697,
+          -0.080882,
+          0.104
+        ],
+        "rotation": [
+          -0.07514641,
+          -0.0433858,
+          0.86275896,
+          -0.49811412
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_17",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          -0.024172,
+          -0.090212,
+          0.104
+        ],
+        "rotation": [
+          -0.06884054,
+          -0.05282321,
+          0.79036099,
+          -0.60646532
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_18",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          -0.0,
+          -0.093395,
+          0.104
+        ],
+        "rotation": [
+          -0.06135679,
+          -0.06135679,
+          0.70443974,
+          -0.70443974
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_19",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          0.024172,
+          -0.090212,
+          0.104
+        ],
+        "rotation": [
+          -0.05282321,
+          -0.06884054,
+          0.60646532,
+          -0.79036099
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_20",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          0.046697,
+          -0.080882,
+          0.104
+        ],
+        "rotation": [
+          -0.0433858,
+          -0.07514641,
+          0.49811412,
+          -0.86275896
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_21",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          0.06604,
+          -0.06604,
+          0.104
+        ],
+        "rotation": [
+          -0.03320606,
+          -0.08016651,
+          0.38124004,
+          -0.92039487
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_22",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          0.080882,
+          -0.046697,
+          0.104
+        ],
+        "rotation": [
+          -0.02245814,
+          -0.08381493,
+          0.25784284,
+          -0.96228258
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "wall_23",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.014,
+          0.032162,
+          0.190874
+        ],
+        "shapeTranslation": [
+          -0.007,
+          -0.016081,
+          -0.095437
+        ],
+        "translation": [
+          0.090212,
+          -0.024172,
+          0.104
+        ],
+        "rotation": [
+          -0.01132597,
+          -0.08602926,
+          0.13003388,
+          -0.98770536
+        ],
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      }
+    ]
+  }
+}

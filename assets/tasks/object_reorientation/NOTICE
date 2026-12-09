@@ -1,0 +1,13 @@
+Object reorientation task for SuperDex Lab.
+
+Portions of this directory (the task definition: observations, actions, rewards, terminations,
+command, curriculum and PPO settings) are adapted from mjlab_hand (https://github.com/ruoyiqiao/mjlab_hand,
+commit 28427c4), licensed under the Apache License, Version 2.0 (LICENSE in this directory).
+mjlab_hand's NOTICE: "mjlab_hand, Copyright 2026 Ruoyi Qiao".
+
+mjlab_hand re-implements, without copying code, NVIDIA's DexPBT tasks in IsaacGymEnvs
+(isaacgymenvs/tasks/allegro_kuka, revision aeed298638a1f7b5421b38f5f3cc2d1079b6d9c3, BSD-3-Clause).
+
+This directory contains no geometry. The labs use the tabletop scene and 5 cm cube of the regrasp
+task (its cube mesh is Mochi's cube_fine_mesh, Meta Platforms, Inc., CC-BY-4.0) and the floating
+Wuji hand bots of wuji_floating. The Wuji hand model is from wuji-technology/wuji-description (MIT).

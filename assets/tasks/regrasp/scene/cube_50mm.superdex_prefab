@@ -1,0 +1,25 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "name": "",
+        "colliderType": "Box",
+        "boundaryElementType": "P1Q6",
+        "shape": "./cube_fine_mesh.mochi.h5",
+        "renderModel": "./../../../prefabs/box_and_blocks/render/block_red.glb",
+        "renderModelScale": [40, 40, 40],
+        "renderModelTranslation": [-0.025, -0.025, -0.025],
+        "scale": [0.05, 0.05, 0.05],
+        "shapeTranslation": [-0.025, -0.025, -0.025],
+        "isStatic": false,
+        "density": 400.0,
+        "layer": "Object",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      }
+    ]
+  }
+}

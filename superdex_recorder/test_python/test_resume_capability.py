@@ -66,7 +66,7 @@ TABLE_CLEARANCE = 0.003
 ARM_TRACKING = (1000.0, 100.0, -1.0)
 SPHERE_SHAPE = "prefabs/sphere/collision/sphere.mochi.h5"
 SPHERE_SIZE = (0.03, 0.03, 0.03)
-ROD_SHAPE = "prefabs/internal/simple_shapes/cylinder/collision/cylinder.mochi.h5"
+ROD_SHAPE = "prefabs/simple_shapes/cylinder/collision/cylinder.mochi.h5"
 ROD_SIZE = (0.03, 0.03, 0.25)
 BOX_TRIANGLES = (
     (0, 2, 1),
