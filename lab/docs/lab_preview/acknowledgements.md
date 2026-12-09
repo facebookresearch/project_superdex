@@ -32,6 +32,8 @@ or mjlab code.
 | Robot | Source | Licence |
 | :---- | :---- | :---- |
 | Wuji Hand 2 | Wuji Technology, [github.com/wuji-technology/wuji-description](https://github.com/wuji-technology/wuji-description) @ `1407beed` | MIT |
+| Tianji M6 arm ([Tianji M6 arm](./tasks/tianji.md)) | Tianji arm simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0. | CC BY 4.0 |
+| Tianji PRO stand and shoulder (the side-mount labs) | Tianji stand simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0. Tianji shoulder simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0. | CC BY 4.0 |
 
 The other robots' sources and licences are in each robot's README and LICENSE in `assets/bots/`.
 
@@ -49,6 +51,6 @@ The renders also use these object models:
 | Workbench | Every render: the bench, drawn in place of the task's table | Meta Platforms, Inc. The oak texture is derived from [Oak Veneer 05](https://polyhaven.com/a/oak_veneer_05) by Jenelle van Heerden, Poly Haven (CC0 1.0). | CC BY 4.0 |
 | Box and Block Test blocks | [Lift](./tasks/lift.md): the red cube | Meta Platforms, Inc. Modelled after a commercial Sammons Preston Box and Block Test kit; the geometry is Meta's own. | CC BY 4.0 |
 
-Arm stand: Tianji stand simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0. Drawn here scaled (about 15% shorter) under every arm, including the FR3; the training environments do not mount the arms on it.
+Arm stand: Tianji stand simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0. On the Reach, Lift and Wuji in-hand reorientation pages it is drawn scaled (about 15% shorter) under every arm, including the FR3; those training environments do not mount the arms on it. The side-mounted Tianji M6 labs do mount the arm on the stand and its shoulder (see [Tianji M6 arm](./tasks/tianji.md)).
 
 The workbench and block models' README and LICENSE are in their folders under `assets/prefabs/`.

@@ -7,8 +7,13 @@ sidebar_label: Training
 
 `superdex-train` trains a policy on a task with PPO. The simulation, the controllers,
 randomization and resets run in C++ threads, and Python only runs the network update. The update
-is [RSL-RL](https://github.com/leggedrobotics/rsl_rl)'s PPO, unchanged on one process. With
-several processes, their gradients are averaged, weighted by the decisions each collected.
+is [RSL-RL](https://github.com/leggedrobotics/rsl_rl)'s PPO update, fed a whole window of decisions
+at once. With several processes, their gradients are averaged, weighted by the decisions each
+collected, and advantages are normalized over the decisions of all processes.
+
+The released policies were trained with an earlier version of the trainer. The current version
+changes some details of the PPO update (among them, how episodes cut off by the time limit are
+bootstrapped), so training with it can give different learning curves.
 
 ```bash
 superdex-train --lab path/to/task.superdex_lab \

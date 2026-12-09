@@ -84,6 +84,6 @@ explains which number to read for each task.
 
 - [Task files](./task_files.md): how a task is put together, and how to change one.
 - [Evaluating a policy](./evaluation.md): reading the scores.
-- [Reach](./tasks/reach.md), [Lift](./tasks/lift.md) and
-  [Wuji in-hand reorientation](./tasks/wuji_reorient.md): what each example task does, and its known
-  limitations.
+- [Reach](./tasks/reach.md), [Lift](./tasks/lift.md),
+  [Wuji in-hand reorientation](./tasks/wuji_reorient.md) and [Tianji M6 arm](./tasks/tianji.md): what
+  each example task does, and its known limitations.
