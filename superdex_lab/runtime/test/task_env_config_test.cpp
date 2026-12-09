@@ -2033,8 +2033,8 @@ TEST(LabDumpTest, LoadsBackFromElsewhereToTheConfigItWasWrittenFrom) {
   EXPECT_EQ(reloaded.observation[0].scale[0], 0.1f);
   EXPECT_EQ(reloaded.observation[0].clip, (std::array<double, 2>{0.0, 10.0}));
   EXPECT_EQ(
-      std::filesystem::path{reloaded.botScene},
-      std::filesystem::absolute(path.parent_path() / "a.mochi_bot_scene").lexically_normal());
+      std::filesystem::weakly_canonical(reloaded.botScene),
+      std::filesystem::weakly_canonical(path.parent_path() / "a.mochi_bot_scene"));
   EXPECT_EQ(reloaded.events[0].params, play.events[0].params);
   EXPECT_FALSE(reloaded.events[0].enabled);
   EXPECT_TRUE(reloaded.dropStartupDr);
