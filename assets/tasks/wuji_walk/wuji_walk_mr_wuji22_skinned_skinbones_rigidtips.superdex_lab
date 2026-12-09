@@ -1,0 +1,672 @@
+{
+  "metadata": {
+    "name": "Wuji walk mr: middle + ring legs, Wuji Hand 2.2 skinned with rigid tips, skin contact bones",
+    "description": "Rigid-tips variant of wuji_walk_mr_wuji22_skinned_skinbones.superdex_lab with only the scene swapped for wuji_walk_mr_wuji22_skinned_rigidtips.superdex_scene: Wuji Hand 2.2 with rigid tips, where the 5 pads are rigid links with the 14k tip collision meshes and the skin is cut there. Two reset events start the episode out of contact: start_raise_rigidtips lifts the root 3.0 mm at reset (start only), and start_thumb_open_rigidtips opens joint_02_thumb_cmc_flex by 0.07 rad at reset. The thumb offset persists, about 0.04 rad more open all episode under zero action (0.556 vs 0.598 rad), because the hold reference follows the reset pose. Step 0 with them: 0 penetrating contact pairs in 48 runs (3 labs x eval/play x episodes 0-7), min +0.508 mm (ring pad x floor), 0.01 N contact force, and the 3 mm drop lands at 10.3 N on step 1. Without them, 7 of 7 pairs penetrate (ring pad -2.49 mm, thumb pad x index finger -1.3 to -1.7 mm) with a 111.6 N floor and 65.6 N self kick. The skinned walk lab (wuji_walk_mr_wuji22_skinned) itself starts with a 115.5 N floor and 6.9 N self kick at step 0 (skin x floor -2.44 mm)."
+  },
+  "scene": "wuji_walk_mr_wuji22_skinned_rigidtips.superdex_scene",
+  "task": "wuji_walk.superdex_task",
+  "slots": {
+    "robot": {
+      "bot": "wuji",
+      "skinContactBones": true,
+      "gravityCompensated": false,
+      "baseLink": "link_01_wrist",
+      "softLimitFactor": 0.9
+    }
+  },
+  "controlHz": 50,
+  "physicsHz": 200,
+  "episodeS": 20.0,
+  "randomInitialStep": true,
+  "settleSteps": 0,
+  "actions": [
+    {
+      "controller": "body",
+      "scale": [
+        0.188194,
+        0.094369,
+        0.098706,
+        0.080272,
+        0.195137,
+        0.106806,
+        0.09944,
+        0.114255,
+        0.203954,
+        0.103433,
+        0.108511,
+        0.102068,
+        0.199704,
+        0.101151,
+        0.081475,
+        0.115729,
+        0.197205,
+        0.098879,
+        0.08121,
+        0.114207
+      ]
+    }
+  ],
+  "observations": [
+    {
+      "name": "base_ang_vel",
+      "feature": "link_01_wrist.angular_velocity_from_base",
+      "noise": "Uniform",
+      "noiseLow": -0.2,
+      "noiseHigh": 0.2
+    },
+    {
+      "name": "projected_gravity",
+      "feature": "gravity_from_base",
+      "noise": "Uniform",
+      "noiseLow": -0.05,
+      "noiseHigh": 0.05,
+      "scale": [
+        0.1019367991845056
+      ]
+    },
+    {
+      "name": "command",
+      "feature": "twist.command"
+    },
+    {
+      "name": "phase",
+      "feature": "twist.phase"
+    },
+    {
+      "name": "joint_pos",
+      "feature": "body.joints.from_initial",
+      "noise": "Uniform",
+      "noiseLow": -0.01,
+      "noiseHigh": 0.01
+    },
+    {
+      "name": "joint_vel",
+      "feature": "body.joint_velocities",
+      "noise": "Uniform",
+      "noiseLow": -1.5,
+      "noiseHigh": 1.5
+    },
+    {
+      "name": "actions",
+      "feature": "action"
+    }
+  ],
+  "critic": [
+    {
+      "name": "base_ang_vel",
+      "feature": "link_01_wrist.angular_velocity_from_base"
+    },
+    {
+      "name": "projected_gravity",
+      "feature": "gravity_from_base",
+      "scale": [
+        0.1019367991845056
+      ]
+    },
+    {
+      "name": "command",
+      "feature": "twist.command"
+    },
+    {
+      "name": "phase",
+      "feature": "twist.phase"
+    },
+    {
+      "name": "joint_pos",
+      "feature": "body.joints.from_initial"
+    },
+    {
+      "name": "joint_vel",
+      "feature": "body.joint_velocities"
+    },
+    {
+      "name": "actions",
+      "feature": "action"
+    },
+    {
+      "name": "base_lin_vel",
+      "feature": "link_01_wrist.linear_velocity_from_base"
+    },
+    {
+      "name": "foot_height",
+      "feature": "feet.height"
+    },
+    {
+      "name": "foot_air_time",
+      "feature": "feet.air_time"
+    },
+    {
+      "name": "foot_contact",
+      "feature": "feet.found"
+    },
+    {
+      "name": "foot_contact_forces",
+      "feature": "feet.force_log1p"
+    }
+  ],
+  "commands": [
+    {
+      "name": "twist",
+      "kind": "twist_command",
+      "params": {
+        "base": "link_01_wrist",
+        "linVelX": [
+          -0.05,
+          0.05
+        ],
+        "linVelY": [
+          -0.15,
+          0.3
+        ],
+        "angVelZ": [
+          -0.5,
+          0.5
+        ],
+        "heading": [
+          -3.141592653589793,
+          3.141592653589793
+        ],
+        "resamplingS": [
+          3.0,
+          8.0
+        ],
+        "standingShare": 0.05,
+        "headingShare": 1.0,
+        "headingCommand": true,
+        "headingStiffness": 0.5,
+        "minNorm": 0.03,
+        "phasePeriodS": 0.232,
+        "linVelYGlobals": [
+          "twist_vy_lo",
+          "twist_vy_hi"
+        ]
+      }
+    },
+    {
+      "name": "feet",
+      "kind": "foot_contact",
+      "params": {
+        "links": [
+          "links:link_21_middle_finger_pad",
+          "links:link_28_ring_finger_pad"
+        ],
+        "sites": [
+          "link_22_middle_finger_tip",
+          "link_29_ring_finger_tip"
+        ],
+        "ground": "StaticPlane",
+        "base": "link_01_wrist",
+        "forceThreshold": 0.1
+      }
+    }
+  ],
+  "events": [
+    {
+      "name": "reset_base_position",
+      "kind": "randomize_field",
+      "params": {
+        "field": "bot.root_position",
+        "target": "bot/wuji",
+        "distribution": [
+          "uniform_box",
+          [
+            -0.05,
+            -0.05
+          ],
+          [
+            0.05,
+            0.05
+          ]
+        ],
+        "operation": "add",
+        "axes": [
+          0,
+          1
+        ],
+        "temporal": "reset"
+      }
+    },
+    {
+      "name": "reset_base_yaw",
+      "kind": "randomize_field",
+      "params": {
+        "field": "bot.root_rotation",
+        "target": "bot/wuji",
+        "distribution": [
+          "uniform_box",
+          [
+            0.0,
+            0.0,
+            -3.14
+          ],
+          [
+            0.0,
+            0.0,
+            3.14
+          ]
+        ],
+        "operation": "add",
+        "temporal": "reset"
+      }
+    },
+    {
+      "name": "push_robot",
+      "kind": "push_robot",
+      "params": {
+        "intervalS": [
+          5.0,
+          6.0
+        ],
+        "linear": [
+          [
+            -0.029047375096555625,
+            0.029047375096555625
+          ],
+          [
+            -0.029047375096555625,
+            0.029047375096555625
+          ],
+          [
+            -0.023237900077244505,
+            0.023237900077244505
+          ]
+        ],
+        "angular": [
+          [
+            -0.52,
+            0.52
+          ],
+          [
+            -0.52,
+            0.52
+          ],
+          [
+            -0.78,
+            0.78
+          ]
+        ]
+      }
+    },
+    {
+      "name": "foot_friction",
+      "kind": "randomize_field",
+      "params": {
+        "field": "contact.coulombFrictionCoefficient",
+        "target": "bot/wuji/links/{link_21_middle_finger_pad,link_28_ring_finger_pad}",
+        "distribution": [
+          "uniform",
+          0.3,
+          1.6,
+          {
+            "power": 2
+          }
+        ],
+        "operation": "abs",
+        "temporal": "startup"
+      }
+    },
+    {
+      "name": "encoder_bias",
+      "kind": "randomize_field",
+      "params": {
+        "field": "encoder.offset",
+        "target": "bot/wuji/joints/{joint_02_thumb_cmc_flex,joint_03_thumb_cmc_abd,joint_04_thumb_mcp,joint_05_thumb_ip,joint_09_index_finger_mcp_flex,joint_10_index_finger_mcp_abd,joint_11_index_finger_pip,joint_12_index_finger_dip,joint_16_middle_finger_mcp_flex,joint_17_middle_finger_mcp_abd,joint_18_middle_finger_pip,joint_19_middle_finger_dip,joint_23_ring_finger_mcp_flex,joint_24_ring_finger_mcp_abd,joint_25_ring_finger_pip,joint_26_ring_finger_dip,joint_30_pinky_mcp_flex,joint_31_pinky_mcp_abd,joint_32_pinky_pip,joint_33_pinky_dip}",
+        "distribution": [
+          "uniform_vec",
+          -0.015,
+          0.015,
+          20
+        ],
+        "operation": "abs",
+        "temporal": "startup"
+      }
+    },
+    {
+      "name": "base_com",
+      "kind": "randomize_field",
+      "params": {
+        "field": "body.com_offset",
+        "target": "bot/wuji/links/link_01_wrist",
+        "distribution": [
+          "uniform_box",
+          [
+            -0.005,
+            -0.005,
+            -0.005
+          ],
+          [
+            0.005,
+            0.005,
+            0.005
+          ]
+        ],
+        "operation": "add",
+        "temporal": "startup"
+      }
+    },
+    {
+      "name": "start_raise_rigidtips",
+      "kind": "randomize_field",
+      "params": {
+        "field": "bot.root_position",
+        "target": "bot/wuji",
+        "distribution": [
+          "constant",
+          0.003
+        ],
+        "operation": "add",
+        "axes": [
+          2
+        ],
+        "temporal": "reset"
+      }
+    },
+    {
+      "name": "start_thumb_open_rigidtips",
+      "kind": "randomize_field",
+      "params": {
+        "field": "joint.position",
+        "target": "bot/wuji/joints/joint_02_thumb_cmc_flex",
+        "distribution": [
+          "constant",
+          -0.07
+        ],
+        "operation": "add",
+        "temporal": "reset"
+      }
+    }
+  ],
+  "terminations": [
+    {
+      "name": "fell_over",
+      "feature": "gravity_from_base",
+      "compare": "Above",
+      "thresholds": [
+        1000000000.0,
+        1000000000.0,
+        -3.3552176060248113
+      ]
+    },
+    {
+      "name": "nonfoot_contact",
+      "feature": "links:{link_01_wrist,link_02_thumb_proximal,link_03_thumb_proximal_abd,link_04_thumb_middle,link_05_thumb_distal,link_06_thumb_nail,link_07_thumb_pad,link_09_index_finger_proximal,link_10_index_finger_proximal_abd,link_11_index_finger_middle,link_12_index_finger_distal,link_13_index_finger_nail,link_14_index_finger_pad,link_16_middle_finger_proximal,link_17_middle_finger_proximal_abd,link_18_middle_finger_middle,link_23_ring_finger_proximal,link_24_ring_finger_proximal_abd,link_25_ring_finger_middle,link_30_pinky_proximal,link_31_pinky_proximal_abd,link_32_pinky_middle,link_33_pinky_distal,link_34_pinky_nail,link_35_pinky_pad}.contact_force_sum.StaticPlane",
+      "compare": "Above",
+      "thresholds": [
+        1.0
+      ]
+    }
+  ],
+  "rewards": [
+    {
+      "name": "track_linear_velocity",
+      "kind": "track_linear_velocity",
+      "weight": 1.0,
+      "params": {
+        "command": "twist",
+        "velocity": "link_01_wrist.linear_velocity_from_base",
+        "std": 0.112
+      }
+    },
+    {
+      "name": "track_angular_velocity",
+      "kind": "track_angular_velocity",
+      "weight": 1.0,
+      "params": {
+        "command": "twist",
+        "velocity": "link_01_wrist.angular_velocity_from_base",
+        "std": 0.7071067811865476
+      }
+    },
+    {
+      "name": "body_orientation_l2",
+      "kind": "projected_gravity_xy",
+      "weight": -1.0,
+      "params": {
+        "rotation": "link_01_wrist.rotation_in_task_root.quat"
+      }
+    },
+    {
+      "name": "pose",
+      "kind": "variable_posture",
+      "weight": 1.0,
+      "params": {
+        "command": "twist",
+        "joints": "body.joints.from_initial",
+        "stdStanding": [
+          0.05,
+          0.05,
+          0.05,
+          0.05,
+          0.05,
+          0.05,
+          0.05,
+          0.05,
+          0.05,
+          0.05,
+          0.05,
+          0.05,
+          0.05,
+          0.05,
+          0.05,
+          0.05,
+          0.05,
+          0.05,
+          0.05,
+          0.05
+        ],
+        "stdWalking": [
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.5,
+          0.15,
+          0.25,
+          0.25,
+          0.5,
+          0.15,
+          0.25,
+          0.25,
+          0.1,
+          0.1,
+          0.1,
+          0.1
+        ],
+        "stdRunning": [
+          0.15,
+          0.15,
+          0.15,
+          0.15,
+          0.15,
+          0.15,
+          0.15,
+          0.15,
+          0.5,
+          0.25,
+          0.4,
+          0.4,
+          0.5,
+          0.25,
+          0.4,
+          0.4,
+          0.15,
+          0.15,
+          0.15,
+          0.15
+        ],
+        "walkingThreshold": 0.03,
+        "runningThreshold": 0.25
+      }
+    },
+    {
+      "name": "body_ang_vel",
+      "kind": "body_angular_velocity_xy",
+      "weight": -0.05,
+      "params": {
+        "velocity": "link_01_wrist.angular_velocity_from_base",
+        "baseRotation": "link_01_wrist.rotation_in_task_root.quat"
+      }
+    },
+    {
+      "name": "angular_momentum",
+      "kind": "squared_norm",
+      "weight": -0.025,
+      "params": {
+        "feature": "links:*.angular_momentum"
+      }
+    },
+    {
+      "name": "is_terminated",
+      "kind": "is_terminated",
+      "weight": -200.0
+    },
+    {
+      "name": "joint_acc_l2",
+      "kind": "joint_acc_l2",
+      "weight": -2.5e-07,
+      "params": {
+        "velocities": "body.joint_velocities"
+      }
+    },
+    {
+      "name": "joint_pos_limits",
+      "kind": "joint_pos_limits",
+      "weight": -10.0,
+      "params": {
+        "joints": "body"
+      }
+    },
+    {
+      "name": "action_rate_l2",
+      "kind": "action_rate_l2",
+      "weight": -0.05
+    },
+    {
+      "name": "foot_gait",
+      "kind": "feet_gait",
+      "weight": 0.5,
+      "params": {
+        "period": 0.232,
+        "offset": [
+          0.0,
+          0.5
+        ],
+        "threshold": 0.56,
+        "command": "twist",
+        "contact": "feet",
+        "commandThreshold": 0.03
+      }
+    },
+    {
+      "name": "foot_clearance",
+      "kind": "feet_clearance",
+      "weight": -1.0,
+      "params": {
+        "targetHeight": 0.015,
+        "command": "twist",
+        "contact": "feet",
+        "commandThreshold": 0.03
+      }
+    },
+    {
+      "name": "foot_slip",
+      "kind": "feet_slip",
+      "weight": -0.25,
+      "params": {
+        "command": "twist",
+        "contact": "feet",
+        "commandThreshold": 0.03
+      }
+    },
+    {
+      "name": "soft_landing",
+      "kind": "soft_landing",
+      "weight": -0.001,
+      "params": {
+        "command": "twist",
+        "contact": "feet",
+        "commandThreshold": 0.03
+      }
+    },
+    {
+      "name": "stand_still",
+      "kind": "stand_still",
+      "weight": -1.0,
+      "params": {
+        "command": "twist",
+        "joints": "body.joints.from_initial",
+        "commandThreshold": 0.03
+      }
+    },
+    {
+      "name": "self_collisions",
+      "kind": "feature",
+      "weight": -1.0,
+      "params": {
+        "feature": "substeps_above:0.2:links:*.contact_force_other_than.StaticPlane"
+      }
+    }
+  ],
+  "curricula": [
+    {
+      "name": "twist_vy_lo",
+      "kind": "reward_curriculum",
+      "global": "twist_vy_lo",
+      "params": {
+        "stages": [
+          {
+            "step": 0,
+            "weight": -0.1
+          },
+          {
+            "step": 120000,
+            "weight": -0.15
+          }
+        ]
+      }
+    },
+    {
+      "name": "twist_vy_hi",
+      "kind": "reward_curriculum",
+      "global": "twist_vy_hi",
+      "params": {
+        "stages": [
+          {
+            "step": 0,
+            "weight": 0.15
+          },
+          {
+            "step": 120000,
+            "weight": 0.3
+          }
+        ]
+      }
+    }
+  ],
+  "globals": [
+    {
+      "name": "twist_vy_lo",
+      "default": -0.1,
+      "eval": -0.1
+    },
+    {
+      "name": "twist_vy_hi",
+      "default": 0.15,
+      "eval": 0.15
+    }
+  ],
+  "variants": {
+    "eval": {
+      "randomInitialStep": false
+    },
+    "play": {
+      "randomInitialStep": false,
+      "dropNoise": true,
+      "dropStartupDr": true
+    }
+  }
+}
