@@ -135,6 +135,8 @@ def check_obs_normalization(
 
 
 class Ppo:
+    rollout_view: str = "grid"
+
     def __init__(
         self,
         spec: EnvSpec,

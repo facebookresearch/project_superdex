@@ -101,23 +101,29 @@ class Grid:
         critic_dim: int = 0,
         terms: tuple[int, int, int] = (0, 0, 0),
         max_steps: int = 0,
+        *,
+        wide: bool = True,
     ) -> None:
         """`terms`: the env's reward terms, metrics and curricula. `max_steps`: the decisions an
-        episode may take (0: unknown; only a time-limit outcome is then a time-out)."""
+        episode may take (0: unknown; only a time-limit outcome is then a time-out).
+        ``wide=False`` collects scalar telemetry without actor, critic or action buffers."""
         self.steps, self.envs, self.first_episode = steps, envs, first_episode
         self.max_steps = max_steps
-        obs_dim = sum(w for _, w in observation)
+        self.wide = wide
+        self.observation_dim = sum(w for _, w in observation)
+        self.action_dim = action_dim
+        obs_dim = self.observation_dim if wide else 0
         shape = (steps, envs)
         self.obs = np.zeros((*shape, obs_dim), np.float32)
         self.next_obs = np.zeros((*shape, obs_dim), np.float32)
         """Each decision's genuine pre-reset successor observation (even after episode end)."""
         self.final_obs = np.zeros((envs, obs_dim), np.float32)
         """Each stream's last decision's successor observation; the returns bootstrap from it."""
-        self.action = np.zeros((*shape, action_dim), np.float32)
+        self.action = np.zeros((*shape, action_dim if wide else 0), np.float32)
         self.critic_dim = critic_dim
-        self.critic = np.zeros((*shape, critic_dim), np.float32)
-        self.next_critic = np.zeros((*shape, critic_dim), np.float32)
-        self.final_critic = np.zeros((envs, critic_dim), np.float32)
+        self.critic = np.zeros((*shape, critic_dim if wide else 0), np.float32)
+        self.next_critic = np.zeros((*shape, critic_dim if wide else 0), np.float32)
+        self.final_critic = np.zeros((envs, critic_dim if wide else 0), np.float32)
         rewards, metrics, curricula = terms
         self.term_rewards = np.zeros((*shape, rewards), np.float32)
         """[T, N, K] each C++ reward term's weight * value * dt."""
@@ -144,13 +150,15 @@ class Grid:
         s = self._stream(episode, t0, k)
         start = int(self._cursor[s])
         rows = slice(start, start + k)
-        self.obs[rows, s] = event["observation"][:k]
-        self.action[rows, s] = event["action"]
+        if self.wide:
+            self.obs[rows, s] = event["observation"][:k]
+            self.action[rows, s] = event["action"]
         if k > 0:
-            self.next_obs[rows, s] = event["observation"][1:]
-            self.final_obs[s] = event["observation"][-1]
+            if self.wide:
+                self.next_obs[rows, s] = event["observation"][1:]
+                self.final_obs[s] = event["observation"][-1]
             self.outcome[start + k - 1, s] = int(event["outcome"])
-            if self.critic_dim:
+            if self.wide and self.critic_dim:
                 self.critic[rows, s] = event["critic"][:k]
                 self.next_critic[rows, s] = event["critic"][1:]
                 self.final_critic[s] = event["critic"][-1]
@@ -211,8 +219,9 @@ class Grid:
         self._keep(max(int(self._cursor.max()), 1))
 
     def _keep(self, rounds: int) -> None:
-        for name in _PER_DECISION:
-            setattr(self, name, getattr(self, name)[:rounds])
+        if rounds < self.steps:
+            for name in _PER_DECISION:
+                setattr(self, name, getattr(self, name)[:rounds].copy())
         self.steps = rounds
 
     def cut_last(self, streams: np.ndarray) -> Grid:

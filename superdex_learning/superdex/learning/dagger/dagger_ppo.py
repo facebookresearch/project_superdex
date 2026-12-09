@@ -205,6 +205,8 @@ def fill_missing_grads(alg: Any) -> None:
 
 
 class DaggerPpo:
+    rollout_view: str = "grid"
+
     def __init__(
         self,
         spec: EnvSpec,

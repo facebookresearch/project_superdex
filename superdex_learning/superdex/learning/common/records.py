@@ -21,16 +21,80 @@ bootstraps it as a time-out.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, MutableMapping, Sequence
+from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from superdex.lab import DRIVER_POLICY, FAILURE, NONFINITE, SUCCESS
-from superdex.learning.common.grid import Grid
+from superdex.learning.common.grid import Grid, Piece
+
+
+@dataclass
+class Column:
+    """One segmented channel, or a grid channel plus each piece's genuine successor."""
+
+    rows: Sequence[np.ndarray]
+    grid_rows: np.ndarray | None = None
+    pieces: Sequence[Piece] = ()
+
+    def materialize(self) -> np.ndarray:
+        if self.grid_rows is None:
+            return np.concatenate(self.rows)
+        states = bool(self.rows)
+        size = sum(p.steps + states for p in self.pieces)
+        out = np.empty((size, *self.grid_rows.shape[2:]), self.grid_rows.dtype)
+        offset = 0
+        for i, p in enumerate(self.pieces):
+            out[offset : offset + p.steps] = self.grid_rows[
+                p.start : p.start + p.steps, p.stream
+            ]
+            offset += p.steps
+            if states:
+                out[offset] = self.rows[i]
+                offset += 1
+        return out
+
+
+class LazyArrays(MutableMapping[str, np.ndarray]):
+    """Named arrays whose secondary channels allocate once, only when read."""
+
+    def __init__(self, values: Mapping[str, np.ndarray]) -> None:
+        self.loaded = dict(values)
+        self.pending: dict[str, Column] = {}
+        self.materializations: dict[str, int] = {}
+
+    def __getitem__(self, name: str) -> np.ndarray:
+        if name not in self.loaded:
+            column = self.pending[name]
+            self.loaded[name] = column.materialize()
+            del self.pending[name]
+            self.materializations[name] = self.materializations.get(name, 0) + 1
+        return self.loaded[name]
+
+    def __setitem__(self, name: str, value: np.ndarray) -> None:
+        self.pending.pop(name, None)
+        self.loaded[name] = value
+
+    def __delitem__(self, name: str) -> None:
+        if name in self.pending:
+            del self.pending[name]
+        else:
+            del self.loaded[name]
+
+    def __contains__(self, name: object) -> bool:
+        return name in self.loaded or name in self.pending
+
+    def __iter__(self) -> Iterator[str]:
+        return iter((*self.loaded, *self.pending))
+
+    def __len__(self) -> int:
+        return len(self.loaded) + len(self.pending)
 
 
 class Window:
     def __init__(self, arrays: Mapping[str, np.ndarray]) -> None:
-        self.arrays = dict(arrays)
+        self.arrays = arrays if isinstance(arrays, LazyArrays) else LazyArrays(arrays)
         self.lengths = np.asarray(arrays["episode.steps"], np.int64)
         self.num_episodes = len(self.lengths)
         self.num_steps = int(self.lengths.sum())
@@ -48,8 +112,48 @@ class Window:
             np.float32
         )
         """The task's reward of each decision; zero for an invalid one."""
-        self.grid: Grid | None = None
-        """The same decisions by time and stream, set by the runner."""
+        self.telemetry: Grid | None = None
+        """Scalar decision telemetry and piece boundaries; no wide secondary arrays required."""
+        self.primary_view = "segmented"
+
+    @property
+    def grid(self) -> Grid | None:
+        """The same decisions by time and stream, materialized on explicit access."""
+        grid = self.telemetry
+        if grid is not None and not grid.wide:
+            self._grid_states(grid, "obs.actor", "obs", "final_obs")
+            if grid.critic_dim:
+                self._grid_states(grid, "obs.critic", "critic", "final_critic")
+            grid.action = np.zeros((grid.steps, grid.envs, grid.action_dim), np.float32)
+            offset = 0
+            for p in sorted(grid.pieces, key=lambda p: (p.episode, p.t0)):
+                grid.action[p.start : p.start + p.steps, p.stream] = self["act.exec"][
+                    offset : offset + p.steps
+                ]
+                offset += p.steps
+            grid.wide = True
+        return grid
+
+    @grid.setter
+    def grid(self, grid: Grid | None) -> None:
+        self.telemetry = grid
+
+    def _grid_states(self, grid: Grid, key: str, name: str, final: str) -> None:
+        source = self[key]
+        rows = np.zeros((grid.steps, grid.envs, source.shape[1]), np.float32)
+        next_rows = np.zeros_like(rows)
+        successors = np.zeros((grid.envs, source.shape[1]), np.float32)
+        offset = 0
+        for p in sorted(grid.pieces, key=lambda p: (p.episode, p.t0)):
+            dest = slice(p.start, p.start + p.steps)
+            rows[dest, p.stream] = source[offset : offset + p.steps]
+            next_rows[dest, p.stream] = source[offset + 1 : offset + p.steps + 1]
+            if p.steps:
+                successors[p.stream] = source[offset + p.steps]
+            offset += p.steps + 1
+        setattr(grid, name, rows)
+        setattr(grid, f"next_{name}", next_rows)
+        setattr(grid, final, successors)
 
     @classmethod
     def from_episodes(
@@ -98,6 +202,102 @@ class Window:
             & (self.outcome != NONFINITE)
             & self["valid.transition"]
         )
+
+
+class WindowBuilder:
+    """Collects one primary view without retaining native event dictionaries."""
+
+    def __init__(
+        self, grid: Grid, record_names: Sequence[str], record_widths: Sequence[int]
+    ) -> None:
+        self.grid = grid
+        self.record_names, self.record_widths = record_names, record_widths
+        self.columns: dict[str, list[np.ndarray]] = {}
+        self.versions: list[int] = []
+        self.optional: set[str] = {"act.mean", "act.expert"}
+
+    def add(self, event: Mapping[str, Any]) -> None:
+        self.grid.add(event)
+        self.versions.append(int(event["policy_version"]))
+        for key, name in (
+            ("observation", "obs.actor"),
+            ("critic", "obs.critic"),
+            ("action", "act.exec"),
+            ("record", "record"),
+            ("driver", "driver"),
+            ("policy_mean", "act.mean"),
+            ("expert", "act.expert"),
+        ):
+            value = event.get(key)
+            if value is None:
+                self.optional.discard(name)
+                continue
+            if self.grid.wide and name == "act.exec":
+                continue
+            if self.grid.wide:
+                value = (
+                    value[-1].copy()
+                    if name in ("obs.actor", "obs.critic")
+                    else value.copy()
+                )
+            self.columns.setdefault(name, []).append(value)
+
+    def finish(self) -> Window:
+        order = sorted(
+            range(len(self.grid.pieces)),
+            key=lambda i: (self.grid.pieces[i].episode, self.grid.pieces[i].t0),
+        )
+        pieces = [self.grid.pieces[i] for i in order]
+        arrays = LazyArrays(
+            {
+                f"episode.{name}": np.asarray(
+                    [getattr(p, key) for p in pieces], np.int64
+                )
+                for name, key in (
+                    ("id", "episode"),
+                    ("t0", "t0"),
+                    ("steps", "steps"),
+                    ("outcome", "outcome"),
+                )
+            }
+        )
+        arrays["episode.policy_version"] = np.asarray(
+            [self.versions[i] for i in order], np.int64
+        )
+        self._take_columns(arrays, order, pieces)
+        records = arrays.pop("record")
+        arrays.update(split(records, "rec.", self.record_names, self.record_widths))
+        for name, source in (
+            ("valid.transition", self.grid.valid),
+            ("reward", self.grid.reward),
+        ):
+            arrays.pending[name] = Column([], source[..., None], pieces)
+            arrays[name] = arrays[name].reshape(-1)
+        if self.grid.wide:
+            arrays.pending["act.exec"] = Column([], self.grid.action, pieces)
+        primary = {"obs.actor", "obs.critic", "act.exec"}
+        for name in list(arrays.pending):
+            if not self.grid.wide or name not in primary:
+                arrays[name]
+        w = Window(arrays)
+        w.telemetry = self.grid
+        w.primary_view = "grid" if self.grid.wide else "segmented"
+        return w
+
+    def _take_columns(
+        self, arrays: LazyArrays, order: Sequence[int], pieces: Sequence[Piece]
+    ) -> None:
+        """Moves channel sources to the window, releasing the builder's ownership."""
+        for name in list(self.columns):
+            values = self.columns.pop(name)
+            if name in ("act.mean", "act.expert") and name not in self.optional:
+                continue
+            rows = [values[i] for i in order]
+            if self.grid.wide and name in ("obs.actor", "obs.critic"):
+                source = self.grid.obs if name == "obs.actor" else self.grid.critic
+                arrays.pending[name] = Column(rows, source, pieces)
+            else:
+                arrays.pending[name] = Column(rows)
 
 
 def split(

@@ -17,8 +17,9 @@
 Per iteration: the algorithm hands its policy to the C++ Collector (PPO's MLP actor in memory,
 other policies as a `.superdex_policy` file); the Collector runs a window of ``steps_per_env``
 decisions per env (actions, observations, terminations, resets and randomization never run in
-Python); the window comes back as episode pieces, laid out both as a ``Window`` of pieces and as
-RSL-RL's [T, N] ``Grid``, with the env's C++ rewards, metrics and curriculum contributions; the
+Python); the window comes back as episode pieces, with the algorithm's primary view and lazy
+secondary channels (``Window`` or RSL-RL's [T, N] ``Grid``). Scalar telemetry carries the env's
+C++ rewards, metrics and curriculum contributions without secondary wide buffers; the
 algorithm learns; curricula push new globals for the next window (pooling every rank's
 contributions, step by step, as mjlab updates them at each step's resets).
 
@@ -69,7 +70,7 @@ from superdex.learning.common.evaluation import success_rate, wilson
 from superdex.learning.common.grid import Grid
 from superdex.learning.common.hang import dump_stacks, HangWatchdog
 from superdex.learning.common.log import RunLog, Sink
-from superdex.learning.common.records import Window
+from superdex.learning.common.records import Window, WindowBuilder
 from superdex.learning.common.timings import close_left_open, shared, Span, trace_stem
 from superdex.learning.lab_files import find_up
 
@@ -171,6 +172,8 @@ class Policy:
 
 
 class Algorithm(Protocol):
+    """Optional ``rollout_view`` selects ``grid`` (the default) or ``segmented`` storage."""
+
     def policy(self, path: str, explore: bool) -> Policy: ...
     def learn(self, w: Window) -> dict[str, float]: ...
     def state_dict(self) -> dict: ...
@@ -374,6 +377,10 @@ class Runner:
         # The lab this rank runs among the run's labs, and the labs' names (evaluate).
         self.lab_index = 0
         self.lab_names = [task]
+        view = getattr(algorithm, "rollout_view", "grid")
+        if view not in ("grid", "segmented"):
+            raise ValueError(f"unknown rollout_view {view!r}")
+        self.rollout_view = view
         self.algorithm, self.num_envs, self.out = algorithm, num_envs, out_dir
         self.rank, self.world_size, self.budget = rank, world_size, budget
         self.overlap_update = overlap_update
@@ -496,19 +503,20 @@ class Runner:
             sum(w for _, w in self.spec.critic),
             self.terms,
             self.collector.max_steps,
+            wide=getattr(self, "rollout_view", "grid") == "grid",
         )
 
     def _finish_window(self, window: int, grid: Grid) -> Window:
-        """Drains the started window, the run's `window`-th, into `grid`: phase ``window``, and
-        within it ``fill_grid``, this thread's share."""
-        pieces = []
+        """Drains the started window, the run's `window`-th, into `grid`."""
+        builder = WindowBuilder(
+            grid, self.collector.record_names, self.collector.record_widths
+        )
         filling = 0.0
 
         def add(event: Mapping[str, Any]) -> None:
             nonlocal filling
             start = time.perf_counter()
-            grid.add(event)
-            pieces.append(event)
+            builder.add(event)
             filling += time.perf_counter() - start
 
         try:
@@ -537,11 +545,7 @@ class Runner:
                 grid.finish(int(event["decisions"]) // self.num_envs)
             else:
                 grid.finish_ragged(int(event["decisions"]))
-            w = Window.from_episodes(
-                pieces, self.collector.record_names, self.collector.record_widths
-            )
-        w.grid = grid
-        return w
+            return builder.finish()
 
     def _drain(self, add: Callable[[Mapping[str, Any]], None]) -> Mapping[str, Any]:
         while True:
@@ -561,7 +565,7 @@ class Runner:
     def _prepare(self, w: Window) -> None:
         """Before the window's update: its rewards, zero for invalid decisions, into the episode
         log."""
-        grid = w.grid
+        grid = w.telemetry
         assert grid is not None
         reward = grid.reward.copy()
         reward[grid.invalid] = 0.0
@@ -573,7 +577,7 @@ class Runner:
         """After the window's update (``overlap_update``: before it): every rank's decisions in it
         advance the common clock, the recipe observes it, and the curricula pool it and push their
         globals; returns the recipe's and the curricula's metrics."""
-        grid = w.grid
+        grid = w.telemetry
         assert grid is not None
         decisions = int(grid.lengths.sum())
         window_all = int(sum(row[0] for row in gather([decisions], self.world_size)))
@@ -591,7 +595,7 @@ class Runner:
     ) -> dict[str, float]:
         """The iteration's metrics: the update's, the window's episode logs, then `later` (the
         recipe's and the curricula's)."""
-        grid = w.grid
+        grid = w.telemetry
         assert grid is not None
         decisions = int(grid.lengths.sum())
         return {
@@ -956,7 +960,7 @@ class Runner:
                     phases = timings.take()
                     busy_cpus = (time.process_time() - cpu_s) / iteration_s
                     cpu_s = time.process_time()
-                    grid = w.grid
+                    grid = w.telemetry
                     assert grid is not None
                     local = [
                         collect_s,
