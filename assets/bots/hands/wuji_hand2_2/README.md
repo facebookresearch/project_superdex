@@ -34,6 +34,10 @@ In the variants with a skin collision mesh, the skin is the hand's contact surfa
 
 Skinned render assets were derived from 3D scans of the Wuji Hand 2.2, retopologized and bound to the skeleton by a professional technical artist.
 
+## Mass
+
+Every link mass of `wuji_hand2_2_{left,right}.superdex_bot` and of the cover links in `wuji_hand2_2_pads_{left,right}.superdex_bot` is scaled by the same factor (x1.2192 from the CAD 0.711 kg) to a weighed hand of 0.867 kg (screws included), and each link's moment of inertia by the same factor (uniform density); centres of mass stay at the CAD values. The skinned variants build on the pads bot, so they carry the same masses.
+
 ## License
 
 The upstream Wuji Hand 2 assets are provided under the [MIT License](https://github.com/wuji-technology/wuji-description/blob/main/LICENSE) (Copyright (c) 2025 Wuji Technology).

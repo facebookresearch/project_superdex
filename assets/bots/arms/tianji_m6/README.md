@@ -13,11 +13,7 @@ Kinematics, meshes, link masses and centres of mass are the vendor CAD/URDF. The
 
 - Collision geometry re-authored from simplified CAD (`left/cad/`, `right/cad/`) for SuperDex Physics; the mesh-processing recipes are under each side's `intermediates/`.
 - Visual materials authored for rendering.
-- Joint dynamics and link rotational inertia identified by torque-level system identification on a physical right arm:
-  - right: link `momentOfInertia`, joint `inertia` (armature) and `friction` identified; mass and COM held at the URDF values, so gravity matches the URDF gravity the controller compensates with;
-  - left: not measured yet; carries the right arm's identified model. Joint `inertia` and `friction` are copied joint by joint (same drives). The arms are mirror builds of the same parts (Link1-4 and Link7 identical, Link5 turned 180 deg about z, Link6 about x), so each link's identified `momentOfInertia` is copied through that turn; mass and COM stay at the left URDF values.
-
-Link rotational inertia is weakly identified (on most links the data pushes it to the physical bound); joint torques are carried mainly by the armature. Held-out joint-torque error is 1.2-1.7%, vs 10-13% for the CAD values. Viscous friction is ~0 (friction is flat or falls with speed on this arm).
+- Mass properties and joint dynamics from system identification (SysID) of two physical arms (firmware 0004.07.01), mirror-averaged into one nominal arm that both sides carry: link masses at the CAD values, identified centres of mass, joint `inertia` (armature) and Coulomb and viscous `friction`. The arms are mirror builds of the same parts (Link1-4 and Link7 identical, Link5 turned 180 deg about z, Link6 about x), so each value is carried across that mirror.
 
 ## License
 
