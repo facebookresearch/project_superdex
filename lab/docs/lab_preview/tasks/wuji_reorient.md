@@ -22,14 +22,14 @@ Co., Ltd., Apache-2.0, at its [v2026.9.27](https://github.com/wuji-technology/wu
 | :---- | :---- | :---- |
 | `wuji_reorient.superdex_lab` | Wuji hand (right), palm up | Keeps wuji-mjlab's contact and joint settings, for comparison with it |
 | `wuji_reorient_palm_down.superdex_lab` | Wuji hand (right), palm down | The cube is handed into the palm-down hand by a force that fades out over the first 10 decisions, and gravity is phased in during training |
+| `wuji_reorient_skinned.superdex_lab` | Wuji hand (right) with its skin, palm up | A deformable skin stands in for the fingers' proximal, middle and tip links. Its contacts with the cube count toward the finger link whose bone lies nearest, so the hand's contact terms see them |
 | `wuji_arm_reorient_fr3.superdex_lab` | FR3 arm + Wuji hand (right), palm up | The policy also moves the arm's flange, 1 cm and 0.05 rad per unit of action each decision, kept within a 10 cm box and a 0.6 rad tilt of its start. The arm's IK controller tracks it |
 | `wuji_arm_reorient_fr3_left.superdex_lab` | FR3 arm + left Wuji hand | As above, for the left hand |
 
 Every lab builds on `wuji_reorient.base.superdex_lab`, the task they share, and trains with
 `wuji_reorient.ppo.superdex_learn` (5000 iterations, sized for 8,192 environments in all). The
-palm-down and arm labs use the robots' own contact and joint settings. The files are in
-[`assets/tasks/wuji_reorient/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/wuji_reorient),
-which also holds a palm-up lab on the skinned hand.
+palm-down, skinned and arm labs use the robots' own contact and joint settings. The files are in
+[`assets/tasks/wuji_reorient/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/wuji_reorient).
 
 :::note[Hand model]
 
@@ -124,8 +124,8 @@ episodes.
 - **The palm-down start differs from wuji-mjlab.** The palm tilt turns gravity but not the cube's
   spawn point, so the cube is handed into the tilted hand at a fixed point in the wrist frame. The
   reset grasp also opens wider. Both make more starts hold the cube.
-- **`successRate` counts one goal, or reads 0.** The four Wuji Hand 2 (Beta 1) labs on this page
-  (`wuji_reorient`, `wuji_reorient_palm_down`, `wuji_arm_reorient_fr3` and
+- **`successRate` counts one goal, or reads 0.** The five Wuji Hand 2 (Beta 1) labs on this page
+  (`wuji_reorient`, `wuji_reorient_palm_down`, `wuji_reorient_skinned`, `wuji_arm_reorient_fr3` and
   `wuji_arm_reorient_fr3_left`) name `reorient_command/goal_reach_count` as their `successMetric`,
   so `superdex_eval`'s summary `successRate` is the share of episodes that reach at least one goal.
   The six Wuji Hand 2.2 labs name none and have no success ending, so their `successRate` is always

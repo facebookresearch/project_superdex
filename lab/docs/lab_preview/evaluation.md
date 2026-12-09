@@ -51,7 +51,7 @@ episode of a run ends at its time limit, both tools print a warning saying so.
 | :---- | :---- | :---- |
 | Reach | `reach_tianji_wuji` (`reach/episode_success`) | `reach_fr3`, `reach_fr3_2f85`, `reach_fr3_wuji`, `reach_fr3_wuji_left`, `reach_tianji_wuji_side_stationy` and the three Wuji Hand 2.2 versions of these labs |
 | Lift | `lift_fr3_2f85` (`lift/episode_success`) | None |
-| Wuji in-hand reorientation | `wuji_reorient`, `wuji_reorient_palm_down`, `wuji_arm_reorient_fr3`, `wuji_arm_reorient_fr3_left`, `wuji_arm_reorient_tianji`, `wuji_arm_reorient_palm_down` (`reorient_command/goal_reach_count`, so an episode counts when it reaches at least one goal) | `wuji_arm_reorient_tianji_side` and the six Wuji Hand 2.2 labs |
+| Wuji in-hand reorientation | `wuji_reorient`, `wuji_reorient_palm_down`, `wuji_reorient_skinned`, `wuji_arm_reorient_fr3`, `wuji_arm_reorient_fr3_left`, `wuji_arm_reorient_tianji`, `wuji_arm_reorient_palm_down` (`reorient_command/goal_reach_count`, so an episode counts when it reaches at least one goal) | `wuji_arm_reorient_tianji_side` and the six Wuji Hand 2.2 labs |
 | Hand walking | None | All six |
 
 Lab names are given without `.superdex_lab`.
