@@ -1,5 +1,5 @@
 {
-  "description": "Pose goals through differential IK into the inverse-dynamics joint-space law on a Tianji M6 (Marvin CCS-696) arm with a Wuji hand. Rotor inertia is the SuperDex Tianji M6 bot's identified joint inertia (torque-level identification of a right arm; the left arm carries the same). Effort limits are the robot's maximum allowable average load; the CCS-696 URDF lists the rated continuous torque (50/50/30/30/5/5/5 Nm). Velocity limits are the CCS-696 URDF's. The vendor's coupled J6/J7 limit is not modeled. Law, QP and IK: kp 900, kd 60; IK at 200 Hz with the joint-limit damper and a 10 Hz reference low-pass; the QP's joint-limit position_margin is 0.03 rad, under the DiffIk's 0.05 rad, so that the IK is the stricter layer and the JSC does not clip its references near a limit; with the target filter's limits for 20 Hz command sources (jerk 100 m/s^3 and 533.3 rad/s^3). ik_jsc_jerk_tianji selects the jerk-limited formulation, ik_jsc_coll_tianji adds collision avoidance and ik_jsc_coll_jerk_tianji both, through specOverrides.",
+  "description": "Pose goals through differential IK into the inverse-dynamics joint-space law on a Tianji M6 (Marvin CCS-696) arm with a Wuji hand. Rotor inertia is the SuperDex Tianji M6 bot's identified joint inertia (torque-level identification of a right arm; the left arm carries the same). Effort limits are the robot's maximum allowable average load; the CCS-696 URDF lists the rated continuous torque (50/50/30/30/5/5/5 Nm). Velocity limits are the CCS-696 URDF's. The vendor's coupled J6/J7 wrist limit (|J7| <= 110.5 deg - 1.025 |J6|, margin 0.15 rad, influence 0.30 rad) is enforced in IK as on the station's controller, so simulated DiffIK policies respect the cabinet's coupled wrist wall. Law, QP and IK: kp 900, kd 60; IK at 200 Hz with the joint-limit damper and a 10 Hz reference low-pass; the QP's joint-limit position_margin is 0.03 rad, under the DiffIk's 0.05 rad, so that the IK is the stricter layer and the JSC does not clip its references near a limit; with the target filter's limits for 20 Hz command sources (jerk 100 m/s^3 and 533.3 rad/s^3). ik_jsc_jerk_tianji selects the jerk-limited formulation, ik_jsc_coll_tianji adds collision avoidance and ik_jsc_coll_jerk_tianji both, through specOverrides.",
   "armature": [
     0.474971,
     0.460209,
@@ -64,7 +64,18 @@
         "mode": "damper",
         "margin": 0.05,
         "influence": 0.1,
-        "stop_distance": 0.0025
+        "stop_distance": 0.0025,
+        "couplings": [
+          {
+            "first": 5,
+            "second": 6,
+            "intercept": 1.928589,
+            "slope": 1.025,
+            "margin": 0.15,
+            "influence": 0.3,
+            "max_approach_speed": 1.0
+          }
+        ]
       },
       "reference_velocity_cutoff": 10.0,
       "target_filter": {
