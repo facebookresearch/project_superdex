@@ -47,6 +47,8 @@
   const TOUCH = navigator.maxTouchPoints > 0;
   // How far from a body a finger can land and still grab it [CSS px].
   const TOUCH_RADIUS = 16;
+  // An arrow key turns or pans the camera as a drag of this many CSS pixels would.
+  const KEY_STEP = 20;
   // How often a touch device refreshes where the grabbable bodies are on screen [ms].
   const TARGETS_PERIOD = 200;
   // How often a replay's scrub bar follows playback [ms].
@@ -273,6 +275,7 @@
       pointer: message => M._superdex_pointer(message.kind, message.x, message.y),
       touch: message => M._superdex_touch(message.kind, message.x, message.y, message.radius),
       orbit: message => M._superdex_orbit(message.dx, message.dy, message.zoom),
+      pan: message => M._superdex_pan(message.dx, message.dy),
       wheel: message => M._superdex_wheel(message.deltaY),
       resize: message =>
         M._superdex_resize(message.width, message.height, message.cssWidth, message.cssHeight),
@@ -481,6 +484,8 @@
       this._scrubbedAt = 0;
       // A replay that does not loop has played to its end: play starts it over.
       this._ended = false;
+      // The shot a replay's view resets to: the last one chosen.
+      this._homeShot = '';
       this._buildDom();
       this._ready = this._prepare();
     }
@@ -540,7 +545,8 @@
 
     async setCamera(camera) {
       const result = await this.command(Object.assign({op: 'camera'}, camera));
-      if (['target', 'yaw', 'pitch', 'distance'].some(key => camera && camera[key] !== undefined)) {
+      const moves = ['target', 'yaw', 'pitch', 'distance'];
+      if (moves.some(key => camera && camera[key] !== undefined)) {
         this._cameraMoved();
       }
       return result.camera;
@@ -548,6 +554,18 @@
 
     getCamera() {
       return this.command({op: 'camera'}).then(result => result.camera);
+    }
+
+    // Back to the scene's own view: a replay's last chosen shot, or the camera it loaded with.
+    _resetView() {
+      // Nothing to go back to before the first load.
+      if (!this.info) {
+        return Promise.resolve();
+      }
+      if (this._isReplay(this.src) && this.info.shots && this.info.shots.length) {
+        return this.setShot(this._homeShot || this.info.shots[0]);
+      }
+      return this.setCamera(this.info.camera);
     }
 
     // Applies one of the scene's loads live instead of its script: a magnitude (force, torque, joint
@@ -602,6 +620,7 @@
       if (this.options.show && info.show && this.options.show !== info.show) {
         info.show = (await apply({op: 'show', mode: this.options.show})).show;
       }
+      this._homeShot = info.shot;
     }
 
     poses() {
@@ -629,6 +648,7 @@
       const result = await this.command({op: 'shot', name});
       if (this.info) {
         this.info.shot = result.shot;
+        this._homeShot = result.shot || this._homeShot;
       }
       this._syncReplayBar();
       return result.shot;
@@ -1101,13 +1121,26 @@
     }
 
     _bindFrame() {
+      // With focus: arrows turn the camera, Shift+arrows pan it, Home resets the view.
+      const arrows = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]};
       this._frame.addEventListener('keydown', event => {
-        if (event.target !== this._frame || !this._runtime) {
+        // The browser keeps its own shortcuts (Alt+Left, Ctrl+R, ...).
+        if (event.target !== this._frame || !this._runtime || event.altKey || event.ctrlKey ||
+            event.metaKey) {
           return;
         }
+        const arrow = arrows[event.key];
         if (event.key === ' ' && this._pauseButton) {
           event.preventDefault();
           this._togglePause().catch(() => {});
+        } else if (arrow) {
+          event.preventDefault();
+          const [dx, dy] = arrow.map(a => a * KEY_STEP);
+          this._post(event.shiftKey ? {type: 'pan', dx, dy} : {type: 'orbit', dx, dy, zoom: 1});
+          this._cameraMoved();
+        } else if (event.key === 'Home') {
+          event.preventDefault();
+          this._resetView().catch(() => {});
         } else if (event.key === 'r' || event.key === 'R') {
           // A replay starts playback over; another scene restarts.
           (this._isReplay(this.src) ? this.seek(0) : this.reset()).catch(() => {});
@@ -1115,10 +1148,11 @@
       });
     }
 
-    // Mouse and pen: drag a body to pull it, drag elsewhere to orbit; the wheel zooms once the scene
-    // has focus (or with Ctrl), otherwise it scrolls the page. Touch: one finger on a body grabs it,
-    // elsewhere it scrolls the page; two fingers turn and zoom the camera. The canvas is new for
-    // each runtime.
+    // Mouse and pen: drag a body to pull it, drag elsewhere to orbit; right-, middle- or Shift-drag
+    // pans; double-click resets the view; the wheel zooms once the scene has focus (or with Ctrl),
+    // otherwise it scrolls the page. Touch: one finger on a body grabs it, elsewhere it scrolls the
+    // page; two fingers turn and zoom the camera; a double tap and a long press do what the browser
+    // does. The canvas is new for each runtime.
     _bindCanvas() {
       const canvas = this._canvas;
       const point = event => {
@@ -1126,23 +1160,47 @@
         return {x: event.clientX - rect.left, y: event.clientY - rect.top};
       };
       let dragging = false;
+      let panning = null; // where a pan drag was last
+      let pointerType = 'mouse'; // the last pointer down's
+      canvas.addEventListener('contextmenu', event => {
+        if (pointerType !== 'touch') {
+          event.preventDefault();
+        }
+      });
+      canvas.addEventListener('dblclick', () => {
+        if (pointerType !== 'touch') {
+          this._resetView().catch(() => {});
+        }
+      });
       canvas.addEventListener('pointerdown', event => {
+        pointerType = event.pointerType;
         if (event.pointerType === 'touch') {
           return;
         }
         this._lastActive = ++activityClock;
         this._frame.focus({preventScroll: true});
-        dragging = true;
         canvas.setPointerCapture(event.pointerId);
+        if (event.button === 1 || event.button === 2 || (event.button === 0 && event.shiftKey)) {
+          event.preventDefault(); // no autoscroll on the middle button
+          panning = point(event);
+          return;
+        }
+        dragging = true;
         this._post(Object.assign({type: 'pointer', kind: 0}, point(event)));
       });
       canvas.addEventListener('pointermove', event => {
-        if (dragging) {
+        if (panning) {
+          const at = point(event);
+          this._post({type: 'pan', dx: at.x - panning.x, dy: at.y - panning.y});
+          panning = at;
+          this._cameraMoved();
+        } else if (dragging) {
           this._post(Object.assign({type: 'pointer', kind: 1}, point(event)));
           this._cameraMoved();
         }
       });
       const up = event => {
+        panning = null;
         if (dragging) {
           dragging = false;
           this._post(Object.assign({type: 'pointer', kind: 2}, point(event)));

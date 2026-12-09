@@ -10,10 +10,13 @@ WebGL2, in a worker for each scene so the page stays responsive.
 
 The scene starts when the visitor clicks it (or when it scrolls into view, with `autoplay`).
 
-- Mouse: drag a body (a rigid body, a moving link, or a soft or rod actor) to pull it, drag empty space to orbit; the wheel zooms once the scene has focus
+- Mouse: drag a body (a rigid body, a moving link, or a soft or rod actor) to pull it, drag empty space to orbit; right-, middle- or Shift-drag pans; double-click resets the view; the wheel zooms once the scene has focus
   (or with Ctrl), and otherwise scrolls the page.
+- Keys, once the scene has focus: arrows turn the camera, Shift+arrows pan it, Home resets the view
+  (a replay's shot, or the scene's own camera).
 - Touch: one finger on a body grabs it (within 16 px of it), anywhere else it scrolls the page; two
-  fingers turn and zoom the camera. A hint says so when the scene first shows.
+  fingers turn and zoom the camera; a double tap and a long press do what the browser does. A hint
+  says so when the scene first shows.
 
 ## What a scene is
 

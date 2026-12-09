@@ -132,6 +132,7 @@ class Viewer {
   void OnPointer(int kind, double x, double y);
   void OnTouch(int kind, double x, double y, double radius);
   void Orbit(double dx, double dy, double zoom);
+  void Pan(double dx, double dy);
   void OnWheel(double deltaY);
   void Resize(int width, int height, double cssWidth, double cssHeight);
 
@@ -636,6 +637,16 @@ void Viewer::Orbit(double dx, double dy, double zoom) {
   }
 }
 
+void Viewer::Pan(double dx, double dy) {
+  if (_scene != nullptr) {
+    _scene->OnCameraMoved();
+  }
+  // At the target's depth, the scene follows the pointer.
+  double const metersPerPixel =
+      2.0 * _camera.distance * std::tan(0.5 * DegreesToRadians(_fieldOfView)) / _cssHeight;
+  PanOrbitCamera(_camera, -dx * metersPerPixel, dy * metersPerPixel);
+}
+
 void Viewer::OnWheel(double deltaY) {
   if (_scene != nullptr) {
     _scene->OnCameraMoved();
@@ -722,6 +733,12 @@ EMSCRIPTEN_KEEPALIVE void superdex_touch(int kind, double x, double y, double ra
 EMSCRIPTEN_KEEPALIVE void superdex_orbit(double dx, double dy, double zoom) {
   if (superdex::web::g_viewer != nullptr) {
     superdex::web::g_viewer->Orbit(dx, dy, zoom);
+  }
+}
+
+EMSCRIPTEN_KEEPALIVE void superdex_pan(double dx, double dy) {
+  if (superdex::web::g_viewer != nullptr) {
+    superdex::web::g_viewer->Pan(dx, dy);
   }
 }
 

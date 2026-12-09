@@ -27,6 +27,8 @@
 //     canvas' top left. Kinds: 0 down, 1 move, 2 up.
 //   - superdex_touch(kind, x, y, radius): a finger, which grabs the nearest body within radius of
 //     where it lands, and superdex_orbit(dx, dy, zoom): two fingers turning and zooming the camera.
+//   - superdex_pan(dx, dy): slides the camera so that the scene at the target's depth follows a
+//     drag of (dx, dy) CSS pixels.
 //   - superdex_resize(width, height, cssWidth, cssHeight): the drawing buffer [px] and CSS size.
 // and through the module object:
 //   - Module.running (host -> runtime): it steps and draws only while true. Before, it draws a few

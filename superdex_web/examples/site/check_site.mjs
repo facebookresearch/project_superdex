@@ -231,6 +231,97 @@ await attempt('touch', async () => {
   page.close();
 });
 
+// index.html with a mouse and keys: the plain wheel scrolls the page until the scene is clicked,
+// Ctrl+wheel zooms anyway, right-, middle- and Shift-drag pan, double-click resets the view, and
+// keys turn, pan and reset the view only while the scene has focus.
+await attempt('camera', async () => {
+  const page = await open('index.html');
+  await page.run(`document.body.style.minHeight = '3000px'; const el = document.querySelector('superdex-scene');
+    const revealed = wait(el, 'revealed'); await el.start(); await revealed;`);
+  const camera = () => page.run(`return await document.querySelector('superdex-scene').getCamera();`);
+  const center = () => page.run(`const r = document.querySelector('superdex-scene').getBoundingClientRect();
+    return {x: r.x + r.width / 2, y: r.y + r.height / 2};`);
+  const mouse = (type, x, y, extra) => page.send('Input.dispatchMouseEvent', Object.assign({type, x, y}, extra));
+  const wheel = async (deltaY, modifiers = 0) => {
+    const at = await center();
+    // A pointer over the scene first, as a real wheel has.
+    await mouse('mouseMoved', at.x, at.y);
+    await mouse('mouseWheel', at.x, at.y, {deltaX: 0, deltaY, modifiers});
+    await sleep(400);
+  };
+  const key = async (key, modifiers = 0) => {
+    const codes = {ArrowLeft: 37, ArrowUp: 38, Home: 36};
+    const event = {key, code: key, windowsVirtualKeyCode: codes[key], modifiers};
+    await page.send('Input.dispatchKeyEvent', Object.assign({type: 'keyDown'}, event));
+    await page.send('Input.dispatchKeyEvent', Object.assign({type: 'keyUp'}, event));
+    await sleep(300);
+  };
+  const moved = (a, b) => Math.hypot(...a.target.map((v, i) => v - b.target[i]));
+  const same = (a, b) => moved(a, b) < 1e-6 && a.yaw === b.yaw && a.distance === b.distance;
+  const home = await camera();
+
+  await wheel(300);
+  const scrolled = await page.run(`const y = window.scrollY; window.scrollTo(0, 0); return y;`);
+  let now = await camera();
+  check('camera: before a click, the wheel scrolls the page', scrolled > 0 && now.distance === home.distance,
+    `page scrolled ${scrolled} px, distance ${home.distance.toFixed(3)} -> ${now.distance.toFixed(3)} m`);
+  await sleep(300);
+  await wheel(-300, 2);
+  now = await camera();
+  check('camera: Ctrl+wheel zooms', now.distance < home.distance * 0.9,
+    `distance ${home.distance.toFixed(3)} -> ${now.distance.toFixed(3)} m`);
+
+  let before = now;
+  const at = await center();
+  const drags = [
+    ['right', {button: 'right', buttons: 2}],
+    ['middle', {button: 'middle', buttons: 4}],
+    ['Shift', {button: 'left', buttons: 1, modifiers: 8}],
+  ];
+  for (const [name, held] of drags) {
+    await mouse('mousePressed', at.x, at.y, Object.assign({clickCount: 1}, held));
+    for (let i = 1; i <= 10; ++i) {
+      await mouse('mouseMoved', at.x + 10 * i, at.y, held);
+      await sleep(30);
+    }
+    await mouse('mouseReleased', at.x + 100, at.y, Object.assign({}, held, {buttons: 0, clickCount: 1}));
+    await sleep(300);
+    now = await camera();
+    check(`camera: ${name}-drag pans`, moved(now, before) > 0.02 && now.yaw === before.yaw,
+      `target moved ${(moved(now, before) * 100).toFixed(1)} cm, yaw ${before.yaw.toFixed(1)} -> ${now.yaw.toFixed(1)}`);
+    before = now;
+  }
+  await wheel(300);
+  now = await camera();
+  check('camera: once clicked, the plain wheel zooms', now.distance > before.distance * 1.1,
+    `distance ${before.distance.toFixed(3)} -> ${now.distance.toFixed(3)} m`);
+
+  before = now;
+  await key('ArrowLeft');
+  const turned = await camera();
+  await key('ArrowUp', 8);
+  const panned = await camera();
+  await key('Home');
+  const reset = await camera();
+  check('camera: with focus, arrows turn, Shift+arrows pan and Home resets the view',
+    turned.yaw !== before.yaw && moved(panned, turned) > 0.005 && same(reset, home),
+    `yaw ${before.yaw.toFixed(1)} -> ${turned.yaw.toFixed(1)}, pan ${(moved(panned, turned) * 100).toFixed(1)} cm, ` +
+      `reset to the start: ${same(reset, home)}`);
+  await key('ArrowLeft');
+  for (const type of ['mousePressed', 'mouseReleased', 'mousePressed', 'mouseReleased']) {
+    await mouse(type, at.x, at.y, {button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 2});
+  }
+  await sleep(300);
+  now = await camera();
+  check('camera: double-click resets the view', same(now, home), `yaw ${now.yaw.toFixed(1)}, home ${home.yaw.toFixed(1)}`);
+  await page.run(`document.querySelector('superdex-scene').shadowRoot.activeElement.blur();`);
+  await key('ArrowLeft');
+  const unfocused = await camera();
+  check('camera: without focus, keys leave the camera alone', unfocused.yaw === now.yaw,
+    `yaw ${now.yaw.toFixed(1)} -> ${unfocused.yaw.toFixed(1)}`);
+  page.close();
+});
+
 // compare.html: two workers in lockstep, and the page thread stays free.
 await attempt('compare', async () => {
   const page = await open('compare.html');

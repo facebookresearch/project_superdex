@@ -18,6 +18,8 @@
 
 #include <superdex_physics.h>
 
+#include <cmath>
+
 namespace superdex::web {
 
 /* @brief The camera orbits a target point; yaw is about Z, from X, and pitch is above the XY
@@ -28,5 +30,18 @@ struct OrbitCamera {
   double distance = 1.6; // [m]
   mochi::Real3 target = {0.35_r, 0_r, 0.35_r}; // [m]
 };
+
+/* @brief Slides the camera without turning it: moves the target @p right and @p up [m] along the
+ * view's right and up axes. */
+inline void PanOrbitCamera(OrbitCamera& camera, double right, double up) {
+  double const sinYaw = std::sin(camera.yaw);
+  double const cosYaw = std::cos(camera.yaw);
+  double const sinPitch = std::sin(camera.pitch);
+  camera.target = camera.target +
+      mochi::Real3{
+          static_cast<mochi::real>(-right * sinYaw - up * sinPitch * cosYaw),
+          static_cast<mochi::real>(right * cosYaw - up * sinPitch * sinYaw),
+          static_cast<mochi::real>(up * std::cos(camera.pitch))};
+}
 
 } // namespace superdex::web
