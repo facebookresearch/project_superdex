@@ -65,10 +65,22 @@ fill in its **SuperDex Robotics → Player Start** properties:
 
 Each roboperator retargets the tracked hand onto its bot and simulates it in SuperDex Physics.
 The current Sampler and Kitchen levels use `/SuperDexAssets/utilities/BP_RoboperatorSpawner`
-for their selectable proxy hands and virtual FR3/DG-5F or Tianji/Wuji combos. Configure its
-left/right lists and **Spawn Transform** rather than populating both that spawner and the pawn's
-poseable lists with the same actors. To make your own roboperator, see
+for their selectable proxy hands and virtual FR3/DG-5F or Tianji/Wuji combos. In **Left Spawn List**
+and **Right Spawn List**, choose a **Roboperator Class**, **Spawn Relative To**, and a
+**Roboperator to Spawn Frame** transform for each entry. **Player VR Root** attaches the roboperator
+to the player's tracking origin so it moves with the pawn. **Spawner** places the roboperator
+relative to the spawner and leaves it unattached. The player controller's keybinds affect the pawn's configured poseable and every
+spawner with **Listen for Player Poseable Actions** enabled. Each hand applies its last accepted
+list selection on the next tick. To make your own roboperator, see
 [Tutorial: Roboperator from a Studio IK Config](./roboperator.mdx).
+
+:::note Debug visibility after spawning
+
+Spawned roboperators keep the visibility authored in their Blueprint. The debug visibility keybind
+flips a separate state. The first press after spawning may not visibly change the roboperator if
+its Blueprint’s debug visualization already matches the new state.
+
+:::
 
 <Figure
   src={playerStartImage}
@@ -80,12 +92,19 @@ poseable lists with the same actors. To make your own roboperator, see
 
 ## 4. Optional: spawn prefabs one at a time
 
-`/SuperDexAssets/utilities/BP_PrefabSpawner` holds a `Prefabs` array of prefab Blueprints and
-spawns one at a time at its **Spawn Transform**, destroying the previous one. Use the
-level's keyboard overlay and the spawner's Event Graph for the switching and reset bindings.
-Add the Blueprint to your level and edit `Prefabs` to use your own prefabs. In Sampler, the
-placed spawner may retain the instance
-name `BP_Sampler_PrefabSpawner`; the reusable asset is now `BP_PrefabSpawner`.
+`/SuperDexAssets/utilities/BP_PrefabSpawner` holds a **Prefab Spawn List**. Each entry has a
+**Prefab Class** and a **Prefab to Spawner** transform. Leave the class as **None**
+to clear the current prefab for that step without skipping the slot. The roboperator spawn lists
+also treat **None** as an empty step for the selected hand. Use **Initial Prefab Index** to choose
+which entry is selected at startup. The Blueprint's Event Graph owns the key bindings: **N** for next,
+**B** for previous, and **M** to respawn the selected slot. You can rebind those keys there.
+
+Both spawners expose **Spawn Next**, **Spawn Previous**, **Spawn at Index**, **Spawn Entry**,
+**Respawn Selected**, **Clear**, and **Get Active Actor**. The roboperator versions take handedness.
+Spawn and clear calls queue work and report whether the request was accepted. To modify a newly spawned
+actor from a Level Blueprint, bind to **On Spawned**. It fires after a successful spawn, not for
+an empty slot or a failure. The roboperator event also reports which hand spawned the actor.
+In Sampler, the placed instance may still be named `BP_Sampler_PrefabSpawner`.
 
 ## 5. Play
 
