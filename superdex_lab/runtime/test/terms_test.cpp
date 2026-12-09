@@ -19,6 +19,7 @@
 #include "terms.h"
 #include "test_kinds.h"
 
+#include <superdex_lab/lab_kinds.h>
 #include <superdex_lab/task_env_config.h>
 #include <superdex_lab/term.h>
 
@@ -27,8 +28,10 @@
 #include <gtest/gtest.h>
 #include <picojson/picojson.h>
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -259,6 +262,237 @@ TEST(TaskTermsTest, FeatureReductionsReadMagnitudes) {
   EXPECT_EQ(value("feature_any_above", R"(, "threshold": 0.41)"), 0.0);
   EXPECT_EQ(value("feature_any_above", R"(, "thresholds": [1, 0.4, 1, 1])"), 1.0);
   EXPECT_EQ(value("feature_any_above", R"(, "thresholds": [0.31, 0.41, 1, 1])"), 0.0);
+}
+
+class CoreFeatureTermsTest : public testing::Test {
+ protected:
+  void SetUp() override {
+    RegisterCoreKinds(kinds);
+  }
+
+  double Value(
+      std::string const& kind,
+      std::string const& params,
+      std::vector<std::vector<float>> const& values) {
+    std::vector<std::pair<std::string, int>> features;
+    features.reserve(values.size());
+    for (std::size_t i = 0; i < values.size(); ++i) {
+      features.emplace_back("f" + std::to_string(i), static_cast<int>(values[i].size()));
+    }
+    std::string error;
+    auto harness =
+        TermHarness::Create(Spec("value", kind, params), false, kinds, features, 0.05, error);
+    EXPECT_NE(harness, nullptr) << error;
+    return harness ? harness->Evaluate(values, 1, TaskOutcome::Running)
+                   : std::numeric_limits<double>::quiet_NaN();
+  }
+
+  LabKinds kinds;
+};
+
+TEST_F(CoreFeatureTermsTest, KernelsReduceTheRawVectorBeforeShaping) {
+  std::string const norm = R"({"feature":"f0","std":2,"reduce":"norm"})";
+  EXPECT_NEAR(Value("feature_tanh", norm, {{-3, -4}}), 1.0 - std::tanh(2.5), 1e-12);
+  EXPECT_NEAR(Value("feature_exp", norm, {{-3, -4}}), std::exp(-2.5), 1e-12);
+  EXPECT_NEAR(Value("feature_gaussian", norm, {{-3, -4}}), std::exp(-6.25), 1e-12);
+  EXPECT_NEAR(
+      Value("feature_gaussian", R"({"feature":"f0","std":2,"reduce":"sum"})", {{2, -6}}),
+      std::exp(-4.0),
+      1e-12);
+  EXPECT_NEAR(
+      Value("feature_gaussian", R"({"feature":"f0","std":2,"reduce":"mean"})", {{2, -6}}),
+      std::exp(-1.0),
+      1e-12);
+}
+
+TEST_F(CoreFeatureTermsTest, KernelsAndLegacyTermsReadTheSpecifiedSlice) {
+  EXPECT_NEAR(
+      Value(
+          "feature_gaussian",
+          R"({"feature":"f0","first":1,"count":2,"std":5,"reduce":"norm"})",
+          {{99, -3, 4, 99}}),
+      std::exp(-1.0),
+      1e-12);
+  EXPECT_DOUBLE_EQ(
+      Value("feature_l1", R"({"feature":"f0","first":1,"count":2})", {{99, -3, 4, 99}}), 7.0);
+  EXPECT_DOUBLE_EQ(
+      Value("squared_norm", R"({"feature":"f0","first":1,"count":2})", {{99, -3, 4, 99}}), 25.0);
+}
+
+TEST_F(CoreFeatureTermsTest, WeightedSumReducesUnequalWidthsAndAcceptsSignedBroadcastWeights) {
+  std::vector<std::vector<float>> const values{{3, 4}, {-1}};
+  EXPECT_DOUBLE_EQ(
+      Value("weighted_sum", R"({"features":["f0","f1"],"weights":[2,-3],"reduce":"sum"})", values),
+      17.0);
+  EXPECT_DOUBLE_EQ(
+      Value("weighted_sum", R"({"features":["f0","f1"],"weights":[2,-3],"reduce":"norm"})", values),
+      7.0);
+  EXPECT_DOUBLE_EQ(
+      Value("weighted_sum", R"({"features":["f0","f1"],"weights":[2,-3],"reduce":"mean"})", values),
+      10.0);
+  EXPECT_DOUBLE_EQ(
+      Value("weighted_sum", R"({"features":["f0","f1"],"reduce":"sum"})", values), 6.0);
+  EXPECT_DOUBLE_EQ(
+      Value("weighted_sum", R"({"features":["f0","f1"],"weights":[-2],"reduce":"sum"})", values),
+      -12.0);
+}
+
+TEST_F(CoreFeatureTermsTest, KernelsRequireStdAndAllNewKindsRequireReduce) {
+  for (std::string const kind : {"feature_tanh", "feature_gaussian", "feature_exp"}) {
+    SCOPED_TRACE(kind);
+    std::string error;
+    EXPECT_EQ(
+        TermHarness::Create(
+            Spec("bad", kind, R"({"feature":"f0","reduce":"norm"})"),
+            false,
+            kinds,
+            {{"f0", 2}},
+            0.05,
+            error),
+        nullptr);
+    EXPECT_NE(error.find("missing key 'std'"), std::string::npos) << error;
+  }
+  for (auto const& [kind, params] : std::vector<std::pair<std::string, std::string>>{
+           {"feature_tanh", R"({"feature":"f0","std":1})"},
+           {"feature_gaussian", R"({"feature":"f0","std":1})"},
+           {"feature_exp", R"({"feature":"f0","std":1})"},
+           {"weighted_sum", R"({"features":["f0"]})"}}) {
+    SCOPED_TRACE(kind);
+    std::string error;
+    EXPECT_EQ(
+        TermHarness::Create(Spec("bad", kind, params), false, kinds, {{"f0", 2}}, 0.05, error),
+        nullptr);
+    EXPECT_NE(error.find("missing key 'reduce'"), std::string::npos) << error;
+  }
+}
+
+TEST_F(CoreFeatureTermsTest, TanhAndExpRejectSignedReductions) {
+  for (std::string const kind : {"feature_tanh", "feature_exp"}) {
+    for (std::string const params :
+         {R"({"feature":"f0","std":1,"reduce":"sum"})",
+          R"({"feature":"f0","std":1,"reduce":"mean"})"}) {
+      SCOPED_TRACE(kind + " " + params);
+      std::string error;
+      EXPECT_EQ(
+          TermHarness::Create(Spec("bad", kind, params), false, kinds, {{"f0", 2}}, 0.05, error),
+          nullptr);
+      EXPECT_NE(error.find("reduce must be norm"), std::string::npos) << error;
+    }
+  }
+}
+
+TEST_F(CoreFeatureTermsTest, InvalidKernelParamsAndRangesRefuseBinding) {
+  for (std::string const kind : {"feature_tanh", "feature_gaussian", "feature_exp"}) {
+    for (std::string const params :
+         {R"({"feature":"missing","std":1,"reduce":"norm"})",
+          R"({"feature":"f0","std":0,"reduce":"norm"})",
+          R"({"feature":"f0","std":-1,"reduce":"norm"})",
+          R"({"feature":"f0","std":1e309,"reduce":"norm"})",
+          R"({"feature":"f0","std":"bad","reduce":"norm"})",
+          R"({"feature":"f0","std":1,"reduce":"rms"})",
+          R"({"feature":"f0","std":1,"reduce":"norm","typo":1})",
+          R"({"feature":"f0","std":1,"reduce":"norm","first":-1})",
+          R"({"feature":"f0","std":1,"reduce":"norm","count":0})",
+          R"({"feature":"f0","std":1,"reduce":"norm","first":1,"count":2})",
+          R"({"feature":"f0","std":1,"reduce":"norm","first":2147483647,"count":1})",
+          R"({"feature":"f0","std":1,"reduce":"norm","count":2147483647})"}) {
+      SCOPED_TRACE(kind + " " + params);
+      std::string error;
+      auto harness =
+          TermHarness::Create(Spec("bad", kind, params), false, kinds, {{"f0", 2}}, 0.05, error);
+      EXPECT_EQ(harness, nullptr);
+      EXPECT_FALSE(error.empty());
+    }
+  }
+}
+
+TEST_F(CoreFeatureTermsTest, InvalidWeightedSumsAndLegacySlicesRefuseBinding) {
+  for (std::string const params :
+       {R"({"reduce":"sum"})",
+        R"({"features":[],"reduce":"sum"})",
+        R"({"features":["f0"],"weights":[],"reduce":"sum"})",
+        R"({"features":["f0","f1"],"weights":[1,2,3],"reduce":"sum"})",
+        R"({"features":["missing"],"reduce":"sum"})",
+        R"({"features":["f0"],"reduce":"bad"})",
+        R"({"features":["f0"],"weights":["bad"],"reduce":"sum"})"}) {
+    std::string error;
+    EXPECT_EQ(
+        TermHarness::Create(
+            Spec("bad", "weighted_sum", params), false, kinds, {{"f0", 2}, {"f1", 1}}, 0.05, error),
+        nullptr);
+    EXPECT_FALSE(error.empty());
+  }
+  for (std::string const kind : {"feature_l1", "squared_norm"}) {
+    std::string error;
+    EXPECT_EQ(
+        TermHarness::Create(
+            Spec("bad", kind, R"({"feature":"f0","first":2147483647,"count":1})"),
+            false,
+            kinds,
+            {{"f0", 2}},
+            0.05,
+            error),
+        nullptr);
+    EXPECT_FALSE(error.empty());
+  }
+}
+
+TEST_F(CoreFeatureTermsTest, FiniteInputsWithOverscaleSaturateAtZero) {
+  float const large = std::numeric_limits<float>::max();
+  std::string const tinyScale = R"({"feature":"f0","std":1e-300,"reduce":"norm"})";
+  for (std::string const kind : {"feature_tanh", "feature_gaussian", "feature_exp"}) {
+    SCOPED_TRACE(kind);
+    EXPECT_DOUBLE_EQ(Value(kind, tinyScale, {{-large, large}}), 0.0);
+    EXPECT_DOUBLE_EQ(Value(kind, tinyScale, {{0, 0}}), 1.0);
+  }
+  EXPECT_DOUBLE_EQ(
+      Value("feature_gaussian", R"({"feature":"f0","std":1e-300,"reduce":"sum"})", {{-large}}),
+      0.0);
+}
+
+TEST_F(CoreFeatureTermsTest, NonfiniteFeatureSamplesAreNotHiddenByBoundedKernels) {
+  for (float const value :
+       {std::numeric_limits<float>::infinity(),
+        -std::numeric_limits<float>::infinity(),
+        std::numeric_limits<float>::quiet_NaN()}) {
+    for (std::string const kind : {"feature_tanh", "feature_gaussian", "feature_exp"}) {
+      EXPECT_TRUE(std::isnan(Value(kind, R"({"feature":"f0","std":1,"reduce":"norm"})", {{value}})))
+          << kind;
+    }
+    EXPECT_TRUE(
+        std::isnan(Value(
+            "weighted_sum", R"({"features":["f0"],"weights":[0],"reduce":"sum"})", {{value}})));
+  }
+}
+
+TEST_F(CoreFeatureTermsTest, CompatibilityRegistrarsReuseTheCoreFactories) {
+  auto const l1 = kinds.Terms().Find("feature_l1")->make;
+  auto const squares = kinds.Terms().Find("squared_norm")->make;
+  auto const size = kinds.Terms().All().size();
+  RegisterFeatureL1(kinds);
+  RegisterSquaredNorm(kinds);
+  EXPECT_EQ(kinds.Terms().All().size(), size);
+  LabKinds subset;
+  RegisterFeatureL1(subset);
+  RegisterSquaredNorm(subset);
+  EXPECT_EQ(subset.Terms().Find("feature_l1")->make, l1);
+  EXPECT_EQ(subset.Terms().Find("squared_norm")->make, squares);
+}
+
+TEST_F(TermsTest, GenericKernelRewardsKeepWeightTimesRateTimesDt) {
+  std::string const params = R"({"feature":"action","std":2,"reduce":"norm"})";
+  config.rewards = {Spec("shape", "feature_tanh", params)};
+  config.rewards.front().weight = 3;
+  config.metrics = {Spec("shape_metric", "feature_gaussian", params)};
+  ComponentTestBed bed{config, test::AllKinds()};
+  ASSERT_TRUE(bed.Built()) << bed.BuildError();
+  int const width = bed.Env().Spec().action.Dim();
+  bed.Reset();
+  bed.Step(std::vector<float>(width, 0.5f));
+  double const x = std::sqrt(static_cast<double>(width)) * 0.5 / 2.0;
+  EXPECT_NEAR(
+      bed.Terms().rewards[0], 3.0 * (1.0 - std::tanh(x)) * bed.Env().Spec().controlDt, 1e-6);
+  EXPECT_NEAR(bed.Terms().metrics[0], std::exp(-x * x), 1e-6);
 }
 
 // actuator_limits charges each joint's worst value inside its band: a position (its distance past

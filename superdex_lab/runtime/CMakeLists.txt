@@ -37,6 +37,7 @@ superdex_lab_add_library(superdex_lab_runtime
     src/dr/fields.cpp
     src/dr/inertia.cpp
     src/engine_settings.cpp
+    src/feature_terms.cpp
     src/finite_state.cpp
     src/lab_kinds.cpp
     src/log_repeats.cpp

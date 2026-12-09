@@ -108,7 +108,7 @@ extern template class KindList<TermKind>;
 extern template class KindList<CurriculumKind>;
 extern template class KindList<ScriptedPolicyKind>;
 
-/// Registers the kinds any task may name, eight terms:
+/// Registers the core's task-independent terms:
 /// - `task_success` {}: 1 on the decision that ends its episode in success (the task's success
 ///   criteria held for their dwell time), else 0.
 /// - `feature` {"feature"}: a one-wide feature's value, for metrics such as a command's (mjlab's
@@ -135,6 +135,22 @@ extern template class KindList<ScriptedPolicyKind>;
 ///   decision on which `clearedBy` is at least 0.5 (that decision's value still latched), e.g. a
 ///   turn goal's rewards paid only if both pads held the layer whenever it was off its lattice,
 ///   until the goal is reached.
+/// - `feature_l1`, `squared_norm` {"feature", "first": 0, "count": the rest}: the sum of absolute
+///   values or squares of a feature slice. The slice must be non-empty and within the feature.
+/// - `feature_tanh`, `feature_gaussian`, `feature_exp` {"feature", "std", "reduce", "first": 0,
+///   "count": the rest}: reduce the slice and divide by `std`, then apply 1-tanh(x), exp(-x*x)
+///   or exp(-x), respectively. `std` is required, finite and positive. `reduce` is required:
+///   tanh and exp accept only the Euclidean `norm`; gaussian also accepts signed `sum` and
+///   `mean`. Finite source samples yield values in [0, 1]; non-finite samples propagate NaN.
+/// - `weighted_sum` {"features": [names], "weights": [1], "reduce"}: reduce each non-empty
+///   feature independently using the required `reduce` (`norm`, `sum` or `mean`), then sum its
+///   weighted value. One finite weight broadcasts, or provide one per feature; negative weights
+///   are allowed.
 void RegisterCoreKinds(LabKinds& kinds);
+
+/// Compatibility entry points for callers registering a task family without the core. These
+/// reductions are implemented and registered by the core; repeated registration is a no-op.
+void RegisterFeatureL1(LabKinds& kinds);
+void RegisterSquaredNorm(LabKinds& kinds);
 
 } // namespace superdex::lab

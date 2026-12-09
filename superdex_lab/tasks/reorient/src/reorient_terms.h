@@ -39,8 +39,8 @@ class LabKinds;
 /// - `action_high_freq_penalty` {"joints"}: |c − 2c₁ + c₂|² of the joint targets once two are
 ///   kept, else 0. State: [c₁, c₂, count], c the joints' width.
 /// - `torque_penalty` {"joints"}: Σ effort² (mjlab 1.6.0 has no effort limits to divide by).
-/// - `squared_norm` {"feature", "first": 0, "count": the rest}: Σ v² over `count` values of the
-///   feature from `first` (e.g. the arm's actions, the last 6 of `action`).
+/// - Core's `squared_norm` {"feature", "first": 0, "count": the rest}: Σ v² over a feature slice.
+///   The family keeps a compatibility registration for callers that have not registered the core.
 /// - `tip_slide_penalty` {"tips": link glob, "object", "contacts": [one feature per tip],
 ///   "contactThreshold": 0}: Σ over tips in contact of |v_tip − v_object|.
 /// - `cage_escape_penalty` {"object", "links", "upAxis", "margin": 0.01, "upMargin": 0.03,

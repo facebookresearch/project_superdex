@@ -41,7 +41,6 @@ constexpr std::string_view kHandPosePenalty = "hand_pose_penalty";
 constexpr std::string_view kActionRateCombined = "action_rate_combined";
 constexpr std::string_view kActionHighFreqPenalty = "action_high_freq_penalty";
 constexpr std::string_view kTorquePenalty = "torque_penalty";
-constexpr std::string_view kSquaredNorm = "squared_norm";
 constexpr std::string_view kTipSlidePenalty = "tip_slide_penalty";
 constexpr std::string_view kCageEscapePenalty = "cage_escape_penalty";
 constexpr std::string_view kFingerSelfCollisionPenalty = "finger_self_collision_penalty";
@@ -86,18 +85,6 @@ struct JointsParams {
 
   MOCHI_STRUCT_BEGIN(superdex::lab::reorient::JointsParams)
   MOCHI_FIELD(joints)
-  MOCHI_STRUCT_END()
-};
-
-struct SquaredNormParams {
-  std::string feature;
-  int first = 0;
-  std::optional<int> count;
-
-  MOCHI_STRUCT_BEGIN(superdex::lab::reorient::SquaredNormParams)
-  MOCHI_FIELD(feature)
-  MOCHI_FIELD(first)
-  MOCHI_FIELD(count)
   MOCHI_STRUCT_END()
 };
 
@@ -323,35 +310,8 @@ class SumOfSquares final : public Term {
   static std::unique_ptr<Term> Torque(TermBind& bind) {
     return Of(bind, names::kEffort);
   }
-  static std::unique_ptr<Term> Slice(TermBind& bind) {
-    auto const p = bind.Params<SquaredNormParams>();
-    if (!bind.Failed() && p.feature.empty()) {
-      bind.Fail("needs a feature");
-    }
-    if (bind.Failed()) {
-      return nullptr;
-    }
-    auto term = std::make_unique<SumOfSquares>();
-    int width = 0;
-    term->_feature = bind.Feature(p.feature, &width);
-    if (bind.Failed()) {
-      return nullptr;
-    }
-    int const count = p.count.value_or(width - p.first);
-    if (!(p.first >= 0 && count >= 1 && p.first + count <= width)) {
-      bind.Fail("first and count must pick values within the feature");
-      return nullptr;
-    }
-    term->_first = p.first;
-    term->_count = count;
-    return term;
-  }
   [[nodiscard]] double Value(TermView const& view, Span<float> /*state*/) const override {
-    Span<float const> const values = view.Feature(_feature);
-    if (_count < 0) {
-      return SquaredNorm(values);
-    }
-    return SquaredNorm({values.data() + _first, static_cast<std::size_t>(_count)});
+    return SquaredNorm(view.Feature(_feature));
   }
 
  private:
@@ -369,8 +329,6 @@ class SumOfSquares final : public Term {
     return term;
   }
   int _feature = -1;
-  int _first = 0;
-  int _count = -1;
 };
 
 class ActionRateCombined final : public Term {
@@ -892,7 +850,7 @@ void RegisterReorientTerms(LabKinds& kinds) {
   kinds.Register(TermKind{.name = kActionRateCombined, .make = &ActionRateCombined::Make});
   kinds.Register(TermKind{.name = kActionHighFreqPenalty, .make = &ActionHighFreqPenalty::Make});
   kinds.Register(TermKind{.name = kTorquePenalty, .make = &SumOfSquares::Torque});
-  kinds.Register(TermKind{kSquaredNorm, &SumOfSquares::Slice});
+  RegisterSquaredNorm(kinds);
   kinds.Register(TermKind{.name = kTipSlidePenalty, .make = &TipSlidePenalty::Make});
   kinds.Register(TermKind{.name = kCageEscapePenalty, .make = &CageEscapePenalty::Make});
   kinds.Register(

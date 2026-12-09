@@ -31,6 +31,39 @@ controller-registrar count. The catalog reflects `RegisterStandardKinds`, includ
 registrars in internal builds, and does not create a scene or engine or change which policy-file
 formats each command accepts.
 
+## Generic feature reward shapes
+
+The core provides `feature_tanh`, `feature_gaussian`, `feature_exp` and `weighted_sum`, so common
+shaping needs no new C++ term. For example, put this entry in `rewards`:
+
+```json
+{"name": "distance", "kind": "feature_tanh", "weight": 5,
+ "params": {"feature": "goal.error", "std": 0.1, "reduce": "norm"}}
+```
+
+Each kernel requires `std` and `reduce`. Choose a finite, positive `std` in the feature's units.
+Optional `first` and `count` select a non-empty slice. The kernel reduces that slice, then uses
+`x = reduced / std`:
+
+| Kind | Result | Allowed `reduce` |
+|---|---|---|
+| `feature_tanh` | `1 - tanh(x)` | Euclidean `norm` |
+| `feature_gaussian` | `exp(-x*x)` | `norm`, signed `sum`, signed `mean` |
+| `feature_exp` | `exp(-x)` | `norm` |
+
+Finite source samples yield a kernel value in [0, 1]. Non-finite source samples remain non-finite
+term results rather than being hidden by saturation. A reward remains `weight * value * control_dt`;
+a metric reads the value without timestep scaling.
+
+`weighted_sum` requires `features` and `reduce` (`norm`, signed `sum`, or signed `mean`). It
+reduces each feature independently, then sums the weighted values. By default the weight is 1;
+provide one finite weight to broadcast or one per feature. Negative weights and unequal feature
+widths are supported. Use separate weighted reward entries to combine several shaped kernels.
+
+`feature_l1` and `squared_norm` are implemented in the core with their existing slice params
+and arithmetic. Family-only registration retains compatibility forwarding. No authored labs
+are automatically switched to new reward shapes.
+
 ## `.superdex_lab`
 
 ### Typed authoring sections

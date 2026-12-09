@@ -16,6 +16,8 @@
 
 #include <superdex_lab/lab_kinds.h>
 
+#include "feature_terms.h"
+
 #include <mochi_core/utils/log.h>
 
 #include <algorithm>
@@ -467,6 +469,7 @@ void RegisterCoreKinds(LabKinds& kinds) {
   kinds.Register(TermKind{kFeatureAnyAbove, &FeatureAnyAbove::Make});
   kinds.Register(TermKind{kActuatorLimits, &ActuatorLimits::Make});
   kinds.Register(TermKind{kFeatureGated, &FeatureGated::Make});
+  RegisterFeatureTerms(kinds);
 }
 
 } // namespace superdex::lab
