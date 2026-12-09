@@ -1,0 +1,1738 @@
+{
+  "contactOverrides": [
+    {
+      "enable": false,
+      "linkA": "right_hand_C_MC",
+      "linkB": "right_index_PP"
+    },
+    {
+      "enable": false,
+      "linkA": "right_hand_C_MC",
+      "linkB": "right_middle_PP"
+    },
+    {
+      "enable": false,
+      "linkA": "right_hand_C_MC",
+      "linkB": "right_ring_PP"
+    },
+    {
+      "enable": false,
+      "linkA": "right_index_MP",
+      "linkB": "right_index_elastomer"
+    },
+    {
+      "enable": false,
+      "linkA": "right_middle_MP",
+      "linkB": "right_middle_elastomer"
+    },
+    {
+      "enable": false,
+      "linkA": "right_pinky_MC",
+      "linkB": "right_pinky_PP"
+    },
+    {
+      "enable": false,
+      "linkA": "right_pinky_MP",
+      "linkB": "right_pinky_elastomer"
+    },
+    {
+      "enable": false,
+      "linkA": "right_ring_MP",
+      "linkB": "right_ring_elastomer"
+    },
+    {
+      "enable": false,
+      "linkA": "right_thumb_PP",
+      "linkB": "right_thumb_elastomer"
+    }
+  ],
+  "defaultPose": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "joints": [
+    {
+      "name": "world_joint",
+      "type": "Hard"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.0745600014925003,
+        "viscous": 2.3799999326001853e-05
+      },
+      "inertia": 0.0026499999221414328,
+      "maxLimit": [
+        0,
+        0,
+        1.5707999467849731
+      ],
+      "minLimit": [
+        0,
+        0,
+        -0.1745329350233078
+      ],
+      "name": "right_index_MCP_FE",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.5000020265579224,
+          -0.5,
+          -0.5,
+          0.4999980032444
+        ],
+        "translation": [
+          0.0010000000474974513,
+          0.030300000682473183,
+          0.09589999914169312
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.0745600014925003,
+        "viscous": 2.3799999326001853e-05
+      },
+      "inertia": 0.0026499999221414328,
+      "maxLimit": [
+        0,
+        0,
+        0.3490999937057495
+      ],
+      "minLimit": [
+        0,
+        0,
+        -0.3490999937057495
+      ],
+      "name": "right_index_MCP_AA",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.7071083188056946,
+          0,
+          0,
+          0.707105278968811
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.012760000303387642,
+        "viscous": 4.059999810124282e-06
+      },
+      "inertia": 0.0006000000284984708,
+      "maxLimit": [
+        0,
+        0,
+        1.745300054550171
+      ],
+      "minLimit": [
+        0,
+        0,
+        0
+      ],
+      "name": "right_index_PIP",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.7071083188056946,
+          0,
+          0,
+          0.707105278968811
+        ],
+        "translation": [
+          0.04699999839067459,
+          0,
+          0
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.0037873799446970224,
+        "viscous": 1.2100000503778574e-06
+      },
+      "inertia": 0.0004199999966658652,
+      "maxLimit": [
+        0,
+        0,
+        1.396299958229065
+      ],
+      "minLimit": [
+        0,
+        0,
+        0
+      ],
+      "name": "right_index_DIP",
+      "parentLinkFromJoint": {
+        "translation": [
+          0.03150000050663948,
+          0,
+          0
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "name": "right_index_elastomer_fixed",
+      "type": "Hard"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.0745600014925003,
+        "viscous": 2.3799999326001853e-05
+      },
+      "inertia": 0.0026499999221414328,
+      "maxLimit": [
+        0,
+        0,
+        1.5707999467849731
+      ],
+      "minLimit": [
+        0,
+        0,
+        -0.1745329350233078
+      ],
+      "name": "right_middle_MCP_FE",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.5000020265579224,
+          -0.5,
+          -0.5,
+          0.4999980032444
+        ],
+        "translation": [
+          0,
+          0.009999999776482582,
+          0.09889999777078629
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.0745600014925003,
+        "viscous": 2.3799999326001853e-05
+      },
+      "inertia": 0.0026499999221414328,
+      "maxLimit": [
+        0,
+        0,
+        0.3490999937057495
+      ],
+      "minLimit": [
+        0,
+        0,
+        -0.3490999937057495
+      ],
+      "name": "right_middle_MCP_AA",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.7071083188056946,
+          0,
+          0,
+          0.707105278968811
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.012760000303387642,
+        "viscous": 4.059999810124282e-06
+      },
+      "inertia": 0.0006000000284984708,
+      "maxLimit": [
+        0,
+        0,
+        1.745300054550171
+      ],
+      "minLimit": [
+        0,
+        0,
+        0
+      ],
+      "name": "right_middle_PIP",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.7071083188056946,
+          0,
+          0,
+          0.707105278968811
+        ],
+        "translation": [
+          0.04699999839067459,
+          0,
+          0
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.0037873799446970224,
+        "viscous": 1.2100000503778574e-06
+      },
+      "inertia": 0.0004199999966658652,
+      "maxLimit": [
+        0,
+        0,
+        1.396299958229065
+      ],
+      "minLimit": [
+        0,
+        0,
+        0
+      ],
+      "name": "right_middle_DIP",
+      "parentLinkFromJoint": {
+        "translation": [
+          0.03150000050663948,
+          0,
+          0
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "name": "right_middle_elastomer_fixed",
+      "type": "Hard"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.012000000104308128,
+        "viscous": 4.199999966658652e-05
+      },
+      "inertia": 0.00011999999696854502,
+      "maxLimit": [
+        0,
+        0,
+        0.26179999113082886
+      ],
+      "minLimit": [
+        0,
+        0,
+        0
+      ],
+      "name": "right_pinky_CMC",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0,
+          0,
+          1,
+          -3.673209903354291e-06
+        ],
+        "translation": [
+          0.011359999887645245,
+          -0.02630000002682209,
+          0.0869000032544136
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.0745600014925003,
+        "viscous": 2.3799999326001853e-05
+      },
+      "inertia": 0.0026499999221414328,
+      "maxLimit": [
+        0,
+        0,
+        1.5707999467849731
+      ],
+      "minLimit": [
+        0,
+        0,
+        -0.1745329350233078
+      ],
+      "name": "right_pinky_MCP_FE",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.5,
+          -0.5,
+          0.5000020265579224,
+          0.4999980032444
+        ],
+        "translation": [
+          0.0083600003272295,
+          0.004800000227987766,
+          0
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.0745600014925003,
+        "viscous": 2.3799999326001853e-05
+      },
+      "inertia": 0.0026499999221414328,
+      "maxLimit": [
+        0,
+        0,
+        0.3490999937057495
+      ],
+      "minLimit": [
+        0,
+        0,
+        -0.3490999937057495
+      ],
+      "name": "right_pinky_MCP_AA",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.7071083188056946,
+          0,
+          0,
+          0.707105278968811
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.012760000303387642,
+        "viscous": 4.059999810124282e-06
+      },
+      "inertia": 0.0006000000284984708,
+      "maxLimit": [
+        0,
+        0,
+        1.745300054550171
+      ],
+      "minLimit": [
+        0,
+        0,
+        0
+      ],
+      "name": "right_pinky_PIP",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.7071083188056946,
+          0,
+          0,
+          0.707105278968811
+        ],
+        "translation": [
+          0.04699999839067459,
+          0,
+          0
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.0037873799446970224,
+        "viscous": 1.2100000503778574e-06
+      },
+      "inertia": 0.0004199999966658652,
+      "maxLimit": [
+        0,
+        0,
+        1.396299958229065
+      ],
+      "minLimit": [
+        0,
+        0,
+        0
+      ],
+      "name": "right_pinky_DIP",
+      "parentLinkFromJoint": {
+        "translation": [
+          0.03150000050663948,
+          0,
+          0
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "name": "right_pinky_elastomer_fixed",
+      "type": "Hard"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.0745600014925003,
+        "viscous": 2.3799999326001853e-05
+      },
+      "inertia": 0.0026499999221414328,
+      "maxLimit": [
+        0,
+        0,
+        1.5707999467849731
+      ],
+      "minLimit": [
+        0,
+        0,
+        -0.1745329350233078
+      ],
+      "name": "right_ring_MCP_FE",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.5000020265579224,
+          -0.5,
+          -0.5,
+          0.4999980032444
+        ],
+        "translation": [
+          0.001500000013038516,
+          -0.010300000198185444,
+          0.09290000051259995
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.0745600014925003,
+        "viscous": 2.3799999326001853e-05
+      },
+      "inertia": 0.0026499999221414328,
+      "maxLimit": [
+        0,
+        0,
+        0.3490999937057495
+      ],
+      "minLimit": [
+        0,
+        0,
+        -0.3490999937057495
+      ],
+      "name": "right_ring_MCP_AA",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.7071083188056946,
+          0,
+          0,
+          0.707105278968811
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.012760000303387642,
+        "viscous": 4.059999810124282e-06
+      },
+      "inertia": 0.0006000000284984708,
+      "maxLimit": [
+        0,
+        0,
+        1.745300054550171
+      ],
+      "minLimit": [
+        0,
+        0,
+        0
+      ],
+      "name": "right_ring_PIP",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.7071083188056946,
+          0,
+          0,
+          0.707105278968811
+        ],
+        "translation": [
+          0.04699999839067459,
+          0,
+          0
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.0037873799446970224,
+        "viscous": 1.2100000503778574e-06
+      },
+      "inertia": 0.0004199999966658652,
+      "maxLimit": [
+        0,
+        0,
+        1.396299958229065
+      ],
+      "minLimit": [
+        0,
+        0,
+        0
+      ],
+      "name": "right_ring_DIP",
+      "parentLinkFromJoint": {
+        "translation": [
+          0.03150000050663948,
+          0,
+          0
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "name": "right_ring_elastomer_fixed",
+      "type": "Hard"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.13199999928474426,
+        "viscous": 4.199999966658652e-05
+      },
+      "inertia": 0.0031999999191612005,
+      "maxLimit": [
+        0,
+        0,
+        1.9198999404907227
+      ],
+      "minLimit": [
+        0,
+        0,
+        -0.1745000034570694
+      ],
+      "name": "right_thumb_CMC_FE",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.707105278968811,
+          0.7071083188056946,
+          -2.597351112854085e-06,
+          -2.5973411084123654e-06
+        ],
+        "translation": [
+          0.009999999776482582,
+          0.026000000536441803,
+          0.021400000900030136
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.13199999928474426,
+        "viscous": 4.199999966658652e-05
+      },
+      "inertia": 0.0031999999191612005,
+      "maxLimit": [
+        0,
+        0,
+        0.3490999937057495
+      ],
+      "minLimit": [
+        0,
+        0,
+        -0.3490999937057495
+      ],
+      "name": "right_thumb_CMC_AA",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.6532822251319885,
+          0.27059808373451233,
+          0.2705990970134735,
+          0.6532802581787109
+        ],
+        "translation": [
+          0,
+          -0.004999999888241291,
+          0
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.0745600014925003,
+        "viscous": 2.3799999326001853e-05
+      },
+      "inertia": 0.0026499999221414328,
+      "maxLimit": [
+        0,
+        0,
+        1.396299958229065
+      ],
+      "minLimit": [
+        0,
+        0,
+        -0.5235999822616577
+      ],
+      "name": "right_thumb_MCP_FE",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.25881990790367126,
+          0,
+          0,
+          0.9659256339073181
+        ],
+        "translation": [
+          0.06499999761581421,
+          -0.006000000052154064,
+          0.01039199996739626
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.0745600014925003,
+        "viscous": 2.3799999326001853e-05
+      },
+      "inertia": 0.0026499999221414328,
+      "maxLimit": [
+        0,
+        0,
+        0.3490999937057495
+      ],
+      "minLimit": [
+        0,
+        0,
+        -0.3490999937057495
+      ],
+      "name": "right_thumb_MCP_AA",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.7071083188056946,
+          0,
+          0,
+          0.707105278968811
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "friction": {
+        "coulomb": 0.012760000303387642,
+        "viscous": 4.059999810124282e-06
+      },
+      "inertia": 0.0006000000284984708,
+      "maxLimit": [
+        0,
+        0,
+        1.745300054550171
+      ],
+      "minLimit": [
+        0,
+        0,
+        0
+      ],
+      "name": "right_thumb_IP",
+      "parentLinkFromJoint": {
+        "rotation": [
+          0.7071083188056946,
+          0,
+          0,
+          0.707105278968811
+        ],
+        "translation": [
+          0.039000000804662704,
+          0,
+          0
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "name": "right_thumb_elastomer_fixed",
+      "type": "Hard"
+    }
+  ],
+  "links": [
+    {
+      "centerOfMass": [
+        -0.00215999991632998,
+        0.00535999983549118,
+        0.04010999947786331
+      ],
+      "mass": 0.650600016117096,
+      "momentOfInertia": [
+        0.0006742537952959538,
+        2.4979296995297773e-06,
+        -7.347961400228087e-06,
+        0.0007933538872748613,
+        -0.00010574895713943988,
+        0.0002947532630059868
+      ],
+      "name": "right_hand_C_MC",
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_hand_C_MC.glb",
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_hand_C_MC_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        -0.009200000204145908,
+        0.0013000000035390258,
+        0
+      ],
+      "mass": 0.0022100000642240047,
+      "momentOfInertia": [
+        1.769999755651952e-07,
+        -5.400023095347706e-09,
+        1.329183582589235e-14,
+        1.1039999492368224e-07,
+        0,
+        2.2300000068753434e-07
+      ],
+      "name": "right_index_MCP_VL",
+      "parentLink": 0,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_finger_MCP_VL.glb",
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_finger_MCP_VL_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        0.027000000700354576,
+        0.0005499999970197678,
+        0.0006799999973736703
+      ],
+      "mass": 0.04741000011563301,
+      "momentOfInertia": [
+        2.1680018562619807e-06,
+        3.2899976076805615e-07,
+        1.33996778117762e-07,
+        1.1394027751521207e-05,
+        -1.608007771380926e-08,
+        1.1045021892641671e-05
+      ],
+      "name": "right_index_PP",
+      "parentLink": 1,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_finger_PP.glb",
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_finger_PP_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        0.012120000086724758,
+        -0.0011599999852478504,
+        0.0005799999926239252
+      ],
+      "mass": 0.018239999189972878,
+      "momentOfInertia": [
+        5.769999233962153e-07,
+        -1.8350101882447234e-08,
+        1.0615150358717074e-07,
+        1.923003992487793e-06,
+        -4.010010545840714e-09,
+        1.998603920583264e-06
+      ],
+      "name": "right_index_MP",
+      "parentLink": 2,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_finger_MP.glb",
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_finger_MP_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        0.012488500215113163,
+        -0.002572889905422926,
+        -0.00010761099838418886
+      ],
+      "mass": 0.004650999791920185,
+      "momentOfInertia": [
+        1.3508645224646898e-07,
+        1.7689339992799091e-09,
+        6.105715044668614e-09,
+        3.098674028478854e-07,
+        -8.986482114003991e-10,
+        3.150001077756315e-07
+      ],
+      "name": "right_index_DP",
+      "parentLink": 3,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_finger_DP.glb",
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_finger_DP_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "mass": 4.650999585464888e-09,
+      "name": "right_index_elastomer",
+      "parentLink": 4,
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_finger_DP_1.mochi.h5",
+      "shapeRotation": [
+        0.5,
+        -0.5,
+        0.5000020265579224,
+        0.4999980032444
+      ],
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        -0.009200000204145908,
+        0.0013000000035390258,
+        0
+      ],
+      "mass": 0.0022100000642240047,
+      "momentOfInertia": [
+        1.769999755651952e-07,
+        -5.400023095347706e-09,
+        1.329183582589235e-14,
+        1.1039999492368224e-07,
+        0,
+        2.2300000068753434e-07
+      ],
+      "name": "right_middle_MCP_VL",
+      "parentLink": 0,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_finger_MCP_VL.glb",
+      "renderModelRotation": [
+        3.80133387807291e-05,
+        2.7400365070207044e-06,
+        0.00011851715680677444,
+        1.0
+      ],
+      "renderModelTranslation": [
+        -9.115750799537636e-06,
+        -4.529719808488153e-05,
+        8.385322871617973e-05
+      ],
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_finger_MCP_VL_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        0.027000000700354576,
+        0.0005499999970197678,
+        0.0006799999973736703
+      ],
+      "mass": 0.04741000011563301,
+      "momentOfInertia": [
+        2.1680018562619807e-06,
+        3.2899976076805615e-07,
+        1.33996778117762e-07,
+        1.1394027751521207e-05,
+        -1.608007771380926e-08,
+        1.1045021892641671e-05
+      ],
+      "name": "right_middle_PP",
+      "parentLink": 6,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_finger_PP.glb",
+      "renderModelRotation": [
+        7.718497727182694e-06,
+        0.0004050509596709162,
+        -1.6256068420261727e-06,
+        0.9999999403953552
+      ],
+      "renderModelTranslation": [
+        -0.0006613056757487357,
+        -8.235152199631557e-05,
+        -1.7151345673482865e-05
+      ],
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_finger_PP_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        0.012120000086724758,
+        -0.0011599999852478504,
+        0.0005799999926239252
+      ],
+      "mass": 0.018239999189972878,
+      "momentOfInertia": [
+        5.769999233962153e-07,
+        -1.8350101882447234e-08,
+        1.0615150358717074e-07,
+        1.923003992487793e-06,
+        -4.010010545840714e-09,
+        1.998603920583264e-06
+      ],
+      "name": "right_middle_MP",
+      "parentLink": 7,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_finger_MP.glb",
+      "renderModelTranslation": [
+        -0.0006615094607695937,
+        -5.397031418397091e-05,
+        8.247140794992447e-05
+      ],
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_finger_MP_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        0.012488500215113163,
+        -0.002572889905422926,
+        -0.00010761099838418886
+      ],
+      "mass": 0.004650999791920185,
+      "momentOfInertia": [
+        1.3508645224646898e-07,
+        1.7689339992799091e-09,
+        6.105715044668614e-09,
+        3.098674028478854e-07,
+        -8.986482114003991e-10,
+        3.150001077756315e-07
+      ],
+      "name": "right_middle_DP",
+      "parentLink": 8,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_finger_DP.glb",
+      "renderModelTranslation": [
+        -0.0004999986267648637,
+        -8.483971303263615e-10,
+        0.00020000091171823442
+      ],
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_finger_DP_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "mass": 4.650999585464888e-09,
+      "name": "right_middle_elastomer",
+      "parentLink": 9,
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_finger_DP_1.mochi.h5",
+      "shapeRotation": [
+        0.5,
+        -0.5,
+        0.5,
+        0.5
+      ],
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        0.010798499919474125,
+        0.0059880102053284645,
+        -0.03351249918341637
+      ],
+      "mass": 0.12541000545024872,
+      "momentOfInertia": [
+        3.722595647559501e-05,
+        -3.227390976690003e-08,
+        7.9078773751462e-07,
+        4.473904482438229e-05,
+        1.0190004786636564e-06,
+        1.705600880086422e-05
+      ],
+      "name": "right_pinky_MC",
+      "parentLink": 0,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_pinky_MC.glb",
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_pinky_MC_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        -0.009200000204145908,
+        0.0013000000035390258,
+        0
+      ],
+      "mass": 0.0022100000642240047,
+      "momentOfInertia": [
+        1.769999755651952e-07,
+        -5.400023095347706e-09,
+        1.329183582589235e-14,
+        1.1039999492368224e-07,
+        0,
+        2.2300000068753434e-07
+      ],
+      "name": "right_pinky_MCP_VL",
+      "parentLink": 11,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_finger_MCP_VL.glb",
+      "renderModelRotation": [
+        7.41628318792209e-05,
+        1.7755482417669555e-07,
+        -5.2229894208721817e-05,
+        1.0
+      ],
+      "renderModelTranslation": [
+        -4.079639256815426e-05,
+        -0.00020715432765427977,
+        -0.00019586073176469654
+      ],
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_finger_MCP_VL_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        0.027000000700354576,
+        0.0005499999970197678,
+        0.0006799999973736703
+      ],
+      "mass": 0.04741000011563301,
+      "momentOfInertia": [
+        2.1680018562619807e-06,
+        3.2899976076805615e-07,
+        1.33996778117762e-07,
+        1.1394027751521207e-05,
+        -1.608007771380926e-08,
+        1.1045021892641671e-05
+      ],
+      "name": "right_pinky_PP",
+      "parentLink": 12,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_finger_PP.glb",
+      "renderModelRotation": [
+        0.0003501287428662181,
+        -0.0003744940331671387,
+        -0.0017014173790812492,
+        0.9999984502792358
+      ],
+      "renderModelTranslation": [
+        0.0010209428146481514,
+        -0.00013393163681030273,
+        2.3179121853900142e-05
+      ],
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_finger_PP_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        0.012120000086724758,
+        -0.0011599999852478504,
+        0.0005799999926239252
+      ],
+      "mass": 0.018239999189972878,
+      "momentOfInertia": [
+        5.769999233962153e-07,
+        -1.8350101882447234e-08,
+        1.0615150358717074e-07,
+        1.923003992487793e-06,
+        -4.010010545840714e-09,
+        1.998603920583264e-06
+      ],
+      "name": "right_pinky_MP",
+      "parentLink": 13,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_finger_MP.glb",
+      "renderModelRotation": [
+        -9.885903637041338e-06,
+        -2.0396712443471188e-06,
+        5.530527147357134e-09,
+        1.0
+      ],
+      "renderModelTranslation": [
+        0.001027013291604817,
+        5.598991992883384e-05,
+        0.00028440062305890024
+      ],
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_finger_MP_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        0.012488500215113163,
+        -0.002572889905422926,
+        -0.00010761099838418886
+      ],
+      "mass": 0.004650999791920185,
+      "momentOfInertia": [
+        1.3508645224646898e-07,
+        1.7689339992799091e-09,
+        6.105715044668614e-09,
+        3.098674028478854e-07,
+        -8.986482114003991e-10,
+        3.150001077756315e-07
+      ],
+      "name": "right_pinky_DP",
+      "parentLink": 14,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_finger_DP.glb",
+      "renderModelTranslation": [
+        0.0004999962402507663,
+        2.3629715961703823e-09,
+        0.00040000511216931045
+      ],
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_finger_DP_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "mass": 4.650999585464888e-09,
+      "name": "right_pinky_elastomer",
+      "parentLink": 15,
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_finger_DP_1.mochi.h5",
+      "shapeRotation": [
+        0.5,
+        -0.5,
+        0.5000020265579224,
+        0.4999980032444
+      ],
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        -0.009200000204145908,
+        0.0013000000035390258,
+        0
+      ],
+      "mass": 0.0022100000642240047,
+      "momentOfInertia": [
+        1.769999755651952e-07,
+        -5.400023095347706e-09,
+        1.329183582589235e-14,
+        1.1039999492368224e-07,
+        0,
+        2.2300000068753434e-07
+      ],
+      "name": "right_ring_MCP_VL",
+      "parentLink": 0,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_finger_MCP_VL.glb",
+      "renderModelRotation": [
+        -2.6130837795790285e-05,
+        -1.217423800881079e-06,
+        -2.310643503733445e-05,
+        1.0
+      ],
+      "renderModelTranslation": [
+        5.0027072575176135e-05,
+        -0.00013663264689967036,
+        -7.652337080799043e-05
+      ],
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_finger_MCP_VL_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        0.027000000700354576,
+        0.0005499999970197678,
+        0.0006799999973736703
+      ],
+      "mass": 0.04741000011563301,
+      "momentOfInertia": [
+        2.1680018562619807e-06,
+        3.2899976076805615e-07,
+        1.33996778117762e-07,
+        1.1394027751521207e-05,
+        -1.608007771380926e-08,
+        1.1045021892641671e-05
+      ],
+      "name": "right_ring_PP",
+      "parentLink": 17,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_finger_PP.glb",
+      "renderModelRotation": [
+        -7.822107727406546e-05,
+        -0.0009804933797568083,
+        0.00027976391720585525,
+        0.999999463558197
+      ],
+      "renderModelTranslation": [
+        0.0007464804220944643,
+        5.387269629864022e-05,
+        -6.852536171209067e-05
+      ],
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_finger_PP_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        0.012120000086724758,
+        -0.0011599999852478504,
+        0.0005799999926239252
+      ],
+      "mass": 0.018239999189972878,
+      "momentOfInertia": [
+        5.769999233962153e-07,
+        -1.8350101882447234e-08,
+        1.0615150358717074e-07,
+        1.923003992487793e-06,
+        -4.010010545840714e-09,
+        1.998603920583264e-06
+      ],
+      "name": "right_ring_MP",
+      "parentLink": 18,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_finger_MP.glb",
+      "renderModelTranslation": [
+        0.0007574952323921025,
+        2.0745474103023298e-05,
+        -7.885640661697835e-05
+      ],
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_finger_MP_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        0.012488500215113163,
+        -0.002572889905422926,
+        -0.00010761099838418886
+      ],
+      "mass": 0.004650999791920185,
+      "momentOfInertia": [
+        1.3508645224646898e-07,
+        1.7689339992799091e-09,
+        6.105715044668614e-09,
+        3.098674028478854e-07,
+        -8.986482114003991e-10,
+        3.150001077756315e-07
+      ],
+      "name": "right_ring_DP",
+      "parentLink": 19,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_finger_DP.glb",
+      "renderModelTranslation": [
+        0.0004999986267648637,
+        -2.2812279842909788e-10,
+        -1.5268474262697396e-09
+      ],
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_finger_DP_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "mass": 4.650999585464888e-09,
+      "name": "right_ring_elastomer",
+      "parentLink": 20,
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_finger_DP_1.mochi.h5",
+      "shapeRotation": [
+        0.5,
+        -0.5,
+        0.5000020265579224,
+        0.4999980032444
+      ],
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        -0.0006500000017695129,
+        0.00019999999494757503,
+        0
+      ],
+      "mass": 0.0024999999441206455,
+      "momentOfInertia": [
+        2.0799973299290286e-07,
+        1.8529858536453503e-08,
+        -3.490124381448807e-14,
+        1.3900033479785634e-07,
+        1.553060150372588e-14,
+        2.600000641450606e-07
+      ],
+      "name": "right_thumb_CMC_VL",
+      "parentLink": 0,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_thumb_CMC_VL.glb",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        0.0364300012588501,
+        -0.010239999741315842,
+        0.005169999785721302
+      ],
+      "mass": 0.13586999475955963,
+      "momentOfInertia": [
+        1.9220009562559426e-05,
+        -1.982688146995315e-08,
+        5.168990924175887e-07,
+        4.362100662547164e-05,
+        -1.5339999208663357e-06,
+        4.619099490810186e-05
+      ],
+      "name": "right_thumb_MC",
+      "parentLink": 22,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_thumb_MC.glb",
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_thumb_MC_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        -1.2899999957127761e-09,
+        -1.100000021625469e-10,
+        0
+      ],
+      "mass": 0.0024999999441206455,
+      "momentOfInertia": [
+        2.12364156482181e-07,
+        -4.8131636454229465e-09,
+        -3.0008398652255075e-14,
+        1.3463595394114236e-07,
+        1.598407583863152e-14,
+        2.6000012098847947e-07
+      ],
+      "name": "right_thumb_MCP_VL",
+      "parentLink": 23,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_thumb_MCP_VL.glb",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        0.02125599980354309,
+        -0.0009500000160187483,
+        -0.0009200000204145908
+      ],
+      "mass": 0.030780000612139702,
+      "momentOfInertia": [
+        1.2549945722639677e-06,
+        -3.9999588352657156e-07,
+        -4.267067765795218e-08,
+        6.046996531949844e-06,
+        2.0039884418565634e-08,
+        5.914998837397434e-06
+      ],
+      "name": "right_thumb_PP",
+      "parentLink": 24,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_thumb_PP.glb",
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_thumb_PP_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "centerOfMass": [
+        0.008218170143663883,
+        -0.0017772200517356396,
+        -0.0009972179541364312
+      ],
+      "mass": 0.007980999536812305,
+      "momentOfInertia": [
+        3.1514704801338667e-07,
+        -1.0115614657024707e-07,
+        7.175073335474735e-08,
+        1.0454168659634888e-06,
+        -1.418130679553542e-08,
+        1.06647826214612e-06
+      ],
+      "name": "right_thumb_DP",
+      "parentLink": 25,
+      "renderModel": "@bots/hands/sharpa_wave_01/right/render/right_thumb_DP.glb",
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_thumb_DP_0.mochi.h5",
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    },
+    {
+      "mass": 7.980999860990323e-09,
+      "name": "right_thumb_elastomer",
+      "parentLink": 26,
+      "shape": "@bots/hands/sharpa_wave_01/right/collision/right_thumb_DP_1.mochi.h5",
+      "shapeRotation": [
+        0.5,
+        -0.5,
+        0.5000020265579224,
+        0.4999980032444
+      ],
+      "boundaryElementType": "P1Q1",
+      "boundarySubsampling": {
+        "subsamplingDensity": 0.25
+      },
+      "contact": {
+        "coulombFrictionCoefficient": 1.0,
+        "penaltyCoefficient": 4000000000.0,
+        "penaltySmoothingHalfDistance": 0.001
+      }
+    }
+  ],
+  "name": "sharpa_wave_01_right"
+}

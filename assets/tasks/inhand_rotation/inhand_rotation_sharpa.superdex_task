@@ -1,0 +1,28 @@
+{
+  "metadata": {
+    "name": "In-hand rotation, Sharpa palm up",
+    "description": "The cylinder at mjlab_hand's Sharpa start, 20 cm above the palm link and 5 cm toward -x in upstream's Z-up world (obj_init_pos_offset_from_hand_base (-0.05, 0, 0.20)): world (-0.05, 0.20, 0) here (Y-up, palm link at the origin), 8 cm above the goal point (goal_pos_offset_from_hand_base (-0.05, 0, 0.12)); uniformly random orientation; 200 Hz physics, 10 s"
+  },
+  "physicsHz": 200,
+  "timeLimitS": 10.0,
+  "resetState": [
+    {
+      "name": "cylinder",
+      "prefabName": "cylinder",
+      "parentFromSpawn": {
+        "translation": [
+          -0.05,
+          0.2,
+          0.0
+        ]
+      },
+      "randomization": [
+        {
+          "PoseRandomization": {
+            "domainRandomizationClass": "cylinder_spawn"
+          }
+        }
+      ]
+    }
+  ]
+}

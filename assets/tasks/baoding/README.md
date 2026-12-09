@@ -89,6 +89,12 @@ meet it.
   has no torsional or rolling friction coefficient, where mjlab_hand's balls and fingertip pads use
   MuJoCo's 6-D contact.
 
+## Sharpa Wave lab
+
+`baoding_sharpa_tilt_fixed_bbdamp.superdex_lab` is mjlab_hand's `Baoding-Sharpa-Tilt` on the Sharpa Wave left hand (`bots/sharpa_wave_01_left_fixed.superdex_bot`, its joint PD in `controllers/sharpa_wave_01_left_jsc.superdex_controller`), tilted by 0.3 rad as upstream, with the scene `baoding_sharpa_tilt.superdex_scene` and the task `baoding_sharpa_tilt.superdex_task`. Ball-ball contact is damped at 50 s/m.
+
+Release result, 200 episodes with action noise 0.1: 2.5% drops; mean spin rate 4.33 rad/s counter-clockwise and 4.06 rad/s clockwise; the balls stacked 0.0% of the time. The Sharpa Wave hand model is in `assets/bots/hands/sharpa_wave_01`, with its LICENSE and NOTICE.
+
 ## Provenance and license
 
 The task, its terms and its PPO settings are adapted from

@@ -1,0 +1,10 @@
+{
+  "scene": {
+    "description": "The Sharpa in-hand rotation scene's physics: Y-up with MuJoCo's gravity and no ground; the Sharpa bot's own collision policy, no extra contact filter",
+    "gravity": [
+      0,
+      -9.81,
+      0
+    ]
+  }
+}

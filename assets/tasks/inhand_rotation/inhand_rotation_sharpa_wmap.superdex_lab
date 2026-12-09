@@ -1,0 +1,439 @@
+{
+  "base": "inhand_rotation.base.superdex_lab",
+  "metadata": {
+    "name": "In-hand rotation, Sharpa Wave (right), W action map (first run)",
+    "description": "mjlab_hand's InHand-Rotation-Sharpa-Right on the Sharpa Wave bot, with the keys of inhand_rotation_wuji_fixed_h2_wmap: W action map (zero = the start pose, 0.5 rad per unit on every joint, no warm-up), clipActions 1, EMA 0.8, actor observation noise, targets not clamped (a hard-limit clamp would have no effect on this absolute slice), live rewards, drop at 0.24 m from the goal point, settleSteps 0, decision-time task criteria. Upstream's Sharpa specifics: the cylinder at 0.8 scale, goal and start offsets from the palm link, the -60 deg mount, the home pose and the MJCF joint PD (kd from a damping ratio of 0.9). Fingertip pad (elastomer) to cylinder friction U(1.0, 1.3) per reset (upstream's keypoint-geom friction randomization under priority mixing), every other hand link 1.0. Deviations: upstream's default is the left hand; ContactExplorer not used; goal redraw and object teleport not ported (10 s single-goal episodes); pad solref 0.06/0.9 and torsional and rolling friction not representable; action zero = start pose (upstream: mid-range)."
+  },
+  "scene": "inhand_rotation_sharpa.superdex_scene",
+  "task": "inhand_rotation_sharpa.superdex_task",
+  "slots": {
+    "hand": {
+      "bot": "sharpa",
+      "baseLink": "right_hand_C_MC",
+      "gravityCompensated": false,
+      "softLimitFactor": 0.9,
+      "controllers": {
+        "end_effector": "actuator:hand"
+      },
+      "linkGroups": {
+        "palm": [
+          "right_hand_C_MC",
+          "right_index_MCP_VL",
+          "right_middle_MCP_VL",
+          "right_pinky_MC",
+          "right_pinky_MCP_VL",
+          "right_ring_MCP_VL",
+          "right_thumb_CMC_VL",
+          "right_thumb_MC",
+          "right_thumb_MCP_VL"
+        ],
+        "distal": [
+          "right_index_DP",
+          "right_index_elastomer",
+          "right_middle_DP",
+          "right_middle_elastomer",
+          "right_pinky_DP",
+          "right_pinky_elastomer",
+          "right_ring_DP",
+          "right_ring_elastomer",
+          "right_thumb_DP",
+          "right_thumb_elastomer"
+        ],
+        "collision": [
+          "right_hand_C_MC",
+          "right_index_MCP_VL",
+          "right_index_PP",
+          "right_index_MP",
+          "right_index_DP",
+          "right_index_elastomer",
+          "right_middle_MCP_VL",
+          "right_middle_PP",
+          "right_middle_MP",
+          "right_middle_DP",
+          "right_middle_elastomer",
+          "right_pinky_MC",
+          "right_pinky_MCP_VL",
+          "right_pinky_PP",
+          "right_pinky_MP",
+          "right_pinky_DP",
+          "right_pinky_elastomer",
+          "right_ring_MCP_VL",
+          "right_ring_PP",
+          "right_ring_MP",
+          "right_ring_DP",
+          "right_ring_elastomer",
+          "right_thumb_CMC_VL",
+          "right_thumb_MC",
+          "right_thumb_MCP_VL",
+          "right_thumb_PP",
+          "right_thumb_DP",
+          "right_thumb_elastomer"
+        ],
+        "fingers": {
+          "thumb": {
+            "tip": [
+              "right_thumb_DP",
+              "right_thumb_elastomer"
+            ],
+            "distal": [
+              "right_thumb_DP"
+            ],
+            "tipLink": [
+              "right_thumb_elastomer"
+            ]
+          },
+          "index": {
+            "tip": [
+              "right_index_DP",
+              "right_index_elastomer"
+            ],
+            "distal": [
+              "right_index_DP"
+            ],
+            "tipLink": [
+              "right_index_elastomer"
+            ]
+          },
+          "middle": {
+            "tip": [
+              "right_middle_DP",
+              "right_middle_elastomer"
+            ],
+            "distal": [
+              "right_middle_DP"
+            ],
+            "tipLink": [
+              "right_middle_elastomer"
+            ]
+          },
+          "ring": {
+            "tip": [
+              "right_ring_DP",
+              "right_ring_elastomer"
+            ],
+            "distal": [
+              "right_ring_DP"
+            ],
+            "tipLink": [
+              "right_ring_elastomer"
+            ]
+          },
+          "pinky": {
+            "tip": [
+              "right_pinky_DP",
+              "right_pinky_elastomer"
+            ],
+            "distal": [
+              "right_pinky_DP"
+            ],
+            "tipLink": [
+              "right_pinky_elastomer"
+            ]
+          }
+        }
+      },
+      "actuators": [
+        {
+          "name": "end_effector",
+          "type": "position",
+          "joints": [
+            "^right_index_MCP_FE$",
+            "^right_index_MCP_AA$",
+            "^right_index_PIP$",
+            "^right_index_DIP$",
+            "^right_middle_MCP_FE$",
+            "^right_middle_MCP_AA$",
+            "^right_middle_PIP$",
+            "^right_middle_DIP$",
+            "^right_pinky_CMC$",
+            "^right_pinky_MCP_FE$",
+            "^right_pinky_MCP_AA$",
+            "^right_pinky_PIP$",
+            "^right_pinky_DIP$",
+            "^right_ring_MCP_FE$",
+            "^right_ring_MCP_AA$",
+            "^right_ring_PIP$",
+            "^right_ring_DIP$",
+            "^right_thumb_CMC_FE$",
+            "^right_thumb_CMC_AA$",
+            "^right_thumb_MCP_FE$",
+            "^right_thumb_MCP_AA$",
+            "^right_thumb_IP$"
+          ],
+          "stiffness": [
+            4.76,
+            6.62,
+            0.9,
+            0.9,
+            4.76,
+            6.62,
+            0.9,
+            0.9,
+            1.38,
+            4.76,
+            6.62,
+            0.9,
+            0.9,
+            4.76,
+            6.62,
+            0.9,
+            0.9,
+            6.95,
+            13.2,
+            4.76,
+            6.62,
+            0.9
+          ],
+          "damping": [
+            0.207842,
+            0.24507,
+            0.042315,
+            0.035041,
+            0.207842,
+            0.24507,
+            0.042315,
+            0.035041,
+            0.02726,
+            0.207842,
+            0.24507,
+            0.042315,
+            0.035041,
+            0.207842,
+            0.24507,
+            0.042315,
+            0.035041,
+            0.284031,
+            0.402616,
+            0.203649,
+            0.240144,
+            0.041885
+          ]
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "name": "object_pad_friction",
+      "kind": "randomize_field",
+      "params": {
+        "field": "pair_contact.coulombFrictionCoefficient",
+        "operation": "abs",
+        "target": "pair/spawn/cylinder|bot/sharpa/links/*_elastomer",
+        "distribution": [
+          "uniform",
+          1.0,
+          1.3
+        ],
+        "temporal": "reset"
+      }
+    },
+    {
+      "name": "object_hand_friction",
+      "kind": "randomize_field",
+      "params": {
+        "field": "pair_contact.coulombFrictionCoefficient",
+        "operation": "abs",
+        "target": "pair/spawn/cylinder|bot/sharpa/links/*_{C_MC,thumb_MC,pinky_MC,index_MCP_VL,middle_MCP_VL,ring_MCP_VL,pinky_MCP_VL,PP,MP,DP}",
+        "distribution": [
+          "constant",
+          1.0
+        ],
+        "temporal": "reset"
+      }
+    }
+  ],
+  "dr": [
+    {
+      "key": "dr/robot/hand_joint_offsets",
+      "target": "robot/end_effector/joints",
+      "temporal": "reset",
+      "distribution": [
+        "uniform_vec",
+        -0.1,
+        0.1,
+        22
+      ]
+    }
+  ],
+  "rewards": [
+    {
+      "name": "rot_rew",
+      "kind": "live_rotation_alignment",
+      "params": {
+        "object": "cylinder",
+        "command": "goal",
+        "rotEps": 0.1
+      },
+      "weight": 0.02
+    },
+    {
+      "name": "reach_goal_bonus",
+      "kind": "live_reach_goal_bonus",
+      "params": {
+        "object": "cylinder",
+        "command": "goal",
+        "tolerance": 0.1
+      },
+      "weight": 1.0
+    },
+    {
+      "name": "action_rate_l2",
+      "kind": "action_rate_l2",
+      "params": {},
+      "weight": -1e-06
+    }
+  ],
+  "clipActions": 1.0,
+  "actions": [
+    {
+      "controller": "end_effector",
+      "offset": "initial",
+      "scale": [
+        0.5
+      ],
+      "ema": 0.8
+    }
+  ],
+  "observations": [
+    {
+      "name": "joint_pos",
+      "feature": "end_effector.joints.from_initial",
+      "noise": "Uniform",
+      "noiseLow": -0.01,
+      "noiseHigh": 0.01
+    },
+    {
+      "name": "joint_vel",
+      "feature": "end_effector.joint_velocities",
+      "noise": "Uniform",
+      "noiseLow": -1.5,
+      "noiseHigh": 1.5
+    },
+    {
+      "name": "object_pos",
+      "feature": "cylinder.translation_from_base",
+      "noise": "Uniform",
+      "noiseLow": -0.01,
+      "noiseHigh": 0.01
+    },
+    {
+      "name": "object_quat",
+      "feature": "cylinder.rotation_from_base.quat"
+    },
+    {
+      "name": "object_linvel",
+      "feature": "cylinder.linear_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "object_angvel",
+      "feature": "cylinder.angular_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "goal_quat",
+      "feature": "goal.pose.rotation_from_base.quat"
+    },
+    {
+      "name": "goal_rel_rot",
+      "feature": "cylinder.rotation_error_to_goal.pose.rot6d_mjlab"
+    },
+    {
+      "name": "actions",
+      "feature": "action"
+    }
+  ],
+  "settleSteps": 0,
+  "taskCriteriaAt": "decision",
+  "commands": [
+    {
+      "name": "goal",
+      "kind": "orientation_goal",
+      "params": {
+        "object": "cylinder",
+        "threshold": 0.1,
+        "holdSteps": 1000000,
+        "switchDelay": 1
+      }
+    },
+    {
+      "name": "drop",
+      "kind": "fixed_point",
+      "params": {
+        "point": [
+          0.0785,
+          0.0,
+          0.1036
+        ]
+      }
+    }
+  ],
+  "terminations": [
+    {
+      "name": "object_dropped",
+      "feature": "cylinder.distance_from_drop.point",
+      "compare": "AtLeast",
+      "threshold": 0.24
+    },
+    {
+      "name": "fault",
+      "feature": "end_effector.fault",
+      "compare": "Above",
+      "threshold": 0.5
+    }
+  ],
+  "records": [
+    {
+      "name": "cylinder.translation_from_base",
+      "feature": "cylinder.translation_from_base"
+    },
+    {
+      "name": "cylinder.rotation_from_base.quat",
+      "feature": "cylinder.rotation_from_base.quat"
+    },
+    {
+      "name": "cylinder.linear_velocity_from_base",
+      "feature": "cylinder.linear_velocity_from_base"
+    },
+    {
+      "name": "cylinder.angular_velocity_from_base",
+      "feature": "cylinder.angular_velocity_from_base"
+    },
+    {
+      "name": "cylinder.displacement",
+      "feature": "cylinder.displacement"
+    },
+    {
+      "name": "goal.error",
+      "feature": "goal.error"
+    },
+    {
+      "name": "goal.within_threshold",
+      "feature": "goal.within_threshold"
+    },
+    {
+      "name": "goal.pose",
+      "feature": "goal.pose"
+    },
+    {
+      "name": "gravity_from_base",
+      "feature": "gravity_from_base"
+    },
+    {
+      "name": "cylinder.distance_from_drop.point",
+      "feature": "cylinder.distance_from_drop.point"
+    }
+  ],
+  "variants": {
+    "play": {
+      "episodeS": 30.0,
+      "dropStartupDr": true,
+      "dropNoise": true
+    }
+  }
+}

@@ -1,0 +1,264 @@
+{
+  "base": "baoding.base.superdex_lab",
+  "metadata": {
+    "name": "Baoding balls, Sharpa Wave (left), tilted, fixed defaults, ball-ball contact damping 50 s/m",
+    "description": "mjlab_hand's Baoding-Sharpa-Tilt (palm_tasks.py: hand_tilt 0.3, ball_axis_deg 0; upstream's Sharpa task uses the left hand) on the Sharpa Wave bot. Not plain Baoding-Sharpa (upstream notes that its outer ball rolls out of the open side of the Sharpa cup; here it dropped at 0.5 s under zero action) nor Baoding-Sharpa-TiltThumb (here both balls rolled out past the thumb at 0.4 s under zero action; MuJoCo's rolling friction, which Mochi lacks, likely holds them upstream). The keys of baoding_wuji_fixed_h2 (upstream-parity defaults): policy actions clipped to [-1, 1], targets clamped to the hard joint limits (softLimitFactor 1.0, jointTargetClamp soft_limits from the base), settleSteps 0, resetSettleSteps 0, randomInitialStep false, gravityCompensated false, taskCriteriaAt decision, senseTiming previous (base). Position actuators from the MJCF: kp per joint, damping 2 * 0.9 * sqrt(kp * M_ii) (damping ratio 0.9 at MuJoCo's reflected inertia), no effort limit (upstream has no forcerange). The same ball-hand contact override as the Wuji labs. One added reset event, ball_ball_damping, sets the ball_a-ball_b pair's normal viscous damping to 50 s/m, the value the lab uses for ball-hand pairs; upstream's MuJoCo contact (solref 0.01, 1.0) is damped. The spin score has no guard against stacked balls."
+  },
+  "scene": "baoding_sharpa_tilt.superdex_scene",
+  "task": "baoding_sharpa_tilt.superdex_task",
+  "slots": {
+    "hand": {
+      "bot": "sharpa",
+      "baseLink": "left_hand_C_MC",
+      "gravityCompensated": false,
+      "softLimitFactor": 1.0,
+      "controllers": {
+        "end_effector": "actuator:hand"
+      },
+      "linkGroups": {
+        "palm": [
+          "left_hand_C_MC",
+          "left_index_MCP_VL",
+          "left_middle_MCP_VL",
+          "left_pinky_MC",
+          "left_pinky_MCP_VL",
+          "left_ring_MCP_VL",
+          "left_thumb_CMC_VL",
+          "left_thumb_MC",
+          "left_thumb_MCP_VL"
+        ],
+        "distal": [
+          "left_index_DP",
+          "left_index_elastomer",
+          "left_middle_DP",
+          "left_middle_elastomer",
+          "left_pinky_DP",
+          "left_pinky_elastomer",
+          "left_ring_DP",
+          "left_ring_elastomer",
+          "left_thumb_DP",
+          "left_thumb_elastomer"
+        ],
+        "collision": [
+          "left_hand_C_MC",
+          "left_index_MCP_VL",
+          "left_index_PP",
+          "left_index_MP",
+          "left_index_DP",
+          "left_index_elastomer",
+          "left_middle_MCP_VL",
+          "left_middle_PP",
+          "left_middle_MP",
+          "left_middle_DP",
+          "left_middle_elastomer",
+          "left_pinky_MC",
+          "left_pinky_MCP_VL",
+          "left_pinky_PP",
+          "left_pinky_MP",
+          "left_pinky_DP",
+          "left_pinky_elastomer",
+          "left_ring_MCP_VL",
+          "left_ring_PP",
+          "left_ring_MP",
+          "left_ring_DP",
+          "left_ring_elastomer",
+          "left_thumb_CMC_VL",
+          "left_thumb_MC",
+          "left_thumb_MCP_VL",
+          "left_thumb_PP",
+          "left_thumb_DP",
+          "left_thumb_elastomer"
+        ],
+        "fingers": {
+          "thumb": {
+            "tip": [
+              "left_thumb_DP",
+              "left_thumb_elastomer"
+            ],
+            "distal": [
+              "left_thumb_DP"
+            ],
+            "tipLink": [
+              "left_thumb_elastomer"
+            ]
+          },
+          "index": {
+            "tip": [
+              "left_index_DP",
+              "left_index_elastomer"
+            ],
+            "distal": [
+              "left_index_DP"
+            ],
+            "tipLink": [
+              "left_index_elastomer"
+            ]
+          },
+          "middle": {
+            "tip": [
+              "left_middle_DP",
+              "left_middle_elastomer"
+            ],
+            "distal": [
+              "left_middle_DP"
+            ],
+            "tipLink": [
+              "left_middle_elastomer"
+            ]
+          },
+          "ring": {
+            "tip": [
+              "left_ring_DP",
+              "left_ring_elastomer"
+            ],
+            "distal": [
+              "left_ring_DP"
+            ],
+            "tipLink": [
+              "left_ring_elastomer"
+            ]
+          },
+          "pinky": {
+            "tip": [
+              "left_pinky_DP",
+              "left_pinky_elastomer"
+            ],
+            "distal": [
+              "left_pinky_DP"
+            ],
+            "tipLink": [
+              "left_pinky_elastomer"
+            ]
+          }
+        }
+      },
+      "actuators": [
+        {
+          "name": "end_effector",
+          "type": "position",
+          "joints": [
+            "^left_index_MCP_FE$",
+            "^left_index_MCP_AA$",
+            "^left_index_PIP$",
+            "^left_index_DIP$",
+            "^left_middle_MCP_FE$",
+            "^left_middle_MCP_AA$",
+            "^left_middle_PIP$",
+            "^left_middle_DIP$",
+            "^left_pinky_CMC$",
+            "^left_pinky_MCP_FE$",
+            "^left_pinky_MCP_AA$",
+            "^left_pinky_PIP$",
+            "^left_pinky_DIP$",
+            "^left_ring_MCP_FE$",
+            "^left_ring_MCP_AA$",
+            "^left_ring_PIP$",
+            "^left_ring_DIP$",
+            "^left_thumb_CMC_FE$",
+            "^left_thumb_CMC_AA$",
+            "^left_thumb_MCP_FE$",
+            "^left_thumb_MCP_AA$",
+            "^left_thumb_IP$"
+          ],
+          "stiffness": [
+            4.76,
+            6.62,
+            0.9,
+            0.9,
+            4.76,
+            6.62,
+            0.9,
+            0.9,
+            1.38,
+            4.76,
+            6.62,
+            0.9,
+            0.9,
+            4.76,
+            6.62,
+            0.9,
+            0.9,
+            6.95,
+            13.2,
+            4.76,
+            6.62,
+            0.9
+          ],
+          "damping": [
+            0.207842,
+            0.24507,
+            0.042315,
+            0.035041,
+            0.207842,
+            0.24507,
+            0.042315,
+            0.035041,
+            0.027242,
+            0.207842,
+            0.24507,
+            0.042315,
+            0.035041,
+            0.207842,
+            0.24507,
+            0.042315,
+            0.035041,
+            0.284653,
+            0.403969,
+            0.203818,
+            0.240344,
+            0.04189
+          ]
+        }
+      ]
+    }
+  },
+  "clipActions": 1.0,
+  "events": [
+    {
+      "name": "ball_hand_damping",
+      "kind": "randomize_field",
+      "params": {
+        "field": "pair_contact.normalViscousDampingCoefficient",
+        "operation": "abs",
+        "target": "pair/spawn/ball_*|bot/sharpa/links/*_{C_MC,thumb_MC,pinky_MC,index_MCP_VL,middle_MCP_VL,ring_MCP_VL,pinky_MCP_VL,PP,MP,DP,elastomer}",
+        "distribution": [
+          "constant",
+          50.0
+        ],
+        "temporal": "reset"
+      }
+    },
+    {
+      "name": "ball_hand_friction",
+      "kind": "randomize_field",
+      "params": {
+        "field": "pair_contact.coulombFrictionCoefficient",
+        "operation": "abs",
+        "target": "pair/spawn/ball_*|bot/sharpa/links/*_{C_MC,thumb_MC,pinky_MC,index_MCP_VL,middle_MCP_VL,ring_MCP_VL,pinky_MCP_VL,PP,MP,DP,elastomer}",
+        "distribution": [
+          "constant",
+          1.0
+        ],
+        "temporal": "reset"
+      }
+    },
+    {
+      "name": "ball_ball_damping",
+      "kind": "randomize_field",
+      "params": {
+        "field": "pair_contact.normalViscousDampingCoefficient",
+        "operation": "abs",
+        "target": "pair/spawn/ball_a|spawn/ball_b",
+        "distribution": [
+          "constant",
+          50.0
+        ],
+        "temporal": "reset"
+      }
+    }
+  ],
+  "settleSteps": 0,
+  "resetSettleSteps": 0,
+  "randomInitialStep": false,
+  "taskCriteriaAt": "decision"
+}

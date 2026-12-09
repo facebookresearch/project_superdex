@@ -55,3 +55,5 @@ tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22.superdex_lab tasks/regrasp/re
 tasks/inhand_rotation/inhand_rotation_wuji_fixed_h2_wmap_wuji22.superdex_lab tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn
 tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22.superdex_lab tasks/grasp/grasp.ppo.superdex_learn
 tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_knuckle_rigidtips.superdex_lab tasks/grasp/grasp.ppo.superdex_learn
+tasks/baoding/baoding_sharpa_tilt_fixed_bbdamp.superdex_lab tasks/baoding/baoding.ppo.superdex_learn
+tasks/inhand_rotation/inhand_rotation_sharpa_wmap.superdex_lab tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn

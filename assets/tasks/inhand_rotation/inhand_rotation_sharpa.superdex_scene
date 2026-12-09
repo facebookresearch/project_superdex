@@ -1,0 +1,68 @@
+{
+  "metadata": {
+    "name": "In-hand rotation, Sharpa Wave (right) palm up",
+    "description": "A fixed Sharpa Wave (right) hand, its palm link right_hand_C_MC at the origin of a Y-up world, mounted as mjlab_hand's Sharpa (sharpa_constants.py SHARPA_HOME_ROT (0.87, 0, -0.50, 0), about -60 deg about y, in its Z-up world; here composed with Z-up -> Y-up), fingers at upstream's Sharpa home pose (_HOME_FINGERS, in the bot's DOF order index, middle, pinky, ring, thumb), and one spawnable 6.4 cm x 6.4 cm cylinder (mjlab_hand's ContactDB cylinder_medium at its Sharpa scale 0.8)"
+  },
+  "scene": {
+    "baseScene": "./scene/inhand_rotation_sharpa.mochi_scene",
+    "spawnablePrefabs": [
+      {
+        "name": "cylinder",
+        "path": "./scene/cylinder_sharpa.superdex_prefab"
+      }
+    ]
+  },
+  "bots": [
+    {
+      "name": "sharpa",
+      "path": "./bots/sharpa_wave_01_right_fixed.superdex_bot",
+      "parentFromBot": {
+        "rotation": [
+          -0.6130714391750994,
+          -0.35233990757189626,
+          0.3523399075718962,
+          0.6130714391750994
+        ]
+      },
+      "initialPose": [
+        0.3,
+        0.0,
+        0.4,
+        0.3,
+        0.3,
+        0.0,
+        0.4,
+        0.3,
+        0.1,
+        0.3,
+        0.0,
+        0.4,
+        0.3,
+        0.3,
+        0.0,
+        0.4,
+        0.3,
+        0.5,
+        0.0,
+        0.3,
+        0.0,
+        0.3
+      ],
+      "controllers": [
+        {
+          "type": "LAB_JOINT_PD",
+          "name": "hand",
+          "params": "./controllers/sharpa_wave_01_right_jsc.superdex_controller"
+        }
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "name": "hand",
+      "controlledBots": [
+        "sharpa"
+      ]
+    }
+  ]
+}

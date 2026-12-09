@@ -1,0 +1,32 @@
+{
+  "metadata": {
+    "name": "Baoding balls, Sharpa palm up, Tilt",
+    "description": "Two 40 mm, 40 g balls at rest in the tilted Sharpa cup, where they settle from mjlab_hand's start for Baoding-Sharpa-Tilt (the cup point +- 22 mm along the fingers, 4 mm up; measured with superdex_lab_cli step under zero action: settled by decision 25 and still there at decision 500), 1 mm above it; the spin direction, rewards and drop check live in the lab file"
+  },
+  "physicsHz": 200,
+  "timeLimitS": 10.0,
+  "resetState": [
+    {
+      "name": "ball_a",
+      "prefabName": "ball",
+      "parentFromSpawn": {
+        "translation": [
+          -0.0023,
+          0.0142,
+          -0.0888
+        ]
+      }
+    },
+    {
+      "name": "ball_b",
+      "prefabName": "ball",
+      "parentFromSpawn": {
+        "translation": [
+          -0.0072,
+          0.0079,
+          -0.1285
+        ]
+      }
+    }
+  ]
+}

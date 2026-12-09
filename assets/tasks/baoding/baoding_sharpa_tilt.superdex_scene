@@ -1,0 +1,68 @@
+{
+  "metadata": {
+    "name": "Baoding balls, Sharpa Wave (left) palm up, Tilt",
+    "description": "A fixed Sharpa Wave (left) hand at the origin of a Y-up world, mounted as mjlab_hand's Baoding-Sharpa-Tilt: the measured palm-up anchor (hand_params/frames.json sharpa_left anchor_up_px) pitched 0.3 rad fingers-down (palm_tasks.py tilt_quat(0.3, 0)), its fingers in the measured Sharpa cup (hand_params/juggle.json sharpa cup_pose, by the bot's joint order), and two spawnable 40 mm balls"
+  },
+  "scene": {
+    "baseScene": "//baoding/scene/baoding.mochi_scene",
+    "spawnablePrefabs": [
+      {
+        "name": "ball",
+        "path": "//baoding/scene/ball.superdex_prefab"
+      }
+    ]
+  },
+  "bots": [
+    {
+      "name": "sharpa",
+      "path": "./bots/sharpa_wave_01_left_fixed.superdex_bot",
+      "parentFromBot": {
+        "rotation": [
+          0.7082521479614253,
+          0.6890888073802834,
+          -0.1076346959069784,
+          0.10931734852372911
+        ]
+      },
+      "initialPose": [
+        0.5,
+        0.0,
+        0.5,
+        0.5,
+        0.5,
+        0.0,
+        0.5,
+        0.5,
+        0.2618,
+        0.5,
+        0.0,
+        0.5,
+        0.5,
+        0.5,
+        0.0,
+        0.5,
+        0.5,
+        0.5,
+        0.0,
+        0.5,
+        -0.3491,
+        0.5
+      ],
+      "controllers": [
+        {
+          "type": "LAB_JOINT_PD",
+          "name": "hand",
+          "params": "./controllers/sharpa_wave_01_left_jsc.superdex_controller"
+        }
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "name": "hand",
+      "controlledBots": [
+        "sharpa"
+      ]
+    }
+  ]
+}

@@ -90,6 +90,12 @@ recipe is not given here.
 - **Rewards.** `reach_goal_bonus` is 1 with weight 1.0; mjlab_hand's is 100 with weight 0.01.
 - **PPO budget.** mjlab_hand trains 40,000 iterations; the release trains 10,000. The rest of `inhand_rotation.ppo.superdex_learn` is mjlab_hand's.
 
+## Sharpa Wave lab
+
+`inhand_rotation_sharpa_wmap.superdex_lab` is mjlab_hand's `InHand-Rotation-Sharpa-Right` on the Sharpa Wave right hand (`bots/sharpa_wave_01_right_fixed.superdex_bot`, its joint PD in `controllers/sharpa_wave_01_right_jsc.superdex_controller`), with the scene `inhand_rotation_sharpa.superdex_scene`, the task `inhand_rotation_sharpa.superdex_task`, and the cylinder at 0.8 scale (`scene/cylinder_sharpa.superdex_prefab`, `scene/inhand_rotation_sharpa.mochi_scene`). Finger targets are absolute: the start pose + 0.5 rad per unit of action, with actions clipped to [-1, 1].
+
+Release result, 200 evaluation episodes, seed 0: success in 97.0% of episodes, 3.5% drops. The Sharpa Wave hand model is in `assets/bots/hands/sharpa_wave_01`, with its LICENSE and NOTICE.
+
 ## Provenance and license
 
 The task, its terms and its constants follow the in-hand rotation task of
