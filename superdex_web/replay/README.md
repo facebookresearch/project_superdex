@@ -55,3 +55,15 @@ It reads any superdex_recorder recording (Lab, tuner, teleop, ...), with bodies 
   default), or follow cameras
   (`{"name": "close", "follow": {"actor": "<body id>", "offset": [x, y, z], "smoothing": 0.5}}`).
   An unknown field is refused.
+
+## Videos
+
+```sh
+superdex_replay_render bundle/manifest.json [--out DIR] [--shot NAME]... [--size 1920x1080] \
+  [--fps 60] [--start S] [--end S] [--show render|collision|both] [--hide-layer LAYER]...
+```
+
+Each shot (every one by default) becomes `DIR/NAME_SHOT.mp4` (NAME: the bundle's folder), drawn as
+the browser viewer draws the replay, in render mode unless `--show` says otherwise, at exact
+playlist times t = start + i / fps, both ends included. It draws with Vulkan: on a machine without
+a GPU, set `VK_ICD_FILENAMES` to Mesa lavapipe's `lvp_icd.*.json`.

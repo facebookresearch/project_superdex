@@ -132,6 +132,14 @@ mochi_set_output_directories(scene_bench)
 mochi_set_node_program(scene_bench)
 
 if (NOT EMSCRIPTEN)
+    # superdex_replay_render: replay bundles to videos, offscreen (replay/README.md). As in Buck, not
+    # on macOS.
+    if (TARGET superdex_web_render AND NOT APPLE)
+        add_executable(superdex_replay_render tools/replay_render/replay_render.cpp)
+        target_link_libraries(superdex_replay_render PRIVATE superdex_web_render)
+        mochi_set_compiler_options(superdex_replay_render)
+        mochi_set_output_directories(superdex_replay_render)
+    endif ()
     return ()
 endif ()
 
