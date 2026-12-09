@@ -83,6 +83,7 @@ target_link_libraries(superdex_lab_standard_kinds
     PUBLIC superdex_lab_runtime
     PRIVATE
         picojson
+        superdex_lab_cube2x2
         superdex_lab_lift
         superdex_lab_locomotion
         superdex_lab_pose

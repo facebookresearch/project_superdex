@@ -63,6 +63,17 @@ superdex_lab_add_library(superdex_lab_reorient
 target_include_directories(superdex_lab_reorient PUBLIC reorient/include PRIVATE reorient/src)
 target_link_libraries(superdex_lab_reorient PUBLIC superdex_lab_runtime)
 
+# The 2x2 puzzle cube's skill goal, planner, chain kinds and cube math.
+superdex_lab_add_library(superdex_lab_cube2x2
+    reorient/src/cube_chain_kinds.cpp
+    reorient/src/cube_math.cpp
+    reorient/src/cube_plan.cpp
+    reorient/src/cube_skill_goal.cpp
+    reorient/src/cube_solve_plan.cpp
+)
+target_include_directories(superdex_lab_cube2x2 PUBLIC reorient/include PRIVATE reorient/src)
+target_link_libraries(superdex_lab_cube2x2 PUBLIC superdex_lab_runtime superdex_lab_reorient)
+
 # superdex_pose_pools' command line, for the executable and superdex_lab_py (the superdex-lab
 # wheel's superdex_pose_pools command).
 superdex_lab_add_library(superdex_lab_pose_pools_cli pose/src/pose_pools_cli.cpp)

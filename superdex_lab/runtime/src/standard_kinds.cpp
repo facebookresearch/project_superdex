@@ -17,6 +17,9 @@
 #include <superdex_lab/standard_kinds.h>
 
 #include <superdex_lab/controllers/lab_joint_pd.h>
+#include <superdex_lab/tasks/cube_chain_kinds.h>
+#include <superdex_lab/tasks/cube_skill_goal.h>
+#include <superdex_lab/tasks/cube_solve_plan.h>
 #include <superdex_lab/tasks/lift.h>
 #include <superdex_lab/tasks/locomotion.h>
 #include <superdex_lab/tasks/pose.h>
@@ -50,6 +53,9 @@ void RegisterStandardKinds(LabKinds& kinds) {
   RegisterLocomotionKinds(kinds);
   RegisterReorientKinds(kinds);
   RegisterReachKinds(kinds);
+  RegisterCubeSkillGoal(kinds);
+  RegisterCubeSolvePlan(kinds);
+  RegisterCubeChainKinds(kinds);
   kinds.Register(&RegisterLabControllers);
 #if MOCHI_INTERNAL
   RegisterInternalKinds(kinds);
