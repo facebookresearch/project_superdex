@@ -16,8 +16,7 @@
 
 The runtime's names (task envs built from lab files, the collector, policies) are those of its
 native module, `superdex_lab_py`, loaded on first use. The subpackages load on first use too:
-`gym` (the Gymnasium environments), `artifacts` (policy files), `clips` (meshcat clips of recorded
-episodes) and `tools` (goal pools).
+`gym` (the Gymnasium environments), `artifacts` (policy files) and `tools` (goal pools).
 """
 
 from __future__ import annotations
@@ -28,7 +27,7 @@ from types import ModuleType
 from typing import TYPE_CHECKING
 
 _NATIVE_MODULE = "superdex_lab_py"
-_SUBPACKAGES = ("artifacts", "clips", "gym", "lab_schema", "tools")
+_SUBPACKAGES = ("artifacts", "gym", "lab_schema", "tools")
 
 
 def _import_native() -> ModuleType:

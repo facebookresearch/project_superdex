@@ -35,7 +35,7 @@
 // - S_starts.pose_pool (7 joints) and S_goals.pose_pool (7: the TCP pose), the train splits;
 // - S_eval_tasks.pose_pool, 21 columns: the eval start's joints, the eval goal's pose and joints;
 // - S_audit_{labelled,valid}/: superdex_clip recordings (one frame per row, a marker at the TCP)
-//   of --audit labelled and valid rows, for tools/clips/make_clip.py.
+//   of --audit labelled and valid rows.
 // Each header names the lab, seed, counts, label rates and workspace. A last check reloads the eval
 // tasks and puts the arm at 1,000 eval goals' joints: the TCP must match the stored pose. Prints
 // one JSON summary line with the files' FNV-1a hashes.

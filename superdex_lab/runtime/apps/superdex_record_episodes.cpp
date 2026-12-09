@@ -24,7 +24,7 @@
 // frame is its decision's, at the physics step's simulation time. Each episode also records
 // the lab's goal as an overlay, which a replay draws beside the bodies' render models: a ghost of
 // the goal's object at lab/goals/<goal>, placed so that the object's pose is on the goal
-// (superdex_clip's default goal, DefaultGoalPoses; none for a lab without one). --series also
+// (the lab's default goal, DefaultGoalPoses; none for a lab without one). --series also
 // records each observation, record and action feature as a scalar series,
 // data/env/{observation,record,action}/<name>; each component output, data/env/output/<name>, a
 // pose output also as a point with its x axis at world/env/<name>; and the episode and its step,
@@ -57,7 +57,7 @@
 // --viz also records the env-viz layers (VizLayers): the actuator command arm, the plan target
 // (arm or end effector) and the goal end effector, as robot shadows. It adds the records they read
 // to the lab (AddVizRecords; resolved.superdex_lab lists them), which do not change the episodes.
-// --seconds S sets the episodes' length (maxSteps), as superdex_clip's --seconds.
+// --seconds S sets the episodes' length (maxSteps).
 //
 // DIR also gets the config the episodes ran, resolved.superdex_lab, and its run file, run.json
 // (see WriteRunConfig), REV the revision the caller gives.
@@ -641,7 +641,7 @@ class VizLayers {
 
 /* The lab's goal as an overlay (rec::WriteOverlay): a ghost of the goal's object, its first actor,
    at lab/goals/<goal>, placed so that the object's pose is on the goal. The goal and its object are
-   superdex_clip's default (DefaultGoalPoses); a lab without one records nothing. */
+   the lab's default goal (DefaultGoalPoses); a lab without one records nothing. */
 class GoalGhost {
  public:
   GoalGhost(

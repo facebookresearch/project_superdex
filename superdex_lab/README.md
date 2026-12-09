@@ -15,14 +15,15 @@ It carries the `superdex.lab` package:
   policies (`superdex.lab.Collector`, `superdex.lab.MlpPolicy`, ...). The `superdex-learning`
   distribution's `superdex-train` trains on it. Its native module uses the physics and robotics
   libraries of `superdex-physics` and `superdex-robotics`; it is single precision only.
-- `superdex.lab.artifacts`, `superdex.lab.clips` and `superdex.lab.tools`: writing policy files,
-  meshcat clips of recorded episodes (`superdex-make-clip`), and near-limit goal pools
+- `superdex.lab.artifacts` and `superdex.lab.tools`: writing policy files and near-limit goal pools
   (`superdex-near-limit-goals`).
 - `superdex.lab.gym`: reinforcement-learning environments, reference benchmark tasks, and the
   vectorized runners built on `superdex-robotics`.
 
 The C++ apps (`superdex_lab_cli`, `superdex_eval`, `superdex_record_episodes`, `superdex_clip`,
-`superdex_pose_pools`) and the tests build with CMake from the repository root:
+`superdex_pose_pools`) and the tests build with CMake from the repository root. Clips of a policy are
+replays: `superdex_record_episodes` records its episodes, and superdex_web's `superdex_replay_export`
+and `superdex_replay_render` turn them into embeds and videos.
 
 ```bash
 cmake -S . -B build -DSUPERDEX_BUILD_LAB=ON -DMOCHI_BUILD_TESTS=ON

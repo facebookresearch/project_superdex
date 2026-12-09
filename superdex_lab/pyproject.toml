@@ -15,7 +15,7 @@
 # One wheel for SuperDex Lab, the superdex.lab package: the lab runtime's native module
 # (superdex/lab/_native/superdex_lab_py: the collector, task envs, policies), whose names
 # superdex.lab forwards, and the Gymnasium environments and tools (superdex.lab.gym, .artifacts,
-# .clips, .tools).
+# .tools).
 #
 # As superdex-robotics links the physics library superdex-physics ships, the native module links
 # the physics and robotics shared libraries superdex-physics and superdex-robotics ship, and the
@@ -54,7 +54,6 @@ classifiers = [
 ]
 
 [project.scripts]
-superdex-make-clip = "superdex.lab.clips.make_clip:main"
 superdex-near-limit-goals = "superdex.lab.tools.near_limit_goals:main"
 # The pose pool builder, named as the Lab CMake build's executable.
 superdex_pose_pools = "superdex.lab:pose_pools"
@@ -71,7 +70,7 @@ managed = false
 # SUPERDEX_BUILD_LAB, which would configure Lab into their builds.
 build-dir = "../build-lab/{wheel_tag}"
 # The superdex.lab package. CMake installs superdex_lab_py and its stub in superdex/lab/_native, and
-# the tools in superdex/lab/{artifacts,clips,tools}.
+# the tools in superdex/lab/{artifacts,tools}.
 wheel.packages = ["superdex"]
 wheel.exclude = ["**/internal/**", "**/__pycache__/**"]
 wheel.install-dir = "superdex/lab/_native"

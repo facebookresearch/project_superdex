@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 
-// Records consecutive episodes of a lab driven by a policy's deterministic actions, for meshcat
-// clips (tools/clips/make_clip.py turns the recording into a page).
+// Records consecutive episodes of a lab driven by a policy's deterministic actions, in
+// ClipRecording's format, with each episode's results. Replays of a policy come from
+// superdex_record_episodes.
 //
 //   superdex_clip LAB.superdex_lab POLICY.superdex_policy OUT_DIR [--variant train]
 //       [--globals eval|default] [--seed 0] [--episodes 4] [--first 0] [--stride 2] [--substeps N]
@@ -31,10 +32,10 @@
 // params name an "object", its "<name>.pose", ".goal" or ".target", with the object tracked), else
 // "goal.target" with, without --tracked, the tracked pose "arm.tcp", each only when the lab has it
 // (else none); a --marker, --tracked or --pose the lab lacks is refused with the names it has
-// (TaskEnv::PoseNames). meta.json's actors carry their render models (ClipRecording), which
-// make_clip draws. Every value of the outputs of each marker's command (GoalScalarNames, e.g.
-// goal.goal[0..7], goal.reach_count) is recorded as a --scalar too, for goal layers that read the
-// goal's state (a turn's axis and angle, its reach count).
+// (TaskEnv::PoseNames). meta.json's actors carry their render models (ClipRecording). Every value
+// of the outputs of each marker's command (GoalScalarNames, e.g. goal.goal[0..7], goal.reach_count)
+// is recorded as a --scalar too, for goal layers that read the goal's state (a turn's axis and
+// angle, its reach count).
 //
 // A marker or a tracked pose is any name TaskEnv::PoseFromBase knows: a registry arm's "arm.tcp",
 // a task object or a component's pose output; "SLOT:NAME" names a pose in the base frame of a

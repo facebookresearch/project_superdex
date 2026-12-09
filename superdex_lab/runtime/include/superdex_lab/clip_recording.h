@@ -37,14 +37,14 @@ class BotScene;
 
 namespace superdex::lab {
 
-/// A recording of a scene's surfaces for a meshcat clip (tools/clips/make_clip.py), in
-/// superdex_clip's format. Construction writes mesh_<i>.bin per actor with a surface (an
-/// articulated actor's own surface is a skin, so its links stand for it): int32 node and triangle
-/// counts, float32 local positions, int32 triangles. Recorded from a BotScene, the actors without a
-/// surface that it draws a render model for (e.g. a bot's shapeless mount link) are recorded too,
-/// with an empty mesh (zero nodes and triangles). Each Capture appends a frame to poses.bin
-/// (float32 [actors][7]: x y z qx qy qz qw in the world) and markers.bin (float32 [markers][3]).
-/// Finish writes meta.json: the caller's keys plus "actors" and "frames".
+/// A recording of a scene's surfaces and poses, in superdex_clip's format. Construction writes
+/// mesh_<i>.bin per actor with a surface (an articulated actor's own surface is a skin, so its
+/// links stand for it): int32 node and triangle counts, float32 local positions, int32 triangles.
+/// Recorded from a BotScene, the actors without a surface that it draws a render model for (e.g. a
+/// bot's shapeless mount link) are recorded too, with an empty mesh (zero nodes and triangles).
+/// Each Capture appends a frame to poses.bin (float32 [actors][7]: x y z qx qy qz qw in the world)
+/// and markers.bin (float32 [markers][3]). Finish writes meta.json: the caller's keys plus "actors"
+/// and "frames".
 class ClipRecording {
  public:
   ClipRecording(mochi::Scene& scene, std::filesystem::path out);

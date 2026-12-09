@@ -145,7 +145,7 @@ superdex_lab_add_app(superdex_eval)
 superdex_lab_add_app(superdex_lab_cli superdex_recorder)
 # Records a policy file's episodes as superdex_recorder episodes.
 superdex_lab_add_app(superdex_record_episodes superdex_recorder)
-# Records a policy's episodes of a lab for meshcat clips (tools/clips/README.md).
+# Records a policy's episodes of a lab in ClipRecording's format, with per-episode results.
 superdex_lab_add_app(superdex_clip superdex_recorder)
 
 #-----------------------------------------------------------------------------
@@ -158,19 +158,11 @@ endif ()
 
 # The Python tools of the superdex.lab package, which the superdex-lab wheel installs into
 # site-packages (scikit-build-core's platlib): writing .superdex_policy files from trained weights
-# (superdex.lab.artifacts), turning superdex_clip recordings into meshcat clips (superdex.lab.clips,
-# NumPy), and near-limit goal pools (superdex.lab.tools).
+# (superdex.lab.artifacts) and near-limit goal pools (superdex.lab.tools).
 if (DEFINED SKBUILD_PLATLIB_DIR)
     set(_superdex_lab_package "${SKBUILD_PLATLIB_DIR}/superdex/lab")
     install(FILES tools/export_mlp.py
         DESTINATION "${_superdex_lab_package}/artifacts"
-        COMPONENT superdex_lab_py
-    )
-    install(FILES
-        tools/clips/make_clip.py
-        tools/clips/meshcat_page.py
-        tools/clips/visual.py
-        DESTINATION "${_superdex_lab_package}/clips"
         COMPONENT superdex_lab_py
     )
     install(FILES tools/near_limit_goals.py

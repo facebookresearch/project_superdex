@@ -41,9 +41,6 @@ NATIVE_DIR = "superdex/lab/_native"
 INSTALLED_FILES = (
     f"{NATIVE_DIR}/superdex_lab_py.pyi",
     "superdex/lab/artifacts/export_mlp.py",
-    "superdex/lab/clips/make_clip.py",
-    "superdex/lab/clips/meshcat_page.py",
-    "superdex/lab/clips/visual.py",
     "superdex/lab/tools/near_limit_goals.py",
 )
 _NATIVE_MODULE_FILE = re.compile(

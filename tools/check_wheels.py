@@ -1706,7 +1706,6 @@ from pathlib import Path
 
 import superdex.lab
 import superdex.lab.artifacts.export_mlp
-import superdex.lab.clips.make_clip
 import superdex.lab.tools.near_limit_goals
 import superdex.physics
 import superdex.robotics

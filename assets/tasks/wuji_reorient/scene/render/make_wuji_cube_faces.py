@@ -16,7 +16,7 @@
 """Writes wuji_cube_faces.glb: a unit cube (1 x 1 x 1, centred) with one colour per face and dark chamfered edges,
 so the Wuji reorientation cube's orientation reads in viewers and clips. The prefab scales it to the cube's 54 mm.
 
-Face colours are those of the clip tool's Wuji goal cube (meshcat_page.colored_cube):
+Face colours:
 +X red, -X cyan, +Y green, -Y magenta, +Z blue, -Z yellow. Plain base colours (no textures), so tools that read
 base colours only draw them. Written in glTF's Y-up axes: a Mochi (Z-up) point (x, y, z) is glTF (x, z, -y).
 
