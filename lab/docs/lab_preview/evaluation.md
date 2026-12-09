@@ -43,6 +43,11 @@ Read the task's own success metric, named on each task page: `reach/episode_succ
 `successRate` and `successWilson95` count only episodes that end with the task's own success
 ending. Reach and Lift episodes never end that way: they run to the time limit and record success
 as a metric. For these tasks `successRate` is 0 whatever the policy does.
+
+`superdex_record_episodes` uses the same rule: without `--all` it keeps only the episodes that end
+with the task's own success ending, so for Reach and Lift it writes no episode files. Pass `--all`
+to record them. When every episode of a run ends at its time limit, both tools print a warning
+saying so.
 :::
 
 Metric names are the lab's. Some names say "success" but measure something narrower, such as being
@@ -53,6 +58,6 @@ at the goal at the last decision only. Each task page says what its metrics mean
 | Tool | Job |
 | :---- | :---- |
 | `superdex_lab_cli` | `dump` and `engine-defaults` show a lab's settings; `step` prints the observed values after each decision; `collect` measures collection speed |
-| `superdex_record_episodes` | Records a policy's episodes as `.rrd` files for the Rerun viewer, one per episode |
+| `superdex_record_episodes` | Records a policy's episodes as `.rrd` files for the Rerun viewer, one per episode. Without `--all`, only the episodes that end with the task's success ending (see the warning above) |
 
 The [Lab runtime reference](https://github.com/facebookresearch/project_superdex/blob/main/superdex_lab/runtime/README.md#tools) lists every option.
