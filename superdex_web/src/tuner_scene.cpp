@@ -802,6 +802,19 @@ TunerStep const* TunerScene::FindStep(double time) const {
   return time - before->time < after->time - time ? &*before : &*after;
 }
 
+void TunerScene::SetGoal(std::function<bool(mochi::TransformRT&)> pose, int body) {
+  _goal = std::move(pose);
+  _goalBody = body;
+}
+
+bool TunerScene::GetGoal(mochi::TransformRT& outPose) const {
+  return _goal && _goal(outPose);
+}
+
+int TunerScene::GetGoalBody() const {
+  return _goalBody;
+}
+
 mochi::Aabb TunerScene::GetBounds() const {
   // Articulated actors have no bounds query: a link counts as a box this size around its origin.
   constexpr real kLinkHalfSize = 0.05_r; // [m]

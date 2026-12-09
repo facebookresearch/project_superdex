@@ -18,6 +18,7 @@
 
 #include "scene_context.h"
 
+#include <superdex_lab/clip_recording.h>
 #include <superdex_lab/lab_kinds.h>
 #include <superdex_lab/policy/mlp_policy.h>
 #include <superdex_lab/policy_check.h>
@@ -25,6 +26,7 @@
 #include <superdex_lab/task_env.h>
 #include <superdex_lab/task_env_config.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <memory>
@@ -87,6 +89,46 @@ struct LabSession {
   }
 };
 
+// Draws the lab's goal as superdex_record_episodes' GoalGhost records it for replays: a see-through
+// copy of the goal's object (DefaultGoalPoses), placed so that the object's pose is on the goal,
+// for an object that is a rigid body.
+void SetGoal(
+    std::shared_ptr<LabSession> const& session,
+    std::vector<lab::CommandSpec> const& commands,
+    TunerScene& scene) {
+  lab::TaskEnv const& env = *session->env;
+  std::vector<std::string> const known = env.PoseNames();
+  auto const [goal, object] = lab::DefaultGoalPoses(commands, [&known](std::string const& name) {
+    return std::binary_search(known.begin(), known.end(), name);
+  });
+  auto const actors = env.TaskObjectActors();
+  auto const actor = std::find_if(actors.begin(), actors.end(), [&object](auto const& entry) {
+    return entry.second == object;
+  });
+  auto const& bodies = scene.GetBodies();
+  auto const body = std::find_if(bodies.begin(), bodies.end(), [&](TunerBody const& b) {
+    return actor != actors.end() && b.actor == actor->first && b.link < 0;
+  });
+  if (goal.empty() || body == bodies.end()) {
+    return;
+  }
+  scene.SetGoal(
+      [session, goal, object, handle = actor->first](mochi::TransformRT& outPose) {
+        lab::TaskEnv& env = *session->env;
+        mochi::Actor const* objectActor = env.PhysicsScene().GetActor(handle);
+        if (objectActor == nullptr) {
+          return false;
+        }
+        mochi::Error error;
+        mochi::TransformRT const worldFromBase = env.WorldFromBase();
+        outPose = worldFromBase * env.PoseFromBase(goal, error) *
+            mochi::Invert(worldFromBase * env.PoseFromBase(object, error)) *
+            objectActor->GetRootTransform();
+        return error.IsOK();
+      },
+      static_cast<int>(body - bodies.begin()));
+}
+
 } // namespace
 
 std::unique_ptr<TunerScene> LoadLabScene(
@@ -128,8 +170,10 @@ std::unique_ptr<TunerScene> LoadLabScene(
     outError = error.ToString();
     return nullptr;
   }
-  return TunerScene::Attach(
+  std::unique_ptr<TunerScene> scene = TunerScene::Attach(
       session->env->Bots(), kTimeStep, [session](TunerScene& scene) { session->Advance(scene); });
+  SetGoal(session, config.commands, *scene);
+  return scene;
 }
 
 } // namespace superdex::web

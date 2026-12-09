@@ -55,6 +55,9 @@ constexpr filament::math::float4 kTrackedHandColor{0.2f, 0.8f, 1.0f, 1.0f};
 // See-through render models over the collision meshes.
 constexpr filament::math::float3 kGhostColor{0.85f, 0.87f, 0.9f};
 constexpr float kGhostAlpha = 0.25f;
+// A goal, see-through, as replays draw overlays (replay_scene.cpp's kGhostColor).
+constexpr filament::math::float3 kGoalColor{0.55f, 0.85f, 0.6f};
+constexpr float kGoalAlpha = 0.35f;
 
 // What the scene draws: its render models, what its bodies collide with, or both, the render models
 // see-through.
@@ -212,6 +215,7 @@ class TunerView final : public ViewerScene {
     if (_options.collisionStandIns) {
       ApplyShow(render);
     }
+    SetUpGoal(render);
     return true;
   }
 
@@ -251,6 +255,7 @@ class TunerView final : public ViewerScene {
     }
     UpdateDeformables(render);
     UpdateSkins(render, step);
+    UpdateGoal(render);
     // Where the tracked hands are, which the hands follow as far as nothing stops them: drawn over
     // everything, so it shows where it passes through what stops the hands.
     _scene->GetTrackedHandBones(_trackedBones);
@@ -457,6 +462,52 @@ class TunerView final : public ViewerScene {
   }
 
  private:
+  // The goal's see-through copy of its body (see TunerScene::SetGoal): its render model, else its
+  // collision surface.
+  void SetUpGoal(RenderContext const& render) {
+    int const body = _scene->GetGoalBody();
+    if (body < 0) {
+      return;
+    }
+    TunerBody const& goalBody = _scene->GetBodies()[body];
+    auto material = render.resources->CreateLitSeeThroughMaterial(kGoalColor, kGoalAlpha);
+    if (!goalBody.renderModelFile.empty()) {
+      _goal = AddRenderModel(render, goalBody.renderModelFile);
+      _goalFromModel = goalBody.actorFromRenderModel;
+      _goalScale = goalBody.renderModelScale;
+      if (_goal != nullptr) {
+        _goal->SetMaterial(std::move(material));
+      }
+    } else {
+      std::vector<int> triangles;
+      _scene->GetBodyCollisionMesh(body, _nodePositions, triangles);
+      ToRenderVertices(render, _nodePositions, {}, triangles, _vertexPositions, _vertexNormals);
+      _goal = triangles.empty() ? nullptr
+                                : render.scene->AddSceneObjectToScene(
+                                      mochi_renderer::Mesh::CreateMesh(
+                                          render.resources->GetEngine(),
+                                          mochi::MakeConstSpan(_vertexPositions),
+                                          mochi::MakeConstSpan(_vertexNormals),
+                                          mochi::MakeConstSpan(triangles),
+                                          std::move(material)));
+    }
+    if (_goal != nullptr) {
+      _goal->SetShadows(false, false);
+    }
+  }
+
+  void UpdateGoal(RenderContext const& render) {
+    if (_goal == nullptr) {
+      return;
+    }
+    mochi::TransformRT pose;
+    bool const shown = _scene->GetGoal(pose);
+    _goal->SetVisible(shown);
+    if (shown) {
+      _goal->SetLocalTransform(_viewFromScene * pose * _goalFromModel, _goalScale, render.toRender);
+    }
+  }
+
   PointerRay ToScene(PointerRay const& viewerRay) const {
     return {
         _viewFromScene.TransformPointInverse(viewerRay.origin),
@@ -765,6 +816,10 @@ class TunerView final : public ViewerScene {
   // The viewer draws Z up: a rotation of the scene's world (TunerScene::GetZUpFromWorld), which
   // leaves render models' own geometry as it is.
   mochi::TransformRT _viewFromScene;
+  // The goal's copy of its body, if any (see SetUpGoal), and the copy's pose in the body's.
+  mochi_renderer::SceneObject* _goal = nullptr;
+  mochi::TransformRT _goalFromModel = mochi::TransformRT::Identity();
+  mochi::Real3 _goalScale = {1_r, 1_r, 1_r};
   bool _loop = false;
   // A tuner file, or a scene with hands, plays a script to its end.
   bool _scripted = false;

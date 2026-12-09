@@ -27,7 +27,8 @@ namespace superdex::web {
  * by a `.superdex_policy`, or with zero actions when @p policy is empty: each @ref TunerScene::Step
  * takes the decisions that start before the scene's new time plus a time step, recording their
  * physics steps to draw (see @ref TunerScene::RecordSteps), and the next episode starts when one
- * ends. The scene is the env's (see @ref TunerScene::Attach).
+ * ends. The scene is the env's (see @ref TunerScene::Attach), with the goal replays draw (see
+ * @ref TunerScene::SetGoal).
  * @return The scene, or null with @p outError set when the lab or the policy does not load, the
  * policy does not fit the lab, or the variant's episodes depend on earlier ones
  * (`EnvSpec::carriesEpisodeState`), as training variants' do. */

@@ -94,6 +94,29 @@ TEST(LabScene, LetsGoOfADragWhenAnEpisodeEnds) {
   EXPECT_LT(mochi::Norm(scene->GetBodyPose(forearm).GetTranslation() - start), 1e-3_r);
 }
 
+// The goal replays draw: a copy of the goal's object, where the object's pose is on the goal.
+// Reach's goal has no object.
+TEST(LabScene, DrawsTheLabsGoal) {
+  std::string error;
+  std::unique_ptr<TunerScene> reach = LoadLabScene(ReachLab(), "", "play", error);
+  ASSERT_NE(reach, nullptr) << error;
+  mochi::TransformRT pose;
+  EXPECT_FALSE(reach->GetGoal(pose));
+  EXPECT_EQ(reach->GetGoalBody(), -1);
+  // Lift's robot registry has gripper rows its controller does not use, which Lab warns about.
+  auto const quiet = mochi::test::SuppressLogWarning();
+  std::unique_ptr<TunerScene> lift = LoadLabScene(
+      mochi::test::GetAssetPath("tasks/lift/lift_fr3_2f85.superdex_lab"), "", "play", error);
+  ASSERT_NE(lift, nullptr) << error;
+  ASSERT_GE(lift->GetGoalBody(), 0);
+  EXPECT_EQ(lift->GetBodies()[lift->GetGoalBody()].name, "cube/cube");
+  EXPECT_TRUE(lift->GetGoal(pose));
+  // Lift's goal is a point above the table, apart from the cube.
+  EXPECT_GT(
+      mochi::Norm(pose.GetTranslation() - lift->GetBodyPose(lift->GetGoalBody()).GetTranslation()),
+      0.05_r);
+}
+
 TEST(LabScene, RefusesAMissingLabOrPolicy) {
   std::string error;
   EXPECT_EQ(LoadLabScene("/missing.superdex_lab", "", "train", error), nullptr);

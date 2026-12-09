@@ -192,6 +192,14 @@ class TunerScene {
    * @ref RecordSteps). Steps before the last one at or before the simulation time are forgotten. */
   [[nodiscard]] TunerStep const* FindStep(double time) const;
 
+  /* @brief A goal to draw as a see-through copy of body @p body, such as a lab's: @p pose gives the
+   * copy's world pose, or false when there is none. */
+  void SetGoal(std::function<bool(mochi::TransformRT&)> pose, int body);
+  /* @brief The goal copy's pose (see @ref SetGoal), or false when there is none. */
+  [[nodiscard]] bool GetGoal(mochi::TransformRT& outPose) const;
+  /* @brief The body the goal is a copy of, or -1 without a goal (see @ref SetGoal). */
+  [[nodiscard]] int GetGoalBody() const;
+
   [[nodiscard]] std::vector<TunerDeformable> const& GetDeformables() const;
   /* @brief A soft or rod actor's world bounds. */
   [[nodiscard]] mochi::Aabb GetDeformableBounds(int deformable) const;
@@ -317,6 +325,8 @@ class TunerScene {
   std::function<void(TunerScene&)> _attachedStep;
   double _attachedTime = 0.0;
   bool _attached = false;
+  std::function<bool(mochi::TransformRT&)> _goal;
+  int _goalBody = -1;
   mochi::Context* _context = nullptr;
   mochi::Scene* _scene = nullptr;
   // A bot scene's robots and controllers, or null.
