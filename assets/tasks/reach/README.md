@@ -23,7 +23,7 @@ rewards (std 0.2 and 0.05), and terminations on the time limit, an arm fault, a 
 collision link pressing on the table above 10 N. `reach/success` is the TCP within 5 cm of the goal
 at the end.
 
-Contacts are undamped (zero normal contact damping on every actor of the four labs); MuJoCo's default contact is
+Contacts are undamped (zero normal contact damping on every actor of every lab here); MuJoCo's default contact is
 critically damped.
 
 ## Train and evaluate

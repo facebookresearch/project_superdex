@@ -1,7 +1,7 @@
 {
   "metadata": {
     "name": "Wuji palm-down reorientation on a Tianji M6",
-    "description": "A 5.4 cm cube held under the palm-down Wuji Hand 2 of a Tianji M6 at its start pose: at (0.014, 0.058, -0.089) m in the wrist frame of the start pose, as the palm-down lab spawns it (wuji-mjlab's point is (0.004, 0.038, -0.089); see the palm-down lab's description); goals, pushes, the cage, the hand-over and the gravity curriculum live in the lab file"
+    "description": "A 5.4 cm cube held under the palm-down Wuji Hand 2 of a Tianji M6 at its start pose: at (0.014, 0.046, -0.089) m in the wrist frame of the start pose, 1.2 cm nearer the palm than the hand-only palm-down lab's (0.014, 0.058, -0.089) (wuji-mjlab's point is (0.004, 0.038, -0.089); see wuji_arm_reorient_palm_down.superdex_lab's description); goals, pushes, the cage, the hand-over and the gravity curriculum live in the lab file"
   },
   "physicsHz": 100,
   "timeLimitS": 50.0,
