@@ -4632,6 +4632,12 @@ def export_scene(
         referenced from the prefab using "./generated_assets/" paths.
 
     Note:
+        Rigid actors and articulated links created with a render model
+        (:meth:`~superdex.physics.Actor.get_render_model`) export it in their render
+        model fields. Its file is not copied, and its path is written as the actor
+        stores it.
+
+    Note:
         The actor contact filter omits the pairs whose contact is disabled by
         default when the exported articulated and soft-skinned actors are created,
         as adding the prefab to a scene disables them again. Such pairs whose

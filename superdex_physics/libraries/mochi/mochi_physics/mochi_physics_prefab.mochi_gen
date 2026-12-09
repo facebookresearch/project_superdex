@@ -1854,6 +1854,9 @@ struct prefab::ExportParams [no_reflection] {
 //
 // @note Generated shape files (.mochi.h5) are written under generated_assets/ and referenced
 // from the prefab using "./generated_assets/" paths.
+// @note Rigid actors and articulated links created with a render model
+// (@ref Actor::GetRenderModel) export it in their render model fields. Its file is not copied, and
+// its path is written as the actor stores it.
 // @note The actor contact filter omits the pairs whose contact is disabled by default when the
 // exported articulated and soft-skinned actors are created, as adding the prefab to a scene
 // disables them again. Such pairs whose contact is enabled in the scene are exported as enabling

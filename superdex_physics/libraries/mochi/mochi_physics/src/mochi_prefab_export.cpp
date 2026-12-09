@@ -307,6 +307,21 @@ static RigidActorParams ExtractRigidActorParamsHelper(
   return params;
 }
 
+// Writes an actor's render model, if it has one, into its prefab entry. The entry is exported at
+// scale 1, so its render model placement (GetRenderModelPlacement) is the actor's.
+template <typename ActorPrefab>
+static void
+ExportRenderModel(entt::registry const& registry, entt::entity entity, ActorPrefab& prefab) {
+  auto const* model = ecs::TryGet<CRenderModel const>(registry, entity);
+  if (model == nullptr) {
+    return;
+  }
+  prefab.renderModelFile = model->file;
+  prefab.renderModelScale = model->scale;
+  prefab.renderModelRotation = model->actorFromModel.GetRotation();
+  prefab.renderModelTranslation = model->actorFromModel.GetTranslation();
+}
+
 static RigidActorPrefab ExportRigidActor(
     Actor const* actor,
     entt::registry const& registry,
@@ -344,6 +359,7 @@ static RigidActorPrefab ExportRigidActor(
       SaveActorMeshToFile(actor, fullShapePath.string(), relativePath, shapeCache, error);
   MOCHI_ERROR_RETURN(error, {}); // Return if export failed
   prefab.shapeFile = shapeFile;
+  ExportRenderModel(registry, entity, prefab);
 
   // Extract rigid actor parameters
   auto params = ExtractRigidActorParamsHelper(actor, registry, entity);
@@ -888,6 +904,7 @@ static ArticulatedActorPrefab ExportArticulatedActorImpl(
     link.momentOfInertia = rigidParams.momentOfInertia;
     link.boundaryElementType = rigidParams.boundaryElementType;
     link.boundarySubsampling = rigidParams.boundarySubsampling;
+    ExportRenderModel(registry, linkEntity, link);
 
     // Apply automatic fixups to the base class (ArticulatedLinkParams)
     AutoCorrect(link, error);

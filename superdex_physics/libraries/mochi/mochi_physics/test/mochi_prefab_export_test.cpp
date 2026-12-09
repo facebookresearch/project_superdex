@@ -500,6 +500,69 @@ TEST_IF(MOCHI_USE_HDF5, PrefabExport, ExportActor_ShapelessLinkKeepsExplicitIner
   EXPECT_NEAR_TOL(kMoi, link->GetRigidMomentOfInertiaLocal(ExpectOK{}), kTol);
 }
 
+// Exported render models give back the actors' models when the export is added to a scene.
+TEST_IF(MOCHI_USE_HDF5, PrefabExport, ExportScene_RenderModels) {
+  auto* context = CreateContext(0);
+  MOCHI_DEFER(DestroyContext(context));
+  auto* scene = context->CreateScene("test_export_render_models");
+  MOCHI_DEFER(context->DestroyScene(scene));
+  auto tempDir = CreateTempDirectory("export_render_models", ExpectOK{});
+
+  // A model scaled along its own axes and turned, as a scaled prefab actor's is.
+  RenderModelParams cubeModel;
+  cubeModel.file = (tempDir.Path() / "models/cube.glb").string();
+  cubeModel.scale = Real3{2_r, 4_r, 6_r};
+  cubeModel.actorFromModel = TransformRT(
+      Quaternion::FromAxisAngle(Real3{0_r, 0_r, 1_r}, kPI / 4_r), Real3{0.1_r, 0.2_r, 0.3_r});
+  RigidActorParams cube;
+  cube.name = "cube";
+  cube.shape = CreateUnitCubeTetMeshShape(context);
+  cube.renderModel = cubeModel;
+  scene->CreateRigidActor(cube, ExpectOK{});
+
+  RenderModelParams linkModel = cubeModel;
+  linkModel.file = (tempDir.Path() / "models/link.glb").string();
+  ArticulatedActorParams arm;
+  arm.name = "arm";
+  arm.joints.resize(2);
+  arm.joints[0].type = ArticulatedJointType::Hard;
+  arm.joints[1].type = ArticulatedJointType::Revolute;
+  arm.joints[1].axis = Real3{0_r, 0_r, 1_r};
+  arm.links.resize(2);
+  arm.links[0].parentLink = -1;
+  arm.links[1].parentLink = 0;
+  arm.links[1].mass = 1_r;
+  arm.links[1].centerOfMass = Real3{};
+  arm.links[1].momentOfInertia = Real6{0.01_r, 0_r, 0_r, 0.01_r, 0_r, 0.01_r};
+  arm.links[1].renderModel = linkModel;
+  scene->CreateArticulatedActor(arm, ExpectOK{});
+
+  auto const prefabFile = ExportScene(scene, "render_models", tempDir.Path());
+  auto* reloadScene = context->CreateScene("test_reload_render_models");
+  MOCHI_DEFER(context->DestroyScene(reloadScene));
+  auto const result = prefab::AddToScene(
+      prefabFile.string(), GetAssetsDir(), reloadScene, prefab::PrefabParams{}, ExpectOK{});
+
+  auto const expectModel = [](RenderModelParams const& expected, Actor const& actor) {
+    RenderModelParams const model = actor.GetRenderModel(ExpectOK{});
+    EXPECT_EQ(
+        std::filesystem::path(expected.file).lexically_normal().generic_string(),
+        std::filesystem::path(model.file).lexically_normal().generic_string());
+    EXPECT_NEAR_EQ(expected.scale, model.scale);
+    EXPECT_NEAR_EQ(expected.actorFromModel.GetRotation(), model.actorFromModel.GetRotation());
+    EXPECT_NEAR_EQ(expected.actorFromModel.GetTranslation(), model.actorFromModel.GetTranslation());
+  };
+  auto const rigid = result.Filter(ActorType::Rigid);
+  ASSERT_EQ(rigid.size(), 1);
+  expectModel(cubeModel, *rigid[0]);
+  auto const articulated = result.Filter(ActorType::Articulated);
+  ASSERT_EQ(articulated.size(), 1);
+  Span<ActorHandle const> const links = articulated[0]->GetNestedLinkActors(ExpectOK{});
+  ASSERT_EQ(isize(links), 2);
+  expectModel(linkModel, *reloadScene->GetActor(links[1]));
+  EXPECT_EQ(reloadScene->GetActor(links[0])->GetRenderModel(ExpectNotOK{}), RenderModelParams{});
+}
+
 TEST(PrefabExport, ExportActor_NullActorReportsError) {
   prefab::ExportActor(nullptr, "unused", "unused", ExpectNotOK{});
 }
