@@ -53,9 +53,8 @@ void ComputeBoneJacobians(
 }
 
 MOCHI_FORCE_INLINE VMatrix3x3r WeightedVertexJacobian(
-    DSkinningTransform::VertexBones const& bones,
+    Span<std::pair<int, real> const, int> vertexBones,
     Span<VMatrix3x3r const> jacobians) {
-  auto vertexBones = MakeConstSpan(bones);
   MOCHI_ASSERT_VERBOSE(!vertexBones.empty(), "Vertex has no skinning bones.");
   VMatrix3x3r weightedJacobian = vertexBones[0].second * jacobians[vertexBones[0].first];
   for (auto const& [boneId, weight] : vertexBones.subspan(1)) {
@@ -92,11 +91,14 @@ MOCHI_NO_INLINE inline void TransformVertices(
     int begin,
     int end) {
   constexpr int kDim = RigidSize::kDim;
+  // The stores below can't alias this local, so the loop needn't reload it.
+  auto const perVertexBones = AsConstView(dskinning.perVertexBones);
+
   // This loop could be slightly faster by using full SIMD loads and stores for all vertices
   // except the last one, and partial SIMD loads and stores for the last one.
   for (int i = begin; i < end; ++i) {
     int const vertexId = activeVertices.empty() ? i : activeVertices[i];
-    auto vertexBones = MakeConstSpan(dskinning.perVertexBones[vertexId]);
+    auto const vertexBones = perVertexBones[vertexId];
     MOCHI_ASSERT_VERBOSE(!vertexBones.empty(), "Vertex has no skinning bones.");
     VMatrix4x4r weightedTransformT = vertexBones[0].second * transformT[vertexBones[0].first];
     for (auto const& [boneId, weight] : vertexBones.subspan(1)) {
@@ -157,10 +159,13 @@ void DSkinningTransform::DTransform(
 
   auto workerTask = [&](int loopStart, int loopEnd) {
     constexpr int kDim = RigidSize::kDim;
+    // The stores below can't alias this local, so the loop needn't reload it.
+    auto const vertexBones = AsConstView(perVertexBones);
+
     for (int i = loopStart; i < loopEnd; ++i) {
       int const vertexId = activeVertices.empty() ? i : activeVertices[i];
       VMatrix3x3r const weightedJacobianT =
-          details::WeightedVertexJacobian(perVertexBones[vertexId], jacobianTSpan);
+          details::WeightedVertexJacobian(vertexBones[vertexId], jacobianTSpan);
       Vec4r const inVector = Load<kDim, Vec4r>(&input[vertexId * kDim]);
       Store<kDim>(&output[vertexId * kDim], DotVecMat3x3(inVector, weightedJacobianT));
     }
@@ -191,11 +196,14 @@ void DSkinningTransform::DTransform(
 
   auto workerTask = [&](int loopStart, int loopEnd) {
     constexpr int kDim = RigidSize::kDim;
+    // The stores below can't alias this local, so the loop needn't reload it.
+    auto const vertexBones = AsConstView(perVertexBones);
+
     VMatrix3x3r inVertexJac;
     for (int i = loopStart; i < loopEnd; ++i) {
       int const vertexId = activeVertices.empty() ? i : activeVertices[i];
       VMatrix3x3r const weightedJacobian =
-          details::WeightedVertexJacobian(perVertexBones[vertexId], jacobiansSpan);
+          details::WeightedVertexJacobian(vertexBones[vertexId], jacobiansSpan);
       LoadMatrix<3, 3>(inVertexJac, &inputJacobian(vertexId * kDim, 0));
       StoreMatrix<3, 3>(&outputJacobian(vertexId * kDim, 0), Dot3x3(weightedJacobian, inVertexJac));
     }
@@ -239,12 +247,15 @@ void DSkinningTransform::DTransformDBones(
   }
 
   auto workerTask = [&](int loopBegin, int loopEnd) {
+    // The stores below can't alias this local, so the loop needn't reload it.
+    auto const vertexBones = AsConstView(perVertexBones);
+
     for (int i = loopBegin; i < loopEnd; ++i) {
       int const vertexId = activeVertices.empty() ? i : activeVertices[i];
       Vec4r const unposedPosition =
           ToSimdPoint(Load<RigidSize::kDim, Vec4r>(&unposedPositions[vertexId * RigidSize::kDim]));
       Vec4r result = {};
-      for (auto const& [boneId, weight] : perVertexBones[vertexId]) {
+      for (auto const& [boneId, weight] : vertexBones[vertexId]) {
         Vec4r const transformedPoint = DotVecMat4x4(unposedPosition, preMatT[boneId]);
         Vec4r pointVelocity = boneVelocities[boneId].GetVCom();
         if constexpr (kTangentVel) {
@@ -310,7 +321,7 @@ void DSkinningTransform::DTransformDBonesTranspose(
   real const* const inPoints = unposedPositions.Data();
   real const* const inValues = input.Data();
   VMatrix4x4r const* const preMat = preMatT.data();
-  VertexBones const* const vertexBones = perVertexBones.data();
+  auto const vertexBones = AsConstView(perVertexBones);
   BoneSums* const boneSums = sums.data();
   int const numVertices = active ? isize(activeVertices) : GetNumVertices();
   for (int i = 0; i < numVertices; ++i) {
@@ -372,7 +383,7 @@ void DSkinningTransform::DTransformDJoints(
     real const* const inPoints = input.Data();
     int const* const active = activeVertices.empty() ? nullptr : activeVertices.data();
     VMatrix4x4r const* const preMat = preMatT.data();
-    VertexBones const* const vertexBones = perVertexBones.data();
+    auto const vertexBones = AsConstView(perVertexBones);
 
     MOCHI_FILO_STACK_ALLOCATOR(
         termAlloc, details::kMaxStackBones * sizeof(BoneTerm) + alignof(BoneTerm));

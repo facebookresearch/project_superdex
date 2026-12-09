@@ -28,6 +28,7 @@
 #include <mochi_core/utils/dskinning.h>
 #include <mochi_core/utils/dtransform.h>
 #include <mochi_core/utils/dynamic_array.h>
+#include <mochi_core/utils/graph.h>
 #include <mochi_core/utils/lie.h>
 #include <mochi_core/utils/nd_array.h>
 #include <mochi_core/utils/overload_visitor.h>
@@ -586,7 +587,7 @@ class DMapSkinning final : public DMapImpl {
     }
 
     // The stores below can't alias these locals, so the loops needn't reload them.
-    auto const perVertexBones = MakeConstSpan(_skinningTransform.perVertexBones);
+    auto const perVertexBones = AsConstView(_skinningTransform.perVertexBones);
     Span<Real3 const> const positions = _positions;
     Span<SkinningBoneFrame const> const bones = _bones;
     Span<ContactJac> const boneJacs = outJacsY.subspan(_firstSlice, _activeBoneIds.size());
@@ -620,7 +621,7 @@ class DMapSkinning final : public DMapImpl {
     outJacY.Resize(jacX.hasSharedDoFs, false, jacX.nDoFsState, isize(indsY));
 
     // The stores below can't alias these locals, so the loop needn't reload them.
-    auto const perVertexBones = MakeConstSpan(_skinningTransform.perVertexBones);
+    auto const perVertexBones = AsConstView(_skinningTransform.perVertexBones);
     Span<SkinningBoneFrame const> const bones = _bones;
     for (int i = 0; i < isize(indsY); i++) {
       VMatrix3x3r weightedRotationTranspose{};

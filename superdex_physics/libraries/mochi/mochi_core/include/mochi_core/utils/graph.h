@@ -209,6 +209,12 @@ class Graph {
   Storage<Tg> _targets;
 };
 
+// Create a const view of a Graph.
+template <typename Tg, typename Ptr, template <typename, typename...> class Storage>
+Graph<Tg const, Ptr const, Span> AsConstView(Graph<Tg, Ptr, Storage> const& g) {
+  return {g.GetPointers(), g.GetTargets()};
+}
+
 template <typename T>
 using GraphTargetType = std::decay_t<decltype(std::declval<T const>()[0][0])>;
 

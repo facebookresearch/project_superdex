@@ -72,6 +72,7 @@
 #include <mochi_core/linear_algebra/krylov_interop.h>
 #include <mochi_core/linear_algebra/matrix.h>
 #include <mochi_core/utils/dynamic_array.h>
+#include <mochi_core/utils/graph.h>
 #include <mochi_core/utils/rigid_body_size.h>
 #include <mochi_core/utils/rigid_body_utils.h>
 #include <mochi_core/utils/transform_rt.h>
@@ -85,9 +86,8 @@ constexpr int kDSkinningDofsPerVertex = 3;
 // A differentiable skinning transform
 // See notes at top of file for complete explanation.
 struct DSkinningTransform {
-  using VertexBones = DynamicArray<std::pair<int, real>>;
-
-  DynamicArray<VertexBones> perVertexBones;
+  // The bones of each vertex with their weights.
+  Graph<std::pair<int, real>, int> perVertexBones;
   // Fixed transforms from skin reference coordinates into each bone's reference frame.
   DynamicArray<TransformRT> preTransforms;
 

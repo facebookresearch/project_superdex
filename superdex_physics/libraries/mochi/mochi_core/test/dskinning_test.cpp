@@ -154,19 +154,10 @@ TEST(DSkinning, ConstructorMergesDuplicateBonesAndDropsZeroWeights) {
   DSkinningTransform const dskinning(
       skinningIndices, skinningWeights, kWeightsPerNode, DynamicArray<TransformRT>(kNumBones));
 
-  ASSERT_EQ(dskinning.perVertexBones.size(), 2);
-
-  auto const& firstVertexBones = dskinning.perVertexBones[0];
-  ASSERT_EQ(firstVertexBones.size(), 2);
-  EXPECT_EQ(firstVertexBones[0].first, 0);
-  EXPECT_NEAR_EQ(firstVertexBones[0].second, 0.5_r);
-  EXPECT_EQ(firstVertexBones[1].first, 1);
-  EXPECT_NEAR_EQ(firstVertexBones[1].second, 1_r);
-
-  auto const& secondVertexBones = dskinning.perVertexBones[1];
-  ASSERT_EQ(secondVertexBones.size(), 1);
-  EXPECT_EQ(secondVertexBones[0].first, 0);
-  EXPECT_NEAR_EQ(secondVertexBones[0].second, 0.75_r);
+  std::array<int, 3> const expectedOffsets = {0, 2, 3};
+  std::array<std::pair<int, real>, 3> const expectedBones = {{{0, 0.5_r}, {1, 1_r}, {0, 0.75_r}}};
+  EXPECT_SPAN_EQ(dskinning.perVertexBones.GetPointers(), expectedOffsets);
+  EXPECT_SPAN_EQ(dskinning.perVertexBones.GetTargets(), expectedBones);
 }
 
 // Tests to see if the output of the differentiable skinning transform matches

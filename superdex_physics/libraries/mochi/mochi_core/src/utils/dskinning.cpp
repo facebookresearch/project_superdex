@@ -33,11 +33,14 @@ mochi::DSkinningTransform::DSkinningTransform(
       isize(skinWeights) % weightsPerNode == 0, "Weights must be a multiple of weights per node!");
 
   int const vertexCount = isize(skinWeights) / weightsPerNode;
-  perVertexBones.resize(vertexCount);
+  DynamicArray<int> boneOffsets;
+  DynamicArray<std::pair<int, real>> bones;
+  boneOffsets.reserve(vertexCount + 1);
+  boneOffsets.push_back(0);
+  bones.reserve(isize(skinWeights) - std::ranges::count(skinWeights, 0_r));
 
   for (int vertexId = 0; vertexId < vertexCount; ++vertexId) {
-    auto& vertexBones = perVertexBones[vertexId];
-    vertexBones.reserve(weightsPerNode);
+    int const bonesBegin = isize(bones);
     for (int vertexBone = 0; vertexBone < weightsPerNode; ++vertexBone) {
       int const index = vertexId * weightsPerNode + vertexBone;
       real const weight = skinWeights[index];
@@ -48,13 +51,16 @@ mochi::DSkinningTransform::DSkinningTransform(
       int const boneId = skinIndices[index];
       MOCHI_ASSERT_VERBOSE(boneId >= 0 && boneId < GetBoneCount(), "Bone index out of range!");
       auto const matchesBoneId = [boneId](auto const& bone) { return bone.first == boneId; };
-      auto const position = std::ranges::find_if(vertexBones, matchesBoneId);
-      if (position != vertexBones.end()) {
+      auto const position =
+          std::ranges::find_if(bones.begin() + bonesBegin, bones.end(), matchesBoneId);
+      if (position != bones.end()) {
         position->second += weight;
       } else {
-        vertexBones.emplace_back(boneId, weight);
+        bones.emplace_back(boneId, weight);
       }
     }
-    std::ranges::sort(vertexBones);
+    std::ranges::sort(bones.begin() + bonesBegin, bones.end());
+    boneOffsets.push_back(isize(bones));
   }
+  perVertexBones = {std::move(boneOffsets), std::move(bones)};
 }
