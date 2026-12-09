@@ -356,7 +356,7 @@ class DaggerPpo:
                 ppo._tensor((grid.time_out & ~invalid) | cut_preds),
                 ppo.gamma,
                 next_obs=next_obs,
-                use_next_obs=ppo._tensor(time_limit_mask),
+                use_next_obs=None if next_obs is None else ppo._tensor(time_limit_mask),
             )
             nxt = torch.cat([obs[1:], final.unsqueeze(0)])
             rows, cols = last_decisions(grid.lengths, T, ppo.device)

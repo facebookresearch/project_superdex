@@ -17,7 +17,9 @@
 class (e.g. ppo/kl_penalty.py's KLPenaltyPPO) and other RSL-RL models.
 
 RSL-RL semantics kept: ``dones`` end every episode; a time limit also bootstraps ``gamma * V(s_t)``
-into its last reward, as ``PPO.process_env_step`` does with ``time_outs``; the observation
+into its last reward, as ``PPO.process_env_step`` does with ``time_outs`` (the runner config's
+``timeout_bootstrap``, ``"current_state"``; ``"next_state"`` bootstraps ``gamma * V(s_{t+1})`` from
+the episode's genuine pre-reset successor instead, see `TimeoutBootstrap`); the observation
 normalizers learn every step's next observation (the next episode's first after a done) before the
 returns and the update, as ``process_env_step`` does, in one batch (the same statistics as one
 update per step). The difference: the policy, its normalizers included, is frozen for the window,
@@ -33,7 +35,8 @@ storage before the update.
 
 The critic reads the env's critic channel when it has one, else the actor's observation.
 
-A runner config may add a ``std_schedule`` (ppo/std_schedule.py) and a ``warm_start``
+A runner config may set ``timeout_bootstrap`` (`TimeoutBootstrap`), and may add a
+``std_schedule`` (ppo/std_schedule.py) and a ``warm_start``
 (ppo/warm_start.py) section; without them PPO and its checkpoints are RSL-RL's. A trainer may run a
 subclass of `Ppo` (the trainer's ``Training.ppo``), e.g. one that also reports on its updates.
 """
@@ -42,6 +45,7 @@ from __future__ import annotations
 
 import copy
 import time
+from enum import StrEnum
 from types import SimpleNamespace
 from typing import Any
 
@@ -62,6 +66,31 @@ from superdex.learning.ppo.warm_start import check, hooked_update, start, WarmSt
 from tensordict import TensorDict
 
 
+class TimeoutBootstrap(StrEnum):
+    """The runner config's ``timeout_bootstrap``: what a time-limited episode's last reward
+    bootstraps. ``default_config`` sets ``"current_state"``. Either way a ``max_steps`` terminal
+    outcome (not ``TIME_LIMIT``) and a decision cut before an invalid one bootstrap
+    ``gamma * V(s_t)``."""
+
+    CURRENT_STATE = "current_state"
+    """``gamma * V(s_t)``, the last decision's own state: RSL-RL's ``PPO.process_env_step``, as
+    mjlab and Isaac Lab train."""
+    NEXT_STATE = "next_state"
+    """``gamma * V(s_{t+1})``, the episode's genuine pre-reset successor."""
+
+
+def timeout_bootstrap(value: Any) -> TimeoutBootstrap:
+    """`value`, a runner config's ``timeout_bootstrap``, as a `TimeoutBootstrap`; anything else is
+    refused."""
+    try:
+        return TimeoutBootstrap(value)
+    except ValueError:
+        raise ValueError(
+            f"timeout_bootstrap must be one of {[str(m) for m in TimeoutBootstrap]}, "
+            f"got {value!r}"
+        ) from None
+
+
 def default_config() -> dict[str, Any]:
     """RSL-RL's runner config for PPO without a ``.superdex_learn``: mjlab's PPO with MLP actor and
     critic, as mjlab's PPO runner config builds it, except the hidden sizes; the actor's and the
@@ -70,6 +99,7 @@ def default_config() -> dict[str, Any]:
         "num_steps_per_env": 24,
         "max_iterations": 1500,
         "save_interval": 50,
+        "timeout_bootstrap": str(TimeoutBootstrap.CURRENT_STATE),
         "obs_groups": {"actor": ["actor"], "critic": ["critic"]},
         "actor": {
             "class_name": "rsl_rl.models.MLPModel",
@@ -150,12 +180,16 @@ class Ppo:
     ) -> None:
         """RSL-RL's PPO as OnPolicyRunner builds it from `agent_cfg`, row-weighted over ranks: the
         config's algorithm when it is a RowWeightedPPO (e.g. KLPenaltyPPO), else RowWeightedPPO;
-        `grad_all_reduce` (`radices`) sums its gradients over ranks. The config's sections
+        `grad_all_reduce` (`radices`) sums its gradients over ranks. The config's
+        ``timeout_bootstrap`` (absent: ``"current_state"``, as `default_config`) and its sections
         ``std_schedule`` and ``warm_start`` are PPO's own (see the module's docstring)."""
         self.spec, self.scale, self.device = spec, scale, device
         self.world_size = world_size
         self.gamma = float(agent_cfg["algorithm"]["gamma"])
         cfg = copy.deepcopy(agent_cfg)
+        self.timeout_bootstrap = timeout_bootstrap(
+            cfg.pop("timeout_bootstrap", TimeoutBootstrap.CURRENT_STATE)
+        )
         self.std_schedule = StdSchedule.parse(cfg.pop("std_schedule", None))
         self.warm_start = WarmStart.parse(cfg.pop("warm_start", None))
         self.iteration = 0
@@ -232,8 +266,11 @@ class Ppo:
         return groups.to(self.device)
 
     def timeout_bootstrap_groups(self, grid: Grid) -> TensorDict | None:
-        """Observation groups for timeout bootstraps (`V(s_{t+1})`), or None when matching
-        successor observations are unavailable (falling back to `V(s_t)`)."""
+        """Observation groups for timeout bootstraps (`V(s_{t+1})`), or None for `V(s_t)`: under
+        ``timeout_bootstrap`` ``"current_state"``, or when matching successor observations are
+        unavailable."""
+        if self.timeout_bootstrap is TimeoutBootstrap.CURRENT_STATE:
+            return None
         raw_next_obs = getattr(grid, "next_obs", None)
         raw_next_critic = getattr(grid, "next_critic", None)
         if isinstance(raw_next_obs, np.ndarray) and isinstance(
@@ -332,7 +369,9 @@ class Ppo:
                 self._tensor((grid.time_out & ~invalid) | cut_preds),
                 self.gamma,
                 next_obs=next_obs,
-                use_next_obs=self._tensor(time_limit_mask),
+                use_next_obs=None
+                if next_obs is None
+                else self._tensor(time_limit_mask),
             )
             # Each decision's next observation as RSL-RL's env.step returns it: the next row (the
             # next episode's first after a done), the final successor after a stream's last.

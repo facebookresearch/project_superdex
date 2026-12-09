@@ -55,6 +55,10 @@ name Python classes that the trainer imports and runs.
 
 ## Extend
 
+- `timeout_bootstrap` says what a time-limited episode's last reward bootstraps:
+  `"current_state"` (the default, `gamma * V(s_t)`, RSL-RL's as mjlab and Isaac Lab train) or
+  `"next_state"` (`gamma * V(s_{t+1})`, the genuine pre-reset successor); see
+  `ppo/ppo.py`'s `TimeoutBootstrap`. Any other value is refused before the run starts.
 - Learn-file sections configure PPO without code: `std_schedule` (a scheduled action std) and
   `warm_start`, steps that steady PPO started from a trained actor (a DAgger hand-off,
   `--init_weights`, a resume): a std reset, an Adam reset, a learning-rate ramp, a BC anchor to the

@@ -23,9 +23,11 @@ no rebuild. Rewards, metrics and curricula are the lab's C++ terms.
 ``--learn`` names a ``.superdex_learn``: PPO's settings for the task, RSL-RL's runner config as a
 JSON object (see ``ppo.default_config``), plus run options (``RunConfig``: ``record``,
 ``action_scale``, ``eval_every``, ``eval_episodes``, ``initial_eval``); without it the defaults
-apply. ``num_steps_per_env`` (each window's decisions per env) and ``save_interval`` are the runner
-config's. Its sections ``std_schedule`` (ppo/std_schedule.py) and ``warm_start`` (ppo/warm_start.py:
-steps that steady PPO started from a trained actor) are PPO's own. ``--set KEY=VALUE`` (values parse
+apply. ``num_steps_per_env`` (each window's decisions per env), ``save_interval`` and
+``timeout_bootstrap`` (``ppo.TimeoutBootstrap``: ``"current_state"``, RSL-RL's, or
+``"next_state"``) are the runner config's. Its sections ``std_schedule`` (ppo/std_schedule.py)
+and ``warm_start`` (ppo/warm_start.py: steps that steady PPO started from a trained actor) are
+PPO's own. ``--set KEY=VALUE`` (values parse
 as JSON, else text) sets any of these by dotted key over the file's, e.g.
 ``algorithm.learning_rate``.
 
@@ -136,7 +138,7 @@ from superdex.learning.lab_files import (
     read_learn,
     write_run_lab,
 )
-from superdex.learning.ppo.ppo import default_config, Ppo, radices
+from superdex.learning.ppo.ppo import default_config, Ppo, radices, timeout_bootstrap
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -669,10 +671,12 @@ def run_options(
 
 def ppo_config(values: dict[str, Any]) -> dict[str, Any]:
     """RSL-RL's runner config: `values` by dotted key over `default_config()`, with its sections
-    ``std_schedule`` and ``warm_start`` (PPO's own) taken whole."""
+    ``std_schedule`` and ``warm_start`` (PPO's own) taken whole. An unknown ``timeout_bootstrap``
+    is refused here, before any rank starts or writes params."""
     kept = {name: pop_section(values, name) for name in ("std_schedule", "warm_start")}
     cfg = _apply(default_config(), values)
     cfg.update({name: section for name, section in kept.items() if section is not None})
+    timeout_bootstrap(cfg["timeout_bootstrap"])
     return cfg
 
 
@@ -729,9 +733,10 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
     agent_cfg["max_iterations"] = args.iterations
     if args.algorithm in ("ppo", "dagger_ppo"):
         logger.info(
-            "obs_normalization: actor %s, critic %s",
+            "obs_normalization: actor %s, critic %s; timeout_bootstrap: %s",
             agent_cfg["actor"]["obs_normalization"],
             agent_cfg["critic"]["obs_normalization"],
+            agent_cfg["timeout_bootstrap"],
         )
     run_cfg = build(training.config, run_values, args.seed, args.device)
     labs = args.lab.split(",")
