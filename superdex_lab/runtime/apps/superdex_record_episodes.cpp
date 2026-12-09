@@ -18,7 +18,13 @@
 // to start learning episodes from, driven by a policy file. The policy is a
 // .superdex_policy file (an MLP acting deterministically, whose features must be the env's, as
 // CheckPolicy checks) or a scripted policy file. Each frame records the scene (PhysicsRecorder)
-// and the robot's controllers (RoboticsRecorder) at the end of a control step. --series also
+// and the robot's controllers (RoboticsRecorder) at the end of a control step, from the reset at
+// the episode's first step (later than 0 in a lab with randomInitialStep). The physics steps
+// between two frames record the bodies' transforms (PhysicsRecorder::RecordTransforms): a row's
+// frame is its decision's, at the physics step's simulation time. Each episode also records
+// the lab's goal as an overlay, which a replay draws beside the bodies' render models: a ghost of
+// the goal's object at lab/goals/<goal>, placed so that the object's pose is on the goal
+// (superdex_clip's default goal, DefaultGoalPoses; none for a lab without one). --series also
 // records each observation, record and action feature as a scalar series,
 // data/env/{observation,record,action}/<name>; each component output, data/env/output/<name>, a
 // pose output also as a point with its x axis at world/env/<name>; and the episode and its step,
@@ -56,6 +62,7 @@
 // DIR also gets the config the episodes ran, resolved.superdex_lab, and its run file, run.json
 // (see WriteRunConfig), REV the revision the caller gives.
 
+#include <superdex_lab/clip_recording.h>
 #include <superdex_lab/collector.h>
 #include <superdex_lab/component.h>
 #include <superdex_lab/eval_runner.h>
@@ -72,6 +79,7 @@
 #include <superdex_recorder/link_kinematics.h>
 #include <superdex_recorder/physics_recorder.h>
 #include <superdex_recorder/recorder.h>
+#include <superdex_recorder/render_models.h>
 #include <superdex_recorder/robot_shadow.h>
 #include <superdex_recorder/robotics_recorder.h>
 #include <superdex_recorder/series.h>
@@ -106,6 +114,7 @@
 #include <string_view>
 #include <system_error>
 #include <thread>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -630,6 +639,61 @@ class VizLayers {
   std::vector<EndEffector> _endEffectors;
 };
 
+/* The lab's goal as an overlay (rec::WriteOverlay): a ghost of the goal's object, its first actor,
+   at lab/goals/<goal>, placed so that the object's pose is on the goal. The goal and its object are
+   superdex_clip's default (DefaultGoalPoses); a lab without one records nothing. */
+class GoalGhost {
+ public:
+  GoalGhost(
+      rec::Episode& episode,
+      TaskEnv& env,
+      std::vector<CommandSpec> const& commands,
+      std::vector<rec::RecordedBody> const& bodies,
+      mochi::Error& error)
+      : _env{env} {
+    MOCHI_ERROR_RETURN(error);
+    std::vector<std::string> const known = env.PoseNames();
+    std::tie(_goal, _object) = DefaultGoalPoses(commands, [&known](std::string const& name) {
+      return std::binary_search(known.begin(), known.end(), name);
+    });
+    auto const actors = env.TaskObjectActors();
+    auto const actor = std::find_if(actors.begin(), actors.end(), [this](auto const& entry) {
+      return entry.second == _object;
+    });
+    auto const body = std::find_if(bodies.begin(), bodies.end(), [&](rec::RecordedBody const& b) {
+      return actor != actors.end() && b.actor == actor->first && !b.link.IsValid();
+    });
+    if (_goal.empty() || body == bodies.end()) {
+      return;
+    }
+    _actor = actor->first;
+    std::string const path = "lab/goals/" + _goal;
+    _series = episode.CreateTransformSeries(path, error);
+    rec::WriteOverlay(episode, path, body->entityPath, error);
+  }
+
+  void Record(rec::SampleTime time, mochi::Error& error) {
+    if (_series == nullptr) {
+      return;
+    }
+    mochi::Actor const* const actor = _env.PhysicsScene().GetActor(_actor);
+    MOCHI_ERROR_IF(actor == nullptr, error, "The goal's object was destroyed.");
+    MOCHI_ERROR_RETURN(error);
+    mochi::TransformRT const worldFromBase = _env.WorldFromBase();
+    mochi::TransformRT const worldFromGhost = worldFromBase * _env.PoseFromBase(_goal, error) *
+        mochi::Invert(worldFromBase * _env.PoseFromBase(_object, error)) *
+        actor->GetRootTransform();
+    _series->Append(time, worldFromGhost, error);
+  }
+
+ private:
+  TaskEnv& _env;
+  std::string _goal;
+  std::string _object;
+  mochi::ActorHandle _actor{};
+  rec::TransformSeries* _series = nullptr;
+};
+
 /* One episode being recorded: its file, the recorders that write the scene and the robot, and with
    series the env's features, component outputs and step beside them. The recorders and series
    refer to the episode, so they are declared after it and destroyed first. */
@@ -640,6 +704,7 @@ class Recording {
       TaskEnv& env,
       std::map<std::string, std::string> properties,
       int controlHz,
+      std::vector<CommandSpec> const& commands,
       bool series,
       bool viz,
       mochi::Error& error)
@@ -647,11 +712,19 @@ class Recording {
         _controlHz{controlHz},
         _episode{recorder.BeginEpisode({std::move(properties)}, error)} {
     MOCHI_ERROR_IF(_episode == nullptr, error, "Cannot begin an episode.");
+    EnvSpec const& spec = env.Spec();
+    MOCHI_ERROR_IF(spec.physicsHz <= 0, error, "The env has no physics rate.");
     MOCHI_ERROR_RETURN(error);
     rec::PhysicsRecorderConfig config;
     config.spawnNames = env.TaskObjectActors();
     _physics = std::make_unique<rec::PhysicsRecorder>(*_episode, env.PhysicsScene(), config, error);
     _robotics = std::make_unique<rec::RoboticsRecorder>(*_episode, env.Robot(), error);
+    MOCHI_ERROR_RETURN(error);
+    _goal = std::make_unique<GoalGhost>(*_episode, env, commands, _physics->GetBodies(), error);
+    _physicsDt = 1.0 / spec.physicsHz;
+    _decisionSteps = std::max<int64_t>(1, std::llround(spec.controlDt * spec.physicsHz));
+    _callback = env.PhysicsScene().RegisterPostStepCallback(
+        "superdex_record_episodes", [this](mochi::StepInfo const&) { RecordPhysicsStep(); });
     WriteEdits(kBotEdits, env.BotEdits(), error);
     WriteEdits(kSpawnEdits, env.ObjectEdits(), error);
     if (series) {
@@ -662,15 +735,42 @@ class Recording {
     }
   }
 
+  ~Recording() {
+    _env.PhysicsScene().CancelCallback(_callback);
+  }
+
+  Recording(Recording const&) = delete;
+  Recording& operator=(Recording const&) = delete;
+
+  /* The decision the episode records at `frame` steps the scene until EndDecision. */
+  void BeginDecision(int64_t frame) {
+    _frame = static_cast<uint64_t>(frame);
+    _substep = 0;
+    _stepping = true;
+  }
+
+  void EndDecision() {
+    _stepping = false;
+  }
+
   /* Records the env's state at the end of control step `step` of episode `episode`, which `action`
      led to (none after a reset). */
   void Record(int64_t episode, int64_t step, std::span<float const> action, mochi::Error& error) {
     MOCHI_ERROR_RETURN(error);
+    if (!_stepError.IsOK()) {
+      MOCHI_LOG_ERROR("%s", _stepError.GetDescription());
+      MOCHI_ERROR_SET(error, "A physics step's transforms were not recorded; see the log.");
+      return;
+    }
     rec::SampleTime const time{
         .frame = static_cast<uint64_t>(step),
         .simulationTimeSec = static_cast<double>(step) / _controlHz};
+    // The whole scene is recorded here, not at the decision's last physics step: components act
+    // between that step and the frame (pushes, DR), so a frame holds the state the next decision
+    // starts from.
     _physics->Record(time, error);
     _robotics->Record(time, error);
+    _goal->Record(time, error);
     if (_viz) {
       _viz->Record(time, error);
     }
@@ -692,6 +792,7 @@ class Recording {
     _physics.reset();
     _robotics.reset();
     _viz.reset();
+    _goal.reset();
     if (!keep || !error.IsOK()) {
       mochi::Error ignored;
       _episode->Abort(keep ? "recording failed" : outcome, ignored);
@@ -702,6 +803,22 @@ class Recording {
   }
 
  private:
+  /* After a decision's physics step, not a reset's: its transforms, but not at the decision's last
+     step, which Record writes. */
+  void RecordPhysicsStep() {
+    if (!_stepping) {
+      return;
+    }
+    ++_substep;
+    if (_substep < _decisionSteps) {
+      _physics->RecordTransforms(
+          {.frame = _frame,
+           .simulationTimeSec = static_cast<double>(_frame - 1) / _controlHz +
+               static_cast<double>(_substep) * _physicsDt},
+          _stepError);
+    }
+  }
+
   // A feature's values' offset in its row, and its series.
   struct FeatureSeries {
     rec::ScalarSeries* series = nullptr;
@@ -840,6 +957,16 @@ class Recording {
   std::unique_ptr<rec::PhysicsRecorder> _physics;
   std::unique_ptr<rec::RoboticsRecorder> _robotics;
   std::unique_ptr<VizLayers> _viz;
+  std::unique_ptr<GoalGhost> _goal;
+  // The current decision's frame and physics steps so far.
+  mochi::CallbackHandle _callback{};
+  double _physicsDt = 0.0; // [s]
+  int64_t _decisionSteps = 1;
+  uint64_t _frame = 0;
+  int64_t _substep = 0;
+  bool _stepping = false;
+  // A failure inside the physics step callback, which the next Record reports.
+  mochi::Error _stepError;
   std::vector<FeatureSeries> _observation;
   std::vector<FeatureSeries> _record;
   std::vector<FeatureSeries> _action;
@@ -968,10 +1095,11 @@ void RecordEpisodes(
         *env,
         Properties(opts, config, *env, files, source, e),
         config.controlHz,
+        config.commands,
         opts.series,
         opts.viz,
         status};
-    recording.Record(e, 0, {}, status);
+    recording.Record(e, env->Result().steps, {}, status);
     // With a successMetric, each decision's metrics, reduced at the episode's end as the eval does.
     bool const scoreMetric = !config.successMetric.empty();
     std::vector<float> metricValues;
@@ -989,7 +1117,9 @@ void RecordEpisodes(
             scratch,
             mochi::ErrorAssert{});
       }
+      recording.BeginDecision(env->Result().steps + 1);
       env->Step({action.data(), action.size()}, mochi::ErrorAssert{});
+      recording.EndDecision();
       if (scoreMetric) {
         env->WriteTerms(
             {rewards.data(), rewards.size()},
