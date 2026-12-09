@@ -23,7 +23,7 @@
 namespace superdex::lab {
 
 /// Registers the kinds every Lab binary offers: the core kinds (RegisterCoreKinds), the lift, pose,
-/// locomotion, reorient and reach task families' kinds, the 2x2 puzzle cube's kinds
+/// locomotion, reorient, reach and dexterous-hand task families' kinds, the 2x2 puzzle cube's kinds
 /// (RegisterCubeSkillGoal, RegisterCubeSolvePlan, RegisterCubeChainKinds), the lab controllers
 /// (RegisterLabControllers) and, in internal builds, the internal kinds (RegisterInternalKinds).
 void RegisterStandardKinds(LabKinds& kinds);

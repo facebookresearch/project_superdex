@@ -14,6 +14,20 @@
 
 # The task families' kinds. A binary registers them through RegisterStandardKinds.
 
+# mjlab_hand's dexterous-hand tasks: Baoding balls, in-hand rotation, grasp, throw and the DexPBT
+# tabletop tracker.
+superdex_lab_add_library(superdex_lab_dexhand
+    dexhand/src/dexhand.cpp
+    dexhand/src/dexhand_components.cpp
+    dexhand/src/dexhand_dexpbt.cpp
+    dexhand/src/dexhand_grasp.cpp
+    dexhand/src/dexhand_joint_terms.cpp
+    dexhand/src/dexhand_rotation.cpp
+    dexhand/src/dexhand_throw.cpp
+)
+target_include_directories(superdex_lab_dexhand PUBLIC dexhand/include PRIVATE dexhand/src)
+target_link_libraries(superdex_lab_dexhand PUBLIC superdex_lab_runtime)
+
 # mjlab's lift command and terms (YAM lift cube, FR3 lift).
 superdex_lab_add_library(superdex_lab_lift
     lift/src/lift.cpp

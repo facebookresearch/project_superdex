@@ -12,9 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# SuperDex Lab: the C++ runtime, the lab controllers, the lift, pose, reach and reorient task
-# families, the apps, the superdex_lab_py module and the tests. Every library is static. The
-# source lists name their files and include nothing under internal/.
+# SuperDex Lab: the C++ runtime, the lab controllers, the lift, pose, reach, reorient and
+# dexterous-hand task families, the apps, the superdex_lab_py module and the tests. Every library is
+# static. The source lists name their files and include nothing under internal/.
 
 # Lab code shares Eigen types with superdex_robotics and superdex_control, so it compiles with
 # Mochi's options: the ISA they select sets Eigen's alignment. Position independent in a shared
