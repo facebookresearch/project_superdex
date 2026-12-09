@@ -36,6 +36,12 @@ mochi_set_compiler_options(superdex_web_scenes)
 mochi_set_output_directories(superdex_web_scenes)
 
 #-----------------------------------------------------------------------------
+# Replay bundles: recorded episodes for playback (replay/README.md)
+#-----------------------------------------------------------------------------
+
+add_subdirectory(replay)
+
+#-----------------------------------------------------------------------------
 # What scenes draw with and the lighting preset, for the browser runtime and native hosts
 #-----------------------------------------------------------------------------
 
