@@ -42,19 +42,40 @@ mochi_set_output_directories(superdex_web_scenes)
 add_subdirectory(replay)
 
 #-----------------------------------------------------------------------------
-# What scenes draw with and the lighting preset, for the browser runtime and native hosts
+# Replay playback and collision colors, without a renderer, so that their tests need no display; and
+# what scenes draw with, the lighting preset and replay bundles drawn, for the browser runtime and
+# native hosts. Both use Filament's math library, which comes with Mochi's renderer.
 #-----------------------------------------------------------------------------
 
 if (TARGET mochi_renderer)
+    add_library(superdex_web_replay STATIC
+        src/collision_color.cpp
+        src/replay_player.cpp
+    )
+    target_include_directories(superdex_web_replay PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_libraries(superdex_web_replay
+        PUBLIC
+            math
+            picojson
+            superdex_replay_bundle
+            superdex_web_scenes
+    )
+    target_compile_definitions(superdex_web_replay PRIVATE MOCHI_USE_REFLECTION=1)
+    mochi_set_compiler_options(superdex_web_replay)
+    mochi_set_output_directories(superdex_web_replay)
+
     add_library(superdex_web_render STATIC
+        src/collision_style.cpp
         src/lighting.cpp
         src/render_context.cpp
+        src/replay_scene.cpp
     )
     target_include_directories(superdex_web_render PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_link_libraries(superdex_web_render
         PUBLIC
             mochi_renderer
             picojson
+            superdex_web_replay
             superdex_web_scenes
     )
     target_compile_definitions(superdex_web_render PRIVATE MOCHI_USE_REFLECTION=1)
@@ -80,10 +101,24 @@ mochi_set_output_directories(superdex_web_examples)
 if (MOCHI_BUILD_TESTS)
     set(MOCHI_TEST_ASSETS_DIR "${PROJECT_SOURCE_DIR}/assets")
     mochi_add_test_executable(superdex_web_test "${CMAKE_CURRENT_SOURCE_DIR}/test")
+    # As in Buck, test/replay/ is a test of its own.
+    get_target_property(_superdex_web_test_sources superdex_web_test SOURCES)
+    list(FILTER _superdex_web_test_sources EXCLUDE REGEX "/test/replay/")
+    set_property(TARGET superdex_web_test PROPERTY SOURCES ${_superdex_web_test_sources})
+    unset(_superdex_web_test_sources)
     target_link_libraries(superdex_web_test PRIVATE superdex_web_examples superdex_web_scenes picojson)
     # The test site's scene settings and posters.
     set_property(TEST superdex_web_test APPEND PROPERTY
         ENVIRONMENT "SUPERDEX_WEB_SITE=${CMAKE_CURRENT_SOURCE_DIR}")
+
+    if (TARGET superdex_web_replay)
+        add_executable(superdex_web_replay_test test/main.cpp test/replay/replay_player_test.cpp)
+        target_link_libraries(superdex_web_replay_test PRIVATE superdex_web_replay gtest)
+        mochi_set_compiler_options(superdex_web_replay_test)
+        mochi_set_output_directories(superdex_web_replay_test)
+        mochi_set_node_program(superdex_web_replay_test)
+        add_test(NAME superdex_web_replay_test COMMAND superdex_web_replay_test)
+    endif ()
 endif ()
 
 #-----------------------------------------------------------------------------

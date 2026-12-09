@@ -27,10 +27,36 @@
 
 namespace superdex::web {
 
+namespace {
+
+// Studio's viewport (its background is GraphicsSettings::clearColor), but with the sun high
+// overhead, so that a hand or an object above a table casts its shadow close beneath it, and the
+// environment light at half Studio's, so that it does not glare off glossy table tops. The view
+// is the renderer's default (shadows, MSAA 4x, filmic tone mapping) but for these.
+LightingPreset MakeStudio() {
+  LightingPreset preset;
+  preset.showEnvironment = false;
+  preset.background = {0.056f, 0.058f, 0.074f, 1.0f};
+  // GTAO darkens large flat faces seen at grazing angles (a table's side goes black), so replays
+  // rely on shadows alone.
+  preset.view.ssaoEnabled = false;
+  preset.view.bloomEnabled = false;
+  preset.view.vignetteEnabled = false;
+  preset.view.showSkybox = true;
+  return preset;
+}
+
+} // namespace
+
 LightingPreset const& ViewerLighting() {
   // The renderer's default view.
   static LightingPreset const s_viewer;
   return s_viewer;
+}
+
+LightingPreset const& StudioLighting() {
+  static LightingPreset const s_studio = MakeStudio();
+  return s_studio;
 }
 
 void SetUpLighting(LightingPreset const& preset, mochi_renderer::Scene& scene) {

@@ -27,6 +27,7 @@
 #include <mochi_renderer/type_conversions.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace superdex::web {
@@ -42,6 +43,15 @@ mochi_renderer::SceneObject* AddRenderModel(RenderContext const& render, std::st
     return nullptr;
   }
   return render.scene->AddSceneObjectToScene(model->GetInstance());
+}
+
+double FitShotFieldOfView(double fovDegrees, double aspect) {
+  constexpr double kShotAspect = 16.0 / 9.0;
+  if (aspect >= kShotAspect) {
+    return fovDegrees;
+  }
+  double const halfTan = std::tan(0.5 * fovDegrees * M_PI / 180.0) * kShotAspect / aspect;
+  return 2.0 * std::atan(halfTan) * 180.0 / M_PI;
 }
 
 namespace {

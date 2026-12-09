@@ -21,6 +21,7 @@
 // "release" commands, and its script turned off with "script". "show" draws the render models, what
 // the bodies collide with, or both, with the render models see-through.
 
+#include "collision_style.h"
 #include "tuner_scene.h"
 #include "views.h"
 
@@ -39,7 +40,6 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
-#include <functional>
 #include <string>
 #include <vector>
 
@@ -70,29 +70,6 @@ char const* ShowName(Show show) {
       return "both";
   }
   return "";
-}
-
-// A color of its own for each collision mesh, from the body's name, as Studio colors them.
-filament::math::float3 CollisionColor(std::string const& name) {
-  float const hue = static_cast<float>(std::hash<std::string>{}(name) % 360) / 60.0f;
-  float const x = 1.0f - std::abs(std::fmod(hue, 2.0f) - 1.0f);
-  int const sector = static_cast<int>(hue);
-  filament::math::float3 const rgb = sector == 0 ? filament::math::float3{1.0f, x, 0.0f}
-      : sector == 1                              ? filament::math::float3{x, 1.0f, 0.0f}
-      : sector == 2                              ? filament::math::float3{0.0f, 1.0f, x}
-      : sector == 3                              ? filament::math::float3{0.0f, x, 1.0f}
-      : sector == 4                              ? filament::math::float3{x, 0.0f, 1.0f}
-                                                 : filament::math::float3{1.0f, 0.0f, x};
-  // Saturation 0.6, value 0.9.
-  return 0.9f * (0.4f + 0.6f * rgb);
-}
-
-// The color of a collision mesh's triangle edges, as Studio draws them: the surface's hue, half a
-// unit of value lighter or darker.
-filament::math::float3 WireframeColor(filament::math::float3 const& surface) {
-  float const value = std::max({surface.x, surface.y, surface.z});
-  float const edges = value < 0.5f ? value + 0.5f : value - 0.5f;
-  return value > 0.0f ? surface * (edges / value) : filament::math::float3{0.5f};
 }
 
 // A deformable actor's nodes as renderer-space vertices. Without normals (before the first step)
@@ -509,19 +486,14 @@ class TunerView final : public ViewerScene {
       std::vector<int> const& triangles,
       std::string const& name,
       bool isDynamic = false) const {
-    filament::math::float3 const color = CollisionColor(name);
-    filament::math::float3 const edges = WireframeColor(color);
-    return render.scene->AddSceneObjectToScene(
-        mochi_renderer::WireframeMesh::CreateWireframeMesh(
-            render.resources->GetEngine(),
-            mochi::MakeConstSpan(_vertexPositions),
-            mochi::MakeConstSpan(_vertexNormals),
-            mochi::MakeConstSpan(triangles),
-            render.resources->CreateWireframeMaterial({edges.x, edges.y, edges.z, 1.0f}),
-            render.resources->CreateFlatLitOpaqueMaterial(color),
-            /*isClosed=*/true,
-            /*castShadows=*/true,
-            isDynamic));
+    return render.scene->AddSceneObjectToScene(CreateCollisionMesh(
+        *render.resources,
+        mochi::MakeConstSpan(_vertexPositions),
+        mochi::MakeConstSpan(_vertexNormals),
+        mochi::MakeConstSpan(triangles),
+        CollisionColor(name),
+        /*isClosed=*/true,
+        isDynamic));
   }
 
   // Shows the render models, the collision meshes or both, creating what is shown the first time.

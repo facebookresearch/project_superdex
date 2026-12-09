@@ -90,6 +90,11 @@ struct RenderContext {
  * printing why. */
 mochi_renderer::SceneObject* AddRenderModel(RenderContext const& render, std::string const& path);
 
+/* @brief A directed camera's vertical field of view [deg] on a canvas @p aspect wide (width over
+ * height): @p fovDegrees frames a 16:9 picture, which a narrower canvas widens to keep its sides.
+ */
+[[nodiscard]] double FitShotFieldOfView(double fovDegrees, double aspect);
+
 /* @brief A skinned render model at rest: the model in its root's frame, scaled, and each bone's
  * rest pose in that frame. */
 struct SkinRest {
@@ -156,6 +161,20 @@ class ViewerScene {
       std::string const& /*op*/,
       picojson::object const& /*args*/,
       picojson::object& /*outResult*/) {
+    return false;
+  }
+
+  /* @brief The camera the scene directs this frame, e.g. a replay's shot following a body, and its
+   * vertical field of view [deg] for a 16:9 picture (a narrower canvas widens it to keep the
+   * picture's sides): returns false to leave the camera to the pointer and "camera" commands. */
+  virtual bool GetDirectedCamera(OrbitCamera& /*outCamera*/, double& /*outFovDegrees*/) const {
+    return false;
+  }
+  /* @brief The pointer or a "camera" command moved the camera: a scene directing it lets go. */
+  virtual void OnCameraMoved() {}
+  /* @brief Whether to draw like Studio's viewport (StudioLighting, see lighting.h) rather than
+   * with the viewer's own lighting. */
+  [[nodiscard]] virtual bool UsesStudioLighting() const {
     return false;
   }
 

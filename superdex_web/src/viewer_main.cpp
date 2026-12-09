@@ -14,10 +14,12 @@
  * limitations under the License.
  */
 
-// The scenes "load" commands make (see viewer.h). The host writes the assets under /assets first
-// (see embed/superdex-embed.js).
+// The scenes "load" commands make (see viewer.h): a built-in scene, a tuner file or prefab, or
+// {"replay": "<bundle manifest>", "loop": <bool, true by default>} (see replay_scene.h). The host
+// writes the assets under /assets first (see embed/superdex-embed.js).
 
 #include "built_in_scenes.h"
+#include "replay_scene.h"
 #include "views.h"
 
 #include <mochi_core/mochi_init.h>
@@ -45,6 +47,16 @@ std::unique_ptr<ViewerScene> CreateTunerViewFromJson(std::string_view json, std:
     auto const it = fields.find(name);
     return it == fields.end() ? nullptr : &it->second;
   };
+  if (auto const* replay = field("replay"); replay != nullptr && replay->is<std::string>()) {
+    std::unique_ptr<ReplayScene> scene = ReplayScene::Load(replay->get<std::string>(), outError);
+    if (scene != nullptr) {
+      auto const* loop = field("loop");
+      scene->SetLoop(
+          loop == nullptr || !loop->is<bool>() || loop->get<bool>(),
+          [](std::string const& event) { PostEvent(event); });
+    }
+    return scene;
+  }
   TunerViewOptions options;
   if (auto const* file = field("file"); file != nullptr && file->is<std::string>()) {
     options.path = file->get<std::string>();

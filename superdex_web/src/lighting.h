@@ -49,6 +49,10 @@ struct LightingPreset {
 /* @brief The browser viewer's own scenes, as they have always been drawn. */
 [[nodiscard]] LightingPreset const& ViewerLighting();
 
+/* @brief Replays, like Studio's viewport: its dark gray background and light, with the sun high
+ * overhead, PCF shadows, MSAA 4x and filmic tone mapping, without SSAO, bloom or vignette. */
+[[nodiscard]] LightingPreset const& StudioLighting();
+
 /* @brief Sets up @p preset in @p scene: its view, sun, a flat ambient light until the environment
  * light loads, and the ground shadow catcher at height 0. Calling it again replaces the previous
  * preset's. */

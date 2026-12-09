@@ -146,6 +146,9 @@ class Viewer {
   [[nodiscard]] mochi::Real3 GetEye() const;
   [[nodiscard]] PointerRay GetRay(double x, double y) const;
   void UpdateCamera();
+  // Takes the camera the scene directs, if it does.
+  void FollowDirectedCamera();
+  void SetFieldOfView(double degrees);
   void StepToWallClock(double now, bool stepping);
   void ReportStatus(double now);
 
@@ -155,9 +158,13 @@ class Viewer {
   filament::SwapChain* _swapChain = nullptr;
   mochi::CoordinateSpaceConverter _toRender;
   RenderContext _render;
+  int _width = 1; // [px]
+  int _height = 1; // [px]
   double _cssWidth = 1.0;
   double _cssHeight = 1.0;
-  bool _iblLoaded = false;
+  double _fieldOfView = kFieldOfViewDegrees; // vertical [deg]
+  // The lighting preset the scene is drawn with, once its environment light loads.
+  LightingPreset const* _lighting = nullptr;
 
   OrbitCamera _camera;
   bool _orbiting = false;
@@ -209,6 +216,8 @@ bool Viewer::SetUp() {
   int width = 0;
   int height = 0;
   emscripten_get_canvas_element_size(kCanvas, &width, &height);
+  _width = width;
+  _height = height;
   _cssWidth = width;
   _cssHeight = height;
 
@@ -227,7 +236,7 @@ bool Viewer::SetUp() {
 
   mochi_renderer::Scene* scene = _renderer->GetScene();
   SetUpLighting(ViewerLighting(), *scene);
-  scene->SetViewport(width, height, kFieldOfViewDegrees, 0.01f, 50.f);
+  scene->SetViewport(width, height, static_cast<float>(_fieldOfView), 0.01f, 50.f);
 
   _toRender = mochi::CoordinateSpaceConverter(
       mochi::CoordinateSpace{mochi::CoordinateSpaceAxes::FLU, 1.0}, mochi_renderer::RenderSpace());
@@ -287,6 +296,10 @@ void Viewer::RunCommand(
   } else if (op == "speed") {
     _speed = std::clamp(GetNumber(args, "speed", 1.0), kMinSpeed, kMaxSpeed);
   } else if (op == "camera") {
+    if (args.count("target") > 0 || args.count("yaw") > 0 || args.count("pitch") > 0 ||
+        args.count("distance") > 0) {
+      _scene->OnCameraMoved();
+    }
     SetCamera(args);
     result["camera"] = CameraToJson(_camera);
   } else if (op == "project") {
@@ -316,14 +329,23 @@ void Viewer::Load(picojson::object const& args, picojson::object& result) {
     SetError(result, "the scene's time step is fixed at more than 1/60 s");
     return;
   }
-  if (!_iblLoaded) {
-    // The host writes the light with the first scene's files.
-    _iblLoaded = SetEnvironmentLight(
-        ViewerLighting(), *_render.scene, *_renderer->GetResourceManager(), kIblPath);
+  // The scene's lighting: the viewer's own unless it draws like Studio. The host writes the
+  // environment light with the first scene's files.
+  LightingPreset const* lighting =
+      scene->UsesStudioLighting() ? &StudioLighting() : &ViewerLighting();
+  if (lighting != _lighting) {
+    SetUpLighting(*lighting, *_render.scene);
+    bool const loaded =
+        SetEnvironmentLight(*lighting, *_render.scene, *_renderer->GetResourceManager(), kIblPath);
+    _lighting = loaded ? lighting : nullptr;
   }
   _render.scene->DestroyAllSceneObjects();
+  // A replay moves the ground to its stage's.
+  _render.scene->SetGroundPlaneHeight(0.0f);
   _scene = std::move(scene);
   _camera = _scene->GetInitialCamera();
+  SetFieldOfView(kFieldOfViewDegrees);
+  FollowDirectedCamera();
   _sceneDrag = false;
   _orbiting = false;
   _simBudget = 0.0;
@@ -353,7 +375,7 @@ bool Viewer::ToScreen(mochi::Real3 const& point, double& outX, double& outY) con
   if (depth <= 0.0 || _cssWidth <= 0.0 || _cssHeight <= 0.0) {
     return false;
   }
-  double const tanHalfFov = std::tan(0.5 * DegreesToRadians(kFieldOfViewDegrees));
+  double const tanHalfFov = std::tan(0.5 * DegreesToRadians(_fieldOfView));
   double const sx = mochi::Dot(toPoint, right) / (depth * tanHalfFov * _cssWidth / _cssHeight);
   double const sy = mochi::Dot(toPoint, up) / (depth * tanHalfFov);
   outX = 0.5 * (sx + 1.0) * _cssWidth;
@@ -427,7 +449,7 @@ PointerRay Viewer::GetRay(double x, double y) const {
   mochi::Real3 const forward = mochi::Normalize(_camera.target - eye);
   mochi::Real3 const right = mochi::Normalize(mochi::Cross(forward, mochi::Real3{0_r, 0_r, 1_r}));
   mochi::Real3 const up = mochi::Cross(right, forward);
-  double const tanHalfFov = std::tan(0.5 * DegreesToRadians(kFieldOfViewDegrees));
+  double const tanHalfFov = std::tan(0.5 * DegreesToRadians(_fieldOfView));
   auto const sx =
       static_cast<mochi::real>((2.0 * x / _cssWidth - 1.0) * tanHalfFov * _cssWidth / _cssHeight);
   auto const sy = static_cast<mochi::real>((1.0 - 2.0 * y / _cssHeight) * tanHalfFov);
@@ -439,6 +461,20 @@ void Viewer::UpdateCamera() {
       filament::math::double3(ToRender(_render, GetEye())),
       filament::math::double3(ToRender(_render, _camera.target)),
       filament::math::double3{0, 1, 0});
+}
+
+void Viewer::FollowDirectedCamera() {
+  double fieldOfView = _fieldOfView;
+  if (_scene->GetDirectedCamera(_camera, fieldOfView)) {
+    SetFieldOfView(FitShotFieldOfView(fieldOfView, _cssWidth / _cssHeight));
+  }
+}
+
+void Viewer::SetFieldOfView(double degrees) {
+  if (degrees != _fieldOfView) {
+    _fieldOfView = degrees;
+    _render.scene->SetViewport(_width, _height, static_cast<float>(_fieldOfView), 0.01f, 50.f);
+  }
 }
 
 void Viewer::StepToWallClock(double now, bool stepping) {
@@ -500,6 +536,7 @@ void Viewer::Frame() {
 
   StepToWallClock(now, running && !_paused);
 
+  FollowDirectedCamera();
   UpdateCamera();
   _render.debugDraw->Clear();
   _scene->UpdateRendering(_render);
@@ -543,6 +580,7 @@ void Viewer::OnPointer(int kind, double x, double y) {
     if (_sceneDrag) {
       _scene->OnPointerMove(GetRay(x, y));
     } else if (_orbiting) {
+      _scene->OnCameraMoved();
       _camera.yaw -= (x - _lastX) * kOrbitSpeed;
       _camera.pitch =
           ClampOrbit(_camera.pitch, _camera.pitch + (y - _lastY) * kOrbitSpeed, 0.0, 1.5);
@@ -588,6 +626,9 @@ void Viewer::OnTouch(int kind, double x, double y, double radius) {
 }
 
 void Viewer::Orbit(double dx, double dy, double zoom) {
+  if (_scene != nullptr) {
+    _scene->OnCameraMoved();
+  }
   _camera.yaw -= dx * kOrbitSpeed;
   _camera.pitch = ClampOrbit(_camera.pitch, _camera.pitch + dy * kOrbitSpeed, 0.0, 1.5);
   if (zoom > 0.0) {
@@ -596,6 +637,9 @@ void Viewer::Orbit(double dx, double dy, double zoom) {
 }
 
 void Viewer::OnWheel(double deltaY) {
+  if (_scene != nullptr) {
+    _scene->OnCameraMoved();
+  }
   _camera.distance =
       ClampOrbit(_camera.distance, _camera.distance * std::exp(deltaY * kZoomSpeed), 0.05, 6.0);
 }
@@ -605,7 +649,9 @@ void Viewer::Resize(int width, int height, double cssWidth, double cssHeight) {
     return;
   }
   emscripten_set_canvas_element_size(kCanvas, width, height);
-  _render.scene->SetViewport(width, height, kFieldOfViewDegrees, 0.01f, 50.f);
+  _width = width;
+  _height = height;
+  _render.scene->SetViewport(width, height, static_cast<float>(_fieldOfView), 0.01f, 50.f);
   _cssWidth = cssWidth;
   _cssHeight = cssHeight;
 }
