@@ -209,6 +209,9 @@ class TunerView final : public ViewerScene {
       object.restInverse = GetSkinRestInverses(render, object.rest);
       _skinObjects.push_back(object);
     }
+    if (_options.collisionStandIns) {
+      ApplyShow(render);
+    }
     return true;
   }
 
@@ -234,7 +237,7 @@ class TunerView final : public ViewerScene {
       if (collision != nullptr) {
         collision->SetLocalTransform(_poses[i], render.toRender);
       }
-      bool const drawn = _show == Show::Render ? _objects[i] != nullptr : collision != nullptr;
+      bool const drawn = ShowsCollision(i) ? collision != nullptr : _objects[i] != nullptr;
       if (!drawn && bodies[i].link < 0) {
         DrawBounds(render, static_cast<int>(i));
       }
@@ -483,25 +486,34 @@ class TunerView final : public ViewerScene {
         isDynamic));
   }
 
+  // Whether body @p i shows its collision mesh: unless only render models are shown, or, for a
+  // rigid body, as the stand-in for a render model it lacks (TunerViewOptions::collisionStandIns).
+  bool ShowsCollision(size_t i) const {
+    return _show != Show::Render ||
+        (_options.collisionStandIns && _objects[i] == nullptr && _scene->GetBodies()[i].link < 0);
+  }
+
   // Shows the render models, the collision meshes or both, creating what is shown the first time.
   void ApplyShow(RenderContext const& render) {
     bool const collision = _show != Show::Render;
     bool const ghosts = _show == Show::Both;
     auto const& bodies = _scene->GetBodies();
     auto const& skins = _scene->GetSkins();
-    if (collision && _collisionMeshes.empty()) {
-      std::vector<int> triangles;
-      for (size_t i = 0; i < bodies.size(); ++i) {
-        _scene->GetBodyCollisionMesh(static_cast<int>(i), _nodePositions, triangles);
-        if (triangles.empty() || !bodies[i].collides) {
-          _collisionMeshes.push_back(nullptr);
-          continue;
-        }
-        ToRenderVertices(render, _nodePositions, {}, triangles, _vertexPositions, _vertexNormals);
-        _collisionMeshes.push_back(AddCollisionMesh(render, triangles, bodies[i].name));
+    _collisionMeshes.resize(bodies.size(), nullptr);
+    std::vector<int> triangles;
+    for (size_t i = 0; i < bodies.size(); ++i) {
+      if (!ShowsCollision(i) || _collisionMeshes[i] != nullptr || !bodies[i].collides) {
+        continue;
       }
+      _scene->GetBodyCollisionMesh(static_cast<int>(i), _nodePositions, triangles);
+      if (!triangles.empty()) {
+        ToRenderVertices(render, _nodePositions, {}, triangles, _vertexPositions, _vertexNormals);
+        _collisionMeshes[i] = AddCollisionMesh(render, triangles, bodies[i].name);
+      }
+    }
+    if (collision) {
       for (int i = 0; i < static_cast<int>(skins.size()); ++i) {
-        if (skins[i].triangles.empty()) {
+        if (skins[i].triangles.empty() || _skinObjects[i].collision != nullptr) {
           continue;
         }
         _scene->GetSkinCollisionNodes(i, _nodePositions, _nodeNormals);
@@ -546,7 +558,7 @@ class TunerView final : public ViewerScene {
         ghost->SetVisible(ghosts);
       }
       if (mochi_renderer::WireframeMesh* mesh = Get(_collisionMeshes, i)) {
-        mesh->SetVisible(collision);
+        mesh->SetVisible(ShowsCollision(i));
       }
     }
     for (SkinObject const& skin : _skinObjects) {
@@ -577,7 +589,7 @@ class TunerView final : public ViewerScene {
           PlaceSkin(render, object.rest, worldFromRoot, _boneMatrices, *model);
         }
       }
-      if (object.collision != nullptr) {
+      if (object.collision != nullptr && _show != Show::Render) {
         _scene->GetSkinCollisionNodes(i, _nodePositions, _nodeNormals);
         ToView(_nodePositions);
         ToView(_nodeNormals);
@@ -776,6 +788,12 @@ std::unique_ptr<ViewerScene> CreateTunerView(
     outError = "could not load " + options.path + ": " + error;
     return nullptr;
   }
+  return std::make_unique<TunerView>(std::move(scene), options);
+}
+
+std::unique_ptr<ViewerScene> CreateTunerView(
+    std::unique_ptr<TunerScene> scene,
+    TunerViewOptions const& options) {
   return std::make_unique<TunerView>(std::move(scene), options);
 }
 

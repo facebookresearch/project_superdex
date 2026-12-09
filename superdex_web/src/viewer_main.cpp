@@ -14,11 +14,12 @@
  * limitations under the License.
  */
 
-// The scenes "load" commands make (see viewer.h): a built-in scene, a tuner file or prefab, or
-// {"replay": "<bundle manifest>", "loop": <bool, true by default>} (see replay_scene.h). The host
-// writes the assets under /assets first (see embed/superdex-embed.js).
+// The scenes "load" commands make (see viewer.h): a built-in scene, a tuner file or prefab, a
+// replay bundle or a SuperDex Lab file played by its policy (see CreateViewerScene in views.h). The
+// host writes the assets under /assets first (see embed/superdex-embed.js).
 
 #include "built_in_scenes.h"
+#include "lab_scene.h"
 #include "replay_scene.h"
 #include "views.h"
 
@@ -26,7 +27,9 @@
 
 #include <picojson/picojson.h>
 
+#include <memory>
 #include <string>
+#include <utility>
 
 namespace superdex::web {
 
@@ -83,6 +86,17 @@ std::unique_ptr<ViewerScene> CreateTunerViewFromJson(std::string_view json, std:
     OrbitCamera orbit;
     ApplyCameraArgs(camera->get<picojson::object>(), orbit);
     options.camera = orbit;
+  }
+  if (auto const* lab = field("lab"); lab != nullptr && lab->is<std::string>()) {
+    auto const text = [&](char const* name, char const* fallback) {
+      auto const* value = field(name);
+      return value != nullptr && value->is<std::string>() ? value->get<std::string>() : fallback;
+    };
+    options.path = lab->get<std::string>();
+    options.collisionStandIns = true;
+    std::unique_ptr<TunerScene> scene =
+        LoadLabScene(options.path, text("policy", ""), text("variant", "train"), outError);
+    return scene != nullptr ? CreateTunerView(std::move(scene), options) : nullptr;
   }
   return CreateTunerView(options, outError);
 }

@@ -34,6 +34,9 @@ struct TunerViewOptions {
   std::optional<bool> loop;
   /* @brief Unset: the camera frames the bodies. */
   std::optional<OrbitCamera> camera;
+  /* @brief Draw each rigid body without a render model as its collision surface, as replays do,
+   * instead of the edges of its bounds. */
+  bool collisionStandIns = false;
 };
 
 /* @brief The viewer scene a "load" command names, or null with @p outError set: a scene built in
@@ -41,12 +44,20 @@ struct TunerViewOptions {
  * JSON object with the file and options: {"file": <path>, "rate": <Hz>, "loop": <bool>, "camera":
  * {"target": [x, y, z], "yaw": <deg>, "pitch": <deg>, "distance": <m>}, "overrides": [[<JSON
  * path>, <value>], ...]}, or a replay bundle: {"replay": <manifest path>, "loop": <bool, true by
- * default>} (see replay_scene.h). A camera's missing fields keep the default orbit. Paths are in
- * the module's file system. */
+ * default>} (see replay_scene.h), or a SuperDex Lab file played by its policy: {"lab": <path>,
+ * "policy": <path, empty for zero actions>, "variant": <name, "train" by default>, "camera": ...}
+ * (see lab_scene.h). A camera's missing fields keep the default orbit. Paths are in the module's
+ * file system. */
 std::unique_ptr<ViewerScene> CreateViewerScene(std::string_view scene, std::string& outError);
 
 std::unique_ptr<ViewerScene> CreateTunerView(
     TunerViewOptions const& options,
     std::string& outError);
+
+/* @brief A view of @p scene, such as a lab's (see lab_scene.h). @p options' path names the scene
+ * in its status; its scene options are not used. */
+std::unique_ptr<ViewerScene> CreateTunerView(
+    std::unique_ptr<TunerScene> scene,
+    TunerViewOptions const& options);
 
 } // namespace superdex::web

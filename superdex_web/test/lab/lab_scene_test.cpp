@@ -1,0 +1,114 @@
+/*
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "lab_scene.h"
+
+#include <mochi_core/test/log_suppression.h>
+#include <mochi_core/test/mochi_test_helpers.h>
+
+#include <gtest/gtest.h>
+
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <string>
+
+namespace superdex::web {
+namespace {
+
+using mochi::operator""_r;
+
+std::string ReachLab() {
+  return mochi::test::GetAssetPath("tasks/reach/reach_fr3.superdex_lab");
+}
+
+int FindBody(TunerScene const& scene, std::string const& suffix) {
+  auto const& bodies = scene.GetBodies();
+  for (int i = 0; i < static_cast<int>(bodies.size()); ++i) {
+    if (bodies[i].name.ends_with(suffix)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+TEST(LabScene, PlaysALabAtTheScenesPace) {
+  std::string error;
+  std::unique_ptr<TunerScene> scene = LoadLabScene(ReachLab(), "", "train", error);
+  ASSERT_NE(scene, nullptr) << error;
+  EXPECT_GE(FindBody(*scene, "/fr3_link5"), 0);
+  for (int i = 0; i < 30; ++i) {
+    scene->Step();
+  }
+  EXPECT_NEAR(scene->GetSimulationTime(), 30 * scene->GetTimeStep(), 1e-9);
+}
+
+// The next episode starts as the env left it, with no drag pulling on it. Reach's episodes last at
+// most 1 s.
+TEST(LabScene, LetsGoOfADragWhenAnEpisodeEnds) {
+  std::string error;
+  std::unique_ptr<TunerScene> scene = LoadLabScene(ReachLab(), "", "play", error);
+  ASSERT_NE(scene, nullptr) << error;
+  int const forearm = FindBody(*scene, "/fr3_link5");
+  ASSERT_GE(forearm, 0);
+  mochi::Real3 const start = scene->GetBodyPose(forearm).GetTranslation();
+  scene->SetDrag(forearm, mochi::Real3{0_r, 0_r, 0_r}, start + mochi::Real3{0_r, 0_r, 0.2_r});
+  mochi::Real3 attachment;
+  mochi::Real3 hand;
+  ASSERT_TRUE(scene->GetDrag(attachment, hand));
+  while (scene->GetDrag(attachment, hand) && scene->GetSimulationTime() < 1.5) {
+    scene->Step();
+  }
+  EXPECT_FALSE(scene->GetDrag(attachment, hand));
+  EXPECT_LT(mochi::Norm(scene->GetBodyPose(forearm).GetTranslation() - start), 1e-3_r);
+}
+
+TEST(LabScene, RefusesAMissingLabOrPolicy) {
+  std::string error;
+  EXPECT_EQ(LoadLabScene("/missing.superdex_lab", "", "train", error), nullptr);
+  EXPECT_NE(error.find("/missing.superdex_lab"), std::string::npos) << error;
+  error.clear();
+  EXPECT_EQ(LoadLabScene(ReachLab(), "/missing.superdex_policy", "train", error), nullptr);
+  EXPECT_NE(error.find("/missing.superdex_policy"), std::string::npos) << error;
+}
+
+TEST(LabScene, RefusesAPolicyThatDoesNotFitTheLab) {
+  std::filesystem::path const path =
+      std::filesystem::path(testing::TempDir()) / "one_input.superdex_policy";
+  std::ofstream(path) << R"({"inputs": [{"name": "x", "width": 1}],
+      "outputs": [{"name": "y", "width": 1}],
+      "layers": [{"weight": [[0]], "bias": [0]}]})";
+  // Lab logs each feature that differs.
+  auto const quiet = mochi::test::SuppressLogError();
+  std::string error;
+  EXPECT_EQ(LoadLabScene(ReachLab(), path.string(), "train", error), nullptr);
+  EXPECT_NE(error.find("observation features"), std::string::npos) << error;
+}
+
+// Lab evaluates such a variant with a fresh env for each episode.
+TEST(LabScene, RefusesAVariantWhoseEpisodesCarryState) {
+  // Lift's robot registry has gripper rows its controller does not use, which Lab warns about.
+  auto const quiet = mochi::test::SuppressLogWarning();
+  std::string const lift = mochi::test::GetAssetPath("tasks/lift/lift_fr3_2f85.superdex_lab");
+  std::string error;
+  EXPECT_EQ(LoadLabScene(lift, "", "train", error), nullptr);
+  EXPECT_NE(error.find("carriesEpisodeState"), std::string::npos) << error;
+  error.clear();
+  EXPECT_NE(LoadLabScene(lift, "", "play", error), nullptr) << error;
+}
+
+} // namespace
+} // namespace superdex::web

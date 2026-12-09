@@ -1,0 +1,39 @@
+/*
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#pragma once
+
+#include "tuner_scene.h"
+
+#include <memory>
+#include <string>
+
+namespace superdex::web {
+
+/* @brief A SuperDex Lab file's env, in its @p variant ("train" is the file as written), played live
+ * by a `.superdex_policy`, or with zero actions when @p policy is empty: each @ref TunerScene::Step
+ * takes the decisions that start by the scene's new time, and the next episode starts when one
+ * ends. The scene is the env's (see @ref TunerScene::Attach).
+ * @return The scene, or null with @p outError set when the lab or the policy does not load, the
+ * policy does not fit the lab, or the variant's episodes depend on earlier ones
+ * (`EnvSpec::carriesEpisodeState`), as training variants' do. */
+std::unique_ptr<TunerScene> LoadLabScene(
+    std::string const& lab,
+    std::string const& policy,
+    std::string const& variant,
+    std::string& outError);
+
+} // namespace superdex::web

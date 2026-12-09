@@ -101,9 +101,10 @@ mochi_set_output_directories(superdex_web_examples)
 if (MOCHI_BUILD_TESTS)
     set(MOCHI_TEST_ASSETS_DIR "${PROJECT_SOURCE_DIR}/assets")
     mochi_add_test_executable(superdex_web_test "${CMAKE_CURRENT_SOURCE_DIR}/test")
-    # As in Buck, test/replay/ is a test of its own.
+    # As in Buck, test/replay/ is a test of its own. test/lab/ tests Lab scenes, which this build
+    # leaves out (src/lab_scene_unsupported.cpp).
     get_target_property(_superdex_web_test_sources superdex_web_test SOURCES)
-    list(FILTER _superdex_web_test_sources EXCLUDE REGEX "/test/replay/")
+    list(FILTER _superdex_web_test_sources EXCLUDE REGEX "/test/(lab|replay)/")
     set_property(TARGET superdex_web_test PROPERTY SOURCES ${_superdex_web_test_sources})
     unset(_superdex_web_test_sources)
     target_link_libraries(superdex_web_test PRIVATE superdex_web_examples superdex_web_scenes picojson)
@@ -180,9 +181,10 @@ target_link_options(scene_bench_node PRIVATE
 mochi_set_output_directories(scene_bench_node)
 
 # The browser runtime: a createSuperDexViewer module factory and its .wasm, for a page's main thread
-# or a worker.
+# or a worker. WebAssembly builds have no SuperDex Lab, so it loads no lab scenes.
 add_executable(superdex_viewer
     examples/built_in_scenes.cpp
+    src/lab_scene_unsupported.cpp
     src/tuner_view.cpp
     src/viewer.cpp
     src/viewer_main.cpp
