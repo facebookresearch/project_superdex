@@ -3763,7 +3763,7 @@
 /// @see @ref mochi::DebugServer "DebugServer"
 ///
 
-/// @fn mochi::Context* mochi::CreateContext(int numWorkerThreads)
+/// @fn Context* mochi::CreateContext(int numWorkerThreads)
 ///
 /// @brief Initialize SuperDex Physics by creating a @ref mochi::Context "Context" object.
 ///
@@ -3778,7 +3778,7 @@
 /// @see @ref mochi::DestroyContext "DestroyContext"
 ///
 
-/// @fn void mochi::DestroyContext(mochi::Context* context)
+/// @fn void mochi::DestroyContext(Context* context)
 ///
 /// @brief Shut down SuperDex Physics by destroying the @ref mochi::Context "Context" object.
 ///
