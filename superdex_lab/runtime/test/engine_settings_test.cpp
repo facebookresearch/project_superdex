@@ -23,6 +23,7 @@
 #include "test_kinds.h"
 
 #include <mochi_core/utils/error.h>
+#include <mochi_core/utils/log.h>
 #include <mochi_physics/mochi_physics.h>
 
 #include <picojson/picojson.h>
@@ -58,6 +59,30 @@ TEST_F(EngineSettingsTest, ANominalConfigDropsTheStartupDr) {
   EXPECT_EQ(nominal.drValues, nullptr);
   EXPECT_EQ(nominal.dr, drawn.dr);
   EXPECT_EQ(nominal.events.size(), drawn.events.size());
+}
+
+TEST_F(EngineSettingsTest, WarnsOncePerPhysicsRateOverride) {
+  std::vector<std::string> warnings;
+  mochi::LogFn const previous = mochi::GetLogCallback();
+  mochi::SetLogCallback(
+      [&warnings](mochi::LogChannel channel, char const* message, char const*, int) {
+        if (channel == mochi::LogChannel::Warning &&
+            std::string_view{message}.starts_with("TaskEnv: physicsHz ")) {
+          warnings.emplace_back(message);
+        }
+      });
+  LabConfig config = _config;
+  for (int const rate : {0, 260, 260, 280}) {
+    config.physicsHz = rate;
+    mochi::Error error;
+    auto const env = TaskEnv::Create(_context.get(), config, test::AllKinds(), error);
+    EXPECT_NE(env, nullptr) << error.GetDescription();
+  }
+  mochi::SetLogCallback(previous);
+
+  ASSERT_EQ(warnings.size(), 2u);
+  EXPECT_NE(warnings[0].find("physicsHz 260"), std::string::npos);
+  EXPECT_NE(warnings[1].find("physicsHz 280"), std::string::npos);
 }
 
 // The settings are sorted, one per key, and the line search's trials are Mochi's default until the

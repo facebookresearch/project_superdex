@@ -163,11 +163,19 @@ struct RobotRoles {
   [[nodiscard]] std::set<std::string> Capabilities() const;
 };
 
+/// The link groups declared by a registry end effector, independent of the robots that use it.
+struct EndEffectorLinkGroups {
+  std::map<std::string, std::vector<std::string>> linkGroups;
+  std::vector<RobotFinger> fingers;
+};
+
 /// The robots of a .superdex_robots file (see LoadRobotRegistry).
 struct RobotRegistry {
   std::vector<RobotRoles> robots;
   /// The file this was loaded from, which errors name.
   std::string source;
+  /// Link groups of each named entry in "endEffectors".
+  std::map<std::string, EndEffectorLinkGroups> endEffectorLinkGroups;
 
   /// The robot named `name`, or null.
   [[nodiscard]] RobotRoles const* Find(std::string_view name) const;

@@ -103,7 +103,8 @@ def read_lab(lab: str) -> dict[str, Any]:
     """The lab file `lab` as C++'s LoadLabFile reads it: its "base" lab's keys under its own (each
     key replaced whole), its "directory" set (the folder its relative paths resolve against: its own
     "directory", relative to `lab`'s folder, else that folder), and its paths absolute: the scene,
-    task and robots registry paths each relative to the file that names them (the lab's to its
+    task and robots registry paths (including `linkGroupsFrom`), each relative to the
+    file that names them (the lab's to its
     directory), and the slots' controller models, the action filters' collision geometry and the
     shared IK's spec relative to the directory, the base's too. Component params' files stay
     relative to "directory", so a copy of the lab written elsewhere still finds them."""
@@ -114,6 +115,16 @@ def read_lab(lab: str) -> dict[str, Any]:
         for key in ("scene", "task", "robots"):
             if key in values:
                 values[key] = os.path.normpath(os.path.join(directory, values[key]))
+        for slot in values.get("slots", {}).values():
+            source = slot.get("linkGroupsFrom")
+            if (
+                isinstance(source, dict)
+                and isinstance(source.get("robots"), str)
+                and source["robots"]
+            ):
+                source["robots"] = os.path.normpath(
+                    os.path.join(directory, source["robots"])
+                )
         return values
 
     with open(lab, encoding="utf-8") as f:
@@ -143,7 +154,78 @@ def read_lab(lab: str) -> dict[str, Any]:
     for entry, key in fields:
         if entry.get(key):
             entry[key] = os.path.normpath(os.path.join(directory, entry[key]))
+    for slot, choice in values.get("slots", {}).items():
+        if "linkGroupsFrom" not in choice:
+            continue
+        if values.get("robots"):
+            raise ValueError(
+                f"slots.{slot}.linkGroupsFrom: the lab's robots registry gives the link groups"
+            )
+        _expand_link_groups_from(choice, directory, f"slots.{slot}")
     return values
+
+
+def _expand_link_groups_from(slot: dict[str, Any], directory: str, at: str) -> None:
+    source = slot.pop("linkGroupsFrom")
+    if (
+        not isinstance(source, dict)
+        or source.keys() != {"robots", "endEffector"}
+        or not all(isinstance(v, str) and v for v in source.values())
+    ):
+        raise ValueError(
+            f'{at}.linkGroupsFrom must be {{"robots": <path>, "endEffector": <name>}}'
+        )
+    path = os.path.normpath(os.path.join(directory, source["robots"]))
+    with open(path, encoding="utf-8") as f:
+        registry = json.load(f)
+    effector = next(
+        (
+            e
+            for e in registry.get("endEffectors", [])
+            if e["name"] == source["endEffector"]
+        ),
+        None,
+    )
+    if effector is None:
+        raise ValueError(
+            f"{at}.linkGroupsFrom: {path} has no end effector {source['endEffector']}"
+        )
+    groups: dict[str, Any] = dict(effector.get("linkGroups", {}))
+    if effector.get("fingers"):
+        groups["fingers"] = {
+            name: {"tipLink": [finger.get("tip", "")], **finger.get("linkGroups", {})}
+            for name, finger in effector["fingers"].items()
+        }
+    own = slot.get("linkGroups", {})
+    if not isinstance(own, dict):
+        raise ValueError(f"{at}.linkGroups must be an object")
+    for name, value in own.items():
+        group_at = f"{at}.linkGroups.{name}"
+        if name == "fingers":
+            _add_finger_groups(groups.get("fingers"), value, group_at)
+        elif name in groups:
+            raise ValueError(f"{group_at}: the end effector already gives this group")
+        else:
+            groups[name] = value
+    slot["linkGroups"] = groups
+
+
+def _add_finger_groups(fingers: Any, own: Any, at: str) -> None:
+    if not isinstance(own, dict):
+        raise ValueError(f"{at} must be an object")
+    if not isinstance(fingers, dict):
+        raise ValueError(f"{at}: the end effector has no fingers")
+    for name, own_groups in own.items():
+        if name not in fingers:
+            raise ValueError(f"{at}.{name}: the end effector has no such finger")
+        if not isinstance(own_groups, dict):
+            raise ValueError(f"{at}.{name} must be an object")
+        for group, links in own_groups.items():
+            if group in fingers[name]:
+                raise ValueError(
+                    f"{at}.{name}.{group}: the end effector already gives this group"
+                )
+            fingers[name][group] = links
 
 
 def write_lab_file(data: dict[str, Any], directory: str, name: str) -> str:

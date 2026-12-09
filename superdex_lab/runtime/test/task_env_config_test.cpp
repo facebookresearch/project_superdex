@@ -14,8 +14,10 @@
  * limitations under the License.
  */
 
+#include "superdex_assets.h"
 #include "test_helpers.h"
 
+#include <superdex_lab/robots.h>
 #include <superdex_lab/task_env_config.h>
 
 #include <mochi_core/utils/error.h>
@@ -316,6 +318,201 @@ TEST(LabFileTest, LoadsClampToLimitsOnAStreamAndAPostureSlice) {
   std::string error;
 
   EXPECT_TRUE(LoadLabFile(path.string(), config, error)) << error;
+}
+
+namespace {
+
+/* The lab robots registry path, or empty if the fixture is unavailable. */
+std::filesystem::path LabRobots() {
+  mochi::Error error;
+  std::filesystem::path const assets = test::SuperdexAssets(error);
+  std::filesystem::path const registry = assets / "tasks/robots/lab_robots.superdex_robots";
+  return error.IsOK() && std::filesystem::exists(registry) ? registry : std::filesystem::path{};
+}
+
+/* A lab of one slot "hand" whose slot keys are `slotKeys`. */
+std::filesystem::path LinkGroupsLab(std::string const& name, std::string const& slotKeys) {
+  return WriteLabFile(
+      name + ".superdex_lab",
+      "{" + kFiles + R"(, "slots": {"hand": {"bot": "wuji", )" + slotKeys + "}}}");
+}
+
+picojson::value Links(std::vector<std::string> const& links) {
+  picojson::array list;
+  for (std::string const& link : links) {
+    list.emplace_back(link);
+  }
+  return picojson::value{list};
+}
+
+} // namespace
+
+// A slot without a registry robot takes a registry end effector's link groups by name, its own
+// groups added, while its bot stays the scene's.
+TEST(LabFileTest, LinkGroupsFromTakesARegistryEndEffectorsGroups) {
+  std::filesystem::path const registryPath = LabRobots();
+  if (registryPath.empty()) {
+    GTEST_SKIP() << "needs the lab robots registry fixture";
+  }
+  RobotRegistry registry;
+  std::string error;
+  ASSERT_TRUE(LoadRobotRegistry(registryPath.string(), registry, error)) << error;
+  RobotRoles const& hand = *registry.Find("wuji_hand2_beta1_right");
+  picojson::object expected;
+  for (auto const& [group, links] : hand.linkGroups) {
+    expected[group] = Links(links);
+  }
+  picojson::object fingers;
+  for (RobotFinger const& finger : hand.fingers) {
+    picojson::object groups;
+    for (auto const& [group, links] : finger.linkGroups) {
+      groups[group] = Links(links);
+    }
+    groups["tipLink"] = Links({finger.tip});
+    fingers[finger.name] = picojson::value{groups};
+  }
+  fingers["thumb"].get<picojson::object>()["nail"] = Links({"link_06_thumb_nail"});
+  expected["fingers"] = picojson::value{fingers};
+  expected["root"] = Links({"link_01_wrist"});
+  std::filesystem::path const path = LinkGroupsLab(
+      "link_groups_from",
+      R"("linkGroupsFrom": {"robots": ")" + registryPath.generic_string() +
+          R"(", "endEffector": "wuji_hand2_beta1"},
+          "linkGroups": {"root": ["link_01_wrist"],
+                         "fingers": {"thumb": {"nail": ["link_06_thumb_nail"]}}})");
+
+  LabConfig config;
+  ASSERT_TRUE(LoadLabFile(path.string(), config, error)) << error;
+
+  SlotBot const& slot = config.slots.at("hand");
+  picojson::value groups;
+  picojson::parse(groups, slot.linkGroups.begin(), slot.linkGroups.end(), &error);
+  EXPECT_EQ(groups, picojson::value{expected});
+  EXPECT_TRUE(slot.linkGroupsFrom.empty());
+  EXPECT_EQ(DumpLabConfig(config).find("linkGroupsFrom"), std::string::npos);
+}
+
+// linkGroupsFrom refers to an endEffectors entry, even when no robot uses it.
+TEST(LabFileTest, LinkGroupsFromTakesAnUnreferencedEndEffector) {
+  std::filesystem::path const registry = WriteLabFile("unreferenced.superdex_robots", R"({
+    "endEffectors": [{
+      "name": "hand", "kind": "hand", "joints": ["j"], "tcp": {"link": "palm"},
+      "linkGroups": {"palm": ["palm"]},
+      "fingers": {"thumb": {"tip": "tip", "linkGroups": {"tipLink": ["named_tip"]}}}
+    }]
+  })");
+  auto const path = LinkGroupsLab(
+      "unreferenced_effector",
+      R"("linkGroupsFrom": {"robots": ")" + registry.filename().generic_string() +
+          R"(", "endEffector": "hand"}, "linkGroups": {"fingers": {"thumb": {"pad": ["pad"]}}})");
+  LabConfig config;
+  std::string error;
+  ASSERT_TRUE(LoadLabFile(path.string(), config, error)) << error;
+  std::string const& groups = config.slots.at("hand").linkGroups;
+  picojson::value actual;
+  picojson::parse(actual, groups.begin(), groups.end(), &error);
+  ASSERT_TRUE(error.empty()) << error;
+  std::string const expected = R"({"palm":["palm"],"fingers":{"thumb":{
+      "tipLink":["named_tip"],"pad":["pad"]}}})";
+  picojson::value parsed;
+  picojson::parse(parsed, expected.begin(), expected.end(), &error);
+  ASSERT_TRUE(error.empty()) << error;
+  EXPECT_EQ(actual, parsed);
+}
+
+TEST(LabFileTest, LinkGroupsFromRefusesFingerGroupsOnAFingerlessEndEffector) {
+  std::filesystem::path const registryPath = LabRobots();
+  ASSERT_FALSE(registryPath.empty());
+  auto const path = LinkGroupsLab(
+      "fingerless_effector",
+      R"("linkGroupsFrom": {"robots": ")" + registryPath.generic_string() +
+          R"(", "endEffector": "robotiq_2f_85"}, "linkGroups": {"fingers": {"thumb": {"pad": ["pad"]}}})");
+  LabConfig config;
+  std::string error;
+  EXPECT_FALSE(LoadLabFile(path.string(), config, error));
+  EXPECT_NE(
+      error.find("slots.hand.linkGroups.fingers: the end effector has no fingers"),
+      std::string::npos)
+      << error;
+}
+
+TEST(LabFileTest, CheckLabConfigRefusesUnexpandedLinkGroupsFrom) {
+  auto const path = LinkGroupsLab("unexpanded_effector", R"("linkGroups": {"palm": ["palm"]})");
+  LabConfig config;
+  std::string error;
+  ASSERT_TRUE(LoadLabFile(path.string(), config, error)) << error;
+  config.slots.at("hand").linkGroupsFrom =
+      R"({"robots": "hand.superdex_robots", "endEffector": "hand"})";
+
+  EXPECT_EQ(CheckLabConfig(config), "slots.hand.linkGroupsFrom: must be expanded by LoadLabFile");
+}
+
+// A base's linkGroupsFrom registry is relative to the base, as its scene and task are, wherever
+// the lab on it lies.
+TEST(LabFileTest, ABasesLinkGroupsFromIsRelativeToTheBase) {
+  std::filesystem::path const registryPath = LabRobots();
+  if (registryPath.empty()) {
+    GTEST_SKIP() << "needs the lab robots registry fixture";
+  }
+  std::string const baseName = "link_groups_bases/hand.superdex_lab";
+  std::filesystem::path const bases =
+      std::filesystem::absolute(WriteLabFile(baseName, "{}").parent_path());
+  std::string const relative =
+      std::filesystem::absolute(registryPath).lexically_relative(bases).generic_string();
+  WriteLabFile(
+      baseName,
+      "{" + kFiles + R"(, "slots": {"hand": {"bot": "wuji",
+      "linkGroupsFrom": {"robots": ")" +
+          relative + R"(", "endEffector": "wuji_hand2_beta1"}}}})");
+  // Deeper than the base, so that the base's path read from the lab's folder misses the registry.
+  std::filesystem::path const lab = WriteLabFile(
+      "link_groups_labs/deep/on_base.superdex_lab", R"({"base": "../../)" + baseName + R"("})");
+  std::filesystem::path const own = LinkGroupsLab(
+      "own_link_groups_from",
+      R"("linkGroupsFrom": {"robots": ")" + registryPath.generic_string() +
+          R"(", "endEffector": "wuji_hand2_beta1"})");
+  LabConfig onBase;
+  LabConfig direct;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(lab.string(), onBase, error)) << error;
+  ASSERT_TRUE(LoadLabFile(own.string(), direct, error)) << error;
+
+  EXPECT_EQ(onBase.slots.at("hand").linkGroups, direct.slots.at("hand").linkGroups);
+}
+
+TEST(LabFileTest, RefusesBadLinkGroupsFrom) {
+  std::filesystem::path const registryPath = LabRobots();
+  if (registryPath.empty()) {
+    GTEST_SKIP() << "needs the lab robots registry fixture";
+  }
+  std::string const from = R"("linkGroupsFrom": {"robots": ")" + registryPath.generic_string() +
+      R"(", "endEffector": "wuji_hand2_beta1"})";
+  std::vector<std::pair<std::string, std::string>> const cases = {
+      {"unknown_end_effector",
+       R"("linkGroupsFrom": {"robots": ")" + registryPath.generic_string() +
+           R"(", "endEffector": "no_such_hand"})"},
+      {"missing_end_effector",
+       R"("linkGroupsFrom": {"robots": ")" + registryPath.generic_string() + R"("})"},
+      {"redefined_group", from + R"(, "linkGroups": {"palm": ["link_01_wrist"]})"},
+      {"redefined_finger_group",
+       from + R"(, "linkGroups": {"fingers": {"thumb": {"tip": ["link_01_wrist"]}}})"},
+      {"unknown_finger", from + R"(, "linkGroups": {"fingers": {"sixth": {"tip": ["a"]}}})"},
+  };
+  for (auto const& [name, slotKeys] : cases) {
+    LabConfig config;
+    std::string error;
+    EXPECT_FALSE(LoadLabFile(LinkGroupsLab(name, slotKeys).string(), config, error)) << name;
+    EXPECT_NE(error.find("linkGroups"), std::string::npos) << name << ": " << error;
+  }
+  LabConfig config;
+  std::string error;
+  std::filesystem::path const withRegistry = WriteLabFile(
+      "link_groups_from_registry.superdex_lab",
+      "{" + kFiles + R"(, "robots": ")" + registryPath.generic_string() +
+          R"(", "slots": {"hand": {"bot": "wuji", )" + from + "}}}");
+  EXPECT_FALSE(LoadLabFile(withRegistry.string(), config, error));
+  EXPECT_NE(error.find("registry gives the link groups"), std::string::npos) << error;
 }
 
 // A stream takes no action values or other options, and a posture slice takes a scale and needs

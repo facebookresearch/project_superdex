@@ -21,6 +21,7 @@
 
 #include <superdex_lab/names.h>
 #include <superdex_lab/params.h>
+#include <superdex_lab/robots.h>
 
 #include <mochi_core/solvers/nonlinear_solver_params.h>
 #include <mochi_core/utils/json_utils.h>
@@ -39,6 +40,7 @@
 #include <tuple>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace superdex::lab {
 
@@ -706,6 +708,9 @@ std::string CheckSettings(LabConfig const& config) {
     if (config.slots.size() > 1 && slot.find('.') != std::string::npos) {
       return "slots." + slot + ": in a lab of several slots, a slot's name has no '.'";
     }
+    if (!choice.linkGroupsFrom.empty()) {
+      return "slots." + slot + ".linkGroupsFrom: must be expanded by LoadLabFile";
+    }
     if (choice.softLimitFactor <= 0.0 || choice.softLimitFactor > 1.0) {
       return "slots." + slot + ".softLimitFactor: must be in (0, 1]";
     }
@@ -1142,9 +1147,9 @@ MergeBase(std::filesystem::path const& directory, picojson::value& root, std::st
   if (merged.contains("directory")) {
     return "base " + basePath.string() + " sets directory, which only the lab file may";
   }
-  for (char const* key : {"scene", "task", "robots"}) {
-    auto const relative = merged.find(key);
-    if (relative != merged.end() && relative->second.is<std::string>() &&
+  auto const rebase = [&](picojson::object& object, char const* key) {
+    auto const relative = object.find(key);
+    if (relative != object.end() && relative->second.is<std::string>() &&
         std::filesystem::path{relative->second.get<std::string>()}.is_relative()) {
       // Relative to the lab's directory, as the lab's own paths, which LoadLabFile resolves; as
       // is when no relative path leads there (another drive, or a relative lab path naming an
@@ -1155,6 +1160,20 @@ MergeBase(std::filesystem::path const& directory, picojson::value& root, std::st
           resolved.lexically_relative(directory.lexically_normal());
       relative->second = picojson::value{(fromLab.empty() ? resolved : fromLab).string()};
     }
+  };
+  for (char const* key : {"scene", "task", "robots"}) {
+    rebase(merged, key);
+  }
+  if (auto const slots = merged.find(std::string{kSlotsKey});
+      slots != merged.end() && slots->second.is<picojson::object>()) {
+    for (auto& [name, slot] : slots->second.get<picojson::object>()) {
+      if (slot.is<picojson::object>()) {
+        auto const from = slot.get<picojson::object>().find("linkGroupsFrom");
+        if (from != slot.get<picojson::object>().end() && from->second.is<picojson::object>()) {
+          rebase(from->second.get<picojson::object>(), "robots");
+        }
+      }
+    }
   }
   for (auto const& [key, value] : fields) {
     if (key != "base") {
@@ -1162,6 +1181,133 @@ MergeBase(std::filesystem::path const& directory, picojson::value& root, std::st
     }
   }
   root = picojson::value{merged};
+  return {};
+}
+
+picojson::value LinkList(std::vector<std::string> const& links) {
+  picojson::array list;
+  for (std::string const& link : links) {
+    list.emplace_back(link);
+  }
+  return picojson::value{list};
+}
+
+/* Adds `own`'s groups to `groups`, refusing to replace a group it already has. */
+std::string
+AddGroups(picojson::object const& own, std::string const& at, picojson::object& groups) {
+  for (auto const& [name, value] : own) {
+    if (groups.contains(name)) {
+      return at + "." + name + ": the end effector already gives this group";
+    }
+    groups[name] = value;
+  }
+  return {};
+}
+
+std::string AddSlotGroups(picojson::object own, std::string const& at, picojson::object& groups) {
+  if (auto const added = own.find("fingers"); added != own.end()) {
+    std::string const atFingers = at + ".fingers";
+    if (!added->second.is<picojson::object>()) {
+      return atFingers + " must be an object";
+    }
+    auto const existing = groups.find("fingers");
+    if (existing == groups.end() || !existing->second.is<picojson::object>()) {
+      return atFingers + ": the end effector has no fingers";
+    }
+    picojson::object& fingers = existing->second.get<picojson::object>();
+    for (auto const& [name, ownGroups] : added->second.get<picojson::object>()) {
+      std::string const atFinger = atFingers + "." + name;
+      auto const finger = fingers.find(name);
+      if (finger == fingers.end()) {
+        return atFinger + ": the end effector has no such finger";
+      }
+      if (!ownGroups.is<picojson::object>()) {
+        return atFinger + " must be an object";
+      }
+      std::string problem = AddGroups(
+          ownGroups.get<picojson::object>(), atFinger, finger->second.get<picojson::object>());
+      if (!problem.empty()) {
+        return problem;
+      }
+    }
+    own.erase(added);
+  }
+  return AddGroups(own, at, groups);
+}
+
+/* Replaces each slot's linkGroupsFrom by the link groups it names (see SlotBot::linkGroupsFrom),
+   paths relative to `directory`; a problem, or empty. */
+std::string ExpandLinkGroupsFrom(std::filesystem::path const& directory, LabConfig& config) {
+  for (auto& [slot, choice] : config.slots) {
+    if (choice.linkGroupsFrom.empty()) {
+      continue;
+    }
+    std::string const at = "slots." + slot + ".linkGroupsFrom";
+    if (!config.robots.empty()) {
+      return at + ": the lab's robots registry gives the link groups";
+    }
+    picojson::value from;
+    std::string problem;
+    picojson::parse(from, choice.linkGroupsFrom.begin(), choice.linkGroupsFrom.end(), &problem);
+    std::string robotsFile;
+    std::string endEffector;
+    if (problem.empty() && from.is<picojson::object>() &&
+        from.get<picojson::object>().size() == 2) {
+      picojson::object const& keys = from.get<picojson::object>();
+      auto const robots = keys.find("robots");
+      auto const name = keys.find("endEffector");
+      if (robots != keys.end() && robots->second.is<std::string>() && name != keys.end() &&
+          name->second.is<std::string>()) {
+        robotsFile = robots->second.get<std::string>();
+        endEffector = name->second.get<std::string>();
+      }
+    }
+    if (robotsFile.empty() || endEffector.empty()) {
+      return at + R"( must be {"robots": <path>, "endEffector": <name>})";
+    }
+    std::filesystem::path registryPath{robotsFile};
+    if (registryPath.is_relative()) {
+      registryPath = (directory / registryPath).lexically_normal();
+    }
+    RobotRegistry registry;
+    if (!LoadRobotRegistry(registryPath.string(), registry, problem)) {
+      return at + ": " + problem;
+    }
+    auto const effector = registry.endEffectorLinkGroups.find(endEffector);
+    if (effector == registry.endEffectorLinkGroups.end()) {
+      return at + ": " + registryPath.string() + " has no end effector " + endEffector;
+    }
+    picojson::object groups;
+    for (auto const& [name, links] : effector->second.linkGroups) {
+      groups[name] = LinkList(links);
+    }
+    if (!effector->second.fingers.empty()) {
+      picojson::object fingers;
+      for (RobotFinger const& finger : effector->second.fingers) {
+        picojson::object fingerGroups;
+        for (auto const& [name, links] : finger.linkGroups) {
+          fingerGroups[name] = LinkList(links);
+        }
+        fingerGroups.emplace("tipLink", LinkList({finger.tip}));
+        fingers[finger.name] = picojson::value{fingerGroups};
+      }
+      groups["fingers"] = picojson::value{fingers};
+    }
+    if (!choice.linkGroups.empty()) {
+      picojson::value own;
+      picojson::parse(own, choice.linkGroups.begin(), choice.linkGroups.end(), &problem);
+      if (!problem.empty() || !own.is<picojson::object>()) {
+        return "slots." + slot + ".linkGroups must be an object";
+      }
+      problem = AddSlotGroups(own.get<picojson::object>(), "slots." + slot + ".linkGroups", groups);
+      if (!problem.empty()) {
+        return problem;
+      }
+    }
+    choice.linkGroups = picojson::value{groups}.serialize();
+    choice.linkGroupsFrom.clear();
+    config.linkGroupSources.push_back(registryPath.string());
+  }
   return {};
 }
 
@@ -1323,7 +1469,10 @@ bool LoadLabFile(
       p = (directory / p).lexically_normal().string();
     }
   }
-  std::string problem = CheckLabConfig(loaded);
+  std::string problem = ExpandLinkGroupsFrom(directory, loaded);
+  if (problem.empty()) {
+    problem = CheckLabConfig(loaded);
+  }
   if (problem.empty()) {
     problem = ApplyVariant(variant, loaded);
   }

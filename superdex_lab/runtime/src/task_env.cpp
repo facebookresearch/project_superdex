@@ -2131,12 +2131,16 @@ std::vector<TaskEnv::BuiltController> BuiltControllersOf(RobotUnit const& unit) 
 }
 
 /* Logs `line` the first time this process logs it. */
-void LogOncePerProcess(std::string const& line) {
+void LogOncePerProcess(std::string const& line, bool warning = false) {
   static std::mutex mutex;
   static std::set<std::string, std::less<>> logged;
   std::scoped_lock const lock{mutex};
   if (logged.insert(line).second) {
-    MOCHI_LOG("%s", line.c_str());
+    if (warning) {
+      MOCHI_LOG_WARNING("%s", line.c_str());
+    } else {
+      MOCHI_LOG("%s", line.c_str());
+    }
   }
 }
 
@@ -8615,6 +8619,13 @@ bool TaskEnv::Build(
   s.senseLive = config.senseTiming != names::kSenseTimingPrevious;
   s.worldFromTask = ComputeWorldFromTask(scenePrefab.scene, s.task);
   s.physicsHz = config.physicsHz > 0 ? config.physicsHz : s.task.physicsHz;
+  if (config.physicsHz > 0 && s.task.physicsHz > 0 && config.physicsHz != s.task.physicsHz) {
+    LogOncePerProcess(
+        "TaskEnv: physicsHz " + std::to_string(config.physicsHz) +
+            " (the lab's, a variant's or a tool's) replaces " + config.task + "'s " +
+            std::to_string(s.task.physicsHz),
+        /*warning=*/true);
+  }
   if (s.physicsHz <= 0 || s.physicsHz % config.controlHz != 0) {
     return Refuse(
         error,
@@ -9496,6 +9507,9 @@ std::vector<std::string> TaskEnv::InputFiles(mochi::Error& error) const {
   }
   for (ActionFilterSpec const& filter : config.actionFilters) {
     add(filter.collisionGeometry);
+  }
+  for (auto const& path : config.linkGroupSources) {
+    add(path);
   }
   for (std::set<std::string> const* paths : {&s.controllerModels, &s.components->LabFiles()}) {
     for (std::string const& path : *paths) {

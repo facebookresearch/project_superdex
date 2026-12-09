@@ -337,6 +337,27 @@ bool CheckEndEffector(EndEffector const& effector, std::string& error) {
   return true;
 }
 
+std::vector<RobotFinger> ReadFingers(EndEffector const& effector) {
+  std::vector<std::string> names;
+  names.reserve(effector.fingers.size());
+  for (auto const& [name, finger] : effector.fingers) {
+    names.push_back(name);
+  }
+  std::sort(names.begin(), names.end());
+  std::vector<RobotFinger> fingers;
+  fingers.reserve(names.size());
+  for (std::string const& name : names) {
+    FileFinger const& finger = effector.fingers.at(name);
+    fingers.push_back(
+        {.name = name,
+         .base = finger.base,
+         .tip = finger.tip,
+         .surfaces = finger.surfaces,
+         .linkGroups = Ordered(finger.linkGroups)});
+  }
+  return fingers;
+}
+
 /* A file joint target floor (see JointTargetFloor). */
 struct FileFloor {
   std::string joint;
@@ -488,20 +509,7 @@ bool ReadRobot(
     }
     robot.handJoints = effector.joints;
     robot.graspSurfaces = effector.graspSurfaces;
-    std::vector<std::string> fingerNames;
-    for (auto const& [name, finger] : effector.fingers) {
-      fingerNames.push_back(name);
-    }
-    std::sort(fingerNames.begin(), fingerNames.end());
-    for (std::string const& name : fingerNames) {
-      FileFinger const& finger = effector.fingers.at(name);
-      robot.fingers.push_back(
-          {.name = name,
-           .base = finger.base,
-           .tip = finger.tip,
-           .surfaces = finger.surfaces,
-           .linkGroups = Ordered(finger.linkGroups)});
-    }
+    robot.fingers = ReadFingers(effector);
     robot.palmLink = effector.palmLink;
     robot.linkGroups = Ordered(effector.linkGroups);
     if (file.arm.empty()) {
@@ -725,6 +733,12 @@ bool LoadRobotRegistry(std::string const& path, RobotRegistry& registry, std::st
     effectors.emplace(effector.name, &effector);
   }
   RobotRegistry loaded;
+  for (EndEffector const& effector : file.endEffectors) {
+    loaded.endEffectorLinkGroups.emplace(
+        effector.name,
+        EndEffectorLinkGroups{
+            .linkGroups = Ordered(effector.linkGroups), .fingers = ReadFingers(effector)});
+  }
   for (FileRobot const& entry : file.robots) {
     RobotRoles robot;
     if (!ReadRobot(entry, assets, arms, effectors, robot, problem)) {

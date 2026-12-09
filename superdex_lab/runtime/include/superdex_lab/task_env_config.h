@@ -257,6 +257,14 @@ struct SlotBot {
   /// targets as `robot/groups/<group>` and `robot/fingers/<finger>/groups/<group>`. An object in a
   /// lab file, JSON text here.
   std::string linkGroups;
+  /// Without a robots registry: the link groups of a registry end effector, {"robots": "<the
+  /// .superdex_robots file, relative to the lab's directory, or a base's to the base>",
+  /// "endEffector": "<name>"}, taken from the named "endEffectors" entry whether or not a
+  /// registry robot uses it, so the bot and its physics stay the scene's. LoadLabFile
+  /// expands it into linkGroups (the end effector's groups and its fingers', a finger's tip link as
+  /// its group "tipLink") and clears it; groups in linkGroups add to the end effector's and may not
+  /// redefine one. An object in a lab file, JSON text here.
+  std::string linkGroupsFrom;
 
   MOCHI_STRUCT_BEGIN(superdex::lab::SlotBot)
   MOCHI_FIELD(bot)
@@ -287,6 +295,7 @@ struct SlotBot {
   MOCHI_FIELD(endEffectorJoints);
   MOCHI_FIELD_NAME(required, "requires");
   MOCHI_FIELD(linkGroups) MOCHI_ATTRIBUTE(JsonString);
+  MOCHI_FIELD(linkGroupsFrom) MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
 
@@ -1329,6 +1338,9 @@ struct LabConfig {
   /// The base lab file `source` names (see LoadLabFile), resolved; empty without one. Not in the
   /// file.
   std::string baseSource;
+
+  // Registries read while expanding referenced link groups. Not serialized.
+  std::vector<std::string> linkGroupSources;
   /// Whether TaskEnv drops the DR entries drawn at startup, as a variant's
   /// LabVariant::dropStartupDr makes it. In a file, as a resolved config's dump writes it.
   bool dropStartupDr = false;
