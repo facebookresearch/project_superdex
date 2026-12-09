@@ -1,0 +1,1126 @@
+/*
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include <superdex_replay/exporter.h>
+
+#include <superdex_recorder/episode_reader.h>
+
+#define XXH_INLINE_ALL
+#include <xxhash.h>
+
+#include <algorithm>
+#include <cinttypes>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iterator>
+#include <limits>
+#include <map>
+#include <numbers>
+#include <optional>
+#include <set>
+#include <sstream>
+#include <utility>
+
+namespace superdex::replay {
+
+namespace {
+
+// A shot as given (README.md): a follow camera, or a framing spec that frames every drawn body over
+// every episode from azimuthDeg (from +X toward +Y) and elevationDeg (kept within [10, 60] degrees,
+// so the camera never looks up from below the ground), at fovDeg, with margin to spare (1: they
+// touch the frame's edges).
+struct ShotSpec {
+  std::string name;
+  double azimuthDeg = -45.0;
+  double elevationDeg = 25.0;
+  double margin = 1.15;
+  double fovDeg = 55.0;
+  std::optional<Follow> follow;
+
+  MOCHI_STRUCT_BEGIN(superdex::replay::ShotSpec)
+  MOCHI_FIELD(name)
+  MOCHI_FIELD(azimuthDeg)
+  MOCHI_FIELD(elevationDeg)
+  MOCHI_FIELD(margin)
+  MOCHI_FIELD(fovDeg)
+  MOCHI_FIELD(follow)
+  MOCHI_STRUCT_END()
+};
+
+namespace fs = std::filesystem;
+namespace rec = superdex::recorder;
+using mochi::operator""_r;
+
+// superdex_recorder's entities: PhysicsRecorder's bodies under world/ with their collision meshes
+// and render models, its gravity, and RoboticsRecorder's robots with their skins.
+constexpr char const* kWorld = "world/";
+constexpr char const* kTranslation = "Transform3D:translation";
+constexpr char const* kQuaternion = "Transform3D:quaternion";
+constexpr char const* kVertices = "Mesh3D:vertex_positions";
+constexpr char const* kFramesEntity = "data/physics/frames";
+constexpr char const* kGravityComponent = "superdex.physics.gravity_xyz";
+constexpr char const* kModelFile = "superdex.render.model_file";
+constexpr char const* kActors = "data/physics/actors/";
+constexpr char const* kActorType = "superdex.physics.actor_type";
+constexpr char const* kRuntimeName = "superdex.physics.runtime_name";
+constexpr char const* kLinkName = "superdex.physics.link_name";
+constexpr char const* kRobots = "data/robotics/robots/";
+constexpr char const* kRobotId = "superdex.robotics.robot_id";
+constexpr char const* kHiddenLinks = "superdex.render.hidden_links";
+constexpr char const* kSkinFile = "superdex.render.skin_file";
+constexpr char const* kSkinBones = "superdex.render.skin_bones";
+constexpr char const* kSkinBoneTranslations = "superdex.render.skin_bone_translations_xyz";
+constexpr char const* kSkinBoneQuaternions = "superdex.render.skin_bone_quaternions_xyzw";
+constexpr char const* kOverlayBody = "superdex.render.body";
+// An articulated actor's skinned collision mesh (superdex_recorder's ArticulatedSkin).
+constexpr char const* kSkinRestPositions = "superdex.physics.skin_rest_positions_xyz";
+constexpr char const* kSkinTriangles = "superdex.physics.skin_triangle_indices";
+constexpr char const* kSkinVertexBones = "superdex.physics.skin_vertex_bones";
+constexpr char const* kSkinVertexWeights = "superdex.physics.skin_vertex_weights";
+constexpr char const* kSkinCollisionBones = "superdex.physics.skin_bones";
+constexpr char const* kSkinRestTranslations = "superdex.physics.skin_bone_rest_translations_xyz";
+constexpr char const* kSkinRestQuaternions = "superdex.physics.skin_bone_rest_quaternions_xyzw";
+constexpr char const* kPhysicsSkin = "superdex.physics.skin_";
+constexpr char const* kRender = "superdex.render.";
+
+std::vector<char> ReadBytes(std::string const& path) {
+  std::error_code ec;
+  std::ifstream file(path, std::ios::binary);
+  if (!fs::is_regular_file(path, ec) || !file) {
+    return {};
+  }
+  return {std::istreambuf_iterator<char>(file), {}};
+}
+
+std::string Xxh3(std::vector<char> const& data) {
+  char hex[17];
+  std::snprintf(hex, sizeof(hex), "%016" PRIx64, XXH3_64bits(data.data(), data.size()));
+  return hex;
+}
+
+// When a row was recorded: its frame, then its sim time, which orders a frame's rows.
+using Key = std::pair<int64_t, int64_t>;
+
+// An entity's recorded Transform3D, relative to its parent entity: rows by key, or one static row.
+struct Track {
+  std::vector<Key> keys;
+  std::vector<mochi::TransformRT> poses;
+
+  // The latest pose at @p key, else the first.
+  [[nodiscard]] mochi::TransformRT const& At(Key const& key) const {
+    auto const it = std::upper_bound(keys.begin(), keys.end(), key);
+    return poses[it == keys.begin() ? 0 : it - keys.begin() - 1];
+  }
+};
+
+mochi::TransformRT ToPose(mochi::Span<double const> t, mochi::Span<double const> q) {
+  return mochi::TransformRT(
+      mochi::Quaternion{
+          static_cast<mochi::real>(q[0]),
+          static_cast<mochi::real>(q[1]),
+          static_cast<mochi::real>(q[2]),
+          static_cast<mochi::real>(q[3])},
+      mochi::Real3{
+          static_cast<mochi::real>(t[0]),
+          static_cast<mochi::real>(t[1]),
+          static_cast<mochi::real>(t[2])});
+}
+
+bool ReadTrack(
+    rec::EpisodeReader const& reader,
+    std::string const& entity,
+    Track& out,
+    std::string& error) {
+  mochi::Error status;
+  if (reader.HasComponent(entity, kTranslation, true)) {
+    auto const t = reader.ReadStaticScalars(entity, kTranslation, status);
+    auto const q = reader.ReadStaticScalars(entity, kQuaternion, status);
+    if (status.IsOK() && t.size() == 3 && q.size() == 4) {
+      out.keys = {{std::numeric_limits<int64_t>::min(), 0}};
+      out.poses = {ToPose(mochi::MakeConstSpan(t), mochi::MakeConstSpan(q))};
+      return true;
+    }
+  } else {
+    rec::ScalarRows const t = reader.ReadScalars(entity, kTranslation, status);
+    rec::ScalarRows const q = reader.ReadScalars(entity, kQuaternion, status);
+    bool ok = status.IsOK() && t.GetNumRows() > 0 && t.GetNumRows() == q.GetNumRows();
+    for (size_t i = 0; ok && i < t.GetNumRows(); ++i) {
+      ok = t.GetRow(i).size() == 3 && q.GetRow(i).size() == 4;
+      if (!ok) {
+        break;
+      }
+      out.keys.emplace_back(t.frames[i], t.simulationTimesNs[i]);
+      out.poses.push_back(ToPose(t.GetRow(i), q.GetRow(i)));
+    }
+    if (ok) {
+      return true;
+    }
+  }
+  error = entity + " has no readable transform: " + status.GetDescription();
+  return false;
+}
+
+// The world axis against @p gravity: +Z, -Y and so on; +Z without gravity.
+mochi::Real3 UpAxis(mochi::Span<double const> gravity) {
+  constexpr double kNoGravity = 1e-6; // [m/s^2]
+  if (std::hypot(gravity[0], gravity[1], gravity[2]) < kNoGravity) {
+    return {0_r, 0_r, 1_r};
+  }
+  int axis = 0;
+  for (int i = 1; i < 3; ++i) {
+    if (std::abs(gravity[i]) > std::abs(gravity[axis])) {
+      axis = i;
+    }
+  }
+  mochi::Real3 up{0_r, 0_r, 0_r};
+  up[axis] = gravity[axis] > 0.0 ? -1_r : 1_r;
+  return up;
+}
+
+// The rotation that takes the world axis @p up to +Z, a quarter or half turn.
+mochi::Quaternion RotationToZUp(mochi::Real3 const& up) {
+  double const half = 0.5 * std::numbers::sqrt2;
+  if (up[2] > 0_r) {
+    return mochi::Quaternion{0_r, 0_r, 0_r, 1_r};
+  }
+  if (up[2] < 0_r) {
+    return mochi::Quaternion{1_r, 0_r, 0_r, 0_r};
+  }
+  // About up x Z by 90 degrees.
+  mochi::Real3 const axis{up[1], -up[0], 0_r};
+  return mochi::Quaternion{
+      static_cast<mochi::real>(axis[0] * half),
+      static_cast<mochi::real>(axis[1] * half),
+      0_r,
+      static_cast<mochi::real>(half)};
+}
+
+// What each entity is drawn with, as one string per entity: its superdex.render.* components and
+// hashes of its collision mesh and skinned collision mesh.
+std::map<std::string, std::string> ReadAppearances(rec::EpisodeReader const& reader) {
+  std::map<std::string, std::string> appearances;
+  for (rec::EpisodeComponent const& c : reader.GetComponents()) {
+    bool const drawn = c.component.starts_with(kRender) || c.component.starts_with(kPhysicsSkin) ||
+        c.component == kVertices;
+    if (!c.isStatic || !drawn) {
+      continue;
+    }
+    std::string& appearance = appearances[c.entityPath];
+    appearance += c.component + "=";
+    mochi::Error textError;
+    for (std::string const& text : reader.ReadStaticTexts(c.entityPath, c.component, textError)) {
+      appearance += text + ";";
+    }
+    if (!textError.IsOK()) {
+      mochi::Error numberError;
+      auto const numbers = reader.ReadStaticScalars(c.entityPath, c.component, numberError);
+      appearance += std::to_string(XXH3_64bits(numbers.data(), numbers.size() * sizeof(double)));
+      if (!numberError.IsOK()) {
+        mochi::Error indexError;
+        auto const indices = reader.ReadStaticIndices(c.entityPath, c.component, indexError);
+        appearance +=
+            "/" + std::to_string(XXH3_64bits(indices.data(), indices.size() * sizeof(uint32_t)));
+      }
+    }
+    appearance += "\n";
+  }
+  return appearances;
+}
+
+// One episode as read: when it was sampled, every entity's transform, what each entity is drawn
+// with, and every overlay's body.
+struct Recording {
+  std::string path;
+  std::unique_ptr<rec::EpisodeReader> reader;
+  // When the bodies are sampled: the transform rows' keys, thinned to at most
+  // ExportOptions::maxRateHz.
+  std::vector<Key> clock;
+  // Entities with a transform: world/ bodies and overlays.
+  std::map<std::string, Track> tracks;
+  // Overlay entity -> the world/ entity it draws.
+  std::map<std::string, std::string> overlays;
+  std::map<std::string, std::string> appearances;
+  // The bundle's world (Z up) from the recording's (its gravity's axis down).
+  mochi::TransformRT worldFromRecorded = mochi::TransformRT::Identity();
+  std::string outcome;
+  // Per sample, per bundle body, kPoseFloats; filled once the bundle's bodies are known.
+  std::vector<double> times;
+  std::vector<float> poses;
+};
+
+bool ReadRecording(std::string const& path, double maxRateHz, Recording& out, std::string& error) {
+  out.path = path;
+  mochi::Error status;
+  out.reader = rec::EpisodeReader::Open(path, status);
+  if (out.reader == nullptr) {
+    error = path + ": " + status.GetDescription();
+    return false;
+  }
+  rec::EpisodeReader const& reader = *out.reader;
+  std::set<Key> clock;
+  bool inWorld = false;
+  for (rec::EpisodeComponent const& c : reader.GetComponents()) {
+    bool const isBody = c.entityPath.starts_with(kWorld);
+    if (c.component != kTranslation ||
+        (!isBody && !reader.HasComponent(c.entityPath, kOverlayBody, true)) ||
+        out.tracks.contains(c.entityPath)) {
+      continue;
+    }
+    Track& track = out.tracks[c.entityPath];
+    if (!ReadTrack(reader, c.entityPath, track, error)) {
+      error = path + ": " + error;
+      return false;
+    }
+    clock.insert(track.keys.begin(), track.keys.end());
+    inWorld = inWorld || isBody;
+    if (!isBody) {
+      mochi::Error bodyError;
+      auto const body = reader.ReadStaticTexts(c.entityPath, kOverlayBody, bodyError);
+      out.overlays[c.entityPath] = body.empty() ? "" : body[0];
+    }
+  }
+  clock.erase({std::numeric_limits<int64_t>::min(), 0});
+  if (!inWorld || clock.empty()) {
+    error = path + " has no transforms under " + kWorld + " to replay";
+    return false;
+  }
+  // At most maxRateHz: each kept key at least 1 / maxRateHz after the one before (within 0.1 ms),
+  // and the last. Bodies are posed latest-at, so the kept samples stay exact.
+  double const minSpanNs = maxRateHz > 0.0 ? 1e9 / maxRateHz - 1e5 : 0.0;
+  for (Key const& key : clock) {
+    if (out.clock.empty() ||
+        static_cast<double>(key.second - out.clock.back().second) >= minSpanNs) {
+      out.clock.push_back(key);
+    }
+  }
+  if (out.clock.back() != *clock.rbegin()) {
+    out.clock.push_back(*clock.rbegin());
+  }
+  out.appearances = ReadAppearances(reader);
+  // Gravity, for the up axis: the Lab's hand tasks fall along -Y.
+  mochi::Real3 up{0_r, 0_r, 1_r};
+  mochi::Error gravityError;
+  if (reader.HasComponent(kFramesEntity, kGravityComponent, true)) {
+    auto const gravity = reader.ReadStaticScalars(kFramesEntity, kGravityComponent, gravityError);
+    if (gravity.size() == 3) {
+      up = UpAxis(mochi::MakeConstSpan(gravity));
+    }
+  }
+  out.worldFromRecorded = mochi::TransformRT(RotationToZUp(up), mochi::Real3{0_r, 0_r, 0_r});
+  mochi::Error ignored;
+  auto const outcome = reader.ReadStaticTexts("episode/result", "superdex.task.outcome", ignored);
+  out.outcome = outcome.empty() ? "" : outcome[0];
+  return true;
+}
+
+// World poses of a recording's entities, composed down their entity paths (an entity without a
+// transform, such as ".../links", is the identity), as seen from the bundle's world.
+class Composer {
+ public:
+  explicit Composer(Recording const& recording) : _worldFromRecorded(recording.worldFromRecorded) {
+    std::vector<std::string const*> paths;
+    for (auto const& [path, track] : recording.tracks) {
+      // A parent sorts before its children: the parent is the deepest earlier prefix.
+      int parent = -1;
+      for (size_t j = 0; j < paths.size(); ++j) {
+        parent = path.starts_with(*paths[j] + "/") ? static_cast<int>(j) : parent;
+      }
+      _index[path] = static_cast<int>(paths.size());
+      paths.push_back(&path);
+      _entities.push_back({&track, parent});
+    }
+    _world.resize(_entities.size());
+  }
+
+  [[nodiscard]] int Index(std::string const& path) const {
+    return _index.at(path);
+  }
+
+  // Every entity's world pose at @p key.
+  void Compose(Key const& key) {
+    for (size_t i = 0; i < _entities.size(); ++i) {
+      Entity const& e = _entities[i];
+      _world[i] = (e.parent < 0 ? _worldFromRecorded : _world[e.parent]) * e.track->At(key);
+    }
+  }
+
+  [[nodiscard]] mochi::TransformRT const& World(int index) const {
+    return _world[index];
+  }
+
+ private:
+  struct Entity {
+    Track const* track = nullptr;
+    int parent = -1;
+  };
+  mochi::TransformRT _worldFromRecorded = mochi::TransformRT::Identity();
+  std::vector<Entity> _entities;
+  std::map<std::string, int> _index;
+  std::vector<mochi::TransformRT> _world;
+};
+
+// Copies an asset into the bundle under its content hash (XXH3-64); returns its bundle path.
+class AssetWriter {
+ public:
+  explicit AssetWriter(fs::path folder) : _folder(std::move(folder)) {}
+
+  std::string Add(std::vector<char> const& bytes, std::string const& extension) {
+    std::string const name = "assets/" + Xxh3(bytes) + extension;
+    if (_written.insert(name).second) {
+      std::error_code ignored;
+      fs::create_directories(_folder / "assets", ignored);
+      std::ofstream file(_folder / name, std::ios::binary | std::ios::trunc);
+      file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+      _failed = _failed || !file;
+    }
+    return name;
+  }
+
+  // Whether a file could not be written.
+  [[nodiscard]] bool Failed() const {
+    return _failed;
+  }
+
+ private:
+  fs::path _folder;
+  std::set<std::string> _written;
+  bool _failed = false;
+};
+
+// A body's recorded collision mesh, in its frame: float32 x y z, three vertices per triangle.
+std::vector<float> ReadMesh(rec::EpisodeReader const& reader, std::string const& entity) {
+  mochi::Error status;
+  if (!reader.HasComponent(entity, kVertices, true)) {
+    return {};
+  }
+  auto const vertices = reader.ReadStaticScalars(entity, kVertices, status);
+  return {vertices.begin(), vertices.end()};
+}
+
+// A static component of doubles, or @p fallback.
+std::vector<double> ReadNumbers(
+    rec::EpisodeReader const& reader,
+    std::string const& entity,
+    char const* component,
+    std::vector<double> fallback) {
+  mochi::Error status;
+  auto values = reader.HasComponent(entity, component, true)
+      ? reader.ReadStaticScalars(entity, component, status)
+      : std::vector<double>{};
+  return status.IsOK() && values.size() >= fallback.size() ? values : fallback;
+}
+
+// An actor's skinned collision mesh as recorded: its rest surface, and of each vertex's bones the
+// kSkinWeights heaviest, renormalized. False if its arrays disagree.
+bool ReadCollisionSkin(
+    rec::EpisodeReader const& reader,
+    std::string const& entity,
+    size_t numBones,
+    SkinnedMesh& out) {
+  mochi::Error status;
+  auto const p = ReadNumbers(reader, entity, kSkinRestPositions, {});
+  auto const t = reader.ReadStaticIndices(entity, kSkinTriangles, status);
+  auto const b = reader.ReadStaticIndices(entity, kSkinVertexBones, status);
+  auto const w = ReadNumbers(reader, entity, kSkinVertexWeights, {});
+  size_t const n = p.size() / 3;
+  if (!status.IsOK() || n == 0 || p.size() != 3 * n || t.size() % 3 != 0 || b.size() != w.size() ||
+      b.size() % n != 0) {
+    return false;
+  }
+  size_t const k = b.size() / n;
+  out.positions.assign(p.begin(), p.end());
+  for (uint32_t const index : t) {
+    if (index >= n) {
+      return false;
+    }
+  }
+  out.indices = t;
+  std::vector<std::pair<double, uint32_t>> slots(std::max<size_t>(k, kSkinWeights));
+  for (size_t v = 0; v < n; ++v) {
+    std::fill(slots.begin(), slots.end(), std::pair{0.0, 0U});
+    for (size_t s = 0; s < k; ++s) {
+      slots[s] = {w[v * k + s], b[v * k + s]};
+    }
+    std::partial_sort(slots.begin(), slots.begin() + kSkinWeights, slots.end(), std::greater<>());
+    double sum = 0.0;
+    for (int s = 0; s < kSkinWeights; ++s) {
+      sum += slots[s].first;
+    }
+    for (int s = 0; s < kSkinWeights; ++s) {
+      auto const [weight, bone] = slots[s];
+      if (bone >= numBones || sum <= 0.0) {
+        return false;
+      }
+      out.bones.push_back(bone);
+      out.weights.push_back(static_cast<float>(weight / sum));
+    }
+  }
+  return true;
+}
+
+std::string ReadText(rec::EpisodeReader const& reader, std::string const& entity, char const* c) {
+  mochi::Error status;
+  auto const texts = reader.HasComponent(entity, c, true)
+      ? reader.ReadStaticTexts(entity, c, status)
+      : std::vector<std::string>{};
+  return texts.empty() ? "" : texts[0];
+}
+
+// The render model or skin (@p kind "model" or "skin") recorded on @p entity: its file (relative to
+// @p superdexRoot unless absolute) copied into the bundle, its pose and its scale.
+bool AddModel(
+    rec::EpisodeReader const& reader,
+    std::string const& entity,
+    std::string const& kind,
+    std::string const& superdexRoot,
+    AssetWriter& assets,
+    Visual& visual,
+    std::string& error) {
+  std::string const prefix = "superdex.render." + kind;
+  std::string const file = ReadText(reader, entity, (prefix + "_file").c_str());
+  fs::path const path =
+      fs::path(file).is_absolute() ? fs::path(file) : superdexRoot / fs::path(file);
+  std::vector<char> const bytes = ReadBytes(path.string());
+  if (bytes.empty()) {
+    error = superdexRoot.empty() && !fs::path(file).is_absolute()
+        ? "cannot read " + file +
+            ": no SuperDex folder (one whose assets/ holds a .superdex_root marker) above the "
+            "working directory or in its " +
+            kSuperdexInCheckout + "; pass --superdex-root"
+        : "cannot read " + path.string() + " (see --superdex-root)";
+    return false;
+  }
+  visual.source = file;
+  visual.asset = assets.Add(bytes, path.extension().string());
+  visual.bodyFromModel = ToPose(
+      mochi::MakeConstSpan(
+          ReadNumbers(reader, entity, (prefix + "_translation_xyz").c_str(), {0, 0, 0})),
+      mochi::MakeConstSpan(
+          ReadNumbers(reader, entity, (prefix + "_quaternion_xyzw").c_str(), {0, 0, 0, 1})));
+  auto const scale = ReadNumbers(reader, entity, (prefix + "_scale_xyz").c_str(), {1, 1, 1});
+  visual.scale = {
+      static_cast<mochi::real>(scale[0]),
+      static_cast<mochi::real>(scale[1]),
+      static_cast<mochi::real>(scale[2])};
+  return true;
+}
+
+std::vector<char> MeshBytes(std::vector<float> const& vertices) {
+  auto const* const data = reinterpret_cast<char const*>(vertices.data());
+  return {data, data + vertices.size() * sizeof(float)};
+}
+
+// Points on a body at @p pose, in the world: at most kBodyPoints of its collision mesh's vertices.
+constexpr size_t kBodyPoints = 64;
+// Samples, at most, whose articulated bodies place a ground under them.
+constexpr int kGroundSamples = 400;
+
+void AddBodyPoints(
+    std::vector<float> const& mesh,
+    mochi::TransformRT const& pose,
+    std::vector<mochi::Real3>& outPoints) {
+  size_t const n = mesh.size() / 3;
+  size_t const stride = std::max<size_t>(1, n / kBodyPoints);
+  for (size_t i = 0; i < n; i += stride) {
+    outPoints.push_back(
+        pose.TransformPoint(mochi::Real3{mesh[3 * i], mesh[3 * i + 1], mesh[3 * i + 2]}));
+  }
+}
+
+void GetBounds(std::vector<mochi::Real3> const& points, mochi::Real3& lo, mochi::Real3& hi) {
+  lo = {1e9_r, 1e9_r, 1e9_r};
+  hi = {-1e9_r, -1e9_r, -1e9_r};
+  for (mochi::Real3 const& p : points) {
+    for (int k = 0; k < 3; ++k) {
+      lo[k] = std::min(lo[k], p[k]);
+      hi[k] = std::max(hi[k], p[k]);
+    }
+  }
+}
+
+// A body's points at one sample, with their bounds.
+struct Placed {
+  std::vector<mochi::Real3> points;
+  mochi::Real3 lo{0_r, 0_r, 0_r};
+  mochi::Real3 hi{0_r, 0_r, 0_r};
+};
+
+// Every world body with a collision mesh at one sample, in bundle order; an overlay has no points.
+// A link its skin covers keeps its own: the skin is drawn where it is.
+std::vector<Placed>
+PlaceBodies(Bundle const& bundle, std::vector<std::vector<float>> const& meshes, int sample) {
+  Cursor cursor;
+  cursor.sampleA = cursor.sampleB = sample;
+  std::vector<mochi::TransformRT> poses;
+  GetBodyPoses(bundle, cursor, poses);
+  std::vector<Placed> placed(bundle.bodies.size());
+  for (size_t b = 0; b < bundle.bodies.size(); ++b) {
+    if (bundle.bodies[b].layer.empty() && !meshes[b].empty()) {
+      AddBodyPoints(meshes[b], poses[b], placed[b].points);
+      GetBounds(placed[b].points, placed[b].lo, placed[b].hi);
+    }
+  }
+  return placed;
+}
+
+// @p perEpisode samples of each episode, evenly spread.
+std::vector<int> SpreadSamples(Bundle const& bundle, int perEpisode) {
+  std::vector<int> samples;
+  for (Episode const& e : bundle.episodes) {
+    for (int i = 0; i < perEpisode; ++i) {
+      samples.push_back(e.firstSample + i * (e.numSamples - 1) / (perEpisode - 1));
+    }
+  }
+  return samples;
+}
+
+// Every drawn body's points over @p samples.
+std::vector<mochi::Real3> FramedPoints(
+    Bundle const& bundle,
+    std::vector<std::vector<float>> const& meshes,
+    std::vector<int> const& samples) {
+  std::vector<mochi::Real3> points;
+  for (int const sample : samples) {
+    for (Placed const& p : PlaceBodies(bundle, meshes, sample)) {
+      points.insert(points.end(), p.points.begin(), p.points.end());
+    }
+  }
+  return points;
+}
+
+// The shot a framing spec gives for @p points.
+Shot FrameShot(ShotSpec const& spec, std::vector<mochi::Real3> points) {
+  constexpr double kAspect = 16.0 / 9.0;
+  Shot shot{.name = spec.name, .fovDeg = spec.fovDeg};
+  double const azimuth = spec.azimuthDeg * M_PI / 180.0;
+  double const elevation = std::clamp(spec.elevationDeg, 10.0, 60.0) * M_PI / 180.0;
+  double const margin = spec.margin;
+  if (points.empty()) {
+    points.emplace_back(0_r, 0_r, 0_r);
+  }
+  mochi::Real3 const back{
+      static_cast<mochi::real>(std::cos(elevation) * std::cos(azimuth)),
+      static_cast<mochi::real>(std::cos(elevation) * std::sin(azimuth)),
+      static_cast<mochi::real>(std::sin(elevation))};
+  mochi::Real3 const right = mochi::Normalize(mochi::Cross(-back, mochi::Real3{0_r, 0_r, 1_r}));
+  mochi::Real3 const up = mochi::Cross(right, -back);
+  double const tanV = std::tan(0.5 * shot.fovDeg * M_PI / 180.0) / margin;
+  double const tanH = tanV * kAspect;
+  // Center the points' extent across the image and in depth, then back off until all fit.
+  double ext[3][2] = {{1e30, -1e30}, {1e30, -1e30}, {1e30, -1e30}};
+  for (mochi::Real3 const& p : points) {
+    double const along[3] = {mochi::Dot(p, right), mochi::Dot(p, up), mochi::Dot(p, back)};
+    for (int k = 0; k < 3; ++k) {
+      ext[k][0] = std::min(ext[k][0], along[k]);
+      ext[k][1] = std::max(ext[k][1], along[k]);
+    }
+  }
+  shot.target = static_cast<mochi::real>(0.5 * (ext[0][0] + ext[0][1])) * right +
+      static_cast<mochi::real>(0.5 * (ext[1][0] + ext[1][1])) * up +
+      static_cast<mochi::real>(0.5 * (ext[2][0] + ext[2][1])) * back;
+  double distance = 0.05;
+  for (mochi::Real3 const& point : points) {
+    mochi::Real3 const p = point - shot.target;
+    double const depth = mochi::Dot(p, back); // toward the camera
+    distance = std::max(distance, depth + std::abs(mochi::Dot(p, right)) / tanH);
+    distance = std::max(distance, depth + std::abs(mochi::Dot(p, up)) / tanV);
+  }
+  shot.eye = shot.target + static_cast<mochi::real>(distance) * back;
+  return shot;
+}
+
+// Body @p id's actor and link: "<actor>" or "<actor>/links/<nested link path>".
+std::pair<std::string, std::string> SplitId(std::string const& id) {
+  constexpr std::string_view kLinks = "/links/";
+  size_t const at = id.find(kLinks);
+  return at == std::string::npos ? std::pair{id, std::string{}}
+                                 : std::pair{id.substr(0, at), id.substr(at + kLinks.size())};
+}
+
+// The actors with links (a bot, say).
+std::set<std::string> ArticulatedActors(Bundle const& bundle) {
+  std::set<std::string> actors;
+  for (Body const& body : bundle.bodies) {
+    auto const [actor, link] = SplitId(body.id);
+    if (!link.empty() && body.layer.empty()) {
+      actors.insert(actor);
+    }
+  }
+  return actors;
+}
+
+// A body floating less than this above another rests on it [m].
+constexpr double kGap = 0.02;
+// Each episode's end holds this long before the next cuts in [s].
+constexpr double kHoldSec = 0.5;
+
+// The stage's pedestals, so that no fixed base floats: a box from the ground up to the lowest point
+// of each articulated actor's fixed base (its static bodies), under that base. A base whose moving
+// links hang below it as the playlist starts (a hand mounted above its fingers) gets none: the box
+// would run through them.
+std::vector<Pedestal> MakePedestals(
+    Bundle const& bundle,
+    std::vector<std::vector<float>> const& meshes,
+    double groundHeight) {
+  std::set<std::string> const articulated = ArticulatedActors(bundle);
+  std::vector<Placed> const start = PlaceBodies(bundle, meshes, 0);
+  std::map<std::string, std::vector<mochi::Real3>> bases;
+  std::map<std::string, double> lowestMoving;
+  for (size_t b = 0; b < bundle.bodies.size(); ++b) {
+    Body const& body = bundle.bodies[b];
+    std::string const actor = SplitId(body.id).first;
+    if (!body.layer.empty() || !articulated.contains(actor)) {
+      continue;
+    }
+    if (body.isStatic) {
+      AddBodyPoints(meshes[b], body.staticPose, bases[actor]);
+    } else if (!start[b].points.empty()) {
+      double& lowest = lowestMoving.try_emplace(actor, start[b].lo[2]).first->second;
+      lowest = std::min(lowest, double{start[b].lo[2]});
+    }
+  }
+  std::vector<Pedestal> pedestals;
+  for (auto const& [actor, base] : bases) {
+    mochi::Real3 lo;
+    mochi::Real3 hi;
+    GetBounds(base, lo, hi);
+    double const height = lo[2] - groundHeight;
+    auto const moving = lowestMoving.find(actor);
+    bool const hanging = moving != lowestMoving.end() && moving->second < lo[2] - kGap;
+    if (base.empty() || height <= kGap || hanging) {
+      continue;
+    }
+    pedestals.push_back(
+        {{0.5_r * (lo[0] + hi[0]),
+          0.5_r * (lo[1] + hi[1]),
+          static_cast<mochi::real>(groundHeight + 0.5 * height)},
+         {hi[0] - lo[0], hi[1] - lo[1], static_cast<mochi::real>(height)}});
+  }
+  return pedestals;
+}
+
+// The stage's ground: the top of a floor (a static body at least 1 m wide whose top everything
+// else drawn is above as the playlist starts), which is then not drawn. Else under the articulated
+// bodies wherever they go and under everything else as it starts (an object that falls off a
+// floating hand may go through it), at 0 or lower.
+double PlaceGround(Bundle& bundle, std::vector<std::vector<float>>& meshes) {
+  constexpr double kMinFloor = 1.0; // [m]
+  std::vector<Placed> const start = PlaceBodies(bundle, meshes, 0);
+  int floor = -1;
+  for (size_t f = 0; f < start.size(); ++f) {
+    Placed const& p = start[f];
+    bool isFloor = bundle.bodies[f].isStatic && !p.points.empty() &&
+        p.hi[0] - p.lo[0] >= kMinFloor && p.hi[1] - p.lo[1] >= kMinFloor &&
+        (floor < 0 || p.hi[2] < start[floor].hi[2]);
+    for (size_t b = 0; isFloor && b < start.size(); ++b) {
+      isFloor = b == f || start[b].points.empty() || start[b].lo[2] >= p.hi[2] - kGap;
+    }
+    floor = isFloor ? static_cast<int>(f) : floor;
+  }
+  if (floor >= 0) {
+    Body& body = bundle.bodies[floor];
+    body.visual = Visual{};
+    body.collision.clear();
+    meshes[floor].clear();
+    return start[floor].hi[2];
+  }
+  std::set<std::string> const articulated = ArticulatedActors(bundle);
+  int const numSamples = static_cast<int>(bundle.times.size());
+  double ground = 0.0;
+  for (int s = 0; s < numSamples; s += std::max(1, numSamples / kGroundSamples)) {
+    std::vector<Placed> const placed = PlaceBodies(bundle, meshes, s);
+    for (size_t b = 0; b < placed.size(); ++b) {
+      if (!placed[b].points.empty() &&
+          (s == 0 || articulated.contains(SplitId(bundle.bodies[b].id).first))) {
+        ground = std::min(ground, static_cast<double>(placed[b].lo[2]));
+      }
+    }
+  }
+  return ground;
+}
+
+} // namespace
+
+bool Export(ExportOptions const& options, std::string& outSummary, std::string& outError) {
+  std::vector<Recording> recordings(options.recordings.size());
+  for (size_t i = 0; i < recordings.size(); ++i) {
+    if (!ReadRecording(options.recordings[i], options.maxRateHz, recordings[i], outError)) {
+      return false;
+    }
+  }
+  if (recordings.empty()) {
+    outError = "no recordings";
+    return false;
+  }
+  Recording const& first = recordings.front();
+  for (Recording const& recording : recordings) {
+    bool same =
+        recording.overlays == first.overlays && recording.tracks.size() == first.tracks.size();
+    for (auto const& [path, track] : first.tracks) {
+      same = same && recording.tracks.contains(path);
+    }
+    if (!same) {
+      outError = recording.path + " has other bodies than " + first.path;
+      return false;
+    }
+    if (recording.worldFromRecorded.GetRotation() != first.worldFromRecorded.GetRotation()) {
+      outError = recording.path + " has gravity along another axis than " + first.path;
+      return false;
+    }
+    // One bundle draws each body one way (a lab that changes an object per episode needs a bundle
+    // per episode).
+    if (recording.appearances != first.appearances) {
+      auto const [a, b] = std::mismatch(
+          first.appearances.begin(),
+          first.appearances.end(),
+          recording.appearances.begin(),
+          recording.appearances.end());
+      // The smaller of the two keys: the entity one lacks, or both draw differently.
+      std::string const& entity = a == first.appearances.end() ? b->first
+          : b == recording.appearances.end()                   ? a->first
+                                                               : std::min(a->first, b->first);
+      outError = recording.path + " draws " + entity + " differently than " + first.path;
+      return false;
+    }
+  }
+  std::string const superdexRoot = FindSuperdexRoot(options.superdexRoot);
+  AssetWriter assets(options.out);
+  rec::EpisodeReader const& reader = *first.reader;
+  Bundle bundle;
+  // Per bundle body: its world/ entity (an overlay's: the one it draws), and its collision mesh.
+  std::vector<std::string> entities;
+  std::vector<std::vector<float>> meshes;
+  std::vector<std::string> failures;
+  std::vector<std::string> undrawn;
+
+  // Each robot joined to its articulated actor, as Studio joins them: robot_id is the actor's
+  // runtime_name, and a skin bone or hidden link names a link by its link_name. A runtime name two
+  // actors share is ambiguous, so their links draw as recorded.
+  std::map<std::string, std::string> actorByName; // world/ entity, or "" when ambiguous
+  std::map<std::string, std::map<std::string, std::string>> linksByActor; // name -> entity
+  for (rec::EpisodeComponent const& c : reader.GetComponents()) {
+    if (c.component == kRuntimeName &&
+        ReadText(reader, c.entityPath, kActorType) == "articulated") {
+      std::string const actor = kWorld + c.entityPath.substr(std::string_view(kActors).size());
+      auto const [it, added] =
+          actorByName.try_emplace(ReadText(reader, c.entityPath, kRuntimeName), actor);
+      it->second = added ? actor : "";
+    } else if (c.component == kLinkName) {
+      std::string const actor = c.entityPath.substr(0, c.entityPath.find("/links/"));
+      linksByActor[actor][ReadText(reader, c.entityPath, kLinkName)] = c.entityPath;
+    }
+  }
+  std::map<std::string, std::string> skinOf; // actor entity -> its robot's entity
+  std::set<std::string> hidden;
+  // Every skin's bones, which are kept even where nothing draws them.
+  std::set<std::string> bones;
+  for (rec::EpisodeComponent const& c : reader.GetComponents()) {
+    if (c.component != kRobotId || !c.entityPath.starts_with(kRobots)) {
+      continue;
+    }
+    std::string const name = ReadText(reader, c.entityPath, kRobotId);
+    auto const actor = actorByName.find(name);
+    if (actor == actorByName.end() || actor->second.empty()) {
+      undrawn.push_back(
+          "robot " + name + ": no single articulated actor of that name: drawn as recorded");
+      continue;
+    }
+    std::map<std::string, std::string>& links = linksByActor[actor->second];
+    mochi::Error status;
+    for (std::string const& link : reader.ReadStaticTexts(c.entityPath, kHiddenLinks, status)) {
+      hidden.insert(links[link]);
+    }
+    if (reader.HasComponent(c.entityPath, kSkinFile, true)) {
+      skinOf[actor->second] = c.entityPath;
+      for (std::string const& link : reader.ReadStaticTexts(c.entityPath, kSkinBones, status)) {
+        bones.insert(links[link]);
+      }
+    }
+  }
+  for (auto const& [entity, track] : first.tracks) {
+    mochi::Error status;
+    if (reader.HasComponent(entity, kSkinCollisionBones, true)) {
+      auto const links = reader.ReadStaticTexts(entity, kSkinCollisionBones, status);
+      bones.insert(links.begin(), links.end());
+    }
+  }
+  // World bodies: a render model or skin, else the collision mesh; a hidden link draws nothing.
+  // A body with nothing to draw that is no bone is left out.
+  std::map<std::string, int> indexByEntity;
+  for (auto const& [entity, track] : first.tracks) {
+    if (!entity.starts_with(kWorld)) {
+      continue;
+    }
+    Body body;
+    body.id = entity.substr(std::string_view(kWorld).size());
+    std::vector<float> mesh = ReadMesh(reader, entity);
+    if (!mesh.empty()) {
+      body.collision = assets.Add(MeshBytes(mesh), ".f32");
+    }
+    std::string error;
+    if (auto const skin = skinOf.find(entity); skin != skinOf.end()) {
+      body.visual.tier = Tier::Skin;
+      if (!AddModel(reader, skin->second, "skin", superdexRoot, assets, body.visual, error)) {
+        failures.push_back(body.id + ": " + error);
+      }
+    } else if (hidden.contains(entity)) {
+      // A link its robot's skin covers, or one without a model: a frame with its collision mesh.
+    } else if (reader.HasComponent(entity, kModelFile, true)) {
+      body.visual.tier = Tier::Model;
+      if (!AddModel(reader, entity, "model", superdexRoot, assets, body.visual, error)) {
+        if (mesh.empty()) {
+          failures.push_back(body.id + ": " + error);
+        } else {
+          // A model missing from this checkout: its collision mesh stands in.
+          body.visual = Visual{.tier = Tier::Mesh};
+          undrawn.push_back(body.id + ": " + error + ": drawn as its collision mesh");
+        }
+      }
+    } else if (!mesh.empty()) {
+      body.visual.tier = Tier::Mesh;
+    } else if (reader.HasComponent(entity + "/surface", kVertices, false)) {
+      undrawn.push_back(body.id + ": a soft or rod actor: not drawn");
+    }
+    bool const hasCollisionSkin = reader.HasComponent(entity, kSkinRestPositions, true);
+    if (body.visual.tier == Tier::Frame && mesh.empty() && !bones.contains(entity) &&
+        !hasCollisionSkin) {
+      continue;
+    }
+    indexByEntity[entity] = static_cast<int>(bundle.bodies.size());
+    entities.push_back(entity);
+    meshes.push_back(std::move(mesh));
+    bundle.bodies.push_back(std::move(body));
+  }
+  // Skin bones, bound now that every body has its index: each bone's link body (-1 without one)
+  // and rest pose. A bone names its link's entity, or with @p linkNames its link name.
+  auto const bindBones = [&](std::string const& entity,
+                             char const* names,
+                             char const* translations,
+                             char const* quaternions,
+                             std::map<std::string, std::string>* linkNames,
+                             std::vector<SkinBone>& out) {
+    mochi::Error status;
+    auto const links = reader.ReadStaticTexts(entity, names, status);
+    auto const t = ReadNumbers(reader, entity, translations, {});
+    auto const q = ReadNumbers(reader, entity, quaternions, {});
+    if (t.size() != 3 * links.size() || q.size() != 4 * links.size()) {
+      return false;
+    }
+    for (size_t i = 0; i < links.size(); ++i) {
+      auto const it = indexByEntity.find(linkNames != nullptr ? (*linkNames)[links[i]] : links[i]);
+      out.push_back(
+          {it == indexByEntity.end() ? -1 : it->second,
+           ToPose(
+               mochi::Span<double const>(t.data() + 3 * i, 3),
+               mochi::Span<double const>(q.data() + 4 * i, 4))});
+    }
+    return true;
+  };
+  for (size_t b = 0; b < bundle.bodies.size(); ++b) {
+    Body& body = bundle.bodies[b];
+    if (body.visual.tier == Tier::Skin) {
+      if (!bindBones(
+              skinOf.at(entities[b]),
+              kSkinBones,
+              kSkinBoneTranslations,
+              kSkinBoneQuaternions,
+              &linksByActor[entities[b]],
+              body.visual.bones)) {
+        failures.push_back(body.id + ": its skin's bones and rest poses differ");
+      }
+    }
+    if (!reader.HasComponent(entities[b], kSkinRestPositions, true)) {
+      continue;
+    }
+    CollisionSkin& skin = body.collisionSkin;
+    SkinnedMesh mesh;
+    if (!bindBones(
+            entities[b],
+            kSkinCollisionBones,
+            kSkinRestTranslations,
+            kSkinRestQuaternions,
+            nullptr,
+            skin.bones) ||
+        !ReadCollisionSkin(reader, entities[b], skin.bones.size(), mesh)) {
+      failures.push_back(body.id + ": its skinned collision mesh's arrays differ");
+      continue;
+    }
+    skin.asset = assets.Add(SkinnedMeshToBytes(mesh), ".skin");
+  }
+  if (!failures.empty()) {
+    for (std::string const& f : failures) {
+      outError += "\n  " + f;
+    }
+    return false;
+  }
+  // Overlays: a see-through copy of the body each names, and of its links, at the overlay's pose,
+  // in the layer of the overlay's parent path.
+  size_t const numWorldBodies = bundle.bodies.size();
+  std::vector<std::string> overlayOf(numWorldBodies);
+  for (auto const& [overlay, drawn] : first.overlays) {
+    if (!first.tracks.contains(drawn)) {
+      undrawn.push_back(overlay + ": its body " + drawn + " is not recorded: not drawn");
+      continue;
+    }
+    for (size_t b = 0; b < numWorldBodies; ++b) {
+      std::string const& entity = entities[b];
+      bool const inSubtree = entity == drawn || entity.starts_with(drawn + "/");
+      if (!inSubtree || bundle.bodies[b].visual.tier == Tier::Frame ||
+          bundle.bodies[b].visual.tier == Tier::Skin) {
+        continue;
+      }
+      Body body;
+      body.id = overlay + entity.substr(drawn.size());
+      body.layer = overlay.substr(0, overlay.rfind('/'));
+      body.visual = bundle.bodies[b].visual;
+      body.collision = bundle.bodies[b].collision;
+      entities.push_back(entity);
+      meshes.emplace_back();
+      overlayOf.push_back(overlay);
+      bundle.bodies.push_back(std::move(body));
+    }
+  }
+
+  // Every body's pose at every sample; an overlay's copy moves with the overlay as its body would.
+  for (Recording& recording : recordings) {
+    Composer composer(recording);
+    std::vector<int> body(bundle.bodies.size());
+    std::vector<std::pair<int, int>> overlay(bundle.bodies.size(), {-1, -1});
+    for (size_t b = 0; b < bundle.bodies.size(); ++b) {
+      body[b] = composer.Index(entities[b]);
+      if (!overlayOf[b].empty()) {
+        overlay[b] = {
+            composer.Index(overlayOf[b]), composer.Index(first.overlays.at(overlayOf[b]))};
+      }
+    }
+    for (Key const& key : recording.clock) {
+      composer.Compose(key);
+      recording.times.push_back(static_cast<double>(key.second) * 1e-9);
+      for (size_t b = 0; b < bundle.bodies.size(); ++b) {
+        mochi::TransformRT pose = composer.World(body[b]);
+        if (auto const [at, drawn] = overlay[b]; at >= 0) {
+          pose = composer.World(at) * mochi::Invert(composer.World(drawn)) * pose;
+        }
+        float values[kPoseFloats];
+        PoseToFloats(pose, values);
+        recording.poses.insert(recording.poses.end(), values, values + kPoseFloats);
+      }
+    }
+  }
+
+  // The bodies that never move, which are stored once (a static actor can still move: a lab can
+  // place it during an episode).
+  size_t const numBodies = bundle.bodies.size();
+  std::vector<bool> constant(numBodies, true);
+  for (Recording const& recording : recordings) {
+    for (size_t i = 0; i < recording.times.size(); ++i) {
+      for (size_t b = 0; b < numBodies; ++b) {
+        float const* const pose = recording.poses.data() + (i * numBodies + b) * kPoseFloats;
+        constant[b] = constant[b] &&
+            std::equal(pose, pose + kPoseFloats, first.poses.data() + b * kPoseFloats);
+      }
+    }
+  }
+  for (size_t b = 0; b < numBodies; ++b) {
+    Body& body = bundle.bodies[b];
+    body.isStatic = constant[b];
+    body.staticPose = constant[b] ? PoseFromFloats(first.poses.data() + b * kPoseFloats)
+                                  : mochi::TransformRT::Identity();
+    body.track = constant[b] ? -1 : bundle.numTracks++;
+  }
+  double start = 0.0;
+  for (Recording const& recording : recordings) {
+    size_t const n = recording.times.size();
+    Episode episode;
+    episode.name = fs::path(recording.path).stem().string();
+    episode.outcome = recording.outcome;
+    episode.firstSample = static_cast<int>(bundle.times.size());
+    episode.numSamples = static_cast<int>(n);
+    episode.start = start;
+    for (size_t i = 0; i < n; ++i) {
+      bundle.times.push_back(recording.times[i] - recording.times[0]);
+      for (size_t b = 0; b < numBodies; ++b) {
+        if (!constant[b]) {
+          float const* const pose = recording.poses.data() + (i * numBodies + b) * kPoseFloats;
+          bundle.poses.insert(bundle.poses.end(), pose, pose + kPoseFloats);
+        }
+      }
+    }
+    start += recording.times[n - 1] - recording.times[0] + kHoldSec;
+    bundle.episodes.push_back(episode);
+  }
+
+  // The stage: the ground, pedestals, and every drawn body over the playlist, which framing shots
+  // frame and the ground grid covers.
+  bundle.stage.groundHeight = PlaceGround(bundle, meshes);
+  bundle.stage.pedestals = MakePedestals(bundle, meshes, bundle.stage.groundHeight);
+  constexpr int kFramedSamples = 60; // per episode
+  std::vector<mochi::Real3> const framed =
+      FramedPoints(bundle, meshes, SpreadSamples(bundle, kFramedSamples));
+  if (!framed.empty()) {
+    GetBounds(framed, bundle.stage.lo, bundle.stage.hi);
+  }
+
+  // Shots: as given, else a wide shot from the front-right.
+  std::vector<ShotSpec> specs;
+  std::vector<SReflect::IssueReport> issues;
+  if (!options.shotsFile.empty() &&
+      (!SReflect::LoadFromJsonFile(
+           specs, options.shotsFile.c_str(), SReflect::DeserializeFlags::Default, &issues) ||
+       !issues.empty())) {
+    outError = options.shotsFile + " is not a JSON array of shots" +
+        (issues.empty() ? "" : ": " + issues[0].ToString());
+    return false;
+  }
+  if (specs.empty()) {
+    specs.push_back({.name = "wide"});
+  }
+  for (ShotSpec const& spec : specs) {
+    // Negated so that NaN is refused too: these would put the camera at infinity.
+    if (!(spec.fovDeg > 0.0 && spec.fovDeg < 180.0) || !(spec.margin > 0.0) ||
+        !std::isfinite(spec.azimuthDeg) || !std::isfinite(spec.elevationDeg)) {
+      outError = options.shotsFile + ": shot " + spec.name +
+          " needs a fovDeg between 0 and 180, a positive margin and finite angles";
+      return false;
+    }
+    bundle.shots.push_back(
+        spec.follow ? Shot{.name = spec.name, .fovDeg = spec.fovDeg, .follow = spec.follow}
+                    : FrameShot(spec, framed));
+  }
+
+  if (assets.Failed()) {
+    outError = "cannot write the assets in " + options.out;
+    return false;
+  }
+  if (!WriteBundle(bundle, options.out, outError)) {
+    return false;
+  }
+  std::ostringstream summary;
+  summary << options.out << ": " << bundle.episodes.size() << " episodes, " << GetDuration(bundle)
+          << " s, " << bundle.bodies.size() << " bodies, " << bundle.numTracks << " tracks x "
+          << bundle.times.size() << " samples";
+  for (std::string const& line : undrawn) {
+    summary << "\n  " << line;
+  }
+  outSummary = summary.str();
+  return true;
+}
+
+} // namespace superdex::replay
