@@ -23,6 +23,7 @@
 #include <superdex_asset_tuner/tuner_spec.h>
 #include <superdex_robotics/scene/bot_scene.h>
 #include <superdex_robotics/superdex_robotics.h>
+#include <superdex_robotics/utils/bot_utils.h>
 #include <superdex_robotics/utils/file_utils.h>
 
 #include <algorithm>
@@ -184,6 +185,66 @@ void CollectBotSceneActors(
     if (robotics::Bot const* bot = bots.GetBot(entry.name)) {
       add(bot->GetArticulatedActor()->GetHandle());
     }
+  }
+}
+
+// The skins of a bot scene's bots, each posed by its links, with its actor's collision surface. The
+// links whose render models a skin stands in for lose them, and those whose collision it covers
+// stop colliding in @p renderModels, as SuperDex Studio draws them.
+void CollectBotSceneSkins(
+    robotics::BotScene const& bots,
+    std::unordered_map<std::string, TunerBody>& renderModels,
+    std::vector<TunerSkin>& outSkins) {
+  for (robotics::BotEntry const& entry : bots.GetBotScenePrefab().bots) {
+    robotics::Bot const* bot = bots.GetBot(entry.name);
+    mochi::Actor* actor = bot != nullptr ? bot->GetArticulatedActor() : nullptr;
+    robotics::ActorSkinRenderModel const* model =
+        actor != nullptr ? bots.FindSkinRenderModel(actor->GetHandle()) : nullptr;
+    if (model == nullptr || model->file.empty()) {
+      continue;
+    }
+    mochi::ErrorLog error;
+    std::string const name = actor->GetName();
+    auto const linkNames = actor->GetArticulatedShapeInfo(error).linkNames;
+    mochi::Span<mochi::ActorHandle const> const links = actor->GetNestedLinkActors(error);
+    auto const linkIndex = [&](mochi::ActorHandle handle) {
+      auto const* it = std::find(links.begin(), links.end(), handle);
+      return it == links.end() ? -1 : static_cast<int>(it - links.begin());
+    };
+    auto const linkBody = [&](int link) {
+      return link >= 0 && link < static_cast<int>(linkNames.size())
+          ? renderModels.find(name + "#" + linkNames[link].c_str())
+          : renderModels.end();
+    };
+    for (mochi::ActorHandle const hidden : model->hiddenLinks) {
+      if (auto const it = linkBody(linkIndex(hidden)); it != renderModels.end()) {
+        it->second.renderModelFile.clear();
+      }
+    }
+    mochi::DynamicArray<bool> const covered =
+        robotics::ComputeSkinCoveredLinks(bot->GetBotPrefab(), linkNames, nullptr);
+    for (int link = 0; link < static_cast<int>(covered.size()); ++link) {
+      if (auto const it = linkBody(link); covered[link] && it != renderModels.end()) {
+        it->second.collides = false;
+      }
+    }
+    TunerSkin skin;
+    skin.name = name + "/skin";
+    skin.actor = actor->GetHandle();
+    skin.renderModelFile = model->file.c_str();
+    skin.rootFromModel = model->rootFromModel;
+    skin.renderModelScale = model->scale;
+    for (mochi::ActorHandle const bone : model->boneLinks) {
+      skin.boneLinks.push_back(linkIndex(bone));
+    }
+    skin.rootFromBoneRest.assign(model->rootFromBoneRest.begin(), model->rootFromBoneRest.end());
+    mochi::MeshDataView const surface = actor->GetSurfaceMesh();
+    if (!surface.IsEmpty()) {
+      skin.triangles.assign(surface.connectivity.begin(), surface.connectivity.end());
+      actor->RegisterQuery(mochi::QueryType::SurfaceNodePositions, error);
+      actor->RegisterQuery(mochi::QueryType::SurfaceNodeNormals, error);
+    }
+    outSkins.push_back(std::move(skin));
   }
 }
 
@@ -452,6 +513,7 @@ TunerScene::Load(std::string const& path, TunerSceneOptions const& options, std:
       return nullptr;
     }
     CollectBotSceneActors(*result->_bots->Get(), scene, actors, renderModels);
+    CollectBotSceneSkins(*result->_bots->Get(), renderModels, result->_skins);
     result->_duration = tuner::GetRunDuration(spec, result->_bots->GetTaskTimeLimit());
   }
 

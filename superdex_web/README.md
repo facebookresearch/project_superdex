@@ -20,7 +20,7 @@ A scene can draw what its bodies collide with instead of their render models, or
 models see-through (the `show` command). A tuner file of a SuperDex scene (`.superdex_scene`), such
 as `assets/tasks/box_and_blocks/pick_place_red.superdex_tuner`, plays its robots under their
 controllers, which its Controller Input loads drive along waypoints or keys, as
-`superdex_asset_tuner` runs them; bot skins are not drawn yet.
+`superdex_asset_tuner` runs them, and draws a skinned bot by its skin.
 `examples/site/` is a test site for the embeds: a gallery, two scenes stepped in lockstep, a page
 that plays the MIDI keyboard's loads from buttons, the proxy hand scenes and an index page, with
 its scenes' settings

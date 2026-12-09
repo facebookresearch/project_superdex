@@ -198,7 +198,7 @@ class TunerScene {
    * drag. */
   [[nodiscard]] bool GetDrag(mochi::Real3& outAttachment, mochi::Real3& outHand) const;
 
-  /* @brief The skins of the scene's articulated actors: those of its hands. */
+  /* @brief The skins of the scene's articulated actors: its hands' and its bots'. */
   [[nodiscard]] std::vector<TunerSkin> const& GetSkins() const;
   /* @brief @p skin's actor's root in the world, and each bone's link in the root's frame. */
   void GetSkinPose(

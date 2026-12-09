@@ -499,6 +499,29 @@ TEST(TunerScene, LeavesOutTheGroundPlane) {
   EXPECT_LT(mochi::Norm(scene->GetBounds().GetSize()), 10_r);
 }
 
+// A skinned hand draws its skin, posed by its links, in place of the render models of the links it
+// stands in for; the links it covers do not collide.
+TEST(TunerScene, DrawsABotsSkin) {
+  // Outside Lab, the hand's Lab controllers are skipped with a warning.
+  auto const quiet = mochi::test::SuppressLogWarning();
+  std::unique_ptr<TunerScene> scene = LoadScene(
+      mochi::test::GetAssetPath("tasks/wuji_reorient/wuji_reorient_skinned.superdex_scene"));
+  ASSERT_NE(scene, nullptr);
+  ASSERT_EQ(scene->GetSkins().size(), 1u);
+  TunerSkin const& skin = scene->GetSkins()[0];
+  EXPECT_TRUE(std::filesystem::exists(skin.renderModelFile)) << skin.renderModelFile;
+  EXPECT_FALSE(skin.boneLinks.empty());
+  EXPECT_FALSE(skin.triangles.empty());
+  auto const& bodies = scene->GetBodies();
+  auto const skinned = [&](TunerBody const& body) { return body.actor == skin.actor; };
+  EXPECT_TRUE(std::any_of(bodies.begin(), bodies.end(), [&](TunerBody const& body) {
+    return skinned(body) && body.renderModelFile.empty();
+  }));
+  EXPECT_TRUE(std::any_of(bodies.begin(), bodies.end(), [&](TunerBody const& body) {
+    return skinned(body) && !body.collides;
+  }));
+}
+
 TEST(TunerScene, RefusesAFileThatIsNoTunerFilePrefabOrScene) {
   std::string error;
   EXPECT_EQ(
