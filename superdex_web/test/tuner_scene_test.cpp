@@ -485,6 +485,20 @@ TEST(TunerScene, LoadsASuperDexSceneOnItsOwn) {
   EXPECT_TRUE(scene->GetLoads().empty());
 }
 
+// The viewer draws its own ground.
+TEST(TunerScene, LeavesOutTheGroundPlane) {
+  // Outside Lab, the G1's Lab controllers are skipped with a warning.
+  auto const quiet = mochi::test::SuppressLogWarning();
+  std::unique_ptr<TunerScene> scene = LoadScene(
+      mochi::test::GetAssetPath(
+          "tasks/g1_velocity_flat/g1_velocity_full_collision.superdex_scene"));
+  ASSERT_NE(scene, nullptr);
+  EXPECT_GE(FindBody(*scene, "unitree_g1_29dof_full_collision/pelvis"), 0);
+  EXPECT_LT(FindBody(*scene, "StaticPlane"), 0);
+  // So it frames the robot, not the plane's bounds.
+  EXPECT_LT(mochi::Norm(scene->GetBounds().GetSize()), 10_r);
+}
+
 TEST(TunerScene, RefusesAFileThatIsNoTunerFilePrefabOrScene) {
   std::string error;
   EXPECT_EQ(

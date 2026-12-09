@@ -146,7 +146,11 @@ void CollectBotSceneActors(
   };
   auto const add = [&](mochi::ActorHandle handle) {
     mochi::Actor* actor = scene.GetActor(handle);
-    if (actor == nullptr) {
+    // The viewer draws its own ground: a plane without a render model would be drawn as its
+    // unbounded bounds.
+    if (actor == nullptr ||
+        (actor->GetColliderType() == mochi::ColliderType::Plane &&
+         bots.FindRenderModel(handle) == nullptr)) {
       return;
     }
     outActors.push_back(actor);
