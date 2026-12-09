@@ -41,6 +41,9 @@
 //       [--revision REV] [--viz]
 //       [--seconds S]
 //
+//   superdex_record_episodes --list-kinds
+//     Prints the registered kind names as JSON, without loading a lab.
+//
 // --globals: the globals start at the lab's eval values (the default), or at their defaults, where
 // training starts (see ApplyGlobals); the tool prints its variant and globals, and lab.globals and
 // run.json record them.
@@ -90,6 +93,7 @@
 #include <charconv>
 #include <cinttypes>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <functional>
 #include <locale>
@@ -1018,12 +1022,22 @@ void RecordEpisodes(
 } // namespace
 
 int main(int argc, char** argv) {
+  if (argc == 2 && std::string_view{argv[1]} == "--list-kinds") {
+    mochi::SetLogCallback(
+        [](mochi::LogChannel /*channel*/, char const* message, char const* file, int line) {
+          std::fprintf(stderr, "%s(%d): %s\n", file, line, message);
+        });
+    std::printf("%s\n", KindNamesText(Kinds()).c_str());
+    return 0;
+  }
   Options opts;
   if (!ParseOptions(argc, argv, opts)) {
     MOCHI_LOG_ERROR(
         "usage: %s --lab LAB.superdex_lab --out DIR --policy (POLICY.superdex_policy | SCRIPTED.json)\n"
         "          [--variant train] [--globals eval|default] [--episodes N] [--first E] [--threads T] [--all] [--series]\n"
-        "          [--revision REV] [--viz] [--seconds S]",
+        "          [--revision REV] [--viz] [--seconds S]\n"
+        "   or: %s --list-kinds",
+        argv[0],
         argv[0]);
     return 2;
   }

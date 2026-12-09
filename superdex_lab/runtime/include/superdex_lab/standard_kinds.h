@@ -18,11 +18,18 @@
 
 #include <superdex_lab/lab_kinds.h>
 
+#include <string>
+
 namespace superdex::lab {
 
 /// Registers the kinds every Lab binary offers: the core kinds (RegisterCoreKinds), the lift, pose,
 /// locomotion, reorient and reach task families' kinds, the lab controllers
 /// (RegisterLabControllers) and, in internal builds, the internal kinds (RegisterInternalKinds).
 void RegisterStandardKinds(LabKinds& kinds);
+
+/// Lists kind names in the order they were added. Returns JSON with `components`, `terms`,
+/// `curricula`, and `scripted_policies` lists and a `controller_registrars` count.
+/// Does not load a lab, scene, or engine.
+[[nodiscard]] std::string KindNamesText(LabKinds const& kinds);
 
 } // namespace superdex::lab

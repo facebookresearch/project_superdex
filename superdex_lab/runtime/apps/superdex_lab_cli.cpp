@@ -70,6 +70,9 @@
 //   and the lab field or randomize_field family that sets it (EngineSettings). Run it on a run's
 //   resolved.superdex_lab for the engine values its files give.
 //
+// superdex_lab_cli --list-kinds
+//   Prints the registered kind names as JSON, without loading a lab.
+//
 // --policy: `random` (the default) and `zero` act with zero actions, POLICY.superdex_policy with
 // that policy's deterministic actions. --action-std adds Gaussian noise of that physical standard
 // deviation to every action value: 1 by default for `random`, 0 otherwise.
@@ -1049,6 +1052,12 @@ int main(int argc, char** argv) {
                                                                       : "";
         std::fprintf(stderr, "%s(%d): [Mochi] %s%s\n", file, line, level, message);
       });
+  if (argc == 2 && std::string_view{argv[1]} == "--list-kinds") {
+    LabKinds kinds;
+    RegisterStandardKinds(kinds);
+    std::printf("%s\n", KindNamesText(kinds).c_str());
+    return 0;
+  }
   std::vector<Mode> const modes{
       {"collect",
        {"--lab"},
@@ -1115,6 +1124,7 @@ int main(int argc, char** argv) {
       "   or: superdex_lab_cli files --lab LAB.superdex_lab [--variant train]\n"
       "   or: superdex_lab_cli resets --lab LAB.superdex_lab [--variant train] [--episode 0] [--count 1]\n"
       "           [--rebuild-every K] [--out quiet]\n"
-      "   or: superdex_lab_cli engine-defaults --lab LAB.superdex_lab [--variant train] [--out FILE.json]");
+      "   or: superdex_lab_cli engine-defaults --lab LAB.superdex_lab [--variant train] [--out FILE.json]\n"
+      "   or: superdex_lab_cli --list-kinds");
   return 2;
 }

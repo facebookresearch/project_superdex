@@ -687,6 +687,10 @@ class PyCollector {
 NB_MODULE(superdex_lab_py, m) {
   nb::exception<LabError> const labError(m, "Error", PyExc_RuntimeError);
   m.def(
+      "list_kinds",
+      [] { return KindNamesText(Kinds()); },
+      "Registered native kinds as JSON; loads no lab, scene or engine.");
+  m.def(
       "engine_defaults",
       &EngineDefaults,
       nb::arg("lab_path"),

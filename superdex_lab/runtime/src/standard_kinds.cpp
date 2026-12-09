@@ -26,7 +26,22 @@
 #include <superdex_lab/internal_kinds.h>
 #endif // MOCHI_INTERNAL
 
+#include <picojson/picojson.h>
+
 namespace superdex::lab {
+
+namespace {
+
+template <typename Kind>
+picojson::value Names(KindList<Kind> const& kinds) {
+  picojson::array names;
+  for (Kind const& kind : kinds.All()) {
+    names.emplace_back(std::string{kind.name});
+  }
+  return picojson::value{names};
+}
+
+} // namespace
 
 void RegisterStandardKinds(LabKinds& kinds) {
   RegisterCoreKinds(kinds);
@@ -39,6 +54,17 @@ void RegisterStandardKinds(LabKinds& kinds) {
 #if MOCHI_INTERNAL
   RegisterInternalKinds(kinds);
 #endif // MOCHI_INTERNAL
+}
+
+std::string KindNamesText(LabKinds const& kinds) {
+  picojson::object names;
+  names["components"] = Names(kinds.Components());
+  names["terms"] = Names(kinds.Terms());
+  names["curricula"] = Names(kinds.Curricula());
+  names["scripted_policies"] = Names(kinds.ScriptedPolicies());
+  names["controller_registrars"] =
+      picojson::value{static_cast<double>(kinds.ControllerRegistrars().size())};
+  return picojson::value{names}.serialize();
 }
 
 } // namespace superdex::lab

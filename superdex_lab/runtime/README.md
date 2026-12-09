@@ -22,6 +22,15 @@ An env caches the controller models it exports from bots in `$SUPERDEX_LAB_CACHE
 `%LOCALAPPDATA%\superdex_lab` on Windows, `~/Library/Caches/superdex_lab` on macOS, and
 `$XDG_CACHE_HOME/superdex_lab` or `~/.cache/superdex_lab` on Linux.
 
+## Registered kinds
+
+`superdex_lab_cli`, `superdex_eval`, `superdex_clip` and `superdex_record_episodes` accept
+`--list-kinds` without a lab. `superdex_lab_py.list_kinds()` returns the same JSON for the same
+build: component, term, curriculum and scripted-policy names in registration order, plus the
+controller-registrar count. The catalog reflects `RegisterStandardKinds`, including additional
+registrars in internal builds, and does not create a scene or engine or change which policy-file
+formats each command accepts.
+
 ## `.superdex_lab`
 
 ### Typed authoring sections

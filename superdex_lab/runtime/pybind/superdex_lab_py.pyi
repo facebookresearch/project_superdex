@@ -41,6 +41,13 @@ CAPPED_RESIDUAL_EDGES: tuple[float, ...]
 
 class Error(RuntimeError): ...
 
+def list_kinds() -> str:
+    """The canonical component, term, curriculum and scripted-policy registry as JSON.
+
+    Includes the controller-registrar count; loads no lab, scene or engine.
+    """
+    ...
+
 def limit_log_repeats(repeats: int) -> None:
     """From now on each Mochi warning site (source file and line) prints its first `repeats`
     warnings and counts the rest, for take_suppressed_logs; 0 prints every warning again. Other

@@ -22,6 +22,8 @@
 //     [--drive-group GROUP] [--drive-metrics basic|extended] [--velocity-limits L1,L2,...]
 //     [--transfer ROWS]
 // superdex_eval --describe --lab LAB.superdex_lab
+// superdex_eval --list-kinds
+//   Prints the registered kind names as JSON, without loading a lab.
 //
 // Runs episodes [E, E + N) through the collector, on the same drain the learner reads, writes one
 // JSON row per episode to ROWS.jsonl and logs the summary: the success rate with its 95% Wilson
@@ -107,6 +109,16 @@ std::optional<EvalResult> Run(EvalOptions const& options, LabKinds const& kinds)
 } // namespace
 
 int main(int argc, char** argv) {
+  if (argc == 2 && std::string_view{argv[1]} == "--list-kinds") {
+    mochi::SetLogCallback(
+        [](mochi::LogChannel /*channel*/, char const* message, char const* file, int line) {
+          std::fprintf(stderr, "%s(%d): %s\n", file, line, message);
+        });
+    LabKinds kinds;
+    RegisterStandardKinds(kinds);
+    std::printf("%s\n", KindNamesText(kinds).c_str());
+    return 0;
+  }
   LabKinds kinds;
   RegisterStandardKinds(kinds);
   if (argc == 4 && std::string_view{argv[1]} == "--describe" &&
@@ -136,7 +148,8 @@ int main(int argc, char** argv) {
         "    [--integrator bdf2|backward_euler]\n"
         "    [--drive-group GROUP] [--drive-metrics basic|extended] [--velocity-limits L1,L2,...]\n"
         "    [--transfer ROWS, e.g. lab,explicit@1000,robot] [--revision REV]\n"
-        "   or: superdex_eval --describe --lab LAB.superdex_lab");
+        "   or: superdex_eval --describe --lab LAB.superdex_lab\n"
+        "   or: superdex_eval --list-kinds");
     return 2;
   }
   std::error_code ignored;

@@ -81,6 +81,7 @@ target_include_directories(superdex_lab_standard_kinds PUBLIC include)
 target_link_libraries(superdex_lab_standard_kinds
     PUBLIC superdex_lab_runtime
     PRIVATE
+        picojson
         superdex_lab_lift
         superdex_lab_locomotion
         superdex_lab_pose
@@ -194,12 +195,14 @@ if (MOCHI_BUILD_TESTS)
         test/engine_settings_test.cpp
         test/fake_batched_policy.cpp
         test/finite_state_test.cpp
+        test/kind_names_test.cpp
         test/lab_kinds_test.cpp
         test/log_repeats_test.cpp
         test/mlp_policy_test.cpp
         test/params_test.cpp
         test/pose_test.cpp
         test/prefab_dr_test.cpp
+        test/register_standard_kinds_test.cpp
         test/release_labs_test.cpp
         test/reset_sampler_test.cpp
         test/rotation_6d_test.cpp
@@ -248,6 +251,24 @@ if (MOCHI_BUILD_TESTS)
     # The SuperDex assets, as for the robotics tests.
     set_tests_properties(superdex_lab_test PROPERTIES
         ENVIRONMENT "MOCHI_ASSETS_PATH=${PROJECT_SOURCE_DIR}/assets/")
+
+    if (TARGET superdex_lab_py AND TARGET Python::Interpreter)
+        add_executable(superdex_lab_kinds_probe test/kinds_probe.cpp)
+        superdex_lab_set_options(superdex_lab_kinds_probe)
+        target_link_libraries(superdex_lab_kinds_probe PRIVATE superdex_lab_standard_kinds)
+        add_test(
+            NAME superdex_lab_registration_clients_test
+            COMMAND ${CMAKE_COMMAND} -E env
+                --modify "PYTHONPATH=path_list_prepend:$<TARGET_FILE_DIR:superdex_lab_py>"
+                "SUPERDEX_CLIP=$<TARGET_FILE:superdex_clip>"
+                "SUPERDEX_EVAL=$<TARGET_FILE:superdex_eval>"
+                "SUPERDEX_LAB_CLI=$<TARGET_FILE:superdex_lab_cli>"
+                "SUPERDEX_RECORD_EPISODES=$<TARGET_FILE:superdex_record_episodes>"
+                "SUPERDEX_REGISTRATION_PROBE=$<TARGET_FILE:superdex_lab_kinds_probe>"
+                "$<TARGET_FILE:Python::Interpreter>"
+                "${CMAKE_CURRENT_SOURCE_DIR}/test/python/test_registration_clients.py"
+        )
+    endif ()
 
     if (TARGET superdex_lab_allocator)
         add_executable(superdex_lab_allocator_test test/mimalloc_new_delete_test.cpp)

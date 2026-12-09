@@ -24,6 +24,9 @@
 //       [--within 0.05] [--tasks TASKS.pose_pool] [--actuators lab|explicit|robot]
 //       [--physics-hz HZ]
 //
+//   superdex_clip --list-kinds
+//     Prints the registered kind names as JSON, without loading a lab.
+//
 // Without --marker, the marker is the lab's object goal (DefaultGoalPoses: the first command whose
 // params name an "object", its "<name>.pose", ".goal" or ".target", with the object tracked), else
 // "goal.target" with, without --tracked, the tracked pose "arm.tcp", each only when the lab has it
@@ -79,6 +82,7 @@
 #include <superdex_robotics/scene/bot_scene.h>
 
 #include <mochi_core/utils/error.h>
+#include <mochi_core/utils/log.h>
 #include <mochi_physics/mochi_physics.h>
 
 #include <picojson/picojson.h>
@@ -86,6 +90,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -149,13 +154,24 @@ picojson::value Number(double value) {
 } // namespace
 
 int main(int argc, char** argv) {
+  if (argc == 2 && std::string_view{argv[1]} == "--list-kinds") {
+    mochi::SetLogCallback(
+        [](mochi::LogChannel /*channel*/, char const* message, char const* file, int line) {
+          std::fprintf(stderr, "%s(%d): %s\n", file, line, message);
+        });
+    LabKinds kinds;
+    RegisterStandardKinds(kinds);
+    std::cout << KindNamesText(kinds) << '\n';
+    return 0;
+  }
   if (argc < 4) {
     std::cerr
         << "usage: superdex_clip LAB POLICY OUT_DIR [--variant V] [--globals eval|default] [--seed S] "
            "[--episodes N] [--first E] "
            "[--stride K] [--substeps N] [--period S] [--seconds T] [--marker POSE]... "
            "[--tracked POSE]... [--within M] [--tasks TASKS] [--actuators lab|explicit|robot] "
-           "[--physics-hz HZ] [--revision REV]\n";
+           "[--physics-hz HZ] [--revision REV]\n"
+           "   or: superdex_clip --list-kinds\n";
     return 2;
   }
   std::string const lab = argv[1];
