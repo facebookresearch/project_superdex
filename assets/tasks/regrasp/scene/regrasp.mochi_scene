@@ -50,7 +50,7 @@
     ]
   },
   "scene": {
-    "description": "The DexPBT single-hand tabletop (mjlab_hand tasks_common/layouts.py TABLE): Z-up with MuJoCo's gravity, a ground plane at z = 0, and a static 0.6 x 0.6 x 0.04 m table centered at (0, 0, 0.40), its top at z = 0.42; each Wuji finger's link1 (layer WujiLink1) kept from touching the object (layer Object), as in the Wuji parity scenes",
+    "description": "The DexPBT single-hand tabletop (mjlab_hand tasks_common/layouts.py TABLE): Z-up with MuJoCo's gravity, a ground plane at z = 0, and a static 0.6 x 0.6 x 0.04 m table centered at (0, 0, 0.40), its top at z = 0.42; each Wuji finger's link1 (layer WujiLink1) kept from touching the object (layer Object), as in the Wuji Hand 2 beta1 scenes",
     "gravity": [
       0,
       0,

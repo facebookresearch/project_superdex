@@ -1,8 +1,8 @@
 {
   "base": "throw_post_audit.base.superdex_lab",
   "metadata": {
-    "name": "Throw, floating Wuji (fixed-H2 + W map; beyond parity), Wuji Hand 2.2 SKINNED (2.2-as-parity), rigid tips",
-    "description": "throw_wuji_fixed_h2_wmap_wuji22_skinned.superdex_lab on its scene's rigid-tips copy (throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_scene): the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips_right's two changes). Everything else is the source lab's."
+    "name": "Throw, floating Wuji (fixed-H2 + W map; beyond upstream), Wuji Hand 2.2 SKINNED (Hand 2 beta1 layout), rigid tips",
+    "description": "The skinned Wuji Hand 2.2 lab of this task on its scene's rigid-tips copy (throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_scene): the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips_right's two changes). Everything else is that lab's."
   },
   "scene": "throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_scene",
   "task": "throw_wuji.superdex_task",

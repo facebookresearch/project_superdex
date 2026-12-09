@@ -1,8 +1,8 @@
 {
   "base": "object_reorientation.base.superdex_lab",
   "metadata": {
-    "name": "Object reorientation, floating Wuji Hand 2, fixed-H2 + curriculum gate 0.5 (beyond-parity variant), Wuji Hand 2.2 SKINNED (2.2-as-parity), rigid tips",
-    "description": "object_reorientation_wuji_fixed_gate05_wuji22_skinned.superdex_lab on its scene's rigid-tips copy (object_reorientation_wuji_wuji22_skinned_rigidtips.superdex_scene): the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips_right's two changes). Everything else is the source lab's."
+    "name": "Object reorientation, floating Wuji Hand 2, fixed-H2 + curriculum gate 0.5 (beyond-upstream variant), Wuji Hand 2.2 SKINNED (Hand 2 beta1 layout), rigid tips",
+    "description": "The skinned Wuji Hand 2.2 lab of this task on its scene's rigid-tips copy (object_reorientation_wuji_wuji22_skinned_rigidtips.superdex_scene): the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips_right's two changes). Everything else is that lab's."
   },
   "scene": "object_reorientation_wuji_wuji22_skinned_rigidtips.superdex_scene",
   "task": "object_reorientation_wuji.superdex_task",

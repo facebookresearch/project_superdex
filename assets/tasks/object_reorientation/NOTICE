@@ -10,4 +10,4 @@ mjlab_hand re-implements, without copying code, NVIDIA's DexPBT tasks in IsaacGy
 
 This directory contains no geometry. The labs use the tabletop scene and 5 cm cube of the regrasp
 task (its cube mesh is Mochi's cube_fine_mesh, Meta Platforms, Inc., CC-BY-4.0) and the floating
-Wuji hand bots of wuji_floating. The Wuji hand model is from wuji-technology/wuji-description (MIT).
+Wuji Hand 2.2 bots of tasks/wuji22/bots. The Wuji hand model is from wuji-technology/wuji-description (MIT).

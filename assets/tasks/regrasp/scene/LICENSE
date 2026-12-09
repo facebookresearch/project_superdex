@@ -4,7 +4,7 @@ under the Creative Commons Attribution 4.0 International License (CC-BY-4.0), re
 appropriate credit to Meta Platforms, Inc. when you use or redistribute them.
 
 - cube_fine_mesh.mochi.h5 is an unmodified copy of SuperDex's cube primitive
-  (arvr/projects/superdex/assets/cube/cube_fine_mesh.mochi.h5; Meta, CC-BY-4.0).
+  (assets/cube/cube_fine_mesh.mochi.h5; Meta, CC-BY-4.0).
 - The table's size and placement and the cube's size and density follow mjlab_hand's Regrasp-Wuji
   task (https://github.com/ruoyiqiao/mjlab_hand, commit 28427c4, Apache-2.0; Copyright 2026 Ruoyi
   Qiao), itself after DexPBT; no upstream file is incorporated.

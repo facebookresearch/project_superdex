@@ -1,8 +1,8 @@
 {
   "base": "throw_post_audit.base.superdex_lab",
   "metadata": {
-    "name": "Throw, floating Wuji (fixed-H2 + W map; beyond parity), Wuji Hand 2.2 SKINNED (2.2-as-parity), rigid tips, bucket on the ground",
-    "description": "throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_lab with the bucket on the ground, the beta1 floor lab's (throw_wuji_fixed_h2_wmap_ground) one change: the throw command's bucketBox z range is [0.0, 0.0] (the bucket's bottom centre at z 0, the floor) instead of [0.22, 0.30]; its x and y ranges, the success rule and every other parameter are unchanged. The commands list is copied whole from throw_post_audit.base.superdex_lab because lists do not merge. Everything else is the source lab's (Wuji Hand 2.2 skinned, rigid tips), so observation and action sizes match it."
+    "name": "Throw, floating Wuji (fixed-H2 + W map; beyond upstream), Wuji Hand 2.2 SKINNED (Hand 2 beta1 layout), rigid tips, bucket on the ground",
+    "description": "throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_lab with the bucket on the ground, the beta1 floor lab's one change: the throw command's bucketBox z range is [0.0, 0.0] (the bucket's bottom centre at z 0, the floor) instead of [0.22, 0.30]; its x and y ranges, the success rule and every other parameter are unchanged. The commands list is copied whole from throw_post_audit.base.superdex_lab because lists do not merge. Everything else is the source lab's (Wuji Hand 2.2 skinned, rigid tips), so observation and action sizes match it."
   },
   "scene": "throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_scene",
   "task": "throw_wuji.superdex_task",
