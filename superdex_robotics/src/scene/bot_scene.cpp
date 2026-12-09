@@ -527,7 +527,8 @@ class PrefabRenderModelRecorder {
   int _numSoftSkinned = 0;
 };
 
-/* A bot's link actors are in BotPrefab::links order (see BuildArticulatedActorParams). */
+/* A bot's link actors are in BotPrefab::links order (see BuildArticulatedActorParams). Link models
+ * are placed by prefab::GetRenderModelPlacement at the bot's scale, as the links' shapes are. */
 void RecordBotRenderModels(
     Bot const& bot,
     ActorRenderModelMap& models,
@@ -544,10 +545,11 @@ void RecordBotRenderModels(
     if (link.renderModelFile.empty()) {
       continue;
     }
+    prefab::ModelPlacement const placement = prefab::GetRenderModelPlacement(link, botPrefab.scale);
     models[links[i].value] = ActorRenderModel{
         .file = link.renderModelFile,
-        .actorFromModel = TransformRT(link.renderModelRotation, link.renderModelTranslation),
-        .scale = link.renderModelScale};
+        .actorFromModel = placement.transform,
+        .scale = placement.scale};
   }
   if (auto skinModel = MakeSkinRenderModel(botPrefab, *actor, links)) {
     skinModels[actor->GetHandle().value] = std::move(*skinModel);
