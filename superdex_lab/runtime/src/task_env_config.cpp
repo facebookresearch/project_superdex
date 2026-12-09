@@ -34,8 +34,11 @@
 #include <cmath>
 #include <exception>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <unordered_map>
@@ -1127,12 +1130,88 @@ std::string CheckLabConfig(LabConfig& config) {
 
 namespace {
 
+/* picojson's parse context, stopping at the first key an object repeats (`repeated`), whose later
+   value picojson would otherwise keep. */
+class UniqueKeys : public picojson::default_parse_context {
+ public:
+  // The vendored and standalone builds need the same nesting bound, even on picojson versions
+  // without a default depth limit. Children share the parent's remaining container budget.
+  static constexpr unsigned int kMaxContainerDepth = 100;
+
+  UniqueKeys(
+      picojson::value* out,
+      std::optional<std::string>& repeated,
+      unsigned int containersLeft = kMaxContainerDepth)
+      : default_parse_context(out), _repeated(repeated), _containersLeft(containersLeft) {}
+
+  bool parse_array_start() {
+    return _containersLeft != 0 && default_parse_context::parse_array_start();
+  }
+
+  bool parse_object_start() {
+    return _containersLeft != 0 && default_parse_context::parse_object_start();
+  }
+
+  template <typename Iter>
+  bool parse_array_item(picojson::input<Iter>& in, size_t /*index*/) {
+    picojson::array& items = out_->get<picojson::array>();
+    items.emplace_back();
+    UniqueKeys item{&items.back(), _repeated, _containersLeft - 1};
+    return picojson::_parse(item, in);
+  }
+
+  template <typename Iter>
+  bool parse_object_item(picojson::input<Iter>& in, std::string const& key) {
+    picojson::object& fields = out_->get<picojson::object>();
+    if (fields.contains(key)) {
+      _repeated = key;
+      return false;
+    }
+    UniqueKeys field{&fields[key], _repeated, _containersLeft - 1};
+    return picojson::_parse(field, in);
+  }
+
+ private:
+  std::optional<std::string>& _repeated;
+  unsigned int _containersLeft;
+};
+
 /* Reads the JSON object of file `path` into `root`; false with `error` set otherwise. */
 bool ReadJsonObject(std::string const& path, picojson::value& root, std::string& error) {
-  mochi::Error readError;
-  root = mochi::ParseJsonFromFile(path, readError);
-  if (!readError.IsOK() || !root.is<picojson::object>()) {
-    error = path + ": " + (readError.IsOK() ? "not a JSON object" : readError.GetDescription());
+  std::ifstream file{path};
+  if (!file.is_open()) {
+    error = path + ": Unable to open file.";
+    return false;
+  }
+  std::optional<std::string> repeated;
+  UniqueKeys context{&root, repeated};
+  std::string parseError;
+  try {
+    std::istreambuf_iterator<char> const end;
+    auto const trailing =
+        picojson::_parse(context, std::istreambuf_iterator<char>{file.rdbuf()}, end, &parseError);
+    if (parseError.empty() && std::any_of(trailing, end, [](char c) {
+          return c != ' ' && c != '\t' && c != '\r' && c != '\n';
+        })) {
+      parseError = "unexpected content after the lab object";
+    }
+  } catch (std::overflow_error const& e) {
+    parseError = "JSON numeric overflow: " + std::string{e.what()};
+  } catch (std::ios_base::failure const& e) {
+    parseError = e.what();
+  }
+  if (repeated) {
+    error = path + ": an object sets \"" + *repeated +
+        "\" twice, and the later value would replace the earlier: " + parseError;
+    return false;
+  }
+  if (!parseError.empty()) {
+    MOCHI_LOG_WARNING("JSON parsing error: %s", parseError.c_str());
+    error = path + ": Failed to parse JSON stream: " + parseError;
+    return false;
+  }
+  if (!root.is<picojson::object>()) {
+    error = path + ": not a JSON object";
     return false;
   }
   return true;
@@ -1427,10 +1506,8 @@ bool LoadLabFile(
     LabConfig& config,
     std::string& error) {
   error.clear();
-  mochi::Error readError;
-  picojson::value root = mochi::ParseJsonFromFile(path, readError);
-  if (!readError.IsOK() || !root.is<picojson::object>()) {
-    error = path + ": " + (readError.IsOK() ? "not a JSON object" : readError.GetDescription());
+  picojson::value root;
+  if (!ReadJsonObject(path, root, error)) {
     return false;
   }
   std::filesystem::path directory = std::filesystem::path{path}.parent_path();

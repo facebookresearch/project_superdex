@@ -1391,6 +1391,98 @@ TEST(LabFileTest, OnlyALegacyParityLabTakesADeskLoad) {
   }
 }
 
+TEST(LabFileTest, IncludesTheParserLocationInSyntaxErrors) {
+  auto const path =
+      WriteLabFile("malformed.superdex_lab", "{\n\"controlHz\": 50 \"physicsHz\": 500}");
+  LabConfig config;
+  std::string error;
+  EXPECT_FALSE(LoadLabFile(path.string(), config, error));
+  EXPECT_NE(error.find(path.string()), std::string::npos) << error;
+  EXPECT_NE(error.find("syntax error at line 2"), std::string::npos) << error;
+}
+
+TEST(LabFileTest, IncludesTheParserLocationInDuplicateKeyErrors) {
+  auto const path =
+      WriteLabFile("duplicate_key.superdex_lab", "{\n\"controlHz\": 50,\n\"controlHz\": 100\n}");
+  LabConfig config;
+  std::string error;
+  EXPECT_FALSE(LoadLabFile(path.string(), config, error));
+  EXPECT_NE(error.find(path.string()), std::string::npos) << error;
+  EXPECT_NE(error.find("\"controlHz\" twice"), std::string::npos) << error;
+  EXPECT_NE(error.find("syntax error at line 3"), std::string::npos) << error;
+}
+
+TEST(LabFileTest, RequiresExactlyOneJsonObject) {
+  std::string const object = "{" + kScene + "}";
+  LabConfig config;
+  std::string error;
+  EXPECT_TRUE(LoadLabFile(
+      WriteLabFile("with_whitespace.superdex_lab", object + " \t\r\n").string(), config, error))
+      << error;
+  for (std::string const& trailing : {std::string{"\n{}"}, std::string{"x"}}) {
+    auto const path = WriteLabFile("with_trailing.superdex_lab", object + trailing);
+    EXPECT_FALSE(LoadLabFile(path.string(), config, error));
+    EXPECT_NE(error.find("unexpected content after the lab object"), std::string::npos) << error;
+  }
+}
+
+TEST(LabFileTest, RejectsNumericOverflowAndUnreadableInput) {
+  auto const overflow = WriteLabFile("overflow.superdex_lab", R"({"controlHz": 1e999})");
+  LabConfig config;
+  std::string error;
+  EXPECT_FALSE(LoadLabFile(overflow.string(), config, error));
+  EXPECT_NE(error.find("numeric overflow"), std::string::npos) << error;
+
+  auto const directory = overflow.parent_path() / "not_a_file.superdex_lab";
+  std::filesystem::create_directories(directory);
+  ASSERT_TRUE(std::filesystem::is_directory(directory));
+  EXPECT_FALSE(LoadLabFile(directory.string(), config, error));
+  EXPECT_NE(error.find(directory.string()), std::string::npos) << error;
+  EXPECT_TRUE(
+      error.find("Unable to open file") != std::string::npos ||
+      error.find("Failed to parse JSON stream") != std::string::npos)
+      << error;
+}
+
+TEST(LabFileTest, RefusesExcessiveNestingInALabOrItsBase) {
+  std::string object = "0";
+  for (int i = 0; i < 100; ++i) {
+    object = "{\"nested\":" + object + "}";
+  }
+  std::string const array = std::string(100, '[') + "0" + std::string(100, ']');
+  for (std::string const& nested : {array, object}) {
+    std::string const text = "{" + kScene + R"(, "metadata": )" + nested + "}";
+    auto const direct = WriteLabFile("nesting.superdex_lab", text);
+    WriteLabFile("bases/nesting.superdex_lab", text);
+    auto const inherited =
+        WriteLabFile("inherits_nesting.superdex_lab", R"({"base": "bases/nesting.superdex_lab"})");
+    for (auto const& path : {direct, inherited}) {
+      LabConfig config;
+      std::string error;
+      EXPECT_FALSE(LoadLabFile(path.string(), config, error)) << path;
+      EXPECT_NE(error.find("Failed to parse JSON stream"), std::string::npos) << error;
+    }
+  }
+}
+
+// A key set twice in one object, at any depth, refuses the lab or its base, as picojson would keep
+// the later value.
+TEST(LabFileTest, RefusesAKeySetTwice) {
+  WriteLabFile("bases/twice.superdex_lab", "{" + kScene + R"(, "controlHz": 25, "controlHz": 50})");
+  for (auto const& [text, key] :
+       {std::pair{"{" + kScene + R"(, "physicsHz": 200, "physicsHz": 500})", "physicsHz"},
+        std::pair{"{" + kFiles + R"(, "slots": {"arm": {"bot": "robot", "bot": "other"}}})", "bot"},
+        std::pair{"{" + kScene + R"(, "dr": [{"": 1, "": 2}]})", ""},
+        std::pair{std::string{R"({"base": "bases/twice.superdex_lab"})"}, "controlHz"}}) {
+    std::filesystem::path const path = WriteLabFile("twice.superdex_lab", text);
+    LabConfig config;
+    std::string error;
+
+    EXPECT_FALSE(LoadLabFile(path.string(), config, error)) << text;
+    EXPECT_NE(error.find("sets \"" + std::string{key} + "\" twice"), std::string::npos) << error;
+  }
+}
+
 // A lab's keys replace its base's whole; the base's paths stay relative to the base, whether the
 // lab's path is absolute or relative, and a base cannot name a base.
 TEST(LabFileTest, MergesItsBase) {
