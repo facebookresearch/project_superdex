@@ -91,8 +91,8 @@ skin assets of the skinned variants are by Meta Platforms, Inc., under the same 
 | :---- | :---- |
 | `reorient_command/goal_reach_count` | Goals reached in the episode. **The result to report** |
 | `reorient_command/ori_error` | The cube's rotation error from the current goal at the last decision, in rad |
-| `cube_survival_steps` | Decisions before the cube left the hand |
-| `cage_escape_frequency` | How often the cube leaves the grasp area |
+| `cube_survival_steps` | The episode's running decision count, averaged over its decisions: about half the number of decisions the episode lasted, so it is lower when the cube is dropped early |
+| `cage_escape_frequency` | The share of the episode's decisions in which the cage rule's counter of decisions outside the grasp area is above 0 |
 
 ## Train and evaluate
 
