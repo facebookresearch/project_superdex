@@ -991,6 +991,17 @@
         "tasks/wuji22/bots/tianji_wuji22_side_stationy_right_tabletop_skinned_rigid_tips.superdex_bot"
       ],
       "controllerModel": "bots/arm_hand_combos/tianji_m6_wuji2_beta1/right/controllers/tianji_wuji_right.urdf"
+    },
+    {
+      "name": "tianji_m6_wuji22_parity_right_skinned",
+      "arm": "tianji_m6",
+      "side": "right",
+      "endEffector": "wuji_hand2_2_as_beta1_skinned",
+      "bots": [
+        "tasks/wuji22/bots/tianji_m6_wuji22_parity_right_skinned_rigid_tips.superdex_bot",
+        "tasks/mjh_arm/bots/tianji_m6_wuji22_parity_dexpbt_shoulder_right_skinned_rigid_tips.superdex_bot"
+      ],
+      "controllerModel": "bots/arm_hand_combos/tianji_m6_wuji2_beta1/right/controllers/tianji_wuji_right.urdf"
     }
   ]
 }

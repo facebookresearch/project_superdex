@@ -1,0 +1,34 @@
+{
+  "metadata": {
+    "name": "In-hand rotation, Wuji palm up",
+    "description": "inhand_rotation_wuji.superdex_task with each spawn carried from the fixed palm-up wrist to the Tianji M6's start-pose wrist (the same pose in the hand's frame)."
+  },
+  "physicsHz": 200,
+  "timeLimitS": 10.0,
+  "resetState": [
+    {
+      "name": "cylinder",
+      "prefabName": "cylinder",
+      "parentFromSpawn": {
+        "translation": [
+          0.601539,
+          0.099415,
+          0.138777
+        ],
+        "rotation": [
+          -0.182999964,
+          0.683035869,
+          -0.183032349,
+          -0.682987657
+        ]
+      },
+      "randomization": [
+        {
+          "PoseRandomization": {
+            "domainRandomizationClass": "cylinder_spawn"
+          }
+        }
+      ]
+    }
+  ]
+}

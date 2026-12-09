@@ -1,0 +1,20 @@
+{
+  "name": "mjh_arm_task_origin",
+  "links": [
+    {
+      "name": "task_origin",
+      "colliderType": "None",
+      "centerOfMass": [0.0, 0.0, 0.0],
+      "mass": 1e-06,
+      "momentOfInertia": [1e-10, 0.0, 0.0, 1e-10, 0.0, 1e-10]
+    }
+  ],
+  "joints": [
+    {
+      "name": "task_origin_world_joint",
+      "type": "Hard"
+    }
+  ],
+  "defaultPose": [],
+  "contactOverrides": []
+}

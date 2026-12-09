@@ -1,0 +1,284 @@
+{
+  "description": "The dexpbt_shoulder world: the Tianji M6's Link1-7 capsules (from the PolicyIK table geometry for this arm) and the task table as a box in the IK model root (Base_R) frame, for the DiffIK's collision rows. Hand links are not in the rows: the fingers must reach the table and the object. Written by generate.py from its mount; do not edit.",
+  "provenance": {
+    "generator": "mjh_arm/generate.py",
+    "capsules": "policyik/jqp/tianji_wuji_table.collision_geometry.json",
+    "urdf": "tianji_wuji_right.urdf",
+    "robot": "tianji_m6_wuji_parity_right"
+  },
+  "bodies": [
+    {
+      "name": "Link1_R_capsule",
+      "frame": "Link1_R",
+      "type": "capsule",
+      "start": [
+        -0.00024,
+        0.000263,
+        0.001271
+      ],
+      "end": [
+        -0.000264,
+        0.000259,
+        -0.051864
+      ],
+      "radius": 0.062128,
+      "provenance": {
+        "mesh_vertices": 522,
+        "capsule_volume_m3": 0.00164881
+      }
+    },
+    {
+      "name": "Link2_R_capsule",
+      "frame": "Link2_R",
+      "type": "capsule",
+      "start": [
+        0.000707,
+        0.084688,
+        -8.1e-05
+      ],
+      "end": [
+        0.000204,
+        -0.000474,
+        -0.000186
+      ],
+      "radius": 0.075811,
+      "provenance": {
+        "mesh_vertices": 575,
+        "capsule_volume_m3": 0.003362809
+      }
+    },
+    {
+      "name": "Link3_R_capsule",
+      "frame": "Link3_R",
+      "type": "capsule",
+      "start": [
+        0.000143,
+        0.00025,
+        -0.109499
+      ],
+      "end": [
+        0.018089,
+        -0.0002,
+        0.000144
+      ],
+      "radius": 0.056254,
+      "provenance": {
+        "mesh_vertices": 491,
+        "capsule_volume_m3": 0.001850197
+      }
+    },
+    {
+      "name": "Link4_R_capsule",
+      "frame": "Link4_R",
+      "type": "capsule",
+      "start": [
+        0.01821,
+        -0.064463,
+        -0.000101
+      ],
+      "end": [
+        0.000139,
+        0.000701,
+        -0.000141
+      ],
+      "radius": 0.06876,
+      "provenance": {
+        "mesh_vertices": 539,
+        "capsule_volume_m3": 0.002366186
+      }
+    },
+    {
+      "name": "Link5_R_capsule",
+      "frame": "Link5_R",
+      "type": "capsule",
+      "start": [
+        -0.000536,
+        0.001699,
+        -0.156262
+      ],
+      "end": [
+        0.000863,
+        0.000327,
+        -0.003215
+      ],
+      "radius": 0.059766,
+      "provenance": {
+        "mesh_vertices": 2675,
+        "capsule_volume_m3": 0.002611819
+      }
+    },
+    {
+      "name": "Link6_R_capsule",
+      "frame": "Link6_R",
+      "type": "capsule",
+      "start": [
+        -0.000246,
+        -0.00179,
+        0.000344
+      ],
+      "end": [
+        -0.0,
+        -0.001679,
+        -2e-06
+      ],
+      "radius": 0.050177,
+      "provenance": {
+        "mesh_vertices": 304,
+        "capsule_volume_m3": 0.000532662
+      }
+    },
+    {
+      "name": "Link7_R_capsule",
+      "frame": "Link7_R",
+      "type": "capsule",
+      "start": [
+        0.008797,
+        -0.008273,
+        -0.002317
+      ],
+      "end": [
+        6e-06,
+        -0.03761,
+        -0.00054
+      ],
+      "radius": 0.067086,
+      "provenance": {
+        "mesh_vertices": 1716,
+        "capsule_volume_m3": 0.001698421
+      }
+    },
+    {
+      "name": "table",
+      "frame": "world",
+      "type": "box",
+      "center": [
+        0.47513,
+        -0.655997,
+        -0.033256
+      ],
+      "half_extents": [
+        0.3,
+        0.3,
+        0.25
+      ],
+      "rotation": [
+        -0.710378537,
+        -0.002809341,
+        0.005189462,
+        0.703795077
+      ]
+    },
+    {
+      "name": "arm_stand_mast",
+      "frame": "world",
+      "type": "box",
+      "center": [
+        0.00067,
+        -0.485454,
+        -0.033275
+      ],
+      "half_extents": [
+        0.089,
+        0.045,
+        0.3459
+      ],
+      "rotation": [
+        -0.710378537,
+        -0.002809341,
+        0.005189462,
+        0.703795077
+      ]
+    },
+    {
+      "name": "arm_stand_shoulder",
+      "frame": "world",
+      "type": "box",
+      "center": [
+        -0.004435,
+        -0.038723,
+        -0.050427
+      ],
+      "half_extents": [
+        0.056,
+        0.043,
+        0.101
+      ],
+      "rotation": [
+        -0.710378537,
+        -0.002809341,
+        0.005189462,
+        0.703795077
+      ]
+    }
+  ],
+  "pairs": [
+    {
+      "first": "Link1_R_capsule",
+      "second": "table"
+    },
+    {
+      "first": "Link2_R_capsule",
+      "second": "table"
+    },
+    {
+      "first": "Link3_R_capsule",
+      "second": "table"
+    },
+    {
+      "first": "Link4_R_capsule",
+      "second": "table"
+    },
+    {
+      "first": "Link5_R_capsule",
+      "second": "table"
+    },
+    {
+      "first": "Link6_R_capsule",
+      "second": "table"
+    },
+    {
+      "first": "Link7_R_capsule",
+      "second": "table"
+    },
+    {
+      "first": "Link3_R_capsule",
+      "second": "arm_stand_mast"
+    },
+    {
+      "first": "Link4_R_capsule",
+      "second": "arm_stand_mast"
+    },
+    {
+      "first": "Link5_R_capsule",
+      "second": "arm_stand_mast"
+    },
+    {
+      "first": "Link6_R_capsule",
+      "second": "arm_stand_mast"
+    },
+    {
+      "first": "Link7_R_capsule",
+      "second": "arm_stand_mast"
+    },
+    {
+      "first": "Link3_R_capsule",
+      "second": "arm_stand_shoulder"
+    },
+    {
+      "first": "Link4_R_capsule",
+      "second": "arm_stand_shoulder"
+    },
+    {
+      "first": "Link5_R_capsule",
+      "second": "arm_stand_shoulder"
+    },
+    {
+      "first": "Link6_R_capsule",
+      "second": "arm_stand_shoulder"
+    },
+    {
+      "first": "Link7_R_capsule",
+      "second": "arm_stand_shoulder"
+    }
+  ]
+}

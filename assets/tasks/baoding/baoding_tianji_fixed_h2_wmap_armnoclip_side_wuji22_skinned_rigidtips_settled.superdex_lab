@@ -1,0 +1,476 @@
+{
+  "base": "baoding.base.superdex_lab",
+  "metadata": {
+    "name": "Baoding, fixed-H2 + Wuji action map on a Tianji M6 (arm action unclipped), side-mounted on the Tianji PRO stand, Wuji Hand 2.2 skinned with rigid tips - SETTLED start",
+    "description": "The skinned Wuji Hand 2.2 lab of this task on the rigid-tips hand, with the settled start re-derived on it: scene -> baoding_tianji_side_wuji22_skinned_rigidtips.superdex_scene, robots -> ../wuji22/wuji22_tianji_robots_rigidtips.superdex_robots (robot names unchanged), task -> baoding_tianji_side_settled_wuji22_skinned_rigidtips.superdex_task (the balls start at their settled rest on this hand on the arm). Everything else is that lab's."
+  },
+  "scene": "baoding_tianji_side_wuji22_skinned_rigidtips.superdex_scene",
+  "task": "baoding_tianji_side_settled_wuji22_skinned_rigidtips.superdex_task",
+  "robots": "../wuji22/wuji22_tianji_robots_rigidtips.superdex_robots",
+  "faultPolicy": "end_episode",
+  "actionFilters": [
+    {
+      "kind": "diff_ik",
+      "controller": "arm",
+      "specOverrides": {
+        "jsc": {
+          "ik": {
+            "solve_rate": "sim",
+            "reference_velocity_cutoff": 0.0,
+            "posture": {
+              "weight": 0.1,
+              "gain": 2.0,
+              "target": [
+                0.4902,
+                -1.189,
+                -1.037,
+                -1.5678,
+                -2.0086,
+                -0.4905,
+                0.8608
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "slots": {
+    "right": {
+      "robot": "tianji_m6_wuji22_parity_right_skinned",
+      "bot": "wuji",
+      "taskFrame": "link_01_wrist",
+      "gravityCompensated": false,
+      "requires": [
+        "tcp"
+      ],
+      "controllers": {
+        "arm": "jsc_v3",
+        "end_effector": "actuator"
+      },
+      "actuators": [
+        {
+          "name": "arm",
+          "joints": [
+            "Joint[1-7]_[RL]"
+          ],
+          "type": "motor",
+          "effortLimit": [
+            61.0,
+            61.0,
+            48.5,
+            48.5,
+            7.3,
+            7.3,
+            7.3
+          ],
+          "armature": [
+            0.474971,
+            0.460209,
+            0.230254,
+            0.228106,
+            0.267745,
+            0.221859,
+            0.255365
+          ]
+        },
+        {
+          "name": "end_effector",
+          "type": "position",
+          "joints": [
+            "^joint_02_thumb_cmc_flex$",
+            "^joint_03_thumb_cmc_abd$",
+            "^joint_04_thumb_mcp$",
+            "^joint_05_thumb_ip$",
+            "^joint_09_index_finger_mcp_flex$",
+            "^joint_10_index_finger_mcp_abd$",
+            "^joint_11_index_finger_pip$",
+            "^joint_12_index_finger_dip$",
+            "^joint_16_middle_finger_mcp_flex$",
+            "^joint_17_middle_finger_mcp_abd$",
+            "^joint_18_middle_finger_pip$",
+            "^joint_19_middle_finger_dip$",
+            "^joint_23_ring_finger_mcp_flex$",
+            "^joint_24_ring_finger_mcp_abd$",
+            "^joint_25_ring_finger_pip$",
+            "^joint_26_ring_finger_dip$",
+            "^joint_30_pinky_mcp_flex$",
+            "^joint_31_pinky_mcp_abd$",
+            "^joint_32_pinky_pip$",
+            "^joint_33_pinky_dip$"
+          ],
+          "stiffness": [
+            1.354985,
+            2.198821,
+            0.886467,
+            0.654026,
+            1.345207,
+            0.88946,
+            0.779361,
+            0.656424,
+            1.299313,
+            0.942641,
+            0.73725,
+            0.710314,
+            1.276892,
+            1.013334,
+            0.859159,
+            0.648064,
+            1.102915,
+            0.910201,
+            0.861968,
+            0.656704
+          ],
+          "damping": [
+            0.04769,
+            0.062838,
+            0.027982,
+            0.020457,
+            0.047402,
+            0.027239,
+            0.024489,
+            0.020508,
+            0.045699,
+            0.027846,
+            0.023408,
+            0.022366,
+            0.046209,
+            0.028704,
+            0.027436,
+            0.020448,
+            0.043816,
+            0.026593,
+            0.027476,
+            0.020611
+          ],
+          "effortLimit": [
+            1.02,
+            0.83,
+            0.35,
+            0.21,
+            1.05,
+            0.38,
+            0.31,
+            0.3,
+            1.06,
+            0.39,
+            0.32,
+            0.29,
+            1.02,
+            0.41,
+            0.28,
+            0.3,
+            0.87,
+            0.36,
+            0.28,
+            0.3
+          ]
+        }
+      ],
+      "endEffectorJoints": "bot",
+      "armSpecOverrides": {
+        "jsc": {
+          "qp": {
+            "solver": {
+              "constraint_violation_tolerance": 0.001
+            }
+          }
+        }
+      },
+      "softLimitFactor": 1.0
+    }
+  },
+  "events": [
+    {
+      "name": "ball_hand_damping",
+      "kind": "randomize_field",
+      "params": {
+        "field": "pair_contact.normalViscousDampingCoefficient",
+        "operation": "abs",
+        "target": "pair/spawn/ball_*|bot/wuji/links/*_{wrist,proximal,proximal_abd,middle,distal,nail,pad}",
+        "distribution": [
+          "constant",
+          50.0
+        ],
+        "temporal": "reset"
+      }
+    },
+    {
+      "name": "ball_hand_friction",
+      "kind": "randomize_field",
+      "params": {
+        "field": "pair_contact.coulombFrictionCoefficient",
+        "operation": "abs",
+        "target": "pair/spawn/ball_*|bot/wuji/links/*_{wrist,proximal,proximal_abd,middle,distal,nail,pad}",
+        "distribution": [
+          "constant",
+          1.0
+        ],
+        "temporal": "reset"
+      }
+    },
+    {
+      "name": "tcp_from_start",
+      "kind": "pose_from_start",
+      "params": {
+        "object": "arm.tcp"
+      }
+    },
+    {
+      "name": "skin_damping",
+      "kind": "randomize_field",
+      "params": {
+        "field": "skin_contact.normalViscousDampingCoefficient",
+        "operation": "abs",
+        "target": "bot/wuji/links/*",
+        "distribution": [
+          "constant",
+          50.0
+        ],
+        "temporal": "startup"
+      }
+    },
+    {
+      "name": "ball_damping",
+      "kind": "randomize_field",
+      "params": {
+        "field": "contact.normalViscousDampingCoefficient",
+        "operation": "abs",
+        "target": "spawn/ball_*",
+        "distribution": [
+          "constant",
+          50.0
+        ],
+        "temporal": "reset"
+      }
+    }
+  ],
+  "actions": [
+    {
+      "controller": "end_effector",
+      "scale": [
+        0.5
+      ],
+      "clip": 1.0,
+      "jointTargetClamp": "soft_limits"
+    },
+    {
+      "controller": "arm",
+      "deltaFrom": "measured",
+      "scale": [
+        0.01,
+        0.01,
+        0.01,
+        0.05,
+        0.05,
+        0.05
+      ],
+      "jointTargetClamp": "none"
+    }
+  ],
+  "observations": [
+    {
+      "name": "joint_pos_norm",
+      "feature": "end_effector.joints.normalized"
+    },
+    {
+      "name": "joint_vel",
+      "feature": "end_effector.joint_velocities"
+    },
+    {
+      "name": "balls_from_rest",
+      "feature": "spin.relative_positions"
+    },
+    {
+      "name": "ball_a_quat",
+      "feature": "ball_a.rotation_from_base.quat"
+    },
+    {
+      "name": "ball_a_linvel",
+      "feature": "ball_a.linear_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "ball_a_angvel",
+      "feature": "ball_a.angular_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "ball_b_quat",
+      "feature": "ball_b.rotation_from_base.quat"
+    },
+    {
+      "name": "ball_b_linvel",
+      "feature": "ball_b.linear_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "ball_b_angvel",
+      "feature": "ball_b.angular_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "direction",
+      "feature": "spin.direction"
+    },
+    {
+      "name": "last_action",
+      "feature": "action"
+    },
+    {
+      "name": "arm_joints",
+      "feature": "arm.joints.normalized"
+    },
+    {
+      "name": "tcp_position",
+      "feature": "tcp_from_start.translation",
+      "scale": [
+        10.0
+      ]
+    },
+    {
+      "name": "tcp_rotation",
+      "feature": "tcp_from_start.rotation"
+    },
+    {
+      "name": "gravity",
+      "feature": "gravity_from_base",
+      "scale": [
+        0.1019367991845056
+      ]
+    },
+    {
+      "name": "ik_target_error",
+      "feature": "arm.tcp_target.translation_from_arm.tcp",
+      "scale": [
+        100.0
+      ]
+    }
+  ],
+  "critic": [
+    {
+      "name": "joint_pos_norm",
+      "feature": "end_effector.joints.normalized"
+    },
+    {
+      "name": "joint_vel",
+      "feature": "end_effector.joint_velocities"
+    },
+    {
+      "name": "balls_from_rest",
+      "feature": "spin.relative_positions"
+    },
+    {
+      "name": "ball_a_quat",
+      "feature": "ball_a.rotation_from_base.quat"
+    },
+    {
+      "name": "ball_a_linvel",
+      "feature": "ball_a.linear_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "ball_a_angvel",
+      "feature": "ball_a.angular_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "ball_b_quat",
+      "feature": "ball_b.rotation_from_base.quat"
+    },
+    {
+      "name": "ball_b_linvel",
+      "feature": "ball_b.linear_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "ball_b_angvel",
+      "feature": "ball_b.angular_velocity_from_base",
+      "scale": [
+        0.2
+      ]
+    },
+    {
+      "name": "direction",
+      "feature": "spin.direction"
+    },
+    {
+      "name": "last_action",
+      "feature": "action"
+    },
+    {
+      "name": "arm_joints",
+      "feature": "arm.joints.normalized"
+    },
+    {
+      "name": "tcp_position",
+      "feature": "tcp_from_start.translation",
+      "scale": [
+        10.0
+      ]
+    },
+    {
+      "name": "tcp_rotation",
+      "feature": "tcp_from_start.rotation"
+    },
+    {
+      "name": "gravity",
+      "feature": "gravity_from_base",
+      "scale": [
+        0.1019367991845056
+      ]
+    },
+    {
+      "name": "ik_target_error",
+      "feature": "arm.tcp_target.translation_from_arm.tcp",
+      "scale": [
+        100.0
+      ]
+    },
+    {
+      "name": "arm_joint_vel",
+      "feature": "arm.joint_velocities",
+      "scale": [
+        0.1
+      ]
+    }
+  ],
+  "terminations": [
+    {
+      "name": "dropped",
+      "feature": "spin.dropped",
+      "compare": "Above",
+      "threshold": 0.5
+    },
+    {
+      "name": "fault",
+      "feature": "end_effector.fault",
+      "compare": "Above",
+      "threshold": 0.5
+    },
+    {
+      "name": "diff_ik_fault",
+      "feature": "arm.filter.fault",
+      "compare": "Above",
+      "threshold": 0.5
+    }
+  ],
+  "settleSteps": 0,
+  "resetSettleSteps": 0,
+  "randomInitialStep": false,
+  "taskCriteriaAt": "decision"
+}

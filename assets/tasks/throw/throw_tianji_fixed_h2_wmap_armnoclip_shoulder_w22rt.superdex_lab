@@ -1,0 +1,963 @@
+{
+  "base": "throw_post_audit.base.superdex_lab",
+  "metadata": {
+    "name": "Throw, Tianji M6 + Wuji (fixed-H2 + W map; beyond upstream) (arm action unclipped, station shoulder mount), Wuji Hand 2.2 skinned, rigid tips",
+    "description": "The Tianji M6 + Wuji Hand 2 beta1 lab of this task on Wuji Hand 2.2 with rigid fingertips, mounted as Wuji Hand 2 beta1. Changes: scene -> throw_tianji_fixed_h2_wmap_shoulder_w22rt.superdex_scene (the hand swap); robots -> ../wuji22/wuji22_tianji_robots_rigidtips.superdex_robots with slot robot tianji_m6_wuji22_parity_right_skinned (2.2 end effector; arm entry and controllers unchanged); and the events the Wuji 2.2 skinned variant of this line adds (skin_friction + bucket_friction, as its hand-only _wuji22_skinned_rigidtips labs have), because the hand-link pair overrides don't reach the skin. Everything else is that lab's. Training-only."
+  },
+  "scene": "throw_tianji_fixed_h2_wmap_shoulder_w22rt.superdex_scene",
+  "task": "throw_wuji.superdex_task",
+  "robots": "../wuji22/wuji22_tianji_robots_rigidtips.superdex_robots",
+  "faultPolicy": "end_episode",
+  "actionFilters": [
+    {
+      "kind": "diff_ik",
+      "controller": "arm",
+      "specOverrides": {
+        "collision_geometry": "../../../../tasks/mjh_arm/collision/dexpbt_shoulder_table.collision_geometry.json",
+        "jsc": {
+          "ik": {
+            "solve_rate": "sim",
+            "reference_velocity_cutoff": 0.0,
+            "collision": {
+              "mode": "damper",
+              "safety_distance": 0.02,
+              "influence_distance": 0.1,
+              "max_approach_speed": 0.5,
+              "max_active_pairs": 64,
+              "row_per_link_pair": true,
+              "cull_by_link_spheres": true,
+              "measured_rows": true
+            },
+            "posture": {
+              "weight": 0.1,
+              "gain": 2.0,
+              "target": [
+                -1.3256,
+                -1.4862,
+                0.7995,
+                -1.7301,
+                -1.6187,
+                0.7677,
+                0.3814
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "slots": {
+    "right": {
+      "robot": "tianji_m6_wuji22_parity_right_skinned",
+      "bot": "wuji",
+      "taskFrame": "task_origin",
+      "gravityCompensated": false,
+      "requires": [
+        "tcp",
+        "collision_links"
+      ],
+      "controllers": {
+        "arm": "jsc_v3",
+        "end_effector": "actuator"
+      },
+      "actuators": [
+        {
+          "name": "arm",
+          "joints": [
+            "Joint[1-7]_[RL]"
+          ],
+          "type": "motor",
+          "effortLimit": [
+            61.0,
+            61.0,
+            48.5,
+            48.5,
+            7.3,
+            7.3,
+            7.3
+          ],
+          "armature": [
+            0.474971,
+            0.460209,
+            0.230254,
+            0.228106,
+            0.267745,
+            0.221859,
+            0.255365
+          ]
+        },
+        {
+          "name": "end_effector",
+          "type": "position",
+          "joints": [
+            "^joint_02_thumb_cmc_flex$",
+            "^joint_03_thumb_cmc_abd$",
+            "^joint_04_thumb_mcp$",
+            "^joint_05_thumb_ip$",
+            "^joint_09_index_finger_mcp_flex$",
+            "^joint_10_index_finger_mcp_abd$",
+            "^joint_11_index_finger_pip$",
+            "^joint_12_index_finger_dip$",
+            "^joint_16_middle_finger_mcp_flex$",
+            "^joint_17_middle_finger_mcp_abd$",
+            "^joint_18_middle_finger_pip$",
+            "^joint_19_middle_finger_dip$",
+            "^joint_23_ring_finger_mcp_flex$",
+            "^joint_24_ring_finger_mcp_abd$",
+            "^joint_25_ring_finger_pip$",
+            "^joint_26_ring_finger_dip$",
+            "^joint_30_pinky_mcp_flex$",
+            "^joint_31_pinky_mcp_abd$",
+            "^joint_32_pinky_pip$",
+            "^joint_33_pinky_dip$"
+          ],
+          "stiffness": [
+            1.354985,
+            2.198821,
+            0.886467,
+            0.654026,
+            1.345207,
+            0.88946,
+            0.779361,
+            0.656424,
+            1.299313,
+            0.942641,
+            0.73725,
+            0.710314,
+            1.276892,
+            1.013334,
+            0.859159,
+            0.648064,
+            1.102915,
+            0.910201,
+            0.861968,
+            0.656704
+          ],
+          "damping": [
+            0.04769,
+            0.062838,
+            0.027982,
+            0.020457,
+            0.047402,
+            0.027239,
+            0.024489,
+            0.020508,
+            0.045699,
+            0.027846,
+            0.023408,
+            0.022366,
+            0.046209,
+            0.028704,
+            0.027436,
+            0.020448,
+            0.043816,
+            0.026593,
+            0.027476,
+            0.020611
+          ],
+          "effortLimit": [
+            1.02,
+            0.83,
+            0.35,
+            0.21,
+            1.05,
+            0.38,
+            0.31,
+            0.3,
+            1.06,
+            0.39,
+            0.32,
+            0.29,
+            1.02,
+            0.41,
+            0.28,
+            0.3,
+            0.87,
+            0.36,
+            0.28,
+            0.3
+          ]
+        }
+      ],
+      "endEffectorJoints": "bot",
+      "armSpecOverrides": {
+        "jsc": {
+          "qp": {
+            "solver": {
+              "constraint_violation_tolerance": 0.001
+            }
+          }
+        }
+      },
+      "softLimitFactor": 0.9,
+      "jointInputsAtReset": "measured"
+    }
+  },
+  "events": [
+    {
+      "name": "cube_hand_friction",
+      "kind": "randomize_field",
+      "params": {
+        "field": "pair_contact.coulombFrictionCoefficient",
+        "operation": "abs",
+        "target": "pair/spawn/cube|bot/wuji/links/*_{wrist,proximal,proximal_abd,middle,distal,nail,pad}",
+        "distribution": [
+          "constant",
+          1.0
+        ],
+        "temporal": "reset"
+      }
+    },
+    {
+      "name": "cube_table_friction",
+      "kind": "randomize_field",
+      "params": {
+        "field": "pair_contact.coulombFrictionCoefficient",
+        "operation": "abs",
+        "target": "pair/spawn/cube|scene/table",
+        "distribution": [
+          "constant",
+          1.0
+        ],
+        "temporal": "reset"
+      }
+    },
+    {
+      "name": "cube_bucket_friction",
+      "kind": "randomize_field",
+      "params": {
+        "field": "pair_contact.coulombFrictionCoefficient",
+        "operation": "abs",
+        "target": "pair/spawn/cube|spawn/bucket",
+        "distribution": [
+          "constant",
+          1.0
+        ],
+        "temporal": "reset"
+      }
+    },
+    {
+      "name": "hand_table_friction",
+      "kind": "randomize_field",
+      "params": {
+        "field": "pair_contact.coulombFrictionCoefficient",
+        "operation": "abs",
+        "target": "pair/bot/wuji/links/*_{wrist,proximal,proximal_abd,middle,distal,nail,pad}|scene/table",
+        "distribution": [
+          "constant",
+          1.0
+        ],
+        "temporal": "reset"
+      }
+    },
+    {
+      "name": "tip_bucket_friction",
+      "kind": "randomize_field",
+      "params": {
+        "field": "pair_contact.coulombFrictionCoefficient",
+        "operation": "abs",
+        "target": "pair/bot/wuji/links/*_{distal,nail,pad}|spawn/bucket",
+        "distribution": [
+          "constant",
+          1.0
+        ],
+        "temporal": "reset"
+      }
+    },
+    {
+      "name": "hand_bucket_friction",
+      "kind": "randomize_field",
+      "params": {
+        "field": "pair_contact.coulombFrictionCoefficient",
+        "operation": "abs",
+        "target": "pair/bot/wuji/links/*_{wrist,proximal,proximal_abd,middle}|spawn/bucket",
+        "distribution": [
+          "constant",
+          0.8
+        ],
+        "temporal": "reset"
+      }
+    },
+    {
+      "name": "reset_arm_joints",
+      "kind": "randomize_field",
+      "params": {
+        "field": "joint.position",
+        "operation": "add",
+        "target": "bot/wuji/joints/{Joint1_R,Joint2_R,Joint3_R,Joint4_R,Joint5_R,Joint6_R,Joint7_R}",
+        "distribution": [
+          "uniform_vec",
+          -0.02,
+          0.02,
+          7
+        ],
+        "temporal": "reset"
+      }
+    },
+    {
+      "name": "tcp_from_start",
+      "kind": "pose_from_start",
+      "params": {
+        "object": "arm.tcp"
+      }
+    },
+    {
+      "name": "skin_friction",
+      "kind": "randomize_field",
+      "params": {
+        "field": "skin_contact.coulombFrictionCoefficient",
+        "operation": "abs",
+        "target": "bot/wuji/links/*",
+        "distribution": [
+          "constant",
+          1.4285714285714286
+        ],
+        "temporal": "startup"
+      }
+    },
+    {
+      "name": "bucket_friction",
+      "kind": "randomize_field",
+      "params": {
+        "field": "contact.coulombFrictionCoefficient",
+        "operation": "abs",
+        "target": "spawn/bucket",
+        "distribution": [
+          "constant",
+          0.44800000000000006
+        ],
+        "temporal": "reset"
+      }
+    }
+  ],
+  "actions": [
+    {
+      "controller": "arm",
+      "deltaFrom": "measured",
+      "scale": [
+        0.08,
+        0.08,
+        0.08,
+        0.2,
+        0.2,
+        0.2
+      ],
+      "jointTargetClamp": "none"
+    },
+    {
+      "controller": "end_effector",
+      "offset": "initial",
+      "scale": [
+        0.5
+      ],
+      "clip": 1.0,
+      "jointTargetClamp": "none"
+    }
+  ],
+  "observations": [
+    {
+      "name": "arm_tcp_pos",
+      "feature": "tcp_from_start.translation"
+    },
+    {
+      "name": "arm_tcp_rot",
+      "feature": "tcp_from_start.rotation"
+    },
+    {
+      "name": "joint_pos",
+      "feature": "end_effector.joints.normalized"
+    },
+    {
+      "name": "arm_dof_vel",
+      "feature": "arm.joint_velocities"
+    },
+    {
+      "name": "joint_vel",
+      "feature": "end_effector.joint_velocities"
+    },
+    {
+      "name": "palm_pos",
+      "feature": "links:link_01_wrist.translation_from_base"
+    },
+    {
+      "name": "palm_quat",
+      "feature": "links:link_01_wrist.rotation_from_base.quat"
+    },
+    {
+      "name": "palm_linvel",
+      "feature": "links:link_01_wrist.linear_velocity_from_base"
+    },
+    {
+      "name": "palm_angvel",
+      "feature": "links:link_01_wrist.angular_velocity_from_base"
+    },
+    {
+      "name": "tips_rel_palm",
+      "feature": "goal.tips_from_palm"
+    },
+    {
+      "name": "kp_rel_palm",
+      "feature": "goal.keypoints_from_palm"
+    },
+    {
+      "name": "object_pos",
+      "feature": "cube.translation_from_base"
+    },
+    {
+      "name": "object_quat",
+      "feature": "cube.rotation_from_base.quat"
+    },
+    {
+      "name": "object_linvel",
+      "feature": "cube.linear_velocity_from_base"
+    },
+    {
+      "name": "object_angvel",
+      "feature": "cube.angular_velocity_from_base"
+    },
+    {
+      "name": "kp_rel_goal",
+      "feature": "goal.keypoints_from_goal"
+    },
+    {
+      "name": "goal_pos",
+      "feature": "goal.goal.translation_from_base"
+    },
+    {
+      "name": "goal_quat",
+      "feature": "goal.goal.rotation_from_base.quat"
+    },
+    {
+      "name": "progress",
+      "feature": "goal.progress"
+    },
+    {
+      "name": "contacts",
+      "feature": "goal.contact"
+    },
+    {
+      "name": "throw_stage",
+      "feature": "throw.stage"
+    },
+    {
+      "name": "last_action",
+      "feature": "action"
+    },
+    {
+      "name": "arm_joints",
+      "feature": "arm.joints.normalized"
+    },
+    {
+      "name": "ik_target_error",
+      "feature": "arm.tcp_target.translation_from_arm.tcp",
+      "scale": [
+        100.0
+      ]
+    }
+  ],
+  "critic": [
+    {
+      "name": "arm_tcp_pos",
+      "feature": "tcp_from_start.translation"
+    },
+    {
+      "name": "arm_tcp_rot",
+      "feature": "tcp_from_start.rotation"
+    },
+    {
+      "name": "joint_pos",
+      "feature": "end_effector.joints.normalized"
+    },
+    {
+      "name": "arm_dof_vel",
+      "feature": "arm.joint_velocities"
+    },
+    {
+      "name": "joint_vel",
+      "feature": "end_effector.joint_velocities"
+    },
+    {
+      "name": "palm_pos",
+      "feature": "links:link_01_wrist.translation_from_base"
+    },
+    {
+      "name": "palm_quat",
+      "feature": "links:link_01_wrist.rotation_from_base.quat"
+    },
+    {
+      "name": "palm_linvel",
+      "feature": "links:link_01_wrist.linear_velocity_from_base"
+    },
+    {
+      "name": "palm_angvel",
+      "feature": "links:link_01_wrist.angular_velocity_from_base"
+    },
+    {
+      "name": "tips_rel_palm",
+      "feature": "goal.tips_from_palm"
+    },
+    {
+      "name": "kp_rel_palm",
+      "feature": "goal.keypoints_from_palm"
+    },
+    {
+      "name": "object_pos",
+      "feature": "cube.translation_from_base"
+    },
+    {
+      "name": "object_quat",
+      "feature": "cube.rotation_from_base.quat"
+    },
+    {
+      "name": "object_linvel",
+      "feature": "cube.linear_velocity_from_base"
+    },
+    {
+      "name": "object_angvel",
+      "feature": "cube.angular_velocity_from_base"
+    },
+    {
+      "name": "kp_rel_goal",
+      "feature": "goal.keypoints_from_goal"
+    },
+    {
+      "name": "goal_pos",
+      "feature": "goal.goal.translation_from_base"
+    },
+    {
+      "name": "goal_quat",
+      "feature": "goal.goal.rotation_from_base.quat"
+    },
+    {
+      "name": "progress",
+      "feature": "goal.progress"
+    },
+    {
+      "name": "contacts",
+      "feature": "goal.contact"
+    },
+    {
+      "name": "throw_stage",
+      "feature": "throw.stage"
+    },
+    {
+      "name": "last_action",
+      "feature": "action"
+    },
+    {
+      "name": "arm_joints",
+      "feature": "arm.joints.normalized"
+    },
+    {
+      "name": "ik_target_error",
+      "feature": "arm.tcp_target.translation_from_arm.tcp",
+      "scale": [
+        100.0
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "name": "throw",
+      "kind": "throw_stages",
+      "params": {
+        "object": "cube",
+        "objectSize": [
+          0.05,
+          0.05,
+          0.05
+        ],
+        "bucket": "bucket",
+        "bucketBox": [
+          [
+            0.5,
+            0.66
+          ],
+          [
+            -0.12,
+            0.12
+          ],
+          [
+            0.22,
+            0.3
+          ]
+        ],
+        "goalHeight": 0.05,
+        "handDistance": "end_effector.groups.collision.surface_distance_to_cube_body",
+        "tipDistances": [
+          "end_effector.fingers.thumb.groups.tip.surface_distance_to_cube_body",
+          "end_effector.fingers.index.groups.tip.surface_distance_to_cube_body",
+          "end_effector.fingers.middle.groups.tip.surface_distance_to_cube_body",
+          "end_effector.fingers.ring.groups.tip.surface_distance_to_cube_body",
+          "end_effector.fingers.little.groups.tip.surface_distance_to_cube_body"
+        ],
+        "thumb": 0,
+        "contactDistance": 0.002,
+        "tableTop": 0.42,
+        "tableBox": [
+          [
+            -0.3,
+            0.3
+          ],
+          [
+            -0.3,
+            0.3
+          ]
+        ],
+        "liftClearance": 0.05,
+        "liftRequiresGrasp": true,
+        "graspMinTips": 2,
+        "releaseDebounceS": 0.06,
+        "minFlightS": 0.12,
+        "minFlightM": 0.15,
+        "settleSpeed": 0.3,
+        "landedHoldS": 0.1
+      }
+    },
+    {
+      "name": "goal",
+      "kind": "dexpbt_goal",
+      "params": {
+        "object": "cube",
+        "objectSize": [
+          0.05,
+          0.05,
+          0.05
+        ],
+        "keypoints": [
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        "keypointScale": 1.5,
+        "tips": [
+          "end_effector.fingers.thumb.groups.tipLink.translation_from_base",
+          "end_effector.fingers.index.groups.tipLink.translation_from_base",
+          "end_effector.fingers.middle.groups.tipLink.translation_from_base",
+          "end_effector.fingers.ring.groups.tipLink.translation_from_base",
+          "end_effector.fingers.little.groups.tipLink.translation_from_base"
+        ],
+        "handDistance": "end_effector.groups.collision.surface_distance_to_cube_body",
+        "tipDistances": [
+          "end_effector.fingers.thumb.groups.tip.surface_distance_to_cube_body",
+          "end_effector.fingers.index.groups.tip.surface_distance_to_cube_body",
+          "end_effector.fingers.middle.groups.tip.surface_distance_to_cube_body",
+          "end_effector.fingers.ring.groups.tip.surface_distance_to_cube_body",
+          "end_effector.fingers.little.groups.tip.surface_distance_to_cube_body"
+        ],
+        "contactDistance": 0.002,
+        "thumb": 0,
+        "tableTop": 0.42,
+        "dropBelow": 0.1,
+        "goalBox": [
+          [
+            -0.12,
+            0.12
+          ],
+          [
+            -0.12,
+            0.12
+          ],
+          [
+            0.54,
+            0.72
+          ]
+        ],
+        "goalOrientation": false,
+        "posTolerance": 0.1125,
+        "angTolerance": 0.2,
+        "angTolExponent": 1.0,
+        "holdS": 0.1,
+        "liftClearance": 0.05,
+        "liftShapingMax": 0.5,
+        "tipProgressMax": 10.0,
+        "keypointProgressMax": 100.0,
+        "liftRequiresGrasp": true,
+        "holdRequiresGrasp": false,
+        "replacePoseClass": "cube_spawn",
+        "palm": "links:link_01_wrist.translation_from_base",
+        "goalFrom": "throw.goal",
+        "successFrom": "throw.landed"
+      }
+    }
+  ],
+  "terminations": [
+    {
+      "name": "goal_timeout",
+      "feature": "goal.goal_time",
+      "compare": "AtLeast",
+      "threshold": 8.0,
+      "timeOut": true
+    },
+    {
+      "name": "max_successes",
+      "feature": "goal.successes",
+      "compare": "AtLeast",
+      "threshold": 50,
+      "timeOut": true
+    },
+    {
+      "name": "fault",
+      "feature": "end_effector.fault",
+      "compare": "Above",
+      "threshold": 0.5
+    },
+    {
+      "name": "throw_failed",
+      "feature": "throw.throw_failed",
+      "compare": "Above",
+      "threshold": 0.5
+    },
+    {
+      "name": "object_dropped",
+      "feature": "throw.dropped",
+      "compare": "Above",
+      "threshold": 0.5
+    },
+    {
+      "name": "diff_ik_fault",
+      "feature": "arm.filter.fault",
+      "compare": "Above",
+      "threshold": 0.5
+    }
+  ],
+  "settleSteps": 0,
+  "resetSettleSteps": 0,
+  "taskCriteriaAt": "decision",
+  "dr": [
+    {
+      "key": "dr/robot/hand_joint_offsets",
+      "target": "bot/wuji/joints/{joint_02_thumb_cmc_flex,joint_03_thumb_cmc_abd,joint_04_thumb_mcp,joint_05_thumb_ip,joint_09_index_finger_mcp_flex,joint_10_index_finger_mcp_abd,joint_11_index_finger_pip,joint_12_index_finger_dip,joint_16_middle_finger_mcp_flex,joint_17_middle_finger_mcp_abd,joint_18_middle_finger_pip,joint_19_middle_finger_dip,joint_23_ring_finger_mcp_flex,joint_24_ring_finger_mcp_abd,joint_25_ring_finger_pip,joint_26_ring_finger_dip,joint_30_pinky_mcp_flex,joint_31_pinky_mcp_abd,joint_32_pinky_pip,joint_33_pinky_dip}",
+      "temporal": "reset",
+      "distribution": [
+        "uniform_box",
+        [
+          -0.1,
+          -0.1,
+          -0.1,
+          -0.1,
+          -0.1,
+          -0.1,
+          -0.1,
+          -0.1,
+          -0.1,
+          -0.1,
+          -0.1,
+          -0.1,
+          -0.1,
+          -0.1,
+          -0.1,
+          -0.1,
+          -0.1,
+          -0.1,
+          -0.1,
+          -0.1
+        ],
+        [
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1
+        ]
+      ]
+    }
+  ],
+  "records": [
+    {
+      "name": "cube.translation_from_base",
+      "feature": "cube.translation_from_base"
+    },
+    {
+      "name": "cube.rotation_from_base.quat",
+      "feature": "cube.rotation_from_base.quat"
+    },
+    {
+      "name": "goal.goal",
+      "feature": "goal.goal"
+    },
+    {
+      "name": "goal.pos_error",
+      "feature": "goal.pos_error"
+    },
+    {
+      "name": "goal.lifted",
+      "feature": "goal.lifted"
+    },
+    {
+      "name": "goal.near_goal",
+      "feature": "goal.near_goal"
+    },
+    {
+      "name": "goal.successes",
+      "feature": "goal.successes"
+    },
+    {
+      "name": "goal.goal_time",
+      "feature": "goal.goal_time"
+    },
+    {
+      "name": "goal.contact",
+      "feature": "goal.contact"
+    },
+    {
+      "name": "goal.grasp",
+      "feature": "goal.grasp"
+    },
+    {
+      "name": "goal.clearance",
+      "feature": "goal.clearance"
+    },
+    {
+      "name": "gravity_from_base",
+      "feature": "gravity_from_base"
+    },
+    {
+      "name": "goal.tip_max_distance",
+      "feature": "goal.tip_max_distance"
+    },
+    {
+      "name": "goal.keypoint_distance",
+      "feature": "goal.keypoint_distance"
+    },
+    {
+      "name": "goal.hold_time",
+      "feature": "goal.hold_time"
+    },
+    {
+      "name": "goal.tolerance_scale",
+      "feature": "goal.tolerance_scale"
+    },
+    {
+      "name": "links:link_01_wrist.translation_from_base",
+      "feature": "links:link_01_wrist.translation_from_base"
+    },
+    {
+      "name": "cube.linear_velocity_from_base",
+      "feature": "cube.linear_velocity_from_base"
+    },
+    {
+      "name": "throw.bucket",
+      "feature": "throw.bucket"
+    },
+    {
+      "name": "throw.goal",
+      "feature": "throw.goal"
+    },
+    {
+      "name": "throw.released",
+      "feature": "throw.released"
+    },
+    {
+      "name": "throw.in_bucket",
+      "feature": "throw.in_bucket"
+    },
+    {
+      "name": "throw.flight_time",
+      "feature": "throw.flight_time"
+    },
+    {
+      "name": "throw.landed",
+      "feature": "throw.landed"
+    },
+    {
+      "name": "throw.throw_failed",
+      "feature": "throw.throw_failed"
+    },
+    {
+      "name": "throw.grasped",
+      "feature": "throw.grasped"
+    },
+    {
+      "name": "bucket.translation_from_base",
+      "feature": "bucket.translation_from_base"
+    },
+    {
+      "name": "arm.joints",
+      "feature": "arm.joints"
+    }
+  ],
+  "rewards": [
+    {
+      "name": "fingertip_progress",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.tip_progress"
+      },
+      "weight": 25.0
+    },
+    {
+      "name": "lift_shaping",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.lift_shaping"
+      },
+      "weight": 10.0
+    },
+    {
+      "name": "lift_bonus",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.lift_bonus"
+      },
+      "weight": 150.0
+    },
+    {
+      "name": "grasp_contact",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.grasp"
+      },
+      "weight": 0.25
+    },
+    {
+      "name": "keypoint_progress",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.keypoint_progress"
+      },
+      "weight": 100.0
+    },
+    {
+      "name": "goal_bonus",
+      "kind": "feature",
+      "params": {
+        "feature": "goal.success"
+      },
+      "weight": 500.0
+    },
+    {
+      "name": "base_vel_penalty",
+      "kind": "feature_l1",
+      "params": {
+        "feature": "arm.joint_velocities"
+      },
+      "weight": -0.0015
+    },
+    {
+      "name": "finger_vel_penalty",
+      "kind": "feature_l1",
+      "params": {
+        "feature": "end_effector.joint_velocities"
+      },
+      "weight": -0.00015
+    }
+  ]
+}

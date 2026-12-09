@@ -1,0 +1,12 @@
+[Attribution Notice]
+This folder places the following third-party assets; their licenses are in the folders named.
+
+bots/arms/tianji_m6 (LICENSE: CC BY 4.0):
+Tianji arm simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0.
+
+bots/hands/wuji_hand2_2 (LICENSE: MIT):
+Wuji Hand 2.2 robotic hand models provided by Wuji Technology.
+Product: Wuji Hand 2.2
+Copyright (c) 2025 Wuji Technology. All rights reserved.
+Official repository: https://github.com/wuji-technology/wuji-description
+These assets are provided for simulation, research, visualization, and software development purposes.

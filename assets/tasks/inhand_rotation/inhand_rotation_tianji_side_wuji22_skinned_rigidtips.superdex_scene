@@ -1,0 +1,58 @@
+{
+  "metadata": {
+    "name": "In-hand rotation, Wuji palm up (Tianji M6 + Wuji), side-mounted on the Tianji PRO stand, Wuji Hand 2.2 skinned, rigid tips",
+    "description": "The skinned Wuji Hand 2.2 scene of this task with its hand swapped for the rigid-tips hand wuji22/bots/tianji_m6_wuji22_parity_right_skinned_rigid_tips.superdex_bot: the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips hand's two changes). Everything else is that scene's."
+  },
+  "scene": {
+    "baseScene": "./scene/inhand_rotation_side.mochi_scene",
+    "spawnablePrefabs": [
+      {
+        "name": "cylinder",
+        "path": "//inhand_rotation/scene/cylinder.superdex_prefab"
+      }
+    ]
+  },
+  "bots": [
+    {
+      "name": "wuji",
+      "path": "//wuji22/bots/tianji_m6_wuji22_parity_right_skinned_rigid_tips.superdex_bot",
+      "initialPose": [
+        0.276,
+        -1.2106,
+        -0.9804,
+        -1.3997,
+        -2.0819,
+        -0.4706,
+        1.4116,
+        1.2,
+        -1.3,
+        0.5,
+        0.5,
+        0.3,
+        0.0,
+        0.4,
+        0.4,
+        0.3,
+        0.0,
+        0.4,
+        0.4,
+        0.3,
+        0.0,
+        0.4,
+        0.4,
+        0.3,
+        0.0,
+        0.4,
+        0.4
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "name": "right",
+      "controlledBots": [
+        "wuji"
+      ]
+    }
+  ]
+}

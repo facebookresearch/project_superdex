@@ -1,0 +1,51 @@
+{
+  "name": "tianji_m6_wuji22_parity_dexpbt_shoulder_right_skinned_rigid_tips",
+  "base": "@bots/arms/tianji_m6/right/Marvin_M6_S_R_CCS_696_V40.superdex_bot",
+  "modifications": [
+    {
+      "AttachBot": {
+        "enabled": true,
+        "joint": {
+          "name": "AttachBot1_joint",
+          "type": "Hard",
+          "parentLinkFromJoint": {
+            "rotation": [
+              0,
+              0,
+              -0.7071067690849304,
+              0.7071067690849304
+            ]
+          }
+        },
+        "name": "AttachBot1",
+        "parentLinkName": "TCP_Link_R",
+        "path": "//wuji22/bots/wuji_hand2_2_right_parity_skinned_rigid_tips.superdex_bot"
+      }
+    },
+    {
+      "AttachBot": {
+        "enabled": true,
+        "joint": {
+          "name": "task_origin_joint",
+          "type": "Hard",
+          "parentLinkFromJoint": {
+            "rotation": [
+              -0.710378537,
+              -0.002809341,
+              0.005189462,
+              0.703795077
+            ],
+            "translation": [
+              0.477055,
+              -0.825979,
+              -0.031676
+            ]
+          }
+        },
+        "name": "task_origin",
+        "parentLinkName": "Base_R",
+        "path": "//mjh_arm/bots/task_origin.superdex_bot"
+      }
+    }
+  ]
+}

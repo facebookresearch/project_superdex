@@ -1,0 +1,71 @@
+{
+  "metadata": {
+    "name": "Regrasp, Tianji M6 + Wuji, Wuji Hand 2.2 skinned, rigid tips",
+    "description": "The Tianji M6 + Wuji Hand 2 beta1 scene of this task with its Tianji M6 + Wuji Hand 2 beta1 shoulder combo swapped for mjh_arm/bots/tianji_m6_wuji22_parity_dexpbt_shoulder_right_skinned_rigid_tips (the same combo with Wuji Hand 2.2 with rigid fingertips, mounted as Wuji Hand 2 beta1, whose wrist sits where the beta1 hand's does). Everything else is that scene's."
+  },
+  "scene": {
+    "baseScene": "./scene/dexpbt_tianji_shoulder.mochi_scene",
+    "spawnablePrefabs": [
+      {
+        "name": "cube",
+        "path": "//regrasp/scene/cube_50mm.superdex_prefab"
+      }
+    ]
+  },
+  "bots": [
+    {
+      "name": "wuji",
+      "path": "//mjh_arm/bots/tianji_m6_wuji22_parity_dexpbt_shoulder_right_skinned_rigid_tips.superdex_bot",
+      "initialPose": [
+        -1.3256,
+        -1.4862,
+        0.7995,
+        -1.7301,
+        -1.6187,
+        0.7677,
+        0.3814,
+        0.8,
+        -0.3,
+        0.5,
+        0.4,
+        0.45,
+        -0.15,
+        0.8,
+        0.5,
+        0.45,
+        0.0,
+        0.9,
+        0.3,
+        0.6,
+        0.15,
+        1.1,
+        0.2,
+        1.2,
+        0.2,
+        0.8,
+        0.4
+      ],
+      "parentFromBot": {
+        "rotation": [
+          0.7103785372240352,
+          0.0028093412361380066,
+          -0.0051894620478265124,
+          0.7037950773747379
+        ],
+        "translation": [
+          -0.4678,
+          -0.0378,
+          0.831
+        ]
+      }
+    }
+  ],
+  "slots": [
+    {
+      "name": "right",
+      "controlledBots": [
+        "wuji"
+      ]
+    }
+  ]
+}

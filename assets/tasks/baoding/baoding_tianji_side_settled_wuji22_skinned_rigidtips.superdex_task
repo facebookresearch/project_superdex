@@ -1,0 +1,44 @@
+{
+  "metadata": {
+    "name": "Baoding balls, Tianji M6 side mount, SETTLED start for Wuji Hand 2.2 skinned with rigid tips",
+    "description": "The Tianji M6 + Wuji Hand 2 beta1 task with both balls spawned at their settled rest on the side-mounted Tianji M6 with Wuji Hand 2.2 skinned with rigid tips (wuji22/bots/tianji_m6_wuji22_parity_right_skinned_rigid_tips), instead of the beta1 rest the registered spawn carries. Measured as for the skinned Wuji Hand 2.2 task: superdex_lab_cli step on the rigid-tips lab (eval variant, zero action, 150 decisions, balls dropped from 20 mm above the registered spawn), taken relative to the TCP so the arm's sag under load is not baked into the spawn, then raised by 1.4 mm and ball_b moved a further 3.5 mm out of the rigid thumb pad (link_07_thumb_pad) along the step-0 contact normal (world [0.080, -0.046, -0.996]; at rest the ball's weight deflects the thumb, so the resting ball sits 3.0 mm into the undeflected pad at step 0), so that no ball penetrates any collider at step 0 (checked with superdex_lab_cli step --contacts-out). Ball orientation, physics rate and time limit are the registered task's."
+  },
+  "physicsHz": 200,
+  "timeLimitS": 10.0,
+  "resetState": [
+    {
+      "name": "ball_a",
+      "prefabName": "ball",
+      "parentFromSpawn": {
+        "translation": [
+          0.633311,
+          -0.047827,
+          0.122482
+        ],
+        "rotation": [
+          -1.9312e-05,
+          0.707120509,
+          -4.67e-07,
+          -0.707093028
+        ]
+      }
+    },
+    {
+      "name": "ball_b",
+      "prefabName": "ball",
+      "parentFromSpawn": {
+        "translation": [
+          0.657301,
+          -0.041893,
+          0.151155
+        ],
+        "rotation": [
+          -1.9312e-05,
+          0.707120509,
+          -4.67e-07,
+          -0.707093028
+        ]
+      }
+    }
+  ]
+}

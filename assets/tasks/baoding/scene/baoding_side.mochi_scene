@@ -1,0 +1,73 @@
+{
+  "contactFilter": {
+    "layerContactSymmetric": [
+      {
+        "enable": false,
+        "layers": [
+          "WujiLink1",
+          "Object"
+        ]
+      }
+    ]
+  },
+  "scene": {
+    "description": "baoding.mochi_scene unchanged, plus the Tianji PRO stand and shoulder (assets/bots/torsos) as static collision meshes, the stand's right arm mount on the arm's base: gravity is -y in the base frame, as at the station's shoulder mount. Written by mjh_arm/generate.py.",
+    "gravity": [
+      0,
+      -9.81,
+      0
+    ]
+  },
+  "actors": {
+    "rigid": [
+      {
+        "name": "pro_stand",
+        "shape": "./../../../bots/torsos/tianji_pro_stand/collision/stand_base_center_collision.mochi.h5",
+        "colliderType": "Sdf",
+        "isStatic": true,
+        "layer": "Environment",
+        "translation": [
+          -0.0,
+          -1.20002,
+          -0.047
+        ],
+        "rotation": [
+          -0.707106769,
+          -0.0,
+          -0.0,
+          0.707106769
+        ],
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        },
+        "renderModel": "./../../../bots/torsos/tianji_pro_stand/render/stand_base_center_render.glb"
+      },
+      {
+        "name": "pro_shoulder",
+        "shape": "./../../../bots/torsos/tianji_pro_shoulder/collision/shoulder_base_center_collision.mochi.h5",
+        "colliderType": "Sdf",
+        "isStatic": true,
+        "layer": "Environment",
+        "translation": [
+          2.9e-05,
+          -0.142,
+          -0.047131
+        ],
+        "rotation": [
+          -0.707106769,
+          0.0,
+          0.0,
+          0.707106769
+        ],
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        },
+        "renderModel": "./../../../bots/torsos/tianji_pro_shoulder/render/shoulder_base_center_render.glb"
+      }
+    ]
+  }
+}
