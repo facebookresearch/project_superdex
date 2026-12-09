@@ -3014,6 +3014,7 @@ MOCHI_NO_INLINE void Define_bots_JointSpaceIkController(PybindRegistry& registry
       , nb::arg("obsv")
       , nb::arg("targets")
       , "Compute efforts for the controlled joints and advance the controller clock by\ncontrolDt.\n\nA controller or IK failure is not an error: the efforts are then the\nfault-policy command and\n:meth:`~superdex.robotics.JointSpaceIkController.did_last_update_fail` reports\nit. Errors are reserved for misuse, such as mismatched observations.\n\nArgs:\n    obsv (JointSpaceIkControllerObsv): Current state.\n    targets (ArrayLikeTransformRT): One task-frame pose per task, in the model\n        root frame.\n\nReturns:\n    Efforts for the controlled joints [Nm].\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+      , nb::call_policy<mochi::KeepSelfAliveIfBound>()
     )
     .def("reset", &superdex::robotics::JointSpaceIkController::Reset
       , "Restart from the next observed state: the IK command jumps to it and the fault\nlatch clears. That update ignores its targets, so every task holds its current\npose (read it with\n:meth:`~superdex.robotics.JointSpaceIkController.get_ik_task_pose`); targets\napply from the update after."
@@ -3039,6 +3040,7 @@ MOCHI_NO_INLINE void Define_bots_JointSpaceIkController(PybindRegistry& registry
     )
     .def("get_last_reference_positions", &superdex::robotics::JointSpaceIkController::GetLastReferencePositions
       , "Joint reference of the last update, in controlled-joint order [rad].\n\nReturns:\n    Reference positions."
+      , nb::call_policy<mochi::KeepSelfAliveIfBound>()
     )
     .def("get_ik_task_pose", &superdex::robotics::JointSpaceIkController::GetIkTaskPose
       , nb::arg("task")
@@ -3049,6 +3051,7 @@ MOCHI_NO_INLINE void Define_bots_JointSpaceIkController(PybindRegistry& registry
     )
     .def("get_ik_collision_rows", &superdex::robotics::JointSpaceIkController::GetIkCollisionRows
       , "The collision rows of the last IK solve, 10 values each: pair index (in the\ngeometry's pair order), gap [m], witness points on the first and second body\n(model root frame) [m], the bound on a'v [m/s], and the slack a'v - bound [m/s]\nof the solve's velocity (zero when the row binds).\n\nReturns:\n    Row values."
+      , nb::call_policy<mochi::KeepSelfAliveIfBound>()
     )
     .def("get_effort_clamped_ticks", &superdex::robotics::JointSpaceIkController::GetEffortClampedTicks
       , "Updates whose command the effort limits clamped.\n\nReturns:\n    Clamped ticks."
@@ -3360,6 +3363,7 @@ MOCHI_NO_INLINE void Define_bots_BotScene(PybindRegistry& registry) {
       , nb::arg("prefab_name")
       , nb::arg("world_from_instance")
       , "Spawn a spawnable prefab under an instance name at a world pose.\n\nInstances are keyed by instance name, not prefab name, so the same prefab may be\nspawned any number of times. The instance name prefixes the created actor names,\nand is the identity the rest of the pipeline keys off (the recorded HDF5 object\nid and the dataset/replay feature key; see\n:attr:`~superdex.robotics.SpawnEntry.name`). The instance does not replace the\nscene's gravity or solver settings. A .superdex_bot / .superdex_bot_archive\nspawnable is instantiated as an articulated Bot named after the instance and\nrooted at worldFromInstance; the instance owns it.\n\nArgs:\n    instance_name (str): Unique, non-empty instance name; must not already be\n        live.\n    prefab_name (str): Spawnable-prefab name declared in this scene.\n    world_from_instance (TransformRT): Instance root pose in world space.\n\nReturns:\n    Actor handles in prefab AddToScene order (for a bot, its articulated actor),\n    or empty on error. Valid until the instance is destroyed.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+      , nb::call_policy<mochi::KeepSelfAliveIfBound>()
     )
     .def("spawn_prefab_instance", [](superdex::robotics::BotScene& self, std::string_view instance_name, std::string_view prefab_name, mochi::TransformRT const& world_from_instance, std::string_view edit) {
       mochi::Error error;
@@ -3374,6 +3378,7 @@ MOCHI_NO_INLINE void Define_bots_BotScene(PybindRegistry& registry) {
       , nb::arg("world_from_instance")
       , nb::arg("edit")
       , "Like the overload above, with an edit set in the prefab before its shapes load,\ne.g. to rebuild a recorded spawn.\n\nAn empty edit changes nothing; one that does not fit the prefab spawns nothing.\n\nArgs:\n    instance_name (str): Unique, non-empty instance name; must not already be\n        live.\n    prefab_name (str): Spawnable-prefab name declared in this scene.\n    world_from_instance (TransformRT): Instance root pose in world space.\n    edit (str): The fields to set in the prefab, as a JSON object (`DiffPrefab`\n        writes one).\n\nReturns:\n    Actor handles in prefab AddToScene order, or empty on error. Valid until the\n    instance is destroyed.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+      , nb::call_policy<mochi::KeepSelfAliveIfBound>()
     )
     .def("destroy_prefab_instance", [](superdex::robotics::BotScene& self, std::string_view instance_name) {
       mochi::Error error;
@@ -3391,6 +3396,7 @@ MOCHI_NO_INLINE void Define_bots_BotScene(PybindRegistry& registry) {
     .def("get_prefab_instance_actors", &superdex::robotics::BotScene::GetPrefabInstanceActors
       , nb::arg("instance_name")
       , "Get the actor handles of a live prefab instance.\n\nArgs:\n    instance_name (str): Name of a prefab instance.\n\nReturns:\n    Actor handles in prefab AddToScene order, or empty if no such instance is\n    live."
+      , nb::call_policy<mochi::KeepSelfAliveIfBound>()
     )
     .def("get_prefab_instance_names", &superdex::robotics::BotScene::GetPrefabInstanceNames
       , "Get the names of every live prefab instance.\n\nReturns:\n    Instance names in creation order."
@@ -3439,10 +3445,11 @@ MOCHI_NO_INLINE void Define_bots_BotScene(PybindRegistry& registry) {
     )
     .def("get_sensor_outputs", &superdex::robotics::BotScene::GetSensorOutputs
       , "Enumerate the graph's current selected outputs in dependency order. Borrowed\nview invalidated by graph mutation or destruction; empty while unbuilt."
+      , nb::call_policy<mochi::KeepSelfAliveIfBound>()
     )
     .def("get_bot_scene_prefab", &superdex::robotics::BotScene::GetBotScenePrefab
       , "Get the original parameters this BotScene was loaded from.\n\nReturns:\n    Original scene parameters, or an empty prefab if this BotScene is moved\n    from."
-      , nb::rv_policy::reference
+      , nb::rv_policy::reference, nb::call_policy<mochi::KeepSelfAliveIfBound>()
     )
     .def("get_controller_handle", &superdex::robotics::BotScene::GetControllerHandle
       , nb::arg("key")

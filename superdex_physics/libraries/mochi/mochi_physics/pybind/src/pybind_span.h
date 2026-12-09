@@ -245,19 +245,6 @@ struct type_caster<mochi::Span<T>> {
 
 namespace mochi {
 
-// nb::keep_alive<0, 1>, but only for results that are C++ objects, such as a copy of a view, which
-// still points into the memory the view borrows. Other results, such as the str a StringView
-// becomes, own their data (and couldn't hold the reference anyway).
-struct KeepSelfAliveIfBound {
-  static void precall(PyObject** /*args*/, size_t /*nargs*/, nanobind::detail::cleanup_list*) {}
-
-  static void postcall(PyObject** args, size_t /*nargs*/, nanobind::handle result) {
-    if (result.is_valid() && nanobind::inst_check(result)) {
-      nanobind::detail::keep_alive(result.ptr(), args[0]);
-    }
-  }
-};
-
 // With kElementsAreViews, the elements are views (e.g. SensorGraphNodeView), and nothing would keep
 // the memory they point into alive: Python can't put elements into the span, and each view it reads
 // keeps the span alive, so there's no tolist or copy.

@@ -75,6 +75,20 @@ inline std::string ToPyReplString(T const& obj) {
 template <class T>
 void DefOptional(nb::module_& /*m*/, char const* /*name*/) {}
 
+// nb::keep_alive<0, 1> for results that point into memory self keeps alive, such as a reference to
+// a member or a copy of a view. Unlike it, this skips self, which would then never be freed, and
+// results that aren't nanobind instances, such as the str a StringView becomes: it owns its data,
+// and nb::keep_alive would raise because a str can't be weakly referenced.
+struct KeepSelfAliveIfBound {
+  static void precall(PyObject** /*args*/, size_t /*nargs*/, nb::detail::cleanup_list*) {}
+
+  static void postcall(PyObject** args, size_t /*nargs*/, nb::handle result) {
+    if (result.is_valid() && result.ptr() != args[0] && nb::inst_check(result)) {
+      nb::detail::keep_alive(result.ptr(), args[0]);
+    }
+  }
+};
+
 // Build an owning 1-D numpy array holding a copy of the given contiguous data.
 template <typename T>
 inline nb::object MakeOwningNumpy1D(T const* data, size_t size) {
