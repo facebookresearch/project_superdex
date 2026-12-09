@@ -836,6 +836,14 @@ class ActorInterfaceImpl : public ActorInterface {
     return outParams;
   }
 
+  RenderModelParams GetRenderModel(Error& error) const override {
+    MOCHI_ERROR_RETURN(error, {});
+    auto const* model = ecs::TryGet<CRenderModel const>(reg, e);
+    MOCHI_ERROR_IF_NOT(model, error, "Actor has no render model.");
+    MOCHI_ERROR_RETURN(error, {});
+    return *model;
+  }
+
   std::string_view GetContactLayer() const override {
     auto const* layer = ecs::TryGet<CContactLayer>(reg, e);
     return layer ? std::string_view(layer->name) : std::string_view();

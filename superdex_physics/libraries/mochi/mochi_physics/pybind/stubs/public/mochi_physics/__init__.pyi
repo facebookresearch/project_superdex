@@ -5376,6 +5376,45 @@ class RecenteringParams:
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
 
+class RenderModelParams:
+    """A render model that draws an actor, such as a glTF file: a model point p lands
+    at :attr:`actor_from_model` applied to (:attr:`scale` * p): scale along the
+    model's own axes first, then rotation, then translation.
+
+    Note:
+        SuperDex Physics does not use it for simulation; it keeps it for tools that
+        draw the actor.
+
+    See Also:
+        :attr:`~superdex.physics.RigidActorParams.render_model`,
+        :attr:`~superdex.physics.ArticulatedLinkParams.render_model`,
+        :meth:`~superdex.physics.Actor.get_render_model`
+    """
+    file: str
+    """Path of the render model file, kept as given. SuperDex Physics does not open it.
+    """
+    @property
+    def scale(self) -> Real3:
+        """Scale [x, y, z] along the model's own axes, applied first."""
+    @scale.setter
+    def scale(self, value: Real3Like) -> None: ...
+    actor_from_model: TransformRT
+    """Rotation and translation of the model in the actor's frame, applied after
+    :attr:`~superdex.physics.RenderModelParams.scale`.
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        file: str = ...,
+        scale: Real3Like = ...,
+        actor_from_model: TransformRT = ...,
+    ) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
 class BoundarySubsamplingParams:
     """Parameters for subsampling boundary integrals such as contact.
 
@@ -5865,6 +5904,13 @@ class RigidActorParams:
         """
     @angular_velocity.setter
     def angular_velocity(self, value: Optional[Real3Like]) -> None: ...
+    render_model: Optional[RenderModelParams]
+    """Optional render model that draws the actor.
+
+    See Also:
+        :class:`~superdex.physics.RenderModelParams`,
+        :meth:`~superdex.physics.Actor.get_render_model`
+    """
     @overload
     def __init__(self) -> None: ...
     @overload
@@ -5888,6 +5934,7 @@ class RigidActorParams:
         boundary_subsampling: Optional[BoundarySubsamplingParams] = ...,
         linear_velocity: Optional[Real3Like] = ...,
         angular_velocity: Optional[Real3Like] = ...,
+        render_model: Optional[RenderModelParams] = ...,
     ) -> None: ...
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
@@ -6902,6 +6949,13 @@ class ArticulatedLinkParams:
         :attr:`~superdex.physics.ArticulatedLinkParams.boundary_element_type` =
         :class:`P1Q1 <superdex.physics.ActorBoundaryElementType>`.
     """
+    render_model: Optional[RenderModelParams]
+    """Optional render model that draws the link, in the link actor's frame.
+
+    See Also:
+        :class:`~superdex.physics.RenderModelParams`,
+        :meth:`~superdex.physics.Actor.get_render_model`
+    """
     @overload
     def __init__(self) -> None: ...
     @overload
@@ -6922,6 +6976,7 @@ class ArticulatedLinkParams:
         moment_of_inertia: Optional[Real6Like] = ...,
         boundary_element_type: ActorBoundaryElementType | int = ...,
         boundary_subsampling: Optional[BoundarySubsamplingParams] = ...,
+        render_model: Optional[RenderModelParams] = ...,
     ) -> None: ...
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
@@ -11279,6 +11334,20 @@ class Actor:
             :meth:`~superdex.physics.Scene.enable_layer_contact_asymmetric`,
             :meth:`~superdex.physics.Scene.enable_layer_contact_symmetric`
         """
+    def get_render_model(self) -> RenderModelParams:
+        """Get the render model the actor was created with.
+
+        Returns:
+            The render model. Errors if the actor was created without one.
+
+        Raises:
+            :class:`~superdex.physics.Error`: If an error occurs.
+
+        See Also:
+            :class:`~superdex.physics.RenderModelParams`,
+            :attr:`~superdex.physics.RigidActorParams.render_model`,
+            :attr:`~superdex.physics.ArticulatedLinkParams.render_model`
+        """
     def get_num_dofs(self) -> int:
         """Get the number of degrees of freedom (DoFs) of the actor.
 
@@ -14506,6 +14575,7 @@ class Scene:
         boundary_subsampling: Optional[BoundarySubsamplingParams] = ...,
         linear_velocity: Optional[Real3Like] = ...,
         angular_velocity: Optional[Real3Like] = ...,
+        render_model: Optional[RenderModelParams] = ...,
     ) -> Optional[Actor]: ...
     @overload
     def create_soft_actor(self, params: SoftActorParams) -> Optional[Actor]:

@@ -97,6 +97,18 @@ struct RecenteringParams {
 #endif
 };
 
+struct RenderModelParams {
+  DynamicString file;
+
+  Real3 scale = {1_r, 1_r, 1_r};
+
+  TransformRT actorFromModel;
+
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(RenderModelParams const&) const = default;
+#endif
+};
+
 struct BoundarySubsamplingParams {
   real subsamplingDensity = 1_r;
 
@@ -173,6 +185,8 @@ struct RigidActorParams {
   std::optional<Real3> linearVelocity;
 
   std::optional<Real3> angularVelocity;
+
+  std::optional<RenderModelParams> renderModel;
 
 #if MOCHI_LANGUAGE_CPP20
   bool operator==(RigidActorParams const&) const = default;
@@ -361,6 +375,7 @@ struct ArticulatedLinkParams {
   std::optional<Real6> momentOfInertia;
   ActorBoundaryElementType boundaryElementType = ActorBoundaryElementType::Default;
   std::optional<BoundarySubsamplingParams> boundarySubsampling;
+  std::optional<RenderModelParams> renderModel;
 
 #if MOCHI_LANGUAGE_CPP20
   bool operator==(ArticulatedLinkParams const&) const = default;

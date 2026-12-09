@@ -47,6 +47,7 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CPrevRigidVelocity>(reg);
   ecs::RegisterComponent<CRecenteringParams>(reg);
   ecs::RegisterComponent<CRecenteringPivotNode>(reg);
+  ecs::RegisterComponent<CRenderModel>(reg);
   ecs::RegisterComponent<CRootTransform>(reg);
   ecs::RegisterComponent<CSceneGravity>(reg);
   ecs::RegisterComponent<CSceneTime>(reg);

@@ -598,6 +598,13 @@ class Actor [no_init, no_destruct, use_scene] {
   // @see GetContactLayer, Scene::EnableLayerContactAsymmetric, Scene::EnableLayerContactSymmetric
   fn SetContactLayer(StringView const& layer) -> void [pure, virtual];
 
+  // @brief Get the render model the actor was created with.
+  //
+  // @return The render model. Errors if the actor was created without one.
+  //
+  // @see RenderModelParams, RigidActorParams::renderModel, ArticulatedLinkParams::renderModel
+  fn GetRenderModel() -> RenderModelParams [pure, virtual, const, mochi_error, nodiscard];
+
   # Raw DoFs
   // @brief Get the number of degrees of freedom (DoFs) of the actor.
   //

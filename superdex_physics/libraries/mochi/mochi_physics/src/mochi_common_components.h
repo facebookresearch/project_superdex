@@ -319,6 +319,9 @@ template <TimeStep kTimeStep>
 
 using CRecenteringParams = RecenteringParams;
 
+// Only on actors created with a render model.
+using CRenderModel = RenderModelParams;
+
 // Index of the node whose motion drives recentering for shell and rod actors.
 struct CRecenteringPivotNode {
   int index = 0;

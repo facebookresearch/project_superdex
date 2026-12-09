@@ -34,6 +34,23 @@ class TestActor(MochiTestBase):
         self.assertEqual(2.34e9, actor.get_contact_params().penalty_coefficient)
         mochi.destroy_scene(scene)
 
+    def test_actor_get_render_model(self):
+        scene = mochi.create_scene("My Scene")
+        params = mochi.RigidActorParams()
+        params.shape = mochi.create_tet_mesh_shape(
+            small_cube_tet_mesh_coordinates, small_cube_tet_mesh_connectivity
+        )
+        model = mochi.RenderModelParams()
+        model.file = "models/cube.glb"
+        model.scale = [1.0, 2.0, 3.0]
+        params.render_model = model
+        actor = scene.create_rigid_actor(params)
+        self.assertEqual("models/cube.glb", actor.get_render_model().file)
+        self.assertEqual(model, actor.get_render_model())
+        with self.assertRaises(mochi.Error):
+            self._create_rigid_box_actor(scene).get_render_model()
+        mochi.destroy_scene(scene)
+
     def test_actor_set_root_transform(self):
         scene = mochi.create_scene("My Scene")
         actor = self._create_rigid_box_actor(scene)

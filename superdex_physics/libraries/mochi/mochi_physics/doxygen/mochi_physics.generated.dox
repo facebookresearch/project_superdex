@@ -672,6 +672,30 @@
 /// @note Recentering is applied if either rotation or translation change more than their respective thresholds.
 ///
 
+/// @struct mochi::RenderModelParams
+///
+/// @brief A render model that draws an actor, such as a glTF file: a model point p lands at @ref mochi::RenderModelParams::actorFromModel "actorFromModel" applied to (@ref mochi::RenderModelParams::scale "scale" * p): scale along the model's own axes first, then rotation, then translation.
+///
+/// @note SuperDex Physics does not use it for simulation; it keeps it for tools that draw the actor.
+///
+/// @see @ref mochi::RigidActorParams::renderModel "RigidActorParams::renderModel", @ref mochi::ArticulatedLinkParams::renderModel "ArticulatedLinkParams::renderModel", @ref mochi::Actor::GetRenderModel "Actor::GetRenderModel"
+///
+
+/// @var mochi::RenderModelParams::file
+///
+/// @brief Path of the render model file, kept as given. SuperDex Physics does not open it.
+///
+
+/// @var mochi::RenderModelParams::scale
+///
+/// @brief Scale [x, y, z] along the model's own axes, applied first.
+///
+
+/// @var mochi::RenderModelParams::actorFromModel
+///
+/// @brief Rotation and translation of the model in the actor's frame, applied after @ref mochi::RenderModelParams::scale "scale".
+///
+
 /// @struct mochi::BoundarySubsamplingParams
 ///
 /// @brief Parameters for subsampling boundary integrals such as contact.
@@ -1030,6 +1054,13 @@
 /// @note Not valid for static rigid actors.
 ///
 /// @see @ref mochi::Actor::GetAngularVelocity "Actor::GetAngularVelocity", @ref mochi::Actor::SetVelocity "Actor::SetVelocity"
+///
+
+/// @var mochi::RigidActorParams::renderModel
+///
+/// @brief Optional render model that draws the actor.
+///
+/// @see @ref mochi::RenderModelParams "RenderModelParams", @ref mochi::Actor::GetRenderModel "Actor::GetRenderModel"
 ///
 
 /// @struct mochi::SoftActorParams
@@ -1702,6 +1733,13 @@
 ///
 /// @note Reduces computational cost by using fewer sample points.
 /// @note For best performance, combine subsampling with @ref mochi::ArticulatedLinkParams::boundaryElementType "boundaryElementType" = @ref mochi::ActorBoundaryElementType::P1Q1 "ActorBoundaryElementType::P1Q1".
+///
+
+/// @var mochi::ArticulatedLinkParams::renderModel
+///
+/// @brief Optional render model that draws the link, in the link actor's frame.
+///
+/// @see @ref mochi::RenderModelParams "RenderModelParams", @ref mochi::Actor::GetRenderModel "Actor::GetRenderModel"
 ///
 
 /// @struct mochi::ArticulatedSkinParams
@@ -4308,6 +4346,16 @@
 /// @note Has no effect on articulated links without a shape, which have no contact layer.
 ///
 /// @see @ref mochi::Actor::GetContactLayer "GetContactLayer", @ref mochi::Scene::EnableLayerContactAsymmetric "Scene::EnableLayerContactAsymmetric", @ref mochi::Scene::EnableLayerContactSymmetric "Scene::EnableLayerContactSymmetric"
+///
+
+/// @fn RenderModelParams mochi::Actor::GetRenderModel(Error& error) const
+///
+/// @brief Get the render model the actor was created with.
+///
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+/// @return The render model. Errors if the actor was created without one.
+///
+/// @see @ref mochi::RenderModelParams "RenderModelParams", @ref mochi::RigidActorParams::renderModel "RigidActorParams::renderModel", @ref mochi::ArticulatedLinkParams::renderModel "ArticulatedLinkParams::renderModel"
 ///
 
 /// @fn int mochi::Actor::GetNumDofs() const

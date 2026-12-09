@@ -111,7 +111,7 @@ MOCHI_NO_INLINE void Define_prefab_SceneParams(PybindRegistry& registry) {
 
 MOCHI_NO_INLINE void Define_prefab_RigidActorPrefab(PybindRegistry& registry) {
   registry.GetClass<mochi::prefab::RigidActorPrefab, mochi::RigidActorParams>()
-    .def("__init__", [](mochi::prefab::RigidActorPrefab* self, nb::object name, nb::object layer, nb::object shape, nb::object world_from_local, nb::object collider_type, nb::object is_static, nb::object contact, nb::object sdf, nb::object has_gravity, nb::object density, nb::object mass, nb::object center_of_mass, nb::object moment_of_inertia, nb::object boundary_element_type, nb::object boundary_subsampling, nb::object linear_velocity, nb::object angular_velocity, nb::object comment, nb::object shape_file, nb::object scale, nb::object shape_rotation, nb::object shape_translation, nb::object rotation, nb::object translation, nb::object render_model_file, nb::object render_model_scale, nb::object render_model_rotation, nb::object render_model_translation) {
+    .def("__init__", [](mochi::prefab::RigidActorPrefab* self, nb::object name, nb::object layer, nb::object shape, nb::object world_from_local, nb::object collider_type, nb::object is_static, nb::object contact, nb::object sdf, nb::object has_gravity, nb::object density, nb::object mass, nb::object center_of_mass, nb::object moment_of_inertia, nb::object boundary_element_type, nb::object boundary_subsampling, nb::object linear_velocity, nb::object angular_velocity, nb::object render_model, nb::object comment, nb::object shape_file, nb::object scale, nb::object shape_rotation, nb::object shape_translation, nb::object rotation, nb::object translation, nb::object render_model_file, nb::object render_model_scale, nb::object render_model_rotation, nb::object render_model_translation) {
       mochi::prefab::RigidActorPrefab result{};
       result.name = nb::cast<mochi::DynamicString>(name);
       result.layer = nb::cast<mochi::DynamicString>(layer);
@@ -130,6 +130,7 @@ MOCHI_NO_INLINE void Define_prefab_RigidActorPrefab(PybindRegistry& registry) {
       result.boundarySubsampling = nb::cast<std::optional<mochi::BoundarySubsamplingParams>>(boundary_subsampling);
       result.linearVelocity = nb::cast<std::optional<mochi::Real3>>(linear_velocity);
       result.angularVelocity = nb::cast<std::optional<mochi::Real3>>(angular_velocity);
+      result.renderModel = nb::cast<std::optional<mochi::RenderModelParams>>(render_model);
       result.comment = nb::cast<std::optional<mochi::DynamicString>>(comment);
       result.shapeFile = nb::cast<mochi::DynamicString>(shape_file);
       result.scale = nb::cast<mochi::Real3>(scale);
@@ -161,6 +162,7 @@ MOCHI_NO_INLINE void Define_prefab_RigidActorPrefab(PybindRegistry& registry) {
       , nb::arg("boundary_subsampling").sig("...") = mochi::prefab::RigidActorPrefab{}.boundarySubsampling
       , nb::arg("linear_velocity").sig("...") = mochi::prefab::RigidActorPrefab{}.linearVelocity
       , nb::arg("angular_velocity").sig("...") = mochi::prefab::RigidActorPrefab{}.angularVelocity
+      , nb::arg("render_model").sig("...") = mochi::prefab::RigidActorPrefab{}.renderModel
       , nb::arg("comment").sig("...") = mochi::prefab::RigidActorPrefab{}.comment
       , nb::arg("shape_file") = mochi::prefab::RigidActorPrefab{}.shapeFile
       , nb::arg("scale").sig("...") = mochi::prefab::RigidActorPrefab{}.scale
@@ -497,7 +499,7 @@ MOCHI_NO_INLINE void Define_prefab_ArticulatedJointPrefab(PybindRegistry& regist
 
 MOCHI_NO_INLINE void Define_prefab_ArticulatedLinkPrefab(PybindRegistry& registry) {
   registry.GetClass<mochi::prefab::ArticulatedLinkPrefab, mochi::ArticulatedLinkParams>()
-    .def("__init__", [](mochi::prefab::ArticulatedLinkPrefab* self, nb::object name, nb::object parent_link, nb::object parent_joint_from_link, nb::object shape, nb::object layer, nb::object collider_type, nb::object contact, nb::object has_gravity, nb::object density, nb::object mass, nb::object center_of_mass, nb::object moment_of_inertia, nb::object boundary_element_type, nb::object boundary_subsampling, nb::object shape_file, nb::object shape_scale, nb::object shape_rotation, nb::object shape_translation, nb::object render_model_file, nb::object render_model_scale, nb::object render_model_rotation, nb::object render_model_translation) {
+    .def("__init__", [](mochi::prefab::ArticulatedLinkPrefab* self, nb::object name, nb::object parent_link, nb::object parent_joint_from_link, nb::object shape, nb::object layer, nb::object collider_type, nb::object contact, nb::object has_gravity, nb::object density, nb::object mass, nb::object center_of_mass, nb::object moment_of_inertia, nb::object boundary_element_type, nb::object boundary_subsampling, nb::object render_model, nb::object shape_file, nb::object shape_scale, nb::object shape_rotation, nb::object shape_translation, nb::object render_model_file, nb::object render_model_scale, nb::object render_model_rotation, nb::object render_model_translation) {
       mochi::prefab::ArticulatedLinkPrefab result{};
       result.name = nb::cast<mochi::DynamicString>(name);
       result.parentLink = nb::cast<int>(parent_link);
@@ -513,6 +515,7 @@ MOCHI_NO_INLINE void Define_prefab_ArticulatedLinkPrefab(PybindRegistry& registr
       result.momentOfInertia = nb::cast<std::optional<mochi::Real6>>(moment_of_inertia);
       result.boundaryElementType = nb::cast<mochi::ActorBoundaryElementType>(boundary_element_type);
       result.boundarySubsampling = nb::cast<std::optional<mochi::BoundarySubsamplingParams>>(boundary_subsampling);
+      result.renderModel = nb::cast<std::optional<mochi::RenderModelParams>>(render_model);
       result.shapeFile = nb::cast<mochi::DynamicString>(shape_file);
       result.shapeScale = nb::cast<mochi::Real3>(shape_scale);
       result.shapeRotation = nb::cast<mochi::Quaternion>(shape_rotation);
@@ -538,6 +541,7 @@ MOCHI_NO_INLINE void Define_prefab_ArticulatedLinkPrefab(PybindRegistry& registr
       , nb::arg("moment_of_inertia").sig("...") = mochi::prefab::ArticulatedLinkPrefab{}.momentOfInertia
       , nb::arg("boundary_element_type") = mochi::prefab::ArticulatedLinkPrefab{}.boundaryElementType
       , nb::arg("boundary_subsampling").sig("...") = mochi::prefab::ArticulatedLinkPrefab{}.boundarySubsampling
+      , nb::arg("render_model").sig("...") = mochi::prefab::ArticulatedLinkPrefab{}.renderModel
       , nb::arg("shape_file") = mochi::prefab::ArticulatedLinkPrefab{}.shapeFile
       , nb::arg("shape_scale").sig("...") = mochi::prefab::ArticulatedLinkPrefab{}.shapeScale
       , nb::arg("shape_rotation").sig("...") = mochi::prefab::ArticulatedLinkPrefab{}.shapeRotation

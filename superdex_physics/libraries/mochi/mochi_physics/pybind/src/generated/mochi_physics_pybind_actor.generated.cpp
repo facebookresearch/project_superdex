@@ -346,6 +346,16 @@ MOCHI_NO_INLINE void Define_Actor(PybindRegistry& registry) {
       , nb::arg("layer")
       , "Set the name of the contact layer of the actor.\n\nArgs:\n    layer (str): Contact layer name to set.\n\nNote:\n    Has no effect on articulated links without a shape, which have no contact\n    layer.\n\nSee Also:\n    :meth:`~superdex.physics.Actor.get_contact_layer`,\n    :meth:`~superdex.physics.Scene.enable_layer_contact_asymmetric`,\n    :meth:`~superdex.physics.Scene.enable_layer_contact_symmetric`"
     )
+    .def("get_render_model", [](mochi::Actor& self) {
+      mochi::Error error;
+      auto result = self.GetRenderModel(error);
+      if (!error.IsOK()) {
+        throw MochiErrorException(error);
+      }
+      return result;
+    }
+      , "Get the render model the actor was created with.\n\nReturns:\n    The render model. Errors if the actor was created without one.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nSee Also:\n    :class:`~superdex.physics.RenderModelParams`,\n    :attr:`~superdex.physics.RigidActorParams.render_model`,\n    :attr:`~superdex.physics.ArticulatedLinkParams.render_model`"
+    )
     .def("get_num_dofs", &mochi::Actor::GetNumDofs
       , "Get the number of degrees of freedom (DoFs) of the actor.\n\nReturns:\n    Number of degrees of freedom of the actor.\n\nNote:\n    Returns zero for actors without degrees of freedom (e.g., standalone static\n    actors).\n\nNote:\n    For rod actors, there are 4 DoFs per node, in the layout of\n    :meth:`~superdex.physics.Actor.get_dof_values`."
     )

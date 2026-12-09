@@ -78,6 +78,24 @@ struct RecenteringParams [equality(default)] {
   real translationEpsilon [units("m")] = 0;
 };
 
+// @brief A render model that draws an actor, such as a glTF file: a model point p lands at
+// @ref actorFromModel applied to (@ref scale * p): scale along the model's own axes first, then
+// rotation, then translation.
+//
+// @note SuperDex Physics does not use it for simulation; it keeps it for tools that draw the actor.
+//
+// @see RigidActorParams::renderModel, ArticulatedLinkParams::renderModel, Actor::GetRenderModel
+struct RenderModelParams [equality(default)] {
+  // @brief Path of the render model file, kept as given. SuperDex Physics does not open it.
+  DynamicString file;
+
+  // @brief Scale [x, y, z] along the model's own axes, applied first.
+  Real3 scale = kReal3Ones;
+
+  // @brief Rotation and translation of the model in the actor's frame, applied after @ref scale.
+  TransformRT actorFromModel;
+};
+
 // @brief Parameters for subsampling boundary integrals such as contact.
 //
 // @details Subsampling reduces the number of boundary sample points used for contact and other
@@ -391,6 +409,11 @@ struct RigidActorParams [equality(default)] {
   //
   // @see Actor::GetAngularVelocity, Actor::SetVelocity
   Optional<Real3> angularVelocity [units("rad/s")];
+
+  // @brief Optional render model that draws the actor.
+  //
+  // @see RenderModelParams, Actor::GetRenderModel
+  Optional<RenderModelParams> renderModel;
 };
 
 // @brief Parameters to create a soft deformable actor.
@@ -1035,6 +1058,11 @@ struct ArticulatedLinkParams [equality(default)] {
   // @note For best performance, combine subsampling with @ref boundaryElementType = @ref
   // ActorBoundaryElementType::P1Q1.
   Optional<BoundarySubsamplingParams> boundarySubsampling;
+
+  // @brief Optional render model that draws the link, in the link actor's frame.
+  //
+  // @see RenderModelParams, Actor::GetRenderModel
+  Optional<RenderModelParams> renderModel;
 };
 
 // @brief Optional skinned mesh attached to an articulated actor for collision and rendering.

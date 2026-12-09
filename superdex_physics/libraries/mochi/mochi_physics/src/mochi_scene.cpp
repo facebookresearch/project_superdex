@@ -1787,6 +1787,9 @@ Actor* SceneImpl::CreateRigidActorImpl(
   // Add all the other components without the help of the virtual API pointer
   InitRigidActor(_registry, e, params, useContact, shapePtr, error);
   MOCHI_DESTROY_AND_RETURN_IF_ERROR();
+  if (params.renderModel.has_value()) {
+    _registry.emplace<CRenderModel>(e, *params.renderModel);
+  }
 
   // Initialization specific to a differentiable scene
   if (!params.isStatic && _registry.try_ctx<TagDifferentiableScene>()) {
@@ -2298,6 +2301,7 @@ void SceneImpl::CreateArticulatedLinkActorsImpl(
     linkParams.momentOfInertia = link.momentOfInertia;
     linkParams.boundaryElementType = link.boundaryElementType;
     linkParams.boundarySubsampling = link.boundarySubsampling;
+    linkParams.renderModel = link.renderModel;
     linkParams.worldFromLocal = rootTransform * transforms[i];
 
     // Name formatting

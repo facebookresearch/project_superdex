@@ -754,6 +754,7 @@ class BotLinkPrefab(mochi_physics.prefab.ArticulatedLinkPrefab):
         moment_of_inertia: Optional[mochi_physics.Real6Like] = ...,
         boundary_element_type: mochi_physics.ActorBoundaryElementType | int = ...,
         boundary_subsampling: Optional[mochi_physics.BoundarySubsamplingParams] = ...,
+        render_model: Optional[mochi_physics.RenderModelParams] = ...,
         shape_file: str = ...,
         shape_scale: mochi_physics.Real3Like = ...,
         shape_rotation: mochi_physics.QuaternionLike = ...,

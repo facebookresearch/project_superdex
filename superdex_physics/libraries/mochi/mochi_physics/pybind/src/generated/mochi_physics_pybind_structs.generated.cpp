@@ -36,6 +36,7 @@ namespace mochi {
 void mochi::DeclareMochiPhysics_MochiPhysicsStructs([[maybe_unused]] nb::module_& m, [[maybe_unused]] PybindRegistry& registry) {
   registry.StoreClass(nb::class_<mochi::SolverParams>(m, "SolverParams", "Simulation solver configuration parameters."));
   registry.StoreClass(nb::class_<mochi::RecenteringParams>(m, "RecenteringParams", "Parameters controlling recentering behavior for standalone soft, shell, and rod\nactors.\n\nRecentering transfers bulk motion from local simulation coordinates into the\nactor's root transform. This makes the root transform approximately follow the\nactor while keeping local displacements small, even when the actor travels far\nfrom its initial position. Keeping local values near the scale of the actor\nreduces floating-point roundoff and loss of precision.\n\nSoft actors recenter both translation and rotation around a rigid pivot,\ntypically near the center of mass. Shell and rod actors use a pivot node near\nthe centroid of the reference mesh. Because that pivot carries no rotation, they\nrecenter translation only and :attr:`rotation_epsilon_deg` has no effect.\n\nNote:\n    World-space boundary condition targets remain valid under recentering.\n    Targets recomputed from the current root transform (e.g. by re-adding\n    :meth:`~superdex.physics.Actor.add_boundary_condition_constrained_nodes_at_rest`\n    after the actor has moved) follow the recentered frame instead of staying\n    fixed in world space.\n\nNote:\n    When recentering is disabled, local-space displacement values can become\n    very large if the actor moves far from its starting position. This may be\n    problematic due to finite-precision arithmetic.\n\nNote:\n    When recentering is enabled, the root transform follows the actor, and\n    local-space data (displacements, DoF values, and node positions) are\n    expressed relative to it. For soft actors it rotates and translates, so\n    local-space displacements reflect only deformation. For shell and rod actors\n    it only translates, so local-space displacements still include global\n    rotation.\n\nSee Also:\n    :meth:`~superdex.physics.Actor.get_recentering_params`,\n    :meth:`~superdex.physics.Actor.set_recentering_params`"));
+  registry.StoreClass(nb::class_<mochi::RenderModelParams>(m, "RenderModelParams", "A render model that draws an actor, such as a glTF file: a model point p lands\nat :attr:`actor_from_model` applied to (:attr:`scale` * p): scale along the\nmodel's own axes first, then rotation, then translation.\n\nNote:\n    SuperDex Physics does not use it for simulation; it keeps it for tools that\n    draw the actor.\n\nSee Also:\n    :attr:`~superdex.physics.RigidActorParams.render_model`,\n    :attr:`~superdex.physics.ArticulatedLinkParams.render_model`,\n    :meth:`~superdex.physics.Actor.get_render_model`"));
   registry.StoreClass(nb::class_<mochi::BoundarySubsamplingParams>(m, "BoundarySubsamplingParams", "Parameters for subsampling boundary integrals such as contact.\n\nSubsampling reduces the number of boundary sample points used for contact and\nother boundary integrals, which can improve performance at the cost of accuracy."));
   registry.StoreClass(nb::class_<mochi::ContactPairParamsOverride>(m, "ContactPairParamsOverride", "Optional contact-response parameter replacements for an unordered actor pair.\n\nEach present field replaces the value normally combined from the two actors. An\nabsent field retains the existing combination rule.\n\nNote:\n    Present fields have the same validity requirements as the corresponding\n    :class:`~superdex.physics.ContactParams` fields. A present zero is a value\n    subject to those requirements, not an absent field."));
   registry.StoreClass(nb::class_<mochi::ArticulatedShapeInfo>(m, "ArticulatedShapeInfo", "Information describing an articulated shape's kinematic structure.\n\nProvides read-only access to an articulated shape's links, joints, and\nhierarchy. This information is immutable once the shape is created and defines\nthe articulation's topology and configuration limits.\n\nNote:\n    Number of joints = number of links + number of cycle joints.\n\nSee Also:\n    :meth:`~superdex.physics.Actor.get_articulated_shape_info`,\n    :func:`~superdex.physics.get_articulated_shape_info`"));
@@ -136,6 +137,32 @@ MOCHI_NO_INLINE void Define_RecenteringParams(PybindRegistry& registry) {
     .def_rw("use_recentering", &mochi::RecenteringParams::useRecentering, "Whether recentering is enabled.")
     .def_rw("rotation_epsilon_deg", &mochi::RecenteringParams::rotationEpsilonDeg, "Minimum rotation threshold [degrees] to apply recentering.\n\nNote:\n    Recentering is applied if either rotation or translation change more than\n    their respective thresholds.")
     .def_rw("translation_epsilon", &mochi::RecenteringParams::translationEpsilon, "Minimum translation threshold [m] to apply recentering.\n\nNote:\n    Recentering is applied if either rotation or translation change more than\n    their respective thresholds.")
+  ;
+
+}
+
+MOCHI_NO_INLINE void Define_RenderModelParams(PybindRegistry& registry) {
+  registry.GetClass<mochi::RenderModelParams>()
+    .def("__init__", [](mochi::RenderModelParams* self, nb::object file, nb::object scale, nb::object actor_from_model) {
+      mochi::RenderModelParams result{};
+      result.file = nb::cast<mochi::DynamicString>(file);
+      result.scale = nb::cast<mochi::Real3>(scale);
+      result.actorFromModel = nb::cast<mochi::TransformRT>(actor_from_model);
+      new (self) mochi::RenderModelParams(std::move(result));
+    }
+      , nb::kw_only()
+      , nb::arg("file") = mochi::RenderModelParams{}.file
+      , nb::arg("scale").sig("...") = mochi::RenderModelParams{}.scale
+      , nb::arg("actor_from_model").sig("...") = mochi::RenderModelParams{}.actorFromModel
+    )
+    .def(nb::init<>())
+    .def(nb::self == nb::self)
+    .def(nb::self != nb::self)
+    .def("__copy__", [](mochi::RenderModelParams const& self) { return mochi::RenderModelParams(self); })
+    .def("__deepcopy__", [](mochi::RenderModelParams const& self, nb::dict) { return mochi::RenderModelParams(self); })
+    .def_rw("file", &mochi::RenderModelParams::file, "Path of the render model file, kept as given. SuperDex Physics does not open it.")
+    .def_prop_rw("scale", [](mochi::RenderModelParams& self) -> mochi::Real3& { return self.scale; }, [](mochi::RenderModelParams& self, nb::object val) { self.scale = nb::cast<mochi::Real3>(val); }, "Scale [x, y, z] along the model's own axes, applied first.")
+    .def_rw("actor_from_model", &mochi::RenderModelParams::actorFromModel, "Rotation and translation of the model in the actor's frame, applied after\n:attr:`~superdex.physics.RenderModelParams.scale`.")
   ;
 
 }
@@ -245,7 +272,7 @@ MOCHI_NO_INLINE void Define_StepInfo(PybindRegistry& registry) {
 
 MOCHI_NO_INLINE void Define_RigidActorParams(PybindRegistry& registry) {
   registry.GetClass<mochi::RigidActorParams>()
-    .def("__init__", [](mochi::RigidActorParams* self, nb::object name, nb::object layer, nb::object shape, nb::object world_from_local, nb::object collider_type, nb::object is_static, nb::object contact, nb::object sdf, nb::object has_gravity, nb::object density, nb::object mass, nb::object center_of_mass, nb::object moment_of_inertia, nb::object boundary_element_type, nb::object boundary_subsampling, nb::object linear_velocity, nb::object angular_velocity) {
+    .def("__init__", [](mochi::RigidActorParams* self, nb::object name, nb::object layer, nb::object shape, nb::object world_from_local, nb::object collider_type, nb::object is_static, nb::object contact, nb::object sdf, nb::object has_gravity, nb::object density, nb::object mass, nb::object center_of_mass, nb::object moment_of_inertia, nb::object boundary_element_type, nb::object boundary_subsampling, nb::object linear_velocity, nb::object angular_velocity, nb::object render_model) {
       mochi::RigidActorParams result{};
       result.name = nb::cast<mochi::DynamicString>(name);
       result.layer = nb::cast<mochi::DynamicString>(layer);
@@ -264,6 +291,7 @@ MOCHI_NO_INLINE void Define_RigidActorParams(PybindRegistry& registry) {
       result.boundarySubsampling = nb::cast<std::optional<mochi::BoundarySubsamplingParams>>(boundary_subsampling);
       result.linearVelocity = nb::cast<std::optional<mochi::Real3>>(linear_velocity);
       result.angularVelocity = nb::cast<std::optional<mochi::Real3>>(angular_velocity);
+      result.renderModel = nb::cast<std::optional<mochi::RenderModelParams>>(render_model);
       new (self) mochi::RigidActorParams(std::move(result));
     }
       , nb::kw_only()
@@ -284,6 +312,7 @@ MOCHI_NO_INLINE void Define_RigidActorParams(PybindRegistry& registry) {
       , nb::arg("boundary_subsampling").sig("...") = mochi::RigidActorParams{}.boundarySubsampling
       , nb::arg("linear_velocity").sig("...") = mochi::RigidActorParams{}.linearVelocity
       , nb::arg("angular_velocity").sig("...") = mochi::RigidActorParams{}.angularVelocity
+      , nb::arg("render_model").sig("...") = mochi::RigidActorParams{}.renderModel
     )
     .def(nb::init<>())
     .def(nb::self == nb::self)
@@ -307,6 +336,7 @@ MOCHI_NO_INLINE void Define_RigidActorParams(PybindRegistry& registry) {
     .def_prop_rw("boundary_subsampling", [](mochi::RigidActorParams& self) -> std::optional<mochi::BoundarySubsamplingParams>& { return self.boundarySubsampling; }, [](mochi::RigidActorParams& self, nb::handle val) { self.boundarySubsampling = val.is_none() ? std::optional<mochi::BoundarySubsamplingParams>{} : nb::cast<std::optional<mochi::BoundarySubsamplingParams>>(val); }, "Optional subsampling for boundary integrals such as contact.\n\nNote:\n    Reduces computational cost by using fewer sample points.\n\nNote:\n    For best performance, combine subsampling with\n    :attr:`~superdex.physics.RigidActorParams.boundary_element_type` =\n    :class:`P1Q1 <superdex.physics.ActorBoundaryElementType>`.\n\nSee Also:\n    :class:`~superdex.physics.BoundarySubsamplingParams`", nb::for_setter(nb::arg("value").none()))
     .def_prop_rw("linear_velocity", [](mochi::RigidActorParams& self) -> std::optional<mochi::Real3>& { return self.linearVelocity; }, [](mochi::RigidActorParams& self, nb::handle val) { self.linearVelocity = val.is_none() ? std::optional<mochi::Real3>{} : nb::cast<std::optional<mochi::Real3>>(val); }, "Optional initial linear velocity of the center of mass in world frame [m/s],\nzero otherwise.\n\nNote:\n    Not valid for static rigid actors.\n\nSee Also:\n    :meth:`~superdex.physics.Actor.get_linear_velocity`,\n    :meth:`~superdex.physics.Actor.set_velocity`", nb::for_setter(nb::arg("value").none()))
     .def_prop_rw("angular_velocity", [](mochi::RigidActorParams& self) -> std::optional<mochi::Real3>& { return self.angularVelocity; }, [](mochi::RigidActorParams& self, nb::handle val) { self.angularVelocity = val.is_none() ? std::optional<mochi::Real3>{} : nb::cast<std::optional<mochi::Real3>>(val); }, "Optional initial angular velocity in world frame [rad/s], zero otherwise.\n\nNote:\n    Not valid for static rigid actors.\n\nSee Also:\n    :meth:`~superdex.physics.Actor.get_angular_velocity`,\n    :meth:`~superdex.physics.Actor.set_velocity`", nb::for_setter(nb::arg("value").none()))
+    .def_prop_rw("render_model", [](mochi::RigidActorParams& self) -> std::optional<mochi::RenderModelParams>& { return self.renderModel; }, [](mochi::RigidActorParams& self, nb::handle val) { self.renderModel = val.is_none() ? std::optional<mochi::RenderModelParams>{} : nb::cast<std::optional<mochi::RenderModelParams>>(val); }, "Optional render model that draws the actor.\n\nSee Also:\n    :class:`~superdex.physics.RenderModelParams`,\n    :meth:`~superdex.physics.Actor.get_render_model`", nb::for_setter(nb::arg("value").none()))
   ;
 
 }
@@ -633,7 +663,7 @@ MOCHI_NO_INLINE void Define_ArticulatedJointParams(PybindRegistry& registry) {
 
 MOCHI_NO_INLINE void Define_ArticulatedLinkParams(PybindRegistry& registry) {
   registry.GetClass<mochi::ArticulatedLinkParams>()
-    .def("__init__", [](mochi::ArticulatedLinkParams* self, nb::object name, nb::object parent_link, nb::object parent_joint_from_link, nb::object shape, nb::object layer, nb::object collider_type, nb::object contact, nb::object has_gravity, nb::object density, nb::object mass, nb::object center_of_mass, nb::object moment_of_inertia, nb::object boundary_element_type, nb::object boundary_subsampling) {
+    .def("__init__", [](mochi::ArticulatedLinkParams* self, nb::object name, nb::object parent_link, nb::object parent_joint_from_link, nb::object shape, nb::object layer, nb::object collider_type, nb::object contact, nb::object has_gravity, nb::object density, nb::object mass, nb::object center_of_mass, nb::object moment_of_inertia, nb::object boundary_element_type, nb::object boundary_subsampling, nb::object render_model) {
       mochi::ArticulatedLinkParams result{};
       result.name = nb::cast<mochi::DynamicString>(name);
       result.parentLink = nb::cast<int>(parent_link);
@@ -649,6 +679,7 @@ MOCHI_NO_INLINE void Define_ArticulatedLinkParams(PybindRegistry& registry) {
       result.momentOfInertia = nb::cast<std::optional<mochi::Real6>>(moment_of_inertia);
       result.boundaryElementType = nb::cast<mochi::ActorBoundaryElementType>(boundary_element_type);
       result.boundarySubsampling = nb::cast<std::optional<mochi::BoundarySubsamplingParams>>(boundary_subsampling);
+      result.renderModel = nb::cast<std::optional<mochi::RenderModelParams>>(render_model);
       new (self) mochi::ArticulatedLinkParams(std::move(result));
     }
       , nb::kw_only()
@@ -666,6 +697,7 @@ MOCHI_NO_INLINE void Define_ArticulatedLinkParams(PybindRegistry& registry) {
       , nb::arg("moment_of_inertia").sig("...") = mochi::ArticulatedLinkParams{}.momentOfInertia
       , nb::arg("boundary_element_type") = mochi::ArticulatedLinkParams{}.boundaryElementType
       , nb::arg("boundary_subsampling").sig("...") = mochi::ArticulatedLinkParams{}.boundarySubsampling
+      , nb::arg("render_model").sig("...") = mochi::ArticulatedLinkParams{}.renderModel
     )
     .def(nb::init<>())
     .def(nb::self == nb::self)
@@ -686,6 +718,7 @@ MOCHI_NO_INLINE void Define_ArticulatedLinkParams(PybindRegistry& registry) {
     .def_prop_rw("moment_of_inertia", [](mochi::ArticulatedLinkParams& self) -> std::optional<mochi::Real6>& { return self.momentOfInertia; }, [](mochi::ArticulatedLinkParams& self, nb::handle val) { self.momentOfInertia = val.is_none() ? std::optional<mochi::Real6>{} : nb::cast<std::optional<mochi::Real6>>(val); }, "Moment of inertia tensor [kg·m²] at the center of mass in the actor's local\nframe.\n\nStored as [ixx, ixy, ixz, iyy, iyz, izz] using negative tensor notation:\n\n::\n\n         [ixx, ixy, ixz]   [ +∫(y²+z²)dm,  -∫(xy)dm,    -∫(xz)dm    ]\n     I = [ixy, iyy, iyz] = [ -∫(xy)dm,     +∫(x²+z²)dm, -∫(yz)dm    ]\n         [ixz, iyz, izz]   [ -∫(xz)dm,     -∫(yz)dm,    +∫(x²+y²)dm ]\n\nNote:\n    Uses negative tensor notation consistent with e.g. robotics URDF files.\n\nNote:\n    Many CAD tools (e.g., Solidworks) use positive tensor notation requiring\n    negation of off-diagonal terms. See\n    https://www.mathworks.com/help/sm/ug/specify-custom-inertia.html.\n\nNote:\n    Must be finite. A finite but physically invalid tensor (negative principal\n    moments or one violating the triangle inequality) is accepted with a\n    warning, not rejected.\n\nNote:\n    If not set, computed automatically from geometry and density.\n\nNote:\n    Usually combined with explicit centerOfMass.\n\nSee Also:\n    :attr:`~superdex.physics.ArticulatedLinkParams.center_of_mass`", nb::for_setter(nb::arg("value").none()))
     .def_rw("boundary_element_type", &mochi::ArticulatedLinkParams::boundaryElementType, "Finite element type for boundary discretization.\n\nNote:\n    Affects accuracy and performance of contact and boundary integrals.")
     .def_prop_rw("boundary_subsampling", [](mochi::ArticulatedLinkParams& self) -> std::optional<mochi::BoundarySubsamplingParams>& { return self.boundarySubsampling; }, [](mochi::ArticulatedLinkParams& self, nb::handle val) { self.boundarySubsampling = val.is_none() ? std::optional<mochi::BoundarySubsamplingParams>{} : nb::cast<std::optional<mochi::BoundarySubsamplingParams>>(val); }, "Optional subsampling for boundary integrals such as contact.\n\nNote:\n    Reduces computational cost by using fewer sample points.\n\nNote:\n    For best performance, combine subsampling with\n    :attr:`~superdex.physics.ArticulatedLinkParams.boundary_element_type` =\n    :class:`P1Q1 <superdex.physics.ActorBoundaryElementType>`.", nb::for_setter(nb::arg("value").none()))
+    .def_prop_rw("render_model", [](mochi::ArticulatedLinkParams& self) -> std::optional<mochi::RenderModelParams>& { return self.renderModel; }, [](mochi::ArticulatedLinkParams& self, nb::handle val) { self.renderModel = val.is_none() ? std::optional<mochi::RenderModelParams>{} : nb::cast<std::optional<mochi::RenderModelParams>>(val); }, "Optional render model that draws the link, in the link actor's frame.\n\nSee Also:\n    :class:`~superdex.physics.RenderModelParams`,\n    :meth:`~superdex.physics.Actor.get_render_model`", nb::for_setter(nb::arg("value").none()))
   ;
 
 }
@@ -1693,6 +1726,7 @@ MOCHI_NO_INLINE void Define_DebugDrawData(PybindRegistry& registry) {
 void mochi::DefineMochiPhysics_MochiPhysicsStructs([[maybe_unused]] nb::module_& m, [[maybe_unused]] PybindRegistry& registry) {
   Define_SolverParams(registry);
   Define_RecenteringParams(registry);
+  Define_RenderModelParams(registry);
   Define_BoundarySubsamplingParams(registry);
   Define_ContactPairParamsOverride(registry);
   Define_ArticulatedShapeInfo(registry);

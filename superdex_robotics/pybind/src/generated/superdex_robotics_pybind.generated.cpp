@@ -402,7 +402,7 @@ MOCHI_NO_INLINE void Define_bots_BotActuatorPrefab(PybindRegistry& registry) {
 
 MOCHI_NO_INLINE void Define_bots_BotLinkPrefab(PybindRegistry& registry) {
   registry.GetClass<superdex::robotics::BotLinkPrefab, mochi::prefab::ArticulatedLinkPrefab>()
-    .def("__init__", [](superdex::robotics::BotLinkPrefab* self, nb::object name, nb::object parent_link, nb::object parent_joint_from_link, nb::object shape, nb::object layer, nb::object collider_type, nb::object contact, nb::object has_gravity, nb::object density, nb::object mass, nb::object center_of_mass, nb::object moment_of_inertia, nb::object boundary_element_type, nb::object boundary_subsampling, nb::object shape_file, nb::object shape_scale, nb::object shape_rotation, nb::object shape_translation, nb::object render_model_file, nb::object render_model_scale, nb::object render_model_rotation, nb::object render_model_translation, nb::object sensors, nb::object actuators) {
+    .def("__init__", [](superdex::robotics::BotLinkPrefab* self, nb::object name, nb::object parent_link, nb::object parent_joint_from_link, nb::object shape, nb::object layer, nb::object collider_type, nb::object contact, nb::object has_gravity, nb::object density, nb::object mass, nb::object center_of_mass, nb::object moment_of_inertia, nb::object boundary_element_type, nb::object boundary_subsampling, nb::object render_model, nb::object shape_file, nb::object shape_scale, nb::object shape_rotation, nb::object shape_translation, nb::object render_model_file, nb::object render_model_scale, nb::object render_model_rotation, nb::object render_model_translation, nb::object sensors, nb::object actuators) {
       superdex::robotics::BotLinkPrefab result{};
       result.name = nb::cast<mochi::DynamicString>(name);
       result.parentLink = nb::cast<int>(parent_link);
@@ -418,6 +418,7 @@ MOCHI_NO_INLINE void Define_bots_BotLinkPrefab(PybindRegistry& registry) {
       result.momentOfInertia = nb::cast<std::optional<mochi::Real6>>(moment_of_inertia);
       result.boundaryElementType = nb::cast<mochi::ActorBoundaryElementType>(boundary_element_type);
       result.boundarySubsampling = nb::cast<std::optional<mochi::BoundarySubsamplingParams>>(boundary_subsampling);
+      result.renderModel = nb::cast<std::optional<mochi::RenderModelParams>>(render_model);
       result.shapeFile = nb::cast<mochi::DynamicString>(shape_file);
       result.shapeScale = nb::cast<mochi::Real3>(shape_scale);
       result.shapeRotation = nb::cast<mochi::Quaternion>(shape_rotation);
@@ -445,6 +446,7 @@ MOCHI_NO_INLINE void Define_bots_BotLinkPrefab(PybindRegistry& registry) {
       , nb::arg("moment_of_inertia").sig("...") = superdex::robotics::BotLinkPrefab{}.momentOfInertia
       , nb::arg("boundary_element_type") = superdex::robotics::BotLinkPrefab{}.boundaryElementType
       , nb::arg("boundary_subsampling").sig("...") = superdex::robotics::BotLinkPrefab{}.boundarySubsampling
+      , nb::arg("render_model").sig("...") = superdex::robotics::BotLinkPrefab{}.renderModel
       , nb::arg("shape_file") = superdex::robotics::BotLinkPrefab{}.shapeFile
       , nb::arg("shape_scale").sig("...") = superdex::robotics::BotLinkPrefab{}.shapeScale
       , nb::arg("shape_rotation").sig("...") = superdex::robotics::BotLinkPrefab{}.shapeRotation

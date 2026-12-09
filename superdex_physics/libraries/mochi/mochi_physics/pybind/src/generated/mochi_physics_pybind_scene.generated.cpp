@@ -177,7 +177,7 @@ MOCHI_NO_INLINE void Define_Scene(PybindRegistry& registry) {
       , "Create a rigid body actor.\n\nArgs:\n    params (RigidActorParams): Parameters defining the rigid actor.\n\nReturns:\n    Pointer to the created :class:`~superdex.physics.Actor`, or None on error.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nSee Also:\n    :class:`~superdex.physics.RigidActorParams`,\n    :meth:`~superdex.physics.Scene.destroy_actor`"
       , nb::rv_policy::reference
     )
-    .def("create_rigid_actor", [](mochi::Scene& self, nb::object name, nb::object layer, nb::object shape, nb::object world_from_local, nb::object collider_type, nb::object is_static, nb::object contact, nb::object sdf, nb::object has_gravity, nb::object density, nb::object mass, nb::object center_of_mass, nb::object moment_of_inertia, nb::object boundary_element_type, nb::object boundary_subsampling, nb::object linear_velocity, nb::object angular_velocity) {
+    .def("create_rigid_actor", [](mochi::Scene& self, nb::object name, nb::object layer, nb::object shape, nb::object world_from_local, nb::object collider_type, nb::object is_static, nb::object contact, nb::object sdf, nb::object has_gravity, nb::object density, nb::object mass, nb::object center_of_mass, nb::object moment_of_inertia, nb::object boundary_element_type, nb::object boundary_subsampling, nb::object linear_velocity, nb::object angular_velocity, nb::object render_model) {
       mochi::RigidActorParams params{};
       params.name = nb::cast<mochi::DynamicString>(name);
       params.layer = nb::cast<mochi::DynamicString>(layer);
@@ -196,6 +196,7 @@ MOCHI_NO_INLINE void Define_Scene(PybindRegistry& registry) {
       params.boundarySubsampling = nb::cast<std::optional<mochi::BoundarySubsamplingParams>>(boundary_subsampling);
       params.linearVelocity = nb::cast<std::optional<mochi::Real3>>(linear_velocity);
       params.angularVelocity = nb::cast<std::optional<mochi::Real3>>(angular_velocity);
+      params.renderModel = nb::cast<std::optional<mochi::RenderModelParams>>(render_model);
       mochi::Error error;
       auto result = self.CreateRigidActor(params, error);
       if (!error.IsOK()) {
@@ -221,6 +222,7 @@ MOCHI_NO_INLINE void Define_Scene(PybindRegistry& registry) {
       , nb::arg("boundary_subsampling").sig("...") = mochi::RigidActorParams{}.boundarySubsampling
       , nb::arg("linear_velocity").sig("...") = mochi::RigidActorParams{}.linearVelocity
       , nb::arg("angular_velocity").sig("...") = mochi::RigidActorParams{}.angularVelocity
+      , nb::arg("render_model").sig("...") = mochi::RigidActorParams{}.renderModel
       , "Create a rigid body actor.\n\nArgs:\n    params (RigidActorParams): Parameters defining the rigid actor.\n\nReturns:\n    Pointer to the created :class:`~superdex.physics.Actor`, or None on error.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nSee Also:\n    :class:`~superdex.physics.RigidActorParams`,\n    :meth:`~superdex.physics.Scene.destroy_actor`", nb::rv_policy::reference)
     .def("create_soft_actor", [](mochi::Scene& self, mochi::SoftActorParams const& params) {
       mochi::Error error;

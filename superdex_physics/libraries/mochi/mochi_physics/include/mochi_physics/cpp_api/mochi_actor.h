@@ -140,6 +140,8 @@ class Actor {
 
   virtual void SetContactLayer(std::string_view const& layer) = 0;
 
+  [[nodiscard]] virtual RenderModelParams GetRenderModel(Error& error) const = 0;
+
   [[nodiscard]] virtual int GetNumDofs() const = 0;
 
   virtual void GetDofValues(Span<int const> dofIndices, Span<real> outDofValues, Error& error)
