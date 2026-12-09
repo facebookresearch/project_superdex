@@ -6,7 +6,7 @@ sidebar_label: Tianji M6 arm
 # Tasks on the Tianji M6 arm
 
 Two of the example tasks also run on a Tianji M6 arm with a Wuji Hand 2 (Beta 1, right hand, without
-skin). Each builds on the [Reach](reach.md) or [Wuji in-hand reorientation](wuji_reorient.md) task; the
+skin); two side-mount labs use a Wuji Hand 2.2 instead. Each builds on the [Reach](reach.md) or [Wuji in-hand reorientation](wuji_reorient.md) task; the
 robot, its scene and the differences listed below are what change.
 
 The arm comes in two placements. On the **side mount**, the arm hangs off the side of the Tianji
@@ -24,7 +24,9 @@ The tasks' origins are as for Reach and Wuji in-hand reorientation (see [Acknowl
   Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0.
 - Tianji shoulder simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD.
   Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0.
-- The hand is Wuji Technology's Wuji Hand 2 (Beta 1) description (MIT).
+- The hand is Wuji Technology's Wuji Hand 2 (Beta 1) description (MIT); in the two Wuji Hand 2.2
+  labs, Wuji Technology's Wuji Hand 2.2 description (MIT), with skin assets by Meta Platforms, Inc.
+  (MIT).
 
 :::
 
@@ -34,8 +36,9 @@ The tasks' origins are as for Reach and Wuji in-hand reorientation (see [Acknowl
 | :---- | :---- |
 | `reach_tianji_wuji_side_stationy.superdex_lab` | Side mount, beside the lab table. Goals, the goal box and the observations are given in the frame an upright base would have; the arm's own controller works in its rotated base frame. The goal box is narrower to one side than the FR3 lab's: y from −0.25 to 0.18 m, where the side mount can reach |
 | `reach_tianji_wuji.superdex_lab` | Upright, the arm's base at the table-top height, the table's near edge 0.15 m ahead. Same goal box as the FR3 lab |
+| `reach_tianji_wuji_side_stationy_wuji22_skinned_rigidtips.superdex_lab` | As the side-mount lab above, with a Wuji Hand 2.2 (right), skin, rigid fingertips |
 
-The hand holds its start pose under its own joint controller. Both labs use `reach.superdex_task`
+The hand holds its start pose under its own joint controller. All three labs use `reach.superdex_task`
 and `reach.ppo.superdex_learn`. The files are in
 [`assets/tasks/reach/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/reach).
 
@@ -48,13 +51,14 @@ and `reach.ppo.superdex_learn`. The files are in
 | Lab file | Placement | Setup |
 | :---- | :---- | :---- |
 | `wuji_arm_reorient_tianji_side.superdex_lab` | Side mount | Palm up |
+| `wuji_arm_reorient_tianji_side_wuji22_skinned_rigidtips.superdex_lab` | Side mount | Palm up, Wuji Hand 2.2 with skin and rigid fingertips (see [On the Wuji Hand 2.2](wuji_reorient.md#on-the-wuji-hand-22)) |
 | `wuji_arm_reorient_tianji.superdex_lab` | The arm alone, base fixed in free space in the side-mount orientation; no stand or table | Palm up |
 | `wuji_arm_reorient_palm_down.superdex_lab` | As above | Palm down: the cube is handed into the palm-down hand and gravity is phased in during training, as in the hand-only palm-down lab. This lab has no FR3 version. It adds three penalties on the commanded flange (−10 × its squared tilt from the start, −100 × its squared offset from the start, −0.2 × the squared flange actions), starts the cube 1.2 cm nearer the palm and opens the hand's reset grasp 1.5 times wider |
 
 The policy also moves the arm's flange: 1 cm and 0.05 rad per unit of action each decision, kept
 within a 10 cm box and a 0.6 rad tilt of its start. The arm's IK controller tracks it. There is no
 random palm tilt, because the arm tilts the hand. Every lab builds on `wuji_reorient.base.superdex_lab`
-and trains with `wuji_reorient.ppo.superdex_learn`. The two palm-up labs use
+and trains with `wuji_reorient.ppo.superdex_learn`. The three palm-up labs use
 `wuji_arm_reorient_tianji.superdex_task`; the palm-down lab uses
 `wuji_arm_reorient_palm_down.superdex_task`. The files are in
 [`assets/tasks/wuji_reorient/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/wuji_reorient).

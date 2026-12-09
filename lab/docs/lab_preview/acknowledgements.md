@@ -32,6 +32,7 @@ or mjlab code.
 | Robot | Source | Licence |
 | :---- | :---- | :---- |
 | Wuji Hand 2 | Wuji Technology, [github.com/wuji-technology/wuji-description](https://github.com/wuji-technology/wuji-description) @ `1407beed` | MIT |
+| Wuji Hand 2.2 | Wuji Technology, [github.com/wuji-technology/wuji-description](https://github.com/wuji-technology/wuji-description) @ `4feaeb69`; the skin assets of the skinned variants by Meta Platforms, Inc. | MIT |
 | Tianji M6 arm ([Tianji M6 arm](./tasks/tianji.md)) | Tianji arm simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0. | CC BY 4.0 |
 | Tianji PRO stand and shoulder (the side-mount labs) | Tianji stand simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0. Tianji shoulder simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0. | CC BY 4.0 |
 

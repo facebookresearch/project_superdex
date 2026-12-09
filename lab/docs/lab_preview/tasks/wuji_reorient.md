@@ -43,6 +43,35 @@ These labs use the Wuji Hand 2 model.
 
 *Rendered in the “Modern Scandinavian Kitchen Island” room model by QuarizonStudio ([Sketchfab](https://sketchfab.com/3d-models/modern-scandinavian-kitchen-island-a9738f4e651b4779acdddcfbb89516f6)), licensed CC BY (version as stated on the model page); simplified and re-textured. The bench is the SuperDex workbench model by Meta Platforms, Inc. (CC BY 4.0), with an oak texture derived from “Oak Veneer 05” by Jenelle van Heerden (Poly Haven, CC0 1.0); it is drawn in place of the task's table. Arm stand: Tianji stand simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0. Drawn here scaled (about 15% shorter) under every arm, including the FR3; the training environments do not mount the arms on it. The room, stand and props are illustrative and are not part of the task's scene.*
 
+## On the Wuji Hand 2.2
+
+The same tasks also run on the Wuji Hand 2.2. The labs build on the same base lab and task files,
+so the task, its rewards and its metrics are as above; apart from the start check and the extra
+play variant below, only the hand differs. Most labs use the 2.2 hand with its deformable skin and
+five rigid fingertip pads (`_skinned_rigidtips`); one palm-down lab uses the hand without skin.
+
+| Lab file | Robot | Hand |
+| :---- | :---- | :---- |
+| `wuji_reorient_wuji22_skinned_rp_rigidtips.superdex_lab` | Wuji hand (right), palm up | 2.2, skin, rigid fingertips |
+| `wuji_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab` | Wuji hand (right), palm down | 2.2, skin, rigid fingertips |
+| `wuji_reorient_palm_down_wuji22.superdex_lab` | Wuji hand (right), palm down | 2.2, no skin |
+| `wuji_arm_reorient_fr3_wuji22_skinned_rigidtips.superdex_lab` | FR3 arm + Wuji hand (right), palm up | 2.2, skin, rigid fingertips |
+| `wuji_arm_reorient_fr3_left_wuji22_skinned_rigidtips.superdex_lab` | FR3 arm + left Wuji hand | 2.2, skin, rigid fingertips |
+| `wuji_arm_reorient_tianji_side_wuji22_skinned_rigidtips.superdex_lab` | Tianji M6, side mount + Wuji hand (right), palm up; the arm and mount as in the [Tianji M6](tianji.md) side-mount lab | 2.2, skin, rigid fingertips |
+
+The palm-up hand lab adds a `play_release` variant with the `play` settings of
+`wuji_reorient.superdex_lab`: 60 s episodes, with no observation noise, no randomization drawn at
+startup, no pushes and no encoder offset. Its own `play` variant keeps the pushes. The three arm labs
+check starts more strictly: a start with a cube corner inside any rigid hand link is redrawn (up to
+100 times). The lab files are in
+[`assets/tasks/wuji_reorient/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/wuji_reorient);
+the shared robot files are in
+[`assets/tasks/wuji22/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/wuji22).
+
+Credit: the Wuji Hand 2.2 model is Wuji Technology's Wuji Hand 2.2 description
+([wuji-description](https://github.com/wuji-technology/wuji-description) @ `4feaeb69`), MIT. The
+skin assets of the skinned variants are by Meta Platforms, Inc., under the same MIT License.
+
 ## What the policy does
 
 | Part | Setting |

@@ -23,8 +23,10 @@ range, rewards, terminations and PPO settings. It is reimplemented; no code is c
 | `reach_fr3_2f85.superdex_lab` | FR3 arm + Robotiq 2F-85 gripper |
 | `reach_fr3_wuji.superdex_lab` | FR3 arm + Wuji hand (right) |
 | `reach_fr3_wuji_left.superdex_lab` | FR3 arm + left Wuji hand, in the scene's left slot, posed as the mirror image of the right one |
+| `reach_fr3_wuji_wuji22_skinned_rigidtips.superdex_lab` | FR3 arm + Wuji Hand 2.2 (right), skin, rigid fingertips |
+| `reach_fr3_wuji_left_wuji22_skinned_rigidtips.superdex_lab` | FR3 arm + left Wuji Hand 2.2, skin, rigid fingertips |
 
-All four labs share one task file (`reach.superdex_task`) and one learn file
+All six labs share one task file (`reach.superdex_task`) and one learn file
 (`reach.ppo.superdex_learn`). They differ only in the robot. The files are in
 [`assets/tasks/reach/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/reach).
 
