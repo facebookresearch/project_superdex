@@ -332,7 +332,8 @@ class DaggerPpo:
             )
         with torch.inference_mode():
             final = ppo.groups(grid.final_obs, grid.final_critic, final=True)
-            time_limit_mask = (grid.outcome == TIME_LIMIT) & ~invalid
+            dones_cut, cut_preds = cut_invalid_predecessors(grid.done, invalid, taken)
+            time_limit_mask = (grid.outcome == TIME_LIMIT) & ~invalid & ~cut_preds
             next_obs = (
                 ppo.timeout_bootstrap_groups(grid) if time_limit_mask.any() else None
             )
@@ -341,7 +342,7 @@ class DaggerPpo:
                 final,
                 grid.lengths,
                 ppo._tensor(grid.reward),
-                ppo._tensor(cut_invalid_predecessors(grid.done, invalid, taken)),
+                ppo._tensor(dones_cut),
                 ppo.gamma,
             )
             fill_storage(
@@ -350,7 +351,7 @@ class DaggerPpo:
                 ppo._tensor(actions.astype(np.float32)),
                 rewards,
                 dones,
-                ppo._tensor(grid.time_out & ~invalid),
+                ppo._tensor((grid.time_out & ~invalid) | cut_preds),
                 ppo.gamma,
                 next_obs=next_obs,
                 use_next_obs=ppo._tensor(time_limit_mask),

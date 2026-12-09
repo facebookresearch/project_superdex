@@ -308,7 +308,8 @@ class Ppo:
         timings = shared()
         with torch.inference_mode(), timings.phase("fill_storage"):
             final = self.groups(grid.final_obs, grid.final_critic, final=True)
-            time_limit_mask = (grid.outcome == TIME_LIMIT) & ~invalid
+            dones_cut, cut_preds = cut_invalid_predecessors(grid.done, invalid, taken)
+            time_limit_mask = (grid.outcome == TIME_LIMIT) & ~invalid & ~cut_preds
             next_obs = (
                 self.timeout_bootstrap_groups(grid) if time_limit_mask.any() else None
             )
@@ -317,7 +318,7 @@ class Ppo:
                 final,
                 grid.lengths,
                 self._tensor(grid.reward),
-                self._tensor(cut_invalid_predecessors(grid.done, invalid, taken)),
+                self._tensor(dones_cut),
                 self.gamma,
             )
             collected = fill_storage(
@@ -326,7 +327,7 @@ class Ppo:
                 self._tensor(actions.astype(np.float32)),
                 rewards,
                 dones,
-                self._tensor(grid.time_out & ~invalid),
+                self._tensor((grid.time_out & ~invalid) | cut_preds),
                 self.gamma,
                 next_obs=next_obs,
                 use_next_obs=self._tensor(time_limit_mask),
@@ -514,13 +515,17 @@ def cut_streams(
 
 def cut_invalid_predecessors(
     done: np.ndarray, invalid: np.ndarray, taken: np.ndarray
-) -> np.ndarray:
-    """Marks invalid rows and any non-terminal valid row immediately preceding an invalid row as
-    done so GAE never propagates an excluded row's value into its predecessor."""
+) -> tuple[np.ndarray, np.ndarray]:
+    """Marks invalid rows and any non-terminal valid row immediately preceding a taken invalid
+    row as done so GAE never propagates an excluded row's value into its predecessor. Returns
+    `(dones, cut_predecessors)` where `cut_predecessors` identifies those newly cut valid rows so
+    callers can bootstrap them from `V(s_t)` without reading the invalid successor."""
     dones = done | invalid
+    cut_preds = np.zeros_like(done, dtype=bool)
     if dones.shape[0] > 1:
-        dones[:-1] |= taken[1:] & invalid[1:] & ~invalid[:-1]
-    return dones
+        cut_preds[:-1] = ~done[:-1] & ~invalid[:-1] & taken[1:] & invalid[1:]
+        dones[:-1] |= cut_preds[:-1]
+    return dones, cut_preds
 
 
 def fill_storage(
