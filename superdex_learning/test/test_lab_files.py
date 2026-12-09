@@ -12,11 +12,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import copy
 import json
 import os
 import tempfile
 import unittest
 
+from superdex.lab.lab_schema import author_lab, flatten_lab, read_lab_file
 from superdex.learning.lab_files import (
     copy_lab,
     find_up,
@@ -25,6 +27,7 @@ from superdex.learning.lab_files import (
     pool_labs,
     read_lab,
     read_learn,
+    write_lab_file,
     write_run_lab,
 )
 
@@ -104,3 +107,152 @@ class LabFilesTest(unittest.TestCase):
         self.assertEqual(read_learn(good), {"a": 1})
         with self.assertRaisesRegex(ValueError, "JSON object"):
             read_learn(bad)
+
+
+class LabAuthoringTest(unittest.TestCase):
+    def test_raw_flattening_and_authoring_do_not_resolve_paths_or_mutate(self) -> None:
+        flat = {
+            "scene": "../scene.superdex_scene",
+            "base": "base.superdex_lab",
+            "slots": {"right": {"bot": "robot"}},
+            "actions": [],
+            "episodeS": 4,
+            "variants": {
+                "eval": {
+                    "physicsHz": 400,
+                    "dropNoise": True,
+                    "actuatorMode": "explicit",
+                }
+            },
+        }
+        original = copy.deepcopy(flat)
+        authored = author_lab(flat)
+        self.assertEqual(authored["embodiment"], {"slots": flat["slots"]})
+        self.assertEqual(authored["control"], {"actions": []})
+        self.assertEqual(authored["reset"], {"episodeS": 4})
+        self.assertEqual(
+            authored["variants"]["eval"],
+            {
+                "integration": {"physicsHz": 400},
+                "outputs": {"dropNoise": True},
+                "embodiment": {"actuatorMode": "explicit"},
+            },
+        )
+        self.assertEqual(flatten_lab(authored), original)
+        self.assertEqual(flat, original)
+        with tempfile.TemporaryDirectory() as directory:
+            path = write_lab_file(authored, directory, "a.superdex_lab")
+            self.assertEqual(read_lab_file(path), original)
+
+    def test_sections_flatten_before_whole_key_base_merging(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            base = {
+                "scene": "scene.superdex_scene",
+                "task": "task.superdex_task",
+                "control": {"controlHz": 50, "actions": [{"controller": "arm"}]},
+                "embodiment": {
+                    "slots": {"arm": {"bot": "robot"}},
+                    "robots": "robots.superdex_robots",
+                },
+                "outputs": {
+                    "observations": ["arm.joints"],
+                    "measurements": {"arm": "old", "hand": "other"},
+                },
+                "reset": {"seed": 7, "poseClasses": {"old": {"posX": [1, 2]}}},
+            }
+            write_lab_file(base, directory, "base.superdex_lab")
+            child = {
+                "base": "../base.superdex_lab",
+                "control": {"clipActions": 1},
+                "outputs": {"observations": [], "measurements": {"arm": "new"}},
+                "reset": {"poseClasses": {"new": {"posY": [3, 4]}}},
+            }
+            path = write_lab_file(
+                child, os.path.join(directory, "child"), "a.superdex_lab"
+            )
+            values = read_lab(path)
+            self.assertEqual(values["controlHz"], 50)
+            self.assertEqual(values["actions"], [{"controller": "arm"}])
+            self.assertEqual(values["observations"], [])
+            self.assertEqual(values["measurements"], {"arm": "new"})
+            self.assertEqual(values["poseClasses"], {"new": {"posY": [3, 4]}})
+            self.assertEqual(values["seed"], 7)
+            self.assertEqual(
+                values["scene"], os.path.join(directory, "scene.superdex_scene")
+            )
+            self.assertEqual(
+                values["robots"], os.path.join(directory, "robots.superdex_robots")
+            )
+
+    def test_flat_and_sectioned_files_mix_in_either_base_direction(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            for base_grouped, child_grouped in ((False, True), (True, False)):
+                base = {"scene": "s", "task": "t", "controlHz": 50, "seed": 7}
+                child = {"base": "base.superdex_lab", "clipActions": 1}
+                write_lab_file(
+                    author_lab(base) if base_grouped else base,
+                    directory,
+                    "base.superdex_lab",
+                )
+                path = write_lab_file(
+                    author_lab(child) if child_grouped else child,
+                    directory,
+                    "child.superdex_lab",
+                )
+                values = read_lab(path)
+                self.assertEqual(
+                    (values["controlHz"], values["seed"], values["clipActions"]),
+                    (50, 7, 1),
+                )
+
+    def test_sections_reject_wrong_owners_nonobjects_duplicates_and_unknowns(
+        self,
+    ) -> None:
+        invalid = [
+            {section: value}
+            for section, value in (
+                ("embodiment", []),
+                ("control", None),
+                ("integration", "bdf2"),
+                ("reset", False),
+                ("outputs", 1),
+            )
+        ] + [
+            {"control": {"physicsHz": 200}},
+            {"reset": {"scene": "s"}},
+            {"outputs": {"observatons": []}},
+            {"slot": {}},
+            {"typo": 1},
+            {"controlHz": 20, "control": {"controlHz": 20}},
+            {"observations": [], "outputs": {"observations": []}},
+            {"variants": {"eval": {"dropNoise": True, "outputs": {"dropNoise": True}}}},
+            {"variants": {"eval": {"control": {"actions": []}}}},
+            {"variants": {"eval": {"reset": {"dropNoise": True}}}},
+            {"variants": {"eval": {"embodiment": []}}},
+        ]
+        for data in invalid:
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                flatten_lab(data)
+
+    def test_bad_base_section_cannot_be_hidden_by_child_override(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            write_lab_file(
+                {"controlHz": 20, "control": {"controlHz": 20}},
+                directory,
+                "base.superdex_lab",
+            )
+            path = write_lab_file(
+                {"base": "base.superdex_lab", "control": {"controlHz": 50}},
+                directory,
+                "child.superdex_lab",
+            )
+            with self.assertRaisesRegex(ValueError, "both flat"):
+                read_lab(path)
+
+    def test_duplicate_json_keys_are_refused_even_in_nested_sections(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "a.superdex_lab")
+            with open(path, "w") as stream:
+                stream.write('{"control": {"controlHz": 20, "controlHz": 20}}')
+            with self.assertRaisesRegex(ValueError, "twice"):
+                read_lab_file(path)

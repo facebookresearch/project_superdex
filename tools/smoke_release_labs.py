@@ -167,6 +167,21 @@ def pose_pools_command(folder: Path) -> list[str]:
     return command.split()
 
 
+def _pose_pool_specs(lab: dict) -> list[dict]:
+    outputs = lab.get("outputs", {})
+    if not isinstance(outputs, dict):
+        raise ValueError("outputs must be an object")
+    specs = []
+    for key in ("events", "commands"):
+        if key in lab and key in outputs:
+            raise ValueError(f"{key} is set both flat and in outputs")
+        entries = outputs.get(key, lab.get(key, []))
+        if not isinstance(entries, list):
+            raise ValueError(f"{key} must be a list")
+        specs.extend(entries)
+    return specs
+
+
 def lab_with_small_pose_pools(  # noqa: C901
     lab: Path, out: Path, builder: str | None, root: Path
 ) -> Path:
@@ -196,7 +211,7 @@ def lab_with_small_pose_pools(  # noqa: C901
         return out / name
 
     changed = False
-    for spec in data.get("events", []) + data.get("commands", []):
+    for spec in _pose_pool_specs(data):
         params = spec.get("params", {})
         pool = params.get("pool")
         if isinstance(pool, str) and not (lab.parent / pool).exists():

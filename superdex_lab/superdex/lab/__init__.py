@@ -28,7 +28,7 @@ from types import ModuleType
 from typing import TYPE_CHECKING
 
 _NATIVE_MODULE = "superdex_lab_py"
-_SUBPACKAGES = ("artifacts", "clips", "gym", "tools")
+_SUBPACKAGES = ("artifacts", "clips", "gym", "lab_schema", "tools")
 
 
 def _import_native() -> ModuleType:

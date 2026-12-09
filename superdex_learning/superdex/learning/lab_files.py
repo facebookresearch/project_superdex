@@ -28,6 +28,8 @@ import shutil
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from superdex.lab.lab_schema import read_lab_file
+
 POOL_SUFFIX = ".superdex_labs"
 
 
@@ -99,46 +101,45 @@ def write_run_lab(lab: str, write: Callable[[str, str], str], directory: str) ->
     return path
 
 
+def _resolve_declared_paths(values: dict[str, Any], directory: str) -> dict[str, Any]:
+    for key in ("scene", "task", "robots"):
+        if key in values:
+            values[key] = os.path.normpath(os.path.join(directory, values[key]))
+    for slot in values.get("slots", {}).values():
+        source = slot.get("linkGroupsFrom")
+        if (
+            isinstance(source, dict)
+            and isinstance(source.get("robots"), str)
+            and source["robots"]
+        ):
+            source["robots"] = os.path.normpath(
+                os.path.join(directory, source["robots"])
+            )
+    return values
+
+
 def read_lab(lab: str) -> dict[str, Any]:
-    """The lab file `lab` as C++'s LoadLabFile reads it: its "base" lab's keys under its own (each
-    key replaced whole), its "directory" set (the folder its relative paths resolve against: its own
-    "directory", relative to `lab`'s folder, else that folder), and its paths absolute: the scene,
-    task and robots registry paths (including `linkGroupsFrom`), each relative to the
-    file that names them (the lab's to its
-    directory), and the slots' controller models, the action filters' collision geometry and the
-    shared IK's spec relative to the directory, the base's too. Component params' files stay
-    relative to "directory", so a copy of the lab written elsewhere still finds them."""
+    """Resolve a sectioned or flat lab: flatten each file, merge whole keys, and resolve paths.
 
-    def read(path: str, directory: str) -> dict[str, Any]:
-        with open(path, encoding="utf-8") as f:
-            values = json.load(f)
-        for key in ("scene", "task", "robots"):
-            if key in values:
-                values[key] = os.path.normpath(os.path.join(directory, values[key]))
-        for slot in values.get("slots", {}).values():
-            source = slot.get("linkGroupsFrom")
-            if (
-                isinstance(source, dict)
-                and isinstance(source.get("robots"), str)
-                and source["robots"]
-            ):
-                source["robots"] = os.path.normpath(
-                    os.path.join(directory, source["robots"])
-                )
-        return values
-
-    with open(lab, encoding="utf-8") as f:
-        named = json.load(f).get("directory", ".")
+    The scene, task, and robots registry (including ``linkGroupsFrom``) are relative to the
+    file that names them (the lab uses its ``directory`` override, if set). The slots' controller
+    models, action filters' collision geometry, and shared IK spec are relative to the lab's
+    directory. Component paths keep using that directory when the lab is copied elsewhere.
+    """
+    own = read_lab_file(lab)
+    named = own.get("directory", ".")
     if not isinstance(named, str) or not named:
         raise ValueError(f"{lab}: directory must be a directory's path")
     directory = os.path.normpath(
         os.path.join(os.path.dirname(os.path.abspath(lab)), named)
     )
-    values = read(lab, directory)
+    values = _resolve_declared_paths(own, directory)
     base = values.pop("base", None)
     if base is not None:
         base_path = os.path.normpath(os.path.join(directory, base))
-        merged = read(base_path, os.path.dirname(base_path))
+        merged = _resolve_declared_paths(
+            read_lab_file(base_path), os.path.dirname(base_path)
+        )
         if "base" in merged:
             raise ValueError(f"{lab}: its base {base} names a base itself")
         if "directory" in merged:

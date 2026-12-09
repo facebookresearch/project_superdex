@@ -18,6 +18,9 @@
 
 #include "process_id.h"
 
+#include <superdex_lab/lab_authoring.h>
+
+#include <gtest/gtest.h>
 #include <picojson/picojson.h>
 
 #include <filesystem>
@@ -26,6 +29,17 @@
 #include <string>
 
 namespace superdex::lab::test {
+
+/// A single lab's authored keys, without base merging or path resolution.
+inline picojson::object FlatLabKeys(picojson::value const& json) {
+  std::string error;
+  std::string const text = FlattenLabJson(json.serialize(), error);
+  EXPECT_TRUE(error.empty()) << error;
+  picojson::value flat;
+  picojson::parse(flat, text.begin(), text.end(), &error);
+  EXPECT_TRUE(error.empty()) << error;
+  return flat.is<picojson::object>() ? flat.get<picojson::object>() : picojson::object{};
+}
 
 /// Writes to `out` the lab file `base` with `changes` (a JSON object's members, without its braces)
 /// replacing its keys whole, and its scene and task made absolute; returns `out`.
@@ -42,6 +56,8 @@ inline std::filesystem::path WriteLabFrom(
   std::string ignored;
   picojson::parse(lab, labText.begin(), labText.end(), &ignored);
   picojson::parse(over, overText.begin(), overText.end(), &ignored);
+  lab = picojson::value{FlatLabKeys(lab)};
+  over = picojson::value{FlatLabKeys(over)};
   picojson::object& fields = lab.get<picojson::object>();
   for (char const* key : {"scene", "task"}) {
     fields[key] = picojson::value{(base.parent_path() / fields[key].get<std::string>()).string()};

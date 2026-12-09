@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include "lab_files.h"
 #include "superdex_assets.h"
 #include "test_helpers.h"
 
@@ -32,6 +33,7 @@
 #include <fstream>
 #include <limits>
 #include <optional>
+#include <set>
 #include <string>
 #include <tuple>
 #include <unordered_map>
@@ -2099,4 +2101,201 @@ TEST(LabDumpTest, EveryLabAndVariantRoundTrips) {
     }
   }
   EXPECT_GT(pairs, 0);
+}
+
+TEST(LabAuthoringTest, SectionsCoverEveryResolvedFieldOnceWithTheSameType) {
+  auto const structInfo = [](SReflect::TypeInfo const& type) -> SReflect::StructTypeInfo const& {
+    return static_cast<SReflect::StructTypeInfo const&>(type);
+  };
+  auto const& config = structInfo(SReflect::GetTypeInfo<LabConfig>());
+  std::set<std::string> expected;
+  for (auto const* field : config._fields) {
+    expected.insert(field->_name);
+  }
+  for (std::string const name : {"metadata", "scene", "task", "directory", "variants"}) {
+    EXPECT_EQ(expected.erase(name), 1u);
+  }
+  std::set<std::string> owned;
+  for (auto const* type : std::array{
+           &SReflect::GetTypeInfo<LabEmbodimentSection>(),
+           &SReflect::GetTypeInfo<LabControlSection>(),
+           &SReflect::GetTypeInfo<LabIntegrationSection>(),
+           &SReflect::GetTypeInfo<LabResetSection>(),
+           &SReflect::GetTypeInfo<LabOutputsSection>()}) {
+    for (auto const* field : structInfo(*type)._fields) {
+      EXPECT_TRUE(owned.insert(field->_name).second) << field->_name;
+      auto const* resolved = config.FindField(field->_name);
+      ASSERT_NE(resolved, nullptr) << field->_name;
+      EXPECT_EQ(field->_innerTypeInfo, resolved->_innerTypeInfo) << field->_name;
+    }
+  }
+  EXPECT_EQ(owned, expected);
+}
+
+TEST(LabAuthoringTest, InlineJsonChecksKeysAndConsumesTheWholeObject) {
+  std::string error;
+  EXPECT_TRUE(FlattenLabJson(R"({"bogus":1})", error).empty());
+  EXPECT_NE(error.find("bogus"), std::string::npos) << error;
+  EXPECT_TRUE(FlattenLabJson(R"({"control":{"controlHz":50}}{})", error).empty());
+  EXPECT_NE(error.find("unexpected content"), std::string::npos) << error;
+  EXPECT_TRUE(FlattenLabJson(R"({"":1,"":2})", error).empty());
+  EXPECT_NE(error.find("twice"), std::string::npos) << error;
+  EXPECT_EQ(
+      FlattenLabJson("{\"control\":{\"controlHz\":50}} \r\n\t", error), R"({"controlHz":50})");
+  EXPECT_TRUE(error.empty()) << error;
+}
+
+TEST(LabAuthoringTest, SectionsResolveToTheSameFlatDump) {
+  std::string const flat = "{" + kScene + R"(,
+    "controlHz": 50, "physicsHz": 200, "episodeS": 8, "seed": 7,
+    "actions": [{"controller": "arm", "scale": [0.25]}],
+    "observations": [{"feature": "arm.joints"}],
+    "variants": {"eval": {"episodeS": 4, "dropNoise": true, "physicsHz": 400,
+                            "actuatorMode": "explicit"}}
+  })";
+  std::string const sectioned = "{" + kFiles + R"(,
+    "embodiment": {"slots": {"arm": {"bot": "robot"}}},
+    "control": {"controlHz": 50, "actions": [{"controller": "arm", "scale": [0.25]}]},
+    "integration": {"physicsHz": 200},
+    "reset": {"episodeS": 8, "seed": 7},
+    "outputs": {"observations": [{"feature": "arm.joints"}]},
+    "variants": {"eval": {"reset": {"episodeS": 4}, "outputs": {"dropNoise": true},
+                            "integration": {"physicsHz": 400},
+                            "embodiment": {"actuatorMode": "explicit"}}}
+  })";
+  auto const flatPath = WriteLabFile("author_flat.superdex_lab", flat);
+  auto const sectionsPath = WriteLabFile("author_sections.superdex_lab", sectioned);
+  for (std::string const variant : {"train", "eval"}) {
+    SCOPED_TRACE(variant);
+    LabConfig oldConfig;
+    LabConfig newConfig;
+    LabConfig reloaded;
+    std::string error;
+    ASSERT_TRUE(LoadLabFile(flatPath.string(), variant, oldConfig, error)) << error;
+    ASSERT_TRUE(LoadLabFile(sectionsPath.string(), variant, newConfig, error)) << error;
+    std::string const dump = DumpLabConfig(newConfig);
+    EXPECT_EQ(dump, DumpLabConfig(oldConfig));
+    ASSERT_TRUE(LoadLabFile(
+        WriteLabFile("roundtrip_sections.superdex_lab", dump).string(), reloaded, error))
+        << error;
+    EXPECT_EQ(DumpLabConfig(reloaded), dump);
+    EXPECT_EQ(newConfig.controlHz, 50);
+    EXPECT_EQ(newConfig.physicsHz, variant == "eval" ? 400 : 200);
+    EXPECT_EQ(newConfig.seed, 7u);
+  }
+}
+
+TEST(LabAuthoringTest, FlattensEachFileBeforeWholeKeyBaseMerging) {
+  std::string const base = "{" + kScene + R"(,
+    "control": {"controlHz": 50, "actions": [{"controller": "arm", "scale": [0.25]}]},
+    "outputs": {"observations": [{"feature": "arm.joints"}],
+                 "measurements": {"arm": "encoder", "hand": "other"}},
+    "reset": {"episodeS": 8, "seed": 7, "poseClasses": {"old": {"posX": [1, 2]}}}
+  })";
+  WriteLabFile("section_base/base.superdex_lab", base);
+  auto const child = WriteLabFile("section_base/child/child.superdex_lab", R"({
+    "base": "../base.superdex_lab",
+    "control": {"clipActions": 1},
+    "outputs": {"observations": [], "measurements": {"arm": "new"}},
+    "reset": {"poseClasses": {"new": {"posY": [3, 4]}}}
+  })");
+  LabConfig config;
+  std::string error;
+  ASSERT_TRUE(LoadLabFile(child.string(), config, error)) << error;
+  EXPECT_EQ(config.controlHz, 50);
+  ASSERT_EQ(config.actions.size(), 1u);
+  EXPECT_EQ(config.actions.front().scale, std::vector<mochi::real>{0.25});
+  EXPECT_TRUE(config.observation.empty());
+  EXPECT_EQ(config.measurements, (std::unordered_map<std::string, std::string>{{"arm", "new"}}));
+  EXPECT_EQ(config.poseClasses.size(), 1u);
+  EXPECT_TRUE(config.poseClasses.contains("new"));
+  EXPECT_EQ(config.seed, 7u);
+  EXPECT_EQ(config.botScene, (child.parent_path().parent_path() / "a.mochi_bot_scene").string());
+}
+
+TEST(LabAuthoringTest, MixedFormatsKeepBaseLinkGroupsPathsAndPerKeyOverrides) {
+  auto const registry = LabRobots();
+  ASSERT_FALSE(registry.empty());
+  std::string const base = "{" + kFiles + R"(,
+    "slots": {"hand": {"bot": "wuji", "linkGroupsFrom": {
+      "robots": ")" +
+      registry.generic_string() + R"(", "endEffector": "wuji_hand2_beta1"}}},
+    "controlHz": 50, "episodeS": 8, "seed": 7
+  })";
+  picojson::value parsed;
+  std::string parseError;
+  picojson::parse(parsed, base.begin(), base.end(), &parseError);
+  ASSERT_TRUE(parseError.empty());
+  for (bool const sectionedBase : {false, true}) {
+    auto baseKeys = parsed.get<picojson::object>();
+    auto const basePath = WriteLabFile("mixed/base.superdex_lab", "{}");
+    auto& from = baseKeys["slots"]
+                     .get<picojson::object>()["hand"]
+                     .get<picojson::object>()["linkGroupsFrom"]
+                     .get<picojson::object>();
+    from["robots"] =
+        picojson::value{registry.lexically_relative(basePath.parent_path()).generic_string()};
+    if (sectionedBase) {
+      picojson::object embodiment{{"slots", baseKeys.at("slots")}};
+      baseKeys.erase("slots");
+      baseKeys["embodiment"] = picojson::value{embodiment};
+    }
+    WriteLabFile("mixed/base.superdex_lab", picojson::value{baseKeys}.serialize());
+    std::string const childFields =
+        sectionedBase ? R"("clipActions": 1)" : R"("control": {"clipActions": 1})";
+    auto const child = WriteLabFile(
+        "mixed/child/lab.superdex_lab", R"({"base": "../base.superdex_lab", )" + childFields + "}");
+    LabConfig config;
+    std::string error;
+    ASSERT_TRUE(LoadLabFile(child.string(), config, error)) << error;
+    EXPECT_EQ(config.controlHz, 50);
+    EXPECT_EQ(config.clipActions, 1);
+    EXPECT_EQ(config.episodeS, 8);
+    EXPECT_EQ(config.seed, 7u);
+    EXPECT_FALSE(config.slots.at("hand").linkGroups.empty());
+    EXPECT_TRUE(config.slots.at("hand").linkGroupsFrom.empty());
+    EXPECT_EQ(config.botScene, (basePath.parent_path() / "a.mochi_bot_scene").string());
+  }
+}
+
+TEST(LabAuthoringTest, RejectsWrongSectionsDuplicatesAndUnknownKeys) {
+  for (std::string const fields :
+       {R"("control": [])",
+        R"("reset": null)",
+        R"("embodiment": false)",
+        R"("outputs": 1)",
+        R"("integration": "bdf2")",
+        R"("control": {"physicsHz": 200})",
+        R"("embodiment": {"controlHz": 20})",
+        R"("slot": {})",
+        R"("outputs": {"observatons": []})",
+        R"("reset": {"scene": "other"})",
+        R"("controlHz": 20, "control": {"controlHz": 20})",
+        R"("observations": [], "outputs": {"observations": []})",
+        R"("variants": {"eval": {"dropNoise": true, "outputs": {"dropNoise": true}}})",
+        R"("variants": {"eval": {"control": {"actions": []}}})",
+        R"("variants": {"eval": {"reset": {"dropNoise": true}}})",
+        R"("variants": {"eval": {"embodiment": []}})",
+        R"("outputs": {"observations": [{"feature": "arm.joints", "typo": 1}]})"}) {
+    SCOPED_TRACE(fields);
+    auto const path = WriteLabFile("bad_sections.superdex_lab", "{" + kScene + "," + fields + "}");
+    LabConfig config;
+    std::string error;
+    EXPECT_FALSE(LoadLabFile(path.string(), config, error));
+    EXPECT_NE(error.find(path.string()), std::string::npos) << error;
+  }
+}
+
+TEST(LabAuthoringTest, RejectsInvalidBaseSectionsEvenWhenTheChildOverridesThem) {
+  WriteLabFile("bad_section_base.superdex_lab", "{" + kScene + R"(,
+    "controlHz": 20, "control": {"controlHz": 20}
+  })");
+  LabConfig config;
+  std::string error;
+  auto const child = WriteLabFile("hide_bad_sections.superdex_lab", R"({
+    "base": "bad_section_base.superdex_lab", "control": {"controlHz": 50}
+  })");
+  EXPECT_FALSE(LoadLabFile(child.string(), config, error));
+  EXPECT_NE(error.find("bad_section_base.superdex_lab"), std::string::npos) << error;
+  EXPECT_NE(error.find("both flat"), std::string::npos) << error;
 }

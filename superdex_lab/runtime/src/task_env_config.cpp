@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <superdex_lab/lab_authoring.h>
 #include <superdex_lab/task_env_config.h>
 
 #include "dr/apply.h"
@@ -1176,7 +1177,81 @@ class UniqueKeys : public picojson::default_parse_context {
   unsigned int _containersLeft;
 };
 
-/* Reads the JSON object of file `path` into `root`; false with `error` set otherwise. */
+template <typename T>
+SReflect::StructTypeInfo const& StructInfo() {
+  return static_cast<SReflect::StructTypeInfo const&>(SReflect::GetTypeInfo<T>());
+}
+
+/* The authoring sections' ownership, independent of which keys a file sets. */
+auto SectionTypes() {
+  return std::array{
+      std::pair{std::string_view{"embodiment"}, &StructInfo<LabEmbodimentSection>()},
+      std::pair{std::string_view{"control"}, &StructInfo<LabControlSection>()},
+      std::pair{std::string_view{"integration"}, &StructInfo<LabIntegrationSection>()},
+      std::pair{std::string_view{"reset"}, &StructInfo<LabResetSection>()},
+      std::pair{std::string_view{"outputs"}, &StructInfo<LabOutputsSection>()}};
+}
+
+/* Flattens only the keys present in this file, before any base can replace or hide them. */
+std::string FlattenSections(picojson::object& fields, std::string const& at, bool variant) {
+  for (auto const& [name, type] : SectionTypes()) {
+    auto const section = fields.find(std::string{name});
+    if (section == fields.end()) {
+      continue;
+    }
+    std::string const path = at + std::string{name};
+    if (!section->second.is<picojson::object>()) {
+      return path + " must be an object";
+    }
+    for (auto const& [key, value] : section->second.get<picojson::object>()) {
+      bool const variantExtra = variant &&
+          ((name == "embodiment" && key == "actuatorMode") ||
+           (name == "outputs" && (key == "dropNoise" || key == "dropEvents")));
+      if (type->FindField(key) == nullptr && !variantExtra) {
+        return "unknown or wrong-section key '" + path + "." + key + "'";
+      }
+      if (variant && StructInfo<LabVariant>().FindField(key) == nullptr) {
+        return "unsupported variant key '" + path + "." + key + "'";
+      }
+      if (fields.contains(key)) {
+        return at + key + " is set both flat and in " + path;
+      }
+      fields.emplace(key, value);
+    }
+    fields.erase(section);
+  }
+  if (!variant) {
+    auto const variants = fields.find(std::string{kVariantsKey});
+    if (variants != fields.end()) {
+      if (!variants->second.is<picojson::object>()) {
+        return at + "variants must be an object";
+      }
+      for (auto& [name, entry] : variants->second.get<picojson::object>()) {
+        std::string const path = at + "variants." + name;
+        if (!entry.is<picojson::object>()) {
+          return path + " must be an object";
+        }
+        if (std::string problem = FlattenSections(entry.get<picojson::object>(), path + ".", true);
+            !problem.empty()) {
+          return problem;
+        }
+      }
+    }
+  }
+  return {};
+}
+
+std::string NormalizeLabObject(picojson::value& root) {
+  if (std::string problem = FlattenSections(root.get<picojson::object>(), {}, false);
+      !problem.empty()) {
+    return problem;
+  }
+  picojson::object checked = root.get<picojson::object>();
+  checked.erase("base");
+  return UnknownName(SReflect::GetTypeInfo<LabConfig>(), picojson::value{checked}.serialize());
+}
+
+/* Reads and normalizes one lab file, never merging its sections with another file's. */
 bool ReadJsonObject(std::string const& path, picojson::value& root, std::string& error) {
   std::ifstream file{path};
   if (!file.is_open()) {
@@ -1212,6 +1287,10 @@ bool ReadJsonObject(std::string const& path, picojson::value& root, std::string&
   }
   if (!root.is<picojson::object>()) {
     error = path + ": not a JSON object";
+    return false;
+  }
+  if (std::string problem = NormalizeLabObject(root); !problem.empty()) {
+    error = path + ": " + problem;
     return false;
   }
   return true;
@@ -1442,6 +1521,31 @@ dr::Entry RandomizeFieldEntry(EventSpec const& event, std::string& problem) {
     problem = dr::CheckField(entry, LabFields());
   }
   return entry;
+}
+
+std::string FlattenLabJson(std::string const& text, std::string& error) {
+  error.clear();
+  picojson::value root;
+  std::optional<std::string> repeated;
+  UniqueKeys context{&root, repeated};
+  auto const end = picojson::_parse(context, text.begin(), text.end(), &error);
+  if (repeated) {
+    error = "an object sets \"" + *repeated + "\" twice";
+  }
+  if (!error.empty() || !root.is<picojson::object>()) {
+    if (error.empty()) {
+      error = "not a JSON object";
+    }
+    return {};
+  }
+  if (std::any_of(end, text.end(), [](char c) {
+        return c != ' ' && c != '\t' && c != '\r' && c != '\n';
+      })) {
+    error = "unexpected content after the lab object";
+    return {};
+  }
+  error = NormalizeLabObject(root);
+  return error.empty() ? root.serialize() : std::string{};
 }
 
 bool LoadLabFile(std::string const& path, LabConfig& config, std::string& error) {

@@ -24,6 +24,55 @@ An env caches the controller models it exports from bots in `$SUPERDEX_LAB_CACHE
 
 ## `.superdex_lab`
 
+### Typed authoring sections
+
+Labs can group keys without changing what the runtime sees. For example, this file inherits a
+base lab and replaces its control rate and episode duration, leaving all other keys alone:
+
+```json
+{
+  "base": "yam_lift_cube.superdex_lab",
+  "control": {"controlHz": 50},
+  "reset": {"episodeS": 20.0}
+}
+```
+
+| Section / type | Exact owned keys |
+|---|---|
+| `embodiment` / `LabEmbodimentSection` | `slots`, `robots`, `heldBots` |
+| `control` / `LabControlSection` | `controlHz`, `actions`, `clipActions`, `actionHoldProbability`, `legacyParity`, `actionFilters`, `sharedIk`, `faultPolicy` |
+| `integration` / `LabIntegrationSection` | `physicsHz`, `integrationMethod`, `newtonRelStepTol`, `newtonMaxIter`, `lineSearchType`, `lineSearchMaxIter`, `contactPairs`, `elastoPlasticFriction`, `physicsProfile`, `implicitNormalForceForDissipation`, `fittedContactFrictionHessian`, `contactDamping`, `deskLoad` |
+| `reset` / `LabResetSection` | `episodeS`, `maxSteps`, `randomInitialStep`, `settleSteps`, `resetSettleSteps`, `dr`, `dropStartupDr`, `resetValidity`, `resetDepenetration`, `station`, `basePose`, `poseClasses`, `seed` |
+| `outputs` / `LabOutputsSection` | `observations`, `critic`, `measurements`, `jointGroups`, `images`, `records`, `events`, `commands`, `terminations`, `taskCriteriaAt`, `stateBounds`, `appliedDefaults`, `senseTiming`, `globals`, `rewards`, `metrics`, `curricula`, `successMetric`, `objectFrames`, `entities` |
+
+`metadata`, `scene`, `task`, `directory`, `base` and `variants` stay at the root. `embodiment.slots`
+keeps the existing typed `SlotBot` entries unchanged: per-robot controllers, actuators and reset
+input choices remain on that robot, not in the lab-wide sections. Events/commands stay together
+under `outputs` because they can run both at reset and during a decision; `reset.dr` includes
+startup, reset and interval entries without changing their scheduling.
+
+Sections must be objects and refuse unknown or wrong-section keys. Legacy flat input is still
+accepted; a file may mix placements for different keys, but setting one key both flat and in a
+section is an error even when the values are equal. Each file is flattened **before** merging its
+base: a child's `control.clipActions` does not discard the base's `control.actions`, while a
+child's `outputs.observations` replaces that whole list (including with `[]`). Objects such as
+`slots`, `measurements`, `poseClasses` and `variants` also replace whole, never recursively merge.
+The existing path-origin rules below are unchanged.
+
+Variants use the same sections for their supported keys only: `reset` owns `randomInitialStep`,
+`episodeS`, `dropStartupDr`, `dr`; `integration` owns `physicsHz`, `integrationMethod`,
+`newtonRelStepTol`; `outputs` owns `dropNoise`, `dropEvents`; `embodiment` owns `actuatorMode`.
+No `control` key is supported by a variant. Flat variants still load. Neither a lab nor a variant
+acquires defaults while flattening.
+
+Native `LabConfig`, resolved dumps, and checkpoint copies stay flat. The standard-library-only
+`superdex.lab.lab_schema` Python module provides `author_lab` to group a flat dictionary,
+`flatten_lab` to reverse that grouping, and `read_lab_file` to read a single file without
+resolving paths or merging its base. For a fully resolved flat dictionary, use
+`superdex.learning.lab_files.read_lab`.
+
+### Flat reference and example
+
 JSON whose keys are `LabConfig`'s reflected fields (`mochi::simple_reflection`): the loader refuses
 an unknown key or enum value (the error names the key or value with its path) or a value of the
 wrong type, then checks what types cannot (ranges, each kind's own settings, names); component and
