@@ -454,6 +454,11 @@ TEST(MatrixUtils, Invert) {
   static_assert(NearEqual(identity3 / 2_r, Invert(identity3 * 2_r, 8_r)));
   static_assert(NearEqual(m_inv, Invert(m, Det(m))));
   static_assert(NearEqual(m, Invert(m_inv, Det(m_inv))));
+
+  // 3x3 SIMD, which ignores the last column of the input
+  VMatrix3x3r const vm = {ToSimd(m[0], 0.1_r), ToSimd(m[1], 0.2_r), ToSimd(m[2], 0.3_r)};
+  EXPECT_NEAR_EQ(m_inv, ToNdArray3x3(Invert3x3(vm)));
+  EXPECT_NEAR_EQ(m_inv, ToNdArray3x3(Invert3x3(vm, Det(m))));
 }
 
 static NdArray<real, 2, 2> MatrixToNdArray2x2(Matrix<real, 2, 2> const& m) {
@@ -599,6 +604,10 @@ TEST(MatrixUtils, Cofactor) {
 
     // Cross-check against the defining identity A * Cofactor(A)^T = det(A) * I.
     static_assert(NearEqual(Det(a) * Eye<3>(), Dot(a, Transpose(Cofactor(a)))));
+
+    // SIMD, which ignores the last column of the input
+    VMatrix3x3r const va = {ToSimd(a[0], 0.1_r), ToSimd(a[1], 0.2_r), ToSimd(a[2], 0.3_r)};
+    EXPECT_EQ(expected, ToNdArray3x3(Cofactor3x3(va)));
   }
 }
 

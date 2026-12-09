@@ -784,51 +784,18 @@ inline constexpr NdArray<T, 3, 3> Cofactor(NdArray<T, 3, 3> const& mat) {
 // The last column of the result should be ignored.
 template <typename T>
 inline NdArray<Simd<T, 4>, 3> Cofactor3x3(NdArray<Simd<T, 4>, 3> const& mat) {
-  // Equivalent to Transpose(Invert(mat, 1_r)), which reduces to:
-  //
-  // return {
-  //   NdArray<T, 3>{mat[1][1] * mat[2][2] - mat[1][2] * mat[2][1],
-  //                 mat[1][2] * mat[2][0] - mat[1][0] * mat[2][2],
-  //                 mat[1][0] * mat[2][1] - mat[1][1] * mat[2][0]},
-  //   NdArray<T, 3>{mat[0][2] * mat[2][1] - mat[0][1] * mat[2][2],
-  //                 mat[0][0] * mat[2][2] - mat[0][2] * mat[2][0],
-  //                 mat[0][1] * mat[2][0] - mat[0][0] * mat[2][1]},
-  //   NdArray<T, 3>{mat[0][1] * mat[1][2] - mat[0][2] * mat[1][1],
-  //                 mat[0][2] * mat[1][0] - mat[0][0] * mat[1][2],
-  //                 mat[0][0] * mat[1][1] - mat[0][1] * mat[1][0]},
-  // };
-
-  // Prepare multiples for row0 of the result
-  auto const a1 = Shuffle<1, 2, 2, 0>(mat[1]);
-  auto const b1 = Shuffle<2, 1, 0, 2>(mat[2]);
-  auto const a2 = mat[1]; // Shuffle<0, 1, 0, 0>(mat[1]);
-  auto const b2 = Shuffle<1, 0, 0, 0>(mat[2]);
-
-  // Prepare multiplies for row1 of the result
-  auto const c1 = Shuffle<2, 1, 0, 2>(mat[0]);
-  auto const d1 = Shuffle<1, 2, 2, 0>(mat[2]);
-  auto const c2 = Shuffle<1, 0, 0, 0>(mat[0]);
-  auto const d2 = mat[2]; // Shuffle<0, 1, 0, 0>(mat[2]);
-
-  // Prepare multiples for row2 of the result
-  auto const e1 = Shuffle<1, 2, 2, 0>(mat[0]);
-  auto const f1 = Shuffle<2, 1, 0, 2>(mat[1]);
-  auto const e2 = mat[0]; // Shuffle<0, 1, 0, 0>(mat[0]);
-  auto const f2 = Shuffle<1, 0, 0, 0>(mat[1]);
-
-  // Multiply cofactors
-  auto const a1b1 = a1 * b1;
-  auto const a2b2 = a2 * b2;
-  auto const c1d1 = c1 * d1;
-  auto const c2d2 = c2 * d2;
-  auto const e1f1 = e1 * f1;
-  auto const e2f2 = e2 * f2;
-
-  // Shuffle results of multiples so they can be subtracted and returned.
+  // Each row is the cross product of the next two rows, a x b = a.yzx * b.zxy - a.zxy * b.yzx, with
+  // the rotated rows shared by the three products.
+  auto const yzx0 = Shuffle<1, 2, 0, 3>(mat[0]);
+  auto const yzx1 = Shuffle<1, 2, 0, 3>(mat[1]);
+  auto const yzx2 = Shuffle<1, 2, 0, 3>(mat[2]);
+  auto const zxy0 = Shuffle<2, 0, 1, 3>(mat[0]);
+  auto const zxy1 = Shuffle<2, 0, 1, 3>(mat[1]);
+  auto const zxy2 = Shuffle<2, 0, 1, 3>(mat[2]);
   return {
-      Shuffle<0, 2, 0, 0>(a1b1, a2b2) - Shuffle<1, 3, 1, 0>(a1b1, a2b2),
-      Shuffle<0, 2, 0, 0>(c1d1, c2d2) - Shuffle<1, 3, 1, 0>(c1d1, c2d2),
-      Shuffle<0, 2, 0, 0>(e1f1, e2f2) - Shuffle<1, 3, 1, 0>(e1f1, e2f2),
+      yzx1 * zxy2 - zxy1 * yzx2,
+      yzx2 * zxy0 - zxy2 * yzx0,
+      yzx0 * zxy1 - zxy0 * yzx1,
   };
 }
 
