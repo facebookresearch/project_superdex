@@ -225,7 +225,15 @@ struct type_caster<mochi::Span<T>> {
 
   // Zero-copy conversion from C++ to Python: wrap in a PySpan (which exposes iteration/__array__).
   static handle from_cpp(mochi::Span<T> src, rv_policy policy, cleanup_list* cleanup) noexcept {
-    return make_caster<mochi::PySpan<T>>::from_cpp(mochi::PySpan<T>(src), policy, cleanup);
+    handle result = make_caster<mochi::PySpan<T>>::from_cpp(mochi::PySpan<T>(src), policy, cleanup);
+
+    // The temporary PySpan is moved, which drops reference_internal's tie to the span's owner,
+    // e.g. the struct whose field it is.
+    if (result.is_valid() && policy == rv_policy::reference_internal && cleanup &&
+        cleanup->self()) {
+      keep_alive(result.ptr(), cleanup->self());
+    }
+    return result;
   }
 
  private:
@@ -237,7 +245,23 @@ struct type_caster<mochi::Span<T>> {
 
 namespace mochi {
 
-template <typename T>
+// nb::keep_alive<0, 1>, but only for results that are C++ objects, such as a copy of a view, which
+// still points into the memory the view borrows. Other results, such as the str a StringView
+// becomes, own their data (and couldn't hold the reference anyway).
+struct KeepSelfAliveIfBound {
+  static void precall(PyObject** /*args*/, size_t /*nargs*/, nanobind::detail::cleanup_list*) {}
+
+  static void postcall(PyObject** args, size_t /*nargs*/, nanobind::handle result) {
+    if (result.is_valid() && nanobind::inst_check(result)) {
+      nanobind::detail::keep_alive(result.ptr(), args[0]);
+    }
+  }
+};
+
+// With kElementsAreViews, the elements are views (e.g. SensorGraphNodeView), and nothing would keep
+// the memory they point into alive: Python can't put elements into the span, and each view it reads
+// keeps the span alive, so there's no tolist or copy.
+template <typename T, bool kElementsAreViews = false>
 auto DefSpan(nanobind::module_& m, char const* pyName) {
   namespace nb = nanobind;
   using NonConstT = std::remove_const_t<T>;
@@ -260,23 +284,30 @@ auto DefSpan(nanobind::module_& m, char const* pyName) {
   c.def("__len__", &PySpan<T>::size);
   // For pointer types, return the pointee by reference (a span never owns it).
   // For arithmetic types, return by value (Python ints/floats are immutable anyway).
-  // For const spans, also return by copy to prevent mutation through a const view.
+  // For const spans, also return by copy to prevent mutation through a const view. A copy of a view
+  // still points into the memory the view borrows, so it keeps the span alive.
   // For all other types, return by reference so that span[i].field = value modifies the
   // actual element — matching standard Python list semantics.
   if constexpr (std::is_pointer_v<NonConstT>) {
     c.def("__getitem__", &PySpan<T>::operator[], nb::rv_policy::reference);
   } else if constexpr (std::is_arithmetic_v<NonConstT> || std::is_const_v<T>) {
-    c.def("__getitem__", &PySpan<T>::operator[]);
+    if constexpr (kElementsAreViews) {
+      c.def("__getitem__", &PySpan<T>::operator[], nb::call_policy<KeepSelfAliveIfBound>());
+    } else {
+      c.def("__getitem__", &PySpan<T>::operator[]);
+    }
   } else {
     c.def("__getitem__", &PySpan<T>::operator[], nb::rv_policy::reference_internal);
   }
-  c.def("__setitem__", [](PySpan<T>& self, size_t index, T const& value) {
-    if constexpr (std::is_const_v<T>) {
-      throw nb::type_error("Cannot modify a const Span");
-    } else {
-      self[index] = value;
-    }
-  });
+  if constexpr (!kElementsAreViews) {
+    c.def("__setitem__", [](PySpan<T>& self, size_t index, T const& value) {
+      if constexpr (std::is_const_v<T>) {
+        throw nb::type_error("Cannot modify a const Span");
+      } else {
+        self[index] = value;
+      }
+    });
+  }
   if constexpr (std::is_pointer_v<NonConstT>) {
     c.def(
         "__iter__",
@@ -288,7 +319,12 @@ auto DefSpan(nanobind::module_& m, char const* pyName) {
     c.def(
         "__iter__",
         [scope](PySpan<T>& s) {
-          return nb::make_iterator<nb::rv_policy::copy>(scope, "Iterator", s.begin(), s.end());
+          if constexpr (kElementsAreViews) {
+            return nb::make_iterator<nb::rv_policy::copy>(
+                scope, "Iterator", s.begin(), s.end(), nb::call_policy<KeepSelfAliveIfBound>());
+          } else {
+            return nb::make_iterator<nb::rv_policy::copy>(scope, "Iterator", s.begin(), s.end());
+          }
         },
         nb::keep_alive<0, 1>());
   } else {
@@ -300,21 +336,23 @@ auto DefSpan(nanobind::module_& m, char const* pyName) {
         },
         nb::keep_alive<0, 1>());
   }
-  c.def(
-      "tolist",
-      [](PySpan<T> const& s) { return std::vector<NonConstT>(s.begin(), s.end()); },
-      std::is_pointer_v<NonConstT> ? nb::rv_policy::reference : nb::rv_policy::automatic);
+  if constexpr (!kElementsAreViews) {
+    c.def(
+        "tolist",
+        [](PySpan<T> const& s) { return std::vector<NonConstT>(s.begin(), s.end()); },
+        std::is_pointer_v<NonConstT> ? nb::rv_policy::reference : nb::rv_policy::automatic);
 
-  // copy.copy / copy.deepcopy. A Span is a non-owning view. Copy it to a DynamicArray instead.
-  c.def("__copy__", [](PySpan<T> const& self) {
-    return DynamicArray<NonConstT>(self.begin(), self.end());
-  });
-  c.def(
-      "__deepcopy__",
-      [](PySpan<T> const& self, nb::dict) {
-        return DynamicArray<NonConstT>(self.begin(), self.end());
-      },
-      nb::arg("memo"));
+    // copy.copy / copy.deepcopy. A Span is a non-owning view. Copy it to a DynamicArray instead.
+    c.def("__copy__", [](PySpan<T> const& self) {
+      return DynamicArray<NonConstT>(self.begin(), self.end());
+    });
+    c.def(
+        "__deepcopy__",
+        [](PySpan<T> const& self, nb::dict) {
+          return DynamicArray<NonConstT>(self.begin(), self.end());
+        },
+        nb::arg("memo"));
+  }
 
   if constexpr (std::is_arithmetic_v<T>) {
     c.def(

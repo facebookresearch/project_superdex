@@ -14,6 +14,8 @@
 
 import copy
 import gc
+import pickle
+import sys
 
 from test.conftest import mochi, MochiTestBase, np, np_real
 
@@ -1345,6 +1347,63 @@ class TestStructs(MochiTestBase):
         gc.collect()
         self.assertIsNotNone(view.mesh)
         self.assertIsNotNone(view2.mesh)
+
+    def test_views_cannot_point_into_freed_memory(self):
+        # Nothing would keep memory that Python writes into a view alive, so a view comes
+        # from its owning data or from Mochi, its borrowed fields are read-only, and arrays
+        # of views take no elements.
+        for view_type, field in (
+            (mochi.BlendingDataView, "source_shape"),
+            (mochi.SkinningDataView, "weights"),
+            (mochi.MeshDataView, "coordinates"),
+            (mochi.GridSdfDataView, "values"),
+            (mochi.ModelDataView, "constrained_nodes"),
+            (mochi.PerElementSoftMaterialDataView, "youngs_modulus"),
+            (mochi.ArticulatedShapeInfo, "parents"),
+            (mochi.SdfDistances, "distances"),
+            (mochi.DebugDrawSpheres, "radii"),
+            (mochi.DebugDrawLineVertices, "positions"),
+            (mochi.DebugDrawData, "spheres"),
+        ):
+            value = getattr(view_type(), field)
+            with self.assertRaises(TypeError):
+                view_type(**{field: value})
+            with self.assertRaises(AttributeError):
+                setattr(view_type(), field, value)
+        blendings = mochi.DynamicArrayBlendingDataView(2)
+        self.assertEqual(2, len(blendings))
+        # Iterating registers a nested Iterator class, which isn't a method.
+        self.assertEqual(
+            {"capacity", "clear", "empty", "reserve", "resize", "size"},
+            {
+                name
+                for name in dir(blendings)
+                if not name.startswith("_")
+                and not isinstance(getattr(blendings, name), type)
+            },
+        )
+        for name in ("__setitem__", "__copy__", "__deepcopy__"):
+            self.assertFalse(hasattr(blendings, name))
+        for args in (([],), (2, mochi.BlendingDataView())):
+            with self.assertRaises(TypeError):
+                mochi.DynamicArrayBlendingDataView(*args)
+        with self.assertRaises(TypeError):
+            blendings.resize(3, mochi.BlendingDataView())
+        with self.assertRaises(TypeError):
+            pickle.dumps(blendings)
+        blendings.reserve(4)
+        blendings.resize(3)
+        self.assertEqual(3, len(list(blendings)))
+        blendings.clear()
+        self.assertEqual(0, len(blendings))
+
+        # A span read from a view keeps the view, and so its owning data, alive.
+        view = mochi.MeshDataView(src=mochi.MeshData(nodes_per_element=2))
+        references = sys.getrefcount(view)
+        coordinates = view.coordinates
+        self.assertEqual(references + 1, sys.getrefcount(view))
+        del coordinates
+        self.assertEqual(references, sys.getrefcount(view))
 
     def test_rigid_actor_params(self):
         # Test a few default values to prove the C++ constructor ran

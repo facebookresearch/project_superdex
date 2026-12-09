@@ -453,26 +453,14 @@ MOCHI_NO_INLINE void Define_BlendingData(PybindRegistry& registry) {
 
 MOCHI_NO_INLINE void Define_BlendingDataView(PybindRegistry& registry) {
   registry.GetClass<mochi::BlendingDataView>()
-    .def("__init__", [](mochi::BlendingDataView* self, nb::object source_shape, nb::object indices, nb::object weights) {
-      mochi::BlendingDataView result{};
-      result.sourceShape = nb::cast<std::string_view>(source_shape);
-      result.indices = nb::cast<mochi::Span<int const>>(indices);
-      result.weights = nb::cast<mochi::Span<mochi::real const>>(weights);
-      new (self) mochi::BlendingDataView(std::move(result));
-    }
-      , nb::kw_only()
-      , nb::arg("source_shape") = mochi::BlendingDataView{}.sourceShape
-      , nb::arg("indices").sig("...") = mochi::BlendingDataView{}.indices
-      , nb::arg("weights").sig("...") = mochi::BlendingDataView{}.weights
-    )
     .def(nb::init<>())
     .def(nb::self == nb::self)
     .def(nb::self != nb::self)
     .def("__copy__", [](mochi::BlendingDataView const&) { throw nb::type_error("BlendingDataView cannot be copied because it contains non-owning members (Span, StringView, or pointer)."); })
     .def("__deepcopy__", [](mochi::BlendingDataView const&, nb::dict) { throw nb::type_error("BlendingDataView cannot be copied because it contains non-owning members (Span, StringView, or pointer). Shallow copy is not currently allowed either, to prevent mistakes."); })
-    .def_rw("source_shape", &mochi::BlendingDataView::sourceShape, "See :attr:`~superdex.physics.BlendingData.source_shape`.")
-    .def_prop_rw("indices", [](mochi::BlendingDataView& self) -> mochi::Span<int const>& { return self.indices; }, [](mochi::BlendingDataView& self, nb::object val) { self.indices = nb::cast<mochi::Span<int const>>(val); }, "See :attr:`~superdex.physics.BlendingData.indices`.")
-    .def_prop_rw("weights", [](mochi::BlendingDataView& self) -> mochi::Span<mochi::real const>& { return self.weights; }, [](mochi::BlendingDataView& self, nb::object val) { self.weights = nb::cast<mochi::Span<mochi::real const>>(val); }, "See :attr:`~superdex.physics.BlendingData.weights`.")
+    .def_ro("source_shape", &mochi::BlendingDataView::sourceShape, "See :attr:`~superdex.physics.BlendingData.source_shape`.")
+    .def_ro("indices", &mochi::BlendingDataView::indices, "See :attr:`~superdex.physics.BlendingData.indices`.")
+    .def_ro("weights", &mochi::BlendingDataView::weights, "See :attr:`~superdex.physics.BlendingData.weights`.")
     .def(nb::init<mochi::BlendingData const&>()
       , nb::arg("src"), nb::keep_alive<1, 2>()
       , "Implicit conversion from :class:`~superdex.physics.BlendingData`.\n\nArgs:\n    src (BlendingData): Source data."
@@ -513,26 +501,14 @@ MOCHI_NO_INLINE void Define_SkinningData(PybindRegistry& registry) {
 
 MOCHI_NO_INLINE void Define_SkinningDataView(PybindRegistry& registry) {
   registry.GetClass<mochi::SkinningDataView>()
-    .def("__init__", [](mochi::SkinningDataView* self, nb::object weights_per_node, nb::object indices, nb::object weights) {
-      mochi::SkinningDataView result{};
-      result.weightsPerNode = nb::cast<int>(weights_per_node);
-      result.indices = nb::cast<mochi::Span<int const>>(indices);
-      result.weights = nb::cast<mochi::Span<mochi::real const>>(weights);
-      new (self) mochi::SkinningDataView(std::move(result));
-    }
-      , nb::kw_only()
-      , nb::arg("weights_per_node") = mochi::SkinningDataView{}.weightsPerNode
-      , nb::arg("indices").sig("...") = mochi::SkinningDataView{}.indices
-      , nb::arg("weights").sig("...") = mochi::SkinningDataView{}.weights
-    )
     .def(nb::init<>())
     .def(nb::self == nb::self)
     .def(nb::self != nb::self)
     .def("__copy__", [](mochi::SkinningDataView const&) { throw nb::type_error("SkinningDataView cannot be copied because it contains non-owning members (Span, StringView, or pointer)."); })
     .def("__deepcopy__", [](mochi::SkinningDataView const&, nb::dict) { throw nb::type_error("SkinningDataView cannot be copied because it contains non-owning members (Span, StringView, or pointer). Shallow copy is not currently allowed either, to prevent mistakes."); })
     .def_rw("weights_per_node", &mochi::SkinningDataView::weightsPerNode, "Number of weights and indices per skinned node.")
-    .def_prop_rw("indices", [](mochi::SkinningDataView& self) -> mochi::Span<int const>& { return self.indices; }, [](mochi::SkinningDataView& self, nb::object val) { self.indices = nb::cast<mochi::Span<int const>>(val); }, "Indices for each node. Size is numNodes * weightsPerNode.")
-    .def_prop_rw("weights", [](mochi::SkinningDataView& self) -> mochi::Span<mochi::real const>& { return self.weights; }, [](mochi::SkinningDataView& self, nb::object val) { self.weights = nb::cast<mochi::Span<mochi::real const>>(val); }, "Weights for each node. Size is numNodes * weightsPerNode.")
+    .def_ro("indices", &mochi::SkinningDataView::indices, "Indices for each node. Size is numNodes * weightsPerNode.")
+    .def_ro("weights", &mochi::SkinningDataView::weights, "Weights for each node. Size is numNodes * weightsPerNode.")
     .def(nb::init<mochi::SkinningData const&>()
       , nb::arg("src"), nb::keep_alive<1, 2>()
       , "Implicit conversion from :class:`~superdex.physics.SkinningData`.\n\nArgs:\n    src (SkinningData): Source data."
@@ -585,29 +561,15 @@ MOCHI_NO_INLINE void Define_MeshData(PybindRegistry& registry) {
 
 MOCHI_NO_INLINE void Define_MeshDataView(PybindRegistry& registry) {
   registry.GetClass<mochi::MeshDataView>()
-    .def("__init__", [](mochi::MeshDataView* self, nb::object nodes_per_element, nb::object coordinates, nb::object connectivity, nb::object skinning) {
-      mochi::MeshDataView result{};
-      result.nodesPerElement = nb::cast<int>(nodes_per_element);
-      result.coordinates = nb::cast<mochi::Span<mochi::real const>>(coordinates);
-      result.connectivity = nb::cast<mochi::Span<int const>>(connectivity);
-      result.skinning = nb::cast<std::optional<mochi::SkinningDataView>>(skinning);
-      new (self) mochi::MeshDataView(std::move(result));
-    }
-      , nb::kw_only()
-      , nb::arg("nodes_per_element") = mochi::MeshDataView{}.nodesPerElement
-      , nb::arg("coordinates").sig("...") = mochi::MeshDataView{}.coordinates
-      , nb::arg("connectivity").sig("...") = mochi::MeshDataView{}.connectivity
-      , nb::arg("skinning").sig("...") = mochi::MeshDataView{}.skinning
-    )
     .def(nb::init<>())
     .def(nb::self == nb::self)
     .def(nb::self != nb::self)
     .def("__copy__", [](mochi::MeshDataView const&) { throw nb::type_error("MeshDataView cannot be copied because it contains non-owning members (Span, StringView, or pointer)."); })
     .def("__deepcopy__", [](mochi::MeshDataView const&, nb::dict) { throw nb::type_error("MeshDataView cannot be copied because it contains non-owning members (Span, StringView, or pointer). Shallow copy is not currently allowed either, to prevent mistakes."); })
     .def_rw("nodes_per_element", &mochi::MeshDataView::nodesPerElement, "Number of nodes (vertices) per element.\n\nNote:\n    2 for polyline meshes, 3 for triangle meshes, 4 for tetrahedral meshes.")
-    .def_prop_rw("coordinates", [](mochi::MeshDataView& self) -> mochi::Span<mochi::real const>& { return self.coordinates; }, [](mochi::MeshDataView& self, nb::object val) { self.coordinates = nb::cast<mochi::Span<mochi::real const>>(val); }, "Flat array of node coordinate values [m].\n\nNote:\n    Size must be a multiple of 3.")
-    .def_prop_rw("connectivity", [](mochi::MeshDataView& self) -> mochi::Span<int const>& { return self.connectivity; }, [](mochi::MeshDataView& self, nb::object val) { self.connectivity = nb::cast<mochi::Span<int const>>(val); }, "Flat array of node indices forming the elements.\n\nNote:\n    Size must be a multiple of\n    :attr:`~superdex.physics.MeshDataView.nodes_per_element`.")
-    .def_prop_rw("skinning", [](mochi::MeshDataView& self) -> std::optional<mochi::SkinningDataView>& { return self.skinning; }, [](mochi::MeshDataView& self, nb::handle val) { self.skinning = val.is_none() ? std::optional<mochi::SkinningDataView>{} : nb::cast<std::optional<mochi::SkinningDataView>>(val); }, "Optional skinning data.\n\nReturns:\n    Optional skinning data.", nb::for_setter(nb::arg("value").none()))
+    .def_ro("coordinates", &mochi::MeshDataView::coordinates, "Flat array of node coordinate values [m].\n\nNote:\n    Size must be a multiple of 3.")
+    .def_ro("connectivity", &mochi::MeshDataView::connectivity, "Flat array of node indices forming the elements.\n\nNote:\n    Size must be a multiple of\n    :attr:`~superdex.physics.MeshDataView.nodes_per_element`.")
+    .def_ro("skinning", &mochi::MeshDataView::skinning, "Optional skinning data.\n\nReturns:\n    Optional skinning data.")
     .def(nb::init<mochi::MeshData const&>()
       , nb::arg("src"), nb::keep_alive<1, 2>()
       , "Implicit conversion from :class:`~superdex.physics.MeshData`.\n\nArgs:\n    src (MeshData): Source data."
@@ -669,33 +631,13 @@ MOCHI_NO_INLINE void Define_GridSdfData(PybindRegistry& registry) {
 
 MOCHI_NO_INLINE void Define_GridSdfDataView(PybindRegistry& registry) {
   registry.GetClass<mochi::GridSdfDataView>()
-    .def("__init__", [](mochi::GridSdfDataView* self, nb::object dims, nb::object values, nb::object bounds, nb::object negative_value_bounds, nb::object scale, nb::object rotation, nb::object translation) {
-      mochi::GridSdfDataView result{};
-      result.dims = nb::cast<mochi::Int3>(dims);
-      result.values = nb::cast<mochi::Span<mochi::real const>>(values);
-      result.bounds = nb::cast<mochi::Aabb>(bounds);
-      result.negativeValueBounds = nb::cast<mochi::Aabb>(negative_value_bounds);
-      result.scale = nb::cast<std::optional<mochi::Real3>>(scale);
-      result.rotation = nb::cast<std::optional<mochi::Quaternion>>(rotation);
-      result.translation = nb::cast<std::optional<mochi::Real3>>(translation);
-      new (self) mochi::GridSdfDataView(std::move(result));
-    }
-      , nb::kw_only()
-      , nb::arg("dims").sig("...") = mochi::GridSdfDataView{}.dims
-      , nb::arg("values").sig("...") = mochi::GridSdfDataView{}.values
-      , nb::arg("bounds").sig("...") = mochi::GridSdfDataView{}.bounds
-      , nb::arg("negative_value_bounds").sig("...") = mochi::GridSdfDataView{}.negativeValueBounds
-      , nb::arg("scale").sig("...") = mochi::GridSdfDataView{}.scale
-      , nb::arg("rotation").sig("...") = mochi::GridSdfDataView{}.rotation
-      , nb::arg("translation").sig("...") = mochi::GridSdfDataView{}.translation
-    )
     .def(nb::init<>())
     .def(nb::self == nb::self)
     .def(nb::self != nb::self)
     .def("__copy__", [](mochi::GridSdfDataView const&) { throw nb::type_error("GridSdfDataView cannot be copied because it contains non-owning members (Span, StringView, or pointer)."); })
     .def("__deepcopy__", [](mochi::GridSdfDataView const&, nb::dict) { throw nb::type_error("GridSdfDataView cannot be copied because it contains non-owning members (Span, StringView, or pointer). Shallow copy is not currently allowed either, to prevent mistakes."); })
     .def_prop_rw("dims", [](mochi::GridSdfDataView& self) -> mochi::Int3& { return self.dims; }, [](mochi::GridSdfDataView& self, nb::object val) { self.dims = nb::cast<mochi::Int3>(val); }, "Dimensions of the SDF grid in X, Y, and Z.")
-    .def_prop_rw("values", [](mochi::GridSdfDataView& self) -> mochi::Span<mochi::real const>& { return self.values; }, [](mochi::GridSdfDataView& self, nb::object val) { self.values = nb::cast<mochi::Span<mochi::real const>>(val); }, "Signed distance values [m]. Size must be dims[0] * dims[1] * dims[2].")
+    .def_ro("values", &mochi::GridSdfDataView::values, "Signed distance values [m]. Size must be dims[0] * dims[1] * dims[2].")
     .def_rw("bounds", &mochi::GridSdfDataView::bounds, "Spatial bounds of the SDF grid. Values are distributed uniformly within this\nvolume.")
     .def_rw("negative_value_bounds", &mochi::GridSdfDataView::negativeValueBounds, "Spatial bounds of the portion of the SDF grid with negative values.\n\nNote:\n    This is generally the bounds of the mesh for which the SDF grid was\n    computed, while the overall grid bounds may be larger due to padding for\n    penalty fall-off distance.")
     .def_prop_rw("scale", [](mochi::GridSdfDataView& self) -> std::optional<mochi::Real3>& { return self.scale; }, [](mochi::GridSdfDataView& self, nb::handle val) { self.scale = val.is_none() ? std::optional<mochi::Real3>{} : nb::cast<std::optional<mochi::Real3>>(val); }, "Optional parent-from-grid per-axis scale to apply at runtime.\n\nNote:\n    Applied order is scale, then rotation, then translation.\n\nNote:\n    Typically set when a transform is baked into the containing model.", nb::for_setter(nb::arg("value").none()))
@@ -837,50 +779,22 @@ MOCHI_NO_INLINE void Define_ModelData(PybindRegistry& registry) {
 
 MOCHI_NO_INLINE void Define_ModelDataView(PybindRegistry& registry) {
   registry.GetClass<mochi::ModelDataView>()
-    .def("__init__", [](mochi::ModelDataView* self, nb::object mesh, nb::object visual_mesh, nb::object contact_skin_mesh, nb::object blending, nb::object constrained_nodes, nb::object element_frame_axes, nb::object box, nb::object plane, nb::object sphere, nb::object sdf, nb::object material) {
-      mochi::ModelDataView result{};
-      result.mesh = nb::cast<std::optional<mochi::MeshDataView>>(mesh);
-      result.visualMesh = nb::cast<std::optional<mochi::MeshDataView>>(visual_mesh);
-      result.contactSkinMesh = nb::cast<std::optional<mochi::MeshDataView>>(contact_skin_mesh);
-      result.blending = nb::cast<std::optional<mochi::DynamicArray<mochi::BlendingDataView>>>(blending);
-      result.constrainedNodes = nb::cast<std::optional<mochi::Span<int const>>>(constrained_nodes);
-      result.elementFrameAxes = nb::cast<std::optional<mochi::Span<mochi::real const>>>(element_frame_axes);
-      result.box = nb::cast<std::optional<mochi::Box>>(box);
-      result.plane = nb::cast<std::optional<mochi::Plane>>(plane);
-      result.sphere = nb::cast<std::optional<mochi::Sphere>>(sphere);
-      result.sdf = nb::cast<std::optional<mochi::GridSdfDataView>>(sdf);
-      result.material = nb::cast<std::optional<mochi::PerElementSoftMaterialDataView>>(material);
-      new (self) mochi::ModelDataView(std::move(result));
-    }
-      , nb::kw_only()
-      , nb::arg("mesh").sig("...") = mochi::ModelDataView{}.mesh
-      , nb::arg("visual_mesh").sig("...") = mochi::ModelDataView{}.visualMesh
-      , nb::arg("contact_skin_mesh").sig("...") = mochi::ModelDataView{}.contactSkinMesh
-      , nb::arg("blending").sig("...") = mochi::ModelDataView{}.blending
-      , nb::arg("constrained_nodes").sig("...") = mochi::ModelDataView{}.constrainedNodes
-      , nb::arg("element_frame_axes").sig("...") = mochi::ModelDataView{}.elementFrameAxes
-      , nb::arg("box").sig("...") = mochi::ModelDataView{}.box
-      , nb::arg("plane").sig("...") = mochi::ModelDataView{}.plane
-      , nb::arg("sphere").sig("...") = mochi::ModelDataView{}.sphere
-      , nb::arg("sdf").sig("...") = mochi::ModelDataView{}.sdf
-      , nb::arg("material").sig("...") = mochi::ModelDataView{}.material
-    )
     .def(nb::init<>())
     .def(nb::self == nb::self)
     .def(nb::self != nb::self)
     .def("__copy__", [](mochi::ModelDataView const&) { throw nb::type_error("ModelDataView cannot be copied because it contains non-owning members (Span, StringView, or pointer)."); })
     .def("__deepcopy__", [](mochi::ModelDataView const&, nb::dict) { throw nb::type_error("ModelDataView cannot be copied because it contains non-owning members (Span, StringView, or pointer). Shallow copy is not currently allowed either, to prevent mistakes."); })
-    .def_prop_rw("mesh", [](mochi::ModelDataView& self) -> std::optional<mochi::MeshDataView>& { return self.mesh; }, [](mochi::ModelDataView& self, nb::handle val) { self.mesh = val.is_none() ? std::optional<mochi::MeshDataView>{} : nb::cast<std::optional<mochi::MeshDataView>>(val); }, nb::for_setter(nb::arg("value").none()))
-    .def_prop_rw("visual_mesh", [](mochi::ModelDataView& self) -> std::optional<mochi::MeshDataView>& { return self.visualMesh; }, [](mochi::ModelDataView& self, nb::handle val) { self.visualMesh = val.is_none() ? std::optional<mochi::MeshDataView>{} : nb::cast<std::optional<mochi::MeshDataView>>(val); }, nb::for_setter(nb::arg("value").none()))
-    .def_prop_rw("contact_skin_mesh", [](mochi::ModelDataView& self) -> std::optional<mochi::MeshDataView>& { return self.contactSkinMesh; }, [](mochi::ModelDataView& self, nb::handle val) { self.contactSkinMesh = val.is_none() ? std::optional<mochi::MeshDataView>{} : nb::cast<std::optional<mochi::MeshDataView>>(val); }, "Optional triangular mesh exposed through the contact-skin queries and, when\nselected as a deformable actor's contact geometry, for contact quadrature.\n\nSkinning data is required. For triangular and tetrahedral primary meshes, it is\na node-based linear embedding whose indices reference primary-mesh nodes. For\npolylines, the indices reference primary-mesh elements and define the rod's\nelement-based embedding. Every contact-skin node must be referenced by at least\none triangle.", nb::for_setter(nb::arg("value").none()))
-    .def_prop_rw("blending", [](mochi::ModelDataView& self) -> std::optional<mochi::DynamicArray<mochi::BlendingDataView>>& { return self.blending; }, [](mochi::ModelDataView& self, nb::handle val) { self.blending = val.is_none() ? std::optional<mochi::DynamicArray<mochi::BlendingDataView>>{} : nb::cast<std::optional<mochi::DynamicArray<mochi::BlendingDataView>>>(val); }, nb::for_setter(nb::arg("value").none()))
-    .def_prop_rw("constrained_nodes", [](mochi::ModelDataView& self) -> std::optional<mochi::Span<int const>>& { return self.constrainedNodes; }, [](mochi::ModelDataView& self, nb::handle val) { self.constrainedNodes = val.is_none() ? std::optional<mochi::Span<int const>>{} : nb::cast<std::optional<mochi::Span<int const>>>(val); }, "Indices of mesh nodes that are constrained.", nb::for_setter(nb::arg("value").none()))
-    .def_prop_rw("element_frame_axes", [](mochi::ModelDataView& self) -> std::optional<mochi::Span<mochi::real const>>& { return self.elementFrameAxes; }, [](mochi::ModelDataView& self, nb::handle val) { self.elementFrameAxes = val.is_none() ? std::optional<mochi::Span<mochi::real const>>{} : nb::cast<std::optional<mochi::Span<mochi::real const>>>(val); }, "Per-element reference frame axes for polyline meshes.\n\nFlat array of unit vectors (3 reals per element), each orthogonal to its\nelement's tangent. Only valid when the mesh is a polyline with\n:attr:`~superdex.physics.MeshDataView.nodes_per_element` equal to 2.", nb::for_setter(nb::arg("value").none()))
+    .def_ro("mesh", &mochi::ModelDataView::mesh)
+    .def_ro("visual_mesh", &mochi::ModelDataView::visualMesh)
+    .def_ro("contact_skin_mesh", &mochi::ModelDataView::contactSkinMesh, "Optional triangular mesh exposed through the contact-skin queries and, when\nselected as a deformable actor's contact geometry, for contact quadrature.\n\nSkinning data is required. For triangular and tetrahedral primary meshes, it is\na node-based linear embedding whose indices reference primary-mesh nodes. For\npolylines, the indices reference primary-mesh elements and define the rod's\nelement-based embedding. Every contact-skin node must be referenced by at least\none triangle.")
+    .def_ro("blending", &mochi::ModelDataView::blending)
+    .def_ro("constrained_nodes", &mochi::ModelDataView::constrainedNodes, "Indices of mesh nodes that are constrained.")
+    .def_ro("element_frame_axes", &mochi::ModelDataView::elementFrameAxes, "Per-element reference frame axes for polyline meshes.\n\nFlat array of unit vectors (3 reals per element), each orthogonal to its\nelement's tangent. Only valid when the mesh is a polyline with\n:attr:`~superdex.physics.MeshDataView.nodes_per_element` equal to 2.")
     .def_prop_rw("box", [](mochi::ModelDataView& self) -> std::optional<mochi::Box>& { return self.box; }, [](mochi::ModelDataView& self, nb::handle val) { self.box = val.is_none() ? std::optional<mochi::Box>{} : nb::cast<std::optional<mochi::Box>>(val); }, nb::for_setter(nb::arg("value").none()))
     .def_prop_rw("plane", [](mochi::ModelDataView& self) -> std::optional<mochi::Plane>& { return self.plane; }, [](mochi::ModelDataView& self, nb::handle val) { self.plane = val.is_none() ? std::optional<mochi::Plane>{} : nb::cast<std::optional<mochi::Plane>>(val); }, nb::for_setter(nb::arg("value").none()))
     .def_prop_rw("sphere", [](mochi::ModelDataView& self) -> std::optional<mochi::Sphere>& { return self.sphere; }, [](mochi::ModelDataView& self, nb::handle val) { self.sphere = val.is_none() ? std::optional<mochi::Sphere>{} : nb::cast<std::optional<mochi::Sphere>>(val); }, nb::for_setter(nb::arg("value").none()))
-    .def_prop_rw("sdf", [](mochi::ModelDataView& self) -> std::optional<mochi::GridSdfDataView>& { return self.sdf; }, [](mochi::ModelDataView& self, nb::handle val) { self.sdf = val.is_none() ? std::optional<mochi::GridSdfDataView>{} : nb::cast<std::optional<mochi::GridSdfDataView>>(val); }, nb::for_setter(nb::arg("value").none()))
-    .def_prop_rw("material", [](mochi::ModelDataView& self) -> std::optional<mochi::PerElementSoftMaterialDataView>& { return self.material; }, [](mochi::ModelDataView& self, nb::handle val) { self.material = val.is_none() ? std::optional<mochi::PerElementSoftMaterialDataView>{} : nb::cast<std::optional<mochi::PerElementSoftMaterialDataView>>(val); }, nb::for_setter(nb::arg("value").none()))
+    .def_ro("sdf", &mochi::ModelDataView::sdf)
+    .def_ro("material", &mochi::ModelDataView::material)
     .def(nb::init<mochi::ModelData const&>()
       , nb::arg("src"), nb::keep_alive<1, 2>()
       , "Implicit conversion from :class:`~superdex.physics.ModelData`.\n\nArgs:\n    src (ModelData): Source data."
@@ -1209,32 +1123,6 @@ MOCHI_NO_INLINE void Define_PerElementSoftMaterialData(PybindRegistry& registry)
 
 MOCHI_NO_INLINE void Define_PerElementSoftMaterialDataView(PybindRegistry& registry) {
   registry.GetClass<mochi::PerElementSoftMaterialDataView>()
-    .def("__init__", [](mochi::PerElementSoftMaterialDataView* self, nb::object type, nb::object psd_strategy, nb::object youngs_modulus, nb::object poisson_ratio, nb::object aniso_alpha, nb::object aniso_length, nb::object aniso_theta, nb::object aniso_phi, nb::object arap_stiffness, nb::object shape_target_tensor) {
-      mochi::PerElementSoftMaterialDataView result{};
-      result.type = nb::cast<mochi::SoftMaterialType>(type);
-      result.psdStrategy = nb::cast<mochi::MaterialPsdStrategy>(psd_strategy);
-      result.youngsModulus = nb::cast<mochi::Span<mochi::real const>>(youngs_modulus);
-      result.poissonRatio = nb::cast<mochi::Span<mochi::real const>>(poisson_ratio);
-      result.anisoAlpha = nb::cast<mochi::Span<mochi::real const>>(aniso_alpha);
-      result.anisoLength = nb::cast<mochi::Span<mochi::real const>>(aniso_length);
-      result.anisoTheta = nb::cast<mochi::Span<mochi::real const>>(aniso_theta);
-      result.anisoPhi = nb::cast<mochi::Span<mochi::real const>>(aniso_phi);
-      result.arapStiffness = nb::cast<mochi::Span<mochi::real const>>(arap_stiffness);
-      result.shapeTargetTensor = nb::cast<mochi::Span<mochi::real const>>(shape_target_tensor);
-      new (self) mochi::PerElementSoftMaterialDataView(std::move(result));
-    }
-      , nb::kw_only()
-      , nb::arg("type") = mochi::PerElementSoftMaterialDataView{}.type
-      , nb::arg("psd_strategy") = mochi::PerElementSoftMaterialDataView{}.psdStrategy
-      , nb::arg("youngs_modulus").sig("...") = mochi::PerElementSoftMaterialDataView{}.youngsModulus
-      , nb::arg("poisson_ratio").sig("...") = mochi::PerElementSoftMaterialDataView{}.poissonRatio
-      , nb::arg("aniso_alpha").sig("...") = mochi::PerElementSoftMaterialDataView{}.anisoAlpha
-      , nb::arg("aniso_length").sig("...") = mochi::PerElementSoftMaterialDataView{}.anisoLength
-      , nb::arg("aniso_theta").sig("...") = mochi::PerElementSoftMaterialDataView{}.anisoTheta
-      , nb::arg("aniso_phi").sig("...") = mochi::PerElementSoftMaterialDataView{}.anisoPhi
-      , nb::arg("arap_stiffness").sig("...") = mochi::PerElementSoftMaterialDataView{}.arapStiffness
-      , nb::arg("shape_target_tensor").sig("...") = mochi::PerElementSoftMaterialDataView{}.shapeTargetTensor
-    )
     .def(nb::init<>())
     .def(nb::self == nb::self)
     .def(nb::self != nb::self)
@@ -1242,14 +1130,14 @@ MOCHI_NO_INLINE void Define_PerElementSoftMaterialDataView(PybindRegistry& regis
     .def("__deepcopy__", [](mochi::PerElementSoftMaterialDataView const&, nb::dict) { throw nb::type_error("PerElementSoftMaterialDataView cannot be copied because it contains non-owning members (Span, StringView, or pointer). Shallow copy is not currently allowed either, to prevent mistakes."); })
     .def_rw("type", &mochi::PerElementSoftMaterialDataView::type, "Material constitutive model.")
     .def_rw("psd_strategy", &mochi::PerElementSoftMaterialDataView::psdStrategy, "Strategy for ensuring positive semi-definite Hessian matrices.\n\nSee Also:\n    :class:`~superdex.physics.MaterialPsdStrategy`")
-    .def_prop_rw("youngs_modulus", [](mochi::PerElementSoftMaterialDataView& self) -> mochi::Span<mochi::real const>& { return self.youngsModulus; }, [](mochi::PerElementSoftMaterialDataView& self, nb::object val) { self.youngsModulus = nb::cast<mochi::Span<mochi::real const>>(val); }, "Young's modulus [Pa]. 1 per element.")
-    .def_prop_rw("poisson_ratio", [](mochi::PerElementSoftMaterialDataView& self) -> mochi::Span<mochi::real const>& { return self.poissonRatio; }, [](mochi::PerElementSoftMaterialDataView& self, nb::object val) { self.poissonRatio = nb::cast<mochi::Span<mochi::real const>>(val); }, "Poisson's ratio (dimensionless). 1 per element.")
-    .def_prop_rw("aniso_alpha", [](mochi::PerElementSoftMaterialDataView& self) -> mochi::Span<mochi::real const>& { return self.anisoAlpha; }, [](mochi::PerElementSoftMaterialDataView& self, nb::object val) { self.anisoAlpha = nb::cast<mochi::Span<mochi::real const>>(val); }, "Anisotropic stiffness (α) [Pa]. 1 per element.")
-    .def_prop_rw("aniso_length", [](mochi::PerElementSoftMaterialDataView& self) -> mochi::Span<mochi::real const>& { return self.anisoLength; }, [](mochi::PerElementSoftMaterialDataView& self, nb::object val) { self.anisoLength = nb::cast<mochi::Span<mochi::real const>>(val); }, "Anisotropic reference length (dimensionless). 1 per element.")
-    .def_prop_rw("aniso_theta", [](mochi::PerElementSoftMaterialDataView& self) -> mochi::Span<mochi::real const>& { return self.anisoTheta; }, [](mochi::PerElementSoftMaterialDataView& self, nb::object val) { self.anisoTheta = nb::cast<mochi::Span<mochi::real const>>(val); }, "Fiber azimuthal angle (θ) [rad]. 1 per element.")
-    .def_prop_rw("aniso_phi", [](mochi::PerElementSoftMaterialDataView& self) -> mochi::Span<mochi::real const>& { return self.anisoPhi; }, [](mochi::PerElementSoftMaterialDataView& self, nb::object val) { self.anisoPhi = nb::cast<mochi::Span<mochi::real const>>(val); }, "Fiber elevation angle (φ) [rad]. 1 per element.")
-    .def_prop_rw("arap_stiffness", [](mochi::PerElementSoftMaterialDataView& self) -> mochi::Span<mochi::real const>& { return self.arapStiffness; }, [](mochi::PerElementSoftMaterialDataView& self, nb::object val) { self.arapStiffness = nb::cast<mochi::Span<mochi::real const>>(val); }, "ARAP stiffness (μ) [Pa]. 1 per element.")
-    .def_prop_rw("shape_target_tensor", [](mochi::PerElementSoftMaterialDataView& self) -> mochi::Span<mochi::real const>& { return self.shapeTargetTensor; }, [](mochi::PerElementSoftMaterialDataView& self, nb::object val) { self.shapeTargetTensor = nb::cast<mochi::Span<mochi::real const>>(val); }, "Shape target tensor offset in flat symmetric upper-triangle layout.\n\nSix values per element. Defines S_t = I + [[s0, s1, s2], [s1, s3, s4], [s2, s4,\ns5]].")
+    .def_ro("youngs_modulus", &mochi::PerElementSoftMaterialDataView::youngsModulus, "Young's modulus [Pa]. 1 per element.")
+    .def_ro("poisson_ratio", &mochi::PerElementSoftMaterialDataView::poissonRatio, "Poisson's ratio (dimensionless). 1 per element.")
+    .def_ro("aniso_alpha", &mochi::PerElementSoftMaterialDataView::anisoAlpha, "Anisotropic stiffness (α) [Pa]. 1 per element.")
+    .def_ro("aniso_length", &mochi::PerElementSoftMaterialDataView::anisoLength, "Anisotropic reference length (dimensionless). 1 per element.")
+    .def_ro("aniso_theta", &mochi::PerElementSoftMaterialDataView::anisoTheta, "Fiber azimuthal angle (θ) [rad]. 1 per element.")
+    .def_ro("aniso_phi", &mochi::PerElementSoftMaterialDataView::anisoPhi, "Fiber elevation angle (φ) [rad]. 1 per element.")
+    .def_ro("arap_stiffness", &mochi::PerElementSoftMaterialDataView::arapStiffness, "ARAP stiffness (μ) [Pa]. 1 per element.")
+    .def_ro("shape_target_tensor", &mochi::PerElementSoftMaterialDataView::shapeTargetTensor, "Shape target tensor offset in flat symmetric upper-triangle layout.\n\nSix values per element. Defines S_t = I + [[s0, s1, s2], [s1, s3, s4], [s2, s4,\ns5]].")
     .def(nb::init<mochi::PerElementSoftMaterialData const&>()
       , nb::arg("src"), nb::keep_alive<1, 2>()
       , "Implicit conversion from :class:`~superdex.physics.PerElementSoftMaterialData`.\n\nArgs:\n    src (PerElementSoftMaterialData): Source data."

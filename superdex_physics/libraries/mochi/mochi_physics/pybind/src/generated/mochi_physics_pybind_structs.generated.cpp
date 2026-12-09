@@ -203,51 +203,21 @@ MOCHI_NO_INLINE void Define_ContactPairParamsOverride(PybindRegistry& registry) 
 
 MOCHI_NO_INLINE void Define_ArticulatedShapeInfo(PybindRegistry& registry) {
   registry.GetClass<mochi::ArticulatedShapeInfo>()
-    .def("__init__", [](mochi::ArticulatedShapeInfo* self, nb::object root_from_links_at_rest, nb::object link_names, nb::object parents, nb::object joint_types, nb::object cycles, nb::object joint_axes, nb::object dof_info, nb::object joint_from_child_link, nb::object parent_link_from_joint, nb::object joint_min_limits, nb::object joint_max_limits, nb::object joint_names) {
-      mochi::ArticulatedShapeInfo result{};
-      result.rootFromLinksAtRest = nb::cast<mochi::Span<mochi::TransformRT const>>(root_from_links_at_rest);
-      result.linkNames = nb::cast<mochi::Span<mochi::DynamicString const>>(link_names);
-      result.parents = nb::cast<mochi::Span<int const>>(parents);
-      result.jointTypes = nb::cast<mochi::Span<mochi::ArticulatedJointType const>>(joint_types);
-      result.cycles = nb::cast<mochi::Span<mochi::ArticulatedCycleJoint const>>(cycles);
-      result.jointAxes = nb::cast<mochi::Span<mochi::Real3 const>>(joint_axes);
-      result.dofInfo = nb::cast<mochi::Span<mochi::ArticulatedDofInfo const>>(dof_info);
-      result.jointFromChildLink = nb::cast<mochi::Span<mochi::TransformRT const>>(joint_from_child_link);
-      result.parentLinkFromJoint = nb::cast<mochi::Span<mochi::TransformRT const>>(parent_link_from_joint);
-      result.jointMinLimits = nb::cast<mochi::Span<mochi::Real3 const>>(joint_min_limits);
-      result.jointMaxLimits = nb::cast<mochi::Span<mochi::Real3 const>>(joint_max_limits);
-      result.jointNames = nb::cast<mochi::Span<mochi::DynamicString const>>(joint_names);
-      new (self) mochi::ArticulatedShapeInfo(std::move(result));
-    }
-      , nb::kw_only()
-      , nb::arg("root_from_links_at_rest").sig("...") = mochi::ArticulatedShapeInfo{}.rootFromLinksAtRest
-      , nb::arg("link_names").sig("...") = mochi::ArticulatedShapeInfo{}.linkNames
-      , nb::arg("parents").sig("...") = mochi::ArticulatedShapeInfo{}.parents
-      , nb::arg("joint_types").sig("...") = mochi::ArticulatedShapeInfo{}.jointTypes
-      , nb::arg("cycles").sig("...") = mochi::ArticulatedShapeInfo{}.cycles
-      , nb::arg("joint_axes").sig("...") = mochi::ArticulatedShapeInfo{}.jointAxes
-      , nb::arg("dof_info").sig("...") = mochi::ArticulatedShapeInfo{}.dofInfo
-      , nb::arg("joint_from_child_link").sig("...") = mochi::ArticulatedShapeInfo{}.jointFromChildLink
-      , nb::arg("parent_link_from_joint").sig("...") = mochi::ArticulatedShapeInfo{}.parentLinkFromJoint
-      , nb::arg("joint_min_limits").sig("...") = mochi::ArticulatedShapeInfo{}.jointMinLimits
-      , nb::arg("joint_max_limits").sig("...") = mochi::ArticulatedShapeInfo{}.jointMaxLimits
-      , nb::arg("joint_names").sig("...") = mochi::ArticulatedShapeInfo{}.jointNames
-    )
     .def(nb::init<>())
     .def("__copy__", [](mochi::ArticulatedShapeInfo const&) { throw nb::type_error("ArticulatedShapeInfo cannot be copied because it contains non-owning members (Span, StringView, or pointer)."); })
     .def("__deepcopy__", [](mochi::ArticulatedShapeInfo const&, nb::dict) { throw nb::type_error("ArticulatedShapeInfo cannot be copied because it contains non-owning members (Span, StringView, or pointer). Shallow copy is not currently allowed either, to prevent mistakes."); })
-    .def_prop_rw("root_from_links_at_rest", [](mochi::ArticulatedShapeInfo& self) -> mochi::Span<mochi::TransformRT const>& { return self.rootFromLinksAtRest; }, [](mochi::ArticulatedShapeInfo& self, nb::object val) { self.rootFromLinksAtRest = nb::cast<mochi::Span<mochi::TransformRT const>>(val); }, "Rotation and translation of each link in rest configuration relative to the\nlocal reference system of the articulated shape. Size must equal the number of\nlinks.")
-    .def_prop_rw("link_names", [](mochi::ArticulatedShapeInfo& self) -> mochi::Span<mochi::DynamicString const>& { return self.linkNames; }, [](mochi::ArticulatedShapeInfo& self, nb::object val) { self.linkNames = nb::cast<mochi::Span<mochi::DynamicString const>>(val); }, "Name of each link.")
-    .def_prop_rw("parents", [](mochi::ArticulatedShapeInfo& self) -> mochi::Span<int const>& { return self.parents; }, [](mochi::ArticulatedShapeInfo& self, nb::object val) { self.parents = nb::cast<mochi::Span<int const>>(val); }, "Parent link indices defining a tree-like joint structure with no cycles. Size\nmust equal the number of links.\n\nNote:\n    ``parent[i] < i`` (parent must come before child in the array).\n\nNote:\n    Use -1 for links with no parent.")
-    .def_prop_rw("joint_types", [](mochi::ArticulatedShapeInfo& self) -> mochi::Span<mochi::ArticulatedJointType const>& { return self.jointTypes; }, [](mochi::ArticulatedShapeInfo& self, nb::object val) { self.jointTypes = nb::cast<mochi::Span<mochi::ArticulatedJointType const>>(val); }, "Type of each joint. Size must be numLinks + numCycles.\n\nSee Also:\n    :class:`~superdex.physics.ArticulatedJointType`")
-    .def_prop_rw("cycles", [](mochi::ArticulatedShapeInfo& self) -> mochi::Span<mochi::ArticulatedCycleJoint const>& { return self.cycles; }, [](mochi::ArticulatedShapeInfo& self, nb::object val) { self.cycles = nb::cast<mochi::Span<mochi::ArticulatedCycleJoint const>>(val); }, "Cycle joints creating closed kinematic loops in the articulated body.\n\nNote:\n    Empty if no cycles exist (i.e., the kinematic structure is purely\n    tree-like).\n\nNote:\n    Cycle entries appear at indices [numLinks, numLinks + numCycles) of the\n    per-joint arrays\n    (:attr:`~superdex.physics.ArticulatedShapeInfo.joint_types`,\n    :attr:`~superdex.physics.ArticulatedShapeInfo.joint_axes`,\n    :attr:`~superdex.physics.ArticulatedShapeInfo.joint_from_child_link`,\n    :attr:`~superdex.physics.ArticulatedShapeInfo.parent_link_from_joint`,\n    :attr:`~superdex.physics.ArticulatedShapeInfo.joint_min_limits`,\n    :attr:`~superdex.physics.ArticulatedShapeInfo.joint_max_limits`,\n    :attr:`~superdex.physics.ArticulatedShapeInfo.joint_names`).\n\nSee Also:\n    :class:`~superdex.physics.ArticulatedCycleJoint`")
-    .def_prop_rw("joint_axes", [](mochi::ArticulatedShapeInfo& self) -> mochi::Span<mochi::Real3 const>& { return self.jointAxes; }, [](mochi::ArticulatedShapeInfo& self, nb::object val) { self.jointAxes = nb::cast<mochi::Span<mochi::Real3 const>>(val); }, "Axis of each joint in the joint's local frame. Size must be numLinks +\nnumCycles.")
-    .def_prop_rw("dof_info", [](mochi::ArticulatedShapeInfo& self) -> mochi::Span<mochi::ArticulatedDofInfo const>& { return self.dofInfo; }, [](mochi::ArticulatedShapeInfo& self, nb::object val) { self.dofInfo = nb::cast<mochi::Span<mochi::ArticulatedDofInfo const>>(val); }, "DoF information of each joint (offset within the full pose, number of\ntranslation DoFs, number of rotation DoFs). Size must be numLinks + numCycles.")
-    .def_prop_rw("joint_from_child_link", [](mochi::ArticulatedShapeInfo& self) -> mochi::Span<mochi::TransformRT const>& { return self.jointFromChildLink; }, [](mochi::ArticulatedShapeInfo& self, nb::object val) { self.jointFromChildLink = nb::cast<mochi::Span<mochi::TransformRT const>>(val); }, "Transform from each joint's child link to the joint frame (rotation +\ntranslation). Size must be numLinks + numCycles.\n\nThis is the transform from the child link to the joint.\n:attr:`~superdex.physics.ArticulatedLinkParams.parent_joint_from_link` for tree\njoints and\n:attr:`~superdex.physics.ArticulatedCycleJointParams.joint_from_child_link` for\ncycle joints. The joint axis\n(:attr:`~superdex.physics.ArticulatedShapeInfo.joint_axes`) and joint motion are\ninterpreted in this joint frame.")
-    .def_prop_rw("parent_link_from_joint", [](mochi::ArticulatedShapeInfo& self) -> mochi::Span<mochi::TransformRT const>& { return self.parentLinkFromJoint; }, [](mochi::ArticulatedShapeInfo& self, nb::object val) { self.parentLinkFromJoint = nb::cast<mochi::Span<mochi::TransformRT const>>(val); }, "Joint frame of each joint expressed in its parent link's local frame (rotation +\ntranslation). Size must be numLinks + numCycles.\n\nThis is the transform from the joint to the parent link, corresponding to\n:attr:`~superdex.physics.ArticulatedJointParams.parent_link_from_joint`.")
-    .def_prop_rw("joint_min_limits", [](mochi::ArticulatedShapeInfo& self) -> mochi::Span<mochi::Real3 const>& { return self.jointMinLimits; }, [](mochi::ArticulatedShapeInfo& self, nb::object val) { self.jointMinLimits = nb::cast<mochi::Span<mochi::Real3 const>>(val); }, "Minimum joint limits for each joint DoF. Size must be numLinks + numCycles, or\nempty if no joint has limits.\n\nLimits are defined for either all joints or none. Joints without minimum limits\nare indicated by\n:attr:`~superdex.physics.ArticulatedShapeInfo.joint_min_limits`\\[i] =\n-mochi::kInf3. For 1D joints, limits are the scalar minimum limits multiplied by\nthe joint axis. For 3D joints, each component defines the limit along one of the\naxes of the joint.\n\nNote:\n    The definition of joint limits for spherical joints may be complex, and it\n    may be easier to model them as 3 co-located revolute joints.\n\nNote:\n    Size of :attr:`~superdex.physics.ArticulatedShapeInfo.joint_min_limits` and\n    :attr:`~superdex.physics.ArticulatedShapeInfo.joint_max_limits` must be the\n    same.")
-    .def_prop_rw("joint_max_limits", [](mochi::ArticulatedShapeInfo& self) -> mochi::Span<mochi::Real3 const>& { return self.jointMaxLimits; }, [](mochi::ArticulatedShapeInfo& self, nb::object val) { self.jointMaxLimits = nb::cast<mochi::Span<mochi::Real3 const>>(val); }, "Maximum joint limits for each joint DoF. Size must be numLinks + numCycles, or\nempty if no joint has limits.\n\nLimits are defined for either all joints or none. Joints without maximum limits\nare indicated by\n:attr:`~superdex.physics.ArticulatedShapeInfo.joint_max_limits`\\[i] =\nmochi::kInf3. For 1D joints, limits are the scalar maximum limits multiplied by\nthe joint axis. For 3D joints, each component defines the limit along one of the\naxes of the joint.\n\nNote:\n    The definition of joint limits for spherical joints may be complex, and it\n    may be easier to model them as 3 co-located revolute joints.\n\nNote:\n    Size of :attr:`~superdex.physics.ArticulatedShapeInfo.joint_min_limits` and\n    :attr:`~superdex.physics.ArticulatedShapeInfo.joint_max_limits` must be the\n    same.")
-    .def_prop_rw("joint_names", [](mochi::ArticulatedShapeInfo& self) -> mochi::Span<mochi::DynamicString const>& { return self.jointNames; }, [](mochi::ArticulatedShapeInfo& self, nb::object val) { self.jointNames = nb::cast<mochi::Span<mochi::DynamicString const>>(val); }, "Name of each joint. Size must be numLinks + numCycles.")
+    .def_ro("root_from_links_at_rest", &mochi::ArticulatedShapeInfo::rootFromLinksAtRest, "Rotation and translation of each link in rest configuration relative to the\nlocal reference system of the articulated shape. Size must equal the number of\nlinks.")
+    .def_ro("link_names", &mochi::ArticulatedShapeInfo::linkNames, "Name of each link.")
+    .def_ro("parents", &mochi::ArticulatedShapeInfo::parents, "Parent link indices defining a tree-like joint structure with no cycles. Size\nmust equal the number of links.\n\nNote:\n    ``parent[i] < i`` (parent must come before child in the array).\n\nNote:\n    Use -1 for links with no parent.")
+    .def_ro("joint_types", &mochi::ArticulatedShapeInfo::jointTypes, "Type of each joint. Size must be numLinks + numCycles.\n\nSee Also:\n    :class:`~superdex.physics.ArticulatedJointType`")
+    .def_ro("cycles", &mochi::ArticulatedShapeInfo::cycles, "Cycle joints creating closed kinematic loops in the articulated body.\n\nNote:\n    Empty if no cycles exist (i.e., the kinematic structure is purely\n    tree-like).\n\nNote:\n    Cycle entries appear at indices [numLinks, numLinks + numCycles) of the\n    per-joint arrays\n    (:attr:`~superdex.physics.ArticulatedShapeInfo.joint_types`,\n    :attr:`~superdex.physics.ArticulatedShapeInfo.joint_axes`,\n    :attr:`~superdex.physics.ArticulatedShapeInfo.joint_from_child_link`,\n    :attr:`~superdex.physics.ArticulatedShapeInfo.parent_link_from_joint`,\n    :attr:`~superdex.physics.ArticulatedShapeInfo.joint_min_limits`,\n    :attr:`~superdex.physics.ArticulatedShapeInfo.joint_max_limits`,\n    :attr:`~superdex.physics.ArticulatedShapeInfo.joint_names`).\n\nSee Also:\n    :class:`~superdex.physics.ArticulatedCycleJoint`")
+    .def_ro("joint_axes", &mochi::ArticulatedShapeInfo::jointAxes, "Axis of each joint in the joint's local frame. Size must be numLinks +\nnumCycles.")
+    .def_ro("dof_info", &mochi::ArticulatedShapeInfo::dofInfo, "DoF information of each joint (offset within the full pose, number of\ntranslation DoFs, number of rotation DoFs). Size must be numLinks + numCycles.")
+    .def_ro("joint_from_child_link", &mochi::ArticulatedShapeInfo::jointFromChildLink, "Transform from each joint's child link to the joint frame (rotation +\ntranslation). Size must be numLinks + numCycles.\n\nThis is the transform from the child link to the joint.\n:attr:`~superdex.physics.ArticulatedLinkParams.parent_joint_from_link` for tree\njoints and\n:attr:`~superdex.physics.ArticulatedCycleJointParams.joint_from_child_link` for\ncycle joints. The joint axis\n(:attr:`~superdex.physics.ArticulatedShapeInfo.joint_axes`) and joint motion are\ninterpreted in this joint frame.")
+    .def_ro("parent_link_from_joint", &mochi::ArticulatedShapeInfo::parentLinkFromJoint, "Joint frame of each joint expressed in its parent link's local frame (rotation +\ntranslation). Size must be numLinks + numCycles.\n\nThis is the transform from the joint to the parent link, corresponding to\n:attr:`~superdex.physics.ArticulatedJointParams.parent_link_from_joint`.")
+    .def_ro("joint_min_limits", &mochi::ArticulatedShapeInfo::jointMinLimits, "Minimum joint limits for each joint DoF. Size must be numLinks + numCycles, or\nempty if no joint has limits.\n\nLimits are defined for either all joints or none. Joints without minimum limits\nare indicated by\n:attr:`~superdex.physics.ArticulatedShapeInfo.joint_min_limits`\\[i] =\n-mochi::kInf3. For 1D joints, limits are the scalar minimum limits multiplied by\nthe joint axis. For 3D joints, each component defines the limit along one of the\naxes of the joint.\n\nNote:\n    The definition of joint limits for spherical joints may be complex, and it\n    may be easier to model them as 3 co-located revolute joints.\n\nNote:\n    Size of :attr:`~superdex.physics.ArticulatedShapeInfo.joint_min_limits` and\n    :attr:`~superdex.physics.ArticulatedShapeInfo.joint_max_limits` must be the\n    same.")
+    .def_ro("joint_max_limits", &mochi::ArticulatedShapeInfo::jointMaxLimits, "Maximum joint limits for each joint DoF. Size must be numLinks + numCycles, or\nempty if no joint has limits.\n\nLimits are defined for either all joints or none. Joints without maximum limits\nare indicated by\n:attr:`~superdex.physics.ArticulatedShapeInfo.joint_max_limits`\\[i] =\nmochi::kInf3. For 1D joints, limits are the scalar maximum limits multiplied by\nthe joint axis. For 3D joints, each component defines the limit along one of the\naxes of the joint.\n\nNote:\n    The definition of joint limits for spherical joints may be complex, and it\n    may be easier to model them as 3 co-located revolute joints.\n\nNote:\n    Size of :attr:`~superdex.physics.ArticulatedShapeInfo.joint_min_limits` and\n    :attr:`~superdex.physics.ArticulatedShapeInfo.joint_max_limits` must be the\n    same.")
+    .def_ro("joint_names", &mochi::ArticulatedShapeInfo::jointNames, "Name of each joint. Size must be numLinks + numCycles.")
   ;
 
 }
@@ -1524,29 +1494,13 @@ MOCHI_NO_INLINE void Define_NodeContactForce(PybindRegistry& registry) {
 
 MOCHI_NO_INLINE void Define_SdfDistances(PybindRegistry& registry) {
   registry.GetClass<mochi::SdfDistances>()
-    .def("__init__", [](mochi::SdfDistances* self, nb::object sample_indices, nb::object world_positions, nb::object distances, nb::object distance_grads, nb::object max_sdf_far_distance_evaluation) {
-      mochi::SdfDistances result{};
-      result.sampleIndices = nb::cast<mochi::Span<int const>>(sample_indices);
-      result.worldPositions = nb::cast<mochi::Span<mochi::Real3 const>>(world_positions);
-      result.distances = nb::cast<mochi::Span<mochi::real const>>(distances);
-      result.distanceGrads = nb::cast<mochi::Span<mochi::Real3 const>>(distance_grads);
-      result.maxSdfFarDistanceEvaluation = nb::cast<mochi::real>(max_sdf_far_distance_evaluation);
-      new (self) mochi::SdfDistances(std::move(result));
-    }
-      , nb::kw_only()
-      , nb::arg("sample_indices").sig("...") = mochi::SdfDistances{}.sampleIndices
-      , nb::arg("world_positions").sig("...") = mochi::SdfDistances{}.worldPositions
-      , nb::arg("distances").sig("...") = mochi::SdfDistances{}.distances
-      , nb::arg("distance_grads").sig("...") = mochi::SdfDistances{}.distanceGrads
-      , nb::arg("max_sdf_far_distance_evaluation") = mochi::SdfDistances{}.maxSdfFarDistanceEvaluation
-    )
     .def(nb::init<>())
     .def("__copy__", [](mochi::SdfDistances const&) { throw nb::type_error("SdfDistances cannot be copied because it contains non-owning members (Span, StringView, or pointer)."); })
     .def("__deepcopy__", [](mochi::SdfDistances const&, nb::dict) { throw nb::type_error("SdfDistances cannot be copied because it contains non-owning members (Span, StringView, or pointer). Shallow copy is not currently allowed either, to prevent mistakes."); })
-    .def_prop_rw("sample_indices", [](mochi::SdfDistances& self) -> mochi::Span<int const>& { return self.sampleIndices; }, [](mochi::SdfDistances& self, nb::object val) { self.sampleIndices = nb::cast<mochi::Span<int const>>(val); }, "Indices into the actor's contact sample points array.")
-    .def_prop_rw("world_positions", [](mochi::SdfDistances& self) -> mochi::Span<mochi::Real3 const>& { return self.worldPositions; }, [](mochi::SdfDistances& self, nb::object val) { self.worldPositions = nb::cast<mochi::Span<mochi::Real3 const>>(val); }, "Sample positions [m] in world frame.")
-    .def_prop_rw("distances", [](mochi::SdfDistances& self) -> mochi::Span<mochi::real const>& { return self.distances; }, [](mochi::SdfDistances& self, nb::object val) { self.distances = nb::cast<mochi::Span<mochi::real const>>(val); }, "Signed distances [m] to the closest surface.\n\nNote:\n    Negative values indicate penetration inside the surface.")
-    .def_prop_rw("distance_grads", [](mochi::SdfDistances& self) -> mochi::Span<mochi::Real3 const>& { return self.distanceGrads; }, [](mochi::SdfDistances& self, nb::object val) { self.distanceGrads = nb::cast<mochi::Span<mochi::Real3 const>>(val); }, "SDF gradients at sample positions, in world frame.")
+    .def_ro("sample_indices", &mochi::SdfDistances::sampleIndices, "Indices into the actor's contact sample points array.")
+    .def_ro("world_positions", &mochi::SdfDistances::worldPositions, "Sample positions [m] in world frame.")
+    .def_ro("distances", &mochi::SdfDistances::distances, "Signed distances [m] to the closest surface.\n\nNote:\n    Negative values indicate penetration inside the surface.")
+    .def_ro("distance_grads", &mochi::SdfDistances::distanceGrads, "SDF gradients at sample positions, in world frame.")
     .def_rw("max_sdf_far_distance_evaluation", &mochi::SdfDistances::maxSdfFarDistanceEvaluation, "Maximum distance [m] at which SDF evaluation was performed.\n\nNote:\n    Non-zero only if the actor has far SDF evaluation enabled.")
   ;
 
@@ -1696,72 +1650,40 @@ MOCHI_NO_INLINE void Define_PoseConstraintInfo(PybindRegistry& registry) {
 
 MOCHI_NO_INLINE void Define_DebugDrawSpheres(PybindRegistry& registry) {
   registry.GetClass<mochi::DebugDrawSpheres>()
-    .def("__init__", [](mochi::DebugDrawSpheres* self, nb::object positions, nb::object radii, nb::object colors) {
-      mochi::DebugDrawSpheres result{};
-      result.positions = nb::cast<mochi::Span<mochi::Real3 const>>(positions);
-      result.radii = nb::cast<mochi::Span<mochi::real const>>(radii);
-      result.colors = nb::cast<mochi::Span<mochi::Color const>>(colors);
-      new (self) mochi::DebugDrawSpheres(std::move(result));
-    }
-      , nb::kw_only()
-      , nb::arg("positions").sig("...") = mochi::DebugDrawSpheres{}.positions
-      , nb::arg("radii").sig("...") = mochi::DebugDrawSpheres{}.radii
-      , nb::arg("colors").sig("...") = mochi::DebugDrawSpheres{}.colors
-    )
     .def(nb::init<>())
     .def(nb::self == nb::self)
     .def(nb::self != nb::self)
     .def("__copy__", [](mochi::DebugDrawSpheres const&) { throw nb::type_error("DebugDrawSpheres cannot be copied because it contains non-owning members (Span, StringView, or pointer)."); })
     .def("__deepcopy__", [](mochi::DebugDrawSpheres const&, nb::dict) { throw nb::type_error("DebugDrawSpheres cannot be copied because it contains non-owning members (Span, StringView, or pointer). Shallow copy is not currently allowed either, to prevent mistakes."); })
-    .def_prop_rw("positions", [](mochi::DebugDrawSpheres& self) -> mochi::Span<mochi::Real3 const>& { return self.positions; }, [](mochi::DebugDrawSpheres& self, nb::object val) { self.positions = nb::cast<mochi::Span<mochi::Real3 const>>(val); }, "Sphere center positions [m] in world frame.")
-    .def_prop_rw("radii", [](mochi::DebugDrawSpheres& self) -> mochi::Span<mochi::real const>& { return self.radii; }, [](mochi::DebugDrawSpheres& self, nb::object val) { self.radii = nb::cast<mochi::Span<mochi::real const>>(val); }, "Sphere radii [m].")
-    .def_prop_rw("colors", [](mochi::DebugDrawSpheres& self) -> mochi::Span<mochi::Color const>& { return self.colors; }, [](mochi::DebugDrawSpheres& self, nb::object val) { self.colors = nb::cast<mochi::Span<mochi::Color const>>(val); }, "Sphere colors.")
+    .def_ro("positions", &mochi::DebugDrawSpheres::positions, "Sphere center positions [m] in world frame.")
+    .def_ro("radii", &mochi::DebugDrawSpheres::radii, "Sphere radii [m].")
+    .def_ro("colors", &mochi::DebugDrawSpheres::colors, "Sphere colors.")
   ;
 
 }
 
 MOCHI_NO_INLINE void Define_DebugDrawLineVertices(PybindRegistry& registry) {
   registry.GetClass<mochi::DebugDrawLineVertices>()
-    .def("__init__", [](mochi::DebugDrawLineVertices* self, nb::object positions, nb::object colors) {
-      mochi::DebugDrawLineVertices result{};
-      result.positions = nb::cast<mochi::Span<mochi::Real3 const>>(positions);
-      result.colors = nb::cast<mochi::Span<mochi::Color const>>(colors);
-      new (self) mochi::DebugDrawLineVertices(std::move(result));
-    }
-      , nb::kw_only()
-      , nb::arg("positions").sig("...") = mochi::DebugDrawLineVertices{}.positions
-      , nb::arg("colors").sig("...") = mochi::DebugDrawLineVertices{}.colors
-    )
     .def(nb::init<>())
     .def(nb::self == nb::self)
     .def(nb::self != nb::self)
     .def("__copy__", [](mochi::DebugDrawLineVertices const&) { throw nb::type_error("DebugDrawLineVertices cannot be copied because it contains non-owning members (Span, StringView, or pointer)."); })
     .def("__deepcopy__", [](mochi::DebugDrawLineVertices const&, nb::dict) { throw nb::type_error("DebugDrawLineVertices cannot be copied because it contains non-owning members (Span, StringView, or pointer). Shallow copy is not currently allowed either, to prevent mistakes."); })
-    .def_prop_rw("positions", [](mochi::DebugDrawLineVertices& self) -> mochi::Span<mochi::Real3 const>& { return self.positions; }, [](mochi::DebugDrawLineVertices& self, nb::object val) { self.positions = nb::cast<mochi::Span<mochi::Real3 const>>(val); }, "Line vertex positions [m] in world frame.")
-    .def_prop_rw("colors", [](mochi::DebugDrawLineVertices& self) -> mochi::Span<mochi::Color const>& { return self.colors; }, [](mochi::DebugDrawLineVertices& self, nb::object val) { self.colors = nb::cast<mochi::Span<mochi::Color const>>(val); }, "Line vertex colors.")
+    .def_ro("positions", &mochi::DebugDrawLineVertices::positions, "Line vertex positions [m] in world frame.")
+    .def_ro("colors", &mochi::DebugDrawLineVertices::colors, "Line vertex colors.")
   ;
 
 }
 
 MOCHI_NO_INLINE void Define_DebugDrawData(PybindRegistry& registry) {
   registry.GetClass<mochi::DebugDrawData>()
-    .def("__init__", [](mochi::DebugDrawData* self, nb::object line_vertices, nb::object spheres) {
-      mochi::DebugDrawData result{};
-      result.lineVertices = nb::cast<mochi::DebugDrawLineVertices>(line_vertices);
-      result.spheres = nb::cast<mochi::DebugDrawSpheres>(spheres);
-      new (self) mochi::DebugDrawData(std::move(result));
-    }
-      , nb::kw_only()
-      , nb::arg("line_vertices").sig("...") = mochi::DebugDrawData{}.lineVertices
-      , nb::arg("spheres").sig("...") = mochi::DebugDrawData{}.spheres
-    )
     .def(nb::init<>())
     .def(nb::self == nb::self)
     .def(nb::self != nb::self)
     .def("__copy__", [](mochi::DebugDrawData const&) { throw nb::type_error("DebugDrawData cannot be copied because it contains non-owning members (Span, StringView, or pointer)."); })
     .def("__deepcopy__", [](mochi::DebugDrawData const&, nb::dict) { throw nb::type_error("DebugDrawData cannot be copied because it contains non-owning members (Span, StringView, or pointer). Shallow copy is not currently allowed either, to prevent mistakes."); })
-    .def_rw("line_vertices", &mochi::DebugDrawData::lineVertices, "Line primitives.")
-    .def_rw("spheres", &mochi::DebugDrawData::spheres, "Sphere primitives.")
+    .def_ro("line_vertices", &mochi::DebugDrawData::lineVertices, "Line primitives.")
+    .def_ro("spheres", &mochi::DebugDrawData::spheres, "Sphere primitives.")
   ;
 
 }

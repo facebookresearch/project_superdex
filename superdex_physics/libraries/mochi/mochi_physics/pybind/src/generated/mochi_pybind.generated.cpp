@@ -88,7 +88,7 @@ namespace mochi {
     DefDynamicArray<mochi::prefab::ArticulatedSingleDofRangeConstraintPrefab>(m_prefab, "DynamicArrayArticulatedSingleDofRangeConstraintPrefab");
     DefDynamicArray<mochi::prefab::ArticulatedSingleDofTargetConstraintPrefab>(m_prefab, "DynamicArrayArticulatedSingleDofTargetConstraintPrefab");
     DefDynamicArray<mochi::BlendingData>(m, "DynamicArrayBlendingData");
-    DefDynamicArray<mochi::BlendingDataView>(m, "DynamicArrayBlendingDataView");
+    DefDynamicArray<mochi::BlendingDataView, /*kElementsAreViews=*/true>(m, "DynamicArrayBlendingDataView");
     DefDynamicArray<bool>(m, "DynamicArrayBool");
     DefDynamicArray<char>(m, "DynamicArrayChar");
     DefDynamicArray<mochi::Color>(m, "DynamicArrayColor");

@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import sys
+
 from test.conftest import MochiTestBase, sdp, sdr
 
 
@@ -23,6 +25,29 @@ class PublicApiTest(MochiTestBase):
 
     def test_default_handle_is_invalid(self) -> None:
         self.assertFalse(sdr.RoboticsHandle().is_valid())
+
+    def test_sensor_graph_node_views_cannot_be_copied_out_of_spans(self) -> None:
+        # Each view borrows its name from the sensor graph, so a node read from a span keeps
+        # the span alive, and there's no list or copy that wouldn't.
+        span = sdr.SpanConstSensorGraphNodeView(sdr.DynamicArraySensorGraphNodeView(1))
+        # Iterating registers a nested Iterator class, which isn't a method.
+        self.assertFalse(
+            {
+                name
+                for name in dir(span)
+                if not name.startswith("_")
+                and not isinstance(getattr(span, name), type)
+            }
+        )
+        for name in ("__setitem__", "__copy__", "__deepcopy__"):
+            self.assertFalse(hasattr(span, name))
+        references = sys.getrefcount(span)
+        node = span[0]
+        self.assertEqual(references + 1, sys.getrefcount(span))
+        node = next(iter(span))
+        self.assertEqual(references + 1, sys.getrefcount(span))
+        del node
+        self.assertEqual(references, sys.getrefcount(span))
 
     def test_bot_prefab_component_surface(self) -> None:
         joint = sdr.BotJointPrefab()

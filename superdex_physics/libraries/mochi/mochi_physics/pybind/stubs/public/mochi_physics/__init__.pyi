@@ -237,14 +237,10 @@ class DynamicArrayBlendingDataView:
     @overload
     def __init__(self) -> None: ...
     @overload
-    def __init__(self, size: int, value: BlendingDataView = ...) -> None: ...
-    @overload
-    def __init__(self, sequence: Sequence[BlendingDataView]) -> None: ...
+    def __init__(self, size: int) -> None: ...
     def __len__(self) -> int: ...
     def __getitem__(self, index: int) -> BlendingDataView: ...
-    def __setitem__(self, index: int, value: BlendingDataView) -> None: ...
     def __iter__(self) -> Iterator[BlendingDataView]: ...
-    def append(self, value: BlendingDataView) -> None: ...
     def clear(self) -> None: ...
     def resize(self, size: int) -> None: ...
 
@@ -933,28 +929,17 @@ class BlendingDataView:
     See Also:
         :class:`~superdex.physics.BlendingData`
     """
-    source_shape: str
-    """See :attr:`~superdex.physics.BlendingData.source_shape`."""
+    @property
+    def source_shape(self) -> str:
+        """See :attr:`~superdex.physics.BlendingData.source_shape`."""
     @property
     def indices(self) -> SpanConstInt:
         """See :attr:`~superdex.physics.BlendingData.indices`."""
-    @indices.setter
-    def indices(self, value: ArrayLikeInt) -> None: ...
     @property
     def weights(self) -> SpanConstReal:
         """See :attr:`~superdex.physics.BlendingData.weights`."""
-    @weights.setter
-    def weights(self, value: ArrayLikeReal) -> None: ...
     @overload
     def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        source_shape: str = ...,
-        indices: ArrayLikeInt = ...,
-        weights: ArrayLikeReal = ...,
-    ) -> None: ...
     @overload
     def __init__(self, src: BlendingData) -> None:
         """Implicit conversion from :class:`~superdex.physics.BlendingData`.
@@ -1014,23 +999,11 @@ class SkinningDataView:
     @property
     def indices(self) -> SpanConstInt:
         """Indices for each node. Size is numNodes * weightsPerNode."""
-    @indices.setter
-    def indices(self, value: ArrayLikeInt) -> None: ...
     @property
     def weights(self) -> SpanConstReal:
         """Weights for each node. Size is numNodes * weightsPerNode."""
-    @weights.setter
-    def weights(self, value: ArrayLikeReal) -> None: ...
     @overload
     def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        weights_per_node: int = ...,
-        indices: ArrayLikeInt = ...,
-        weights: ArrayLikeReal = ...,
-    ) -> None: ...
     @overload
     def __init__(self, src: SkinningData) -> None:
         """Implicit conversion from :class:`~superdex.physics.SkinningData`.
@@ -1132,8 +1105,6 @@ class MeshDataView:
         Note:
             Size must be a multiple of 3.
         """
-    @coordinates.setter
-    def coordinates(self, value: ArrayLikeReal) -> None: ...
     @property
     def connectivity(self) -> SpanConstInt:
         """Flat array of node indices forming the elements.
@@ -1142,25 +1113,15 @@ class MeshDataView:
             Size must be a multiple of
             :attr:`~superdex.physics.MeshDataView.nodes_per_element`.
         """
-    @connectivity.setter
-    def connectivity(self, value: ArrayLikeInt) -> None: ...
-    skinning: Optional[SkinningDataView]
-    """Optional skinning data.
+    @property
+    def skinning(self) -> Optional[SkinningDataView]:
+        """Optional skinning data.
 
-    Returns:
-        Optional skinning data.
-    """
+        Returns:
+            Optional skinning data.
+        """
     @overload
     def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        nodes_per_element: int = ...,
-        coordinates: ArrayLikeReal = ...,
-        connectivity: ArrayLikeInt = ...,
-        skinning: Optional[SkinningDataView] = ...,
-    ) -> None: ...
     @overload
     def __init__(self, src: MeshData) -> None:
         """Implicit conversion from :class:`~superdex.physics.MeshData`.
@@ -1291,8 +1252,6 @@ class GridSdfDataView:
     @property
     def values(self) -> SpanConstReal:
         """Signed distance values [m]. Size must be dims[0] * dims[1] * dims[2]."""
-    @values.setter
-    def values(self, value: ArrayLikeReal) -> None: ...
     bounds: Aabb
     """Spatial bounds of the SDF grid. Values are distributed uniformly within this
     volume.
@@ -1343,18 +1302,6 @@ class GridSdfDataView:
     def translation(self, value: Optional[Real3Like]) -> None: ...
     @overload
     def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        dims: Int3Like = ...,
-        values: ArrayLikeReal = ...,
-        bounds: Aabb = ...,
-        negative_value_bounds: Aabb = ...,
-        scale: Optional[Real3Like] = ...,
-        rotation: Optional[QuaternionLike] = ...,
-        translation: Optional[Real3Like] = ...,
-    ) -> None: ...
     @overload
     def __init__(self, src: GridSdfData) -> None:
         """Implicit conversion from :class:`~superdex.physics.GridSdfData`.
@@ -1503,27 +1450,26 @@ class ModelDataView:
     See Also:
         :class:`~superdex.physics.ModelData`
     """
-    mesh: Optional[MeshDataView]
-    visual_mesh: Optional[MeshDataView]
-    contact_skin_mesh: Optional[MeshDataView]
-    """Optional triangular mesh exposed through the contact-skin queries and, when
-    selected as a deformable actor's contact geometry, for contact quadrature.
+    @property
+    def mesh(self) -> Optional[MeshDataView]: ...
+    @property
+    def visual_mesh(self) -> Optional[MeshDataView]: ...
+    @property
+    def contact_skin_mesh(self) -> Optional[MeshDataView]:
+        """Optional triangular mesh exposed through the contact-skin queries and, when
+        selected as a deformable actor's contact geometry, for contact quadrature.
 
-    Skinning data is required. For triangular and tetrahedral primary meshes, it is
-    a node-based linear embedding whose indices reference primary-mesh nodes. For
-    polylines, the indices reference primary-mesh elements and define the rod's
-    element-based embedding. Every contact-skin node must be referenced by at least
-    one triangle.
-    """
+        Skinning data is required. For triangular and tetrahedral primary meshes, it is
+        a node-based linear embedding whose indices reference primary-mesh nodes. For
+        polylines, the indices reference primary-mesh elements and define the rod's
+        element-based embedding. Every contact-skin node must be referenced by at least
+        one triangle.
+        """
     @property
     def blending(self) -> Optional[DynamicArrayBlendingDataView]: ...
-    @blending.setter
-    def blending(self, value: Optional[ArrayLikeBlendingDataView]) -> None: ...
     @property
     def constrained_nodes(self) -> Optional[SpanConstInt]:
         """Indices of mesh nodes that are constrained."""
-    @constrained_nodes.setter
-    def constrained_nodes(self, value: Optional[ArrayLikeInt]) -> None: ...
     @property
     def element_frame_axes(self) -> Optional[SpanConstReal]:
         """Per-element reference frame axes for polyline meshes.
@@ -1532,31 +1478,15 @@ class ModelDataView:
         element's tangent. Only valid when the mesh is a polyline with
         :attr:`~superdex.physics.MeshDataView.nodes_per_element` equal to 2.
         """
-    @element_frame_axes.setter
-    def element_frame_axes(self, value: Optional[ArrayLikeReal]) -> None: ...
     box: Optional[Box]
     plane: Optional[Plane]
     sphere: Optional[Sphere]
-    sdf: Optional[GridSdfDataView]
-    material: Optional[PerElementSoftMaterialDataView]
+    @property
+    def sdf(self) -> Optional[GridSdfDataView]: ...
+    @property
+    def material(self) -> Optional[PerElementSoftMaterialDataView]: ...
     @overload
     def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        mesh: Optional[MeshDataView] = ...,
-        visual_mesh: Optional[MeshDataView] = ...,
-        contact_skin_mesh: Optional[MeshDataView] = ...,
-        blending: Optional[ArrayLikeBlendingDataView] = ...,
-        constrained_nodes: Optional[ArrayLikeInt] = ...,
-        element_frame_axes: Optional[ArrayLikeReal] = ...,
-        box: Optional[Box] = ...,
-        plane: Optional[Plane] = ...,
-        sphere: Optional[Sphere] = ...,
-        sdf: Optional[GridSdfDataView] = ...,
-        material: Optional[PerElementSoftMaterialDataView] = ...,
-    ) -> None: ...
     @overload
     def __init__(self, src: ModelData) -> None:
         """Implicit conversion from :class:`~superdex.physics.ModelData`.
@@ -2440,38 +2370,24 @@ class PerElementSoftMaterialDataView:
     @property
     def youngs_modulus(self) -> SpanConstReal:
         """Young's modulus [Pa]. 1 per element."""
-    @youngs_modulus.setter
-    def youngs_modulus(self, value: ArrayLikeReal) -> None: ...
     @property
     def poisson_ratio(self) -> SpanConstReal:
         """Poisson's ratio (dimensionless). 1 per element."""
-    @poisson_ratio.setter
-    def poisson_ratio(self, value: ArrayLikeReal) -> None: ...
     @property
     def aniso_alpha(self) -> SpanConstReal:
         """Anisotropic stiffness (α) [Pa]. 1 per element."""
-    @aniso_alpha.setter
-    def aniso_alpha(self, value: ArrayLikeReal) -> None: ...
     @property
     def aniso_length(self) -> SpanConstReal:
         """Anisotropic reference length (dimensionless). 1 per element."""
-    @aniso_length.setter
-    def aniso_length(self, value: ArrayLikeReal) -> None: ...
     @property
     def aniso_theta(self) -> SpanConstReal:
         """Fiber azimuthal angle (θ) [rad]. 1 per element."""
-    @aniso_theta.setter
-    def aniso_theta(self, value: ArrayLikeReal) -> None: ...
     @property
     def aniso_phi(self) -> SpanConstReal:
         """Fiber elevation angle (φ) [rad]. 1 per element."""
-    @aniso_phi.setter
-    def aniso_phi(self, value: ArrayLikeReal) -> None: ...
     @property
     def arap_stiffness(self) -> SpanConstReal:
         """ARAP stiffness (μ) [Pa]. 1 per element."""
-    @arap_stiffness.setter
-    def arap_stiffness(self, value: ArrayLikeReal) -> None: ...
     @property
     def shape_target_tensor(self) -> SpanConstReal:
         """Shape target tensor offset in flat symmetric upper-triangle layout.
@@ -2479,25 +2395,8 @@ class PerElementSoftMaterialDataView:
         Six values per element. Defines S_t = I + [[s0, s1, s2], [s1, s3, s4], [s2, s4,
         s5]].
         """
-    @shape_target_tensor.setter
-    def shape_target_tensor(self, value: ArrayLikeReal) -> None: ...
     @overload
     def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        type: SoftMaterialType | int = ...,
-        psd_strategy: MaterialPsdStrategy | int = ...,
-        youngs_modulus: ArrayLikeReal = ...,
-        poisson_ratio: ArrayLikeReal = ...,
-        aniso_alpha: ArrayLikeReal = ...,
-        aniso_length: ArrayLikeReal = ...,
-        aniso_theta: ArrayLikeReal = ...,
-        aniso_phi: ArrayLikeReal = ...,
-        arap_stiffness: ArrayLikeReal = ...,
-        shape_target_tensor: ArrayLikeReal = ...,
-    ) -> None: ...
     @overload
     def __init__(self, src: PerElementSoftMaterialData) -> None:
         """Implicit conversion from
@@ -5597,13 +5496,9 @@ class ArticulatedShapeInfo:
         local reference system of the articulated shape. Size must equal the number of
         links.
         """
-    @root_from_links_at_rest.setter
-    def root_from_links_at_rest(self, value: ArrayLikeTransformRT) -> None: ...
     @property
     def link_names(self) -> SpanConstString:
         """Name of each link."""
-    @link_names.setter
-    def link_names(self, value: ArrayLikeString) -> None: ...
     @property
     def parents(self) -> SpanConstInt:
         """Parent link indices defining a tree-like joint structure with no cycles. Size
@@ -5615,8 +5510,6 @@ class ArticulatedShapeInfo:
         Note:
             Use -1 for links with no parent.
         """
-    @parents.setter
-    def parents(self, value: ArrayLikeInt) -> None: ...
     @property
     def joint_types(self) -> SpanConstArticulatedJointType:
         """Type of each joint. Size must be numLinks + numCycles.
@@ -5624,8 +5517,6 @@ class ArticulatedShapeInfo:
         See Also:
             :class:`~superdex.physics.ArticulatedJointType`
         """
-    @joint_types.setter
-    def joint_types(self, value: ArrayLikeArticulatedJointType) -> None: ...
     @property
     def cycles(self) -> SpanConstArticulatedCycleJoint:
         """Cycle joints creating closed kinematic loops in the articulated body.
@@ -5648,22 +5539,16 @@ class ArticulatedShapeInfo:
         See Also:
             :class:`~superdex.physics.ArticulatedCycleJoint`
         """
-    @cycles.setter
-    def cycles(self, value: ArrayLikeArticulatedCycleJoint) -> None: ...
     @property
     def joint_axes(self) -> SpanConstReal3:
         """Axis of each joint in the joint's local frame. Size must be numLinks +
         numCycles.
         """
-    @joint_axes.setter
-    def joint_axes(self, value: ArrayLikeReal3) -> None: ...
     @property
     def dof_info(self) -> SpanConstArticulatedDofInfo:
         """DoF information of each joint (offset within the full pose, number of
         translation DoFs, number of rotation DoFs). Size must be numLinks + numCycles.
         """
-    @dof_info.setter
-    def dof_info(self, value: ArrayLikeArticulatedDofInfo) -> None: ...
     @property
     def joint_from_child_link(self) -> SpanConstTransformRT:
         """Transform from each joint's child link to the joint frame (rotation +
@@ -5677,8 +5562,6 @@ class ArticulatedShapeInfo:
         (:attr:`~superdex.physics.ArticulatedShapeInfo.joint_axes`) and joint motion are
         interpreted in this joint frame.
         """
-    @joint_from_child_link.setter
-    def joint_from_child_link(self, value: ArrayLikeTransformRT) -> None: ...
     @property
     def parent_link_from_joint(self) -> SpanConstTransformRT:
         """Joint frame of each joint expressed in its parent link's local frame
@@ -5688,8 +5571,6 @@ class ArticulatedShapeInfo:
         This is the transform from the joint to the parent link, corresponding to
         :attr:`~superdex.physics.ArticulatedJointParams.parent_link_from_joint`.
         """
-    @parent_link_from_joint.setter
-    def parent_link_from_joint(self, value: ArrayLikeTransformRT) -> None: ...
     @property
     def joint_min_limits(self) -> SpanConstReal3:
         """Minimum joint limits for each joint DoF. Size must be numLinks + numCycles,
@@ -5712,8 +5593,6 @@ class ArticulatedShapeInfo:
             :attr:`~superdex.physics.ArticulatedShapeInfo.joint_max_limits` must be the
             same.
         """
-    @joint_min_limits.setter
-    def joint_min_limits(self, value: ArrayLikeReal3) -> None: ...
     @property
     def joint_max_limits(self) -> SpanConstReal3:
         """Maximum joint limits for each joint DoF. Size must be numLinks + numCycles,
@@ -5736,32 +5615,10 @@ class ArticulatedShapeInfo:
             :attr:`~superdex.physics.ArticulatedShapeInfo.joint_max_limits` must be the
             same.
         """
-    @joint_max_limits.setter
-    def joint_max_limits(self, value: ArrayLikeReal3) -> None: ...
     @property
     def joint_names(self) -> SpanConstString:
         """Name of each joint. Size must be numLinks + numCycles."""
-    @joint_names.setter
-    def joint_names(self, value: ArrayLikeString) -> None: ...
-    @overload
     def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        root_from_links_at_rest: ArrayLikeTransformRT = ...,
-        link_names: ArrayLikeString = ...,
-        parents: ArrayLikeInt = ...,
-        joint_types: ArrayLikeArticulatedJointType = ...,
-        cycles: ArrayLikeArticulatedCycleJoint = ...,
-        joint_axes: ArrayLikeReal3 = ...,
-        dof_info: ArrayLikeArticulatedDofInfo = ...,
-        joint_from_child_link: ArrayLikeTransformRT = ...,
-        parent_link_from_joint: ArrayLikeTransformRT = ...,
-        joint_min_limits: ArrayLikeReal3 = ...,
-        joint_max_limits: ArrayLikeReal3 = ...,
-        joint_names: ArrayLikeString = ...,
-    ) -> None: ...
 
 class StepInfo:
     """Information passed to per-step callbacks.
@@ -8578,13 +8435,9 @@ class SdfDistances:
     @property
     def sample_indices(self) -> SpanConstInt:
         """Indices into the actor's contact sample points array."""
-    @sample_indices.setter
-    def sample_indices(self, value: ArrayLikeInt) -> None: ...
     @property
     def world_positions(self) -> SpanConstReal3:
         """Sample positions [m] in world frame."""
-    @world_positions.setter
-    def world_positions(self, value: ArrayLikeReal3) -> None: ...
     @property
     def distances(self) -> SpanConstReal:
         """Signed distances [m] to the closest surface.
@@ -8592,31 +8445,16 @@ class SdfDistances:
         Note:
             Negative values indicate penetration inside the surface.
         """
-    @distances.setter
-    def distances(self, value: ArrayLikeReal) -> None: ...
     @property
     def distance_grads(self) -> SpanConstReal3:
         """SDF gradients at sample positions, in world frame."""
-    @distance_grads.setter
-    def distance_grads(self, value: ArrayLikeReal3) -> None: ...
     max_sdf_far_distance_evaluation: float
     """Maximum distance [m] at which SDF evaluation was performed.
 
     Note:
         Non-zero only if the actor has far SDF evaluation enabled.
     """
-    @overload
     def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        sample_indices: ArrayLikeInt = ...,
-        world_positions: ArrayLikeReal3 = ...,
-        distances: ArrayLikeReal = ...,
-        distance_grads: ArrayLikeReal3 = ...,
-        max_sdf_far_distance_evaluation: float = ...,
-    ) -> None: ...
 
 class PerformanceStats:
     """Timing and profiling metrics from the last simulation step.
@@ -8880,28 +8718,13 @@ class DebugDrawSpheres:
     @property
     def positions(self) -> SpanConstReal3:
         """Sphere center positions [m] in world frame."""
-    @positions.setter
-    def positions(self, value: ArrayLikeReal3) -> None: ...
     @property
     def radii(self) -> SpanConstReal:
         """Sphere radii [m]."""
-    @radii.setter
-    def radii(self, value: ArrayLikeReal) -> None: ...
     @property
     def colors(self) -> SpanConstColor:
         """Sphere colors."""
-    @colors.setter
-    def colors(self, value: ArrayLikeColor) -> None: ...
-    @overload
     def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        positions: ArrayLikeReal3 = ...,
-        radii: ArrayLikeReal = ...,
-        colors: ArrayLikeColor = ...,
-    ) -> None: ...
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
 
@@ -8916,22 +8739,10 @@ class DebugDrawLineVertices:
     @property
     def positions(self) -> SpanConstReal3:
         """Line vertex positions [m] in world frame."""
-    @positions.setter
-    def positions(self, value: ArrayLikeReal3) -> None: ...
     @property
     def colors(self) -> SpanConstColor:
         """Line vertex colors."""
-    @colors.setter
-    def colors(self, value: ArrayLikeColor) -> None: ...
-    @overload
     def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        positions: ArrayLikeReal3 = ...,
-        colors: ArrayLikeColor = ...,
-    ) -> None: ...
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
 
@@ -8943,19 +8754,13 @@ class DebugDrawData:
     :meth:`~superdex.physics.DebugDraw.gather_data` or
     :class:`~superdex.physics.Scene` modification.
     """
-    line_vertices: DebugDrawLineVertices
-    """Line primitives."""
-    spheres: DebugDrawSpheres
-    """Sphere primitives."""
-    @overload
+    @property
+    def line_vertices(self) -> DebugDrawLineVertices:
+        """Line primitives."""
+    @property
+    def spheres(self) -> DebugDrawSpheres:
+        """Sphere primitives."""
     def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        line_vertices: DebugDrawLineVertices = ...,
-        spheres: DebugDrawSpheres = ...,
-    ) -> None: ...
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
 

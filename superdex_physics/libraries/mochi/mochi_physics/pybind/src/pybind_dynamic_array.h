@@ -88,7 +88,9 @@ template <class T>
   return result;
 }
 
-template <class T>
+// With kElementsAreViews, Python can't put elements into the array or copy them out: they're views
+// (e.g. BlendingDataView), and nothing would keep the memory they point into alive.
+template <class T, bool kElementsAreViews = false>
 inline auto DefDynamicArray(nanobind::module_& m, char const* pyName) {
   namespace nb = nanobind;
   using DynamicArrayT = DynamicArray<T>;
@@ -102,27 +104,34 @@ inline auto DefDynamicArray(nanobind::module_& m, char const* pyName) {
   }();
   nb::handle scope = c; // Non-owning handle to the class (owned by the module) for make_iterator.
   c.def(nb::init<>());
-  c.def(
-      "__init__",
-      [](DynamicArrayT* self, size_t size, T const& value) {
-        new (self) DynamicArrayT(size, value);
-      },
-      nb::arg("size"),
-      nb::arg("value") = T{});
-  if constexpr (std::is_same_v<T, char>) {
-    c.def("__init__", [](DynamicArrayT* self, nb::bytes values) {
-      new (self) DynamicArrayT(values.c_str(), values.c_str() + values.size());
-    });
+  if constexpr (kElementsAreViews) {
+    c.def(
+        "__init__",
+        [](DynamicArrayT* self, size_t size) { new (self) DynamicArrayT(size, T{}); },
+        nb::arg("size"));
+  } else {
+    c.def(
+        "__init__",
+        [](DynamicArrayT* self, size_t size, T const& value) {
+          new (self) DynamicArrayT(size, value);
+        },
+        nb::arg("size"),
+        nb::arg("value") = T{});
+    if constexpr (std::is_same_v<T, char>) {
+      c.def("__init__", [](DynamicArrayT* self, nb::bytes values) {
+        new (self) DynamicArrayT(values.c_str(), values.c_str() + values.size());
+      });
+    }
+    c.def(
+        "__init__",
+        [](DynamicArrayT* self, nb::sequence sequence) {
+          // Convert into a local first: the conversion can run Python code, which could reenter
+          // __init__ on a half-built *self.
+          DynamicArrayT items = CastDynamicArray<T>(sequence);
+          new (self) DynamicArrayT(std::move(items));
+        },
+        nb::arg("sequence"));
   }
-  c.def(
-      "__init__",
-      [](DynamicArrayT* self, nb::sequence sequence) {
-        // Convert into a local first: the conversion can run Python code, which could reenter
-        // __init__ on a half-built *self.
-        DynamicArrayT items = CastDynamicArray<T>(sequence);
-        new (self) DynamicArrayT(std::move(items));
-      },
-      nb::arg("sequence"));
   if constexpr (std::is_arithmetic_v<T>) {
     c.def(
         "__array__",
@@ -159,12 +168,14 @@ inline auto DefDynamicArray(nanobind::module_& m, char const* pyName) {
         },
         nb::rv_policy::reference_internal);
   }
-  c.def("__setitem__", [](DynamicArrayT& self, size_t index, T const& value) {
-    if (index >= self.size()) {
-      throw nb::index_error();
-    }
-    self[index] = value;
-  });
+  if constexpr (!kElementsAreViews) {
+    c.def("__setitem__", [](DynamicArrayT& self, size_t index, T const& value) {
+      if (index >= self.size()) {
+        throw nb::index_error();
+      }
+      self[index] = value;
+    });
+  }
   if constexpr (std::is_arithmetic_v<T>) {
     c.def(
         "__iter__",
@@ -182,51 +193,53 @@ inline auto DefDynamicArray(nanobind::module_& m, char const* pyName) {
         },
         nb::keep_alive<0, 1>());
   }
-  c.def("__reduce__", [](DynamicArrayT const& self) {
-    nb::object values;
-    // The item casters reject the NumPy scalars of bool and char arrays, and a char only converts
-    // to a str if it is ASCII.
-    if constexpr (std::is_same_v<T, char>) {
-      values = nb::bytes(self.data(), self.size());
-    } else if constexpr (std::is_arithmetic_v<T> && !std::is_same_v<T, bool>) {
-      if (self.empty()) {
-        values = nb::list();
-      } else {
-        using ArrayView = nb::ndarray<nb::numpy, T const, nb::ndim<1>, nb::c_contig>;
-        values = ArrayView(self.data(), {self.size()})
-                     .cast(nb::rv_policy::reference_internal, nb::find(self));
-      }
-    } else {
-      nb::list items;
-      for (auto const& item : self) {
-        items.append(item);
-      }
-      values = std::move(items);
-    }
-    return nb::make_tuple(nb::type<DynamicArrayT>(), nb::make_tuple(values));
-  });
-
-  // Inputs can reference self's storage (see __getitem__ and the buffer protocol), so append,
-  // extend and resize copy any input that can before the array grows.
-  c.def(
-      "append",
-      [](DynamicArrayT& self, T const& item) { self.push_back(T(item)); },
-      nb::arg("item"));
-  c.def(
-      "extend",
-      [](DynamicArrayT& self, nb::sequence sequence) {
-        // Another DynamicArray of this exact type can't reference self's storage, so it needs no
-        // staging copy.
-        auto const* array = AsExactDynamicArray<T>(sequence);
-        if (array != nullptr && array != &self) {
-          self.append(*array);
-          return;
+  if constexpr (!kElementsAreViews) {
+    c.def("__reduce__", [](DynamicArrayT const& self) {
+      nb::object values;
+      // The item casters reject the NumPy scalars of bool and char arrays, and a char only converts
+      // to a str if it is ASCII.
+      if constexpr (std::is_same_v<T, char>) {
+        values = nb::bytes(self.data(), self.size());
+      } else if constexpr (std::is_arithmetic_v<T> && !std::is_same_v<T, bool>) {
+        if (self.empty()) {
+          values = nb::list();
+        } else {
+          using ArrayView = nb::ndarray<nb::numpy, T const, nb::ndim<1>, nb::c_contig>;
+          values = ArrayView(self.data(), {self.size()})
+                       .cast(nb::rv_policy::reference_internal, nb::find(self));
         }
+      } else {
+        nb::list items;
+        for (auto const& item : self) {
+          items.append(item);
+        }
+        values = std::move(items);
+      }
+      return nb::make_tuple(nb::type<DynamicArrayT>(), nb::make_tuple(values));
+    });
 
-        DynamicArrayT items = CastDynamicArray<T>(sequence);
-        self.append(std::make_move_iterator(items.begin()), std::make_move_iterator(items.end()));
-      },
-      nb::arg("sequence"));
+    // Inputs can reference self's storage (see __getitem__ and the buffer protocol), so append,
+    // extend and resize copy any input that can before the array grows.
+    c.def(
+        "append",
+        [](DynamicArrayT& self, T const& item) { self.push_back(T(item)); },
+        nb::arg("item"));
+    c.def(
+        "extend",
+        [](DynamicArrayT& self, nb::sequence sequence) {
+          // Another DynamicArray of this exact type can't reference self's storage, so it needs no
+          // staging copy.
+          auto const* array = AsExactDynamicArray<T>(sequence);
+          if (array != nullptr && array != &self) {
+            self.append(*array);
+            return;
+          }
+
+          DynamicArrayT items = CastDynamicArray<T>(sequence);
+          self.append(std::make_move_iterator(items.begin()), std::make_move_iterator(items.end()));
+        },
+        nb::arg("sequence"));
+  }
   c.def("clear", &DynamicArrayT::clear);
   c.def("empty", &DynamicArrayT::empty);
   c.def("size", &DynamicArrayT::size);
@@ -236,24 +249,26 @@ inline auto DefDynamicArray(nanobind::module_& m, char const* pyName) {
       "resize",
       static_cast<void (DynamicArrayT::*)(size_t)>(&DynamicArrayT::resize),
       nb::arg("size"));
-  c.def(
-      "resize",
-      [](DynamicArrayT& self, size_t size, T const& value) {
-        if (size > self.size()) {
-          self.resize(size, T(value));
-        } else {
-          self.resize(size);
-        }
-      },
-      nb::arg("size"),
-      nb::arg("value"));
-  c.def("tolist", [](DynamicArrayT const& self) {
-    nb::list result;
-    for (auto const& item : self) {
-      result.append(item);
-    }
-    return result;
-  });
+  if constexpr (!kElementsAreViews) {
+    c.def(
+        "resize",
+        [](DynamicArrayT& self, size_t size, T const& value) {
+          if (size > self.size()) {
+            self.resize(size, T(value));
+          } else {
+            self.resize(size);
+          }
+        },
+        nb::arg("size"),
+        nb::arg("value"));
+    c.def("tolist", [](DynamicArrayT const& self) {
+      nb::list result;
+      for (auto const& item : self) {
+        result.append(item);
+      }
+      return result;
+    });
+  }
 
   // ToPyReplString and ToPyString depend on SReflect support.
   if constexpr (SReflect::IsSupportedType<T>()) {
@@ -269,17 +284,19 @@ inline auto DefDynamicArray(nanobind::module_& m, char const* pyName) {
     c.def(nb::self != nb::self);
   }
 
-  // copy.copy / copy.deepcopy. DynamicArray owns its memory so the C++ copy
-  // constructor produces an independent copy — correct for both shallow and
-  // deep semantics.
-  c.def("__copy__", [](DynamicArrayT const& self) { return DynamicArrayT(self); });
-  c.def(
-      "__deepcopy__",
-      [](DynamicArrayT const& self, nb::dict) { return DynamicArrayT(self); },
-      nb::arg("memo"));
+  if constexpr (!kElementsAreViews) {
+    // copy.copy / copy.deepcopy. DynamicArray owns its memory so the C++ copy
+    // constructor produces an independent copy — correct for both shallow and
+    // deep semantics.
+    c.def("__copy__", [](DynamicArrayT const& self) { return DynamicArrayT(self); });
+    c.def(
+        "__deepcopy__",
+        [](DynamicArrayT const& self, nb::dict) { return DynamicArrayT(self); },
+        nb::arg("memo"));
 
-  // Allow implicit conversion using the nb::sequence initializer (above)
-  nb::implicitly_convertible<nb::sequence, DynamicArray<T>>();
+    // Allow implicit conversion using the nb::sequence initializer (above)
+    nb::implicitly_convertible<nb::sequence, DynamicArray<T>>();
+  }
 
   return c;
 }

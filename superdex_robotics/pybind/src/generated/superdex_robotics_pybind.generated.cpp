@@ -3128,20 +3128,10 @@ MOCHI_NO_INLINE void Define_bots_BotEntry(PybindRegistry& registry) {
 
 MOCHI_NO_INLINE void Define_bots_SensorGraphNodeView(PybindRegistry& registry) {
   registry.GetClass<superdex::robotics::SensorGraphNodeView>()
-    .def("__init__", [](superdex::robotics::SensorGraphNodeView* self, nb::object name, nb::object handle) {
-      superdex::robotics::SensorGraphNodeView result{};
-      result.name = nb::cast<std::string_view>(name);
-      result.handle = nb::cast<superdex::robotics::SensorHandle>(handle);
-      new (self) superdex::robotics::SensorGraphNodeView(std::move(result));
-    }
-      , nb::kw_only()
-      , nb::arg("name") = superdex::robotics::SensorGraphNodeView{}.name
-      , nb::arg("handle").sig("...") = superdex::robotics::SensorGraphNodeView{}.handle
-    )
     .def(nb::init<>())
     .def("__copy__", [](superdex::robotics::SensorGraphNodeView const&) { throw nb::type_error("SensorGraphNodeView cannot be copied because it contains non-owning members (Span, StringView, or pointer)."); })
     .def("__deepcopy__", [](superdex::robotics::SensorGraphNodeView const&, nb::dict) { throw nb::type_error("SensorGraphNodeView cannot be copied because it contains non-owning members (Span, StringView, or pointer). Shallow copy is not currently allowed either, to prevent mistakes."); })
-    .def_rw("name", &superdex::robotics::SensorGraphNodeView::name, "Canonical graph node name.")
+    .def_ro("name", &superdex::robotics::SensorGraphNodeView::name, "Canonical graph node name.")
     .def_rw("handle", &superdex::robotics::SensorGraphNodeView::handle, "Sensor handle in the owning robotics context.")
   ;
 
