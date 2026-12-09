@@ -91,8 +91,10 @@ MOCHI_NO_INLINE inline void TransformVertices(
     int begin,
     int end) {
   constexpr int kDim = RigidSize::kDim;
-  // The stores below can't alias this local, so the loop needn't reload it.
+  // The stores below can't alias these locals, so the loop needn't reload them.
   auto const perVertexBones = AsConstView(dskinning.perVertexBones);
+  auto const in = input;
+  auto out = output;
 
   // This loop could be slightly faster by using full SIMD loads and stores for all vertices
   // except the last one, and partial SIMD loads and stores for the last one.
@@ -104,8 +106,8 @@ MOCHI_NO_INLINE inline void TransformVertices(
     for (auto const& [boneId, weight] : vertexBones.subspan(1)) {
       weightedTransformT += weight * transformT[boneId];
     }
-    Vec4r inPoint = ToSimdPoint(Load<kDim, Vec4r>(&input[vertexId * kDim]));
-    Store<kDim>(&output[vertexId * kDim], DotVecMat4x4(inPoint, weightedTransformT));
+    Vec4r inPoint = ToSimdPoint(Load<kDim, Vec4r>(&in[vertexId * kDim]));
+    Store<kDim>(&out[vertexId * kDim], DotVecMat4x4(inPoint, weightedTransformT));
   }
 }
 
@@ -155,19 +157,22 @@ void DSkinningTransform::DTransform(
   MOCHI_FILO_STACK_ALLOCATOR(alloc, details::kBoneJacobiansStackSize);
   DynamicArray<VMatrix3x3r> jacobianT(&alloc);
   details::ComputeBoneJacobians</* kTranspose */ true>(*this, boneTransforms, jacobianT);
-  Span<VMatrix3x3r const> const jacobianTSpan = MakeConstSpan(jacobianT);
 
   auto workerTask = [&](int loopStart, int loopEnd) {
     constexpr int kDim = RigidSize::kDim;
-    // The stores below can't alias this local, so the loop needn't reload it.
+    // The stores below can't alias these locals, so the loop needn't reload them.
     auto const vertexBones = AsConstView(perVertexBones);
+    Span<VMatrix3x3r const> const jacobianTSpan = jacobianT;
+    Span<int const> const active = activeVertices;
+    auto const in = input;
+    auto out = output;
 
     for (int i = loopStart; i < loopEnd; ++i) {
-      int const vertexId = activeVertices.empty() ? i : activeVertices[i];
+      int const vertexId = active.empty() ? i : active[i];
       VMatrix3x3r const weightedJacobianT =
           details::WeightedVertexJacobian(vertexBones[vertexId], jacobianTSpan);
-      Vec4r const inVector = Load<kDim, Vec4r>(&input[vertexId * kDim]);
-      Store<kDim>(&output[vertexId * kDim], DotVecMat3x3(inVector, weightedJacobianT));
+      Vec4r const inVector = Load<kDim, Vec4r>(&in[vertexId * kDim]);
+      Store<kDim>(&out[vertexId * kDim], DotVecMat3x3(inVector, weightedJacobianT));
     }
   };
 
@@ -192,20 +197,23 @@ void DSkinningTransform::DTransform(
   MOCHI_FILO_STACK_ALLOCATOR(alloc, details::kBoneJacobiansStackSize);
   DynamicArray<VMatrix3x3r> jacobians(&alloc);
   details::ComputeBoneJacobians</* kTranspose */ false>(*this, boneTransforms, jacobians);
-  Span<VMatrix3x3r const> const jacobiansSpan = MakeConstSpan(jacobians);
 
   auto workerTask = [&](int loopStart, int loopEnd) {
     constexpr int kDim = RigidSize::kDim;
-    // The stores below can't alias this local, so the loop needn't reload it.
+    // The stores below can't alias these locals, so the loop needn't reload them.
     auto const vertexBones = AsConstView(perVertexBones);
+    Span<VMatrix3x3r const> const jacobiansSpan = jacobians;
+    Span<int const> const active = activeVertices;
+    auto const in = inputJacobian;
+    auto out = outputJacobian;
 
     VMatrix3x3r inVertexJac;
     for (int i = loopStart; i < loopEnd; ++i) {
-      int const vertexId = activeVertices.empty() ? i : activeVertices[i];
+      int const vertexId = active.empty() ? i : active[i];
       VMatrix3x3r const weightedJacobian =
           details::WeightedVertexJacobian(vertexBones[vertexId], jacobiansSpan);
-      LoadMatrix<3, 3>(inVertexJac, &inputJacobian(vertexId * kDim, 0));
-      StoreMatrix<3, 3>(&outputJacobian(vertexId * kDim, 0), Dot3x3(weightedJacobian, inVertexJac));
+      LoadMatrix<3, 3>(inVertexJac, &in(vertexId * kDim, 0));
+      StoreMatrix<3, 3>(&out(vertexId * kDim, 0), Dot3x3(weightedJacobian, inVertexJac));
     }
   };
 

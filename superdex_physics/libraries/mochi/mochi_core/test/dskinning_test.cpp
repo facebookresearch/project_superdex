@@ -296,6 +296,14 @@ TEST(DSkinning, ConsistencyTestDInput) {
     ColumnVector<real> inDeriv = inJacobian.Col(i);
     TestDerivative(func, inputVec, inDeriv, 0.001_r, outDerivTest);
   }
+
+  RowMatrix<real, krylov::kDynamic, kDim> activeJacobian(dirVec.Rows(), kDim);
+  activeJacobian.SetConstant(-1_r);
+  std::array<int, 1> const activeVertices = {1};
+  dskinning.DTransform(
+      transSpan, AsConstView(inJacobian), AsView(activeJacobian), MakeConstSpan(activeVertices));
+  outJacobian.TopRows(kDim).SetConstant(-1_r);
+  EXPECT_TRUE(test::NearEqualMatrices(outJacobian, activeJacobian));
 }
 
 TEST(DSkinning, VectorDTransformMatchesMatrixAndFiniteDifference) {
