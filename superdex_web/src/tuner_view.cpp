@@ -461,6 +461,15 @@ class TunerView final : public ViewerScene {
     _scene->ClearDrag();
   }
 
+  bool GetFollowPoint(mochi::Real3& outPoint) const override {
+    int const body = _scene->GetFollowBody();
+    if (body < 0 || body >= static_cast<int>(_poses.size())) {
+      return false;
+    }
+    outPoint = _poses[body].GetTranslation();
+    return true;
+  }
+
  private:
   // The goal's see-through copy of its body (see TunerScene::SetGoal): its render model, else its
   // collision surface.

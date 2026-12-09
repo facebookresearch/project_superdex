@@ -168,6 +168,9 @@ class Viewer {
   LightingPreset const* _lighting = nullptr;
 
   OrbitCamera _camera;
+  // The scene's follow point at the last frame (see ViewerScene::GetFollowPoint).
+  mochi::Real3 _followPoint = {};
+  bool _following = false;
   bool _orbiting = false;
   bool _sceneDrag = false;
   double _lastX = 0.0;
@@ -345,6 +348,7 @@ void Viewer::Load(picojson::object const& args, picojson::object& result) {
   _render.scene->SetGroundPlaneHeight(0.0f);
   _scene = std::move(scene);
   _camera = _scene->GetInitialCamera();
+  _following = false;
   SetFieldOfView(kFieldOfViewDegrees);
   FollowDirectedCamera();
   _sceneDrag = false;
@@ -537,12 +541,21 @@ void Viewer::Frame() {
 
   StepToWallClock(now, running && !_paused);
 
-  FollowDirectedCamera();
-  UpdateCamera();
   _render.debugDraw->Clear();
   _render.timeSinceStep = _simBudget;
   _scene->UpdateRendering(_render);
   _render.debugDraw->Commit();
+  // The camera follows what this frame draws.
+  FollowDirectedCamera();
+  if (mochi::Real3 follow; _scene->GetFollowPoint(follow)) {
+    if (_following) {
+      _camera.target[0] += follow[0] - _followPoint[0];
+      _camera.target[1] += follow[1] - _followPoint[1];
+    }
+    _followPoint = follow;
+    _following = true;
+  }
+  UpdateCamera();
 
   filament::Renderer* renderer = _renderer->GetFilamentRenderer();
   if (renderer->beginFrame(_swapChain)) {

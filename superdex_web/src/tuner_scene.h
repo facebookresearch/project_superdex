@@ -199,6 +199,9 @@ class TunerScene {
   [[nodiscard]] bool GetGoal(mochi::TransformRT& outPose) const;
   /* @brief The body the goal is a copy of, or -1 without a goal (see @ref SetGoal). */
   [[nodiscard]] int GetGoalBody() const;
+  /* @brief The body the camera follows across the ground, such as a walking robot's root, or -1. */
+  void SetFollowBody(int body);
+  [[nodiscard]] int GetFollowBody() const;
 
   [[nodiscard]] std::vector<TunerDeformable> const& GetDeformables() const;
   /* @brief A soft or rod actor's world bounds. */
@@ -327,6 +330,7 @@ class TunerScene {
   bool _attached = false;
   std::function<bool(mochi::TransformRT&)> _goal;
   int _goalBody = -1;
+  int _followBody = -1;
   mochi::Context* _context = nullptr;
   mochi::Scene* _scene = nullptr;
   // A bot scene's robots and controllers, or null.

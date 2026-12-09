@@ -190,6 +190,11 @@ class ViewerScene {
     return false;
   }
 
+  /* @brief A point the camera's target follows across the ground, such as a walking robot's root,
+   * where this frame drew it, or false. */
+  [[nodiscard]] virtual bool GetFollowPoint(mochi::Real3& /*outPoint*/) const {
+    return false;
+  }
   /* @brief The camera the scene directs this frame, e.g. a replay's shot following a body, and its
    * vertical field of view [deg] for a 16:9 picture (a narrower canvas widens it to keep the
    * picture's sides): returns false to leave the camera to the pointer and "camera" commands. */

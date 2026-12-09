@@ -117,6 +117,33 @@ TEST(LabScene, DrawsTheLabsGoal) {
       0.05_r);
 }
 
+// The robot's root, not a task object's, such as the speed cube labs' articulated cube, which comes
+// first among the bodies.
+TEST(LabScene, FollowsTheRobotsRoot) {
+  std::string error;
+  std::unique_ptr<TunerScene> reach = LoadLabScene(ReachLab(), "", "play", error);
+  ASSERT_NE(reach, nullptr) << error;
+  ASSERT_GE(reach->GetFollowBody(), 0);
+  EXPECT_EQ(reach->GetBodies()[reach->GetFollowBody()].name, "fr3_v2/base");
+  if (!MOCHI_INTERNAL) {
+    return; // The speed cube labs are internal.
+  }
+  // The cube's hand has Lab controllers with joints it does not drive, which Lab warns about.
+  auto const quiet = mochi::test::SuppressLogWarning();
+  std::unique_ptr<TunerScene> cube = LoadLabScene(
+      mochi::test::GetAssetPath(
+          "tasks/internal/cube2x2/wuji_speed_cube_reorient_be100.superdex_lab"),
+      "",
+      "play",
+      error);
+  ASSERT_NE(cube, nullptr) << error;
+  int const body = cube->GetFollowBody();
+  ASSERT_GE(body, 0);
+  EXPECT_EQ(cube->GetBodies()[body].link, 0);
+  EXPECT_EQ(cube->GetBodies()[body].name.find("cube"), std::string::npos)
+      << cube->GetBodies()[body].name;
+}
+
 TEST(LabScene, RefusesAMissingLabOrPolicy) {
   std::string error;
   EXPECT_EQ(LoadLabScene("/missing.superdex_lab", "", "train", error), nullptr);

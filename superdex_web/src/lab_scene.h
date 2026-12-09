@@ -28,7 +28,7 @@ namespace superdex::web {
  * takes the decisions that start before the scene's new time plus a time step, recording their
  * physics steps to draw (see @ref TunerScene::RecordSteps), and the next episode starts when one
  * ends. The scene is the env's (see @ref TunerScene::Attach), with the goal replays draw (see
- * @ref TunerScene::SetGoal).
+ * @ref TunerScene::SetGoal), and the camera follows the robot's root.
  * @return The scene, or null with @p outError set when the lab or the policy does not load, the
  * policy does not fit the lab, or the variant's episodes depend on earlier ones
  * (`EnvSpec::carriesEpisodeState`), as training variants' do. */

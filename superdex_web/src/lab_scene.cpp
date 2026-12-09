@@ -173,6 +173,13 @@ std::unique_ptr<TunerScene> LoadLabScene(
   std::unique_ptr<TunerScene> scene = TunerScene::Attach(
       session->env->Bots(), kTimeStep, [session](TunerScene& scene) { session->Advance(scene); });
   SetGoal(session, config.commands, *scene);
+  // The camera follows the robot's root, which moves only when the robot walks.
+  mochi::ActorHandle const robot = session->env->Robot().GetArticulatedActor()->GetHandle();
+  auto const& bodies = scene->GetBodies();
+  auto const root = std::find_if(bodies.begin(), bodies.end(), [&](TunerBody const& body) {
+    return body.actor == robot && body.link == 0;
+  });
+  scene->SetFollowBody(root != bodies.end() ? static_cast<int>(root - bodies.begin()) : -1);
   return scene;
 }
 

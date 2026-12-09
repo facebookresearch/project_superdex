@@ -815,6 +815,14 @@ int TunerScene::GetGoalBody() const {
   return _goalBody;
 }
 
+void TunerScene::SetFollowBody(int body) {
+  _followBody = body;
+}
+
+int TunerScene::GetFollowBody() const {
+  return _followBody;
+}
+
 mochi::Aabb TunerScene::GetBounds() const {
   // Articulated actors have no bounds query: a link counts as a box this size around its origin.
   constexpr real kLinkHalfSize = 0.05_r; // [m]
