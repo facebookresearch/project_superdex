@@ -1,4 +1,5 @@
 {
+  "successMetric": "lift_height/episode_success",
   "metadata": {
     "name": "YAM lift cube",
     "description": "mjlab 1.6.0's Mjlab-Lift-Cube-Yam: lift a 4 cm cube to a target resampled every 8-12 s, with mjlab's lift terms in C++ (see README.md)."

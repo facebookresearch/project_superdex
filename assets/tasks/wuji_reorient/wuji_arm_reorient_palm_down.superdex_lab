@@ -1,4 +1,5 @@
 {
+  "successMetric": "reorient_command/goal_reach_count",
   "base": "wuji_reorient.base.superdex_lab",
   "metadata": {
     "name": "Wuji palm-down cube reorientation on a Tianji M6",

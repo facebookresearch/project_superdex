@@ -45,6 +45,7 @@ inline LabConfig LiftLab() {
   config.commands.clear();
   config.rewards.clear();
   config.metrics.clear();
+  config.successMetric.clear();
   config.curricula.clear();
   config.terminations.clear();
   config.dr.clear();

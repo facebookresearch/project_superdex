@@ -33,8 +33,8 @@ superdex_eval --lab runs/lift/params/lift_fr3_2f85.superdex_lab --variant eval \
 ```
 
 Success is `lift/episode_success`: 1 when the cube came within 5 cm of the goal at any decision of the episode (reduce Max).
-Read it per row (`metrics`) or as its mean in the summary line. The summary's `successRate` counts only episodes that end
-with the outcome `success`; this lab records no `success` outcome, so it reads 0 here.
+Read it per row (`metrics`) or as its mean in the summary line. The lab names it as its `successMetric`, so the summary's
+`successRate` is the share of episodes where it is 1.
 
 `lift/at_goal` (`at_goal` reduced by `Last`) is the final-state version of the same test. Both are `at_goal` terms
 (`superdex_lab/tasks/lift/src/lift_terms.h`).

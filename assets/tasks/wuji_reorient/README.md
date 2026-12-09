@@ -64,7 +64,7 @@ superdex_eval --lab runs/wuji_reorient/params/wuji_reorient.superdex_lab --varia
 The release trains 10,000 iterations (`wuji_reorient.ppo.superdex_learn` says 5000) and evaluates the `play` variant at
 the lab's own seed (no `--seed`; `--seed N` draws other episodes). The score is goals per episode: the mean over the 256
 rows of `reorient_command/goal_reach_count`. The bar: at least 29.1 goals per episode. Drops are rows whose outcome is
-`cage_drop`. Episodes end on the time limit, so the summary's `successRate` reads 0.
+`cage_drop`. The summary's `successRate` is the share of episodes that reach at least one goal.
 
 ## Known limits
 
