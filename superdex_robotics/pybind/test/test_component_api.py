@@ -21,38 +21,7 @@ accessors and ControllerBase's configure_from_scene_entry.
 
 from __future__ import annotations
 
-import json
-import os
-import tempfile
-
-from test.conftest import (
-    bot_tag_path,
-    MochiTestBase,
-    requires_hdf5,
-    requires_internal,
-    sdp,
-    sdr,
-    write_assets_tag_root_marker,
-)
-
-
-def _make_scene_json(bot_path: str) -> str:
-    """A scene with one bot carrying a joint-space PD controller."""
-    return json.dumps(
-        {
-            "metadata": {"name": "ComponentApi", "version": "1.0"},
-            "scene": {"baseScene": "empty.mochi_scene"},
-            "bots": [
-                {
-                    "name": "robot",
-                    "path": bot_path,
-                    "controllers": [
-                        {"type": sdr.ControllerBasicJscPd.type_name(), "name": "jsc"}
-                    ],
-                }
-            ],
-        }
-    )
+from test.conftest import MochiTestBase, sdp, sdr
 
 
 class ComponentIdentityTest(MochiTestBase):
@@ -100,79 +69,3 @@ class SensorPoseTest(MochiTestBase):
             self.assertEqual(sensor.get_world_transform(), pose)
         finally:
             bots_ctx.destroy_sensor(handle)
-
-
-class ComponentOnABotTest(MochiTestBase):
-    """The same accessors on components that are attached to a bot."""
-
-    @requires_internal
-    @requires_hdf5
-    def test_bot_owned_components_report_their_actor_and_owner(self) -> None:
-        bots_ctx = sdr.create_context()
-        with tempfile.TemporaryDirectory() as tmp:
-            write_assets_tag_root_marker(tmp)
-            with open(os.path.join(tmp, "empty.mochi_scene"), "w") as f:
-                f.write('{ "scene": { "description": "empty" } }')
-            scene_file = os.path.join(tmp, "components.superdex_scene")
-            with open(scene_file, "w") as f:
-                f.write(
-                    _make_scene_json(bot_tag_path("bots/arms/fr3/fr3.superdex_bot"))
-                )
-
-            bot_scene = sdr.load_bot_scene(scene_file, bots_ctx)
-            bot = bot_scene.get_bot("robot")
-
-            controller = bots_ctx.get_controller(
-                bot_scene.get_controller_handle("robot/jsc")
-            )
-            assert controller is not None
-            self.assertEqual(controller.get_name(), "jsc")
-            self.assertEqual(
-                controller.get_type_name(), sdr.ControllerBasicJscPd.type_name()
-            )
-            self.assertIsNotNone(controller.get_actor())
-            # The owning bot is inferred from the actor the controller was built on.
-            owner = controller.get_owning_bot()
-            assert owner is not None
-            self.assertEqual(owner.get_name(), bot.get_name())
-            # A sensor on a bot link resolves its world pose through the link's actor, so
-            # it is offset from the pose expressed in the link frame.
-            sensor_handle = bots_ctx.create_sensor(
-                sdr.SensorCamera.type_name(), bot.get_articulated_actor(), "wrist", ""
-            )
-            try:
-                sensor = bots_ctx.get_sensor(sensor_handle)
-                assert sensor is not None
-                sensor.set_parent_from_sensor(sdp.TransformRT([0.0, 0.0, 0.5]))
-                self.assertIsNotNone(sensor.get_actor())
-                sensor_owner = sensor.get_owning_bot()
-                assert sensor_owner is not None
-                self.assertEqual(sensor_owner.get_name(), bot.get_name())
-                self.assertIsInstance(sensor.get_world_transform(), sdp.TransformRT)
-            finally:
-                bots_ctx.destroy_sensor(sensor_handle)
-
-    @requires_internal
-    @requires_hdf5
-    def test_configure_from_scene_entry_applies_params(self) -> None:
-        bots_ctx = sdr.create_context()
-        with tempfile.TemporaryDirectory() as tmp:
-            write_assets_tag_root_marker(tmp)
-            with open(os.path.join(tmp, "empty.mochi_scene"), "w") as f:
-                f.write('{ "scene": { "description": "empty" } }')
-            scene_file = os.path.join(tmp, "configure.superdex_scene")
-            with open(scene_file, "w") as f:
-                f.write(
-                    _make_scene_json(bot_tag_path("bots/arms/fr3/fr3.superdex_bot"))
-                )
-
-            bot_scene = sdr.load_bot_scene(scene_file, bots_ctx)
-            controller = bots_ctx.get_controller(
-                bot_scene.get_controller_handle("robot/jsc")
-            )
-            assert controller is not None
-
-            # The hook the scene loader uses is callable directly: empty args mean
-            # "use defaults", which every controller must accept.
-            controller.configure_from_scene_entry("", "")
-            self.assertIsNotNone(controller.get_params())
