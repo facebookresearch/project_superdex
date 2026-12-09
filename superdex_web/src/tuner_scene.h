@@ -153,6 +153,9 @@ class TunerScene {
       std::vector<int>& outTriangles) const;
   /* @brief World bounds of the bodies, static ones included, and of the deformable actors. */
   [[nodiscard]] mochi::Aabb GetBounds() const;
+  /* @brief The rotation that turns the scene's world Z up, as the viewer draws: a quarter turn
+   * about X when its gravity points down its Y axis, as in SuperDex Lab's hand tasks, else none. */
+  [[nodiscard]] mochi::TransformRT GetZUpFromWorld() const;
 
   [[nodiscard]] std::vector<TunerDeformable> const& GetDeformables() const;
   /* @brief A soft or rod actor's world bounds. */

@@ -522,6 +522,21 @@ TEST(TunerScene, DrawsABotsSkin) {
   }));
 }
 
+// SuperDex Lab's hand tasks fall along -Y.
+TEST(TunerScene, TurnsTheWorldZUpWhenGravityPointsDownY) {
+  auto const quiet = mochi::test::SuppressLogWarning();
+  std::unique_ptr<TunerScene> handScene = LoadScene(
+      mochi::test::GetAssetPath("tasks/wuji_reorient/wuji_reorient_skinned.superdex_scene"));
+  ASSERT_NE(handScene, nullptr);
+  Real3 const up = handScene->GetZUpFromWorld().TransformDirection(Real3{0_r, 1_r, 0_r});
+  EXPECT_NEAR(mochi::Norm(up - Real3{0_r, 0_r, 1_r}), 0_r, 1e-6_r);
+  std::unique_ptr<TunerScene> armScene =
+      LoadScene(mochi::test::GetAssetPath("tasks/box_and_blocks/box_and_blocks.superdex_scene"));
+  ASSERT_NE(armScene, nullptr);
+  Real3 const z = armScene->GetZUpFromWorld().TransformDirection(Real3{0_r, 0_r, 1_r});
+  EXPECT_NEAR(mochi::Norm(z - Real3{0_r, 0_r, 1_r}), 0_r, 1e-6_r);
+}
+
 TEST(TunerScene, RefusesAFileThatIsNoTunerFilePrefabOrScene) {
   std::string error;
   EXPECT_EQ(

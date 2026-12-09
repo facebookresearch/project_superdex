@@ -101,7 +101,7 @@ the attributes as options (`autoplay: true`, `rate: 240`, ...). The element's me
 | `drive(load, value)`, `release(load)` | apply a load live (a magnitude, or `[x, y, z]` for a pose path) or put it back on its script |
 | `setScript(on)` | turn the tuner file's script off, or back on (replaying it from the start); with it off, a load acts only while driven |
 | `setShow(mode)` | draw the render models (`render`), the collision geometry (`collision`), or both (`both`) |
-| `poses()` | each body's name, position and rotation vector |
+| `poses()` | each body's name, position and rotation vector, in the viewer's world (Z up), as `project` and `camera` take them |
 | `seek(time)`, `setEpisode(index)` | a replay: move playback to a time [s], or to an episode's start |
 | `setShot(name)`, `setLayers({layer: shown, ...})` | a replay: the camera follows a shot; show or hide overlay layers |
 | `project([x, y, z])` | where a point is on the canvas, in CSS pixels |

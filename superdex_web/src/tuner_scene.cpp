@@ -698,6 +698,16 @@ mochi::Actor* TunerScene::GetLinkActor(int body) const {
                                                                : nullptr;
 }
 
+mochi::TransformRT TunerScene::GetZUpFromWorld() const {
+  Real3 const gravity = _scene->GetGravity();
+  if (gravity[1] >= 0_r || -gravity[1] <= std::max(std::abs(gravity[0]), std::abs(gravity[2]))) {
+    return mochi::TransformRT::Identity();
+  }
+  // +Y to +Z, as superdex_replay_export turns these scenes' recordings.
+  real const half = std::sqrt(0.5_r);
+  return mochi::TransformRT(mochi::Quaternion(half, 0_r, 0_r, half), Real3{0_r, 0_r, 0_r});
+}
+
 mochi::Aabb TunerScene::GetBounds() const {
   // Articulated actors have no bounds query: a link counts as a box this size around its origin.
   constexpr real kLinkHalfSize = 0.05_r; // [m]
