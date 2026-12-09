@@ -16,6 +16,7 @@
 
 #include <superdex_recorder/physics_recorder.h>
 
+#include <superdex_recorder/render_models.h>
 #include <superdex_recorder/series.h>
 
 #include <mochi_core/geometry/aabb.h>
@@ -41,6 +42,35 @@ constexpr std::string_view kFrameArchetype = "superdex.archetypes.PhysicsFrame";
 constexpr char const* kGravityComponent = "superdex.physics.gravity_xyz";
 constexpr char const* kCenterOfMassComponent = "superdex.physics.center_of_mass_local";
 constexpr char const* kMomentOfInertiaComponent = "superdex.physics.moment_of_inertia_local";
+
+/* Writes what a replay draws `actor` with on `entityPath`, if it has a render model (see
+ * render_models.h). */
+void WriteRenderModel(
+    Episode& episode,
+    std::string const& entityPath,
+    mochi::Actor const& actor,
+    mochi::Error& error) {
+  mochi::Error modelError;
+  mochi::RenderModelParams const model = actor.GetRenderModel(modelError);
+  if (!modelError.IsOK()) {
+    return;
+  }
+  constexpr char kArchetype[] = "superdex.archetypes.RenderModel";
+  episode.WriteConstantText(
+      entityPath,
+      {kArchetype, "superdex.render.model_file"},
+      detail::PortableAssetPath(model.file.c_str()),
+      error);
+  episode.WriteConstantPose(
+      entityPath,
+      {kArchetype, "superdex.render.model_translation_xyz"},
+      {kArchetype, "superdex.render.model_quaternion_xyzw"},
+      model.actorFromModel,
+      error);
+  std::array<double, 3> const scale{model.scale[0], model.scale[1], model.scale[2]};
+  episode.WriteConstantScalars(
+      entityPath, {kArchetype, "superdex.render.model_scale_xyz"}, scale, error);
+}
 
 ComponentField ActorField(std::string component) {
   return {std::string{kActorArchetype}, std::move(component)};
@@ -537,6 +567,7 @@ void PhysicsRecorder::RegisterActor(std::string id, mochi::Actor& actor, mochi::
       _episode.WriteConstantText(
           linkPath, ActorField("superdex.physics.link_name"), linkName, error);
       WriteGeometry(linkPath, *linkActor, error);
+      WriteRenderModel(_episode, linkPath, *linkActor, error);
       WritePhysicalParameters(linkPath, *linkActor, error);
       MOCHI_ERROR_RETURN(error);
       RegisterContactBody(linkPath, *linkActor);
@@ -649,6 +680,7 @@ void PhysicsRecorder::RegisterActor(std::string id, mochi::Actor& actor, mochi::
     }
   } else {
     WriteGeometry(entityPath, actor, error);
+    WriteRenderModel(_episode, entityPath, actor, error);
     WritePhysicalParameters(dataPath, actor, error);
     RegisterContactBody(entityPath, actor);
   }

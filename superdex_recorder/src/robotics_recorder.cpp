@@ -16,7 +16,10 @@
 
 #include <superdex_recorder/robotics_recorder.h>
 
+#include <superdex_recorder/render_models.h>
 #include <superdex_recorder/series.h>
+
+#include <superdex_robotics/scene/bot_scene.h>
 
 #include <algorithm>
 #include <array>
@@ -36,6 +39,78 @@ ComponentField ControllerField(std::string component) {
 
 ComponentField RobotField(std::string component) {
   return {std::string{kRobotCommandArchetype}, "superdex.robotics." + std::move(component)};
+}
+
+void AppendPose(
+    mochi::TransformRT const& pose,
+    std::vector<double>& translations,
+    std::vector<double>& quaternions) {
+  mochi::Real3 const t = pose.GetTranslation();
+  mochi::Quaternion const& q = pose.GetRotation();
+  translations.insert(translations.end(), {t[0], t[1], t[2]});
+  quaternions.insert(quaternions.end(), {q.data[0], q.data[1], q.data[2], q.data[3]});
+}
+
+/* Writes on `robotPath` what a replay of `robot` draws beyond its links' render models: the links
+ * that draw nothing, and its skin's render model (see render_models.h). */
+void WriteRobotRender(
+    Episode& episode,
+    std::string const& robotPath,
+    robotics::Bot const& robot,
+    mochi::Actor const& actor,
+    mochi::Error& error) {
+  mochi::ArticulatedShapeInfo const info = actor.GetArticulatedShapeInfo(error);
+  mochi::Span<mochi::ActorHandle const> const links = actor.GetNestedLinkActors(error);
+  MOCHI_ERROR_RETURN(error);
+  // A bot's link actors are in BotPrefab::links order.
+  auto const& prefabLinks = robot.GetBotPrefab().links;
+  auto const linkName = [&](mochi::ActorHandle link) {
+    auto const* const found = std::find(links.begin(), links.end(), link);
+    return found == links.end() ? std::string{}
+                                : std::string{info.linkNames[found - links.begin()]};
+  };
+  std::optional<robotics::ActorSkinRenderModel> const skin = robotics::MakeSkinRenderModel(robot);
+  std::vector<std::string> hidden;
+  for (size_t i = 0; i < links.size() && i < prefabLinks.size(); ++i) {
+    bool const covered = skin.has_value() &&
+        std::find(skin->hiddenLinks.begin(), skin->hiddenLinks.end(), links[i]) !=
+            skin->hiddenLinks.end();
+    if (covered || prefabLinks[i].renderModelFile.empty()) {
+      hidden.push_back(linkName(links[i]));
+    }
+  }
+  constexpr char kRobotRender[] = "superdex.archetypes.RobotRender";
+  episode.WriteConstantTexts(
+      robotPath, {kRobotRender, "superdex.render.hidden_links"}, hidden, error);
+  if (!skin.has_value()) {
+    return;
+  }
+  constexpr char kSkin[] = "superdex.archetypes.RenderSkin";
+  episode.WriteConstantText(
+      robotPath,
+      {kSkin, "superdex.render.skin_file"},
+      detail::PortableAssetPath(skin->file.c_str()),
+      error);
+  episode.WriteConstantPose(
+      robotPath,
+      {kSkin, "superdex.render.skin_translation_xyz"},
+      {kSkin, "superdex.render.skin_quaternion_xyzw"},
+      skin->rootFromModel,
+      error);
+  std::array<double, 3> const scale{skin->scale[0], skin->scale[1], skin->scale[2]};
+  episode.WriteConstantScalars(robotPath, {kSkin, "superdex.render.skin_scale_xyz"}, scale, error);
+  std::vector<std::string> bones;
+  std::vector<double> translations;
+  std::vector<double> quaternions;
+  for (size_t b = 0; b < skin->boneLinks.size(); ++b) {
+    bones.push_back(linkName(skin->boneLinks[b]));
+    AppendPose(skin->rootFromBoneRest[b], translations, quaternions);
+  }
+  episode.WriteConstantTexts(robotPath, {kSkin, "superdex.render.skin_bones"}, bones, error);
+  episode.WriteConstantScalars(
+      robotPath, {kSkin, "superdex.render.skin_bone_translations_xyz"}, translations, error);
+  episode.WriteConstantScalars(
+      robotPath, {kSkin, "superdex.render.skin_bone_quaternions_xyzw"}, quaternions, error);
 }
 
 std::string UniqueControllerId(
@@ -212,6 +287,7 @@ RoboticsRecorder::RoboticsRecorder(Episode& episode, robotics::Bot& robot, mochi
       robotPath, RobotField("robot_prefab_name"), prefabName == nullptr ? "" : prefabName, error);
   std::array<double, 1> const numDofs{static_cast<double>(_numDofs)};
   episode.WriteConstantScalars(robotPath, RobotField("num_dofs"), numDofs, error);
+  WriteRobotRender(episode, robotPath, robot, *actor, error);
 
   std::unordered_set<std::string> ids;
   auto const handles = robot.GetControllerHandles();

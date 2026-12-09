@@ -92,9 +92,11 @@ add_library(superdex_recorder_core STATIC
     src/link_kinematics.cpp
     src/series.cpp
     src/recorder.cpp
+    src/render_models.cpp
     src/source_recorder.cpp
     include/superdex_recorder/link_kinematics.h
     include/superdex_recorder/recorder.h
+    include/superdex_recorder/render_models.h
     include/superdex_recorder/series.h
     include/superdex_recorder/source_recorder.h
 )
@@ -185,6 +187,7 @@ if (WIN32 AND MOCHI_BUILD_SHARED AND TARGET superdex_recorder_robotics)
         src/link_kinematics.cpp
         src/physics_recorder.cpp
         src/recorder.cpp
+        src/render_models.cpp
         src/robot_shadow.cpp
         src/robotics_recorder.cpp
         src/series.cpp
@@ -277,6 +280,15 @@ if (MOCHI_BUILD_TESTS)
         mochi_set_compiler_options(superdex_recorder_frame_bank_recording_test)
         mochi_set_output_directories(superdex_recorder_frame_bank_recording_test)
         add_test(NAME superdex_recorder_frame_bank_recording_test COMMAND superdex_recorder_frame_bank_recording_test)
+
+        add_executable(superdex_recorder_render_models_test test/render_models_test.cpp)
+        target_link_libraries(
+            superdex_recorder_render_models_test
+            PRIVATE superdex_recorder_physics superdex_recorder_reader superdex_recorder_robotics gtest_main
+        )
+        mochi_set_compiler_options(superdex_recorder_render_models_test)
+        mochi_set_output_directories(superdex_recorder_render_models_test)
+        add_test(NAME superdex_recorder_render_models_test COMMAND superdex_recorder_render_models_test)
     endif ()
 endif ()
 
