@@ -466,6 +466,7 @@ void PhysicsRecorder::RegisterActor(std::string id, mochi::Actor& actor, mochi::
   }
 
   Actor registered{std::move(id), dataPath, actor.GetHandle(), *stateSeries, *transformSeries};
+  _bodies.push_back({.entityPath = entityPath, .actor = actor.GetHandle()});
 
   if (actor.GetType() == mochi::ActorType::Articulated) {
     auto const linkHandles = actor.GetNestedLinkActors(error);
@@ -521,6 +522,11 @@ void PhysicsRecorder::RegisterActor(std::string id, mochi::Actor& actor, mochi::
       RegisterContactBody(linkPath, *linkActor);
       MOCHI_ERROR_RETURN(error);
       registered.links.emplace_back(linkName, *linkSeries);
+      _bodies.push_back(
+          {.entityPath = linkPath,
+           .actor = actor.GetHandle(),
+           .link = linkHandles[i],
+           .linkName = linkName});
     }
 
     // A skinned articulation keeps its contact skin's parameters on the root actor. The root's
@@ -787,7 +793,8 @@ void PhysicsRecorder::Record(SampleTime time, mochi::Error& error) {
   MOCHI_ERROR_IF(
       _lastFrame.has_value() && time.frame <= *_lastFrame,
       error,
-      "PhysicsRecorder::Record frames must increase: record each frame once.");
+      "PhysicsRecorder::Record frames must increase: record each frame once, and the physics steps "
+      "between frames with RecordTransforms.");
   MOCHI_ERROR_RETURN(error);
   if (_frameSeries == nullptr) {
     MOCHI_ERROR_SET(error, "Physics frame series is unavailable.");
@@ -898,17 +905,44 @@ void PhysicsRecorder::Record(SampleTime time, mochi::Error& error) {
         time, mochi::Span<mochi::Span<mochi::real const> const>(fields.data(), numFields), error);
     MOCHI_ERROR_RETURN(error);
 
-    registered.linkKinematics->Compute(registered.positions, error);
+    AppendLinkTransforms(registered, time, error);
     MOCHI_ERROR_RETURN(error);
-    auto const parentFromLinks = registered.linkKinematics->GetParentFromLinks();
-    for (size_t i = 0; i < registered.links.size(); ++i) {
-      registered.links[i].transformSeries.Append(time, parentFromLinks[i], error);
-      MOCHI_ERROR_RETURN(error);
-    }
   }
   RecordContacts(time, error);
   MOCHI_ERROR_RETURN(error);
   _lastFrame = time.frame;
+}
+
+void PhysicsRecorder::RecordTransforms(SampleTime time, mochi::Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  for (auto& registered : _actors) {
+    mochi::Actor* const actor = ResolveActor(_scene, registered.handle, error);
+    MOCHI_ERROR_RETURN(error);
+    if (actor->IsStatic() && registered.transformSeries.GetNumSamples() != 0) {
+      continue;
+    }
+    registered.transformSeries.Append(time, actor->GetRootTransform(), error);
+    MOCHI_ERROR_RETURN(error);
+    if (registered.linkKinematics) {
+      actor->GetArticulatedPose(registered.positions, error);
+      MOCHI_ERROR_RETURN(error);
+      AppendLinkTransforms(registered, time, error);
+      MOCHI_ERROR_RETURN(error);
+    }
+  }
+}
+
+void PhysicsRecorder::AppendLinkTransforms(
+    Actor& registered,
+    SampleTime time,
+    mochi::Error& error) {
+  registered.linkKinematics->Compute(registered.positions, error);
+  MOCHI_ERROR_RETURN(error);
+  auto const parentFromLinks = registered.linkKinematics->GetParentFromLinks();
+  for (size_t i = 0; i < registered.links.size(); ++i) {
+    registered.links[i].transformSeries.Append(time, parentFromLinks[i], error);
+    MOCHI_ERROR_RETURN(error);
+  }
 }
 
 } // namespace superdex::recorder

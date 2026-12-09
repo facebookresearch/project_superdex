@@ -26,6 +26,8 @@
  * - Once: each body's contact parameters, a dynamic body's density and mass, and a dynamic rigid
  *   body's or link's center of mass and moment of inertia, as domain randomization may have set
  *   them; and the scene's gravity.
+ * RecordTransforms records only the actors' and links' transforms, e.g. at the physics steps
+ * between two Records.
  *
  * Not supported:
  * - Shell actors are skipped with a warning, and the episode cannot be restored.
@@ -71,6 +73,18 @@ struct PhysicsRecorderConfig {
    * name becomes `.` in the recorded actor ID; `spawn_name` and `runtime_name` keep the originals.
    */
   std::vector<std::pair<mochi::ActorHandle, std::string>> spawnNames;
+};
+
+/* @brief A body a PhysicsRecorder records: an actor, or a link of an articulated actor. */
+struct RecordedBody {
+  /* @brief Its entity path: world/<actor ID>, or world/<actor ID>/links/<nested link path>. */
+  std::string entityPath;
+  /* @brief The actor, or the link's articulated actor. */
+  mochi::ActorHandle actor{};
+  /* @brief The link, or an invalid handle for an actor. */
+  mochi::ActorHandle link{};
+  /* @brief The link's name, or empty for an actor. */
+  std::string linkName;
 };
 
 /* Records all supported actors of a Mochi scene, as described at the top of this file.
@@ -127,13 +141,26 @@ class SUPERDEX_RECORDER_API PhysicsRecorder final {
   ~PhysicsRecorder();
 
   /* Records the scene at `time`. Each Record's frame must be later than the previous one's, so
-   * that each frame holds one state: record each frame once. */
+   * that each frame holds one state: record each frame once, and the physics steps between frames
+   * with RecordTransforms. */
   void Record(SampleTime time, mochi::Error& error);
+
+  /* @brief Records the actors' and links' world/ transforms only, as Record does, e.g. after each
+   * physics step between two Records, at the next Record's frame and the step's simulation time. */
+  void RecordTransforms(SampleTime time, mochi::Error& error);
+
+  /* @brief The bodies this recorder records, in the order it registered them: each actor, then
+   * an articulated actor's links. */
+  [[nodiscard]] std::vector<RecordedBody> const& GetBodies() const {
+    return _bodies;
+  }
 
  private:
   void RegisterActor(std::string id, mochi::Actor& actor, mochi::Error& error);
   void RegisterContactBody(std::string path, mochi::Actor& actor);
   void RecordContacts(SampleTime time, mochi::Error& error);
+  /* Appends an articulated actor's link transforms at its joint positions. */
+  void AppendLinkTransforms(Actor& registered, SampleTime time, mochi::Error& error);
   void WriteGeometry(std::string_view entityPath, mochi::Actor const& actor, mochi::Error& error);
   void
   WritePhysicalParameters(std::string_view path, mochi::Actor const& actor, mochi::Error& error);
@@ -146,6 +173,7 @@ class SUPERDEX_RECORDER_API PhysicsRecorder final {
   ScalarSeries* _contactSeries = nullptr;
   Arrow3DSeries* _contactArrowSeries = nullptr;
   std::vector<Actor> _actors;
+  std::vector<RecordedBody> _bodies;
   std::vector<ContactBody> _contactBodies;
   std::unique_ptr<ContactCollector> _contactCollector;
   ContactColumns _contactColumns;

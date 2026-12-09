@@ -172,6 +172,73 @@ TEST_F(PhysicsRecorderTest, CommitsWholeSceneWithoutExplicitActorRegistration) {
   EXPECT_TRUE(std::filesystem::exists(episode->GetOutputPath()));
 }
 
+TEST_F(PhysicsRecorderTest, RecordsTransformsAtThePhysicsStepsBetweenRecords) {
+  scene->SetGravity({0_r, 0_r, -9.81_r});
+  ShapeHandle const shape = context->CreateTriMeshShape(kCoordinates, kConnectivity, error);
+  ASSERT_NE(CreateRigidActor("cube", shape), nullptr);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  TemporaryDirectory directory;
+  Recorder recorder{{.outputDirectory = directory.Path()}};
+  auto episode = recorder.BeginEpisode({}, error);
+  ASSERT_NE(episode, nullptr);
+  PhysicsRecorder physics{*episode, *scene, error};
+  // Three physics steps to frame 1: transforms after the first two, everything after the last.
+  // Record still takes frame 1, which only RecordTransforms has used.
+  physics.Record({.frame = 0, .simulationTimeSec = 0.0}, error);
+  for (uint64_t step = 1; step <= 3; ++step) {
+    scene->Step(0.01);
+    SampleTime const time{.frame = 1, .simulationTimeSec = scene->GetTotalSimulationTime()};
+    if (step < 3) {
+      physics.RecordTransforms(time, error);
+    } else {
+      physics.Record(time, error);
+    }
+  }
+  episode->CommitSync(error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  auto const reader = EpisodeReader::Open(episode->GetOutputPath(), error);
+  ASSERT_NE(reader, nullptr) << error.ToString();
+
+  ScalarRows const transforms = reader->ReadScalars("world/cube", "Transform3D:translation", error);
+  ScalarRows const states = reader->ReadScalars(
+      "data/physics/actors/cube", "superdex.physics.root_translation_xyz", error);
+
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(transforms.frames, (std::vector<int64_t>{0, 1, 1, 1}));
+  EXPECT_EQ(states.frames, (std::vector<int64_t>{0, 1}));
+  // The cube falls, and the last transform is the state Record wrote.
+  for (size_t row = 1; row < transforms.GetNumRows(); ++row) {
+    EXPECT_LT(transforms.GetRow(row)[2], transforms.GetRow(row - 1)[2]);
+  }
+  EXPECT_NEAR(transforms.GetRow(3)[2], states.GetRow(1)[2], 1e-6);
+}
+
+TEST_F(PhysicsRecorderTest, ListsTheBodiesItRecordsByEntityPath) {
+  ShapeHandle const shape = context->CreateTriMeshShape(kCoordinates, kConnectivity, error);
+  Actor* const first = CreateRigidActor("cube", shape);
+  Actor* const second = CreateRigidActor("cube", shape);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  TemporaryDirectory directory;
+  Recorder recorder{{.outputDirectory = directory.Path()}};
+  auto episode = recorder.BeginEpisode({}, error);
+  ASSERT_NE(episode, nullptr);
+
+  PhysicsRecorder const physics{*episode, *scene, error};
+
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  // Two actors of one name get distinct IDs, numbered in the order the recorder lists them (the
+  // scene's order, not their creation's).
+  std::vector<std::string> paths;
+  std::set<ActorHandle> recorded;
+  for (RecordedBody const& body : physics.GetBodies()) {
+    EXPECT_FALSE(body.link.IsValid());
+    paths.push_back(body.entityPath);
+    recorded.insert(body.actor);
+  }
+  EXPECT_EQ(paths, (std::vector<std::string>{"world/cube", "world/cube_1"}));
+  EXPECT_EQ(recorded, (std::set<ActorHandle>{first->GetHandle(), second->GetHandle()}));
+}
+
 TEST_F(PhysicsRecorderTest, RecordFailsAfterRecordedActorIsDestroyed) {
   ShapeHandle const shape = context->CreateTriMeshShape(kCoordinates, kConnectivity, error);
   Actor* const cube = CreateRigidActor("cube", shape);

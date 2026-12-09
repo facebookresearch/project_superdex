@@ -57,6 +57,8 @@ with recorder.begin_episode(metadata) as episode:
   while it or any of its episodes exists. A zero `chunkMaxBytes` disables this reuse.
 - To show a commanded pose or tracked hand keypoints, add a `RobotShadow` or a `SkeletonShadow`
   and record it each step too.
+- To record the bodies' motion at the physics rate, call `RecordTransforms` after each physics
+  step between two frames, at the next frame and the step's simulation time (C++).
 
 [`example_osc_jsc_recording.py`](../superdex_robotics/examples/control/example_osc_jsc_recording.py)
 is the complete version: it drives an arm with OSC and a hand with JSC, and records a shadow of
