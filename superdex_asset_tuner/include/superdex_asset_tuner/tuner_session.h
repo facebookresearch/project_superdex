@@ -114,6 +114,10 @@ class TunerSession {
   [[nodiscard]] Span<LoadSpec const> GetLoads() const {
     return _loads;
   }
+  // The bot scene Bind was given, or null.
+  [[nodiscard]] robotics::BotScene const* GetBots() const {
+    return _bots;
+  }
   [[nodiscard]] double GetTime() const {
     return _time;
   }

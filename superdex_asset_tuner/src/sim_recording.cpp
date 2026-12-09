@@ -18,12 +18,16 @@
 
 #include <superdex_recorder/physics_recorder.h>
 #include <superdex_recorder/recorder.h>
+#include <superdex_recorder/robotics_recorder.h>
 #include <superdex_recorder/series.h>
+
+#include <superdex_robotics/scene/bot_scene.h>
 
 #include <rerun.hpp>
 
 #include <algorithm>
 #include <array>
+#include <optional>
 
 namespace superdex::tuner {
 
@@ -70,6 +74,8 @@ struct SimRecording::Impl {
   std::filesystem::path path;
   std::unique_ptr<recorder::Episode> episode;
   std::unique_ptr<recorder::PhysicsRecorder> physics;
+  std::vector<std::unique_ptr<recorder::RoboticsRecorder>> robots;
+  std::optional<recorder::SampleTime> lastTime;
   std::vector<recorder::PlotSeries*> channels;
   std::vector<recorder::ScalarSeries*> loads;
   uint64_t nextFrame = 0;
@@ -107,6 +113,15 @@ bool SimRecording::Start(
         recorder::PhysicsRecorderConfig{
             .recordContactForces = resolvedSpec.run.record.contactForces},
         error);
+    // Each bot of a bot scene: its controllers, efforts and what a replay of it draws.
+    if (robotics::BotScene const* const bots = session.GetBots()) {
+      for (robotics::BotEntry const& entry : bots->GetBotScenePrefab().bots) {
+        if (robotics::Bot* const bot = bots->GetBot(entry.name.c_str())) {
+          impl->robots.push_back(
+              std::make_unique<recorder::RoboticsRecorder>(episode, *bot, error));
+        }
+      }
+    }
 
     std::vector<std::string> channelNames;
     for (DynamicString const& name : session.GetChannelNames()) {
@@ -137,6 +152,7 @@ bool SimRecording::Start(
   if (!error.IsOK()) {
     outError = std::string("Cannot record '") + path.string() + "': " + error.GetDescription();
     impl->physics.reset();
+    impl->robots.clear();
     if (impl->episode != nullptr) {
       AbortEpisode(*impl->episode, "Setup failed");
     }
@@ -152,6 +168,14 @@ void SimRecording::Record(Sample const& sample) {
   }
   mochi::Error& error = _impl->error;
   recorder::SampleTime const time{.frame = _impl->nextFrame++, .simulationTimeSec = sample.time};
+  // The robots' commands and efforts of the step that ended here are recorded at the step's start,
+  // the previous sample, as RoboticsRecorder pairs them; they have not changed since.
+  if (_impl->lastTime.has_value()) {
+    for (auto const& robot : _impl->robots) {
+      robot->Record(*_impl->lastTime, error);
+    }
+  }
+  _impl->lastTime = time;
   _impl->physics->Record(time, error);
   size_t const numChannels = std::min(sample.values.size(), _impl->channels.size());
   for (size_t i = 0; i < numChannels; ++i) {
@@ -176,6 +200,7 @@ void SimRecording::Record(Sample const& sample) {
 void SimRecording::StopSampling() {
   if (_impl != nullptr) {
     _impl->physics.reset();
+    _impl->robots.clear();
   }
 }
 
@@ -186,6 +211,7 @@ bool SimRecording::Finish(RunSummary const& summary, std::string& outError) {
   }
   std::unique_ptr<Impl> const impl = std::move(_impl);
   impl->physics.reset();
+  impl->robots.clear();
   mochi::Error& error = impl->error;
   impl->episode->WriteConstantText(
       kRecordingTunerPath,
@@ -222,6 +248,7 @@ void SimRecording::Abort() {
   }
   std::unique_ptr<Impl> const impl = std::move(_impl);
   impl->physics.reset();
+  impl->robots.clear();
   AbortEpisode(*impl->episode, "Recording discarded");
 }
 

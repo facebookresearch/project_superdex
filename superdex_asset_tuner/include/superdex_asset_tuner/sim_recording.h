@@ -48,8 +48,9 @@ inline constexpr std::string_view kRecordingLoadTargetRotation =
     "superdex.tuner.load_target_quaternion_xyzw";
 
 // Records a tuner run to sim.rrd, a SuperDex episode to open in the Rerun viewer: the scene's
-// actors, every channel as a series the viewer plots, each load as it was applied, the resolved
-// spec and the run summary. Not thread-safe.
+// actors, a bot scene's bots (their controllers, efforts and skins), every channel as a series the
+// viewer plots, each load as it was applied, the resolved spec and the run summary. Not
+// thread-safe.
 class SimRecording final {
  public:
   SimRecording();

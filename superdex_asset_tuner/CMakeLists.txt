@@ -23,7 +23,7 @@ file(GLOB _tuner_srcs
 list(FILTER _tuner_srcs EXCLUDE REGEX "/src/(cli_main|sim_recording|sim_recording_unsupported)\\.cpp$")
 # Runs record sim.rrd only when superdex_recorder is built; otherwise they write the CSV and JSON
 # files alone.
-if (TARGET superdex_recorder_physics)
+if (TARGET superdex_recorder_robotics)
     list(APPEND _tuner_srcs "${CMAKE_CURRENT_SOURCE_DIR}/src/sim_recording.cpp")
 else ()
     list(APPEND _tuner_srcs "${CMAKE_CURRENT_SOURCE_DIR}/src/sim_recording_unsupported.cpp")
@@ -46,10 +46,11 @@ target_link_libraries(superdex_asset_tuner_static
     PRIVATE
         superdex_robotics
 )
-if (TARGET superdex_recorder_physics)
+if (TARGET superdex_recorder_robotics)
     target_link_libraries(superdex_asset_tuner_static
         PRIVATE
             superdex_recorder_physics
+            superdex_recorder_robotics
     )
 endif ()
 

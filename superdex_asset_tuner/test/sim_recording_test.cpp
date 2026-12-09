@@ -25,6 +25,9 @@
 #define SUPERDEX_TUNER_TEST_RECORDER 0
 #endif
 
+#include <picojson/picojson.h>
+
+#include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
@@ -140,6 +143,54 @@ TEST_F(SimRecordingTest, KeepsTheResolvedSpecAndSummary) {
   ASSERT_TRUE(SReflect::FromJsonString(summary, summaryJson[0]));
   EXPECT_EQ(summary.steps, run.summary.steps);
   EXPECT_EQ(summary.status, run.summary.status);
+}
+
+// A tuner of an FR3 bot scene records its arm: what its links draw, and the arm's robot entity
+// with its efforts, a step's at the step's start.
+TEST_F(SimRecordingTest, RecordsABotScenesBots) {
+  TunerSpec spec = MakeSpec(kRigidCubePrefab);
+  spec.prefab = "";
+  std::filesystem::path const assets = std::string(spec.assetsRoot);
+  picojson::value const root{
+      picojson::object{{"@bots", picojson::value((assets / "bots").string())}}};
+  std::ofstream(Dir() / ".superdex_root") << root.serialize();
+  std::ofstream(Dir() / "arm.superdex_scene")
+      << R"({"bots": [{"name": "arm", "path": "@bots/arms/fr3/fr3.superdex_bot"}]})";
+  spec.scene = "./arm.superdex_scene";
+  spec.run.duration = 0.05;
+
+  RunCapture const run = Run(spec, {.outDir = Dir() / "runs"});
+
+  auto const reader = OpenRecording(RecordingPath(run));
+  ASSERT_NE(reader, nullptr);
+  mochi::Error error;
+  std::vector<std::string> models;
+  std::vector<std::string> robots;
+  for (recorder::EpisodeComponent const& component : reader->GetComponents()) {
+    if (component.component == "superdex.render.model_file") {
+      for (std::string const& file :
+           reader->ReadStaticTexts(component.entityPath, component.component, error)) {
+        models.push_back(file);
+      }
+    } else if (component.component == "superdex.render.hidden_links") {
+      robots.push_back(component.entityPath);
+    }
+  }
+  ASSERT_EQ(robots.size(), 1U);
+  recorder::ScalarRows const efforts = reader->ReadScalars(
+      robots[0] + "/applied_command", "superdex.robotics.applied_joint_effort", error);
+  recorder::ScalarRows const frames =
+      reader->ReadScalars("data/physics/frames", "superdex.physics.step_dt_sec", error);
+
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  // The arm's links draw their models, named relative to the folder that holds the assets.
+  EXPECT_FALSE(models.empty());
+  for (std::string const& file : models) {
+    EXPECT_TRUE(std::filesystem::is_regular_file(assets / ".." / file)) << file;
+  }
+  // Each step's efforts are at the frame it started from: every frame but the last.
+  ASSERT_GT(frames.GetNumRows(), 1U);
+  EXPECT_EQ(efforts.frames, std::vector<int64_t>(frames.frames.begin(), frames.frames.end() - 1));
 }
 
 TEST_F(SimRecordingTest, RecordsContactForcesOnlyWhenAsked) {
