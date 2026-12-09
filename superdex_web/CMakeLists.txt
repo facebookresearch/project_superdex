@@ -36,6 +36,27 @@ mochi_set_compiler_options(superdex_web_scenes)
 mochi_set_output_directories(superdex_web_scenes)
 
 #-----------------------------------------------------------------------------
+# What scenes draw with and the lighting preset, for the browser runtime and native hosts
+#-----------------------------------------------------------------------------
+
+if (TARGET mochi_renderer)
+    add_library(superdex_web_render STATIC
+        src/lighting.cpp
+        src/render_context.cpp
+    )
+    target_include_directories(superdex_web_render PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_libraries(superdex_web_render
+        PUBLIC
+            mochi_renderer
+            picojson
+            superdex_web_scenes
+    )
+    target_compile_definitions(superdex_web_render PRIVATE MOCHI_USE_REFLECTION=1)
+    mochi_set_compiler_options(superdex_web_render)
+    mochi_set_output_directories(superdex_web_render)
+endif ()
+
+#-----------------------------------------------------------------------------
 # The examples' scenes, without rendering
 #-----------------------------------------------------------------------------
 
@@ -122,7 +143,7 @@ target_include_directories(superdex_viewer PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/examples/proxy_hands"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
-target_link_libraries(superdex_viewer PRIVATE superdex_web_examples superdex_web_scenes mochi_renderer picojson)
+target_link_libraries(superdex_viewer PRIVATE superdex_web_examples superdex_web_render superdex_web_scenes)
 target_link_options(superdex_viewer PRIVATE
     ${SUPERDEX_WEB_LINKER_FLAGS} ${SUPERDEX_WEB_VIEWER_LINKER_FLAGS} ${_superdex_web_link_opt})
 mochi_set_output_directories(superdex_viewer)

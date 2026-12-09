@@ -16,23 +16,20 @@
 
 #include "viewer.h"
 
+#include "lighting.h"
 #include "views.h"
 
 #include <mochi_core/utils/coordinate_space.h>
 #include <mochi_core/utils/coordinate_space_converter.h>
 #include <mochi_renderer/debug.h>
-#include <mochi_renderer/ibl.h>
 #include <mochi_renderer/mochi_renderer.h>
 #include <mochi_renderer/render_space.h>
-#include <mochi_renderer/resource.h>
 #include <mochi_renderer/resource_manager.h>
 #include <mochi_renderer/scene.h>
 #include <mochi_renderer/scene_object.h>
-#include <mochi_renderer/type_conversions.h>
 
 #include <filament/Camera.h>
 #include <filament/Engine.h>
-#include <filament/IndirectLight.h>
 #include <filament/Renderer.h>
 
 #include <emscripten.h>
@@ -69,12 +66,6 @@ constexpr int kMaxStepsPerCommand = 10'000;
 // twice over and was most of the heap. Every gallery scene loads within these.
 constexpr uint32_t kCommandBufferSizeMB = 8;
 constexpr uint32_t kDriverHandleArenaSizeMB = 8;
-// Lit like Studio's viewport, but with the sun high overhead, so that a hand or an object above a
-// table casts its shadow close beneath it, and the environment light at half Studio's, so that its
-// studio light does not glare off glossy table tops.
-constexpr float kSunIntensity = 100'000.0f; // [lux], as in Studio
-constexpr filament::math::float3 kSunDirection = {0.25f, -1.0f, 0.3f}; // render space, Y up
-constexpr float kIblIntensity = 15'000.0f;
 
 double DegreesToRadians(double degrees) {
   return degrees * M_PI / 180.0;
@@ -235,10 +226,7 @@ bool Viewer::SetUp() {
   _swapChain = _renderer->GetEngine()->createSwapChain(&s_canvasToken);
 
   mochi_renderer::Scene* scene = _renderer->GetScene();
-  scene->CreateSkybox();
-  scene->CreateSunlight(kSunIntensity, kSunDirection);
-  scene->CreateIndirectLight();
-  scene->CreateGroundPlane();
+  SetUpLighting(ViewerLighting(), *scene);
   scene->SetViewport(width, height, kFieldOfViewDegrees, 0.01f, 50.f);
 
   _toRender = mochi::CoordinateSpaceConverter(
@@ -330,13 +318,8 @@ void Viewer::Load(picojson::object const& args, picojson::object& result) {
   }
   if (!_iblLoaded) {
     // The host writes the light with the first scene's files.
-    if (auto* ibl = _renderer->GetResourceManager()->LoadIbl(mochi::Path(kIblPath))) {
-      ibl->GetIndirectLight()->setIntensity(kIblIntensity);
-      _render.scene->SetIbl(ibl);
-      _iblLoaded = true;
-    } else {
-      std::printf("[viewer] could not load the environment light %s\n", kIblPath);
-    }
+    _iblLoaded = SetEnvironmentLight(
+        ViewerLighting(), *_render.scene, *_renderer->GetResourceManager(), kIblPath);
   }
   _render.scene->DestroyAllSceneObjects();
   _scene = std::move(scene);
@@ -641,19 +624,6 @@ void ApplyCameraArgs(picojson::object const& args, OrbitCamera& camera) {
       DegreesToRadians(GetNumber(args, "pitch", RadiansToDegrees(camera.pitch))), -1.5, 1.5);
   camera.distance = std::max(0.01, GetNumber(args, "distance", camera.distance));
   GetPoint(args, "target", camera.target);
-}
-
-filament::math::float3 ToRender(RenderContext const& render, mochi::Real3 const& p) {
-  return mochi_renderer::ToFilament<float>(render.toRender->TranslationToOutput(p));
-}
-
-mochi_renderer::SceneObject* AddRenderModel(RenderContext const& render, std::string const& path) {
-  mochi_renderer::RenderModel* model = render.resources->LoadGltf(mochi::Path(path));
-  if (model == nullptr) {
-    std::printf("[viewer] could not load the render model %s\n", path.c_str());
-    return nullptr;
-  }
-  return render.scene->AddSceneObjectToScene(model->GetInstance());
 }
 
 void PostEvent(std::string const& type, picojson::object event) {
