@@ -51,7 +51,7 @@ and the commands below don't establish a success benchmark.
 
 | Metric | Meaning |
 | :---- | :---- |
-| `lift/episode_success` | 1 if the cube's center came within 5 cm of the goal at any decision of the episode. **This is the success rate to report** |
+| `lift/episode_success` | 1 if the cube's center came within 5 cm of the goal at any decision of the episode. **This is the success rate to report.** The lab names it as its `successMetric`, so the summary's `successRate` is its mean |
 | `lift/at_goal` | 1 if the cube is within 5 cm of the goal at the last decision |
 | `lift/position_error` | The cube's distance to the goal at the last decision, in m |
 | `lift/object_height` | The cube's mean height over the episode |
@@ -74,8 +74,6 @@ superdex_eval \
 
 - **Success is lenient.** `lift/episode_success` counts an episode if the cube passes within 5 cm
   of the goal at a single decision. `lift/at_goal` (at the last decision) is the stricter number.
-- **`successRate` reads 0.** Lift has no success ending, so `superdex_eval`'s summary
-  `successRate` is always 0. Read `lift/episode_success` instead.
 - **No joint speed limit.** The IK step limits how far each joint target may lead the joint (0.5
   rad), not how fast the joint moves. The arm can move faster than the FR3's rated joint speeds.
 - **The solver often stops at its iteration cap.** At 100 Hz with backward Euler, most physics

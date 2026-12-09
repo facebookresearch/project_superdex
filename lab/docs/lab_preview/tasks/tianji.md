@@ -75,5 +75,11 @@ and trains with `wuji_reorient.ppo.superdex_learn`. The three palm-up labs use
 - **An IK failure does not end an episode.** In the reorientation labs, the arm follows its flange
   command through a differential IK step. A failed IK step does not end the episode; an arm
   controller fault does.
-- The limitations of Reach and Wuji in-hand reorientation also apply: undamped contacts, and a `successRate` of 0 in
-  `superdex_eval`'s summary.
+- **`successRate` reads 0 in the four side-mount labs.** Three labs on this page name a
+  `successMetric`: `reach_tianji_wuji` (`reach/episode_success`), and `wuji_arm_reorient_tianji`
+  and `wuji_arm_reorient_palm_down` (`reorient_command/goal_reach_count`, so an episode counts when
+  it reaches at least one goal). In these three, `superdex_eval`'s summary `successRate` is the
+  share of episodes that count. The four side-mount labs (`reach_tianji_wuji_side_stationy`,
+  `wuji_arm_reorient_tianji_side` and their Wuji Hand 2.2 versions) name none, so their
+  `successRate` is always 0.
+- The limitations of Reach and Wuji in-hand reorientation also apply, among them undamped contacts.

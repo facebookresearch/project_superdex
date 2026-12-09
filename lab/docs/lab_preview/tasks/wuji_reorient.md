@@ -124,5 +124,9 @@ episodes.
 - **The palm-down start differs from wuji-mjlab.** The palm tilt turns gravity but not the cube's
   spawn point, so the cube is handed into the tilted hand at a fixed point in the wrist frame. The
   reset grasp also opens wider. Both make more starts hold the cube.
-- **`successRate` reads 0.** These labs have no success ending, so `superdex_eval`'s summary
-  `successRate` is always 0. Read `reorient_command/goal_reach_count` instead.
+- **`successRate` counts one goal, or reads 0.** The four Wuji Hand 2 (Beta 1) labs on this page
+  (`wuji_reorient`, `wuji_reorient_palm_down`, `wuji_arm_reorient_fr3` and
+  `wuji_arm_reorient_fr3_left`) name `reorient_command/goal_reach_count` as their `successMetric`,
+  so `superdex_eval`'s summary `successRate` is the share of episodes that reach at least one goal.
+  The six Wuji Hand 2.2 labs name none and have no success ending, so their `successRate` is always
+  0. In every lab, report `reorient_command/goal_reach_count` itself.
