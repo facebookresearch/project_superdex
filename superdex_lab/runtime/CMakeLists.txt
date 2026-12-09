@@ -50,7 +50,12 @@ superdex_lab_add_library(superdex_lab_runtime
     src/scripted_policy.cpp
     src/shared_arm_ik.cpp
     src/task_env.cpp
+    src/task_env_actions.cpp
+    src/task_env_components.cpp
     src/task_env_config.cpp
+    src/task_env_features.cpp
+    src/task_env_reset.cpp
+    src/task_env_terms.cpp
     src/task_features.cpp
     src/terminations.cpp
     src/terms.cpp

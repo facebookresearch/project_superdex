@@ -1,0 +1,458 @@
+/*
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// TaskEnv::Impl: the ComponentHost a component calls.
+#include "task_env_impl.h"
+
+namespace superdex::lab {
+
+using robotics::DREpisodeEntry;
+using robotics::ResolvedSpawn;
+
+void TaskEnv::Impl::RejectNonFinite(std::string what) {
+  if (rejectedEffect.empty()) {
+    rejectedEffect = std::move(what);
+  }
+}
+
+int TaskEnv::Impl::ObjectId(std::string_view name, std::string& error) {
+  for (std::size_t i = 0; i < objects.size(); ++i) {
+    if (objects[i].name == name) {
+      return static_cast<int>(i);
+    }
+  }
+  error = "the task has no object '" + std::string{name} + "'";
+  return -1;
+}
+
+bool TaskEnv::Impl::HasPoseClass(int object, std::string_view name, std::string& error) const {
+  Error status;
+  (void)SamplePoseClass(object, name, 0, status);
+  if (!status.IsOK()) {
+    error = "cannot place " + objects[object].name + " from pose class '" + std::string{name} + "'";
+  }
+  return status.IsOK();
+}
+
+FeatureReader TaskEnv::Impl::LiveFeature(std::string_view feature, std::string& error) const {
+  return Resolve(feature, /*isRecord*/ false, error);
+}
+
+FeatureReader TaskEnv::Impl::SenseFeature(std::string_view feature, std::string& error) const {
+  return Resolve(feature, /*isRecord*/ true, error);
+}
+
+void TaskEnv::Impl::AddPose(int slot) {
+  Outputs const* const outputs = &components->Values();
+  features.poses[outputs->Name(slot)] = [outputs, slot] {
+    Span<float const> const v = outputs->Read(slot);
+    auto const r = [&v](int i) { return static_cast<real>(v[i]); };
+    return TransformRT(Normalize(Quaternion(r(3), r(4), r(5), r(6))), Real3{r(0), r(1), r(2)});
+  };
+}
+
+double TaskEnv::Impl::ControlDt() const {
+  return physicsDt * substeps;
+}
+
+std::string TaskEnv::Impl::LabDirectory() const {
+  return lab::LabDirectory(config);
+}
+
+int64_t TaskEnv::Impl::CurrentEpisode() const {
+  return result.episode;
+}
+
+uint64_t TaskEnv::Impl::CurrentEpisodeSeed() const {
+  return episodeSeed;
+}
+
+void TaskEnv::Impl::Place(int object, TransformRT const& fromBase, Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  TaskObject& o = objects[object];
+  TransformRT const worldFromObject = WorldFromFrame() * fromBase;
+  TransformRT const worldFromSpawn = SpawnAt(o, worldFromObject);
+  for (std::size_t a = 0; a < o.actors.size(); ++a) {
+    o.actors[a]->SetRootTransform(worldFromSpawn * o.spawnFromActor[a], error);
+    if (o.actors[a]->IsStatic() && o.actors[a]->GetType() != ActorType::Articulated) {
+      continue;
+    }
+    if (o.actors[a]->GetType() == ActorType::Articulated) {
+      std::vector<real> const rest(static_cast<std::size_t>(o.actors[a]->GetNumDofs()), 0_r);
+      o.actors[a]->SetArticulatedJointVelocities(Span<real const>{rest.data(), rest.size()}, error);
+    } else {
+      o.actors[a]->SetVelocity(Real3{0_r, 0_r, 0_r}, Real3{0_r, 0_r, 0_r}, error);
+    }
+    // A free-root articulated object sits at its root: its joints, the free root's included,
+    // at zero and at rest.
+    if (o.actors[a]->GetType() == ActorType::Articulated && !o.actors[a]->IsStatic()) {
+      std::vector<real> const zeros(static_cast<std::size_t>(o.actors[a]->GetNumDofs()), 0_r);
+      o.actors[a]->SetArticulatedPoseFromJoints({zeros.data(), zeros.size()}, error);
+      o.actors[a]->SetArticulatedJointVelocities({zeros.data(), zeros.size()}, error);
+    }
+  }
+  o.resetWorld = worldFromObject;
+  RestartCriteriaProgress();
+}
+
+void TaskEnv::Impl::Place(int object, std::string_view poseClass, uint64_t random, Error& error) {
+  TransformRT const pose = SamplePoseClass(object, poseClass, random, error);
+  Place(object, pose, error);
+}
+
+void TaskEnv::Impl::Raise(int object, double dz, Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  TaskObject& o = objects[object];
+  for (Actor* const actor : o.actors) {
+    TransformRT pose = actor->GetRootTransform();
+    Real3 translation = pose.GetTranslation();
+    translation[2] += static_cast<real>(dz);
+    pose.SetTranslation(translation);
+    actor->SetRootTransform(pose, error);
+  }
+  // The reset rotation keeps its sign (see ResetRotation).
+  Quaternion const rotation = o.resetWorld.GetRotation();
+  o.resetWorld = WorldFromObject(o);
+  o.resetWorld.SetRotation(rotation);
+  botScene->RestartTerminationProgress();
+}
+
+Quaternion TaskEnv::Impl::ResetRotation(int object) const {
+  return objects[object].resetWorld.GetRotation();
+}
+
+TransformRT TaskEnv::Impl::StationMove() const {
+  return EpisodeWorldFromTask() * Invert(worldFromTask);
+}
+
+void TaskEnv::Impl::Push(int object, Real3 const& velocityChange, Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  Actor* const actor = objects[object].actors.front();
+  TransformRT const worldFromFrame = WorldFromFrame();
+  if (actor->GetType() == ActorType::Articulated) {
+    // A free root's first three DOF velocities are its center of mass's, in world axes.
+    std::vector<real> velocities(static_cast<std::size_t>(actor->GetNumDofs()));
+    actor->GetArticulatedJointVelocities(Span<real>{velocities.data(), velocities.size()}, error);
+    Real3 const change = worldFromFrame.TransformDirection(velocityChange);
+    MOCHI_ERROR_IF(
+        velocities.size() < 3, error, "an articulated object needs a free root to be pushed");
+    MOCHI_ERROR_RETURN(error);
+    for (int i = 0; i < 3; ++i) {
+      velocities[i] += change[i];
+    }
+    actor->SetArticulatedJointVelocities(
+        Span<real const>{velocities.data(), velocities.size()}, error);
+    return;
+  }
+  Real3 const linear =
+      worldFromFrame.TransformDirectionInverse(actor->GetLinearVelocity(error)) + velocityChange;
+  actor->SetVelocity(
+      worldFromFrame.TransformDirection(linear), actor->GetAngularVelocity(error), error);
+}
+
+void TaskEnv::Impl::PushRobot(Real3 const& linear, Real3 const& angular, Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  MOCHI_ERROR_IF(units.size() != 1, error, "push_robot needs a lab of one robot");
+  MOCHI_ERROR_RETURN(error);
+  Actor* const robot = units.front()->robot;
+  ArticulatedShapeInfo const shape = robot->GetArticulatedShapeInfo(error);
+  MOCHI_ERROR_RETURN(error);
+  MOCHI_ERROR_IF(
+      shape.dofInfo.empty() || shape.dofInfo[0].offset != 0 || shape.dofInfo[0].GetSize() != 6,
+      error,
+      "only a robot with a free root can be pushed");
+  MOCHI_ERROR_RETURN(error);
+  // A free root's DOF velocities (linear, then angular) are in its joint's parent frame: the
+  // actor's placement times the joint's frame, not the root link's current axes.
+  TransformRT const jointFrame = shape.parentLinkFromJoint.empty()
+      ? robot->GetRootTransform()
+      : robot->GetRootTransform() * shape.parentLinkFromJoint[0];
+  std::vector<real> velocities(static_cast<std::size_t>(robot->GetNumDofs()));
+  robot->GetArticulatedJointVelocities(Span<real>{velocities.data(), velocities.size()}, error);
+  MOCHI_ERROR_RETURN(error);
+  Real3 const linearInJoint = jointFrame.TransformDirectionInverse(linear);
+  Real3 const angularInJoint = jointFrame.TransformDirectionInverse(angular);
+  for (int i = 0; i < 3; ++i) {
+    velocities[i] += linearInJoint[i];
+    velocities[i + 3] += angularInJoint[i];
+  }
+  robot->SetArticulatedJointVelocities(
+      Span<real const>{velocities.data(), velocities.size()}, error);
+}
+
+void TaskEnv::Impl::Support(int object, double fraction, Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  TaskObject& o = objects[object];
+  Actor* const actor = o.actors.front();
+  MOCHI_ERROR_IF(
+      actor->GetType() != ActorType::Rigid || actor->IsStatic(),
+      error,
+      "only a dynamic rigid object can be supported");
+  MOCHI_ERROR_RETURN(error);
+  if (fraction <= 0.0) {
+    if (o.supported) {
+      actor->ClearExternalForces();
+      o.supported = false;
+    }
+    return;
+  }
+  Real3 const g = scene->GetGravity();
+  real const weight = actor->GetMass(error) * static_cast<real>(fraction);
+  std::array<int, 3> constexpr kTranslation{0, 1, 2};
+  std::array<real, 3> const force{-g[0] * weight, -g[1] * weight, -g[2] * weight};
+  actor->SetExternalForcesOnDofs(
+      {kTranslation.data(), kTranslation.size()}, {force.data(), force.size()}, error);
+  o.supported = true;
+}
+
+void TaskEnv::Impl::ScaleConstraints(int object, double scale, Error& error) {
+  MOCHI_ERROR_IF(
+      scale <= 0.0 || !std::isfinite(scale), error, "a constraint scale must be positive");
+  MOCHI_ERROR_RETURN(error);
+  TaskObject& o = objects[object];
+  if (!o.constraints) {
+    auto const owns = [&o](Actor const* actor) {
+      return std::ranges::find(o.actors, actor) != o.actors.end() ||
+          std::ranges::find(o.links, actor) != o.links.end();
+    };
+    o.constraints.emplace();
+    scene->ForEachConstraint([&](Constraint* c) {
+      if (c->GetNumActors() == 2 && owns(c->GetActor(0)) && owns(c->GetActor(1))) {
+        o.constraints->emplace_back(c, c->GetStiffness());
+      }
+    });
+  }
+  MOCHI_ERROR_IF(o.constraints->empty(), error, "the task object has no constraints to scale");
+  for (auto const& [c, built] : *o.constraints) {
+    c->SetStiffness(built * static_cast<real>(scale), error);
+  }
+}
+
+std::vector<std::string> TaskEnv::Impl::Links(int object, std::string& error) {
+  Actor* const actor = objects[object].actors.front();
+  if (objects[object].links.empty()) {
+    error = "task object " + objects[object].name + " is not articulated";
+    return {};
+  }
+  Error status;
+  ArticulatedShapeInfo const shape = actor->GetArticulatedShapeInfo(status);
+  if (!status.IsOK()) {
+    error = status.GetDescription();
+    return {};
+  }
+  return {shape.linkNames.begin(), shape.linkNames.end()};
+}
+
+std::vector<TransformRT> TaskEnv::Impl::LinkTransforms(int object, Error& error) {
+  MOCHI_ERROR_RETURN(error, {});
+  TaskObject const& o = objects[object];
+  MOCHI_ERROR_IF(o.links.empty(), error, "the task object is not articulated");
+  MOCHI_ERROR_RETURN(error, {});
+  std::vector<TransformRT> out(o.links.size());
+  o.actors.front()->GetArticulatedLinkTransforms(Span<TransformRT>{out.data(), out.size()}, error);
+  return out;
+}
+
+void TaskEnv::Impl::SetLinkTransforms(
+    int object,
+    Span<TransformRT const> worldFromLinks,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  TaskObject const& o = objects[object];
+  MOCHI_ERROR_IF(
+      o.links.empty() || worldFromLinks.size() != o.links.size(),
+      error,
+      "set_link_transforms needs an articulated object and one transform per link");
+  MOCHI_ERROR_RETURN(error);
+  Actor* const actor = o.actors.front();
+  actor->SetArticulatedPoseFromLinks(worldFromLinks, error);
+  std::vector<real> const rest(static_cast<std::size_t>(actor->GetNumDofs()), 0_r);
+  actor->SetArticulatedJointVelocities(Span<real const>{rest.data(), rest.size()}, error);
+}
+
+void TaskEnv::Impl::SetGravity(Real3 const& fromBase, Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  scene->SetGravity(WorldFromFrame().TransformDirection(fromBase));
+  gravityChanged = true;
+}
+
+int TaskEnv::Impl::BindFrames(
+    std::shared_ptr<superdex::recorder::FrameBank const> bank,
+    bool expectDifferentDr,
+    bool skipPoseDr,
+    std::string& error) {
+  std::optional<BoundFrames> bound = BindBank(std::move(bank), std::nullopt, error);
+  if (!bound) {
+    return -1;
+  }
+  bound->expectDifferentDr = expectDifferentDr;
+  bound->skipPoseDr = skipPoseDr;
+  frameBanks.push_back(std::move(*bound));
+  return static_cast<int>(frameBanks.size()) - 1;
+}
+
+void TaskEnv::Impl::Restore(int bank, int64_t episode, int64_t frame, Error& error) {
+  RestoreFrame(frameBanks[bank], episode, frame, error);
+}
+
+bool TaskEnv::Impl::Restored() const {
+  return bankRestored;
+}
+
+std::optional<Real3> TaskEnv::Impl::RestoredGravity() const {
+  if (!restoredGravity) {
+    return std::nullopt;
+  }
+  return WorldFromFrame().TransformDirectionInverse(*restoredGravity);
+}
+
+int TaskEnv::Impl::JointGroup(std::string_view name, int& width, std::string& error) {
+  auto const [unit, c] = JointController(name, error, /*ikArm*/ true);
+  width = unit != nullptr ? static_cast<int>(unit->controllers->Controllers()[c].dofs.size()) : 0;
+  if (unit == nullptr) {
+    return -1;
+  }
+  settableGroups.emplace_back(unit, c);
+  return static_cast<int>(settableGroups.size()) - 1;
+}
+
+std::vector<std::array<double, 2>> TaskEnv::Impl::JointLimits(int group, std::string& error) {
+  auto const [unit, c] = settableGroups[group];
+  std::vector<Real2> all(unit->robot->GetNumDofs());
+  Error status;
+  unit->robot->GetArticulatedDofLimits(Span<Real2>{all.data(), all.size()}, status);
+  if (!status.IsOK()) {
+    error = "cannot read the joint limits of the robot";
+    return {};
+  }
+  std::vector<std::array<double, 2>> limits;
+  for (int const dof : unit->controllers->Controllers()[c].dofs) {
+    limits.push_back({all[dof][0], all[dof][1]});
+  }
+  return limits;
+}
+
+std::vector<double> TaskEnv::Impl::FilterMargins(int group, std::string& /*error*/) {
+  auto const [unit, c] = settableGroups[group];
+  auto const margins = unit->filterMargins.find(c);
+  return margins != unit->filterMargins.end()
+      ? margins->second
+      : std::vector<double>(unit->controllers->Controllers()[c].dofs.size(), 0.0);
+}
+
+void TaskEnv::Impl::SetJoints(
+    int group,
+    Span<real const> positions,
+    Span<real const> velocities,
+    Error& error) {
+  auto const [unit, c] = settableGroups[group];
+  SetJoints(*unit, c, positions, error, velocities);
+}
+
+std::pair<RobotUnit*, int>
+TaskEnv::Impl::JointController(std::string_view name, std::string& error, bool ikArm) const {
+  std::string_view controller;
+  RobotUnit* const unit = UnitOf(name, controller);
+  int const c = unit != nullptr ? unit->controllers->Find(controller) : -1;
+  if (c < 0 ||
+      (unit->inputKinds[c] != kJointPositions && unit->inputKinds[c] != kJointReference &&
+       (!ikArm || c != unit->ikArm))) {
+    error = "the robot has no joint controller " + std::string{name} +
+        " (one taking joint position targets)";
+    return {nullptr, -1};
+  }
+  return {unit, c};
+}
+
+void TaskEnv::Impl::SetJoints(
+    RobotUnit& unit,
+    int c,
+    Span<real const> positions,
+    Error& error,
+    Span<real const> jointVelocities) {
+  MOCHI_ERROR_RETURN(error);
+  std::vector<int> const& dofs = unit.controllers->Controllers()[c].dofs;
+  MOCHI_ERROR_IF(
+      positions.size() != dofs.size() ||
+          (!jointVelocities.empty() && jointVelocities.size() != dofs.size()),
+      error,
+      "the joints do not fit the group");
+  MOCHI_ERROR_RETURN(error);
+  auto const n = static_cast<std::size_t>(unit.robot->GetNumDofs());
+  std::vector<real> pose(n);
+  std::vector<real> velocities(n);
+  unit.robot->GetArticulatedPose(Span<real>{pose.data(), n}, error);
+  unit.robot->GetArticulatedJointVelocities(Span<real>{velocities.data(), n}, error);
+  for (std::size_t i = 0; i < dofs.size(); ++i) {
+    pose[dofs[i]] = positions[i];
+    velocities[dofs[i]] = jointVelocities.empty() ? 0_r : jointVelocities[i];
+  }
+  unit.robot->SetArticulatedPoseFromJoints(Span<real const>{pose.data(), n}, error);
+  unit.robot->SetArticulatedJointVelocities(Span<real const>{velocities.data(), n}, error);
+  MOCHI_ERROR_RETURN(error);
+  // As a frame restore: the controllers reset, the inputs start as after a reset (unless a
+  // restore set them already) with this group's at the new positions, and the filters restart
+  // there; the next decision's control applies them.
+  unit.controllers->Reset();
+  if (!inputsRestored) {
+    SetInitialInputs();
+    inputsRestored = true;
+  }
+  SeedFilters(unit);
+  if (c == unit.ikArm) {
+    unit.CurrentInput(c, unit.inputs[c]);
+  } else {
+    // The controller's reading there, so that it holds the joints at `positions`.
+    Span<real const> const offsets = unit.controllers->MeasurementOffsets(c);
+    for (std::size_t i = 0; i < dofs.size(); ++i) {
+      real const offset = offsets.empty() ? 0_r : offsets[static_cast<std::size_t>(dofs[i])];
+      unit.inputs[c][i] = offset != 0_r ? positions[i] + offset : positions[i];
+    }
+  }
+  unit.ResetActions();
+}
+
+TransformRT TaskEnv::Impl::SamplePoseClass(
+    int object,
+    std::string_view poseClass,
+    uint64_t stream,
+    Error& error) const {
+  TaskObject const& o = objects[object];
+  PoseDraw const draw{.object = o.name, .poseClass = std::string{poseClass}};
+  DynamicArray<DREpisodeEntry> offsets;
+  std::string detail;
+  if (!SampleResetValues(stream, {&draw, 1}, config.poseClasses, offsets, detail)) {
+    MOCHI_LOG_ERROR("TaskEnv: %s", detail.c_str());
+    MOCHI_ERROR_SET(error, "the pose class is not defined");
+    return {};
+  }
+  // At the episode's task root, where its reset placed the task.
+  DynamicArray<ResolvedSpawn> const declared =
+      ResolveResetState(task, {}, EpisodeWorldFromTask(), error);
+  MOCHI_ERROR_RETURN(error, {});
+  auto const* const spawn = std::find_if(declared.begin(), declared.end(), [&o](auto const& entry) {
+    return o.name == entry.name.c_str();
+  });
+  auto const& v = offsets.front().value;
+  // As ResolveResetState applies an offset: translation added, rotation pre-multiplied.
+  TransformRT const parentFromSpawn{
+      Quaternion(v[3], v[4], v[5], v[6]) * spawn->parentFromSpawn.GetRotation(),
+      spawn->parentFromSpawn.GetTranslation() + Real3{v[0], v[1], v[2]}};
+  TransformRT const worldFromParent = spawn->worldFromSpawn * Invert(spawn->parentFromSpawn);
+  return FromFrame(ObjectAt(o, worldFromParent * parentFromSpawn));
+}
+
+} // namespace superdex::lab

@@ -1,0 +1,935 @@
+/*
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// TaskEnv::Impl: robot units and their action slices, filters and shared IK.
+#include "task_env_impl.h"
+
+namespace superdex::lab {
+
+using robotics::BotEntry;
+using robotics::SlotEntry;
+
+namespace {
+
+// A joint PD part's controller type (see robot_setup.h).
+constexpr std::string_view kJointPdType = "LAB_JOINT_PD";
+
+// The gap a joint_qp filter keeps between each pair of its collision geometry [m].
+constexpr double kSafetyDistance = kJointQpSafetyDistance;
+
+pinocchio::SE3 PinocchioPose(TransformRT const& pose) {
+  Real3 const p = pose.GetTranslation();
+  Real4 const q = pose.GetRotation().ToReal4();
+  return {
+      Eigen::Quaterniond{q[3], q[0], q[1], q[2]}.normalized().toRotationMatrix(),
+      Eigen::Vector3d{p[0], p[1], p[2]}};
+}
+
+} // namespace
+
+void TaskEnv::Impl::ResetControllers() {
+  for (RobotUnit* unit : units) {
+    unit->controllers->Reset();
+  }
+  for (HeldBot& bot : held) {
+    bot.controllers->Reset();
+  }
+}
+
+std::optional<ActionSlice> TaskEnv::Impl::MakeSlice(
+    RobotUnit const& unit,
+    ActionSpec const& actionSpec,
+    int c,
+    std::string& error) const {
+  RobotControllers::Controller const& controller = unit.controllers->Controllers()[c];
+  std::string const& kind = unit.inputKinds[c];
+  std::string const at =
+      "the action slice of controller " + controller.name + " (" + kind + " input): ";
+  bool const pose = kind == kPose;
+  bool const joints = kind == kJointPositions || kind == kJointReference;
+  bool const closure = kind == kClosure;
+  if (!pose && !joints && !closure) {
+    error = at + "the lab drives JointPositions, Pose and Closure inputs";
+    return std::nullopt;
+  }
+  bool const measuredPose = pose && actionSpec.deltaFrom == names::kDeltaFromMeasured;
+  std::string_view const clamp = JointTargetClampOf(actionSpec);
+  // The deprecated clampToLimits, which every slice of an old resolved dump sets, stays inert
+  // off joint deltas.
+  bool const clamps = clamp == names::kJointTargetClampSoftLimits ||
+      (clamp == names::kJointTargetClampLimits && !actionSpec.clampToLimits);
+  if ((!joints && (clamps || (actionSpec.ema && !measuredPose) || actionSpec.warmupS != 0.0)) ||
+      (!pose && !actionSpec.maxStep.empty()) || (closure && !actionSpec.maxLead.empty()) ||
+      (pose && actionSpec.offset != names::kOffsetInitial)) {
+    error = at +
+        "jointTargetClamp, ema and warmupS are for joint inputs (ema also for pose deltas from "
+        "measured), maxStep for pose inputs, maxLead for pose and joint inputs, offset for joint "
+        "and closure inputs";
+    return std::nullopt;
+  }
+  if (actionSpec.noiseStd != 0 && !joints && !measuredPose &&
+      !(pose && actionSpec.deltaFrom == names::kDeltaFromTarget)) {
+    error = at + "noiseStd is for joint inputs and pose deltas";
+    return std::nullopt;
+  }
+  if (measuredPose && actionSpec.ema && !config.legacyParity) {
+    error = at + "a pose delta's ema is for legacyParity labs only";
+    return std::nullopt;
+  }
+  ActionSlice::Params params;
+  params.pose = pose;
+  // A reference input's slice writes its positions.
+  params.inputWidth = pose ? 7
+      : joints             ? static_cast<int>(controller.dofs.size())
+                           : controller.width;
+  bool const anchored = actionSpec.deltaFrom == names::kDeltaFromFilter ||
+      actionSpec.deltaFrom == names::kDeltaFromStop;
+  if (anchored) {
+    ActionFilter const* const filter = unit.actionManager.FilterOf(c);
+    if (!joints || filter == nullptr || !filter->Ruckig()) {
+      error = at + "deltaFrom \"" + actionSpec.deltaFrom +
+          "\" is for joint inputs with a ruckig filter on the controller";
+      return std::nullopt;
+    }
+  }
+  params.from = SliceFrom(actionSpec);
+  if (actionSpec.translationOnly && !pose) {
+    error = at + "translationOnly is for pose inputs";
+    return std::nullopt;
+  }
+  params.translationOnly = actionSpec.translationOnly;
+  params.square = actionSpec.actionMap == "square";
+  params.clip = actionSpec.clip;
+  params.ema = actionSpec.ema;
+  params.noiseStd = actionSpec.noiseStd;
+  params.warmupSteps = static_cast<int>(std::ceil(actionSpec.warmupS * config.controlHz - 1e-9));
+  if (!actionSpec.maxStep.empty()) {
+    params.maxStepTranslation = actionSpec.maxStep[0];
+    params.maxStepRotation = actionSpec.maxStep[1];
+  }
+  std::size_t const leads = actionSpec.maxLead.size();
+  if (leads != 0 &&
+      (pose ? leads != 2 : leads != 1 && std::cmp_not_equal(leads, params.inputWidth))) {
+    error = at +
+        (pose ? std::string{"maxLead is [translation, rotation]"}
+              : "maxLead takes 1 or " + std::to_string(params.inputWidth) + " values");
+    return std::nullopt;
+  }
+  if (pose && leads != 0) {
+    params.maxLeadTranslation = actionSpec.maxLead[0];
+    params.maxLeadRotation = actionSpec.maxLead[1];
+  }
+  if (joints && leads != 0) {
+    for (int i = 0; i < params.inputWidth; ++i) {
+      params.maxLead.push_back(actionSpec.maxLead[leads == 1 ? 0 : i]);
+    }
+  }
+  if (!actionSpec.frame.empty() || !actionSpec.workspace.empty() || actionSpec.maxTilt) {
+    if (!pose || params.from != ActionSlice::From::Target || actionSpec.translationOnly ||
+        !actionSpec.maxStep.empty() || !actionSpec.maxLead.empty()) {
+      error = at +
+          "frame, workspace and maxTilt are for pose deltas from the target, without "
+          "translationOnly, maxStep or maxLead";
+      return std::nullopt;
+    }
+    // The world's axes in the pose input's frame (the articulation root's, which stays put).
+    params.anchored = true;
+    params.inputFromFrame = actionSpec.frame == names::kWorldFrame
+        ? unit.robot->GetRootTransform().GetRotation().GetConjugate()
+        : Quaternion{};
+    constexpr real kUnbounded = std::numeric_limits<real>::max();
+    for (int i = 0; i < 3; ++i) {
+      params.workspace[i] = actionSpec.workspace.empty()
+          ? kUnbounded
+          : actionSpec.workspace[actionSpec.workspace.size() == 1 ? 0 : i];
+    }
+    params.maxTilt = actionSpec.maxTilt.value_or(kUnbounded);
+  }
+  if (actionSpec.offset == names::kOffsetInitial) {
+    // A reference input's positions; a pose input's is empty.
+    std::vector<real> const& initial = unit.initialInputs[c];
+    params.offset.assign(
+        initial.begin(),
+        initial.begin() + std::min<std::ptrdiff_t>(std::ssize(initial), params.inputWidth));
+  } else if (actionSpec.offset == names::kOffsetMidRange) {
+    if (!joints) {
+      error = at + "offset \"mid_range\" is for joint inputs";
+      return std::nullopt;
+    }
+    std::vector<Real2> limits(unit.robot->GetNumDofs());
+    unit.robot->GetArticulatedDofLimits(Span<Real2>{limits.data(), limits.size()}, ErrorAssert{});
+    params.offset.clear();
+    params.offset.reserve(controller.dofs.size());
+    for (int const d : controller.dofs) {
+      if (!std::isfinite(limits[d][0]) || !std::isfinite(limits[d][1])) {
+        error = at + "offset \"mid_range\" needs finite joint limits, which " +
+            JointOfDof(*unit.robot, static_cast<std::size_t>(d)) + " lacks";
+        return std::nullopt;
+      }
+      params.offset.push_back(0.5_r * (limits[d][0] + limits[d][1]));
+    }
+  } else {
+    params.offset.assign(params.inputWidth, 0_r);
+  }
+  if (closure) {
+    params.lower.assign(controller.width, 0_r);
+    params.upper.assign(controller.width, 1_r);
+  }
+  if (!actionSpec.closureMode.empty()) {
+    if (!closure) {
+      error = at + "closureMode is for closure inputs";
+      return std::nullopt;
+    }
+    params.closureMode = actionSpec.closureMode == names::kClosureBinary
+        ? ActionSlice::ClosureMode::Binary
+        : ActionSlice::ClosureMode::Signed;
+    params.closureCenter = actionSpec.closureCenter.value_or(params.closureCenter);
+  }
+  if (!actionSpec.gainCommand.empty()) {
+    if (!joints) {
+      error = at + "gainCommand is for joint inputs";
+      return std::nullopt;
+    }
+    // The command's errors at the decision: the observation's. CheckGainCommands checks the
+    // outputs once the components, bound after the actions, are.
+    params.gain = [this,
+                   command = actionSpec.gainCommand,
+                   min = actionSpec.gainMin,
+                   position = actionSpec.gainPositionRamp,
+                   rotation = actionSpec.gainRotationRampDeg] {
+      Outputs const& outputs = components->Values();
+      auto const ramp = [min](double e, double lo, double hi) {
+        return min + (1.0 - min) * std::clamp((e - lo) / (hi - lo), 0.0, 1.0);
+      };
+      double const ep = outputs.Read(outputs.Find(command + ".error"))[0];
+      double const er =
+          outputs.Read(outputs.Find(command + ".rotation_error"))[0] * 180.0 / std::numbers::pi;
+      return std::max(ramp(ep, position[0], position[1]), ramp(er, rotation[0], rotation[1]));
+    };
+  }
+  if (joints && clamp != names::kJointTargetClampNone) {
+    std::vector<Real2> limits(unit.robot->GetNumDofs());
+    unit.robot->GetArticulatedDofLimits(Span<Real2>{limits.data(), limits.size()}, ErrorAssert{});
+    real const factor = static_cast<real>(unit.robotChoice.softLimitFactor);
+    for (int const d : controller.dofs) {
+      if (clamp == names::kJointTargetClampSoftLimits) {
+        real const center = 0.5_r * (limits[d][0] + limits[d][1]);
+        real const half = factor * 0.5_r * (limits[d][1] - limits[d][0]);
+        params.lower.push_back(center - half);
+        params.upper.push_back(center + half);
+      } else {
+        params.lower.push_back(limits[d][0]);
+        params.upper.push_back(limits[d][1]);
+      }
+    }
+  }
+  if (actionSpec.targetConstraints &&
+      (!joints || unit.targetConstraints.empty() ||
+       !TargetFloors(unit, controller, params.floors, error))) {
+    if (error.empty()) {
+      error = "targetConstraints is for the joint inputs of a registry hand with target couplings";
+    }
+    error = at + error;
+    return std::nullopt;
+  }
+  auto const width = static_cast<std::size_t>(ActionSlice::Width(params));
+  if (actionSpec.scale.size() != 1 && actionSpec.scale.size() != width) {
+    error = at + "needs 1 or " + std::to_string(width) + " scales";
+    return std::nullopt;
+  }
+  params.scale = actionSpec.scale.size() == 1 ? std::vector<real>(width, actionSpec.scale[0])
+                                              : actionSpec.scale;
+  return ActionSlice{std::move(params)};
+}
+
+bool TaskEnv::Impl::TargetFloors(
+    RobotUnit const& unit,
+    RobotControllers::Controller const& controller,
+    std::vector<ActionSlice::Params::Floor>& floors,
+    std::string& error) {
+  Error status;
+  ArticulatedShapeInfo const shape = unit.robot->GetArticulatedShapeInfo(status);
+  if (!status.IsOK()) {
+    error = std::string{"the robot's joints cannot be read: "} + status.GetDescription();
+    return false;
+  }
+  auto const valueOf = [&](std::string const& joint) {
+    for (std::size_t j = 0; j < shape.dofInfo.size(); ++j) {
+      if (std::string_view{shape.jointNames[j]} == joint) {
+        auto const found =
+            std::find(controller.dofs.begin(), controller.dofs.end(), shape.dofInfo[j].offset);
+        return found == controller.dofs.end() ? -1
+                                              : static_cast<int>(found - controller.dofs.begin());
+      }
+    }
+    return -1;
+  };
+  for (JointTargetFloor const& coupling : unit.targetConstraints) {
+    int const joint = valueOf(coupling.joint);
+    int const reference = valueOf(coupling.reference);
+    if (joint < 0 || reference < 0) {
+      error = "targetConstraints couples " + coupling.joint + " and " + coupling.reference +
+          ", which controller " + controller.name + " does not both drive";
+      return false;
+    }
+    floors.push_back(
+        {.joint = joint,
+         .reference = reference,
+         .slope = static_cast<real>(coupling.slope),
+         .offset = static_cast<real>(coupling.offset)});
+  }
+  return true;
+}
+
+bool TaskEnv::Impl::TakesJointCommands(RobotControllers::Controller const& controller) {
+  auto const* const part = dynamic_cast<LabJointActuators const*>(controller.controller);
+  if (part == nullptr || controller.kind != kJointReference) {
+    return false;
+  }
+  return std::all_of(
+      part->Actuators().begin(),
+      part->Actuators().end(),
+      [](std::unique_ptr<robotics::JointActuator> const& actuator) {
+        return actuator->GetType() == robotics::JointActuatorType::Pd ||
+            actuator->GetType() == robotics::JointActuatorType::IdealPd;
+      });
+}
+
+bool TaskEnv::Impl::AddFilter(
+    ActionFilterSpec const& filterSpec,
+    ObjectPoses const& objectPoses,
+    std::string& error) {
+  int const c = controllers->Find(filterSpec.controller);
+  if (c < 0) {
+    error =
+        "an action filter shapes controller '" + filterSpec.controller + "', which the robot lacks";
+    return false;
+  }
+  RobotControllers::Controller const& controller = controllers->Controllers()[c];
+  if (controller.type == kJscV3Type && !(armStreams && filterSpec.controller == kArmController)) {
+    error =
+        "an action filter streams into a JSC_V3 only on a registry robot's arm (\"arm\": "
+        "\"jsc_v3\"), which the env then runs in setpoint mode";
+    return false;
+  }
+  std::unique_ptr<ActionFilter> filter = filterSpec.kind == "diff_ik"
+      ? DiffIkFilter(filterSpec, c, error)
+      : filterSpec.kind == "joint_qp"
+      ? JointQpFilter(filterSpec, c, filterMargins[c], objectPoses, error)
+      : RuckigFilter(filterSpec, c, error);
+  if (!filter) {
+    return false;
+  }
+  int const dofs = static_cast<int>(controller.dofs.size());
+  actionManager.AddFilter(
+      c, filterSpec.kind == "diff_ik" ? 7 : dofs, dofs, controller.width, std::move(filter));
+  std::vector<Real2> limits(robot->GetNumDofs());
+  robot->GetArticulatedDofLimits(Span<Real2>{limits.data(), limits.size()}, ErrorAssert{});
+  std::vector<std::array<double, 2>> positionLimits;
+  for (int const dof : controller.dofs) {
+    Real2 const& limit = limits[static_cast<std::size_t>(dof)];
+    positionLimits.push_back({static_cast<double>(limit[0]), static_cast<double>(limit[1])});
+  }
+  actionManager.SetPositionLimits(c, controller.dofs, std::move(positionLimits));
+  if (!filterSpec.seedCommand.empty()) {
+    filterSeeds.emplace_back(c, filterSpec.seedCommand + ".reset_seed");
+  }
+  return true;
+}
+
+std::unique_ptr<ActionFilter>
+TaskEnv::Impl::RuckigFilter(ActionFilterSpec const& filterSpec, int c, std::string& error) const {
+  RobotControllers::Controller const& controller = controllers->Controllers()[c];
+  control::JointTrajectoryFilterConfig limits;
+  if (!FilterLimits(filterSpec, controller, limits, error)) {
+    return nullptr;
+  }
+  if ((controller.kind != kJointPositions && controller.kind != kJointReference) ||
+      (controller.type != kActuatorPartType && controller.type != kJointPdType &&
+       controller.type != kJscV3Type)) {
+    error =
+        "a ruckig filter shapes the joint positions of a LAB_JOINT_PD, a JSC_V3 or an "
+        "actuator part, not " +
+        controller.name + ", a " + controller.type + " with a " + controller.kind + " input";
+    return nullptr;
+  }
+  std::unique_ptr<control::JointTrajectoryFilter> filter =
+      control::JointTrajectoryFilter::Create(limits);
+  if (!filter) {
+    error = "the action filter on " + controller.name + " needs finite, positive limits";
+    return nullptr;
+  }
+  return MakeRuckigFilter(std::move(filter), controller.dofs);
+}
+
+bool TaskEnv::Impl::FilterLimits(
+    ActionFilterSpec const& filterSpec,
+    RobotControllers::Controller const& controller,
+    control::JointTrajectoryFilterConfig& limits,
+    std::string& error) const {
+  std::size_t const width = controller.dofs.size();
+  bool const defaulted = filterSpec.maxVelocity.empty() && filterSpec.maxAcceleration.empty() &&
+      filterSpec.maxJerk.empty();
+  if (defaulted && !(filterSpec.controller == kArmController && armJointFilter)) {
+    error = "the " + filterSpec.kind + " filter on " + controller.name +
+        " needs limits; only a registry robot's arm defaults to its spec's";
+    return false;
+  }
+  if (defaulted) {
+    limits = *armJointFilter;
+  }
+  using Limit = std::pair<std::vector<real> const*, Eigen::VectorXd*>;
+  for (auto [values, out] : defaulted ? std::vector<Limit>{}
+                                      : std::vector<Limit>{
+                                            {&filterSpec.maxVelocity, &limits.maxVelocity},
+                                            {&filterSpec.maxAcceleration, &limits.maxAcceleration},
+                                            {&filterSpec.maxJerk, &limits.maxJerk}}) {
+    if (values->size() != 1 && values->size() != width) {
+      error = "the action filter on " + controller.name + " needs 1 or " + std::to_string(width) +
+          " values per limit";
+      return false;
+    }
+    out->resize(static_cast<Eigen::Index>(width));
+    for (std::size_t i = 0; i < width; ++i) {
+      (*out)[static_cast<Eigen::Index>(i)] = (*values)[values->size() == 1 ? 0 : i];
+    }
+  }
+  return true;
+}
+
+std::unique_ptr<ActionFilter> TaskEnv::Impl::JointQpFilter(
+    ActionFilterSpec const& filterSpec,
+    int c,
+    std::vector<double>& margins,
+    ObjectPoses const& objectPoses,
+    std::string& error) const {
+  RobotControllers::Controller const& controller = controllers->Controllers()[c];
+  lab::ArmJointQp const& arm = armJointQp;
+  auto const width = static_cast<Eigen::Index>(controller.dofs.size());
+  if ((controller.kind != kJointPositions && controller.kind != kJointReference) ||
+      (controller.type != kActuatorPartType && controller.type != kJscV3Type) ||
+      arm.model == nullptr || arm.model->ControlledCount() != width) {
+    error =
+        "joint_qp drives a registry robot's arm, an actuator part or a JSC_V3 (\"arm\": "
+        "\"idc_jsc\", \"actuator\" or \"jsc_v3\")";
+    return nullptr;
+  }
+  control::JointTrajectoryFilterConfig limits;
+  if (!FilterLimits(filterSpec, controller, limits, error)) {
+    return nullptr;
+  }
+  control::JointQpConfig qpConfig;
+  qpConfig.solveRate = static_cast<double>(physicsHz);
+  qpConfig.maxVelocity = limits.maxVelocity;
+  qpConfig.maxAcceleration = limits.maxAcceleration;
+  qpConfig.maxJerk = limits.maxJerk;
+  auto const* jsc = std::get_if<control::JointSpaceControllerConfig>(&arm.spec.controller);
+  if (filterSpec.positionMargin.empty() && (jsc == nullptr || !jsc->qp)) {
+    error = "joint_qp needs a positionMargin, or a JSC_V3 QP on the arm to take its margin";
+    return nullptr;
+  }
+  if (filterSpec.positionMargin.empty()) {
+    qpConfig.positionMargin = jsc->qp->positionMargin;
+  } else if (
+      filterSpec.positionMargin.size() == 1 || std::ssize(filterSpec.positionMargin) == width) {
+    qpConfig.positionMargin.resize(width);
+    for (Eigen::Index i = 0; i < width; ++i) {
+      qpConfig.positionMargin[i] = filterSpec.positionMargin[static_cast<std::size_t>(
+          filterSpec.positionMargin.size() == 1 ? 0 : i)];
+    }
+  } else {
+    error = "joint_qp's positionMargin needs 1 or " + std::to_string(width) + " values";
+    return nullptr;
+  }
+  double const scale = std::visit(
+      [](auto const& value) { return value.base.effortLimitScale; }, arm.spec.controller);
+  Eigen::VectorXd const bound = scale * arm.spec.limits.effort;
+  qpConfig.effort.lower = -bound;
+  qpConfig.effort.upper = bound;
+  if (!filterSpec.effortInfeasible.empty() && bound.size() == 0) {
+    error = "joint_qp's effortInfeasible needs effort rows, and the arm spec has no effort limits";
+    return nullptr;
+  }
+  qpConfig.effortInfeasible = filterSpec.effortInfeasible == "fault"
+      ? control::JointQpEffortInfeasible::Fault
+      : control::JointQpEffortInfeasible::Drop;
+  if (!filterSpec.collisionGeometry.empty()) {
+    std::ifstream file{filterSpec.collisionGeometry};
+    if (!file) {
+      error = filterSpec.collisionGeometry + ": joint_qp cannot open its collision geometry";
+      return nullptr;
+    }
+    std::stringstream text;
+    text << file.rdbuf();
+    std::string geometryError;
+    std::optional<control::CollisionGeometry> geometry =
+        control::ParseCollisionGeometry(text.str(), geometryError);
+    if (!geometry) {
+      error = filterSpec.collisionGeometry + ": " + geometryError;
+      return nullptr;
+    }
+    if (!arm.rootFromBase.isApprox(pinocchio::SE3::Identity(), 1e-9)) {
+      error =
+          "joint_qp's collision geometry puts \"world\" at the arm's base, which must be "
+          "its model's root";
+      return nullptr;
+    }
+    control::DiffIkCollisionConfig& collision = qpConfig.collision;
+    collision.mode = control::DiffIkCollisionMode::Damper;
+    collision.safetyDistance = kSafetyDistance;
+    collision.influenceDistance = kSafetyDistance + 0.1;
+    collision.maxActivePairs = static_cast<int>(geometry->pairs.size());
+    collision.geometry = *std::move(geometry);
+    qpConfig.collisionRelaxation = filterSpec.collisionRelaxation == "minimum_violation"
+        ? control::JointQpCollisionRelaxation::MinimumViolation
+        : control::JointQpCollisionRelaxation::BrakeEveryJoint;
+    if (filterSpec.obstacleInfeasible == "brake") {
+      qpConfig.collisionInfeasible = control::JointQpCollisionInfeasible::Brake;
+      // The lab requires both keys with "brake" (CheckActionFilters).
+      qpConfig.maxConsecutiveBrakes = filterSpec.obstacleMaxBrakes.value_or(0);
+      qpConfig.tailFloorSlack = filterSpec.obstacleFloorSlackM.value_or(0.0);
+    } else if (filterSpec.obstacleInfeasible == "fault") {
+      qpConfig.collisionInfeasible = control::JointQpCollisionInfeasible::Fault;
+    }
+    qpConfig.startInsideSafety = filterSpec.startInsideSafety == "fault"
+        ? control::JointQpStartInsideSafety::Fault
+        : control::JointQpStartInsideSafety::HoldGap;
+  }
+  if (filterSpec.collisionRelaxation == "brake") {
+    MOCHI_LOG_WARNING_ONCE(
+        R"(TaskEnv: joint_qp collisionRelaxation "brake" is renamed "brake_every_joint", the same BrakeEveryJoint)");
+  }
+  qpConfig.solveFailure = filterSpec.solveFailure == "fault"
+      ? control::JointQpSolveFailure::Fault
+      : control::JointQpSolveFailure::BrakeAndFault;
+  std::string qpError;
+  std::unique_ptr<control::JointQp> qp = control::JointQp::Create(arm.model, qpConfig, qpError);
+  if (!qp) {
+    error = "joint_qp on " + controller.name + ": " + qpError;
+    return nullptr;
+  }
+  std::vector<JointQpBody> bodies;
+  for (auto const& entry : filterSpec.collisionObjects) {
+    std::string const& bodyName = entry.first;
+    std::string const& objectName = entry.second;
+    std::optional<int32_t> const body = qp->FindCollisionBody(bodyName);
+    if (!body) {
+      error = "joint_qp's collisionObjects names body '" + bodyName +
+          "', which is no body on \"world\" of its collision geometry";
+      return nullptr;
+    }
+    auto const object = std::find_if(objectPoses.begin(), objectPoses.end(), [&](auto const& o) {
+      return o.first == objectName;
+    });
+    if (object == objectPoses.end()) {
+      error =
+          "joint_qp's collisionObjects names object '" + objectName + "', which is no task object";
+      return nullptr;
+    }
+    bodies.push_back(JointQpBody{.body = *body, .pose = [base = baseLink, world = object->second] {
+                                   return PinocchioPose(
+                                       RelativePose(base->GetRootTransform(), world()));
+                                 }});
+  }
+  margins.assign(
+      qpConfig.positionMargin.data(),
+      qpConfig.positionMargin.data() + qpConfig.positionMargin.size());
+  return MakeJointQpFilter(
+      std::move(qp), controller.dofs, std::move(bodies), filterSpec.faultOnPredictedOverlap);
+}
+
+std::unique_ptr<ActionFilter>
+TaskEnv::Impl::DiffIkFilter(ActionFilterSpec const& filterSpec, int c, std::string& error) {
+  RobotControllers::Controller const& controller = controllers->Controllers()[c];
+  std::string unused;
+  Actor const* const tcpLink = registryTcp ? FindRobotLink(registryTcp->link, unused) : nullptr;
+  bool const mjlab = filterSpec.solver == names::kDiffIkMjlabSolver;
+  if ((controller.type != kActuatorPartType && controller.type != kJscV3Type) ||
+      (!mjlab && !armIk.ik) || tcpLink == nullptr) {
+    error =
+        "diff_ik drives a registry robot's arm, an actuator part or a JSC_V3 (\"arm\": "
+        "\"actuator\" or \"jsc_v3\")";
+    return nullptr;
+  }
+  if (mjlab) {
+    ikArm = c;
+    ikTcpLink = tcpLink;
+    inputKinds[c] = std::string{kPose};
+    inputs[c] = {0, 0, 0, 0, 0, 0, 1};
+    return MjlabDiffIk(filterSpec, controller.dofs);
+  }
+  double const solveRate = armIk.ik->Config().ik.solveRate;
+  double const solves = static_cast<double>(physicsHz) / solveRate;
+  if (!(solves >= 1.0) || std::abs(solves - std::round(solves)) > 1e-9) {
+    error = "diff_ik solves at " + std::to_string(solveRate) +
+        " Hz, which the physics rate must be a multiple of";
+    return nullptr;
+  }
+  ikArm = c;
+  ikTcpLink = tcpLink;
+  inputKinds[c] = std::string{kPose};
+  inputs[c] = {0, 0, 0, 0, 0, 0, 1};
+  // The input is in the articulation root frame, the IK's goal in its model's root frame.
+  TransformRT const baseFromRoot =
+      RelativePose(baseLink->GetRootTransform(), robot->GetRootTransform());
+  Real3 const p = baseFromRoot.GetTranslation();
+  Real4 const q = baseFromRoot.GetRotation().ToReal4();
+  pinocchio::SE3 const baseFromRootSe3{
+      Eigen::Quaterniond{q[3], q[0], q[1], q[2]}.normalized().toRotationMatrix(),
+      Eigen::Vector3d{p[0], p[1], p[2]}};
+  diffIk = armIk.ik.get();
+  return MakeDiffIkFilter(
+      std::move(armIk.ik),
+      armIk.rootFromBase * baseFromRootSe3,
+      controller.dofs,
+      armIk.model,
+      armIk.tcpFrame);
+}
+
+std::unique_ptr<ActionFilter> TaskEnv::Impl::MjlabDiffIk(
+    ActionFilterSpec const& filterSpec,
+    std::vector<int> dofs) {
+  std::vector<Real2> limits(robot->GetNumDofs());
+  robot->GetArticulatedDofLimits(Span<Real2>{limits.data(), limits.size()}, ErrorAssert{});
+  std::vector<double> lower;
+  std::vector<double> upper;
+  double const factor = robotChoice.softLimitFactor;
+  for (int const dof : dofs) {
+    double const middle = 0.5 * (limits[dof][0] + limits[dof][1]);
+    double const half = 0.5 * factor * (limits[dof][1] - limits[dof][0]);
+    lower.push_back(middle - half);
+    upper.push_back(middle + half);
+  }
+  TcpKinematics kinematics = [this, dofs](Eigen::Vector3d& tcp, Eigen::Matrix3Xd& jacobian) {
+    TransformRT const worldFromRoot = robot->GetRootTransform();
+    TransformRT const worldFromLink = ikTcpLink->GetRootTransform();
+    TransformRT const worldFromTcp =
+        worldFromLink * TransformRT{registryTcp->rotation, registryTcp->offset};
+    Real3 const tcpWorld = worldFromTcp.GetTranslation();
+    Real3 const linkWorld = worldFromLink.GetTranslation();
+    Real3 const tcpRoot = RelativePose(worldFromRoot, worldFromTcp).GetTranslation();
+    tcp = {tcpRoot[0], tcpRoot[1], tcpRoot[2]};
+    // Rows: linear velocity of the link's center of mass, then angular velocity, in world axes.
+    Span<real const> const j = ikTcpLink->GetArticulatedJacobian(ErrorAssert{});
+    std::size_t const width = j.size() / 6;
+    Real3 const lever{
+        tcpWorld[0] - linkWorld[0], tcpWorld[1] - linkWorld[1], tcpWorld[2] - linkWorld[2]};
+    for (std::size_t k = 0; k < dofs.size(); ++k) {
+      auto const at = [&](int row) { return j[row * width + dofs[k]]; };
+      Real3 const w{at(3), at(4), at(5)};
+      Real3 const world{
+          at(0) + w[1] * lever[2] - w[2] * lever[1],
+          at(1) + w[2] * lever[0] - w[0] * lever[2],
+          at(2) + w[0] * lever[1] - w[1] * lever[0]};
+      Real3 const root = worldFromRoot.TransformDirectionInverse(world);
+      jacobian.col(static_cast<Eigen::Index>(k)) = Eigen::Vector3d{root[0], root[1], root[2]};
+    }
+  };
+  return MakeMjlabDiffIkFilter(
+      std::move(kinematics),
+      std::move(dofs),
+      std::move(lower),
+      std::move(upper),
+      filterSpec.damping,
+      filterSpec.maxDq,
+      filterSpec.jointLimitWeight);
+}
+
+void TaskEnv::Impl::ApplyControl(Error& error) {
+  if (sharedIk) {
+    StepSharedIk(error);
+    MOCHI_ERROR_RETURN(error);
+  } else {
+    for (RobotUnit* unit : units) {
+      unit->StepControl(physicsDt, error);
+      MOCHI_ERROR_RETURN(error);
+    }
+  }
+  if (deskLoadLink != nullptr) {
+    CarryDeskLoad(error);
+  }
+}
+
+void TaskEnv::Impl::StepSharedIk(Error& error) {
+  stepInputs.clear();
+  std::vector<Span<real const>> poses;
+  for (RobotUnit* unit : units) {
+    Span<std::vector<real> const> const in = unit->ControlInputs(physicsDt);
+    std::vector<real> const& pose =
+        in[static_cast<std::size_t>(unit->controllers->Find(kArmController))];
+    stepInputs.push_back(in);
+    poses.emplace_back(pose.data(), pose.size());
+  }
+  sharedIk->Step({poses.data(), poses.size()}, error);
+  MOCHI_ERROR_RETURN(error);
+  for (std::size_t u = 0; u < units.size(); ++u) {
+    units[u]->controllers->Step(stepInputs[u], physicsDt, error);
+    MOCHI_ERROR_RETURN(error);
+  }
+  for (HeldBot& bot : held) {
+    bot.controllers->Step({bot.inputs.data(), bot.inputs.size()}, physicsDt, error);
+    MOCHI_ERROR_RETURN(error);
+  }
+}
+
+bool TaskEnv::Impl::BindSharedIk(BotScenePrefab const& scenePrefab, std::string& error) {
+  BotScenePrefab model = scenePrefab;
+  model.bots.clear();
+  model.slots.clear();
+  for (RobotUnit const* unit : units) {
+    auto const* const entry =
+        std::find_if(scenePrefab.bots.begin(), scenePrefab.bots.end(), [unit](BotEntry const& e) {
+          return View(e.name) == unit->robotChoice.bot;
+        });
+    if (entry == scenePrefab.bots.end() || !unit->registryTcp) {
+      return Refuse(error, "sharedIk: slot " + unit->slot + " needs a registry robot");
+    }
+    model.bots.push_back(*entry);
+    SlotEntry slot;
+    slot.name = DynamicString{unit->slot.c_str()};
+    slot.controlledBots.push_back(entry->name);
+    model.slots.push_back(std::move(slot));
+  }
+  std::string modelPath;
+  if (!SharedIkModel(
+          model, std::filesystem::path{config.botScene}.parent_path().string(), modelPath, error)) {
+    return false;
+  }
+  std::ifstream file{modelPath};
+  std::string const urdf{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+  robotics::JointSpaceIkControllerParams params;
+  params.modelPath = DynamicString{modelPath.c_str()};
+  params.specPath = DynamicString{config.sharedIk.spec.c_str()};
+  params.specOverrides = DynamicString{
+      IkTargetFilterOverrides(config.sharedIk.specOverrides, config.sharedIk.targetFilter).c_str()};
+  params.gravityCompensation = DynamicString{config.sharedIk.gravityCompensation.c_str()};
+  params.worldGravity = scene->GetGravity();
+  params.controlDt = static_cast<real>(physicsDt);
+  params.faultPolicy = DynamicString{"hold_position"};
+  std::vector<SharedArmIkArm> arms;
+  for (RobotUnit* unit : units) {
+    std::string const prefix = unit->slot + "_real_";
+    int const c = unit->controllers->Find(kArmController);
+    auto* const arm = c < 0
+        ? nullptr
+        : dynamic_cast<LabSharedIkArm*>(unit->controllers->Controllers()[c].controller);
+    if (arm == nullptr) {
+      return Refuse(error, "sharedIk: slot " + unit->slot + "'s arm is not shared_ik");
+    }
+    std::string unused;
+    SharedArmIkArm bound{
+        .controller = arm,
+        .robot = unit->robot,
+        .tcpLink = unit->FindRobotLink(unit->registryTcp->link, unused),
+        .linkFromTcp = TransformRT{unit->registryTcp->rotation, unit->registryTcp->offset},
+        .controllers = unit->controllers.get()};
+    Error status;
+    ArticulatedShapeInfo const shape = unit->robot->GetArticulatedShapeInfo(status);
+    if (!status.IsOK()) {
+      return Refuse(error, std::string{"sharedIk: "} + status.GetDescription());
+    }
+    Span<int const> const armDofs = arm->GetControlledDofs();
+    for (std::size_t j = 0; j < shape.dofInfo.size(); ++j) {
+      ArticulatedDofInfo const& info = shape.dofInfo[j];
+      if (info.GetSize() == 0) {
+        continue;
+      }
+      std::string const name = prefix + std::string{View(shape.jointNames[j])};
+      bool const controlled =
+          std::find(armDofs.begin(), armDofs.end(), info.offset) != armDofs.end();
+      bool const inModel = urdf.find("<joint name=\"" + name + "\"") != std::string::npos;
+      if (info.GetSize() != 1 || (controlled && !inModel)) {
+        return Refuse(
+            error, "sharedIk: joint " + name + " is not a one-DOF joint of the shared model");
+      }
+      if (controlled) {
+        bound.controlledDofs.push_back(info.offset);
+        params.controlledJoints.push_back(DynamicString{name.c_str()});
+      } else if (inModel) {
+        bound.passiveDofs.push_back(info.offset);
+        params.passiveJoints.push_back(DynamicString{name.c_str()});
+      }
+    }
+    params.taskFrames.push_back(DynamicString{(prefix + unit->registryTcp->link).c_str()});
+    arms.push_back(std::move(bound));
+  }
+  sharedIk = SharedArmIk::Create(params, std::move(arms), error);
+  return sharedIk != nullptr;
+}
+
+bool TaskEnv::Impl::BindDeskLoad(RobotRoles const& roles, std::string& error) {
+  deskLoadLink = FindRobotLink(roles.toolLink, error);
+  Real3 const g = scene->GetGravity();
+  auto const mass = static_cast<real>(config.deskLoad.mass);
+  std::array<double, 3> const& center = config.deskLoad.center;
+  deskLoadForce = Real3{-mass * g[0], -mass * g[1], -mass * g[2]};
+  deskLoadPoint = Real3{
+      static_cast<real>(center[0]), static_cast<real>(center[1]), static_cast<real>(center[2])};
+  deskLoadDofs.resize(static_cast<std::size_t>(robot->GetNumDofs()));
+  std::iota(deskLoadDofs.begin(), deskLoadDofs.end(), 0);
+  deskLoadEfforts.resize(deskLoadDofs.size());
+  return deskLoadLink != nullptr;
+}
+
+void TaskEnv::Impl::CarryDeskLoad(Error& error) {
+  Real3 const point = deskLoadLink->GetRootTransform().TransformPoint(deskLoadPoint);
+  Real3 const com = deskLoadLink->GetCenterOfMassTransform(error).GetTranslation();
+  Span<real const> const jacobian = deskLoadLink->GetArticulatedJacobian(error);
+  Span<real> const efforts{deskLoadEfforts.data(), deskLoadEfforts.size()};
+  robot->GetExternalForces(efforts, error);
+  MOCHI_ERROR_RETURN(error);
+  AddPointForceTorques(jacobian, com, point, deskLoadForce, efforts);
+  robot->SetExternalForcesOnDofs(
+      {deskLoadDofs.data(), deskLoadDofs.size()}, {efforts.data(), efforts.size()}, error);
+}
+
+void TaskEnv::Impl::ClearLimits(Error& error) {
+  for (RobotUnit* unit : units) {
+    unit->controllers->ClearLimits(error);
+  }
+}
+
+bool TaskEnv::Impl::TargetsAreFinite() const {
+  return std::all_of(
+      units.begin(), units.end(), [](RobotUnit const* u) { return u->TargetsAreFinite(); });
+}
+
+std::string TaskEnv::Impl::NonFiniteTarget() const {
+  for (RobotUnit const* unit : units) {
+    if (std::string text = unit->NonFiniteTarget(); !text.empty()) {
+      return text;
+    }
+  }
+  return {};
+}
+
+void TaskEnv::Impl::SetInitialInputs() {
+  for (RobotUnit* unit : units) {
+    unit->SetInitialInputs();
+  }
+  // A held bot holds where the reset or restore left it.
+  for (HeldBot& bot : held) {
+    for (std::size_t c = 0; c < bot.inputs.size(); ++c) {
+      bot.controllers->CurrentInput(static_cast<int>(c), bot.inputs[c], ErrorAssert{});
+    }
+  }
+}
+
+void TaskEnv::Impl::ResetActions() {
+  for (RobotUnit* unit : units) {
+    SeedFilters(*unit);
+    unit->ResetActions();
+  }
+}
+
+void TaskEnv::Impl::SeedFilters(RobotUnit& unit) const {
+  if (components == nullptr) {
+    return;
+  }
+  Outputs const& outputs = components->Values();
+  for (auto const& [controller, name] : unit.filterSeeds) {
+    int const slot = outputs.Find(name);
+    Span<float const> const base = slot < 0 ? Span<float const>{} : outputs.Read(slot);
+    std::size_t const n = unit.controllers->Controllers()[controller].dofs.size();
+    if (base.size() != n + 19 || unit.baseIsRoot) {
+      unit.actionManager.SetResetSeed(controller, base);
+      continue;
+    }
+    std::vector<float> seed(base.begin(), base.end());
+    TransformRT const rootFromBase =
+        RelativePose(unit.robot->GetRootTransform(), unit.baseLink->GetRootTransform());
+    std::array<real, 7> pose{};
+    std::copy(base.begin() + n, base.begin() + n + 7, pose.begin());
+    std::array<real, 7> input{};
+    WritePoseInput(rootFromBase * PoseFromInput({pose.data(), pose.size()}), {input.data(), 7});
+    std::copy(input.begin(), input.end(), seed.begin() + n);
+    for (std::size_t v = n + 7; v + 3 <= seed.size(); v += 3) {
+      Real3 const turned =
+          rootFromBase.TransformDirection(Real3{base[v], base[v + 1], base[v + 2]});
+      for (std::size_t i = 0; i < 3; ++i) {
+        seed[v + i] = static_cast<float>(turned[static_cast<int>(i)]);
+      }
+    }
+    unit.actionManager.SetResetSeed(controller, {seed.data(), seed.size()});
+  }
+}
+
+bool TaskEnv::Impl::SetUpUnits(BotScenePrefab const& scenePrefab, std::string& error) {
+  units.clear();
+  slotUnits.clear();
+  bool const several = config.slots.size() > 1;
+  for (SlotEntry const& entry : scenePrefab.slots) {
+    auto const choice = config.slots.find(std::string{View(entry.name)});
+    if (choice == config.slots.end()) {
+      continue;
+    }
+    RobotUnit* unit = this;
+    if (!units.empty()) {
+      slotUnits.push_back(std::make_unique<RobotUnit>());
+      unit = slotUnits.back().get();
+    }
+    unit->slot = choice->first;
+    unit->prefix = several ? choice->first + "." : "";
+    unit->robotChoice = choice->second;
+    if (several &&
+        (!unit->robotChoice.taskFrame.empty() ||
+         unit->robotChoice.taskFrameRotation != Quaternion{})) {
+      return Refuse(
+          error, "slots." + unit->slot + ": a lab of several slots keeps each robot's base frame");
+    }
+    unit->delay = &actionDelay;
+    units.push_back(unit);
+  }
+  if (several) {
+    bool const fieldEvents =
+        std::any_of(config.events.begin(), config.events.end(), [](EventSpec const& e) {
+          return e.kind == kRandomizeField;
+        });
+    char const* const unsupported = !config.actionFilters.empty() ? "actionFilters"
+        : fieldEvents                                             ? "randomize_field events"
+        : !config.resetValidity.object.empty()                    ? "resetValidity"
+                                                                  : nullptr;
+    if (unsupported != nullptr) {
+      return Refuse(error, std::string{"a lab of several slots takes no "} + unsupported + " yet");
+    }
+  }
+  return true;
+}
+
+RobotUnit* TaskEnv::Impl::UnitOf(std::string_view name, std::string_view& rest) const {
+  for (RobotUnit* unit : units) {
+    if (name.starts_with(unit->prefix)) {
+      rest = name.substr(unit->prefix.size());
+      return unit;
+    }
+  }
+  return nullptr;
+}
+
+void TaskEnv::Impl::ProcessAction(Span<float const> action) {
+  for (RobotUnit* unit : units) {
+    unit->ProcessAction(unit->ActionOf(action), result.steps);
+  }
+}
+
+void TaskEnv::Impl::ReapplyEachSubstep(int decision, int substep) {
+  for (RobotUnit* unit : units) {
+    unit->ReapplyEachSubstep(
+        unit->ActionOf({lastAction.data(), lastAction.size()}), decision, substep);
+  }
+}
+
+} // namespace superdex::lab
