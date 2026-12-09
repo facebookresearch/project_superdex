@@ -43,6 +43,7 @@
 #include <mochi_physics/mochi_physics.h>
 #include <superdex_physics.h>
 
+#include <math/mat4.h>
 #include <math/vec3.h>
 #include <math/vec4.h>
 
@@ -88,6 +89,36 @@ struct RenderContext {
 /* @brief Adds an instance of the glTF render model at @p path to the scene, or returns null after
  * printing why. */
 mochi_renderer::SceneObject* AddRenderModel(RenderContext const& render, std::string const& path);
+
+/* @brief A skinned render model at rest: the model in its root's frame, scaled, and each bone's
+ * rest pose in that frame. */
+struct SkinRest {
+  mochi::TransformRT rootFromModel = mochi::TransformRT::Identity();
+  mochi::Real3 scale = {1.0f, 1.0f, 1.0f};
+  std::vector<mochi::TransformRT> rootFromBoneRest;
+};
+
+/* @brief The inverses of @p rest's bone rest poses in its model's frame, in render space. */
+[[nodiscard]] std::vector<filament::math::mat4f> GetSkinRestInverses(
+    RenderContext const& render,
+    SkinRest const& rest);
+
+/* @brief The bone matrices of a skin posed by @p rootFromBones: bone b carries the model from its
+ * rest pose by rootFromBones[b] * inverse(rootFromBoneRest[b]), as Studio's TunerSkin does. */
+void GetSkinBoneMatrices(
+    RenderContext const& render,
+    SkinRest const& rest,
+    std::vector<filament::math::mat4f> const& restInverses,
+    std::vector<mochi::TransformRT> const& rootFromBones,
+    std::vector<filament::math::mat4f>& outBoneMatrices);
+
+/* @brief Places a skinned @p model at @p worldFromRoot * rootFromModel with @p boneMatrices. */
+void PlaceSkin(
+    RenderContext const& render,
+    SkinRest const& rest,
+    mochi::TransformRT const& worldFromRoot,
+    std::vector<filament::math::mat4f> const& boneMatrices,
+    mochi_renderer::SceneObject& model);
 
 /* @brief A ray through the pointer, from the camera, in simulation coordinates. */
 struct PointerRay {

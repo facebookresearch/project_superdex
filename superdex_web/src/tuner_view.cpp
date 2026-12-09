@@ -269,10 +269,8 @@ class TunerView final : public ViewerScene {
     for (TunerSkin const& skin : _scene->GetSkins()) {
       SkinObject object;
       object.model = AddRenderModel(render, skin.renderModelFile);
-      mochi::TransformRT const modelFromRoot = mochi::Invert(skin.rootFromModel);
-      for (mochi::TransformRT const& rootFromBone : skin.rootFromBoneRest) {
-        object.restInverse.push_back(inverse(ToMatrix(render, modelFromRoot * rootFromBone)));
-      }
+      object.rest = {skin.rootFromModel, skin.renderModelScale, skin.rootFromBoneRest};
+      object.restInverse = GetSkinRestInverses(render, object.rest);
       _skinObjects.push_back(object);
     }
     return true;
@@ -604,13 +602,6 @@ class TunerView final : public ViewerScene {
     _shown = _show;
   }
 
-  // A transform in simulation coordinates as a renderer-space matrix.
-  static filament::math::mat4f ToMatrix(RenderContext const& render, mochi::TransformRT const& t) {
-    mochi::TransformRT const r = render.toRender->TransformToOutput(t);
-    return filament::math::mat4f::translation(mochi_renderer::ToFilament(r.GetTranslation())) *
-        filament::math::mat4f{mochi_renderer::ToFilament(r.GetRotation())};
-  }
-
   // Poses each skin's render models by its bones, and moves its collision surface.
   void UpdateSkins(RenderContext const& render) {
     auto const& skins = _scene->GetSkins();
@@ -618,23 +609,10 @@ class TunerView final : public ViewerScene {
       SkinObject const& object = _skinObjects[i];
       mochi::TransformRT worldFromRoot;
       _scene->GetSkinPose(i, worldFromRoot, _rootFromBones);
-      mochi::TransformRT const modelFromRoot = mochi::Invert(skins[i].rootFromModel);
-      _boneMatrices.resize(std::min(_rootFromBones.size(), object.restInverse.size()));
-      // The model's scale applies outside its bones: their translations are in unscaled units.
-      float const inverseScale = 1.0f / static_cast<float>(skins[i].renderModelScale[0]);
-      for (size_t b = 0; b < _boneMatrices.size(); ++b) {
-        _boneMatrices[b] =
-            ToMatrix(render, modelFromRoot * _rootFromBones[b]) * object.restInverse[b];
-        _boneMatrices[b][3].xyz *= inverseScale;
-      }
+      GetSkinBoneMatrices(render, object.rest, object.restInverse, _rootFromBones, _boneMatrices);
       for (mochi_renderer::SceneObject* model : {object.model, object.ghost}) {
-        if (model == nullptr) {
-          continue;
-        }
-        model->SetLocalTransform(
-            worldFromRoot * skins[i].rootFromModel, skins[i].renderModelScale, render.toRender);
-        if (mochi_renderer::SkinnedModelInstance* skinned = model->AsSkinnedModelInstance()) {
-          skinned->SetBoneMatrices(mochi::MakeConstSpan(_boneMatrices));
+        if (model != nullptr) {
+          PlaceSkin(render, object.rest, worldFromRoot, _boneMatrices, *model);
         }
       }
       if (object.collision != nullptr) {
@@ -658,6 +636,7 @@ class TunerView final : public ViewerScene {
     mochi_renderer::SceneObject* model = nullptr;
     mochi_renderer::SceneObject* ghost = nullptr;
     mochi_renderer::WireframeMesh* collision = nullptr;
+    SkinRest rest;
     // Per bone: the inverse of its rest pose in the model's frame.
     std::vector<filament::math::mat4f> restInverse;
   };
