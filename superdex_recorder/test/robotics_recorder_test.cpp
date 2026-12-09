@@ -202,6 +202,30 @@ TEST_F(RoboticsRecorderTest, RecordAppendsToTheSameSeries) {
   EXPECT_FALSE(error.IsOK());
 }
 
+// A Record at a frame no later than the previous one's fails before any controller records, and the
+// next frame records as usual.
+TEST_F(RoboticsRecorderTest, RecordTakesEachFrameOnce) {
+  int numRecords = 0;
+  controller->record = [&numRecords](auto& sink, auto& error) {
+    ++numRecords;
+    WriteState(sink, "target", error);
+  };
+  RoboticsRecorder controllers{*episode, *robot, error};
+  controllers.Record({.frame = 7, .simulationTimeSec = 0.1}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+
+  Error repeated;
+  controllers.Record({.frame = 7, .simulationTimeSec = 0.2}, repeated);
+  EXPECT_NE(repeated.ToString().find("frames must increase"), std::string::npos)
+      << repeated.ToString();
+  EXPECT_EQ(numRecords, 1);
+
+  controllers.Record({.frame = 8, .simulationTimeSec = 0.2}, error);
+  episode->CommitSync(error);
+  EXPECT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(numRecords, 2);
+}
+
 TEST_F(RoboticsRecorderTest, ConfigureRecordingRejectsScalarSamples) {
   controller->configureRecording = [](auto& sink, auto& error) {
     WriteState(sink, "target", error);

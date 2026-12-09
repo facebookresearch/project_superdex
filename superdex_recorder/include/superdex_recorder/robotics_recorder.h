@@ -22,6 +22,7 @@
 #include <superdex_robotics/controllers/controller_recording.h>
 #include <superdex_robotics/superdex_robotics.h>
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -97,7 +98,8 @@ class SUPERDEX_RECORDER_API RoboticsRecorder final {
 
   /* Writes each controller's latest target and output, and the external forces Mochi applies to
    * the robot as its applied joint effort. Mochi keeps external forces until they are replaced, so
-   * call this after applying the step's effort. */
+   * call this after applying the step's effort. Each Record's frame must be later than the
+   * previous one's: record each frame once. */
   void Record(SampleTime time, mochi::Error& error);
 
  private:
@@ -107,6 +109,8 @@ class SUPERDEX_RECORDER_API RoboticsRecorder final {
   std::vector<detail::Controller> _controllers;
   ScalarSeries* _appliedEffortSeries = nullptr;
   std::vector<mochi::real> _appliedEffort;
+  /* The frame of the last Record that succeeded. */
+  std::optional<uint64_t> _lastFrame;
 };
 
 } // namespace superdex::recorder

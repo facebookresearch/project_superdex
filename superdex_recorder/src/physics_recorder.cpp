@@ -784,6 +784,11 @@ void PhysicsRecorder::WriteGeometry(
 
 void PhysicsRecorder::Record(SampleTime time, mochi::Error& error) {
   MOCHI_ERROR_RETURN(error);
+  MOCHI_ERROR_IF(
+      _lastFrame.has_value() && time.frame <= *_lastFrame,
+      error,
+      "PhysicsRecorder::Record frames must increase: record each frame once.");
+  MOCHI_ERROR_RETURN(error);
   if (_frameSeries == nullptr) {
     MOCHI_ERROR_SET(error, "Physics frame series is unavailable.");
     return;
@@ -902,6 +907,8 @@ void PhysicsRecorder::Record(SampleTime time, mochi::Error& error) {
     }
   }
   RecordContacts(time, error);
+  MOCHI_ERROR_RETURN(error);
+  _lastFrame = time.frame;
 }
 
 } // namespace superdex::recorder

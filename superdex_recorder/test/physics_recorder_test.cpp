@@ -193,6 +193,43 @@ TEST_F(PhysicsRecorderTest, RecordFailsAfterRecordedActorIsDestroyed) {
   EXPECT_FALSE(error.IsOK());
 }
 
+// Each frame holds one state: a Record at a frame no later than the previous one's fails and writes
+// nothing, and the next frame records as usual.
+TEST_F(PhysicsRecorderTest, RecordTakesEachFrameOnce) {
+  ShapeHandle const shape = context->CreateTriMeshShape(kCoordinates, kConnectivity, error);
+  ASSERT_NE(CreateRigidActor("cube", shape), nullptr);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+
+  TemporaryDirectory directory;
+  Recorder recorder{{.outputDirectory = directory.Path()}};
+  auto episode = recorder.BeginEpisode({}, error);
+  ASSERT_NE(episode, nullptr);
+  Error repeated;
+  {
+    PhysicsRecorder physics{*episode, *scene, error};
+    physics.Record({.frame = 7, .simulationTimeSec = 0.1}, error);
+    physics.Record({.frame = 7, .simulationTimeSec = 0.2}, repeated);
+    physics.Record({.frame = 8, .simulationTimeSec = 0.2}, error);
+  }
+  episode->CommitSync(error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_NE(repeated.ToString().find("frames must increase"), std::string::npos)
+      << repeated.ToString();
+
+  auto const recording = EpisodeReader::Open(episode->GetOutputPath(), error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  ScalarRows const frames =
+      recording->ReadScalars("data/physics/frames", "superdex.physics.step_dt_sec", error);
+  ScalarRows const states = recording->ReadScalars(
+      "data/physics/actors/cube", "superdex.physics.root_translation_xyz", error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  std::vector<int64_t> const expectedFrames{7, 8};
+  std::vector<int64_t> const expectedTimesNs{100'000'000, 200'000'000}; // 0.1 s, 0.2 s
+  EXPECT_EQ(frames.frames, expectedFrames);
+  EXPECT_EQ(states.frames, expectedFrames);
+  EXPECT_EQ(states.simulationTimesNs, expectedTimesNs);
+}
+
 /* The values of the last row at or before `frame`. */
 std::vector<double> GetHeldRow(ScalarRows const& rows, int64_t frame) {
   auto const after = std::ranges::upper_bound(rows.frames, frame);

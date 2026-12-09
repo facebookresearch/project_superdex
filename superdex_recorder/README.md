@@ -62,6 +62,16 @@ with recorder.begin_episode(metadata) as episode:
 is the complete version: it drives an arm with OSC and a hand with JSC, and records a shadow of
 the commanded pose.
 
+## Timelines
+
+Every sample is on the `frame` and `sim_time` timelines. `frame` is the caller's record step: a
+physics step in the loop above, a decision in SuperDex Lab, which also records the bodies'
+transforms at the physics steps in between. Rows that share a frame are those physics steps,
+ordered by `sim_time`. The Rerun viewer shows each entity's latest sample at the time cursor,
+without interpolation. On `sim_time`, "next event" (the time panel's step button, or Ctrl/⌘+→)
+moves to the next recorded physics step; a plain → moves a fixed 0.1 s. Each recorder's `Record`
+takes each frame once, in increasing order.
+
 ## Videos
 
 [`tools/rrd_video`](tools/rrd_video/README.md) renders recorded episodes to real-time videos

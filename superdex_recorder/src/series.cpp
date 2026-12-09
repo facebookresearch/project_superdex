@@ -76,7 +76,12 @@ void Series::AdvanceTime(SampleTime time, mochi::Error& error) {
       error,
       "Series wall time must be finite and non-negative.");
   if (_latestTime.has_value()) {
-    MOCHI_ERROR_IF_NOT(time.frame > _latestTime->frame, error, "Series frames must increase.");
+    MOCHI_ERROR_IF_NOT(
+        time.frame > _latestTime->frame ||
+            (time.frame == _latestTime->frame &&
+             time.simulationTimeSec > _latestTime->simulationTimeSec),
+        error,
+        "Series frames must increase, or repeat at a later simulation time.");
     MOCHI_ERROR_IF_NOT(
         time.simulationTimeSec >= _latestTime->simulationTimeSec,
         error,

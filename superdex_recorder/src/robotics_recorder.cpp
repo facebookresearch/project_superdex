@@ -240,6 +240,11 @@ RoboticsRecorder::~RoboticsRecorder() = default;
 
 void RoboticsRecorder::Record(SampleTime time, mochi::Error& error) {
   MOCHI_ERROR_RETURN(error);
+  MOCHI_ERROR_IF(
+      _lastFrame.has_value() && time.frame <= *_lastFrame,
+      error,
+      "RoboticsRecorder::Record frames must increase: record each frame once.");
+  MOCHI_ERROR_RETURN(error);
   for (auto& recorded : _controllers) {
     robotics::ControllerBase* const controller = _context.GetController(recorded.handle);
     if (controller == nullptr) {
@@ -266,6 +271,8 @@ void RoboticsRecorder::Record(SampleTime time, mochi::Error& error) {
   std::array<mochi::Span<mochi::real const>, 1> const fields{
       mochi::Span<mochi::real const>{_appliedEffort.data(), _appliedEffort.size()}};
   _appliedEffortSeries->Append(time, fields, error);
+  MOCHI_ERROR_RETURN(error);
+  _lastFrame = time.frame;
 }
 
 } // namespace superdex::recorder

@@ -605,9 +605,34 @@ TEST(SuperDexRecorderTest, ScalarSeriesRejectsRepeatedFrames) {
   ASSERT_TRUE(error.IsOK()) << error.ToString();
 
   mochi::Error appendError;
-  series->Append({.frame = 1, .simulationTimeSec = 0.2}, fields, appendError);
+  series->Append({.frame = 1, .simulationTimeSec = 0.1}, fields, appendError);
 
   EXPECT_FALSE(appendError.IsOK());
+}
+
+TEST(SuperDexRecorderTest, SeriesRepeatsAFrameOnlyAtALaterSimulationTime) {
+  TemporaryDirectory directory;
+  // Every row fills a chunk, so each Append writes the rows before it: the rule holds across
+  // chunks.
+  Recorder recorder{{.outputDirectory = directory.Path(), .chunkMaxBytes = 1}};
+  mochi::Error error;
+  auto episode = recorder.BeginEpisode({}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  auto* const series = episode->CreateScalarSeries(
+      "data/test", {{"superdex.archetypes.Test", "superdex.test.value"}}, error);
+  std::array<mochi::real, 1> const value{static_cast<mochi::real>(42)};
+  std::array<mochi::Span<mochi::real const>, 1> const fields{value};
+  series->Append({.frame = 2, .simulationTimeSec = 0.1}, fields, error);
+  series->Append({.frame = 2, .simulationTimeSec = 0.2}, fields, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+
+  mochi::Error sameTime;
+  series->Append({.frame = 2, .simulationTimeSec = 0.2}, fields, sameTime);
+  mochi::Error earlierFrame;
+  series->Append({.frame = 1, .simulationTimeSec = 0.3}, fields, earlierFrame);
+
+  EXPECT_FALSE(sameTime.IsOK());
+  EXPECT_FALSE(earlierFrame.IsOK());
 }
 
 TEST(SuperDexRecorderTest, SeriesRejectsMixingSamplesWithAndWithoutWallTime) {
@@ -724,7 +749,7 @@ TEST(SuperDexRecorderTest, TransformSeriesChecksTheTimeOfUnchangedTransforms) {
   ASSERT_EQ(series->GetNumSamples(), 1U);
 
   mochi::Error repeatedFrameError;
-  series->Append({.frame = 2, .simulationTimeSec = 0.3}, transform, repeatedFrameError);
+  series->Append({.frame = 2, .simulationTimeSec = 0.2}, transform, repeatedFrameError);
   mochi::Error earlierTimeError;
   series->Append({.frame = 3, .simulationTimeSec = 0.15}, transform, earlierTimeError);
 
@@ -818,7 +843,7 @@ TEST(SuperDexRecorderTest, Points3DSeriesChecksTheTimeOfUnchangedBatches) {
   ASSERT_EQ(series->GetNumSamples(), 1U);
 
   mochi::Error repeatedFrameError;
-  series->Append({.frame = 2, .simulationTimeSec = 0.3}, {}, repeatedFrameError);
+  series->Append({.frame = 2, .simulationTimeSec = 0.2}, {}, repeatedFrameError);
   mochi::Error earlierTimeError;
   series->Append({.frame = 3, .simulationTimeSec = 0.15}, {}, earlierTimeError);
 
@@ -890,7 +915,7 @@ TEST(SuperDexRecorderTest, TextSeriesRejectsRepeatedFramesAndIncompleteFields) {
   ASSERT_TRUE(error.IsOK()) << error.ToString();
 
   mochi::Error repeatedFrameError;
-  series->Append({.frame = 1, .simulationTimeSec = 0.2}, text, repeatedFrameError);
+  series->Append({.frame = 1, .simulationTimeSec = 0.1}, text, repeatedFrameError);
   mochi::Error fieldError;
   auto* const incomplete =
       episode->CreateTextSeries("events/incomplete", {"rerun.archetypes.TextLog", ""}, fieldError);

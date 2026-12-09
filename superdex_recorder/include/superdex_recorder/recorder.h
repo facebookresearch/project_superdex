@@ -64,7 +64,11 @@ inline constexpr std::string_view kSchemaCoordinateSpace = "FLU";
 inline constexpr double kSchemaUnitsPerMeter = 1.0;
 
 struct SampleTime {
+  /* @brief The caller's record step, on the frame timeline: a decision in SuperDex Lab, a physics
+   * step in the asset tuner and the Unreal recorder. A series may repeat a frame at a later
+   * simulation time, such as the physics steps of one decision. */
   uint64_t frame;
+  /* @brief Simulation time [s], on the sim_time timeline; it orders the samples of one frame. */
   double simulationTimeSec;
   /* @brief Wall-clock time of the sample since its episode began [s], from Episode::GetWallTimeSec,
    * recorded on the wall_time timeline. Unset records no wall time. Compared with the simulation

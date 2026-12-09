@@ -154,6 +154,30 @@ TEST(EpisodeReaderTest, ReadsPreviousRerunEpisode) {
   EXPECT_EQ(rows.values, (std::vector<double>{1.5, -2.25, 3.75}));
 }
 
+TEST(EpisodeReaderTest, ReadsSeveralRowsOfAFrameInOrder) {
+  TemporaryDirectory directory;
+  auto const path = RecordEpisode(directory, [](Episode& episode, mochi::Error& error) {
+    auto* const series = episode.CreateScalarSeries(
+        "data/test", {{"superdex.archetypes.Test", "superdex.test.values"}}, error);
+    ASSERT_NE(series, nullptr);
+    // Two physics steps a frame.
+    for (uint64_t step = 0; step < 5; ++step) {
+      std::array<mochi::real, 1> const value{static_cast<mochi::real>(step)};
+      std::array<mochi::Span<mochi::real const>, 1> const fields{value};
+      series->Append({.frame = (step + 1) / 2, .simulationTimeSec = 0.25 * step}, fields, error);
+    }
+  });
+  auto const reader = OpenEpisode(path);
+  ASSERT_NE(reader, nullptr);
+  mochi::Error error;
+
+  ScalarRows const rows = reader->ReadScalars("data/test", "superdex.test.values", error);
+
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(rows.frames, (std::vector<int64_t>{0, 1, 1, 2, 2}));
+  EXPECT_EQ(rows.values, (std::vector<double>{0, 1, 2, 3, 4}));
+}
+
 TEST(EpisodeReaderTest, ReadsPlotSeriesAtDoublePrecision) {
   TemporaryDirectory directory;
   // Not representable as a float, so a 32-bit round trip would change it.

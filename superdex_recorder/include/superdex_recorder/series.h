@@ -50,7 +50,9 @@ struct SeriesRows {
 
 } // namespace detail
 
-/* @brief A timestamped set of columns, written in chunks by its episode's writer thread. */
+/* @brief A timestamped set of columns, written in chunks by its episode's writer thread. Its
+ * frames never decrease, and samples that share a frame are at strictly increasing simulation
+ * times (see SampleTime). */
 class SUPERDEX_RECORDER_API Series {
   MOCHI_DECLARE_NO_COPY_NO_MOVE(Series)
 

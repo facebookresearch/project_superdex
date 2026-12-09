@@ -48,6 +48,7 @@
 #include <mochi_physics/cpp_api/mochi_scene.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -125,6 +126,8 @@ class SUPERDEX_RECORDER_API PhysicsRecorder final {
       mochi::Error& error);
   ~PhysicsRecorder();
 
+  /* Records the scene at `time`. Each Record's frame must be later than the previous one's, so
+   * that each frame holds one state: record each frame once. */
   void Record(SampleTime time, mochi::Error& error);
 
  private:
@@ -146,6 +149,8 @@ class SUPERDEX_RECORDER_API PhysicsRecorder final {
   std::vector<ContactBody> _contactBodies;
   std::unique_ptr<ContactCollector> _contactCollector;
   ContactColumns _contactColumns;
+  /* The frame of the last Record that succeeded. */
+  std::optional<uint64_t> _lastFrame;
 };
 
 } // namespace superdex::recorder
