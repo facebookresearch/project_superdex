@@ -2172,8 +2172,9 @@ constexpr std::array kSliceInertKeys{
                   (kind == kJointPositions || kind == kJointReference) &&
                   SliceFrom(actionSpec) == ActionSlice::From::Nothing;
             },
-        .reason = "an absolute joint slice (no deltaFrom) builds no clamp, so its targets may "
-                  "leave the joint range; clampToSoftLimits clamps absolute slices"},
+        .reason = "the deprecated clampToLimits builds no clamp on an absolute joint slice (no "
+                  "deltaFrom), so its targets may leave the joint range; jointTargetClamp "
+                  "\"limits\" clamps any joint slice"},
 };
 
 /* Warns, once per process for each lab and key, that lab `lab` sets `key`, which has no effect.
@@ -3283,13 +3284,16 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
       return std::nullopt;
     }
     bool const measuredPose = pose && actionSpec.deltaFrom == names::kDeltaFromMeasured;
-    if ((!joints &&
-         (actionSpec.clampToSoftLimits || (actionSpec.ema && !measuredPose) ||
-          actionSpec.warmupS != 0.0)) ||
+    std::string_view const clamp = JointTargetClampOf(actionSpec);
+    // The deprecated clampToLimits, which every slice of an old resolved dump sets, stays inert
+    // off joint deltas.
+    bool const clamps = clamp == names::kJointTargetClampSoftLimits ||
+        (clamp == names::kJointTargetClampLimits && !actionSpec.clampToLimits);
+    if ((!joints && (clamps || (actionSpec.ema && !measuredPose) || actionSpec.warmupS != 0.0)) ||
         (!pose && !actionSpec.maxStep.empty()) || (closure && !actionSpec.maxLead.empty()) ||
         (pose && actionSpec.offset != names::kOffsetInitial)) {
       error = at +
-          "clampToSoftLimits, ema and warmupS are for joint inputs (ema also for pose deltas from "
+          "jointTargetClamp, ema and warmupS are for joint inputs (ema also for pose deltas from "
           "measured), maxStep for pose inputs, maxLead for pose and joint inputs, offset for joint "
           "and closure inputs";
       return std::nullopt;
@@ -3434,14 +3438,12 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
         return std::max(ramp(ep, position[0], position[1]), ramp(er, rotation[0], rotation[1]));
       };
     }
-    if (joints &&
-        (actionSpec.clampToSoftLimits ||
-         (actionSpec.clampToLimits && params.from != ActionSlice::From::Nothing))) {
+    if (joints && clamp != names::kJointTargetClampNone) {
       std::vector<Real2> limits(unit.robot->GetNumDofs());
       unit.robot->GetArticulatedDofLimits(Span<Real2>{limits.data(), limits.size()}, ErrorAssert{});
       real const factor = static_cast<real>(unit.robotChoice.softLimitFactor);
       for (int const d : controller.dofs) {
-        if (actionSpec.clampToSoftLimits) {
+        if (clamp == names::kJointTargetClampSoftLimits) {
           real const center = 0.5_r * (limits[d][0] + limits[d][1]);
           real const half = factor * 0.5_r * (limits[d][1] - limits[d][0]);
           params.lower.push_back(center - half);

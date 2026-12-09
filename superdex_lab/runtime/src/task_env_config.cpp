@@ -217,10 +217,10 @@ std::string CheckActions(std::vector<ActionSpec> const& actions) {
     // Any option of an input slice or a command beyond its controller and scale.
     bool const options = !a.command.empty() || !a.deltaFrom.empty() ||
         a.offset != names::kOffsetInitial || a.clip || !a.maxStep.empty() || !a.maxLead.empty() ||
-        a.clampToSoftLimits || a.ema || a.warmupS != 0.0 || a.substeps || !a.closureMode.empty() ||
-        a.translationOnly || !a.frame.empty() || !a.workspace.empty() || a.maxTilt ||
-        !a.gainCommand.empty() || !a.gainPositionRamp.empty() || !a.gainRotationRampDeg.empty() ||
-        !a.actionMap.empty();
+        JointTargetClampOf(a) != names::kJointTargetClampNone || a.ema || a.warmupS != 0.0 ||
+        a.substeps || !a.closureMode.empty() || a.translationOnly || !a.frame.empty() ||
+        !a.workspace.empty() || a.maxTilt || !a.gainCommand.empty() ||
+        !a.gainPositionRamp.empty() || !a.gainRotationRampDeg.empty() || !a.actionMap.empty();
     if (!a.stream.empty() && a.posture.empty() &&
         (options || a.scale != std::vector<mochi::real>{1.0})) {
       return at + "a stream takes no action values";
@@ -230,10 +230,20 @@ std::string CheckActions(std::vector<ActionSpec> const& actions) {
     }
     if (!a.command.empty() &&
         (!a.deltaFrom.empty() || a.offset != names::kOffsetInitial || !a.maxStep.empty() ||
-         !a.maxLead.empty() || a.clampToSoftLimits || a.ema || a.warmupS != 0.0 || a.substeps ||
-         !a.closureMode.empty() || a.translationOnly || !a.gainCommand.empty() || a.noiseStd != 0 ||
-         a.targetConstraints)) {
+         !a.maxLead.empty() || JointTargetClampOf(a) != names::kJointTargetClampNone || a.ema ||
+         a.warmupS != 0.0 || a.substeps || !a.closureMode.empty() || a.translationOnly ||
+         !a.gainCommand.empty() || a.noiseStd != 0 || a.targetConstraints)) {
       return at + "a " + a.command + " command takes scale and clip only";
+    }
+    if (!a.jointTargetClamp.empty() && a.jointTargetClamp != names::kJointTargetClampNone &&
+        a.jointTargetClamp != names::kJointTargetClampLimits &&
+        a.jointTargetClamp != names::kJointTargetClampSoftLimits) {
+      return at + R"(jointTargetClamp must be "none", "limits" or "soft_limits")";
+    }
+    if (!a.jointTargetClamp.empty() && (a.clampToSoftLimits || a.clampToLimits)) {
+      return at +
+          "jointTargetClamp replaces the deprecated clampToSoftLimits and clampToLimits: set "
+          "jointTargetClamp alone";
     }
     bool const fromTarget = a.deltaFrom == names::kDeltaFromTarget ||
         a.deltaFrom == names::kDeltaFromFilter || a.deltaFrom == names::kDeltaFromStop;
@@ -1069,6 +1079,17 @@ PhysicsProfileSettings ResolvePhysicsProfile(LabConfig const& config) {
     settings.newtonRelStepTol = config.newtonRelStepTol;
   }
   return settings;
+}
+
+std::string_view JointTargetClampOf(ActionSpec const& slice) {
+  if (!slice.jointTargetClamp.empty()) {
+    return slice.jointTargetClamp;
+  }
+  if (slice.clampToSoftLimits) {
+    return names::kJointTargetClampSoftLimits;
+  }
+  return slice.clampToLimits && !slice.deltaFrom.empty() ? names::kJointTargetClampLimits
+                                                         : names::kJointTargetClampNone;
 }
 
 std::string CheckLabConfig(LabConfig& config) {

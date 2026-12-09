@@ -204,7 +204,7 @@ TEST(LabFileTest, LoadsTheSlotsAndActionSlices) {
     "physicsHz": 200, "episodeS": 20.5, "randomInitialStep": true,
     "actions": [
       {"controller": "arm", "scale": [0.5, 0.25],
-       "clip": 1, "clampToSoftLimits": true, "ema": 0.5, "warmupS": 0.4},
+       "clip": 1, "jointTargetClamp": "soft_limits", "ema": 0.5, "warmupS": 0.4},
       {"controller": "gripper", "offset": "zero", "scale": [0.02]},
       {"controller": "osc", "deltaFrom": "target", "maxLead": [0.05, 0.4], "scale": [0.05]}
     ]
@@ -229,7 +229,7 @@ TEST(LabFileTest, LoadsTheSlotsAndActionSlices) {
   EXPECT_EQ(joints.offset, "initial");
   EXPECT_EQ(joints.scale, (std::vector<mochi::real>{0.5, 0.25}));
   EXPECT_EQ(joints.clip, 1.0f);
-  EXPECT_TRUE(joints.clampToSoftLimits);
+  EXPECT_EQ(joints.jointTargetClamp, "soft_limits");
   EXPECT_EQ(joints.ema, 0.5f);
   EXPECT_EQ(joints.warmupS, 0.4);
   ActionSpec const& gripper = config.actions[1];
@@ -318,6 +318,41 @@ TEST(LabFileTest, LoadsClampToLimitsOnAStreamAndAPostureSlice) {
   std::string error;
 
   EXPECT_TRUE(LoadLabFile(path.string(), config, error)) << error;
+}
+
+// jointTargetClamp says a slice's clamp; without it, the deprecated keys do: clampToSoftLimits on
+// any slice, clampToLimits on a delta only.
+TEST(LabFileTest, JointTargetClampOfReadsTheDeprecatedKeys) {
+  auto const clampOf = [](ActionSpec const& slice) {
+    return std::string{JointTargetClampOf(slice)};
+  };
+
+  EXPECT_EQ(clampOf({.controller = "arm"}), "none");
+  EXPECT_EQ(clampOf({.controller = "arm", .jointTargetClamp = "limits"}), "limits");
+  EXPECT_EQ(clampOf({.controller = "arm", .clampToSoftLimits = true}), "soft_limits");
+  EXPECT_EQ(
+      clampOf({.controller = "arm", .clampToSoftLimits = true, .clampToLimits = true}),
+      "soft_limits");
+  EXPECT_EQ(clampOf({.controller = "arm", .deltaFrom = "target", .clampToLimits = true}), "limits");
+  EXPECT_EQ(clampOf({.controller = "arm", .clampToLimits = true}), "none");
+}
+
+// Accept only the three clamp modes. Reject mixing the new mode with the old flags.
+TEST(LabFileTest, RefusesAJointTargetClampBesideTheKeysItReplaces) {
+  for (std::string const slice :
+       {R"({"controller": "arm", "deltaFrom": "target", "jointTargetClamp": "hard"})",
+        R"({"controller": "arm", "deltaFrom": "target", "jointTargetClamp": "limits",
+            "clampToLimits": true})",
+        R"({"controller": "arm", "jointTargetClamp": "none", "clampToSoftLimits": true})"}) {
+    std::filesystem::path const path = WriteLabFile("clamp.superdex_lab", "{" + kFiles + R"(,
+      "slots": {"arm": {"bot": "yam"}},
+      "actions": [)" + slice + "]}");
+    LabConfig config;
+    std::string error;
+
+    EXPECT_FALSE(LoadLabFile(path.string(), config, error)) << slice;
+    EXPECT_NE(error.find("jointTargetClamp"), std::string::npos) << error;
+  }
 }
 
 namespace {
@@ -853,8 +888,8 @@ TEST(LabFileTest, EffortInfeasibleIsDropOrFaultAndStartInsideSafetyHoldGapOrFaul
 TEST(LabFileTest, LoadsAJointDeltaFromTheStopPoint) {
   std::filesystem::path const path = WriteLabFile("stop.superdex_lab", "{" + kFiles + R"(,
     "slots": {"arm": {"bot": "yam"}},
-    "actions": [{"controller": "arm", "deltaFrom": "stop", "scale": [0.05], "clampToLimits": true,
-                 "maxLead": [0.5, 0.5]}]
+    "actions": [{"controller": "arm", "deltaFrom": "stop", "scale": [0.05],
+                 "jointTargetClamp": "limits", "maxLead": [0.5, 0.5]}]
   })");
   LabConfig config;
   std::string error;
@@ -862,7 +897,7 @@ TEST(LabFileTest, LoadsAJointDeltaFromTheStopPoint) {
   ASSERT_TRUE(LoadLabFile(path.string(), config, error)) << error;
   ASSERT_EQ(config.actions.size(), 1u);
   EXPECT_EQ(config.actions[0].deltaFrom, "stop");
-  EXPECT_TRUE(config.actions[0].clampToLimits);
+  EXPECT_EQ(config.actions[0].jointTargetClamp, "limits");
   EXPECT_EQ(config.actions[0].maxLead, (std::vector<mochi::real>{0.5f, 0.5f}));
 }
 

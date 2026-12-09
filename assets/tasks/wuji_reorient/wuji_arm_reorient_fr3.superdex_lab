@@ -429,7 +429,7 @@
   "actions": [
     {
       "controller": "end_effector",
-      "clampToSoftLimits": true,
+      "jointTargetClamp": "soft_limits",
       "scale": [
         0.5
       ],

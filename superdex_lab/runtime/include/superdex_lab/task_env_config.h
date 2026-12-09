@@ -146,7 +146,7 @@ struct SlotBot {
   std::string tcpFrame;
   /// The fraction of each joint's range about its middle, in (0, 1], that the joints' soft limits
   /// allow (mjlab's soft_joint_pos_limit_factor): soft-limit features read it wherever they are
-  /// read, and joint action slices with `clampToSoftLimits` clamp their inputs to it.
+  /// read, and joint action slices with jointTargetClamp "soft_limits" clamp their inputs to it.
   double softLimitFactor = 1.0;
   /// With a robots registry (LabConfig::robots): the registry robot the bot simulates, which must
   /// be the one its bot file lists; empty to infer it from the bot's file. The registry robot gives
@@ -315,9 +315,9 @@ struct SlotBot {
 /// - `deltaFrom` "measured": added to the controller's current input; a pose moves from the
 ///   measured pose, at most `maxStep` (m, rad) per decision (from the target too: each decision's
 ///   move norm-clipped to it before maxLead applies).
-/// Joint inputs with `clampToSoftLimits` are clamped to the robot's soft limits
-/// (SlotBot::softLimitFactor of each joint's range about its middle), and other deltas with
-/// `clampToLimits` to each joint's range; they move a fraction `ema` of the way to the
+/// `jointTargetClamp` sets the bounds: `limits` uses the joint range, `soft_limits` scales
+/// that range about its midpoint, and `none` (the default) sets no bound. A joint input
+/// moves a fraction `ema` of the way to the
 /// new values, and hold for the episode's first `warmupS` seconds of decisions. A pose delta from
 /// the measured pose (not translationOnly) moves a fraction `ema` of the way too, from the held
 /// pose: its position along the line, its rotation along the shortest arc (a low-pass). With
@@ -362,13 +362,18 @@ struct ActionSpec {
   /// Pose deltas: [translation (m), rotation (rad)]. Joint deltas: how far (rad) each joint input
   /// may lead its current joint, one value or one per joint (an anti-windup bound).
   std::vector<mochi::real> maxLead{};
-  /// Joint inputs only.
+  /// Joint inputs: what each new target is clamped to, `names::kJointTargetClamp*`: "none",
+  /// "limits" (each joint's range, so that a held target cannot wind past a limit) or "soft_limits"
+  /// (the slot's SlotBot::softLimitFactor of each joint's range about its middle). Empty: what the
+  /// deprecated clampToSoftLimits and clampToLimits say (JointTargetClampOf), "none" without them,
+  /// as Isaac Lab's and mjlab's joint actions, whose held targets can leave the range. Not with
+  /// either of them.
+  std::string jointTargetClamp;
+  /// Old spelling for `soft_limits`. Joint inputs only.
   bool clampToSoftLimits = false;
-  /// Joint deltas: true clamps each new target to the joint's range (to the soft limits with
-  /// clampToSoftLimits, which clamps either way), so that a held target cannot wind past a limit.
-  /// Default false, as Isaac Lab's and mjlab's joint actions: a held target can leave the range.
-  /// Any other slice takes it without effect, as a resolved dump written before the default
-  /// changed sets it on every slice.
+  /// Deprecated for jointTargetClamp "limits": joint deltas clamp to each joint's range (to the
+  /// soft limits with clampToSoftLimits, which clamps either way). Any other slice takes it without
+  /// effect, as a resolved dump written before the default changed sets it on every slice.
   bool clampToLimits = false;
   /// Joint inputs and pose deltas from measured.
   std::optional<mochi::real> ema{};
@@ -434,8 +439,9 @@ struct ActionSpec {
   MOCHI_FIELD(clip)
   MOCHI_FIELD(maxStep);
   MOCHI_FIELD(maxLead);
-  MOCHI_FIELD(clampToSoftLimits);
-  MOCHI_FIELD(clampToLimits);
+  MOCHI_FIELD(jointTargetClamp) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(clampToSoftLimits) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(clampToLimits) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(ema)
   MOCHI_FIELD(warmupS) MOCHI_ATTRIBUTE(Units("s"));
   MOCHI_FIELD(substeps);
@@ -1537,6 +1543,10 @@ struct PhysicsProfileSettings {
 /// The settings `config`'s physicsProfile gives (none for an empty or unknown one), each replaced
 /// by the lab's own key where it sets one.
 [[nodiscard]] PhysicsProfileSettings ResolvePhysicsProfile(LabConfig const& config);
+
+/// Use the explicit clamp if set. Otherwise, use `soft_limits` if the soft-limit flag is set,
+/// `limits` for a delta with the limit flag set, or `none`.
+[[nodiscard]] std::string_view JointTargetClampOf(ActionSpec const& slice);
 
 /// LoadLabFile's checks, for a config from anywhere; TaskEnv makes them when it is built. Defaults
 /// feature names to their features. Returns the first problem, or empty.

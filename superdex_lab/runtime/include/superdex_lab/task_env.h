@@ -358,9 +358,9 @@ class TaskEnv final : public Env {
 
     bool operator==(InertKey const&) const = default;
   };
-  /// The lab's inert keys, in the lab's order, as one table of rules finds them: clampToLimits on
-  /// an absolute joint slice (no deltaFrom), which builds no clamp. The env warns of each once per
-  /// process and lab, and EngineSettings lists each.
+  /// The lab's inert keys, in the lab's order, as one table of rules finds them: the deprecated
+  /// clampToLimits on an absolute joint slice (no deltaFrom), which builds no clamp. The env warns
+  /// of each once per process and lab, and EngineSettings lists each.
   [[nodiscard]] std::vector<InertKey> const& InertKeys() const;
   /// The draws of pose-class offsets the last reset took: 1 unless the lab's reset rule refused a
   /// draw (see ResetValidity), at most its retries + 1.
