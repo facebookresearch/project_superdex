@@ -20,6 +20,9 @@
 #include "Modules/ModuleInterface.h"
 #include "Modules/ModuleManager.h"
 
+/** Logs messages from the SuperDex Robotics module. */
+SUPERDEXROBOTICS_API DECLARE_LOG_CATEGORY_EXTERN(LogSuperDexRobotics, Log, All);
+
 // forward declarations
 namespace superdex::robotics {
 class RoboticsContext;

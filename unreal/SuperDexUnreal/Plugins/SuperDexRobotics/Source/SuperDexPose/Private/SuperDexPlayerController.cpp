@@ -24,6 +24,44 @@
 #include "SuperDexPoseSubsystem.h"
 #include "SuperDexPoseTypes.h"
 
+namespace {
+bool HasPawnPoseableList(const ASuperDexPlayerPawn* Pawn, ESuperDexHandedness Handedness) {
+  const ASuperDexPlayerStart* Start = Pawn ? Pawn->SuperDexPlayerStart.Get() : nullptr;
+  return IsValid(Start) &&
+      (Handedness == ESuperDexHandedness::Left ? !Start->LeftPoseableActors.IsEmpty()
+                                               : !Start->RightPoseableActors.IsEmpty());
+}
+} // namespace
+
+void ASuperDexPlayerController::NextPoseableActor(ESuperDexHandedness Handedness) {
+  if (Handedness != ESuperDexHandedness::Left && Handedness != ESuperDexHandedness::Right) {
+    return;
+  }
+  ASuperDexPlayerPawn* PossessedPawn = Cast<ASuperDexPlayerPawn>(GetPawn());
+  if (HasPawnPoseableList(PossessedPawn, Handedness)) {
+    PossessedPawn->SpawnNextPoseableActor(Handedness);
+  }
+  OnExternalPoseableCycleRequested.Broadcast(Handedness);
+}
+
+void ASuperDexPlayerController::TogglePoseableDebugViz(ESuperDexHandedness Handedness) {
+  if (Handedness != ESuperDexHandedness::Left && Handedness != ESuperDexHandedness::Right) {
+    return;
+  }
+  ASuperDexPlayerPawn* PossessedPawn = Cast<ASuperDexPlayerPawn>(GetPawn());
+  ASuperDexPoseableActor* Actor =
+      PossessedPawn ? PossessedPawn->GetPoseableActor(Handedness) : nullptr;
+  if (IsValid(Actor) || HasPawnPoseableList(PossessedPawn, Handedness)) {
+    bool& bVisible =
+        Handedness == ESuperDexHandedness::Left ? bLeftPoseableDebugViz : bRightPoseableDebugViz;
+    bVisible = !bVisible;
+    if (IsValid(Actor)) {
+      Actor->OnSetDebugVizVisibility.Broadcast(bVisible);
+    }
+  }
+  OnExternalPoseableDebugVizToggleRequested.Broadcast(Handedness);
+}
+
 bool ASuperDexPlayerController::GetPose(
     const ESuperDexHandedness Handedness,
     FSuperDexPose& OutPose) {
@@ -210,9 +248,9 @@ void ASuperDexPlayerController::BeginPlay() {
   Super::BeginPlay();
 }
 
-void ASuperDexPlayerController::OnPossess(APawn* InPawn) {
-  Super::OnPossess(InPawn);
-  PlayerPawn = Cast<ASuperDexPlayerPawn>(InPawn);
+void ASuperDexPlayerController::OnPossess(APawn* NewPawn) {
+  Super::OnPossess(NewPawn);
+  PlayerPawn = Cast<ASuperDexPlayerPawn>(NewPawn);
 }
 
 void ASuperDexPlayerController::OnUnPossess() {

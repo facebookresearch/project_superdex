@@ -39,6 +39,16 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
     Handedness);
 
 /**
+ * Broadcasts a poseable action request independently of whether the pawn handled it.
+ *
+ * @param Handedness Left or right hand targeted by the request.
+ */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
+    FPoseableActionRequested,
+    ESuperDexHandedness,
+    Handedness);
+
+/**
  * Player controller to be used with SuperDexPose.
  *
  * Manages hand pose source selection for the player. Gets pose from the pose subsystem and passes
@@ -57,6 +67,14 @@ class SUPERDEXPOSE_API ASuperDexPlayerController : public APlayerController {
   UPROPERTY(BlueprintAssignable, Category = "SuperDex Robotics|Player Controller")
   FTriggerAlignment OnDoAlginmentKeypress;
 
+  /** Broadcast on each cycle request, independently of the pawn's own poseable list. */
+  UPROPERTY(BlueprintAssignable, Category = "SuperDex Robotics|Player Controller")
+  FPoseableActionRequested OnExternalPoseableCycleRequested;
+
+  /** Broadcast on each debug toggle request, independently of the pawn's own poseables. */
+  UPROPERTY(BlueprintAssignable, Category = "SuperDex Robotics|Player Controller")
+  FPoseableActionRequested OnExternalPoseableDebugVizToggleRequested;
+
   /** SuperDexPlayerPawn possessed by this controller. */
   UPROPERTY(BlueprintReadOnly, Category = "SuperDex Robotics|Player Controller")
   ASuperDexPlayerPawn* PlayerPawn;
@@ -71,7 +89,26 @@ class SUPERDEXPOSE_API ASuperDexPlayerController : public APlayerController {
   /** Current index within the SuperDexPlayerStart's right pose sources array. */
   int RightPoseSourceIndex = 0;
 
+  bool bLeftPoseableDebugViz = false;
+  bool bRightPoseableDebugViz = false;
+
  public:
+  /**
+   * Cycles the pawn's poseable when configured and notifies all external listeners.
+   *
+   * @param Handedness Left or right hand whose poseable to cycle.
+   */
+  UFUNCTION(BlueprintCallable, Category = "SuperDex Robotics|Player Controller")
+  void NextPoseableActor(ESuperDexHandedness Handedness);
+
+  /**
+   * Toggles the pawn's poseable debug visualization and notifies all external listeners.
+   *
+   * @param Handedness Left or right hand whose debug visualization to toggle.
+   */
+  UFUNCTION(BlueprintCallable, Category = "SuperDex Robotics|Player Controller")
+  void TogglePoseableDebugViz(ESuperDexHandedness Handedness);
+
   /**
    * Get pose, using currently selected pose source (from the SuperDexPlayerStart's pose
    * sources configuration), for given handeness.
@@ -131,6 +168,6 @@ class SUPERDEXPOSE_API ASuperDexPlayerController : public APlayerController {
 
  protected:
   virtual void BeginPlay() override;
-  virtual void OnPossess(APawn* InPawn) override;
+  virtual void OnPossess(APawn* NewPawn) override;
   virtual void OnUnPossess() override;
 };
