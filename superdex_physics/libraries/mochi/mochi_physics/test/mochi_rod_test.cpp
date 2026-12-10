@@ -1313,7 +1313,9 @@ class MochiRodSurfaceMeshes : public test::MochiSceneTestBase {
     }
   }
 
-  // Verify skinning Jacobian FD consistency at reference config and after a deformation step.
+  // Verify skinning Jacobian FD consistency at reference config, after a deformation step, and with
+  // the frame axes then tilted toward the element tangents. Rounding tilts them slowly over long
+  // runs; the large tilt here makes frame derivatives that assume orthogonal axes fail.
   void VerifySkinningJacobianFDAtRefAndDeformed(Actor* actor) {
     _scene->Step(0_r);
     VerifySkinningJacobianFD(actor);
@@ -1322,6 +1324,17 @@ class MochiRodSurfaceMeshes : public test::MochiSceneTestBase {
     PinRodNode(_scene, actor, 0, Real3{0_r, 0_r, 0_r});
     _scene->SetGravity({1e2_r, 2e2_r, 3e2_r});
     _scene->Step(0.1_r);
+
+    VerifySkinningJacobianFD(actor);
+
+    auto& reg = GetRegistry();
+    entt::entity const entity = GetEntity(actor);
+    auto const& polylineMesh = reg.get<CPolylineMesh const>(entity);
+    auto& pose = reg.get<CRodPose<TimeStep::Current>>(entity).value;
+    for (int e = 0; e < isize(pose.frameAxes); ++e) {
+      pose.frameAxes[e] +=
+          0.2_r * rod::ComputeRodElementTangent(polylineMesh.nodes, pose.displacements, e);
+    }
 
     VerifySkinningJacobianFD(actor);
   }

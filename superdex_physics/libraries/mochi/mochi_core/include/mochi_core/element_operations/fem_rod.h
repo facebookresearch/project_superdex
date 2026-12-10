@@ -158,22 +158,21 @@ struct RodElementFrameDifferential {
   VMatrix3x3r dBinormalDEdge;
 };
 
-// Computes the frame and its edge derivatives. currentFrameAxis must be unit length and orthogonal
-// to the deformed element tangent.
+// Computes the frame and its edge derivatives. The frame axis follows the tangent by infinitesimal
+// parallel transport, so an edge change de moves it by (c de - tangent (frameAxis . de)) / |e| and
+// the binormal by -tangent (binormal . de) / |e|, with c = tangent . frameAxis. These are exact for
+// any frame axis, including one that rounding has tilted toward the tangent (c != 0).
 MOCHI_FORCE_INLINE RodElementFrameDifferential
 ComputeRodElementFrameDifferential(Vec4r const& deformedEdge, Vec4r const& currentFrameAxis) {
-  Vec4r const tangent = Normalize<3>(deformedEdge);
+  // The smallest normal number keeps a collapsed element's tangent and derivatives zero instead of
+  // non-finite.
+  real const invLength = 1_r / (Norm<3>(deformedEdge) + std::numeric_limits<real>::min());
+  Vec4r const tangent = invLength * deformedEdge;
   Vec4r const binormal = Cross3(tangent, currentFrameAxis);
-  VMatrix3x3r const dTangentDEdge = DNormalize3(deformedEdge);
 
-  // The frame axis follows changes in the tangent by infinitesimal parallel transport.
-  VMatrix3x3r const dFrameAxisDTangent =
-      Outer3(currentFrameAxis, tangent) - Outer3(tangent, currentFrameAxis);
-  VMatrix3x3r const dFrameAxisDEdge = Dot3x3(dFrameAxisDTangent, dTangentDEdge);
-
-  // Differentiate binormal = tangent x frameAxis, including both tangent and frame-axis motion.
-  VMatrix3x3r const dBinormalDEdge =
-      Dot3x3(Outer3(binormal, tangent) - Skew3(currentFrameAxis), dTangentDEdge);
+  VMatrix3x3r const dFrameAxisDEdge = invLength *
+      (VDiagonalMatrix<3>(Dot<3>(tangent, currentFrameAxis)) - Outer3(tangent, currentFrameAxis));
+  VMatrix3x3r const dBinormalDEdge = Outer3(-invLength * tangent, binormal);
   return {tangent, binormal, dFrameAxisDEdge, dBinormalDEdge};
 }
 
@@ -224,7 +223,7 @@ inline void ComputeEmbeddedPointElementJacobian(
 //   xi: Local coordinates [xi_t, xi_d, xi_b]. xi_t is a signed arc-length offset along the
 //       stretched tangent; xi_d and xi_b are length-unit offsets along frame axis and binormal.
 //   invReferenceLength: 1 / |X1 - X0|, used to scale xi_t for the deformed configuration.
-//   currentFrameAxis: Current unit frame axis, orthogonal to the deformed element tangent.
+//   currentFrameAxis: Current frame axis.
 //   elementDofs: [ux0, uy0, uz0, theta0, ux1, uy1, uz1, theta1]. The twist DoFs are zero in the
 //       stored pose because they are recentered each time step.
 //   outJacobian: 3x8 Jacobian of embedded-point position with respect to the element DoFs.

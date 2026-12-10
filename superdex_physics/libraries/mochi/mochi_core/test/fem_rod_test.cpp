@@ -421,6 +421,23 @@ TEST_F(FemRodEmbeddingTest, ComputeEmbeddedPointElementJacobian_FiniteDifference
       }
     }
   }
+
+  // A collapsed element gets zero frame derivatives, so at xi_t = 0 its Jacobian is the midpoint's.
+  NdArray<real, 3, kElementDofs> collapsedJac;
+  ComputeEmbeddedPointElementJacobian(
+      _X0,
+      _X0,
+      testXi[3],
+      invReferenceLength,
+      _refFrameAxis,
+      MakeConstSpan(zeroDofs),
+      collapsedJac);
+  NdArray<real, 3, kElementDofs> midpointJac = {};
+  for (int i = 0; i < 3; ++i) {
+    midpointJac[i][i] = 0.5_r;
+    midpointJac[i][fem::kNumRodFields + i] = 0.5_r;
+  }
+  EXPECT_EQ(midpointJac, collapsedJac);
 }
 
 // The four rod kernels (gravity, inertia, axial stress, bend/twist stress) are covered by
