@@ -119,23 +119,19 @@ Independent islands limit the size of each numerical system and may be solved co
 
 [`SetForceSingleIsland(true)`](pathname:///generated/api/latest/cpp/classsuperdex_1_1Scene.html) / [`set_force_single_island(True)`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.Scene.set_force_single_island) forces all actors into one island. This is a debugging aid for investigating partitioning behavior and normally hurts performance.
 
-### Experimental Sleeping
+### Sleeping
 
-:::warning Experimental
-Island sleeping is a work in progress, is disabled by default, and may change or be removed in future releases.
-:::
-
-Sleeping lets settled islands skip simulation work until a relevant API change or contact with an awake actor wakes them. Enable it per scene with `experimental::SetSleepParams` in C++ or [`sdp.experimental.set_sleep_params`](../api_reference/python.mdx) in Python:
+Sleeping lets settled islands skip simulation work until a relevant API change or contact with an awake actor wakes them. It is disabled by default. Enable it per scene with [`SetSleepParams`](pathname:///generated/api/latest/cpp/classsuperdex_1_1Scene.html) in C++ or [`set_sleep_params`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.Scene.set_sleep_params) in Python:
 
 ```python
-sleep_params = sdp.experimental.get_sleep_params(scene)
+sleep_params = scene.get_sleep_params()
 sleep_params.can_sleep = True
-sdp.experimental.set_sleep_params(scene, sleep_params)
+scene.set_sleep_params(sleep_params)
 ```
 
 An island goes to sleep after it has been at rest for both `minRestSteps` consecutive steps (`min_rest_steps` in Python, default 20, at least 2) and `minRestTime` (`min_rest_time`, default 0.2 s). Two heuristics judge rest. A velocity-based heuristic requires that the geometry of every actor in the island is barely moving at the end of each step, and that the solver did not diverge. A second heuristic prevents drift: it compares the actors' positions over the rest window, so motion too slow to notice in any single step, but that adds up over time, keeps the island awake. Both allow for floating-point rounding, which makes resting geometry jitter more the farther it is from the origin, especially in single precision. Longer windows are stricter; shorter windows let islands sleep sooner.
 
-Changing sleep parameters wakes all islands. Quasistatic (infinite-time-step) steps also wake them. Sleeping is unsupported in differentiable scenes and scenes owned by an IK solver; islands do not sleep while scene recording is enabled, so recording can change simulation results. Sleeping actors report `ConvergenceStatus::None` and their islands are excluded from aggregate solver statistics. See the [`SleepParams` reference](../api_reference/python.mdx) for the full contract.
+Changing sleep parameters wakes all islands. Quasistatic (infinite-time-step) steps also wake them. Sleeping is unsupported in differentiable scenes and scenes owned by an IK solver; islands do not sleep while scene recording is enabled, so recording can change simulation results. Sleeping actors report `ConvergenceStatus::None` and their islands are excluded from aggregate solver statistics. The rest heuristics may be tuned in future releases, which can change when islands fall asleep. See the [`SleepParams` reference](../api_reference/python.mdx) for the full contract.
 
 ## AsyncScene {#asyncscene}
 
