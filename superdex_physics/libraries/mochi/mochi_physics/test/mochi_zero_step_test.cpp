@@ -1357,10 +1357,14 @@ TEST_P(QueryRefreshTest, RefreshesQueriesWithoutChangingState) {
     }
   });
 
-  // Every island is assembled if a registered query requires it, none otherwise. The assembly makes
-  // the never-computed contact query available.
-  size_t const numIslands = reg.view<CIslandDescendants const>().size();
-  EXPECT_EQ(forces.size(), withAssemblyQuery ? numIslands : 0u);
+  // Every island is assembled if a registered query requires it, none otherwise. The assembly can
+  // regroup the islands, so count the actors of the assembled islands: the soft actor and the box.
+  // The assembly makes the never-computed contact query available.
+  size_t numAssembledActors = 0;
+  for (auto const& [actors, force] : forces) {
+    numAssembledActors += actors.size();
+  }
+  EXPECT_EQ(numAssembledActors, withAssemblyQuery ? 2u : 0u);
   if (withAssemblyQuery) {
     (void)box->GetContactPointsWorld(test::ExpectOK{});
   }

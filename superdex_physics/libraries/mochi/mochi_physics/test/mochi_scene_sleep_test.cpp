@@ -63,7 +63,7 @@ namespace {
 // Island sleeping parameters, including the internal ones. Designated initializers cannot name the
 // fields of SleepParamsInternal's base class.
 struct TestSleepParams {
-  bool canSleep = false;
+  bool canSleep = SleepParams{}.canSleep;
   double maxRestSpeed = SleepParamsInternal{}.maxRestSpeed;
   double maxRestDisplacement = SleepParamsInternal{}.maxRestDisplacement;
   int minRestSteps = SleepParams{}.minRestSteps;
@@ -1196,6 +1196,24 @@ TEST_F(SceneSleep, SpinningInPlaceStaysAwake) {
   Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
   actor->SetVelocity(Real3{}, Real3{0_r, kAngularSpeed, 0_r}, test::ExpectOK{});
   StepExpectAwake(actor, 200);
+}
+
+TEST_F(SceneSleep, ShapelessLinkWithMassStaysAwake) {
+  // The bob has no shape. Its bounds are a point on the joint axis, which stays still as it swings.
+  ArticulatedActorParams params;
+  params.worldFromRoot.SetTranslation(Real3{0_r, 1_r, 0_r});
+  params.joints = {
+      {.type = ArticulatedJointType::Hard},
+      {.type = ArticulatedJointType::Revolute, .axis = Real3{0_r, 0_r, 1_r}}};
+  params.links = {
+      {.parentLink = -1},
+      {.parentLink = 0,
+       .mass = 1_r,
+       .centerOfMass = Real3{0.3_r, 0_r, 0_r},
+       .momentOfInertia = Real6{0.01_r, 0_r, 0_r, 0.01_r, 0_r, 0.01_r}}};
+  Actor* actor = _scene->CreateArticulatedActor(params, test::ExpectOK{});
+  Actor const* bob = _scene->GetActor(actor->GetNestedLinkActors(test::ExpectOK{})[1]);
+  StepExpectAwake(bob, 100);
 }
 
 TEST_F(SceneSleep, OpenRodPaddingTwistDoesNotPreventSleep) {
@@ -2616,10 +2634,7 @@ TEST_F(SceneSleep, DifferentiableSceneDisablesSleep) {
   _scene->CaptureStateToBytes(captured, test::ExpectOK{});
   ASSERT_TRUE(reg.ctx<CCapturedIslands const>().snapshot.has_value());
 
-  {
-    test::ExpectLoggingInScope expectWarning(_mochiContext, LogChannel::Warning);
-    MakeSceneDifferentiableInternal(_scene, test::ExpectOK{});
-  }
+  MakeSceneDifferentiableInternal(_scene, test::ExpectOK{});
   EXPECT_FALSE(_scene->GetSleepParams().canSleep);
   EXPECT_TRUE(IsAwake(actor));
   EXPECT_TRUE(reg.ctx<CWakeUpRequests const>().regions.empty());

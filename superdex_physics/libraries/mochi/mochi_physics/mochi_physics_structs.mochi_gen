@@ -124,10 +124,13 @@ struct RenderModelParams [equality(default)] {
 // their actors report @ref ConvergenceStatus::None from @ref Actor::GetConvergenceStatus.
 // @note Islands do not sleep while the scene is recording, so recording can change the simulation results.
 // @note Sleeping is not supported in differentiable scenes or in scenes owned by an
-// @ref experimental::IKSolver.
+// @ref experimental::IKSolver, so @ref diffsim::MakeSceneDifferentiable and
+// @ref experimental::CreateIKSolver disable it.
 // @note With @ref IntegrationMethod::SymplecticDIRK12 and @ref IntegrationMethod::SymplecticDIRK22,
 // the end-of-step velocity can greatly exceed the actual motion, so islands sleep late or not at
 // all.
+// @note Islands with an articulated link that has mass but no shape do not sleep, because the
+// motion of its mass cannot be judged.
 // @warning Rest is judged from the geometry represented by collision bounds, and may miss motion of
 // other visual geometry.
 //

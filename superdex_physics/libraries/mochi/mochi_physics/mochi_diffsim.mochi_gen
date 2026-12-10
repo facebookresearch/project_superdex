@@ -98,7 +98,8 @@ struct diffsim::BackPropagationSceneStats [no_reflection] {
 // function adds internal data to support the invocation of the function @ref BackPropagate. It
 // also calls @ref experimental::ApplyImprovedConvergenceSettings, and it logs warnings when
 // overriding non-default scene or actor settings selected by the user. Consider changing those
-// settings to retain the same simulation behavior if the scene is used elsewhere. For more
+// settings to retain the same simulation behavior if the scene is used elsewhere. It also disables
+// island sleeping (@ref SleepParams::canSleep), which differentiable scenes do not support. For more
 // accurate gradients, use @ref ContactParams::frictionWithColliderNormal true (the default);
 // @ref PrepareBackPropagate warns otherwise.
 //

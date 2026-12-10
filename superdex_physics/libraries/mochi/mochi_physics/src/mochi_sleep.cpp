@@ -29,6 +29,7 @@
 #include "mochi_rod.h"
 #include "mochi_rod_pose.h"
 #include "mochi_scene_recorder.h"
+#include "mochi_shape.h"
 
 #include <mochi_core/element_operations/fem_rod.h>
 #include <mochi_core/geometry/geometry_utils.h>
@@ -567,6 +568,15 @@ static void ForEachJudgedActor(
   }
 }
 
+// Whether the actor has mass but no shape, like an articulated link with explicit inertia. Its
+// bounds are a point at its origin, which can stay still while its mass moves, e.g. on the axis of
+// a revolute joint, so the rest checks cannot see its motion. Massless links without a shape, such
+// as intermediate joint frames, cannot move anything on their own.
+[[nodiscard]] static bool HasMassWithoutShape(entt::registry const& reg, entt::entity e) {
+  auto const* inertia = ecs::TryGet<CRigidBodyInertia const>(reg, e);
+  return inertia && inertia->GetMass() > 0_r && !ecs::Has<CShape>(reg, e);
+}
+
 [[nodiscard]] static bool AreAllActorsAtRest(
     entt::registry const& reg,
     CIslandDescendants const& descendants,
@@ -581,11 +591,12 @@ static void ForEachJudgedActor(
   bool atRest = true;
   ForEachJudgedActor(
       reg, descendants, [&](entt::entity e, CConservativeStepBounds const& conservativeStepBounds) {
-        // Only the output of a solve that did not diverge can be at rest. The threshold is raised
-        // to the rounding noise of the actor's coordinates over one time step. NaN fails every
-        // comparison.
+        // Only the output of a solve that did not diverge can be at rest, and only for an actor
+        // whose motion can be judged. The threshold is raised to the rounding noise of the actor's
+        // coordinates over one time step. NaN fails every comparison.
         real const speed = GetJudgedSpeed(reg, e, conservativeStepBounds);
-        atRest = WasSolved(convergenceStatusStorage.get(e)) && speed >= 0_r &&
+        atRest = !HasMassWithoutShape(reg, e) && WasSolved(convergenceStatusStorage.get(e)) &&
+            speed >= 0_r &&
             (speed <= threshold ||
              speed <= roundingSpeedPerMeter * MaxAbsCoordinate(GetGeometryWorldAabb(reg, e)));
         return atRest;

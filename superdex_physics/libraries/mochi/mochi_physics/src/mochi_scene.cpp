@@ -3696,11 +3696,8 @@ void MakeSceneDifferentiableInternal(Scene* scene, Error& error, bool validate) 
 
   // Island sleeping is not supported in differentiable scenes.
   auto sleepParams = sceneImpl->GetSleepParams();
-  if (sleepParams.canSleep) {
-    MOCHI_LOG_WARNING("Differentiable scenes do not support island sleeping. Disabling it.");
-    sleepParams.canSleep = false;
-    sceneImpl->SetSleepParams(sleepParams, ErrorAssert{});
-  }
+  sleepParams.canSleep = false;
+  sceneImpl->SetSleepParams(sleepParams, ErrorAssert{});
 
   // Create default solver params
   reg.set<CBackPropagationSolverParams>();

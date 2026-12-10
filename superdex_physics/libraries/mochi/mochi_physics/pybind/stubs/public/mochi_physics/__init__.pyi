@@ -5465,13 +5465,19 @@ class SleepParams:
 
     Note:
         Sleeping is not supported in differentiable scenes or in scenes owned by an
-        :class:`~superdex.physics.experimental.IKSolver`.
+        :class:`~superdex.physics.experimental.IKSolver`, so
+        :func:`~superdex.physics.diffsim.make_scene_differentiable` and
+        :func:`~superdex.physics.experimental.create_ik_solver` disable it.
 
     Note:
         With :class:`SYMPLECTIC_DIRK12 <superdex.physics.IntegrationMethod>` and
         :class:`SYMPLECTIC_DIRK22 <superdex.physics.IntegrationMethod>`, the
         end-of-step velocity can greatly exceed the actual motion, so islands sleep
         late or not at all.
+
+    Note:
+        Islands with an articulated link that has mass but no shape do not sleep,
+        because the motion of its mass cannot be judged.
 
     Warning:
         Rest is judged from the geometry represented by collision bounds, and may
