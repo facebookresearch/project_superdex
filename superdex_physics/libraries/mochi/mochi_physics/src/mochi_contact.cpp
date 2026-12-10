@@ -191,7 +191,11 @@ void mochi::InitializeLinearContactSkinningJacobian(
       MOCHI_ASSERT_VERBOSE(
           physicsNode >= 0 && physicsNode < numPhysicsNodes,
           "Contact-skin embedding index is outside the physics mesh.");
-      influences.emplace_back(physicsNode, weights[embeddingIndex]);
+      // Skip zero weights, such as the padding of fixed-width embeddings, so they can't bring an
+      // otherwise unused physics node into the contacts of the triangles around this skin node.
+      if (weights[embeddingIndex] != 0_r) {
+        influences.emplace_back(physicsNode, weights[embeddingIndex]);
+      }
     }
     std::sort(influences.begin(), influences.end());
 

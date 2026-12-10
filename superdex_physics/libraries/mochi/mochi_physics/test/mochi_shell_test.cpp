@@ -1151,8 +1151,9 @@ class MochiShellContactSkinTest : public test::MochiSceneTestBase {
       model.contactSkinMesh->connectivity =
           DynamicArray<int>{Flatten(MakeConstSpan(kSkinTriangles))};
       model.contactSkinMesh->skinning.emplace();
+      // Skin nodes 0 and 1 repeat a physics node, and the last weight of skin node 2 is padding.
       model.contactSkinMesh->skinning->weightsPerNode = 3;
-      model.contactSkinMesh->skinning->indices = DynamicArray<int>{0, 0, 1, 1, 1, 2, 2, 3, 3};
+      model.contactSkinMesh->skinning->indices = DynamicArray<int>{0, 0, 1, 1, 1, 2, 2, 3, 4};
       model.contactSkinMesh->skinning->weights = DynamicArray<real>{
           extrapolateContactSkin ? -0.5_r : 0.25_r,
           extrapolateContactSkin ? -0.5_r : 0.25_r,
@@ -1161,8 +1162,8 @@ class MochiShellContactSkinTest : public test::MochiSceneTestBase {
           0.5_r,
           0.25_r,
           0.5_r,
-          0.25_r,
-          0.25_r};
+          0.5_r,
+          0_r};
     }
     return _mochiContext->CreateModelShape(model, test::ExpectOK{});
   }
@@ -1190,7 +1191,7 @@ TEST_F(MochiShellContactSkinTest, ContactSkinSelectionRequiresContactSkin) {
 }
 
 TEST_F(MochiShellContactSkinTest, AuthoredSkinIsExposedIndependentlyOfContactSelection) {
-  constexpr std::array kExpectedSkinningIndices = {0, 0, 1, 1, 1, 2, 2, 3, 3};
+  constexpr std::array kExpectedSkinningIndices = {0, 0, 1, 1, 1, 2, 2, 3, 4};
   for (bool const useContactSkin : {false, true}) {
     Actor* const actor = CreateActor(CreateShape(), useContactSkin);
     auto& reg = GetRegistry();
@@ -1276,7 +1277,7 @@ TEST_F(MochiShellContactSkinTest, SurfaceQueriesFollowPhysicsMeshAndSkinQueriesF
   }
 }
 
-TEST_F(MochiShellContactSkinTest, LinearSkinJacobianCombinesDuplicateInfluences) {
+TEST_F(MochiShellContactSkinTest, LinearSkinJacobianCombinesDuplicatesAndSkipsZeroWeights) {
   Actor* const actor =
       CreateActor(CreateShape(), /*useContactSkin=*/true, ActorBoundaryElementType::P1Q3);
   auto& reg = GetRegistry();

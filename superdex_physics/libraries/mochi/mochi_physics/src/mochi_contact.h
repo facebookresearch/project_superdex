@@ -1141,7 +1141,8 @@ void InitializeContactSkinElementColumns(
     SparseMatrixView<Real3 const> skinningJacobian,
     ContactSkinElementColumns& outColumns);
 
-// Builds the constant sparse Jacobian for a node-based linear contact-skin embedding.
+// Builds the constant sparse Jacobian for a node-based linear contact-skin embedding. Zero weights
+// in the embedding, such as the padding of fixed-width embeddings, add no Jacobian entries.
 void InitializeLinearContactSkinningJacobian(
     LinearMeshEmbedding const& embedding,
     int numPhysicsNodes,
