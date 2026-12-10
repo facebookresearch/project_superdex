@@ -158,7 +158,7 @@ class AntEnv(MochiEnv):
     | `include_contact_in_observation` | `True` | Include the contact-wrench observation |
     | `use_rotation_vector` | `False` | Represent rotations with a rotation vector |
 
-    ## Scene identity
+    ## Scene Identity
 
     `uid_fields = (use_damping, use_gravity, use_low_friction, use_high_friction)`.
     """

@@ -120,7 +120,7 @@ class CartPoleEnv(MochiEnv):
     | `use_gravity` | `True` | Apply gravity |
     | `free_pole` | `False` | Remove the pole's joint limits |
 
-    ## Scene identity
+    ## Scene Identity
 
     `uid_fields = (use_damping, use_gravity, free_pole)`. When `use_shared_scenes=True`,
     environments in the same process with matching values share one physics scene.
