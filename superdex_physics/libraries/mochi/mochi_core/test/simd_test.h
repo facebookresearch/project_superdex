@@ -187,6 +187,98 @@ void TestExp() {
       kMaxUlps);
 }
 
+// Test Tanh against std::tanh over values of both signs and every exponent including denormals,
+// every 2^-16 in [-1, 1], 2^16 steps across [-20, 20], adjacent values around every switch of the
+// range reduction's exponent and special values, each special value next to a regular one.
+template <class VecType>
+void TestTanh() {
+  using T = typename VecType::Scalar;
+  constexpr T kInf = std::numeric_limits<T>::infinity();
+  constexpr T kMax = std::numeric_limits<T>::max();
+  constexpr T kNaN = std::numeric_limits<T>::quiet_NaN();
+  // SVML's Tanh is off by up to 3.6 ulp and ours by up to 2.6: up to 3 ulp from the reference,
+  // which on Windows and macOS is the platform's double tanh (within 1.3 ulp). On wasm, it is
+  // musl's double tanh, whose error of up to 2 ulp can add a fourth.
+  constexpr bool kImpreciseReference = std::is_same_v<T, double> && MOCHI_PLATFORM_WEB;
+  constexpr int kMaxUlps = details::kUseSvml || kImpreciseReference ? 4 : 3;
+  DynamicArray<T> sweep;
+  DynamicArray<T> values;
+  for (int i = 0; i <= 1 << 16; ++i) {
+    T const v = T(-20) + T(40) * T(i) / T(1 << 16);
+    sweep.push_back(v);
+    values.push_back(v);
+  }
+  sweep.resize(RoundUp(isize(sweep), VecType::kSize), T(20));
+  for (T power = std::numeric_limits<T>::denorm_min(); power <= kMax / 2; power *= 2) {
+    for (T factor : {T(1), T(1.1), T(1.4142), T(1.5), T(1.99)}) {
+      values.push_back(power * factor);
+      values.push_back(-power * factor);
+    }
+  }
+  for (int i = -(1 << 16); i <= 1 << 16; ++i) {
+    values.push_back(T(i) / T(1 << 16));
+  }
+  for (T special : {T(0), -T(0), kInf, -kInf, kMax, -kMax, kNaN, -kNaN}) {
+    values.push_back(special);
+    values.push_back(T(1));
+  }
+
+  // Adjacent values around each |a| = (k + 1/2) ln(2) / 2 below the clamp at 20, where the exponent
+  // n of exp(-2|a|) = 2^n exp(r) switches.
+  DynamicArray<T> seams;
+  for (int k = 0; k < 58; ++k) {
+    T p = static_cast<T>((k + 0.5) * kLn2<double> / 2);
+    for (int i = 0; i < 16; ++i) {
+      p = std::nextafter(p, T(0));
+    }
+    for (int i = 0; i < 32; ++i) {
+      seams.push_back(p);
+      values.push_back(p);
+      values.push_back(-p);
+      p = std::nextafter(p, kInf);
+    }
+  }
+
+  // Evaluated in long double: glibc's double tanh is off by up to 2.2 ulp.
+  ExpectMatchesDoubleFn<VecType>(
+      [](double a) { return static_cast<double>(std::tanh(static_cast<long double>(a))); },
+      [](VecType a) { return Tanh(a); },
+      std::move(values),
+      kMaxUlps);
+
+  // Check |tanh(x)| <= 1 on [-20, 20] and around the switches of n (plus non-decreasing order on
+  // non-SVML builds; SVML's approximation is not monotonic).
+  auto checkMonotonic = [](DynamicArray<T> const& sorted) {
+    [[maybe_unused]] T prev = T(-1);
+    for (int i = 0; i + VecType::kSize <= isize(sorted); i += VecType::kSize) {
+      VecType const res = Tanh(Load<VecType>(&sorted[i]));
+      for (int j = 0; j < VecType::kSize; ++j) {
+        if constexpr (!details::kUseSvml) {
+          EXPECT_GE(res[j], prev);
+          prev = res[j];
+        }
+        EXPECT_LE(Abs(res[j]), T(1));
+      }
+    }
+  };
+  checkMonotonic(sweep);
+  checkMonotonic(seams);
+
+  // Verify +-0 sign preservation and exact +-inf saturation.
+  VecType const posZero = Tanh(VecType(T(0)));
+  VecType const negZero = Tanh(VecType(-T(0)));
+  VecType const posInf = Tanh(VecType(kInf));
+  VecType const negInf = Tanh(VecType(-kInf));
+  for (int j = 0; j < VecType::kSize; ++j) {
+    EXPECT_EQ(T(0), posZero[j]);
+    EXPECT_FALSE(std::signbit(posZero[j]));
+    EXPECT_EQ(T(0), negZero[j]);
+    EXPECT_TRUE(std::signbit(negZero[j]));
+    EXPECT_EQ(T(1), posInf[j]);
+    EXPECT_EQ(T(-1), negInf[j]);
+  }
+}
+
 // Test a unary Simd function by comparing it to a known scalar function, for a list of user-defined
 // test values. Usef ro
 template <class SimdT>

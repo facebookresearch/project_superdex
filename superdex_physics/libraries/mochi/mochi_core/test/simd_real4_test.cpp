@@ -1137,5 +1137,5 @@ TEST(Vec4r, NdArrayConversion) {
 // clang-format off
 TEST(Vec4r, Exp) { TestExp<Vec4r>(); }
 TEST(Vec4r, Ln) { TestLn<Vec4r>(); }
-MOCHI_SIMD_TEST_UNARY_FN_NEAR(Vec4r, Tanh, ([](auto a) { return std::tanh(a); }), kEps);
+TEST(Vec4r, Tanh) { TestTanh<Vec4r>(); }
 // clang-format on

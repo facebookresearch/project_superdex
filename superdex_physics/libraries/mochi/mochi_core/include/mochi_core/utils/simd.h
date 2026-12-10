@@ -588,8 +588,6 @@ MOCHI_ANY MOCHI_FORCE_INLINE std::pair<Simd<T, N>, Simd<T, N>> SinCos(Simd<T, N>
 template <class T, int N>
 MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, N> Tan(Simd<T, N> a);
 template <class T, int N>
-MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, N> Tanh(Simd<T, N> a);
-template <class T, int N>
 MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, N> ACos(Simd<T, N> a);
 template <class T, int N>
 MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, N> ASin(Simd<T, N> a);
@@ -604,6 +602,10 @@ MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, N> Exp(Simd<T, N> a);
 // Natural logarithm. Returns -inf for +-0, inf for inf, and NaN for negative and NaN inputs.
 template <class T, int N>
 MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, N> Ln(Simd<T, N> a);
+
+// Hyperbolic tangent. Returns +-0 for +-0, +-1 for +-inf, and NaN for NaN inputs.
+template <class T, int N>
+MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, N> Tanh(Simd<T, N> a);
 
 // Simd Comparisons:
 //  Comparisons are performed for each Simd elements. They return a Simd mask where result[i] has

@@ -652,6 +652,29 @@ MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, N> ATan(Simd<T, N> a) {
   }
 }
 
+namespace details {
+// P(x), where 1 + x + x^2 P(x) is Exp's minimax approximation of exp(x) for |x| <= ln(2) / 2.
+template <class T, int N>
+MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, N> ExpPolynomial(Simd<T, N> x) {
+  using V = Simd<T, N>;
+  V const z = x * x;
+  if constexpr (std::is_same_v<T, float>) {
+    V const p01 = x * T(1.6666521e-1) + T(4.9999994e-1);
+    V const p23 = x * T(8.36871e-3) + T(4.166839e-2);
+    return p01 + z * (p23 + z * T(1.3814613e-3));
+  } else {
+    static_assert(std::is_same_v<T, double>);
+    V const z2 = z * z;
+    V const p01 = x * T(1.6666666666666413e-1) + T(5.000000000000011e-1);
+    V const p23 = x * T(8.33333333349434e-3) + T(4.166666666653026e-2);
+    V const p45 = x * T(1.98412695067651e-4) + T(1.3888888943598715e-3);
+    V const p67 = x * T(2.755758627776603e-6) + T(2.4801493135021792e-5);
+    V const p89 = x * T(2.500006925707656e-8) + T(2.763023436834589e-7);
+    return (p23 * z + p01) + z2 * ((p67 * z + p45) + z2 * p89);
+  }
+}
+} // namespace details
+
 template <class T, int N>
 MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, N> Exp(Simd<T, N> a) {
   if constexpr (details::kUseSvml || Simd<T, N>::kIsEmulated) {
@@ -686,21 +709,7 @@ MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, N> Exp(Simd<T, N> a) {
     x -= n * T(1.42860682030941723212e-6);
 
     V const z = x * x;
-    V p;
-    if constexpr (std::is_same_v<T, float>) {
-      V const p01 = x * T(1.6666521e-1) + T(4.9999994e-1);
-      V const p23 = x * T(8.36871e-3) + T(4.166839e-2);
-      p = p01 + z * (p23 + z * T(1.3814613e-3));
-    } else {
-      static_assert(std::is_same_v<T, double>);
-      V const z2 = z * z;
-      V const p01 = x * T(1.6666666666666413e-1) + T(5.000000000000011e-1);
-      V const p23 = x * T(8.33333333349434e-3) + T(4.166666666653026e-2);
-      V const p45 = x * T(1.98412695067651e-4) + T(1.3888888943598715e-3);
-      V const p67 = x * T(2.755758627776603e-6) + T(2.4801493135021792e-5);
-      V const p89 = x * T(2.500006925707656e-8) + T(2.763023436834589e-7);
-      p = (p23 * z + p01) + z2 * ((p67 * z + p45) + z2 * p89);
-    }
+    V const p = details::ExpPolynomial(x);
 
     // 2^n, from its biased exponent in the low bits of `t`.
     V const scale = ReinterpretCast<V>(ReinterpretCast<VI>(t) << kMantissaBits);
@@ -792,7 +801,44 @@ MOCHI_ANY MOCHI_FORCE_INLINE Simd<T, N> Tanh(Simd<T, N> a) {
     // Simd<T, N>::Tanh only implemented in this case.
     return Simd<T, N>::Tanh(a);
   } else {
-    return MOCHI_SIMD_MEMBERWISE_FALLBACK(T, N, std::tanh, a);
+    // tanh(|a|) = num / (2 - num), with num = 1 - exp(-2|a|), and exp(-2|a|) = 2^n (1 + e) as in
+    // Exp: n = round(-2|a| / ln(2)) and e = exp(r) - 1 = r + r^2 P(r), where r = -2|a| - n ln(2).
+    // num = (1 - 2^n) - 2^n e keeps its relative accuracy for small |a|, where 2^n = 1. XOR
+    // restores the sign, so tanh(-0) = -0.
+    using V = Simd<T, N>;
+    using VI = Simd<std::conditional_t<std::is_same_v<T, float>, int32_t, int64_t>, N>;
+    using I = typename VI::Scalar;
+    constexpr int kMantissaBits = std::numeric_limits<T>::digits - 1;
+    constexpr int kExponentBias = std::numeric_limits<T>::max_exponent - 1;
+    constexpr T kTwoOverLn2 = T(2) / kLn2<T>;
+    V const signBit = a & V(T(-0.0));
+
+    // -|a|, clamped to -20, past which tanh rounds to 1, so n >= -58. Doubling -|a| by addition
+    // leaves `y - n ln(2)` a single product to contract. A NaN fails the comparison, so it
+    // propagates.
+    V const negAbs = a | V(T(-0.0));
+    V const x = Select(negAbs < V(T(-20)), V(T(-20)), negAbs);
+
+    // Adding 1.5 * 2^kMantissaBits + kExponentBias rounds 2x / ln(2) to `n` and leaves
+    // n + kExponentBias, the biased exponent of 2^n, in the low mantissa bits of `t`. Double splits
+    // ln(2) as Exp does. Float needs only one constant: its error, n (ln(2) - kLn2), reaches num
+    // scaled by 2^n, which keeps it below 0.07 ulp.
+    V const shift(T(1.5) * static_cast<T>(I{1} << kMantissaBits) + T(kExponentBias));
+    V const t = x * kTwoOverLn2 + shift;
+    V const n = t - shift;
+    V const scale = ReinterpretCast<V>(ReinterpretCast<VI>(t) << kMantissaBits);
+    V const y = x + x;
+    V r;
+    if constexpr (std::is_same_v<T, float>) {
+      r = y - n * kLn2<T>;
+    } else {
+      static_assert(std::is_same_v<T, double>);
+      r = y - n * T(0.693145751953125) - n * T(1.42860682030941723212e-6);
+    }
+
+    V const e = details::ExpPolynomial(r) * (r * r) + r;
+    V const num = (T(1) - scale) - scale * e;
+    return (num / (T(2) - num)) ^ signBit;
   }
 }
 

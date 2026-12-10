@@ -1253,5 +1253,5 @@ MOCHI_SIMD_TEST_BINARY_BITWISE_OP(Vec8r, BitwiseXOR, ^);
 
 TEST(Vec8r, Exp) { TestExp<Vec8r>(); }
 TEST(Vec8r, Ln) { TestLn<Vec8r>(); }
-MOCHI_SIMD_TEST_UNARY_FN_NEAR(Vec8r, Tanh, ([](auto a) { return std::tanh(a); }), kEps);
+TEST(Vec8r, Tanh) { TestTanh<Vec8r>(); }
 // clang-format on
