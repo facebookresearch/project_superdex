@@ -1,7 +1,7 @@
 {
   "metadata": {
     "name": "Wuji walk mr (abduction 0.2 N m), Wuji Hand 2.2 skinned, rigid tips",
-    "description": "wuji_walk_mr_abd02_wuji22_skinned.superdex_scene with its hand swapped for the rigid-tips hand wuji22/bots/wuji_hand2_2_right_registry_skinned_rigid_tips.superdex_bot: the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips_right's two changes). Everything else is the source scene's."
+    "description": "The skinned Wuji Hand 2.2 scene of this task with its hand swapped for the rigid-tips hand wuji22/bots/wuji_hand2_2_right_registry_skinned_rigid_tips.superdex_bot: the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips_right's two changes). Everything else is the source scene's."
   },
   "scene": {
     "baseScene": "./scene/g1_flat_full_collision.mochi_scene",

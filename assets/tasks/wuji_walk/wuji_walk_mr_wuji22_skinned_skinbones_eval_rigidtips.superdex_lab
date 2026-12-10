@@ -2,7 +2,7 @@
   "base": "wuji_walk_mr_wuji22_skinned_skinbones_rigidtips.superdex_lab",
   "metadata": {
     "name": "Wuji walk mr, eval, Wuji Hand 2.2 skinned with rigid tips, skin contact bones",
-    "description": "Rigid-tips variant of wuji_walk_mr_wuji22_skinned_skinbones_eval.superdex_lab: its base is wuji_walk_mr_wuji22_skinned_skinbones_rigidtips.superdex_lab, so only the scene changes (rigid tips). Like that lab, it is wuji_walk_mr_wuji22_skinned_eval.superdex_lab on the skin-contact-bones base, so the robot slot sets skinContactBones; everything else (foot_a, foot_b and the walk metrics) is that eval lab's. The base's reset events start the episode out of contact; see wuji_walk_mr_wuji22_skinned_skinbones_rigidtips.superdex_lab."
+    "description": "Rigid-tips variant of the skinned Wuji Hand 2.2 walk eval lab on the skin-contact-bones base: its base is wuji_walk_mr_wuji22_skinned_skinbones_rigidtips.superdex_lab, so only the scene changes (rigid tips). Like that lab, it is the skinned Wuji Hand 2.2 walk eval lab on the skin-contact-bones base, so the robot slot sets skinContactBones; everything else (foot_a, foot_b and the walk metrics) is that eval lab's. The base's reset events start the episode out of contact; see wuji_walk_mr_wuji22_skinned_skinbones_rigidtips.superdex_lab."
   },
   "commands": [
     {

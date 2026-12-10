@@ -1,7 +1,7 @@
 {
   "metadata": {
     "name": "Reach FR3 + Wuji left, Wuji Hand 2.2 skinned, rigid tips",
-    "description": "reach_fr3_wuji_left_wuji22_skinned.superdex_lab on its scene's rigid-tips copy (../wuji22/lab_scenes/fr3_tabletop_wuji22_skinned_rigidtips.superdex_scene): the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips hand's two changes). Robots: ../wuji22/wuji22_robots_rigidtips.superdex_robots (the source's robots with the rigid-tips bots, so the lab finds its robot entry). Everything else is the source lab's."
+    "description": "The skinned Wuji Hand 2.2 lab of this task on its scene's rigid-tips copy (../wuji22/lab_scenes/fr3_tabletop_wuji22_skinned_rigidtips.superdex_scene): the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips hand's two changes). Robots: ../wuji22/wuji22_robots_rigidtips.superdex_robots (the source's robots with the rigid-tips bots, so the lab finds its robot entry). Everything else is the source lab's."
   },
   "scene": "../wuji22/lab_scenes/fr3_tabletop_wuji22_skinned_rigidtips.superdex_scene",
   "task": "reach.superdex_task",

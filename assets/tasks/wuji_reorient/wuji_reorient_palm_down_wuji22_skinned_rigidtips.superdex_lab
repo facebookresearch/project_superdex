@@ -2,7 +2,7 @@
   "base": "wuji_reorient.base.superdex_lab",
   "metadata": {
     "name": "Wuji palm-down cube reorientation, Wuji Hand 2.2 skinned, rigid tips",
-    "description": "wuji_reorient_palm_down_wuji22_skinned.superdex_lab on its scene's rigid-tips copy (wuji_reorient_palm_down_wuji22_skinned_rigidtips.superdex_scene): the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips_right's two changes). Robots: wuji22/wuji22_robots_rigidtips.superdex_robots (the same with the rigid-tips bot). Everything else is the source lab's."
+    "description": "The skinned Wuji Hand 2.2 lab of this task on its scene's rigid-tips copy (wuji_reorient_palm_down_wuji22_skinned_rigidtips.superdex_scene): the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips_right's two changes). Robots: wuji22/wuji22_robots_rigidtips.superdex_robots (the same with the rigid-tips bot). Everything else is the source lab's."
   },
   "scene": "wuji_reorient_palm_down_wuji22_skinned_rigidtips.superdex_scene",
   "task": "wuji_reorient_palm_down.superdex_task",

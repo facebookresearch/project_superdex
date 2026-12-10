@@ -1,7 +1,7 @@
 {
   "metadata": {
     "name": "Tianji tabletop (side mount, side_stationy), Wuji Hand 2.2 skinned, rigid tips",
-    "description": "tianji_tabletop_side_stationy_wuji22_skinned.mochi_bot_scene with its hand swapped for the rigid-tips hand wuji22/bots/tianji_wuji22_side_stationy_right_tabletop_skinned_rigid_tips.superdex_bot: the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips hand's two changes). Everything else is the source scene's."
+    "description": "The side-mounted Tianji tabletop scene (at the station's y) with the skinned Wuji Hand 2.2, with its hand swapped for the rigid-tips hand wuji22/bots/tianji_wuji22_side_stationy_right_tabletop_skinned_rigid_tips.superdex_bot: the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips hand's two changes). Everything else is the source scene's."
   },
   "scene": {
     "baseScene": "@bots/lab_scenes/tianji_side_tabletop/tabletop_side.mochi_scene",

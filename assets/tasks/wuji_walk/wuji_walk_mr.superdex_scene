@@ -1,7 +1,7 @@
 {
   "metadata": {
     "name": "Wuji walk mr",
-    "description": "Free Wuji Hand 2 (right) upside down on its middle and ring fingertips, Baoding parity actuator; written by generate.py"
+    "description": "Free Wuji Hand 2 (right) upside down on its middle and ring fingertips, Wuji joint PD actuator; written by generate.py"
   },
   "scene": {
     "baseScene": "./scene/g1_flat_full_collision.mochi_scene",

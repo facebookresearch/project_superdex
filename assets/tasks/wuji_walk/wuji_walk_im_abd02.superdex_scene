@@ -1,7 +1,7 @@
 {
   "metadata": {
     "name": "Wuji walk im (abduction 0.2 N m)",
-    "description": "Free Wuji Hand 2 (right) upside down on its index and middle fingertips, Baoding parity actuator, finger abduction effort at the bot's 0.2 N m; written by generate.py"
+    "description": "Free Wuji Hand 2 (right) upside down on its index and middle fingertips, Wuji joint PD actuator, finger abduction effort at the bot's 0.2 N m; written by generate.py"
   },
   "scene": {
     "baseScene": "./scene/g1_flat_full_collision.mochi_scene",

@@ -19,7 +19,7 @@ the other fingers are arms. See README.md.
 
 Run from this directory: ``fbpython generate.py``. The G1 files are read, never written.
 
-- ``wuji_walk_<v>.superdex_scene``: the hand on the Baoding parity actuator, in its start pose.
+- ``wuji_walk_<v>.superdex_scene``: the hand on the Wuji joint PD actuator (wuji_reorient/controllers/wuji_hand_jsc.superdex_controller's gains), in its start pose.
 - ``wuji_walk_<v>_abd02.superdex_scene``: the same with the finger abduction effort at the bot's
   own 0.2 N m.
 - ``wuji_walk_<v>.superdex_lab``: the train lab.
@@ -49,7 +49,8 @@ JOINTS = [
     "joint_23_ring_finger_mcp_flex", "joint_24_ring_finger_mcp_abd", "joint_25_ring_finger_pip", "joint_26_ring_finger_dip",
     "joint_30_pinky_mcp_flex", "joint_31_pinky_mcp_abd", "joint_32_pinky_pip", "joint_33_pinky_dip",
 ]  # fmt: skip
-# Baoding parity actuator (baoding_wuji.superdex_lab's end_effector), in JOINTS order.
+# The Wuji joint PD actuator (the gains of wuji_reorient/controllers/wuji_hand_jsc.superdex_controller),
+# in JOINTS order.
 KP = [1.354985, 2.198821, 0.886467, 0.654026, 1.345207, 0.88946, 0.779361, 0.656424, 1.299313, 0.942641,
       0.73725, 0.710314, 1.276892, 1.013334, 0.859159, 0.648064, 1.102915, 0.910201, 0.861968, 0.656704]  # fmt: skip
 KD = [0.04769, 0.062838, 0.027982, 0.020457, 0.047402, 0.027239, 0.024489, 0.020508, 0.045699, 0.027846,
@@ -118,7 +119,7 @@ def scene(v: str, abduction_limit: float | None = None) -> dict:
         "metadata": {
             "name": f"Wuji walk {v}"
             + (" (abduction 0.2 N m)" if abduction_limit else ""),
-            "description": f"Free Wuji Hand 2 (right) upside down on its {legs} fingertips, Baoding parity actuator"
+            "description": f"Free Wuji Hand 2 (right) upside down on its {legs} fingertips, Wuji joint PD actuator"
             + (
                 ", finger abduction effort at the bot's 0.2 N m"
                 if abduction_limit
