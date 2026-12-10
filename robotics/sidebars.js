@@ -44,7 +44,7 @@ function internalCategoryItems() {
         'internal/asset_catalog_namespaces',
         {
           type: 'category',
-          label: 'SuperDex Teleop (internal)',
+          label: 'SuperDex Teleop (Internal)',
           items: ['internal/superdex_teleop/pick_place_loop'],
         },
       ],

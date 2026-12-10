@@ -303,7 +303,7 @@ one of three forms:
   against a tagged directory, used to reach assets in a *different* root (see
   below).
 
-### The `//` root
+### The `//` Root
 
 A `.superdex_root` marker file defines the root of a bot asset tree. A `//` path
 is relative to the directory containing the nearest `.superdex_root` (walking up
@@ -312,7 +312,7 @@ under that same root** — i.e. in a folder tree whose top contains a
 `.superdex_root` file. Absolute paths and `..` components are rejected, so all
 references stay contained within the root.
 
-### Cross-root references with `@`
+### Cross-Root References with `@`
 
 To reference assets that live in a *separate* root tree, a `.superdex_root` file
 can declare named tags. It is a JSON object mapping each `@tag` to another root
@@ -329,7 +329,7 @@ A path of the form `@shared/grippers/2f_85.superdex_bot` then resolves inside th
 `@shared` root. This lets bots compose parts across independently-versioned asset
 trees while keeping each tree self-contained.
 
-### Example layout
+### Example Layout
 
 Putting it together — two roots, each marked by a `.superdex_root`, with a
 composite bot that references sibling bots via `//` and a cross-root sensor via
@@ -400,7 +400,7 @@ bots_context = robotics.create_context()
 bot = robotics.create_bot(scene, bot_prefab, bots_context)
 ```
 
-## See also
+## See Also
 
 - [Bots](./bots.mdx)
 - [Bot Assets](./assets/bot_assets.mdx) — the arm/hand/combo prefabs we ship.

@@ -75,7 +75,7 @@ and is limited to two choices:
 **Import Notes** lists anything in the file that Studio skipped, and any mesh it
 references that could not be found.
 
-#### Render and Collision sources
+#### Render and Collision Sources
 
 A URDF link describes its geometry twice: `<visual>` geometry for display
 (usually COLLADA `.dae` meshes) and `<collision>` geometry for physics (usually
@@ -158,7 +158,7 @@ cannot be resolved shows up in the wizard as a missing mesh with its original
 text, rather than silently reading as "no mesh here".
 :::
 
-#### Links with several geometries
+#### Links with Several Geometries
 
 A link can carry several pieces of geometry: a URDF link may declare several
 `<visual>` and `<collision>` elements, and MuJoCo bodies usually do. Pieces can be
@@ -219,7 +219,7 @@ default parameters — you can fine-tune either one per model after import in th
 
 Both only apply during conversion; copied collision models are left as they are.
 
-#### Collision recipes
+#### Collision Recipes
 
 Studio builds each converted collision model with a processing recipe, the same
 kind of modifier stack you build in the [Model Editor](../model_editor.mdx). A
@@ -253,7 +253,7 @@ superdex_studio --process <bot>/intermediates/<model>.StudioProcessing.json
 With **Keep Recipes** off, the recipes run from a temporary folder and nothing is
 kept but the collision models. Render models are built directly, without recipes.
 
-### Per-link control
+### Per-Link Control
 
 If the blanket choices are not enough — say one link's visual mesh is missing, or
 a single gripper finger needs different treatment — the **Render Models** and
@@ -348,7 +348,7 @@ bot and inspect the imported render and collision geometry.
   caption="From Import to an open bot."
 />
 
-## Where to go next
+## Where to Go Next
 
 - **[Editing](./editing.mdx)** — open the
   imported bot, work through its hierarchy, links, joints, and contact.

@@ -21,7 +21,7 @@ is different from the application-driven controller/actuator loop. See
 [Sensor Graphs](./sensor_graphs.mdx) for post-physics acquisition and timestamped
 sample reads.
 
-## One shape, three kinds
+## One Shape, Three Kinds
 
 Every component, whatever its kind:
 
@@ -47,7 +47,7 @@ That common surface is the same for all three:
 
 The C++ names are the PascalCase equivalents (`IsValid()`, `GetName()`, …).
 
-## How the three differ
+## How the Three Differ
 
 | | Actor | Where it can live | How params arrive |
 |---|---|---|---|
@@ -74,7 +74,7 @@ chaining through the actor's transform when there is one.
 act on or with respect to the joint of that link. There is no scene-level
 actuator as an actuator with nothing to act on is not meaningful.
 
-## What the framework does, and what you wire
+## What the Framework Does, and What You Wire
 
 The framework **creates and owns** components. Loading a `.superdex_bot` will
 create and associate any sensors and actuators declared on that bot. The context
@@ -104,7 +104,7 @@ So the division is:
 - **You**: reading sensors, computing outputs, applying them, and the order it
   all happens in.
 
-## The anatomy of a component
+## The Anatomy of a Component
 
 Every component is assembled from the same three pieces:
 
@@ -152,7 +152,7 @@ vectors and apply the sum. Watch out for unintended overlap due to controller
 configuration as this can cause controllers to fight over DOFs or make the sum
 exceed your robot's effort limits.
 
-## Built-in types
+## Built-In Types
 
 | Type name | Kind | What it does |
 |-----------|------|--------------|
@@ -178,7 +178,7 @@ transmissions and tendons are separate physics mechanisms; see
 [Bots](./bots.mdx#mechanical-coupling).
 :::
 
-## Wiring it together
+## Wiring It Together
 
 A complete drive loop: create the components on a bot, configure them, then run
 the four beats every step. This is the glue code the framework leaves to you.
@@ -310,7 +310,7 @@ end-effector plus a joint-space PD driving the hand's fingers, which is exactly
 what the [OSC + JSC control](./examples/control/osc_jsc_control.md) example does.
 Arbitrating between them is part of the glue you own.
 
-## Writing & registering your own components
+## Writing & Registering Your Own Components
 
 The built-in components cover common cases; beyond them you write your own types
 or use types created by others. You can **register** your new types with the
@@ -344,7 +344,7 @@ to help your type be easily readable by others — `Params`, `Obsv`, `Target`.
 Everything else (the methods that actually do the work) is free to use whatever
 signature suits it best.
 
-### A controller
+### A Controller
 
 A controller adds the one hook the other kinds do not have:
 `ConfigureFromSceneEntry`. C++ requires it; the Python shim calls it only if
@@ -508,7 +508,7 @@ Span<real const> const efforts = myController->ComputeOutput(obsv, target, error
 </TabItem>
 </Tabs>
 
-### A sensor
+### A Sensor
 
 A sensor's params arrive at construction. It does not have a `Target` since it
 measures rather than drives. The signal type is yours: there is no common
@@ -519,7 +519,7 @@ draws it.
 
 A Python sensor is created, owned and found like a C++ one, but it is not a
 [sensor graph](./sensor_graphs.mdx) node and the framework does not reset it;
-see [Python sensors](./making_a_sensor.mdx#python-sensors) for what it does and
+see [Python Sensors](./making_a_sensor.mdx#python-sensors) for what it does and
 does not do.
 
 <Tabs groupId="language">
@@ -665,7 +665,7 @@ MySignal const signal = mySensor->ComputeSignal(obsv, error);
 </TabItem>
 </Tabs>
 
-### An actuator
+### An Actuator
 
 An actuator models one joint's hardware: it takes the effort something upstream
 asked for and returns what that joint would actually deliver, after a gear
@@ -822,7 +822,7 @@ real const effort = myActuator->ComputeEffort(obsv, target, error);
 :::note Retrieving a Python component
 Resolving a handle with `bots_context.get_sensor(handle)` gives you the
 `SensorBase` — only the shared surface from
-[One shape, three kinds](#one-shape-three-kinds), not your `compute_signal` or
+[One Shape, Three Kinds](#one-shape-three-kinds), not your `compute_signal` or
 `set_params`. To reach your own methods call
 `get_python_sensor(bots_context, handle)`: it returns your Python instance, or
 `None` if the handle is invalid or names a C++ sensor. `get_python_controller`

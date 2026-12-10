@@ -22,7 +22,7 @@ one arm each, so every controller gets its own target and its own torque vector
 and the vectors simply add. The JSC spans the whole actor, so only its finger
 entries are kept.
 
-### Sides, links, and finger joints
+### Sides, Links, and Finger Joints
 
 Each OSC controller acts on the chain of joints between a base and an
 end-effector link. The base is the arm's mount on the torso and the end-effector
@@ -42,7 +42,7 @@ FINGER_JOINT_TOKEN = "finger_joint"
 FINGER_TRAVEL_FRACTION = 0.9
 ```
 
-### Initializing the engine and scene
+### Initializing the Engine and Scene
 
 Initialize the physics engine before creating scenes or actors.
 `num_worker_threads=0` runs single-threaded; pass `-1` to auto-select. SuperDex
@@ -66,7 +66,7 @@ for i in range(len(bot_prefab.links)):
     bot_prefab.links[i].has_gravity = False
 ```
 
-### Finding the finger DOFs
+### Finding the Finger DOFs
 
 Find the finger DOFs and how far each one may travel. This numbers them in bot DOF
 space: the prefab's joint order, skipping the root joint, and every moving joint
@@ -115,7 +115,7 @@ num_root_dofs = bot_actor.get_articulated_shape_info().dof_info[0].get_size()
 finger_dof_indices = np.array(finger_dofs, dtype=np.int32) + num_root_dofs
 ```
 
-### One OSC controller per arm
+### One OSC Controller per Arm
 
 `initialize()` resolves the base and end-effector links by name and figures out
 which DOFs lie between them. The two chains are disjoint, so the two controllers
@@ -142,7 +142,7 @@ for side in SIDES:
     arm_oscs.append(osc)
 ```
 
-### The JSC controller pinching the fingers
+### The JSC Controller Pinching the Fingers
 
 JSC has no notion of a sub-chain: its gains, its target pose, and its output are
 all sized to the full actor. Only its finger entries are harvested below:
@@ -172,7 +172,7 @@ finger_open = (
 )
 ```
 
-### The circle targets
+### The Circle Targets
 
 The torso is welded to the world, so `world_from_root` is constant and can be
 captured once to convert world-frame targets into the root frame OSC expects. Each
@@ -203,7 +203,7 @@ sweep_directions = (1.0, -1.0)
 pinch_period = 0.8
 ```
 
-### The control loop
+### The Control Loop
 
 Declare the scene's coordinate convention so the debugger renders it the right
 way up (FLU: X-forward, Y-left, Z-up). This must come before `attach()`, which

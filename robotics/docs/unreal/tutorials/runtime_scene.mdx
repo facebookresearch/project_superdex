@@ -16,11 +16,11 @@ scene, and a level mirrors it. For how this differs from an editor-authored leve
 :::note What this tutorial does not cover
 This tutorial loads a scene and shows its base scene and prefabs simulating. Creating the scene's
 bots and driving them from tracked hands takes C++ (see
-[Driving the scene's bots](../runtime_loading.mdx#driving-the-scenes-bots)). To see that working,
+[Driving the Scene's Bots](../runtime_loading.mdx#driving-the-scenes-bots)). To see that working,
 start from the example below.
 :::
 
-## Try the example first
+## Try the Example First
 
 Open `/SuperDexExamples/RuntimeSceneLoad/L_RuntimeSceneLoad` and click **Play**, or use **VR
 Preview** for tracked hands. It loads the repository's `runtime_scene_load` scene and its tasks,
@@ -30,7 +30,7 @@ with **Ctrl+A** and **Alt+A**, and step through the tasks with **B** and **N**. 
 actor behind it and its settings. The rest of this tutorial builds the smallest level that loads
 a scene of your own.
 
-## 1. Get a scene file
+## 1. Get a Scene File
 
 Use any `.superdex_scene` or `.superdex_scene_archive`, for example one authored in the
 <ProjectSuperdexLink site="studio" path="docs/scene_editor/">SuperDex Studio Scene Editor</ProjectSuperdexLink>. An archive is
@@ -41,7 +41,7 @@ key press), call `ExportSuperDexBotScene` with an `ExportName` and an `OutputDir
 the level in the editor and trigger it. It writes `<OutputDir>.superdex_scene_archive`, pausing
 the simulation while it exports.
 
-## 2. Make a viewer level
+## 2. Make a Viewer Level
 
 Create a new level for viewing the scene. It must not contain SuperDex Physics components or a
 `MochiSceneSettingsActor`: the scene file is the only source of physics actors and settings, and
@@ -51,7 +51,7 @@ the load fails if the physics scene already holds actors. Then:
 2. Add an empty actor, and add a `SuperDexBotSceneVisualizationComponent` to it.
 3. Save the level, for example as `/Game/L_SceneViewer`.
 
-## 3. Launch with the scene
+## 3. Launch with the Scene
 
 Pass the scene with `-SuperDexSceneFile=`, using an absolute path. From the editor executable:
 
@@ -63,7 +63,7 @@ Launching the editor itself with `-SuperDexSceneFile=` also works: each **Play**
 loads the file. For a packaged build, add the level to `MapsToCook` and pass the same argument to
 the packaged executable.
 
-## 4. Check the load
+## 4. Check the Load
 
 The output log reports the result:
 
@@ -80,11 +80,11 @@ The output log reports the result:
   caption="The kitchen, drawn from its render models, with a robot hand cleaning the faucet."
 />
 
-## Next steps
+## Next Steps
 
 - To drive the scene's bots, add an `ASuperDexRuntimeSceneLoadExample` to your viewer level and
   set its **Scene File** and **Roboperators**, or adapt its code as described in
-  [Driving the scene's bots](../runtime_loading.mdx#driving-the-scenes-bots). The example draws
+  [Driving the Scene's Bots](../runtime_loading.mdx#driving-the-scenes-bots). The example draws
   the scene itself, so remove the empty actor from step 2, and add the player setup that
   `L_RuntimeSceneLoad` uses (a `SuperDexPlayerStart` and the `BP_SuperDexGameMode` override) so
   its roboperators receive tracked hands.

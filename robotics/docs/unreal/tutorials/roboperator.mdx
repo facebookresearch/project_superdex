@@ -23,7 +23,7 @@ working roboperator, following the shipped DG-5F (long, seed) right hand:
 
 <SiteImage src="img/modifying_bots/dg5f_long_seed_right.png" alt="The DG-5F (long, seed) right hand the shipped roboperator drives" width="320" />
 
-## 1. Author the IK config in Studio
+## 1. Author the IK Config in Studio
 
 A `.superdex_ik` file maps an **input bot**, the tracked hand, onto an **output bot**, the robot:
 
@@ -52,7 +52,7 @@ the solve. Save the result next to the output bot.
 hand. The IK Goals panel shows the five fingertip bindings and soft joint
 couplings.*
 
-## 2. Import the bots, then the IK config
+## 2. Import the Bots, Then the IK Config
 
 Import the SuperDex Bot and IK configurations into your Unreal Engine project by dragging the
 `.superdex_bot` and `.superdex_ik` files into the Content Browser. Note that import order matters:
@@ -69,7 +69,7 @@ the IK config finds its bots among the bots already imported.
 **Reimport** reads the file again and keeps bots you picked by hand, as long as the file still
 names the same source bots.
 
-## 3. Build the roboperator Blueprint
+## 3. Build the Roboperator Blueprint
 
 Start from a shipped roboperator rather than from scratch: duplicate
 `BP_Roboperator_ProxyHand_dg5f_long_seed_right_openxr`. Like every roboperator, it is a child of
@@ -112,21 +112,21 @@ Skeleton**.
 imported IK configuration in **Details → SuperDex Robotics → Bot IK Retargeter → Config**.*
 
 
-### Spawning at the tracked hand
+### Spawning at the Tracked Hand
 
 On the roboperator, `bSpawnBotsAtTrackedHand` creates the bot where the tracked hand is first
 seen instead of at the actor, and `bScaleBotsToTrackedHand` scales it to the hand.
 `SpawnSettleSeconds`, `SpawnScaleTolerance`, and `SpawnMaxWaitSeconds` control how long it waits
 for the hand-size estimate to settle.
 
-## 4. Use it in a level
+## 4. Use It in a Level
 
 Add the Blueprint to `RightPoseableActors` (or `LeftPoseableActors`) on the level's
 `SuperDexPlayerStart`, as in
 [Tutorial: Physics Scene in the Editor](./editor_scene.mdx#3-add-hands-and-bots), and play in VR
 Preview. A left hand needs its own left bots and IK config.
 
-## 5. Extend to an arm-and-hand combo
+## 5. Extend to an Arm-and-Hand Combo
 
 A proxy-hand Blueprint follows a hand pose directly. To move an arm with a hand on its end,
 start from a shipped **virtual combo roboperator**, such as

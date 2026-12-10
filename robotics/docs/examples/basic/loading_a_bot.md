@@ -13,7 +13,7 @@ simulates it in a physics scene.
 
 ## Key Concepts
 
-### The robot file
+### The Robot File
 
 A `.superdex_bot` is a self-contained robot description. The example resolves the
 bundled FR3 arm by its asset path, but any `.superdex_bot` path works:
@@ -24,7 +24,7 @@ from superdex.physics.paths import resolve_asset
 bot_path = str(resolve_asset("bots/arms/fr3/fr3.superdex_bot"))
 ```
 
-### Initializing the engine and scene
+### Initializing the Engine and Scene
 
 Initialize the physics engine before creating scenes or actors.
 `num_worker_threads=0` runs single-threaded; pass `-1` to auto-select:
@@ -40,7 +40,7 @@ scene = physics.create_scene("Bot Loading Example")
 scene.set_gravity([0, 0, -9.81])
 ```
 
-### Loading and instantiating the bot
+### Loading and Instantiating the Bot
 
 Loading a `.superdex_bot` returns a *prefab*: a reusable template describing the
 robot's links and joints. Instantiating it as a live `Bot` builds the robot's
@@ -62,7 +62,7 @@ plane_shape = physics.create_plane_shape(normal=[0, 0, 1], distance=0)
 scene.create_rigid_actor(name="ground", shape=plane_shape, is_static=True)
 ```
 
-### Inspecting the robot
+### Inspecting the Robot
 
 The prefab exposes the robot's links and joints, and the actor reports its
 degrees of freedom:
@@ -74,7 +74,7 @@ print(f"  Joints: {len(bot_prefab.joints)}")
 print(f"  DOFs: {bot_actor.get_num_dofs()}")
 ```
 
-### Simulating with the debugger
+### Simulating with the Debugger
 
 Simulate at 60 Hz (each step advances 1/60 of a second):
 

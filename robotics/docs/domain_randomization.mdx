@@ -7,7 +7,7 @@ SuperDex Robotics provides deterministic keyed seed derivation, native distribut
 draws, and transport of resolved DR values. Clients own experiment distributions,
 parameter application and clocks.
 
-## Seed derivation
+## Seed Derivation
 
 `derive(seed, key, index=None)` derives an unsigned 64-bit seed from a run/episode
 seed, a stable key and an optional unsigned 64-bit index. The client chooses what
@@ -20,7 +20,7 @@ Keys identify streams; values identify selected parameters. Record both, along w
 the quantity specification and sampler/runtime versions. Clients also define parallel
 collector identities and worker-restart policies.
 
-## Native distribution draws
+## Native Distribution Draws
 
 C++ callers can use `domain_randomization/random.h` alongside
 `domain_randomization/derive.h`:
@@ -48,7 +48,7 @@ Equal derived seeds do not make NumPy PCG64 and native SplitMix64 draw identical
 Normal and quaternion draws use transcendental functions, so bitwise equality across
 platforms is not promised.
 
-## Resolved episodes and application coverage
+## Resolved Episodes and Application Coverage
 
 Robotics exposes `DREpisodeList`, `DREpisode` and `DREpisodeEntry` through its
 [Python](./api_reference/python.mdx) and [C++](./api_reference/cpp.mdx) APIs.
@@ -98,7 +98,7 @@ input and are emitted as objects. Sparse fields retain defaults and must still
 pass validation; a missing episode index defaults to -1 and is rejected.
 Convert existing schema-1 manifests to schema 2 before using these public helpers.
 
-## Producer-owned provenance
+## Producer-Owned Provenance
 
 `DREpisodeList.provenance` is a JSON-object string in the native/Python API. Producers
 may record their identity, quantity-specification hash, run or parent IDs.
@@ -118,7 +118,7 @@ robotics.save_dr_episode_list_to_file(plan, "transported.json")
 
 JSON formatting/key order may change; source bytes are not preserved.
 
-## What repeatability means
+## What Repeatability Means
 
 Under the same seed derivation, quantity specification and sampler version,
 deterministic DR reproduces parameter selection. Episode-result repeatability also

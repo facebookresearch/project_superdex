@@ -31,7 +31,7 @@ created in code.
 A prefab scene containing a deformable object prop is also loaded to provide a
 target for robot-environment contact.
 
-### Constants and naming
+### Constants and Naming
 
 Sensors and actuators defined and auto-instantiated by the SuperDex bot are
 referenced by name. Hence, name constants in the script must match what the
@@ -45,7 +45,7 @@ SENSOR_NAME = "force_sensor"
 ACTUATOR_NAMES = ("servo_1", "servo_2")
 ```
 
-### The controller: `MyVelocityForceController`
+### The Controller: `MyVelocityForceController`
 
 The custom controller implements a 2D task-space velocity controller that
 switches to a force controller along the vertical (Z) axis upon contact. In
@@ -128,7 +128,7 @@ def _update_mode(self, f_z: float, x_target_z: float, x_z: float) -> None:
         self.force_mode = False
 ```
 
-### The sensor: `MyContactForceSensor`
+### The Sensor: `MyContactForceSensor`
 
 This simple and idealized model of a contact force sensor reports the total
 contact force applied *to* the link by everything touching it, in *world frame*.
@@ -154,7 +154,7 @@ The factory signature `(actor, param_args)` matches the C++ sensor constructor;
 this sensor has nothing to configure so it ignores `param_args`. An actor-less
 sensor would receive `None`.
 
-### The actuator: `MyVelocityServoActuator`
+### The Actuator: `MyVelocityServoActuator`
 
 The custom actuator in this example emulates the behavior of a
 velocity-controlled servo motor. It implements an internal velocity-mode PI servo
@@ -224,7 +224,7 @@ def _ramp_toward(self, goal: float, dt: float) -> float:
     return self._w_traj + float(np.clip(goal - self._w_traj, -max_step, max_step))
 ```
 
-### The trajectory
+### The Trajectory
 
 The task-space target trajectory, a circle in the X-Z plane with center
 (-0.3, 0.15) m and radius 0.08 m over a period of 3 seconds, is generated via a
@@ -242,7 +242,7 @@ def compute_trajectory_target(t: float) -> dict[str, np.ndarray]:
     }
 ```
 
-### Registering types and loading the bot
+### Registering Types and Loading the Bot
 
 Since our sensors and actuators are encoded in the `.superdex_bot` file, we must
 register our custom component types with the SuperDex robotics context before
@@ -311,7 +311,7 @@ actuators = [
 ]
 ```
 
-### The sensing–control–actuation loop
+### The Sensing–Control–Actuation Loop
 
 The main simulation loop is where we connect the three custom components we've
 built. On each simulation step, we collect observations from the sensor and

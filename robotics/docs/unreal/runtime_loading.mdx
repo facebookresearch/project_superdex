@@ -25,7 +25,7 @@ can drive demos and data collection; they trade off differently.
 | Same physics as Python and Studio | As close as the importers allow (see their [limits](./physics.mdx#importers)) | Loaded by the same native SuperDex Robotics loader |
 | Ready-made support in the plugins | Example levels, Player Start, roboperators | Loader, visualization, hooks, and the `L_RuntimeSceneLoad` example to start from |
 
-## How runtime loading works
+## How Runtime Loading Works
 
 `USuperDexBotSceneSubsystem` (a game-instance subsystem in `SuperDexRobotics`) owns the load. It
 reads the scene path from the command line when the game instance starts, before any actor's
@@ -52,7 +52,7 @@ shell's working directory. The subsystem then:
 Without `-SuperDexSceneFile=`, the subsystem stays `Disabled` and levels simulate their own
 components as usual.
 
-### Seeing the scene
+### Seeing the Scene
 
 `USuperDexBotSceneVisualizationComponent` mirrors the loaded scene into the level: base-scene
 actors, spawned prefabs, and bot links, updated every frame. Add it to any actor in the level
@@ -61,7 +61,7 @@ with a render model (`.glb`) are drawn with it, imported at runtime; the others,
 under `-NoRenderModels`, are drawn from their collision shapes. Rods are drawn from their visual mesh
 or contact skin; a rod with neither is visible only in SuperDex Physics debug draw.
 
-### Driving the scene's bots
+### Driving the Scene's Bots
 
 The loader declares the scene's bots but does not create them, because only your project knows
 which of the offered bots it drives. That step, and binding Unreal to the result, is C++; the
@@ -104,7 +104,7 @@ which of the offered bots it drives. That step, and binding Unreal to the result
 These hooks are not exposed to Blueprint. While a scene file owns the physics scene, a
 level-authored bot component that is not bound creates no bot of its own. The scene's `slots` and
 each bot's `roboperatorClass` tell your code which bots to offer and which rig drives each; see
-[Slots and roboperators](../superdex_scenes.mdx#slots-and-roboperators).
+[Slots and Roboperators](../superdex_scenes.mdx#slots-and-roboperators).
 
 ## The Runtime Scene Load Example
 
@@ -141,7 +141,7 @@ own module and change.
   caption="The 02_shape_box task loaded at runtime, with both slots on the FR3 + DG-5F (long, seed) arm."
 />
 
-### Settings and controls
+### Settings and Controls
 
 The actor's properties are in the **SuperDex Robotics → Runtime Scene Load** category, which the
 Details panel shows first:
@@ -178,7 +178,7 @@ so on).
   caption="The example actor in L_RuntimeSceneLoad: the repository's scene and tasks, its roboperator classes and two slots, and recording on."
 />
 
-### Running the example in a packaged build
+### Running the Example in a Packaged Build
 
 A packaged build has no repository beside it, so pass both paths as absolute paths:
 
@@ -189,7 +189,7 @@ SuperDexUnreal.exe /SuperDexExamples/RuntimeSceneLoad/L_RuntimeSceneLoad -SuperD
 The scene's [README](https://github.com/facebookresearch/project_superdex/tree/main/assets/scenes/runtime_scene_load#readme)
 lists its tasks and where it differs from `L_Sampler`.
 
-## Producing a scene file
+## Producing a Scene File
 
 For what a scene file holds, see [SuperDex Scenes](../superdex_scenes.mdx).
 

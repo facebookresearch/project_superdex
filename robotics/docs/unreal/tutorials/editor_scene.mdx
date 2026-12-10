@@ -27,7 +27,7 @@ Both levels hold the same few actors, which this tutorial adds one at a time.
   caption="The editor-authored Sampler level: a workbench and a small set of application actors."
 />
 
-## 1. Import a prefab
+## 1. Import a Prefab
 
 Drag a `.superdex_prefab` or `.mochi_prefab` file into the Content Browser and choose
 **Blueprint** when asked. The SuperDexAssets prefabs were imported this way from
@@ -38,7 +38,7 @@ directly.
 Choose **Map** instead to get a new level containing the prefab and its scene settings, then
 continue from step 3.
 
-## 2. Create the level
+## 2. Create the Level
 
 Create a new level and add:
 
@@ -51,7 +51,7 @@ Create a new level and add:
   [scene settings](../physics.mdx#per-level-scene-settings).
 - Lights and a sky, as in any Unreal level.
 
-## 3. Add hands and bots
+## 3. Add Hands and Bots
 
 Add a **`SuperDexPlayerStart`** and open **World Settings**: the example levels set the game mode
 override to `BP_SuperDexGameMode` (from `/SuperDexRobotics/Pose/Player/`). On the player start,
@@ -90,7 +90,7 @@ its Blueprint’s debug visualization already matches the new state.
 />
 
 
-## 4. Optional: spawn prefabs one at a time
+## 4. Optional: Spawn Prefabs One at a Time
 
 `/SuperDexAssets/utilities/BP_PrefabSpawner` holds a **Prefab Spawn List**. Each entry has a
 **Prefab Class** and a **Prefab to Spawner** transform. Leave the class as **None**

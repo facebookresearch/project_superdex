@@ -19,7 +19,7 @@ Tasks do not define policy observations, actions, rewards or a control loop.
 Your application resolves the reset state, spawns the objects, resets the
 robots, and runs the episode.
 
-## Reset state and task coordinates
+## Reset State and Task Coordinates
 
 Each `resetState` entry names an instance and a prefab from the scene's
 `scene.spawnablePrefabs`. Give instances stable **role names** so recordings and
@@ -112,7 +112,7 @@ configuration and sampled values with the episode. Python exposes seed
 derivation as `derive`; `Uniform`, `Normal` and `UniformQuat` are public C++
 APIs, not functions in the current Python `superdex.robotics` binding.
 
-## Outcomes and time limits
+## Outcomes and Time Limits
 
 `terminationCriteria` holds separate `success` and `failure` groups. Each group
 combines its criteria with `All` or `Any` and can require the combined condition
@@ -239,7 +239,7 @@ version identity. The scene archive pins its dependencies, but does not pin a
 separately edited task. A seed alone cannot reproduce an episode after assets,
 keys or randomization ranges change.
 
-## Running an episode
+## Running an Episode
 
 Continuing with a loaded `bot_scene` whose spawnables include `block`:
 

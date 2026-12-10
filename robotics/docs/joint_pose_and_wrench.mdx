@@ -10,7 +10,7 @@ and velocities, and a wrench sensor for the forces and torques the solver
 transmits through each joint. Both are registered in the public
 `RoboticsContext` and are declared on a link of the bot they measure.
 
-## Joint encoder
+## Joint Encoder
 
 **`SENSOR_JOINT_ENCODER`** publishes the owning bot's one-DOF joint states as a
 `[2, N]` tensor, one column per joint:
@@ -42,7 +42,7 @@ has initialized the sensor. To model measurement noise or latency, feed the
 encoder into the transforms in
 [Noise, Delay and History](./sensor_graphs.mdx#noise-delay-and-history).
 
-## Articulated joint wrench
+## Articulated Joint Wrench
 
 **`SENSOR_ARTICULATED_JOINT_WRENCH`** publishes the wrench through every joint of
 an articulated actor that the solver can measure, as `[N, 6]`: force `x, y, z`

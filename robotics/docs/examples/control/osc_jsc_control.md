@@ -22,7 +22,7 @@ it spans every DOF, so we zero the arm entries of its output by hand before
 summing. Each step we build both targets, compute both torques, mask and sum
 them, apply the result, and step the simulation.
 
-### Links, joints, and DOF sets
+### Links, Joints, and DOF Sets
 
 OSC acts on the chain of joints between two links; `fr3_link8` is the arm's tool
 flange, where the hand is attached. The arm's joints all share a prefix, which is
@@ -43,7 +43,7 @@ KNUCKLE_JOINTS = (
 )
 ```
 
-### Initializing the engine and scene
+### Initializing the Engine and Scene
 
 Initialize the physics engine before creating scenes or actors.
 `num_worker_threads=0` runs single-threaded; pass `-1` to auto-select. SuperDex
@@ -110,7 +110,7 @@ arm_dof_indices = np.array(arm_dofs, dtype=np.int32) + num_root_dofs
 knuckle_dofs = [joint_name_to_dof[name] + num_root_dofs for name in KNUCKLE_JOINTS]
 ```
 
-### The OSC controller on the arm
+### The OSC Controller on the Arm
 
 `initialize()` resolves the base and end-effector links by name and figures out
 which DOFs lie between them, i.e. the arm joints:
@@ -131,7 +131,7 @@ osc_params.b_apply_max_osc_torque_normalization = True
 osc.set_params(osc_params)
 ```
 
-### The JSC controller on the hand
+### The JSC Controller on the Hand
 
 JSC has no notion of a sub-chain: its gains, its target pose, and its output are
 all sized to the full actor, arm DOFs included. The default pose is the JSC hold
@@ -151,7 +151,7 @@ bot_actor.get_articulated_pose(default_pose)
 hold_pose = np.array(default_pose, dtype=np_real)
 ```
 
-### The targets
+### The Targets
 
 The FR3 base is an intrinsically fixed `HARD` weld, so `world_from_root` is
 constant and can be captured once to convert world-frame targets into the root
@@ -176,7 +176,7 @@ sweep_amplitude = np.radians(30.0)
 finger_phase_offset = np.radians(30.0)
 ```
 
-### The control loop
+### The Control Loop
 
 Declare the scene's coordinate convention so the debugger renders it the right
 way up (FLU: X-forward, Y-left, Z-up). This must come before `attach()`, which

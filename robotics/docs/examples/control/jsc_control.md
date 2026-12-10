@@ -19,7 +19,7 @@ it applies per-joint PD torques to reach it. Each step we build the target pose
 (default everywhere, sinusoidal on the knuckles), compute the JSC torques, apply
 them to the articulated actor, and step the simulation.
 
-### The knuckle joints
+### The Knuckle Joints
 
 Finger 1 is the thumb. For each of the other four fingers we drive its knuckle
 (the metacarpophalangeal flexion joint):
@@ -42,7 +42,7 @@ conversion:
 np_real = np.float64 if physics.uses_double_precision() else np.float32
 ```
 
-### Initializing the engine and scene
+### Initializing the Engine and Scene
 
 Initialize the physics engine before creating scenes or actors.
 `num_worker_threads=0` runs single-threaded; pass `-1` to auto-select. SuperDex
@@ -64,7 +64,7 @@ The hand ships with a free (6-DoF) world joint at index 0. Making it a `HARD`
 bot_prefab.joints[0].type = physics.ArticulatedJointType.HARD
 ```
 
-### Mapping joints to DOF indices
+### Mapping Joints to DOF Indices
 
 Map each actuated joint name to its DOF index. DOFs follow the prefab joint
 order; after the weld above every remaining moving joint is a 1-DoF revolute
@@ -95,7 +95,7 @@ num_dofs = bot_actor.get_num_dofs()
 all_dof_indices = np.arange(num_dofs, dtype=np.int32)
 ```
 
-### The JSC controller
+### The JSC Controller
 
 `create_controller` attaches the controller to the bot. JSC spans every DOF, so
 its per-joint parameters are all the same length as the pose: the position gain
@@ -112,7 +112,7 @@ jsc_params.deadband = np.zeros(num_dofs, dtype=np.float32)
 jsc.set_params(jsc_params)
 ```
 
-### Building the hold pose and the sweep
+### Building the Hold Pose and the Sweep
 
 Read the hand's default joint pose. `get_articulated_pose` fills a
 `DynamicArrayReal`, which matches the engine's float precision; copy it to a numpy
@@ -135,7 +135,7 @@ sweep_amplitude = np.radians(30.0)
 finger_phase_offset = np.radians(30.0)
 ```
 
-### The control loop
+### The Control Loop
 
 Declare the scene's coordinate convention so the debugger renders it the right
 way up (FLU: X-forward, Y-left, Z-up). This must come before `attach()`, which

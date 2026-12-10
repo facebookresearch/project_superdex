@@ -20,7 +20,7 @@ Each step we put position and rotation targets on the twin's end-effector, solve
 for a joint configuration that reaches them, and hand that configuration to the
 pose controller as its target. Only the simulated scene is ever stepped.
 
-### Targets and weights
+### Targets and Weights
 
 The IK targets are placed on the FR3's tool flange. A bot's link actors are named
 `"<bot_name>/<link_name>"`. The pose controller loads per-joint stiffness and
@@ -45,7 +45,7 @@ IK_ROTATION_WEIGHT = 1.0e2
 EE_DOWN_ROTATION_VECTOR = [np.pi, 0.0, 0.0]
 ```
 
-### Loading the arm
+### Loading the Arm
 
 Nothing in this example compensates for gravity, so switching it off on every
 link is what lets the arm hold exactly the configuration IK asks for. The arm is
@@ -61,7 +61,7 @@ def create_arm(
     return robotics.create_bot(scene, bot_prefab, robotics_context)
 ```
 
-### Initializing the simulated scene
+### Initializing the Simulated Scene
 
 Initialize the physics engine before creating scenes or actors.
 `num_worker_threads=0` runs single-threaded; pass `-1` to auto-select. SuperDex
@@ -81,7 +81,7 @@ plane_shape = physics.create_plane_shape(normal=[0, 0, 1], distance=0)
 scene.create_rigid_actor(name="ground", shape=plane_shape, is_static=True)
 ```
 
-### The IK solver
+### The IK Solver
 
 The solver takes ownership of the scene it is given and reshapes it for
 quasistatic solving, so it gets a scene of its own holding nothing but a second
@@ -122,7 +122,7 @@ ik_solver.create_rotation_target(
 ik_pose = physics.DynamicArrayReal(ik_actor.get_num_dofs())
 ```
 
-### The pose controller
+### The Pose Controller
 
 The pose controller is an implicit PD: instead of handing torques back for you to
 apply as external forces, its per-joint stiffness and damping become part of the
@@ -151,7 +151,7 @@ pose_target = robotics.ControllerMochiArticulatedPoseTarget()
 pose_target.world_from_root = bot_actor.get_root_transform()
 ```
 
-### The circle target
+### The Circle Target
 
 IK targets are given in the world frame, so no conversion is needed, unlike OSC,
 which wants them in the actor root frame. The circle lies in a horizontal plane
@@ -165,7 +165,7 @@ circle_radius = 0.12
 circle_period = 4.0
 ```
 
-### The control loop
+### The Control Loop
 
 Declare the scene's coordinate convention so the debugger renders it the right
 way up (FLU: X-forward, Y-left, Z-up). This must come before `attach()`, which

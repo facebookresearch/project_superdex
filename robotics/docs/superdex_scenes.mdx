@@ -35,7 +35,7 @@ copying robot or physics definitions into each application. It does not guarante
 identical behavior across hosts: use compatible engine settings, stepping/control
 rates, assets, component implementations and sampled episode values.
 
-## Assembling a scene
+## Assembling a Scene
 
 The scene references assets rather than copying their definitions:
 
@@ -108,7 +108,7 @@ do not rely on the application's working directory.
   />
 </FigureRow>
 
-## Loading and looking up components
+## Loading and Looking Up Components
 
 ```python
 import superdex.physics as physics
@@ -144,7 +144,7 @@ but leaves that physics scene alive.
 post-physics acquisition and sample reads. Controllers and actuators remain
 application-driven.
 
-## Spawnable objects and episode reset
+## Spawnable Objects and Episode Reset
 
 A spawnable entry maps a prefab name to a file. `scene.taskRoot` places the task
 frame at the nominal work surface; root-level task placements are relative to
@@ -177,7 +177,7 @@ C++ scene-loading overloads accept `BotPrefabEdit` for declared bots and
 the changed fields as JSON; loading/spawning overloads can apply those edits
 again to reconstruct a recorded configuration without changing source files.
 
-## Slots and roboperators
+## Slots and Roboperators
 
 `slots` describes roles and which declared bots can fill each:
 
@@ -227,7 +227,7 @@ scene's README maps each entry to the Unreal level. SuperDex Unreal loads the
 same scene and `tasks/` folder at runtime; see
 [Runtime Scene Loading](./unreal/runtime_loading.mdx) for that workflow.
 
-## Packaging a workcell
+## Packaging a Workcell
 
 A `.superdex_scene_archive` bundles the scene and its referenced bots, meshes,
 physics prefabs, controller/sensor parameters and skin assets. Load an archive

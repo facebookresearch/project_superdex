@@ -19,7 +19,7 @@ solves for the arm joint torques that move the end-effector there. Each step we
 build a target pose (a point on the circle, tool pointing down), compute the OSC
 torques, apply them to the articulated actor, and step the simulation.
 
-### The controlled chain
+### The Controlled Chain
 
 The OSC controller acts on the chain of joints between two links on the FR3 arm.
 A bot's link actors are named `"<bot_name>/<link_name>"`, so these are prefixed at
@@ -30,7 +30,7 @@ ARM_BASE_LINK = "fr3_link0"
 ARM_EE_LINK = "fr3_link8"
 ```
 
-### Initializing the engine and scene
+### Initializing the Engine and Scene
 
 Initialize the physics engine before creating scenes or actors.
 `num_worker_threads=0` runs single-threaded; pass `-1` to auto-select. SuperDex
@@ -45,7 +45,7 @@ scene.set_gravity([0, 0, -9.81])
 bot_prefab = robotics.load_bot_prefab_from_file(bot_path)
 ```
 
-### Cheap gravity compensation
+### Cheap Gravity Compensation
 
 `BASIC_OSC_PD` is a pure task-space PD with no gravity term, so if the arm has to
 fight gravity it sags off the target. Disabling gravity on every link before
@@ -66,7 +66,7 @@ num_dofs = bot_actor.get_num_dofs()
 all_dof_indices = np.arange(num_dofs, dtype=np.int32)
 ```
 
-### The OSC controller
+### The OSC Controller
 
 `create_controller` attaches the controller to the bot. `initialize()` resolves
 the base and end-effector links by name and figures out which DOFs lie between
@@ -95,7 +95,7 @@ osc_params.b_apply_max_osc_torque_normalization = True
 osc.set_params(osc_params)
 ```
 
-### The circle target
+### The Circle Target
 
 Read the arm's default frames once. The FR3 bot file has an intrinsically fixed
 base (its root joint is a `HARD` weld by default), so `world_from_root` is
@@ -121,7 +121,7 @@ circle_period = 4.0
 ee_down = physics.Quaternion.rotation_x(np.pi)
 ```
 
-### The control loop
+### The Control Loop
 
 Declare the scene's coordinate convention so the debugger renders it the right
 way up (FLU: X-forward, Y-left, Z-up). This must come before `attach()`, which

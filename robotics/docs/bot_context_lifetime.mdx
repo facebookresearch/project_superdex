@@ -76,7 +76,7 @@ A `RoboticsContext` can own any number of bots across one or more scenes. Create
 one and reuse it; you do not need a context per bot.
 :::
 
-## Ownership & lifetime
+## Ownership & Lifetime
 
 The `RoboticsContext` owns everything it creates: bots, controllers, sensors,
 and actuators. Ownership is flat: the context owns all objects directly. By
@@ -100,7 +100,7 @@ transmissions and tendons are separate physics mechanisms; see
 [Bots](./bots.mdx#mechanical-coupling).
 :::
 
-### Creating and destroying
+### Creating and Destroying
 
 `create_bot` in the above example builds the bot and everything declared in its
 prefab (sensors and actuators) in a single call. You must create and attach
@@ -201,7 +201,7 @@ frees its associated controllers and actuators, then its sensors, then its
 underlying actor; destroying the context frees any remaining bots (each the same
 way) and finally any standalone components.
 
-### Relationship to the physics scene
+### Relationship to the Physics Scene
 
 Two owners are involved, with independent lifetimes: the physics `Scene` owns
 the bot's articulated **actor**, while the `RoboticsContext` owns the
@@ -218,7 +218,7 @@ automatically just before the physics context, whatever order you shut things
 down in.
 :::
 
-## Handles and finding components
+## Handles and Finding Components
 
 The context refers to each object it owns by a **handle**: an opaque value (an
 integer) that names the object without being a pointer to it. Use a handle to
@@ -273,10 +273,10 @@ you need it and can guarantee its lifetime. Handles matter for objects created
 on your behalf or for safely referencing objects whose lifetimes your code may
 not have control over. Handles are also used for resolving our find operations
 to ensure they are safe to call regardless of timing (see
-[Finding components](#finding-components) below).
+[Finding Components](#finding-components) below).
 :::
 
-### Finding components
+### Finding Components
 
 A bot can carry several components, and names are not unique, so components are
 looked up with a set of **find** functions that return every match (empty if

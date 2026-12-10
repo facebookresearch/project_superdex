@@ -60,7 +60,7 @@ The importers log a warning and skip what Unreal cannot represent yet:
 Rod and shell actors import as `MochiRodMeshComponent`s and `MochiShellMeshComponent`s.
 :::
 
-### Where imported assets go
+### Where Imported Assets Go
 
 By default an import lands in the folder you dropped it into. Under
 **Project Settings > Plugins > SuperDex Physics > Editor**, turn on **Organize Prefabs In Root
@@ -70,7 +70,7 @@ level that new Map imports start from (by default the engine's Basic level templ
 
 ## Settings
 
-### Project settings
+### Project Settings
 
 **Project Settings > Plugins > SuperDex Physics** (`UMochiPhysicsSettings`, saved to
 `DefaultGame.ini`) holds the project-wide defaults:
@@ -83,7 +83,7 @@ level that new Map imports start from (by default the engine's Basic level templ
 | `bEnablePhysicsDebuggerConnection` | Start the SuperDex Physics debugger server when the plugin starts (ignored in Shipping builds). |
 | `DefaultSceneSettings` | The scene settings used by any level without a `MochiSceneSettingsActor` (fields below). |
 
-### Per-level scene settings
+### Per-Level Scene Settings
 
 Place a **Mochi Scene Settings Actor** (`AMochiSceneSettingsActor`) in a level to override the
 defaults for that level. It starts out with the project's values. Its `SceneSettings` are:
@@ -110,7 +110,7 @@ The Blueprint function library `MochiPhysicsFunctionLibrary` changes some of the
 runs: `SetMochiGravity`, `SetMochiContactMatrixEntry`, `SetPaused`, and `ToggleMochiDebugDraw`,
 among others.
 
-### Settings assets
+### Settings Assets
 
 Solver, contact, and material parameters are assets, so many components can share one. Create
 them from the Content Browser's **Add** menu; the importers also generate them from Studio

@@ -28,7 +28,7 @@ starting joint angles (`default_pose`) you set before instantiating it. A
 `.mochi_prefab` is a bundle of scene geometry, added straight to the scene with
 its own placement. The two are independent; the scene is simply their sum.
 
-### Describing each bot's placement
+### Describing Each Bot's Placement
 
 Each bot needs an asset, a world-from-root transform (rotation and translation),
 and a starting joint pose (one angle per DOF, in radians). A small named tuple
@@ -72,7 +72,7 @@ TASK_PREFAB_YAW = math.radians(90.0)
 TASK_PREFAB_OFFSET_Y = -0.25
 ```
 
-### Initializing the engine and scene
+### Initializing the Engine and Scene
 
 Initialize the physics engine before creating scenes or actors.
 `num_worker_threads=0` runs single-threaded; pass `-1` to auto-select. SuperDex
@@ -88,7 +88,7 @@ plane_shape = physics.create_plane_shape(normal=[0, 0, 1], distance=0)
 scene.create_rigid_actor(name="ground", shape=plane_shape, is_static=True)
 ```
 
-### Placing the bots
+### Placing the Bots
 
 Each bot is loaded from its own `.superdex_bot` file into a prefab. Placement and
 starting pose are fields on that prefab, so set them before creating the bot:
@@ -112,7 +112,7 @@ for placement in BOTS:
     bots.append(bot)
 ```
 
-### Adding the task prefab
+### Adding the Task Prefab
 
 A `.mochi_prefab` drops a whole bundle of actors into the scene in one call.
 `PrefabParams` carries its placement and a name prefix, so the actors land as
@@ -132,7 +132,7 @@ prefab_result = physics.prefab.add_to_scene(
 )
 ```
 
-### Simulating with the debugger
+### Simulating with the Debugger
 
 Simulate at 200 Hz (each step advances 1/200 of a second). Nothing is driving the
 arms (this example is only about getting the scene assembled), so they are free

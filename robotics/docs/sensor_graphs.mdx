@@ -22,9 +22,9 @@ These are CPU numeric observations, including image-like tactile tensors.
 **not** publish camera images through the sensor graph. See
 [Sensors](./sensors.mdx) for the registered source and transform types.
 
-## Building a graph
+## Building a Graph
 
-### Declaring a pipeline on a bot
+### Declaring a Pipeline on a Bot
 
 A link's `sensors` list can declare both the source and its transform. For a
 hemispherical tactile link aligned with local +Z:
@@ -53,7 +53,7 @@ names and dependency cycles fail graph construction.
 other companion assets with that file; relative companion paths are resolved
 from the parameter file rather than the working directory.
 
-### Scene-level sensors
+### Scene-Level Sensors
 
 A `.superdex_scene` file's top-level `sensors` list declares sensors that belong
 to the scene rather than to a bot, bound to no link. They use their declared
@@ -73,14 +73,14 @@ name and refer to bot-owned inputs by their full canonical name:
 The graph-capable sources registered today all read from a link or its bot, so
 current scene-level graph sensors are transforms like this one.
 
-### Combining outputs
+### Combining Outputs
 
 `SENSOR_CONCAT` stacks inputs with identical formats along a new leading axis,
 so `K` inputs of shape `[N, 3]` become one `[K, N, 3]` observation. The output's
 capture time is the newest input's; each input's capture time stays available
 and is recorded.
 
-### Building from a scene
+### Building from a Scene
 
 The [SuperDex scene](./superdex_scenes.mdx) loader prepares the chosen bots'
 prefabs and validates their sensor dependencies before constructing any bots.
@@ -98,9 +98,9 @@ alternatives are not read.
 A valid graph may still have unbound nodes. Independent outputs can run while
 another selected bot remains unloaded. Selecting an output whose dependencies
 are unavailable returns an error; select it again after those bots load. See
-[Changing the graph](#changing-the-graph).
+[Changing the Graph](#changing-the-graph).
 
-### Building a graph without BotScene
+### Building a Graph without BotScene
 
 C++ callers can construct a graph directly: `Add` the borrowed sensors and
 their input names, select outputs with `SetOutputEnabled`, `Build` with a
@@ -128,7 +128,7 @@ construction; use BotScene from Python.
 - Serialize graph mutation, physics stepping and borrowed sensor reads on the
   stepping thread.
 
-### Errors during stepping
+### Errors during Stepping
 
 BotScene steps the sensor graph at the end of each `scene.step()`, after
 physics, so a sensor failure does not interrupt the call. BotScene records the
@@ -142,7 +142,7 @@ Missing bindings are checked when an output is enabled. That error returns from
 `add_sensor_outputs()` and leaves the running outputs unchanged; it is not a
 post-step acquisition error.
 
-## Reading the latest sample
+## Reading the Latest Sample
 
 For a scene containing bot `hand` with link `tip` and the sensors above:
 
@@ -178,7 +178,7 @@ identities. Raw metadata object bytes are not a serialization format.
 Matching tensor shape alone is not enough: check units, coordinate frames and
 row identities.
 
-## Two timestamps per sample
+## Two Timestamps per Sample
 
 Native C++ `SensorSample.captureStep` / `captureTime` identify acquisition;
 `publishedStep` / `publishedTime` identify when that node made its result
@@ -195,7 +195,7 @@ The current Python `SensorSample` binding exposes `capture_step` and
 `capture_time`, but not the native publication fields. Do not use the policy
 read time as a substitute for either timestamp.
 
-## Changing the graph
+## Changing the Graph
 
 - `bot_scene.add_sensor_outputs(outputs)` selects more outputs. Selecting the
   map above activates its source dependency without selecting the source as a
@@ -289,7 +289,7 @@ Python exposes its parameter type and accessors, but not native constructors or
 these C++ registration templates. A class or `type_name()` being visible in
 Python does not make it a default creatable type.
 
-## Recording observations
+## Recording Observations
 
 `SensorRecordingSink` is a backend-neutral C++ destination for constants and
 timestamped sensor samples. `ConfigureRecording` writes the sensor's fixed

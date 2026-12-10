@@ -13,7 +13,7 @@ through Studio to prepare native SuperDex collision and render assets.
 
 **Source**: `examples/basic/example_mjcf_loading.py`
 
-## Runtime loading
+## Runtime Loading
 
 ```python
 import superdex.physics as physics
@@ -48,7 +48,7 @@ jointless top-level robot body is welded to the world, while a top-level
 joint pose when present. Inspect the imported prefab instead of assuming the
 base type or DOF count.
 
-## Import is not a MuJoCo simulation
+## Import is not a MuJoCo Simulation
 
 The loader converts a robot description, **not a whole MuJoCo environment**:
 
@@ -69,7 +69,7 @@ contact rules and warnings without assigning shapes. Convert the geometry,
 then use `ExpandMjcfGeomLinks` and `ApplyMjcfContactFilter` once shapes are
 final. This path is distinct from the convenience loader above.
 
-## Preparing a reusable bot
+## Preparing a Reusable Bot
 
 <ProjectSuperdexLink site="studio" path="docs/bot_editor/import/#mjcf-mujoco">Studio's MJCF importer</ProjectSuperdexLink>
 converts supported primitives, merges or splits body geometry, remeshes and
@@ -78,7 +78,7 @@ with `load_bot_prefab_from_file` like any other bot. The same preparation
 workflow also accepts URDF; URDF separates visual and collision elements,
 while MJCF geoms carry contact and visibility settings.
 
-## Running the complete example
+## Running the Complete Example
 
 ```bash
 uv run python superdex_robotics/examples/basic/example_mjcf_loading.py

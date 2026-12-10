@@ -14,7 +14,7 @@ provides continuous contact geometry across joints, such as the skin around a
 robot hand, while retaining the bot's existing links and DOFs. The skin is
 posed by the articulation; it is not a separately simulated soft-body robot.
 
-## Collision and render skins
+## Collision and Render Skins
 
 `BotPrefab.skin` contains two independent assets:
 
@@ -47,7 +47,7 @@ poses, not just at the default pose.
   />
 </FigureRow>
 
-## Attaching a skin without changing the base bot
+## Attaching a Skin without Changing the Base Bot
 
 Use an **`AttachSkin`** modification to keep the skin as a lightweight recipe
 on an existing bot:
@@ -83,7 +83,7 @@ and contact overrides. Each extends the unskinned Wuji hand of the same side
 through `base`, and arm combinations such as `tianji_m6_wuji2_beta1_left` and
 `tianji_m6_wuji2_beta1_right` use the skinned hands.
 
-## Contact coverage is not render visibility
+## Contact Coverage is not Render Visibility
 
 Two lists control different things:
 

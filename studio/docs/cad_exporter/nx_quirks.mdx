@@ -8,7 +8,7 @@ import Figure, {FigureRow, FigureLabel, FigureVideo} from '@site/src/components/
 
 # Siemens NX Quirks
 
-## How Selections are Retained Across Sessions
+## How Selections Are Retained across Sessions
 
 Since NX does not have any means of holding persistent references to selections across sessions (the parts/bodies/features we need for the exporter), the exporter utilizes **Attributes** within features: every time you select something while using the exporter, it adds a **GUID Attribute** to the selected feature/object. That Attribute is then saved along with the .prt it belongs to. The exporter finds and queries these Attributes to re-select features and objects across sessions and throughout the export process.
 

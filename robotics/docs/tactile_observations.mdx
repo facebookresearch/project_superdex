@@ -25,7 +25,7 @@ sensor.
 See [Sensor Graphs](./sensor_graphs.mdx) for source acquisition, dependency wiring,
 and timestamped observation reads.
 
-## Available tactile sensors
+## Available Tactile Sensors
 
 These graph sensors are registered in the public `RoboticsContext`. The first two
 read contact from a link; the next two transform a vertex-force input; the last
@@ -63,7 +63,7 @@ A typical tactile pipeline declares a vertex-force source on the fingertip link
 and selects a map, an aggregate, or both, as shown in
 [Sensor Graphs](./sensor_graphs.mdx#declaring-a-pipeline-on-a-bot).
 
-## Vertex-force layout contract
+## Vertex-Force Layout Contract
 
 A `TactileTaxelLayout` contains ordered vertex positions in the sensor link
 frame. The order defines vertex identity. A graph consumer that requires the
@@ -74,7 +74,7 @@ Vertex-force observations contain one sensor-link-frame force vector for every
 layout entry. Taxels with no reported contact have a valid zero force. Sparse
 node-force records with the same index are accumulated.
 
-## Reading Mochi node forces
+## Reading Mochi Node Forces
 
 Mochi computes node-force queries during a simulation step. Register the query
 before stepping, keep the handle while reading, and cancel it when the consumer
@@ -102,7 +102,7 @@ The corresponding C++ entry points are `MakeTactileTaxelLayout`,
 `ReadTactileTaxelForces`, and `AggregateTactileForce` in
 `superdex_robotics/sensors/tactile_observation.h`.
 
-## Supplying a layout
+## Supplying a Layout
 
 The producer does not guess which mesh represents a sensor. Applications must
 provide the stable, ordered taxel positions that correspond to the actor's node
@@ -112,7 +112,7 @@ makes the same reader usable for simulated and externally sourced layouts.
 The fixed output shape and `VertexListMeta` are validated when the graph is
 built. They remain producer-owned and immutable for that sensor instance.
 
-## Mapping a hemispherical sensor to a rectangle
+## Mapping a Hemispherical Sensor to a Rectangle
 
 `MapTactileHemisphereToRect` maps ordered taxel positions and forces onto a
 row-major rectangular force grid. Configure the hemisphere center, the

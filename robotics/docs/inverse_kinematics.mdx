@@ -15,7 +15,7 @@ fingertips together, or retarget motion from one bot to another. **IK produces a
 pose, not actuator efforts**: a controller still has to drive the simulated or
 real robot toward that pose.
 
-## IK assets
+## IK Assets
 
 An IK configuration defines one or more position and/or orientation goals
 attached to links on a SuperDex bot. When the inverse kinematics problem is
@@ -117,7 +117,7 @@ scaling. These convenience APIs are C++; the shipped Python
 [IK + Pose Control example](./examples/control/ik_pose_control.md) uses the
 lower-level `physics.experimental` solver instead.
 
-## Solver settings and limits
+## Solver Settings and Limits
 
 - **`fixedBase`** pins the private output root at its authored placement.
   `BotIKCreateParams` defaults to retaining the root's joint type; newly authored
