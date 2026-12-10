@@ -708,8 +708,9 @@ static void PrepareForCapture(entt::registry& reg) {
     auto const& actors = ecs::Get<CIslandMembers const>(reg, island).actors;
     captured.members.append(actors.begin(), actors.end());
     captured.numMembers.push_back(isize(actors));
-    captured.restSteps.push_back(
-        ecs::Get<CIslandSleepState const>(reg, island).numConsecutiveRestSteps);
+    auto const& sleepState = ecs::Get<CIslandSleepState const>(reg, island);
+    captured.restSteps.push_back(sleepState.numConsecutiveRestSteps);
+    captured.restTime.push_back(sleepState.consecutiveRestTime);
     captured.awake.push_back(ecs::Has<TagIslandIsAwake>(reg, island));
   }
 }
@@ -719,6 +720,7 @@ static void ValidateCapturedIslandLayout(CapturedIslandsData const& capturedIsla
   size_t const numIslands = capturedIslands.numMembers.size();
   MOCHI_ERROR_IF(
       capturedIslands.restSteps.size() != numIslands ||
+          capturedIslands.restTime.size() != numIslands ||
           capturedIslands.awake.size() != numIslands || capturedIslands.globalIsland < -1 ||
           capturedIslands.globalIsland >= static_cast<int64_t>(numIslands),
       error,
@@ -729,7 +731,7 @@ static void ValidateCapturedIslandLayout(CapturedIslandsData const& capturedIsla
     int const count = capturedIslands.numMembers[i];
     MOCHI_ERROR_IF(
         count <= 0 || static_cast<size_t>(count) > capturedIslands.members.size() - offset ||
-            capturedIslands.restSteps[i] < 0,
+            capturedIslands.restSteps[i] < 0 || !(capturedIslands.restTime[i] >= 0.0),
         error,
         "Invalid island snapshot state");
     MOCHI_ERROR_RETURN(error);
@@ -894,7 +896,9 @@ static void RestoreIslands(entt::registry& reg, Error& error) {
       }
       reg.emplace<TagIslandCompositionChanged>(island);
     }
-    ecs::Get<CIslandSleepState>(reg, island).numConsecutiveRestSteps = capturedIslands.restSteps[i];
+    auto& sleepState = ecs::Get<CIslandSleepState>(reg, island);
+    sleepState.numConsecutiveRestSteps = capturedIslands.restSteps[i];
+    sleepState.consecutiveRestTime = capturedIslands.restTime[i];
     if (capturedIslands.awake[i]) {
       reg.emplace_or_replace<TagIslandIsAwake>(island);
     } else {

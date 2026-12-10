@@ -152,6 +152,7 @@ struct CapturedIslandsData {
   DynamicArray<entt::entity> members;
   DynamicArray<int> numMembers;
   DynamicArray<int> restSteps;
+  DynamicArray<double> restTime;
   DynamicArray<bool> awake;
   int globalIsland = -1;
 
@@ -159,6 +160,7 @@ struct CapturedIslandsData {
     members.clear();
     numMembers.clear();
     restSteps.clear();
+    restTime.clear();
     awake.clear();
     globalIsland = -1;
   }
@@ -167,6 +169,7 @@ struct CapturedIslandsData {
   MOCHI_FIELD(members);
   MOCHI_FIELD(numMembers);
   MOCHI_FIELD(restSteps);
+  MOCHI_FIELD(restTime);
   MOCHI_FIELD(awake);
   MOCHI_FIELD(globalIsland);
   MOCHI_STRUCT_END();

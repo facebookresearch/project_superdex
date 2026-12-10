@@ -1645,7 +1645,7 @@ TEST_P(MochiContextTest, CreateIKSolver_DisablesSleepPermanently) {
   Scene* scene = _mochiContext->CreateScene("IK Scene");
   MOCHI_DEFER(if (_mochiContext->IsValidScene(scene)) { _mochiContext->DestroyScene(scene); });
   experimental::SleepParams params{
-      .canSleep = true, .sleepThreshold = 0.25, .minStepsBeforeSleep = 5};
+      .canSleep = true, .maxRestSpeed = 2e-3_r, .minRestSteps = 5, .minRestTime = 0.123456789123};
   experimental::SetSleepParams(scene, params, ExpectOK{});
 
   auto* solver = experimental::CreateIKSolver(scene, _mochiContext, ExpectOK{});

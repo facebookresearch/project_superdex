@@ -65,8 +65,9 @@ MOCHI_STRUCT_END_EX()
 
 MOCHI_STRUCT_BEGIN_EX(mochi::experimental::SleepParams)
 MOCHI_FIELD(canSleep)
-MOCHI_FIELD(sleepThreshold)
-MOCHI_FIELD(minStepsBeforeSleep)
+MOCHI_FIELD(maxRestSpeed)
+MOCHI_FIELD(minRestSteps) MOCHI_ATTRIBUTE(PreviouslyKnownAs("minStepsBeforeSleep"))
+MOCHI_FIELD(minRestTime)
 MOCHI_STRUCT_END_EX()
 
 MOCHI_STRUCT_BEGIN_EX(mochi::experimental::DebugStats)

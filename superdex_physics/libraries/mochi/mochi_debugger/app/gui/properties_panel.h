@@ -23,8 +23,8 @@ namespace mochi::dbg {
 struct UiState;
 
 struct IslandsPropertiesState {
-  // Sliders change the value every frame, but it is only sent to the server on release. While a
-  // widget is active, the UI shows this buffer instead of the client's value.
+  // Edits change this buffer as the user types, but it is only sent to the server when editing
+  // ends. While a widget is active, the UI shows this buffer instead of the client's value.
   experimental::SleepParams edit;
   bool editing = false;
 };

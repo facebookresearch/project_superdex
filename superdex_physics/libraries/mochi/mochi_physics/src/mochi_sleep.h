@@ -20,7 +20,6 @@
 #include "mochi_ecs.h"
 
 #include <mochi_core/geometry/aabb.h>
-#include <mochi_core/solvers/newton_solver_status.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/error.h>
 #include <mochi_core/utils/no_copy.h>
@@ -33,9 +32,17 @@
   Sleeping actors keep their positions and report zero velocity. Anything that could change a
   sleeping island must wake it via WakeUp or WakeAll.
 
-  After each solve, an island records a rest value (see StageRestValue). It goes to sleep once it
-  has recorded SleepParams::minStepsBeforeSleep consecutive values of at least
-  SleepParams::sleepThreshold.
+  Each PreStep judges every awake island's last solve, once the step bounds have computed
+  CConservativeStepBounds::maxGeometrySpeed from the solve's final velocities. The solve is at rest
+  if it had a finite time step, every actor's convergence status shows that it was solved and did
+  not diverge, and no actor's geometry moves faster than SleepParams::maxRestSpeed, or than the
+  rounding noise of the actor's coordinates in `real` precision if that is larger. Rods without a
+  contact skin add the speed of their twist at their radius of gyration, since twist moves their
+  material but not their centerline. An island goes to sleep once consecutive rest solves satisfy
+  both SleepParams::minRestSteps and SleepParams::minRestTime.
+
+  Everything the judgment reads (velocities, convergence status and scene time) is captured state,
+  so a restored scene judges its last solve exactly as the original would.
 */
 
 namespace mochi {
@@ -51,8 +58,11 @@ struct TagWakeUp {};
 
 // Per-island rest tracking.
 struct CIslandSleepState : NoCopy {
-  // Number of consecutive solves whose rest value was at least SleepParams::sleepThreshold.
+  // Number of consecutive solves in which the island was at rest.
   int numConsecutiveRestSteps = 0;
+
+  // Simulated duration [s] of consecutive rest solves, capped at minRestTime.
+  double consecutiveRestTime = 0.0;
 };
 
 // Scene-global state which may cause islands to wake up.
@@ -75,6 +85,13 @@ struct CWakeUpRequests : NoCopy {
 
 namespace mochi::sleep {
 
+// Positions far from the origin can only change in steps of about epsilon * |x|, where epsilon is
+// the machine epsilon of `real`, so solver rounding makes resting geometry there appear to move by
+// a few such steps per time step. Speeds below this many rounding steps per time step are treated
+// as rest. In single precision, rigid actors resting in contact far from the origin need about 6
+// at 200 Hz, and a single noisy step restarts the rest window, so this leaves some margin.
+inline constexpr real kRoundingNoiseSteps = 8_r;
+
 // Validates the sleep parameters against the scene, reporting problems through the error.
 void ValidateParams(
     entt::registry const& reg,
@@ -83,13 +100,6 @@ void ValidateParams(
 
 // Adds the sleep components to a newly created island. New islands are awake.
 void InitIsland(entt::registry& reg, entt::entity island);
-
-// Rest value of one integration stage: 0 if the stage did not converge, 1 if it took zero
-// iterations, and the ratio of final to initial residual norms otherwise.
-[[nodiscard]] real StageRestValue(NewtonSolverStatus<real> const& status);
-
-// Records the rest value of an island's latest solve (the minimum over its stages).
-void RecordStep(entt::registry& reg, entt::entity island, real restValue);
 
 // Requests waking whatever could be affected by a change to the entity: the actor's island, the
 // region around a static actor (including an articulation's static links), or the islands of a
@@ -106,8 +116,9 @@ void EnsureAllIslandsAwake(entt::registry& reg);
 // sleep. This can complete deferred wake-ups before capturing state.
 void ApplyTaggedWakeRequests(entt::registry& reg);
 
-// Applies pending wake requests, then puts islands to sleep if they have been at rest long enough.
-// Must be called after islands have been merged and split for this step.
+// Applies pending wake requests, judges the last solves from actor speeds, then puts islands to
+// sleep if they have been at rest long enough. Must be called after islands have been merged and
+// split for this step, and after CConservativeStepBounds::maxGeometrySpeed has been updated.
 void PreStep(entt::registry& reg);
 
 // Returns true if the island has TagIslandIsAwake.

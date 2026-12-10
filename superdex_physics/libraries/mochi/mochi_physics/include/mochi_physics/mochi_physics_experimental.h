@@ -1359,9 +1359,11 @@ IsValidNewtonEulerTerms(NewtonEulerTerms const* newtonEulerTerms, Context* conte
 struct SleepParams {
   bool canSleep = false;
 
-  double sleepThreshold = 0.5;
+  double maxRestSpeed = 2.0e-5;
 
-  int minStepsBeforeSleep = 20;
+  int minRestSteps = 20;
+
+  double minRestTime = 0.2;
 
 #if MOCHI_LANGUAGE_CPP20
   bool operator==(SleepParams const&) const = default;

@@ -482,9 +482,10 @@ fn experimental::EffectiveCoefficientOfRestitution(real normalViscousDampingCoef
 // skipped by @ref Scene::Step until something wakes it (e.g. an actor, constraint or scene setting
 // changes through the API, or an awake actor comes into contact with it).
 //
-// @details An island goes to sleep after @ref minStepsBeforeSleep consecutive steps in which it was
-// at rest, as judged by @ref sleepThreshold. Steps in which the solver did not converge never count,
-// so an island that never converges never goes to sleep.
+// @details An island goes to sleep when consecutive rest steps satisfy both @ref minRestSteps and
+// @ref minRestTime. A step is at rest if, at its end, no actor geometry moves faster than
+// @ref maxRestSpeed. Steps in which the solver diverged never count. Quasistatic steps do not count
+// because they have no finite duration.
 //
 // @warning Island sleeping is experimental and may change or be removed without warning.
 //
@@ -502,20 +503,45 @@ struct experimental::SleepParams [equality(default)] {
   // @brief Whether islands are allowed to sleep.
   bool canSleep = false;
 
-  // @brief How strictly (dimensionless) a step is judged to be at rest.
+  // @brief Speed [m/s] at or below which an island is judged to be at rest.
   //
-  // @details Higher values are stricter: an island must be closer to rest before a step counts
-  // toward sleep, so islands sleep later and less often. At 1, a step counts only if the solver had
-  // nothing to do. Lower values let islands sleep sooner and save more computation, but increase the
-  // risk of putting slowly moving actors to sleep before they have settled.
+  // @details A step is at rest if no point of any actor in the island moves faster than this speed
+  // at the end of the step. Lower values are stricter: islands sleep later, and slowly creeping
+  // actors keep moving longer. Higher values may freeze noticeable motion.
   //
-  // @note Must be in (0, 1].
-  double sleepThreshold = 0.5;
+  // @note Must be finite and non-negative.
+  // @note This is an absolute speed threshold, independent of actor size and mass.
+  // @note Far from the origin, rounding makes resting geometry jitter by a few units in the last
+  // place per step. An actor also counts as at rest while its speed is below a few such rounding
+  // steps per time step, i.e. a small multiple of epsilon * (largest coordinate of its step bounds)
+  // / timestep, where epsilon is the machine epsilon of the build's floating-point precision. In
+  // single precision (the default), at a 10 ms timestep this is on the order of 0.1 mm/s at 1 m,
+  // 1 mm/s at 10 m and 10 mm/s at 100 m, and it grows with the step rate. In double precision it is
+  // negligible.
+  // @note For rods without a contact skin, twist counts as motion of the rod's material at the
+  // radius of gyration sqrt(@ref RodMaterialParams::linearRotationalInertia /
+  // @ref RodMaterialParams::linearDensity), the radius at which the rod's mass has the kinetic
+  // energy of its twist. The speed of a contact skin includes twist.
+  // @note With @ref IntegrationMethod::SymplecticDIRK12 and @ref IntegrationMethod::SymplecticDIRK22,
+  // the end-of-step velocity can greatly exceed the actual motion, so islands sleep late or not at
+  // all.
+  // @warning Speeds are measured over the geometry represented by collision bounds and may
+  // omit motion of other visual geometry.
+  double maxRestSpeed = 2.0e-5;
 
   // @brief Number of consecutive rest steps required before an island goes to sleep.
   //
   // @note Must be at least 2.
-  int minStepsBeforeSleep = 20;
+  int minRestSteps [previously_known_as("minStepsBeforeSleep")] = 20;
+
+  // @brief Minimum simulated time [s] spent in consecutive rest steps before sleeping.
+  //
+  // @details Both this duration and @ref minRestSteps must be satisfied. The duration sums the
+  // completed rest steps' timesteps. Any non-rest step or wake-up resets both the duration and step
+  // count.
+  //
+  // @note Must be finite and non-negative. Zero disables the minimum-duration requirement.
+  double minRestTime = 0.2;
 };
 
 // @brief [Experimental] Get the island sleeping parameters of a scene.

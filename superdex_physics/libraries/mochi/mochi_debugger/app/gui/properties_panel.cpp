@@ -20,6 +20,7 @@
 #include "ui_helpers.h"
 #include "viewport/render_scene.h"
 
+#include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/color.h>
 #include <mochi_core/utils/defer.h>
 #include <mochi_debugger/lib/debug_client.h>
@@ -154,7 +155,7 @@ static void AddIslandProperties(UiState& state) {
     state.client->SetSettings(settings);
   }
 
-  constexpr float kSliderWidth = 160.0f;
+  constexpr float kInputWidth = 160.0f;
   auto& islands = state.islands;
   auto const current = state.client->GetSleepParams();
   if (!current.has_value()) {
@@ -167,7 +168,8 @@ static void AddIslandProperties(UiState& state) {
   ImGui::BeginDisabled(!current.has_value());
   MOCHI_DEFER(ImGui::EndDisabled());
 
-  // Send the value once the user releases the last widget.
+  // Send the value once the user finishes editing the last widget. The server rejects invalid
+  // values, and rejected values are not reverted on the client, so only valid edits are stored.
   auto const sendOnRelease = [&](char const* tooltip) {
     if (ImGui::IsItemHovered()) {
       ImGui::SetTooltip("%s", tooltip);
@@ -187,34 +189,32 @@ static void AddIslandProperties(UiState& state) {
     state.client->SetSleepParams(islands.edit);
   }
 
-  // The server rejects 0, and rejected values are not reverted on the client, so keep them valid.
-  constexpr float kMinSleepThreshold = 0.001f;
-  auto sleepThreshold = static_cast<float>(islands.edit.sleepThreshold);
-  ImGui::SetNextItemWidth(kSliderWidth);
-  if (ImGui::SliderFloat(
-          "Sleep Threshold",
-          &sleepThreshold,
-          kMinSleepThreshold,
-          1.0f,
-          "%.3f",
-          ImGuiSliderFlags_AlwaysClamp)) {
-    islands.edit.sleepThreshold = static_cast<double>(sleepThreshold);
+  double maxRestSpeed = islands.edit.maxRestSpeed;
+  ImGui::SetNextItemWidth(kInputWidth);
+  if (ImGui::InputDouble("Max Rest Speed [m/s]", &maxRestSpeed, 0.0, 0.0, "%g") &&
+      maxRestSpeed >= 0.0 && maxRestSpeed <= std::numeric_limits<real>::max()) {
+    islands.edit.maxRestSpeed = maxRestSpeed;
   }
   sendOnRelease(
-      "How strictly a step is judged to be at rest. Higher values make islands sleep later and "
-      "less often. Lower values save more computation, but may put slowly moving actors to sleep "
-      "before they settle. Must be in (0, 1].");
+      "An actor is at rest during a step if no part of its geometry moved faster than this speed. "
+      "An island can sleep once all of its actors have been at rest long enough.");
 
-  ImGui::SetNextItemWidth(kSliderWidth);
-  ImGui::DragInt(
-      "Min Steps Before Sleep",
-      &islands.edit.minStepsBeforeSleep,
-      1.0f,
-      2,
-      std::numeric_limits<int>::max(),
-      "%d",
-      ImGuiSliderFlags_AlwaysClamp);
-  sendOnRelease("Number of consecutive rest steps required before an island goes to sleep.");
+  ImGui::SetNextItemWidth(kInputWidth);
+  auto minSteps = islands.edit.minRestSteps;
+  if (ImGui::InputInt("Min Rest Steps", &minSteps, 0, 0) && minSteps >= 2) {
+    islands.edit.minRestSteps = minSteps;
+  }
+  sendOnRelease("Consecutive rest steps required before an island can sleep. At least 2.");
+
+  ImGui::SetNextItemWidth(kInputWidth);
+  auto minTime = islands.edit.minRestTime;
+  if (ImGui::InputDouble("Min Rest Time [s]", &minTime, 0.0, 0.0, "%g") && IsFinite(minTime) &&
+      minTime >= 0.0) {
+    islands.edit.minRestTime = minTime;
+  }
+  sendOnRelease(
+      "Simulated time an island must spend in consecutive rest steps before it can sleep. Zero "
+      "disables this requirement.");
 }
 
 void dbg::BuildPropertiesPanel(UiState& state) {

@@ -37,12 +37,14 @@ class SleepParamsTest : public MochiDebuggerTest {
  protected:
   static constexpr SleepParams kParamsA{
       .canSleep = true,
-      .sleepThreshold = 0.25,
-      .minStepsBeforeSleep = 5};
+      .maxRestSpeed = 0_r,
+      .minRestSteps = 5,
+      .minRestTime = 0.0};
   static constexpr SleepParams kParamsB{
       .canSleep = true,
-      .sleepThreshold = 0.75,
-      .minStepsBeforeSleep = 7};
+      .maxRestSpeed = 7.5e-4_r,
+      .minRestSteps = 7,
+      .minRestTime = 0.123456789123};
 
   static SleepParams GetServerParams(Scene* scene) {
     return experimental::GetSleepParams(scene, test::ExpectOK{});
@@ -88,13 +90,13 @@ TEST_F(SleepParamsTest, SetUpdatesServer) {
   ClientSelectScene(scene->GetHandle());
   ASSERT_TRUE(WaitForClientParams({scene}, SleepParams{}));
 
-  _client->SetSleepParams(kParamsA);
-  EXPECT_EQ(kParamsA, _client->GetSleepParams()); // Shown before the server confirms it
+  _client->SetSleepParams(kParamsB);
+  EXPECT_EQ(kParamsB, _client->GetSleepParams()); // Shown before the server confirms it
   EXPECT_TRUE(test::WaitUntil([&] {
     scene->UpdateDebugger();
-    return GetServerParams(scene) == kParamsA;
+    return GetServerParams(scene) == kParamsB;
   }));
-  EXPECT_TRUE(WaitForClientParams({scene}, kParamsA));
+  EXPECT_TRUE(WaitForClientParams({scene}, kParamsB));
 }
 
 TEST_F(SleepParamsTest, SetIsIgnoredBeforeServerValueArrives) {
@@ -134,7 +136,7 @@ TEST_F(SleepParamsTest, InvalidSetIsRejectedByServer) {
   ASSERT_TRUE(WaitForClientParams({scene}, kParamsA));
 
   SleepParams invalid = kParamsA;
-  invalid.minStepsBeforeSleep = 0;
+  invalid.minRestSteps = 0;
   _client->SetSleepParams(invalid);
 
   EXPECT_TRUE(test::WaitUntil([&] {

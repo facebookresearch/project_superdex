@@ -38,7 +38,6 @@
 #include "mochi_scene_profiler.h"
 #include "mochi_scene_recorder.h"
 #include "mochi_shell.h"
-#include "mochi_sleep.h"
 #include "mochi_snle.h"
 #include "mochi_soft.h"
 #include "mochi_soft_rom_systems.h"
@@ -1417,7 +1416,6 @@ bool mochi::solver::StepIslandNewtonAsync(
 
   // Perform time integration.
   bool success = true;
-  real restValue = 1_r;
   auto const& integrationParams =
       GetIslandTimeIntegratorParams(reg, descendants, simParams.integrationMethod);
 
@@ -1439,7 +1437,6 @@ bool mochi::solver::StepIslandNewtonAsync(
       stats->solveSec += result.linearSolveSec;
     }
     success &= (result.convergence == ConvergenceStatus::Converged);
-    restValue = Min(restValue, sleep::StageRestValue(result));
     islandSolverStats.stages.emplace_back(StageSolverStats::FromNewtonSolverStatus(result));
 
     // Distribute solution to actors. NOTE: This call might be redundant in some cases,
@@ -1460,7 +1457,6 @@ bool mochi::solver::StepIslandNewtonAsync(
   }
   PostLastStageLocalPipeline(reg, island, descendants);
 
-  sleep::RecordStep(reg, island, restValue);
   UpdateIslandActorPreconditionerPolicyAndCopies(
       actorPreconditionerPolicy, reg, descendants, islandSolverStats);
 
