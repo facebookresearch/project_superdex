@@ -90,7 +90,7 @@ export default function BlogPage() {
                     >
                       {post.summary}
                     </p>
-                    <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-6">
                       <div className="flex flex-wrap gap-2">
                         {post.tags.map((tag) => (
                           <span key={tag} className="tag">

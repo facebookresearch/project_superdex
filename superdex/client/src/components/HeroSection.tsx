@@ -183,17 +183,9 @@ export default function HeroSection() {
         {showScrollCue && (
           <motion.div
             initial={{ opacity: 0 }}
-            animate={{
-              opacity: 1,
-              transition: {
-                duration: reduceMotion ? 0 : 0.5,
-                delay: reduceMotion ? 0 : 1.1,
-              },
-            }}
-            exit={{
-              opacity: 0,
-              transition: { duration: reduceMotion ? 0 : 0.2 },
-            }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduceMotion ? 0 : 0.2 }}
             className="pointer-events-none fixed inset-x-0 bottom-6 z-30 hidden justify-center lg:flex"
           >
             <button
@@ -201,20 +193,20 @@ export default function HeroSection() {
               onClick={handleScrollDown}
               tabIndex={-1}
               aria-hidden="true"
-              className="pointer-events-auto flex flex-col items-center gap-1 rounded px-3 py-1 text-muted-foreground transition-colors hover:text-foreground"
+              className="pointer-events-auto flex flex-col items-center gap-1 rounded px-3 py-1 text-foreground transition-opacity hover:opacity-70"
             >
               <span
-                className="text-[0.7rem] font-medium uppercase"
+                className="text-sm font-semibold uppercase"
                 style={{
                   fontFamily: "'DM Sans', sans-serif",
-                  letterSpacing: "0.14em",
+                  letterSpacing: "0.16em",
                 }}
               >
                 Scroll
               </span>
               <motion.span
                 aria-hidden="true"
-                animate={reduceMotion ? undefined : { y: [0, 5, 0] }}
+                animate={reduceMotion ? undefined : { y: [0, 6, 0] }}
                 transition={
                   reduceMotion
                     ? undefined
@@ -222,7 +214,7 @@ export default function HeroSection() {
                 }
                 className="flex"
               >
-                <ChevronDown size={18} />
+                <ChevronDown size={28} strokeWidth={2.5} />
               </motion.span>
             </button>
           </motion.div>
