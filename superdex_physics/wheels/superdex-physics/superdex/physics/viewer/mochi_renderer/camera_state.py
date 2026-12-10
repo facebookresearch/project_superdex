@@ -29,6 +29,18 @@ import numpy.typing as npt
 ########################################################################################
 
 
+@dataclasses.dataclass(frozen=True)
+class CameraFlight:
+    """An animated move of the camera toward a framed pose (``fly_to``)."""
+
+    start: tuple[npt.NDArray, npt.NDArray]
+    """``(look_from, look_at)`` pose the flight starts from."""
+    end: tuple[npt.NDArray, npt.NDArray]
+    """``(look_from, look_at)`` pose the flight lands on."""
+    start_time: float
+    """:func:`time.monotonic` time at which the flight started [s]."""
+
+
 @dataclasses.dataclass
 class CameraState:
     """Camera pose, framing request, and follow-camera settings."""
@@ -69,3 +81,5 @@ class CameraState:
     """Last view distance to the actors."""
     smoothed_distance: float = 0.0
     """Smoothed view distance to the actors."""
+    flight: CameraFlight | None = None
+    """Animated framing in progress, advanced on each render, or None."""

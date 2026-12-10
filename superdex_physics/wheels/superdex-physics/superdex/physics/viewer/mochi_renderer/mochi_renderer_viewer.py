@@ -24,6 +24,7 @@ import atexit
 import logging
 import math
 import struct
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -41,7 +42,7 @@ from superdex.physics.utils.coordinate_systems import (
 from superdex.physics.viewer.utils.aabb import AABB
 
 from .actor_palette import actor_color, srgb_to_linear
-from .camera_state import CameraState
+from .camera_state import CameraFlight, CameraState
 from .grid_mesh import build_grid_meshes, GridMesh
 from .ground_plane import (
     is_plane_actor,
@@ -95,6 +96,12 @@ inside the server's own 0.9999 rejection, so the roll stays well defined."""
 
 _MAX_FRAME_DEFER_RENDERS = 120
 """Renders a deferred framing request waits for actors before giving up."""
+
+_FLY_TO_SECONDS = 0.35
+"""Duration of an animated framing (``fly_to``) [s]."""
+
+_MAX_FLIGHT_ELEVATION: float = math.radians(89.0)
+"""Keep flight samples 1 degree off the poles, inside the server's look-at limit."""
 
 _DEFAULT_LOOK_FROM: npt.NDArray = np.ones(3)
 """Eye of the client's default camera pose, in the server's coordinates, used when the
@@ -166,6 +173,75 @@ def _queried_world_aabb(actor: Actor) -> AABB | None:
         )
     except Exception:
         return None
+
+
+def _turntable_lerp(
+    start: tuple[npt.NDArray, npt.NDArray],
+    end: tuple[npt.NDArray, npt.NDArray],
+    up: npt.NDArray,
+    t: float,
+    *,
+    fixed_up: bool,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """Return the ``(look_from, look_at)`` pose ``t`` of the way from ``start`` to
+    ``end`` (both ``(look_from, look_at)``), moving as a turntable about ``up``.
+
+    The pivot and the eye's distance to it change linearly, and the heading turns about
+    ``up`` the shorter way. The eye circles the pivot instead of cutting through it.
+    Elevation changes linearly. With a fixed up, keep it inside the server's look-at
+    limit. Without one, the look-at can choose a fallback up at a pole.
+    """
+    up = up / np.linalg.norm(up)
+    (start_from, start_at), (end_from, end_at) = start, end
+
+    def turntable_coordinates(
+        offset: npt.NDArray,
+    ) -> tuple[float, float | None, npt.NDArray | None]:
+        """Separate distance, elevation [rad] and heading to interpolate them independently.
+
+        Heading is undefined on the up axis. Elevation is also undefined at the pivot.
+        """
+        length = float(np.linalg.norm(offset))
+        if length <= 1e-9:
+            return length, None, None
+        direction = offset / length
+        sin_elevation = float(np.clip(np.dot(direction, up), -1.0, 1.0))
+        horizontal = direction - sin_elevation * up
+        norm = float(np.linalg.norm(horizontal))
+        heading = horizontal / norm if norm > 1e-9 else None
+        return length, math.asin(sin_elevation), heading
+
+    start_distance, start_elevation, start_heading = turntable_coordinates(
+        start_from - start_at
+    )
+    end_distance, end_elevation, end_heading = turntable_coordinates(end_from - end_at)
+    # A pole borrows the other end's heading. Between two poles, use one meridian
+    # so the pivot and distance can still interpolate.
+    if start_heading is None and end_heading is None:
+        axis = np.eye(3)[np.argmin(np.abs(up))]
+        horizontal = np.cross(up, axis)
+        start_heading = end_heading = horizontal / np.linalg.norm(horizontal)
+    start_heading = end_heading if start_heading is None else start_heading
+    end_heading = start_heading if end_heading is None else end_heading
+    # An eye on the pivot has no elevation; borrow the other end's, if any.
+    if start_elevation is None and end_elevation is None:
+        start_elevation = end_elevation = 0.0
+    start_elevation = end_elevation if start_elevation is None else start_elevation
+    end_elevation = start_elevation if end_elevation is None else end_elevation
+    assert start_elevation is not None and end_elevation is not None
+
+    turn = math.atan2(
+        float(np.dot(np.cross(start_heading, end_heading), up)),
+        float(np.dot(start_heading, end_heading)),
+    )
+    heading = Rotation.from_rotvec(up * (turn * t)).apply(start_heading)
+    elevation = start_elevation + (end_elevation - start_elevation) * t
+    if fixed_up:
+        elevation = min(max(elevation, -_MAX_FLIGHT_ELEVATION), _MAX_FLIGHT_ELEVATION)
+    direction = math.cos(elevation) * heading + math.sin(elevation) * up
+    look_at = start_at + (end_at - start_at) * t
+    distance = start_distance + (end_distance - start_distance) * t
+    return look_at + distance * direction, look_at
 
 
 class MochiRendererViewer:
@@ -784,18 +860,25 @@ class MochiRendererViewer:
                 none was ever set, the coordinate system's up is used, or its right
                 when looking along up. Given alone (no full pose), the cached pose is
                 resent with the new roll on the next render.
+
+        Cancels an animated framing in progress (see :meth:`is_camera_flying`); the
+        follow camera then continues from the new pose, as it does when a flight lands.
         """
+        flying = self._camera.flight is not None
+        self._camera.flight = None
         if up_dir is not None:
             self._camera.up = np.asarray(up_dir, dtype=np.float64)
             self._camera.dirty = True
-        if look_from is None or look_at is None:
-            return
-        self._set_camera_pose(
-            np.asarray(look_from, dtype=np.float64),
-            np.asarray(look_at, dtype=np.float64),
-        )
-        self._client.request_batch(self._camera_pose_commands())
-        self._camera.dirty = False
+        if look_from is not None and look_at is not None:
+            self._set_camera_pose(
+                np.asarray(look_from, dtype=np.float64),
+                np.asarray(look_at, dtype=np.float64),
+            )
+            self._client.request_batch(self._camera_pose_commands())
+            self._camera.dirty = False
+        if flying:
+            # The follow camera still holds the pose the flight started from.
+            self.sync_follow_camera()
 
     def set_background_color(self, color: tuple[float, float, float]) -> None:
         """Set the color rendered behind the scene.
@@ -898,12 +981,16 @@ class MochiRendererViewer:
             f"vset /camera/{self._cfg.camera_name}/size {width} {height}"
         )
 
-    def reset_camera(self) -> None:
+    def reset_camera(self, fly_to: bool = False) -> None:
         """Reset the field of view and view to their initial values and reframe.
 
         Restores the configured field of view (or the default). Once the initial view
         has been captured, restore its direction and fixed up together, even if
         framing is deferred. The configured quaternion's roll is not a fixed up.
+
+        Args:
+            fly_to: Animate the eye and pivot instead of jumping (see
+                :meth:`frame_scene`). The field of view and any fixed up change at once.
         """
         self.set_vertical_fov(self._initial_vertical_fov_deg)
         initial_direction = self._initial_look_dir
@@ -912,7 +999,7 @@ class MochiRendererViewer:
                 None if self._initial_up is None else self._initial_up.copy()
             )
             self._camera.dirty = True
-        self.frame_scene(look_dir=initial_direction)
+        self.frame_scene(look_dir=initial_direction, fly_to=fly_to)
 
     def frame_scene(
         self,
@@ -929,11 +1016,13 @@ class MochiRendererViewer:
             look_dir: Direction to look along. Defaults to the current direction.
                 An explicit direction applies immediately to an existing pose even
                 without bounds. Its center and distance still wait for bounds.
-            fly_to: Ignored; the server has no camera animation.
+            fly_to: Animate the move from the current pose instead of jumping (see
+                :meth:`frame_scene_from_direction`). A deferred framing always jumps.
         """
         if self._scene_aabb is None:
             state = self._camera
             if look_dir is not None:
+                state.flight = None
                 # Apply direction with the chosen up before the bounds can replace
                 # the current pivot and distance.
                 if state.look_from is not None and state.look_at is not None:
@@ -976,17 +1065,45 @@ class MochiRendererViewer:
         Args:
             look_dir: Direction to look along.
             distance: Distance from the scene center.
-            fly_to: Ignored; the server has no camera animation.
+            fly_to: Animate the eye and pivot from the current pose instead of jumping:
+                each render advances them, easing in and out, until they land (see
+                :meth:`is_camera_flying`). A fixed up does not animate. Without one,
+                the roll can switch as the view passes near a pole. Moving the camera
+                or setting another scene cancels the flight. To keep cancellation safe,
+                the start may step off a fixed up's pole by at most one degree before
+                the first render.
         """
         if self._scene_aabb is None:
             return
 
         look_at = self._scene_aabb.center
-        self._set_camera_pose(
-            look_at - distance * np.asarray(look_dir, dtype=np.float64), look_at
-        )
-        # The pivot is back on the scene.
+        look_from = look_at - distance * np.asarray(look_dir, dtype=np.float64)
+        state = self._camera
+        if fly_to and state.look_from is not None and state.look_at is not None:
+            start = (state.look_from.copy(), state.look_at.copy())
+            end = (look_from, look_at)
+            up = state.up
+            if up is not None:
+                offset = start[0] - start[1]
+                scale = float(np.linalg.norm(offset) * np.linalg.norm(up))
+                if abs(float(offset @ up)) > math.sin(_MAX_FLIGHT_ELEVATION) * scale:
+                    # Apply the safety step before cancellation can expose this pose.
+                    start = _turntable_lerp(start, end, up, 0.0, fixed_up=True)
+                    self._set_camera_pose(*start)
+            state.flight = CameraFlight(
+                start=start, end=end, start_time=time.monotonic()
+            )
+        else:
+            state.flight = None
+            self._set_camera_pose(look_from, look_at)
+        # The pivot is back on the scene. A flight resyncs the follow camera again when
+        # it lands.
         self.set_follow_camera_paused(False)
+
+    def is_camera_flying(self) -> bool:
+        """Return whether an animated framing is in progress (see ``fly_to`` in
+        :meth:`frame_scene_from_direction`); each render advances it."""
+        return self._camera.flight is not None
 
     def is_follow_camera_enabled(self) -> bool:
         """Returns whether the follow camera is enabled."""
@@ -1158,13 +1275,38 @@ class MochiRendererViewer:
                     state.frame_camera_on_next_update = False
                     state.frame_camera_direction = None
 
-        if state.use_follow_camera and not state.follow_paused:
+        if state.flight is not None:
+            # The follow camera waits until the flight lands.
+            self._advance_flight()
+        elif state.use_follow_camera and not state.follow_paused:
             self._update_follow_camera()
 
         if not state.dirty:
             return []
         state.dirty = False
         return self._camera_pose_commands()
+
+    def _advance_flight(self) -> None:
+        """Move the camera along the flight in progress, by the time since it started;
+        land it, and let the follow camera continue from there, once it is over."""
+        state = self._camera
+        flight = state.flight
+        t = (time.monotonic() - flight.start_time) / _FLY_TO_SECONDS
+        if t >= 1.0:
+            self._set_camera_pose(*flight.end)
+            state.flight = None
+            self.sync_follow_camera()
+            return
+        # Turn about the camera's fixed up, as an orbit does, else the system's.
+        up = state.up
+        if up is None:
+            up = self._coordinate_system.up.to_vector().astype(np.float64)
+        eased = t * t * (3.0 - 2.0 * t)  # Ease in and out.
+        self._set_camera_pose(
+            *_turntable_lerp(
+                flight.start, flight.end, up, eased, fixed_up=state.up is not None
+            )
+        )
 
     def _update_follow_camera(self) -> None:
         """Move the camera towards the scene center, with smoothing."""
@@ -1435,6 +1577,11 @@ class MochiRendererViewer:
         """
         # Visibility overrides are keyed by the outgoing scene's handles; drop them.
         self._hidden.clear()
+        # A flight goes to the outgoing scene's framing, and without a scene no render
+        # would land it. The follow camera continues from where it stopped.
+        if self._camera.flight is not None:
+            self._camera.flight = None
+            self.sync_follow_camera()
 
         # Clean up previous scene actors and environment
         cleanup_commands: list[CommandEntry] = []
