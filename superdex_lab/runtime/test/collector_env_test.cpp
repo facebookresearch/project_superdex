@@ -249,6 +249,31 @@ TEST(CollectorEnv, AWorkerTakesItsConsecutiveDecisionsOnOneEnv) {
   }
 }
 
+TEST(CollectorEnv, StableReopenReusesAnEnvWithoutEpisodeState) {
+  std::atomic<int> built{0};
+  EnvFactory const factory = [&](mochi::Context*, mochi::Error&) -> std::unique_ptr<Env> {
+    ++built;
+    return std::make_unique<CountdownEnv>(CountdownEnv::Options{.maxSteps = 8});
+  };
+  auto collector = Driven(factory, 1, 0);
+  ASSERT_NE(collector, nullptr);
+  mochi::Error error;
+  TrainingEpisodes const stable{.logicalStreams = 2};
+  collector->OpenStream(0, 1, stable, error);
+  EXPECT_GE(collector->StartWindow(1, error), 0);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(Drain(*collector).complete.status, CollectorStatus::Complete);
+  EXPECT_EQ(built.load(), 2);
+
+  collector->OpenStream(100, 1, stable, error);
+  EXPECT_GE(collector->StartWindow(1, error), 0);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  auto const reopened = Drain(*collector);
+  ASSERT_EQ(reopened.pieces.size(), 1u);
+  EXPECT_EQ(reopened.pieces.front()->episode, 100);
+  EXPECT_EQ(built.load(), 2);
+}
+
 TEST(CollectorEnv, StopWindowEndsEachStreamWhereItIsAndTheNextWindowContinues) {
   // The first training env built is slow: its first step waits until the gate opens.
   auto const slow = std::make_shared<StepGate>();

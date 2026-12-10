@@ -49,6 +49,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <variant>
 
@@ -88,6 +89,13 @@ void NameWorkerThread([[maybe_unused]] int worker) {
 #endif
 }
 
+LabConfig const* LabAt(EnvSource const& source, std::size_t index) {
+  if (auto const* pool = std::get_if<LabPool>(&source)) {
+    return &pool->labs[index % pool->labs.size()];
+  }
+  return std::get_if<LabConfig>(&source);
+}
+
 /* Builds stream `stream`'s env from `source`; a TaskEnv draws its startup DR for `startupEpisode`.
  */
 std::unique_ptr<Env> MakeEnv(
@@ -96,16 +104,19 @@ std::unique_ptr<Env> MakeEnv(
     mochi::Context* context,
     int64_t startupEpisode,
     int stream,
-    mochi::Error& error) {
+    mochi::Error& error,
+    bool allowRandomInitialStep = true) {
   MOCHI_ERROR_RETURN(error, nullptr);
-  if (LabConfig const* config = std::get_if<LabConfig>(&source)) {
+  LabConfig const* config = LabAt(source, static_cast<std::size_t>(stream));
+  if (config == nullptr) {
+    return std::get<EnvFactory>(source)(context, error);
+  }
+  if (allowRandomInitialStep || !config->randomInitialStep) {
     return TaskEnv::Create(context, *config, kinds, startupEpisode, error);
   }
-  if (LabPool const* pool = std::get_if<LabPool>(&source)) {
-    LabConfig const& config = pool->labs[static_cast<std::size_t>(stream) % pool->labs.size()];
-    return TaskEnv::Create(context, config, kinds, startupEpisode, error);
-  }
-  return std::get<EnvFactory>(source)(context, error);
+  LabConfig next = *config;
+  next.randomInitialStep = false;
+  return TaskEnv::Create(context, next, kinds, startupEpisode, error);
 }
 
 bool SameFeatures(Features const& a, Features const& b) {
@@ -150,6 +161,7 @@ struct Stream {
   int64_t preparedOperation = -1;
   int64_t started = 0;
   int64_t episode = -1;
+  int startupStream = -1;
   bool reset = true;
   std::unique_ptr<EpisodeRecord> piece;
   int64_t remaining = 0;
@@ -269,6 +281,7 @@ struct Collector::Impl {
     bool opening = false;
     int openingEnvs = 0;
     int64_t streamFirst = 0;
+    TrainingEpisodes trainingEpisodes;
     mochi::Error openError;
     std::shared_ptr<BatchedPolicy> binding;
     mochi::Error bindError;
@@ -345,8 +358,13 @@ struct Collector::Impl {
   }
 
   /* Builds the stream's env from `from` for `startupEpisode`, its next episode. */
-  void BuildEnv(Stream& stream, EnvSource const& from, int64_t startupEpisode, mochi::Error& error)
-      const {
+  void BuildEnv(
+      Stream& stream,
+      EnvSource const& from,
+      int64_t startupEpisode,
+      mochi::Error& error,
+      int startupStream = -1,
+      bool allowRandomInitialStep = true) const {
     // Scripted policies bind to one env, so they go with it.
     stream.acting.reset();
     stream.teacher.reset();
@@ -354,11 +372,20 @@ struct Collector::Impl {
     stream.teacherFactory.reset();
     stream.labeled = false;
     stream.env.reset();
-    stream.env = MakeEnv(from, kinds, context, startupEpisode, stream.index, error);
+    stream.env = MakeEnv(
+        from,
+        kinds,
+        context,
+        startupEpisode,
+        startupStream >= 0 ? startupStream : stream.index,
+        error,
+        allowRandomInitialStep);
+    stream.startupStream = startupStream;
     stream.task = TaskEnvs() ? static_cast<TaskEnv*>(stream.env.get()) : nullptr;
     stream.boundGlobals.reset();
     stream.rebuild = false;
     MOCHI_ERROR_IF(!stream.env, error, "Collector env cannot be built.");
+    MOCHI_ERROR_RETURN(error);
     MOCHI_ERROR_IF(
         specKnown && std::holds_alternative<LabPool>(from) && !SameSpec(stream.env->Spec(), spec),
         error,
@@ -419,16 +446,24 @@ struct Collector::Impl {
 
   void Open() {
     std::vector<std::unique_ptr<Stream>> old = std::move(training);
-    int const envs = shared.Read([](Shared const& g) { return g.openingEnvs; });
+    auto const [envs, episodes, first] = shared.Read([](Shared const& g) {
+      return std::tuple{g.openingEnvs, g.trainingEpisodes, g.streamFirst};
+    });
     for (int index = 0; index < envs && !stop; ++index) {
       auto stream = std::make_unique<Stream>();
       stream->index = index;
       stream->slot = index;
-      // An env with episode state is rebuilt for the new stream's first episode.
       if (index < static_cast<int>(old.size()) && old[index]->env &&
           !old[index]->env->Spec().carriesEpisodeState) {
-        stream->env = std::move(old[index]->env);
-        stream->task = old[index]->task;
+        bool const stable = episodes.logicalStreams > 0;
+        // A stable env may have been built with desynchronization disabled. Never reuse it for
+        // a legacy stream or for a new logical stream's first (potentially desynchronized) IDs.
+        if (stable == (old[index]->startupStream >= 0) &&
+            (!stable || first >= episodes.logicalStreams)) {
+          stream->env = std::move(old[index]->env);
+          stream->task = old[index]->task;
+          stream->startupStream = old[index]->startupStream;
+        }
       }
       training.push_back(std::move(stream));
     }
@@ -783,11 +818,12 @@ struct Collector::Impl {
   /* The next episode of training stream `stream`: s allocates first+s, first+s+envs, ... . */
   int64_t NextTrainingEpisode(Shared const& g, Stream const& stream) const {
     auto const stride = static_cast<int64_t>(training.size());
-    if (stream.started >
-        (std::numeric_limits<int64_t>::max() - g.streamFirst - stream.index) / stride) {
+    int64_t const capacity =
+        (std::numeric_limits<int64_t>::max() - g.streamFirst) / g.trainingEpisodes.stride;
+    if (stream.started > (capacity - stream.index) / stride) {
       throw std::overflow_error("Training episode ID overflow.");
     }
-    return g.streamFirst + stream.index + stream.started * stride;
+    return g.streamFirst + (stream.index + stream.started * stride) * g.trainingEpisodes.stride;
   }
 
   [[nodiscard]] uint64_t DrawSeed(Operation const& op) const {
@@ -927,17 +963,42 @@ struct Collector::Impl {
      resets the env when due, prepares its scripted policies and begins its piece. False when the
      Collector stops meanwhile. */
   bool Begin(Stream& stream, Operation const& op) {
+    bool const isTraining = op.Training();
+    int64_t startupEpisode = stream.episode;
+    int startupStream = -1;
+    bool allowRandomInitialStep = true;
+    if (isTraining && stream.reset) {
+      auto const [episode, logicalStreams] = shared.Read([&](Shared const& g) {
+        return std::pair{NextTrainingEpisode(g, stream), g.trainingEpisodes.logicalStreams};
+      });
+      startupEpisode = episode;
+      if (logicalStreams > 0) {
+        startupStream = static_cast<int>(episode % logicalStreams);
+        auto const* lab = LabAt(source, startupStream);
+        bool const replay = lab != nullptr && lab->drValues;
+        // Sampled startup follows the logical stream; recorded startup follows the episode ID.
+        startupEpisode = replay ? episode : startupStream;
+        allowRandomInitialStep = episode < logicalStreams;
+        if (stream.env) {
+          bool const carriesState = stream.env->Spec().carriesEpisodeState;
+          bool const changedLab = std::holds_alternative<LabPool>(source) &&
+              (stream.startupStream < 0 || LabAt(source, stream.startupStream) != lab);
+          bool const needsStartupEnv = carriesState
+              ? replay || stream.startupStream != startupStream
+              : changedLab || (lab && lab->randomInitialStep && allowRandomInitialStep);
+          stream.rebuild = stream.rebuild || needsStartupEnv;
+        }
+      }
+    }
     if (!stream.env || stream.rebuild) {
       mochi::Error error;
-      // A training env is built before its stream's first episode, an evaluation env for its
-      // assigned episode.
-      bool const isTraining = op.Training();
       BuildEnv(
           stream,
           isTraining ? source : evaluationSource,
-          isTraining ? shared.Read([&](Shared const& g) { return NextTrainingEpisode(g, stream); })
-                     : stream.episode,
-          error);
+          startupEpisode,
+          error,
+          startupStream,
+          allowRandomInitialStep);
       if (!error.IsOK()) {
         throw std::runtime_error(error.GetDescription());
       }
@@ -1625,20 +1686,36 @@ void Collector::PoolCurricula(
 }
 
 void Collector::OpenStream(int64_t first, int envs, mochi::Error& error) {
+  OpenStream(first, envs, {}, error);
+}
+
+void Collector::OpenStream(
+    int64_t first,
+    int envs,
+    TrainingEpisodes episodes,
+    mochi::Error& error) {
   MOCHI_ERROR_RETURN(error);
   Impl& s = *_impl;
   s.shared.MutateWithLock([&](std::unique_lock<std::mutex>& lock, Impl::Shared& g) {
     s.Guard(g, error);
     MOCHI_ERROR_IF(
-        first < 0 || envs < 1 || first > std::numeric_limits<int64_t>::max() - envs,
+        first < 0 || envs < 1 || episodes.stride < 1 || episodes.logicalStreams < 0 ||
+            (std::numeric_limits<int64_t>::max() - first) / episodes.stride < envs - 1,
         error,
         "Collector stream IDs or count are invalid.");
+    auto const* pool = std::get_if<LabPool>(&s.source);
+    MOCHI_ERROR_IF(
+        pool && episodes.logicalStreams > 0 &&
+            static_cast<std::size_t>(episodes.logicalStreams) < pool->labs.size(),
+        error,
+        "Collector logical training streams must cover every lab in the pool.");
     MOCHI_ERROR_IF(
         first <= g.trainingHighwater,
         error,
         "Collector stream IDs must exceed the allocated training episode high-water.");
     MOCHI_ERROR_RETURN(error);
     g.streamFirst = first;
+    g.trainingEpisodes = episodes;
     g.openingEnvs = envs;
     g.openError = {};
     g.opening = true;

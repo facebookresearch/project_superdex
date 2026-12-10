@@ -361,10 +361,11 @@ class PyCollector {
     Check(error);
   }
 
-  void OpenStream(int64_t first, int envs) {
+  void OpenStream(int64_t first, int envs, int64_t episodeStride, int logicalStreams) {
     mochi::Error error;
     _evaluating = false;
-    _collector->OpenStream(first, envs, error);
+    _collector->OpenStream(
+        first, envs, {.stride = episodeStride, .logicalStreams = logicalStreams}, error);
     Check(error);
   }
 
@@ -871,6 +872,9 @@ NB_MODULE(superdex_lab_py, m) {
           &PyCollector::OpenStream,
           nb::arg("first_episode"),
           nb::arg("envs"),
+          nb::kw_only(),
+          nb::arg("episode_stride") = 1,
+          nb::arg("logical_streams") = 0,
           nb::call_guard<nb::gil_scoped_release>())
       .def(
           "start_window",

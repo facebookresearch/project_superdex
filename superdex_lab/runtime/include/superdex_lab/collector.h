@@ -152,6 +152,15 @@ struct LabPool {
   std::vector<LabConfig> labs;
 };
 
+/// Global training episode IDs assigned to this collector. `stride` is the distance between IDs
+/// on the same rank. With `logicalStreams` set, episode E uses the startup baseline of logical
+/// stream E % logicalStreams regardless of the env slot that runs it. For a lab pool, a positive
+/// logical stream count must be at least the pool size.
+struct TrainingEpisodes {
+  int64_t stride = 1;
+  int logicalStreams = 0;
+};
+
 /// What a Collector builds its envs from: a TaskEnv config, a pool of them, or a factory for any
 /// other Env. Scripted and teacher policies bind to TaskEnvs alone.
 using EnvSource = std::variant<LabConfig, EnvFactory, LabPool>;
@@ -198,6 +207,9 @@ class Collector {
   void SetGlobals(std::map<std::string, float, std::less<>> const& values, mochi::Error& error);
   /// Lazily constructed training envs; s allocates first+s, first+s+envs, ... .
   void OpenStream(int64_t first, int envs, mochi::Error& error);
+  /// The layout-stable form allocates first+(s+k*envs)*stride for physical slot s and
+  /// selects startup DR and lab from the logical stream rather than that slot.
+  void OpenStream(int64_t first, int envs, TrainingEpisodes episodes, mochi::Error& error);
   /// Isolated finite evaluation of exactly [first, first+count), between windows only.
   void Start(int64_t first, int64_t count, mochi::Error& error);
   [[nodiscard]] int64_t StartWindow(int stepsPerEnv, mochi::Error& error);
