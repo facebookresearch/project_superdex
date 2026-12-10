@@ -38,8 +38,8 @@ export default function WhatsNewInSuperdex110() {
       <p>
         <strong>
           Collect dexterous demonstrations in simulation with a Meta Quest
-          headset. Your hand drives the robot's hand in real time, with no
-          physical robot required.
+          headset. Your hand drives the virtual robot's hand in real time,
+          with no physical robot required.
         </strong>
       </p>
       <BlogVideo
@@ -182,7 +182,7 @@ export default function WhatsNewInSuperdex110() {
       <h3>No slips: better grips and stable stacks</h3>
       <p>
         Like many simulators, SuperDex used to let a contact resist a sideways
-        push only while it slid a little, so nothing held by friction ever
+        push only while it slid a little, so objects held by friction never
         stayed perfectly still. Grasps crept out of the hand, and stacked
         objects gradually collapsed.
       </p>
