@@ -42,6 +42,13 @@ try:
 except ImportError:
     from .sample_runner import random_action, sample_runner, sweep_action, zero_action
 
+_ACTION_SAMPLERS = {
+    "zero": zero_action,
+    "random": random_action,
+    "sweep": sweep_action,
+}
+
+
 ########################################################################################
 
 
@@ -165,16 +172,7 @@ def run_sample(
         "profile": True,
     }
 
-    # Create the environment to run and select the action sampler function.
-    # fmt: off
-    action_samplers = {
-        "zero": zero_action,
-        "random": random_action,
-        "sweep": sweep_action,
-    }
-    # fmt: on
-
-    if action_sampler not in action_samplers:
+    if action_sampler not in _ACTION_SAMPLERS:
         raise ValueError(f"Unknown action sampler: {action_sampler}")
 
     # Building the env initializes the viewer backend when a render mode is active; that
@@ -191,7 +189,7 @@ def run_sample(
             "rerun with --render-mode none for headless use."
         ) from error
     mochi_env = unwrap_mochi_env(env)
-    action_sampler_fn = action_samplers[action_sampler]
+    action_sampler_fn = _ACTION_SAMPLERS[action_sampler]
 
     # Initialize animation writer.
     animation_writer = None
@@ -239,7 +237,8 @@ def main():
         "--action_sampler",
         type=str,
         default="sweep",
-        help="Action sampling strategy to use (zero, random, sweep)",
+        choices=_ACTION_SAMPLERS,
+        help=f"Action sampling strategy to use ({', '.join(_ACTION_SAMPLERS)})",
     )
     parser.add_argument(
         "--num_episodes", type=int, default=10, help="Number of episodes to run"
