@@ -133,7 +133,7 @@ sleep_params.can_sleep = True
 sdp.experimental.set_sleep_params(scene, sleep_params)
 ```
 
-`SleepParams` defaults to 20 consecutive rest steps before sleeping, with `sleepThreshold = 0.5` (`sleep_threshold` in Python). Rest is judged from solver convergence, not a simple speed cutoff: unconverged steps never count. Higher thresholds are stricter; lower thresholds can stop slowly moving actors before they have settled. The threshold must be in `(0, 1]`, and `minStepsBeforeSleep` (`min_steps_before_sleep`) must be at least 2.
+A step is at rest when the solver did not diverge and no point of any actor's geometry in the island moves faster than `maxRestSpeed` (`max_rest_speed` in Python), 0.02 mm/s by default. Far from the origin, where floating-point rounding makes resting geometry jitter, this is raised to a few rounding steps per time step. An island goes to sleep after consecutive rest steps satisfy both `minRestSteps` (`min_rest_steps`, default 20, at least 2) and `minRestTime` (`min_rest_time`, default 0.2 s). Lower speeds and longer windows are stricter; higher speeds and shorter windows let islands sleep sooner but can freeze slow motion.
 
 Changing sleep parameters wakes all islands. Quasistatic (infinite-time-step) steps also wake them. Sleeping is unsupported in differentiable scenes and scenes owned by an IK solver; islands do not sleep while scene recording is enabled, so recording can change simulation results. Sleeping actors report `ConvergenceStatus::None` and their islands are excluded from aggregate solver statistics. See the [`SleepParams` reference](../api_reference/python.mdx) for the full contract.
 
