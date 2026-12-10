@@ -281,12 +281,50 @@ struct ContactSamples : public NoCopy {
   std::optional<SphereOctTree> bsh;
 };
 
+// Columns of the contact Jacobians on each element of a contact skin: one per actor DoF that the
+// skinning Jacobian rows of the element's nodes act on, in increasing order.
+struct ContactSkinElementColumns {
+  static constexpr int kNodesPerElement = 3;
+
+  // CSR over elements: actor-local DoFs, one per column.
+  DynamicArray<int> elementDofOffsets;
+  DynamicArray<int> elementDofIndices;
+  // CSR over (element, node) pairs: column of each entry of the node's skinning Jacobian row.
+  DynamicArray<int> nodeEntryColumnOffsets;
+  DynamicArray<int> nodeEntryColumns;
+
+  [[nodiscard]] int NumElements() const {
+    MOCHI_ASSERT_VERBOSE(!elementDofOffsets.empty(), "Element DoF offsets are not initialized.");
+    return isize(elementDofOffsets) - 1;
+  }
+
+  [[nodiscard]] Span<int const> ElementDofIndices(int elementIndex) const {
+    MOCHI_ASSERT_VERBOSE(elementIndex >= 0 && elementIndex < NumElements());
+    int const begin = elementDofOffsets[elementIndex];
+    int const end = elementDofOffsets[elementIndex + 1];
+    MOCHI_ASSERT_VERBOSE(begin >= 0 && begin <= end && end <= isize(elementDofIndices));
+    return {elementDofIndices.data() + begin, static_cast<size_t>(end - begin)};
+  }
+
+  [[nodiscard]] Span<int const> NodeEntryColumns(int elementIndex, int node) const {
+    MOCHI_ASSERT_VERBOSE(elementIndex >= 0 && elementIndex < NumElements());
+    MOCHI_ASSERT_VERBOSE(node >= 0 && node < kNodesPerElement);
+    int const elementNode = elementIndex * kNodesPerElement + node;
+    MOCHI_ASSERT_VERBOSE(elementNode + 1 < isize(nodeEntryColumnOffsets));
+    int const begin = nodeEntryColumnOffsets[elementNode];
+    int const end = nodeEntryColumnOffsets[elementNode + 1];
+    MOCHI_ASSERT_VERBOSE(begin >= 0 && begin <= end && end <= isize(nodeEntryColumns));
+    return {nodeEntryColumns.data() + begin, static_cast<size_t>(end - begin)};
+  }
+};
+
 // Sparse Jacobian from embedded contact-skin nodes to actor DoFs (one row per skin node, one Real3
-// entry per DoF), plus, for rod contact skins, its column coalescing map. Rebuild the map whenever
-// the surface connectivity or the Jacobian's sparsity changes; value-only updates keep it valid.
+// entry per DoF), plus, for rod contact skins, the contact Jacobian columns of the skin's elements.
+// Rebuild the columns whenever the surface connectivity or the Jacobian's sparsity changes;
+// value-only updates keep them valid.
 struct CContactSkinningData : public NoCopy {
   SparseMatrix<Real3> jacobian;
-  ContactJacColumnCoalescingMap columnCoalescingMap;
+  ContactSkinElementColumns elementColumns;
 };
 
 // Constant map from each three-node contact-skin triangle to actor-local physics nodes. Row e of
@@ -1097,11 +1135,11 @@ void AssembleIslandSyncContact(
     CIslandDescendants const& descendants,
     CIslandContactSnle& outContactSnle);
 
-// Builds the column coalescing map from contact-surface connectivity and skinning Jacobian
-// sparsity.
-void InitializeContactSkinningColumnCoalescingMap(
+// Builds the element columns from contact-surface connectivity and skinning Jacobian sparsity.
+void InitializeContactSkinElementColumns(
     CFemSurfaceDiscretization const& surfaceDisc,
-    CContactSkinningData& outSkinning);
+    SparseMatrixView<Real3 const> skinningJacobian,
+    ContactSkinElementColumns& outColumns);
 
 // Builds the constant sparse Jacobian for a node-based linear contact-skin embedding.
 void InitializeLinearContactSkinningJacobian(
@@ -1110,7 +1148,9 @@ void InitializeLinearContactSkinningJacobian(
     Span<int const> skinNodeIndices,
     CContactSkinningData& outSkinning);
 
-// Sets up colliding Jacobians through DMap<DQuad, DMapRTConst, DMapSparseSkinning>.
+// Sets up each query's colliding Jacobian: each contact gets one column per DoF of its sample's
+// element (see ContactSkinElementColumns), padded with zero columns on the element's first DoF to
+// the query's widest element.
 void SetupContactSkinCollidingJacobians(
     ecs::RequiredTag<TagUseDeformableContactSkin>,
     ecs::Excluded<CLinearContactSkinElementMap>,

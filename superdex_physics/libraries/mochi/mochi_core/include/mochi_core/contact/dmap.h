@@ -21,7 +21,6 @@
 #include <mochi_core/geometry/mesh_data.h>
 #include <mochi_core/linear_algebra/krylov_interop.h>
 #include <mochi_core/linear_algebra/matrix.h>
-#include <mochi_core/linear_algebra/sparse_matrix.h>
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/blending.h>
 #include <mochi_core/utils/debug.h>
@@ -396,8 +395,7 @@ class DMapRom final : public DMapImpl {
 
 /**************************************************************************************************
  * Differentiable map for a surface quadrature. It is initialized with the discretization info and
- * Jacobians mapping world positions to the collider's local frame. This class is used as the final
- * map for all colliding deforming actors.
+ * Jacobians mapping world positions to the collider's local frame.
  */
 template <typename ElementT>
 class DMapQuad final : public DMapImpl {
@@ -645,77 +643,6 @@ class DMapSkinning final : public DMapImpl {
   Span<SkinningBoneFrame const> _bones;
   Span<int const> _activeBoneIds;
   int const _offset;
-};
-
-/**************************************************************************************************
- * Differentiable map for sparse skinning. Maps skin mesh node positions to actor DoFs where
- * each node may depend on a different subset of DoFs.
- *
- * The Jacobian is stored as a @ref SparseMatrixView of size numVisNodes x numDofs, where each
- * non-zero entry is a @ref Real3 holding the (x, y, z) Jacobian contribution for that
- * (node, DoF) pair.
- *
- * This transmits contact forces from skin samples back to actor DoFs when per-node DoF sets vary,
- * such as for shell and rod contact skins.
- */
-class DMapSparseSkinning final : public DMapImpl {
- public:
-  DMapSparseSkinning(int slice, int offset, SparseMatrixView<Real3 const> skinningJacobian)
-      : _slice(slice), _offset(offset), _skinningJacobian(skinningJacobian) {}
-
-  void WriteJacobianSlice(Span<int const> indsY, Span<ContactJac> outJacsY) const override {
-    MOCHI_ASSERT(outJacsY.size() > _slice, "Insufficient Jacobian slices");
-    if (indsY.empty()) {
-      return;
-    }
-    auto& outJacY = outJacsY[_slice];
-
-    // Find the maximum number of DoFs per visual node to size the ContactJac
-    int maxDofsPerNode = 0;
-    for (int const indY : indsY) {
-      int const nnz = isize(_skinningJacobian.Indices(indY));
-      maxDofsPerNode = Max(maxDofsPerNode, nnz);
-    }
-
-    // Each contact has its own set of DoF indices (not shared)
-    outJacY.Resize(false, false, maxDofsPerNode, isize(indsY));
-
-    // Fill Jacobian values and indices for each contact
-    for (int i = 0; i < isize(indsY); ++i) {
-      int const indY = indsY[i];
-      int const nnz = isize(_skinningJacobian.Indices(indY));
-
-      auto jacMat = outJacY.Jac(i);
-      auto inds = outJacY.Inds(i);
-
-      // Fill in the Jacobian values (3 rows x nnz columns)
-      for (int j = 0; j < nnz; ++j) {
-        for (int r = 0; r < 3; ++r) {
-          jacMat(r, j) = _skinningJacobian.Values(indY)[j][r];
-        }
-      }
-
-      // Zero out unused columns
-      if (nnz < maxDofsPerNode) {
-        jacMat.RightCols(maxDofsPerNode - nnz).SetZero();
-      }
-
-      // Set DoF indices (with offset applied)
-      auto colIndices = _skinningJacobian.Indices(indY);
-      for (int j = 0; j < nnz; ++j) {
-        inds[j] = colIndices[j] + _offset;
-      }
-      // Set unused indices to first valid index (zero Jacobian columns won't contribute)
-      for (int j = nnz; j < maxDofsPerNode; ++j) {
-        inds[j] = nnz > 0 ? inds[0] : 0;
-      }
-    }
-  }
-
- private:
-  int const _slice;
-  int const _offset;
-  SparseMatrixView<Real3 const> const _skinningJacobian;
 };
 
 /**************************************************************************************************

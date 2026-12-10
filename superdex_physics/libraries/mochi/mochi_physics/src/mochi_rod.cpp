@@ -999,7 +999,7 @@ void mochi::rod::ResolveContactSkinningJacobian(
   }
 
   auto& jac = outSkinning.jacobian;
-  // Only values change here; columnCoalescingMap relies on the sparsity staying fixed.
+  // Only values change here; elementColumns relies on the sparsity staying fixed.
   jac.SetZero();
 
   for (int i = 0; i < numContactSkinNodes; ++i) {
@@ -1356,7 +1356,8 @@ void mochi::InitRodActor(
         ecs::Get<CRodContactSkinEmbedding const>(reg, e),
         mesh,
         skinningData);
-    InitializeContactSkinningColumnCoalescingMap(surfaceDisc, skinningData);
+    InitializeContactSkinElementColumns(
+        surfaceDisc, AsConstView(skinningData.jacobian), skinningData.elementColumns);
     reg.emplace<TagUseDeformableContactSkin>(e);
     reg.emplace<CSkinnedContactSnle>(e);
     reg.emplace<TagSkinnedContact>(e);

@@ -39,12 +39,12 @@
 #include "mochi_soft_rom_systems.h"
 #include "mochi_soft_skinned.h"
 
-#include <mochi_core/contact/dmap.h>
 #include <mochi_core/element_operations/fem_rod.h>
 #include <mochi_core/geometry/batch_sphere.h>
 #include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/geometry/grid_sdf.h>
 #include <mochi_core/memory/filo_allocator.h>
+#include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/container_utils.h>
@@ -98,43 +98,43 @@ template <TimeStep kTimeStep>
 
 /*************************************************************************************************/
 
-void mochi::InitializeContactSkinningColumnCoalescingMap(
+void mochi::InitializeContactSkinElementColumns(
     CFemSurfaceDiscretization const& surfaceDisc,
-    CContactSkinningData& outSkinning) {
-  MOCHI_PROFILE_SCOPE_N("InitializeContactSkinningColumnCoalescingMap");
+    SparseMatrixView<Real3 const> skinningJacobian,
+    ContactSkinElementColumns& outColumns) {
+  MOCHI_PROFILE_SCOPE();
 
-  auto& mapping = outSkinning.columnCoalescingMap;
-  mapping = {};
+  outColumns = {};
   surfaceDisc.Visit([&](auto const& discImpl) {
     using DiscT = std::decay_t<decltype(discImpl)>;
     using ElementT = typename DiscT::ElementT;
-    static_assert(ElementT::kNumNodes == 3, "Contact skinning supports triangular surfaces.");
+    static_assert(
+        ElementT::kNumNodes == ContactSkinElementColumns::kNodesPerElement,
+        "Contact skinning supports triangular surfaces.");
 
     int const numElements = isize(discImpl.femElements);
-    mapping.sourceBlockCount = ElementT::kNumNodes;
-    mapping.samplesPerElement = ElementT::kNumQuadPoints;
     MOCHI_ASSERT_VERBOSE(
-        discImpl.GetNumQuadPoints() == numElements * mapping.samplesPerElement,
+        discImpl.GetNumQuadPoints() == numElements * ElementT::kNumQuadPoints,
         "Unexpected contact-surface sample layout.");
 
-    mapping.elementDofOffsets.reserve(numElements + 1);
-    mapping.elementDofOffsets.push_back(0);
-    mapping.elementSourceContributionOffsets.reserve(numElements * mapping.sourceBlockCount + 1);
-    mapping.elementSourceContributionOffsets.push_back(0);
+    outColumns.elementDofOffsets.reserve(numElements + 1);
+    outColumns.elementDofOffsets.push_back(0);
+    outColumns.nodeEntryColumnOffsets.reserve(numElements * ElementT::kNumNodes + 1);
+    outColumns.nodeEntryColumnOffsets.push_back(0);
 
     DynamicArray<int> elementDofs;
     for (int elementIndex = 0; elementIndex < numElements; ++elementIndex) {
       auto const nodes = discImpl.femElements[elementIndex].Nodes();
       elementDofs.clear();
-      for (int sourceBlock = 0; sourceBlock < mapping.sourceBlockCount; ++sourceBlock) {
-        int const skinNode = nodes[sourceBlock];
+      for (int node = 0; node < ElementT::kNumNodes; ++node) {
+        int const skinNode = nodes[node];
         MOCHI_ASSERT_VERBOSE(
-            skinNode >= 0 && skinNode < outSkinning.jacobian.Rows(),
+            skinNode >= 0 && skinNode < skinningJacobian.Rows(),
             "Contact-surface node is outside the skinning Jacobian.");
-        auto const rowDofs = outSkinning.jacobian.Indices(skinNode);
+        auto const rowDofs = skinningJacobian.Indices(skinNode);
         for (int i = 0; i < isize(rowDofs); ++i) {
           MOCHI_ASSERT_VERBOSE(
-              rowDofs[i] >= 0 && rowDofs[i] < outSkinning.jacobian.Cols(),
+              rowDofs[i] >= 0 && rowDofs[i] < skinningJacobian.Cols(),
               "Skinning Jacobian DoF is out of range.");
           MOCHI_ASSERT_VERBOSE(
               i == 0 || rowDofs[i - 1] < rowDofs[i],
@@ -146,19 +146,17 @@ void mochi::InitializeContactSkinningColumnCoalescingMap(
       std::sort(elementDofs.begin(), elementDofs.end());
       elementDofs.erase(std::unique(elementDofs.begin(), elementDofs.end()), elementDofs.end());
       MOCHI_ASSERT_VERBOSE(!elementDofs.empty(), "Contact-surface elements must affect a DoF.");
-      mapping.elementDofIndices.append(elementDofs);
-      mapping.elementDofOffsets.push_back(isize(mapping.elementDofIndices));
+      outColumns.elementDofIndices.append(elementDofs);
+      outColumns.elementDofOffsets.push_back(isize(outColumns.elementDofIndices));
 
-      for (int sourceBlock = 0; sourceBlock < mapping.sourceBlockCount; ++sourceBlock) {
-        auto const rowDofs = outSkinning.jacobian.Indices(nodes[sourceBlock]);
+      for (int node = 0; node < ElementT::kNumNodes; ++node) {
+        auto const rowDofs = skinningJacobian.Indices(nodes[node]);
         for (int dof : rowDofs) {
           auto* const it = std::lower_bound(elementDofs.begin(), elementDofs.end(), dof);
           MOCHI_ASSERT_VERBOSE(it != elementDofs.end() && *it == dof);
-          mapping.elementSourceContributionDstColumns.push_back(
-              static_cast<int>(it - elementDofs.begin()));
+          outColumns.nodeEntryColumns.push_back(static_cast<int>(it - elementDofs.begin()));
         }
-        mapping.elementSourceContributionOffsets.push_back(
-            isize(mapping.elementSourceContributionDstColumns));
+        outColumns.nodeEntryColumnOffsets.push_back(isize(outColumns.nodeEntryColumns));
       }
     }
   });
@@ -222,6 +220,90 @@ void mochi::InitializeLinearContactSkinningJacobian(
       std::move(values));
 }
 
+// Writes the colliding Jacobian of the contacts of a query. Each contact acts on the DoFs of its
+// element (see ContactSkinElementColumns): each column sums the skinning Jacobian entries of the
+// element's nodes on its DoF, weighted by the sample's basis weights, and maps the sum from actor
+// space to the collider's frame.
+template <typename ElementT>
+static void WriteContactSkinCollidingJacobian(
+    Span<ElementT const> femElements,
+    ContactSkinElementColumns const& elementColumns,
+    SparseMatrixView<Real3 const> skinningJacobian,
+    VMatrix3x3r const& worldFromLocalT,
+    int dofOffset,
+    ContactDetectionResult const& query,
+    ContactJac& outJac) {
+  static_assert(
+      ElementT::kNumNodes == ContactSkinElementColumns::kNodesPerElement,
+      "Contact skinning supports triangular surfaces.");
+  MOCHI_ASSERT_VERBOSE(
+      elementColumns.NumElements() == isize(femElements),
+      "Contact-skin element columns do not match the surface discretization.");
+
+  Span<int const> const sampleIndices = query.sampleIndices;
+  int width = 0;
+  for (int sample : sampleIndices) {
+    width = Max(width, isize(elementColumns.ElementDofIndices(sample / ElementT::kNumQuadPoints)));
+  }
+  outJac.Resize(/*sharedDoFs=*/false, /*sharedJacs=*/false, width, isize(sampleIndices));
+
+  // Column sums in actor space, in full SIMD vectors so that each addition reloads a full-width
+  // store (store-to-load forwarding).
+  int constexpr kMaxStackColumns = 64;
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, kMaxStackColumns * sizeof(Vec4r) + alignof(Vec4r));
+  DynamicArray<Vec4r> columnSums(&allocator);
+  columnSums.resize_noinit(width);
+
+  Span<VMatrix3x3r const> const colliderFromWorld = query.jacColliderFromWorld;
+  MOCHI_ASSERT_VERBOSE(
+      isize(colliderFromWorld) == 1 || isize(colliderFromWorld) == isize(sampleIndices),
+      "Inconsistent to-collider Jacobians.");
+
+  // One to-collider Jacobian for all contacts, e.g. for rigid and point-cloud colliders.
+  bool const hasSharedColliderFrame = isize(colliderFromWorld) == 1;
+  VMatrix3x3r const sharedColliderFromLocalT =
+      Dot3x3(worldFromLocalT, Transpose3x3(colliderFromWorld[0]));
+
+  static_assert(decltype(outJac.Jac(0))::kIsColMajor, "Requires contiguous Jacobian columns");
+  for (int i = 0; i < isize(sampleIndices); ++i) {
+    int const sample = sampleIndices[i];
+    int const element = sample / ElementT::kNumQuadPoints;
+    Span<int const> const dofs = elementColumns.ElementDofIndices(element);
+    int const numDofs = isize(dofs);
+    NdArray<int, ElementT::kNumNodes> const nodes = GetNodeInfo(femElements, sample);
+    NdArray<real, ElementT::kNumNodes> const weights = GetWeightInfo(femElements, sample);
+    Fill(MakeSpan(columnSums).subspan(0, numDofs), Vec4r{});
+    for (int k = 0; k < ElementT::kNumNodes; ++k) {
+      Span<Real3 const> const entries = skinningJacobian.Values(nodes[k]);
+      Span<int const> const columns = elementColumns.NodeEntryColumns(element, k);
+      MOCHI_ASSERT_VERBOSE(
+          isize(entries) == isize(columns),
+          "The skinning Jacobian's sparsity changed after its element columns were built.");
+      for (int j = 0; j < isize(entries); ++j) {
+        MOCHI_ASSERT_VERBOSE(
+            skinningJacobian.Indices(nodes[k])[j] == dofs[columns[j]],
+            "The skinning Jacobian's sparsity changed after its element columns were built.");
+        columnSums[columns[j]] += weights[k] * ToSimd(entries[j]);
+      }
+    }
+
+    VMatrix3x3r const colliderFromLocalT = hasSharedColliderFrame
+        ? sharedColliderFromLocalT
+        : Dot3x3(worldFromLocalT, Transpose3x3(colliderFromWorld[i]));
+    auto jac = outJac.Jac(i);
+    for (int c = 0; c < numDofs; ++c) {
+      Store<3>(jac.Col(c).Data(), DotVecMat3x3(columnSums[c], colliderFromLocalT));
+    }
+    jac.RightCols(width - numDofs).SetZero();
+
+    Span<int> const inds = outJac.Inds(i);
+    for (int c = 0; c < numDofs; ++c) {
+      inds[c] = dofOffset + dofs[c];
+    }
+    Fill(inds.subspan(numDofs), inds[0]);
+  }
+}
+
 void mochi::SetupContactSkinCollidingJacobians(
     ecs::RequiredTag<TagUseDeformableContactSkin>,
     ecs::Excluded<CLinearContactSkinElementMap>,
@@ -232,48 +314,26 @@ void mochi::SetupContactSkinCollidingJacobians(
     CCollJacs<CollRole::Colliding>& outJacobians) {
   MOCHI_PROFILE_SCOPE();
 
-  auto const skinJacView = AsConstView(skinningData.jacobian);
-  dmap::DMapSparseSkinning sparseSkinning(0, dofOffset.dofsOffset, skinJacView);
-  dmap::DMapRTConst dtransform(transform.worldFromLocal);
+  VMatrix3x3r const worldFromLocalT = ToVMatrix3x3Transpose(transform.worldFromLocal.GetRotation());
 
   surfaceDisc.Visit([&](auto const& discImpl) {
-    using DiscT = std::decay_t<decltype(discImpl)>;
-    using ElementT = typename DiscT::ElementT;
-    using DQuad = dmap::DMapQuad<ElementT>;
+    ParallelForEach(
+        "SetupContactSkinCollidingJacobians Range", outJacobians, 1, [&](JacData& jacData) {
+          if (jacData.query->sampleIndices.empty()) {
+            return;
+          }
 
-    auto const& mapping = skinningData.columnCoalescingMap;
-    MOCHI_ASSERT_VERBOSE(
-        mapping.IsInitialized(), "Contact-skin coalescing map is not initialized.");
-    MOCHI_ASSERT_VERBOSE(
-        mapping.sourceBlockCount == ElementT::kNumNodes &&
-            mapping.samplesPerElement == ElementT::kNumQuadPoints &&
-            mapping.NumElements() == isize(discImpl.femElements),
-        "Contact-skin coalescing map does not match the surface discretization.");
-
-    ParallelForEach("SetupContactSkinCollidingJacobians Range", outJacobians, 1, [&](JacData& jac) {
-      if (jac.query->sampleIndices.empty()) {
-        return;
-      }
-
-      DQuad dquad(discImpl.femElements, jac.query->jacColliderFromWorld);
-      dmap::DMap<DQuad, dmap::DMapRTConst, dmap::DMapSparseSkinning> dmap(
-          &dquad, &dtransform, &sparseSkinning);
-
-      auto jacs = jac.PrepareJacs(1);
-      {
-        MOCHI_PROFILE_SCOPE_N("GetJac");
-        dmap.GetJac(jac.query->sampleIndices, jacs, jac.JacScratch());
-      }
-      {
-        MOCHI_PROFILE_SCOPE_N("CoalesceColumnsByCachedMapping");
-        jacs[0].CoalesceColumnsByCachedMapping(
-            mapping, jac.query->sampleIndices, dofOffset.dofsOffset);
-      }
-      {
-        MOCHI_PROFILE_SCOPE_N("CompressIndices");
-        jacs[0].CompressIndices();
-      }
-    });
+          ContactJac& contactJac = jacData.PrepareJacs(1).front();
+          WriteContactSkinCollidingJacobian(
+              MakeConstSpan(discImpl.femElements),
+              skinningData.elementColumns,
+              AsConstView(skinningData.jacobian),
+              worldFromLocalT,
+              dofOffset.dofsOffset,
+              *jacData.query,
+              contactJac);
+          contactJac.CompressIndices();
+        });
   });
 }
 

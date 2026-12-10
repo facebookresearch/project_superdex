@@ -1747,9 +1747,11 @@ class MochiContactTestBase : public test::MochiSceneTestBase,
   // through colliding contact Jacobians.
   void RemoveLinearContactSkinMap() {
     auto& reg = GetRegistry();
-    InitializeContactSkinningColumnCoalescingMap(
+    auto& skinningData = reg.get<CContactSkinningData>(_colliding);
+    InitializeContactSkinElementColumns(
         reg.get<CFemSurfaceDiscretization const>(_colliding),
-        reg.get<CContactSkinningData>(_colliding));
+        AsConstView(skinningData.jacobian),
+        skinningData.elementColumns);
     reg.remove<CLinearContactSkinElementMap>(_colliding);
   }
 

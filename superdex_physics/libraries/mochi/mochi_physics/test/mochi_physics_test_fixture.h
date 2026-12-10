@@ -371,24 +371,6 @@ struct ExpectLoggingInScope {
   INSTANTIATE_TEST_CASE_P(namePrefix, fixtureClass, values);                          \
   MOCHI_WARNING_POP();
 
-// Expect two contact-skin column coalescing maps to be identical.
-inline void ExpectEqualCoalescingMaps(
-    ContactJacColumnCoalescingMap const& expected,
-    ContactJacColumnCoalescingMap const& actual) {
-  EXPECT_EQ(expected.sourceBlockCount, actual.sourceBlockCount);
-  EXPECT_EQ(expected.samplesPerElement, actual.samplesPerElement);
-  EXPECT_SPAN_EQ(
-      MakeConstSpan(expected.elementDofOffsets), MakeConstSpan(actual.elementDofOffsets));
-  EXPECT_SPAN_EQ(
-      MakeConstSpan(expected.elementDofIndices), MakeConstSpan(actual.elementDofIndices));
-  EXPECT_SPAN_EQ(
-      MakeConstSpan(expected.elementSourceContributionOffsets),
-      MakeConstSpan(actual.elementSourceContributionOffsets));
-  EXPECT_SPAN_EQ(
-      MakeConstSpan(expected.elementSourceContributionDstColumns),
-      MakeConstSpan(actual.elementSourceContributionDstColumns));
-}
-
 // Flattened copy of a ContactJac's indices and values, for comparing results across setups that
 // reuse the same ContactJac storage.
 struct ContactJacSnapshot {

@@ -1280,6 +1280,38 @@ class MochiRodSurfaceMeshes : public test::MochiSceneTestBase {
     return CreateTestRodActor(shape, true, contactSkinElementType);
   }
 
+  // Embeds skin nodes 0 and 2 in element 1 and node 1 in element 2: the skin's first triangle acts
+  // on rod nodes 1 to 3, and its second, whose extra node copies node 0 (see
+  // CreateRodShapeWithContactSkin), on rod nodes 1 and 2, so its padding repeats DoF 4, not 0.
+  void UseTwoElementContactSkin() {
+    _visNodePositions = {
+        Real3{0.375_r, 0.1_r, 0_r}, Real3{0.625_r, 0_r, 0.1_r}, Real3{0.375_r, 0_r, -0.1_r}};
+    _visTriangles = {Int3{0, 1, 2}};
+    _weightsPerNode = 1;
+    _elementIndices = {1, 2, 1};
+    _weights = {1_r, 1_r, 1_r};
+  }
+
+  // Embeds each skin node in its own run of 9 elements of a 28-node rod, listed last to first, so
+  // that its row holds 40 columns and the elements' first columns sit at 9 of its 10 node starts,
+  // and the skin's first triangle acts on all 112 DoFs, more than the 64 columns kept on the stack
+  // (kMaxStackColumns in WriteContactSkinCollidingJacobian).
+  void UseWideStencilContactSkin() {
+    _numOpenRodNodes = 28;
+    _visNodePositions = {
+        Real3{1_r, 0.1_r, 0_r}, Real3{3.45_r, -0.1_r, 0.1_r}, Real3{5.6_r, 0.05_r, -0.1_r}};
+    _visTriangles = {Int3{0, 1, 2}};
+    _weightsPerNode = 9;
+    _elementIndices.clear();
+    _weights.clear();
+    for (int node = 0; node < 3; ++node) {
+      for (int e = 8; e >= 0; --e) {
+        _elementIndices.push_back(9 * node + e);
+        _weights.push_back(1_r / 9_r);
+      }
+    }
+  }
+
   // Verify skinning Jacobian FD consistency at reference config and after a deformation step.
   void VerifySkinningJacobianFDAtRefAndDeformed(Actor* actor) {
     _scene->Step(0_r);
@@ -1668,6 +1700,15 @@ TEST_F(MochiRodSurfaceMeshes, UnskinnedVisualMeshIsIgnored) {
   EXPECT_FALSE(reg.all_of<TagUseDeformableContactSkin>(entity));
 }
 
+static void ExpectEqualElementColumns(
+    ContactSkinElementColumns const& expected,
+    ContactSkinElementColumns const& actual) {
+  EXPECT_SPAN_EQ(expected.elementDofOffsets, actual.elementDofOffsets);
+  EXPECT_SPAN_EQ(expected.elementDofIndices, actual.elementDofIndices);
+  EXPECT_SPAN_EQ(expected.nodeEntryColumnOffsets, actual.nodeEntryColumnOffsets);
+  EXPECT_SPAN_EQ(expected.nodeEntryColumns, actual.nodeEntryColumns);
+}
+
 TEST_F(MochiRodSurfaceMeshes, ContactSkinContact_InitializesSkinningJacobianSparsity) {
   ShapeHandle shape = CreateRodShapeWithContactSkin();
   Actor* actor = CreateTestRodActorWithContactSkin(shape, ActorBoundaryElementType::P1Q3);
@@ -1720,20 +1761,17 @@ TEST_F(MochiRodSurfaceMeshes, ContactSkinContact_InitializesSkinningJacobianSpar
 
   EXPECT_EQ(jac.NumNonZeros(), isize(jac.Indices(0)) * numSurfaceNodes);
 
-  auto const& mapping = skinningData.columnCoalescingMap;
-  ContactJacColumnCoalescingMap expectedMapping;
-  expectedMapping.sourceBlockCount = 3;
-  expectedMapping.samplesPerElement = 3;
-  expectedMapping.elementDofOffsets = {0, 8, 16};
-  expectedMapping.elementDofIndices = {4, 5, 6, 7, 8, 9, 10, 11, 4, 5, 6, 7, 8, 9, 10, 11};
-  expectedMapping.elementSourceContributionOffsets = {0, 8, 16, 24, 32, 40, 48};
-  for (int sourceBlock = 0; sourceBlock < 6; ++sourceBlock) {
-    for (int destination = 0; destination < 8; ++destination) {
-      expectedMapping.elementSourceContributionDstColumns.push_back(destination);
+  auto const& elementColumns = skinningData.elementColumns;
+  ContactSkinElementColumns expectedColumns;
+  expectedColumns.elementDofOffsets = {0, 8, 16};
+  expectedColumns.elementDofIndices = {4, 5, 6, 7, 8, 9, 10, 11, 4, 5, 6, 7, 8, 9, 10, 11};
+  expectedColumns.nodeEntryColumnOffsets = {0, 8, 16, 24, 32, 40, 48};
+  for (int elementNode = 0; elementNode < 6; ++elementNode) {
+    for (int column = 0; column < 8; ++column) {
+      expectedColumns.nodeEntryColumns.push_back(column);
     }
   }
-  EXPECT_TRUE(mapping.IsInitialized());
-  test::ExpectEqualCoalescingMaps(expectedMapping, mapping);
+  ExpectEqualElementColumns(expectedColumns, elementColumns);
 
   rod::ResolveContactSkinningJacobian(
       {},
@@ -1742,14 +1780,15 @@ TEST_F(MochiRodSurfaceMeshes, ContactSkinContact_InitializesSkinningJacobianSpar
       reg.get<CPolylineMesh const>(entity),
       reg.get<CRodPose<TimeStep::Current> const>(entity),
       reg.get<CContactSkinningData>(entity));
-  test::ExpectEqualCoalescingMaps(expectedMapping, mapping);
+  ExpectEqualElementColumns(expectedColumns, elementColumns);
   bool hasNonzeroValue = false;
   for (Real3 const& value : jac.Values()) {
     hasNonzeroValue = hasNonzeroValue || NormSqr(value) > 0_r;
   }
   EXPECT_TRUE(hasNonzeroValue);
 }
-TEST_F(MochiRodSurfaceMeshes, ContactSkinColumnCoalescingMapBuildsDeterministically) {
+
+TEST_F(MochiRodSurfaceMeshes, ContactSkinElementColumnsMatchSkinningSparsity) {
   ShapeHandle const shape = CreateRodShapeWithContactSkin();
   Actor* const actor = CreateTestRodActorWithContactSkin(shape, ActorBoundaryElementType::P1Q3);
   auto& reg = GetRegistry();
@@ -1758,25 +1797,22 @@ TEST_F(MochiRodSurfaceMeshes, ContactSkinColumnCoalescingMapBuildsDeterministica
   DynamicArray<int> rowPointers = {0, 2, 5, 7, 11};
   DynamicArray<int> columnIndices = {1, 4, 0, 4, 5, 1, 5, 0, 2, 5, 6};
   DynamicArray<Real3> values(isize(columnIndices), Real3{});
-  CContactSkinningData first;
-  first.jacobian =
-      SparseMatrix<Real3>{7, std::move(rowPointers), std::move(columnIndices), std::move(values)};
-  CContactSkinningData second;
-  second.jacobian = first.jacobian;
-  auto const& surfaceDisc = reg.get<CFemSurfaceDiscretization const>(entity);
-  InitializeContactSkinningColumnCoalescingMap(surfaceDisc, first);
-  InitializeContactSkinningColumnCoalescingMap(surfaceDisc, second);
+  SparseMatrix<Real3> const skinningJacobian{
+      7, std::move(rowPointers), std::move(columnIndices), std::move(values)};
 
-  ContactJacColumnCoalescingMap expectedMapping;
-  expectedMapping.sourceBlockCount = 3;
-  expectedMapping.samplesPerElement = 3;
-  expectedMapping.elementDofOffsets = {0, 4, 10};
-  expectedMapping.elementDofIndices = {0, 1, 4, 5, 0, 1, 2, 4, 5, 6};
-  expectedMapping.elementSourceContributionOffsets = {0, 2, 5, 7, 9, 11, 15};
-  expectedMapping.elementSourceContributionDstColumns = {
-      1, 2, 0, 2, 3, 1, 3, 1, 3, 1, 4, 0, 2, 4, 5};
-  test::ExpectEqualCoalescingMaps(expectedMapping, first.columnCoalescingMap);
-  test::ExpectEqualCoalescingMaps(expectedMapping, second.columnCoalescingMap);
+  ContactSkinElementColumns expectedColumns;
+  expectedColumns.elementDofOffsets = {0, 4, 10};
+  expectedColumns.elementDofIndices = {0, 1, 4, 5, 0, 1, 2, 4, 5, 6};
+  expectedColumns.nodeEntryColumnOffsets = {0, 2, 5, 7, 9, 11, 15};
+  expectedColumns.nodeEntryColumns = {1, 2, 0, 2, 3, 1, 3, 1, 3, 1, 4, 0, 2, 4, 5};
+
+  // Building again over the built columns gives the same ones.
+  ContactSkinElementColumns columns;
+  for (int build = 0; build < 2; ++build) {
+    InitializeContactSkinElementColumns(
+        reg.get<CFemSurfaceDiscretization const>(entity), AsConstView(skinningJacobian), columns);
+    ExpectEqualElementColumns(expectedColumns, columns);
+  }
 }
 
 TEST_F(MochiRodSurfaceMeshes, CenterlineContact_WhenContactSkinIsNotRequested) {
@@ -2023,80 +2059,117 @@ TEST_F(MochiRodSurfaceMeshes, ContactSkinJacobian_FiniteDifferenceConsistency) {
   VerifySkinningJacobianFDAtRefAndDeformed(actor);
 }
 
-TEST_F(MochiRodSurfaceMeshes, ContactSkinCollidingJacobianMatchesFiniteDifferences) {
-  ShapeHandle const shape = CreateRodShapeWithContactSkin();
-  Actor* const actor = CreateTestRodActorWithContactSkin(shape, ActorBoundaryElementType::P1Q3);
+// Contact skins of the colliding Jacobian test: on one rod element, on two (see
+// UseTwoElementContactSkin), on the closing element of a closed loop, and on a wide stencil (see
+// UseWideStencilContactSkin).
+enum class ContactSkinLayout { OneElement, TwoElements, ClosedLoop, WideStencil };
+
+struct ContactSkinCollidingJacobianParam {
+  std::string name;
+  ContactSkinLayout layout = ContactSkinLayout::OneElement;
+  int expectedWidth = 0;
+};
+
+class MochiRodContactSkinCollidingJacobian
+    : public MochiRodSurfaceMeshes,
+      public ::testing::WithParamInterface<ContactSkinCollidingJacobianParam> {};
+
+TEST_P(MochiRodContactSkinCollidingJacobian, MatchesFiniteDifferences) {
+  ContactSkinLayout const layout = GetParam().layout;
+  if (layout == ContactSkinLayout::TwoElements) {
+    UseTwoElementContactSkin();
+  } else if (layout == ContactSkinLayout::WideStencil) {
+    UseWideStencilContactSkin();
+  }
+  ShapeHandle const shape = CreateRodShapeWithContactSkin(
+      /*includeVisualMesh=*/false, /*isClosedLoop=*/layout == ContactSkinLayout::ClosedLoop);
+  RodActorParams params =
+      GetRodActorParams(shape, /*useContactSkin=*/true, ActorBoundaryElementType::P1Q3);
+  params.worldFromLocal =
+      TransformRT{Quaternion::FromAxisAngle(Normalize(Real3{1_r, -2_r, 0.5_r}), 0.7_r)};
+  Actor* const actor = _scene->CreateRodActor(params, test::ExpectOK{});
   _scene->Step(0_r);
 
   auto& reg = GetRegistry();
-  entt::entity const entity = mochi::GetEntity(reg, actor->GetHandle(), test::ExpectOK{});
+  entt::entity const entity = GetEntity(actor);
   auto& pose = reg.get<CRodPose<TimeStep::Current>>(entity);
-  auto const& contactSkin = reg.get<CContactSkinMesh const>(entity);
-  auto const& rodEmbedding = reg.get<CRodContactSkinEmbedding const>(entity);
   auto const& polylineMesh = reg.get<CPolylineMesh const>(entity);
   auto& skinningData = reg.get<CContactSkinningData>(entity);
   rod::ResolveContactSkinningJacobian(
-      {}, contactSkin, rodEmbedding, polylineMesh, pose, skinningData);
+      {},
+      reg.get<CContactSkinMesh const>(entity),
+      reg.get<CRodContactSkinEmbedding const>(entity),
+      polylineMesh,
+      pose,
+      skinningData);
 
-  // Sample 0 lies on the first surface element; samples 4 and 5 lie on the second.
-  ContactDetectionResult result;
-  for (int sampleIndex : {0, 4, 5}) {
-    result.sampleIndices.push_back(sampleIndex);
-    result.jacColliderFromWorld.push_back(VEye<3>());
+  // Samples 4 and 5 lie on the second surface element and sample 0 on the first, which is wider in
+  // TwoElements and WideStencil, so a narrower contact precedes it. The first query has one
+  // collider frame for all its contacts, the second one per contact.
+  int constexpr kSamplesPerElement = 3;
+  std::array<int, 3> constexpr kSampleIndices = {4, 0, 5};
+  std::array<TransformRT, 3> colliderFromWorld;
+  std::array<ContactDetectionResult, 2> queries;
+  for (int contact = 0; contact < isize(kSampleIndices); ++contact) {
+    colliderFromWorld[contact] = TransformRT{Quaternion::FromAxisAngle(
+        Normalize(Real3{2_r, 1_r, -1_r}), 0.5_r * static_cast<real>(contact + 1))};
+    for (ContactDetectionResult& query : queries) {
+      query.sampleIndices.push_back(kSampleIndices[contact]);
+    }
+    queries[1].jacColliderFromWorld.push_back(
+        ToVMatrix3x3(colliderFromWorld[contact].GetRotation()));
   }
+  queries[0].jacColliderFromWorld.push_back(queries[1].jacColliderFromWorld[0]);
+
+  // A nonzero DoF offset checks that the DoF indices are offset.
+  CDofOffset dofOffset;
+  dofOffset.dofsOffset = 17;
   CCollJacs<CollRole::Colliding> collidingJacobians;
-  collidingJacobians.emplace_back(false, &result, false, entt::null, /*collidingPartitionId=*/0);
-  SetupContactSkinCollidingJacobians(
-      {},
-      {},
-      reg.get<CFemSurfaceDiscretization const>(entity),
-      reg.get<CRootTransform const>(entity),
-      reg.get<CDofOffset const>(entity),
-      skinningData,
-      collidingJacobians);
-  ContactJac const& contactJacobian = collidingJacobians[0].GetJacs()[0];
+  for (ContactDetectionResult& query : queries) {
+    collidingJacobians.emplace_back(
+        /*isSync=*/false,
+        &query,
+        /*useContactSums=*/false,
+        entt::null,
+        /*collidingPartitionId=*/0);
+  }
+  auto setUpJacobians = [&] {
+    SetupContactSkinCollidingJacobians(
+        {},
+        {},
+        reg.get<CFemSurfaceDiscretization const>(entity),
+        reg.get<CRootTransform const>(entity),
+        dofOffset,
+        skinningData,
+        collidingJacobians);
+  };
+  setUpJacobians();
 
-  int constexpr kExpectedWidth = 2 * fem::kNumRodFields;
-  int const dofOffset = reg.get<CDofOffset const>(entity).dofsOffset;
-  ASSERT_EQ(kExpectedWidth, contactJacobian.nDoFsInternal);
-  ASSERT_EQ(kExpectedWidth, contactJacobian.nDoFsState);
-  ASSERT_EQ(3, contactJacobian.nContacts);
-  for (int contact = 0; contact < contactJacobian.nContacts; ++contact) {
-    for (int column = 0; column < kExpectedWidth; ++column) {
-      EXPECT_EQ(dofOffset + fem::kNumRodFields + column, contactJacobian.Inds(contact)[column]);
+  // Each contact acts on the DoFs of its element, padded to the widest with the first one.
+  auto const& elementColumns = skinningData.elementColumns;
+  for (JacData const& jacData : collidingJacobians) {
+    ContactJac const& jac = jacData.GetJacs()[0];
+    ASSERT_EQ(isize(kSampleIndices), jac.nContacts);
+    ASSERT_EQ(GetParam().expectedWidth, jac.nDoFsInternal);
+    for (int contact = 0; contact < jac.nContacts; ++contact) {
+      Span<int const> const dofs =
+          elementColumns.ElementDofIndices(kSampleIndices[contact] / kSamplesPerElement);
+      for (int column = 0; column < jac.nDoFsInternal; ++column) {
+        int const dof = column < isize(dofs) ? dofs[column] : dofs[0];
+        EXPECT_EQ(dofOffset.dofsOffset + dof, jac.Inds(contact)[column]);
+      }
     }
   }
 
-  test::ContactJacSnapshot const firstSetup = test::SnapshotContactJac(contactJacobian);
-  SetupContactSkinCollidingJacobians(
-      {},
-      {},
-      reg.get<CFemSurfaceDiscretization const>(entity),
-      reg.get<CRootTransform const>(entity),
-      reg.get<CDofOffset const>(entity),
-      skinningData,
-      collidingJacobians);
-  test::ExpectEqualContactJacSnapshots(
-      firstSetup, test::SnapshotContactJac(collidingJacobians[0].GetJacs()[0]));
-
-  CDofOffset shiftedOffset;
-  shiftedOffset.dofsOffset = dofOffset + 17;
-  CCollJacs<CollRole::Colliding> shiftedJacobians;
-  shiftedJacobians.emplace_back(false, &result, false, entt::null, /*collidingPartitionId=*/0);
-  SetupContactSkinCollidingJacobians(
-      {},
-      {},
-      reg.get<CFemSurfaceDiscretization const>(entity),
-      reg.get<CRootTransform const>(entity),
-      shiftedOffset,
-      skinningData,
-      shiftedJacobians);
-  ContactJac const& shiftedJacobian = shiftedJacobians[0].GetJacs()[0];
-  for (int contact = 0; contact < shiftedJacobian.nContacts; ++contact) {
-    for (int column = 0; column < kExpectedWidth; ++column) {
-      EXPECT_EQ(contactJacobian.Inds(contact)[column] + 17, shiftedJacobian.Inds(contact)[column]);
-    }
+  // Setting up again over the recycled Jacobians, filled with nonzero values, gives the same ones,
+  // so every entry is written, padding included.
+  ContactJac& recycledJac = collidingJacobians[1].PrepareJacs(1).front();
+  test::ContactJacSnapshot const firstSetup = test::SnapshotContactJac(recycledJac);
+  for (int contact = 0; contact < recycledJac.nContacts; ++contact) {
+    recycledJac.Jac(contact).SetConstant(1_r);
   }
+  setUpJacobians();
+  test::ExpectEqualContactJacSnapshots(firstSetup, test::SnapshotContactJac(recycledJac));
 
   auto const baseDisplacements = pose.value.displacements;
   auto const baseFrameAxes = pose.value.frameAxes;
@@ -2120,49 +2193,50 @@ TEST_F(MochiRodSurfaceMeshes, ContactSkinCollidingJacobianMatchesFiniteDifferenc
     return samples.positions;
   };
 
+  // Sample positions are local, so their derivatives map to the collider frame through the root.
+  TransformRT const& worldFromLocal = reg.get<CRootTransform const>(entity).worldFromLocal;
   for (int dof = 0; dof < numDofs; ++dof) {
     auto const positionsPlus = evaluatePerturbedPositions(dof, kEpsilon);
     auto const positionsMinus = evaluatePerturbedPositions(dof, -kEpsilon);
-    for (int contact = 0; contact < contactJacobian.nContacts; ++contact) {
-      int const sampleIndex = result.sampleIndices[contact];
-      Real3 const finiteDifference =
-          (positionsPlus[sampleIndex] - positionsMinus[sampleIndex]) / (2_r * kEpsilon);
+    for (int queryIndex = 0; queryIndex < isize(queries); ++queryIndex) {
+      ContactJac const& jac = collidingJacobians[queryIndex].GetJacs()[0];
+      for (int contact = 0; contact < jac.nContacts; ++contact) {
+        int const sampleIndex = kSampleIndices[contact];
+        TransformRT const colliderFromLocal =
+            colliderFromWorld[queryIndex == 0 ? 0 : contact] * worldFromLocal;
+        Real3 const finiteDifference = colliderFromLocal.TransformDirection(
+            (positionsPlus[sampleIndex] - positionsMinus[sampleIndex]) / (2_r * kEpsilon));
 
-      Real3 analytic{};
-      for (int column = 0; column < contactJacobian.nDoFsInternal; ++column) {
-        if (contactJacobian.Inds(contact)[column] == dofOffset + dof) {
-          for (int component = 0; component < 3; ++component) {
-            analytic[component] += contactJacobian.Jac(contact)(component, column);
+        Real3 analytic{};
+        for (int column = 0; column < jac.nDoFsInternal; ++column) {
+          if (jac.Inds(contact)[column] == dofOffset.dofsOffset + dof) {
+            for (int component = 0; component < 3; ++component) {
+              analytic[component] += jac.Jac(contact)(component, column);
+            }
           }
         }
-      }
-      for (int component = 0; component < 3; ++component) {
-        EXPECT_NEAR(analytic[component], finiteDifference[component], kTolerance)
-            << "Contact " << contact << ", DoF " << dof << ", component " << component;
+        for (int component = 0; component < 3; ++component) {
+          EXPECT_NEAR(analytic[component], finiteDifference[component], kTolerance);
+        }
       }
     }
   }
-
-  pose.value.displacements = baseDisplacements;
-  pose.value.frameAxes = baseFrameAxes;
 }
 
+INSTANTIATE_TEST_SUITE_P(
+    Layouts,
+    MochiRodContactSkinCollidingJacobian,
+    ::testing::Values(
+        ContactSkinCollidingJacobianParam{"OneElement", ContactSkinLayout::OneElement, 8},
+        ContactSkinCollidingJacobianParam{"TwoElements", ContactSkinLayout::TwoElements, 12},
+        ContactSkinCollidingJacobianParam{"ClosedLoop", ContactSkinLayout::ClosedLoop, 8},
+        ContactSkinCollidingJacobianParam{"WideStencil", ContactSkinLayout::WideStencil, 112}),
+    [](::testing::TestParamInfo<ContactSkinCollidingJacobianParam> const& info) {
+      return info.param.name;
+    });
+
 TEST_F(MochiRodSurfaceMeshes, ContactSkinJacobian_FiniteDifferenceConsistency_WideStencil) {
-  // Each skin node blends all 9 elements of a 10-node rod, listed last to first, so its row holds
-  // 40 columns and the elements' first columns sit at 9 of its 10 node starts.
-  _numOpenRodNodes = 10;
-  _visNodePositions = {
-      Real3{1_r, 0.1_r, 0_r}, Real3{1.2_r, -0.1_r, 0.1_r}, Real3{1.1_r, 0.05_r, -0.1_r}};
-  _visTriangles = {Int3{0, 1, 2}};
-  _weightsPerNode = 9;
-  _elementIndices.clear();
-  _weights.clear();
-  for (int node = 0; node < 3; ++node) {
-    for (int e = 8; e >= 0; --e) {
-      _elementIndices.push_back(e);
-      _weights.push_back(1_r / 9_r);
-    }
-  }
+  UseWideStencilContactSkin();
   ShapeHandle shape = CreateRodShapeWithContactSkin();
   Actor* actor = CreateTestRodActorWithContactSkin(shape);
   VerifySkinningJacobianFDAtRefAndDeformed(actor);

@@ -15,8 +15,6 @@
  */
 
 #include <mochi_core/contact/dmap.h>
-#include <mochi_core/elements/triangular/finite_element.h>
-#include <mochi_core/linear_algebra/sparse_matrix.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/rand_utils.h>
@@ -43,8 +41,6 @@ namespace {
 using VolumeElement = tetrahedral::Pk3DElement<1, 1>;
 using BoundaryElement = tetrahedral::Pk3DElementTrace<VolumeElement, 3>;
 using DQuad = DMapQuad<BoundaryElement>;
-using TriElement = triangular::Pk2DElement<1, 3>;
-using DQuadTri = DMapQuad<TriElement>;
 constexpr real kEps = 1e-4_r;
 constexpr real kTol = 8e-3_r;
 // The size of the input varies depending on the total map. The test uses a cube mesh with 8 nodes,
@@ -229,17 +225,6 @@ static std::vector<VolumeElement> CreateVolumeElements(TetrahedralMesh const& me
     femElementsVolume.emplace_back(i, mesh.GetNodeCoordinates(), mesh.GetElementConnectivity());
   }
   return femElementsVolume;
-}
-
-static DynamicArray<TriElement> CreateTriElements(
-    Span<Real3 const> coordinates,
-    Span<Int3 const> connectivity) {
-  DynamicArray<TriElement> elements;
-  elements.reserve(connectivity.size());
-  for (int i = 0; i < isize(connectivity); ++i) {
-    elements.emplace_back(i, coordinates, connectivity);
-  }
-  return elements;
 }
 
 static std::vector<BoundaryElement> CreateBoundaryElements(
@@ -463,9 +448,6 @@ class DMapTest : public testing::Test {
 
   std::vector<VolumeElement> const kFemElementsVol{CreateVolumeElements(kMesh)};
   std::vector<BoundaryElement> const kFemElements{CreateBoundaryElements(kMesh, kFemElementsVol)};
-  test::TriMeshParams const kTriMeshData{test::CreateMinimalTriMeshUnitCube()};
-  DynamicArray<TriElement> const kTriElements{
-      CreateTriElements(kTriMeshData.first, kTriMeshData.second)};
 
   Matrix<real> const kBasis{CreateRomBasis(isize(kPoints))};
   DMapRom::VariantJacobian const kRomJacobian{kBasis};
@@ -1207,118 +1189,4 @@ TEST_F(DMapTest, InverseSoft) {
   dinverse.SetData(&detectionResult);
   DMap<DMapInverse> dmap(&dinverse);
   TestConsistency<1>(dmap, {kSoftSize}, kInds, {addEpsAndMap}, kToSoftCollider);
-}
-
-TEST_F(DMapTest, SparseSkinning) {
-  // Test DMapSparseSkinning with synthetic CSR data.
-  // Each node depends on a variable number of DoFs with simple linear Jacobians.
-  constexpr int kNumNodes = 8;
-  constexpr int kNumDofs = 12;
-
-  // Build a SparseMatrix<Real3> with 1 row per node.
-  // Each non-zero entry is a Real3 holding the (x, y, z) Jacobian contribution.
-  DynamicArray<int> rowPtrs;
-  DynamicArray<int> colIndices;
-  DynamicArray<Real3> values;
-
-  rowPtrs.push_back(0);
-  for (int i = 0; i < kNumNodes; ++i) {
-    int const numDepsForNode = 2 + (i % 3); // 2, 3, or 4 DoFs per node
-    for (int j = 0; j < numDepsForNode; ++j) {
-      colIndices.push_back((i + j) % kNumDofs);
-      // x: 0.1*(i+1), y: 0.2*(j+1), z: 0.3*(i+j+1)
-      values.push_back(Real3{0.1_r * (i + 1), 0.2_r * (j + 1), 0.3_r * (i + j + 1)});
-    }
-    rowPtrs.push_back(isize(colIndices));
-  }
-
-  SparseMatrix<Real3> sparseJacobian(
-      kNumDofs, std::move(rowPtrs), std::move(colIndices), std::move(values));
-  auto sparseJacView = AsConstView(sparseJacobian);
-
-  // Create initial state (zeros)
-  std::array<real, kNumDofs> state = {};
-
-  auto computePosition = [&](int nodeIdx, Span<real const> q) -> Real3 {
-    Real3 pos = {};
-    auto colInds = sparseJacView.Indices(nodeIdx);
-    for (int k = 0; k < isize(colInds); ++k) {
-      int const dofIdx = colInds[k];
-      for (int r = 0; r < 3; ++r) {
-        pos[r] += sparseJacView.Values(nodeIdx)[k][r] * q[dofIdx];
-      }
-    }
-    return pos;
-  };
-
-  auto addEpsAndMap = [&](int i, real eps, Span<Real3 const> /*points*/, Span<Real3> out) {
-    std::array<real, kNumDofs> perturbedState = state;
-    perturbedState[i] += eps;
-
-    for (size_t p = 0; p < kOutput; ++p) {
-      out[p] = computePosition(kInds[p], MakeConstSpan(perturbedState));
-    }
-  };
-
-  DMapSparseSkinning dsparseSkinning(0, 0, sparseJacView);
-  DMap<DMapSparseSkinning> dmap(&dsparseSkinning);
-  TestConsistency<1>(dmap, {kNumDofs}, kInds, {addEpsAndMap}, {});
-
-  // Test composition DMap<DMapQuad<TriElement>, DMapSparseSkinning>.
-  // This exercises the non-shared-DoF code path in DMapQuad::PropagateJacobianSlice,
-  // which is the production path for rod surface contact.
-  auto addEpsAndMapQuad = [&](int i, real eps, Span<Real3 const> /*points*/, Span<Real3> out) {
-    std::array<real, kNumDofs> perturbedState = state;
-    perturbedState[i] += eps;
-
-    std::array<Real3, kNumNodes> nodePositions{};
-    for (int n = 0; n < kNumNodes; ++n) {
-      nodePositions[n] = computePosition(n, MakeConstSpan(perturbedState));
-    }
-
-    DynamicArray<Real3> afterQuadrature(3 * isize(kTriElements));
-    ApplyQuadrature(MakeConstSpan(kTriElements), MakeConstSpan(nodePositions), afterQuadrature);
-    SelectOutput(afterQuadrature, kInds, out);
-  };
-
-  for (auto toCollider : kToCollider) {
-    DMapSparseSkinning dsparseSkinningQ(0, 0, sparseJacView);
-    DQuadTri dquadTri(kTriElements, toCollider);
-    DMap<DQuadTri, DMapSparseSkinning> dmapQ(&dquadTri, &dsparseSkinningQ);
-    TestConsistency<1>(dmapQ, {kNumDofs}, kInds, {addEpsAndMapQuad}, toCollider);
-  }
-
-  // Test composition DMap<DMapQuad<TriElement>, DMapRTConst, DMapSparseSkinning>.
-  // This exercises propagation through DMapRTConst sandwiched between sparse skinning and
-  // quadrature, mirroring the QuadratureTransformSoft pattern.
-  auto addEpsAndMapTransformQuad =
-      [&](int i, real eps, Span<Real3 const> /*points*/, Span<Real3> out) {
-        std::array<real, kNumDofs> perturbedState = state;
-        perturbedState[i] += eps;
-
-        std::array<Real3, kNumNodes> nodePositions{};
-        for (int n = 0; n < kNumNodes; ++n) {
-          nodePositions[n] = computePosition(n, MakeConstSpan(perturbedState));
-        }
-
-        std::array<Real3, kNumNodes> afterRigid{};
-        ApplyRigid(kRigidTransform, MakeConstSpan(nodePositions), MakeSpan(afterRigid));
-
-        DynamicArray<Real3> afterQuadrature(3 * isize(kTriElements));
-        ApplyQuadrature(MakeConstSpan(kTriElements), MakeConstSpan(afterRigid), afterQuadrature);
-        SelectOutput(afterQuadrature, kInds, out);
-      };
-
-  for (auto toCollider : kToCollider) {
-    DMapSparseSkinning dsparseSkinningRTQ(0, 0, sparseJacView);
-    DMapRTConst dtransformRTQ(kRigidTransform);
-    DQuadTri dquadTriRTQ(kTriElements, toCollider);
-    DMap<DQuadTri, DMapRTConst, DMapSparseSkinning> dmapRTQ(
-        &dquadTriRTQ, &dtransformRTQ, &dsparseSkinningRTQ);
-    // Slightly looser tolerance than kTol: the three-stage chain (sparse skinning + rigid
-    // transform + tri quadrature) accumulates slightly more single-precision noise in the FD
-    // estimate than the two-stage compositions above.
-    TestConsistency<1>(
-        dmapRTQ, {kNumDofs}, kInds, {addEpsAndMapTransformQuad}, toCollider, 1.5 * kTol);
-  }
 }
