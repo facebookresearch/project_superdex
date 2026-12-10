@@ -1,12 +1,12 @@
 ---
-title: "Example tasks on the Tianji M6 arm"
-sidebar_label: Tianji M6 arm
+title: "Example Tasks on the Tianji M6 Arm"
+sidebar_label: Tianji M6 Arm
 ---
 
-# Tasks on the Tianji M6 arm
+# Tasks on the Tianji M6 Arm
 
 Two of the example tasks also run on a Tianji M6 arm with a Wuji Hand 2 (Beta 1, right hand, without
-skin); two side-mount labs use a Wuji Hand 2.2 instead. Each builds on the [Reach](reach.md) or [Wuji in-hand reorientation](wuji_reorient.md) task; the
+skin); two side-mount labs use a Wuji Hand 2.2 instead. Each builds on the [Reach](reach.md) or [Wuji In-Hand Reorientation](wuji_reorient.md) task; the
 robot, its scene and the differences listed below are what change.
 
 The arm comes in two placements. On the **side mount**, the arm hangs off the side of the Tianji
@@ -14,21 +14,7 @@ PRO stand, turned 90° from upright, and the stand and its shoulder are part of 
 labs place the arm on its own, with no stand: upright at the table for Reach, and with its base
 axis horizontal (the side-mount orientation) for reorientation.
 
-:::info[Credits]
-
-The tasks' origins are as for Reach and Wuji in-hand reorientation (see [Acknowledgements](../acknowledgements.md)).
-
-- Tianji arm simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD.
-  Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0.
-- Tianji stand simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD.
-  Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0.
-- Tianji shoulder simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD.
-  Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0.
-- The hand is Wuji Technology's Wuji Hand 2 (Beta 1) description (MIT); in the two Wuji Hand 2.2
-  labs, Wuji Technology's Wuji Hand 2.2 description (MIT), with skin assets by Meta Platforms, Inc.
-  (MIT).
-
-:::
+Sources and licences: [Acknowledgements](../acknowledgements.md).
 
 ## Reach
 
@@ -44,9 +30,9 @@ and `reach.ppo.superdex_learn`. The files are in
 
 ![Reach on the Tianji M6 + Wuji hand, side-mounted on the Tianji PRO stand](./media/reach_tianji_wuji_side_stationy_wide.jpg)
 
-*Illustrative render: the room, its props and the bench are staging for this image only. The lab has no room or bench, and its own table is hidden here. Rendered in the “Modern Scandinavian Kitchen Island” room model by QuarizonStudio ([Sketchfab](https://sketchfab.com/3d-models/modern-scandinavian-kitchen-island-a9738f4e651b4779acdddcfbb89516f6)), licensed CC BY (version as stated on the model page); simplified and re-textured. The bench is the SuperDex workbench model by Meta Platforms, Inc. (CC BY 4.0), with an oak texture derived from “Oak Veneer 05” by Jenelle van Heerden (Poly Haven, CC0 1.0); it is drawn in place of the task's table, at the same top height. Tianji stand simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0. Tianji shoulder simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0. In this environment the arm is mounted on them, as drawn. The room, bench and props are not part of the task's scene.*
+*Illustrative render: the room, its props and the bench are staging for this image only. The lab has no room or bench, and its own table is hidden here. In this environment the arm is mounted on the stand and shoulder, as drawn. Image credits are in [Acknowledgements](../acknowledgements.md#images).*
 
-## Wuji in-hand reorientation
+## Wuji In-Hand Reorientation
 
 | Lab file | Placement | Setup |
 | :---- | :---- | :---- |
@@ -65,9 +51,9 @@ and trains with `wuji_reorient.ppo.superdex_learn`. The three palm-up labs use
 
 ![Wuji in-hand reorientation on the Tianji M6 (lab wuji_arm_reorient_tianji)](./media/wuji_arm_reorient_tianji_wide.jpg)
 
-*Illustrative render: the room, its props, the bench and the stand are staging for this image only. The lab has no room, bench, table or stand. Rendered in the “Modern Scandinavian Kitchen Island” room model by QuarizonStudio ([Sketchfab](https://sketchfab.com/3d-models/modern-scandinavian-kitchen-island-a9738f4e651b4779acdddcfbb89516f6)), licensed CC BY (version as stated on the model page); simplified and re-textured. The bench is the SuperDex workbench model by Meta Platforms, Inc. (CC BY 4.0), with an oak texture derived from “Oak Veneer 05” by Jenelle van Heerden (Poly Haven, CC0 1.0). Tianji stand simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0. The stand is drawn only: in training the arm's base is fixed in free space, in this side-mount orientation, with no stand or table. The room, stand, bench and props are not part of the task's scene.*
+*Illustrative render: the room, its props, the bench and the stand are staging for this image only. The lab has no room, bench, table or stand: in training the arm's base is fixed in free space, in this side-mount orientation. Image credits are in [Acknowledgements](../acknowledgements.md#images).*
 
-## Known limitations
+## Known Limitations
 
 - **One unit is not a limit.** In the reorientation labs, actions are not clipped, so one decision
   can move the flange further than 1 cm or 0.05 rad. The box and tilt limits on the commanded

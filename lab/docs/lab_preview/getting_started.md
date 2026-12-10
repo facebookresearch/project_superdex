@@ -1,13 +1,13 @@
 ---
-title: Getting started with the Lab Preview
-sidebar_label: Getting started
+title: Getting Started with the Lab Preview
+sidebar_label: Getting Started
 ---
 
-# Getting started
+# Getting Started
 
 This page takes you from an empty machine to a trained and scored policy, on the Reach task with the FR3 arm and the Robotiq 2F-85 gripper.
 
-## 1. Install the packages
+## 1. Install the Packages
 
 You need CPython 3.12 or newer (the standard build with the GIL). Training runs on the CPU.
 
@@ -21,7 +21,7 @@ pip install superdex-lab superdex-learning
 CUDA build of PyTorch first and pass `--device cuda` to the trainer later. Collection always stays
 on the CPU.
 
-## 2. Get the task files and assets
+## 2. Get the Task Files and Assets
 
 The packages do not include the task files or the robot and scene assets. Clone the repository:
 
@@ -52,7 +52,7 @@ to give the run. The run writes its log, its settings and its checkpoints to `--
 same command again to continue an interrupted run. [Training](./training.md) explains the run
 directory and every option.
 
-## 4. Build the evaluation tool
+## 4. Build the Evaluation Tool
 
 `superdex_eval` is not in the packages yet. Build it with CMake from the
 repository root (see the repository README for the compiler and tool requirements):
@@ -64,7 +64,7 @@ cmake --build build --target superdex_eval
 
 The program is written to the build tree, under `build/superdex_lab/runtime/`.
 
-## 5. Score the policy
+## 5. Score the Policy
 
 Each checkpoint has a `.superdex_policy` file next to it. Score the last one on 256 episodes:
 
@@ -77,13 +77,13 @@ build/superdex_lab/runtime/superdex_eval \
 
 Pass `--variant eval`: without it, `superdex_eval` runs the training settings. Each line of the
 output file is one episode with its metrics. For Reach, read `reach/episode_success` (the gripper
-came within 5 cm of the goal during the episode). [Evaluating a policy](./evaluation.md)
+came within 5 cm of the goal during the episode). [Evaluating a Policy](./evaluation.md)
 explains which number to read for each task.
 
-## Next steps
+## Next Steps
 
-- [Task files](./task_files.md): how a task is put together, and how to change one.
-- [Evaluating a policy](./evaluation.md): reading the scores.
+- [Task Files](./task_files.md): how a task is put together, and how to change one.
+- [Evaluating a Policy](./evaluation.md): reading the scores.
 - [Reach](./tasks/reach.md), [Lift](./tasks/lift.md),
-  [Wuji in-hand reorientation](./tasks/wuji_reorient.md), [Tianji M6 arm](./tasks/tianji.md) and
-  [Hand walking](./tasks/walk.md): what each example task does, and its known limitations.
+  [Wuji In-Hand Reorientation](./tasks/wuji_reorient.md), [Tianji M6 Arm](./tasks/tianji.md) and
+  [Hand Walking](./tasks/walk.md): what each example task does, and its known limitations.

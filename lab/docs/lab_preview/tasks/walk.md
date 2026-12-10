@@ -1,9 +1,9 @@
 ---
-title: "Example task: Hand walking"
-sidebar_label: Hand walking
+title: "Example Task: Hand Walking"
+sidebar_label: Hand Walking
 ---
 
-# Hand walking
+# Hand Walking
 
 A free robot hand, turned upside down, walks on two fingertips at a commanded speed and heading.
 The other three fingers do not touch the ground; they are carried as arms. The task is a
@@ -12,23 +12,7 @@ scaled to the length of a finger. It keeps the upstream fall ending and adds one
 by any part other than the walking fingers. Two hands run it: a Wuji hand and a Sharpa Wave
 hand.
 
-:::info[Credits]
-
-The task follows unitree_rl_mjlab, task Unitree-G1-Flat @ `1425b15`, Apache-2.0, written as
-SuperDex Lab data with its terms in C++ and remapped to the hand. The Wuji labs' actuator gains
-and effort limits are those of the Wuji in-hand reorientation task, from
-[wuji-mjlab](https://github.com/wuji-technology/wuji-mjlab) (Apache-2.0). The hand models are Wuji Technology's Wuji Hand 2 description
-([wuji-description](https://github.com/wuji-technology/wuji-description) @ `1407beed`, MIT) and
-Wuji Hand 2.2 description (wuji-description @ `4feaeb69`, MIT; the skin assets of the skinned
-variants by Meta Platforms, Inc., under the same MIT License), and Sharpa Group's Sharpa Wave
-(wave_01) description
-([sharpa-urdf-usd-xml](https://github.com/sharpa-robotics/sharpa-urdf-usd-xml) @ `d323b371`,
-Copyright 2025 Sharpa Group, Apache-2.0). The Sharpa bot files, render and collision models were
-modified by Meta Platforms, Inc. and affiliates from the upstream MJCF and STL meshes and are
-released under the same Apache License, Version 2.0. See
-[Acknowledgements](../acknowledgements.md).
-
-:::
+Sources and licences: [Acknowledgements](../acknowledgements.md).
 
 | Lab file | Robot | Setup |
 | :---- | :---- | :---- |
@@ -50,7 +34,7 @@ The names say what each lab is:
   contact ending below.
 - `abd02`: the scene with the finger abduction effort limit at 0.2 N m. On the Wuji hand that is
   the bot's own limit (the walk scenes otherwise use 0.36 to 0.41 N m); on the Sharpa hand it is
-  half the assumed 0.4 N m (see Known limitations).
+  half the assumed 0.4 N m (see [Known Limitations](#known-limitations)).
 - `eval`: the train lab plus the per-episode metrics below. A policy trained on the train lab runs
   on it unchanged. `eval_full_range`: the eval lab at the command range the curriculum ends on,
   with no curriculum.
@@ -79,12 +63,12 @@ The release checks load and step `wuji_walk_mr`, `wuji_walk_mr_wuji22_eval`,
 `wuji_walk_mr_wuji22_eval_abd02` and `sharpa_walk_mr`, and train each for two iterations with its
 folder's learn file.
 
-## The two hands
+## The Two Hands
 
 | | Wuji hand | Sharpa Wave |
 | :---- | :---- | :---- |
 | Base frame | The wrist link, z up when the hand stands on its fingers | `walk_base`, a massless link the palm hangs from upside down by a fixed joint, so that the base frame is z up |
-| Actuators | 20 position actuators, with the Wuji in-hand reorientation task's per-joint gains and effort limits (0.21 to 1.06 N m, from wuji-mjlab), not the hand model's own limits | 22 position actuators, with the upstream MJCF's stiffness and damping from its damping ratio of 0.9, and assumed effort limits (see Known limitations) |
+| Actuators | 20 position actuators, with the Wuji in-hand reorientation task's per-joint gains and effort limits (0.21 to 1.06 N m, from wuji-mjlab), not the hand model's own limits | 22 position actuators, with the upstream MJCF's stiffness and damping from its damping ratio of 0.9, and assumed effort limits (see [Known Limitations](#known-limitations)) |
 | Walking direction | Along the wrist's y axis: the two legs sit side by side along its x | Along `walk_base`'s x axis, the fingers' flexion direction |
 | Feet | The walking fingers' pad links, with the fingertip sites as foot points | The walking fingers' distal links and elastomer pads, with the pad links' origins, at the DIP joint, as foot points |
 | Scaling | Leg length ratio 0.15 (0.106 m from knuckle to tip) | The same ratio (0.107 m); force thresholds ×2 for the weight (12.2 N against 6.1 N) |
@@ -93,7 +77,7 @@ The Wuji Hand 2.2 labs swap only the hand: they keep the Wuji Hand 2 (Beta 1) la
 effort limits, action scales, start pose and wrist height. The 2.2 hand carries the Beta 1 hand's
 joint and link names, and its wrist sits where the Beta 1 hand's does.
 
-## What the policy does
+## What the Policy Does
 
 | Part | Setting |
 | :---- | :---- |
@@ -129,7 +113,7 @@ episode's decisions:
 The three gait metrics count only decisions where the command's |(vx, vy)| + |wz| is above 0.03;
 at other decisions they add 0.
 
-## Train and evaluate
+## Train and Evaluate
 
 ```bash
 superdex-train --lab assets/tasks/wuji_walk/wuji_walk_mr.superdex_lab \
@@ -162,7 +146,7 @@ training starts with (-0.1 to 0.15 m/s); only `_eval_full_range` scores the full
 the observation noise, the pushes and the randomization. The `play` variant, for watching a policy,
 also drops the observation noise and the randomization drawn at startup, but keeps the pushes.
 
-## Known limitations
+## Known Limitations
 
 - **The Sharpa Wave's actuator caps are assumed.** The upstream Sharpa Wave MJCF sets no force
   range. The walk's effort limits are the Wuji Hand 2's bot limits ×2, the Sharpa/Wuji mass ratio

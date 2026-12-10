@@ -4,11 +4,11 @@ title: Visualizing Training History
 
 # Visualizing Training History
 
-:::note[SuperDex Gym (1.x)]
+:::note[SuperDex Gym]
 
-This page documents SuperDex Gym from the 1.x releases: the Gymnasium Python API and its RLlib
-training scripts. For the C++ task runtime, the `superdex-train` trainer and the example tasks,
-see the [Lab Preview](../lab_preview/overview.md).
+This page documents SuperDex Gym: the Gymnasium Python API and its RLlib training scripts.
+For the C++ task runtime, the `superdex-train` trainer and the example tasks, see the
+[Lab Preview](../lab_preview/overview.md).
 
 :::
 
@@ -51,7 +51,7 @@ checkpoint write time against `result.json`, or against `progress.csv` when
 `result.json` is absent. One of those metadata files is required only when a
 selected checkpoint lacks a readable label sidecar.
 
-## Run the visualization
+## Run the Visualization
 
 Use `superdex_lab/apps/rllib` as the working directory:
 
@@ -76,7 +76,7 @@ tool creates missing parent directories. Each clip is labeled
 
 ## Options
 
-### Input and selection
+### Input and Selection
 
 | Option | Default | Description |
 | --- | --- | --- |

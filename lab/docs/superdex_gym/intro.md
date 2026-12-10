@@ -4,11 +4,11 @@ title: Introduction
 
 # SuperDex Gym
 
-:::note[SuperDex Gym (1.x)]
+:::note[SuperDex Gym]
 
-This page documents SuperDex Gym from the 1.x releases: the Gymnasium Python API and its RLlib
-training scripts. For the C++ task runtime, the `superdex-train` trainer and the example tasks,
-see the [Lab Preview](../lab_preview/overview.md).
+This page documents SuperDex Gym: the Gymnasium Python API and its RLlib training scripts.
+For the C++ task runtime, the `superdex-train` trainer and the example tasks, see the
+[Lab Preview](../lab_preview/overview.md).
 
 :::
 
@@ -93,7 +93,7 @@ Each variant has its own Gymnasium ID.
 | `superdex_gym/CartPoleActuateOnPole-v0` |
 | `superdex_gym/HalfCheetahFullObservation-v0` |
 
-See [Config variants are additional specs](./environments.mdx#config-variants-are-additional-specs)
+See [Config Variants Are Additional Specs](./environments.mdx#config-variants-are-additional-specs)
 for how variants are declared.
 
 

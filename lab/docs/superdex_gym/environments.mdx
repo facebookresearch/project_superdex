@@ -4,11 +4,11 @@ title: Authoring a Custom Environment
 
 # Authoring a Custom Environment
 
-:::note[SuperDex Gym (1.x)]
+:::note[SuperDex Gym]
 
-This page documents SuperDex Gym from the 1.x releases: the Gymnasium Python API and its RLlib
-training scripts. For the C++ task runtime, the `superdex-train` trainer and the example tasks,
-see the [Lab Preview](../lab_preview/overview.md).
+This page documents SuperDex Gym: the Gymnasium Python API and its RLlib training scripts.
+For the C++ task runtime, the `superdex-train` trainer and the example tasks, see the
+[Lab Preview](../lab_preview/overview.md).
 
 :::
 
@@ -23,7 +23,7 @@ implement the three required hooks, then register and instantiate it. This examp
 uses the shipped CartPole prefab so it can be reset and stepped without placeholder
 actor parameters.
 
-### 1. Define the configuration class
+### 1. Define the Configuration Class
 
 Define a derived config class so the extra fields are typed and documented:
 
@@ -50,7 +50,7 @@ class MyCustomEnvCfg(MochiEnvCfg):
     """If False, gravity is disabled to simplify the environment."""
 ```
 
-### 2. Implement the environment class
+### 2. Implement the Environment Class
 
 The class loads the prefab, captures the initial agent state required by `reset()`,
 and implements the environment interface:
@@ -192,7 +192,7 @@ class MyCustomEnv(MochiEnv):
             self._terminated = True
 ```
 
-### 3. Register and run the environment
+### 3. Register and Run the Environment
 
 Environments are registered **explicitly** -- there is no filesystem scanning. Declare an
 `EnvSpec` and register it before calling `gym.make`. Every spec shares the same
@@ -232,7 +232,7 @@ finally:
 
 The checker validates the core Gymnasium contract.
 
-### Expected result
+### Expected Result
 
 `reset()` returns a flat NumPy observation and an `info` dict. `step()` accepts a
 flat action sampled from `env.action_space` and returns the next flat observation,
@@ -257,7 +257,7 @@ Within `step()`, operations occur in this order:
 5. Check the stop criteria.
 6. Save the step result and, in human render mode, update the renderer.
 
-### Required hooks
+### Required Hooks
 
 Every concrete subclass implements exactly three abstract methods:
 
@@ -277,7 +277,7 @@ both immediately after loading the scene, as in the example above. The first
 `reset()` raises `RuntimeError` if either is missing.
 :::
 
-### Optional hooks
+### Optional Hooks
 
 | Hook | Default behavior |
 | --- | --- |
@@ -299,7 +299,7 @@ simulation timestep, and reset Python-side accumulators in `_reset_scene()` afte
 calling `super()`.
 :::
 
-### Ending an episode
+### Ending an Episode
 
 - Set `self._terminated = True` for task outcomes such as success or failure.
 - Set `self._truncated = True` for external limits. The base implementation already
@@ -307,7 +307,7 @@ calling `super()`.
 - Add `info["terminated_reason"]` or `info["truncated_reason"]` to explain why the
   episode ended.
 
-### Base configuration
+### Base Configuration
 
 | Field | Type | Default |
 | --- | --- | --- |
@@ -345,7 +345,7 @@ in `superdex.lab.gym.registration` and registered by `register_envs()`; importin
 `superdex.lab.gym` calls that for you. (Internal environments are declared in
 `superdex.lab.gym.internal.registration` and registered by `register_internal_envs()`.)
 
-### Registering an environment
+### Registering an Environment
 
 Declare a spec, register it, then `gym.make` its canonical ID:
 
@@ -387,7 +387,7 @@ catalog helpers (there is no separate "recording" step). Registration is idempot
 equivalent spec -- a matching ID already in the registry is left alone, while an
 incompatible existing registration raises `ValueError`.
 
-### Names are canonical IDs
+### Names Are Canonical IDs
 
 | Class | Canonical Gymnasium ID |
 | --- | --- |
@@ -399,7 +399,7 @@ The `id` is chosen when you declare the spec, not derived from the module or cla
 By convention it drops the `Env` suffix and keeps PascalCase. The canonical ID is the
 only public name -- `gym.make` and the CLI accept it directly, with no short-name aliases.
 
-### Listing registered environments
+### Listing Registered Environments
 
 ```python
 from superdex.lab.gym.registration import get_env_specs, register_envs
@@ -409,7 +409,7 @@ for spec in get_env_specs():
     print(spec.id)
 ```
 
-### Config variants are additional specs
+### Config Variants Are Additional Specs
 
 A configuration variant is simply **another `EnvSpec`** that reuses the same
 `env_cls` with a different registered `cfg` and its own canonical ID -- not a separate
@@ -438,14 +438,14 @@ EnvSpec(
 Every trainable configuration is its own registered canonical ID, which is what lets the
 RLlib recipes below map one-to-one to environments.
 
-### Test-only environments
+### Test-Only Environments
 
 Environments that exist only to be crash-checked -- degenerate configurations not worth
 shipping as tasks -- are **not** registered at import time. Register them from within the
 tests that exercise them, so they never enter the shipped registry or the catalog
 helpers.
 
-### RLlib recipes use explicit manifests
+### RLlib Recipes Use Explicit Manifests
 
 RLlib recipes are separate from environment discovery. Public recipes live under
 `superdex/lab/rllib/recipes/`. That directory has a `manifest.json` that maps an exact
@@ -463,7 +463,7 @@ trained configuration must be represented by its own registered canonical Gymnas
 `superdex.lab.gym.utils.mochi_helpers` holds the utilities the shipped environments use
 to build scenes and read agent state.
 
-### Building a scene directly
+### Building a Scene Directly
 
 When a prefab is not appropriate, construct the scene and articulated agent in the
 builder. Import `superdex.physics as physics`, and replace the placeholder actor
@@ -517,7 +517,7 @@ dof_indices = list(range(6, 6 + control.shape[0]))
 self._agent.set_external_forces_on_dofs(dof_indices, control * force_scale)
 ```
 
-### Building a scene from a prefab {#building-a-scene-from-a-prefab}
+### Building a Scene from a Prefab {#building-a-scene-from-a-prefab}
 
 `init_prefab_scene(prefab, params) -> (scene, agent)` is the preferred helper, and
 all shipped environments use it. It creates a scene from a `ScenePrefab` or prefab
@@ -542,7 +542,7 @@ It also inherits `name`, `scale`, `rotation`, `translation` and
 Auto-selection requires exactly one articulated actor. Set `agent_actor_name`
 explicitly when the scene contains zero or multiple articulated actors.
 
-### Reading agent state
+### Reading Agent State
 
 | Function | Returns |
 | --- | --- |

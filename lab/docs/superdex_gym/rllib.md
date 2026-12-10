@@ -4,11 +4,11 @@ title: Training with Ray/RLlib
 
 # Training with Ray/RLlib
 
-:::note[SuperDex Gym (1.x)]
+:::note[SuperDex Gym]
 
-This page documents SuperDex Gym from the 1.x releases: the Gymnasium Python API and its RLlib
-training scripts. For the C++ task runtime, the `superdex-train` trainer and the example tasks,
-see the [Lab Preview](../lab_preview/overview.md).
+This page documents SuperDex Gym: the Gymnasium Python API and its RLlib training scripts.
+For the C++ task runtime, the `superdex-train` trainer and the example tasks, see the
+[Lab Preview](../lab_preview/overview.md).
 
 :::
 
@@ -26,7 +26,7 @@ shared SAC algorithm configuration for every environment.
 
 ## Quickstart
 
-### Dependency requirements
+### Dependency Requirements
 
 After `uv sync --extra core`, install the supported training dependencies from the
 `project_superdex` root:
@@ -48,7 +48,7 @@ unmanaged uv project, `uv run` reuses the existing environment without synchroni
 dependencies or replacing installed packages with local source builds. See
 [Dependencies for apps](./setup.md#dependencies-for-apps).
 
-### Working directory
+### Working Directory
 
 All paths in this guide are relative to the `superdex_lab` project root. Change to the
 RLlib application directory before running the commands:
@@ -63,7 +63,7 @@ adds the script directory to `sys.path`. The commands in this guide use direct-s
 execution from `apps/rllib/`. `visualize_training_history.py` has no sibling imports and
 runs from any directory.
 
-### Minimum training run
+### Minimum Training Run
 
 Run one CartPole PPO iteration with one environment runner:
 
@@ -78,7 +78,7 @@ and writes a final `checkpoint_*` directory. The console reports training progre
 and exits after the first iteration. The final checkpoint is always written even when
 the configured checkpoint frequency has not elapsed.
 
-### Minimum inference run
+### Minimum Inference Run
 
 Pass the absolute path to the generated `checkpoint_*` directory, not its parent trial
 directory:
@@ -98,7 +98,7 @@ completion reason, and reports the completed episode count. It does not initiali
 Ray. Pass `--video` to render offscreen and record MP4 files. Without `--video`,
 inference runs without rendering, because interactive viewing is not available.
 
-## Script locations and runtime behavior
+## Script Locations and Runtime Behavior
 
 | Script | Location | Purpose |
 | --- | --- | --- |
@@ -110,7 +110,7 @@ inference runs without rendering, because interactive viewing is not available.
 attach it to an existing cluster, set the `RAY_ADDRESS` environment variable; Ray
 reads that variable directly. `run_inference.py` does not initialize Ray.
 
-### Training a custom environment
+### Training a Custom Environment
 
 `train_samples.py` trains exact canonical IDs listed in its recipe manifests. To train
 an environment of your own from your own script, register it with Gymnasium and then
@@ -268,7 +268,7 @@ Videos are written as `inference_000.mp4`, `inference_001.mp4`, … at a **hardc
 - Policy weights under `learner_group/learner/rl_module/<DEFAULT_MODULE_ID>/`. The
   script uses Ray's `DEFAULT_MODULE_ID` constant rather than a literal name.
 
-## Training recipe manifests
+## Training Recipe Manifests
 
 Per-environment training settings are **data files**, not code. A manifest maps an exact
 canonical Gymnasium ID to a filesystem-safe output slug and an explicit recipe path.
@@ -340,7 +340,7 @@ registered defaults.
   inside it are errors under PPO and silent no-ops under SAC.
 :::
 
-## Environment configuration and RLlib recipe manifests {#environment-file-naming}
+## Environment Configuration and RLlib Recipe Manifests {#environment-file-naming}
 
 Environment configuration lives in registered Gymnasium specs, separate from RLlib
 recipe data:
@@ -428,7 +428,7 @@ printed `WARNING:` line, once `num_env_runners + num_learners` reaches the CPU c
 
 ## Output Structure
 
-### Training outputs
+### Training Outputs
 
 Results are rooted at `--output_path` (default `~/ray_results/`). Ray Tune creates
 an algorithm directory, then one trial directory per environment named
@@ -455,13 +455,13 @@ Note that `params.json` sits in the **trial** directory, one level above each
 `checkpoint_*`, and that the per-checkpoint videos live **inside** the checkpoint
 directory.
 
-### Inference outputs
+### Inference Outputs
 
 - Console output with episode returns and completion reasons
 - MP4 files if recording is enabled
 - Completed episode count
 
-### Debug options
+### Debug Options
 
 - Ray dashboard at `http://localhost:8265` for cluster monitoring.
 - TensorBoard: `uv run tensorboard --logdir ~/ray_results` (or your

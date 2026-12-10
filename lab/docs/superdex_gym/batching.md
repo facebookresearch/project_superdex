@@ -4,11 +4,11 @@ title: Training with Large Batches
 
 # Training with Large Batches
 
-:::note[SuperDex Gym (1.x)]
+:::note[SuperDex Gym]
 
-This page documents SuperDex Gym from the 1.x releases: the Gymnasium Python API and its RLlib
-training scripts. For the C++ task runtime, the `superdex-train` trainer and the example tasks,
-see the [Lab Preview](../lab_preview/overview.md).
+This page documents SuperDex Gym: the Gymnasium Python API and its RLlib training scripts.
+For the C++ task runtime, the `superdex-train` trainer and the example tasks, see the
+[Lab Preview](../lab_preview/overview.md).
 
 :::
 
@@ -58,7 +58,7 @@ Construct `HybridVectorEnv` inside a function called from an
 `if __name__ == "__main__":` block, or spawned workers may fail to start.
 :::
 
-### Output and batch shapes
+### Output and Batch Shapes
 
 The example prints:
 
@@ -82,7 +82,7 @@ Inside the wrapper, the batch shape is
 | `truncated` | `(1000,)` |
 | `info` | A dict of per-environment arrays each indexed by environment ID, keyed by information type, such as truncation or termination reasons. |
 
-### Environment properties
+### Environment Properties
 
 | Property | Meaning |
 | --- | --- |
@@ -114,7 +114,7 @@ Large-scale training uses two mechanisms:
 2. **Scene sharing** reduces memory use and startup time through shared physics
    scenes.
 
-### Two-tier vectorization
+### Two-Tier Vectorization
 
 `HybridVectorEnv` has two execution layers:
 
@@ -128,7 +128,7 @@ The wrapper derives the worker count as
 cores. More workers increase parallelism and inter-process communication, while more
 environments per worker can reduce load imbalance and improve scene sharing.
 
-### Common constructor options
+### Common Constructor Options
 
 ```python
 HybridVectorEnv(
@@ -142,7 +142,7 @@ HybridVectorEnv(
 runs at the inner layer. The outer layer disables autoreset so the two layers do not
 compound it.
 
-### Shared-scene state isolation
+### Shared-Scene State Isolation
 
 Within each process, `SceneManager` keeps one instance per environment class name. Each
 instance holds scenes by name with a reference count. Two environment classes never
@@ -173,7 +173,7 @@ config = {
 env_creators = [lambda: YourCustomEnv(config) for _ in range(1000)]
 ```
 
-### Scene sharing in custom environments
+### Scene Sharing in Custom Environments
 
 Route scene creation through `_load_scene()`. It reuses a scene with the requested
 name or registers a new scene. Include every configuration field that changes scene
@@ -188,7 +188,7 @@ how actions are applied.
 
 ## Failure Modes
 
-### Construction and reset inputs
+### Construction and Reset Inputs
 
 - **Divisibility is required.** `len(env_fns) % num_envs_per_worker != 0` raises
   `ValueError: The total number of environments must be divisible by the number of
@@ -222,7 +222,7 @@ scalars and NumPy arrays take neither path and are unsupported; convert them wit
 `int(...)` or `.tolist()` first.
 :::
 
-### Shared-scene correctness
+### Shared-Scene Correctness
 
 :::caution Scene sharing assumes sequential stepping
 `use_shared_scenes` defaults to `True`, so every environment opts in. Sharing is
@@ -240,7 +240,7 @@ the environment emits a `RuntimeWarning` on reset.
 
 ## Performance
 
-### Choose the async/sync split
+### Choose the Async/Sync Split
 
 For a fixed total environment count, the worker split has two main tradeoffs:
 
@@ -257,7 +257,7 @@ then optionally sweep up to the logical CPU count. Increase `num_envs_per_worker
 1 until throughput plateaus. The script sweeps `--num_workers` and
 `--num_envs_per_worker` combinations and reports control and simulation FPS.
 
-### Scene-sharing savings
+### Scene-Sharing Savings
 
 When environments use an identical scene configuration, sharing reduces memory use
 and startup time. Sequential stepping within each worker makes the optimization safe.

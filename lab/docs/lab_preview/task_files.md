@@ -1,9 +1,9 @@
 ---
-title: Task files
-sidebar_label: Task files
+title: Task Files
+sidebar_label: Task Files
 ---
 
-# Task files
+# Task Files
 
 A Lab Preview task is data, not code. Six kinds of file describe it:
 
@@ -26,7 +26,7 @@ All of them are JSON. The loader refuses a key it does not know, a value of the 
 out-of-range value, and its error message names the key or value. A key you leave out keeps
 its default.
 
-## Anatomy of a lab file: Reach
+## Anatomy of a Lab File: Reach
 
 `assets/tasks/reach/reach_fr3_2f85.superdex_lab` trains an FR3 arm with a 2F-85 gripper to bring
 its gripper to a goal above a table. Its parts, in the order the file lists them:
@@ -63,13 +63,13 @@ Pass `--variant` to every tool. The tools do not all pick the same variant when 
 `superdex_eval` and `superdex_lab_cli` run `train`. The one exception is `superdex_eval --describe`,
 which takes only the lab file and reads the lab as written.
 
-## Reusing a lab
+## Reusing a Lab
 
 A lab can name a `base` lab and change only some keys: each key it sets replaces the base's key
 whole. The Wuji reorientation labs do this: each names `wuji_reorient.base.superdex_lab`, the
 task they share, and sets its own scene, robots and the keys where it differs.
 
-## How an episode ends
+## How an Episode Ends
 
 Each decision, the first of these that holds ends the episode:
 
@@ -84,7 +84,7 @@ A controller fault ends the episode by default: with `faultPolicy` `end_episode`
 the episode fails at the end of that decision, named `arm_fault`. With `hold_position` it runs on
 unless a termination reads `arm.fault`. Either way the arm holds its position until the next reset.
 
-## Physics settings
+## Physics Settings
 
 Lab files can set the physics solver for their scene. The settings that matter most:
 
@@ -100,7 +100,7 @@ trained with one set of solver settings can score differently under another, so 
 settings as part of the task. The [SuperDex Physics contact
 guide](https://projectsuperdex.com/physics/docs/concepts/contact) explains each one.
 
-## Checking a lab
+## Checking a Lab
 
 Three commands show exactly what a lab will run:
 
@@ -116,7 +116,7 @@ superdex_eval --describe --lab LAB.superdex_lab
 Every run also writes the settings it ran beside its output, so you can compare two runs with
 `diff`.
 
-## Full reference
+## Full Reference
 
 The [Lab runtime reference](https://github.com/facebookresearch/project_superdex/blob/main/superdex_lab/runtime/README.md) lists every lab file key,
 every randomizable field, and how to add your own C++ reward, command or event kind. Each example

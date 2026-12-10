@@ -1,5 +1,5 @@
 ---
-title: "Example task: Lift"
+title: "Example Task: Lift"
 sidebar_label: Lift
 ---
 
@@ -8,12 +8,7 @@ sidebar_label: Lift
 An FR3 arm with a Robotiq 2F-85 gripper picks up a 5 cm cube from a table and brings it to a goal
 in the air. An episode lasts 1 s.
 
-:::info[Credits]
-
-The task design follows the Lift task of mjlab_manipulation (commit `7564cd6`). It is
-reimplemented; no code is copied. See [Acknowledgements](../acknowledgements.md).
-
-:::
+Sources and licences: [Acknowledgements](../acknowledgements.md).
 
 | Lab file | What it is |
 | :---- | :---- |
@@ -31,9 +26,9 @@ and the commands below don't establish a success benchmark.
 
 ![Lift on the FR3 + 2F-85](./media/lift_fr3_home_wide.jpg)
 
-*Rendered in the “Modern Scandinavian Kitchen Island” room model by QuarizonStudio ([Sketchfab](https://sketchfab.com/3d-models/modern-scandinavian-kitchen-island-a9738f4e651b4779acdddcfbb89516f6)), licensed CC BY (version as stated on the model page); simplified and re-textured. The bench is the SuperDex workbench model by Meta Platforms, Inc. (CC BY 4.0), with an oak texture derived from “Oak Veneer 05” by Jenelle van Heerden (Poly Haven, CC0 1.0); it is drawn in place of the task's table. The cube is drawn with the red block model from the SuperDex Box and Block Test set by Meta Platforms, Inc. (CC BY 4.0). Arm stand: Tianji stand simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0. Drawn here scaled (about 15% shorter) under every arm, including the FR3; the training environments do not mount the arms on it. The room, stand and props are illustrative and are not part of the task's scene.* The image is from a run that starts with the arm's elbow out, not from the lab above.
+*Illustrative render: the room, bench, stand and props are staging and are not part of the task's scene. Image credits are in [Acknowledgements](../acknowledgements.md#images).* The image is from a run that starts with the arm's elbow out, not from the lab above.
 
-## What the policy does
+## What the Policy Does
 
 | Part | Setting |
 | :---- | :---- |
@@ -56,7 +51,7 @@ and the commands below don't establish a success benchmark.
 | `lift/position_error` | The cube's distance to the goal at the last decision, in m |
 | `lift/object_height` | The cube's mean height over the episode |
 
-## Train and evaluate
+## Train and Evaluate
 
 ```bash
 superdex-train \
@@ -70,7 +65,7 @@ superdex_eval \
   --episodes 256 --seed 0 --out eval/lift.jsonl
 ```
 
-## Known limitations
+## Known Limitations
 
 - **Success is lenient.** `lift/episode_success` counts an episode if the cube passes within 5 cm
   of the goal at a single decision. `lift/at_goal` (at the last decision) is the stricter number.

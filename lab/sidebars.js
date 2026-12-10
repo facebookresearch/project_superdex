@@ -65,7 +65,7 @@ function internalCategoryItems() {
         'internal/agents',
         {
           type: 'category',
-          label: 'SuperDex Gym (internal)',
+          label: 'SuperDex Gym (Internal)',
           items: [
             'internal/superdex_gym/internal_environments',
             ...generatedEnvsCategory('internal/superdex_gym/envs'),
@@ -105,7 +105,7 @@ module.exports = {
         'lab_preview/environments',
         {
           type: 'category',
-          label: 'Example tasks',
+          label: 'Example Tasks',
           collapsed: false,
           items: [
             'lab_preview/tasks/reach',
@@ -120,7 +120,7 @@ module.exports = {
     },
     {
       type: 'category',
-      label: 'SuperDex Gym (1.x)',
+      label: 'SuperDex Gym',
       collapsed: false,
       link: {
         type: 'generated-index',

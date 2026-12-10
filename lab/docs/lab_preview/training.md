@@ -42,13 +42,13 @@ superdex-train --lab path/to/task.superdex_lab \
 | `--resume_from` | Start from another run's checkpoint (or its latest) |
 | `--init_weights` | Start a fresh run from another run's networks only |
 
-## Resuming and stopping
+## Resuming and Stopping
 
 A run directory that already holds a checkpoint resumes from the latest one, so the same command
 continues an interrupted run. On SIGTERM the trainer saves a checkpoint after the iteration in
 progress and exits with status 143.
 
-## Several processes
+## Several Processes
 
 Several processes started with `torchrun` train one policy together: each runs its own simulated
 robots, and they average gradients. With several processes, each iteration by default ends once
@@ -56,7 +56,7 @@ all processes together have collected their share of decisions (`--stop global_b
 processes collect more. Because that depends on timing, two runs with the same seed can differ.
 Pass `--stop quota` to make every simulated robot take the same number of steps per iteration.
 
-## The run directory
+## The Run Directory
 
 | File | What it holds |
 | :---- | :---- |
@@ -67,7 +67,7 @@ Pass `--stop quota` to make every simulated robot take the same number of steps 
 | `model_<iteration>.pt` | A checkpoint in RSL-RL's layout, with `model_<iteration>.json` (the environments' state) |
 | `model_<iteration>.superdex_policy` | The same policy for `superdex_eval` (it acts deterministically) |
 
-## Extending the trainer
+## Extending the Trainer
 
 `superdex.learning.trainer.Training` holds the trainer's choices. Subclass it to add short names
 for your labs, your own checkpoint storage, hooks into each PPO update, or other algorithms, and

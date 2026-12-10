@@ -1,16 +1,16 @@
 ---
-title: Evaluating a policy
-sidebar_label: Evaluating a policy
+title: Evaluating a Policy
+sidebar_label: Evaluating a Policy
 ---
 
-# Evaluating a policy
+# Evaluating a Policy
 
 `superdex_eval` scores a trained policy on a task. It takes the `.superdex_policy` file the trainer
-writes next to each checkpoint, and it is built with CMake (see [Getting started](./getting_started.md#4-build-the-evaluation-tool)).
+writes next to each checkpoint, and it is built with CMake (see [Getting Started](./getting_started.md#4-build-the-evaluation-tool)).
 The commands on these pages call it `superdex_eval`: run it from its build path,
 `build/superdex_lab/runtime/superdex_eval`, or add `build/superdex_lab/runtime` to your `PATH`.
 
-## Scoring a policy
+## Scoring a Policy
 
 ```bash
 superdex_eval --lab LAB.superdex_lab --variant eval \
@@ -34,7 +34,7 @@ It also writes the exact settings it ran and a run record (command line, variant
 file hashes) beside the output, named after it without its extension: `--out eval/rows.jsonl`
 writes `eval/rows.resolved.superdex_lab` and `eval/rows.run.json`.
 
-### Which number to read
+### Which Number to Read
 
 Read the task's own success metric, named on each task page: `reach/episode_success` for Reach,
 `lift/episode_success` for Lift. Its mean in the summary is the success rate.
@@ -60,7 +60,7 @@ Lab names are given without `.superdex_lab`.
 Metric names are the lab's. Some names say "success" but measure something narrower, such as being
 at the goal at the last decision only. Each task page says what its metrics mean.
 
-## Other tools
+## Other Tools
 
 | Tool | Job |
 | :---- | :---- |

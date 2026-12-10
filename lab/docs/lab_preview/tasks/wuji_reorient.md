@@ -1,22 +1,15 @@
 ---
-title: "Example task: Wuji in-hand reorientation"
-sidebar_label: Wuji in-hand reorientation
+title: "Example Task: Wuji In-Hand Reorientation"
+sidebar_label: Wuji In-Hand Reorientation
 ---
 
-# Wuji in-hand reorientation
+# Wuji In-Hand Reorientation
 
 A Wuji Hand 2 turns a 5.4 cm cube to a sequence of goal orientations without dropping it. Each
 time the cube holds a goal, a new one follows. The task follows wuji-mjlab's `WujiHand2_Reorient`
 and `WujiHand2_Reorient_PalmDown` tasks, written as SuperDex Lab data with their terms in C++.
 
-:::info[Credits]
-
-The task, its terms and its constants (the Wuji Hand 2 actuator gains, effort limits, rewards and
-the cage rule) follow [wuji-mjlab](https://github.com/wuji-technology/wuji-mjlab) by Wuji Technology
-Co., Ltd., Apache-2.0, at its [v2026.9.27](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.9.27) release. The hand model is Wuji Technology's Wuji Hand 2 description (MIT). See
-[Acknowledgements](../acknowledgements.md).
-
-:::
+Sources and licences: [Acknowledgements](../acknowledgements.md).
 
 | Lab file | Robot | Setup |
 | :---- | :---- | :---- |
@@ -41,7 +34,7 @@ These labs use the Wuji Hand 2 model.
 ![Wuji hand, palm down](./media/wuji_reorient_palm_down_wide.jpg)
 ![FR3 + Wuji hand](./media/wuji_arm_reorient_fr3_wide.jpg)
 
-*Rendered in the “Modern Scandinavian Kitchen Island” room model by QuarizonStudio ([Sketchfab](https://sketchfab.com/3d-models/modern-scandinavian-kitchen-island-a9738f4e651b4779acdddcfbb89516f6)), licensed CC BY (version as stated on the model page); simplified and re-textured. The bench is the SuperDex workbench model by Meta Platforms, Inc. (CC BY 4.0), with an oak texture derived from “Oak Veneer 05” by Jenelle van Heerden (Poly Haven, CC0 1.0); it is drawn in place of the task's table. Arm stand: Tianji stand simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0. Drawn here scaled (about 15% shorter) under every arm, including the FR3; the training environments do not mount the arms on it. The room, stand and props are illustrative and are not part of the task's scene.*
+*Illustrative render: the room, bench, stand and props are staging and are not part of the task's scene. Image credits are in [Acknowledgements](../acknowledgements.md#images).*
 
 ## On the Wuji Hand 2.2
 
@@ -68,11 +61,7 @@ check starts more strictly: a start with a cube corner inside any rigid hand lin
 the shared robot files are in
 [`assets/tasks/wuji22/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/wuji22).
 
-Credit: the Wuji Hand 2.2 model is Wuji Technology's Wuji Hand 2.2 description
-([wuji-description](https://github.com/wuji-technology/wuji-description) @ `4feaeb69`), MIT. The
-skin assets of the skinned variants are by Meta Platforms, Inc., under the same MIT License.
-
-## What the policy does
+## What the Policy Does
 
 | Part | Setting |
 | :---- | :---- |
@@ -94,7 +83,7 @@ skin assets of the skinned variants are by Meta Platforms, Inc., under the same 
 | `cube_survival_steps` | The episode's running decision count, averaged over its decisions: about half the number of decisions the episode lasted, so it is lower when the cube is dropped early |
 | `cage_escape_frequency` | The share of the episode's decisions in which the cage rule's counter of decisions outside the grasp area is above 0 |
 
-## Train and evaluate
+## Train and Evaluate
 
 ```bash
 superdex-train \
@@ -113,7 +102,7 @@ Use the same learn file for the other labs. The `play` variant, for watching a p
 and startup randomization. In `wuji_reorient.superdex_lab` it also drops pushes and runs 60 s
 episodes.
 
-## Known limitations
+## Known Limitations
 
 - **Contacts are undamped.** A dropped cube bounces. The opt-in `damped` and `eval_damped`
   variants add 1 s/m of normal contact damping on the hand and the cube; the example policies do
