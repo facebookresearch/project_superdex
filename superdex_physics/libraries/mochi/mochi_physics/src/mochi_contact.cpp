@@ -5837,6 +5837,28 @@ void mochi::contact::FlagPotentialSyncColliders(entt::registry& reg) {
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
 }
 
+// Like ecs::ScheduleInvokeForEach with first, but invokes second on each actor right after first,
+// so that second can read what first writes. second must apply to every actor that first applies
+// to.
+template <typename FirstT, typename SecondT>
+static void ScheduleChainedInvokeForEach(
+    TaskSemaphore const& sem,
+    std::string_view debugLabel,
+    FirstT first,
+    SecondT second,
+    entt::registry& reg,
+    Span<entt::entity const> actors) {
+  ScheduleForEachIf(
+      sem,
+      debugLabel,
+      actors,
+      [&](entt::entity e) { return ecs::CanInvokeOnEntity(first, reg, e); },
+      [&reg, first, second](entt::entity e) {
+        ecs::InvokeOnEntity(first, reg, e);
+        ecs::InvokeOnEntity(second, reg, e);
+      });
+}
+
 void mochi::UpdateStageStartDataPipeline(
     entt::registry& reg,
     CIslandDescendants const& descendants) {
@@ -5866,10 +5888,12 @@ void mochi::UpdateStageStartDataPipeline(
         reg,
         actors);
   }
-  ecs::ScheduleInvokeForEach(
+  // Rods interpolate their contact-skin samples from their skin nodes, so each updates them first.
+  ScheduleChainedInvokeForEach(
       sem,
-      "rod::UpdateSurfaceContactPositions<TimeStep::StageStart>",
-      rod::UpdateSurfaceContactPositions<TimeStep::StageStart>,
+      "rod::UpdateSurfaceContactSamples<TimeStep::StageStart>",
+      &rod::UpdateContactSkinNodes<TimeStep::StageStart>,
+      &rod::UpdateSurfaceContactSamples<TimeStep::StageStart>,
       reg,
       descendants.rodActors);
   std::array<Span<entt::entity const>, 2> linearContactSkinActors = {
@@ -6027,10 +6051,12 @@ void mochi::CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants c
         sem, "shell::UpdateBounds", &shell::UpdateBounds<kTimeStep>, reg, descendants.shellActors);
     // Schedule contact-skin bounds first, then centerline bounds.
     // ECS component matching ensures rod actors with TagUseDeformableContactSkin match
-    // UpdateSurfaceContactBounds; those without match UpdateBounds.
-    ecs::ScheduleInvokeForEach(
+    // UpdateContactSkinNodes; those without match UpdateBounds. The contact-skin bounds and the
+    // sample updates below read the skin nodes, which each actor updates first.
+    ScheduleChainedInvokeForEach(
         sem,
         "rod::UpdateSurfaceContactBounds",
+        &rod::UpdateContactSkinNodes<kTimeStep>,
         &rod::UpdateSurfaceContactBounds<kTimeStep>,
         reg,
         descendants.rodActors);
@@ -6171,9 +6197,7 @@ void mochi::CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants c
             &UpdateCollisionSamplePositions<CFemBoundaryDiscretization, kTimeStep, kSpaceDim3>,
             e) ||
         tryScheduleAfterSampleUpdate(
-            "rod::UpdateSurfaceContactPositions",
-            &rod::UpdateSurfaceContactPositions<kTimeStep>,
-            e) ||
+            "rod::UpdateSurfaceContactSamples", &rod::UpdateSurfaceContactSamples<kTimeStep>, e) ||
         tryScheduleAfterSampleUpdate(
             "linear_contact_skin::UpdateSamples",
             &linear_contact_skin::UpdateSamples<kTimeStep>,

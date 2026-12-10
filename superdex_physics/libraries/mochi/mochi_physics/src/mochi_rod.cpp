@@ -548,25 +548,51 @@ static void ComputeDeformedSurfaceNodePositions(
   }
 }
 
-template <TimeStep kTimeStep>
-void UpdateSurfaceContactPositions(
+template <TimeStep kStep>
+void UpdateContactSkinNodes(
     ecs::Included<TagRodActor>,
     ecs::RequiredTag<TagUseDeformableContactSkin>,
-    CRodPose<kTimeStep> const& rodPose,
     CContactSkinMesh const& contactSkin,
     CRodContactSkinEmbedding const& rodEmbedding,
     CPolylineMesh const& polylineMesh,
-    CFemSurfaceDiscretization const& surfaceDisc,
-    CDeformedContactSkinNodes& deformedNodes,
-    CContactSamples<kTimeStep>& outSamples) {
+    CRodPose<kStep> const& rodPose,
+    CDeformedContactSkinNodes& outNodes) {
   MOCHI_PROFILE_SCOPE();
-
   ComputeDeformedSurfaceNodePositions(
       *contactSkin.mesh,
       *rodEmbedding.data,
       polylineMesh,
       rodPose.value,
-      MakeSpan(deformedNodes.positions));
+      MakeSpan(outNodes.positions));
+}
+
+template void UpdateContactSkinNodes<TimeStep::Current>(
+    ecs::Included<TagRodActor>,
+    ecs::RequiredTag<TagUseDeformableContactSkin>,
+    CContactSkinMesh const& contactSkin,
+    CRodContactSkinEmbedding const& rodEmbedding,
+    CPolylineMesh const& polylineMesh,
+    CRodPose<TimeStep::Current> const& rodPose,
+    CDeformedContactSkinNodes& outNodes);
+
+template void UpdateContactSkinNodes<TimeStep::StageStart>(
+    ecs::Included<TagRodActor>,
+    ecs::RequiredTag<TagUseDeformableContactSkin>,
+    CContactSkinMesh const& contactSkin,
+    CRodContactSkinEmbedding const& rodEmbedding,
+    CPolylineMesh const& polylineMesh,
+    CRodPose<TimeStep::StageStart> const& rodPose,
+    CDeformedContactSkinNodes& outNodes);
+
+template <TimeStep kStep>
+void UpdateSurfaceContactSamples(
+    ecs::Included<TagRodActor>,
+    ecs::RequiredTag<TagUseDeformableContactSkin>,
+    CContactSkinMesh const& contactSkin,
+    CFemSurfaceDiscretization const& surfaceDisc,
+    CDeformedContactSkinNodes const& deformedNodes,
+    CContactSamples<kStep>& outSamples) {
+  MOCHI_PROFILE_SCOPE();
 
   int constexpr kNumContactSkinNodesEstimate = 2048;
   MOCHI_FILO_STACK_ALLOCATOR(allocator, kSpaceDim3 * kNumContactSkinNodesEstimate * sizeof(real));
@@ -580,53 +606,37 @@ void UpdateSurfaceContactPositions(
       /*kNumFields*/ 3>(contactSkinNodeDisplacements, surfaceDisc, nullptr, outSamples);
 }
 
-template void UpdateSurfaceContactPositions<TimeStep::Current>(
+template void UpdateSurfaceContactSamples<TimeStep::Current>(
     ecs::Included<TagRodActor>,
     ecs::RequiredTag<TagUseDeformableContactSkin>,
-    CRodPose<TimeStep::Current> const& rodPose,
     CContactSkinMesh const& contactSkin,
-    CRodContactSkinEmbedding const& rodEmbedding,
-    CPolylineMesh const& polylineMesh,
     CFemSurfaceDiscretization const& surfaceDisc,
-    CDeformedContactSkinNodes& deformedNodes,
+    CDeformedContactSkinNodes const& deformedNodes,
     CContactSamples<TimeStep::Current>& outSamples);
 
-template void UpdateSurfaceContactPositions<TimeStep::StageStart>(
+template void UpdateSurfaceContactSamples<TimeStep::StageStart>(
     ecs::Included<TagRodActor>,
     ecs::RequiredTag<TagUseDeformableContactSkin>,
-    CRodPose<TimeStep::StageStart> const& rodPose,
     CContactSkinMesh const& contactSkin,
-    CRodContactSkinEmbedding const& rodEmbedding,
-    CPolylineMesh const& polylineMesh,
     CFemSurfaceDiscretization const& surfaceDisc,
-    CDeformedContactSkinNodes& deformedNodes,
+    CDeformedContactSkinNodes const& deformedNodes,
     CContactSamples<TimeStep::StageStart>& outSamples);
 
 template <TimeStep kStep>
 void UpdateSurfaceContactBounds(
     ecs::Included<TagRodActor>,
     ecs::RequiredTag<TagUseDeformableContactSkin>,
-    CContactSkinMesh const& contactSkin,
-    CRodContactSkinEmbedding const& rodEmbedding,
     CPolylineMesh const& polylineMesh,
     CRodPose<kStep> const& rodPose,
-    CDeformedContactSkinNodes& deformedNodes,
+    CDeformedContactSkinNodes const& deformedNodes,
     CPointCloudColliderParams const* pointCloudColliderParams,
     CBoundingVolume& outBounds) {
   static_assert(kStep == TimeStep::Current || kStep == TimeStep::StageStart);
   MOCHI_PROFILE_SCOPE();
 
-  MOCHI_ASSERT_VERBOSE(
-      contactSkin.mesh->GetNumNodes() > 0,
-      "TagUseDeformableContactSkin requires a non-empty contact skin.");
-
-  ComputeDeformedSurfaceNodePositions(
-      *contactSkin.mesh,
-      *rodEmbedding.data,
-      polylineMesh,
-      rodPose.value,
-      MakeSpan(deformedNodes.positions));
   auto const deformedNodesView = Unflatten<Real3 const>(MakeConstSpan(deformedNodes.positions));
+  MOCHI_ASSERT_VERBOSE(
+      !deformedNodesView.empty(), "TagUseDeformableContactSkin requires a non-empty contact skin.");
 
   Vec4r min = ToSimd(deformedNodesView[0], 0_r);
   Vec4r max = min;
@@ -649,22 +659,18 @@ void UpdateSurfaceContactBounds(
 template void UpdateSurfaceContactBounds<TimeStep::Current>(
     ecs::Included<TagRodActor>,
     ecs::RequiredTag<TagUseDeformableContactSkin>,
-    CContactSkinMesh const& contactSkin,
-    CRodContactSkinEmbedding const& rodEmbedding,
     CPolylineMesh const& polylineMesh,
     CRodPose<TimeStep::Current> const& rodPose,
-    CDeformedContactSkinNodes& deformedNodes,
+    CDeformedContactSkinNodes const& deformedNodes,
     CPointCloudColliderParams const* pointCloudColliderParams,
     CBoundingVolume& outBounds);
 
 template void UpdateSurfaceContactBounds<TimeStep::StageStart>(
     ecs::Included<TagRodActor>,
     ecs::RequiredTag<TagUseDeformableContactSkin>,
-    CContactSkinMesh const& contactSkin,
-    CRodContactSkinEmbedding const& rodEmbedding,
     CPolylineMesh const& polylineMesh,
     CRodPose<TimeStep::StageStart> const& rodPose,
-    CDeformedContactSkinNodes& deformedNodes,
+    CDeformedContactSkinNodes const& deformedNodes,
     CPointCloudColliderParams const* pointCloudColliderParams,
     CBoundingVolume& outBounds);
 
@@ -1372,6 +1378,7 @@ void mochi::InitRodActor(
   MOCHI_ERROR_RETURN(error);
 
   if (params.useContactSkin) {
+    ecs::InvokeOnEntity(&rod::UpdateContactSkinNodes<TimeStep::Current>, reg, e);
     ecs::InvokeOnEntity(&rod::UpdateSurfaceContactBounds<TimeStep::Current>, reg, e);
   } else {
     // Centerline contact assembly uses rod segments as the assembly elements. The contact-skin

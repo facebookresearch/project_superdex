@@ -22,6 +22,7 @@
 #include <mochi_core/utils/reflection.h>
 #include <mochi_physics/src/mochi_context.h>
 #include <mochi_physics/src/mochi_integration.h>
+#include <mochi_physics/src/mochi_island.h>
 #include <mochi_physics/src/mochi_rod.h>
 #include <mochi_physics/src/mochi_rod_pose.h>
 #include <mochi_physics/src/mochi_step.h>
@@ -1999,10 +2000,13 @@ TEST_F(MochiRodSurfaceMeshes, ContactSkinContact_BoundsIncludePointCloudCollider
 
     expectBounds();
 
-    int const lastNodeDofOffset = (isize(polylineMesh.nodes) - 1) * fem::kNumRodFields;
-    displacements[lastNodeDofOffset] = 0.25_r;
-    displacements[lastNodeDofOffset + 2] = 0.3_r;
-    _scene->Step(0_r);
+    // Moves the element that carries the skin sideways, so that the skin sets the bounds' maximum
+    // y, and the last node, which carries none, up, so that the centerline sets their maximum z.
+    for (int const node : {1, 2}) {
+      displacements[node * fem::kNumRodFields + 1] = 0.3_r;
+    }
+    displacements[(isize(polylineMesh.nodes) - 1) * fem::kNumRodFields + 2] = 0.3_r;
+    _scene->UpdateQueries(test::ExpectOK{});
     expectBounds();
   }
 }
@@ -2090,7 +2094,11 @@ TEST_P(MochiRodContactSkinCollidingJacobian, MatchesFiniteDifferences) {
   Actor* const actor = _scene->CreateRodActor(params, test::ExpectOK{});
   _scene->Step(0_r);
 
+  // Set up the island, which the detection passes below read, without stepping.
   auto& reg = GetRegistry();
+  reg.ctx<CSceneTime>().Advance(CSceneTime::kDefaultTimeStep);
+  PreStepEcs(reg);
+
   entt::entity const entity = GetEntity(actor);
   auto& pose = reg.get<CRodPose<TimeStep::Current>>(entity);
   auto const& polylineMesh = reg.get<CPolylineMesh const>(entity);
@@ -2173,39 +2181,56 @@ TEST_P(MochiRodContactSkinCollidingJacobian, MatchesFiniteDifferences) {
 
   auto const baseDisplacements = pose.value.displacements;
   auto const baseFrameAxes = pose.value.frameAxes;
-  auto& samples = reg.get<CContactSamples<TimeStep::Current>>(entity);
+  auto& stageStartPose = reg.get<CRodPose<TimeStep::StageStart>>(entity);
+  auto const& samples = reg.get<CContactSamples<TimeStep::Current> const>(entity);
+  auto const& stageStartSamples = reg.get<CContactSamples<TimeStep::StageStart> const>(entity);
   int const numDofs = pose.value.displacements.Rows();
   ColumnVector<real> dofDelta = ColumnVector<real>::Zero(numDofs);
   real constexpr kEpsilon = MOCHI_USE_DOUBLE_PRECISION ? 1e-6_r : 1e-4_r;
   real constexpr kTolerance = MOCHI_USE_DOUBLE_PRECISION ? 1e-4_r : 1e-2_r;
 
+  // Moves the current pose by delta along a DoF and the stage-start pose by -delta, then runs both
+  // detection passes, which must each interpolate their samples from their own pose. The default
+  // stage-start update runs first, while the skin nodes still hold the previous evaluation's poses,
+  // and must match the stage-start pass.
   auto evaluatePerturbedPositions = [&](int dof, real delta) {
-    dofDelta.SetZero();
-    dofDelta(dof) = delta;
-    rod::ApplyLieDeltaToPose(
-        polylineMesh.nodes,
-        baseDisplacements,
-        MakeConstSpan(baseFrameAxes),
-        dofDelta,
-        pose.value.displacements,
-        MakeSpan(pose.value.frameAxes));
-    ecs::InvokeOnEntity(rod::UpdateSurfaceContactPositions<TimeStep::Current>, reg, entity);
-    return samples.positions;
+    for (auto [stepPose, stepDelta] :
+         {std::pair{&pose.value, delta}, std::pair{&stageStartPose.value, -delta}}) {
+      dofDelta.SetZero();
+      dofDelta(dof) = stepDelta;
+      rod::ApplyLieDeltaToPose(
+          polylineMesh.nodes,
+          baseDisplacements,
+          MakeConstSpan(baseFrameAxes),
+          dofDelta,
+          stepPose->displacements,
+          MakeSpan(stepPose->frameAxes));
+    }
+
+    for (auto [island] : reg.view<TagIsland>().each()) {
+      auto const& descendants = reg.get<CIslandDescendants const>(island);
+      UpdateStageStartDataPipeline(reg, descendants);
+      auto const defaultStageStartPositions = stageStartSamples.positions;
+      CollisionDetectionPipeline<TimeStep::Current>(reg, descendants);
+      CollisionDetectionPipeline<TimeStep::StageStart>(reg, descendants);
+      EXPECT_EQ(defaultStageStartPositions, stageStartSamples.positions);
+    }
+    return std::pair{samples.positions, stageStartSamples.positions};
   };
 
   // Sample positions are local, so their derivatives map to the collider frame through the root.
   TransformRT const& worldFromLocal = reg.get<CRootTransform const>(entity).worldFromLocal;
   for (int dof = 0; dof < numDofs; ++dof) {
-    auto const positionsPlus = evaluatePerturbedPositions(dof, kEpsilon);
-    auto const positionsMinus = evaluatePerturbedPositions(dof, -kEpsilon);
+    auto const [positionsPlus, stageStartPositionsMinus] =
+        evaluatePerturbedPositions(dof, kEpsilon);
+    auto const [positionsMinus, stageStartPositionsPlus] =
+        evaluatePerturbedPositions(dof, -kEpsilon);
     for (int queryIndex = 0; queryIndex < isize(queries); ++queryIndex) {
       ContactJac const& jac = collidingJacobians[queryIndex].GetJacs()[0];
       for (int contact = 0; contact < jac.nContacts; ++contact) {
         int const sampleIndex = kSampleIndices[contact];
         TransformRT const colliderFromLocal =
             colliderFromWorld[queryIndex == 0 ? 0 : contact] * worldFromLocal;
-        Real3 const finiteDifference = colliderFromLocal.TransformDirection(
-            (positionsPlus[sampleIndex] - positionsMinus[sampleIndex]) / (2_r * kEpsilon));
 
         Real3 analytic{};
         for (int column = 0; column < jac.nDoFsInternal; ++column) {
@@ -2215,8 +2240,14 @@ TEST_P(MochiRodContactSkinCollidingJacobian, MatchesFiniteDifferences) {
             }
           }
         }
-        for (int component = 0; component < 3; ++component) {
-          EXPECT_NEAR(analytic[component], finiteDifference[component], kTolerance);
+        for (Real3 const difference :
+             {positionsPlus[sampleIndex] - positionsMinus[sampleIndex],
+              stageStartPositionsPlus[sampleIndex] - stageStartPositionsMinus[sampleIndex]}) {
+          Real3 const finiteDifference =
+              colliderFromLocal.TransformDirection(difference / (2_r * kEpsilon));
+          for (int component = 0; component < 3; ++component) {
+            EXPECT_NEAR(analytic[component], finiteDifference[component], kTolerance);
+          }
         }
       }
     }

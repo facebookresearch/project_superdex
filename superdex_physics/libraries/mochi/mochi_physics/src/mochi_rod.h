@@ -411,32 +411,37 @@ void ResolveContactSkinningJacobian(
     CRodPose<TimeStep::Current> const& rodPose,
     CContactSkinningData& outSkinning);
 
-// Updates surface-contact samples from the selected triangular mesh. Deformed surface-node
-// positions are computed into the pre-allocated buffer before evaluating the quadrature points.
-template <TimeStep kTimeStep>
-void UpdateSurfaceContactPositions(
-    ecs::Included<TagRodActor>,
-    ecs::RequiredTag<TagUseDeformableContactSkin>,
-    CRodPose<kTimeStep> const& rodPose,
-    CContactSkinMesh const& contactSkin,
-    CRodContactSkinEmbedding const& rodEmbedding,
-    CPolylineMesh const& polylineMesh,
-    CFemSurfaceDiscretization const& surfaceDisc,
-    CDeformedContactSkinNodes& deformedNodes,
-    CContactSamples<kTimeStep>& outSamples);
-
-// Updates the shared bounding volume from the deformed contact skin and, when present, the
-// point-cloud centerline and radius. Reuses the deformed-node buffer to avoid per-frame
-// allocations.
+// Computes the deformed contact-skin node positions from the rod pose.
 template <TimeStep kStep>
-void UpdateSurfaceContactBounds(
+void UpdateContactSkinNodes(
     ecs::Included<TagRodActor>,
     ecs::RequiredTag<TagUseDeformableContactSkin>,
     CContactSkinMesh const& contactSkin,
     CRodContactSkinEmbedding const& rodEmbedding,
     CPolylineMesh const& polylineMesh,
     CRodPose<kStep> const& rodPose,
-    CDeformedContactSkinNodes& deformedNodes,
+    CDeformedContactSkinNodes& outNodes);
+
+// Updates surface-contact samples from the deformed contact-skin nodes, which must be up to date
+// for kStep, as node displacements added to the rest samples.
+template <TimeStep kStep>
+void UpdateSurfaceContactSamples(
+    ecs::Included<TagRodActor>,
+    ecs::RequiredTag<TagUseDeformableContactSkin>,
+    CContactSkinMesh const& contactSkin,
+    CFemSurfaceDiscretization const& surfaceDisc,
+    CDeformedContactSkinNodes const& deformedNodes,
+    CContactSamples<kStep>& outSamples);
+
+// Updates the shared bounding volume from the deformed contact-skin nodes, which must be up to date
+// for kStep, and, when present, the point-cloud centerline and radius.
+template <TimeStep kStep>
+void UpdateSurfaceContactBounds(
+    ecs::Included<TagRodActor>,
+    ecs::RequiredTag<TagUseDeformableContactSkin>,
+    CPolylineMesh const& polylineMesh,
+    CRodPose<kStep> const& rodPose,
+    CDeformedContactSkinNodes const& deformedNodes,
     CPointCloudColliderParams const* pointCloudColliderParams,
     CBoundingVolume& outBounds);
 

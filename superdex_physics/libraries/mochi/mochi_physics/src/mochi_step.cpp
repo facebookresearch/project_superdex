@@ -51,13 +51,15 @@
 
 using namespace mochi;
 
-// Update CBoundingVolume for actor types whose local bounds can change.
+// Update CBoundingVolume for actor types whose local bounds can change. Rod contact-skin bounds
+// read the deformed skin nodes, which update first.
 template <typename Invoke>
 static void ForEachCurrentBoundsUpdateSystem(Invoke&& invoke) {
   invoke(&linear_contact_skin::UpdateBounds<TimeStep::Current>);
   invoke(&soft::UpdateBounds<TimeStep::Current>);
   invoke(&articulated::compound::UpdateBounds<TimeStep::Current>);
   invoke(&shell::UpdateBounds<TimeStep::Current>);
+  invoke(&rod::UpdateContactSkinNodes<TimeStep::Current>);
   invoke(&rod::UpdateSurfaceContactBounds<TimeStep::Current>);
   invoke(&rod::UpdateBounds<TimeStep::Current>);
 }
