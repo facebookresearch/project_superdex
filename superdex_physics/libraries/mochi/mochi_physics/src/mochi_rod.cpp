@@ -585,44 +585,6 @@ template void UpdateContactSkinNodes<TimeStep::StageStart>(
     CDeformedContactSkinNodes& outNodes);
 
 template <TimeStep kStep>
-void UpdateSurfaceContactSamples(
-    ecs::Included<TagRodActor>,
-    ecs::RequiredTag<TagUseDeformableContactSkin>,
-    CContactSkinMesh const& contactSkin,
-    CFemSurfaceDiscretization const& surfaceDisc,
-    CDeformedContactSkinNodes const& deformedNodes,
-    CContactSamples<kStep>& outSamples) {
-  MOCHI_PROFILE_SCOPE();
-
-  int constexpr kNumContactSkinNodesEstimate = 2048;
-  MOCHI_FILO_STACK_ALLOCATOR(allocator, kSpaceDim3 * kNumContactSkinNodesEstimate * sizeof(real));
-  ColumnVector<real> contactSkinNodeDisplacements(isize(deformedNodes.positions), &allocator);
-  Span<real const> restPositions = Flatten(contactSkin.mesh->GetNodeCoordinates());
-  contactSkinNodeDisplacements = AsConstView(deformedNodes.positions) - AsConstView(restPositions);
-
-  UpdateCollisionSamplePositionsFromNodeDisplacements<
-      /*kUpdateOnlyActiveFaces*/ false,
-      CFemSurfaceDiscretization,
-      /*kNumFields*/ 3>(contactSkinNodeDisplacements, surfaceDisc, nullptr, outSamples);
-}
-
-template void UpdateSurfaceContactSamples<TimeStep::Current>(
-    ecs::Included<TagRodActor>,
-    ecs::RequiredTag<TagUseDeformableContactSkin>,
-    CContactSkinMesh const& contactSkin,
-    CFemSurfaceDiscretization const& surfaceDisc,
-    CDeformedContactSkinNodes const& deformedNodes,
-    CContactSamples<TimeStep::Current>& outSamples);
-
-template void UpdateSurfaceContactSamples<TimeStep::StageStart>(
-    ecs::Included<TagRodActor>,
-    ecs::RequiredTag<TagUseDeformableContactSkin>,
-    CContactSkinMesh const& contactSkin,
-    CFemSurfaceDiscretization const& surfaceDisc,
-    CDeformedContactSkinNodes const& deformedNodes,
-    CContactSamples<TimeStep::StageStart>& outSamples);
-
-template <TimeStep kStep>
 void UpdateSurfaceContactBounds(
     ecs::Included<TagRodActor>,
     ecs::RequiredTag<TagUseDeformableContactSkin>,

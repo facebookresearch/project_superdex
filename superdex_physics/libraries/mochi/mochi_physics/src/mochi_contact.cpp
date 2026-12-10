@@ -3376,17 +3376,6 @@ MOCHI_SPECIALIZE_UPDATE_COLLISION_SAMPLES(false, CFemSegmentDiscretization, 4);
 MOCHI_SPECIALIZE_UPDATE_COLLISION_SAMPLES(true, CFemSegmentDiscretization, 4);
 #undef MOCHI_SPECIALIZE_UPDATE_COLLISION_SAMPLES
 
-void mochi::UpdateCollisionSamplePositionsFromNodePositions(
-    Span<Real3 const> nodePositions,
-    CFemSurfaceDiscretization const& surfaceDiscretization,
-    ContactSamples& outSamples) {
-  UpdateCollisionSamplePositionsImplInternal<
-      /*kUpdateOnlyActiveFaces=*/false,
-      /*kNodeValuesArePositions=*/true,
-      CFemSurfaceDiscretization,
-      kSpaceDim3>(AsConstView(Flatten(nodePositions)), surfaceDiscretization, nullptr, outSamples);
-}
-
 template <typename DiscretizationType, TimeStep kTimeStep, int kNumFields>
 void mochi::UpdateCollisionSamplePositions(
     ecs::RequiredTag<TagUseContact>,
@@ -3425,6 +3414,32 @@ MOCHI_SPECIALIZE_UPDATE_COLLISION_SAMPLES(CFemSurfaceDiscretization, TimeStep::S
 MOCHI_SPECIALIZE_UPDATE_COLLISION_SAMPLES(CFemSegmentDiscretization, TimeStep::Current, 4);
 MOCHI_SPECIALIZE_UPDATE_COLLISION_SAMPLES(CFemSegmentDiscretization, TimeStep::StageStart, 4);
 #undef MOCHI_SPECIALIZE_UPDATE_COLLISION_SAMPLES
+
+template <TimeStep kTimeStep>
+void mochi::UpdateContactSkinSamplePositions(
+    ecs::RequiredTag<TagUseDeformableContactSkin>,
+    CFemSurfaceDiscretization const& surfaceDisc,
+    CDeformedContactSkinNodes const& deformedNodes,
+    CContactSamples<kTimeStep>& outSamples) {
+  MOCHI_PROFILE_SCOPE();
+  UpdateCollisionSamplePositionsImplInternal<
+      /*kUpdateOnlyActiveFaces=*/false,
+      /*kNodeValuesArePositions=*/true,
+      CFemSurfaceDiscretization,
+      kSpaceDim3>(
+      AsConstView(MakeConstSpan(deformedNodes.positions)), surfaceDisc, nullptr, outSamples);
+}
+
+template void mochi::UpdateContactSkinSamplePositions<TimeStep::Current>(
+    ecs::RequiredTag<TagUseDeformableContactSkin>,
+    CFemSurfaceDiscretization const&,
+    CDeformedContactSkinNodes const&,
+    CContactSamples<TimeStep::Current>&);
+template void mochi::UpdateContactSkinSamplePositions<TimeStep::StageStart>(
+    ecs::RequiredTag<TagUseDeformableContactSkin>,
+    CFemSurfaceDiscretization const&,
+    CDeformedContactSkinNodes const&,
+    CContactSamples<TimeStep::StageStart>&);
 
 void mochi::UpdateQuerySdfSurface(
     CSdfCollider const& collider,
@@ -5832,9 +5847,9 @@ void mochi::UpdateStageStartDataPipeline(
   // Rods interpolate their contact-skin samples from their skin nodes, so each updates them first.
   ScheduleChainedInvokeForEach(
       sem,
-      "rod::UpdateSurfaceContactSamples<TimeStep::StageStart>",
+      "UpdateContactSkinSamplePositions<TimeStep::StageStart>",
       &rod::UpdateContactSkinNodes<TimeStep::StageStart>,
-      &rod::UpdateSurfaceContactSamples<TimeStep::StageStart>,
+      &UpdateContactSkinSamplePositions<TimeStep::StageStart>,
       reg,
       descendants.rodActors);
   std::array<Span<entt::entity const>, 2> linearContactSkinActors = {
@@ -6138,11 +6153,7 @@ void mochi::CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants c
             &UpdateCollisionSamplePositions<CFemBoundaryDiscretization, kTimeStep, kSpaceDim3>,
             e) ||
         tryScheduleAfterSampleUpdate(
-            "rod::UpdateSurfaceContactSamples", &rod::UpdateSurfaceContactSamples<kTimeStep>, e) ||
-        tryScheduleAfterSampleUpdate(
-            "linear_contact_skin::UpdateSamples",
-            &linear_contact_skin::UpdateSamples<kTimeStep>,
-            e) ||
+            "UpdateContactSkinSamplePositions", &UpdateContactSkinSamplePositions<kTimeStep>, e) ||
         tryScheduleAfterSampleUpdate(
             "UpdateCollisionSamplePositions<CFemSurfaceDiscretization>",
             &UpdateCollisionSamplePositions<CFemSurfaceDiscretization, kTimeStep, kSpaceDim3>,

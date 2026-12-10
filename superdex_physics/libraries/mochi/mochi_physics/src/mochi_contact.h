@@ -1005,11 +1005,6 @@ void UpdateCollisionSamplePositionsFromNodeDisplacements(
     CActiveBoundaryFaces const* activeBoundaryFaces,
     ContactSamples& outSamples);
 
-void UpdateCollisionSamplePositionsFromNodePositions(
-    Span<Real3 const> nodePositions,
-    CFemSurfaceDiscretization const& surfaceDiscretization,
-    ContactSamples& outSamples);
-
 // Updates the collision sample positions, having them match 1:1 the quadrature points of the
 // given discretization. Used for colliding objects with a deforming surface.
 template <typename DiscretizationType, TimeStep kTimeStep, int kNumFields>
@@ -1019,6 +1014,15 @@ void UpdateCollisionSamplePositions(
     CFinalDisplacementRef<kTimeStep> const& currSol,
     DiscretizationType const& discretization,
     CActiveBoundaryFaces const* activeBoundaryFaces,
+    CContactSamples<kTimeStep>& outSamples);
+
+// Interpolates the collision samples of a deformable contact skin from its deformed skin nodes,
+// which must already be up to date.
+template <TimeStep kTimeStep>
+void UpdateContactSkinSamplePositions(
+    ecs::RequiredTag<TagUseDeformableContactSkin>,
+    CFemSurfaceDiscretization const& surfaceDisc,
+    CDeformedContactSkinNodes const& deformedNodes,
     CContactSamples<kTimeStep>& outSamples);
 
 // Adds colliders found in TimeStep::StageStart to TimeStep::Current collisions.

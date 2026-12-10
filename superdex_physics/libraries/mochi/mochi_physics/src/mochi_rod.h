@@ -422,17 +422,6 @@ void UpdateContactSkinNodes(
     CRodPose<kStep> const& rodPose,
     CDeformedContactSkinNodes& outNodes);
 
-// Updates surface-contact samples from the deformed contact-skin nodes, which must be up to date
-// for kStep, as node displacements added to the rest samples.
-template <TimeStep kStep>
-void UpdateSurfaceContactSamples(
-    ecs::Included<TagRodActor>,
-    ecs::RequiredTag<TagUseDeformableContactSkin>,
-    CContactSkinMesh const& contactSkin,
-    CFemSurfaceDiscretization const& surfaceDisc,
-    CDeformedContactSkinNodes const& deformedNodes,
-    CContactSamples<kStep>& outSamples);
-
 // Updates the shared bounding volume from the deformed contact-skin nodes, which must be up to date
 // for kStep, and, when present, the point-cloud centerline and radius.
 template <TimeStep kStep>

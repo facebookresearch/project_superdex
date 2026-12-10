@@ -49,16 +49,8 @@ void InitializeElementMap(
     int numPhysicsNodes,
     CLinearContactSkinElementMap& outMap);
 
-// Interpolates contact samples from the deformed skin nodes, which must already be up to date.
-template <TimeStep kTimeStep>
-void UpdateSamples(
-    ecs::Excluded<TagRodActor>,
-    ecs::RequiredTag<TagUseDeformableContactSkin>,
-    CFemSurfaceDiscretization const& surfaceDisc,
-    CDeformedContactSkinNodes const& deformedNodes,
-    CContactSamples<kTimeStep>& outSamples);
-
-// Updates the deformed positions of the contact-skin nodes, then runs @ref UpdateSamples.
+// Updates the deformed positions of the contact-skin nodes, then runs
+// @ref UpdateContactSkinSamplePositions.
 template <TimeStep kTimeStep>
 void UpdatePositionsAndSamples(
     ecs::Excluded<TagRodActor>,
@@ -86,8 +78,8 @@ void SetupActiveCollisionNormals(
 
 // Updates CBoundingVolume.localShape to cover the deformed contact skin, plus the displaced physics
 // mesh when a collider is enabled (expanded by the point-cloud radius, if any). Also updates the
-// deformed skin node positions, which later @ref UpdateSamples and @ref
-// SetupActiveCollisionNormals calls rely on.
+// deformed skin node positions, which later @ref UpdateContactSkinSamplePositions and
+// @ref SetupActiveCollisionNormals calls rely on.
 template <TimeStep kTimeStep>
 void UpdateBounds(
     ecs::Excluded<TagRodActor>,

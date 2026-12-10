@@ -184,31 +184,6 @@ void mochi::linear_contact_skin::InitializeElementMap(
 }
 
 template <TimeStep kTimeStep>
-void mochi::linear_contact_skin::UpdateSamples(
-    ecs::Excluded<TagRodActor>,
-    ecs::RequiredTag<TagUseDeformableContactSkin>,
-    CFemSurfaceDiscretization const& surfaceDisc,
-    CDeformedContactSkinNodes const& deformedNodes,
-    CContactSamples<kTimeStep>& outSamples) {
-  MOCHI_PROFILE_SCOPE();
-  UpdateCollisionSamplePositionsFromNodePositions(
-      Unflatten<Real3 const>(MakeConstSpan(deformedNodes.positions)), surfaceDisc, outSamples);
-}
-
-template void mochi::linear_contact_skin::UpdateSamples<TimeStep::Current>(
-    ecs::Excluded<TagRodActor>,
-    ecs::RequiredTag<TagUseDeformableContactSkin>,
-    CFemSurfaceDiscretization const&,
-    CDeformedContactSkinNodes const&,
-    CContactSamples<TimeStep::Current>&);
-template void mochi::linear_contact_skin::UpdateSamples<TimeStep::StageStart>(
-    ecs::Excluded<TagRodActor>,
-    ecs::RequiredTag<TagUseDeformableContactSkin>,
-    CFemSurfaceDiscretization const&,
-    CDeformedContactSkinNodes const&,
-    CContactSamples<TimeStep::StageStart>&);
-
-template <TimeStep kTimeStep>
 void mochi::linear_contact_skin::UpdatePositionsAndSamples(
     ecs::Excluded<TagRodActor>,
     ecs::RequiredTag<TagUseDeformableContactSkin>,
@@ -223,7 +198,7 @@ void mochi::linear_contact_skin::UpdatePositionsAndSamples(
       deformedNodes,
       displacements.value,
       Unflatten<Real3>(MakeSpan(deformedNodes.positions)));
-  UpdateSamples<kTimeStep>({}, {}, surfaceDisc, deformedNodes, outSamples);
+  UpdateContactSkinSamplePositions<kTimeStep>({}, surfaceDisc, deformedNodes, outSamples);
 }
 
 template void mochi::linear_contact_skin::UpdatePositionsAndSamples<TimeStep::Current>(
