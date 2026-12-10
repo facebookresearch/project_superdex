@@ -107,6 +107,8 @@ constexpr int kMinMappedVerticesPerTask = 6000; // 30 μs @ 5 ns per vertex (emp
 // Maps the vertices activeVertices[begin, end), or [begin, end) if activeVertices is empty, by the
 // weighted sum of their bones' affine maps, given transposed as for DotVecMat4x4. Not inlined, so
 // that every caller runs the same code for each vertex, whichever parallel range it falls in.
+//
+// TODO: Explore mapping vertices in SIMD batches sorted by their bones (see D136816585).
 MOCHI_NO_INLINE inline void MapVertexRange(
     DSkinningTransform const& dskinning,
     Span<VMatrix4x4r const> mapsT,
