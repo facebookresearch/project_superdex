@@ -482,10 +482,14 @@ fn experimental::EffectiveCoefficientOfRestitution(real normalViscousDampingCoef
 // skipped by @ref Scene::Step until something wakes it (e.g. an actor, constraint or scene setting
 // changes through the API, or an awake actor comes into contact with it).
 //
-// @details An island goes to sleep when consecutive rest steps satisfy both @ref minRestSteps and
-// @ref minRestTime. A step is at rest if, at its end, no actor geometry moves faster than
-// @ref maxRestSpeed. Steps in which the solver diverged never count. Quasistatic steps do not count
-// because they have no finite duration.
+// @details A step is at rest if, at its end, no actor geometry moves faster than @ref maxRestSpeed.
+// Steps in which the solver diverged never count. Quasistatic steps do not count because they have
+// no finite duration. The first rest step of a window records the positions of the island's
+// actors. Once consecutive rest steps satisfy both @ref minRestSteps and @ref minRestTime, the
+// island goes to sleep if no actor geometry moved farther than @ref maxRestDisplacement from the
+// recorded positions. Otherwise it records new positions and starts a new window with the current
+// step as its first, so motion slower than @ref maxRestSpeed that adds up over time keeps the island
+// awake. An island that is already at rest sleeps after one window.
 //
 // @warning Island sleeping is experimental and may change or be removed without warning.
 //
@@ -529,6 +533,21 @@ struct experimental::SleepParams [equality(default)] {
   // omit motion of other visual geometry.
   double maxRestSpeed = 2.0e-5;
 
+  // @brief Distance [m] that actor geometry may move during a rest window before sleeping.
+  //
+  // @details At the first rest step of a window, the island records the positions of its actors.
+  // At the end of the window, it goes to sleep only if no point of any actor's geometry is farther
+  // than this from its recorded position. This catches motion that stays below @ref maxRestSpeed
+  // but adds up, such as slow creep, or motion that happens only in the occasional steps in which
+  // the solver iterates.
+  //
+  // @note Must be finite and non-negative.
+  // @note Like @ref maxRestSpeed, this is raised to a few rounding steps of the actor's coordinates
+  // far from the origin, i.e. a small multiple of epsilon * (largest coordinate of its step
+  // bounds). In single precision, this is on the order of 10 um at 10 m and 0.1 mm at 100 m.
+  // @note Rod twist counts like it does for @ref maxRestSpeed.
+  double maxRestDisplacement = 1.0e-6;
+
   // @brief Number of consecutive rest steps required before an island goes to sleep.
   //
   // @note Must be at least 2.
@@ -536,9 +555,9 @@ struct experimental::SleepParams [equality(default)] {
 
   // @brief Minimum simulated time [s] spent in consecutive rest steps before sleeping.
   //
-  // @details Both this duration and @ref minRestSteps must be satisfied. The duration sums the
-  // completed rest steps' timesteps. Any non-rest step or wake-up resets both the duration and step
-  // count.
+  // @details Both this duration and @ref minRestSteps must be satisfied. The duration sums the time
+  // steps of the rest steps after the first, which records the positions that the last one is
+  // compared to. Any non-rest step or wake-up resets both the duration and step count.
   //
   // @note Must be finite and non-negative. Zero disables the minimum-duration requirement.
   double minRestTime = 0.2;

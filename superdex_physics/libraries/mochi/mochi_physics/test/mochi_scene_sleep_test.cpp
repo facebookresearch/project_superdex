@@ -30,8 +30,10 @@
 #include <mochi_physics/src/mochi_common_components.h>
 #include <mochi_physics/src/mochi_compound.h>
 #include <mochi_physics/src/mochi_constraint.h>
+#include <mochi_physics/src/mochi_contact.h>
 #include <mochi_physics/src/mochi_group.h>
 #include <mochi_physics/src/mochi_island.h>
+#include <mochi_physics/src/mochi_rod_pose.h>
 #include <mochi_physics/src/mochi_sleep.h>
 #include <mochi_physics/src/mochi_step.h>
 
@@ -69,10 +71,16 @@ TEST_F(SceneSleepParams, DefaultsDisableSleep) {
 
 TEST_F(SceneSleepParams, SetThenGet) {
   for (SleepParams const& params :
-       {SleepParams{.canSleep = true, .maxRestSpeed = 0_r, .minRestSteps = 2, .minRestTime = 0.0},
+       {SleepParams{
+            .canSleep = true,
+            .maxRestSpeed = 0_r,
+            .maxRestDisplacement = 0_r,
+            .minRestSteps = 2,
+            .minRestTime = 0.0},
         SleepParams{
             .canSleep = false,
             .maxRestSpeed = 1e-2_r,
+            .maxRestDisplacement = 1e-3_r,
             .minRestSteps = 3,
             .minRestTime = 0.123456789123}}) {
     experimental::SetSleepParams(_scene, params, test::ExpectOK{});
@@ -89,6 +97,9 @@ TEST_F(SceneSleepParams, RejectsInvalidParams) {
   expectRejected({.maxRestSpeed = -1e-4_r});
   expectRejected({.maxRestSpeed = std::numeric_limits<real>::quiet_NaN()});
   expectRejected({.maxRestSpeed = std::numeric_limits<real>::infinity()});
+  expectRejected({.maxRestDisplacement = -1e-6_r});
+  expectRejected({.maxRestDisplacement = std::numeric_limits<real>::quiet_NaN()});
+  expectRejected({.maxRestDisplacement = std::numeric_limits<real>::infinity()});
   expectRejected({.minRestSteps = 0});
   expectRejected({.minRestSteps = 1});
   expectRejected({.minRestSteps = -1});
@@ -355,9 +366,9 @@ class SceneSleep : public test::MochiSceneTestBase {
   }
 
   // Step until the actor's island is asleep. Call this right after the island was created or woken.
-  // Fails if the island falls asleep sooner than SleepParams::minRestSteps allows, or if it
-  // is still awake after maxSteps. Pass wasSolvedWhenWoken if the island was awake and solved when
-  // it was woken: the first step after the wake then also judges that solve.
+  // Fails if the island falls asleep sooner than its rest window allows, or if it is still awake
+  // after maxSteps. Pass wasSolvedWhenWoken if the island was awake and solved when it was
+  // woken: the first step after the wake then also judges that solve.
   void StepUntilAsleep(
       Actor const* actor,
       int maxSteps = kMaxStepsToSleep,
@@ -375,6 +386,20 @@ class SceneSleep : public test::MochiSceneTestBase {
     int const numJudgedSolves = numSteps - numStepsWithoutSolveToJudge;
     ASSERT_GE(numJudgedSolves, params.minRestSteps);
     EXPECT_GE(numJudgedSolves * kDt, params.minRestTime);
+  }
+
+  // Make the island go to sleep during the next PreStep unless something wakes or moves it: judge
+  // its first rest solve, which records its positions, and then fill its rest window, as if it had
+  // been solved at rest since.
+  void FillRestWindow(entt::entity island) {
+    auto& reg = GetRegistry();
+    auto const params = experimental::GetSleepParams(_scene, test::ExpectOK{});
+    auto& state = reg.get<CIslandSleepState>(island);
+    MarkSolved(island);
+    sleep::PreStep(reg);
+    ASSERT_FALSE(state.restPose.empty());
+    state.numConsecutiveRestSteps = params.minRestSteps;
+    state.consecutiveRestTime = params.minRestTime;
   }
 
   // Step and fail if the actor's island is asleep after any of the steps.
@@ -721,9 +746,10 @@ TEST_F(SceneSleep, RequiresBothRestStepsAndTime) {
     double timeStep = 0.0;
     int requiredSteps = 0;
   };
+  // The time counts from the end of the window's first solve, which records the rest pose.
   constexpr Case kCases[] = {
       {.minSteps = 3, .minTime = 0.015625, .timeStep = 0.125, .requiredSteps = 3},
-      {.minSteps = 2, .minTime = 0.125, .timeStep = 0.015625, .requiredSteps = 8}};
+      {.minSteps = 2, .minTime = 0.125, .timeStep = 0.015625, .requiredSteps = 9}};
   _scene->SetGravity(Real3{});
   Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
   Step();
@@ -893,6 +919,67 @@ TEST_P(SceneSleepMoving, SlowConstantRotationStaysAwake) {
   EXPECT_NE(start, GetAllDofValues(actor));
 }
 
+TEST_P(SceneSleepMoving, DriftSlowerThanMaxRestSpeedStaysAwake) {
+  // Every step looks like rest, but the drift over a rest window is far above the displacement
+  // threshold.
+  constexpr real kSpeed = 1e-3_r; // [m/s]
+  experimental::SetSleepParams(
+      _scene, {.canSleep = true, .maxRestSpeed = 10_r * kSpeed}, test::ExpectOK{});
+  Actor* actor = CreateTestActor(GetParam(), /*bottomHeight=*/1_r);
+  SetVelocity(actor, Real3{kSpeed, 0_r, 0_r});
+  real const startX = GetPosition(actor)[0];
+  StepExpectIteratingAndAwake(actor, kNumSteps);
+  real const expectedDistance = kSpeed * kNumSteps * kDt;
+  EXPECT_NEAR(expectedDistance, GetPosition(actor)[0] - startX, 0.1_r * expectedDistance);
+}
+
+// In double precision, the rounding noise allowance is far below the maximum rest speed, so it
+// never raises the rest speed.
+#if MOCHI_USE_DOUBLE_PRECISION
+#define MOCHI_ROUNDING_NOISE_RAISES_REST_SPEED 0
+#else
+#define MOCHI_ROUNDING_NOISE_RAISES_REST_SPEED 1
+#endif
+
+TEST_IF_P(
+    MOCHI_ROUNDING_NOISE_RAISES_REST_SPEED,
+    SceneSleepMoving,
+    DriftSlowerThanRoundingNoiseStaysAwake) {
+  // Far from the origin, the rest speed is raised to the rounding noise of the actor's coordinates.
+  // A drift in one direction below that speed passes every step's speed check, but it moves far
+  // more than the rounding noise over a rest window.
+  constexpr real kHeight = 100_r; // [m]
+  real const roundingSpeed = sleep::kRoundingNoiseSteps * std::numeric_limits<real>::epsilon() *
+      kHeight / StaticCast<real>(kDt);
+  ASSERT_GT(
+      roundingSpeed, 10_r * experimental::GetSleepParams(_scene, test::ExpectOK{}).maxRestSpeed);
+  Actor* actor = CreateTestActor(GetParam(), kHeight);
+  SetVelocity(actor, Real3{0.5_r * roundingSpeed, 0_r, 0_r});
+  auto const& state = GetRegistry().get<CIslandSleepState>(GetIsland(actor));
+  int const windowSteps = experimental::GetSleepParams(_scene, test::ExpectOK{}).minRestSteps;
+
+  // Recorded positions are kept, or recorded again, for as long as every step is at rest.
+  int numStepsWithRecord = 0;
+  int maxStepsWithRecord = 0;
+  for (int i = 0; i < kNumSteps; ++i) {
+    Step();
+    ASSERT_GT(_scene->GetSolverStats().maxNonLinearIters, 0);
+    ASSERT_TRUE(IsAwake(actor));
+    numStepsWithRecord = state.restPose.empty() ? 0 : numStepsWithRecord + 1;
+    maxStepsWithRecord = Max(maxStepsWithRecord, numStepsWithRecord);
+  }
+  // A full window passed the speed check, so the recorded positions are what kept it awake.
+  EXPECT_GT(maxStepsWithRecord, windowSteps);
+}
+
+TEST_P(SceneSleepMoving, RotationSlowerThanMaxRestSpeedStaysAwake) {
+  constexpr real kAngularSpeed = 0.1_r; // [rad/s], ~1 cm/s at the ends of an actor
+  experimental::SetSleepParams(_scene, {.canSleep = true, .maxRestSpeed = 1_r}, test::ExpectOK{});
+  Actor* actor = CreateTestActor(GetParam(), /*bottomHeight=*/1_r);
+  SetVelocity(actor, Real3{}, Real3{0_r, kAngularSpeed, 0_r});
+  StepExpectIteratingAndAwake(actor, kNumSteps);
+}
+
 INSTANTIATE_TEST_SUITE_P(
     AllActorTypes,
     SceneSleepMoving,
@@ -1003,18 +1090,35 @@ TEST_F(SceneSleep, SlowLightActorOnHeavyActorStaysAwake) {
   EXPECT_NEAR(expectedDistance, GetPosition(light)[0] - startX, 0.1_r * expectedDistance);
 }
 
-TEST_F(SceneSleep, SlowerThanThresholdSleepsWhileMoving) {
-  // Fast enough that the solver iterates every step (see SceneSleepMoving).
+TEST_F(SceneSleep, DriftSlowerThanMaxRestSpeedStaysAwake) {
+  // Fast enough that the solver iterates every step (see SceneSleepMoving), but slower than
+  // SleepParams::maxRestSpeed, so only the rest window displacement can detect it.
   constexpr real kSpeed = 1e-3_r; // [m/s]
+  constexpr int kNumSteps = 200;
   experimental::SetSleepParams(
       _scene, {.canSleep = true, .maxRestSpeed = 2_r * kSpeed}, test::ExpectOK{});
   _scene->SetGravity(Real3{});
   Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
   SetVelocity(actor, Real3{kSpeed, 0_r, 0_r});
   real const startX = GetPosition(actor)[0];
+  StepExpectAwake(actor, kNumSteps);
+  real const expectedDistance = kSpeed * kNumSteps * kDt;
+  EXPECT_NEAR(expectedDistance, GetPosition(actor)[0] - startX, 0.1_r * expectedDistance);
+}
+
+TEST_F(SceneSleep, SlowerThanBothThresholdsSleepsWhileMoving) {
+  constexpr real kSpeed = 1e-3_r; // [m/s]
+  experimental::SetSleepParams(
+      _scene,
+      {.canSleep = true, .maxRestSpeed = 2_r * kSpeed, .maxRestDisplacement = 1_r},
+      test::ExpectOK{});
+  _scene->SetGravity(Real3{});
+  Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
+  SetVelocity(actor, Real3{kSpeed, 0_r, 0_r});
+  real const startX = GetPosition(actor)[0];
   ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
   int const minSteps = experimental::GetSleepParams(_scene, test::ExpectOK{}).minRestSteps;
-  EXPECT_GT(GetPosition(actor)[0] - startX, 0.5_r * kSpeed * StaticCast<real>(minSteps * kDt))
+  EXPECT_GT(GetPosition(actor)[0] - startX, kSpeed * StaticCast<real>(minSteps * kDt))
       << "It should have been moving until it fell asleep.";
 }
 
@@ -1118,6 +1222,21 @@ TEST_P(SceneSleepTwistingRod, StaysAwakeWithStationaryCenterline) {
   EXPECT_GT(Norm(finalAxis - initialAxis), 0.5_r * kTwistSpeed * numSteps * kDt);
 }
 
+TEST_P(SceneSleepTwistingRod, SlowerThanMaxRestSpeedStaysAwake) {
+  // The twist DoFs are zeroed every step, so only the frame axes, or the contact skin, record the
+  // accumulated twist.
+  constexpr real kTwistSpeed = 0.1_r; // [rad/s]
+  experimental::SetSleepParams(_scene, {.canSleep = true, .maxRestSpeed = 1_r}, test::ExpectOK{});
+  _scene->SetGravity(Real3{});
+  Actor* actor = CreateTestActor(ActorType::Rod, /*bottomHeight=*/1_r, GetParam());
+  DynamicArray<real> velocity(actor->GetNumDofs(), 0_r);
+  for (int i = 0; i < actor->GetMesh().GetNumElements(); ++i) {
+    velocity[fem::kNumRodFields * i + fem::kRodThetaDofOffset] = kTwistSpeed;
+  }
+  actor->SetNodeVelocitiesLocal(MakeConstSpan(velocity), test::ExpectOK{});
+  StepExpectAwake(actor, 200);
+}
+
 INSTANTIATE_TEST_SUITE_P(
     ContactSkin,
     SceneSleepTwistingRod,
@@ -1125,6 +1244,101 @@ INSTANTIATE_TEST_SUITE_P(
     [](testing::TestParamInfo<bool> const& info) {
       return info.param ? "ContactSkin" : "Centerline";
     });
+
+namespace {
+class SceneSleepContactSkin : public SceneSleep, public testing::WithParamInterface<ActorType> {};
+} // namespace
+
+TEST_P(SceneSleepContactSkin, ContactSkinDisplacementKeepsAwake) {
+  // The skin's own positions are compared, since it can move differently from the nodes, e.g. far
+  // beyond a rod's material radius. Only sleep::PreStep runs, so the skin positions set here are
+  // the ones judged.
+  _scene->SetGravity(Real3{});
+  Actor* actor = CreateTestActor(GetParam(), /*bottomHeight=*/1_r);
+  Step();
+  auto& reg = GetRegistry();
+  entt::entity const e = GetEntity(actor->GetHandle());
+  entt::entity const island = GetIsland(actor);
+  reg.emplace<TagUseDeformableContactSkin>(e);
+  auto& skin = reg.emplace<CDeformedContactSkinNodes>(e);
+  skin.positions = {0_r, 0.1_r, 0_r, 0_r, -0.1_r, 0_r};
+  // Well beyond the threshold and the rounding noise.
+  constexpr real kSkinMove = 1e-4_r; // [m]
+
+  for (bool moveSkin : {true, false}) {
+    SCOPED_TRACE(moveSkin);
+    sleep::WakeUp(reg, island);
+    ApplyWakeRequests();
+    ASSERT_NO_FATAL_FAILURE(FillRestWindow(island));
+    if (moveSkin) {
+      skin.positions[2] += kSkinMove;
+    }
+    sleep::PreStep(reg);
+    EXPECT_EQ(moveSkin, IsAwake(actor));
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    DeformableActorTypes,
+    SceneSleepContactSkin,
+    testing::Values(ActorType::Soft, ActorType::Shell, ActorType::Rod),
+    ActorTypeName);
+
+TEST_F(SceneSleep, RodWithContactSkinJudgesCenterlineOnlyWithPointCloudCollider) {
+  // Like its speed, a rod with a skin is judged by its skin, unless a point-cloud collider also
+  // exposes its centerline. Only sleep::PreStep runs, so the positions set here are the ones
+  // judged.
+  _scene->SetGravity(Real3{});
+  Actor* actor = CreateTestActor(ActorType::Rod, /*bottomHeight=*/1_r);
+  Step();
+  auto& reg = GetRegistry();
+  entt::entity const e = GetEntity(actor->GetHandle());
+  entt::entity const island = GetIsland(actor);
+  reg.emplace<TagUseDeformableContactSkin>(e);
+  reg.emplace<CDeformedContactSkinNodes>(e).positions = {0_r, 0.1_r, 0_r, 0_r, -0.1_r, 0_r};
+  real const threshold =
+      StaticCast<real>(experimental::GetSleepParams(_scene, test::ExpectOK{}).maxRestDisplacement);
+
+  for (bool hasPointCloudCollider : {false, true}) {
+    SCOPED_TRACE(hasPointCloudCollider);
+    if (hasPointCloudCollider) {
+      reg.emplace<CPointCloudColliderParams>(e);
+    }
+    sleep::WakeUp(reg, island);
+    ApplyWakeRequests();
+    ASSERT_NO_FATAL_FAILURE(FillRestWindow(island));
+    reg.get<CRodPose<TimeStep::Current>>(e).value.displacements[0] += 2_r * threshold;
+    sleep::PreStep(reg);
+    EXPECT_EQ(hasPointCloudCollider, IsAwake(actor));
+  }
+}
+
+TEST_F(SceneSleep, FailedDisplacementCheckStartsWindowAtCurrentSolve) {
+  constexpr int kWindowSteps = 5;
+  experimental::SetSleepParams(
+      _scene,
+      {.canSleep = true, .minRestSteps = kWindowSteps, .minRestTime = 0.0},
+      test::ExpectOK{});
+  _scene->SetGravity(Real3{});
+  Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
+  Step();
+  auto& reg = GetRegistry();
+  entt::entity const island = GetIsland(actor);
+  ASSERT_NO_FATAL_FAILURE(FillRestWindow(island));
+
+  // Move without waking, as motion slower than the speed threshold would, by far more than the
+  // displacement threshold and the rounding noise near the origin.
+  auto& root = reg.get<CRootTransform>(GetEntity(actor->GetHandle())).worldFromLocal;
+  root.SetTranslation(root.GetTranslation() + Real3{1e-3_r, 0_r, 0_r});
+  JudgeSolve(island);
+  ASSERT_TRUE(IsAwake(actor));
+
+  // The judged solve is the first of the new window.
+  for (int step = 2; step <= kWindowSteps; ++step) {
+    JudgeSolve(island);
+    EXPECT_EQ(step < kWindowSteps, IsAwake(actor)) << "step=" << step;
+  }
+}
 
 TEST_P(SceneSleepPerType, ThrownUpwardStaysAwakeThroughApexAndFall) {
   Actor* actor = CreateTestActor(GetParam(), /*bottomHeight=*/0.5_r);
@@ -1901,12 +2115,7 @@ TEST_P(SceneSleepWake, WakesIsland) {
     return;
   }
 
-  // As if the island had been solved at rest for a full window since it woke up.
-  GetRegistry().get<CIslandSleepState>(GetIsland(context.actor)).numConsecutiveRestSteps =
-      experimental::GetSleepParams(_scene, test::ExpectOK{}).minRestSteps;
-  GetRegistry().get<CIslandSleepState>(GetIsland(context.actor)).consecutiveRestTime =
-      experimental::GetSleepParams(_scene, test::ExpectOK{}).minRestTime;
-  MarkSolved(GetIsland(context.actor));
+  ASSERT_NO_FATAL_FAILURE(FillRestWindow(GetIsland(context.actor)));
 
   wakeCase->apply(context);
   ApplyWakeRequests();
@@ -1955,14 +2164,23 @@ TEST_F(SceneSleep, WakingOneIslandLeavesOthersAsleep) {
   EXPECT_FALSE(IsAwake(b));
 }
 
-TEST_F(SceneSleep, RestoreStateRepeatsSleepTiming) {
+namespace {
+class SceneSleepRestoreTiming : public SceneSleep, public testing::WithParamInterface<bool> {};
+} // namespace
+
+// Captures before the first rest solve was judged, or after it recorded the positions.
+TEST_P(SceneSleepRestoreTiming, RestoreStateRepeatsSleepTiming) {
+  bool const afterRecording = GetParam();
   experimental::SetSleepParams(
       _scene, {.canSleep = true, .minRestSteps = 5, .minRestTime = 0.0}, test::ExpectOK{});
   _scene->SetGravity(Real3{});
   Actor const* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
-  Step(2);
+  // The first step judges nothing: the new actor has not been solved yet.
+  Step(afterRecording ? 3 : 1);
   entt::entity const island = GetIsland(actor);
-  ASSERT_GT(GetRegistry().get<CIslandSleepState const>(island).numConsecutiveRestSteps, 0);
+  auto const& sleepState = GetRegistry().get<CIslandSleepState const>(island);
+  ASSERT_EQ(afterRecording, sleepState.numConsecutiveRestSteps > 0);
+  ASSERT_EQ(afterRecording, !sleepState.restPose.empty());
   auto const beforeSteps = CaptureReplayState({actor});
   StateHandle const state = _scene->CaptureState(test::ExpectOK{});
   DynamicArray<DynamicArray<ActorReplayState>> steps;
@@ -1981,6 +2199,60 @@ TEST_F(SceneSleep, RestoreStateRepeatsSleepTiming) {
     ASSERT_NO_FATAL_FAILURE(ExpectReplayState({actor}, steps[i]));
   }
   EXPECT_FALSE(IsAwake(actor));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    CaptureWindow,
+    SceneSleepRestoreTiming,
+    testing::Bool(),
+    [](testing::TestParamInfo<bool> const& info) {
+      return info.param ? "AfterRecording" : "BeforeRecording";
+    });
+
+TEST_F(SceneSleep, RestoreStateKeepsRestPose) {
+  // Drifts 50 um per window: slower than SleepParams::maxRestSpeed, faster than
+  // SleepParams::maxRestDisplacement. Restoring from the middle of a window must compare against
+  // the positions recorded before the capture, not those at the capture.
+  constexpr real kSpeed = 1e-3_r; // [m/s]
+  constexpr int kWindowSteps = 5;
+  experimental::SetSleepParams(
+      _scene,
+      {.canSleep = true,
+       .maxRestSpeed = 10_r * kSpeed,
+       .maxRestDisplacement = 0.6_r * kSpeed * kWindowSteps * StaticCast<real>(kDt),
+       .minRestSteps = kWindowSteps,
+       .minRestTime = 0.0},
+      test::ExpectOK{});
+  _scene->SetGravity(Real3{});
+  Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
+  SetVelocity(actor, Real3{kSpeed, 0_r, 0_r});
+  auto const& reg = GetRegistry();
+  auto const& sleepState = [&]() -> CIslandSleepState const& {
+    return reg.get<CIslandSleepState const>(GetIsland(actor));
+  };
+  // Speeds are judged one step late, so the first rest solve records the positions during step 2.
+  Step(2);
+  ASSERT_FALSE(sleepState().restPose.empty());
+  DynamicArray<real> const recorded = sleepState().restPose;
+  Step(3);
+  StateHandle const state = _scene->CaptureState(test::ExpectOK{});
+  auto const expected = [&] {
+    DynamicArray<DynamicArray<ActorReplayState>> steps;
+    for (int i = 0; i < 2 * kWindowSteps; ++i) {
+      Step();
+      steps.push_back(CaptureReplayState({actor}));
+    }
+    return steps;
+  }();
+
+  _scene->RestoreState(state, /*releaseImmediately=*/true, test::ExpectOK{});
+  EXPECT_EQ(recorded, sleepState().restPose);
+  for (int i = 0; i < isize(expected); ++i) {
+    SCOPED_TRACE(i);
+    Step();
+    ASSERT_TRUE(IsAwake(actor));
+    ASSERT_NO_FATAL_FAILURE(ExpectReplayState({actor}, expected[i]));
+  }
 }
 
 TEST_F(SceneSleep, RestoreStateRegroupsIslands) {
@@ -2580,7 +2852,7 @@ TEST_F(SceneSleep, InvalidIslandSnapshotReportsError) {
   auto const& captured = reg.ctx<CCapturedIslands const>();
   auto const actorState = CaptureReplayState({a, b});
   ASSERT_EQ(2, captured.snapshot->numMembers.size());
-  for (int corruption = 0; corruption < 6; ++corruption) {
+  for (int corruption = 0; corruption < 8; ++corruption) {
     CCapturedIslands malformed;
     malformed.snapshot = captured.snapshot;
     auto& snapshot = *malformed.snapshot;
@@ -2602,6 +2874,13 @@ TEST_F(SceneSleep, InvalidIslandSnapshotReportsError) {
         break;
       case 5:
         snapshot.globalIsland = 2;
+        break;
+      case 6:
+        snapshot.restPoseSizes[0] = -1;
+        break;
+      case 7:
+        // Larger than the captured rest poses.
+        snapshot.restPoseSizes[0] = 1;
         break;
     }
     auto bytes = SReflect::ToBytes(malformed);

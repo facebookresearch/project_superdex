@@ -711,6 +711,8 @@ static void PrepareForCapture(entt::registry& reg) {
     auto const& sleepState = ecs::Get<CIslandSleepState const>(reg, island);
     captured.restSteps.push_back(sleepState.numConsecutiveRestSteps);
     captured.restTime.push_back(sleepState.consecutiveRestTime);
+    captured.restPoseSizes.push_back(isize(sleepState.restPose));
+    captured.restPoses.append(sleepState.restPose.begin(), sleepState.restPose.end());
     captured.awake.push_back(ecs::Has<TagIslandIsAwake>(reg, island));
   }
 }
@@ -721,24 +723,36 @@ static void ValidateCapturedIslandLayout(CapturedIslandsData const& capturedIsla
   MOCHI_ERROR_IF(
       capturedIslands.restSteps.size() != numIslands ||
           capturedIslands.restTime.size() != numIslands ||
+          capturedIslands.restPoseSizes.size() != numIslands ||
           capturedIslands.awake.size() != numIslands || capturedIslands.globalIsland < -1 ||
           capturedIslands.globalIsland >= static_cast<int64_t>(numIslands),
       error,
       "Invalid island snapshot shape");
   MOCHI_ERROR_RETURN(error);
   size_t offset = 0;
+  size_t restPoseOffset = 0;
   for (size_t i = 0; i < numIslands; ++i) {
     int const count = capturedIslands.numMembers[i];
+    int const restPoseSize = capturedIslands.restPoseSizes[i];
     MOCHI_ERROR_IF(
         count <= 0 || static_cast<size_t>(count) > capturedIslands.members.size() - offset ||
-            capturedIslands.restSteps[i] < 0 || !(capturedIslands.restTime[i] >= 0.0),
+            capturedIslands.restSteps[i] < 0 || !(capturedIslands.restTime[i] >= 0.0) ||
+            restPoseSize < 0 ||
+            static_cast<size_t>(restPoseSize) > capturedIslands.restPoses.size() - restPoseOffset,
         error,
         "Invalid island snapshot state");
     MOCHI_ERROR_RETURN(error);
     offset += count;
+    restPoseOffset += restPoseSize;
   }
   MOCHI_ERROR_IF(
       offset != capturedIslands.members.size(), error, "Invalid island snapshot member count");
+  MOCHI_ERROR_RETURN(error);
+  MOCHI_ERROR_IF(
+      restPoseOffset != capturedIslands.restPoses.size() ||
+          !std::ranges::all_of(capturedIslands.restPoses, [](real x) { return IsFinite(x); }),
+      error,
+      "Invalid island rest poses");
 }
 
 // Captured groups with the same members as a current island were checked while matching.
@@ -871,10 +885,14 @@ static void RestoreIslands(entt::registry& reg, Error& error) {
   entt::entity globalIsland = entt::null;
   size_t nextUnused = 0;
   offset = 0;
+  size_t restPoseOffset = 0;
   for (size_t i = 0; i < matchedIslands.size(); ++i) {
     auto const members =
         MakeConstSpan(capturedIslands.members).subspan(offset, capturedIslands.numMembers[i]);
     offset += members.size();
+    auto const restPose = MakeConstSpan(capturedIslands.restPoses)
+                              .subspan(restPoseOffset, capturedIslands.restPoseSizes[i]);
+    restPoseOffset += restPose.size();
     entt::entity island = matchedIslands[i];
     if (island == entt::null) {
       while (nextUnused < currentIslands.size() && currentIslandUsed[nextUnused]) {
@@ -899,6 +917,7 @@ static void RestoreIslands(entt::registry& reg, Error& error) {
     auto& sleepState = ecs::Get<CIslandSleepState>(reg, island);
     sleepState.numConsecutiveRestSteps = capturedIslands.restSteps[i];
     sleepState.consecutiveRestTime = capturedIslands.restTime[i];
+    sleepState.restPose.assign(restPose.begin(), restPose.end());
     if (capturedIslands.awake[i]) {
       reg.emplace_or_replace<TagIslandIsAwake>(island);
     } else {

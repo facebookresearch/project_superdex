@@ -27,11 +27,14 @@
 #include "mochi_island.h"
 #include "mochi_rigid.h"
 #include "mochi_rod.h"
+#include "mochi_rod_pose.h"
 #include "mochi_scene_recorder.h"
 
 #include <mochi_core/element_operations/fem_rod.h>
 #include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/utils/basic_utils.h>
+#include <mochi_core/utils/constants.h>
+#include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/profile.h>
 #include <mochi_core/utils/span.h>
 
@@ -48,6 +51,11 @@ void sleep::ValidateParams(
       IsFinite(params.maxRestSpeed) && params.maxRestSpeed >= 0_r,
       error,
       "Maximum rest speed (SleepParams::maxRestSpeed) must be finite and "
+      "non-negative.");
+  MOCHI_ERROR_IF_NOT(
+      IsFinite(params.maxRestDisplacement) && params.maxRestDisplacement >= 0_r,
+      error,
+      "Maximum rest displacement (SleepParams::maxRestDisplacement) must be finite and "
       "non-negative.");
   MOCHI_ERROR_IF_NOT(
       params.minRestSteps >= 2,
@@ -81,9 +89,18 @@ CountRestSolve(experimental::SleepParams const& params, CIslandSleepState& state
   state.consecutiveRestTime = Min(params.minRestTime, state.consecutiveRestTime + timeStep);
 }
 
-static void ResetRestHistory(CIslandSleepState& state) {
+static void RestartRestWindow(CIslandSleepState& state) {
   state.numConsecutiveRestSteps = 0;
   state.consecutiveRestTime = 0.0;
+}
+
+static void ClearRestPose(CIslandSleepState& state) {
+  state.restPose.clear();
+}
+
+static void ResetRestHistory(CIslandSleepState& state) {
+  RestartRestWindow(state);
+  ClearRestPose(state);
 }
 
 static void AddWakeUpRegionForStaticCollider(entt::registry& reg, entt::entity e) {
@@ -224,6 +241,12 @@ static void ApplyWakeRequests(entt::registry& reg) {
       reg.get<CBoundingVolume const>(e).localShape));
 }
 
+// Distance [m] that rounding noise can move the actor's geometry.
+[[nodiscard]] static real GetRoundingNoise(entt::registry const& reg, entt::entity e) {
+  return sleep::kRoundingNoiseSteps * std::numeric_limits<real>::epsilon() *
+      MaxAbsCoordinate(GetGeometryWorldAabb(reg, e));
+}
+
 // True if the actor's state is the output of a solve that did not diverge. Actors that were asleep,
 // were just created, or had their state overwritten through the API report ConvergenceStatus::None.
 [[nodiscard]] static bool WasSolved(CConvergenceStatus const& convergence) {
@@ -231,7 +254,176 @@ static void ApplyWakeRequests(entt::registry& reg) {
       convergence.stepStatus == ConvergenceStatus::Stopped;
 }
 
+// Island sleep compares each actor's geometry against its rest pose, recorded at the first rest
+// step of a rest window: its root transform, which the generic code records, plus whatever else the
+// actor type needs to bound how far its geometry moved. The blocks below hold the code specific to
+// each actor type.
+
+namespace mochi::deformable {
+namespace {
+
+// Change of a deformable actor's root frame since its rest pose.
+struct RootFrameChange {
+  // Translation of the root frame, in the current root frame: R1^T (t1 - t0).
+  Real3 localShift = {};
+  // Rotation angle [rad] of the root frame, in [0, pi].
+  real angle = 0_r;
+};
+
+// Local positions [m] of a soft or shell actor's geometry, 3 values per point.
+struct GeometryPositions {
+  Span<real const> nodes;
+  Span<real const> contactSkin;
+};
+
+} // namespace
+
+// Recentering can move and rotate the root frame and transform the local positions to match, so
+// world positions are bounded by
+//   |x1 - x0| <= |p1 - p0 + R1^T (t1 - t0)| + angle(R0^T R1) |p0|,
+// where p0 and p1 are a point's local positions and |p0| is at most the rest pose's local bounds
+// radius.
+[[nodiscard]] static RootFrameChange GetRootFrameChange(
+    TransformRT const& restRoot,
+    TransformRT const& currentRoot) {
+  RootFrameChange change{
+      .localShift = currentRoot.TransformDirectionInverse(
+          currentRoot.GetTranslation() - restRoot.GetTranslation())};
+  Quaternion const rotation = Conjugate(restRoot.GetRotation()) * currentRoot.GetRotation();
+  if (!(rotation == Quaternion::Identity())) {
+    Real3 axis;
+    rotation.ToAxisAngle(&axis, &change.angle);
+    change.angle = Min(Abs(change.angle), 2_r * kPI - Abs(change.angle));
+  }
+  return change;
+}
+
+// Distance [m] from the root frame's origin to the farthest corner of the local bounds.
+[[nodiscard]] static real GetLocalBoundsRadius(CBoundingVolume const& bounds) {
+  Aabb const localBounds = GetAabb(bounds.localShape);
+  Real3 const lo = localBounds.GetMin();
+  Real3 const hi = localBounds.GetMax();
+  real radiusSqr = 0_r;
+  for (int i = 0; i < 3; ++i) {
+    real const farthest = Max(Abs(lo[i]), Abs(hi[i]));
+    radiusSqr += farthest * farthest;
+  }
+  return Sqrt(radiusSqr);
+}
+
+// Largest distance [m] between rest and current local positions, laid out with `stride` values per
+// point, after adding `localShift`.
+[[nodiscard]] static real ComputeMaxLocalDisplacement(
+    Span<real const> rest,
+    Span<real const> current,
+    int stride,
+    Real3 const& localShift) {
+  MOCHI_ASSERT_VERBOSE(rest.size() == current.size());
+  real maxDistanceSqr = 0_r;
+  for (int i = 0; i + kSpaceDim3 <= isize(current); i += stride) {
+    Real3 const delta = localShift +
+        Real3{current[i] - rest[i], current[i + 1] - rest[i + 1], current[i + 2] - rest[i + 2]};
+    maxDistanceSqr = Max(maxDistanceSqr, NormSqr(delta));
+  }
+  return Sqrt(maxDistanceSqr);
+}
+
+// The geometry that bounds maxGeometrySpeed: skinned actors use their skinned layer. Otherwise
+// skin-only actors use their contact skin, and colliders also use their nodes. The bounds update
+// has computed the contact skin from the current pose.
+[[nodiscard]] static GeometryPositions GetGeometryPositions(
+    entt::registry const& reg,
+    entt::entity e) {
+  if (auto const* skinned =
+          reg.try_get<
+              CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned> const>(e)) {
+    return {.nodes = skinned->value.GetConstSpan()};
+  }
+  auto const* displacement = reg.try_get<CDisplacementSlice<real, TimeStep::Current> const>(e);
+  if (!displacement) {
+    return {};
+  }
+  auto const* contactSkin = reg.all_of<TagUseDeformableContactSkin>(e)
+      ? reg.try_get<CDeformedContactSkinNodes const>(e)
+      : nullptr;
+  auto const* collider = reg.try_get<CColliderInfo const>(e);
+  bool const isCollider = collider && collider->type != ColliderType::None;
+  return {
+      .nodes = isCollider || !contactSkin ? displacement->value.GetConstSpan() : Span<real const>{},
+      .contactSkin = contactSkin ? MakeConstSpan(contactSkin->positions) : Span<real const>{}};
+}
+
+// Number of values that AppendRestPose appends for a soft or shell actor.
+[[nodiscard]] static size_t GetRestPoseSize(entt::registry const& reg, entt::entity e) {
+  GeometryPositions const positions = GetGeometryPositions(reg, e);
+  return 1 + positions.nodes.size() + positions.contactSkin.size();
+}
+
+// Appends the local bounds radius and the local positions of the actor's geometry.
+static void AppendRestPose(entt::registry const& reg, entt::entity e, DynamicArray<real>& out) {
+  GeometryPositions const positions = GetGeometryPositions(reg, e);
+  out.push_back(GetLocalBoundsRadius(reg.get<CBoundingVolume const>(e)));
+  out.append(positions.nodes);
+  out.append(positions.contactSkin);
+}
+
+// Upper bound on the distance [m] that a point of the actor's geometry moved since `restPose`.
+[[nodiscard]] static real ComputeMaxGeometryDisplacement(
+    entt::registry const& reg,
+    entt::entity e,
+    TransformRT const& restRoot,
+    TransformRT const& currentRoot,
+    Span<real const> restPose) {
+  GeometryPositions const positions = GetGeometryPositions(reg, e);
+  RootFrameChange const change = GetRootFrameChange(restRoot, currentRoot);
+  real const restRadius = restPose[0];
+  Span<real const> const restNodes = restPose.subspan(1, positions.nodes.size());
+  Span<real const> const restSkin =
+      restPose.subspan(1 + positions.nodes.size(), positions.contactSkin.size());
+  real const maxLocalDistance = Max(
+      ComputeMaxLocalDisplacement(restNodes, positions.nodes, kSpaceDim3, change.localShift),
+      ComputeMaxLocalDisplacement(restSkin, positions.contactSkin, kSpaceDim3, change.localShift));
+  return maxLocalDistance + change.angle * restRadius;
+}
+
+} // namespace mochi::deformable
+
+namespace mochi::rigid {
+
+// Largest distance [m] that a point of the actor's local bounds moved since its rest root
+// transform. Rigid bodies and articulated links need nothing else in their rest pose.
+[[nodiscard]] static real ComputeMaxGeometryDisplacement(
+    entt::registry const& reg,
+    entt::entity e,
+    TransformRT const& restRoot,
+    TransformRT const& currentRoot) {
+  Aabb const localBounds = GetAabb(reg.get<CBoundingVolume const>(e).localShape);
+  Real3 const lo = localBounds.GetMin();
+  Real3 const hi = localBounds.GetMax();
+  real maxDistanceSqr = 0_r;
+  // The displacement is affine in the point, so its largest norm over the box is at a corner.
+  for (int corner = 0; corner < 8; ++corner) {
+    Real3 const p{
+        (corner & 1) ? hi[0] : lo[0], (corner & 2) ? hi[1] : lo[1], (corner & 4) ? hi[2] : lo[2]};
+    maxDistanceSqr =
+        Max(maxDistanceSqr, NormSqr(currentRoot.TransformPoint(p) - restRoot.TransformPoint(p)));
+  }
+  return Sqrt(maxDistanceSqr);
+}
+
+} // namespace mochi::rigid
+
 namespace mochi::rod {
+namespace {
+
+// Local positions [m] of a rod's geometry.
+struct GeometryPositions {
+  Span<real const> centerline; // fem::kNumRodFields values per node
+  Span<Real3 const> frameAxes;
+  Span<real const> contactSkin; // 3 values per node
+};
+
+} // namespace
 
 // Radius of gyration [m] of the rod's cross-section about its axis. The rod's mass, moving at this
 // radius times its twist rate, has the kinetic energy of its twist.
@@ -255,6 +447,80 @@ namespace mochi::rod {
   return GetTwistRadius(material) * maxTwistRate;
 }
 
+// Like maxGeometrySpeed: the contact skin, whose positions include twist, or the centerline. Rods
+// without a skin also have their element frame axes, which hold their accumulated twist. A
+// point-cloud collider also exposes the centerline of a rod with a skin. The bounds update has
+// computed the skin from the current pose.
+[[nodiscard]] static GeometryPositions GetGeometryPositions(
+    entt::registry const& reg,
+    entt::entity e) {
+  RodPose const& pose = reg.get<CRodPose<TimeStep::Current> const>(e).value;
+  auto const* contactSkin = reg.all_of<TagUseDeformableContactSkin>(e)
+      ? reg.try_get<CDeformedContactSkinNodes const>(e)
+      : nullptr;
+  bool const hasCenterline = !contactSkin || reg.all_of<CPointCloudColliderParams>(e);
+  return {
+      .centerline = hasCenterline ? pose.displacements.GetConstSpan() : Span<real const>{},
+      .frameAxes = contactSkin ? Span<Real3 const>{} : MakeConstSpan(pose.frameAxes),
+      .contactSkin = contactSkin ? MakeConstSpan(contactSkin->positions) : Span<real const>{}};
+}
+
+// Number of values that AppendRestPose appends for a rod.
+[[nodiscard]] static size_t GetRestPoseSize(entt::registry const& reg, entt::entity e) {
+  GeometryPositions const positions = GetGeometryPositions(reg, e);
+  return 1 + positions.centerline.size() + kSpaceDim3 * positions.frameAxes.size() +
+      positions.contactSkin.size();
+}
+
+// Appends the local bounds radius, the local positions of the rod's geometry and, for rods without
+// a skin, the frame axes.
+static void AppendRestPose(entt::registry const& reg, entt::entity e, DynamicArray<real>& out) {
+  GeometryPositions const positions = GetGeometryPositions(reg, e);
+  out.push_back(deformable::GetLocalBoundsRadius(reg.get<CBoundingVolume const>(e)));
+  out.append(positions.centerline);
+  out.append(Flatten(positions.frameAxes));
+  out.append(positions.contactSkin);
+}
+
+// Upper bound on the distance [m] that a point of the rod's geometry moved since `restPose`, like
+// for other deformable actors. Like the speed check, rods without a skin add the motion of their
+// material from the change of their frame axes, at their twist radius.
+[[nodiscard]] static real ComputeMaxGeometryDisplacement(
+    entt::registry const& reg,
+    entt::entity e,
+    TransformRT const& restRoot,
+    TransformRT const& currentRoot,
+    Span<real const> restPose) {
+  GeometryPositions const positions = GetGeometryPositions(reg, e);
+  Span<real const> const frameAxes = Flatten(positions.frameAxes);
+  deformable::RootFrameChange const change = deformable::GetRootFrameChange(restRoot, currentRoot);
+  real const restRadius = restPose[0];
+  size_t offset = 1;
+  auto const readRestPose = [&](size_t size) {
+    Span<real const> const values = restPose.subspan(offset, size);
+    offset += size;
+    return values;
+  };
+  Span<real const> const restCenterline = readRestPose(positions.centerline.size());
+  Span<real const> const restFrameAxes = readRestPose(frameAxes.size());
+  Span<real const> const restSkin = readRestPose(positions.contactSkin.size());
+
+  real const maxLocalDistance =
+      Max(deformable::ComputeMaxLocalDisplacement(
+              restCenterline, positions.centerline, fem::kNumRodFields, change.localShift),
+          deformable::ComputeMaxLocalDisplacement(
+              restSkin, positions.contactSkin, kSpaceDim3, change.localShift));
+  real maxDistance = maxLocalDistance + change.angle * restRadius;
+  if (!frameAxes.empty()) {
+    real const maxAxisChange =
+        deformable::ComputeMaxLocalDisplacement(restFrameAxes, frameAxes, kSpaceDim3, Real3{});
+    // The unit axes also turn with the root frame.
+    maxDistance +=
+        GetTwistRadius(reg.get<CRodMaterialParams const>(e)) * (maxAxisChange + change.angle);
+  }
+  return maxDistance;
+}
+
 } // namespace mochi::rod
 
 // Speed [m/s] of the actor's geometry judged by the speed check: its maxGeometrySpeed, plus the
@@ -276,18 +542,15 @@ namespace mochi::rod {
   return speed;
 }
 
-[[nodiscard]] static bool AreAllActorsAtRest(
+// Calls `visit(e, conservativeStepBounds)` for each actor whose speed is judged, in a stable order,
+// until it returns false.
+template <typename Visit>
+static void ForEachJudgedActor(
     entt::registry const& reg,
     CIslandDescendants const& descendants,
-    real threshold,
-    double timeStep) {
+    Visit&& visit) {
   auto const& conservativeStepBoundsStorage = reg.storage<CConservativeStepBounds>();
   auto const& tagStaticActorStorage = reg.storage<TagStaticActor>();
-  auto const& convergenceStatusStorage = reg.storage<CConvergenceStatus>();
-  MOCHI_ASSERT_VERBOSE(timeStep > 0.0);
-  // Rounding noise speed [1/s] of a coordinate of 1 m.
-  real const roundingSpeedPerMeter = sleep::kRoundingNoiseSteps *
-      std::numeric_limits<real>::epsilon() / StaticCast<real>(timeStep);
   for (entt::entity e : descendants.actors) {
     // Every geometry owner has CConservativeStepBounds. Static articulated links have it too, but
     // their speeds are not updated.
@@ -295,21 +558,35 @@ namespace mochi::rod {
     if (!conservativeStepBounds || tagStaticActorStorage.contains(e)) {
       continue;
     }
-    // Only the output of a solve that did not diverge can be at rest.
-    if (!WasSolved(convergenceStatusStorage.get(e))) {
-      return false;
-    }
-    // The threshold is raised to the rounding noise of the actor's coordinates over one time step.
-    // NaN fails every comparison.
-    real const speed = GetJudgedSpeed(reg, e, *conservativeStepBounds);
-    bool const isAtRest = speed >= 0_r &&
-        (speed <= threshold ||
-         speed <= roundingSpeedPerMeter * MaxAbsCoordinate(GetGeometryWorldAabb(reg, e)));
-    if (!isAtRest) {
-      return false;
+    if (!visit(e, *conservativeStepBounds)) {
+      return;
     }
   }
-  return true;
+}
+
+[[nodiscard]] static bool AreAllActorsAtRest(
+    entt::registry const& reg,
+    CIslandDescendants const& descendants,
+    real threshold,
+    double timeStep) {
+  auto const& convergenceStatusStorage = reg.storage<CConvergenceStatus>();
+  MOCHI_ASSERT_VERBOSE(timeStep > 0.0);
+  // Rounding noise speed [1/s] of a coordinate of 1 m.
+  real const roundingSpeedPerMeter = sleep::kRoundingNoiseSteps *
+      std::numeric_limits<real>::epsilon() / StaticCast<real>(timeStep);
+  bool atRest = true;
+  ForEachJudgedActor(
+      reg, descendants, [&](entt::entity e, CConservativeStepBounds const& conservativeStepBounds) {
+        // Only the output of a solve that did not diverge can be at rest. The threshold is raised
+        // to the rounding noise of the actor's coordinates over one time step. NaN fails every
+        // comparison.
+        real const speed = GetJudgedSpeed(reg, e, conservativeStepBounds);
+        atRest = WasSolved(convergenceStatusStorage.get(e)) && speed >= 0_r &&
+            (speed <= threshold ||
+             speed <= roundingSpeedPerMeter * MaxAbsCoordinate(GetGeometryWorldAabb(reg, e)));
+        return atRest;
+      });
+  return atRest;
 }
 
 // Judge each awake island's last solve, now that CConservativeStepBounds::maxGeometrySpeed has been
@@ -334,6 +611,122 @@ static void JudgeLastSolves(entt::registry& reg) {
       ResetRestHistory(state);
     }
   }
+}
+
+static constexpr int kNumTransformValues = 7; // XYZ translation + XYZW quaternion
+
+static void AppendTransform(TransformRT const& transform, DynamicArray<real>& out) {
+  Real3 const translation = transform.GetTranslation();
+  Real4 const rotation = transform.GetRotation().ToReal4();
+  out.append(MakeConstSpan(translation));
+  out.append(MakeConstSpan(rotation));
+}
+
+[[nodiscard]] static TransformRT ReadTransform(Span<real const> values) {
+  return TransformRT{
+      Quaternion{Real4{values[3], values[4], values[5], values[6]}},
+      Real3{values[0], values[1], values[2]}};
+}
+
+// The rest pose of an actor's geometry beyond its root transform, and the comparison against it,
+// are the only parts of the displacement check that depend on actor types.
+[[nodiscard]] static size_t GetRestPoseSize(entt::registry const& reg, entt::entity e) {
+  if (reg.all_of<TagRigidActor>(e)) {
+    return 0;
+  }
+  if (reg.all_of<TagRodActor>(e)) {
+    return rod::GetRestPoseSize(reg, e);
+  }
+  return deformable::GetRestPoseSize(reg, e);
+}
+
+static void AppendRestPose(entt::registry const& reg, entt::entity e, DynamicArray<real>& out) {
+  if (reg.all_of<TagRigidActor>(e)) {
+    return;
+  }
+  if (reg.all_of<TagRodActor>(e)) {
+    rod::AppendRestPose(reg, e, out);
+    return;
+  }
+  deformable::AppendRestPose(reg, e, out);
+}
+
+[[nodiscard]] static real ComputeMaxGeometryDisplacement(
+    entt::registry const& reg,
+    entt::entity e,
+    TransformRT const& restRoot,
+    TransformRT const& currentRoot,
+    Span<real const> restPose) {
+  if (reg.all_of<TagRigidActor>(e)) {
+    return rigid::ComputeMaxGeometryDisplacement(reg, e, restRoot, currentRoot);
+  }
+  if (reg.all_of<TagRodActor>(e)) {
+    return rod::ComputeMaxGeometryDisplacement(reg, e, restRoot, currentRoot, restPose);
+  }
+  return deformable::ComputeMaxGeometryDisplacement(reg, e, restRoot, currentRoot, restPose);
+}
+
+// Records, for each judged actor, its root transform followed by the rest of its rest pose.
+static void RecordRestPose(
+    entt::registry const& reg,
+    CIslandDescendants const& descendants,
+    CIslandSleepState& state) {
+  size_t size = 0;
+  ForEachJudgedActor(reg, descendants, [&](entt::entity e, CConservativeStepBounds const&) {
+    size += kNumTransformValues + GetRestPoseSize(reg, e);
+    return true;
+  });
+  auto& out = state.restPose;
+  out.clear();
+  out.reserve(size);
+  ForEachJudgedActor(reg, descendants, [&](entt::entity e, CConservativeStepBounds const&) {
+    AppendTransform(reg.get<CRootTransform const>(e).worldFromLocal, out);
+    AppendRestPose(reg, e, out);
+    return true;
+  });
+  MOCHI_ASSERT_VERBOSE(out.size() == size, "Rest pose size mismatch.");
+}
+
+// Makes the current rest solve the first of a new window: records the rest pose at its end, and
+// counts the solve as a rest step but not its duration, so that minRestTime covers the motion that
+// the comparison sees.
+static void StartRestWindow(
+    entt::registry const& reg,
+    CIslandDescendants const& descendants,
+    CIslandSleepState& state) {
+  RecordRestPose(reg, descendants, state);
+  state.numConsecutiveRestSteps = 1;
+  state.consecutiveRestTime = 0.0;
+}
+
+// True if no point of any actor moved farther than the threshold, or than its rounding noise, since
+// RecordRestPose.
+[[nodiscard]] static bool AreAllActorsAtRestPose(
+    entt::registry const& reg,
+    CIslandDescendants const& descendants,
+    Span<real const> restPose,
+    real threshold) {
+  bool atRest = true;
+  size_t offset = 0;
+  ForEachJudgedActor(reg, descendants, [&](entt::entity e, CConservativeStepBounds const&) {
+    size_t const actorRestPoseSize = GetRestPoseSize(reg, e);
+    // A different layout means the actor changed; record again.
+    if (offset + kNumTransformValues + actorRestPoseSize > restPose.size()) {
+      atRest = false;
+      return false;
+    }
+    TransformRT const restRoot = ReadTransform(restPose.subspan(offset, kNumTransformValues));
+    real const displacement = ComputeMaxGeometryDisplacement(
+        reg,
+        e,
+        restRoot,
+        reg.get<CRootTransform const>(e).worldFromLocal,
+        restPose.subspan(offset + kNumTransformValues, actorRestPoseSize));
+    offset += kNumTransformValues + actorRestPoseSize;
+    atRest = displacement <= Max(threshold, GetRoundingNoise(reg, e));
+    return atRest;
+  });
+  return atRest && offset == restPose.size();
 }
 
 static void PutActorToSleep(entt::registry& reg, entt::entity e) {
@@ -367,11 +760,29 @@ static void SleepRestingIslands(entt::registry& reg) {
   MOCHI_ASSERT_VERBOSE(
       !reg.try_ctx<TagDifferentiableScene>(), "Sleep requires non-differentiable.");
 
-  for (auto&& [island, state] :
-       reg.view<CIslandSleepState const, TagIslandIsAwake const>().each()) {
-    if (state.numConsecutiveRestSteps >= params.minRestSteps &&
-        state.consecutiveRestTime >= params.minRestTime) {
+  for (auto&& [island, state, descendants] :
+       reg.view<CIslandSleepState, CIslandDescendants const, TagIslandIsAwake const>().each()) {
+    if (state.numConsecutiveRestSteps == 0) {
+      continue;
+    }
+    if (state.numConsecutiveRestSteps < params.minRestSteps ||
+        state.consecutiveRestTime < params.minRestTime) {
+      // A window's first rest solve records the rest pose that its last one is compared to.
+      if (state.restPose.empty()) {
+        StartRestWindow(reg, descendants, state);
+      }
+      continue;
+    }
+    if (AreAllActorsAtRestPose(
+            reg,
+            descendants,
+            MakeConstSpan(state.restPose),
+            StaticCast<real>(params.maxRestDisplacement))) {
+      ClearRestPose(state);
       PutIslandToSleep(reg, island);
+    } else {
+      // Start a new window, with this solve as its first.
+      StartRestWindow(reg, descendants, state);
     }
   }
 }

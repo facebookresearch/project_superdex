@@ -153,6 +153,9 @@ struct CapturedIslandsData {
   DynamicArray<int> numMembers;
   DynamicArray<int> restSteps;
   DynamicArray<double> restTime;
+  // Each island's CIslandSleepState::restPose, concatenated.
+  DynamicArray<int> restPoseSizes;
+  DynamicArray<real> restPoses;
   DynamicArray<bool> awake;
   int globalIsland = -1;
 
@@ -161,6 +164,8 @@ struct CapturedIslandsData {
     numMembers.clear();
     restSteps.clear();
     restTime.clear();
+    restPoseSizes.clear();
+    restPoses.clear();
     awake.clear();
     globalIsland = -1;
   }
@@ -170,6 +175,8 @@ struct CapturedIslandsData {
   MOCHI_FIELD(numMembers);
   MOCHI_FIELD(restSteps);
   MOCHI_FIELD(restTime);
+  MOCHI_FIELD(restPoseSizes);
+  MOCHI_FIELD(restPoses);
   MOCHI_FIELD(awake);
   MOCHI_FIELD(globalIsland);
   MOCHI_STRUCT_END();

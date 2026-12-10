@@ -38,8 +38,16 @@
   not diverge, and no actor's geometry moves faster than SleepParams::maxRestSpeed, or than the
   rounding noise of the actor's coordinates in `real` precision if that is larger. Rods without a
   contact skin add the speed of their twist at their radius of gyration, since twist moves their
-  material but not their centerline. An island goes to sleep once consecutive rest solves satisfy
-  both SleepParams::minRestSteps and SleepParams::minRestTime.
+  material but not their centerline.
+
+  Speeds below the threshold can still add up to visible motion, e.g. slow creep or motion that
+  happens only in the rare steps in which the solver iterates. So the first rest solve of a window
+  records the rest pose of the island's actors. Once consecutive rest solves satisfy both
+  SleepParams::minRestSteps and SleepParams::minRestTime, the island goes to sleep if no point of
+  any actor's geometry moved farther than SleepParams::maxRestDisplacement (or the rounding noise
+  of its coordinates) from the rest pose. Otherwise it records a new rest pose and starts a
+  new window with the current solve as its first. Nothing is recorded or compared while the island
+  is moving.
 
   Everything the judgment reads (velocities, convergence status and scene time) is captured state,
   so a restored scene judges its last solve exactly as the original would.
@@ -61,8 +69,14 @@ struct CIslandSleepState : NoCopy {
   // Number of consecutive solves in which the island was at rest.
   int numConsecutiveRestSteps = 0;
 
-  // Simulated duration [s] of consecutive rest solves, capped at minRestTime.
+  // Simulated duration [s] of the consecutive rest solves after the first, capped at minRestTime.
+  // The first solve's duration does not count, because the rest pose is recorded at its end.
   double consecutiveRestTime = 0.0;
+
+  // Rest pose of the island's actors, recorded at the first rest solve of the window, in the order
+  // of CIslandDescendants::actors. For each dynamic actor: its root translation and rotation,
+  // followed by the local positions of its geometry if it is deformable.
+  DynamicArray<real> restPose;
 };
 
 // Scene-global state which may cause islands to wake up.
