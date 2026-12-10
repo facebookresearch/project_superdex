@@ -33,6 +33,7 @@
 #include <set>
 #include <tuple>
 #include <utility>
+#include <variant>
 
 using namespace mochi;
 using namespace mochi::experimental;
@@ -158,7 +159,7 @@ CIslandContactSnle& AssembleIslandContactResiduals(
   assemblyParams.assemRes = true;
   assemblyParams.assemDRes = false;
   AssembleIslandSyncContact(
-      assemblyParams, false /*useBlockSparse3x3*/, reg, islandDofInfo, descendants, contactSnle);
+      assemblyParams, /*blockSize=*/1, reg, islandDofInfo, descendants, contactSnle);
   return contactSnle;
 }
 
@@ -1296,6 +1297,12 @@ TEST_P(MochiRodActorContactScene, ThreeRodActorsWithContact) {
   std::array<entt::entity, 3> const islandActors{bottom1Entity, bottom2Entity, topEntity};
   entt::entity const islandEntity = FindIslandContaining(reg, MakeConstSpan(islandActors));
   ASSERT_TRUE(islandEntity != entt::null) << "No island contains all three rod actors";
+
+  // Rods have 4 DoFs per node, so the contact matrix of their island has 4x4 blocks.
+  auto const& contactDResiduals = reg.get<CIslandContactSnle const>(islandEntity).dresiduals;
+  ASSERT_EQ(1, isize(contactDResiduals));
+  EXPECT_TRUE(
+      (std::holds_alternative<BlockSparseMatrix<real, kDofsPerNode>>(contactDResiduals[0].matrix)));
 
   CIslandContactSnle const& contactSnle =
       AssembleIslandContactResiduals(reg, islandEntity, GradTarget::Current);

@@ -40,6 +40,7 @@
 #include "mochi_soft_skinned.h"
 
 #include <mochi_core/contact/dmap.h>
+#include <mochi_core/element_operations/fem_rod.h>
 #include <mochi_core/geometry/batch_sphere.h>
 #include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/geometry/grid_sdf.h>
@@ -2210,7 +2211,7 @@ void AppendLinearContactSkinElementIndices(
     CLinearContactSkinElementMap const& elementMap,
     int elementIndex,
     int dofOffset) {
-  static_assert(kBlockSize == 1 || kBlockSize == kSpaceDim3);
+  static_assert(kBlockSize == 1 || kBlockSize == kSpaceDim3 || kBlockSize == fem::kNumRodFields);
   int previousBlock = -1;
   for (int physicsNode : elementMap.PhysicsNodeIndices(elementIndex)) {
     int const firstDof = dofOffset + kSpaceDim3 * physicsNode;
@@ -4558,11 +4559,11 @@ static void AssembleContactPairRanges(
                 },
                 [&](BlockSparseMatrixView<real, 3> bsp) {
                   taskDRes.emplace<BlockSparseMatrixView<real, 3>>(
-                      bsp.Cols(), bsp.Pointers(), bsp.Indices(), myTask.dresValues.GetSpan());
+                      bsp.BlockCols(), bsp.Pointers(), bsp.Indices(), myTask.dresValues.GetSpan());
                 },
                 [&](BlockSparseMatrixView<real, 4> bsp) {
                   taskDRes.emplace<BlockSparseMatrixView<real, 4>>(
-                      bsp.Cols(), bsp.Pointers(), bsp.Indices(), myTask.dresValues.GetSpan());
+                      bsp.BlockCols(), bsp.Pointers(), bsp.Indices(), myTask.dresValues.GetSpan());
                 }},
             outDRes);
       }
@@ -5029,9 +5030,26 @@ static bool NeedResidual(entt::registry const& reg, Span<entt::entity const> act
   });
 }
 
+// Returns a contact dresidual of 'actors' with blocks of blockSize (1, 3 or 4) DoFs, whose sparsity
+// holds the DoFs that their contacts couple.
+// TODO: Explore reusing the storage of the contact dresiduals across assemblies, e.g. with an
+// island-level memory pool for all of the island's interaction matrices.
+template <bool kIsSync>
+[[nodiscard]] static AnyMatrix<real>
+MakeContactDResidual(int blockSize, entt::registry const& reg, Span<entt::entity const> actors) {
+  if (blockSize == 3) {
+    return BlockSparseMatrix<real, 3>{MakeContactGraph<3, kIsSync>(reg, actors)};
+  }
+  if (blockSize == 4) {
+    return BlockSparseMatrix<real, 4>{MakeContactGraph<4, kIsSync>(reg, actors)};
+  }
+  MOCHI_ASSERT_VERBOSE(blockSize == 1, "Unsupported contact block size.");
+  return SparseMatrix<real>{MakeContactGraph<1, kIsSync>(reg, actors)};
+}
+
 void mochi::AssembleIslandSyncContact(
     AssemblyParams const& params,
-    bool useBlockSparse3x3,
+    int blockSize,
     entt::registry& reg,
     CIslandDofInfo const& islandDofInfo,
     CIslandDescendants const& descendants,
@@ -5072,12 +5090,7 @@ void mochi::AssembleIslandSyncContact(
   if (params.assemDRes) {
     // Build a dresidual matrix based on the DOFs that are actually affected by contact
     MOCHI_PROFILE_SCOPE_N("Make Contact Matrix");
-    if (useBlockSparse3x3) {
-      outContactDResidual =
-          BlockSparseMatrix<real, 3>{MakeContactGraph<3, /*kIsSync*/ true>(reg, actors)};
-    } else {
-      outContactDResidual = SparseMatrix<real>{MakeContactGraph<1, /*kIsSync*/ true>(reg, actors)};
-    }
+    outContactDResidual = MakeContactDResidual</*kIsSync*/ true>(blockSize, reg, actors);
     MOCHI_ASSERT_VERBOSE(
         GetNumValues(outContactDResidual) > 0,
         "If there was no sync contact in the island, then we shouldn't have gotten this far.");
@@ -5122,7 +5135,7 @@ void mochi::AssembleIslandSyncContact(
 // into it, rather than into a link-space residual.
 static ColumnVectorView<real> SetUpAsyncSkinnedContactSnle(
     AssemblyParams const& params,
-    bool useBlockSparse3x3,
+    int blockSize,
     entt::registry const& reg,
     entt::entity e,
     CIslandMemberInfo const& islandMember,
@@ -5148,13 +5161,8 @@ static ColumnVectorView<real> SetUpAsyncSkinnedContactSnle(
 
   if (params.assemDRes) {
     // Compute sparsity based on the DOFs that are actually affected by explicit contact.
-    if (useBlockSparse3x3) {
-      outContactDResidual = BlockSparseMatrix<real, 3>{
-          MakeContactGraph<3, /*kIsSync*/ false>(reg, MakeSingletonConstSpan(e))};
-    } else {
-      outContactDResidual = SparseMatrix<real>{
-          MakeContactGraph<1, /*kIsSync*/ false>(reg, MakeSingletonConstSpan(e))};
-    }
+    outContactDResidual =
+        MakeContactDResidual</*kIsSync*/ false>(blockSize, reg, MakeSingletonConstSpan(e));
     MOCHI_ASSERT_VERBOSE(
         GetNumValues(outContactDResidual) > 0,
         "If there was no async contact with this actor, then we shouldn't have gotten this far.");
@@ -5166,7 +5174,7 @@ static ColumnVectorView<real> SetUpAsyncSkinnedContactSnle(
 
 void mochi::AssembleAsyncSkinnedContact(
     AssemblyParams const& params,
-    bool useBlockSparse3x3,
+    int blockSize,
     ecs::RequiredTag<TagSkinnedContact>,
     ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
     entt::registry const& reg,
@@ -5214,8 +5222,8 @@ void mochi::AssembleAsyncSkinnedContact(
   // Set up the output SNLE if needed
   ColumnVectorView<real> outContactResidual; // Empty if not assembled or no slice assembles into it
   if (hasContactWithDofs) {
-    outContactResidual.Reset(SetUpAsyncSkinnedContactSnle(
-        params, useBlockSparse3x3, reg, e, islandMember, outContactSnle));
+    outContactResidual.Reset(
+        SetUpAsyncSkinnedContactSnle(params, blockSize, reg, e, islandMember, outContactSnle));
   }
 
   MOCHI_FILO_STACK_ALLOCATOR(filoAllocator, 64 * 1024);

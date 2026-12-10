@@ -1087,10 +1087,11 @@ void AssembleCollisionResponse(
 // CActiveCollisions<TimeStep::Current>. Link residuals are written to
 // CArticulatedSyncContactLinkResidual instead, and are projected later by
 // articulated::compound::ProjectFullResidual. The island residual is not registered if all the
-// island actors are articulated links or non-blended articulated actors.
+// island actors are articulated links or non-blended articulated actors. The dresidual has blocks
+// of blockSize (1, 3 or 4) DoFs.
 void AssembleIslandSyncContact(
     AssemblyParams const& params,
-    bool useBlockSparse3x3,
+    int blockSize,
     entt::registry& reg,
     CIslandDofInfo const& islandDofInfo,
     CIslandDescendants const& descendants,
@@ -1126,10 +1127,11 @@ void SetupContactSkinCollidingJacobians(
 // one. Results are written to CSkinnedContactSnle,
 // except for link residuals, which are written to CArticulatedAsyncContactLinkResidual and are
 // projected later by articulated::compound::ProjectFullResidual. The island-sized residual is not
-// registered for non-blended articulated actors, whose slices all have link residuals.
+// registered for non-blended articulated actors, whose slices all have link residuals. The
+// dresidual has blocks of blockSize (1, 3 or 4) DoFs.
 void AssembleAsyncSkinnedContact(
     AssemblyParams const& params,
-    bool useBlockSparse3x3,
+    int blockSize,
     ecs::RequiredTag<TagSkinnedContact>,
     ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
     entt::registry const& reg,

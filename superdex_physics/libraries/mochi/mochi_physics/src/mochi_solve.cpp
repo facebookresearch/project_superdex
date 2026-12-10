@@ -58,6 +58,7 @@
 #include <memory>
 #include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 using namespace mochi;
@@ -720,6 +721,49 @@ AssembleRodActorPipeline(AssemblyParams const& params, entt::registry& reg, entt
       std::cref(params));
 }
 
+// Returns the block size of the contact matrices of an island: 3 if every actor matrix splits into
+// 3x3 blocks, 4 if every actor matrix splits into 4x4 blocks and one is block sparse with them (a
+// rod's), or else 1. All the DoF offsets of the island are then multiples of the block size, so
+// the contact matrices add to the actor matrices block by block.
+// TODO: Revisit this rule, e.g. actors outside the solver (articulated links) still constrain the
+// block size, and only 4x4 blocks require a block-sparse actor matrix.
+[[nodiscard]] static int GetContactBlockSize(
+    entt::registry const& reg,
+    Span<entt::entity const> actors) {
+  static_assert(
+      std::variant_size_v<decltype(CActorSnle::fullDResidual)> == 4,
+      "Please update the logic below if the actor matrix types change");
+
+  // Dense and sparse matrices split into blocks of any size that divides their number of DoFs, and
+  // block-sparse matrices only into their own blocks.
+  bool allSplitInto3 = true;
+  bool allSplitInto4 = true;
+  bool anyBlockSparse4 = false;
+  for (auto e : actors) {
+    auto const* actorSnle = ecs::TryGet<CActorSnle const>(reg, e);
+    if (!actorSnle) {
+      continue;
+    }
+
+    auto const& dRes =
+        actorSnle->UseReduced() ? actorSnle->reducedDResidual : actorSnle->fullDResidual;
+    bool const isBlockSparse3 = std::holds_alternative<BlockSparseMatrix<real, 3>>(dRes);
+    bool const isBlockSparse4 = std::holds_alternative<BlockSparseMatrix<real, 4>>(dRes);
+    int const numDofs = ecs::Get<CActorDofInfo const>(reg, e).dofsSize;
+    allSplitInto3 &= !isBlockSparse4 && numDofs % 3 == 0;
+    allSplitInto4 &= !isBlockSparse3 && numDofs % 4 == 0;
+    anyBlockSparse4 |= isBlockSparse4;
+    if (!allSplitInto3 && !allSplitInto4) {
+      return 1;
+    }
+  }
+
+  if (allSplitInto3) {
+    return 3;
+  }
+  return allSplitInto4 && anyBlockSparse4 ? 4 : 1;
+}
+
 /*
  * Pipeline to assemble the objective, residual and/or residual derivative. Note:
  * - The solution vector of the non-linear problem and the position components of the state (aka
@@ -803,29 +847,17 @@ void mochi::solver::AssembleIslandPipeline(
     });
   }
 
-  // If all actors in the island have a multiple of 3 DoFs and are not BlockSparseMatrix<real, 4>,
-  // then BlockSparseMatrix<real, 3> can be used to represent any dresidual, including interaction
-  // matrices.
-  static_assert(
-      std::variant_size_v<decltype(CActorSnle::fullDResidual)> == 4,
-      "Please update the logic below if the actor matrix types change");
-  bool useBlockSparse3x3ForInteractions = true;
-  if (params.assemDRes) {
-    for (auto e : descendants.actors) {
-      if (auto* actorSnle = ecs::TryGet<CActorSnle>(reg, e)) {
-        auto& dRes =
-            actorSnle->UseReduced() ? actorSnle->reducedDResidual : actorSnle->fullDResidual;
-        bool const isBlockable3x3 = (std::holds_alternative<BlockSparseMatrix<real, 3>>(dRes) ||
-                                     std::holds_alternative<Matrix<real>>(dRes) ||
-                                     std::holds_alternative<SparseMatrix<real>>(dRes)) &&
-            (ecs::Get<CActorDofInfo>(reg, e).dofsSize % 3 == 0);
-        if (!isBlockable3x3) {
-          useBlockSparse3x3ForInteractions = false;
-          break;
-        }
-      }
-    }
-  }
+  // Only the contact dresiduals depend on the block size.
+  int const contactBlockSize = params.assemDRes ? GetContactBlockSize(reg, descendants.actors) : 1;
+  MOCHI_ASSERT_VERBOSE(
+      std::ranges::all_of(
+          descendants.actors,
+          [&](entt::entity e) {
+            auto const* actorSnle = ecs::TryGet<CActorSnle const>(reg, e);
+            return !actorSnle || !actorSnle->useInSolver ||
+                ecs::Get<CDofOffset const>(reg, e).dofsOffset % contactBlockSize == 0;
+          }),
+      "The DoF offsets of the actors in the solver must be multiples of the contact block size.");
 
   // Start async tasks that require contact or Jacobian data.
   startOtherAssemblySemaphore.Wait();
@@ -840,7 +872,7 @@ void mochi::solver::AssembleIslandPipeline(
         reg,
         island,
         std::cref(params),
-        useBlockSparse3x3ForInteractions);
+        contactBlockSize);
   }
 
   // Schedule constraint assembly for each compound with constraints (including articulated
@@ -869,7 +901,7 @@ void mochi::solver::AssembleIslandPipeline(
         reg,
         actors,
         std::cref(params),
-        useBlockSparse3x3ForInteractions);
+        contactBlockSize);
   }
 
   // rigid::EntityAssemble is called for both (normal) rigid bodies and for articulated rigid
