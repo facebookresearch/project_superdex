@@ -126,11 +126,11 @@ jobs:
           if not isinstance(source_sha, str) or re.fullmatch(r"[0-9a-f]{40}", source_sha) is None:
               raise SystemExit("selected wheels workflow run has an invalid commit SHA")
 
-          # A complete release contains exactly 29 wheels and no other files.
+          # A complete release contains exactly 32 wheels and no other files.
           entries = sorted(Path("wheelhouse").iterdir())
           wheels = [path for path in entries if path.is_file() and path.suffix == ".whl"]
-          if len(entries) != 29 or len(wheels) != 29:
-              raise SystemExit(f"wheelhouse must contain exactly 29 wheels; found {len(wheels)}")
+          if len(entries) != 32 or len(wheels) != 32:
+              raise SystemExit(f"wheelhouse must contain exactly 32 wheels; found {len(wheels)}")
 
           # Extract and require the single version shared by every wheel.
           versions = set()
