@@ -11,7 +11,7 @@ This example uses the experimental `shell_material_params_from3d_isotropic` mate
 
 This example solves the slit annular ring benchmark described by [Sze et al. (2004)](#references), a standard test for geometrically nonlinear thin-shell analysis from the engineering mechanics literature.
 
-Using a shell actor to solve an engineering benchmark complements interactive cloth examples, such as the [T-shirt on Plane](./tshirt_on_plane.md) example, which often fall in a regime of extremely low bending stiffness and prioritize qualitative visual behavior and real-time performance over quantitatively accurate structural analysis.
+Using a shell actor to solve an engineering benchmark complements interactive cloth examples, such as the [T-Shirt on Plane](./tshirt_on_plane.md) example, which often fall in a regime of extremely low bending stiffness and prioritize qualitative visual behavior and real-time performance over quantitatively accurate structural analysis.
 
 Much of the engineering literature on shell analysis emphasizes the small-displacement limit, where a linearized theory can be used to model stiff structures. However, in the context of human-scale object manipulation, such structures (e.g., the roof of a building) would typically be modeled as static geometry or rigid actors, and SuperDex Physics does not support the corresponding linear shell theory. The slit annular ring specifically exercises large deformation of a shell structure while retaining significant bending stiffness, placing it outside the regime targeted by many specialized cloth simulators.
 

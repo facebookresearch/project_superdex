@@ -23,7 +23,7 @@ These examples walk through SuperDex Physics' example programs, explaining the k
   - [Articulation Pose Controller](articulations/pose_controller.md) — `examples/example_articulations_pose_controller.py`
   - [Inverse Kinematics](articulations/ik.md) — `examples/example_ik.py`
 - Shell
-  - [T-shirt on Plane](shell/tshirt_on_plane.md) — `examples/example_tshirt_on_plane.py`
+  - [T-Shirt on Plane](shell/tshirt_on_plane.md) — `examples/example_tshirt_on_plane.py`
   - [Slit Annular Ring](shell/slit_annular_ring.md) — `examples/example_slit_annular_ring.py`
 - Tendons & Rods
   - [Mass on Rod Spring](tendons_rods/mass_on_rod_spring.md) — `examples/example_mass_on_rod_spring.py`

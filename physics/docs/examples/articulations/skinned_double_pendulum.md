@@ -174,7 +174,7 @@ force = articulation.get_contact_force_from_actor_world(ball)
 - [`boundary_element_type`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.ArticulatedSkinParams.boundary_element_type): e.g. `P1Q1`
 - [`boundary_subsampling`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.ArticulatedSkinParams.boundary_subsampling): reduces integration samples on the surface — best paired with `P1Q1`.
 
-### Validation — A Non-Skinned Shape Is Rejected
+### Validation — A Non-Skinned Shape is Rejected
 
 The skin **must** carry per-node skinning weights and link indices. In `mochi_physics/src/mochi_scene.cpp` `GetSkinShape` now checks:
 

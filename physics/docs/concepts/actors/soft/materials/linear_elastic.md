@@ -60,6 +60,6 @@ The linear-elastic potential $\Psi$ cannot be expressed as a function of the non
 | `youngsModulus` | 100,000 Pa | Stiffness |
 | `poissonRatio` | 0.45 | Compressibility |
 
-## Interaction With Recentering
+## Interaction with Recentering
 
 By default, soft actors update the rigid local frame in which their displacements are defined, to prevent finite precision effects from polluting the strain. This is benign for most supported materials, since their energy densities are invariant under rigid transformations. However, the `LinearElastic` potential is not, because the linearized strain $\boldsymbol{\varepsilon}$ may be nonzero for rigid motions (unlike the nonlinear Green–Lagrange strain, which remains exactly zero). Recentering therefore alters the continuous problem being solved in an ad hoc way. To run a pure simulation of classical linear elasticity, disable recentering using [`Actor::SetRecenteringParams()`](pathname:///generated/api/latest/cpp/classsuperdex_1_1Actor.html) or set `ExperimentalSoftActorParams::useRecentering` to `false` during creation with `experimental::CreateSoftActor()`.

@@ -1,9 +1,9 @@
 ---
-title: T-shirt on Plane
+title: T-Shirt on Plane
 sidebar_position: 1
 ---
 
-# T-shirt on Plane
+# T-Shirt on Plane
 
 :::caution Experimental
 This example uses experimental APIs: the `experimental_eval` solver settings, the `point_cloud_collider` shell settings, and the `shell_material_params_from3d_isotropic` material helper. Their APIs may change in future releases.
