@@ -11,8 +11,8 @@ pip install superdex
 ```
 
 which installs every SuperDex distribution, including `superdex-physics`, `superdex-robotics`,
-`superdex-recorder`, `superdex-lab`, and `superdex-studio`. Install those individually if you
-only need part of the stack.
+`superdex-recorder`, `superdex-lab`, `superdex-learning`, and `superdex-studio`. The learning
+package brings in PyTorch. Install individual packages if you only need part of the stack.
 
 See the [repository README](https://github.com/facebookresearch/project_superdex#readme)
 for details.

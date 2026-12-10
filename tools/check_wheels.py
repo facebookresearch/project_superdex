@@ -1880,11 +1880,6 @@ def _base_environment() -> dict[str, str]:
 ########################################################################################
 
 
-# Distributions no runtime check installs, so their requirements are not downloaded: Torch alone,
-# which superdex-learning needs, is gigabytes per platform.
-UNINSTALLED_WHEEL_NAMES = ("superdex_learning",)
-
-
 def third_party_requirements(wheels: list[Path]) -> tuple[list[str], list[str]]:
     """Requirements of the SuperDex wheels that are not SuperDex wheels themselves."""
 
@@ -1895,8 +1890,6 @@ def third_party_requirements(wheels: list[Path]) -> tuple[list[str], list[str]]:
     requirements = set()
     problems = []
     for wheel in wheels:
-        if _wheel_distribution(wheel) in UNINSTALLED_WHEEL_NAMES:
-            continue
         message = BytesParser(policy=policy.default).parsebytes(
             _metadata(wheel).encode("utf-8")
         )
@@ -1917,7 +1910,13 @@ def third_party_requirements(wheels: list[Path]) -> tuple[list[str], list[str]]:
     return sorted(requirements), problems
 
 
-def populate_dependencies(python: Path, wheels: list[Path], deps: Path) -> None:
+def populate_dependencies(
+    python: Path,
+    wheels: list[Path],
+    deps: Path,
+    *,
+    torch_index_url: str | None = None,
+) -> None:
     """Download the third-party dependencies so the install itself can be offline.
 
     The install runs `--no-index` so that it can only resolve against wheels we built --
@@ -1931,11 +1930,37 @@ def populate_dependencies(python: Path, wheels: list[Path], deps: Path) -> None:
         raise SystemExit(1)
     deps.mkdir(parents=True, exist_ok=True)
     print(f"[check_wheels] downloading {len(requirements)} third-party requirement(s)")
-    # `--only-binary=:all:` because the install below is `--no-index`. Without it pip is free
-    # to fetch an sdist, which then has to be built in an isolated environment that cannot
-    # reach an index to get its own backend -- a confusing failure, several packages deep.
-    # This turns that into an explicit download-time error naming the offending requirement.
-    _pip(python, "download", "--only-binary=:all:", "--dest", str(deps), *requirements)
+    # Fetch only wheels: the offline install cannot fetch a source build's dependencies.
+    download = ("download", "--only-binary=:all:")
+    # Source Torch separately so the rest of the requirements still resolve from the
+    # normal index, and the resolver cannot substitute a much larger GPU build.
+    with tempfile.TemporaryDirectory(prefix="superdex-torch-") as temporary:
+        torch_wheels = []
+        if torch_index_url:
+            torch = [
+                req
+                for req in requirements
+                if re.match(r"(?i)torch(?![a-z0-9._-])", req)
+            ]
+            if torch:
+                _pip(
+                    python,
+                    *download,
+                    "--no-deps",
+                    "--index-url",
+                    torch_index_url,
+                    "--dest",
+                    temporary,
+                    *torch,
+                )
+                torch_wheels = sorted(
+                    str(wheel) for wheel in Path(temporary).glob("*.whl")
+                )
+                if len(torch_wheels) != 1:
+                    raise SystemExit(
+                        "expected one Torch wheel from the specified index"
+                    )
+        _pip(python, *download, "--dest", str(deps), *torch_wheels, *requirements)
 
 
 ########################################################################################
@@ -2100,6 +2125,10 @@ def _parse_args() -> argparse.Namespace:
         help="Reuse an already-populated dependency directory.",
     )
     parser.add_argument(
+        "--torch-index-url",
+        help="Download just the Torch wheel from this index, such as PyTorch's CPU index.",
+    )
+    parser.add_argument(
         "--target",
         choices=TARGET_PLATFORMS,
         help=(
@@ -2219,7 +2248,12 @@ def _run_runtime_checks(
     with tempfile.TemporaryDirectory(prefix="superdex-check-") as temp_dir:
         workspace = Path(temp_dir)
         if not args.skip_download:
-            populate_dependencies(_create_venv(workspace / "download"), wheels, deps)
+            populate_dependencies(
+                _create_venv(workspace / "download"),
+                wheels,
+                deps,
+                torch_index_url=args.torch_index_url,
+            )
         check_complete_install(workspace, wheelhouse, deps)
         check_fp32_install(workspace, wheelhouse, deps)
         check_fp64_extra_install(workspace, wheelhouse, deps)

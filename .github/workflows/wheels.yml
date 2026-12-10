@@ -397,11 +397,13 @@ jobs:
       # both precisions, which is the point of running on the target platform.
       - name: Check
         shell: bash
-        run: python tools/check_wheels.py wheelhouse
+        run: |
+          python tools/check_wheels.py wheelhouse \
+            --torch-index-url https://download.pytorch.org/whl/cpu
 
       # Every release lab (superdex_lab/release_labs.txt) trains for two iterations from this
-      # platform's superdex-lab and superdex-learning wheels, in an environment of its own. Once
-      # per platform rather than per Python, because it installs Torch (PyTorch's CPU build).
+      # platform's superdex-lab and superdex-learning wheels, in an environment of its own.
+      # Run the training check once per platform.
       - name: Train the release labs
         if: matrix.python == env.PYTHON_VERSION
         shell: bash

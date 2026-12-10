@@ -27,6 +27,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 dependencies = [
     "superdex-lab==1.2.0",
+    "superdex-learning==1.2.0",
     "superdex-physics==1.2.0",
     "superdex-physics-debugger==1.2.0",
     "superdex-physics-fp64==1.2.0",
