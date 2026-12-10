@@ -1,8 +1,8 @@
 {
-  "description": "The dexpbt_shoulder world: the Tianji M6's Link1-7 capsules (from the PolicyIK table geometry for this arm) and the task table as a box in the IK model root (Base_R) frame, for the DiffIK's collision rows. Hand links are not in the rows: the fingers must reach the table and the object. Written by generate.py from its mount; do not edit.",
+  "description": "The dexpbt_shoulder world: the Tianji M6's Link1-7 capsules (from the Tianji M6 table geometry) and the task table as a box in the IK model root (Base_R) frame, for the DiffIK's collision rows. Hand links are not in the rows: the fingers must reach the table and the object. Written by the SuperDex asset generator from its mount; do not edit.",
   "provenance": {
-    "generator": "mjh_arm/generate.py",
-    "capsules": "policyik/jqp/tianji_wuji_table.collision_geometry.json",
+    "generator": "written by the SuperDex asset generator",
+    "capsules": "the Tianji M6 table geometry",
     "urdf": "tianji_wuji_right.urdf",
     "robot": "tianji_m6_wuji_parity_right"
   },
