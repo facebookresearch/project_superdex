@@ -23,6 +23,7 @@
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/error.h>
 #include <mochi_core/utils/no_copy.h>
+#include <mochi_core/utils/reflection.h>
 #include <mochi_physics/mochi_physics_experimental.h>
 
 /*
@@ -35,17 +36,17 @@
   Each PreStep judges every awake island's last solve, once the step bounds have computed
   CConservativeStepBounds::maxGeometrySpeed from the solve's final velocities. The solve is at rest
   if it had a finite time step, every actor's convergence status shows that it was solved and did
-  not diverge, and no actor's geometry moves faster than SleepParams::maxRestSpeed, or than the
-  rounding noise of the actor's coordinates in `real` precision if that is larger. Rods without a
-  contact skin add the speed of their twist at their radius of gyration, since twist moves their
+  not diverge, and no actor's geometry moves faster than SleepParamsInternal::maxRestSpeed, or than
+  the rounding noise of the actor's coordinates in `real` precision if that is larger. Rods without
+  a contact skin add the speed of their twist at their radius of gyration, since twist moves their
   material but not their centerline.
 
   Speeds below the threshold can still add up to visible motion, e.g. slow creep or motion that
   happens only in the rare steps in which the solver iterates. So the first rest solve of a window
   records the rest pose of the island's actors. Once consecutive rest solves satisfy both
   SleepParams::minRestSteps and SleepParams::minRestTime, the island goes to sleep if no point of
-  any actor's geometry moved farther than SleepParams::maxRestDisplacement (or the rounding noise
-  of its coordinates) from the rest pose. Otherwise it records a new rest pose and starts a
+  any actor's geometry moved farther than SleepParamsInternal::maxRestDisplacement (or the rounding
+  noise of its coordinates) from the rest pose. Otherwise it records a new rest pose and starts a
   new window with the current solve as its first. Nothing is recorded or compared while the island
   is moving.
 
@@ -55,8 +56,48 @@
 
 namespace mochi {
 
-// Scene-global island sleeping parameters. See experimental::SleepParams.
-struct CSleepParams final : public experimental::SleepParams, NoCopy {};
+// Island sleeping parameters, including the tuning of the rest heuristics, which is not part of the
+// API. Only the debug console can change these. See experimental::SleepParams for the rest.
+struct SleepParamsInternal : experimental::SleepParams {
+  // Speed [m/s] at or below which actor geometry counts as at rest at the end of a step. Lower is
+  // stricter: islands sleep later and creeping actors keep moving longer. Higher may freeze
+  // noticeable motion. Absolute, independent of actor size and mass.
+  double maxRestSpeed = 2.0e-5;
+
+  // Distance [m] that actor geometry may move from its rest pose during a rest window.
+  double maxRestDisplacement = 1.0e-6;
+
+  // Positions far from the origin can only change in steps of about epsilon * |x|, where epsilon is
+  // the machine epsilon of `real`, so solver rounding makes resting geometry there appear to move
+  // by a few such steps per time step. Speeds below this many rounding steps per time step, and
+  // displacements below this many rounding steps, also count as rest. In single precision, rigid
+  // actors resting in contact far from the origin need about 6 at 200 Hz, and a single noisy step
+  // restarts the rest window, so the default leaves some margin.
+  double roundingNoiseSteps = 8.0;
+
+  bool operator==(SleepParamsInternal const&) const = default;
+
+  MOCHI_STRUCT_BEGIN(mochi::SleepParamsInternal)
+  MOCHI_BASE_CLASS(mochi::experimental::SleepParams)
+
+  MOCHI_FIELD(maxRestSpeed)
+  MOCHI_ATTRIBUTE(Units("m/s"))
+  MOCHI_ATTRIBUTE(Description("Speed at or below which actor geometry counts as at rest."))
+
+  MOCHI_FIELD(maxRestDisplacement)
+  MOCHI_ATTRIBUTE(Units("m"))
+  MOCHI_ATTRIBUTE(Description("Distance actor geometry may move during a rest window."))
+
+  MOCHI_FIELD(roundingNoiseSteps)
+  MOCHI_ATTRIBUTE(Description(
+      "Rounding steps of an actor's coordinates per time step (speed) or per window "
+      "(displacement) that also count as rest."))
+
+  MOCHI_STRUCT_END()
+};
+
+// Scene-global island sleeping parameters.
+struct CSleepParams final : public SleepParamsInternal, NoCopy {};
 
 // Present on islands that are awake. Islands without it are asleep and are not simulated.
 struct TagIslandIsAwake {};
@@ -99,18 +140,8 @@ struct CWakeUpRequests : NoCopy {
 
 namespace mochi::sleep {
 
-// Positions far from the origin can only change in steps of about epsilon * |x|, where epsilon is
-// the machine epsilon of `real`, so solver rounding makes resting geometry there appear to move by
-// a few such steps per time step. Speeds below this many rounding steps per time step are treated
-// as rest. In single precision, rigid actors resting in contact far from the origin need about 6
-// at 200 Hz, and a single noisy step restarts the rest window, so this leaves some margin.
-inline constexpr real kRoundingNoiseSteps = 8_r;
-
 // Validates the sleep parameters against the scene, reporting problems through the error.
-void ValidateParams(
-    entt::registry const& reg,
-    experimental::SleepParams const& params,
-    Error& error);
+void ValidateParams(entt::registry const& reg, SleepParamsInternal const& params, Error& error);
 
 // Adds the sleep components to a newly created island. New islands are awake.
 void InitIsland(entt::registry& reg, entt::entity island);

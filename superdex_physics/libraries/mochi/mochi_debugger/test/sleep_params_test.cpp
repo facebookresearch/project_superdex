@@ -35,14 +35,9 @@ namespace {
 
 class SleepParamsTest : public MochiDebuggerTest {
  protected:
-  static constexpr SleepParams kParamsA{
-      .canSleep = true,
-      .maxRestSpeed = 0_r,
-      .minRestSteps = 5,
-      .minRestTime = 0.0};
+  static constexpr SleepParams kParamsA{.canSleep = true, .minRestSteps = 5, .minRestTime = 0.0};
   static constexpr SleepParams kParamsB{
       .canSleep = true,
-      .maxRestSpeed = 7.5e-4_r,
       .minRestSteps = 7,
       .minRestTime = 0.123456789123};
 

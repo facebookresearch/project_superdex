@@ -34,8 +34,10 @@
 #include <mochi_physics/src/mochi_group.h>
 #include <mochi_physics/src/mochi_island.h>
 #include <mochi_physics/src/mochi_rod_pose.h>
+#include <mochi_physics/src/mochi_scene.h>
 #include <mochi_physics/src/mochi_sleep.h>
 #include <mochi_physics/src/mochi_step.h>
+#include <simple_reflection/simple_reflection_console.h>
 
 #include <cstring>
 
@@ -56,6 +58,40 @@
 using namespace mochi;
 using namespace mochi::experimental;
 
+namespace {
+
+// Island sleeping parameters, including the internal ones. Designated initializers cannot name the
+// fields of SleepParamsInternal's base class.
+struct TestSleepParams {
+  bool canSleep = false;
+  double maxRestSpeed = SleepParamsInternal{}.maxRestSpeed;
+  double maxRestDisplacement = SleepParamsInternal{}.maxRestDisplacement;
+  int minRestSteps = SleepParams{}.minRestSteps;
+  double minRestTime = SleepParams{}.minRestTime;
+  double roundingNoiseSteps = SleepParamsInternal{}.roundingNoiseSteps;
+
+  operator SleepParamsInternal() const {
+    SleepParamsInternal params;
+    params.canSleep = canSleep;
+    params.maxRestSpeed = maxRestSpeed;
+    params.maxRestDisplacement = maxRestDisplacement;
+    params.minRestSteps = minRestSteps;
+    params.minRestTime = minRestTime;
+    params.roundingNoiseSteps = roundingNoiseSteps;
+    return params;
+  }
+};
+
+void SetSleepParamsInternal(Scene* scene, TestSleepParams const& params, Error& error) {
+  assert_cast<SceneImpl*>(scene)->SetSleepParamsInternal(params, error);
+}
+
+SleepParamsInternal GetSleepParamsInternal(Scene const* scene) {
+  return assert_cast<SceneImpl const*>(scene)->GetSleepParamsInternal();
+}
+
+} // namespace
+
 /***************************************************************************************************
   SleepParams
 */
@@ -71,41 +107,77 @@ TEST_F(SceneSleepParams, DefaultsDisableSleep) {
 
 TEST_F(SceneSleepParams, SetThenGet) {
   for (SleepParams const& params :
-       {SleepParams{
-            .canSleep = true,
-            .maxRestSpeed = 0_r,
-            .maxRestDisplacement = 0_r,
-            .minRestSteps = 2,
-            .minRestTime = 0.0},
-        SleepParams{
-            .canSleep = false,
-            .maxRestSpeed = 1e-2_r,
-            .maxRestDisplacement = 1e-3_r,
-            .minRestSteps = 3,
-            .minRestTime = 0.123456789123}}) {
+       {SleepParams{.canSleep = true, .minRestSteps = 2, .minRestTime = 0.0},
+        SleepParams{.canSleep = false, .minRestSteps = 3, .minRestTime = 0.123456789123}}) {
     experimental::SetSleepParams(_scene, params, test::ExpectOK{});
     EXPECT_EQ(params, experimental::GetSleepParams(_scene, test::ExpectOK{}));
+  }
+  for (TestSleepParams const& params :
+       {TestSleepParams{
+            .canSleep = true,
+            .maxRestSpeed = 0.0,
+            .maxRestDisplacement = 0.0,
+            .minRestSteps = 2,
+            .minRestTime = 0.0,
+            .roundingNoiseSteps = 0.0},
+        TestSleepParams{
+            .canSleep = false,
+            .maxRestSpeed = 1e-2,
+            .maxRestDisplacement = 1e-3,
+            .minRestSteps = 3,
+            .minRestTime = 0.123456789123,
+            .roundingNoiseSteps = 3.5}}) {
+    SetSleepParamsInternal(_scene, params, test::ExpectOK{});
+    EXPECT_EQ(static_cast<SleepParamsInternal>(params), GetSleepParamsInternal(_scene));
   }
 }
 
 TEST_F(SceneSleepParams, RejectsInvalidParams) {
-  auto const expectRejected = [&](SleepParams const& params) {
-    experimental::SetSleepParams(_scene, params, test::ExpectNotOK{});
-    EXPECT_EQ(SleepParams{}, experimental::GetSleepParams(_scene, test::ExpectOK{}))
+  auto const expectRejected = [&](TestSleepParams const& params) {
+    SetSleepParamsInternal(_scene, params, test::ExpectNotOK{});
+    EXPECT_EQ(SleepParamsInternal{}, GetSleepParamsInternal(_scene))
         << "Invalid params must not be stored.";
   };
-  expectRejected({.maxRestSpeed = -1e-4_r});
-  expectRejected({.maxRestSpeed = std::numeric_limits<real>::quiet_NaN()});
-  expectRejected({.maxRestSpeed = std::numeric_limits<real>::infinity()});
-  expectRejected({.maxRestDisplacement = -1e-6_r});
-  expectRejected({.maxRestDisplacement = std::numeric_limits<real>::quiet_NaN()});
-  expectRejected({.maxRestDisplacement = std::numeric_limits<real>::infinity()});
+  constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+  constexpr double kInfinity = std::numeric_limits<double>::infinity();
+  expectRejected({.maxRestSpeed = -1e-4});
+  expectRejected({.maxRestSpeed = kNaN});
+  expectRejected({.maxRestSpeed = kInfinity});
+  expectRejected({.maxRestDisplacement = -1e-6});
+  expectRejected({.maxRestDisplacement = kNaN});
+  expectRejected({.maxRestDisplacement = kInfinity});
   expectRejected({.minRestSteps = 0});
   expectRejected({.minRestSteps = 1});
   expectRejected({.minRestSteps = -1});
   expectRejected({.minRestTime = -0.1});
-  expectRejected({.minRestTime = std::numeric_limits<double>::quiet_NaN()});
-  expectRejected({.minRestTime = std::numeric_limits<double>::infinity()});
+  expectRejected({.minRestTime = kNaN});
+  expectRejected({.minRestTime = kInfinity});
+  expectRejected({.roundingNoiseSteps = -1.0});
+  expectRejected({.roundingNoiseSteps = kNaN});
+  expectRejected({.roundingNoiseSteps = kInfinity});
+
+  experimental::SetSleepParams(_scene, {.minRestSteps = 1}, test::ExpectNotOK{});
+  EXPECT_EQ(SleepParams{}, experimental::GetSleepParams(_scene, test::ExpectOK{}));
+}
+
+TEST_F(SceneSleepParams, PublicSetKeepsInternalParams) {
+  TestSleepParams const internal{.maxRestSpeed = 1e-3, .maxRestDisplacement = 1e-4};
+  SetSleepParamsInternal(_scene, internal, test::ExpectOK{});
+  auto& requests = assert_cast<SceneImpl*>(_scene)->GetRegistry().ctx<CWakeUpRequests>();
+  requests.wakeAll = false;
+
+  // Unchanged API parameters change nothing.
+  experimental::SetSleepParams(_scene, {}, test::ExpectOK{});
+  EXPECT_FALSE(requests.wakeAll);
+
+  SleepParams const params{.canSleep = true, .minRestSteps = 3, .minRestTime = 0.5};
+  experimental::SetSleepParams(_scene, params, test::ExpectOK{});
+  EXPECT_TRUE(requests.wakeAll);
+  EXPECT_EQ(params, experimental::GetSleepParams(_scene, test::ExpectOK{}));
+  SleepParamsInternal const stored = GetSleepParamsInternal(_scene);
+  EXPECT_EQ(internal.maxRestSpeed, stored.maxRestSpeed);
+  EXPECT_EQ(internal.maxRestDisplacement, stored.maxRestDisplacement);
+  EXPECT_EQ(internal.roundingNoiseSteps, stored.roundingNoiseSteps);
 }
 
 /***************************************************************************************************
@@ -438,8 +510,8 @@ class SceneSleep : public test::MochiSceneTestBase {
   }
 
   // A rest window of two solves without a minimum duration, for tests that judge solves directly.
-  void UseShortRestWindow(double maxRestSpeed = experimental::SleepParams{}.maxRestSpeed) {
-    experimental::SetSleepParams(
+  void UseShortRestWindow(double maxRestSpeed = SleepParamsInternal{}.maxRestSpeed) {
+    SetSleepParamsInternal(
         _scene,
         {.canSleep = true, .maxRestSpeed = maxRestSpeed, .minRestSteps = 2, .minRestTime = 0.0},
         test::ExpectOK{});
@@ -592,8 +664,7 @@ TEST_F(SceneSleep, RestRequiresSpeedAtMostThreshold) {
   Step();
   entt::entity const island = GetIsland(actor);
   auto& bounds = GetRegistry().get<CConservativeStepBounds>(GetEntity(actor->GetHandle()));
-  real const threshold =
-      StaticCast<real>(experimental::GetSleepParams(_scene, test::ExpectOK{}).maxRestSpeed);
+  real const threshold = StaticCast<real>(GetSleepParamsInternal(_scene).maxRestSpeed);
   // Centered on the origin, so that the rounding noise is below the threshold. Nothing steps after
   // this, so the overlap with the ground does not matter.
   actor->SetRootTransform(TransformRT{Real3{-0.1_r, -0.1_r, -0.1_r}}, test::ExpectOK{});
@@ -608,11 +679,11 @@ TEST_F(SceneSleep, RestRequiresSpeedAtMostThreshold) {
 TEST_F(SceneSleep, RestSpeedIncludesRoundingNoiseFarFromOrigin) {
   UseShortRestWindow();
   _scene->SetGravity(Real3{});
-  real const threshold =
-      StaticCast<real>(experimental::GetSleepParams(_scene, test::ExpectOK{}).maxRestSpeed);
+  real const threshold = StaticCast<real>(GetSleepParamsInternal(_scene).maxRestSpeed);
   // Far enough that the rounding noise is about 20 times the threshold, in either precision.
   real const farCoordinate = 20_r * threshold * StaticCast<real>(kDt) /
-      (sleep::kRoundingNoiseSteps * std::numeric_limits<real>::epsilon());
+      (StaticCast<real>(GetSleepParamsInternal(_scene).roundingNoiseSteps) *
+       std::numeric_limits<real>::epsilon());
   Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
   actor->SetRootTransform(TransformRT{Real3{farCoordinate, 1_r, 0_r}}, test::ExpectOK{});
   Step();
@@ -624,8 +695,8 @@ TEST_F(SceneSleep, RestSpeedIncludesRoundingNoiseFarFromOrigin) {
   bounds.worldAabb = Aabb{Real3{paddedCoordinate, 0_r, 0_r}, Real3{paddedCoordinate, 0_r, 0_r}};
   Aabb const aabb = actor->GetAabbWorld(test::ExpectOK{});
   real const maxCoordinate = Max(Abs(aabb.GetMin()[0]), Abs(aabb.GetMax()[0]));
-  real const roundingSpeed = sleep::kRoundingNoiseSteps * std::numeric_limits<real>::epsilon() *
-      maxCoordinate / StaticCast<real>(kDt);
+  real const roundingSpeed = StaticCast<real>(GetSleepParamsInternal(_scene).roundingNoiseSteps) *
+      std::numeric_limits<real>::epsilon() * maxCoordinate / StaticCast<real>(kDt);
   ASSERT_GT(roundingSpeed, 10_r * threshold);
 
   for (real const speedFactor : {0.9_r, 1.1_r}) {
@@ -791,7 +862,7 @@ TEST_F(SceneSleep, RestTimeAccumulatesTimeSteps) {
 TEST_F(SceneSleep, ShortQuietWindowNearApexDoesNotSleep) {
   constexpr real kThreshold = 0.03_r; // [m/s]
   constexpr double kTimeStep = 1e-4; // [s]
-  experimental::SetSleepParams(
+  SetSleepParamsInternal(
       _scene,
       {.canSleep = true, .maxRestSpeed = kThreshold, .minRestSteps = 20, .minRestTime = 0.0625},
       test::ExpectOK{});
@@ -853,8 +924,7 @@ TEST_P(SceneSleepPerType, SleepingActorHasNoConvergenceStatus) {
   EXPECT_EQ(ConvergenceStatus::None, actor->GetConvergenceStatus());
 
   // Changing the sleep parameters wakes all islands.
-  experimental::SetSleepParams(
-      _scene, {.canSleep = true, .maxRestSpeed = 2e-4_r}, test::ExpectOK{});
+  SetSleepParamsInternal(_scene, {.canSleep = true, .maxRestSpeed = 2e-4_r}, test::ExpectOK{});
   Step();
   ASSERT_TRUE(IsAwake(actor));
   EXPECT_NE(ConvergenceStatus::None, actor->GetConvergenceStatus());
@@ -923,7 +993,7 @@ TEST_P(SceneSleepMoving, DriftSlowerThanMaxRestSpeedStaysAwake) {
   // Every step looks like rest, but the drift over a rest window is far above the displacement
   // threshold.
   constexpr real kSpeed = 1e-3_r; // [m/s]
-  experimental::SetSleepParams(
+  SetSleepParamsInternal(
       _scene, {.canSleep = true, .maxRestSpeed = 10_r * kSpeed}, test::ExpectOK{});
   Actor* actor = CreateTestActor(GetParam(), /*bottomHeight=*/1_r);
   SetVelocity(actor, Real3{kSpeed, 0_r, 0_r});
@@ -949,10 +1019,9 @@ TEST_IF_P(
   // A drift in one direction below that speed passes every step's speed check, but it moves far
   // more than the rounding noise over a rest window.
   constexpr real kHeight = 100_r; // [m]
-  real const roundingSpeed = sleep::kRoundingNoiseSteps * std::numeric_limits<real>::epsilon() *
-      kHeight / StaticCast<real>(kDt);
-  ASSERT_GT(
-      roundingSpeed, 10_r * experimental::GetSleepParams(_scene, test::ExpectOK{}).maxRestSpeed);
+  real const roundingSpeed = StaticCast<real>(GetSleepParamsInternal(_scene).roundingNoiseSteps) *
+      std::numeric_limits<real>::epsilon() * kHeight / StaticCast<real>(kDt);
+  ASSERT_GT(roundingSpeed, 10_r * GetSleepParamsInternal(_scene).maxRestSpeed);
   Actor* actor = CreateTestActor(GetParam(), kHeight);
   SetVelocity(actor, Real3{0.5_r * roundingSpeed, 0_r, 0_r});
   auto const& state = GetRegistry().get<CIslandSleepState>(GetIsland(actor));
@@ -974,7 +1043,7 @@ TEST_IF_P(
 
 TEST_P(SceneSleepMoving, RotationSlowerThanMaxRestSpeedStaysAwake) {
   constexpr real kAngularSpeed = 0.1_r; // [rad/s], ~1 cm/s at the ends of an actor
-  experimental::SetSleepParams(_scene, {.canSleep = true, .maxRestSpeed = 1_r}, test::ExpectOK{});
+  SetSleepParamsInternal(_scene, {.canSleep = true, .maxRestSpeed = 1_r}, test::ExpectOK{});
   Actor* actor = CreateTestActor(GetParam(), /*bottomHeight=*/1_r);
   SetVelocity(actor, Real3{}, Real3{0_r, kAngularSpeed, 0_r});
   StepExpectIteratingAndAwake(actor, kNumSteps);
@@ -1063,7 +1132,7 @@ TEST_F(SceneSleep, SlowLightActorOnHeavyActorStaysAwake) {
   auto params = _scene->GetSolverParams();
   params.nonLinearSolver.convergenceMode = NonLinearSolverConvergenceMode::PerActorWeighted;
   _scene->SetSolverParams(params, test::ExpectOK{});
-  ASSERT_LT(experimental::GetSleepParams(_scene, test::ExpectOK{}).maxRestSpeed, kSpeed);
+  ASSERT_LT(GetSleepParamsInternal(_scene).maxRestSpeed, kSpeed);
 
   RigidActorParams actorParams;
   actorParams.colliderType = ColliderType::Box;
@@ -1092,10 +1161,10 @@ TEST_F(SceneSleep, SlowLightActorOnHeavyActorStaysAwake) {
 
 TEST_F(SceneSleep, DriftSlowerThanMaxRestSpeedStaysAwake) {
   // Fast enough that the solver iterates every step (see SceneSleepMoving), but slower than
-  // SleepParams::maxRestSpeed, so only the rest window displacement can detect it.
+  // SleepParamsInternal::maxRestSpeed, so only the rest window displacement can detect it.
   constexpr real kSpeed = 1e-3_r; // [m/s]
   constexpr int kNumSteps = 200;
-  experimental::SetSleepParams(
+  SetSleepParamsInternal(
       _scene, {.canSleep = true, .maxRestSpeed = 2_r * kSpeed}, test::ExpectOK{});
   _scene->SetGravity(Real3{});
   Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
@@ -1108,7 +1177,7 @@ TEST_F(SceneSleep, DriftSlowerThanMaxRestSpeedStaysAwake) {
 
 TEST_F(SceneSleep, SlowerThanBothThresholdsSleepsWhileMoving) {
   constexpr real kSpeed = 1e-3_r; // [m/s]
-  experimental::SetSleepParams(
+  SetSleepParamsInternal(
       _scene,
       {.canSleep = true, .maxRestSpeed = 2_r * kSpeed, .maxRestDisplacement = 1_r},
       test::ExpectOK{});
@@ -1125,8 +1194,7 @@ TEST_F(SceneSleep, SlowerThanBothThresholdsSleepsWhileMoving) {
 TEST_F(SceneSleep, SpinningInPlaceStaysAwake) {
   // The center of mass is still, but the corners move at ~14 mm/s.
   constexpr real kAngularSpeed = 0.1_r; // [rad/s]
-  experimental::SetSleepParams(
-      _scene, {.canSleep = true, .maxRestSpeed = 5e-3_r}, test::ExpectOK{});
+  SetSleepParamsInternal(_scene, {.canSleep = true, .maxRestSpeed = 5e-3_r}, test::ExpectOK{});
   _scene->SetGravity(Real3{});
   Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
   actor->SetVelocity(Real3{}, Real3{0_r, kAngularSpeed, 0_r}, test::ExpectOK{});
@@ -1226,7 +1294,7 @@ TEST_P(SceneSleepTwistingRod, SlowerThanMaxRestSpeedStaysAwake) {
   // The twist DoFs are zeroed every step, so only the frame axes, or the contact skin, record the
   // accumulated twist.
   constexpr real kTwistSpeed = 0.1_r; // [rad/s]
-  experimental::SetSleepParams(_scene, {.canSleep = true, .maxRestSpeed = 1_r}, test::ExpectOK{});
+  SetSleepParamsInternal(_scene, {.canSleep = true, .maxRestSpeed = 1_r}, test::ExpectOK{});
   _scene->SetGravity(Real3{});
   Actor* actor = CreateTestActor(ActorType::Rod, /*bottomHeight=*/1_r, GetParam());
   DynamicArray<real> velocity(actor->GetNumDofs(), 0_r);
@@ -1296,8 +1364,7 @@ TEST_F(SceneSleep, RodWithContactSkinJudgesCenterlineOnlyWithPointCloudCollider)
   entt::entity const island = GetIsland(actor);
   reg.emplace<TagUseDeformableContactSkin>(e);
   reg.emplace<CDeformedContactSkinNodes>(e).positions = {0_r, 0.1_r, 0_r, 0_r, -0.1_r, 0_r};
-  real const threshold =
-      StaticCast<real>(experimental::GetSleepParams(_scene, test::ExpectOK{}).maxRestDisplacement);
+  real const threshold = StaticCast<real>(GetSleepParamsInternal(_scene).maxRestDisplacement);
 
   for (bool hasPointCloudCollider : {false, true}) {
     SCOPED_TRACE(hasPointCloudCollider);
@@ -1477,7 +1544,7 @@ TEST_F(SceneSleep, ManyIslandsSleepInTheSameStep) {
 */
 
 TEST_F(SceneSleep, SleepsAfterMinStepsAtZeroThreshold) {
-  experimental::SetSleepParams(
+  SetSleepParamsInternal(
       _scene,
       {.canSleep = true, .maxRestSpeed = 0_r, .minRestSteps = 5, .minRestTime = 0.0},
       test::ExpectOK{});
@@ -1994,7 +2061,7 @@ static DynamicArray<WakeCase> const& GetWakeCases() {
        OnRepeat::NoWake,
        [](WakeContext& c) {
          auto params = experimental::GetSleepParams(c.scene, test::ExpectOK{});
-         params.maxRestSpeed = 2e-4_r;
+         params.minRestTime = 0.5;
          experimental::SetSleepParams(c.scene, params, test::ExpectOK{});
        }},
       {"EnableLayerContact",
@@ -2210,12 +2277,12 @@ INSTANTIATE_TEST_SUITE_P(
     });
 
 TEST_F(SceneSleep, RestoreStateKeepsRestPose) {
-  // Drifts 50 um per window: slower than SleepParams::maxRestSpeed, faster than
-  // SleepParams::maxRestDisplacement. Restoring from the middle of a window must compare against
-  // the positions recorded before the capture, not those at the capture.
+  // Drifts 50 um per window: slower than SleepParamsInternal::maxRestSpeed, faster than
+  // SleepParamsInternal::maxRestDisplacement. Restoring from the middle of a window must compare
+  // against the positions recorded before the capture, not those at the capture.
   constexpr real kSpeed = 1e-3_r; // [m/s]
   constexpr int kWindowSteps = 5;
-  experimental::SetSleepParams(
+  SetSleepParamsInternal(
       _scene,
       {.canSleep = true,
        .maxRestSpeed = 10_r * kSpeed,

@@ -654,10 +654,20 @@ experimental::SleepParams SceneImpl::GetSleepParams() const {
 }
 
 void SceneImpl::SetSleepParams(experimental::SleepParams const& params, Error& error) {
+  SleepParamsInternal merged = GetSleepParamsInternal();
+  static_cast<experimental::SleepParams&>(merged) = params;
+  SetSleepParamsInternal(merged, error);
+}
+
+SleepParamsInternal SceneImpl::GetSleepParamsInternal() const {
+  return _registry.ctx<CSleepParams const>();
+}
+
+void SceneImpl::SetSleepParamsInternal(SleepParamsInternal const& params, Error& error) {
   sleep::ValidateParams(_registry, params, error);
   MOCHI_ERROR_RETURN(error);
 
-  experimental::SleepParams& storedParams = _registry.ctx<CSleepParams>();
+  SleepParamsInternal& storedParams = _registry.ctx<CSleepParams>();
   if (storedParams == params) {
     return; // No change
   }

@@ -44,19 +44,21 @@ using namespace mochi;
 
 void sleep::ValidateParams(
     entt::registry const& reg,
-    experimental::SleepParams const& params,
+    SleepParamsInternal const& params,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
   MOCHI_ERROR_IF_NOT(
-      IsFinite(params.maxRestSpeed) && params.maxRestSpeed >= 0_r,
+      IsFinite(params.maxRestSpeed) && params.maxRestSpeed >= 0.0,
       error,
-      "Maximum rest speed (SleepParams::maxRestSpeed) must be finite and "
-      "non-negative.");
+      "Maximum rest speed (maxRestSpeed) must be finite and non-negative.");
   MOCHI_ERROR_IF_NOT(
-      IsFinite(params.maxRestDisplacement) && params.maxRestDisplacement >= 0_r,
+      IsFinite(params.maxRestDisplacement) && params.maxRestDisplacement >= 0.0,
       error,
-      "Maximum rest displacement (SleepParams::maxRestDisplacement) must be finite and "
-      "non-negative.");
+      "Maximum rest displacement (maxRestDisplacement) must be finite and non-negative.");
+  MOCHI_ERROR_IF_NOT(
+      IsFinite(params.roundingNoiseSteps) && params.roundingNoiseSteps >= 0.0,
+      error,
+      "Rounding noise steps (roundingNoiseSteps) must be finite and non-negative.");
   MOCHI_ERROR_IF_NOT(
       params.minRestSteps >= 2,
       error,
@@ -82,7 +84,7 @@ void sleep::InitIsland(entt::registry& reg, entt::entity island) {
 }
 
 static void
-CountRestSolve(experimental::SleepParams const& params, CIslandSleepState& state, double timeStep) {
+CountRestSolve(SleepParamsInternal const& params, CIslandSleepState& state, double timeStep) {
   if (state.numConsecutiveRestSteps < params.minRestSteps) {
     ++state.numConsecutiveRestSteps;
   }
@@ -242,8 +244,9 @@ static void ApplyWakeRequests(entt::registry& reg) {
 }
 
 // Distance [m] that rounding noise can move the actor's geometry.
-[[nodiscard]] static real GetRoundingNoise(entt::registry const& reg, entt::entity e) {
-  return sleep::kRoundingNoiseSteps * std::numeric_limits<real>::epsilon() *
+[[nodiscard]] static real
+GetRoundingNoise(real roundingNoiseSteps, entt::registry const& reg, entt::entity e) {
+  return roundingNoiseSteps * std::numeric_limits<real>::epsilon() *
       MaxAbsCoordinate(GetGeometryWorldAabb(reg, e));
 }
 
@@ -567,12 +570,13 @@ static void ForEachJudgedActor(
 [[nodiscard]] static bool AreAllActorsAtRest(
     entt::registry const& reg,
     CIslandDescendants const& descendants,
-    real threshold,
+    SleepParamsInternal const& params,
     double timeStep) {
   auto const& convergenceStatusStorage = reg.storage<CConvergenceStatus>();
   MOCHI_ASSERT_VERBOSE(timeStep > 0.0);
+  real const threshold = StaticCast<real>(params.maxRestSpeed);
   // Rounding noise speed [1/s] of a coordinate of 1 m.
-  real const roundingSpeedPerMeter = sleep::kRoundingNoiseSteps *
+  real const roundingSpeedPerMeter = StaticCast<real>(params.roundingNoiseSteps) *
       std::numeric_limits<real>::epsilon() / StaticCast<real>(timeStep);
   bool atRest = true;
   ForEachJudgedActor(
@@ -604,8 +608,7 @@ static void JudgeLastSolves(entt::registry& reg) {
   bool const areSpeedsValid = timeStep > 0.0 && IsFinite(timeStep) && IsFinite(time.DeltaTime());
   for (auto&& [island, state, descendants] :
        reg.view<CIslandSleepState, CIslandDescendants const, TagIslandIsAwake const>().each()) {
-    if (areSpeedsValid &&
-        AreAllActorsAtRest(reg, descendants, StaticCast<real>(params.maxRestSpeed), timeStep)) {
+    if (areSpeedsValid && AreAllActorsAtRest(reg, descendants, params, timeStep)) {
       CountRestSolve(params, state, timeStep);
     } else {
       ResetRestHistory(state);
@@ -705,7 +708,9 @@ static void StartRestWindow(
     entt::registry const& reg,
     CIslandDescendants const& descendants,
     Span<real const> restPose,
-    real threshold) {
+    SleepParamsInternal const& params) {
+  real const threshold = StaticCast<real>(params.maxRestDisplacement);
+  real const roundingNoiseSteps = StaticCast<real>(params.roundingNoiseSteps);
   bool atRest = true;
   size_t offset = 0;
   ForEachJudgedActor(reg, descendants, [&](entt::entity e, CConservativeStepBounds const&) {
@@ -723,7 +728,7 @@ static void StartRestWindow(
         reg.get<CRootTransform const>(e).worldFromLocal,
         restPose.subspan(offset + kNumTransformValues, actorRestPoseSize));
     offset += kNumTransformValues + actorRestPoseSize;
-    atRest = displacement <= Max(threshold, GetRoundingNoise(reg, e));
+    atRest = displacement <= Max(threshold, GetRoundingNoise(roundingNoiseSteps, reg, e));
     return atRest;
   });
   return atRest && offset == restPose.size();
@@ -773,11 +778,7 @@ static void SleepRestingIslands(entt::registry& reg) {
       }
       continue;
     }
-    if (AreAllActorsAtRestPose(
-            reg,
-            descendants,
-            MakeConstSpan(state.restPose),
-            StaticCast<real>(params.maxRestDisplacement))) {
+    if (AreAllActorsAtRestPose(reg, descendants, MakeConstSpan(state.restPose), params)) {
       ClearRestPose(state);
       PutIslandToSleep(reg, island);
     } else {

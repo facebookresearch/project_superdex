@@ -482,14 +482,14 @@ fn experimental::EffectiveCoefficientOfRestitution(real normalViscousDampingCoef
 // skipped by @ref Scene::Step until something wakes it (e.g. an actor, constraint or scene setting
 // changes through the API, or an awake actor comes into contact with it).
 //
-// @details A step is at rest if, at its end, no actor geometry moves faster than @ref maxRestSpeed.
-// Steps in which the solver diverged never count. Quasistatic steps do not count because they have
-// no finite duration. The first rest step of a window records the positions of the island's
-// actors. Once consecutive rest steps satisfy both @ref minRestSteps and @ref minRestTime, the
-// island goes to sleep if no actor geometry moved farther than @ref maxRestDisplacement from the
-// recorded positions. Otherwise it records new positions and starts a new window with the current
-// step as its first, so motion slower than @ref maxRestSpeed that adds up over time keeps the island
-// awake. An island that is already at rest sleeps after one window.
+// @details An island goes to sleep once it has been at rest for both @ref minRestSteps consecutive
+// steps and @ref minRestTime. Two heuristics judge rest. A velocity-based heuristic requires that
+// the geometry of every actor in the island is barely moving at the end of each step. A second
+// heuristic prevents drift by comparing the actors' positions over the rest window, so motion too
+// slow to notice in any single step, but that adds up over time, keeps the island awake. Both allow
+// for floating-point rounding, which makes resting geometry jitter more the farther it is from the
+// origin, especially in single precision. Steps in which the solver diverged never count.
+// Quasistatic steps do not count because they have no finite duration.
 //
 // @warning Island sleeping is experimental and may change or be removed without warning.
 //
@@ -500,53 +500,17 @@ fn experimental::EffectiveCoefficientOfRestitution(real normalViscousDampingCoef
 // @note Islands do not sleep while the scene is recording, so recording can change the simulation results.
 // @note Sleeping is not supported in differentiable scenes or in scenes owned by an
 // @ref experimental::IKSolver.
+// @note With @ref IntegrationMethod::SymplecticDIRK12 and @ref IntegrationMethod::SymplecticDIRK22,
+// the end-of-step velocity can greatly exceed the actual motion, so islands sleep late or not at
+// all.
+// @warning Rest is judged from the geometry represented by collision bounds, and may miss motion of
+// other visual geometry.
 //
 // @see experimental::GetSleepParams, experimental::SetSleepParams
 struct experimental::SleepParams [equality(default)] {
 
   // @brief Whether islands are allowed to sleep.
   bool canSleep = false;
-
-  // @brief Speed [m/s] at or below which an island is judged to be at rest.
-  //
-  // @details A step is at rest if no point of any actor in the island moves faster than this speed
-  // at the end of the step. Lower values are stricter: islands sleep later, and slowly creeping
-  // actors keep moving longer. Higher values may freeze noticeable motion.
-  //
-  // @note Must be finite and non-negative.
-  // @note This is an absolute speed threshold, independent of actor size and mass.
-  // @note Far from the origin, rounding makes resting geometry jitter by a few units in the last
-  // place per step. An actor also counts as at rest while its speed is below a few such rounding
-  // steps per time step, i.e. a small multiple of epsilon * (largest coordinate of its step bounds)
-  // / timestep, where epsilon is the machine epsilon of the build's floating-point precision. In
-  // single precision (the default), at a 10 ms timestep this is on the order of 0.1 mm/s at 1 m,
-  // 1 mm/s at 10 m and 10 mm/s at 100 m, and it grows with the step rate. In double precision it is
-  // negligible.
-  // @note For rods without a contact skin, twist counts as motion of the rod's material at the
-  // radius of gyration sqrt(@ref RodMaterialParams::linearRotationalInertia /
-  // @ref RodMaterialParams::linearDensity), the radius at which the rod's mass has the kinetic
-  // energy of its twist. The speed of a contact skin includes twist.
-  // @note With @ref IntegrationMethod::SymplecticDIRK12 and @ref IntegrationMethod::SymplecticDIRK22,
-  // the end-of-step velocity can greatly exceed the actual motion, so islands sleep late or not at
-  // all.
-  // @warning Speeds are measured over the geometry represented by collision bounds and may
-  // omit motion of other visual geometry.
-  double maxRestSpeed = 2.0e-5;
-
-  // @brief Distance [m] that actor geometry may move during a rest window before sleeping.
-  //
-  // @details At the first rest step of a window, the island records the positions of its actors.
-  // At the end of the window, it goes to sleep only if no point of any actor's geometry is farther
-  // than this from its recorded position. This catches motion that stays below @ref maxRestSpeed
-  // but adds up, such as slow creep, or motion that happens only in the occasional steps in which
-  // the solver iterates.
-  //
-  // @note Must be finite and non-negative.
-  // @note Like @ref maxRestSpeed, this is raised to a few rounding steps of the actor's coordinates
-  // far from the origin, i.e. a small multiple of epsilon * (largest coordinate of its step
-  // bounds). In single precision, this is on the order of 10 um at 10 m and 0.1 mm at 100 m.
-  // @note Rod twist counts like it does for @ref maxRestSpeed.
-  double maxRestDisplacement = 1.0e-6;
 
   // @brief Number of consecutive rest steps required before an island goes to sleep.
   //

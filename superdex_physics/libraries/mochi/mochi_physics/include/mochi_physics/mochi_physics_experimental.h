@@ -1359,10 +1359,6 @@ IsValidNewtonEulerTerms(NewtonEulerTerms const* newtonEulerTerms, Context* conte
 struct SleepParams {
   bool canSleep = false;
 
-  double maxRestSpeed = 2.0e-5;
-
-  double maxRestDisplacement = 1.0e-6;
-
   int minRestSteps = 20;
 
   double minRestTime = 0.2;

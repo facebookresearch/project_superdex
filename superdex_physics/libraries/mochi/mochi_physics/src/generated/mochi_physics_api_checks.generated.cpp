@@ -1398,8 +1398,6 @@ static_assert(std::is_same_v<decltype(&mochi::experimental::EffectiveCoefficient
 
 // struct mochi::experimental::SleepParams
 static_assert(std::is_same_v<decltype(&mochi::experimental::SleepParams::canSleep), bool mochi::experimental::SleepParams::*>, "\n  ERROR: Field mochi::experimental::SleepParams::canSleep is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::experimental::SleepParams::maxRestSpeed), double mochi::experimental::SleepParams::*>, "\n  ERROR: Field mochi::experimental::SleepParams::maxRestSpeed is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::experimental::SleepParams::maxRestDisplacement), double mochi::experimental::SleepParams::*>, "\n  ERROR: Field mochi::experimental::SleepParams::maxRestDisplacement is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::experimental::SleepParams::minRestSteps), int mochi::experimental::SleepParams::*>, "\n  ERROR: Field mochi::experimental::SleepParams::minRestSteps is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::experimental::SleepParams::minRestTime), double mochi::experimental::SleepParams::*>, "\n  ERROR: Field mochi::experimental::SleepParams::minRestTime is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
@@ -1978,8 +1976,6 @@ MOCHI_API void mochi::CheckPhysicsDslDefaultValues() {
   {
     mochi::experimental::SleepParams params{};
     MOCHI_ASSERT((params.canSleep == bool(false)), "DSL default value for SleepParams::canSleep doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.maxRestSpeed, 2e-5, "DSL default value for SleepParams::maxRestSpeed doesn't match C++ default. DSL says 2e-5, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.maxRestDisplacement, 1e-6, "DSL default value for SleepParams::maxRestDisplacement doesn't match C++ default. DSL says 1e-6, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
     MOCHI_ASSERT((params.minRestSteps == int(20)), "DSL default value for SleepParams::minRestSteps doesn't match C++ default. DSL says 20, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
     MOCHI_ASSERT_EQ(params.minRestTime, 0.2, "DSL default value for SleepParams::minRestTime doesn't match C++ default. DSL says 0.2, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }

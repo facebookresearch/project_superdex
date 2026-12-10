@@ -22,9 +22,11 @@
 #include "mochi_ecs.h"
 #include "mochi_scene_debugger.h"
 #include "mochi_scene_recorder.h"
+#include "mochi_sleep.h"
 
 #include <mochi_core/utils/guarded.h>
 #include <mochi_core/utils/reflection.h>
+#include <mochi_core/utils/reflection_error.h>
 #include <mochi_physics/mochi_physics.h>
 #include <mochi_physics/mochi_physics_experimental.h>
 
@@ -239,7 +241,10 @@ class SceneImpl final : public Scene {
       Error& error);
   [[nodiscard]] experimental::DebugStats GetDebugStats() const;
   [[nodiscard]] experimental::SleepParams GetSleepParams() const;
+  // Replaces only the API's parameters, keeping the internal tuning.
   void SetSleepParams(experimental::SleepParams const& params, Error& error);
+  [[nodiscard]] SleepParamsInternal GetSleepParamsInternal() const;
+  void SetSleepParamsInternal(SleepParamsInternal const& params, Error& error);
   void ApplyImprovedConvergenceSettings(bool logWarnings = false);
   // Restore two captured states so that curr becomes the TimeStep::Current state and prev becomes
   // the TimeStep::Previous state, with constraint/controller targets set as they would be at the
@@ -399,6 +404,7 @@ class SceneImpl final : public Scene {
  public:
   MOCHI_STRUCT_BEGIN(mochi::SceneImpl)
   MOCHI_BASE_CLASS(mochi::Scene)
+
   // Scene thread only. The scene keeps a retired debugger alive until its next debugger update.
   MOCHI_PROPERTY("debug", (+[](SceneImpl const& self) -> dbg::SceneDebugger& {
                    auto debugger = self.GetDebugger();
@@ -408,6 +414,20 @@ class SceneImpl final : public Scene {
                    return *debugger;
                  }))
   MOCHI_ATTRIBUTE(NoSerialize)
+
+  // Replaces the API's property to also expose the internal tuning of the rest heuristics.
+  MOCHI_REMOVE_FIELD("sleepParams")
+  MOCHI_PROPERTY_WITH_ERROR(
+      "sleepParams",
+      (+[](SceneImpl const& self, Error&) { return self.GetSleepParamsInternal(); }),
+      (+[](SceneImpl& self, SleepParamsInternal const& params, Error& error) {
+        self.SetSleepParamsInternal(params, error);
+      }))
+  MOCHI_ATTRIBUTE(NoSerialize)
+  MOCHI_ATTRIBUTE(Description(
+      "Island sleeping parameters, including the internal tuning of the rest heuristics. Setting "
+      "them wakes all islands if they change."))
+
   MOCHI_STRUCT_END()
 };
 

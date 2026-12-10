@@ -27,8 +27,6 @@
 
 #include <imguios/imguios.h>
 
-#include <limits>
-
 using namespace mochi;
 using namespace mochi::dbg;
 
@@ -188,27 +186,6 @@ static void AddIslandProperties(UiState& state) {
   if (UiCheckbox("Can Sleep", &islands.edit.canSleep, "Whether islands are allowed to sleep.")) {
     state.client->SetSleepParams(islands.edit);
   }
-
-  double maxRestSpeed = islands.edit.maxRestSpeed;
-  ImGui::SetNextItemWidth(kInputWidth);
-  if (ImGui::InputDouble("Max Rest Speed [m/s]", &maxRestSpeed, 0.0, 0.0, "%g") &&
-      maxRestSpeed >= 0.0 && maxRestSpeed <= std::numeric_limits<real>::max()) {
-    islands.edit.maxRestSpeed = maxRestSpeed;
-  }
-  sendOnRelease(
-      "An actor is at rest during a step if no part of its geometry moved faster than this speed. "
-      "An island can sleep once all of its actors have been at rest long enough.");
-
-  double maxRestDisplacement = islands.edit.maxRestDisplacement;
-  ImGui::SetNextItemWidth(kInputWidth);
-  if (ImGui::InputDouble("Max Rest Displacement [m]", &maxRestDisplacement, 0.0, 0.0, "%g") &&
-      maxRestDisplacement >= 0.0 && maxRestDisplacement <= std::numeric_limits<real>::max()) {
-    islands.edit.maxRestDisplacement = maxRestDisplacement;
-  }
-  sendOnRelease(
-      "An island records its actors' positions at the first rest step of its rest window. At the "
-      "end of the window, it can sleep only if no point is farther than this from its recorded "
-      "position.");
 
   ImGui::SetNextItemWidth(kInputWidth);
   auto minSteps = islands.edit.minRestSteps;
