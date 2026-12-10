@@ -177,6 +177,7 @@ void RecenterSolutionUsingRigidTransformEval(
     ecs::RequiredTag<TagSoftActor>,
     ecs::Excluded<TagRomActor>,
     CRecenteringParams const& params,
+    CSoftMaterialParams const& material,
     CSimplicialMesh const& simplicial,
     CLocal2GlobalMap const& l2g,
     CRigidTransformEvalPoint const& pivot,
@@ -188,7 +189,7 @@ void RecenterSolutionUsingRigidTransformEval(
     CVelocitySlice<real, TimeStep::Previous>& prevVel,
     CIntegrationVelocitySlices<DisplacementLayer::Default>& intVels,
     CRigidTransformEval& pivotEval,
-    CBoundingVolume* bounds);
+    CBoundingVolume& bounds);
 
 // Get SoftMaterialParams from CSoftMaterialParams
 void GetMaterialParams(CSoftMaterialParams const& material, SoftMaterialParams& outParams);

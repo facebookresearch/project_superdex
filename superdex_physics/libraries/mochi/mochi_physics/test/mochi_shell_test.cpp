@@ -73,6 +73,13 @@ TEST_F(MochiShellActorUnitCubeScene, GetSetNodeVelocitiesLocal) {
   EXPECT_SPAN_EQ(_actor->GetNodeVelocitiesLocal(ErrorAssert{}), MakeConstSpan(velocities));
 }
 
+TEST_F(MochiShellActorUnitCubeScene, RecenteringSkipsRoundingNoiseFarFromOrigin) {
+  _actor->SetRootTransform(TransformRT{Real3{1000_r, 0_r, 0_r}}, test::ExpectOK{});
+  test::ExpectRecenteringSkipsRoundingNoise(_scene, _actor, kSpaceDim3, {}, [&](real speed) {
+    test::SetRigidNodeVelocitiesLocal(_actor, Real3{speed, 0_r, 0_r}, Real3{}, Real3{});
+  });
+}
+
 TEST_F(MochiShellActorUnitCubeScene, ShellActorFreefall) {
   // Simulate with a gravitational acceleration in all three directions.
   Real3 constexpr kGravity = {1_r, 2_r, 3_r};

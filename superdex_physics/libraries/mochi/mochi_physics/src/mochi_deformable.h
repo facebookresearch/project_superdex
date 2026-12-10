@@ -58,17 +58,28 @@ void UpdateMaxGeometrySpeed(
 // Index of the reference node closest to the centroid of all reference nodes.
 [[nodiscard]] int FindRecenteringPivotNode(Span<Real3 const> referenceNodes);
 
+// Pivot translation [m] below which recentering is skipped because it would mostly add rounding
+// noise. Recentering rounds the root translation and moves all local positions the opposite way,
+// which re-rounds every world-space node position by up to about one rounding step of its largest
+// coordinate. Recentering for pivot motion of only a few such steps would mostly add noise, which
+// can feed back into the pivot motion of a resting actor and keep it recentering every step. The
+// floor is 8 rounding steps of the largest absolute coordinate of the root translation and the
+// actor's world-space bounds.
+[[nodiscard]] real GetRecenteringNoiseFloor(
+    TransformRT const& worldFromLocal,
+    CBoundingVolume const& bounds);
+
 // Translate the root transform so that a pivot node with local displacement `pivotDisplacement`
 // returns to its reference position, moving the previous-step root transform and the local bounds
-// (if any) along with the local frame. Returns the translation the caller must add to all stored
-// local positions, including those of previous steps, or nullopt if recentering is disabled or the
-// pivot has not moved beyond `params.translationEpsilon`. Velocities are unaffected by a
-// translation of the local frame.
+// along with the local frame. Returns the translation the caller must add to all stored local
+// positions, including those of previous steps, or nullopt if recentering is disabled or the pivot
+// has not moved beyond both `params.translationEpsilon` and GetRecenteringNoiseFloor. Velocities
+// are unaffected by a translation of the local frame.
 [[nodiscard]] std::optional<Real3> TranslateRootForRecentering(
     CRecenteringParams const& params,
     Real3 const& pivotDisplacement,
     CRootTransform& root,
-    CBoundingVolume* bounds);
+    CBoundingVolume& bounds);
 
 // (Actors with a deforming surface) Set up normals of all active collision points.
 template <bool kIsSync, typename DiscretizationT>

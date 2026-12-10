@@ -156,7 +156,7 @@ void mochi::shell::RecenterSolutionUsingPivotNode(
     CDisplacementSlice<real, TimeStep::Current>& currDispl,
     CDisplacementSlice<real, TimeStep::Previous>& prevDispl,
     CIntegrationDisplacementSlices& intDispls,
-    CBoundingVolume* bounds) {
+    CBoundingVolume& bounds) {
   MOCHI_PROFILE_SCOPE();
   std::optional<Real3> const shift = deformable::TranslateRootForRecentering(
       params, Unflatten<Real3 const>(currDispl.value.GetConstSpan())[pivot.index], root, bounds);

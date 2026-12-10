@@ -35,6 +35,7 @@
 #include <gtest/gtest.h>
 
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 
@@ -233,6 +234,42 @@ void ExpectRecenteringPreservesWorldMotion(
       Norm(
           recentered->GetRootTransform().GetTranslation() - worldFromLocalInitial.GetTranslation()),
       minRecenteringDistance);
+}
+
+// Expect that recentering `actor` with `params` ignores pivot motion of a few rounding steps of the
+// actor's largest world-space coordinate, which recentering would mostly re-round, and recenters
+// once the motion has accumulated over many steps. `setMotion(speed)` gives the actor a rigid
+// motion in which its nodes move at up to `speed` [m/s].
+template <typename SetMotionFn>
+void ExpectRecenteringSkipsRoundingNoise(
+    Scene* scene,
+    Actor* actor,
+    int numFieldsPerNode,
+    RecenteringParams const& params,
+    SetMotionFn const& setMotion) {
+  scene->SetGravity({});
+  actor->SetRecenteringParams(params, ExpectOK{});
+  // Otherwise, the solver stops at the initial guess of such slow motion and the actor stops.
+  SolverParams solverParams = scene->GetSolverParams();
+  solverParams.nonLinearSolver.absTol = 0_r;
+  scene->SetSolverParams(solverParams, ExpectOK{});
+  real maxAbsCoordinate = 0_r;
+  for (Real3 const& node : GetWorldNodePositions(*actor, numFieldsPerNode)) {
+    maxAbsCoordinate = Max(maxAbsCoordinate, Max(Abs(node)));
+  }
+  real constexpr kDt = 0.01_r;
+  setMotion(2_r * std::numeric_limits<real>::epsilon() * maxAbsCoordinate / kDt);
+  TransformRT const initial = actor->GetRootTransform();
+  // Each step recenters for the motion of the steps before it, so the third step sees a motion of 4
+  // rounding steps.
+  for (int i = 0; i < 3; ++i) {
+    scene->Step(kDt);
+  }
+  EXPECT_EQ(actor->GetRootTransform(), initial) << "Recentered for rounding noise";
+  for (int i = 0; i < 100 && actor->GetRootTransform() == initial; ++i) {
+    scene->Step(kDt);
+  }
+  EXPECT_NE(actor->GetRootTransform(), initial) << "Never recentered";
 }
 
 // This generic test fixture simply creates a mochi::Context instance.

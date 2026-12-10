@@ -997,6 +997,7 @@ void mochi::soft::RecenterSolutionUsingRigidTransformEval(
     ecs::RequiredTag<TagSoftActor>,
     ecs::Excluded<TagRomActor>,
     CRecenteringParams const& params,
+    CSoftMaterialParams const& material,
     CSimplicialMesh const& simplicial,
     CLocal2GlobalMap const& l2g,
     CRigidTransformEvalPoint const& pivot,
@@ -1008,7 +1009,7 @@ void mochi::soft::RecenterSolutionUsingRigidTransformEval(
     CVelocitySlice<real, TimeStep::Previous>& prevVel,
     CIntegrationVelocitySlices<DisplacementLayer::Default>& intVels,
     CRigidTransformEval& pivotEval,
-    CBoundingVolume* bounds) {
+    CBoundingVolume& bounds) {
   MOCHI_PROFILE_SCOPE();
   if (!params.useRecentering) {
     return;
@@ -1023,13 +1024,22 @@ void mochi::soft::RecenterSolutionUsingRigidTransformEval(
   TransformRT newPivot = pivotEval.value;
   TransformRT const deltaPivot = newPivot * Invert(refPivot);
 
-  // Early out if the evaluation point hasn't rotated or translated far enough
-  bool hasEnoughTranslation =
-      !NearEqual(Real3{}, deltaPivot.GetTranslation(), params.translationEpsilon);
+  // Early out unless the pivot has moved beyond both the user's thresholds and the rounding noise
+  // that recentering would add. A rotation moves nodes by up to its angle times the actor's radius,
+  // approximated by half the diagonal of its bounds. Linear elasticity is not rotation invariant,
+  // so it would see any rotation left in the local frame as strain. Its rotations are recentered
+  // regardless of rounding noise.
+  real const noiseFloor = deformable::GetRecenteringNoiseFloor(root.worldFromLocal, bounds);
+  bool hasEnoughTranslation = !NearEqual(
+      newPivot.GetTranslation(), refPivotPos, Max(params.translationEpsilon, noiseFloor));
   Real3 rotationAxis = {};
   real rotationAngle = 0_r; // radians
   deltaPivot.GetRotation().ToAxisAngle(&rotationAxis, &rotationAngle);
-  real rotationEps = kRadiansPerDegree * params.rotationEpsilonDeg;
+  bool const isLinearElastic =
+      GetSoftMaterialType(material.params) == SoftMaterialType::LinearElastic;
+  real const rotationNoiseFloor =
+      isLinearElastic ? 0_r : noiseFloor / Norm(GetAabb(bounds.localShape).GetHalfExtents());
+  real rotationEps = Max(kRadiansPerDegree * params.rotationEpsilonDeg, rotationNoiseFloor);
   bool hasEnoughRotation = !NearEqual(0_r, rotationAngle, rotationEps);
   if (!hasEnoughRotation && !hasEnoughTranslation) {
     return;
@@ -1071,9 +1081,7 @@ void mochi::soft::RecenterSolutionUsingRigidTransformEval(
   }
 
   // Update the local bounding volume (an Obb for soft actors)
-  if (bounds) {
-    bounds->localShape = TransformShape(newLocalFromOldLocal, bounds->localShape);
-  }
+  bounds.localShape = TransformShape(newLocalFromOldLocal, bounds.localShape);
 }
 
 template <class EvalPointT>

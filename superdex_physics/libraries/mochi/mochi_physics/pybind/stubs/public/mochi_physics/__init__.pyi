@@ -5323,6 +5323,14 @@ class RecenteringParams:
     the centroid of the reference mesh. Because that pivot carries no rotation, they
     recenter translation only and :attr:`rotation_epsilon_deg` has no effect.
 
+    Recentering re-rounds the actor's positions, so it is skipped until the pivot
+    moves more than a few rounding steps of the actor's largest world-space
+    coordinate, even if both thresholds are zero. In single precision, this noise
+    floor is about 1 mm at 1 km from the origin. It is negligible in double
+    precision. Soft actors with a linear elastic material still recenter any
+    rotation, since their material would see a rotation left in the local frame as
+    strain.
+
     Note:
         World-space boundary condition targets remain valid under recentering.
         Targets recomputed from the current root transform (e.g. by re-adding
@@ -5339,9 +5347,9 @@ class RecenteringParams:
         When recentering is enabled, the root transform follows the actor, and
         local-space data (displacements, DoF values, and node positions) are
         expressed relative to it. For soft actors it rotates and translates, so
-        local-space displacements reflect only deformation. For shell and rod actors
-        it only translates, so local-space displacements still include global
-        rotation.
+        local-space displacements reflect deformation and any rigid motion below the
+        thresholds or the noise floor. For shell and rod actors it only translates,
+        so local-space displacements still include global rotation.
 
     See Also:
         :meth:`~superdex.physics.Actor.get_recentering_params`,

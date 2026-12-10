@@ -239,7 +239,7 @@ void RecenterSolutionUsingPivotNode(
     CRodPose<TimeStep::Current>& currPose,
     CRodPose<TimeStep::Previous>& prevPose,
     CIntegrationRodPoses& intPoses,
-    CBoundingVolume* bounds) {
+    CBoundingVolume& bounds) {
   MOCHI_PROFILE_SCOPE();
   static_assert(fem::kNumRodFields == 4);
   Real4 const u = Unflatten<Real4 const>(currPose.value.displacements.GetConstSpan())[pivot.index];

@@ -1145,6 +1145,107 @@ INSTANTIATE_TEST_SUITE_P(
             .rotationEpsilonDeg = 1_r}),
     [](::testing::TestParamInfo<RecenteringTestCase> const& info) { return info.param.name; });
 
+struct RecenteringNoiseTestCase {
+  std::string name;
+  Real3 translation;
+  bool isRotating = false;
+  // Offset of the cube's reference mesh from its local origin.
+  Real3 meshOffset = {};
+  // A threshold far above any motion of the cube leaves only rotations to trigger recentering.
+  real translationEpsilon = 0_r;
+};
+
+class MochiSoftRecenteringNoiseTest
+    : public test::MochiSceneTestBase,
+      public ::testing::WithParamInterface<RecenteringNoiseTestCase> {};
+
+TEST_P(MochiSoftRecenteringNoiseTest, SkipsMotionWithinRoundingNoise) {
+  RecenteringNoiseTestCase const& testCase = GetParam();
+  auto [coords, connectivity] = test::CreateMinimalTetMeshUnitCube();
+  for (Real3& node : coords) {
+    node += testCase.meshOffset;
+  }
+  SoftActorParams actorParams;
+  actorParams.shape = _mochiContext->CreateTetMeshShape(
+      Flatten(MakeSpan(coords)), Flatten(MakeSpan(connectivity)), test::ExpectOK{});
+  actorParams.worldFromLocal.SetTranslation(testCase.translation);
+  Actor* const actor = _scene->CreateSoftActor(actorParams, test::ExpectOK{});
+  RecenteringParams const params{.translationEpsilon = testCase.translationEpsilon};
+  test::ExpectRecenteringSkipsRoundingNoise(_scene, actor, kSpaceDim3, params, [&](real speed) {
+    Real3 const center = actor->GetRigidCenterOfMassLocal(test::ExpectOK{});
+    // Spin about the center, where the unit cube's corners are farthest at sqrt(3) / 2.
+    real const angularSpeed = speed / (0.5_r * Sqrt(3_r));
+    test::SetRigidNodeVelocitiesLocal(
+        actor,
+        testCase.isRotating ? Real3{} : Real3{speed, 0_r, 0_r},
+        testCase.isRotating ? Real3{0_r, 0_r, angularSpeed} : Real3{},
+        center);
+  });
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    MochiSoftRecenteringNoiseTest,
+    MochiSoftRecenteringNoiseTest,
+    ::testing::Values(
+        RecenteringNoiseTestCase{.name = "Translating", .translation = {}},
+        RecenteringNoiseTestCase{
+            .name = "TranslatingFarFromOrigin",
+            .translation = {1000_r, 0_r, 0_r}},
+        RecenteringNoiseTestCase{
+            .name = "Rotating",
+            .translation = {},
+            .isRotating = true,
+            .translationEpsilon = 1_r},
+        RecenteringNoiseTestCase{
+            .name = "RotatingFarFromOrigin",
+            .translation = {1000_r, 0_r, 0_r},
+            .isRotating = true,
+            .translationEpsilon = 1_r},
+        // Spinning in place moves the local origin 10 m from the cube, but not the pivot.
+        RecenteringNoiseTestCase{
+            .name = "RotatingFarFromLocalOrigin",
+            .translation = {},
+            .isRotating = true,
+            .meshOffset = {10_r, 0_r, 0_r}}),
+    [](::testing::TestParamInfo<RecenteringNoiseTestCase> const& info) { return info.param.name; });
+
+class MochiSoftRecenteringLinearElasticTest : public test::MochiSceneTestBase {};
+
+// Linear elasticity is not rotation invariant, so a rotation left in the local frame would show up
+// as strain. A small, stiff linear elastic cube 1 km from the origin, whose rounding noise spans
+// about 4 degrees, must still recenter a rigid rotation of 0.5 degrees instead of storing elastic
+// energy.
+TEST_F(MochiSoftRecenteringLinearElasticTest, RecentersRotationsWithinRoundingNoise) {
+  _scene->SetGravity({});
+  auto const createRotatedCube = [&](Real3 const& translation, bool useRecentering) {
+    SoftActorParams params;
+    params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext, Real3{1_r, 1_r, 1_r} / 64_r);
+    params.worldFromLocal.SetTranslation(translation);
+    params.material.type = SoftMaterialType::LinearElastic;
+    params.material.linearElastic.youngsModulus = 1e9_r;
+    Actor* const actor = _scene->CreateSoftActor(params, test::ExpectOK{});
+    actor->SetRecenteringParams({.useRecentering = useRecentering}, test::ExpectOK{});
+    actor->RegisterQuery(QueryType::ElasticEnergy, test::ExpectOK{});
+    Real3 const center = actor->GetRigidCenterOfMassLocal(test::ExpectOK{});
+    TransformRT const rotation{
+        Quaternion::FromAxisAngle(Real3{0_r, 0_r, 1_r}, 0.5_r * kRadiansPerDegree)};
+    DynamicArray<Real3> positions;
+    for (Real3 const& node : Unflatten<Real3 const>(actor->GetMesh().coordinates)) {
+      positions.push_back(center + rotation.TransformDirection(node - center));
+    }
+    actor->SetNodePositionsLocal(Flatten(MakeConstSpan(positions)), test::ExpectOK{});
+    return actor;
+  };
+  Actor* const recentered = createRotatedCube(Real3{1000_r, 0_r, 0_r}, true);
+  Actor* const fixed = createRotatedCube(Real3{1000_r, 1_r, 0_r}, false);
+  // The cube's elastic period is about 15 us, so a much shorter step keeps the pose instead of
+  // relaxing it to equilibrium.
+  _scene->Step(1e-7_r);
+  real const rotationEnergy = fixed->GetElasticEnergy(test::ExpectOK{});
+  ASSERT_GT(rotationEnergy, 0_r);
+  EXPECT_LT(recentered->GetElasticEnergy(test::ExpectOK{}), 1e-3_r * rotationEnergy);
+}
+
 // Unlike the cube, a single tetrahedron has no central symmetry, so its center-of-volume moves
 // through the material as it rotates within its local frame. Linear elasticity is not rotation
 // invariant, so any rotation left in the local frame shows up as strain.

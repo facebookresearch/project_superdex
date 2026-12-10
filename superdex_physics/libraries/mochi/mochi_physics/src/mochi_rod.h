@@ -314,7 +314,7 @@ void RecenterSolutionUsingPivotNode(
     CRodPose<TimeStep::Current>& currPose,
     CRodPose<TimeStep::Previous>& prevPose,
     CIntegrationRodPoses& intPoses,
-    CBoundingVolume* bounds);
+    CBoundingVolume& bounds);
 
 /*
  * System executed before the first time integration stage of the time step.

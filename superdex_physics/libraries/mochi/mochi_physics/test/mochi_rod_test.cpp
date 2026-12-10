@@ -860,6 +860,19 @@ TEST_F(MochiRodRotationalInertiaTest, GetSetNodeVelocitiesLocal) {
   EXPECT_SPAN_EQ(_actor->GetNodeVelocitiesLocal(ErrorAssert{}), MakeConstSpan(velocities));
 }
 
+TEST_F(MochiRodRotationalInertiaTest, RecenteringSkipsRoundingNoiseFarFromOrigin) {
+  _actor->SetRootTransform(TransformRT{Real3{1000_r, 0_r, 0_r}}, test::ExpectOK{});
+  test::ExpectRecenteringSkipsRoundingNoise(
+      _scene, _actor, fem::kNumRodFields, {}, [&](real speed) {
+        ColumnVector<real> velocities(kNumNodes * fem::kNumRodFields);
+        velocities.SetZero();
+        for (int i = 0; i < kNumNodes; ++i) {
+          velocities[i * fem::kNumRodFields + 1] = speed;
+        }
+        _actor->SetNodeVelocitiesLocal(velocities, test::ExpectOK{});
+      });
+}
+
 TEST_F(MochiRodRotationalInertiaTest, FreeSpinningRodWithBDF3) {
   // No gravity.
   _scene->SetGravity({0_r, 0_r, 0_r});

@@ -28,6 +28,8 @@
 #include <mochi_core/element_operations/fem_traction.h>
 #include <mochi_core/utils/array_utils.h>
 
+#include <limits>
+
 using namespace mochi;
 using namespace dmap;
 
@@ -157,12 +159,28 @@ int deformable::FindRecenteringPivotNode(Span<Real3 const> referenceNodes) {
   return closest;
 }
 
+static constexpr real kRecenteringNoiseSteps = 8_r;
+
+real deformable::GetRecenteringNoiseFloor(
+    TransformRT const& worldFromLocal,
+    CBoundingVolume const& bounds) {
+  Aabb const worldBounds = GetAabb(TransformShape(worldFromLocal, bounds.localShape));
+  real const maxAbsCoordinate =
+      Max(Max(Abs(worldFromLocal.GetTranslation())),
+          Max(Max(Abs(worldBounds.GetMin())), Max(Abs(worldBounds.GetMax()))));
+  return kRecenteringNoiseSteps * std::numeric_limits<real>::epsilon() * maxAbsCoordinate;
+}
+
 std::optional<Real3> deformable::TranslateRootForRecentering(
     CRecenteringParams const& params,
     Real3 const& pivotDisplacement,
     CRootTransform& root,
-    CBoundingVolume* bounds) {
-  if (!params.useRecentering || NearEqual(Real3{}, pivotDisplacement, params.translationEpsilon)) {
+    CBoundingVolume& bounds) {
+  if (!params.useRecentering) {
+    return std::nullopt;
+  }
+  real const noiseFloor = GetRecenteringNoiseFloor(root.worldFromLocal, bounds);
+  if (NearEqual(Real3{}, pivotDisplacement, Max(params.translationEpsilon, noiseFloor))) {
     return std::nullopt;
   }
   Real3 const oldTranslation = root.worldFromLocal.GetTranslation();
@@ -176,9 +194,7 @@ std::optional<Real3> deformable::TranslateRootForRecentering(
   // space.
   TransformRT const newLocalFromOldLocal{Quaternion::Identity(), shift};
   root.worldFromLocalPrev = root.worldFromLocalPrev * Invert(newLocalFromOldLocal);
-  if (bounds) {
-    bounds->localShape = TransformShape(newLocalFromOldLocal, bounds->localShape);
-  }
+  bounds.localShape = TransformShape(newLocalFromOldLocal, bounds.localShape);
   return shift;
 }
 

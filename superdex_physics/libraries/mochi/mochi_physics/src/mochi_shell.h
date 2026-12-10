@@ -317,7 +317,7 @@ void RecenterSolutionUsingPivotNode(
     CDisplacementSlice<real, TimeStep::Current>& currDispl,
     CDisplacementSlice<real, TimeStep::Previous>& prevDispl,
     CIntegrationDisplacementSlices& intDispls,
-    CBoundingVolume* bounds);
+    CBoundingVolume& bounds);
 
 void EntityPreFirstStage(
     ecs::Included<TagShellActor>,
