@@ -18,7 +18,9 @@
 
 #include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/geometry/triangular_mesh.h>
+#include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/mesh_embedding.h>
+#include <mochi_core/utils/rand_utils.h>
 #include <mochi_physics/src/mochi_articulated_body.h>
 #include <mochi_physics/src/mochi_common_components.h>
 #include <mochi_physics/src/mochi_context.h>
@@ -31,6 +33,7 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
 #include <memory>
 
 using namespace mochi;
@@ -48,8 +51,10 @@ using UsesContactSkin = ecs::OptionalTag<TagUseDeformableContactSkin>;
 }
 
 namespace {
-ShapeHandle CreateUnitCubeTetMeshShapeWithSkinning(Context* context) {
-  auto&& [coords, connectivity] = test::CreateMinimalTetMeshUnitCube();
+ShapeHandle CreateTetMeshShapeWithSkinning(
+    Context* context,
+    test::TetMeshParams const& meshParams = test::CreateMinimalTetMeshUnitCube()) {
+  auto const& [coords, connectivity] = meshParams;
   auto mesh = std::make_shared<TetrahedralMesh const>(coords, connectivity);
   auto skinning = std::make_shared<SkinningData const>(
       test::MakeSingleBoneSkinning(mesh->GetNumNodes(), /*boneIndex=*/0));
@@ -57,7 +62,8 @@ ShapeHandle CreateUnitCubeTetMeshShapeWithSkinning(Context* context) {
   return assert_cast<ContextImpl*>(context)->RegisterShape(shape, test::ExpectOK{});
 }
 
-ShapeHandle CreateUnitCubeTetMeshShapeWithTwoBoneSkinning(Context* context) {
+ShapeHandle
+CreateUnitCubeTetMeshShapeWithTwoBoneSkinning(Context* context, real weight0, real weight1) {
   auto&& [coords, connectivity] = test::CreateMinimalTetMeshUnitCube();
   auto mesh = std::make_shared<TetrahedralMesh const>(coords, connectivity);
   SkinningData skinningData;
@@ -67,8 +73,8 @@ ShapeHandle CreateUnitCubeTetMeshShapeWithTwoBoneSkinning(Context* context) {
   for (int node = 0; node < mesh->GetNumNodes(); ++node) {
     skinningData.indices[2 * node] = 0;
     skinningData.indices[2 * node + 1] = 1;
-    skinningData.weights[2 * node] = 0.25_r;
-    skinningData.weights[2 * node + 1] = 0.75_r;
+    skinningData.weights[2 * node] = weight0;
+    skinningData.weights[2 * node + 1] = weight1;
   }
   auto shape = std::make_shared<TetrahedralMeshShape>(
       mesh, std::make_shared<SkinningData const>(std::move(skinningData)));
@@ -110,23 +116,18 @@ class ConservativeStepBoundsVelocityTest : public test::MochiSceneTestBase {
   static constexpr real kAngularSpeed = 8_r;
   static_assert(kBoundsTimeStep * kAngularSpeed < 1_r);
 
+  // Relative rounding allowance for speeds the bound and the test compute in different orders.
+  static constexpr real kSpeedRelTol = 64_r * std::numeric_limits<real>::epsilon();
+
   static real TransverseVSym(real angularSpeed, real timeStep = kBoundsTimeStep) {
     return (1_r - Sqrt(1_r - Sqr(timeStep * angularSpeed))) / timeStep;
   }
 
-  // At the far unit-cube corner, include the finite-step rotation/soft-velocity cross-term.
-  static real BlendedFullGradientMaxSpeed(real softWeight, real softVelocityY) {
+  // The speed of the far unit-cube corner rotating about the joint origin, including the
+  // finite-step rotation term.
+  [[nodiscard]] static real FullGradientMaxSpeed() {
     real const vSym = TransverseVSym(kAngularSpeed);
-    real const weightedSoftVelocityY = softWeight * softVelocityY;
-    real const velocityX =
-        -kAngularSpeed + 0.5_r * vSym - kBoundsTimeStep * kAngularSpeed * weightedSoftVelocityY;
-    real const velocityY =
-        kAngularSpeed + 0.5_r * vSym + (1_r + kBoundsTimeStep * vSym) * weightedSoftVelocityY;
-    return Sqrt(Sqr(velocityX) + Sqr(velocityY));
-  }
-
-  static real FullGradientMaxSpeed() {
-    return BlendedFullGradientMaxSpeed(0_r, 0_r);
+    return Sqrt(Sqr(0.5_r * vSym - kAngularSpeed) + Sqr(0.5_r * vSym + kAngularSpeed));
   }
 
   // Component-wise rigid AABB bounds add the transverse gradient magnitudes at half-extents 0.5.
@@ -379,57 +380,101 @@ TEST_F(ConservativeStepBoundsVelocityTest, SoftMaxGeometrySpeedUsesResolvedNodal
       3_r, GetRegistry().get<CConservativeStepBounds const>(actorEntity).maxGeometrySpeed);
 }
 
-TEST_F(ConservativeStepBoundsVelocityTest, ArticulatedSkinMaxGeometrySpeedUsesSkinVelocity) {
+TEST_F(ConservativeStepBoundsVelocityTest, ArticulatedSkinMaxGeometrySpeedUsesBoneBox) {
   Actor* actor = _scene->CreateArticulatedActor(
-      MakeArticulatedSkinParams(CreateUnitCubeTetMeshShapeWithSkinning(_mochiContext)),
-      test::ExpectOK{});
-  DynamicArray<real> velocity(actor->GetNumDofs(), 0_r);
-  velocity[0] = 3_r;
-  velocity[1] = 4_r;
-  actor->SetArticulatedJointVelocities(velocity, test::ExpectOK{});
+      MakeArticulatedSkinParams(CreateTetMeshShapeWithSkinning(_mochiContext)), test::ExpectOK{});
+  real constexpr kSlowAngularSpeed = 2_r;
+  real const slowVSym = TransverseVSym(kSlowAngularSpeed);
 
-  PrepareVelocityGradientsForBounds();
-  UpdateMaxGeometrySpeeds(GetRegistry());
+  // The bone's box is the unit cube, centered at the center of mass. The skin's nodes are its
+  // corners, so the bound is the skin's exact speed. The cases are a translation, a rotation about
+  // the joint origin and a slow rotation about the center of mass. In the last case, the joint's
+  // linear velocity holds the center of mass at rest.
+  struct {
+    DynamicArray<real> jointVelocity;
+    real maxSpeed;
+  } const cases[] = {
+      {{3_r, 4_r, 0_r, 0_r, 0_r, 0_r}, 5_r},
+      {{0_r, 0_r, 0_r, 0_r, 0_r, kAngularSpeed}, FullGradientMaxSpeed()},
+      {{1_r, -1_r, 0_r, 0_r, 0_r, kSlowAngularSpeed},
+       Sqrt(0.5_r * (Sqr(kSlowAngularSpeed) + Sqr(slowVSym)))},
+  };
+  for (auto const& [jointVelocity, maxSpeed] : cases) {
+    actor->SetArticulatedJointVelocities(jointVelocity, test::ExpectOK{});
+    PrepareVelocityGradientsForBounds();
+    UpdateMaxGeometrySpeeds(GetRegistry());
 
-  EXPECT_NEAR_EQ(
-      5_r, GetRegistry().get<CConservativeStepBounds const>(GetEntity(actor)).maxGeometrySpeed);
+    EXPECT_NEAR(
+        maxSpeed,
+        GetRegistry().get<CConservativeStepBounds const>(GetEntity(actor)).maxGeometrySpeed,
+        kSpeedRelTol * maxSpeed);
+  }
 }
 
-TEST_F(ConservativeStepBoundsVelocityTest, ArticulatedSkinMaxGeometrySpeedUsesFullGradient) {
-  Actor* actor = _scene->CreateArticulatedActor(
-      MakeArticulatedSkinParams(CreateUnitCubeTetMeshShapeWithSkinning(_mochiContext)),
-      test::ExpectOK{});
-  DynamicArray<real> velocity(actor->GetNumDofs(), 0_r);
-  velocity[5] = kAngularSpeed;
-  actor->SetArticulatedJointVelocities(velocity, test::ExpectOK{});
+TEST_F(ConservativeStepBoundsVelocityTest, ArticulatedSkinMaxGeometrySpeedUsesBoneWeights) {
+  // Bone velocities are (3, 0, 0) and (3, 4, 0). The bound takes the fastest bone with nonzero
+  // weights, scaled by the largest sum of absolute weights of a node. That sum is 7 for weights
+  // (4, -3), which move the skin at (3, -12, 0).
+  struct {
+    real weight0;
+    real weight1;
+    real maxSpeed;
+  } const cases[] = {{1_r, 0_r, 3_r}, {0_r, 1_r, 5_r}, {0.25_r, 0.75_r, 5_r}, {4_r, -3_r, 35_r}};
+  for (auto const& [weight0, weight1, maxSpeed] : cases) {
+    Actor* actor = _scene->CreateArticulatedActor(
+        MakeTwoLinkArticulatedSkinParams(
+            CreateUnitCubeTetMeshShapeWithTwoBoneSkinning(_mochiContext, weight0, weight1)),
+        test::ExpectOK{});
+    ASSERT_EQ(7, actor->GetNumDofs());
+    DynamicArray<real> velocity(actor->GetNumDofs(), 0_r);
+    velocity[0] = 3_r;
+    velocity[6] = 4_r;
+    actor->SetArticulatedJointVelocities(velocity, test::ExpectOK{});
+    PrepareVelocityGradientsForBounds();
+    UpdateMaxGeometrySpeeds(GetRegistry());
 
-  PrepareVelocityGradientsForBounds();
-  UpdateMaxGeometrySpeeds(GetRegistry());
-
-  real const maxGeometrySpeed =
-      GetRegistry().get<CConservativeStepBounds const>(GetEntity(actor)).maxGeometrySpeed;
-  EXPECT_NEAR_EQ(FullGradientMaxSpeed(), maxGeometrySpeed);
-  EXPECT_GT(maxGeometrySpeed, Sqrt(2_r) * kAngularSpeed);
+    EXPECT_NEAR_EQ(
+        maxSpeed,
+        GetRegistry().get<CConservativeStepBounds const>(GetEntity(actor)).maxGeometrySpeed);
+  }
 }
 
-TEST_F(ConservativeStepBoundsVelocityTest, ArticulatedSkinUsesActorOrderForMultipleBones) {
-  Actor* actor = _scene->CreateArticulatedActor(
-      MakeTwoLinkArticulatedSkinParams(
-          CreateUnitCubeTetMeshShapeWithTwoBoneSkinning(_mochiContext)),
-      test::ExpectOK{});
-  ASSERT_EQ(7, actor->GetNumDofs());
-  DynamicArray<real> velocity(actor->GetNumDofs(), 0_r);
-  velocity[0] = 3_r;
-  velocity[6] = 4_r;
-  actor->SetArticulatedJointVelocities(velocity, test::ExpectOK{});
+TEST_F(ConservativeStepBoundsVelocityTest, ArticulatedSkinMaxGeometrySpeedBoundsRotatedSkin) {
+  // The skin's nodes are the corners of its box, so the bound is their largest speed. The box has
+  // unequal sides and is centered far from the center of mass, so a bound that mixes frames, axes
+  // or corners misses that speed in rotated poses.
+  ArticulatedActorParams params = MakeArticulatedSkinParams(CreateTetMeshShapeWithSkinning(
+      _mochiContext, test::CreateMinimalTetMeshUnitCube(Real3{1_r, 2_r, 0.5_r})));
+  params.links[0].centerOfMass = Real3{2_r, -1.5_r, 3_r};
+  Actor* actor = _scene->CreateArticulatedActor(params, test::ExpectOK{});
+  auto const& reg = GetRegistry();
+  entt::entity const entity = GetEntity(actor);
+  auto const& skinning = reg.get<CArticulatedSkinningData const>(entity);
 
-  PrepareVelocityGradientsForBounds();
-  UpdateMaxGeometrySpeeds(GetRegistry());
+  auto generator = RandomGenerator(1);
+  Real3 rotationVector;
+  DynamicArray<real> jointVelocity(actor->GetNumDofs());
+  for (int i = 0; i < 100; ++i) {
+    SetRandom(generator, -3_r, 3_r, rotationVector);
+    SetRandom(generator, -4_r, 4_r, MakeSpan(jointVelocity));
+    TransformRT const worldFromLink{Quaternion::FromRotationVector(rotationVector)};
+    actor->SetArticulatedPoseFromLinks(MakeSingletonConstSpan(worldFromLink), test::ExpectOK{});
+    actor->SetArticulatedJointVelocities(jointVelocity, test::ExpectOK{});
+    PrepareVelocityGradientsForBounds();
+    UpdateMaxGeometrySpeeds(GetRegistry());
 
-  // Bone velocities are (3, 0, 0) and (3, 4, 0), blended with weights 0.25 and 0.75.
-  EXPECT_NEAR_EQ(
-      Sqrt(18_r),
-      GetRegistry().get<CConservativeStepBounds const>(GetEntity(actor)).maxGeometrySpeed);
+    ColumnVector<real> skinVelocity(skinning.restCoords.Rows());
+    skinning.skinningTransform.DTransformDBones</*kTangentVel=*/false>(
+        reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(entity),
+        skinning.restCoords,
+        reg.get<CArticulatedLinkVels const>(entity),
+        skinVelocity);
+    real const maxSkinSpeed = MaxPackedVector3Norm<kSpaceDim3>(skinVelocity.GetConstSpan());
+    EXPECT_NEAR(
+        maxSkinSpeed,
+        reg.get<CConservativeStepBounds const>(entity).maxGeometrySpeed,
+        kSpeedRelTol * maxSkinSpeed);
+  }
 }
 
 TEST_F(ConservativeStepBoundsVelocityTest, NestedSoftMaxGeometrySpeedUsesFinalVelocity) {
@@ -496,10 +541,9 @@ TEST_F(ConservativeStepBoundsVelocityTest, NestedSoftStateVelocityIsNotRecompute
   EXPECT_NEAR_EQ(5_r, reg.get<CConservativeStepBounds const>(nestedEntity).maxGeometrySpeed);
 }
 
-TEST_F(ConservativeStepBoundsVelocityTest, BlendedMaxGeometrySpeedUsesFinalVelocity) {
-  real constexpr kSoftWeight = 0.5_r;
+TEST_F(ConservativeStepBoundsVelocityTest, BlendedMaxGeometrySpeedUsesFasterOfSkinAndNested) {
   ShapeHandle const skin =
-      CreateUnitCubeTetBlendedSkinShape(_mochiContext, DynamicString{"soft"}, kSoftWeight);
+      CreateUnitCubeTetBlendedSkinShape(_mochiContext, DynamicString{"soft"}, 0.5_r);
   Actor* parent = _scene->CreateSoftSkinnedActor(MakeSoftSkinnedParams(skin), test::ExpectOK{});
   ASSERT_EQ(1, isize(parent->GetNestedSoftActors(test::ExpectOK{})));
   Actor* nested = _scene->GetActor(parent->GetNestedSoftActors(test::ExpectOK{})[0]);
@@ -507,35 +551,21 @@ TEST_F(ConservativeStepBoundsVelocityTest, BlendedMaxGeometrySpeedUsesFinalVeloc
   DynamicArray<real> articulatedVelocity(parent->GetNumDofs(), 0_r);
   articulatedVelocity[0] = 1_r;
   parent->SetArticulatedJointVelocities(articulatedVelocity, test::ExpectOK{});
-  SetNestedSoftVelocity(nested, {0_r, 2_r, 0_r});
 
-  PrepareVelocityGradientsForBounds();
-  UpdateMaxGeometrySpeeds(GetRegistry());
+  // The skin moves at (1, 0, 0), and the nested actor at that plus its soft velocity.
+  struct {
+    Real3 softVelocity;
+    real maxSpeed;
+  } const cases[] = {{{0_r, 2_r, 0_r}, Sqrt(5_r)}, {{-1_r, 0_r, 0_r}, 1_r}};
+  for (auto const& [softVelocity, maxSpeed] : cases) {
+    SetNestedSoftVelocity(nested, softVelocity);
+    PrepareVelocityGradientsForBounds();
+    UpdateMaxGeometrySpeeds(GetRegistry());
 
-  EXPECT_NEAR_EQ(
-      Sqrt(2_r),
-      GetRegistry().get<CConservativeStepBounds const>(GetEntity(parent)).maxGeometrySpeed);
-}
-
-TEST_F(ConservativeStepBoundsVelocityTest, BlendedMaxGeometrySpeedUsesFullGradientInputs) {
-  real constexpr kSoftWeight = 0.5_r;
-  ShapeHandle const skin =
-      CreateUnitCubeTetBlendedSkinShape(_mochiContext, DynamicString{"soft"}, kSoftWeight);
-  Actor* parent = _scene->CreateSoftSkinnedActor(MakeSoftSkinnedParams(skin), test::ExpectOK{});
-  ASSERT_EQ(1, isize(parent->GetNestedSoftActors(test::ExpectOK{})));
-  Actor* nested = _scene->GetActor(parent->GetNestedSoftActors(test::ExpectOK{})[0]);
-
-  DynamicArray<real> articulatedVelocity(parent->GetNumDofs(), 0_r);
-  articulatedVelocity[5] = kAngularSpeed;
-  parent->SetArticulatedJointVelocities(articulatedVelocity, test::ExpectOK{});
-  SetNestedSoftVelocity(nested, {0_r, 2_r, 0_r});
-
-  PrepareVelocityGradientsForBounds();
-  UpdateMaxGeometrySpeeds(GetRegistry());
-
-  EXPECT_NEAR_EQ(
-      BlendedFullGradientMaxSpeed(kSoftWeight, 2_r),
-      GetRegistry().get<CConservativeStepBounds const>(GetEntity(parent)).maxGeometrySpeed);
+    EXPECT_NEAR_EQ(
+        maxSpeed,
+        GetRegistry().get<CConservativeStepBounds const>(GetEntity(parent)).maxGeometrySpeed);
+  }
 }
 
 TEST_F(ConservativeStepBoundsVelocityTest, BlendedBoundsContainCombinedMotion) {
@@ -620,7 +650,7 @@ TEST_F(ConservativeStepBoundsVelocityTest, RigidAngularVelocity) {
 
 TEST_F(ConservativeStepBoundsVelocityTest, ArticulatedSkinLargeRotation) {
   ArticulatedActorParams params =
-      MakeArticulatedSkinParams(CreateUnitCubeTetMeshShapeWithSkinning(_mochiContext));
+      MakeArticulatedSkinParams(CreateTetMeshShapeWithSkinning(_mochiContext));
   params.links[0].hasGravity = false;
   params.jointVelocities = DynamicArray<real>{0_r, 0_r, 0_r, 0_r, 0_r, kAngularSpeed};
   Actor* actor = _scene->CreateArticulatedActor(params, test::ExpectOK{});

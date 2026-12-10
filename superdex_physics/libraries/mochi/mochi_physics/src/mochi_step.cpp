@@ -82,17 +82,18 @@ void mochi::UpdateMaxGeometrySpeeds(entt::registry& reg) {
 
   // On-demand update of skinned velocities, not updated during the solve. Current rigid velocities
   // must have clean vsym; PreStepEcs satisfies this before reaching this function.
-  ecs::InvokeForEachGlobal(&articulated::compound::UpdateSkinningVelocity, reg);
   ecs::InvokeForEachGlobal<ecs::policy::AllowReadWriteSameComponent>(
       &skinned::UpdateSkinningVelocity</*kIsState*/ false>, reg);
-  ecs::InvokeForEachGlobal<ecs::policy::AllowReadWriteSameComponent>(
-      &blended::UpdateBlendingVelocity, reg);
 
-  // Compute velocity-based bounds for all actors.
+  // Compute velocity-based bounds for all actors. Blended actors raise their articulated skin's
+  // bound to those of their nested soft actors, so they go last.
   ecs::InvokeForEachGlobal(&rigid::UpdateMaxGeometrySpeed, reg);
   ecs::InvokeForEachGlobal(&deformable::UpdateMaxGeometrySpeed, reg);
   ecs::InvokeForEachGlobal(&rod::UpdateMaxGeometrySpeed, reg);
   ecs::InvokeForEachGlobal(&UpdateSkinnedMaxGeometrySpeed, reg);
+  ecs::InvokeForEachGlobal(&articulated::compound::UpdateMaxGeometrySpeed, reg);
+  ecs::InvokeForEachGlobal<ecs::policy::AllowReadWriteSameComponent>(
+      &blended::UpdateMaxGeometrySpeed, reg);
 
 #if MOCHI_ASSERT_VERBOSE_ENABLED
   for (entt::entity const entity : stepBoundsView) {

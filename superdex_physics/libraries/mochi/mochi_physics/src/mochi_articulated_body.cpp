@@ -43,6 +43,7 @@
 #include <mochi_core/linear_algebra/matrix.h>
 #include <mochi_core/memory/filo_allocator.h>
 #include <mochi_core/utils/array_utils.h>
+#include <mochi_core/utils/batch_types.h>
 #include <mochi_core/utils/container_utils.h>
 #include <mochi_core/utils/log.h>
 #include <mochi_core/utils/rigid_body_assembly.h>
@@ -383,7 +384,7 @@ static void UpdateDerivedVelocityFromJointVelocities(
   }
 
   // The skinned velocities of nested soft actors may be differential variables, but they are
-  // invalidated after a pose reset. The skinned and/or blending velocity is not updated.
+  // invalidated after a pose reset. The other skinned velocities are computed on demand.
   if (composition) {
     ecs::InvokeForEach<ecs::policy::AllowReadWriteSameComponent>(
         &skinned::UpdateSkinningVelocity</*kIsState*/ true>, reg, composition->soft);
@@ -1542,9 +1543,6 @@ void mochi::InitSkinnedMesh(
   // from this entity (possibly different).
   auto const restCoords = mesh->GetNodeCoordinates();
   EmplaceArticulatedSkinningData(reg, entity, articulated, restCoords, *skinningData);
-
-  reg.emplace<CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned>>(
-      entity, kSpaceDim3 * mesh->GetNumNodes());
 }
 
 int mochi::InitDiscretizationSkinMesh(
@@ -1678,6 +1676,33 @@ void InitContactSampleBonePoints(
 
 } // namespace
 
+static void InitSkinBoneBounds(
+    CArticulatedSkinningData const& skinningData,
+    CSkinBoneBounds& outBoneBounds) {
+  DSkinningTransform const& skinningTransform = skinningData.skinningTransform;
+  auto const restPositions = Unflatten<Real3 const>(MakeConstSpan(skinningData.restCoords));
+  DynamicArray<Aabb> boxes(skinningTransform.GetBoneCount());
+  DynamicArray<bool> hasNodes(skinningTransform.GetBoneCount(), false);
+  for (int node = 0; node < isize(restPositions); ++node) {
+    real absWeightSum = 0_r;
+    for (auto const& [boneId, weight] : skinningTransform.perVertexBones[node]) {
+      Real3 const position =
+          skinningTransform.GetBonePreTransform(boneId).TransformPoint(restPositions[node]);
+      Aabb const point{position, position};
+      boxes[boneId] = hasNodes[boneId] ? GetAabb(boxes[boneId], point) : point;
+      hasNodes[boneId] = true;
+      absWeightSum += Abs(weight);
+    }
+    outBoneBounds.maxAbsWeightSum = Max(outBoneBounds.maxAbsWeightSum, absWeightSum);
+  }
+
+  for (int boneId = 0; boneId < isize(boxes); ++boneId) {
+    if (hasNodes[boneId]) {
+      outBoneBounds.bones.push_back({.box = boxes[boneId], .boneIndex = boneId});
+    }
+  }
+}
+
 void mochi::InitCollidingSkinMesh(
     entt::registry& reg,
     entt::entity e,
@@ -1700,8 +1725,8 @@ void mochi::InitCollidingSkinMesh(
   auto const& contactPartitions = reg.emplace<CContactPartitions>(
       e, InitializeContactPartitions(reg, e, articulated, strategies));
 
-  // Initialize the bone points of the contact samples from the rest positions. Only articulated
-  // skins use contact sums.
+  // Initialize the bone points of the contact samples and the bone bounds from the rest positions.
+  // Only articulated skins use contact sums and bone bounds.
   if (ecs::Has<TagArticulatedActor>(reg, e)) {
     auto& bonePoints = reg.emplace<CContactSampleBonePoints>(e);
     auto const& skinningData = ecs::Get<CArticulatedSkinningData const>(reg, e);
@@ -1711,6 +1736,7 @@ void mochi::InitCollidingSkinMesh(
       auto const& surface = ecs::Get<CFemSurfaceDiscretization const>(reg, e);
       InitContactSampleBonePoints(surface, skinningData, contactPartitions, bonePoints);
     }
+    InitSkinBoneBounds(skinningData, reg.emplace<CSkinBoneBounds>(e));
   }
 
   // Other components for collision detection (as colliding object, not as collider).
@@ -1742,6 +1768,39 @@ template void articulated::compound::UpdateBounds<TimeStep::StageStart>(
     CTriangularMesh const&,
     CFinalDisplacementRef<TimeStep::StageStart> const&,
     CBoundingVolume&);
+
+void articulated::compound::UpdateMaxGeometrySpeed(
+    CSkinBoneBounds const& boneBounds,
+    CArticulatedLinkTransforms<TimeStep::Current> const& linkTransforms,
+    CArticulatedLinkVels const& linkVels,
+    CConservativeStepBounds& outStepBounds) {
+  // The lanes hold the 4 half-diagonals dx ± dy ± dz, with these signs of dy and dz.
+  Vec4r const signY(1_r, 1_r, -1_r, -1_r);
+  Vec4r const signZ(1_r, -1_r, 1_r, -1_r);
+
+  Vec4r maxSpeedSqr = SimdZero<Vec4r>();
+  for (CSkinBoneBounds::Bone const& bone : boneBounds.bones) {
+    // A bone with rotation R, linear velocity v and rotation velocity gradient G moves its
+    // bone-frame positions p at v + G R p.
+    RigidBodyVel const& velocity = linkVels[bone.boneIndex];
+    VMatrix3x3r const gradientT = Dot3x3(
+        ToVMatrix3x3Transpose(linkTransforms[bone.boneIndex].GetRotation()),
+        velocity.GetFiniteRotationVelocityGradientT());
+    Vec4r const centerVelocity =
+        velocity.GetVCom() + DotVecMat3x3(bone.box.VGetCenter(), gradientT);
+
+    // The speed is convex in p, so its maximum over the box is at a corner. Opposite corners move
+    // at centerVelocity ± d, with d the velocity the bone adds along a half-diagonal.
+    Vec4r const halfExtents = bone.box.VGetHalfExtents();
+    BatchReal3<4> const center = Broadcast3<Vec4r>(centerVelocity);
+    BatchReal3<4> const dx = Broadcast3<Vec4r>(Broadcast<0>(halfExtents) * gradientT[0]);
+    BatchReal3<4> const dy = Broadcast3<Vec4r>(Broadcast<1>(halfExtents) * gradientT[1]);
+    BatchReal3<4> const dz = Broadcast3<Vec4r>(Broadcast<2>(halfExtents) * gradientT[2]);
+    BatchReal3<4> const d = dx + signY * dy + signZ * dz;
+    maxSpeedSqr = Max(maxSpeedSqr, NormSqr(center + d), NormSqr(center - d));
+  }
+  outStepBounds.maxGeometrySpeed = boneBounds.maxAbsWeightSum * Sqrt(HMax(maxSpeedSqr));
+}
 
 static void InitSkinMesh(
     entt::registry& reg,
@@ -3915,6 +3974,7 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CBoneHandles>(reg);
   ecs::RegisterComponent<CIntegrationArticulatedReducedPose>(reg);
   ecs::RegisterComponent<CIntegrationArticulatedJointVels>(reg);
+  ecs::RegisterComponent<CSkinBoneBounds>(reg);
   ecs::RegisterComponent<CTransmissions>(reg);
 
   // Post-restore fixup: update derived state.

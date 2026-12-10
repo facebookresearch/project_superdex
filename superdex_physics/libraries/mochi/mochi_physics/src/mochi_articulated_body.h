@@ -28,6 +28,7 @@
 
 #include <mochi_core/articulated_body/articulated_body.h>
 #include <mochi_core/articulated_body/transmission.h>
+#include <mochi_core/geometry/aabb.h>
 #include <mochi_core/integration/integration_utils.h>
 #include <mochi_core/utils/dskinning.h>
 #include <mochi_core/utils/graph.h>
@@ -131,6 +132,27 @@ struct CArticulatedSkinnedTransforms : public NoCopy {
 struct CContactSampleBonePoints : public NoCopy {
   DynamicArray<Vec4r> points; // [rho; s] of each contact sample and bone of its partition.
   DynamicArray<int> offsets; // Offset in 'points' of the points of each contact sample.
+};
+
+/**
+ * Component storing a box for each bone that influences nodes of an articulated skin. The box holds
+ * the bone-frame rest positions P x_k of those nodes, with P the bone's pre-transform. The
+ * component depends only on data fixed at creation, so it isn't captured.
+ *
+ * Skinning moves these positions rigidly with the bone, so the bone's largest speed over its box
+ * bounds the speed it gives the nodes. A node moves at the sum of its bones' velocities scaled by
+ * its weights. So the largest bone bound times the largest sum of absolute weights of a node bounds
+ * the skin's speed (see articulated::compound::UpdateMaxGeometrySpeed). That sum is about one for
+ * the usual nonnegative weights.
+ */
+struct CSkinBoneBounds : public NoCopy {
+  struct Bone {
+    Aabb box;
+    int boneIndex = 0; // Also the index of the bone's link transform and velocity.
+  };
+
+  DynamicArray<Bone> bones;
+  real maxAbsWeightSum = 0_r; // Largest sum of absolute weights of a node.
 };
 
 // Components registered to an articulated body actor
@@ -597,15 +619,13 @@ void ResolveAllNodeSkinningDisplacementsPipeline(
     entt::registry& reg,
     Span<entt::entity const> entities);
 
-// Compute world-space skinning velocity on demand. Use finite-step rotation velocities.
-inline void UpdateSkinningVelocity(
+// Bound the maximum world-space speed of an articulated skin by the largest speed of its bones
+// over their boxes, scaled by the largest sum of absolute weights of a node (see CSkinBoneBounds).
+void UpdateMaxGeometrySpeed(
+    CSkinBoneBounds const& boneBounds,
     CArticulatedLinkTransforms<TimeStep::Current> const& linkTransforms,
     CArticulatedLinkVels const& linkVels,
-    CArticulatedSkinningData const& skinningData,
-    CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned>& outVelocity) {
-  skinningData.skinningTransform.DTransformDBones</*kTangentVel*/ false>(
-      linkTransforms, skinningData.restCoords, linkVels, outVelocity.value);
-}
+    CConservativeStepBounds& outStepBounds);
 
 /**
  * System to assemble the objective, residual and dresidual of the damping forces acting on joints

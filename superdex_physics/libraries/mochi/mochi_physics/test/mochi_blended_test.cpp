@@ -18,7 +18,6 @@
 
 #include <mochi_core/utils/constants.h>
 #include <mochi_physics/src/mochi_articulated_body.h>
-#include <mochi_physics/src/mochi_blended.h>
 #include <mochi_physics/src/mochi_common_components.h>
 #include <mochi_physics/src/mochi_context.h>
 #include <mochi_physics/src/mochi_rigid.h>
@@ -28,7 +27,6 @@
 
 #include <array>
 #include <memory>
-#include <utility>
 
 using namespace mochi;
 
@@ -37,7 +35,6 @@ namespace {
 constexpr real kFiniteDifferenceStep = MOCHI_USE_DOUBLE_PRECISION ? 1e-6_r : 2e-3_r;
 constexpr real kFiniteDifferenceTolerance = MOCHI_USE_DOUBLE_PRECISION ? 2e-7_r : 2e-3_r;
 constexpr real kCompositionTolerance = MOCHI_USE_DOUBLE_PRECISION ? 1e-12_r : 1e-6_r;
-constexpr real kSoftWeight = 0.35_r;
 constexpr Real3 kFreeJointLinearVelocity{1_r, 2_r, 0_r};
 
 using CCurrentSkinnedVelocity = CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned>;
@@ -66,22 +63,13 @@ class SkinnedVelocityTest : public test::MochiSceneTestBase {
     return params;
   }
 
-  ShapeHandle CreateSkinnedUnitCube(
-      bool constrainNodeZero,
-      std::shared_ptr<BlendingDataMap const> blending = nullptr,
-      int boneIndex = 1) {
+  ShapeHandle CreateSkinnedUnitCube(int boneIndex = 1) {
     auto&& [coords, connectivity] = test::CreateMinimalTetMeshUnitCube();
     auto mesh = std::make_shared<TetrahedralMesh const>(coords, connectivity);
     auto skinning = std::make_shared<SkinningData const>(
         test::MakeSingleBoneSkinning(mesh->GetNumNodes(), boneIndex));
-
-    std::shared_ptr<ConstrainedNodesData const> constrained;
-    if (constrainNodeZero) {
-      constrained = std::make_shared<ConstrainedNodesData const>(DynamicArray<int>{0});
-    }
-
-    auto shape =
-        std::make_shared<TetrahedralMeshShape>(mesh, skinning, constrained, std::move(blending));
+    auto constrained = std::make_shared<ConstrainedNodesData const>(DynamicArray<int>{0});
+    auto shape = std::make_shared<TetrahedralMeshShape>(mesh, skinning, constrained);
     return assert_cast<ContextImpl*>(_mochiContext)->RegisterShape(shape, test::ExpectOK{});
   }
 
@@ -98,8 +86,7 @@ class SkinnedVelocityTest : public test::MochiSceneTestBase {
 
     SoftActorParams soft;
     soft.name = "soft";
-    soft.shape = CreateSkinnedUnitCube(
-        /*constrainNodeZero=*/true, /*blending=*/nullptr, /*boneIndex=*/0);
+    soft.shape = CreateSkinnedUnitCube(/*boneIndex=*/0);
     soft.hasGravity = false;
     soft.hasInertia = false;
     soft.hasStress = false;
@@ -143,43 +130,18 @@ class SkinnedVelocityTest : public test::MochiSceneTestBase {
     return rotation;
   }
 
-  SoftSkinnedActorParams MakeSoftSkinnedParams(bool blended = false) {
+  SoftSkinnedActorParams MakeSoftSkinnedParams() {
     SoftSkinnedActorParams params;
     params.skeletonParams = MakeRevoluteSkeletonParams();
 
     SoftActorParams soft;
     soft.name = "soft";
-    soft.shape = CreateSkinnedUnitCube(/*constrainNodeZero=*/true);
+    soft.shape = CreateSkinnedUnitCube();
     soft.hasGravity = false;
     soft.hasInertia = true;
     soft.hasStress = false;
     params.softParams = {soft};
-
-    if (blended) {
-      auto const cube = test::CreateMinimalTetMeshUnitCube();
-      params.skeletonParams.skin = ArticulatedSkinParams{
-          .shape = CreateSkinnedUnitCube(
-              /*constrainNodeZero=*/false,
-              MakeOneToOneBlendingMap(DynamicString{"soft"}, isize(cube.first))),
-      };
-    }
     return params;
-  }
-
-  static std::shared_ptr<BlendingDataMap const> MakeOneToOneBlendingMap(
-      DynamicString const& softName,
-      int numNodes) {
-    BlendingDataTargetMesh target;
-    target.indices.resize(numNodes);
-    target.weights.resize(numNodes);
-    for (int node = 0; node < numNodes; ++node) {
-      target.indices[node] = node;
-      target.weights[node] = kSoftWeight;
-    }
-
-    auto map = std::make_shared<BlendingDataMap>();
-    map->perSourceShapeData.emplace(softName, std::move(target));
-    return map;
   }
 
   static ColumnVector<real> GetFinalSkinPositionsWorld(
@@ -532,74 +494,4 @@ TEST_F(SkinnedVelocityTest, NestedSoftFiniteStepVelocityMatchesForwardDifference
           expected,
           reg.get<CCurrentSkinnedVelocity const>(nestedEntity).value,
           kFiniteDifferenceTolerance));
-}
-
-TEST_F(SkinnedVelocityTest, BlendedVelocityIsExactAffineCompositionAfterSkinning) {
-  Actor* parent = _scene->CreateSoftSkinnedActor(MakeSoftSkinnedParams(true), test::ExpectOK{});
-  auto const softHandles = parent->GetNestedSoftActors(test::ExpectOK{});
-  ASSERT_EQ(1, isize(softHandles));
-  Actor* unselectedParent =
-      _scene->CreateSoftSkinnedActor(MakeSoftSkinnedParams(true), test::ExpectOK{});
-  auto const unselectedSoftHandles = unselectedParent->GetNestedSoftActors(test::ExpectOK{});
-  ASSERT_EQ(1, isize(unselectedSoftHandles));
-
-  auto& reg = GetRegistry();
-  entt::entity const parentEntity = GetEntity(parent);
-  entt::entity const nestedEntity = GetEntity(_scene->GetActor(softHandles[0]));
-  entt::entity const unselectedParentEntity = GetEntity(unselectedParent);
-  entt::entity const unselectedNestedEntity = GetEntity(_scene->GetActor(unselectedSoftHandles[0]));
-  parent->SetArticulatedPoseFromJoints(DynamicArray<real>{0.41_r}, test::ExpectOK{});
-
-  auto& softVelocity = reg.get<CVelocitySlice<real, TimeStep::Current>>(nestedEntity).value;
-  softVelocity.SetZero();
-  ASSERT_GE(softVelocity.Rows(), 9);
-  softVelocity[3] = 0.45_r;
-  softVelocity[4] = -0.15_r;
-  softVelocity[7] = 0.30_r;
-  parent->SetArticulatedJointVelocities(DynamicArray<real>{-0.85_r}, test::ExpectOK{});
-  PrepareInfinitesimalVelocityGradients();
-
-  auto& unselectedParentVelocity = reg.get<CCurrentSkinnedVelocity>(unselectedParentEntity).value;
-  unselectedParentVelocity.SetConstant(123_r);
-  ColumnVector<real> const expectedUnselectedParentVelocity = unselectedParentVelocity;
-  auto& unselectedNestedVelocity = reg.get<CCurrentSkinnedVelocity>(unselectedNestedEntity).value;
-  unselectedNestedVelocity.SetConstant(-456_r);
-  ColumnVector<real> const expectedUnselectedNestedVelocity = unselectedNestedVelocity;
-
-  ecs::InvokeForEach(
-      &articulated::compound::UpdateSkinningVelocity, reg, MakeSingletonConstSpan(parentEntity));
-  ColumnVector<real> const skeletonVelocity =
-      reg.get<CCurrentSkinnedVelocity const>(parentEntity).value;
-  EXPECT_TRUE(
-      test::NearEqualMatrices(
-          expectedUnselectedParentVelocity, unselectedParentVelocity, kCompositionTolerance));
-
-  ecs::InvokeForEach<ecs::policy::AllowReadWriteSameComponent>(
-      &skinned::UpdateSkinningVelocity<false>, reg, MakeSingletonConstSpan(nestedEntity));
-  ColumnVector<real> const nestedVelocity =
-      reg.get<CCurrentSkinnedVelocity const>(nestedEntity).value;
-  EXPECT_TRUE(
-      test::NearEqualMatrices(
-          expectedUnselectedNestedVelocity, unselectedNestedVelocity, kCompositionTolerance));
-
-  ColumnVector<real> expected(skeletonVelocity.Rows());
-  for (int i = 0; i < expected.Rows(); ++i) {
-    expected[i] = skeletonVelocity[i] + kSoftWeight * (nestedVelocity[i] - skeletonVelocity[i]);
-  }
-
-  ecs::InvokeForEach<ecs::policy::AllowReadWriteSameComponent>(
-      &blended::UpdateBlendingVelocity, reg, MakeSingletonConstSpan(parentEntity));
-  auto const& parentVelocity = reg.get<CCurrentSkinnedVelocity const>(parentEntity).value;
-  EXPECT_TRUE(test::NearEqualMatrices(expected, parentVelocity, kCompositionTolerance));
-  EXPECT_TRUE(
-      test::NearEqualMatrices(
-          expectedUnselectedParentVelocity, unselectedParentVelocity, kCompositionTolerance));
-
-  ecs::InvokeForEach(
-      &articulated::compound::UpdateSkinningVelocity, reg, MakeSingletonConstSpan(parentEntity));
-  ecs::InvokeForEach<ecs::policy::AllowReadWriteSameComponent>(
-      &skinned::UpdateSkinningVelocity<false>, reg, MakeSingletonConstSpan(nestedEntity));
-  ecs::InvokeForEach<ecs::policy::AllowReadWriteSameComponent>(
-      &blended::UpdateBlendingVelocity, reg, MakeSingletonConstSpan(parentEntity));
-  EXPECT_TRUE(test::NearEqualMatrices(expected, parentVelocity, kCompositionTolerance));
 }

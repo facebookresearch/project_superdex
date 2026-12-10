@@ -199,8 +199,8 @@ struct CPrevRigidVelocity : NoCopy {
 struct CConservativeStepBounds : NoCopy {
   Aabb worldAabb;
 
-  // Maximum Euclidean world-space speed [m/s] of any point represented by the actor's current
-  // bounding volume. This is derived at the beginning of each simulation step.
+  // Upper bound on the Euclidean world-space speed [m/s] of any point represented by the actor's
+  // current bounding volume. This is derived at the beginning of each simulation step.
   real maxGeometrySpeed = 0_r;
 
   // True when the next conservative step-bounds update should apply a one-step relaxation, e.g.

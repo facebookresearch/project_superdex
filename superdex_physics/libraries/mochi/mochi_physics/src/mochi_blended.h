@@ -77,13 +77,13 @@ void ResolveAllNodeBlendingDisplacementsPipeline(
     entt::registry& reg,
     Span<entt::entity const> entities);
 
-// Blend world-space nested soft velocities into world-space skinning velocity.
-void UpdateBlendingVelocity(
-    ecs::PartialRegistry<CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned> const>
-        reg,
+// Raise the articulated skin's maximum geometry speed to those of the nested soft actors. Blending
+// interpolates the velocities of the skin and these actors. Their speeds must be up to date.
+void UpdateMaxGeometrySpeed(
+    ecs::Included<CBlendingData>,
+    ecs::PartialRegistry<CConservativeStepBounds const> reg,
     CBlendedComposition const& composition,
-    CBlendingData const& blendingData,
-    CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned>& inOutVelocity);
+    CConservativeStepBounds& inOutStepBounds);
 
 /*
  * Pipeline to update quantities that are a function of the state (aka derived state) of the

@@ -3715,11 +3715,6 @@ TEST_F(CreateBlendedActorTest, NestedDisplacementSettersPublishDerivedState) {
              nestedEntity)
           .value;
   ColumnVector<real> const childVelocityBaseline = childVelocity;
-  auto& parentVelocity =
-      reg.get<CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned>>(parentEntity)
-          .value;
-  parentVelocity.SetConstant(123_r);
-  ColumnVector<real> const parentVelocityBaseline = parentVelocity;
   reg.get<CConservativeStepBounds>(nestedEntity).needsNextStepRelaxation = false;
   reg.get<CConservativeStepBounds>(parentEntity).needsNextStepRelaxation = false;
 
@@ -3770,7 +3765,6 @@ TEST_F(CreateBlendedActorTest, NestedDisplacementSettersPublishDerivedState) {
   ColumnVector<real> const childVelocityAfterSet = childVelocity;
   ColumnVector<real> const childVelocityChange = childVelocityAfterSet - childVelocityBaseline;
   EXPECT_GT(childVelocityChange.Norm(), kTolerance);
-  Compare(AsConstView(parentVelocityBaseline), AsConstView(parentVelocity), kTolerance);
   EXPECT_TRUE(reg.get<CConservativeStepBounds const>(nestedEntity).needsNextStepRelaxation);
   EXPECT_TRUE(reg.get<CConservativeStepBounds const>(parentEntity).needsNextStepRelaxation);
 
@@ -3802,7 +3796,6 @@ TEST_F(CreateBlendedActorTest, NestedDisplacementSettersPublishDerivedState) {
   EXPECT_EQ(0_r, currentVelocity.value.Norm());
   EXPECT_EQ(0_r, previousVelocity.value.Norm());
   Compare(AsConstView(childVelocityBaseline), AsConstView(childVelocity), kTolerance);
-  Compare(AsConstView(parentVelocityBaseline), AsConstView(parentVelocity), kTolerance);
 }
 
 TEST_F(CreateBlendedActorTest, TetMesh) {

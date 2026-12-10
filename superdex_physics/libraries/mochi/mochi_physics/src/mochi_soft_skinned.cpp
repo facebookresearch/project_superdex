@@ -271,9 +271,10 @@ InitSoftSkinnedMesh(entt::registry& reg, entt::entity e, bool useContact, Error&
   InitSkinnedMesh(reg, e, articulated, shapePtr, error);
   MOCHI_ERROR_RETURN(error);
 
-  // Emplace pre-skinning position component
+  // Emplace pre-skinning position and skinned velocity components
   int const numDofs = 3 * shapePtr->GetMesh()->GetNumNodes();
   reg.emplace<CNodePositions>(e, numDofs);
+  reg.emplace<CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned>>(e, numDofs);
 
   // If not colliding, we're done
   if (!useContact) {
