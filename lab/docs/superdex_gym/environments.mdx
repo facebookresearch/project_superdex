@@ -376,8 +376,10 @@ Each spec carries:
   (`"superdex.lab.gym.registration:make_superdex_env"`), which loads `env_cls` and merges
   any `gym.make` keyword overrides into `cfg`.
 - **`kwargs["env_cls"]`** -- `"<module>:<ClassName>"` for the concrete `MochiEnv` subclass.
-- **`kwargs["cfg"]`** -- the registered configuration. Overrides passed to
-  `gym.make(id, cfg={...})` are deep-merged over this registered `cfg`.
+- **`kwargs["cfg"]`** -- the registered configuration. A dictionary passed as `cfg=` to
+  `gym.make` is merged over the registered configuration, including nested dictionaries.
+  A dataclass instance passed as `cfg=` replaces the registered configuration entirely.
+  Other keyword arguments to `gym.make` take precedence in either case.
 
 `register_env_spec` registers the spec; `get_env_specs()` simply scans the Gymnasium
 registry for the `superdex_gym` namespace, so any spec registered this way appears in the
