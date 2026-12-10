@@ -101,6 +101,17 @@ void UpdateDerivedStateBeforeAssembly(
     CIslandDescendants const& descendants);
 
 /*
+ * Pipeline to resolve the skinned and blended displacements of the island's skins on all nodes at
+ * the current state. Assemblies resolve them at the state they assemble, which can differ from the
+ * step end's (e.g., after a divergence, or with integrators whose step end combines stages), and
+ * only on the active nodes of subsampled skins, which is all that contact sampling needs. Readers
+ * outside the solve, such as queries, need all nodes at the current state.
+ */
+void ResolveAllNodeSkinningAndBlendingPipeline(
+    entt::registry& reg,
+    CIslandDescendants const& descendants);
+
+/*
  * Sets up the non-linear equation (SNLE) problem of a simulation island for assembly at its current
  * state, without solving: configures time integration (single-stage only) and runs the pre-stage
  * pipelines, which compute the stage-start state from the TimeStep::Previous state. The returned

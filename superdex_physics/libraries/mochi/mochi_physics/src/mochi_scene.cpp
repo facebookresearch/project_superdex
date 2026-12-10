@@ -949,6 +949,9 @@ void SceneImpl::UpdateQueries(Error& error) {
         ColumnVector<real> res(dofInfo.dofsSize);
         solver::AssembleIsland(reg, island, descendants, res, {});
         island::InvokeTestCallback_AssembledResidual(reg, island, AsConstView(res));
+
+        // The queries read all skin nodes.
+        solver::ResolveAllNodeSkinningAndBlendingPipeline(reg, descendants);
       },
       _registry);
 

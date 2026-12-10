@@ -825,7 +825,6 @@ void skinned::PostLastStagePipeline(entt::registry& reg, Span<entt::entity const
     return;
   }
   MOCHI_PROFILE_SCOPE();
-  ResolveAllNodeSkinningDisplacementsPipeline(reg, entities);
   ecs::InvokeForEach(&ComputeVelocityAtTimeStepEnd, reg, entities);
 }
 

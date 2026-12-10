@@ -64,12 +64,6 @@ void InitBlendedActor(
 void PreStagePipeline(entt::registry& reg, Span<entt::entity const> entities);
 
 /*
- * Pipeline executed after the last time integration stage of the time step. It must be called after
- * skinned::PostLastStagePipeline.
- */
-void PostLastStagePipeline(entt::registry& reg, Span<entt::entity const> entities);
-
-/*
  * Pipeline to resolve current blending displacements for all nodes, including inactive nodes when
  * subsampling is enabled.
  */

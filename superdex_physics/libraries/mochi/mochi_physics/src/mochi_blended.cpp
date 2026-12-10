@@ -327,14 +327,6 @@ void blended::PreStagePipeline(entt::registry& reg, Span<entt::entity const> ent
       &ResolveBlending<TimeStep::StageStart>, reg, entities);
 }
 
-void blended::PostLastStagePipeline(entt::registry& reg, Span<entt::entity const> entities) {
-  if (entities.empty()) {
-    return;
-  }
-  MOCHI_PROFILE_SCOPE();
-  ResolveAllNodeBlendingDisplacementsPipeline(reg, entities);
-}
-
 void blended::UpdateDerivedStatePipeline(entt::registry& reg, Span<entt::entity const> entities) {
   if (entities.empty()) {
     return;

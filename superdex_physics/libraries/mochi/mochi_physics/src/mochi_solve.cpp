@@ -264,6 +264,24 @@ static void UpdateDerivedStateSubpipeline(
   blended::UpdateDerivedStatePipeline(reg, descendants.blendedActors);
 }
 
+void solver::ResolveAllNodeSkinningAndBlendingPipeline(
+    entt::registry& reg,
+    CIslandDescendants const& descendants) {
+  // Nothing to resolve in islands without skins.
+  if (descendants.compoundActors.empty() && descendants.nestedSoftActors.empty() &&
+      descendants.blendedActors.empty()) {
+    return;
+  }
+
+  MOCHI_PROFILE_SCOPE();
+  // Order requirements:
+  // - 'blended' must be called after 'articulated::compound' and 'skinned'.
+  articulated::compound::ResolveAllNodeSkinningDisplacementsPipeline(
+      reg, descendants.compoundActors);
+  skinned::ResolveAllNodeSkinningDisplacementsPipeline(reg, descendants.nestedSoftActors);
+  blended::ResolveAllNodeBlendingDisplacementsPipeline(reg, descendants.blendedActors);
+}
+
 void solver::UpdateJacobiansSubpipeline(
     TaskSemaphore& actorJacobianSem,
     TaskSemaphore& softSkinnedJacobianSem,
@@ -1096,8 +1114,9 @@ static void PostLastStageLocalPipeline(
   MOCHI_PROFILE_SCOPE();
 
   // Order requirements:
-  // - 'skinned' must be called after 'soft' and 'articulated::compound'.
-  // - 'blended' must be called after 'skinned'.
+  // - 'solver::ResolveAllNodeSkinningAndBlendingPipeline' must be called after 'soft', 'rom' and
+  //   'articulated::compound', whose step-end state it skins. Nested soft ROMs get their step-end
+  //   displacements from 'rom::EntityPostLastStage'.
   // - 'soft::UpdateRigidTransformEval' must be called after the actors' PostLastStage systems.
   // - Recording pipelines must be called after 'soft::UpdateRigidTransformEval'.
   ecs::InvokeForEach(&soft::EntityPostLastStage, reg, descendants.softActors);
@@ -1110,7 +1129,7 @@ static void PostLastStageLocalPipeline(
   }
   ecs::InvokeForEach(&rom::EntityPostLastStage, reg, descendants.softActors);
   skinned::PostLastStagePipeline(reg, descendants.nestedSoftActors);
-  blended::PostLastStagePipeline(reg, descendants.blendedActors);
+  solver::ResolveAllNodeSkinningAndBlendingPipeline(reg, descendants);
 
   // Update the rigid transform at the specified eval point.
   // Used for soft actors (both FOMs and ROMs).

@@ -3073,6 +3073,8 @@ TEST_F(CreateSkinnedArticulatedActorTest, ReuseRequiresIdenticalTransforms) {
 // Under every integrator, with and without subsampling, a step leaves the skinning of the pose it
 // ends at and of its last stage start, also when it diverges or starts with boundary conditions
 // that move the pose, and restoring a state brings back its skinned displacements bit for bit.
+// With a force query, UpdateQueries describes all nodes at the pose that pending boundary
+// conditions move to.
 TEST_F(CreateSkinnedArticulatedActorTest, StepLeavesSkinningOfFinalPose) {
   auto& reg = GetRegistry();
   _scene->SetGravity(kDefaultGravity); // Moves the pose at every step.
@@ -3092,6 +3094,9 @@ TEST_F(CreateSkinnedArticulatedActorTest, StepLeavesSkinningOfFinalPose) {
           subsampled ? std::optional{MakeSubsampling(0.1_r)} : std::nullopt;
       Actor* actor = _scene->CreateArticulatedActor(params, test::ExpectOK{});
       ASSERT_NE(nullptr, actor);
+      actor->RegisterQuery(QueryType::SurfaceNodePositions, test::ExpectOK{});
+      // A force query makes UpdateQueries evaluate forces.
+      actor->RegisterQuery(QueryType::ArticulatedJointWrenches, test::ExpectOK{});
       entt::entity const entity = GetEntity(actor);
       // Subsampling leaves some of the 8 nodes inactive.
       auto const* activeNodes = ecs::TryGet<CActiveUniqueNodes const>(reg, entity);
@@ -3162,12 +3167,22 @@ TEST_F(CreateSkinnedArticulatedActorTest, StepLeavesSkinningOfFinalPose) {
       stepAndExpectSkinningOfPose();
 
       // Boundary conditions on all DoFs move the pose at the start of the step, and keep it there.
+      // Before the step, UpdateQueries evaluates forces at that pose.
       DynamicArray<real> pose(actor->GetNumDofs());
       actor->GetArticulatedPose(pose, test::ExpectOK{});
-      pose[0] += 0.1_r;
+      Real3 constexpr kTranslation{0.1_r, 0_r, 0_r};
+      pose[0] += kTranslation[0];
       DynamicArray<int> dofs(pose.size());
       std::iota(dofs.begin(), dofs.end(), 0);
       actor->AddBoundaryConditionDofsWorld(dofs, pose, test::ExpectOK{});
+      DynamicArray<real> const positions(actor->GetSurfaceMeshNodePositionsLocal(test::ExpectOK{}));
+
+      _scene->UpdateQueries(test::ExpectOK{});
+      EXPECT_TRUE(DisplacementsMatchTranslation(
+          positions,
+          actor->GetSurfaceMeshNodePositionsLocal(test::ExpectOK{}),
+          kTranslation,
+          kTolerance));
       stepAndExpectSkinningOfPose();
 
       _scene->DestroyActor(actor->GetHandle());
@@ -3860,6 +3875,44 @@ TEST_F(CreateBlendedActorTest, EmptyActiveNodesLeaveDerivedStateUnchanged) {
   blended::UpdateDerivedStatePipeline(reg, MakeSingletonConstSpan(entity));
 
   EXPECT_TRUE(test::NearEqualMatrices(expectedDisplacements, displacements));
+}
+
+// With a force query, UpdateQueries describes all nodes of a subsampled blended skin, blending
+// included, at the pose that pending boundary conditions move to.
+TEST_F(CreateBlendedActorTest, UpdateQueriesBlendsAllNodesAtEvaluatedPose) {
+  auto params = MakeMinimalBlendedParams(
+      CreateUnitCubeTetBlendedSkinShape(_mochiContext, DynamicString{"soft"}));
+  params.skeletonParams.skin->boundarySubsampling = MakeSubsampling(0.1_r);
+  Actor* actor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
+  ASSERT_NE(nullptr, actor);
+  // Subsampling leaves some of the 8 nodes inactive.
+  ASSERT_LT(ecs::Get<CActiveUniqueNodes const>(GetRegistry(), GetEntity(actor)).Count(), 8);
+
+  // A deformed nested soft actor makes blending differ from skinning.
+  Actor* nested = _scene->GetActor(actor->GetNestedSoftActors(test::ExpectOK{})[0]);
+  DynamicArray<real> elastic(nested->GetDisplacements(test::ExpectOK{}).size(), 0_r);
+  elastic[3] = 0.25_r;
+  nested->SetDisplacements(elastic, test::ExpectOK{});
+
+  actor->RegisterQueryAndCompute(QueryType::SurfaceNodePositions, test::ExpectOK{});
+  // A force query makes UpdateQueries evaluate forces.
+  actor->RegisterQuery(QueryType::ArticulatedJointWrenches, test::ExpectOK{});
+  DynamicArray<real> const positions(actor->GetSurfaceMeshNodePositionsLocal(test::ExpectOK{}));
+
+  DynamicArray<real> pose(actor->GetNumDofs());
+  actor->GetArticulatedPose(pose, test::ExpectOK{});
+  Real3 constexpr kTranslation{0.1_r, 0_r, 0_r};
+  pose[0] += kTranslation[0];
+  DynamicArray<int> dofs(pose.size());
+  std::iota(dofs.begin(), dofs.end(), 0);
+  actor->AddBoundaryConditionDofsWorld(dofs, pose, test::ExpectOK{});
+  _scene->UpdateQueries(test::ExpectOK{});
+
+  EXPECT_TRUE(DisplacementsMatchTranslation(
+      positions,
+      actor->GetSurfaceMeshNodePositionsLocal(test::ExpectOK{}),
+      kTranslation,
+      kTolerance));
 }
 
 // A soft-skinned actor cannot be bound to a zero-dof (all-Hard) skeleton: there is no joint

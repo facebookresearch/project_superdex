@@ -3539,10 +3539,6 @@ void articulated::compound::PostLastStagePipeline(
   // Then, update the rigid actors in the compound (if any) and gather their velocities.
   ecs::InvokeForEach(&articulated::rigid::EntityPostLastStage, reg, links);
   ecs::InvokeForEach(&UpdateLinkVelocityArray, reg, compounds);
-
-  // Resolve skinning on the full mesh because this is where we need to do this
-  // for, e.g., rendering purposes
-  ecs::InvokeForEach(&ResolveCurrentSkinning</*kForceUseAllNodes = */ true>, reg, compounds);
 }
 
 template <typename ContainerT, size_t... DIMS>

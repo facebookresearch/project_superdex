@@ -187,8 +187,7 @@ void EntityPostStage(
     CIntegrationVelocitySlices<DisplacementLayer::Skinned>& intVels);
 
 /*
- * Pipeline executed after the last time integration stage of the time step. It must be called after
- * articulated::compound::PostLastStagePipeline.
+ * Pipeline executed after the last time integration stage of the time step.
  */
 void PostLastStagePipeline(entt::registry& reg, Span<entt::entity const> entities);
 
