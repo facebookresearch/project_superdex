@@ -121,11 +121,11 @@ Independent islands limit the size of each numerical system and may be solved co
 
 ### Sleeping
 
-Sleeping lets settled islands skip simulation work until a relevant API change or contact with an awake actor wakes them. It is disabled by default. Enable it per scene with [`SetSleepParams`](pathname:///generated/api/latest/cpp/classsuperdex_1_1Scene.html) in C++ or [`set_sleep_params`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.Scene.set_sleep_params) in Python:
+Sleeping lets settled islands skip simulation work until a relevant API change or contact with an awake actor wakes them. It is enabled by default. Disable it per scene with [`SetSleepParams`](pathname:///generated/api/latest/cpp/classsuperdex_1_1Scene.html) in C++ or [`set_sleep_params`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.Scene.set_sleep_params) in Python:
 
 ```python
 sleep_params = scene.get_sleep_params()
-sleep_params.can_sleep = True
+sleep_params.can_sleep = False
 scene.set_sleep_params(sleep_params)
 ```
 
