@@ -437,7 +437,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("scene_to").none()
+    , nb::arg("scene_to").none().noconvert()
     , nb::arg("scene_from").none()
     , nb::arg("handle_from")
   );
@@ -449,7 +449,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("scene").none()
+    , nb::arg("scene").none().noconvert()
   );
 
   m_experimental.def("get_contact_force_world_batch", [](mochi::Span<mochi::Actor const* const> actors, mochi::Span<mochi::Actor const* const> colliders) {
@@ -471,7 +471,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("actor").none()
+    , nb::arg("actor").none().noconvert()
     , nb::arg("preconditioner_type")
     , "Set the preconditioner type for an actor.\n\nArgs:\n    actor (Actor): Actor to configure.\n    preconditioner_type (PreconditionerType | int): Preconditioner to use.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    This setting takes effect only when the scene uses :class:`PER_ACTOR\n    <superdex.physics.PreconditionerType>` or :class:`ADAPTIVE_PER_ACTOR\n    <superdex.physics.PreconditionerType>`, and overrides the adaptive selection\n    for this actor.\n\nNote:\n    For a ROM actor that switches between reduced and full order, the setting\n    applies only to its current representation. Each representation keeps its\n    own setting across switches.\n\nNote:\n    Supported combinations are:\n\n    - Standalone dynamic rigid actors, ROM actors (including nested soft\n      actors), and articulated actors with at least one degree of freedom:\n      :class:`JACOBI <superdex.physics.PreconditionerType>` and\n      :class:`SYM_INVERSE <superdex.physics.PreconditionerType>`.\n    - Full-order soft actors (including nested soft actors) and shell actors:\n      :class:`JACOBI <superdex.physics.PreconditionerType>`,\n      :class:`BLOCK_JACOBI <superdex.physics.PreconditionerType>`, :class:`AMG\n      <superdex.physics.PreconditionerType>`, and :class:`SYM_INVERSE\n      <superdex.physics.PreconditionerType>`.\n    - Rod actors: :class:`JACOBI <superdex.physics.PreconditionerType>`,\n      :class:`BLOCK_JACOBI <superdex.physics.PreconditionerType>`, :class:`ILU0\n      <superdex.physics.PreconditionerType>`, and :class:`SYM_INVERSE\n      <superdex.physics.PreconditionerType>`.\n\nNote:\n    All other actors are unsupported, including static actors and nested link\n    actors.\n\nWarning:\n    :class:`SYM_INVERSE <superdex.physics.PreconditionerType>` may be\n    prohibitively expensive for full-order deformable actors."
   );
@@ -483,7 +483,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("actor").none()
+    , nb::arg("actor").none().noconvert()
     , nb::arg("enable")
   );
 
@@ -505,7 +505,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("actor").none()
+    , nb::arg("actor").none().noconvert()
     , nb::arg("params")
     , nb::arg("element_index")
   );
@@ -529,7 +529,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("actor").none()
+    , nb::arg("actor").none().noconvert()
     , nb::arg("target")
     , nb::arg("control_types")
     , nb::arg("dof_or_link_indices")
@@ -549,7 +549,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
     }
     return result;
   }
-    , nb::arg("actor").none()
+    , nb::arg("actor").none().noconvert()
     , nb::arg("params")
   );
 
@@ -561,7 +561,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
     }
     return result;
   }
-    , nb::arg("actor").none()
+    , nb::arg("actor").none().noconvert()
     , nb::arg("params")
   );
 
@@ -572,7 +572,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("actor").none()
+    , nb::arg("actor").none().noconvert()
     , nb::arg("transmission_index")
     , nb::arg("params")
   );
@@ -584,7 +584,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("actor").none()
+    , nb::arg("actor").none().noconvert()
     , nb::arg("transmission_index")
     , nb::arg("params")
   );
@@ -596,7 +596,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("actor").none()
+    , nb::arg("actor").none().noconvert()
     , nb::arg("transmission_index")
     , nb::arg("params")
   );
@@ -608,7 +608,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("actor").none()
+    , nb::arg("actor").none().noconvert()
     , nb::arg("transmission_index")
     , nb::arg("state_variables")
   );
@@ -673,7 +673,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
     }
     return result;
   }
-    , nb::arg("scene").none()
+    , nb::arg("scene").none().noconvert()
     , "Create a new inverse kinematics (IK) solver.\n\nArgs:\n    scene (Scene): Scene containing the articulated and/or rigid actor(s) to\n        perform IK on.\n\nReturns:\n    Pointer to the created :class:`~superdex.physics.experimental.IKSolver`, or\n    None on error.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    The scene must have been created with :func:`~superdex.physics.create_scene`\n    and must not be owned or managed by another API.\n\nNote:\n    On success, ownership transfers to the\n    :class:`~superdex.physics.experimental.IKSolver`, which assumes exclusive\n    control and destroys the scene when\n    :func:`~superdex.physics.experimental.destroy_ik_solver` is called. Do not\n    use the scene directly after ownership transfers. On error, ownership is\n    unchanged.\n\nNote:\n    Returns an error if scene ownership has already been claimed.\n\nNote:\n    The scene must contain only :class:`ARTICULATED\n    <superdex.physics.ActorType>` and :class:`RIGID\n    <superdex.physics.ActorType>` actors.\n\nNote:\n    The scene's solver parameters, gravity, single-island setting, contact and\n    constraint dissipation, and articulated inertia/joint-friction terms are\n    reconfigured for IK and cannot be relied upon afterwards. Pending\n    pose-controller target velocities are ignored.\n\nNote:\n    Sleeping is disabled in the owned scene, and\n    :meth:`~superdex.physics.Scene.set_sleep_params` rejects enabling it again.\n\nSee Also:\n    :func:`~superdex.physics.experimental.destroy_ik_solver`"
     , nb::rv_policy::reference
   );
@@ -686,7 +686,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("solver").none()
+    , nb::arg("solver").none().noconvert()
     , "Destroy an IK solver and the scene it owns.\n\nArgs:\n    solver (Optional[IKSolver]): :class:`~superdex.physics.experimental.IKSolver`\n        to destroy.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    No-op if ``solver`` is None or unknown to this Mochi context.\n\nNote:\n    Call on any thread.\n\nNote:\n    Any remaining IK solvers will be cleaned up automatically when the Mochi\n    context is destroyed.\n\nWarning:\n    Do not destroy the IK solver's scene directly with\n    :func:`~superdex.physics.destroy_scene` while the\n    :class:`~superdex.physics.experimental.IKSolver` exists. Destroy the IK\n    solver with :func:`~superdex.physics.experimental.destroy_ik_solver`\n    instead.\n\nWarning:\n    Do not dereference pointers to the IK solver, its owned scene, or the\n    scene's actors and constraints after this call.\n\nSee Also:\n    :func:`~superdex.physics.experimental.create_ik_solver`"
   );
 
@@ -713,7 +713,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
     }
     return result;
   }
-    , nb::arg("robot").none()
+    , nb::arg("robot").none().noconvert()
     , nb::rv_policy::reference
   );
 
@@ -725,7 +725,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("newton_euler_terms").none()
+    , nb::arg("newton_euler_terms").none().noconvert()
   );
 
   m_experimental.def("is_valid_newton_euler_terms", [](mochi::experimental::NewtonEulerTerms const* newton_euler_terms) {
@@ -749,7 +749,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
     }
     return result;
   }
-    , nb::arg("scene").none()
+    , nb::arg("scene").none().noconvert()
     , nb::arg("params")
     , nb::arg("experimental_params")
     , nb::rv_policy::reference
@@ -843,7 +843,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("scene").none()
+    , nb::arg("scene").none().noconvert()
     , nb::arg("file_path")
     , nb::arg("params")
     , "[Experimental] Create or replace the specified file and start recording the\nscene to an HDF5 file.\n\nArgs:\n    scene (Scene): Scene to record.\n    file_path (str): Path to the output recording file (case sensitive on some\n        filesystems). File will be created or replaced.\n    params (RecordingParams): Parameters controlling what data to record.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Enabling additional recording features will generally increase the recording\n    file size and degrade performance.\n\nNote:\n    If the scene is already recording, the previous recording is stopped before\n    starting the new one.\n\nNote:\n    Islands do not sleep while the scene is recording, so recording can change\n    the simulation results.\n\nWarning:\n    Experimental and may change or be removed without warning.\n\nWarning:\n    The recorded file format may change in future releases.\n\nWarning:\n    Requires a build with HDF5 support.\n\nSee Also:\n    :func:`~superdex.physics.experimental.stop_recording`,\n    :func:`~superdex.physics.experimental.is_recording`,\n    :class:`~superdex.physics.experimental.RecordingParams`"
@@ -856,7 +856,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("scene").none()
+    , nb::arg("scene").none().noconvert()
     , "[Experimental] Stop recording the scene and close the recording file.\n\nArgs:\n    scene (Scene): Scene to stop recording.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nWarning:\n    Experimental and may change or be removed without warning.\n\nSee Also:\n    :func:`~superdex.physics.experimental.start_recording`,\n    :func:`~superdex.physics.experimental.is_recording`"
   );
 

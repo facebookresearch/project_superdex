@@ -166,7 +166,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsModel([[maybe_unused]] nb::module_& m
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("data")
+    , nb::arg("data").noconvert()
     , "Apply automatic in-place fixes to the model data, such as normalizing vectors\nand weights.\n\nArgs:\n    data (ModelData): :class:`~superdex.physics.ModelData` to check and possibly\n        modify.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
@@ -177,7 +177,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsModel([[maybe_unused]] nb::module_& m
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("data")
+    , nb::arg("data").noconvert()
     , nb::arg("scale").sig("...") = mochi::kReal3Ones
     , nb::arg("rotation").sig("...") = mochi::Quaternion{}
     , nb::arg("translation").sig("...") = mochi::kReal3Zeros
@@ -191,7 +191,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsModel([[maybe_unused]] nb::module_& m
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("data")
+    , nb::arg("data").noconvert()
     , nb::arg("scale").sig("...") = mochi::kReal3Ones
     , nb::arg("transform").sig("...") = mochi::TransformRT{}
     , "Modify the :class:`~superdex.physics.ModelData` by applying a scale, rotation,\nand translation (in that order).\n\nTakes a combined :class:`~superdex.physics.TransformRT` instead of separate\nrotation and translation.\n\nArgs:\n    data (ModelData): :class:`~superdex.physics.ModelData` to modify.\n    scale (Real3Like): Scale to apply (possibly non-uniform, i.e., 3 unequal\n        absolute values).\n    transform (TransformRT): Combined rotation and translation to apply.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Negative scale can be used to mirror the model. In that case,\n    :func:`~superdex.physics.model.flip_winding_order` will be called\n    automatically to avoid turning the model inside out.\n\nNote:\n    If :attr:`~superdex.physics.ModelData.element_frame_axes` is present, axes\n    are transformed as normal directions using the inverse-transpose of the\n    scale-rotation transform, then normalized. This preserves orthogonality with\n    transformed polyline element tangents under non-uniform scale.\n\nWarning:\n    Some model data cannot bake arbitrary non-uniform scale, resulting in an\n    error.\n\nWarning:\n    Precomputed grid SDF data is preserved only when ``scale`` is uniform by\n    absolute value. Non-uniform scale by absolute value discards the precomputed\n    SDF. If an SDF collider later requires SDF data, Mochi regenerates the SDF\n    from the transformed mesh at runtime, which may be expensive."
@@ -205,7 +205,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsModel([[maybe_unused]] nb::module_& m
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("data")
+    , nb::arg("data").noconvert()
     , nb::arg("from_space")
     , nb::arg("to_space")
     , "Modify the :class:`~superdex.physics.MeshData` to convert it from one\n:class:`~superdex.physics.CoordinateSpace` to another.\n\nIf the transformation flips handedness, the mesh winding order will also be\nreversed.\n\nArgs:\n    data (MeshData): :class:`~superdex.physics.MeshData` to modify.\n    from_space (CoordinateSpace): Coordinate space the mesh is currently\n        expressed in.\n    to_space (CoordinateSpace): Coordinate space to convert the mesh to.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    The conversion is exact when\n    :attr:`~superdex.physics.CoordinateSpace.units_per_meter` is unchanged,\n    because it only permutes and negates axes."
@@ -218,7 +218,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsModel([[maybe_unused]] nb::module_& m
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("data")
+    , nb::arg("data").noconvert()
     , nb::arg("from_space")
     , nb::arg("to_space")
     , "Modify the :class:`~superdex.physics.ModelData` to convert it from one\n:class:`~superdex.physics.CoordinateSpace` to another.\n\nAll spatial data within the model will be transformed. If the transformation\nflips handedness, the winding order of any meshes will be reversed.\n\nArgs:\n    data (ModelData): :class:`~superdex.physics.ModelData` to modify.\n    from_space (CoordinateSpace): Coordinate space the model is currently\n        expressed in.\n    to_space (CoordinateSpace): Coordinate space to convert the model to.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    The conversion is exact when\n    :attr:`~superdex.physics.CoordinateSpace.units_per_meter` is unchanged,\n    except for orientations stored as a quaternion (implicit box and grid SDF),\n    which cannot represent a 90 degree rotation exactly."
@@ -232,7 +232,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsModel([[maybe_unused]] nb::module_& m
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("data")
+    , nb::arg("data").noconvert()
     , nb::arg("params").sig("...") = mochi::GridSdfParams{}
     , "Compute and bake an SDF grid into the model data.\n\nComputes a signed-distance field (SDF) grid from the model's mesh (triangular or\ntetrahedral) and stores it in the model's\n:attr:`~superdex.physics.ModelData.sdf` field, replacing any existing SDF.\n\nArgs:\n    data (ModelData): :class:`~superdex.physics.ModelData` to modify. Must\n        contain a triangle or tetrahedral mesh.\n    params (GridSdfParams): Parameters to control grid resolution and padding.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nWarning:\n    SDF computation may be slow."
     , nb::call_guard<mochi::ScopedPythonTaskSchedulerBinding>()
@@ -245,7 +245,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsModel([[maybe_unused]] nb::module_& m
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("data")
+    , nb::arg("data").noconvert()
     , "Flip mesh winding order by swapping the connectivity indices within each\nelement.\n\nArgs:\n    data (MeshData): :class:`~superdex.physics.MeshData` to modify.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
   m_model.def("flip_winding_order", [](mochi::ModelData& data) {
@@ -255,7 +255,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsModel([[maybe_unused]] nb::module_& m
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("data")
+    , nb::arg("data").noconvert()
     , "Flip mesh winding order by swapping the connectivity indices within each\nelement.\n\nOperates on the simulation mesh (:attr:`~superdex.physics.ModelData.mesh`),\nvisual mesh (:attr:`~superdex.physics.ModelData.visual_mesh`), and contact skin\n(:attr:`~superdex.physics.ModelData.contact_skin_mesh`) when present. Implicit\nshapes and SDF data are not modified.\n\nArgs:\n    data (ModelData): :class:`~superdex.physics.ModelData` to modify.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
@@ -267,7 +267,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsModel([[maybe_unused]] nb::module_& m
     }
     return result;
   }
-    , nb::arg("mesh")
+    , nb::arg("mesh").noconvert()
     , "Reorder the nodes and elements of a mesh for memory locality.\n\nFor a triangle or tetrahedral mesh, the nodes are numbered by reverse\nCuthill-McKee and the elements are sorted by their node indices. Each node keeps\nits coordinates and its skinning weights and indices, and each element keeps its\ncorner order, so orientation and winding are preserved. Reordering a mesh twice\ngives the same mesh as once. Polylines are left unchanged.\n\nArgs:\n    mesh (MeshData): :class:`~superdex.physics.MeshData` to reorder. Unchanged\n        on error.\n\nReturns:\n    For each node of the reordered mesh, its index in the input mesh. Empty on\n    error.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Reordering can speed up the simulation of poorly numbered meshes.\n    Well-numbered meshes see little or no change.\n\nWarning:\n    Reorder the mesh before creating data that refers to its nodes, elements or\n    boundary faces by index, e.g.\n    :attr:`~superdex.physics.ModelData.constrained_nodes`, per-element values in\n    :attr:`~superdex.physics.ModelData.material`,\n    :attr:`~superdex.physics.ModelData.blending` or the skinning of meshes\n    embedded in this one. Reordering invalidates such data."
   );
 

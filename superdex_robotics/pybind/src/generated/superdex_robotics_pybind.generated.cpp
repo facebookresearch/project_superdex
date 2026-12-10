@@ -650,7 +650,7 @@ MOCHI_NO_INLINE void Define_bots_RoboticsContext(PybindRegistry& registry) {
     }
       , nb::arg("type_name")
       , nb::arg("prefab").none()
-      , nb::arg("robot").none()
+      , nb::arg("robot").none().noconvert()
       , nb::arg("name") = ""
       , "Create a controller of the given type for robot. Harvests model-derived\nconfiguration (e.g. per-joint effort limits) from the optional borrowed prefab:\npass None to create on a raw articulated actor with no model (the prefab must\noutlive the controller otherwise).\n\nrobot may also be None, to drive a real robot with observations pushed in from\noutside instead of read off a Mochi articulation. Anything that needs the\narticulation (e.g. reading a Jacobian) then has to be supplied externally, and\nthe controller reports an error if asked for it. A controller that cannot work\nat all without a simulation rejects the None actor itself — see\n:class:`~superdex.robotics.ControllerMochiArticulatedPose`, which drives Mochi's\nbuilt-in implicit PD controller.\n\nThe owning bot is inferred from robot (see\n:meth:`~superdex.robotics.RoboticsContext.get_bot_containing_actor`): if that\nactor is a bot's articulation or one of its link actors, the controller is\nrecorded against that bot, found by the bot-scoped finders, and destroyed with\nit; otherwise it has no owning bot.\n:meth:`~superdex.robotics.Bot.create_controller` is the more direct way to\ncreate one on a bot you already hold, and also carries an instance name.\n\nArgs:\n    type_name (str): Registered controller type name.\n    prefab (Optional[BotPrefab]): Optional borrowed robot-model description; may\n        be None and must outlive the created controller.\n    robot (Optional[Actor]): Articulated actor to control, or None for\n        externally supplied observations.\n    name (str): Instance name used by the name-based finders; need not be\n        unique.\n\nReturns:\n    Handle to the created controller, or an invalid handle on error.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
     )
@@ -676,7 +676,7 @@ MOCHI_NO_INLINE void Define_bots_RoboticsContext(PybindRegistry& registry) {
       return result;
     }
       , nb::arg("type_name")
-      , nb::arg("link_actor").none()
+      , nb::arg("link_actor").none().noconvert()
       , nb::arg("name") = ""
       , nb::arg("param_args") = ""
       , "Create a sensor of the given type on the given link actor. paramArgs is an\noptional params file path or inline JSON string consumed by the factory; pass an\nempty view to use default-constructed parameters. name is the instance name used\nby :meth:`~superdex.robotics.RoboticsContext.find_sensors_by_name` and need not\nbe unique. The owning bot is inferred from linkActor. Returns a handle. For\nbot-owned sensors, prefer declaring them in the\n:class:`~superdex.robotics.BotPrefab` so they are auto-instantiated and\ndestroyed with the bot.\n\nArgs:\n    type_name (str): Registered sensor type name.\n    link_actor (Optional[Actor]): Actor to attach the sensor to, or None for an\n        actor-less sensor.\n    name (str): Instance name used by the name-based finders; need not be\n        unique.\n    param_args (str): Params file path or inline JSON; empty uses defaults.\n\nReturns:\n    Handle to the created sensor, or an invalid handle on error.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
@@ -703,7 +703,7 @@ MOCHI_NO_INLINE void Define_bots_RoboticsContext(PybindRegistry& registry) {
       return result;
     }
       , nb::arg("type_name")
-      , nb::arg("link_actor").none()
+      , nb::arg("link_actor").none().noconvert()
       , nb::arg("name") = ""
       , nb::arg("param_args") = ""
       , "Create an actuator of the given type on the given link actor. Unlike a sensor,\nan actuator always drives a body, so linkActor is required: passing None sets an\nerror and returns an invalid handle. paramArgs is an optional params file path\nor inline JSON string; empty uses default-constructed parameters. name is the\ninstance name used by\n:meth:`~superdex.robotics.RoboticsContext.find_actuators_by_name` and need not\nbe unique. The owning bot is inferred from linkActor. Returns a handle. For\nbot-owned actuators, prefer declaring them in the\n:class:`~superdex.robotics.BotPrefab` so they are auto-instantiated and\ndestroyed with the bot.\n\nArgs:\n    type_name (str): Registered actuator type name.\n    link_actor (Actor): Actor the actuator drives; must not be None.\n    name (str): Instance name used by the name-based finders; need not be\n        unique.\n    param_args (str): Params file path or inline JSON; empty uses defaults.\n\nReturns:\n    Handle to the created actuator, or an invalid handle on error.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
@@ -4012,16 +4012,16 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
     }
     return result;
   }
-    , nb::arg("scene").none()
+    , nb::arg("scene").none().noconvert()
     , nb::arg("bot_prefab")
-    , nb::arg("bots_context").none()
+    , nb::arg("bots_context").none().noconvert()
     , "Create a :class:`~superdex.robotics.Bot` runtime object from a\n:class:`~superdex.robotics.BotPrefab`. Builds the underlying articulated actor\nin scene and seeds its default pose. The returned\n:class:`~superdex.robotics.Bot` owns no scene resources beyond the actor —\ndestroy it with :func:`~superdex.robotics.destroy_bot`. This must be in the\nscene thread (i.e. in an async callback if using async scenes.)\n\nArgs:\n    scene (Scene): Target scene in which to create the bot and its components.\n    bot_prefab (BotPrefab): Bot parameters describing the articulation.\n    bots_context (RoboticsContext): Bots context used for components created on\n        the bot. Must outlive the returned :class:`~superdex.robotics.Bot`.\n\nReturns:\n    Pointer to the created :class:`~superdex.robotics.Bot`.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
     , nb::rv_policy::reference
   );
 
   m_bots.def("destroy_bot", &superdex::robotics::DestroyBot
-    , nb::arg("scene").none()
-    , nb::arg("bot").none()
+    , nb::arg("scene").none().noconvert()
+    , nb::arg("bot").none().noconvert()
     , "Destroy a :class:`~superdex.robotics.Bot` previously created by\n:func:`~superdex.robotics.create_bot`. Destroys the underlying articulated actor\nin its owning scene and any controllers, sensors, and actuators the bot created.\nThis must be in the scene thread (i.e. in an async callback if using async\nscenes.)\n\nArgs:\n    scene (Scene): Scene to remove the bot from. Must be the same scene used to\n        create the bot.\n    bot (Optional[Bot]): Pointer to the bot to be destroyed."
   );
 
@@ -4096,7 +4096,7 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
     return result;
   }
     , nb::arg("path")
-    , nb::arg("bots_ctx").none()
+    , nb::arg("bots_ctx").none().noconvert()
     , "Load a .superdex_scene file and instantiate all scene objects.\n\nCreates the physics scene from the base_scene, instantiates all bots with\nplacement and initial pose, and creates controllers via the provided\nRoboticsContext.\n\nArgs:\n    path (str): File path to the .superdex_scene file.\n    bots_ctx (RoboticsContext): RoboticsContext for controller creation and\n        lifetime management.\n\nReturns:\n    The loaded BotScene.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
   m_bots.def("load_bot_scene", [](std::string_view path, mochi::DynamicArray<mochi::DynamicString> const& bots, std::string_view edits, superdex::robotics::RoboticsContext* bots_ctx) {
@@ -4111,7 +4111,7 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
     , nb::arg("path")
     , nb::arg("bots")
     , nb::arg("edits")
-    , nb::arg("bots_ctx").none()
+    , nb::arg("bots_ctx").none().noconvert()
     , "Like the path overload above, but instantiates only the declared bots named in\nbots, each with its edit set in its prefab before the bot is created, e.g. to\nrebuild the bots a recording was made with.\n\nThe rest stay declared, and :meth:`~superdex.robotics.BotScene.initialize_bot`\nbrings them up unedited. Errors if bots names a bot the scene does not declare,\nor an edit is for a bot not in bots or does not fit it.\n\nArgs:\n    path (str): File path to the .superdex_scene file.\n    bots (ArrayLikeString): The bots to instantiate.\n    edits (str): The fields to set in each bot's prefab, as a JSON object of\n        edits by bot name (`DiffPrefab` writes each), or empty for none.\n    bots_ctx (RoboticsContext): RoboticsContext for controller creation and\n        lifetime management.\n\nReturns:\n    The loaded BotScene.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
   m_bots.def("load_bot_scene", [](mochi::Scene* scene, superdex::robotics::BotScenePrefab const& prefab, std::string_view root_path, superdex::robotics::RoboticsContext* bots_ctx) {
@@ -4123,10 +4123,10 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
     }
     return result;
   }
-    , nb::arg("scene").none()
+    , nb::arg("scene").none().noconvert()
     , nb::arg("prefab")
     , nb::arg("root_path")
-    , nb::arg("bots_ctx").none()
+    , nb::arg("bots_ctx").none().noconvert()
     , "Load a bot scene into a caller-provided scene from an already-loaded prefab.\n\nLike the path-based :func:`~superdex.robotics.load_bot_scene` overload but does\nnot create or own the scene: bots and controllers are created in scene and the\nbase prefab (already loaded and path-resolved, e.g. by an asset) is added\ndirectly. The returned :class:`~superdex.robotics.BotScene` destroys the bots\nand controllers it created but leaves scene intact (the caller retains ownership\nof the scene).\n\nArgs:\n    scene (Scene): Caller-owned scene to populate.\n    prefab (BotScenePrefab): Already-loaded, path-resolved bot scene parameters.\n    root_path (str): Root directory used to resolve the base scene's relative\n        shape/prefab paths.\n    bots_ctx (RoboticsContext): RoboticsContext for controller creation and\n        lifetime management.\n\nReturns:\n    The loaded BotScene (non-owning of scene).\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
   m_bots.def("load_bot_scene", [](mochi::Scene* scene, std::string_view path, superdex::robotics::RoboticsContext* bots_ctx) {
@@ -4138,9 +4138,9 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
     }
     return result;
   }
-    , nb::arg("scene").none()
+    , nb::arg("scene").none().noconvert()
     , nb::arg("path")
-    , nb::arg("bots_ctx").none()
+    , nb::arg("bots_ctx").none().noconvert()
     , "Load a bot scene into a caller-provided scene from a file or archive path.\n\nLike the prefab overload but loads and validates the\n:class:`~superdex.robotics.BotScenePrefab` through LoadBotScenePrefabFromFile so\narchive extraction remains transparent. The base-scene-relative root is derived\nanalogously to the path overload (bots root with a resolved base-scene\nfallback), then delegates to the prefab overload. The returned\n:class:`~superdex.robotics.BotScene` owns the bots, controllers, and base-scene\nactors it added but leaves the caller-owned :class:`~superdex.physics.Scene`\nintact.\n\nArgs:\n    scene (Scene): Caller-owned :class:`~superdex.physics.Scene` to populate.\n    path (str): File path to the .superdex_scene file or\n        .superdex_scene_archive.\n    bots_ctx (RoboticsContext): :class:`~superdex.robotics.RoboticsContext` for\n        controller creation and lifetime management.\n\nReturns:\n    The loaded :class:`~superdex.robotics.BotScene` (non-owning of the caller\n    scene).\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 

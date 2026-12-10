@@ -15,6 +15,7 @@
 import os
 import tempfile
 
+import numpy as np
 from test.conftest import (
     find_assets_dir,
     mochi,
@@ -884,6 +885,28 @@ class TestScene(MochiTestBase):
             self.fail("Error exception expected")
         except mochi.Error:
             pass
+
+        mochi.destroy_scene(scene)
+
+    def test_scene_capture_restore_state_bytes(self):
+        scene = mochi.create_scene("My Scene")
+        actor = self._create_rigid_box_actor(scene)
+
+        transform0 = actor.get_root_transform()
+        out_data = mochi.DynamicArrayUint8()
+        scene.capture_state_to_bytes(out_data)
+        self.assertGreater(len(out_data), 0)
+
+        for _ in range(5):
+            scene.step(0.1)
+        self.assertNotEqual(transform0, actor.get_root_transform())
+
+        scene.restore_state_from_bytes(out_data)
+        self.assertEqual(transform0, actor.get_root_transform())
+
+        for bad_arg in ([], bytearray(), np.empty(0, dtype=np.uint8)):
+            with self.assertRaises(TypeError):
+                scene.capture_state_to_bytes(bad_arg)
 
         mochi.destroy_scene(scene)
 

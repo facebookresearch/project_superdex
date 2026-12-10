@@ -1796,7 +1796,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsPrefab([[maybe_unused]] nb::module_& 
     return result;
   }
     , nb::arg("prefab")
-    , nb::arg("scene").none()
+    , nb::arg("scene").none().noconvert()
     , nb::arg("params")
     , "Instantiate a :class:`~superdex.physics.prefab.ScenePrefab` and add it to a\n:class:`~superdex.physics.Scene`.\n\nCreates the prefab's actors, constraints, and controllers, applies any scene\nsettings enabled by\n:attr:`~superdex.physics.prefab.PrefabParams.apply_scene_settings`, contact\nfilter entries, and contact-pair parameter overrides.\n\nArgs:\n    prefab (ScenePrefab): The fully loaded\n        :class:`~superdex.physics.prefab.ScenePrefab` to instantiate.\n    scene (Scene): The :class:`~superdex.physics.Scene` to add things to.\n    params (PrefabParams): Parameters for how and where to instantiate the\n        prefab. Can optionally be omitted in Python.\n\nReturns:\n    An :class:`~superdex.physics.prefab.AddToSceneResult` containing pointers to\n    all created actors and constraints.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    The prefab must be fully loaded (nested prefabs and shapes) before calling\n    this function. If you're not sure, then call\n    :func:`~superdex.physics.prefab.ensure_fully_loaded`.\n\nWarning:\n    This function is not transactional. If it returns an error, the prefab may\n    have been partially instantiated in the scene.\n\nWarning:\n    Only supported with :attr:`~superdex.physics.prefab.PrefabParams.scale` = 1.\n    To instantiate at a non-identity scale, use the file-path\n    :func:`~superdex.physics.prefab.add_to_scene` overload or a nested\n    :attr:`~superdex.physics.prefab.PrefabReference.scale`.\n\nSee Also:\n    :func:`~superdex.physics.prefab.load_from_file`,\n    :func:`~superdex.physics.prefab.ensure_fully_loaded`,\n    :class:`~superdex.physics.prefab.PrefabParams`"
   );
@@ -1809,7 +1809,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsPrefab([[maybe_unused]] nb::module_& 
     return result;
   }
     , nb::arg("prefab")
-    , nb::arg("scene").none()
+    , nb::arg("scene").none().noconvert()
     , "Overload of :func:`~superdex.physics.prefab.add_to_scene` that instantiates a\n:class:`~superdex.physics.prefab.ScenePrefab` using default\n:class:`~superdex.physics.prefab.PrefabParams`.\n\nArgs:\n    prefab (ScenePrefab): The fully loaded\n        :class:`~superdex.physics.prefab.ScenePrefab` to instantiate.\n    scene (Scene): The :class:`~superdex.physics.Scene` to add things to.\n\nReturns:\n    An :class:`~superdex.physics.prefab.AddToSceneResult` containing pointers to\n    all created actors and constraints.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nWarning:\n    This function is not transactional. If it returns an error, the prefab may\n    have been partially instantiated in the scene.\n\nSee Also:\n    :func:`~superdex.physics.prefab.add_to_scene`"
   );
   m_prefab.def("add_to_scene", [](std::string_view prefab_path, std::string_view root_path, mochi::Scene* scene, mochi::prefab::PrefabParams const& params) {
@@ -1822,7 +1822,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsPrefab([[maybe_unused]] nb::module_& 
   }
     , nb::arg("prefab_path")
     , nb::arg("root_path")
-    , nb::arg("scene").none()
+    , nb::arg("scene").none().noconvert()
     , nb::arg("params")
     , "Load a scene prefab from a file and create an instance of it in the\n:class:`~superdex.physics.Scene`.\n\nThis is a convenience function that loads the prefab, including all nested\nprefabs and shapes, and immediately adds it to the scene. All loaded shape\nhandles are released automatically afterward.\n\nArgs:\n    prefab_path (str): File path to the prefab file.\n    root_path (str): Root directory for resolving relative paths, except those\n        resolved against a prefab file.\n    scene (Scene): The :class:`~superdex.physics.Scene` to add things to.\n    params (PrefabParams): Parameters for how and where to instantiate the\n        prefab.\n\nReturns:\n    An :class:`~superdex.physics.prefab.AddToSceneResult` containing pointers to\n    all created actors and constraints.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    If you intend to add multiple copies of the prefab to a scene, or to\n    multiple scenes, then consider using\n    :func:`~superdex.physics.prefab.load_from_file` to load a\n    :class:`~superdex.physics.prefab.ScenePrefab` object. You can use that\n    :class:`~superdex.physics.prefab.ScenePrefab` multiple times.\n\nNote:\n    Unlike the :class:`~superdex.physics.prefab.ScenePrefab` overload, this\n    overload supports non-identity\n    :attr:`~superdex.physics.prefab.PrefabParams.scale` by baking it into actor\n    geometry during load.\n\nWarning:\n    This function is not transactional. If it returns an error, the prefab may\n    have been partially instantiated in the scene.\n\nSee Also:\n    :func:`~superdex.physics.prefab.load_from_file`,\n    :func:`~superdex.physics.prefab.add_to_scene`,\n    :class:`~superdex.physics.prefab.PrefabParams`"
   );
@@ -1836,7 +1836,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsPrefab([[maybe_unused]] nb::module_& 
   }
     , nb::arg("prefab_path")
     , nb::arg("root_path")
-    , nb::arg("scene").none()
+    , nb::arg("scene").none().noconvert()
     , "Overload of :func:`~superdex.physics.prefab.add_to_scene` that loads a prefab\nfrom a file and instantiates it using default\n:class:`~superdex.physics.prefab.PrefabParams`.\n\nArgs:\n    prefab_path (str): File path to the prefab file.\n    root_path (str): Root directory for resolving relative paths, except those\n        resolved against a prefab file.\n    scene (Scene): The :class:`~superdex.physics.Scene` to add things to.\n\nReturns:\n    An :class:`~superdex.physics.prefab.AddToSceneResult` containing pointers to\n    all created actors and constraints.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nWarning:\n    This function is not transactional. If it returns an error, the prefab may\n    have been partially instantiated in the scene.\n\nSee Also:\n    :func:`~superdex.physics.prefab.add_to_scene`"
   );
 
@@ -1854,7 +1854,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsPrefab([[maybe_unused]] nb::module_& 
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("params")
+    , nb::arg("params").noconvert()
     , nb::arg("scale")
     , "Uniformly scale the geometry of articulated actor params in place, as\ninstantiating an :class:`~superdex.physics.prefab.ArticulatedActorPrefab` at a\nuniform :attr:`~superdex.physics.prefab.ArticulatedActorPrefab.scale` does.\n\nScales the translations of\n:attr:`~superdex.physics.ArticulatedJointParams.parent_link_from_joint`,\n:attr:`~superdex.physics.ArticulatedLinkParams.parent_joint_from_link` and\n:attr:`~superdex.physics.ArticulatedCycleJointParams.joint_from_child_link`, and\nthe limits of prismatic joints. Explicit link inertia scales as a solid of\nconstant density: :attr:`~superdex.physics.ArticulatedLinkParams.center_of_mass`\nby scale, :attr:`~superdex.physics.ArticulatedLinkParams.mass` by scale^3 and\n:attr:`~superdex.physics.ArticulatedLinkParams.moment_of_inertia` by scale^5.\n\nArgs:\n    params (ArticulatedActorParams): The params to scale.\n    scale (float): The uniform scale factor. Must be strictly positive and\n        finite.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Shapes are not modified: bake the scale into the link and skin shapes when\n    creating them. Rotations, joint limits of rotational joints, gains,\n    friction, stiffnesses and joint inertia\n    (:attr:`~superdex.physics.ArticulatedJointParams.inertia`) are unchanged.\n\nNote:\n    :attr:`~superdex.physics.ArticulatedActorParams.joint_velocities` is not\n    modified either, so the translational DoFs of the initial velocities stay in\n    unscaled units."
   );
@@ -1943,7 +1943,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsPrefab([[maybe_unused]] nb::module_& 
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("prefab")
+    , nb::arg("prefab").noconvert()
     , nb::arg("root_path")
     , "Load nested prefab files recursively.\n\nArgs:\n    prefab (ScenePrefab): The :class:`~superdex.physics.prefab.ScenePrefab`\n        whose nested prefab references will be loaded.\n    root_path (str): Root directory for resolving relative paths, except those\n        resolved against a prefab file.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Use this if the file was loaded via\n    :func:`~superdex.physics.prefab.shallow_load_from_file` or\n    :func:`~superdex.physics.prefab.shallow_load_from_json_string` or if the\n    :class:`~superdex.physics.prefab.ScenePrefab` was created procedurally.\n\nNote:\n    You do not need to call this after\n    :func:`~superdex.physics.prefab.load_from_file` or\n    :func:`~superdex.physics.prefab.load_from_json_string` because they load all\n    nested content for you.\n\nNote:\n    A reference with a non-empty path is reloaded from its file on every call. A\n    reference with an empty path must already contain a loaded prefab; this\n    function keeps that prefab and loads all prefabs nested within it. See\n    :attr:`~superdex.physics.prefab.PrefabReference.path` for when a path is\n    required. Use :func:`~superdex.physics.prefab.ensure_fully_loaded` to avoid\n    reloading prefabs that are already loaded.\n\nNote:\n    A prefab must not reference itself, directly or indirectly.\n\nWarning:\n    If this function returns an error, the input prefab may remain partially\n    loaded. A reference with a non-empty path keeps its previously loaded prefab\n    if its file or any prefab nested within it fails to load; if it had no\n    loaded prefab, it remains unloaded.\n\nSee Also:\n    :func:`~superdex.physics.prefab.ensure_fully_loaded`,\n    :func:`~superdex.physics.prefab.load_shapes`"
   );
@@ -1956,7 +1956,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsPrefab([[maybe_unused]] nb::module_& 
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("prefab")
+    , nb::arg("prefab").noconvert()
     , nb::arg("root_path")
     , "Load shape files referenced by ``prefab`` and its loaded nested prefabs.\n\nArgs:\n    prefab (ScenePrefab): The :class:`~superdex.physics.prefab.ScenePrefab`\n        whose shape references will be loaded.\n    root_path (str): Root directory for resolving relative paths, except those\n        resolved against a prefab file.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Returns an error if the input prefab or any loaded nested prefab references\n    itself, directly or indirectly.\n\nNote:\n    Use this if the file was loaded via\n    :func:`~superdex.physics.prefab.shallow_load_from_file` or\n    :func:`~superdex.physics.prefab.shallow_load_from_json_string` or if the\n    :class:`~superdex.physics.prefab.ScenePrefab` was created procedurally.\n\nNote:\n    You do not need to call this after\n    :func:`~superdex.physics.prefab.load_from_file` or\n    :func:`~superdex.physics.prefab.load_from_json_string` because they load all\n    nested content for you.\n\nNote:\n    Calling this function again reloads previously loaded shapes to reflect\n    changes to shape file paths or transforms. Use\n    :func:`~superdex.physics.prefab.ensure_fully_loaded` to avoid reloading\n    them.\n\nNote:\n    It also sets the render model of each rigid actor and articulated link that\n    names a render model file\n    (:attr:`~superdex.physics.RigidActorParams.render_model`,\n    :attr:`~superdex.physics.ArticulatedLinkParams.render_model`), placed by\n    :func:`~superdex.physics.prefab.get_render_model_placement` with the actor\n    and prefab scales its shape is baked with.\n\nWarning:\n    Shapes are loaded from nested prefabs only if those prefabs are already\n    loaded. Use :func:`~superdex.physics.prefab.ensure_fully_loaded` if any\n    nested prefabs may be unloaded.\n\nSee Also:\n    :func:`~superdex.physics.prefab.ensure_fully_loaded`,\n    :func:`~superdex.physics.prefab.load_nested_prefabs`,\n    :func:`~superdex.physics.prefab.add_to_scene`"
   );
@@ -1969,7 +1969,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsPrefab([[maybe_unused]] nb::module_& 
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("prefab")
+    , nb::arg("prefab").noconvert()
     , nb::arg("root_path")
     , "Ensure that all nested prefabs and shape files are loaded, skipping any that are\nalready loaded.\n\nArgs:\n    prefab (ScenePrefab): The :class:`~superdex.physics.prefab.ScenePrefab`\n        whose nested prefabs and shapes will be loaded.\n    root_path (str): Root directory for resolving relative paths, except those\n        resolved against a prefab file.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Use this if the file was loaded via\n    :func:`~superdex.physics.prefab.shallow_load_from_file` or\n    :func:`~superdex.physics.prefab.shallow_load_from_json_string` or if the\n    :class:`~superdex.physics.prefab.ScenePrefab` was created procedurally.\n\nNote:\n    You do not need to call this after\n    :func:`~superdex.physics.prefab.load_from_file` or\n    :func:`~superdex.physics.prefab.load_from_json_string` because they load all\n    nested content for you.\n\nNote:\n    A prefab must not reference itself, directly or indirectly.\n\nNote:\n    If a reference already contains a loaded prefab, this function does not\n    reload its file, even when its path is non-empty; it still loads any missing\n    nested prefabs. A reference with neither a path nor a loaded prefab is\n    invalid. See :attr:`~superdex.physics.prefab.PrefabReference.path` for when\n    a path is required.\n\nWarning:\n    If this function returns an error, the input prefab may remain partially\n    loaded. A reference that was unloaded when the call began remains unloaded\n    if its file or any prefab nested within it fails to load.\n\nSee Also:\n    :func:`~superdex.physics.prefab.load_nested_prefabs`,\n    :func:`~superdex.physics.prefab.load_shapes`,\n    :func:`~superdex.physics.prefab.add_to_scene`"
   );

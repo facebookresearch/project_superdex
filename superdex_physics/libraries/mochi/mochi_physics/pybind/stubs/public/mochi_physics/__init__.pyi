@@ -14562,7 +14562,7 @@ class Scene:
             :meth:`~superdex.physics.Scene.release_all_states`,
             :meth:`~superdex.physics.Scene.restore_state_from_bytes`
         """
-    def capture_state_to_bytes(self, out_data: ArrayLikeUint8) -> None:
+    def capture_state_to_bytes(self, out_data: DynamicArrayUint8) -> None:
         """Capture simulation state to a binary byte buffer.
 
         Captures the same simulation state as
@@ -14572,8 +14572,8 @@ class Scene:
         scene.
 
         Args:
-            out_data (ArrayLikeUint8): Output byte buffer. Capture data is appended to
-                the buffer.
+            out_data (DynamicArrayUint8): Output byte buffer. Capture data is appended
+                to the buffer.
 
         Raises:
             :class:`~superdex.physics.Error`: If an error occurs.

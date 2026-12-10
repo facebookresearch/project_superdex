@@ -1046,6 +1046,12 @@ class TestCoreTypes(MochiTestBase):
         real_span[0] = 99.0
         self.assertEqual(real_arr[0], 99.0)
 
+        for bad_arg in ([1.0, 2.0, 3.0], np.array([1.0, 2.0, 3.0], dtype=np_real)):
+            with self.assertRaises(TypeError):
+                mochi.SpanReal(bad_arg)
+            with self.assertRaises(TypeError):
+                mochi.SpanConstReal(bad_arg)
+
     def test_span_copy_returns_dynamic_array(self):
         """Span is a non-owning view; copy/deepcopy promote to an owning DynamicArray
         (const dropped on the element type).

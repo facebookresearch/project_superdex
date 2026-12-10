@@ -125,7 +125,7 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("scene").none()
+    , nb::arg("scene").none().noconvert()
     , "Make a scene differentiable.\n\nFor accuracy reasons, differentiability is only recommended in double precision.\nDifferentiability is only supported for rigid and articulated actors without\nskinning or boundary conditions, with finite time steps. Creating other actors\nin a differentiable scene returns an error. Pose and velocity setters of dynamic\nactors are only supported before the first step of a rollout, after\n:func:`~superdex.physics.diffsim.make_scene_differentiable` or\n:func:`~superdex.physics.diffsim.reset_back_propagation`. Static actors can be\nmoved at any time. It requires\n:attr:`~superdex.physics.SolverParams.integration_method` to be\n:class:`BACKWARD_EULER <superdex.physics.IntegrationMethod>`, and changing it\nwhile differentiability is on is an error. Articulated actors may have\ntransmissions (linear transmissions and spatial tendons, with any actuator).\nGradients flow through the transmission forces. The actuator state variables set\nwith\n:func:`~superdex.physics.experimental.set_transmission_actuator_state_variables`\nare not differentiable inputs. This function adds internal data to support the\ninvocation of the function :func:`~superdex.physics.diffsim.back_propagate`. It\nalso calls\n:func:`~superdex.physics.experimental.apply_improved_convergence_settings`, and\nit logs warnings when overriding non-default scene or actor settings selected by\nthe user. Consider changing those settings to retain the same simulation\nbehavior if the scene is used elsewhere. It also disables island sleeping\n(:attr:`~superdex.physics.SleepParams.can_sleep`), which differentiable scenes\ndo not support. For more accurate gradients, use\n:attr:`~superdex.physics.ContactParams.friction_with_collider_normal` true (the\ndefault); :func:`~superdex.physics.diffsim.prepare_back_propagate` warns\notherwise.\n\nArgs:\n    scene (Scene): The scene to make differentiable.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
@@ -136,7 +136,7 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("scene").none()
+    , nb::arg("scene").none().noconvert()
     , "Turn off the differentiability of a scene.\n\nForward simulation is unchanged, while\n:func:`~superdex.physics.diffsim.back_propagate` and the gradient functions\nreturn an error. :func:`~superdex.physics.diffsim.make_scene_differentiable`\nturns it back on and calls\n:func:`~superdex.physics.diffsim.reset_back_propagation`. Unsupported actors\nstill cannot be created. Does nothing if the scene is not differentiable.\n\nArgs:\n    scene (Scene): The scene to turn off differentiability for.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
@@ -159,7 +159,7 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("scene").none()
+    , nb::arg("scene").none().noconvert()
     , nb::arg("params")
     , "Set solver parameters.\n\nArgs:\n    scene (Scene): The differentiable scene.\n    params (BackPropagationSolverParams): The back-propagation solver parameters\n        to set.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
@@ -183,7 +183,7 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("scene").none()
+    , nb::arg("scene").none().noconvert()
     , "Reset back-propagation state.\n\nMust be called once before a backward pass. Each backward step then calls, from\nthe last step: :func:`~superdex.physics.diffsim.prepare_back_propagate`, output\nbackward functions (Get*Backward),\n:func:`~superdex.physics.diffsim.back_propagate`, and input backward functions\n(Set*Backward). Other orders return an error.\n\nArgs:\n    scene (Scene): The differentiable scene.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
@@ -194,7 +194,7 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("scene").none()
+    , nb::arg("scene").none().noconvert()
     , nb::arg("state_new")
     , nb::arg("state_old")
     , "Prepare one simulation step for backward mode differentiation.\n\nValidates the state pair and marks the scene as ready for per-step output\nbackward functions and :func:`~superdex.physics.diffsim.back_propagate`. Must be\ncalled after :func:`~superdex.physics.diffsim.reset_back_propagation` or\n:func:`~superdex.physics.diffsim.back_propagate`, not twice in a row. The state\npair must come from a step taken while differentiability was on. A step taken\nwhile it was off (e.g. with another integrator) is not supported.\n\nArgs:\n    scene (Scene): The differentiable scene.\n    state_new (StateHandle): State handle at step k (q_k).\n    state_old (StateHandle): State handle at step k-1 (q_{k-1}).\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
@@ -208,7 +208,7 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("scene").none()
+    , nb::arg("scene").none().noconvert()
     , "Backward mode differentiation through the step function.\n\nSolves the adjoint system to propagate gradients backward through one simulation\nstep. Must be called after\n:func:`~superdex.physics.diffsim.prepare_back_propagate`. Per-step loss\ngradients are accumulated in between with output backward functions (e.g.,\n:func:`~superdex.physics.diffsim.get_center_of_mass_transform_backward`,\n:func:`~superdex.physics.diffsim.get_articulated_pose_backward`). The internal\nadjoint buffers are managed by the scene and must be initialized via\n:func:`~superdex.physics.diffsim.reset_back_propagation` before the first call.\nPer-actor gradients wrt control inputs and initial conditions are then extracted\nwith input backward functions (e.g.,\n:func:`~superdex.physics.diffsim.set_articulated_target_pose_backward`,\n:func:`~superdex.physics.diffsim.set_center_of_mass_transform_backward`), before\nthe next :func:`~superdex.physics.diffsim.prepare_back_propagate`. This function\nassumes that the forward simulation is executed per step by setting inputs,\nrunning the step, and reading outputs. The state handles must be captured right\nbefore and after stepping the simulation forward, without setting any inputs in\nbetween.\n\nArgs:\n    scene (Scene): The differentiable scene.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    TODO: The function is not tested with variable time-stepping yet."
     , nb::call_guard<nb::gil_scoped_release>()
   );
@@ -272,7 +272,7 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("actor").none()
+    , nb::arg("actor").none().noconvert()
     , nb::arg("grad_output")
     , "Backward pass for :meth:`~superdex.physics.Actor.get_center_of_mass_transform`.\n\nConverts the gradient w.r.t. the center-of-mass transform output (translation +\nquaternion) to a Lie-parameterized state gradient and accumulates it into the\nactor. Only rigid actors are supported (standalone or links). Must be called\nafter :func:`~superdex.physics.diffsim.prepare_back_propagate` and before\n:func:`~superdex.physics.diffsim.back_propagate`.\n\nArgs:\n    actor (Actor): The rigid actor (standalone or link).\n    grad_output (ArrayLikeReal): Gradient w.r.t. center-of-mass transform output\n        (3 translation + 4 quaternion XYZW). Must be of size 7.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
@@ -284,7 +284,7 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("actor").none()
+    , nb::arg("actor").none().noconvert()
     , nb::arg("grad_output")
     , "Backward pass for :meth:`~superdex.physics.Actor.get_root_transform`.\n\nConverts the gradient w.r.t. the root transform output (translation +\nquaternion) to a Lie-parameterized state gradient and accumulates it into the\nactor. Only rigid actors are supported (standalone or links). Must be called\nafter :func:`~superdex.physics.diffsim.prepare_back_propagate` and before\n:func:`~superdex.physics.diffsim.back_propagate`.\n\nArgs:\n    actor (Actor): The rigid actor (standalone or link).\n    grad_output (ArrayLikeReal): Gradient w.r.t. root transform output (3\n        translation + 4 quaternion XYZW). Must be of size 7.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
@@ -296,7 +296,7 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("actor").none()
+    , nb::arg("actor").none().noconvert()
     , nb::arg("grad_output")
     , "Backward pass for :meth:`~superdex.physics.Actor.get_contact_force_world`.\n\nAccumulates the gradient w.r.t. the world-frame total contact force into\nprepared per-contact force adjoints. Only rigid actors are supported. Must be\ncalled after :func:`~superdex.physics.diffsim.prepare_back_propagate` and before\n:func:`~superdex.physics.diffsim.back_propagate`.\n\nArgs:\n    actor (Actor): The rigid actor.\n    grad_output (ArrayLikeReal): Gradient w.r.t. the total contact force [N] in\n        world frame. Must be of size 3.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
@@ -308,7 +308,7 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("actor").none()
+    , nb::arg("actor").none().noconvert()
     , nb::arg("other").none()
     , nb::arg("grad_output")
     , "Backward pass for\n:meth:`~superdex.physics.Actor.get_contact_force_from_actor_world`.\n\nAccumulates the gradient w.r.t. the world-frame contact force from another actor\ninto prepared per-contact force adjoints. Only rigid actors are supported. Must\nbe called after :func:`~superdex.physics.diffsim.prepare_back_propagate` and\nbefore :func:`~superdex.physics.diffsim.back_propagate`.\n\nArgs:\n    actor (Actor): The rigid actor receiving the contact force.\n    other (Actor): The actor exerting the contact force.\n    grad_output (ArrayLikeReal): Gradient w.r.t. the contact force [N] in world\n        frame. Must be of size 3.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
@@ -321,7 +321,7 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
       throw MochiErrorException(error);
     }
   }
-    , nb::arg("actor").none()
+    , nb::arg("actor").none().noconvert()
     , nb::arg("grad_output")
     , "Backward pass for :meth:`~superdex.physics.Actor.get_articulated_pose`.\n\nConverts the gradient w.r.t. the articulated pose output (joint DOFs in\nrotation-vector representation) to a Lie-parameterized state gradient and\naccumulates it into the actor. Only articulated actors are supported. Must be\ncalled after :func:`~superdex.physics.diffsim.prepare_back_propagate` and before\n:func:`~superdex.physics.diffsim.back_propagate`.\n\nArgs:\n    actor (Actor): The articulated actor.\n    grad_output (ArrayLikeReal): Gradient w.r.t. articulated pose output. Must\n        be of size :meth:`~superdex.physics.Actor.get_num_dofs`.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );

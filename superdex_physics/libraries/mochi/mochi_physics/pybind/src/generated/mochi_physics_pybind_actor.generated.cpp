@@ -1005,7 +1005,7 @@ MOCHI_NO_INLINE void Define_Actor(PybindRegistry& registry) {
         throw MochiErrorException(error);
       }
     }
-      , nb::arg("out_params")
+      , nb::arg("out_params").noconvert()
       , "Get the pose controller's tracking parameters.\n\nArgs:\n    out_params (PoseControllerParams): Output tracking parameters grouped by\n        constraint type\n        (:attr:`~superdex.physics.PoseControllerParams.link_pos_tracking`,\n        :attr:`~superdex.physics.PoseControllerParams.link_rot_tracking`,\n        :attr:`~superdex.physics.PoseControllerParams.joint_tracking`). All\n        three arrays are link-indexed and must be pre-sized to numLinks; they\n        are not resized. Entries in\n        :attr:`~superdex.physics.PoseControllerParams.joint_tracking` for links\n        without a controllable joint are reported as zero gains.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Only applicable to articulated actors with a pose controller.\n\nSee Also:\n    :meth:`~superdex.physics.Actor.get_articulated_pose_constraints`,\n    :meth:`~superdex.physics.Actor.set_articulated_pose_controller_params`"
     )
     .def("set_articulated_pose_controller_params", [](mochi::Actor& self, mochi::PoseControllerParams const& params) {

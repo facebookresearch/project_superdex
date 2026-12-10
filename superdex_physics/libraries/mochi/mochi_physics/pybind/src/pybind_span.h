@@ -267,7 +267,7 @@ auto DefSpan(nanobind::module_& m, char const* pyName) {
         new (self) PySpan<T>(Span<T>(arr.data(), arr.size()));
       },
       nb::keep_alive<1, 2>(),
-      nb::arg("array"));
+      nb::arg("array").noconvert());
   c.def("__len__", &PySpan<T>::size);
   // For pointer types, return the pointee by reference (a span never owns it).
   // For arithmetic types, return by value (Python ints/floats are immutable anyway).
