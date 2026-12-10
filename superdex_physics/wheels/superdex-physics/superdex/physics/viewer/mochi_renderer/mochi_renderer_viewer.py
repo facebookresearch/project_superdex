@@ -177,6 +177,7 @@ class MochiRendererViewer:
     _paused: bool
     _actor_handles: dict[ActorHandle, _ActorInfo]
     _grid_objects: dict[str, list[str]]
+    _grids_visible: bool
     _plane_objects: dict[ActorHandle, list[str]]
     _hidden: set[ActorHandle]
     _scene_aabb: AABB | None
@@ -231,6 +232,7 @@ class MochiRendererViewer:
         self._paused = False
         self._actor_handles = {}
         self._grid_objects = {}
+        self._grids_visible = True
         self._plane_objects = {}
         self._hidden = set()
         self._scene_aabb = None
@@ -1172,9 +1174,31 @@ class MochiRendererViewer:
             object_name = f"{_GRID_OBJECT_PREFIX}/{name}/{index}"
             object_names.append(object_name)
             commands.extend(self._upload_grid_mesh(object_name, mesh))
+            if not self._grids_visible:
+                commands.append(CommandEntry(text=f"vset /object/{object_name}/hide"))
 
         self._grid_objects[name] = object_names
         self._client.request_batch(commands)
+
+    def set_grids_visible(self, visible: bool) -> None:
+        """Show or hide every grid added with :meth:`add_grid`, including later ones.
+
+        Ground-plane grids follow their plane's :meth:`set_actor_visible` instead.
+        """
+        self._grids_visible = visible
+        action = "show" if visible else "hide"
+        commands = [
+            CommandEntry(text=f"vset /object/{object_name}/{action}")
+            for object_names in self._grid_objects.values()
+            for object_name in object_names
+        ]
+        if commands:
+            self._client.request_batch(commands)
+
+    def are_grids_visible(self) -> bool:
+        """Return whether the grids added with :meth:`add_grid` are shown. They are shown
+        by default."""
+        return self._grids_visible
 
     def _upload_grid_mesh(self, object_name: str, mesh: GridMesh) -> list[CommandEntry]:
         """Mesh-create and show commands for one tessellated grid piece."""
