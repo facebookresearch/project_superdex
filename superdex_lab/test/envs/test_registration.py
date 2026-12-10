@@ -163,20 +163,40 @@ class RegistrationTest(unittest.TestCase):
 
     def test_gym_make_merges_environment_kwargs_into_typed_cfg(self) -> None:
         self._clear_registry()
-        register_envs()
+        env_id = "superdex_gym/CartPoleTypedOverride-v0"
+        register_env_spec(
+            EnvSpec(
+                id=env_id,
+                entry_point="superdex.lab.gym.registration:make_superdex_env",
+                kwargs={
+                    "env_cls": f"{_CONCRETE_ENV_MODULES[1]}:CartPoleEnv",
+                    "cfg": {"steps_per_episode": 17},
+                },
+            )
+        )
         cfg = _TypedCartPoleCfg()
 
-        env = gym.make(
-            "superdex_gym/CartPole-v0",
-            cfg=cfg,
-            render_mode=None,
-        )
-        try:
+        with gym.make(env_id, render_mode=None) as env:
+            self.assertEqual(17, env.unwrapped.get_steps_per_episode())
+        with gym.make(env_id, cfg=cfg, render_mode=None) as env:
             self.assertTrue(env.unwrapped.actuate_on_pole)
             self.assertIsNone(env.unwrapped.render_mode)
-            self.assertEqual("human", cfg.render_mode)
-        finally:
-            env.close()
+            self.assertEqual(1000, env.unwrapped.get_steps_per_episode())
+        self.assertEqual("human", cfg.render_mode)
+
+    def test_gym_make_merges_explicit_cfg_with_registered_defaults(self) -> None:
+        self._clear_registry()
+        register_envs()
+        env_id = "superdex_gym/CartPoleActuateOnPole-v0"
+
+        with gym.make(env_id, cfg={"render_mode": None}) as env:
+            self.assertTrue(env.unwrapped.actuate_on_pole)
+        with gym.make(env_id, cfg={"actuate_on_pole": False}) as env:
+            self.assertFalse(env.unwrapped.actuate_on_pole)
+        with gym.make(
+            env_id, cfg={"actuate_on_pole": False}, actuate_on_pole=True
+        ) as env:
+            self.assertTrue(env.unwrapped.actuate_on_pole)
 
     def test_factory_specs_support_gymnasium_json_round_trip(self) -> None:
         self._clear_registry()

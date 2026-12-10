@@ -141,39 +141,41 @@ def make_superdex_env(
     *,
     env_cls: str,
     cfg: Any = None,
+    _registered_cfg: Any = None,
     **overrides: Any,
 ) -> gym.Env:
-    """Load an environment class and merge Gymnasium keyword arguments into its config.
+    """Load an environment class and merge configuration overrides.
 
-    ``cfg`` is the configuration registered on the spec; ``overrides`` are standard
-    Gymnasium keyword arguments that take precedence over matching ``cfg`` fields. The
-    registered ``cfg`` is always deep-copied so the spec is never mutated. When no
-    overrides are given the ``cfg`` is passed through unchanged (a typed config object is
-    preserved); when overrides are present the ``cfg`` is normalized to a plain mapping
-    and the overrides are recursively merged into it, and the concrete environment
-    rebuilds its typed config from the result.
+    Gymnasium replaces the spec's ``cfg`` keyword, so ``register_env_spec`` saves
+    a separate copy of the registered defaults. A mapping ``cfg`` is merged over
+    those defaults; a dataclass ``cfg`` replaces them. Top-level keyword overrides
+    take precedence in either case.
     """
     env_type = _load_env_type(env_cls)
-
-    if not overrides:
-        # Normalize ``None`` to ``{}`` so this path matches the override path (which routes
-        # through ``_cfg_as_dict``); env constructors build their default typed config from
-        # an empty mapping but cannot accept ``None``.
+    typed_cfg = (
+        dataclasses.is_dataclass(cfg)
+        and not isinstance(cfg, type)
+        and not isinstance(cfg, Mapping)
+    )
+    if not overrides and (typed_cfg or _registered_cfg is None):
         return env_type({} if cfg is None else copy.deepcopy(cfg))
 
-    def _deep_merge(
-        defaults: Mapping[str, Any], updates: Mapping[str, Any]
-    ) -> dict[str, Any]:
-        merged = copy.deepcopy(dict(defaults))
+    def _merge_owned(defaults: dict[str, Any], updates: Mapping[str, Any]) -> None:
+        """Recursively merge inputs whose contents are already privately owned."""
         for key, value in updates.items():
-            existing = merged.get(key)
+            existing = defaults.get(key)
             if isinstance(existing, Mapping) and isinstance(value, Mapping):
-                merged[key] = _deep_merge(existing, value)
+                defaults[key] = dict(existing)
+                _merge_owned(defaults[key], value)
             else:
-                merged[key] = copy.deepcopy(value)
-        return merged
+                defaults[key] = value
 
-    merged_cfg = _deep_merge(_cfg_as_dict(cfg, env_cls), overrides)
+    merged_cfg = _cfg_as_dict(cfg, env_cls)
+    if not typed_cfg and _registered_cfg is not None:
+        defaults = _cfg_as_dict(_registered_cfg, env_cls)
+        _merge_owned(defaults, merged_cfg)
+        merged_cfg = defaults
+    _merge_owned(merged_cfg, copy.deepcopy(overrides))
     return env_type(merged_cfg)
 
 
@@ -192,6 +194,10 @@ def _different_env_spec_fields(
 def register_env_spec(spec: EnvSpec) -> None:
     """Register ``spec``, accepting an existing entry only when fully equivalent."""
     expected = copy.deepcopy(spec)
+    if expected.entry_point in (_FACTORY_ENTRY_POINT, make_superdex_env):
+        # Keep cfg visible to catalog consumers while retaining defaults when
+        # Gymnasium replaces that keyword with a caller's cfg.
+        expected.kwargs["_registered_cfg"] = copy.deepcopy(expected.kwargs.get("cfg"))
     existing = gym.registry.get(expected.id)
     if existing is not None:
         different_fields = _different_env_spec_fields(existing, expected)
