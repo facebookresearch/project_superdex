@@ -58,8 +58,9 @@ def _bind_actors(recording: EpisodeReader, scene: sdp.Scene) -> list[RecordedAct
 class EpisodeRestorer:
     """Restores a scene to the state recorded at any frame of an episode.
 
-    The scene must contain the recorded actors, with static actors at their recorded
-    poses. An actor recorded with a spawn name binds to the scene actor named
+    The scene must contain the recorded actors, with static actors at their first
+    recorded poses. Restore sets each static actor to its pose at the selected frame,
+    at rest. An actor recorded with a spawn name binds to the scene actor named
     ``<spawn name>/<runtime name>``, or else ``<spawn name>``, or else its runtime
     name, and other actors bind by runtime name. No two recorded actors may bind to
     the same scene actor, and scene actors that were not recorded must be static or

@@ -12,12 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Frame banks: recorded episodes in one file, ready to restore any frame of.
+"""Frame banks: recorded episodes in one file for restoring selected frames.
 
-A bank file (``.superdex_framebank``) holds superdex_recorder's ``FrameBank`` in Mochi
-reflection's binary format. It is tied to the bank structs and the Mochi precision of the
-build that packed it, so re-pack it from its recordings after either changes. The SuperDex
-Lab reads fp32 banks.
+A ``.superdex_framebank`` is tied to the bank layout and physics precision of
+its build. Re-pack it from the source recordings when either changes.
 
 Pack recordings and describe the result from the command line::
 
@@ -40,8 +38,8 @@ def pack(
 ) -> None:
     """Pack recorded episodes into a bank file, in the order given.
 
-    All episodes must record the same actors. Raises ``superdex.physics.Error`` naming
-    the recording that cannot be packed.
+    Matching actor lists are required when binding a bank to a scene, not when packing.
+    Raises ``superdex.physics.Error`` naming a recording that cannot be packed.
     """
     _extension._pack_frame_bank([Path(path) for path in recordings], Path(out))
 

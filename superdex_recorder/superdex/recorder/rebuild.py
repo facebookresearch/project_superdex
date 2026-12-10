@@ -57,12 +57,12 @@ _SPAWN_EDITS = "superdex.scene.spawn_edits"
 
 @dataclass(frozen=True)
 class RebuiltScene:
-    """A bot scene rebuilt for a recorded episode."""
+    """A SuperDex scene rebuilt for a recorded episode."""
 
     bot_scene: sdr.BotScene
-    """The loaded bot scene, which owns the physics scene."""
+    """The loaded SuperDex scene, which owns the physics scene."""
     spawned_actors: dict[str, list[str]]
-    """Runtime names of the actors created for each bot-task spawn, keyed by spawn name."""
+    """Runtime actor names for each task spawn, keyed by spawn name."""
 
 
 def rebuild_scene(
@@ -72,14 +72,14 @@ def rebuild_scene(
     *,
     bot_task_path: str | Path | None = None,
 ) -> RebuiltScene:
-    """Load a bot scene and a bot task, then apply an episode's recorded setup to it.
+    """Load a SuperDex scene and optional task, then apply the recorded setup.
 
     Only the bots the recording's slot choices name are built, as in Unreal (see
     :func:`_recorded_bots`), and every bot and task spawn whose prefab was edited before
     it was created (gravity off, domain randomization of its mass properties or size) is
     built with its recorded edit (``superdex.scene.bot_edits`` and
-    ``superdex.scene.spawn_edits``). Static actors move to their recorded poses, the
-    scene gets its recorded gravity, and every recorded body its recorded contact
+    ``superdex.scene.spawn_edits``). Static actors move to their first recorded poses.
+    The scene gets its recorded gravity, and every recorded body its recorded contact
     parameters and mass properties (see :func:`apply_recorded_physics`). This reproduces
     domain randomization applied when the episode was recorded. Dynamic state is left to
     :class:`EpisodeRestorer`.

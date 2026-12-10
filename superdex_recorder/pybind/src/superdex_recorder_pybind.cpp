@@ -150,7 +150,8 @@ NB_MODULE(SUPERDEX_RECORDER_MODULE_NAME, module) {
 
   using namespace superdex::recorder;
 
-  nb::class_<RecorderConfig>(module, "RecorderConfig")
+  nb::class_<RecorderConfig>(
+      module, "RecorderConfig", "Output directory and per-series buffering limits for recordings.")
       .def(
           nb::new_([](std::filesystem::path outputDirectory,
                       size_t chunkMaxBytes,
@@ -160,50 +161,90 @@ NB_MODULE(SUPERDEX_RECORDER_MODULE_NAME, module) {
                 .chunkMaxBytes = chunkMaxBytes,
                 .chunkMaxDurationSec = chunkMaxDurationSec};
           }),
+          "Set the output directory and chunk limits; begin_episode validates the settings.",
           nb::arg("output_directory"),
           nb::arg("chunk_max_bytes") = RecorderConfig{}.chunkMaxBytes,
           nb::arg("chunk_max_duration_sec") = RecorderConfig{}.chunkMaxDurationSec)
-      .def_rw("output_directory", &RecorderConfig::outputDirectory)
-      .def_rw("chunk_max_bytes", &RecorderConfig::chunkMaxBytes)
-      .def_rw("chunk_max_duration_sec", &RecorderConfig::chunkMaxDurationSec);
+      .def_rw(
+          "output_directory",
+          &RecorderConfig::outputDirectory,
+          "Directory created when an episode begins, containing committed .rrd files.")
+      .def_rw(
+          "chunk_max_bytes",
+          &RecorderConfig::chunkMaxBytes,
+          "Buffered-byte threshold per series, at most 1 GB; a chunk can exceed it by one sample. "
+          "Zero disables this limit and buffer reuse.")
+      .def_rw(
+          "chunk_max_duration_sec",
+          &RecorderConfig::chunkMaxDurationSec,
+          "Chunk span in simulation time [s], finite and non-negative. Zero disables this limit; "
+          "with both limits disabled, rows are written at commit.");
 
-  nb::class_<EpisodeMetadata>(module, "EpisodeMetadata")
+  nb::class_<EpisodeMetadata>(
+      module, "EpisodeMetadata", "Application-provided string properties stored with an episode.")
       .def(
           nb::new_([](std::map<std::string, std::string> properties) {
             return EpisodeMetadata{std::move(properties)};
           }),
+          "Copy string properties; begin_episode rejects empty keys and stores values unchanged.",
           nb::arg("properties") = std::map<std::string, std::string>{});
 
-  nb::class_<Episode>(module, "Episode")
+  nb::class_<Episode>(
+      module,
+      "Episode",
+      "A transactional recording that owns its sample series. Commit explicitly to publish the "
+      "file; leaving a context without committing discards it. Recording failures raise "
+      "superdex.physics.Error.")
       .def(
           "commit_sync",
           [](Episode& self) {
             CallWithError([&](mochi::Error& error) { self.CommitSync(error); });
-          })
+          },
+          "Finish buffered writes and publish the .rrd file before returning. "
+          "Stop recording first.")
       .def(
           "commit_async",
           [](Episode& self) {
             CallWithError([&](mochi::Error& error) { self.CommitAsync(error); });
-          })
+          },
+          "Start publication in the background after recording has stopped. Use wait_for_commit "
+          "to report background failures; releasing the episode waits for completion.")
       .def(
           "wait_for_commit",
           [](Episode& self) {
             CallWithError([&](mochi::Error& error) { self.WaitForCommit(error); });
           },
+          "Wait for a started commit and raise any background error. Call from the committing "
+          "thread; waiting before commit is an error.",
           nb::call_guard<nb::gil_scoped_release>())
-      .def_prop_ro("is_commit_finished", &Episode::IsCommitFinished)
+      .def_prop_ro(
+          "is_commit_finished",
+          &Episode::IsCommitFinished,
+          "True after successful synchronous commit or finished asynchronous commit, even if "
+          "publication failed. Use wait_for_commit to check the result.")
       .def(
           "abort",
           [](Episode& self, std::string const& reason) {
             CallWithError([&](mochi::Error& error) { self.Abort(reason, error); });
           },
+          "Discard the temporary recording and log the reason. A committed or discarded episode "
+          "cannot be aborted; stop recording before calling.",
           nb::arg("reason"))
-      .def_prop_ro("episode_id", &Episode::GetEpisodeId)
-      .def_prop_ro("output_path", [](Episode const& self) { return self.GetOutputPath(); })
-      .def_prop_ro("is_active", &Episode::IsActive)
-      .def("get_wall_time_sec", &Episode::GetWallTimeSec)
+      .def_prop_ro("episode_id", &Episode::GetEpisodeId, "The episode UUID used in its filename.")
+      .def_prop_ro(
+          "output_path",
+          [](Episode const& self) { return self.GetOutputPath(); },
+          "Final .rrd path; the file appears only after successful commit.")
+      .def_prop_ro("is_active", &Episode::IsActive, "Whether the episode still accepts writes.")
       .def(
-          "__enter__", [](Episode& self) -> Episode& { return self; }, nb::rv_policy::reference)
+          "get_wall_time_sec",
+          &Episode::GetWallTimeSec,
+          "Monotonic time [s] since this episode began, for record's optional wall_time_sec.")
+      .def(
+          "__enter__",
+          [](Episode& self) -> Episode& { return self; },
+          "Return this episode; a context does not commit automatically.",
+          nb::rv_policy::reference)
       .def(
           "__exit__",
           [](Episode& self, nb::handle, nb::handle exception, nb::handle) {
@@ -221,35 +262,64 @@ NB_MODULE(SUPERDEX_RECORDER_MODULE_NAME, module) {
             }
             return false;
           },
+          "Abort an active episode without suppressing the context's exception.",
           nb::arg("exception_type").none(),
           nb::arg("exception").none(),
           nb::arg("traceback").none());
 
-  nb::class_<Recorder>(module, "Recorder")
-      .def(nb::init<RecorderConfig>(), nb::arg("config"))
+  nb::class_<Recorder>(
+      module,
+      "Recorder",
+      "Starts independent transactional episodes in one directory. Reuse a recorder across "
+      "episodes to reuse chunk buffers; episodes can outlive it.")
+      .def(
+          nb::init<RecorderConfig>(),
+          "Copy the configuration; validation occurs when begin_episode opens a recording.",
+          nb::arg("config"))
       .def(
           "begin_episode",
           [](Recorder const& self, EpisodeMetadata const& metadata) {
             return CallWithErrorResult(
                 [&](mochi::Error& error) { return self.BeginEpisode(metadata, error); });
           },
+          "Create the output directory if needed and return a new episode. Invalid settings, "
+          "empty property keys and file-opening failures raise superdex.physics.Error.",
           nb::arg("metadata") = EpisodeMetadata{});
 
-  nb::class_<PhysicsRecorderConfig>(module, "PhysicsRecorderConfig")
-      .def(nb::init<>())
-      .def_rw("record_contact_forces", &PhysicsRecorderConfig::recordContactForces)
+  nb::class_<PhysicsRecorderConfig>(
+      module, "PhysicsRecorderConfig", "Optional contact channels and scene actor binding names.")
+      .def(nb::init<>(), "Use default channels: contact forces are not recorded.")
+      .def_rw(
+          "record_contact_forces",
+          &PhysicsRecorderConfig::recordContactForces,
+          "Record contact forces [N] and viewer arrows. Only rigid, articulated and rod "
+          "contact bodies are supported; enabling this with other bodies is an error.")
       .def_rw(
           "contact_force_visualization_scale_meters_per_newton",
-          &PhysicsRecorderConfig::contactForceVisualizationScaleMetersPerNewton)
-      .def_rw("spawn_names", &PhysicsRecorderConfig::spawnNames);
+          &PhysicsRecorderConfig::contactForceVisualizationScaleMetersPerNewton,
+          "Viewer arrow length per force [m/N]. Must be finite and positive when contact "
+          "recording is enabled; does not scale stored forces.")
+      .def_rw(
+          "spawn_names",
+          &PhysicsRecorderConfig::spawnNames,
+          "Pairs of actor handles and non-empty task spawn names, stored for binding actors in "
+          "rebuilt scenes. Original runtime names are also retained.");
 
-  nb::class_<PhysicsRecorder>(module, "PhysicsRecorder")
+  nb::class_<PhysicsRecorder>(
+      module,
+      "PhysicsRecorder",
+      "Records the scene actors present at construction: rigid, articulated, soft and rod states, "
+      "plus geometry and physical parameters. Static poses are sampled initially and when they "
+      "change; nested soft "
+      "deformation and actors added later are not recorded. Keep the scene alive while in use.")
       .def(
           nb::new_([](Episode& episode, mochi::Scene& scene, PhysicsRecorderConfig const& config) {
             return CallWithErrorResult([&](mochi::Error& error) {
               return std::make_unique<PhysicsRecorder>(episode, scene, config, error);
             });
           }),
+          "Register current actors and configured channels, retaining Python references to the "
+          "episode and scene. Initialization failures raise superdex.physics.Error.",
           nb::arg("episode"),
           nb::arg("scene"),
           nb::arg("config") = PhysicsRecorderConfig{},
@@ -265,6 +335,11 @@ NB_MODULE(SUPERDEX_RECORDER_MODULE_NAME, module) {
               self.Record(Sample(frame, simulationTimeSec, wallTimeSec), error);
             });
           },
+          "Sample current state after a step, using its frame and total simulation time [s]. "
+          "An initial pre-step sample is allowed; contact samples start after time advances past "
+          "construction. Frames must increase and times must not decrease. wall_time_sec is "
+          "optional elapsed episode time [s]; use it consistently. Destroyed actors raise "
+          "superdex.physics.Error.",
           nb::arg("frame"),
           nb::arg("simulation_time_sec"),
           nb::arg("wall_time_sec") = nb::none());
@@ -368,13 +443,20 @@ NB_MODULE(SUPERDEX_RECORDER_MODULE_NAME, module) {
       },
       nb::arg("path"));
 
-  nb::class_<RoboticsRecorder>(module, "RoboticsRecorder")
+  nb::class_<RoboticsRecorder>(
+      module,
+      "RoboticsRecorder",
+      "Records the robot's current controllers and applied joint effort alongside physics. "
+      "The robot and its robotics context must remain alive; controllers added later are not "
+      "registered.")
       .def(
           nb::new_([](Episode& episode, superdex::robotics::Bot& robot) {
             return CallWithErrorResult([&](mochi::Error& error) {
               return std::make_unique<RoboticsRecorder>(episode, robot, error);
             });
           }),
+          "Register controller constants and streams, retaining the episode and robot. Another "
+          "recorder with the same articulated actor name in this episode is an error.",
           nb::arg("episode"),
           nb::arg("robot"),
           nb::keep_alive<0, 2>(),
@@ -389,11 +471,19 @@ NB_MODULE(SUPERDEX_RECORDER_MODULE_NAME, module) {
               self.Record(Sample(frame, simulationTimeSec, wallTimeSec), error);
             });
           },
+          "Record controller outputs and the effort applied for the next step, using the current "
+          "physics frame and simulation time [s]. Frames must increase; optional "
+          "wall_time_sec is elapsed episode time [s]. Destroyed robots or registered controllers "
+          "raise superdex.physics.Error.",
           nb::arg("frame"),
           nb::arg("simulation_time_sec"),
           nb::arg("wall_time_sec") = nb::none());
 
-  nb::class_<RobotShadow>(module, "RobotShadow")
+  nb::class_<RobotShadow>(
+      module,
+      "RobotShadow",
+      "A named visualization pose copied from a robot's geometry and articulation. Recording a "
+      "shadow does not change the simulated robot or create restorable actor state.")
       .def(
           nb::new_([](Episode& episode,
                       superdex::robotics::Bot& robot,
@@ -408,6 +498,8 @@ NB_MODULE(SUPERDEX_RECORDER_MODULE_NAME, module) {
                   error);
             });
           }),
+          "Create a full-robot or subtree shadow. id must be non-empty and unique among this "
+          "robot's shadows; color_rgba uses four 0-to-255 channels. Retains the episode and robot.",
           nb::arg("episode"),
           nb::arg("robot"),
           nb::arg("id"),
@@ -431,13 +523,22 @@ NB_MODULE(SUPERDEX_RECORDER_MODULE_NAME, module) {
                   error);
             });
           },
+          "Record all robot DOFs in actor order, even for a subtree. world_from_anchor places "
+          "the robot root or selected subtree root in world space, with translation [m]. "
+          "joint_positions is a contiguous 1D CPU array at the active physics precision. "
+          "A frame can repeat at a later simulation time; frame numbers and times must not "
+          "decrease. simulation_time_sec and optional wall_time_sec are times [s].",
           nb::arg("frame"),
           nb::arg("simulation_time_sec"),
           nb::arg("world_from_anchor"),
           nb::arg("joint_positions"),
           nb::arg("wall_time_sec") = nb::none());
 
-  nb::class_<SkeletonShadow>(module, "SkeletonShadow")
+  nb::class_<SkeletonShadow>(
+      module,
+      "SkeletonShadow",
+      "A named keypoint visualization attached to a robot's recording identity. It is not "
+      "simulated or restored; points and parent connections are drawn in the viewer.")
       .def(
           nb::new_([](Episode& episode,
                       superdex::robotics::Bot& robot,
@@ -461,6 +562,11 @@ NB_MODULE(SUPERDEX_RECORDER_MODULE_NAME, module) {
                   error);
             });
           }),
+          "Create a shadow with non-empty unique keypoint names and one parent per point "
+          "(a preceding index or -1). id must be non-empty and unique among this robot's shadows. "
+          "An empty label uses id; RGBA channels are 0 to 255. "
+          "Radius [m] must be positive and finite. "
+          "Retains the episode; the robot is used only at construction.",
           nb::arg("episode"),
           nb::arg("robot"),
           nb::arg("id"),
@@ -493,6 +599,11 @@ NB_MODULE(SUPERDEX_RECORDER_MODULE_NAME, module) {
               self.Record(Sample(frame, simulationTimeSec, wallTimeSec), keypoints, error);
             });
           },
+          "Record finite world-space XYZ positions [m], in keypoint-name order. Supply a "
+          "contiguous CPU array at the active physics precision, flat or shaped (N, 3). Supply one "
+          "position per keypoint. Unchanged samples are omitted. A frame can repeat at a later "
+          "simulation time; frame numbers and times must not decrease. "
+          "simulation_time_sec and optional wall_time_sec are times [s].",
           nb::arg("frame"),
           nb::arg("simulation_time_sec"),
           nb::arg("world_keypoints_xyz"),
@@ -507,6 +618,9 @@ NB_MODULE(SUPERDEX_RECORDER_MODULE_NAME, module) {
               self.RecordUntracked(Sample(frame, simulationTimeSec, wallTimeSec), error);
             });
           },
+          "Hide the skeleton until the next tracked sample. A frame can repeat at a later "
+          "simulation time; frame numbers and times must not decrease. simulation_time_sec "
+          "and optional wall_time_sec are times [s].",
           nb::arg("frame"),
           nb::arg("simulation_time_sec"),
           nb::arg("wall_time_sec") = nb::none());
