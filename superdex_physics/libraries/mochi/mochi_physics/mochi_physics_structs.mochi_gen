@@ -123,7 +123,7 @@ struct RenderModelParams [equality(default)] {
 // origin, especially in single precision. Steps in which the solver diverged never count.
 // Quasistatic steps do not count because they have no finite duration.
 //
-// @note Sleeping is disabled by default. The rest heuristics may be tuned in future releases, which
+// @note Sleeping is enabled by default. The rest heuristics may be tuned in future releases, which
 // can change when islands fall asleep.
 // @note Changing the sleep parameters wakes all islands.
 // @note Quasistatic (infinite-timestep) scene steps wake all islands when sleeping is enabled.
@@ -145,7 +145,7 @@ struct RenderModelParams [equality(default)] {
 struct SleepParams [equality(default)] {
 
   // @brief Whether islands are allowed to sleep.
-  bool canSleep = false;
+  bool canSleep = true;
 
   // @brief Number of consecutive rest steps required before an island goes to sleep.
   //

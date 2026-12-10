@@ -100,9 +100,9 @@ namespace {
 class SceneSleepParams : public test::MochiSceneTestBase {};
 } // namespace
 
-TEST_F(SceneSleepParams, DefaultsDisableSleep) {
+TEST_F(SceneSleepParams, DefaultsEnableSleep) {
   EXPECT_EQ(SleepParams{}, _scene->GetSleepParams());
-  EXPECT_FALSE(_scene->GetSleepParams().canSleep);
+  EXPECT_TRUE(_scene->GetSleepParams().canSleep);
 }
 
 TEST_F(SceneSleepParams, SetThenGet) {

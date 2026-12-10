@@ -110,7 +110,7 @@ struct RenderModelParams {
 };
 
 struct SleepParams {
-  bool canSleep = false;
+  bool canSleep = true;
 
   int minRestSteps = 20;
 

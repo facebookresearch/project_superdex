@@ -1594,7 +1594,7 @@ MOCHI_API void mochi::CheckPhysicsDslDefaultValues() {
   }
   {
     mochi::SleepParams params{};
-    MOCHI_ASSERT((params.canSleep == bool(false)), "DSL default value for SleepParams::canSleep doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.canSleep == bool(true)), "DSL default value for SleepParams::canSleep doesn't match C++ default. DSL says true, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
     MOCHI_ASSERT((params.minRestSteps == int(20)), "DSL default value for SleepParams::minRestSteps doesn't match C++ default. DSL says 20, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
     MOCHI_ASSERT_EQ(params.minRestTime, 0.2, "DSL default value for SleepParams::minRestTime doesn't match C++ default. DSL says 0.2, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }

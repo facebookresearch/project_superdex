@@ -708,7 +708,7 @@
 ///
 /// An island goes to sleep once it has been at rest for both @ref mochi::SleepParams::minRestSteps "minRestSteps" consecutive steps and @ref mochi::SleepParams::minRestTime "minRestTime". Two heuristics judge rest. A velocity-based heuristic requires that the geometry of every actor in the island is barely moving at the end of each step. A second heuristic prevents drift by comparing the actors' positions over the rest window, so motion too slow to notice in any single step, but that adds up over time, keeps the island awake. Both allow for floating-point rounding, which makes resting geometry jitter more the farther it is from the origin, especially in single precision. Steps in which the solver diverged never count. Quasistatic steps do not count because they have no finite duration.
 ///
-/// @note Sleeping is disabled by default. The rest heuristics may be tuned in future releases, which can change when islands fall asleep.
+/// @note Sleeping is enabled by default. The rest heuristics may be tuned in future releases, which can change when islands fall asleep.
 /// @note Changing the sleep parameters wakes all islands.
 /// @note Quasistatic (infinite-timestep) scene steps wake all islands when sleeping is enabled.
 /// @note Sleeping islands are excluded from @ref mochi::SolverStats "SolverStats" and `experimental::DebugStats`, and their actors report @ref mochi::ConvergenceStatus::None "ConvergenceStatus::None" from @ref mochi::Actor::GetConvergenceStatus "Actor::GetConvergenceStatus".

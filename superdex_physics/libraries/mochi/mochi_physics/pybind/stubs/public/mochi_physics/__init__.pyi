@@ -5451,7 +5451,7 @@ class SleepParams:
     they have no finite duration.
 
     Note:
-        Sleeping is disabled by default. The rest heuristics may be tuned in future
+        Sleeping is enabled by default. The rest heuristics may be tuned in future
         releases, which can change when islands fall asleep.
 
     Note:

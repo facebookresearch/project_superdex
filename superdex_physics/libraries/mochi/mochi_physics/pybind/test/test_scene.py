@@ -545,9 +545,9 @@ class TestScene(MochiTestBase):
 
     def test_scene_sleep_params(self):
         scene = mochi.create_scene("My Scene")
-        self.assertFalse(scene.get_sleep_params().can_sleep)
+        self.assertTrue(scene.get_sleep_params().can_sleep)
         params = mochi.SleepParams()
-        params.can_sleep = True
+        params.can_sleep = False
         params.min_rest_steps = 7
         scene.set_sleep_params(params)
         self.assertEqual(params, scene.get_sleep_params())
