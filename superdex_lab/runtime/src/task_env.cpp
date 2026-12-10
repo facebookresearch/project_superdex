@@ -393,9 +393,11 @@ std::map<std::string, std::optional<depen_geometry::PlaneShape>> ScenePlanes(
     std::optional<depen_geometry::PlaneShape> plane;
     std::string const shape = text("shape");
     if (!shape.empty()) {
-      std::string const path = shape.starts_with("./") ? dir + "/" + shape.substr(2)
-          : shape.starts_with("/")                     ? shape
-                                                       : root + "/" + shape;
+      std::filesystem::path const shapePath{shape};
+      std::string const path = shape.starts_with("./")
+          ? (std::filesystem::path{dir} / shape.substr(2)).string()
+          : shapePath.is_absolute() ? shape
+                                    : (std::filesystem::path{root} / shapePath).string();
       plane = depen_geometry::ParsePlaneShape(read(path));
     }
     auto const isIdentity = [&o](char const* key, std::vector<std::vector<double>> const& ok) {
