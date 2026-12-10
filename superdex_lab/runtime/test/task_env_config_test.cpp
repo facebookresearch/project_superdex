@@ -46,6 +46,16 @@ namespace {
 
 using test::WriteLabFile;
 
+std::filesystem::path StageWritableCopy(
+    std::filesystem::path const& source,
+    std::string const& relativeDestination) {
+  std::ifstream in{source, std::ios::binary};
+  EXPECT_TRUE(in.is_open()) << "cannot open " << source;
+  std::string const bytes{std::istreambuf_iterator<char>{in}, std::istreambuf_iterator<char>{}};
+  EXPECT_FALSE(in.bad()) << "cannot read " << source;
+  return WriteLabFile(relativeDestination, bytes);
+}
+
 /* Makes `dir` the current directory while it lives. */
 class CurrentDirectoryAt {
  public:
@@ -494,8 +504,10 @@ TEST(LabFileTest, ABasesLinkGroupsFromIsRelativeToTheBase) {
   std::string const baseName = "link_groups_bases/hand.superdex_lab";
   std::filesystem::path const bases =
       std::filesystem::absolute(WriteLabFile(baseName, "{}").parent_path());
-  std::string const relative =
-      std::filesystem::absolute(registryPath).lexically_relative(bases).generic_string();
+  std::filesystem::path const localRegistry = std::filesystem::absolute(
+      StageWritableCopy(registryPath, "link_groups_bases/robots.superdex_robots"));
+  std::string const relative = localRegistry.lexically_relative(bases).generic_string();
+  ASSERT_FALSE(relative.empty());
   WriteLabFile(
       baseName,
       "{" + kFiles + R"(, "slots": {"hand": {"bot": "wuji",
@@ -2237,15 +2249,19 @@ TEST(LabAuthoringTest, MixedFormatsKeepBaseLinkGroupsPathsAndPerKeyOverrides) {
   std::string parseError;
   picojson::parse(parsed, base.begin(), base.end(), &parseError);
   ASSERT_TRUE(parseError.empty());
+  auto const basePath = WriteLabFile("mixed/base.superdex_lab", "{}");
+  std::filesystem::path const localRegistry =
+      StageWritableCopy(registry, "mixed/robots.superdex_robots");
+  std::string const relativeRegistry =
+      localRegistry.lexically_relative(basePath.parent_path()).generic_string();
+  ASSERT_FALSE(relativeRegistry.empty());
   for (bool const sectionedBase : {false, true}) {
     auto baseKeys = parsed.get<picojson::object>();
-    auto const basePath = WriteLabFile("mixed/base.superdex_lab", "{}");
     auto& from = baseKeys["slots"]
                      .get<picojson::object>()["hand"]
                      .get<picojson::object>()["linkGroupsFrom"]
                      .get<picojson::object>();
-    from["robots"] =
-        picojson::value{registry.lexically_relative(basePath.parent_path()).generic_string()};
+    from["robots"] = picojson::value{relativeRegistry};
     if (sectionedBase) {
       picojson::object embodiment{{"slots", baseKeys.at("slots")}};
       baseKeys.erase("slots");
