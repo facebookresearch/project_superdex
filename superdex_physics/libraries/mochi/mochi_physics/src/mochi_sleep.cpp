@@ -24,6 +24,7 @@
 #include "mochi_ecs.h"
 #include "mochi_ecs_utils.h"
 #include "mochi_group.h"
+#include "mochi_integration.h"
 #include "mochi_island.h"
 #include "mochi_rigid.h"
 #include "mochi_rod.h"
@@ -750,6 +751,9 @@ static void PutActorToSleep(entt::registry& reg, entt::entity e) {
     convergence->stageStatus = ConvergenceStatus::None;
     convergence->stepStatus = ConvergenceStatus::None;
   }
+  // Sleeping steps do not advance the multistep integration history, so it would be stale when the
+  // actor wakes. A woken actor starts from its frozen state instead.
+  integration::ClearMultiStepIntegrationData(reg, e);
 }
 
 static void PutIslandToSleep(entt::registry& reg, entt::entity island) {

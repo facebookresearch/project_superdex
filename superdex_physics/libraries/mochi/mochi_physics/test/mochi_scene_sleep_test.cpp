@@ -1094,6 +1094,39 @@ TEST_P(SceneSleepIntegration, AtRestSleeps) {
   StepUntilAsleep(actor);
 }
 
+[[nodiscard]] static bool HasMultiStepIntegrationData(entt::registry const& reg) {
+  bool hasData = false;
+  auto const check = [&]<class T>() {
+    for (auto&& [e, integration] : reg.view<T const>().each()) {
+      hasData = hasData || !integration.prevSteps.empty();
+    }
+  };
+  check.template operator()<CIntegrationRigidStates>();
+  check.template operator()<CIntegrationRigidVels>();
+  check.template operator()<CIntegrationDisplacementSlices>();
+  check.template operator()<CIntegrationVelocitySlices<DisplacementLayer::Default>>();
+  check.template operator()<CIntegrationVelocitySlices<DisplacementLayer::Skinned>>();
+  check.template operator()<CIntegrationArticulatedReducedPose>();
+  check.template operator()<CIntegrationArticulatedJointVels>();
+  return hasData;
+}
+
+// Sleeping steps do not advance the multistep integration history, so it must not outlive the
+// sleep.
+TEST_P(SceneSleepIntegration, SleepClearsIntegrationHistory) {
+  Actor const* actor = CreateFloatingActor();
+  bool hadData = false;
+  for (int i = 0; i < kMaxStepsToSleep && IsAwake(actor); ++i) {
+    Step();
+    hadData = hadData || HasMultiStepIntegrationData(GetRegistry());
+  }
+  ASSERT_FALSE(IsAwake(actor));
+  EXPECT_FALSE(HasMultiStepIntegrationData(GetRegistry()));
+  if (std::get<IntegrationMethod>(GetParam()) == IntegrationMethod::BDF2) {
+    EXPECT_TRUE(hadData) << "BDF2 should have kept a history while awake.";
+  }
+}
+
 INSTANTIATE_TEST_SUITE_P(
     AllActorTypesAndMethods,
     SceneSleepIntegration,
