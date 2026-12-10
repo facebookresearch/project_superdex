@@ -57,11 +57,27 @@ def fused_adam(adam: torch.optim.Adam) -> torch.optim.Adam:
     )
 
 
+def keep_kernel(adam: torch.optim.Adam) -> None:
+    """Makes a resume keep `adam`'s kernel, its ``foreach`` and ``fused``: torch takes every group
+    setting from the checkpoint, so before it reads one, each of its groups takes the run's kernel
+    (and torch casts ``step`` for that kernel)."""
+    kernel = {key: adam.defaults[key] for key in ("foreach", "fused")}
+
+    def checkpoint_with_kernel(
+        _: torch.optim.Optimizer, state_dict: dict[str, Any]
+    ) -> dict[str, Any]:
+        groups = [{**group, **kernel} for group in state_dict["param_groups"]]
+        return {**state_dict, "param_groups": groups}
+
+    adam.register_load_state_dict_pre_hook(checkpoint_with_kernel)
+
+
 class RowWeightedPPO(PPO):
     """RSL-RL's PPO, unchanged on one rank, except that an optimizer step whose gradients are not
     all finite is skipped (and counted in `skipped_steps`) instead of writing NaNs into the
-    parameters, and that Adam steps with torch's fused kernel (`fused_adam`). The gradients are
-    reduced over the ranks before the step, so every rank skips the same steps."""
+    parameters, and that Adam steps with torch's fused kernel (`fused_adam`) unless
+    `use_fused_adam` is false. The gradients are reduced over the ranks before the step, so every
+    rank skips the same steps."""
 
     local_rows: int = 0
     global_rows: int = 0
@@ -73,7 +89,7 @@ class RowWeightedPPO(PPO):
     """The gradient all-reduces so far (see `reduce_s`)."""
     _reduce_total_s: float = 0.0
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
+    def __init__(self, *args: Any, use_fused_adam: bool = True, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         # Each CUDA all-reduce's (start, end) events, read by `reduce_s`.
         self._reduce_events: list[tuple[torch.cuda.Event, torch.cuda.Event]] = []
@@ -82,7 +98,9 @@ class RowWeightedPPO(PPO):
             # reduce_parameters clips; RSL-RL's own clip then multiplies by exactly 1.
             self.max_grad_norm = math.inf
         if type(self.optimizer) is torch.optim.Adam:
-            self.optimizer = fused_adam(self.optimizer)
+            if use_fused_adam:
+                self.optimizer = fused_adam(self.optimizer)
+            keep_kernel(self.optimizer)
         optimizer = self.optimizer
         step = optimizer.step
 

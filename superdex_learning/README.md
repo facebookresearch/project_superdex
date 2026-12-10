@@ -59,6 +59,10 @@ name Python classes that the trainer imports and runs.
   `"current_state"` (the default, `gamma * V(s_t)`, RSL-RL's as mjlab and Isaac Lab train) or
   `"next_state"` (`gamma * V(s_{t+1})`, the genuine pre-reset successor); see
   `ppo/ppo.py`'s `TimeoutBootstrap`. Any other value is refused before the run starts.
+- `fused_adam` says whether Adam steps with torch's fused kernel (`true`, the default) or torch's
+  default Adam (`false`); set it in the learn file or with `--set fused_adam=false`. Any other value
+  is refused. A different kernel rounds differently, so the same seed trains a different run. A
+  resume uses the run's setting, whichever kernel wrote the checkpoint.
 - Learn-file sections configure PPO without code: `std_schedule` (a scheduled action std) and
   `warm_start`, steps that steady PPO started from a trained actor (a DAgger hand-off,
   `--init_weights`, a resume): a std reset, an Adam reset, a learning-rate ramp, a BC anchor to the

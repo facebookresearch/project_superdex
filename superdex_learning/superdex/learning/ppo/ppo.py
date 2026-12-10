@@ -39,6 +39,9 @@ A runner config may set ``timeout_bootstrap`` (`TimeoutBootstrap`), and may add 
 ``std_schedule`` (ppo/std_schedule.py) and a ``warm_start``
 (ppo/warm_start.py) section; without them PPO and its checkpoints are RSL-RL's. A trainer may run a
 subclass of `Ppo` (the trainer's ``Training.ppo``), e.g. one that also reports on its updates.
+
+The runner config's ``fused_adam`` (a bool, default true) has RowWeightedPPO step Adam with torch's
+fused kernel; false keeps RSL-RL's default Adam.
 """
 
 from __future__ import annotations
@@ -100,6 +103,7 @@ def default_config() -> dict[str, Any]:
         "max_iterations": 1500,
         "save_interval": 50,
         "timeout_bootstrap": str(TimeoutBootstrap.CURRENT_STATE),
+        "fused_adam": True,
         "obs_groups": {"actor": ["actor"], "critic": ["critic"]},
         "actor": {
             "class_name": "rsl_rl.models.MLPModel",
@@ -181,8 +185,9 @@ class Ppo:
         """RSL-RL's PPO as OnPolicyRunner builds it from `agent_cfg`, row-weighted over ranks: the
         config's algorithm when it is a RowWeightedPPO (e.g. KLPenaltyPPO), else RowWeightedPPO;
         `grad_all_reduce` (`radices`) sums its gradients over ranks. The config's
-        ``timeout_bootstrap`` (absent: ``"current_state"``, as `default_config`) and its sections
-        ``std_schedule`` and ``warm_start`` are PPO's own (see the module's docstring)."""
+        ``timeout_bootstrap`` (absent: ``"current_state"``, as `default_config`), its ``fused_adam``
+        (absent: true) and its sections ``std_schedule`` and ``warm_start`` are PPO's own (see the
+        module's docstring)."""
         self.spec, self.scale, self.device = spec, scale, device
         self.world_size = world_size
         self.gamma = float(agent_cfg["algorithm"]["gamma"])
@@ -190,6 +195,10 @@ class Ppo:
         self.timeout_bootstrap = timeout_bootstrap(
             cfg.pop("timeout_bootstrap", TimeoutBootstrap.CURRENT_STATE)
         )
+        fused = cfg.pop("fused_adam", True)
+        if not isinstance(fused, bool):
+            raise ValueError(f"fused_adam must be true or false, got {fused!r}")
+        cfg["algorithm"]["use_fused_adam"] = fused
         self.std_schedule = StdSchedule.parse(cfg.pop("std_schedule", None))
         self.warm_start = WarmStart.parse(cfg.pop("warm_start", None))
         self.iteration = 0
