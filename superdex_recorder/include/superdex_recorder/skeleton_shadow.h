@@ -30,27 +30,32 @@
 
 namespace superdex::recorder {
 
+/** @brief Identity, topology and appearance of a keypoint visualization shadow. */
 struct SkeletonShadowConfig {
-  /* Identifies this shadow within one robot, among its robot and skeleton shadows. */
+  /** @brief Non-empty ID, unique among robot and skeleton shadows of this robot. */
   std::string id;
-  /* Labels the skeleton in the viewer; empty uses the ID. */
+  /** @brief Viewer label; empty uses the ID. */
   std::string label;
-  /* Names each keypoint, in the order Record takes them. */
+  /** @brief Non-empty, unique keypoint names in @ref SkeletonShadow::Record order.
+   * At least one is required. */
   std::vector<std::string> keypointNames;
-  /* Each keypoint's parent keypoint index, which must be lower than its own, or -1 for none. */
+  /** @brief One parent per keypoint: a lower keypoint index, or -1 for no parent. */
   std::vector<int32_t> parentIndices;
+  /** @brief Red, green, blue and alpha channels, each in the range 0 to 255. */
   std::array<uint8_t, 4> colorRgba{242, 140, 38, 255};
+  /** @brief Keypoint radius [m]; must be finite and positive. */
   float keypointRadiusMeters = 0.004f;
 };
 
-/* @brief Records a keypoint skeleton, such as an operator's tracked hand, as a robot's shadow.
- * The viewer draws each keypoint and a line to its parent. The episode must outlive this shadow.
- * Construction fails if the episode already records a robot or skeleton shadow with this ID for a
- * robot with the same articulated actor name. */
+/** @brief Records a keypoint skeleton as a visualization shadow, not simulated geometry.
+ * The viewer draws each keypoint and a line to its parent. The episode must outlive this shadow;
+ * the robot supplies its name only at construction. Construction fails for invalid configuration
+ * or an ID already used by a robot or skeleton shadow of the same articulated actor name. */
 class SUPERDEX_RECORDER_API SkeletonShadow final {
   MOCHI_DECLARE_NO_COPY_NO_MOVE(SkeletonShadow)
 
  public:
+  /** @brief Validates the skeleton topology and registers its constant viewer annotations. */
   SkeletonShadow(
       Episode& episode,
       robotics::Bot& robot,
@@ -58,9 +63,11 @@ class SUPERDEX_RECORDER_API SkeletonShadow final {
       mochi::Error& error);
   ~SkeletonShadow();
 
-  /* Records one finite world position per keypoint, in configuration order. */
+  /** @brief Records one finite world position [m] per keypoint, in configuration order.
+   * Repeated positions are not stored, but frame numbers must still increase. */
   void Record(SampleTime time, mochi::Span<mochi::Real3 const> worldKeypoints, mochi::Error& error);
-  /* Hides the skeleton until the next Record. */
+
+  /** @brief Hides the skeleton with an empty point sample until the next @ref Record. */
   void RecordUntracked(SampleTime time, mochi::Error& error);
 
  private:

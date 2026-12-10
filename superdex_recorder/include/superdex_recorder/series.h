@@ -50,19 +50,24 @@ struct SeriesRows {
 
 } // namespace detail
 
-/* @brief A timestamped set of columns, written in chunks by its episode's writer thread. Its
- * frames never decrease, and samples that share a frame are at strictly increasing simulation
- * times (see SampleTime). */
+/** @brief A timestamped set of columns, written in chunks by its episode's writer thread.
+ * Create series through @ref Episode factories; commit and abort seal them. Frame numbers never
+ * decrease, and repeating a frame requires a later simulation time. Simulation and optional wall
+ * times must be finite, non-negative and non-decreasing. Visualization values are stored as floats;
+ * scalar series retain physics precision and plots store doubles. Component readers return stored
+ * rows only; the viewer and video tool hold the latest visualization sample at or before a time. */
 class SUPERDEX_RECORDER_API Series {
   MOCHI_DECLARE_NO_COPY_NO_MOVE(Series)
 
  public:
   virtual ~Series();
 
-  /* Includes samples already submitted to the writer. */
+  /** @brief Number of stored samples, including rows already submitted to the writer.
+   * Samples omitted because their visualization values are unchanged are not counted. */
   [[nodiscard]] size_t GetNumSamples() const;
 
  protected:
+  /** @cond */
   explicit Series(std::string_view entityPath);
 
   /* Checks that time follows the previous append's time and makes it the latest, without storing
@@ -70,6 +75,7 @@ class SUPERDEX_RECORDER_API Series {
   void AdvanceTime(SampleTime time, mochi::Error& error);
   /* Stores a sample's time; the subclass then stores its numBytes of values. */
   void AppendTime(SampleTime time, size_t numBytes, mochi::Error& error);
+  /** @endcond */
 
  private:
   friend class Episode;
@@ -95,7 +101,7 @@ class SUPERDEX_RECORDER_API Series {
   bool _sealed = false; // Rejects appends once its episode commits or is discarded.
 };
 
-/* @brief Stores one or more variable-length scalar fields per sample. */
+/** @brief Stores one or more variable-length scalar fields per sample. */
 class SUPERDEX_RECORDER_API ScalarSeries final : public Series {
  private:
   // Values keep the scene's precision. Rerun's scalar component is always 64-bit, so
@@ -119,8 +125,11 @@ class SUPERDEX_RECORDER_API ScalarSeries final : public Series {
   };
 
  public:
+  /** @brief Initializes the scalar fields in construction order. */
   ScalarSeries(std::string_view entityPath, std::vector<ComponentField> const& fields);
 
+  /** @brief Appends one scalar list per field, in construction order.
+   * The field count must match; each list may vary in length between samples. */
   void Append(
       SampleTime time,
       mochi::Span<mochi::Span<mochi::real const> const> values,
@@ -132,17 +141,24 @@ class SUPERDEX_RECORDER_API ScalarSeries final : public Series {
   std::unique_ptr<Rows> _rows = std::make_unique<Rows>();
 };
 
-/* @brief Stores one translation and quaternion per sample. A transform equal to the previous
- * sample is not stored, because readers take the latest sample at or before a time. */
+/** @brief Stores one translation and quaternion per sample.
+ * Unchanged float-converted transforms are omitted. The viewer and video tool hold the latest
+ * sample at or before a time; component readers return only stored rows. */
 class SUPERDEX_RECORDER_API TransformSeries final : public Series {
  public:
+  /** @brief Initializes a translation and quaternion buffer for entityPath. */
   explicit TransformSeries(std::string_view entityPath);
 
+  /** @brief Appends translation [m] and an XYZW quaternion relative to the entity's parent.
+   * Equality is checked after conversion to stored floats; unchanged transforms advance time
+   * without adding a stored sample. */
   void Append(
       SampleTime time,
       std::array<mochi::real, 3> const& translation,
       std::array<mochi::real, 4> const& quaternionXyzw,
       mochi::Error& error);
+
+  /** @brief Appends a transform relative to the entity's parent, with translation [m]. */
   void Append(SampleTime time, mochi::TransformRT const& transform, mochi::Error& error);
 
  private:
@@ -162,11 +178,13 @@ class SUPERDEX_RECORDER_API TransformSeries final : public Series {
   std::optional<std::array<float, 7>> _lastTransform;
 };
 
-/* @brief Stores a variable-length batch of world-space 3D arrows per sample. */
+/** @brief Stores a variable-length batch of world-space 3D arrows per sample. */
 class SUPERDEX_RECORDER_API Arrow3DSeries final : public Series {
  public:
+  /** @brief Initializes a 3D arrow buffer for entityPath. */
   explicit Arrow3DSeries(std::string_view entityPath);
 
+  /** @brief Appends equally sized origin and vector batches, with world-space lengths [m]. */
   void Append(
       SampleTime time,
       mochi::Span<mochi::Real3 const> origins,
@@ -189,12 +207,16 @@ class SUPERDEX_RECORDER_API Arrow3DSeries final : public Series {
   std::unique_ptr<Rows> _rows = std::make_unique<Rows>();
 };
 
-/* @brief Stores a variable-length batch of world-space 3D points per sample. A batch equal to the
- * previous sample is not stored, because readers take the latest sample at or before a time. */
+/** @brief Stores variable-length batches of world-space 3D points.
+ * Unchanged float-converted batches are omitted. The viewer and video tool hold the latest sample
+ * at or before a time; component readers return only stored rows. */
 class SUPERDEX_RECORDER_API Points3DSeries final : public Series {
  public:
+  /** @brief Initializes a 3D point buffer for entityPath. */
   explicit Points3DSeries(std::string_view entityPath);
 
+  /** @brief Appends world-space point positions [m]; an empty batch clears the visible points.
+   * Unchanged float-converted positions advance time without adding a stored sample. */
   void Append(SampleTime time, mochi::Span<mochi::Real3 const> positions, mochi::Error& error);
 
  private:
@@ -213,15 +235,17 @@ class SUPERDEX_RECORDER_API Points3DSeries final : public Series {
   std::vector<rerun::components::Position3D> _lastPositions;
 };
 
-/* @brief Stores a triangle mesh whose vertices move but whose triangles do not, such as the surface
- * of a soft actor. Each sample holds every vertex's position and normal; the triangles are written
- * once, by Episode::CreateDeformableMeshSeries. A sample equal to the previous one is not stored,
- * because readers take the latest sample at or before a time. */
+/** @brief Stores a triangle mesh whose vertices move but whose triangles do not.
+ * Each sample holds every vertex's position and normal; @ref Episode::CreateDeformableMeshSeries
+ * writes triangles once. Unchanged float-converted samples are omitted. The viewer and video tool
+ * hold the latest sample at or before a time; component readers return only stored rows. */
 class SUPERDEX_RECORDER_API DeformableMeshSeries final : public Series {
  public:
+  /** @brief Initializes a mesh buffer with a fixed vertex count. */
   DeformableMeshSeries(std::string_view entityPath, size_t numVertices);
 
-  /* Takes XYZ triples, one per vertex. */
+  /** @brief Appends positions [m] and normals as flat XYZ triples, one of each per vertex.
+   * Unchanged float-converted values advance time without adding a stored sample. */
   void Append(
       SampleTime time,
       mochi::Span<mochi::real const> vertexPositions,
@@ -247,11 +271,13 @@ class SUPERDEX_RECORDER_API DeformableMeshSeries final : public Series {
   std::vector<rerun::components::Vector3D> _lastNormals;
 };
 
+/** @brief Stores a variable-length batch of texts per frame, such as application events. */
 class SUPERDEX_RECORDER_API TextSeries final : public Series {
  public:
+  /** @brief Initializes the text component field for entityPath. */
   TextSeries(std::string_view entityPath, ComponentField field);
 
-  /* Records the texts of one frame. An empty sample records the frame with no text. */
+  /** @brief Records all texts of one frame; an empty sample records a frame with no text. */
   void Append(SampleTime time, mochi::Span<std::string const> texts, mochi::Error& error);
 
  private:
@@ -270,12 +296,13 @@ class SUPERDEX_RECORDER_API TextSeries final : public Series {
   std::unique_ptr<Rows> _rows = std::make_unique<Rows>();
 };
 
-/* @brief Stores one double per sample as Rerun's Scalars archetype, which the Rerun viewer plots by
- * default. */
+/** @brief Stores one double per sample as Rerun's Scalars archetype for viewer plotting. */
 class SUPERDEX_RECORDER_API PlotSeries final : public Series {
  public:
+  /** @brief Initializes a double-valued plotting buffer for entityPath. */
   explicit PlotSeries(std::string_view entityPath);
 
+  /** @brief Appends one double value; the application supplies its meaning and units. */
   void Append(SampleTime time, double value, mochi::Error& error);
 
  private:

@@ -85,21 +85,22 @@ struct Controller {
 
 } // namespace detail
 
-/* Records the controllers owned by one SuperDex robot, and the joint effort applied to it.
- * The episode and the robot's RoboticsContext must outlive this recorder. Construction fails if
- * the episode already records a robot with the same articulated actor name. Record fails if the
- * robot or a recorded controller is destroyed. */
+/** @brief Records the controllers owned by one SuperDex robot and its applied joint effort.
+ * The episode and the robot's RoboticsContext must outlive this recorder. Controllers are selected
+ * at construction. Construction fails if the episode already records a robot with the same
+ * articulated actor name; @ref Record fails if the robot or a recorded controller is destroyed. */
 class SUPERDEX_RECORDER_API RoboticsRecorder final {
   MOCHI_DECLARE_NO_COPY_NO_MOVE(RoboticsRecorder)
 
  public:
+  /** @brief Registers the robot's current controllers and buffers their constant settings. */
   RoboticsRecorder(Episode& episode, robotics::Bot& robot, mochi::Error& error);
   ~RoboticsRecorder();
 
-  /* Writes each controller's latest target and output, and the external forces Mochi applies to
-   * the robot as its applied joint effort. Mochi keeps external forces until they are replaced, so
-   * call this after applying the step's effort. Each Record's frame must be later than the
-   * previous one's: record each frame once. */
+  /** @brief Writes controller targets and outputs, and currently applied external joint efforts.
+   * Mochi keeps external forces until replaced, so call after applying the effort for the next
+   * step. Use the frame and simulation time of the current physics state. Record each frame once,
+   * with increasing frame numbers. */
   void Record(SampleTime time, mochi::Error& error);
 
  private:

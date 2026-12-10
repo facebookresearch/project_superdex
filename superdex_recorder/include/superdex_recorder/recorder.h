@@ -57,102 +57,139 @@ class DeformableMeshSeries;
 class TextSeries;
 class PlotSeries;
 
+/** @brief Episode schema name stored in each recording. */
 inline constexpr std::string_view kSchemaName = "superdex.episode";
+/** @brief Major version of the recorded episode schema. */
 inline constexpr uint32_t kSchemaVersionMajor = 1;
+/** @brief Minor version of the recorded episode schema. */
 inline constexpr uint32_t kSchemaVersionMinor = 2;
+/** @brief Coordinate axes: forward, left, up. */
 inline constexpr std::string_view kSchemaCoordinateSpace = "FLU";
+/** @brief Recorded length units per meter. */
 inline constexpr double kSchemaUnitsPerMeter = 1.0;
 
+/** @brief Frame and timeline values shared by samples from one simulation step. */
 struct SampleTime {
-  /* @brief The caller's record step, on the frame timeline: a decision in SuperDex Lab, a physics
-   * step in the asset tuner and the Unreal recorder. A series may repeat a frame at a later
-   * simulation time, such as the physics steps of one decision. */
+  /** @brief Frame number, no greater than INT64_MAX.
+   * A series may repeat a frame at a strictly later simulation time. */
   uint64_t frame;
-  /* @brief Simulation time [s], on the sim_time timeline; it orders the samples of one frame. */
+  /** @brief Simulation time [s], finite and non-negative; orders samples within a frame. */
   double simulationTimeSec;
-  /* @brief Wall-clock time of the sample since its episode began [s], from Episode::GetWallTimeSec,
-   * recorded on the wall_time timeline. Unset records no wall time. Compared with the simulation
-   * time, it shows when samples were late or missing. Every sample of a series has one or none
-   * does. */
+  /** @brief Wall-clock time of the sample since its episode began [s].
+   * Obtain it from @ref Episode::GetWallTimeSec; it is recorded on the wall_time timeline. Unset
+   * records no wall time. Compared with simulation time, it shows when samples were late or
+   * missing. Supply it consistently within each series; values must be finite, non-negative and
+   * non-decreasing. */
   std::optional<double> wallTimeSec;
 };
 
-/* @brief Identifies one Rerun component column and its archetype. */
+/** @brief Identifies one Rerun component column and its archetype. */
 struct ComponentField {
+  /** @brief Non-empty archetype name associated with the component. */
   std::string archetype;
+  /** @brief Non-empty component name, unique among a scalar series' fields. */
   std::string component;
 };
 
+/** @brief Output directory and per-series buffering limits. */
 struct RecorderConfig {
+  /** @brief Directory created by @ref Recorder::BeginEpisode to hold committed .rrd files. */
   std::filesystem::path outputDirectory;
-  /* @brief A series writes its buffered rows as one RRD chunk once they reach either limit. Zero
-   * disables a limit; with both disabled, each series is one chunk written at commit. The byte
-   * limit is at most 1 GB, since the native reader rejects chunks over 2 GiB. A zero byte limit
-   * also disables reusing chunk buffers (see Recorder). */
+  /** @brief Buffered-byte threshold per series, at most 1 GB; zero disables it and buffer reuse.
+   * A chunk can exceed the threshold by one sample. */
   size_t chunkMaxBytes = 8'000'000; // 8 MB
+  /** @brief Chunk span in simulation time [s]; must be finite and non-negative.
+   * Zero disables this limit. With both limits disabled, rows are written at commit. */
   double chunkMaxDurationSec = 10.0;
 };
 
+/** @brief Application-provided string properties stored once with the episode. */
 struct EpisodeMetadata {
+  /** @brief Property keys must not be empty; values are stored without interpretation. */
   std::map<std::string, std::string> properties;
 };
 
-/* @brief Owns one transactional RRD and its sample series. A writer thread writes the series in
- * chunks; constants are buffered until commit. */
+/** @brief Owns one transactional RRD and its sample series.
+ * A writer thread writes the series in chunks; constants are buffered until commit. Returned
+ * series pointers belong to the episode and must not outlive it. Writes require an active episode;
+ * stop appending before committing or aborting. Failures are reported through mochi::Error. */
 class SUPERDEX_RECORDER_API Episode final {
   MOCHI_DECLARE_NO_COPY_NO_MOVE(Episode)
 
  public:
+  /** @brief Discards an uncommitted episode; waits for an outstanding asynchronous commit. */
   ~Episode();
 
+  /** @cond */
   /* Keep allocation and deletion in the recorder library's heap, even when a module with its own
    * allocator deletes the episode that BeginEpisode returned. */
   static void* operator new(size_t size);
   static void operator delete(void* episode);
+  /** @endcond */
 
+  /** @brief Creates an episode-owned series with non-empty, uniquely named scalar fields.
+   * All series factories require a non-empty entity path not already used by another series;
+   * they return nullptr on failure. */
   ScalarSeries* CreateScalarSeries(
       std::string_view entityPath,
       std::vector<ComponentField> const& fields,
       mochi::Error& error);
+
+  /** @brief Creates an episode-owned translation and quaternion series for viewing. */
   TransformSeries* CreateTransformSeries(std::string_view entityPath, mochi::Error& error);
+
+  /** @brief Creates an episode-owned series of 3D arrow batches. */
   Arrow3DSeries* CreateArrow3DSeries(std::string_view entityPath, mochi::Error& error);
+
+  /** @brief Creates an episode-owned series of 3D point batches. */
   Points3DSeries* CreatePoints3DSeries(std::string_view entityPath, mochi::Error& error);
-  /* Writes the mesh's triangles, which index its numVertices vertices, and its color once; the
-   * series stores the vertices at each sample. */
+
+  /** @brief Creates an episode-owned mesh series with fixed triangles and color.
+   * Triangle indices are complete triples indexing numVertices; samples supply the moving vertices
+   * and their normals. */
   DeformableMeshSeries* CreateDeformableMeshSeries(
       std::string_view entityPath,
       size_t numVertices,
       mochi::Span<uint32_t const> triangleIndices,
       std::array<uint8_t, 4> const& color,
       mochi::Error& error);
-  /* Records text over time, such as the events an application raises. Each sample holds every
-   * text of one frame, so several events in the same step share a sample. */
+
+  /** @brief Creates an episode-owned text series with a non-empty component and archetype.
+   * Each sample holds all texts of one frame, such as several events in one simulation step. */
   TextSeries*
   CreateTextSeries(std::string_view entityPath, ComponentField const& field, mochi::Error& error);
-  /* Records one value per sample that the Rerun viewer plots; its component is "Scalars:scalars".
-   */
+
+  /** @brief Creates an episode-owned series of double values for the viewer's scalar plot. */
   PlotSeries* CreatePlotSeries(std::string_view entityPath, mochi::Error& error);
+
+  /** @brief Buffers one text as a static component, written at commit. */
   void WriteConstantText(
       std::string_view entityPath,
       ComponentField const& field,
       std::string_view value,
       mochi::Error& error);
+
+  /** @brief Buffers a static text batch; the last batch for the same component wins. */
   void WriteConstantTexts(
       std::string_view entityPath,
       ComponentField const& field,
       mochi::Span<std::string const> values,
       mochi::Error& error);
+
+  /** @brief Buffers a static double batch; the last batch for the same component wins. */
   void WriteConstantScalars(
       std::string_view entityPath,
       ComponentField const& field,
       mochi::Span<double const> values,
       mochi::Error& error);
-  /* Writes indices as 32-bit unsigned integers, as Rerun writes a mesh's triangle indices. */
+  /** @brief Buffers a static row of unsigned 32-bit indices, such as mesh triangle indices. */
   void WriteConstantIndices(
       std::string_view entityPath,
       ComponentField const& field,
       mochi::Span<uint32_t const> values,
       mochi::Error& error);
+
+  /** @brief Buffers a static pose as XYZ translation [m] and an XYZW quaternion. */
   void WriteConstantPose(
       std::string_view entityPath,
       ComponentField const& translationField,
@@ -160,21 +197,28 @@ class SUPERDEX_RECORDER_API Episode final {
       std::array<double, 3> const& translation,
       std::array<double, 4> const& quaternionXyzw,
       mochi::Error& error);
+
+  /** @brief Buffers a static transform as translation and quaternion components. */
   void WriteConstantPose(
       std::string_view entityPath,
       ComponentField const& translationField,
       ComponentField const& quaternionField,
       mochi::TransformRT const& transform,
       mochi::Error& error);
+
+  /** @brief Buffers a flat-shaded static triangle mesh and RGBA color for viewing.
+   * Positions and triangle indices are complete triples; indices must address existing vertices.
+   * Zero-area triangles are omitted. Positions are relative to the entity's transform [m]. */
   void WriteMesh(
       std::string_view entityPath,
       mochi::Span<float const> vertexPositions,
       mochi::Span<uint32_t const> triangleIndices,
       std::array<uint8_t, 4> const& color,
       mochi::Error& error);
-  /* Labels the points of a Points3DSeries at entityPath as one keypoint skeleton: point i of every
-   * sample is keypoint i, named keypointNames[i], and the viewer draws a line for each connection
-   * between two keypoint indices. */
+
+  /** @brief Labels a @ref Points3DSeries as a skeleton with fixed connections and color.
+   * Point i is keypointNames[i]; each connection joins two valid keypoint indices. The radius [m]
+   * must be finite and positive. */
   void WriteKeypointSkeleton(
       std::string_view entityPath,
       std::string_view label,
@@ -184,27 +228,41 @@ class SUPERDEX_RECORDER_API Episode final {
       float keypointRadiusMeters,
       mochi::Error& error);
 
-  /* Writes the remaining rows and the constants, then publishes the file. CommitSync, CommitAsync
-   * and Abort may run on any thread once appending has stopped. */
+  /** @brief Writes the remaining rows and constants, then publishes the file before returning.
+   * @ref CommitSync, @ref CommitAsync and @ref Abort may run on any thread once appending has
+   * stopped. */
   void CommitSync(mochi::Error& error);
-  /* Like CommitSync, but returns without waiting for the file: error reports only the failures
-   * found before it returns. The episode's writer thread then publishes the file, or logs the
-   * failure and deletes it. IsCommitFinished and WaitForCommit tell when that is done; destroying
-   * the episode waits for it. */
+
+  /** @brief Starts commit without waiting for publication.
+   * The error argument reports only failures found before returning. The writer then publishes the
+   * file, or logs the failure and deletes it. Use @ref WaitForCommit to report background failures;
+   * destroying the episode waits for completion. */
   void CommitAsync(mochi::Error& error);
-  /* True once the commit is done, published or failed: right after CommitSync, and once the writer
-   * thread has finished after CommitAsync. Destroying the episode then does not wait. */
+
+  /** @brief True after a successful @ref CommitSync or a finished @ref CommitAsync, even on
+   * failure.
+   */
   [[nodiscard]] bool IsCommitFinished() const;
-  /* Waits until the commit is done, then sets its failure, if any. Returns at once after
-   * CommitSync, which reported its own failures. Call it on the thread that committed. */
+
+  /** @brief Waits for a started commit and reports any background failure.
+   * Returns at once after a successful @ref CommitSync. Call it on the thread that committed. */
   void WaitForCommit(mochi::Error& error);
+
+  /** @brief Discards the temporary file and seals all series, logging the supplied reason.
+   * A committed or already discarded episode cannot be aborted. */
   void Abort(std::string_view reason, mochi::Error& error);
 
+  /** @brief Returns the episode's UUID, also used as its recording filename. */
   [[nodiscard]] std::string const& GetEpisodeId() const;
+
+  /** @brief Returns the final .rrd path, which is published only by a successful commit. */
   [[nodiscard]] std::filesystem::path const& GetOutputPath() const;
+
+  /** @brief Whether the episode still accepts series and constant writes. */
   [[nodiscard]] bool IsActive() const;
-  /* @brief Returns the time since the episode began [s], on a monotonic clock: a sample's
-   * SampleTime::wallTimeSec. */
+
+  /** @brief Returns monotonic time [s] since the episode began, for @ref SampleTime::wallTimeSec.
+   */
   [[nodiscard]] double GetWallTimeSec() const;
 
  private:
@@ -255,19 +313,23 @@ class SUPERDEX_RECORDER_API Episode final {
   std::chrono::steady_clock::time_point _startTime = std::chrono::steady_clock::now();
 };
 
-/* @brief Starts transactional episode recordings in one output directory.
+/** @brief Starts transactional episode recordings in one output directory.
  * Keep one recorder for consecutive episodes: their series continue in the buffers of earlier
  * episodes' chunks rather than growing new ones while recording. The recorder keeps the buffers of
- * up to two chunks per entity path, each of at most about four times chunkMaxBytes, while it or
- * any of its episodes exists; it frees those of paths that its episodes stop recording. A zero
- * chunkMaxBytes disables this reuse. */
+ * up to two chunks per entity path, each of at most about four times @ref
+ * RecorderConfig::chunkMaxBytes, while it or any of its episodes exists; it frees those of paths
+ * its episodes stop recording. A zero @ref RecorderConfig::chunkMaxBytes disables this reuse. */
 class SUPERDEX_RECORDER_API Recorder final {
   MOCHI_DECLARE_NO_COPY_NO_MOVE(Recorder)
 
  public:
+  /** @brief Copies configuration; @ref BeginEpisode validates it when opening a recording. */
   explicit Recorder(RecorderConfig const& config);
   ~Recorder();
 
+  /** @brief Starts an independently owned episode, creating the output directory if needed.
+   * Returns nullptr and sets error for invalid settings, empty property keys or file-open failures.
+   * Recordings remain temporary until committed; the recorder need not outlive its episodes. */
   std::unique_ptr<Episode> BeginEpisode(EpisodeMetadata const& metadata, mochi::Error& error) const;
 
  private:
@@ -276,7 +338,7 @@ class SUPERDEX_RECORDER_API Recorder final {
   std::shared_ptr<detail::ChunkPool> _pool;
 };
 
-/* @brief Sets Mochi's log callback inside this library.
+/** @brief Sets Mochi's log callback inside this library.
  * A shared library can hold its own copy of the callback, and on Windows always does, so a host
  * that loads this library passes its callback here. */
 SUPERDEX_RECORDER_API void SetLogCallback(mochi::LogFn const& callback);

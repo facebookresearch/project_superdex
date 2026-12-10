@@ -32,61 +32,67 @@
 
 namespace superdex::recorder {
 
-/* A keypoint skeleton that an application records on its own, such as a tracked hand. */
+/** @brief Topology and appearance of an application-provided keypoint skeleton. */
 struct SourceSkeletonConfig {
-  /* Labels the skeleton in the viewer; empty uses the source ID. */
+  /** @brief Viewer label; empty uses the source ID. */
   std::string label;
-  /* Names each keypoint, in the order RecordSkeleton takes them. */
+  /** @brief Non-empty, unique keypoint names in @ref SourceRecorder::RecordSkeleton order.
+   * At least one is required. */
   std::vector<std::string> keypointNames;
-  /* Each keypoint's parent keypoint index, which must be lower than its own, or -1 for none. */
+  /** @brief One parent per keypoint: a lower keypoint index, or -1 for no parent. */
   std::vector<int32_t> parentIndices;
+  /** @brief Red, green, blue and alpha channels, each in the range 0 to 255. */
   std::array<uint8_t, 4> colorRgba{242, 140, 38, 255};
+  /** @brief Keypoint radius [m]; must be finite and positive. */
   float keypointRadiusMeters = 0.004f;
 };
 
-/*
- * Records streams an application provides beside the physics and robots, such as a headset pose,
- * a tracked hand, the events of a study, or values it computes:
- * - transforms and keypoint skeletons under "world/sources/<id>"
- * - texts under "data/events/<stream>", as a Rerun text log
- * - scalars, or lists of scalars, under "data/scalars/<name>"
- *
- * Each stream's series is created the first time the stream is recorded. Like every series, a
- * stream takes at most one sample per frame, and its frames must increase.
- */
+/** @brief Records application-provided transforms, keypoints, events and scalars.
+ * Transforms and skeletons appear under `world/sources`, texts under `data/events`, and scalar
+ * lists under `data/scalars`, keyed by their stream names. Names must not be empty. Transform,
+ * text and scalar series are created on first use; skeletons must be declared first. Each stream
+ * follows @ref SampleTime ordering: a frame can repeat at a later simulation time. The episode
+ * must outlive this recorder. */
 class SUPERDEX_RECORDER_API SourceRecorder final {
   MOCHI_DECLARE_NO_COPY_NO_MOVE(SourceRecorder)
 
  public:
+  /** @brief Associates application streams with an existing episode. */
   explicit SourceRecorder(Episode& episode);
   ~SourceRecorder();
 
-  /* Declares the keypoint skeleton of source `id`, before its first RecordSkeleton. */
+  /** @brief Declares a uniquely named skeleton before its first sample; invalid topology fails. */
   void AddSkeleton(std::string_view id, SourceSkeletonConfig const& config, mochi::Error& error);
-  /* Records one finite world position per keypoint of a declared skeleton, in configuration
-   * order. */
+
+  /** @brief Records one finite world position [m] per declared keypoint, in configuration order. */
   void RecordSkeleton(
       SampleTime time,
       std::string_view id,
       mochi::Span<mochi::Real3 const> worldKeypoints,
       mochi::Error& error);
-  /* Hides a declared skeleton until its next RecordSkeleton. */
+
+  /** @brief Hides a declared skeleton until its next @ref RecordSkeleton. */
   void RecordSkeletonUntracked(SampleTime time, std::string_view id, mochi::Error& error);
 
+  /** @brief Records a source's world transform, with translation [m]. */
   void RecordTransform(
       SampleTime time,
       std::string_view id,
       mochi::TransformRT const& worldTransform,
       mochi::Error& error);
-  /* Records every text of one frame on `stream`. */
+
+  /** @brief Records all texts of one frame on a named event stream; an empty batch is allowed. */
   void RecordTexts(
       SampleTime time,
       std::string_view stream,
       mochi::Span<std::string const> texts,
       mochi::Error& error);
+
+  /** @brief Records one application-defined scalar as a one-element scalar list. */
   void RecordScalar(SampleTime time, std::string_view name, mochi::real value, mochi::Error& error);
-  /* Records a list of scalars as one sample of `name`. The recording doesn't fix the list's length;
-   * readers interpret the values in the order the application wrote them. */
+
+  /** @brief Records an application-defined scalar list in the supplied order.
+   * List length may vary between samples; the recorder assigns no units or meaning to values. */
   void RecordScalars(
       SampleTime time,
       std::string_view name,

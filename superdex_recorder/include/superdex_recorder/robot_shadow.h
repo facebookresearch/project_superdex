@@ -41,21 +41,25 @@ struct ShadowLink {
 
 } // namespace detail
 
+/** @brief Identity, link selection and appearance of a robot visualization shadow. */
 struct RobotShadowConfig {
-  /* Identifies this shadow within one robot. */
+  /** @brief Non-empty ID, unique among robot and skeleton shadows of this robot. */
   std::string id;
-  /* Selects one link and its descendants; nullopt selects the full robot. */
+  /** @brief Selects one link and its descendants; nullopt selects the full robot. */
   std::optional<size_t> subtreeRootLinkIndex;
+  /** @brief Red, green, blue and alpha channels, each in the range 0 to 255. */
   std::array<uint8_t, 4> colorRgba{77, 191, 242, 115};
 };
 
-/* @brief Records one named visualization pose for a robot.
- * The episode and robot must outlive this shadow. Construction fails if the episode already
- * records a shadow with this ID for a robot with the same articulated actor name. */
+/** @brief Records a named visualization pose without changing the simulated robot.
+ * The episode must outlive this shadow. Robot geometry and articulation metadata are copied at
+ * construction. Construction fails for unavailable robot data, an invalid subtree root, or an ID
+ * already used by a shadow of a robot with the same articulated actor name. */
 class SUPERDEX_RECORDER_API RobotShadow final {
   MOCHI_DECLARE_NO_COPY_NO_MOVE(RobotShadow)
 
  public:
+  /** @brief Copies robot geometry and registers this shadow's visualization series. */
   RobotShadow(
       Episode& episode,
       robotics::Bot& robot,
@@ -63,10 +67,9 @@ class SUPERDEX_RECORDER_API RobotShadow final {
       mochi::Error& error);
   ~RobotShadow();
 
-  /*
-   * Records jointPositions for every robot DOF in actor DOF order, even when the shadow covers
-   * only a subtree. worldFromAnchor locates the robot root or configured subtree root link.
-   */
+  /** @brief Records a visualization pose with all robot joint positions in actor DOF order.
+   * All DOFs are required even for a subtree. worldFromAnchor places the robot root or configured
+   * subtree root link in world space, with translation [m]. No scene state is changed. */
   void Record(
       SampleTime time,
       mochi::TransformRT const& worldFromAnchor,

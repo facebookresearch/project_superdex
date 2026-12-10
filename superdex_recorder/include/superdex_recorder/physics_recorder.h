@@ -66,37 +66,37 @@
 
 namespace superdex::recorder {
 
-/* @brief Optional physics channels recorded alongside kinematics. */
+/** @brief Optional physics channels and actor binding names. */
 struct PhysicsRecorderConfig {
-  /* @brief Record contact-point forces, in the layout of ContactColumns, and Rerun force arrows. */
+  /** @brief Records world-space contact forces [N] and viewer arrows.
+   * Enabling this fails for unsupported contact bodies, including soft actors; only rigid,
+   * articulated and rod bodies are supported. */
   bool recordContactForces = false;
-  /* @brief Arrow length per newton [m/N]. */
+  /** @brief Arrow length per newton [m/N].
+   * Must be finite and positive when contacts are enabled. */
   mochi::real contactForceVisualizationScaleMetersPerNewton = static_cast<mochi::real>(0.002);
-  /* @brief The task spawn name of each actor that a scene task spawned.
-   *
-   * Each named actor records its spawn name, which a rebuilt scene uses to find the matching body.
-   * Like the legacy teleop recorder, a spawn's only body is recorded under the spawn name. Bodies
-   * of a spawn with several are recorded as "<spawn name>.<Mochi name>". A `/` in a spawn or Mochi
-   * name becomes `.` in the recorded actor ID; `spawn_name` and `runtime_name` keep the originals.
-   */
+  /** @brief Non-empty task spawn name associated with each scene actor handle.
+   * Records binding names for scene rebuilding. A single-body spawn uses its spawn name as actor
+   * ID; a multi-body spawn adds a dot and the runtime actor name. Slashes become dots in IDs, while
+   * the stored spawn and runtime names retain their original spelling. */
   std::vector<std::pair<mochi::ActorHandle, std::string>> spawnNames;
 };
 
-/* @brief A body a PhysicsRecorder records: an actor, or a link of an articulated actor. */
+/** @brief A recorded actor or articulated link. */
 struct RecordedBody {
-  /* @brief Its entity path: world/<actor ID>, or world/<actor ID>/links/<nested link path>. */
+  /** @brief Viewer entity path for the actor or its nested link. */
   std::string entityPath;
-  /* @brief The actor, or the link's articulated actor. */
+  /** @brief The actor, or the link's owning articulated actor. */
   mochi::ActorHandle actor{};
-  /* @brief The link, or an invalid handle for an actor. */
+  /** @brief The link, or an invalid handle for an actor. */
   mochi::ActorHandle link{};
-  /* @brief The link's name, or empty for an actor. */
+  /** @brief The link's name, or empty for an actor. */
   std::string linkName;
 };
 
-/* Records all supported actors of a Mochi scene, as described at the top of this file.
- * The episode and scene must outlive this recorder. Record fails if a recorded actor is
- * destroyed. */
+/** @brief Records supported scene actors, their geometry and physical parameters.
+ * The actor set is fixed at construction. The episode and scene must outlive this recorder;
+ * @ref Record fails if a recorded actor is destroyed. */
 class SUPERDEX_RECORDER_API PhysicsRecorder final {
   MOCHI_DECLARE_NO_COPY_NO_MOVE(PhysicsRecorder)
 
@@ -139,25 +139,33 @@ class SUPERDEX_RECORDER_API PhysicsRecorder final {
   };
 
  public:
+  /** @brief Registers the scene's current actors using default channels. */
   PhysicsRecorder(Episode& episode, mochi::Scene& scene, mochi::Error& error);
+
+  /** @brief Registers actors and configured channels, buffering geometry and parameters.
+   * Initialization failures set error; do not record with a failed recorder. */
   PhysicsRecorder(
       Episode& episode,
       mochi::Scene& scene,
       PhysicsRecorderConfig const& config,
       mochi::Error& error);
+
+  /** @brief Cancels queries registered for actor surfaces and contacts. */
   ~PhysicsRecorder();
 
-  /* Records the scene at `time`. Each Record's frame must be later than the previous one's, so
-   * that each frame holds one state: record each frame once, and the physics steps between frames
-   * with RecordTransforms. */
+  /** @brief Samples the current actor state and scene's last time-step duration [s].
+   * Call after the step, or once before the first step for the initial state. Frame numbers must
+   * increase; use @ref RecordTransforms for visual samples between state frames. Current contact
+   * queries may precede the end-of-step pose; recording does not refresh them. */
   void Record(SampleTime time, mochi::Error& error);
 
-  /* @brief Records the actors' and links' world/ transforms only, as Record does, e.g. after each
-   * physics step between two Records, at the next Record's frame and the step's simulation time. */
+  /** @brief Records only actor and link transforms for viewing, not restorable state.
+   * To sample between state frames, use the next @ref Record frame number and each step's
+   * simulation time. Static actors are skipped after their first transform sample. */
   void RecordTransforms(SampleTime time, mochi::Error& error);
 
-  /* @brief The bodies this recorder records, in the order it registered them: each actor, then
-   * an articulated actor's links. */
+  /** @brief Returns the recorder-owned bodies in registration order: each actor followed by
+   * its articulated links, if any. */
   [[nodiscard]] std::vector<RecordedBody> const& GetBodies() const {
     return _bodies;
   }

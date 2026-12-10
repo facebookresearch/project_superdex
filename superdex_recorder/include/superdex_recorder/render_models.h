@@ -47,10 +47,9 @@ namespace superdex::recorder {
 
 class Episode;
 
-/* @brief Makes @p entityPath an overlay: a drawing of the recorded body @p bodyEntityPath (with its
- * links) at @p entityPath's own poses, which nothing simulates, such as the Lab's goal ghost at the
- * goal pose. @p entityPath lies outside world/ and has a transform series; its parent path (e.g.
- * lab/goals) is a layer that viewers can toggle and videos can hide. */
+/** @brief Draws a recorded body and its links as a replay overlay without simulating another actor.
+ * The overlay entity lives outside `world/` and supplies its own transform series. Its parent path
+ * names a layer that replay viewers can toggle. */
 SUPERDEX_RECORDER_API void WriteOverlay(
     Episode& episode,
     std::string_view entityPath,
