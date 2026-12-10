@@ -24,8 +24,6 @@
 
 #include <mochi_core/utils/variant_jacobian.h>
 
-#include <type_traits>
-
 namespace mochi {
 
 // Forwards
@@ -209,15 +207,9 @@ void ResolveAllNodeSkinningDisplacementsPipeline(
  */
 void SynchronizeAfterExternalChange(entt::registry& reg, entt::entity e);
 
-// Compute world-space skinning velocity for nested soft actors. The template argument indicates if
-// the system must run on state or non-state velocities.
-template <bool kIsState>
+// Compute the world-space skinned velocity of a nested soft actor with posed inertia. This
+// velocity is a state.
 void UpdateSkinningVelocity(
-    std::conditional_t<
-        kIsState,
-        ecs::Included<CIntegrationVelocitySlices<DisplacementLayer::Skinned>>,
-        ecs::Excluded<CIntegrationVelocitySlices<DisplacementLayer::Skinned>>>,
-    ecs::CtxGlobal<CSceneTime const> time,
     ecs::PartialRegistry<
         CArticulatedLinkTransforms<TimeStep::Current> const,
         CArticulatedLinkVels const> reg,
@@ -226,6 +218,31 @@ void UpdateSkinningVelocity(
     CArticulatedSkinningData const& skinningData,
     CNodePositions const& positions,
     CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned>& outVelocity);
+
+// Bound the maximum world-space speed of a nested soft actor by its skinned velocity, a state that
+// only actors with posed inertia have.
+void UpdateMaxGeometrySpeedFromSkinnedVelocity(
+    CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned> const& velocity,
+    CConservativeStepBounds& outStepBounds);
+
+// Bound the maximum world-space speed of a nested soft actor by its bones' motion and its soft
+// displacements and velocities. Over a time step h, a node moves at the velocity its bones give its
+// predicted end-of-step position, plus its skinned soft velocity. Its soft displacement u and
+// velocity du/dt put that position within max |u| + h max |du/dt| of its rest position in the bone
+// frames. So the bones' largest speed over their boxes grown by that distance bounds the first
+// term (see ComputeSkinBoneMaxSpeed), and max |du/dt| bounds the second. The largest sum of
+// absolute weights of a node scales both (see CSkinBoneBounds). Actors with posed inertia bound
+// their speed by their skinned velocity instead, so only those without get CSkinBoneBounds.
+void UpdateMaxGeometrySpeed(
+    ecs::CtxGlobal<CSceneTime const> time,
+    ecs::PartialRegistry<
+        CArticulatedLinkTransforms<TimeStep::Current> const,
+        CArticulatedLinkVels const> reg,
+    CSkinnedComposition const& composition,
+    CSkinBoneBounds const& boneBounds,
+    CDisplacementSlice<real, TimeStep::Current> const& softDisplacement,
+    CVelocitySlice<real, TimeStep::Current> const& softVelocity,
+    CConservativeStepBounds& outStepBounds);
 
 /*
  * Pipeline to update quantities that are a function of the state (aka derived state) of the

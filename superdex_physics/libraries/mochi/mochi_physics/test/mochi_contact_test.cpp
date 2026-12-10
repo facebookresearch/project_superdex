@@ -3127,7 +3127,7 @@ TEST_P(MochiPosedSoftSkinnedStaticContact, ContactAssembly) {
       linkVelocities[link].SetVCom(Vec4r{at(0), at(1), at(2)});
       linkVelocities[link].SetOmega(Vec4r{at(3), at(4), at(5)});
     }
-    skinning.DTransformDBones</*kTangentVel=*/true>(
+    skinning.DTransformDBones(
         ecs::Get<CArticulatedLinkTransforms<TimeStep::Current> const>(reg, _articulated),
         ecs::Get<CNodePositions const>(reg, _soft).value,
         MakeConstSpan(linkVelocities),

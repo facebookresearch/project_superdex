@@ -18,7 +18,6 @@
 
 #include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/geometry/triangular_mesh.h>
-#include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/mesh_embedding.h>
 #include <mochi_core/utils/rand_utils.h>
 #include <mochi_physics/src/mochi_articulated_body.h>
@@ -29,6 +28,7 @@
 #include <mochi_physics/src/mochi_rigid.h>
 #include <mochi_physics/src/mochi_shell.h>
 #include <mochi_physics/src/mochi_soft.h>
+#include <mochi_physics/src/mochi_soft_skinned.h>
 #include <mochi_physics/src/mochi_step.h>
 
 #include <gtest/gtest.h>
@@ -123,11 +123,13 @@ class ConservativeStepBoundsVelocityTest : public test::MochiSceneTestBase {
     return (1_r - Sqrt(1_r - Sqr(timeStep * angularSpeed))) / timeStep;
   }
 
-  // The speed of the far unit-cube corner rotating about the joint origin, including the
-  // finite-step rotation term.
-  [[nodiscard]] static real FullGradientMaxSpeed() {
+  // The speed of the far corner of a cube rotating about the joint origin, including the
+  // finite-step rotation term. The cube has the unit cube's center and the given half extent.
+  [[nodiscard]] static real FullGradientMaxSpeed(real halfExtent = 0.5_r) {
     real const vSym = TransverseVSym(kAngularSpeed);
-    return Sqrt(Sqr(0.5_r * vSym - kAngularSpeed) + Sqr(0.5_r * vSym + kAngularSpeed));
+    return Sqrt(
+        Sqr(0.5_r * kAngularSpeed + (kAngularSpeed + vSym) * halfExtent) +
+        Sqr(0.5_r * kAngularSpeed + (kAngularSpeed - vSym) * halfExtent));
   }
 
   // Component-wise rigid AABB bounds add the transverse gradient magnitudes at half-extents 0.5.
@@ -450,6 +452,7 @@ TEST_F(ConservativeStepBoundsVelocityTest, ArticulatedSkinMaxGeometrySpeedBounds
   auto const& reg = GetRegistry();
   entt::entity const entity = GetEntity(actor);
   auto const& skinning = reg.get<CArticulatedSkinningData const>(entity);
+  TransformRT const& preTransform = skinning.skinningTransform.GetBonePreTransform(0);
 
   auto generator = RandomGenerator(1);
   Real3 rotationVector;
@@ -463,13 +466,19 @@ TEST_F(ConservativeStepBoundsVelocityTest, ArticulatedSkinMaxGeometrySpeedBounds
     PrepareVelocityGradientsForBounds();
     UpdateMaxGeometrySpeeds(GetRegistry());
 
-    ColumnVector<real> skinVelocity(skinning.restCoords.Rows());
-    skinning.skinningTransform.DTransformDBones</*kTangentVel=*/false>(
-        reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(entity),
-        skinning.restCoords,
-        reg.get<CArticulatedLinkVels const>(entity),
-        skinVelocity);
-    real const maxSkinSpeed = MaxPackedVector3Norm<kSpaceDim3>(skinVelocity.GetConstSpan());
+    // The skin follows its only bone, whose rotation R, linear velocity v and rotation velocity
+    // gradient G move its bone-frame positions p at v + G R p.
+    TransformRT const& worldFromBone =
+        reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(entity)[0];
+    RigidBodyVel const& boneVelocity = reg.get<CArticulatedLinkVels const>(entity)[0];
+    VMatrix3x3r const gradientT = boneVelocity.GetFiniteRotationVelocityGradientT();
+    real maxSkinSpeed = 0_r;
+    for (Real3 const& rest : Unflatten<Real3 const>(MakeConstSpan(skinning.restCoords))) {
+      Vec4r const offset =
+          worldFromBone.TransformDirection(ToSimd(preTransform.TransformPoint(rest)));
+      maxSkinSpeed =
+          Max(maxSkinSpeed, Norm<3>(boneVelocity.GetVCom() + DotVecMat3x3(offset, gradientT)));
+    }
     EXPECT_NEAR(
         maxSkinSpeed,
         reg.get<CConservativeStepBounds const>(entity).maxGeometrySpeed,
@@ -477,36 +486,46 @@ TEST_F(ConservativeStepBoundsVelocityTest, ArticulatedSkinMaxGeometrySpeedBounds
   }
 }
 
-TEST_F(ConservativeStepBoundsVelocityTest, NestedSoftMaxGeometrySpeedUsesFinalVelocity) {
+TEST_F(ConservativeStepBoundsVelocityTest, NestedSoftMaxGeometrySpeedGrowsBoneReach) {
   Actor* parent =
       _scene->CreateSoftSkinnedActor(MakeSoftSkinnedParams(std::nullopt), test::ExpectOK{});
   ASSERT_EQ(1, isize(parent->GetNestedSoftActors(test::ExpectOK{})));
-  Actor* nested = _scene->GetActor(parent->GetNestedSoftActors(test::ExpectOK{})[0]);
-  SetNestedSoftVelocity(nested, {3_r, 4_r, 0_r});
-
-  PrepareVelocityGradientsForBounds();
-  UpdateMaxGeometrySpeeds(GetRegistry());
-
-  EXPECT_NEAR_EQ(
-      5_r, GetRegistry().get<CConservativeStepBounds const>(GetEntity(nested)).maxGeometrySpeed);
-}
-
-TEST_F(ConservativeStepBoundsVelocityTest, NestedSoftMaxGeometrySpeedUsesFullParentGradient) {
-  Actor* parent =
-      _scene->CreateSoftSkinnedActor(MakeSoftSkinnedParams(std::nullopt), test::ExpectOK{});
-  ASSERT_EQ(1, isize(parent->GetNestedSoftActors(test::ExpectOK{})));
-  Actor* nested = _scene->GetActor(parent->GetNestedSoftActors(test::ExpectOK{})[0]);
+  entt::entity const nested =
+      GetEntity(_scene->GetActor(parent->GetNestedSoftActors(test::ExpectOK{})[0]));
   DynamicArray<real> velocity(parent->GetNumDofs(), 0_r);
   velocity[5] = kAngularSpeed;
   parent->SetArticulatedJointVelocities(velocity, test::ExpectOK{});
-  SetNestedSoftVelocity(nested, {});
+
+  // The largest soft displacement and velocity are on different nodes.
+  real constexpr kMaxDisplacement = 0.3_r;
+  real constexpr kMaxSoftSpeed = 2_r;
+  auto& reg = GetRegistry();
+  auto& displacement = reg.get<CDisplacementSlice<real, TimeStep::Current>>(nested).value;
+  auto& softVelocity = reg.get<CVelocitySlice<real, TimeStep::Current>>(nested).value;
+  int const lastNode = displacement.Rows() / kSpaceDim3 - 1;
+  displacement.SetZero();
+  displacement[kSpaceDim3 * lastNode + 1] = kMaxDisplacement;
+  softVelocity.SetZero();
+  softVelocity[kSpaceDim3 * (lastNode - 1) + 2] = -kMaxSoftSpeed;
 
   PrepareVelocityGradientsForBounds();
-  UpdateMaxGeometrySpeeds(GetRegistry());
+  UpdateMaxGeometrySpeeds(reg);
 
-  EXPECT_NEAR_EQ(
-      FullGradientMaxSpeed(),
-      GetRegistry().get<CConservativeStepBounds const>(GetEntity(nested)).maxGeometrySpeed);
+  // As for the articulated skin, but over the bone's box grown by the reach of the end-of-step
+  // positions, plus the soft speed. That reach is max |u| + h max |du/dt|.
+  real const reach = kMaxDisplacement + kBoundsTimeStep * kMaxSoftSpeed;
+  real const bound = FullGradientMaxSpeed(0.5_r + reach) + kMaxSoftSpeed;
+  EXPECT_NEAR(
+      bound, reg.get<CConservativeStepBounds const>(nested).maxGeometrySpeed, kSpeedRelTol * bound);
+
+  // The largest sum of absolute weights of a node scales both terms. Signed weights can make it
+  // exceed one.
+  reg.get<CSkinBoneBounds>(nested).maxAbsWeightSum = 7_r;
+  UpdateMaxGeometrySpeeds(reg);
+  EXPECT_NEAR(
+      7_r * bound,
+      reg.get<CConservativeStepBounds const>(nested).maxGeometrySpeed,
+      kSpeedRelTol * 7_r * bound);
 }
 
 TEST_F(ConservativeStepBoundsVelocityTest, NestedSoftStateVelocityIsNotRecomputed) {
@@ -544,21 +563,30 @@ TEST_F(ConservativeStepBoundsVelocityTest, NestedSoftStateVelocityIsNotRecompute
 TEST_F(ConservativeStepBoundsVelocityTest, BlendedMaxGeometrySpeedUsesFasterOfSkinAndNested) {
   ShapeHandle const skin =
       CreateUnitCubeTetBlendedSkinShape(_mochiContext, DynamicString{"soft"}, 0.5_r);
-  Actor* parent = _scene->CreateSoftSkinnedActor(MakeSoftSkinnedParams(skin), test::ExpectOK{});
-  ASSERT_EQ(1, isize(parent->GetNestedSoftActors(test::ExpectOK{})));
-  Actor* nested = _scene->GetActor(parent->GetNestedSoftActors(test::ExpectOK{})[0]);
 
-  DynamicArray<real> articulatedVelocity(parent->GetNumDofs(), 0_r);
-  articulatedVelocity[0] = 1_r;
-  parent->SetArticulatedJointVelocities(articulatedVelocity, test::ExpectOK{});
-
-  // The skin moves at (1, 0, 0), and the nested actor at that plus its soft velocity.
+  // The skin moves at (1, 0, 0). A nested actor with posed inertia moves at that plus its soft
+  // velocity. The bound of one without posed inertia is the bone's speed plus the soft speed.
   struct {
+    bool hasPosedInertia;
     Real3 softVelocity;
     real maxSpeed;
-  } const cases[] = {{{0_r, 2_r, 0_r}, Sqrt(5_r)}, {{-1_r, 0_r, 0_r}, 1_r}};
-  for (auto const& [softVelocity, maxSpeed] : cases) {
+  } const cases[] = {
+      {true, {0_r, 2_r, 0_r}, Sqrt(5_r)},
+      {true, {-1_r, 0_r, 0_r}, 1_r},
+      {false, {0_r, 2_r, 0_r}, 3_r}};
+  for (auto const& [hasPosedInertia, softVelocity, maxSpeed] : cases) {
+    SoftSkinnedActorParams params = MakeSoftSkinnedParams(skin);
+    params.hasInertia = hasPosedInertia;
+    params.softParams[0].hasInertia = !hasPosedInertia;
+    Actor* parent = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
+    ASSERT_EQ(1, isize(parent->GetNestedSoftActors(test::ExpectOK{})));
+    Actor* nested = _scene->GetActor(parent->GetNestedSoftActors(test::ExpectOK{})[0]);
+
+    DynamicArray<real> articulatedVelocity(parent->GetNumDofs(), 0_r);
+    articulatedVelocity[0] = 1_r;
+    parent->SetArticulatedJointVelocities(articulatedVelocity, test::ExpectOK{});
     SetNestedSoftVelocity(nested, softVelocity);
+    skinned::SynchronizeAfterExternalChange(GetRegistry(), GetEntity(nested));
     PrepareVelocityGradientsForBounds();
     UpdateMaxGeometrySpeeds(GetRegistry());
 

@@ -395,7 +395,7 @@ TEST(DSkinning, ConsistencyTestDBones) {
   }
 
   ColumnVector<real> testVec(inputVec.Rows());
-  dskinning.DTransformDBones</*kTangentVel=*/true>(
+  dskinning.DTransformDBones(
       MakeConstSpan(trans), AsConstView(inputVec), MakeConstSpan(boneVelocities), AsView(testVec));
 
   TestLieDerivative(func, initialParamsVec, dirVec, 0.001_r, testVec);
@@ -406,7 +406,7 @@ TEST(DSkinning, DTransformDBonesSupportsActiveVertices) {
   auto const boneVelocities = BoneVelocities(SampleBoneParameterDirection().GetConstSpan());
 
   ColumnVector<real> expected(unposedPositions.Rows());
-  dskinning.DTransformDBones</*kTangentVel=*/true>(
+  dskinning.DTransformDBones(
       MakeConstSpan(transforms),
       AsConstView(unposedPositions),
       MakeConstSpan(boneVelocities),
@@ -415,62 +415,7 @@ TEST(DSkinning, DTransformDBonesSupportsActiveVertices) {
   ColumnVector<real> activeResult(unposedPositions.Rows());
   activeResult.SetConstant(-1_r);
   std::array<int, 1> const activeVertices = {1};
-  dskinning.DTransformDBones</*kTangentVel=*/true>(
-      MakeConstSpan(transforms),
-      AsConstView(unposedPositions),
-      MakeConstSpan(boneVelocities),
-      AsView(activeResult),
-      MakeConstSpan(activeVertices));
-  ExpectOnlySecondVertexWritten(AsConstView(activeResult), AsConstView(expected));
-}
-
-TEST(DSkinning, DTransformDBonesFinite) {
-  auto const preTransforms = SamplePreTransforms();
-  auto [dskinning, transforms, unposedPositions] = SampleTwoVerticesTwoBones(preTransforms);
-  constexpr real kTimeStep = 0.2_r;
-  std::array<Quaternion, 2> const rotations = {
-      Quaternion::FromRotationVector(Real3{0.12_r, -0.08_r, 0.04_r}),
-      Quaternion::FromRotationVector(Real3{-0.06_r, 0.1_r, 0.14_r})};
-  std::array<Real3, 2> const translations = {
-      Real3{0.2_r, -0.4_r, 0.1_r}, Real3{-0.1_r, 0.3_r, 0.4_r}};
-  std::array<RigidBodyVel, 2> boneVelocities;
-  for (int boneId = 0; boneId < isize(boneVelocities); ++boneId) {
-    boneVelocities[boneId].SetFromFiniteDifferencePose(
-        TransformRT::Identity(), TransformRT{rotations[boneId], translations[boneId]}, kTimeStep);
-  }
-
-  ColumnVector<real> result(unposedPositions.Rows());
-  dskinning.DTransformDBones</*kTangentVel=*/false>(
-      MakeConstSpan(transforms),
-      AsConstView(unposedPositions),
-      MakeConstSpan(boneVelocities),
-      AsView(result));
-
-  constexpr real kWeights[2][2] = {{0.25_r, 0.75_r}, {0.75_r, 0.25_r}};
-  auto const positions = Unflatten<Real3 const>(unposedPositions.GetConstSpan());
-  ColumnVector<real> expected(result.Rows());
-  auto expected3 = Unflatten<Real3>(expected.GetSpan());
-  VMatrix3x3r const identity = ToVMatrix3x3(Quaternion::Identity());
-  for (int vertexId = 0; vertexId < isize(positions); ++vertexId) {
-    expected3[vertexId] = {};
-    for (int boneId = 0; boneId < isize(transforms); ++boneId) {
-      Real3 const transformedPoint = transforms[boneId].GetRotation() *
-          preTransforms[boneId].TransformPoint(positions[vertexId]);
-      VMatrix3x3r const rotation = ToVMatrix3x3(rotations[boneId]);
-      VMatrix3x3r const rotationVelocityGradient =
-          Dot3x3((rotation - identity) / kTimeStep, Transpose3x3(rotation));
-      Real3 const pointVelocity = translations[boneId] / kTimeStep +
-          ToReal3(DotMatVec3x3(rotationVelocityGradient, ToSimd(transformedPoint)));
-      expected3[vertexId] += kWeights[vertexId][boneId] * pointVelocity;
-    }
-  }
-
-  EXPECT_TRUE(test::NearEqualMatrices(expected, result));
-
-  ColumnVector<real> activeResult(result.Rows());
-  activeResult.SetConstant(-1_r);
-  std::array<int, 1> const activeVertices = {1};
-  dskinning.DTransformDBones</*kTangentVel=*/false>(
+  dskinning.DTransformDBones(
       MakeConstSpan(transforms),
       AsConstView(unposedPositions),
       MakeConstSpan(boneVelocities),
@@ -492,7 +437,7 @@ TEST(DSkinning, DTransformDJointsAndDBonesTransposeMatchDBones) {
   for (int param = 0; param < numBoneParams; ++param) {
     ColumnVector<real> unit = ColumnVector<real>::Zero(numBoneParams);
     unit[param] = 1_r;
-    dskinning.DTransformDBones</*kTangentVel=*/true>(
+    dskinning.DTransformDBones(
         transformSpan,
         AsConstView(unposedPositions),
         MakeConstSpan(BoneVelocities(unit.GetConstSpan())),

@@ -135,10 +135,8 @@ struct DSkinningTransform {
       Span<int const> activeVertices = {}) const;
 
   // Apply the derivative of the forward map with respect to the bone parameters to an array of
-  // bone velocities. kTangentVel governs the use of tangent rotation velocities (just omega) or
-  // finite-step velocities (with vsym). When activeVertices is non-empty, only the corresponding
-  // output entries are written.
-  template <bool kTangentVel>
+  // bone velocities, using their linear velocities and tangent rotation velocities (omega). When
+  // activeVertices is non-empty, only the corresponding output entries are written.
   inline void DTransformDBones(
       Span<TransformRT const> worldFromBoneTransforms,
       ColumnVectorView<real const> unposedPositions,
@@ -146,10 +144,10 @@ struct DSkinningTransform {
       ColumnVectorView<real> output,
       Span<int const> activeVertices = {}) const;
 
-  // Apply the transpose of DTransformDBones with tangent velocities to a packed vector of vertex
-  // values, such as forces, giving RigidSize::kDAll values per bone. Every bone's values are
-  // written, zero for bones without contributing vertices. When activeVertices is non-empty, only
-  // its vertices, which must be distinct, contribute.
+  // Apply the transpose of DTransformDBones to a packed vector of vertex values, such as forces,
+  // giving RigidSize::kDAll values per bone. Every bone's values are written, zero for bones
+  // without contributing vertices. When activeVertices is non-empty, only its vertices, which must
+  // be distinct, contribute.
   inline void DTransformDBonesTranspose(
       Span<TransformRT const> worldFromBoneTransforms,
       ColumnVectorView<real const> unposedPositions,
@@ -159,9 +157,9 @@ struct DSkinningTransform {
 
   // Compute the derivative of the forward map with respect to joint parameters, given the
   // derivative of the bone parameters with respect to them, dBonesDJoints, with RigidSize::kDAll
-  // rows per bone: DTransformDBones with tangent velocities applied to each column of
-  // dBonesDJoints. When activeVertices is non-empty, only the rows of its vertices, which must be
-  // distinct, are written. output must not overlap input or dBonesDJoints.
+  // rows per bone: DTransformDBones applied to each column of dBonesDJoints. When activeVertices is
+  // non-empty, only the rows of its vertices, which must be distinct, are written. output must not
+  // overlap input or dBonesDJoints.
   inline void DTransformDJoints(
       Span<TransformRT const> worldFromBoneTransforms,
       ColumnVectorView<real const> input,

@@ -710,12 +710,7 @@ struct CVelocitySlice : public CTimeSlice<Scalar, VelocityVectorMetadata<kLayer>
   using BaseType::BaseType;
 
   MOCHI_TEMPLATE_BEGIN(mochi::CVelocitySlice, Scalar, kRelTime, kLayer);
-  MOCHI_ATTRIBUTE_IF(
-      kRelTime == TimeStep::Current && kLayer == DisplacementLayer::Default,
-      CaptureState);
-  MOCHI_ATTRIBUTE_IF(
-      kRelTime == TimeStep::Current && kLayer == DisplacementLayer::Skinned,
-      CaptureState(ecs::Included<CIntegrationVelocitySlices<kLayer>>{}));
+  MOCHI_ATTRIBUTE_IF(kRelTime == TimeStep::Current, CaptureState);
   MOCHI_BASE_CLASS(BaseType);
   MOCHI_TEMPLATE_END()
 };

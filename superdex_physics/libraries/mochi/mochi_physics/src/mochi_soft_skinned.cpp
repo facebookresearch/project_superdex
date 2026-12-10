@@ -29,6 +29,7 @@
 
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/memory/filo_allocator.h>
+#include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/container_utils.h>
 #include <mochi_core/utils/dskinning.h>
@@ -38,7 +39,6 @@
 #include <algorithm>
 #include <optional>
 #include <tuple>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -271,10 +271,9 @@ InitSoftSkinnedMesh(entt::registry& reg, entt::entity e, bool useContact, Error&
   InitSkinnedMesh(reg, e, articulated, shapePtr, error);
   MOCHI_ERROR_RETURN(error);
 
-  // Emplace pre-skinning position and skinned velocity components
+  // Emplace pre-skinning position component
   int const numDofs = 3 * shapePtr->GetMesh()->GetNumNodes();
   reg.emplace<CNodePositions>(e, numDofs);
-  reg.emplace<CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned>>(e, numDofs);
 
   // If not colliding, we're done
   if (!useContact) {
@@ -319,8 +318,10 @@ InitEnergyTerms(entt::registry& reg, entt::entity e, SoftSkinnedActorParams cons
   auto const* tetMesh = ecs::Get<CTetrahedralMesh const>(reg, e).mesh.get();
   int numNodes = tetMesh->GetNumNodes();
 
-  // Velocity history for the inertial term.
+  // Velocity and its history for the inertial term.
   if (params.hasInertia) {
+    reg.emplace<CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned>>(
+        e, 3 * numNodes);
     reg.emplace<CVelocitySlice<real, TimeStep::Previous, DisplacementLayer::Skinned>>(
         e, 3 * numNodes);
     reg.emplace<CVelocitySlice<real, TimeStep::StageStart, DisplacementLayer::Skinned>>(
@@ -475,17 +476,10 @@ void skinned::SynchronizeAfterExternalChange(entt::registry& reg, entt::entity e
     InvalidateActorStepHistory(reg, parent);
   }
 
-  ecs::TryInvokeOnEntity<ecs::policy::AllowReadWriteSameComponent>(
-      UpdateSkinningVelocity</*kIsState*/ true>, reg, e);
+  ecs::TryInvokeOnEntity(UpdateSkinningVelocity, reg, e);
 }
 
-template <bool kIsState>
 void skinned::UpdateSkinningVelocity(
-    std::conditional_t<
-        kIsState,
-        ecs::Included<CIntegrationVelocitySlices<DisplacementLayer::Skinned>>,
-        ecs::Excluded<CIntegrationVelocitySlices<DisplacementLayer::Skinned>>>,
-    ecs::CtxGlobal<CSceneTime const> time,
     ecs::PartialRegistry<
         CArticulatedLinkTransforms<TimeStep::Current> const,
         CArticulatedLinkVels const> reg,
@@ -497,24 +491,12 @@ void skinned::UpdateSkinningVelocity(
   MOCHI_FILO_STACK_ALLOCATOR(allocator, 1024 * sizeof(Real3));
   ColumnVector<real> scratch(outVelocity.value.Rows(), &allocator);
 
-  // State updates preserve tangent velocity semantics. Non-state updates are used only for
-  // conservative speed bounds and use finite-step rotational velocities.
   entt::entity const articulated = composition.articulated;
   auto const& linkTransforms =
       reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(articulated);
   auto const& linkVels = reg.get<CArticulatedLinkVels const>(articulated);
-
-  if constexpr (kIsState) {
-    skinningData.skinningTransform.DTransformDBones</*kTangentVel=*/true>(
-        linkTransforms, positions.value, linkVels, outVelocity.value);
-  } else {
-    real const timeStep = static_cast<real>(time->DeltaTime());
-    MOCHI_ASSERT_VERBOSE(IsFinite(timeStep), "Expected a finite positive time step.");
-    // Bone and soft displacements must compose at the same end-of-step unposed positions.
-    scratch = positions.value + softVelocity.value * timeStep;
-    skinningData.skinningTransform.DTransformDBones</*kTangentVel=*/false>(
-        linkTransforms, scratch, linkVels, outVelocity.value);
-  }
+  skinningData.skinningTransform.DTransformDBones(
+      linkTransforms, positions.value, linkVels, outVelocity.value);
 
   // Add the skin velocity due to soft velocity
   skinningData.skinningTransform.DTransform(
@@ -522,29 +504,37 @@ void skinned::UpdateSkinningVelocity(
   outVelocity.value += scratch;
 }
 
-template void skinned::UpdateSkinningVelocity<true>(
-    ecs::Included<CIntegrationVelocitySlices<DisplacementLayer::Skinned>>,
-    ecs::CtxGlobal<CSceneTime const>,
-    ecs::PartialRegistry<
-        CArticulatedLinkTransforms<TimeStep::Current> const,
-        CArticulatedLinkVels const>,
-    CSkinnedComposition const&,
-    CVelocitySlice<real, TimeStep::Current> const&,
-    CArticulatedSkinningData const&,
-    CNodePositions const&,
-    CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned>&);
+void skinned::UpdateMaxGeometrySpeedFromSkinnedVelocity(
+    CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned> const& velocity,
+    CConservativeStepBounds& outStepBounds) {
+  outStepBounds.maxGeometrySpeed = MaxPackedVector3Norm<kSpaceDim3>(velocity.value.GetConstSpan());
+}
 
-template void skinned::UpdateSkinningVelocity<false>(
-    ecs::Excluded<CIntegrationVelocitySlices<DisplacementLayer::Skinned>>,
-    ecs::CtxGlobal<CSceneTime const>,
+void skinned::UpdateMaxGeometrySpeed(
+    ecs::CtxGlobal<CSceneTime const> time,
     ecs::PartialRegistry<
         CArticulatedLinkTransforms<TimeStep::Current> const,
-        CArticulatedLinkVels const>,
-    CSkinnedComposition const&,
-    CVelocitySlice<real, TimeStep::Current> const&,
-    CArticulatedSkinningData const&,
-    CNodePositions const&,
-    CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned>&);
+        CArticulatedLinkVels const> reg,
+    CSkinnedComposition const& composition,
+    CSkinBoneBounds const& boneBounds,
+    CDisplacementSlice<real, TimeStep::Current> const& softDisplacement,
+    CVelocitySlice<real, TimeStep::Current> const& softVelocity,
+    CConservativeStepBounds& outStepBounds) {
+  auto const timeStep = static_cast<real>(time->DeltaTime());
+  MOCHI_ASSERT_VERBOSE(
+      IsFinite(timeStep) && timeStep >= 0_r, "Expected a finite nonnegative time step.");
+  real const softSpeed = MaxPackedVector3Norm<kSpaceDim3>(softVelocity.value.GetConstSpan());
+  real const reach = MaxPackedVector3Norm<kSpaceDim3>(softDisplacement.value.GetConstSpan()) +
+      timeStep * softSpeed;
+
+  entt::entity const articulated = composition.articulated;
+  real const boneSpeed = ComputeSkinBoneMaxSpeed(
+      boneBounds,
+      reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(articulated),
+      reg.get<CArticulatedLinkVels const>(articulated),
+      reach);
+  outStepBounds.maxGeometrySpeed = boneBounds.maxAbsWeightSum * (boneSpeed + softSpeed);
+}
 
 void skinned::InitSkinnedActor(
     entt::registry& reg,
@@ -590,10 +580,16 @@ void skinned::InitSkinnedActor(
   // rest mesh.
   ResolveAllNodeSkinningDisplacementsPipeline(reg, MakeSingletonConstSpan(e));
 
-  // The skeleton velocity is initialized before nested soft actors exist. Initialize the
-  // state-backed skinned velocity now that all inputs are available.
-  ecs::TryInvokeOnEntity<ecs::policy::AllowReadWriteSameComponent>(
-      &skinned::UpdateSkinningVelocity</*kIsState*/ true>, reg, e);
+  // With posed inertia, the skinned velocity is a state. The skeleton velocity is initialized
+  // before nested soft actors exist, so initialize the skinned velocity now that all inputs are
+  // available. Without posed inertia, the actor has no skinned velocity, so its step bounds use
+  // bone bounds (see skinned::UpdateMaxGeometrySpeed).
+  if (params.hasInertia) {
+    ecs::InvokeOnEntity(&skinned::UpdateSkinningVelocity, reg, e);
+  } else {
+    InitSkinBoneBounds(
+        ecs::Get<CArticulatedSkinningData const>(reg, e), reg.emplace<CSkinBoneBounds>(e));
+  }
 }
 
 template <int kNumDofsPerNode>

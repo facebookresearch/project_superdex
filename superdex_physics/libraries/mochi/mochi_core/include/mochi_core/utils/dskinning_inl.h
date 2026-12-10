@@ -84,7 +84,6 @@ inline void ComputeRotatedPreTransforms(
 // moves a point at its linear velocity plus its rotation velocity applied to the point transformed
 // by (R * preTransform), so the map is that rotation velocity applied to each row of the
 // transform's transpose, plus the linear velocity in the translation row.
-template <bool kTangentVel>
 inline void ComputeVelocityMapsT(
     DSkinningTransform const& dskinning,
     Span<TransformRT const> boneTransforms,
@@ -95,17 +94,9 @@ inline void ComputeVelocityMapsT(
   for (int boneId = 0; boneId < dskinning.GetBoneCount(); ++boneId) {
     RigidBodyVel const& boneVelocity = boneVelocities[boneId];
     VMatrix4x4r& velocityMapT = velocityMapsT[boneId];
-    if constexpr (kTangentVel) {
-      Vec4r const omega = boneVelocity.GetOmegaAndVSym().first;
-      for (Vec4r& row : velocityMapT) {
-        row = Cross3(omega, row);
-      }
-    } else {
-      VMatrix3x3r const rotationVelocityGradientT =
-          boneVelocity.GetFiniteRotationVelocityGradientT();
-      for (Vec4r& row : velocityMapT) {
-        row = DotVecMat3x3(row, rotationVelocityGradientT);
-      }
+    Vec4r const omega = boneVelocity.GetOmegaAndVSym().first;
+    for (Vec4r& row : velocityMapT) {
+      row = Cross3(omega, row);
     }
     velocityMapT[3] += boneVelocity.GetVCom();
   }
@@ -270,7 +261,6 @@ void DSkinningTransform::DTransform(
   ParallelForRange("DTransform", 0, numVertices, kMinVerticesPerTask, INT_MAX, workerTask);
 }
 
-template <bool kTangentVel>
 void DSkinningTransform::DTransformDBones(
     Span<TransformRT const> boneTransforms,
     ColumnVectorView<real const> unposedPositions,
@@ -288,7 +278,7 @@ void DSkinningTransform::DTransformDBones(
   // Transform maps it by the weighted sum of their transforms.
   MOCHI_FILO_STACK_ALLOCATOR(alloc, details::kBoneTransformsStackSize);
   DynamicArray<VMatrix4x4r> velocityMapsT(&alloc);
-  details::ComputeVelocityMapsT<kTangentVel>(*this, boneTransforms, boneVelocities, velocityMapsT);
+  details::ComputeVelocityMapsT(*this, boneTransforms, boneVelocities, velocityMapsT);
 
   details::MapVertices(
       "DTransformDBones", *this, velocityMapsT, unposedPositions, output, activeVertices);

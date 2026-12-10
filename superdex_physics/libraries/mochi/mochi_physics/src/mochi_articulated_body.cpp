@@ -383,11 +383,10 @@ static void UpdateDerivedVelocityFromJointVelocities(
     outLinkVels[i] = linkVelocity;
   }
 
-  // The skinned velocities of nested soft actors may be differential variables, but they are
-  // invalidated after a pose reset. The other skinned velocities are computed on demand.
+  // The skinned velocities of nested soft actors with posed inertia are differential variables,
+  // but they are invalidated after a pose reset.
   if (composition) {
-    ecs::InvokeForEach<ecs::policy::AllowReadWriteSameComponent>(
-        &skinned::UpdateSkinningVelocity</*kIsState*/ true>, reg, composition->soft);
+    ecs::InvokeForEach(&skinned::UpdateSkinningVelocity, reg, composition->soft);
   }
 }
 
@@ -1676,7 +1675,7 @@ void InitContactSampleBonePoints(
 
 } // namespace
 
-static void InitSkinBoneBounds(
+void mochi::InitSkinBoneBounds(
     CArticulatedSkinningData const& skinningData,
     CSkinBoneBounds& outBoneBounds) {
   DSkinningTransform const& skinningTransform = skinningData.skinningTransform;
@@ -1726,7 +1725,8 @@ void mochi::InitCollidingSkinMesh(
       e, InitializeContactPartitions(reg, e, articulated, strategies));
 
   // Initialize the bone points of the contact samples and the bone bounds from the rest positions.
-  // Only articulated skins use contact sums and bone bounds.
+  // Only articulated skins use contact sums. Nested soft actors without posed inertia get their
+  // bone bounds in skinned::InitSkinnedActor.
   if (ecs::Has<TagArticulatedActor>(reg, e)) {
     auto& bonePoints = reg.emplace<CContactSampleBonePoints>(e);
     auto const& skinningData = ecs::Get<CArticulatedSkinningData const>(reg, e);
@@ -1769,11 +1769,11 @@ template void articulated::compound::UpdateBounds<TimeStep::StageStart>(
     CFinalDisplacementRef<TimeStep::StageStart> const&,
     CBoundingVolume&);
 
-void articulated::compound::UpdateMaxGeometrySpeed(
+real mochi::ComputeSkinBoneMaxSpeed(
     CSkinBoneBounds const& boneBounds,
-    CArticulatedLinkTransforms<TimeStep::Current> const& linkTransforms,
-    CArticulatedLinkVels const& linkVels,
-    CConservativeStepBounds& outStepBounds) {
+    Span<TransformRT const> linkTransforms,
+    Span<RigidBodyVel const> linkVels,
+    real reach) {
   // The lanes hold the 4 half-diagonals dx ± dy ± dz, with these signs of dy and dz.
   Vec4r const signY(1_r, 1_r, -1_r, -1_r);
   Vec4r const signZ(1_r, -1_r, 1_r, -1_r);
@@ -1789,9 +1789,9 @@ void articulated::compound::UpdateMaxGeometrySpeed(
     Vec4r const centerVelocity =
         velocity.GetVCom() + DotVecMat3x3(bone.box.VGetCenter(), gradientT);
 
-    // The speed is convex in p, so its maximum over the box is at a corner. Opposite corners move
-    // at centerVelocity ± d, with d the velocity the bone adds along a half-diagonal.
-    Vec4r const halfExtents = bone.box.VGetHalfExtents();
+    // The speed is convex in p, so its maximum over the grown box is at a corner. Opposite corners
+    // move at centerVelocity ± d, with d the velocity the bone adds along a half-diagonal.
+    Vec4r const halfExtents = bone.box.VGetHalfExtents() + reach;
     BatchReal3<4> const center = Broadcast3<Vec4r>(centerVelocity);
     BatchReal3<4> const dx = Broadcast3<Vec4r>(Broadcast<0>(halfExtents) * gradientT[0]);
     BatchReal3<4> const dy = Broadcast3<Vec4r>(Broadcast<1>(halfExtents) * gradientT[1]);
@@ -1799,7 +1799,16 @@ void articulated::compound::UpdateMaxGeometrySpeed(
     BatchReal3<4> const d = dx + signY * dy + signZ * dz;
     maxSpeedSqr = Max(maxSpeedSqr, NormSqr(center + d), NormSqr(center - d));
   }
-  outStepBounds.maxGeometrySpeed = boneBounds.maxAbsWeightSum * Sqrt(HMax(maxSpeedSqr));
+  return Sqrt(HMax(maxSpeedSqr));
+}
+
+void articulated::compound::UpdateMaxGeometrySpeed(
+    CSkinBoneBounds const& boneBounds,
+    CArticulatedLinkTransforms<TimeStep::Current> const& linkTransforms,
+    CArticulatedLinkVels const& linkVels,
+    CConservativeStepBounds& outStepBounds) {
+  outStepBounds.maxGeometrySpeed = boneBounds.maxAbsWeightSum *
+      ComputeSkinBoneMaxSpeed(boneBounds, linkTransforms, linkVels, /*reach=*/0_r);
 }
 
 static void InitSkinMesh(

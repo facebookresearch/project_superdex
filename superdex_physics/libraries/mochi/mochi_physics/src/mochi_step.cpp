@@ -64,12 +64,6 @@ static void ForEachCurrentBoundsUpdateSystem(Invoke&& invoke) {
   invoke(&rod::UpdateBounds<TimeStep::Current>);
 }
 
-static void UpdateSkinnedMaxGeometrySpeed(
-    CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned> const& velocity,
-    CConservativeStepBounds& outStepBounds) {
-  outStepBounds.maxGeometrySpeed = MaxPackedVector3Norm<kSpaceDim3>(velocity.value.GetConstSpan());
-}
-
 void mochi::UpdateMaxGeometrySpeeds(entt::registry& reg) {
   MOCHI_PROFILE_SCOPE();
 #if MOCHI_ASSERT_VERBOSE_ENABLED
@@ -80,17 +74,14 @@ void mochi::UpdateMaxGeometrySpeeds(entt::registry& reg) {
   }
 #endif
 
-  // On-demand update of skinned velocities, not updated during the solve. Current rigid velocities
-  // must have clean vsym; PreStepEcs satisfies this before reaching this function.
-  ecs::InvokeForEachGlobal<ecs::policy::AllowReadWriteSameComponent>(
-      &skinned::UpdateSkinningVelocity</*kIsState*/ false>, reg);
-
-  // Compute velocity-based bounds for all actors. Blended actors raise their articulated skin's
-  // bound to those of their nested soft actors, so they go last.
+  // Compute velocity-based bounds for all actors. Current rigid velocities must have clean vsym;
+  // PreStepEcs satisfies this before reaching this function. Blended actors raise their articulated
+  // skin's bound to those of their nested soft actors, so they go last.
   ecs::InvokeForEachGlobal(&rigid::UpdateMaxGeometrySpeed, reg);
   ecs::InvokeForEachGlobal(&deformable::UpdateMaxGeometrySpeed, reg);
   ecs::InvokeForEachGlobal(&rod::UpdateMaxGeometrySpeed, reg);
-  ecs::InvokeForEachGlobal(&UpdateSkinnedMaxGeometrySpeed, reg);
+  ecs::InvokeForEachGlobal(&skinned::UpdateMaxGeometrySpeedFromSkinnedVelocity, reg);
+  ecs::InvokeForEachGlobal(&skinned::UpdateMaxGeometrySpeed, reg);
   ecs::InvokeForEachGlobal(&articulated::compound::UpdateMaxGeometrySpeed, reg);
   ecs::InvokeForEachGlobal<ecs::policy::AllowReadWriteSameComponent>(
       &blended::UpdateMaxGeometrySpeed, reg);

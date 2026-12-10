@@ -16,6 +16,7 @@
 
 #include "mochi_physics_test_fixture.h"
 
+#include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/constants.h>
 #include <mochi_physics/src/mochi_articulated_body.h>
 #include <mochi_physics/src/mochi_common_components.h>
@@ -34,7 +35,6 @@ namespace {
 
 constexpr real kFiniteDifferenceStep = MOCHI_USE_DOUBLE_PRECISION ? 1e-6_r : 2e-3_r;
 constexpr real kFiniteDifferenceTolerance = MOCHI_USE_DOUBLE_PRECISION ? 2e-7_r : 2e-3_r;
-constexpr real kCompositionTolerance = MOCHI_USE_DOUBLE_PRECISION ? 1e-12_r : 1e-6_r;
 constexpr Real3 kFreeJointLinearVelocity{1_r, 2_r, 0_r};
 
 using CCurrentSkinnedVelocity = CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned>;
@@ -92,17 +92,6 @@ class SkinnedVelocityTest : public test::MochiSceneTestBase {
     soft.hasStress = false;
     params.softParams = {soft};
     return params;
-  }
-
-  void PrepareInfinitesimalVelocityGradients() {
-    auto& reg = GetRegistry();
-    real constexpr kGradientTimeStep = kFiniteDifferenceStep * kFiniteDifferenceStep;
-    reg.ctx<CSceneTime>().Reset(
-        /*totalSeconds=*/0.0,
-        /*deltaSecondsPrev=*/CSceneTime::kDefaultTimeStep,
-        /*deltaSeconds=*/kGradientTimeStep);
-    ecs::InvokeForEachGlobal(&rigid::UpdateVSym, reg);
-    ecs::InvokeForEachGlobal(&articulated::compound::UpdateVSym, reg);
   }
 
   static DynamicArray<real> MakeFreeJointVelocity() {
@@ -242,7 +231,7 @@ TEST_F(SkinnedVelocityTest, PoseChangeUpdatesNestedSoftVelocity) {
   }
 }
 
-TEST_F(SkinnedVelocityTest, CurrentVelocityIsUniversalWhileIntegrationHistoryIsConditional) {
+TEST_F(SkinnedVelocityTest, SkinnedVelocityRequiresPosedInertia) {
   SoftSkinnedActorParams params = MakeSoftSkinnedParams();
   params.hasInertia = false;
   params.softParams[0].hasInertia = true;
@@ -253,14 +242,14 @@ TEST_F(SkinnedVelocityTest, CurrentVelocityIsUniversalWhileIntegrationHistoryIsC
 
   auto& reg = GetRegistry();
   entt::entity const nestedEntity = GetEntity(_scene->GetActor(softHandles[0]));
-  EXPECT_TRUE(reg.all_of<CCurrentSkinnedVelocity>(nestedEntity));
+  EXPECT_FALSE(reg.all_of<CCurrentSkinnedVelocity>(nestedEntity));
   EXPECT_FALSE((reg.all_of<CVelocitySlice<real, TimeStep::Previous, DisplacementLayer::Skinned>>(
       nestedEntity)));
   EXPECT_FALSE((reg.all_of<CVelocitySlice<real, TimeStep::StageStart, DisplacementLayer::Skinned>>(
       nestedEntity)));
   EXPECT_FALSE((reg.all_of<CIntegrationVelocitySlices<DisplacementLayer::Skinned>>(nestedEntity)));
-  EXPECT_FALSE(ecs::CanInvokeOnEntity(&skinned::UpdateSkinningVelocity<true>, reg, nestedEntity));
-  EXPECT_TRUE(ecs::CanInvokeOnEntity(&skinned::UpdateSkinningVelocity<false>, reg, nestedEntity));
+  EXPECT_FALSE(ecs::CanInvokeOnEntity(&skinned::UpdateSkinningVelocity, reg, nestedEntity));
+  EXPECT_TRUE(ecs::CanInvokeOnEntity(&skinned::UpdateMaxGeometrySpeed, reg, nestedEntity));
 
   SoftSkinnedActorParams stateParams = MakeSoftSkinnedParams();
   stateParams.hasInertia = true;
@@ -271,16 +260,8 @@ TEST_F(SkinnedVelocityTest, CurrentVelocityIsUniversalWhileIntegrationHistoryIsC
   entt::entity const stateNestedEntity = GetEntity(_scene->GetActor(stateSoftHandles[0]));
   EXPECT_TRUE(
       (reg.all_of<CIntegrationVelocitySlices<DisplacementLayer::Skinned>>(stateNestedEntity)));
-  EXPECT_TRUE(
-      ecs::CanInvokeOnEntity(&skinned::UpdateSkinningVelocity<true>, reg, stateNestedEntity));
-  EXPECT_FALSE(
-      ecs::CanInvokeOnEntity(&skinned::UpdateSkinningVelocity<false>, reg, stateNestedEntity));
-
-  auto& currentVelocity = reg.get<CCurrentSkinnedVelocity>(nestedEntity).value;
-  currentVelocity.SetConstant(123_r);
-  ColumnVector<real> const expected = currentVelocity;
-  skinned::UpdateDerivedStatePipeline(reg, MakeSingletonConstSpan(nestedEntity));
-  EXPECT_TRUE(test::NearEqualMatrices(expected, currentVelocity, kCompositionTolerance));
+  EXPECT_TRUE(ecs::CanInvokeOnEntity(&skinned::UpdateSkinningVelocity, reg, stateNestedEntity));
+  EXPECT_FALSE(ecs::CanInvokeOnEntity(&skinned::UpdateMaxGeometrySpeed, reg, stateNestedEntity));
 }
 
 TEST_F(
@@ -364,7 +345,10 @@ TEST_F(
 }
 
 TEST_F(SkinnedVelocityTest, NestedSoftVelocityMatchesSimultaneousFiniteDifference) {
-  Actor* parent = _scene->CreateSoftSkinnedActor(MakeSoftSkinnedParams(), test::ExpectOK{});
+  SoftSkinnedActorParams params = MakeSoftSkinnedParams();
+  params.hasInertia = true;
+  params.softParams[0].hasInertia = false;
+  Actor* parent = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
   ASSERT_EQ(1, parent->GetNumDofs());
   auto const softHandles = parent->GetNestedSoftActors(test::ExpectOK{});
   ASSERT_EQ(1, isize(softHandles));
@@ -409,12 +393,7 @@ TEST_F(SkinnedVelocityTest, NestedSoftVelocityMatchesSimultaneousFiniteDifferenc
   rawVelocity = softVelocity;
   skinned::ResolveAllNodeSkinningDisplacementsPipeline(reg, MakeSingletonConstSpan(nestedEntity));
   parent->SetArticulatedJointVelocities(articulatedVelocity, test::ExpectOK{});
-  PrepareInfinitesimalVelocityGradients();
 
-  EXPECT_FALSE(ecs::CanInvokeOnEntity(&skinned::UpdateSkinningVelocity<true>, reg, nestedEntity));
-  EXPECT_TRUE(ecs::CanInvokeOnEntity(&skinned::UpdateSkinningVelocity<false>, reg, nestedEntity));
-  ecs::InvokeForEach<ecs::policy::AllowReadWriteSameComponent>(
-      &skinned::UpdateSkinningVelocity<false>, reg, MakeSingletonConstSpan(nestedEntity));
   EXPECT_TRUE(
       test::NearEqualMatrices(
           expected,
@@ -422,7 +401,7 @@ TEST_F(SkinnedVelocityTest, NestedSoftVelocityMatchesSimultaneousFiniteDifferenc
           kFiniteDifferenceTolerance));
 }
 
-TEST_F(SkinnedVelocityTest, NestedSoftFiniteStepVelocityMatchesForwardDifference) {
+TEST_F(SkinnedVelocityTest, NestedSoftMaxGeometrySpeedBoundsForwardDifference) {
   real constexpr kTimeStep = 0.1_r;
   Actor* parent = _scene->CreateSoftSkinnedActor(MakeSoftSkinnedParams(), test::ExpectOK{});
   ASSERT_EQ(1, parent->GetNumDofs());
@@ -449,49 +428,38 @@ TEST_F(SkinnedVelocityTest, NestedSoftFiniteStepVelocityMatchesForwardDifference
   rawVelocity[5] = 0.20_r;
   ColumnVector<real> const softVelocity = rawVelocity;
 
-  auto const copyLinkTransforms = [&]() {
-    auto const& transforms =
-        reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(parentEntity);
-    return DynamicArray<TransformRT>(transforms.begin(), transforms.end());
-  };
+  auto const& linkTransforms =
+      reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(parentEntity);
 
-  parent->SetArticulatedPoseFromJoints(pose, test::ExpectOK{});
-  rawDisplacement = displacement;
-  skinned::ResolveAllNodeSkinningDisplacementsPipeline(reg, MakeSingletonConstSpan(nestedEntity));
-  ColumnVector<real> const currentPositions = GetFinalSkinPositionsWorld(reg, nestedEntity);
-  DynamicArray<TransformRT> const currentLinkTransforms = copyLinkTransforms();
-
-  DynamicArray<real> const nextPose = PerturbPose(parent, pose, articulatedVelocity, kTimeStep);
-  parent->SetArticulatedPoseFromJoints(nextPose, test::ExpectOK{});
+  // Step the skeleton pose and the soft displacements forward and difference the node positions.
+  parent->SetArticulatedPoseFromJoints(
+      PerturbPose(parent, pose, articulatedVelocity, kTimeStep), test::ExpectOK{});
   rawDisplacement = displacement + softVelocity * kTimeStep;
   skinned::ResolveAllNodeSkinningDisplacementsPipeline(reg, MakeSingletonConstSpan(nestedEntity));
   ColumnVector<real> const nextPositions = GetFinalSkinPositionsWorld(reg, nestedEntity);
-  DynamicArray<TransformRT> const nextLinkTransforms = copyLinkTransforms();
-  ColumnVector<real> const expected = (nextPositions - currentPositions) * (1_r / kTimeStep);
-  EXPECT_GT(expected.Norm(), 0_r);
+  DynamicArray<TransformRT> const nextLinkTransforms(linkTransforms.begin(), linkTransforms.end());
 
   parent->SetArticulatedPoseFromJoints(pose, test::ExpectOK{});
   rawDisplacement = displacement;
-  rawVelocity = softVelocity;
   skinned::ResolveAllNodeSkinningDisplacementsPipeline(reg, MakeSingletonConstSpan(nestedEntity));
+  ColumnVector<real> const nodeVelocities =
+      (nextPositions - GetFinalSkinPositionsWorld(reg, nestedEntity)) * (1_r / kTimeStep);
+  EXPECT_GT(nodeVelocities.Norm(), 0_r);
 
+  // The link velocities take the links to their next transforms in one step.
   reg.ctx<CSceneTime>().Reset(
       /*totalSeconds=*/0.0,
       /*deltaSecondsPrev=*/CSceneTime::kDefaultTimeStep,
       /*deltaSeconds=*/kTimeStep);
   auto& linkVelocities = reg.get<CArticulatedLinkVels>(parentEntity);
-  ASSERT_EQ(currentLinkTransforms.size(), nextLinkTransforms.size());
-  ASSERT_EQ(currentLinkTransforms.size(), linkVelocities.size());
+  ASSERT_EQ(nextLinkTransforms.size(), linkVelocities.size());
   for (int i = 0; i < isize(linkVelocities); ++i) {
     linkVelocities[i].SetFromFiniteDifferencePose(
-        nextLinkTransforms[i], currentLinkTransforms[i], -kTimeStep);
+        nextLinkTransforms[i], linkTransforms[i], -kTimeStep);
   }
 
-  ecs::InvokeForEach<ecs::policy::AllowReadWriteSameComponent>(
-      &skinned::UpdateSkinningVelocity<false>, reg, MakeSingletonConstSpan(nestedEntity));
-  EXPECT_TRUE(
-      test::NearEqualMatrices(
-          expected,
-          reg.get<CCurrentSkinnedVelocity const>(nestedEntity).value,
-          kFiniteDifferenceTolerance));
+  ecs::InvokeOnEntity(&skinned::UpdateMaxGeometrySpeed, reg, nestedEntity);
+  EXPECT_GE(
+      reg.get<CConservativeStepBounds const>(nestedEntity).maxGeometrySpeed,
+      MaxPackedVector3Norm<kSpaceDim3>(nodeVelocities.GetConstSpan()));
 }

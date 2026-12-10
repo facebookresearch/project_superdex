@@ -135,15 +135,18 @@ struct CContactSampleBonePoints : public NoCopy {
 };
 
 /**
- * Component storing a box for each bone that influences nodes of an articulated skin. The box holds
- * the bone-frame rest positions P x_k of those nodes, with P the bone's pre-transform. The
- * component depends only on data fixed at creation, so it isn't captured.
+ * Component storing a box for each bone that influences nodes of a colliding articulated skin or of
+ * a nested soft actor without posed inertia. The box holds the bone-frame rest positions P x_k of
+ * those nodes, with P the bone's pre-transform. The component depends only on data fixed at
+ * creation, so it isn't captured.
  *
  * Skinning moves these positions rigidly with the bone, so the bone's largest speed over its box
  * bounds the speed it gives the nodes. A node moves at the sum of its bones' velocities scaled by
  * its weights. So the largest bone bound times the largest sum of absolute weights of a node bounds
- * the skin's speed (see articulated::compound::UpdateMaxGeometrySpeed). That sum is about one for
- * the usual nonnegative weights.
+ * an articulated skin's speed (see articulated::compound::UpdateMaxGeometrySpeed). That sum is
+ * about one for the usual nonnegative weights. Nested soft actors move their nodes off these
+ * positions and add their soft velocities, so their bound grows the boxes and adds the soft speed
+ * (see skinned::UpdateMaxGeometrySpeed).
  */
 struct CSkinBoneBounds : public NoCopy {
   struct Bone {
@@ -372,6 +375,22 @@ void InitCollidingSkinMesh(
     Span<ContactPartitionStrategy const> strategies,
     ContactParams const& contactParams,
     int numCollidingSamples);
+
+// Initialize the bone bounds of a skinned mesh from its rest positions.
+void InitSkinBoneBounds(
+    CArticulatedSkinningData const& skinningData,
+    CSkinBoneBounds& outBoneBounds);
+
+/**
+ * Returns the largest speed [m/s] at which the bones of a skinned mesh move a point of their boxes
+ * grown by @p reach [m]. The grown box holds the nodes up to @p reach away from their rest
+ * positions in the bone frame (see CSkinBoneBounds).
+ */
+[[nodiscard]] real ComputeSkinBoneMaxSpeed(
+    CSkinBoneBounds const& boneBounds,
+    Span<TransformRT const> linkTransforms,
+    Span<RigidBodyVel const> linkVels,
+    real reach);
 
 /*
   Systems for an articulated body
@@ -620,7 +639,8 @@ void ResolveAllNodeSkinningDisplacementsPipeline(
     Span<entt::entity const> entities);
 
 // Bound the maximum world-space speed of an articulated skin by the largest speed of its bones
-// over their boxes, scaled by the largest sum of absolute weights of a node (see CSkinBoneBounds).
+// over their boxes (see ComputeSkinBoneMaxSpeed), scaled by the largest sum of absolute weights of
+// a node.
 void UpdateMaxGeometrySpeed(
     CSkinBoneBounds const& boneBounds,
     CArticulatedLinkTransforms<TimeStep::Current> const& linkTransforms,
