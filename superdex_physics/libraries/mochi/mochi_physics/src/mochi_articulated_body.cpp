@@ -1778,7 +1778,7 @@ real mochi::ComputeSkinBoneMaxSpeed(
   Vec4r const signY(1_r, 1_r, -1_r, -1_r);
   Vec4r const signZ(1_r, -1_r, 1_r, -1_r);
 
-  Vec4r maxSpeedSqr = SimdZero<Vec4r>();
+  auto maxSpeedSqr = SimdZero<Vec4r>();
   for (CSkinBoneBounds::Bone const& bone : boneBounds.bones) {
     // A bone with rotation R, linear velocity v and rotation velocity gradient G moves its
     // bone-frame positions p at v + G R p.

@@ -117,6 +117,8 @@ class ConservativeStepBoundsVelocityTest : public test::MochiSceneTestBase {
   static_assert(kBoundsTimeStep * kAngularSpeed < 1_r);
 
   // Relative rounding allowance for speeds the bound and the test compute in different orders.
+  // The checks scale it by the expected speed, not by max(|a|, |b|) as EXPECT_NEAR_RTOL does, so
+  // that an infinite bound fails.
   static constexpr real kSpeedRelTol = 64_r * std::numeric_limits<real>::epsilon();
 
   static real TransverseVSym(real angularSpeed, real timeStep = kBoundsTimeStep) {
@@ -396,11 +398,11 @@ TEST_F(ConservativeStepBoundsVelocityTest, ArticulatedSkinMaxGeometrySpeedUsesBo
     DynamicArray<real> jointVelocity;
     real maxSpeed;
   } const cases[] = {
-      {{3_r, 4_r, 0_r, 0_r, 0_r, 0_r}, 5_r},
-      {{0_r, 0_r, 0_r, 0_r, 0_r, kAngularSpeed}, FullGradientMaxSpeed()},
-      {{1_r, -1_r, 0_r, 0_r, 0_r, kSlowAngularSpeed},
-       Sqrt(0.5_r * (Sqr(kSlowAngularSpeed) + Sqr(slowVSym)))},
-  };
+      {.jointVelocity = {3_r, 4_r, 0_r, 0_r, 0_r, 0_r}, .maxSpeed = 5_r},
+      {.jointVelocity = {0_r, 0_r, 0_r, 0_r, 0_r, kAngularSpeed},
+       .maxSpeed = FullGradientMaxSpeed()},
+      {.jointVelocity = {1_r, -1_r, 0_r, 0_r, 0_r, kSlowAngularSpeed},
+       .maxSpeed = Sqrt(0.5_r * (Sqr(kSlowAngularSpeed) + Sqr(slowVSym)))}};
   for (auto const& [jointVelocity, maxSpeed] : cases) {
     actor->SetArticulatedJointVelocities(jointVelocity, test::ExpectOK{});
     PrepareVelocityGradientsForBounds();
@@ -421,7 +423,11 @@ TEST_F(ConservativeStepBoundsVelocityTest, ArticulatedSkinMaxGeometrySpeedUsesBo
     real weight0;
     real weight1;
     real maxSpeed;
-  } const cases[] = {{1_r, 0_r, 3_r}, {0_r, 1_r, 5_r}, {0.25_r, 0.75_r, 5_r}, {4_r, -3_r, 35_r}};
+  } const cases[] = {
+      {.weight0 = 1_r, .weight1 = 0_r, .maxSpeed = 3_r},
+      {.weight0 = 0_r, .weight1 = 1_r, .maxSpeed = 5_r},
+      {.weight0 = 0.25_r, .weight1 = 0.75_r, .maxSpeed = 5_r},
+      {.weight0 = 4_r, .weight1 = -3_r, .maxSpeed = 35_r}};
   for (auto const& [weight0, weight1, maxSpeed] : cases) {
     Actor* actor = _scene->CreateArticulatedActor(
         MakeTwoLinkArticulatedSkinParams(
@@ -571,9 +577,9 @@ TEST_F(ConservativeStepBoundsVelocityTest, BlendedMaxGeometrySpeedUsesFasterOfSk
     Real3 softVelocity;
     real maxSpeed;
   } const cases[] = {
-      {true, {0_r, 2_r, 0_r}, Sqrt(5_r)},
-      {true, {-1_r, 0_r, 0_r}, 1_r},
-      {false, {0_r, 2_r, 0_r}, 3_r}};
+      {.hasPosedInertia = true, .softVelocity = {0_r, 2_r, 0_r}, .maxSpeed = Sqrt(5_r)},
+      {.hasPosedInertia = true, .softVelocity = {-1_r, 0_r, 0_r}, .maxSpeed = 1_r},
+      {.hasPosedInertia = false, .softVelocity = {0_r, 2_r, 0_r}, .maxSpeed = 3_r}};
   for (auto const& [hasPosedInertia, softVelocity, maxSpeed] : cases) {
     SoftSkinnedActorParams params = MakeSoftSkinnedParams(skin);
     params.hasInertia = hasPosedInertia;
