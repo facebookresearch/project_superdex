@@ -29,7 +29,7 @@ var NAVTREE =
     [ "Namespaces", "namespaces.html", [
       [ "Namespace List", "namespaces.html", "namespaces_dup" ],
       [ "Namespace Members", "namespacemembers.html", [
-        [ "All", "namespacemembers.html", null ],
+        [ "All", "namespacemembers.html", "namespacemembers_dup" ],
         [ "Functions", "namespacemembers_func.html", null ],
         [ "Variables", "namespacemembers_vars.html", null ],
         [ "Typedefs", "namespacemembers_type.html", null ],
@@ -57,14 +57,18 @@ var NAVTREE =
 var NAVTREEINDEX =
 [
 "actuator__base_8h.html",
-"classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a143ab4ef7e86376883d8085cc1531d4c",
-"classsuperdex_1_1robotics_1_1RoboticsContext.html#a57c4d7db1ba206deea071084920a1ee4",
-"classsuperdex_1_1robotics_1_1SensorSeedRectMap.html#a4584c5c423761f955a2101905092cfef",
-"namespacesuperdex_1_1robotics.html#a2131e6704c2482b0912995cea64a1fc2",
-"structsuperdex_1_1robotics_1_1ActuatorHandle.html",
-"structsuperdex_1_1robotics_1_1ControllerBasicJscPdParams.html#a48eebeaa8abe68223b05e8f3a57ca5ab",
-"structsuperdex_1_1robotics_1_1RectMapMeta.html#aacc8ceb02bd20af706551e8dab836d21",
-"structsuperdex_1_1robotics_1_1SensorSceneStateParams.html#a4ec0cf948dbbc6f14addecba9ce90f78"
+"classsuperdex_1_1robotics_1_1Bot.html#a428fa0ac95ede01c9dab8b0c1c4838aa",
+"classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a8f8069c4c1320dd3b1602c0480cf8fd6",
+"classsuperdex_1_1robotics_1_1ControllerOscV3.html#afa29d6c08269f659068f9db5a973da18",
+"classsuperdex_1_1robotics_1_1SensorBase.html#ae7f128fb4ef54da6c510c3e1140ce8d2",
+"dir_b5649ffbd0d16bfa65ee7609f79e573a.html",
+"namespacesuperdex_1_1robotics.html#a62b736665106a6b991f2ca8fc7dc2754",
+"structsuperdex_1_1recorder_1_1BankEpisode.html#a9697aa7fee0cad1e124f7460967d734a",
+"structsuperdex_1_1robotics_1_1BotArchiveMetadata.html#a421c2c36fb602e62789615e8b9fec25d",
+"structsuperdex_1_1robotics_1_1ControllerHandle.html#a021c23dfb2641c8c3e84c9b046db3ad6",
+"structsuperdex_1_1robotics_1_1JointSpaceIkDiagnostics.html#ab3413e0d1f6d8c0b1233e81c680578ba",
+"structsuperdex_1_1robotics_1_1SensorDelayLineParams.html",
+"structsuperdex_1_1robotics_1_1TaskObjectPose.html#a971132c4b0e92c2c1ee7e8c18938dffa"
 ];
 
 var SYNCONMSG = 'click to disable panel synchronization';

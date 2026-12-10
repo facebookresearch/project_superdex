@@ -39,6 +39,7 @@ var superdex__robotics_8h =
     [ "superdex::robotics::DestroyBot", "namespacesuperdex_1_1robotics.html#a3d4f90a638576e0a11c1563c1d9d4fa0", null ],
     [ "superdex::robotics::DestroyRoboticsContext", "namespacesuperdex_1_1robotics.html#a0b3dc451d9c1720c4e7cb462673a848a", null ],
     [ "superdex::robotics::LoadBotPrefabFromFile", "namespacesuperdex_1_1robotics.html#a8a3c8f67d1700056d87a3d26c2d3744f", null ],
+    [ "superdex::robotics::SetLibraryLogCallback", "namespacesuperdex_1_1robotics.html#aa82356823eead15c2cb31918e5fe42f7", null ],
     [ "superdex::robotics::kEffortUnbounded", "namespacesuperdex_1_1robotics.html#a58f60ee89fe8809b46212b4e692b57df", null ],
     [ "superdex::robotics::kIndexNone", "namespacesuperdex_1_1robotics.html#a5d5db01ee2d486f531d7e33de6044856", null ]
 ];

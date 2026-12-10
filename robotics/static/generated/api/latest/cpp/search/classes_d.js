@@ -1,13 +1,18 @@
 // @generated
 var searchData=
 [
-  ['tactileaggregateforce_0',['TactileAggregateForce',['../structsuperdex_1_1robotics_1_1TactileAggregateForce.html',1,'superdex::robotics']]],
-  ['tactileaggregatewrench_1',['TactileAggregateWrench',['../structsuperdex_1_1robotics_1_1TactileAggregateWrench.html',1,'superdex::robotics']]],
-  ['tactileforcegrid_2',['TactileForceGrid',['../structsuperdex_1_1robotics_1_1TactileForceGrid.html',1,'superdex::robotics']]],
-  ['tactilehemisphererectparams_3',['TactileHemisphereRectParams',['../structsuperdex_1_1robotics_1_1TactileHemisphereRectParams.html',1,'superdex::robotics']]],
-  ['tactilerectprojectionmap_4',['TactileRectProjectionMap',['../structsuperdex_1_1robotics_1_1TactileRectProjectionMap.html',1,'superdex::robotics']]],
-  ['tactiletaxelforces_5',['TactileTaxelForces',['../structsuperdex_1_1robotics_1_1TactileTaxelForces.html',1,'superdex::robotics']]],
-  ['tactiletaxellayout_6',['TactileTaxelLayout',['../structsuperdex_1_1robotics_1_1TactileTaxelLayout.html',1,'superdex::robotics']]],
-  ['taskobjectpose_7',['TaskObjectPose',['../structsuperdex_1_1robotics_1_1TaskObjectPose.html',1,'superdex::robotics']]],
-  ['terminationoutcome_8',['TerminationOutcome',['../structsuperdex_1_1robotics_1_1TerminationOutcome.html',1,'']]]
+  ['recordedactor_0',['RecordedActor',['../structsuperdex_1_1recorder_1_1RecordedActor.html',1,'superdex::recorder']]],
+  ['recordedbody_1',['RecordedBody',['../structsuperdex_1_1recorder_1_1RecordedBody.html',1,'superdex::recorder']]],
+  ['recorder_2',['Recorder',['../classsuperdex_1_1recorder_1_1Recorder.html',1,'superdex::recorder']]],
+  ['recorderconfig_3',['RecorderConfig',['../structsuperdex_1_1recorder_1_1RecorderConfig.html',1,'superdex::recorder']]],
+  ['rectmapmeta_4',['RectMapMeta',['../structsuperdex_1_1robotics_1_1RectMapMeta.html',1,'superdex::robotics']]],
+  ['replacelink_5',['ReplaceLink',['../structsuperdex_1_1robotics_1_1ReplaceLink.html',1,'superdex::robotics']]],
+  ['replacelinkwithbot_6',['ReplaceLinkWithBot',['../structsuperdex_1_1robotics_1_1ReplaceLinkWithBot.html',1,'superdex::robotics']]],
+  ['resolvedspawn_7',['ResolvedSpawn',['../structsuperdex_1_1robotics_1_1ResolvedSpawn.html',1,'']]],
+  ['roboticscontext_8',['RoboticsContext',['../classsuperdex_1_1robotics_1_1RoboticsContext.html',1,'superdex::robotics']]],
+  ['roboticscontextcallbackhandle_9',['RoboticsContextCallbackHandle',['../structsuperdex_1_1robotics_1_1RoboticsContextCallbackHandle.html',1,'superdex::robotics']]],
+  ['roboticshandle_10',['RoboticsHandle',['../structsuperdex_1_1robotics_1_1RoboticsHandle.html',1,'superdex::robotics']]],
+  ['roboticsrecorder_11',['RoboticsRecorder',['../classsuperdex_1_1recorder_1_1RoboticsRecorder.html',1,'superdex::recorder']]],
+  ['robotshadow_12',['RobotShadow',['../classsuperdex_1_1recorder_1_1RobotShadow.html',1,'superdex::recorder']]],
+  ['robotshadowconfig_13',['RobotShadowConfig',['../structsuperdex_1_1recorder_1_1RobotShadowConfig.html',1,'superdex::recorder']]]
 ];

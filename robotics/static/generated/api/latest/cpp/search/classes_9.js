@@ -1,10 +1,9 @@
 // @generated
 var searchData=
 [
-  ['mjcfbodypair_0',['MjcfBodyPair',['../structsuperdex_1_1robotics_1_1MjcfBodyPair.html',1,'superdex::robotics']]],
-  ['mjcfbodyreference_1',['MjcfBodyReference',['../structsuperdex_1_1robotics_1_1MjcfBodyReference.html',1,'superdex::robotics']]],
-  ['mjcfimportinfo_2',['MjcfImportInfo',['../structsuperdex_1_1robotics_1_1MjcfImportInfo.html',1,'superdex::robotics']]],
-  ['mlp_3',['Mlp',['../classsuperdex_1_1ai_1_1Mlp.html',1,'superdex::ai']]],
-  ['mlp_3c_20float_20_3e_4',['Mlp&lt; float &gt;',['../classsuperdex_1_1ai_1_1Mlp.html',1,'superdex::ai']]],
-  ['modbotprefab_5',['ModBotPrefab',['../structsuperdex_1_1robotics_1_1ModBotPrefab.html',1,'superdex::robotics']]]
+  ['jointmeasurementoffsets_0',['JointMeasurementOffsets',['../classsuperdex_1_1robotics_1_1JointMeasurementOffsets.html',1,'superdex::robotics']]],
+  ['jointspaceikcontroller_1',['JointSpaceIkController',['../classsuperdex_1_1robotics_1_1JointSpaceIkController.html',1,'superdex::robotics']]],
+  ['jointspaceikcontrollerobsv_2',['JointSpaceIkControllerObsv',['../structsuperdex_1_1robotics_1_1JointSpaceIkControllerObsv.html',1,'superdex::robotics']]],
+  ['jointspaceikcontrollerparams_3',['JointSpaceIkControllerParams',['../structsuperdex_1_1robotics_1_1JointSpaceIkControllerParams.html',1,'superdex::robotics']]],
+  ['jointspaceikdiagnostics_4',['JointSpaceIkDiagnostics',['../structsuperdex_1_1robotics_1_1JointSpaceIkDiagnostics.html',1,'superdex::robotics']]]
 ];

@@ -13,6 +13,11 @@ var hierarchy =
     ] ],
     [ "AssetSnapshot", "structsuperdex_1_1robotics_1_1AssetSnapshot.html", null ],
     [ "AssetSnapshotEntry", "structsuperdex_1_1robotics_1_1AssetSnapshotEntry.html", null ],
+    [ "superdex::recorder::BankActor", "structsuperdex_1_1recorder_1_1BankActor.html", null ],
+    [ "superdex::recorder::BankController", "structsuperdex_1_1recorder_1_1BankController.html", null ],
+    [ "superdex::recorder::BankEpisode", "structsuperdex_1_1recorder_1_1BankEpisode.html", null ],
+    [ "superdex::recorder::BankProperty", "structsuperdex_1_1recorder_1_1BankProperty.html", null ],
+    [ "superdex::recorder::BankTarget", "structsuperdex_1_1recorder_1_1BankTarget.html", null ],
     [ "superdex::robotics::BaseSceneParams", "structsuperdex_1_1robotics_1_1BaseSceneParams.html", null ],
     [ "superdex::robotics::Bot", "classsuperdex_1_1robotics_1_1Bot.html", null ],
     [ "superdex::robotics::BotActuatorPrefab", "structsuperdex_1_1robotics_1_1BotActuatorPrefab.html", null ],
@@ -38,7 +43,10 @@ var hierarchy =
       [ "superdex::robotics::ControllerBase", "classsuperdex_1_1robotics_1_1ControllerBase.html", [
         [ "superdex::robotics::ControllerBasicJscPd", "classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html", null ],
         [ "superdex::robotics::ControllerBasicOscPd", "classsuperdex_1_1robotics_1_1ControllerBasicOscPd.html", null ],
-        [ "superdex::robotics::ControllerMochiArticulatedPose", "classsuperdex_1_1robotics_1_1ControllerMochiArticulatedPose.html", null ]
+        [ "superdex::robotics::ControllerMochiArticulatedPose", "classsuperdex_1_1robotics_1_1ControllerMochiArticulatedPose.html", null ],
+        [ "superdex::robotics::ControllerOscV3", "classsuperdex_1_1robotics_1_1ControllerOscV3.html", [
+          [ "superdex::robotics::ControllerJscV3", "classsuperdex_1_1robotics_1_1ControllerJscV3.html", null ]
+        ] ]
       ] ],
       [ "superdex::robotics::SensorBase", "classsuperdex_1_1robotics_1_1SensorBase.html", [
         [ "superdex::robotics::SensorCamera", "classsuperdex_1_1robotics_1_1SensorCamera.html", null ],
@@ -52,6 +60,10 @@ var hierarchy =
         [ "superdex::robotics::SensorUniformNoise", "classsuperdex_1_1robotics_1_1SensorUniformNoise.html", null ]
       ] ]
     ] ],
+    [ "superdex::recorder::ComponentField", "structsuperdex_1_1recorder_1_1ComponentField.html", null ],
+    [ "superdex::recorder::ContactBody", "structsuperdex_1_1recorder_1_1ContactBody.html", null ],
+    [ "superdex::recorder::ContactCollector", "classsuperdex_1_1recorder_1_1ContactCollector.html", null ],
+    [ "superdex::recorder::ContactColumns", "structsuperdex_1_1recorder_1_1ContactColumns.html", null ],
     [ "superdex::robotics::ControllerBasicJscPdObsv", "structsuperdex_1_1robotics_1_1ControllerBasicJscPdObsv.html", null ],
     [ "superdex::robotics::ControllerBasicJscPdParams", "structsuperdex_1_1robotics_1_1ControllerBasicJscPdParams.html", null ],
     [ "superdex::robotics::ControllerBasicJscPdTarget", "structsuperdex_1_1robotics_1_1ControllerBasicJscPdTarget.html", null ],
@@ -63,6 +75,11 @@ var hierarchy =
     [ "superdex::robotics::ControllerMochiArticulatedPoseObsv", "structsuperdex_1_1robotics_1_1ControllerMochiArticulatedPoseObsv.html", null ],
     [ "superdex::robotics::ControllerMochiArticulatedPoseParams", "structsuperdex_1_1robotics_1_1ControllerMochiArticulatedPoseParams.html", null ],
     [ "superdex::robotics::ControllerMochiArticulatedPoseTarget", "structsuperdex_1_1robotics_1_1ControllerMochiArticulatedPoseTarget.html", null ],
+    [ "superdex::robotics::ControllerOscV3FilterReference", "structsuperdex_1_1robotics_1_1ControllerOscV3FilterReference.html", null ],
+    [ "superdex::robotics::ControllerOscV3InitArgs", "structsuperdex_1_1robotics_1_1ControllerOscV3InitArgs.html", null ],
+    [ "superdex::robotics::ControllerOscV3Obsv", "structsuperdex_1_1robotics_1_1ControllerOscV3Obsv.html", null ],
+    [ "superdex::robotics::ControllerOscV3Params", "structsuperdex_1_1robotics_1_1ControllerOscV3Params.html", null ],
+    [ "superdex::robotics::ControllerOscV3Target", "structsuperdex_1_1robotics_1_1ControllerOscV3Target.html", null ],
     [ "superdex::robotics::ControllerRecordingSink", "classsuperdex_1_1robotics_1_1ControllerRecordingSink.html", null ],
     [ "superdex::robotics::ControllerScalarValues", "structsuperdex_1_1robotics_1_1ControllerScalarValues.html", null ],
     [ "superdex::experimental::DisplacementControlActuatorParams", null, [
@@ -74,6 +91,12 @@ var hierarchy =
     [ "DREpisode", "structsuperdex_1_1robotics_1_1DREpisode.html", null ],
     [ "DREpisodeEntry", "structsuperdex_1_1robotics_1_1DREpisodeEntry.html", null ],
     [ "DREpisodeList", "structsuperdex_1_1robotics_1_1DREpisodeList.html", null ],
+    [ "superdex::recorder::Episode", "classsuperdex_1_1recorder_1_1Episode.html", null ],
+    [ "superdex::recorder::EpisodeComponent", "structsuperdex_1_1recorder_1_1EpisodeComponent.html", null ],
+    [ "superdex::recorder::EpisodeMetadata", "structsuperdex_1_1recorder_1_1EpisodeMetadata.html", null ],
+    [ "superdex::recorder::EpisodeReader", "classsuperdex_1_1recorder_1_1EpisodeReader.html", null ],
+    [ "superdex::recorder::EpisodeRestorer", "classsuperdex_1_1recorder_1_1EpisodeRestorer.html", null ],
+    [ "superdex::recorder::FrameBank", "structsuperdex_1_1recorder_1_1FrameBank.html", null ],
     [ "superdex::robotics::GeomReference", "structsuperdex_1_1robotics_1_1GeomReference.html", null ],
     [ "std::hash&lt; superdex::robotics::ActuatorHandle &gt;", "structstd_1_1hash_3_01superdex_1_1robotics_1_1ActuatorHandle_01_4.html", null ],
     [ "std::hash&lt; superdex::robotics::BotHandle &gt;", "structstd_1_1hash_3_01superdex_1_1robotics_1_1BotHandle_01_4.html", null ],
@@ -83,6 +106,13 @@ var hierarchy =
     [ "superdex::robotics::IBotLoader", "structsuperdex_1_1robotics_1_1IBotLoader.html", [
       [ "superdex::robotics::FileBotLoader", "structsuperdex_1_1robotics_1_1FileBotLoader.html", null ]
     ] ],
+    [ "superdex::robotics::JointMeasurementOffsets", "classsuperdex_1_1robotics_1_1JointMeasurementOffsets.html", [
+      [ "superdex::robotics::ControllerOscV3", "classsuperdex_1_1robotics_1_1ControllerOscV3.html", null ]
+    ] ],
+    [ "superdex::robotics::JointSpaceIkController", "classsuperdex_1_1robotics_1_1JointSpaceIkController.html", null ],
+    [ "superdex::robotics::JointSpaceIkControllerObsv", "structsuperdex_1_1robotics_1_1JointSpaceIkControllerObsv.html", null ],
+    [ "superdex::robotics::JointSpaceIkControllerParams", "structsuperdex_1_1robotics_1_1JointSpaceIkControllerParams.html", null ],
+    [ "superdex::robotics::JointSpaceIkDiagnostics", "structsuperdex_1_1robotics_1_1JointSpaceIkDiagnostics.html", null ],
     [ "superdex::robotics::LinkPoseResidual", "structsuperdex_1_1robotics_1_1LinkPoseResidual.html", null ],
     [ "superdex::robotics::MjcfBodyPair", "structsuperdex_1_1robotics_1_1MjcfBodyPair.html", null ],
     [ "superdex::robotics::MjcfBodyReference", "structsuperdex_1_1robotics_1_1MjcfBodyReference.html", null ],
@@ -90,7 +120,13 @@ var hierarchy =
     [ "superdex::ai::Mlp&lt; T &gt;", "classsuperdex_1_1ai_1_1Mlp.html", null ],
     [ "superdex::robotics::ModBotPrefab", "structsuperdex_1_1robotics_1_1ModBotPrefab.html", null ],
     [ "superdex::robotics::ParsedRootFile", "structsuperdex_1_1robotics_1_1ParsedRootFile.html", null ],
+    [ "superdex::recorder::PhysicsRecorder", "classsuperdex_1_1recorder_1_1PhysicsRecorder.html", null ],
+    [ "superdex::recorder::PhysicsRecorderConfig", "structsuperdex_1_1recorder_1_1PhysicsRecorderConfig.html", null ],
     [ "superdex::robotics::PrefabEntry", "structsuperdex_1_1robotics_1_1PrefabEntry.html", null ],
+    [ "superdex::recorder::RecordedActor", "structsuperdex_1_1recorder_1_1RecordedActor.html", null ],
+    [ "superdex::recorder::RecordedBody", "structsuperdex_1_1recorder_1_1RecordedBody.html", null ],
+    [ "superdex::recorder::Recorder", "classsuperdex_1_1recorder_1_1Recorder.html", null ],
+    [ "superdex::recorder::RecorderConfig", "structsuperdex_1_1recorder_1_1RecorderConfig.html", null ],
     [ "superdex::robotics::RectMapMeta", "structsuperdex_1_1robotics_1_1RectMapMeta.html", null ],
     [ "ResolvedSpawn", "structsuperdex_1_1robotics_1_1ResolvedSpawn.html", null ],
     [ "superdex::robotics::RoboticsContext", "classsuperdex_1_1robotics_1_1RoboticsContext.html", null ],
@@ -101,6 +137,11 @@ var hierarchy =
       [ "superdex::robotics::RoboticsContextCallbackHandle", "structsuperdex_1_1robotics_1_1RoboticsContextCallbackHandle.html", null ],
       [ "superdex::robotics::SensorHandle", "structsuperdex_1_1robotics_1_1SensorHandle.html", null ]
     ] ],
+    [ "superdex::recorder::RoboticsRecorder", "classsuperdex_1_1recorder_1_1RoboticsRecorder.html", null ],
+    [ "superdex::recorder::RobotShadow", "classsuperdex_1_1recorder_1_1RobotShadow.html", null ],
+    [ "superdex::recorder::RobotShadowConfig", "structsuperdex_1_1recorder_1_1RobotShadowConfig.html", null ],
+    [ "superdex::recorder::SampleTime", "structsuperdex_1_1recorder_1_1SampleTime.html", null ],
+    [ "superdex::recorder::ScalarRows", "structsuperdex_1_1recorder_1_1ScalarRows.html", null ],
     [ "superdex::robotics::SceneSensorEntry", "structsuperdex_1_1robotics_1_1SceneSensorEntry.html", null ],
     [ "superdex::robotics::SceneUrdfJointVelocityLimit", "structsuperdex_1_1robotics_1_1SceneUrdfJointVelocityLimit.html", null ],
     [ "superdex::robotics::SceneUrdfLinkAlias", "structsuperdex_1_1robotics_1_1SceneUrdfLinkAlias.html", null ],
@@ -137,7 +178,20 @@ var hierarchy =
     [ "superdex::robotics::SensorSeedV1MLPResult", "structsuperdex_1_1robotics_1_1SensorSeedV1MLPResult.html", null ],
     [ "superdex::robotics::SensorTemporalWindowParams", "structsuperdex_1_1robotics_1_1SensorTemporalWindowParams.html", null ],
     [ "superdex::robotics::SensorUniformNoiseParams", "structsuperdex_1_1robotics_1_1SensorUniformNoiseParams.html", null ],
+    [ "superdex::recorder::Series", "classsuperdex_1_1recorder_1_1Series.html", [
+      [ "superdex::recorder::Arrow3DSeries", "classsuperdex_1_1recorder_1_1Arrow3DSeries.html", null ],
+      [ "superdex::recorder::DeformableMeshSeries", "classsuperdex_1_1recorder_1_1DeformableMeshSeries.html", null ],
+      [ "superdex::recorder::PlotSeries", "classsuperdex_1_1recorder_1_1PlotSeries.html", null ],
+      [ "superdex::recorder::Points3DSeries", "classsuperdex_1_1recorder_1_1Points3DSeries.html", null ],
+      [ "superdex::recorder::ScalarSeries", "classsuperdex_1_1recorder_1_1ScalarSeries.html", null ],
+      [ "superdex::recorder::TextSeries", "classsuperdex_1_1recorder_1_1TextSeries.html", null ],
+      [ "superdex::recorder::TransformSeries", "classsuperdex_1_1recorder_1_1TransformSeries.html", null ]
+    ] ],
+    [ "superdex::recorder::SkeletonShadow", "classsuperdex_1_1recorder_1_1SkeletonShadow.html", null ],
+    [ "superdex::recorder::SkeletonShadowConfig", "structsuperdex_1_1recorder_1_1SkeletonShadowConfig.html", null ],
     [ "superdex::robotics::SlotEntry", "structsuperdex_1_1robotics_1_1SlotEntry.html", null ],
+    [ "superdex::recorder::SourceRecorder", "classsuperdex_1_1recorder_1_1SourceRecorder.html", null ],
+    [ "superdex::recorder::SourceSkeletonConfig", "structsuperdex_1_1recorder_1_1SourceSkeletonConfig.html", null ],
     [ "SpawnEntry", "structsuperdex_1_1robotics_1_1SpawnEntry.html", null ],
     [ "superdex::robotics::StepTime", "structsuperdex_1_1robotics_1_1StepTime.html", null ],
     [ "superdex::robotics::TactileAggregateForce", "structsuperdex_1_1robotics_1_1TactileAggregateForce.html", null ],

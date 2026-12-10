@@ -169,14 +169,34 @@ $(function(){initNavTree('structsuperdex_1_1robotics_1_1TaskObjectPose.html','',
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-attribs" class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
+<tr class="memitem:a6bbd91f093dc40c881285c35a92b6202" id="r_a6bbd91f093dc40c881285c35a92b6202"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a6bbd91f093dc40c881285c35a92b6202">isRod</a> = false</td></tr>
 <tr class="memitem:a7a4759fd27cac7deeead3390b0fc471b" id="r_a7a4759fd27cac7deeead3390b0fc471b"><td class="memItemLeft">std::optional&lt; Aabb &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a7a4759fd27cac7deeead3390b0fc471b">localBounds</a> = std::nullopt</td></tr>
 <tr class="memitem:a3c9b7389cf431e7beb0635ea6e3b6d04" id="r_a3c9b7389cf431e7beb0635ea6e3b6d04"><td class="memItemLeft">Real3&#160;</td><td class="memItemRight"><a class="el" href="#a3c9b7389cf431e7beb0635ea6e3b6d04">position</a> = {}</td></tr>
+<tr class="memitem:a3236d593f5449333350e69bf3bbecab7" id="r_a3236d593f5449333350e69bf3bbecab7"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a3236d593f5449333350e69bf3bbecab7">rodClosedLoop</a> = false</td></tr>
+<tr class="memitem:a78ebc5caaa5fed98ce4f928904dc7cbe" id="r_a78ebc5caaa5fed98ce4f928904dc7cbe"><td class="memItemLeft">DynamicArray&lt; real &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a78ebc5caaa5fed98ce4f928904dc7cbe">rodElementStrains</a></td></tr>
+<tr class="memitem:a971132c4b0e92c2c1ee7e8c18938dffa" id="r_a971132c4b0e92c2c1ee7e8c18938dffa"><td class="memItemLeft">DynamicArray&lt; Real3 &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a971132c4b0e92c2c1ee7e8c18938dffa">rodNodes</a></td></tr>
 <tr class="memitem:af0a4de2df3fc77c6568584c83287cfe4" id="r_af0a4de2df3fc77c6568584c83287cfe4"><td class="memItemLeft">Quaternion&#160;</td><td class="memItemRight"><a class="el" href="#af0a4de2df3fc77c6568584c83287cfe4">rotation</a> = Quaternion::Identity()</td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
 <div class="textblock">
 <p class="definition">Definition at line <a class="el" href="bot__scene_8h_source.html#l00343">343</a> of file <a class="el" href="bot__scene_8h_source.html">bot_scene.h</a>.</p>
 </div><a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
+<a id="a6bbd91f093dc40c881285c35a92b6202" name="a6bbd91f093dc40c881285c35a92b6202"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6bbd91f093dc40c881285c35a92b6202">&#9670;&#160;</a></span>isRod</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool superdex::robotics::TaskObjectPose::isRod = false</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="bot__scene_8h_source.html#l00351">351</a> of file <a class="el" href="bot__scene_8h_source.html">bot_scene.h</a>.</p>
+
+</div>
+</div>
 <a id="a7a4759fd27cac7deeead3390b0fc471b" name="a7a4759fd27cac7deeead3390b0fc471b"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a7a4759fd27cac7deeead3390b0fc471b">&#9670;&#160;</a></span>localBounds</h2>
 
@@ -206,6 +226,54 @@ Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 
 <p class="definition">Definition at line <a class="el" href="bot__scene_8h_source.html#l00344">344</a> of file <a class="el" href="bot__scene_8h_source.html">bot_scene.h</a>.</p>
+
+</div>
+</div>
+<a id="a3236d593f5449333350e69bf3bbecab7" name="a3236d593f5449333350e69bf3bbecab7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3236d593f5449333350e69bf3bbecab7">&#9670;&#160;</a></span>rodClosedLoop</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool superdex::robotics::TaskObjectPose::rodClosedLoop = false</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="bot__scene_8h_source.html#l00360">360</a> of file <a class="el" href="bot__scene_8h_source.html">bot_scene.h</a>.</p>
+
+</div>
+</div>
+<a id="a78ebc5caaa5fed98ce4f928904dc7cbe" name="a78ebc5caaa5fed98ce4f928904dc7cbe"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a78ebc5caaa5fed98ce4f928904dc7cbe">&#9670;&#160;</a></span>rodElementStrains</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">DynamicArray&lt;real&gt; superdex::robotics::TaskObjectPose::rodElementStrains</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="bot__scene_8h_source.html#l00357">357</a> of file <a class="el" href="bot__scene_8h_source.html">bot_scene.h</a>.</p>
+
+</div>
+</div>
+<a id="a971132c4b0e92c2c1ee7e8c18938dffa" name="a971132c4b0e92c2c1ee7e8c18938dffa"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a971132c4b0e92c2c1ee7e8c18938dffa">&#9670;&#160;</a></span>rodNodes</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">DynamicArray&lt;Real3&gt; superdex::robotics::TaskObjectPose::rodNodes</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="bot__scene_8h_source.html#l00354">354</a> of file <a class="el" href="bot__scene_8h_source.html">bot_scene.h</a>.</p>
 
 </div>
 </div>

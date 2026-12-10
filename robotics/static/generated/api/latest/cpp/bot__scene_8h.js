@@ -26,5 +26,6 @@ var bot__scene_8h =
     [ "superdex::robotics::LoadBotScene", "namespacesuperdex_1_1robotics.html#a8ad46774ff47cd4e85cb3037acfa3ae7", null ],
     [ "superdex::robotics::LoadBotScene", "namespacesuperdex_1_1robotics.html#aeed775c1099d47299b913ae0d551a018", null ],
     [ "superdex::robotics::LoadBotScene", "namespacesuperdex_1_1robotics.html#acf100745cb3e99a3a40d9dea62eb3bf6", null ],
-    [ "superdex::robotics::LoadBotScenePrefabFromFile", "namespacesuperdex_1_1robotics.html#ac8a668dc859f35fcc813c19a78fb8a55", null ]
+    [ "superdex::robotics::LoadBotScenePrefabFromFile", "namespacesuperdex_1_1robotics.html#ac8a668dc859f35fcc813c19a78fb8a55", null ],
+    [ "superdex::robotics::MakeSkinRenderModel", "namespacesuperdex_1_1robotics.html#a20f786817904485f08eb2d5a8bb745ad", null ]
 ];

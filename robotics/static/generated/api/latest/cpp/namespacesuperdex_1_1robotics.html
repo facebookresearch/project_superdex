@@ -252,6 +252,8 @@ Classes</h2></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">A controller instance to create and attach to a bot.  <a href="structsuperdex_1_1robotics_1_1ControllerEntry.html#details">More...</a><br /></td></tr>
 <tr class="memitem:ControllerHandle" id="r_ControllerHandle"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1ControllerHandle.html">ControllerHandle</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Distinct handle identifying a controller in its owning <a class="el" href="classsuperdex_1_1robotics_1_1RoboticsContext.html" title="superdex::robotics::RoboticsContext">RoboticsContext</a>.  <a href="structsuperdex_1_1robotics_1_1ControllerHandle.html#details">More...</a><br /></td></tr>
+<tr class="memitem:ControllerJscV3" id="r_ControllerJscV3"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classsuperdex_1_1robotics_1_1ControllerJscV3.html">ControllerJscV3</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Shared joint-space controller (a jsc spec), with the binding of <a class="el" href="classsuperdex_1_1robotics_1_1ControllerOscV3.html" title="superdex::robotics::ControllerOscV3">ControllerOscV3</a>.  <a href="classsuperdex_1_1robotics_1_1ControllerJscV3.html#details">More...</a><br /></td></tr>
 <tr class="memitem:ControllerMochiArticulatedPose" id="r_ControllerMochiArticulatedPose"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classsuperdex_1_1robotics_1_1ControllerMochiArticulatedPose.html">ControllerMochiArticulatedPose</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight"><a class="el" href="classsuperdex_1_1robotics_1_1ControllerMochiArticulatedPose.html" title="ControllerMochiArticulatedPose – drives a mochi ArticulatedPoseController via either per-link LocalTo...">ControllerMochiArticulatedPose</a> &ndash; drives a mochi ArticulatedPoseController via either per-link LocalToParent transforms (converted to world-space targets) or non-root pose DOFs combined with a world-space root transform.  <a href="classsuperdex_1_1robotics_1_1ControllerMochiArticulatedPose.html#details">More...</a><br /></td></tr>
 <tr class="memitem:ControllerMochiArticulatedPoseObsv" id="r_ControllerMochiArticulatedPoseObsv"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1ControllerMochiArticulatedPoseObsv.html">ControllerMochiArticulatedPoseObsv</a></td></tr>
@@ -260,6 +262,17 @@ Classes</h2></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight"><a class="el" href="classsuperdex_1_1robotics_1_1ControllerMochiArticulatedPose.html" title="ControllerMochiArticulatedPose – drives a mochi ArticulatedPoseController via either per-link LocalTo...">ControllerMochiArticulatedPose</a> parameters.  <a href="structsuperdex_1_1robotics_1_1ControllerMochiArticulatedPoseParams.html#details">More...</a><br /></td></tr>
 <tr class="memitem:ControllerMochiArticulatedPoseTarget" id="r_ControllerMochiArticulatedPoseTarget"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1ControllerMochiArticulatedPoseTarget.html">ControllerMochiArticulatedPoseTarget</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Target to drive the ArticulatedPoseController toward.  <a href="structsuperdex_1_1robotics_1_1ControllerMochiArticulatedPoseTarget.html#details">More...</a><br /></td></tr>
+<tr class="memitem:ControllerOscV3" id="r_ControllerOscV3"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classsuperdex_1_1robotics_1_1ControllerOscV3.html">ControllerOscV3</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Constrained operational-space controller shared with the ROS 2 stack.  <a href="classsuperdex_1_1robotics_1_1ControllerOscV3.html#details">More...</a><br /></td></tr>
+<tr class="memitem:ControllerOscV3FilterReference" id="r_ControllerOscV3FilterReference"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1ControllerOscV3FilterReference.html">ControllerOscV3FilterReference</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">The pose trajectory filter's state at the last update, in the articulation-root frame (for a mounted arm its base, the frame of the robot host's target poses and plans): the reference it sampled, its twist and acceleration (world-aligned at the task frame), and the goal it plans toward.  <a href="structsuperdex_1_1robotics_1_1ControllerOscV3FilterReference.html#details">More...</a><br /></td></tr>
+<tr class="memitem:ControllerOscV3InitArgs" id="r_ControllerOscV3InitArgs"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1ControllerOscV3InitArgs.html">ControllerOscV3InitArgs</a></td></tr>
+<tr class="memitem:ControllerOscV3Obsv" id="r_ControllerOscV3Obsv"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1ControllerOscV3Obsv.html">ControllerOscV3Obsv</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Robot state consumed by <a class="el" href="classsuperdex_1_1robotics_1_1ControllerOscV3.html" title="superdex::robotics::ControllerOscV3">ControllerOscV3</a>.  <a href="structsuperdex_1_1robotics_1_1ControllerOscV3Obsv.html#details">More...</a><br /></td></tr>
+<tr class="memitem:ControllerOscV3Params" id="r_ControllerOscV3Params"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1ControllerOscV3Params.html">ControllerOscV3Params</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Parameters for <a class="el" href="classsuperdex_1_1robotics_1_1ControllerOscV3.html" title="superdex::robotics::ControllerOscV3">ControllerOscV3</a>, the Mochi adapter of the shared constrained operational-space controller (superdex::control::OscQpController).  <a href="structsuperdex_1_1robotics_1_1ControllerOscV3Params.html#details">More...</a><br /></td></tr>
+<tr class="memitem:ControllerOscV3Target" id="r_ControllerOscV3Target"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1ControllerOscV3Target.html">ControllerOscV3Target</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Goal for <a class="el" href="classsuperdex_1_1robotics_1_1ControllerOscV3.html" title="superdex::robotics::ControllerOscV3">ControllerOscV3</a> and <a class="el" href="classsuperdex_1_1robotics_1_1ControllerJscV3.html" title="superdex::robotics::ControllerJscV3">ControllerJscV3</a>: a task-frame pose for pose-driven specs (osc_qp, or jsc with ik); joint positions for a jsc spec without ik.  <a href="structsuperdex_1_1robotics_1_1ControllerOscV3Target.html#details">More...</a><br /></td></tr>
 <tr class="memitem:ControllerRecordingSink" id="r_ControllerRecordingSink"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classsuperdex_1_1robotics_1_1ControllerRecordingSink.html">ControllerRecordingSink</a></td></tr>
 <tr class="memitem:ControllerScalarValues" id="r_ControllerScalarValues"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1ControllerScalarValues.html">ControllerScalarValues</a></td></tr>
 <tr class="memitem:FileBotLoader" id="r_FileBotLoader"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1FileBotLoader.html">FileBotLoader</a></td></tr>
@@ -267,6 +280,15 @@ Classes</h2></td></tr>
 <tr class="memitem:GeomReference" id="r_GeomReference"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1GeomReference.html">GeomReference</a></td></tr>
 <tr class="memitem:IBotLoader" id="r_IBotLoader"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1IBotLoader.html">IBotLoader</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Interface for loading bot data from an abstract source.  <a href="structsuperdex_1_1robotics_1_1IBotLoader.html#details">More...</a><br /></td></tr>
+<tr class="memitem:JointMeasurementOffsets" id="r_JointMeasurementOffsets"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classsuperdex_1_1robotics_1_1JointMeasurementOffsets.html">JointMeasurementOffsets</a></td></tr>
+<tr class="memitem:JointSpaceIkController" id="r_JointSpaceIkController"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classsuperdex_1_1robotics_1_1JointSpaceIkController.html">JointSpaceIkController</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Differential IK streaming into the shared joint-space controller, over one robot model.  <a href="classsuperdex_1_1robotics_1_1JointSpaceIkController.html#details">More...</a><br /></td></tr>
+<tr class="memitem:JointSpaceIkControllerObsv" id="r_JointSpaceIkControllerObsv"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1JointSpaceIkControllerObsv.html">JointSpaceIkControllerObsv</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Measured state consumed by <a class="el" href="classsuperdex_1_1robotics_1_1JointSpaceIkController.html" title="superdex::robotics::JointSpaceIkController">JointSpaceIkController</a>, in the order of its parameters' joint lists.  <a href="structsuperdex_1_1robotics_1_1JointSpaceIkControllerObsv.html#details">More...</a><br /></td></tr>
+<tr class="memitem:JointSpaceIkControllerParams" id="r_JointSpaceIkControllerParams"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1JointSpaceIkControllerParams.html">JointSpaceIkControllerParams</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Parameters for <a class="el" href="classsuperdex_1_1robotics_1_1JointSpaceIkController.html" title="superdex::robotics::JointSpaceIkController">JointSpaceIkController</a>.  <a href="structsuperdex_1_1robotics_1_1JointSpaceIkControllerParams.html#details">More...</a><br /></td></tr>
+<tr class="memitem:JointSpaceIkDiagnostics" id="r_JointSpaceIkDiagnostics"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1JointSpaceIkDiagnostics.html">JointSpaceIkDiagnostics</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">The last IK solve's outcome, from <a class="el" href="classsuperdex_1_1robotics_1_1JointSpaceIkController.html#a5eac19d7a39cfb6c346b3f692a09d325" title="superdex::robotics::JointSpaceIkController::GetIkDiagnostics">JointSpaceIkController::GetIkDiagnostics</a>.  <a href="structsuperdex_1_1robotics_1_1JointSpaceIkDiagnostics.html#details">More...</a><br /></td></tr>
 <tr class="memitem:LinkPoseResidual" id="r_LinkPoseResidual"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1LinkPoseResidual.html">LinkPoseResidual</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">What a link's transform holds that its joint can't produce: the part <a class="el" href="#a6ce36682b95d734b21154bc14385c3b5" title="ComputePoseFromLinkTransforms">ComputePoseFromLinkTransforms</a> discards.  <a href="structsuperdex_1_1robotics_1_1LinkPoseResidual.html#details">More...</a><br /></td></tr>
 <tr class="memitem:MjcfBodyPair" id="r_MjcfBodyPair"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1MjcfBodyPair.html">MjcfBodyPair</a></td></tr>
@@ -527,8 +549,13 @@ Functions</h2></td></tr>
 <tr class="memdesc:aba3231a663e462e24ef16ce90a273ddd"><td class="mdescLeft">&#160;</td><td class="mdescRight">Build a <a class="el" href="structsuperdex_1_1robotics_1_1ModBotPrefab.html" title="ModBotPrefab">ModBotPrefab</a> recipe into a flat <a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html" title="BotPrefab">BotPrefab</a> by resolving base and child paths.  <br /></td></tr>
 <tr class="memitem:a57ed5d8e1a81d3e4adc3760f04b611a2" id="r_a57ed5d8e1a81d3e4adc3760f04b611a2"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1robotics_1_1TactileRectProjectionMap.html">TactileRectProjectionMap</a>&#160;</td><td class="memItemRight"><a class="el" href="#a57ed5d8e1a81d3e4adc3760f04b611a2">BuildTactileRectProjection</a> (<a class="el" href="structsuperdex_1_1robotics_1_1TactileTaxelLayout.html">TactileTaxelLayout</a> const &amp;layout, <a class="el" href="structsuperdex_1_1robotics_1_1TactileHemisphereRectParams.html">TactileHemisphereRectParams</a> const &amp;params, superdex::Error &amp;error)</td></tr>
 <tr class="memdesc:a57ed5d8e1a81d3e4adc3760f04b611a2"><td class="mdescLeft">&#160;</td><td class="mdescRight">Resolve a tactile spherical-cap layout into a rectangular projection.  <br /></td></tr>
+<tr class="memitem:a80e4632ca2521a4c089dfcd26caf9173" id="r_a80e4632ca2521a4c089dfcd26caf9173"><td class="memItemLeft">std::set&lt; std::filesystem::path &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a80e4632ca2521a4c089dfcd26caf9173">CollectBotFiles</a> (std::filesystem::path const &amp;botPath, superdex::Error &amp;error)</td></tr>
+<tr class="memitem:a21c780d9ab2197d5f9ef48e6e4088e93" id="r_a21c780d9ab2197d5f9ef48e6e4088e93"><td class="memItemLeft">std::set&lt; std::filesystem::path &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a21c780d9ab2197d5f9ef48e6e4088e93">CollectBotSceneFiles</a> (std::filesystem::path const &amp;scenePath, Span&lt; std::string_view const &gt; bots, superdex::Error &amp;error)</td></tr>
 <tr class="memitem:a682847dc8c227566e14c3936b16534d0" id="r_a682847dc8c227566e14c3936b16534d0"><td class="memItemLeft">std::set&lt; std::filesystem::path &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a682847dc8c227566e14c3936b16534d0">CollectBotSceneFiles</a> (std::filesystem::path const &amp;scenePath, superdex::Error &amp;error)</td></tr>
+<tr class="memitem:a7a3a998c9740c0b27f8e22e57d53b58f" id="r_a7a3a998c9740c0b27f8e22e57d53b58f"><td class="memItemLeft">DynamicArray&lt; std::pair&lt; int, int &gt; &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a7a3a998c9740c0b27f8e22e57d53b58f">CollectImplicitlyDisabledContactPairs</a> (<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> const &amp;botPrefab)</td></tr>
+<tr class="memdesc:a7a3a998c9740c0b27f8e22e57d53b58f"><td class="mdescLeft">&#160;</td><td class="mdescRight">Collect the pairs of links whose contact Mochi's articulated actor creation disables by default (see Scene::CreateArticulatedActor).  <br /></td></tr>
 <tr class="memitem:a0833b1bf3fb66c44e1670f4c927b910f" id="r_a0833b1bf3fb66c44e1670f4c927b910f"><td class="memItemLeft">std::set&lt; std::filesystem::path &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a0833b1bf3fb66c44e1670f4c927b910f">CollectPrefabFiles</a> (std::filesystem::path const &amp;prefabPath, superdex::Error &amp;error)</td></tr>
+<tr class="memitem:a013dec673567b684b19df587fb3a92b6" id="r_a013dec673567b684b19df587fb3a92b6"><td class="memItemLeft">std::set&lt; std::filesystem::path &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a013dec673567b684b19df587fb3a92b6">CollectRootMarkers</a> (std::set&lt; std::filesystem::path &gt; const &amp;files, superdex::Error &amp;error)</td></tr>
 <tr class="memitem:a2c287ff50c38ab1109b18496b889df04" id="r_a2c287ff50c38ab1109b18496b889df04"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a2c287ff50c38ab1109b18496b889df04">ComputeArticulatedMassMatrix</a> (Actor *articulatedActor, Span&lt; <a class="el" href="structsuperdex_1_1robotics_1_1ArticulatedLinkInertia.html">ArticulatedLinkInertia</a> const &gt; linkInertias, Span&lt; TransformRT const &gt; worldFromLinks, int numDofs, Span&lt; real &gt; outM, superdex::Error &amp;error)</td></tr>
 <tr class="memitem:aadbd90373b3312584410dcf6fbf283ad" id="r_aadbd90373b3312584410dcf6fbf283ad"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#aadbd90373b3312584410dcf6fbf283ad">ComputeLinkTransformsFromPose</a> (<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> const &amp;botPrefab, Span&lt; real const &gt; pose, DynamicArray&lt; TransformRT &gt; &amp;outLinkTransforms, <a class="el" href="#ada7361b18baa14386788960fd94e0159">LinkTransformSpace</a> transformSpace, superdex::Error &amp;error, int finalLinkIndex=-1)</td></tr>
 <tr class="memdesc:aadbd90373b3312584410dcf6fbf283ad"><td class="mdescLeft">&#160;</td><td class="mdescRight">Compute link transforms for a given pose (joint configuration).  <br /></td></tr>
@@ -542,6 +569,8 @@ Functions</h2></td></tr>
 <tr class="memdesc:a16d348c2dde784e5aa224169bf49d804"><td class="mdescLeft">&#160;</td><td class="mdescRight">Find the links whose render models a bot's skin render model stands in for.  <br /></td></tr>
 <tr class="memitem:a733dacf0c4ab73c0775a991e119caa85" id="r_a733dacf0c4ab73c0775a991e119caa85"><td class="memItemLeft"><a class="el" href="classsuperdex_1_1robotics_1_1Bot.html">Bot</a> *&#160;</td><td class="memItemRight"><a class="el" href="#a733dacf0c4ab73c0775a991e119caa85">CreateBot</a> (Scene *scene, <a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> const &amp;botPrefab, <a class="el" href="classsuperdex_1_1robotics_1_1RoboticsContext.html">RoboticsContext</a> *botsContext, superdex::Error &amp;error)</td></tr>
 <tr class="memdesc:a733dacf0c4ab73c0775a991e119caa85"><td class="mdescLeft">&#160;</td><td class="mdescRight">Create a <a class="el" href="classsuperdex_1_1robotics_1_1Bot.html" title="Bot">Bot</a> runtime object from a <a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html" title="BotPrefab">BotPrefab</a>.  <br /></td></tr>
+<tr class="memitem:a6a530110361fec305ebee5afc3b46f0e" id="r_a6a530110361fec305ebee5afc3b46f0e"><td class="memItemLeft"><a class="el" href="classsuperdex_1_1robotics_1_1JointSpaceIkController.html">JointSpaceIkController</a>&#160;</td><td class="memItemRight"><a class="el" href="#a6a530110361fec305ebee5afc3b46f0e">CreateJointSpaceIkController</a> (<a class="el" href="structsuperdex_1_1robotics_1_1JointSpaceIkControllerParams.html">JointSpaceIkControllerParams</a> const &amp;params, superdex::Error &amp;error)</td></tr>
+<tr class="memdesc:a6a530110361fec305ebee5afc3b46f0e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Build the robot model, the joint-space controller, and the differential IK.  <br /></td></tr>
 <tr class="memitem:aadd29ed673b6d91e0300f5da934af68a" id="r_aadd29ed673b6d91e0300f5da934af68a"><td class="memItemLeft"><a class="el" href="classsuperdex_1_1robotics_1_1RoboticsContext.html">RoboticsContext</a> *&#160;</td><td class="memItemRight"><a class="el" href="#aadd29ed673b6d91e0300f5da934af68a">CreateRoboticsContext</a> ()</td></tr>
 <tr class="memdesc:aadd29ed673b6d91e0300f5da934af68a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Create a new <a class="el" href="classsuperdex_1_1robotics_1_1RoboticsContext.html" title="RoboticsContext">RoboticsContext</a>.  <br /></td></tr>
 <tr class="memitem:a3d4f90a638576e0a11c1563c1d9d4fa0" id="r_a3d4f90a638576e0a11c1563c1d9d4fa0"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a3d4f90a638576e0a11c1563c1d9d4fa0">DestroyBot</a> (Scene *scene, <a class="el" href="classsuperdex_1_1robotics_1_1Bot.html">Bot</a> *bot)</td></tr>
@@ -599,8 +628,6 @@ Functions</h2></td></tr>
 <tr class="memdesc:ae89ec7b9be253e1c79f51196cc715c40"><td class="mdescLeft">&#160;</td><td class="mdescRight">Recognize a bot scene file path by extension.  <br /></td></tr>
 <tr class="memitem:a830f9f58d94f2a1acbbde85302db83f2" id="r_a830f9f58d94f2a1acbbde85302db83f2"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a830f9f58d94f2a1acbbde85302db83f2">IsBotTaskPath</a> (std::string_view path)</td></tr>
 <tr class="memdesc:a830f9f58d94f2a1acbbde85302db83f2"><td class="mdescLeft">&#160;</td><td class="mdescRight">Recognize a bot task file path by extension.  <br /></td></tr>
-<tr class="memitem:aca9bca5f7e8b4e5124a3f4a434a5d494" id="r_aca9bca5f7e8b4e5124a3f4a434a5d494"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#aca9bca5f7e8b4e5124a3f4a434a5d494">IsContactImplicitlyDisabled</a> (<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> const &amp;botPrefab, int linkA, int linkB)</td></tr>
-<tr class="memdesc:aca9bca5f7e8b4e5124a3f4a434a5d494"><td class="mdescLeft">&#160;</td><td class="mdescRight">Check whether contact between two links is implicitly disabled by Mochi's articulated actor creation, mirroring the rule in Scene::CreateArticulatedActor.  <br /></td></tr>
 <tr class="memitem:ac11aae64f39c0270182d6d65b71947ed" id="r_ac11aae64f39c0270182d6d65b71947ed"><td class="memItemLeft">constexpr bool&#160;</td><td class="memItemRight"><a class="el" href="#ac11aae64f39c0270182d6d65b71947ed">IsPrimitiveGeom</a> (<a class="el" href="#a0eb33f2c2377c22f57055ea8d2e5e552">GeomType</a> type)</td></tr>
 <tr class="memitem:ab09172e522938b21bfe9788a61567511" id="r_ab09172e522938b21bfe9788a61567511"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#ab09172e522938b21bfe9788a61567511">IsSceneArchivePath</a> (std::string_view path)</td></tr>
 <tr class="memdesc:ab09172e522938b21bfe9788a61567511"><td class="mdescLeft">&#160;</td><td class="mdescRight">Recognize a bot scene archive file path by extension.  <br /></td></tr>
@@ -663,6 +690,7 @@ superdex::Error&amp;)</a>, but instantiates only the declared bots named in <cod
 <tr class="memdesc:a4e227fc235340f831e4cbb89a58ba2d7"><td class="mdescLeft">&#160;</td><td class="mdescRight">Convert all file paths in a <a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html" title="BotPrefab">BotPrefab</a> to be relative to a base directory.  <br /></td></tr>
 <tr class="memitem:ac11d3c41398ee1c5d1bce00475a28a22" id="r_ac11d3c41398ee1c5d1bce00475a28a22"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#ac11d3c41398ee1c5d1bce00475a28a22">MakePathsRelative</a> (<a class="el" href="structsuperdex_1_1robotics_1_1ModBotPrefab.html">ModBotPrefab</a> &amp;modBotPrefab, std::filesystem::path const &amp;basePath, superdex::Error &amp;error)</td></tr>
 <tr class="memdesc:ac11d3c41398ee1c5d1bce00475a28a22"><td class="mdescLeft">&#160;</td><td class="mdescRight">Convert all file paths in a <a class="el" href="structsuperdex_1_1robotics_1_1ModBotPrefab.html" title="ModBotPrefab">ModBotPrefab</a> to be relative.  <br /></td></tr>
+<tr class="memitem:a20f786817904485f08eb2d5a8bb745ad" id="r_a20f786817904485f08eb2d5a8bb745ad"><td class="memItemLeft">std::optional&lt; <a class="el" href="structsuperdex_1_1robotics_1_1ActorSkinRenderModel.html">ActorSkinRenderModel</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a20f786817904485f08eb2d5a8bb745ad">MakeSkinRenderModel</a> (<a class="el" href="classsuperdex_1_1robotics_1_1Bot.html">Bot</a> const &amp;bot)</td></tr>
 <tr class="memitem:afaed42082648935f46e2d882adc0d6b7" id="r_afaed42082648935f46e2d882adc0d6b7"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1robotics_1_1TactileTaxelLayout.html">TactileTaxelLayout</a>&#160;</td><td class="memItemRight"><a class="el" href="#afaed42082648935f46e2d882adc0d6b7">MakeTactileTaxelLayout</a> (Span&lt; Real3 const &gt; positions, superdex::Error &amp;error)</td></tr>
 <tr class="memdesc:afaed42082648935f46e2d882adc0d6b7"><td class="mdescLeft">&#160;</td><td class="mdescRight">Build an ordered tactile taxel layout.  <br /></td></tr>
 <tr class="memitem:a9efea91368262e09a952a78057a47435" id="r_a9efea91368262e09a952a78057a47435"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1robotics_1_1SensorAxis.html">SensorAxis</a>&#160;</td><td class="memItemRight"><a class="el" href="#a9efea91368262e09a952a78057a47435">MakeWrenchComponentAxis</a> ()</td></tr>
@@ -720,6 +748,8 @@ superdex::Error&amp;)</a>, but instantiates only the declared bots named in <cod
 <tr class="memitem:a3f68461c0e7abe90650f93951f6d8e0f" id="r_a3f68461c0e7abe90650f93951f6d8e0f"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1robotics_1_1TactileTaxelForces.html">TactileTaxelForces</a>&#160;</td><td class="memItemRight"><a class="el" href="#a3f68461c0e7abe90650f93951f6d8e0f">ScatterTactileTaxelForces</a> (Span&lt; NodeContactForce const &gt; nodeForces, TransformRT const &amp;worldFromSensor, <a class="el" href="structsuperdex_1_1robotics_1_1TactileTaxelLayout.html">TactileTaxelLayout</a> const &amp;layout, superdex::Error &amp;error)</td></tr>
 <tr class="memitem:a7468e7fddbff30320fe13093e4350ec0" id="r_a7468e7fddbff30320fe13093e4350ec0"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a7468e7fddbff30320fe13093e4350ec0">ScatterTactileTaxelForcesInto</a> (Span&lt; NodeContactForce const &gt; nodeForces, TransformRT const &amp;worldFromSensor, <a class="el" href="structsuperdex_1_1robotics_1_1TactileTaxelLayout.html">TactileTaxelLayout</a> const &amp;layout, <a class="el" href="structsuperdex_1_1robotics_1_1TactileTaxelForces.html">TactileTaxelForces</a> &amp;out, superdex::Error &amp;error)</td></tr>
 <tr class="memitem:a15aeca605eeda5aa5188d684c8b0b17a" id="r_a15aeca605eeda5aa5188d684c8b0b17a"><td class="memItemLeft">std::string_view&#160;</td><td class="memItemRight"><a class="el" href="#a15aeca605eeda5aa5188d684c8b0b17a">SensorStreamKey</a> (<a class="el" href="structsuperdex_1_1robotics_1_1SensorRandomParams.html">SensorRandomParams</a> const &amp;random, std::string_view graphName)</td></tr>
+<tr class="memitem:aa82356823eead15c2cb31918e5fe42f7" id="r_aa82356823eead15c2cb31918e5fe42f7"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#aa82356823eead15c2cb31918e5fe42f7">SetLibraryLogCallback</a> (superdex::LogFn const &amp;callback)</td></tr>
+<tr class="memdesc:aa82356823eead15c2cb31918e5fe42f7"><td class="mdescLeft">&#160;</td><td class="mdescRight">Send this library's log output to <code class="param">callback</code>.  <br /></td></tr>
 <tr class="memitem:a6c2537baa168b87642e15f1c45eb2403" id="r_a6c2537baa168b87642e15f1c45eb2403"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a6c2537baa168b87642e15f1c45eb2403">SortBotPrefab</a> (<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> &amp;botPrefab, superdex::Error &amp;error)</td></tr>
 <tr class="memdesc:a6c2537baa168b87642e15f1c45eb2403"><td class="mdescLeft">&#160;</td><td class="mdescRight">Sort bot link/joint/defaultPose data so that children follow their parents and siblings are ordered by alphanumeric (natural) comparison of link names.  <br /></td></tr>
 <tr class="memitem:a7e5d9a4c92f779661040945130c9c442" id="r_a7e5d9a4c92f779661040945130c9c442"><td class="memTemplParams" colspan="2">template&lt;typename T&gt; </td></tr>
@@ -1213,7 +1243,7 @@ Variables</h2></td></tr>
 </td></tr>
 </table>
 
-<p class="definition">Definition at line <a class="el" href="bot__utils_8h_source.html#l00539">539</a> of file <a class="el" href="bot__utils_8h_source.html">bot_utils.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="bot__utils_8h_source.html#l00536">536</a> of file <a class="el" href="bot__utils_8h_source.html">bot_utils.h</a>.</p>
 
 </div>
 </div>
@@ -2367,8 +2397,71 @@ Variables</h2></td></tr>
 
 </div>
 </div>
+<a id="a80e4632ca2521a4c089dfcd26caf9173" name="a80e4632ca2521a4c089dfcd26caf9173"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a80e4632ca2521a4c089dfcd26caf9173">&#9670;&#160;</a></span>CollectBotFiles()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::set&lt; std::filesystem::path &gt; superdex::robotics::CollectBotFiles </td>
+          <td>(</td>
+          <td class="paramtype">std::filesystem::path const &amp;</td>          <td class="paramname"><span class="paramname"><em>botPath</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">superdex::Error &amp;</td>          <td class="paramname"><span class="paramname"><em>error</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a21c780d9ab2197d5f9ef48e6e4088e93" name="a21c780d9ab2197d5f9ef48e6e4088e93"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a21c780d9ab2197d5f9ef48e6e4088e93">&#9670;&#160;</a></span>CollectBotSceneFiles() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::set&lt; std::filesystem::path &gt; superdex::robotics::CollectBotSceneFiles </td>
+          <td>(</td>
+          <td class="paramtype">std::filesystem::path const &amp;</td>          <td class="paramname"><span class="paramname"><em>scenePath</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">Span&lt; std::string_view const &gt;</td>          <td class="paramname"><span class="paramname"><em>bots</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">superdex::Error &amp;</td>          <td class="paramname"><span class="paramname"><em>error</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a682847dc8c227566e14c3936b16534d0" name="a682847dc8c227566e14c3936b16534d0"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a682847dc8c227566e14c3936b16534d0">&#9670;&#160;</a></span>CollectBotSceneFiles()</h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a682847dc8c227566e14c3936b16534d0">&#9670;&#160;</a></span>CollectBotSceneFiles() <span class="overload">[2/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -2396,6 +2489,41 @@ Variables</h2></td></tr>
 
 </div>
 </div>
+<a id="a7a3a998c9740c0b27f8e22e57d53b58f" name="a7a3a998c9740c0b27f8e22e57d53b58f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7a3a998c9740c0b27f8e22e57d53b58f">&#9670;&#160;</a></span>CollectImplicitlyDisabledContactPairs()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">DynamicArray&lt; std::pair&lt; int, int &gt; &gt; superdex::robotics::CollectImplicitlyDisabledContactPairs </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>botPrefab</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Collect the pairs of links whose contact Mochi's articulated actor creation disables by default (see Scene::CreateArticulatedActor). </p>
+<p>Contact is implicitly disabled between two links iff both have a shape file (BotLinkPrefab::shapeFile) AND one reaches the other through the joints (including <a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html#a0dab8924dadc11fbd3f1a8b22ff93e85" title="BotPrefab::cycles">BotPrefab::cycles</a>), either directly or through links that are shape-less or entered through a ArticulatedJointType::Hard joint (Mochi's articulated::CollectDefaultNoContactLinkPairs). Link indices are in the bot's spawn order (<a class="el" href="#a6c2537baa168b87642e15f1c45eb2403" title="SortBotPrefab">SortBotPrefab</a>).</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">botPrefab</td><td><a class="el" href="classsuperdex_1_1robotics_1_1Bot.html" title="Runtime interface to a bot instance in a Scene.">Bot</a> describing the articulation. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>Pairs of link indices, each once as (min, max), in sorted order. Empty, with an error logged, if the bot does not have one joint per link or a link reference is invalid. </dd></dl>
+
+</div>
+</div>
 <a id="a0833b1bf3fb66c44e1670f4c927b910f" name="a0833b1bf3fb66c44e1670f4c927b910f"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a0833b1bf3fb66c44e1670f4c927b910f">&#9670;&#160;</a></span>CollectPrefabFiles()</h2>
 
@@ -2409,6 +2537,35 @@ Variables</h2></td></tr>
           <td class="memname">std::set&lt; std::filesystem::path &gt; superdex::robotics::CollectPrefabFiles </td>
           <td>(</td>
           <td class="paramtype">std::filesystem::path const &amp;</td>          <td class="paramname"><span class="paramname"><em>prefabPath</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">superdex::Error &amp;</td>          <td class="paramname"><span class="paramname"><em>error</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a013dec673567b684b19df587fb3a92b6" name="a013dec673567b684b19df587fb3a92b6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a013dec673567b684b19df587fb3a92b6">&#9670;&#160;</a></span>CollectRootMarkers()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::set&lt; std::filesystem::path &gt; superdex::robotics::CollectRootMarkers </td>
+          <td>(</td>
+          <td class="paramtype">std::set&lt; std::filesystem::path &gt; const &amp;</td>          <td class="paramname"><span class="paramname"><em>files</em></span>, </td>
         </tr>
         <tr>
           <td class="paramkey"></td>
@@ -2752,6 +2909,37 @@ Variables</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>Pointer to the created <a class="el" href="classsuperdex_1_1robotics_1_1Bot.html" title="Bot">Bot</a>. </dd></dl>
+
+</div>
+</div>
+<a id="a6a530110361fec305ebee5afc3b46f0e" name="a6a530110361fec305ebee5afc3b46f0e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a6a530110361fec305ebee5afc3b46f0e">&#9670;&#160;</a></span>CreateJointSpaceIkController()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="classsuperdex_1_1robotics_1_1JointSpaceIkController.html">JointSpaceIkController</a> superdex::robotics::CreateJointSpaceIkController </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1robotics_1_1JointSpaceIkControllerParams.html">JointSpaceIkControllerParams</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>params</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">superdex::Error &amp;</td>          <td class="paramname"><span class="paramname"><em>error</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Build the robot model, the joint-space controller, and the differential IK. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">params</td><td>Parameters. </td></tr>
+    <tr><td class="paramdir">[in,out]</td><td class="paramname">error</td><td>Error status. Check Error::IsOK for success. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>The controller. </dd></dl>
 
 </div>
 </div>
@@ -3772,53 +3960,6 @@ Variables</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd><code>true</code> if <code class="param">path</code> ends with a recognized bot task extension. </dd></dl>
-
-</div>
-</div>
-<a id="aca9bca5f7e8b4e5124a3f4a434a5d494" name="aca9bca5f7e8b4e5124a3f4a434a5d494"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aca9bca5f7e8b4e5124a3f4a434a5d494">&#9670;&#160;</a></span>IsContactImplicitlyDisabled()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">bool superdex::robotics::IsContactImplicitlyDisabled </td>
-          <td>(</td>
-          <td class="paramtype"><a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>botPrefab</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>linkA</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>linkB</em></span>&#160;)</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p>Check whether contact between two links is implicitly disabled by Mochi's articulated actor creation, mirroring the rule in Scene::CreateArticulatedActor. </p>
-<p>Link indices are in the bot's spawn order (<a class="el" href="#a6c2537baa168b87642e15f1c45eb2403" title="SortBotPrefab">SortBotPrefab</a>), which Mochi's rule depends on. Contact is implicitly disabled between two links iff both have a shape file (BotLinkPrefab::shapeFile) and a depth-first search from the lower of the two reaches the higher over the bot's joints, link joints first and then <a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html#a0dab8924dadc11fbd3f1a8b22ff93e85" title="BotPrefab::cycles">BotPrefab::cycles</a>, passing through a link only when the joint entering it is ArticulatedJointType::Hard or it has no shape. Directly joined pairs, cycle joints included, are a special case. The answer is the same for both argument orders.</p>
-<p>Returns false if either link is out of range or shape-less.</p>
-<dl class="params"><dt>Parameters</dt><dd>
-  <table class="params">
-    <tr><td class="paramdir">[in]</td><td class="paramname">botPrefab</td><td><a class="el" href="classsuperdex_1_1robotics_1_1Bot.html" title="Runtime interface to a bot instance in a Scene.">Bot</a> describing the articulation. </td></tr>
-    <tr><td class="paramdir">[in]</td><td class="paramname">linkA</td><td>First link index. </td></tr>
-    <tr><td class="paramdir">[in]</td><td class="paramname">linkB</td><td>Second link index. </td></tr>
-  </table>
-  </dd>
-</dl>
-<dl class="section return"><dt>Returns</dt><dd>True if contact is implicitly disabled by Mochi's default rule. </dd></dl>
 
 </div>
 </div>
@@ -5048,6 +5189,31 @@ superdex::Error&amp;)</a>, but instantiates only the declared bots named in <cod
   </table>
   </dd>
 </dl>
+
+</div>
+</div>
+<a id="a20f786817904485f08eb2d5a8bb745ad" name="a20f786817904485f08eb2d5a8bb745ad"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a20f786817904485f08eb2d5a8bb745ad">&#9670;&#160;</a></span>MakeSkinRenderModel()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::optional&lt; <a class="el" href="structsuperdex_1_1robotics_1_1ActorSkinRenderModel.html">ActorSkinRenderModel</a> &gt; superdex::robotics::MakeSkinRenderModel </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="classsuperdex_1_1robotics_1_1Bot.html">Bot</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>bot</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
 
 </div>
 </div>
@@ -6332,6 +6498,32 @@ superdex::Error&amp;)</a>, but instantiates only the declared bots named in <cod
 </div><div class="memdoc">
 
 <p class="definition">Definition at line <a class="el" href="sensor__random__params_8h_source.html#l00042">42</a> of file <a class="el" href="sensor__random__params_8h_source.html">sensor_random_params.h</a>.</p>
+
+</div>
+</div>
+<a id="aa82356823eead15c2cb31918e5fe42f7" name="aa82356823eead15c2cb31918e5fe42f7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa82356823eead15c2cb31918e5fe42f7">&#9670;&#160;</a></span>SetLibraryLogCallback()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void superdex::robotics::SetLibraryLogCallback </td>
+          <td>(</td>
+          <td class="paramtype">superdex::LogFn const &amp;</td>          <td class="paramname"><span class="paramname"><em>callback</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Send this library's log output to <code class="param">callback</code>. </p>
+<p>Mochi keeps its log callback in header-inline statics, so every shared library that logs has its own copy, and redirecting mochi_physics' log (Unreal sends it to UE_LOG) does not redirect this library's. A host that loads superdex_robotics as a shared library passes its callback here too.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">callback</td><td>Logging callback; an empty one restores the default (stdout). </td></tr>
+  </table>
+  </dd>
+</dl>
 
 </div>
 </div>

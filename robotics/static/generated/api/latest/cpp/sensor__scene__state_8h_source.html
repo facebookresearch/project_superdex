@@ -214,10 +214,10 @@ $(function(){initNavTree('sensor__scene__state_8h_source.html','',''); });
 <div class="line"><a id="l00055" name="l00055"></a><span class="lineno">   55</span><span class="comment"> *</span></div>
 <div class="line"><a id="l00056" name="l00056"></a><span class="lineno">   56</span><span class="comment"> * Triggers fall at phase + k period of graph time, which starts at zero at the graph&#39;s reset.</span></div>
 <div class="line"><a id="l00057" name="l00057"></a><span class="lineno">   57</span><span class="comment"> * The graph step that reaches a trigger (the first whose time is at or after it, within the</span></div>
-<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span><span class="comment"> * sensors&#39; rounding tolerance) samples the scene, and stamps the sample&#39;s capture and publication</span></div>
-<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span><span class="comment"> * times with the trigger&#39;s time (at most the step&#39;s); its steps are that graph step&#39;s. The first</span></div>
-<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span><span class="comment"> * step after a reset publishes the scene as it is. A trigger period shorter than the graph step</span></div>
-<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span><span class="comment"> * publishes the latest trigger of each step.</span></div>
+<div class="line"><a id="l00058" name="l00058"></a><span class="lineno">   58</span><span class="comment"> * sensors&#39; rounding tolerance) samples the scene. The capture time is the trigger&#39;s (at most</span></div>
+<div class="line"><a id="l00059" name="l00059"></a><span class="lineno">   59</span><span class="comment"> * the graph step&#39;s time), and the publication time is the graph step&#39;s time. Both step fields</span></div>
+<div class="line"><a id="l00060" name="l00060"></a><span class="lineno">   60</span><span class="comment"> * identify that graph step. The first step after a reset publishes the scene as it is. A trigger</span></div>
+<div class="line"><a id="l00061" name="l00061"></a><span class="lineno">   61</span><span class="comment"> * period shorter than the graph step publishes the latest trigger of each step.</span></div>
 <div class="line"><a id="l00062" name="l00062"></a><span class="lineno">   62</span><span class="comment"> *</span></div>
 <div class="line"><a id="l00063" name="l00063"></a><span class="lineno">   63</span><span class="comment"> * The output is a PoseList `[actors, 7]`: each actor&#39;s GetRootTransform(), position then</span></div>
 <div class="line"><a id="l00064" name="l00064"></a><span class="lineno">   64</span><span class="comment"> * quaternion (x, y, z, w). The actors resolve when the graph initializes: rebuild the graph after</span></div>

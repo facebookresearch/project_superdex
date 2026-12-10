@@ -19,6 +19,7 @@
     <script src="../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="superdex.recorder" href="superdex.recorder.html" />
     <link rel="prev" title="API Reference" href="../index.html" />
  
 <!-- Theme synchronization with parent Docusaurus site -->
@@ -104,6 +105,8 @@
         </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
               <ul class="current">
 <li class="toctree-l1 current"><a class="current reference internal" href="#">superdex.robotics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="superdex.recorder.html">superdex.recorder</a></li>
+<li class="toctree-l1"><a class="reference internal" href="superdex.recorder.frame_bank.html">superdex.recorder.frame_bank</a></li>
 </ul>
 
         </div>
@@ -177,79 +180,82 @@
 <tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.destroy_bot" title="superdex.robotics.destroy_bot"><code class="xref py py-obj docutils literal notranslate"><span class="pre">destroy_bot</span></code></a>(scene, bot)</p></td>
 <td><p>Destroy a <a class="reference internal" href="#superdex.robotics.Bot" title="superdex.robotics.Bot"><code class="xref py py-class docutils literal notranslate"><span class="pre">Bot</span></code></a> previously created by <a class="reference internal" href="#superdex.robotics.create_bot" title="superdex.robotics.create_bot"><code class="xref py py-func docutils literal notranslate"><span class="pre">create_bot()</span></code></a>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.load_bot_scene_prefab_from_file" title="superdex.robotics.load_bot_scene_prefab_from_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_bot_scene_prefab_from_file</span></code></a>(path)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.create_joint_space_ik_controller" title="superdex.robotics.create_joint_space_ik_controller"><code class="xref py py-obj docutils literal notranslate"><span class="pre">create_joint_space_ik_controller</span></code></a>(params)</p></td>
+<td><p>Build the robot model, the joint-space controller, and the differential IK.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.load_bot_scene_prefab_from_file" title="superdex.robotics.load_bot_scene_prefab_from_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_bot_scene_prefab_from_file</span></code></a>(path)</p></td>
 <td><p>Load bot scene parameters from a .superdex_scene JSON file.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.save_bot_scene_to_urdf_string" title="superdex.robotics.save_bot_scene_to_urdf_string"><code class="xref py py-obj docutils literal notranslate"><span class="pre">save_bot_scene_to_urdf_string</span></code></a>(scene, ...)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.save_bot_scene_to_urdf_string" title="superdex.robotics.save_bot_scene_to_urdf_string"><code class="xref py py-obj docutils literal notranslate"><span class="pre">save_bot_scene_to_urdf_string</span></code></a>(scene, ...)</p></td>
 <td><p>Export a bot scene to a URDF XML string, without meshes.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.load_bot_scene" title="superdex.robotics.load_bot_scene"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_bot_scene</span></code></a>(...)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.load_bot_scene" title="superdex.robotics.load_bot_scene"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_bot_scene</span></code></a>(...)</p></td>
 <td><p>Overloaded function.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.load_bot_task_prefab_from_file" title="superdex.robotics.load_bot_task_prefab_from_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_bot_task_prefab_from_file</span></code></a>(path)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.load_bot_task_prefab_from_file" title="superdex.robotics.load_bot_task_prefab_from_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_bot_task_prefab_from_file</span></code></a>(path)</p></td>
 <td><p>Load task parameters from a .superdex_task JSON file.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.load_dr_episode_list_from_file" title="superdex.robotics.load_dr_episode_list_from_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_dr_episode_list_from_file</span></code></a>(path)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.load_dr_episode_list_from_file" title="superdex.robotics.load_dr_episode_list_from_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_dr_episode_list_from_file</span></code></a>(path)</p></td>
 <td><p>Load and validate schema-2 resolved episodes using standard reflection.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.save_dr_episode_list_to_file" title="superdex.robotics.save_dr_episode_list_to_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">save_dr_episode_list_to_file</span></code></a>(list, path)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.save_dr_episode_list_to_file" title="superdex.robotics.save_dr_episode_list_to_file"><code class="xref py py-obj docutils literal notranslate"><span class="pre">save_dr_episode_list_to_file</span></code></a>(list, path)</p></td>
 <td><p>Validate and save resolved episodes, preserving provenance and metadata.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.parse_seed" title="superdex.robotics.parse_seed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_seed</span></code></a>(seed)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.parse_seed" title="superdex.robotics.parse_seed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">parse_seed</span></code></a>(seed)</p></td>
 <td><p>Parse a decimal uint64 seed string.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.validate_dr_episode_list" title="superdex.robotics.validate_dr_episode_list"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_dr_episode_list</span></code></a>(list)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.validate_dr_episode_list" title="superdex.robotics.validate_dr_episode_list"><code class="xref py py-obj docutils literal notranslate"><span class="pre">validate_dr_episode_list</span></code></a>(list)</p></td>
 <td><p>Check supported schema, unique episode indices, nonempty keys/values, scalar length and finite values.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.spawn_pose_dr_key" title="superdex.robotics.spawn_pose_dr_key"><code class="xref py py-obj docutils literal notranslate"><span class="pre">spawn_pose_dr_key</span></code></a>(spawn_name, ...)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.spawn_pose_dr_key" title="superdex.robotics.spawn_pose_dr_key"><code class="xref py py-obj docutils literal notranslate"><span class="pre">spawn_pose_dr_key</span></code></a>(spawn_name, ...)</p></td>
 <td><p>The DR episode key an entry's PoseRandomization offset is drawn under.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.spawn_prefab_dr_key" title="superdex.robotics.spawn_prefab_dr_key"><code class="xref py py-obj docutils literal notranslate"><span class="pre">spawn_prefab_dr_key</span></code></a>(spawn_name)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.spawn_prefab_dr_key" title="superdex.robotics.spawn_prefab_dr_key"><code class="xref py py-obj docutils literal notranslate"><span class="pre">spawn_prefab_dr_key</span></code></a>(spawn_name)</p></td>
 <td><p>The DR episode key an entry's PrefabSelection is drawn under.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.get_pose_randomization_class" title="superdex.robotics.get_pose_randomization_class"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_pose_randomization_class</span></code></a>(entry)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.get_pose_randomization_class" title="superdex.robotics.get_pose_randomization_class"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_pose_randomization_class</span></code></a>(entry)</p></td>
 <td><p>The DR class of an entry's PoseRandomization.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.get_prefab_selection" title="superdex.robotics.get_prefab_selection"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_prefab_selection</span></code></a>(entry)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.get_prefab_selection" title="superdex.robotics.get_prefab_selection"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_prefab_selection</span></code></a>(entry)</p></td>
 <td><p>The candidates of an entry's PrefabSelection.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.compute_world_from_task" title="superdex.robotics.compute_world_from_task"><code class="xref py py-obj docutils literal notranslate"><span class="pre">compute_world_from_task</span></code></a>(scene, task)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.compute_world_from_task" title="superdex.robotics.compute_world_from_task"><code class="xref py py-obj docutils literal notranslate"><span class="pre">compute_world_from_task</span></code></a>(scene, task)</p></td>
 <td><p>Where a task's root-level spawns go on a scene: scene.taskRoot * task.taskRootOffset, with an absent offset taken as identity; identity when the scene declares no task root.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.resolve_reset_state" title="superdex.robotics.resolve_reset_state"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_reset_state</span></code></a>(...)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.resolve_reset_state" title="superdex.robotics.resolve_reset_state"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve_reset_state</span></code></a>(...)</p></td>
 <td><p>Overloaded function.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.load_asset_snapshot" title="superdex.robotics.load_asset_snapshot"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_asset_snapshot</span></code></a>(path)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.load_asset_snapshot" title="superdex.robotics.load_asset_snapshot"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_asset_snapshot</span></code></a>(path)</p></td>
 <td><p>Read a .superdex_scene_snapshot file.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.save_asset_snapshot" title="superdex.robotics.save_asset_snapshot"><code class="xref py py-obj docutils literal notranslate"><span class="pre">save_asset_snapshot</span></code></a>(snapshot, path)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.save_asset_snapshot" title="superdex.robotics.save_asset_snapshot"><code class="xref py py-obj docutils literal notranslate"><span class="pre">save_asset_snapshot</span></code></a>(snapshot, path)</p></td>
 <td><p>Write a snapshot to a file as JSON.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.apply_asset_snapshot" title="superdex.robotics.apply_asset_snapshot"><code class="xref py py-obj docutils literal notranslate"><span class="pre">apply_asset_snapshot</span></code></a>(snapshot, asset_root)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.apply_asset_snapshot" title="superdex.robotics.apply_asset_snapshot"><code class="xref py py-obj docutils literal notranslate"><span class="pre">apply_asset_snapshot</span></code></a>(snapshot, asset_root)</p></td>
 <td><p>Pin every file in a snapshot for the rest of the process, so each loads from its version instead, replacing any snapshot already applied.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.clear_asset_snapshot" title="superdex.robotics.clear_asset_snapshot"><code class="xref py py-obj docutils literal notranslate"><span class="pre">clear_asset_snapshot</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.clear_asset_snapshot" title="superdex.robotics.clear_asset_snapshot"><code class="xref py py-obj docutils literal notranslate"><span class="pre">clear_asset_snapshot</span></code></a>()</p></td>
 <td><p>Stop applying the snapshot <a class="reference internal" href="#superdex.robotics.apply_asset_snapshot" title="superdex.robotics.apply_asset_snapshot"><code class="xref py py-func docutils literal notranslate"><span class="pre">apply_asset_snapshot()</span></code></a> applied, so files load from their tips again.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.create_context" title="superdex.robotics.create_context"><code class="xref py py-obj docutils literal notranslate"><span class="pre">create_context</span></code></a>()</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.create_context" title="superdex.robotics.create_context"><code class="xref py py-obj docutils literal notranslate"><span class="pre">create_context</span></code></a>()</p></td>
 <td><p>Create a RoboticsContext.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.register_python_controller" title="superdex.robotics.register_python_controller"><code class="xref py py-obj docutils literal notranslate"><span class="pre">register_python_controller</span></code></a>(bots_ctx, ...)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.register_python_controller" title="superdex.robotics.register_python_controller"><code class="xref py py-obj docutils literal notranslate"><span class="pre">register_python_controller</span></code></a>(bots_ctx, ...)</p></td>
 <td><p>Register a controller type implemented in Python.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.register_python_sensor" title="superdex.robotics.register_python_sensor"><code class="xref py py-obj docutils literal notranslate"><span class="pre">register_python_sensor</span></code></a>(bots_ctx, type_name, ...)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.register_python_sensor" title="superdex.robotics.register_python_sensor"><code class="xref py py-obj docutils literal notranslate"><span class="pre">register_python_sensor</span></code></a>(bots_ctx, type_name, ...)</p></td>
 <td><p>Register a sensor type implemented in Python.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.register_python_actuator" title="superdex.robotics.register_python_actuator"><code class="xref py py-obj docutils literal notranslate"><span class="pre">register_python_actuator</span></code></a>(bots_ctx, ...)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.register_python_actuator" title="superdex.robotics.register_python_actuator"><code class="xref py py-obj docutils literal notranslate"><span class="pre">register_python_actuator</span></code></a>(bots_ctx, ...)</p></td>
 <td><p>Register an actuator type implemented in Python.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.get_python_controller" title="superdex.robotics.get_python_controller"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_python_controller</span></code></a>(bots_ctx, handle)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.get_python_controller" title="superdex.robotics.get_python_controller"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_python_controller</span></code></a>(bots_ctx, handle)</p></td>
 <td><p>Return the Python controller instance behind a handle (created from a type registered via register_python_controller), or None if the handle is not a Python controller.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.get_python_sensor" title="superdex.robotics.get_python_sensor"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_python_sensor</span></code></a>(bots_ctx, handle)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.get_python_sensor" title="superdex.robotics.get_python_sensor"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_python_sensor</span></code></a>(bots_ctx, handle)</p></td>
 <td><p>Return the Python sensor instance behind a handle (created from a type registered via register_python_sensor), or None if the handle is not a Python sensor.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.get_python_actuator" title="superdex.robotics.get_python_actuator"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_python_actuator</span></code></a>(bots_ctx, handle)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.get_python_actuator" title="superdex.robotics.get_python_actuator"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_python_actuator</span></code></a>(bots_ctx, handle)</p></td>
 <td><p>Return the Python actuator instance behind a handle (created from a type registered via register_python_actuator), or None if the handle is not a Python actuator.</p></td>
 </tr>
 </tbody>
@@ -257,53 +263,29 @@
 <p class="rubric">Classes</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.BotFileType" title="superdex.robotics.BotFileType"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BotFileType</span></code></a>(*values)</p></td>
-<td><p>Type of content stored in a .superdex_bot file.</p></td>
-</tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SelfContactFilter" title="superdex.robotics.SelfContactFilter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SelfContactFilter</span></code></a>(*values)</p></td>
-<td><p>Which of a bot's own link pairs collide by default, before its <a class="reference internal" href="#superdex.robotics.BotPrefab.contact_overrides" title="superdex.robotics.BotPrefab.contact_overrides"><code class="xref py py-attr docutils literal notranslate"><span class="pre">contact_overrides</span></code></a>.</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.LinkTransformSpace" title="superdex.robotics.LinkTransformSpace"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LinkTransformSpace</span></code></a>(*values)</p></td>
-<td><p>Reference space for computed link transforms.</p></td>
-</tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerInputKind" title="superdex.robotics.ControllerInputKind"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerInputKind</span></code></a>(*values)</p></td>
-<td><p>What a controller's float input holds (see <a class="reference internal" href="#superdex.robotics.ControllerBase.get_input_kind" title="superdex.robotics.ControllerBase.get_input_kind"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_input_kind()</span></code></a>).</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.CameraExposureMethod" title="superdex.robotics.CameraExposureMethod"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CameraExposureMethod</span></code></a>(*values)</p></td>
-<td><p>How a camera meters its exposure.</p></td>
-</tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.CameraAdaptationSnap" title="superdex.robotics.CameraAdaptationSnap"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CameraAdaptationSnap</span></code></a>(*values)</p></td>
-<td><p>When an auto-exposed camera takes its metered target at once instead of adapting.</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.CameraToneCurve" title="superdex.robotics.CameraToneCurve"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CameraToneCurve</span></code></a>(*values)</p></td>
-<td><p>The curve a camera maps exposed scene luminance to display values with.</p></td>
-</tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.TactileRectProjectionType" title="superdex.robotics.TactileRectProjectionType"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileRectProjectionType</span></code></a>(*values)</p></td>
-<td><p>Geometry used to flatten a tactile spherical cap into a rectangle.</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.TactileRectRasterizationType" title="superdex.robotics.TactileRectRasterizationType"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileRectRasterizationType</span></code></a>(*values)</p></td>
-<td><p>Resampling from projected taxels into the output grid.</p></td>
-</tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.TactileRectOutsidePolicy" title="superdex.robotics.TactileRectOutsidePolicy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileRectOutsidePolicy</span></code></a>(*values)</p></td>
-<td><p>Handling for source taxels outside a configured tactile spherical cap.</p></td>
-</tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorDType" title="superdex.robotics.SensorDType"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorDType</span></code></a>(*values)</p></td>
-<td><p>Scalar representation of one sensor tensor element.</p></td>
-</tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.RoboticsHandle" title="superdex.robotics.RoboticsHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RoboticsHandle</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.RoboticsHandle" title="superdex.robotics.RoboticsHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RoboticsHandle</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Shared base handle for bots, controllers, sensors, and actuators.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.BotHandle" title="superdex.robotics.BotHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BotHandle</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.BotHandle" title="superdex.robotics.BotHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BotHandle</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Distinct handle identifying a bot in its owning <a class="reference internal" href="#superdex.robotics.RoboticsContext" title="superdex.robotics.RoboticsContext"><code class="xref py py-class docutils literal notranslate"><span class="pre">RoboticsContext</span></code></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerHandle" title="superdex.robotics.ControllerHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerHandle</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ControllerHandle" title="superdex.robotics.ControllerHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerHandle</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Distinct handle identifying a controller in its owning <a class="reference internal" href="#superdex.robotics.RoboticsContext" title="superdex.robotics.RoboticsContext"><code class="xref py py-class docutils literal notranslate"><span class="pre">RoboticsContext</span></code></a>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorHandle" title="superdex.robotics.SensorHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorHandle</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorHandle" title="superdex.robotics.SensorHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorHandle</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Distinct handle identifying a sensor in its owning <a class="reference internal" href="#superdex.robotics.RoboticsContext" title="superdex.robotics.RoboticsContext"><code class="xref py py-class docutils literal notranslate"><span class="pre">RoboticsContext</span></code></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ActuatorHandle" title="superdex.robotics.ActuatorHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ActuatorHandle</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ActuatorHandle" title="superdex.robotics.ActuatorHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ActuatorHandle</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Distinct handle identifying an actuator in its owning <a class="reference internal" href="#superdex.robotics.RoboticsContext" title="superdex.robotics.RoboticsContext"><code class="xref py py-class docutils literal notranslate"><span class="pre">RoboticsContext</span></code></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.BotFileType" title="superdex.robotics.BotFileType"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BotFileType</span></code></a>(*values)</p></td>
+<td><p>Type of content stored in a .superdex_bot file.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SelfContactFilter" title="superdex.robotics.SelfContactFilter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SelfContactFilter</span></code></a>(*values)</p></td>
+<td><p>Which of a bot's own link pairs collide by default, before its <a class="reference internal" href="#superdex.robotics.BotPrefab.contact_overrides" title="superdex.robotics.BotPrefab.contact_overrides"><code class="xref py py-attr docutils literal notranslate"><span class="pre">contact_overrides</span></code></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.LinkTransformSpace" title="superdex.robotics.LinkTransformSpace"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LinkTransformSpace</span></code></a>(*values)</p></td>
+<td><p>Reference space for computed link transforms.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.BotJointPrefab" title="superdex.robotics.BotJointPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BotJointPrefab</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Parameters describing a single joint in a bot.</p></td>
@@ -338,44 +320,56 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ComponentBase" title="superdex.robotics.ComponentBase"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ComponentBase</span></code></a></p></td>
 <td><p>Base class for all bots components (controllers, sensors, actuators).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerBase" title="superdex.robotics.ControllerBase"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerBase</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerInputKind" title="superdex.robotics.ControllerInputKind"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerInputKind</span></code></a>(*values)</p></td>
+<td><p>What a controller's float input holds (see <a class="reference internal" href="#superdex.robotics.ControllerBase.get_input_kind" title="superdex.robotics.ControllerBase.get_input_kind"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_input_kind()</span></code></a>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ControllerBase" title="superdex.robotics.ControllerBase"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerBase</span></code></a></p></td>
 <td><p>Base class for all controllers.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ControllerBasicOscPdParams" title="superdex.robotics.ControllerBasicOscPdParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerBasicOscPdParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerBasicOscPdParams" title="superdex.robotics.ControllerBasicOscPdParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerBasicOscPdParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Basic operational-space PD controller parameters.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerBasicOscPdObsv" title="superdex.robotics.ControllerBasicOscPdObsv"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerBasicOscPdObsv</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ControllerBasicOscPdObsv" title="superdex.robotics.ControllerBasicOscPdObsv"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerBasicOscPdObsv</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Observation state — robot state variables read each control step.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ControllerBasicOscPdTarget" title="superdex.robotics.ControllerBasicOscPdTarget"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerBasicOscPdTarget</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerBasicOscPdTarget" title="superdex.robotics.ControllerBasicOscPdTarget"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerBasicOscPdTarget</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Target setpoint for the controller.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerBasicOscPd" title="superdex.robotics.ControllerBasicOscPd"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerBasicOscPd</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ControllerBasicOscPd" title="superdex.robotics.ControllerBasicOscPd"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerBasicOscPd</span></code></a></p></td>
 <td><p>Basic operational-space PD (impedance) controller for robotic arms.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ControllerMochiArticulatedPoseParams" title="superdex.robotics.ControllerMochiArticulatedPoseParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerMochiArticulatedPoseParams</span></code></a>(*args, ...)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerMochiArticulatedPoseParams" title="superdex.robotics.ControllerMochiArticulatedPoseParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerMochiArticulatedPoseParams</span></code></a>(*args, ...)</p></td>
 <td><p>ControllerMochiArticulatedPose parameters.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerMochiArticulatedPoseObsv" title="superdex.robotics.ControllerMochiArticulatedPoseObsv"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerMochiArticulatedPoseObsv</span></code></a>(*args, ...)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ControllerMochiArticulatedPoseObsv" title="superdex.robotics.ControllerMochiArticulatedPoseObsv"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerMochiArticulatedPoseObsv</span></code></a>(*args, ...)</p></td>
 <td><p>Observation state (empty — this controller is target-driven).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ControllerMochiArticulatedPoseTarget" title="superdex.robotics.ControllerMochiArticulatedPoseTarget"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerMochiArticulatedPoseTarget</span></code></a>(*args, ...)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerMochiArticulatedPoseTarget" title="superdex.robotics.ControllerMochiArticulatedPoseTarget"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerMochiArticulatedPoseTarget</span></code></a>(*args, ...)</p></td>
 <td><p>Target to drive the ArticulatedPoseController toward.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerMochiArticulatedPose" title="superdex.robotics.ControllerMochiArticulatedPose"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerMochiArticulatedPose</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ControllerMochiArticulatedPose" title="superdex.robotics.ControllerMochiArticulatedPose"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerMochiArticulatedPose</span></code></a></p></td>
 <td><p>ControllerMochiArticulatedPose -- drives a mochi ArticulatedPoseController via either per-link LocalToParent transforms (converted to world-space targets) or non-root pose DOFs combined with a world-space root transform.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.Bot" title="superdex.robotics.Bot"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Bot</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.Bot" title="superdex.robotics.Bot"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Bot</span></code></a></p></td>
 <td><p>Runtime interface to a bot instance in a <code class="xref py py-class docutils literal notranslate"><span class="pre">Scene</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerBasicJscPdParams" title="superdex.robotics.ControllerBasicJscPdParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerBasicJscPdParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ControllerBasicJscPdParams" title="superdex.robotics.ControllerBasicJscPdParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerBasicJscPdParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Joint-space PD controller parameters.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ControllerBasicJscPdObsv" title="superdex.robotics.ControllerBasicJscPdObsv"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerBasicJscPdObsv</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerBasicJscPdObsv" title="superdex.robotics.ControllerBasicJscPdObsv"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerBasicJscPdObsv</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Observation state — robot state variables read each control step.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerBasicJscPdTarget" title="superdex.robotics.ControllerBasicJscPdTarget"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerBasicJscPdTarget</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ControllerBasicJscPdTarget" title="superdex.robotics.ControllerBasicJscPdTarget"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerBasicJscPdTarget</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Target setpoint for the controller.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.CameraExposureMethod" title="superdex.robotics.CameraExposureMethod"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CameraExposureMethod</span></code></a>(*values)</p></td>
+<td><p>How a camera meters its exposure.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.CameraAdaptationSnap" title="superdex.robotics.CameraAdaptationSnap"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CameraAdaptationSnap</span></code></a>(*values)</p></td>
+<td><p>When an auto-exposed camera takes its metered target at once instead of adapting.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.CameraToneCurve" title="superdex.robotics.CameraToneCurve"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CameraToneCurve</span></code></a>(*values)</p></td>
+<td><p>The curve a camera maps exposed scene luminance to display values with.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorCameraExposure" title="superdex.robotics.SensorCameraExposure"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorCameraExposure</span></code></a>(*args, **kwargs)</p></td>
 <td><p>How a camera exposes, meters, adapts and tone-maps, in renderer-neutral terms.</p></td>
@@ -383,62 +377,74 @@
 <tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorCameraParams" title="superdex.robotics.SensorCameraParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorCameraParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Image size, pinhole intrinsics and clip planes of a rectified camera (no distortion).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorSeedRectMapParams" title="superdex.robotics.SensorSeedRectMapParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorSeedRectMapParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.TactileRectProjectionType" title="superdex.robotics.TactileRectProjectionType"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileRectProjectionType</span></code></a>(*values)</p></td>
+<td><p>Geometry used to flatten a tactile spherical cap into a rectangle.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.TactileRectRasterizationType" title="superdex.robotics.TactileRectRasterizationType"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileRectRasterizationType</span></code></a>(*values)</p></td>
+<td><p>Resampling from projected taxels into the output grid.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.TactileRectOutsidePolicy" title="superdex.robotics.TactileRectOutsidePolicy"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileRectOutsidePolicy</span></code></a>(*values)</p></td>
+<td><p>Handling for source taxels outside a configured tactile spherical cap.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorSeedRectMapParams" title="superdex.robotics.SensorSeedRectMapParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorSeedRectMapParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Fixed geometry for a SEED force RectMap sensor.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorSeedV1MLPParams" title="superdex.robotics.SensorSeedV1MLPParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorSeedV1MLPParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorSeedV1MLPParams" title="superdex.robotics.SensorSeedV1MLPParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorSeedV1MLPParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>SEED tactile sensor parameters.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorSeedV1MLPResult" title="superdex.robotics.SensorSeedV1MLPResult"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorSeedV1MLPResult</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorSeedV1MLPResult" title="superdex.robotics.SensorSeedV1MLPResult"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorSeedV1MLPResult</span></code></a>(*args, **kwargs)</p></td>
 <td><p>SEED tactile sensor result.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorTemporalWindowParams" title="superdex.robotics.SensorTemporalWindowParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorTemporalWindowParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorTemporalWindowParams" title="superdex.robotics.SensorTemporalWindowParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorTemporalWindowParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Fixed oldest-first rolling-window configuration.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorRandomParams" title="superdex.robotics.SensorRandomParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorRandomParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorRandomParams" title="superdex.robotics.SensorRandomParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorRandomParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Episode seed and stable acquisition stream identity.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorDelayLineParams" title="superdex.robotics.SensorDelayLineParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorDelayLineParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorDelayLineParams" title="superdex.robotics.SensorDelayLineParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorDelayLineParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Time-domain delay configuration, with optional seeded jitter.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorGaussianNoiseParams" title="superdex.robotics.SensorGaussianNoiseParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorGaussianNoiseParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorGaussianNoiseParams" title="superdex.robotics.SensorGaussianNoiseParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorGaussianNoiseParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Additive zero-mean Gaussian noise parameters.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorJointEncoderParams" title="superdex.robotics.SensorJointEncoderParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorJointEncoderParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorJointEncoderParams" title="superdex.robotics.SensorJointEncoderParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorJointEncoderParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Joint-encoder configuration.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorUniformNoiseParams" title="superdex.robotics.SensorUniformNoiseParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorUniformNoiseParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorUniformNoiseParams" title="superdex.robotics.SensorUniformNoiseParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorUniformNoiseParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Additive uniform noise parameters.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorOutlierInjectionParams" title="superdex.robotics.SensorOutlierInjectionParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorOutlierInjectionParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorOutlierInjectionParams" title="superdex.robotics.SensorOutlierInjectionParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorOutlierInjectionParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Outlier injection parameters.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorSceneStateParams" title="superdex.robotics.SensorSceneStateParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorSceneStateParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorSceneStateParams" title="superdex.robotics.SensorSceneStateParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorSceneStateParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Which actors a scene state captures, and when.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.TactileTaxelLayout" title="superdex.robotics.TactileTaxelLayout"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileTaxelLayout</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.TactileTaxelLayout" title="superdex.robotics.TactileTaxelLayout"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileTaxelLayout</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Ordered, sensor-link-frame positions for a tactile taxel layout.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.TactileTaxelForces" title="superdex.robotics.TactileTaxelForces"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileTaxelForces</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.TactileTaxelForces" title="superdex.robotics.TactileTaxelForces"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileTaxelForces</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Dense per-taxel force observation for one tactile site.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.TactileAggregateForce" title="superdex.robotics.TactileAggregateForce"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileAggregateForce</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.TactileAggregateForce" title="superdex.robotics.TactileAggregateForce"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileAggregateForce</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Aggregate force observation for one tactile site.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.TactileAggregateWrench" title="superdex.robotics.TactileAggregateWrench"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileAggregateWrench</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.TactileAggregateWrench" title="superdex.robotics.TactileAggregateWrench"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileAggregateWrench</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Aggregate wrench observation for one tactile site.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.TactileHemisphereRectParams" title="superdex.robotics.TactileHemisphereRectParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileHemisphereRectParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.TactileHemisphereRectParams" title="superdex.robotics.TactileHemisphereRectParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileHemisphereRectParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Configuration for mapping a tactile spherical cap to a rectangle.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.TactileRectProjectionMap" title="superdex.robotics.TactileRectProjectionMap"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileRectProjectionMap</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.TactileRectProjectionMap" title="superdex.robotics.TactileRectProjectionMap"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileRectProjectionMap</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Resolved, immutable mapping from an ordered taxel layout to a rectangular grid.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.TactileForceGrid" title="superdex.robotics.TactileForceGrid"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileForceGrid</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.TactileForceGrid" title="superdex.robotics.TactileForceGrid"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TactileForceGrid</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Rectangular tactile force grid for one site.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ControllerBasicJscPd" title="superdex.robotics.ControllerBasicJscPd"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerBasicJscPd</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerBasicJscPd" title="superdex.robotics.ControllerBasicJscPd"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerBasicJscPd</span></code></a></p></td>
 <td><p>A simple PD controller written in joint space.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorDType" title="superdex.robotics.SensorDType"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorDType</span></code></a>(*values)</p></td>
+<td><p>Scalar representation of one sensor tensor element.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorAxis" title="superdex.robotics.SensorAxis"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorAxis</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Meaning of one tensor dimension.</p></td>
@@ -517,6 +523,36 @@
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.BaseSceneParams" title="superdex.robotics.BaseSceneParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BaseSceneParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Scene definition within a .superdex_scene.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerOscV3Params" title="superdex.robotics.ControllerOscV3Params"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerOscV3Params</span></code></a>(*args, **kwargs)</p></td>
+<td><p>Parameters for <a class="reference internal" href="#superdex.robotics.ControllerOscV3" title="superdex.robotics.ControllerOscV3"><code class="xref py py-class docutils literal notranslate"><span class="pre">ControllerOscV3</span></code></a>, the Mochi adapter of the shared constrained operational-space controller (superdex::control::OscQpController).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ControllerOscV3Obsv" title="superdex.robotics.ControllerOscV3Obsv"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerOscV3Obsv</span></code></a>(*args, **kwargs)</p></td>
+<td><p>Robot state consumed by <a class="reference internal" href="#superdex.robotics.ControllerOscV3" title="superdex.robotics.ControllerOscV3"><code class="xref py py-class docutils literal notranslate"><span class="pre">ControllerOscV3</span></code></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerOscV3Target" title="superdex.robotics.ControllerOscV3Target"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerOscV3Target</span></code></a>(*args, **kwargs)</p></td>
+<td><p>Goal for <a class="reference internal" href="#superdex.robotics.ControllerOscV3" title="superdex.robotics.ControllerOscV3"><code class="xref py py-class docutils literal notranslate"><span class="pre">ControllerOscV3</span></code></a> and <a class="reference internal" href="#superdex.robotics.ControllerJscV3" title="superdex.robotics.ControllerJscV3"><code class="xref py py-class docutils literal notranslate"><span class="pre">ControllerJscV3</span></code></a>: a task-frame pose for pose-driven specs (osc_qp, or jsc with ik); joint positions for a jsc spec without ik.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ControllerOscV3FilterReference" title="superdex.robotics.ControllerOscV3FilterReference"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerOscV3FilterReference</span></code></a>(*args, **kwargs)</p></td>
+<td><p>The pose trajectory filter's state at the last update, in the articulation-root frame (for a mounted arm its base, the frame of the robot host's target poses and plans): the reference it sampled, its twist and acceleration (world-aligned at the task frame), and the goal it plans toward.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerOscV3" title="superdex.robotics.ControllerOscV3"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerOscV3</span></code></a></p></td>
+<td><p>Constrained operational-space controller shared with the ROS 2 stack.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.JointSpaceIkControllerParams" title="superdex.robotics.JointSpaceIkControllerParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">JointSpaceIkControllerParams</span></code></a>(*args, **kwargs)</p></td>
+<td><p>Parameters for <a class="reference internal" href="#superdex.robotics.JointSpaceIkController" title="superdex.robotics.JointSpaceIkController"><code class="xref py py-class docutils literal notranslate"><span class="pre">JointSpaceIkController</span></code></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.JointSpaceIkDiagnostics" title="superdex.robotics.JointSpaceIkDiagnostics"><code class="xref py py-obj docutils literal notranslate"><span class="pre">JointSpaceIkDiagnostics</span></code></a>(*args, **kwargs)</p></td>
+<td><p>The last IK solve's outcome, from <a class="reference internal" href="#superdex.robotics.JointSpaceIkController.get_ik_diagnostics" title="superdex.robotics.JointSpaceIkController.get_ik_diagnostics"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_ik_diagnostics()</span></code></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ControllerJscV3" title="superdex.robotics.ControllerJscV3"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerJscV3</span></code></a></p></td>
+<td><p>Shared joint-space controller (a jsc spec), with the binding of <a class="reference internal" href="#superdex.robotics.ControllerOscV3" title="superdex.robotics.ControllerOscV3"><code class="xref py py-class docutils literal notranslate"><span class="pre">ControllerOscV3</span></code></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.JointSpaceIkControllerObsv" title="superdex.robotics.JointSpaceIkControllerObsv"><code class="xref py py-obj docutils literal notranslate"><span class="pre">JointSpaceIkControllerObsv</span></code></a>(*args, **kwargs)</p></td>
+<td><p>Measured state consumed by <a class="reference internal" href="#superdex.robotics.JointSpaceIkController" title="superdex.robotics.JointSpaceIkController"><code class="xref py py-class docutils literal notranslate"><span class="pre">JointSpaceIkController</span></code></a>, in the order of its parameters' joint lists.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.JointSpaceIkController" title="superdex.robotics.JointSpaceIkController"><code class="xref py py-obj docutils literal notranslate"><span class="pre">JointSpaceIkController</span></code></a></p></td>
+<td><p>Differential IK streaming into the shared joint-space controller, over one robot model.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ControllerEntry" title="superdex.robotics.ControllerEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ControllerEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A controller instance to create and attach to a bot.</p></td>
@@ -3029,6 +3065,58 @@ LoadBotScenePrefabFromFile; new scenes and all saves use the nested form.)</p>
 </dd></dl>
 
 <dl class="py class">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerJscV3">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">ControllerJscV3</span></span><a class="headerlink" href="#superdex.robotics.ControllerJscV3" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#superdex.robotics.ControllerOscV3" title="superdex.robotics.ControllerOscV3"><code class="xref py py-class docutils literal notranslate"><span class="pre">ControllerOscV3</span></code></a></p>
+<p>Shared joint-space controller (a jsc spec), with the binding of
+<a class="reference internal" href="#superdex.robotics.ControllerOscV3" title="superdex.robotics.ControllerOscV3"><code class="xref py py-class docutils literal notranslate"><span class="pre">ControllerOscV3</span></code></a>.</p>
+<p>With the spec’s ik section the target is the task-frame pose, which differential
+IK turns into the joint reference; without it the target is the controlled DOFs’
+positions, which the spec’s joint trajectory filter (or setpoint) tracks.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerJscV3.get_ik_diagnostics">
+<span class="sig-name descname"><span class="pre">get_ik_diagnostics</span></span><a class="headerlink" href="#superdex.robotics.ControllerJscV3.get_ik_diagnostics" title="Permalink to this definition"></a></dt>
+<dd><p>Diagnostics of the last IK solve; default without ik.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Diagnostics.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerJscV3.get_last_ik_status">
+<span class="sig-name descname"><span class="pre">get_last_ik_status</span></span><a class="headerlink" href="#superdex.robotics.ControllerJscV3.get_last_ik_status" title="Permalink to this definition"></a></dt>
+<dd><p>Status of the last IK update as a superdex::control::Status integer; 0 is Ok
+(also without ik). An IK failure holds the reference and is not a controller
+failure.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Last IK status.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerJscV3.get_last_reference_positions">
+<span class="sig-name descname"><span class="pre">get_last_reference_positions</span></span><a class="headerlink" href="#superdex.robotics.ControllerJscV3.get_last_reference_positions" title="Permalink to this definition"></a></dt>
+<dd><p>Joint reference of the last update, in
+<a class="reference internal" href="#superdex.robotics.ControllerOscV3.get_controlled_dofs" title="superdex.robotics.ControllerOscV3.get_controlled_dofs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_controlled_dofs()</span></code></a> order.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Reference positions; empty before the first update.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerJscV3.type_name">
+<span class="sig-name descname"><span class="pre">type_name</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;nanobind.nb_func</span> <span class="pre">object&gt;</span></em><a class="headerlink" href="#superdex.robotics.ControllerJscV3.type_name" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="superdex.robotics.ControllerMochiArticulatedPose">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">ControllerMochiArticulatedPose</span></span><a class="headerlink" href="#superdex.robotics.ControllerMochiArticulatedPose" title="Permalink to this definition"></a></dt>
 <dd><p>Bases: <a class="reference internal" href="#superdex.robotics.ControllerBase" title="superdex.robotics.ControllerBase"><code class="xref py py-class docutils literal notranslate"><span class="pre">ControllerBase</span></code></a></p>
@@ -3173,6 +3261,619 @@ false, an existing controller causes an error.</p>
 <dt class="sig sig-object py" id="superdex.robotics.ControllerMochiArticulatedPoseTarget.world_from_root">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">world_from_root</span></span><a class="headerlink" href="#superdex.robotics.ControllerMochiArticulatedPoseTarget.world_from_root" title="Permalink to this definition"></a></dt>
 <dd><p>Root link pose in world frame</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">ControllerOscV3</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#superdex.robotics.ControllerBase" title="superdex.robotics.ControllerBase"><code class="xref py py-class docutils literal notranslate"><span class="pre">ControllerBase</span></code></a></p>
+<p>Constrained operational-space controller shared with the ROS 2 stack.</p>
+<p>The chain from the base link to the EE link is controlled and every other
+articulated DOF is passive, so the hand’s mass and motion enter the dynamics. A
+time-optimal, jerk-limited trajectory filter shapes the goal, and a QP enforces
+joint position, velocity, and effort limits.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.compute_output">
+<span class="sig-name descname"><span class="pre">compute_output</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.compute_output" title="Permalink to this definition"></a></dt>
+<dd><p>Compute efforts for all actor DOFs and advance the controller clock by
+controlDt.</p>
+<p>A controller failure is not an error: the efforts are then the fault-policy
+command and <a class="reference internal" href="#superdex.robotics.ControllerOscV3.did_last_update_fail" title="superdex.robotics.ControllerOscV3.did_last_update_fail"><code class="xref py py-meth docutils literal notranslate"><span class="pre">did_last_update_fail()</span></code></a>
+reports it. Errors are reserved for misuse, such as mismatched observations or
+missing params.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>obsv</strong> (<a class="reference internal" href="#superdex.robotics.ControllerOscV3Obsv" title="superdex.robotics.ControllerOscV3Obsv"><em>ControllerOscV3Obsv</em></a>) – Current robot state.</p></li>
+<li><p><strong>target</strong> (<a class="reference internal" href="#superdex.robotics.ControllerOscV3Target" title="superdex.robotics.ControllerOscV3Target"><em>ControllerOscV3Target</em></a>) – Task-frame goal.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Efforts for all DOFs [Nm]; passive DOFs are zero.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>Error</strong> – If an error occurs.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.did_last_update_fail">
+<span class="sig-name descname"><span class="pre">did_last_update_fail</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.did_last_update_fail" title="Permalink to this definition"></a></dt>
+<dd><p>Whether the last update failed.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>True when the last update did not return Ok.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.get_active_plan_json">
+<span class="sig-name descname"><span class="pre">get_active_plan_json</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.get_active_plan_json" title="Permalink to this definition"></a></dt>
+<dd><p>The plan the pose trajectory filter follows (the OSC task’s, or the IK target
+filter’s), in the articulation-root frame, as
+superdex::control::SerializePosePlanRecord JSON: the record the robot host
+publishes on ~/plans, numbers round-trip exact.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Plan JSON; empty before an update or without a pose filter.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.get_active_trajectory_id">
+<span class="sig-name descname"><span class="pre">get_active_trajectory_id</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.get_active_trajectory_id" title="Permalink to this definition"></a></dt>
+<dd><p>UUID of the trajectory that produced the last command.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Trajectory ID in canonical 8-4-4-4-12 form.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.get_controlled_dofs">
+<span class="sig-name descname"><span class="pre">get_controlled_dofs</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.get_controlled_dofs" title="Permalink to this definition"></a></dt>
+<dd><p>Get the controlled DOF indices.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Span of DOF indices.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.get_controlled_links">
+<span class="sig-name descname"><span class="pre">get_controlled_links</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.get_controlled_links" title="Permalink to this definition"></a></dt>
+<dd><p>Get the controlled link indices.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Span of link indices.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.get_current_observations_from_mochi">
+<span class="sig-name descname"><span class="pre">get_current_observations_from_mochi</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.get_current_observations_from_mochi" title="Permalink to this definition"></a></dt>
+<dd><p>Read the current robot state from the Mochi actor.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Observation populated from the actor.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>Error</strong> – If an error occurs.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.get_ee_link_index">
+<span class="sig-name descname"><span class="pre">get_ee_link_index</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.get_ee_link_index" title="Permalink to this definition"></a></dt>
+<dd><p>Get the end-effector link index.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>EE link index.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.get_last_compute_seconds">
+<span class="sig-name descname"><span class="pre">get_last_compute_seconds</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.get_last_compute_seconds" title="Permalink to this definition"></a></dt>
+<dd><p>Wall-clock cost of the last update [s].</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Compute time [s].</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.get_last_effort_limit_active">
+<span class="sig-name descname"><span class="pre">get_last_effort_limit_active</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.get_last_effort_limit_active" title="Permalink to this definition"></a></dt>
+<dd><p>Whether an effort limit was active in the last solve.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>True when active.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.get_last_filter_reference">
+<span class="sig-name descname"><span class="pre">get_last_filter_reference</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.get_last_filter_reference" title="Permalink to this definition"></a></dt>
+<dd><p>The pose trajectory filter’s state at the last update.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Filter reference; not valid before an update or without a pose filter.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.get_last_max_constraint_violation">
+<span class="sig-name descname"><span class="pre">get_last_max_constraint_violation</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.get_last_max_constraint_violation" title="Permalink to this definition"></a></dt>
+<dd><p>Largest hard-constraint violation of the last solve.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Maximum violation.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.get_last_position_limit_active">
+<span class="sig-name descname"><span class="pre">get_last_position_limit_active</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.get_last_position_limit_active" title="Permalink to this definition"></a></dt>
+<dd><p>Whether a position limit was active in the last solve.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>True when active.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.get_last_qp_dual_residual">
+<span class="sig-name descname"><span class="pre">get_last_qp_dual_residual</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.get_last_qp_dual_residual" title="Permalink to this definition"></a></dt>
+<dd><p>OSQP dual residual of the last solve.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Dual residual.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.get_last_qp_iterations">
+<span class="sig-name descname"><span class="pre">get_last_qp_iterations</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.get_last_qp_iterations" title="Permalink to this definition"></a></dt>
+<dd><p>OSQP iterations of the last solve.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Iteration count.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.get_last_qp_primal_residual">
+<span class="sig-name descname"><span class="pre">get_last_qp_primal_residual</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.get_last_qp_primal_residual" title="Permalink to this definition"></a></dt>
+<dd><p>OSQP primal residual of the last solve.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Primal residual.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.get_last_reference_pose">
+<span class="sig-name descname"><span class="pre">get_last_reference_pose</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.get_last_reference_pose" title="Permalink to this definition"></a></dt>
+<dd><p>Filtered task reference used by the last update, in the articulation-root frame.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Reference pose.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.get_last_status">
+<span class="sig-name descname"><span class="pre">get_last_status</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.get_last_status" title="Permalink to this definition"></a></dt>
+<dd><p>Status of the last update as a superdex::control::Status integer; 0 is Ok.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Last status.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.get_last_velocity_limit_active">
+<span class="sig-name descname"><span class="pre">get_last_velocity_limit_active</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.get_last_velocity_limit_active" title="Permalink to this definition"></a></dt>
+<dd><p>Whether a velocity limit was active in the last solve.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>True when active.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.get_params">
+<span class="sig-name descname"><span class="pre">get_params</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.get_params" title="Permalink to this definition"></a></dt>
+<dd><p>Get controller parameters.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>A copy of the parameters.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.get_setup_json">
+<span class="sig-name descname"><span class="pre">get_setup_json</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.get_setup_json" title="Permalink to this definition"></a></dt>
+<dd><p>the spec after
+<a class="reference internal" href="#superdex.robotics.ControllerOscV3Params.spec_overrides" title="superdex.robotics.ControllerOscV3Params.spec_overrides"><code class="xref py py-attr docutils literal notranslate"><span class="pre">spec_overrides</span></code></a>, the binding,
+and the URDFs, with the current control step.
+superdex::control::CreateController rebuilds the same controller from it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Setup JSON, or empty before
+<a class="reference internal" href="#superdex.robotics.ControllerOscV3.set_params" title="superdex.robotics.ControllerOscV3.set_params"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_params()</span></code></a> succeeds.</p>
+</dd>
+<dt class="field-even">Type<span class="colon">:</span></dt>
+<dd class="field-even"><p>The setup the controller was built from, as self-contained JSON</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.initialize">
+<span class="sig-name descname"><span class="pre">initialize</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.initialize" title="Permalink to this definition"></a></dt>
+<dd><p>Resolve the base and EE links. Call before
+<a class="reference internal" href="#superdex.robotics.ControllerOscV3.set_params" title="superdex.robotics.ControllerOscV3.set_params"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_params()</span></code></a>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>base_link_name</strong> (<em>str</em>) – Base link (root of the controlled chain).</p></li>
+<li><p><strong>ee_link_name</strong> (<em>str</em>) – End-effector link.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>Error</strong> – If an error occurs.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.reset">
+<span class="sig-name descname"><span class="pre">reset</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.reset" title="Permalink to this definition"></a></dt>
+<dd><p>Restart from the next observed state (references hold it, fault latch clears).</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.set_control_dt">
+<span class="sig-name descname"><span class="pre">set_control_dt</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.set_control_dt" title="Permalink to this definition"></a></dt>
+<dd><p>how far each
+<a class="reference internal" href="#superdex.robotics.ControllerOscV3.compute_output" title="superdex.robotics.ControllerOscV3.compute_output"><code class="xref py py-meth docutils literal notranslate"><span class="pre">compute_output()</span></code></a> advances the
+controller clock and the step of the QP’s one-step bounds. Simulators call it
+when they step the controller at another rate.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>dt</strong> (<em>float</em>) – Control step [s].</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>Error</strong> – If an error occurs.</p>
+</dd>
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Set the control step</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.set_params">
+<span class="sig-name descname"><span class="pre">set_params</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3.set_params" title="Permalink to this definition"></a></dt>
+<dd><p>Build the robot model and controller from params.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>params</strong> (<a class="reference internal" href="#superdex.robotics.ControllerOscV3Params" title="superdex.robotics.ControllerOscV3Params"><em>ControllerOscV3Params</em></a>) – New parameters.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>Error</strong> – If an error occurs.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3.type_name">
+<span class="sig-name descname"><span class="pre">type_name</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;nanobind.nb_func</span> <span class="pre">object&gt;</span></em><a class="headerlink" href="#superdex.robotics.ControllerOscV3.type_name" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3FilterReference">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">ControllerOscV3FilterReference</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.robotics.ControllerOscV3FilterReference" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>The pose trajectory filter’s state at the last update, in the articulation-root
+frame (for a mounted arm its base, the frame of the robot host’s target poses
+and plans): the reference it sampled, its twist and acceleration (world-aligned
+at the task frame), and the goal it plans toward. With a jsc spec and ik this is
+the filter’s output, which the IK then follows.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3FilterReference.angular_acceleration">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">angular_acceleration</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3FilterReference.angular_acceleration" title="Permalink to this definition"></a></dt>
+<dd><p>Reference angular acceleration [rad/s^2].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3FilterReference.angular_velocity">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">angular_velocity</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3FilterReference.angular_velocity" title="Permalink to this definition"></a></dt>
+<dd><p>Reference angular velocity [rad/s].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3FilterReference.goal">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">goal</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3FilterReference.goal" title="Permalink to this definition"></a></dt>
+<dd><p>Goal pose the active plan ends at, at rest.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3FilterReference.linear_acceleration">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">linear_acceleration</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3FilterReference.linear_acceleration" title="Permalink to this definition"></a></dt>
+<dd><p>Reference linear acceleration [m/s^2].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3FilterReference.linear_velocity">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">linear_velocity</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3FilterReference.linear_velocity" title="Permalink to this definition"></a></dt>
+<dd><p>Reference linear velocity [m/s].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3FilterReference.pose">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">pose</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3FilterReference.pose" title="Permalink to this definition"></a></dt>
+<dd><p>Reference pose.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3FilterReference.valid">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">valid</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3FilterReference.valid" title="Permalink to this definition"></a></dt>
+<dd><p>False before the first update after a reset, and for specs without a pose
+filter.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Obsv">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">ControllerOscV3Obsv</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Obsv" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Robot state consumed by <a class="reference internal" href="#superdex.robotics.ControllerOscV3" title="superdex.robotics.ControllerOscV3"><code class="xref py py-class docutils literal notranslate"><span class="pre">ControllerOscV3</span></code></a>.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Obsv.dof_positions">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">dof_positions</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Obsv.dof_positions" title="Permalink to this definition"></a></dt>
+<dd><p>All articulated DOF positions [rad or m].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Obsv.dof_velocities">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">dof_velocities</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Obsv.dof_velocities" title="Permalink to this definition"></a></dt>
+<dd><p>All articulated DOF velocities [rad/s or m/s].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Obsv.world_from_root">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">world_from_root</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Obsv.world_from_root" title="Permalink to this definition"></a></dt>
+<dd><p>Root-link pose in the simulation world frame.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Params">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">ControllerOscV3Params</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Params" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Parameters for <a class="reference internal" href="#superdex.robotics.ControllerOscV3" title="superdex.robotics.ControllerOscV3"><code class="xref py py-class docutils literal notranslate"><span class="pre">ControllerOscV3</span></code></a>, the Mochi adapter of
+the shared constrained operational-space controller
+(superdex::control::OscQpController).</p>
+<p>The controller’s behavior (rotor inertia, limits, gains, filter limits, weights,
+margins, and solver settings) comes from <a class="reference internal" href="#superdex.robotics.ControllerOscV3Params.spec_path" title="superdex.robotics.ControllerOscV3Params.spec_path"><code class="xref py py-attr docutils literal notranslate"><span class="pre">spec_path</span></code></a>, the same
+superdex::control spec the robot loads. These fields only bind it to the
+simulation.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Params.actuator_model_path">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">actuator_model_path</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Params.actuator_model_path" title="Permalink to this definition"></a></dt>
+<dd><p>it adds its
+gravity after the command, so the effort limits bound both. Required for
+“exclude_actuator_model”; not allowed with “full”.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Model the actuator compensates internally (e.g. the bare arm)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Params.control_dt">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">control_dt</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Params.control_dt" title="Permalink to this definition"></a></dt>
+<dd><p>advances the controller clock per
+<a class="reference internal" href="#superdex.robotics.ControllerOscV3.compute_output" title="superdex.robotics.ControllerOscV3.compute_output"><code class="xref py py-meth docutils literal notranslate"><span class="pre">compute_output()</span></code></a> and sets the QP’s
+one-step bounds [s]. <a class="reference internal" href="#superdex.robotics.ControllerOscV3.set_control_dt" title="superdex.robotics.ControllerOscV3.set_control_dt"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_control_dt()</span></code></a>
+replaces it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Control step</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Params.ee_link_from_ee">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">ee_link_from_ee</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Params.ee_link_from_ee" title="Permalink to this definition"></a></dt>
+<dd><p>Pose of the controlled task frame in the EE link frame.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Params.emulate_actuator_gravity">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">emulate_actuator_gravity</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Params.emulate_actuator_gravity" title="Permalink to this definition"></a></dt>
+<dd><p>Add the actuator model’s gravity to the applied efforts, reproducing an actuator
+that compensates its own model internally (e.g. the Franka). Requires
+<a class="reference internal" href="#superdex.robotics.ControllerOscV3Params.actuator_model_path" title="superdex.robotics.ControllerOscV3Params.actuator_model_path"><code class="xref py py-attr docutils literal notranslate"><span class="pre">actuator_model_path</span></code></a>.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Params.fault_policy">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">fault_policy</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Params.fault_policy" title="Permalink to this definition"></a></dt>
+<dd><p>“return_error” (efforts are gravity only) or “hold_position”
+(latched joint hold, with the spec’s hold gains, until
+<a class="reference internal" href="#superdex.robotics.ControllerOscV3.reset" title="superdex.robotics.ControllerOscV3.reset"><code class="xref py py-meth docutils literal notranslate"><span class="pre">reset()</span></code></a>). Either way
+<a class="reference internal" href="#superdex.robotics.ControllerOscV3.did_last_update_fail" title="superdex.robotics.ControllerOscV3.did_last_update_fail"><code class="xref py py-meth docutils literal notranslate"><span class="pre">did_last_update_fail()</span></code></a> reports the
+failure.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Failure handling</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Params.gravity_compensation">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">gravity_compensation</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Params.gravity_compensation" title="Permalink to this definition"></a></dt>
+<dd><p>“full”, “none”, or “exclude_actuator_model”.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Gravity the controller commands</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Params.load_center_of_mass">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">load_center_of_mass</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Params.load_center_of_mass" title="Permalink to this definition"></a></dt>
+<dd><p>Lumped payload center of mass in
+<a class="reference internal" href="#superdex.robotics.ControllerOscV3Params.load_frame" title="superdex.robotics.ControllerOscV3Params.load_frame"><code class="xref py py-attr docutils literal notranslate"><span class="pre">load_frame</span></code></a> [m].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Params.load_frame">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">load_frame</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Params.load_frame" title="Permalink to this definition"></a></dt>
+<dd><p>Frame of an optional payload lumped into the actuator model, as given to
+libfranka set_load. Empty disables the load.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Params.load_from_file">
+<span class="sig-name descname"><span class="pre">load_from_file</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;nanobind.nb_func</span> <span class="pre">object&gt;</span></em><a class="headerlink" href="#superdex.robotics.ControllerOscV3Params.load_from_file" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Params.load_inertia">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">load_inertia</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Params.load_inertia" title="Permalink to this definition"></a></dt>
+<dd><p>Lumped payload inertia about its center of mass, in
+<a class="reference internal" href="#superdex.robotics.ControllerOscV3Params.load_frame" title="superdex.robotics.ControllerOscV3Params.load_frame"><code class="xref py py-attr docutils literal notranslate"><span class="pre">load_frame</span></code></a> axes: [ixx, iyy,
+izz, ixy, ixz, iyz] [kg*m^2]. Empty is zero.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Params.load_mass">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">load_mass</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Params.load_mass" title="Permalink to this definition"></a></dt>
+<dd><p>Lumped payload mass [kg].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Params.model_path">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">model_path</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Params.model_path" title="Permalink to this definition"></a></dt>
+<dd><p>URDF whose joints and root match the actor. Relative paths resolve against the
+params file.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Params.save_to_file">
+<span class="sig-name descname"><span class="pre">save_to_file</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Params.save_to_file" title="Permalink to this definition"></a></dt>
+<dd><p>Save controller parameters to a JSON file.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>path</strong> (<em>str</em>) – Destination file path.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>Error</strong> – If an error occurs.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Params.spec_overrides">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">spec_overrides</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Params.spec_overrides" title="Permalink to this definition"></a></dt>
+<dd><p>Optional JSON merge patch applied to the spec, e.g. randomized gains. Empty
+applies none; unknown keys are errors.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Params.spec_path">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">spec_path</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Params.spec_path" title="Permalink to this definition"></a></dt>
+<dd><p>superdex::control controller spec (JSON) shared with the robot. Relative paths
+resolve against the params file.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Params.world_gravity">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">world_gravity</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Params.world_gravity" title="Permalink to this definition"></a></dt>
+<dd><p>Gravity acceleration in the simulation world frame [m/s^2].</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Target">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">ControllerOscV3Target</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Target" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Goal for <a class="reference internal" href="#superdex.robotics.ControllerOscV3" title="superdex.robotics.ControllerOscV3"><code class="xref py py-class docutils literal notranslate"><span class="pre">ControllerOscV3</span></code></a> and
+<a class="reference internal" href="#superdex.robotics.ControllerJscV3" title="superdex.robotics.ControllerJscV3"><code class="xref py py-class docutils literal notranslate"><span class="pre">ControllerJscV3</span></code></a>: a task-frame pose for pose-driven
+specs (osc_qp, or jsc with ik); joint positions for a jsc spec without ik.</p>
+<p>A changed pose or joint goal replans from the current reference (the spec’s
+filter). With a jsc spec in setpoint mode, joint positions with velocities are a
+streamed reference instead: every call tracks them as given, which is how a
+policy commands q_r = q_ref + delta with dq_r = dq_ref; positions alone hold a
+setpoint. Joint fields are in
+<a class="reference internal" href="#superdex.robotics.ControllerOscV3.get_controlled_dofs" title="superdex.robotics.ControllerOscV3.get_controlled_dofs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_controlled_dofs()</span></code></a> order.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Target.joint_accelerations">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">joint_accelerations</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Target.joint_accelerations" title="Permalink to this definition"></a></dt>
+<dd><p>Setpoint mode only, with
+<a class="reference internal" href="#superdex.robotics.ControllerOscV3Target.joint_velocities" title="superdex.robotics.ControllerOscV3Target.joint_velocities"><code class="xref py py-attr docutils literal notranslate"><span class="pre">joint_velocities</span></code></a>: reference
+accelerations; empty is zero. The spec’s acceleration_feed_forward decides
+whether the law uses them [rad/s^2 or m/s^2].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Target.joint_positions">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">joint_positions</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Target.joint_positions" title="Permalink to this definition"></a></dt>
+<dd><p>Joint positions [rad or m].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Target.joint_velocities">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">joint_velocities</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Target.joint_velocities" title="Permalink to this definition"></a></dt>
+<dd><p>reference velocities; empty holds
+<a class="reference internal" href="#superdex.robotics.ControllerOscV3Target.joint_positions" title="superdex.robotics.ControllerOscV3Target.joint_positions"><code class="xref py py-attr docutils literal notranslate"><span class="pre">joint_positions</span></code></a> [rad/s or m/s].</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Setpoint mode only</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.ControllerOscV3Target.root_from_target_ee">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">root_from_target_ee</span></span><a class="headerlink" href="#superdex.robotics.ControllerOscV3Target.root_from_target_ee" title="Permalink to this definition"></a></dt>
+<dd><p>Goal pose of the task frame in the articulation-root frame.</p>
 </dd></dl>
 
 </dd></dl>
@@ -4496,11 +5197,6 @@ external synchronization if any access mutates the array or its exported storage
 external synchronization if any access mutates the array or its exported storage.</p>
 </div>
 <dl class="py attribute">
-<dt class="sig sig-object py" id="superdex.robotics.DynamicArraySensorGraphNodeView.append">
-<span class="sig-name descname"><span class="pre">append</span></span><a class="headerlink" href="#superdex.robotics.DynamicArraySensorGraphNodeView.append" title="Permalink to this definition"></a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
 <dt class="sig sig-object py" id="superdex.robotics.DynamicArraySensorGraphNodeView.capacity">
 <span class="sig-name descname"><span class="pre">capacity</span></span><a class="headerlink" href="#superdex.robotics.DynamicArraySensorGraphNodeView.capacity" title="Permalink to this definition"></a></dt>
 <dd></dd></dl>
@@ -4516,11 +5212,6 @@ external synchronization if any access mutates the array or its exported storage
 <dd></dd></dl>
 
 <dl class="py attribute">
-<dt class="sig sig-object py" id="superdex.robotics.DynamicArraySensorGraphNodeView.extend">
-<span class="sig-name descname"><span class="pre">extend</span></span><a class="headerlink" href="#superdex.robotics.DynamicArraySensorGraphNodeView.extend" title="Permalink to this definition"></a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
 <dt class="sig sig-object py" id="superdex.robotics.DynamicArraySensorGraphNodeView.reserve">
 <span class="sig-name descname"><span class="pre">reserve</span></span><a class="headerlink" href="#superdex.robotics.DynamicArraySensorGraphNodeView.reserve" title="Permalink to this definition"></a></dt>
 <dd></dd></dl>
@@ -4533,11 +5224,6 @@ external synchronization if any access mutates the array or its exported storage
 <dl class="py attribute">
 <dt class="sig sig-object py" id="superdex.robotics.DynamicArraySensorGraphNodeView.size">
 <span class="sig-name descname"><span class="pre">size</span></span><a class="headerlink" href="#superdex.robotics.DynamicArraySensorGraphNodeView.size" title="Permalink to this definition"></a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="superdex.robotics.DynamicArraySensorGraphNodeView.tolist">
-<span class="sig-name descname"><span class="pre">tolist</span></span><a class="headerlink" href="#superdex.robotics.DynamicArraySensorGraphNodeView.tolist" title="Permalink to this definition"></a></dt>
 <dd></dd></dl>
 
 </dd></dl>
@@ -4710,6 +5396,468 @@ external synchronization if any access mutates the array or its exported storage
 <dt class="sig sig-object py" id="superdex.robotics.DynamicArraySpawnEntry.tolist">
 <span class="sig-name descname"><span class="pre">tolist</span></span><a class="headerlink" href="#superdex.robotics.DynamicArraySpawnEntry.tolist" title="Permalink to this definition"></a></dt>
 <dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkController">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">JointSpaceIkController</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkController" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Differential IK streaming into the shared joint-space controller, over one robot
+model.</p>
+<p>Every task frame follows its target pose through superdex::control::DiffIk,
+whose joint reference drives superdex::control::JointSpaceController. Both use
+the same robot model, so a model with several arms (and their hands as passive
+joints) is one plant: one IK problem and one controller for all of them. It is
+not tied to a Mochi actor: the host maps state from and efforts to however many
+actors carry the joints. Create it with
+<a class="reference internal" href="#superdex.robotics.create_joint_space_ik_controller" title="superdex.robotics.create_joint_space_ik_controller"><code class="xref py py-func docutils literal notranslate"><span class="pre">create_joint_space_ik_controller()</span></code></a>.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkController.compute_output">
+<span class="sig-name descname"><span class="pre">compute_output</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkController.compute_output" title="Permalink to this definition"></a></dt>
+<dd><p>Compute efforts for the controlled joints and advance the controller clock by
+controlDt.</p>
+<p>A controller or IK failure is not an error: the efforts are then the
+fault-policy command and
+<a class="reference internal" href="#superdex.robotics.JointSpaceIkController.did_last_update_fail" title="superdex.robotics.JointSpaceIkController.did_last_update_fail"><code class="xref py py-meth docutils literal notranslate"><span class="pre">did_last_update_fail()</span></code></a> reports
+it. Errors are reserved for misuse, such as mismatched observations.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>obsv</strong> (<a class="reference internal" href="#superdex.robotics.JointSpaceIkControllerObsv" title="superdex.robotics.JointSpaceIkControllerObsv"><em>JointSpaceIkControllerObsv</em></a>) – Current state.</p></li>
+<li><p><strong>targets</strong> (<em>ArrayLikeTransformRT</em>) – One task-frame pose per task, in the model
+root frame.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Efforts for the controlled joints [Nm].</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>Error</strong> – If an error occurs.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkController.did_last_update_fail">
+<span class="sig-name descname"><span class="pre">did_last_update_fail</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkController.did_last_update_fail" title="Permalink to this definition"></a></dt>
+<dd><p>Whether the last update failed (controller or IK).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>True when either status is not Ok.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkController.get_effort_clamped_ticks">
+<span class="sig-name descname"><span class="pre">get_effort_clamped_ticks</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkController.get_effort_clamped_ticks" title="Permalink to this definition"></a></dt>
+<dd><p>Updates whose command the effort limits clamped.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Clamped ticks.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkController.get_ik_collision_rows">
+<span class="sig-name descname"><span class="pre">get_ik_collision_rows</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkController.get_ik_collision_rows" title="Permalink to this definition"></a></dt>
+<dd><p>pair index (in the
+geometry’s pair order), gap [m], witness points on the first and second body
+(model root frame) [m], the bound on a’v [m/s], and the slack a’v - bound [m/s]
+of the solve’s velocity (zero when the row binds).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Row values.</p>
+</dd>
+<dt class="field-even">Type<span class="colon">:</span></dt>
+<dd class="field-even"><p>The collision rows of the last IK solve, 10 values each</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkController.get_ik_diagnostics">
+<span class="sig-name descname"><span class="pre">get_ik_diagnostics</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkController.get_ik_diagnostics" title="Permalink to this definition"></a></dt>
+<dd><p>Diagnostics of the last IK solve.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Diagnostics.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkController.get_ik_task_pose">
+<span class="sig-name descname"><span class="pre">get_ik_task_pose</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkController.get_ik_task_pose" title="Permalink to this definition"></a></dt>
+<dd><p>Task frame pose at the IK’s commanded configuration, in the model root frame.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>task</strong> (<em>int</em>) – Task index.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Task pose.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkController.get_last_compute_seconds">
+<span class="sig-name descname"><span class="pre">get_last_compute_seconds</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkController.get_last_compute_seconds" title="Permalink to this definition"></a></dt>
+<dd><p>Wall-clock cost of the last update [s].</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Compute time [s].</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkController.get_last_ik_status">
+<span class="sig-name descname"><span class="pre">get_last_ik_status</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkController.get_last_ik_status" title="Permalink to this definition"></a></dt>
+<dd><p>Status of the last IK update as a superdex::control::Status integer; 0 is Ok.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Last IK status.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkController.get_last_reference_positions">
+<span class="sig-name descname"><span class="pre">get_last_reference_positions</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkController.get_last_reference_positions" title="Permalink to this definition"></a></dt>
+<dd><p>Joint reference of the last update, in controlled-joint order [rad].</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Reference positions.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkController.get_last_status">
+<span class="sig-name descname"><span class="pre">get_last_status</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkController.get_last_status" title="Permalink to this definition"></a></dt>
+<dd><p>Status of the last joint-space controller update as a superdex::control::Status
+integer; 0 is Ok.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Last status.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkController.get_params">
+<span class="sig-name descname"><span class="pre">get_params</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkController.get_params" title="Permalink to this definition"></a></dt>
+<dd><p>Get the parameters it was created from.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>A copy of the parameters.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkController.get_setup_json">
+<span class="sig-name descname"><span class="pre">get_setup_json</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkController.get_setup_json" title="Permalink to this definition"></a></dt>
+<dd><p>The joint-space controller’s setup as self-contained JSON.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Setup JSON.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkController.reset">
+<span class="sig-name descname"><span class="pre">reset</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkController.reset" title="Permalink to this definition"></a></dt>
+<dd><p>the IK command jumps to it and the fault
+latch clears. That update ignores its targets, so every task holds its current
+pose (read it with
+<a class="reference internal" href="#superdex.robotics.JointSpaceIkController.get_ik_task_pose" title="superdex.robotics.JointSpaceIkController.get_ik_task_pose"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_ik_task_pose()</span></code></a>); targets
+apply from the update after.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Restart from the next observed state</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkController.set_control_dt">
+<span class="sig-name descname"><span class="pre">set_control_dt</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkController.set_control_dt" title="Permalink to this definition"></a></dt>
+<dd><p>Set the control step [s].</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>dt</strong> (<em>float</em>) – Control step [s].</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>Error</strong> – If an error occurs.</p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkControllerObsv">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">JointSpaceIkControllerObsv</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.robotics.JointSpaceIkControllerObsv" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Measured state consumed by <a class="reference internal" href="#superdex.robotics.JointSpaceIkController" title="superdex.robotics.JointSpaceIkController"><code class="xref py py-class docutils literal notranslate"><span class="pre">JointSpaceIkController</span></code></a>,
+in the order of its parameters’ joint lists.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkControllerObsv.passive_positions">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">passive_positions</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkControllerObsv.passive_positions" title="Permalink to this definition"></a></dt>
+<dd><p>Passive joint positions [rad or m].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkControllerObsv.passive_velocities">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">passive_velocities</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkControllerObsv.passive_velocities" title="Permalink to this definition"></a></dt>
+<dd><p>Passive joint velocities [rad/s or m/s].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkControllerObsv.positions">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">positions</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkControllerObsv.positions" title="Permalink to this definition"></a></dt>
+<dd><p>Controlled joint positions [rad or m].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkControllerObsv.velocities">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">velocities</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkControllerObsv.velocities" title="Permalink to this definition"></a></dt>
+<dd><p>Controlled joint velocities [rad/s or m/s].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkControllerObsv.world_from_root">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">world_from_root</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkControllerObsv.world_from_root" title="Permalink to this definition"></a></dt>
+<dd><p>Pose of the model root in the world, for the direction of gravity.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkControllerParams">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">JointSpaceIkControllerParams</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.robotics.JointSpaceIkControllerParams" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Parameters for <a class="reference internal" href="#superdex.robotics.JointSpaceIkController" title="superdex.robotics.JointSpaceIkController"><code class="xref py py-class docutils literal notranslate"><span class="pre">JointSpaceIkController</span></code></a>.</p>
+<p>Its behavior comes from <a class="reference internal" href="#superdex.robotics.JointSpaceIkControllerParams.spec_path" title="superdex.robotics.JointSpaceIkControllerParams.spec_path"><code class="xref py py-attr docutils literal notranslate"><span class="pre">spec_path</span></code></a>: a superdex::control spec with a jsc
+section in setpoint mode and an ik section
+(superdex::control::JointSpaceIkConfig documents the IK settings and the
+evidence for them). When the IK keeps bodies apart, the spec’s
+collision_geometry, relative to the spec, gives them. These fields bind it to a
+host.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkControllerParams.control_dt">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">control_dt</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkControllerParams.control_dt" title="Permalink to this definition"></a></dt>
+<dd><p>how far each
+<a class="reference internal" href="#superdex.robotics.JointSpaceIkController.compute_output" title="superdex.robotics.JointSpaceIkController.compute_output"><code class="xref py py-meth docutils literal notranslate"><span class="pre">compute_output()</span></code></a> advances the
+controller clock [s]; at most one IK solve period.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Control step</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkControllerParams.controlled_joints">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">controlled_joints</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkControllerParams.controlled_joints" title="Permalink to this definition"></a></dt>
+<dd><p>Joints the controller commands, in the order of observations and efforts.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkControllerParams.fault_policy">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">fault_policy</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkControllerParams.fault_policy" title="Permalink to this definition"></a></dt>
+<dd><p>“return_error” (default) or “hold_position”.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Failure handling</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkControllerParams.gravity_compensation">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">gravity_compensation</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkControllerParams.gravity_compensation" title="Permalink to this definition"></a></dt>
+<dd><p>“full” (default) or “none”.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Gravity the controller commands</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkControllerParams.load_from_file">
+<span class="sig-name descname"><span class="pre">load_from_file</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;nanobind.nb_func</span> <span class="pre">object&gt;</span></em><a class="headerlink" href="#superdex.robotics.JointSpaceIkControllerParams.load_from_file" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkControllerParams.model_path">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">model_path</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkControllerParams.model_path" title="Permalink to this definition"></a></dt>
+<dd><p>URDF with every controlled and passive joint under one root, e.g. two arms and
+their hands.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkControllerParams.passive_joints">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">passive_joints</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkControllerParams.passive_joints" title="Permalink to this definition"></a></dt>
+<dd><p>Joints entered at their measured state but not commanded (e.g. the hands).</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkControllerParams.save_to_file">
+<span class="sig-name descname"><span class="pre">save_to_file</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkControllerParams.save_to_file" title="Permalink to this definition"></a></dt>
+<dd><p>Save parameters to a JSON file.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>path</strong> (<em>str</em>) – Destination file path.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>Error</strong> – If an error occurs.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkControllerParams.spec_overrides">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">spec_overrides</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkControllerParams.spec_overrides" title="Permalink to this definition"></a></dt>
+<dd><p>Optional JSON merge patch applied to the spec. Empty applies none.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkControllerParams.spec_path">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">spec_path</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkControllerParams.spec_path" title="Permalink to this definition"></a></dt>
+<dd><p>superdex::control spec (JSON) with a jsc section in setpoint mode and an ik
+section.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkControllerParams.task_frames">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">task_frames</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkControllerParams.task_frames" title="Permalink to this definition"></a></dt>
+<dd><p>One IK task per frame; targets come in this order.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkControllerParams.world_gravity">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">world_gravity</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkControllerParams.world_gravity" title="Permalink to this definition"></a></dt>
+<dd><p>Gravity acceleration in the world frame [m/s^2].</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkDiagnostics">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">JointSpaceIkDiagnostics</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.robotics.JointSpaceIkDiagnostics" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>The last IK solve’s outcome, from
+<a class="reference internal" href="#superdex.robotics.JointSpaceIkController.get_ik_diagnostics" title="superdex.robotics.JointSpaceIkController.get_ik_diagnostics"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_ik_diagnostics()</span></code></a>.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkDiagnostics.active_pairs">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">active_pairs</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkDiagnostics.active_pairs" title="Permalink to this definition"></a></dt>
+<dd><p>Collision rows in use.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkDiagnostics.collision_margin_violated">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">collision_margin_violated</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkDiagnostics.collision_margin_violated" title="Permalink to this definition"></a></dt>
+<dd><p>Whether the smallest gap was below the safety distance.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkDiagnostics.collision_scale">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">collision_scale</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkDiagnostics.collision_scale" title="Permalink to this definition"></a></dt>
+<dd><p>Factor in (0, 1] the velocity was scaled toward zero by to meet the collision
+rows.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkDiagnostics.collision_seconds">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">collision_seconds</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkDiagnostics.collision_seconds" title="Permalink to this definition"></a></dt>
+<dd><p>Wall time of the last solve’s collision work [s].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkDiagnostics.command_deviation">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">command_deviation</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkDiagnostics.command_deviation" title="Permalink to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">|q_d</span> <span class="pre">-</span> <span class="pre">q|</span></code> [rad].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkDiagnostics.dropped_below_safety">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">dropped_below_safety</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkDiagnostics.dropped_below_safety" title="Permalink to this definition"></a></dt>
+<dd><p>Pairs left without a row although already closer than the safety distance.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkDiagnostics.iterations">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">iterations</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkDiagnostics.iterations" title="Permalink to this definition"></a></dt>
+<dd><p>OSQP iterations of the last solve.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkDiagnostics.joint_bound_active">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">joint_bound_active</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkDiagnostics.joint_bound_active" title="Permalink to this definition"></a></dt>
+<dd><p>Whether a joint velocity or position bound was active.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkDiagnostics.max_orientation_error">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">max_orientation_error</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkDiagnostics.max_orientation_error" title="Permalink to this definition"></a></dt>
+<dd><p>Largest task orientation error at the commanded configuration [rad].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkDiagnostics.max_position_error">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">max_position_error</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkDiagnostics.max_position_error" title="Permalink to this definition"></a></dt>
+<dd><p>Largest task position error at the commanded configuration [m].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkDiagnostics.min_collision_distance">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">min_collision_distance</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkDiagnostics.min_collision_distance" title="Permalink to this definition"></a></dt>
+<dd><p>Smallest gap over the collision pairs [m].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkDiagnostics.min_singular_value">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">min_singular_value</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkDiagnostics.min_singular_value" title="Permalink to this definition"></a></dt>
+<dd><p>Smallest singular value over the tasks, with ikSingularityThreshold &gt; 0.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkDiagnostics.pairs_dropped">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">pairs_dropped</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkDiagnostics.pairs_dropped" title="Permalink to this definition"></a></dt>
+<dd><p>Pairs inside the influence distance left without a row.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkDiagnostics.qp_seconds">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">qp_seconds</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkDiagnostics.qp_seconds" title="Permalink to this definition"></a></dt>
+<dd><p>Wall time of the last solve’s QP [s].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkDiagnostics.solves">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">solves</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkDiagnostics.solves" title="Permalink to this definition"></a></dt>
+<dd><p>IK solves since creation.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkDiagnostics.tracking_error">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">tracking_error</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkDiagnostics.tracking_error" title="Permalink to this definition"></a></dt>
+<dd><p>Largest distance between any collision body at the commanded and the measured
+configuration [m].</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.JointSpaceIkDiagnostics.tracking_exceeds_safety">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">tracking_exceeds_safety</span></span><a class="headerlink" href="#superdex.robotics.JointSpaceIkDiagnostics.tracking_exceeds_safety" title="Permalink to this definition"></a></dt>
+<dd><p>Whether trackingError exceeds the safety distance.</p>
+</dd></dl>
 
 </dd></dl>
 
@@ -6699,11 +7847,6 @@ business, not superdex’s.</p>
 <dt class="sig sig-object py" id="superdex.robotics.SpanConstSensorGraphNodeView">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">SpanConstSensorGraphNodeView</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.robotics.SpanConstSensorGraphNodeView" title="Permalink to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
-<dl class="py attribute">
-<dt class="sig sig-object py" id="superdex.robotics.SpanConstSensorGraphNodeView.tolist">
-<span class="sig-name descname"><span class="pre">tolist</span></span><a class="headerlink" href="#superdex.robotics.SpanConstSensorGraphNodeView.tolist" title="Permalink to this definition"></a></dt>
-<dd></dd></dl>
-
 </dd></dl>
 
 <dl class="py class">
@@ -7260,6 +8403,23 @@ the bot. Must outlive the returned <a class="reference internal" href="#superdex
 <dt class="sig sig-object py" id="superdex.robotics.create_context">
 <span class="sig-name descname"><span class="pre">create_context</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#superdex.robotics.RoboticsContext" title="superdex.robotics.RoboticsContext"><span class="pre">RoboticsContext</span></a></span></span><a class="headerlink" href="#superdex.robotics.create_context" title="Permalink to this definition"></a></dt>
 <dd><p>Create a RoboticsContext. Returns the existing one if already created.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="superdex.robotics.create_joint_space_ik_controller">
+<span class="sig-name descname"><span class="pre">create_joint_space_ik_controller</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">params</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#superdex.robotics.JointSpaceIkControllerParams" title="superdex.robotics.JointSpaceIkControllerParams"><span class="pre">JointSpaceIkControllerParams</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#superdex.robotics.JointSpaceIkController" title="superdex.robotics.JointSpaceIkController"><span class="pre">JointSpaceIkController</span></a></span></span><a class="headerlink" href="#superdex.robotics.create_joint_space_ik_controller" title="Permalink to this definition"></a></dt>
+<dd><p>Build the robot model, the joint-space controller, and the differential IK.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>params</strong> (<a class="reference internal" href="#superdex.robotics.JointSpaceIkControllerParams" title="superdex.robotics.JointSpaceIkControllerParams"><em>JointSpaceIkControllerParams</em></a>) – Parameters.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The controller.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>Error</strong> – If an error occurs.</p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py function">
@@ -7950,6 +9110,7 @@ joint’s actuation effort is unbounded.</p>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
         <a href="../index.html" class="btn btn-neutral float-left" title="API Reference" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="superdex.recorder.html" class="btn btn-neutral float-right" title="superdex.recorder" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>

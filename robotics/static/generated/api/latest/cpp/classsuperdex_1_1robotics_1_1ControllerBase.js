@@ -2,6 +2,7 @@
 var classsuperdex_1_1robotics_1_1ControllerBase =
 [
     [ "ControllerBase", "classsuperdex_1_1robotics_1_1ControllerBase.html#a27315c2ef82b7f9fece85d9aae8eea6a", null ],
+    [ "BeginEpisode", "classsuperdex_1_1robotics_1_1ControllerBase.html#a65bf77bf09d2c83c399e944a90cac2b4", null ],
     [ "ComputeOutputFromInput", "classsuperdex_1_1robotics_1_1ControllerBase.html#ac617e68e134566900d75ef98d525a59d", null ],
     [ "ConfigureFromSceneEntry", "classsuperdex_1_1robotics_1_1ControllerBase.html#a826ed3d59158522c4fa094782565d8f7", null ],
     [ "ConfigureRecording", "classsuperdex_1_1robotics_1_1ControllerBase.html#abb65b35ac076afddc3859f16d752203b", null ],

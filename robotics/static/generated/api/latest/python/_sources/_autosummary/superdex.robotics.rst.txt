@@ -28,6 +28,7 @@
       map_tactile_hemisphere_to_rect
       create_bot
       destroy_bot
+      create_joint_space_ik_controller
       load_bot_scene_prefab_from_file
       save_bot_scene_to_urdf_string
       load_bot_scene
@@ -62,22 +63,14 @@
 
    .. autosummary::
    
-      BotFileType
-      SelfContactFilter
-      LinkTransformSpace
-      ControllerInputKind
-      CameraExposureMethod
-      CameraAdaptationSnap
-      CameraToneCurve
-      TactileRectProjectionType
-      TactileRectRasterizationType
-      TactileRectOutsidePolicy
-      SensorDType
       RoboticsHandle
       BotHandle
       ControllerHandle
       SensorHandle
       ActuatorHandle
+      BotFileType
+      SelfContactFilter
+      LinkTransformSpace
       BotJointPrefab
       BotSensorPrefab
       BotActuatorPrefab
@@ -89,6 +82,7 @@
       BotPrefab
       RoboticsContext
       ComponentBase
+      ControllerInputKind
       ControllerBase
       ControllerBasicOscPdParams
       ControllerBasicOscPdObsv
@@ -102,8 +96,14 @@
       ControllerBasicJscPdParams
       ControllerBasicJscPdObsv
       ControllerBasicJscPdTarget
+      CameraExposureMethod
+      CameraAdaptationSnap
+      CameraToneCurve
       SensorCameraExposure
       SensorCameraParams
+      TactileRectProjectionType
+      TactileRectRasterizationType
+      TactileRectOutsidePolicy
       SensorSeedRectMapParams
       SensorSeedV1MLPParams
       SensorSeedV1MLPResult
@@ -123,6 +123,7 @@
       TactileRectProjectionMap
       TactileForceGrid
       ControllerBasicJscPd
+      SensorDType
       SensorAxis
       SensorFormat
       SensorSample
@@ -149,6 +150,16 @@
       BotSceneMetadata
       PrefabEntry
       BaseSceneParams
+      ControllerOscV3Params
+      ControllerOscV3Obsv
+      ControllerOscV3Target
+      ControllerOscV3FilterReference
+      ControllerOscV3
+      JointSpaceIkControllerParams
+      JointSpaceIkDiagnostics
+      ControllerJscV3
+      JointSpaceIkControllerObsv
+      JointSpaceIkController
       ControllerEntry
       BotEntry
       SensorGraphNodeView

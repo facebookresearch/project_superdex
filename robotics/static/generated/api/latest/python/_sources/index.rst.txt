@@ -7,3 +7,5 @@ API Reference
    :recursive:
 
    superdex.robotics
+   superdex.recorder
+   superdex.recorder.frame_bank

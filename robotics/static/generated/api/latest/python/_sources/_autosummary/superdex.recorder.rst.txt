@@ -1,0 +1,50 @@
+# @generated
+﻿superdex.recorder
+=================
+
+.. automodule:: superdex.recorder
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      apply_recorded_physics
+      rebuild_scene
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      RecorderConfig
+      EpisodeMetadata
+      Episode
+      Recorder
+      PhysicsRecorderConfig
+      PhysicsRecorder
+      RoboticsRecorder
+      RobotShadow
+      SkeletonShadow
+      ComponentSample
+      EpisodeReader
+      EpisodeRestorer
+      RebuiltScene
+      RecordedActor
+   
+   
+
+   
+   
+   
+
+
+

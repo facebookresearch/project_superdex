@@ -175,15 +175,18 @@ Inheritance diagram for superdex::robotics::ControllerBase:</div>
  <div class="center">
   <img src="classsuperdex_1_1robotics_1_1ControllerBase.png" usemap="#superdex_3A_3Arobotics_3A_3AControllerBase_map" alt=""/>
   <map id="superdex_3A_3Arobotics_3A_3AControllerBase_map" name="superdex_3A_3Arobotics_3A_3AControllerBase_map">
-<area href="classsuperdex_1_1robotics_1_1ComponentBase.html" title="Base class for all bots components (controllers, sensors, actuators)." alt="superdex::robotics::ComponentBase" shape="rect" coords="311,0,612,24"/>
+<area href="classsuperdex_1_1robotics_1_1ComponentBase.html" title="Base class for all bots components (controllers, sensors, actuators)." alt="superdex::robotics::ComponentBase" shape="rect" coords="466,0,767,24"/>
 <area href="classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html" title="A simple PD controller written in joint space." alt="superdex::robotics::ControllerBasicJscPd" shape="rect" coords="0,112,301,136"/>
 <area href="classsuperdex_1_1robotics_1_1ControllerBasicOscPd.html" title="Basic operational-space PD (impedance) controller for robotic arms." alt="superdex::robotics::ControllerBasicOscPd" shape="rect" coords="311,112,612,136"/>
 <area href="classsuperdex_1_1robotics_1_1ControllerMochiArticulatedPose.html" title="ControllerMochiArticulatedPose – drives a mochi ArticulatedPoseController via either per-link LocalTo..." alt="superdex::robotics::ControllerMochiArticulatedPose" shape="rect" coords="622,112,923,136"/>
+<area href="classsuperdex_1_1robotics_1_1ControllerOscV3.html" title="Constrained operational-space controller shared with the ROS 2 stack." alt="superdex::robotics::ControllerOscV3" shape="rect" coords="933,112,1234,136"/>
+<area href="classsuperdex_1_1robotics_1_1ControllerJscV3.html" title="Shared joint-space controller (a jsc spec), with the binding of ControllerOscV3." alt="superdex::robotics::ControllerJscV3" shape="rect" coords="933,168,1234,192"/>
   </map>
 </div></div>
 <table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-methods" class="groupheader"><a id="pub-methods" name="pub-methods"></a>
 Public Member Functions</h2></td></tr>
+<tr class="memitem:a65bf77bf09d2c83c399e944a90cac2b4" id="r_a65bf77bf09d2c83c399e944a90cac2b4"><td class="memItemLeft">virtual void&#160;</td><td class="memItemRight"><a class="el" href="#a65bf77bf09d2c83c399e944a90cac2b4">BeginEpisode</a> (uint64_t episodeSeed)</td></tr>
 <tr class="memitem:ac617e68e134566900d75ef98d525a59d" id="r_ac617e68e134566900d75ef98d525a59d"><td class="memItemLeft">virtual void&#160;</td><td class="memItemRight"><a class="el" href="#ac617e68e134566900d75ef98d525a59d">ComputeOutputFromInput</a> (Span&lt; real const &gt; input, real dt, Span&lt; real &gt; efforts, superdex::Error &amp;error)</td></tr>
 <tr class="memdesc:ac617e68e134566900d75ef98d525a59d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Writes what the typed ComputeOutput gives for the input, from the live actor.  <br /></td></tr>
 <tr class="memitem:a826ed3d59158522c4fa094782565d8f7" id="r_a826ed3d59158522c4fa094782565d8f7"><td class="memItemLeft">virtual void&#160;</td><td class="memItemRight"><a class="el" href="#a826ed3d59158522c4fa094782565d8f7">ConfigureFromSceneEntry</a> (std::string_view paramArgs, std::string_view initArgs, superdex::Error &amp;error)=0</td></tr>
@@ -275,11 +278,36 @@ Additional Inherited Members</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="controller__base_8h_source.html#l00108">108</a> of file <a class="el" href="controller__base_8h_source.html">controller_base.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="controller__base_8h_source.html#l00114">114</a> of file <a class="el" href="controller__base_8h_source.html">controller_base.h</a>.</p>
 
 </div>
 </div>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
+<a id="a65bf77bf09d2c83c399e944a90cac2b4" name="a65bf77bf09d2c83c399e944a90cac2b4"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a65bf77bf09d2c83c399e944a90cac2b4">&#9670;&#160;</a></span>BeginEpisode()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">virtual void superdex::robotics::ControllerBase::BeginEpisode </td>
+          <td>(</td>
+          <td class="paramtype">uint64_t</td>          <td class="paramname"><span class="paramname"><em>episodeSeed</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel virtual">virtual</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="ac617e68e134566900d75ef98d525a59d" name="ac617e68e134566900d75ef98d525a59d"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ac617e68e134566900d75ef98d525a59d">&#9670;&#160;</a></span>ComputeOutputFromInput()</h2>
 
@@ -328,7 +356,7 @@ Additional Inherited Members</h2></td></tr>
   </dd>
 </dl>
 
-<p>Reimplemented in <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a334782db8a786eba5d6a57b057463b20">superdex::robotics::ControllerBasicJscPd</a>, and <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicOscPd.html#a50a10cd6614c0f1cfc2b0b10c87a3c96">superdex::robotics::ControllerBasicOscPd</a>.</p>
+<p>Reimplemented in <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a334782db8a786eba5d6a57b057463b20">superdex::robotics::ControllerBasicJscPd</a>, <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicOscPd.html#a50a10cd6614c0f1cfc2b0b10c87a3c96">superdex::robotics::ControllerBasicOscPd</a>, and <a class="el" href="classsuperdex_1_1robotics_1_1ControllerOscV3.html#a4b7e2d3a067555713323f5b3d65bd786">superdex::robotics::ControllerOscV3</a>.</p>
 
 </div>
 </div>
@@ -376,7 +404,7 @@ Additional Inherited Members</h2></td></tr>
   </dd>
 </dl>
 
-<p>Implemented in <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a48e54bd32615bb6424dc092a97e6643a">superdex::robotics::ControllerBasicJscPd</a>, <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicOscPd.html#a6f8a3c7f3b53c4a85d2f0a040ed90ec9">superdex::robotics::ControllerBasicOscPd</a>, and <a class="el" href="classsuperdex_1_1robotics_1_1ControllerMochiArticulatedPose.html#a396097bd9a34f734a29ae01c9bb8b7b8">superdex::robotics::ControllerMochiArticulatedPose</a>.</p>
+<p>Implemented in <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a48e54bd32615bb6424dc092a97e6643a">superdex::robotics::ControllerBasicJscPd</a>, <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicOscPd.html#a6f8a3c7f3b53c4a85d2f0a040ed90ec9">superdex::robotics::ControllerBasicOscPd</a>, <a class="el" href="classsuperdex_1_1robotics_1_1ControllerMochiArticulatedPose.html#a396097bd9a34f734a29ae01c9bb8b7b8">superdex::robotics::ControllerMochiArticulatedPose</a>, and <a class="el" href="classsuperdex_1_1robotics_1_1ControllerOscV3.html#a47bcd765035aa6c050321eb8c288c4ef">superdex::robotics::ControllerOscV3</a>.</p>
 
 </div>
 </div>
@@ -434,7 +462,7 @@ Additional Inherited Members</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="controller__base_8h_source.html#l00051">51</a> of file <a class="el" href="controller__base_8h_source.html">controller_base.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="controller__base_8h_source.html#l00057">57</a> of file <a class="el" href="controller__base_8h_source.html">controller_base.h</a>.</p>
 
 </div>
 </div>
@@ -465,7 +493,7 @@ Additional Inherited Members</h2></td></tr>
 <p>A JointPositions input lists them, and ComputeOutputFromInput writes their efforts. Empty when unknown.</p>
 <dl class="section return"><dt>Returns</dt><dd>The controlled DOFs. </dd></dl>
 
-<p>Reimplemented in <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a755a605df5e7bfd4d05c1a74677a2b49">superdex::robotics::ControllerBasicJscPd</a>, and <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicOscPd.html#a3b5cc912699c40079dca0bf75cce354e">superdex::robotics::ControllerBasicOscPd</a>.</p>
+<p>Reimplemented in <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a755a605df5e7bfd4d05c1a74677a2b49">superdex::robotics::ControllerBasicJscPd</a>, <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicOscPd.html#a3b5cc912699c40079dca0bf75cce354e">superdex::robotics::ControllerBasicOscPd</a>, and <a class="el" href="classsuperdex_1_1robotics_1_1ControllerOscV3.html#a125f738ea23b7845140d569157258fb9">superdex::robotics::ControllerOscV3</a>.</p>
 
 </div>
 </div>
@@ -505,7 +533,7 @@ Additional Inherited Members</h2></td></tr>
   </dd>
 </dl>
 
-<p>Reimplemented in <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a308d0a24d59b0425f0f878ad7f4b1dbb">superdex::robotics::ControllerBasicJscPd</a>, and <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicOscPd.html#a97eb7ad5173b1d2b2c7e08009a1660c1">superdex::robotics::ControllerBasicOscPd</a>.</p>
+<p>Reimplemented in <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a308d0a24d59b0425f0f878ad7f4b1dbb">superdex::robotics::ControllerBasicJscPd</a>, <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicOscPd.html#a97eb7ad5173b1d2b2c7e08009a1660c1">superdex::robotics::ControllerBasicOscPd</a>, and <a class="el" href="classsuperdex_1_1robotics_1_1ControllerOscV3.html#a92079c9baabeb0b4b1644c06027e757d">superdex::robotics::ControllerOscV3</a>.</p>
 
 </div>
 </div>
@@ -535,7 +563,7 @@ Additional Inherited Members</h2></td></tr>
 <p>What those floats are. </p>
 <dl class="section return"><dt>Returns</dt><dd>The input kind. </dd></dl>
 
-<p>Reimplemented in <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a83114aa5a302e95d8f8e46a7c3380f5f">superdex::robotics::ControllerBasicJscPd</a>, and <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicOscPd.html#a5396556e3ee6b2e4e6a2af5f0b4673fc">superdex::robotics::ControllerBasicOscPd</a>.</p>
+<p>Reimplemented in <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a83114aa5a302e95d8f8e46a7c3380f5f">superdex::robotics::ControllerBasicJscPd</a>, <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicOscPd.html#a5396556e3ee6b2e4e6a2af5f0b4673fc">superdex::robotics::ControllerBasicOscPd</a>, and <a class="el" href="classsuperdex_1_1robotics_1_1ControllerOscV3.html#ac5fd581c2b016e5666138253714a3a2e">superdex::robotics::ControllerOscV3</a>.</p>
 
 </div>
 </div>
@@ -565,7 +593,7 @@ Additional Inherited Members</h2></td></tr>
 <p>How many floats ComputeOutputFromInput takes; 0 when floats cannot drive it. </p>
 <dl class="section return"><dt>Returns</dt><dd>The input size. </dd></dl>
 
-<p>Reimplemented in <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a67d8c0f12701c2482a3dc04f76ad2298">superdex::robotics::ControllerBasicJscPd</a>, and <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicOscPd.html#ad9984a2c68b3808702230812c8290151">superdex::robotics::ControllerBasicOscPd</a>.</p>
+<p>Reimplemented in <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#a67d8c0f12701c2482a3dc04f76ad2298">superdex::robotics::ControllerBasicJscPd</a>, <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicOscPd.html#ad9984a2c68b3808702230812c8290151">superdex::robotics::ControllerBasicOscPd</a>, and <a class="el" href="classsuperdex_1_1robotics_1_1ControllerOscV3.html#a9f8de3e9083539c7b3b95a46633ef705">superdex::robotics::ControllerOscV3</a>.</p>
 
 </div>
 </div>
@@ -592,7 +620,7 @@ Additional Inherited Members</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="controller__base_8h_source.html#l00118">118</a> of file <a class="el" href="controller__base_8h_source.html">controller_base.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="controller__base_8h_source.html#l00124">124</a> of file <a class="el" href="controller__base_8h_source.html">controller_base.h</a>.</p>
 
 </div>
 </div>
@@ -655,7 +683,7 @@ Additional Inherited Members</h2></td></tr>
 
 <p>Implements <a class="el" href="classsuperdex_1_1robotics_1_1ComponentBase.html#a2e5cc9e13e5fc308bae9e5c7f9a15751">superdex::robotics::ComponentBase</a>.</p>
 
-<p>Implemented in <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#aaca28dc26d0d1a52873c67dd4b760d83">superdex::robotics::ControllerBasicJscPd</a>, <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicOscPd.html#aa76e20f01a3a81baed3fe22afff8e830">superdex::robotics::ControllerBasicOscPd</a>, and <a class="el" href="classsuperdex_1_1robotics_1_1ControllerMochiArticulatedPose.html#a64b5b081bdd302ea919f7a074cce1c2d">superdex::robotics::ControllerMochiArticulatedPose</a>.</p>
+<p>Implemented in <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicJscPd.html#aaca28dc26d0d1a52873c67dd4b760d83">superdex::robotics::ControllerBasicJscPd</a>, <a class="el" href="classsuperdex_1_1robotics_1_1ControllerBasicOscPd.html#aa76e20f01a3a81baed3fe22afff8e830">superdex::robotics::ControllerBasicOscPd</a>, <a class="el" href="classsuperdex_1_1robotics_1_1ControllerMochiArticulatedPose.html#a64b5b081bdd302ea919f7a074cce1c2d">superdex::robotics::ControllerMochiArticulatedPose</a>, and <a class="el" href="classsuperdex_1_1robotics_1_1ControllerOscV3.html#a5c59cc3df2b8fd7faf6c7ebd17f3078b">superdex::robotics::ControllerOscV3</a>.</p>
 
 </div>
 </div>
@@ -680,7 +708,7 @@ Additional Inherited Members</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="controller__base_8h_source.html#l00126">126</a> of file <a class="el" href="controller__base_8h_source.html">controller_base.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="controller__base_8h_source.html#l00132">132</a> of file <a class="el" href="controller__base_8h_source.html">controller_base.h</a>.</p>
 
 </div>
 </div>
