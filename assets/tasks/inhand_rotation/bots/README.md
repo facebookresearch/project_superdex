@@ -1,6 +1,6 @@
 # Sharpa Wave bot for the in-hand rotation lab
 
-`sharpa_wave_01_right_fixed.superdex_bot` is the Sharpa Wave right hand, fixed at its root, that `../inhand_rotation_sharpa.superdex_scene` loads; `../controllers/sharpa_wave_01_right_jsc.superdex_controller` holds its joint PD.
+`sharpa_wave_01_right_fixed.superdex_bot` is the Sharpa Wave right hand, fixed at its root, that `../inhand_rotation_sharpa.superdex_scene` loads; `../controllers/sharpa_wave_01_right_jsc.superdex_controller` holds its joint PD. Its collision links sample contact on a quarter of their boundary faces; each link's `penaltyCoefficient` is 4e9 times its active over total boundary area, which keeps the 4e9 stiffness the lab was tuned with. Recompute it when a collision mesh or the density changes.
 
 ## Provenance and license
 

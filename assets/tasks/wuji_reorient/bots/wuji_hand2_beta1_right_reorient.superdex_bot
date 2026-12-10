@@ -3105,7 +3105,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 1014923812.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.23229999840259552,
@@ -3134,7 +3134,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 991055848.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "layer": "WujiLink1",
@@ -3164,7 +3164,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 991560400.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.03359999880194664,
@@ -3193,7 +3193,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 1006926060.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.03579999879002571,
@@ -3222,7 +3222,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 979648292.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.001917931716889143,
@@ -3251,7 +3251,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 1013414620.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.001788424444384873,
@@ -3314,7 +3314,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 995635092.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "layer": "WujiLink1",
@@ -3344,7 +3344,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 989518820.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.033900000154972076,
@@ -3373,7 +3373,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 1011749624.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.021199999377131462,
@@ -3402,7 +3402,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 1009028792.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.001560764154419303,
@@ -3431,7 +3431,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 992312728.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.001388892182148993,
@@ -3494,7 +3494,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 995635092.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "layer": "WujiLink1",
@@ -3524,7 +3524,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 989518820.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.033900000154972076,
@@ -3553,7 +3553,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 1011749624.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.021199999377131462,
@@ -3582,7 +3582,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 1009028792.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.0015607618261128664,
@@ -3611,7 +3611,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 992312728.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.0013888691319152713,
@@ -3674,7 +3674,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 995635092.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "layer": "WujiLink1",
@@ -3704,7 +3704,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 989518820.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.033900000154972076,
@@ -3733,7 +3733,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 1011749624.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.021199999377131462,
@@ -3762,7 +3762,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 1009028792.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.0015607640380039811,
@@ -3791,7 +3791,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 992312728.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.0013888736721128225,
@@ -3854,7 +3854,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 995635092.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "layer": "WujiLink1",
@@ -3884,7 +3884,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 1012501480.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.030400000512599945,
@@ -3913,7 +3913,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 999355376.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.018799999728798866,
@@ -3942,7 +3942,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 1009028792.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.001560765434987843,
@@ -3971,7 +3971,7 @@
       ],
       "contact": {
         "coulombFrictionCoefficient": 0.7,
-        "penaltyCoefficient": 4000000000.0,
+        "penaltyCoefficient": 992312728.0,
         "penaltySmoothingHalfDistance": 0.001
       },
       "mass": 0.0013888753019273281,

@@ -23,6 +23,10 @@ This package also provides skinned descriptions, which cover the articulated han
 
 Each attaches a skin render mesh (`render/skin_render.glb`) and a skin collision mesh (`collision/skin_low_poly_cut_tips_collision.mochi.h5`) from its own side's directory.
 
+## Contact
+
+The collision links sample contact on a quarter of their boundary faces (`subsamplingDensity` 0.25). Each link's `penaltyCoefficient` is Mochi's default 1e9 times its active over total boundary area, so that the hand's contact matches full sampling against static colliders. Recompute it when a collision mesh or the density changes.
+
 Skinned render assets were derived from 3D scans of the Wuji v2 Beta 2 hand, retopologized and bound to the skeleton by a professional technical artist.
 
 ## License

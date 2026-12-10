@@ -1,6 +1,6 @@
 # Sharpa Wave bot for the Baoding lab
 
-`sharpa_wave_01_left_fixed.superdex_bot` is the Sharpa Wave left hand, fixed at its root, that `../baoding_sharpa_tilt.superdex_scene` loads; `../controllers/sharpa_wave_01_left_jsc.superdex_controller` holds its joint PD.
+`sharpa_wave_01_left_fixed.superdex_bot` is the Sharpa Wave left hand, fixed at its root, that `../baoding_sharpa_tilt.superdex_scene` loads; `../controllers/sharpa_wave_01_left_jsc.superdex_controller` holds its joint PD. Its collision links sample contact on a quarter of their boundary faces; each link's `penaltyCoefficient` is 4e9 times its active over total boundary area, which keeps the 4e9 stiffness the lab was tuned with. Recompute it when a collision mesh or the density changes.
 
 ## Provenance and license
 
