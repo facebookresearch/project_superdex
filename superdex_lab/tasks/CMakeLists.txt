@@ -87,6 +87,8 @@ superdex_lab_add_library(superdex_lab_cube2x2
 )
 target_include_directories(superdex_lab_cube2x2 PUBLIC reorient/include PRIVATE reorient/src)
 target_link_libraries(superdex_lab_cube2x2 PUBLIC superdex_lab_runtime superdex_lab_reorient)
+set_source_files_properties(reorient/src/cube_math.cpp reorient/src/cube_plan.cpp PROPERTIES
+    COMPILE_OPTIONS "$<$<AND:$<CONFIG:Debug>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-O2>")
 
 # superdex_pose_pools' command line, for the executable and superdex_lab_py (the superdex-lab
 # wheel's superdex_pose_pools command).
