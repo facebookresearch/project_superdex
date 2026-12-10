@@ -1,0 +1,111 @@
+---
+title: Restoring and Rebuilding
+---
+
+# Restoring and Rebuilding
+
+`EpisodeRestorer` places an existing physics scene at a recorded frame. It sets
+the scene clock, dynamic poses and velocities, soft and rod state, articulated
+pose-controller targets and recorded robot efforts, then takes a zero-duration
+step to refresh actor queries. This runs pre-step and post-step callbacks too;
+callbacks that apply controls must handle zero-duration steps so they do not
+overwrite restored efforts. A positive-duration step continues simulation.
+
+```python
+import superdex.recorder as recorder
+
+# scene is an existing physics scene matching the recorded actors and setup.
+recording = recorder.EpisodeReader("episode.rrd")
+restorer = recorder.EpisodeRestorer(recording, scene)
+restorer.restore_frame(restorer.frames[0])
+```
+
+Python `restore_frame` takes a **recorded frame number**, not a list index. Use
+`restorer.frames` to find available frames; a missing frame raises `ValueError`.
+`restorer.actors` lists the recorded paths and their bound scene actors. The scene
+must outlive the restorer: do not destroy it or shut down physics while using the
+restorer. If a scene owner manages its lifetime, keep that owner alive too.
+
+## State and action ordering
+
+The [control-loop example](../examples/control/recording.mdx#step-ordering)
+records effort at frame `N` for the transition to state `N + 1`.
+
+Restoring frame `N` installs its state and the effort recorded at `N` for the
+next step. Efforts persist until replaced: without a sample at `N`, the latest
+earlier effort holds; before the first sample it is zero. The final state usually
+has no new effort sample, so it keeps the last effort. Other recorded dynamic
+actors' external forces are cleared, not replayed.
+
+To continue, use the next transition's timestep and either the restored effort
+for that step or a newly computed effort. Your application must continue driving
+controllers and supplying targets. Restoring an articulated physics pose-controller
+target is not the same as restoring the internal state or targets of every
+Robotics controller, sensor graph, policy or application.
+
+## Matching the scene
+
+The scene must contain the recorded actors with matching types and state sizes.
+Runtime names must be unique. A recorded task spawn binds first to
+`<spawn name>/<runtime name>`, then `<spawn name>`, then the runtime name alone;
+other actors bind by runtime name. Two recorded actors cannot bind to one scene
+actor.
+
+At binding time, recorded static actors must match their first recorded poses.
+Restore then applies the static pose at the selected frame. Extra static
+actors are accepted, but extra non-nested dynamic actors are rejected. Use the
+original geometry and engine settings.
+
+## Rebuilding from scene assets
+
+If the episode came from a [SuperDex scene](../superdex_scenes.mdx), use
+`rebuild_scene` to load its `.superdex_scene` file or `.superdex_scene_archive`
+and optional `.superdex_task`, then apply the recorded setup:
+
+```python
+import superdex.robotics as robotics
+
+# Physics is already initialized; supply the assets used for this episode.
+context = robotics.create_context()
+rebuilt = recorder.rebuild_scene(
+    recording, "workcell.superdex_scene_archive", context,
+    bot_task_path="task.superdex_task",
+)
+scene = rebuilt.bot_scene.get_scene()
+assert scene is not None
+restorer = recorder.EpisodeRestorer(recording, scene)
+restorer.restore_frame(restorer.frames[0])
+```
+
+`RebuiltScene.bot_scene` owns the loaded scene; keep it and the robotics context
+alive while using the scene. `spawned_actors` maps each task spawn name to its
+runtime actor names. Rebuilding supplies setup; `EpisodeRestorer` supplies the
+dynamic frame state. Release scene objects before shutting down physics.
+
+Rebuilding uses recorded slot choices and pre-spawn prefab edits when present,
+places static actors, and applies recorded gravity, contact parameters and mass
+properties. It checks masses and centers of mass against the rebuilt geometry.
+It keeps each body's friction-model preference rather than overriding
+`prefer_elasto_plastic_friction` from a recording. Use compatible assets and engine
+settings, including the original friction model and integration settings.
+
+Supply the task file if recorded objects came from it. When the episode contains
+scene/task content hashes, the supplied files must match them. A recorded
+`scene.prefab.<spawn>` property selects that spawn's prefab instead of the task's
+nominal choice; without recorded choices or edits, rebuilding uses the asset
+definitions. The recording is not a substitute for missing source assets.
+
+For a scene you assembled yourself, `apply_recorded_physics(recording, scene)`
+applies recorded contact parameters and mass properties with the same checks.
+It does not load actors, place static actors or set scene gravity.
+
+## Limitations
+
+- Restoration restarts the integrator; it is not a bit-for-bit replay. Contact
+  friction preload is not recorded. Elasto-plastic contacts resume without their
+  friction anchors and may slip before holding again.
+- Actors spawned or destroyed during an episode are not supported. Recorders
+  capture the actor set at construction.
+- Shell actors are skipped, so a scene containing them cannot be fully restored.
+  Nested soft actors follow their articulation, but their independent deformation
+  is not recorded.

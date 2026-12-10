@@ -1,0 +1,105 @@
+---
+title: C++ Use
+---
+
+# C++ Use
+
+The native API lives in `superdex::recorder`. In a CMake source build, link the
+`superdex_recorder` target; `SUPERDEX_BUILD_RECORDER` is on by default. Robotics
+recording and shadows also require the Robotics target. The umbrella header
+`<superdex_recorder/superdex_recorder.h>` includes those hooks when built with
+Robotics; reader and restorer headers can be included separately.
+
+## Recording
+
+The episode owns its series; the recorders borrow the episode, scene and robot
+context. Create them after the actors/controllers and destroy them before their
+owners. `BeginEpisode` returns a `std::unique_ptr<Episode>`.
+
+This helper records a one-transition episode using a reusable `Recorder`. The
+caller has already applied the effort and must supply a finite, positive `dt`.
+For a control loop, follow the example's
+[state/action order](../examples/control/recording.mdx#step-ordering).
+
+```cpp
+#include <superdex_recorder/physics_recorder.h>
+#include <superdex_recorder/robotics_recorder.h>
+
+#include <optional>
+
+bool RecordOneStep(
+    superdex::recorder::Recorder const& writer,
+    mochi::Scene& scene,
+    superdex::robotics::Bot& bot,
+    double dt,
+    mochi::Error& error) {
+  using namespace superdex::recorder;
+  auto episode = writer.BeginEpisode({}, error);
+  if (!error.IsOK()) {
+    return false;
+  }
+  PhysicsRecorder physics{*episode, scene, error};
+  if (!error.IsOK()) {
+    return false;
+  }
+  RoboticsRecorder controls{*episode, bot, error};
+  if (!error.IsOK()) {
+    return false;
+  }
+  SampleTime const initial{0, scene.GetTotalSimulationTime(), std::nullopt};
+  physics.Record(initial, error);
+  if (!error.IsOK()) {
+    return false;
+  }
+  controls.Record(initial, error);
+  if (!error.IsOK()) {
+    return false;
+  }
+  scene.Step(dt);
+  physics.Record({1, scene.GetTotalSimulationTime(), std::nullopt}, error);
+  if (!error.IsOK()) {
+    return false;
+  }
+  episode->CommitSync(error);
+  return error.IsOK();
+}
+```
+
+Check `mochi::Error` after fallible calls and report its description on failure;
+Python raises an exception instead. The physics headers use `mochi::Scene` and
+`mochi::Error`; `<superdex_physics.h>` also exposes them as `superdex::Scene` and
+`superdex::Error`.
+
+`SampleTime` carries a frame number, simulation seconds and optional wall seconds
+from `Episode::GetWallTimeSec()`. Use consistent wall-time presence within each
+series. `CommitSync`, `CommitAsync` and `WaitForCommit` correspond to the Python
+completion methods in [Finishing an Episode](../examples/control/recording.mdx#finishing-an-episode).
+Call `WaitForCommit` on the committing thread.
+
+For extra visual samples between restorable states, use `RecordTransforms`
+with the next state frame's number and each step's simulation time. Keep one
+full `Record` per state frame. `GetBodies()` lists the actor and link entities
+in registration order. `WriteOverlay` in `<superdex_recorder/render_models.h>`
+adds a separate replay layer that draws a recorded body at another pose. It
+is not a simulated actor or a Rerun shadow.
+
+## Reading and restoring
+
+Include `<superdex_recorder/episode_reader.h>` for
+`EpisodeReader::Open(path, error)`. `GetComponents()` lists entity paths and
+component names; `ReadScalars` returns temporal rows in frame order. Values are
+flat doubles, with each row accessed through `ScalarRows::GetRow`; simulation
+times are nanoseconds. `ReadStaticTexts`, `ReadStaticScalars` and
+`ReadStaticIndices` read constants, including unsigned mesh indices. The native
+reader supports Rerun 0.33 and newer files. Use `rerun rrd migrate` for older files.
+
+Include `<superdex_recorder/episode_restorer.h>` and call
+`EpisodeRestorer::Create(scene, *recording, error)` on a matching scene. Unlike
+Python, `RestoreFrame(frameIndex, error)` takes an **index** into `GetFrames()`,
+not a recorded frame number. The scene must outlive the restorer. The same
+[matching rules and resume limitations](./restoring.mdx) apply in both languages.
+For multiple episodes, the [frame-bank overload](./frame_banks_and_videos.mdx#packing-a-frame-bank)
+binds the scene once and restores by episode/frame indices. A program that only
+loads existing banks and restores them can link `superdex_recorder_banks`
+without a recording reader. Packing banks from recordings needs
+`superdex_recorder_physics`.

@@ -1,0 +1,78 @@
+---
+title: SuperDex Recorder
+sidebar_label: Overview
+---
+
+# SuperDex Recorder
+
+SuperDex Recorder saves a simulation episode as a Rerun `.rrd` file. Open it
+in the Rerun viewer to inspect motion, controller outputs and optional visual
+overlays, or read its components from Python or C++.
+
+`PhysicsRecorder` records rigid, articulated, soft and rod state, step durations,
+gravity and body parameters. `RoboticsRecorder` adds one robot's controller
+recording and the joint effort actually applied to it. These are separate hooks:
+recording physics alone does not capture a robot's external efforts.
+
+Start with [Recording a Control Loop](../examples/control/recording.mdx) for
+installation, a complete example, step ordering and episode completion. Then see:
+
+- [Reading Episodes](./reading.mdx) for component samples and timelines.
+- [Restoring and Rebuilding](./restoring.mdx) for inspecting a recorded frame or
+  continuing a simulation with matching assets.
+- [Shadows](./shadows.mdx) for commanded robot poses and tracked keypoints.
+- [Frame Banks and Videos](./frame_banks_and_videos.mdx) for packing episodes or
+  rendering them without re-simulation.
+- [C++ Use](./cpp.mdx) for native recording, reading and restoration.
+
+The file includes collision geometry for viewing, plus references to render
+models when available. It does not embed the original scene archive or task
+assets needed to rebuild a simulation.
+
+## Episode boundaries
+
+Create the recorders after adding the episode's actors and controllers. Keep the
+episode, scene and robotics context alive while the recorders exist. Actors added
+later are not recorded; destroying a recorded actor or controller makes recording
+fail. Use a new episode when the set of actors changes.
+
+Leaving an active Python episode context without committing aborts it; context
+exit does not commit automatically. See
+[Finishing an Episode](../examples/control/recording.mdx#finishing-an-episode)
+for synchronous and asynchronous completion.
+
+## Recording settings
+
+`RecorderConfig` sets `output_directory`, `chunk_max_bytes` and
+`chunk_max_duration_sec`. Each series flushes to the background writer when
+either chunk limit is reached; zero disables that limit. With both zero, each
+series buffers until commit. A zero byte limit disables all chunk-buffer reuse,
+within and between episodes. Keep one `Recorder` for consecutive episodes to
+reuse buffers. Chunk limits are not a cap on total process memory and do not
+change the simulation timestep or recording frequency.
+
+For contact forces, pass a `PhysicsRecorderConfig` when constructing the physics
+recorder:
+
+```python
+import superdex.recorder as recorder
+
+# episode and scene already exist.
+config = recorder.PhysicsRecorderConfig()
+config.record_contact_forces = True
+physics_recording = recorder.PhysicsRecorder(episode, scene, config)
+```
+
+Contact recording supports rigid, articulated and rod actors only; it rejects
+scenes containing soft actors, including nested soft pads. The default arrow
+scale is `0.002` meters per newton, adjustable with
+`contact_force_visualization_scale_meters_per_newton`. This changes arrow length,
+not the recorded force. Contact samples start after simulation time advances
+past recorder construction. For task-spawned actors, set `spawn_names` to pairs of
+actor handles and task spawn names before creating the recorder; rebuilding uses
+those names to match bodies. Shell actors are not recorded, and nested soft
+deformation is not recorded independently; see the
+[restore limitations](./restoring.mdx#limitations).
+
+See the [Python](../api_reference/python.mdx) and
+[C++](../api_reference/cpp.mdx) API references for signatures.

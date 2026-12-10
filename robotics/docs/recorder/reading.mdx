@@ -1,0 +1,55 @@
+---
+title: Reading Episodes
+---
+
+# Reading Episodes
+
+`EpisodeReader` reads the SuperDex components in a committed `.rrd` episode. It
+checks that the file contains one recording store with a supported SuperDex schema.
+No physics scene is needed to inspect the samples.
+
+```python
+import superdex.recorder as recorder
+
+recording = recorder.EpisodeReader("episode.rrd")
+print(recording.read_static_value("superdex.episode.schema_version"))
+
+samples = recording.component_samples(
+    "superdex.physics.step_dt_sec", frames={1, 3}
+)
+for sample in samples:
+    print(sample.timelines["frame"], sample.timelines["sim_time"] / 1e9,
+          sample.value)
+```
+
+Use frame numbers that exist in your episode. Each `ComponentSample` contains the
+entity path, value, timelines and `is_static` flag. `frame` is an integer;
+`sim_time` is simulation time in **nanoseconds**, although the writer accepts
+seconds. Optional `wall_time` is nanoseconds since the episode began on a monotonic
+clock, not a UTC timestamp.
+
+## Selecting data
+
+`component_samples` returns stored rows, ordered by frame and then entity path.
+Add `entity_path` to restrict the query to an entity. For several components, use
+`component_samples_many` so each matching chunk is decoded once:
+
+```python
+states = recording.component_samples_many(
+    ("superdex.physics.joint_positions", "superdex.physics.joint_velocities"),
+    frames={1, 3},
+)
+for sample in states["superdex.physics.joint_positions"]:
+    print(sample.entity_path, sample.timelines["frame"], sample.value)
+```
+
+The result maps each requested component name to its samples; absent components
+have an empty list. A frame filter excludes static rows, which have no frame.
+`read_static_value` instead requires exactly one static sample, unwrapping a
+single-element value and leaving longer arrays as lists.
+
+A visual series can have several samples at one frame number. Use `sim_time`
+to distinguish them. Samples are not interpolated or filled forward. Unchanged visualization values
+may not have a new stored row at every physics frame. For simulation state and
+effort pairing, use the [recording order and restore rules](./restoring.mdx),
+rather than assuming the same list indices identify the same transition.

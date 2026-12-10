@@ -93,6 +93,18 @@ module.exports = {
     'bot_tasks',
     {
       type: 'category',
+      label: 'Recorder',
+      link: {type: 'doc', id: 'recorder/overview'},
+      items: [
+        'recorder/reading',
+        'recorder/restoring',
+        'recorder/shadows',
+        'recorder/frame_banks_and_videos',
+        'recorder/cpp',
+      ],
+    },
+    {
+      type: 'category',
       label: 'SuperDex Teleop',
       link: {type: 'doc', id: 'unreal/overview'},
       items: [

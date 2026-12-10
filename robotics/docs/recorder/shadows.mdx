@@ -1,0 +1,63 @@
+---
+title: Shadows
+---
+
+# Shadows
+
+Shadows add visual comparisons to a recording without creating simulated actors
+or changing the robot's dynamics. Use a `RobotShadow` for a commanded robot pose
+or a `SkeletonShadow` for tracked keypoints. Neither is restored as physics state.
+
+## Robot poses
+
+Create a shadow within an episode, then record its anchor transform and joint
+positions at each sample. For example, this records the current full-robot pose:
+
+```python
+import numpy as np
+import superdex.recorder as recorder
+
+# episode, scene and bot already exist.
+actor = bot.get_articulated_actor()
+assert actor is not None
+shadow = recorder.RobotShadow(episode, bot, "pose")
+pose = np.zeros(actor.get_num_dofs(), dtype=np.asarray(scene.get_gravity()).dtype)
+actor.get_articulated_pose(pose)
+shadow.record(0, scene.get_total_simulation_time(), actor.get_root_transform(), pose)
+```
+
+To compare commands with motion, supply the commanded pose instead. The
+[control-loop example](../examples/control/recording.mdx) records a hand subtree
+at the arm's commanded end-effector pose.
+
+`subtree_root_link_index` selects one link and its descendants; omitted, the
+shadow covers the full robot. The anchor places the robot root for a full shadow
+or the selected link itself for a subtree. Even a subtree requires joint positions
+for **every actor DOF**, in actor DOF order, not just the selected joints. Python
+expects a contiguous one-dimensional array at the active physics precision.
+`color_rgba` sets the overlay's color and opacity.
+
+Give each shadow a distinct ID on its robot. Robot and skeleton shadows share
+the same ID namespace, and robots with the same articulated actor name share
+recording paths. Keep the episode and robot alive while using a robot shadow.
+
+## Keypoint skeletons
+
+`SkeletonShadow` accepts an ID, `keypoint_names` and `parent_indices`. Each keypoint
+name must be unique and nonempty. A parent must precede its child in the list;
+`-1` means no parent. The viewer draws a point per keypoint and a line to its
+parent. Optional `label`, `color_rgba` and `keypoint_radius_meters` control its
+appearance; the radius must be finite and positive.
+
+Call `record(frame, simulation_time_sec, world_keypoints_xyz)` with one finite
+world XYZ position in meters per keypoint, in configuration order. Python accepts
+a contiguous `(N, 3)` array or a flat array of `3N` values, at the active physics
+precision. Call `record_untracked(frame, simulation_time_sec)` when tracking is
+lost; this hides the skeleton until the next tracked sample instead of leaving a
+stale pose visible.
+
+Record commands and tracking at their actual frame and simulation time. Shadows
+also accept optional `wall_time_sec` from `episode.get_wall_time_sec()` for comparing
+sample timing with simulation time. A shadow may reuse a frame number at a
+strictly later simulation time. Use wall time consistently for every sample
+of a series, or omit it throughout.

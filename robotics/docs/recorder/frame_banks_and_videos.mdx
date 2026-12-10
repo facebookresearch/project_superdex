@@ -1,0 +1,85 @@
+---
+title: Frame Banks and Videos
+---
+
+# Frame Banks and Videos
+
+Frame banks collect simulation state from several episodes for restoration.
+Videos render the recorded geometry for viewing. Both start from committed
+Recorder `.rrd` files, but neither replaces those source recordings.
+
+## Packing a frame bank
+
+A `.superdex_framebank` holds recorded episodes in one binary file, including
+physics frames, actor state, held robot efforts and selected controller target
+fields. Episodes keep their own frame numbers; they do not become one continuous
+simulation.
+
+```bash
+python -m superdex.recorder.frame_bank pack --out bank.superdex_framebank a.rrd b.rrd
+python -m superdex.recorder.frame_bank info bank.superdex_framebank
+```
+
+The command line sorts inputs by their absolute paths, so argument order does not
+change the bank order. Python `frame_bank.pack(recordings, out)` instead preserves
+the order supplied. `info` reports episode/frame counts, build precision, actors,
+whether static actors move during or between episodes, and the first episode's
+controller target fields.
+
+To restore a bank into one scene, all episodes must list the same actors,
+including recorded paths, runtime/spawn names, types and static flags. This is
+checked when binding the bank, not by the pack command. A bank holds the state
+used by the restorer, not all visualization, contact-force or body-parameter data.
+Keep the original scene assets, settings and `.rrd` files for rebuilding and
+inspection.
+
+Bank files are tied to the reflected bank layout and physics precision of the
+build that packed them. Re-pack from the recordings after either changes; an
+incompatible bank is rejected rather than converted.
+
+C++ can load a bank with `LoadFrameBank` and bind it with
+`EpisodeRestorer::Create(scene, bank, error)`. `RestoreFrame(episodeIndex,
+frameIndex, error)` selects an episode and frame by **index**. Bank restoration
+places static actors at the selected frame's recorded poses. Unlike single-episode
+restoration, extra dynamic scene actors are allowed and keep their state, though
+the restore may wake them. Controller target fields stored in the bank are data
+for the caller; the restorer does not apply them to Robotics controllers.
+
+The public Python frame-bank module exposes packing and summaries, not a
+bank-backed `EpisodeRestorer`. See [C++ Use](./cpp.mdx) and the
+[restore limitations](./restoring.mdx#limitations).
+
+## Rendering a video
+
+The source tool `superdex_recorder/tools/rrd_video` renders with Rerun, without
+re-simulating the episode. From the source checkout:
+
+```bash
+pip install -r superdex_recorder/tools/rrd_video/requirements.txt
+cd superdex_recorder/tools
+python -m rrd_video render episode.rrd --out videos/
+```
+
+Use Python 3.11+, Rerun 0.40 (installed by the requirements file), and a working
+graphics driver. Headless CPU rendering with
+Mesa's lavapipe Vulkan driver is tested on Linux; the
+[video tool README](https://github.com/facebookresearch/project_superdex/blob/main/superdex_recorder/tools/rrd_video/README.md)
+covers driver setup, camera selection and the full command options. This is a
+source tool, not a command supplied by the Recorder wheel.
+
+Each input writes a browser-playable VP9 `.webm`, a `.video.json` manifest and
+first/last PNGs. Add `--mp4` for H.264 output. The manifest is part of completion:
+a video without its manifest is incomplete.
+
+Playback is at 1x simulation time. At the default 60 fps, each video frame uses
+the nearest recorded frame, choosing the earlier one on a tie. Lower rates skip
+recorded frames; higher rates repeat them. `--fps native` chooses a rate from
+the recorded timing, subject to the tool's 240 fps ceiling. There is no motion
+interpolation. Video timing follows the full physics frames, not any extra
+transform samples. `--start` and `--end` are seconds after the first recorded frame.
+
+The tool requires at least two recorded frames at distinct simulation times.
+It rejects incomplete episodes, `Clear` events on rendered entities and named
+transform frames. A view containing only background is an error, not a
+successful render. Use `--camera auto` to force automatic framing or `--camera`
+with an explicit eye/target to control the view; see the README for camera reuse.

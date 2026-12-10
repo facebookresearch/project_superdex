@@ -10,7 +10,8 @@ import recordingRerunImage from '@site/static/img/control/osc-jsc-recording-reru
 # Recording a Control Loop
 
 SuperDex Recorder records physics state, robot efforts and commanded-pose
-shadows into a self-contained Rerun `.rrd` episode. Keep recording in the
+shadows into a Rerun `.rrd` episode. It includes the geometry needed for Rerun
+viewing. Keep recording in the
 application's control loop so actions are paired with the state they actually
 drove.
 
@@ -82,7 +83,8 @@ recording.
 Wheels do not supply the example script or robot assets: use the source checkout
 and the [asset-path setup](../../getting_started.mdx#example-code).
 Add `--debugger` to attach the Physics Debugger during recording. The example
-prints the committed episode path; open that `.rrd` in the Rerun viewer.
+prints the committed episode path; open that `.rrd` in a Rerun viewer compatible
+with the Recorder package that wrote it.
 
 ## Finishing an Episode
 
@@ -92,19 +94,19 @@ Use it when the file must be available immediately, as in this example.
 
 `commit_async()` begins publication without waiting. Stop appending first, keep
 the episode alive, and call `wait_for_commit()` before consuming its output or
-reporting success. `is_commit_finished` means **finished or failed**, not
-necessarily a valid recording. Async failures surface through
-`wait_for_commit()`; releasing the episode and its recorders can itself wait
-for the writer.
+reporting success. After `commit_async()` returns without error,
+`is_commit_finished` becomes true when publication ends, even if it fails;
+`wait_for_commit()` reports that background failure. A successful `commit_sync()`
+also leaves the flag true. If the initial commit call fails, the flag stays false:
+handle that error immediately rather than waiting for the flag. Releasing the
+episode and its recorders can itself wait for the writer.
 
-The recorder writes series in chunks on a background thread rather than keeping
-all samples until commit. `RecorderConfig.chunk_max_bytes` and
-`chunk_max_duration_sec` control when a series flushes; zero disables that
-limit. Keep one `Recorder` for consecutive episodes to reuse buffers, but still
-use explicit episode boundaries and handle completion errors.
+Chunk buffering is separate from episode completion. See
+[Recording settings](../../recorder/overview.mdx#recording-settings) for chunk
+limits and buffer reuse.
 
-See the [Recorder source guide](https://github.com/facebookresearch/project_superdex/tree/main/superdex_recorder)
-for native configuration, readers and restore support.
+See [SuperDex Recorder](../../recorder/overview.mdx) for reading episodes,
+restoring and rebuilding scenes, recording settings and C++ use.
 
 See [OSC + JSC Control](./osc_jsc_control.md) for the controller setup without
 recording.
