@@ -38,12 +38,19 @@ class CameraState:
     look_at: npt.NDArray | None = None
     """Cached target position. None until a pose has been set."""
     up: npt.NDArray | None = None
-    """Up direction fixing the camera's roll. None leaves the server default."""
+    """Up direction fixing the camera's roll. None: the coordinate system's up, or its
+    right when looking along it."""
+    configured_transform_up: npt.NDArray | None = None
+    """Visible up from the configured quaternion until a new pose is set or a look-at
+    is sent. It is not a fixed up for orbit or follow."""
     dirty: bool = False
     """Whether the cached pose still has to be sent to the server."""
 
     use_follow_camera: bool = False
     """If True, the camera follows the scene actors."""
+    follow_paused: bool = False
+    """If True, the follow camera leaves the pose alone (e.g. after the user pans the
+    pivot off the scene)."""
     automatic_distance: bool = False
     """If True, the follow distance is recomputed to frame the scene each frame."""
     smoothing: float = 0.4

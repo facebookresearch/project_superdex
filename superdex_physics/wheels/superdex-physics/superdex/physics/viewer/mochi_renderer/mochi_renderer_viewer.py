@@ -69,16 +69,29 @@ _PLANE_OBJECT_PREFIX = "__plane__"
 """Reserved server-object namespace for auto-generated ground planes."""
 
 _DEFAULT_VERTICAL_FOV_DEG = 45.0
-"""Vertical field of view assumed when a camera does not configure one. The server
-offers no readback, so framing has to assume its default."""
+"""Vertical field of view sent when the viewer creates an implicit capture camera."""
 
-_MIN_FOV_DEG = 5.0
-_MAX_FOV_DEG = 120.0
-"""Bounds for interactive FOV zoom."""
+_SERVER_DEFAULT_VERTICAL_FOV_DEG: float = 60.0
+"""Server default for a configured camera with no FOV (ObservationCamera::Config)."""
+
+MIN_VERTICAL_FOV_DEG = 5.0
+"""Narrowest vertical field of view :meth:`MochiRendererViewer.set_vertical_fov` allows."""
+MAX_VERTICAL_FOV_DEG = 120.0
+"""Widest vertical field of view :meth:`MochiRendererViewer.set_vertical_fov` allows."""
+
+_NEAR_PLANE: float = 0.01
+"""Near clip distance from ObservationCamera::Config [m]."""
+_FAR_PLANE: float = 100.0
+"""Far clip distance from ObservationCamera::Config [m]."""
 
 _MIN_SCENE_EXTENT = 1e-3
 """Floor on each AABB axis when computing a framing distance, so a planar scene
 does not collapse the enclosing radius."""
+
+_UP_ALIGNMENT_LIMIT = 0.99
+"""|cos| between the view and the coordinate system's up above which a look-at that
+fixes no up uses the system's right instead (within about 8 degrees of the pole): well
+inside the server's own 0.9999 rejection, so the roll stays well defined."""
 
 _MAX_FRAME_DEFER_RENDERS = 120
 """Renders a deferred framing request waits for actors before giving up."""
@@ -187,6 +200,7 @@ class MochiRendererViewer:
     _capture_size: tuple[int, int]
     _background_color: tuple[float, float, float] | None
     _initial_look_dir: npt.NDArray | None
+    _initial_up: npt.NDArray | None
     _app_process: ViewerAppProcess | None
 
     ####################################################################################
@@ -243,13 +257,14 @@ class MochiRendererViewer:
         self._capture_size = (
             cfg.size if capture is None else (capture.width, capture.height)
         )
-        self._initial_vertical_fov_deg = (
-            _DEFAULT_VERTICAL_FOV_DEG
-            if capture is None or capture.horizontal_fov_deg is None
-            else _vertical_fov_deg(
+        if capture is None:
+            self._initial_vertical_fov_deg = _DEFAULT_VERTICAL_FOV_DEG
+        elif capture.horizontal_fov_deg is None:
+            self._initial_vertical_fov_deg = _SERVER_DEFAULT_VERTICAL_FOV_DEG
+        else:
+            self._initial_vertical_fov_deg = _vertical_fov_deg(
                 capture.horizontal_fov_deg, capture.width / capture.height
             )
-        )
         self._vertical_fov_deg = self._initial_vertical_fov_deg
         self._background_color = None
         self._app_process = None
@@ -277,6 +292,7 @@ class MochiRendererViewer:
         self._seed_cached_camera_pose(cfg)
         # Set by the first rendered frame, once the environment has set its camera.
         self._initial_look_dir = None
+        self._initial_up = None
         self._load_environment_ibl(cfg)
 
         # NOTE: environment glTF is loaded in set_scene(), not here.
@@ -344,7 +360,7 @@ class MochiRendererViewer:
                 CommandEntry(text=f"vset /camera/{cfg.camera_name}/create {w} {h}")
             )
             # Pin the default camera's FOV to the value framing assumes, so it is known
-            # and can be adjusted for interactive zoom.
+            # and can be changed with set_vertical_fov.
             commands.append(
                 CommandEntry(
                     text=f"vset /camera/{cfg.camera_name}/fov {self._vertical_fov_deg}"
@@ -394,9 +410,9 @@ class MochiRendererViewer:
     def _seed_cached_camera_pose(self, cfg: MochiRendererViewerCfg) -> None:
         """Seed the cached pose from the capture camera's configuration.
 
-        Framing, the follow camera and the trackball derive the camera from this cache,
-        because the server offers no camera readback. Without a configured pose, the
-        default pose is cached and sent with the first render.
+        Framing, the follow camera and the window's camera controls derive the camera
+        from this cache, because the server offers no camera readback. Without a
+        configured pose, the default pose is cached and sent with the first render.
         """
         camera = (cfg.cameras or {}).get(cfg.camera_name)
         if (
@@ -406,7 +422,11 @@ class MochiRendererViewer:
         ):
             # A full transform wins, as in _apply_camera_settings.
             position = np.asarray(camera.position, dtype=np.float64)
-            forward = Rotation.from_quat(camera.rotation).apply(_CAMERA_FORWARD)
+            rotation = Rotation.from_quat(camera.rotation)
+            forward = rotation.apply(_CAMERA_FORWARD)
+            # ObservationCamera::LookAt compensates FlipProjectionXY; a raw transform
+            # does not, so its local +Y points down in the rendered image.
+            self._camera.configured_transform_up = -rotation.apply(_DEFAULT_UP)
             self._camera.look_from = position
             self._camera.look_at = position + forward
         elif (
@@ -560,6 +580,8 @@ class MochiRendererViewer:
         ):
             # The first view the user sees, so "reset camera" can return to it.
             self._initial_look_dir = self.get_camera_look_dir()
+            up = self._camera.up
+            self._initial_up = None if up is None else up.copy()
 
         if camera_names is None and not self._cfg.offscreen:
             # The window presents itself, so a readback would only buy a blocking
@@ -760,10 +782,12 @@ class MochiRendererViewer:
             up_dir: Up direction fixing the camera's roll. Sticky: it is reused by
                 framing and the follow camera until changed. None leaves it as is; if
                 none was ever set, the coordinate system's up is used, or its right
-                when looking along up.
+                when looking along up. Given alone (no full pose), the cached pose is
+                resent with the new roll on the next render.
         """
         if up_dir is not None:
             self._camera.up = np.asarray(up_dir, dtype=np.float64)
+            self._camera.dirty = True
         if look_from is None or look_at is None:
             return
         self._set_camera_pose(
@@ -824,17 +848,38 @@ class MochiRendererViewer:
         up = None if state.up is None else state.up.copy()
         return state.look_from.copy(), state.look_at.copy(), up
 
+    def get_camera_up(self) -> npt.NDArray | None:
+        """Return up for the locally cached observation pose, or None if it is unset.
+
+        Use the fixed up, the configured transform's visible up (local -Y) until
+        a new pose is set or the cached pose is sent as a look-at, or the coordinate
+        system's up (its right when looking along up). The server offers no pose
+        readback. Named
+        camera commands do not update this cache or its pose and direction getters;
+        use :meth:`set_camera_view` to move the navigation camera.
+        """
+        state = self._camera
+        if state.look_from is None or state.look_at is None:
+            return None
+        if state.up is not None:
+            return state.up.copy()
+        if state.configured_transform_up is not None:
+            return state.configured_transform_up.copy()
+        return self._default_up(state.look_from, state.look_at)
+
     def get_vertical_fov(self) -> float:
-        """Return the observation camera's vertical field of view, in degrees."""
+        """Return the tracked vertical FOV in degrees, matching the creation default
+        until explicitly changed. The server offers no camera readback."""
         return self._vertical_fov_deg
 
     def set_vertical_fov(self, degrees: float) -> None:
         """Set the observation camera's vertical field of view (clamped), in degrees.
 
-        The server's look-at command controls only the view direction (not the eye
-        distance), so interactive zoom is done by narrowing/widening the FOV.
+        Framing (:meth:`frame_scene`, the automatic follow distance) uses this FOV.
         """
-        self._vertical_fov_deg = float(np.clip(degrees, _MIN_FOV_DEG, _MAX_FOV_DEG))
+        self._vertical_fov_deg = float(
+            np.clip(degrees, MIN_VERTICAL_FOV_DEG, MAX_VERTICAL_FOV_DEG)
+        )
         self._client.request(
             f"vset /camera/{self._cfg.camera_name}/fov {self._vertical_fov_deg}"
         )
@@ -854,14 +899,20 @@ class MochiRendererViewer:
         )
 
     def reset_camera(self) -> None:
-        """Reset zoom (FOV) and orientation to their initial values and reframe.
+        """Reset the field of view and view to their initial values and reframe.
 
-        Restores the configured field of view (or the default one) and reframes from
-        the look direction of the first rendered frame, so both the zoom and the
-        orientation return to their initial state.
+        Restores the configured field of view (or the default). Once the initial view
+        has been captured, restore its direction and fixed up together, even if
+        framing is deferred. The configured quaternion's roll is not a fixed up.
         """
         self.set_vertical_fov(self._initial_vertical_fov_deg)
-        self.frame_scene(look_dir=self._initial_look_dir)
+        initial_direction = self._initial_look_dir
+        if initial_direction is not None:
+            self._camera.up = (
+                None if self._initial_up is None else self._initial_up.copy()
+            )
+            self._camera.dirty = True
+        self.frame_scene(look_dir=initial_direction)
 
     def frame_scene(
         self,
@@ -871,20 +922,42 @@ class MochiRendererViewer:
         """Center the camera on the scene's AABB.
 
         Environments call this before any actor exists, so framing is deferred to the
-        first render that has a bounded scene.
+        first render that has a bounded scene. Framing clears a follow-camera pause (see
+        :meth:`frame_scene_from_direction`).
 
         Args:
             look_dir: Direction to look along. Defaults to the current direction.
+                An explicit direction applies immediately to an existing pose even
+                without bounds. Its center and distance still wait for bounds.
             fly_to: Ignored; the server has no camera animation.
         """
         if self._scene_aabb is None:
-            self._camera.frame_camera_on_next_update = True
-            self._camera.frame_camera_direction = look_dir
-            self._camera.frame_camera_attempts_left = _MAX_FRAME_DEFER_RENDERS
+            state = self._camera
+            if look_dir is not None:
+                # Apply direction with the chosen up before the bounds can replace
+                # the current pivot and distance.
+                if state.look_from is not None and state.look_at is not None:
+                    distance = float(np.linalg.norm(state.look_from - state.look_at))
+                    direction = np.asarray(look_dir, dtype=np.float64)
+                    length = float(np.linalg.norm(direction))
+                    if distance > 0.0 and length > 0.0:
+                        self._set_camera_pose(
+                            state.look_at - (distance / length) * direction,
+                            state.look_at,
+                        )
+                self.set_follow_camera_paused(False)
+            state.frame_camera_on_next_update = True
+            state.frame_camera_direction = look_dir
+            state.frame_camera_attempts_left = _MAX_FRAME_DEFER_RENDERS
             return
 
         if look_dir is None:
             look_dir = self.get_camera_look_dir()
+        else:
+            look_dir = np.asarray(look_dir, dtype=np.float64)
+            length = float(np.linalg.norm(look_dir))
+            if length > 0.0:
+                look_dir = look_dir / length
         self.frame_scene_from_direction(
             look_dir, self._compute_frame_distance(self._scene_aabb), fly_to
         )
@@ -896,6 +969,9 @@ class MochiRendererViewer:
         fly_to: bool = False,
     ) -> None:
         """Center the camera on the scene's AABB from a given direction and distance.
+
+        Also clears a follow-camera pause, so an enabled follow camera continues from the
+        framed pose (see :meth:`sync_follow_camera`).
 
         Args:
             look_dir: Direction to look along.
@@ -909,19 +985,47 @@ class MochiRendererViewer:
         self._set_camera_pose(
             look_at - distance * np.asarray(look_dir, dtype=np.float64), look_at
         )
-
-        # Snap the follow camera so it resumes from the framed pose.
-        self._camera.smoothed_target_position = look_at
-        self._camera.distance = distance
-        self._camera.smoothed_distance = distance
+        # The pivot is back on the scene.
+        self.set_follow_camera_paused(False)
 
     def is_follow_camera_enabled(self) -> bool:
         """Returns whether the follow camera is enabled."""
         return self._camera.use_follow_camera
 
     def set_enable_follow_camera(self, enabled: bool) -> None:
-        """Enable the follow camera, which keeps the camera centered on the actors."""
+        """Enable the follow camera, which keeps the camera centered on the actors.
+
+        Enabling it also ends a pause, resuming from the current pose.
+        """
         self._camera.use_follow_camera = enabled
+        if enabled:
+            self.set_follow_camera_paused(False)
+
+    def is_follow_camera_paused(self) -> bool:
+        """Return whether the follow camera is paused (see :meth:`set_follow_camera_paused`)."""
+        return self._camera.follow_paused
+
+    def set_follow_camera_paused(self, paused: bool) -> None:
+        """Pause the follow camera (so it does not fight a manual camera move) or resume
+        it.
+
+        Resuming adopts the current pose (see :meth:`sync_follow_camera`). Framing the
+        scene or enabling the follow camera resumes it too.
+        """
+        self._camera.follow_paused = paused
+        if not paused:
+            self.sync_follow_camera()
+
+    def sync_follow_camera(self) -> None:
+        """Make the follow camera continue from the current pose: its target and eye
+        distance (unless automatic distance recomputes the latter)."""
+        state = self._camera
+        if state.look_from is None or state.look_at is None:
+            return
+        distance = float(np.linalg.norm(state.look_from - state.look_at))
+        state.smoothed_target_position = state.look_at.copy()
+        state.distance = distance
+        state.smoothed_distance = distance
 
     def set_follow_camera_smoothness(self, smoothing: float) -> None:
         """Set the follow camera smoothing factor, clamped to [0, 1]."""
@@ -940,8 +1044,8 @@ class MochiRendererViewer:
         return self._camera.automatic_distance
 
     def snap_follow_camera(self) -> None:
-        """Snap the follow camera to the current scene bounds without smoothing."""
-        if not self._camera.use_follow_camera:
+        """Snap the active follow camera without smoothing, preserving a manual pause."""
+        if not self._camera.use_follow_camera or self._camera.follow_paused:
             return
         if self._scene_aabb is None or self._camera.distance <= 0:
             return
@@ -953,6 +1057,7 @@ class MochiRendererViewer:
         """Record a new camera pose to be sent with the next batch."""
         self._camera.look_from = np.asarray(look_from, dtype=np.float64)
         self._camera.look_at = np.asarray(look_at, dtype=np.float64)
+        self._camera.configured_transform_up = None
         self._camera.dirty = True
 
     def _camera_pose_commands(self) -> list[CommandEntry]:
@@ -961,6 +1066,8 @@ class MochiRendererViewer:
         if state.look_from is None or state.look_at is None:
             return []
 
+        # A look-at replaces the configured transform's roll without fixing an up.
+        state.configured_transform_up = None
         # A single observation-camera pose. In windowed mode the server also steers the
         # interactive window from this command (see the presented-camera-moved hook), so
         # no separate presentation command is needed.
@@ -982,10 +1089,7 @@ class MochiRendererViewer:
         look_from = np.asarray(look_from, dtype=np.float64)
         look_at = np.asarray(look_at, dtype=np.float64)
         if up is None:
-            up = self._coordinate_system.up.to_vector().astype(np.float64)
-            look_dir = look_at - look_from
-            if abs(np.dot(up, look_dir)) > 0.99 * np.linalg.norm(look_dir):
-                up = self._coordinate_system.right.to_vector().astype(np.float64)
+            up = self._default_up(look_from, look_at)
         f = self._to_render(look_from)
         t = self._to_render(look_at)
         u = self._to_render(np.asarray(up, dtype=np.float64))
@@ -995,6 +1099,16 @@ class MochiRendererViewer:
                 f"{f[0]} {f[1]} {f[2]} {t[0]} {t[1]} {t[2]} {u[0]} {u[1]} {u[2]}"
             )
         )
+
+    def _default_up(self, look_from: npt.NDArray, look_at: npt.NDArray) -> npt.NDArray:
+        """Return the up for a look-at that fixes none: the coordinate system's, or its
+        right when the view runs within :data:`_UP_ALIGNMENT_LIMIT` of it (the server
+        rejects an up parallel to the view)."""
+        up = self._coordinate_system.up.to_vector().astype(np.float64)
+        look_dir = look_at - look_from
+        if abs(np.dot(up, look_dir)) > _UP_ALIGNMENT_LIMIT * np.linalg.norm(look_dir):
+            return self._coordinate_system.right.to_vector().astype(np.float64)
+        return up
 
     def _camera_transform_command(
         self,
@@ -1044,7 +1158,7 @@ class MochiRendererViewer:
                     state.frame_camera_on_next_update = False
                     state.frame_camera_direction = None
 
-        if state.use_follow_camera:
+        if state.use_follow_camera and not state.follow_paused:
             self._update_follow_camera()
 
         if not state.dirty:
@@ -1099,19 +1213,24 @@ class MochiRendererViewer:
         return self._compute_frame_distance(aabb)
 
     def _compute_frame_distance(self, aabb: AABB) -> float:
-        """Distance at which the given AABB fills the capture camera's frustum."""
+        """Fit the AABB in the capture frustum as far as its fixed depth range allows."""
         extents = np.maximum(aabb.extents, _MIN_SCENE_EXTENT)
         radius = float(np.linalg.norm(extents)) / 2
         half_fov, aspect = self._capture_camera_frustum()
-        max_half_fov = max(half_fov, half_fov / aspect)
-        return 1.5 * radius / math.tan(max_half_fov)
+        # The bounds must fit the narrower of the vertical and horizontal half-angles.
+        narrow = min(half_fov, math.atan(math.tan(half_fov) * aspect))
+        # 1.5x margin; at wide angles (above ~96 degrees) the sphere-fit distance r/sin is
+        # larger and keeps the scene inside the frustum and the eye out of the scene.
+        fit = radius * max(1.5 / math.tan(narrow), 1.0 / math.sin(narrow))
+        # If the sphere cannot fit in depth, keep its front on the visible side of near.
+        return max(min(fit, _FAR_PLANE - radius), _NEAR_PLANE + radius)
 
     def _capture_camera_frustum(self) -> tuple[float, float]:
         """Vertical half field of view in radians, and aspect ratio, of the capture
-        camera, tracked locally since the server has no readback. Uses the initial FOV,
-        not the zoomed one, so framing does not undo interactive zoom."""
+        camera, tracked locally since the server has no readback. Uses the current FOV
+        (see :meth:`set_vertical_fov`), so framing fits the view that is shown."""
         width, height = self._capture_size
-        return math.radians(self._initial_vertical_fov_deg) / 2, width / height
+        return math.radians(self._vertical_fov_deg) / 2, width / height
 
     def _update_scene_aabb(self) -> None:
         """Recompute the scene AABB from the tracked actors.
@@ -1257,6 +1376,9 @@ class MochiRendererViewer:
     ) -> None:
         """Set a named camera's pose via position and orientation.
 
+        This sends a server command without updating the cached navigation pose,
+        even for the observation camera. Use :meth:`set_camera_view` for navigation.
+
         Args:
             name: Camera name.
             position: Camera position (x, y, z).
@@ -1273,6 +1395,9 @@ class MochiRendererViewer:
         look_at: list[float] | npt.NDArray,
     ) -> None:
         """Set a named camera's position and target.
+
+        This sends a server command without updating the cached navigation pose,
+        even for the observation camera. Use :meth:`set_camera_view` for navigation.
 
         Args:
             name: Camera name.
