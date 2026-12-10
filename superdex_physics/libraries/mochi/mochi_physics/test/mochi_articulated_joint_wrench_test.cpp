@@ -384,8 +384,8 @@ class ArticulatedJointWrenchSleepTest : public test::MochiSceneTestBase {};
 // Sleeping islands keep the wrenches of their last step.
 TEST_F(ArticulatedJointWrenchSleepTest, SleepingIslandKeepsWrenches) {
   test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
-  experimental::SetSleepParams(
-      _scene, {.canSleep = true, .minRestSteps = 2, .minRestTime = 0.0}, test::ExpectOK{});
+  _scene->SetSleepParams(
+      {.canSleep = true, .minRestSteps = 2, .minRestTime = 0.0}, test::ExpectOK{});
   Actor* actor = test::CreateStaticChain(_scene);
   actor->RegisterQuery(QueryType::ArticulatedJointWrenches, test::ExpectOK{});
   _scene->Step(1e-2_r);

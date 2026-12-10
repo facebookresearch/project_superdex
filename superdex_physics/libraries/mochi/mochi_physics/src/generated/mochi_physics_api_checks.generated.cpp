@@ -137,6 +137,11 @@ static_assert(std::is_same_v<decltype(&mochi::RenderModelParams::file), mochi::D
 static_assert(std::is_same_v<decltype(&mochi::RenderModelParams::scale), mochi::Real3 mochi::RenderModelParams::*>, "\n  ERROR: Field mochi::RenderModelParams::scale is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::RenderModelParams::actorFromModel), mochi::TransformRT mochi::RenderModelParams::*>, "\n  ERROR: Field mochi::RenderModelParams::actorFromModel is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
+// struct mochi::SleepParams
+static_assert(std::is_same_v<decltype(&mochi::SleepParams::canSleep), bool mochi::SleepParams::*>, "\n  ERROR: Field mochi::SleepParams::canSleep is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::SleepParams::minRestSteps), int mochi::SleepParams::*>, "\n  ERROR: Field mochi::SleepParams::minRestSteps is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::SleepParams::minRestTime), double mochi::SleepParams::*>, "\n  ERROR: Field mochi::SleepParams::minRestTime is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
 // struct mochi::BoundarySubsamplingParams
 static_assert(std::is_same_v<decltype(&mochi::BoundarySubsamplingParams::subsamplingDensity), mochi::real mochi::BoundarySubsamplingParams::*>, "\n  ERROR: Field mochi::BoundarySubsamplingParams::subsamplingDensity is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::BoundarySubsamplingParams::strategy), mochi::BoundarySubsamplingStrategy mochi::BoundarySubsamplingParams::*>, "\n  ERROR: Field mochi::BoundarySubsamplingParams::strategy is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -730,6 +735,8 @@ static_assert(std::is_same_v<decltype(&mochi::Scene::GetSolverStats), mochi::Sol
 static_assert(std::is_same_v<decltype(&mochi::Scene::GetPerformanceStats), mochi::PerformanceStats (mochi::Scene::*)() const>, "\n  ERROR: Function mochi::Scene::GetPerformanceStats is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::Scene::SetForceSingleIsland), void (mochi::Scene::*)(bool)>, "\n  ERROR: Function mochi::Scene::SetForceSingleIsland is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::Scene::GetForceSingleIsland), bool (mochi::Scene::*)() const>, "\n  ERROR: Function mochi::Scene::GetForceSingleIsland is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::Scene::GetSleepParams), mochi::SleepParams (mochi::Scene::*)() const>, "\n  ERROR: Function mochi::Scene::GetSleepParams is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::Scene::SetSleepParams), void (mochi::Scene::*)(mochi::SleepParams const&, mochi::Error&)>, "\n  ERROR: Function mochi::Scene::SetSleepParams is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::Scene::CaptureState), mochi::StateHandle (mochi::Scene::*)(mochi::Error&)>, "\n  ERROR: Function mochi::Scene::CaptureState is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::Scene::RestoreState), void (mochi::Scene::*)(mochi::StateHandle, bool, mochi::Error&)>, "\n  ERROR: Function mochi::Scene::RestoreState is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::Scene::CaptureStateToBytes), void (mochi::Scene::*)(mochi::DynamicArray<uint8_t>&, mochi::Error&)>, "\n  ERROR: Function mochi::Scene::CaptureStateToBytes is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
@@ -1396,17 +1403,6 @@ static_assert(std::is_same_v<decltype(&mochi::experimental::CalibrateNormalVisco
 // free function mochi::experimental::EffectiveCoefficientOfRestitution
 static_assert(std::is_same_v<decltype(&mochi::experimental::EffectiveCoefficientOfRestitution), mochi::real (*)(mochi::real, mochi::real, mochi::Error&)>, "\n  ERROR: Function mochi::experimental::EffectiveCoefficientOfRestitution is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
-// struct mochi::experimental::SleepParams
-static_assert(std::is_same_v<decltype(&mochi::experimental::SleepParams::canSleep), bool mochi::experimental::SleepParams::*>, "\n  ERROR: Field mochi::experimental::SleepParams::canSleep is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::experimental::SleepParams::minRestSteps), int mochi::experimental::SleepParams::*>, "\n  ERROR: Field mochi::experimental::SleepParams::minRestSteps is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::experimental::SleepParams::minRestTime), double mochi::experimental::SleepParams::*>, "\n  ERROR: Field mochi::experimental::SleepParams::minRestTime is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-
-// free function mochi::experimental::GetSleepParams
-static_assert(std::is_same_v<decltype(&mochi::experimental::GetSleepParams), mochi::experimental::SleepParams (*)(mochi::Scene const*, mochi::Error&)>, "\n  ERROR: Function mochi::experimental::GetSleepParams is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function mochi::experimental::SetSleepParams
-static_assert(std::is_same_v<decltype(&mochi::experimental::SetSleepParams), void (*)(mochi::Scene*, mochi::experimental::SleepParams const&, mochi::Error&)>, "\n  ERROR: Function mochi::experimental::SetSleepParams is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
 // struct mochi::experimental::DebugStats
 static_assert(std::is_same_v<decltype(&mochi::experimental::DebugStats::maxResidualNormRelativeError), mochi::real mochi::experimental::DebugStats::*>, "\n  ERROR: Field mochi::experimental::DebugStats::maxResidualNormRelativeError is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
@@ -1595,6 +1591,12 @@ MOCHI_API void mochi::CheckPhysicsDslDefaultValues() {
   {
     mochi::RenderModelParams params{};
     MOCHI_ASSERT((params.scale == mochi::Real3{1.0_r, 1.0_r, 1.0_r}), "DSL default value for RenderModelParams::scale doesn't match C++ default. DSL says kReal3Ones, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+  }
+  {
+    mochi::SleepParams params{};
+    MOCHI_ASSERT((params.canSleep == bool(false)), "DSL default value for SleepParams::canSleep doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.minRestSteps == int(20)), "DSL default value for SleepParams::minRestSteps doesn't match C++ default. DSL says 20, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.minRestTime, 0.2, "DSL default value for SleepParams::minRestTime doesn't match C++ default. DSL says 0.2, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }
   {
     mochi::BoundarySubsamplingParams params{};
@@ -1972,12 +1974,6 @@ MOCHI_API void mochi::CheckPhysicsDslDefaultValues() {
     mochi::experimental::ExperimentalSoftActorParams params{};
     MOCHI_ASSERT((params.colliderType == mochi::ColliderType::None), "DSL default value for ExperimentalSoftActorParams::colliderType doesn't match C++ default. DSL says ColliderType::None, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
     MOCHI_ASSERT((params.useRecentering == bool(true)), "DSL default value for ExperimentalSoftActorParams::useRecentering doesn't match C++ default. DSL says true, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-  }
-  {
-    mochi::experimental::SleepParams params{};
-    MOCHI_ASSERT((params.canSleep == bool(false)), "DSL default value for SleepParams::canSleep doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.minRestSteps == int(20)), "DSL default value for SleepParams::minRestSteps doesn't match C++ default. DSL says 20, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.minRestTime, 0.2, "DSL default value for SleepParams::minRestTime doesn't match C++ default. DSL says 0.2, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }
   {
     mochi::experimental::RecordingParams params{};

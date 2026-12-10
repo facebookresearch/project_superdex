@@ -54,7 +54,6 @@ void mochi::DeclareMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mo
   registry.StoreClass(nb::class_<mochi::experimental::NewtonEulerTerms>(m_experimental, "NewtonEulerTerms", nb::never_destruct()));
   registry.StoreClass(nb::class_<mochi::experimental::ExperimentalSoftActorParams>(m_experimental, "ExperimentalSoftActorParams"));
   registry.StoreClass(nb::class_<mochi::experimental::ExperimentalSoftSkinnedActorParams>(m_experimental, "ExperimentalSoftSkinnedActorParams"));
-  registry.StoreClass(nb::class_<mochi::experimental::SleepParams>(m_experimental, "SleepParams", "[Experimental] Parameters controlling island sleeping.\n\nActors that interact (through contact or constraints) are grouped into islands,\nwhich are solved together. An island at rest can be put to sleep: it keeps its\nstate unchanged and is skipped by :meth:`~superdex.physics.Scene.step` until\nsomething wakes it (e.g. an actor, constraint or scene setting changes through\nthe API, or an awake actor comes into contact with it).\n\nAn island goes to sleep once it has been at rest for both :attr:`min_rest_steps`\nconsecutive steps and :attr:`min_rest_time`. Two heuristics judge rest. A\nvelocity-based heuristic requires that the geometry of every actor in the island\nis barely moving at the end of each step. A second heuristic prevents drift by\ncomparing the actors' positions over the rest window, so motion too slow to\nnotice in any single step, but that adds up over time, keeps the island awake.\nBoth allow for floating-point rounding, which makes resting geometry jitter more\nthe farther it is from the origin, especially in single precision. Steps in\nwhich the solver diverged never count. Quasistatic steps do not count because\nthey have no finite duration.\n\nNote:\n    Changing the sleep parameters wakes all islands.\n\nNote:\n    Quasistatic (infinite-timestep) scene steps wake all islands when sleeping\n    is enabled.\n\nNote:\n    Sleeping islands are excluded from :class:`~superdex.physics.SolverStats`\n    and :class:`~superdex.physics.experimental.DebugStats`, and their actors\n    report :class:`NONE <superdex.physics.ConvergenceStatus>` from\n    :meth:`~superdex.physics.Actor.get_convergence_status`.\n\nNote:\n    Islands do not sleep while the scene is recording, so recording can change\n    the simulation results.\n\nNote:\n    Sleeping is not supported in differentiable scenes or in scenes owned by an\n    :class:`~superdex.physics.experimental.IKSolver`.\n\nNote:\n    With :class:`SYMPLECTIC_DIRK12 <superdex.physics.IntegrationMethod>` and\n    :class:`SYMPLECTIC_DIRK22 <superdex.physics.IntegrationMethod>`, the\n    end-of-step velocity can greatly exceed the actual motion, so islands sleep\n    late or not at all.\n\nWarning:\n    Island sleeping is experimental and may change or be removed without\n    warning.\n\nWarning:\n    Rest is judged from the geometry represented by collision bounds, and may\n    miss motion of other visual geometry.\n\nSee Also:\n    :func:`~superdex.physics.experimental.get_sleep_params`,\n    :func:`~superdex.physics.experimental.set_sleep_params`"));
   registry.StoreClass(nb::class_<mochi::experimental::DebugStats>(m_experimental, "DebugStats"));
   registry.StoreClass(nb::class_<mochi::experimental::RecordingParams>(m_experimental, "RecordingParams", "[Experimental] Parameters controlling what data gets included in a scene\nrecording.\n\nThis includes per-actor information (meshes, local-to-global maps) recorded at\nactor creation, and per-step information (actor state, controller targets, query\nresults) recorded every step.\n\nWarning:\n    Experimental and may change or be removed without warning.\n\nWarning:\n    The recorded file format may change in future releases.\n\nSee Also:\n    :func:`~superdex.physics.experimental.start_recording`,\n    :func:`~superdex.physics.experimental.stop_recording`,\n    :func:`~superdex.physics.experimental.is_recording`"));
 }
@@ -361,32 +360,6 @@ MOCHI_NO_INLINE void Define_experimental_ExperimentalSoftSkinnedActorParams(Pybi
     .def("__copy__", [](mochi::experimental::ExperimentalSoftSkinnedActorParams const& self) { return mochi::experimental::ExperimentalSoftSkinnedActorParams(self); })
     .def("__deepcopy__", [](mochi::experimental::ExperimentalSoftSkinnedActorParams const& self, nb::dict) { return mochi::experimental::ExperimentalSoftSkinnedActorParams(self); })
     .def_prop_rw("soft_params", [](mochi::experimental::ExperimentalSoftSkinnedActorParams& self) -> mochi::DynamicArray<mochi::experimental::ExperimentalSoftActorParams>& { return self.softParams; }, [](mochi::experimental::ExperimentalSoftSkinnedActorParams& self, nb::object val) { self.softParams = nb::cast<mochi::DynamicArray<mochi::experimental::ExperimentalSoftActorParams>>(val); })
-  ;
-
-}
-
-MOCHI_NO_INLINE void Define_experimental_SleepParams(PybindRegistry& registry) {
-  registry.GetClass<mochi::experimental::SleepParams>()
-    .def("__init__", [](mochi::experimental::SleepParams* self, nb::object can_sleep, nb::object min_rest_steps, nb::object min_rest_time) {
-      mochi::experimental::SleepParams result{};
-      result.canSleep = nb::cast<bool>(can_sleep);
-      result.minRestSteps = nb::cast<int>(min_rest_steps);
-      result.minRestTime = nb::cast<double>(min_rest_time);
-      new (self) mochi::experimental::SleepParams(std::move(result));
-    }
-      , nb::kw_only()
-      , nb::arg("can_sleep") = mochi::experimental::SleepParams{}.canSleep
-      , nb::arg("min_rest_steps") = mochi::experimental::SleepParams{}.minRestSteps
-      , nb::arg("min_rest_time") = mochi::experimental::SleepParams{}.minRestTime
-    )
-    .def(nb::init<>())
-    .def(nb::self == nb::self)
-    .def(nb::self != nb::self)
-    .def("__copy__", [](mochi::experimental::SleepParams const& self) { return mochi::experimental::SleepParams(self); })
-    .def("__deepcopy__", [](mochi::experimental::SleepParams const& self, nb::dict) { return mochi::experimental::SleepParams(self); })
-    .def_rw("can_sleep", &mochi::experimental::SleepParams::canSleep, "Whether islands are allowed to sleep.")
-    .def_rw("min_rest_steps", &mochi::experimental::SleepParams::minRestSteps, "Number of consecutive rest steps required before an island goes to sleep.\n\nNote:\n    Must be at least 2.")
-    .def_rw("min_rest_time", &mochi::experimental::SleepParams::minRestTime, "Minimum simulated time [s] spent in consecutive rest steps before sleeping.\n\nBoth this duration and\n:attr:`~superdex.physics.experimental.SleepParams.min_rest_steps` must be\nsatisfied. The duration sums the time steps of the rest steps after the first,\nwhich records the positions that the last one is compared to. Any non-rest step\nor wake-up resets both the duration and step count.\n\nNote:\n    Must be finite and non-negative. Zero disables the minimum-duration\n    requirement.")
   ;
 
 }
@@ -701,7 +674,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
     return result;
   }
     , nb::arg("scene").none()
-    , "Create a new inverse kinematics (IK) solver.\n\nArgs:\n    scene (Scene): Scene containing the articulated and/or rigid actor(s) to\n        perform IK on.\n\nReturns:\n    Pointer to the created :class:`~superdex.physics.experimental.IKSolver`, or\n    None on error.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    The scene must have been created with :func:`~superdex.physics.create_scene`\n    and must not be owned or managed by another API.\n\nNote:\n    On success, ownership transfers to the\n    :class:`~superdex.physics.experimental.IKSolver`, which assumes exclusive\n    control and destroys the scene when\n    :func:`~superdex.physics.experimental.destroy_ik_solver` is called. Do not\n    use the scene directly after ownership transfers. On error, ownership is\n    unchanged.\n\nNote:\n    Returns an error if scene ownership has already been claimed.\n\nNote:\n    The scene must contain only :class:`ARTICULATED\n    <superdex.physics.ActorType>` and :class:`RIGID\n    <superdex.physics.ActorType>` actors.\n\nNote:\n    The scene's solver parameters, gravity, single-island setting, contact and\n    constraint dissipation, and articulated inertia/joint-friction terms are\n    reconfigured for IK and cannot be relied upon afterwards. Pending\n    pose-controller target velocities are ignored.\n\nNote:\n    Sleeping is disabled in the owned scene, and\n    :func:`~superdex.physics.experimental.set_sleep_params` rejects enabling it\n    again.\n\nSee Also:\n    :func:`~superdex.physics.experimental.destroy_ik_solver`"
+    , "Create a new inverse kinematics (IK) solver.\n\nArgs:\n    scene (Scene): Scene containing the articulated and/or rigid actor(s) to\n        perform IK on.\n\nReturns:\n    Pointer to the created :class:`~superdex.physics.experimental.IKSolver`, or\n    None on error.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    The scene must have been created with :func:`~superdex.physics.create_scene`\n    and must not be owned or managed by another API.\n\nNote:\n    On success, ownership transfers to the\n    :class:`~superdex.physics.experimental.IKSolver`, which assumes exclusive\n    control and destroys the scene when\n    :func:`~superdex.physics.experimental.destroy_ik_solver` is called. Do not\n    use the scene directly after ownership transfers. On error, ownership is\n    unchanged.\n\nNote:\n    Returns an error if scene ownership has already been claimed.\n\nNote:\n    The scene must contain only :class:`ARTICULATED\n    <superdex.physics.ActorType>` and :class:`RIGID\n    <superdex.physics.ActorType>` actors.\n\nNote:\n    The scene's solver parameters, gravity, single-island setting, contact and\n    constraint dissipation, and articulated inertia/joint-friction terms are\n    reconfigured for IK and cannot be relied upon afterwards. Pending\n    pose-controller target velocities are ignored.\n\nNote:\n    Sleeping is disabled in the owned scene, and\n    :meth:`~superdex.physics.Scene.set_sleep_params` rejects enabling it again.\n\nSee Also:\n    :func:`~superdex.physics.experimental.destroy_ik_solver`"
     , nb::rv_policy::reference
   );
 
@@ -836,31 +809,6 @@ void mochi::DefineMochiPhysics_MochiPhysicsExperimental([[maybe_unused]] nb::mod
     , nb::arg("normal_viscous_damping_coefficient")
     , nb::arg("impact_velocity")
     , "Effective coefficient of restitution (CoR) produced by a normal viscous damping\ncoefficient at an impact velocity.\n\nExact inverse of\n:func:`~superdex.physics.experimental.calibrate_normal_viscous_damping_coefficient`:\nsolves the calibration relation for the positive root:\n\n::\n\n    e = (-B + sqrt(B^2 + 4A)) / (2A)\n    A = a + b*alpha\n    B = alpha + 1 - a\n    alpha = c * v\n\nwhere a = 9/2 and b = 8/3.\n\nArgs:\n    normal_viscous_damping_coefficient (float): Normal viscous damping\n        coefficient [s/m]. Must be finite and non-negative.\n    impact_velocity (float): Characteristic impact velocity [m/s]. Must be\n        finite and positive.\n\nReturns:\n    Effective coefficient of restitution; 0 on error.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nSee Also:\n    :func:`~superdex.physics.experimental.calibrate_normal_viscous_damping_coefficient`,\n    :attr:`~superdex.physics.ContactParams.normal_viscous_damping_coefficient`"
-  );
-
-  Define_experimental_SleepParams(registry);
-  m_experimental.def("get_sleep_params", [](mochi::Scene const* scene) {
-    mochi::Error error;
-    auto result = mochi::experimental::GetSleepParams(scene, error);
-    if (!error.IsOK()) {
-      throw MochiErrorException(error);
-    }
-    return result;
-  }
-    , nb::arg("scene").none()
-    , "[Experimental] Get the island sleeping parameters of a scene.\n\nArgs:\n    scene (Scene): Scene to query.\n\nReturns:\n    Current sleep parameters.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nSee Also:\n    :func:`~superdex.physics.experimental.set_sleep_params`,\n    :class:`~superdex.physics.experimental.SleepParams`"
-  );
-
-  m_experimental.def("set_sleep_params", [](mochi::Scene* scene, mochi::experimental::SleepParams const& params) {
-    mochi::Error error;
-    mochi::experimental::SetSleepParams(scene, params, error);
-    if (!error.IsOK()) {
-      throw MochiErrorException(error);
-    }
-  }
-    , nb::arg("scene").none()
-    , nb::arg("params")
-    , "[Experimental] Set the island sleeping parameters of a scene.\n\nArgs:\n    scene (Scene): Scene to modify.\n    params (SleepParams): Sleep parameters to set.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Wakes all islands if the parameters change.\n\nSee Also:\n    :func:`~superdex.physics.experimental.get_sleep_params`,\n    :class:`~superdex.physics.experimental.SleepParams`"
   );
 
   Define_experimental_DebugStats(registry);

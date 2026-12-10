@@ -649,13 +649,13 @@ void SceneImpl::SetSolverParams(SolverParams const& params, Error& error) {
   }
 }
 
-experimental::SleepParams SceneImpl::GetSleepParams() const {
+SleepParams SceneImpl::GetSleepParams() const {
   return _registry.ctx<CSleepParams const>();
 }
 
-void SceneImpl::SetSleepParams(experimental::SleepParams const& params, Error& error) {
+void SceneImpl::SetSleepParams(SleepParams const& params, Error& error) {
   SleepParamsInternal merged = GetSleepParamsInternal();
-  static_cast<experimental::SleepParams&>(merged) = params;
+  static_cast<SleepParams&>(merged) = params;
   SetSleepParamsInternal(merged, error);
 }
 
@@ -3840,18 +3840,6 @@ experimental::DebugStats experimental::GetDebugStats(Scene const* scene, Error& 
   MOCHI_ERROR_IF(scene == nullptr, error, "Invalid scene pointer");
   MOCHI_ERROR_RETURN(error, {});
   return assert_cast<SceneImpl const*>(scene)->GetDebugStats();
-}
-
-experimental::SleepParams experimental::GetSleepParams(Scene const* scene, Error& error) {
-  MOCHI_ERROR_IF(scene == nullptr, error, "Invalid scene pointer");
-  MOCHI_ERROR_RETURN(error, {});
-  return assert_cast<SceneImpl const*>(scene)->GetSleepParams();
-}
-
-void experimental::SetSleepParams(Scene* scene, SleepParams const& params, Error& error) {
-  MOCHI_ERROR_IF(scene == nullptr, error, "Invalid scene pointer");
-  MOCHI_ERROR_RETURN(error);
-  assert_cast<SceneImpl*>(scene)->SetSleepParams(params, error);
 }
 
 bool experimental::IsRecording(Scene const* scene, Error& error) {

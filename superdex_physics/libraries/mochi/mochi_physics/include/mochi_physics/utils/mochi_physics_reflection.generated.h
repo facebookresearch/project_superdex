@@ -166,6 +166,12 @@ MOCHI_FIELD(scale)
 MOCHI_FIELD(actorFromModel)
 MOCHI_STRUCT_END_EX()
 
+MOCHI_STRUCT_BEGIN_EX(mochi::SleepParams)
+MOCHI_FIELD(canSleep)
+MOCHI_FIELD(minRestSteps) MOCHI_ATTRIBUTE(PreviouslyKnownAs("minStepsBeforeSleep"))
+MOCHI_FIELD(minRestTime)
+MOCHI_STRUCT_END_EX()
+
 MOCHI_STRUCT_BEGIN_EX(mochi::BoundarySubsamplingParams)
 MOCHI_FIELD(subsamplingDensity)
 MOCHI_FIELD(strategy)

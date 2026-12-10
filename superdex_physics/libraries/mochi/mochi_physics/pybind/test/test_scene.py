@@ -542,6 +542,20 @@ class TestScene(MochiTestBase):
         self.assertEqual(456, params2.linear_solver.max_iter)
         mochi.destroy_scene(scene)
 
+    def test_scene_sleep_params(self):
+        scene = mochi.create_scene("My Scene")
+        self.assertFalse(scene.get_sleep_params().can_sleep)
+        params = mochi.SleepParams()
+        params.can_sleep = True
+        params.min_rest_steps = 7
+        scene.set_sleep_params(params)
+        self.assertEqual(params, scene.get_sleep_params())
+        params.min_rest_steps = 1
+        with self.assertRaises(mochi.Error):
+            scene.set_sleep_params(params)
+        self.assertEqual(7, scene.get_sleep_params().min_rest_steps)
+        mochi.destroy_scene(scene)
+
     def test_scene_step(self):
         scene = mochi.create_scene("My Scene")
         scene.step(0.123)  # ordinal

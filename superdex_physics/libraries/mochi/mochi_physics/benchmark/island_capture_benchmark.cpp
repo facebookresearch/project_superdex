@@ -32,7 +32,7 @@ static void IslandState(benchmark::State& state, bool restore, bool canSleep = t
   MOCHI_DEFER(DestroyContext(context));
   auto* scene = assert_cast<SceneImpl*>(context->CreateScene("Island capture benchmark"));
   scene->SetGravity(Real3{});
-  experimental::SetSleepParams(scene, {.canSleep = canSleep}, ErrorAssert{});
+  scene->SetSleepParams({.canSleep = canSleep}, ErrorAssert{});
   real const coordinates[] = {0_r, 0_r, 0_r, 1_r, 0_r, 0_r, 0_r, 1_r, 0_r, 0_r, 0_r, 1_r};
   int const triangles[] = {0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3};
   ShapeHandle const shape = context->CreateTriMeshShape(

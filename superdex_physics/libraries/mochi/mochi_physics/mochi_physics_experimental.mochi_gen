@@ -367,7 +367,7 @@ class experimental::IKSolver [no_init, no_destruct, no_reflection] {
 // @note The scene's solver parameters, gravity, single-island setting, contact and constraint
 // dissipation, and articulated inertia/joint-friction terms are reconfigured for IK and cannot be
 // relied upon afterwards. Pending pose-controller target velocities are ignored.
-// @note Sleeping is disabled in the owned scene, and @ref experimental::SetSleepParams rejects
+// @note Sleeping is disabled in the owned scene, and @ref Scene::SetSleepParams rejects
 // enabling it again.
 //
 // @see experimental::DestroyIKSolver
@@ -474,77 +474,6 @@ fn experimental::CalibrateNormalViscousDampingCoefficient(real cor, real impactV
 //
 // @see CalibrateNormalViscousDampingCoefficient, ContactParams::normalViscousDampingCoefficient
 fn experimental::EffectiveCoefficientOfRestitution(real normalViscousDampingCoefficient, real impactVelocity) -> real [mochi_error];
-
-// @brief [Experimental] Parameters controlling island sleeping.
-//
-// @details Actors that interact (through contact or constraints) are grouped into islands, which
-// are solved together. An island at rest can be put to sleep: it keeps its state unchanged and is
-// skipped by @ref Scene::Step until something wakes it (e.g. an actor, constraint or scene setting
-// changes through the API, or an awake actor comes into contact with it).
-//
-// @details An island goes to sleep once it has been at rest for both @ref minRestSteps consecutive
-// steps and @ref minRestTime. Two heuristics judge rest. A velocity-based heuristic requires that
-// the geometry of every actor in the island is barely moving at the end of each step. A second
-// heuristic prevents drift by comparing the actors' positions over the rest window, so motion too
-// slow to notice in any single step, but that adds up over time, keeps the island awake. Both allow
-// for floating-point rounding, which makes resting geometry jitter more the farther it is from the
-// origin, especially in single precision. Steps in which the solver diverged never count.
-// Quasistatic steps do not count because they have no finite duration.
-//
-// @warning Island sleeping is experimental and may change or be removed without warning.
-//
-// @note Changing the sleep parameters wakes all islands.
-// @note Quasistatic (infinite-timestep) scene steps wake all islands when sleeping is enabled.
-// @note Sleeping islands are excluded from @ref SolverStats and @ref experimental::DebugStats, and
-// their actors report @ref ConvergenceStatus::None from @ref Actor::GetConvergenceStatus.
-// @note Islands do not sleep while the scene is recording, so recording can change the simulation results.
-// @note Sleeping is not supported in differentiable scenes or in scenes owned by an
-// @ref experimental::IKSolver.
-// @note With @ref IntegrationMethod::SymplecticDIRK12 and @ref IntegrationMethod::SymplecticDIRK22,
-// the end-of-step velocity can greatly exceed the actual motion, so islands sleep late or not at
-// all.
-// @warning Rest is judged from the geometry represented by collision bounds, and may miss motion of
-// other visual geometry.
-//
-// @see experimental::GetSleepParams, experimental::SetSleepParams
-struct experimental::SleepParams [equality(default)] {
-
-  // @brief Whether islands are allowed to sleep.
-  bool canSleep = false;
-
-  // @brief Number of consecutive rest steps required before an island goes to sleep.
-  //
-  // @note Must be at least 2.
-  int minRestSteps [previously_known_as("minStepsBeforeSleep")] = 20;
-
-  // @brief Minimum simulated time [s] spent in consecutive rest steps before sleeping.
-  //
-  // @details Both this duration and @ref minRestSteps must be satisfied. The duration sums the time
-  // steps of the rest steps after the first, which records the positions that the last one is
-  // compared to. Any non-rest step or wake-up resets both the duration and step count.
-  //
-  // @note Must be finite and non-negative. Zero disables the minimum-duration requirement.
-  double minRestTime = 0.2;
-};
-
-// @brief [Experimental] Get the island sleeping parameters of a scene.
-//
-// @param[in] scene Scene to query.
-//
-// @return Current sleep parameters.
-//
-// @see experimental::SetSleepParams, experimental::SleepParams
-fn experimental::GetSleepParams(Scene const* scene) -> experimental::SleepParams [mochi_error];
-
-// @brief [Experimental] Set the island sleeping parameters of a scene.
-//
-// @param[in,out] scene Scene to modify.
-// @param[in] params Sleep parameters to set.
-//
-// @note Wakes all islands if the parameters change.
-//
-// @see experimental::GetSleepParams, experimental::SleepParams
-fn experimental::SetSleepParams(Scene* scene, experimental::SleepParams const& params) -> void [mochi_error];
 
 struct experimental::DebugStats {
   // @brief Largest relative error of the residual norm across integration stages, awake simulation

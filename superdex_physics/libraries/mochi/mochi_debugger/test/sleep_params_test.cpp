@@ -29,7 +29,6 @@
 
 using namespace mochi;
 using namespace mochi::dbg;
-using experimental::SleepParams;
 
 namespace {
 
@@ -42,7 +41,7 @@ class SleepParamsTest : public MochiDebuggerTest {
       .minRestTime = 0.123456789123};
 
   static SleepParams GetServerParams(Scene* scene) {
-    return experimental::GetSleepParams(scene, test::ExpectOK{});
+    return scene->GetSleepParams();
   }
 
   // Pump the (paused) scenes until the client reports the expected value.
@@ -69,7 +68,7 @@ class SleepParamsTest : public MochiDebuggerTest {
 
 TEST_F(SleepParamsTest, ReadsServerValueOnSelect) {
   Scene* scene = _context->CreateScene("SleepParamsTest");
-  experimental::SetSleepParams(scene, kParamsA, test::ExpectOK{});
+  scene->SetSleepParams(kParamsA, test::ExpectOK{});
   StartServer();
   ConnectClient();
   ClientSelectScene(scene->GetHandle());
@@ -110,8 +109,8 @@ TEST_F(SleepParamsTest, SetIsIgnoredBeforeServerValueArrives) {
 TEST_F(SleepParamsTest, SceneSwitchShowsNewScene) {
   Scene* sceneA = _context->CreateScene("A");
   Scene* sceneB = _context->CreateScene("B");
-  experimental::SetSleepParams(sceneA, kParamsA, test::ExpectOK{});
-  experimental::SetSleepParams(sceneB, kParamsB, test::ExpectOK{});
+  sceneA->SetSleepParams(kParamsA, test::ExpectOK{});
+  sceneB->SetSleepParams(kParamsB, test::ExpectOK{});
   StartServer();
   ConnectClient();
   ClientSelectScene(sceneA->GetHandle());
@@ -124,7 +123,7 @@ TEST_F(SleepParamsTest, SceneSwitchShowsNewScene) {
 
 TEST_F(SleepParamsTest, InvalidSetIsRejectedByServer) {
   Scene* scene = _context->CreateScene("SleepParamsTest");
-  experimental::SetSleepParams(scene, kParamsA, test::ExpectOK{});
+  scene->SetSleepParams(kParamsA, test::ExpectOK{});
   StartServer();
   ConnectClient();
   ClientSelectScene(scene->GetHandle());
@@ -167,7 +166,7 @@ TEST_F(SleepParamsTest, ReconnectReadsServerValue) {
   DisconnectClient();
 
   // The host changes the value while disconnected. The client shows it after reconnecting.
-  experimental::SetSleepParams(scene, kParamsB, test::ExpectOK{});
+  scene->SetSleepParams(kParamsB, test::ExpectOK{});
   ConnectClient();
   ClientSelectScene(scene->GetHandle());
   EXPECT_TRUE(WaitForClientParams({scene}, kParamsB));

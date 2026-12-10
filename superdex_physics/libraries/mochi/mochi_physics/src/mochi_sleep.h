@@ -57,8 +57,8 @@
 namespace mochi {
 
 // Island sleeping parameters, including the tuning of the rest heuristics, which is not part of the
-// API. Only the debug console can change these. See experimental::SleepParams for the rest.
-struct SleepParamsInternal : experimental::SleepParams {
+// API. Only the debug console can change these. See SleepParams for the rest.
+struct SleepParamsInternal : SleepParams {
   // Speed [m/s] at or below which actor geometry counts as at rest at the end of a step. Lower is
   // stricter: islands sleep later and creeping actors keep moving longer. Higher may freeze
   // noticeable motion. Absolute, independent of actor size and mass.
@@ -78,7 +78,7 @@ struct SleepParamsInternal : experimental::SleepParams {
   bool operator==(SleepParamsInternal const&) const = default;
 
   MOCHI_STRUCT_BEGIN(mochi::SleepParamsInternal)
-  MOCHI_BASE_CLASS(mochi::experimental::SleepParams)
+  MOCHI_BASE_CLASS(mochi::SleepParams)
 
   MOCHI_FIELD(maxRestSpeed)
   MOCHI_ATTRIBUTE(Units("m/s"))

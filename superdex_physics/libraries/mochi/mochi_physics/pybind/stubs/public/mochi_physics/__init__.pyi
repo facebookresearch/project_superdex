@@ -5422,6 +5422,98 @@ class RenderModelParams:
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
 
+class SleepParams:
+    """Parameters controlling island sleeping.
+
+    Actors that interact (through contact or constraints) are grouped into islands,
+    which are solved together. An island at rest can be put to sleep: it keeps its
+    state unchanged and is skipped by :meth:`~superdex.physics.Scene.step` until
+    something wakes it (e.g. an actor, constraint or scene setting changes through
+    the API, or an awake actor comes into contact with it).
+
+    An island goes to sleep once it has been at rest for both :attr:`min_rest_steps`
+    consecutive steps and :attr:`min_rest_time`. Two heuristics judge rest. A
+    velocity-based heuristic requires that the geometry of every actor in the island
+    is barely moving at the end of each step. A second heuristic prevents drift by
+    comparing the actors' positions over the rest window, so motion too slow to
+    notice in any single step, but that adds up over time, keeps the island awake.
+    Both allow for floating-point rounding, which makes resting geometry jitter more
+    the farther it is from the origin, especially in single precision. Steps in
+    which the solver diverged never count. Quasistatic steps do not count because
+    they have no finite duration.
+
+    Note:
+        Sleeping is disabled by default. The rest heuristics may be tuned in future
+        releases, which can change when islands fall asleep.
+
+    Note:
+        Changing the sleep parameters wakes all islands.
+
+    Note:
+        Quasistatic (infinite-timestep) scene steps wake all islands when sleeping
+        is enabled.
+
+    Note:
+        Sleeping islands are excluded from :class:`~superdex.physics.SolverStats`
+        and :class:`~superdex.physics.experimental.DebugStats`, and their actors
+        report :class:`NONE <superdex.physics.ConvergenceStatus>` from
+        :meth:`~superdex.physics.Actor.get_convergence_status`.
+
+    Note:
+        Islands do not sleep while the scene is recording, so recording can change
+        the simulation results.
+
+    Note:
+        Sleeping is not supported in differentiable scenes or in scenes owned by an
+        :class:`~superdex.physics.experimental.IKSolver`.
+
+    Note:
+        With :class:`SYMPLECTIC_DIRK12 <superdex.physics.IntegrationMethod>` and
+        :class:`SYMPLECTIC_DIRK22 <superdex.physics.IntegrationMethod>`, the
+        end-of-step velocity can greatly exceed the actual motion, so islands sleep
+        late or not at all.
+
+    Warning:
+        Rest is judged from the geometry represented by collision bounds, and may
+        miss motion of other visual geometry.
+
+    See Also:
+        :meth:`~superdex.physics.Scene.get_sleep_params`,
+        :meth:`~superdex.physics.Scene.set_sleep_params`
+    """
+    can_sleep: bool
+    """Whether islands are allowed to sleep."""
+    min_rest_steps: int
+    """Number of consecutive rest steps required before an island goes to sleep.
+
+    Note:
+        Must be at least 2.
+    """
+    min_rest_time: float
+    """Minimum simulated time [s] spent in consecutive rest steps before sleeping.
+
+    Both this duration and :attr:`~superdex.physics.SleepParams.min_rest_steps` must
+    be satisfied. The duration sums the time steps of the rest steps after the
+    first, which records the positions that the last one is compared to. Any
+    non-rest step or wake-up resets both the duration and step count.
+
+    Note:
+        Must be finite and non-negative. Zero disables the minimum-duration
+        requirement.
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        can_sleep: bool = ...,
+        min_rest_steps: int = ...,
+        min_rest_time: float = ...,
+    ) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
 class BoundarySubsamplingParams:
     """Parameters for subsampling boundary integrals such as contact.
 
@@ -10400,7 +10492,7 @@ class Actor:
         Note:
             Actors in sleeping islands are not solved and return :class:`NONE
             <superdex.physics.ConvergenceStatus>`. See
-            :class:`~superdex.physics.experimental.SleepParams`.
+            :class:`~superdex.physics.SleepParams`.
 
         Note:
             Methods that overwrite the actor's state, such as
@@ -14361,6 +14453,32 @@ class Scene:
 
         See Also:
             :meth:`~superdex.physics.Scene.set_force_single_island`
+        """
+    def get_sleep_params(self) -> SleepParams:
+        """Get the island sleeping parameters.
+
+        Returns:
+            Current sleep parameters.
+
+        See Also:
+            :meth:`~superdex.physics.Scene.set_sleep_params`,
+            :class:`~superdex.physics.SleepParams`
+        """
+    def set_sleep_params(self, params: SleepParams) -> None:
+        """Set the island sleeping parameters.
+
+        Args:
+            params (SleepParams): Sleep parameters to set.
+
+        Raises:
+            :class:`~superdex.physics.Error`: If an error occurs.
+
+        Note:
+            Wakes all islands if the parameters change.
+
+        See Also:
+            :meth:`~superdex.physics.Scene.get_sleep_params`,
+            :class:`~superdex.physics.SleepParams`
         """
     def capture_state(self) -> StateHandle:
         """Capture the simulation state that changes from step to step for later

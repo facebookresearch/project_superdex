@@ -76,6 +76,10 @@ class Scene {
 
   [[nodiscard]] virtual bool GetForceSingleIsland() const = 0;
 
+  [[nodiscard]] virtual SleepParams GetSleepParams() const = 0;
+
+  virtual void SetSleepParams(SleepParams const& params, Error& error) = 0;
+
   // State Snapshots *******************************************************************************
 
   [[nodiscard]] virtual StateHandle CaptureState(Error& error) = 0;

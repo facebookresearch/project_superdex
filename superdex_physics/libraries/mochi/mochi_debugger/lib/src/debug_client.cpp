@@ -1082,11 +1082,11 @@ void DebugClient::OnDebugDrawReply(protocol::DebugDrawReply&& reply) {
   }
 }
 
-std::optional<experimental::SleepParams> DebugClient::GetSleepParams() const {
+std::optional<SleepParams> DebugClient::GetSleepParams() const {
   return _state.Read(&State::sleepParams);
 }
 
-void DebugClient::SetSleepParams(experimental::SleepParams const& params) {
+void DebugClient::SetSleepParams(SleepParams const& params) {
   std::optional<protocol::SleepParamsRequest> toSend;
   _state.Mutate([&](auto& state) {
     if (!state.sleepParams) {

@@ -698,6 +698,48 @@
 /// @brief Rotation and translation of the model in the actor's frame, applied after @ref mochi::RenderModelParams::scale "scale".
 ///
 
+/// @struct mochi::SleepParams
+///
+/// @brief Parameters controlling island sleeping.
+///
+/// @details Actors that interact (through contact or constraints) are grouped into islands, which are solved together. An island at rest can be put to sleep: it keeps its state unchanged and is skipped by @ref mochi::Scene::Step "Scene::Step" until something wakes it (e.g. an actor, constraint or scene setting changes through the API, or an awake actor comes into contact with it).
+///
+/// An island goes to sleep once it has been at rest for both @ref mochi::SleepParams::minRestSteps "minRestSteps" consecutive steps and @ref mochi::SleepParams::minRestTime "minRestTime". Two heuristics judge rest. A velocity-based heuristic requires that the geometry of every actor in the island is barely moving at the end of each step. A second heuristic prevents drift by comparing the actors' positions over the rest window, so motion too slow to notice in any single step, but that adds up over time, keeps the island awake. Both allow for floating-point rounding, which makes resting geometry jitter more the farther it is from the origin, especially in single precision. Steps in which the solver diverged never count. Quasistatic steps do not count because they have no finite duration.
+///
+/// @note Sleeping is disabled by default. The rest heuristics may be tuned in future releases, which can change when islands fall asleep.
+/// @note Changing the sleep parameters wakes all islands.
+/// @note Quasistatic (infinite-timestep) scene steps wake all islands when sleeping is enabled.
+/// @note Sleeping islands are excluded from @ref mochi::SolverStats "SolverStats" and `experimental::DebugStats`, and their actors report @ref mochi::ConvergenceStatus::None "ConvergenceStatus::None" from @ref mochi::Actor::GetConvergenceStatus "Actor::GetConvergenceStatus".
+/// @note Islands do not sleep while the scene is recording, so recording can change the simulation results.
+/// @note Sleeping is not supported in differentiable scenes or in scenes owned by an `experimental::IKSolver`.
+/// @note With @ref mochi::IntegrationMethod::SymplecticDIRK12 "IntegrationMethod::SymplecticDIRK12" and @ref mochi::IntegrationMethod::SymplecticDIRK22 "IntegrationMethod::SymplecticDIRK22", the end-of-step velocity can greatly exceed the actual motion, so islands sleep late or not at all.
+///
+/// @warning Rest is judged from the geometry represented by collision bounds, and may miss motion of other visual geometry.
+///
+/// @see @ref mochi::Scene::GetSleepParams "Scene::GetSleepParams", @ref mochi::Scene::SetSleepParams "Scene::SetSleepParams"
+///
+
+/// @var mochi::SleepParams::canSleep
+///
+/// @brief Whether islands are allowed to sleep.
+///
+
+/// @var mochi::SleepParams::minRestSteps
+///
+/// @brief Number of consecutive rest steps required before an island goes to sleep.
+///
+/// @note Must be at least 2.
+///
+
+/// @var mochi::SleepParams::minRestTime
+///
+/// @brief Minimum simulated time [s] spent in consecutive rest steps before sleeping.
+///
+/// @details Both this duration and @ref mochi::SleepParams::minRestSteps "minRestSteps" must be satisfied. The duration sums the time steps of the rest steps after the first, which records the positions that the last one is compared to. Any non-rest step or wake-up resets both the duration and step count.
+///
+/// @note Must be finite and non-negative. Zero disables the minimum-duration requirement.
+///
+
 /// @struct mochi::BoundarySubsamplingParams
 ///
 /// @brief Parameters for subsampling boundary integrals such as contact.
@@ -3870,7 +3912,7 @@
 /// @return Convergence status of the actor in the most recent simulation step.
 ///
 /// @note Static actors do not participate in the solver and may return @ref mochi::ConvergenceStatus::None "ConvergenceStatus::None".
-/// @note Actors in sleeping islands are not solved and return @ref mochi::ConvergenceStatus::None "ConvergenceStatus::None". See `experimental::SleepParams`.
+/// @note Actors in sleeping islands are not solved and return @ref mochi::ConvergenceStatus::None "ConvergenceStatus::None". See @ref mochi::SleepParams "SleepParams".
 /// @note Methods that overwrite the actor's state, such as @ref mochi::Actor::SetRootTransform "SetRootTransform" or @ref mochi::Actor::SetVelocity "SetVelocity", reset the status to @ref mochi::ConvergenceStatus::None "ConvergenceStatus::None", since the state is no longer the output of the last solve. Restoring a captured state restores the captured status.
 /// @note Unlike @ref mochi::ConvergenceStatus::Diverged "ConvergenceStatus::Diverged", @ref mochi::ConvergenceStatus::Stopped "ConvergenceStatus::Stopped" does not indicate a failure. It means that the nonlinear solve reached a stopping criterion, such as the maximum number of iterations, before meeting its residual tolerances, which may be stricter than the actor requires.
 ///
@@ -5958,6 +6000,27 @@
 /// @return True if all actors are forced into a single simulation island.
 ///
 /// @see @ref mochi::Scene::SetForceSingleIsland "SetForceSingleIsland"
+///
+
+/// @fn SleepParams mochi::Scene::GetSleepParams() const
+///
+/// @brief Get the island sleeping parameters.
+///
+/// @return Current sleep parameters.
+///
+/// @see @ref mochi::Scene::SetSleepParams "SetSleepParams", @ref mochi::SleepParams "SleepParams"
+///
+
+/// @fn void mochi::Scene::SetSleepParams(SleepParams const& params, Error& error)
+///
+/// @brief Set the island sleeping parameters.
+///
+/// @param[in] params Sleep parameters to set.
+/// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
+///
+/// @note Wakes all islands if the parameters change.
+///
+/// @see @ref mochi::Scene::GetSleepParams "GetSleepParams", @ref mochi::SleepParams "SleepParams"
 ///
 
 /// @fn StateHandle mochi::Scene::CaptureState(Error& error)

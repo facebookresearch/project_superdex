@@ -102,6 +102,19 @@ MOCHI_NO_INLINE void Define_Scene(PybindRegistry& registry) {
     .def("get_force_single_island", &mochi::Scene::GetForceSingleIsland
       , "Get whether all actors are forced to be in a single simulation island.\n\nReturns:\n    True if all actors are forced into a single simulation island.\n\nSee Also:\n    :meth:`~superdex.physics.Scene.set_force_single_island`"
     )
+    .def("get_sleep_params", &mochi::Scene::GetSleepParams
+      , "Get the island sleeping parameters.\n\nReturns:\n    Current sleep parameters.\n\nSee Also:\n    :meth:`~superdex.physics.Scene.set_sleep_params`,\n    :class:`~superdex.physics.SleepParams`"
+    )
+    .def("set_sleep_params", [](mochi::Scene& self, mochi::SleepParams const& params) {
+      mochi::Error error;
+      self.SetSleepParams(params, error);
+      if (!error.IsOK()) {
+        throw MochiErrorException(error);
+      }
+    }
+      , nb::arg("params")
+      , "Set the island sleeping parameters.\n\nArgs:\n    params (SleepParams): Sleep parameters to set.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Wakes all islands if the parameters change.\n\nSee Also:\n    :meth:`~superdex.physics.Scene.get_sleep_params`,\n    :class:`~superdex.physics.SleepParams`"
+    )
     .def("capture_state", [](mochi::Scene& self) {
       mochi::Error error;
       auto result = self.CaptureState(error);

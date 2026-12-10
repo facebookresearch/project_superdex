@@ -1644,25 +1644,24 @@ TEST_IF_P(MOCHI_HAS_THREADS, MochiContextTest, CreateSceneMultithreaded) {
 TEST_P(MochiContextTest, CreateIKSolver_DisablesSleepPermanently) {
   Scene* scene = _mochiContext->CreateScene("IK Scene");
   MOCHI_DEFER(if (_mochiContext->IsValidScene(scene)) { _mochiContext->DestroyScene(scene); });
-  experimental::SleepParams params{
-      .canSleep = true, .minRestSteps = 5, .minRestTime = 0.123456789123};
-  experimental::SetSleepParams(scene, params, ExpectOK{});
+  SleepParams params{.canSleep = true, .minRestSteps = 5, .minRestTime = 0.123456789123};
+  scene->SetSleepParams(params, ExpectOK{});
 
   auto* solver = experimental::CreateIKSolver(scene, _mochiContext, ExpectOK{});
   ASSERT_NE(nullptr, solver);
   MOCHI_DEFER(experimental::DestroyIKSolver(solver, _mochiContext, ExpectOK{}));
   params.canSleep = false;
-  EXPECT_EQ(params, experimental::GetSleepParams(scene, ExpectOK{}));
+  EXPECT_EQ(params, scene->GetSleepParams());
 
-  experimental::SetSleepParams(scene, {.canSleep = true}, ExpectNotOK{});
-  EXPECT_EQ(params, experimental::GetSleepParams(scene, ExpectOK{}));
+  scene->SetSleepParams({.canSleep = true}, ExpectNotOK{});
+  EXPECT_EQ(params, scene->GetSleepParams());
 }
 
 TEST_P(MochiContextTest, CreateIKSolver_InvalidActorPreservesScene) {
   ShapeHandle shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
   Scene* scene = _mochiContext->CreateScene("IK Scene");
   MOCHI_DEFER(if (_mochiContext->IsValidScene(scene)) { _mochiContext->DestroyScene(scene); });
-  experimental::SetSleepParams(scene, {.canSleep = true}, ExpectOK{});
+  scene->SetSleepParams({.canSleep = true}, ExpectOK{});
 
   SoftActorParams params;
   params.shape = shape;
@@ -1673,7 +1672,7 @@ TEST_P(MochiContextTest, CreateIKSolver_InvalidActorPreservesScene) {
   EXPECT_EQ(nullptr, experimental::CreateIKSolver(scene, _mochiContext, ExpectNotOK{}));
   ASSERT_TRUE(_mochiContext->IsValidScene(scene));
   EXPECT_EQ(actor, scene->GetActor(actorHandle));
-  EXPECT_TRUE(experimental::GetSleepParams(scene, ExpectOK{}).canSleep);
+  EXPECT_TRUE(scene->GetSleepParams().canSleep);
 }
 
 TEST_P(MochiContextTest, CreateIKSolver_SceneAlreadyOwnedReturnsError) {

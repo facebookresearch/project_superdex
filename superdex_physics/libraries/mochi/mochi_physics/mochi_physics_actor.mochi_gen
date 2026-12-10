@@ -80,7 +80,7 @@ class Actor [no_init, no_destruct, use_scene] {
   //
   // @note Static actors do not participate in the solver and may return @ref ConvergenceStatus::None.
   // @note Actors in sleeping islands are not solved and return @ref ConvergenceStatus::None.
-  // See @ref experimental::SleepParams.
+  // See @ref SleepParams.
   // @note Methods that overwrite the actor's state, such as @ref SetRootTransform or @ref
   // SetVelocity, reset the status to @ref ConvergenceStatus::None, since the state is no longer the
   // output of the last solve. Restoring a captured state restores the captured status.

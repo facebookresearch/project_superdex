@@ -109,6 +109,18 @@ struct RenderModelParams {
 #endif
 };
 
+struct SleepParams {
+  bool canSleep = false;
+
+  int minRestSteps = 20;
+
+  double minRestTime = 0.2;
+
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(SleepParams const&) const = default;
+#endif
+};
+
 struct BoundarySubsamplingParams {
   real subsamplingDensity = 1_r;
 

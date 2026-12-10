@@ -160,7 +160,7 @@ static void AddIslandProperties(UiState& state) {
     islands.editing = false; // Do not carry an edit across a disconnect or scene change
   }
   if (!islands.editing) {
-    islands.edit = current.value_or(experimental::SleepParams{});
+    islands.edit = current.value_or(SleepParams{});
   }
 
   ImGui::BeginDisabled(!current.has_value());

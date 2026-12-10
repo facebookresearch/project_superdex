@@ -1353,26 +1353,6 @@ MOCHI_API bool
 IsValidNewtonEulerTerms(NewtonEulerTerms const* newtonEulerTerms, Context* context, Error& error);
 
 // -------------------------------------------------------------------
-// Island sleeping
-// -------------------------------------------------------------------
-
-struct SleepParams {
-  bool canSleep = false;
-
-  int minRestSteps = 20;
-
-  double minRestTime = 0.2;
-
-#if MOCHI_LANGUAGE_CPP20
-  bool operator==(SleepParams const&) const = default;
-#endif
-};
-
-[[nodiscard]] MOCHI_API SleepParams GetSleepParams(Scene const* scene, Error& error);
-
-MOCHI_API void SetSleepParams(Scene* scene, SleepParams const& params, Error& error);
-
-// -------------------------------------------------------------------
 // Scene recording
 // -------------------------------------------------------------------
 

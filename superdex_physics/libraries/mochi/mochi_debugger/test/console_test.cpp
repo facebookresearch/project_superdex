@@ -695,10 +695,10 @@ TEST_F(ActorConsoleTest, ActorCommands) {
 
 TEST_F(ConsoleTest, ExperimentalFunctionsAreMembersOfTheirObject) {
   std::string const path = "/scenes/A/sleepParams/minRestSteps";
-  int const steps = experimental::GetSleepParams(_sceneA, test::ExpectOK{}).minRestSteps + 1;
+  int const steps = _sceneA->GetSleepParams().minRestSteps + 1;
   std::string const value = std::to_string(steps);
   EXPECT_EQ((Lines{value, value}), Run({path + " " + value, path}));
-  EXPECT_EQ(steps, experimental::GetSleepParams(_sceneA, test::ExpectOK{}).minRestSteps);
+  EXPECT_EQ(steps, _sceneA->GetSleepParams().minRestSteps);
 }
 
 TEST_F(ConsoleTest, SceneDebugNames) {

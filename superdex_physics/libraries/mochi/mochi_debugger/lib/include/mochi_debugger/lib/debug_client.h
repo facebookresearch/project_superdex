@@ -426,7 +426,7 @@ class DebugClient {
   void EnableDebugDraw(bool enable);
 
   /**
-   * @brief Get the selected scene's @ref experimental::SleepParams.
+   * @brief Get the selected scene's @ref SleepParams.
    *
    * @return The client's copy, or nullopt if no scene is selected or the server has not yet
    * reported the value.
@@ -435,7 +435,7 @@ class DebugClient {
    * After that, the client's copy is only changed by @ref SetSleepParams. Changes made on the
    * server by other means are not observed until the next selection.
    */
-  [[nodiscard]] std::optional<experimental::SleepParams> GetSleepParams() const;
+  [[nodiscard]] std::optional<SleepParams> GetSleepParams() const;
 
   /**
    * @brief Store @p params and send them to the selected scene. No-op if the value has not been
@@ -444,7 +444,7 @@ class DebugClient {
    * @note If the server rejects the params, a warning is printed and the client's copy is not
    * reverted.
    */
-  void SetSleepParams(experimental::SleepParams const& params);
+  void SetSleepParams(SleepParams const& params);
 
   /**
    * @brief Queue a console command and return immediately.
@@ -551,7 +551,7 @@ class DebugClient {
     DebugClientSettings settings;
 
     // Selected scene's sleep params. Cleared when the selection changes, then read from the server.
-    std::optional<experimental::SleepParams> sleepParams;
+    std::optional<SleepParams> sleepParams;
 
     // Selected scene's step profiles, oldest first. At most settings.maxProfileHistory.
     StepProfileHistory profileHistory;

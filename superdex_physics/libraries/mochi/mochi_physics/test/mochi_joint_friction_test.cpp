@@ -317,8 +317,7 @@ TEST_P(JointFrictionTest, SleepKeepsPreload) {
   real const load = 0.8_r * kStaticPeak;
   SetLoad(actor, load);
   Step(300);
-  experimental::SetSleepParams(
-      _scene, experimental::SleepParams{.canSleep = true}, test::ExpectOK{});
+  _scene->SetSleepParams(SleepParams{.canSleep = true}, test::ExpectOK{});
   Step(1);
   ColumnVector<real> const anchors = GetAnchors(actor).Duplicate();
   auto& reg = GetRegistry();
@@ -572,8 +571,7 @@ TEST_F(JointFrictionDeprecationTest, FalloffVelIsIgnored) {
 
   // Parameters that differ from the stored ones only by falloffVel are no change: they do not wake
   // the actor.
-  experimental::SetSleepParams(
-      _scene, experimental::SleepParams{.canSleep = true}, test::ExpectOK{});
+  _scene->SetSleepParams(SleepParams{.canSleep = true}, test::ExpectOK{});
   _scene->Step(1e-2_r);
   auto& reg = GetRegistry();
   entt::entity const island = reg.view<CIslandDescendants const>().front();

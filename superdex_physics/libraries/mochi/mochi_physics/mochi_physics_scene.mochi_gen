@@ -215,6 +215,22 @@ class Scene [no_init, no_destruct] {
   // @see SetForceSingleIsland
   fn GetForceSingleIsland() -> bool [pure, virtual, const, nodiscard];
 
+  // @brief Get the island sleeping parameters.
+  //
+  // @return Current sleep parameters.
+  //
+  // @see SetSleepParams, SleepParams
+  fn GetSleepParams() -> SleepParams [pure, virtual, const, nodiscard];
+
+  // @brief Set the island sleeping parameters.
+  //
+  // @param[in] params Sleep parameters to set.
+  //
+  // @note Wakes all islands if the parameters change.
+  //
+  // @see GetSleepParams, SleepParams
+  fn SetSleepParams(SleepParams const& params) -> void [pure, virtual, mochi_error];
+
   // @brief Capture the simulation state that changes from step to step for later restoration.
   //
   // @details Captured state includes actor solution, transforms, and velocities; current and previous

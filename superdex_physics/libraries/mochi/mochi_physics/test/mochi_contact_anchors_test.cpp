@@ -489,8 +489,7 @@ class FrictionAnchors : public test::MochiSceneTestBase {
   // Enables sleeping, and returns a cube resting under half the Coulomb limit, damped so that it
   // falls asleep.
   Actor* CreateCubeThatSleeps() {
-    experimental::SetSleepParams(
-        _scene, experimental::SleepParams{.canSleep = true}, test::ExpectOK{});
+    _scene->SetSleepParams(SleepParams{.canSleep = true}, test::ExpectOK{});
     return CreateCubeUnderTangentialLoad(0.5_r, /*normalDamping [s/m]*/ 100_r);
   }
 
@@ -1515,8 +1514,7 @@ TEST_F(FrictionAnchors, PlacementAfterStepDropsAdoptedAnchors) {
 
 // A sleeping island retains its last solved anchors through steps, query refreshes, and restore.
 TEST_F(FrictionAnchors, SleepingIslandKeepsAnchorsOfLastSolvedStep) {
-  experimental::SetSleepParams(
-      _scene, experimental::SleepParams{.canSleep = true}, test::ExpectOK{});
+  _scene->SetSleepParams(SleepParams{.canSleep = true}, test::ExpectOK{});
   real constexpr kNormalDamping = 100_r; // [s/m]
   Actor* cube = CreateCubeUnderTangentialLoad(0.5_r, kNormalDamping);
   cube->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
@@ -1561,8 +1559,7 @@ TEST_F(FrictionAnchors, SleepingIslandKeepsAnchorsOfLastSolvedStep) {
 // A sleeping actor reset, or a reset of its static collider, drops the anchors from both sets
 // and wakes every affected island, whose solved step rebuilds Pending.
 TEST_P(FrictionAnchorsSleepingReset, ResetRebuildsPendingBeforeNextPromotion) {
-  experimental::SetSleepParams(
-      _scene, experimental::SleepParams{.canSleep = true}, test::ExpectOK{});
+  _scene->SetSleepParams(SleepParams{.canSleep = true}, test::ExpectOK{});
   real constexpr kNormalDamping = 100_r; // [s/m]
   std::array<Actor*, 2> const actors{
       CreateCubeUnderTangentialLoad(0.5_r, kNormalDamping), CreateRigidCube(kNormalDamping)};

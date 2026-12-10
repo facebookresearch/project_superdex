@@ -25,7 +25,7 @@ struct UiState;
 struct IslandsPropertiesState {
   // Edits change this buffer as the user types, but it is only sent to the server when editing
   // ends. While a widget is active, the UI shows this buffer instead of the client's value.
-  experimental::SleepParams edit;
+  SleepParams edit;
   bool editing = false;
 };
 

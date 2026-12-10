@@ -74,6 +74,9 @@ class SceneImpl final : public Scene {
   PerformanceStats GetPerformanceStats() const override;
   bool GetForceSingleIsland() const override;
   void SetForceSingleIsland(bool forceSingleIsland) override;
+  SleepParams GetSleepParams() const override;
+  // Replaces only the API's parameters, keeping the internal tuning.
+  void SetSleepParams(SleepParams const& params, Error& error) override;
   StateHandle CaptureState(Error& error) override;
   void RestoreState(StateHandle handle, bool releaseImmediately, Error& error) override;
   void CaptureStateToBytes(DynamicArray<uint8_t>& outData, Error& error) override;
@@ -240,9 +243,6 @@ class SceneImpl final : public Scene {
       Span<SReflect::TypeId const> excludedAttributes,
       Error& error);
   [[nodiscard]] experimental::DebugStats GetDebugStats() const;
-  [[nodiscard]] experimental::SleepParams GetSleepParams() const;
-  // Replaces only the API's parameters, keeping the internal tuning.
-  void SetSleepParams(experimental::SleepParams const& params, Error& error);
   [[nodiscard]] SleepParamsInternal GetSleepParamsInternal() const;
   void SetSleepParamsInternal(SleepParamsInternal const& params, Error& error);
   void ApplyImprovedConvergenceSettings(bool logWarnings = false);

@@ -440,11 +440,11 @@ struct SceneSyncReply : SceneReply {
   MOCHI_STRUCT_END()
 };
 
-/// @brief [S<--C] Query, and optionally modify, the scene's @ref experimental::SleepParams.
+/// @brief [S<--C] Query, and optionally modify, the scene's @ref SleepParams.
 struct SleepParamsRequest : SceneRequest {
   using Reply = SleepParamsReply;
 
-  std::optional<experimental::SleepParams> params; // If nullopt, only query the current value.
+  std::optional<SleepParams> params; // If nullopt, only query the current value.
 
   MOCHI_STRUCT_BEGIN(mochi::dbg::protocol::SleepParamsRequest)
   MOCHI_BASE_CLASS(SceneRequest)
@@ -456,7 +456,7 @@ struct SleepParamsRequest : SceneRequest {
 struct SleepParamsReply : SceneReply {
   using SceneReply::SceneReply;
 
-  experimental::SleepParams params; // The scene's value after applying the request.
+  SleepParams params; // The scene's value after applying the request.
 
   MOCHI_STRUCT_BEGIN(mochi::dbg::protocol::SleepParamsReply)
   MOCHI_BASE_CLASS(SceneReply)
