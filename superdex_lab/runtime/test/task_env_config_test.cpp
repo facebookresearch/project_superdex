@@ -2067,17 +2067,28 @@ TEST(LabDumpTest, EveryLabAndVariantRoundTrips) {
   std::filesystem::path const tasks = test::Assets("tasks");
   ASSERT_TRUE(std::filesystem::exists(tasks)) << "no assets";
   int pairs = 0;
-  for (auto it = std::filesystem::recursive_directory_iterator(tasks);
+#ifdef _WIN32
+  std::wstring const abs =
+      std::filesystem::absolute(tasks).lexically_normal().make_preferred().wstring();
+  std::filesystem::path const walkRoot{
+      (abs.starts_with(L"\\\\?\\") || abs.starts_with(L"\\\\.\\")) ? abs
+          : abs.starts_with(L"\\\\")                               ? L"\\\\?\\UNC\\" + abs.substr(2)
+                                                                   : L"\\\\?\\" + abs};
+#else
+  std::filesystem::path const& walkRoot = tasks;
+#endif
+  for (auto it = std::filesystem::recursive_directory_iterator(walkRoot);
        it != std::filesystem::recursive_directory_iterator();
        ++it) {
-    std::filesystem::path const& lab = it->path();
-    if (!MOCHI_INTERNAL && it->is_directory() && lab.filename() == "internal") {
+    std::filesystem::path const& entryPath = it->path();
+    if (!MOCHI_INTERNAL && it->is_directory() && entryPath.filename() == "internal") {
       it.disable_recursion_pending();
       continue;
     }
-    if (lab.extension() != ".superdex_lab" || lab.stem().extension() == ".base") {
+    if (entryPath.extension() != ".superdex_lab" || entryPath.stem().extension() == ".base") {
       continue;
     }
+    std::filesystem::path const lab = tasks / entryPath.lexically_relative(walkRoot);
     LabConfig train;
     std::string error;
     ASSERT_TRUE(LoadLabFile(lab.string(), train, error)) << error;
