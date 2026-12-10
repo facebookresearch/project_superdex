@@ -14,7 +14,10 @@
 
 from __future__ import annotations
 
+import gc
+import sys
 import unittest
+from unittest import mock
 
 import superdex.lab.gym as gym_namespace
 import superdex.physics as sdp
@@ -28,6 +31,28 @@ class SuperdexLabTest(unittest.TestCase):
 
     def test_canonical_namespace_exports_env_symbols(self) -> None:
         self.assertIs(gym_namespace.MochiEnv, gym_namespace.envs.MochiEnv)
+
+    def test_failed_construction_has_no_unraisable_cleanup_errors(self) -> None:
+        invalid_configs = (
+            ({"control_frequency": 0}, "Control frequency must be positive"),
+            ({"simulation_frequency": 0}, "Simulation frequency must be positive"),
+            ({"control_frequency": 100}, "Simulation frequency must be greater"),
+            ({"simulation_frequency": 51}, "integer multiple"),
+            ({"reset_noise_scale": -1}, "Reset noise scale must not be negative"),
+            ({"render_mode": "hologram"}, "Invalid render_mode"),
+            ({"unknown_option": True}, "unexpected keyword argument"),
+        )
+        for options, message in invalid_configs:
+            with self.subTest(options=options):
+                gc.collect()
+                with mock.patch.object(sys, "unraisablehook") as unraisable:
+                    error_type = (
+                        TypeError if "unknown_option" in options else ValueError
+                    )
+                    with self.assertRaisesRegex(error_type, message):
+                        CartPoleEnv(options)
+                    gc.collect()
+                    unraisable.assert_not_called()
 
     def test_cart_pole_steps_once(self) -> None:
         with CartPoleEnv(CartPoleEnvCfg()) as env:

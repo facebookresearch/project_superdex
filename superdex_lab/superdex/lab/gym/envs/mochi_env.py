@@ -561,7 +561,7 @@ class MochiEnv(abc.ABC, Env[ObservationSpace, ActionSpace]):
         """
 
         # Shut down the renderer independently of the physics context.
-        if self._renderer is not None:
+        if getattr(self, "_renderer", None) is not None:
             self._renderer.close()
             self._renderer = None
 
@@ -569,7 +569,7 @@ class MochiEnv(abc.ABC, Env[ObservationSpace, ActionSpace]):
         # finalized (e.g. GC firing __del__ at interpreter shutdown, after
         # physics.shutdown()); destroy_scene requires a live context and would
         # otherwise raise.
-        if self._scene is not None and sdp.is_initialized():
+        if getattr(self, "_scene", None) is not None and sdp.is_initialized():
             self._release_scene()
 
         # Flag as closed.
