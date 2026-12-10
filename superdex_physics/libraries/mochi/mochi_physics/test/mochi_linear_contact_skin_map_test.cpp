@@ -19,6 +19,7 @@
 
 #include <mochi_core/geometry/triangular_mesh.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/mesh_embedding.h>
 
 #include <gtest/gtest.h>
 
@@ -30,37 +31,9 @@ using namespace mochi;
 
 namespace {
 
-using Influence = std::pair<int, real>;
-
-CContactSkinningData MakeSkinningData(
-    std::array<std::initializer_list<Influence>, 5> const& influences,
-    int numPhysicsNodes) {
-  DynamicArray<int> rowPointers;
-  DynamicArray<int> columnIndices;
-  DynamicArray<Real3> values;
-  rowPointers.push_back(0);
-  for (auto const& row : influences) {
-    for (auto const& [physicsNode, weight] : row) {
-      for (int component = 0; component < kSpaceDim3; ++component) {
-        columnIndices.push_back(kSpaceDim3 * physicsNode + component);
-        Real3 value{};
-        value[component] = weight;
-        values.push_back(value);
-      }
-    }
-    rowPointers.push_back(isize(columnIndices));
-  }
-
-  CContactSkinningData skinning;
-  skinning.jacobian = SparseMatrix<Real3>{
-      kSpaceDim3 * numPhysicsNodes,
-      std::move(rowPointers),
-      std::move(columnIndices),
-      std::move(values)};
-  return skinning;
-}
-
-// Elements 1 and 2 have the same physics nodes.
+// Elements 1 and 2 have the same physics nodes. Skin node 1 pads its only physics node with a zero
+// weight on physics node 0, which element 1 doesn't otherwise use, and skin node 2 repeats its only
+// physics node.
 struct LinearMapFixture {
   std::array<Real3, 5> coordinates = {
       Real3{0_r, 0_r, 0_r},
@@ -70,22 +43,16 @@ struct LinearMapFixture {
       Real3{2_r, 2_r, 0_r}};
   std::array<Int3, 3> connectivity = {Int3{0, 1, 2}, Int3{2, 1, 3}, Int3{2, 3, 4}};
   TriangularMesh mesh{MakeConstSpan(coordinates), MakeConstSpan(connectivity)};
-
-  static CContactSkinningData MakeValidSkinning() {
-    return MakeSkinningData(
-        {{{Influence{0, 0.5_r}, Influence{1, 0.5_r}},
-          {Influence{1, 1_r}},
-          {Influence{2, 1_r}},
-          {Influence{3, 0.25_r}, Influence{4, 0.75_r}},
-          {Influence{1, 0.5_r}, Influence{4, 0.5_r}}}},
-        /*numPhysicsNodes=*/5);
-  }
+  LinearMeshEmbedding embedding{
+      /*entriesPerValue=*/2,
+      MakeConstSpan(std::array{0, 1, 1, 0, 2, 2, 3, 4, 1, 4}),
+      MakeConstSpan(
+          std::array{0.5_r, 0.5_r, 1_r, 0_r, 0.5_r, 0.5_r, 0.25_r, 0.75_r, 0.5_r, 0.5_r})};
 
   CLinearContactSkinElementMap Build(ActorBoundaryElementType elementType) const {
     auto surfaceDisc = CFemSurfaceDiscretization::Create(elementType, mesh);
-    auto const skinning = MakeValidSkinning();
     CLinearContactSkinElementMap map;
-    linear_contact_skin::InitializeElementMap(surfaceDisc, skinning, map);
+    linear_contact_skin::InitializeElementMap(surfaceDisc, embedding, /*numPhysicsNodes=*/5, map);
     return map;
   }
 };

@@ -2157,7 +2157,6 @@ TEST_P(MochiRodContactSkinCollidingJacobian, MatchesFiniteDifferences) {
   auto setUpJacobians = [&] {
     SetupContactSkinCollidingJacobians(
         {},
-        {},
         reg.get<CFemSurfaceDiscretization const>(entity),
         reg.get<CRootTransform const>(entity),
         dofOffset,

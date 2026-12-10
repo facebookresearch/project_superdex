@@ -56,6 +56,7 @@
 #include <cstring>
 #include <functional>
 #include <limits>
+#include <map>
 #include <memory>
 #include <numeric>
 #include <optional>
@@ -1743,15 +1744,39 @@ class MochiContactTestBase : public test::MochiSceneTestBase,
     EXPECT_FALSE(CollidingHasContact<!kIsSync>());
   }
 
-  // Removes the linear element map of the colliding contact skin, so that its contact is assembled
-  // through colliding contact Jacobians.
+  // Removes the linear element map of the colliding contact skin and gives it the equivalent
+  // skinning Jacobian, W tensor I_3, so that its contact is assembled through colliding contact
+  // Jacobians.
   void RemoveLinearContactSkinMap() {
     auto& reg = GetRegistry();
-    auto& skinningData = reg.get<CContactSkinningData>(_colliding);
+    auto const& embedding = *reg.get<CContactSkinMesh const>(_colliding).embedding;
+    auto const weightsPerNode = StaticCast<int>(embedding.GetNumSkinningWeightsPerEntry());
+    DynamicArray<int> rowPointers = {0};
+    DynamicArray<int> columns;
+    DynamicArray<Real3> values;
+    for (int first = 0; first < isize(embedding.GetIndices()); first += weightsPerNode) {
+      std::map<int, real> nodeWeights;
+      for (int i = first; i < first + weightsPerNode; ++i) {
+        nodeWeights[embedding.GetIndices()[i]] += embedding.GetWeights()[i];
+      }
+      for (auto const& [node, weight] : nodeWeights) {
+        for (int component = 0; component < kSpaceDim3; ++component) {
+          columns.push_back(kSpaceDim3 * node + component);
+          Real3 value{};
+          value[component] = weight;
+          values.push_back(value);
+        }
+      }
+      rowPointers.push_back(isize(columns));
+    }
+
+    auto& skinning = reg.emplace<CContactSkinningData>(_colliding);
+    skinning.jacobian = SparseMatrix<Real3>(
+        _numDofsA, std::move(rowPointers), std::move(columns), std::move(values));
     InitializeContactSkinElementColumns(
         reg.get<CFemSurfaceDiscretization const>(_colliding),
-        AsConstView(skinningData.jacobian),
-        skinningData.elementColumns);
+        AsConstView(skinning.jacobian),
+        skinning.elementColumns);
     reg.remove<CLinearContactSkinElementMap>(_colliding);
   }
 

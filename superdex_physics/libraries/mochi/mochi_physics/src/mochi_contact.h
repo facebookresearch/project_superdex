@@ -319,9 +319,12 @@ struct ContactSkinElementColumns {
 };
 
 // Sparse Jacobian from embedded contact-skin nodes to actor DoFs (one row per skin node, one Real3
-// entry per DoF), plus, for rod contact skins, the contact Jacobian columns of the skin's elements.
-// Rebuild the columns whenever the surface connectivity or the Jacobian's sparsity changes;
-// value-only updates keep them valid.
+// entry per DoF), plus the contact Jacobian columns of the skin's elements. Rebuild the columns
+// whenever the surface connectivity or the Jacobian's sparsity changes; value-only updates keep
+// them valid.
+//
+// Note: only used by rods with a contact skin. Linear contact skins use
+// CLinearContactSkinElementMap instead.
 struct CContactSkinningData : public NoCopy {
   SparseMatrix<Real3> jacobian;
   ContactSkinElementColumns elementColumns;
@@ -1141,20 +1144,11 @@ void InitializeContactSkinElementColumns(
     SparseMatrixView<Real3 const> skinningJacobian,
     ContactSkinElementColumns& outColumns);
 
-// Builds the constant sparse Jacobian for a node-based linear contact-skin embedding. Zero weights
-// in the embedding, such as the padding of fixed-width embeddings, add no Jacobian entries.
-void InitializeLinearContactSkinningJacobian(
-    LinearMeshEmbedding const& embedding,
-    int numPhysicsNodes,
-    Span<int const> skinNodeIndices,
-    CContactSkinningData& outSkinning);
-
 // Sets up each query's colliding Jacobian: each contact gets one column per DoF of its sample's
 // element (see ContactSkinElementColumns), padded with zero columns on the element's first DoF to
 // the query's widest element.
 void SetupContactSkinCollidingJacobians(
     ecs::RequiredTag<TagUseDeformableContactSkin>,
-    ecs::Excluded<CLinearContactSkinElementMap>,
     CFemSurfaceDiscretization const& surfaceDisc,
     CRootTransform const& transform,
     CDofOffset const& dofOffset,

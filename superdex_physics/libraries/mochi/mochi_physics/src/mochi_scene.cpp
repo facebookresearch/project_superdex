@@ -3543,7 +3543,6 @@ void SceneImpl::ValidateNewActorComposition(entt::entity e) const {
 
   bool const usesContactSkin = ecs::Has<TagUseDeformableContactSkin>(_registry, e);
   bool const hasContactSkinComponents = ecs::HasAll<
-      CContactSkinningData,
       CDeformedContactSkinNodes,
       CFemSurfaceDiscretization,
       CSkinnedContactSnle,
@@ -3565,6 +3564,9 @@ void SceneImpl::ValidateNewActorComposition(entt::entity e) const {
       hasLinearContactSkinMap ==
           (usesContactSkin && ecs::HasAny<TagSoftActor, TagShellActor>(_registry, e)),
       "Contact-skinned soft and shell actors, and only they, have a linear contact-skin element map.");
+  MOCHI_ASSERT(
+      ecs::Has<CContactSkinningData>(_registry, e) == (usesContactSkin && !hasLinearContactSkinMap),
+      "Contact skins without a linear element map, and only they, have a skinning Jacobian.");
   if (ecs::Has<TagRodActor>(_registry, e)) {
     MOCHI_ASSERT(
         usesContactSkin != ecs::Has<CFemSegmentDiscretization>(_registry, e),

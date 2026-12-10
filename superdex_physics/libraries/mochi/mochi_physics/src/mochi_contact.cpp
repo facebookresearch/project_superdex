@@ -162,68 +162,6 @@ void mochi::InitializeContactSkinElementColumns(
   });
 }
 
-void mochi::InitializeLinearContactSkinningJacobian(
-    LinearMeshEmbedding const& embedding,
-    int numPhysicsNodes,
-    Span<int const> skinNodeIndices,
-    CContactSkinningData& outSkinning) {
-  int const weightsPerNode = static_cast<int>(embedding.GetNumSkinningWeightsPerEntry());
-  Span<int const> const indices = embedding.GetIndices();
-  Span<real const> const weights = embedding.GetWeights();
-  int const numEmbeddedNodes = isize(indices) / weightsPerNode;
-  int const numSkinNodes = skinNodeIndices.empty() ? numEmbeddedNodes : isize(skinNodeIndices);
-
-  DynamicArray<int> rowPointers(numSkinNodes + 1, 0);
-  DynamicArray<int> columnIndices;
-  DynamicArray<Real3> values;
-  columnIndices.reserve(indices.size() * kSpaceDim3);
-  values.reserve(indices.size() * kSpaceDim3);
-
-  DynamicArray<std::pair<int, real>> influences;
-  influences.reserve(weightsPerNode);
-  for (int skinNode = 0; skinNode < numSkinNodes; ++skinNode) {
-    int const embeddedNode = skinNodeIndices.empty() ? skinNode : skinNodeIndices[skinNode];
-    MOCHI_ASSERT_VERBOSE(embeddedNode >= 0 && embeddedNode < numEmbeddedNodes);
-    influences.clear();
-    for (int influence = 0; influence < weightsPerNode; ++influence) {
-      int const embeddingIndex = embeddedNode * weightsPerNode + influence;
-      int const physicsNode = indices[embeddingIndex];
-      MOCHI_ASSERT_VERBOSE(
-          physicsNode >= 0 && physicsNode < numPhysicsNodes,
-          "Contact-skin embedding index is outside the physics mesh.");
-      // Skip zero weights, such as the padding of fixed-width embeddings, so they can't bring an
-      // otherwise unused physics node into the contacts of the triangles around this skin node.
-      if (weights[embeddingIndex] != 0_r) {
-        influences.emplace_back(physicsNode, weights[embeddingIndex]);
-      }
-    }
-    std::sort(influences.begin(), influences.end());
-
-    for (int influence = 0; influence < isize(influences);) {
-      int const physicsNode = influences[influence].first;
-      real combinedWeight = 0_r;
-      do {
-        combinedWeight += influences[influence].second;
-        ++influence;
-      } while (influence < isize(influences) && influences[influence].first == physicsNode);
-
-      for (int component = 0; component < kSpaceDim3; ++component) {
-        columnIndices.push_back(kSpaceDim3 * physicsNode + component);
-        Real3 derivative{};
-        derivative[component] = combinedWeight;
-        values.push_back(derivative);
-      }
-    }
-    rowPointers[skinNode + 1] = isize(columnIndices);
-  }
-
-  outSkinning.jacobian = SparseMatrix<Real3>(
-      numPhysicsNodes * kSpaceDim3,
-      std::move(rowPointers),
-      std::move(columnIndices),
-      std::move(values));
-}
-
 // Writes the colliding Jacobian of the contacts of a query. Each contact acts on the DoFs of its
 // element (see ContactSkinElementColumns): each column sums the skinning Jacobian entries of the
 // element's nodes on its DoF, weighted by the sample's basis weights, and maps the sum from actor
@@ -310,7 +248,6 @@ static void WriteContactSkinCollidingJacobian(
 
 void mochi::SetupContactSkinCollidingJacobians(
     ecs::RequiredTag<TagUseDeformableContactSkin>,
-    ecs::Excluded<CLinearContactSkinElementMap>,
     CFemSurfaceDiscretization const& surfaceDisc,
     CRootTransform const& transform,
     CDofOffset const& dofOffset,

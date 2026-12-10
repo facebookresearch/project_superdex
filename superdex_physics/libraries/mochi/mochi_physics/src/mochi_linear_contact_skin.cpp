@@ -61,10 +61,15 @@ void mochi::linear_contact_skin::EmplaceComponents(
     TriangularMesh const& contactSkin,
     LinearMeshEmbedding const& embedding,
     Span<Real3 const> physicsNodeCoordinates) {
-  auto& skinningData = reg.emplace<CContactSkinningData>(e);
-  InitializeLinearContactSkinningJacobian(
-      embedding, isize(physicsNodeCoordinates), contactSkin.GetActiveNodes(), skinningData);
-  InitializeElementMap(surfaceDisc, skinningData, reg.emplace<CLinearContactSkinElementMap>(e));
+  // Model validation rejects unreferenced contact-skin nodes, so the surface discretization and the
+  // embedding number the skin nodes alike.
+  MOCHI_ASSERT_VERBOSE(contactSkin.GetNumActiveNodes() == contactSkin.GetNumNodes());
+
+  InitializeElementMap(
+      surfaceDisc,
+      embedding,
+      isize(physicsNodeCoordinates),
+      reg.emplace<CLinearContactSkinElementMap>(e));
   auto& deformedNodes = reg.emplace<CDeformedContactSkinNodes>(e);
   deformedNodes.referencePositions.resize_noinit(kSpaceDim3 * contactSkin.GetNumNodes());
   embedding.Update(
@@ -77,9 +82,14 @@ void mochi::linear_contact_skin::EmplaceComponents(
 
 void mochi::linear_contact_skin::InitializeElementMap(
     CFemSurfaceDiscretization const& surfaceDisc,
-    CContactSkinningData const& skinningData,
+    LinearMeshEmbedding const& embedding,
+    int numPhysicsNodes,
     CLinearContactSkinElementMap& outMap) {
   MOCHI_PROFILE_SCOPE();
+
+  auto const weightsPerNode = StaticCast<int>(embedding.GetNumSkinningWeightsPerEntry());
+  Span<int const> const embeddingIndices = embedding.GetIndices();
+  Span<real const> const embeddingWeights = embedding.GetWeights();
 
   DynamicArray<int> rowPointers;
   DynamicArray<int> physicsNodeIndices;
@@ -99,31 +109,24 @@ void mochi::linear_contact_skin::InitializeElementMap(
       auto const surfaceNodes = discImpl.femElements[elementIndex].Nodes();
       nodeWeights.clear();
       for (int sourceNode = 0; sourceNode < ElementT::kNumNodes; ++sourceNode) {
-        int const skinNode = surfaceNodes[sourceNode];
+        int const first = weightsPerNode * surfaceNodes[sourceNode];
         MOCHI_ASSERT_VERBOSE(
-            skinNode >= 0 && skinNode < skinningData.jacobian.Rows(),
-            "Contact-skin node is outside the skinning Jacobian.");
-
-        auto const columns = skinningData.jacobian.Indices(skinNode);
-        auto const values = skinningData.jacobian.Values(skinNode);
-        MOCHI_ASSERT_VERBOSE(
-            columns.size() % kSpaceDim3 == 0, "Linear skinning Jacobian must be W tensor I_3.");
-        for (int entry = 0; entry < isize(columns); entry += kSpaceDim3) {
-          int const physicsNode = columns[entry] / kSpaceDim3;
-          real const weight = values[entry][0];
+            first >= 0 && first + weightsPerNode <= isize(embeddingIndices),
+            "Contact-skin node is outside the embedding.");
+        for (int i = first; i < first + weightsPerNode; ++i) {
+          int const physicsNode = embeddingIndices[i];
+          real const weight = embeddingWeights[i];
+          MOCHI_ASSERT_VERBOSE(
+              physicsNode >= 0 && physicsNode < numPhysicsNodes,
+              "Contact-skin embedding index is outside the physics mesh.");
           MOCHI_ASSERT_VERBOSE(IsFinite(weight), "Skin-node weight must be finite.");
-          for (int component = 0; component < kSpaceDim3; ++component) {
-            MOCHI_ASSERT_VERBOSE(
-                columns[entry + component] == kSpaceDim3 * physicsNode + component,
-                "Linear skinning Jacobian must be W tensor I_3.");
-            for (int derivativeComponent = 0; derivativeComponent < kSpaceDim3;
-                 ++derivativeComponent) {
-              MOCHI_ASSERT_VERBOSE(
-                  values[entry + component][derivativeComponent] ==
-                      (derivativeComponent == component ? weight : 0_r),
-                  "Linear skinning Jacobian must be W tensor I_3.");
-            }
+          // Skip zero weights, such as the padding of fixed-width embeddings, so they can't bring
+          // an otherwise unused physics node into the contacts of the triangles around this skin
+          // node.
+          if (weight == 0_r) {
+            continue;
           }
+
           Real3 weights{};
           weights[sourceNode] = weight;
           nodeWeights.emplace_back(physicsNode, weights);
@@ -151,7 +154,7 @@ void mochi::linear_contact_skin::InitializeElementMap(
   });
 
   outMap.weights = SparseMatrix<Real3>(
-      skinningData.jacobian.Cols() / kSpaceDim3,
+      numPhysicsNodes,
       std::move(rowPointers),
       std::move(physicsNodeIndices),
       std::move(skinNodeWeights));

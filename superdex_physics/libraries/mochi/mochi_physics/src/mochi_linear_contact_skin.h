@@ -30,7 +30,7 @@
 // Shared by soft and shell actors; rods use their own contact-skin embedding.
 namespace mochi::linear_contact_skin {
 
-// Emplaces the skinning Jacobian, deformed skin nodes, and skinned-contact components. The caller
+// Emplaces the element map, deformed skin nodes, and skinned-contact components. The caller
 // emplaces the contact skin's surface discretization first.
 void EmplaceComponents(
     entt::registry& reg,
@@ -40,10 +40,13 @@ void EmplaceComponents(
     LinearMeshEmbedding const& embedding,
     Span<Real3 const> physicsNodeCoordinates);
 
-// Builds the compact element-local map of a linear skinning Jacobian, which must be W tensor I_3.
+// Builds the compact element-local map of a contact skin embedded in numPhysicsNodes physics nodes.
+// Zero weights in the embedding, such as the padding of fixed-width embeddings, add no map entries.
+// surfaceDisc and embedding must number the skin nodes alike: no node can be unreferenced.
 void InitializeElementMap(
     CFemSurfaceDiscretization const& surfaceDisc,
-    CContactSkinningData const& skinningData,
+    LinearMeshEmbedding const& embedding,
+    int numPhysicsNodes,
     CLinearContactSkinElementMap& outMap);
 
 // Interpolates contact samples from the deformed skin nodes, which must already be up to date.

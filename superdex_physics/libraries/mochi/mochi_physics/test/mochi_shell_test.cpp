@@ -1151,9 +1151,8 @@ class MochiShellContactSkinTest : public test::MochiSceneTestBase {
       model.contactSkinMesh->connectivity =
           DynamicArray<int>{Flatten(MakeConstSpan(kSkinTriangles))};
       model.contactSkinMesh->skinning.emplace();
-      // Skin nodes 0 and 1 repeat a physics node, and the last weight of skin node 2 is padding.
       model.contactSkinMesh->skinning->weightsPerNode = 3;
-      model.contactSkinMesh->skinning->indices = DynamicArray<int>{0, 0, 1, 1, 1, 2, 2, 3, 4};
+      model.contactSkinMesh->skinning->indices = DynamicArray<int>{0, 0, 1, 1, 1, 2, 2, 3, 3};
       model.contactSkinMesh->skinning->weights = DynamicArray<real>{
           extrapolateContactSkin ? -0.5_r : 0.25_r,
           extrapolateContactSkin ? -0.5_r : 0.25_r,
@@ -1162,8 +1161,8 @@ class MochiShellContactSkinTest : public test::MochiSceneTestBase {
           0.5_r,
           0.25_r,
           0.5_r,
-          0.5_r,
-          0_r};
+          0.25_r,
+          0.25_r};
     }
     return _mochiContext->CreateModelShape(model, test::ExpectOK{});
   }
@@ -1191,7 +1190,7 @@ TEST_F(MochiShellContactSkinTest, ContactSkinSelectionRequiresContactSkin) {
 }
 
 TEST_F(MochiShellContactSkinTest, AuthoredSkinIsExposedIndependentlyOfContactSelection) {
-  constexpr std::array kExpectedSkinningIndices = {0, 0, 1, 1, 1, 2, 2, 3, 4};
+  constexpr std::array kExpectedSkinningIndices = {0, 0, 1, 1, 1, 2, 2, 3, 3};
   for (bool const useContactSkin : {false, true}) {
     Actor* const actor = CreateActor(CreateShape(), useContactSkin);
     auto& reg = GetRegistry();
@@ -1201,8 +1200,7 @@ TEST_F(MochiShellContactSkinTest, AuthoredSkinIsExposedIndependentlyOfContactSel
     EXPECT_EQ(isize(kPhysicsNodes), actor->GetSurfaceMesh().GetNumNodes());
     EXPECT_EQ(
         reg.get<CTriangularMesh const>(entity).mesh, reg.get<CSurfaceMesh const>(entity).mesh);
-    EXPECT_EQ(
-        useContactSkin, (reg.all_of<TagUseDeformableContactSkin, CContactSkinningData>(entity)));
+    EXPECT_EQ(useContactSkin, reg.all_of<TagUseDeformableContactSkin>(entity));
     EXPECT_EQ(useContactSkin, reg.all_of<CLinearContactSkinElementMap>(entity));
     EXPECT_NE(
         useContactSkin, (reg.all_of<CContactLocal2GlobalMap, CContactNodalBasedStructure>(entity)));
@@ -1273,50 +1271,6 @@ TEST_F(MochiShellContactSkinTest, SurfaceQueriesFollowPhysicsMeshAndSkinQueriesF
     ASSERT_EQ(expectedSkinPositions.size(), skinNormals.size());
     for (Real3 const& normal : skinNormals) {
       EXPECT_NEAR_EQ(expectedSkinNormal, normal);
-    }
-  }
-}
-
-TEST_F(MochiShellContactSkinTest, LinearSkinJacobianCombinesDuplicatesAndSkipsZeroWeights) {
-  Actor* const actor =
-      CreateActor(CreateShape(), /*useContactSkin=*/true, ActorBoundaryElementType::P1Q3);
-  auto& reg = GetRegistry();
-  entt::entity const entity = GetEntity(actor);
-  auto const& jacobian = reg.get<CContactSkinningData const>(entity).jacobian;
-  EXPECT_TRUE(reg.all_of<CLinearContactSkinElementMap>(entity));
-
-  std::array<std::array<int, 3>, 3> const expectedNodes = {
-      std::array{0, 1, -1},
-      std::array{1, 2, -1},
-      std::array{2, 3, -1},
-  };
-  std::array<std::array<real, 3>, 3> const expectedWeights = {
-      std::array{0.5_r, 0.5_r, 0_r},
-      std::array{0.75_r, 0.25_r, 0_r},
-      std::array{0.5_r, 0.5_r, 0_r},
-  };
-
-  EXPECT_EQ(3, jacobian.Rows());
-  EXPECT_EQ(kSpaceDim3 * isize(kPhysicsNodes), jacobian.Cols());
-  for (int row = 0; row < jacobian.Rows(); ++row) {
-    DynamicArray<int> expectedColumns;
-    DynamicArray<Real3> expectedValues;
-    for (int influence = 0; influence < 3; ++influence) {
-      int const node = expectedNodes[row][influence];
-      if (node < 0) {
-        continue;
-      }
-      for (int component = 0; component < kSpaceDim3; ++component) {
-        expectedColumns.push_back(kSpaceDim3 * node + component);
-        Real3 value{};
-        value[component] = expectedWeights[row][influence];
-        expectedValues.push_back(value);
-      }
-    }
-    EXPECT_SPAN_EQ(MakeConstSpan(expectedColumns), jacobian.Indices(row));
-    ASSERT_EQ(expectedValues.size(), jacobian.Values(row).size());
-    for (int i = 0; i < isize(expectedValues); ++i) {
-      EXPECT_NEAR_EQ(expectedValues[i], jacobian.Values(row)[i]);
     }
   }
 }
@@ -1666,7 +1620,7 @@ TEST_F(MochiShellContactSkinTest, ShellWithoutContactSkinKeepsDefaultRepresentat
   EXPECT_FALSE((reg.any_of<
                 CContactSkinMesh,
                 TagUseDeformableContactSkin,
-                CContactSkinningData,
+                CLinearContactSkinElementMap,
                 CDeformedContactSkinNodes>(entity)));
   EXPECT_TRUE((reg.all_of<CContactLocal2GlobalMap, CContactNodalBasedStructure>(entity)));
 }
