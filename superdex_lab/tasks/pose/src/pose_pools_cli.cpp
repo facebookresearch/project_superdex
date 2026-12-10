@@ -1208,7 +1208,7 @@ bool TooFew(std::size_t kept, int asked) {
 /* Writes `bytes` to `file`; false, with the reason on stderr, when it cannot be opened, written or
    closed. */
 bool WriteFileBytes(std::string const& file, std::string const& bytes) {
-  std::FILE* f = std::fopen(file.c_str(), "w");
+  std::FILE* f = std::fopen(file.c_str(), "wb");
   if (f == nullptr) {
     std::cerr << "cannot open " << file << "\n";
     return false;
