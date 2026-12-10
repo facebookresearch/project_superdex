@@ -838,6 +838,11 @@ TEST(BlockSparseMatrix, ConstructFromGraph) {
     BlockSparseMatrix<real, 3> mat3(Graph<int, int>(pointers, indices));
     std::ranges::copy(TC::kValues, mat3.Values().begin());
     CheckMat<TC>(mat3);
+
+    // The same square matrix, with uninitialized values.
+    auto mat4 = BlockSparseMatrix<real, 3>::NoInit(Graph<int, int>(pointers, indices));
+    std::ranges::copy(TC::kValues, mat4.Values().begin());
+    CheckMat<TC>(mat4);
   }
 
   // From 6x6 graph

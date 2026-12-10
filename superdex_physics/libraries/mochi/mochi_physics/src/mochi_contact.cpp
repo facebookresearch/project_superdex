@@ -5031,20 +5031,20 @@ static bool NeedResidual(entt::registry const& reg, Span<entt::entity const> act
 }
 
 // Returns a contact dresidual of 'actors' with blocks of blockSize (1, 3 or 4) DoFs, whose sparsity
-// holds the DoFs that their contacts couple.
+// holds the DoFs that their contacts couple, and uninitialized values.
 // TODO: Explore reusing the storage of the contact dresiduals across assemblies, e.g. with an
 // island-level memory pool for all of the island's interaction matrices.
 template <bool kIsSync>
 [[nodiscard]] static AnyMatrix<real>
 MakeContactDResidual(int blockSize, entt::registry const& reg, Span<entt::entity const> actors) {
   if (blockSize == 3) {
-    return BlockSparseMatrix<real, 3>{MakeContactGraph<3, kIsSync>(reg, actors)};
+    return BlockSparseMatrix<real, 3>::NoInit(MakeContactGraph<3, kIsSync>(reg, actors));
   }
   if (blockSize == 4) {
-    return BlockSparseMatrix<real, 4>{MakeContactGraph<4, kIsSync>(reg, actors)};
+    return BlockSparseMatrix<real, 4>::NoInit(MakeContactGraph<4, kIsSync>(reg, actors));
   }
   MOCHI_ASSERT_VERBOSE(blockSize == 1, "Unsupported contact block size.");
-  return SparseMatrix<real>{MakeContactGraph<1, kIsSync>(reg, actors)};
+  return SparseMatrix<real>::NoInit(MakeContactGraph<1, kIsSync>(reg, actors));
 }
 
 void mochi::AssembleIslandSyncContact(

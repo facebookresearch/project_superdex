@@ -176,6 +176,22 @@ class BlockSparseMatrix {
   explicit BlockSparseMatrix(Graph<CRIdxG, PtrG, StorageG>&& graph, ExtraArgs const&... rest)
       : BlockSparseMatrix(graph.size(), std::move(graph), rest...) {}
 
+  // Construct a SQUARE BlockSparseMatrix from a moved Graph, with uninitialized values.
+  template <typename CRIdxG, typename PtrG, template <typename, typename...> typename StorageG>
+  [[nodiscard]] static BlockSparseMatrix NoInit(Graph<CRIdxG, PtrG, StorageG>&& graph) {
+    static_assert(std::is_same_v<CRIdx const, CRIdxG const>, "Inconsistent row index types");
+    static_assert(std::is_same_v<Ptr const, PtrG const>, "Inconsistent pointer index types");
+
+    CRIdx const nBlockCols = graph.size();
+    Storage<Scalar> values;
+    values.resize_noinit(kBlockSize * kBlockSize * graph.NumTargets());
+    return {
+        nBlockCols,
+        std::move(graph.GetMovablePointers()),
+        std::move(graph.GetMovableTargets()),
+        std::move(values)};
+  }
+
   // Conversion operator
   template <typename ToScalar, typename ToIdx = int, typename ToPtr = int>
   explicit operator BlockSparseMatrix<ToScalar, kBlockSize, ToIdx, ToPtr>() const {

@@ -626,6 +626,11 @@ TEST(SparseMatrix, ConstructFromGraph) {
     SparseMatrix<real> mat3(Graph<int, int>(pointers, indices));
     EXPECT_EQ(3, mat3.Rows());
     EXPECT_EQ(3, mat3.Cols());
+
+    // The same square matrix, with uninitialized values.
+    auto mat4 = SparseMatrix<real>::NoInit(Graph<int, int>(pointers, indices));
+    std::ranges::copy(TC::kValues, mat4.Values().begin());
+    CheckMat<TC>(mat4);
   }
 }
 
