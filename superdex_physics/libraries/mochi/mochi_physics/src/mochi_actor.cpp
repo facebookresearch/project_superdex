@@ -2702,6 +2702,49 @@ void experimental::SetArticulatedForceAndTargetPose(
   actorImpl->SetArticulatedForceAndTargetPose(target, controlTypes, dofOrLinkIndices, error);
 }
 
+void experimental::GetArticulatedRootDofsFromLinkTransform(
+    Actor const* actor,
+    TransformRT const& worldFromRootLink,
+    Span<real> outRootDofs,
+    Error& error) {
+  MOCHI_ERROR_IF(!actor, error, "Invalid actor.");
+  MOCHI_ERROR_RETURN(error);
+  auto const* actorImpl = dynamic_cast<ActorInterfaceImpl const*>(actor);
+  MOCHI_ERROR_IF(!actorImpl, error, "Invalid actor implementation.");
+  MOCHI_ERROR_RETURN(error);
+  entt::registry const& reg = actorImpl->reg;
+  entt::entity const e = actorImpl->e;
+  MOCHI_ERROR_IF_NOT(ecs::Has<TagArticulatedActor>(reg, e), error, "Not an articulated actor.");
+  MOCHI_ERROR_RETURN(error);
+
+  auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+  ArticulatedJointType const rootType = joints->jointTypes[0];
+  ArticulatedDofInfo const& dofInfo = joints->dofInfo[0];
+  MOCHI_ERROR_IF(
+      rootType != ArticulatedJointType::Free, error, "Only supported for a Free root joint.");
+  MOCHI_ERROR_IF(isize(outRootDofs) != dofInfo.GetSize(), error, "Invalid number of root DoFs.");
+  MOCHI_ERROR_IF_NOT(
+      IsFinite(MakeSingletonConstSpan(worldFromRootLink)),
+      error,
+      "Root link transform must be finite.");
+  MOCHI_ERROR_RETURN(error);
+
+  // The root link sits at rootTransform * parentLinkFromJoint * motion * jointFromChildLink, where
+  // motion is the root joint's motion. Its DoFs are those Mochi gives any joint for its motion.
+  TransformRT const motion = Invert(joints->parentLinkFromJoint[0]) *
+      Invert(ecs::Get<CRootTransform const>(reg, e).worldFromLocal) * worldFromRootLink *
+      Invert(joints->jointFromChildLink[0]);
+  ArticulatedPoseInfo const& poseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e)[0];
+  ColumnVector<real, RigidSize::kAll> pose;
+  articulated::ComputeJointPose(rootType, joints->jointAxes[0], poseInfo, motion, AsView(pose));
+  articulated::ConvertPoseToDofs(
+      MakeSingletonConstSpan(rootType),
+      MakeSingletonConstSpan(dofInfo),
+      MakeSingletonConstSpan(poseInfo),
+      AsConstView(pose),
+      AsView(outRootDofs));
+}
+
 int experimental::AddLinearTransmission(
     Actor* actor,
     LinearTransmissionParams const& params,

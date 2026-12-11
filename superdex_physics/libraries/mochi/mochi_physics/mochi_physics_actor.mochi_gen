@@ -918,6 +918,8 @@ class Actor [no_init, no_destruct, use_scene] {
   // @note Articulated actors have a number of DoFs that depends on the number of joints and the
   // DoFs per joint. When setting boundary conditions on the rotation of a free or spherical joint,
   // either all or none of the 3 DoFs must be specified.
+  // @note Articulated DoFs are laid out and measured as in @ref GetArticulatedPose: the root
+  // joint's DoFs are measured from the actor's root transform, not from the world.
   // @note Boundary condition APIs add to existing boundary conditions; they do not replace existing
   // entries. If a DoF has more than one entry, getter APIs return all entries in the order they were
   // added, and the most recently added value is the effective value during the step.
@@ -1351,6 +1353,11 @@ class Actor [no_init, no_destruct, use_scene] {
   // and angle [rad] for rotational DoFs. Must be of size @ref GetNumDofs.
   //
   // @note Only applicable to articulated actors.
+  // @note The root joint's DoFs come first: translation [m] then rotation vector [rad] for a Free
+  // root. They are measured from the actor's root transform (@ref GetRootTransform) through the
+  // root joint's frames, not from the world. For a Free root, @ref
+  // experimental::GetArticulatedRootDofsFromLinkTransform converts a root link world transform to
+  // them.
   //
   // @see SetArticulatedPoseFromJoints
   fn GetArticulatedPose(Span<real> outPose) -> void [pure, virtual, const, mochi_error, batchable, no_reflection];
@@ -1408,6 +1415,11 @@ class Actor [no_init, no_destruct, use_scene] {
   // a non-zero target velocity.
   // @note Does not affect the actor's velocities.
   // @note Invalidates the actor history (see @ref Actor).
+  // @note The root joint's DoFs come first: translation [m] then rotation vector [rad] for a Free
+  // root. They are measured from the actor's root transform (@ref GetRootTransform) through the
+  // root joint's frames, not from the world. For a Free root, @ref
+  // experimental::GetArticulatedRootDofsFromLinkTransform converts a root link world transform to
+  // them.
   //
   // @see GetArticulatedPose, SetArticulatedPoseFromLinks
   fn SetArticulatedPoseFromJoints(Span<real const> pose) -> void [pure, virtual, mochi_error, batchable];
@@ -1521,6 +1533,7 @@ class Actor [no_init, no_destruct, use_scene] {
   // @note Only applicable to articulated actors with a pose controller.
   // @note Also affects target velocity, which depends on how the target changes between simulation
   // steps (see @ref Constraint).
+  // @note Root joint DoFs are laid out and measured as in @ref GetArticulatedPose.
   //
   // @see ResetArticulatedTargetPose, SetArticulatedTargetLinkTransforms,
   // GetArticulatedTargetPose, GetArticulatedTargetLinkTransforms, SetArticulatedTargetVelocity
@@ -1550,6 +1563,7 @@ class Actor [no_init, no_destruct, use_scene] {
   // is introduced.
   // @note To use a non-zero target velocity, call @ref SetArticulatedTargetVelocity after this
   // function.
+  // @note Root joint DoFs are laid out and measured as in @ref GetArticulatedPose.
   //
   // @see SetArticulatedTargetPose, ResetArticulatedTargetLinkTransforms
   fn ResetArticulatedTargetPose(Span<real const> pose) -> void [pure, virtual, mochi_error, batchable];
@@ -1616,6 +1630,7 @@ class Actor [no_init, no_destruct, use_scene] {
   // GetNumDofs.
   //
   // @note Only applicable to articulated actors with a pose controller.
+  // @note Root joint DoFs are laid out and measured as in @ref GetArticulatedPose.
   //
   // @see SetArticulatedTargetPose, SetArticulatedTargetLinkTransforms,
   // GetArticulatedTargetLinkTransforms

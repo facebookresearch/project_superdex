@@ -1284,6 +1284,9 @@ static_assert(static_cast<int>(mochi::experimental::ControlType::Count) == 4, "\
 // free function mochi::experimental::SetArticulatedForceAndTargetPose
 static_assert(std::is_same_v<decltype(&mochi::experimental::SetArticulatedForceAndTargetPose), void (*)(mochi::Actor*, mochi::Span<mochi::real const>, mochi::Span<mochi::experimental::ControlType const>, mochi::Span<int const>, mochi::Error&)>, "\n  ERROR: Function mochi::experimental::SetArticulatedForceAndTargetPose is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
+// free function mochi::experimental::GetArticulatedRootDofsFromLinkTransform
+static_assert(std::is_same_v<decltype(&mochi::experimental::GetArticulatedRootDofsFromLinkTransform), void (*)(mochi::Actor const*, mochi::TransformRT const&, mochi::Span<mochi::real>, mochi::Error&)>, "\n  ERROR: Function mochi::experimental::GetArticulatedRootDofsFromLinkTransform is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
 // struct mochi::experimental::LinearTransmissionParams
 static_assert(std::is_same_v<decltype(&mochi::experimental::LinearTransmissionParams::jointIndices), mochi::DynamicArray<int> mochi::experimental::LinearTransmissionParams::*>, "\n  ERROR: Field mochi::experimental::LinearTransmissionParams::jointIndices is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::experimental::LinearTransmissionParams::jointCoefficients), mochi::DynamicArray<mochi::real> mochi::experimental::LinearTransmissionParams::*>, "\n  ERROR: Field mochi::experimental::LinearTransmissionParams::jointCoefficients is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");

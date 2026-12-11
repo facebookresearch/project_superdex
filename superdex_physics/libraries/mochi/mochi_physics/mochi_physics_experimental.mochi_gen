@@ -142,6 +142,27 @@ enum experimental::ControlType {
 // Actor::SetArticulatedTargetLinkTransforms, Actor::SetExternalForcesOnDofs
 fn experimental::SetArticulatedForceAndTargetPose(Actor* actor, Span<real const> target, Span<experimental::ControlType const> controlTypes, Span<int const> dofOrLinkIndices) -> void [mochi_error];
 
+// @brief Get the root joint DoFs that place the root link of an articulated actor at a world
+// transform.
+//
+// @param[in] actor Articulated actor with a Free root joint.
+// @param[in] worldFromRootLink World-from-local transform to place the root link at, in the frame
+// @ref Actor::GetArticulatedLinkTransforms reports for it.
+// @param[out] outRootDofs Root joint DoFs, in the layout they have at the start of the actor's
+// pose (see @ref Actor::GetArticulatedPose): translation [m] then rotation vector [rad]. Must be
+// of size 6.
+//
+// @note Only applicable to articulated actors with a Free root joint, not to their nested link
+// actors (see @ref Actor::GetNestedLinkActors). Other root joint types return an error.
+// @note The root joint's DoFs are measured from the actor's root transform (@ref
+// Actor::GetRootTransform) through the root joint's frames, not from the world. Setting the
+// returned DoFs places the root link at worldFromRootLink.
+// @note Does not change the actor.
+//
+// @see Actor::SetArticulatedPoseFromJoints, Actor::SetArticulatedTargetPose,
+// Actor::ResetArticulatedTargetPose, Actor::GetRootTransform
+fn experimental::GetArticulatedRootDofsFromLinkTransform(Actor const* actor, TransformRT const& worldFromRootLink, Span<real> outRootDofs) -> void [mochi_error];
+
 struct experimental::LinearTransmissionParams {
   DynamicArray<int> jointIndices;
   DynamicArray<real> jointCoefficients;

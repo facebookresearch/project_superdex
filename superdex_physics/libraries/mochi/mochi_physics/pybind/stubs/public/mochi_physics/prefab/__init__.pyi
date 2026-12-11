@@ -2087,6 +2087,10 @@ class ArticulatedActorPrefab:
         Note:
             Ignored if unset or empty. Otherwise, must contain
             :meth:`~superdex.physics.Actor.get_num_dofs` finite values.
+
+        Note:
+            Root joint DoFs are laid out and measured as in
+            :meth:`~superdex.physics.Actor.get_articulated_pose`.
         """
     @joint_pose.setter
     def joint_pose(self, value: Optional[mochi_physics.ArrayLikeReal]) -> None: ...

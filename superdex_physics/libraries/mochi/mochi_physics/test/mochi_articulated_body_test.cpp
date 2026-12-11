@@ -71,6 +71,7 @@ using namespace mochi;
 using namespace mochi::articulated;
 
 using mochi::experimental::ControlType;
+using mochi::experimental::GetArticulatedRootDofsFromLinkTransform;
 using mochi::experimental::SetArticulatedForceAndTargetPose;
 
 template <typename RandomEngine>
@@ -1096,6 +1097,97 @@ TEST_F(ArticulatedBodyDynamicsTest, SetArticulatedJointVelocities) {
   for (auto const& body : kBodies) {
     TestSetVelocity(body);
   }
+}
+
+// GetArticulatedRootDofsFromLinkTransform gives the root DoFs that place a Free root link at a
+// world transform, whatever the actor's root transform. Other root joint types, nested link actors
+// and rigid actors are refused.
+TEST_F(ArticulatedBodyDynamicsTest, GetArticulatedRootDofsFromLinkTransform) {
+  auto generator = mochi::RandomGenerator(7);
+  TransformRT const worldFromRootLink{
+      Quaternion::FromAxisAngle(Normalize(Real3{-1_r, 0.5_r, 2_r}), 1.3_r),
+      Real3{-0.4_r, 1.2_r, 0.6_r}};
+  // The root joint frames are rotated and offset, so every factor of the root joint motion matters.
+  auto createActor = [&](ArticulatedJointType root) {
+    ArticulatedActorParams params;
+    params.joints.resize(2);
+    params.links.resize(2);
+    params.joints[0].type = root;
+    params.joints[0].parentLinkFromJoint = TransformRT{
+        Quaternion::FromAxisAngle(Normalize(Real3{0.2_r, -1_r, 0.5_r}), 0.9_r),
+        Real3{1_r, 1_r, 1_r}};
+    params.joints[1].type = ArticulatedJointType::Revolute;
+    params.links[0].parentJointFromLink = TransformRT{
+        Quaternion::FromAxisAngle(Normalize(Real3{-0.3_r, 0.4_r, 1_r}), 0.5_r),
+        Real3{0.2_r, -0.1_r, 0.3_r}};
+    for (int i = 0; i < 2; ++i) {
+      params.joints[i].axis = Real3{1_r, 0_r, 0_r};
+      params.links[i].parentLink = i - 1;
+      params.links[i].shape = _cubeShape;
+      params.links[i].layer = "Articulated";
+      params.links[i].colliderType = ColliderType::Box;
+    }
+    Actor* actor = _scene->CreateArticulatedActor(params, test::ExpectOK{});
+    actor->SetRootTransform(
+        TransformRT{
+            Quaternion::FromAxisAngle(Normalize(Real3{1_r, 2_r, 3_r}), 0.7_r),
+            Real3{0.3_r, -0.7_r, 1.1_r}},
+        test::ExpectOK{});
+    return actor;
+  };
+
+  {
+    SCOPED_TRACE("Free root");
+    Actor* actor = createActor(ArticulatedJointType::Free);
+    DynamicArray<real> pose(actor->GetNumDofs());
+    DynamicArray<TransformRT> worldFromLinks(2);
+    DynamicArray<real> rootDofs(6);
+
+    // At a pose, the root link gives back the pose's root DoFs.
+    SetRandom(generator, -1_r, 1_r, MakeSpan(pose));
+    actor->SetArticulatedPoseFromJoints(pose, test::ExpectOK{});
+    actor->GetArticulatedLinkTransforms(worldFromLinks, test::ExpectOK{});
+    GetArticulatedRootDofsFromLinkTransform(actor, worldFromLinks[0], rootDofs, test::ExpectOK{});
+    for (int i = 0; i < 6; ++i) {
+      EXPECT_NEAR(rootDofs[i], pose[i], 1e-4_r) << "root DoF " << i;
+    }
+
+    // The root DoFs of any transform place the root link on it.
+    GetArticulatedRootDofsFromLinkTransform(actor, worldFromRootLink, rootDofs, test::ExpectOK{});
+    std::ranges::copy(rootDofs, pose.begin());
+    actor->SetArticulatedPoseFromJoints(pose, test::ExpectOK{});
+    actor->GetArticulatedLinkTransforms(worldFromLinks, test::ExpectOK{});
+    EXPECT_TRUE(NearEqual(worldFromLinks[0], worldFromRootLink, 1e-4_r));
+
+    DynamicArray<real> tooShort(5);
+    GetArticulatedRootDofsFromLinkTransform(
+        actor, worldFromRootLink, tooShort, test::ExpectNotOK{});
+    Actor const* rootLink = _scene->GetActor(actor->GetNestedLinkActors(test::ExpectOK{})[0]);
+    GetArticulatedRootDofsFromLinkTransform(
+        rootLink, worldFromRootLink, rootDofs, test::ExpectNotOK{});
+    _scene->DestroyActor(actor->GetHandle());
+  }
+
+  for (ArticulatedJointType const root :
+       {ArticulatedJointType::Spherical,
+        ArticulatedJointType::Revolute,
+        ArticulatedJointType::Prismatic,
+        ArticulatedJointType::Hard}) {
+    SCOPED_TRACE(static_cast<int>(root));
+    Actor* actor = createActor(root);
+    ArticulatedShapeInfo const shapeInfo = actor->GetArticulatedShapeInfo(test::ExpectOK{});
+    DynamicArray<real> rootDofs(shapeInfo.dofInfo[0].GetSize());
+    GetArticulatedRootDofsFromLinkTransform(
+        actor, worldFromRootLink, rootDofs, test::ExpectNotOK{});
+    _scene->DestroyActor(actor->GetHandle());
+  }
+
+  RigidActorParams rigidParams;
+  rigidParams.shape = _cubeShape;
+  rigidParams.colliderType = ColliderType::Box;
+  Actor* rigid = _scene->CreateRigidActor(rigidParams, test::ExpectOK{});
+  DynamicArray<real> rigidDofs(6);
+  GetArticulatedRootDofsFromLinkTransform(rigid, worldFromRootLink, rigidDofs, test::ExpectNotOK{});
 }
 
 // Checks that a revolute joint velocity stores rate * axis in omega, with zero vcom and vsym.

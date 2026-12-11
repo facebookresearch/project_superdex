@@ -12062,6 +12062,11 @@ class Actor:
             be specified.
 
         Note:
+            Articulated DoFs are laid out and measured as in
+            :meth:`~superdex.physics.Actor.get_articulated_pose`: the root joint's DoFs
+            are measured from the actor's root transform, not from the world.
+
+        Note:
             Boundary condition APIs add to existing boundary conditions; they do not
             replace existing entries. If a DoF has more than one entry, getter APIs
             return all entries in the order they were added, and the most recently added
@@ -12890,6 +12895,14 @@ class Actor:
         Note:
             Only applicable to articulated actors.
 
+        Note:
+            The root joint's DoFs come first: translation [m] then rotation vector [rad]
+            for a Free root. They are measured from the actor's root transform
+            (:meth:`~superdex.physics.Actor.get_root_transform`) through the root
+            joint's frames, not from the world. For a Free root,
+            :func:`~superdex.physics.experimental.get_articulated_root_dofs_from_link_transform`
+            converts a root link world transform to them.
+
         See Also:
             :meth:`~superdex.physics.Actor.set_articulated_pose_from_joints`
         """
@@ -12998,6 +13011,14 @@ class Actor:
 
         Note:
             Invalidates the actor history (see :class:`~superdex.physics.Actor`).
+
+        Note:
+            The root joint's DoFs come first: translation [m] then rotation vector [rad]
+            for a Free root. They are measured from the actor's root transform
+            (:meth:`~superdex.physics.Actor.get_root_transform`) through the root
+            joint's frames, not from the world. For a Free root,
+            :func:`~superdex.physics.experimental.get_articulated_root_dofs_from_link_transform`
+            converts a root link world transform to them.
 
         Warning:
             Round-trip error:
@@ -13240,6 +13261,10 @@ class Actor:
             Also affects target velocity, which depends on how the target changes
             between simulation steps (see :class:`~superdex.physics.Constraint`).
 
+        Note:
+            Root joint DoFs are laid out and measured as in
+            :meth:`~superdex.physics.Actor.get_articulated_pose`.
+
         See Also:
             :meth:`~superdex.physics.Actor.reset_articulated_target_pose`,
             :meth:`~superdex.physics.Actor.set_articulated_target_link_transforms`,
@@ -13297,6 +13322,10 @@ class Actor:
             To use a non-zero target velocity, call
             :meth:`~superdex.physics.Actor.set_articulated_target_velocity` after this
             function.
+
+        Note:
+            Root joint DoFs are laid out and measured as in
+            :meth:`~superdex.physics.Actor.get_articulated_pose`.
 
         See Also:
             :meth:`~superdex.physics.Actor.set_articulated_target_pose`,
@@ -13430,6 +13459,10 @@ class Actor:
 
         Note:
             Only applicable to articulated actors with a pose controller.
+
+        Note:
+            Root joint DoFs are laid out and measured as in
+            :meth:`~superdex.physics.Actor.get_articulated_pose`.
 
         See Also:
             :meth:`~superdex.physics.Actor.set_articulated_target_pose`,

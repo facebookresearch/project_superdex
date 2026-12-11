@@ -582,6 +582,14 @@ MOCHI_API void SetArticulatedForceAndTargetPose(
     Span<int const> dofOrLinkIndices,
     Error& error);
 
+// [Articulated] Get the root joint DoFs that place the root link of an articulated actor with a
+// Free root joint at a world transform.
+MOCHI_API void GetArticulatedRootDofsFromLinkTransform(
+    Actor const* actor,
+    TransformRT const& worldFromRootLink,
+    Span<real> outRootDofs,
+    Error& error);
+
 // [Articulated] Add a linear transmission to the actor and return the new transmission's index,
 // which can be used to attach an actuator or query/update it in other ways.
 MOCHI_API int

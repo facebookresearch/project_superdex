@@ -630,6 +630,7 @@ struct prefab::ArticulatedActorPrefab [equality(default)] {
   // after the actor is created, see @ref Actor::SetArticulatedPoseFromJoints.
   //
   // @note Ignored if unset or empty. Otherwise, must contain @ref Actor::GetNumDofs finite values.
+  // @note Root joint DoFs are laid out and measured as in @ref Actor::GetArticulatedPose.
   Optional<DynamicArray<real>> jointPose;
 };
 
