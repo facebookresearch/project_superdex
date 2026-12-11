@@ -14,6 +14,10 @@
  * limitations under the License.
  */
 
+#include "SuperDexOpenXRPoseSourceLog.h"
+
 #include "Modules/ModuleManager.h"
+
+DEFINE_LOG_CATEGORY(LogSuperDexOpenXRPoseSource);
 
 IMPLEMENT_MODULE(FDefaultModuleImpl, SuperDexOpenXRPoseSource)
