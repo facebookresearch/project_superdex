@@ -62,6 +62,7 @@ namespace UnrealBuildTool.Rules
                 "JsonUtilities",
                 "Kismet",
                 "MeshDescription",
+                "PropertyEditor",
                 "StaticMeshDescription",
                 "SkeletalMeshDescription",
                 "ToolMenus",

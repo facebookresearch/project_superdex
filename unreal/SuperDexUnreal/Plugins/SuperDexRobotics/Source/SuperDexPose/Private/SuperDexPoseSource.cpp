@@ -16,6 +16,33 @@
 
 #include "SuperDexPoseSource.h"
 
+#include "UObject/PropertyTag.h"
+#include "UObject/UObjectHash.h"
+#include "UObject/UnrealNames.h"
+
+FSuperDexPoseSourceId::FSuperDexPoseSourceId(TSubclassOf<USuperDexPoseSource> Class)
+    : FSuperDexPoseSourceId(Class.Get()) {}
+
+FSuperDexPoseSourceId::FSuperDexPoseSourceId(const UClass* Class)
+    : Name(Class != nullptr ? Class->GetFName() : NAME_None) {}
+
+bool FSuperDexPoseSourceId::SerializeFromMismatchedTag(
+    const FPropertyTag& Tag,
+    FStructuredArchive::FSlot Slot) {
+  static const FName ClassPropertyType(TEXT("ClassProperty"));
+  static const FName ObjectPropertyType(TEXT("ObjectProperty"));
+  if (Tag.Type != ClassPropertyType && Tag.Type != ObjectPropertyType) {
+    return false;
+  }
+  UObject* Object = nullptr;
+  Slot << Object;
+  UClass* LoadedClass = Cast<UClass>(Object);
+  Name = LoadedClass != nullptr && LoadedClass->IsChildOf(USuperDexPoseSource::StaticClass())
+      ? LoadedClass->GetFName()
+      : NAME_None;
+  return true;
+}
+
 USuperDexPoseSource::USuperDexPoseSource() {}
 
 USuperDexPoseSource::~USuperDexPoseSource() {}
@@ -31,6 +58,33 @@ UMochiArticulationBase* USuperDexPoseSource::GetBot(const ESuperDexHandedness Ha
 
 bool USuperDexPoseSource::ShouldCreatePoseSource(UWorld* World) const {
   return true;
+}
+
+TArray<FName> USuperDexPoseSource::GetInstanceNames() const {
+  return {GetClass()->GetFName()};
+}
+
+FSuperDexPoseSourceId USuperDexPoseSource::GetSourceId() const {
+  return FSuperDexPoseSourceId(InstanceName);
+}
+
+TArray<FString> USuperDexPoseSource::GetPoseSourceNameOptions() {
+  TArray<FString> Options;
+  TArray<UClass*> Classes;
+  GetDerivedClasses(USuperDexPoseSource::StaticClass(), Classes, true);
+  for (UClass* Class : Classes) {
+    if (Class->HasAnyClassFlags(CLASS_Abstract)) {
+      continue;
+    }
+    for (const FName Name : GetDefault<USuperDexPoseSource>(Class)->GetInstanceNames()) {
+      if (!Name.IsNone()) {
+        Options.AddUnique(Name.ToString());
+      }
+    }
+  }
+  Options.Sort();
+  Options.Insert(FName(NAME_None).ToString(), 0);
+  return Options;
 }
 
 void USuperDexPoseSource::Deinitialize() {}

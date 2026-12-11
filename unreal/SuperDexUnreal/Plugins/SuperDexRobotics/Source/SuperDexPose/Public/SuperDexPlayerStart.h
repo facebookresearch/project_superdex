@@ -18,6 +18,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerStart.h"
+#include "SuperDexPoseSource.h"
 #include "SuperDexPoseTypes.h"
 
 #include "SuperDexPlayerStart.generated.h"
@@ -36,13 +37,17 @@ class SUPERDEXPOSE_API ASuperDexPlayerStart : public APlayerStart {
   GENERATED_BODY()
 
  public:
-  /** Array of pose sources to use for the left hand, first element is the default. */
+  /**
+   * Array of pose sources to use for the left hand, first element is the default. Each is a pose
+   * source by name (its class name, or for a class with several instances, the instance's name).
+   */
   UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SuperDex Robotics|Player Start")
-  TArray<TSubclassOf<USuperDexPoseSource>> LeftPoseSources;
+  TArray<FSuperDexPoseSourceId> LeftPoseSources;
 
-  /** Array of pose sources to use for the right hand, first element is the default. */
+  /** Array of pose sources to use for the right hand, first element is the default. See
+   * LeftPoseSources. */
   UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SuperDex Robotics|Player Start")
-  TArray<TSubclassOf<USuperDexPoseSource>> RightPoseSources;
+  TArray<FSuperDexPoseSourceId> RightPoseSources;
 
   /** Array of poseable actors to use for the left hand, first element is the default. */
   UPROPERTY(

@@ -31,7 +31,7 @@ class USuperDexPoseableComponent;
 /** Delegate for pose source changed events. */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
     FPoseSourceChanged,
-    TSubclassOf<USuperDexPoseSource>,
+    const FSuperDexPoseSourceId&,
     PoseSource);
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSetDebugVizVisibility, bool, bIsVisible);
@@ -59,11 +59,11 @@ class SUPERDEXPOSE_API ASuperDexPoseableActor : public AActor {
   FText DisplayName = FText::FromString(TEXT("Poseable Actor"));
 
   /**
-   * Override pose source class for this actor.
+   * Override this actor's pose source by name.
    * If set, will get pose from pose subsystem directly instead of from owning pawn.
    */
   UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SuperDex Robotics|Poseable Actor")
-  TSubclassOf<USuperDexPoseSource> PoseSourceOverride;
+  FSuperDexPoseSourceId PoseSourceOverride;
 
   /** Owning pawn currently managing this poseable actor. */
   UPROPERTY(BlueprintReadOnly, Category = "SuperDex Robotics|Poseable Actor")

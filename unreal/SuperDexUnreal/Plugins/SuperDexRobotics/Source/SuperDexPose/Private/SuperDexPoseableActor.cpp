@@ -35,8 +35,8 @@ bool ASuperDexPoseableActor::GetPose(FSuperDexPose& OutPose) {
   }
 
   // if hand pose source override is set, use that
-  if (PoseSourceOverride) {
-    return GetWorld()->GetSubsystem<USuperDexPoseSubsystem>()->GetPose(
+  if (PoseSourceOverride.IsSet()) {
+    return GetWorld()->GetSubsystem<USuperDexPoseSubsystem>()->GetPoseFromSource(
         PoseSourceOverride, Handedness, OutPose);
   }
 

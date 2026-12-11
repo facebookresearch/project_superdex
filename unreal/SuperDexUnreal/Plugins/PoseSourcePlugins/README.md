@@ -13,6 +13,14 @@ your project uses.
 - **Discovery.** The pose subsystem (`USuperDexPoseSubsystem`, SuperDexPose) creates one instance
   of every non-abstract `USuperDexPoseSource` class in the loaded modules. Enabling a pose source
   plugin is all it takes to make its sources available; nothing registers them.
+- **Names.** Every pose source has a name, unique among pose sources: its class name, for a class
+  with one instance (the default). A class that serves several configurations, such as one per bot,
+  overrides `GetInstanceNames`: the subsystem creates one instance per name, each a pose source of
+  its own. A `SuperDexPlayerStart`'s pose sources and pose source overrides pick pose sources by
+  name (`FSuperDexPoseSourceId`, a dropdown in the editor); a class name names that class's first
+  instance. A world's pose sources are created when it starts, so names that change (for example
+  with the source's settings) take effect in the next world, such as the next Play In Editor
+  session; the editor's dropdowns list the current names at once.
 - **Skeleton.** A pose source reports poses on the bot of its skeleton (`GetBot`): a pose
   (`FSuperDexPose`) holds that bot's joint positions, built from the device's link transforms with
   `USuperDexPoseFunctionLibrary::SetSuperDexPoseFromLinkTransforms`. Sources on the OpenXR and

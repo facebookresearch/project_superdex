@@ -18,6 +18,7 @@
 #include "SuperDexPoseFunctionLibrary.h"
 #include "SuperDexPoseModule.h"
 
+#include "Algo/Sort.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/ScopeLock.h"
 #include "MochiArticulationBase.h"
@@ -90,11 +91,33 @@ inline bool IsPoseOnSourceBot(
 }
 } // namespace SuperDexPoseSubsystemInternal
 
+USuperDexPoseSourceAndCache* USuperDexPoseSubsystem::FindSourceAndCache(
+    const FSuperDexPoseSourceId& PoseSource) const {
+  if (!PoseSource.IsSet()) {
+    return nullptr;
+  }
+  FScopeLock Lock(&MapLock);
+  USuperDexPoseSourceAndCache* const* Found = PoseSourceAndCacheMap.Find(PoseSource.Name);
+  if (Found == nullptr) {
+    if (const FName* First = ClassNameToFirstInstanceName.Find(PoseSource.Name)) {
+      Found = PoseSourceAndCacheMap.Find(*First);
+    }
+  }
+  return Found != nullptr ? *Found : nullptr;
+}
+
 bool USuperDexPoseSubsystem::GetPose(
     TSubclassOf<USuperDexPoseSource> PoseSourceClass,
     ESuperDexHandedness Handedness,
     FSuperDexPose& OutPose) {
-  if (PoseSourceClass == nullptr) {
+  return GetPoseFromSource(FSuperDexPoseSourceId(PoseSourceClass), Handedness, OutPose);
+}
+
+bool USuperDexPoseSubsystem::GetPoseFromSource(
+    const FSuperDexPoseSourceId& PoseSource,
+    ESuperDexHandedness Handedness,
+    FSuperDexPose& OutPose) {
+  if (!PoseSource.IsSet()) {
     return false;
   }
   uint8 HandednessInt = static_cast<uint8>(Handedness);
@@ -102,16 +125,10 @@ bool USuperDexPoseSubsystem::GetPose(
     return false; // false if invalid chirality used
   }
 
-  // Get access to the cache for this hand pose
-  USuperDexPoseSourceAndCache* SourceAndCache = nullptr;
-  {
-    FScopeLock Lock1(&MapLock); // limited scope: find the pointer for minimal lock time
-    USuperDexPoseSourceAndCache** SourceAndCachePtr = PoseSourceAndCacheMap.Find(PoseSourceClass);
-    if (SourceAndCachePtr != nullptr) {
-      SourceAndCache = *SourceAndCachePtr;
-    }
-  }
+  // Get access to the cache for this hand pose (MapLock is held only to find it)
+  USuperDexPoseSourceAndCache* SourceAndCache = FindSourceAndCache(PoseSource);
   if (SourceAndCache == nullptr) {
+    ReportMissingPoseSource(PoseSource);
     return false;
   }
 
@@ -184,7 +201,7 @@ bool USuperDexPoseSubsystem::GetPose(
                 TEXT(
                     "GetPose: %s reported a pose that is not on its bot (%d joint positions for bot %s); ignoring it."
                     " This message is only printed once for each pose source."),
-                *SourceAndCache->Source->GetClass()->GetName(),
+                *SourceAndCache->Source->GetSourceId().ToString(),
                 Pose.DofPositions.Num(),
                 *GetNameSafe(Pose.Bot));
             SourceAndCache->bHasRejectedPose = true;
@@ -210,40 +227,109 @@ bool USuperDexPoseSubsystem::GetPose(
 UMochiArticulationBase* USuperDexPoseSubsystem::GetBot(
     TSubclassOf<USuperDexPoseSource> PoseSourceClass,
     ESuperDexHandedness Handedness) const {
+  return GetBotFromSource(FSuperDexPoseSourceId(PoseSourceClass), Handedness);
+}
+
+UMochiArticulationBase* USuperDexPoseSubsystem::GetBotFromSource(
+    const FSuperDexPoseSourceId& PoseSource,
+    ESuperDexHandedness Handedness) const {
+  const USuperDexPoseSourceAndCache* SourceAndCache = FindSourceAndCache(PoseSource);
+  if (SourceAndCache == nullptr) {
+    ReportMissingPoseSource(PoseSource);
+    return nullptr;
+  }
+  return SourceAndCache->Source->GetBot(Handedness);
+}
+
+void USuperDexPoseSubsystem::ReportMissingPoseSource(
+    const FSuperDexPoseSourceId& PoseSource) const {
+  if (!PoseSource.IsSet()) {
+    return;
+  }
+  bool bReported = false;
+  {
+    FScopeLock Lock(&MapLock);
+    ReportedMissingPoseSources.Add(PoseSource.Name, &bReported);
+  }
+  if (!bReported) {
+    UE_LOG(
+        LogSuperDexPose,
+        Warning,
+        TEXT(
+            "No pose source is named '%s' (was it renamed or removed?): what asks it for a pose or bot gets none."
+            " Pick an existing pose source where it is referenced, e.g. a player start or a poseable actor's override."
+            " This message is only printed once for each name."),
+        *PoseSource.Name.ToString());
+  }
+}
+
+USuperDexPoseSource* USuperDexPoseSubsystem::GetPoseSource(
+    const FSuperDexPoseSourceId& PoseSource) const {
+  const USuperDexPoseSourceAndCache* SourceAndCache = FindSourceAndCache(PoseSource);
+  return SourceAndCache != nullptr ? SourceAndCache->Source : nullptr;
+}
+
+TArray<FSuperDexPoseSourceId> USuperDexPoseSubsystem::GetPoseSourceIds() const {
   FScopeLock Lock(&MapLock);
-  USuperDexPoseSourceAndCache* const* SourceAndCache = PoseSourceAndCacheMap.Find(PoseSourceClass);
-  return SourceAndCache != nullptr ? (*SourceAndCache)->Source->GetBot(Handedness) : nullptr;
+  TArray<FSuperDexPoseSourceId> Ids;
+  for (const TPair<FName, USuperDexPoseSourceAndCache*>& Entry : PoseSourceAndCacheMap) {
+    Ids.Emplace(Entry.Key);
+  }
+  return Ids;
+}
+
+void USuperDexPoseSubsystem::CreatePoseSources() {
+  TArray<UClass*> Classes;
+  GetDerivedClasses(USuperDexPoseSource::StaticClass(), Classes, true);
+  Classes.RemoveAll([](const UClass* Class) { return Class->HasAnyClassFlags(CLASS_Abstract); });
+  // In name order, so that the class that gets a name two classes ask for does not depend on the
+  // order modules load in.
+  Algo::Sort(Classes, [](const UClass* A, const UClass* B) { return A->GetName() < B->GetName(); });
+  for (UClass* Class : Classes) {
+    const USuperDexPoseSource* Defaults = GetDefault<USuperDexPoseSource>(Class);
+    if (!Defaults->ShouldCreatePoseSource(GetWorld())) {
+      UE_LOG(
+          LogSuperDexPose,
+          Log,
+          TEXT("Not creating pose source %s: it is not supported here."),
+          *Class->GetName());
+      continue;
+    }
+    for (const FName Name : Defaults->GetInstanceNames()) {
+      if (Name.IsNone()) {
+        continue;
+      }
+      if (USuperDexPoseSourceAndCache* const* Taken = PoseSourceAndCacheMap.Find(Name)) {
+        if ((*Taken)->Source->GetClass() != Class) {
+          UE_LOG(
+              LogSuperDexPose,
+              Error,
+              TEXT("Not creating pose source %s of %s: %s already has that name."),
+              *Name.ToString(),
+              *Class->GetName(),
+              *(*Taken)->Source->GetClass()->GetName());
+        }
+        continue;
+      }
+      USuperDexPoseSourceAndCache* SourceAndCache = NewObject<USuperDexPoseSourceAndCache>(this);
+      SourceAndCache->Source = NewObject<USuperDexPoseSource>(this, Class);
+      SourceAndCache->Source->InstanceName = Name;
+      SourceAndCache->Source->Initialize();
+      FScopeLock Lock(&MapLock);
+      PoseSourceAndCacheMap.Add(Name, SourceAndCache);
+      ClassNameToFirstInstanceName.FindOrAdd(Class->GetFName(), Name);
+    }
+  }
 }
 
 void USuperDexPoseSubsystem::Initialize(FSubsystemCollectionBase& Collection) {
   Super::Initialize(Collection);
 
-  // initialize all hand pose sources: every non-abstract USuperDexPoseSource class, in any loaded
-  // module (pose source plugins included), that wants to exist in this world
+  // initialize all hand pose sources: every instance of every non-abstract USuperDexPoseSource
+  // class, in any loaded module (pose source plugins included), that wants to exist in this world
   // TODO: Consider the module-watcher initialization USubsystemCollection uses, or loading pose
   // source modules late, so that no pose source class is missed (needs testing first).
-  TArray<UClass*> HandPoseSourceClasses;
-  GetDerivedClasses(USuperDexPoseSource::StaticClass(), HandPoseSourceClasses, true);
-
-  for (UClass* PoseSourceClass : HandPoseSourceClasses) {
-    if (PoseSourceClass->HasAllClassFlags(CLASS_Abstract)) {
-      continue;
-    }
-    if (!GetDefault<USuperDexPoseSource>(PoseSourceClass)->ShouldCreatePoseSource(GetWorld())) {
-      UE_LOG(
-          LogSuperDexPose,
-          Log,
-          TEXT("Not creating pose source %s: it is not supported here."),
-          *PoseSourceClass->GetName());
-      continue;
-    }
-    USuperDexPoseSourceAndCache* HandPoseSourceAndCache =
-        NewObject<USuperDexPoseSourceAndCache>(this);
-    HandPoseSourceAndCache->Source = NewObject<USuperDexPoseSource>(this, PoseSourceClass);
-    HandPoseSourceAndCache->Source->Initialize();
-
-    PoseSourceAndCacheMap.Add(PoseSourceClass, HandPoseSourceAndCache);
-  }
+  CreatePoseSources();
 
   // Register the UE main thread for caching with our system. Assign it a priority higher than the
   // default and a callback function. GetRealTimeSeconds() will return the current game time value
@@ -267,4 +353,5 @@ void USuperDexPoseSubsystem::Deinitialize() {
   }
 
   PoseSourceAndCacheMap.Empty();
+  ClassNameToFirstInstanceName.Empty();
 }

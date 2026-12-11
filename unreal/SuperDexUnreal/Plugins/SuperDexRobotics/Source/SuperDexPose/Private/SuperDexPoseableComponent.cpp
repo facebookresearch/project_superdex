@@ -161,13 +161,11 @@ USuperDexPoseableComponent* USuperDexPoseableComponent::GetChildSourcePoseable()
 FSuperDexPoseSourcePtrTypePair USuperDexPoseableComponent::GetSourcePoseable() const {
   // if pose source override is set, directly call pose subsystem with that
   // if pose source override is not valid, return an invalid source
-  if (PoseSourceOverride != nullptr) {
-    if (IsValid(PoseSourceOverride)) {
-      USuperDexPoseSubsystem* Hpss = GetWorld()->GetSubsystem<USuperDexPoseSubsystem>();
-      return FSuperDexPoseSourcePtrTypePair{ESuperDexPoseSourceType::SuperDexPoseSubsystem, Hpss};
-    } else {
-      return FSuperDexPoseSourcePtrTypePair{ESuperDexPoseSourceType::Invalid, nullptr};
-    }
+  if (PoseSourceOverride.IsSet()) {
+    USuperDexPoseSubsystem* Hpss = GetWorld()->GetSubsystem<USuperDexPoseSubsystem>();
+    return Hpss != nullptr
+        ? FSuperDexPoseSourcePtrTypePair{ESuperDexPoseSourceType::SuperDexPoseSubsystem, Hpss}
+        : FSuperDexPoseSourcePtrTypePair{ESuperDexPoseSourceType::Invalid, nullptr};
   }
 
   // if source poseable override is set, use it
@@ -259,7 +257,7 @@ bool USuperDexPoseableComponent::GetInputPoseFromSource(FSuperDexPose& InputPose
   switch (Source.Type) {
     case ESuperDexPoseSourceType::SuperDexPoseSubsystem:
       bHavePose = static_cast<USuperDexPoseSubsystem*>(Source.Source)
-                      ->GetPose(PoseSourceOverride, Handedness, InputPose);
+                      ->GetPoseFromSource(PoseSourceOverride, Handedness, InputPose);
       break;
     case ESuperDexPoseSourceType::SuperDexPoseableComponent:
       bHavePose = static_cast<USuperDexPoseableComponent*>(Source.Source)->GetPose(InputPose);

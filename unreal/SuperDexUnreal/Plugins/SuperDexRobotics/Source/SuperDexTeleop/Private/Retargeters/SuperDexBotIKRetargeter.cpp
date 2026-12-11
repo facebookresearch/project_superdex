@@ -646,7 +646,7 @@ void USuperDexBotIKRetargeter::OnChildAttached(USceneComponent* ChildComponent) 
 }
 
 USuperDexPoseableComponent* USuperDexBotIKRetargeter::GetComponentPoseSource() const {
-  if (PoseSourceOverride) {
+  if (PoseSourceOverride.IsSet()) {
     return nullptr;
   }
   return SourcePoseableOverride ? SourcePoseableOverride : GetChildSourcePoseable();

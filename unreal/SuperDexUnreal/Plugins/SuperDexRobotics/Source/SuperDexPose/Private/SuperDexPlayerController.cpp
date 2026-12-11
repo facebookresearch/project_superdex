@@ -65,16 +65,18 @@ void ASuperDexPlayerController::TogglePoseableDebugViz(ESuperDexHandedness Hande
 bool ASuperDexPlayerController::GetPose(
     const ESuperDexHandedness Handedness,
     FSuperDexPose& OutPose) {
-  if (GetPoseSource(Handedness) == nullptr) {
+  const FSuperDexPoseSourceId PoseSource = GetPoseSource(Handedness);
+  USuperDexPoseSubsystem* Subsystem = GetWorld()->GetSubsystem<USuperDexPoseSubsystem>();
+  if (!PoseSource.IsSet() || Subsystem == nullptr) {
     return false;
   }
   // break the infinite loop that can be caused by a source asking the player pawn what its pose is
-  if (GetPoseSource(Handedness)->IsChildOf(USuperDexPlayerPawnPoseSource::StaticClass())) {
+  const USuperDexPoseSource* Source = Subsystem->GetPoseSource(PoseSource);
+  if (Source != nullptr && Source->IsA<USuperDexPlayerPawnPoseSource>()) {
     return false;
   }
   // get pose, for specified handedness,from pose subsystem
-  return GetWorld()->GetSubsystem<USuperDexPoseSubsystem>()->GetPose(
-      GetPoseSource(Handedness), Handedness, OutPose);
+  return Subsystem->GetPoseFromSource(PoseSource, Handedness, OutPose);
 }
 
 bool ASuperDexPlayerController::NextPoseSource(
@@ -91,6 +93,17 @@ bool ASuperDexPlayerController::NextPoseSource(
         __FUNCTION__,
         __LINE__,
         Handedness);
+    return false;
+  }
+
+  if (!IsValid(PlayerStart)) {
+    UE_LOG(
+        LogSuperDexPose,
+        Error,
+        TEXT(
+            "[%hs::%d] There is no ASuperDexPlayerStart to list pose sources. No change to source made."),
+        __FUNCTION__,
+        __LINE__);
     return false;
   }
 
@@ -133,14 +146,14 @@ bool ASuperDexPlayerController::NextPoseSource(
   }
 
   // grab new current hand pose source, use it to broadcast some OnPoseSourceChanged events
-  // Sources could be nullptr if they were set to none in the list
-  TSubclassOf<USuperDexPoseSource> CurrentHandPoseSource = GetPoseSource(Handedness);
+  // Sources could be unset if they were set to none in the list
+  const FSuperDexPoseSourceId CurrentHandPoseSource = GetPoseSource(Handedness);
   OnPoseSourceChanged.Broadcast(CurrentHandPoseSource, Handedness);
 
   // grab the current poseable actor for this handedness and fire the same event on it
-  ASuperDexPoseableActor* CurrentPoseableActor = Handedness == ESuperDexHandedness::Left
-      ? PlayerPawn->LeftPoseableActor
-      : PlayerPawn->RightPoseableActor;
+  ASuperDexPoseableActor* CurrentPoseableActor = !IsValid(PlayerPawn) ? nullptr
+      : Handedness == ESuperDexHandedness::Left ? PlayerPawn->LeftPoseableActor
+                                                : PlayerPawn->RightPoseableActor;
   if (IsValid(CurrentPoseableActor)) {
     CurrentPoseableActor->OnPoseSourceChanged.Broadcast(CurrentHandPoseSource);
   }
@@ -152,9 +165,28 @@ void ASuperDexPlayerController::TriggerAlignment() {
   OnDoAlginmentKeypress.Broadcast();
 }
 
+namespace {
+// The index of a pose source among a player start's pose sources: the same id, or another name of
+// the same pose source (a class name for its first instance). INDEX_NONE if there is none.
+int32 FindPoseSource(
+    const USuperDexPoseSubsystem* Subsystem,
+    const TArray<FSuperDexPoseSourceId>& PoseSources,
+    const FSuperDexPoseSourceId& PoseSource) {
+  const int32 Index = PoseSources.Find(PoseSource);
+  const USuperDexPoseSource* Source =
+      Subsystem != nullptr ? Subsystem->GetPoseSource(PoseSource) : nullptr;
+  if (Index != INDEX_NONE || Source == nullptr) {
+    return Index;
+  }
+  return PoseSources.IndexOfByPredicate([&](const FSuperDexPoseSourceId& Listed) {
+    return Subsystem->GetPoseSource(Listed) == Source;
+  });
+}
+} // namespace
+
 bool ASuperDexPlayerController::SetPoseSource(
     const ESuperDexHandedness Handedness,
-    TSubclassOf<USuperDexPoseSource> PoseSourceClass) {
+    const FSuperDexPoseSourceId& PoseSource) {
   if ((Handedness < static_cast<ESuperDexHandedness>(0)) ||
       (Handedness >= ESuperDexHandedness::Count)) {
     UE_LOG(
@@ -169,17 +201,36 @@ bool ASuperDexPlayerController::SetPoseSource(
     return false;
   }
 
+  if (!IsValid(PlayerStart)) {
+    UE_LOG(
+        LogSuperDexPose,
+        Error,
+        TEXT(
+            "[%hs::%d] There is no ASuperDexPlayerStart to list pose sources. No change to source made."),
+        __FUNCTION__,
+        __LINE__);
+    return false;
+  }
+
   // check to make sure the specified pose source exists within the player start's config
   // increment left/right pose source index, wrapping back to 0
   if (Handedness == ESuperDexHandedness::Left) {
-    if (PlayerStart->LeftPoseSources.Contains(PoseSourceClass)) {
-      LeftPoseSourceIndex = PlayerStart->LeftPoseSources.Find(PoseSourceClass);
+    const int32 Index = FindPoseSource(
+        GetWorld()->GetSubsystem<USuperDexPoseSubsystem>(),
+        PlayerStart->LeftPoseSources,
+        PoseSource);
+    if (Index != INDEX_NONE) {
+      LeftPoseSourceIndex = Index;
     } else {
       return false;
     }
   } else if (Handedness == ESuperDexHandedness::Right) {
-    if (PlayerStart->RightPoseSources.Contains(PoseSourceClass)) {
-      RightPoseSourceIndex = PlayerStart->RightPoseSources.Find(PoseSourceClass);
+    const int32 Index = FindPoseSource(
+        GetWorld()->GetSubsystem<USuperDexPoseSubsystem>(),
+        PlayerStart->RightPoseSources,
+        PoseSource);
+    if (Index != INDEX_NONE) {
+      RightPoseSourceIndex = Index;
     } else {
       return false;
     }
@@ -201,14 +252,14 @@ bool ASuperDexPlayerController::SetPoseSource(
   }
 
   // grab new current hand pose source, use it to broadcast some OnPoseSourceChanged events
-  // Sources could be nullptr if they were set to none in the list
-  TSubclassOf<USuperDexPoseSource> CurrentHandPoseSource = GetPoseSource(Handedness);
+  // Sources could be unset if they were set to none in the list
+  const FSuperDexPoseSourceId CurrentHandPoseSource = GetPoseSource(Handedness);
   OnPoseSourceChanged.Broadcast(CurrentHandPoseSource, Handedness);
 
   // grab the current poseable actor for this handedness and fire the same event on it
-  ASuperDexPoseableActor* CurrentPoseableActor = Handedness == ESuperDexHandedness::Left
-      ? PlayerPawn->LeftPoseableActor
-      : PlayerPawn->RightPoseableActor;
+  ASuperDexPoseableActor* CurrentPoseableActor = !IsValid(PlayerPawn) ? nullptr
+      : Handedness == ESuperDexHandedness::Left ? PlayerPawn->LeftPoseableActor
+                                                : PlayerPawn->RightPoseableActor;
   if (IsValid(CurrentPoseableActor)) {
     CurrentPoseableActor->OnPoseSourceChanged.Broadcast(CurrentHandPoseSource);
   }
@@ -235,6 +286,30 @@ void ASuperDexPlayerController::BeginPlay() {
           __FUNCTION__,
           __LINE__);
     }
+    // a player start keeps the names of its pose sources, so one renamed or removed since leaves a
+    // name that names nothing: it acts as none (GetPoseSource)
+    const USuperDexPoseSubsystem* Subsystem = GetWorld()->GetSubsystem<USuperDexPoseSubsystem>();
+    const TPair<const TCHAR*, const TArray<FSuperDexPoseSourceId>*> Hands[] = {
+        {TEXT("Left"), &PlayerStart->LeftPoseSources},
+        {TEXT("Right"), &PlayerStart->RightPoseSources}};
+    for (const auto& Hand : Hands) {
+      for (const FSuperDexPoseSourceId& PoseSource : *Hand.Value) {
+        if (PoseSource.IsSet() &&
+            (Subsystem == nullptr || Subsystem->GetPoseSource(PoseSource) == nullptr)) {
+          UE_LOG(
+              LogSuperDexPose,
+              Error,
+              TEXT(
+                  "[%hs::%d] Player start [%s] lists pose source '%s' in its %s Pose Sources, but no pose source has that name"
+                  " (was it renamed or removed?). It acts as None: pick an existing pose source there."),
+              __FUNCTION__,
+              __LINE__,
+              *PlayerStart->GetName(),
+              *PoseSource.Name.ToString(),
+              Hand.Key);
+        }
+      }
+    }
   } else {
     UE_LOG(
         LogSuperDexPose,
@@ -257,24 +332,33 @@ void ASuperDexPlayerController::OnUnPossess() {
   PlayerPawn = nullptr;
 }
 
-TSubclassOf<USuperDexPoseSource> ASuperDexPlayerController::GetPoseSource(
+FSuperDexPoseSourceId ASuperDexPlayerController::GetPoseSource(
     const ESuperDexHandedness Handedness) const {
-  // return left/right pose source at current index if sources list is non-empty
-  if (PlayerStart) {
-    if (Handedness == ESuperDexHandedness::Left) {
-      return PlayerStart->LeftPoseSources.Num() > 0
-          ? PlayerStart->LeftPoseSources[LeftPoseSourceIndex]
-          : nullptr;
-    } else if (Handedness == ESuperDexHandedness::Right) {
-      return PlayerStart->RightPoseSources.Num() > 0
-          ? PlayerStart->RightPoseSources[RightPoseSourceIndex]
-          : nullptr;
-    } else {
-      // TODO: clean up how the sources are stored to support more than left and right hand sources.
-      // In general we probably won't use that generalization, so deferring doing this till it is
-      // needed.
-    }
+  // the left/right pose source at the current index, if the player start lists one that exists: a
+  // name of no pose source (e.g. one renamed since) acts as none (BeginPlay reports it)
+  if (PlayerStart == nullptr) {
+    return FSuperDexPoseSourceId();
   }
-
-  return nullptr;
+  FSuperDexPoseSourceId PoseSource;
+  if (Handedness == ESuperDexHandedness::Left) {
+    if (PlayerStart->LeftPoseSources.IsValidIndex(LeftPoseSourceIndex)) {
+      PoseSource = PlayerStart->LeftPoseSources[LeftPoseSourceIndex];
+    }
+  } else if (Handedness == ESuperDexHandedness::Right) {
+    if (PlayerStart->RightPoseSources.IsValidIndex(RightPoseSourceIndex)) {
+      PoseSource = PlayerStart->RightPoseSources[RightPoseSourceIndex];
+    }
+  } else {
+    // TODO: clean up how the sources are stored to support more than left and right hand sources.
+    // In general we probably won't use that generalization, so deferring doing this till it is
+    // needed.
+  }
+  const UWorld* World = GetWorld();
+  const USuperDexPoseSubsystem* Subsystem =
+      World != nullptr ? World->GetSubsystem<USuperDexPoseSubsystem>() : nullptr;
+  if (!PoseSource.IsSet() || Subsystem == nullptr ||
+      Subsystem->GetPoseSource(PoseSource) == nullptr) {
+    return FSuperDexPoseSourceId();
+  }
+  return PoseSource;
 }

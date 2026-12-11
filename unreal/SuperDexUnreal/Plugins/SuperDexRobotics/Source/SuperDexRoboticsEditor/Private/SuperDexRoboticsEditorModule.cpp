@@ -18,24 +18,64 @@
 
 #include "AssetToolsModule.h"
 #include "ContentBrowserMenuContexts.h"
+#include "DetailWidgetRow.h"
 #include "Developer/DesktopPlatform/Public/DesktopPlatformModule.h"
 #include "Developer/DesktopPlatform/Public/IDesktopPlatform.h"
 #include "Dialog/SCustomDialog.h"
 #include "Editor.h"
 #include "IAssetTools.h"
+#include "IPropertyTypeCustomization.h"
 #include "MochiArticulationThumbnail.h"
 #include "MochiPhysicsEditorModule.h"
 #include "MochiPhysicsFunctionLibrary.h"
+#include "PropertyEditorModule.h"
+#include "PropertyHandle.h"
 #include "Subsystems/PlacementSubsystem.h"
 #include "SuperDexBot.h"
 #include "SuperDexBotActorFactory.h"
 #include "SuperDexBotSynchronization.h"
+#include "SuperDexPoseSource.h"
 #include "SuperDexRoboticsAssetsEditor.h"
 #include "SuperDexRoboticsFunctionLibrary.h"
 #include "SuperDexSplitBlueprintChildren.h"
 #include "ToolMenus.h"
 
 #define LOCTEXT_NAMESPACE "FSuperDexRoboticsEditorModule"
+
+namespace {
+
+/**
+ * Shows an FSuperDexPoseSourceId as one row: a dropdown of the pose source names
+ * (USuperDexPoseSource::GetPoseSourceNameOptions), so that lists of pose sources stay flat.
+ */
+class FSuperDexPoseSourceIdCustomization : public IPropertyTypeCustomization {
+ public:
+  /** Makes a customization for one FSuperDexPoseSourceId property, for the property editor. */
+  static TSharedRef<IPropertyTypeCustomization> MakeInstance() {
+    return MakeShared<FSuperDexPoseSourceIdCustomization>();
+  }
+
+  /** Fills the id's row: its name, and its pose source name's dropdown (the name's GetOptions). */
+  virtual void CustomizeHeader(
+      TSharedRef<IPropertyHandle> PropertyHandle,
+      FDetailWidgetRow& HeaderRow,
+      IPropertyTypeCustomizationUtils& CustomizationUtils) override {
+    const TSharedPtr<IPropertyHandle> NameHandle =
+        PropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FSuperDexPoseSourceId, Name));
+    HeaderRow.NameContent()[PropertyHandle->CreatePropertyNameWidget()];
+    if (NameHandle.IsValid()) {
+      HeaderRow.ValueContent().MinDesiredWidth(250.f)[NameHandle->CreatePropertyValueWidget()];
+    }
+  }
+
+  /** Adds no child rows: the header row already edits the id's only field. */
+  virtual void CustomizeChildren(
+      TSharedRef<IPropertyHandle> PropertyHandle,
+      IDetailChildrenBuilder& ChildBuilder,
+      IPropertyTypeCustomizationUtils& CustomizationUtils) override {}
+};
+
+} // namespace
 
 void FSuperDexRoboticsEditorModule::StartupModule() {
   // get asset tools -- RegisterAdvancedAssetCategory is idempotent, so this is safe
@@ -81,6 +121,14 @@ void FSuperDexRoboticsEditorModule::StartupModule() {
   // register the "Split Mochi Children..." content-browser context menu entry
   RegisterAssetContextMenu();
 
+  // pose source ids are one dropdown of pose source names
+  FPropertyEditorModule& PropertyEditor =
+      FModuleManager::LoadModuleChecked<FPropertyEditorModule>("PropertyEditor");
+  PropertyEditor.RegisterCustomPropertyTypeLayout(
+      FSuperDexPoseSourceId::StaticStruct()->GetFName(),
+      FOnGetPropertyTypeCustomizationInstance::CreateStatic(
+          &FSuperDexPoseSourceIdCustomization::MakeInstance));
+
   // register actor factory
   if (GEditor) {
     USuperDexBotActorFactory* BotActorFactory = NewObject<USuperDexBotActorFactory>();
@@ -123,6 +171,11 @@ void FSuperDexRoboticsEditorModule::ShutdownModule() {
     for (TSharedRef<IAssetTypeActions> Action : RegisteredAssetTypeActions) {
       AssetTools.UnregisterAssetTypeActions(Action);
     }
+  }
+  if (FPropertyEditorModule* PropertyEditor =
+          FModuleManager::GetModulePtr<FPropertyEditorModule>("PropertyEditor")) {
+    PropertyEditor->UnregisterCustomPropertyTypeLayout(
+        FSuperDexPoseSourceId::StaticStruct()->GetFName());
   }
   ClassIconStyle.Reset();
 }

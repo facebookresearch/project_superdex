@@ -109,11 +109,19 @@ class SUPERDEXPOSE_API USuperDexPoseSubsystem : public UWorldSubsystem {
   mutable FCriticalSection UnregisteredThreadsLock;
 
   /**
-   * Map of pose sources to their associated caches. The map value is a pointer to ensure that the
-   * cache remains valid even if the map is reallocated.
+   * Map of pose sources (every instance of every pose source class), by name, to their associated
+   * caches. Filled when the subsystem starts (CreatePoseSources). The map value is a pointer to
+   * ensure that the cache remains valid even if the map is reallocated.
    */
   UPROPERTY()
-  TMap<UClass*, USuperDexPoseSourceAndCache*> PoseSourceAndCacheMap;
+  TMap<FName, USuperDexPoseSourceAndCache*> PoseSourceAndCacheMap;
+
+  /** The first instance name of each pose source class, by class name: what the class name names.
+   */
+  TMap<FName, FName> ClassNameToFirstInstanceName;
+
+  /** Names asked for a pose or bot that name no pose source, reported once each. MapLock. */
+  mutable TSet<FName> ReportedMissingPoseSources;
 
   /** Map of thread IDs to their corresponding thread information structs. */
   TMap<uint32, ThreadInfoForCaching> ThreadIdToRegisteredThreadInfoMap;
@@ -139,18 +147,68 @@ class SUPERDEXPOSE_API USuperDexPoseSubsystem : public UWorldSubsystem {
       FSuperDexPose& OutPose);
 
   /**
+   * Get pose from given pose source (by its name) for given handedness. GetPose with a class is
+   * this with the class's pose source (its first instance).
+   *
+   * @param PoseSource The pose source to get pose from.
+   * @param Handedness The handedness to get pose for.
+   * @param OutPose The output pose.
+   * @return true if successful, false otherwise.
+   */
+  UFUNCTION(BlueprintCallable, Category = "SuperDex Robotics|Pose Subsystem")
+  bool GetPoseFromSource(
+      const FSuperDexPoseSourceId& PoseSource,
+      ESuperDexHandedness Handedness,
+      FSuperDexPose& OutPose);
+
+  /**
    * Get the bot of given pose source class for given handedness (USuperDexPoseSource::GetBot): the
    * bot of every pose GetPose returns from it for that hand, known before any pose arrives.
    *
    * @param PoseSourceClass The pose source class to get the bot of.
    * @param Handedness The handedness to get the bot for.
-   * @return The bot, or nullptr if the pose source does not exist in this world or has no fixed
-   * bot for that hand.
+   * @return The bot, or nullptr if the pose source does not exist in this subsystem's world or has
+   * no fixed bot for that hand.
    */
   UFUNCTION(BlueprintCallable, Category = "SuperDexPoseSubsystem")
   UMochiArticulationBase* GetBot(
       TSubclassOf<USuperDexPoseSource> PoseSourceClass,
       ESuperDexHandedness Handedness) const;
+
+  /**
+   * Get the bot of given pose source (by its name) for given handedness
+   * (USuperDexPoseSource::GetBot): the bot of every pose GetPoseFromSource returns from it for that
+   * hand, known before any pose arrives. GetBot with a class is this with the class's pose source
+   * (its first instance).
+   *
+   * @param PoseSource The pose source to get the bot of.
+   * @param Handedness The handedness to get the bot for.
+   * @return The bot, or nullptr if no pose source of this subsystem's world has that name (logged
+   * once per name, see ReportMissingPoseSource) or it has no fixed bot for that hand.
+   */
+  UFUNCTION(BlueprintCallable, Category = "SuperDex Robotics|Pose Subsystem")
+  UMochiArticulationBase* GetBotFromSource(
+      const FSuperDexPoseSourceId& PoseSource,
+      ESuperDexHandedness Handedness) const;
+
+  /**
+   * Get the pose source object of an id.
+   *
+   * @param PoseSource The pose source, by its name. A class name names the class's first instance.
+   * @return The pose source, or nullptr if the id is unset or no pose source of this subsystem's
+   * world has that name.
+   */
+  UFUNCTION(BlueprintCallable, Category = "SuperDex Robotics|Pose Subsystem")
+  USuperDexPoseSource* GetPoseSource(const FSuperDexPoseSourceId& PoseSource) const;
+
+  /**
+   * Get the ids of the pose sources of this subsystem's world.
+   *
+   * @return The ids of every instance of every pose source class this subsystem created, in no
+   * particular order.
+   */
+  UFUNCTION(BlueprintCallable, Category = "SuperDex Robotics|Pose Subsystem")
+  TArray<FSuperDexPoseSourceId> GetPoseSourceIds() const;
 
   /**
    * Register a thread to have a priority and cache key callback function.
@@ -173,6 +231,33 @@ class SUPERDEXPOSE_API USuperDexPoseSubsystem : public UWorldSubsystem {
  protected:
   virtual void Initialize(FSubsystemCollectionBase& Collection) override;
   virtual void Deinitialize() override;
+
+  /**
+   * Creates the pose sources of this subsystem's world: one instance per instance name
+   * (USuperDexPoseSource::GetInstanceNames) of every non-abstract pose source class in a loaded
+   * module that ShouldCreatePoseSource here. Classes go in name order, so when two classes ask for
+   * one name, the class whose name sorts first gets it (the other is logged as an error), whatever
+   * the order modules load in. Called once, when the subsystem starts: instance names that change
+   * later take effect in the next world, e.g. the next PIE.
+   */
+  void CreatePoseSources();
+
+  /**
+   * Find a pose source and its cache. Takes MapLock.
+   *
+   * @param PoseSource The pose source, by its name. A class name names the class's first instance.
+   * @return The pose source and its cache, or nullptr if the id is unset or no pose source has that
+   * name.
+   */
+  USuperDexPoseSourceAndCache* FindSourceAndCache(const FSuperDexPoseSourceId& PoseSource) const;
+
+  /**
+   * Logs a warning that a pose source asked for a pose or bot does not exist, e.g. a stale
+   * reference to a renamed pose source, once per name. Takes MapLock.
+   *
+   * @param PoseSource The pose source that was not found. An unset id is not reported.
+   */
+  void ReportMissingPoseSource(const FSuperDexPoseSourceId& PoseSource) const;
 
   /**
    * Get the highest priority last called within a certain time frame.

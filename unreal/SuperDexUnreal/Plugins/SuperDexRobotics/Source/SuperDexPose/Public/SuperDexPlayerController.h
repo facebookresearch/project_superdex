@@ -33,7 +33,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FTriggerAlignment);
 /** Delegate for pose source changed events with handedness information. */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
     FPoseSourceChangedWithHandedness,
-    TSubclassOf<USuperDexPoseSource>,
+    const FSuperDexPoseSourceId&,
     PoseSource,
     ESuperDexHandedness,
     Handedness);
@@ -144,27 +144,26 @@ class SUPERDEXPOSE_API ASuperDexPlayerController : public APlayerController {
    * Get current pose source for given handedness.
    *
    * @param Handedness The handedness to get current pose source for.
-   * @return The pose source class, nullptr if unavailable (e.g. due to misconfiguration of the
+   * @return The pose source, unset if unavailable (e.g. due to misconfiguration of the
    * SuperDexPlayerStart).
    */
   UFUNCTION(BlueprintCallable, Category = "SuperDex Robotics|Player Controller")
-  TSubclassOf<USuperDexPoseSource> GetPoseSource(const ESuperDexHandedness Handedness) const;
+  FSuperDexPoseSourceId GetPoseSource(const ESuperDexHandedness Handedness) const;
 
   /**
-   * Set pose source for given handedness. The pose source class must be in the player start listed
-   * pose sources for that handedness for this function to work.
+   * Set pose source for given handedness. The pose source must be in the player start listed pose
+   * sources for that handedness for this function to work (by its name, or a class name for the
+   * class's first instance).
    *
    * @param Handedness The handedness to set pose sources for.
-   * @param PoseSourceClass The pose source class to set to.
+   * @param PoseSource The pose source to set to.
    * @return true if successful, false otherwise.
    */
   UFUNCTION(
       BlueprintCallable,
       Category = "SuperDex Robotics|Player Controller",
       meta = (ReturnDisplayName = "Success"))
-  bool SetPoseSource(
-      const ESuperDexHandedness Handedness,
-      TSubclassOf<USuperDexPoseSource> PoseSourceClass);
+  bool SetPoseSource(const ESuperDexHandedness Handedness, const FSuperDexPoseSourceId& PoseSource);
 
  protected:
   virtual void BeginPlay() override;

@@ -47,7 +47,7 @@ class SUPERDEXPOSE_API USuperDexPoseableComponent : public UPoseableMeshComponen
    * poses.
    */
   UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SuperDex Robotics|Poseable Component")
-  TSubclassOf<USuperDexPoseSource> PoseSourceOverride = nullptr;
+  FSuperDexPoseSourceId PoseSourceOverride;
 
   /**
    * SourcePoseable override for this component. If set, indicates that this component should
