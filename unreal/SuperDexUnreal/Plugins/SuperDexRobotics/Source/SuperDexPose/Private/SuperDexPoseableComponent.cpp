@@ -210,8 +210,7 @@ FSuperDexPoseSourcePtrTypePair USuperDexPoseableComponent::GetSourcePoseable() c
 bool USuperDexPoseableComponent::CheckIfInInfiniteLoop(FSuperDexPose& Pose) {
   bool& bWasGetPoseCalledAlready = GLoopDetectionMap.FindOrAdd(this);
   if (bWasGetPoseCalledAlready) {
-    UE_LOG(
-        LogSuperDexPose,
+    SDP_LOG(
         Error,
         TEXT(
             "Infinite loop detected for poseID [%lu]!"
@@ -277,8 +276,7 @@ bool USuperDexPoseableComponent::GetInputPoseFromSource(FSuperDexPose& InputPose
   }
 
   if (InputPose.bIsInInfiniteLoop == true) {
-    UE_LOG(
-        LogSuperDexPose,
+    SDP_LOG(
         Error,
         TEXT(
             "Infinite loop detected for poseID [%llu]!"
@@ -298,8 +296,7 @@ FTransform USuperDexPoseableComponent::GetBoneToRestPoseRootTransform(int BoneIn
   }
 
   if (BoneIndex >= BoneToRestPoseRootTransforms.Num()) {
-    UE_LOG(
-        LogSuperDexPose, Warning, TEXT("[%s] Provided invalid bone!"), ANSI_TO_TCHAR(__FUNCTION__));
+    SDP_LOG(Warning, TEXT("Provided invalid bone!"));
     return FTransform::Identity;
   }
 
@@ -314,8 +311,7 @@ FVector USuperDexPoseableComponent::TransformRestPoseBoneLocationToRoot(
   }
 
   if (BoneIndex >= BoneToRestPoseRootTransforms.Num()) {
-    UE_LOG(
-        LogSuperDexPose, Warning, TEXT("[%s] Provided invalid bone!"), ANSI_TO_TCHAR(__FUNCTION__));
+    SDP_LOG(Warning, TEXT("Provided invalid bone!"));
     return FVector::ZeroVector;
   }
 
@@ -376,11 +372,10 @@ const TArray<int32>& USuperDexPoseableComponent::GetMeshBonesOfLinks(
         MeshBonesOfLinks[Link] = Link;
       }
     } else {
-      UE_LOG(
-          LogSuperDexPose,
+      SDP_LOG(
           Warning,
           TEXT(
-              "Component [%s]: no bone of mesh [%s] is a link of bot [%s], and they have %d bones"
+              "Component [%s]: No bone of mesh [%s] is a link of bot [%s], and they have %d bones"
               " and %d links. The mesh does not show its poses."),
           *GetName(),
           *Mesh->GetName(),
@@ -462,14 +457,11 @@ void USuperDexPoseableComponent::WhenNotPlayingInitPoseCache() {
       CachedOutputPose = EditorViewportPose->Pose;
       bCacheInitialized = true;
     } else {
-      UE_LOG(
-          LogSuperDexPose,
+      SDP_LOG(
           Error,
           TEXT(
-              "[%hs::%d] EditorViewportPose has no joint positions of a bot, on component [%s] on actor [%s]."
+              "EditorViewportPose has no joint positions of a bot, on component [%s] on actor [%s]."
               " The EditorViewportPose will not be used."),
-          __FUNCTION__,
-          __LINE__,
           *GetName(),
           *GetOwner()->GetName());
     }
@@ -514,14 +506,11 @@ void USuperDexPoseableComponent::BeginPlay() {
   }
 
   if (Handedness == ESuperDexHandedness::None) {
-    UE_LOG(
-        LogSuperDexPose,
+    SDP_LOG(
         Warning,
         TEXT(
-            "[%hs::%d] Handedness not set on component [%s]."
+            "Handedness not set on component [%s]."
             " If unexpected, make sure HandednessOverride is set, or the component is attached to a valid posable actor"),
-        __FUNCTION__,
-        __LINE__,
         *GetName());
   }
 
@@ -539,14 +528,11 @@ void USuperDexPoseableComponent::BeginPlay() {
     }
   }
   if (NumMatchingChildren > 1) {
-    UE_LOG(
-        LogSuperDexPose,
+    SDP_LOG(
         Warning,
         TEXT(
-            "[%hs::%d] Multiple children with name containing substring [%s] found on component [%s]."
+            "Multiple children with name containing substring [%s] found on component [%s]."
             " Only the first child indexed will be used as the pose source."),
-        __FUNCTION__,
-        __LINE__,
         *ChildSourceNameContainsSubstring,
         *GetName());
   }
@@ -658,12 +644,10 @@ bool USuperDexPoseableComponent::InitBoneToRestPoseRootTransforms() const {
   }
 
   if (BadScales > 0) {
-    UE_LOG(
-        LogSuperDexPose,
+    SDP_LOG(
         Warning,
         TEXT(
-            "[%s] Skeletal mesh %s has %d bad bone transform scales (scale should be 1.0 in all cases). Possible problem with Blender -> UE export process."),
-        ANSI_TO_TCHAR(__FUNCTION__),
+            "Skeletal mesh %s has %d bad bone transform scales (scale should be 1.0 in all cases). Possible problem with Blender -> UE export process."),
         GetSkinnedAsset()->GetName().GetCharArray().GetData(),
         BadScales);
   }

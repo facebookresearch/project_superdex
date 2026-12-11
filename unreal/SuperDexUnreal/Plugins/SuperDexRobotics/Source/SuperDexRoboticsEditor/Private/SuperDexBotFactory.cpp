@@ -15,6 +15,7 @@
  */
 
 #include "SuperDexBotFactory.h"
+#include "SuperDexRoboticsEditorModule.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Dom/JsonObject.h"
@@ -43,8 +44,6 @@
 #include <superdex_robotics/utils/archive_utils.h>
 #include <superdex_robotics/utils/bot_utils.h>
 #include <superdex_robotics/utils/file_utils.h>
-
-DEFINE_LOG_CATEGORY_STATIC(LogSuperDexBotFactory, Log, All);
 
 static constexpr bool bCleanupStaticMeshes = false;
 
@@ -80,8 +79,7 @@ static void ComputeSkinLinkMapping(
   OutSkinBoneToLink = TArray<int32>(BoneLinks.data(), mochi::isize(BoneLinks));
   for (int32 Bone = 0; Bone < OutSkinBoneToLink.Num(); ++Bone) {
     if (OutSkinBoneToLink[Bone] == superdex::robotics::kIndexNone) {
-      UE_LOG(
-          LogSuperDexBotFactory,
+      SDRE_LOG(
           Warning,
           TEXT(
               "Skin bone references link '%hs', which is not in the bot; its influence is dropped."),
@@ -255,8 +253,7 @@ static bool CaptureSensorParamsFiles(
       // An absolute companion cannot be captured usefully: the sensor would keep using the
       // absolute string at load time, so rehoming the bytes would not help.
       if (IFileManager::Get().FileExists(*Candidate)) {
-        UE_LOG(
-            LogSuperDexBotFactory,
+        SDRE_LOG(
             Warning,
             TEXT(
                 "Sensor params '%s' references '%s' by absolute path; it cannot be captured "
@@ -274,8 +271,7 @@ static bool CaptureSensorParamsFiles(
     // The captured key has to stay beneath the params file in the scratch directory.
     FString RelKey = Resolved;
     if (!FPaths::MakePathRelativeTo(RelKey, *ParamsDir) || RelKey.StartsWith(TEXT(".."))) {
-      UE_LOG(
-          LogSuperDexBotFactory,
+      SDRE_LOG(
           Warning,
           TEXT(
               "Companion '%s' referenced by sensor params '%s' is outside its directory "
@@ -290,8 +286,7 @@ static bool CaptureSensorParamsFiles(
     }
     TArray<uint8> Bytes;
     if (!FFileHelper::LoadFileToArray(Bytes, *Resolved)) {
-      UE_LOG(
-          LogSuperDexBotFactory,
+      SDRE_LOG(
           Warning,
           TEXT("Could not capture companion '%s' referenced by sensor params '%s'"),
           *Resolved,
@@ -327,8 +322,7 @@ static bool CaptureBotSensorParamsFiles(
       }
       if (ParamsKind == ESuperDexBotComponentParamsKind::CapturedFile) {
         const std::string CapturedPrefix(SuperDexBotDataPrefix);
-        UE_LOG(
-            LogSuperDexBotFactory,
+        SDRE_LOG(
             Error,
             TEXT("Sensor params on link '%s' use the reserved '%hs' marker"),
             *LinkKey,
@@ -336,8 +330,7 @@ static bool CaptureBotSensorParamsFiles(
         return false;
       }
       if (ParamsKind == ESuperDexBotComponentParamsKind::LoaderPath) {
-        UE_LOG(
-            LogSuperDexBotFactory,
+        SDRE_LOG(
             Error,
             TEXT("Sensor params on link '%s' retained an unresolved loader path '%hs'"),
             *LinkKey,
@@ -346,8 +339,7 @@ static bool CaptureBotSensorParamsFiles(
       }
       const FString ParamsPath = UTF8_TO_TCHAR(Sensor.params.c_str());
       if (FPaths::IsRelative(ParamsPath)) {
-        UE_LOG(
-            LogSuperDexBotFactory,
+        SDRE_LOG(
             Error,
             TEXT("Sensor params on link '%s' remained relative after loading: '%s'"),
             *LinkKey,
@@ -367,8 +359,7 @@ static bool CaptureBotSensorParamsFiles(
                 FString::Printf(TEXT("%d/%d"), LinkIndex, S),
                 OutFiles,
                 ParamsKey)) {
-          UE_LOG(
-              LogSuperDexBotFactory,
+          SDRE_LOG(
               Warning,
               TEXT("Could not capture sensor params '%s' on link '%s'; leaving it unchanged"),
               *NormalizedParamsPath,
@@ -428,11 +419,7 @@ USuperDexBot* USuperDexBotFactory::ImportBot(
   if ((Extension != TEXT("superdex_bot") && Extension != TEXT("superdex_bot_archive")) ||
       (!superdex::robotics::IsBotPath(FilenameUtf8) &&
        !superdex::robotics::IsBotArchivePath(FilenameUtf8))) {
-    UE_LOG(
-        LogSuperDexBotFactory,
-        Error,
-        TEXT("File is not a .superdex_bot/.superdex_bot_archive file: %s"),
-        *Filename);
+    SDRE_LOG(Error, TEXT("File is not a .superdex_bot/.superdex_bot_archive file: %s"), *Filename);
     return nullptr;
   }
 
@@ -441,7 +428,7 @@ USuperDexBot* USuperDexBotFactory::ImportBot(
   superdex::robotics::BotPrefab ResolvedParams =
       superdex::robotics::LoadBotPrefabFromFile(TCHAR_TO_UTF8(*Filename), MochiError);
   if (!MochiError.IsOK()) {
-    UE_LOG(LogSuperDexBotFactory, Error, TEXT("Failed to load BotPrefab from %s"), *Filename);
+    SDRE_LOG(Error, TEXT("Failed to load BotPrefab from %s"), *Filename);
     return nullptr;
   }
 
@@ -457,8 +444,7 @@ USuperDexBot* USuperDexBotFactory::ImportBot(
   FString BotAssetPath = FPaths::Combine(DestPackagePath, BotAssetName);
   if (USuperDexBot* ExistingBot = LoadObject<USuperDexBot>(
           nullptr, *(BotAssetPath + TEXT(".") + BotAssetName), nullptr, LOAD_NoWarn | LOAD_Quiet)) {
-    UE_LOG(
-        LogSuperDexBotFactory,
+    SDRE_LOG(
         Display,
         TEXT("SuperDexBot '%s' already exists at %s, triggering reimport"),
         *BotName,
@@ -469,8 +455,7 @@ USuperDexBot* USuperDexBotFactory::ImportBot(
     return FReimportManager::Instance()->Reimport(ExistingBot, false, true) ? ExistingBot : nullptr;
   }
 
-  UE_LOG(
-      LogSuperDexBotFactory,
+  SDRE_LOG(
       Display,
       TEXT("Importing SuperDexBot '%s' from %s to %s"),
       *BotName,
@@ -505,7 +490,7 @@ bool USuperDexBotFactory::ImportBotFromFile(
   superdex::robotics::BotPrefab BotPrefab =
       superdex::robotics::LoadBotPrefabFromFile(TCHAR_TO_UTF8(*SourcePath), MochiError);
   if (!MochiError.IsOK()) {
-    UE_LOG(LogSuperDexBotFactory, Error, TEXT("Failed to load BotPrefab from %s"), *SourcePath);
+    SDRE_LOG(Error, TEXT("Failed to load BotPrefab from %s"), *SourcePath);
     return false;
   }
 
@@ -575,11 +560,7 @@ bool USuperDexBotFactory::ImportBotFromFile(
         ImportedRenderMeshes[LinkIndex] = LoadObject<UStaticMesh>(nullptr, *ExpectedAssetPath);
       }
       if (ImportedRenderMeshes[LinkIndex]) {
-        UE_LOG(
-            LogSuperDexBotFactory,
-            Display,
-            TEXT("Skipping reimport of render mesh '%s' (hash unchanged)"),
-            *GlbName);
+        SDRE_LOG(Display, TEXT("Skipping reimport of render mesh '%s' (hash unchanged)"), *GlbName);
       } else {
         ImportedRenderMeshes[LinkIndex] =
             ImportSession.ImportGlbToStaticMesh(GlbPath, RenderPath, GlbName);
@@ -603,11 +584,7 @@ bool USuperDexBotFactory::ImportBotFromFile(
         ImportedMochiModels[LinkIndex] = LoadObject<UMochiModel>(nullptr, *ExpectedAssetPath);
       }
       if (ImportedMochiModels[LinkIndex]) {
-        UE_LOG(
-            LogSuperDexBotFactory,
-            Display,
-            TEXT("Skipping reimport of MochiModel '%s' (hash unchanged)"),
-            *H5Name);
+        SDRE_LOG(Display, TEXT("Skipping reimport of MochiModel '%s' (hash unchanged)"), *H5Name);
       } else {
         ImportedMochiModels[LinkIndex] =
             ImportSession.ImportH5ToMochiModel(H5Path, MochiPath, H5Name);
@@ -640,8 +617,7 @@ bool USuperDexBotFactory::ImportBotFromFile(
           nullptr, *FPaths::Combine(RenderPath, FString::Printf(TEXT("SM_%s"), *SkinGlbName)));
     }
     if (ImportedSkinRenderMesh) {
-      UE_LOG(
-          LogSuperDexBotFactory,
+      SDRE_LOG(
           Display,
           TEXT("Skipping reimport of skin render mesh '%s' (hash unchanged)"),
           *SkinGlbName);
@@ -662,8 +638,7 @@ bool USuperDexBotFactory::ImportBotFromFile(
       }
       SkinnedParts.Add(MoveTemp(Part));
     } else {
-      UE_LOG(
-          LogSuperDexBotFactory,
+      SDRE_LOG(
           Warning,
           TEXT("Could not use the skin of bot '%s'; showing the links it hides instead."),
           *BotName);
@@ -689,8 +664,7 @@ bool USuperDexBotFactory::ImportBotFromFile(
       ImportedSkinModel = LoadObject<UMochiModel>(nullptr, *ExpectedAssetPath);
     }
     if (ImportedSkinModel) {
-      UE_LOG(
-          LogSuperDexBotFactory,
+      SDRE_LOG(
           Display,
           TEXT("Skipping reimport of skin collision model '%s' (hash unchanged)"),
           *SkinH5Name);
@@ -865,8 +839,7 @@ bool USuperDexBotFactory::ImportBotFromFile(
   // Cruft can accumulate, but that is preferable to clobbering shared or user-owned
   // assets. To purge cruft, a user deletes the unwanted files and reimports the bots.
 
-  UE_LOG(
-      LogSuperDexBotFactory,
+  SDRE_LOG(
       Display,
       TEXT("Successfully imported SuperDexBot '%s' (%d links, %d mochi models)"),
       *BotName,
@@ -979,11 +952,7 @@ bool UReimportSuperDexBotFactory::AreImportedAssetsPresent(const USuperDexBot* B
   for (const FString& RelPath : Bot->AssetImportData->GeneratedAssetPaths) {
     const FString ObjectPath = FPaths::Combine(BotFolder, RelPath);
     if (!LoadObject<UObject>(nullptr, *ObjectPath)) {
-      UE_LOG(
-          LogSuperDexBotFactory,
-          Display,
-          TEXT("Generated asset missing (%s), forcing reimport"),
-          *ObjectPath);
+      SDRE_LOG(Display, TEXT("Generated asset missing (%s), forcing reimport"), *ObjectPath);
       return false;
     }
   }
@@ -1014,8 +983,7 @@ static bool NeedsSensorParamsCapture(const USuperDexBot* Bot) {
     if (ErrorDescription == nullptr) {
       ErrorDescription = "Unknown JSON parse failure";
     }
-    UE_LOG(
-        LogSuperDexBotFactory,
+    SDRE_LOG(
         Warning,
         TEXT("SuperDexBot '%s' has invalid stored prefab JSON; forcing reimport: %hs"),
         *Bot->GetBotName(),
@@ -1064,12 +1032,12 @@ EReimportResult::Type UReimportSuperDexBotFactory::Reimport(UObject* Obj) {
     SourcePath = Bot->AssetImportData->GetFirstFilename();
   }
   if (SourcePath.IsEmpty()) {
-    UE_LOG(LogSuperDexBotFactory, Error, TEXT("No source file path for reimport"));
+    SDRE_LOG(Error, TEXT("No source file path for reimport"));
     return EReimportResult::Failed;
   }
 
   if (!FPaths::FileExists(SourcePath)) {
-    UE_LOG(LogSuperDexBotFactory, Error, TEXT("Source file not found: %s"), *SourcePath);
+    SDRE_LOG(Error, TEXT("Source file not found: %s"), *SourcePath);
     return EReimportResult::Failed;
   }
 
@@ -1088,16 +1056,14 @@ EReimportResult::Type UReimportSuperDexBotFactory::Reimport(UObject* Obj) {
   const bool bNeedsSensorParamsCapture = bAssetsPresent && NeedsSensorParamsCapture(Bot);
   const bool bStaleAssetPaths = bAssetsPresent && HasStaleGeneratedAssetPaths(Bot);
   if (bAssetsPresent && !bNeedsSensorParamsCapture && !bStaleAssetPaths) {
-    UE_LOG(
-        LogSuperDexBotFactory,
+    SDRE_LOG(
         Display,
         TEXT("SuperDexBot '%s' is already up to date (hash match), skipping reimport"),
         *Bot->BotName);
     return EReimportResult::Succeeded;
   }
   if (bNeedsSensorParamsCapture) {
-    UE_LOG(
-        LogSuperDexBotFactory,
+    SDRE_LOG(
         Display,
         TEXT(
             "SuperDexBot '%s' still references its sensor params by path; reimporting to "
@@ -1105,8 +1071,7 @@ EReimportResult::Type UReimportSuperDexBotFactory::Reimport(UObject* Obj) {
         *Bot->BotName);
   }
   if (bStaleAssetPaths) {
-    UE_LOG(
-        LogSuperDexBotFactory,
+    SDRE_LOG(
         Display,
         TEXT(
             "SuperDexBot '%s' stores generated asset paths from before it was moved; reimporting "
@@ -1114,12 +1079,7 @@ EReimportResult::Type UReimportSuperDexBotFactory::Reimport(UObject* Obj) {
         *Bot->BotName);
   }
 
-  UE_LOG(
-      LogSuperDexBotFactory,
-      Display,
-      TEXT("Reimporting SuperDexBot '%s' from %s"),
-      *Bot->BotName,
-      *SourcePath);
+  SDRE_LOG(Display, TEXT("Reimporting SuperDexBot '%s' from %s"), *Bot->BotName, *SourcePath);
 
   // Generated assets live in the bot's folder, wherever its first import (e.g. a SuperDex scene)
   // put it.

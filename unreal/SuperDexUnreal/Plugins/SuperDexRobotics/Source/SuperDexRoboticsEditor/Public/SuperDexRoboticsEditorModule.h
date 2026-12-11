@@ -18,7 +18,20 @@
 
 #include "AssetTypeActions_Base.h"
 #include "CoreMinimal.h"
+#include "Logging/LogMacros.h"
 #include "Modules/ModuleManager.h"
+
+DECLARE_LOG_CATEGORY_EXTERN(LogSuperDexRoboticsEditor, Log, All);
+
+#define SDRE_LOG(Verbosity, Format, ...) \
+  UE_CLOG(                               \
+      true,                              \
+      LogSuperDexRoboticsEditor,         \
+      Verbosity,                         \
+      TEXT("[%hs::%d] ") Format,         \
+      __FUNCTION__,                      \
+      __LINE__,                          \
+      ##__VA_ARGS__)
 
 class FSuperDexClassIconStyle;
 

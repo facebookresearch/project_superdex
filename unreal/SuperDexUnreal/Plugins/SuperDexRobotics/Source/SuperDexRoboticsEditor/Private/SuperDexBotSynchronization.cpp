@@ -15,6 +15,7 @@
  */
 
 #include "SuperDexBotSynchronization.h"
+#include "SuperDexRoboticsEditorModule.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Dialog/SCustomDialog.h"
@@ -43,37 +44,27 @@ TArray<FAssetData> FSuperDexBotSyncUtils::FindAllBotAssets() {
 TArray<USuperDexBot*> FSuperDexBotSyncUtils::FindOutOfSyncBots() {
   TArray<FAssetData> AllBotAssets = FindAllBotAssets();
   TArray<USuperDexBot*> OutOfSync;
-  UE_LOG(
-      LogMochiPhysicsEditor,
-      Display,
-      TEXT("[FSuperDexBotSyncUtils] Checking sync status of %d SuperDexBot asset(s)..."),
-      AllBotAssets.Num());
+  SDRE_LOG(Display, TEXT("Checking sync status of %d SuperDexBot asset(s)..."), AllBotAssets.Num());
   for (FAssetData const& AssetData : AllBotAssets) {
     USuperDexBot* Bot = Cast<USuperDexBot>(AssetData.GetAsset());
     if (!Bot) {
       continue;
     }
     if (UReimportSuperDexBotFactory::NeedsReimport(Bot)) {
-      UE_LOG(
-          LogMochiPhysicsEditor,
+      SDRE_LOG(
           Warning,
-          TEXT("[FSuperDexBotSyncUtils] Out of sync: %s (source: %s)"),
+          TEXT("Out of sync: %s (source: %s)"),
           *Bot->GetBotName(),
           *Bot->GetSourceFilePath());
       OutOfSync.Add(Bot);
     }
   }
   if (OutOfSync.Num() == 0) {
-    UE_LOG(
-        LogMochiPhysicsEditor,
-        Display,
-        TEXT("[FSuperDexBotSyncUtils] All %d SuperDexBot(s) are up to date."),
-        AllBotAssets.Num());
+    SDRE_LOG(Display, TEXT("All %d SuperDexBot(s) are up to date."), AllBotAssets.Num());
   } else {
-    UE_LOG(
-        LogMochiPhysicsEditor,
+    SDRE_LOG(
         Warning,
-        TEXT("[FSuperDexBotSyncUtils] %d of %d SuperDexBot(s) are out of sync."),
+        TEXT("%d of %d SuperDexBot(s) are out of sync."),
         OutOfSync.Num(),
         AllBotAssets.Num());
   }
@@ -87,26 +78,17 @@ int32 FSuperDexBotSyncUtils::ReimportOutOfSyncBots(TArray<USuperDexBot*> const& 
     if (!Bot) {
       continue;
     }
-    UE_LOG(
-        LogMochiPhysicsEditor,
-        Display,
-        TEXT("[FSuperDexBotSyncUtils] Reimporting: %s"),
-        *Bot->GetBotName());
+    SDRE_LOG(Display, TEXT("Reimporting: %s"), *Bot->GetBotName());
     bool bSuccess = FReimportManager::Instance()->Reimport(Bot, false, false);
     if (bSuccess) {
       ++Count;
     } else {
-      UE_LOG(
-          LogMochiPhysicsEditor,
-          Error,
-          TEXT("[FSuperDexBotSyncUtils] Failed to reimport: %s"),
-          *Bot->GetBotName());
+      SDRE_LOG(Error, TEXT("Failed to reimport: %s"), *Bot->GetBotName());
     }
   }
-  UE_LOG(
-      LogMochiPhysicsEditor,
+  SDRE_LOG(
       Display,
-      TEXT("[FSuperDexBotSyncUtils] Reimport complete: %d of %d bot(s) reimported successfully."),
+      TEXT("Reimport complete: %d of %d bot(s) reimported successfully."),
       Count,
       Bots.Num());
   return Count;
@@ -181,7 +163,7 @@ UReimportSuperDexBotsCommandlet::UReimportSuperDexBotsCommandlet() {
 }
 
 int32 UReimportSuperDexBotsCommandlet::Main(const FString& Params) {
-  UE_LOG(LogMochiPhysicsEditor, Display, TEXT("[ReimportSuperDexBotsCommandlet] Starting..."));
+  SDRE_LOG(Display, TEXT("Starting..."));
 
   // Ensure the Asset Registry has finished scanning all content directories.
   IAssetRegistry& AssetRegistry =
@@ -190,10 +172,7 @@ int32 UReimportSuperDexBotsCommandlet::Main(const FString& Params) {
 
   TArray<USuperDexBot*> OutOfSyncBots = FSuperDexBotSyncUtils::FindOutOfSyncBots();
   if (OutOfSyncBots.IsEmpty()) {
-    UE_LOG(
-        LogMochiPhysicsEditor,
-        Display,
-        TEXT("[ReimportSuperDexBotsCommandlet] All bots are up to date. Nothing to do."));
+    SDRE_LOG(Display, TEXT("All bots are up to date. Nothing to do."));
     return 0;
   }
 
@@ -203,21 +182,13 @@ int32 UReimportSuperDexBotsCommandlet::Main(const FString& Params) {
     if (!Bot) {
       continue;
     }
-    UE_LOG(
-        LogMochiPhysicsEditor,
-        Display,
-        TEXT("[ReimportSuperDexBotsCommandlet] Reimporting: %s"),
-        *Bot->GetBotName());
+    SDRE_LOG(Display, TEXT("Reimporting: %s"), *Bot->GetBotName());
     bool bSuccess = FReimportManager::Instance()->Reimport(Bot, false, false);
     if (bSuccess) {
       ++ReimportedCount;
       ReimportedBots.Add(Bot);
     } else {
-      UE_LOG(
-          LogMochiPhysicsEditor,
-          Error,
-          TEXT("[ReimportSuperDexBotsCommandlet] Failed to reimport: %s (skipping package save)"),
-          *Bot->GetBotName());
+      SDRE_LOG(Error, TEXT("Failed to reimport: %s (skipping package save)"), *Bot->GetBotName());
     }
   }
 
@@ -259,19 +230,14 @@ int32 UReimportSuperDexBotsCommandlet::Main(const FString& Params) {
       if (UPackage::SavePackage(Package, nullptr, *PackageFilename, SaveArgs)) {
         ++SavedCount;
       } else {
-        UE_LOG(
-            LogMochiPhysicsEditor,
-            Error,
-            TEXT("[ReimportSuperDexBotsCommandlet] Failed to save package: %s"),
-            *Package->GetName());
+        SDRE_LOG(Error, TEXT("Failed to save package: %s"), *Package->GetName());
       }
     }
   }
 
-  UE_LOG(
-      LogMochiPhysicsEditor,
+  SDRE_LOG(
       Display,
-      TEXT("[ReimportSuperDexBotsCommandlet] Done. Reimported %d bot(s), saved %d package(s)."),
+      TEXT("Done. Reimported %d bot(s), saved %d package(s)."),
       ReimportedCount,
       SavedCount);
 

@@ -78,13 +78,7 @@ void ASuperDexSpectatorCamera::BeginPlay() {
 
   ISpectatorScreenController* SpectatorScreen = GetSpectatorScreenController();
   if (!SpectatorScreen) {
-    UE_LOG(
-        LogSuperDexPose,
-        Log,
-        TEXT("[%hs::%d] No VR spectator screen (no stereo HMD); [%s] stays idle."),
-        __FUNCTION__,
-        __LINE__,
-        *GetName());
+    SDP_LOG(Log, TEXT("No VR spectator screen (no stereo HMD); [%s] stays idle."), *GetName());
     CaptureComponent->bCaptureEveryFrame = false;
     SetActorTickEnabled(false);
     return;

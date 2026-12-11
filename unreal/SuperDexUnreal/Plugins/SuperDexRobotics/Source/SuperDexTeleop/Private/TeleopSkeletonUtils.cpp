@@ -130,11 +130,9 @@ bool RebaseSourceMeshDescriptionRootBone(
     }
     FMeshDescription MeshDescription;
     if (!SkeletalMesh->CloneMeshDescription(LODIndex, MeshDescription)) {
-      UE_LOG(
-          LogSuperDexTeleop,
+      SDT_LOG(
           Error,
-          TEXT("[%hs] Failed to clone MeshDescription for LOD %d of '%s'."),
-          __FUNCTION__,
+          TEXT("Failed to clone MeshDescription for LOD %d of '%s'."),
           LODIndex,
           *SkeletalMesh->GetName());
       bAllOk = false;
@@ -143,11 +141,9 @@ bool RebaseSourceMeshDescriptionRootBone(
     FSkeletalMeshAttributes Attributes(MeshDescription);
     FSkeletalMeshAttributes::FBonePoseAttributesRef BonePoses = Attributes.GetBonePoses();
     if (!BonePoses.IsValid() || Attributes.GetNumBones() == 0) {
-      UE_LOG(
-          LogSuperDexTeleop,
+      SDT_LOG(
           Error,
-          TEXT("[%hs] LOD %d of '%s' has no usable bone-pose attributes."),
-          __FUNCTION__,
+          TEXT("LOD %d of '%s' has no usable bone-pose attributes."),
           LODIndex,
           *SkeletalMesh->GetName());
       bAllOk = false;
@@ -184,13 +180,11 @@ bool RebaseSourceMeshDescriptionRootBone(
     ++NumUpdated;
   }
   if (NumUpdated == 0) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Warning,
         TEXT(
-            "[%hs] '%s' has no editable MeshDescription on any LOD; the source geometry/bind pose "
+            "'%s' has no editable MeshDescription on any LOD; the source geometry/bind pose "
             "was not updated and a render-data rebuild may revert the change. (Legacy/cooked asset?)"),
-        __FUNCTION__,
         *SkeletalMesh->GetName());
   }
   return bAllOk;
@@ -217,7 +211,7 @@ bool UTeleopSkeletonUtils::ExportSkeletalMeshSkeleton(
     USkeletalMesh const* SkeletalMesh,
     FString const& FilePath) {
   if (SkeletalMesh == nullptr) {
-    UE_LOG(LogSuperDexTeleop, Error, TEXT("[%hs] SkeletalMesh is null."), __FUNCTION__);
+    SDT_LOG(Error, TEXT("SkeletalMesh is null."));
     return false;
   }
 
@@ -227,11 +221,9 @@ bool UTeleopSkeletonUtils::ExportSkeletalMeshSkeleton(
   int32 const NumBones = RefSkeleton.GetNum();
 
   if (NumBones == 0) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Error,
-        TEXT("[%hs] SkeletalMesh '%s' has an empty reference skeleton."),
-        __FUNCTION__,
+        TEXT("SkeletalMesh '%s' has an empty reference skeleton."),
         *SkeletalMesh->GetName());
     return false;
   }
@@ -276,27 +268,19 @@ bool UTeleopSkeletonUtils::ExportSkeletalMeshSkeleton(
   FString JsonString;
   TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&JsonString);
   if (!FJsonSerializer::Serialize(Root.ToSharedRef(), Writer)) {
-    UE_LOG(
-        LogSuperDexTeleop, Error, TEXT("[%hs] Failed to serialize skeleton JSON."), __FUNCTION__);
+    SDT_LOG(Error, TEXT("Failed to serialize skeleton JSON."));
     return false;
   }
 
   FString const OutPath = ResolveOutputPath(FilePath, SkeletalMesh->GetName());
   if (!FFileHelper::SaveStringToFile(JsonString, *OutPath)) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Error,
-        TEXT("[%hs] Failed to write skeleton JSON to '%s'."),
-        __FUNCTION__,
-        *OutPath);
+    SDT_LOG(Error, TEXT("Failed to write skeleton JSON to '%s'."), *OutPath);
     return false;
   }
 
-  UE_LOG(
-      LogSuperDexTeleop,
+  SDT_LOG(
       Display,
-      TEXT("[%hs] Wrote %d bones from '%s' to '%s'."),
-      __FUNCTION__,
+      TEXT("Wrote %d bones from '%s' to '%s'."),
       NumBones,
       *SkeletalMesh->GetName(),
       *OutPath);
@@ -307,7 +291,7 @@ bool UTeleopSkeletonUtils::ExportSkeletalMeshComponentSkeleton(
     USkeletalMeshComponent const* Component,
     FString const& FilePath) {
   if (Component == nullptr) {
-    UE_LOG(LogSuperDexTeleop, Error, TEXT("[%hs] Component is null."), __FUNCTION__);
+    SDT_LOG(Error, TEXT("Component is null."));
     return false;
   }
   return ExportSkeletalMeshSkeleton(Component->GetSkeletalMeshAsset(), FilePath);
@@ -318,17 +302,15 @@ bool UTeleopSkeletonUtils::ClearReferenceRootBoneRotation(
     bool bAlsoUpdateSharedSkeleton) {
 #if WITH_EDITOR && TELEOP_ENABLE_SKELETON_REBASE
   if (SkeletalMesh == nullptr) {
-    UE_LOG(LogSuperDexTeleop, Error, TEXT("[%hs] SkeletalMesh is null."), __FUNCTION__);
+    SDT_LOG(Error, TEXT("SkeletalMesh is null."));
     return false;
   }
 
   const FReferenceSkeleton& RefSkeleton = SkeletalMesh->GetRefSkeleton();
   if (RefSkeleton.GetNum() == 0) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Error,
-        TEXT("[%hs] SkeletalMesh '%s' has an empty reference skeleton."),
-        __FUNCTION__,
+        TEXT("SkeletalMesh '%s' has an empty reference skeleton."),
         *SkeletalMesh->GetName());
     return false;
   }
@@ -338,11 +320,9 @@ bool UTeleopSkeletonUtils::ClearReferenceRootBoneRotation(
   // general and harmless.
   const FTransform OldRoot = RefSkeleton.GetRefBonePose()[0];
   if (OldRoot.GetRotation().IsIdentity(KINDA_SMALL_NUMBER)) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Display,
-        TEXT("[%hs] Root bone of '%s' already has identity rotation; nothing to do."),
-        __FUNCTION__,
+        TEXT("Root bone of '%s' already has identity rotation; nothing to do."),
         *SkeletalMesh->GetName());
     return true;
   }
@@ -359,13 +339,11 @@ bool UTeleopSkeletonUtils::ClearReferenceRootBoneRotation(
   // corrected but the mesh reverts/distorts). Abort before touching RefSkeleton if this fails, so
   // we don't create an inconsistent state.
   if (!RebaseSourceMeshDescriptionRootBone(SkeletalMesh, OldRoot.GetRotation().Inverse())) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Error,
         TEXT(
-            "[%hs] Failed to rebase source MeshDescription for '%s'; aborting without changing the "
+            "Failed to rebase source MeshDescription for '%s'; aborting without changing the "
             "reference skeleton. If this is a multi-LOD mesh it may be partially modified - revert it."),
-        __FUNCTION__,
         *SkeletalMesh->GetName());
     SkeletalMesh->PostEditChange();
     return false;
@@ -400,13 +378,11 @@ bool UTeleopSkeletonUtils::ClearReferenceRootBoneRotation(
   }
 
   const FRotator OldRot = OldRoot.GetRotation().Rotator();
-  UE_LOG(
-      LogSuperDexTeleop,
+  SDT_LOG(
       Display,
       TEXT(
-          "[%hs] Rebased root bone on '%s': removed rotation (Roll=%.2f Pitch=%.2f Yaw=%.2f) and "
+          "Rebased root bone on '%s': removed rotation (Roll=%.2f Pitch=%.2f Yaw=%.2f) and "
           "counter-rotated geometry. Save the asset to persist. Shared skeleton updated: %s."),
-      __FUNCTION__,
       *SkeletalMesh->GetName(),
       OldRot.Roll,
       OldRot.Pitch,
@@ -418,14 +394,12 @@ bool UTeleopSkeletonUtils::ClearReferenceRootBoneRotation(
   // existing Blueprint/Python callers still resolve; it no-ops with a warning.
   (void)SkeletalMesh;
   (void)bAlsoUpdateSharedSkeleton;
-  UE_LOG(
-      LogSuperDexTeleop,
+  SDT_LOG(
       Warning,
       TEXT(
-          "[%hs] is disabled. To re-enable: set TELEOP_ENABLE_SKELETON_REBASE to 1 in "
+          "Is disabled. To re-enable: set TELEOP_ENABLE_SKELETON_REBASE to 1 in "
           "TeleopSkeletonUtils.cpp and re-add the MeshDescription/StaticMeshDescription/"
-          "SkeletalMeshDescription editor module deps in Teleop.Build.cs."),
-      __FUNCTION__);
+          "SkeletalMeshDescription editor module deps in Teleop.Build.cs."));
   return false;
 #endif
 }

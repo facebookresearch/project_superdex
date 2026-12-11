@@ -49,12 +49,7 @@ ParsePathSwitch(const TCHAR* Switch, const TCHAR* LegacySwitch, bool* bOutPresen
   bool bPresent = FParse::Value(FCommandLine::Get(), Switch, RawPath);
   if (!bPresent && FParse::Value(FCommandLine::Get(), LegacySwitch, RawPath)) {
     bPresent = true;
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("SuperDexBotSceneSubsystem: -%s is deprecated; use -%s instead."),
-        LegacySwitch,
-        Switch);
+    SDR_LOG(Warning, TEXT("-%s is deprecated; use -%s instead."), LegacySwitch, Switch);
   }
   if (bOutPresent) {
     *bOutPresent = bPresent;
@@ -136,11 +131,9 @@ void USuperDexBotSceneSubsystem::Initialize(FSubsystemCollectionBase& Collection
     return;
   }
   if (CommandLineScene.IsEmpty()) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Display,
-        TEXT(
-            "SuperDexBotSceneSubsystem: no -SuperDexSceneFile= supplied; awaiting an editor fallback or staying disabled."));
+        TEXT("No -SuperDexSceneFile= supplied; awaiting an editor fallback or staying disabled."));
     return;
   }
   FString InitialTask;
@@ -184,12 +177,7 @@ void USuperDexBotSceneSubsystem::SetFailed(const FString& InError) {
   if (Pimpl) {
     Pimpl->ResetBotScene(GetGameInstance());
   }
-  UE_LOG(
-      LogMochiPhysics,
-      Error,
-      TEXT("SuperDexBotSceneSubsystem: failed to load '%s': %s"),
-      *ScenePath,
-      *ErrorMessage);
+  SDR_LOG(Error, TEXT("Failed to load '%s': %s"), *ScenePath, *ErrorMessage);
 }
 
 bool USuperDexBotSceneSubsystem::ParseTaskFile(const FString& InTaskPath, FString& OutError) {
@@ -252,20 +240,15 @@ bool USuperDexBotSceneSubsystem::ResolveInitialTask(
     return true;
   }
   if (!TaskFile.IsEmpty()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("SuperDexBotSceneSubsystem: -SuperDexTaskFolder= overrides -SuperDexTaskFile='%s'."),
-        *TaskFile);
+    SDR_LOG(Warning, TEXT("-SuperDexTaskFolder= overrides -SuperDexTaskFile='%s'."), *TaskFile);
   }
   if (!BuildTaskPlaylist(TaskFolder, OutError)) {
     return false;
   }
   OutTaskPath = TaskPlaylist[0];
-  UE_LOG(
-      LogMochiPhysics,
+  SDR_LOG(
       Display,
-      TEXT("SuperDexBotSceneSubsystem: bot task playlist has %d file(s); starting at '%s'."),
+      TEXT("Bot task playlist has %d file(s); starting at '%s'."),
       TaskPlaylist.Num(),
       *OutTaskPath);
   return true;
@@ -273,11 +256,8 @@ bool USuperDexBotSceneSubsystem::ResolveInitialTask(
 
 bool USuperDexBotSceneSubsystem::AdvanceToNextTask() {
   if (TaskPlaylist.Num() < 2) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("SuperDexBotSceneSubsystem: nothing to advance to (%d task(s) in the playlist)."),
-        TaskPlaylist.Num());
+    SDR_LOG(
+        Warning, TEXT("Nothing to advance to (%d task(s) in the playlist)."), TaskPlaylist.Num());
     return false;
   }
   const int32 PreviousCursor = TaskCursor;
@@ -289,14 +269,13 @@ bool USuperDexBotSceneSubsystem::AdvanceToNextTask() {
     // Deliberately not SetFailed: that tears the scene down, and one bad file in a folder should
     // not end the run. The previous task stays live and the cursor has already moved, so the next
     // call steps past this file rather than retrying it.
-    UE_LOG(LogMochiPhysics, Error, TEXT("SuperDexBotSceneSubsystem: %s"), *ParseError);
+    SDR_LOG(Error, TEXT("%s"), *ParseError);
     return false;
   }
   TaskPath = NextPath;
-  UE_LOG(
-      LogMochiPhysics,
+  SDR_LOG(
       Display,
-      TEXT("SuperDexBotSceneSubsystem: bot task %d/%d%s: '%s'"),
+      TEXT("Bot task %d/%d%s: '%s'"),
       TaskCursor + 1,
       TaskPlaylist.Num(),
       TaskCursor <= PreviousCursor ? TEXT(" (wrapped)") : TEXT(""),
@@ -397,11 +376,10 @@ bool USuperDexBotSceneSubsystem::LoadScene(const FString& InScenePath, const FSt
   for (superdex::robotics::BotEntry const& Bot : Prefab.bots) {
     NumControllers += static_cast<int32>(Bot.controllers.size());
   }
-  UE_LOG(
-      LogMochiPhysics,
+  SDR_LOG(
       Display,
       TEXT(
-          "SuperDexBotSceneSubsystem: loaded '%s' - %d actors, %d bots declared with %d controllers (none initialized yet), %d task spawn(s)"),
+          "Loaded '%s' - %d actors, %d bots declared with %d controllers (none initialized yet), %d task spawn(s)"),
       *ScenePath,
       NumActors,
       static_cast<int32>(Prefab.bots.size()),

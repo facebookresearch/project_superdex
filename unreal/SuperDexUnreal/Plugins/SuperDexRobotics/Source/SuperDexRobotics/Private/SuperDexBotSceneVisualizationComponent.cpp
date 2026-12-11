@@ -15,6 +15,7 @@
  */
 
 #include "SuperDexBotSceneVisualizationComponent.h"
+#include "ISuperDexRoboticsModule.h"
 
 #include "SuperDexBotSceneSubsystem.h"
 
@@ -151,10 +152,9 @@ UMaterialInstanceDynamic* CreateColoredVizMaterial(UObject* Outer, const FLinear
     {
       FLinearColor Dummy;
       if (!MID->GetVectorParameterValue(FName(TEXT("Color")), Dummy)) {
-        UE_LOG(
-            LogTemp,
+        SDR_LOG(
             Verbose,
-            TEXT("VizMaterial: Color param not found on base %s"),
+            TEXT("Color parameter not found on base visualization material %s"),
             *GetNameSafe(Base));
       }
     }
@@ -191,7 +191,7 @@ void USuperDexBotSceneVisualizationComponent::BeginPlay() {
 
   bUseRenderModels = !FParse::Param(FCommandLine::Get(), TEXT("NoRenderModels"));
   if (!bUseRenderModels) {
-    UE_LOG(LogTemp, Display, TEXT("BotSceneViz: -NoRenderModels; drawing Mochi shapes only."));
+    SDR_LOG(Display, TEXT("-NoRenderModels; drawing Mochi shapes only."));
   }
 
   // Subscribe first, then build: if the scene is already loaded the build below covers it, and if
@@ -326,11 +326,10 @@ bool USuperDexBotSceneVisualizationComponent::TrySnapshotLinkTransforms(
           // leaving it to be discovered as a missing object.
           static std::atomic<bool> bLoggedShapelessActor{false};
           if (!bLoggedShapelessActor.exchange(true)) {
-            UE_LOG(
-                LogTemp,
+            SDR_LOG(
                 Warning,
                 TEXT(
-                    "BotSceneViz: actor '%hs' (type %d) has no reference shape and will not be "
+                    "Actor '%hs' (type %d) has no reference shape and will not be "
                     "drawn. Further occurrences are not logged."),
                 Actor->GetName(),
                 static_cast<int>(Actor->GetType()));
@@ -347,11 +346,10 @@ bool USuperDexBotSceneVisualizationComponent::TrySnapshotLinkTransforms(
         // Warn once, like a shapeless actor: without its links the whole articulation goes undrawn.
         static std::atomic<bool> bLoggedUnreadableLinks{false};
         if (!bLoggedUnreadableLinks.exchange(true)) {
-          UE_LOG(
-              LogTemp,
+          SDR_LOG(
               Warning,
               TEXT(
-                  "BotSceneViz: articulated actor '%hs' has unreadable nested links (%hs) and will "
+                  "Articulated actor '%hs' has unreadable nested links (%hs) and will "
                   "not be drawn. Further occurrences are not logged."),
               Actor->GetName(),
               LinkErr.ToString().c_str());
@@ -699,11 +697,8 @@ void USuperDexBotSceneVisualizationComponent::OnSkinnedMeshLoaded(
     return;
   }
   if (!Mesh) {
-    UE_LOG(
-        LogTemp,
-        Warning,
-        TEXT("BotSceneViz: cannot draw skin '%s'; drawing the links it covers instead."),
-        *Skin->File);
+    SDR_LOG(
+        Warning, TEXT("Cannot draw skin '%s'; drawing the links it covers instead."), *Skin->File);
     return;
   }
   UPoseableMeshComponent* Comp =
@@ -714,10 +709,9 @@ void USuperDexBotSceneVisualizationComponent::OnSkinnedMeshLoaded(
   Comp->SetSkinnedAssetAndUpdate(Mesh);
   Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
   Skin->MeshComp = Comp;
-  UE_LOG(
-      LogTemp,
+  SDR_LOG(
       Log,
-      TEXT("BotSceneViz: drawing skin '%s' over %d bones, covering %d links."),
+      TEXT("Drawing skin '%s' over %d bones, covering %d links."),
       *Skin->File,
       Skin->BoneLinks.Num(),
       Skin->CoveredLinks.Num());
@@ -892,10 +886,9 @@ UMeshComponent* USuperDexBotSceneVisualizationComponent::CreateDeformableMeshCom
     FString Reason;
     bOutRenderModelLinked = Comp->LinkRenderModel(RenderModelFile, Reason);
     if (!bOutRenderModelLinked) {
-      UE_LOG(
-          LogTemp,
+      SDR_LOG(
           Warning,
-          TEXT("BotSceneViz: render model '%s' of a deformable actor is not drawn: %s"),
+          TEXT("Render model '%s' of a deformable actor is not drawn: %s"),
           *RenderModelFile,
           *Reason);
     }
@@ -908,11 +901,10 @@ UMeshComponent* USuperDexBotSceneVisualizationComponent::CreateDeformableMeshCom
   if (!Comp->GetMochiActor()) {
     static std::atomic<bool> bLoggedUnboundDeformable{false};
     if (!bLoggedUnboundDeformable.exchange(true)) {
-      UE_LOG(
-          LogTemp,
+      SDR_LOG(
           Warning,
           TEXT(
-              "BotSceneViz: cannot bind deformable actor '%s' on %s; drawing it rigidly. Further "
+              "Cannot bind deformable actor '%s' on %s; drawing it rigidly. Further "
               "occurrences are not logged."),
           *Entry.ActorName.ToString(),
           *GetNameSafe(GetOwner()));

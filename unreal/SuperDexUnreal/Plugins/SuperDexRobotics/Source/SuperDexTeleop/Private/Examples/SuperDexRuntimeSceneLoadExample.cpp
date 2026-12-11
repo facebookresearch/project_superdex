@@ -15,6 +15,7 @@
  */
 
 #include "Examples/SuperDexRuntimeSceneLoadExample.h"
+#include "SuperDexTeleopModule.h"
 
 #include "Components/InputComponent.h"
 #include "Controllers/Controller_MochiArticulatedPose.h"
@@ -54,8 +55,6 @@
 
 #include <string>
 
-DEFINE_LOG_CATEGORY_STATIC(LogSuperDexRuntimeSceneLoadExample, Log, All);
-
 namespace sr = superdex::robotics;
 
 namespace {
@@ -65,17 +64,17 @@ constexpr int32 PoseInputSize = 7;
 
 /** Log a message and print it on screen, where the operator sees it. Game thread only. */
 void Announce(const FString& Message, const FColor& Color = FColor::White) {
-  UE_LOG(LogSuperDexRuntimeSceneLoadExample, Display, TEXT("%s"), *Message);
+  SDT_LOG(Display, TEXT("%s"), *Message);
   SUPERDEX_SCREEN_PRINTF_C(Color, "%s", *Message);
 }
 
 void Warn(const FString& Message) {
-  UE_LOG(LogSuperDexRuntimeSceneLoadExample, Warning, TEXT("%s"), *Message);
+  SDT_LOG(Warning, TEXT("%s"), *Message);
   SUPERDEX_SCREEN_PRINTF_C(FColor::Yellow, "%s", *Message);
 }
 
 void Fail(const FString& Message) {
-  UE_LOG(LogSuperDexRuntimeSceneLoadExample, Error, TEXT("%s"), *Message);
+  SDT_LOG(Error, TEXT("%s"), *Message);
   SUPERDEX_SCREEN_PRINTF_C(FColor::Red, "%s", *Message);
 }
 
@@ -724,8 +723,7 @@ void ASuperDexRuntimeSceneLoadExample::BeginEpisode() {
           UController_MochiArticulatedPose::FindChildSourcePoseable(BotComponent, FString());
       Driven.PoseGeometry.Bot = BotComponent->GetBotAsset();
     }
-    UE_LOG(
-        LogSuperDexRuntimeSceneLoadExample,
+    SDT_LOG(
         Display,
         TEXT("Driving bot '%s' with %s: %d controller(s)%s."),
         *BotName,

@@ -15,6 +15,7 @@
  */
 
 #include "SuperDexBot.h"
+#include "ISuperDexRoboticsModule.h"
 
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
@@ -99,11 +100,7 @@ FString USuperDexBot::ComputeSourceHash() const {
   mochi::ErrorLog Error;
   mochi::DynamicString Hash = superdex::robotics::HashBotFile(TCHAR_TO_UTF8(*SourcePath), Error);
   if (!Error.IsOK()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("[USuperDexBot] Failed to hash source file: %s"),
-        *SourcePath);
+    SDR_LOG(Warning, TEXT("Failed to hash source file: %s"), *SourcePath);
     return FString();
   }
   return FString(UTF8_TO_TCHAR(Hash.c_str()));
@@ -115,11 +112,7 @@ bool USuperDexBot::IsOutOfSync() const {
     return true;
   }
   if (!IFileManager::Get().FileExists(*SourcePath)) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("[USuperDexBot] Source file no longer exists: %s"),
-        *SourcePath);
+    SDR_LOG(Warning, TEXT("Source file no longer exists: %s"), *SourcePath);
     return false;
   }
   return ComputeSourceHash() != AssetImportData->SourceFileHash;
@@ -167,10 +160,7 @@ int USuperDexBot::GetNumDofs() const {
   if (EnsureBotPrefabCached()) {
     return CachedBotPrefab._numDofs;
   }
-  UE_LOG(
-      LogMochiPhysics,
-      Error,
-      TEXT("[USuperDexBot] GetNumDofs failed bot prefab could not be ensured!"));
+  SDR_LOG(Error, TEXT("Failed: Bot prefab could not be ensured!"));
   return 0;
 }
 
@@ -178,10 +168,7 @@ const TArray<double>& USuperDexBot::GetDefaultJointPositions() const {
   if (EnsureBotPrefabCached()) {
     return CachedDefaultJointPositions;
   }
-  UE_LOG(
-      LogMochiPhysics,
-      Error,
-      TEXT("[USuperDexBot] GetDefaultJointPositions failed bot prefab could not be ensured!"));
+  SDR_LOG(Error, TEXT("Failed: Bot prefab could not be ensured!"));
   return CachedDefaultJointPositions;
 }
 
@@ -189,10 +176,7 @@ TArray<FName> USuperDexBot::GetLinkNames() const {
   if (EnsureBotPrefabCached()) {
     return CachedLinkNames;
   }
-  UE_LOG(
-      LogMochiPhysics,
-      Error,
-      TEXT("[USuperDexBot] GetLinkNames failed bot prefab could not be ensured!"));
+  SDR_LOG(Error, TEXT("Failed: Bot prefab could not be ensured!"));
   return {};
 }
 
@@ -200,10 +184,7 @@ TArray<FName> USuperDexBot::GetJointNames() const {
   if (EnsureBotPrefabCached()) {
     return CachedJointNames;
   }
-  UE_LOG(
-      LogMochiPhysics,
-      Error,
-      TEXT("[USuperDexBot] GetJointNames failed bot prefab could not be ensured!"));
+  SDR_LOG(Error, TEXT("Failed: Bot prefab could not be ensured!"));
   return {};
 }
 
@@ -243,10 +224,7 @@ FString USuperDexBot::ToUrdfXml() const {
         superdex::robotics::SaveToUrdfString(CachedBotPrefab, mochi::ErrorLog{});
     return ANSI_TO_TCHAR(Str.c_str());
   }
-  UE_LOG(
-      LogMochiPhysics,
-      Error,
-      TEXT("[USuperDexBot] ToUrdfXml failed bot prefab could not be ensured!"));
+  SDR_LOG(Error, TEXT("Failed: Bot prefab could not be ensured!"));
   return {};
 }
 
@@ -284,11 +262,9 @@ bool USuperDexBot::MaterializeSensorParamFiles(superdex::robotics::BotPrefab& Pr
   FScopeLock MaterializationLock(&SensorParamFilesMaterializationMutex);
   const double Now = FPlatformTime::Seconds();
   if (NextSensorParamFilesMaterializationAttemptSeconds > Now) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Verbose,
-        TEXT("[%hs] Deferring another sensor params materialization attempt for bot '%s'"),
-        __FUNCTION__,
+        TEXT("Deferring another sensor params materialization attempt for bot '%s'"),
         *BotName);
     return false;
   }
@@ -298,13 +274,11 @@ bool USuperDexBot::MaterializeSensorParamFiles(superdex::robotics::BotPrefab& Pr
   }
   if (!MissingParamsKeys.IsEmpty()) {
     for (const FString& Key : MissingParamsKeys) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDR_LOG(
           Error,
           TEXT(
-              "[%hs] Bot '%s' names captured sensor params '%s' that the asset does not "
+              "Bot '%s' names captured sensor params '%s' that the asset does not "
               "carry; reimport the bot."),
-          __FUNCTION__,
           *BotName,
           *Key);
     }
@@ -388,13 +362,8 @@ bool USuperDexBot::MaterializeSensorParamFiles(superdex::robotics::BotPrefab& Pr
     const FSuperDexBotDataFile& File = SensorParamFiles.FindChecked(Key);
     FString OutPath;
     if (!ResolveCapturedPath(Key, OutPath)) {
-      UE_LOG(
-          LogMochiPhysics,
-          Error,
-          TEXT("[%hs] Bot '%s' has an invalid captured sensor params key '%s'"),
-          __FUNCTION__,
-          *BotName,
-          *Key);
+      SDR_LOG(
+          Error, TEXT("Bot '%s' has an invalid captured sensor params key '%s'"), *BotName, *Key);
       bOk = false;
       continue;
     }
@@ -420,11 +389,9 @@ bool USuperDexBot::MaterializeSensorParamFiles(superdex::robotics::BotPrefab& Pr
     if (IFileManager::Get().FileSize(*OutPath) == File.Contents.Num()) {
       continue;
     }
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Error,
-        TEXT("[%hs] Failed to write captured sensor params file for '%s' to '%s'"),
-        __FUNCTION__,
+        TEXT("Failed to write captured sensor params file for '%s' to '%s'"),
         *BotName,
         *OutPath);
     bOk = false;
@@ -478,13 +445,8 @@ bool USuperDexBot::EnsureBotPrefabCached(bool bForceReload) const {
   mochi::ErrorLog E{};
   CachedBotPrefab = Loader.LoadBotPrefab(this, E);
   if (!E.IsOK()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("[%hs] Failed to load BotPrefab for '%s': %hs"),
-        __FUNCTION__,
-        *BotName,
-        E._error.GetDescription());
+    SDR_LOG(
+        Error, TEXT("Failed to load BotPrefab for '%s': %hs"), *BotName, E._error.GetDescription());
     bHasCachedBotPrefab = false;
     CachedBotPrefab = {};
     return false;
@@ -562,11 +524,9 @@ bool USuperDexBot::ComputeLinkTransformsInternal(
     return false;
   }
   if (JointPositions.Num() != CachedBotPrefab._numDofs) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Error,
-        TEXT("[%hs] JointPositions.Num() (%d) != NumDofs (%d) for '%s'"),
-        __FUNCTION__,
+        TEXT("JointPositions.Num() (%d) != NumDofs (%d) for '%s'"),
         JointPositions.Num(),
         CachedBotPrefab._numDofs,
         *BotName);
@@ -597,11 +557,9 @@ bool USuperDexBot::ComputeLinkTransformsInternal(
       E,
       FinalLinkIndex);
   if (!E.IsOK()) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Error,
-        TEXT("[%hs] ComputeLinkTransformsFromPose failed for '%s': %hs"),
-        __FUNCTION__,
+        TEXT("ComputeLinkTransformsFromPose failed for '%s': %hs"),
         *BotName,
         E._error.GetDescription());
     return false;
@@ -625,11 +583,9 @@ bool USuperDexBot::ComputeJointPositionsInternal(
   }
   const int32 NumLinks = static_cast<int32>(CachedBotPrefab.links.size());
   if (LinkTransforms.Num() != NumLinks) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Error,
-        TEXT("[%hs] LinkTransforms.Num() (%d) != NumLinks (%d) for '%s'"),
-        __FUNCTION__,
+        TEXT("LinkTransforms.Num() (%d) != NumLinks (%d) for '%s'"),
         LinkTransforms.Num(),
         NumLinks,
         *BotName);
@@ -647,11 +603,9 @@ bool USuperDexBot::ComputeJointPositionsInternal(
   superdex::robotics::ComputePoseFromLinkTransforms(
       CachedBotPrefab, MochiTransforms, Pose, ToBotLinkTransformSpace(bFromArticulationRoot), E);
   if (!E.IsOK()) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Error,
-        TEXT("[%hs] ComputePoseFromLinkTransforms failed for '%s': %hs"),
-        __FUNCTION__,
+        TEXT("ComputePoseFromLinkTransforms failed for '%s': %hs"),
         *BotName,
         E._error.GetDescription());
     return false;

@@ -78,11 +78,10 @@ void LogLargeInputResiduals(
   if (NumLarge == 0 || LargeResidualFrames++ % InputResidualLogInterval != 0) {
     return;
   }
-  UE_LOG(
-      LogSuperDexTeleop,
+  SDT_LOG(
       Warning,
       TEXT(
-          "BotIK retargeter %s: the input pose doesn't fit the InputBot's joints (%d frame(s) so far, logged every %d). This frame %d link(s) exceed %.4f deg or %.4f units; worst '%s': rotation %.4f deg, translation %.5f units%s."),
+          "BotIK retargeter %s: The input pose doesn't fit the InputBot's joints (%d frame(s) so far, logged every %d). This frame %d link(s) exceed %.4f deg or %.4f units; worst '%s': rotation %.4f deg, translation %.5f units%s."),
       *Retargeter.GetPathName(),
       LargeResidualFrames,
       InputResidualLogInterval,
@@ -290,7 +289,7 @@ void USuperDexBotIKRetargeter::SetStatus(
     }
   }
   if (bConfigurationError && bChanged) {
-    UE_LOG(LogSuperDexTeleop, Error, TEXT("BotIK retargeter %s: %s"), *GetPathName(), *Diagnostic);
+    SDT_LOG(Error, TEXT("BotIK retargeter %s: %s"), *GetPathName(), *Diagnostic);
   }
   if (GEngine && IsInGameThread()) {
     if (bConfigurationError) {
@@ -831,13 +830,11 @@ void USuperDexBotIKRetargeter::UpdateDebugInputPoseMesh(bool bFreshSolve) {
           FName(UTF8_TO_TCHAR(InputModel.links[I].name.c_str()));
     }
     if (!bDebugInputPoseMeshMatchesBot) {
-      UE_LOG(
-          LogSuperDexTeleop,
+      SDT_LOG(
           Warning,
           TEXT(
-              "[%hs] Input bot mesh [%s] bones do not follow the input bot's links; the input"
+              "Input bot mesh [%s] bones do not follow the input bot's links; the input"
               " pose skeleton is not drawn."),
-          __FUNCTION__,
           *Mesh->GetName());
     }
   }

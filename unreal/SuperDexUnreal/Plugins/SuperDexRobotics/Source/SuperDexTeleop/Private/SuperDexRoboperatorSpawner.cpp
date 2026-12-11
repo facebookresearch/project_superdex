@@ -71,10 +71,9 @@ bool ASuperDexRoboperatorSpawner::ValidateSpawnEntry(
     return true;
   }
   if (Class->HasAnyClassFlags(CLASS_Abstract)) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Warning,
-        TEXT("%s: roboperator class %s for %s is abstract."),
+        TEXT("%s: Roboperator class %s for %s is abstract."),
         *GetPathName(),
         *Class->GetPathName(),
         *UEnum::GetValueAsString(Handedness));
@@ -83,8 +82,7 @@ bool ASuperDexRoboperatorSpawner::ValidateSpawnEntry(
   if (Entry.SpawnRelativeTo == ESuperDexRoboperatorSpawnFrame::PlayerVrRoot) {
     OutSpawnPawn = Cast<ASuperDexPlayerPawn>(UGameplayStatics::GetPlayerPawn(this, PlayerIndex));
     if (!IsValid(OutSpawnPawn) || !IsValid(OutSpawnPawn->VrRootComponent)) {
-      UE_LOG(
-          LogSuperDexTeleop,
+      SDT_LOG(
           Warning,
           TEXT("%s cannot spawn %s: player %d has no SuperDex VR root."),
           *GetName(),
@@ -124,10 +122,9 @@ bool ASuperDexRoboperatorSpawner::ApplySpawnEntry(
             UGameplayStatics::FinishSpawningActor(Spawned, RoboperatorToWorld))
       : nullptr;
   if (!IsValid(Roboperator)) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Warning,
-        TEXT("%s: failed to spawn roboperator class %s for %s."),
+        TEXT("%s: Failed to spawn roboperator class %s for %s."),
         *GetPathName(),
         *Class->GetPathName(),
         *UEnum::GetValueAsString(Handedness));
@@ -137,8 +134,7 @@ bool ASuperDexRoboperatorSpawner::ApplySpawnEntry(
     if (!IsValid(SpawnPawn) || !IsValid(SpawnPawn->VrRootComponent) ||
         !Roboperator->AttachToComponent(
             SpawnPawn->VrRootComponent, FAttachmentTransformRules::KeepWorldTransform)) {
-      UE_LOG(
-          LogSuperDexTeleop,
+      SDT_LOG(
           Warning,
           TEXT("%s could not attach %s to the player's VR root."),
           *GetName(),
@@ -189,10 +185,9 @@ bool ASuperDexRoboperatorSpawner::SpawnAtIndex(ESuperDexHandedness Handedness, i
   }
   const TArray<FSuperDexRoboperatorSpawnEntry>& Entries = GetSpawnList(Handedness);
   if (!Entries.IsValidIndex(Index)) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Warning,
-        TEXT("%s: roboperator slot %d for %s is out of range (%d slots)."),
+        TEXT("%s: Roboperator slot %d for %s is out of range (%d slots)."),
         *GetPathName(),
         Index,
         *UEnum::GetValueAsString(Handedness),
@@ -247,10 +242,9 @@ FSuperDexRoboperatorHandState* ASuperDexRoboperatorSpawner::GetHandStateForSelec
     ESuperDexHandedness Handedness) {
   FSuperDexRoboperatorHandState* State = GetHandState(Handedness);
   if (State && State->bApplyingSelection) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Warning,
-        TEXT("%s: rejected a roboperator request for %s while applying a selection."),
+        TEXT("%s: Rejected a roboperator request for %s while applying a selection."),
         *GetPathName(),
         *UEnum::GetValueAsString(Handedness));
     return nullptr;
@@ -262,10 +256,9 @@ bool ASuperDexRoboperatorSpawner::DestroyActiveRoboperator(
     FSuperDexRoboperatorHandState& InOutState) {
   if (ATeleopRoboperatorActor* Active = InOutState.ActiveActor.Get();
       Active && !Active->Destroy()) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Warning,
-        TEXT("%s: could not destroy active roboperator %s."),
+        TEXT("%s: Could not destroy active roboperator %s."),
         *GetPathName(),
         *Active->GetPathName());
     return false;
@@ -322,10 +315,9 @@ FSuperDexRoboperatorHandState* ASuperDexRoboperatorSpawner::GetHandState(
   FSuperDexRoboperatorHandState* State =
       const_cast<FSuperDexRoboperatorHandState*>(AsConst(*this).GetHandState(Handedness));
   if (!State) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Warning,
-        TEXT("%s: invalid roboperator hand (%u)."),
+        TEXT("%s: Invalid roboperator hand (%u)."),
         *GetPathName(),
         static_cast<uint32>(Handedness));
   }

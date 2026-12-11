@@ -25,29 +25,23 @@ void UOpenXR2RobotiqRetargeter::BeginPlay() {
   Super::BeginPlay();
   // the articulation must exist to function
   if (Articulation == nullptr) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Error,
         TEXT(
-            "[%hs::%d] No articulation assigned to actor [%s]."
+            "No articulation assigned to actor [%s]."
             " This component will not function."),
-        __FUNCTION__,
-        __LINE__,
         *GetOwner()->GetName());
   }
   // If we are using ros at all make sure we have the component
   if (bIssueRosCommands || bReceiveRosPoses) {
     RosInterface = GetOwner()->GetComponentByClass<UTeleopNodeOperatorComponent>();
     if (RosInterface == nullptr) {
-      UE_LOG(
-          LogSuperDexTeleop,
+      SDT_LOG(
           Error,
           TEXT(
-              "[%hs::%d] (bIssueRosCommands || bReceiveRosPoses) == true;"
+              "(bIssueRosCommands || bReceiveRosPoses) == true;"
               " but could not find the TeleopNode on this actor [%s]."
               " This component will not function."),
-          __FUNCTION__,
-          __LINE__,
           *GetOwner()->GetName());
     }
   }
@@ -130,14 +124,12 @@ bool UOpenXR2RobotiqRetargeter::ComputeFingerTipDistance(
           IndexTipToVrRoot)) {
     if (!bLoggedMissingFingerTips) {
       bLoggedMissingFingerTips = true;
-      UE_LOG(
-          LogSuperDexTeleop,
+      SDT_LOG(
           Error,
           TEXT(
-              "[%hs] Component [%s]: the source pose is not on a bot with links [%s] and [%s] (bot"
+              "Component [%s]: The source pose is not on a bot with links [%s] and [%s] (bot"
               " [%s]), so it has no finger tip distance. Set ThumbTipName and IndexTipName to"
               " links of the source pose's bot."),
-          __FUNCTION__,
           *GetName(),
           *ThumbTipName.ToString(),
           *IndexTipName.ToString(),

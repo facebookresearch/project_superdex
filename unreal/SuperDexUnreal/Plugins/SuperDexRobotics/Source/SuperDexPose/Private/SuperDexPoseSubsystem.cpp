@@ -30,11 +30,7 @@ void USuperDexPoseSubsystem::RegisterThisThreadForCaching(
     std::function<double()> GetCacheKeyCallback) {
   uint32 ThreadId = FPlatformTLS::GetCurrentThreadId();
   if (ThreadIdToRegisteredThreadInfoMap.Contains(ThreadId)) {
-    UE_LOG(
-        LogSuperDexPose,
-        Error,
-        TEXT("RegisterThisThreadForCaching: thread %u is already registered; ignoring."),
-        ThreadId);
+    SDP_LOG(Error, TEXT("Thread %u is already registered; ignoring."), ThreadId);
     return;
   }
   ThreadInfoForCaching& Info = ThreadIdToRegisteredThreadInfoMap.FindOrAdd(ThreadId);
@@ -45,11 +41,10 @@ void USuperDexPoseSubsystem::RegisterThisThreadForCaching(
     FScopeLock Lock1(&UnregisteredThreadsLock);
     int32 NumRemoved = UnregisteredThreadIds.Remove(ThreadId);
     if (NumRemoved > 0) {
-      UE_LOG(
-          LogSuperDexPose,
+      SDP_LOG(
           Error,
           TEXT(
-              "GetPose: Previously unregistered thread [%d] has been registered."
+              "Previously unregistered thread [%d] has been registered."
               " To properly make use of the system please register a thread before calling GetPose() on it."),
           ThreadId);
     }
@@ -154,11 +149,10 @@ bool USuperDexPoseSubsystem::GetPoseFromSource(
   } else {
     FScopeLock Lock2(&UnregisteredThreadsLock);
     if (!UnregisteredThreadIds.Contains(ThreadId)) {
-      UE_LOG(
-          LogSuperDexPose,
+      SDP_LOG(
           Error,
           TEXT(
-              "GetPose: Called from unregistered thread [%d]."
+              "Called from unregistered thread [%d]."
               " If you are seeing this message you should register your thread to enable caching and avoid slowdowns."
               " This message is only printed once for each thread."),
           ThreadId);
@@ -195,11 +189,10 @@ bool USuperDexPoseSubsystem::GetPoseFromSource(
             continue;
           }
           if (!SourceAndCache->bHasRejectedPose) {
-            UE_LOG(
-                LogSuperDexPose,
+            SDP_LOG(
                 Error,
                 TEXT(
-                    "GetPose: %s reported a pose that is not on its bot (%d joint positions for bot %s); ignoring it."
+                    "%s reported a pose that is not on its bot (%d joint positions for bot %s); ignoring it."
                     " This message is only printed once for each pose source."),
                 *SourceAndCache->Source->GetSourceId().ToString(),
                 Pose.DofPositions.Num(),
@@ -252,8 +245,7 @@ void USuperDexPoseSubsystem::ReportMissingPoseSource(
     ReportedMissingPoseSources.Add(PoseSource.Name, &bReported);
   }
   if (!bReported) {
-    UE_LOG(
-        LogSuperDexPose,
+    SDP_LOG(
         Warning,
         TEXT(
             "No pose source is named '%s' (was it renamed or removed?): what asks it for a pose or bot gets none."
@@ -288,11 +280,8 @@ void USuperDexPoseSubsystem::CreatePoseSources() {
   for (UClass* Class : Classes) {
     const USuperDexPoseSource* Defaults = GetDefault<USuperDexPoseSource>(Class);
     if (!Defaults->ShouldCreatePoseSource(GetWorld())) {
-      UE_LOG(
-          LogSuperDexPose,
-          Log,
-          TEXT("Not creating pose source %s: it is not supported here."),
-          *Class->GetName());
+      SDP_LOG(
+          Log, TEXT("Not creating pose source %s: it is not supported here."), *Class->GetName());
       continue;
     }
     for (const FName Name : Defaults->GetInstanceNames()) {
@@ -301,8 +290,7 @@ void USuperDexPoseSubsystem::CreatePoseSources() {
       }
       if (USuperDexPoseSourceAndCache* const* Taken = PoseSourceAndCacheMap.Find(Name)) {
         if ((*Taken)->Source->GetClass() != Class) {
-          UE_LOG(
-              LogSuperDexPose,
+          SDP_LOG(
               Error,
               TEXT("Not creating pose source %s of %s: %s already has that name."),
               *Name.ToString(),

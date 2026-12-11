@@ -28,28 +28,19 @@ UTeleopDirectSubsystem* UTeleopNodeImplDirect::GetSubsystem() {
 
   UWorld* World = GetWorld();
   if (!World) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Warning,
-        TEXT("UTeleopNodeImplDirect::GetSubsystem - No world available"));
+    SDT_LOG(Warning, TEXT("No world available"));
     return nullptr;
   }
 
   UGameInstance* GameInstance = World->GetGameInstance();
   if (!GameInstance) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Warning,
-        TEXT("UTeleopNodeImplDirect::GetSubsystem - No game instance available"));
+    SDT_LOG(Warning, TEXT("No game instance available"));
     return nullptr;
   }
 
   Subsystem = GameInstance->GetSubsystem<UTeleopDirectSubsystem>();
   if (!Subsystem.IsValid()) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Warning,
-        TEXT("UTeleopNodeImplDirect::GetSubsystem - Could not get UTeleopDirectSubsystem"));
+    SDT_LOG(Warning, TEXT("Could not get UTeleopDirectSubsystem"));
     return nullptr;
   }
 
@@ -57,15 +48,11 @@ UTeleopDirectSubsystem* UTeleopNodeImplDirect::GetSubsystem() {
 }
 
 bool UTeleopNodeImplDirect::Initialize() {
-  UE_LOG(
-      LogSuperDexTeleop, Display, TEXT("UTeleopNodeImplDirect::Initialize - Node '%s'"), *NodeName);
+  SDT_LOG(Display, TEXT("Node '%s'"), *NodeName);
 
   UTeleopDirectSubsystem* Sub = GetSubsystem();
   if (!Sub) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Error,
-        TEXT("UTeleopNodeImplDirect::Initialize - Failed to get subsystem"));
+    SDT_LOG(Error, TEXT("Failed to get subsystem"));
     return false;
   }
 
@@ -73,11 +60,7 @@ bool UTeleopNodeImplDirect::Initialize() {
 }
 
 void UTeleopNodeImplDirect::Deinitialize() {
-  UE_LOG(
-      LogSuperDexTeleop,
-      Display,
-      TEXT("UTeleopNodeImplDirect::Deinitialize - Node '%s'"),
-      *NodeName);
+  SDT_LOG(Display, TEXT("Node '%s'"), *NodeName);
 
   UTeleopDirectSubsystem* Sub = GetSubsystem();
   if (Sub) {
@@ -122,10 +105,7 @@ FTeleopPublisherHandle UTeleopNodeImplDirect::CreatePublisher_DoubleArray(
     const FString& TopicName) {
   UTeleopDirectSubsystem* Sub = GetSubsystem();
   if (!Sub) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Error,
-        TEXT("UTeleopNodeImplDirect::CreatePublisher_DoubleArray - No subsystem"));
+    SDT_LOG(Error, TEXT("No subsystem"));
     return FTeleopPublisherHandle();
   }
 
@@ -135,10 +115,9 @@ FTeleopPublisherHandle UTeleopNodeImplDirect::CreatePublisher_DoubleArray(
   LocalToSubsystemPublisherHandle.Add(LocalHandle, SubHandle);
   PublisherTopics.Add(LocalHandle, TopicName);
 
-  UE_LOG(
-      LogSuperDexTeleop,
+  SDT_LOG(
       Verbose,
-      TEXT("UTeleopNodeImplDirect: Created DoubleArray publisher '%s' (local=%d, sub=%d)"),
+      TEXT("Created DoubleArray publisher '%s' (local=%d, sub=%d)"),
       *TopicName,
       LocalHandle,
       SubHandle);
@@ -152,10 +131,7 @@ FTeleopPublisherHandle UTeleopNodeImplDirect::CreatePublisher_TransformArray(
     const FString& TopicName) {
   UTeleopDirectSubsystem* Sub = GetSubsystem();
   if (!Sub) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Error,
-        TEXT("UTeleopNodeImplDirect::CreatePublisher_TransformArray - No subsystem"));
+    SDT_LOG(Error, TEXT("No subsystem"));
     return FTeleopPublisherHandle();
   }
 
@@ -165,10 +141,9 @@ FTeleopPublisherHandle UTeleopNodeImplDirect::CreatePublisher_TransformArray(
   LocalToSubsystemPublisherHandle.Add(LocalHandle, SubHandle);
   PublisherTopics.Add(LocalHandle, TopicName);
 
-  UE_LOG(
-      LogSuperDexTeleop,
+  SDT_LOG(
       Verbose,
-      TEXT("UTeleopNodeImplDirect: Created TransformArray publisher '%s' (local=%d, sub=%d)"),
+      TEXT("Created TransformArray publisher '%s' (local=%d, sub=%d)"),
       *TopicName,
       LocalHandle,
       SubHandle);
@@ -181,10 +156,7 @@ FTeleopPublisherHandle UTeleopNodeImplDirect::CreatePublisher_TransformArray(
 FTeleopPublisherHandle UTeleopNodeImplDirect::CreatePublisher_String(const FString& TopicName) {
   UTeleopDirectSubsystem* Sub = GetSubsystem();
   if (!Sub) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Error,
-        TEXT("UTeleopNodeImplDirect::CreatePublisher_String - No subsystem"));
+    SDT_LOG(Error, TEXT("No subsystem"));
     return FTeleopPublisherHandle();
   }
 
@@ -194,10 +166,9 @@ FTeleopPublisherHandle UTeleopNodeImplDirect::CreatePublisher_String(const FStri
   LocalToSubsystemPublisherHandle.Add(LocalHandle, SubHandle);
   PublisherTopics.Add(LocalHandle, TopicName);
 
-  UE_LOG(
-      LogSuperDexTeleop,
+  SDT_LOG(
       Verbose,
-      TEXT("UTeleopNodeImplDirect: Created String publisher '%s' (local=%d, sub=%d)"),
+      TEXT("Created String publisher '%s' (local=%d, sub=%d)"),
       *TopicName,
       LocalHandle,
       SubHandle);
@@ -210,10 +181,7 @@ FTeleopPublisherHandle UTeleopNodeImplDirect::CreatePublisher_String(const FStri
 FTeleopPublisherHandle UTeleopNodeImplDirect::CreatePublisher_ByteArray(const FString& TopicName) {
   UTeleopDirectSubsystem* Sub = GetSubsystem();
   if (!Sub) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Error,
-        TEXT("UTeleopNodeImplDirect::CreatePublisher_ByteArray - No subsystem"));
+    SDT_LOG(Error, TEXT("No subsystem"));
     return FTeleopPublisherHandle();
   }
 
@@ -223,10 +191,9 @@ FTeleopPublisherHandle UTeleopNodeImplDirect::CreatePublisher_ByteArray(const FS
   LocalToSubsystemPublisherHandle.Add(LocalHandle, SubHandle);
   PublisherTopics.Add(LocalHandle, TopicName);
 
-  UE_LOG(
-      LogSuperDexTeleop,
+  SDT_LOG(
       Verbose,
-      TEXT("UTeleopNodeImplDirect: Created ByteArray publisher '%s' (local=%d, sub=%d)"),
+      TEXT("Created ByteArray publisher '%s' (local=%d, sub=%d)"),
       *TopicName,
       LocalHandle,
       SubHandle);
@@ -245,10 +212,7 @@ FTeleopSubscriberHandle UTeleopNodeImplDirect::CreateSubscriber_DoubleArray(
     FDoubleArrayCallback Callback) {
   UTeleopDirectSubsystem* Sub = GetSubsystem();
   if (!Sub) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Error,
-        TEXT("UTeleopNodeImplDirect::CreateSubscriber_DoubleArray - No subsystem"));
+    SDT_LOG(Error, TEXT("No subsystem"));
     return FTeleopSubscriberHandle();
   }
 
@@ -258,10 +222,9 @@ FTeleopSubscriberHandle UTeleopNodeImplDirect::CreateSubscriber_DoubleArray(
   LocalToSubsystemSubscriberHandle.Add(LocalHandle, SubHandle);
   SubscriberTopics.Add(LocalHandle, TopicName);
 
-  UE_LOG(
-      LogSuperDexTeleop,
+  SDT_LOG(
       Verbose,
-      TEXT("UTeleopNodeImplDirect: Created DoubleArray subscriber '%s' (local=%d, sub=%d)"),
+      TEXT("Created DoubleArray subscriber '%s' (local=%d, sub=%d)"),
       *TopicName,
       LocalHandle,
       SubHandle);
@@ -276,10 +239,7 @@ FTeleopSubscriberHandle UTeleopNodeImplDirect::CreateSubscriber_TransformArray(
     FTransformArrayCallback Callback) {
   UTeleopDirectSubsystem* Sub = GetSubsystem();
   if (!Sub) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Error,
-        TEXT("UTeleopNodeImplDirect::CreateSubscriber_TransformArray - No subsystem"));
+    SDT_LOG(Error, TEXT("No subsystem"));
     return FTeleopSubscriberHandle();
   }
 
@@ -289,10 +249,9 @@ FTeleopSubscriberHandle UTeleopNodeImplDirect::CreateSubscriber_TransformArray(
   LocalToSubsystemSubscriberHandle.Add(LocalHandle, SubHandle);
   SubscriberTopics.Add(LocalHandle, TopicName);
 
-  UE_LOG(
-      LogSuperDexTeleop,
+  SDT_LOG(
       Verbose,
-      TEXT("UTeleopNodeImplDirect: Created TransformArray subscriber '%s' (local=%d, sub=%d)"),
+      TEXT("Created TransformArray subscriber '%s' (local=%d, sub=%d)"),
       *TopicName,
       LocalHandle,
       SubHandle);
@@ -307,10 +266,7 @@ FTeleopSubscriberHandle UTeleopNodeImplDirect::CreateSubscriber_String(
     FStringCallback Callback) {
   UTeleopDirectSubsystem* Sub = GetSubsystem();
   if (!Sub) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Error,
-        TEXT("UTeleopNodeImplDirect::CreateSubscriber_String - No subsystem"));
+    SDT_LOG(Error, TEXT("No subsystem"));
     return FTeleopSubscriberHandle();
   }
 
@@ -320,10 +276,9 @@ FTeleopSubscriberHandle UTeleopNodeImplDirect::CreateSubscriber_String(
   LocalToSubsystemSubscriberHandle.Add(LocalHandle, SubHandle);
   SubscriberTopics.Add(LocalHandle, TopicName);
 
-  UE_LOG(
-      LogSuperDexTeleop,
+  SDT_LOG(
       Verbose,
-      TEXT("UTeleopNodeImplDirect: Created String subscriber '%s' (local=%d, sub=%d)"),
+      TEXT("Created String subscriber '%s' (local=%d, sub=%d)"),
       *TopicName,
       LocalHandle,
       SubHandle);
@@ -338,10 +293,7 @@ FTeleopSubscriberHandle UTeleopNodeImplDirect::CreateSubscriber_ByteArray(
     FByteArrayCallback Callback) {
   UTeleopDirectSubsystem* Sub = GetSubsystem();
   if (!Sub) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Error,
-        TEXT("UTeleopNodeImplDirect::CreateSubscriber_ByteArray - No subsystem"));
+    SDT_LOG(Error, TEXT("No subsystem"));
     return FTeleopSubscriberHandle();
   }
 
@@ -351,10 +303,9 @@ FTeleopSubscriberHandle UTeleopNodeImplDirect::CreateSubscriber_ByteArray(
   LocalToSubsystemSubscriberHandle.Add(LocalHandle, SubHandle);
   SubscriberTopics.Add(LocalHandle, TopicName);
 
-  UE_LOG(
-      LogSuperDexTeleop,
+  SDT_LOG(
       Verbose,
-      TEXT("UTeleopNodeImplDirect: Created ByteArray subscriber '%s' (local=%d, sub=%d)"),
+      TEXT("Created ByteArray subscriber '%s' (local=%d, sub=%d)"),
       *TopicName,
       LocalHandle,
       SubHandle);
@@ -381,11 +332,7 @@ void UTeleopNodeImplDirect::Publish_DoubleArray(
   }
 
   if (!LocalToSubsystemPublisherHandle.Contains(Handle.Id)) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Warning,
-        TEXT("UTeleopNodeImplDirect::Publish_DoubleArray - Unknown handle %d"),
-        Handle.Id);
+    SDT_LOG(Warning, TEXT("Unknown handle %d"), Handle.Id);
     return;
   }
 
@@ -408,11 +355,7 @@ void UTeleopNodeImplDirect::Publish_TransformArray(
   }
 
   if (!LocalToSubsystemPublisherHandle.Contains(Handle.Id)) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Warning,
-        TEXT("UTeleopNodeImplDirect::Publish_TransformArray - Unknown handle %d"),
-        Handle.Id);
+    SDT_LOG(Warning, TEXT("Unknown handle %d"), Handle.Id);
     return;
   }
 
@@ -433,11 +376,7 @@ void UTeleopNodeImplDirect::Publish_String(FTeleopPublisherHandle Handle, const 
   }
 
   if (!LocalToSubsystemPublisherHandle.Contains(Handle.Id)) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Warning,
-        TEXT("UTeleopNodeImplDirect::Publish_String - Unknown handle %d"),
-        Handle.Id);
+    SDT_LOG(Warning, TEXT("Unknown handle %d"), Handle.Id);
     return;
   }
 
@@ -460,11 +399,7 @@ void UTeleopNodeImplDirect::Publish_ByteArray(
   }
 
   if (!LocalToSubsystemPublisherHandle.Contains(Handle.Id)) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Warning,
-        TEXT("UTeleopNodeImplDirect::Publish_ByteArray - Unknown handle %d"),
-        Handle.Id);
+    SDT_LOG(Warning, TEXT("Unknown handle %d"), Handle.Id);
     return;
   }
 

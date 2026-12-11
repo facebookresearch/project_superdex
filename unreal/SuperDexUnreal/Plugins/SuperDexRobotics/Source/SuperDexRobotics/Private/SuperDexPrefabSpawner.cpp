@@ -28,10 +28,9 @@ void ASuperDexPrefabSpawner::BeginPlay() {
   if (PrefabSpawnList.IsValidIndex(InitialPrefabIndex)) {
     SpawnAtIndex(InitialPrefabIndex);
   } else {
-    UE_LOG(
-        LogSuperDexRobotics,
+    SDR_LOG(
         Warning,
-        TEXT("%s: initial prefab slot %d is out of range; using slot 0."),
+        TEXT("%s: Initial prefab slot %d is out of range; using slot 0."),
         *GetPathName(),
         InitialPrefabIndex);
     SpawnAtIndex(0);
@@ -63,10 +62,9 @@ bool ASuperDexPrefabSpawner::SpawnPrevious() {
 
 bool ASuperDexPrefabSpawner::SpawnAtIndex(int32 Index) {
   if (!PrefabSpawnList.IsValidIndex(Index)) {
-    UE_LOG(
-        LogSuperDexRobotics,
+    SDR_LOG(
         Warning,
-        TEXT("%s: prefab slot %d is out of range (%d slots)."),
+        TEXT("%s: Prefab slot %d is out of range (%d slots)."),
         *GetPathName(),
         Index,
         PrefabSpawnList.Num());
@@ -96,19 +94,15 @@ AActor* ASuperDexPrefabSpawner::GetActiveActor() const {
 
 bool ASuperDexPrefabSpawner::QueueEntry(const FSuperDexPrefabSpawnEntry& Entry) {
   if (bApplyingSelection) {
-    UE_LOG(
-        LogSuperDexRobotics,
-        Warning,
-        TEXT("%s: rejected a prefab request while applying a selection."),
-        *GetPathName());
+    SDR_LOG(
+        Warning, TEXT("%s: Rejected a prefab request while applying a selection."), *GetPathName());
     return false;
   }
   if (const UClass* Class = Entry.PrefabClass.Get();
       Class && Class->HasAnyClassFlags(CLASS_Abstract)) {
-    UE_LOG(
-        LogSuperDexRobotics,
+    SDR_LOG(
         Warning,
-        TEXT("%s: cannot spawn abstract prefab class %s."),
+        TEXT("%s: Cannot spawn abstract prefab class %s."),
         *GetPathName(),
         *Class->GetPathName());
     return false;
@@ -127,10 +121,9 @@ void ASuperDexPrefabSpawner::BeginSwitch() {
   const TGuardValue<bool> ApplyingSelection(bApplyingSelection, true);
   AActor* Previous = ActiveActor.Get();
   if (Previous && !Previous->Destroy()) {
-    UE_LOG(
-        LogSuperDexRobotics,
+    SDR_LOG(
         Warning,
-        TEXT("%s: could not destroy the active prefab %s."),
+        TEXT("%s: Could not destroy the active prefab %s."),
         *GetPathName(),
         *Previous->GetPathName());
     bSpawnQueued = false;
@@ -164,10 +157,9 @@ void ASuperDexPrefabSpawner::SpawnQueuedPrefab() {
         ActiveActor = UGameplayStatics::FinishSpawningActor(Spawned, PrefabToWorld);
       }
       if (!ActiveActor.IsValid()) {
-        UE_LOG(
-            LogSuperDexRobotics,
+        SDR_LOG(
             Warning,
-            TEXT("%s: failed to spawn prefab class %s."),
+            TEXT("%s: Failed to spawn prefab class %s."),
             *GetPathName(),
             *Class->GetPathName());
       }

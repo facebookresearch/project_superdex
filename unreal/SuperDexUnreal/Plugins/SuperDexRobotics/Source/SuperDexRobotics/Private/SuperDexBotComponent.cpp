@@ -59,11 +59,9 @@ USuperDexBotComponent::USuperDexBotComponent() {
 
 void USuperDexBotComponent::SetBotAsset(USuperDexBot* InBot) {
   if (ArticulatedActorObject) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Warning,
-        TEXT("[%hs] Attempted to set SuperDexBot asset but bot has already spawned [%s]!"),
-        __FUNCTION__,
+        TEXT("Attempted to set SuperDexBot asset but bot has already spawned [%s]!"),
         *GetName());
     return;
   }
@@ -161,18 +159,16 @@ bool USuperDexBotComponent::SetController(TSubclassOf<USuperDexBotController> Ne
     USuperDexBotController* NewController =
         NewObject<USuperDexBotController>(this, BotControllerClass);
     if (NewController == nullptr) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDR_LOG(
           Error,
-          TEXT("[USuperDexBotComponent] Failed to create SuperDexBotController of class %s"),
+          TEXT("Failed to create SuperDexBotController of class %s"),
           *BotControllerClass->GetName());
       return false;
     }
     if (!NewController->Initialize(this)) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDR_LOG(
           Warning,
-          TEXT("[USuperDexBotComponent] Failed to initialize SuperDexBotController of class %s"),
+          TEXT("Failed to initialize SuperDexBotController of class %s"),
           *BotControllerClass->GetName());
       return false;
     }
@@ -215,11 +211,9 @@ void USuperDexBotComponent::BeginPlay() {
   // must not create a second copy. Its owning actor is normally not spawned at all in that mode;
   // this guard covers bots authored directly into the level.
   if (IsSceneExternallyOwned(GetWorld())) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Verbose,
-        TEXT("[%hs] Scene is externally owned; skipping bot init on %s/%s"),
-        __FUNCTION__,
+        TEXT("Scene is externally owned; skipping bot init on %s/%s"),
         *GetNameSafe(GetOwner()),
         *GetName());
     return;
@@ -228,12 +222,10 @@ void USuperDexBotComponent::BeginPlay() {
   // other than RH, Z up. Until it does, throw an error and ensure.
   const FMochiSpaceDefinition& ActiveSpace = UMochiPhysicsSettings::GetActiveSimulationSpace();
   if (ActiveSpace != SuperDexSpace) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Error,
         TEXT(
-            "[%hs] SuperDexBotComponent only supports a RH, Z-up space! Please reconfigured your project settings!"),
-        __FUNCTION__);
+            "SuperDexBotComponent only supports a RH, Z-up space! Please reconfigured your project settings!"));
     ensure(false);
     return;
   }
@@ -245,8 +237,7 @@ void USuperDexBotComponent::BeginPlay() {
       OnBotSpawned.AddDynamic(this, &USuperDexBotComponent::HandleBotControllerOnBotSpawned);
     }
   } else {
-    UE_LOG(
-        LogMochiPhysics, Error, TEXT("[%hs] Bot asset was null on %s!"), __FUNCTION__, *GetName());
+    SDR_LOG(Error, TEXT("Bot asset was null on %s!"), *GetName());
   }
 }
 
@@ -317,11 +308,9 @@ void USuperDexBotComponent::EndPlay(const EEndPlayReason::Type EndPlayReason) {
 void USuperDexBotComponent::CreateBotAndArticulatedActor() {
   MOCHI_PROFILE_SCOPE();
   if (IsSceneExternallyOwned(GetWorld())) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Verbose,
-        TEXT("[%hs] Scene is externally owned; skipping bot creation on %s/%s"),
-        __FUNCTION__,
+        TEXT("Scene is externally owned; skipping bot creation on %s/%s"),
         *GetNameSafe(GetOwner()),
         *GetName());
     return;
@@ -334,12 +323,10 @@ void USuperDexBotComponent::CreateBotAndArticulatedActor() {
   if (ScaleFit == EBotScaleFit::Degenerate) {
     const FString Failure = TEXT("DegenerateScale");
     if (LastBotCreationFailure != Failure) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDR_LOG(
           Error,
           TEXT(
-              "[%hs] Cannot create bot '%s' at the degenerate scale %s of component '%s' on actor '%s'."),
-          __FUNCTION__,
+              "Cannot create bot '%s' at the degenerate scale %s of component '%s' on actor '%s'."),
           *GetPathNameSafe(Bot),
           *GetComponentScale().ToString(),
           *GetName(),
@@ -350,11 +337,7 @@ void USuperDexBotComponent::CreateBotAndArticulatedActor() {
   }
   DestroyBotAndArticulatedActor();
   if (Bot == nullptr) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("[%hs] Failed to create articulated actor because Bot was null!"),
-        __FUNCTION__);
+    SDR_LOG(Error, TEXT("Failed to create articulated actor because Bot was null!"));
     return;
   }
   FSuperDexBotLoader Loader;
@@ -366,22 +349,18 @@ void USuperDexBotComponent::CreateBotAndArticulatedActor() {
       BotPrefab.defaultPose[i] = static_cast<mochi::real>(InitialPose[i]);
     }
   } else if (InitialPose.Num() > 0) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Warning,
-        TEXT("[%hs] InitialPose size (%d) does not match DOF count (%d); using default pose."),
-        __FUNCTION__,
+        TEXT("InitialPose size (%d) does not match DOF count (%d); using default pose."),
         InitialPose.Num(),
         BotPrefab._numDofs);
   }
   ApplyPrefabOverrides(BotPrefab);
   if (ScaleFit == EBotScaleFit::NonUniform) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Warning,
         TEXT(
-            "[%hs] Bots only scale uniformly; creating bot '%s' of component '%s' on actor '%s' at scale %f instead of %s."),
-        __FUNCTION__,
+            "Bots only scale uniformly; creating bot '%s' of component '%s' on actor '%s' at scale %f instead of %s."),
         *GetPathNameSafe(Bot),
         *GetName(),
         *GetNameSafe(GetOwner()),
@@ -402,11 +381,9 @@ void USuperDexBotComponent::CreateBotAndArticulatedActor() {
   if (!SceneObject || !SceneObject->IsValid()) {
     const FString Failure = TEXT("InvalidMochiScene");
     if (LastBotCreationFailure != Failure) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDR_LOG(
           Error,
-          TEXT("[%hs] Failed to get valid Mochi scene for bot '%s' on actor '%s'!"),
-          __FUNCTION__,
+          TEXT("Failed to get valid Mochi scene for bot '%s' on actor '%s'!"),
           *GetPathNameSafe(Bot),
           *GetNameSafe(GetOwner()));
       LastBotCreationFailure = Failure;
@@ -443,12 +420,10 @@ void USuperDexBotComponent::CreateBotAndArticulatedActor() {
         GEngine->AddOnScreenDebugMessage(
             static_cast<uint64>(GetUniqueID()), 1.0e6f, FColor::Red, Message);
       }
-      UE_LOG(
-          LogMochiPhysics,
+      SDR_LOG(
           Error,
           TEXT(
-              "[%hs] %s (bot '%s', component '%s' on actor '%s'). Call SetBotAsset or SpawnBot to retry."),
-          __FUNCTION__,
+              "%s (bot '%s', component '%s' on actor '%s'). Call SetBotAsset or SpawnBot to retry."),
           *Message,
           *GetPathNameSafe(Bot),
           *GetName(),
@@ -479,11 +454,9 @@ void USuperDexBotComponent::CreateBotAndArticulatedActor() {
               Availability = FPaths::FileExists(PathToCheck) ? TEXT("present")
                                                              : TEXT("MISSING ON THIS MACHINE");
             }
-            UE_LOG(
-                LogMochiPhysics,
+            SDR_LOG(
                 Error,
-                TEXT("[%hs]   sensor '%hs' (type '%hs') on link '%hs' reads params '%s' -- %s"),
-                __FUNCTION__,
+                TEXT("  Sensor '%hs' (type '%hs') on link '%hs' reads params '%s' -- %s"),
                 Sensor.name.c_str(),
                 Sensor.type.c_str(),
                 Link.name.c_str(),
@@ -544,11 +517,11 @@ USuperDexBotComponent::EBotScaleFit USuperDexBotComponent::ResolveUniformBotScal
 
 bool USuperDexBotComponent::SpawnBot(const FTransform& WorldFromRoot, float Scale) {
   if (ArticulatedActorObject || BotPtr) {
-    UE_LOG(LogMochiPhysics, Warning, TEXT("[%hs] %s already has a bot"), __FUNCTION__, *GetName());
+    SDR_LOG(Warning, TEXT("%s already has a bot"), *GetName());
     return false;
   }
   if (!(Scale > 0.f) || !FMath::IsFinite(Scale)) {
-    UE_LOG(LogMochiPhysics, Error, TEXT("[%hs] invalid scale %f"), __FUNCTION__, Scale);
+    SDR_LOG(Error, TEXT("Invalid scale %f"), Scale);
     return false;
   }
   SetWorldLocationAndRotation(WorldFromRoot.GetLocation(), WorldFromRoot.GetRotation());
@@ -564,11 +537,11 @@ bool USuperDexBotComponent::IsBotSpawned() const {
 
 bool USuperDexBotComponent::BindToExistingBot(superdex::robotics::Bot* SceneBot) {
   if (!SceneBot) {
-    UE_LOG(LogMochiPhysics, Warning, TEXT("[%hs] SceneBot is null"), __FUNCTION__);
+    SDR_LOG(Warning, TEXT("SceneBot is null"));
     return false;
   }
   if (ArticulatedActorObject || BotPtr) {
-    UE_LOG(LogMochiPhysics, Warning, TEXT("[%hs] %s already has a bot"), __FUNCTION__, *GetName());
+    SDR_LOG(Warning, TEXT("%s already has a bot"), *GetName());
     return false;
   }
   const UGameInstance* GameInstance = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
@@ -576,7 +549,7 @@ bool USuperDexBotComponent::BindToExistingBot(superdex::robotics::Bot* SceneBot)
       GameInstance ? GameInstance->GetSubsystem<UMochiGameInstanceSubsystem>() : nullptr;
   UMochiSceneObject* SceneObject = Subsystem ? Subsystem->GetScene() : nullptr;
   if (!SceneObject || !SceneObject->IsValid()) {
-    UE_LOG(LogMochiPhysics, Warning, TEXT("[%hs] no valid Mochi scene"), __FUNCTION__);
+    SDR_LOG(Warning, TEXT("No valid Mochi scene"));
     return false;
   }
 
@@ -612,11 +585,7 @@ bool USuperDexBotComponent::BindToExistingBot(superdex::robotics::Bot* SceneBot)
   });
   SceneObject->WaitForQueuedCommands();
   if (!ActorHandle.IsValid()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("[%hs] scene bot has no valid articulated actor"),
-        __FUNCTION__);
+    SDR_LOG(Warning, TEXT("Scene bot has no valid articulated actor"));
     BorrowedActorUserData.Reset();
     return false;
   }
@@ -636,11 +605,7 @@ bool USuperDexBotComponent::BindToExistingBot(superdex::robotics::Bot* SceneBot)
       bEnableContacts && bSkinGeneratesContacts,
       SceneObject);
   if (!ArticulatedActorObject || !ArticulatedActorObject->IsValid()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("[%hs] failed to wrap the scene bot's articulated actor"),
-        __FUNCTION__);
+    SDR_LOG(Error, TEXT("Failed to wrap the scene bot's articulated actor"));
     ArticulatedActorObject = nullptr;
     // Setup stamps user data as it walks the actor tree, so a failure partway through still
     // leaves part of it overwritten.
@@ -670,11 +635,9 @@ bool USuperDexBotComponent::BindToExistingBot(superdex::robotics::Bot* SceneBot)
     bHidMeshForSceneBot = true;
   }
 
-  UE_LOG(
-      LogMochiPhysics,
+  SDR_LOG(
       Display,
-      TEXT("[%hs] %s/%s now posing from scene bot '%hs'"),
-      __FUNCTION__,
+      TEXT("%s/%s now posing from scene bot '%hs'"),
       *GetNameSafe(GetOwner()),
       *GetName(),
       SceneBot->GetName());
@@ -848,14 +811,12 @@ void USuperDexBotComponent::WarnOnUnmatchedLinkBones(const TArray<FName>& LinkNa
       UnmatchedList += (i == 0 ? TEXT("") : TEXT(", "));
       UnmatchedList += UnmatchedLinks[i].ToString();
     }
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Warning,
         TEXT(
-            "[%hs] %d of %d bot links have no matching bone on skeletal mesh '%s' (on '%s'); these "
+            "%d of %d bot links have no matching bone on skeletal mesh '%s' (on '%s'); these "
             "links cannot be posed because Mochi drives the mesh by bone name. An override mesh "
             "must name its bones after the bot's links (extra bones are fine). Unmatched: %s"),
-        __FUNCTION__,
         UnmatchedLinks.Num(),
         LinkNames.Num(),
         *GetNameSafe(Mesh),

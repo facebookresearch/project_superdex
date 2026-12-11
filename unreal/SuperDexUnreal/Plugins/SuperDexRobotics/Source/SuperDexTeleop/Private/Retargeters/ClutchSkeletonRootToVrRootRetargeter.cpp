@@ -124,8 +124,7 @@ bool UClutchSkeletonRootToVrRootRetargeter::SetClutchEnabled(bool bNewClutchEnab
     }
     CollectUnreadyClutchConsumers(*GetOwner(), *this, Reasons);
     if (!Reasons.IsEmpty()) {
-      UE_LOG(
-          LogSuperDexTeleop,
+      SDT_LOG(
           Display,
           TEXT("[%s] Clutch-in requested; not ready: %s."),
           *GetNameSafe(GetOwner()),
@@ -355,8 +354,7 @@ bool UClutchSkeletonRootToVrRootRetargeter::InitializeClutchBasedOnLeafBoneInter
   }
 
   if (PosableWithName.IsEmpty()) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Error,
         TEXT(
             "ClutchPoseTransformer [%s] was passed an empty string for leaf initialization. Stopping intialization."),
@@ -369,8 +367,7 @@ bool UClutchSkeletonRootToVrRootRetargeter::InitializeClutchBasedOnLeafBoneInter
   if (RobotArmPosablePtr == nullptr) {
     // Stop trying to initialize if the component literally does not exist
     // Going to assume that we are not dynamically constructing our robots during runtime
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Error,
         TEXT(
             "ClutchPoseTransformer [%s] could not find component with name [%s] to initialize from. Stopping intialization."),
@@ -388,8 +385,7 @@ bool UClutchSkeletonRootToVrRootRetargeter::InitializeClutchBasedOnLeafBoneInter
 
   USkinnedAsset const* const PoseableAsset = RobotArmPosablePtr->GetSkinnedAsset();
   if (PoseableAsset == nullptr) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Error,
         TEXT(
             "ClutchPoseTransformer [%s] identified component with name [%s] as having no skeletal mesh. Stopping intialization."),
@@ -401,8 +397,7 @@ bool UClutchSkeletonRootToVrRootRetargeter::InitializeClutchBasedOnLeafBoneInter
   FReferenceSkeleton const& Skele = PoseableAsset->GetRefSkeleton();
   int NumBones = Skele.GetNum();
   if (NumBones == 0) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Error,
         TEXT(
             "ClutchPoseTransformer [%s] identified component with name [%s] as having 0 bones in its skeleton. Stopping intialization."),
@@ -422,8 +417,7 @@ bool UClutchSkeletonRootToVrRootRetargeter::InitializeClutchBasedOnLeafBoneInter
     }
   }
   if ((LeafBones.Num() != 1) && (InitializeClutchRelativeToBoneIndex < 0)) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Error,
         TEXT(
             "ClutchPoseTransformer [%s] identified component with name [%s] as having more than one [%d] leaf bones. Cannot determine end effector pose. Stopping intialization."),
@@ -458,8 +452,7 @@ bool UClutchSkeletonRootToVrRootRetargeter::InitializeClutchBasedOnLeafBoneInter
   FTransform ClutchToRoot = InitializeClutchSkeletonRootToPoseableEndEffector * EndEffectorToWorld *
       VrRootToWorld.Inverse();
   SetClutchedSkeletonRootToVrRoot(ClutchToRoot);
-  UE_LOG(
-      LogSuperDexTeleop,
+  SDT_LOG(
       Log,
       TEXT(
           "ClutchPoseTransformer [%s] succeeded in initialization from leaf bone [%s][%d] and UpdateClutchToLeafBoneTransform[%d]."),

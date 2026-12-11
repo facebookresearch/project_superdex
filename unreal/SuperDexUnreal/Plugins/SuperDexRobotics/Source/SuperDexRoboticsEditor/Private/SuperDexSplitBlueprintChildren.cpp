@@ -15,6 +15,7 @@
  */
 
 #include "SuperDexSplitBlueprintChildren.h"
+#include "SuperDexRoboticsEditorModule.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Components/ChildActorComponent.h"
@@ -38,8 +39,6 @@
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "UObject/Package.h"
-
-DEFINE_LOG_CATEGORY_STATIC(LogMochiSplit, Log, All);
 
 #define LOCTEXT_NAMESPACE "SuperDexSplitBlueprintChildren"
 
@@ -150,23 +149,13 @@ void CloneCosmeticDescendantsInto(
 // failure.
 UBlueprint* CreateChildBlueprintForUnit(USCS_Node const* SrcUnit, FString const& TargetPkgName) {
   if (FPackageName::DoesPackageExist(TargetPkgName)) {
-    UE_LOG(
-        LogMochiSplit,
-        Display,
-        TEXT("[%hs] Skipping existing asset: %s"),
-        __FUNCTION__,
-        *TargetPkgName);
+    SDRE_LOG(Display, TEXT("Skipping existing asset: %s"), *TargetPkgName);
     return Cast<UBlueprint>(UEditorAssetLibrary::LoadAsset(TargetPkgName));
   }
 
   UPackage* Pkg = CreatePackage(*TargetPkgName);
   if (Pkg == nullptr) {
-    UE_LOG(
-        LogMochiSplit,
-        Error,
-        TEXT("[%hs] CreatePackage failed for %s"),
-        __FUNCTION__,
-        *TargetPkgName);
+    SDRE_LOG(Error, TEXT("CreatePackage failed for %s"), *TargetPkgName);
     return nullptr;
   }
 
@@ -180,12 +169,7 @@ UBlueprint* CreateChildBlueprintForUnit(USCS_Node const* SrcUnit, FString const&
       UBlueprintGeneratedClass::StaticClass(),
       FName("SuperDexSplitBlueprintChildren"));
   if (NewBP == nullptr || NewBP->SimpleConstructionScript == nullptr) {
-    UE_LOG(
-        LogMochiSplit,
-        Error,
-        TEXT("[%hs] CreateBlueprint failed for %s"),
-        __FUNCTION__,
-        *TargetPkgName);
+    SDRE_LOG(Error, TEXT("CreateBlueprint failed for %s"), *TargetPkgName);
     return nullptr;
   }
 
@@ -274,12 +258,8 @@ void WalkAndSplit(
       UClass const* CAClass = CAC != nullptr ? CAC->GetChildActorClass() : nullptr;
       Rec.PrefabName = PrefabNameForChildActorClass(CAClass);
       if (Rec.PrefabName.IsEmpty()) {
-        UE_LOG(
-            LogMochiSplit,
-            Warning,
-            TEXT("[%hs] ChildActorComponent '%s' has no ChildActorClass - skipped."),
-            __FUNCTION__,
-            *NodeName);
+        SDRE_LOG(
+            Warning, TEXT("ChildActorComponent '%s' has no ChildActorClass - skipped."), *NodeName);
         ++Counts.Failed;
       } else {
         ++Counts.ChildActorsReferenced;
@@ -299,12 +279,7 @@ void WalkAndSplit(
         }
         OutSpawns.Add(Rec);
       } else {
-        UE_LOG(
-            LogMochiSplit,
-            Warning,
-            TEXT("[%hs] Failed to create child BP for '%s' - skipped."),
-            __FUNCTION__,
-            *NodeName);
+        SDRE_LOG(Warning, TEXT("Failed to create child BP for '%s' - skipped."), *NodeName);
         ++Counts.Failed;
       }
     }
@@ -425,12 +400,7 @@ void ExecuteSplitBlueprintChildren(UBlueprint* ParentBP) {
   bool const bWrote = FFileHelper::SaveStringToFile(
       TaskJson, *TaskDiskPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
   if (!bWrote) {
-    UE_LOG(
-        LogMochiSplit,
-        Error,
-        TEXT("[%hs] Failed to write task file: %s"),
-        __FUNCTION__,
-        *TaskDiskPath);
+    SDRE_LOG(Error, TEXT("Failed to write task file: %s"), *TaskDiskPath);
   }
 
   auto OnOpenLocation = [TaskDiskPath]() {

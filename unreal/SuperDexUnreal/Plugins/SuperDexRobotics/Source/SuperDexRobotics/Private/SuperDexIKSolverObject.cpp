@@ -15,6 +15,7 @@
  */
 
 #include "SuperDexIKSolverObject.h"
+#include "ISuperDexRoboticsModule.h"
 
 #include "MochiConversions.h"
 #include "MochiPhysicsModule.h"
@@ -63,10 +64,9 @@ mochi::DynamicArray<superdex::robotics::BotIKJointCouplingParams> ConvertLegacyB
       superdex::robotics::BotIK::ValidateJointCouplings(Prefab, {&Native, 1}, Error);
     }
     if (!bLegacyValid || !Error.IsOK()) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDR_LOG(
           Warning,
-          TEXT("USuperDexIKSolverObject::[%s] ignoring joint coupling [%s]->[%s]: %hs"),
+          TEXT("IK solver [%s]: Ignoring joint coupling [%s]->[%s]: %hs"),
           *SolverName,
           *Coupling.JointAName.ToString(),
           *Coupling.JointBName.ToString(),
@@ -109,7 +109,7 @@ USuperDexIKSolverObject* USuperDexIKSolverObject::CreateBotIKSolver(
   }
   mochi::DynamicString Diagnostic;
   if (!superdex::robotics::ValidateIKConfig(Config, Diagnostic)) {
-    UE_LOG(LogMochiPhysics, Warning, TEXT("OutputBot IK config invalid: %hs"), Diagnostic.c_str());
+    SDR_LOG(Warning, TEXT("OutputBot IK config invalid: %hs"), Diagnostic.c_str());
     return nullptr;
   }
   superdex::robotics::BotPrefab Prefab = OutputBot->GetBotPrefab();
@@ -119,8 +119,7 @@ USuperDexIKSolverObject* USuperDexIKSolverObject::CreateBotIKSolver(
   }
   for (superdex::robotics::BotIKGoalConfig const& Goal : Config.goals) {
     if (superdex::robotics::FindLinkIndexByName(Prefab, Goal.outputBotLink) == INDEX_NONE) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDR_LOG(
           Warning,
           TEXT("OutputBot IK config source link not found: %hs"),
           Goal.outputBotLink.c_str());
@@ -137,8 +136,7 @@ USuperDexIKSolverObject* USuperDexIKSolverObject::CreatePreparedBotIKSolver(
     mochi::Span<superdex::robotics::BotIKJointCouplingConfig const> JointCouplings) {
   mochi::DynamicString Diagnostic;
   if (!superdex::robotics::ValidateIKJointCouplings(Prefab, JointCouplings, Diagnostic)) {
-    UE_LOG(
-        LogMochiPhysics, Warning, TEXT("Bot IK joint couplings invalid: %hs"), Diagnostic.c_str());
+    SDR_LOG(Warning, TEXT("Bot IK joint couplings invalid: %hs"), Diagnostic.c_str());
     return nullptr;
   }
   mochi::DynamicArray<superdex::robotics::BotIKJointCouplingParams> NativeCouplings =
@@ -153,7 +151,7 @@ USuperDexIKSolverObject* USuperDexIKSolverObject::CreatePreparedBotIKSolver(
       Loader,
       Error);
   if (!Error.IsOK() || !Native) {
-    UE_LOG(LogMochiPhysics, Warning, TEXT("Bot IK creation failed: %hs"), Error.GetDescription());
+    SDR_LOG(Warning, TEXT("Bot IK creation failed: %hs"), Error.GetDescription());
     superdex::robotics::BotIK::Destroy(Native);
     return nullptr;
   }
@@ -201,7 +199,7 @@ bool USuperDexIKSolverObject::SetBotGoal(
       mochi::IsFinite(PositionStiffness) && PositionStiffness >= 0 &&
       mochi::IsFinite(RotationStiffness) && RotationStiffness >= 0;
   if (!bValid) {
-    UE_LOG(LogMochiPhysics, Warning, TEXT("Bot IK attachment goal update has invalid input"));
+    SDR_LOG(Warning, TEXT("Bot IK attachment goal update has invalid input"));
     return false;
   }
   mochi::Error Error;
@@ -226,8 +224,7 @@ bool USuperDexIKSolverObject::SetBotGoal(
     NativeIK->ClearRotationGoal(OutputBotLinkIndex, Error);
   }
   if (!Error.IsOK()) {
-    UE_LOG(
-        LogMochiPhysics, Warning, TEXT("Bot IK goal update failed: %hs"), Error.GetDescription());
+    SDR_LOG(Warning, TEXT("Bot IK goal update failed: %hs"), Error.GetDescription());
   }
   return Error.IsOK();
 }
@@ -245,11 +242,7 @@ bool USuperDexIKSolverObject::SetBotInputConfiguration(
   NativeIK->SetInputBotConfiguration(
       InputBot, Configuration, WorldFrameFromInputBaseFrame, InputBotScale, Goals, Error);
   if (!Error.IsOK()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("Bot IK input configuration update failed: %hs"),
-        Error.GetDescription());
+    SDR_LOG(Warning, TEXT("Bot IK input configuration update failed: %hs"), Error.GetDescription());
   }
   return Error.IsOK();
 }
@@ -263,7 +256,7 @@ bool USuperDexIKSolverObject::SolveBotIK(bool& bOutGoalsReached) {
   bOutGoalsReached = NativeIK->SolveIK(Error);
   if (!Error.IsOK()) {
     bOutGoalsReached = false;
-    UE_LOG(LogMochiPhysics, Warning, TEXT("Bot IK solve failed: %hs"), Error.GetDescription());
+    SDR_LOG(Warning, TEXT("Bot IK solve failed: %hs"), Error.GetDescription());
     return false;
   }
   UpdateBotResults();
@@ -305,8 +298,7 @@ bool USuperDexIKSolverObject::CopyOutputBotFKAtJointConfiguration(
   }
   NativeIK->SetJointPositions(Before, Error);
   if (!Error.IsOK()) {
-    UE_LOG(
-        LogMochiPhysics, Error, TEXT("Could not restore the private BotIK warm start after FK."));
+    SDR_LOG(Error, TEXT("Could not restore the private BotIK warm start after FK."));
     return false;
   }
   OutWorldFromLinks = MoveTemp(Snapshot);
@@ -326,11 +318,7 @@ USuperDexIKSolverObject* USuperDexIKSolverObject::CreateIKSolver(
   MOCHI_PROFILE_SCOPE();
   // check that outer is valid
   if (Outer == nullptr) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT(
-            "USuperDexIKSolverObject::Failed to create USuperDexIKSolverObject because Outer was null!"))
+    SDR_LOG(Error, TEXT("Failed to create USuperDexIKSolverObject because Outer was null!"))
     return nullptr;
   }
 
@@ -361,11 +349,7 @@ USuperDexIKSolverObject* USuperDexIKSolverObject::CreateIKSolver(
         Loader,
         Error);
     if (!Error.IsOK()) {
-      UE_LOG(
-          LogMochiPhysics,
-          Error,
-          TEXT("USuperDexIKSolverObject::Failed to add bot to IK solver scene: %hs"),
-          Error.GetDescription());
+      SDR_LOG(Error, TEXT("Failed to add bot to IK solver scene: %hs"), Error.GetDescription());
       return nullptr;
     }
 
@@ -374,11 +358,10 @@ USuperDexIKSolverObject* USuperDexIKSolverObject::CreateIKSolver(
         !bFixedBase && Prefab.joints[0].type == mochi::ArticulatedJointType::Free ? 6 : 0;
     IKSolverObj->NumMochiBaseDofs = bFixedBase ? 0 : 6;
     if (!bFixedBase && IKSolverObj->NumBotBaseDofs == 0) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDR_LOG(
           Warning,
           TEXT(
-              "USuperDexIKSolverObject::[%s] was created with bFixedBase=false but the"
+              "[%s] was created with bFixedBase=false but the"
               " articulation has a welded root, so GetSolvedDofs() will drop 6 real joint dofs."
               " Set bUseFixedArticulationBase on the IK params to solve this articulation"
               " correctly."),
@@ -390,11 +373,7 @@ USuperDexIKSolverObject* USuperDexIKSolverObject::CreateIKSolver(
 
   const UMochiArticulation* ArticulationAsset = Cast<UMochiArticulation>(Articulation);
   if (!ArticulationAsset) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT(
-            "USuperDexIKSolverObject::Articulation was not a UMochiArticulation or USuperDexBot!"));
+    SDR_LOG(Error, TEXT("Articulation was not a UMochiArticulation or USuperDexBot!"));
     return nullptr;
   }
 
@@ -410,11 +389,10 @@ USuperDexIKSolverObject* USuperDexIKSolverObject::CreateIKSolver(
   if (ArticulationAsset) {
     // UMochiArticulation path: use CreateArticulation directly
     if (bExcludeCollisionShapes) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDR_LOG(
           Warning,
           TEXT(
-              "USuperDexIKSolverObject::[%s] bExcludeCollisionShapes is not supported for"
+              "[%s] bExcludeCollisionShapes is not supported for"
               " UMochiArticulation; building with collision geometry. Use a USuperDexBot"
               " articulation to exclude collision shapes from the IK solve."),
           *SolverName);
@@ -483,11 +461,10 @@ USuperDexIKSolverObject* USuperDexIKSolverObject::CreateIKSolver(
           // but we keep stripping 6, so GetSolvedDofs() returns the wrong slice. Harmless while the
           // caller never solves; if you hit this, fix the caller rather than this line, since other
           // callers depend on the current slicing.
-          UE_LOG(
-              LogMochiPhysics,
+          SDR_LOG(
               Warning,
               TEXT(
-                  "USuperDexIKSolverObject::[%s] was created with bFixedBase=false but the"
+                  "[%s] was created with bFixedBase=false but the"
                   " articulation has a welded root, so GetSolvedDofs() will drop 6 real joint dofs."
                   " Set bUseFixedArticulationBase on the IK params to solve this articulation"
                   " correctly."),
@@ -557,10 +534,9 @@ USuperDexIKSolverObject* USuperDexIKSolverObject::CreateIKSolver(
             Rejection = TEXT("Stiffness must be finite and positive");
           }
           if (Rejection) {
-            UE_LOG(
-                LogMochiPhysics,
+            SDR_LOG(
                 Warning,
-                TEXT("USuperDexIKSolverObject::[%s] ignoring joint coupling [%s]->[%s]: %s."),
+                TEXT("[%s] ignoring joint coupling [%s]->[%s]: %s."),
                 *SolverName,
                 *Coupling.JointAName.ToString(),
                 *Coupling.JointBName.ToString(),
@@ -593,11 +569,9 @@ USuperDexIKSolverObject* USuperDexIKSolverObject::CreateIKSolver(
                 ArticulatedActor, TransmissionIndex, ActuatorParams, CouplingErr);
           }
           if (!CouplingErr.IsOK()) {
-            UE_LOG(
-                LogMochiPhysics,
+            SDR_LOG(
                 Error,
-                TEXT(
-                    "USuperDexIKSolverObject::[%s] failed to create joint coupling [%s]->[%s]: %s"),
+                TEXT("[%s] failed to create joint coupling [%s]->[%s]: %s"),
                 *SolverName,
                 *Coupling.JointAName.ToString(),
                 *Coupling.JointBName.ToString(),
@@ -637,18 +611,13 @@ void USuperDexIKSolverObject::CreatePositionTargetForLink(
     FVector TargetPositionToWorld,
     float Weight) {
   if (!bIsInitialized) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("USuperDexIKSolverObject::Cannot create goals on uninitialized IKSolver."));
+    SDR_LOG(Error, TEXT("Cannot create goals on uninitialized IKSolver."));
     return;
   }
   if (LinkIndex < 0 || LinkIndex > NumLinks - 1) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Error,
-        TEXT(
-            "USuperDexIKSolverObject::Attempted to create target for out of bounds link index. Returning without action."));
+        TEXT("Attempted to create target for out of bounds link index. Returning without action."));
     return;
   }
   mochi::Error Err;
@@ -674,11 +643,7 @@ void USuperDexIKSolverObject::CreatePositionTargetForLink(
     MochiSceneObject->WaitForQueuedCommands();
   }
   if (!Err.IsOK()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("USuperDexIKSolverObject::failure to create constraint: %s"),
-        *FString(Err.GetDescription()));
+    SDR_LOG(Error, TEXT("Failure to create constraint: %s"), *FString(Err.GetDescription()));
   }
 }
 
@@ -688,18 +653,13 @@ void USuperDexIKSolverObject::CreateRotationTargetForLink(
     FQuat TargetRotationToWorld,
     float Weight) {
   if (!bIsInitialized) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("USuperDexIKSolverObject::Cannot create goals on uninitialized IKSolver."));
+    SDR_LOG(Error, TEXT("Cannot create goals on uninitialized IKSolver."));
     return;
   }
   if (LinkIndex < 0 || LinkIndex > NumLinks - 1) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Error,
-        TEXT(
-            "USuperDexIKSolverObject::Attempted to create target for out of bounds link index. Returning without action."));
+        TEXT("Attempted to create target for out of bounds link index. Returning without action."));
     return;
   }
   mochi::Error Err;
@@ -725,28 +685,19 @@ void USuperDexIKSolverObject::CreateRotationTargetForLink(
     MochiSceneObject->WaitForQueuedCommands();
   }
   if (!Err.IsOK()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("USuperDexIKSolverObject::failure to create constraint: %s"),
-        *FString(Err.GetDescription()));
+    SDR_LOG(Error, TEXT("Failure to create constraint: %s"), *FString(Err.GetDescription()));
   }
 }
 
 void USuperDexIKSolverObject::ClearPositionTargetForLink(int LinkIndex) {
   if (!bIsInitialized) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("USuperDexIKSolverObject::Cannot clear goals on uninitialized IKSolver."));
+    SDR_LOG(Error, TEXT("Cannot clear goals on uninitialized IKSolver."));
     return;
   }
   if (LinkIndex < 0 || LinkIndex > NumLinks - 1) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Error,
-        TEXT(
-            "USuperDexIKSolverObject::Attempted to clear goals for out of bounds link index. Returning without action."));
+        TEXT("Attempted to clear goals for out of bounds link index. Returning without action."));
     return;
   }
   mochi::Error Err;
@@ -761,27 +712,18 @@ void USuperDexIKSolverObject::ClearPositionTargetForLink(int LinkIndex) {
     MochiSceneObject->WaitForQueuedCommands();
   }
   if (!Err.IsOK()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("USuperDexIKSolverObject::Could not clear IK target from link. %s"),
-        *FString(Err.GetDescription()));
+    SDR_LOG(Error, TEXT("Could not clear IK target from link. %s"), *FString(Err.GetDescription()));
   }
 }
 void USuperDexIKSolverObject::ClearRotationTargetForLink(int LinkIndex) {
   if (!bIsInitialized) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("USuperDexIKSolverObject::Cannot clear goals on uninitialized IKSolver."));
+    SDR_LOG(Error, TEXT("Cannot clear goals on uninitialized IKSolver."));
     return;
   }
   if (LinkIndex < 0 || LinkIndex > NumLinks - 1) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Error,
-        TEXT(
-            "USuperDexIKSolverObject::Attempted to clear goals for out of bounds link index. Returning without action."));
+        TEXT("Attempted to clear goals for out of bounds link index. Returning without action."));
     return;
   }
   mochi::Error Err;
@@ -796,20 +738,13 @@ void USuperDexIKSolverObject::ClearRotationTargetForLink(int LinkIndex) {
     MochiSceneObject->WaitForQueuedCommands();
   }
   if (!Err.IsOK()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("USuperDexIKSolverObject::Could not clear IK target from link. %s"),
-        *FString(Err.GetDescription()));
+    SDR_LOG(Error, TEXT("Could not clear IK target from link. %s"), *FString(Err.GetDescription()));
   }
 }
 
 void USuperDexIKSolverObject::ClearAllTargets() {
   if (!bIsInitialized) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("USuperDexIKSolverObject::Cannot clear goals on uninitialized IKSolver."));
+    SDR_LOG(Error, TEXT("Cannot clear goals on uninitialized IKSolver."));
     return;
   }
   mochi::Error ErrPos;
@@ -828,10 +763,9 @@ void USuperDexIKSolverObject::ClearAllTargets() {
     MochiSceneObject->WaitForQueuedCommands();
   }
   if ((!ErrPos.IsOK()) || (!ErrRot.IsOK())) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Error,
-        TEXT("USuperDexIKSolverObject::Could not clear IK target from link. pos[%s] rot[%s]"),
+        TEXT("Could not clear IK target from link. pos[%s] rot[%s]"),
         *FString(ErrPos.GetDescription()),
         *FString(ErrRot.GetDescription()));
   }
@@ -839,7 +773,7 @@ void USuperDexIKSolverObject::ClearAllTargets() {
 
 bool USuperDexIKSolverObject::SolveIK() {
   if (!IsValid()) {
-    UE_LOG(LogMochiPhysics, Error, TEXT("USuperDexIKSolverObject::Cannot solve uninitialized IK."));
+    SDR_LOG(Error, TEXT("Cannot solve uninitialized IK."));
     return false;
   }
   bool bGoalsReached = false;
@@ -858,11 +792,7 @@ bool USuperDexIKSolverObject::SolveIK() {
     MochiSceneObject->WaitForQueuedCommands();
   }
   if (!Err.IsOK()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("USuperDexIKSolverObject::Error during solve. %s"),
-        *FString(Err.GetDescription()));
+    SDR_LOG(Error, TEXT("Error during solve. %s"), *FString(Err.GetDescription()));
   }
   return bGoalsReached;
 }

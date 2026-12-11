@@ -48,15 +48,14 @@ ASuperDexRecorder* ASuperDexRecorder::GetActiveRecorder(const UObject* WorldCont
 
 bool ASuperDexRecorder::StartRecording() {
   if (!bIsActiveRecorder) {
-    UE_LOG(
-        LogSuperDexRecorder,
+    SDREC_LOG(
         Error,
         TEXT("%s doesn't record: another SuperDex Recorder records this world."),
         *GetActorNameOrLabel());
     return false;
   }
   if (IsRecording()) {
-    UE_LOG(LogSuperDexRecorder, Warning, TEXT("%s is already recording."), *GetActorNameOrLabel());
+    SDREC_LOG(Warning, TEXT("%s is already recording."), *GetActorNameOrLabel());
     return false;
   }
   if (!Recorder.IsValid()) {
@@ -72,8 +71,7 @@ bool ASuperDexRecorder::StartRecording() {
   const bool bFallBackToSceneArchive =
       bExportLiveScene && Config.SceneArchivePath.IsEmpty() && !SceneArchive.FilePath.IsEmpty();
   if (bFallBackToSceneArchive) {
-    UE_LOG(
-        LogSuperDexRecorder,
+    SDREC_LOG(
         Warning,
         TEXT("%s records with SceneArchive %s instead: it may not match the live scene."),
         *GetActorNameOrLabel(),
@@ -256,8 +254,7 @@ FString ASuperDexRecorder::GetOrExportLiveSceneArchive() {
       ExportName;
   if (!USuperDexRoboticsFunctionLibrary::ExportSuperDexBotScene(
           this, ExportName, StagingDirectory, /*bCaptureLiveScene=*/true)) {
-    UE_LOG(
-        LogSuperDexRecorder,
+    SDREC_LOG(
         Warning,
         TEXT("%s couldn't export the live scene; see the log above."),
         *GetActorNameOrLabel());
@@ -266,15 +263,10 @@ FString ASuperDexRecorder::GetOrExportLiveSceneArchive() {
   // The archive holds everything the export staged.
   IFileManager::Get().DeleteDirectory(*StagingDirectory, /*RequireExists=*/false, /*Tree=*/true);
   LiveSceneArchivePath = StagingDirectory + TEXT(".superdex_scene_archive");
-  UE_LOG(
-      LogSuperDexRecorder,
-      Log,
-      TEXT("%s exported the live scene to %s"),
-      *GetActorNameOrLabel(),
-      *LiveSceneArchivePath);
+  SDREC_LOG(
+      Log, TEXT("%s exported the live scene to %s"), *GetActorNameOrLabel(), *LiveSceneArchivePath);
   if (!SceneArchive.FilePath.IsEmpty()) {
-    UE_LOG(
-        LogSuperDexRecorder,
+    SDREC_LOG(
         Warning,
         TEXT("%s ignores SceneArchive %s: it records the live scene's archive."),
         *GetActorNameOrLabel(),

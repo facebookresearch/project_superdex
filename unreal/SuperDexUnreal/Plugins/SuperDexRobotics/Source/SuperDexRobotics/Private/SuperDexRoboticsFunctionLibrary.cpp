@@ -15,6 +15,7 @@
  */
 
 #include "SuperDexRoboticsFunctionLibrary.h"
+#include "ISuperDexRoboticsModule.h"
 
 #include "SuperDexBotComponent.h"
 
@@ -144,11 +145,10 @@ void CollectRoboperatorClassKeys(UObject* Session, FRoboperatorExportBindings& O
       Session->GetClass()->FindPropertyByName(ResolvedRoboperatorClassesProperty);
   const FMapProperty* MapProperty = CastField<FMapProperty>(Property);
   if (!MapProperty) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Warning,
         TEXT(
-            "ExportSuperDexBotScene: '%s' exposes no ResolvedRoboperatorClasses map (found %s); exporting no roboperatorClass."),
+            "'%s' exposes no ResolvedRoboperatorClasses map (found %s); exporting no roboperatorClass."),
         *Session->GetClass()->GetName(),
         Property ? *Property->GetClass()->GetName() : TEXT("nothing"));
     return;
@@ -158,11 +158,10 @@ void CollectRoboperatorClassKeys(UObject* Session, FRoboperatorExportBindings& O
   // pointer-compatible TSubclassOf<AActor> spelling below, so it can then be read directly.
   if (!CastField<FStrProperty>(MapProperty->KeyProp) ||
       !CastField<FClassProperty>(MapProperty->ValueProp)) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Warning,
         TEXT(
-            "ExportSuperDexBotScene: ResolvedRoboperatorClasses is <%s, %s>, not <FString, TSubclassOf<>>; exporting no roboperatorClass."),
+            "ResolvedRoboperatorClasses is <%s, %s>, not <FString, TSubclassOf<>>; exporting no roboperatorClass."),
         *MapProperty->KeyProp->GetClass()->GetName(),
         *MapProperty->ValueProp->GetClass()->GetName());
     return;
@@ -170,11 +169,10 @@ void CollectRoboperatorClassKeys(UObject* Session, FRoboperatorExportBindings& O
   const TMap<FString, TSubclassOf<AActor>>& Map =
       *MapProperty->ContainerPtrToValuePtr<TMap<FString, TSubclassOf<AActor>>>(Session);
   if (Map.IsEmpty()) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Warning,
         TEXT(
-            "ExportSuperDexBotScene: '%s' resolved no roboperator classes; exporting no roboperatorClass. "
+            "'%s' resolved no roboperator classes; exporting no roboperatorClass. "
             "Give the session roboperator classes to have the scene name its rigs."),
         *Session->GetName());
     return;
@@ -187,11 +185,9 @@ void CollectRoboperatorClassKeys(UObject* Session, FRoboperatorExportBindings& O
       continue;
     }
     if (const FString* Existing = OutBindings.KeyByRoboperatorClass.Find(Class)) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDR_LOG(
           Warning,
-          TEXT(
-              "ExportSuperDexBotScene: Roboperator classes name blueprint '%s' as both '%s' and '%s'; exporting '%s'."),
+          TEXT("Roboperator classes name blueprint '%s' as both '%s' and '%s'; exporting '%s'."),
           *Class->GetName(),
           **Existing,
           *Key,
@@ -288,10 +284,9 @@ TArray<FSuperDexSpawnablePrefabExportData> CollectSpawnablePrefabs(UWorld* World
     bFoundSpawnablePrefabOwner = true;
     UObject* PrefabSet = PrefabSetProp->GetObjectPropertyValue_InContainer(Actor);
     if (!PrefabSet) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDR_LOG(
           Warning,
-          TEXT("ExportSuperDexBotScene: Actor '%s' has no SpawnablePrefabSet data asset assigned."),
+          TEXT("Actor '%s' has no SpawnablePrefabSet data asset assigned."),
           *Actor->GetName());
       continue;
     }
@@ -299,22 +294,18 @@ TArray<FSuperDexSpawnablePrefabExportData> CollectSpawnablePrefabs(UWorld* World
     const FArrayProperty* SpawnablePrefabsProp =
         CastField<FArrayProperty>(PrefabSet->GetClass()->FindPropertyByName(TEXT("Prefabs")));
     if (!SpawnablePrefabsProp) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDR_LOG(
           Warning,
-          TEXT(
-              "ExportSuperDexBotScene: SpawnablePrefabSet on actor '%s' has no 'Prefabs' array property."),
+          TEXT("SpawnablePrefabSet on actor '%s' has no 'Prefabs' array property."),
           *Actor->GetName());
       continue;
     }
     const FStructProperty* EntryStructProp =
         CastField<FStructProperty>(SpawnablePrefabsProp->Inner);
     if (!EntryStructProp) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDR_LOG(
           Warning,
-          TEXT(
-              "ExportSuperDexBotScene: Actor '%s' has spawnable prefab property '%s' with non-struct entries."),
+          TEXT("Actor '%s' has spawnable prefab property '%s' with non-struct entries."),
           *Actor->GetName(),
           *SpawnablePrefabsProp->GetName());
       continue;
@@ -325,21 +316,18 @@ TArray<FSuperDexSpawnablePrefabExportData> CollectSpawnablePrefabs(UWorld* World
     const FClassProperty* ActorClassProp =
         CastField<FClassProperty>(EntryStructProp->Struct->FindPropertyByName(TEXT("ActorClass")));
     if (!PrefabNameProp || !ActorClassProp) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDR_LOG(
           Warning,
-          TEXT(
-              "ExportSuperDexBotScene: Actor '%s' has spawnable prefab entries without PrefabName/ActorClass fields."),
+          TEXT("Actor '%s' has spawnable prefab entries without PrefabName/ActorClass fields."),
           *Actor->GetName());
       continue;
     }
 
     const void* ArrayPtr = SpawnablePrefabsProp->ContainerPtrToValuePtr<void>(PrefabSet);
     FScriptArrayHelper ArrayHelper(SpawnablePrefabsProp, ArrayPtr);
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Log,
-        TEXT("ExportSuperDexBotScene: Found %d spawnable prefab entries on actor '%s'."),
+        TEXT("Found %d spawnable prefab entries on actor '%s'."),
         ArrayHelper.Num(),
         *Actor->GetName());
 
@@ -349,10 +337,9 @@ TArray<FSuperDexSpawnablePrefabExportData> CollectSpawnablePrefabs(UWorld* World
       UClass* ActorClass =
           Cast<UClass>(ActorClassProp->GetObjectPropertyValue_InContainer(EntryPtr));
       if (PrefabName.IsNone() || !ActorClass) {
-        UE_LOG(
-            LogMochiPhysics,
+        SDR_LOG(
             Warning,
-            TEXT("ExportSuperDexBotScene: Ignoring empty spawnable prefab entry %d on actor '%s'."),
+            TEXT("Ignoring empty spawnable prefab entry %d on actor '%s'."),
             Index,
             *Actor->GetName());
         continue;
@@ -362,20 +349,16 @@ TArray<FSuperDexSpawnablePrefabExportData> CollectSpawnablePrefabs(UWorld* World
       SpawnablePrefab.PrefabName = PrefabName;
       SpawnablePrefab.ActorClass = ActorClass;
       SpawnablePrefabs.Add(MoveTemp(SpawnablePrefab));
-      UE_LOG(
-          LogMochiPhysics,
+      SDR_LOG(
           Log,
-          TEXT("ExportSuperDexBotScene: Collected spawnable prefab '%s' for actor class '%s'."),
+          TEXT("Collected spawnable prefab '%s' for actor class '%s'."),
           *PrefabName.ToString(),
           *ActorClass->GetName());
     }
   }
 
   if (!bFoundSpawnablePrefabOwner) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("ExportSuperDexBotScene: No actor with SpawnablePrefabSet was found in the world."));
+    SDR_LOG(Warning, TEXT("No actor with SpawnablePrefabSet was found in the world."));
   }
 
   return SpawnablePrefabs;
@@ -391,7 +374,7 @@ bool USuperDexRoboticsFunctionLibrary::ExportSuperDexBotScene(
   UMochiGameInstanceSubsystem* const Subsys =
       UMochiPhysicsFunctionLibrary::GetMochiGameInstanceSubsystem(WorldContext);
   if (!Subsys || !Subsys->GetScene()) {
-    UE_LOG(LogMochiPhysics, Warning, TEXT("ExportSuperDexBotScene: No active Mochi scene."));
+    SDR_LOG(Warning, TEXT("No active Mochi scene."));
     return false;
   }
 
@@ -439,11 +422,10 @@ bool USuperDexRoboticsFunctionLibrary::ExportSuperDexBotScene(
   // component below is the roboperator whose slot and class key the scene should record.
   const FRoboperatorExportBindings RoboperatorBindings = CollectRoboperatorBindings(World);
   if (RoboperatorBindings.bFoundSession && RoboperatorBindings.SlotByRoboperator.IsEmpty()) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Warning,
         TEXT(
-            "ExportSuperDexBotScene: No spawned roboperators found, so the scene will declare no "
+            "No spawned roboperators found, so the scene will declare no "
             "slots. Start an episode before exporting if the scene should drive teleop."));
   }
 
@@ -469,11 +451,10 @@ bool USuperDexRoboticsFunctionLibrary::ExportSuperDexBotScene(
       } else {
         // An unmapped key would make the exported scene reject the session it was exported from,
         // so leave it empty and let the loading level pick the slot's default blueprint.
-        UE_LOG(
-            LogMochiPhysics,
+        SDR_LOG(
             Warning,
             TEXT(
-                "ExportSuperDexBotScene: Bot '%s' is driven by roboperator blueprint '%s', which "
+                "Bot '%s' is driven by roboperator blueprint '%s', which "
                 "this level's roboperator classes do not name (they name %s). Exporting no "
                 "roboperatorClass; add the blueprint to the session's roboperator classes to name it."),
             *Data.BotName,
@@ -495,11 +476,9 @@ bool USuperDexRoboticsFunctionLibrary::ExportSuperDexBotScene(
   }
 
   if (!bCaptureLiveScene && CollectedBots.IsEmpty() && SpawnablePrefabs.IsEmpty()) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDR_LOG(
         Warning,
-        TEXT(
-            "ExportSuperDexBotScene: No actors with USuperDexBotComponent or configured spawnable prefab classes found."));
+        TEXT("No actors with USuperDexBotComponent or configured spawnable prefab classes found."));
     ReapplyTaskSpawnedActorsOnNextTick(World);
     return false;
   }
@@ -521,11 +500,7 @@ bool USuperDexRoboticsFunctionLibrary::ExportSuperDexBotScene(
 
     mochi::prefab::ExportScene(Scene, "base_scene", TCHAR_TO_UTF8(*OutputDir), Params, Error);
     if (!Error.IsOK()) {
-      UE_LOG(
-          LogMochiPhysics,
-          Error,
-          TEXT("ExportSuperDexBotScene: Failed to export base scene: %hs"),
-          Error.ToString().c_str());
+      SDR_LOG(Error, TEXT("Failed to export base scene: %hs"), Error.ToString().c_str());
       return;
     }
     bBaseSceneExported = true;
@@ -550,10 +525,9 @@ bool USuperDexRoboticsFunctionLibrary::ExportSuperDexBotScene(
     AActor* SpawnedActor =
         World->SpawnActor<AActor>(SpawnablePrefab.ActorClass, FTransform::Identity);
     if (!IsValid(SpawnedActor)) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDR_LOG(
           Warning,
-          TEXT("ExportSuperDexBotScene: Failed to spawn export prefab actor for '%s'."),
+          TEXT("Failed to spawn export prefab actor for '%s'."),
           *SpawnablePrefab.PrefabName.ToString());
       continue;
     }
@@ -591,11 +565,9 @@ bool USuperDexRoboticsFunctionLibrary::ExportSuperDexBotScene(
       Data.ActorHandles = MoveTemp(SpawnableActorHandles);
       CollectedSpawnables.Add(MoveTemp(Data));
     } else {
-      UE_LOG(
-          LogMochiPhysics,
+      SDR_LOG(
           Warning,
-          TEXT(
-              "ExportSuperDexBotScene: Spawned export prefab actor for '%s' has no valid Mochi mesh actor."),
+          TEXT("Spawned export prefab actor for '%s' has no valid Mochi mesh actor."),
           *SpawnablePrefab.PrefabName.ToString());
     }
   }
@@ -627,11 +599,9 @@ bool USuperDexRoboticsFunctionLibrary::ExportSuperDexBotScene(
         }
       }
       if (!bAllActorsFound || SpawnableData.ActorHandles.IsEmpty()) {
-        UE_LOG(
-            LogMochiPhysics,
+        SDR_LOG(
             Warning,
-            TEXT(
-                "ExportSuperDexBotScene: Skipping spawnable prefab '%s' because one or more Mochi actors were not found."),
+            TEXT("Skipping spawnable prefab '%s' because one or more Mochi actors were not found."),
             *SpawnableData.PrefabName);
         continue;
       }
@@ -663,10 +633,9 @@ bool USuperDexRoboticsFunctionLibrary::ExportSuperDexBotScene(
                 TCHAR_TO_UTF8(*SpawnableData.SuperDexBotSourcePath))) {
           if (!IPlatformFile::GetPlatformPhysical().CopyFile(
                   *BotArchivePath, *SpawnableData.SuperDexBotSourcePath)) {
-            UE_LOG(
-                LogMochiPhysics,
+            SDR_LOG(
                 Error,
-                TEXT("ExportSuperDexBotScene: Failed to copy spawnable bot archive '%s' to '%s'."),
+                TEXT("Failed to copy spawnable bot archive '%s' to '%s'."),
                 *SpawnableData.SuperDexBotSourcePath,
                 *BotArchivePath);
             return;
@@ -677,10 +646,9 @@ bool USuperDexRoboticsFunctionLibrary::ExportSuperDexBotScene(
           ArchiveParams.dst = TCHAR_TO_UTF8(*BotArchivePath);
           superdex::robotics::ArchiveBot(ArchiveParams, Error);
           if (!Error.IsOK()) {
-            UE_LOG(
-                LogMochiPhysics,
+            SDR_LOG(
                 Error,
-                TEXT("ExportSuperDexBotScene: Failed to archive spawnable bot '%s' (%s): %hs"),
+                TEXT("Failed to archive spawnable bot '%s' (%s): %hs"),
                 *SpawnableData.PrefabName,
                 *SpawnableData.SuperDexBotSourcePath,
                 Error.ToString().c_str());
@@ -716,10 +684,9 @@ bool USuperDexRoboticsFunctionLibrary::ExportSuperDexBotScene(
             Params,
             Error);
         if (!Error.IsOK()) {
-          UE_LOG(
-              LogMochiPhysics,
+          SDR_LOG(
               Error,
-              TEXT("ExportSuperDexBotScene: Failed to export spawnable prefab '%s': %hs"),
+              TEXT("Failed to export spawnable prefab '%s': %hs"),
               *SpawnableData.PrefabName,
               Error.ToString().c_str());
           return;
@@ -770,10 +737,9 @@ bool USuperDexRoboticsFunctionLibrary::ExportSuperDexBotScene(
       if (superdex::robotics::IsBotArchivePath(TCHAR_TO_UTF8(*BotData.SuperDexBotSourcePath))) {
         if (!IPlatformFile::GetPlatformPhysical().CopyFile(
                 *BotArchivePath, *BotData.SuperDexBotSourcePath)) {
-          UE_LOG(
-              LogMochiPhysics,
+          SDR_LOG(
               Error,
-              TEXT("ExportSuperDexBotScene: Failed to copy bot archive '%s' to '%s'."),
+              TEXT("Failed to copy bot archive '%s' to '%s'."),
               *BotData.SuperDexBotSourcePath,
               *BotArchivePath);
           return;
@@ -784,10 +750,9 @@ bool USuperDexRoboticsFunctionLibrary::ExportSuperDexBotScene(
         ArchiveParams.dst = TCHAR_TO_UTF8(*BotArchivePath);
         superdex::robotics::ArchiveBot(ArchiveParams, Error);
         if (!Error.IsOK()) {
-          UE_LOG(
-              LogMochiPhysics,
+          SDR_LOG(
               Error,
-              TEXT("ExportSuperDexBotScene: Failed to archive bot '%s': %hs"),
+              TEXT("Failed to archive bot '%s': %hs"),
               *BotData.BotName,
               Error.ToString().c_str());
           return;
@@ -812,11 +777,7 @@ bool USuperDexRoboticsFunctionLibrary::ExportSuperDexBotScene(
     FString SceneFilePath = FPaths::Combine(OutputDir, ExportName + TEXT(".superdex_scene"));
     superdex::robotics::SaveToFile(Prefab, TCHAR_TO_UTF8(*SceneFilePath), Error);
     if (!Error.IsOK()) {
-      UE_LOG(
-          LogMochiPhysics,
-          Error,
-          TEXT("ExportSuperDexBotScene: Failed to save .superdex_scene: %hs"),
-          Error.ToString().c_str());
+      SDR_LOG(Error, TEXT("Failed to save .superdex_scene: %hs"), Error.ToString().c_str());
       return;
     }
 
@@ -826,11 +787,7 @@ bool USuperDexRoboticsFunctionLibrary::ExportSuperDexBotScene(
       TUniquePtr<IFileHandle> MarkerHandle(
           IPlatformFile::GetPlatformPhysical().OpenWrite(*RootMarkerPath));
       if (!MarkerHandle) {
-        UE_LOG(
-            LogMochiPhysics,
-            Error,
-            TEXT("ExportSuperDexBotScene: Failed to write .superdex_root marker at %s"),
-            *RootMarkerPath);
+        SDR_LOG(Error, TEXT("Failed to write .superdex_root marker at %s"), *RootMarkerPath);
         return;
       }
     }
@@ -842,19 +799,11 @@ bool USuperDexRoboticsFunctionLibrary::ExportSuperDexBotScene(
     ArchiveParams.dst = TCHAR_TO_UTF8(*ArchivePath);
     superdex::robotics::ArchiveBotScene(ArchiveParams, Error);
     if (!Error.IsOK()) {
-      UE_LOG(
-          LogMochiPhysics,
-          Error,
-          TEXT("ExportSuperDexBotScene: Failed to create scene archive: %hs"),
-          Error.ToString().c_str());
+      SDR_LOG(Error, TEXT("Failed to create scene archive: %hs"), Error.ToString().c_str());
       return;
     }
 
-    UE_LOG(
-        LogMochiPhysics,
-        Log,
-        TEXT("ExportSuperDexBotScene: Successfully exported to %s"),
-        *ArchivePath);
+    SDR_LOG(Log, TEXT("Successfully exported to %s"), *ArchivePath);
     bSuccess = true;
   });
   Subsys->GetScene()->WaitForQueuedCommands();
@@ -877,7 +826,7 @@ bool USuperDexRoboticsFunctionLibrary::ExportSuperDexBotScene(
     const FString&,
     const FString&,
     bool) {
-  UE_LOG(LogMochiPhysics, Warning, TEXT("ExportSuperDexBotScene: only editor builds can export."));
+  SDR_LOG(Warning, TEXT("Only editor builds can export."));
   return false;
 }
 #endif

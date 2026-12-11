@@ -84,15 +84,11 @@ void FSuperDexRoboticsModule::StartupModule() {
   FPlatformProcess::PopDllDirectory(*BinariesDirectory);
 
   if (!SuperDexRoboticsDllHandle) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("FSuperDexRoboticsModule::StartupModule failed to load %s"),
-        *DllName);
+    SDR_LOG(Error, TEXT("Failed to load %s"), *DllName);
     return;
   }
 
-  // superdex_robotics has its own copy of Mochi's log callback, which SuperDexPhysics' UE_LOG
+  // superdex_robotics has its own copy of Mochi's log callback, which SuperDexPhysics' Unreal log
   // routing does not reach. Forward to mochi_physics' callback at log time, so the routing
   // SuperDexPhysics installs applies whenever it is set.
   superdex::robotics::SetLibraryLogCallback(
@@ -102,7 +98,7 @@ void FSuperDexRoboticsModule::StartupModule() {
 }
 
 void FSuperDexRoboticsModule::ShutdownModule() {
-  UE_LOG(LogMochiPhysics, Display, TEXT("FSuperDexRoboticsModule::ShutdownModule"));
+  SDR_LOG(Display, TEXT("Shutting down SuperDexRobotics."));
 
   /* Destroy the RoboticsContext before unloading the DLL it was allocated in. Mirrors the
    * ordering constraint that used to live in FMochiPhysicsModule::ShutDown(). */

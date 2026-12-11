@@ -15,6 +15,7 @@
  */
 
 #include "SuperDexBotAudioComponent.h"
+#include "ISuperDexRoboticsModule.h"
 
 #include "MochiPhysicsModule.h"
 #include "SuperDexBot.h"
@@ -95,11 +96,7 @@ void USuperDexBotAudioComponent::BeginPlay() {
   Super::BeginPlay();
   BotComponent = GetOwner()->FindComponentByClass<USuperDexBotComponent>();
   if (BotComponent == nullptr) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("[USuperDexBotAudioComponent] %s has no USuperDexBotComponent!"),
-        *GetOwner()->GetName());
+    SDR_LOG(Error, TEXT("%s has no USuperDexBotComponent!"), *GetOwner()->GetName());
     return;
   }
   // The bot spawns on its component's first tick, which may come after this BeginPlay.
@@ -126,11 +123,8 @@ void USuperDexBotAudioComponent::HandleBotSpawned(USuperDexBotComponent* InBotCo
 void USuperDexBotAudioComponent::SetUpAudio() {
   const USuperDexBot* const Bot = BotComponent->GetBotAsset();
   if (Bot == nullptr) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("[USuperDexBotAudioComponent] The USuperDexBotComponent of %s has no bot asset!"),
-        *GetOwner()->GetName());
+    SDR_LOG(
+        Error, TEXT("The USuperDexBotComponent of %s has no bot asset!"), *GetOwner()->GetName());
     return;
   }
   bAudioSetUp = true;
@@ -142,10 +136,7 @@ void USuperDexBotAudioComponent::SetUpAudio() {
   // spawn audio instances at the links the joints move
   for (const FSuperDexBotAudioParams& Params : BotAudioParams) {
     if (!Params.AudioLoop || !Params.VelocityVolumeCurve || !Params.VelocityPitchCurve) {
-      UE_LOG(
-          LogMochiPhysics,
-          Error,
-          TEXT("[USuperDexBotAudioComponent] Encountered incomplete bot audio params entry!"));
+      SDR_LOG(Error, TEXT("Encountered incomplete bot audio params entry!"));
       continue;
     }
 
@@ -157,11 +148,9 @@ void USuperDexBotAudioComponent::SetUpAudio() {
     for (const FName& JName : Params.Joints) {
       const int DofIndex = Bot->GetDofIndex(JName);
       if (DofIndex == INDEX_NONE) {
-        UE_LOG(
-            LogMochiPhysics,
+        SDR_LOG(
             Error,
-            TEXT(
-                "[USuperDexBotAudioComponent] Joint [%s] does not exist or is not a degree of freedom!"),
+            TEXT("Joint [%s] does not exist or is not a degree of freedom!"),
             *JName.ToString());
         continue;
       }

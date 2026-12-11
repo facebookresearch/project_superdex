@@ -17,9 +17,20 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Logging/LogMacros.h"
 #include "Modules/ModuleManager.h"
 
 DECLARE_LOG_CATEGORY_EXTERN(LogSuperDexPose, Log, All);
+
+#define SDP_LOG(Verbosity, Format, ...) \
+  UE_CLOG(                              \
+      true,                             \
+      LogSuperDexPose,                  \
+      Verbosity,                        \
+      TEXT("[%hs::%d] ") Format,        \
+      __FUNCTION__,                     \
+      __LINE__,                         \
+      ##__VA_ARGS__)
 
 /** Module class for SuperDexPose functionality. */
 class FSuperDexPoseModule : public IModuleInterface {

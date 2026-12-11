@@ -143,10 +143,9 @@ superdex::robotics::ControllerBasicJscPd::Params UController_ArmOsc_HandJsc::Mak
 bool UController_ArmOsc_HandJsc::Initialize(const USuperDexBotComponent* Component) {
   TeleopNode = Component->GetOwner()->GetComponentByClass<UTeleopNodeRobotComponent>();
   if (TeleopNode == nullptr) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Error,
-        TEXT("[UController_ArmOsc_HandJsc] No UTeleopNodeRobotComponent on actor [%s]."),
+        TEXT("No UTeleopNodeRobotComponent on actor [%s]."),
         *GetNameSafe(Component->GetOwner()));
     return false;
   }
@@ -205,19 +204,15 @@ void UController_ArmOsc_HandJsc::OnBotSpawned(USuperDexBotComponent* Component) 
   });
   MochiScene->WaitForQueuedCommands();
   if (!Error.IsOK()) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Error,
-        TEXT("[UController_ArmOsc_HandJsc] Creating the arm and hand controllers failed: %hs"),
-        Error.GetDescription());
+    SDT_LOG(
+        Error, TEXT("Creating the arm and hand controllers failed: %hs"), Error.GetDescription());
     return;
   }
   if (ArmDofs.Num() != TeleopNode->NumArmJoints || HandDofs.Num() != TeleopNode->NumHandJoints) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Error,
         TEXT(
-            "[UController_ArmOsc_HandJsc] The bot has %d arm joints (%s to %s) and %d hand joints,"
+            "The bot has %d arm joints (%s to %s) and %d hand joints,"
             " but the TeleopNode expects %d and %d."),
         ArmDofs.Num(),
         *BaseLinkName,
@@ -260,12 +255,7 @@ bool UController_ArmOsc_HandJsc::StepController(
   }
   mochi::Error Error;
   auto Failed = [&Error](const TCHAR* Step) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Error,
-        TEXT("[UController_ArmOsc_HandJsc] %s failed: %hs"),
-        Step,
-        Error.GetDescription());
+    SDT_LOG(Error, TEXT("%s failed: %hs"), Step, Error.GetDescription());
     return false;
   };
 
@@ -365,11 +355,10 @@ bool UController_ArmOsc_HandJsc::StepController(
       }
     } else if (!bWarnedJacobianSize) {
       bWarnedJacobianSize = true;
-      UE_LOG(
-          LogSuperDexTeleop,
+      SDT_LOG(
           Warning,
           TEXT(
-              "[UController_ArmOsc_HandJsc] The end effector's Jacobian has %d entries, not 6 x %d;"
+              "The end effector's Jacobian has %d entries, not 6 x %d;"
               " no null space bias."),
           static_cast<int32>(ArmObsv.eeJacobian.size()),
           NumDofs);

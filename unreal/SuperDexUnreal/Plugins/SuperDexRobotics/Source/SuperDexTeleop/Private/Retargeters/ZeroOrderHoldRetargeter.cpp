@@ -46,10 +46,7 @@ void UZeroOrderHoldRetargeter::BeginPlay() {
     if (Robot) {
       Articulation = Robot->GetArticulationAsset();
     } else {
-      UE_LOG(
-          LogSuperDexTeleop,
-          Warning,
-          TEXT("[ZeroOrderHoldRetargeter] Cound not find robot component on actor!"));
+      SDT_LOG(Warning, TEXT("Cound not find robot component on actor!"));
     }
   }
   // Initialize the held pose array with home pose from articulation

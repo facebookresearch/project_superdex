@@ -36,6 +36,7 @@
 #include "SuperDexBotIKConfig.h"
 #include "SuperDexBotIKConfigFactory.h"
 #include "SuperDexIKSolverObject.h"
+#include "SuperDexRoboticsEditorModule.h"
 #include "UObject/CoreRedirects.h"
 #include "UObject/StrongObjectPtr.h"
 #include "UObject/UnrealType.h"
@@ -310,7 +311,7 @@ bool RecordColdLoadedConfigs(FAutomationTestBase& Test) {
           FFileHelper::SaveStringToFile(ReportText, *ReportPath))) {
     return false;
   }
-  UE_LOG(LogTemp, Display, TEXT("BOT_IK_COLDLOAD_NATIVE_COMPLETE %s"), *ReportPath);
+  SDRE_LOG(Display, TEXT("BOT_IK_COLDLOAD_NATIVE_COMPLETE %s"), *ReportPath);
   return !Test.HasAnyErrors();
 }
 

@@ -15,6 +15,7 @@
  */
 
 #include "SuperDexSceneFactory.h"
+#include "SuperDexRoboticsEditorModule.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Misc/App.h"
@@ -24,8 +25,6 @@
 #include "SuperDexPrefabImporter.h"
 #include "SuperDexScene.h"
 #include "SuperDexSceneImporter.h"
-
-DEFINE_LOG_CATEGORY_STATIC(LogSuperDexSceneFactory, Log, All);
 
 #define LOCTEXT_NAMESPACE "SuperDexSceneFactory"
 
@@ -57,8 +56,7 @@ UObject* USuperDexSceneFactory::FactoryCreateFile(
       Filename, FPackageName::GetLongPackagePath(InParent->GetPathName()));
 
   if (USuperDexScene* Existing = FSuperDexSceneImporter::FindSceneAsset(DestFolder, SceneName)) {
-    UE_LOG(
-        LogSuperDexSceneFactory,
+    SDRE_LOG(
         Display,
         TEXT("SuperDex scene %s already exists in %s, reimporting it from %s"),
         *SceneName,
@@ -136,12 +134,11 @@ EReimportResult::Type UReimportSuperDexSceneFactory::Reimport(UObject* Obj) {
   }
   const FString SourcePath = Scene->GetSourceFilePath();
   if (SourcePath.IsEmpty() || !FPaths::FileExists(SourcePath)) {
-    UE_LOG(LogSuperDexSceneFactory, Error, TEXT("Source file not found: %s"), *SourcePath);
+    SDRE_LOG(Error, TEXT("Source file not found: %s"), *SourcePath);
     return EReimportResult::Failed;
   }
   if (FSuperDexSceneImporter::IsUpToDate(Scene)) {
-    UE_LOG(
-        LogSuperDexSceneFactory,
+    SDRE_LOG(
         Display,
         TEXT("SuperDex scene %s is already up to date, skipping reimport"),
         *Scene->GetName());

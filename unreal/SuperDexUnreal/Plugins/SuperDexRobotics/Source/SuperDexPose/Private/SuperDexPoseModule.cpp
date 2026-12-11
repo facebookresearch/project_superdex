@@ -38,8 +38,7 @@ bool FSuperDexPoseModule::LoadFromJsonFile(
   // Load file
   FString JsonStr;
   if (!FFileHelper::LoadFileToString(JsonStr, FilePath)) {
-    UE_LOG(
-        LogSuperDexPose, Warning, TEXT("[%hs] Failed to load file [%s]"), __FUNCTION__, FilePath);
+    SDP_LOG(Warning, TEXT("Failed to load file [%s]"), FilePath);
     return false;
   }
 
@@ -47,23 +46,13 @@ bool FSuperDexPoseModule::LoadFromJsonFile(
   TSharedPtr<FJsonObject> JsonObj = MakeShareable(new FJsonObject());
   TSharedRef<TJsonReader<>> JsonReader = TJsonReaderFactory<>::Create(JsonStr);
   if (!FJsonSerializer::Deserialize(JsonReader, JsonObj) || !JsonObj.IsValid()) {
-    UE_LOG(
-        LogSuperDexPose,
-        Warning,
-        TEXT("[%hs] Failed while loading [%s]: unable to parse json [%s]"),
-        __FUNCTION__,
-        FilePath,
-        *JsonStr);
+    SDP_LOG(
+        Warning, TEXT("Failed while loading [%s]: unable to parse json [%s]"), FilePath, *JsonStr);
     return false;
   }
   if (!FJsonObjectConverter::JsonObjectToUStruct(
           JsonObj.ToSharedRef(), StructDefinition, StructData, 0, 0)) {
-    UE_LOG(
-        LogSuperDexPose,
-        Warning,
-        TEXT("[%hs] Failed while loading [%s]: unable to convert to struct"),
-        __FUNCTION__,
-        FilePath);
+    SDP_LOG(Warning, TEXT("Failed while loading [%s]: unable to convert to struct"), FilePath);
     return false;
   }
 
@@ -76,34 +65,19 @@ bool FSuperDexPoseModule::SaveToJsonFile(
     TCHAR const* FilePath) {
   TSharedRef<FJsonObject> JsonObj = MakeShareable(new FJsonObject());
   if (!FJsonObjectConverter::UStructToJsonObject(StructDefinition, StructData, JsonObj, 0, 0)) {
-    UE_LOG(
-        LogSuperDexPose,
-        Warning,
-        TEXT("[%hs] Failed to create json object for file [%s]"),
-        __FUNCTION__,
-        FilePath);
+    SDP_LOG(Warning, TEXT("Failed to create json object for file [%s]"), FilePath);
     return false;
   }
 
   FString JsonStr;
   TSharedRef<TJsonWriter<>> JsonWriter = TJsonWriterFactory<>::Create(&JsonStr, 0);
   if (!FJsonSerializer::Serialize(JsonObj, JsonWriter)) {
-    UE_LOG(
-        LogSuperDexPose,
-        Warning,
-        TEXT("[%hs] Failed to create json string for file [%s]"),
-        __FUNCTION__,
-        FilePath);
+    SDP_LOG(Warning, TEXT("Failed to create json string for file [%s]"), FilePath);
     return false;
   }
 
   if (!FFileHelper::SaveStringToFile(JsonStr, FilePath)) {
-    UE_LOG(
-        LogSuperDexPose,
-        Warning,
-        TEXT("[%hs] Failed to write json file [%s]"),
-        __FUNCTION__,
-        FilePath);
+    SDP_LOG(Warning, TEXT("Failed to write json file [%s]"), FilePath);
     return false;
   }
 
@@ -111,12 +85,12 @@ bool FSuperDexPoseModule::SaveToJsonFile(
 }
 
 void FSuperDexPoseModule::StartupModule() {
-  UE_LOG(LogSuperDexPose, Display, TEXT("[%hs]"), __FUNCTION__);
+  SDP_LOG(Display, TEXT("Starting SuperDexPose."));
   CreateSkeletonBots();
 }
 
 void FSuperDexPoseModule::ShutdownModule() {
-  UE_LOG(LogSuperDexPose, Display, TEXT("[%hs]"), __FUNCTION__);
+  SDP_LOG(Display, TEXT("Shutting down SuperDexPose."));
   DestroySkeletonBots();
 }
 

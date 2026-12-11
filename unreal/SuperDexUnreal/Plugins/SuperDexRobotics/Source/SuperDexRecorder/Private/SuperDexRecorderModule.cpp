@@ -41,10 +41,10 @@ void FSuperDexRecorderModule::StartupModule() {
   RecorderDllHandle = FPlatformProcess::GetDllHandle(*LibraryName);
   FPlatformProcess::PopDllDirectory(*LibraryDirectory);
   if (RecorderDllHandle == nullptr) {
-    UE_LOG(LogSuperDexRecorder, Error, TEXT("Failed to load %s"), *LibraryName);
+    SDREC_LOG(Error, TEXT("Failed to load %s"), *LibraryName);
     return;
   }
-  // SuperDexPhysics routes Mochi's log to UE_LOG, but the recorder library has its own callback.
+  // SuperDexPhysics routes Mochi's log to Unreal, but the recorder library has its own callback.
   superdex::recorder::SetLogCallback(mochi::Context::GetLogCallback());
 }
 

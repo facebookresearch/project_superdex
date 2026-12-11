@@ -20,17 +20,11 @@
 
 void UTeleopDirectSubsystem::Initialize(FSubsystemCollectionBase& Collection) {
   Super::Initialize(Collection);
-  UE_LOG(
-      LogSuperDexTeleop,
-      Display,
-      TEXT("UTeleopDirectSubsystem::Initialize - Topic broker started"));
+  SDT_LOG(Display, TEXT("Topic broker started"));
 }
 
 void UTeleopDirectSubsystem::Deinitialize() {
-  UE_LOG(
-      LogSuperDexTeleop,
-      Display,
-      TEXT("UTeleopDirectSubsystem::Deinitialize - Topic broker shutting down"));
+  SDT_LOG(Display, TEXT("Topic broker shutting down"));
 
   {
     FWriteScopeLock Lock(TopicLock);
@@ -51,19 +45,13 @@ int32 UTeleopDirectSubsystem::RegisterPublisher(const FString& TopicName, ETeleo
     NewTopic.Type = Type;
     NewTopic.LastUpdated = FDateTime::MinValue();
     Topics.Add(TopicName, NewTopic);
-    UE_LOG(
-        LogSuperDexTeleop, Verbose, TEXT("UTeleopDirectSubsystem: Created topic '%s'"), *TopicName);
+    SDT_LOG(Verbose, TEXT("Created topic '%s'"), *TopicName);
   }
 
   const int32 HandleId = NextHandleId++;
   PublisherHandleToTopic.Add(HandleId, TopicName);
 
-  UE_LOG(
-      LogSuperDexTeleop,
-      Verbose,
-      TEXT("UTeleopDirectSubsystem: Registered publisher %d for topic '%s'"),
-      HandleId,
-      *TopicName);
+  SDT_LOG(Verbose, TEXT("Registered publisher %d for topic '%s'"), HandleId, *TopicName);
 
   return HandleId;
 }
@@ -73,12 +61,7 @@ void UTeleopDirectSubsystem::UnregisterPublisher(int32 PublisherId, const FStrin
 
   if (PublisherHandleToTopic.Contains(PublisherId)) {
     PublisherHandleToTopic.Remove(PublisherId);
-    UE_LOG(
-        LogSuperDexTeleop,
-        Verbose,
-        TEXT("UTeleopDirectSubsystem: Unregistered publisher %d from topic '%s'"),
-        PublisherId,
-        *TopicName);
+    SDT_LOG(Verbose, TEXT("Unregistered publisher %d from topic '%s'"), PublisherId, *TopicName);
   }
 }
 
@@ -96,11 +79,7 @@ int32 UTeleopDirectSubsystem::RegisterSubscriber_DoubleArray(
     NewTopic.Type = ETeleopMessageType::DoubleArray;
     NewTopic.LastUpdated = FDateTime::MinValue();
     Topics.Add(TopicName, NewTopic);
-    UE_LOG(
-        LogSuperDexTeleop,
-        Verbose,
-        TEXT("UTeleopDirectSubsystem: Created topic '%s' for subscriber"),
-        *TopicName);
+    SDT_LOG(Verbose, TEXT("Created topic '%s' for subscriber"), *TopicName);
   }
 
   FTeleopTopicData& TopicData = Topics[TopicName];
@@ -116,12 +95,8 @@ int32 UTeleopDirectSubsystem::RegisterSubscriber_DoubleArray(
   SubscriberHandleToTopic.Add(HandleId, TopicName);
   SubscriberHandleToIndex.Add(HandleId, SubscriberIndex);
 
-  UE_LOG(
-      LogSuperDexTeleop,
-      Verbose,
-      TEXT("UTeleopDirectSubsystem: Registered DoubleArray subscriber %d for topic '%s'"),
-      HandleId,
-      *TopicName);
+  SDT_LOG(
+      Verbose, TEXT("Registered DoubleArray subscriber %d for topic '%s'"), HandleId, *TopicName);
 
   return HandleId;
 }
@@ -136,11 +111,7 @@ int32 UTeleopDirectSubsystem::RegisterSubscriber_TransformArray(
     NewTopic.Type = ETeleopMessageType::TransformArray;
     NewTopic.LastUpdated = FDateTime::MinValue();
     Topics.Add(TopicName, NewTopic);
-    UE_LOG(
-        LogSuperDexTeleop,
-        Verbose,
-        TEXT("UTeleopDirectSubsystem: Created topic '%s' for subscriber"),
-        *TopicName);
+    SDT_LOG(Verbose, TEXT("Created topic '%s' for subscriber"), *TopicName);
   }
 
   FTeleopTopicData& TopicData = Topics[TopicName];
@@ -156,10 +127,9 @@ int32 UTeleopDirectSubsystem::RegisterSubscriber_TransformArray(
   SubscriberHandleToTopic.Add(HandleId, TopicName);
   SubscriberHandleToIndex.Add(HandleId, SubscriberIndex);
 
-  UE_LOG(
-      LogSuperDexTeleop,
+  SDT_LOG(
       Verbose,
-      TEXT("UTeleopDirectSubsystem: Registered TransformArray subscriber %d for topic '%s'"),
+      TEXT("Registered TransformArray subscriber %d for topic '%s'"),
       HandleId,
       *TopicName);
 
@@ -176,11 +146,7 @@ int32 UTeleopDirectSubsystem::RegisterSubscriber_String(
     NewTopic.Type = ETeleopMessageType::String;
     NewTopic.LastUpdated = FDateTime::MinValue();
     Topics.Add(TopicName, NewTopic);
-    UE_LOG(
-        LogSuperDexTeleop,
-        Verbose,
-        TEXT("UTeleopDirectSubsystem: Created topic '%s' for subscriber"),
-        *TopicName);
+    SDT_LOG(Verbose, TEXT("Created topic '%s' for subscriber"), *TopicName);
   }
 
   FTeleopTopicData& TopicData = Topics[TopicName];
@@ -196,12 +162,7 @@ int32 UTeleopDirectSubsystem::RegisterSubscriber_String(
   SubscriberHandleToTopic.Add(HandleId, TopicName);
   SubscriberHandleToIndex.Add(HandleId, SubscriberIndex);
 
-  UE_LOG(
-      LogSuperDexTeleop,
-      Verbose,
-      TEXT("UTeleopDirectSubsystem: Registered String subscriber %d for topic '%s'"),
-      HandleId,
-      *TopicName);
+  SDT_LOG(Verbose, TEXT("Registered String subscriber %d for topic '%s'"), HandleId, *TopicName);
 
   return HandleId;
 }
@@ -216,11 +177,7 @@ int32 UTeleopDirectSubsystem::RegisterSubscriber_ByteArray(
     NewTopic.Type = ETeleopMessageType::ByteArray;
     NewTopic.LastUpdated = FDateTime::MinValue();
     Topics.Add(TopicName, NewTopic);
-    UE_LOG(
-        LogSuperDexTeleop,
-        Verbose,
-        TEXT("UTeleopDirectSubsystem: Created topic '%s' for subscriber"),
-        *TopicName);
+    SDT_LOG(Verbose, TEXT("Created topic '%s' for subscriber"), *TopicName);
   }
 
   FTeleopTopicData& TopicData = Topics[TopicName];
@@ -236,12 +193,7 @@ int32 UTeleopDirectSubsystem::RegisterSubscriber_ByteArray(
   SubscriberHandleToTopic.Add(HandleId, TopicName);
   SubscriberHandleToIndex.Add(HandleId, SubscriberIndex);
 
-  UE_LOG(
-      LogSuperDexTeleop,
-      Verbose,
-      TEXT("UTeleopDirectSubsystem: Registered ByteArray subscriber %d for topic '%s'"),
-      HandleId,
-      *TopicName);
+  SDT_LOG(Verbose, TEXT("Registered ByteArray subscriber %d for topic '%s'"), HandleId, *TopicName);
 
   return HandleId;
 }
@@ -264,12 +216,7 @@ void UTeleopDirectSubsystem::UnregisterSubscriber(int32 SubscriberId, const FStr
     SubscriberHandleToTopic.Remove(SubscriberId);
     SubscriberHandleToIndex.Remove(SubscriberId);
 
-    UE_LOG(
-        LogSuperDexTeleop,
-        Verbose,
-        TEXT("UTeleopDirectSubsystem: Unregistered subscriber %d from topic '%s'"),
-        SubscriberId,
-        *TopicName);
+    SDT_LOG(Verbose, TEXT("Unregistered subscriber %d from topic '%s'"), SubscriberId, *TopicName);
   }
 }
 
@@ -287,20 +234,12 @@ void UTeleopDirectSubsystem::Publish_DoubleArray(
     FWriteScopeLock Lock(TopicLock);
 
     if (!PublisherHandleToTopic.Contains(PublisherId)) {
-      UE_LOG(
-          LogSuperDexTeleop,
-          Warning,
-          TEXT("UTeleopDirectSubsystem: Invalid publisher ID %d"),
-          PublisherId);
+      SDT_LOG(Warning, TEXT("Invalid publisher ID %d"), PublisherId);
       return;
     }
 
     if (!Topics.Contains(TopicName)) {
-      UE_LOG(
-          LogSuperDexTeleop,
-          Warning,
-          TEXT("UTeleopDirectSubsystem: Topic '%s' does not exist"),
-          *TopicName);
+      SDT_LOG(Warning, TEXT("Topic '%s' does not exist"), *TopicName);
       return;
     }
 
@@ -334,20 +273,12 @@ void UTeleopDirectSubsystem::Publish_TransformArray(
     FWriteScopeLock Lock(TopicLock);
 
     if (!PublisherHandleToTopic.Contains(PublisherId)) {
-      UE_LOG(
-          LogSuperDexTeleop,
-          Warning,
-          TEXT("UTeleopDirectSubsystem: Invalid publisher ID %d"),
-          PublisherId);
+      SDT_LOG(Warning, TEXT("Invalid publisher ID %d"), PublisherId);
       return;
     }
 
     if (!Topics.Contains(TopicName)) {
-      UE_LOG(
-          LogSuperDexTeleop,
-          Warning,
-          TEXT("UTeleopDirectSubsystem: Topic '%s' does not exist"),
-          *TopicName);
+      SDT_LOG(Warning, TEXT("Topic '%s' does not exist"), *TopicName);
       return;
     }
 
@@ -381,20 +312,12 @@ void UTeleopDirectSubsystem::Publish_String(
     FWriteScopeLock Lock(TopicLock);
 
     if (!PublisherHandleToTopic.Contains(PublisherId)) {
-      UE_LOG(
-          LogSuperDexTeleop,
-          Warning,
-          TEXT("UTeleopDirectSubsystem: Invalid publisher ID %d"),
-          PublisherId);
+      SDT_LOG(Warning, TEXT("Invalid publisher ID %d"), PublisherId);
       return;
     }
 
     if (!Topics.Contains(TopicName)) {
-      UE_LOG(
-          LogSuperDexTeleop,
-          Warning,
-          TEXT("UTeleopDirectSubsystem: Topic '%s' does not exist"),
-          *TopicName);
+      SDT_LOG(Warning, TEXT("Topic '%s' does not exist"), *TopicName);
       return;
     }
 
@@ -428,20 +351,12 @@ void UTeleopDirectSubsystem::Publish_ByteArray(
     FWriteScopeLock Lock(TopicLock);
 
     if (!PublisherHandleToTopic.Contains(PublisherId)) {
-      UE_LOG(
-          LogSuperDexTeleop,
-          Warning,
-          TEXT("UTeleopDirectSubsystem: Invalid publisher ID %d"),
-          PublisherId);
+      SDT_LOG(Warning, TEXT("Invalid publisher ID %d"), PublisherId);
       return;
     }
 
     if (!Topics.Contains(TopicName)) {
-      UE_LOG(
-          LogSuperDexTeleop,
-          Warning,
-          TEXT("UTeleopDirectSubsystem: Topic '%s' does not exist"),
-          *TopicName);
+      SDT_LOG(Warning, TEXT("Topic '%s' does not exist"), *TopicName);
       return;
     }
 

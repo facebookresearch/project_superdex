@@ -59,14 +59,11 @@ bool ASuperDexPlayerPawn::GetPose(ESuperDexHandedness Handedness, FSuperDexPose&
 bool ASuperDexPlayerPawn::SpawnNextPoseableActor(ESuperDexHandedness Handedness, bool bPrevious) {
   if ((Handedness < static_cast<ESuperDexHandedness>(0)) ||
       (Handedness >= ESuperDexHandedness::Count)) {
-    UE_LOG(
-        LogSuperDexPose,
+    SDP_LOG(
         Error,
         TEXT(
-            "[%hs::%d] called with invalid handedness [%d]."
+            "Called with invalid handedness [%d]."
             " No change to posable actor made."),
-        __FUNCTION__,
-        __LINE__,
         Handedness);
     return false;
   }
@@ -90,15 +87,12 @@ bool ASuperDexPlayerPawn::SpawnNextPoseableActor(ESuperDexHandedness Handedness,
     // TODO: clean up how the sources are stored to support more than left and right hand sources.
     // In general we probably won't use that generalization, so deferring doing this till it is
     // needed.
-    UE_LOG(
-        LogSuperDexPose,
+    SDP_LOG(
         Error,
         TEXT(
-            "[%hs::%d] called with unhandled handedness [%d]."
+            "Called with unhandled handedness [%d]."
             " Make sure the code is updated to account for new handedness options added."
             " No change to posable actor made."),
-        __FUNCTION__,
-        __LINE__,
         Handedness);
     return false;
   }
@@ -112,14 +106,11 @@ bool ASuperDexPlayerPawn::SpawnPoseableActorByClass(
     TSubclassOf<ASuperDexPoseableActor> PoseableActorClass,
     ESuperDexHandedness Handedness) {
   if ((Handedness != ESuperDexHandedness::Left) && (Handedness != ESuperDexHandedness::Right)) {
-    UE_LOG(
-        LogSuperDexPose,
+    SDP_LOG(
         Error,
         TEXT(
-            "[%hs::%d] called with unhandled handedness [%d]."
+            "Called with unhandled handedness [%d]."
             " No change to posable actor made."),
-        __FUNCTION__,
-        __LINE__,
         Handedness);
     return false;
   }
@@ -185,14 +176,11 @@ bool ASuperDexPlayerPawn::DestroyPoseableActor(ESuperDexHandedness Handedness) {
 ASuperDexPoseableActor* ASuperDexPlayerPawn::GetPoseableActor(
     ESuperDexHandedness Handedness) const {
   if ((Handedness != ESuperDexHandedness::Left) && (Handedness != ESuperDexHandedness::Right)) {
-    UE_LOG(
-        LogSuperDexPose,
+    SDP_LOG(
         Error,
         TEXT(
-            "[%hs::%d] called with unhandled handedness [%d]."
+            "Called with unhandled handedness [%d]."
             " Returning nullptr."),
-        __FUNCTION__,
-        __LINE__,
         Handedness);
     return nullptr;
   }
@@ -231,14 +219,11 @@ TSubclassOf<ASuperDexPoseableActor> ASuperDexPlayerPawn::GetCurrentPoseableActor
     ESuperDexHandedness Handedness) {
   if ((Handedness < static_cast<ESuperDexHandedness>(0)) ||
       (Handedness >= ESuperDexHandedness::Count)) {
-    UE_LOG(
-        LogSuperDexPose,
+    SDP_LOG(
         Error,
         TEXT(
-            "[%hs::%d] called with invalid handedness [%d]."
+            "Called with invalid handedness [%d]."
             " Returning nullptr."),
-        __FUNCTION__,
-        __LINE__,
         Handedness);
     return nullptr;
   }
@@ -257,15 +242,12 @@ TSubclassOf<ASuperDexPoseableActor> ASuperDexPlayerPawn::GetCurrentPoseableActor
     // TODO: clean up how the sources are stored to support more than left and right hand sources.
     // In general we probably won't use that generalization, so deferring doing this till it is
     // needed.
-    UE_LOG(
-        LogSuperDexPose,
+    SDP_LOG(
         Error,
         TEXT(
-            "[%hs::%d] called with unhandled handedness [%d]."
+            "Called with unhandled handedness [%d]."
             " Make sure the code is updated to account for new handedness options added."
             " Returning nullptr."),
-        __FUNCTION__,
-        __LINE__,
         Handedness);
     return nullptr;
   }

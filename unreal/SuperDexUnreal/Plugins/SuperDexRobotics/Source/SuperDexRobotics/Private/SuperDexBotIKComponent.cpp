@@ -15,6 +15,7 @@
  */
 
 #include "SuperDexBotIKComponent.h"
+#include "ISuperDexRoboticsModule.h"
 
 #include <mochi_core/utils/math_utils.h>
 #include <limits>
@@ -58,7 +59,7 @@ bool USuperDexBotIKComponent::InitializeSolver() {
   ReleaseSolver();
   FString Diagnostic;
   if (!Config || !Config->OutputBot || !Config->Validate(Diagnostic)) {
-    UE_LOG(LogMochiPhysics, Warning, TEXT("Bot IK initialization failed: %s"), *Diagnostic);
+    SDR_LOG(Warning, TEXT("Bot IK initialization failed: %s"), *Diagnostic);
     return false;
   }
   const superdex::robotics::BotPrefab& Prefab = Config->OutputBot->GetBotPrefab();
@@ -66,8 +67,7 @@ bool USuperDexBotIKComponent::InitializeSolver() {
   for (int32 Index = 0; Index < static_cast<int32>(Prefab.links.size()); ++Index) {
     FString Name = UTF8_TO_TCHAR(Prefab.links[Index].name.c_str());
     if (Name.IsEmpty() || Links.Contains(Name)) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDR_LOG(
           Warning,
           TEXT("Bot IK initialization failed: %s link name '%s' at index %d."),
           Name.IsEmpty() ? TEXT("empty") : TEXT("duplicate"),
@@ -80,8 +80,7 @@ bool USuperDexBotIKComponent::InitializeSolver() {
   TArray<int32> Indices;
   for (const FSuperDexBotIKGoalConfig& Goal : Config->Goals) {
     if (!Goal.InputBotLink.IsEmpty()) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDR_LOG(
           Warning,
           TEXT(
               "Bot IK manual component cannot evaluate input-bot binding '%s' on goal '%s'. Use the BotIK retargeter for bound configs; goal/attachment frames are not flattened."),
@@ -91,8 +90,7 @@ bool USuperDexBotIKComponent::InitializeSolver() {
     }
     const int32* Index = Links.Find(Goal.OutputBotLink);
     if (!Index) {
-      UE_LOG(
-          LogMochiPhysics, Warning, TEXT("Bot IK goal link is missing: %s"), *Goal.OutputBotLink);
+      SDR_LOG(Warning, TEXT("Bot IK goal link is missing: %s"), *Goal.OutputBotLink);
       return false;
     }
     Indices.Add(*Index);
@@ -101,11 +99,7 @@ bool USuperDexBotIKComponent::InitializeSolver() {
   mochi::DynamicString CouplingDiagnostic;
   if (!superdex::robotics::ValidateIKJointCouplings(
           Prefab, NativeConfig.jointCouplings, CouplingDiagnostic)) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("Bot IK joint couplings invalid: %hs"),
-        CouplingDiagnostic.c_str());
+    SDR_LOG(Warning, TEXT("Bot IK joint couplings invalid: %hs"), CouplingDiagnostic.c_str());
     return false;
   }
   Solver = USuperDexIKSolverObject::CreateBotIKSolver(this, Config->OutputBot, NativeConfig);

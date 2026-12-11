@@ -40,6 +40,8 @@
 #include "SuperDexSplitBlueprintChildren.h"
 #include "ToolMenus.h"
 
+DEFINE_LOG_CATEGORY(LogSuperDexRoboticsEditor);
+
 #define LOCTEXT_NAMESPACE "FSuperDexRoboticsEditorModule"
 
 namespace {
@@ -137,17 +139,9 @@ void FSuperDexRoboticsEditorModule::StartupModule() {
             GEditor->GetEditorSubsystem<UPlacementSubsystem>()) {
       PlacementSubsystem->RegisterAssetFactory(BotActorFactory);
     }
-    UE_LOG(
-        LogMochiPhysicsEditor,
-        Display,
-        TEXT("[%hs] Registered SuperDexRobotics actor factory."),
-        __FUNCTION__);
+    SDRE_LOG(Display, TEXT("Registered SuperDexRobotics actor factory."));
   } else {
-    UE_LOG(
-        LogMochiPhysicsEditor,
-        Warning,
-        TEXT("[%hs] Failed to register SuperDexRobotics actor factory!"),
-        __FUNCTION__);
+    SDRE_LOG(Warning, TEXT("Failed to register SuperDexRobotics actor factory!"));
   }
 
   // register thumbnail renderer (reuses SuperDexPhysics' UMochiArticulationThumbnailRenderer,
@@ -349,13 +343,7 @@ void FSuperDexRoboticsEditorModule::ExecuteExportSuperDexBotSceneInternal(bool b
     return;
   }
 
-  UE_LOG(
-      LogMochiPhysicsEditor,
-      Display,
-      TEXT("[%hs] Exporting SuperDex bot scene '%s' to '%s'"),
-      __FUNCTION__,
-      *ExportName,
-      *OutputDir);
+  SDRE_LOG(Display, TEXT("Exporting SuperDex bot scene '%s' to '%s'"), *ExportName, *OutputDir);
 
   GWarn->BeginSlowTask(
       FText::Format(

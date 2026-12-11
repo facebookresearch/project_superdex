@@ -84,26 +84,19 @@ bool ASuperDexPlayerController::NextPoseSource(
     bool bPrevious) {
   if ((Handedness < static_cast<ESuperDexHandedness>(0)) ||
       (Handedness >= ESuperDexHandedness::Count)) {
-    UE_LOG(
-        LogSuperDexPose,
+    SDP_LOG(
         Error,
         TEXT(
-            "[%hs::%d] called with invalid handedness [%d]."
+            "Called with invalid handedness [%d]."
             " No change to source made."),
-        __FUNCTION__,
-        __LINE__,
         Handedness);
     return false;
   }
 
   if (!IsValid(PlayerStart)) {
-    UE_LOG(
-        LogSuperDexPose,
+    SDP_LOG(
         Error,
-        TEXT(
-            "[%hs::%d] There is no ASuperDexPlayerStart to list pose sources. No change to source made."),
-        __FUNCTION__,
-        __LINE__);
+        TEXT("There is no ASuperDexPlayerStart to list pose sources. No change to source made."));
     return false;
   }
 
@@ -127,15 +120,12 @@ bool ASuperDexPlayerController::NextPoseSource(
     // TODO: clean up how the sources are stored to support more than left and right hand sources.
     // In general we probably won't use that generalization, so deferring doing this till it is
     // needed.
-    UE_LOG(
-        LogSuperDexPose,
+    SDP_LOG(
         Error,
         TEXT(
-            "[%hs::%d] called with unhandled handedness [%d]."
+            "Called with unhandled handedness [%d]."
             " Make sure the code is updated to account for new handedness options added."
             " No change to source made."),
-        __FUNCTION__,
-        __LINE__,
         Handedness);
     return false;
   }
@@ -189,26 +179,19 @@ bool ASuperDexPlayerController::SetPoseSource(
     const FSuperDexPoseSourceId& PoseSource) {
   if ((Handedness < static_cast<ESuperDexHandedness>(0)) ||
       (Handedness >= ESuperDexHandedness::Count)) {
-    UE_LOG(
-        LogSuperDexPose,
+    SDP_LOG(
         Error,
         TEXT(
-            "[%hs::%d] called with invalid handedness [%d]."
+            "Called with invalid handedness [%d]."
             " No change to source made."),
-        __FUNCTION__,
-        __LINE__,
         Handedness);
     return false;
   }
 
   if (!IsValid(PlayerStart)) {
-    UE_LOG(
-        LogSuperDexPose,
+    SDP_LOG(
         Error,
-        TEXT(
-            "[%hs::%d] There is no ASuperDexPlayerStart to list pose sources. No change to source made."),
-        __FUNCTION__,
-        __LINE__);
+        TEXT("There is no ASuperDexPlayerStart to list pose sources. No change to source made."));
     return false;
   }
 
@@ -238,15 +221,12 @@ bool ASuperDexPlayerController::SetPoseSource(
     // TODO: clean up how the sources are stored to support more than left and right hand sources.
     // In general we probably won't use that generalization, so deferring doing this till it is
     // needed.
-    UE_LOG(
-        LogSuperDexPose,
+    SDP_LOG(
         Error,
         TEXT(
-            "[%hs::%d] called with unhandled handedness [%d]."
+            "Called with unhandled handedness [%d]."
             " Make sure the code is updated to account for new handedness options added."
             " No change to source made."),
-        __FUNCTION__,
-        __LINE__,
         Handedness);
     return false;
   }
@@ -277,14 +257,11 @@ void ASuperDexPlayerController::BeginPlay() {
     // happens it's because somebody didn't know to configure it (here's your notice)
     if ((PlayerStart->LeftPoseableActors.IsEmpty() && PlayerStart->RightPoseableActors.IsEmpty() &&
          PlayerStart->LeftPoseSources.IsEmpty() && PlayerStart->RightPoseSources.IsEmpty())) {
-      UE_LOG(
-          LogSuperDexPose,
+      SDP_LOG(
           Error,
           TEXT(
-              "[%hs::%d] Player start has no poseable actors or pose sources defined."
-              " The pawn will not have hands or tracking."),
-          __FUNCTION__,
-          __LINE__);
+              "Player start has no poseable actors or pose sources defined."
+              " The pawn will not have hands or tracking."));
     }
     // a player start keeps the names of its pose sources, so one renamed or removed since leaves a
     // name that names nothing: it acts as none (GetPoseSource)
@@ -296,14 +273,11 @@ void ASuperDexPlayerController::BeginPlay() {
       for (const FSuperDexPoseSourceId& PoseSource : *Hand.Value) {
         if (PoseSource.IsSet() &&
             (Subsystem == nullptr || Subsystem->GetPoseSource(PoseSource) == nullptr)) {
-          UE_LOG(
-              LogSuperDexPose,
+          SDP_LOG(
               Error,
               TEXT(
-                  "[%hs::%d] Player start [%s] lists pose source '%s' in its %s Pose Sources, but no pose source has that name"
+                  "Player start [%s] lists pose source '%s' in its %s Pose Sources, but no pose source has that name"
                   " (was it renamed or removed?). It acts as None: pick an existing pose source there."),
-              __FUNCTION__,
-              __LINE__,
               *PlayerStart->GetName(),
               *PoseSource.Name.ToString(),
               Hand.Key);
@@ -311,13 +285,10 @@ void ASuperDexPlayerController::BeginPlay() {
       }
     }
   } else {
-    UE_LOG(
-        LogSuperDexPose,
+    SDP_LOG(
         Error,
         TEXT(
-            "[%hs::%d] Could not find an ASuperDexPlayerStart in the level and thus cannot properly handle the pose sources."),
-        __FUNCTION__,
-        __LINE__);
+            "Could not find an ASuperDexPlayerStart in the level and thus cannot properly handle the pose sources."));
   }
 
   Super::BeginPlay();

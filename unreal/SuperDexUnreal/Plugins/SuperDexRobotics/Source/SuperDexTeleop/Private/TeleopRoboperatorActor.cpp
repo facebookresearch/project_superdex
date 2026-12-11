@@ -123,11 +123,9 @@ bool ATeleopRoboperatorActor::UpdatePendingBotSpawn(FPendingBotSpawn& Pending, f
     if (Source == nullptr) {
       // The bot's own auto-spawn creates it at the component's transform and scale, retrying until
       // it succeeds.
-      UE_LOG(
-          LogSuperDexTeleop,
+      SDT_LOG(
           Error,
-          TEXT("[%hs] %s: bot '%s' has no tracked hand to spawn at; spawning it at the actor."),
-          __FUNCTION__,
+          TEXT("%s: Bot '%s' has no tracked hand to spawn at; spawning it at the actor."),
           *GetName(),
           *Bot->GetName());
       Bot->SetAutoSpawn(true);
@@ -157,12 +155,10 @@ bool ATeleopRoboperatorActor::UpdatePendingBotSpawn(FPendingBotSpawn& Pending, f
     return false;
   }
   if (Scale != HandScale && !Pending.bReportedFailure) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Warning,
         TEXT(
-            "[%hs] %s: the tracked hand of bot '%s' reports the invalid scale %f; spawning it at nominal size."),
-        __FUNCTION__,
+            "%s: The tracked hand of bot '%s' reports the invalid scale %f; spawning it at nominal size."),
         *GetName(),
         *Bot->GetName(),
         HandScale);
@@ -176,11 +172,9 @@ bool ATeleopRoboperatorActor::UpdatePendingBotSpawn(FPendingBotSpawn& Pending, f
   const FTransform RootToWorld = Pose.SkeletonRootToVrRoot * ActorToWorld;
   if (Bot->SpawnBot(RootToWorld, static_cast<float>(Scale))) {
     RestoreVisibility(Pending);
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Log,
-        TEXT("[%hs] %s: spawned bot '%s' at the tracked hand with scale %.3f after %.2f s"),
-        __FUNCTION__,
+        TEXT("%s: Spawned bot '%s' at the tracked hand with scale %.3f after %.2f s"),
         *GetName(),
         *Bot->GetName(),
         Scale,
@@ -188,11 +182,9 @@ bool ATeleopRoboperatorActor::UpdatePendingBotSpawn(FPendingBotSpawn& Pending, f
     return true;
   }
   if (!Pending.bReportedFailure) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Warning,
-        TEXT("[%hs] %s: failed to spawn bot '%s' at the tracked hand; retrying every tick."),
-        __FUNCTION__,
+        TEXT("%s: Failed to spawn bot '%s' at the tracked hand; retrying every tick."),
         *GetName(),
         *Bot->GetName());
     Pending.bReportedFailure = true;

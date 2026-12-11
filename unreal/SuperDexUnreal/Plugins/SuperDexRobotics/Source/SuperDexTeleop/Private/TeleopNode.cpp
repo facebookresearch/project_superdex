@@ -42,8 +42,7 @@ bool SetPubDataWithSizeCheck(
   TSafeLatentArray<T>& SafeDest = PubSub.PubData;
   const int32 Count = FMath::Min(SafeDest.Num(), Source.Num());
   if (SafeDest.Num() != Source.Num()) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Warning,
         TEXT("[%s] %s passed %d values but expected %d; setting only %d values!"),
         Context,
@@ -185,8 +184,7 @@ void UTeleopNodeBaseComponent::BeginPlay() {
     if (CommunicationClassName.IsEmpty()) {
       CommunicationClassName = TEXT("/Script/SuperDexTeleop.TeleopNodeImplDirect");
     }
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Warning,
         TEXT("TeleopNode [%s]: Empty CommunicationClassName, defaulting to [%s]"),
         *NodeName,
@@ -212,8 +210,7 @@ void UTeleopNodeBaseComponent::BeginPlay() {
   }
 
   if (CommunicationClass == nullptr) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Error,
         TEXT("Could not find CommunicationClass %s. Is its module not loaded?"),
         *CommunicationClassName);
@@ -222,32 +219,24 @@ void UTeleopNodeBaseComponent::BeginPlay() {
 
   Communication = NewObject<UTeleopNodeImplBase>(this, CommunicationClass);
   if (!Communication) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Error,
-        TEXT("TeleopNode [%s]: Failed to create Communication object"),
-        *NodeName);
+    SDT_LOG(Error, TEXT("TeleopNode [%s]: Failed to create Communication object"), *NodeName);
     return;
   }
 
   Communication->SetName(NodeName);
 
   if (!Communication->Initialize()) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Error,
-        TEXT("TeleopNode [%s]: Communication failed to initialize"),
-        *NodeName);
+    SDT_LOG(Error, TEXT("TeleopNode [%s]: Communication failed to initialize"), *NodeName);
     return;
   }
 
   bInitialized = OnCreatePubSubs();
   if (!bInitialized) {
-    UE_LOG(LogSuperDexTeleop, Error, TEXT("TeleopNode [%s]: Failed to create pub/subs"), *NodeName);
+    SDT_LOG(Error, TEXT("TeleopNode [%s]: Failed to create pub/subs"), *NodeName);
     return;
   }
 
-  UE_LOG(LogSuperDexTeleop, Log, TEXT("TeleopNode [%s]: Initialized successfully"), *NodeName);
+  SDT_LOG(Log, TEXT("TeleopNode [%s]: Initialized successfully"), *NodeName);
   PrimaryComponentTick.SetTickFunctionEnable(bTickOnPrePhysics);
   SecondaryComponentTick.SetTickFunctionEnable(bTickOnPostUpdateWork);
 }

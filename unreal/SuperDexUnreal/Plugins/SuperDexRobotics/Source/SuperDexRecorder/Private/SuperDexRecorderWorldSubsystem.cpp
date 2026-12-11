@@ -34,8 +34,7 @@ bool USuperDexRecorderWorldSubsystem::Register(ASuperDexRecorder* Recorder) {
       Others.Add(Registered->GetActorNameOrLabel());
     }
   }
-  UE_LOG(
-      LogSuperDexRecorder,
+  SDREC_LOG(
       Error,
       TEXT("A world records with one SuperDex Recorder, but %s has %d: %s records; %s won't."),
       *GetWorld()->GetMapName(),

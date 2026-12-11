@@ -139,11 +139,9 @@ USuperDexPoseableComponent* UController_MochiArticulatedPose::FindChildSourcePos
 bool UController_MochiArticulatedPose::Initialize(const USuperDexBotComponent* Component) {
   SourcePoseable = FindChildSourcePoseable(Component);
   if (SourcePoseable == nullptr) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Error,
-        TEXT(
-            "[UController_MochiArticulatedPose] No child USuperDexPoseableComponent found matching substring '%s'"),
+        TEXT("No child USuperDexPoseableComponent found matching substring '%s'"),
         *ChildSourceNameContainsSubstring);
     return false;
   }
@@ -299,10 +297,7 @@ void UController_MochiArticulatedPose::OnBotSpawned(USuperDexBotComponent* Compo
 
   UMochiArticulatedActorObject* ArticulatedActor = Component->GetMochiArticulatedActor();
   if (ArticulatedActor == nullptr) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Error,
-        TEXT("[UController_MochiArticulatedPose] OnBotSpawned: MochiArticulatedActor is null"));
+    SDT_LOG(Error, TEXT("MochiArticulatedActor is null"));
     return;
   }
 
@@ -311,10 +306,7 @@ void UController_MochiArticulatedPose::OnBotSpawned(USuperDexBotComponent* Compo
 
   UMochiSceneObject* MochiScene = ArticulatedActor->GetMochiScene();
   if (MochiScene == nullptr) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Error,
-        TEXT("[UController_MochiArticulatedPose] OnBotSpawned: MochiScene is null"));
+    SDT_LOG(Error, TEXT("MochiScene is null"));
     return;
   }
 
@@ -341,11 +333,7 @@ void UController_MochiArticulatedPose::OnBotSpawned(USuperDexBotComponent* Compo
   });
   MochiScene->WaitForQueuedCommands();
   if (!Err.IsOK()) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Error,
-        TEXT("[UController_MochiArticulatedPose] Error during OnBotSpawned: %hs"),
-        Err.GetDescription());
+    SDT_LOG(Error, TEXT("Error: %hs"), Err.GetDescription());
   }
   bIsInitialized = Err.IsOK() && PoseController;
 }
@@ -413,11 +401,10 @@ void UController_MochiArticulatedPose::TickController(
       BuildPoseTarget(Pose, SourcePoseable->GetOwner()->GetActorTransform(), BotGeometry, Target);
   if (Result == EMochiPoseTargetResult::LinkCountMismatch && !bWarnedLinkCountMismatch) {
     bWarnedLinkCountMismatch = true;
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Error,
         TEXT(
-            "[UController_MochiArticulatedPose] Pose is on bot %s with %d links but the bot has %d links and other joints; not driving the bot."),
+            "Pose is on bot %s with %d links but the bot has %d links and other joints; not driving the bot."),
         *Pose.Bot->GetName(),
         Pose.Bot->GetLinkNames().Num(),
         BotGeometry.JointOffsets.Num());
@@ -501,33 +488,21 @@ bool UController_MochiArticulatedPose::StepController(
       }
     }
     if (!Err.IsOK()) {
-      UE_LOG(
-          LogSuperDexTeleop,
-          Error,
-          TEXT("[UController_MochiArticulatedPose] Teleport failed: %hs"),
-          Err.GetDescription());
+      SDT_LOG(Error, TEXT("Teleport failed: %hs"), Err.GetDescription());
       return false;
     }
   }
 
   PoseController->SetParams(Params, Err);
   if (!Err.IsOK()) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Error,
-        TEXT("[UController_MochiArticulatedPose] SetParams failed: %hs"),
-        Err.GetDescription());
+    SDT_LOG(Error, TEXT("SetParams failed: %hs"), Err.GetDescription());
     return false;
   }
 
   superdex::robotics::ControllerMochiArticulatedPose::Obsv Obsv;
   PoseController->ComputeOutput(Obsv, Target, Err);
   if (!Err.IsOK()) {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Error,
-        TEXT("[UController_MochiArticulatedPose] ComputeOutput failed: %hs"),
-        Err.GetDescription());
+    SDT_LOG(Error, TEXT("ComputeOutput failed: %hs"), Err.GetDescription());
     return false;
   }
 
@@ -549,11 +524,7 @@ UController_MochiArticulatedPose::ExportControllerEntries(const FString& OutputD
     Entry.params = TCHAR_TO_ANSI(*ParamsPath);
     Entries.Add(MoveTemp(Entry));
   } else {
-    UE_LOG(
-        LogSuperDexTeleop,
-        Warning,
-        TEXT("ExportControllerEntries: Failed to save pose controller params: %hs"),
-        Error.ToString().c_str());
+    SDT_LOG(Warning, TEXT("Failed to save pose controller params: %hs"), Error.ToString().c_str());
   }
   return Entries;
 }

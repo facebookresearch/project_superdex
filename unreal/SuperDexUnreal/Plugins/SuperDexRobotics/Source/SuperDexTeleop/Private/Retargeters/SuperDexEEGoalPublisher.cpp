@@ -166,13 +166,11 @@ void USuperDexEEGoalPublisher::ApplyHiddenBones() {
     const int32 KeptBoneIndex =
         AttachBone.IsNone() ? INDEX_NONE : RefSkeleton.FindBoneIndex(AttachBone);
     if (KeptBoneIndex == INDEX_NONE) {
-      UE_LOG(
-          LogSuperDexTeleop,
+      SDT_LOG(
           Warning,
           TEXT(
-              "[%hs] Source [%s] is attached to [%s], which is not a bone or socket of mesh [%s]"
+              "Source [%s] is attached to [%s], which is not a bone or socket of mesh [%s]"
               " on [%s] of actor [%s]; no bones are hidden."),
-          __FUNCTION__,
           *Source->GetName(),
           *AttachSocket.ToString(),
           *Mesh->GetName(),
@@ -233,12 +231,9 @@ bool USuperDexEEGoalPublisher::InitializeEEGoalPublisher() {
   const FString OwnerName = GetNameSafe(GetOwner());
 
   if (Articulation == nullptr) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Error,
-        TEXT(
-            "[%hs] No Articulation assigned to [%s] on actor [%s]. This component will not function."),
-        __FUNCTION__,
+        TEXT("No Articulation assigned to [%s] on actor [%s]. This component will not function."),
         *GetName(),
         *OwnerName);
     return false;
@@ -246,13 +241,11 @@ bool USuperDexEEGoalPublisher::InitializeEEGoalPublisher() {
 
   FString MeshReason;
   if (!IsMeshCompatibleWithArticulation(GetSkinnedAsset(), Articulation, &MeshReason)) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Error,
         TEXT(
-            "[%hs] The mesh of [%s] on actor [%s] cannot be posed by its articulation: %s."
+            "The mesh of [%s] on actor [%s] cannot be posed by its articulation: %s."
             " This component will not function."),
-        __FUNCTION__,
         *GetName(),
         *OwnerName,
         *MeshReason);
@@ -262,13 +255,11 @@ bool USuperDexEEGoalPublisher::InitializeEEGoalPublisher() {
   TeleopNode =
       GetOwner() ? GetOwner()->GetComponentByClass<UTeleopNodeOperatorComponent>() : nullptr;
   if (TeleopNode == nullptr) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Error,
         TEXT(
-            "[%hs] No UTeleopNodeOperatorComponent found on actor [%s] for [%s]."
+            "No UTeleopNodeOperatorComponent found on actor [%s] for [%s]."
             " This component will not function."),
-        __FUNCTION__,
         *OwnerName,
         *GetName());
     return false;
@@ -277,27 +268,23 @@ bool USuperDexEEGoalPublisher::InitializeEEGoalPublisher() {
   FString ArmReason;
   if (!ComputeArmDofIndices(
           Articulation, GetSkinnedAsset(), EndEffectorBoneName, ArmDofIndices, &ArmReason)) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Error,
         TEXT(
-            "[%hs] Cannot find the arm joints of [%s] on actor [%s]: %s."
+            "Cannot find the arm joints of [%s] on actor [%s]: %s."
             " This component will not function."),
-        __FUNCTION__,
         *GetName(),
         *OwnerName,
         *ArmReason);
     return false;
   }
   if (TeleopNode->NumArmJoints != ArmDofIndices.Num()) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Error,
         TEXT(
-            "[%hs] TeleopNode NumArmJoints (%d) does not match the %d arm DOFs (of %d) of"
+            "TeleopNode NumArmJoints (%d) does not match the %d arm DOFs (of %d) of"
             " articulation [%s] up to end effector [%s] on [%s] of actor [%s]. This component will"
             " not function."),
-        __FUNCTION__,
         TeleopNode->NumArmJoints,
         ArmDofIndices.Num(),
         Articulation->GetNumDofs(),
@@ -309,13 +296,11 @@ bool USuperDexEEGoalPublisher::InitializeEEGoalPublisher() {
   }
   ArticulationJointPositions = Articulation->GetDefaultJointPositions();
   if (ArticulationJointPositions.Num() != Articulation->GetNumDofs()) {
-    UE_LOG(
-        LogSuperDexTeleop,
+    SDT_LOG(
         Error,
         TEXT(
-            "[%hs] Articulation [%s] on [%s] of actor [%s] has %d default joint positions for %d"
+            "Articulation [%s] on [%s] of actor [%s] has %d default joint positions for %d"
             " DOFs. This component will not function."),
-        __FUNCTION__,
         *Articulation->GetName(),
         *GetName(),
         *OwnerName,
@@ -327,13 +312,11 @@ bool USuperDexEEGoalPublisher::InitializeEEGoalPublisher() {
   if (!bOverrideEndEffectorToSourceRoot) {
     const int32 EndEffectorBoneIndex = GetBoneIndex(EndEffectorBoneName);
     if (EndEffectorBoneIndex == INDEX_NONE) {
-      UE_LOG(
-          LogSuperDexTeleop,
+      SDT_LOG(
           Error,
           TEXT(
-              "[%hs] EndEffectorBoneName [%s] is not a bone of the mesh on [%s] of actor [%s]."
+              "EndEffectorBoneName [%s] is not a bone of the mesh on [%s] of actor [%s]."
               " This component will not function."),
-          __FUNCTION__,
           *EndEffectorBoneName.ToString(),
           *GetName(),
           *OwnerName);
@@ -341,14 +324,12 @@ bool USuperDexEEGoalPublisher::InitializeEEGoalPublisher() {
     }
     USuperDexPoseableComponent* ChildSource = GetChildSourcePoseable();
     if (ChildSource == nullptr) {
-      UE_LOG(
-          LogSuperDexTeleop,
+      SDT_LOG(
           Error,
           TEXT(
-              "[%hs] [%s] on actor [%s] has no child source poseable to derive"
+              "[%s] on actor [%s] has no child source poseable to derive"
               " EndEffectorToSourceRoot from. Attach the source poseable below this component or"
               " set bOverrideEndEffectorToSourceRoot. This component will not function."),
-          __FUNCTION__,
           *GetName(),
           *OwnerName);
       return false;
@@ -410,13 +391,11 @@ bool USuperDexEEGoalPublisher::GetTransformedPose_Implementation(
   if (JointPositions.Num() != ArmDofIndices.Num()) {
     if (!bLoggedJointStateSizeMismatch) {
       bLoggedJointStateSizeMismatch = true;
-      UE_LOG(
-          LogSuperDexTeleop,
+      SDT_LOG(
           Warning,
           TEXT(
-              "[%hs] %s/%s: received %d arm joint states, articulation [%s] has %d arm DOFs;"
+              "%s/%s: Received %d arm joint states, articulation [%s] has %d arm DOFs;"
               " skipping."),
-          __FUNCTION__,
           *GetNameSafe(GetOwner()),
           *GetName(),
           JointPositions.Num(),

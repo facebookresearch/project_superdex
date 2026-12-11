@@ -16,9 +16,20 @@
 
 #pragma once
 
+#include "Logging/LogMacros.h"
 #include "Modules/ModuleManager.h"
 
 DECLARE_LOG_CATEGORY_EXTERN(LogSuperDexTeleop, Log, All);
+
+#define SDT_LOG(Verbosity, Format, ...) \
+  UE_CLOG(                              \
+      true,                             \
+      LogSuperDexTeleop,                \
+      Verbosity,                        \
+      TEXT("[%hs::%d] ") Format,        \
+      __FUNCTION__,                     \
+      __LINE__,                         \
+      ##__VA_ARGS__)
 
 /** The SuperDexTeleop module. */
 class FSuperDexTeleopModule : public IModuleInterface {

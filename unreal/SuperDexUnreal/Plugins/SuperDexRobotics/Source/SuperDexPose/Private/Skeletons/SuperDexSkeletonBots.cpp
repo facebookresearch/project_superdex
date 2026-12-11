@@ -94,8 +94,7 @@ void CreateSkeletonBots() {
       USuperDexBot* Bot = USuperDexBot::CreateTransient(
           GetTransientPackage(), FString(UTF8_TO_TCHAR(kSkeletonBotJson[Skeleton][Hand])));
       if (Bot == nullptr) {
-        UE_LOG(
-            LogSuperDexPose,
+        SDP_LOG(
             Error,
             TEXT("Pose skeleton bot %d of hand %d does not load: no poses on that skeleton."),
             Skeleton,

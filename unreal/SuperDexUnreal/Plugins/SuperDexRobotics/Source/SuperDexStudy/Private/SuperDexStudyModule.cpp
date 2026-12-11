@@ -14,6 +14,10 @@
  * limitations under the License.
  */
 
+#include "SuperDexStudyLog.h"
+
 #include "Modules/ModuleManager.h"
+
+DEFINE_LOG_CATEGORY(LogSuperDexStudy);
 
 IMPLEMENT_MODULE(FDefaultModuleImpl, SuperDexStudy)

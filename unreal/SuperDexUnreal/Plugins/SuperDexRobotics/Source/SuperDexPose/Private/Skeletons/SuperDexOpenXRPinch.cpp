@@ -15,6 +15,7 @@
  */
 
 #include "Skeletons/SuperDexOpenXRPinch.h"
+#include "SuperDexPoseModule.h"
 
 #include "MochiTypes.h"
 #include "Skeletons/SuperDexSkeletonBots.h"
@@ -23,8 +24,6 @@
 #include "Algo/MinElement.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/ScopeLock.h"
-
-DEFINE_LOG_CATEGORY_STATIC(LogSuperDexOpenXRPinch, Log, All);
 
 namespace {
 
@@ -220,8 +219,7 @@ FThumbKinematics GetThumbKinematics(ESuperDexHandedness Handedness) {
   if (K.Bot != Bot) {
     K = ComputeThumbKinematics(*Bot);
     if (!K.bValid) {
-      UE_LOG(
-          LogSuperDexOpenXRPinch,
+      SDP_LOG(
           Warning,
           TEXT(
               "OpenXR thumb is not a spherical pivot and two hinges; thumb positions are not fit"));

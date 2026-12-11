@@ -108,11 +108,11 @@ bool FSuperDexSceneRecorder::BeginEpisode(
     UObject* WorldContext,
     const FSuperDexSceneRecorderConfig& Config) {
   if (Episode != nullptr) {
-    UE_LOG(LogSuperDexRecorder, Error, TEXT("An episode is already active."));
+    SDREC_LOG(Error, TEXT("An episode is already active."));
     return false;
   }
   if (!IsValid(WorldContext) || WorldContext->GetWorld() == nullptr) {
-    UE_LOG(LogSuperDexRecorder, Error, TEXT("Cannot record without a valid Unreal world."));
+    SDREC_LOG(Error, TEXT("Cannot record without a valid Unreal world."));
     return false;
   }
 
@@ -123,7 +123,7 @@ bool FSuperDexSceneRecorder::BeginEpisode(
     NewSceneObject = Subsystem != nullptr ? Subsystem->GetScene() : nullptr;
   }
   if (NewSceneObject == nullptr || !NewSceneObject->IsValid()) {
-    UE_LOG(LogSuperDexRecorder, Error, TEXT("Cannot record without a valid Mochi scene."));
+    SDREC_LOG(Error, TEXT("Cannot record without a valid Mochi scene."));
     return false;
   }
 
@@ -139,7 +139,7 @@ bool FSuperDexSceneRecorder::BeginEpisode(
           Properties,
           MetadataError) ||
       !AddFileReference(TEXT("scene.task"), Config.TaskPath, false, Properties, MetadataError)) {
-    UE_LOG(LogSuperDexRecorder, Error, TEXT("Cannot start recording: %s"), *MetadataError);
+    SDREC_LOG(Error, TEXT("Cannot start recording: %s"), *MetadataError);
     return false;
   }
 
@@ -153,11 +153,7 @@ bool FSuperDexSceneRecorder::BeginEpisode(
   mochi::Error Error;
   Episode = Recorder->BeginEpisode({std::move(Properties)}, Error);
   if (!Error.IsOK() || Episode == nullptr) {
-    UE_LOG(
-        LogSuperDexRecorder,
-        Error,
-        TEXT("Failed to begin episode: %s"),
-        UTF8_TO_TCHAR(Error.ToString().c_str()));
+    SDREC_LOG(Error, TEXT("Failed to begin episode: %s"), UTF8_TO_TCHAR(Error.ToString().c_str()));
     return false;
   }
 
@@ -172,7 +168,7 @@ bool FSuperDexSceneRecorder::BeginEpisode(
   ISuperDexRoboticsModule* const RoboticsModule = ISuperDexRoboticsModule::Get();
   RoboticsContext = RoboticsModule != nullptr ? RoboticsModule->GetRoboticsContext() : nullptr;
   if (RoboticsContext == nullptr) {
-    UE_LOG(LogSuperDexRecorder, Error, TEXT("Cannot record without a robotics context."));
+    SDREC_LOG(Error, TEXT("Cannot record without a robotics context."));
     AbortEpisode(TEXT("Robotics context is unavailable."));
     return false;
   }
@@ -191,8 +187,7 @@ bool FSuperDexSceneRecorder::BeginEpisode(
       UMochiArticulatedActorObject* const Articulation = Component->GetMochiArticulatedActor();
       if (Articulation == nullptr || !Articulation->IsValid()) {
         if (Component->GetBotAsset() != nullptr) {
-          UE_LOG(
-              LogSuperDexRecorder,
+          SDREC_LOG(
               Error,
               TEXT("Not recording SuperDex bot %s on %s: it has no Mochi articulation."),
               *Component->GetName(),
@@ -227,11 +222,8 @@ bool FSuperDexSceneRecorder::BeginEpisode(
   for (const FSuperDexSkeletonSource& Source : Config.SkeletonSources) {
     if (Source.Robot.IsExplicitlyNull()) {
       if (Source.Id.IsEmpty() || !Source.SampleWorldKeypoints) {
-        UE_LOG(
-            LogSuperDexRecorder,
-            Warning,
-            TEXT("Not recording skeleton %s: it has no ID or no sampler."),
-            *Source.Label);
+        SDREC_LOG(
+            Warning, TEXT("Not recording skeleton %s: it has no ID or no sampler."), *Source.Label);
         continue;
       }
       FRecordedSourceSkeleton& Skeleton = RecordedSourceSkeletons.emplace_back();
@@ -243,8 +235,7 @@ bool FSuperDexSceneRecorder::BeginEpisode(
     }
     const int32 RobotIndex = RobotComponents.Find(Source.Robot.Get());
     if (RobotIndex == INDEX_NONE || !Source.SampleWorldKeypoints) {
-      UE_LOG(
-          LogSuperDexRecorder,
+      SDREC_LOG(
           Warning,
           TEXT("Not recording skeleton %s: it has no sampler or its robot is not recorded."),
           Source.Label.IsEmpty() ? *Source.Id : *Source.Label);
@@ -259,8 +250,7 @@ bool FSuperDexSceneRecorder::BeginEpisode(
   }
   for (const FSuperDexTransformSource& Source : Config.TransformSources) {
     if (Source.Id.IsEmpty() || !Source.SampleWorldTransform) {
-      UE_LOG(
-          LogSuperDexRecorder,
+      SDREC_LOG(
           Warning,
           TEXT("Not recording transform source '%s': it has no ID or no sampler."),
           *Source.Id);
@@ -284,8 +274,7 @@ bool FSuperDexSceneRecorder::BeginEpisode(
   for (const TPair<TWeakObjectPtr<UMochiSceneObject>, const FSuperDexSceneRecorder*>& Other :
        CapturingRecorders()) {
     if (Other.Key.Get() == NewSceneObject) {
-      UE_LOG(
-          LogSuperDexRecorder,
+      SDREC_LOG(
           Warning,
           TEXT(
               "Episode %s records Mochi scene %s, which episode %s is already recording: both record "
@@ -302,12 +291,7 @@ bool FSuperDexSceneRecorder::BeginEpisode(
     QueuedScalars.Reset();
     bAcceptingQueuedValues = true;
   }
-  UE_LOG(
-      LogSuperDexRecorder,
-      Log,
-      TEXT("Recording SuperDex episode %s to %s"),
-      *EpisodeId,
-      *OutputPath);
+  SDREC_LOG(Log, TEXT("Recording SuperDex episode %s to %s"), *EpisodeId, *OutputPath);
   return true;
 }
 
@@ -318,11 +302,8 @@ void FSuperDexSceneRecorder::InitializeOnMochiThread(mochi::Scene& Scene) {
     mochi::Actor* const Actor = Scene.GetActor(Handle);
     const char* const Name = Actor != nullptr ? Actor->GetName() : nullptr;
     if (Name != nullptr && !RobotNames.insert(Name).second) {
-      UE_LOG(
-          LogSuperDexRecorder,
-          Error,
-          TEXT("Cannot record more than one SuperDex robot named %s."),
-          UTF8_TO_TCHAR(Name));
+      SDREC_LOG(
+          Error, TEXT("Cannot record more than one SuperDex robot named %s."), UTF8_TO_TCHAR(Name));
       MOCHI_ERROR_SET(Error, "Recorded SuperDex robots need unique names.");
       break;
     }
@@ -553,7 +534,7 @@ void FSuperDexSceneRecorder::RecordScalars(FStringView Name, TConstArrayView<dou
 
 void FSuperDexSceneRecorder::SetCaptureError(const mochi::Error& Error) {
   CaptureError = UTF8_TO_TCHAR(Error.ToString().c_str());
-  UE_LOG(LogSuperDexRecorder, Error, TEXT("Recording failed: %s"), *CaptureError);
+  SDREC_LOG(Error, TEXT("Recording failed: %s"), *CaptureError);
 }
 
 void FSuperDexSceneRecorder::EndCapture() {
@@ -596,8 +577,7 @@ void FSuperDexSceneRecorder::EndCapture() {
     });
     CurrentSceneObject->WaitForQueuedCommands();
   } else {
-    UE_LOG(
-        LogSuperDexRecorder,
+    SDREC_LOG(
         Warning,
         TEXT("The Mochi scene was destroyed during episode %s; recording ends at its last step."),
         *EpisodeId);
@@ -645,8 +625,7 @@ bool FSuperDexSceneRecorder::CommitEpisode(bool bAsync) {
     Episode->CommitSync(Error);
   }
   if (!Error.IsOK()) {
-    UE_LOG(
-        LogSuperDexRecorder,
+    SDREC_LOG(
         Error,
         TEXT("Failed to commit episode %s: %s"),
         *EpisodeId,
@@ -657,10 +636,10 @@ bool FSuperDexSceneRecorder::CommitEpisode(bool bAsync) {
     return false;
   }
   if (bAsync) {
-    UE_LOG(LogSuperDexRecorder, Log, TEXT("Committing SuperDex recording: %s"), *OutputPath);
+    SDREC_LOG(Log, TEXT("Committing SuperDex recording: %s"), *OutputPath);
     CommittingEpisode = std::move(Episode);
   } else {
-    UE_LOG(LogSuperDexRecorder, Log, TEXT("Committed SuperDex recording: %s"), *OutputPath);
+    SDREC_LOG(Log, TEXT("Committed SuperDex recording: %s"), *OutputPath);
     Episode.reset();
   }
   return true;
@@ -674,8 +653,7 @@ void FSuperDexSceneRecorder::AbortEpisode(FStringView Reason) {
   mochi::Error Error;
   Episode->Abort(ToUtf8(FString{Reason.Len(), Reason.GetData()}), Error);
   if (!Error.IsOK()) {
-    UE_LOG(
-        LogSuperDexRecorder,
+    SDREC_LOG(
         Error,
         TEXT("Failed to abort episode %s: %s"),
         *EpisodeId,

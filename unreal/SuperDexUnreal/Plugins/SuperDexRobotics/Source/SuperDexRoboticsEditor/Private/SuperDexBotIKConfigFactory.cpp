@@ -15,6 +15,7 @@
  */
 
 #include "SuperDexBotIKConfigFactory.h"
+#include "SuperDexRoboticsEditorModule.h"
 
 #include <superdex_robotics/ik/bot_ik_config.h>
 #include <limits>
@@ -28,8 +29,6 @@
 #include "SuperDexBot.h"
 #include "SuperDexBotIKConfig.h"
 
-DEFINE_LOG_CATEGORY_STATIC(LogSuperDexBotIKConfigFactory, Log, All);
-
 namespace {
 
 // Native parsing owns schema/version/type validation. Check the original doubles as well,
@@ -41,8 +40,7 @@ bool ValidateJsonNativePrecision(const TSharedPtr<FJsonValue>& Value, const FStr
     if (!FMath::IsFinite(Number) ||
         FMath::Abs(Number) > static_cast<double>(std::numeric_limits<mochi::real>::max()) ||
         (Number != 0.0 && static_cast<mochi::real>(Number) == 0)) {
-      UE_LOG(
-          LogSuperDexBotIKConfigFactory,
+      SDRE_LOG(
           Warning,
           TEXT(
               "IK config '%s' is not representable in native precision (including nonzero underflow)."),
@@ -107,8 +105,7 @@ USuperDexBot* USuperDexBotIKConfigFactory::ResolveBotAsset(const FString& Source
     }
   }
   if (Matches.Num() != 1) {
-    UE_LOG(
-        LogSuperDexBotIKConfigFactory,
+    SDRE_LOG(
         Warning,
         TEXT(
             "IK config bot reference '%s' matches %d imported bots. Select the output/input bot in Details; no match is selected automatically."),
@@ -118,8 +115,7 @@ USuperDexBot* USuperDexBotIKConfigFactory::ResolveBotAsset(const FString& Source
   }
   USuperDexBot* Bot = Cast<USuperDexBot>(Matches[0].GetAsset());
   if (!Bot) {
-    UE_LOG(
-        LogSuperDexBotIKConfigFactory,
+    SDRE_LOG(
         Warning,
         TEXT("Could not load the matched bot for '%s'. Select a bot in Details."),
         *SourcePath);
@@ -146,21 +142,17 @@ bool USuperDexBotIKConfigFactory::ImportConfig(
   }
   FString SourceText;
   if (!FFileHelper::LoadFileToString(SourceText, *Filename)) {
-    UE_LOG(LogSuperDexBotIKConfigFactory, Warning, TEXT("Could not load IK config: %s"), *Filename);
+    SDRE_LOG(Warning, TEXT("Could not load IK config: %s"), *Filename);
     return false;
   }
   superdex::robotics::BotIKConfig Parsed;
   mochi::DynamicString Diagnostic;
   if (!superdex::robotics::ParseIKConfig(TCHAR_TO_UTF8(*SourceText), Parsed, Diagnostic)) {
-    UE_LOG(
-        LogSuperDexBotIKConfigFactory,
-        Warning,
-        TEXT("Could not parse IK config: %hs"),
-        Diagnostic.c_str());
+    SDRE_LOG(Warning, TEXT("Could not parse IK config: %hs"), Diagnostic.c_str());
     return false;
   }
   if (!Diagnostic.empty()) {
-    UE_LOG(LogSuperDexBotIKConfigFactory, Warning, TEXT("IK config: %hs"), Diagnostic.c_str());
+    SDRE_LOG(Warning, TEXT("IK config: %hs"), Diagnostic.c_str());
   }
   // Parse and validate the entire document before touching the destination asset. Keep the
   // native parser's duplicate-binding warning behavior; runtime Validate still rejects duplicates.

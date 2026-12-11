@@ -17,9 +17,20 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Logging/LogMacros.h"
 #include "Modules/ModuleInterface.h"
 
 DECLARE_LOG_CATEGORY_EXTERN(LogSuperDexRecorder, Log, All);
+
+#define SDREC_LOG(Verbosity, Format, ...) \
+  UE_CLOG(                                \
+      true,                               \
+      LogSuperDexRecorder,                \
+      Verbosity,                          \
+      TEXT("[%hs::%d] ") Format,          \
+      __FUNCTION__,                       \
+      __LINE__,                           \
+      ##__VA_ARGS__)
 
 /** The SuperDexRecorder module; loads the native recorder library. */
 class FSuperDexRecorderModule final : public IModuleInterface {

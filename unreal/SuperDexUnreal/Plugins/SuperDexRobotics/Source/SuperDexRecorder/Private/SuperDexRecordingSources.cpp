@@ -114,10 +114,9 @@ void USuperDexRecordingTransformSourceComponent::ConfigureRecording(
     USceneComponent* const Component =
         Cast<USceneComponent>(Entry.Component.GetComponent(GetOwner()));
     if (Component == nullptr) {
-      UE_LOG(
-          LogSuperDexRecorder,
+      SDREC_LOG(
           Warning,
-          TEXT("%s: not recording '%s', whose component wasn't found."),
+          TEXT("%s: Not recording '%s', whose component wasn't found."),
           *GetName(),
           *Entry.Id);
       continue;

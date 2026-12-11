@@ -15,6 +15,7 @@
  */
 
 #include "SuperDexSceneImporter.h"
+#include "SuperDexRoboticsEditorModule.h"
 
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/Blueprint.h"
@@ -31,8 +32,6 @@
 #include <superdex_robotics/scene/bot_scene.h>
 #include <superdex_robotics/utils/archive_utils.h>
 #include <superdex_robotics/utils/file_utils.h>
-
-DEFINE_LOG_CATEGORY_STATIC(LogSuperDexSceneImport, Log, All);
 
 namespace {
 
@@ -52,20 +51,14 @@ bool LoadBotScene(const FString& SourcePath, superdex::robotics::BotScenePrefab&
   mochi::Error Error;
   OutBotScene = superdex::robotics::LoadBotScenePrefabFromFile(TCHAR_TO_UTF8(*SourcePath), Error);
   if (!Error.IsOK()) {
-    UE_LOG(
-        LogSuperDexSceneImport,
-        Error,
-        TEXT("Failed to load scene %s: %hs"),
-        *SourcePath,
-        Error.ToString().c_str());
+    SDRE_LOG(Error, TEXT("Failed to load scene %s: %hs"), *SourcePath, Error.ToString().c_str());
     return false;
   }
   return true;
 }
 
 void WarnUnsupported(const FString& SceneName, const FString& What) {
-  UE_LOG(
-      LogSuperDexSceneImport,
+  SDRE_LOG(
       Warning,
       TEXT("[%s] %s is not supported by the scene importer and was ignored."),
       *SceneName,
@@ -101,8 +94,7 @@ void AddBot(
   const int32 NumDofs = Bot->GetBotPrefab()._numDofs;
   const int32 NumPoseDofs = static_cast<int32>(Entry.initialPose.size());
   if (NumPoseDofs != NumDofs) {
-    UE_LOG(
-        LogSuperDexSceneImport,
+    SDRE_LOG(
         Warning,
         TEXT(
             "[%s] Initial pose of bot %s has %d values but the bot has %d DOFs; using its "
@@ -200,7 +192,7 @@ bool FSuperDexSceneImporter::IsUpToDate(const USuperDexScene* Scene) {
   for (const FString& RelPath : Scene->AssetImportData->GeneratedAssetPaths) {
     const FString ObjectPath = FPaths::Combine(Folder, RelPath);
     if (!LoadObject<UObject>(nullptr, *ObjectPath, nullptr, LOAD_NoWarn | LOAD_Quiet)) {
-      UE_LOG(LogSuperDexSceneImport, Display, TEXT("Generated asset missing: %s"), *ObjectPath);
+      SDRE_LOG(Display, TEXT("Generated asset missing: %s"), *ObjectPath);
       return false;
     }
   }
@@ -227,7 +219,7 @@ bool FSuperDexSceneImporter::Import(
     const FString& SourcePath,
     ESuperDexPrefabImportMode Mode) {
   if (!Scene->AssetImportData) {
-    UE_LOG(LogSuperDexSceneImport, Error, TEXT("%s has no import data."), *Scene->GetPathName());
+    SDRE_LOG(Error, TEXT("%s has no import data."), *Scene->GetPathName());
     return false;
   }
   const FString NormalizedSourcePath = SuperDexImportUtils::NormalizePath(SourcePath);
@@ -237,12 +229,8 @@ bool FSuperDexSceneImporter::Import(
   }
   const FString SceneName = GetSceneName(NormalizedSourcePath);
   const FString DestFolder = FPackageName::GetLongPackagePath(Scene->GetOutermost()->GetName());
-  UE_LOG(
-      LogSuperDexSceneImport,
-      Display,
-      TEXT("Importing SuperDex scene %s into %s"),
-      *NormalizedSourcePath,
-      *DestFolder);
+  SDRE_LOG(
+      Display, TEXT("Importing SuperDex scene %s into %s"), *NormalizedSourcePath, *DestFolder);
   const bool bBlueprint = Mode == ESuperDexPrefabImportMode::Blueprint;
   const FString OutputPath =
       FPaths::Combine(DestFolder, (bBlueprint ? TEXT("BP_") : TEXT("L_")) + SceneName);
@@ -263,12 +251,7 @@ bool FSuperDexSceneImporter::Import(
         BaseScenePath, SuperDexImportUtils::GetNestedImportFolder(DestFolder, BaseScenePath));
     BaseBlueprint = BaseScene ? BaseScene->GeneratedBlueprint.LoadSynchronous() : nullptr;
     if (!BaseBlueprint) {
-      UE_LOG(
-          LogSuperDexSceneImport,
-          Error,
-          TEXT("[%s] Failed to import base scene %s."),
-          *SceneName,
-          *BaseScenePath);
+      SDRE_LOG(Error, TEXT("[%s] Failed to import base scene %s."), *SceneName, *BaseScenePath);
       return false;
     }
   }
@@ -278,8 +261,7 @@ bool FSuperDexSceneImporter::Import(
     const FString Path = SuperDexImportUtils::NormalizePath(ToFString(Entry.path));
     USuperDexBot* Bot = ImportBot(Path, DestFolder);
     if (!Bot) {
-      UE_LOG(
-          LogSuperDexSceneImport,
+      SDRE_LOG(
           Error,
           TEXT("[%s] Failed to import bot %s from %s."),
           *SceneName,
@@ -301,8 +283,7 @@ bool FSuperDexSceneImporter::Import(
           Path, SuperDexImportUtils::GetNestedImportFolder(DestFolder, Path));
     }
     if (!Spawnable.Bot && !Spawnable.Prefab) {
-      UE_LOG(
-          LogSuperDexSceneImport,
+      SDRE_LOG(
           Error,
           TEXT("[%s] Failed to import spawnable %s from %s."),
           *SceneName,
