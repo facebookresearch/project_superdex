@@ -22,6 +22,7 @@
 #include "mochi_pose_controller.h"
 #include "mochi_rigid.h"
 #include "mochi_shape.h"
+#include "mochi_sleep.h"
 #include "mochi_snle.h"
 
 #include <mochi_physics/cpp_api/mochi_structs.h> // ArticulatedActorParams, ArticulatedSkinParams
@@ -642,6 +643,7 @@ void ResolveAllNodeSkinningDisplacementsPipeline(
 // over their boxes (see ComputeSkinBoneMaxSpeed), scaled by the largest sum of absolute weights of
 // a node.
 void UpdateMaxGeometrySpeed(
+    ecs::RequiredTag<TagActorIsAwake>,
     CSkinBoneBounds const& boneBounds,
     CArticulatedLinkTransforms<TimeStep::Current> const& linkTransforms,
     CArticulatedLinkVels const& linkVels,
@@ -978,6 +980,7 @@ void RecordState(
  * ECS system to possibly update vsym of joint and link velocities at the beginning of a time step.
  */
 void UpdateVSym(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<TagArticulatedActor>,
     ecs::CtxGlobal<CSceneTime const> time,
     CArticulatedJointVels<TimeStep::Current>& outJointVels,

@@ -24,6 +24,7 @@
 #include "mochi_materials.h"
 #include "mochi_shape.h"
 #include "mochi_simulation.h"
+#include "mochi_sleep.h"
 #include "mochi_snle.h"
 
 #include <mochi_core/element_operations/element_assembler.h>
@@ -552,6 +553,7 @@ void VisitPerElementMaterialParams(CSoftMaterialParams const& material, Fn&& fn)
 
 // System to initialize state (position and velocity) for a new step.
 void EntityIncrementStep(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<TagSoftActor>,
     ecs::Excluded<TagRomActor>,
     CDisplacementSlice<real, TimeStep::Current> const& currDispl,
@@ -759,6 +761,7 @@ void EntitySetSolution(
 
 // Update CPrevRigidVelocity by approximating the movement of the center-of-mass
 void UpdateRigidVelocity(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<TagSoftActor>,
     ecs::Excluded<TagRomActor>,
     ecs::CtxGlobal<CSceneTime const> time,

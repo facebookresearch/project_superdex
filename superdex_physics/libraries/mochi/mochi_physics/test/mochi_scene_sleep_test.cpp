@@ -32,6 +32,7 @@
 #include <mochi_physics/src/mochi_constraint.h>
 #include <mochi_physics/src/mochi_contact.h>
 #include <mochi_physics/src/mochi_group.h>
+#include <mochi_physics/src/mochi_integration.h>
 #include <mochi_physics/src/mochi_island.h>
 #include <mochi_physics/src/mochi_rod_pose.h>
 #include <mochi_physics/src/mochi_scene.h>
@@ -219,6 +220,10 @@ class SceneSleep : public test::MochiSceneTestBase {
 
   void SetUp() override {
     test::MochiSceneTestBase::SetUp();
+    SetUpScene();
+  }
+
+  void SetUpScene() {
     // Backward Euler's numerical damping lets actors settle quickly.
     test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
     _scene->SetSleepParams({.canSleep = true}, test::ExpectOK{});
@@ -2244,6 +2249,353 @@ INSTANTIATE_TEST_SUITE_P(
       return info.param.wakeCase->name + "_" + SReflect::EnumToString(info.param.actorType);
     });
 
+/*
+  Skipping sleeping actors in the per-actor step systems must not change results. Each test runs a
+  scenario twice in fresh scenes: as usual, and with every step also running the systems on
+  sleeping actors, by tagging them as awake until the step's PreStep puts them back to sleep. After
+  every step, the captured state and every actor's step bounds, which are not captured, must be
+  bit-identical between the runs. Both runs sort the storage of TagActorIsAwake after each step,
+  since tagging sleeping actors changes its order. The captured state is compared as JSON, which
+  writes every value exactly but not the unused lanes of SIMD vectors, whose contents can differ
+  between scenes.
+*/
+
+namespace {
+class SceneSleepSkipping : public SceneSleep {
+ public:
+  // Steps, then records the state. With runOnAllActors, the step's per-actor systems also run on
+  // sleeping actors.
+  void StepAndRecord(bool runOnAllActors, double dt = kDt) {
+    auto& reg = GetRegistry();
+    DynamicArray<entt::entity> sleepingActors;
+    for (entt::entity e : reg.view<CIslandMemberInfo const>(entt::exclude<TagActorIsAwake>)) {
+      if (!compound::IsAutoCompound(reg, e)) {
+        sleepingActors.push_back(e);
+      }
+    }
+    if (!sleepingActors.empty()) {
+      ++_numStepsWithSleepingActors;
+    }
+    if (runOnAllActors) {
+      for (entt::entity e : sleepingActors) {
+        reg.emplace<TagActorIsAwake>(e);
+      }
+    }
+    _scene->Step(dt);
+    reg.sort<TagActorIsAwake>(std::less<entt::entity>{});
+
+    std::string record =
+        capture::CaptureStateToJson(reg, /*prettyMultiLine*/ false, test::ExpectOK{});
+    auto const append = [&record](auto const& values) {
+      record.append(reinterpret_cast<char const*>(values.data()), sizeof(values));
+    };
+    for (auto&& [e, stepBounds] : reg.view<CConservativeStepBounds const>().each()) {
+      std::array<real, 7> const values = {
+          stepBounds.worldAabb.GetMin()[0],
+          stepBounds.worldAabb.GetMin()[1],
+          stepBounds.worldAabb.GetMin()[2],
+          stepBounds.worldAabb.GetMax()[0],
+          stepBounds.worldAabb.GetMax()[1],
+          stepBounds.worldAabb.GetMax()[2],
+          stepBounds.maxGeometrySpeed};
+      append(values);
+    }
+    _records.push_back(std::move(record));
+  }
+
+  // Step and record until the actor's island is asleep.
+  void StepAndRecordUntilAsleep(Actor const* actor, bool runOnAllActors) {
+    for (int i = 0; i < kMaxStepsToSleep && IsAwake(actor); ++i) {
+      StepAndRecord(runOnAllActors);
+    }
+    ASSERT_FALSE(IsAwake(actor));
+  }
+
+  // Runs the scenario as usual, then again in a fresh scene also running the per-actor systems on
+  // sleeping actors in every step, and compares the records.
+  void ExpectSameAsRunningOnAllActors(std::function<void(bool runOnAllActors)> const& scenario) {
+    ASSERT_NO_FATAL_FAILURE(scenario(false));
+    EXPECT_GT(_numStepsWithSleepingActors, 0) << "No step had sleeping actors.";
+    auto const expected = std::move(_records);
+
+    _records.clear();
+    _mochiContext->DestroyScene(_scene);
+    _scene = _mochiContext->CreateScene("MochiPhysicsTest");
+    SceneSleep::SetUpScene();
+    ASSERT_NO_FATAL_FAILURE(scenario(true));
+
+    ASSERT_EQ(expected.size(), _records.size());
+    for (int i = 0; i < isize(expected); ++i) {
+      ASSERT_EQ(expected[i].size(), _records[i].size())
+          << "Record sizes differ after step " << i + 1;
+      auto const [it, unused] = std::ranges::mismatch(expected[i], _records[i]);
+      ASSERT_EQ(it, expected[i].end())
+          << "Records differ after step " << i + 1 << " at byte " << (it - expected[i].begin())
+          << " of " << expected[i].size();
+    }
+  }
+
+ private:
+  DynamicArray<std::string> _records;
+  int _numStepsWithSleepingActors = 0;
+};
+
+class SceneSleepSkippingWake : public SceneSleepSkipping,
+                               public testing::WithParamInterface<WakeTestParam> {};
+} // namespace
+
+// The API call changes the sleeping actor or its surroundings. The next step runs the systems on
+// the actors whose islands it wakes, because the call's changes would otherwise be ignored.
+TEST_P(SceneSleepSkippingWake, MatchesRunningOnAllActors) {
+  auto const& [wakeCase, actorType] = GetParam();
+  ExpectSameAsRunningOnAllActors([&](bool runOnAllActors) {
+    WakeContext context{.scene = _scene, .actor = CreateTestActor(actorType), .ground = _ground};
+    if (wakeCase->setup) {
+      wakeCase->setup(context);
+    }
+    ASSERT_NO_FATAL_FAILURE(StepAndRecordUntilAsleep(context.actor, runOnAllActors));
+    for (int i = 0; i < 5; ++i) {
+      StepAndRecord(runOnAllActors);
+    }
+    wakeCase->apply(context);
+    for (int i = 0; i < 50; ++i) {
+      StepAndRecord(runOnAllActors);
+    }
+  });
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    AllCases,
+    SceneSleepSkippingWake,
+    testing::ValuesIn(GetWakeTestParams()),
+    [](testing::TestParamInfo<WakeTestParam> const& info) {
+      return info.param.wakeCase->name + "_" + SReflect::EnumToString(info.param.actorType);
+    });
+
+namespace {
+class SceneSleepSkippingPerType : public SceneSleepSkipping,
+                                  public testing::WithParamInterface<ActorType> {};
+} // namespace
+
+// Covers time step changes, a restore, an actor that falls onto a sleeping one and a static actor
+// added nearby, which wake islands after the systems have run.
+TEST_P(SceneSleepSkippingPerType, MatchesRunningOnAllActors) {
+  ExpectSameAsRunningOnAllActors([&](bool runOnAllActors) {
+    Actor* actor = CreateTestActor(GetParam());
+    Actor* other = CreateTestActor(ActorType::Rigid);
+    other->SetRootTransform(TransformRT{Real3{0.9_r, 0.02_r, -0.1_r}}, test::ExpectOK{});
+    ASSERT_NO_FATAL_FAILURE(StepAndRecordUntilAsleep(actor, runOnAllActors));
+    ASSERT_NO_FATAL_FAILURE(StepAndRecordUntilAsleep(other, runOnAllActors));
+    for (int i = 0; i < 5; ++i) {
+      StepAndRecord(runOnAllActors, 0.5 * kDt);
+    }
+    for (int i = 0; i < 5; ++i) {
+      StepAndRecord(runOnAllActors);
+    }
+
+    StateHandle const captured = _scene->CaptureState(test::ExpectOK{});
+    MOCHI_DEFER(_scene->ReleaseState(captured));
+    for (int i = 0; i < 5; ++i) {
+      StepAndRecord(runOnAllActors);
+    }
+    _scene->RestoreState(captured, false, test::ExpectOK{});
+    for (int i = 0; i < 5; ++i) {
+      StepAndRecord(runOnAllActors);
+    }
+
+    CreateTestActor(ActorType::Rigid, 0.5_r);
+    for (int i = 0; i < 100; ++i) {
+      StepAndRecord(runOnAllActors);
+    }
+    CreateStaticBox(Real3{1.15_r, 0_r, 0_r}, 0.2_r);
+    for (int i = 0; i < 20; ++i) {
+      StepAndRecord(runOnAllActors);
+    }
+  });
+}
+
+// An island that goes to sleep while moving slower than both thresholds has nonzero velocities,
+// which putting it to sleep sets to zero.
+TEST_P(SceneSleepSkippingPerType, SleepingWhileMovingMatchesRunningOnAllActors) {
+  ExpectSameAsRunningOnAllActors([&](bool runOnAllActors) {
+    constexpr real kSpeed = 1e-3_r; // [m/s]
+    SetSleepParamsInternal(
+        _scene,
+        {.canSleep = true, .maxRestSpeed = 2_r * kSpeed, .maxRestDisplacement = 1_r},
+        test::ExpectOK{});
+    _scene->SetGravity(Real3{});
+    Actor* actor = CreateTestActor(GetParam(), /*bottomHeight=*/1_r);
+    SetVelocity(actor, Real3{kSpeed, 0_r, 0_r});
+    ASSERT_NO_FATAL_FAILURE(StepAndRecordUntilAsleep(actor, runOnAllActors));
+    for (int i = 0; i < 5; ++i) {
+      StepAndRecord(runOnAllActors);
+    }
+    SetVelocity(actor, Real3{kSpeed, 0_r, 0_r});
+    for (int i = 0; i < 5; ++i) {
+      StepAndRecord(runOnAllActors);
+    }
+  });
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    AllTypes,
+    SceneSleepSkippingPerType,
+    testing::ValuesIn(GetAllActorTypes()),
+    ActorTypeName);
+
+// Bytes of an actor's previous state and velocities, which putting it to sleep parks.
+static DynamicArray<uint8_t> GetParkedStateBytes(entt::registry const& reg, entt::entity e) {
+  DynamicArray<uint8_t> bytes;
+  auto const append = [&]<class T>() {
+    if (auto const* component = reg.try_get<T const>(e)) {
+      auto const componentBytes = SReflect::ToBytes(*component);
+      bytes.append(componentBytes.begin(), componentBytes.end());
+    }
+  };
+  append.template operator()<CRigidState<TimeStep::Previous>>();
+  append.template operator()<CRigidVel<TimeStep::Current>>();
+  append.template operator()<CRigidVel<TimeStep::Previous>>();
+  append.template operator()<CDisplacementSlice<real, TimeStep::Previous>>();
+  append.template operator()<CVelocitySlice<real, TimeStep::Current>>();
+  append.template operator()<CVelocitySlice<real, TimeStep::Previous>>();
+  append.template operator()<CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned>>();
+  append
+      .template operator()<CVelocitySlice<real, TimeStep::Previous, DisplacementLayer::Skinned>>();
+  append.template operator()<CRodPose<TimeStep::Previous>>();
+  append.template operator()<CArticulatedReducedPose<TimeStep::Previous>>();
+  append.template operator()<CArticulatedJointVels<TimeStep::Current>>();
+  append.template operator()<CArticulatedJointVels<TimeStep::Previous>>();
+  append.template operator()<CPrevRigidVelocity>();
+  return bytes;
+}
+
+namespace {
+class SceneSleepParking : public SceneSleep, public testing::WithParamInterface<ActorType> {
+ public:
+  // Expects every actor of the island to be parked.
+  void ExpectParked(entt::entity island) {
+    auto& reg = GetRegistry();
+    for (entt::entity e : reg.get<CIslandDescendants const>(island).actors) {
+      EXPECT_FALSE(reg.all_of<TagActorIsAwake>(e));
+      if (auto const* stepBounds = reg.try_get<CConservativeStepBounds const>(e)) {
+        EXPECT_EQ(0_r, stepBounds->maxGeometrySpeed);
+      }
+      auto const before = GetParkedStateBytes(reg, e);
+      integration::ParkAtRest(reg, e);
+      EXPECT_EQ(before, GetParkedStateBytes(reg, e));
+    }
+  }
+};
+} // namespace
+
+// An island that goes to sleep while moving slower than both thresholds has nonzero velocities.
+TEST_P(SceneSleepParking, SleepParksActors) {
+  constexpr real kSpeed = 1e-3_r; // [m/s]
+  SetSleepParamsInternal(
+      _scene,
+      {.canSleep = true, .maxRestSpeed = 2_r * kSpeed, .maxRestDisplacement = 1_r},
+      test::ExpectOK{});
+  _scene->SetGravity(Real3{});
+  Actor* actor = CreateTestActor(GetParam(), /*bottomHeight=*/1_r);
+  SetVelocity(actor, Real3{kSpeed, 0_r, 0_r});
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  ExpectParked(GetIsland(actor));
+}
+
+// Previous states and geometry speeds are not captured. A region wake-up wakes the restored actor
+// after the per-actor systems have skipped it, so its solve starts from its parked state.
+TEST_P(SceneSleepParking, RestoreParksSleepingActors) {
+  Actor* staticBox = CreateStaticBox(Real3{5_r, 0_r, 5_r}, 0.2_r);
+  Actor* actor = CreateTestActor(GetParam());
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  // Articulated actors have no world AABB, so use their members' step bounds, which pad the
+  // geometry by more than 1 cm.
+  Vec4r lower = Vec4r{kInf, kInf, kInf, 1_r};
+  Vec4r upper = -lower;
+  for (entt::entity e : GetRegistry().get<CIslandDescendants const>(GetIsland(actor)).actors) {
+    if (auto const* stepBounds = GetRegistry().try_get<CConservativeStepBounds const>(e)) {
+      lower = Min(lower, stepBounds->worldAabb.VGetMin());
+      upper = Max(upper, stepBounds->worldAabb.VGetMax());
+    }
+  }
+  Aabb const aabb{lower, upper};
+  StateHandle const asleep = _scene->CaptureState(test::ExpectOK{});
+  MOCHI_DEFER(_scene->ReleaseState(asleep));
+
+  auto const restoreAndWake = [&](bool moveFirst) {
+    if (moveFirst) {
+      SetVelocity(actor, Real3{0_r, 0.5_r, 0_r});
+      Step(10);
+    }
+    _scene->RestoreState(asleep, /*releaseImmediately=*/false, test::ExpectOK{});
+    EXPECT_FALSE(IsAwake(actor));
+    ExpectParked(GetIsland(actor));
+    staticBox->SetRootTransform(
+        TransformRT{Real3{aabb.GetMax()[0] - 0.005_r, 0_r, aabb.GetMin()[2]}}, test::ExpectOK{});
+    DynamicArray<DynamicArray<real>> steps;
+    for (int i = 0; i < 10; ++i) {
+      Step();
+      EXPECT_TRUE(IsAwake(actor));
+      steps.push_back(GetAllDofValues(actor));
+    }
+    return steps;
+  };
+  auto const expected = restoreAndWake(/*moveFirst=*/false);
+  auto const actual = restoreAndWake(/*moveFirst=*/true);
+  ASSERT_EQ(expected.size(), actual.size());
+  for (int i = 0; i < isize(expected); ++i) {
+    ASSERT_EQ(expected[i].size(), actual[i].size());
+    EXPECT_EQ(
+        0, std::memcmp(expected[i].data(), actual[i].data(), expected[i].size() * sizeof(real)))
+        << "Step " << i + 1;
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    AllTypes,
+    SceneSleepParking,
+    testing::ValuesIn(GetAllActorTypes()),
+    ActorTypeName);
+
+// A WakeAll does not stop an API change from waking its island, so that a capture before the step
+// records the island awake, and a restore keeps the change instead of parking the actor. The
+// WakeAll covers the wake regions of static actors, which are not queued.
+TEST_F(SceneSleep, ChangeWhileWakeAllIsPendingSurvivesRestore) {
+  Actor* staticBox = CreateStaticBox(Real3{5_r, 0_r, 5_r}, 0.2_r);
+  Actor* actor = CreateTestActor(ActorType::Rigid);
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  _scene->SetGravity(Real3{0_r, -9_r, 0_r});
+  staticBox->SetRootTransform(TransformRT{Real3{6_r, 0_r, 5_r}}, test::ExpectOK{});
+  EXPECT_TRUE(GetRegistry().ctx<CWakeUpRequests const>().regions.empty());
+  Real3 const velocity{0_r, 0.5_r, 0_r};
+  actor->SetVelocity(velocity, Real3{}, test::ExpectOK{});
+  StateHandle const state = _scene->CaptureState(test::ExpectOK{});
+  _scene->RestoreState(state, /*releaseImmediately=*/true, test::ExpectOK{});
+  EXPECT_TRUE(IsAwake(actor));
+  EXPECT_EQ(velocity, actor->GetLinearVelocity(test::ExpectOK{}));
+}
+
+// Sleeping actors' step bounds pad for the current time step, so that they cover the step if the
+// island wakes after the bounds were computed.
+TEST_F(SceneSleep, SleepingStepBoundsFollowTimeStep) {
+  Actor const* actor = CreateTestActor(ActorType::Rigid);
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  auto const& stepBounds =
+      GetRegistry().get<CConservativeStepBounds const>(GetEntity(actor->GetHandle()));
+  Aabb const full = stepBounds.worldAabb;
+  _scene->Step(0.5 * kDt);
+  ASSERT_FALSE(IsAwake(actor));
+  Aabb const half = stepBounds.worldAabb;
+  for (int k = 0; k < 3; ++k) {
+    EXPECT_LT(full.GetMin()[k], half.GetMin()[k]);
+    EXPECT_GT(full.GetMax()[k], half.GetMax()[k]);
+  }
+  _scene->Step(kDt);
+  ASSERT_FALSE(IsAwake(actor));
+  EXPECT_EQ(full.GetMin(), stepBounds.worldAabb.GetMin());
+  EXPECT_EQ(full.GetMax(), stepBounds.worldAabb.GetMax());
+}
+
 TEST_F(SceneSleep, ReadingStateDoesNotWake) {
   Actor* actor = CreateTestActor(ActorType::Rigid);
   ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
@@ -2932,6 +3284,33 @@ TEST_F(SceneSleep, RestoreStatePreservesUnchangedIslandStorage) {
   EXPECT_EQ(preconditioner.get(), reg.get<CIslandPreconditioner const>(unchangedIsland).get());
 }
 
+// Removing a temporary joint rebuilds the auto compound of the remaining joint under a new entity,
+// although the captured actors and joints still exist. Automatic compounds have no awake tag, so
+// the restore succeeds. (With sleeping enabled, the captured island layout rejects the restore.)
+TEST_F(SceneSleep, RestoreAfterAutoCompoundRebuild) {
+  _scene->SetSleepParams({.canSleep = false}, test::ExpectOK{});
+  _scene->SetGravity(Real3{});
+  Actor* a = CreateTestActor(ActorType::Rigid, 1_r);
+  Actor* b = CreateTestActor(ActorType::Rigid, 1_r);
+  Actor* c = CreateTestActor(ActorType::Rigid, 1_r);
+  RigidSphericalJointConstraintParams params;
+  params.actorA = a->GetHandle();
+  params.actorB = b->GetHandle();
+  _scene->CreateRigidSphericalJointConstraint(params, test::ExpectOK{});
+  Step();
+  StateHandle const captured = _scene->CaptureState(test::ExpectOK{});
+  MOCHI_DEFER(_scene->ReleaseState(captured));
+
+  params.actorA = b->GetHandle();
+  params.actorB = c->GetHandle();
+  Constraint* temporary = _scene->CreateRigidSphericalJointConstraint(params, test::ExpectOK{});
+  Step();
+  _scene->DestroyConstraint(temporary);
+  Step();
+  _scene->RestoreState(captured, false, test::ExpectOK{});
+  Step();
+}
+
 TEST_F(SceneSleep, RestoreStateRejectsRemovedSphericalJoint) {
   _scene->SetGravity(Real3{});
   Actor* a = CreateTestActor(ActorType::Rigid, 1_r);
@@ -2947,6 +3326,8 @@ TEST_F(SceneSleep, RestoreStateRejectsRemovedSphericalJoint) {
   Error error;
   _scene->RestoreState(captured, false, error);
   ASSERT_FALSE(error.IsOK());
+  // The capture created a compound for the joint, which destroying the joint removed. The captured
+  // island snapshot rejects the restore.
   EXPECT_TRUE(std::string_view(error.GetFile()).ends_with("mochi_island.cpp"));
 }
 

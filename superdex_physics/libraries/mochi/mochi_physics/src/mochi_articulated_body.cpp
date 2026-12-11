@@ -1803,6 +1803,7 @@ real mochi::ComputeSkinBoneMaxSpeed(
 }
 
 void articulated::compound::UpdateMaxGeometrySpeed(
+    ecs::RequiredTag<TagActorIsAwake>,
     CSkinBoneBounds const& boneBounds,
     CArticulatedLinkTransforms<TimeStep::Current> const& linkTransforms,
     CArticulatedLinkVels const& linkVels,
@@ -3651,6 +3652,7 @@ void articulated::compound::RecordState(
 }
 
 void articulated::compound::UpdateVSym(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<TagArticulatedActor>,
     ecs::CtxGlobal<CSceneTime const> time,
     CArticulatedJointVels<TimeStep::Current>& outJointVels,
@@ -3793,7 +3795,7 @@ void articulated::rigid::EntityPreStep(
     CRigidVel<TimeStep::Previous>& prevVel) {
   MOCHI_PROFILE_SCOPE();
   // Shift rigid state from current to previous.
-  mochi::rigid::EntityIncrementStep({}, {}, currPose, currVel, prevPose, prevVel);
+  mochi::rigid::EntityIncrementStep({}, {}, {}, currPose, currVel, prevPose, prevVel);
 }
 
 void articulated::rigid::EntityReconstructPreviousStep(

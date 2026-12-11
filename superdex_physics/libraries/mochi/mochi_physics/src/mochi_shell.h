@@ -25,6 +25,7 @@
 #include "mochi_materials.h"
 #include "mochi_shape.h"
 #include "mochi_simulation.h"
+#include "mochi_sleep.h"
 #include "mochi_snle.h"
 
 #include <mochi_core/element_operations/element_assembler.h>
@@ -285,6 +286,7 @@ void AddExternalForces(
 //////////////// TODO: The following may be combine-able with soft-FEM counterparts. //////////////
 
 void EntityIncrementStep(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<TagShellActor>,
     CDisplacementSlice<real, TimeStep::Current> const& currDispl,
     CVelocitySlice<real, TimeStep::Current>& currVel,

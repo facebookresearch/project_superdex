@@ -16,6 +16,7 @@
 
 #pragma once
 
+#include "mochi_sleep.h"
 #include "mochi_soft_skinned.h"
 
 #include "mochi_physics/cpp_api/mochi_structs.h"
@@ -74,6 +75,7 @@ void ResolveAllNodeBlendingDisplacementsPipeline(
 // Raise the articulated skin's maximum geometry speed to those of the nested soft actors. Blending
 // interpolates the velocities of the skin and these actors. Their speeds must be up to date.
 void UpdateMaxGeometrySpeed(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<CBlendingData>,
     ecs::PartialRegistry<CConservativeStepBounds const> reg,
     CBlendedComposition const& composition,

@@ -786,6 +786,10 @@ static void EnsureBlendedActorInCompound(entt::registry& reg, entt::entity blend
   MergeActorsInOneCompound(reg, actors);
 }
 
+bool mochi::compound::IsAutoCompound(entt::registry const& reg, entt::entity e) {
+  return ecs::Has<TagAutoCompound>(reg, e);
+}
+
 void mochi::compound::UpdateAutoCompounds(entt::registry& reg) {
   // If a constraint was removed from an auto-compound, then we may be able to destroy the compound
   // or split it into multiple compounds. For simplicity, we accomplish this by destroying the

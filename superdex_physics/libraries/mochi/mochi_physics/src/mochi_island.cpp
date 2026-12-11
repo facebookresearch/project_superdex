@@ -194,18 +194,25 @@ entt::entity island::CreateEmpty(entt::registry& reg) {
 
 static void
 AddIslandMemberInfo(entt::registry& reg, entt::entity island, entt::entity actor, bool isNested) {
-  // Add CIslandMemberInfo to actor
+  // Add CIslandMemberInfo to actor. An actor joining an island is awake, since the island wakes
+  // when its composition changes.
   auto& memberInfo = reg.emplace<CIslandMemberInfo>(actor);
   memberInfo.island = island;
   memberInfo.isNested = isNested;
+  if (!compound::IsAutoCompound(reg, actor)) {
+    reg.emplace_or_replace<TagActorIsAwake>(actor);
+  }
 
-  // If actor is a compound, then also add the component to every nested member
+  // If actor is a compound, then also add the components to every nested member
   auto const* children = ecs::TryGet<CGroupMembers const>(reg, actor);
   if (children) {
     ForEachDescendant(reg, *children, [&](entt::entity e) {
       auto& nestedInfo = reg.emplace<CIslandMemberInfo>(e);
       nestedInfo.island = island;
       nestedInfo.isNested = true;
+      if (!compound::IsAutoCompound(reg, e)) {
+        reg.emplace_or_replace<TagActorIsAwake>(e);
+      }
     });
   }
 }

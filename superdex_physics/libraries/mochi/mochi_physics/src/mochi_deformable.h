@@ -19,6 +19,7 @@
 #include "mochi_contact.h"
 #include "mochi_rod_pose.h"
 #include "mochi_simulation.h"
+#include "mochi_sleep.h"
 
 #include <mochi_core/element_operations/element_assembler.h>
 #include <mochi_core/element_operations/fem_traction.h>
@@ -47,6 +48,7 @@ namespace deformable {
 
 // Update the maximum world-space nodal speed for an ordinary soft or shell actor.
 void UpdateMaxGeometrySpeed(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<TagDeformableActor>,
     ecs::Excluded<TagNestedSoftActor, TagRodActor>,
     ecs::OptionalTag<TagUseDeformableContactSkin> usesContactSkin,

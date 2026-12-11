@@ -94,6 +94,7 @@ template <class ElementT, class ConstitutiveFn, int kBatchSize = kDefaultFemBatc
 /*************************************************************************************************/
 
 void mochi::soft::EntityIncrementStep(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<TagSoftActor>,
     ecs::Excluded<TagRomActor>,
     CDisplacementSlice<real, TimeStep::Current> const& currDispl,
@@ -1428,6 +1429,7 @@ void mochi::soft::ComputeTransformAtEvalPoint(
 }
 
 void soft::UpdateRigidVelocity(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<TagSoftActor>,
     ecs::Excluded<TagRomActor>,
     ecs::CtxGlobal<CSceneTime const> time,

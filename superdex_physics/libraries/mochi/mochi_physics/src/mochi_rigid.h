@@ -22,6 +22,7 @@
 #include "mochi_ecs.h"
 #include "mochi_shape.h"
 #include "mochi_simulation.h"
+#include "mochi_sleep.h"
 #include "mochi_snle.h"
 
 #include <mochi_core/integration/integration_utils.h>
@@ -244,6 +245,7 @@ void ApplyStaticStepStart(
 
 // System to initialize state (position and velocity) for a new step
 void EntityIncrementStep(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<TagRigidActor>,
     ecs::Excluded<TagArticulatedLinkActor>,
     CRigidState<TimeStep::Current> const& currPose,
@@ -484,13 +486,14 @@ void RecordState(
  * ECS system to possibly update vsym of the rigid velocity at the beginning of a time step.
  */
 void UpdateVSym(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<TagRigidActor>,
     ecs::CtxGlobal<CSceneTime const> time,
     CRigidVel<TimeStep::Current>& outVel);
 
 // Update the maximum world-space speed over the actor's current bounding volume.
 void UpdateMaxGeometrySpeed(
-    ecs::RequiredTag<TagRigidActor>,
+    ecs::RequiredTag<TagRigidActor, TagActorIsAwake>,
     ecs::Excluded<TagStaticActor>,
     CRigidState<TimeStep::Current> const& state,
     CRigidVel<TimeStep::Current> const& vel,

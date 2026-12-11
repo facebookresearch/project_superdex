@@ -255,6 +255,7 @@ void blended::ResolveAllNodeBlendingDisplacementsPipeline(
 }
 
 void blended::UpdateMaxGeometrySpeed(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<CBlendingData>,
     ecs::PartialRegistry<CConservativeStepBounds const> reg,
     CBlendedComposition const& composition,

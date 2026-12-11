@@ -554,4 +554,8 @@ void ReconstructPreviousVelocityFromHistoryOrCopy(
 
 void ClearMultiStepIntegrationData(entt::registry& reg, entt::entity e);
 
+// Sets the actor's previous state equal to its current state, all of its velocities to zero, and
+// clears its multistep integration history.
+void ParkAtRest(entt::registry& reg, entt::entity e);
+
 } // namespace mochi::integration

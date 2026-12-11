@@ -52,6 +52,14 @@
 
   Everything the judgment reads (velocities, convergence status and scene time) is captured state,
   so a restored scene judges its last solve exactly as the original would.
+
+  Per-actor step systems that require TagActorIsAwake skip sleeping actors. When an island goes to
+  sleep, its actors lose the tag and are parked in a steady state that those systems would leave
+  unchanged: previous state equal to the current state, and zero velocities and geometry speed.
+  Their step bounds are still updated every step, so they match the current time step if a merge
+  wakes the island before its solve. Wake requests made before a step tag the actors of the islands
+  they wake before the step's systems run, since the changes that requested them may have changed
+  those actors.
 */
 
 namespace mochi {
@@ -105,6 +113,17 @@ struct TagIslandIsAwake {};
 // Requests that an island wakes up during the next PreStep.
 struct TagWakeUp {};
 
+// Present on the members of awake islands, so that per-actor step systems can skip the members of
+// sleeping islands. Whether an actor is awake is a property of its island (TagIslandIsAwake).
+// Automatic compounds are never tagged: they have no per-actor step state, and are recreated under
+// new entities when their constraints change, which would make a captured tag fail to restore.
+// Captured, so that the systems visit actors in the same order after a restore.
+struct TagActorIsAwake {
+  MOCHI_STRUCT_BEGIN(mochi::TagActorIsAwake);
+  MOCHI_ATTRIBUTE(CaptureState);
+  MOCHI_STRUCT_END();
+};
+
 // Per-island rest tracking.
 struct CIslandSleepState : NoCopy {
   // Number of consecutive solves in which the island was at rest.
@@ -154,12 +173,18 @@ void WakeUp(entt::registry& reg, entt::entity e);
 // Requests waking all islands. They will wake on the next PreStep.
 void WakeAll(entt::registry& reg);
 
-// Marks islands awake immediately, retaining rest counters and pending wake requests.
+// Marks islands and their actors awake immediately, retaining rest counters and pending wake
+// requests.
 void EnsureAllIslandsAwake(entt::registry& reg);
 
 // Apply per-island wake tags without consuming global or regional requests, or putting islands to
 // sleep. This can complete deferred wake-ups before capturing state.
 void ApplyTaggedWakeRequests(entt::registry& reg);
+
+// Adds TagActorIsAwake to the actors of the given islands that lack it, in sorted entity order, so
+// that the storage order does not depend on the order in which islands are visited, which a restore
+// does not reproduce.
+void TagActorsOfIslands(entt::registry& reg, entt::sparse_set const& islands);
 
 // Applies pending wake requests, judges the last solves from actor speeds, then puts islands to
 // sleep if they have been at rest long enough. Must be called after islands have been merged and
@@ -169,7 +194,7 @@ void PreStep(entt::registry& reg);
 // Returns true if the island has TagIslandIsAwake.
 [[nodiscard]] bool IsIslandAwake(entt::registry const& reg, entt::entity island);
 
-// FOR UNIT TESTS ONLY: Put an island to sleep immediately.
+// FOR UNIT TESTS ONLY: Put an island to sleep immediately. The next PreStep parks its actors.
 void ForceSleep(entt::registry& reg, entt::entity island);
 
 // Call once during scene initialization.

@@ -21,6 +21,7 @@
 #include "mochi_ecs.h"
 #include "mochi_rom_jacobian.h"
 #include "mochi_simulation.h"
+#include "mochi_sleep.h"
 
 #include <mochi_core/utils/variant_jacobian.h>
 
@@ -141,7 +142,7 @@ void InitSkinnedActor(
     Error& error);
 
 void EntityIncrementStep(
-    ecs::RequiredTag<TagNestedSoftActor>,
+    ecs::RequiredTag<TagNestedSoftActor, TagActorIsAwake>,
     CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned>& currVel,
     CVelocitySlice<real, TimeStep::Previous, DisplacementLayer::Skinned>& prevVel);
 
@@ -221,6 +222,7 @@ void UpdateSkinningVelocity(
 // Bound the maximum world-space speed of a nested soft actor by its skinned velocity, a state that
 // only actors with posed inertia have.
 void UpdateMaxGeometrySpeedFromSkinnedVelocity(
+    ecs::RequiredTag<TagActorIsAwake>,
     CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned> const& velocity,
     CConservativeStepBounds& outStepBounds);
 
@@ -233,6 +235,7 @@ void UpdateMaxGeometrySpeedFromSkinnedVelocity(
 // absolute weights of a node scales both (see CSkinBoneBounds). Actors with posed inertia bound
 // their speed by their skinned velocity instead, so only those without get CSkinBoneBounds.
 void UpdateMaxGeometrySpeed(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::CtxGlobal<CSceneTime const> time,
     ecs::PartialRegistry<
         CArticulatedLinkTransforms<TimeStep::Current> const,

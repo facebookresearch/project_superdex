@@ -192,6 +192,7 @@ void EntityPostNewIncrement(
 }
 
 void EntityIncrementStep(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<TagRodActor>,
     CRodPose<TimeStep::Current>& currPose,
     CVelocitySlice<real, TimeStep::Current>& currVel,
@@ -715,6 +716,7 @@ static real ComputeMaxSkinSpeed(
 }
 
 void UpdateMaxGeometrySpeed(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<TagRodActor>,
     ecs::CtxGlobal<CSceneTime const> time,
     CPolylineMesh const& polylineMesh,

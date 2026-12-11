@@ -138,6 +138,7 @@ void mochi::shell::ValidateShellMaterialParams(ShellMaterialParams const& params
 }
 
 void mochi::shell::EntityIncrementStep(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<TagShellActor>,
     CDisplacementSlice<real, TimeStep::Current> const& currDispl,
     CVelocitySlice<real, TimeStep::Current>& currVel,

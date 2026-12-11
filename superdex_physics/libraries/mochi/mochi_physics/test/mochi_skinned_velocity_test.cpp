@@ -22,6 +22,7 @@
 #include <mochi_physics/src/mochi_common_components.h>
 #include <mochi_physics/src/mochi_context.h>
 #include <mochi_physics/src/mochi_rigid.h>
+#include <mochi_physics/src/mochi_sleep.h>
 #include <mochi_physics/src/mochi_soft_skinned.h>
 
 #include <gtest/gtest.h>
@@ -248,6 +249,8 @@ TEST_F(SkinnedVelocityTest, SkinnedVelocityRequiresPosedInertia) {
   EXPECT_FALSE((reg.all_of<CVelocitySlice<real, TimeStep::StageStart, DisplacementLayer::Skinned>>(
       nestedEntity)));
   EXPECT_FALSE((reg.all_of<CIntegrationVelocitySlices<DisplacementLayer::Skinned>>(nestedEntity)));
+  // Actors are tagged awake when their island is created, in the next step.
+  reg.emplace_or_replace<TagActorIsAwake>(nestedEntity);
   EXPECT_FALSE(ecs::CanInvokeOnEntity(&skinned::UpdateSkinningVelocity, reg, nestedEntity));
   EXPECT_TRUE(ecs::CanInvokeOnEntity(&skinned::UpdateMaxGeometrySpeed, reg, nestedEntity));
 
@@ -260,6 +263,7 @@ TEST_F(SkinnedVelocityTest, SkinnedVelocityRequiresPosedInertia) {
   entt::entity const stateNestedEntity = GetEntity(_scene->GetActor(stateSoftHandles[0]));
   EXPECT_TRUE(
       (reg.all_of<CIntegrationVelocitySlices<DisplacementLayer::Skinned>>(stateNestedEntity)));
+  reg.emplace_or_replace<TagActorIsAwake>(stateNestedEntity);
   EXPECT_TRUE(ecs::CanInvokeOnEntity(&skinned::UpdateSkinningVelocity, reg, stateNestedEntity));
   EXPECT_FALSE(ecs::CanInvokeOnEntity(&skinned::UpdateMaxGeometrySpeed, reg, stateNestedEntity));
 }
@@ -458,6 +462,7 @@ TEST_F(SkinnedVelocityTest, NestedSoftMaxGeometrySpeedBoundsForwardDifference) {
         nextLinkTransforms[i], linkTransforms[i], -kTimeStep);
   }
 
+  reg.emplace_or_replace<TagActorIsAwake>(nestedEntity);
   ecs::InvokeOnEntity(&skinned::UpdateMaxGeometrySpeed, reg, nestedEntity);
   EXPECT_GE(
       reg.get<CConservativeStepBounds const>(nestedEntity).maxGeometrySpeed,

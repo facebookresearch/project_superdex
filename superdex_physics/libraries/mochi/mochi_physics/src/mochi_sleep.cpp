@@ -18,6 +18,7 @@
 
 #include "mochi_capture.h"
 #include "mochi_common_components.h"
+#include "mochi_compound.h"
 #include "mochi_constraint.h"
 #include "mochi_contact.h"
 #include "mochi_differentiable.h"
@@ -40,6 +41,7 @@
 #include <mochi_core/utils/profile.h>
 #include <mochi_core/utils/span.h>
 
+#include <algorithm>
 #include <limits>
 
 using namespace mochi;
@@ -141,18 +143,23 @@ static void AddWakeUpRegionsForStaticDescendants(entt::registry& reg, entt::enti
 }
 
 void sleep::WakeUp(entt::registry& reg, entt::entity e) {
-  if (!reg.ctx<CSleepParams const>().canSleep || reg.ctx<CWakeUpRequests const>().wakeAll) {
+  if (!reg.ctx<CSleepParams const>().canSleep) {
     return;
   }
+  // Tag islands even while a WakeAll is pending, which capture does not apply, so that a capture
+  // before the step records the changed actors awake. A pending WakeAll covers the wake regions.
+  bool const addRegions = !reg.ctx<CWakeUpRequests const>().wakeAll;
   if (ecs::Has<TagIsland>(reg, e)) {
     reg.emplace_or_replace<TagWakeUp>(e);
     return;
   }
-  if (ecs::Has<TagArticulatedActor>(reg, e)) {
+  if (addRegions && ecs::Has<TagArticulatedActor>(reg, e)) {
     AddWakeUpRegionsForStaticDescendants(reg, e);
   }
   if (ecs::Has<TagStaticActor>(reg, e)) {
-    AddWakeUpRegionForStaticCollider(reg, e);
+    if (addRegions) {
+      AddWakeUpRegionForStaticCollider(reg, e);
+    }
     // Static articulated links also belong to their articulation's island.
     if (auto const* memberInfo = ecs::TryGet<CIslandMemberInfo const>(reg, e)) {
       reg.emplace_or_replace<TagWakeUp>(memberInfo->island);
@@ -177,10 +184,39 @@ void sleep::WakeAll(entt::registry& reg) {
   reg.ctx<CWakeUpRequests>().wakeAll = true;
 }
 
+// Walks CIslandMembers, since CIslandDescendants may be out of date between steps.
+void sleep::TagActorsOfIslands(entt::registry& reg, entt::sparse_set const& islands) {
+  auto const& tags = reg.storage<TagActorIsAwake>();
+  auto const forEachUntagged = [&](auto&& fn) {
+    for (entt::entity island : islands) {
+      ForEachDescendant(reg, reg.get<CIslandMembers const>(island), [&](entt::entity e) {
+        if (!tags.contains(e) && !compound::IsAutoCompound(reg, e)) {
+          fn(e);
+        }
+      });
+    }
+  };
+  size_t numUntagged = 0;
+  forEachUntagged([&](entt::entity) { ++numUntagged; });
+  if (numUntagged == 0) {
+    return;
+  }
+  constexpr size_t kStackBytes = 256 * sizeof(entt::entity);
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, kStackBytes);
+  DynamicArray<entt::entity> actors(&allocator);
+  actors.reserve(numUntagged);
+  forEachUntagged([&](entt::entity e) { actors.push_back(e); });
+  std::ranges::sort(actors);
+  for (entt::entity e : actors) {
+    reg.emplace<TagActorIsAwake>(e);
+  }
+}
+
 void sleep::EnsureAllIslandsAwake(entt::registry& reg) {
   if (reg.storage<TagIslandIsAwake>().size() == reg.storage<TagIsland>().size()) {
     return;
   }
+  TagActorsOfIslands(reg, reg.storage<TagIsland>());
   for (entt::entity island : reg.view<TagIsland>(entt::exclude<TagIslandIsAwake>)) {
     reg.emplace<TagIslandIsAwake>(island);
   }
@@ -215,6 +251,7 @@ static void GatherWakeRequests(entt::registry& reg) {
 
 // Wake the tagged islands and restart their quiet windows.
 void sleep::ApplyTaggedWakeRequests(entt::registry& reg) {
+  TagActorsOfIslands(reg, reg.storage<TagWakeUp>());
   for (auto&& [island, state] : reg.view<TagWakeUp, CIslandSleepState>().each()) {
     ResetRestHistory(state);
     reg.emplace_or_replace<TagIslandIsAwake>(island);
@@ -228,6 +265,44 @@ static void ApplyWakeRequests(entt::registry& reg) {
   requests.wakeAll = false;
   requests.regions.clear();
 }
+
+// Parks a sleeping actor in a steady state that the per-actor step systems would leave unchanged.
+static void PutActorToSleep(entt::registry& reg, entt::entity e) {
+  if (auto* convergence = ecs::TryGet<CConvergenceStatus>(reg, e)) {
+    convergence->stageStatus = ConvergenceStatus::None;
+    convergence->stepStatus = ConvergenceStatus::None;
+  }
+  integration::ParkAtRest(reg, e);
+  if (auto* stepBounds = ecs::TryGet<CConservativeStepBounds>(reg, e)) {
+    stepBounds->maxGeometrySpeed = 0_r;
+  }
+}
+
+// Puts the tagged actors of sleeping islands to sleep and removes their TagActorIsAwake, in storage
+// order, which a restore reproduces.
+static void UntagActorsOfSleepingIslands(entt::registry& reg) {
+  auto const& awakeIslands = reg.storage<TagIslandIsAwake>();
+  // Removing the current entity does not invalidate the view's iteration.
+  for (entt::entity e : reg.view<TagActorIsAwake>()) {
+    auto const* memberInfo = ecs::TryGet<CIslandMemberInfo const>(reg, e);
+    if (memberInfo && !awakeIslands.contains(memberInfo->island)) {
+      PutActorToSleep(reg, e);
+      reg.remove<TagActorIsAwake>(e);
+    }
+  }
+}
+
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+static void CheckActorAwakeTags(entt::registry const& reg) {
+  auto const& awakeIslands = reg.storage<TagIslandIsAwake>();
+  for (auto&& [e, memberInfo] : reg.view<CIslandMemberInfo const>().each()) {
+    MOCHI_ASSERT_VERBOSE(
+        ecs::Has<TagActorIsAwake>(reg, e) ==
+            (awakeIslands.contains(memberInfo.island) && !compound::IsAutoCompound(reg, e)),
+        "TagActorIsAwake should mark the members of awake islands.");
+  }
+}
+#endif // MOCHI_ASSERT_VERBOSE_ENABLED
 
 // Largest coordinate magnitude [m] in an axis-aligned box.
 [[nodiscard]] static real MaxAbsCoordinate(Aabb const& aabb) {
@@ -746,28 +821,14 @@ static void StartRestWindow(
   return atRest && offset == restPose.size();
 }
 
-static void PutActorToSleep(entt::registry& reg, entt::entity e) {
-  if (auto* convergence = ecs::TryGet<CConvergenceStatus>(reg, e)) {
-    convergence->stageStatus = ConvergenceStatus::None;
-    convergence->stepStatus = ConvergenceStatus::None;
-  }
-  // Sleeping steps do not advance the multistep integration history, so it would be stale when the
-  // actor wakes. A woken actor starts from its frozen state instead.
-  integration::ClearMultiStepIntegrationData(reg, e);
-}
-
 static void PutIslandToSleep(entt::registry& reg, entt::entity island) {
   MOCHI_ASSERT_VERBOSE(
       ecs::Has<TagIslandIsAwake>(reg, island), "Expected an island that was awake to begin with");
 
   // Remove TagIslandIsAwake which marked this island as awake. Note that it is safe to do this
-  // while iterating over a view that is filtered by TagIslandIsAwake.
+  // while iterating over a view that is filtered by TagIslandIsAwake. Its actors go to sleep once
+  // all islands have been judged.
   reg.remove<TagIslandIsAwake>(island);
-
-  // Prepare island members for sleep
-  for (entt::entity e : ecs::Get<CIslandDescendants const>(reg, island).actors) {
-    PutActorToSleep(reg, e);
-  }
 }
 
 // Put islands to sleep if they have been at rest long enough.
@@ -807,8 +868,15 @@ void sleep::PreStep(entt::registry& reg) {
   MOCHI_PROFILE_SCOPE();
   GatherWakeRequests(reg);
   ApplyWakeRequests(reg);
+  // Islands can also wake when they merge, or when their composition changes.
+  TagActorsOfIslands(reg, reg.storage<TagIslandIsAwake>());
   JudgeLastSolves(reg);
   SleepRestingIslands(reg);
+  // Also covers islands put to sleep since the last step, e.g. by ForceSleep.
+  UntagActorsOfSleepingIslands(reg);
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+  CheckActorAwakeTags(reg);
+#endif // MOCHI_ASSERT_VERBOSE_ENABLED
 }
 
 bool sleep::IsIslandAwake(entt::registry const& reg, entt::entity island) {
@@ -820,6 +888,15 @@ void sleep::ForceSleep(entt::registry& reg, entt::entity island) {
   MOCHI_ASSERT_VERBOSE(ecs::Has<TagIsland>(reg, island), "Not an island.");
   reg.remove<TagIslandIsAwake>(island);
   reg.remove<TagWakeUp>(island);
+}
+
+static void ParkSleepingActorsAfterRestore(entt::registry& reg, Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  for (entt::entity e : reg.view<CIslandMemberInfo const>(entt::exclude<TagActorIsAwake>)) {
+    if (!compound::IsAutoCompound(reg, e)) {
+      PutActorToSleep(reg, e);
+    }
+  }
 }
 
 static void WakeIslandsIfTheyCannotSleep(entt::registry& reg, Error& error) {
@@ -839,7 +916,11 @@ void sleep::InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CWakeUpRequests>(reg);
   ecs::RegisterComponent<TagIslandIsAwake>(reg);
   ecs::RegisterComponent<TagWakeUp>(reg);
+  ecs::RegisterComponent<TagActorIsAwake>(reg);
   reg.set<CSleepParams>();
   reg.set<CWakeUpRequests>();
+  // Previous states and geometry speeds are not captured. Must come before
+  // WakeIslandsIfTheyCannotSleep.
+  capture::details::RegisterPostRestoreCallback(reg, &ParkSleepingActorsAfterRestore);
   capture::details::RegisterPostRestoreCallback(reg, &WakeIslandsIfTheyCannotSleep);
 }

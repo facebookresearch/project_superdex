@@ -119,6 +119,7 @@ void mochi::PreStepDeformableActorAsync(entt::registry& reg, entt::entity e) {
 }
 
 void deformable::UpdateMaxGeometrySpeed(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<TagDeformableActor>,
     ecs::Excluded<TagNestedSoftActor, TagRodActor>,
     ecs::OptionalTag<TagUseDeformableContactSkin> usesContactSkin,

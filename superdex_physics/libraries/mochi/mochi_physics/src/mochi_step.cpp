@@ -67,16 +67,18 @@ static void ForEachCurrentBoundsUpdateSystem(Invoke&& invoke) {
 void mochi::UpdateMaxGeometrySpeeds(entt::registry& reg) {
   MOCHI_PROFILE_SCOPE();
 #if MOCHI_ASSERT_VERBOSE_ENABLED
-  auto const stepBoundsView = reg.view<CConservativeStepBounds>(entt::exclude<TagStaticActor>);
-  for (entt::entity const entity : stepBoundsView) {
-    stepBoundsView.get<CConservativeStepBounds>(entity).maxGeometrySpeed =
+  auto const awakeStepBoundsView =
+      reg.view<CConservativeStepBounds, TagActorIsAwake const>(entt::exclude<TagStaticActor>);
+  for (entt::entity const entity : awakeStepBoundsView) {
+    awakeStepBoundsView.get<CConservativeStepBounds>(entity).maxGeometrySpeed =
         std::numeric_limits<real>::quiet_NaN();
   }
 #endif
 
-  // Compute velocity-based bounds for all actors. Current rigid velocities must have clean vsym;
-  // PreStepEcs satisfies this before reaching this function. Blended actors raise their articulated
-  // skin's bound to those of their nested soft actors, so they go last.
+  // Compute velocity-based bounds for awake actors; sleeping actors keep zero. Current rigid
+  // velocities must have clean vsym; PreStepEcs satisfies this before reaching this function.
+  // Blended actors raise their articulated skin's bound to those of their nested soft actors, so
+  // they go last.
   ecs::InvokeForEachGlobal(&rigid::UpdateMaxGeometrySpeed, reg);
   ecs::InvokeForEachGlobal(&deformable::UpdateMaxGeometrySpeed, reg);
   ecs::InvokeForEachGlobal(&rod::UpdateMaxGeometrySpeed, reg);
@@ -87,11 +89,14 @@ void mochi::UpdateMaxGeometrySpeeds(entt::registry& reg) {
       &blended::UpdateMaxGeometrySpeed, reg);
 
 #if MOCHI_ASSERT_VERBOSE_ENABLED
-  for (entt::entity const entity : stepBoundsView) {
-    auto const& stepBounds = stepBoundsView.get<CConservativeStepBounds>(entity);
+  for (auto&& [entity, stepBounds] :
+       reg.view<CConservativeStepBounds const>(entt::exclude<TagStaticActor>).each()) {
     MOCHI_ASSERT_VERBOSE(
         IsFinite(stepBounds.maxGeometrySpeed) && stepBounds.maxGeometrySpeed >= 0_r,
         "Every dynamic geometry owner must have a finite nonnegative maximum geometry speed.");
+    MOCHI_ASSERT_VERBOSE(
+        ecs::Has<TagActorIsAwake>(reg, entity) || stepBounds.maxGeometrySpeed == 0_r,
+        "Sleeping actors must have zero maximum geometry speed.");
   }
 #endif
 }
@@ -128,7 +133,8 @@ static void UpdateConservativeStepBounds(entt::registry& reg) {
   Vec4r const gravityAccel = reg.ctx<CSceneGravity const>().accel;
   real const gravitySpeedDelta = Norm<3>(gravityAccel) * currTimeStep;
 
-  // For each dynamic entity with CConservativeStepBounds.
+  // For each dynamic entity with CConservativeStepBounds, including sleeping actors, whose bounds
+  // depend on the time step. A merge can wake them after this, before their solve.
   for (auto&& [e, outStepBounds] : stepBoundsView.each()) {
     // NOTE: The conservative step bounds are heuristics based on geometry velocities, simple
     // acceleration padding, one-step actor-size relaxation after state discontinuities, etc.
@@ -191,6 +197,20 @@ void mochi::PreStepEcs(entt::registry& reg) {
   // Called before each simulation step to prepare actors for simulation
   MOCHI_PROFILE_SCOPE();
 
+  // A solve-free assembly (@ref TagAssemblyPreserveHistory) reproduces the current conditions
+  // instead of starting a new step.
+  bool const advanceStep = !reg.try_ctx<TagAssemblyPreserveHistory>();
+
+  // The per-actor systems below skip sleeping actors, except those of islands that this step wakes
+  // on request. A solve-free assembly does not change the sleep state.
+  if (advanceStep) {
+    if (reg.ctx<CWakeUpRequests const>().wakeAll) {
+      sleep::TagActorsOfIslands(reg, reg.storage<TagIsland>());
+    } else {
+      sleep::TagActorsOfIslands(reg, reg.storage<TagWakeUp>());
+    }
+  }
+
   // Set velocities imposed externally that require knowledge of the time-step size
   ecs::InvokeForEachGlobal(&rigid::UpdateVSym, reg);
   ecs::InvokeForEachGlobal(&articulated::compound::UpdateVSym, reg);
@@ -204,17 +224,13 @@ void mochi::PreStepEcs(entt::registry& reg) {
   // for finite time steps. Must come before current velocities are cleared.
   UpdateConservativeStepBounds(reg);
 
-  // A solve-free assembly (@ref TagAssemblyPreserveHistory) reproduces the current conditions
-  // instead of starting a new step.
-  bool const advanceStep = !reg.try_ctx<TagAssemblyPreserveHistory>();
-
   // Set CRootTransform.worldFromLocalPrev equal to the current state. Must come before previous
   // state reconstruction, so worldFromLocalPrev is overwritten for rigid actors. Standalone static
   // actors instead set the start and end poses of the step from their prescribed motion.
   ecs::InvokeForEachGlobal(
-      +[](ecs::Excluded<CStaticPrescribedMotion>, CRootTransform& root) {
-        root.worldFromLocalPrev = root.worldFromLocal;
-      },
+      +[](ecs::RequiredTag<TagActorIsAwake>,
+          ecs::Excluded<CStaticPrescribedMotion>,
+          CRootTransform& root) { root.worldFromLocalPrev = root.worldFromLocal; },
       reg);
   ecs::InvokeForEachGlobal(&rigid::ApplyStaticStepStart, reg);
 

@@ -23,6 +23,7 @@
 #include "mochi_physics/mochi_physics_experimental.h"
 #include "mochi_rod_pose.h"
 #include "mochi_simulation.h"
+#include "mochi_sleep.h"
 #include "mochi_snle.h"
 
 #include <mochi_core/element_operations/element_assembler.h>
@@ -280,6 +281,7 @@ void EntityPostNewIncrement(
  * System executed before the time step. Saves current state to previous and resets velocity.
  */
 void EntityIncrementStep(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<TagRodActor>,
     CRodPose<TimeStep::Current>& currPose,
     CVelocitySlice<real, TimeStep::Current>& currVel,
@@ -474,6 +476,7 @@ void ComputeRodNodeCurvatureBinormals(
 // node speed. Surface-contact rods evaluate embedding velocity with finite-step twist rotation so
 // material-frame motion is included, and also bound centerline motion with a point-cloud collider.
 void UpdateMaxGeometrySpeed(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<TagRodActor>,
     ecs::CtxGlobal<CSceneTime const> time,
     CPolylineMesh const& polylineMesh,

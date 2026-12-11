@@ -273,7 +273,7 @@ TEST(ConservativeStepBoundsVelocitySystemTest, DeformableMaxGeometrySpeedUsesEuc
   stepBounds.maxGeometrySpeed = std::numeric_limits<real>::quiet_NaN();
 
   deformable::UpdateMaxGeometrySpeed(
-      {}, {}, UsesContactSkin{false}, velocity, collider, &contactSkin, stepBounds);
+      {}, {}, {}, UsesContactSkin{false}, velocity, collider, &contactSkin, stepBounds);
 
   EXPECT_NEAR_EQ(5_r, stepBounds.maxGeometrySpeed);
 }
@@ -287,7 +287,7 @@ TEST(ConservativeStepBoundsVelocitySystemTest, DeformableSkinOnlyMaxGeometrySpee
   CConservativeStepBounds stepBounds;
 
   deformable::UpdateMaxGeometrySpeed(
-      {}, {}, UsesContactSkin{true}, velocity, collider, &contactSkin, stepBounds);
+      {}, {}, {}, UsesContactSkin{true}, velocity, collider, &contactSkin, stepBounds);
 
   EXPECT_NEAR_EQ(3_r, stepBounds.maxGeometrySpeed);
 }
@@ -301,7 +301,7 @@ TEST(ConservativeStepBoundsVelocitySystemTest, DeformableSkinOnlyExcludesPhysics
   CConservativeStepBounds stepBounds;
 
   deformable::UpdateMaxGeometrySpeed(
-      {}, {}, UsesContactSkin{true}, velocity, collider, &contactSkin, stepBounds);
+      {}, {}, {}, UsesContactSkin{true}, velocity, collider, &contactSkin, stepBounds);
 
   EXPECT_NEAR_EQ(1_r, stepBounds.maxGeometrySpeed);
 }
@@ -316,7 +316,7 @@ TEST(ConservativeStepBoundsVelocitySystemTest, DeformableSdfColliderIncludesPhys
   CConservativeStepBounds stepBounds;
 
   deformable::UpdateMaxGeometrySpeed(
-      {}, {}, UsesContactSkin{true}, velocity, collider, &contactSkin, stepBounds);
+      {}, {}, {}, UsesContactSkin{true}, velocity, collider, &contactSkin, stepBounds);
 
   EXPECT_NEAR_EQ(5_r, stepBounds.maxGeometrySpeed);
 }

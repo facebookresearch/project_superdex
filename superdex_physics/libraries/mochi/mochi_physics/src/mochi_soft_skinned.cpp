@@ -505,12 +505,14 @@ void skinned::UpdateSkinningVelocity(
 }
 
 void skinned::UpdateMaxGeometrySpeedFromSkinnedVelocity(
+    ecs::RequiredTag<TagActorIsAwake>,
     CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned> const& velocity,
     CConservativeStepBounds& outStepBounds) {
   outStepBounds.maxGeometrySpeed = MaxPackedVector3Norm<kSpaceDim3>(velocity.value.GetConstSpan());
 }
 
 void skinned::UpdateMaxGeometrySpeed(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::CtxGlobal<CSceneTime const> time,
     ecs::PartialRegistry<
         CArticulatedLinkTransforms<TimeStep::Current> const,
@@ -767,7 +769,7 @@ static void ComputeVelocityAtTimeStepEnd(
 }
 
 void skinned::EntityIncrementStep(
-    ecs::RequiredTag<TagNestedSoftActor>,
+    ecs::RequiredTag<TagNestedSoftActor, TagActorIsAwake>,
     CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned>& currVel,
     CVelocitySlice<real, TimeStep::Previous, DisplacementLayer::Skinned>& prevVel) {
   MOCHI_PROFILE_SCOPE();

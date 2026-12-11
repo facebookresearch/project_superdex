@@ -129,6 +129,10 @@ void UpdateConstraintGlobalInputSparsity(
 // handle splitting of automatic compounds after the constraints are removed.
 void UpdateAutoCompounds(entt::registry& reg);
 
+// Whether the entity is a compound that UpdateAutoCompounds created, and may destroy and recreate
+// under a new entity at any time.
+bool IsAutoCompound(entt::registry const& reg, entt::entity e);
+
 void InitializeOnce(entt::registry& reg);
 
 } // namespace compound

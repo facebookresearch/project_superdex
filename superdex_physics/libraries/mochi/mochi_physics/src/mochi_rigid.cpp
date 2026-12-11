@@ -360,6 +360,7 @@ static void HandleSolverDivergence(
 }
 
 void mochi::rigid::EntityIncrementStep(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<TagRigidActor>,
     ecs::Excluded<TagArticulatedLinkActor>,
     CRigidState<TimeStep::Current> const& currPose,
@@ -1474,6 +1475,7 @@ void mochi::rigid::RecordState(
 }
 
 void mochi::rigid::UpdateVSym(
+    ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<TagRigidActor>,
     ecs::CtxGlobal<CSceneTime const> time,
     CRigidVel<TimeStep::Current>& outVel) {
@@ -1481,7 +1483,7 @@ void mochi::rigid::UpdateVSym(
 }
 
 void mochi::rigid::UpdateMaxGeometrySpeed(
-    ecs::RequiredTag<TagRigidActor>,
+    ecs::RequiredTag<TagRigidActor, TagActorIsAwake>,
     ecs::Excluded<TagStaticActor>,
     CRigidState<TimeStep::Current> const& state,
     CRigidVel<TimeStep::Current> const& vel,
