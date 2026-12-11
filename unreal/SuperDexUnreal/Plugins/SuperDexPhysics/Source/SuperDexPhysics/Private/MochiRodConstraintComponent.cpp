@@ -88,30 +88,19 @@ void UMochiRodConstraintComponent::CreateConstraints() {
 
   // Validate component names
   if (RodComponentName.IsNone() || RigidComponentName.IsNone()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("[UMochiRodConstraintComponent] RodComponentName and/or RigidComponentName is None!"));
+    SDPH_LOG(Error, TEXT("RodComponentName and/or RigidComponentName is None!"));
     return;
   }
 
   // Find components
   USceneComponent* RodComponent = FindComponentRecursive(this, RodComponentName);
   if (RodComponent == nullptr) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("[UMochiRodConstraintComponent] Failed to find RodComponent [%s]!"),
-        *RodComponentName.ToString());
+    SDPH_LOG(Error, TEXT("Failed to find RodComponent [%s]!"), *RodComponentName.ToString());
     return;
   }
   USceneComponent* RigidComponent = FindComponentRecursive(this, RigidComponentName);
   if (RigidComponent == nullptr) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("[UMochiRodConstraintComponent] Failed to find RigidComponent [%s]!"),
-        *RigidComponentName.ToString());
+    SDPH_LOG(Error, TEXT("Failed to find RigidComponent [%s]!"), *RigidComponentName.ToString());
     return;
   }
 
@@ -128,21 +117,15 @@ void UMochiRodConstraintComponent::CreateConstraints() {
   IMochiMeshComponentInterface* const RigidMochiMesh =
       Cast<IMochiMeshComponentInterface>(RigidComponent);
   if (RodMochiMesh == nullptr || RigidMochiMesh == nullptr) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Error,
-        TEXT(
-            "[UMochiRodConstraintComponent] RodComponent or RigidComponent does not implement IMochiMeshComponentInterface!"));
+        TEXT("RodComponent or RigidComponent does not implement IMochiMeshComponentInterface!"));
     return;
   }
   UMochiActorObject* const RodActorObj = RodMochiMesh->GetMochiActor();
   UMochiActorObject* const RigidActorObj = RigidMochiMesh->GetMochiActor();
   if (RodActorObj->GetMochiScene() != RigidActorObj->GetMochiScene()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT(
-            "[UMochiRodConstraintComponent] RodComponent and RigidComponent are not in the same Mochi scene."));
+    SDPH_LOG(Error, TEXT("RodComponent and RigidComponent are not in the same Mochi scene."));
     return;
   }
   MochiSceneObject = RodActorObj->GetMochiScene();
@@ -167,27 +150,17 @@ void UMochiRodConstraintComponent::CreateConstraints() {
 
     // Guard against actors that were destroyed between queuing and execution.
     if (RodActor == nullptr || RigidActor == nullptr) {
-      UE_LOG(
-          LogMochiPhysics,
-          Error,
-          TEXT(
-              "[UMochiRodConstraintComponent] Rod or Rigid actor no longer exists; skipping constraint creation."));
+      SDPH_LOG(Error, TEXT("Rod or Rigid actor no longer exists; skipping constraint creation."));
       return;
     }
 
     // Validate actor types
     if (RodActor->GetType() != mochi::ActorType::Rod) {
-      UE_LOG(
-          LogMochiPhysics,
-          Error,
-          TEXT("[UMochiRodConstraintComponent] RodComponent actor is not of type Rod!"));
+      SDPH_LOG(Error, TEXT("RodComponent actor is not of type Rod!"));
       return;
     }
     if (RigidActor->GetType() != mochi::ActorType::Rigid) {
-      UE_LOG(
-          LogMochiPhysics,
-          Error,
-          TEXT("[UMochiRodConstraintComponent] RigidComponent actor is not of type Rigid!"));
+      SDPH_LOG(Error, TEXT("RigidComponent actor is not of type Rigid!"));
       return;
     }
 

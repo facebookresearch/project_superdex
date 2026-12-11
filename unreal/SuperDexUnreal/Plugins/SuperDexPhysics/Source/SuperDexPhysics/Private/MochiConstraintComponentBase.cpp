@@ -83,8 +83,7 @@ void UMochiConstraintComponentBase::FillCommonParams(mochi::ConstraintParams& Pa
 }
 
 void UMochiConstraintComponentBase::LogError(const FString& Message) const {
-  UE_LOG(
-      LogMochiPhysics, Error, TEXT("[%s] %s: %s"), *GetNameSafe(GetOwner()), *GetName(), *Message);
+  SDPH_LOG(Error, TEXT("[%s] %s: %s"), *GetNameSafe(GetOwner()), *GetName(), *Message);
 }
 
 void UMochiConstraintComponentBase::ForEachConstraint(

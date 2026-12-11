@@ -91,7 +91,7 @@ UObject* UMochiModelFactoryNew::FactoryCreateNew(
 void FMochiModelAssetActions::OpenAssetEditor(
     const TArray<UObject*>& InObjects,
     TSharedPtr<class IToolkitHost> EditWithinLevelEditor) {
-  UE_LOG(LogMochiPhysicsEditor, Display, TEXT("[FMochiModelAssetActions] OpenAssetEditor()"));
+  SDPHE_LOG(Display, TEXT("Opening model asset editor."));
   if (InObjects.Num() > 0) {
     if (UMochiModel* Object = Cast<UMochiModel>(InObjects[0])) {
       FMochiModelEditorToolkit::CreateEditor(

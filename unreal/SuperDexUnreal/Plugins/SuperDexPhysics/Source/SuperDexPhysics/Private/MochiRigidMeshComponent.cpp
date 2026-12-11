@@ -58,11 +58,9 @@ void UMochiRigidMeshComponent::CreateMochiActor() {
   // Guarded here rather than only in BeginPlay because the constraint components also create
   // actors through this entry point.
   if (IsSceneExternallyOwned(GetWorld())) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Verbose,
-        TEXT("[%hs] Scene is externally owned; skipping actor creation on %s/%s"),
-        __FUNCTION__,
+        TEXT("Scene is externally owned; skipping actor creation on %s/%s"),
         *GetNameSafe(GetOwner()),
         *GetName());
     return;
@@ -143,13 +141,7 @@ UMochiRigidMeshComponent::UMochiRigidMeshComponent(const FObjectInitializer& Obj
 
 void UMochiRigidMeshComponent::SetMochiModel(UMochiModel* NewMochiModel) {
   MOCHI_PROFILE_SCOPE();
-  UE_LOG(
-      LogMochiPhysics,
-      Display,
-      TEXT("[%hs]   %hs(%s)"),
-      __FUNCTION__,
-      __FUNCTION__,
-      *NewMochiModel->GetPackage()->GetName());
+  SDPH_LOG(Display, TEXT("Setting model to %s"), *NewMochiModel->GetPackage()->GetName());
   Model = NewMochiModel;
 }
 
@@ -172,12 +164,7 @@ void UMochiRigidMeshComponent::BeginPlay() {
   }
 
   if (!bUseStaticMeshAsMochiModel && !Model) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("[%hs] %hs failed because not all params were set."),
-        __FUNCTION__,
-        __FUNCTION__);
+    SDPH_LOG(Warning, TEXT("Failed because not all params were set."));
     return;
   }
   // create the actor if it hasn't been created externally (e.g. by a constraint component)
@@ -308,17 +295,10 @@ void UMochiRigidMeshComponent::PostEditChangeProperty(FPropertyChangedEvent& Pro
   // Check for changes in the Model property...
   const FName PropName = PropertyChangedEvent.GetPropertyName();
   if (PropName == GET_MEMBER_NAME_CHECKED(UMochiRigidMeshComponent, Model)) {
-    UE_LOG(
-        LogMochiPhysics,
-        Display,
-        TEXT("[%hs] %hs() - %s changed"),
-        __FUNCTION__,
-        __FUNCTION__,
-        *PropName.ToString());
+    SDPH_LOG(Display, TEXT("%s changed"), *PropName.ToString());
     // If we have a valid Model assigned...
     if (Model && Model->IsAsset()) {
-      UE_LOG(
-          LogMochiPhysics, Display, TEXT("  - package name = %s"), *Model->GetPackage()->GetName());
+      SDPH_LOG(Display, TEXT("  - package name = %s"), *Model->GetPackage()->GetName());
 
       // Attempt to auto-assign corresponding static mesh asset if it exists
       FString StaticMeshPath = Model->GetPackage()->GetName() + TEXT("_StaticMesh");
@@ -335,11 +315,9 @@ void UMochiRigidMeshComponent::PostEditChangeProperty(FPropertyChangedEvent& Pro
   if (bUseStaticMeshAsMochiModel) {
     if (TObjectPtr<UStaticMesh> Mesh = GetStaticMesh()) {
       if (!Mesh->bAllowCPUAccess) {
-        UE_LOG(
-            LogMochiPhysics,
+        SDPH_LOG(
             Warning,
-            TEXT("[%hs] %s is true but static mesh %s is false; expect undefined behavior!"),
-            __FUNCTION__,
+            TEXT("%s is true but static mesh %s is false; expect undefined behavior!"),
             *GET_MEMBER_NAME_CHECKED(UMochiRigidMeshComponent, bUseStaticMeshAsMochiModel)
                  .ToString(),
             *GET_MEMBER_NAME_CHECKED(UStaticMesh, bAllowCPUAccess).ToString());

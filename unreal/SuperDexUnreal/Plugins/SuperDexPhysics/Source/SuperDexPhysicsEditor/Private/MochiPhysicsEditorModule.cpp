@@ -76,17 +76,9 @@ void FMochiPhysicsEditorModule::StartupModule() {
       PlacementSubsystem->RegisterAssetFactory(SoftMeshActorFactory);
       PlacementSubsystem->RegisterAssetFactory(ArticulationPreviewActorFactory);
     }
-    UE_LOG(
-        LogMochiPhysicsEditor,
-        Display,
-        TEXT("[%hs] Registered Mochi Physics actor factories."),
-        __FUNCTION__);
+    SDPHE_LOG(Display, TEXT("Registered Mochi Physics actor factories."));
   } else {
-    UE_LOG(
-        LogMochiPhysicsEditor,
-        Warning,
-        TEXT("[%hs] Failed to register Mochi Physics actor factories!"),
-        __FUNCTION__);
+    SDPHE_LOG(Warning, TEXT("Failed to register Mochi Physics actor factories!"));
   }
   // register thumbnail renderer
   UThumbnailManager::Get().RegisterCustomRenderer(
@@ -282,11 +274,9 @@ void FMochiPhysicsEditorModule::RegisterAssetContextMenu() {
                   for (FAssetData const& Asset : Assets) {
                     if (UMochiArticulation* Articulation =
                             Cast<UMochiArticulation>(Asset.GetAsset())) {
-                      UE_LOG(
-                          LogMochiPhysicsEditor,
+                      SDPHE_LOG(
                           Display,
-                          TEXT("[%hs] Attempting to create joint control gains on %s"),
-                          __FUNCTION__,
+                          TEXT("Attempting to create joint control gains on %s"),
                           *Articulation->GetName());
                       FMochiArticulationAssetUtils::GenerateJointControlGainsTable(Articulation);
                     }
@@ -328,12 +318,7 @@ void FMochiPhysicsEditorModule::ExecuteExportMochiModelToHDF5(
     // Attempt to write the file
     FString SelectedFilePath = OutFileNames[0];
     if (MochiModel->ExportToFilename(SelectedFilePath)) {
-      UE_LOG(
-          LogMochiPhysicsEditor,
-          Display,
-          TEXT("[%hs] Output file: %s"),
-          __FUNCTION__,
-          *SelectedFilePath);
+      SDPHE_LOG(Display, TEXT("Output file: %s"), *SelectedFilePath);
 
       auto OnOpenFileLocation = [MochiModel, SelectedFilePath]() {
         FPlatformProcess::ExploreFolder(*SelectedFilePath);
@@ -460,13 +445,7 @@ void FMochiPhysicsEditorModule::ExecuteExportMochiScene() {
 
   UMochiPhysicsFunctionLibrary::ExportMochiScene(PIEWorld, ExportName, FilePath);
 
-  UE_LOG(
-      LogMochiPhysicsEditor,
-      Display,
-      TEXT("[%hs] Exporting Mochi scene '%s' to '%s'"),
-      __FUNCTION__,
-      *ExportName,
-      *FilePath);
+  SDPHE_LOG(Display, TEXT("Exporting Mochi scene '%s' to '%s'"), *ExportName, *FilePath);
 
   // Use the directory path since the file may not exist yet (export is async)
   auto OnOpenFileLocation = [FilePath]() {

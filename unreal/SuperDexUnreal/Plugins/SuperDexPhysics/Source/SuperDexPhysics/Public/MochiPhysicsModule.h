@@ -17,6 +17,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Logging/LogMacros.h"
 #include "Modules/ModuleInterface.h"
 #include "Modules/ModuleManager.h"
 
@@ -25,6 +26,16 @@
  * module can keep logging to the shared "Mochi" category without needing their own.
  */
 SUPERDEXPHYSICS_API DECLARE_LOG_CATEGORY_EXTERN(LogMochiPhysics, Log, All);
+
+#define SDPH_LOG(Verbosity, Format, ...) \
+  UE_CLOG(                               \
+      true,                              \
+      LogMochiPhysics,                   \
+      Verbosity,                         \
+      TEXT("[%hs::%d] ") Format,         \
+      __FUNCTION__,                      \
+      __LINE__,                          \
+      ##__VA_ARGS__)
 
 // forward declarations
 namespace mochi {

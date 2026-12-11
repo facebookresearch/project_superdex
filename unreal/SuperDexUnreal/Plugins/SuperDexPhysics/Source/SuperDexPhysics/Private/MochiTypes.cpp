@@ -52,8 +52,7 @@ void FMochiRomParams::FromMochi(const mochi::experimental::RomParams& Mochi) {
           EMochiHyperReductionStrategy::StaticHyperReductionUsingRandomSampling;
       sampling = *randomSampling;
     } else {
-      UE_LOG(
-          LogMochiPhysics,
+      SDPH_LOG(
           Warning,
           TEXT("FMochiRomParams only supports random-sampling hyper-reduction; ignoring it."));
     }

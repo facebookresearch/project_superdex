@@ -71,8 +71,7 @@ bool EnsureMochiActor(UActorComponent* Caller, USceneComponent* MochiComponent) 
       MochiMeshComp->CreateMochiActor();
       const bool bSuccess = MochiMeshComp->GetMochiActor() != nullptr;
       if (bSuccess) {
-        UE_LOG(
-            LogMochiPhysics,
+        SDPH_LOG(
             Display,
             TEXT("Component [%s] created Mochi actor for Component [%s]"),
             *Caller->GetName(),
@@ -82,8 +81,7 @@ bool EnsureMochiActor(UActorComponent* Caller, USceneComponent* MochiComponent) 
     }
     return true;
   }
-  UE_LOG(
-      LogMochiPhysics,
+  SDPH_LOG(
       Warning,
       TEXT("Specified component [%s] is not an IMochiMeshComponentInterface!"),
       *MochiComponent->GetName());
@@ -206,10 +204,9 @@ bool ResolveMochiConstraintBody(
   TArray<FString> Segments;
   Path.ParseIntoArray(Segments, TEXT("/"));
   if (Segments.IsEmpty() || !FindBody(Caller, MoveTemp(Segments), OutBody)) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Error,
-        TEXT("[%s] %s: no Mochi body named \"%s\"."),
+        TEXT("[%s] %s: No Mochi body named \"%s\"."),
         *GetNameSafe(Caller->GetOwner()),
         *Caller->GetName(),
         *Path);

@@ -367,8 +367,7 @@ void FMochiArticulationEditorToolkit::Export() const {
       check(SavePaths.Num() == 1);
       const FString Xml = Articulation->ToUrdfXml();
       if (Xml.IsEmpty()) {
-        UE_LOG(
-            LogMochiPhysicsEditor,
+        SDPHE_LOG(
             Error,
             TEXT("URDF export is not supported for this articulation; nothing was written."));
       } else {

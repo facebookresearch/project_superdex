@@ -162,11 +162,7 @@ bool UMochiArticulation::ValidateLinkNames() const {
   TSet<FName> Names;
   for (const FMochiArticulatedLink& Link : Links) {
     if (Names.Contains(Link.Name)) {
-      UE_LOG(
-          LogMochiPhysics,
-          Error,
-          TEXT("[UMochiArticulation] Detected duplicate link name [%s]!"),
-          *Link.Name.ToString());
+      SDPH_LOG(Error, TEXT("Detected duplicate link name [%s]!"), *Link.Name.ToString());
       return false;
     }
     Names.Add(Link.Name);
@@ -174,14 +170,9 @@ bool UMochiArticulation::ValidateLinkNames() const {
   return true;
 }
 
-#define READY_WARN(Msg, ...)                    \
-  if (bLogWarnings) {                           \
-    UE_LOG(                                     \
-        LogMochiPhysics,                        \
-        Warning,                                \
-        TEXT("[UMochiArticulation] (%s) " Msg), \
-        *GetName(),                             \
-        ##__VA_ARGS__);                         \
+#define READY_WARN(Msg, ...)                                         \
+  if (bLogWarnings) {                                                \
+    SDPH_LOG(Warning, TEXT("(%s) " Msg), *GetName(), ##__VA_ARGS__); \
   }
 
 #define READY_CHECK(Expr, Msg, ...)                                \
@@ -439,15 +430,11 @@ bool UMochiArticulation::ComputeLinkTransformsInternal(
     double LengthScale,
     int FinalLinkIndex) const {
   if (JointPositions.Num() != GetNumDofs()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT(
-            "[UMochiArticulation] Number of provided JointPositions is not equal to number of DOFs!"));
+    SDPH_LOG(Warning, TEXT("Number of provided JointPositions is not equal to number of DOFs!"));
     return false;
   }
   if (Links.Num() == 0 || Joints.Num() != Links.Num() || RestLinksToParent.Num() != Links.Num()) {
-    UE_LOG(LogMochiPhysics, Warning, TEXT("[UMochiArticulation] Articulation data is invalid!!"));
+    SDPH_LOG(Warning, TEXT("Articulation data is invalid!!"));
     return false;
   }
   const int FinalIndex = FinalLinkIndex < 0 ? Links.Num() : FinalLinkIndex + 1;
@@ -474,15 +461,11 @@ bool UMochiArticulation::ComputeJointPositionsInternal(
     double AngleScale,
     double LengthScale) const {
   if (Links.Num() == 0 || Joints.Num() != Links.Num() || RestLinksToParent.Num() != Links.Num()) {
-    UE_LOG(LogMochiPhysics, Warning, TEXT("[UMochiArticulation] Articulation data is invalid!!"));
+    SDPH_LOG(Warning, TEXT("Articulation data is invalid!!"));
     return false;
   }
   if (LinkTransforms.Num() != Links.Num()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT(
-            "[UMochiArticulation] Number of provided LinkTransforms is not equal to number of links!"));
+    SDPH_LOG(Warning, TEXT("Number of provided LinkTransforms is not equal to number of links!"));
     return false;
   }
   // The motion DOFs must fit the joint position layout.
@@ -491,7 +474,7 @@ bool UMochiArticulation::ComputeJointPositionsInternal(
     NumMotionDofs += GetNumMotionDofs(Joint);
   }
   if (NumMotionDofs > GetNumDofs()) {
-    UE_LOG(LogMochiPhysics, Warning, TEXT("[UMochiArticulation] Joint DOFs exceed GetNumDofs()!"));
+    SDPH_LOG(Warning, TEXT("Joint DOFs exceed GetNumDofs()!"));
     return false;
   }
   OutJointPositions.Init(0.0, GetNumDofs());
@@ -605,11 +588,10 @@ void UMochiArticulation::RandomJointPositions(
 TArray<mochi::ShapeHandle> UMochiArticulation::GetLinkShapes() const {
   MOCHI_PROFILE_SCOPE();
   if (!IsInGameThread()) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Warning,
         TEXT(
-            "[UMochiArticulation] Attempting to load UMochiArticulation %s shape on thread that is not the UE game thread. "
+            "Attempting to load UMochiArticulation %s shape on thread that is not the UE game thread. "
             "It is highly recommended that all shape loading be performed on the UE game thread."),
         *GetName());
   }
@@ -633,10 +615,9 @@ TArray<mochi::ShapeHandle> UMochiArticulation::GetSoftShapes() const {
     const FMochiArticulationSoftLink& SoftLink = SoftLinks[i];
     const int ParentLinkIndex = GetLinkIndex(SoftLink.ParentName);
     if (SoftLink.Model == nullptr) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDPH_LOG(
           Error,
-          TEXT("[UMochiArticulation] SoftLinks[%d] %s Model is null! Returning invalid shape."),
+          TEXT("SoftLinks[%d] %s Model is null! Returning invalid shape."),
           i,
           *SoftLink.Name.ToString());
       Result[i] = {};
@@ -651,11 +632,9 @@ TArray<mochi::ShapeHandle> UMochiArticulation::GetSoftShapes() const {
           SoftModelToParentModel * ParentModelToParentLink * ParentLinkToArticulationRoot;
       Result[i] = SoftLink.Model->GetMochiShape(SoftLink.ModelScale, SoftModelToArticulationRoot);
     } else {
-      UE_LOG(
-          LogMochiPhysics,
+      SDPH_LOG(
           Warning,
-          TEXT(
-              "[UMochiArticulation] Failed to find parent link %s for SoftLinks[%d] %s; using identity transform."),
+          TEXT("Failed to find parent link %s for SoftLinks[%d] %s; using identity transform."),
           *SoftLink.ParentName.ToString(),
           i,
           *SoftLink.Name.ToString());
@@ -684,11 +663,10 @@ mochi::ArticulatedActorParams UMochiArticulation::GetArticulatedActorParams(
   // MUST run on the UE game thread. Warn (rather than assert) to mirror GetLinkShapes() and catch
   // a future off-thread caller early.
   if (!IsInGameThread()) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Warning,
         TEXT(
-            "[UMochiArticulation] GetArticulatedActorParams for %s called on a thread that is not "
+            "Attempted to get articulated actor parameters for %s on a thread that is not "
             "the UE game thread. This must be called on the UE game thread."),
         *GetName());
   }
@@ -740,11 +718,9 @@ mochi::ArticulatedActorParams UMochiArticulation::GetArticulatedActorParams(
       }
       Params.jointVelocities = std::move(MochiVelocities);
     } else {
-      UE_LOG(
-          LogMochiPhysics,
+      SDPH_LOG(
           Warning,
-          TEXT(
-              "[UMochiArticulation] Ignoring %d initial joint velocities for %s, which has %d DOFs."),
+          TEXT("Ignoring %d initial joint velocities for %s, which has %d DOFs."),
           InitialJointVelocities.Num(),
           *GetName(),
           GetNumDofs());
@@ -796,13 +772,7 @@ bool UMochiArticulation::BuildDerivedData() {
   };
   ResetDerivedData();
   if (Joints.Num() != NumLinks) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("[UMochiArticulation] %s has %d joints but %d links!"),
-        *GetName(),
-        Joints.Num(),
-        NumLinks);
+    SDPH_LOG(Error, TEXT("%s has %d joints but %d links!"), *GetName(), Joints.Num(), NumLinks);
     return false;
   }
   for (int LinkIndex = 0; LinkIndex < NumLinks; ++LinkIndex) {
@@ -810,10 +780,9 @@ bool UMochiArticulation::BuildDerivedData() {
     const FMochiArticulatedJoint& Joint = Joints[LinkIndex];
     const int ParentIndex = Link.ParentLink;
     if (LinkIndex == 0 ? ParentIndex != INDEX_NONE : ParentIndex < 0 || ParentIndex >= LinkIndex) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDPH_LOG(
           Error,
-          TEXT("[UMochiArticulation] Link %s of %s has invalid parent link index %d!"),
+          TEXT("Link %s of %s has invalid parent link index %d!"),
           *Link.Name.ToString(),
           *GetName(),
           ParentIndex);

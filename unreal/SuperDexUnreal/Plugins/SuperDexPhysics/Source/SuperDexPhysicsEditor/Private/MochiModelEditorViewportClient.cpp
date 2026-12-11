@@ -271,11 +271,9 @@ TSet<int>& FMochiModelEditorViewportClient::GetSelectedElements() {
 void FMochiModelEditorViewportClient::AddSelectionToMaterialModifiers() {
   UMochiModelMaterialModifiers* ModifierAsset = PreviewModel->MaterialModifiersAsset;
   if (!ModifierAsset) {
-    UE_LOG(
-        LogMochiPhysicsEditor,
+    SDPHE_LOG(
         Error,
-        TEXT("[%hs] No %s Asset specified!"),
-        __FUNCTION__,
+        TEXT("No %s Asset specified!"),
         *GET_MEMBER_NAME_CHECKED(UMochiModel, MaterialModifiersAsset).ToString());
     return;
   }
@@ -295,11 +293,9 @@ void FMochiModelEditorViewportClient::AddSelectionToMaterialModifiers() {
 void FMochiModelEditorViewportClient::RemoveSelectionFromMaterialModifiers() {
   UMochiModelMaterialModifiers* ModifierAsset = PreviewModel->MaterialModifiersAsset;
   if (!ModifierAsset) {
-    UE_LOG(
-        LogMochiPhysicsEditor,
+    SDPHE_LOG(
         Error,
-        TEXT("[%hs] No %s Asset specified!"),
-        __FUNCTION__,
+        TEXT("No %s Asset specified!"),
         *GET_MEMBER_NAME_CHECKED(UMochiModel, MaterialModifiersAsset).ToString());
     return;
   }

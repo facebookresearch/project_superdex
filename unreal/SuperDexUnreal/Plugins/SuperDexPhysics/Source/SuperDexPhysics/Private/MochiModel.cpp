@@ -403,11 +403,10 @@ void UMochiModel::PostLoad() {
 #endif
 
   if (!HasModelGeometry(ModelData)) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Error,
         TEXT(
-            "[UMochiModel] %s has no model data. If it was saved with only an H5 binary, "
+            "%s has no model data. If it was saved with only an H5 binary, "
             "resave it with a build that still reads one."),
         *GetPathName());
   }
@@ -477,11 +476,10 @@ mochi::ShapeHandle UMochiModel::GetMochiShape(
 mochi::ShapeHandle UMochiModel::GetMochiShape_Raw(const mochi::VMatrix4x4r& BakeMatrix) const {
   MOCHI_PROFILE_SCOPE();
   if (!IsInGameThread()) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Warning,
         TEXT(
-            "[UMochiModel] Attempting to load UMochiModel %s shape on thread that is not the UE game thread. "
+            "Attempting to load UMochiModel %s shape on thread that is not the UE game thread. "
             "It is highly recommended that all shape loading be performed on the UE game thread."),
         *GetName());
   }
@@ -493,11 +491,8 @@ mochi::ShapeHandle UMochiModel::GetMochiShape_Raw(const mochi::VMatrix4x4r& Bake
   mochi::TransformRT& BakeTransformRT = BakeTransform.second;
 
   if (!HasModelGeometry(ModelData)) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("[UMochiModel] Asked for the shape of %s, which holds no model data."),
-        *GetPathName());
+    SDPH_LOG(
+        Warning, TEXT("Asked for the shape of %s, which holds no model data."), *GetPathName());
     return mochi::ShapeHandle();
   }
 
@@ -556,18 +551,14 @@ mochi::ShapeHandle UMochiModel::GetTriangularMochiShapeFromStaticMesh(
   mochi::Context* const MochiWorld = IMochiPhysicsModule::Get()->GetMochiContext();
 
   if (!Mesh) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("[UMochiModel] Failed to create triangular mesh because static mesh is invalid!"))
+    SDPH_LOG(Error, TEXT("Failed to create triangular mesh because static mesh is invalid!"))
     return mochi::ShapeHandle();
   }
   if (!Mesh->bAllowCPUAccess) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Warning,
         TEXT(
-            "[UMochiModel] Static mesh does not have bAllowCPUAccess enabled; undefined behavior may occur, especially in packaged builds!"))
+            "Static mesh does not have bAllowCPUAccess enabled; undefined behavior may occur, especially in packaged builds!"))
   }
 
   FUnrealToMochiConverter U2m;
@@ -585,11 +576,9 @@ mochi::ShapeHandle UMochiModel::GetTriangularMochiShapeFromStaticMesh(
   switch (CollisionSource) {
     case ETriangularMeshCollisionSource::Simple:
       if (!BodySetup || BodySetup->AggGeom.ConvexElems.IsEmpty()) {
-        UE_LOG(
-            LogMochiPhysics,
+        SDPH_LOG(
             Error,
-            TEXT(
-                "[UMochiModel] Failed to create triangular mesh because simple collider is not present! [%s]"),
+            TEXT("Failed to create triangular mesh because simple collider is not present! [%s]"),
             *Mesh->GetName())
         return mochi::ShapeHandle();
       }
@@ -599,11 +588,9 @@ mochi::ShapeHandle UMochiModel::GetTriangularMochiShapeFromStaticMesh(
         const TArray<int32> ElemIndices = ConvexElem.IndexData;
 
         if (ElemIndices.Num() % 3 != 0) {
-          UE_LOG(
-              LogMochiPhysics,
+          SDPH_LOG(
               Error,
-              TEXT(
-                  "[UMochiModel] Failed to create triangular mesh because simple collider is invalid! [%s]"),
+              TEXT("Failed to create triangular mesh because simple collider is invalid! [%s]"),
               *Mesh->GetName())
           return mochi::ShapeHandle();
         }
@@ -630,11 +617,10 @@ mochi::ShapeHandle UMochiModel::GetTriangularMochiShapeFromStaticMesh(
           }
         }
       }
-      UE_LOG(
-          LogMochiPhysics,
+      SDPH_LOG(
           Display,
           TEXT(
-              "[UMochiModel] Created triangular mesh using simple colliders for [%s] (%d coordinates, %d connectivity)"),
+              "Created triangular mesh using simple colliders for [%s] (%d coordinates, %d connectivity)"),
           *Mesh->GetName(),
           Coordinates.Num(),
           Connectivity.Num());
@@ -643,22 +629,19 @@ mochi::ShapeHandle UMochiModel::GetTriangularMochiShapeFromStaticMesh(
     default:
     case ETriangularMeshCollisionSource::Complex:
       if (!Mesh->GetRenderData()) {
-        UE_LOG(
-            LogMochiPhysics,
+        SDPH_LOG(
             Error,
             TEXT(
-                "[UMochiModel] Failed to create triangular mesh because complex collider render data is invalid! [%s]"),
+                "Failed to create triangular mesh because complex collider render data is invalid! [%s]"),
             *Mesh->GetName())
         return mochi::ShapeHandle();
       }
       const FStaticMeshLODResources* LOD = Mesh->GetRenderData()->GetCurrentFirstLOD(0);
 
       if (!LOD) {
-        UE_LOG(
-            LogMochiPhysics,
+        SDPH_LOG(
             Error,
-            TEXT(
-                "[UMochiModel] Failed to create triangular mesh because unable to retrieve LOD data! [%s]"),
+            TEXT("Failed to create triangular mesh because unable to retrieve LOD data! [%s]"),
             *Mesh->GetName())
         return mochi::ShapeHandle();
       }
@@ -667,20 +650,17 @@ mochi::ShapeHandle UMochiModel::GetTriangularMochiShapeFromStaticMesh(
       uint32 IndexCount = LOD->IndexBuffer.GetArrayView().Num();
 
       if (IndexCount % 3 != 0 || VertexCount == 0) {
-        UE_LOG(
-            LogMochiPhysics,
+        SDPH_LOG(
             Error,
-            TEXT(
-                "[UMochiModel] Failed to create triangular mesh because complex collider mesh is invalid! [%s]"),
+            TEXT("Failed to create triangular mesh because complex collider mesh is invalid! [%s]"),
             *Mesh->GetName())
         return mochi::ShapeHandle();
       }
 
       if (IndexCount == 0) {
-        UE_LOG(
-            LogMochiPhysics,
+        SDPH_LOG(
             Error,
-            TEXT("[UMochiModel] Failed to create triangular mesh. Index buffer is empty! [%s]"),
+            TEXT("Failed to create triangular mesh. Index buffer is empty! [%s]"),
             *Mesh->GetName())
         return mochi::ShapeHandle();
       }
@@ -711,11 +691,10 @@ mochi::ShapeHandle UMochiModel::GetTriangularMochiShapeFromStaticMesh(
           Connectivity[i + 1] = LOD->IndexBuffer.GetArrayView()[i + 2];
         }
       }
-      UE_LOG(
-          LogMochiPhysics,
+      SDPH_LOG(
           Display,
           TEXT(
-              "[UMochiModel] Created triangular mesh using complex colliders for [%s] (%d coordinates, %d connectivity)"),
+              "Created triangular mesh using complex colliders for [%s] (%d coordinates, %d connectivity)"),
           *Mesh->GetName(),
           Coordinates.Num(),
           Connectivity.Num())
@@ -723,11 +702,10 @@ mochi::ShapeHandle UMochiModel::GetTriangularMochiShapeFromStaticMesh(
   }
 
   if (Coordinates.Num() == 0 || Connectivity.Num() == 0) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Error,
         TEXT(
-            "[UMochiModel] Failed to create mochi::ShapeHandle from triangular mesh because coordinates and/or connectivity were empty; did you enable bAllowCPUAccess? [%s]"),
+            "Failed to create mochi::ShapeHandle from triangular mesh because coordinates and/or connectivity were empty; did you enable bAllowCPUAccess? [%s]"),
         *Mesh->GetName());
     return mochi::ShapeHandle();
   }
@@ -737,19 +715,17 @@ mochi::ShapeHandle UMochiModel::GetTriangularMochiShapeFromStaticMesh(
       MochiWorld->CreateTriMeshShape(ToMochiSpan(Coordinates), ToMochiSpan(Connectivity), E);
 
   if (!ShapeHandle.IsValid()) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Error,
-        TEXT("[UMochiModel] Failed to create mochi::ShapeHandle from triangular mesh [%s]"),
+        TEXT("Failed to create mochi::ShapeHandle from triangular mesh [%s]"),
         *Mesh->GetName());
     return mochi::ShapeHandle();
   }
 
   if (!E.IsOK()) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Error,
-        TEXT("[UMochiModel] Failed to initialize triangular mesh [%s] : %hs"),
+        TEXT("Failed to initialize triangular mesh [%s] : %hs"),
         *Mesh->GetName(),
         E.GetDescription())
     return mochi::ShapeHandle();
@@ -822,11 +798,11 @@ bool UMochiModel::ImportFromFilename(const FString& InFilename) {
   MOCHI_PROFILE_SCOPE();
   TArray<uint8> Bytes;
   if (!FFileHelper::LoadFileToArray(Bytes, *InFilename)) {
-    UE_LOG(LogMochiPhysics, Error, TEXT("[UMochiModel] Failed to read file: [%s]"), *InFilename);
+    SDPH_LOG(Error, TEXT("Failed to read file: [%s]"), *InFilename);
     return false;
   }
   if (Bytes.Num() == 0) {
-    UE_LOG(LogMochiPhysics, Error, TEXT("[UMochiModel] File is empty: [%s]"), *InFilename);
+    SDPH_LOG(Error, TEXT("File is empty: [%s]"), *InFilename);
     return false;
   }
 
@@ -834,27 +810,25 @@ bool UMochiModel::ImportFromFilename(const FString& InFilename) {
   const mochi::ModelData MochiModelData =
       mochi::model_utils::LoadFromBytes(ToMochiBinarySpan(Bytes), Error);
   if (!Error.IsOK()) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Error,
-        TEXT("[UMochiModel] Failed to read the model in [%s]. Reason: %hs"),
+        TEXT("Failed to read the model in [%s]. Reason: %hs"),
         *InFilename,
         Error.ToString().c_str());
     return false;
   }
   if (MochiModelData.experimentalDataDetected) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Error,
         TEXT(
-            "[UMochiModel] [%s] holds experimental data (rom, sample_meshes or bsh) that "
+            "[%s] holds experimental data (rom, sample_meshes or bsh) that "
             "FMochiModelData cannot represent."),
         *InFilename);
     return false;
   }
 
   if (!ApplyModelData(MochiModelData)) {
-    UE_LOG(LogMochiPhysics, Error, TEXT("[UMochiModel] Failed to import: [%s]"), *InFilename);
+    SDPH_LOG(Error, TEXT("Failed to import: [%s]"), *InFilename);
     return false;
   }
   if (AssetImportData) {
@@ -865,23 +839,15 @@ bool UMochiModel::ImportFromFilename(const FString& InFilename) {
 
 bool UMochiModel::ExportToFilename(const FString& InFilename) const {
   if (!HasModelGeometry(ModelData)) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("[UMochiModel] %s has no model data to export."),
-        *GetPathName());
+    SDPH_LOG(Error, TEXT("%s has no model data to export."), *GetPathName());
     return false;
   }
   mochi::Error Error;
   mochi::model_utils::SaveToFile(
       ::ToMochi(ModelData), std::string{TCHAR_TO_ANSI(*InFilename)}, mochi::FileFormat::H5, Error);
   if (!Error.IsOK()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("[UMochiModel] Failed to export %s. Reason: %hs"),
-        *GetPathName(),
-        Error.ToString().c_str());
+    SDPH_LOG(
+        Error, TEXT("Failed to export %s. Reason: %hs"), *GetPathName(), Error.ToString().c_str());
     return false;
   }
   return true;
@@ -908,14 +874,14 @@ bool UMochiModel::RefreshMeshCounts() {
   mochi::Context* const MochiWorld = IMochiPhysicsModule::Get()->GetMochiContext();
   const mochi::ShapeHandle Shape = GetMochiShape(FVector::OneVector, FTransform::Identity);
   if (!Shape.IsValid()) {
-    UE_LOG(LogMochiPhysics, Error, TEXT("[UMochiModel] Shape is invalid"));
+    SDPH_LOG(Error, TEXT("Shape is invalid"));
     return false;
   }
   mochi::Error E{};
   const mochi::MeshDataView ShapeMesh = MochiWorld->GetShapeMesh(Shape, E);
   MOCHI_ERROR_RETURN(E, false);
   if (ShapeMesh.IsEmpty()) {
-    UE_LOG(LogMochiPhysics, Error, TEXT("[UMochiModel] Shape does not have mesh data"));
+    SDPH_LOG(Error, TEXT("Shape does not have mesh data"));
     return false;
   }
 
@@ -933,7 +899,7 @@ bool UMochiModel::RefreshMeshCounts() {
   const mochi::MeshDataView SurfaceMesh = MochiWorld->GetShapeSurfaceMesh(Shape, E);
   MOCHI_ERROR_RETURN(E, false);
   if (SurfaceMesh.IsEmpty()) {
-    UE_LOG(LogMochiPhysics, Error, TEXT("[UMochiModel] Shape does not have surface mesh data"));
+    SDPH_LOG(Error, TEXT("Shape does not have surface mesh data"));
     return false;
   }
   // Tetrahedral mesh
@@ -955,7 +921,7 @@ bool UMochiModel::RefreshMeshCounts() {
 
 bool UMochiModel::ConvertTetMeshToSurfaceMesh() {
   if (!HasModelGeometry(ModelData)) {
-    UE_LOG(LogMochiPhysics, Error, TEXT("[UMochiModel] No model data to process."));
+    SDPH_LOG(Error, TEXT("No model data to process."));
     return false;
   }
 
@@ -966,40 +932,31 @@ bool UMochiModel::ConvertTetMeshToSurfaceMesh() {
 
   // early-out if no mesh or not a tetrahedral mesh
   if (!Model.mesh.has_value() || Model.mesh->nodesPerElement != 4) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("[UMochiModel] %s does not contain a tetrahedral mesh. Aborting."),
-        *GetName());
+    SDPH_LOG(Warning, TEXT("%s does not contain a tetrahedral mesh. Aborting."), *GetName());
     return false;
   }
 
   // The surface of a tet mesh is derived by Mochi, so go through a shape to read it back.
   const mochi::ShapeHandle Shape = MochiContext->CreateModelShape(Model, Error);
   if (!Error.IsOK() || !Shape.IsValid()) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Error,
-        TEXT("[UMochiModel] Failed to create shape from model data. Reason: %hs"),
+        TEXT("Failed to create shape from model data. Reason: %hs"),
         Error.ToString().c_str());
     return false;
   }
 
   const mochi::MeshDataView SurfaceMeshView = MochiContext->GetShapeSurfaceMesh(Shape, Error);
   if (!Error.IsOK()) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Error,
-        TEXT("[UMochiModel] Failed to get surface mesh from shape. Reason: %hs"),
+        TEXT("Failed to get surface mesh from shape. Reason: %hs"),
         Error.ToString().c_str());
     return false;
   }
   if (SurfaceMeshView.IsEmpty()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT(
-            "[UMochiModel] Failed to get surface mesh from shape: Surface mesh data is unavailable."));
+    SDPH_LOG(
+        Error, TEXT("Failed to get surface mesh from shape: Surface mesh data is unavailable."));
     return false;
   }
 
@@ -1016,11 +973,7 @@ bool UMochiModel::ConvertTetMeshToSurfaceMesh() {
   mochi::model_utils::AutoCorrect(Model, Error);
   mochi::model_utils::Validate(Model, Error);
   if (!Error.IsOK()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("[UMochiModel] Surface mesh data is invalid. Reason: %hs"),
-        Error.ToString().c_str());
+    SDPH_LOG(Error, TEXT("Surface mesh data is invalid. Reason: %hs"), Error.ToString().c_str());
     return false;
   }
 
@@ -1028,10 +981,9 @@ bool UMochiModel::ConvertTetMeshToSurfaceMesh() {
     return false;
   }
 
-  UE_LOG(
-      LogMochiPhysics,
+  SDPH_LOG(
       Display,
-      TEXT("[UMochiModel] Successfully converted to surface mesh with %d nodes and %d triangles."),
+      TEXT("Successfully converted to surface mesh with %d nodes and %d triangles."),
       NumSurfaceNodes,
       NumSurfaceFaces);
 
@@ -1040,7 +992,7 @@ bool UMochiModel::ConvertTetMeshToSurfaceMesh() {
 
 bool UMochiModel::BakeSdf(const FMochiGridSdfParams* SdfParams) {
   if (!HasModelGeometry(ModelData)) {
-    UE_LOG(LogMochiPhysics, Error, TEXT("[UMochiModel] No model data to process."));
+    SDPH_LOG(Error, TEXT("No model data to process."));
     return false;
   }
 
@@ -1049,7 +1001,7 @@ bool UMochiModel::BakeSdf(const FMochiGridSdfParams* SdfParams) {
 
   // Check if this has a mesh
   if (!MochiModelData.mesh.has_value()) {
-    UE_LOG(LogMochiPhysics, Error, TEXT("[UMochiModel] Cannot bake SDF: no mesh data."));
+    SDPH_LOG(Error, TEXT("Cannot bake SDF: no mesh data."));
     return false;
   }
 
@@ -1059,11 +1011,7 @@ bool UMochiModel::BakeSdf(const FMochiGridSdfParams* SdfParams) {
   // Bake the SDF
   mochi::model_utils::BakeSdf(MochiModelData, MochiSdfParams, Error);
   if (!Error.IsOK()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("[UMochiModel] Failed to bake SDF. Reason: %hs"),
-        Error.ToString().c_str());
+    SDPH_LOG(Error, TEXT("Failed to bake SDF. Reason: %hs"), Error.ToString().c_str());
     return false;
   }
 
@@ -1071,7 +1019,7 @@ bool UMochiModel::BakeSdf(const FMochiGridSdfParams* SdfParams) {
     return false;
   }
 
-  UE_LOG(LogMochiPhysics, Display, TEXT("[UMochiModel] Successfully baked SDF into model."));
+  SDPH_LOG(Display, TEXT("Successfully baked SDF into model."));
   return true;
 }
 #endif // WITH_EDITOR

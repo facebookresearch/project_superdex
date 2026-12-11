@@ -17,6 +17,7 @@
 #pragma once
 
 #include "MochiGameInstanceSubsystem.h"
+#include "MochiPhysicsModule.h"
 #include "MochiSceneObject.h"
 
 #include "Engine/GameInstance.h"
@@ -57,20 +58,14 @@ inline bool
 VerifyOuterAndScene(const UObject* Outer, UMochiSceneObject*& Scene, const TCHAR* ClassName) {
   MOCHI_PROFILE_SCOPE();
   if (Outer == nullptr) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("[%s] Failed to create %s because Outer was null!"),
-        ClassName,
-        ClassName)
+    SDPH_LOG(Error, TEXT("[%s] Failed to create %s because Outer was null!"), ClassName, ClassName)
     return false;
   }
   if (Scene == nullptr) {
     Scene = GetMochiGameInstanceScene(Outer);
   }
   if (Scene == nullptr || !Scene->IsValid()) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Error,
         TEXT("[%s] Failed to create %s because Scene was null or invalid!"),
         ClassName,
@@ -89,8 +84,7 @@ inline bool VerifySceneAcceptsNewActors(
   if (!Scene->IsContentsExternallyOwned()) {
     return true;
   }
-  UE_LOG(
-      LogMochiPhysics,
+  SDPH_LOG(
       Verbose,
       TEXT("[%s] Scene contents are externally owned; not creating %s"),
       ClassName,

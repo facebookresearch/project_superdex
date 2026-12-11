@@ -47,8 +47,7 @@ void RestartDebuggerIfActiveSpaceChanged(const FMochiSpaceDefinition& PreviousAc
   mochi::Context::SetLogCallback(PreviousLogCallback);
 
   if (DebugServer.GetPort() != PreviousPort) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Warning,
         TEXT(
             "Mochi debug server restart could not rebind port %u; now on port %u (0 means not hosting)."),
@@ -148,10 +147,7 @@ void AMochiSceneSettingsActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
   // the next level since the GameInstance subsystem persists across level transitions.
   if (SceneSettings.bOverrideSimulationSpace) {
     UMochiPhysicsSettings::ClearActiveSimulationSpaceOverride();
-    UE_LOG(
-        LogMochiPhysics,
-        Display,
-        TEXT("AMochiSceneSettingsActor: Cleared SimulationSpace override on EndPlay"));
+    SDPH_LOG(Display, TEXT("Cleared SimulationSpace override on EndPlay"));
   }
   Super::EndPlay(EndPlayReason);
 }
@@ -165,10 +161,7 @@ void AMochiSceneSettingsActor::BeginPlay() {
   // apply simulation space override so all converters pick it up
   if (SceneSettings.bOverrideSimulationSpace) {
     UMochiPhysicsSettings::SetActiveSimulationSpaceOverride(SceneSettings.SimulationSpace);
-    UE_LOG(
-        LogMochiPhysics,
-        Display,
-        TEXT("AMochiSceneSettingsActor: Overriding SimulationSpace from level settings"));
+    SDPH_LOG(Display, TEXT("Overriding SimulationSpace from level settings"));
   }
   // else get the subsystem scene and reconfigure settings
   UGameInstance* const Game = GetWorld()->GetGameInstance();
@@ -178,10 +171,7 @@ void AMochiSceneSettingsActor::BeginPlay() {
     if (UMochiSceneObject* const Scene = Subsys->GetScene()) {
       Scene->ConfigureSettings(SceneSettings);
       bApplied = true;
-      UE_LOG(
-          LogMochiPhysics,
-          Display,
-          TEXT("AMochiSceneSettingsActor: Applied settings on BeginPlay"));
+      SDPH_LOG(Display, TEXT("Applied settings on BeginPlay"));
     }
   }
 }

@@ -24,11 +24,7 @@
 void UMochiSoftMeshComponent::CreateNewMochiActor() {
   MOCHI_PROFILE_SCOPE();
   if (!Model) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("[%hs] failed because not all params were set."),
-        __FUNCTION__);
+    SDPH_LOG(Error, TEXT("Failed because not all params were set."));
     return;
   }
 
@@ -72,11 +68,9 @@ void UMochiSoftMeshComponent::OnMochiActorCreated() {
 
 const TArray<FVector>& UMochiSoftMeshComponent::GetVolumeNodeReferencePositions() const {
   if (!bEnableVolumeNodePositionsQuery) {
-    UE_LOG(
-        LogTemp,
+    SDPH_LOG(
         Warning,
-        TEXT("[%hs] Called but %s is not enabled!"),
-        __FUNCTION__,
+        TEXT("Called but %s is not enabled!"),
         *GET_MEMBER_NAME_CHECKED(UMochiSoftMeshComponent, bEnableVolumeNodePositionsQuery)
              .ToString());
   }
@@ -85,11 +79,9 @@ const TArray<FVector>& UMochiSoftMeshComponent::GetVolumeNodeReferencePositions(
 
 const TArray<FVector>& UMochiSoftMeshComponent::GetVolumeNodePositions() const {
   if (!bEnableVolumeNodePositionsQuery) {
-    UE_LOG(
-        LogTemp,
+    SDPH_LOG(
         Warning,
-        TEXT("[%hs] Called but %s is not enabled!"),
-        __FUNCTION__,
+        TEXT("Called but %s is not enabled!"),
         *GET_MEMBER_NAME_CHECKED(UMochiSoftMeshComponent, bEnableVolumeNodePositionsQuery)
              .ToString());
   }
@@ -143,7 +135,7 @@ void UMochiSoftMeshComponent::PostEditChangeProperty(FPropertyChangedEvent& Prop
   // Check for changes in the Model property, and regenerate dynamic mesh if needed
   const FName PropName = PropertyChangedEvent.GetPropertyName();
   if (PropName == GET_MEMBER_NAME_CHECKED(UMochiSoftMeshComponent, Model)) {
-    UE_LOG(LogMochiPhysics, Display, TEXT("[%hs] %s changed"), __FUNCTION__, *PropName.ToString());
+    SDPH_LOG(Display, TEXT("%s changed"), *PropName.ToString());
 
     RebuildPreviewMesh();
     ValidateMaterialSlots();

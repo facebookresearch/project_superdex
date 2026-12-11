@@ -163,7 +163,7 @@ UStaticMesh* FSuperDexImportSession::ImportGlbToStaticMesh(
   }
 
   if (!FPaths::FileExists(GlbPath)) {
-    UE_LOG(LogMochiPhysicsEditor, Warning, TEXT("Render mesh file not found: %s"), *GlbPath);
+    SDPHE_LOG(Warning, TEXT("Render mesh file not found: %s"), *GlbPath);
     return nullptr;
   }
 
@@ -171,8 +171,7 @@ UStaticMesh* FSuperDexImportSession::ImportGlbToStaticMesh(
     const UInterchangeGenericAssetsPipeline* Pipeline =
         Cast<UInterchangeGenericAssetsPipeline>(FSoftObjectPath(MochiAssetsPipelinePath).TryLoad());
     if (!Pipeline) {
-      UE_LOG(
-          LogMochiPhysicsEditor,
+      SDPHE_LOG(
           Error,
           TEXT("Failed to load Interchange pipeline %s, cannot import GLB meshes"),
           MochiAssetsPipelinePath);
@@ -196,8 +195,7 @@ UStaticMesh* FSuperDexImportSession::ImportGlbToStaticMesh(
       NewObject<USuperDexGlbAssetNamesPipeline>(GetTransientPackage()));
   TMap<FString, FString> Digests;
   if (!SuperDexGlbAssetDigests::Read(GlbPath, Digests)) {
-    UE_LOG(
-        LogMochiPhysicsEditor,
+    SDPHE_LOG(
         Warning,
         TEXT(
             "%s is not a readable .glb; its existing materials and textures are kept as they are."),
@@ -218,10 +216,9 @@ UStaticMesh* FSuperDexImportSession::ImportGlbToStaticMesh(
     }
     if (Name != Digest.Key) {
       NamesPipeline->AssetRenames.Add(Digest.Key, Name);
-      UE_LOG(
-          LogMochiPhysicsEditor,
+      SDPHE_LOG(
           Display,
-          TEXT("%s: another GLB's %s differs, importing this GLB's as %s"),
+          TEXT("%s: Another GLB's %s differs, importing this GLB's as %s"),
           *GlbPath,
           *Digest.Key,
           *Name);
@@ -329,7 +326,7 @@ UMochiModel* FSuperDexImportSession::ImportH5ToMochiModel(
   }
 
   if (!FPaths::FileExists(H5Path)) {
-    UE_LOG(LogMochiPhysicsEditor, Warning, TEXT("MochiModel file not found: %s"), *H5Path);
+    SDPHE_LOG(Warning, TEXT("MochiModel file not found: %s"), *H5Path);
     return nullptr;
   }
 
@@ -355,14 +352,12 @@ UMochiModel* FSuperDexImportSession::ImportH5ToMochiModel(
       // discard the empty, half-constructed object rather than leaving it dangling.
       Model->ClearFlags(RF_Public | RF_Standalone);
       Model->MarkAsGarbage();
-      UE_LOG(
-          LogMochiPhysicsEditor, Error, TEXT("Failed to import new MochiModel from: %s"), *H5Path);
+      SDPHE_LOG(Error, TEXT("Failed to import new MochiModel from: %s"), *H5Path);
     } else {
       // Reimport over an existing (possibly shared) asset failed partway through. We
       // cannot cleanly revert its contents, so surface this loudly: the asset may be
       // left in an inconsistent state and should be reimported once the source is fixed.
-      UE_LOG(
-          LogMochiPhysicsEditor,
+      SDPHE_LOG(
           Error,
           TEXT(
               "Failed to reimport existing MochiModel '%s' from: %s; it may be left in an "
@@ -440,17 +435,11 @@ void FSuperDexImportSession::ReplaceDisplacedAssets(
       }
       Old.Value->Rename(
           *Name, Package, REN_DontCreateRedirectors | REN_NonTransactional | REN_DoNotDirty);
-      UE_LOG(
-          LogMochiPhysicsEditor,
-          Warning,
-          TEXT("%s: %s was not rebuilt and is kept as it was."),
-          *GlbPath,
-          *Old.Key);
+      SDPHE_LOG(Warning, TEXT("%s: %s was not rebuilt and is kept as it was."), *GlbPath, *Old.Key);
       continue;
     }
     if (Rebuilt->GetClass() != Old.Value->GetClass()) {
-      UE_LOG(
-          LogMochiPhysicsEditor,
+      SDPHE_LOG(
           Warning,
           TEXT("%s: %s was rebuilt as a %s instead of a %s; references to it were cleared."),
           *GlbPath,

@@ -75,12 +75,10 @@ UObject* UMochiH5Factory::FactoryCreateFile(
   // ImportFromFilename rejects anything that is not a single Mochi shape/model (e.g. an articulated
   // shape, or a corrupt/unsupported file). The underlying Mochi error is already logged. Surface a
   // readable hint here so editor users understand why the import produced no asset.
-  UE_LOG(
-      LogMochiPhysicsEditor,
+  SDPHE_LOG(
       Warning,
       TEXT(
-          "[%hs] Failed to import [%s]; the file is not a supported Mochi model. It may be an articulated shape or otherwise unsupported. See the log above for details."),
-      __FUNCTION__,
+          "Failed to import [%s]; the file is not a supported Mochi model. It may be an articulated shape or otherwise unsupported. See the log above for details."),
       *Filename);
   return nullptr;
 }
@@ -116,13 +114,7 @@ EReimportResult::Type UReimportMochiH5Factory::Reimport(UObject* Obj) {
   }
   const FString SourcePath = Model->GetSourceFilePath();
   if (SourcePath.IsEmpty() || !FPaths::FileExists(SourcePath)) {
-    UE_LOG(
-        LogMochiPhysicsEditor,
-        Error,
-        TEXT("[%hs] Source file not found for %s: [%s]"),
-        __FUNCTION__,
-        *Model->GetName(),
-        *SourcePath);
+    SDPHE_LOG(Error, TEXT("Source file not found for %s: [%s]"), *Model->GetName(), *SourcePath);
     return EReimportResult::Failed;
   }
   if (!Model->ImportFromFilename(SourcePath)) {

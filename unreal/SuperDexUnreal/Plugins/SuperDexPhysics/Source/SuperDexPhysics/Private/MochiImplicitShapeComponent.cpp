@@ -48,10 +48,7 @@ void UMochiImplicitShapeComponent::CreateMochiActor() {
         ContactParams,
         Layer);
   } else {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("[UMochiImplicitShapeComponent] Did not define a valid implicit shape!"));
+    SDPH_LOG(Error, TEXT("Did not define a valid implicit shape!"));
   }
 }
 

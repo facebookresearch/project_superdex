@@ -355,12 +355,7 @@ void FMochiModelEditorToolkit::OnObjectModified(UObject* InObject) {
 
   if (MochiModel == InObject && ModelEditorViewport) {
     UMochiSoftMeshComponent* PreviewMeshComponent = ModelEditorViewport->GetPreviewMeshComponent();
-    UE_LOG(
-        LogMochiPhysicsEditor,
-        Display,
-        TEXT("[%hs](%s) - updating preview mesh"),
-        __FUNCTION__,
-        *InObject->GetName());
+    SDPHE_LOG(Display, TEXT("Updating preview mesh for %s"), *InObject->GetName());
     FComponentReregisterContext Reregister(PreviewMeshComponent);
   }
 }
@@ -417,7 +412,7 @@ TSharedRef<FMochiModelEditorToolkit> FMochiModelEditorToolkit::CreateEditor(
     const EToolkitMode::Type Mode,
     const TSharedPtr<IToolkitHost>& InitToolkitHost,
     UMochiModel* ObjectToEdit) {
-  UE_LOG(LogMochiPhysicsEditor, Display, TEXT("[%hs]"), __FUNCTION__);
+  SDPHE_LOG(Display, TEXT("Opening model editor."));
 
   TSharedRef<FMochiModelEditorToolkit> NewEditor(new FMochiModelEditorToolkit());
   NewEditor->InitMochiModelEditor(Mode, InitToolkitHost, ObjectToEdit);

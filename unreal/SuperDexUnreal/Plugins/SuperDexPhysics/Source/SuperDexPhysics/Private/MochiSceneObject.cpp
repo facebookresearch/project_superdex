@@ -60,10 +60,7 @@ UMochiSceneObject* UMochiSceneObject::CreateScene(
   MOCHI_PROFILE_SCOPE();
   // check that outer is valid
   if (Outer == nullptr) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("UMochiSceneObject::Failed to create UMochiSceneObject because Outer was null!"));
+    SDPH_LOG(Error, TEXT("Failed to create UMochiSceneObject because Outer was null!"));
     return nullptr;
   }
 
@@ -132,11 +129,10 @@ void UMochiSceneObject::QueueOrExecuteActorCommand(
     if (ActorPtr) {
       Callback(ActorPtr);
     } else {
-      UE_LOG(
-          LogMochiPhysics,
+      SDPH_LOG(
           Error,
           TEXT(
-              "UMochiSceneObject::QueueOrExecuteActorCommand: Synchronous scene was passed an invalid ActorHandle! Skipping callback execution."));
+              "Synchronous scene was passed an invalid ActorHandle! Skipping callback execution."));
     }
   }
 }
@@ -182,10 +178,7 @@ void UMochiSceneObject::CancelCallback(mochi::CallbackHandle Handle) const {
 void UMochiSceneObject::SetGravity(const FVector& GravityVector) const {
   MOCHI_PROFILE_SCOPE();
   if (bContentsExternallyOwned) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("UMochiSceneObject::SetGravity: ignored; the scene's settings are externally owned."));
+    SDPH_LOG(Warning, TEXT("Ignored; the scene's settings are externally owned."));
     return;
   }
   QueueOrExecuteCommand([this, GravityVector](mochi::Scene* Scene) {
@@ -198,20 +191,12 @@ void UMochiSceneObject::SetGravity(const FVector& GravityVector) const {
 void UMochiSceneObject::SetContactMatrixEntry(const FMochiContactMatrixEntry& Entry) const {
   MOCHI_PROFILE_SCOPE();
   if (bContentsExternallyOwned) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT(
-            "UMochiSceneObject::SetContactMatrixEntry: ignored; the scene's settings are externally owned."));
+    SDPH_LOG(Warning, TEXT("Ignored; the scene's settings are externally owned."));
     return;
   }
   QueueOrExecuteCommand([this, Entry](mochi::Scene* Scene) {
     if (Entry.LayerA.IsNone() || Entry.LayerB.IsNone()) {
-      UE_LOG(
-          LogMochiPhysics,
-          Warning,
-          TEXT(
-              "UMochiSceneObject::SetContactMatrixEntry: Invalid MochiContactMatrix entry with layer value of None!"));
+      SDPH_LOG(Warning, TEXT("Invalid MochiContactMatrix entry with layer value of None!"));
       return;
     }
     const FString StrA = Entry.LayerA.ToString(); // keep in scope
@@ -229,11 +214,7 @@ void UMochiSceneObject::SetContactMatrixEntry(const FMochiContactMatrixEntry& En
 void UMochiSceneObject::ConfigureSettings(const FMochiSceneSettings& InSettings) {
   MOCHI_PROFILE_SCOPE();
   if ((MochiAsyncScene == nullptr) && (MochiScene == nullptr)) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT(
-            "UMochiSceneObject::ConfigureSettings: Attempted to configure settings on invalid scene!"));
+    SDPH_LOG(Error, TEXT("Attempted to configure settings on invalid scene!"));
     return;
   }
   // Cache settings
@@ -241,11 +222,10 @@ void UMochiSceneObject::ConfigureSettings(const FMochiSceneSettings& InSettings)
   if (!bContentsExternallyOwned) {
     ConfigureSceneContentSettings(InSettings);
   } else {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Display,
         TEXT(
-            "UMochiSceneObject::ConfigureSettings: scene contents are externally owned; keeping their gravity, solver params and contact layers."));
+            "Scene contents are externally owned; keeping their gravity, solver params and contact layers."));
   }
 
   // These settings control the simulation time steps on the AsyncScene
@@ -260,33 +240,23 @@ void UMochiSceneObject::ConfigureSceneContentSettings(const FMochiSceneSettings&
   // get solver params
   UMochiSolverParams* SolverParams = InSettings.GetSolverParams();
   if (SolverParams == nullptr) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Warning,
         TEXT(
-            "UMochiSceneObject::ConfigureSettings: FMochiSceneSettings::GetSolverParams was null. Scene will be configured with default solver params."));
+            "FMochiSceneSettings::GetSolverParams was null. Scene will be configured with default solver params."));
   } else {
-    UE_LOG(
-        LogMochiPhysics,
-        Display,
-        TEXT("UMochiSceneObject::ConfigureSettings: Using UMochiSolverParms [%s]"),
-        *SolverParams->GetFullName())
+    SDPH_LOG(Display, TEXT("Using UMochiSolverParms [%s]"), *SolverParams->GetFullName())
   }
 
   // get contact matrix
   UMochiContactMatrix* const ContactMatrix = InSettings.GetContactMatrix();
   if (ContactMatrix == nullptr) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Warning,
         TEXT(
-            "UMochiSceneObject::ConfigureSettings: FMochiSceneSettings::GetContactMatrix was null. Scene will be configured with default contact matrix only."));
+            "FMochiSceneSettings::GetContactMatrix was null. Scene will be configured with default contact matrix only."));
   } else {
-    UE_LOG(
-        LogMochiPhysics,
-        Display,
-        TEXT("UMochiSceneObject::ConfigureSettings: Using UMochiContactMatrix [%s]"),
-        *ContactMatrix->GetFullName())
+    SDPH_LOG(Display, TEXT("Using UMochiContactMatrix [%s]"), *ContactMatrix->GetFullName())
   }
 
   // Initialize Scene
@@ -296,11 +266,7 @@ void UMochiSceneObject::ConfigureSceneContentSettings(const FMochiSceneSettings&
     if (ContactMatrix) {
       for (FMochiContactMatrixEntry& Entry : ContactMatrix->Matrix) {
         if (Entry.LayerA.IsNone() || Entry.LayerB.IsNone()) {
-          UE_LOG(
-              LogMochiPhysics,
-              Warning,
-              TEXT(
-                  "UMochiSceneObject::ConfigureSettings: Skipping MochiContactMatrix entry with layer value of None!"));
+          SDPH_LOG(Warning, TEXT("Skipping MochiContactMatrix entry with layer value of None!"));
           continue;
         }
         const FString StrA = Entry.LayerA.ToString(); // keep in scope
@@ -390,16 +356,11 @@ void UMochiSceneObject::SetPaused(bool bPaused) const {
   if (MochiAsyncScene) {
     return MochiAsyncScene->Pause(bPaused);
   } else if (MochiScene) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Error,
-        TEXT(
-            "UMochiSceneObject::SetPaused called on Mochi scene that is not Asynchonous! Step managed outside this object."));
+        TEXT("Called on Mochi scene that is not Asynchonous! Step managed outside this object."));
   } else {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("UMochiSceneObject::SetPaused called on Mochi scene that is not yet created!"));
+    SDPH_LOG(Warning, TEXT("Called on Mochi scene that is not yet created!"));
   }
 }
 
@@ -407,16 +368,11 @@ bool UMochiSceneObject::IsPaused() const {
   if (MochiAsyncScene) {
     return MochiAsyncScene->IsPaused();
   } else if (MochiScene) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Error,
-        TEXT(
-            "UMochiSceneObject::IsPaused called on Mochi scene that is not Asynchonous! Step managed outside this object."));
+        TEXT("Called on Mochi scene that is not Asynchonous! Step managed outside this object."));
   } else {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("UMochiSceneObject::IsPaused called on Mochi scene that is not yet created!"));
+    SDPH_LOG(Warning, TEXT("Called on Mochi scene that is not yet created!"));
   }
   return true;
 }
@@ -427,10 +383,7 @@ void UMochiSceneObject::StepPause() const {
   } else if (MochiScene) {
     MochiScene->Step(Settings.StepParams.FixedTimeStepSeconds);
   } else {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("UMochiSceneObject::StepPause called on Mochi scene that is not yet created!"));
+    SDPH_LOG(Warning, TEXT("Called on Mochi scene that is not yet created!"));
   }
 }
 
@@ -492,10 +445,7 @@ void UMochiSceneObject::InitDefaultContactLayers() {
     const UMochiPhysicsSettings* const ProjSettings = GetDefault<UMochiPhysicsSettings>();
     if (ProjSettings && ProjSettings->bForceSingleIsland) {
       Scene->SetForceSingleIsland(true);
-      UE_LOG(
-          LogMochiPhysics,
-          Display,
-          TEXT("UMochiSceneObject::CreateAsyncScene - Forcing single simulation island (SLOW)"));
+      SDPH_LOG(Display, TEXT("Forcing single simulation island (SLOW)"));
     }
   });
   WaitForQueuedCommands();
@@ -610,11 +560,9 @@ void UMochiSceneObject::StartRecording(const FString& FilePath) const {
       mochi::Error RecordingError;
       mochi::experimental::StartRecording(Scene, FullFileName, RecordingParams, RecordingError);
       if (!RecordingError.IsOK()) {
-        UE_LOG(
-            LogMochiPhysics,
+        SDPH_LOG(
             Error,
-            TEXT(
-                "UMochiSceneObject::StartRecording: Failed to start recording to file \"%hs\"! Reason: %hs"),
+            TEXT("Failed to start recording to file \"%hs\"! Reason: %hs"),
             FullFileName.c_str(),
             RecordingError.ToString().c_str());
       }

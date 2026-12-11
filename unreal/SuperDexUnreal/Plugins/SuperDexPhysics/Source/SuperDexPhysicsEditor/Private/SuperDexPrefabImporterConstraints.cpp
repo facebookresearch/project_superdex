@@ -218,12 +218,8 @@ void FSuperDexPrefabImporter::AddConstraints(FPrefabContext& Context, FOutput& O
     if (Finder.Find(Name, OutActor)) {
       return true;
     }
-    UE_LOG(
-        LogMochiPhysicsEditor,
-        Warning,
-        TEXT("[%s] A constraint %s; it was skipped."),
-        *Context.PrefabName,
-        *Finder.Error);
+    SDPHE_LOG(
+        Warning, TEXT("[%s] A constraint %s; it was skipped."), *Context.PrefabName, *Finder.Error);
     ++NumSkipped;
     return false;
   };
@@ -256,8 +252,7 @@ void FSuperDexPrefabImporter::AddConstraints(FPrefabContext& Context, FOutput& O
     }
     if (!OutActor.Articulated || OutActor.Link >= 0 || C.jointIndex < 0 ||
         C.jointIndex >= static_cast<int>(OutActor.Articulated->joints.size())) {
-      UE_LOG(
-          LogMochiPhysicsEditor,
+      SDPHE_LOG(
           Warning,
           TEXT(
               "[%s] A joint constraint names joint %d of %s, which has no such joint; it was "
@@ -415,8 +410,7 @@ void FSuperDexPrefabImporter::AddConstraints(FPrefabContext& Context, FOutput& O
     // shape frames, which only preserves it if both are rotated alike.
     if (!C.rangeAroundRest && Finder.Find(C.actorNameA, A) && Finder.Find(C.actorNameB, B) &&
         !A.ShapeToActor.GetRotation().Equals(B.ShapeToActor.GetRotation())) {
-      UE_LOG(
-          LogMochiPhysicsEditor,
+      SDPHE_LOG(
           Warning,
           TEXT(
               "[%s] A rotation range between %s and %s has absolute limits, which the different "
@@ -558,11 +552,6 @@ void FSuperDexPrefabImporter::AddConstraints(FPrefabContext& Context, FOutput& O
   }
 
   if (NumSkipped > 0) {
-    UE_LOG(
-        LogMochiPhysicsEditor,
-        Warning,
-        TEXT("[%s] %d constraints were skipped."),
-        *Context.PrefabName,
-        NumSkipped);
+    SDPHE_LOG(Warning, TEXT("[%s] %d constraints were skipped."), *Context.PrefabName, NumSkipped);
   }
 }

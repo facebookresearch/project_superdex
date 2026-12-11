@@ -102,11 +102,7 @@ void UMochiPhysicsFunctionLibrary::DisableContact(
       });
     }
   } else {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT(
-            "[UMochiPhysicsFunctionLibrary::AllowContact] ActorA and/or ActorB was null or invalid!"));
+    SDPH_LOG(Warning, TEXT("ActorA and/or ActorB was null or invalid!"));
   }
 }
 
@@ -133,11 +129,7 @@ void UMochiPhysicsFunctionLibrary::DisableContact_Articulated(
       });
     }
   } else {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT(
-            "[UMochiPhysicsFunctionLibrary::AllowContact] ActorA and/or ActorB was null or invalid!"));
+    SDPH_LOG(Warning, TEXT("ActorA and/or ActorB was null or invalid!"));
   }
 }
 

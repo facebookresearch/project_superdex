@@ -39,7 +39,7 @@ bool GetVisualMeshTopology(
   const mochi::Context* MochiContext = IMochiPhysicsModule::Get()->GetMochiContext();
   if (!MochiContext) {
     OutReason = TEXT("The Mochi context is unavailable.");
-    UE_LOG(LogMochiPhysics, Error, TEXT("%s"), *OutReason);
+    SDPH_LOG(Error, TEXT("%s"), *OutReason);
     return false;
   }
   mochi::Error E{};
@@ -47,7 +47,7 @@ bool GetVisualMeshTopology(
   if (!E.IsOK()) {
     OutReason = FString::Printf(
         TEXT("Failed to read the Mochi visual mesh: %s"), UTF8_TO_TCHAR(E.GetDescription()));
-    UE_LOG(LogMochiPhysics, Error, TEXT("%s"), *OutReason);
+    SDPH_LOG(Error, TEXT("%s"), *OutReason);
     return false;
   }
   OutTopology.NumNodes = VisualMesh.GetNumNodes();
@@ -75,11 +75,9 @@ void UMochiDeformableMeshComponent::CreateMochiActor() {
   // Guarded here rather than only in BeginPlay because the constraint components also create
   // actors through this entry point. An existing actor is still bound: it isn't a new one.
   if (!HasExistingMochiActor() && IsSceneExternallyOwned(GetWorld())) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Verbose,
-        TEXT("[%hs] Scene is externally owned; skipping actor creation on %s/%s"),
-        __FUNCTION__,
+        TEXT("Scene is externally owned; skipping actor creation on %s/%s"),
         *GetNameSafe(GetOwner()),
         *GetName());
     return;
@@ -110,8 +108,7 @@ void UMochiDeformableMeshComponent::BindExistingMochiActor() {
       true, /* use contact skin if present */
       bSetExistingActorUserData);
   if (!MochiActorObject) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Warning,
         TEXT("[%s] Failed to bind existing Mochi actor for %s."),
         *GetName(),
@@ -140,12 +137,8 @@ void UMochiDeformableMeshComponent::SetExistingMochiActorHandle(
 }
 
 void UMochiDeformableMeshComponent::LogChangeIgnoredWhileMochiActorExists(const TCHAR* What) const {
-  UE_LOG(
-      LogMochiPhysics,
-      Warning,
-      TEXT("%s of %s can't change while its Mochi actor exists."),
-      What,
-      *GetPathName());
+  SDPH_LOG(
+      Warning, TEXT("%s of %s can't change while its Mochi actor exists."), What, *GetPathName());
 }
 
 void UMochiDeformableMeshComponent::RebuildPreviewMesh() {
@@ -211,7 +204,7 @@ FMochiRenderMesh UMochiDeformableMeshComponent::GetDrawnMochiMesh(FString& OutRe
   }
   if (!E.IsOK()) {
     OutReason = UTF8_TO_TCHAR(E.GetDescription());
-    UE_LOG(LogMochiPhysics, Error, TEXT("%s"), *OutReason);
+    SDPH_LOG(Error, TEXT("%s"), *OutReason);
     return {};
   }
   return Mesh;
@@ -256,8 +249,7 @@ bool UMochiDeformableMeshComponent::AddRenderModelAttributes(
     EnableRenderModelAttributes(Mesh, RenderModelUVs, RenderModelColors);
     return true;
   }
-  UE_LOG(
-      LogMochiPhysics,
+  SDPH_LOG(
       Warning,
       TEXT(
           "Render model UVs or colors of %s aren't drawn: %s Relink the render model, e.g. by "
@@ -284,8 +276,7 @@ void UMochiDeformableMeshComponent::ConfigureShading() {
 
 void UMochiDeformableMeshComponent::WarnIfRenderModelAttributesNotDrawn() const {
   if (!bUseMochiNodeNormals && (!RenderModelUVs.IsEmpty() || !RenderModelColors.IsEmpty())) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Warning,
         TEXT(
             "%s has render model UVs or colors, which aren't drawn because Use Mochi Node Normals "
@@ -422,9 +413,9 @@ void UMochiDeformableMeshComponent::TickComponent(
             // Expected only when a borrowed actor's handle names a different actor after its
             // owner destroyed it, until this component is torn down.
             if (HasExistingMochiActor()) {
-              UE_LOG(LogMochiPhysics, Log, TEXT("%s"), *Message);
+              SDPH_LOG(Log, TEXT("%s"), *Message);
             } else {
-              UE_LOG(LogMochiPhysics, Warning, TEXT("%s"), *Message);
+              SDPH_LOG(Warning, TEXT("%s"), *Message);
             }
           }
         },

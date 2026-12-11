@@ -47,11 +47,7 @@ inline void ApplyContactOverrides(
     Scene->EnableActorContactSymmetric(
         LinkA, LinkB, Contact.bEnable, mochi::IncludeNestedActors::No, E);
     if (!E.IsOK()) {
-      UE_LOG(
-          LogTemp,
-          Error,
-          TEXT("[UMochiArticulatedActorObject] Failed to set link contact : %hs"),
-          E._error.GetDescription());
+      SDPH_LOG(Error, TEXT("Failed to set link contact : %hs"), E._error.GetDescription());
     }
   }
 }
@@ -87,11 +83,8 @@ inline void CreateAdditionalConstraints(
     Scene->EnableActorContactSymmetric(
         LinkA, LinkB, /*enable*/ false, mochi::IncludeNestedActors::No, E);
     if (!E.IsOK()) {
-      UE_LOG(
-          LogTemp,
-          Error,
-          TEXT("[UMochiArticulatedActorObject] Failed to create additional constraint : %hs"),
-          E._error.GetDescription());
+      SDPH_LOG(
+          Error, TEXT("Failed to create additional constraint : %hs"), E._error.GetDescription());
     }
   }
 }
@@ -172,11 +165,10 @@ static bool SetupController(
                 ArticulatedActor->SetArticulatedTargetLinkTransforms(
                     ToMochiSpan(LinkTransforms), E);
               } else {
-                UE_LOG(
-                    LogMochiPhysics,
+                SDPH_LOG(
                     Error,
                     TEXT(
-                        "[UMochiArticulatedActorObject] Failed to set articulated target link transforms due to num links mismatch. Expected %d, received %d!"),
+                        "Failed to set articulated target link transforms due to num links mismatch. Expected %d, received %d!"),
                     NumLinks,
                     LinkTransforms.Num())
               }
@@ -186,21 +178,19 @@ static bool SetupController(
               if (JointPositions.Num() == NumDofs) {
                 ArticulatedActor->SetArticulatedTargetPose(ToMochiSpan(JointPositions), E);
               } else {
-                UE_LOG(
-                    LogMochiPhysics,
+                SDPH_LOG(
                     Error,
                     TEXT(
-                        "[UMochiArticulatedActorObject] Failed to set articulated target joint positions due "
+                        "Failed to set articulated target joint positions due "
                         "to num DOFs mismatch. Expected %d, received %d!"),
                     NumDofs,
                     JointPositions.Num())
               }
             } else if (bAddPoseController) {
-              UE_LOG(
-                  LogMochiPhysics,
+              SDPH_LOG(
                   Error,
                   TEXT(
-                      "[UMochiArticulatedActorObject] Failed to set articulated pose target because the pose "
+                      "Failed to set articulated pose target because the pose "
                       "variant does not contain a TArray<mochi::TransformRT> or a TArray<mochi::real>!"));
             }
           }
@@ -248,11 +238,8 @@ UMochiArticulatedActorObject* UMochiArticulatedActorObject::CreateArticulation(
   // confirm we have links
   const int NumLinks = Articulation->GetLinks().Num();
   if (NumLinks == 0) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT(
-            "[UMochiArticulatedActorObject] Failed to create UMochiArticulation because params does not contain links!"))
+    SDPH_LOG(
+        Error, TEXT("Failed to create UMochiArticulation because params does not contain links!"))
     return nullptr;
   }
   // build per-link shapes; soft shapes are still loaded separately for soft-skinned actors
@@ -379,11 +366,10 @@ UMochiArticulatedActorObject* UMochiArticulatedActorObject::CreateArticulation(
   // wait for creation to finish
   Scene->WaitForQueuedCommands();
   if (!E.IsOK()) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Error,
         TEXT(
-            "[UMochiArticulatedActorObject] Failed to create UMochiArticulatedActorObject because an error was encountered: %hs!"),
+            "Failed to create UMochiArticulatedActorObject because an error was encountered: %hs!"),
         E._error.GetDescription())
     return nullptr;
   }
@@ -405,11 +391,7 @@ UMochiArticulatedActorObject* UMochiArticulatedActorObject::CreateFromExistingAr
     return nullptr;
   }
   if (!ArticulatedActorHandle.IsValid()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT(
-            "[UMochiArticulatedActorObject] CreateFromExistingArticulatedActor: invalid actor handle!"))
+    SDPH_LOG(Error, TEXT("Invalid actor handle!"))
     return nullptr;
   }
   FActorSetupData SetupData;
@@ -435,11 +417,9 @@ UMochiArticulatedActorObject* UMochiArticulatedActorObject::CreateFromExistingAr
   });
   Scene->WaitForQueuedCommands();
   if (!E.IsOK()) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Error,
-        TEXT(
-            "[UMochiArticulatedActorObject] Failed to create UMochiArticulatedActorObject from existing actor: %hs!"),
+        TEXT("Failed to create UMochiArticulatedActorObject from existing actor: %hs!"),
         E._error.GetDescription())
     return nullptr;
   }
@@ -523,11 +503,10 @@ void UMochiArticulatedActorObject::SetupActorHandlesAndCallbacks(
       MOCHI_ERROR_RETURN(E);
       OutData.ContactableActorHandles.Add({FName(OutData.ActorName), OutData.ActorHandle});
     } else {
-      UE_LOG(
-          LogMochiPhysics,
+      SDPH_LOG(
           Warning,
           TEXT(
-              "[UMochiArticulatedActorObject] Skin contact queries were requested on '%s', which has no colliding skin; no skin contacts will be reported."),
+              "Skin contact queries were requested on '%s', which has no colliding skin; no skin contacts will be reported."),
           *OutData.ActorName);
     }
   }
@@ -601,10 +580,7 @@ void UMochiArticulatedActorObject::AddPoseController(
     bool bBlocking) {
   MOCHI_PROFILE_SCOPE();
   if (!IsValid()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("[UMochiArticulatedActorObject] UMochiArticulatedActorObject is invalid!"))
+    SDPH_LOG(Warning, TEXT("UMochiArticulatedActorObject is invalid!"))
     return;
   }
   const int NumLinks = LinkActorHandles.Num();
@@ -629,10 +605,7 @@ void UMochiArticulatedActorObject::AddPoseController(
           bHasArticulatedPoseController = ArticulatedActor->HasArticulatedPoseController(E);
           MOCHI_ERROR_RETURN(E);
           if (bHasArticulatedPoseController) {
-            UE_LOG(
-                LogMochiPhysics,
-                Warning,
-                TEXT("[UMochiArticulatedActorObject] Failed to remove existing pose controller!"));
+            SDPH_LOG(Warning, TEXT("Failed to remove existing pose controller!"));
             return;
           }
           if (ArticulatedControllerForceQueryHandle.IsValid()) {
@@ -640,11 +613,7 @@ void UMochiArticulatedActorObject::AddPoseController(
             ArticulatedControllerForceQueryHandle = {};
           }
           MOCHI_ERROR_RETURN(E);
-          UE_LOG(
-              LogMochiPhysics,
-              Display,
-              TEXT(
-                  "[UMochiArticulatedActorObject] Removed existing pose controller when adding a new one."));
+          SDPH_LOG(Display, TEXT("Removed existing pose controller when adding a new one."));
           MOCHI_ERROR_RETURN(E);
         }
         ArticulatedActor->AddArticulatedPoseController(PoseControllerParams, E);
@@ -658,10 +627,7 @@ void UMochiArticulatedActorObject::AddPoseController(
           }
           MOCHI_ERROR_RETURN(E);
         } else {
-          UE_LOG(
-              LogMochiPhysics,
-              Warning,
-              TEXT("[UMochiArticulatedActorObject] Failed to add pose controller!"))
+          SDPH_LOG(Warning, TEXT("Failed to add pose controller!"))
         }
       });
   if (bBlocking) {
@@ -672,41 +638,32 @@ void UMochiArticulatedActorObject::AddPoseController(
 void UMochiArticulatedActorObject::RemovePoseController(bool bBlocking) {
   MOCHI_PROFILE_SCOPE();
   if (!IsValid()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("[UMochiArticulatedActorObject] UMochiArticulatedActorObject is invalid!"))
+    SDPH_LOG(Warning, TEXT("UMochiArticulatedActorObject is invalid!"))
     return;
   }
-  MochiSceneObject->QueueOrExecuteActorCommand(MochiActorHandle, [this](mochi::Actor* ArticulatedActor) {
-    mochi::ErrorLog E;
-    bHasArticulatedPoseController = ArticulatedActor->HasArticulatedPoseController(E);
-    MOCHI_ERROR_RETURN(E);
-    if (bHasArticulatedPoseController) {
-      ArticulatedActor->RemoveArticulatedPoseController(E);
-      MOCHI_ERROR_RETURN(E);
-      bHasArticulatedPoseController = ArticulatedActor->HasArticulatedPoseController(E);
-      if (bHasArticulatedPoseController) {
-        UE_LOG(
-            LogMochiPhysics,
-            Warning,
-            TEXT("[UMochiArticulatedActorObject] Failed to remove pose controller!"));
-        return;
-      }
-      if (ArticulatedControllerForceQueryHandle.IsValid()) {
-        ArticulatedActor->CancelQuery(ArticulatedControllerForceQueryHandle);
-        ArticulatedControllerForceQueryHandle = {};
-      }
-      MOCHI_ERROR_RETURN(E);
-    } else {
-      UE_LOG(
-          LogMochiPhysics,
-          Warning,
-          TEXT(
-              "[UMochiArticulatedActorObject] Articulated actor has no pose controller to remove!"));
-      MOCHI_ERROR_RETURN(E);
-    }
-  });
+  MochiSceneObject->QueueOrExecuteActorCommand(
+      MochiActorHandle, [this](mochi::Actor* ArticulatedActor) {
+        mochi::ErrorLog E;
+        bHasArticulatedPoseController = ArticulatedActor->HasArticulatedPoseController(E);
+        MOCHI_ERROR_RETURN(E);
+        if (bHasArticulatedPoseController) {
+          ArticulatedActor->RemoveArticulatedPoseController(E);
+          MOCHI_ERROR_RETURN(E);
+          bHasArticulatedPoseController = ArticulatedActor->HasArticulatedPoseController(E);
+          if (bHasArticulatedPoseController) {
+            SDPH_LOG(Warning, TEXT("Failed to remove pose controller!"));
+            return;
+          }
+          if (ArticulatedControllerForceQueryHandle.IsValid()) {
+            ArticulatedActor->CancelQuery(ArticulatedControllerForceQueryHandle);
+            ArticulatedControllerForceQueryHandle = {};
+          }
+          MOCHI_ERROR_RETURN(E);
+        } else {
+          SDPH_LOG(Warning, TEXT("Articulated actor has no pose controller to remove!"));
+          MOCHI_ERROR_RETURN(E);
+        }
+      });
   if (bBlocking) {
     MochiSceneObject->WaitForQueuedCommands();
   }
@@ -747,11 +704,7 @@ void UMochiArticulatedActorObject::TryGetQueryData(
     // Sanity check
     const bool bWasIsUpdatingUnrealQueryData = bIsUpdatingUnrealQueryData.exchange(true);
     if (bWasIsUpdatingUnrealQueryData) {
-      UE_LOG(
-          LogMochiPhysics,
-          Error,
-          TEXT(
-              "[UMochiArticulatedActorObject] TryGetQueryData only supports single-threaded access!"))
+      SDPH_LOG(Error, TEXT("Only single-threaded access is supported!"))
       return;
     }
     MOCHI_DEFER(bIsUpdatingUnrealQueryData.store(false));
@@ -792,11 +745,10 @@ void UMochiArticulatedActorObject::TryGetQueryData(
               FString CB = Contact.OtherMochiComponent ? *Contact.OtherMochiComponent->GetName()
                                                        : TEXT("NULL");
               FString MB = Contact.OtherInternalMochiActor.ToString();
-              UE_LOG(
-                  LogMochiPhysics,
+              SDPH_LOG(
                   Warning,
                   TEXT(
-                      "[UMochiArticulatedActorObject] Untraceable contact detected: "
+                      "Untraceable contact detected: "
                       "AActorA=%s : USceneComponentA=%s : MochiActorA=%s  <---> AActorB=%s : USceneComponentB=%s : MochiActorB=%s"),
                   *AA,
                   *CA,
@@ -807,10 +759,9 @@ void UMochiArticulatedActorObject::TryGetQueryData(
               continue;
             }
             if (Contact.MochiComponent && Contact.MochiComponent == Contact.OtherMochiComponent) {
-              UE_LOG(
-                  LogMochiPhysics,
+              SDPH_LOG(
                   Warning,
-                  TEXT("[UMochiArticulatedActorObject] Self-contact detected on component %s"),
+                  TEXT("Self-contact detected on component %s"),
                   *Contact.MochiComponent->GetName());
             }
           }
@@ -847,10 +798,7 @@ void UMochiArticulatedActorObject::SetRootTransform(
     bool bBlocking) const {
   MOCHI_PROFILE_SCOPE();
   if (!IsValid()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("[UMochiArticulatedActorObject] UMochiArticulatedActorObject is invalid!"))
+    SDPH_LOG(Warning, TEXT("UMochiArticulatedActorObject is invalid!"))
     return;
   }
   MochiSceneObject->QueueOrExecuteCommand([WorldFromLocal, this](mochi::Scene* Scene) {
@@ -881,18 +829,11 @@ void UMochiArticulatedActorObject::SetArticulatedPoseFromJoints(
     bool bBlocking) const {
   MOCHI_PROFILE_SCOPE();
   if (!IsValid()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("[UMochiArticulatedActorObject] UMochiArticulatedActorObject is invalid!"))
+    SDPH_LOG(Warning, TEXT("UMochiArticulatedActorObject is invalid!"))
     return;
   }
   if (JointPositions.Num() != NumDofs) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT(
-            "[UMochiArticulatedActorObject] JointPositions array size does not match number of joints!"))
+    SDPH_LOG(Warning, TEXT("JointPositions array size does not match number of joints!"))
     return;
   }
   MochiSceneObject->QueueOrExecuteCommand([JointPositions, this](mochi::Scene* Scene) {
@@ -922,10 +863,7 @@ TArray<UMochiContactParams*> UMochiArticulatedActorObject::GetLinkContactParams(
   MOCHI_PROFILE_SCOPE();
   TArray<UMochiContactParams*> ContactParams;
   if (!IsValid()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("[UMochiArticulatedActorObject] UMochiArticulatedActorObject is invalid!"))
+    SDPH_LOG(Warning, TEXT("UMochiArticulatedActorObject is invalid!"))
     return ContactParams;
   }
   ContactParams.SetNum(LinkActorHandles.Num());
@@ -958,17 +896,13 @@ void UMochiArticulatedActorObject::SetLinkContactParams(
     bool bBlocking) const {
   MOCHI_PROFILE_SCOPE();
   if (!IsValid()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("[UMochiArticulatedActorObject] UMochiArticulatedActorObject is invalid!"))
+    SDPH_LOG(Warning, TEXT("UMochiArticulatedActorObject is invalid!"))
     return;
   }
   if (LinkIndex < 0 || LinkIndex >= LinkActorHandles.Num()) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Warning,
-        TEXT("[UMochiArticulatedActorObject] LinkIndex %d is out of bounds (num links: %d)!"),
+        TEXT("LinkIndex %d is out of bounds (num links: %d)!"),
         LinkIndex,
         LinkActorHandles.Num())
     return;
@@ -991,10 +925,7 @@ TArray<float> UMochiArticulatedActorObject::GetLinkDensities() const {
   MOCHI_PROFILE_SCOPE();
   TArray<float> Densities;
   if (!IsValid()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("[UMochiArticulatedActorObject] UMochiArticulatedActorObject is invalid!"))
+    SDPH_LOG(Warning, TEXT("UMochiArticulatedActorObject is invalid!"))
     return Densities;
   }
   Densities.SetNum(LinkActorHandles.Num());
@@ -1013,17 +944,13 @@ void UMochiArticulatedActorObject::SetLinkDensity(int LinkIndex, float Density, 
     const {
   MOCHI_PROFILE_SCOPE();
   if (!IsValid()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Warning,
-        TEXT("[UMochiArticulatedActorObject] UMochiArticulatedActorObject is invalid!"))
+    SDPH_LOG(Warning, TEXT("UMochiArticulatedActorObject is invalid!"))
     return;
   }
   if (LinkIndex < 0 || LinkIndex >= LinkActorHandles.Num()) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Warning,
-        TEXT("[UMochiArticulatedActorObject] LinkIndex %d is out of bounds (num links: %d)!"),
+        TEXT("LinkIndex %d is out of bounds (num links: %d)!"),
         LinkIndex,
         LinkActorHandles.Num())
     return;

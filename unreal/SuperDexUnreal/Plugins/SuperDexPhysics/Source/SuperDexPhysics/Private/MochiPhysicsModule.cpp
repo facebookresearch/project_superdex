@@ -73,10 +73,7 @@ mochi::Context* FMochiPhysicsModule::GetMochiContext() {
 
 void FMochiPhysicsModule::Initialize() {
   if (MochiPhysicsDllHandle || MochiContext) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("FMochiPhysicsModule::Initialize called when already initialized"));
+    SDPH_LOG(Error, TEXT("Mochi Physics is already initialized."));
     return;
   }
 
@@ -112,10 +109,9 @@ void FMochiPhysicsModule::Initialize() {
     MochiContext = mochi::CreateContext();
   }
 
-  UE_LOG(
-      LogMochiPhysics,
+  SDPH_LOG(
       Display,
-      TEXT("FMochiPhysicsModule::Initialize initialized MochiPhysics with %d worker threads."),
+      TEXT("Initialized Mochi Physics with %d worker threads."),
       MochiContext->GetNumThreads());
 
 #if !UE_BUILD_SHIPPING
@@ -127,16 +123,9 @@ void FMochiPhysicsModule::Initialize() {
 
     const uint16 DebugServerPort = DebugServer.GetPort();
     if (DebugServerPort != 0) {
-      UE_LOG(
-          LogMochiPhysics,
-          Display,
-          TEXT("Mochi physics debugger server started on port %u."),
-          DebugServerPort);
+      SDPH_LOG(Display, TEXT("Mochi physics debugger server started on port %u."), DebugServerPort);
     } else {
-      UE_LOG(
-          LogMochiPhysics,
-          Warning,
-          TEXT("Mochi physics debugger server could not open a TCP listening port."));
+      SDPH_LOG(Warning, TEXT("Mochi physics debugger server could not open a TCP listening port."));
     }
   }
 #endif
@@ -147,26 +136,22 @@ void FMochiPhysicsModule::Initialize() {
         // allocate space on the stack, so it is very important you do not retain pointers to them!
         // They are intended only for passing strings to function calls."
         if (Channel == mochi::LogChannel::Verbose) {
-          UE_LOG(LogMochiPhysics, Verbose, TEXT("%s"), ANSI_TO_TCHAR(Msg));
+          SDPH_LOG(Verbose, TEXT("%s"), ANSI_TO_TCHAR(Msg));
         } else if (Channel == mochi::LogChannel::Info) {
-          UE_LOG(LogMochiPhysics, Display, TEXT("%s"), ANSI_TO_TCHAR(Msg));
+          SDPH_LOG(Display, TEXT("%s"), ANSI_TO_TCHAR(Msg));
         } else if (Channel == mochi::LogChannel::Warning) {
-          UE_LOG(LogMochiPhysics, Warning, TEXT("%s"), ANSI_TO_TCHAR(Msg));
+          SDPH_LOG(Warning, TEXT("%s"), ANSI_TO_TCHAR(Msg));
         } else if (Channel == mochi::LogChannel::Error) {
-          UE_LOG(LogMochiPhysics, Error, TEXT("%s"), ANSI_TO_TCHAR(Msg));
+          SDPH_LOG(Error, TEXT("%s"), ANSI_TO_TCHAR(Msg));
         } else {
-          UE_LOG(
-              LogMochiPhysics,
-              Error,
-              TEXT("Unexpected mochi log level [%d]"),
-              static_cast<int>(Channel));
-          UE_LOG(LogMochiPhysics, Error, TEXT("%s"), ANSI_TO_TCHAR(Msg));
+          SDPH_LOG(Error, TEXT("Unexpected mochi log level [%d]"), static_cast<int>(Channel));
+          SDPH_LOG(Error, TEXT("%s"), ANSI_TO_TCHAR(Msg));
         }
       });
 }
 
 void FMochiPhysicsModule::ShutDown() {
-  UE_LOG(LogMochiPhysics, Display, TEXT("FMochiPhysicsModule::ShutDown"));
+  SDPH_LOG(Display, TEXT("Shutting down Mochi Physics."));
 
   // Destroy world
   if (MochiContext) {

@@ -15,6 +15,7 @@
  */
 
 #include "SuperDexRuntimeRenderUtils.h"
+#include "MochiPhysicsModule.h"
 
 #include "SuperDexRuntimeRenderInterchange.h"
 
@@ -56,8 +57,6 @@
 #include "StaticMeshOperations.h"
 #include "StaticMeshResources.h"
 #include "TextureResource.h"
-
-DEFINE_LOG_CATEGORY(LogSuperDexRuntimeMesh);
 
 namespace {
 
@@ -228,14 +227,13 @@ bool ZeroNonFiniteUVs(UStaticMesh& Mesh) {
 
 // Verbose: what each slot of an imported mesh draws with, to diagnose a mesh that renders wrong.
 void LogMeshMaterials(const FString& FilePath, const UStaticMesh& Mesh) {
-  UE_LOG(LogSuperDexRuntimeMesh, Verbose, TEXT("'%s' materials:"), *FilePath);
+  SDPH_LOG(Verbose, TEXT("'%s' materials:"), *FilePath);
   for (const FStaticMaterial& Slot : Mesh.GetStaticMaterials()) {
     const UMaterialInterface* Material = Slot.MaterialInterface;
     const UMaterialInstance* Instance = Cast<UMaterialInstance>(Material);
-    UE_LOG(
-        LogSuperDexRuntimeMesh,
+    SDPH_LOG(
         Verbose,
-        TEXT("  slot '%s': %s (%s), parent %s"),
+        TEXT("  Slot '%s': %s (%s), parent %s"),
         *Slot.MaterialSlotName.ToString(),
         *GetNameSafe(Material),
         Material ? *Material->GetClass()->GetName() : TEXT("none"),
@@ -245,8 +243,7 @@ void LogMeshMaterials(const FString& FilePath, const UStaticMesh& Mesh) {
     }
     for (const FTextureParameterValue& Value : Instance->TextureParameterValues) {
       const UTexture2D* Texture = Cast<UTexture2D>(Value.ParameterValue);
-      UE_LOG(
-          LogSuperDexRuntimeMesh,
+      SDPH_LOG(
           Verbose,
           TEXT("    %s = %s %dx%d %s, %d mip(s), %s"),
           *Value.ParameterInfo.Name.ToString(),
@@ -258,16 +255,11 @@ void LogMeshMaterials(const FString& FilePath, const UStaticMesh& Mesh) {
           Texture && Texture->SRGB ? TEXT("sRGB") : TEXT("linear"));
     }
     for (const FScalarParameterValue& Value : Instance->ScalarParameterValues) {
-      UE_LOG(
-          LogSuperDexRuntimeMesh,
-          Verbose,
-          TEXT("    %s = %g"),
-          *Value.ParameterInfo.Name.ToString(),
-          Value.ParameterValue);
+      SDPH_LOG(
+          Verbose, TEXT("    %s = %g"), *Value.ParameterInfo.Name.ToString(), Value.ParameterValue);
     }
     for (const FVectorParameterValue& Value : Instance->VectorParameterValues) {
-      UE_LOG(
-          LogSuperDexRuntimeMesh,
+      SDPH_LOG(
           Verbose,
           TEXT("    %s = %s"),
           *Value.ParameterInfo.Name.ToString(),
@@ -529,12 +521,7 @@ bool ReadSkinnedGlb(
   Reader.ReadFile(GlbPath, /*bInLoadImageData=*/false, /*bInLoadMetadata=*/false, Asset);
   for (const GLTF::FLogMessage& Message : Reader.GetLogMessages()) {
     if (Message.Get<0>() == GLTF::EMessageSeverity::Error) {
-      UE_LOG(
-          LogSuperDexRuntimeMesh,
-          Error,
-          TEXT("Failed to read %s: %s"),
-          *GlbPath,
-          *Message.Get<1>().ToString());
+      SDPH_LOG(Error, TEXT("Failed to read %s: %s"), *GlbPath, *Message.Get<1>().ToString());
       return false;
     }
   }
@@ -542,7 +529,7 @@ bool ReadSkinnedGlb(
     return Asset.Meshes.IsValidIndex(Node.MeshIndex) && Asset.Skins.IsValidIndex(Node.Skindex);
   });
   if (!SkinnedNode) {
-    UE_LOG(LogSuperDexRuntimeMesh, Error, TEXT("%s has no skinned mesh"), *GlbPath);
+    SDPH_LOG(Error, TEXT("%s has no skinned mesh"), *GlbPath);
     return false;
   }
   const GLTF::FMesh& Mesh = Asset.Meshes[SkinnedNode->MeshIndex];
@@ -716,7 +703,7 @@ void USuperDexRuntimeMeshSubsystem::RequestStaticMesh(
   } else {
     const FMD5Hash Hash = FMD5Hash::HashFile(*FilePath);
     if (!Hash.IsValid()) {
-      UE_LOG(LogSuperDexRuntimeMesh, Warning, TEXT("Runtime mesh: cannot read '%s'."), *FilePath);
+      SDPH_LOG(Warning, TEXT("Runtime mesh: Cannot read '%s'."), *FilePath);
       OnLoaded(nullptr);
       return;
     }
@@ -758,15 +745,13 @@ void USuperDexRuntimeMeshSubsystem::RequestStaticMesh(
                   StartSeconds](UE::Interchange::FImportResult& Done) {
     UStaticMesh* Mesh = Cast<UStaticMesh>(Done.GetFirstAssetOfClass(UStaticMesh::StaticClass()));
     if (Mesh) {
-      UE_LOG(
-          LogSuperDexRuntimeMesh,
+      SDPH_LOG(
           Verbose,
-          TEXT("Runtime mesh: imported '%s' in %.2f s."),
+          TEXT("Runtime mesh: Imported '%s' in %.2f s."),
           *FilePath,
           FPlatformTime::Seconds() - StartSeconds);
     } else {
-      UE_LOG(
-          LogSuperDexRuntimeMesh, Warning, TEXT("Runtime mesh: failed to import '%s'."), *FilePath);
+      SDPH_LOG(Warning, TEXT("Runtime mesh: Failed to import '%s'."), *FilePath);
     }
     USuperDexRuntimeMeshSubsystem* Self = WeakThis.Get();
     if (!Self || Self->bDeinitialized) {
@@ -792,16 +777,11 @@ void USuperDexRuntimeMeshSubsystem::OnImportDone(
   const double FixUpStart = FPlatformTime::Seconds();
   FixUpRuntimeTextures(Imported);
   if (Mesh && ZeroNonFiniteUVs(*Mesh)) {
-    UE_LOG(
-        LogSuperDexRuntimeMesh,
-        Verbose,
-        TEXT("Runtime mesh: zeroed undefined UVs in '%s'."),
-        *FilePath);
+    SDPH_LOG(Verbose, TEXT("Runtime mesh: Zeroed undefined UVs in '%s'."), *FilePath);
   }
-  UE_LOG(
-      LogSuperDexRuntimeMesh,
+  SDPH_LOG(
       Verbose,
-      TEXT("Runtime mesh: fixed up textures of '%s' in %.2f s."),
+      TEXT("Runtime mesh: Fixed up textures of '%s' in %.2f s."),
       *FilePath,
       FPlatformTime::Seconds() - FixUpStart);
 
@@ -812,11 +792,10 @@ void USuperDexRuntimeMeshSubsystem::OnImportDone(
   for (UObject* Object : Imported) {
     if (UMaterialInstance* Material = Cast<UMaterialInstance>(Object)) {
       if (!Material->Parent) {
-        UE_LOG(
-            LogSuperDexRuntimeMesh,
+        SDPH_LOG(
             Warning,
             TEXT(
-                "Runtime mesh: material '%s' of '%s' has no parent; is /InterchangeAssets/gltf "
+                "Runtime mesh: Material '%s' of '%s' has no parent; is /InterchangeAssets/gltf "
                 "cooked (DirectoriesToAlwaysCook)?"),
             *Material->GetName(),
             *FilePath);
@@ -825,7 +804,7 @@ void USuperDexRuntimeMeshSubsystem::OnImportDone(
     }
   }
 
-  if (Mesh && UE_LOG_ACTIVE(LogSuperDexRuntimeMesh, Verbose)) {
+  if (Mesh && UE_LOG_ACTIVE(LogMochiPhysics, Verbose)) {
     LogMeshMaterials(FilePath, *Mesh);
   }
 
@@ -913,18 +892,16 @@ void USuperDexRuntimeMeshSubsystem::RequestSkinnedMesh(
               Materials);
         }
         if (SkeletalMesh) {
-          UE_LOG(
-              LogSuperDexRuntimeMesh,
+          SDPH_LOG(
               Log,
-              TEXT("Runtime mesh: built skinned mesh of '%s' (%d bones) in %.2f s."),
+              TEXT("Runtime mesh: Built skinned mesh of '%s' (%d bones) in %.2f s."),
               *Request.FilePath,
               Request.BoneNames.Num(),
               FPlatformTime::Seconds() - StartSeconds);
         } else {
-          UE_LOG(
-              LogSuperDexRuntimeMesh,
+          SDPH_LOG(
               Warning,
-              TEXT("Runtime mesh: failed to build the skinned mesh of '%s'."),
+              TEXT("Runtime mesh: Failed to build the skinned mesh of '%s'."),
               *Request.FilePath);
         }
         Self->SkinnedMeshesByKey.Add(Key, SkeletalMesh);

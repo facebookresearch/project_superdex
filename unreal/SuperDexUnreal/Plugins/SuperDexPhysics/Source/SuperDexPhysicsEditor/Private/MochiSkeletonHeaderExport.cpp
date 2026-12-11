@@ -76,10 +76,9 @@ bool GetBoneEnumNames(const FReferenceSkeleton& Skeleton, TArray<FString>& OutNa
       Name += TEXT("_");
     }
     if (OutNames.Contains(Name)) {
-      UE_LOG(
-          LogMochiPhysicsEditor,
+      SDPHE_LOG(
           Error,
-          TEXT("[SuperDexSkeleton] Bones [%s] and [%s] both become the enum value [%s]."),
+          TEXT("Bones [%s] and [%s] both become the enum value [%s]."),
           *Skeleton.GetBoneName(OutNames.IndexOfByKey(Name)).ToString(),
           *Skeleton.GetBoneName(BoneIndex).ToString(),
           *Name);
@@ -180,19 +179,14 @@ bool CanGenerate(const UMochiArticulationBase* Articulation) {
 
 void Generate(const UMochiArticulationBase* Articulation) {
   if (!CanGenerate(Articulation)) {
-    UE_LOG(
-        LogMochiPhysicsEditor,
-        Error,
-        TEXT(
-            "[SuperDexSkeleton] Generating a skeleton header requires a generated skeletal mesh."));
+    SDPHE_LOG(Error, TEXT("Generating a skeleton header requires a generated skeletal mesh."));
     return;
   }
   const FReferenceSkeleton& Skeleton = Articulation->GetSkeletalMesh()->GetRefSkeleton();
   if (Skeleton.GetNum() >= MaxBones) {
-    UE_LOG(
-        LogMochiPhysicsEditor,
+    SDPHE_LOG(
         Error,
-        TEXT("[SuperDexSkeleton] [%s] has %d bones; a skeleton header supports at most %d."),
+        TEXT("[%s] has %d bones; a skeleton header supports at most %d."),
         *Articulation->GetArticulationName(),
         Skeleton.GetNum(),
         MaxBones - 1);
@@ -228,11 +222,10 @@ void Generate(const UMochiArticulationBase* Articulation) {
   // fix up the filename so that it has valid characters for the skeleton
   const FString BaseName = ToIdentifier(FPaths::GetBaseFilename(FilePath));
   if (BaseName != FPaths::GetBaseFilename(FilePath)) {
-    UE_LOG(
-        LogMochiPhysicsEditor,
+    SDPHE_LOG(
         Error,
         TEXT(
-            "[SuperDexSkeleton] The file name [%s] has characters C++ and UE macros don't allow."
+            "The file name [%s] has characters C++ and UE macros don't allow."
             " They have been replaced with underscores and the skeleton name is now [%s]"),
         *FilePath,
         *BaseName);
@@ -245,14 +238,11 @@ void Generate(const UMochiArticulationBase* Articulation) {
 
   const FString Contents = MakeHeaderContents(BaseName, SkeletonName, Skeleton, BoneEnumNames);
   if (FFileHelper::SaveStringToFile(Contents, *FilePath)) {
-    UE_LOG(
-        LogMochiPhysicsEditor, Log, TEXT("[SuperDexSkeleton] Wrote %s:\n%s"), *FilePath, *Contents);
-    UE_LOG(
-        LogMochiPhysicsEditor,
-        Warning,
-        TEXT("Reminder that you must add your new header file to SuperDexPoseTypes.h"));
+    SDPHE_LOG(Log, TEXT("Wrote skeleton header %s:\n%s"), *FilePath, *Contents);
+    SDPHE_LOG(
+        Warning, TEXT("Reminder that you must add your new header file to SuperDexPoseTypes.h"));
   } else {
-    UE_LOG(LogMochiPhysicsEditor, Error, TEXT("[SuperDexSkeleton] Failed to write %s"), *FilePath);
+    SDPHE_LOG(Error, TEXT("Failed to write skeleton header %s"), *FilePath);
   }
 }
 

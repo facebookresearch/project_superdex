@@ -206,10 +206,7 @@ TArray<FConvexVolume> FMochiModelEditorDragTool::CalculateSelectionVolumes(
   // polygon would need far fewer.
   TArray<FVector2D> Triangles;
   if (!FGeomTools2D::TriangulatePoly(Triangles, SelectionScreenPath)) {
-    UE_LOG(
-        LogMochiPhysicsEditor,
-        Error,
-        TEXT("Lasso Selection failed: Could not triangulate selection polygon"));
+    SDPHE_LOG(Error, TEXT("Lasso Selection failed: Could not triangulate selection polygon"));
   }
   for (int32 i = 0; i + 2 < Triangles.Num(); i += 3) {
     Volumes.Add(MakeScreenPolygonVolume(View, EyePosition, MakeArrayView(&Triangles[i], 3)));

@@ -25,11 +25,9 @@
 
 void UMochiArticulationComponent::SetArticulationAsset(UMochiArticulation* InArticulation) {
   if (ArticulatedActorObject) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Warning,
-        TEXT("[%hs] Attempted to set MochiArticulation asset but %s has already spawned [%s]!"),
-        __FUNCTION__,
+        TEXT("Attempted to set MochiArticulation asset but %s has already spawned [%s]!"),
         *GET_MEMBER_NAME_CHECKED(UMochiArticulationComponent, Articulation).ToString(),
         *GetName());
     return;
@@ -89,11 +87,9 @@ const UMochiSoftMeshComponent* UMochiArticulationComponent::GetSoftLink(int Soft
 
 void UMochiArticulationComponent::SetArticulationWorldTransform(const FTransform& WorldTransform) {
   if (bFixedBase) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Warning,
-        TEXT("[%hs] Attempted to set world transform of articulation [%s] while %s is set!"),
-        __FUNCTION__,
+        TEXT("Attempted to set world transform of articulation [%s] while %s is set!"),
         *GetName(),
         *GET_MEMBER_NAME_CHECKED(UMochiArticulationComponent, bFixedBase).ToString());
     return;
@@ -143,11 +139,9 @@ void UMochiArticulationComponent::BeginPlay() {
           this, &UMochiArticulationComponent::HandleArticulationControllerOnArticulationSpawned);
     }
   } else {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Error,
-        TEXT("[%hs] %s was null or not ready!"),
-        __FUNCTION__,
+        TEXT("%s was null or not ready!"),
         *GET_MEMBER_NAME_CHECKED(UMochiArticulationComponent, Articulation).ToString());
     Articulation = nullptr;
   }
@@ -246,23 +240,19 @@ void UMochiArticulationComponent::CreateArticulatedActor() {
   }
   DestroyArticulatedActor();
   if (Articulation == nullptr) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Error,
-        TEXT("[%hs] Failed to create articulated actor because %s was null!"),
-        __FUNCTION__,
+        TEXT("Failed to create articulated actor because %s was null!"),
         *GET_MEMBER_NAME_CHECKED(UMochiArticulationComponent, Articulation).ToString());
     return;
   }
   TArray<FTransform> RootFromLinks;
   if (!Articulation->ComputeLinkToArticulationRootTransforms(
           InitialJointPositions, RootFromLinks)) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Error,
         TEXT(
-            "[%hs] Failed to create articulated actor because %s could not be converted to link transforms!"),
-        __FUNCTION__,
+            "Failed to create articulated actor because %s could not be converted to link transforms!"),
         *GET_MEMBER_NAME_CHECKED(UMochiArticulationComponent, InitialJointPositions).ToString());
     return;
   }
@@ -307,13 +297,11 @@ void UMochiArticulationComponent::CreateArticulatedActor() {
         : 0;
     NumMochiJointDofs = NumMochiDofs - NumMochiBaseDofs;
     if (NumMochiJointDofs != NumArticulationDofs) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDPH_LOG(
           Error,
           TEXT(
-              "[%hs] %s (%d) on articulated actor created by %s::%s "
+              "%s (%d) on articulated actor created by %s::%s "
               "not equal to %s (%d) from articulation %s!"),
-          __FUNCTION__,
           *GET_MEMBER_NAME_CHECKED(UMochiArticulationComponent, NumMochiJointDofs).ToString(),
           NumMochiJointDofs,
           *GetOwner()->GetName(),
@@ -388,11 +376,9 @@ bool UMochiArticulationComponent::SetArticulationController(
         NewObject<UMochiArticulationController>(this, ArticulationControllerClass);
     if (ArticulationController) {
       if (!ArticulationController->Initialize(this)) {
-        UE_LOG(
-            LogMochiPhysics,
+        SDPH_LOG(
             Warning,
-            TEXT(
-                "[UMochiArticulationComponent] Failed to initialize MochiArticulationController of class %s"),
+            TEXT("Failed to initialize MochiArticulationController of class %s"),
             *ArticulationControllerClass->GetName());
         ArticulationController = nullptr;
         return false;
@@ -401,11 +387,9 @@ bool UMochiArticulationComponent::SetArticulationController(
         ArticulatedActorObject->AddPoseController(GetPoseControllerGains(), false);
       }
     } else {
-      UE_LOG(
-          LogMochiPhysics,
+      SDPH_LOG(
           Error,
-          TEXT(
-              "[UMochiArticulationComponent] Failed to create MochiArticulationController of class %s"),
+          TEXT("Failed to create MochiArticulationController of class %s"),
           *ArticulationControllerClass->GetName());
       return false;
     }

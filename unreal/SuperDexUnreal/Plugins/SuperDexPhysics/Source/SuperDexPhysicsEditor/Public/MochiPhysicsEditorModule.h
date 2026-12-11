@@ -17,6 +17,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Logging/LogMacros.h"
 #include "MochiAssetsEditor.h"
 #include "MochiDynamicMeshUtil.h"
 #include "MochiModel.h"
@@ -31,6 +32,16 @@ class FMochiModelAssetActions;
  * split out of this module can keep logging to the shared "Mochi Physics Editor" category.
  */
 SUPERDEXPHYSICSEDITOR_API DECLARE_LOG_CATEGORY_EXTERN(LogMochiPhysicsEditor, Log, All);
+
+#define SDPHE_LOG(Verbosity, Format, ...) \
+  UE_CLOG(                                \
+      true,                               \
+      LogMochiPhysicsEditor,              \
+      Verbosity,                          \
+      TEXT("[%hs::%d] ") Format,          \
+      __FUNCTION__,                       \
+      __LINE__,                           \
+      ##__VA_ARGS__)
 
 /** Module registering physics asset editors, menus and details customizations. */
 class FMochiPhysicsEditorModule : public IModuleInterface {

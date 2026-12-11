@@ -31,7 +31,7 @@ int IndexOf(const T (&array)[N], const T& Value) {
   if (It != std::end(array)) {
     return std::distance(std::begin(array), It);
   }
-  UE_LOG(LogMochiPhysics, Error, TEXT("Failed to find index of Mochi string argument!"));
+  SDPH_LOG(Error, TEXT("Failed to find index of Mochi string argument!"));
   return -1;
 }
 
@@ -171,11 +171,8 @@ bool UMochiShellMaterialParams::TryDeriveFrom3DMaterial(mochi::ShellMaterialPara
   if (Error.IsOK()) {
     return true;
   }
-  UE_LOG(
-      LogMochiPhysics,
-      Error,
-      TEXT("[UMochiShellMaterialParams] Failed to derive shell material from 3D params: %hs"),
-      Error.GetDescription());
+  SDPH_LOG(
+      Error, TEXT("Failed to derive shell material from 3D params: %hs"), Error.GetDescription());
   FNotificationInfo Notification(
       FText::Format(
           NSLOCTEXT(

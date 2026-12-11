@@ -25,14 +25,14 @@
 void UMochiShellMeshComponent::CreateNewMochiActor() {
   MOCHI_PROFILE_SCOPE();
   if (!Model) {
-    UE_LOG(LogMochiPhysics, Error, TEXT("[%hs] Failed: Model is not set."), __FUNCTION__);
+    SDPH_LOG(Error, TEXT("Failed: Model is not set."));
     return;
   }
 
   const mochi::ShapeHandle Shape =
       Model->GetMochiShape(GetComponentTransform().GetScale3D(), FTransform::Identity);
   if (!Shape.IsValid()) {
-    UE_LOG(LogMochiPhysics, Error, TEXT("[%hs] Failed: shape handle is invalid."), __FUNCTION__);
+    SDPH_LOG(Error, TEXT("Failed: shape handle is invalid."));
     return;
   }
 
@@ -93,7 +93,7 @@ void UMochiShellMeshComponent::PostEditChangeProperty(FPropertyChangedEvent& Pro
   MOCHI_PROFILE_SCOPE();
   const FName PropName = PropertyChangedEvent.GetPropertyName();
   if (PropName == GET_MEMBER_NAME_CHECKED(UMochiShellMeshComponent, Model)) {
-    UE_LOG(LogMochiPhysics, Display, TEXT("[%hs] %s changed"), __FUNCTION__, *PropName.ToString());
+    SDPH_LOG(Display, TEXT("%s changed"), *PropName.ToString());
     RebuildPreviewMesh();
     ValidateMaterialSlots();
   }

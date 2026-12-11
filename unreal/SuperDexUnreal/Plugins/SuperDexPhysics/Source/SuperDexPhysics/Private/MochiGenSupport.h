@@ -17,6 +17,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "MochiPhysicsModule.h"
 
 #include <mochi_core/geometry/aabb.h>
 #include <mochi_core/utils/dynamic_array.h>
@@ -31,7 +32,7 @@ namespace MochiGenSupport {
 template <typename T>
 TArray<T> ToUnrealArray(mochi::DynamicArray<T> const& Source) {
   if (Source.size() > static_cast<size_t>(MAX_int32)) {
-    UE_LOG(LogTemp, Fatal, TEXT("Mochi array is too large for TArray."));
+    SDPH_LOG(Fatal, TEXT("Mochi array is too large for TArray."));
     return {};
   }
   return TArray<T>(Source.data(), static_cast<int32>(Source.size()));
@@ -70,7 +71,7 @@ template <typename TUnreal, typename TNativeArray, typename TConvert>
 TArray<TUnreal> ToUnrealArray(TNativeArray const& Source, TConvert Convert) {
   TArray<TUnreal> Result;
   if (Source.size() > static_cast<size_t>(MAX_int32)) {
-    UE_LOG(LogTemp, Fatal, TEXT("Mochi array is too large for TArray."));
+    SDPH_LOG(Fatal, TEXT("Mochi array is too large for TArray."));
     return Result;
   }
   Result.Reserve(static_cast<int32>(Source.size()));
@@ -97,7 +98,7 @@ inline mochi::DynamicString ToMochiString(FString const& Value) {
 
 inline FString ToUnrealString(mochi::DynamicString const& Value) {
   if (Value.size() > static_cast<size_t>(MAX_int32)) {
-    UE_LOG(LogTemp, Error, TEXT("Mochi string is too large for FString."));
+    SDPH_LOG(Error, TEXT("Mochi string is too large for FString."));
     return {};
   }
   const FUTF8ToTCHAR Converted(Value.data(), static_cast<int32>(Value.size()));

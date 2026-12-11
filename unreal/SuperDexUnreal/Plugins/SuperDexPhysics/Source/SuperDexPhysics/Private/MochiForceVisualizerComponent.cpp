@@ -45,12 +45,10 @@ void UMochiForceVisualizerComponent::BeginPlay() {
   // UMochiSoftMeshComponent parent
   if (UMochiSoftMeshComponent* const DynMeshComp = Cast<UMochiSoftMeshComponent>(Parent)) {
     if (!DynMeshComp->GetContactsEnabled()) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDPH_LOG(
           Warning,
           TEXT(
-              "[%hs] Force visualizer attached to %s but contact queries are not enabled; visualization will not render!"),
-          __FUNCTION__,
+              "Force visualizer attached to %s but contact queries are not enabled; visualization will not render!"),
           *DynMeshComp->GetName());
       return;
     }
@@ -64,12 +62,10 @@ void UMochiForceVisualizerComponent::BeginPlay() {
   // UMochiRigidMeshComponent parent
   else if (UMochiRigidMeshComponent* const StatMeshComp = Cast<UMochiRigidMeshComponent>(Parent)) {
     if (!StatMeshComp->GetContactsEnabled()) {
-      UE_LOG(
-          LogMochiPhysics,
+      SDPH_LOG(
           Warning,
           TEXT(
-              "[%hs] Force visualizer attached to %s but contact queries are not enabled; visualization will not render!"),
-          __FUNCTION__,
+              "Force visualizer attached to %s but contact queries are not enabled; visualization will not render!"),
           *UMochiRigidMeshComponent::StaticClass()->GetName());
       return;
     }
@@ -105,12 +101,10 @@ void UMochiForceVisualizerComponent::BeginPlay() {
         bParentEnableContacts = bEnableContactsProp->GetPropertyValue(Address);
       }
       if (bEnableContactsProp && bParentEnableContacts == false) {
-        UE_LOG(
-            LogMochiPhysics,
+        SDPH_LOG(
             Warning,
             TEXT(
-                "[%hs] Force visualizer attached to compatible component but contact queries are not enabled; visualization will not render!"),
-            __FUNCTION__);
+                "Force visualizer attached to compatible component but contact queries are not enabled; visualization will not render!"));
         return;
       }
       auto Bind = [this, Parent](
@@ -125,14 +119,12 @@ void UMochiForceVisualizerComponent::BeginPlay() {
     }
     // The parent exposes no compatible contact events.
     else {
-      UE_LOG(
-          LogMochiPhysics,
+      SDPH_LOG(
           Warning,
           TEXT(
-              "[%hs] Component not attached to a compatible component exposing the Mochi contact events named: "
+              "Component not attached to a compatible component exposing the Mochi contact events named: "
               "%s, %s, and %s, or is missing a bool property named %s. You can make your custom Mochi component "
               "compatible by copying the patterns used in %s, %s, etc."),
-          __FUNCTION__,
           OnBeginContactPropName,
           OnEndContactPropName,
           OnContactPropName,

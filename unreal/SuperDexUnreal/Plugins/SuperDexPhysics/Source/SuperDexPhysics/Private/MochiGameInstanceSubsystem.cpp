@@ -42,18 +42,10 @@ template <typename T>
 T* FindAsset(const TCHAR* AssetToFind) {
   ConstructorHelpers::FObjectFinder<T> Result = ConstructorHelpers::FObjectFinder<T>(AssetToFind);
   if (Result.Succeeded()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Display,
-        TEXT("UMochiGameInstanceSubsystem: Found asset [%s]"),
-        AssetToFind);
+    SDPH_LOG(Display, TEXT("Found asset [%s]"), AssetToFind);
     return Result.Object;
   }
-  UE_LOG(
-      LogMochiPhysics,
-      Error,
-      TEXT("UMochiGameInstanceSubsystem: Failed to find asset [%s]"),
-      AssetToFind);
+  SDPH_LOG(Error, TEXT("Failed to find asset [%s]"), AssetToFind);
   return nullptr;
 }
 } // namespace
@@ -99,10 +91,7 @@ void UMochiGameInstanceSubsystem::EnableDebugDraw() const {
   if (UMochiSceneObject* const PhysicsScene = GetScene()) {
     PhysicsScene->ConfigureDebugDraw(true);
   } else {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("UMochiGameInstanceSubsystem::EnableDebugDraw: Failed to get UMochiSceneObject!"));
+    SDPH_LOG(Error, TEXT("Failed to get UMochiSceneObject!"));
   }
 }
 
@@ -110,10 +99,7 @@ void UMochiGameInstanceSubsystem::DisableDebugDraw() const {
   if (UMochiSceneObject* const PhysicsScene = GetScene()) {
     PhysicsScene->ConfigureDebugDraw(false);
   } else {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("UMochiGameInstanceSubsystem::EnableDebugDraw: Failed to get UMochiSceneObject!"));
+    SDPH_LOG(Error, TEXT("Failed to get UMochiSceneObject!"));
   }
 }
 
@@ -122,16 +108,13 @@ bool UMochiGameInstanceSubsystem::IsDebugDrawEnabled() const {
   if (PhysicsScene) {
     return PhysicsScene->IsDebugDrawEnabled();
   }
-  UE_LOG(
-      LogMochiPhysics,
-      Error,
-      TEXT("UMochiGameInstanceSubsystem::IsDebugDrawEnabled: Failed to get UMochiSceneObject!"));
+  SDPH_LOG(Error, TEXT("Failed to get UMochiSceneObject!"));
   return false;
 }
 
 void UMochiGameInstanceSubsystem::Initialize(FSubsystemCollectionBase& Collection) {
   MOCHI_PROFILE_SCOPE();
-  UE_LOG(LogMochiPhysics, Display, TEXT("UMochiGameInstanceSubsystem: Initializing"));
+  SDPH_LOG(Display, TEXT("Initializing"));
   Super::Initialize(Collection);
   StoreAndSetEditorPreferencesOverrides();
   CreateScene();
@@ -139,7 +122,7 @@ void UMochiGameInstanceSubsystem::Initialize(FSubsystemCollectionBase& Collectio
 
 void UMochiGameInstanceSubsystem::Deinitialize() {
   MOCHI_PROFILE_SCOPE();
-  UE_LOG(LogMochiPhysics, Display, TEXT("UMochiGameInstanceSubsystem: Deinitializing"));
+  SDPH_LOG(Display, TEXT("Deinitializing"));
   DestroyScene();
   UMochiPhysicsSettings::ClearActiveSimulationSpaceOverride();
   RestoreEditorPreferencesOverrides();
@@ -164,8 +147,7 @@ void UMochiGameInstanceSubsystem::Tick(float DeltaTime) {
     if (!bSceneRunning) {
       Scene->SetPaused(bStartPaused);
       bSceneRunning = true;
-      UE_LOG(
-          LogMochiPhysics, Display, TEXT("UMochiGameInstanceSubsystem: Set UMochiScene running."));
+      SDPH_LOG(Display, TEXT("Set UMochiScene running."));
     }
     MOCHI_PROFILE_SCOPE();
     // debug draw game instance scene
@@ -208,11 +190,7 @@ void UMochiGameInstanceSubsystem::CreateScene() {
   if (OverrideSettings) {
     UMochiPhysicsSettings::SetActiveSimulationSpaceOverride(
         OverrideSettings->SceneSettings.SimulationSpace);
-    UE_LOG(
-        LogMochiPhysics,
-        Display,
-        TEXT(
-            "UMochiGameInstanceSubsystem: Early SimulationSpace override from PersistentLevel scan."));
+    SDPH_LOG(Display, TEXT("Early SimulationSpace override from PersistentLevel scan."));
   } else {
     UMochiPhysicsSettings::ClearActiveSimulationSpaceOverride();
   }
@@ -233,15 +211,9 @@ void UMochiGameInstanceSubsystem::CreateScene() {
     bSceneRunning = false;
     bStartPaused = Settings.bStartPaused;
     Scene->ConfigureDebugDraw(Settings.bEnableDebugDraw, Settings.DebugDrawFlags);
-    UE_LOG(
-        LogMochiPhysics,
-        Display,
-        TEXT("UMochiGameInstanceSubsystem: Created game instance UMochiScene."));
+    SDPH_LOG(Display, TEXT("Created game instance UMochiScene."));
   } else {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT("UMochiGameInstanceSubsystem: Failed to create new UMochiScene!"));
+    SDPH_LOG(Error, TEXT("Failed to create new UMochiScene!"));
   }
 }
 
@@ -250,10 +222,7 @@ void UMochiGameInstanceSubsystem::DestroyScene() {
     Scene->DestroyScene();
     Scene->MarkAsGarbage();
     Scene = nullptr;
-    UE_LOG(
-        LogMochiPhysics,
-        Display,
-        TEXT("UMochiGameInstanceSubsystem: Destroyed game instance UMochiScene."));
+    SDPH_LOG(Display, TEXT("Destroyed game instance UMochiScene."));
   }
 }
 
@@ -298,25 +267,14 @@ FMochiSceneSettings UMochiGameInstanceSubsystem::RetrieveMochiSceneSettings() co
     OutSettings = Cast<AMochiSceneSettingsActor>(SettingsActors[0])->SceneSettings;
     // throw a warning about multiple instances
     if (SettingsActors.Num() > 1) {
-      UE_LOG(
-          LogMochiPhysics,
-          Warning,
-          TEXT(
-              "UMochiGameInstanceSubsystem: Found multiple AMochiSceneSettingsActors! Using first instance."))
+      SDPH_LOG(Warning, TEXT("Found multiple AMochiSceneSettingsActors! Using first instance."))
     }
     // apply simulation space override so all converters pick it up
     if (OutSettings.bOverrideSimulationSpace) {
       UMochiPhysicsSettings::SetActiveSimulationSpaceOverride(OutSettings.SimulationSpace);
-      UE_LOG(
-          LogMochiPhysics,
-          Display,
-          TEXT(
-              "UMochiGameInstanceSubsystem: Overriding SimulationSpace from AMochiSceneSettingsActor."))
+      SDPH_LOG(Display, TEXT("Overriding SimulationSpace from AMochiSceneSettingsActor."))
     }
-    UE_LOG(
-        LogMochiPhysics,
-        Display,
-        TEXT("UMochiGameInstanceSubsystem: Obtained scene settings from AMochiSceneSettingsActor."))
+    SDPH_LOG(Display, TEXT("Obtained scene settings from AMochiSceneSettingsActor."))
     // mark all instances as applied
     for (AActor* const SettingsActor : SettingsActors) {
       Cast<AMochiSceneSettingsActor>(SettingsActor)->bApplied = true;
@@ -326,17 +284,11 @@ FMochiSceneSettings UMochiGameInstanceSubsystem::RetrieveMochiSceneSettings() co
   else {
     const UMochiPhysicsSettings* const ProjectSettings = GetDefault<UMochiPhysicsSettings>();
     if (ProjectSettings == nullptr) {
-      UE_LOG(
-          LogMochiPhysics,
-          Error,
-          TEXT("UMochiGameInstanceSubsystem: Failed to load UMochiPhysicsSettings!"));
+      SDPH_LOG(Error, TEXT("Failed to load UMochiPhysicsSettings!"));
       return OutSettings;
     }
     OutSettings = ProjectSettings->DefaultSceneSettings;
-    UE_LOG(
-        LogMochiPhysics,
-        Display,
-        TEXT("UMochiGameInstanceSubsystem: Obtained scene settings from UMochiPhysicsSettings."))
+    SDPH_LOG(Display, TEXT("Obtained scene settings from UMochiPhysicsSettings."))
   }
   return OutSettings;
 }

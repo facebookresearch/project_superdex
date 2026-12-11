@@ -40,11 +40,7 @@ TAsset* CreateOrReuseAsset(const FString& AssetPath, EObjectFlags Flags, bool bF
   UPackage* Package = FindPackage(nullptr, *AssetPath);
   TAsset* Asset = nullptr;
   if (Package) {
-    UE_LOG(
-        LogMochiPhysicsEditor,
-        Display,
-        TEXT("[MochiArticulationAssetUtils] Package %s already exists; reusing it,"),
-        *AssetPath);
+    SDPHE_LOG(Display, TEXT("Package %s already exists; reusing it,"), *AssetPath);
     Asset = Cast<TAsset>(Package->FindAssetInPackage());
   } else {
     Package = CreatePackage(*AssetPath);
@@ -360,11 +356,7 @@ USkeletalMesh* FMochiArticulationAssetUtils::GenerateSkeletalMesh(
     }
   }
   if (NumLODs == 0 && SkinnedParts.IsEmpty()) {
-    UE_LOG(
-        LogMochiPhysicsEditor,
-        Error,
-        TEXT(
-            "[MochiArticulationAssetUtils] No link has a render model and there are no skinned parts"));
+    SDPHE_LOG(Error, TEXT("No link has a render model and there are no skinned parts"));
     return nullptr;
   }
 
@@ -396,11 +388,9 @@ USkeletalMesh* FMochiArticulationAssetUtils::GenerateSkeletalMesh(
       if (MakeRigidLinkMesh(*RigidLink.RenderModel, LODIndex, RigidLink.Bone, LinkMesh)) {
         AppendMeshPart(LinkMesh, RigidLink.Part, NumBones, LodMesh);
       } else {
-        UE_LOG(
-            LogMochiPhysicsEditor,
+        SDPHE_LOG(
             Warning,
-            TEXT(
-                "[MochiArticulationAssetUtils] Skipping %s in LOD %d of %s: its render geometry could not be read"),
+            TEXT("Skipping %s in LOD %d of %s: its render geometry could not be read"),
             *RigidLink.RenderModel->GetName(),
             LODIndex,
             *SkeletalMeshAssetName);
@@ -448,11 +438,7 @@ USkeletalMesh* FMochiArticulationAssetUtils::GenerateSkeletalMesh(
       SkeletalMesh, LodMeshPointers, RefSkeleton, InitParams);
 #endif
   if (!bBuilt) {
-    UE_LOG(
-        LogMochiPhysicsEditor,
-        Error,
-        TEXT("[MochiArticulationAssetUtils] Failed to build skeletal mesh %s"),
-        *AssetPath);
+    SDPHE_LOG(Error, TEXT("Failed to build skeletal mesh %s"), *AssetPath);
     return nullptr;
   }
 
@@ -523,11 +509,10 @@ bool FMochiArticulationAssetUtils::GenerateSkeletalMesh(
     Articulation->bNeedGenerateSkeletalMesh = !bResult;
     return bResult;
   }
-  UE_LOG(
-      LogMochiPhysicsEditor,
+  SDPHE_LOG(
       Error,
       TEXT(
-          "[UMochiArticulation] Failed to generate asset because internal representation could not be validated for %s!"),
+          "Failed to generate articulation asset because internal representation could not be validated for %s!"),
       *Articulation->GetName());
   return false;
 }

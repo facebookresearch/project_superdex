@@ -52,8 +52,7 @@ void UMochiNodeBoundaryConditionComponent::CreateBoundaryConditions() {
   const UBoxComponent* Box = Cast<UBoxComponent>(VolumeComponent);
   const USphereComponent* Sphere = Cast<USphereComponent>(VolumeComponent);
   if (Box == nullptr && Sphere == nullptr) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Error,
         TEXT("[%s] %s: %s is not a Box Collision or Sphere Collision component."),
         *GetNameSafe(GetOwner()),
@@ -65,8 +64,7 @@ void UMochiNodeBoundaryConditionComponent::CreateBoundaryConditions() {
   mochi::ActorHandle ActorHandle;
   if (ResolvedBody.Articulation ||
       ResolvedBody.GetMochiActor(this, PhysicsScene, ActorHandle) != EMochiBodyState::Ready) {
-    UE_LOG(
-        LogMochiPhysics,
+    SDPH_LOG(
         Error,
         TEXT("[%s] %s: %s has no deformable Mochi actor."),
         *GetNameSafe(GetOwner()),
@@ -87,48 +85,47 @@ void UMochiNodeBoundaryConditionComponent::CreateBoundaryConditions() {
   const bool bVolUseBox = Box != nullptr;
   // Capture by value so we don't have to wait
   const FString LogPrefix = FString::Printf(TEXT("[%s] %s"), *GetNameSafe(GetOwner()), *GetName());
-  PhysicsScene->QueueOrExecuteCommand([bVolUseBox,
-                                       LogPrefix,
-                                       VolWorldFromLocal,
-                                       VolBoxExtents,
-                                       VolSphereRadius,
-                                       ActorHandle,
-                                       MochiThreadState =
-                                           this->MochiThreadState](mochi::Scene* Scene) {
-    mochi::ErrorLog E;
-    mochi::Actor* SoftActor = Scene->GetActor(ActorHandle);
-    if (SoftActor == nullptr ||
-        (SoftActor->GetType() != mochi::ActorType::Soft &&
-         SoftActor->GetType() != mochi::ActorType::Shell)) {
-      UE_LOG(
-          LogMochiPhysics, Error, TEXT("%s: the body is not a soft or shell actor."), *LogPrefix);
-      return;
-    }
-    MochiThreadState->DeformableActorHandle = ActorHandle;
-    const mochi::TransformRT SoftWorldFromLocal = SoftActor->GetRootTransform();
-    const mochi::TransformRT SoftLocalFromWorld = Invert(SoftWorldFromLocal);
-    const mochi::QueryHandle Query =
-        SoftActor->RegisterQueryAndCompute(mochi::QueryType::NodePositions, E);
-    // pin each node at its current world position
-    auto OnEach = [&](int NodeIndex, mochi::Real3 Pos) {
-      std::array<int, 1> Node = {NodeIndex};
-      Pos = SoftWorldFromLocal.TransformPoint(Pos);
-      SoftActor->AddBoundaryConditionNodesWorld(Node, Pos, E);
-      MochiThreadState->PinnedNodeIndices.Add(NodeIndex);
-    };
-    if (bVolUseBox) {
-      mochi::TransformRT VolLocalFromSoft = SoftLocalFromWorld * VolWorldFromLocal;
-      mochi::Obb Obb(VolLocalFromSoft, VolBoxExtents);
-      SoftActor->QueryNodesInVolumeLocal(Obb, false, OnEach, E);
-    } else {
-      mochi::Sphere SphereWorld = TransformShape(
-          VolWorldFromLocal, mochi::Sphere(mochi::Real3{0_r, 0_r, 0_r}, VolSphereRadius));
-      mochi::Sphere SphereLocal = TransformShape(SoftLocalFromWorld, SphereWorld);
-      SoftActor->QueryNodesInVolumeLocal(SphereLocal, false, OnEach, E);
-    }
-    SoftActor->CancelQuery(Query);
-    MochiThreadState->bReady.store(true, std::memory_order_release);
-  });
+  PhysicsScene->QueueOrExecuteCommand(
+      [bVolUseBox,
+       LogPrefix,
+       VolWorldFromLocal,
+       VolBoxExtents,
+       VolSphereRadius,
+       ActorHandle,
+       MochiThreadState = this->MochiThreadState](mochi::Scene* Scene) {
+        mochi::ErrorLog E;
+        mochi::Actor* SoftActor = Scene->GetActor(ActorHandle);
+        if (SoftActor == nullptr ||
+            (SoftActor->GetType() != mochi::ActorType::Soft &&
+             SoftActor->GetType() != mochi::ActorType::Shell)) {
+          SDPH_LOG(Error, TEXT("%s: The body is not a soft or shell actor."), *LogPrefix);
+          return;
+        }
+        MochiThreadState->DeformableActorHandle = ActorHandle;
+        const mochi::TransformRT SoftWorldFromLocal = SoftActor->GetRootTransform();
+        const mochi::TransformRT SoftLocalFromWorld = Invert(SoftWorldFromLocal);
+        const mochi::QueryHandle Query =
+            SoftActor->RegisterQueryAndCompute(mochi::QueryType::NodePositions, E);
+        // pin each node at its current world position
+        auto OnEach = [&](int NodeIndex, mochi::Real3 Pos) {
+          std::array<int, 1> Node = {NodeIndex};
+          Pos = SoftWorldFromLocal.TransformPoint(Pos);
+          SoftActor->AddBoundaryConditionNodesWorld(Node, Pos, E);
+          MochiThreadState->PinnedNodeIndices.Add(NodeIndex);
+        };
+        if (bVolUseBox) {
+          mochi::TransformRT VolLocalFromSoft = SoftLocalFromWorld * VolWorldFromLocal;
+          mochi::Obb Obb(VolLocalFromSoft, VolBoxExtents);
+          SoftActor->QueryNodesInVolumeLocal(Obb, false, OnEach, E);
+        } else {
+          mochi::Sphere SphereWorld = TransformShape(
+              VolWorldFromLocal, mochi::Sphere(mochi::Real3{0_r, 0_r, 0_r}, VolSphereRadius));
+          mochi::Sphere SphereLocal = TransformShape(SoftLocalFromWorld, SphereWorld);
+          SoftActor->QueryNodesInVolumeLocal(SphereLocal, false, OnEach, E);
+        }
+        SoftActor->CancelQuery(Query);
+        MochiThreadState->bReady.store(true, std::memory_order_release);
+      });
 }
 
 void UMochiNodeBoundaryConditionComponent::DestroyBoundaryConditions() {

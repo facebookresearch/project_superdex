@@ -21,8 +21,6 @@
 
 #include "SuperDexRuntimeRenderUtils.generated.h"
 
-SUPERDEXPHYSICS_API DECLARE_LOG_CATEGORY_EXTERN(LogSuperDexRuntimeMesh, Log, All);
-
 struct FMeshDescription;
 class UInterchangePipelineBase;
 class UMaterialInterface;

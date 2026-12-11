@@ -30,7 +30,7 @@
 
 void FMochiDebugDrawFlags::GenerateAndLogMochiDebugDrawFlagsCode(
     const mochi::DebugDraw& DebugDraw) {
-  UE_LOG(LogMochiPhysics, Error, TEXT("BEGIN MOCHI DEBUG DRAW FLAGS CODE"));
+  SDPH_LOG(Error, TEXT("BEGIN MOCHI DEBUG DRAW FLAGS CODE"));
   int NumFeatures = DebugDraw.GetNumFeatures();
   TArray<FString> Names;
   TArray<FString> Codes;
@@ -48,7 +48,7 @@ void FMochiDebugDrawFlags::GenerateAndLogMochiDebugDrawFlagsCode(
     Codes.Add(Code);
     Descs.Add(Desc);
   }
-  UE_LOG(LogMochiPhysics, Warning, TEXT("MochiDebugDraw.h (1/1):"));
+  SDPH_LOG(Warning, TEXT("MochiDebugDraw.h (1/1):"));
   FString Hpp;
   for (int i = 0; i < NumFeatures; i++) {
     FString Line = FString::Printf(
@@ -60,23 +60,23 @@ void FMochiDebugDrawFlags::GenerateAndLogMochiDebugDrawFlagsCode(
         *Codes[i]);
     Hpp += Line;
   }
-  UE_LOG(LogMochiPhysics, Display, TEXT("%s"), *Hpp);
-  UE_LOG(LogMochiPhysics, Warning, TEXT("MochiDebugDraw.cpp (1/2):"));
+  SDPH_LOG(Display, TEXT("%s"), *Hpp);
+  SDPH_LOG(Warning, TEXT("MochiDebugDraw.cpp (1/2):"));
   FString Cpp1;
   for (int i = 0; i < NumFeatures; i++) {
     FString Line =
         FString::Printf(TEXT("EnableFeature(\"%s\", Flags.%s);\n"), *Names[i], *Codes[i]);
     Cpp1 += Line;
   }
-  UE_LOG(LogMochiPhysics, Display, TEXT("%s"), *Cpp1);
-  UE_LOG(LogMochiPhysics, Warning, TEXT("MochiDebugDraw.cpp (2/2):"));
+  SDPH_LOG(Display, TEXT("%s"), *Cpp1);
+  SDPH_LOG(Warning, TEXT("MochiDebugDraw.cpp (2/2):"));
   FString Cpp2;
   for (int i = 0; i < NumFeatures; i++) {
     FString Line = FString::Printf(TEXT("MOCHI_DEBUG_FLAG_COMMAND(%s)\n"), *Codes[i]);
     Cpp2 += Line;
   }
-  UE_LOG(LogMochiPhysics, Display, TEXT("%s"), *Cpp2);
-  UE_LOG(LogMochiPhysics, Error, TEXT("END MOCHI DEBUG DRAW FLAGS CODE"));
+  SDPH_LOG(Display, TEXT("%s"), *Cpp2);
+  SDPH_LOG(Error, TEXT("END MOCHI DEBUG DRAW FLAGS CODE"));
 }
 
 void FMochiDebugDrawFlags::SetMochiDebugDrawFlags(
@@ -87,11 +87,10 @@ void FMochiDebugDrawFlags::SetMochiDebugDrawFlags(
     if (Index >= 0) {
       DebugDraw.EnableFeature(Index, bEnable);
     } else {
-      UE_LOG(
-          LogMochiPhysics,
+      SDPH_LOG(
           Warning,
           TEXT(
-              "[MochiDebugDraw] Attempting to enable unknown debug draw feature: \"%hs\"; MochiDebugDraw.h/cpp needs to be regenerated!"),
+              "Attempting to enable unknown debug draw feature: \"%hs\"; MochiDebugDraw.h/cpp needs to be regenerated!"),
           Name);
     }
   };
@@ -161,10 +160,7 @@ static FMochiDebugDrawFlags GetCurrentDebugDrawFlags(const UWorld* World) {
       return Scene->GetDebugDrawFlags();
     }
   }
-  UE_LOG(
-      LogMochiPhysics,
-      Error,
-      TEXT("[MochiDebugDraw] Failed to get current scene debug draw flags"));
+  SDPH_LOG(Error, TEXT("Failed to get current scene debug draw flags"));
   return FMochiDebugDrawFlags();
 }
 
@@ -215,10 +211,9 @@ static FAutoConsoleCommandWithWorld GMochiDisableDebugDraw(
               Flags.FlagName = !Flags.FlagName;                           \
               UpdateDebugDrawFlags(World, Flags);                         \
             }                                                             \
-            UE_LOG(                                                       \
-                LogMochiPhysics,                                          \
+            SDPH_LOG(                                                     \
                 Log,                                                      \
-                TEXT("[MochiDebugDraw] Mochi." #FlagName " set to %s"),   \
+                TEXT("Mochi." #FlagName " set to %s"),                    \
                 Flags.FlagName ? TEXT("true") : TEXT("false"));           \
           }));
 

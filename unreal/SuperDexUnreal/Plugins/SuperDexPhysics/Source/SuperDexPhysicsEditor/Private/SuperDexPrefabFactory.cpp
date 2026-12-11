@@ -87,8 +87,7 @@ UObject* USuperDexPrefabFactory::FactoryCreateFile(
 
   if (USuperDexPrefab* Existing =
           FSuperDexPrefabImporter::FindPrefabAsset(DestFolder, PrefabName)) {
-    UE_LOG(
-        LogMochiPhysicsEditor,
+    SDPHE_LOG(
         Display,
         TEXT("SuperDex prefab %s already exists in %s, reimporting it from %s"),
         *PrefabName,
@@ -169,12 +168,11 @@ EReimportResult::Type UReimportSuperDexPrefabFactory::Reimport(UObject* Obj) {
   }
   const FString SourcePath = Prefab->GetSourceFilePath();
   if (SourcePath.IsEmpty() || !FPaths::FileExists(SourcePath)) {
-    UE_LOG(LogMochiPhysicsEditor, Error, TEXT("Source file not found: %s"), *SourcePath);
+    SDPHE_LOG(Error, TEXT("Source file not found: %s"), *SourcePath);
     return EReimportResult::Failed;
   }
   if (FSuperDexPrefabImporter::IsUpToDate(Prefab)) {
-    UE_LOG(
-        LogMochiPhysicsEditor,
+    SDPHE_LOG(
         Display,
         TEXT("SuperDex prefab %s is already up to date, skipping reimport"),
         *Prefab->GetName());

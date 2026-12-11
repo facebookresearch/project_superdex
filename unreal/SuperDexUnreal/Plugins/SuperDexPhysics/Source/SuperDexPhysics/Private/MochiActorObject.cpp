@@ -288,11 +288,9 @@ UMochiActorObject* UMochiActorObject::CreateRigidFromSurfaceMesh(
         bQueryContactPoints,
         Scene);
   }
-  UE_LOG(
-      LogMochiPhysics,
+  SDPH_LOG(
       Error,
-      TEXT(
-          "[UMochiActorObject] Failed to create rigid actor from surface mesh because shape handle was invalid"));
+      TEXT("Failed to create rigid actor from surface mesh because shape handle was invalid"));
   return nullptr;
 }
 
@@ -742,11 +740,7 @@ UMochiActorObject* UMochiActorObject::Create_Internal(
     bool bSetUserData) {
   MOCHI_PROFILE_SCOPE();
   if (!ActorHandle.IsValid()) {
-    UE_LOG(
-        LogMochiPhysics,
-        Error,
-        TEXT(
-            "[UMochiActorObject] Failed to create UMochiActorObject because ActorHandle was invalid!"))
+    SDPH_LOG(Error, TEXT("Failed to create UMochiActorObject because ActorHandle was invalid!"))
     return nullptr;
   }
   FString ActorName;
@@ -764,8 +758,7 @@ UMochiActorObject* UMochiActorObject::Create_Internal(
         MOCHI_ERROR_RETURN(E);
         RenderMeshSource = Mesh.Source;
         if (Actor->GetType() == mochi::ActorType::Rod && Mesh.Data.IsEmpty()) {
-          UE_LOG(
-              LogMochiPhysics,
+          SDPH_LOG(
               Warning,
               TEXT(
                   "Rod actor '%hs' has no drawable visual mesh or contact skin and will only be "
@@ -826,11 +819,10 @@ UMochiActorObject* UMochiActorObject::Create_Internal(
       } else if (bSetUserData && bQueryContactPoints) {
         const UObject* Obj = reinterpret_cast<UObject*>(Actor->GetUserData());
         const FString ObjName = Obj ? *Obj->GetName() : TEXT("[Unknown]");
-        UE_LOG(
-            LogMochiPhysics,
+        SDPH_LOG(
             Warning,
             TEXT(
-                "[UMochiActorObject] bQueryContactPoints enabled but actor already has Outer named %s in user data. "
+                "bQueryContactPoints enabled but actor already has Outer named %s in user data. "
                 "This will result in contacts not being traced back to the component which created this UMochiActorObject. "
                 "Are you using CreateFromExistingActor on an actor handle that was created by another component?"),
             *ObjName);
@@ -879,10 +871,7 @@ void UMochiActorObject::TryGetQueryData(TFunctionRef<void(const FMochiActorQuery
     // Sanity check
     bool bWasIsUpdatingUnrealQueryData = bIsUpdatingUnrealQueryData.exchange(true);
     if (bWasIsUpdatingUnrealQueryData) {
-      UE_LOG(
-          LogMochiPhysics,
-          Error,
-          TEXT("[UMochiActorObject] TryGetQueryData only supports single-threaded access!"))
+      SDPH_LOG(Error, TEXT("Only single-threaded access is supported!"))
       return;
     }
     MOCHI_DEFER(bIsUpdatingUnrealQueryData.store(false));
@@ -923,11 +912,10 @@ void UMochiActorObject::TryGetQueryData(TFunctionRef<void(const FMochiActorQuery
               FString CB = Contact.OtherMochiComponent ? *Contact.OtherMochiComponent->GetName()
                                                        : TEXT("NULL");
               FString MB = Contact.OtherInternalMochiActor.ToString();
-              UE_LOG(
-                  LogMochiPhysics,
+              SDPH_LOG(
                   Warning,
                   TEXT(
-                      "[UMochiArticulatedActorObject] Untraceable contact detected: "
+                      "Untraceable contact detected: "
                       "AActorA=%s : USceneComponentA=%s : MochiActorA=%s  <---> AActorB=%s : USceneComponentB=%s : MochiActorB=%s"),
                   *AA,
                   *CA,
@@ -938,10 +926,9 @@ void UMochiActorObject::TryGetQueryData(TFunctionRef<void(const FMochiActorQuery
               continue;
             }
             if (Contact.MochiComponent && Contact.MochiComponent == Contact.OtherMochiComponent) {
-              UE_LOG(
-                  LogMochiPhysics,
+              SDPH_LOG(
                   Warning,
-                  TEXT("[UMochiArticulatedActorObject] Self-contact detected on component %s"),
+                  TEXT("Self-contact detected on component %s"),
                   *Contact.MochiComponent->GetName());
             }
           }
@@ -972,7 +959,7 @@ void UMochiActorObject::TryGetQueryData(TFunctionRef<void(const FMochiActorQuery
 void UMochiActorObject::SetRootTransform(const FTransform& WorldFromLocal, bool bBlocking) const {
   MOCHI_PROFILE_SCOPE();
   if (!IsValid()) {
-    UE_LOG(LogMochiPhysics, Warning, TEXT("[UMochiActorObject] UMochiActorObject is invalid!"))
+    SDPH_LOG(Warning, TEXT("UMochiActorObject is invalid!"))
     return;
   }
   MochiSceneObject->QueueOrExecuteActorCommand(
@@ -990,7 +977,7 @@ void UMochiActorObject::SetContactParams(const UMochiContactParams* ContactParam
     const {
   MOCHI_PROFILE_SCOPE();
   if (!IsValid()) {
-    UE_LOG(LogMochiPhysics, Warning, TEXT("[UMochiActorObject] UMochiActorObject is invalid!"))
+    SDPH_LOG(Warning, TEXT("UMochiActorObject is invalid!"))
     return;
   }
   MochiSceneObject->QueueOrExecuteActorCommand(
@@ -1008,7 +995,7 @@ void UMochiActorObject::SetMaterialParams(
     bool bBlocking) {
   MOCHI_PROFILE_SCOPE();
   if (!IsValid()) {
-    UE_LOG(LogMochiPhysics, Warning, TEXT("[UMochiActorObject] UMochiActorObject is invalid!"))
+    SDPH_LOG(Warning, TEXT("UMochiActorObject is invalid!"))
     return;
   }
   MochiSceneObject->QueueOrExecuteActorCommand(
@@ -1033,7 +1020,7 @@ void UMochiActorObject::ApplyMaterialModifiers(
     bool bBlocking) {
   MOCHI_PROFILE_SCOPE();
   if (!IsValid()) {
-    UE_LOG(LogMochiPhysics, Warning, TEXT("[UMochiActorObject] UMochiActorObject is invalid!"))
+    SDPH_LOG(Warning, TEXT("UMochiActorObject is invalid!"))
     return;
   }
 
