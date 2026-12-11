@@ -1,0 +1,306 @@
+{
+  "assetsRoot": "",
+  "prefab": "./../speed_cube_2x2.superdex_prefab",
+  "prefabOverrides": [],
+  "loads": [
+    {
+      "name": "hold_center_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_2x2/center_link",
+      "pointLocal": [
+        0,
+        0,
+        0
+      ],
+      "waypoints": [
+        {
+          "time": 0,
+          "position": [
+            0,
+            0,
+            0.0255
+          ],
+          "rotation": [
+            -6.25272241e-06,
+            5.14986323e-06,
+            -1.2062776e-06
+          ],
+          "interpolation": "Step"
+        }
+      ],
+      "drive": {
+        "responseHz": 20,
+        "dampingRatio": 1,
+        "maxAcceleration": 0,
+        "rotation": true,
+        "rotResponseHz": 20,
+        "rotDampingRatio": 1,
+        "maxAngularAcceleration": 0
+      }
+    },
+    {
+      "name": "hold_corner2_shell_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_2x2/corner2_shell_link",
+      "pointLocal": [
+        0,
+        0,
+        0
+      ],
+      "waypoints": [
+        {
+          "time": 0,
+          "position": [
+            0,
+            0,
+            0.0255
+          ],
+          "rotation": [
+            -1.57079113,
+            -1.09654629e-05,
+            -8.27736676e-06
+          ],
+          "interpolation": "Step"
+        }
+      ],
+      "drive": {
+        "responseHz": 20,
+        "dampingRatio": 1,
+        "maxAcceleration": 0,
+        "rotation": true,
+        "rotResponseHz": 20,
+        "rotDampingRatio": 1,
+        "maxAngularAcceleration": 0
+      }
+    },
+    {
+      "name": "hold_corner6_shell_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_2x2/corner6_shell_link",
+      "pointLocal": [
+        0,
+        0,
+        0
+      ],
+      "waypoints": [
+        {
+          "time": 0,
+          "position": [
+            0,
+            0,
+            0.0255
+          ],
+          "rotation": [
+            -4.23557458e-06,
+            1.23430891e-05,
+            -1.57079744
+          ],
+          "interpolation": "Step"
+        }
+      ],
+      "drive": {
+        "responseHz": 20,
+        "dampingRatio": 1,
+        "maxAcceleration": 0,
+        "rotation": true,
+        "rotResponseHz": 20,
+        "rotDampingRatio": 1,
+        "maxAngularAcceleration": 0
+      }
+    },
+    {
+      "name": "hold_corner8_shell_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_2x2/corner8_shell_link",
+      "pointLocal": [
+        0,
+        0,
+        0
+      ],
+      "waypoints": [
+        {
+          "time": 0,
+          "position": [
+            0,
+            0,
+            0.0255
+          ],
+          "rotation": [
+            -1.20920563,
+            1.20919967,
+            -1.20921052
+          ],
+          "interpolation": "Step"
+        }
+      ],
+      "drive": {
+        "responseHz": 20,
+        "dampingRatio": 1,
+        "maxAcceleration": 0,
+        "rotation": true,
+        "rotResponseHz": 20,
+        "rotDampingRatio": 1,
+        "maxAngularAcceleration": 0
+      }
+    },
+    {
+      "name": "tq3",
+      "enabled": true,
+      "type": "Torque",
+      "target": "speed_cube_2x2/corner3_shell_link",
+      "frame": "World",
+      "direction": [
+        -1,
+        0,
+        0
+      ],
+      "profile": {
+        "kind": "Constant",
+        "start": 0,
+        "end": 0.15,
+        "magnitude": 0.0035
+      }
+    },
+    {
+      "name": "tq4",
+      "enabled": true,
+      "type": "Torque",
+      "target": "speed_cube_2x2/corner4_shell_link",
+      "frame": "World",
+      "direction": [
+        -1,
+        0,
+        0
+      ],
+      "profile": {
+        "kind": "Constant",
+        "start": 0,
+        "end": 0.15,
+        "magnitude": 0.0035
+      }
+    },
+    {
+      "name": "tq5",
+      "enabled": true,
+      "type": "Torque",
+      "target": "speed_cube_2x2/corner5_shell_link",
+      "frame": "World",
+      "direction": [
+        -1,
+        0,
+        0
+      ],
+      "profile": {
+        "kind": "Constant",
+        "start": 0,
+        "end": 0.15,
+        "magnitude": 0.0035
+      }
+    },
+    {
+      "name": "tq7",
+      "enabled": true,
+      "type": "Torque",
+      "target": "speed_cube_2x2/corner7_shell_link",
+      "frame": "World",
+      "direction": [
+        -1,
+        0,
+        0
+      ],
+      "profile": {
+        "kind": "Constant",
+        "start": 0,
+        "end": 0.15,
+        "magnitude": 0.0035
+      }
+    }
+  ],
+  "probes": [
+    {
+      "kind": "SolverStats",
+      "target": ""
+    },
+    {
+      "kind": "Performance",
+      "target": ""
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube_2x2/center_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube_2x2/corner2_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube_2x2/corner3_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube_2x2/corner4_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube_2x2/corner5_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube_2x2/corner6_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube_2x2/corner7_link"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "speed_cube_2x2/corner8_link"
+    },
+    {
+      "kind": "JointState",
+      "target": "speed_cube_2x2/corner3_joint"
+    }
+  ],
+  "stopConditions": [],
+  "run": {
+    "singleThreaded": true,
+    "dt": 0.005,
+    "record": {
+      "enabled": true,
+      "contactPoints": false,
+      "staticActors": false
+    },
+    "duration": 1.5,
+    "groundPlane": false,
+    "gravity": [
+      0,
+      0,
+      0
+    ]
+  },
+  "comment": "A flick: 3.5 mN m on each corner shell of the x- layer (14 mN m in total) for 0.15 s, then let go, with only the center held. The layer turns a half turn at about 1,350 deg/s (the video of the real cube turns 90 degrees in about 70 ms) and the detent stops it in an aligned position. 12 mN m in total turns it a quarter; 10 mN m is not enough: the layer falls back to where it started.",
+  "plots": [
+    {
+      "channels": [
+        "load.tq3.mag",
+        "load.tq4.mag",
+        "load.tq5.mag",
+        "load.tq7.mag"
+      ],
+      "height": 140
+    },
+    {
+      "channels": [
+        "speed_cube_2x2/corner3_joint.q0",
+        "speed_cube_2x2/corner3_joint.q1",
+        "speed_cube_2x2/corner3_joint.q2"
+      ],
+      "height": 200
+    }
+  ]
+}

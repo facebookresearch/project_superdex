@@ -2,7 +2,7 @@
   "base": "../wuji_reorient/wuji_reorient.base.superdex_lab",
   "metadata": {
     "name": "Wuji palm-up 2x2 speed cube scramble-solve (cube2x2 chain env, all six arms, planner v2), backward Euler 100 Hz + elasto-plastic friction",
-    "description": "The 2x2 cube chain evaluation setup with the 51 mm speed cube (assets/prefabs/speed_cube) in place of the 68 mm puzzle cube, through scene wuji_speed_cube.superdex_scene and task wuji_speed_cube.superdex_task. Physics, observations, actions, rewards, planner (plan_arms 63) and globals are those of the puzzle cube evaluation setup."
+    "description": "The 2x2 cube chain evaluation setup with the 51 mm speed cube (assets/prefabs/speed_cube_2x2) in place of the 68 mm puzzle cube, through scene wuji_speed_cube.superdex_scene and task wuji_speed_cube.superdex_task. Physics, observations, actions, rewards, planner (plan_arms 63) and globals are those of the puzzle cube evaluation setup."
   },
   "scene": "wuji_speed_cube.superdex_scene",
   "task": "wuji_speed_cube.superdex_task",

@@ -1,0 +1,61 @@
+{
+  "_comment": "The speed cube between two 1 x 3 x 3 cm frictionless pads on its x axis, on the LeftHand layer so they collide with the shells only, as hands do. They squeeze the x- layer against the x+ layer, as a grip along the layer axis does.",
+  "prefabs": [
+    {
+      "name": "cube",
+      "path": "./../speed_cube_2x2.superdex_prefab"
+    }
+  ],
+  "actors": {
+    "rigid": [
+      {
+        "name": "padA",
+        "shape": "./../../../cube/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.01,
+          0.03,
+          0.03
+        ],
+        "translation": [
+          -0.0356,
+          -0.015,
+          0.0105
+        ],
+        "colliderType": "Box",
+        "density": 1000,
+        "layer": "LeftHand",
+        "contact": {
+          "coulombFrictionCoefficient": 0.0,
+          "frictionFalloffVel": 0.001,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 0.0002,
+          "penaltyThresholdDefault": 0.0001
+        }
+      },
+      {
+        "name": "padB",
+        "shape": "./../../../cube/cube_fine_mesh.mochi.h5",
+        "scale": [
+          0.01,
+          0.03,
+          0.03
+        ],
+        "translation": [
+          0.0256,
+          -0.015,
+          0.0105
+        ],
+        "colliderType": "Box",
+        "density": 1000,
+        "layer": "LeftHand",
+        "contact": {
+          "coulombFrictionCoefficient": 0.0,
+          "frictionFalloffVel": 0.001,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 0.0002,
+          "penaltyThresholdDefault": 0.0001
+        }
+      }
+    ]
+  }
+}

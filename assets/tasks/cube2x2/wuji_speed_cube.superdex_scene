@@ -1,7 +1,7 @@
 {
   "metadata": {
     "name": "Wuji palm-up 2x2 speed cube",
-    "description": "The palm-up reorientation scene's fixed Wuji Hand 2 (right) in the default grasp, with the 51 mm 2x2 speed cube (assets/prefabs/speed_cube) as its spawnable object"
+    "description": "The palm-up reorientation scene's fixed Wuji Hand 2 (right) in the default grasp, with the 51 mm 2x2 speed cube (assets/prefabs/speed_cube_2x2) as its spawnable object"
   },
   "scene": {
     "baseScene": "./scene/wuji_speed_cube.mochi_scene",

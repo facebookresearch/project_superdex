@@ -1,7 +1,7 @@
 # Wuji 2x2 speed cube
 
 A fixed, palm-up Wuji Hand 2 (right) scrambles and solves a 51 mm 2x2 speed cube
-(`../../prefabs/speed_cube`): the cube chain environment, with a planner choosing one of six turns
+(`../../prefabs/speed_cube_2x2`): the cube chain environment, with a planner choosing one of six turns
 (x, y or z by +-90 deg) or a reorientation at a time. The C++ kinds are in
 `superdex_lab/tasks/reorient` (cube skill goal, solve plan and chain kinds).
 
