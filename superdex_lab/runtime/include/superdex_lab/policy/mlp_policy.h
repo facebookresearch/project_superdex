@@ -56,10 +56,11 @@ struct Layer : SimpleLayer {
   std::vector<SimpleLayer> residual;
 };
 
-/// A policy file's `obsNorm`; `deviation` is its `std`.
+/// Input normalization (`mean`, `std`, and optional `clip > 0` bound).
 struct ObsNorm {
   std::vector<float> mean;
   std::vector<float> deviation;
+  float clip = 0.0f;
 };
 
 /// A policy file's input group.
@@ -98,7 +99,7 @@ struct PolicyFile {
 /// An MLP policy loaded from a `.superdex_policy` file, a JSON object with these keys:
 /// - `inputs`, `outputs`: the observation's and the action's features, each {"name", "width"},
 ///   an input with its feature's `signature` when it has one (Features::signatures).
-/// - `obsNorm` (optional): `mean` and `std`; the network reads (obs - mean) / std.
+/// - `obsNorm` (optional): `mean`, `std`, and optional `clip > 0` bound for `(obs - mean) / std`.
 /// - `groups` (optional): consecutive slices of that input, in order, each a `width`, an `obsNorm`
 ///   (optional, over the slice), a `scale` (default 1) and `layers` (optional): a slice is
 ///   normalized, multiplied by its scale and passed through its layers, and the groups' outputs,

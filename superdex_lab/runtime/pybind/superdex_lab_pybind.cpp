@@ -142,7 +142,8 @@ class PyMlpPolicy {
       std::vector<float> offset,
       std::string squash,
       std::optional<std::tuple<std::string, float, float>> const& deviation,
-      std::vector<std::string> const& inputSignatures) {
+      std::vector<std::string> const& inputSignatures,
+      float obsClip) {
     if (inputSignatures.size() > inputs.size()) {
       throw LabError(
           "MlpPolicy: " + std::to_string(inputSignatures.size()) + " input signatures for " +
@@ -151,7 +152,7 @@ class PyMlpPolicy {
     PolicyFile file{
         .inputs = Features(inputs, inputSignatures),
         .outputs = Features(outputs, {}),
-        .obsNorm = {.mean = std::move(obsMean), .deviation = std::move(obsStd)},
+        .obsNorm = {.mean = std::move(obsMean), .deviation = std::move(obsStd), .clip = obsClip},
         .action =
             {.scale = std::move(scale), .offset = std::move(offset), .squash = std::move(squash)},
     };
@@ -765,11 +766,13 @@ NB_MODULE(superdex_lab_py, m) {
           nb::arg("squash") = "none",
           nb::arg("std") = nb::none(),
           nb::arg("input_signatures") = std::vector<std::string>{},
+          nb::arg("obs_clip") = 0.0f,
           "An MLP policy from its arrays, as a .superdex_policy of the same contents loads, for "
           "set_policy without a file: (name, width) inputs and outputs, (weight [out, in] float32, "
-          "bias, activation) layers, std as (kind, min, max), and each input's signature "
-          "(Collector.observation_signatures; none past the list's end), which the policy check "
-          "matches as a file input's.");
+          "bias, activation) layers, optional obs_mean/obs_std and obs_clip (> 0 clamps normalized "
+          "observations to [-obs_clip, +obs_clip]), std as (kind, min, max), and each input's "
+          "signature (Collector.observation_signatures; none past the list's end), which the "
+          "policy check matches as a file input's.");
 
   nb::class_<PyCollector>(m, "Collector")
       .def(

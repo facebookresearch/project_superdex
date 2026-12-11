@@ -12,13 +12,18 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import json
+import os
+import tempfile
 import unittest
 
 import numpy as np
 import torch
+from superdex.lab.artifacts.export_mlp import dense, group, write_policy
 from superdex.learning.common.export import build_mlp_policy, extract_mlp_layers
 from superdex.learning.common.grid import EVAL_FIRST
 from superdex.learning.common.run import EVAL_FIRST as RUN_EVAL_FIRST
+from superdex.learning.dagger.dagger_ppo import ExpertStd
 from torch import nn
 
 
@@ -75,8 +80,132 @@ class CommonExportTest(unittest.TestCase):
             [("act", 2)],
             obs_mean=[0.0] * 4,
             obs_std=[1.0] * 4,
+            obs_clip=10.0,
             action_scale=[0.5, 0.5],
             action_offset=[-0.1, 0.1],
             squash="tanh",
         )
         self.assertIsNotNone(policy)
+        for bad_clip in (
+            -1.0,
+            float("nan"),
+            float("inf"),
+            float("-inf"),
+            True,
+            False,
+            1e40,
+            1e-50,
+        ):
+            with self.subTest(bad_clip=bad_clip):
+                with self.assertRaisesRegex(ValueError, "obs_clip"):
+                    build_mlp_policy(
+                        good,
+                        [("obs", 4)],
+                        [("act", 2)],
+                        obs_mean=[0.0] * 4,
+                        obs_std=[1.0] * 4,
+                        obs_clip=bad_clip,  # pyrefly: ignore[bad-argument-type]
+                    )
+
+    def test_export_mlp_obs_clip_validation(self) -> None:
+        g_pos = group(4, obs_mean=[0.0] * 4, obs_std=[1.0] * 4, obs_clip=5.0)
+        self.assertEqual(g_pos["obsNorm"]["clip"], 5.0)
+        g_zero = group(4, obs_mean=[0.0] * 4, obs_std=[1.0] * 4, obs_clip=0.0)
+        self.assertNotIn("clip", g_zero["obsNorm"])
+        bad_clips = (
+            -1.0,
+            float("nan"),
+            float("inf"),
+            float("-inf"),
+            True,
+            False,
+            1e40,
+            1e-50,
+        )
+        for bad_clip in bad_clips:
+            with self.subTest(bad_clip=bad_clip):
+                with self.assertRaisesRegex(ValueError, "obs_clip"):
+                    group(4, obs_mean=[0.0] * 4, obs_std=[1.0] * 4, obs_clip=bad_clip)
+
+        layers = [
+            dense(np.zeros((2, 4), dtype=np.float32), np.zeros(2, dtype=np.float32))
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            p_pos = os.path.join(tmp, "pos.superdex_policy")
+            write_policy(
+                p_pos,
+                [{"name": "obs", "width": 4}],
+                [{"name": "act", "width": 2}],
+                layers,
+                obs_mean=[0.0] * 4,
+                obs_std=[1.0] * 4,
+                obs_clip=10.0,
+            )
+            with open(p_pos, encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["obsNorm"]["clip"], 10.0)
+
+            p_zero = os.path.join(tmp, "zero.superdex_policy")
+            write_policy(
+                p_zero,
+                [{"name": "obs", "width": 4}],
+                [{"name": "act", "width": 2}],
+                layers,
+                obs_mean=[0.0] * 4,
+                obs_std=[1.0] * 4,
+                obs_clip=0.0,
+            )
+            with open(p_zero, encoding="utf-8") as f:
+                self.assertNotIn("clip", json.load(f)["obsNorm"])
+
+            for bad_clip in bad_clips:
+                with self.subTest(bad_clip=bad_clip):
+                    with self.assertRaisesRegex(ValueError, "obs_clip"):
+                        write_policy(
+                            os.path.join(tmp, "bad.superdex_policy"),
+                            [{"name": "obs", "width": 4}],
+                            [{"name": "act", "width": 2}],
+                            layers,
+                            obs_mean=[0.0] * 4,
+                            obs_std=[1.0] * 4,
+                            obs_clip=bad_clip,
+                        )
+
+    def test_expert_std_validates_obs_norm_clip(self) -> None:
+        base = {
+            "inputs": [{"name": "obs", "width": 2}],
+            "outputs": [{"name": "act", "width": 1}],
+            "layers": [
+                {
+                    "weight": [[1.0, 0.0], [0.0, 1.0]],
+                    "bias": [0.0, 0.0],
+                    "activation": "identity",
+                }
+            ],
+            "std": {"kind": "clampedStd", "min": 0.1, "max": 10.0},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            ok_path = os.path.join(tmp, "ok.superdex_policy")
+            with open(ok_path, "w", encoding="utf-8") as f:
+                json.dump({**base, "obsNorm": {"clip": 2.0}}, f)
+            expert = ExpertStd(ok_path, [("obs", 2)])
+            # obs=[0.0, 5.0] -> clipped to [0.0, 2.0] -> std channel reads 2.0.
+            np.testing.assert_allclose(expert(np.array([[0.0, 5.0]])), [[2.0]])
+
+            for bad_clip in (None, True, False, -1.0, 1e40, 1e-50, "2.0"):
+                with self.subTest(bad_clip=bad_clip):
+                    bad_path = os.path.join(tmp, "bad.superdex_policy")
+                    with open(bad_path, "w", encoding="utf-8") as f:
+                        json.dump({**base, "obsNorm": {"clip": bad_clip}}, f)
+                    with self.assertRaises(ValueError):
+                        ExpertStd(bad_path, [("obs", 2)])
+
+            for raw_json_clip in ("NaN", "Infinity", "-Infinity"):
+                with self.subTest(raw_json_clip=raw_json_clip):
+                    bad_path = os.path.join(tmp, "bad_nonfinite.superdex_policy")
+                    with open(bad_path, "w", encoding="utf-8") as f:
+                        f.write(
+                            json.dumps(base)[:-1]
+                            + f', "obsNorm": {{"clip": {raw_json_clip}}}}}'
+                        )
+                    with self.assertRaises(ValueError):
+                        ExpertStd(bad_path, [("obs", 2)])

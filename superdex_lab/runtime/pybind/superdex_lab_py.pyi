@@ -152,6 +152,7 @@ class MlpPolicy:
         squash: str = "none",
         std: tuple[str, float, float] | None = None,
         input_signatures: Sequence[str] = (),
+        obs_clip: float = 0.0,
     ) -> None: ...
 
 class Collector:

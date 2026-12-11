@@ -20,6 +20,8 @@ frameworks). Both ``ppo/export.py`` and third-party adapters share this exporter
 
 from __future__ import annotations
 
+import math
+import struct
 from collections.abc import Sequence
 
 import numpy as np
@@ -34,6 +36,29 @@ _ACTIVATIONS: dict[type[nn.Module], str] = {
     nn.SiLU: "silu",
     nn.Tanh: "tanh",
 }
+
+
+def _validate_obs_clip(obs_clip: float | None) -> float:
+    if obs_clip is None:
+        return 0.0
+    if isinstance(obs_clip, (bool, str, bytes)):
+        raise ValueError(
+            f"obs_clip must be a finite non-negative float32, got {obs_clip!r}."
+        )
+    val = float(obs_clip)
+    if not math.isfinite(val) or val < 0.0:
+        raise ValueError(f"obs_clip must be finite and non-negative, got {obs_clip!r}.")
+    if val == 0.0:
+        return 0.0
+    try:
+        val32 = struct.unpack("!f", struct.pack("!f", val))[0]
+    except OverflowError as exc:
+        raise ValueError(f"obs_clip exceeds float32 range, got {obs_clip!r}.") from exc
+    if not math.isfinite(val32) or val32 == 0.0:
+        raise ValueError(
+            f"obs_clip must remain positive and finite in float32, got {obs_clip!r}."
+        )
+    return val
 
 
 def _to_float_list(
@@ -143,6 +168,7 @@ def build_mlp_policy(  # noqa: C901
     *,
     obs_mean: Sequence[float] | NDArray[np.floating] | torch.Tensor | None = None,
     obs_std: Sequence[float] | NDArray[np.floating] | torch.Tensor | None = None,
+    obs_clip: float | None = None,
     action_scale: Sequence[float] | NDArray[np.floating] | torch.Tensor | None = None,
     action_offset: Sequence[float] | NDArray[np.floating] | torch.Tensor | None = None,
     squash: str = "none",
@@ -191,6 +217,7 @@ def build_mlp_policy(  # noqa: C901
             )
         if not np.isfinite(std_list).all() or any(v <= 0.0 for v in std_list):
             raise ValueError("obs_std must contain positive finite entries.")
+    clip_val = _validate_obs_clip(obs_clip)
 
     scale_list = _to_float_list(action_scale) if action_scale is not None else []
     offset_list = _to_float_list(action_offset) if action_offset is not None else []
@@ -229,4 +256,5 @@ def build_mlp_policy(  # noqa: C901
         squash=squash,
         std=std_spec,
         input_signatures=list(input_signatures),
+        obs_clip=clip_val,
     )

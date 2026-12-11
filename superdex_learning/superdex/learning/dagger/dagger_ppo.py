@@ -51,6 +51,7 @@ import numpy as np
 import torch
 from rsl_rl.storage import RolloutStorage
 from superdex.lab import DRIVER_POLICY, NONFINITE, TIME_LIMIT
+from superdex.lab.artifacts.export_mlp import validate_obs_clip
 from superdex.learning.common.distributed import update_normalization
 from superdex.learning.common.records import Window
 from superdex.learning.common.run import EnvSpec, Policy
@@ -146,9 +147,24 @@ class ExpertStd:
                 )
             start = offsets[name][0]
             self.columns.extend(range(start, start + width))
-        norm = policy.get("obsNorm")
-        self.mean = np.asarray(norm["mean"], np.float64) if norm else None
-        self.scale = np.asarray(norm["std"], np.float64) if norm else None
+        norm = policy.get("obsNorm") or {}
+        if ("mean" in norm) != ("std" in norm):
+            raise ValueError(f"{path}: obsNorm must specify both mean and std together")
+        self.mean = np.asarray(norm["mean"], np.float64) if "mean" in norm else None
+        self.scale = np.asarray(norm["std"], np.float64) if "std" in norm else None
+        if "clip" in norm:
+            raw_clip = norm["clip"]
+            if raw_clip is None:
+                raise ValueError(
+                    f"{path}: obsNorm.clip must be a finite non-negative number, got None"
+                )
+            try:
+                validated_clip = validate_obs_clip(raw_clip)
+            except ValueError as exc:
+                raise ValueError(f"{path}: {exc}") from exc
+            self.clip = 0.0 if validated_clip is None else validated_clip
+        else:
+            self.clip = 0.0
         self.layers = [
             (
                 np.asarray(layer["weight"], np.float64),
@@ -164,8 +180,10 @@ class ExpertStd:
 
     def __call__(self, obs: np.ndarray) -> np.ndarray:
         x = obs[..., self.columns].astype(np.float64)
-        if self.mean is not None:
+        if self.mean is not None and self.scale is not None:
             x = (x - self.mean) / self.scale
+        if self.clip > 0.0:
+            x = np.clip(x, -self.clip, self.clip)
         for weight, bias, activation in self.layers:
             x = activation(x @ weight.T + bias)
         std = np.clip(x[..., self.actions : 2 * self.actions], self.low, self.high)

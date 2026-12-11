@@ -819,3 +819,40 @@ TEST(MlpPolicyTest, RefusesMalformedGraphs) {
     EXPECT_NE(error.find(c.error), std::string::npos) << error;
   }
 }
+
+TEST(MlpPolicyTest, ObsNormClipClampsNormalizedInputsAndRejectsNegativeClip) {
+  auto makeJson = [](double clip, bool withMeanStd) {
+    picojson::object obsNorm;
+    if (withMeanStd) {
+      obsNorm["mean"] = Floats({1.0f, -2.0f});
+      obsNorm["std"] = Floats({0.5f, 2.0f});
+    }
+    obsNorm["clip"] = picojson::value{clip};
+    return picojson::value{
+        picojson::object{
+            {"inputs", Features({"x"}, {2})},
+            {"outputs", Features({"y"}, {2})},
+            {"obsNorm", picojson::value{obsNorm}},
+            {"layers",
+             picojson::value{picojson::array{Dense({1.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 0.0f})}}}}}
+        .serialize();
+  };
+
+  std::string error;
+  // (10 - 1) / 0.5 = 18 -> clamped to 3.0; (-20 - (-2)) / 2 = -9 -> clamped to -3.0.
+  std::unique_ptr<MlpPolicy> const clipped = MlpPolicy::Parse(makeJson(3.0, true), error);
+  ASSERT_NE(clipped, nullptr) << error;
+  ExpectNear(Infer(*clipped, {10.0f, -20.0f}), {3.0f, -3.0f});
+  // Inside [-3, 3]: (2 - 1) / 0.5 = 2.0; (0 - (-2)) / 2 = 1.0.
+  ExpectNear(Infer(*clipped, {2.0f, 0.0f}), {2.0f, 1.0f});
+
+  // Clip-only clamps raw inputs to [-clip, +clip].
+  std::unique_ptr<MlpPolicy> const clipOnly = MlpPolicy::Parse(makeJson(2.5, false), error);
+  ASSERT_NE(clipOnly, nullptr) << error;
+  ExpectNear(Infer(*clipOnly, {5.0f, -1.0f}), {2.5f, -1.0f});
+
+  // Negative clip is refused.
+  std::unique_ptr<MlpPolicy> const bad = MlpPolicy::Parse(makeJson(-1.0, true), error);
+  EXPECT_EQ(bad, nullptr);
+  EXPECT_NE(error.find("clip"), std::string::npos) << error;
+}

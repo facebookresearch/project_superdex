@@ -57,6 +57,7 @@ MOCHI_STRUCT_END_EX()
 MOCHI_STRUCT_BEGIN_EX(superdex::lab::ObsNorm)
 MOCHI_FIELD(mean)
 MOCHI_FIELD_NAME(deviation, "std")
+MOCHI_FIELD(clip)
 MOCHI_STRUCT_END_EX()
 
 MOCHI_STRUCT_BEGIN_EX(superdex::lab::InputGroup)
@@ -113,6 +114,7 @@ struct Group {
   int width = 0;
   std::vector<float> mean{};
   std::vector<float> deviation{};
+  float clip = 0.0f;
   float scale = 1.0f;
   std::vector<Op> layers{};
   int outputDim = 0;
@@ -138,12 +140,14 @@ int Width(std::vector<PolicyFeature> const& features) {
   return total > std::numeric_limits<int>::max() ? -1 : static_cast<int>(total);
 }
 
-/* Whether `norm` holds a finite mean and a positive, finite std for each of `width` inputs. */
+/* Whether `norm` holds a finite mean, a positive, finite std for each of `width` inputs, and a
+   finite non-negative clip (0 disables clamping). */
 bool ValidNorm(ObsNorm const& norm, int width) {
   return static_cast<int>(norm.mean.size()) == width &&
       static_cast<int>(norm.deviation.size()) == width && AllFinite(norm.mean) &&
       AllFinite(norm.deviation) &&
-      std::all_of(norm.deviation.begin(), norm.deviation.end(), [](float s) { return s > 0.0f; });
+      std::all_of(norm.deviation.begin(), norm.deviation.end(), [](float s) { return s > 0.0f; }) &&
+      std::isfinite(norm.clip) && norm.clip >= 0.0f;
 }
 
 std::optional<mochi::ai::details::AnyActivation<float>> Activation(std::string const& name) {
@@ -281,17 +285,18 @@ bool MakeGroups(
     InputGroup const& spec = file[i];
     std::string const at = "groups[" + std::to_string(i) + "]";
     bool const normalized = !spec.obsNorm.mean.empty() || !spec.obsNorm.deviation.empty();
-    if (spec.width <= 0 || !std::isfinite(spec.scale) ||
-        (normalized && !ValidNorm(spec.obsNorm, spec.width))) {
+    if (spec.width <= 0 || !std::isfinite(spec.scale) || !std::isfinite(spec.obsNorm.clip) ||
+        spec.obsNorm.clip < 0.0f || (normalized && !ValidNorm(spec.obsNorm, spec.width))) {
       error = at +
           ": a group needs a positive width, a finite scale, and an obsNorm (if any) of a finite "
-          "mean and a positive, finite std per input";
+          "mean, a positive, finite std per input, and a finite non-negative clip";
       return false;
     }
     Group group{
         .width = spec.width,
         .mean = spec.obsNorm.mean,
         .deviation = spec.obsNorm.deviation,
+        .clip = spec.obsNorm.clip,
         .scale = spec.scale};
     int dim = spec.width;
     if (!MakeOps(spec.layers, at + ".layers", dim, group.layers, error)) {
@@ -377,6 +382,7 @@ struct MlpPolicy::Network {
   int width = 0;
   std::vector<float> obsMean{};
   std::vector<float> obsStd{};
+  float obsClip = 0.0f;
   std::vector<float> scale{};
   std::vector<float> offset{};
   bool tanh = false;
@@ -471,6 +477,10 @@ std::unique_ptr<MlpPolicy> MlpPolicy::Make(PolicyFile loaded, std::string& error
   }
 
   ObsNorm const& norm = loaded.obsNorm;
+  if (!std::isfinite(norm.clip) || norm.clip < 0.0f) {
+    error = "obsNorm clip must be finite and non-negative";
+    return nullptr;
+  }
   if (!norm.mean.empty() || !norm.deviation.empty()) {
     if (!ValidNorm(norm, inputDim)) {
       error = "obsNorm needs a finite mean and a positive, finite std per input";
@@ -482,6 +492,7 @@ std::unique_ptr<MlpPolicy> MlpPolicy::Make(PolicyFile loaded, std::string& error
     network->obsMean.assign(inputDim, 0.0f);
     network->obsStd.assign(inputDim, 1.0f);
   }
+  network->obsClip = norm.clip;
 
   ActionMap const& action = loaded.action;
   network->scale = action.scale.empty() ? std::vector<float>(actionDim, 1.0f) : action.scale;
@@ -595,8 +606,14 @@ void MlpPolicy::Act(
     for (int i = 0; i < group.width; ++i) {
       int const k = offset + i;
       float value = (obs[k] - n.obsMean[k]) / n.obsStd[k];
+      if (n.obsClip > 0.0f) {
+        value = std::clamp(value, -n.obsClip, n.obsClip);
+      }
       if (!group.mean.empty()) {
         value = (value - group.mean[i]) / group.deviation[i];
+      }
+      if (group.clip > 0.0f) {
+        value = std::clamp(value, -group.clip, group.clip);
       }
       input[i] = value * group.scale;
     }
