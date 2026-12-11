@@ -134,6 +134,19 @@ struct CNonCapturedComponent {
 
 struct TagCaptureFilter {};
 
+// A tag component whose set of entities is captured
+struct TagCaptured {
+  MOCHI_STRUCT_BEGIN(mochi_capture_test::TagCaptured);
+  MOCHI_ATTRIBUTE(CaptureState);
+  MOCHI_STRUCT_END();
+};
+
+struct TagCapturedOther {
+  MOCHI_STRUCT_BEGIN(mochi_capture_test::TagCapturedOther);
+  MOCHI_ATTRIBUTE(CaptureState);
+  MOCHI_STRUCT_END();
+};
+
 struct CFilteredTrivial : NoCopy {
   int32_t value{};
 
@@ -154,6 +167,16 @@ struct CFilteredNonTrivial : NoCopy {
 };
 static_assert(!std::is_trivially_copyable_v<CFilteredNonTrivial>);
 
+// Sorts before TagCaptured, so that its block is captured first.
+struct CFilteredByCapturedTag : NoCopy {
+  int32_t value{};
+
+  MOCHI_STRUCT_BEGIN(mochi_capture_test::CFilteredByCapturedTag);
+  MOCHI_ATTRIBUTE(CaptureState(ecs::RequiredTag<TagCaptured>{}));
+  MOCHI_FIELD(value);
+  MOCHI_STRUCT_END();
+};
+
 //----------------------------------------------------------------------------------------
 // Test Fixture
 //----------------------------------------------------------------------------------------
@@ -168,8 +191,11 @@ class MochiCapture : public testing::Test {
     ecs::RegisterComponent<CComponentWithPadding>(reg);
     ecs::RegisterComponent<CNonCapturedComponent>(reg);
     ecs::RegisterComponent<TagCaptureFilter>(reg);
+    ecs::RegisterComponent<TagCaptured>(reg);
+    ecs::RegisterComponent<TagCapturedOther>(reg);
     ecs::RegisterComponent<CFilteredTrivial>(reg);
     ecs::RegisterComponent<CFilteredNonTrivial>(reg);
+    ecs::RegisterComponent<CFilteredByCapturedTag>(reg);
     ecs::RegisterComponent<CActorInfo>(reg);
     ecs::RegisterComponent<CFrictionAnchors<AnchorSet::Active>>(reg);
     ecs::RegisterComponent<CFrictionAnchors<AnchorSet::Pending>>(reg);
@@ -688,6 +714,125 @@ TEST_F(MochiCapture, ExcludedCtxCompositionChanges) {
   RestorePartialState(reg, state, MakeConstSpan(excluded), test::ExpectOK{});
   EXPECT_EQ(20, reg.ctx<CComponentB const>().ival);
   EXPECT_EQ(40, reg.ctx<CComponentAB const>().ival);
+}
+
+// Returns the entities with the tag, in storage order.
+[[nodiscard]] static DynamicArray<entt::entity> GetTagged(entt::registry const& reg) {
+  auto const& tagged = reg.storage<TagCaptured>();
+  DynamicArray<entt::entity> entities;
+  entities.assign(tagged.data(), tagged.data() + tagged.size());
+  return entities;
+}
+
+TEST_F(MochiCapture, TagComponents) {
+  DynamicArray<entt::entity> entities = {reg.create(), reg.create(), reg.create(), reg.create()};
+  DynamicArray<uint8_t> untagged;
+  CaptureState(reg, untagged, test::ExpectOK{});
+
+  // Tag out of creation order, so that storage order is not entity order.
+  reg.emplace<TagCaptured>(entities[2]);
+  reg.emplace<TagCaptured>(entities[0]);
+  reg.emplace<TagCaptured>(entities[3]);
+  DynamicArray<entt::entity> const tagged = GetTagged(reg);
+  DynamicArray<uint8_t> state;
+  CaptureState(reg, state, test::ExpectOK{});
+  EXPECT_FALSE(IsEqualState(reg, untagged, state));
+
+  // Removing from the middle moves the last entity into the gap, which changes the order.
+  reg.remove<TagCaptured>(entities[2]);
+  reg.emplace<TagCaptured>(entities[2]);
+  ASSERT_NE(tagged, GetTagged(reg));
+  DynamicArray<uint8_t> sameTagsReordered;
+  CaptureState(reg, sameTagsReordered, test::ExpectOK{});
+  EXPECT_FALSE(IsEqualState(reg, state, sameTagsReordered)) << "Storage order is part of the state";
+
+  reg.emplace<TagCaptured>(entities[1]);
+  DynamicArray<uint8_t> reordered;
+  CaptureState(reg, reordered, test::ExpectOK{});
+
+  RestoreState(reg, state, test::ExpectOK{});
+  EXPECT_EQ(tagged, GetTagged(reg)) << "Restores the tagged entities in storage order";
+  DynamicArray<uint8_t> restored;
+  CaptureState(reg, restored, test::ExpectOK{});
+  EXPECT_TRUE(IsEqualState(reg, state, restored));
+
+  RestoreState(reg, untagged, test::ExpectOK{});
+  EXPECT_TRUE(GetTagged(reg).empty()) << "Removes the tag when no entity had it";
+  RestoreState(reg, reordered, test::ExpectOK{});
+  EXPECT_EQ(4, GetTagged(reg).size());
+}
+
+TEST_F(MochiCapture, TagComponentsWithEmptyPools) {
+  entt::entity const e = reg.create();
+  reg.emplace<CComponentA>(e).ival = 1;
+  for (int const tags : {0, 1, 2, 3}) {
+    SCOPED_TRACE(tags);
+    reg.clear<TagCaptured>();
+    reg.clear<TagCapturedOther>();
+    if (tags & 1) {
+      reg.emplace<TagCaptured>(e);
+    }
+    if (tags & 2) {
+      reg.emplace<TagCapturedOther>(e);
+    }
+    DynamicArray<uint8_t> state;
+    CaptureState(reg, state, test::ExpectOK{});
+
+    reg.emplace_or_replace<TagCaptured>(e);
+    reg.emplace_or_replace<TagCapturedOther>(e);
+    reg.get<CComponentA>(e).ival = 2;
+    RestoreState(reg, state, test::ExpectOK{});
+    EXPECT_EQ((tags & 1) != 0, reg.all_of<TagCaptured>(e));
+    EXPECT_EQ((tags & 2) != 0, reg.all_of<TagCapturedOther>(e));
+    EXPECT_EQ(1, reg.get<CComponentA>(e).ival);
+  }
+}
+
+TEST_F(MochiCapture, TagsRestoreBeforeComponentsThatRequireThem) {
+  entt::entity const e = reg.create();
+  reg.emplace<TagCaptured>(e);
+  reg.emplace<CFilteredByCapturedTag>(e).value = 1;
+  DynamicArray<uint8_t> state;
+  CaptureState(reg, state, test::ExpectOK{});
+
+  reg.remove<TagCaptured>(e);
+  reg.get<CFilteredByCapturedTag>(e).value = 2;
+  RestoreState(reg, state, test::ExpectOK{});
+  EXPECT_TRUE(reg.all_of<TagCaptured>(e));
+  EXPECT_EQ(1, reg.get<CFilteredByCapturedTag>(e).value);
+}
+
+TEST_F(MochiCapture, TagComponentsJson) {
+  entt::entity const e = reg.create();
+  reg.emplace<CActorInfo>(e, "Tagged", ActorType::Rigid);
+  reg.emplace<TagCaptured>(e);
+  std::string const json = CaptureStateToJson(reg, /*prettyMultiLine=*/false, test::ExpectOK{});
+  EXPECT_NE(std::string::npos, json.find("\"TagCaptured\":true")) << json;
+}
+
+TEST_F(MochiCapture, TagComponentsOnDestroyedEntityRejectRestore) {
+  entt::entity const e = reg.create();
+  reg.emplace<TagCaptured>(e);
+  DynamicArray<uint8_t> state;
+  CaptureState(reg, state, test::ExpectOK{});
+  reg.destroy(e);
+  RestoreState(reg, state, test::ExpectNotOK{});
+}
+
+TEST_F(MochiCapture, TagComponentsExcludedFromPartialRestore) {
+  entt::entity const e = reg.create();
+  DynamicArray<uint8_t> state;
+  CaptureState(reg, state, test::ExpectOK{});
+  reg.emplace<TagCaptured>(e);
+  SReflect::TypeId const excluded[] = {SReflect::GetTypeId<attribute::CaptureState>()};
+  RestorePartialState(reg, state, MakeConstSpan(excluded), test::ExpectOK{});
+  EXPECT_TRUE(reg.all_of<TagCaptured>(e)) << "Excluded tags keep their entities";
+
+  state.clear();
+  CaptureState(reg, state, test::ExpectOK{});
+  reg.remove<TagCaptured>(e);
+  RestorePartialState(reg, state, MakeConstSpan(excluded), test::ExpectOK{});
+  EXPECT_FALSE(reg.all_of<TagCaptured>(e)) << "Excluded tags stay absent despite a captured block";
 }
 
 TEST_F(MochiCapture, EntityMismatch) {

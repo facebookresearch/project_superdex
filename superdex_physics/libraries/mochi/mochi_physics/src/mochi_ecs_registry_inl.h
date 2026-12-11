@@ -148,6 +148,15 @@ inline void* const* ComponentTypeInfo::TryGetPageTable(entt::registry& reg) cons
       : nullptr;
 }
 
+inline void ComponentTypeInfo::Clear(entt::registry& reg) const {
+  _getStorage(reg).clear();
+}
+
+inline void ComponentTypeInfo::EmplaceTag(entt::registry& reg, entt::entity e) const {
+  MOCHI_ASSERT_VERBOSE(IsTag(), "Only tag components can be emplaced without a value");
+  _getStorage(reg).emplace(e);
+}
+
 inline SReflect::TypeInfo const* ComponentTypeInfo::TryGetReflectionInfo() const {
   return _reflectionInfo;
 }

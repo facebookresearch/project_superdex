@@ -32,6 +32,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <map>
 #include <string>
 #include <string_view>
@@ -142,8 +143,6 @@ LookUpComponentTypeInfo(entt::registry const& reg, ComponentHeader const& header
   MOCHI_ERROR_RETURN(error, {});
   auto const* componentType = ecs::TryGetComponentTypeInfo(reg, header.id);
   MOCHI_ERROR_IF(componentType == nullptr, error, "Unknown component type");
-  MOCHI_ERROR_RETURN(error, {});
-  MOCHI_ASSERT_VERBOSE(!componentType->IsTag(), "Tag serialization is not currently supported");
   return componentType;
 }
 
@@ -230,6 +229,8 @@ static void DeserializeCtxComponentData(
   // Look up the component type information
   auto const* componentType = LookUpComponentTypeInfo(reg, header, error);
   MOCHI_ERROR_RETURN(error);
+  MOCHI_ERROR_IF(componentType->IsTag(), error, "Tag ctx components cannot be restored");
+  MOCHI_ERROR_RETURN(error);
   auto const* typeInfo = componentType->TryGetReflectionInfo();
   MOCHI_ASSERT_VERBOSE(typeInfo != nullptr);
 
@@ -267,6 +268,54 @@ static void DeserializeCtxComponentData(
   }
 }
 
+// Tags have no data, so their block lists the tagged entities in storage order. Restoring adds the
+// tag in the same order, so that iterating the tag visits entities in the same order.
+static void SerializeTagEntities(
+    ecs::ComponentTypeInfo const& componentType,
+    Span<entt::entity const> entities,
+    DynamicArrayStreamWriter& outStream,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  auto const* typeInfo = componentType.TryGetReflectionInfo();
+  size_t const dataSizeBytes = entities.size() * sizeof(entt::entity);
+  MOCHI_ERROR_IF(
+      dataSizeBytes > ComponentHeader::kMaxDataSize,
+      error,
+      "Data size too large for the current binary format");
+  MOCHI_ERROR_RETURN(error);
+  ComponentHeader const header{
+      .id = typeInfo->_typeId,
+      .dataSize = static_cast<decltype(ComponentHeader::dataSize)>(dataSizeBytes),
+      .count = static_cast<decltype(ComponentHeader::count)>(entities.size()),
+  };
+  StreamWrite(header, outStream, error);
+  outStream.Write(entities.data(), dataSizeBytes, error);
+}
+
+// Must match SerializeTagEntities.
+static void DeserializeTagEntities(
+    entt::registry& reg,
+    ecs::ComponentTypeInfo const& componentType,
+    ComponentHeader const& header,
+    SpanStreamReader& stream,
+    Error& error) {
+  MOCHI_ERROR_IF(
+      header.dataSize != size_t(header.count) * sizeof(entt::entity), error, "Data size mismatch");
+  MOCHI_ERROR_RETURN(error);
+  componentType.Clear(reg);
+  for (uint32_t i = 0; i < header.count; ++i) {
+    entt::entity e = entt::null;
+    StreamRead(e, stream, error);
+    MOCHI_ERROR_RETURN(error);
+    MOCHI_ERROR_IF(
+        !reg.valid(e) || componentType.ContainsEntity(reg, e),
+        error,
+        "Unable to restore state because the composition of the scene has changed.");
+    MOCHI_ERROR_RETURN(error);
+    componentType.EmplaceTag(reg, e);
+  }
+}
+
 // Serialize all data for one type of component, if it is currently in use.
 static void SerializeEntityComponentData(
     entt::registry& reg,
@@ -283,7 +332,10 @@ static void SerializeEntityComponentData(
   // Look up type information
   auto const* typeInfo = componentType.TryGetReflectionInfo();
   MOCHI_ASSERT_VERBOSE(typeInfo != nullptr);
-  MOCHI_ASSERT_VERBOSE(!componentType.IsTag(), "Tag serialization is not currently supported");
+  if (componentType.IsTag()) {
+    SerializeTagEntities(componentType, allEntities, outStream, error);
+    return;
+  }
 
   // Some component types should only be serialized if the entity also has some other component
   // type. For example, TagSoftActor might be specified to indicate that this component type should
@@ -373,8 +425,7 @@ static void SerializeEntityComponentData(
   StreamWriteAt(headerPos, header, outStream, error);
 }
 
-// Deserialize all data for one type of component.
-// Must match SerializeEntityComponentData.
+// Deserialize all data for one non-tag component. Must match SerializeEntityComponentData.
 static void DeserializeEntityComponentData(
     entt::registry& reg,
     SpanStreamReader& stream,
@@ -392,7 +443,7 @@ static void DeserializeEntityComponentData(
   auto const* typeInfo = componentType->TryGetReflectionInfo();
   MOCHI_ASSERT_VERBOSE(typeInfo != nullptr);
 
-  if (ComponentHasAttribute(componentType, excludedAttributes)) {
+  if (componentType->IsTag() || ComponentHasAttribute(componentType, excludedAttributes)) {
     // Skip this component
     stream.Advance(header.dataSize, error);
     return;
@@ -611,7 +662,40 @@ void mochi::capture::RestorePartialState(
       "Unable to restore state because the composition of the scene context has changed");
   MOCHI_ERROR_RETURN(error);
 
-  // Deserialize entity component data by type
+  // Restore tags in capture order, clearing pools omitted from the capture. Other components
+  // may require these tags, so their data is restored in a second pass.
+  SpanStreamReader tagStream = stream;
+  ComponentHeader nextHeader;
+  size_t blocksRemaining = header.numEntityComponentTypes;
+  if (blocksRemaining) {
+    StreamRead(nextHeader, tagStream, error);
+  }
+  ecs::EnumerateComponentsWithAttribute(
+      reg,
+      SReflect::GetTypeId<attribute::CaptureState>(),
+      [&](ecs::ComponentTypeInfo const& componentType) {
+        MOCHI_ERROR_RETURN(error);
+        bool const includedTag =
+            componentType.IsTag() && !ComponentHasAttribute(&componentType, excludedAttributes);
+        if (blocksRemaining && nextHeader.id == componentType.TryGetReflectionInfo()->_typeId) {
+          MOCHI_ASSERT_VERBOSE(nextHeader.count > 0, "Empty headers should never be written");
+          if (includedTag) {
+            DeserializeTagEntities(reg, componentType, nextHeader, tagStream, error);
+          } else {
+            tagStream.Advance(nextHeader.dataSize, error);
+          }
+          MOCHI_ERROR_RETURN(error);
+          if (--blocksRemaining) {
+            StreamRead(nextHeader, tagStream, error);
+          }
+        } else if (includedTag) {
+          componentType.Clear(reg);
+        }
+      });
+  MOCHI_ERROR_IF(
+      blocksRemaining != 0, error, "Component blocks do not match the registered component order");
+  MOCHI_ERROR_RETURN(error);
+
   for (size_t i = 0; i < (size_t)header.numEntityComponentTypes; ++i) {
     DeserializeEntityComponentData(reg, stream, excludedAttributes, error);
   }
@@ -721,12 +805,17 @@ mochi::capture::CaptureStateToJson(entt::registry& reg, bool prettyMultiLine, Er
             GetCaptureEntities(reg, allEntities, *attrib, filteredEntities);
         for (entt::entity e : captureEntities.entities) {
           picojson::value* value = nullptr;
+          bool const isTag = componentType.IsTag();
           if (ecs::Has<CActorInfo const>(reg, e)) {
             value = &actorComponents[e][typeInfo->_name];
           } else if (ecs::Has<CConstraintInfo const>(reg, e)) {
             value = &constraintComponents[e][typeInfo->_name];
           } else {
             value = &miscComponents[e][typeInfo->_name];
+          }
+          if (isTag) {
+            *value = picojson::value(true);
+            continue;
           }
           void* obj = componentType.TryGet(reg, e);
           MOCHI_ASSERT_VERBOSE(obj != nullptr);
@@ -903,6 +992,17 @@ bool mochi::capture::IsEqualState(
     MOCHI_ASSERT(typeInfo != nullptr);
     size_t compStartPosA = streamA.GetPosition();
     size_t compStartPosB = streamB.GetPosition();
+    if (componentType->IsTag()) {
+      // The data is the list of tagged entities.
+      if (0 !=
+          std::memcmp(
+              stateA.data() + compStartPosA, stateB.data() + compStartPosB, compHeaderA.dataSize)) {
+        return false;
+      }
+      streamA.Advance(compHeaderA.dataSize, ErrorAssert{});
+      streamB.Advance(compHeaderB.dataSize, ErrorAssert{});
+      continue;
+    }
     for (size_t iEntity = 0; iEntity < compHeaderA.count; ++iEntity) {
       if (!IsNextObjectEqual(*typeInfo, streamA, streamB)) {
         return false;

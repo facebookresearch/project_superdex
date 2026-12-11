@@ -91,6 +91,16 @@ class ComponentTypeInfo {
    */
   void* const* TryGetPageTable(entt::registry& reg) const;
 
+  /** @brief [ADVANCED] Remove this component from every entity. */
+  void Clear(entt::registry& reg) const;
+
+  /**
+   * @brief [ADVANCED] Add this tag component to an entity that does not have it yet. The entity
+   * goes last in the tag's storage order.
+   * @note Only for tag components.
+   */
+  void EmplaceTag(entt::registry& reg, entt::entity e) const;
+
   /**
    * @brief Get the component's reflection type information, or nullptr if the component doesn't
    * support reflection (requires macros like MOCHI_STRUCT_BEGIN/END).

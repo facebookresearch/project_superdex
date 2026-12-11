@@ -15,6 +15,7 @@
  */
 
 #include "mochi_ecs_registry.h"
+#include "mochi_attributes.h"
 
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/dynamic_array.h>
@@ -239,6 +240,13 @@ void ecs::FinalizeComponentRegistration(entt::registry& reg) {
           wasAdded,
           "The SReflect::TypeId for ECS component %s has already been registered. This should not be "
           "possible unless the entt::id_type has also been registered. See assert above.",
+          reflectionInfo->_nameWithNamespace);
+
+      // Captured tags are restored before other components, regardless of other components.
+      auto const* capture = reflectionInfo->GetAttribute<attribute::CaptureState>();
+      MOCHI_ASSERT(
+          !info.IsTag() || !capture || !capture->onlyCaptureWith,
+          "The captured tag %s cannot require other components.",
           reflectionInfo->_nameWithNamespace);
 
       for (auto&& [id, ptr] : reflectionInfo->_attributes) {

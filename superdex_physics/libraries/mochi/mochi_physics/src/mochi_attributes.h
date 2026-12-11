@@ -28,6 +28,11 @@ namespace mochi::attribute {
  *
  * @note Optionally specify other components/tags that must be present for the data to be captured.
  * @note If it is a global context component, then use @ref CaptureStateCtx instead.
+ * @note For a tag component, the capture records which entities have the tag, in storage order, and
+ * restoring replaces the tagged entities in that order, before restoring other components, which
+ * can therefore require a captured tag. A captured tag cannot require other components. Like other
+ * captured components, only use it on entities that restoring keeps, such as actors, not on
+ * entities that it may re-create, such as islands.
  *
  * @example MOCHI_ATTRIBUTE(CaptureState) // Capture for all actors
  * @example MOCHI_ATTRIBUTE(CaptureState(ecs::RequiredTag<TagSoftActor>{})) // Soft actors only
