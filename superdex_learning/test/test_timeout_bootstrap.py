@@ -22,6 +22,7 @@ from unittest import mock
 
 import numpy as np
 import torch
+from rsl_rl.modules import EmpiricalNormalization
 from superdex.lab import DRIVER_POLICY, FAILURE, RUNNING, SUCCESS, TIME_LIMIT
 from superdex.learning import trainer
 from superdex.learning.common.grid import Grid
@@ -210,6 +211,145 @@ class TimeoutBootstrapTest(unittest.TestCase):
                 ret_term_next, ret_tl_next = run("next_state", terminal_outcome)
                 self.assertAlmostEqual(ret_term_next, 1.0, places=5)
                 self.assertAlmostEqual(ret_tl_next, 10.0, places=5)
+
+    def test_next_state_critic_normalizer_learns_mid_window_timeout_successors(
+        self,
+    ) -> None:
+        def run(
+            mode: str, lengths: tuple[int, int] = (T, T)
+        ) -> tuple[EmpiricalNormalization, EmpiricalNormalization]:
+            torch.manual_seed(0)
+            cfg = small_cfg(mode)
+            cfg["actor"]["obs_normalization"] = True
+            cfg["critic"]["obs_normalization"] = True
+            ppo = Ppo(EnvSpec([("x", OBS)], [("a", ACT)], []), cfg, np.ones(ACT), N)
+            obs = np.ones((T, N, OBS), np.float32)
+            next_obs = np.ones((T, N, OBS), np.float32)
+            # Stream 0 ends mid-window at t=0 (TIME_LIMIT) with successor 100.0; obs[1, 0] is the
+            # next episode's reset state (1.0). Stream 1 ends on its last taken row with final 10.0.
+            next_obs[0, 0, :] = 100.0
+            last_s1 = lengths[1] - 1
+            next_obs[last_s1, 1, :] = 10.0
+            final_obs = np.ones((N, OBS), np.float32)
+            final_obs[1, :] = 10.0
+            done = np.zeros((T, N), bool)
+            done[0, 0] = True
+            done[last_s1, 1] = True
+            outcome = np.full((T, N), RUNNING, np.int64)
+            outcome[0, 0] = TIME_LIMIT
+            outcome[last_s1, 1] = TIME_LIMIT
+            invalid = np.arange(T)[:, None] >= np.asarray(lengths)
+            grid = mock.MagicMock()
+            grid.steps, grid.envs = T, N
+            grid.obs, grid.critic = obs, obs.copy()
+            grid.next_obs, grid.next_critic = next_obs, next_obs.copy()
+            grid.final_obs, grid.final_critic = final_obs, final_obs.copy()
+            grid.action = np.zeros((T, N, ACT), np.float32)
+            grid.reward = np.zeros((T, N), np.float32)
+            grid.done = done
+            grid.time_out = done.copy()
+            grid.invalid = invalid
+            grid.outcome = outcome
+            grid.lengths = np.asarray(lengths, np.int64)
+            w = mock.MagicMock()
+            w.grid = grid
+            w.__getitem__.side_effect = lambda k: (
+                np.full(T * N, DRIVER_POLICY) if k == "driver" else None
+            )
+            with mock.patch.object(ppo.alg, "update", return_value={"value": 0.0}):
+                ppo.learn(w, warm=False)
+            actor_norm = ppo.alg.actor.obs_normalizer
+            critic_norm = ppo.alg.critic.obs_normalizer
+            assert isinstance(actor_norm, EmpiricalNormalization)
+            assert isinstance(critic_norm, EmpiricalNormalization)
+            return actor_norm, critic_norm
+
+        actor_curr, critic_curr = run("current_state")
+        self.assertEqual(int(actor_curr.count), T * N)
+        self.assertEqual(int(critic_curr.count), T * N)
+        self.assertAlmostEqual(float(critic_curr._mean[0, 0]), 17.0 / 8.0, places=5)
+
+        actor_next, critic_next = run("next_state")
+        self.assertEqual(int(actor_next.count), T * N)
+        self.assertAlmostEqual(float(actor_next._mean[0, 0]), 17.0 / 8.0, places=5)
+        # Critic sees the 8 `seen` rows plus 1 mid-window successor (100.0); window-end 10.0 is
+        # already in `seen` via `final` and must not be double-counted.
+        self.assertEqual(int(critic_next.count), T * N + 1)
+        self.assertAlmostEqual(float(critic_next._mean[0, 0]), 117.0 / 9.0, places=5)
+
+        # Ragged window: stream 1 ends at its own last row (t=1 < T-1), also already in `seen`.
+        _, critic_ragged = run("next_state", lengths=(T, 2))
+        self.assertEqual(int(critic_ragged.count), T + 2 + 1)
+        self.assertAlmostEqual(
+            float(critic_ragged._mean[0, 0]), (5.0 + 10.0 + 100.0) / 7.0, places=5
+        )
+
+    def test_next_state_positive_push_repro_on_zero_reward_plateau(self) -> None:
+        """Minimal repro of the report's plateau mechanism: on a zero-reward time-limited episode
+        whose critic sits on a positive value ramp V(s_t) = V0 * gamma^-t, next_state leaves the
+        elevated target uncontracted and adds a positive GAE push decaying by gamma*lam back from
+        the cut, while current_state contracts V(s_T) by (1 - gamma) * V(s_T)."""
+        gamma, lam, v0 = 0.99, 0.95, 10.0
+        v_steps = np.array([v0 * (gamma**-t) for t in range(T + 1)], np.float32)
+
+        def run(mode: str) -> tuple[np.ndarray, np.ndarray]:
+            torch.manual_seed(0)
+            cfg = small_cfg(mode)
+            cfg["algorithm"].update(gamma=gamma, lam=lam)
+            ppo = Ppo(EnvSpec([("x", OBS)], [("a", ACT)], []), cfg, np.ones(ACT), 1)
+            obs = np.repeat(v_steps[:T, None, None], OBS, axis=2)
+            next_obs = np.repeat(v_steps[1:, None, None], OBS, axis=2)
+            final_obs = np.full((1, OBS), v_steps[T], np.float32)
+            done = np.zeros((T, 1), bool)
+            done[T - 1, 0] = True
+            outcome = np.full((T, 1), RUNNING, np.int64)
+            outcome[T - 1, 0] = TIME_LIMIT
+            grid = mock.MagicMock()
+            grid.steps, grid.envs = T, 1
+            grid.obs, grid.critic = obs, obs.copy()
+            grid.next_obs, grid.next_critic = next_obs, next_obs.copy()
+            grid.final_obs, grid.final_critic = final_obs, final_obs.copy()
+            grid.action = np.zeros((T, 1, ACT), np.float32)
+            grid.reward = np.zeros((T, 1), np.float32)
+            grid.done = done
+            grid.time_out = done.copy()
+            grid.invalid = np.zeros((T, 1), bool)
+            grid.outcome = outcome
+            grid.lengths = np.array([T], np.int64)
+            w = mock.MagicMock()
+            w.grid = grid
+            w.__getitem__.side_effect = lambda k: (
+                np.full(T, DRIVER_POLICY) if k == "driver" else None
+            )
+            with (
+                mock.patch.object(
+                    ppo.alg.critic,
+                    "forward",
+                    side_effect=lambda td: td["critic"][..., :1],
+                ),
+                mock.patch.object(ppo.alg, "update", return_value={"value": 0.0}),
+            ):
+                ppo.learn(w, warm=False)
+            returns = ppo.alg.storage.returns[:, 0, 0].numpy()
+            values = ppo.alg.storage.values[:, 0, 0].numpy()
+            return returns, returns - values
+
+        ret_curr, raw_adv_curr = run("current_state")
+        ret_next, raw_adv_next = run("next_state")
+        # Under next_state, R_T = gamma * V(s_{T+1}) = V(s_T) (no contraction); under current_state,
+        # R_T = gamma * V(s_T) < V(s_T).
+        self.assertAlmostEqual(float(ret_next[T - 1]), float(v_steps[T - 1]), places=4)
+        self.assertAlmostEqual(
+            float(ret_curr[T - 1]), float(gamma * v_steps[T - 1]), places=4
+        )
+        # The advantage push from next_state vs current_state decays by (gamma * lam) per step back.
+        boot_push = gamma * float(v_steps[T] - v_steps[T - 1])
+        expected_push = np.array(
+            [boot_push * ((gamma * lam) ** (T - 1 - t)) for t in range(T)], np.float32
+        )
+        np.testing.assert_allclose(
+            raw_adv_next - raw_adv_curr, expected_push, atol=1e-4
+        )
 
 
 if __name__ == "__main__":

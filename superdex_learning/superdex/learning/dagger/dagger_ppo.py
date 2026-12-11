@@ -51,6 +51,7 @@ from superdex.learning.common.run import EnvSpec, Policy
 from superdex.learning.lab_files import find_up
 from superdex.learning.ppo.ppo import (
     bootstrap_time_outs,
+    critic_normalizer_obs,
     cut_invalid_predecessors,
     cut_streams,
     fill_storage,
@@ -374,8 +375,18 @@ class DaggerPpo:
             seen = nxt.reshape(T * N)[
                 ppo._tensor((taken & ~invalid & ~next_invalid).reshape(-1))
             ]
+            mid_window_tl = (
+                taken & time_limit_mask & (np.arange(T)[:, None] + 1 < grid.lengths)
+            )
+            critic_seen = (
+                critic_normalizer_obs(
+                    seen, next_obs, mid_window_tl, alg.critic.obs_groups
+                )
+                if alg.critic.obs_normalization
+                else seen
+            )
             update_normalization(alg.actor, seen, self.world_size > 1)
-            update_normalization(alg.critic, seen, self.world_size > 1)
+            update_normalization(alg.critic, critic_seen, self.world_size > 1)
             alg.set_rows(int((taken & ~invalid).sum()))
             alg.compute_returns(final)
             returns = alg.storage.returns.reshape(T * N).clone()

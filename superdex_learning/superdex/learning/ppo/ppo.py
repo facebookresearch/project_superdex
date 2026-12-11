@@ -22,7 +22,8 @@ into its last reward, as ``PPO.process_env_step`` does with ``time_outs`` (the r
 the episode's genuine pre-reset successor instead, see `TimeoutBootstrap`); the observation
 normalizers learn every step's next observation (the next episode's first after a done) before the
 returns and the update, as ``process_env_step`` does, in one batch (the same statistics as one
-update per step). The difference: the policy, its normalizers included, is frozen for the window,
+update per step), and under ``"next_state"`` the critic's normalizer also learns the mid-window
+time-limit successors ``s_{t+1}`` it bootstraps from. The difference: the policy, its normalizers included, is frozen for the window,
 so the stored values, log-probs and distribution parameters are the policy's that acted, where
 RSL-RL's normalizers move at every step of its rollout. A decision the engine marks invalid (a
 non-finite transition) still enters the update, with its non-finite observations zeroed, reward 0
@@ -48,6 +49,7 @@ from __future__ import annotations
 
 import copy
 import time
+from collections.abc import Sequence
 from enum import StrEnum
 from types import SimpleNamespace
 from typing import Any
@@ -403,11 +405,24 @@ class Ppo:
             seen = nxt.reshape(T * N)[
                 self._tensor((taken & ~invalid & ~next_invalid).reshape(-1))
             ]
+            mid_window_tl = (
+                taken & time_limit_mask & (np.arange(T)[:, None] + 1 < grid.lengths)
+            )
+            critic_seen = (
+                critic_normalizer_obs(
+                    seen, next_obs, mid_window_tl, alg.critic.obs_groups
+                )
+                if alg.critic.obs_normalization
+                else seen
+            )
         with torch.inference_mode(), timings.phase("normalizers"):
             distributed = self.world_size > 1
             outliers = {
                 name: update_normalization(
-                    model, seen, distributed, self.outlier_sigma[name]
+                    model,
+                    critic_seen if name == "critic" else seen,
+                    distributed,
+                    self.outlier_sigma[name],
                 )
                 for name, model in (("actor", alg.actor), ("critic", alg.critic))
             }
@@ -585,6 +600,28 @@ def bootstrap_time_outs(
     if mode is TimeoutBootstrap.NEXT_STATE:
         return time_limit_mask | cut_preds
     return (grid.time_out & ~invalid) | cut_preds
+
+
+def critic_normalizer_obs(
+    seen: TensorDict,
+    next_obs: TensorDict | None,
+    mask: np.ndarray,
+    groups: Sequence[str],
+) -> TensorDict:
+    """`seen` plus the `mask` ([T, N]) genuine pre-reset successors from `next_obs` for `groups`
+    (the critic's observation groups): under ``timeout_bootstrap="next_state"``, mid-window
+    time-limit cuts bootstrap from ``V(s_{t+1})`` while `seen` holds the next episode's reset state
+    ``obs[t + 1]``. Returns `seen` unchanged when `next_obs` is None or `mask` is empty."""
+    if next_obs is None or not mask.any():
+        return seen
+    device = seen.device if seen.device is not None else seen[groups[0]].device
+    flat = torch.as_tensor(mask.reshape(-1), device=device)
+    extra = next_obs.reshape(mask.size)[flat]
+    return TensorDict(
+        {group: torch.cat([seen[group], extra[group]], dim=0) for group in groups},
+        batch_size=[seen.batch_size[0] + extra.batch_size[0]],
+        device=device,
+    )
 
 
 def cut_invalid_predecessors(
