@@ -1502,7 +1502,8 @@ TEST(LabFileTest, RefusesAKeySetTwice) {
 TEST(LabFileTest, MergesItsBase) {
   WriteLabFile(
       "bases/base.superdex_lab", R"({"scene": "a.mochi_bot_scene", "task": "a.mochi_bot_task",
-    "slots": {"arm": {"bot": "robot"}}, "controlHz": 25, "physicsHz": 200, "variants": {"eval": {"randomInitialStep": false}}})");
+    "robots": "robots.json", "slots": {"arm": {"bot": "robot"}}, "controlHz": 25,
+    "physicsHz": 200, "variants": {"eval": {"randomInitialStep": false}}})");
   std::filesystem::path const path = WriteLabFile("lab_on_a_base.superdex_lab", R"({
     "base": "bases/base.superdex_lab", "physicsHz": 100, "variants": {"play": {"dropNoise": true}}})");
   LabConfig config;
@@ -1534,9 +1535,10 @@ TEST(LabFileTest, MergesItsBase) {
   {
     CurrentDirectoryAt const at{path.parent_path()};
     ASSERT_TRUE(LoadLabFile(onAnAbsoluteBase.filename().string(), config, error)) << error;
-    EXPECT_EQ(
-        std::filesystem::path{config.botScene},
-        (path.parent_path() / "bases" / "a.mochi_bot_scene").lexically_normal());
+    std::filesystem::path const baseDirectory = path.parent_path() / "bases";
+    EXPECT_EQ(std::filesystem::path{config.botScene}, baseDirectory / "a.mochi_bot_scene");
+    EXPECT_EQ(std::filesystem::path{config.task}, baseDirectory / "a.mochi_bot_task");
+    EXPECT_EQ(std::filesystem::path{config.robots}, baseDirectory / "robots.json");
   }
   std::filesystem::path const nested = WriteLabFile(
       "lab_on_a_nested_base.superdex_lab", R"({"base": "lab_on_a_base.superdex_lab"})");
