@@ -18,6 +18,8 @@ Unlike independent rigid bodies, an articulated actor has a set of **generalized
 
 The overall structure of the articulation is a rooted tree, where rigid bodies called links form the vertices of the tree graph, while the edges are joints.
 There is also a root joint, connecting the root link to the articulation's root frame, defined by the actor's [`worldFromRoot`](pathname:///generated/api/latest/cpp/structsuperdex_1_1ArticulatedActorParams.html) transform.
+The root joint's DoFs come first in the articulated pose. They are measured from this root frame (`GetRootTransform`) through the root joint's frames, not from the world.
+For a `Free` root, the experimental `GetArticulatedRootDofsFromLinkTransform` gives the root DoFs that place the root link at a world transform.
 Different types of joints have different configurations, e.g., a revolute joint has a single scalar angle parameterizing its possible configurations, while a spherical joint's configuration is defined by a general rotation in $\mathrm{SO}(3)$.
 The complete articulated configuration $q$ is then in the product manifold $\mathcal{Q}$ of all the joint configuration spaces:
 $$
@@ -64,7 +66,7 @@ SuperDex Physics supports six joint types:
 
 | Joint Type | Enum Value | DoFs | Description |
 |------------|------------|------|-------------|
-| **Free** | `Free` | 6 | Unrestricted motion (3 translational + 3 rotational). Typically used for the root link of a floating-base system. |
+| **Free** | `Free` | 6 | Unrestricted motion (3 translational followed by 3 rotational). Typically used for the root link of a floating-base system. |
 | **Spherical** | `Spherical` | 3 | Three rotational degrees of freedom (ball-and-socket joint). Rotation is parameterized as a rotation vector. |
 | **Revolute** | `Revolute` | 1 | Single rotational degree of freedom around a specified axis (hinge joint). |
 | **Prismatic** | `Prismatic` | 1 | Single translational degree of freedom along a specified axis (slider joint). |
