@@ -161,7 +161,39 @@ class Window:
         episodes: Sequence[Mapping],
         record_names: Sequence[str],
         record_widths: Sequence[int],
+        *,
+        include_policy_mean: bool = True,
+        obs_dim: int = 0,
+        action_dim: int = 0,
+        include_expert: bool = False,
     ) -> Window:
+        if not episodes:
+            rec_dim = sum(record_widths)
+            arrays: dict[str, np.ndarray] = {
+                "episode.id": np.zeros(0, np.int64),
+                "episode.t0": np.zeros(0, np.int64),
+                "episode.steps": np.zeros(0, np.int64),
+                "episode.outcome": np.zeros(0, np.int64),
+                "episode.policy_version": np.zeros(0, np.int64),
+                "obs.actor": np.zeros((0, obs_dim), np.float32),
+                "act.exec": np.zeros((0, action_dim), np.float32),
+                "driver": np.zeros(0, np.uint8),
+                "valid.transition": np.zeros(0, bool),
+                "reward": np.zeros(0, np.float32),
+            }
+            if include_policy_mean:
+                arrays["act.mean"] = np.zeros((0, action_dim), np.float32)
+            if include_expert:
+                arrays["act.expert"] = np.zeros((0, action_dim), np.float32)
+            arrays.update(
+                split(
+                    np.zeros((0, rec_dim), np.float32),
+                    "rec.",
+                    record_names,
+                    record_widths,
+                )
+            )
+            return cls(arrays)
         pieces = sorted(episodes, key=lambda e: (e["episode"], e["t0"]))
         arrays = {
             f"episode.{name}": np.asarray([e[key] for e in pieces], np.int64)
@@ -181,7 +213,12 @@ class Window:
             ("reward", "reward"),
         ):
             arrays[name] = np.concatenate([e[key] for e in pieces])
-        for key, name in (("policy_mean", "act.mean"), ("expert", "act.expert")):
+        optional = (
+            (("policy_mean", "act.mean"), ("expert", "act.expert"))
+            if include_policy_mean
+            else (("expert", "act.expert"),)
+        )
+        for key, name in optional:
             if all(e.get(key) is not None for e in pieces):
                 arrays[name] = np.concatenate([e[key] for e in pieces])
         records = np.concatenate([e["record"] for e in pieces])

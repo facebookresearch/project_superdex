@@ -348,7 +348,12 @@ class Ppo:
             alg.storage = RolloutStorage(
                 "rl", N, T, obs[0], [self.spec.action_dim], self.device
             )
-        taken = np.arange(T)[:, None] < grid.lengths
+        raw_taken = getattr(grid, "taken", None)
+        taken = (
+            raw_taken
+            if isinstance(raw_taken, np.ndarray)
+            else np.arange(T)[:, None] < grid.lengths
+        )
         started: dict[str, float] = {}
         if warm and self.warm_start is not None and self.start_iteration is None:
             rows = self._tensor(np.flatnonzero((taken & ~invalid).reshape(-1)))

@@ -67,7 +67,7 @@ from superdex.learning.common.checkpoints import REPLAY
 from superdex.learning.common.distributed import gather
 from superdex.learning.common.episodes import EpisodeLog
 from superdex.learning.common.evaluation import success_rate, wilson
-from superdex.learning.common.grid import Grid
+from superdex.learning.common.grid import EVAL_FIRST as EVAL_FIRST, Grid
 from superdex.learning.common.hang import dump_stacks, HangWatchdog
 from superdex.learning.common.log import RunLog, Sink
 from superdex.learning.common.records import Window, WindowBuilder
@@ -81,9 +81,6 @@ logger: logging.Logger = logging.getLogger(__name__)
 
 EPISODE_STRIDE: int = 1 << 40
 """Each rank's training episode IDs start at rank * EPISODE_STRIDE."""
-
-EVAL_FIRST: int = 1 << 60
-"""The first evaluation episode ID, past every rank's training IDs."""
 
 TRACE_FILE_BYTES: int = 4 << 20
 """A rank's trace goes on in a new file past this size (uncompressed), which keeps each file quick

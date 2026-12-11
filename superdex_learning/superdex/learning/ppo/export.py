@@ -44,6 +44,7 @@ from rsl_rl.modules import (
     HeteroscedasticGaussianDistribution,
 )
 from superdex.lab.artifacts.export_mlp import dense, write_policy
+from superdex.learning.common.export import build_mlp_policy, extract_mlp_layers
 from superdex.learning.common.run import input_features
 from torch import nn
 
@@ -56,14 +57,6 @@ class PolicyNetwork(Protocol):
     def policy_network(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """The policy file's groups and layers."""
         ...
-
-
-_ACTIVATIONS: dict[type[nn.Module], str] = {
-    nn.ELU: "elu",
-    nn.ReLU: "relu",
-    nn.SiLU: "silu",
-    nn.Identity: "identity",
-}
 
 
 def actor_std(actor: MLPModel) -> torch.Tensor:
@@ -135,17 +128,19 @@ def actor_policy(
     if isinstance(actor, PolicyNetwork):
         return None
     deviation = _std_range(actor)
-    layers, mean, std = _mlp(actor)
+    mean, std = _obs_norm(actor)
     scale = np.asarray(action_scale, np.float64)
-    policy = sdl.MlpPolicy(
-        list(inputs),
-        list(outputs),
-        [(w, b.tolist(), a) for w, b, a in layers],
-        [] if mean is None else mean.tolist(),
-        [] if std is None else std.tolist(),
-        scale.tolist(),
-        std=None if deviation is None else ("clampedStd", *deviation),
-        input_signatures=list(signatures),
+    policy = build_mlp_policy(
+        actor.mlp,
+        inputs,
+        outputs,
+        obs_mean=mean,
+        obs_std=std,
+        action_scale=scale,
+        std_spec=None if deviation is None else ("clampedStd", *deviation),
+        input_signatures=signatures,
+        allow_unflatten_tail=True,
+        check_finite=False,
     )
     return policy, _physical_std(actor, scale, deviation)
 
@@ -168,6 +163,15 @@ def _physical_std(
     return (actor_std(actor).double().cpu().numpy() * scale).tolist()
 
 
+def _obs_norm(actor: MLPModel) -> tuple[np.ndarray | None, np.ndarray | None]:
+    norm = actor.obs_normalizer
+    if isinstance(norm, EmpiricalNormalization):
+        return norm.mean.cpu().numpy(), (norm.std + norm.eps).cpu().numpy()
+    if not isinstance(norm, nn.Identity):
+        raise TypeError(f"unsupported observation normalizer {type(norm).__name__}")
+    return None, None
+
+
 def _mlp(
     actor: MLPModel,
 ) -> tuple[
@@ -175,41 +179,7 @@ def _mlp(
 ]:
     """An RSL-RL MLP actor's float32 dense layers (weight, bias, activation), and its
     normalization's mean and denominator (None without a normalizer)."""
-    linears, activations = _layers(actor.mlp)
-    layers = [
-        (
-            linear.weight.detach().cpu().numpy(),
-            linear.bias.detach().cpu().numpy(),
-            activation,
-        )
-        for linear, activation in zip(linears, activations)
-    ]
-    norm = actor.obs_normalizer
-    if isinstance(norm, EmpiricalNormalization):
-        return layers, norm.mean.cpu().numpy(), (norm.std + norm.eps).cpu().numpy()
-    if not isinstance(norm, nn.Identity):
-        raise TypeError(f"unsupported observation normalizer {type(norm).__name__}")
-    return layers, None, None
-
-
-def _layers(mlp: nn.Sequential) -> tuple[list[nn.Linear], list[str]]:
-    """Linear layers and the activation after each: RSL-RL's Linear, act, ..., Linear, and the
-    Unflatten of a distribution with several outputs per action dimension."""
-    modules = list(mlp)
-    if isinstance(modules[-1], nn.Unflatten):
-        modules.pop()
-    linears: list[nn.Linear] = []
-    activations: list[str] = []
-    for module in modules:
-        if isinstance(module, nn.Linear):
-            linears.append(module)
-            activations.append("identity")
-        elif type(module) in _ACTIVATIONS and linears and activations[-1] == "identity":
-            if isinstance(module, nn.ELU) and module.alpha != 1.0:
-                raise TypeError("the policy file's ELU has alpha 1")
-            activations[-1] = _ACTIVATIONS[type(module)]
-        else:
-            raise TypeError(f"unsupported MLP module {module}")
-    if type(modules[-1]) is not nn.Linear:
-        raise TypeError("the actor's last layer must be linear")
-    return linears, activations
+    extracted = extract_mlp_layers(actor.mlp, allow_unflatten_tail=True)
+    layers = [(w, np.asarray(b, dtype=np.float32), act) for w, b, act in extracted]
+    mean, std = _obs_norm(actor)
+    return layers, mean, std

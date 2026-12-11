@@ -18,6 +18,7 @@ import numpy as np
 from superdex.lab import DRIVER_POLICY, FAILURE, NONFINITE, RUNNING, TIME_LIMIT
 from superdex.learning.common.episodes import EpisodeLog
 from superdex.learning.common.grid import Grid
+from superdex.learning.common.records import Window
 from superdex.learning.common.run import nonfinite_causes
 
 OBS = [("o", 2)]
@@ -50,7 +51,7 @@ def event(episode: int, t0: int, states: list[float], outcome: int = RUNNING) ->
 
 
 def grid(steps: int = 3, envs: int = 2) -> Grid:
-    return Grid(steps, 100, OBS, envs, ACT)
+    return Grid(steps, 100, OBS, envs, ACT, terms=(0, 0, 0))
 
 
 class GridTest(unittest.TestCase):
@@ -389,3 +390,98 @@ class EpisodeLogTest(unittest.TestCase):
         self.assertEqual(
             len([k for k in summary if k.startswith("Solver/capped_residual/")]), 12
         )
+
+    def test_opt_in_adapter_fields_terminal_copy_cut_last_and_keep_copy(self) -> None:
+        # terms=None skips term writes even when the event carries non-empty term arrays.
+        g = Grid(
+            7,
+            100,
+            OBS,
+            envs=2,
+            action_dim=ACT,
+            critic_dim=0,
+            terms=None,
+            max_steps=2,
+            store_policy_mean=True,
+            store_driver=True,
+            store_terminal=True,
+            bootstrap_done_at_max_steps=False,
+        )
+        e0 = event(100, 0, [0.0, 1.0, 2.0], FAILURE)
+        e0["reward_terms"] = np.ones((2, 13), np.float32)
+        e0["metrics"] = np.ones((2, 4), np.float32)
+        e0["curriculum"] = np.ones(3, np.float32)
+        e0["policy_mean"] = np.array([[0.25], [0.5]], np.float32)
+        e2 = event(102, 0, [10.0, 11.0], RUNNING)
+        e1 = event(101, 0, [20.0, 21.0, 22.0, 23.0], TIME_LIMIT)
+        g.add(e0)
+        g.add(e2)
+        g.add(e1)
+        g.finish(3)
+
+        # _keep(3) on an oversized grid (rounds < steps) copies slices to free the base buffer.
+        self.assertIsNone(g.obs.base)
+        g_near = Grid(5, 100, OBS, envs=2, action_dim=ACT, terms=None)
+        g_near.add(e0)
+        g_near.add(e2)
+        g_near.add(e1)
+        g_near.finish(3)
+        self.assertIsNone(g_near.obs.base)
+        self.assertFalse(g.ragged)
+        self.assertTrue(g.taken.all())
+        assert g.policy_mean is not None and g.driver is not None
+        np.testing.assert_allclose(g.policy_mean[:2, 0], e0["policy_mean"])
+        self.assertTrue((g.driver == DRIVER_POLICY).all())
+
+        # bootstrap_done_at_max_steps=False keeps FAILURE at max_steps=2 terminal, not time_out.
+        self.assertFalse(bool(g.time_out[1, 0]))
+        self.assertTrue(bool(g.time_out[2, 1]))
+
+        # terminal_obs is an owned 1D copy (never shares memory with event["observation"]).
+        self.assertIn((1, 0), g.terminal_obs)
+        self.assertFalse(np.shares_memory(g.terminal_obs[(1, 0)], e0["observation"]))
+        np.testing.assert_array_equal(g.terminal_obs[(1, 0)], e0["observation"][-1])
+        self.assertEqual(g.terminal_critic, {})
+
+        # cut_last deep-copies and prunes cut terminal keys without mutating parent grid.
+        cut = g.cut_last(np.array([False, True]))
+        self.assertNotIn((2, 1), cut.terminal_obs)
+        self.assertIn((2, 1), g.terminal_obs)
+
+        # store_policy_mean=True and store_driver=True raise at finish() if omitted.
+        g_missing = Grid(2, 100, OBS, 1, ACT, store_policy_mean=True)
+        ev_no_mean = event(100, 0, [0.0, 1.0, 2.0], RUNNING)
+        ev_no_mean["policy_mean"] = None
+        g_missing.add(ev_no_mean)
+        with self.assertRaisesRegex(ValueError, "policy_mean"):
+            g_missing.finish(2)
+
+        g_no_drv = Grid(2, 100, OBS, 1, ACT, store_driver=True)
+        ev_no_drv = event(100, 0, [0.0, 1.0, 2.0], RUNNING)
+        ev_no_drv.pop("driver")
+        g_no_drv.add(ev_no_drv)
+        with self.assertRaisesRegex(ValueError, "driver"):
+            g_no_drv.finish(2)
+
+        # Empty Window.from_episodes([]) preserves obs_dim/action_dim and optional columns.
+        empty_w = Window.from_episodes(
+            [], ["r"], [3], obs_dim=4, action_dim=2, include_policy_mean=True
+        )
+        self.assertEqual(empty_w.num_episodes, 0)
+        self.assertEqual(empty_w.num_steps, 0)
+        self.assertEqual(empty_w["obs.actor"].shape, (0, 4))
+        self.assertEqual(empty_w["act.exec"].shape, (0, 2))
+        self.assertEqual(empty_w["act.mean"].shape, (0, 2))
+        self.assertEqual(empty_w["rec.r"].shape, (0, 3))
+
+        # Piece.solver is retained even when terms=None; store_* properties are public.
+        g_solver = Grid(
+            3, 100, OBS, envs=1, action_dim=ACT, terms=None, store_terminal=True
+        )
+        self.assertFalse(g_solver.store_terms)
+        self.assertTrue(g_solver.store_terminal)
+        e_sol = event(100, 0, [0.0, 1.0, 2.0, 3.0], TIME_LIMIT)
+        e_sol["solver"] = {"capped_steps": 2}
+        g_solver.add(e_sol)
+        g_solver.finish(3)
+        self.assertEqual(g_solver.pieces[0].solver, {"capped_steps": 2})

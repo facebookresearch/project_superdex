@@ -335,7 +335,7 @@ class DaggerPpo:
             grid.action / self.scale, nan=0.0, posinf=0.0, neginf=0.0
         )
         invalid = grid.invalid
-        taken = np.arange(T)[:, None] < grid.lengths
+        taken = grid.taken
         if alg.storage.num_transitions_per_env != T or alg.storage.num_envs != N:
             alg.storage = RolloutStorage(
                 "rl", N, T, obs[0], [self.spec.action_dim], ppo.device
