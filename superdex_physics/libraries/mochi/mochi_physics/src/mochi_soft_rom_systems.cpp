@@ -42,6 +42,7 @@
 #include "mochi_hyper_reduction.h"
 
 #include <algorithm>
+#include <cstring>
 #include <functional>
 #include <iterator>
 #include <limits>
@@ -491,21 +492,6 @@ void mochi::rom::RecordRomRigidTransform(
 void mochi::rom::RecordingPipeline(entt::registry& reg, Span<entt::entity const> entities) {
   ecs::InvokeForEach(&RecordRomAmplitudes, reg, entities);
   ecs::InvokeForEach(&RecordRomRigidTransform, reg, entities);
-}
-
-/***************************************************************************
-  Static functions needed by ROM pipelines
-*/
-
-static void ResolveDisplacementOnAllNodes(entt::registry& reg, Span<entt::entity const> entities) {
-  ecs::InvokeForEach(&rom::linear::ResolveDisplacement</*kForceUseAllNodes*/ true>, reg, entities);
-}
-
-static void ResolveDisplacementAndJacobianOnActiveNodes(
-    entt::registry& reg,
-    Span<entt::entity const> entities) {
-  ecs::InvokeForEach(
-      &rom::linear::ResolveDisplacementAndJacobian</*kForceUseAllNodes*/ false>, reg, entities);
 }
 
 /**************************************************************************
@@ -1296,11 +1282,15 @@ void mochi::rom::PreStagePipeline(entt::registry& reg, Span<entt::entity const> 
     return;
   }
   MOCHI_PROFILE_SCOPE();
-  // IMPORTANT: below the order matters because (c) depends on (b) which depends on (a)
+  // IMPORTANT: below the order matters because (c) depends on (b) which depends on (a). (c) also
+  // resolves the Jacobian that ROMs with a fixed rigid transform keep for the whole stage.
 
   ecs::InvokeForEach(&ComputeFomStateAtStageStart, reg, entities); // (a)
   ecs::InvokeForEach(&PreStagePrepareState, reg, entities); // (b)
-  ResolveDisplacementAndJacobianOnActiveNodes(reg, entities); // (c)
+  ecs::InvokeForEach(
+      &rom::linear::ResolveDisplacementAndJacobian</*kForceUseAllNodes*/ false>,
+      reg,
+      entities); // (c)
 }
 
 /**************************************************************************
@@ -1371,8 +1361,18 @@ void mochi::rom::UpdateCurrentRomVelocity(
 }
 
 static void PostNewSolutionPipelineImpl(entt::registry& reg, Span<entt::entity const> entities) {
-  // Only need to resolve on the active nodes.
-  ResolveDisplacementAndJacobianOnActiveNodes(reg, entities);
+  // Only need to resolve on the active nodes. With the rigid transform fixed in the solve, the
+  // Jacobian resolved by PreStagePipeline only depends on the rigid transform, the basis and the
+  // active nodes, which don't change within the stage, so only the displacements need resolving.
+  for (entt::entity e : entities) {
+    if (ecs::Has<TagRomActorFixRigidTransformInSolve>(reg, e)) {
+      ecs::TryInvokeOnEntity(
+          &rom::linear::ResolveDisplacement</*kForceUseAllNodes*/ false>, reg, e);
+    } else {
+      ecs::TryInvokeOnEntity(
+          &rom::linear::ResolveDisplacementAndJacobian</*kForceUseAllNodes*/ false>, reg, e);
+    }
+  }
 
   // Update the current velocity of the ROM in reduced coordinates
   ecs::InvokeForEach(&UpdateCurrentRomVelocity, reg, entities);
@@ -1434,10 +1434,31 @@ void mochi::rom::PostStagePipeline(entt::registry& reg, Span<entt::entity const>
   }
   MOCHI_PROFILE_SCOPE();
 
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+  // New solutions keep the stage-start Jacobian of ROMs with a rigid transform fixed in the solve,
+  // so resolving it again must not change it.
+  for (entt::entity e : entities) {
+    if (ecs::HasAll<TagRomActor, TagRomActorFixRigidTransformInSolve>(reg, e)) {
+      auto const& jacobian = ecs::Get<CRomJacobian const>(reg, e).Get<CRomJacobian::DenseT>();
+      CRomJacobian::DenseT const stageStartJacobian = jacobian;
+      ecs::InvokeOnEntity(
+          &rom::linear::ResolveDisplacementAndJacobian</*kForceUseAllNodes*/ false>, reg, e);
+
+      for (int r = 0; r < jacobian.Rows(); ++r) {
+        for (int c = 0; c < jacobian.Cols(); ++c) {
+          MOCHI_ASSERT_VERBOSE(
+              std::memcmp(&jacobian(r, c), &stageStartJacobian(r, c), sizeof(real)) == 0,
+              "The Jacobian of ROMs with a rigid transform fixed in the solve must not change within a stage.");
+        }
+      }
+    }
+  }
+#endif // MOCHI_ASSERT_VERBOSE_ENABLED
+
   // Resolve displacement on the full mesh. This is required so that the FOM displacements and
   // velocities at StepEnd are correct in all nodes, which is in turn required for (at least)
   // rendering and multi-step time integration with dynamic hyper-reduction.
-  ResolveDisplacementOnAllNodes(reg, entities);
+  ecs::InvokeForEach(&rom::linear::ResolveDisplacement</*kForceUseAllNodes*/ true>, reg, entities);
 
   ecs::InvokeForEach(
       &ComputeCurrentFomVelocityAndPushCurrentStateToIntegrationStages, reg, entities);

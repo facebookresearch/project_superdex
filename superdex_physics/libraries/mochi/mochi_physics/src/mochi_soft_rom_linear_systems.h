@@ -92,8 +92,9 @@ void ResolveDisplacement(
       displacements.value);
 }
 
+// Not inlined, so that callers get the same bits from equal inputs (see rom::PostStagePipeline).
 template <bool kForceUseAllNodes>
-void ResolveDisplacementAndJacobian(
+MOCHI_NO_INLINE void ResolveDisplacementAndJacobian(
     ecs::RequiredTag<TagRomActor>,
     ecs::OptionalTag<TagRomActorFixRigidTransformInSolve> isRigidTransformFixedInSolve,
     CRomLinearBasis const& basis,
