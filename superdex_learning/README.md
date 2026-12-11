@@ -52,11 +52,15 @@ the deterministic policy for `superdex_eval --policy` (an app of the Lab CMake b
 
 ## Evaluate and record
 
-- `eval_every` N evaluates the deterministic policy every N iterations (and at the last) on
-  `eval_episodes` fixed episodes and logs `eval/success_reset` with its Wilson 95% bounds to
-  `log.jsonl` and `tensorboard/`. `superdex-train --eval_only --log_dir RUN` evaluates a run's
-  latest checkpoint into `RUN/eval.json`; `superdex_eval` scores any policy file, a row per
-  episode.
+- With `eval_every` N, every N iterations (and at the last) the deterministic policy plays
+  `eval_episodes` fixed episodes, and `log.jsonl` and `tensorboard/` get `eval/success_reset` (the
+  share that end with the Success outcome, with its Wilson 95% bounds). Many labs never give that
+  outcome: their episodes end at a time limit and a metric scores success, so it can read 0 for a
+  policy that does the task. Runs of one lab therefore also get the episodes scored as
+  `superdex_eval` scores them: `eval/<metric>`, each metric's mean over the episodes, and, for labs
+  that set a `successMetric`, `eval/success_metric_rate` (the share above 0.5). A metric whose mean
+  is not finite is left out. `superdex-train --eval_only --log_dir RUN` evaluates a run's latest
+  checkpoint into `RUN/eval.json`; `superdex_eval` scores any policy file, a row per episode.
 - `record_every` N records every N-th checkpoint the worker takes while the run trains, in a
   low-priority process that training never waits for (common/record_worker.py). It always takes the
   newest checkpoint, so when a recording outlasts the save interval the checkpoints saved meanwhile

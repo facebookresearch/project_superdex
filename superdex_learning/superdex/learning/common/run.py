@@ -740,7 +740,13 @@ class Runner:
         bounds. They start from task resets: evaluations use the globals' eval values. With
         several ranks every rank evaluates its own lab (`lab_index`, set for runs whose ranks run
         different labs), and the counts pool over the labs, one rank per lab (ranks of one lab
-        evaluate the same episodes); ``eval/success_reset/<lab>`` is each lab's."""
+        evaluate the same episodes); ``eval/success_reset/<lab>`` is each lab's.
+
+        ``eval/success_reset`` counts the episodes that end with the Success outcome, which many
+        labs never give (their tasks end at a time limit and score success in a metric), so it can
+        read 0 for a policy that does the task. Runs of one lab also log the episodes' scores
+        (`_eval_scores`): each metric's mean and, for labs with a ``successMetric``, its success
+        rate."""
         policy = self.algorithm.policy(
             os.path.join(self.out, f"eval_rank{self.rank}.superdex_policy"), False
         )
@@ -772,6 +778,31 @@ class Runner:
         if len(labs) > 1:
             for lab, (s, n) in sorted(labs.items()):
                 out[f"eval/success_reset/{self.lab_names[lab]}"] = s / max(n, 1.0)
+        else:
+            out.update(self._eval_scores())
+        return out
+
+    def _eval_scores(self) -> dict[str, float]:
+        """The evaluation episodes scored as superdex_eval scores them (`Collector.eval_summary`):
+        ``eval/<metric>``, each metric's mean over the episodes, reduced per episode as the lab
+        says, and ``eval/success_metric_rate``, the share of episodes whose lab ``successMetric``
+        is above 0.5, for labs that set one (none for the others). A metric whose mean is not
+        finite is left out, so the log gains no NaN or inf; the native scorer refuses to write a
+        non-finite mean at all (OverflowError), and then this evaluation logs none of these keys
+        rather than stopping the run. For runs of one lab only; the ranks evaluate the same
+        episodes."""
+        try:
+            summary = json.loads(self.collector.eval_summary()[0])
+        except OverflowError as e:
+            logger.warning("evaluation scores not logged: %s", e)
+            return {}
+        out = {
+            f"eval/{name}": float(mean)
+            for name, mean in summary.get("metrics", {}).items()
+            if isinstance(mean, (int, float)) and math.isfinite(mean)
+        }
+        if str(summary.get("successSource", "")).startswith("metric:"):
+            out["eval/success_metric_rate"] = float(summary["successRate"])
         return out
 
     def evaluate_episodes(self, zero: bool = False) -> dict[str, Any]:
