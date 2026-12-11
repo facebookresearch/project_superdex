@@ -19,6 +19,7 @@
 #include <superdex_robotics/utils/bot_utils.h>
 #include <superdex_robotics/utils/file_utils.h>
 
+#include <mochi_physics/mochi_physics_experimental.h>
 #include <mochi_physics/utils/mochi_physics_reflection.generated.h>
 
 #include <algorithm>
@@ -310,28 +311,16 @@ Span<real const> ControllerMochiArticulatedPose::ComputeOutput(
         error,
         "ControllerMochiArticulatedPose poseDofs size does not match non-root DOF count");
     MOCHI_ERROR_RETURN(error, {});
-    MOCHI_ERROR_IF(
-        (_rootTransDofsCount != 0 && _rootTransDofsCount != 3) ||
-            (_rootRotDofsCount != 0 && _rootRotDofsCount != 3),
-        error,
-        "ControllerMochiArticulatedPose: poseDofs path requires a Free, Spherical, or Hard root joint");
-    MOCHI_ERROR_RETURN(error, {});
 
-    int offset = 0;
-    if (_rootTransDofsCount == 3) {
-      Real3 t = target.worldFromRoot.GetTranslation();
-      _combinedDofs[offset++] = t[0];
-      _combinedDofs[offset++] = t[1];
-      _combinedDofs[offset++] = t[2];
-    }
-    if (_rootRotDofsCount == 3) {
-      Real3 r = target.worldFromRoot.GetRotation().ToRotationVector();
-      _combinedDofs[offset++] = r[0];
-      _combinedDofs[offset++] = r[1];
-      _combinedDofs[offset++] = r[2];
+    // The root joint's DOFs are measured from the actor's root transform, not from the world. A
+    // Hard root has none, and its root link stays where the actor's root transform places it.
+    if (rootDofCount > 0) {
+      mochi::experimental::GetArticulatedRootDofsFromLinkTransform(
+          actor, target.worldFromRoot, Span<real>(_combinedDofs.data(), rootDofCount), error);
+      MOCHI_ERROR_RETURN(error, {});
     }
     for (int i = 0; i < isize(target.poseDofs); ++i) {
-      _combinedDofs[offset + i] = target.poseDofs[i];
+      _combinedDofs[rootDofCount + i] = target.poseDofs[i];
     }
 
     if (_needsReset) {

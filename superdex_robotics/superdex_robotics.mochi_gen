@@ -850,7 +850,8 @@ struct bots::ControllerMochiArticulatedPoseTarget {
   TransformRT worldFromRoot;
   // @brief Per-link LocalToParent transforms
   DynamicArray<TransformRT> localToParentTransforms;
-  // @brief Non-root joint DOFs; root DOFs are derived from worldFromRoot
+  // @brief Non-root joint DOFs; root DOFs are derived from worldFromRoot, which requires a Free or
+  // Hard root joint
   DynamicArray<real> poseDofs;
 };
 

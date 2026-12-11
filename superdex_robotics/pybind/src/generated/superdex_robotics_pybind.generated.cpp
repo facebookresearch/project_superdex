@@ -1096,7 +1096,7 @@ MOCHI_NO_INLINE void Define_bots_ControllerMochiArticulatedPoseTarget(PybindRegi
     .def("__deepcopy__", [](superdex::robotics::ControllerMochiArticulatedPoseTarget const& self, nb::dict) { return superdex::robotics::ControllerMochiArticulatedPoseTarget(self); })
     .def_rw("world_from_root", &superdex::robotics::ControllerMochiArticulatedPoseTarget::worldFromRoot, "Root link pose in world frame")
     .def_prop_rw("local_to_parent_transforms", [](superdex::robotics::ControllerMochiArticulatedPoseTarget& self) -> mochi::DynamicArray<mochi::TransformRT>& { return self.localToParentTransforms; }, [](superdex::robotics::ControllerMochiArticulatedPoseTarget& self, nb::object val) { self.localToParentTransforms = nb::cast<mochi::DynamicArray<mochi::TransformRT>>(val); }, "Per-link LocalToParent transforms")
-    .def_prop_rw("pose_dofs", [](superdex::robotics::ControllerMochiArticulatedPoseTarget& self) -> mochi::DynamicArray<mochi::real>& { return self.poseDofs; }, [](superdex::robotics::ControllerMochiArticulatedPoseTarget& self, nb::object val) { self.poseDofs = nb::cast<mochi::DynamicArray<mochi::real>>(val); }, "Non-root joint DOFs; root DOFs are derived from worldFromRoot")
+    .def_prop_rw("pose_dofs", [](superdex::robotics::ControllerMochiArticulatedPoseTarget& self) -> mochi::DynamicArray<mochi::real>& { return self.poseDofs; }, [](superdex::robotics::ControllerMochiArticulatedPoseTarget& self, nb::object val) { self.poseDofs = nb::cast<mochi::DynamicArray<mochi::real>>(val); }, "Non-root joint DOFs; root DOFs are derived from worldFromRoot, which requires a\nFree or Hard root joint")
   ;
 
 }

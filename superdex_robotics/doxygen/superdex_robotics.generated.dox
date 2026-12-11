@@ -794,7 +794,7 @@
 
 /// @var superdex::robotics::ControllerMochiArticulatedPoseTarget::poseDofs
 ///
-/// @brief Non-root joint DOFs; root DOFs are derived from worldFromRoot
+/// @brief Non-root joint DOFs; root DOFs are derived from worldFromRoot, which requires a Free or Hard root joint
 ///
 
 /// @class superdex::robotics::ControllerMochiArticulatedPose

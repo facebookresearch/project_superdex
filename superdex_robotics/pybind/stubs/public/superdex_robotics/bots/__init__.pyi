@@ -1884,7 +1884,10 @@ class ControllerMochiArticulatedPoseTarget:
     ) -> None: ...
     @property
     def pose_dofs(self) -> mochi_physics.DynamicArrayReal:
-        """Non-root joint DOFs; root DOFs are derived from worldFromRoot"""
+        """Non-root joint DOFs; root DOFs are derived from worldFromRoot, which requires
+        a
+        Free or Hard root joint
+        """
     @pose_dofs.setter
     def pose_dofs(self, value: mochi_physics.ArrayLikeReal) -> None: ...
     @overload
