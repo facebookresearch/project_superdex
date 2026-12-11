@@ -32,14 +32,42 @@ class USuperDexPoseableComponent;
 struct FSuperDexPose;
 
 /**
- * A bot's link geometry, as a pose target is built against it (see
- * UController_MochiArticulatedPose::BuildPoseTarget). Per link, in nominal bot units: the joint's
- * offset in its parent link (parentLinkFromJoint), and the link origin's offset from the joint
- * expressed in the link frame. A link's translation in its parent is then
- * Scale * (JointOffset + R * LinkOffset) for its local rotation R. Used for an incoming
- * FSuperDexPose on another bot than Bot (such as another bot of its skeleton).
+ * A bot's joints and link geometry, as a pose target is built against it (see
+ * UController_MochiArticulatedPose::BuildPoseTarget).
+ *
+ * Joints: the joint names and the DOFs a pose of the bot holds, so that a pose on any bot with the
+ * same joints (the bot itself, or another bot of its skeleton) drives it through its joint
+ * positions.
+ *
+ * Links, for poses on bots with other joints: per link, in nominal bot units, the joint's offset in
+ * its parent link (parentLinkFromJoint), and the link origin's offset from the joint expressed in
+ * the link frame. A link's translation in its parent is then Scale * (JointOffset + R * LinkOffset)
+ * for its local rotation R.
  */
 struct SUPERDEXTELEOP_API FMochiArticulatedPoseGeometry {
+  /** The name of every joint, in link order (joint i joins link i to its parent). */
+  TArray<FName> JointNames;
+
+  /**
+   * Per non-root DOF, in the bot's DOF order (FSuperDexPose::DofPositions): whether it is
+   * prismatic, so its position scales with the bot.
+   */
+  TArray<bool> PrismaticDofs;
+
+  /**
+   * Whether the native controller takes joint position targets for the bot: its root joint is
+   * Free, whose DOFs come from the root transform, or Hard, which has none. Poses hold the DOFs of
+   * any other root joint, so those bots keep link transform targets.
+   */
+  bool bSupportsDofTargets = false;
+
+  /**
+   * Whether a pose on PoseBot drives the bot through its joint positions: the bot takes joint
+   * position targets, and PoseBot is the bot or has the same joint names and DOF count. Remembers
+   * the last bot it checked; call on the game thread.
+   */
+  bool AcceptsJointPositionsOf(const UMochiArticulationBase* PoseBot) const;
+
   /**
    * Per link: the joint's offset in its parent link, the link origin's offset from the joint, and
    * the uniform scale applied to both.
@@ -51,10 +79,15 @@ struct SUPERDEXTELEOP_API FMochiArticulatedPoseGeometry {
   /** The bot asset of the geometry. Poses on it give the link translations themselves. */
   const UMochiArticulationBase* Bot = nullptr;
 
-  /** Empty offsets when the prefab's link and joint counts disagree. */
+  /** Empty offsets and joints when the prefab's link and joint counts disagree. */
   static FMochiArticulatedPoseGeometry FromBotPrefab(
       const superdex::robotics::BotPrefab& Prefab,
       double InScale);
+
+ private:
+  /** The last bot AcceptsJointPositionsOf checked, and its answer. */
+  mutable const UMochiArticulationBase* CheckedPoseBot = nullptr;
+  mutable bool bCheckedPoseBotAccepted = false;
 };
 
 /** Result of building a pose target from an FSuperDexPose. */
@@ -189,10 +222,14 @@ class SUPERDEXTELEOP_API UController_MochiArticulatedPose : public USuperDexBotC
 
   /**
    * Build the target that poses a bot like Pose, rooted at Pose.SkeletonRootToVrRoot under
-   * VrRootToWorld (whose scale is ignored). The links take their rotations relative to their
-   * parents at the pose's joint positions; their translations are those too, at the geometry's
-   * scale, if the pose is on the geometry's bot, or else come from the geometry. Call on the game
-   * thread: see TickController.
+   * VrRootToWorld (whose scale is ignored).
+   *
+   * A pose on a bot with the bot's joints (FMochiArticulatedPoseGeometry::AcceptsJointPositionsOf)
+   * gives its joint positions (Target::poseDofs; prismatic ones at the geometry's scale): Mochi
+   * derives every tracking target from them. Any other pose gives link transforms
+   * (Target::localToParentTransforms): the links take their rotations relative to their parents at
+   * the pose's joint positions, and their translations from the geometry. Call on the game thread:
+   * see TickController.
    */
   static EMochiPoseTargetResult BuildPoseTarget(
       const FSuperDexPose& Pose,
@@ -244,14 +281,26 @@ class SUPERDEXTELEOP_API UController_MochiArticulatedPose : public USuperDexBotC
   void CacheBotGeometry(const USuperDexBotComponent* Component);
 
   /**
-   * The world transforms of a target's links on an articulated actor: its root transform composed
-   * down the actor's link tree, as ControllerMochiArticulatedPose::ComputeOutput composes them.
-   * Fails if the target does not have one transform per link. Call on the Mochi thread.
+   * The world transforms of a link-transform target's links on an articulated actor: its root
+   * transform composed down the actor's link tree, as ControllerMochiArticulatedPose::ComputeOutput
+   * composes them. Fails if the target does not have one transform per link. Call on the Mochi
+   * thread.
    */
   static void ComputeTargetWorldFromLinks(
       const mochi::Actor* ArticulatedActor,
       const superdex::robotics::ControllerMochiArticulatedPose::Target& Target,
       mochi::DynamicArray<mochi::TransformRT>& OutWorldFromLinks,
+      mochi::Error& Error);
+
+  /**
+   * Teleport an articulated actor to a target at rest (see TeleportArticulatedActor), whichever
+   * form the target takes: a joint position target with the root DOFs that place its root link at
+   * the target's root (mochi::experimental::GetArticulatedRootDofsFromLinkTransform; a Hard root
+   * has none). Call on the Mochi thread.
+   */
+  static void TeleportToTarget(
+      mochi::Actor* ArticulatedActor,
+      const superdex::robotics::ControllerMochiArticulatedPose::Target& Target,
       mochi::Error& Error);
 
  protected:

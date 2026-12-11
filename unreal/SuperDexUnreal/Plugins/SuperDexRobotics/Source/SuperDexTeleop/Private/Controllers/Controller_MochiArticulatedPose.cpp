@@ -19,12 +19,15 @@
 #include "SuperDexTeleopModule.h"
 
 #include "ISuperDexRoboticsModule.h"
+#include "MochiArticulationUtil.h"
 #include "MochiConversions.h"
 #include "MochiPhysicsModule.h"
 #include "SuperDexBot.h"
 #include "SuperDexBotComponent.h"
 #include "SuperDexPoseFunctionLibrary.h"
 #include "SuperDexPoseableComponent.h"
+
+#include <mochi_physics/mochi_physics_experimental.h>
 
 namespace {
 mochi::DynamicArray<mochi::PoseTrackingParams> ConvertTrackingArray(
@@ -55,17 +58,60 @@ FMochiArticulatedPoseGeometry FMochiArticulatedPoseGeometry::FromBotPrefab(
   FMochiArticulatedPoseGeometry Out;
   Out.Scale = InScale;
   const int NumLinks = mochi::isize(Prefab.links);
-  if (mochi::isize(Prefab.joints) != NumLinks) {
+  if (mochi::isize(Prefab.joints) != NumLinks || NumLinks == 0) {
     return Out;
   }
   Out.JointOffsets.SetNum(NumLinks);
   Out.LinkOffsets.SetNum(NumLinks);
+  Out.JointNames.SetNum(NumLinks);
   for (int i = 0; i < NumLinks; ++i) {
     const mochi::TransformRT& JointToLink = Prefab.links[i].parentJointFromLink;
     Out.JointOffsets[i] = Prefab.joints[i].parentLinkFromJoint.GetTranslation();
     Out.LinkOffsets[i] = JointToLink.GetRotation().GetConjugate() * JointToLink.GetTranslation();
+    Out.JointNames[i] = FName(UTF8_TO_TCHAR(std::string(Prefab.joints[i].name).c_str()));
+  }
+
+  // The DOFs of a pose of the bot (FSuperDexPose::DofPositions): those of every joint but a Free
+  // root's, whose DOFs the native controller takes from the root transform. A Hard root has none.
+  // Any other root's DOFs are in the pose, which places it through them, not the root transform.
+  const mochi::ArticulatedJointType RootType = Prefab.joints[0].type;
+  Out.bSupportsDofTargets = RootType == mochi::ArticulatedJointType::Free ||
+      RootType == mochi::ArticulatedJointType::Hard;
+  for (int i = 1; i < NumLinks; ++i) {
+    switch (Prefab.joints[i].type) {
+      case mochi::ArticulatedJointType::Revolute:
+        Out.PrismaticDofs.Add(false);
+        break;
+      case mochi::ArticulatedJointType::Prismatic:
+        Out.PrismaticDofs.Add(true);
+        break;
+      case mochi::ArticulatedJointType::Spherical:
+        Out.PrismaticDofs.Append({false, false, false});
+        break;
+      case mochi::ArticulatedJointType::Hard:
+        break;
+      case mochi::ArticulatedJointType::Free:
+      case mochi::ArticulatedJointType::Cycle:
+      case mochi::ArticulatedJointType::Count:
+        // A non-root Free (or other) joint: no joint position targets.
+        Out.bSupportsDofTargets = false;
+        break;
+    }
   }
   return Out;
+}
+
+bool FMochiArticulatedPoseGeometry::AcceptsJointPositionsOf(
+    const UMochiArticulationBase* PoseBot) const {
+  if (PoseBot == nullptr || !bSupportsDofTargets) {
+    return false;
+  }
+  if (PoseBot != CheckedPoseBot) {
+    CheckedPoseBot = PoseBot;
+    bCheckedPoseBotAccepted = PoseBot == Bot ||
+        (PoseBot->GetNumDofs() == PrismaticDofs.Num() && PoseBot->GetJointNames() == JointNames);
+  }
+  return bCheckedPoseBotAccepted;
 }
 
 UController_MochiArticulatedPose::UController_MochiArticulatedPose() {}
@@ -109,6 +155,39 @@ EMochiPoseTargetResult UController_MochiArticulatedPose::BuildPoseTarget(
     const FTransform& VrRootToWorld,
     const FMochiArticulatedPoseGeometry& Geometry,
     superdex::robotics::ControllerMochiArticulatedPose::Target& OutTarget) {
+  if (!USuperDexPoseFunctionLibrary::IsSuperDexPoseOnBot(Pose)) {
+    return EMochiPoseTargetResult::NotOnBot;
+  }
+
+  // Compose world-space root from the skeleton-root-to-vr-root and the source actor's world
+  // transform. Strip the actor's own scale (matching
+  // USuperDexPoseableComponent::OnTickUpdateComponentActorRelativeTransformFromCache) so the bot is
+  // driven from the same VrRoot the mesh uses. The pose's own (hand) scale does not reach the root:
+  // the bot's size is fixed at spawn (USuperDexBotComponent::BotScale).
+  FUnrealToMochiConverter U2M;
+  FTransform UnscaledVrRootToWorld = VrRootToWorld;
+  UnscaledVrRootToWorld.SetScale3D(FVector::OneVector);
+  const FTransform WorldFromRoot = Pose.SkeletonRootToVrRoot * UnscaledVrRootToWorld;
+
+  // A pose on a bot with the bot's joints drives it through its joint positions, as they are:
+  // Mochi derives the link targets from them. Prismatic positions are nominal; the native target
+  // takes them at the bot's scale. A pose with the wrong number of joint positions takes the link
+  // transforms path, which refuses it.
+  if (Geometry.AcceptsJointPositionsOf(Pose.Bot.Get()) &&
+      Pose.DofPositions.Num() == Geometry.PrismaticDofs.Num()) {
+    const int NumDofs = Pose.DofPositions.Num();
+    mochi::DynamicArray<mochi::real> PoseDofs(NumDofs);
+    for (int i = 0; i < NumDofs; ++i) {
+      const double Scale = Geometry.PrismaticDofs[i] ? Geometry.Scale : 1.0;
+      PoseDofs[i] = static_cast<mochi::real>(Pose.DofPositions[i] * Scale);
+    }
+    OutTarget.localToParentTransforms.clear();
+    OutTarget.poseDofs = MoveTemp(PoseDofs);
+    OutTarget.worldFromRoot = U2M.TransformToMochi_RT(WorldFromRoot);
+    return EMochiPoseTargetResult::Built;
+  }
+
+  // Any other pose gives link transforms.
   TArray<FTransform> LinkToParent;
   if (!USuperDexPoseFunctionLibrary::ComputeSuperDexPoseLinkToParentTransforms(
           Pose, LinkToParent) ||
@@ -116,8 +195,6 @@ EMochiPoseTargetResult UController_MochiArticulatedPose::BuildPoseTarget(
     return EMochiPoseTargetResult::NotOnBot;
   }
   const int NumLinks = LinkToParent.Num();
-
-  FUnrealToMochiConverter U2M;
 
   // A pose on the bot gives its link translations too (in nominal bot units, scaled to the bot's
   // scale), prismatic joint motion included. A pose on another bot, such as the OpenXR pose
@@ -141,15 +218,7 @@ EMochiPoseTargetResult UController_MochiArticulatedPose::BuildPoseTarget(
               Rotation, (Geometry.JointOffsets[i] + Rotation * Geometry.LinkOffsets[i]) * Scale);
   }
 
-  // Compose world-space root from the skeleton-root-to-vr-root and the source actor's world
-  // transform. Strip the actor's own scale (matching
-  // USuperDexPoseableComponent::OnTickUpdateComponentActorRelativeTransformFromCache) so the bot is
-  // driven from the same VrRoot the mesh uses. The pose's own (hand) scale does not reach the root:
-  // the bot's size is fixed at spawn (USuperDexBotComponent::BotScale).
-  FTransform UnscaledVrRootToWorld = VrRootToWorld;
-  UnscaledVrRootToWorld.SetScale3D(FVector::OneVector);
-  const FTransform WorldFromRoot = Pose.SkeletonRootToVrRoot * UnscaledVrRootToWorld;
-
+  OutTarget.poseDofs.clear();
   OutTarget.localToParentTransforms = MoveTemp(LocalToParentTransforms);
   OutTarget.worldFromRoot = U2M.TransformToMochi_RT(WorldFromRoot);
   return EMochiPoseTargetResult::Built;
@@ -174,6 +243,38 @@ void UController_MochiArticulatedPose::ComputeTargetWorldFromLinks(
     OutWorldFromLinks[i] = (Parent < 0 ? Target.worldFromRoot : OutWorldFromLinks[Parent]) *
         Target.localToParentTransforms[i];
   }
+}
+
+void UController_MochiArticulatedPose::TeleportToTarget(
+    mochi::Actor* ArticulatedActor,
+    const superdex::robotics::ControllerMochiArticulatedPose::Target& Target,
+    mochi::Error& Error) {
+  if (Target.poseDofs.empty()) {
+    thread_local mochi::DynamicArray<mochi::TransformRT> worldFromTargets;
+    ComputeTargetWorldFromLinks(ArticulatedActor, Target, worldFromTargets, Error);
+    MOCHI_ERROR_RETURN(Error);
+    TeleportArticulatedActor(ArticulatedActor, worldFromTargets, Error);
+    return;
+  }
+  const int NumDofs = ArticulatedActor->GetNumDofs();
+  const int NumRootDofs = NumDofs - mochi::isize(Target.poseDofs);
+  thread_local std::vector<mochi::real> Dofs;
+  Dofs.resize(NumDofs);
+  // A Hard root has no DOFs: its root link stays where the actor's root transform places it.
+  if (NumRootDofs > 0) {
+    mochi::experimental::GetArticulatedRootDofsFromLinkTransform(
+        ArticulatedActor,
+        Target.worldFromRoot,
+        mochi::Span<mochi::real>(Dofs.data(), NumRootDofs),
+        Error);
+    MOCHI_ERROR_RETURN(Error);
+  }
+  std::copy(Target.poseDofs.begin(), Target.poseDofs.end(), Dofs.begin() + NumRootDofs);
+  ArticulatedActor->SetArticulatedPoseFromJoints(Dofs, Error);
+  MOCHI_ERROR_RETURN(Error);
+  thread_local std::vector<mochi::real> ZeroVelocities;
+  ZeroVelocities.assign(NumDofs, 0);
+  ArticulatedActor->SetArticulatedJointVelocities(ZeroVelocities, Error);
 }
 
 void UController_MochiArticulatedPose::CacheBotGeometry(const USuperDexBotComponent* Component) {
@@ -316,7 +417,7 @@ void UController_MochiArticulatedPose::TickController(
         LogSuperDexTeleop,
         Error,
         TEXT(
-            "[UController_MochiArticulatedPose] Pose is on bot %s with %d links but the bot has %d links; not driving the bot."),
+            "[UController_MochiArticulatedPose] Pose is on bot %s with %d links but the bot has %d links and other joints; not driving the bot."),
         *Pose.Bot->GetName(),
         Pose.Bot->GetLinkNames().Num(),
         BotGeometry.JointOffsets.Num());
@@ -377,11 +478,18 @@ bool UController_MochiArticulatedPose::StepController(
 
   mochi::Error Err;
   if (teleportDistanceThreshold > 0.0 || teleportAngleThreshold > 0.0) {
-    thread_local mochi::DynamicArray<mochi::TransformRT> worldFromTargets;
-    ComputeTargetWorldFromLinks(ArticulatedActor, Target, worldFromTargets, Err);
+    // The root link's target: the root transform of a joint position target, or the first link of
+    // a link transform target.
+    mochi::TransformRT RootTargetMochi = Target.worldFromRoot;
+    if (Target.poseDofs.empty()) {
+      thread_local mochi::DynamicArray<mochi::TransformRT> worldFromTargets;
+      ComputeTargetWorldFromLinks(ArticulatedActor, Target, worldFromTargets, Err);
+      if (Err.IsOK()) {
+        RootTargetMochi = worldFromTargets[0];
+      }
+    }
     if (Err.IsOK()) {
-      const FTransform RootTarget =
-          FMochiToUnrealConverter{}.TransformToUnreal(worldFromTargets[0]);
+      const FTransform RootTarget = FMochiToUnrealConverter{}.TransformToUnreal(RootTargetMochi);
       const bool bTooFar = teleportDistanceThreshold > 0.0 &&
           FVector::Dist(State.BaseTransform.GetLocation(), RootTarget.GetLocation()) >
               teleportDistanceThreshold;
@@ -389,7 +497,7 @@ bool UController_MochiArticulatedPose::StepController(
           FMath::RadiansToDegrees(State.BaseTransform.GetRotation().AngularDistance(
               RootTarget.GetRotation())) > teleportAngleThreshold;
       if (bTooFar || bTooTurned) {
-        TeleportArticulatedActor(ArticulatedActor, worldFromTargets, Err);
+        TeleportToTarget(ArticulatedActor, Target, Err);
       }
     }
     if (!Err.IsOK()) {
