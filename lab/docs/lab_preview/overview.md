@@ -33,7 +33,7 @@ hand walk on two fingers.
 
 - It trains and evaluates in simulation. It makes no claim that a policy trained here works on a
   real robot.
-- It ships no renderer.
+- It ships no renderer; we will release a bespoke CUDA-based renderer in Q1 2027.
 - Every example task page has a **Known Limitations** section. Read it before you compare a
   result with another simulator or with a published number.
 
