@@ -27,6 +27,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 #include <numeric>
 
 // TODO[T217402682]
@@ -874,6 +875,28 @@ TransformRT ComputeJointTransform(
   return {};
 }
 
+// Angle α in [-π, π] of the rotation about the unit axis u closest to the rotation q in Frobenius
+// norm. With q = (v, w) and s = u·v, tr(R(αu)^T R(q)) is A cos(α) + B sin(α) plus a constant, with
+// A = w² - s² and B = 2ws (up to the common factor 2 |q|^-2), which peaks at α = atan2(B, A). A and
+// B are quadratic in q, so α does not depend on the sign or the norm of q.
+//
+// At A = B = 0, i.e. s = w = 0 (q is a half turn about an axis orthogonal to u), all angles are
+// equally close. Near it, the rounding error of q, about ε |q|, perturbs α by about
+// ε |q| / sqrt(s² + w²). α is scaled by a smoothstep of (s² + w²) / (δ |q|)² below 1, which takes
+// it continuously to 0 there. With δ = 1000 ε, the scaling only applies where rounding perturbs α
+// by more than 1e-3 rad.
+static real ComputeRevoluteAngle(Quaternion const& q, Real3 const& axis) {
+  constexpr real kDegenerateBand = 1000_r * std::numeric_limits<real>::epsilon();
+  real const w = q.data[3];
+  real const s = Dot<3>(q.data, ToSimd(axis));
+  real const angle = ATan2(2_r * w * s, (w - s) * (w + s));
+  real const x = (w * w + s * s) / (Sqr(kDegenerateBand) * NormSqr(q));
+  if (x >= 1_r) MOCHI_LIKELY {
+    return angle;
+  }
+  return x * x * (3_r - 2_r * x) * angle;
+}
+
 void ComputeJointPose(
     ArticulatedJointType type,
     Real3 const& axis,
@@ -897,8 +920,7 @@ void ComputeJointPose(
       return;
     }
     case ArticulatedJointType::Revolute: {
-      Vec4r rotvec = jointTransform.GetRotation().VToRotationVector();
-      outReducedPose[offset] = Dot(rotvec, ToSimd(axis));
+      outReducedPose[offset] = ComputeRevoluteAngle(jointTransform.GetRotation(), axis);
       return;
     }
     case ArticulatedJointType::Prismatic: {

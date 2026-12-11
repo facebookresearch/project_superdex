@@ -428,6 +428,69 @@ TEST(ArticulatedBody, JointDofsFromJointTransform_RevoluteJoint) {
   RunTests_JointDofsFromJointTransform(testConfigs);
 }
 
+// Rotation of the given twist about the unit axis, composed with a swing about an orthogonal unit
+// axis. swingCos and swingSin are the cosine and sine of half the swing angle. Every rotation has
+// this form, with the twist as its closest rotation about the axis in Frobenius norm (swing-twist
+// decomposition).
+static Quaternion
+TwistSwing(Real3 const& axis, real twist, Real3 const& swingAxis, real swingCos, real swingSin) {
+  Real3 const v = swingSin * swingAxis;
+  return Quaternion::FromAxisAngle(axis, twist) * Quaternion(Vec4r{v[0], v[1], v[2], swingCos});
+}
+
+static real ComputeRevolutePose(Real3 const& axis, Quaternion const& q) {
+  auto const size = GetJointTypeNumPose(ArticulatedJointType::Revolute);
+  ColumnVector<real> pose(size.first + size.second);
+  ComputeJointPose(
+      ArticulatedJointType::Revolute,
+      axis,
+      ArticulatedPoseInfo{.offset = 0, .transSize = size.first, .rotSize = size.second},
+      TransformRT(q, kv0),
+      pose);
+  return pose[0];
+}
+
+TEST(ArticulatedBody, JointDofsFromJointTransform_RevoluteJointSwing) {
+  for (Real3 const& axis : {kvx, Normalize(kvx + kvy), Normalize(kvx + kvy + kvz)}) {
+    Real3 const swingAxis0 = Normalize(OrthogonalVector(axis));
+    Real3 const swingAxis1 = Cross(axis, swingAxis0);
+    for (Real3 const& swingAxis : {swingAxis0, swingAxis1, Normalize(swingAxis0 - swingAxis1)}) {
+      for (real const swing : {k20, k120, real(170_r / 180_r * kPI)}) {
+        for (real const twist : {k0, k20, k120, -k120}) {
+          Quaternion const q =
+              TwistSwing(axis, twist, swingAxis, Cos(0.5_r * swing), Sin(0.5_r * swing));
+          EXPECT_NEAR_TOL(ComputeRevolutePose(axis, q), twist, 1e-5_r);
+          EXPECT_NEAR_TOL(ComputeRevolutePose(axis, -q), twist, 1e-5_r);
+        }
+      }
+    }
+  }
+}
+
+TEST(ArticulatedBody, JointDofsFromJointTransform_RevoluteJointHalfTurnSwing) {
+  Real3 const axis = Normalize(kvx + kvy + kvz);
+  Real3 const swingAxis = Normalize(OrthogonalVector(axis));
+  for (real const twist : {k20, k120, -k120}) {
+    // Pose for a swing of a half turn minus 2 halfDelta.
+    auto const pose = [&](real halfDelta) {
+      return ComputeRevolutePose(
+          axis, TwistSwing(axis, twist, swingAxis, Sin(halfDelta), Cos(halfDelta)));
+    };
+
+    // A half turn swing makes all angles equally close.
+    EXPECT_NEAR_TOL(pose(0_r), 0_r, 1e-6_r);
+
+    // As the swing approaches a half turn, the angle goes continuously from the twist to 0.
+    EXPECT_NEAR_TOL(pose(0.1_r), twist, 1e-5_r);
+    EXPECT_NEAR_TOL(pose(1e-20_r), 0_r, 1e-6_r);
+    for (real halfDelta = 0.1_r; halfDelta >= 1e-20_r; halfDelta *= 0.25_r) {
+      real const angle = pose(halfDelta);
+      EXPECT_TRUE(angle >= Min(twist, 0_r) - 1e-3_r && angle <= Max(twist, 0_r) + 1e-3_r)
+          << "halfDelta " << halfDelta << ", angle " << angle;
+    }
+  }
+}
+
 /*************************************************************************************************/
 TEST(ArticulatedBody, ComputeReducedDofsFromJointTransforms) {
   // Create different configs with different joint types
