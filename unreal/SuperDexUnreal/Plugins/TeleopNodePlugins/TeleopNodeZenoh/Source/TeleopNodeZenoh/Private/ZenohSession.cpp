@@ -132,7 +132,7 @@ FZenohSession::~FZenohSession() {
   // Publishers and subscribers hold a reference to the session, so all are undeclared by now.
   if (Impl->Session) {
     ZenohPicoShim_CloseSession(Impl->Session);
-    UE_LOG(LogZenoh, Display, TEXT("Zenoh session closed"));
+    TNZ_LOG(Display, TEXT("Zenoh session closed"));
   }
 }
 
@@ -143,8 +143,7 @@ TSharedPtr<FZenohSession> FZenohSession::Open(const FZenohSessionConfig& Config)
 
   // zenoh-pico would fail to open without saying why.
   if (bPeer && Config.ConnectEndpoints.IsEmpty() && ListenEndpoint.IsEmpty()) {
-    UE_LOG(
-        LogZenoh,
+    TNZ_LOG(
         Error,
         TEXT(
             "Peer mode needs a listen endpoint (e.g. tcp/127.0.0.1:7447 for a local-only "
@@ -174,8 +173,7 @@ TSharedPtr<FZenohSession> FZenohSession::Open(const FZenohSessionConfig& Config)
   TSharedPtr<FZenohSession> Session = MakeShareable(new FZenohSession());
   const int Result = ZenohPicoShim_OpenSession(&Config_Shim, &Session->Impl->Session);
   if (Result != 0) {
-    UE_LOG(
-        LogZenoh,
+    TNZ_LOG(
         Error,
         TEXT("Failed to open zenoh session (%s): %s (error %d)"),
         *Config.Describe(),
@@ -183,7 +181,7 @@ TSharedPtr<FZenohSession> FZenohSession::Open(const FZenohSessionConfig& Config)
         Result);
     return nullptr;
   }
-  UE_LOG(LogZenoh, Display, TEXT("Zenoh session open (%s)"), *Config.Describe());
+  TNZ_LOG(Display, TEXT("Zenoh session open (%s)"), *Config.Describe());
   return Session;
 }
 
@@ -218,8 +216,7 @@ TSharedPtr<FZenohPublisher> FZenohSession::DeclarePublisher(
   const int Result = ZenohPicoShim_DeclarePublisher(
       Impl->Session, KeyUtf8.Get(), &Options, &Publisher->Impl->Publisher);
   if (Result != 0) {
-    UE_LOG(
-        LogZenoh,
+    TNZ_LOG(
         Error,
         TEXT("Failed to declare publisher on '%s' (encoding '%s'): %s (error %d)"),
         *KeyExpr,
@@ -271,8 +268,7 @@ TSharedPtr<FZenohSubscriber> FZenohSession::DeclareSubscriber(
       new FSampleQueueRef(Subscriber->Impl->Queue),
       &Subscriber->Impl->Subscriber);
   if (Result != 0) {
-    UE_LOG(
-        LogZenoh,
+    TNZ_LOG(
         Error,
         TEXT("Failed to declare subscriber on '%s': %s (error %d)"),
         *KeyExpr,

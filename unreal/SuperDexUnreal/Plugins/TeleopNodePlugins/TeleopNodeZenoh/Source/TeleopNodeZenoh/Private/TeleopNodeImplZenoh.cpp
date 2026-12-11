@@ -25,8 +25,6 @@ THIRD_PARTY_INCLUDES_START
 #include "teleop_codec.h"
 THIRD_PARTY_INCLUDES_END
 
-DEFINE_LOG_CATEGORY_STATIC(LogTeleopZenoh, Log, All);
-
 namespace {
 
 constexpr double CentiToUnit = 0.01; // cm to m
@@ -83,14 +81,13 @@ bool EncodeInto(TArray<uint8>& Buffer, TEncode&& Encode) {
 bool UTeleopNodeImplZenoh::Initialize() {
   Session = FTeleopNodeZenohModule::Get().AcquireSession();
   if (!Session) {
-    UE_LOG(
-        LogTeleopZenoh,
+    TNZ_LOG(
         Error,
         TEXT("[%s] No zenoh session (see LogZenoh errors); node will not communicate."),
         *NodeName);
     return false;
   }
-  UE_LOG(LogTeleopZenoh, Log, TEXT("[%s] Initialized"), *NodeName);
+  TNZ_LOG(Log, TEXT("[%s] Initialized"), *NodeName);
   return true;
 }
 
@@ -106,8 +103,7 @@ void UTeleopNodeImplZenoh::Pump() {
     FSubscriber& Sub = Pair.Value;
     Sub.Subscriber->Drain([&Sub, this](TConstArrayView<uint8> Bytes) {
       if (!Sub.Dispatch(Bytes)) {
-        UE_LOG(
-            LogTeleopZenoh,
+        TNZ_LOG(
             Warning,
             TEXT("[%s] Could not decode %d bytes on %s"),
             *NodeName,
@@ -127,8 +123,7 @@ FTeleopPublisherHandle UTeleopNodeImplZenoh::AddPublisher(
     const FString& Encoding) {
   FString Key;
   if (!Session || !ZenohTopicToKeyExpr(TopicName, Key)) {
-    UE_LOG(
-        LogTeleopZenoh,
+    TNZ_LOG(
         Error,
         TEXT("[%s] Cannot publish on %s (no session, or not a valid zenoh key)"),
         *NodeName,
@@ -167,13 +162,7 @@ UTeleopNodeImplZenoh::FPublisher* UTeleopNodeImplZenoh::FindPublisher(
     const TCHAR* Caller) {
   FPublisher* Pub = Handle.IsValid() ? Publishers.Find(Handle.Id) : nullptr;
   if (!Pub) {
-    UE_LOG(
-        LogTeleopZenoh,
-        Warning,
-        TEXT("[%s] %s called with invalid handle %d"),
-        *NodeName,
-        Caller,
-        Handle.Id);
+    TNZ_LOG(Warning, TEXT("[%s] %s called with invalid handle %d"), *NodeName, Caller, Handle.Id);
   }
   return Pub;
 }
@@ -241,8 +230,7 @@ FTeleopSubscriberHandle UTeleopNodeImplZenoh::AddSubscriber(
     FDispatch Dispatch) {
   FString Key;
   if (!Session || !ZenohTopicToKeyExpr(TopicName, Key)) {
-    UE_LOG(
-        LogTeleopZenoh,
+    TNZ_LOG(
         Error,
         TEXT("[%s] Cannot subscribe to %s (no session, or not a valid zenoh key)"),
         *NodeName,

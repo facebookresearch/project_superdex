@@ -33,7 +33,7 @@ TSharedPtr<FZenohSession> FTeleopNodeZenohModule::AcquireSession() {
 
 void FTeleopNodeZenohModule::ShutdownModule() {
   if (Session.IsValid()) {
-    UE_LOG(LogZenoh, Warning, TEXT("Zenoh session still held at shutdown"));
+    TNZ_LOG(Warning, TEXT("Zenoh session still held at shutdown"));
   }
 }
 

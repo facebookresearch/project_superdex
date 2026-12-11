@@ -16,11 +16,16 @@
 
 #pragma once
 
+#include "Logging/LogMacros.h"
 #include "Modules/ModuleManager.h"
 
 class FZenohSession;
 
 TELEOPNODEZENOH_API DECLARE_LOG_CATEGORY_EXTERN(LogZenoh, Log, All);
+
+#define TNZ_LOG(Verbosity, Format, ...) \
+  UE_CLOG(                              \
+      true, LogZenoh, Verbosity, TEXT("[%hs::%d] ") Format, __FUNCTION__, __LINE__, ##__VA_ARGS__)
 
 /** Stores the process-wide session used by communication backends. */
 class TELEOPNODEZENOH_API FTeleopNodeZenohModule : public IModuleInterface {

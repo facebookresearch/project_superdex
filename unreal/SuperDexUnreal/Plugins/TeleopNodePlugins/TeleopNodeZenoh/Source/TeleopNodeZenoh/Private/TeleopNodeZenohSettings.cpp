@@ -35,7 +35,7 @@ FZenohSessionConfig UTeleopNodeZenohSettings::GetSessionConfig() const {
     } else if (Value.Equals(TEXT("client"), ESearchCase::IgnoreCase)) {
       Config.Mode = EZenohSessionMode::Client;
     } else {
-      UE_LOG(LogZenoh, Warning, TEXT("Ignoring -ZenohMode=%s (expected peer or client)"), *Value);
+      TNZ_LOG(Warning, TEXT("Ignoring -ZenohMode=%s (expected peer or client)"), *Value);
     }
   }
   if (FParse::Value(CommandLine, TEXT("-ZenohConnect="), Value, /*bShouldStopOnSeparator=*/false)) {
