@@ -795,6 +795,28 @@ std::string SolverStatsJson(SolverEpisodeStats const& solver) {
   return picojson::value{SolverStatsObject(solver)}.serialize();
 }
 
+namespace {
+
+// picojson refuses to hold a NaN or an infinity (its constructor throws), so those are null.
+picojson::value FiniteOrNull(double value) {
+  return std::isfinite(value) ? picojson::value{value} : picojson::value{};
+}
+
+// The number of NaN or infinite metric values over `result`'s episodes.
+int64_t NonFiniteMetricCount(EvalResult const& result) {
+  int64_t count = 0;
+  for (EvalEpisode const& episode : result.episodes) {
+    for (auto const& [name, value] : episode.metrics) {
+      count += std::isfinite(value) ? 0 : 1;
+    }
+  }
+  return count;
+}
+
+} // namespace
+
+// A NaN or infinite metric is written as null (picojson cannot hold one), and nonFiniteMetrics
+// counts those metrics; the key is absent at 0.
 std::string EvalRow(EvalEpisode const& episode) {
   picojson::object row{
       {"episode", picojson::value{episode.episode}},
@@ -830,10 +852,15 @@ std::string EvalRow(EvalEpisode const& episode) {
   }
   if (!episode.metrics.empty()) {
     picojson::object metrics;
+    int64_t nonFinite = 0;
     for (auto const& [name, value] : episode.metrics) {
-      metrics[name] = picojson::value{value};
+      metrics[name] = FiniteOrNull(value);
+      nonFinite += std::isfinite(value) ? 0 : 1;
     }
     row["metrics"] = picojson::value{metrics};
+    if (nonFinite > 0) {
+      row["nonFiniteMetrics"] = picojson::value{nonFinite};
+    }
   }
   return picojson::value{row}.serialize();
 }
@@ -879,6 +906,8 @@ std::string TimeLimitSuccessWarning(
       "never reach: a task scored at its time limit needs the lab's successMetric";
 }
 
+// A metric with a NaN or infinite value in any episode has a null mean and median, and
+// nonFiniteMetrics counts the non-finite values; the key is absent at 0.
 std::string EvalSummary(EvalResult const& result) {
   auto const count = static_cast<int64_t>(result.episodes.size());
   auto const successes = static_cast<int64_t>(std::count_if(
@@ -916,15 +945,23 @@ std::string EvalSummary(EvalResult const& result) {
         values.push_back(episode.metrics[k].second);
       }
       std::string const& name = result.episodes.front().metrics[k].first;
-      means[name] = picojson::value{
-          std::accumulate(values.begin(), values.end(), 0.0) / static_cast<double>(count)};
+      if (!std::all_of(values.begin(), values.end(), [](double v) { return std::isfinite(v); })) {
+        means[name] = picojson::value{};
+        medians[name] = picojson::value{};
+        continue;
+      }
+      means[name] = FiniteOrNull(
+          std::accumulate(values.begin(), values.end(), 0.0) / static_cast<double>(count));
       std::sort(values.begin(), values.end());
       std::size_t const half = values.size() / 2;
-      medians[name] = picojson::value{
-          values.size() % 2 == 1 ? values[half] : 0.5 * (values[half - 1] + values[half])};
+      medians[name] = FiniteOrNull(
+          values.size() % 2 == 1 ? values[half] : 0.5 * (values[half - 1] + values[half]));
     }
     summary["metrics"] = picojson::value{means};
     summary["metricMedians"] = picojson::value{medians};
+  }
+  if (int64_t const nonFinite = NonFiniteMetricCount(result); nonFinite > 0) {
+    summary["nonFiniteMetrics"] = picojson::value{nonFinite};
   }
   return picojson::value{summary}.serialize();
 }

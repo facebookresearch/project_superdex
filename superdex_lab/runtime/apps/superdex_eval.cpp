@@ -53,8 +53,10 @@
 // "lab", "explicit" or "robot" actuators, at the lab's physics rate or "@HZ"), with the
 // drive metrics of
 // --drive-group (default arm), writes row r's episodes to OUT.r.jsonl (OUT being --out without its
-// extension, '@' in r written '_') and the table to OUT.md, and logs the table. Exits 0 on success,
-// 1 when the eval fails and 2 for bad flags.
+// extension, '@' in r written '_') and the table to OUT.md, and logs the table. A NaN or infinite
+// metric is written as null and counted (the row's and the summary's nonFiniteMetrics). Exits 0 on
+// success, 1 when the eval fails, 2 for bad flags and 3 when every row was written but some metric
+// was not finite.
 
 #include <superdex_lab/eval_runner.h>
 #include <superdex_lab/lab_kinds.h>
@@ -64,6 +66,8 @@
 #include <mochi_core/utils/log.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -77,6 +81,17 @@
 using namespace superdex::lab;
 
 namespace {
+
+// The number of NaN or infinite metric values over `result`'s episodes (written as null).
+int64_t NonFiniteMetricCount(EvalResult const& result) {
+  int64_t count = 0;
+  for (EvalEpisode const& episode : result.episodes) {
+    for (auto const& [name, value] : episode.metrics) {
+      count += std::isfinite(value) ? 0 : 1;
+    }
+  }
+  return count;
+}
 
 /* Runs the eval, writes its rows to options.out, the config it runs and its run file beside them
    (`<out stem>.resolved.superdex_lab`, `<out stem>.run.json`), and logs its summary; nullopt after
@@ -103,8 +118,16 @@ std::optional<EvalResult> Run(EvalOptions const& options, LabKinds const& kinds)
     return std::nullopt;
   }
   MOCHI_LOG("%s", EvalSummary(result).c_str());
+  if (int64_t const nonFinite = NonFiniteMetricCount(result); nonFinite > 0) {
+    MOCHI_LOG_ERROR(
+        "superdex_eval: %lld non-finite metric values, written as null in %s",
+        static_cast<long long>(nonFinite),
+        options.out.c_str());
+  }
   return result;
 }
+
+constexpr int kNonFiniteMetricsExit = 3;
 
 } // namespace
 
@@ -156,7 +179,11 @@ int main(int argc, char** argv) {
   std::filesystem::create_directories(
       std::filesystem::absolute(options.out).parent_path(), ignored);
   if (options.transfer.empty()) {
-    return Run(options, kinds) ? 0 : 1;
+    std::optional<EvalResult> const result = Run(options, kinds);
+    if (!result) {
+      return 1;
+    }
+    return NonFiniteMetricCount(*result) > 0 ? kNonFiniteMetricsExit : 0;
   }
   std::vector<TransferRow> rows;
   if (!ParseTransferRows(options.transfer, rows)) {
@@ -188,5 +215,7 @@ int main(int argc, char** argv) {
     return 1;
   }
   MOCHI_LOG("%s", table.c_str());
-  return 0;
+  bool const nonFinite = std::ranges::any_of(
+      results, [](auto const& row) { return NonFiniteMetricCount(row.second) > 0; });
+  return nonFinite ? kNonFiniteMetricsExit : 0;
 }
