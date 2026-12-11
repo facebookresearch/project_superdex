@@ -172,6 +172,7 @@ def check_obs_normalization(
 
 class Ppo:
     rollout_view: str = "grid"
+    needs_grid_policy_mean: bool = False
 
     def __init__(
         self,

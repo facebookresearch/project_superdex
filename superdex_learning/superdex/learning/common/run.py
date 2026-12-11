@@ -511,6 +511,9 @@ class Runner:
             self.terms,
             self.collector.max_steps,
             wide=getattr(self, "rollout_view", "grid") == "grid",
+            store_policy_mean=bool(
+                getattr(self.algorithm, "needs_grid_policy_mean", False)
+            ),
         )
 
     def _finish_window(self, window: int, grid: Grid) -> Window:
@@ -649,9 +652,11 @@ class Runner:
         upcoming = None if nxt is None else Collected(nxt, collecting.seconds)
         with timings.phase("update_wait") as waiting:
             metrics = update.join()
+        versions = w["episode.policy_version"]
+        policy_lag = float(it - int(versions.max())) if versions.size else 0.0
         later = {
             **later,
-            "Overlap/policy_lag": float(it - int(w["episode.policy_version"].max())),
+            "Overlap/policy_lag": policy_lag,
             "Overlap/update_wait_s": waiting.seconds,
         }
         return (

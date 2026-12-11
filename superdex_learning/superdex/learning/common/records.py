@@ -271,6 +271,9 @@ class WindowBuilder:
                 continue
             if self.grid.wide and name == "act.exec":
                 continue
+            if self.grid.wide and name == "act.mean" and self.grid.store_policy_mean:
+                self.optional.discard(name)
+                continue
             if self.grid.wide:
                 value = (
                     value[-1].copy()
