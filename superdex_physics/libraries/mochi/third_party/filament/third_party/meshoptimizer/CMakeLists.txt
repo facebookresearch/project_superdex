@@ -91,10 +91,7 @@ endif()
 
 set(TARGETS meshoptimizer)
 
-if(MESHOPT_BUILD_DEMO)
-    add_executable(demo demo/main.cpp demo/tests.cpp tools/meshloader.cpp)
-    target_link_libraries(demo meshoptimizer)
-endif()
+# [Mochi] demo/ and its MESHOPT_BUILD_DEMO target are not vendored; remove both again when upgrading meshoptimizer.
 
 if(MESHOPT_BUILD_GLTFPACK)
     add_executable(gltfpack ${GLTF_SOURCES} tools/meshloader.cpp)
