@@ -846,6 +846,7 @@ TEST_IF_P(
       inputBackwardFn,
       TestParams{
           .tol = GetParam() == kUniformDts ? 1e-3_r : 1e-2_r,
+          .epsFiniteDiff = 1e-4_r,
           .timeSteps = GetParam(),
           .normBlockSize = GetParam() == kUniformDts ? 1 : 0});
 }
