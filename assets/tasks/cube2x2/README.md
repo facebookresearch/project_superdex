@@ -13,3 +13,7 @@ A fixed, palm-up Wuji Hand 2 (right) scrambles and solves a 51 mm 2x2 speed cube
 | `wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips_train.superdex_lab` | Its training lab (scramble depth curriculum, plan progress and layer settle terms) |
 | `wuji_speed_cube_wuji22_skinned_rigidtips.superdex_scene` | The same scene with the skinned Wuji Hand 2.2, its five fingertip pads rigid (`../wuji22/bots/wuji_hand2_2_right_parity_skinned_rigid_tips.superdex_bot`) |
 | `scene/` | The cube prefab centered for the task, and the physics scene |
+| `wuji_speed_cube_reorient_be100_wuji22_skinned_rigidtips.superdex_lab` | The reorientation teacher's training lab on the skinned Wuji Hand 2.2 with rigid tips (orientation goals, success curriculum), with `wuji_cube2x2_reorient.ppo.superdex_learn` |
+| `wuji_speed_cube_turn_{x,y,z}_{pos,neg}90_be100_wuji22_skinned_rigidtips.superdex_lab` | The six layer-turn teachers' training labs on the same hand (one turn each; detent-stiffness and wrong-move curricula from step 0), with `wuji_cube2x2_turn_detent.ppo.superdex_learn` |
+
+On the skinned Wuji Hand 2.2 with rigid tips, the student is distilled from seven teachers, one per primitive: the reorientation and six layer-turn teachers above. Each teacher lab uses that release lab's scene, task, hand link groups, per-link domain randomization and physics (backward Euler at 100 Hz with elasto-plastic friction).
