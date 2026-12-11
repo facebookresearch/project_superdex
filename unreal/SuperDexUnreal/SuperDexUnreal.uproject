@@ -24,6 +24,10 @@
 			"Enabled": true
 		},
 		{
+			"Name": "SuperDexControllerPoseSource",
+			"Enabled": true
+		},
+		{
 			"Name": "OpenXR",
 			"Enabled": true
 		},

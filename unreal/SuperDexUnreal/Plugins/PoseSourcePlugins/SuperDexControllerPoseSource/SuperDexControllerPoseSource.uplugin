@@ -1,0 +1,45 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1",
+	"FriendlyName": "SuperDex Controller Pose Source",
+	"Description": "Bot poses from VR controllers for SuperDex Robotics: the controller places the bot, and its buttons and axes blend configured poses.",
+	"Category": "SuperDex",
+	"CreatedBy": "Meta Platforms, Inc.",
+	"CreatedByURL": "https://github.com/facebookresearch/project_superdex",
+	"DocsURL": "https://facebookresearch.github.io/project_superdex/",
+	"MarketplaceURL": "",
+	"SupportURL": "https://github.com/facebookresearch/project_superdex/issues",
+	"EnabledByDefault": false,
+	"CanContainContent": false,
+	"IsBetaVersion": true,
+	"IsExperimentalVersion": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "SuperDexControllerPoseSource",
+			"Type": "Runtime",
+			"LoadingPhase": "Default",
+			"PlatformAllowList": [
+				"Win64",
+				"Android",
+				"Linux"
+			]
+		},
+		{
+			"Name": "SuperDexControllerPoseEditor",
+			"Type": "Editor",
+			"LoadingPhase": "PostEngineInit",
+			"PlatformAllowList": [
+				"Win64",
+				"Linux"
+			]
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "SuperDexRobotics",
+			"Enabled": true
+		}
+	]
+}

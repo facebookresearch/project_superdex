@@ -7,6 +7,7 @@ your project uses.
 | Plugin | Pose source | Needs |
 | --- | --- | --- |
 | SuperDexOpenXRPoseSource | `USuperDexOpenXRPoseSource`: OpenXR hand tracking (XR_EXT_hand_tracking), on the OpenXR skeleton | Epic's OpenXR and OpenXRHandTracking plugins |
+| SuperDexControllerPoseSource | `USuperDexControllerPoseSource`: VR controllers place a bot, and their inputs blend whole poses of it, set under Project Settings > Plugins > SuperDex Controller Pose Source | An XR plugin that reports controllers (any `IXRTrackingSystem`) |
 
 ## How a pose source plugin works
 
