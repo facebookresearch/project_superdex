@@ -123,9 +123,12 @@ struct FMochiDebugDrawFlags {
   // Draw the contact sample bounding sphere hierarchy at tree depth 8.
   UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Mochi")
   bool bDebugDraw_Actor_Contact_Samples_BSH_level_08 = false;
-  // Draw the contact sample bounding sphere hierarchy at tree depth 9.
+  // Draw wireframe triangles for the actor's contact skin (triangle mesh embedded in the simulation mesh).
   UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Mochi")
-  bool bDebugDraw_Actor_Contact_Samples_BSH_level_09 = false;
+  bool bDebugDraw_Actor_Contact_Skin = false;
+  // Draw a line for the normal of each vertex in the actor's contact skin.
+  UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Mochi")
+  bool bDebugDraw_Actor_Contact_Skin_Normals = false;
   // Draw wireframe triangles for the boundary of the actor's volume mesh.
   UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Mochi")
   bool bDebugDraw_Actor_Mesh = false;
@@ -183,12 +186,18 @@ struct FMochiDebugDrawFlags {
   // Draw a wireframe box for the compound's world-space AABB.
   UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Mochi")
   bool bDebugDraw_Compound_AABB_World = false;
-  // Draw a wireframe box around the conservative step bounds of all actors within an island.
+  // Draw a wireframe box around the conservative step bounds of all actors within an island. Sleeping islands are light grey.
   UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Mochi")
   bool bDebugDraw_Island_AABB_World_conservative = false;
-  // Draw a wireframe box around the actors within an island.
+  // Draw a wireframe box around the actors within an island. Sleeping islands are light grey.
   UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Mochi")
   bool bDebugDraw_Island_AABB_World_tight_fit = false;
+  // Draw a symbolic gizmo for each fixed-joint term of a linear transmission on an articulated actor: a yellow marker at the joint origin, plus a cyan axis arrow whose length and sign equal the term's contribution to the transmission displacement (`coefficient * dofValue`). Revolute joints additionally draw a cyan circle of radius `|coefficient|` (the moment arm) centered at the joint origin and orthogonal to the joint axis. Consecutive term origins are joined by a connecting polyline.
+  UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Mochi")
+  bool bDebugDraw_Linear_Transmission_Terms = false;
+  // Draw spheres at collider sample points of point-cloud colliders, sized by the collider radius
+  UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Mochi")
+  bool bDebugDraw_Point_Cloud_Collider = false;
   // Draw a purple line between pairs of actors in potential contact
   UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Mochi")
   bool bDebugDraw_Potential_Colliders = false;
@@ -201,6 +210,9 @@ struct FMochiDebugDrawFlags {
   // Draw local frame axes for rod elements to visualize twisting state
   UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Mochi")
   bool bDebugDraw_Rod_Element_Frame_Axes = false;
+  // Draw the routed path (line segments + waypoint markers) of spatial tendons on articulated actors. Linear-joint terms contribute a symbolic gizmo: a yellow marker at the joint origin, plus a cyan axis arrow whose length and sign equal the term's contribution to tendon length (`coefficient * dofValue`). Revolute joints additionally draw a cyan circle of radius `|coefficient|` (the moment arm) centered at the joint origin and orthogonal to the joint axis.
+  UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Mochi")
+  bool bDebugDraw_Spatial_Tendon = false;
 
   // END GENERATED CODE
   // clang-format on

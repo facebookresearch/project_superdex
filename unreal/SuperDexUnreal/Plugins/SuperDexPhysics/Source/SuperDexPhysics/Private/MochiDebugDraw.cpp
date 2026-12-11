@@ -118,7 +118,8 @@ void FMochiDebugDrawFlags::SetMochiDebugDrawFlags(
   EnableFeature("Actor Contact Samples BSH (level 06)", Flags.bDebugDraw_Actor_Contact_Samples_BSH_level_06);
   EnableFeature("Actor Contact Samples BSH (level 07)", Flags.bDebugDraw_Actor_Contact_Samples_BSH_level_07);
   EnableFeature("Actor Contact Samples BSH (level 08)", Flags.bDebugDraw_Actor_Contact_Samples_BSH_level_08);
-  EnableFeature("Actor Contact Samples BSH (level 09)", Flags.bDebugDraw_Actor_Contact_Samples_BSH_level_09);
+  EnableFeature("Actor Contact Skin", Flags.bDebugDraw_Actor_Contact_Skin);
+  EnableFeature("Actor Contact Skin Normals", Flags.bDebugDraw_Actor_Contact_Skin_Normals);
   EnableFeature("Actor Mesh", Flags.bDebugDraw_Actor_Mesh);
   EnableFeature("Actor Mesh (Active Surface Elements)", Flags.bDebugDraw_Actor_Mesh_Active_Surface_Elements);
   EnableFeature("Actor Mesh (freeze pivot)", Flags.bDebugDraw_Actor_Mesh_freeze_pivot);
@@ -140,10 +141,13 @@ void FMochiDebugDrawFlags::SetMochiDebugDrawFlags(
   EnableFeature("Compound AABB World", Flags.bDebugDraw_Compound_AABB_World);
   EnableFeature("Island AABB World (conservative)", Flags.bDebugDraw_Island_AABB_World_conservative);
   EnableFeature("Island AABB World (tight fit)", Flags.bDebugDraw_Island_AABB_World_tight_fit);
+  EnableFeature("Linear Transmission Terms", Flags.bDebugDraw_Linear_Transmission_Terms);
+  EnableFeature("Point Cloud Collider", Flags.bDebugDraw_Point_Cloud_Collider);
   EnableFeature("Potential Colliders", Flags.bDebugDraw_Potential_Colliders);
   EnableFeature("Rigid Velocity", Flags.bDebugDraw_Rigid_Velocity);
   EnableFeature("Rod Actor Polyline", Flags.bDebugDraw_Rod_Actor_Polyline);
   EnableFeature("Rod Element Frame Axes", Flags.bDebugDraw_Rod_Element_Frame_Axes);
+  EnableFeature("Spatial Tendon", Flags.bDebugDraw_Spatial_Tendon);
   // END GENERATED CODE
   // clang-format on
 }
@@ -240,7 +244,8 @@ MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Actor_Contact_Samples_BSH_level_05)
 MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Actor_Contact_Samples_BSH_level_06)
 MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Actor_Contact_Samples_BSH_level_07)
 MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Actor_Contact_Samples_BSH_level_08)
-MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Actor_Contact_Samples_BSH_level_09)
+MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Actor_Contact_Skin)
+MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Actor_Contact_Skin_Normals)
 MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Actor_Mesh)
 MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Actor_Mesh_Active_Surface_Elements)
 MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Actor_Mesh_freeze_pivot)
@@ -262,10 +267,13 @@ MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Articulated_Target_Pose)
 MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Compound_AABB_World)
 MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Island_AABB_World_conservative)
 MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Island_AABB_World_tight_fit)
+MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Linear_Transmission_Terms)
+MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Point_Cloud_Collider)
 MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Potential_Colliders)
 MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Rigid_Velocity)
 MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Rod_Actor_Polyline)
 MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Rod_Element_Frame_Axes)
+MOCHI_DEBUG_FLAG_COMMAND(bDebugDraw_Spatial_Tendon)
 // END GENERATED CODE
 // clang-format on
 
