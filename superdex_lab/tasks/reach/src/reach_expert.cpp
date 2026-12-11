@@ -14,6 +14,12 @@
  * limitations under the License.
  */
 
+// The pose expert's (MakePoseExpert) accumulated joint targets and joint-goal approach follow
+// PolicyIK (https://github.com/Tinaliu0123/PolicyIK, commit 22f3a5c): its accumulated
+// joint-reference action (simulation/policyik_sim/tasks/actions.py) and scripted demonstration law
+// (hardware/policyik_hw/collect_demos.py), licensed under the Apache License, Version 2.0
+// (http://www.apache.org/licenses/LICENSE-2.0). Modified by Meta Platforms, Inc. and affiliates.
+
 #include "reach_expert.h"
 
 #include <superdex_lab/component.h>

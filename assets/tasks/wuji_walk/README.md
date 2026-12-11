@@ -5,7 +5,9 @@ MDP (`../g1_velocity_flat/g1_velocity_flat_mjlab_full_collision.superdex_lab`) r
 the gait, rewards and terminations are G1's, scaled to the hand's leg length. The release lab is
 `wuji_walk_mr.superdex_lab` (middle and ring legs).
 
-The G1 task's MDP follows unitree_rl_mjlab's `Unitree-G1-Flat` (Apache-2.0; see `../g1_velocity_flat/README.md` and `../g1_velocity_flat/LICENSE`).
+The G1 task's MDP follows unitree_rl_mjlab's `Unitree-G1-Flat` (Apache-2.0; see
+`../g1_velocity_flat/README.md`, `../g1_velocity_flat/LICENSE` and `../g1_velocity_flat/NOTICE`).
+[NOTICE](./NOTICE) lists this directory's sources and licenses.
 
 ## Files
 

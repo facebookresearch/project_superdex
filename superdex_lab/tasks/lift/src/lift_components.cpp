@@ -1,5 +1,5 @@
 /*
- * Copyright (c) Meta Platforms, Inc. and affiliates.
+ * Portions Copyright (c) Meta Platforms, Inc. and affiliates.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,6 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
+// The position command follows mjlab 1.6.0's LiftingCommand (https://github.com/mujocolab/mjlab,
+// src/mjlab/tasks/manipulation/mdp/commands.py), licensed under the Apache License, Version 2.0
+// (http://www.apache.org/licenses/LICENSE-2.0).
+// Copyright 2025, The mjlab Developers.
+// Modified by Meta Platforms, Inc. and affiliates.
 
 #include "lift_components.h"
 #include "lift_names.h"

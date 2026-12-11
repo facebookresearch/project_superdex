@@ -331,6 +331,20 @@ _LAB_THIRD_PARTY_LICENSE_FILES = (
     "tinyxml2/LICENSE",
     "xsimd/LICENSE",
 ) + _CONTROL_LICENSE_FILES
+# Not link closure: the licenses of the projects whose code some Lab sources adapt or follow, as
+# the "Adapted source code" section of the Lab's NOTICE.md lists them.
+_LAB_ADAPTED_SOURCE_LICENSE_FILES = (
+    "isaacgymenvs/LICENSE.txt",
+    "isaaclab/LICENSE",
+    "mjlab/LICENSE",
+    "mjlab_hand/LICENSE",
+    "mjlab_hand/NOTICE",
+    "openarm_isaac_lab/LICENSE",
+    "policyik/LICENSE",
+    "unitree_rl_mjlab/LICENSE",
+    "wuji-mjlab/LICENSE",
+    "wuji-mjlab/NOTICE",
+)
 THIRD_PARTY_LICENSE_FILES = {
     "superdex_mesh_cli": (
         "NOTICE.md",
@@ -358,7 +372,11 @@ THIRD_PARTY_LICENSE_FILES = {
     "superdex_recorder": ("NOTICE.md",) + _RECORDER_THIRD_PARTY_LICENSE_FILES,
     "superdex_recorder_fp64": ("NOTICE.md",) + _RECORDER_THIRD_PARTY_LICENSE_FILES,
     "superdex_physics_debugger": ("NOTICE.md",) + _RENDERER_THIRD_PARTY_LICENSE_FILES,
-    "superdex_lab": ("NOTICE.md",) + _LAB_THIRD_PARTY_LICENSE_FILES,
+    "superdex_lab": ("NOTICE.md",)
+    + _LAB_THIRD_PARTY_LICENSE_FILES
+    + _LAB_ADAPTED_SOURCE_LICENSE_FILES,
+    # The pure trainer adapts code from RSL-RL, whose normalizer update comes from PFRL.
+    "superdex_learning": ("NOTICE.md", "pfrl/LICENSE", "rsl_rl/LICENSE"),
     "superdex_studio": ("NOTICE.md",)
     + _RENDERER_THIRD_PARTY_LICENSE_FILES
     + (

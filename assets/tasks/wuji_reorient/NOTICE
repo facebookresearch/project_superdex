@@ -1,0 +1,35 @@
+Wuji Hand 2 cube reorientation task for SuperDex Lab.
+
+Portions of this directory (the task, its terms and constants, which generate.py writes) and of
+superdex_lab/tasks/reorient/ are adapted from wuji-mjlab
+(https://github.com/wuji-technology/wuji-mjlab, release v2026.9.27), licensed under the Apache
+License, Version 2.0 (LICENSE-APACHE in this directory). Modified by Meta Platforms, Inc. and
+affiliates. wuji-mjlab's NOTICE reads:
+
+    Wuji Hand RL Training Framework
+    Copyright 2026 Wuji Technology Co., Ltd.
+
+    This product includes software developed by:
+
+    - rsl-rl (BSD-3-Clause)
+      Copyright (c) 2021-2026, ETH Zurich and NVIDIA CORPORATION
+      https://github.com/leggedrobotics/rsl_rl
+
+    - mjlab (Apache-2.0)
+      https://github.com/mujocolab/mjlab
+
+    - mujoco-warp (Apache-2.0)
+      https://github.com/google-deepmind/mujoco_warp
+
+    - PyTorch (BSD-3-Clause)
+      https://pytorch.org
+
+    - pupil-apriltags (BSD-2-Clause, dynamically linked, used in deploy/)
+      https://github.com/pupil-labs/apriltags
+      Copyright (c) 2013-2015, The Regents of The University of Michigan
+      Copyright (c) 2015-2018, Matt Zucker
+
+    This NOTICE file is provided per the requirements of Apache License 2.0 §4(d).
+
+The cube mesh is the original work of Meta Platforms, Inc. and affiliates, licensed under
+CC-BY-4.0 (LICENSE).

@@ -118,7 +118,10 @@ superdex_clip $T/g1_velocity_flat_mjlab_full_collision_clip_release.superdex_lab
 
 ## License
 
-After unitree_rl_mjlab @1425b15 (Apache License 2.0; `LICENSE` here is its license file,
-unchanged): the labs, learn file and scene port its `Unitree-G1-Flat` task configuration
-(velocity_env_cfg.py, config/g1/env_cfgs.py, rl_cfg.py). The scene's geometry is a ground plane;
-the robot and its license notes: `bots/humanoids/unitree_g1/README.md`.
+After unitree_rl_mjlab @1425b15 (Apache License 2.0; `LICENSE` here is its license file, unchanged):
+the labs, learn file and scene port its `Unitree-G1-Flat` task configuration (velocity_env_cfg.py,
+config/g1/env_cfgs.py, rl_cfg.py). Much of that task, and the G1 actuator constants and gain
+formulas in `generate_labs.py`, are mjlab's (Apache License 2.0, "Copyright 2025, The mjlab
+Developers"), and its velocity command follows the design of Isaac Lab's (BSD 3-Clause); see
+[NOTICE](./NOTICE). The scene's geometry is a ground plane; the robot and its license notes:
+`bots/humanoids/unitree_g1/README.md`.

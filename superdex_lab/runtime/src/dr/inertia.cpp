@@ -1,5 +1,5 @@
 /*
- * Copyright (c) Meta Platforms, Inc. and affiliates.
+ * Portions Copyright (c) Meta Platforms, Inc. and affiliates.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,6 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
+// The pseudo-inertia perturbation follows Rucker and Wensing (2022) in the steps of mjlab's
+// dr.pseudo_inertia (https://github.com/mujocolab/mjlab, src/mjlab/envs/mdp/dr/body.py), licensed
+// under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+// Copyright 2025, The mjlab Developers.
+// Modified by Meta Platforms, Inc. and affiliates.
 
 #include "dr/inertia.h"
 

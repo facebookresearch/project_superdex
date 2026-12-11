@@ -43,18 +43,19 @@ class LabKinds;
 ///   command is the last row whose time has come, with no draws, heading control or standing envs:
 ///   fixed commands for clips and evaluations.
 /// - `foot_contact` {"links" (one link set per foot, e.g. "links:left_foot?_s?"), "sites" (one
-///   site link per foot, e.g. "left_foot"), "ground" (the scene actor, e.g. "StaticPlane"),
-///   "base" (the robot's base link), "forceThreshold" (N), all required}: mjlab's ContactSensor
-///   with track_air_time on the feet against the ground, updated once per decision in Sense (right
-///   after the physics, so the terms of the same step read it). Per foot: "force", the summed
-///   norms of the contact forces between the foot's links and the ground (N; mjlab's net force's
-///   norm), and "force_log1p", log(1 + force) (mjlab's foot_contact_forces observation); "found", 1
-///   when the force exceeds forceThreshold; "contact_time" and "air_time", how long (s) the foot
-///   has been in contact or in the air (0 otherwise); "last_air_time", the air time its last
-///   landing ended; "first_contact", 1 on the decision it landed (mjlab's compute_first_contact);
-///   "height", the site's height (m, world z: mjlab's foot_height); and "speed_xy", the site's
-///   speed along the world's x and y axes (m/s: mjlab's site_lin_vel_w). Reset zeroes the times and
-///   reads the heights and speeds; contacts start being read at the first step.
+///   site link per foot, e.g. "left_foot"), "ground" (the scene actor, e.g. "StaticPlane"), "base"
+///   (the robot's base link), "forceThreshold" (N), all required}: mjlab's ContactSensor with
+///   track_air_time on the feet against the ground, updated once per decision in Sense (right after
+///   the physics, so the terms of the same step read it). Per foot: "force", the summed norms of
+///   the contact forces between the foot's links and the ground (N; mjlab's net force's norm), and
+///   "force_log1p", log(1 + force) (mjlab's foot_contact_forces takes a signed log1p of each force
+///   component instead); "found", 1 when the force exceeds forceThreshold; "contact_time" and
+///   "air_time", how long (s) the foot has been in contact or in the air (0 otherwise);
+///   "last_air_time", the air time its last landing ended; "first_contact", 1 on the decision it
+///   landed (mjlab's compute_first_contact); "height", the site's height (m, world z: mjlab's
+///   foot_height); and "speed_xy", the site's speed along the world's x and y axes (m/s: mjlab's
+///   site_lin_vel_w). Reset zeroes the times and reads the heights and speeds; contacts start being
+///   read at the first step.
 /// - `push_robot` (an event) {"intervalS" ([lo, hi] s), "linear", "angular" ([lo, hi] per world
 ///   axis, m/s and rad/s), all required}: mjlab's push_by_setting_velocity: every interval drawn
 ///   from intervalS (drawn again at each reset), adds a twist drawn uniformly per axis to the

@@ -1,4 +1,4 @@
-# Copyright (c) Meta Platforms, Inc. and affiliates.
+# Portions Copyright (c) Meta Platforms, Inc. and affiliates.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -11,6 +11,12 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+
+# The PPO losses, the update loop and the optimizer step are adapted from PPO.update in RSL-RL
+# (https://github.com/leggedrobotics/rsl_rl, rsl-rl-lib 5.4.2, rsl_rl/algorithms/ppo.py), licensed
+# under the BSD 3-Clause License (superdex_learning/thirdparty_licenses/rsl_rl/LICENSE).
+# Copyright (c) 2021-2026, ETH Zurich and NVIDIA CORPORATION. All rights reserved.
+# Modified by Meta Platforms, Inc. and affiliates.
 
 """PPO with KL controls, as an RSL-RL algorithm class a ``.superdex_learn`` names
 (``algorithm.class_name``: ``superdex.learning.ppo.kl_penalty.KLPenaltyPPO``)."""

@@ -67,11 +67,14 @@ Physics differences, kept on purpose (they are what the comparison with MuJoCo m
 
 ## Provenance and license
 
-The task, its terms and its constants follow mjlab 1.6.0's `Mjlab-Lift-Cube-Yam` (mjlab, Apache
-License 2.0). The robot is `@bots/arms/yam`, made from mjlab's `i2rt_yam` model (see its README and
-LICENSE); `bots/yam_v0_lift_cube.superdex_bot` modifies it as mjlab's task does. The cube's mesh is
-the original work of Meta Platforms, Inc. and affiliates, distributed under the Creative Commons
-Attribution 4.0 International License ([LICENSE](./scene/LICENSE)), as in `assets/cube`. The lab,
-scene, task and controller files are original SuperDex data.
+The task, its terms and its constants follow mjlab 1.6.0's `Mjlab-Lift-Cube-Yam`, and `generate.py`
+adapts mjlab's YAM actuator constants and gain formulas: mjlab, Copyright 2025, The mjlab
+Developers, Apache License 2.0 ([LICENSE](./LICENSE), [NOTICE](./NOTICE)). The robot is
+`@bots/arms/yam`, made from mjlab's `i2rt_yam` model (see its README and LICENSE);
+`bots/yam_v0_lift_cube.superdex_bot` modifies it as mjlab's task does. The cube's mesh is the
+original work of Meta Platforms, Inc. and affiliates, distributed under the Creative Commons
+Attribution 4.0 International License ([LICENSE](./scene/LICENSE)), as in `assets/cube`. The scene
+files are original SuperDex data; the lab, task, bot and controller files carry mjlab's task
+settings and YAM constants (see [NOTICE](./NOTICE)).
 
 **You are responsible for ensuring your use is compatible with all applicable licenses.**

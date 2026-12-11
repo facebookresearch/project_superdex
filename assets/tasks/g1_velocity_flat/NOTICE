@@ -1,0 +1,18 @@
+Unitree G1 velocity tracking task for SuperDex Lab.
+
+The labs, learn file and scene port unitree_rl_mjlab's Unitree-G1-Flat task
+(https://github.com/unitreerobotics/unitree_rl_mjlab, commit 1425b15), licensed under the Apache
+License, Version 2.0. LICENSE in this directory is unitree_rl_mjlab's license file, unchanged; it
+states "Copyright 2024 The Isaac Lab Project Developers".
+
+Much of that task, and the G1 actuator constants and gain formulas in generate_labs.py, are mjlab's
+(https://github.com/mujocolab/mjlab, src/mjlab/tasks/velocity/ and
+src/mjlab/asset_zoo/robots/unitree_g1/g1_constants.py), also licensed under the Apache License,
+Version 2.0. mjlab's copyright notice: "Copyright 2025, The mjlab Developers".
+
+The task's velocity command follows the design of Isaac Lab's
+(https://github.com/isaac-sim/IsaacLab), licensed under the BSD 3-Clause License
+(superdex_lab/thirdparty_licenses/isaaclab/LICENSE). Isaac Lab's copyright notice: "Copyright (c)
+2022-2026, The Isaac Lab Project Developers".
+
+Modified by Meta Platforms, Inc. and affiliates.

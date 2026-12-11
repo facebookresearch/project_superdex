@@ -24,7 +24,7 @@ authors = [{name = "SuperDex Team"}]
 description = "PPO training of SuperDex Lab tasks on the C++ Collector"
 readme = "README.md"
 license = "Apache-2.0"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "thirdparty_licenses/**/*"]
 dependencies = [
     "superdex-lab==1.2.0",
     "numpy>=1.26.4",

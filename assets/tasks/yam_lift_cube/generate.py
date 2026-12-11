@@ -1,4 +1,4 @@
-# Copyright (c) Meta Platforms, Inc. and affiliates.
+# Portions Copyright (c) Meta Platforms, Inc. and affiliates.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -11,6 +11,12 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+
+# The YAM actuator constants and gain formulas are mjlab 1.6.0's
+# (https://github.com/mujocolab/mjlab, src/mjlab/asset_zoo/robots/i2rt_yam/yam_constants.py),
+# licensed under the Apache License, Version 2.0 (LICENSE in this directory).
+# Copyright 2025, The mjlab Developers.
+# Modified by Meta Platforms, Inc. and affiliates. See NOTICE in this directory.
 
 """Writes the YAM lift-cube bot and its joint controller from mjlab 1.6.0's YAM constants
 (``mjlab/asset_zoo/robots/i2rt_yam/yam_constants.py`` and ``xmls/yam.xml``).

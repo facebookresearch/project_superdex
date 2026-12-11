@@ -1,5 +1,5 @@
 /*
- * Copyright (c) Meta Platforms, Inc. and affiliates.
+ * Portions Copyright (c) Meta Platforms, Inc. and affiliates.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,8 +14,13 @@
  * limitations under the License.
  */
 
-// Ports unitree_rl_mjlab's velocity rewards (Apache-2.0, @1425b15,
-// src/tasks/velocity/mdp/rewards.py).
+// Ports unitree_rl_mjlab's velocity rewards (https://github.com/unitreerobotics/unitree_rl_mjlab,
+// commit 1425b15, src/tasks/velocity/mdp/rewards.py), most of which are mjlab's
+// (https://github.com/mujocolab/mjlab, src/mjlab/tasks/velocity/mdp/rewards.py). Both are licensed
+// under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+// mjlab: Copyright 2025, The mjlab Developers.
+// unitree_rl_mjlab: its license file states "Copyright 2024 The Isaac Lab Project Developers".
+// Modified by Meta Platforms, Inc. and affiliates. See superdex_lab/thirdparty_licenses/NOTICE.md.
 
 #include "locomotion_terms.h"
 #include "locomotion_names.h"

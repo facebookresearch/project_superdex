@@ -6,6 +6,11 @@ events, the throw stages and goal commands, and PPO settings) are adapted from m
 grasp-throw task), licensed under the Apache License, Version 2.0 (LICENSE in this directory).
 mjlab_hand's NOTICE: "mjlab_hand, Copyright 2026 Ruoyi Qiao".
 
+mjlab_hand's throw stages follow DexPBT (Petrenko et al., 2023) as published in IsaacGymEnvs
+(https://github.com/isaac-sim/IsaacGymEnvs, commit aeed298, isaacgymenvs/tasks/allegro_kuka/
+allegro_kuka_throw.py, BSD-3-Clause). That logic is re-implemented here and in the C++ tracker, not
+copied.
+
 The cube is the regrasp task's (regrasp/scene/cube_50mm.superdex_prefab) and the table its scene's;
 scene/bucket.superdex_prefab is built from box shapes here.
 

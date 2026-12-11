@@ -1,5 +1,5 @@
 /*
- * Copyright (c) Meta Platforms, Inc. and affiliates.
+ * Portions Copyright (c) Meta Platforms, Inc. and affiliates.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,8 +14,19 @@
  * limitations under the License.
  */
 
-// Ports unitree_rl_mjlab's UniformVelocityCommand (Apache-2.0, @1425b15,
-// src/tasks/velocity/mdp/velocity_command.py) and its `phase` observation (observations.py).
+// Ports unitree_rl_mjlab's UniformVelocityCommand (src/tasks/velocity/mdp/velocity_command.py) and
+// its `phase` observation (observations.py), at commit 1425b15
+// (https://github.com/unitreerobotics/unitree_rl_mjlab). Its command is an earlier version of
+// mjlab's (https://github.com/mujocolab/mjlab), whose design comes from Isaac Lab's
+// UniformVelocityCommand (https://github.com/isaac-sim/IsaacLab). The file also follows mjlab's
+// push_by_setting_velocity event and its ContactSensor's contact and air-time tracking.
+// unitree_rl_mjlab and mjlab are licensed under the Apache License, Version 2.0
+// (http://www.apache.org/licenses/LICENSE-2.0), Isaac Lab under the BSD 3-Clause License.
+// mjlab: Copyright 2025, The mjlab Developers.
+// Isaac Lab: Copyright (c) 2022-2026, The Isaac Lab Project Developers. All rights reserved.
+// unitree_rl_mjlab: its license file states "Copyright 2024 The Isaac Lab Project Developers".
+// Modified by Meta Platforms, Inc. and affiliates. The license texts are in
+// superdex_lab/thirdparty_licenses/.
 
 #include "locomotion_components.h"
 #include "locomotion_names.h"

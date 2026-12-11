@@ -1,5 +1,5 @@
 /*
- * Copyright (c) Meta Platforms, Inc. and affiliates.
+ * Portions Copyright (c) Meta Platforms, Inc. and affiliates.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -19,6 +19,12 @@
 // src/mjlab_hand/tasks_common/tracker.py (DexPBTTaskCommand._update_throw, _sample_goal) and
 // src/mjlab_hand/tasks_common/mdp.py (throw_failed, object_dropped, throw_stage), licensed under
 // the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+// mjlab_hand's NOTICE: "mjlab_hand, Copyright 2026 Ruoyi Qiao".
+// Modified by Meta Platforms, Inc. and affiliates.
+// mjlab_hand's throw stages follow DexPBT's throw task in IsaacGymEnvs
+// (https://github.com/isaac-sim/IsaacGymEnvs, commit aeed298,
+// isaacgymenvs/tasks/allegro_kuka/allegro_kuka_throw.py, BSD-3-Clause).
+// IsaacGymEnvs: Copyright (c) 2018-2023, NVIDIA Corporation. All rights reserved.
 
 #include "dexhand_throw.h"
 

@@ -1,0 +1,7 @@
+Sharpa Wave hand walking task for SuperDex Lab.
+
+The labs remap the G1 velocity task of ../g1_velocity_flat/, and this directory's task, learn and
+scene/ files are copies of that task's. See ../g1_velocity_flat/NOTICE for their sources
+(unitree_rl_mjlab, mjlab and Isaac Lab) and licenses.
+
+The hand model's license and notice are in ../../bots/hands/sharpa_wave_01/.

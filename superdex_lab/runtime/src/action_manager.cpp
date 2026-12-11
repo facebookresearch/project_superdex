@@ -1,5 +1,5 @@
 /*
- * Copyright (c) Meta Platforms, Inc. and affiliates.
+ * Portions Copyright (c) Meta Platforms, Inc. and affiliates.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,6 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
+// MjlabDiffIkFilter is adapted from DifferentialIKAction in mjlab
+// (https://github.com/mujocolab/mjlab, src/mjlab/envs/mdp/actions/differential_ik.py), licensed
+// under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+// Copyright 2025, The mjlab Developers.
+// Modified by Meta Platforms, Inc. and affiliates: ported to C++, position only.
 
 #include "action_manager.h"
 

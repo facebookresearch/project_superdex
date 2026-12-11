@@ -1,4 +1,4 @@
-# Copyright (c) Meta Platforms, Inc. and affiliates.
+# Portions Copyright (c) Meta Platforms, Inc. and affiliates.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -11,6 +11,15 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+
+# The Wuji Hand 2 joint gains and effort limits are wuji-mjlab's
+# (https://github.com/wuji-technology/wuji-mjlab, release v2026.9.27,
+# src/wuji_mjlab/tasks/reorient/config/wuji_hand2/hand2_constants.py), as are the task's other
+# constants (src/wuji_mjlab/tasks/reorient/), licensed under the Apache License, Version 2.0
+# (LICENSE-APACHE in this directory).
+# Copyright 2026 Wuji Technology Co., Ltd.
+# Modified by Meta Platforms, Inc. and affiliates. wuji-mjlab's NOTICE is reproduced in NOTICE in
+# this directory.
 
 """Writes the Wuji palm-up reorientation variant bot, hand controller and task from the
 constants of wuji-mjlab's ``WujiHand2_Reorient`` task.

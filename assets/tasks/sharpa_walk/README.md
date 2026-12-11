@@ -13,7 +13,9 @@ force thresholds are ×2 for the weight). The release lab is `sharpa_walk_mr.sup
 - The hand hangs from a massless `walk_base` root link (Hard joint to the palm), so the base frame is
   z up as the G1 MDP expects.
 
-The G1 task's MDP follows unitree_rl_mjlab's `Unitree-G1-Flat` (Apache-2.0; see `../g1_velocity_flat/README.md` and `../g1_velocity_flat/LICENSE`).
+The G1 task's MDP follows unitree_rl_mjlab's `Unitree-G1-Flat` (Apache-2.0; see
+`../g1_velocity_flat/README.md`, `../g1_velocity_flat/LICENSE` and `../g1_velocity_flat/NOTICE`).
+[NOTICE](./NOTICE) lists this directory's sources and licenses.
 
 ## Files
 

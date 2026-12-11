@@ -1,0 +1,14 @@
+Wuji Hand 2 walking task for SuperDex Lab.
+
+The labs remap the G1 velocity task of ../g1_velocity_flat/, and this directory's task, learn and
+scene/ files are copies of that task's. See ../g1_velocity_flat/NOTICE for their sources
+(unitree_rl_mjlab, mjlab and Isaac Lab) and licenses.
+
+The Wuji Hand 2 joint gains and effort limits in generate.py are wuji-mjlab's
+(https://github.com/wuji-technology/wuji-mjlab, release v2026.9.27), licensed under the Apache
+License, Version 2.0 (../wuji_reorient/LICENSE-APACHE). wuji-mjlab's copyright notice, "Copyright
+2026 Wuji Technology Co., Ltd.", and its NOTICE are reproduced in ../wuji_reorient/NOTICE. Modified
+by Meta Platforms, Inc. and affiliates.
+
+The hand models' licenses and notices are in ../../bots/hands/wuji_hand2_beta1/ and
+../../bots/hands/wuji_hand2_2/.

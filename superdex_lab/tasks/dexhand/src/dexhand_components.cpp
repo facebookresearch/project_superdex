@@ -1,5 +1,5 @@
 /*
- * Copyright (c) Meta Platforms, Inc. and affiliates.
+ * Portions Copyright (c) Meta Platforms, Inc. and affiliates.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -17,6 +17,8 @@
 // Portions adapted from mjlab_hand (https://github.com/ruoyiqiao/mjlab_hand, commit 28427c4),
 // src/mjlab_hand/palm_tasks.py (SpinCommand), licensed under the Apache License, Version 2.0
 // (http://www.apache.org/licenses/LICENSE-2.0).
+// mjlab_hand's NOTICE: "mjlab_hand, Copyright 2026 Ruoyi Qiao".
+// Modified by Meta Platforms, Inc. and affiliates.
 
 #include "dexhand_components.h"
 

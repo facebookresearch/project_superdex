@@ -1,5 +1,5 @@
 /*
- * Copyright (c) Meta Platforms, Inc. and affiliates.
+ * Portions Copyright (c) Meta Platforms, Inc. and affiliates.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,6 +13,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
+// Portions adapted from wuji-mjlab (https://github.com/wuji-technology/wuji-mjlab, release
+// v2026.9.27), src/wuji_mjlab/tasks/reorient/mdp/rewards.py, cage.py and curriculums.py
+// (tolerance_linear, the action-rate and high-frequency action penalties, the cage escape rule,
+// and the adaptive-episode, success and linear-progress curricula), licensed under the Apache
+// License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+// Copyright 2026 Wuji Technology Co., Ltd.
+// Modified by Meta Platforms, Inc. and affiliates. wuji-mjlab's NOTICE is in
+// superdex_lab/thirdparty_licenses/wuji-mjlab/NOTICE.
 
 #include "reorient_terms.h"
 #include "reorient_names.h"

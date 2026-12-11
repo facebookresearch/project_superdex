@@ -1,4 +1,4 @@
-# Copyright (c) Meta Platforms, Inc. and affiliates.
+# Portions Copyright (c) Meta Platforms, Inc. and affiliates.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -11,6 +11,16 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+
+# apply_batch_statistics is adapted from EmpiricalNormalization.update in RSL-RL
+# (https://github.com/leggedrobotics/rsl_rl, rsl-rl-lib 5.4.2, rsl_rl/modules/normalization.py),
+# licensed under the BSD 3-Clause License (superdex_learning/thirdparty_licenses/rsl_rl/LICENSE).
+# That update comes from EmpiricalNormalization.experience in PFRL (https://github.com/pfnet/pfrl,
+# pfrl/nn/empirical_normalization.py), licensed under the MIT License
+# (superdex_learning/thirdparty_licenses/pfrl/LICENSE).
+# Copyright (c) 2021-2026, ETH Zurich and NVIDIA CORPORATION. All rights reserved.
+# Copyright (c) 2020 Preferred Networks, Inc.
+# Modified by Meta Platforms, Inc. and affiliates.
 
 """Data-parallel PPO over ranks that collect unequal numbers of decisions.
 

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) Meta Platforms, Inc. and affiliates.
+ * Portions Copyright (c) Meta Platforms, Inc. and affiliates.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -19,6 +19,8 @@
 // src/mjlab_hand/grasp/mdp/rewards.py (EpisodicApproachReward, LiftReward, GoalProgressReward,
 // smoothness_reward), licensed under the Apache License, Version 2.0
 // (http://www.apache.org/licenses/LICENSE-2.0).
+// mjlab_hand's NOTICE: "mjlab_hand, Copyright 2026 Ruoyi Qiao".
+// Modified by Meta Platforms, Inc. and affiliates.
 
 #include "dexhand_grasp.h"
 

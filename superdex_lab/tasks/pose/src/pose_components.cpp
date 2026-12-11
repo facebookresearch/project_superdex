@@ -1,5 +1,5 @@
 /*
- * Copyright (c) Meta Platforms, Inc. and affiliates.
+ * Portions Copyright (c) Meta Platforms, Inc. and affiliates.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -18,6 +18,10 @@
 // simulation/policyik_sim/tasks/sampling.py (PoolPoseCommand), mdp.py (tolerance_error_state) and
 // metrics.py, licensed under the Apache License, Version 2.0
 // (http://www.apache.org/licenses/LICENSE-2.0).
+// PolicyIK builds on openarm_isaac_lab (https://github.com/enactic/openarm_isaac_lab, commit
+// bad82e23), also licensed under the Apache License, Version 2.0.
+// openarm_isaac_lab: Copyright 2025 Enactic, Inc.
+// Modified by Meta Platforms, Inc. and affiliates.
 
 #include "pose_components.h"
 

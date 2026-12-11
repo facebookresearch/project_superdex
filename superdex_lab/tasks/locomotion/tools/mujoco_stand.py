@@ -1,4 +1,4 @@
-# Copyright (c) Meta Platforms, Inc. and affiliates.
+# Portions Copyright (c) Meta Platforms, Inc. and affiliates.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -11,6 +11,12 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+
+# The G1 actuator constants and gain formulas are mjlab's (https://github.com/mujocolab/mjlab,
+# src/mjlab/asset_zoo/robots/unitree_g1/g1_constants.py), as unitree_rl_mjlab (commit 1425b15)
+# carries them, licensed under the Apache License, Version 2.0.
+# Copyright 2025, The mjlab Developers.
+# Modified by Meta Platforms, Inc. and affiliates.
 
 """The G1 stand in MuJoCo, as the reference for SuperDex Lab's G1 stand test: unitree_rl_mjlab's
 g1.xml with g1_constants.py's actuators (position actuators: kp, kv, force range; joint armature),

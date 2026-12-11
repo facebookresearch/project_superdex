@@ -44,5 +44,8 @@ for the full list of SuperDex distributions.
 ## License
 
 First-party code in this distribution is Apache-2.0 licensed; see
-[LICENSE](https://github.com/facebookresearch/project_superdex/blob/main/LICENSE).
-Third-party dependencies retain their own terms.
+[LICENSE](https://github.com/facebookresearch/project_superdex/blob/main/LICENSE). Third-party
+dependencies retain their own terms. Some source files adapt code from mjlab, unitree_rl_mjlab,
+wuji-mjlab and mjlab_hand, and follow the design of Isaac Lab and IsaacGymEnvs; each says so and
+keeps the original copyright notice. Their licenses and notices are in
+[thirdparty_licenses](https://github.com/facebookresearch/project_superdex/blob/main/superdex_lab/thirdparty_licenses/NOTICE.md).

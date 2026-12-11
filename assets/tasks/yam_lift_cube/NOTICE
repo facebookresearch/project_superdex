@@ -1,0 +1,10 @@
+YAM lift-cube task for SuperDex Lab.
+
+Portions of this directory (the task, its terms and constants, and the YAM actuator constants and
+gain formulas in generate.py) are adapted from mjlab 1.6.0 (https://github.com/mujocolab/mjlab),
+src/mjlab/tasks/manipulation/ and src/mjlab/asset_zoo/robots/i2rt_yam/yam_constants.py, licensed
+under the Apache License, Version 2.0 (LICENSE in this directory). mjlab's copyright notice:
+"Copyright 2025, The mjlab Developers". Modified by Meta Platforms, Inc. and affiliates.
+
+scene/cube_mesh.mochi.json is the original work of Meta Platforms, Inc. and affiliates, licensed
+under CC-BY-4.0 (scene/LICENSE).

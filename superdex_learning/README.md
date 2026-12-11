@@ -154,3 +154,11 @@ pytest test
 
 The tests train on `assets/tasks/wuji_reorient` and `assets/tasks/reach`: they find the repository's `assets/` folder up
 from the working directory, or the folder `MOCHI_ASSETS_PATH` names.
+
+## License
+
+superdex_learning is Apache-2.0 licensed; see
+[LICENSE](https://github.com/facebookresearch/project_superdex/blob/main/superdex_learning/LICENSE).
+Some source files adapt code from RSL-RL and, through it, PFRL; each says so and keeps the copyright
+notices. Their licenses and notices are in
+[thirdparty_licenses](https://github.com/facebookresearch/project_superdex/blob/main/superdex_learning/thirdparty_licenses/NOTICE.md).
