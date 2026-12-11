@@ -1,0 +1,2799 @@
+{
+  "assetsRoot": "",
+  "prefab": "./../speed_cube_3x3.superdex_prefab",
+  "prefabOverrides": [
+    {
+      "path": "actors.articulated[name=speed_cube_3x3].jointPose",
+      "value": "[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.2091996, 1.2091996, 1.2091996, 0.0, -1.5707963, 0.0, 0.0, 0.0, 1.5707963, -1.5707963, 0.0, 0.0, 1.2091996, 1.2091996, -1.2091996, 0.0, -1.5707963, 0.0, 2.2214415, 0.0, 2.2214415, 0.0, -1.5707963, 0.0, 1.5707963, 0.0, 0.0, 2.2214415, 0.0, 2.2214415, 1.2091996, -1.2091996, -1.2091996, 0.0, 0.0, -1.5707963, 1.5707963, 0.0, 0.0, 0.0, -1.5707963, 0.0, 1.2091996, 1.2091996, -1.2091996, 0.0, 0.0, 1.5707963, 1.2091996, 1.2091996, 1.2091996, 0.0, 0.0, -3.1415927, 0.0, 2.2214415, -2.2214415, 0.0, 1.5707963, 0.0, 1.5707963, 0.0, -1.5707963, 0.0, 0.0, -1.5707963]"
+    }
+  ],
+  "loads": [
+    {
+      "name": "hold_center",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/center_link",
+      "pointLocal": [0, 0, 0],
+      "waypoints": [
+        {"time": 0, "position": [0, 0, 0.028], "rotation": [0, 0, 0], "interpolation": "Smooth", "drive": "On"}
+      ],
+      "drive": {"responseHz": 20, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 20, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "corner1",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/corner1_shell_link",
+      "pointLocal": [0.0189088, 0.0189086, 0.0189074],
+      "waypoints": [
+        {"time": 0.0, "position": [0.018907, 0.018909, 0.046909], "rotation": [1.2092, 1.2092, 1.2092], "interpolation": "Step", "drive": "On"},
+        {"time": 0.4, "position": [0.018907, 0.018909, 0.046909], "rotation": [1.2092, 1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 0.525,
+          "position": [0.024704, 0.010234, 0.046909],
+          "rotation": [1.36977, 0.91525, 0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 0.65, "position": [0.02674, 1e-06, 0.046909], "rotation": [1.48219, 0.61394, 0.61394], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 0.775,
+          "position": [0.024705, -0.010232, 0.046909],
+          "rotation": [1.54875, 0.30807, 0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 0.9, "position": [0.018909, -0.018907, 0.046909], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 0.9, "position": [0.018909, -0.018907, 0.046909], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 1.15, "position": [0.018909, -0.018907, 0.046909], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.275, "position": [0.018909, -0.024704, 0.038234], "rotation": [1.9635, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.4, "position": [0.018909, -0.02674, 0.028001], "rotation": [2.35619, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.525, "position": [0.018909, -0.024705, 0.017768], "rotation": [2.74889, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.65, "position": [0.018909, -0.018909, 0.009093], "rotation": [3.14159, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.775, "position": [0.018909, -0.010234, 0.003296], "rotation": [3.53429, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.9, "position": [0.018909, -1e-06, 0.00126], "rotation": [3.92699, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.025, "position": [0.018909, 0.010232, 0.003295], "rotation": [4.31969, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.15, "position": [0.018909, 0.018907, 0.009091], "rotation": [4.71239, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.15, "position": [0.018909, 0.018907, 0.009091], "rotation": [4.71239, -0.0, -0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 3.15, "position": [0.018909, 0.018907, 0.009091], "rotation": [4.71239, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.275, "position": [0.018909, 0.010232, 0.003295], "rotation": [4.31969, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.4, "position": [0.018909, -1e-06, 0.00126], "rotation": [3.92699, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.525, "position": [0.018909, -0.010234, 0.003296], "rotation": [3.53429, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.65, "position": [0.018909, -0.018909, 0.009093], "rotation": [3.14159, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.65, "position": [0.018909, -0.018909, 0.009093], "rotation": [3.14159, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 5.4, "position": [0.018909, -0.018909, 0.009093], "rotation": [3.14159, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.525, "position": [0.018909, -0.024705, 0.017768], "rotation": [2.74889, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.65, "position": [0.018909, -0.02674, 0.028001], "rotation": [2.35619, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.775, "position": [0.018909, -0.024704, 0.038234], "rotation": [1.9635, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.9, "position": [0.018909, -0.018907, 0.046909], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.9, "position": [0.018909, -0.018907, 0.046909], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 9.4, "position": [0.018909, -0.018907, 0.046909], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.525, "position": [0.018909, -0.010232, 0.052705], "rotation": [1.1781, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.65, "position": [0.018909, 1e-06, 0.05474], "rotation": [0.7854, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.775, "position": [0.018909, 0.010234, 0.052704], "rotation": [0.3927, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.9, "position": [0.018909, 0.018909, 0.046907], "rotation": [0.0, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.9, "position": [0.018909, 0.018909, 0.046907], "rotation": [0.0, 0.0, 0.0], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "corner2",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/corner2_shell_link",
+      "pointLocal": [0.0189088, 0.0189086, 0.0189074],
+      "waypoints": [
+        {"time": 0.0, "position": [-0.018907, 0.018909, 0.009091], "rotation": [-1.2092, -1.2092, 1.2092], "interpolation": "Step", "drive": "On"},
+        {
+          "time": 4.65,
+          "position": [-0.018907, 0.018909, 0.009091],
+          "rotation": [-1.2092, -1.2092, 1.2092],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 4.775,
+          "position": [-0.010232, 0.018909, 0.003295],
+          "rotation": [-1.49231, -1.49231, 0.99713],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 4.9, "position": [1e-06, 0.018909, 0.00126], "rotation": [-1.75999, -1.75999, 0.72901], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 5.025,
+          "position": [0.010234, 0.018909, 0.003296],
+          "rotation": [-2.00598, -2.00598, 0.39901],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 5.15, "position": [0.018909, 0.018909, 0.009093], "rotation": [-2.22144, -2.22144, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.15, "position": [0.018909, 0.018909, 0.009093], "rotation": [-2.22144, -2.22144, -0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 5.4, "position": [0.018909, 0.018909, 0.009093], "rotation": [-2.22144, -2.22144, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 5.525,
+          "position": [0.018909, 0.010234, 0.003296],
+          "rotation": [-2.3936, -2.3936, 0.47612],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 5.65, "position": [0.018909, 1e-06, 0.00126], "rotation": [-2.50377, -2.50377, 1.0371], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 5.775,
+          "position": [0.018909, -0.010232, 0.003295],
+          "rotation": [-2.52478, -2.52478, 1.687],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 5.9, "position": [0.018909, -0.018907, 0.009091], "rotation": [-2.4184, -2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.9, "position": [0.018909, -0.018907, 0.009091], "rotation": [-2.4184, -2.4184, 2.4184], "interpolation": "Step", "drive": "On"},
+        {
+          "time": 6.15,
+          "position": [0.018909, -0.018907, 0.009091],
+          "rotation": [-2.4184, -2.4184, 2.4184],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 6.275,
+          "position": [0.024705, -0.010232, 0.009091],
+          "rotation": [-2.1362, -3.19704, 2.1362],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 6.4, "position": [0.02674, 1e-06, 0.009091], "rotation": [-1.63171, -3.9393, 1.63171], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 6.525,
+          "position": [0.024704, 0.010234, 0.009091],
+          "rotation": [-0.89504, -4.49967, 0.89504],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 6.65, "position": [0.018907, 0.018909, 0.009091], "rotation": [-0.0, -4.71239, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 6.775,
+          "position": [0.010232, 0.024705, 0.009091],
+          "rotation": [0.89504, -4.49967, -0.89504],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 6.9, "position": [-1e-06, 0.02674, 0.009091], "rotation": [1.63171, -3.9393, -1.63171], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 7.025,
+          "position": [-0.010234, 0.024704, 0.009091],
+          "rotation": [2.1362, -3.19704, -2.1362],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 7.15,
+          "position": [-0.018909, 0.018907, 0.009091],
+          "rotation": [2.4184, -2.4184, -2.4184],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 7.15, "position": [-0.018909, 0.018907, 0.009091], "rotation": [2.4184, -2.4184, -2.4184], "interpolation": "Step", "drive": "On"},
+        {"time": 7.4, "position": [-0.018909, 0.018907, 0.009091], "rotation": [2.4184, -2.4184, -2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 7.525,
+          "position": [-0.018909, 0.010232, 0.003295],
+          "rotation": [2.52478, -2.52478, -1.687],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 7.65, "position": [-0.018909, -1e-06, 0.00126], "rotation": [2.50377, -2.50377, -1.0371], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 7.775,
+          "position": [-0.018909, -0.010234, 0.003296],
+          "rotation": [2.3936, -2.3936, -0.47612],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 7.9, "position": [-0.018909, -0.018909, 0.009093], "rotation": [2.22144, -2.22144, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.9, "position": [-0.018909, -0.018909, 0.009093], "rotation": [2.22144, -2.22144, -0.0], "interpolation": "Step", "drive": "On"},
+        {
+          "time": 10.15,
+          "position": [-0.018909, -0.018909, 0.009093],
+          "rotation": [2.22144, -2.22144, -0.0],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 10.275,
+          "position": [-0.010234, -0.018909, 0.003296],
+          "rotation": [2.3936, -2.3936, 0.47612],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 10.4, "position": [-1e-06, -0.018909, 0.00126], "rotation": [2.50377, -2.50377, 1.0371], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 10.525,
+          "position": [0.010232, -0.018909, 0.003295],
+          "rotation": [2.52478, -2.52478, 1.687],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 10.65,
+          "position": [0.018907, -0.018909, 0.009091],
+          "rotation": [2.4184, -2.4184, 2.4184],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 10.65, "position": [0.018907, -0.018909, 0.009091], "rotation": [2.4184, -2.4184, 2.4184], "interpolation": "Step", "drive": "On"},
+        {
+          "time": 11.65,
+          "position": [0.018907, -0.018909, 0.009091],
+          "rotation": [2.4184, -2.4184, 2.4184],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 11.775,
+          "position": [0.024704, -0.010234, 0.009091],
+          "rotation": [3.19704, -2.1362, 2.1362],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 11.9, "position": [0.02674, -1e-06, 0.009091], "rotation": [3.9393, -1.63171, 1.63171], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 12.025,
+          "position": [0.024705, 0.010232, 0.009091],
+          "rotation": [4.49967, -0.89504, 0.89504],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 12.15, "position": [0.018909, 0.018907, 0.009091], "rotation": [4.71239, -0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 12.15, "position": [0.018909, 0.018907, 0.009091], "rotation": [4.71239, -0.0, -0.0], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "corner3",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/corner3_shell_link",
+      "pointLocal": [0.0189088, 0.0189086, 0.0189074],
+      "waypoints": [
+        {"time": 0.0, "position": [-0.018909, -0.018907, 0.046909], "rotation": [1.2092, -1.2092, 1.2092], "interpolation": "Step", "drive": "On"},
+        {"time": 0.4, "position": [-0.018909, -0.018907, 0.046909], "rotation": [1.2092, -1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 0.525,
+          "position": [-0.024705, -0.010232, 0.046909],
+          "rotation": [0.91525, -1.36977, 0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 0.65, "position": [-0.02674, 1e-06, 0.046909], "rotation": [0.61394, -1.48219, 0.61394], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 0.775,
+          "position": [-0.024704, 0.010234, 0.046909],
+          "rotation": [0.30807, -1.54875, 0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 0.9, "position": [-0.018907, 0.018909, 0.046909], "rotation": [0.0, -1.5708, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 0.9, "position": [-0.018907, 0.018909, 0.046909], "rotation": [0.0, -1.5708, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 3.9, "position": [-0.018907, 0.018909, 0.046909], "rotation": [0.0, -1.5708, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 4.025,
+          "position": [-0.024704, 0.010234, 0.046909],
+          "rotation": [0.30807, -1.54875, 0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 4.15, "position": [-0.02674, 1e-06, 0.046909], "rotation": [0.61394, -1.48219, 0.61394], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 4.275,
+          "position": [-0.024705, -0.010232, 0.046909],
+          "rotation": [0.91525, -1.36977, 0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 4.4, "position": [-0.018909, -0.018907, 0.046909], "rotation": [1.2092, -1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.4, "position": [-0.018909, -0.018907, 0.046909], "rotation": [1.2092, -1.2092, 1.2092], "interpolation": "Step", "drive": "On"},
+        {"time": 7.4, "position": [-0.018909, -0.018907, 0.046909], "rotation": [1.2092, -1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 7.525,
+          "position": [-0.018909, -0.010232, 0.052705],
+          "rotation": [0.91525, -0.91525, 1.36977],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 7.65, "position": [-0.018909, 1e-06, 0.05474], "rotation": [0.61394, -0.61394, 1.48219], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 7.775,
+          "position": [-0.018909, 0.010234, 0.052704],
+          "rotation": [0.30807, -0.30807, 1.54875],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 7.9, "position": [-0.018909, 0.018909, 0.046907], "rotation": [0.0, -0.0, 1.5708], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.9, "position": [-0.018909, 0.018909, 0.046907], "rotation": [0.0, 0.0, 1.5708], "interpolation": "Step", "drive": "On"},
+        {"time": 8.15, "position": [-0.018909, 0.018909, 0.046907], "rotation": [0.0, 0.0, 1.5708], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 8.275,
+          "position": [-0.010234, 0.018909, 0.052704],
+          "rotation": [0.30807, 0.30807, 1.54875],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 8.4, "position": [-1e-06, 0.018909, 0.05474], "rotation": [0.61394, 0.61394, 1.48219], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 8.525,
+          "position": [0.010232, 0.018909, 0.052705],
+          "rotation": [0.91525, 0.91525, 1.36977],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 8.65, "position": [0.018907, 0.018909, 0.046909], "rotation": [1.2092, 1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 8.775,
+          "position": [0.024704, 0.018909, 0.038234],
+          "rotation": [1.49231, 1.49231, 0.99713],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 8.9, "position": [0.02674, 0.018909, 0.028001], "rotation": [1.75999, 1.75999, 0.72901], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 9.025,
+          "position": [0.024705, 0.018909, 0.017768],
+          "rotation": [2.00598, 2.00598, 0.39901],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 9.15, "position": [0.018909, 0.018909, 0.009093], "rotation": [2.22144, 2.22144, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.15, "position": [0.018909, 0.018909, 0.009093], "rotation": [2.22144, 2.22144, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 9.4, "position": [0.018909, 0.018909, 0.009093], "rotation": [2.22144, 2.22144, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 9.525,
+          "position": [0.018909, 0.010234, 0.003296],
+          "rotation": [2.00598, 2.00598, -0.39901],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 9.65, "position": [0.018909, 1e-06, 0.00126], "rotation": [1.75999, 1.75999, -0.72901], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 9.775,
+          "position": [0.018909, -0.010232, 0.003295],
+          "rotation": [1.49231, 1.49231, -0.99713],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 9.9, "position": [0.018909, -0.018907, 0.009091], "rotation": [1.2092, 1.2092, -1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.9, "position": [0.018909, -0.018907, 0.009091], "rotation": [1.2092, 1.2092, -1.2092], "interpolation": "Step", "drive": "On"},
+        {
+          "time": 10.15,
+          "position": [0.018909, -0.018907, 0.009091],
+          "rotation": [1.2092, 1.2092, -1.2092],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 10.275,
+          "position": [0.024705, -0.018907, 0.017767],
+          "rotation": [1.36977, 0.91525, -0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 10.4, "position": [0.026741, -0.018907, 0.028], "rotation": [1.48219, 0.61394, -0.61394], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 10.525,
+          "position": [0.024705, -0.018907, 0.038233],
+          "rotation": [1.54875, 0.30807, -0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 10.65, "position": [0.018909, -0.018907, 0.046909], "rotation": [1.5708, 0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 10.65, "position": [0.018909, -0.018907, 0.046909], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "corner4",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/corner4_shell_link",
+      "pointLocal": [0.0189088, 0.0189086, 0.0189074],
+      "waypoints": [
+        {"time": 0.0, "position": [0.018909, -0.018907, 0.046909], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 0.4, "position": [0.018909, -0.018907, 0.046909], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 0.525,
+          "position": [0.010234, -0.024704, 0.046909],
+          "rotation": [1.54875, -0.30807, -0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 0.65, "position": [1e-06, -0.02674, 0.046909], "rotation": [1.48219, -0.61394, -0.61394], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 0.775,
+          "position": [-0.010232, -0.024705, 0.046909],
+          "rotation": [1.36977, -0.91525, -0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 0.9,
+          "position": [-0.018907, -0.018909, 0.046909],
+          "rotation": [1.2092, -1.2092, -1.2092],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 0.9, "position": [-0.018907, -0.018909, 0.046909], "rotation": [1.2092, -1.2092, -1.2092], "interpolation": "Step", "drive": "On"},
+        {
+          "time": 2.4,
+          "position": [-0.018907, -0.018909, 0.046909],
+          "rotation": [1.2092, -1.2092, -1.2092],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 2.525,
+          "position": [-0.010232, -0.018909, 0.052705],
+          "rotation": [0.91525, -0.91525, -1.36977],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 2.65, "position": [1e-06, -0.018909, 0.05474], "rotation": [0.61394, -0.61394, -1.48219], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 2.775,
+          "position": [0.010234, -0.018909, 0.052704],
+          "rotation": [0.30807, -0.30807, -1.54875],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 2.9, "position": [0.018909, -0.018909, 0.046907], "rotation": [0.0, -0.0, -1.5708], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.9, "position": [0.018909, -0.018909, 0.046907], "rotation": [0.0, 0.0, -1.5708], "interpolation": "Step", "drive": "On"},
+        {"time": 3.15, "position": [0.018909, -0.018909, 0.046907], "rotation": [0.0, 0.0, -1.5708], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 3.275,
+          "position": [0.018909, -0.010234, 0.052704],
+          "rotation": [-0.30807, -0.30807, -1.54875],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 3.4, "position": [0.018909, -1e-06, 0.05474], "rotation": [-0.61394, -0.61394, -1.48219], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 3.525,
+          "position": [0.018909, 0.010232, 0.052705],
+          "rotation": [-0.91525, -0.91525, -1.36977],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 3.65,
+          "position": [0.018909, 0.018907, 0.046909],
+          "rotation": [-1.2092, -1.2092, -1.2092],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 3.65, "position": [0.018909, 0.018907, 0.046909], "rotation": [-1.2092, -1.2092, -1.2092], "interpolation": "Step", "drive": "On"},
+        {"time": 3.9, "position": [0.018909, 0.018907, 0.046909], "rotation": [-1.2092, -1.2092, -1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 4.025,
+          "position": [0.010234, 0.024704, 0.046909],
+          "rotation": [-0.91525, -1.36977, -0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 4.15, "position": [1e-06, 0.02674, 0.046909], "rotation": [-0.61394, -1.48219, -0.61394], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 4.275,
+          "position": [-0.010232, 0.024705, 0.046909],
+          "rotation": [-0.30807, -1.54875, -0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 4.4, "position": [-0.018907, 0.018909, 0.046909], "rotation": [-0.0, -1.5708, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.4, "position": [-0.018907, 0.018909, 0.046909], "rotation": [0.0, -1.5708, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 4.65, "position": [-0.018907, 0.018909, 0.046909], "rotation": [0.0, -1.5708, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.775, "position": [-0.024704, 0.018909, 0.038234], "rotation": [0.0, -1.9635, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.9, "position": [-0.02674, 0.018909, 0.028001], "rotation": [-0.0, -2.35619, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.025, "position": [-0.024705, 0.018909, 0.017768], "rotation": [-0.0, -2.74889, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.15, "position": [-0.018909, 0.018909, 0.009093], "rotation": [-0.0, -3.14159, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.15, "position": [-0.018909, 0.018909, 0.009093], "rotation": [-0.0, -3.14159, -0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 6.15, "position": [-0.018909, 0.018909, 0.009093], "rotation": [-0.0, -3.14159, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 6.275,
+          "position": [-0.024705, 0.010233, 0.009093],
+          "rotation": [0.61289, -3.08123, -0.0],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 6.4, "position": [-0.026741, -0.0, 0.009093], "rotation": [1.20224, -2.90245, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 6.525,
+          "position": [-0.024705, -0.010233, 0.009093],
+          "rotation": [1.74538, -2.61214, -0.0],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 6.65,
+          "position": [-0.018909, -0.018909, 0.009093],
+          "rotation": [2.22144, -2.22144, -0.0],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 6.775,
+          "position": [-0.010233, -0.024705, 0.009093],
+          "rotation": [2.61214, -1.74538, 0.0],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 6.9, "position": [0.0, -0.026741, 0.009093], "rotation": [2.90245, -1.20224, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.025, "position": [0.010233, -0.024705, 0.009093], "rotation": [3.08123, -0.61289, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.15, "position": [0.018909, -0.018909, 0.009093], "rotation": [3.14159, -0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.15, "position": [0.018909, -0.018909, 0.009093], "rotation": [3.14159, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 9.4, "position": [0.018909, -0.018909, 0.009093], "rotation": [3.14159, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.525, "position": [0.018909, -0.024705, 0.017768], "rotation": [2.74889, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.65, "position": [0.018909, -0.02674, 0.028001], "rotation": [2.35619, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.775, "position": [0.018909, -0.024704, 0.038234], "rotation": [1.9635, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.9, "position": [0.018909, -0.018907, 0.046909], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.9, "position": [0.018909, -0.018907, 0.046909], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 10.15, "position": [0.018909, -0.018907, 0.046909], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 10.275,
+          "position": [0.010233, -0.018907, 0.052705],
+          "rotation": [1.54875, -0.30807, 0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 10.4, "position": [0.0, -0.018907, 0.054741], "rotation": [1.48219, -0.61394, 0.61394], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 10.525,
+          "position": [-0.010233, -0.018907, 0.052705],
+          "rotation": [1.36977, -0.91525, 0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 10.65,
+          "position": [-0.018909, -0.018907, 0.046909],
+          "rotation": [1.2092, -1.2092, 1.2092],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 10.65, "position": [-0.018909, -0.018907, 0.046909], "rotation": [1.2092, -1.2092, 1.2092], "interpolation": "Step", "drive": "On"},
+        {
+          "time": 10.9,
+          "position": [-0.018909, -0.018907, 0.046909],
+          "rotation": [1.2092, -1.2092, 1.2092],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 11.025,
+          "position": [-0.018909, -0.024704, 0.038234],
+          "rotation": [1.49231, -1.49231, 0.99713],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 11.15,
+          "position": [-0.018909, -0.02674, 0.028001],
+          "rotation": [1.75999, -1.75999, 0.72901],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 11.275,
+          "position": [-0.018909, -0.024705, 0.017768],
+          "rotation": [2.00598, -2.00598, 0.39901],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 11.4, "position": [-0.018909, -0.018909, 0.009093], "rotation": [2.22144, -2.22144, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.4, "position": [-0.018909, -0.018909, 0.009093], "rotation": [2.22144, -2.22144, -0.0], "interpolation": "Step", "drive": "On"},
+        {
+          "time": 11.65,
+          "position": [-0.018909, -0.018909, 0.009093],
+          "rotation": [2.22144, -2.22144, -0.0],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 11.775,
+          "position": [-0.010233, -0.024705, 0.009093],
+          "rotation": [2.61214, -1.74538, 0.0],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 11.9, "position": [0.0, -0.026741, 0.009093], "rotation": [2.90245, -1.20224, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 12.025,
+          "position": [0.010233, -0.024705, 0.009093],
+          "rotation": [3.08123, -0.61289, 0.0],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 12.15, "position": [0.018909, -0.018909, 0.009093], "rotation": [3.14159, -0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 12.15, "position": [0.018909, -0.018909, 0.009093], "rotation": [3.14159, 0.0, 0.0], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "corner5",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/corner5_shell_link",
+      "pointLocal": [0.0189088, 0.0189086, 0.0189074],
+      "waypoints": [
+        {"time": 0.0, "position": [-0.018909, -0.018909, 0.009093], "rotation": [-2.22144, 2.22144, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 2.4, "position": [-0.018909, -0.018909, 0.009093], "rotation": [-2.22144, 2.22144, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 2.525,
+          "position": [-0.024705, -0.018909, 0.017768],
+          "rotation": [-2.3936, 2.3936, 0.47612],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 2.65,
+          "position": [-0.02674, -0.018909, 0.028001],
+          "rotation": [-2.50377, 2.50377, 1.0371],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 2.775,
+          "position": [-0.024704, -0.018909, 0.038234],
+          "rotation": [-2.52478, 2.52478, 1.687],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 2.9, "position": [-0.018907, -0.018909, 0.046909], "rotation": [-2.4184, 2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.9, "position": [-0.018907, -0.018909, 0.046909], "rotation": [-2.4184, 2.4184, 2.4184], "interpolation": "Step", "drive": "On"},
+        {"time": 3.9, "position": [-0.018907, -0.018909, 0.046909], "rotation": [-2.4184, 2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 4.025,
+          "position": [-0.010232, -0.024705, 0.046909],
+          "rotation": [-3.19704, 2.1362, 2.1362],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 4.15, "position": [1e-06, -0.02674, 0.046909], "rotation": [-3.9393, 1.63171, 1.63171], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 4.275,
+          "position": [0.010234, -0.024704, 0.046909],
+          "rotation": [-4.49967, 0.89504, 0.89504],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 4.4, "position": [0.018909, -0.018907, 0.046909], "rotation": [-4.71239, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.4, "position": [0.018909, -0.018907, 0.046909], "rotation": [-4.71239, -0.0, -0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 5.4, "position": [0.018909, -0.018907, 0.046909], "rotation": [-4.71239, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.525, "position": [0.018909, -0.010232, 0.052705], "rotation": [-5.10509, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.65, "position": [0.018909, 1e-06, 0.05474], "rotation": [-5.49779, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.775, "position": [0.018909, 0.010234, 0.052704], "rotation": [-5.89049, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.9, "position": [0.018909, 0.018909, 0.046907], "rotation": [0.0, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.9, "position": [0.018909, 0.018909, 0.046907], "rotation": [0.0, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 8.15, "position": [0.018909, 0.018909, 0.046907], "rotation": [0.0, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 8.275, "position": [0.024705, 0.018909, 0.038232], "rotation": [0.0, 0.3927, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 8.4, "position": [0.02674, 0.018909, 0.027999], "rotation": [0.0, 0.7854, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 8.525, "position": [0.024704, 0.018909, 0.017766], "rotation": [0.0, 1.1781, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 8.65, "position": [0.018907, 0.018909, 0.009091], "rotation": [0.0, 1.5708, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 8.775, "position": [0.010232, 0.018909, 0.003295], "rotation": [0.0, 1.9635, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 8.9, "position": [-1e-06, 0.018909, 0.00126], "rotation": [0.0, 2.35619, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.025, "position": [-0.010234, 0.018909, 0.003296], "rotation": [0.0, 2.74889, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.15, "position": [-0.018909, 0.018909, 0.009093], "rotation": [0.0, 3.14159, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.15, "position": [-0.018909, 0.018909, 0.009093], "rotation": [0.0, 3.14159, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 10.9, "position": [-0.018909, 0.018909, 0.009093], "rotation": [0.0, 3.14159, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.025, "position": [-0.018909, 0.024705, 0.017768], "rotation": [0.0, 3.08123, 0.61289], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.15, "position": [-0.018909, 0.02674, 0.028001], "rotation": [0.0, 2.90245, 1.20224], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.275, "position": [-0.018909, 0.024704, 0.038234], "rotation": [0.0, 2.61214, 1.74538], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.4, "position": [-0.018909, 0.018907, 0.046909], "rotation": [0.0, 2.22144, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.4, "position": [-0.018909, 0.018907, 0.046909], "rotation": [0.0, 2.22144, 2.22144], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "corner6",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/corner6_shell_link",
+      "pointLocal": [0.0189088, 0.0189086, 0.0189074],
+      "waypoints": [
+        {"time": 0.0, "position": [0.018907, 0.018909, 0.009091], "rotation": [0.0, 1.5708, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 1.15, "position": [0.018907, 0.018909, 0.009091], "rotation": [0.0, 1.5708, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 1.275,
+          "position": [0.018907, 0.024705, 0.017767],
+          "rotation": [0.30807, 1.54875, 0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 1.4, "position": [0.018907, 0.026741, 0.028], "rotation": [0.61394, 1.48219, 0.61394], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 1.525,
+          "position": [0.018907, 0.024705, 0.038233],
+          "rotation": [0.91525, 1.36977, 0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 1.65, "position": [0.018907, 0.018909, 0.046909], "rotation": [1.2092, 1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 1.775,
+          "position": [0.018907, 0.010233, 0.052705],
+          "rotation": [1.49231, 0.99713, 1.49231],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 1.9, "position": [0.018907, 0.0, 0.054741], "rotation": [1.75999, 0.72901, 1.75999], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 2.025,
+          "position": [0.018907, -0.010233, 0.052705],
+          "rotation": [2.00598, 0.39901, 2.00598],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 2.15, "position": [0.018907, -0.018909, 0.046909], "rotation": [2.22144, 0.0, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.15, "position": [0.018907, -0.018909, 0.046909], "rotation": [2.22144, 0.0, 2.22144], "interpolation": "Step", "drive": "On"},
+        {"time": 2.4, "position": [0.018907, -0.018909, 0.046909], "rotation": [2.22144, 0.0, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.525, "position": [0.024704, -0.018909, 0.038234], "rotation": [2.61214, 0.0, 1.74538], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.65, "position": [0.02674, -0.018909, 0.028001], "rotation": [2.90245, 0.0, 1.20224], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.775, "position": [0.024705, -0.018909, 0.017768], "rotation": [3.08123, 0.0, 0.61289], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.9, "position": [0.018909, -0.018909, 0.009093], "rotation": [3.14159, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.9, "position": [0.018909, -0.018909, 0.009093], "rotation": [3.14159, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 3.15, "position": [0.018909, -0.018909, 0.009093], "rotation": [3.14159, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.275, "position": [0.018909, -0.024705, 0.017768], "rotation": [2.74889, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.4, "position": [0.018909, -0.02674, 0.028001], "rotation": [2.35619, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.525, "position": [0.018909, -0.024704, 0.038234], "rotation": [1.9635, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.65, "position": [0.018909, -0.018907, 0.046909], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.65, "position": [0.018909, -0.018907, 0.046909], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 3.9, "position": [0.018909, -0.018907, 0.046909], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 4.025,
+          "position": [0.024705, -0.010232, 0.046909],
+          "rotation": [1.54875, 0.30807, 0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 4.15, "position": [0.02674, 1e-06, 0.046909], "rotation": [1.48219, 0.61394, 0.61394], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 4.275,
+          "position": [0.024704, 0.010234, 0.046909],
+          "rotation": [1.36977, 0.91525, 0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 4.4, "position": [0.018907, 0.018909, 0.046909], "rotation": [1.2092, 1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.4, "position": [0.018907, 0.018909, 0.046909], "rotation": [1.2092, 1.2092, 1.2092], "interpolation": "Step", "drive": "On"},
+        {"time": 4.65, "position": [0.018907, 0.018909, 0.046909], "rotation": [1.2092, 1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 4.775,
+          "position": [0.010232, 0.018909, 0.052705],
+          "rotation": [0.91525, 0.91525, 1.36977],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 4.9, "position": [-1e-06, 0.018909, 0.05474], "rotation": [0.61394, 0.61394, 1.48219], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 5.025,
+          "position": [-0.010234, 0.018909, 0.052704],
+          "rotation": [0.30807, 0.30807, 1.54875],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 5.15, "position": [-0.018909, 0.018909, 0.046907], "rotation": [0.0, 0.0, 1.5708], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.15, "position": [-0.018909, 0.018909, 0.046907], "rotation": [0.0, 0.0, 1.5708], "interpolation": "Step", "drive": "On"},
+        {"time": 7.4, "position": [-0.018909, 0.018909, 0.046907], "rotation": [0.0, 0.0, 1.5708], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 7.525,
+          "position": [-0.018909, 0.024705, 0.038232],
+          "rotation": [-0.30807, 0.30807, 1.54875],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 7.65,
+          "position": [-0.018909, 0.02674, 0.027999],
+          "rotation": [-0.61394, 0.61394, 1.48219],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 7.775,
+          "position": [-0.018909, 0.024704, 0.017766],
+          "rotation": [-0.91525, 0.91525, 1.36977],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 7.9, "position": [-0.018909, 0.018907, 0.009091], "rotation": [-1.2092, 1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.9, "position": [-0.018909, 0.018907, 0.009091], "rotation": [-1.2092, 1.2092, 1.2092], "interpolation": "Step", "drive": "On"},
+        {"time": 8.15, "position": [-0.018909, 0.018907, 0.009091], "rotation": [-1.2092, 1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 8.275,
+          "position": [-0.024705, 0.018907, 0.017767],
+          "rotation": [-0.99713, 1.49231, 1.49231],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 8.4, "position": [-0.026741, 0.018907, 0.028], "rotation": [-0.72901, 1.75999, 1.75999], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 8.525,
+          "position": [-0.024705, 0.018907, 0.038233],
+          "rotation": [-0.39901, 2.00598, 2.00598],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 8.65, "position": [-0.018909, 0.018907, 0.046909], "rotation": [-0.0, 2.22144, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 8.775,
+          "position": [-0.010233, 0.018907, 0.052705],
+          "rotation": [0.47612, 2.3936, 2.3936],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 8.9, "position": [-0.0, 0.018907, 0.054741], "rotation": [1.0371, 2.50377, 2.50377], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.025, "position": [0.010233, 0.018907, 0.052705], "rotation": [1.687, 2.52478, 2.52478], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.15, "position": [0.018909, 0.018907, 0.046909], "rotation": [2.4184, 2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.15, "position": [0.018909, 0.018907, 0.046909], "rotation": [2.4184, 2.4184, 2.4184], "interpolation": "Step", "drive": "On"},
+        {"time": 9.4, "position": [0.018909, 0.018907, 0.046909], "rotation": [2.4184, 2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.525, "position": [0.018909, 0.024704, 0.038234], "rotation": [2.52478, 2.52478, 1.687], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.65, "position": [0.018909, 0.02674, 0.028001], "rotation": [2.50377, 2.50377, 1.0371], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.775, "position": [0.018909, 0.024705, 0.017768], "rotation": [2.3936, 2.3936, 0.47612], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.9, "position": [0.018909, 0.018909, 0.009093], "rotation": [2.22144, 2.22144, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.9, "position": [0.018909, 0.018909, 0.009093], "rotation": [2.22144, 2.22144, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 11.65, "position": [0.018909, 0.018909, 0.009093], "rotation": [2.22144, 2.22144, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.775, "position": [0.010233, 0.024705, 0.009093], "rotation": [1.74538, 2.61214, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.9, "position": [-0.0, 0.026741, 0.009093], "rotation": [1.20224, 2.90245, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 12.025, "position": [-0.010233, 0.024705, 0.009093], "rotation": [0.61289, 3.08123, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 12.15, "position": [-0.018909, 0.018909, 0.009093], "rotation": [0.0, 3.14159, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 12.15, "position": [-0.018909, 0.018909, 0.009093], "rotation": [0.0, 3.14159, 0.0], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "corner7",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/corner7_shell_link",
+      "pointLocal": [0.0189088, 0.0189086, 0.0189074],
+      "waypoints": [
+        {"time": 0.0, "position": [-0.018907, 0.018909, 0.046909], "rotation": [0.0, -1.5708, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 0.4, "position": [-0.018907, 0.018909, 0.046909], "rotation": [0.0, -1.5708, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 0.525,
+          "position": [-0.010232, 0.024705, 0.046909],
+          "rotation": [-0.30807, -1.54875, -0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 0.65, "position": [1e-06, 0.02674, 0.046909], "rotation": [-0.61394, -1.48219, -0.61394], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 0.775,
+          "position": [0.010234, 0.024704, 0.046909],
+          "rotation": [-0.91525, -1.36977, -0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 0.9, "position": [0.018909, 0.018907, 0.046909], "rotation": [-1.2092, -1.2092, -1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 0.9, "position": [0.018909, 0.018907, 0.046909], "rotation": [-1.2092, -1.2092, -1.2092], "interpolation": "Step", "drive": "On"},
+        {
+          "time": 1.15,
+          "position": [0.018909, 0.018907, 0.046909],
+          "rotation": [-1.2092, -1.2092, -1.2092],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 1.275,
+          "position": [0.018909, 0.010232, 0.052705],
+          "rotation": [-0.91525, -0.91525, -1.36977],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 1.4, "position": [0.018909, -1e-06, 0.05474], "rotation": [-0.61394, -0.61394, -1.48219], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 1.525,
+          "position": [0.018909, -0.010234, 0.052704],
+          "rotation": [-0.30807, -0.30807, -1.54875],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 1.65, "position": [0.018909, -0.018909, 0.046907], "rotation": [-0.0, -0.0, -1.5708], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 1.775,
+          "position": [0.018909, -0.024705, 0.038232],
+          "rotation": [0.30807, 0.30807, -1.54875],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 1.9,
+          "position": [0.018909, -0.02674, 0.027999],
+          "rotation": [0.61394, 0.61394, -1.48219],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 2.025,
+          "position": [0.018909, -0.024704, 0.017766],
+          "rotation": [0.91525, 0.91525, -1.36977],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 2.15, "position": [0.018909, -0.018907, 0.009091], "rotation": [1.2092, 1.2092, -1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.15, "position": [0.018909, -0.018907, 0.009091], "rotation": [1.2092, 1.2092, -1.2092], "interpolation": "Step", "drive": "On"},
+        {"time": 2.4, "position": [0.018909, -0.018907, 0.009091], "rotation": [1.2092, 1.2092, -1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 2.525,
+          "position": [0.010233, -0.018907, 0.003295],
+          "rotation": [0.99713, 1.49231, -1.49231],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 2.65, "position": [-0.0, -0.018907, 0.001259], "rotation": [0.72901, 1.75999, -1.75999], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 2.775,
+          "position": [-0.010233, -0.018907, 0.003295],
+          "rotation": [0.39901, 2.00598, -2.00598],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 2.9, "position": [-0.018909, -0.018907, 0.009091], "rotation": [0.0, 2.22144, -2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.9, "position": [-0.018909, -0.018907, 0.009091], "rotation": [-0.0, 2.22144, -2.22144], "interpolation": "Step", "drive": "On"},
+        {
+          "time": 6.15,
+          "position": [-0.018909, -0.018907, 0.009091],
+          "rotation": [-0.0, 2.22144, -2.22144],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 6.275,
+          "position": [-0.010234, -0.024704, 0.009091],
+          "rotation": [-0.39901, 2.00598, -2.00598],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 6.4, "position": [-1e-06, -0.02674, 0.009091], "rotation": [-0.72901, 1.75999, -1.75999], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 6.525,
+          "position": [0.010232, -0.024705, 0.009091],
+          "rotation": [-0.99713, 1.49231, -1.49231],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 6.65,
+          "position": [0.018907, -0.018909, 0.009091],
+          "rotation": [-1.2092, 1.2092, -1.2092],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 6.775,
+          "position": [0.024704, -0.010234, 0.009091],
+          "rotation": [-1.36977, 0.91525, -0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 6.9, "position": [0.02674, -1e-06, 0.009091], "rotation": [-1.48219, 0.61394, -0.61394], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 7.025,
+          "position": [0.024705, 0.010232, 0.009091],
+          "rotation": [-1.54875, 0.30807, -0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 7.15, "position": [0.018909, 0.018907, 0.009091], "rotation": [-1.5708, 0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.15, "position": [0.018909, 0.018907, 0.009091], "rotation": [-1.5708, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 8.15, "position": [0.018909, 0.018907, 0.009091], "rotation": [-1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 8.275,
+          "position": [0.010233, 0.018907, 0.003295],
+          "rotation": [-1.54875, 0.30807, 0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 8.4, "position": [0.0, 0.018907, 0.001259], "rotation": [-1.48219, 0.61394, 0.61394], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 8.525,
+          "position": [-0.010233, 0.018907, 0.003295],
+          "rotation": [-1.36977, 0.91525, 0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 8.65, "position": [-0.018909, 0.018907, 0.009091], "rotation": [-1.2092, 1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 8.775,
+          "position": [-0.024705, 0.018907, 0.017767],
+          "rotation": [-0.99713, 1.49231, 1.49231],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 8.9, "position": [-0.026741, 0.018907, 0.028], "rotation": [-0.72901, 1.75999, 1.75999], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 9.025,
+          "position": [-0.024705, 0.018907, 0.038233],
+          "rotation": [-0.39901, 2.00598, 2.00598],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 9.15, "position": [-0.018909, 0.018907, 0.046909], "rotation": [-0.0, 2.22144, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.15, "position": [-0.018909, 0.018907, 0.046909], "rotation": [0.0, 2.22144, 2.22144], "interpolation": "Step", "drive": "On"},
+        {"time": 10.9, "position": [-0.018909, 0.018907, 0.046909], "rotation": [0.0, 2.22144, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.025, "position": [-0.018909, 0.010232, 0.052705], "rotation": [0.0, 1.74538, 2.61214], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.15, "position": [-0.018909, -1e-06, 0.05474], "rotation": [0.0, 1.20224, 2.90245], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 11.275,
+          "position": [-0.018909, -0.010234, 0.052704],
+          "rotation": [0.0, 0.61289, 3.08123],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 11.4, "position": [-0.018909, -0.018909, 0.046907], "rotation": [0.0, 0.0, 3.14159], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.4, "position": [-0.018909, -0.018909, 0.046907], "rotation": [0.0, 0.0, 3.14159], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "corner8",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/corner8_shell_link",
+      "pointLocal": [0.0189088, 0.0189086, 0.0189074],
+      "waypoints": [
+        {"time": 0.0, "position": [0.018907, -0.018909, 0.009091], "rotation": [-1.2092, 1.2092, -1.2092], "interpolation": "Step", "drive": "On"},
+        {
+          "time": 1.15,
+          "position": [0.018907, -0.018909, 0.009091],
+          "rotation": [-1.2092, 1.2092, -1.2092],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 1.275,
+          "position": [0.018907, -0.010233, 0.003295],
+          "rotation": [-0.91525, 1.36977, -0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 1.4, "position": [0.018907, -0.0, 0.001259], "rotation": [-0.61394, 1.48219, -0.61394], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 1.525,
+          "position": [0.018907, 0.010233, 0.003295],
+          "rotation": [-0.30807, 1.54875, -0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 1.65, "position": [0.018907, 0.018909, 0.009091], "rotation": [-0.0, 1.5708, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 1.775,
+          "position": [0.018907, 0.024705, 0.017767],
+          "rotation": [0.30807, 1.54875, 0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 1.9, "position": [0.018907, 0.026741, 0.028], "rotation": [0.61394, 1.48219, 0.61394], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 2.025,
+          "position": [0.018907, 0.024705, 0.038233],
+          "rotation": [0.91525, 1.36977, 0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 2.15, "position": [0.018907, 0.018909, 0.046909], "rotation": [1.2092, 1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.15, "position": [0.018907, 0.018909, 0.046909], "rotation": [1.2092, 1.2092, 1.2092], "interpolation": "Step", "drive": "On"},
+        {"time": 3.15, "position": [0.018907, 0.018909, 0.046909], "rotation": [1.2092, 1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 3.275,
+          "position": [0.018907, 0.024705, 0.038233],
+          "rotation": [0.91525, 1.36977, 0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 3.4, "position": [0.018907, 0.026741, 0.028], "rotation": [0.61394, 1.48219, 0.61394], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 3.525,
+          "position": [0.018907, 0.024705, 0.017767],
+          "rotation": [0.30807, 1.54875, 0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 3.65, "position": [0.018907, 0.018909, 0.009091], "rotation": [0.0, 1.5708, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.65, "position": [0.018907, 0.018909, 0.009091], "rotation": [0.0, 1.5708, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 4.65, "position": [0.018907, 0.018909, 0.009091], "rotation": [0.0, 1.5708, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.775, "position": [0.024704, 0.018909, 0.017766], "rotation": [0.0, 1.1781, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.9, "position": [0.02674, 0.018909, 0.027999], "rotation": [0.0, 0.7854, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.025, "position": [0.024705, 0.018909, 0.038232], "rotation": [0.0, 0.3927, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.15, "position": [0.018909, 0.018909, 0.046907], "rotation": [0.0, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.15, "position": [0.018909, 0.018909, 0.046907], "rotation": [0.0, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 5.4, "position": [0.018909, 0.018909, 0.046907], "rotation": [0.0, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.525, "position": [0.018909, 0.024705, 0.038232], "rotation": [-0.3927, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.65, "position": [0.018909, 0.02674, 0.027999], "rotation": [-0.7854, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.775, "position": [0.018909, 0.024704, 0.017766], "rotation": [-1.1781, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.9, "position": [0.018909, 0.018907, 0.009091], "rotation": [-1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.9, "position": [0.018909, 0.018907, 0.009091], "rotation": [-1.5708, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 6.15, "position": [0.018909, 0.018907, 0.009091], "rotation": [-1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 6.275,
+          "position": [0.010234, 0.024704, 0.009091],
+          "rotation": [-1.54875, -0.30807, 0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 6.4, "position": [1e-06, 0.02674, 0.009091], "rotation": [-1.48219, -0.61394, 0.61394], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 6.525,
+          "position": [-0.010232, 0.024705, 0.009091],
+          "rotation": [-1.36977, -0.91525, 0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 6.65,
+          "position": [-0.018907, 0.018909, 0.009091],
+          "rotation": [-1.2092, -1.2092, 1.2092],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 6.775,
+          "position": [-0.024704, 0.010234, 0.009091],
+          "rotation": [-0.99713, -1.49231, 1.49231],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 6.9, "position": [-0.02674, 1e-06, 0.009091], "rotation": [-0.72901, -1.75999, 1.75999], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 7.025,
+          "position": [-0.024705, -0.010232, 0.009091],
+          "rotation": [-0.39901, -2.00598, 2.00598],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 7.15,
+          "position": [-0.018909, -0.018907, 0.009091],
+          "rotation": [-0.0, -2.22144, 2.22144],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 7.15, "position": [-0.018909, -0.018907, 0.009091], "rotation": [0.0, -2.22144, 2.22144], "interpolation": "Step", "drive": "On"},
+        {"time": 7.4, "position": [-0.018909, -0.018907, 0.009091], "rotation": [0.0, -2.22144, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 7.525,
+          "position": [-0.018909, -0.024704, 0.017766],
+          "rotation": [0.0, -1.74538, 2.61214],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 7.65, "position": [-0.018909, -0.02674, 0.027999], "rotation": [0.0, -1.20224, 2.90245], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 7.775,
+          "position": [-0.018909, -0.024705, 0.038232],
+          "rotation": [0.0, -0.61289, 3.08123],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 7.9, "position": [-0.018909, -0.018909, 0.046907], "rotation": [0.0, -0.0, 3.14159], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.9, "position": [-0.018909, -0.018909, 0.046907], "rotation": [0.0, 0.0, 3.14159], "interpolation": "Step", "drive": "On"},
+        {"time": 10.15, "position": [-0.018909, -0.018909, 0.046907], "rotation": [0.0, 0.0, 3.14159], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 10.275,
+          "position": [-0.024705, -0.018909, 0.038232],
+          "rotation": [-0.61289, 0.0, 3.08123],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 10.4, "position": [-0.02674, -0.018909, 0.027999], "rotation": [-1.20224, 0.0, 2.90245], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 10.525,
+          "position": [-0.024704, -0.018909, 0.017766],
+          "rotation": [-1.74538, 0.0, 2.61214],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 10.65,
+          "position": [-0.018907, -0.018909, 0.009091],
+          "rotation": [-2.22144, 0.0, 2.22144],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 10.65, "position": [-0.018907, -0.018909, 0.009091], "rotation": [-2.22144, 0.0, 2.22144], "interpolation": "Step", "drive": "On"},
+        {"time": 10.9, "position": [-0.018907, -0.018909, 0.009091], "rotation": [-2.22144, 0.0, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 11.025,
+          "position": [-0.018907, -0.010233, 0.003295],
+          "rotation": [-2.00598, -0.39901, 2.00598],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 11.15, "position": [-0.018907, 0.0, 0.001259], "rotation": [-1.75999, -0.72901, 1.75999], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 11.275,
+          "position": [-0.018907, 0.010233, 0.003295],
+          "rotation": [-1.49231, -0.99713, 1.49231],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 11.4,
+          "position": [-0.018907, 0.018909, 0.009091],
+          "rotation": [-1.2092, -1.2092, 1.2092],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 11.4, "position": [-0.018907, 0.018909, 0.009091], "rotation": [-1.2092, -1.2092, 1.2092], "interpolation": "Step", "drive": "On"},
+        {
+          "time": 11.65,
+          "position": [-0.018907, 0.018909, 0.009091],
+          "rotation": [-1.2092, -1.2092, 1.2092],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 11.775,
+          "position": [-0.024704, 0.010234, 0.009091],
+          "rotation": [-0.99713, -1.49231, 1.49231],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 11.9, "position": [-0.02674, 1e-06, 0.009091], "rotation": [-0.72901, -1.75999, 1.75999], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 12.025,
+          "position": [-0.024705, -0.010232, 0.009091],
+          "rotation": [-0.39901, -2.00598, 2.00598],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 12.15,
+          "position": [-0.018909, -0.018907, 0.009091],
+          "rotation": [-0.0, -2.22144, 2.22144],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 12.15, "position": [-0.018909, -0.018907, 0.009091], "rotation": [0.0, -2.22144, 2.22144], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "edge1",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/edge1_shell_link",
+      "pointLocal": [0.0189214, 0.0189205, -1e-07],
+      "waypoints": [
+        {"time": 0.0, "position": [0.018921, 0.018921, 0.028], "rotation": [2.22144, 2.22144, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 1.15, "position": [0.018921, 0.018921, 0.028], "rotation": [2.22144, 2.22144, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.275, "position": [0.018921, 0.017481, 0.035241], "rotation": [2.3936, 2.3936, 0.47612], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.4, "position": [0.018921, 0.013379, 0.04138], "rotation": [2.50377, 2.50377, 1.0371], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.525, "position": [0.018921, 0.007241, 0.045481], "rotation": [2.52478, 2.52478, 1.687], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.65, "position": [0.018921, -0.0, 0.046921], "rotation": [2.4184, 2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 1.775,
+          "position": [0.018921, -0.007241, 0.045481],
+          "rotation": [2.1362, 2.1362, 3.19704],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 1.9, "position": [0.018921, -0.01338, 0.041379], "rotation": [1.63171, 1.63171, 3.9393], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 2.025,
+          "position": [0.018921, -0.017481, 0.035241],
+          "rotation": [0.89504, 0.89504, 4.49967],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 2.15, "position": [0.018921, -0.018921, 0.028], "rotation": [0.0, 0.0, 4.71239], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.15, "position": [0.018921, -0.018921, 0.028], "rotation": [-0.0, -0.0, 4.71239], "interpolation": "Step", "drive": "On"},
+        {"time": 2.4, "position": [0.018921, -0.018921, 0.028], "rotation": [-0.0, -0.0, 4.71239], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 2.525,
+          "position": [0.01748, -0.018921, 0.020759],
+          "rotation": [0.89504, -0.89504, 4.49967],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 2.65,
+          "position": [0.013379, -0.018921, 0.014621],
+          "rotation": [1.63171, -1.63171, 3.9393],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 2.775,
+          "position": [0.007241, -0.018921, 0.01052],
+          "rotation": [2.1362, -2.1362, 3.19704],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 2.9, "position": [-0.0, -0.018921, 0.009079], "rotation": [2.4184, -2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.9, "position": [-0.0, -0.018921, 0.009079], "rotation": [2.4184, -2.4184, 2.4184], "interpolation": "Step", "drive": "On"},
+        {"time": 6.15, "position": [-0.0, -0.018921, 0.009079], "rotation": [2.4184, -2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 6.275,
+          "position": [0.007241, -0.017481, 0.009079],
+          "rotation": [3.19704, -2.1362, 2.1362],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 6.4, "position": [0.013379, -0.01338, 0.009079], "rotation": [3.9393, -1.63171, 1.63171], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 6.525,
+          "position": [0.017481, -0.007241, 0.009079],
+          "rotation": [4.49967, -0.89504, 0.89504],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 6.65, "position": [0.018921, -0.0, 0.009079], "rotation": [4.71239, -0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 6.775,
+          "position": [0.017481, 0.007241, 0.009079],
+          "rotation": [4.49967, 0.89504, -0.89504],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 6.9, "position": [0.01338, 0.013379, 0.009079], "rotation": [3.9393, 1.63171, -1.63171], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 7.025,
+          "position": [0.007241, 0.017481, 0.009079],
+          "rotation": [3.19704, 2.1362, -2.1362],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 7.15, "position": [0.0, 0.018921, 0.009079], "rotation": [2.4184, 2.4184, -2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.15, "position": [0.0, 0.018921, 0.009079], "rotation": [2.4184, 2.4184, -2.4184], "interpolation": "Step", "drive": "On"},
+        {"time": 8.15, "position": [0.0, 0.018921, 0.009079], "rotation": [2.4184, 2.4184, -2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 8.275,
+          "position": [-0.007241, 0.018921, 0.01052],
+          "rotation": [2.1362, 2.1362, -3.19704],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 8.4,
+          "position": [-0.013379, 0.018921, 0.014621],
+          "rotation": [1.63171, 1.63171, -3.9393],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 8.525,
+          "position": [-0.01748, 0.018921, 0.020759],
+          "rotation": [0.89504, 0.89504, -4.49967],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 8.65, "position": [-0.018921, 0.018921, 0.028], "rotation": [0.0, 0.0, -4.71239], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 8.775,
+          "position": [-0.01748, 0.018921, 0.035241],
+          "rotation": [-0.89504, -0.89504, -4.49967],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 8.9,
+          "position": [-0.013379, 0.018921, 0.041379],
+          "rotation": [-1.63171, -1.63171, -3.9393],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 9.025,
+          "position": [-0.007241, 0.018921, 0.04548],
+          "rotation": [-2.1362, -2.1362, -3.19704],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 9.15, "position": [-0.0, 0.018921, 0.046921], "rotation": [-2.4184, -2.4184, -2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.15, "position": [-0.0, 0.018921, 0.046921], "rotation": [-2.4184, -2.4184, -2.4184], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "edge2",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/edge2_shell_link",
+      "pointLocal": [0.0189214, 0.0189205, -1e-07],
+      "waypoints": [
+        {"time": 0.0, "position": [-0.018921, -0.0, 0.046921], "rotation": [0.0, 2.22144, 2.22144], "interpolation": "Step", "drive": "On"},
+        {"time": 0.4, "position": [-0.018921, -0.0, 0.046921], "rotation": [0.0, 2.22144, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 0.525,
+          "position": [-0.017481, 0.007241, 0.046921],
+          "rotation": [0.39901, 2.00598, 2.00598],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 0.65,
+          "position": [-0.01338, 0.013379, 0.046921],
+          "rotation": [0.72901, 1.75999, 1.75999],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 0.775,
+          "position": [-0.007241, 0.017481, 0.046921],
+          "rotation": [0.99713, 1.49231, 1.49231],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 0.9, "position": [-0.0, 0.018921, 0.046921], "rotation": [1.2092, 1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 0.9, "position": [-0.0, 0.018921, 0.046921], "rotation": [1.2092, 1.2092, 1.2092], "interpolation": "Step", "drive": "On"},
+        {"time": 3.9, "position": [-0.0, 0.018921, 0.046921], "rotation": [1.2092, 1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 4.025,
+          "position": [-0.007241, 0.017481, 0.046921],
+          "rotation": [0.99713, 1.49231, 1.49231],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 4.15,
+          "position": [-0.01338, 0.013379, 0.046921],
+          "rotation": [0.72901, 1.75999, 1.75999],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 4.275,
+          "position": [-0.017481, 0.007241, 0.046921],
+          "rotation": [0.39901, 2.00598, 2.00598],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 4.4, "position": [-0.018921, -0.0, 0.046921], "rotation": [0.0, 2.22144, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.4, "position": [-0.018921, -0.0, 0.046921], "rotation": [0.0, 2.22144, 2.22144], "interpolation": "Step", "drive": "On"},
+        {"time": 7.4, "position": [-0.018921, -0.0, 0.046921], "rotation": [0.0, 2.22144, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.525, "position": [-0.018921, 0.007241, 0.04548], "rotation": [0.0, 2.61214, 1.74538], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.65, "position": [-0.018921, 0.013379, 0.041379], "rotation": [0.0, 2.90245, 1.20224], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.775, "position": [-0.018921, 0.01748, 0.035241], "rotation": [0.0, 3.08123, 0.61289], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.9, "position": [-0.018921, 0.018921, 0.028], "rotation": [0.0, 3.14159, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.9, "position": [-0.018921, 0.018921, 0.028], "rotation": [0.0, 3.14159, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 8.15, "position": [-0.018921, 0.018921, 0.028], "rotation": [0.0, 3.14159, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 8.275, "position": [-0.017481, 0.018921, 0.035241], "rotation": [0.0, 3.53429, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 8.4, "position": [-0.013379, 0.018921, 0.04138], "rotation": [0.0, 3.92699, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 8.525, "position": [-0.007241, 0.018921, 0.045481], "rotation": [-0.0, 4.31969, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 8.65, "position": [0.0, 0.018921, 0.046921], "rotation": [-0.0, 4.71239, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 8.775, "position": [0.007241, 0.018921, 0.045481], "rotation": [-0.0, 5.10509, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 8.9, "position": [0.01338, 0.018921, 0.041379], "rotation": [-0.0, 5.49779, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.025, "position": [0.017481, 0.018921, 0.035241], "rotation": [-0.0, 5.89049, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.15, "position": [0.018921, 0.018921, 0.028], "rotation": [0.0, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.15, "position": [0.018921, 0.018921, 0.028], "rotation": [0.0, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 9.4, "position": [0.018921, 0.018921, 0.028], "rotation": [0.0, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.525, "position": [0.018921, 0.01748, 0.020759], "rotation": [-0.3927, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.65, "position": [0.018921, 0.013379, 0.014621], "rotation": [-0.7854, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.775, "position": [0.018921, 0.007241, 0.01052], "rotation": [-1.1781, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.9, "position": [0.018921, -0.0, 0.009079], "rotation": [-1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.9, "position": [0.018921, -0.0, 0.009079], "rotation": [-1.5708, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 11.65, "position": [0.018921, -0.0, 0.009079], "rotation": [-1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 11.775,
+          "position": [0.017481, 0.007241, 0.009079],
+          "rotation": [-1.54875, -0.30807, 0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 11.9,
+          "position": [0.01338, 0.013379, 0.009079],
+          "rotation": [-1.48219, -0.61394, 0.61394],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 12.025,
+          "position": [0.007241, 0.017481, 0.009079],
+          "rotation": [-1.36977, -0.91525, 0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 12.15, "position": [0.0, 0.018921, 0.009079], "rotation": [-1.2092, -1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 12.15, "position": [0.0, 0.018921, 0.009079], "rotation": [-1.2092, -1.2092, 1.2092], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "edge3",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/edge3_shell_link",
+      "pointLocal": [0.0189214, 0.0189205, -1e-07],
+      "waypoints": [
+        {"time": 0.0, "position": [-0.018921, -0.0, 0.009079], "rotation": [-1.2092, 1.2092, 1.2092], "interpolation": "Step", "drive": "On"},
+        {"time": 6.15, "position": [-0.018921, -0.0, 0.009079], "rotation": [-1.2092, 1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 6.275,
+          "position": [-0.01748, -0.007241, 0.009079],
+          "rotation": [-1.49231, 0.99713, 1.49231],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 6.4,
+          "position": [-0.013379, -0.013379, 0.009079],
+          "rotation": [-1.75999, 0.72901, 1.75999],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 6.525,
+          "position": [-0.007241, -0.01748, 0.009079],
+          "rotation": [-2.00598, 0.39901, 2.00598],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 6.65, "position": [0.0, -0.018921, 0.009079], "rotation": [-2.22144, 0.0, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 6.775,
+          "position": [0.007241, -0.01748, 0.009079],
+          "rotation": [-2.3936, -0.47612, 2.3936],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 6.9,
+          "position": [0.013379, -0.013379, 0.009079],
+          "rotation": [-2.50377, -1.0371, 2.50377],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 7.025,
+          "position": [0.01748, -0.007241, 0.009079],
+          "rotation": [-2.52478, -1.687, 2.52478],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 7.15, "position": [0.018921, 0.0, 0.009079], "rotation": [-2.4184, -2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.15, "position": [0.018921, 0.0, 0.009079], "rotation": [-2.4184, -2.4184, 2.4184], "interpolation": "Step", "drive": "On"},
+        {"time": 9.4, "position": [0.018921, 0.0, 0.009079], "rotation": [-2.4184, -2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 9.525,
+          "position": [0.018921, -0.007241, 0.010519],
+          "rotation": [-2.1362, -2.1362, 3.19704],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 9.65,
+          "position": [0.018921, -0.013379, 0.01462],
+          "rotation": [-1.63171, -1.63171, 3.9393],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 9.775,
+          "position": [0.018921, -0.017481, 0.020759],
+          "rotation": [-0.89504, -0.89504, 4.49967],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 9.9, "position": [0.018921, -0.018921, 0.028], "rotation": [-0.0, -0.0, 4.71239], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.9, "position": [0.018921, -0.018921, 0.028], "rotation": [-0.0, -0.0, 4.71239], "interpolation": "Step", "drive": "On"},
+        {"time": 10.15, "position": [0.018921, -0.018921, 0.028], "rotation": [-0.0, -0.0, 4.71239], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 10.275,
+          "position": [0.01748, -0.018921, 0.035241],
+          "rotation": [-0.89504, 0.89504, 4.49967],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 10.4,
+          "position": [0.013379, -0.018921, 0.041379],
+          "rotation": [-1.63171, 1.63171, 3.9393],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 10.525,
+          "position": [0.007241, -0.018921, 0.04548],
+          "rotation": [-2.1362, 2.1362, 3.19704],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 10.65, "position": [0.0, -0.018921, 0.046921], "rotation": [-2.4184, 2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 10.65, "position": [0.0, -0.018921, 0.046921], "rotation": [-2.4184, 2.4184, 2.4184], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "edge4",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/edge4_shell_link",
+      "pointLocal": [0.0189214, 0.0189205, -1e-07],
+      "waypoints": [
+        {"time": 0.0, "position": [-0.0, -0.018921, 0.046921], "rotation": [2.22144, 0.0, 2.22144], "interpolation": "Step", "drive": "On"},
+        {"time": 0.4, "position": [-0.0, -0.018921, 0.046921], "rotation": [2.22144, 0.0, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 0.525,
+          "position": [-0.007241, -0.01748, 0.046921],
+          "rotation": [2.00598, -0.39901, 2.00598],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 0.65,
+          "position": [-0.013379, -0.013379, 0.046921],
+          "rotation": [1.75999, -0.72901, 1.75999],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 0.775,
+          "position": [-0.01748, -0.007241, 0.046921],
+          "rotation": [1.49231, -0.99713, 1.49231],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 0.9, "position": [-0.018921, 0.0, 0.046921], "rotation": [1.2092, -1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 0.9, "position": [-0.018921, 0.0, 0.046921], "rotation": [1.2092, -1.2092, 1.2092], "interpolation": "Step", "drive": "On"},
+        {"time": 3.9, "position": [-0.018921, 0.0, 0.046921], "rotation": [1.2092, -1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 4.025,
+          "position": [-0.01748, -0.007241, 0.046921],
+          "rotation": [1.49231, -0.99713, 1.49231],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 4.15,
+          "position": [-0.013379, -0.013379, 0.046921],
+          "rotation": [1.75999, -0.72901, 1.75999],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 4.275,
+          "position": [-0.007241, -0.01748, 0.046921],
+          "rotation": [2.00598, -0.39901, 2.00598],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 4.4, "position": [-0.0, -0.018921, 0.046921], "rotation": [2.22144, -0.0, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.4, "position": [-0.0, -0.018921, 0.046921], "rotation": [2.22144, 0.0, 2.22144], "interpolation": "Step", "drive": "On"},
+        {"time": 10.15, "position": [-0.0, -0.018921, 0.046921], "rotation": [2.22144, 0.0, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 10.275,
+          "position": [-0.007241, -0.018921, 0.045481],
+          "rotation": [1.74538, 0.0, 2.61214],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 10.4, "position": [-0.01338, -0.018921, 0.041379], "rotation": [1.20224, 0.0, 2.90245], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 10.525,
+          "position": [-0.017481, -0.018921, 0.035241],
+          "rotation": [0.61289, 0.0, 3.08123],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 10.65, "position": [-0.018921, -0.018921, 0.028], "rotation": [0.0, 0.0, 3.14159], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 10.65, "position": [-0.018921, -0.018921, 0.028], "rotation": [0.0, 0.0, 3.14159], "interpolation": "Step", "drive": "On"},
+        {"time": 10.9, "position": [-0.018921, -0.018921, 0.028], "rotation": [0.0, 0.0, 3.14159], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 11.025,
+          "position": [-0.018921, -0.01748, 0.020759],
+          "rotation": [0.0, -0.61289, 3.08123],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 11.15,
+          "position": [-0.018921, -0.013379, 0.014621],
+          "rotation": [0.0, -1.20224, 2.90245],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 11.275,
+          "position": [-0.018921, -0.007241, 0.01052],
+          "rotation": [0.0, -1.74538, 2.61214],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 11.4, "position": [-0.018921, 0.0, 0.009079], "rotation": [0.0, -2.22144, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.4, "position": [-0.018921, 0.0, 0.009079], "rotation": [0.0, -2.22144, 2.22144], "interpolation": "Step", "drive": "On"},
+        {"time": 11.65, "position": [-0.018921, 0.0, 0.009079], "rotation": [0.0, -2.22144, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 11.775,
+          "position": [-0.017481, -0.007241, 0.009079],
+          "rotation": [0.47612, -2.3936, 2.3936],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 11.9,
+          "position": [-0.01338, -0.013379, 0.009079],
+          "rotation": [1.0371, -2.50377, 2.50377],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 12.025,
+          "position": [-0.007241, -0.017481, 0.009079],
+          "rotation": [1.687, -2.52478, 2.52478],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 12.15, "position": [-0.0, -0.018921, 0.009079], "rotation": [2.4184, -2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 12.15, "position": [-0.0, -0.018921, 0.009079], "rotation": [2.4184, -2.4184, 2.4184], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "edge5",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/edge5_shell_link",
+      "pointLocal": [0.0189214, 0.0189205, -1e-07],
+      "waypoints": [
+        {"time": 0.0, "position": [0.018921, -0.018921, 0.028], "rotation": [3.14159, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 1.15, "position": [0.018921, -0.018921, 0.028], "rotation": [3.14159, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.275, "position": [0.018921, -0.01748, 0.020759], "rotation": [3.53429, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.4, "position": [0.018921, -0.013379, 0.014621], "rotation": [3.92699, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.525, "position": [0.018921, -0.007241, 0.01052], "rotation": [4.31969, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.65, "position": [0.018921, -0.0, 0.009079], "rotation": [4.71239, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.775, "position": [0.018921, 0.007241, 0.01052], "rotation": [5.10509, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.9, "position": [0.018921, 0.013379, 0.014621], "rotation": [5.49779, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.025, "position": [0.018921, 0.01748, 0.020759], "rotation": [5.89049, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.15, "position": [0.018921, 0.018921, 0.028], "rotation": [0.0, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.15, "position": [0.018921, 0.018921, 0.028], "rotation": [0.0, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 3.15, "position": [0.018921, 0.018921, 0.028], "rotation": [0.0, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.275, "position": [0.018921, 0.01748, 0.020759], "rotation": [-0.3927, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.4, "position": [0.018921, 0.013379, 0.014621], "rotation": [-0.7854, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.525, "position": [0.018921, 0.007241, 0.01052], "rotation": [-1.1781, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.65, "position": [0.018921, -0.0, 0.009079], "rotation": [-1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.65, "position": [0.018921, -0.0, 0.009079], "rotation": [-1.5708, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 5.4, "position": [0.018921, -0.0, 0.009079], "rotation": [-1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.525, "position": [0.018921, -0.007241, 0.01052], "rotation": [-1.9635, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.65, "position": [0.018921, -0.013379, 0.014621], "rotation": [-2.35619, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.775, "position": [0.018921, -0.01748, 0.020759], "rotation": [-2.74889, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.9, "position": [0.018921, -0.018921, 0.028], "rotation": [-3.14159, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.9, "position": [0.018921, -0.018921, 0.028], "rotation": [-3.14159, -0.0, -0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 9.4, "position": [0.018921, -0.018921, 0.028], "rotation": [-3.14159, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.525, "position": [0.018921, -0.01748, 0.035241], "rotation": [-3.53429, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.65, "position": [0.018921, -0.013379, 0.041379], "rotation": [-3.92699, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.775, "position": [0.018921, -0.007241, 0.04548], "rotation": [-4.31969, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.9, "position": [0.018921, 0.0, 0.046921], "rotation": [-4.71239, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.9, "position": [0.018921, 0.0, 0.046921], "rotation": [-4.71239, -0.0, -0.0], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "edge6",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/edge6_shell_link",
+      "pointLocal": [0.0189214, 0.0189205, -1e-07],
+      "waypoints": [
+        {"time": 0.0, "position": [0.0, 0.018921, 0.009079], "rotation": [-1.2092, -1.2092, 1.2092], "interpolation": "Step", "drive": "On"},
+        {"time": 4.65, "position": [0.0, 0.018921, 0.009079], "rotation": [-1.2092, -1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 4.775,
+          "position": [0.007241, 0.018921, 0.01052],
+          "rotation": [-1.49231, -1.49231, 0.99713],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 4.9,
+          "position": [0.013379, 0.018921, 0.014621],
+          "rotation": [-1.75999, -1.75999, 0.72901],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 5.025,
+          "position": [0.01748, 0.018921, 0.020759],
+          "rotation": [-2.00598, -2.00598, 0.39901],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 5.15, "position": [0.018921, 0.018921, 0.028], "rotation": [-2.22144, -2.22144, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.15, "position": [0.018921, 0.018921, 0.028], "rotation": [-2.22144, -2.22144, -0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 5.4, "position": [0.018921, 0.018921, 0.028], "rotation": [-2.22144, -2.22144, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 5.525,
+          "position": [0.018921, 0.017481, 0.020759],
+          "rotation": [-2.3936, -2.3936, 0.47612],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 5.65,
+          "position": [0.018921, 0.01338, 0.014621],
+          "rotation": [-2.50377, -2.50377, 1.0371],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 5.775,
+          "position": [0.018921, 0.007241, 0.010519],
+          "rotation": [-2.52478, -2.52478, 1.687],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 5.9, "position": [0.018921, 0.0, 0.009079], "rotation": [-2.4184, -2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.9, "position": [0.018921, 0.0, 0.009079], "rotation": [-2.4184, -2.4184, 2.4184], "interpolation": "Step", "drive": "On"},
+        {"time": 6.15, "position": [0.018921, 0.0, 0.009079], "rotation": [-2.4184, -2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 6.275,
+          "position": [0.01748, 0.007241, 0.009079],
+          "rotation": [-2.1362, -3.19704, 2.1362],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 6.4,
+          "position": [0.013379, 0.013379, 0.009079],
+          "rotation": [-1.63171, -3.9393, 1.63171],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 6.525,
+          "position": [0.007241, 0.01748, 0.009079],
+          "rotation": [-0.89504, -4.49967, 0.89504],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 6.65, "position": [-0.0, 0.018921, 0.009079], "rotation": [-0.0, -4.71239, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 6.775,
+          "position": [-0.007241, 0.01748, 0.009079],
+          "rotation": [0.89504, -4.49967, -0.89504],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 6.9,
+          "position": [-0.013379, 0.013379, 0.009079],
+          "rotation": [1.63171, -3.9393, -1.63171],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 7.025,
+          "position": [-0.01748, 0.007241, 0.009079],
+          "rotation": [2.1362, -3.19704, -2.1362],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 7.15, "position": [-0.018921, -0.0, 0.009079], "rotation": [2.4184, -2.4184, -2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.15, "position": [-0.018921, -0.0, 0.009079], "rotation": [2.4184, -2.4184, -2.4184], "interpolation": "Step", "drive": "On"},
+        {"time": 7.4, "position": [-0.018921, -0.0, 0.009079], "rotation": [2.4184, -2.4184, -2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 7.525,
+          "position": [-0.018921, -0.007241, 0.010519],
+          "rotation": [2.52478, -2.52478, -1.687],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 7.65,
+          "position": [-0.018921, -0.01338, 0.014621],
+          "rotation": [2.50377, -2.50377, -1.0371],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 7.775,
+          "position": [-0.018921, -0.017481, 0.020759],
+          "rotation": [2.3936, -2.3936, -0.47612],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 7.9, "position": [-0.018921, -0.018921, 0.028], "rotation": [2.22144, -2.22144, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.9, "position": [-0.018921, -0.018921, 0.028], "rotation": [2.22144, -2.22144, -0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 10.15, "position": [-0.018921, -0.018921, 0.028], "rotation": [2.22144, -2.22144, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 10.275,
+          "position": [-0.01748, -0.018921, 0.020759],
+          "rotation": [2.3936, -2.3936, 0.47612],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 10.4,
+          "position": [-0.013379, -0.018921, 0.014621],
+          "rotation": [2.50377, -2.50377, 1.0371],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 10.525,
+          "position": [-0.007241, -0.018921, 0.01052],
+          "rotation": [2.52478, -2.52478, 1.687],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 10.65, "position": [-0.0, -0.018921, 0.009079], "rotation": [2.4184, -2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 10.65, "position": [-0.0, -0.018921, 0.009079], "rotation": [2.4184, -2.4184, 2.4184], "interpolation": "Step", "drive": "On"},
+        {"time": 11.65, "position": [-0.0, -0.018921, 0.009079], "rotation": [2.4184, -2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 11.775,
+          "position": [0.007241, -0.017481, 0.009079],
+          "rotation": [3.19704, -2.1362, 2.1362],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 11.9,
+          "position": [0.013379, -0.01338, 0.009079],
+          "rotation": [3.9393, -1.63171, 1.63171],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 12.025,
+          "position": [0.017481, -0.007241, 0.009079],
+          "rotation": [4.49967, -0.89504, 0.89504],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 12.15, "position": [0.018921, -0.0, 0.009079], "rotation": [4.71239, -0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 12.15, "position": [0.018921, -0.0, 0.009079], "rotation": [4.71239, -0.0, -0.0], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "edge7",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/edge7_shell_link",
+      "pointLocal": [0.0189214, 0.0189205, -1e-07],
+      "waypoints": [
+        {"time": 0.0, "position": [-0.018921, -0.018921, 0.028], "rotation": [-2.22144, 2.22144, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 2.4, "position": [-0.018921, -0.018921, 0.028], "rotation": [-2.22144, 2.22144, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 2.525,
+          "position": [-0.01748, -0.018921, 0.035241],
+          "rotation": [-2.3936, 2.3936, 0.47612],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 2.65,
+          "position": [-0.013379, -0.018921, 0.041379],
+          "rotation": [-2.50377, 2.50377, 1.0371],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 2.775,
+          "position": [-0.007241, -0.018921, 0.04548],
+          "rotation": [-2.52478, 2.52478, 1.687],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 2.9, "position": [0.0, -0.018921, 0.046921], "rotation": [-2.4184, 2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.9, "position": [0.0, -0.018921, 0.046921], "rotation": [-2.4184, 2.4184, 2.4184], "interpolation": "Step", "drive": "On"},
+        {"time": 3.9, "position": [0.0, -0.018921, 0.046921], "rotation": [-2.4184, 2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 4.025,
+          "position": [0.007241, -0.017481, 0.046921],
+          "rotation": [-3.19704, 2.1362, 2.1362],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 4.15,
+          "position": [0.01338, -0.013379, 0.046921],
+          "rotation": [-3.9393, 1.63171, 1.63171],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 4.275,
+          "position": [0.017481, -0.007241, 0.046921],
+          "rotation": [-4.49967, 0.89504, 0.89504],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 4.4, "position": [0.018921, 0.0, 0.046921], "rotation": [-4.71239, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.4, "position": [0.018921, 0.0, 0.046921], "rotation": [-4.71239, -0.0, -0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 5.4, "position": [0.018921, 0.0, 0.046921], "rotation": [-4.71239, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.525, "position": [0.018921, 0.007241, 0.04548], "rotation": [-5.10509, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.65, "position": [0.018921, 0.013379, 0.041379], "rotation": [-5.49779, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.775, "position": [0.018921, 0.01748, 0.035241], "rotation": [-5.89049, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.9, "position": [0.018921, 0.018921, 0.028], "rotation": [0.0, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.9, "position": [0.018921, 0.018921, 0.028], "rotation": [0.0, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 8.15, "position": [0.018921, 0.018921, 0.028], "rotation": [0.0, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 8.275, "position": [0.017481, 0.018921, 0.020759], "rotation": [0.0, 0.3927, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 8.4, "position": [0.013379, 0.018921, 0.01462], "rotation": [0.0, 0.7854, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 8.525, "position": [0.007241, 0.018921, 0.010519], "rotation": [0.0, 1.1781, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 8.65, "position": [-0.0, 0.018921, 0.009079], "rotation": [0.0, 1.5708, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 8.775, "position": [-0.007241, 0.018921, 0.010519], "rotation": [0.0, 1.9635, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 8.9, "position": [-0.01338, 0.018921, 0.014621], "rotation": [0.0, 2.35619, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.025, "position": [-0.017481, 0.018921, 0.020759], "rotation": [0.0, 2.74889, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.15, "position": [-0.018921, 0.018921, 0.028], "rotation": [0.0, 3.14159, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.15, "position": [-0.018921, 0.018921, 0.028], "rotation": [0.0, 3.14159, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 10.9, "position": [-0.018921, 0.018921, 0.028], "rotation": [0.0, 3.14159, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.025, "position": [-0.018921, 0.01748, 0.035241], "rotation": [0.0, 3.08123, 0.61289], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.15, "position": [-0.018921, 0.013379, 0.041379], "rotation": [0.0, 2.90245, 1.20224], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.275, "position": [-0.018921, 0.007241, 0.04548], "rotation": [0.0, 2.61214, 1.74538], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.4, "position": [-0.018921, -0.0, 0.046921], "rotation": [0.0, 2.22144, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.4, "position": [-0.018921, -0.0, 0.046921], "rotation": [0.0, 2.22144, 2.22144], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "edge8",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/edge8_shell_link",
+      "pointLocal": [0.0189214, 0.0189205, -1e-07],
+      "waypoints": [
+        {"time": 0.0, "position": [0.018921, 0.0, 0.009079], "rotation": [1.2092, 1.2092, -1.2092], "interpolation": "Step", "drive": "On"},
+        {"time": 1.15, "position": [0.018921, 0.0, 0.009079], "rotation": [1.2092, 1.2092, -1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 1.275,
+          "position": [0.018921, 0.007241, 0.010519],
+          "rotation": [1.49231, 1.49231, -0.99713],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 1.4, "position": [0.018921, 0.01338, 0.014621], "rotation": [1.75999, 1.75999, -0.72901], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 1.525,
+          "position": [0.018921, 0.017481, 0.020759],
+          "rotation": [2.00598, 2.00598, -0.39901],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 1.65, "position": [0.018921, 0.018921, 0.028], "rotation": [2.22144, 2.22144, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.775, "position": [0.018921, 0.017481, 0.035241], "rotation": [2.3936, 2.3936, 0.47612], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.9, "position": [0.018921, 0.013379, 0.04138], "rotation": [2.50377, 2.50377, 1.0371], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.025, "position": [0.018921, 0.007241, 0.045481], "rotation": [2.52478, 2.52478, 1.687], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.15, "position": [0.018921, -0.0, 0.046921], "rotation": [2.4184, 2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.15, "position": [0.018921, -0.0, 0.046921], "rotation": [2.4184, 2.4184, 2.4184], "interpolation": "Step", "drive": "On"},
+        {"time": 3.15, "position": [0.018921, -0.0, 0.046921], "rotation": [2.4184, 2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.275, "position": [0.018921, 0.007241, 0.045481], "rotation": [2.52478, 2.52478, 1.687], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.4, "position": [0.018921, 0.013379, 0.04138], "rotation": [2.50377, 2.50377, 1.0371], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.525, "position": [0.018921, 0.017481, 0.035241], "rotation": [2.3936, 2.3936, 0.47612], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.65, "position": [0.018921, 0.018921, 0.028], "rotation": [2.22144, 2.22144, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.65, "position": [0.018921, 0.018921, 0.028], "rotation": [2.22144, 2.22144, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 4.65, "position": [0.018921, 0.018921, 0.028], "rotation": [2.22144, 2.22144, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 4.775,
+          "position": [0.01748, 0.018921, 0.035241],
+          "rotation": [2.00598, 2.00598, 0.39901],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 4.9, "position": [0.013379, 0.018921, 0.041379], "rotation": [1.75999, 1.75999, 0.72901], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 5.025,
+          "position": [0.007241, 0.018921, 0.04548],
+          "rotation": [1.49231, 1.49231, 0.99713],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 5.15, "position": [-0.0, 0.018921, 0.046921], "rotation": [1.2092, 1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.15, "position": [-0.0, 0.018921, 0.046921], "rotation": [1.2092, 1.2092, 1.2092], "interpolation": "Step", "drive": "On"},
+        {"time": 8.15, "position": [-0.0, 0.018921, 0.046921], "rotation": [1.2092, 1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 8.275,
+          "position": [0.007241, 0.018921, 0.04548],
+          "rotation": [1.49231, 1.49231, 0.99713],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 8.4, "position": [0.013379, 0.018921, 0.041379], "rotation": [1.75999, 1.75999, 0.72901], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 8.525,
+          "position": [0.01748, 0.018921, 0.035241],
+          "rotation": [2.00598, 2.00598, 0.39901],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 8.65, "position": [0.018921, 0.018921, 0.028], "rotation": [2.22144, 2.22144, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 8.775, "position": [0.01748, 0.018921, 0.020759], "rotation": [2.3936, 2.3936, -0.47612], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 8.9, "position": [0.013379, 0.018921, 0.014621], "rotation": [2.50377, 2.50377, -1.0371], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.025, "position": [0.007241, 0.018921, 0.01052], "rotation": [2.52478, 2.52478, -1.687], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.15, "position": [0.0, 0.018921, 0.009079], "rotation": [2.4184, 2.4184, -2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.15, "position": [0.0, 0.018921, 0.009079], "rotation": [2.4184, 2.4184, -2.4184], "interpolation": "Step", "drive": "On"},
+        {"time": 11.65, "position": [0.0, 0.018921, 0.009079], "rotation": [2.4184, 2.4184, -2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 11.775,
+          "position": [-0.007241, 0.017481, 0.009079],
+          "rotation": [1.687, 2.52478, -2.52478],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 11.9,
+          "position": [-0.013379, 0.01338, 0.009079],
+          "rotation": [1.0371, 2.50377, -2.50377],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 12.025,
+          "position": [-0.017481, 0.007241, 0.009079],
+          "rotation": [0.47612, 2.3936, -2.3936],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 12.15, "position": [-0.018921, 0.0, 0.009079], "rotation": [0.0, 2.22144, -2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 12.15, "position": [-0.018921, 0.0, 0.009079], "rotation": [-0.0, 2.22144, -2.22144], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "edge9",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/edge9_shell_link",
+      "pointLocal": [0.0189214, 0.0189205, -1e-07],
+      "waypoints": [
+        {"time": 0.0, "position": [-0.0, 0.018921, 0.046921], "rotation": [1.2092, 1.2092, 1.2092], "interpolation": "Step", "drive": "On"},
+        {"time": 0.4, "position": [-0.0, 0.018921, 0.046921], "rotation": [1.2092, 1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 0.525,
+          "position": [0.007241, 0.017481, 0.046921],
+          "rotation": [1.36977, 0.91525, 0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 0.65, "position": [0.013379, 0.01338, 0.046921], "rotation": [1.48219, 0.61394, 0.61394], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 0.775,
+          "position": [0.017481, 0.007241, 0.046921],
+          "rotation": [1.54875, 0.30807, 0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 0.9, "position": [0.018921, 0.0, 0.046921], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 0.9, "position": [0.018921, 0.0, 0.046921], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 1.15, "position": [0.018921, 0.0, 0.046921], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.275, "position": [0.018921, -0.007241, 0.04548], "rotation": [1.9635, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.4, "position": [0.018921, -0.013379, 0.041379], "rotation": [2.35619, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.525, "position": [0.018921, -0.01748, 0.035241], "rotation": [2.74889, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.65, "position": [0.018921, -0.018921, 0.028], "rotation": [3.14159, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.775, "position": [0.018921, -0.01748, 0.020759], "rotation": [3.53429, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.9, "position": [0.018921, -0.013379, 0.014621], "rotation": [3.92699, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.025, "position": [0.018921, -0.007241, 0.01052], "rotation": [4.31969, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.15, "position": [0.018921, -0.0, 0.009079], "rotation": [4.71239, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.15, "position": [0.018921, -0.0, 0.009079], "rotation": [4.71239, -0.0, -0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 3.15, "position": [0.018921, -0.0, 0.009079], "rotation": [4.71239, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.275, "position": [0.018921, -0.007241, 0.01052], "rotation": [4.31969, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.4, "position": [0.018921, -0.013379, 0.014621], "rotation": [3.92699, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.525, "position": [0.018921, -0.01748, 0.020759], "rotation": [3.53429, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.65, "position": [0.018921, -0.018921, 0.028], "rotation": [3.14159, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.65, "position": [0.018921, -0.018921, 0.028], "rotation": [3.14159, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 5.4, "position": [0.018921, -0.018921, 0.028], "rotation": [3.14159, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.525, "position": [0.018921, -0.01748, 0.035241], "rotation": [2.74889, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.65, "position": [0.018921, -0.013379, 0.041379], "rotation": [2.35619, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.775, "position": [0.018921, -0.007241, 0.04548], "rotation": [1.9635, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.9, "position": [0.018921, 0.0, 0.046921], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.9, "position": [0.018921, 0.0, 0.046921], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 9.4, "position": [0.018921, 0.0, 0.046921], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.525, "position": [0.018921, 0.007241, 0.04548], "rotation": [1.1781, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.65, "position": [0.018921, 0.013379, 0.041379], "rotation": [0.7854, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.775, "position": [0.018921, 0.01748, 0.035241], "rotation": [0.3927, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.9, "position": [0.018921, 0.018921, 0.028], "rotation": [0.0, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.9, "position": [0.018921, 0.018921, 0.028], "rotation": [0.0, 0.0, 0.0], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "edge10",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/edge10_shell_link",
+      "pointLocal": [0.0189214, 0.0189205, -1e-07],
+      "waypoints": [
+        {"time": 0.0, "position": [-0.018921, 0.018921, 0.028], "rotation": [0.0, 3.14159, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 4.65, "position": [-0.018921, 0.018921, 0.028], "rotation": [0.0, 3.14159, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.775, "position": [-0.017481, 0.018921, 0.020759], "rotation": [0.0, 2.74889, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.9, "position": [-0.01338, 0.018921, 0.014621], "rotation": [0.0, 2.35619, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.025, "position": [-0.007241, 0.018921, 0.010519], "rotation": [0.0, 1.9635, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.15, "position": [-0.0, 0.018921, 0.009079], "rotation": [0.0, 1.5708, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.15, "position": [-0.0, 0.018921, 0.009079], "rotation": [0.0, 1.5708, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 6.15, "position": [-0.0, 0.018921, 0.009079], "rotation": [0.0, 1.5708, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 6.275,
+          "position": [-0.007241, 0.01748, 0.009079],
+          "rotation": [-0.30807, 1.54875, 0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 6.4,
+          "position": [-0.013379, 0.013379, 0.009079],
+          "rotation": [-0.61394, 1.48219, 0.61394],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 6.525,
+          "position": [-0.01748, 0.007241, 0.009079],
+          "rotation": [-0.91525, 1.36977, 0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 6.65, "position": [-0.018921, -0.0, 0.009079], "rotation": [-1.2092, 1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 6.775,
+          "position": [-0.01748, -0.007241, 0.009079],
+          "rotation": [-1.49231, 0.99713, 1.49231],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 6.9,
+          "position": [-0.013379, -0.013379, 0.009079],
+          "rotation": [-1.75999, 0.72901, 1.75999],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 7.025,
+          "position": [-0.007241, -0.01748, 0.009079],
+          "rotation": [-2.00598, 0.39901, 2.00598],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 7.15, "position": [0.0, -0.018921, 0.009079], "rotation": [-2.22144, 0.0, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.15, "position": [0.0, -0.018921, 0.009079], "rotation": [-2.22144, 0.0, 2.22144], "interpolation": "Step", "drive": "On"},
+        {"time": 10.15, "position": [0.0, -0.018921, 0.009079], "rotation": [-2.22144, 0.0, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 10.275,
+          "position": [0.007241, -0.018921, 0.010519],
+          "rotation": [-2.61214, -0.0, 1.74538],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 10.4, "position": [0.01338, -0.018921, 0.014621], "rotation": [-2.90245, -0.0, 1.20224], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 10.525,
+          "position": [0.017481, -0.018921, 0.020759],
+          "rotation": [-3.08123, -0.0, 0.61289],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 10.65, "position": [0.018921, -0.018921, 0.028], "rotation": [-3.14159, -0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 10.65, "position": [0.018921, -0.018921, 0.028], "rotation": [-3.14159, -0.0, -0.0], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "edge11",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/edge11_shell_link",
+      "pointLocal": [0.0189214, 0.0189205, -1e-07],
+      "waypoints": [
+        {"time": 0.0, "position": [0.018921, 0.0, 0.046921], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 0.4, "position": [0.018921, 0.0, 0.046921], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 0.525,
+          "position": [0.017481, -0.007241, 0.046921],
+          "rotation": [1.54875, -0.30807, -0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 0.65,
+          "position": [0.01338, -0.013379, 0.046921],
+          "rotation": [1.48219, -0.61394, -0.61394],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 0.775,
+          "position": [0.007241, -0.017481, 0.046921],
+          "rotation": [1.36977, -0.91525, -0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 0.9, "position": [0.0, -0.018921, 0.046921], "rotation": [1.2092, -1.2092, -1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 0.9, "position": [0.0, -0.018921, 0.046921], "rotation": [1.2092, -1.2092, -1.2092], "interpolation": "Step", "drive": "On"},
+        {"time": 2.4, "position": [0.0, -0.018921, 0.046921], "rotation": [1.2092, -1.2092, -1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 2.525,
+          "position": [0.007241, -0.018921, 0.04548],
+          "rotation": [0.91525, -0.91525, -1.36977],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 2.65,
+          "position": [0.013379, -0.018921, 0.041379],
+          "rotation": [0.61394, -0.61394, -1.48219],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 2.775,
+          "position": [0.01748, -0.018921, 0.035241],
+          "rotation": [0.30807, -0.30807, -1.54875],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 2.9, "position": [0.018921, -0.018921, 0.028], "rotation": [0.0, -0.0, -1.5708], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.9, "position": [0.018921, -0.018921, 0.028], "rotation": [0.0, 0.0, -1.5708], "interpolation": "Step", "drive": "On"},
+        {"time": 3.15, "position": [0.018921, -0.018921, 0.028], "rotation": [0.0, 0.0, -1.5708], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 3.275,
+          "position": [0.018921, -0.017481, 0.035241],
+          "rotation": [-0.30807, -0.30807, -1.54875],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 3.4,
+          "position": [0.018921, -0.01338, 0.041379],
+          "rotation": [-0.61394, -0.61394, -1.48219],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 3.525,
+          "position": [0.018921, -0.007241, 0.045481],
+          "rotation": [-0.91525, -0.91525, -1.36977],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 3.65, "position": [0.018921, -0.0, 0.046921], "rotation": [-1.2092, -1.2092, -1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.65, "position": [0.018921, -0.0, 0.046921], "rotation": [-1.2092, -1.2092, -1.2092], "interpolation": "Step", "drive": "On"},
+        {"time": 3.9, "position": [0.018921, -0.0, 0.046921], "rotation": [-1.2092, -1.2092, -1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 4.025,
+          "position": [0.01748, 0.007241, 0.046921],
+          "rotation": [-0.91525, -1.36977, -0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 4.15,
+          "position": [0.013379, 0.013379, 0.046921],
+          "rotation": [-0.61394, -1.48219, -0.61394],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 4.275,
+          "position": [0.007241, 0.01748, 0.046921],
+          "rotation": [-0.30807, -1.54875, -0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 4.4, "position": [0.0, 0.018921, 0.046921], "rotation": [-0.0, -1.5708, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.4, "position": [0.0, 0.018921, 0.046921], "rotation": [0.0, -1.5708, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 4.65, "position": [0.0, 0.018921, 0.046921], "rotation": [0.0, -1.5708, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.775, "position": [-0.007241, 0.018921, 0.045481], "rotation": [0.0, -1.9635, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.9, "position": [-0.013379, 0.018921, 0.04138], "rotation": [-0.0, -2.35619, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.025, "position": [-0.017481, 0.018921, 0.035241], "rotation": [-0.0, -2.74889, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.15, "position": [-0.018921, 0.018921, 0.028], "rotation": [-0.0, -3.14159, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.15, "position": [-0.018921, 0.018921, 0.028], "rotation": [-0.0, -3.14159, -0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 7.4, "position": [-0.018921, 0.018921, 0.028], "rotation": [-0.0, -3.14159, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.525, "position": [-0.018921, 0.01748, 0.020759], "rotation": [-0.0, -3.08123, 0.61289], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.65, "position": [-0.018921, 0.013379, 0.014621], "rotation": [-0.0, -2.90245, 1.20224], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.775, "position": [-0.018921, 0.007241, 0.01052], "rotation": [-0.0, -2.61214, 1.74538], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.9, "position": [-0.018921, 0.0, 0.009079], "rotation": [-0.0, -2.22144, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.9, "position": [-0.018921, 0.0, 0.009079], "rotation": [0.0, -2.22144, 2.22144], "interpolation": "Step", "drive": "On"},
+        {"time": 10.9, "position": [-0.018921, 0.0, 0.009079], "rotation": [0.0, -2.22144, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 11.025,
+          "position": [-0.018921, 0.007241, 0.01052],
+          "rotation": [-0.0, -2.61214, 1.74538],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 11.15,
+          "position": [-0.018921, 0.013379, 0.014621],
+          "rotation": [-0.0, -2.90245, 1.20224],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 11.275,
+          "position": [-0.018921, 0.01748, 0.020759],
+          "rotation": [-0.0, -3.08123, 0.61289],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 11.4, "position": [-0.018921, 0.018921, 0.028], "rotation": [-0.0, -3.14159, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.4, "position": [-0.018921, 0.018921, 0.028], "rotation": [-0.0, -3.14159, -0.0], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "edge12",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/edge12_shell_link",
+      "pointLocal": [0.0189214, 0.0189205, -1e-07],
+      "waypoints": [
+        {"time": 0.0, "position": [0.0, -0.018921, 0.009079], "rotation": [-2.22144, 0.0, 2.22144], "interpolation": "Step", "drive": "On"},
+        {"time": 2.4, "position": [0.0, -0.018921, 0.009079], "rotation": [-2.22144, 0.0, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 2.525,
+          "position": [-0.007241, -0.018921, 0.010519],
+          "rotation": [-1.74538, 0.0, 2.61214],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 2.65, "position": [-0.013379, -0.018921, 0.01462], "rotation": [-1.20224, 0.0, 2.90245], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 2.775,
+          "position": [-0.017481, -0.018921, 0.020759],
+          "rotation": [-0.61289, 0.0, 3.08123],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 2.9, "position": [-0.018921, -0.018921, 0.028], "rotation": [-0.0, 0.0, 3.14159], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.9, "position": [-0.018921, -0.018921, 0.028], "rotation": [0.0, 0.0, 3.14159], "interpolation": "Step", "drive": "On"},
+        {"time": 7.4, "position": [-0.018921, -0.018921, 0.028], "rotation": [0.0, 0.0, 3.14159], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.525, "position": [-0.018921, -0.01748, 0.035241], "rotation": [0.0, 0.61289, 3.08123], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.65, "position": [-0.018921, -0.013379, 0.041379], "rotation": [0.0, 1.20224, 2.90245], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.775, "position": [-0.018921, -0.007241, 0.04548], "rotation": [0.0, 1.74538, 2.61214], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.9, "position": [-0.018921, -0.0, 0.046921], "rotation": [0.0, 2.22144, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.9, "position": [-0.018921, -0.0, 0.046921], "rotation": [0.0, 2.22144, 2.22144], "interpolation": "Step", "drive": "On"},
+        {"time": 10.9, "position": [-0.018921, -0.0, 0.046921], "rotation": [0.0, 2.22144, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.025, "position": [-0.018921, -0.007241, 0.04548], "rotation": [0.0, 1.74538, 2.61214], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.15, "position": [-0.018921, -0.013379, 0.041379], "rotation": [0.0, 1.20224, 2.90245], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.275, "position": [-0.018921, -0.01748, 0.035241], "rotation": [0.0, 0.61289, 3.08123], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.4, "position": [-0.018921, -0.018921, 0.028], "rotation": [0.0, 0.0, 3.14159], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.4, "position": [-0.018921, -0.018921, 0.028], "rotation": [0.0, 0.0, 3.14159], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "face1",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/face1_shell_link",
+      "pointLocal": [1e-07, -1.7e-06, 0.0186392],
+      "waypoints": [
+        {"time": 0.0, "position": [0.018639, 2e-06, 0.028], "rotation": [2.22144, 0.0, 2.22144], "interpolation": "Step", "drive": "On"},
+        {"time": 1.15, "position": [0.018639, 2e-06, 0.028], "rotation": [2.22144, 0.0, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.275, "position": [0.018639, 2e-06, 0.028001], "rotation": [2.3936, -0.47612, 2.3936], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.4, "position": [0.018639, 1e-06, 0.028001], "rotation": [2.50377, -1.0371, 2.50377], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.525, "position": [0.018639, 1e-06, 0.028002], "rotation": [2.52478, -1.687, 2.52478], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.65, "position": [0.018639, -0.0, 0.028002], "rotation": [2.4184, -2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.775, "position": [0.018639, -1e-06, 0.028002], "rotation": [2.1362, -3.19704, 2.1362], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 1.9, "position": [0.018639, -1e-06, 0.028001], "rotation": [1.63171, -3.9393, 1.63171], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 2.025,
+          "position": [0.018639, -2e-06, 0.028001],
+          "rotation": [0.89504, -4.49967, 0.89504],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 2.15, "position": [0.018639, -2e-06, 0.028], "rotation": [0.0, -4.71239, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.15, "position": [0.018639, -2e-06, 0.028], "rotation": [-0.0, -4.71239, -0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 3.15, "position": [0.018639, -2e-06, 0.028], "rotation": [-0.0, -4.71239, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 3.275,
+          "position": [0.018639, -2e-06, 0.028001],
+          "rotation": [0.89504, -4.49967, 0.89504],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 3.4, "position": [0.018639, -1e-06, 0.028001], "rotation": [1.63171, -3.9393, 1.63171], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.525, "position": [0.018639, -1e-06, 0.028002], "rotation": [2.1362, -3.19704, 2.1362], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.65, "position": [0.018639, -0.0, 0.028002], "rotation": [2.4184, -2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 3.65, "position": [0.018639, -0.0, 0.028002], "rotation": [2.4184, -2.4184, 2.4184], "interpolation": "Step", "drive": "On"},
+        {"time": 5.4, "position": [0.018639, -0.0, 0.028002], "rotation": [2.4184, -2.4184, 2.4184], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.525, "position": [0.018639, 1e-06, 0.028002], "rotation": [2.52478, -1.687, 2.52478], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.65, "position": [0.018639, 1e-06, 0.028001], "rotation": [2.50377, -1.0371, 2.50377], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.775, "position": [0.018639, 2e-06, 0.028001], "rotation": [2.3936, -0.47612, 2.3936], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.9, "position": [0.018639, 2e-06, 0.028], "rotation": [2.22144, -0.0, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.9, "position": [0.018639, 2e-06, 0.028], "rotation": [2.22144, 0.0, 2.22144], "interpolation": "Step", "drive": "On"},
+        {"time": 9.4, "position": [0.018639, 2e-06, 0.028], "rotation": [2.22144, 0.0, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.525, "position": [0.018639, 2e-06, 0.027999], "rotation": [2.00598, 0.39901, 2.00598], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.65, "position": [0.018639, 1e-06, 0.027999], "rotation": [1.75999, 0.72901, 1.75999], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.775, "position": [0.018639, 1e-06, 0.027998], "rotation": [1.49231, 0.99713, 1.49231], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.9, "position": [0.018639, 0.0, 0.027998], "rotation": [1.2092, 1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.9, "position": [0.018639, 0.0, 0.027998], "rotation": [1.2092, 1.2092, 1.2092], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "face2",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/face2_shell_link",
+      "pointLocal": [1e-07, -1.7e-06, 0.0186392],
+      "waypoints": [
+        {"time": 0.0, "position": [-0.018639, 0.0, 0.028002], "rotation": [-1.2092, -1.2092, 1.2092], "interpolation": "Step", "drive": "On"},
+        {"time": 7.4, "position": [-0.018639, 0.0, 0.028002], "rotation": [-1.2092, -1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 7.525,
+          "position": [-0.018639, 1e-06, 0.028002],
+          "rotation": [-1.49231, -0.99713, 1.49231],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 7.65,
+          "position": [-0.018639, 1e-06, 0.028001],
+          "rotation": [-1.75999, -0.72901, 1.75999],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 7.775,
+          "position": [-0.018639, 2e-06, 0.028001],
+          "rotation": [-2.00598, -0.39901, 2.00598],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 7.9, "position": [-0.018639, 2e-06, 0.028], "rotation": [-2.22144, -0.0, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.9, "position": [-0.018639, 2e-06, 0.028], "rotation": [-2.22144, 0.0, 2.22144], "interpolation": "Step", "drive": "On"},
+        {"time": 10.9, "position": [-0.018639, 2e-06, 0.028], "rotation": [-2.22144, 0.0, 2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 11.025,
+          "position": [-0.018639, 2e-06, 0.028001],
+          "rotation": [-2.00598, -0.39901, 2.00598],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 11.15,
+          "position": [-0.018639, 1e-06, 0.028001],
+          "rotation": [-1.75999, -0.72901, 1.75999],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 11.275,
+          "position": [-0.018639, 1e-06, 0.028002],
+          "rotation": [-1.49231, -0.99713, 1.49231],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 11.4, "position": [-0.018639, 0.0, 0.028002], "rotation": [-1.2092, -1.2092, 1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.4, "position": [-0.018639, 0.0, 0.028002], "rotation": [-1.2092, -1.2092, 1.2092], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "face3",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/face3_shell_link",
+      "pointLocal": [1e-07, -1.7e-06, 0.0186392],
+      "waypoints": [
+        {"time": 0.0, "position": [-2e-06, 0.018639, 0.028], "rotation": [-1.2092, -1.2092, -1.2092], "interpolation": "Step", "drive": "On"},
+        {"time": 4.65, "position": [-2e-06, 0.018639, 0.028], "rotation": [-1.2092, -1.2092, -1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 4.775,
+          "position": [-2e-06, 0.018639, 0.027999],
+          "rotation": [-0.99713, -1.49231, -1.49231],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 4.9,
+          "position": [-1e-06, 0.018639, 0.027999],
+          "rotation": [-0.72901, -1.75999, -1.75999],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 5.025,
+          "position": [-1e-06, 0.018639, 0.027998],
+          "rotation": [-0.39901, -2.00598, -2.00598],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 5.15, "position": [-0.0, 0.018639, 0.027998], "rotation": [-0.0, -2.22144, -2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 5.15, "position": [-0.0, 0.018639, 0.027998], "rotation": [-0.0, -2.22144, -2.22144], "interpolation": "Step", "drive": "On"},
+        {"time": 8.15, "position": [-0.0, 0.018639, 0.027998], "rotation": [-0.0, -2.22144, -2.22144], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 8.275,
+          "position": [-1e-06, 0.018639, 0.027998],
+          "rotation": [-0.39901, -2.00598, -2.00598],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 8.4,
+          "position": [-1e-06, 0.018639, 0.027999],
+          "rotation": [-0.72901, -1.75999, -1.75999],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 8.525,
+          "position": [-2e-06, 0.018639, 0.027999],
+          "rotation": [-0.99713, -1.49231, -1.49231],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 8.65, "position": [-2e-06, 0.018639, 0.028], "rotation": [-1.2092, -1.2092, -1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 8.775,
+          "position": [-2e-06, 0.018639, 0.028001],
+          "rotation": [-1.36977, -0.91525, -0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 8.9,
+          "position": [-1e-06, 0.018639, 0.028001],
+          "rotation": [-1.48219, -0.61394, -0.61394],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 9.025,
+          "position": [-1e-06, 0.018639, 0.028002],
+          "rotation": [-1.54875, -0.30807, -0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 9.15, "position": [0.0, 0.018639, 0.028002], "rotation": [-1.5708, -0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 9.15, "position": [0.0, 0.018639, 0.028002], "rotation": [-1.5708, 0.0, 0.0], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "face4",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/face4_shell_link",
+      "pointLocal": [1e-07, -1.7e-06, 0.0186392],
+      "waypoints": [
+        {"time": 0.0, "position": [0.0, -0.018639, 0.027998], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 2.4, "position": [0.0, -0.018639, 0.027998], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 2.525,
+          "position": [-1e-06, -0.018639, 0.027998],
+          "rotation": [1.54875, 0.30807, -0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 2.65,
+          "position": [-1e-06, -0.018639, 0.027999],
+          "rotation": [1.48219, 0.61394, -0.61394],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 2.775,
+          "position": [-2e-06, -0.018639, 0.027999],
+          "rotation": [1.36977, 0.91525, -0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 2.9, "position": [-2e-06, -0.018639, 0.028], "rotation": [1.2092, 1.2092, -1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 2.9, "position": [-2e-06, -0.018639, 0.028], "rotation": [1.2092, 1.2092, -1.2092], "interpolation": "Step", "drive": "On"},
+        {"time": 10.15, "position": [-2e-06, -0.018639, 0.028], "rotation": [1.2092, 1.2092, -1.2092], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {
+          "time": 10.275,
+          "position": [-2e-06, -0.018639, 0.027999],
+          "rotation": [1.36977, 0.91525, -0.91525],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 10.4,
+          "position": [-1e-06, -0.018639, 0.027999],
+          "rotation": [1.48219, 0.61394, -0.61394],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {
+          "time": 10.525,
+          "position": [-1e-06, -0.018639, 0.027998],
+          "rotation": [1.54875, 0.30807, -0.30807],
+          "interpolation": "Smooth",
+          "drive": "PositionOnly"
+        },
+        {"time": 10.65, "position": [0.0, -0.018639, 0.027998], "rotation": [1.5708, 0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 10.65, "position": [0.0, -0.018639, 0.027998], "rotation": [1.5708, 0.0, 0.0], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "face5",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/face5_shell_link",
+      "pointLocal": [1e-07, -1.7e-06, 0.0186392],
+      "waypoints": [
+        {"time": 0.0, "position": [0.0, -2e-06, 0.046639], "rotation": [0.0, 0.0, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 0.4, "position": [0.0, -2e-06, 0.046639], "rotation": [0.0, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 0.525, "position": [-1e-06, -2e-06, 0.046639], "rotation": [0.0, 0.0, -0.3927], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 0.65, "position": [-1e-06, -1e-06, 0.046639], "rotation": [0.0, 0.0, -0.7854], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 0.775, "position": [-2e-06, -1e-06, 0.046639], "rotation": [0.0, 0.0, -1.1781], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 0.9, "position": [-2e-06, -0.0, 0.046639], "rotation": [0.0, 0.0, -1.5708], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 0.9, "position": [-2e-06, -0.0, 0.046639], "rotation": [0.0, 0.0, -1.5708], "interpolation": "Step", "drive": "On"},
+        {"time": 3.9, "position": [-2e-06, -0.0, 0.046639], "rotation": [0.0, 0.0, -1.5708], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.025, "position": [-2e-06, -1e-06, 0.046639], "rotation": [0.0, 0.0, -1.1781], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.15, "position": [-1e-06, -1e-06, 0.046639], "rotation": [0.0, 0.0, -0.7854], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.275, "position": [-1e-06, -2e-06, 0.046639], "rotation": [0.0, 0.0, -0.3927], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.4, "position": [0.0, -2e-06, 0.046639], "rotation": [0.0, 0.0, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 4.4, "position": [0.0, -2e-06, 0.046639], "rotation": [0.0, 0.0, 0.0], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "face6",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/face6_shell_link",
+      "pointLocal": [1e-07, -1.7e-06, 0.0186392],
+      "waypoints": [
+        {"time": 0.0, "position": [-2e-06, 0.0, 0.009361], "rotation": [2.22144, 2.22144, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 6.15, "position": [-2e-06, 0.0, 0.009361], "rotation": [2.22144, 2.22144, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 6.275, "position": [-2e-06, -1e-06, 0.009361], "rotation": [1.74538, 2.61214, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 6.4, "position": [-1e-06, -1e-06, 0.009361], "rotation": [1.20224, 2.90245, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 6.525, "position": [-1e-06, -2e-06, 0.009361], "rotation": [0.61289, 3.08123, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 6.65, "position": [-0.0, -2e-06, 0.009361], "rotation": [0.0, 3.14159, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 6.775, "position": [1e-06, -2e-06, 0.009361], "rotation": [-0.61289, 3.08123, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 6.9, "position": [1e-06, -1e-06, 0.009361], "rotation": [-1.20224, 2.90245, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.025, "position": [2e-06, -1e-06, 0.009361], "rotation": [-1.74538, 2.61214, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.15, "position": [2e-06, -0.0, 0.009361], "rotation": [-2.22144, 2.22144, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 7.15, "position": [2e-06, -0.0, 0.009361], "rotation": [-2.22144, 2.22144, 0.0], "interpolation": "Step", "drive": "On"},
+        {"time": 11.65, "position": [2e-06, -0.0, 0.009361], "rotation": [-2.22144, 2.22144, 0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.775, "position": [2e-06, 1e-06, 0.009361], "rotation": [-2.61214, 1.74538, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 11.9, "position": [1e-06, 1e-06, 0.009361], "rotation": [-2.90245, 1.20224, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 12.025, "position": [1e-06, 2e-06, 0.009361], "rotation": [-3.08123, 0.61289, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 12.15, "position": [0.0, 2e-06, 0.009361], "rotation": [-3.14159, 0.0, -0.0], "interpolation": "Smooth", "drive": "PositionOnly"},
+        {"time": 12.15, "position": [0.0, 2e-06, 0.009361], "rotation": [-3.14159, -0.0, -0.0], "interpolation": "Step", "drive": "On"}
+      ],
+      "drive": {"responseHz": 16, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 16, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    }
+  ],
+  "probes": [
+    {"kind": "SolverStats", "target": ""},
+    {"kind": "Performance", "target": ""},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/center_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/corner1_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/corner2_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/corner3_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/corner4_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/corner5_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/corner6_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/corner7_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/corner8_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge1_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge2_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge3_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge4_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge5_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge6_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge7_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge8_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge9_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge10_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge11_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge12_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/face1_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/face2_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/face3_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/face4_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/face5_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/face6_link"}
+  ],
+  "stopConditions": [],
+  "run": {
+    "singleThreaded": true,
+    "dt": 0.005,
+    "record": {"enabled": true, "contactPoints": false, "staticActors": false},
+    "duration": 12.9,
+    "groundPlane": false,
+    "gravity": [0, 0, 0]
+  },
+  "comment": "Solves a scrambled cube. The prefab override sets jointPose to the state after the 14-move scramble D' L' F R' B2 L D2 R' B' U R' F' R2 U' (D, L, F, R, B and U turn that layer clockwise seen from outside; the core is the fixed reference). PosePaths then play the 14-move solution U R2 F R U' B R D2 L' B2 R F' L D: the center and everything outside the turning layer are held, and the pieces of the turning layer are dragged around the arc by position only, so their orientation comes from contact. A half turn takes twice as long as a quarter turn. Every piece ends within 0.1 degrees of solved. load.<piece>.mag are the drive forces [N].",
+  "plots": [
+    {
+      "channels": ["load.corner1.mag", "load.corner2.mag", "load.corner3.mag", "load.corner4.mag", "load.corner5.mag", "load.corner6.mag", "load.corner7.mag", "load.corner8.mag"],
+      "height": 220
+    },
+    {"channels": ["load.hold_center.mag"], "height": 140}
+  ]
+}

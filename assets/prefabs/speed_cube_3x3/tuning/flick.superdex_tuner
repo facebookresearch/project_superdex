@@ -1,0 +1,332 @@
+{
+  "assetsRoot": "",
+  "prefab": "./../speed_cube_3x3.superdex_prefab",
+  "prefabOverrides": [],
+  "loads": [
+    {
+      "name": "hold_center_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/center_link",
+      "pointLocal": [0, 0, 0],
+      "waypoints": [
+        {"time": 0, "position": [0, 0, 0.028], "rotation": [0, 0, 0], "interpolation": "Step"}
+      ],
+      "drive": {"responseHz": 20, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 20, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "hold_corner1_shell_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/corner1_shell_link",
+      "pointLocal": [0, 0, 0],
+      "waypoints": [
+        {"time": 0, "position": [0, 0, 0.028], "rotation": [0.0, 0.0, 0.0], "interpolation": "Step"}
+      ],
+      "drive": {"responseHz": 20, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 20, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "hold_corner2_shell_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/corner2_shell_link",
+      "pointLocal": [0, 0, 0],
+      "waypoints": [
+        {"time": 0, "position": [0, 0, 0.028], "rotation": [-1.5707963267948968, 0.0, 0.0], "interpolation": "Step"}
+      ],
+      "drive": {"responseHz": 20, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 20, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "hold_corner3_shell_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/corner3_shell_link",
+      "pointLocal": [0, 0, 0],
+      "waypoints": [
+        {"time": 0, "position": [0, 0, 0.028], "rotation": [1.5707963267948968, 0.0, 0.0], "interpolation": "Step"}
+      ],
+      "drive": {"responseHz": 20, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 20, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "hold_corner4_shell_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/corner4_shell_link",
+      "pointLocal": [0, 0, 0],
+      "waypoints": [
+        {"time": 0, "position": [0, 0, 0.028], "rotation": [3.141592653589793, 0.0, 0.0], "interpolation": "Step"}
+      ],
+      "drive": {"responseHz": 20, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 20, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "hold_edge1_shell_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/edge1_shell_link",
+      "pointLocal": [0, 0, 0],
+      "waypoints": [
+        {"time": 0, "position": [0, 0, 0.028], "rotation": [1.2091995761561452, 1.2091995761561452, 1.2091995761561452], "interpolation": "Step"}
+      ],
+      "drive": {"responseHz": 20, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 20, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "hold_edge2_shell_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/edge2_shell_link",
+      "pointLocal": [0, 0, 0],
+      "waypoints": [
+        {"time": 0, "position": [0, 0, 0.028], "rotation": [-1.2091995761561452, -1.2091995761561452, 1.2091995761561452], "interpolation": "Step"}
+      ],
+      "drive": {"responseHz": 20, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 20, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "hold_edge3_shell_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/edge3_shell_link",
+      "pointLocal": [0, 0, 0],
+      "waypoints": [
+        {"time": 0, "position": [0, 0, 0.028], "rotation": [1.2091995761561452, -1.2091995761561452, -1.2091995761561452], "interpolation": "Step"}
+      ],
+      "drive": {"responseHz": 20, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 20, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "hold_edge4_shell_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/edge4_shell_link",
+      "pointLocal": [0, 0, 0],
+      "waypoints": [
+        {"time": 0, "position": [0, 0, 0.028], "rotation": [-1.2091995761561452, 1.2091995761561452, -1.2091995761561452], "interpolation": "Step"}
+      ],
+      "drive": {"responseHz": 20, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 20, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "hold_edge5_shell_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/edge5_shell_link",
+      "pointLocal": [0, 0, 0],
+      "waypoints": [
+        {"time": 0, "position": [0, 0, 0.028], "rotation": [1.5707963267948968, 0.0, 0.0], "interpolation": "Step"}
+      ],
+      "drive": {"responseHz": 20, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 20, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "hold_edge6_shell_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/edge6_shell_link",
+      "pointLocal": [0, 0, 0],
+      "waypoints": [
+        {"time": 0, "position": [0, 0, 0.028], "rotation": [-1.5707963267948968, 0.0, 0.0], "interpolation": "Step"}
+      ],
+      "drive": {"responseHz": 20, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 20, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "hold_edge9_shell_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/edge9_shell_link",
+      "pointLocal": [0, 0, 0],
+      "waypoints": [
+        {"time": 0, "position": [0, 0, 0.028], "rotation": [0.0, 0.0, 0.0], "interpolation": "Step"}
+      ],
+      "drive": {"responseHz": 20, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 20, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "hold_edge10_shell_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/edge10_shell_link",
+      "pointLocal": [0, 0, 0],
+      "waypoints": [
+        {"time": 0, "position": [0, 0, 0.028], "rotation": [3.141592653589793, 0.0, 0.0], "interpolation": "Step"}
+      ],
+      "drive": {"responseHz": 20, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 20, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "hold_face1_shell_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/face1_shell_link",
+      "pointLocal": [0, 0, 0],
+      "waypoints": [
+        {"time": 0, "position": [0, 0, 0.028], "rotation": [1.2091995761561452, 1.2091995761561452, 1.2091995761561452], "interpolation": "Step"}
+      ],
+      "drive": {"responseHz": 20, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 20, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "hold_face3_shell_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/face3_shell_link",
+      "pointLocal": [0, 0, 0],
+      "waypoints": [
+        {"time": 0, "position": [0, 0, 0.028], "rotation": [-1.5707963267948968, 0.0, 0.0], "interpolation": "Step"}
+      ],
+      "drive": {"responseHz": 20, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 20, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "hold_face4_shell_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/face4_shell_link",
+      "pointLocal": [0, 0, 0],
+      "waypoints": [
+        {"time": 0, "position": [0, 0, 0.028], "rotation": [1.5707963267948968, 0.0, 0.0], "interpolation": "Step"}
+      ],
+      "drive": {"responseHz": 20, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 20, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "hold_face5_shell_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/face5_shell_link",
+      "pointLocal": [0, 0, 0],
+      "waypoints": [
+        {"time": 0, "position": [0, 0, 0.028], "rotation": [0.0, 0.0, 0.0], "interpolation": "Step"}
+      ],
+      "drive": {"responseHz": 20, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 20, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "hold_face6_shell_link",
+      "enabled": true,
+      "type": "PosePath",
+      "target": "speed_cube_3x3/face6_shell_link",
+      "pointLocal": [0, 0, 0],
+      "waypoints": [
+        {"time": 0, "position": [0, 0, 0.028], "rotation": [3.141592653589793, 0.0, 0.0], "interpolation": "Step"}
+      ],
+      "drive": {"responseHz": 20, "dampingRatio": 1, "maxAcceleration": 0, "rotation": true, "rotResponseHz": 20, "rotDampingRatio": 1, "maxAngularAcceleration": 0}
+    },
+    {
+      "name": "tq_corner5",
+      "enabled": true,
+      "type": "Torque",
+      "target": "speed_cube_3x3/corner5_shell_link",
+      "frame": "World",
+      "direction": [-1, 0, 0],
+      "profile": {"kind": "Constant", "start": 0, "end": 0.15, "magnitude": 0.0031111111111111114}
+    },
+    {
+      "name": "tq_corner6",
+      "enabled": true,
+      "type": "Torque",
+      "target": "speed_cube_3x3/corner6_shell_link",
+      "frame": "World",
+      "direction": [-1, 0, 0],
+      "profile": {"kind": "Constant", "start": 0, "end": 0.15, "magnitude": 0.0031111111111111114}
+    },
+    {
+      "name": "tq_corner7",
+      "enabled": true,
+      "type": "Torque",
+      "target": "speed_cube_3x3/corner7_shell_link",
+      "frame": "World",
+      "direction": [-1, 0, 0],
+      "profile": {"kind": "Constant", "start": 0, "end": 0.15, "magnitude": 0.0031111111111111114}
+    },
+    {
+      "name": "tq_corner8",
+      "enabled": true,
+      "type": "Torque",
+      "target": "speed_cube_3x3/corner8_shell_link",
+      "frame": "World",
+      "direction": [-1, 0, 0],
+      "profile": {"kind": "Constant", "start": 0, "end": 0.15, "magnitude": 0.0031111111111111114}
+    },
+    {
+      "name": "tq_edge7",
+      "enabled": true,
+      "type": "Torque",
+      "target": "speed_cube_3x3/edge7_shell_link",
+      "frame": "World",
+      "direction": [-1, 0, 0],
+      "profile": {"kind": "Constant", "start": 0, "end": 0.15, "magnitude": 0.0031111111111111114}
+    },
+    {
+      "name": "tq_edge8",
+      "enabled": true,
+      "type": "Torque",
+      "target": "speed_cube_3x3/edge8_shell_link",
+      "frame": "World",
+      "direction": [-1, 0, 0],
+      "profile": {"kind": "Constant", "start": 0, "end": 0.15, "magnitude": 0.0031111111111111114}
+    },
+    {
+      "name": "tq_edge11",
+      "enabled": true,
+      "type": "Torque",
+      "target": "speed_cube_3x3/edge11_shell_link",
+      "frame": "World",
+      "direction": [-1, 0, 0],
+      "profile": {"kind": "Constant", "start": 0, "end": 0.15, "magnitude": 0.0031111111111111114}
+    },
+    {
+      "name": "tq_edge12",
+      "enabled": true,
+      "type": "Torque",
+      "target": "speed_cube_3x3/edge12_shell_link",
+      "frame": "World",
+      "direction": [-1, 0, 0],
+      "profile": {"kind": "Constant", "start": 0, "end": 0.15, "magnitude": 0.0031111111111111114}
+    },
+    {
+      "name": "tq_face2",
+      "enabled": true,
+      "type": "Torque",
+      "target": "speed_cube_3x3/face2_shell_link",
+      "frame": "World",
+      "direction": [-1, 0, 0],
+      "profile": {"kind": "Constant", "start": 0, "end": 0.15, "magnitude": 0.0031111111111111114}
+    }
+  ],
+  "probes": [
+    {"kind": "SolverStats", "target": ""},
+    {"kind": "Performance", "target": ""},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/center_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/corner1_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/corner2_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/corner3_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/corner4_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/corner5_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/corner6_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/corner7_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/corner8_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge1_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge2_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge3_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge4_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge5_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge6_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge7_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge8_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge9_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge10_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge11_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/edge12_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/face1_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/face2_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/face3_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/face4_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/face5_link"},
+    {"kind": "BodyPose", "target": "speed_cube_3x3/face6_link"},
+    {"kind": "JointState", "target": "speed_cube_3x3/corner5_joint"}
+  ],
+  "stopConditions": [],
+  "run": {
+    "singleThreaded": true,
+    "dt": 0.005,
+    "record": {"enabled": true, "contactPoints": false, "staticActors": false},
+    "duration": 1.5,
+    "groundPlane": false,
+    "gravity": [0, 0, 0]
+  },
+  "comment": "A flick: 3.1 mN m on each of the nine pieces of the x- layer (28 mN m in total) for 0.15 s, then let go, with only the center held. The layer turns a half turn at about 2,300 deg/s and the detent stops it in an aligned position. 16 to 20 mN m in total turns it a quarter; 14 mN m is not enough: the layer falls back to where it started.",
+  "plots": [
+    {"channels": ["load.tq_corner5.mag", "load.tq_corner6.mag", "load.tq_corner7.mag", "load.tq_corner8.mag"], "height": 140},
+    {"channels": ["speed_cube_3x3/corner5_joint.q0", "speed_cube_3x3/corner5_joint.q1", "speed_cube_3x3/corner5_joint.q2"], "height": 200}
+  ]
+}
