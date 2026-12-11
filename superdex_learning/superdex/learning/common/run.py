@@ -134,18 +134,28 @@ def write_zero_policy(path: str, spec: EnvSpec) -> str:
 class RunConfig:
     """Run options (a ``.superdex_learn``'s or ``--set``'s): extra record features, the action
     scale ((width, scale) per action feature, from the actor's outputs to the env's units, for
-    tasks whose actions take physical units), and evaluation every `eval_every` iterations (0:
-    never) on `eval_episodes` fixed episodes."""
+    tasks whose actions take physical units), evaluation every `eval_every` iterations (0:
+    never) on `eval_episodes` fixed episodes, and recordings of every `record_every`-th checkpoint
+    (0: never; common/record_worker.py): `record_episodes` play-variant episodes of at most
+    `record_seconds` (0: the lab's), as a replay bundle too with `record_bundle` and an mp4 with
+    `record_video`."""
 
     record: list[str] = field(default_factory=list)
     action_scale: list[tuple[int, float]] = field(default_factory=list)
     eval_every: int = 0
     eval_episodes: int = 500
     initial_eval: bool = False
+    record_every: int = 0
+    record_episodes: int = 1
+    record_seconds: float = 0.0
+    record_bundle: bool = False
+    record_video: bool = False
 
     def __post_init__(self) -> None:
         if self.eval_every < 0 or self.eval_episodes < 1:
             raise ValueError("invalid evaluation cadence")
+        if self.record_every < 0 or self.record_episodes < 1 or self.record_seconds < 0:
+            raise ValueError("invalid recording cadence")
 
 
 @dataclass

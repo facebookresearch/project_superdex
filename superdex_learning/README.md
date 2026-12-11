@@ -25,8 +25,8 @@ superdex-train --lab path/to/task.superdex_lab [--learn path/to/task.ppo.superde
   terms, read at run time.
 - `--learn` is a `.superdex_learn`: RSL-RL's runner config for PPO as a JSON object (actor,
   critic, algorithm, `num_steps_per_env`, `save_interval`), plus run options (`action_scale`,
-  `record`, `eval_every`, `eval_episodes`, `initial_eval`). Without it, mjlab-based PPO defaults
-  apply.
+  `record`, `eval_every`, `eval_episodes`, `initial_eval`, and the recording options below).
+  Without it, mjlab-based PPO defaults apply.
 - `--set KEY=VALUE` overrides any setting by dotted key, e.g. `--set algorithm.learning_rate=3e-4`.
   `algorithm.class_name=superdex.learning.ppo.kl_penalty.KLPenaltyPPO` adds a KL penalty and an
   early stop to the update.
@@ -49,6 +49,48 @@ metrics, throughput, and the iteration's seconds by phase, `time/<phase>_s`), `t
 layout), `model_<it>.json` and `model_<it>.superdex_policy`,
 the deterministic policy for `superdex_eval --policy` (an app of the Lab CMake build, see
 [superdex_lab](../superdex_lab)) and Lab's recorders.
+
+## Evaluate and record
+
+- `eval_every` N evaluates the deterministic policy every N iterations (and at the last) on
+  `eval_episodes` fixed episodes and logs `eval/success_reset` with its Wilson 95% bounds to
+  `log.jsonl` and `tensorboard/`. `superdex-train --eval_only --log_dir RUN` evaluates a run's
+  latest checkpoint into `RUN/eval.json`; `superdex_eval` scores any policy file, a row per
+  episode.
+- `record_every` N records every N-th checkpoint the worker takes while the run trains, in a
+  low-priority process that training never waits for (common/record_worker.py). It always takes the
+  newest checkpoint, so when a recording outlasts the save interval the checkpoints saved meanwhile
+  are skipped (`skipped` in the results) and the recorded iterations depend on timing. It runs
+  `superdex_record_episodes --viz` on the run's lab (play variant, globals at their eval values,
+  `record_episodes` episodes of at most `record_seconds`, 0 for the lab's length) into
+  `RUN/records/<it>/rec/`. With `record_bundle` it also writes a replay bundle (`superdex_replay_export`,
+  see [superdex_web/replay](../superdex_web/replay)); with `record_video`, an mp4
+  (`rrd_video`, see [superdex_recorder/tools/rrd_video](../superdex_recorder/tools/rrd_video)).
+  `RUN/records/results.jsonl` has a line per recorded checkpoint, with an `error` if it failed.
+  `records/` is part of the run directory, so `--sync_dir` mirrors the recordings with it (mind the
+  upload volume of videos), and a resumed run does not restore them: its new recordings and
+  `results.jsonl` start afresh and replace the mirrored `results.jsonl` at the next sync. A run that
+  ends normally gives the worker up to 120 s to finish, before the final sync, so its last
+  recordings are mirrored too; a stopped or preempted run ends it, and the tool it is running, at
+  once, so recordings can be cut short on a preemption (a scheduler that
+  signals every process may end the worker before the trainer's last checkpoint; training is
+  unaffected).
+- The tools come from `SUPERDEX_RECORD_EPISODES`, `SUPERDEX_REPLAY_EXPORT` and `RRD_VIDEO` (a
+  command line) when set, else from `PATH`; `rrd_video` also runs as `python -m rrd_video` when it
+  imports. `superdex_record_episodes` and `superdex_replay_export` are apps of the CMake build. The
+  worker searches nowhere else. A packaged run must export `SUPERDEX_RECORD_EPISODES`, plus
+  `RRD_VIDEO` for videos and `SUPERDEX_REPLAY_EXPORT` for bundles, as must a build tree outside
+  `PATH`. A requested tool that is not found fails the run at startup, before its first iteration,
+  with a message naming the variable to set. A package that does not ship `superdex_replay_export`
+  cannot write bundles: leave `record_bundle` off there. On a machine without a GPU, `rrd_video`
+  renders through Mesa's lavapipe: install it, or point `RRD_VIDEO_LAVAPIPE` at a copy (see
+  [rrd_video](../superdex_recorder/tools/rrd_video)).
+
+```bash
+superdex-train --lab path/to/task.superdex_lab --learn path/to/task.ppo.superdex_learn \
+  --log_dir runs/task --iterations 2000 \
+  --set eval_every=500 eval_episodes=256 record_every=4 record_bundle=true record_video=true
+```
 
 `.superdex_learn` and `.superdex_lab` files are trusted inputs: a learn file's `class_name` entries
 name Python classes that the trainer imports and runs.
@@ -88,6 +130,7 @@ The modules are `superdex.learning.<module>`, under `superdex/learning/`:
 |---|---|
 | `trainer.py` | The command line and the run: settings, ranks, resume, preemption |
 | `common/run.py` | The loop every algorithm shares: collect a window, learn, curricula, evaluation, checkpoints |
+| `common/record_worker.py` | Recordings of a run's checkpoints, beside the run (`record_every`) |
 | `common/timings.py` | The trainer's phases, each timed once: a log row's seconds and its `time/<phase>_s` |
 | `common/episodes.py`, `common/evaluation.py`, `common/log.py` | Episode logs across windows, a fixed evaluation's success rate with its Wilson interval, metrics to `log.jsonl` and TensorBoard |
 | `common/grid.py`, `common/records.py` | A window as RSL-RL's [T, N] grid and as episode pieces |

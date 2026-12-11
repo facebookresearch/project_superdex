@@ -22,9 +22,13 @@ no rebuild. Rewards, metrics and curricula are the lab's C++ terms.
 
 ``--learn`` names a ``.superdex_learn``: PPO's settings for the task, RSL-RL's runner config as a
 JSON object (see ``ppo.default_config``), plus run options (``RunConfig``: ``record``,
-``action_scale``, ``eval_every``, ``eval_episodes``, ``initial_eval``); without it the defaults
-apply. ``num_steps_per_env`` (each window's decisions per env), ``save_interval`` and
-``timeout_bootstrap`` (``ppo.TimeoutBootstrap``: ``"current_state"``, RSL-RL's, or
+``action_scale``, ``eval_every``, ``eval_episodes``, ``initial_eval``, ``record_every``,
+``record_episodes``, ``record_seconds``, ``record_bundle``, ``record_video``); without it the
+defaults apply. ``record_every`` N > 0 records every N-th checkpoint in a low-priority process
+beside the run (common/record_worker.py: ``superdex_record_episodes --viz`` into
+``<log_dir>/records/<it>/``, a replay bundle with ``record_bundle``, an mp4 with ``record_video``);
+training does not wait for it, and a requested tool that is not found fails the run at startup.
+``num_steps_per_env`` (each window's decisions per env), ``save_interval`` and ``timeout_bootstrap`` (``ppo.TimeoutBootstrap``: ``"current_state"``, RSL-RL's, or
 ``"next_state"``) are the runner config's. Its sections ``std_schedule`` (ppo/std_schedule.py)
 and ``warm_start`` (ppo/warm_start.py: steps that steady PPO started from a trained actor) are
 PPO's own. ``--set KEY=VALUE`` (values parse
@@ -90,8 +94,8 @@ import os
 import signal
 import sys
 import time
-from collections.abc import Callable, Mapping, Sequence
-from contextlib import AbstractContextManager, nullcontext
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field, fields, is_dataclass
 from datetime import timedelta
 from types import FrameType
@@ -102,6 +106,7 @@ import superdex.lab as sdl
 import torch
 import torch.distributed as dist
 import yaml
+from superdex.learning.common import record_worker
 from superdex.learning.common.budget import GlobalBudget
 from superdex.learning.common.checkpoints import (
     fetch,
@@ -866,9 +871,13 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
                 return
             mirror = args.sync_dir if rank == 0 else None
             # Inside the sync, so the sink is finished before the last sync.
+            # The record worker is entered inside the sync too, so the final sync mirrors its last
+            # recordings; a stopped or failed run ends the worker at once, so it never delays
+            # that sync.
             with (
                 Preemption(training.preemption_notice()) as preemption,
                 synced(args.log_dir, mirror, args.sync_interval_s, mirrors),
+                _recordings(args, lab, run_cfg, training, preemption, rank),
                 (
                     training.log_sink(args, lab, agent_cfg, values, run_cfg)
                     if rank == 0
@@ -886,6 +895,42 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
     finally:
         if dist.is_initialized():
             dist.destroy_process_group()
+
+
+@contextmanager
+def _recordings(
+    args: argparse.Namespace,
+    lab: str,
+    run_cfg: RunConfig,
+    training: Training,
+    preemption: Preemption,
+    rank: int,
+) -> Iterator[None]:
+    """Rank 0's record worker (common/record_worker.py) while the iterations run, when the run
+    option ``record_every`` asks for one; other ranks start none. A requested tool that is not
+    found fails the run here, before its first iteration. A run that ends normally gives the worker
+    up to ``record_worker.STOP_S`` to finish, before the final sync; a stopped or failed run ends it
+    at once."""
+    job = None
+    if rank == 0 and run_cfg.record_every:
+        job = record_worker.job_for(
+            args.log_dir,
+            lab,
+            run_cfg.record_every,
+            run_cfg.record_episodes,
+            run_cfg.record_seconds,
+            run_cfg.record_bundle,
+            run_cfg.record_video,
+            training.revision(args.revision)[0] or "",
+        )
+    worker = record_worker.Worker(job) if job is not None else None
+    finished = False
+    try:
+        yield
+        finished = not preemption.requested
+    finally:
+        if worker is not None:
+            worker.stop(record_worker.STOP_S if finished else 0.0)
 
 
 def load_checkpoint(path: str) -> dict[str, Any]:
