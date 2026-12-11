@@ -6,27 +6,35 @@ title: Acknowledgements
 
 ## Frameworks
 
-SuperDex Lab's task framework follows the design of [Isaac Lab](https://github.com/isaac-sim/IsaacLab)
-and [mjlab](https://github.com/mujocolab/mjlab): a task is put together from observation, action,
-reward, termination, event, command and curriculum terms, and its settings live in configuration
-rather than code. Its example tasks include tasks first written for mjlab-based projects, listed
-below. SuperDex Lab writes them as task files with their terms in C++; it does not include Isaac Lab
-or mjlab code.
+SuperDex Lab's task framework follows the design of [Isaac
+Lab](https://github.com/isaac-sim/IsaacLab) and [mjlab](https://github.com/mujocolab/mjlab): a task
+is put together from observation, action, reward, termination, event, command and curriculum terms,
+and its settings live in configuration rather than code. Its example tasks include tasks first
+written for mjlab-based projects, listed below. SuperDex Lab writes them as task files with their
+terms in C++. A few source files adapt code from mjlab, from the projects below or, in
+superdex_learning's trainer, from RSL-RL and PFRL; each names its source and keeps its copyright
+notice where it has one. The license texts and notices, Isaac Lab's and IsaacGymEnvs's included, are
+in `superdex_lab/thirdparty_licenses/` and `superdex_learning/thirdparty_licenses/`.
 
-| Project | Repository | Licence |
-| :---- | :---- | :---- |
-| Isaac Lab | [github.com/isaac-sim/IsaacLab](https://github.com/isaac-sim/IsaacLab) | BSD-3-Clause |
-| mjlab | [github.com/mujocolab/mjlab](https://github.com/mujocolab/mjlab) | Apache-2.0 |
+| Project | Repository | Copyright | Licence |
+| :---- | :---- | :---- | :---- |
+| Isaac Lab | [github.com/isaac-sim/IsaacLab](https://github.com/isaac-sim/IsaacLab) | The Isaac Lab Project Developers | BSD-3-Clause |
+| mjlab | [github.com/mujocolab/mjlab](https://github.com/mujocolab/mjlab) | The mjlab Developers | Apache-2.0 |
+| RSL-RL | [github.com/leggedrobotics/rsl_rl](https://github.com/leggedrobotics/rsl_rl) | ETH Zurich and NVIDIA CORPORATION | BSD-3-Clause |
+| PFRL | [github.com/pfnet/pfrl](https://github.com/pfnet/pfrl) | Preferred Networks, Inc. | MIT |
 
 ## Task Sources
 
 | Source | Used for | Repository | Commit | Licence |
 | :---- | :---- | :---- | :---- | :---- |
-| wuji-mjlab (Wuji Technology Co., Ltd.) | [Wuji In-Hand Reorientation](./tasks/wuji_reorient.md): the `WujiHand2_Reorient` and `WujiHand2_Reorient_PalmDown` tasks, their terms and constants (Wuji Hand 2 actuator gains, effort limits, rewards, the cage rule); [Hand Walking](./tasks/walk.md): the Wuji labs' actuator gains and effort limits | [github.com/wuji-technology/wuji-mjlab](https://github.com/wuji-technology/wuji-mjlab) | Release [v2026.9.27](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.9.27) | Apache-2.0 |
+| wuji-mjlab (Wuji Technology Co., Ltd.) | [Wuji In-Hand Reorientation](./tasks/wuji_reorient.md): the `WujiHand2_Reorient` and `WujiHand2_Reorient_PalmDown` tasks, their terms and constants (Wuji Hand 2 actuator gains, effort limits, rewards, the cage rule) and adapted C++ code (`superdex_lab/tasks/reorient/`); [Hand Walking](./tasks/walk.md): the Wuji labs' actuator gains and effort limits | [github.com/wuji-technology/wuji-mjlab](https://github.com/wuji-technology/wuji-mjlab) | Release [v2026.9.27](https://github.com/wuji-technology/wuji-mjlab/releases/tag/v2026.9.27) | Apache-2.0 |
 | mjlab_manipulation | [Reach](./tasks/reach.md) and [Lift](./tasks/lift.md): task design (goal ranges, rewards, terminations and PPO settings); reimplemented, no code copied | [github.com/omarrayyann/mjlab_manipulation](https://github.com/omarrayyann/mjlab_manipulation) | `7564cd6` | — |
-| PolicyIK (New York University), [arXiv 2611.05372](https://arxiv.org/abs/2611.05372) | The pose-reaching lab in `assets/tasks/policyik/`: terms and constants, adapted C++ code | [github.com/Tinaliu0123/PolicyIK](https://github.com/Tinaliu0123/PolicyIK) | `22f3a5cd` | Apache-2.0 |
-| openarm_isaac_lab (Enactic, Inc.) | The pose-reaching lab in `assets/tasks/policyik/`: adapted C++ code | [github.com/enactic/openarm_isaac_lab](https://github.com/enactic/openarm_isaac_lab) | `bad82e23` | Apache-2.0 |
-| unitree_rl_mjlab | [Hand Walking](./tasks/walk.md): the velocity-tracking task Unitree-G1-Flat (its terms, rewards, fall ending and PPO settings), remapped to the hands | [github.com/unitreerobotics/unitree_rl_mjlab](https://github.com/unitreerobotics/unitree_rl_mjlab) | `1425b15` | Apache-2.0 |
+| PolicyIK (New York University), [arXiv 2611.05372](https://arxiv.org/abs/2611.05372) | The pose-reaching lab in `assets/tasks/policyik/`: terms and constants, adapted C++ code; the pose expert in `superdex_lab/tasks/reach/` | [github.com/Tinaliu0123/PolicyIK](https://github.com/Tinaliu0123/PolicyIK) | `22f3a5cd` | Apache-2.0 |
+| openarm_isaac_lab (Enactic, Inc.) | The pose-reaching lab in `assets/tasks/policyik/`, through PolicyIK, which builds on it | [github.com/enactic/openarm_isaac_lab](https://github.com/enactic/openarm_isaac_lab) | `bad82e23` | Apache-2.0 |
+| unitree_rl_mjlab | [Hand Walking](./tasks/walk.md): the velocity-tracking task Unitree-G1-Flat (its terms, rewards, fall ending and PPO settings), remapped to the hands; adapted C++ code (`superdex_lab/tasks/locomotion/`), much of it mjlab's | [github.com/unitreerobotics/unitree_rl_mjlab](https://github.com/unitreerobotics/unitree_rl_mjlab) | `1425b15` | Apache-2.0 |
+| mjlab | The `mjlab` diff-IK action filter: adapted C++ code; the YAM lift-cube lab in `assets/tasks/yam_lift_cube/`: its task, terms and constants and the YAM actuator gains | [github.com/mujocolab/mjlab](https://github.com/mujocolab/mjlab) | Release [v1.6.0](https://github.com/mujocolab/mjlab/releases/tag/v1.6.0) | Apache-2.0 |
+| mjlab_hand | The dexterous-hand task family in `superdex_lab/tasks/dexhand/`: adapted C++ code; its labs in `assets/tasks/` (`baoding`, `grasp`, `inhand_rotation`, `object_reorientation`, `regrasp`, `throw`, `wuji_floating`) | [github.com/ruoyiqiao/mjlab_hand](https://github.com/ruoyiqiao/mjlab_hand) | `28427c4` | Apache-2.0 |
+| IsaacGymEnvs (NVIDIA) | The DexPBT tracker and throw stages of the dexterous-hand task family, through mjlab_hand: re-implemented, no code copied | [github.com/isaac-sim/IsaacGymEnvs](https://github.com/isaac-sim/IsaacGymEnvs) | `aeed298` | BSD-3-Clause |
 
 ## Robot Models
 
