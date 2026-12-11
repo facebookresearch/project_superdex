@@ -19,9 +19,20 @@
 #include "CoreMinimal.h"
 #include "HAL/CriticalSection.h"
 #include "InputCoreTypes.h"
+#include "Logging/LogMacros.h"
 #include "Modules/ModuleManager.h"
 
 DECLARE_LOG_CATEGORY_EXTERN(LogAndroidInput, Log, All);
+
+#define AI_LOG(Verbosity, Format, ...) \
+  UE_CLOG(                             \
+      true,                            \
+      LogAndroidInput,                 \
+      Verbosity,                       \
+      TEXT("[%hs::%d] ") Format,       \
+      __FUNCTION__,                    \
+      __LINE__,                        \
+      ##__VA_ARGS__)
 
 /** Additional Android input keys and their registration. */
 struct ANDROIDINPUT_API FAndroidInputKeys {

@@ -321,9 +321,9 @@ void ProcessGamepadInput(struct android_app* App, struct android_poll_source* So
 void InstallInputHook() {
   if (GNativeAndroidApp != nullptr) {
     GNativeAndroidApp->inputPollSource.process = &ProcessGamepadInput;
-    UE_LOG(LogAndroidInput, Log, TEXT("Android input hook installed successfully"));
+    AI_LOG(Log, TEXT("Android input hook installed successfully"));
   } else {
-    UE_LOG(LogAndroidInput, Warning, TEXT("GNativeAndroidApp is null, cannot install input hook"));
+    AI_LOG(Warning, TEXT("GNativeAndroidApp is null, cannot install input hook"));
   }
 }
 
@@ -336,15 +336,12 @@ void FAndroidInputModule::StartupModule() {
 #if PLATFORM_ANDROID
   InstallInputHook();
 #else
-  UE_LOG(
-      LogAndroidInput,
-      Log,
-      TEXT("AndroidInput module loaded (non-Android platform, hook not installed)"));
+  AI_LOG(Log, TEXT("AndroidInput module loaded (non-Android platform, hook not installed)"));
 #endif
 }
 
 void FAndroidInputModule::ShutdownModule() {
-  UE_LOG(LogAndroidInput, Display, TEXT("FAndroidInputModule::ShutdownModule"));
+  AI_LOG(Display, TEXT("Shutting down Android input."));
 }
 
 #undef LOCTEXT_NAMESPACE
