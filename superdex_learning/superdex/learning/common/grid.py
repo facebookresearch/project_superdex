@@ -200,9 +200,11 @@ class Grid:
     ) -> None:
         rows = slice(start, start + k)
         if self._store_terms:
-            self.term_rewards[rows, stream] = event["reward_terms"]
-            self.metrics[rows, stream] = event["metrics"]
-            if outcome != RUNNING:
+            if self.term_rewards.shape[2]:
+                self.term_rewards[rows, stream] = event["reward_terms"]
+            if self.metrics.shape[2]:
+                self.metrics[rows, stream] = event["metrics"]
+            if self.curriculum.shape[2] and outcome != RUNNING:
                 self.curriculum[start + k - 1, stream] = event["curriculum"]
         if self._store_policy_mean:
             raw_mean = event.get("policy_mean")

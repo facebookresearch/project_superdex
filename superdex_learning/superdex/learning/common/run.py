@@ -64,6 +64,7 @@ import torch
 import torch.distributed as dist
 from superdex.learning.common.budget import GlobalBudget
 from superdex.learning.common.checkpoints import REPLAY
+from superdex.learning.common.curriculum import CurriculumTracker
 from superdex.learning.common.distributed import gather
 from superdex.learning.common.episodes import EpisodeLog
 from superdex.learning.common.evaluation import success_rate, wilson
@@ -412,17 +413,12 @@ class Runner:
         """The envs' reward terms, metrics and curricula."""
         self.episodes = EpisodeLog(num_envs, collector.max_steps / collector.control_hz)
         self.envs_all = int(sum(row[0] for row in gather([num_envs], world_size)))
-        self.decisions_all = 0
-        """Decisions all ranks took; over envs_all, the common decision clock."""
         self.env_steps = 0
         """Decisions this rank took."""
-        self.curriculum: dict[str, float] = dict(
-            zip(collector.global_names(), collector.global_defaults)
+        self._curriculum_tracker = CurriculumTracker(
+            collector, total_envs=self.envs_all, log=logger
         )
-        """The globals' values, from the lab's defaults: what curricula set and checkpoints
-        keep."""
         self.recipe = recipe
-        self.warned_undeclared = False
         self.stream_open = False
         """Training streams open at the first window."""
         self.allocated_episodes = 0
@@ -432,9 +428,31 @@ class Runner:
         """The trainer's phases: the log row's seconds and its ``time/<phase>_s``."""
 
     @property
+    def decisions_all(self) -> int:
+        """Decisions all ranks took; over envs_all, the common decision clock."""
+        return self._curriculum_tracker.decisions_all
+
+    @decisions_all.setter
+    def decisions_all(self, value: int) -> None:
+        self._curriculum_tracker.decisions_all = value
+
+    @property
+    def curriculum(self) -> dict[str, float]:
+        """The globals' values, from the lab's defaults: what curricula set and checkpoints keep."""
+        return self._curriculum_tracker.curriculum
+
+    @property
+    def warned_undeclared(self) -> bool:
+        return self._curriculum_tracker.warned_undeclared
+
+    @warned_undeclared.setter
+    def warned_undeclared(self, value: bool) -> None:
+        self._curriculum_tracker.warned_undeclared = value
+
+    @property
     def common_step_counter(self) -> int:
         """Decisions per env so far, over all ranks: the clock of curricula."""
-        return self.decisions_all // self.envs_all
+        return self._curriculum_tracker.common_step_counter
 
     def _set_policy(self, policy: Policy, version: int) -> None:
         """Hands `policy` to the Collector."""
@@ -591,7 +609,7 @@ class Runner:
         assert grid is not None
         decisions = int(grid.lengths.sum())
         window_all = int(sum(row[0] for row in gather([decisions], self.world_size)))
-        self.decisions_all += window_all
+        self._curriculum_tracker.advance(window_all)
         self.env_steps += decisions
         later = (
             self.recipe.observe(w, window_all, self.decisions_all, self.world_size)
@@ -687,22 +705,19 @@ class Runner:
     def _pool_curricula(self, grid: Grid) -> None:
         """Every rank's curriculum contributions summed per step of the window, then pooled in C++
         into the globals they set (or, setting none, values of their own name)."""
-        names = list(self.collector.curriculum_names)
-        keys = [g or n for n, g in zip(names, self.collector.curriculum_globals)]
         sums = grid.curriculum.sum(axis=1, dtype=np.float64)
-        if self.world_size > 1:
-            rows = int(max(row[0] for row in gather([sums.shape[0]], self.world_size)))
-            padded = torch.zeros((rows, len(names)), dtype=torch.float64)
-            padded[: sums.shape[0]] = torch.from_numpy(sums)
+
+        def _reduce_sums(arr: np.ndarray) -> np.ndarray:
+            rows = int(max(row[0] for row in gather([arr.shape[0]], self.world_size)))
+            padded = torch.zeros((rows, arr.shape[1]), dtype=torch.float64)
+            padded[: arr.shape[0]] = torch.from_numpy(arr)
             dist.all_reduce(padded)
-            sums = padded.numpy()
-        values = self.collector.pool_curricula(
-            [self.curriculum.get(k, 0.0) for k in keys],
-            sums.ravel().tolist(),
-            self.common_step_counter,
-            self.envs_all,
+            return padded.numpy()
+
+        self._curriculum_tracker.pool(
+            sums,
+            reduce_sums=_reduce_sums if self.world_size > 1 else None,
         )
-        self.curriculum.update(zip(keys, values))
 
     def _update_curriculum(self) -> dict[str, float]:
         """Pools the window's curriculum contributions of every rank and pushes the new globals to
@@ -712,30 +727,14 @@ class Runner:
             assert grid is not None
             self._pool_curricula(grid)
             self._push_globals()
-        return {f"Curriculum/{n}": v for n, v in self.curriculum.items()}
+        return self._curriculum_tracker.metrics()
 
     def _push_globals(self) -> None:
         """Pushes the curriculum's values of the globals the envs declare. The values of logged-only
         curricula (no global) are logged and checkpointed, never pushed; other values the envs do
         not declare (e.g. from a checkpoint of another task) stay in the curriculum and its
         checkpoints, unpushed, with a warning."""
-        declared = set(self.collector.global_names())
-        logged_only = {
-            name
-            for name, glob in zip(
-                self.collector.curriculum_names, self.collector.curriculum_globals
-            )
-            if not glob
-        }
-        undeclared = sorted(set(self.curriculum) - declared - logged_only)
-        if undeclared and not self.warned_undeclared:
-            logger.warning(
-                f"the envs declare no globals {undeclared}: kept in checkpoints, not pushed"
-            )
-            self.warned_undeclared = True
-        pushed = {n: v for n, v in self.curriculum.items() if n in declared}
-        if pushed:
-            self.collector.set_globals(pushed)
+        self._curriculum_tracker.push_globals()
 
     def evaluate(self) -> dict[str, float]:
         """Success of the deterministic policy on the fixed evaluation episodes, with Wilson 95%
@@ -868,10 +867,7 @@ class Runner:
         as JSON (``.json``), the deterministic policy (``.superdex_policy``) and, for an algorithm
         that keeps its replay apart, the replay (``checkpoints.REPLAY``). Each file is replaced
         atomically and the ``.pt`` goes last, so a ``.pt`` is a whole checkpoint."""
-        env_state = {
-            "common_step_counter": self.common_step_counter,
-            "curriculum": dict(self.curriculum),
-        }
+        env_state = self._curriculum_tracker.state_dict()
         offset = self.allocated_episodes if episode_offset is None else episode_offset
         infos = {
             "env_state": env_state,
@@ -916,9 +912,7 @@ class Runner:
                 )
         infos = saved.get("infos") or {}
         env_state = infos.get("env_state", {})
-        counter = int(env_state.get("common_step_counter", 0))
-        self.decisions_all = counter * self.envs_all
-        self.curriculum.update(env_state.get("curriculum", {}))
+        self._curriculum_tracker.load_state_dict(env_state, push=False)
         self.allocated_episodes = int(infos.get("episode_offset", 0))
         self.first_episode = self.rank * EPISODE_STRIDE + self.allocated_episodes
         self.env_steps = int(infos.get("env_steps", 0))
