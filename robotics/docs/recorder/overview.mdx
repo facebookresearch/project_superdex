@@ -29,7 +29,7 @@ The file includes collision geometry for viewing, plus references to render
 models when available. It does not embed the original scene archive or task
 assets needed to rebuild a simulation.
 
-## Episode boundaries
+## Episode Boundaries
 
 Create the recorders after adding the episode's actors and controllers. Keep the
 episode, scene and robotics context alive while the recorders exist. Actors added
@@ -41,7 +41,7 @@ exit does not commit automatically. See
 [Finishing an Episode](../examples/control/recording.mdx#finishing-an-episode)
 for synchronous and asynchronous completion.
 
-## Recording settings
+## Recording Settings
 
 `RecorderConfig` sets `output_directory`, `chunk_max_bytes` and
 `chunk_max_duration_sec`. Each series flushes to the background writer when

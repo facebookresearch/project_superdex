@@ -8,7 +8,7 @@ Shadows add visual comparisons to a recording without creating simulated actors
 or changing the robot's dynamics. Use a `RobotShadow` for a commanded robot pose
 or a `SkeletonShadow` for tracked keypoints. Neither is restored as physics state.
 
-## Robot poses
+## Robot Poses
 
 Create a shadow within an episode, then record its anchor transform and joint
 positions at each sample. For example, this records the current full-robot pose:
@@ -41,7 +41,7 @@ Give each shadow a distinct ID on its robot. Robot and skeleton shadows share
 the same ID namespace, and robots with the same articulated actor name share
 recording paths. Keep the episode and robot alive while using a robot shadow.
 
-## Keypoint skeletons
+## Keypoint Skeletons
 
 `SkeletonShadow` accepts an ID, `keypoint_names` and `parent_indices`. Each keypoint
 name must be unique and nonempty. A parent must precede its child in the list;

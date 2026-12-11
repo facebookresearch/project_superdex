@@ -26,7 +26,7 @@ Python `restore_frame` takes a **recorded frame number**, not a list index. Use
 must outlive the restorer: do not destroy it or shut down physics while using the
 restorer. If a scene owner manages its lifetime, keep that owner alive too.
 
-## State and action ordering
+## State and Action Ordering
 
 The [control-loop example](../examples/control/recording.mdx#step-ordering)
 records effort at frame `N` for the transition to state `N + 1`.
@@ -43,7 +43,7 @@ controllers and supplying targets. Restoring an articulated physics pose-control
 target is not the same as restoring the internal state or targets of every
 Robotics controller, sensor graph, policy or application.
 
-## Matching the scene
+## Matching the Scene
 
 The scene must contain the recorded actors with matching types and state sizes.
 Runtime names must be unique. A recorded task spawn binds first to
@@ -56,7 +56,7 @@ Restore then applies the static pose at the selected frame. Extra static
 actors are accepted, but extra non-nested dynamic actors are rejected. Use the
 original geometry and engine settings.
 
-## Rebuilding from scene assets
+## Rebuilding from Scene Assets
 
 If the episode came from a [SuperDex scene](../superdex_scenes.mdx), use
 `rebuild_scene` to load its `.superdex_scene` file or `.superdex_scene_archive`

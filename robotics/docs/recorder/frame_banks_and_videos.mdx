@@ -8,7 +8,7 @@ Frame banks collect simulation state from several episodes for restoration.
 Videos render the recorded geometry for viewing. Both start from committed
 Recorder `.rrd` files, but neither replaces those source recordings.
 
-## Packing a frame bank
+## Packing a Frame Bank
 
 A `.superdex_framebank` holds recorded episodes in one binary file, including
 physics frames, actor state, held robot efforts and selected controller target
@@ -49,7 +49,7 @@ The public Python frame-bank module exposes packing and summaries, not a
 bank-backed `EpisodeRestorer`. See [C++ Use](./cpp.mdx) and the
 [restore limitations](./restoring.mdx#limitations).
 
-## Rendering a video
+## Rendering a Video
 
 The source tool `superdex_recorder/tools/rrd_video` renders with Rerun, without
 re-simulating the episode. From the source checkout:
