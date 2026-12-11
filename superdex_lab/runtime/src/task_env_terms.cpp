@@ -267,6 +267,9 @@ void TaskEnv::Impl::Judge() {
   } else if (outcome.failureAuthored && outcome.failure) {
     result.outcome = TaskOutcome::Failure;
     result.failure = FailureReason();
+  } else if (std::string const* const success = terminations.HeldSuccess()) {
+    result.outcome = TaskOutcome::Success;
+    result.failure = *success;
   } else if (outcome.successAuthored && outcome.success) {
     result.outcome = TaskOutcome::Success;
   } else if (std::string const* const timeOut = terminations.HeldTimeOut()) {
@@ -289,9 +292,10 @@ bool TaskEnv::Impl::BindTerminations(std::string& error) {
           unit->prefix + std::string{kArmController} + std::string{kFaultSuffix};
       bool read = false;
       for (TerminationSpec const& t : config.terminations) {
-        if (t.feature == feature && t.timeOut) {
-          error = "termination " + t.name + " on " + feature +
-              " is a time-out, but faultPolicy \"end_episode\" ends a fault as a failure";
+        if (t.feature == feature && (t.timeOut || t.success)) {
+          error = "termination " + t.name + " on " + feature + " is a " +
+              (t.timeOut ? "time-out" : "success") +
+              ", but faultPolicy \"end_episode\" ends a fault as a failure";
           return false;
         }
         read = read || t.feature == feature;

@@ -31,6 +31,9 @@ inline constexpr std::string_view kEpisodeStep = "episode.step";
 inline constexpr std::string_view kEpisodeProgress = "episode.progress";
 inline constexpr std::string_view kGravityFromBase = "gravity_from_base";
 inline constexpr std::string_view kDr = "dr";
+/// One DR entry's values, all of them as drawn, are "dr.<entry name>" (dr::NameOf: its key, its
+/// `<key>@<target>` name, or a `randomize_field` event's name).
+inline constexpr std::string_view kDrEntryPrefix = "dr.";
 /// A link set's features are "links:<glob>.<feature>".
 inline constexpr std::string_view kLinksPrefix = "links:";
 
@@ -102,9 +105,11 @@ inline constexpr std::string_view kClipRatio = "clip_ratio";
 inline constexpr std::string_view kEffortVsRating = "effort_vs_rating";
 inline constexpr std::string_view kPoseTrackingError = "pose_tracking_error";
 
-// A link set's contact features, "contact.<...>" and "contact_force.<...>".
+// A link set's contact features, "contact.<...>", "contact_force.<...>" and
+// "contact_force_from_base.<...>".
 inline constexpr std::string_view kContactPrefix = "contact.";
 inline constexpr std::string_view kContactForcePrefix = "contact_force.";
+inline constexpr std::string_view kContactForceFromBasePrefix = "contact_force_from_base.";
 
 // The recording property that holds an episode's DR values (see TaskEnv::DrValues).
 inline constexpr std::string_view kDrValuesProperty = "lab.dr_values";

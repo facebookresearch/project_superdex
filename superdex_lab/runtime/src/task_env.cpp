@@ -147,10 +147,11 @@ constexpr std::string_view kNonFiniteBounds = "bounds";
 
 /* A problem with how `config` ends an episode on a joint_qp filter's fault, or empty. A filter with
    solveFailure, obstacleInfeasible, effortInfeasible or startInsideSafety "fault" needs a
-   termination on its `<prefix><controller>.filter.fault` that is not a time-out and that ends the
-   episode when the feature reads 1 and not while it reads 0: Above a threshold in [0, 1) or AtLeast
-   one in (0, 1] (the first of its thresholds when it has them). faultPolicy covers only controller
-   faults. `prefix` is the feature prefix of the unit whose controllers the filters shape. */
+   termination on its `<prefix><controller>.filter.fault` that is neither a time-out nor a success
+   and that ends the episode when the feature reads 1 and not while it reads 0: Above a threshold in
+   [0, 1) or AtLeast one in (0, 1] (the first of its thresholds when it has them). faultPolicy
+   covers only controller faults. `prefix` is the feature prefix of the unit whose controllers the
+   filters shape. */
 std::string CheckJointQpFaultTerminations(LabConfig const& config, std::string const& prefix) {
   for (std::size_t i = 0; i < config.actionFilters.size(); ++i) {
     ActionFilterSpec const& f = config.actionFilters[i];
@@ -168,32 +169,16 @@ std::string CheckJointQpFaultTerminations(LabConfig const& config, std::string c
       bool const fires =
           (t.compare == TerminationCompare::Above && threshold >= 0.0f && threshold < 1.0f) ||
           (t.compare == TerminationCompare::AtLeast && threshold > 0.0f && threshold <= 1.0f);
-      return t.feature == feature && !t.timeOut && fires;
+      return t.feature == feature && !t.timeOut && !t.success && fires;
     };
     if (std::none_of(config.terminations.begin(), config.terminations.end(), endsOnFault)) {
       return "actionFilters[" + std::to_string(i) + "]: joint_qp " + key +
           R"( "fault" needs a termination on )" + feature +
           " that ends the episode when it reads 1 (Above a threshold in [0, 1) or AtLeast one in "
-          "(0, 1]) and is not a time-out";
+          "(0, 1]) and is neither a time-out nor a success";
     }
   }
   return {};
-}
-
-/* Writes the fields `over` sets into `params`, keeping its others. */
-void Overlay(ContactPairParamsOverride const& over, ContactPairParamsOverride& params) {
-  auto const take = [](auto const& from, auto& to) {
-    if (from) {
-      to = from;
-    }
-  };
-  take(over.penaltyCoefficient, params.penaltyCoefficient);
-  take(over.preferElastoPlasticFriction, params.preferElastoPlasticFriction);
-  take(over.frictionFalloffVel, params.frictionFalloffVel);
-  take(over.preslidingDisplacement, params.preslidingDisplacement);
-  take(over.viscousFrictionCoefficient, params.viscousFrictionCoefficient);
-  take(over.coulombFrictionCoefficient, params.coulombFrictionCoefficient);
-  take(over.normalViscousDampingCoefficient, params.normalViscousDampingCoefficient);
 }
 
 /* Clips the efforts of the arm of `controllers` to `factor` of its controller's maximum effort on
@@ -258,6 +243,41 @@ bool CheckGainCommands(LabConfig const& config, Outputs const& outputs, std::str
           error,
           "the action slice of controller " + a.controller + ": gainCommand '" + a.gainCommand +
               "' is not a pose_command");
+    }
+  }
+  return true;
+}
+
+/* An action slice whose offset is a component output (ActionSpec::offset): its controller, the
+   output and the slice's input width. */
+struct OffsetOutput {
+  std::string controller;
+  std::string output;
+  int width = 0;
+};
+
+/* Whether each slice's offset output is a component's output as wide as its input and not a pose;
+   else sets `error`. */
+bool CheckOffsetOutputs(
+    std::vector<OffsetOutput> const& slices,
+    Outputs const& outputs,
+    std::string& error) {
+  for (OffsetOutput const& slice : slices) {
+    std::string const at =
+        "the action slice of controller " + slice.controller + ": offset '" + slice.output + "' ";
+    int const slot = outputs.Find(slice.output);
+    if (slot < 0) {
+      return Refuse(error, at + "is not a component output");
+    }
+    if (outputs.IsPose(slot)) {
+      return Refuse(error, at + "is a pose output, which an offset cannot be");
+    }
+    if (std::size_t const width = outputs.Read(slot).size();
+        std::cmp_not_equal(width, slice.width)) {
+      return Refuse(
+          error,
+          at + "holds " + std::to_string(width) + " values, not the slice's input width " +
+              std::to_string(slice.width));
     }
   }
   return true;
@@ -1572,6 +1592,7 @@ bool TaskEnv::Build(
   dr::NameEntries({entries.data(), entries.size()});
   for (dr::Entry const& entry : entries) {
     s.drKeys.emplace_back(dr::NameOf(entry));
+    s.drWidths.emplace(dr::NameOf(entry), entry.distribution.Width());
   }
   // A disabled event never runs (LabVariant::dropEvents); its key stays, as a dropped startup
   // entry's does.
@@ -2309,6 +2330,7 @@ bool TaskEnv::Build(
   }
   Features& actions = s.spec.action;
   std::size_t lastUnit = 0;
+  std::vector<OffsetOutput> offsetOutputs;
   for (ActionSpec const& actionSpec : config.actions) {
     std::string_view controllerName;
     RobotUnit* const unit = s.UnitOf(actionSpec.controller, controllerName);
@@ -2341,20 +2363,10 @@ bool TaskEnv::Build(
             "a stream or posture slice drives a diff_ik arm (the spec solver's), not controller " +
                 controller.name);
       }
-      // A command's output, bound after the actions (CheckGainCommands checks it).
-      auto const output = [&s](std::string name) {
-        return [&s, name = std::move(name), slot = -1]() mutable {
-          Outputs const& outputs = s.components->Values();
-          if (slot < 0) {
-            slot = outputs.Find(name);
-          }
-          return slot < 0 ? Span<float const>{} : outputs.Read(slot);
-        };
-      };
       if (actionSpec.posture.empty()) {
         unit->actionManager.AddStream(
             c,
-            output(actionSpec.stream + ".stream"),
+            s.ComponentOutput(actionSpec.stream + ".stream"),
             [unit](TransformRT const& fromBase) {
               return unit->baseIsRoot ? fromBase
                                       : RelativePose(
@@ -2379,7 +2391,7 @@ bool TaskEnv::Build(
           actionSpec.scale.size() == 1 ? std::vector<real>(width, actionSpec.scale[0])
                                        : actionSpec.scale,
           actionSpec.posture == "absolute",
-          output(actionSpec.stream + ".posture_stream"),
+          s.ComponentOutput(actionSpec.stream + ".posture_stream"),
           s.physicsDt);
       continue;
     }
@@ -2399,6 +2411,12 @@ bool TaskEnv::Build(
             "the " + actionSpec.command + " command of controller " + controller.name +
                 " needs 1 or " + std::to_string(width) + " scales");
       }
+      if (!actionSpec.clipEach.empty() && actionSpec.clipEach.size() != width) {
+        return Refuse(
+            error,
+            "the " + actionSpec.command + " command of controller " + controller.name +
+                ": clipEach takes " + std::to_string(width) + " values, one per action value");
+      }
       bool const velocity = actionSpec.command == names::kCommandVelocity;
       actions.names.push_back(
           names::FeatureOf(
@@ -2412,12 +2430,19 @@ bool TaskEnv::Build(
            .dofs = static_cast<int>(width),
            .scale = actionSpec.scale.size() == 1 ? std::vector<real>(width, actionSpec.scale[0])
                                                  : actionSpec.scale,
-           .clip = actionSpec.clip});
+           .clip = actionSpec.clip,
+           .clipEach = actionSpec.clipEach});
       continue;
     }
     std::optional<ActionSlice> slice = s.MakeSlice(*unit, actionSpec, c, error);
     if (!slice) {
       return false;
+    }
+    if (std::string_view const output = OffsetOutputOf(actionSpec); !output.empty()) {
+      offsetOutputs.push_back(
+          {.controller = actionSpec.controller,
+           .output = std::string{output},
+           .width = slice->Width()});
     }
     std::string_view const kind = unit->inputKinds[c];
     for (SliceInertKey const& rule : kSliceInertKeys) {
@@ -2476,7 +2501,8 @@ bool TaskEnv::Build(
       std::back_inserter(componentEvents),
       [](EventSpec const& event) { return event.kind != kRandomizeField; });
   if (!s.components->Bind(componentEvents, config.commands, kinds, error) ||
-      !CheckGainCommands(config, s.components->Values(), error) || !s.BindStation(error) ||
+      !CheckGainCommands(config, s.components->Values(), error) ||
+      !CheckOffsetOutputs(offsetOutputs, s.components->Values(), error) || !s.BindStation(error) ||
       !s.BindBasePose(error) || !s.BindTerms(kinds, error) || !s.BindTerminations(error) ||
       !s.AddFeatures(
           config.observation,
@@ -2520,6 +2546,8 @@ bool TaskEnv::Build(
   if (!status.IsOK()) {
     return Refuse(error, "dr: " + (drDetail.empty() ? status.GetDescription() : drDetail));
   }
+  // The startup values, which `dr.<key>` reads from the first reset's events on.
+  s.SetDrValues(DREpisode{});
 
   s.BindCameras(status);
   if (!status.IsOK()) {

@@ -21,11 +21,14 @@
 #include <superdex_lab/task_env_config.h>
 
 #include <superdex_recorder/frame_bank.h>
+#include <superdex_robotics/controllers/controller_base.h>
 
 #include <mochi_core/utils/reflection.h>
 #include <mochi_physics/mochi_physics.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -34,7 +37,8 @@
 
 /* The component kinds the component tests bind ("lifter", "outcome", "nan", "clock", "poison",
    "idle", "objectless", "aim", "height_sensor", "decision_counter", "restorer",
-   "restoring_command", "restore_probe") and their params. */
+   "restoring_command", "restore_probe", "controller_probe", "pair_switch", "dr_reader",
+   "sense_reader", "slider", "tilt") and their params. */
 namespace superdex::lab::test {
 
 /* Lifter's params. */
@@ -67,6 +71,71 @@ struct RestorerParams {
 
   MOCHI_STRUCT_BEGIN(superdex::lab::test::RestorerParams)
   MOCHI_FIELD(skipPoseDr)
+  MOCHI_STRUCT_END()
+};
+
+/* ControllerProbe's params. */
+struct ControllerProbeParams {
+  std::string controller;
+
+  MOCHI_STRUCT_BEGIN(superdex::lab::test::ControllerProbeParams)
+  MOCHI_FIELD(controller)
+  MOCHI_STRUCT_END()
+};
+
+/* PairSwitch's params. */
+struct PairSwitchParams {
+  std::string body = "cube";
+  std::string other;
+  int episode = 0;
+  double friction = 0.25;
+  bool clear = false;
+  bool same = false;
+  int decision = 0;
+
+  MOCHI_STRUCT_BEGIN(superdex::lab::test::PairSwitchParams)
+  MOCHI_FIELD(body)
+  MOCHI_FIELD(other)
+  MOCHI_FIELD(episode)
+  MOCHI_FIELD(friction)
+  MOCHI_FIELD(clear)
+  MOCHI_FIELD(same)
+  MOCHI_FIELD(decision)
+  MOCHI_STRUCT_END()
+};
+
+/* Slider's params. */
+struct SliderParams {
+  std::string object = "cube";
+  int decision = 1;
+  double dx = 0.0;
+  bool atRest = false;
+
+  MOCHI_STRUCT_BEGIN(superdex::lab::test::SliderParams)
+  MOCHI_FIELD(object)
+  MOCHI_FIELD(decision)
+  MOCHI_FIELD(dx)
+  MOCHI_FIELD(atRest)
+  MOCHI_STRUCT_END()
+};
+
+/* Tilt's params. */
+struct TiltParams {
+  std::vector<double> gravity;
+
+  MOCHI_STRUCT_BEGIN(superdex::lab::test::TiltParams)
+  MOCHI_FIELD(gravity)
+  MOCHI_STRUCT_END()
+};
+
+/* DrReader's params. */
+struct DrReaderParams {
+  std::string feature;
+  int width = 1;
+
+  MOCHI_STRUCT_BEGIN(superdex::lab::test::DrReaderParams)
+  MOCHI_FIELD(feature)
+  MOCHI_FIELD(width)
   MOCHI_STRUCT_END()
 };
 
@@ -357,6 +426,196 @@ class DecisionCounter final : public Component {
   int _count = 0;
 };
 
+/* A test command: at each reset, outputs "dofs", the number of DOFs controller `controller` (by
+   its scene entry name) drives. */
+class ControllerProbe final : public Component {
+ public:
+  static std::unique_ptr<Component> Make(BindContext& ctx) {
+    auto const p = ctx.Params<test::ControllerProbeParams>();
+    auto probe = std::make_unique<ControllerProbe>();
+    probe->_controller = ctx.Controller(p.controller);
+    probe->_dofs = ctx.Output("dofs", 1);
+    return ctx.Failed() ? nullptr : std::move(probe);
+  }
+
+  void Reset(StepContext& ctx) override {
+    robotics::ControllerBase const* const controller = ctx.Controller(_controller);
+    ctx.Output(_dofs)[0] =
+        controller != nullptr ? static_cast<float>(controller->GetControlledDofs().size()) : -1.0f;
+  }
+
+ private:
+  int _controller = -1;
+  int _dofs = -1;
+};
+
+/* A test command: in the Reset of episode `episode` (with `decision` k > 0, in the Advance of the
+   episode's k-th decision instead), sets the Coulomb friction of the contact pairs of `body` and
+   `other` to `friction` and their friction falloff velocity to 0.001, then with `clear` clears
+   them; with `same`, names `body` as both bodies. */
+class PairSwitch final : public Component {
+ public:
+  static std::unique_ptr<Component> Make(BindContext& ctx) {
+    auto const p = ctx.Params<test::PairSwitchParams>();
+    auto pairs = std::make_unique<PairSwitch>();
+    pairs->_body = ctx.ContactBody(p.body);
+    pairs->_other = p.same ? pairs->_body : ctx.ContactBody(p.other);
+    pairs->_episode = p.episode;
+    pairs->_friction = static_cast<mochi::real>(p.friction);
+    pairs->_clear = p.clear;
+    pairs->_decision = p.decision;
+    return ctx.Failed() ? nullptr : std::move(pairs);
+  }
+
+  void Reset(StepContext& ctx) override {
+    _advances = 0;
+    if (_decision == 0) {
+      Switch(ctx);
+    }
+  }
+
+  void Advance(StepContext& ctx) override {
+    if (++_advances == _decision) {
+      Switch(ctx);
+    }
+  }
+
+ private:
+  void Switch(StepContext& ctx) const {
+    if (ctx.Episode() != _episode) {
+      return;
+    }
+    mochi::ContactPairParamsOverride params;
+    params.coulombFrictionCoefficient = _friction;
+    params.frictionFalloffVel = 1e-3_r;
+    ctx.SetContactPair(_body, _other, params);
+    if (_clear) {
+      ctx.ClearContactPair(_body, _other);
+    }
+  }
+
+  int _body = -1;
+  int _other = -1;
+  int64_t _episode = 0;
+  mochi::real _friction = 0;
+  bool _clear = false;
+  int _decision = 0;
+  int _advances = 0;
+};
+
+/* A test command: in the Advance of the episode's `decision`-th decision, places task object
+   `object` `dx` (m) along the base's x axis from where it is, with PlaceOptions::staticAtRest
+   `atRest`. */
+class Slider final : public Component {
+ public:
+  static std::unique_ptr<Component> Make(BindContext& ctx) {
+    auto const p = ctx.Params<test::SliderParams>();
+    auto slider = std::make_unique<Slider>();
+    slider->_object = ctx.Object(p.object);
+    slider->_translation = ctx.Feature(p.object + ".translation_from_base");
+    slider->_rotation = ctx.Feature(p.object + ".rotation_from_base.quat");
+    slider->_decision = p.decision;
+    slider->_dx = static_cast<mochi::real>(p.dx);
+    slider->_atRest = p.atRest;
+    return ctx.Failed() ? nullptr : std::move(slider);
+  }
+
+  void Reset(StepContext& /*ctx*/) override {
+    _advances = 0;
+  }
+
+  void Advance(StepContext& ctx) override {
+    if (++_advances != _decision) {
+      return;
+    }
+    mochi::Span<float const> const p = ctx.Feature(_translation);
+    mochi::Span<float const> const q = ctx.Feature(_rotation);
+    ctx.Place(
+        _object,
+        mochi::TransformRT{
+            mochi::Quaternion(q[0], q[1], q[2], q[3]), mochi::Real3{p[0] + _dx, p[1], p[2]}},
+        PlaceOptions{.staticAtRest = _atRest});
+  }
+
+ private:
+  int _object = -1;
+  int _translation = -1;
+  int _rotation = -1;
+  int _decision = 1;
+  mochi::real _dx = 0;
+  bool _atRest = false;
+  int _advances = 0;
+};
+
+/* A test command: sets the scene's gravity to `gravity` (m/s², base axes) at each reset. */
+class Tilt final : public Component {
+ public:
+  static std::unique_ptr<Component> Make(BindContext& ctx) {
+    auto const p = ctx.Params<test::TiltParams>();
+    if (p.gravity.size() != 3) {
+      ctx.Fail("gravity takes 3 values");
+    }
+    auto tilt = std::make_unique<Tilt>();
+    for (std::size_t i = 0; i < 3 && i < p.gravity.size(); ++i) {
+      tilt->_gravity[static_cast<int>(i)] = static_cast<mochi::real>(p.gravity[i]);
+    }
+    return ctx.Failed() ? nullptr : std::move(tilt);
+  }
+
+  void Reset(StepContext& ctx) override {
+    ctx.SetGravity(_gravity);
+  }
+
+ private:
+  mochi::Real3 _gravity{};
+};
+
+/* A test event: at each reset, copies feature `feature` into its output "values", `width` wide. */
+class DrReader final : public Component {
+ public:
+  static std::unique_ptr<Component> Make(BindContext& ctx) {
+    auto const p = ctx.Params<test::DrReaderParams>();
+    auto reader = std::make_unique<DrReader>();
+    reader->_feature = ctx.Feature(p.feature);
+    reader->_values = ctx.Output("values", p.width);
+    return ctx.Failed() ? nullptr : std::move(reader);
+  }
+
+  void Reset(StepContext& ctx) override {
+    mochi::Span<float const> const feature = ctx.Feature(_feature);
+    mochi::Span<float> const values = ctx.Output(_values);
+    std::copy_n(feature.begin(), std::min(feature.size(), values.size()), values.begin());
+  }
+
+ private:
+  int _feature = -1;
+  int _values = -1;
+};
+
+/* A test command: in each Sense, copies feature `feature`, read through SenseFeature (a record
+   feature such as a contact force may be one), into its output "values", `width` wide (DrReader's
+   params). */
+class SenseReader final : public Component {
+ public:
+  static std::unique_ptr<Component> Make(BindContext& ctx) {
+    auto const p = ctx.Params<test::DrReaderParams>();
+    auto reader = std::make_unique<SenseReader>();
+    reader->_feature = ctx.SenseFeature(p.feature);
+    reader->_values = ctx.Output("values", p.width);
+    return ctx.Failed() ? nullptr : std::move(reader);
+  }
+
+  void Sense(StepContext& ctx) override {
+    mochi::Span<float const> const feature = ctx.Feature(_feature);
+    mochi::Span<float> const values = ctx.Output(_values);
+    std::copy_n(feature.begin(), std::min(feature.size(), values.size()), values.begin());
+  }
+
+ private:
+  int _feature = -1;
+  int _values = -1;
+};
+
 inline LabKinds const kTestKinds = [] {
   LabKinds kinds;
   kinds.Register(ComponentKind{.name = "lifter", .make = &Lifter::Make});
@@ -373,6 +632,12 @@ inline LabKinds const kTestKinds = [] {
       ComponentKind{.name = "restorer", .make = &Restorer::Make, /*event*/ .event = true});
   kinds.Register(ComponentKind{.name = "restoring_command", .make = &Restorer::Make});
   kinds.Register(ComponentKind{.name = "restore_probe", .make = &RestoreProbe::Make});
+  kinds.Register(ComponentKind{.name = "controller_probe", .make = &ControllerProbe::Make});
+  kinds.Register(ComponentKind{.name = "pair_switch", .make = &PairSwitch::Make});
+  kinds.Register(ComponentKind{.name = "dr_reader", .make = &DrReader::Make, .event = true});
+  kinds.Register(ComponentKind{.name = "sense_reader", .make = &SenseReader::Make});
+  kinds.Register(ComponentKind{.name = "slider", .make = &Slider::Make});
+  kinds.Register(ComponentKind{.name = "tilt", .make = &Tilt::Make});
   return kinds;
 }();
 

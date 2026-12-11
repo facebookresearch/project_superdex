@@ -51,7 +51,9 @@ bool Terminations::Bind(
          /*held*/ false,
          /*nan*/ false,
          spec.thresholds,
-         spec.timeOut});
+         spec.timeOut       ? Ending::TimeOut
+             : spec.success ? Ending::Success
+                            : Ending::Failure});
   }
   return true;
 }
@@ -85,16 +87,20 @@ bool Terminations::Sample() {
 }
 
 std::string const* Terminations::Held() const {
-  return FirstHeld(/*timeOut*/ false);
+  return FirstHeld(Ending::Failure);
 }
 
 std::string const* Terminations::HeldTimeOut() const {
-  return FirstHeld(/*timeOut*/ true);
+  return FirstHeld(Ending::TimeOut);
 }
 
-std::string const* Terminations::FirstHeld(bool timeOut) const {
+std::string const* Terminations::HeldSuccess() const {
+  return FirstHeld(Ending::Success);
+}
+
+std::string const* Terminations::FirstHeld(Ending ending) const {
   for (Entry const& entry : _entries) {
-    if (entry.held && entry.timeOut == timeOut) {
+    if (entry.held && entry.ending == ending) {
       return &entry.name;
     }
   }

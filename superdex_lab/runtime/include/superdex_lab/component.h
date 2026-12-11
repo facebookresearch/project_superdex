@@ -29,9 +29,17 @@
 #include <string_view>
 #include <vector>
 
+namespace mochi {
+struct ContactPairParamsOverride;
+} // namespace mochi
+
 namespace superdex::recorder {
 struct FrameBank;
 } // namespace superdex::recorder
+
+namespace superdex::robotics {
+class ControllerBase;
+} // namespace superdex::robotics
 
 namespace superdex::lab {
 
@@ -111,6 +119,14 @@ class BindContext : public KindBind {
   /// the controller's action filter keeps its joints (a joint_qp filter's position margin), 0
   /// where no filter does; empty after failing.
   [[nodiscard]] std::vector<double> FilterMargins(int group);
+  /// A controller of a robot's by its scene entry name ("arm", or "<slot>.arm" in a lab of several
+  /// slots), whatever its type and input, for StepContext::Controller: its id, or -1 after failing.
+  [[nodiscard]] int Controller(std::string_view name);
+  /// A body whose contacts with another StepContext::SetContactPair overrides: task object `name`
+  /// (each of its actors that collides: its rigid actors, an articulated object's links), or a
+  /// robot's link, "link:<link name>" ("link:<slot>.<link name>" in a lab of several slots). Its
+  /// id, or -1 after failing.
+  [[nodiscard]] int ContactBody(std::string_view name);
   /// Articulated task object `object`'s link names, in the order of StepContext::LinkTransforms
   /// and SetLinkTransforms; empty after failing (an object that is not articulated).
   [[nodiscard]] std::vector<std::string> Links(int object);
@@ -151,6 +167,17 @@ class BindContext : public KindBind {
   std::string _name;
 };
 
+/// How StepContext::Place moves a task object.
+struct PlaceOptions {
+  /// Whether the object's static rigid actors arrive at rest, as a reset places them: moved, with
+  /// no velocity, so the next physics step sees them still at the new pose. Off (the default), a
+  /// static actor moves to the new pose during the next physics step, at the velocity that motion
+  /// implies (Mochi's SetRootTransform on a static actor), and drags what rests on it or touches it
+  /// along. Dynamic actors arrive at rest either way. Mochi sets no velocity on a static
+  /// articulated actor, so with this on, Place fails the step for an object that has one.
+  bool staticAtRest = false;
+};
+
 /// What a component sees in Reset, Advance and Update.
 class StepContext {
  public:
@@ -181,12 +208,14 @@ class StepContext {
 
   /// The effects, in any hook: each applies at once. An effect given a value that is not finite
   /// does not apply; the env then ends the episode as non-finite at its next decision. Place moves
-  /// a task object to `fromBase` (in the env's base frame) at rest, as a reset places it: its reset
-  /// pose and the task's termination progress start afresh there.
-  void Place(int object, mochi::TransformRT const& fromBase);
+  /// a task object to `fromBase` (in the env's base frame), its dynamic actors (an articulated
+  /// object's joints too) at rest, as a reset places them, and its static actors as `options` says
+  /// (by default they sweep there during the next physics step; see PlaceOptions): its reset pose
+  /// and the task's termination progress start afresh there.
+  void Place(int object, mochi::TransformRT const& fromBase, PlaceOptions options = {});
   /// Place at a pose drawn from pose class `poseClass` as a reset draws one, from random state
   /// `random`.
-  void Place(int object, int poseClass, uint64_t random);
+  void Place(int object, int poseClass, uint64_t random, PlaceOptions options = {});
   /// Adds `velocityChange` (m/s, base axes) to a task object's linear velocity.
   void Push(int object, mochi::Real3 const& velocityChange);
   /// Adds `linear` (m/s) and `angular` (rad/s), world axes, to the velocity of the robot's free
@@ -238,6 +267,30 @@ class StepContext {
   /// the robot carries the bank's recorded efforts. The objects' reset poses and the task's
   /// termination progress start afresh there.
   void Restore(int bank, int64_t episode, int64_t frame);
+  /// Controller `id` (BindContext::Controller), the same object for the env's life, for a kind
+  /// that drives a controller type of its own (it casts it). It steps toward the input the lab's
+  /// action gives it at every physics step, as any controller. A reset resets it (its Reset) when
+  /// the reset restores the scene, before any component's Reset; a SetJoints, a Restore and the end
+  /// of a reset's settle (LabConfig::resetSettleSteps) reset it again. So a value a component sets
+  /// on it in its Reset or in the reset's Update holds into the episode.
+  [[nodiscard]] robotics::ControllerBase* Controller(int id);
+  /// Sets the fields `params` sets of the contact override of each actor pair of bodies `a` and `b`
+  /// (BindContext::ContactBody; two bodies), keeping its other fields: a pair without an override
+  /// takes one. At the start of the next reset, before any component's Reset and before the
+  /// reset's DR, every pair a component of the env set or cleared returns to its state when the
+  /// env was built (the lab's contactPairs value, or no override). A `pair_contact` DR entry on
+  /// the pair writes its field at every reset, after the reset events. The state "when the env was
+  /// built" is read at the env's first SetContactPair or ClearContactPair of the pair: on a pair a
+  /// reset or interval `pair_contact` entry draws, it holds the draw of the episode of that first
+  /// call, which a ClearContactPair in a later episode writes back for the rest of that episode.
+  /// Mochi checks each field as it checks its ContactParams (penaltyCoefficient and
+  /// preslidingDisplacement positive, the others not negative), as it does a `pair_contact` entry's
+  /// values, and fails the reset or step with its own message. The change applies from the next
+  /// physics step, also to bodies at rest (Mochi wakes the pair's bodies).
+  void SetContactPair(int a, int b, mochi::ContactPairParamsOverride const& params);
+  /// Returns each actor pair of bodies `a` and `b` to its contact override when the env was built
+  /// (see SetContactPair), at once.
+  void ClearContactPair(int a, int b);
 
   /// Fails the reset or step, naming the component; the first message is kept. The env then
   /// refuses to step until a reset succeeds.
@@ -263,8 +316,10 @@ class Component {
  public:
   virtual ~Component() = default;
   /// Draws this episode's state. Every output holds its declared value again (see Outputs::Clear).
-  /// A reset runs the events' Reset (custom resets, such as a restore or a pose pool), then writes
-  /// the lab's DR, then runs the commands' Reset.
+  /// A reset restores the scene and resets the robot's controllers, returns the contact pairs the
+  /// components set to their state when the env was built, runs the events' Reset (custom resets,
+  /// such as a restore or a pose pool), then writes the lab's DR, then runs the commands' Reset,
+  /// then every component's Update with Dt 0.
   virtual void Reset(StepContext& /*ctx*/) {}
   /// After a reset's settle (LabConfig::resetSettleSteps control steps of zero action), before the
   /// episode's first observation; not called after a reset without one. A command that anchors on

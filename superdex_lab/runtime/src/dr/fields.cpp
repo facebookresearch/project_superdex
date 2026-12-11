@@ -570,8 +570,9 @@ MakeBodyPrefab(Entry const& entry, std::string_view path, Target const& target, 
   std::initializer_list<Target::Kind> const kinds = path == "pseudo_inertia"
       ? std::initializer_list<Target::Kind>{Target::Kind::Links}
       : std::initializer_list<Target::Kind>{Target::Kind::Links, Target::Kind::Spawn};
-  CheckFieldTarget(
-      entry, target, kinds, target.kind == Target::Kind::Spawn ? 1 : links, perLink, error);
+  // A task object's prefab takes one scale, or one per prefab axis (EditObjectSize).
+  bool const spawn = target.kind == Target::Kind::Spawn;
+  CheckFieldTarget(entry, target, kinds, spawn ? 1 : links, spawn ? 3 : perLink, error);
   MOCHI_ERROR_IF(
       entry.operation != Operation::Abs || !entry.axes.empty() ||
           (perLink == 4 && entry.distribution.Width() != static_cast<int32_t>(4 * links)),
@@ -710,11 +711,7 @@ class PairContact final : public FieldApplier {
         ? _scene.GetContactPairParamsOverride(a, b, error)
         : ContactPairParamsOverride{};
     params.*_field = value;
-    if (params == ContactPairParamsOverride{}) {
-      _scene.ClearContactPairParamsOverride(a, b, error);
-    } else {
-      _scene.SetContactPairParamsOverride(a, b, params, error);
-    }
+    WritePairOverride(_scene, a, b, params, error);
   }
 
   std::optional<real> ContactPairParamsOverride::* const _field;
@@ -1219,8 +1216,45 @@ void EditLinkShapeScale(
   }
 }
 
+/* `body.shape_scale` with a scale per prefab axis: scales each rigid actor of a prefab along the
+   prefab's axes about its origin, keeping its mass. An actor turned from the prefab's axes (its
+   rotation, its shape's or its render model's), or with an explicit inertia, which a scale along
+   axes would shear, refuses it. */
+void EditObjectSizePerAxis(Real3 const& s, mochi::prefab::ScenePrefab& prefab, Error& error) {
+  // Turned by more than about 2e-6 rad: a vector part that is not zero.
+  auto const turned = [](Quaternion const& q) {
+    constexpr real kTolerance = 1e-6_r;
+    return std::abs(q.data[0]) > kTolerance || std::abs(q.data[1]) > kTolerance ||
+        std::abs(q.data[2]) > kTolerance;
+  };
+  for (mochi::prefab::RigidActorPrefab const& actor : prefab.actors.rigid) {
+    MOCHI_ERROR_IF(
+        turned(actor.rotation) || turned(actor.shapeRotation) ||
+            turned(actor.renderModelRotation) || actor.momentOfInertia,
+        error,
+        "DR: body.shape_scale with a scale per axis needs actors in the prefab's axes (no "
+        "rotation, shapeRotation or renderModelRotation) and no explicit momentOfInertia");
+  }
+  MOCHI_ERROR_RETURN(error);
+  for (mochi::prefab::RigidActorPrefab& actor : prefab.actors.rigid) {
+    for (int k = 0; k < 3; ++k) {
+      actor.scale[k] *= s[k];
+      actor.shapeTranslation[k] *= s[k];
+      actor.translation[k] *= s[k];
+      actor.renderModelScale[k] *= s[k];
+      actor.renderModelTranslation[k] *= s[k];
+      if (actor.centerOfMass) {
+        (*actor.centerOfMass)[k] *= s[k];
+      }
+    }
+    if (!actor.mass) {
+      *actor.density /= s[0] * s[1] * s[2];
+    }
+  }
+}
+
 /* `body.shape_scale`: scales a prefab of rigid actors about its origin, keeping each
-   actor's mass. */
+   actor's mass: by one scale, or by one per prefab axis (EditObjectSizePerAxis). */
 void EditObjectSize(
     Entry const& /*entry*/,
     Span<real const> value,
@@ -1230,7 +1264,10 @@ void EditObjectSize(
   mochi::prefab::ConstraintLists unconstrained;
   unconstrained.comment = prefab.constraints.comment;
   MOCHI_ERROR_IF(
-      value.size() != 1 || !(value[0] > 0), error, "DR: body.shape_scale needs one positive scale");
+      (value.size() != 1 && value.size() != 3) ||
+          !std::all_of(value.begin(), value.end(), [](real s) { return s > 0; }),
+      error,
+      "DR: body.shape_scale needs one positive scale, or one per prefab axis");
   MOCHI_ERROR_IF(
       !actors.articulated.empty() || !actors.soft.empty() || !actors.softSkinned.empty() ||
           !actors.rod.empty() || !actors.shell.empty() || !prefab.prefabs.empty() ||
@@ -1239,13 +1276,19 @@ void EditObjectSize(
       "DR: body.shape_scale scales only a prefab of rigid actors, without constraints or "
       "controllers");
   MOCHI_ERROR_RETURN(error);
-  real const s = value[0];
-  for (mochi::prefab::RigidActorPrefab& actor : actors.rigid) {
+  for (mochi::prefab::RigidActorPrefab const& actor : actors.rigid) {
     MOCHI_ERROR_IF(
         !actor.mass && !actor.density,
         error,
         "DR: an actor of body.shape_scale has neither mass nor density");
-    MOCHI_ERROR_RETURN(error);
+  }
+  MOCHI_ERROR_RETURN(error);
+  if (value.size() == 3) {
+    EditObjectSizePerAxis(Real3{value[0], value[1], value[2]}, prefab, error);
+    return;
+  }
+  real const s = value[0];
+  for (mochi::prefab::RigidActorPrefab& actor : actors.rigid) {
     for (int k = 0; k < 3; ++k) {
       actor.scale[k] *= s;
       actor.shapeTranslation[k] *= s;
@@ -1437,6 +1480,19 @@ constexpr std::array kBuiltinKeys{
 };
 
 } // namespace
+
+void WritePairOverride(
+    Scene& scene,
+    ActorHandle a,
+    ActorHandle b,
+    ContactPairParamsOverride const& params,
+    Error& error) {
+  if (params == ContactPairParamsOverride{}) {
+    scene.ClearContactPairParamsOverride(a, b, error);
+  } else {
+    scene.SetContactPairParamsOverride(a, b, params, error);
+  }
+}
 
 Span<FieldFamily const> BuiltinFields() {
   return {kBuiltinFields.data(), kBuiltinFields.size()};

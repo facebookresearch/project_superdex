@@ -284,6 +284,24 @@ struct ArmEffortTaker {
   bool jointQpOnly = false;
 };
 
+/* Writes the fields `over` sets into `params`, keeping its others. */
+inline void Overlay(
+    mochi::ContactPairParamsOverride const& over,
+    mochi::ContactPairParamsOverride& params) {
+  auto const take = [](auto const& from, auto& to) {
+    if (from) {
+      to = from;
+    }
+  };
+  take(over.penaltyCoefficient, params.penaltyCoefficient);
+  take(over.preferElastoPlasticFriction, params.preferElastoPlasticFriction);
+  take(over.frictionFalloffVel, params.frictionFalloffVel);
+  take(over.preslidingDisplacement, params.preslidingDisplacement);
+  take(over.viscousFrictionCoefficient, params.viscousFrictionCoefficient);
+  take(over.coulombFrictionCoefficient, params.coulombFrictionCoefficient);
+  take(over.normalViscousDampingCoefficient, params.normalViscousDampingCoefficient);
+}
+
 inline std::string JointOfDof(Actor const& robot, std::size_t dof) {
   Error status;
   ArticulatedShapeInfo const shape = robot.GetArticulatedShapeInfo(status);
@@ -315,6 +333,7 @@ using task_env_internal::kJscV3Type;
 using task_env_internal::LabDrKeys;
 using task_env_internal::LinkSets;
 using task_env_internal::NextSerial;
+using task_env_internal::Overlay;
 using task_env_internal::Refuse;
 using task_env_internal::SensorDelays;
 using task_env_internal::View;
@@ -816,10 +835,12 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   std::vector<Feature> observation;
   std::vector<Feature> critic;
   std::vector<Feature> record;
-  /// The values drawn for each DR key this episode (see SetDrValues).
+  /// The values drawn for each DR key this episode (see SetDrValues), the startup keys' from when
+  /// the env is built.
   std::map<std::string, std::vector<float>, std::less<>> drValues;
-  /// Every DR key the lab declares, startup keys a variant drops included.
+  /// Every DR key the lab declares, startup keys a variant drops included, and its draws' width.
   std::vector<std::string> drKeys;
+  std::map<std::string, int, std::less<>> drWidths;
   /// The record row read after the last decision's physics or at the last reset (see
   /// ReadRecords), and the one snapshotted at the last reset or step, before the components'
   /// Advance.
@@ -960,6 +981,18 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   std::vector<BoundFrames> frameBanks;
   /// The joint controllers components set (ComponentHost::JointGroup), by id: robot and controller.
   std::vector<std::pair<RobotUnit*, int>> settableGroups;
+  /// The robot controllers components drive (ComponentHost::ControllerId), by id.
+  std::vector<std::pair<RobotUnit*, int>> boundControllers;
+  /// The contact bodies components bound (ComponentHost::ContactBody), by id: each its actors that
+  /// have contact parameters.
+  std::vector<std::vector<Actor*>> contactBodies;
+  /// Each actor pair (the lower handle first) a component set or cleared in the env's life, with
+  /// its override when the env was built (none for no override), read before its first change; and
+  /// the pairs changed since the last reset, which the next reset returns to it. Keyed by handle,
+  /// so that their order does not depend on where the actors live in memory.
+  std::map<std::pair<ActorHandle, ActorHandle>, std::optional<mochi::ContactPairParamsOverride>>
+      builtPairs;
+  std::set<std::pair<ActorHandle, ActorHandle>> changedPairs;
   /// The first component effect refused since the reset for a value that was not finite, as
   /// `effect: <component> <effect>`; the next decision ends the episode as non-finite with it.
   std::string rejectedEffect;
@@ -1123,6 +1156,11 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
       FeatureScene& featureScene);
 
   static void AddJointGroups(RobotUnit const& unit, FeatureScene& featureScene);
+
+  /* A reader of component output `name` ("<instance>.<output>") as it stands when called: empty
+     for a name no component declares. The components are bound after the actions, so a slice
+     checks its output once they are (CheckGainCommands, CheckOffsetOutputs). */
+  [[nodiscard]] std::function<Span<float const>()> ComponentOutput(std::string name) const;
 
   /* The action slice `actionSpec` drives controller `c` of `unit` with, or nothing with `error`
      set. */
@@ -1702,8 +1740,14 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   std::string LabDirectory() const override;
   int64_t CurrentEpisode() const override;
   uint64_t CurrentEpisodeSeed() const override;
-  void Place(int object, TransformRT const& fromBase, Error& error) override;
-  void Place(int object, std::string_view poseClass, uint64_t random, Error& error) override;
+  void Place(int object, TransformRT const& fromBase, PlaceOptions const& options, Error& error)
+      override;
+  void Place(
+      int object,
+      std::string_view poseClass,
+      uint64_t random,
+      PlaceOptions const& options,
+      Error& error) override;
   void Raise(int object, double dz, Error& error) override;
   [[nodiscard]] Quaternion ResetRotation(int object) const override;
   [[nodiscard]] TransformRT StationMove() const override;
@@ -1728,6 +1772,21 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   std::vector<double> FilterMargins(int group, std::string& /*error*/) override;
   void SetJoints(int group, Span<real const> positions, Span<real const> velocities, Error& error)
       override;
+  int ControllerId(std::string_view name, std::string& error) override;
+  robotics::ControllerBase* Controller(int id) override;
+  int ContactBody(std::string_view name, std::string& error) override;
+  void SetContactPair(int a, int b, mochi::ContactPairParamsOverride const& params, Error& error)
+      override;
+  void ClearContactPair(int a, int b, Error& error) override;
+
+  /* Each actor pair of contact bodies `a` and `b` (two bodies), the lower handle first, its
+     override when the env was built recorded (builtPairs) and the pair marked changed; empty with
+     `error` set for one body twice. */
+  std::vector<std::pair<ActorHandle, ActorHandle>> ChangedPairs(int a, int b, Error& error);
+
+  /* Returns every actor pair changed since the last reset (changedPairs) to its override when the
+     env was built, at the start of a reset. */
+  void RestoreContactPairs(Error& error);
 
   /* Joint controller `name`'s unit and index, one taking joint position targets (a joint
      reference's positions are its first values), or with `ikArm` also a diff_ik arm; a null unit

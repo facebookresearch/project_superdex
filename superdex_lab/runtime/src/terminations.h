@@ -49,13 +49,19 @@ class Terminations {
   /// termination's feature is NaN now or, checked at every substep, was NaN at one of the
   /// decision's substeps.
   [[nodiscard]] bool Sample();
-  /// The name of the first termination, not a time-out, that held at Sample or, checked at every
-  /// substep, at one of the decision's substeps; null when none did.
+  /// The name of the first termination that fails the episode (neither a time-out nor a success)
+  /// and held at Sample or, checked at every substep, at one of the decision's substeps; null when
+  /// none did.
   [[nodiscard]] std::string const* Held() const;
   /// The same for the time-out terminations (TerminationSpec::timeOut).
   [[nodiscard]] std::string const* HeldTimeOut() const;
+  /// The same for the success terminations (TerminationSpec::success).
+  [[nodiscard]] std::string const* HeldSuccess() const;
 
  private:
+  /* How a termination ends the episode. */
+  enum class Ending : uint8_t { Failure, TimeOut, Success };
+
   struct Entry {
     std::string name;
     TerminationCompare compare{};
@@ -67,11 +73,11 @@ class Terminations {
     bool nan = false;
     /// One threshold per value in place of `threshold`; empty for none.
     std::vector<float> thresholds{};
-    bool timeOut = false;
+    Ending ending = Ending::Failure;
   };
 
-  /* The name of the first entry with `timeOut` that held, or null. */
-  [[nodiscard]] std::string const* FirstHeld(bool timeOut) const;
+  /* The name of the first entry of `ending` that held, or null. */
+  [[nodiscard]] std::string const* FirstHeld(Ending ending) const;
 
   /* Reads the entry's feature: notes whether a value passes its comparison or is NaN. */
   static void Read(Entry& entry);

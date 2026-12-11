@@ -21,6 +21,7 @@
 
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -66,6 +67,8 @@ enum class Operation { Abs, Scale, Add };
  * Uniform draws are in the closed interval [lo, hi]; log-uniform draws are exp(U(ln lo, ln hi));
  * gaussian draws are mean + std N(0, 1), not clipped (std >= 0; a power must be a non-negative
  * integer), so a key that needs a positive value refuses a non-positive draw, failing that reset.
+ * A gaussian's modifier may also hold {"clipSigma": k} (k > 0): each normal draw is clamped to
+ * [-k, k] first, so draws stay within mean ± k std (the power applies after).
  * uniform_int draws are integers in [lo, hi], both included.
  * Draws come from a SplitMix64 stream seeded with a @ref Derive sub-seed, components in order. */
 class Distribution {
@@ -104,6 +107,8 @@ class Distribution {
   DynamicArray<double> _a = {0.0}; // per component: lo, the mean or the constant
   DynamicArray<double> _b = {0.0}; // per component: hi, the std or the constant
   double _power = 1.0;
+  // A gaussian's bound on each normal draw's magnitude; infinite for none.
+  double _clipSigma = std::numeric_limits<double>::infinity();
 };
 
 /* @brief One env-file DR entry. */
@@ -262,6 +267,20 @@ bool GlobMatch(std::string_view pattern, std::string_view name);
 DynamicArray<std::pair<Actor*, Actor*>>
 ResolvePairs(std::string_view selector, robotics::BotScene const& world, superdex::Error& error);
 
+/* @brief Write @p params as the contact override of the pair of @p a and @p b, or remove the pair's
+ * override when @p params sets no field, as a `pair_contact` entry writes a pair (Mochi wakes the
+ * pair's islands when its override changes).
+ * @param[in,out] scene The pair's scene.
+ * @param[in] a, b The pair's actors, in either order; each needs contact parameters.
+ * @param[in] params The pair's whole override.
+ * @param[in,out] error Error status; set when Mochi refuses the override. */
+void WritePairOverride(
+    Scene& scene,
+    ActorHandle a,
+    ActorHandle b,
+    ContactPairParamsOverride const& params,
+    superdex::Error& error);
+
 /* @brief One field of a physical object an applier writes (`index`: a joint, DOF or axis, or -1 for
  * the whole field); two entries may not write the same one. */
 struct Field {
@@ -396,8 +415,9 @@ struct FieldFamily {
  * - `body.shape_scale` (startup only, abs): on bot links, each link's shape scaled about its
  *   center (the center of its bounding box in the link frame), mass properties kept, written into
  *   the bot's prefab; on a spawn, one scale of its prefab of rigid actors (no constraints or
- *   controllers) about its origin, each actor keeping its mass, written into the task object's
- *   prefab.
+ *   controllers) about its origin, or three, one per prefab axis (each actor in the prefab's axes:
+ *   no rotation, shapeRotation or renderModelRotation, and no explicit momentOfInertia), each
+ *   actor keeping its mass, written into the task object's prefab.
  * - `pair_contact.<field>` (pairs): a field of Mochi's ContactPairParamsOverride for each pair:
  *   `penaltyCoefficient`, `frictionFalloffVel`, `viscousFrictionCoefficient`,
  *   `coulombFrictionCoefficient`, `normalViscousDampingCoefficient`. A pair without an override

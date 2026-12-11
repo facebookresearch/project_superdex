@@ -242,6 +242,7 @@ FeatureScene TaskEnv::Impl::Features() {
     return WorldFromFrame().TransformDirectionInverse(scene->GetGravity());
   };
   featureScene.drKeys = drKeys;
+  featureScene.drWidths = drWidths;
   featureScene.drValues = [this](std::string_view key) -> Span<float const> {
     auto const found = drValues.find(key);
     return found != drValues.end() ? Span<float const>{found->second.data(), found->second.size()}

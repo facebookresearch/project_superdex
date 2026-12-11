@@ -20,6 +20,7 @@
 #include "lab_files.h"
 #include "lift_lab.h"
 #include "superdex_assets.h"
+#include "test_helpers.h"
 #include "test_kinds.h"
 
 #include <mochi_physics/mochi_physics.h>
@@ -37,7 +38,9 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace superdex::lab;
@@ -496,6 +499,49 @@ TEST_F(ComponentTest, ATimeOutTerminationEndsTheEpisodeAsATruncation) {
   EXPECT_EQ(failed.failure, "too_low");
 }
 
+// A success termination ends the episode as Success with its name, terminal, before the episode's
+// own limit, and the task_success term counts it as it counts the task's success. A termination
+// that fails the episode, holding at the same decision, wins; a success beats a time-out.
+TEST_F(ComponentTest, ASuccessTerminationEndsTheEpisodeAsASuccess) {
+  LabKinds kinds;
+  RegisterCoreKinds(kinds);
+  config.metrics = {{.name = "won", .kind = "task_success"}};
+  auto const run = [&](std::vector<TerminationSpec> const& also) {
+    config.terminations = {
+        {"plan_won", "cube.translation_from_base", TerminationSpec::Compare::Below, 100.0f}};
+    config.terminations[0].success = true;
+    config.terminations.insert(config.terminations.end(), also.begin(), also.end());
+    ComponentTestBed bed{config, kinds};
+    EXPECT_TRUE(bed.Built()) << bed.BuildError();
+    if (!bed.Built()) {
+      return std::pair{TaskEpisodeResult{}, std::vector<float>{}};
+    }
+    bed.Reset();
+    bed.Step();
+    EXPECT_TRUE(bed.Env().Done());
+    return std::pair{bed.Env().Result(), bed.Terms().metrics};
+  };
+  TerminationSpec ranOut{
+      "ran_out", "cube.translation_from_base", TerminationSpec::Compare::Below, 100.0f};
+  ranOut.timeOut = true;
+  TerminationSpec const tooLow{
+      "too_low", "cube.translation_from_base", TerminationSpec::Compare::Below, 100.0f};
+
+  auto const [won, wonMetrics] = run({});
+  auto const [failed, failedMetrics] = run({tooLow});
+  auto const [beforeTimeOut, beforeTimeOutMetrics] = run({ranOut});
+
+  EXPECT_EQ(won.outcome, TaskOutcome::Success);
+  EXPECT_EQ(won.failure, "plan_won");
+  EXPECT_EQ(won.steps, 1);
+  EXPECT_EQ(wonMetrics, std::vector<float>{1.0f});
+  EXPECT_EQ(failed.outcome, TaskOutcome::Failure);
+  EXPECT_EQ(failed.failure, "too_low");
+  EXPECT_EQ(failedMetrics, std::vector<float>{0.0f});
+  EXPECT_EQ(beforeTimeOut.outcome, TaskOutcome::Success);
+  EXPECT_EQ(beforeTimeOut.failure, "plan_won");
+}
+
 // A termination checked at every substep holds when its comparison held after any physics substep
 // of the decision. Each Advance lifts the cube 3 mm; it falls back within the next decision,
 // passing 0.15 m/s downward about 15 ms in and coming to rest on the table before the decision
@@ -753,6 +799,450 @@ TEST_F(ComponentTest, EnvFileReadsFeatureObjectsComponentsAndGlobals) {
       error));
   EXPECT_NE(error.find("cannot have noise"), std::string::npos) << error;
   std::filesystem::remove(file);
+}
+
+// A component reaches a robot controller by its scene entry name, whatever its input: the Lift
+// robot's arm drives as many DOFs as its joint group has joints.
+TEST_F(ComponentTest, AComponentReachesARobotControllerByName) {
+  config.commands = {Spec("probe", "controller_probe", R"({"controller": "arm"})")};
+  ComponentTestBed bed{config, kTestKinds};
+  ASSERT_TRUE(bed.Built()) << bed.BuildError();
+
+  bed.Reset();
+
+  EXPECT_EQ(bed.Output("probe.dofs")[0], static_cast<float>(bed.Observation("arm.joints").size()));
+}
+
+TEST_F(ComponentTest, AnUnknownControllerRefusesTheLab) {
+  config.commands = {Spec("probe", "controller_probe", R"({"controller": "nope"})")};
+  ComponentTestBed bed{config, kTestKinds};
+
+  EXPECT_FALSE(bed.Built());
+  EXPECT_NE(bed.BuildError().find("the robot has no controller nope"), std::string::npos)
+      << bed.BuildError();
+}
+
+// The finger tip link the contact pair tests pair with the cube.
+constexpr char const* kTip = "2f_85_left_finger_tip_link";
+
+// The scene actor named `name` or ending in "/<name>", a robot link's (`link`) or not.
+mochi::Actor* ActorNamed(mochi::Scene& scene, std::string const& name, bool link) {
+  mochi::Actor* found = nullptr;
+  scene.ForEachActor([&](mochi::Actor* actor) {
+    std::string_view const actorName = actor->GetName();
+    if (found == nullptr && actor->IsNestedLinkActor() == link &&
+        (actorName == name || actorName.ends_with("/" + name))) {
+      found = actor;
+    }
+  });
+  return found;
+}
+
+// The contact override of the cube and the finger tip now, none for no override.
+std::optional<mochi::ContactPairParamsOverride> CubeTipOverride(TaskEnv& env) {
+  mochi::Scene& scene = env.PhysicsScene();
+  mochi::Actor const* const cube = ActorNamed(scene, "cube", /*link*/ false);
+  mochi::Actor const* const tip = ActorNamed(scene, kTip, /*link*/ true);
+  EXPECT_NE(cube, nullptr);
+  EXPECT_NE(tip, nullptr);
+  if (cube == nullptr || tip == nullptr) {
+    return std::nullopt;
+  }
+  mochi::Error error;
+  if (!scene.HasContactPairParamsOverride(cube->GetHandle(), tip->GetHandle(), error)) {
+    return std::nullopt;
+  }
+  return scene.GetContactPairParamsOverride(cube->GetHandle(), tip->GetHandle(), error);
+}
+
+std::string PairSwitchParams(std::string const& more = {}) {
+  return R"({"other": "link:)" + std::string{kTip} + R"(")" + more + "}";
+}
+
+// A pair a component sets holds its fields through the episode; the next reset returns it to no
+// override, as the env was built.
+TEST_F(ComponentTest, AContactPairAComponentSetsHoldsUntilTheNextReset) {
+  config.commands = {Spec("pairs", "pair_switch", PairSwitchParams())};
+  ComponentTestBed bed{config, kTestKinds};
+  ASSERT_TRUE(bed.Built()) << bed.BuildError();
+  ASSERT_FALSE(CubeTipOverride(bed.Env()));
+  mochi::ContactPairParamsOverride expected;
+  expected.coulombFrictionCoefficient = static_cast<mochi::real>(0.25);
+  expected.frictionFalloffVel = static_cast<mochi::real>(1e-3);
+
+  bed.Reset(0);
+  bed.Step();
+  std::optional<mochi::ContactPairParamsOverride> const during = CubeTipOverride(bed.Env());
+  bed.Reset(1);
+
+  EXPECT_EQ(during, expected);
+  EXPECT_FALSE(CubeTipOverride(bed.Env()));
+}
+
+// A pair with a lab contactPairs override keeps the lab's fields under the component's, and the
+// next reset returns it to the lab's.
+TEST_F(ComponentTest, AContactPairReturnsToTheLabsOverrideAtTheNextReset) {
+  ContactPairSpec lab{.pair = std::string{"pair/spawn/cube|bot/fr3_2f85/links/"} + kTip};
+  lab.params.penaltyCoefficient = static_cast<mochi::real>(2e5);
+  config.contactPairs = {lab};
+  config.commands = {Spec("pairs", "pair_switch", PairSwitchParams())};
+  ComponentTestBed bed{config, kTestKinds};
+  ASSERT_TRUE(bed.Built()) << bed.BuildError();
+  mochi::ContactPairParamsOverride set = lab.params;
+  set.coulombFrictionCoefficient = static_cast<mochi::real>(0.25);
+  set.frictionFalloffVel = static_cast<mochi::real>(1e-3);
+
+  bed.Reset(0);
+  std::optional<mochi::ContactPairParamsOverride> const during = CubeTipOverride(bed.Env());
+  bed.Reset(1);
+
+  EXPECT_EQ(during, set);
+  EXPECT_EQ(CubeTipOverride(bed.Env()), lab.params);
+}
+
+// Clearing a pair returns it to the lab's override at once.
+TEST_F(ComponentTest, ClearingAContactPairReturnsItToTheLabsOverride) {
+  ContactPairSpec lab{.pair = std::string{"pair/spawn/cube|bot/fr3_2f85/links/"} + kTip};
+  lab.params.penaltyCoefficient = static_cast<mochi::real>(2e5);
+  config.contactPairs = {lab};
+  config.commands = {Spec("pairs", "pair_switch", PairSwitchParams(R"(, "clear": true)"))};
+  ComponentTestBed bed{config, kTestKinds};
+  ASSERT_TRUE(bed.Built()) << bed.BuildError();
+
+  bed.Reset(0);
+
+  EXPECT_EQ(CubeTipOverride(bed.Env()), lab.params);
+}
+
+TEST_F(ComponentTest, AContactPairNeedsTwoKnownBodies) {
+  {
+    config.commands = {Spec("pairs", "pair_switch", R"({"other": "nope"})")};
+    ComponentTestBed unknown{config, kTestKinds};
+
+    EXPECT_FALSE(unknown.Built());
+    EXPECT_NE(unknown.BuildError().find("the task has no object 'nope'"), std::string::npos)
+        << unknown.BuildError();
+  }
+  config.commands = {Spec("pairs", "pair_switch", R"({"same": true})")};
+  ComponentTestBed same{config, kTestKinds};
+  ASSERT_TRUE(same.Built()) << same.BuildError();
+
+  mochi::Error error;
+  same.Env().Reset(0, error);
+
+  EXPECT_FALSE(error.IsOK());
+}
+
+// A startup DR entry's values are the feature "dr.<entry name>", whole and from the first reset's
+// events on: a per-axis scale of the cube's prefab reads back as drawn.
+TEST_F(ComponentTest, AComponentReadsAStartupDrEntrysValuesByItsName) {
+  config.events = {
+      {"cube_size",
+       "randomize_field",
+       R"({"field": "body.shape_scale", "target": "spawn/cube", "temporal": "startup",
+           "distribution": ["uniform_box", [0.9, 1.0, 1.2], [0.9, 1.0, 1.2]]})"},
+      Spec("size", "dr_reader", R"({"feature": "dr.cube_size", "width": 3})")};
+  ComponentTestBed bed{config, kTestKinds};
+  ASSERT_TRUE(bed.Built()) << bed.BuildError();
+
+  bed.Reset();
+
+  std::vector<float> const values = bed.Output("size.values");
+  ASSERT_EQ(values.size(), 3u);
+  EXPECT_FLOAT_EQ(values[0], 0.9f);
+  EXPECT_FLOAT_EQ(values[1], 1.0f);
+  EXPECT_FLOAT_EQ(values[2], 1.2f);
+}
+
+/* The Lift lab's gripper slice: absolute, its offset `offset`, its clipEach `clipEach`. */
+void SetGripperSlice(LabConfig& config, std::string offset, std::vector<mochi::real> clipEach) {
+  for (ActionSpec& action : config.actions) {
+    if (action.controller == "end_effector") {
+      action.offset = std::move(offset);
+      action.scale = {0.4};
+      action.clipEach = std::move(clipEach);
+    }
+  }
+}
+
+// A slice whose offset is a command's output adds its clipped and scaled action to that output as
+// the decision reads it: what the previous decision's Update wrote (the clock's time, 0 after the
+// reset's Update). The action feature stays the policy's action.
+TEST_F(ComponentTest, AnActionSlicesOffsetOutputIsTheCommandsOutputAtEachDecision) {
+  config.commands = {Spec("clock", "clock", "{}")};
+  config.observation.push_back(FeatureSpec{"action"});
+  SetGripperSlice(config, "clock.time", {0.5});
+  ComponentTestBed bed{config, kTestKinds};
+  ASSERT_TRUE(bed.Built()) << bed.BuildError();
+  bed.Reset();
+  mochi::Error error;
+
+  for (float const a : {1.0f, -2.0f, 0.25f}) {
+    float const time = bed.Output("clock.time")[0];
+    std::vector<float> const action{0.0f, 0.0f, 0.0f, a};
+    bed.Step(action);
+
+    float const clipped = std::clamp(a, -0.5f, 0.5f);
+    std::vector<mochi::real> const expected{
+        std::clamp<mochi::real>(time + 0.4 * clipped, 0.0, 1.0)};
+    std::vector<mochi::real> const input = bed.Env().Input("end_effector", error);
+    ASSERT_EQ(input.size(), 1u);
+    EXPECT_NEAR(input[0], expected[0], 1e-6) << a;
+    EXPECT_EQ(bed.Observation("action"), action);
+  }
+  EXPECT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_GT(bed.Output("clock.time")[0], 0.0f);
+}
+
+// An offset output must be a component output as wide as the slice's input, not a pose, of an
+// absolute joint or closure slice; clipEach takes one bound per action value.
+TEST_F(ComponentTest, AnActionSlicesOffsetOutputAndClipEachAreChecked) {
+  struct Case {
+    std::string offset;
+    std::vector<mochi::real> clipEach;
+    std::string refusal;
+  };
+  for (Case const& c : std::vector<Case>{
+           {"clock.nope", {}, "offset 'clock.nope' is not a component output"},
+           {"outcome.seen",
+            {},
+            "offset 'outcome.seen' holds 2 values, not the slice's input width 1"},
+           {"lift.goal", {}, "offset 'lift.goal' is a pose output, which an offset cannot be"},
+           {"clock.time", {0.5, 0.5}, "clipEach takes 1 values"}}) {
+    LabConfig refused = config;
+    refused.commands = {
+        Spec("clock", "clock", "{}"),
+        Spec("outcome", "outcome", "{}"),
+        Spec("lift", "lifter", "{}")};
+    SetGripperSlice(refused, c.offset, c.clipEach);
+    ComponentTestBed bed{refused, kTestKinds};
+
+    EXPECT_FALSE(bed.Built()) << c.offset;
+    EXPECT_NE(bed.BuildError().find(c.refusal), std::string::npos) << bed.BuildError();
+  }
+  // A pose input takes no offset.
+  LabConfig pose = config;
+  pose.commands = {Spec("clock", "clock", "{}")};
+  for (ActionSpec& action : pose.actions) {
+    if (action.controller == "arm") {
+      action.deltaFrom.clear();
+      action.translationOnly = false;
+      action.offset = "clock.time";
+    }
+  }
+  ComponentTestBed bed{pose, kTestKinds};
+  EXPECT_FALSE(bed.Built());
+  EXPECT_NE(bed.BuildError().find("offset for joint and closure inputs"), std::string::npos)
+      << bed.BuildError();
+}
+
+// The contact force on the cube from the table, as a vector in base axes, read in a component's
+// Sense: the resting cube's weight, against gravity, as the record reads it.
+TEST_F(ComponentTest, AComponentSensesAContactForceVectorInBaseAxes) {
+  constexpr char const* kForce = "cube.contact_force_from_base.scene/table/table";
+  config.commands = {
+      Spec("force", "sense_reader", std::string{R"({"width": 3, "feature": ")"} + kForce + "\"}")};
+  config.record = {
+      FeatureSpec{kForce},
+      FeatureSpec{"cube.contact_force.scene/table/table"},
+      FeatureSpec{"gravity_from_base"}};
+  ComponentTestBed bed{config, kTestKinds};
+  ASSERT_TRUE(bed.Built()) << bed.BuildError();
+  bed.Reset();
+
+  for (int i = 0; i < 5; ++i) {
+    bed.Step();
+  }
+
+  std::vector<float> const sensed = bed.Output("force.values");
+  std::vector<float> const recorded = bed.Record(kForce);
+  float const norm = bed.Record("cube.contact_force.scene/table/table")[0];
+  std::vector<float> const gravity = bed.Record("gravity_from_base");
+  float const g = std::hypot(gravity[0], gravity[1], gravity[2]);
+  EXPECT_EQ(sensed, recorded);
+  EXPECT_NEAR(std::hypot(sensed[0], sensed[1], sensed[2]), norm, 1e-4f * norm);
+  // The cube's 0.1 kg rests on the table: the force is its weight, against gravity.
+  for (int k = 0; k < 3; ++k) {
+    EXPECT_NEAR(sensed[k], -0.1f * gravity[k], 0.02f * 0.1f * g) << k;
+  }
+}
+
+/* JSON file `path`'s value. */
+picojson::value ReadJson(std::filesystem::path const& path) {
+  std::ifstream file{path};
+  picojson::value json;
+  std::string const error = picojson::parse(json, file);
+  EXPECT_TRUE(error.empty()) << path << ": " << error;
+  return json;
+}
+
+/* The Lift lab (test::LiftLab) whose task also spawns "plate", a static 0.2 x 0.2 x 0.02 m box on
+   the table, its corner at (-0.1, 0.05, 0) in the scene's task root, with the cube resting on its
+   middle. Its scene and task files go to this process's own temp directory, with a root marker
+   whose tags name the assets' bots and tasks. */
+LabConfig LiftLabWithAPlate() {
+  mochi::Error status;
+  std::filesystem::path const assets = test::SuperdexAssets(status);
+  std::filesystem::path const lift = assets / "tasks/lift";
+  std::string const dir = "lift_plate/";
+  test::WriteLabFile(
+      dir + ".superdex_root",
+      picojson::value{picojson::object{
+                          {"@bots", picojson::value{(assets / "bots").string()}},
+                          {"@tasks", picojson::value{(assets / "tasks").string()}}}}
+          .serialize());
+  std::stringstream mesh;
+  mesh << std::ifstream{assets / "cube/cube_mesh.mochi.json"}.rdbuf();
+  test::WriteLabFile(dir + "cube_mesh.mochi.json", mesh.str());
+  test::WriteLabFile(dir + "plate.superdex_prefab", R"({"actors": {"rigid": [{
+      "name": "plate", "shape": "./cube_mesh.mochi.json", "scale": [0.2, 0.2, 0.02],
+      "colliderType": "Box", "isStatic": true, "layer": "Environment",
+      "contact": {"coulombFrictionCoefficient": 1.0}}]}})");
+
+  picojson::value scene = ReadJson(lift / "scene/fr3_tabletop_floor.superdex_scene");
+  picojson::object& fields = scene.get<picojson::object>()["scene"].get<picojson::object>();
+  fields["baseScene"] = picojson::value{"@tasks/lift/scene/lift_tabletop.mochi_scene"};
+  fields["spawnablePrefabs"].get<picojson::array>().push_back(
+      picojson::value{picojson::object{
+          {"name", picojson::value{"plate"}},
+          {"path", picojson::value{"./plate.superdex_prefab"}}}});
+  picojson::value task = ReadJson(lift / "lift.superdex_task");
+  std::istringstream state{R"([
+      {"name": "plate", "prefabName": "plate",
+       "parentFromSpawn": {"translation": [-0.1, 0.05, 0.0]}},
+      {"name": "cube", "prefabName": "cube_50mm",
+       "parentFromSpawn": {"translation": [-0.025, 0.125, 0.02]}}])"};
+  std::string const error = picojson::parse(task.get<picojson::object>()["resetState"], state);
+  EXPECT_TRUE(error.empty()) << error;
+
+  LabConfig config = test::LiftLab();
+  config.botScene =
+      test::WriteLabFile(dir + "lift.superdex_scene", scene.serialize(/*prettify*/ true)).string();
+  config.task =
+      test::WriteLabFile(dir + "lift.superdex_task", task.serialize(/*prettify*/ true)).string();
+  return config;
+}
+
+// A static object placed with PlaceOptions::staticAtRest is there at rest at the next step: the
+// cube resting on the plate stays where it was. Placed by default, the plate sweeps 2 cm during
+// one physics step, and friction drags the cube along.
+TEST_F(ComponentTest, AStaticObjectPlacedAtRestLeavesWhatRestsOnItInPlace) {
+  auto const run = [](bool atRest) {
+    LabConfig lab = LiftLabWithAPlate();
+    lab.record = {
+        FeatureSpec{"cube.translation_from_base"}, FeatureSpec{"plate.translation_from_base"}};
+    lab.commands = {Spec(
+        "slide",
+        "slider",
+        std::string{R"({"object": "plate", "decision": 2, "dx": 0.02, "atRest": )"} +
+            (atRest ? "true" : "false") + "}")};
+    ComponentTestBed bed{lab, kTestKinds};
+    EXPECT_TRUE(bed.Built()) << bed.BuildError();
+    if (!bed.Built()) {
+      return std::pair{0.0f, 0.0f};
+    }
+    bed.Reset();
+    bed.Step();
+    bed.Step();
+    std::vector<float> const cube = bed.Record("cube.translation_from_base");
+    std::vector<float> const plate = bed.Record("plate.translation_from_base");
+    for (int k = 0; k < 3; ++k) {
+      bed.Step();
+    }
+    return std::pair{
+        bed.Record("cube.translation_from_base")[0] - cube[0],
+        bed.Record("plate.translation_from_base")[0] - plate[0]};
+  };
+
+  auto const [atRestCube, atRestPlate] = run(true);
+  auto const [sweptCube, sweptPlate] = run(false);
+
+  EXPECT_NEAR(atRestPlate, 0.02f, 1e-5f);
+  EXPECT_NEAR(sweptPlate, 0.02f, 1e-5f);
+  EXPECT_LT(std::abs(atRestCube), 5e-5f);
+  EXPECT_GT(sweptCube, 3e-4f);
+}
+
+// A contact pair a component sets mid-episode, on a cube resting on the plate, acts from the next
+// physics step: under gravity tilted 4 m/s² along the base's x axis the cube sticks on friction 1
+// and slides off at once on friction 0.1.
+TEST_F(ComponentTest, AContactPairSetMidEpisodeActsAtTheNextStepOnABodyAtRest) {
+  constexpr int kSwitch = 6;
+  auto const run = [](int decision) {
+    LabConfig lab = LiftLabWithAPlate();
+    lab.record = {FeatureSpec{"cube.translation_from_base"}};
+    lab.commands = {
+        Spec("tilt", "tilt", R"({"gravity": [4.0, 0.0, -9.81]})"),
+        Spec(
+            "pairs",
+            "pair_switch",
+            R"({"other": "plate", "friction": 0.1, "decision": )" + std::to_string(decision) +
+                "}")};
+    ComponentTestBed bed{lab, kTestKinds};
+    EXPECT_TRUE(bed.Built()) << bed.BuildError();
+    std::vector<float> x;
+    if (!bed.Built()) {
+      return x;
+    }
+    bed.Reset();
+    for (int k = 1; k <= kSwitch + 1; ++k) {
+      bed.Step();
+      x.push_back(bed.Record("cube.translation_from_base")[0]);
+    }
+    return x;
+  };
+
+  std::vector<float> const switched = run(kSwitch);
+  std::vector<float> const kept = run(1000);
+
+  ASSERT_EQ(switched.size(), static_cast<std::size_t>(kSwitch + 1));
+  ASSERT_EQ(kept.size(), switched.size());
+  // At rest before the switch (decisions 3 to kSwitch).
+  EXPECT_LT(std::abs(switched[kSwitch - 1] - switched[2]), 1e-3f);
+  // The decision after it: (4 - 0.1 * 9.81) m/s² for 0.05 s moves the cube about 4 mm.
+  EXPECT_GT(switched[kSwitch] - switched[kSwitch - 1], 2e-3f);
+  EXPECT_LT(std::abs(kept[kSwitch] - kept[kSwitch - 1]), 5e-4f);
+}
+
+// The contact force vector is in base axes also when the task frame is turned: with the task frame
+// turned 90° about z (taskFrameRotation) and gravity tilted along its x axis, the cube resting on
+// the table feels its weight against gravity in those axes, the tilt's sign included.
+TEST_F(ComponentTest, AContactForceVectorIsInTheAxesOfATurnedTaskFrame) {
+  constexpr char const* kForce = "cube.contact_force_from_base.scene/table/table";
+  ASSERT_EQ(config.slots.size(), 1u);
+  mochi::real const half = std::sqrt(mochi::real{0.5});
+  config.slots.begin()->second.taskFrameRotation = mochi::Quaternion(0, 0, half, half);
+  config.commands = {Spec("tilt", "tilt", R"({"gravity": [2.5, 0.0, -9.81]})")};
+  config.record = {FeatureSpec{kForce}, FeatureSpec{"gravity_from_base"}};
+  ComponentTestBed bed{config, kTestKinds};
+  ASSERT_TRUE(bed.Built()) << bed.BuildError();
+  bed.Reset();
+
+  for (int i = 0; i < 5; ++i) {
+    bed.Step();
+  }
+
+  std::vector<float> const force = bed.Record(kForce);
+  std::vector<float> const gravity = bed.Record("gravity_from_base");
+  mochi::Real3 const world = bed.Env().PhysicsScene().GetGravity();
+  ASSERT_EQ(force.size(), 3u);
+  ASSERT_EQ(gravity.size(), 3u);
+  // The task frame's x axis is the world's y axis.
+  EXPECT_NEAR(world[0], 0.0f, 1e-5f);
+  EXPECT_NEAR(world[1], 2.5f, 1e-5f);
+  EXPECT_NEAR(gravity[0], 2.5f, 1e-5f);
+  float const g = std::hypot(gravity[0], gravity[1], gravity[2]);
+  for (int k = 0; k < 3; ++k) {
+    EXPECT_NEAR(force[k], -0.1f * gravity[k], 0.02f * 0.1f * g) << k;
+  }
+}
+
+TEST_F(ComponentTest, ADrFeatureOfNoEntryRefusesTheLab) {
+  config.events = {Spec("size", "dr_reader", R"({"feature": "dr.cube_size"})")};
+  ComponentTestBed bed{config, kTestKinds};
+
+  EXPECT_FALSE(bed.Built());
+  EXPECT_NE(bed.BuildError().find("event size (dr_reader)"), std::string::npos) << bed.BuildError();
 }
 
 } // namespace

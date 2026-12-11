@@ -884,10 +884,14 @@ FeatureReader ContactReader(
       }};
 }
 
+/* How a contact force feature reads the force: its norm, or its vector in base axes. */
+enum class ForceForm { Norm, FromBase };
+
 FeatureReader ContactForceReader(
     std::string_view name,
     std::vector<mochi::Actor*> links,
     std::string_view other,
+    ForceForm form,
     FeatureScene const& scene,
     FeatureOptions const& options,
     std::string& error);
@@ -1379,9 +1383,16 @@ FeatureReader LinkSetReader(
       continue;
     }
     links.push_back(actor);
-    if (StartsWith(rest, kContactForcePrefix)) {
+    if (StartsWith(rest, kContactForcePrefix) || StartsWith(rest, kContactForceFromBasePrefix)) {
+      bool const fromBase = StartsWith(rest, kContactForceFromBasePrefix);
       parts.push_back(ContactForceReader(
-          name, {actor}, rest.substr(kContactForcePrefix.size()), scene, options, error));
+          name,
+          {actor},
+          rest.substr(fromBase ? kContactForceFromBasePrefix.size() : kContactForcePrefix.size()),
+          fromBase ? ForceForm::FromBase : ForceForm::Norm,
+          scene,
+          options,
+          error));
       if (!parts.back()) {
         return {};
       }
@@ -1422,11 +1433,14 @@ FeatureReader LinkSetReader(
           }};
 }
 
-/* The reader for `<link>.contact_force.<actor>`, or an empty one with `error` set. */
+/* The reader for `<link>.contact_force.<actor>` (ForceForm::Norm) or
+   `<link>.contact_force_from_base.<actor>` (ForceForm::FromBase), or an empty one with `error`
+   set. */
 FeatureReader ContactForceReader(
     std::string_view name,
     std::vector<mochi::Actor*> links,
     std::string_view other,
+    ForceForm form,
     FeatureScene const& scene,
     FeatureOptions const& options,
     std::string& error) {
@@ -1450,15 +1464,32 @@ FeatureReader ContactForceReader(
     }
   }
   // Zero until a step since the scene's state was captured or restored has solved.
-  return {1, [links, sources = ContactSources(actor, scene)](mochi::Span<float> out) {
+  auto const sum = [links, sources = ContactSources(actor, scene)](mochi::Real3& force) {
+    bool solved = true;
+    for (mochi::Actor const* const link : links) {
+      mochi::Error unsolved;
+      force += ContactForceFrom(link, sources, unsolved);
+      solved = solved && unsolved.IsOK();
+    }
+    return solved;
+  };
+  if (form == ForceForm::Norm) {
+    return {1, [sum](mochi::Span<float> out) {
+              mochi::Real3 force{};
+              out[0] = sum(force) ? static_cast<float>(mochi::Norm(force)) : 0.0f;
+            }};
+  }
+  if (!scene.worldFromBase) {
+    error = "'" + std::string{name} + "' needs the base frame, which the env does not offer";
+    return {};
+  }
+  return {3, [sum, base = scene.worldFromBase](mochi::Span<float> out) {
             mochi::Real3 force{};
-            bool solved = true;
-            for (mochi::Actor const* const link : links) {
-              mochi::Error unsolved;
-              force += ContactForceFrom(link, sources, unsolved);
-              solved = solved && unsolved.IsOK();
+            mochi::Real3 const fromBase =
+                sum(force) ? base().GetRotation().GetConjugate() * force : mochi::Real3{};
+            for (int i = 0; i < 3; ++i) {
+              out[i] = static_cast<float>(fromBase[i]);
             }
-            out[0] = solved ? static_cast<float>(mochi::Norm(force)) : 0.0f;
           }};
 }
 
@@ -1528,6 +1559,21 @@ FeatureReader MakeFeatureReader(
               }
             }};
   }
+  // One DR entry's values; a name whose rest is no DR key is another feature's.
+  if (StartsWith(name, kDrEntryPrefix) && scene.drValues) {
+    std::string_view const key = name.substr(kDrEntryPrefix.size());
+    if (auto const width = scene.drWidths.find(key); width != scene.drWidths.end()) {
+      return {
+          width->second, [key = std::string{key}, values = scene.drValues](mochi::Span<float> out) {
+            // An entry that does not run (a startup entry a variant drops, a disabled event) drew
+            // nothing.
+            mochi::Span<float const> const drawn = values(key);
+            for (std::size_t i = 0; i < out.size(); ++i) {
+              out[i] = i < drawn.size() ? drawn[i] : std::numeric_limits<float>::quiet_NaN();
+            }
+          }};
+    }
+  }
   if (name == kDr && scene.drValues) {
     if (options.keys.empty()) {
       error = "'dr' needs \"keys\"";
@@ -1586,6 +1632,17 @@ FeatureReader MakeFeatureReader(
         name,
         std::move(contactLinks),
         linkRest.substr(kContactForcePrefix.size()),
+        ForceForm::Norm,
+        scene,
+        options,
+        error);
+  }
+  if (contactActor != nullptr && StartsWith(linkRest, kContactForceFromBasePrefix)) {
+    return ContactForceReader(
+        name,
+        std::move(contactLinks),
+        linkRest.substr(kContactForceFromBasePrefix.size()),
+        ForceForm::FromBase,
         scene,
         options,
         error);

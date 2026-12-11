@@ -1354,8 +1354,10 @@ void ActionManager::Apply(
           command.target == JointCommand::Target::Velocity ? command.dofs : 3 * command.dofs;
       std::vector<real>& input = inputs[term.controller];
       for (int i = 0; i < command.dofs; ++i) {
-        real const a =
-            command.clip ? std::clamp<real>(values[i], -*command.clip, *command.clip) : values[i];
+        real const a = !command.clipEach.empty()
+            ? std::clamp<real>(values[i], -command.clipEach[i], command.clipEach[i])
+            : command.clip ? std::clamp<real>(values[i], -*command.clip, *command.clip)
+                           : values[i];
         input[first + i] = a * command.scale[i];
       }
     }

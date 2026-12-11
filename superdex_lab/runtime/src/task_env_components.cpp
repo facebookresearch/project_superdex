@@ -55,6 +55,16 @@ FeatureReader TaskEnv::Impl::SenseFeature(std::string_view feature, std::string&
   return Resolve(feature, /*isRecord*/ true, error);
 }
 
+std::function<Span<float const>()> TaskEnv::Impl::ComponentOutput(std::string name) const {
+  return [this, name = std::move(name), slot = -1]() mutable {
+    Outputs const& outputs = components->Values();
+    if (slot < 0) {
+      slot = outputs.Find(name);
+    }
+    return slot < 0 ? Span<float const>{} : outputs.Read(slot);
+  };
+}
+
 void TaskEnv::Impl::AddPose(int slot) {
   Outputs const* const outputs = &components->Values();
   features.poses[outputs->Name(slot)] = [outputs, slot] {
@@ -80,14 +90,34 @@ uint64_t TaskEnv::Impl::CurrentEpisodeSeed() const {
   return episodeSeed;
 }
 
-void TaskEnv::Impl::Place(int object, TransformRT const& fromBase, Error& error) {
+void TaskEnv::Impl::Place(
+    int object,
+    TransformRT const& fromBase,
+    PlaceOptions const& options,
+    Error& error) {
   MOCHI_ERROR_RETURN(error);
   TaskObject& o = objects[object];
+  if (options.staticAtRest) {
+    for (Actor const* const actor : o.actors) {
+      if (actor->IsStatic() && actor->GetType() == ActorType::Articulated) {
+        MOCHI_LOG_ERROR(
+            "TaskEnv: Place: staticAtRest cannot stop static articulated actor %s of task object %s",
+            actor->GetName(),
+            o.name.c_str());
+        MOCHI_ERROR_SET(error, "Place: staticAtRest cannot stop a static articulated actor");
+        return;
+      }
+    }
+  }
   TransformRT const worldFromObject = WorldFromFrame() * fromBase;
   TransformRT const worldFromSpawn = SpawnAt(o, worldFromObject);
   for (std::size_t a = 0; a < o.actors.size(); ++a) {
     o.actors[a]->SetRootTransform(worldFromSpawn * o.spawnFromActor[a], error);
     if (o.actors[a]->IsStatic() && o.actors[a]->GetType() != ActorType::Articulated) {
+      // Without a velocity of its own, a moved static actor sweeps there during the next step.
+      if (options.staticAtRest) {
+        o.actors[a]->SetVelocity(Real3{0_r, 0_r, 0_r}, Real3{0_r, 0_r, 0_r}, error);
+      }
       continue;
     }
     if (o.actors[a]->GetType() == ActorType::Articulated) {
@@ -108,9 +138,14 @@ void TaskEnv::Impl::Place(int object, TransformRT const& fromBase, Error& error)
   RestartCriteriaProgress();
 }
 
-void TaskEnv::Impl::Place(int object, std::string_view poseClass, uint64_t random, Error& error) {
+void TaskEnv::Impl::Place(
+    int object,
+    std::string_view poseClass,
+    uint64_t random,
+    PlaceOptions const& options,
+    Error& error) {
   TransformRT const pose = SamplePoseClass(object, poseClass, random, error);
-  Place(object, pose, error);
+  Place(object, pose, options, error);
 }
 
 void TaskEnv::Impl::Raise(int object, double dz, Error& error) {
@@ -360,6 +395,132 @@ void TaskEnv::Impl::SetJoints(
     Error& error) {
   auto const [unit, c] = settableGroups[group];
   SetJoints(*unit, c, positions, error, velocities);
+}
+
+int TaskEnv::Impl::ControllerId(std::string_view name, std::string& error) {
+  std::string_view controller;
+  RobotUnit* const unit = UnitOf(name, controller);
+  int const c = unit != nullptr ? unit->controllers->Find(controller) : -1;
+  if (c < 0) {
+    error = "the robot has no controller " + std::string{name};
+    return -1;
+  }
+  boundControllers.emplace_back(unit, c);
+  return static_cast<int>(boundControllers.size()) - 1;
+}
+
+robotics::ControllerBase* TaskEnv::Impl::Controller(int id) {
+  auto const [unit, c] = boundControllers[id];
+  return unit->controllers->Controllers()[c].controller;
+}
+
+int TaskEnv::Impl::ContactBody(std::string_view name, std::string& error) {
+  constexpr std::string_view kLinkPrefix = "link:";
+  std::vector<Actor*> actors;
+  if (name.starts_with(kLinkPrefix)) {
+    std::string_view link;
+    RobotUnit const* const unit = UnitOf(name.substr(kLinkPrefix.size()), link);
+    error = "no robot has a link " + std::string{name.substr(kLinkPrefix.size())};
+    Actor* const actor = unit != nullptr ? unit->FindRobotLink(std::string{link}, error) : nullptr;
+    if (actor == nullptr) {
+      return -1;
+    }
+    actors.push_back(actor);
+  } else {
+    int const object = ObjectId(name, error);
+    if (object < 0) {
+      return -1;
+    }
+    TaskObject const& o = objects[object];
+    // An articulated object collides through its links.
+    for (Actor* const actor : o.actors) {
+      if (actor->GetType() != ActorType::Articulated) {
+        actors.push_back(actor);
+      }
+    }
+    actors.insert(actors.end(), o.links.begin(), o.links.end());
+  }
+  // Only an actor with a collider has contact parameters, which a pair override needs.
+  std::erase_if(actors, [](Actor const* actor) {
+    Error status;
+    (void)actor->GetContactParams(status);
+    return !status.IsOK();
+  });
+  if (actors.empty()) {
+    error = std::string{name} + " has no actor with contact parameters";
+    return -1;
+  }
+  contactBodies.push_back(std::move(actors));
+  return static_cast<int>(contactBodies.size()) - 1;
+}
+
+std::vector<std::pair<ActorHandle, ActorHandle>>
+TaskEnv::Impl::ChangedPairs(int a, int b, Error& error) {
+  MOCHI_ERROR_IF(a == b, error, "a contact pair needs two bodies");
+  MOCHI_ERROR_RETURN(error, {});
+  std::vector<std::pair<ActorHandle, ActorHandle>> pairs;
+  for (Actor const* const x : contactBodies[a]) {
+    for (Actor const* const y : contactBodies[b]) {
+      if (x == y) {
+        continue;
+      }
+      ActorHandle const hx = x->GetHandle();
+      ActorHandle const hy = y->GetHandle();
+      std::pair<ActorHandle, ActorHandle> const pair =
+          hx < hy ? std::pair{hx, hy} : std::pair{hy, hx};
+      if (!builtPairs.contains(pair)) {
+        std::optional<ContactPairParamsOverride> built;
+        if (scene->HasContactPairParamsOverride(pair.first, pair.second, error)) {
+          built = scene->GetContactPairParamsOverride(pair.first, pair.second, error);
+        }
+        MOCHI_ERROR_RETURN(error, {});
+        builtPairs.emplace(pair, built);
+      }
+      changedPairs.insert(pair);
+      pairs.push_back(pair);
+    }
+  }
+  return pairs;
+}
+
+void TaskEnv::Impl::SetContactPair(
+    int a,
+    int b,
+    ContactPairParamsOverride const& params,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  for (auto const& [low, high] : ChangedPairs(a, b, error)) {
+    ContactPairParamsOverride pair = scene->HasContactPairParamsOverride(low, high, error)
+        ? scene->GetContactPairParamsOverride(low, high, error)
+        : ContactPairParamsOverride{};
+    Overlay(params, pair);
+    dr::WritePairOverride(*scene, low, high, pair, error);
+  }
+}
+
+void TaskEnv::Impl::ClearContactPair(int a, int b, Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  for (std::pair<ActorHandle, ActorHandle> const& pair : ChangedPairs(a, b, error)) {
+    dr::WritePairOverride(
+        *scene,
+        pair.first,
+        pair.second,
+        builtPairs.at(pair).value_or(ContactPairParamsOverride{}),
+        error);
+  }
+}
+
+void TaskEnv::Impl::RestoreContactPairs(Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  for (std::pair<ActorHandle, ActorHandle> const& pair : changedPairs) {
+    dr::WritePairOverride(
+        *scene,
+        pair.first,
+        pair.second,
+        builtPairs.at(pair).value_or(ContactPairParamsOverride{}),
+        error);
+  }
+  changedPairs.clear();
 }
 
 std::pair<RobotUnit*, int>

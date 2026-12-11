@@ -24,6 +24,7 @@
 
 #include <mochi_core/utils/debug.h>
 #include <mochi_core/utils/log.h>
+#include <mochi_physics/mochi_physics.h>
 
 #include <algorithm>
 #include <cmath>
@@ -147,6 +148,24 @@ int BindContext::JointGroup(std::string_view name, int& width) {
   return id;
 }
 
+int BindContext::Controller(std::string_view name) {
+  std::string error;
+  int const id = _runner._host.ControllerId(name, error);
+  if (id < 0) {
+    Fail(error);
+  }
+  return id;
+}
+
+int BindContext::ContactBody(std::string_view name) {
+  std::string error;
+  int const id = _runner._host.ContactBody(name, error);
+  if (id < 0) {
+    Fail(error);
+  }
+  return id;
+}
+
 std::vector<std::array<double, 2>> BindContext::JointLimits(int group) {
   std::string error;
   std::vector<std::array<double, 2>> limits = _runner._host.JointLimits(group, error);
@@ -227,16 +246,16 @@ bool StepContext::Finite(bool finite, char const* effect) {
   return finite;
 }
 
-void StepContext::Place(int object, mochi::TransformRT const& fromBase) {
+void StepContext::Place(int object, mochi::TransformRT const& fromBase, PlaceOptions options) {
   mochi::Quaternion const& q = fromBase.GetRotation();
   mochi::Real3 const p = fromBase.GetTranslation();
   if (Finite(AllFinite({q.data[0], q.data[1], q.data[2], q.data[3], p[0], p[1], p[2]}), "place")) {
-    _runner._host.Place(object, fromBase, *_runner._error);
+    _runner._host.Place(object, fromBase, options, *_runner._error);
   }
 }
 
-void StepContext::Place(int object, int poseClass, uint64_t random) {
-  _runner._host.Place(object, _runner._poseClasses[poseClass], random, *_runner._error);
+void StepContext::Place(int object, int poseClass, uint64_t random, PlaceOptions options) {
+  _runner._host.Place(object, _runner._poseClasses[poseClass], random, options, *_runner._error);
 }
 
 void StepContext::Push(int object, mochi::Real3 const& velocityChange) {
@@ -318,6 +337,30 @@ void StepContext::Restore(int bank, int64_t episode, int64_t frame) {
     return;
   }
   _runner._host.Restore(bank, episode, frame, *_runner._error);
+}
+
+robotics::ControllerBase* StepContext::Controller(int id) {
+  return _runner._host.Controller(id);
+}
+
+void StepContext::SetContactPair(int a, int b, mochi::ContactPairParamsOverride const& params) {
+  bool finite = true;
+  for (std::optional<mochi::real> const& field :
+       {params.penaltyCoefficient,
+        params.frictionFalloffVel,
+        params.preslidingDisplacement,
+        params.viscousFrictionCoefficient,
+        params.coulombFrictionCoefficient,
+        params.normalViscousDampingCoefficient}) {
+    finite = finite && (!field || std::isfinite(*field));
+  }
+  if (Finite(finite, "set_contact_pair")) {
+    _runner._host.SetContactPair(a, b, params, *_runner._error);
+  }
+}
+
+void StepContext::ClearContactPair(int a, int b) {
+  _runner._host.ClearContactPair(a, b, *_runner._error);
 }
 
 void StepContext::Fail(std::string const& message) {

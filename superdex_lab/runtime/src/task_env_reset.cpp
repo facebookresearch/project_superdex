@@ -1850,6 +1850,9 @@ void TaskEnv::Impl::BeginEpisode(
       object.supported = false;
     }
   }
+  // Before the reset's DR, which writes its pair fields again.
+  RestoreContactPairs(error);
+  MOCHI_ERROR_RETURN(error);
   result = {};
   newtonMaxIter = scene->GetSolverParams().nonLinearSolver.maxIter;
   rejectedEffect.clear();

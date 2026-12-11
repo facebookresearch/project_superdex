@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace superdex::lab {
@@ -105,10 +106,14 @@ void AddPoseNoise(
   rotation = Quaternion::FromRotationVector(noisy);
 }
 
-/* `params`, a translationOnly slice's scales padded with 0 for the rotation it leaves. */
+/* `params`, a translationOnly slice's scales padded with 0 for the rotation it leaves (and its
+   clipEach with no bound). */
 ActionSlice::Params WithRotationScales(ActionSlice::Params params) {
   if (params.pose && params.translationOnly) {
     params.scale.resize(kPoseDeltaWidth, real{0});
+    if (!params.clipEach.empty()) {
+      params.clipEach.resize(kPoseDeltaWidth, std::numeric_limits<real>::max());
+    }
   }
   return params;
 }
@@ -137,6 +142,21 @@ mochi::Span<float const> ActionSlice::Mapped(
   std::transform(
       action.begin(), action.end(), squared.begin(), [](float a) { return a * std::abs(a); });
   return {squared.data(), squared.size()};
+}
+
+real ActionSlice::Clipped(float a, std::size_t i) const {
+  if (!_p.clipEach.empty()) {
+    return std::clamp<real>(a, -_p.clipEach[i], _p.clipEach[i]);
+  }
+  return _p.clip ? std::clamp<real>(a, -*_p.clip, *_p.clip) : a;
+}
+
+mochi::Span<float const> ActionSlice::OffsetOutput() const {
+  return _p.offsetOutput ? _p.offsetOutput() : mochi::Span<float const>{};
+}
+
+real ActionSlice::Offset(mochi::Span<float const> output, std::size_t i) const {
+  return _p.offsetOutput ? static_cast<real>(output[i]) : _p.offset[i];
 }
 
 int ActionSlice::Width() const {
@@ -187,10 +207,11 @@ int ActionSlice::Apply(
     return ApplyGained(action, static_cast<real>(_p.gain()), current, held);
   }
   int bound = 0;
+  mochi::Span<float const> const output = OffsetOutput();
   // A reference input holds its rates and efforts after the positions.
   for (int i = 0; i < _p.inputWidth; ++i) {
-    real const a = _p.clip ? std::clamp<real>(action[i], -*_p.clip, *_p.clip) : action[i];
-    real const base = _p.from == From::Nothing ? _p.offset[i]
+    real const a = Clipped(action[i], i);
+    real const base = _p.from == From::Nothing ? Offset(output, i)
         : _p.from == From::Target              ? held[i]
                                                : current[i];
     real const free = base + a * _p.scale[i];
@@ -209,7 +230,7 @@ int ActionSlice::Apply(
 
 void ActionSlice::ApplyClosureMode(mochi::Span<float const> action, std::vector<real>& held) const {
   for (int i = 0; i < _p.inputWidth; ++i) {
-    real const a = _p.clip ? std::clamp<real>(action[i], -*_p.clip, *_p.clip) : action[i];
+    real const a = Clipped(action[i], i);
     real const scaled = a * _p.scale[i];
     real const c = _p.closureCenter;
     real const closure = _p.closureMode == ClosureMode::Binary
@@ -227,7 +248,7 @@ int ActionSlice::ApplyGained(
   int bound = 0;
   // A reference input holds its rates and efforts after the positions.
   for (int i = 0; i < _p.inputWidth; ++i) {
-    real const a = _p.clip ? std::clamp<real>(action[i], -*_p.clip, *_p.clip) : action[i];
+    real const a = Clipped(action[i], i);
     real const free = held[i] + gain * a * _p.scale[i];
     real value = free;
     if (!_p.maxLead.empty()) {
@@ -247,7 +268,7 @@ void ActionSlice::ApplyPose(
     mochi::Span<real const> current,
     std::vector<real>& held) const {
   auto const scaled = [&](int i) {
-    real const a = _p.clip ? std::clamp<real>(action[i], -*_p.clip, *_p.clip) : action[i];
+    real const a = Clipped(action[i], i);
     return a * _p.scale[i];
   };
   if (_p.from == From::Nothing) {
@@ -294,9 +315,10 @@ void ActionSlice::ApplyShaped(
     return;
   }
   std::vector<real> values(static_cast<std::size_t>(_p.inputWidth));
+  mochi::Span<float const> const output = OffsetOutput();
   for (int i = 0; i < _p.inputWidth; ++i) {
-    real const a = _p.clip ? std::clamp<real>(action[i], -*_p.clip, *_p.clip) : action[i];
-    real const base = _p.from == From::Nothing ? _p.offset[i]
+    real const a = Clipped(action[i], i);
+    real const base = _p.from == From::Nothing ? Offset(output, i)
         : _p.from == From::Target              ? held[i]
                                                : current[i];
     values[i] = base + a * _p.scale[i];
@@ -322,7 +344,7 @@ void ActionSlice::ApplyShapedPose(
     std::vector<real>& held,
     mochi::Span<real const> normals) const {
   auto const scaled = [&](int i) {
-    real const a = _p.clip ? std::clamp<real>(action[i], -*_p.clip, *_p.clip) : action[i];
+    real const a = Clipped(action[i], i);
     return a * _p.scale[i];
   };
   if (_p.from == From::Target) {
@@ -379,7 +401,7 @@ void ActionSlice::ApplyAnchored(
   action = Mapped(action, squared);
   std::array<real, kPoseDeltaWidth> a{};
   for (std::size_t i = 0; i < a.size(); ++i) {
-    real const v = _p.clip ? std::clamp<real>(action[i], -*_p.clip, *_p.clip) : action[i];
+    real const v = Clipped(action[i], i);
     a[i] = v * _p.scale[i];
   }
   Quaternion const& inputFromFrame = _p.inputFromFrame;

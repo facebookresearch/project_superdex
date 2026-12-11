@@ -161,6 +161,29 @@ TEST_F(TerminationsTest, TimeOutTerminationsAreReportedApart) {
   EXPECT_EQ(*terminations.HeldTimeOut(), "ran_out");
 }
 
+// A success termination is reported apart from the others too: HeldSuccess names only the
+// successes, each the first in order that holds, and Held and HeldTimeOut never name one.
+TEST_F(TerminationsTest, SuccessTerminationsAreReportedApart) {
+  TerminationSpec won = Spec("won", "b", TerminationCompare::Above, 0.0f);
+  won.success = true;
+  TerminationSpec ranOut = Spec("ran_out", "b", TerminationCompare::Above, 0.0f);
+  ranOut.timeOut = true;
+  Terminations terminations;
+  Bind(terminations, {Spec("failed", "a", TerminationCompare::Above, 0.0f), won, ranOut});
+
+  EXPECT_EQ(terminations.HeldSuccess(), nullptr);
+  b = {1.0f};
+  EXPECT_EQ(Held(terminations), "");
+  ASSERT_NE(terminations.HeldSuccess(), nullptr);
+  EXPECT_EQ(*terminations.HeldSuccess(), "won");
+  ASSERT_NE(terminations.HeldTimeOut(), nullptr);
+  EXPECT_EQ(*terminations.HeldTimeOut(), "ran_out");
+  a = {1.0f, 0.0f};
+  EXPECT_EQ(Held(terminations), "failed");
+  ASSERT_NE(terminations.HeldSuccess(), nullptr);
+  EXPECT_EQ(*terminations.HeldSuccess(), "won");
+}
+
 // A substep termination holds after a decision when it held at any substep; one checked once
 // reads only the feature now.
 TEST_F(TerminationsTest, SubstepTerminationsHoldWhenAnySubstepHeld) {

@@ -102,6 +102,9 @@ namespace superdex::lab {
 ///   scene actor `<actor>` (N), as the last physics solve found it; record phase only, since an
 ///   observation is sampled after components may have moved the scene. `<link>` may be a link
 ///   set `links:<glob>`: one value per link.
+/// - `<link>.contact_force_from_base.<actor>`: the same contact force as a vector in base axes (N,
+///   x, y, z), 0 before the first solve; record phase only. A link set gives 3 values per link, and
+///   a task object has it too, as `contact_force` (an articulated one's sums its links').
 /// - `links:<glob>.contact_force_sum.<actor>|<actor>...`: the sum, over the set's links that can
 ///   touch and the named scene actors, of the norms of the contact forces between them (N), as the
 ///   last physics solve found them; record phase only. On a skinned robot, a `<glob>` that matches
@@ -289,6 +292,8 @@ struct FeatureScene {
   std::function<mochi::Span<float const>(std::string_view key)> drValues;
   /// Every DR key the lab declares, startup keys a variant drops included, for `dr`.
   std::vector<std::string> drKeys;
+  /// The width of each of those keys' draws, for `dr.<key>`.
+  std::map<std::string, int, std::less<>> drWidths;
   /// From a pose function, a function that returns the pose as it was at the end of the current
   /// episode's reset, for `displacement`; null when the env offers none.
   std::function<std::function<mochi::TransformRT()>(std::function<mochi::TransformRT()>)>

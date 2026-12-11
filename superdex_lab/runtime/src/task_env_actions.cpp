@@ -113,6 +113,7 @@ std::optional<ActionSlice> TaskEnv::Impl::MakeSlice(
   params.translationOnly = actionSpec.translationOnly;
   params.square = actionSpec.actionMap == "square";
   params.clip = actionSpec.clip;
+  params.clipEach = actionSpec.clipEach;
   params.ema = actionSpec.ema;
   params.noiseStd = actionSpec.noiseStd;
   params.warmupSteps = static_cast<int>(std::ceil(actionSpec.warmupS * config.controlHz - 1e-9));
@@ -183,6 +184,10 @@ std::optional<ActionSlice> TaskEnv::Impl::MakeSlice(
     }
   } else {
     params.offset.assign(params.inputWidth, 0_r);
+    // CheckOffsetOutputs checks the output's width once the components are bound.
+    if (std::string_view const output = OffsetOutputOf(actionSpec); !output.empty()) {
+      params.offsetOutput = ComponentOutput(std::string{output});
+    }
   }
   if (closure) {
     params.lower.assign(controller.width, 0_r);
@@ -252,6 +257,10 @@ std::optional<ActionSlice> TaskEnv::Impl::MakeSlice(
   }
   params.scale = actionSpec.scale.size() == 1 ? std::vector<real>(width, actionSpec.scale[0])
                                               : actionSpec.scale;
+  if (!actionSpec.clipEach.empty() && actionSpec.clipEach.size() != width) {
+    error = at + "clipEach takes " + std::to_string(width) + " values, one per action value";
+    return std::nullopt;
+  }
   return ActionSlice{std::move(params)};
 }
 

@@ -121,6 +121,9 @@ TEST(DrDistributionTest, RejectsMalformedSpecs) {
            R"(["uniform_direction", 0.2, 0.1])", // lo > hi
            R"(["uniform_direction", -0.1, 0.1])", // a negative length
            R"(["uniform_direction", 0, 1, {"power": 2}])", // a power of a vector
+           R"(["uniform", 0, 1, {"clipSigma": 3}])", // a clip of no gaussian
+           R"(["gaussian", 1, 0.1, {"clipSigma": 0}])", // a clip that is not positive
+           R"(["gaussian", 1, 0.1, {"clipSigma": -3}])", // a negative clip
        }) {
     Distribution::Parse(spec, ExpectNotOK{});
   }
@@ -214,6 +217,34 @@ TEST(DrDistributionTest, PowerRaisesEachDraw) {
   }
 }
 
+// A clipped gaussian draw is the unclipped draw from the same stream, its normal clamped to
+// [-clipSigma, clipSigma]: each component within mean ± clipSigma std, equal to the unclipped draw
+// inside that band and at its edge outside it.
+TEST(DrDistributionTest, ClipSigmaClampsEachGaussianDrawToItsBand) {
+  Distribution const plain = Parse(R"(["gaussian_vec", [1, -2], [0.5, 0.1]])");
+  Distribution const clipped = Parse(R"(["gaussian_vec", [1, -2], [0.5, 0.1], {"clipSigma": 1}])");
+  std::vector<double> const mean{1, -2};
+  std::vector<double> const stdDev{0.5, 0.1};
+  int outside = 0;
+
+  for (uint64_t seed = 0; seed < 500; ++seed) {
+    std::vector<real> const free = SampleOf(plain, Derive(seed, "key"));
+    std::vector<real> const bounded = SampleOf(clipped, Derive(seed, "key"));
+    for (std::size_t i = 0; i < 2; ++i) {
+      double const lo = mean[i] - stdDev[i];
+      double const hi = mean[i] + stdDev[i];
+      bool const inside = free[i] >= lo && free[i] <= hi;
+      outside += inside ? 0 : 1;
+      EXPECT_NEAR(bounded[i], inside ? free[i] : (free[i] < lo ? lo : hi), 1e-6) << seed;
+    }
+  }
+
+  // About a third of N(0, 1) draws lie beyond one sigma.
+  EXPECT_GT(outside, 100);
+  EXPECT_DOUBLE_EQ(clipped.Largest(0), 1.5);
+  EXPECT_FALSE(clipped.SameDraws(plain));
+}
+
 TEST(DrEntriesTest, ParsesTheEnvFileArray) {
   DynamicArray<Entry> const entries = ParseEntries(
       R"([{"key": "dr/robot/fingertip_friction", "distribution": ["uniform", 0.3, 1.5],
@@ -251,7 +282,7 @@ TEST(DrEntriesTest, ErrorsNameTheUnknownName) {
        R"("temporal" must be "startup" or "reset" ('always'))"},
       {R"("distribution": ["unifrom", 0, 1], "temporal": "reset")", "unknown kind ('unifrom')"},
       {R"("distribution": ["uniform", 0, 1, {"pow": 2}], "temporal": "reset")",
-       R"(the only modifier is "power" ('pow'))"}};
+       R"(the only modifiers are "power" and "clipSigma" ('pow'))"}};
 
   for (auto const& [fields, problem] : refused) {
     std::string detail;
@@ -345,6 +376,82 @@ TEST(DrPrefabEditTest, ObjectSizeScaleRefusesPrefabsWithConstraintsOrControllers
   prefab::ScenePrefab controlled = rigid;
   controlled.controllers.emplace_back();
   body->editObject(entry, "shape_scale", {&scale, 1}, controlled, ExpectNotOK{});
+}
+
+// Three scales stretch a prefab's rigid actors along the prefab's axes about its origin: their
+// positions, shapes, render models and centers of mass, a density keeping the actor's mass.
+TEST(DrPrefabEditTest, ObjectSizeScaleTakesOneScalePerPrefabAxis) {
+  FieldFamily const* body = nullptr;
+  for (FieldFamily const& family : BuiltinFields()) {
+    if (family.name == "body") {
+      body = &family;
+    }
+  }
+  ASSERT_NE(body, nullptr);
+  Entry const entry{};
+  std::array<real, 3> const scales{2_r, 3_r, 4_r};
+  Real3 const translation{0.1_r, 0.2_r, 0.3_r};
+  Real3 const shapeTranslation{0.01_r, 0.02_r, 0.03_r};
+  prefab::ScenePrefab scene;
+  scene.actors.rigid.emplace_back();
+  prefab::RigidActorPrefab& actor = scene.actors.rigid.back();
+  actor.density = 960_r;
+  actor.translation = translation;
+  actor.scale = Real3{0.5_r, 0.5_r, 0.5_r};
+  actor.shapeTranslation = shapeTranslation;
+  actor.renderModelScale = Real3{10_r, 10_r, 10_r};
+  actor.centerOfMass = Real3{0.001_r, 0.001_r, 0.001_r};
+
+  body->editObject(entry, "shape_scale", {scales.data(), scales.size()}, scene, ExpectOK{});
+
+  prefab::RigidActorPrefab const& scaled = scene.actors.rigid.front();
+  for (int k = 0; k < 3; ++k) {
+    real const s = scales[k];
+    EXPECT_NEAR(scaled.translation[k], translation[k] * s, 1e-6) << k;
+    EXPECT_NEAR(scaled.scale[k], 0.5_r * s, 1e-6) << k;
+    EXPECT_NEAR(scaled.shapeTranslation[k], shapeTranslation[k] * s, 1e-6) << k;
+    EXPECT_NEAR(scaled.renderModelScale[k], 10_r * s, 1e-5) << k;
+    EXPECT_NEAR((*scaled.centerOfMass)[k], 0.001_r * s, 1e-7) << k;
+  }
+  EXPECT_NEAR(*scaled.density, 960.0 / 24.0, 1e-4);
+}
+
+// Three scales refuse an actor turned from the prefab's axes or with an explicit inertia, which a
+// scale along the axes would shear, and any count but one or three.
+TEST(DrPrefabEditTest, ObjectSizeScalePerAxisRefusesTurnedActorsAndExplicitInertia) {
+  auto const quiet = SuppressLogWarning();
+  FieldFamily const* body = nullptr;
+  for (FieldFamily const& family : BuiltinFields()) {
+    if (family.name == "body") {
+      body = &family;
+    }
+  }
+  ASSERT_NE(body, nullptr);
+  Entry const entry{};
+  std::array<real, 3> const scales{1_r, 1.1_r, 0.9_r};
+  prefab::ScenePrefab rigid;
+  rigid.actors.rigid.emplace_back();
+  rigid.actors.rigid.back().mass = 0.0155_r;
+  Quaternion const turned = Quaternion::FromRotationVector(Real3{0_r, 0_r, 0.5_r});
+
+  prefab::ScenePrefab plain = rigid;
+  body->editObject(entry, "shape_scale", {scales.data(), 3}, plain, ExpectOK{});
+  prefab::ScenePrefab two = rigid;
+  body->editObject(entry, "shape_scale", {scales.data(), 2}, two, ExpectNotOK{});
+  prefab::ScenePrefab rotated = rigid;
+  rotated.actors.rigid.front().rotation = turned;
+  body->editObject(entry, "shape_scale", {scales.data(), 3}, rotated, ExpectNotOK{});
+  prefab::ScenePrefab shapeRotated = rigid;
+  shapeRotated.actors.rigid.front().shapeRotation = turned;
+  body->editObject(entry, "shape_scale", {scales.data(), 3}, shapeRotated, ExpectNotOK{});
+  prefab::ScenePrefab renderRotated = rigid;
+  renderRotated.actors.rigid.front().renderModelRotation = turned;
+  body->editObject(entry, "shape_scale", {scales.data(), 3}, renderRotated, ExpectNotOK{});
+  prefab::ScenePrefab inertia = rigid;
+  inertia.actors.rigid.front().momentOfInertia.emplace();
+  body->editObject(entry, "shape_scale", {scales.data(), 3}, inertia, ExpectNotOK{});
+  // One scale keeps its rules: a turned actor scales uniformly.
+  body->editObject(entry, "shape_scale", {scales.data(), 1}, rotated, ExpectOK{});
 }
 
 namespace {

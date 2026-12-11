@@ -90,9 +90,10 @@ struct TaskEpisodeResult {
   double advancedSeconds = 0.0;
   /// For a failure, the first of the task's failure criteria that holds at the end of the step,
   /// as text. For a time limit a time-out termination ended (TerminationSpec::timeOut), its name;
-  /// empty for the episode's own limit. For a NonFinite end, what was not finite: "action",
-  /// "targets", "effect" (a component effect refused for a non-finite value), "state" or
-  /// "termination" (a termination's feature).
+  /// empty for the episode's own limit. For a success a success termination ended
+  /// (TerminationSpec::success), its name; empty for the task's success criteria. For a NonFinite
+  /// end, what was not finite: "action", "targets", "effect" (a component effect refused for a
+  /// non-finite value), "state" or "termination" (a termination's feature).
   std::string failure{};
   /// For a non-finite ending, the first value that was not finite, as text: `action[i]`,
   /// `targets: <controller>[i] (<joint>)`, `state: <actor> <part>` (e.g.

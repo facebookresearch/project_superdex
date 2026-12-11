@@ -306,10 +306,11 @@ struct SlotBot {
 /// The slice is as wide as the input's kind needs: a JointPositions or Closure input takes one
 /// value per input value; a Pose input takes 6 values as a delta (translation, then rotation
 /// vector; 3 with `translationOnly`) and 7 absolute (position, then quaternion, which is
-/// normalized). Each value is first clipped to [-clip, clip], then multiplied by its scale, and
-/// then:
-/// - absolute (no `deltaFrom`): added to the offset, the input at the episode's start ("initial")
-///   or 0 ("zero"); a pose is the scaled values;
+/// normalized). Each value is first clipped to [-clip, clip] (value i to [-clipEach[i],
+/// clipEach[i]]), then multiplied by its scale, and then:
+/// - absolute (no `deltaFrom`): added to the offset, the input at the episode's start ("initial"),
+///   0 ("zero") or a component output read at each decision ("<instance>.<output>"); a pose is the
+///   scaled values;
 /// - `deltaFrom` "target": added to the held input; a pose moves from the held pose and, with
 ///   `maxLead`, stays within it (m, rad) of the measured pose;
 /// - `deltaFrom` "measured": added to the controller's current input; a pose moves from the
@@ -335,9 +336,9 @@ struct SlotBot {
 ///
 /// A slice with a `command` ("velocity" or "effort") instead gives the velocity or effort targets
 /// of an actuator part's joints, whose actuators must be pd or ideal_pd, beside the part's position
-/// input (mjlab's JointVelocityAction and JointEffortAction): one value per joint, clipped and
-/// scaled, zero at each episode's start; it takes no other setting. Its action feature is
-/// "<controller>.joint_velocity" or "<controller>.joint_effort".
+/// input (mjlab's JointVelocityAction and JointEffortAction): one value per joint, clipped (clip
+/// or clipEach) and scaled, zero at each episode's start; it takes no other setting. Its action
+/// feature is "<controller>.joint_velocity" or "<controller>.joint_effort".
 struct ActionSpec {
   /// The controller the slice drives, by its scene entry name.
   std::string controller{};
@@ -354,9 +355,17 @@ struct ActionSpec {
   /// inputs, "mid_range": each joint's mid-range, the midpoint of its (finite) limits, whatever the
   /// start pose (mjlab_hand's absolute map), for slices without deltaFrom. `scale` stays the
   /// slice's own (mjlab_hand's half of each joint's range takes a per-joint scale), and `ema` and
-  /// `warmupS` start from the reset pose, not the mid-range.
+  /// `warmupS` start from the reset pose, not the mid-range. Or a component output
+  /// "<instance>.<output>" (a command's or an event's), for absolute joint and closure slices
+  /// without deltaFrom or closureMode: as wide as the slice's input and not a pose, it is read at
+  /// each decision as the offset, so it holds what the previous decision's Update wrote (after a
+  /// reset, the reset's Update with dt 0): a residual over a reference a component computes. The
+  /// `action` feature stays the policy's action.
   std::string offset{"initial"};
+  /// Each action value is clipped to [-clip, clip] before its scale; unset for no clip.
   std::optional<mochi::real> clip{};
+  /// The same clip per action value, one positive bound for each; empty for none. Not with clip.
+  std::vector<mochi::real> clipEach;
   /// Pose deltas: [translation (m), rotation (rad)].
   std::vector<mochi::real> maxStep{};
   /// Pose deltas: [translation (m), rotation (rad)]. Joint deltas: how far (rad) each joint input
@@ -437,6 +446,7 @@ struct ActionSpec {
   MOCHI_FIELD(scale)
   MOCHI_FIELD(offset);
   MOCHI_FIELD(clip)
+  MOCHI_FIELD(clipEach) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(maxStep);
   MOCHI_FIELD(maxLead);
   MOCHI_FIELD(jointTargetClamp) MOCHI_ATTRIBUTE(NoSerializeDefaults);
@@ -748,7 +758,13 @@ using EventSpec = CommandSpec;
 /// state does. With `timeOut` (mjlab's TerminationTermCfg.time_out) it ends the episode as a
 /// truncation, TaskOutcome::TimeLimit with `name` as its reason, which learners bootstrap as they
 /// do the time limit (e.g. a reference that ran out), not as a failure; it then comes after the
-/// failures and the success, as the time limit does. Off by default.
+/// failures and the success, as the time limit does. With `success` it ends the episode as a
+/// success, TaskOutcome::Success with `name` as its reason, terminal as the task's success is
+/// (e.g. a scripted plan that ended with its goal met): every success counter, the trainers'
+/// evaluations and superdex_eval's Success outcome among them, counts it. At one decision the
+/// failures come first: a termination that fails and the task's failure criteria, then the
+/// terminations with `success`, then the task's success criteria, then the time-outs and the time
+/// limit (see TaskEnv). `success` and `timeOut` exclude each other. Both off by default.
 struct TerminationSpec {
   using Compare = TerminationCompare;
   std::string name;
@@ -758,6 +774,7 @@ struct TerminationSpec {
   bool substeps = false;
   std::vector<float> thresholds{};
   bool timeOut = false;
+  bool success = false;
   /// For a termination the env bound without the lab listing it (TaskEnv::ImplicitTerminations),
   /// as a run's resolved lab writes it (WithImplicitBinds): the lab keys and values that bound it,
   /// comma-separated, e.g. "faultPolicy=end_episode". Empty for the lab's own; informational, a
@@ -772,6 +789,7 @@ struct TerminationSpec {
   MOCHI_FIELD(substeps);
   MOCHI_FIELD(thresholds);
   MOCHI_FIELD(timeOut);
+  MOCHI_FIELD(success) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(autoBound) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
@@ -1268,8 +1286,9 @@ struct LabConfig {
   /// The env's events and commands, each list run in order, events before commands (see TaskEnv).
   std::vector<EventSpec> events;
   std::vector<CommandSpec> commands;
-  /// Failures beside the task's criteria, checked in this order; the first that holds names the
-  /// failure.
+  /// Endings beside the task's criteria (failures, or with `timeOut` truncations and with `success`
+  /// successes; see TerminationSpec), each kind checked in this order: the first that holds names
+  /// the ending.
   std::vector<TerminationSpec> terminations;
   /// When the task's criteria (its file's terminationCriteria) are checked: "substep" after every
   /// physics step, in the bot scene (see BotScene::StartTermination); "decision" once per
@@ -1282,9 +1301,9 @@ struct LabConfig {
   /// with its spec's hold gains), and `<slot>.arm.fault` reads 1 until reset. "end_episode" (the
   /// default): the episode fails at the end of that decision, as a termination on the feature would
   /// end it, named after it ("arm_fault", "<slot>_arm_fault"); a lab termination on the feature
-  /// keeps its own name, and may not be a time-out (`timeOut`), which would make the fault a
-  /// truncation. "hold_position": the episode runs on unless one of `terminations` reads that
-  /// feature.
+  /// keeps its own name, and may not be a time-out (`timeOut`) or a success (`success`), which
+  /// would make the fault a truncation or a success. "hold_position": the episode runs on unless
+  /// one of `terminations` reads that feature.
   std::string faultPolicy{"end_episode"};
   /// As a run's resolved lab writes it (WithImplicitBinds): each default the env applied because
   /// the lab sets none, "<controller>: <key>=<value>" (TaskEnv::AppliedDefaults). Informational, a
@@ -1547,6 +1566,10 @@ struct PhysicsProfileSettings {
 /// Use the explicit clamp if set. Otherwise, use `soft_limits` if the soft-limit flag is set,
 /// `limits` for a delta with the limit flag set, or `none`.
 [[nodiscard]] std::string_view JointTargetClampOf(ActionSpec const& slice);
+
+/// The component output "<instance>.<output>" a slice's offset names (see ActionSpec::offset), or
+/// empty for "initial", "zero", "mid_range" and a name without an instance and an output.
+[[nodiscard]] std::string_view OffsetOutputOf(ActionSpec const& slice);
 
 /// LoadLabFile's checks, for a config from anywhere; TaskEnv makes them when it is built. Defaults
 /// feature names to their features. Returns the first problem, or empty.

@@ -162,6 +162,46 @@ TEST(LabFileTest, LoadsATerminationsTimeOut) {
   EXPECT_FALSE(config.terminations[1].timeOut);
 }
 
+// A termination's `success` loads as written and is off unless the lab sets it; a resolved dump
+// writes it only when on, so the dumps of labs without it do not change. A termination is not
+// both a time-out and a success.
+TEST(LabFileTest, LoadsATerminationsSuccessAndRefusesItWithATimeOut) {
+  std::string const terminations = R"(,
+    "terminations": [{"name": "plan_won", "feature": "plan.won", "compare": "Above",
+                      "threshold": 0.5, "success": true},
+                     {"name": "arm_fault", "feature": "arm.fault", "compare": "Above",
+                      "threshold": 0.5}]
+  })";
+  std::filesystem::path const path =
+      WriteLabFile("success.superdex_lab", "{" + kScene + terminations);
+  LabConfig config;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(path.string(), config, error)) << error;
+
+  ASSERT_EQ(config.terminations.size(), 2u);
+  EXPECT_TRUE(config.terminations[0].success);
+  EXPECT_FALSE(config.terminations[0].timeOut);
+  EXPECT_FALSE(config.terminations[1].success);
+  std::string const dump = DumpLabConfig(config);
+  std::size_t const first = dump.find(R"("success": true)");
+  EXPECT_NE(first, std::string::npos) << dump;
+  EXPECT_EQ(dump.find(R"("success")", first + 1), std::string::npos) << dump;
+
+  std::filesystem::path const both =
+      WriteLabFile("success_time_out.superdex_lab", "{" + kScene + R"(,
+    "terminations": [{"name": "plan_won", "feature": "plan.won", "compare": "Above",
+                      "threshold": 0.5, "success": true, "timeOut": true}]
+  })");
+  EXPECT_FALSE(LoadLabFile(both.string(), config, error));
+  EXPECT_NE(
+      error.find(
+          "terminations[0] (plan_won): a termination ends the episode one way: timeOut or "
+          "success, not both"),
+      std::string::npos)
+      << error;
+}
+
 TEST(LabFileTest, LoadsCameraImages) {
   std::filesystem::path const path = WriteLabFile("images.superdex_lab", "{" + kScene + R"(,
     "images": [{"name": "bev_left", "camera": "image.bev_left", "format": 1,
@@ -1294,7 +1334,7 @@ TEST(LabFileTest, RefusesBadActionHoldsAndNoise) {
       {R"(, "actions": [{"controller": "arm", "noiseStd": -0.1}])",
        "noiseStd must be non-negative and finite"},
       {R"(, "actions": [{"controller": "arm", "command": "velocity", "noiseStd": 0.1}])",
-       "a velocity command takes scale and clip only"},
+       "a velocity command takes scale and clip or clipEach only"},
       {R"(, "actions": [{"controller": "arm", "deltaFrom": "measured", "substeps": true,)"
        R"( "noiseStd": 0.1}])",
        "without ema or noiseStd"},
@@ -1307,7 +1347,7 @@ TEST(LabFileTest, RefusesBadActionHoldsAndNoise) {
       {R"(, "actions": [{"controller": "hand", "targetConstraints": true}])",
        "for legacyParity labs only"},
       {R"(, "actions": [{"controller": "hand", "command": "effort", "targetConstraints": true}])",
-       "effort command takes scale and clip only"}};
+       "effort command takes scale and clip or clipEach only"}};
   for (auto const& [keys, expected] : cases) {
     std::filesystem::path const path =
         WriteLabFile("noise.superdex_lab", "{" + kScene + keys + "}");
@@ -1607,6 +1647,14 @@ TEST(LabFileTest, RejectsBadActionSlices) {
           R"({"controller": "arm", "scale": []})",
           R"({"controller": "arm", "scale": 1})",
           R"({"controller": "arm", "clip": 0})",
+          R"({"controller": "arm", "clipEach": [1, 0]})",
+          R"({"controller": "arm", "clip": 1, "clipEach": [1]})",
+          R"({"controller": "arm", "offset": "ref."})",
+          R"({"controller": "arm", "offset": ".out"})",
+          R"({"controller": "arm", "offset": "ref.out", "deltaFrom": "target"})",
+          R"({"controller": "arm", "offset": "ref.out", "closureMode": "binary"})",
+          R"({"controller": "arm", "command": "velocity", "offset": "ref.out"})",
+          R"({"controller": "arm", "stream": "traj", "clipEach": [1]})",
           R"({"controller": "arm", "softLimitFactor": 1.5})",
           R"({"controller": "arm", "ema": 0})",
           R"({"controller": "arm", "warmupS": -1})",
@@ -1630,6 +1678,23 @@ TEST(LabFileTest, RejectsBadActionSlices) {
         << body;
     EXPECT_FALSE(error.empty()) << body;
   }
+}
+
+// An absolute slice may take a component output as its offset and a clip per action value.
+TEST(LabFileTest, ReadsAnOffsetOutputAndAClipPerValue) {
+  std::string const body = "{" + kScene +
+      R"(, "actions": [{"controller": "arm", "offset": "ref.target", "clipEach": [0.5, 2]}]})";
+  LabConfig config;
+  std::string error;
+
+  ASSERT_TRUE(LoadLabFile(WriteLabFile("offset_output.superdex_lab", body).string(), config, error))
+      << error;
+
+  ASSERT_EQ(config.actions.size(), 1u);
+  EXPECT_EQ(config.actions[0].offset, "ref.target");
+  EXPECT_EQ(OffsetOutputOf(config.actions[0]), "ref.target");
+  EXPECT_EQ(config.actions[0].clipEach, (std::vector<mochi::real>{0.5, 2}));
+  EXPECT_FALSE(config.actions[0].clip);
 }
 
 // Arm actions as target deltas: each decision's move norm-clipped (maxStep), the target held

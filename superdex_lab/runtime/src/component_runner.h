@@ -89,12 +89,20 @@ class ComponentHost {
     return 0;
   }
   /// The effects (see StepContext).
-  virtual void Place(int object, mochi::TransformRT const& fromBase, mochi::Error& error) = 0;
+  virtual void Place(
+      int object,
+      mochi::TransformRT const& fromBase,
+      PlaceOptions const& options,
+      mochi::Error& error) = 0;
   /// Called instead of an effect given a value that is not finite; `what` names the component and
   /// the effect. The env ends the episode as non-finite at its next decision.
   virtual void RejectNonFinite(std::string /*what*/) {}
-  virtual void
-  Place(int object, std::string_view poseClass, uint64_t random, mochi::Error& error) = 0;
+  virtual void Place(
+      int object,
+      std::string_view poseClass,
+      uint64_t random,
+      PlaceOptions const& options,
+      mochi::Error& error) = 0;
   virtual void Push(int object, mochi::Real3 const& velocityChange, mochi::Error& error) = 0;
   /// Adds to the robot's free root velocity (see StepContext::PushRobot); by default refuses.
   virtual void
@@ -161,6 +169,32 @@ class ComponentHost {
       mochi::Span<mochi::real const> /*velocities*/,
       mochi::Error& error) {
     MOCHI_ERROR_SET(error, "this env cannot set joints");
+  }
+  /// A robot controller's id (see BindContext::Controller), or -1 with `error` set; the controller
+  /// of an id.
+  [[nodiscard]] virtual int ControllerId(std::string_view name, std::string& error) {
+    error = "this env has no robot controllers, such as " + std::string{name};
+    return -1;
+  }
+  [[nodiscard]] virtual robotics::ControllerBase* Controller(int /*id*/) {
+    return nullptr;
+  }
+  /// A contact body's id (see BindContext::ContactBody), or -1 with `error` set.
+  [[nodiscard]] virtual int ContactBody(std::string_view name, std::string& error) {
+    error = "this env has no contact bodies, such as " + std::string{name};
+    return -1;
+  }
+  /// Sets or clears the contact pairs of two contact bodies (see StepContext::SetContactPair and
+  /// ClearContactPair).
+  virtual void SetContactPair(
+      int /*a*/,
+      int /*b*/,
+      mochi::ContactPairParamsOverride const& /*params*/,
+      mochi::Error& error) {
+    MOCHI_ERROR_SET(error, "this env cannot override contact pairs");
+  }
+  virtual void ClearContactPair(int /*a*/, int /*b*/, mochi::Error& error) {
+    MOCHI_ERROR_SET(error, "this env cannot override contact pairs");
   }
 };
 

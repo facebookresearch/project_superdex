@@ -19,6 +19,7 @@
 #include <mochi_core/utils/span.h>
 #include <mochi_physics/mochi_physics.h>
 
+#include <cstddef>
 #include <functional>
 #include <optional>
 #include <vector>
@@ -51,8 +52,13 @@ class ActionSlice {
     /// One per action value.
     std::vector<mochi::real> scale;
     std::optional<mochi::real> clip;
+    /// Empty, or each action value's own clip, one per action value, in place of `clip`.
+    std::vector<mochi::real> clipEach;
     /// Absolute joint or closure inputs: one per input value.
     std::vector<mochi::real> offset;
+    /// Absolute joint or closure inputs: when set, the offset read at each decision in place of
+    /// `offset`, one value per input value (a component output, ActionSpec::offset).
+    std::function<mochi::Span<float const>()> offsetOutput;
     /// Joint or closure inputs: empty, or one per input value.
     std::vector<mochi::real> lower;
     std::vector<mochi::real> upper;
@@ -173,6 +179,13 @@ class ActionSlice {
   [[nodiscard]] mochi::Span<float const> Mapped(
       mochi::Span<float const> action,
       std::vector<float>& squared) const;
+  /* Action value `a`, the slice's `i`-th, clipped to [-clip, clip] or [-clipEach[i], clipEach[i]].
+   */
+  [[nodiscard]] mochi::real Clipped(float a, std::size_t i) const;
+  /* The offset output's values now (Params::offsetOutput), empty without one. */
+  [[nodiscard]] mochi::Span<float const> OffsetOutput() const;
+  /* An absolute slice's offset of input value `i`: `output`'s value, else Params::offset's. */
+  [[nodiscard]] mochi::real Offset(mochi::Span<float const> output, std::size_t i) const;
   /* An absolute closure in closureMode Binary or Signed (the offset unused), clamped to [0, 1]. */
   void ApplyClosureMode(mochi::Span<float const> action, std::vector<mochi::real>& held) const;
 

@@ -312,7 +312,8 @@ class ActionManager {
  public:
   /// Velocity or effort targets of a reference input's DOFs (mjlab's JointVelocityAction and
   /// JointEffortAction): each target is its scale times the action, which is first clamped to
-  /// [-clip, clip] when `clip` is set.
+  /// [-clip, clip] when `clip` is set, or value i to [-clipEach[i], clipEach[i]] when `clipEach`
+  /// is.
   struct JointCommand {
     enum class Target { Velocity, Effort };
     Target target = Target::Velocity;
@@ -322,6 +323,8 @@ class ActionManager {
     /// One per DOF.
     std::vector<mochi::real> scale;
     std::optional<mochi::real> clip;
+    /// Empty, or one per DOF.
+    std::vector<mochi::real> clipEach;
   };
   /// Writes controller `c`'s current input into `input` (see RobotControllers::CurrentInput).
   using CurrentInputFn = std::function<void(int c, std::vector<mochi::real>& input)>;

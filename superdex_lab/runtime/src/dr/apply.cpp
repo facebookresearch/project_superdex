@@ -216,15 +216,17 @@ Distribution Distribution::Parse(std::string_view spec, Error& error, std::strin
   Distribution d;
   if (!args.empty() && args.back().is<picojson::object>()) {
     for (auto const& [name, value] : args.back().get<picojson::object>()) {
-      if (name != "power") {
+      if (name != "power" && name != "clipSigma") {
         if (unknown != nullptr) {
           *unknown = name;
         }
-        MOCHI_ERROR_SET(error, "DR distribution: the only modifier is \"power\"");
+        MOCHI_ERROR_SET(
+            error, "DR distribution: the only modifiers are \"power\" and \"clipSigma\"");
       }
-      MOCHI_ERROR_IF(!IsNumber(value), error, "DR distribution: power must be a finite number");
+      MOCHI_ERROR_IF(
+          !IsNumber(value), error, "DR distribution: a modifier's value must be a finite number");
       MOCHI_ERROR_RETURN(error, {});
-      d._power = value.get<double>();
+      (name == "power" ? d._power : d._clipSigma) = value.get<double>();
     }
     args.pop_back();
   }
@@ -297,6 +299,11 @@ Distribution Distribution::Parse(std::string_view spec, Error& error, std::strin
     return {};
   }
   MOCHI_ERROR_IF(!ok, error, "DR distribution: wrong arguments for its kind");
+  MOCHI_ERROR_IF(
+      d._clipSigma != std::numeric_limits<double>::infinity() &&
+          (d._kind != Kind::Gaussian || !(d._clipSigma > 0.0)),
+      error,
+      "DR distribution: clipSigma bounds a gaussian's draws, and must be positive");
   MOCHI_ERROR_RETURN(error, {});
 
   bool const integerPower = d._power == std::floor(d._power);
@@ -378,7 +385,8 @@ void SampleDirection(uint64_t& state, double lo, double hi, Span<real> out) {
 
 bool Distribution::SameDraws(Distribution const& other) const {
   return _kind == other._kind && _scalar == other._scalar && _power == other._power &&
-      std::ranges::equal(_a, other._a) && std::ranges::equal(_b, other._b);
+      _clipSigma == other._clipSigma && std::ranges::equal(_a, other._a) &&
+      std::ranges::equal(_b, other._b);
 }
 
 double Distribution::Largest(int32_t component) const {
@@ -387,10 +395,14 @@ double Distribution::Largest(int32_t component) const {
   double high = _b[c];
   switch (_kind) {
     case Kind::Gaussian:
-      if (_b[c] > 0.0) {
-        return std::numeric_limits<double>::infinity();
-      }
       high = _a[c];
+      if (_b[c] > 0.0) {
+        if (_clipSigma == std::numeric_limits<double>::infinity()) {
+          return std::numeric_limits<double>::infinity();
+        }
+        low = _a[c] - _clipSigma * _b[c];
+        high = _a[c] + _clipSigma * _b[c];
+      }
       break;
     case Kind::Constant:
       high = _a[c];
@@ -426,7 +438,8 @@ void Distribution::Sample(uint64_t subSeed, DynamicArray<real>& out) const {
         x = std::exp(robotics::Uniform(state, std::log(_a[i]), std::log(_b[i])));
         break;
       case Kind::Gaussian:
-        x = _a[i] + _b[i] * robotics::Normal(state);
+        // An infinite clipSigma (none) leaves every normal draw as it is.
+        x = _a[i] + _b[i] * std::clamp(robotics::Normal(state), -_clipSigma, _clipSigma);
         break;
       case Kind::UniformInt:
         x = std::min(std::floor(robotics::Uniform(state, _a[i], _b[i] + 1.0)), _b[i]);

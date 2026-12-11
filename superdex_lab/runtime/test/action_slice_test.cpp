@@ -122,6 +122,54 @@ TEST(ActionSliceTest, JointsAreClippedClampedAndSmoothed) {
   EXPECT_FLOAT_EQ(held[1], 0.5 * -0.25);
 }
 
+TEST(ActionSliceTest, ClipEachClipsEachValueToItsOwnBound) {
+  ActionSlice::Params p = Joints();
+  p.scale = {2.0, 2.0};
+  p.clipEach = {0.25, 1.0};
+  ActionSlice const slice{p};
+  std::vector<real> held{0, 0};
+
+  Apply(slice, {-3.0f, 0.75f}, held);
+
+  EXPECT_EQ(held, (std::vector<real>{0.5 - 2.0 * 0.25, -0.5 + 2.0 * 0.75}));
+}
+
+// A translationOnly pose delta's clipEach bounds its 3 values; the rotation stays.
+TEST(ActionSliceTest, ClipEachBoundsATranslationOnlyDelta) {
+  ActionSlice::Params p = Pose(ActionSlice::From::Target);
+  p.translationOnly = true;
+  p.scale = {1.0, 1.0, 1.0};
+  p.clipEach = {0.01, 0.02, 0.03};
+  ActionSlice const slice{p};
+  std::vector<real> held = PoseInput(Real3{});
+
+  Apply(slice, {1.0f, -1.0f, 0.025f}, held, PoseInput(Real3{}));
+
+  std::vector<real> const expected = PoseInput(Real3{0.01f, -0.02f, 0.025f});
+  for (int i = 0; i < 7; ++i) {
+    EXPECT_NEAR(held[i], expected[i], 1e-6) << i;
+  }
+}
+
+// An absolute slice's offset output is read at each decision in place of its offset.
+TEST(ActionSliceTest, AnOffsetOutputIsReadAtEachDecision) {
+  std::vector<float> reference{1.0f, 2.0f};
+  ActionSlice::Params p = Joints();
+  p.scale = {0.5, 0.5};
+  p.offsetOutput = [&reference] {
+    return mochi::Span<float const>{reference.data(), reference.size()};
+  };
+  ActionSlice const slice{p};
+  std::vector<real> held{0, 0};
+
+  Apply(slice, {1.0f, -1.0f}, held);
+  EXPECT_EQ(held, (std::vector<real>{1.0 + 0.5, 2.0 - 0.5}));
+
+  reference = {-1.0f, 0.25f};
+  Apply(slice, {0.0f, 0.0f}, held);
+  EXPECT_EQ(held, (std::vector<real>{-1.0, 0.25}));
+}
+
 TEST(ActionSliceTest, WarmupHoldsTheFirstDecisions) {
   ActionSlice::Params p = Joints();
   p.warmupSteps = 2;

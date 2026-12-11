@@ -154,8 +154,9 @@ struct DepenetrationContactView {
 /// Steps and resets follow mjlab's ManagerBasedRlEnv. Each control step runs the physics substeps;
 /// stops at an error of the measurement graph or at a non-finite action, targets or state, sampling
 /// nothing more; samples the record features; stops at a termination's NaN feature; decides the
-/// outcome (the lab file's terminations or the task's failure criteria, then its success, then the
-/// time limit); evaluates the terms (see WriteTerms); snapshots the record row (records and
+/// outcome (failing terminations or the task's failure criteria, then success terminations, then
+/// the task's success criteria, then time-out terminations and the time limit; see
+/// TerminationSpec); evaluates the terms (see WriteTerms); snapshots the record row (records and
 /// component outputs); runs the components' Advance (interval events), also on the last step; runs
 /// their Update (the commands' compute); and samples the observation and critic features. Each
 /// reset restores the scene, places the objects, restores the components' outputs, writes the

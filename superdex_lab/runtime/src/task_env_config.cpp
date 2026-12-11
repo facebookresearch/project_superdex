@@ -220,10 +220,10 @@ std::string CheckActions(std::vector<ActionSpec> const& actions) {
     }
     // Any option of an input slice or a command beyond its controller and scale.
     bool const options = !a.command.empty() || !a.deltaFrom.empty() ||
-        a.offset != names::kOffsetInitial || a.clip || !a.maxStep.empty() || !a.maxLead.empty() ||
-        JointTargetClampOf(a) != names::kJointTargetClampNone || a.ema || a.warmupS != 0.0 ||
-        a.substeps || !a.closureMode.empty() || a.translationOnly || !a.frame.empty() ||
-        !a.workspace.empty() || a.maxTilt || !a.gainCommand.empty() ||
+        a.offset != names::kOffsetInitial || a.clip || !a.clipEach.empty() || !a.maxStep.empty() ||
+        !a.maxLead.empty() || JointTargetClampOf(a) != names::kJointTargetClampNone || a.ema ||
+        a.warmupS != 0.0 || a.substeps || !a.closureMode.empty() || a.translationOnly ||
+        !a.frame.empty() || !a.workspace.empty() || a.maxTilt || !a.gainCommand.empty() ||
         !a.gainPositionRamp.empty() || !a.gainRotationRampDeg.empty() || !a.actionMap.empty();
     if (!a.stream.empty() && a.posture.empty() &&
         (options || a.scale != std::vector<mochi::real>{1.0})) {
@@ -237,7 +237,7 @@ std::string CheckActions(std::vector<ActionSpec> const& actions) {
          !a.maxLead.empty() || JointTargetClampOf(a) != names::kJointTargetClampNone || a.ema ||
          a.warmupS != 0.0 || a.substeps || !a.closureMode.empty() || a.translationOnly ||
          !a.gainCommand.empty() || a.noiseStd != 0 || a.targetConstraints)) {
-      return at + "a " + a.command + " command takes scale and clip only";
+      return at + "a " + a.command + " command takes scale and clip or clipEach only";
     }
     if (!a.jointTargetClamp.empty() && a.jointTargetClamp != names::kJointTargetClampNone &&
         a.jointTargetClamp != names::kJointTargetClampLimits &&
@@ -254,12 +254,18 @@ std::string CheckActions(std::vector<ActionSpec> const& actions) {
     if (!a.deltaFrom.empty() && !fromTarget && a.deltaFrom != names::kDeltaFromMeasured) {
       return at + R"(deltaFrom must be "target", "measured", "filter" or "stop")";
     }
+    bool const outputOffset = !OffsetOutputOf(a).empty();
     if (a.offset != names::kOffsetInitial && a.offset != names::kOffsetZero &&
-        a.offset != names::kOffsetMidRange) {
-      return at + R"(offset must be "initial", "zero" or "mid_range")";
+        a.offset != names::kOffsetMidRange && !outputOffset) {
+      return at +
+          R"(offset must be "initial", "zero", "mid_range" or a component output "<instance>.<output>")";
     }
     if (a.offset == names::kOffsetMidRange && !a.deltaFrom.empty()) {
       return at + R"(offset "mid_range" is for absolute slices, without deltaFrom)";
+    }
+    if (outputOffset && (!a.deltaFrom.empty() || !a.closureMode.empty())) {
+      return at + "offset '" + a.offset +
+          "', a component output, is for absolute slices, without deltaFrom or closureMode";
     }
     if (a.scale.empty() || !std::all_of(a.scale.begin(), a.scale.end(), [](mochi::real s) {
           return std::isfinite(s);
@@ -269,6 +275,11 @@ std::string CheckActions(std::vector<ActionSpec> const& actions) {
     auto const fraction = [](std::optional<mochi::real> v) { return !v || (*v > 0 && *v <= 1); };
     if ((a.clip && !(*a.clip > 0)) || !fraction(a.ema) || !(a.warmupS >= 0.0)) {
       return at + "clip must be positive, ema in (0, 1], warmupS not negative";
+    }
+    if (!a.clipEach.empty() &&
+        (a.clip ||
+         !std::all_of(a.clipEach.begin(), a.clipEach.end(), [](mochi::real c) { return c > 0; }))) {
+      return at + "clipEach takes positive values, and replaces clip: set one of them";
     }
     if (!(a.noiseStd >= 0 && std::isfinite(a.noiseStd))) {
       return at + "noiseStd must be non-negative and finite";
@@ -604,8 +615,13 @@ std::string CheckParts(LabConfig const& config) {
     }
   }
   for (size_t i = 0; i < config.terminations.size(); ++i) {
-    if (config.terminations[i].name.empty() || config.terminations[i].feature.empty()) {
+    TerminationSpec const& t = config.terminations[i];
+    if (t.name.empty() || t.feature.empty()) {
       return "terminations[" + std::to_string(i) + "]: a termination needs a name and a feature";
+    }
+    if (t.timeOut && t.success) {
+      return "terminations[" + std::to_string(i) + "] (" + t.name +
+          "): a termination ends the episode one way: timeOut or success, not both";
     }
   }
   names.clear();
@@ -1094,6 +1110,13 @@ std::string_view JointTargetClampOf(ActionSpec const& slice) {
   }
   return slice.clampToLimits && !slice.deltaFrom.empty() ? names::kJointTargetClampLimits
                                                          : names::kJointTargetClampNone;
+}
+
+std::string_view OffsetOutputOf(ActionSpec const& slice) {
+  std::string_view const offset = slice.offset;
+  std::size_t const dot = offset.find('.');
+  return dot == std::string_view::npos || dot == 0 || dot + 1 == offset.size() ? std::string_view{}
+                                                                               : offset;
 }
 
 std::string CheckLabConfig(LabConfig& config) {
