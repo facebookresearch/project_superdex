@@ -113,6 +113,7 @@ set_target_properties(superdex_recorder_core PROPERTIES POSITION_INDEPENDENT_COD
 add_library(superdex_recorder_banks STATIC
     src/actor_binding.h
     src/episode_restorer.cpp
+    src/formatted_error.h
     src/frame_bank.cpp
     include/superdex_recorder/episode_restorer.h
     include/superdex_recorder/frame_bank.h
@@ -142,10 +143,10 @@ set_target_properties(superdex_recorder_physics PROPERTIES POSITION_INDEPENDENT_
 # Reads episodes without Rerun: it needs only the Arrow library that the Rerun SDK builds.
 add_library(superdex_recorder_reader STATIC
     src/episode_reader.cpp
+    src/formatted_error.h
     src/rrd_chunks.cpp
     src/rrd_chunks.h
     include/superdex_recorder/episode_reader.h
-    include/superdex_recorder/formatted_error.h
 )
 target_include_directories(superdex_recorder_reader PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
 target_link_libraries(superdex_recorder_reader PUBLIC mochi_core PRIVATE rerun_arrow_target superdex_recorder_lz4)

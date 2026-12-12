@@ -18,7 +18,7 @@
 
 #include "actor_binding.h"
 
-#include <superdex_recorder/formatted_error.h>
+#include "formatted_error.h"
 
 #include <mochi_core/utils/quaternion_utils.h>
 #include <mochi_physics/mochi_physics_experimental.h>

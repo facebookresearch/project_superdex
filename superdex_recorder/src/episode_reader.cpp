@@ -18,7 +18,7 @@
 
 #include "rrd_chunks.h"
 
-#include <superdex_recorder/formatted_error.h>
+#include "formatted_error.h"
 
 #include <algorithm>
 #include <map>

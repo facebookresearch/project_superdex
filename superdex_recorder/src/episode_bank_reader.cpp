@@ -24,7 +24,7 @@
 
 #include "actor_binding.h"
 
-#include <superdex_recorder/formatted_error.h>
+#include "formatted_error.h"
 
 #include <algorithm>
 #include <cmath>

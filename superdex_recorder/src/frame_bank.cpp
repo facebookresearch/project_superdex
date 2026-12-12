@@ -16,7 +16,7 @@
 
 #include <superdex_recorder/frame_bank.h>
 
-#include <superdex_recorder/formatted_error.h>
+#include "formatted_error.h"
 
 #include <mochi_core/utils/reflection.h>
 
