@@ -1236,19 +1236,18 @@ void EditObjectSizePerAxis(Real3 const& s, mochi::prefab::ScenePrefab& prefab, E
         "rotation, shapeRotation or renderModelRotation) and no explicit momentOfInertia");
   }
   MOCHI_ERROR_RETURN(error);
+  real const volumeScale = s[0] * s[1] * s[2];
   for (mochi::prefab::RigidActorPrefab& actor : prefab.actors.rigid) {
     for (int k = 0; k < 3; ++k) {
       actor.scale[k] *= s[k];
       actor.shapeTranslation[k] *= s[k];
       actor.translation[k] *= s[k];
-      actor.renderModelScale[k] *= s[k];
       actor.renderModelTranslation[k] *= s[k];
-      if (actor.centerOfMass) {
-        (*actor.centerOfMass)[k] *= s[k];
-      }
     }
-    if (!actor.mass) {
-      *actor.density /= s[0] * s[1] * s[2];
+    if (actor.mass) {
+      *actor.mass /= volumeScale;
+    } else {
+      *actor.density /= volumeScale;
     }
   }
 }

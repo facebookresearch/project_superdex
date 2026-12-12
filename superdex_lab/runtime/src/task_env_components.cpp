@@ -450,8 +450,45 @@ int TaskEnv::Impl::ContactBody(std::string_view name, std::string& error) {
     error = std::string{name} + " has no actor with contact parameters";
     return -1;
   }
+  std::sort(actors.begin(), actors.end(), [](Actor const* a, Actor const* b) {
+    return a->GetHandle() < b->GetHandle();
+  });
+  actors.erase(std::unique(actors.begin(), actors.end()), actors.end());
+  for (std::size_t i = 0; i < contactBodies.size(); ++i) {
+    if (contactBodies[i] == actors) {
+      return static_cast<int>(i);
+    }
+  }
   contactBodies.push_back(std::move(actors));
   return static_cast<int>(contactBodies.size()) - 1;
+}
+
+void TaskEnv::Impl::SnapshotContactPairs(Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  for (std::size_t i = 0; i < contactBodies.size(); ++i) {
+    for (std::size_t j = i + 1; j < contactBodies.size(); ++j) {
+      for (Actor const* const x : contactBodies[i]) {
+        for (Actor const* const y : contactBodies[j]) {
+          if (x == y) {
+            continue;
+          }
+          ActorHandle const hx = x->GetHandle();
+          ActorHandle const hy = y->GetHandle();
+          std::pair<ActorHandle, ActorHandle> const pair =
+              hx < hy ? std::pair{hx, hy} : std::pair{hy, hx};
+          if (builtPairs.contains(pair)) {
+            continue;
+          }
+          std::optional<ContactPairParamsOverride> built;
+          if (scene->HasContactPairParamsOverride(pair.first, pair.second, error)) {
+            built = scene->GetContactPairParamsOverride(pair.first, pair.second, error);
+          }
+          MOCHI_ERROR_RETURN(error);
+          builtPairs.emplace(pair, built);
+        }
+      }
+    }
+  }
 }
 
 std::vector<std::pair<ActorHandle, ActorHandle>>
@@ -468,14 +505,11 @@ TaskEnv::Impl::ChangedPairs(int a, int b, Error& error) {
       ActorHandle const hy = y->GetHandle();
       std::pair<ActorHandle, ActorHandle> const pair =
           hx < hy ? std::pair{hx, hy} : std::pair{hy, hx};
-      if (!builtPairs.contains(pair)) {
-        std::optional<ContactPairParamsOverride> built;
-        if (scene->HasContactPairParamsOverride(pair.first, pair.second, error)) {
-          built = scene->GetContactPairParamsOverride(pair.first, pair.second, error);
-        }
-        MOCHI_ERROR_RETURN(error, {});
-        builtPairs.emplace(pair, built);
-      }
+      MOCHI_ERROR_IF(
+          !builtPairs.contains(pair),
+          error,
+          "contact pair baseline was not snapshotted at env build time");
+      MOCHI_ERROR_RETURN(error, {});
       changedPairs.insert(pair);
       pairs.push_back(pair);
     }

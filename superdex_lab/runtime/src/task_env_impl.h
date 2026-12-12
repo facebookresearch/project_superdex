@@ -986,10 +986,10 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   /// The contact bodies components bound (ComponentHost::ContactBody), by id: each its actors that
   /// have contact parameters.
   std::vector<std::vector<Actor*>> contactBodies;
-  /// Each actor pair (the lower handle first) a component set or cleared in the env's life, with
-  /// its override when the env was built (none for no override), read before its first change; and
-  /// the pairs changed since the last reset, which the next reset returns to it. Keyed by handle,
-  /// so that their order does not depend on where the actors live in memory.
+  /// Each actor pair (the lower handle first) between distinct bound contact bodies, with its
+  /// override when the env was built (none for no override), snapshotted after startup DR and
+  /// before any reset; and the pairs changed since the last reset, which the next reset returns to
+  /// it. Keyed by handle, so that their order does not depend on where the actors live in memory.
   std::map<std::pair<ActorHandle, ActorHandle>, std::optional<mochi::ContactPairParamsOverride>>
       builtPairs;
   std::set<std::pair<ActorHandle, ActorHandle>> changedPairs;
@@ -1779,10 +1779,13 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
       override;
   void ClearContactPair(int a, int b, Error& error) override;
 
-  /* Each actor pair of contact bodies `a` and `b` (two bodies), the lower handle first, its
-     override when the env was built recorded (builtPairs) and the pair marked changed; empty with
-     `error` set for one body twice. */
+  /* Each actor pair of contact bodies `a` and `b` (two bodies), the lower handle first, marked
+     changed; empty with `error` set for one body twice. */
   std::vector<std::pair<ActorHandle, ActorHandle>> ChangedPairs(int a, int b, Error& error);
+
+  /* Snapshots the build-time override of every pair between distinct bound contact bodies, after
+     SetContactPairs and startup DR and before any reset or episodic DR runs. */
+  void SnapshotContactPairs(Error& error);
 
   /* Returns every actor pair changed since the last reset (changedPairs) to its override when the
      env was built, at the start of a reset. */

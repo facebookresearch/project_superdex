@@ -2546,6 +2546,10 @@ bool TaskEnv::Build(
   if (!status.IsOK()) {
     return Refuse(error, "dr: " + (drDetail.empty() ? status.GetDescription() : drDetail));
   }
+  s.SnapshotContactPairs(status);
+  if (!status.IsOK()) {
+    return Refuse(error, std::string{"contact pairs: "} + status.GetDescription());
+  }
   // The startup values, which `dr.<key>` reads from the first reset's events on.
   s.SetDrValues(DREpisode{});
 

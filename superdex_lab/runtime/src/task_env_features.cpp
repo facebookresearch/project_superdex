@@ -359,6 +359,7 @@ void TaskEnv::Impl::AddLinkFeatures(RobotUnit const& unit, FeatureScene& feature
     Actor* const link = scene->GetActor(links[l]);
     std::string const name = u->prefix + std::string{std::string_view{shape.linkNames[l]}};
     featureScene.links.emplace_back(name, link);
+    featureScene.linkWorldFromBase.emplace(link, [u] { return u->WorldFromFrame(); });
     featureScene.poses.emplace(name, [u, link] { return u->FromFrame(link->GetRootTransform()); });
     featureScene.velocities.emplace(name, [u, link] { return u->TwistFromBase(link, {}); });
   }

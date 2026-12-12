@@ -893,6 +893,7 @@ FeatureReader ContactForceReader(
     std::string_view other,
     ForceForm form,
     FeatureScene const& scene,
+    std::function<mochi::TransformRT()> base,
     FeatureOptions const& options,
     std::string& error);
 
@@ -1385,12 +1386,15 @@ FeatureReader LinkSetReader(
     links.push_back(actor);
     if (StartsWith(rest, kContactForcePrefix) || StartsWith(rest, kContactForceFromBasePrefix)) {
       bool const fromBase = StartsWith(rest, kContactForceFromBasePrefix);
+      auto const linkBase = scene.linkWorldFromBase.find(actor);
       parts.push_back(ContactForceReader(
           name,
           {actor},
           rest.substr(fromBase ? kContactForceFromBasePrefix.size() : kContactForcePrefix.size()),
           fromBase ? ForceForm::FromBase : ForceForm::Norm,
           scene,
+          linkBase != scene.linkWorldFromBase.end() && linkBase->second ? linkBase->second
+                                                                        : scene.worldFromBase,
           options,
           error));
       if (!parts.back()) {
@@ -1442,6 +1446,7 @@ FeatureReader ContactForceReader(
     std::string_view other,
     ForceForm form,
     FeatureScene const& scene,
+    std::function<mochi::TransformRT()> base,
     FeatureOptions const& options,
     std::string& error) {
   if (!options.record) {
@@ -1479,11 +1484,11 @@ FeatureReader ContactForceReader(
               out[0] = sum(force) ? static_cast<float>(mochi::Norm(force)) : 0.0f;
             }};
   }
-  if (!scene.worldFromBase) {
+  if (!base) {
     error = "'" + std::string{name} + "' needs the base frame, which the env does not offer";
     return {};
   }
-  return {3, [sum, base = scene.worldFromBase](mochi::Span<float> out) {
+  return {3, [sum, base = std::move(base)](mochi::Span<float> out) {
             mochi::Real3 force{};
             mochi::Real3 const fromBase =
                 sum(force) ? base().GetRotation().GetConjugate() * force : mochi::Real3{};
@@ -1615,8 +1620,13 @@ FeatureReader MakeFeatureReader(
   // A robot link's, else a task object's, contact feature.
   std::string_view linkRest;
   mochi::Actor* contactActor = nullptr;
+  std::function<mochi::TransformRT()> contactBase = scene.worldFromBase;
   if (auto const link = MatchPrefix(scene.links, name, linkRest); link != scene.links.end()) {
     contactActor = link->second;
+    if (auto const found = scene.linkWorldFromBase.find(contactActor);
+        found != scene.linkWorldFromBase.end() && found->second) {
+      contactBase = found->second;
+    }
   } else if (auto const object = MatchPrefix(scene.objects, name, linkRest);
              object != scene.objects.end()) {
     contactActor = object->second;
@@ -1634,6 +1644,7 @@ FeatureReader MakeFeatureReader(
         linkRest.substr(kContactForcePrefix.size()),
         ForceForm::Norm,
         scene,
+        std::move(contactBase),
         options,
         error);
   }
@@ -1644,6 +1655,7 @@ FeatureReader MakeFeatureReader(
         linkRest.substr(kContactForceFromBasePrefix.size()),
         ForceForm::FromBase,
         scene,
+        std::move(contactBase),
         options,
         error);
   }

@@ -277,6 +277,9 @@ struct FeatureScene {
   std::vector<float> const* previousAction = nullptr;
   /// The base frame's pose in the world, for features in world axes.
   std::function<mochi::TransformRT()> worldFromBase;
+  /// Each robot link actor's owning slot base frame in the world, for `contact_force_from_base`
+  /// on multi-slot robots whose slots have different base rotations; falls back to `worldFromBase`.
+  std::map<mochi::Actor const*, std::function<mochi::TransformRT()>, std::less<>> linkWorldFromBase;
   /// The episode's progress, for `episode.progress`, and its decisions so far, for
   /// `episode.step`; null when the env offers none.
   std::function<double()> progress;

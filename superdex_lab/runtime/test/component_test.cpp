@@ -923,14 +923,68 @@ TEST_F(ComponentTest, AContactPairNeedsTwoKnownBodies) {
     EXPECT_NE(unknown.BuildError().find("the task has no object 'nope'"), std::string::npos)
         << unknown.BuildError();
   }
-  config.commands = {Spec("pairs", "pair_switch", R"({"same": true})")};
-  ComponentTestBed same{config, kTestKinds};
-  ASSERT_TRUE(same.Built()) << same.BuildError();
+  {
+    config.commands = {Spec("pairs", "pair_switch", R"({"same": true})")};
+    ComponentTestBed same{config, kTestKinds};
+    ASSERT_TRUE(same.Built()) << same.BuildError();
 
-  mochi::Error error;
-  same.Env().Reset(0, error);
+    mochi::Error error;
+    same.Env().Reset(0, error);
 
-  EXPECT_FALSE(error.IsOK());
+    EXPECT_FALSE(error.IsOK());
+  }
+
+  // Two separate ContactBody("cube") bindings must deduplicate to the same body ID and fail.
+  LabConfig dupConfig = config;
+  dupConfig.commands = {Spec("pairs", "pair_switch", R"({"body": "cube", "other": "cube"})")};
+  ComponentTestBed dup{dupConfig, kTestKinds};
+  ASSERT_TRUE(dup.Built()) << dup.BuildError();
+
+  mochi::Error dupError;
+  dup.Env().Reset(0, dupError);
+
+  EXPECT_FALSE(dupError.IsOK());
+}
+
+// builtPairs is snapshotted at build time (before episodic DR), so ClearContactPair and
+// RestoreContactPairs restore the build-time override instead of freezing and leaking episode 0's
+// episodic pair_contact DR draw.
+TEST_F(ComponentTest, AContactPairClearAndResetDoNotLeakEpisodicPairContactDr) {
+  std::string const pairTarget = std::string{"pair/spawn/cube|bot/fr3_2f85/links/"} + kTip;
+  ContactPairSpec lab{.pair = pairTarget};
+  lab.params.penaltyCoefficient = static_cast<mochi::real>(2e5);
+  config.contactPairs = {lab};
+  config.events = {
+      {"ep_friction",
+       "randomize_field",
+       R"({"field": "pair_contact.coulombFrictionCoefficient", "target": ")" + pairTarget +
+           R"(", "temporal": "reset", "distribution": ["uniform", 0.5, 0.9]})"}};
+  // On episode 0 decision 1, SetContactPair then ClearContactPair; build-time override has no
+  // coulombFrictionCoefficient, so ClearContactPair must restore lab.params rather than ep 0's DR.
+  config.commands = {
+      Spec("pairs", "pair_switch", PairSwitchParams(R"(, "clear": true, "decision": 1)"))};
+  ComponentTestBed bed{config, kTestKinds};
+  ASSERT_TRUE(bed.Built()) << bed.BuildError();
+
+  bed.Reset(0);
+  std::optional<mochi::ContactPairParamsOverride> const afterReset0 = CubeTipOverride(bed.Env());
+  ASSERT_TRUE(afterReset0.has_value());
+  ASSERT_TRUE(afterReset0->coulombFrictionCoefficient.has_value());
+  mochi::real const ep0Friction = *afterReset0->coulombFrictionCoefficient;
+  EXPECT_GE(ep0Friction, static_cast<mochi::real>(0.5));
+  EXPECT_LE(ep0Friction, static_cast<mochi::real>(0.9));
+
+  bed.Step();
+  EXPECT_EQ(CubeTipOverride(bed.Env()), lab.params);
+
+  // Across a reset, episode 1 gets its own fresh episodic DR draw on top of build-time lab.params.
+  bed.Reset(1);
+  std::optional<mochi::ContactPairParamsOverride> const afterReset1 = CubeTipOverride(bed.Env());
+  ASSERT_TRUE(afterReset1.has_value());
+  EXPECT_EQ(afterReset1->penaltyCoefficient, lab.params.penaltyCoefficient);
+  EXPECT_FALSE(afterReset1->frictionFalloffVel.has_value());
+  ASSERT_TRUE(afterReset1->coulombFrictionCoefficient.has_value());
+  EXPECT_NE(*afterReset1->coulombFrictionCoefficient, ep0Friction);
 }
 
 // A startup DR entry's values are the feature "dr.<entry name>", whole and from the first reset's
@@ -955,12 +1009,15 @@ TEST_F(ComponentTest, AComponentReadsAStartupDrEntrysValuesByItsName) {
 }
 
 /* The Lift lab's gripper slice: absolute, its offset `offset`, its clipEach `clipEach`. */
-void SetGripperSlice(LabConfig& config, std::string offset, std::vector<mochi::real> clipEach) {
+void SetGripperSlice(
+    LabConfig& config,
+    std::string const& offset,
+    std::vector<mochi::real> const& clipEach) {
   for (ActionSpec& action : config.actions) {
     if (action.controller == "end_effector") {
-      action.offset = std::move(offset);
+      action.offset = offset;
       action.scale = {0.4};
-      action.clipEach = std::move(clipEach);
+      action.clipEach = clipEach;
     }
   }
 }

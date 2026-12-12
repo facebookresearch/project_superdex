@@ -379,7 +379,9 @@ TEST(DrPrefabEditTest, ObjectSizeScaleRefusesPrefabsWithConstraintsOrControllers
 }
 
 // Three scales stretch a prefab's rigid actors along the prefab's axes about its origin: their
-// positions, shapes, render models and centers of mass, a density keeping the actor's mass.
+// positions, shapes and translations, leaving renderModelScale and centerOfMass alone because
+// Mochi's prefab loader multiplies both by actor.scale, and dividing mass or density by the volume
+// scale to keep the spawned mass unchanged.
 TEST(DrPrefabEditTest, ObjectSizeScaleTakesOneScalePerPrefabAxis) {
   FieldFamily const* body = nullptr;
   for (FieldFamily const& family : BuiltinFields()) {
@@ -392,6 +394,7 @@ TEST(DrPrefabEditTest, ObjectSizeScaleTakesOneScalePerPrefabAxis) {
   std::array<real, 3> const scales{2_r, 3_r, 4_r};
   Real3 const translation{0.1_r, 0.2_r, 0.3_r};
   Real3 const shapeTranslation{0.01_r, 0.02_r, 0.03_r};
+  Real3 const renderTranslation{0.04_r, 0.05_r, 0.06_r};
   prefab::ScenePrefab scene;
   scene.actors.rigid.emplace_back();
   prefab::RigidActorPrefab& actor = scene.actors.rigid.back();
@@ -400,20 +403,30 @@ TEST(DrPrefabEditTest, ObjectSizeScaleTakesOneScalePerPrefabAxis) {
   actor.scale = Real3{0.5_r, 0.5_r, 0.5_r};
   actor.shapeTranslation = shapeTranslation;
   actor.renderModelScale = Real3{10_r, 10_r, 10_r};
+  actor.renderModelTranslation = renderTranslation;
   actor.centerOfMass = Real3{0.001_r, 0.001_r, 0.001_r};
 
   body->editObject(entry, "shape_scale", {scales.data(), scales.size()}, scene, ExpectOK{});
 
   prefab::RigidActorPrefab const& scaled = scene.actors.rigid.front();
+  prefab::ModelPlacement const renderPlacement = prefab::GetRenderModelPlacement(scaled, 1_r);
   for (int k = 0; k < 3; ++k) {
     real const s = scales[k];
     EXPECT_NEAR(scaled.translation[k], translation[k] * s, 1e-6) << k;
     EXPECT_NEAR(scaled.scale[k], 0.5_r * s, 1e-6) << k;
     EXPECT_NEAR(scaled.shapeTranslation[k], shapeTranslation[k] * s, 1e-6) << k;
-    EXPECT_NEAR(scaled.renderModelScale[k], 10_r * s, 1e-5) << k;
-    EXPECT_NEAR((*scaled.centerOfMass)[k], 0.001_r * s, 1e-7) << k;
+    EXPECT_NEAR(scaled.renderModelScale[k], 10_r, 1e-5) << k;
+    EXPECT_NEAR(renderPlacement.scale[k], 10_r * 0.5_r * s, 1e-5) << k;
+    EXPECT_NEAR(scaled.renderModelTranslation[k], renderTranslation[k] * s, 1e-6) << k;
+    EXPECT_NEAR((*scaled.centerOfMass)[k], 0.001_r, 1e-7) << k;
   }
   EXPECT_NEAR(*scaled.density, 960.0 / 24.0, 1e-4);
+
+  prefab::ScenePrefab withMass;
+  withMass.actors.rigid.emplace_back();
+  withMass.actors.rigid.back().mass = 2.4_r;
+  body->editObject(entry, "shape_scale", {scales.data(), scales.size()}, withMass, ExpectOK{});
+  EXPECT_NEAR(*withMass.actors.rigid.front().mass, 2.4 / 24.0, 1e-6);
 }
 
 // Three scales refuse an actor turned from the prefab's axes or with an explicit inertia, which a
@@ -691,6 +704,84 @@ class DrSceneTest : public testing::Test {
 };
 
 } // namespace
+
+// Spawn-level check for per-axis body.shape_scale: rendered model scale, shape AABB dimensions,
+// and local center of mass each scale 1x along the chosen axes (not s^2), while spawned mass stays
+// unchanged for both explicit-mass and density-based prefabs.
+TEST_F(DrSceneTest, ObjectSizeScalePerAxisScalesSpawnedRenderModelComAndKeepsMass) {
+  FieldFamily const* body = nullptr;
+  for (FieldFamily const& family : BuiltinFields()) {
+    if (family.name == "body") {
+      body = &family;
+    }
+  }
+  ASSERT_NE(body, nullptr);
+  Entry const entry{};
+  std::array<real, 3> const scales{2_r, 3_r, 4_r};
+  std::unique_ptr<World> const world = Load({});
+  Scene* const mochiScene = world->scene->GetScene();
+
+  for (bool const useExplicitMass : {true, false}) {
+    SCOPED_TRACE(useExplicitMass ? "explicit_mass" : "density");
+    auto const configure = [useExplicitMass](prefab::ScenePrefab& p) {
+      ASSERT_EQ(p.actors.rigid.size(), 1u);
+      prefab::RigidActorPrefab& a = p.actors.rigid.front();
+      a.scale = Real3{0.5_r, 0.5_r, 0.5_r};
+      a.shapeTranslation = Real3{0.02_r, 0.04_r, 0.06_r};
+      a.renderModelScale = Real3{2_r, 2_r, 2_r};
+      a.renderModelTranslation = Real3{0.01_r, 0.02_r, 0.03_r};
+      if (useExplicitMass) {
+        a.mass = 0.8_r;
+        a.density.reset();
+      } else {
+        a.mass.reset();
+        a.density = 960_r;
+      }
+    };
+    std::string const tag = useExplicitMass ? "mass" : "density";
+    Span<ActorHandle const> const nominalHandles = world->scene->SpawnEditedPrefabInstance(
+        "nominal_" + tag,
+        "sphere",
+        TransformRT(Quaternion::Identity(), Real3{0_r, 1_r, 1_r}),
+        [&](prefab::ScenePrefab& p, Error&) { configure(p); },
+        ExpectOK{});
+    Span<ActorHandle const> const scaledHandles = world->scene->SpawnEditedPrefabInstance(
+        "scaled_" + tag,
+        "sphere",
+        TransformRT(Quaternion::Identity(), Real3{1_r, 1_r, 1_r}),
+        [&](prefab::ScenePrefab& p, Error& editError) {
+          configure(p);
+          body->editObject(entry, "shape_scale", {scales.data(), scales.size()}, p, editError);
+        },
+        ExpectOK{});
+    ASSERT_EQ(nominalHandles.size(), 1u);
+    ASSERT_EQ(scaledHandles.size(), 1u);
+    Actor const* const nominal = mochiScene->GetActor(nominalHandles[0]);
+    Actor const* const scaled = mochiScene->GetActor(scaledHandles[0]);
+
+    real const nominalMass = nominal->GetMass(ExpectOK{});
+    EXPECT_NEAR(scaled->GetMass(ExpectOK{}), nominalMass, 1e-5 * nominalMass);
+
+    Real3 const nominalCom = nominal->GetRigidCenterOfMassLocal(ExpectOK{});
+    Real3 const scaledCom = scaled->GetRigidCenterOfMassLocal(ExpectOK{});
+    Real3 const nominalSize = nominal->GetAabbLocal(ExpectOK{}).GetSize();
+    Real3 const scaledSize = scaled->GetAabbLocal(ExpectOK{}).GetSize();
+    RenderModelParams const nominalRender = nominal->GetRenderModel(ExpectOK{});
+    RenderModelParams const scaledRender = scaled->GetRenderModel(ExpectOK{});
+    for (int k = 0; k < 3; ++k) {
+      real const s = scales[k];
+      EXPECT_NEAR(scaledCom[k], nominalCom[k] * s, 1e-5) << k;
+      EXPECT_GT(nominalSize[k], 0_r) << k;
+      EXPECT_NEAR(scaledSize[k], nominalSize[k] * s, 1e-4 * nominalSize[k] * s) << k;
+      EXPECT_NEAR(scaledRender.scale[k], nominalRender.scale[k] * s, 1e-5) << k;
+      EXPECT_NEAR(
+          scaledRender.actorFromModel.GetTranslation()[k],
+          nominalRender.actorFromModel.GetTranslation()[k] * s,
+          1e-5)
+          << k;
+    }
+  }
+}
 
 TEST_F(DrSceneTest, LinkSelectorsTakeAlternatives) {
   std::unique_ptr<World> world = Load({Make(
