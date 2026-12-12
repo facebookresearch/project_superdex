@@ -1,7 +1,7 @@
 {
   "metadata": {
     "name": "Baoding balls, Tianji M6 side mount, SETTLED start for Wuji Hand 2.2 skinned with rigid tips",
-    "description": "The Tianji M6 + Wuji Hand 2 beta1 task with both balls spawned at rest on the side-mounted Tianji M6 with Wuji Hand 2.2 skinned with rigid tips (wuji22/bots/tianji_m6_wuji22_parity_right_skinned_rigid_tips). Re-settled 11 Dec 2026 under the physics of master 6493ae04: superdex_lab_cli step on baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled (train variant, zero action, 100 decisions) from the previous start; each ball's position at decision 100 relative to the hand's base link, placed back at the reset pose. At rest ball_b's weight deflects the thumb, so ball_b then takes the position the lab's resetDepenetration block projects it to against the undeflected thumb (0.79 mm), and ball_a is moved 0.46 mm horizontally away from ball_b so the balls are 40.20 mm apart. Chosen by a rule fixed before the candidates were run: balls at least 40 mm apart, no ball-hand overlap at step 0 (the block projects nothing), and at zero action over decisions 1-25 every ball within 2.0 mm and 0.07 m/s of its start relative to the hand. The start it replaces put the balls 2.15 mm into each other and let them drop about 2 mm. Ball orientation, physics rate and time limit are the registered task's."
+    "description": "The Tianji M6 + Wuji Hand 2 beta1 task with both balls spawned at their settled rest on the side-mounted Tianji M6 with Wuji Hand 2.2 skinned with rigid tips (wuji22/bots/tianji_m6_wuji22_parity_right_skinned_rigid_tips), instead of the beta1 rest the registered spawn carries. Measured as for the skinned Wuji Hand 2.2 task: superdex_lab_cli step on the rigid-tips lab (eval variant, zero action, 150 decisions, balls dropped from 20 mm above the registered spawn), taken relative to the TCP so the arm's sag under load is not baked into the spawn, then raised by 1.4 mm and ball_b moved a further 3.5 mm out of the rigid thumb pad (link_07_thumb_pad) along the step-0 contact normal (world [0.080, -0.046, -0.996]; at rest the ball's weight deflects the thumb, so the resting ball sits 3.0 mm into the undeflected pad at step 0), so that no ball penetrates any collider at step 0 (checked with superdex_lab_cli step --contacts-out). Ball orientation, physics rate and time limit are the registered task's."
   },
   "physicsHz": 200,
   "timeLimitS": 10.0,
@@ -11,9 +11,9 @@
       "prefabName": "ball",
       "parentFromSpawn": {
         "translation": [
-          0.633466,
-          -0.053021,
-          0.121555
+          0.633311,
+          -0.047827,
+          0.122482
         ],
         "rotation": [
           -1.9312e-05,
@@ -28,9 +28,9 @@
       "prefabName": "ball",
       "parentFromSpawn": {
         "translation": [
-          0.664501,
-          -0.048491,
-          0.146701
+          0.657301,
+          -0.041893,
+          0.151155
         ],
         "rotation": [
           -1.9312e-05,
