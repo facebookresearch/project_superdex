@@ -136,7 +136,7 @@ class RunConfig:
     never) on `eval_episodes` fixed episodes, and recordings of every `record_every`-th checkpoint
     (0: never; common/record_worker.py): `record_episodes` play-variant episodes of at most
     `record_seconds` (0: the lab's), as a replay bundle too with `record_bundle` and an mp4 with
-    `record_video`."""
+    `record_video`. `eval_envs` sets evaluation parallelism independently of training streams."""
 
     record: list[str] = field(default_factory=list)
     action_scale: list[tuple[int, float]] = field(default_factory=list)
@@ -150,10 +150,12 @@ class RunConfig:
     record_video: bool = False
     logical_training_streams: int = 0
     """Fixed number of startup DR streams; 0 keeps legacy slot/rank seeding."""
+    eval_envs: int = 0
+    """Simultaneous evaluation envs per rank; 0 uses the Collector worker count."""
 
     def __post_init__(self) -> None:
-        if self.eval_every < 0 or self.eval_episodes < 1:
-            raise ValueError("invalid evaluation cadence")
+        if self.eval_every < 0 or self.eval_episodes < 1 or self.eval_envs < 0:
+            raise ValueError("invalid evaluation cadence or environment count")
         if self.record_every < 0 or self.record_episodes < 1 or self.record_seconds < 0:
             raise ValueError("invalid recording cadence")
         if not 0 <= self.logical_training_streams < (1 << 31):
@@ -376,6 +378,8 @@ class Runner:
         overlap_update: bool = False,
         event_timeout_s: float = EVENT_TIMEOUT_S,
         hang_dump_s: float = 0.0,
+        *,
+        eval_envs: int | None = None,
     ) -> None:
         """Trains `algorithm` on `num_envs` streams of `collector`'s env, of lab `task` (its name). Every window gives each
         env `steps_per_env` decisions; with a `budget`, windows instead stop once the ranks
@@ -386,6 +390,10 @@ class Runner:
         evaluate, save) without progress that long dumps the stacks, once, and the run goes on
         (see common/hang.py); 0 for never."""
         self.task, self.cfg, self.collector = task, cfg, collector
+        if eval_envs is None:
+            eval_envs = min(cfg.eval_envs, cfg.eval_episodes)
+        if eval_envs:
+            collector.set_eval_envs(eval_envs)
         # The lab this rank runs among the run's labs, and the labs' names (evaluate).
         self.lab_index = 0
         self.lab_names = [task]
@@ -425,7 +433,7 @@ class Runner:
         )
         self.recipe = recipe
         self.stream_open = False
-        """Training streams open at the first window."""
+        """Whether the Collector has reserved its training streams."""
         self.allocated_episodes = 0
         """Training episode IDs this rank allocated, from its first: a resume opens past them."""
         self.last_grid: Grid | None = None
@@ -507,6 +515,20 @@ class Runner:
         if begin is not None:
             begin(iteration)
 
+    def _open_stream(self) -> None:
+        if self.stream_open:
+            return
+        if self.cfg.logical_training_streams:
+            self.collector.open_stream(
+                self.first_episode,
+                self.num_envs,
+                episode_stride=self.episode_stride,
+                logical_streams=self.cfg.logical_training_streams,
+            )
+        else:
+            self.collector.open_stream(self.first_episode, self.num_envs)
+        self.stream_open = True
+
     def _start_window(self, version: int) -> Grid:
         """Hands the Collector the current policy as policy `version` (in memory for a
         `HandsOverPolicy` algorithm, otherwise as its policy file) and starts a window with it
@@ -520,22 +542,15 @@ class Runner:
             validate = getattr(self.algorithm, "validate_training_policy", None)
             if validate is not None:
                 validate(policy)
+            # Reserve training slots before binding a batched policy; inline policies need no bind.
+            if policy.batched is not None:
+                self._open_stream()
             self._set_policy(policy, version)
         values = self.recipe.globals() if self.recipe is not None else {}
         if values:
             self.collector.set_globals(values)
             self.curriculum.update(values)
-        if not self.stream_open:
-            if self.cfg.logical_training_streams:
-                self.collector.open_stream(
-                    self.first_episode,
-                    self.num_envs,
-                    episode_stride=self.episode_stride,
-                    logical_streams=self.cfg.logical_training_streams,
-                )
-            else:
-                self.collector.open_stream(self.first_episode, self.num_envs)
-            self.stream_open = True
+        self._open_stream()
         if policy.prepare is not None:
             policy.prepare(self.num_envs)
         self.collector.start_window(self.window_steps, balance_from=self.balance_from)
@@ -996,6 +1011,9 @@ class Runner:
             try:
                 if self.cfg.initial_eval and iterations.start == 0:
                     watchdog.beat("the initial evaluation")
+                    # The camera policy cannot grow after evaluation loads its parameters.
+                    if iterations:
+                        self._open_stream()
                     initial = self.evaluate()
                     if log:
                         log.write({"iteration": -1, **initial}, -1)

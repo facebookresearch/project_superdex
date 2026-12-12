@@ -302,6 +302,7 @@ struct Collector::Impl {
     /// Training stream s is slot s and evaluation env i slot trainingSlots + i: trainingSlots is
     /// the most streams opened so far.
     int trainingSlots = 0;
+    int evalEnvs = 0;
     /// Each slot's stream while parked, else null.
     std::vector<Stream*> parked;
     /// The batched policies bound so far, with their slot counts.
@@ -527,8 +528,12 @@ struct Collector::Impl {
     });
   }
 
+  [[nodiscard]] int EffectiveEvaluationEnvs(int envs) const {
+    return envs == 0 ? threads : std::max(envs, 0);
+  }
+
   [[nodiscard]] int SlotsLocked(Shared const& g) const {
-    return g.trainingSlots + threads;
+    return g.trainingSlots + EffectiveEvaluationEnvs(g.evalEnvs);
   }
 
   /* The slots `policy` was bound for; 0 if never. */
@@ -1361,6 +1366,9 @@ struct Collector::Impl {
         stream->remaining = stepsPerEnv;
         ready.push_back(stream.get());
       }
+      if (op->policy.batched) {
+        op->policy.batched->SetActiveSlots(0, static_cast<int>(training.size()));
+      }
       CommitOperation(g, op, ready);
       return op->counts.window;
     } catch (std::exception const& detail) {
@@ -1710,6 +1718,11 @@ void Collector::OpenStream(
         error,
         "Collector logical training streams must cover every lab in the pool.");
     MOCHI_ERROR_IF(
+        std::max(envs, g.trainingSlots) >
+            std::numeric_limits<int>::max() - s.EffectiveEvaluationEnvs(g.evalEnvs),
+        error,
+        "Collector combined training and evaluation slot count exceeds the int limit.");
+    MOCHI_ERROR_IF(
         first <= g.trainingHighwater,
         error,
         "Collector stream IDs must exceed the allocated training episode high-water.");
@@ -1723,6 +1736,23 @@ void Collector::OpenStream(
     s.changed.wait(lock, [&s, &g] { return !g.opening || s.stop || s.failed; });
     error = g.openError.Copy();
     MOCHI_ERROR_IF(s.stop || s.failed, error, "Collector closed or failed while opening streams.");
+  });
+}
+
+void Collector::SetEvaluationEnvs(int envs, mochi::Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  Impl& s = *_impl;
+  s.shared.Mutate([&](Impl::Shared& g) {
+    s.Guard(g, error);
+    MOCHI_ERROR_IF(envs < -1, error, "Collector evaluation env count must be at least -1.");
+    MOCHI_ERROR_RETURN(error);
+    MOCHI_ERROR_IF(
+        g.trainingSlots > std::numeric_limits<int>::max() - s.EffectiveEvaluationEnvs(envs),
+        error,
+        "Collector combined training and evaluation slot count exceeds the int limit.");
+    MOCHI_ERROR_IF(!g.bound.empty(), error, "Set evaluation envs before binding a batched policy.");
+    MOCHI_ERROR_RETURN(error);
+    g.evalEnvs = envs;
   });
 }
 
@@ -1753,7 +1783,11 @@ void Collector::Start(int64_t first, int64_t count, mochi::Error& error) {
       op->counts.admittedEpisodes = count;
       op->evalNext = first;
       op->evalEnd = first + count;
-      int const envs = static_cast<int>(std::min<int64_t>(count, s.threads));
+      int const cap = s.EffectiveEvaluationEnvs(g.evalEnvs);
+      MOCHI_ERROR_IF(count > 0 && cap == 0, error, "Collector evaluation is disabled.");
+      MOCHI_ERROR_RETURN(error);
+      int const active = g.policy.batched ? cap : std::min(cap, s.threads);
+      int const envs = static_cast<int>(std::min<int64_t>(count, active));
       while (static_cast<int>(s.evaluation.size()) < envs) {
         s.evaluation.push_back(std::make_unique<Stream>());
         s.evaluation.back()->index = static_cast<int>(s.evaluation.size()) - 1;
@@ -1767,6 +1801,9 @@ void Collector::Start(int64_t first, int64_t count, mochi::Error& error) {
         stream.rebuild = s.spec.carriesEpisodeState;
         stream.remaining = s.maxSteps;
         ready.push_back(&stream);
+      }
+      if (op->policy.batched && envs > 0) {
+        op->policy.batched->SetActiveSlots(g.trainingSlots, envs);
       }
       s.CommitOperation(g, op, ready);
       // An empty evaluation completes at once.

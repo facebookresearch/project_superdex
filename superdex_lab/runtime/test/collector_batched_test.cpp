@@ -43,6 +43,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <random>
@@ -244,6 +245,9 @@ class InlineBatchedPolicy final : public BatchedPolicy {
     ++binds;
     boundSlots = slots;
   }
+  void SetActiveSlots(int first, int count) override {
+    activeRanges.emplace_back(first, count);
+  }
   void Capture(int slot, Env const& env, std::span<float const> observation, mochi::Error&)
       override {
     _observations[slot].assign(observation.begin(), observation.end());
@@ -265,6 +269,7 @@ class InlineBatchedPolicy final : public BatchedPolicy {
 
   int binds = 0;
   int boundSlots = 0;
+  std::vector<std::pair<int, int>> activeRanges;
   mochi::Guarded<std::map<int, std::set<int64_t>>> episodes;
 
  private:
@@ -315,6 +320,7 @@ TEST(CollectorBatched, SlotsNumberTrainingStreamsThenEvaluationEnvs) {
   EXPECT_EQ(first, std::pair(1, 6));
   EXPECT_EQ(fewerBinds, 1);
   EXPECT_EQ(std::pair(policy->binds, policy->boundSlots), std::pair(2, 8));
+  EXPECT_EQ(policy->activeRanges, (std::vector<std::pair<int, int>>{{0, 6}, {6, 2}}));
   std::map<int, std::set<int64_t>> const expected{
       {0, {200}},
       {1, {201}},
@@ -325,6 +331,90 @@ TEST(CollectorBatched, SlotsNumberTrainingStreamsThenEvaluationEnvs) {
       {6, {1000}},
       {7, {1001}}};
   EXPECT_EQ(policy->episodes.Read([](auto const& e) { return e; }), expected);
+}
+
+TEST(CollectorBatched, EvaluationEnvsCanOutnumberWorkersWithoutAddingTrainingStreams) {
+  auto const stage =
+      std::make_shared<FakeBatchedPolicy>(TinyPolicy(), FakeBatchedPolicy::Options{.held = true});
+  mochi::Error error;
+  auto collector = Collector::Create(test::Countdowns({.maxSteps = 3}), LabKinds{}, 2, 7, error);
+  ASSERT_NE(collector, nullptr) << error.ToString();
+  collector->SetEvaluationEnvs(5, error);
+  collector->OpenStream(0, 3, error);
+  collector->SetPolicy({.batched = stage}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  collector->Start(100, 7, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  WaitFor([&] { return stage->Queued() == 5; });
+  EXPECT_EQ(stage->Queued(), 5u);
+  stage->Hold(false);
+  Collected const eval = Drain(*collector);
+  std::vector<int64_t> ids;
+  for (auto const& record : eval.pieces) {
+    ids.push_back(record->episode);
+  }
+  EXPECT_EQ(ids, (std::vector<int64_t>{100, 101, 102, 103, 104, 105, 106}));
+  EXPECT_EQ(eval.complete.status, CollectorStatus::Complete);
+  EXPECT_EQ(eval.complete.episodes, 7);
+
+  EXPECT_GE(collector->StartWindow(1, error), 0);
+  Collected const window = Drain(*collector);
+  EXPECT_EQ(window.complete.status, CollectorStatus::Complete);
+  EXPECT_EQ(window.complete.decisions, 3);
+  EXPECT_EQ(window.complete.allocatedTrainingEpisodeHighwater, 2);
+}
+
+TEST(CollectorBatched, DisabledEvaluationDoesNotReserveSlotsOrDispatch) {
+  auto const policy = std::make_shared<InlineBatchedPolicy>(TinyPolicy());
+  mochi::Error error;
+  auto collector = Collector::Create(test::Countdowns({.maxSteps = 3}), LabKinds{}, 4, 7, error);
+  ASSERT_NE(collector, nullptr) << error.ToString();
+  collector->SetEvaluationEnvs(-1, error);
+  collector->OpenStream(0, 2, error);
+  collector->SetPolicy({.batched = policy}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(policy->boundSlots, 2);
+  mochi::Error rejected;
+  collector->Start(100, 1, rejected);
+  EXPECT_FALSE(rejected.IsOK());
+  collector->Start(100, 0, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(Drain(*collector).complete.episodes, 0);
+  EXPECT_GE(collector->StartWindow(1, error), 0);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(Drain(*collector).complete.decisions, 2);
+  EXPECT_EQ(policy->activeRanges, (std::vector<std::pair<int, int>>{{0, 2}}));
+}
+
+TEST(CollectorBatched, RejectsSlotOverflowBeforeUpdatingEitherCapacity) {
+  constexpr int kMax = std::numeric_limits<int>::max();
+  mochi::Error error;
+  auto collector = Collector::Create(test::Countdowns({.maxSteps = 3}), LabKinds{}, 2, 7, error);
+  ASSERT_NE(collector, nullptr) << error.ToString();
+
+  collector->SetEvaluationEnvs(kMax, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  collector->OpenStream(0, 1, error);
+  ASSERT_FALSE(error.IsOK());
+  EXPECT_NE(error.ToString().find("combined training and evaluation"), std::string::npos);
+
+  error = {};
+  collector->SetEvaluationEnvs(kMax, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  collector->SetEvaluationEnvs(3, error);
+  collector->OpenStream(0, 1, error);
+  collector->SetEvaluationEnvs(kMax - 1, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  collector->SetEvaluationEnvs(3, error);
+  collector->SetEvaluationEnvs(kMax, error);
+  ASSERT_FALSE(error.IsOK());
+  EXPECT_NE(error.ToString().find("combined training and evaluation"), std::string::npos);
+
+  error = {};
+  auto const policy = std::make_shared<InlineBatchedPolicy>(TinyPolicy());
+  collector->SetPolicy({.batched = policy}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(policy->boundSlots, 4);
 }
 
 // The per-worker wakes under load: 192 streams on 16 workers and a two-shard stage, window after

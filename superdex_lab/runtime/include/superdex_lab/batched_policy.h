@@ -48,6 +48,9 @@ class BatchedPolicy {
   /// worlds). Called on a Collector worker with the Mochi context bound, from SetPolicy (whose
   /// error it sets) or OpenStream; a drained policy may be bound again.
   virtual void Bind(int slots, Env const& prototype, Ready ready, mochi::Error& error) = 0;
+  /// At operation admission, with no captures in flight, gives the contiguous active slot range.
+  /// Implementations may tune batching without reallocating their bound slots. Must not call Ready.
+  virtual void SetActiveSlots(int /*first*/, int /*count*/) {}
   /// On the worker holding slot's env, right after the env's newest observation row is written
   /// (after a reset, or after a step): copies what inference needs out of `env` and `observation`.
   /// The env is not touched again until ready(slot).

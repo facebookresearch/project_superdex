@@ -210,6 +210,10 @@ class Collector {
   /// The layout-stable form allocates first+(s+k*envs)*stride for physical slot s and
   /// selects startup DR and lab from the logical stream rather than that slot.
   void OpenStream(int64_t first, int envs, TrainingEpisodes episodes, mochi::Error& error);
+  /// Sets the maximum number of evaluation envs, before binding a batched policy and between
+  /// operations. Zero uses the worker count; -1 disables evaluation. Only batched policies can
+  /// use more envs than workers.
+  void SetEvaluationEnvs(int envs, mochi::Error& error);
   /// Isolated finite evaluation of exactly [first, first+count), between windows only.
   void Start(int64_t first, int64_t count, mochi::Error& error);
   [[nodiscard]] int64_t StartWindow(int stepsPerEnv, mochi::Error& error);

@@ -22,7 +22,7 @@ no rebuild. Rewards, metrics and curricula are the lab's C++ terms.
 
 ``--learn`` names a ``.superdex_learn``: PPO's settings for the task, RSL-RL's runner config as a
 JSON object (see ``ppo.default_config``), plus run options (``RunConfig``: ``record``,
-``action_scale``, ``eval_every``, ``eval_episodes``, ``initial_eval``, ``record_every``,
+``action_scale``, ``eval_every``, ``eval_episodes``, ``initial_eval``, ``eval_envs``, ``record_every``,
 ``record_episodes``, ``record_seconds``, ``record_bundle``, ``record_video``); without it the
 defaults apply. ``record_every`` N > 0 records every N-th checkpoint in a low-priority process
 beside the run (common/record_worker.py: ``superdex_record_episodes --viz`` into
@@ -159,6 +159,8 @@ class RunSetup:
     record: list[str] = field(default_factory=list)
     learner: bool = False
     cameras: bool = False
+    eval_envs: int | None = None
+    """Override the Collector's configured evaluation pool; None uses the run settings."""
 
 
 class Training:
@@ -223,6 +225,23 @@ class Training:
     ) -> RunSetup:
         """This rank's run beyond the algorithm (see RunSetup), before any rank starts."""
         return RunSetup(record=list(run_cfg.record))
+
+    def prepare_collector(
+        self,
+        setup: RunSetup,
+        collector: sdl.Collector,
+        run_cfg: RunConfig,
+        args: argparse.Namespace,
+        spec: EnvSpec,
+        agent_cfg: dict[str, Any],
+        *,
+        lab_index: int,
+        rank: int,
+        world_size: int,
+        threads: int,
+    ) -> RunSetup:
+        """Finish the setup for algorithms that need the Collector's layout at construction."""
+        return setup
 
     def make_algorithm(
         self,
@@ -822,6 +841,21 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
                 )
             built = time.time()
             spec = EnvSpec.of(collector)
+            # A lab named several times (more ranks for it) is one lab to evaluations.
+            unique_labs = list(dict.fromkeys(labs))
+            eval_lab_index = unique_labs.index(labs[lab_index])
+            setup = training.prepare_collector(
+                setup,
+                collector,
+                run_cfg,
+                args,
+                spec,
+                agent_cfg,
+                lab_index=eval_lab_index,
+                rank=rank,
+                world_size=world_size,
+                threads=threads,
+            )
             algorithm = training.make_algorithm(
                 args,
                 action_scale(run_cfg.action_scale, spec.action_dim),
@@ -849,10 +883,9 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
                 args.overlap_update,
                 args.collector_event_timeout_s,
                 args.hang_dump_s,
+                eval_envs=setup.eval_envs,
             )
-            # A lab named several times (more ranks for it) is one lab to evaluations.
-            unique_labs = list(dict.fromkeys(labs))
-            runner.lab_index = unique_labs.index(labs[lab_index])
+            runner.lab_index = eval_lab_index
             runner.lab_names = [lab_name(training.lab_path(n)) for n in unique_labs]
             mirrors = training.mirrors()
             if world_size > 1:

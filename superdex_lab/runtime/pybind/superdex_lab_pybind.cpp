@@ -389,6 +389,12 @@ class PyCollector {
     return _collector->WindowDecisions();
   }
 
+  void SetEvaluationEnvs(int envs) {
+    mochi::Error error;
+    _collector->SetEvaluationEnvs(envs, error);
+    Check(error);
+  }
+
   void Start(int64_t first, int64_t count) {
     mochi::Error error;
     _collector->Start(first, count, error);
@@ -824,6 +830,11 @@ NB_MODULE(superdex_lab_py, m) {
           "`teacher_policy`, which takes the same file types, drives end to end) get none. "
           "`sample=True` uses the MLP's own distribution and requires empty `action_std` and "
           "`tanh_scale`.")
+      .def(
+          "set_eval_envs",
+          &PyCollector::SetEvaluationEnvs,
+          nb::arg("envs"),
+          nb::call_guard<nb::gil_scoped_release>())
       .def(
           "start",
           &PyCollector::Start,
