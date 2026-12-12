@@ -425,23 +425,42 @@ void RelaxedILUPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, Storage>>:
       //
       auto jColIdx = _lu.Indices(kb);
       auto jValues = _lu.Values(kb);
-      //
+      NonConstPtr pp = _uStart[kb] + 1;
+      if (pp == jColIdx.size()) {
+        continue;
+      }
+
+      // The next pivot or the diagonal step reads block p + 1 after these updates. If the first
+      // update writes it, take its position directly instead of from the column map, so the
+      // store's address is known early and the CPU doesn't speculate that read past the store and
+      // flush the pipeline.
+      // TODO: Explore a more principled fix, e.g. precomputing the update destinations once per
+      // factor sparsity pattern, as IncompleteCholeskyPrec's natural-order productTargets do.
+      NonConstPtr pw = p + 1;
+      if ((pw == colIdx.size()) || (jColIdx[pp] != colIdx[pw])) {
+        pw = iw[jColIdx[pp]];
+      }
       if (_alpha) {
-        for (NonConstPtr pp = _uStart[kb] + 1; pp < jColIdx.size(); ++pp) {
-          auto pw = iw[jColIdx[pp]];
+        while (true) {
           if (pw == kDummyFlag) {
             sumDrops += scaling * jValues[pp];
           } else {
             values[pw] -= scaling * jValues[pp];
           }
+          if (++pp == jColIdx.size()) {
+            break;
+          }
+          pw = iw[jColIdx[pp]];
         }
       } else {
-        for (NonConstPtr pp = _uStart[kb] + 1; pp < jColIdx.size(); ++pp) {
-          auto pw = iw[jColIdx[pp]];
-          if (pw == kDummyFlag) {
-            continue;
+        while (true) {
+          if (pw != kDummyFlag) {
+            values[pw] -= scaling * jValues[pp];
           }
-          values[pw] -= scaling * jValues[pp];
+          if (++pp == jColIdx.size()) {
+            break;
+          }
+          pw = iw[jColIdx[pp]];
         }
       }
     }

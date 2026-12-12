@@ -394,6 +394,20 @@ TEST(RelaxedILUPrec, BlockSparseMatrix) {
     Example2<krylov::Direction::ColMajor, Scalar>(P, A);
     Example2<krylov::Direction::RowMajor, Scalar>(P, A);
   }
+  {
+    // Block lower triangular: the pivot row of block row 1 has no blocks right of its diagonal.
+    DynamicArray<int> rowPtr({0, 1, 3});
+    DynamicArray<int> colIdx({0, 0, 1});
+    DynamicArray<Scalar> values({4, 1, 1, 3, -1, 0, 2, -1, 5, -1, 1, 4});
+    BlockSparseMatrix<Scalar, 2> A(2, rowPtr, colIdx, values);
+    //
+    // This factorization should be exact
+    //
+    mochi::krylov::RelaxedILUPrec<BlockSparseMatrix<Scalar, 2>> P(
+        A, /*fillInLevel*/ 0, /*alphaRelax*/ Scalar(0.95));
+    Example2<krylov::Direction::ColMajor, Scalar>(P, A);
+    Example2<krylov::Direction::RowMajor, Scalar>(P, A);
+  }
 }
 
 TEST(RelaxedILUPrec, Matrix) {

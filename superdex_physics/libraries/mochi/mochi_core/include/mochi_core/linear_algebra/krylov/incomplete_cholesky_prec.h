@@ -770,12 +770,29 @@ void IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, St
       scaling = values[p] * _inverseDiagBlocks[k];
       values[p] = scaling;
       auto const sourceDiag = _uStart[k] - rPtr[k];
-      for (NonConstPtr q = sourceDiag + 1; q < sourceIdx.size(); ++q) {
-        auto const targetPosition = columnToLocal[sourceIdx[q]];
-        if (targetPosition == kInvalidPosition) {
-          continue;
+      NonConstPtr q = sourceDiag + 1;
+      if (q == sourceIdx.size()) {
+        continue;
+      }
+
+      // The next pivot or the diagonal step reads block p + 1 after these updates. If the first
+      // update writes it, take its position directly instead of from the column map, so the
+      // store's address is known early and the CPU doesn't speculate that read past the store and
+      // flush the pipeline.
+      // TODO: Explore a more principled fix, e.g. precomputing the update destinations once per
+      // factor sparsity pattern, as FactorizeNaturalOrder does with productTargets.
+      NonConstPtr targetPosition = p + 1;
+      if (sourceIdx[q] != colIdx[targetPosition]) {
+        targetPosition = columnToLocal[sourceIdx[q]];
+      }
+      while (true) {
+        if (targetPosition != kInvalidPosition) {
+          values[targetPosition] -= scaling * sourceValues[q];
         }
-        values[targetPosition] -= scaling * sourceValues[q];
+        if (++q == sourceIdx.size()) {
+          break;
+        }
+        targetPosition = columnToLocal[sourceIdx[q]];
       }
     }
     _inverseDiagBlocks[i] = SymInverse(values[localDiag]);
