@@ -145,9 +145,8 @@ struct CollectorEvent {
   std::optional<CollectorComplete> complete;
 };
 
-/// TaskEnv configs that one Collector's envs share out: stream k (training or evaluation) builds
-/// its env from labs[k % labs.size()], so that one Collector runs several tasks at once, e.g. one
-/// tool per env. Every lab's envs must have the same spec.
+/// TaskEnv configs that one Collector shares out by training stream index or evaluation episode
+/// ID, modulo the pool size. Every lab's envs must have the same spec.
 struct LabPool {
   std::vector<LabConfig> labs;
 };
@@ -240,6 +239,11 @@ class Collector {
   [[nodiscard]] std::unique_ptr<CollectorEvent> Pop(
       std::chrono::microseconds timeout,
       mochi::Error& error);
+
+  /// The effective evaluation configs, in pool order; empty for a custom env factory.
+  [[nodiscard]] std::span<LabConfig const> EvaluationLabs() const;
+  /// The effective config used by an evaluation episode (nonnegative ID), or null for a factory.
+  [[nodiscard]] LabConfig const* EvaluationLabConfig(int64_t episode) const;
 
   /// The evaluation envs' spec (see Env); a training env's may also carry episode state (a random
   /// initial step). The accessors below read it.

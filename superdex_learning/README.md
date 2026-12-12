@@ -39,6 +39,11 @@ superdex-train --lab path/to/task.superdex_lab [--learn path/to/task.ppo.superde
   A run that does all its iterations exits with status 0. An early stop, on SIGTERM or a
   scheduler's preemption notice, checkpoints after the iteration in flight and exits with status
   143, so a scheduler retries it.
+- `--set eval_envs=N` sets checkpoint eval's concurrent environments independently of training.
+  By default the first rank for each resolved lab scores the full fixed episode range once;
+  different names that resolve to the same loaded lab configuration share that range.
+  `--set eval_shard=true` splits that same range across ranks for the lab. Qualify camera policy
+  outcomes at the intended layout before enabling either control.
 - `--set logical_training_streams=N` opts into layout-stable training resets for one lab or lab
   pool shared across ranks. Keep `N` and `--seed` fixed for training resume. `--eval_only` does not
   use the training allocation. Episode IDs are shared across the run; episode `e` uses startup

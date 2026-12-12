@@ -67,8 +67,17 @@ from superdex.learning.common.checkpoints import REPLAY
 from superdex.learning.common.curriculum import CurriculumTracker
 from superdex.learning.common.distributed import gather
 from superdex.learning.common.episodes import EpisodeLog
-from superdex.learning.common.evaluation import success_rate, wilson
-from superdex.learning.common.grid import EVAL_FIRST as EVAL_FIRST, Grid
+from superdex.learning.common.evaluation import (
+    check_evaluation_count,
+    EVAL_FIRST,
+    EVAL_SETUP_TIMEOUT_S,
+    EvalContext,
+    evaluation_shard,
+    EvaluationRound,
+    periodic_metrics,
+    success_rate,
+)
+from superdex.learning.common.grid import Grid
 from superdex.learning.common.hang import dump_stacks, HangWatchdog
 from superdex.learning.common.log import RunLog, Sink
 from superdex.learning.common.records import Window, WindowBuilder
@@ -150,6 +159,7 @@ class RunConfig:
     record_video: bool = False
     logical_training_streams: int = 0
     """Fixed number of startup DR streams; 0 keeps legacy slot/rank seeding."""
+    eval_shard: bool = False
     eval_envs: int = 0
     """Simultaneous evaluation envs per rank; 0 uses the Collector worker count."""
 
@@ -160,6 +170,45 @@ class RunConfig:
             raise ValueError("invalid recording cadence")
         if not 0 <= self.logical_training_streams < (1 << 31):
             raise ValueError("logical_training_streams must be a nonnegative int32")
+
+
+def evaluation_plan(
+    collector: sdl.Collector,
+    lab_index: int,
+    rank: int,
+    world_size: int,
+    cfg: RunConfig,
+    *,
+    progress: EvaluationRound | None = None,
+    setup_timeout_s: float = EVAL_SETUP_TIMEOUT_S,
+) -> tuple[list[EvalContext], int, int]:
+    """Find the local (first episode, count) and the resolved contexts for pooling results."""
+    if world_size == 1:
+        if cfg.eval_episodes < 1:
+            raise ValueError("eval_episodes must be positive")
+        return [(lab_index, "")], EVAL_FIRST, cfg.eval_episodes
+
+    with (
+        contextlib.nullcontext(progress)
+        if progress is not None
+        else EvaluationRound(
+            rank,
+            world_size,
+            setup_timeout_s=setup_timeout_s,
+            event_timeout_s=EVENT_TIMEOUT_S,
+            scope="slots",
+        )
+    ) as round_:
+        digest = hashlib.sha256(
+            json.dumps(collector.evaluation_context).encode()
+        ).hexdigest()
+        contexts = round_.plan((lab_index, digest), cfg.eval_episodes, cfg.eval_shard)
+        first, count = evaluation_shard(
+            contexts, rank, cfg.eval_episodes, split=cfg.eval_shard
+        )
+        if progress is None:
+            round_.commit()
+        return contexts, first, count
 
 
 @dataclass
@@ -773,52 +822,96 @@ class Runner:
         checkpoints, unpushed, with a warning."""
         self._curriculum_tracker.push_globals()
 
-    def evaluate(self) -> dict[str, float]:
-        """Success of the deterministic policy on the fixed evaluation episodes, with Wilson 95%
-        bounds. They start from task resets: evaluations use the globals' eval values. With
-        several ranks every rank evaluates its own lab (`lab_index`, set for runs whose ranks run
-        different labs), and the counts pool over the labs, one rank per lab (ranks of one lab
-        evaluate the same episodes); ``eval/success_reset/<lab>`` is each lab's.
+    eval_setup_timeout_s: float = EVAL_SETUP_TIMEOUT_S
 
-        ``eval/success_reset`` counts the episodes that end with the Success outcome, which many
-        labs never give (their tasks end at a time limit and score success in a metric), so it can
-        read 0 for a policy that does the task. Runs of one lab also log the episodes' scores
-        (`_eval_scores`): each metric's mean and, for labs with a ``successMetric``, its success
-        rate."""
+    def evaluate(self) -> dict[str, float]:
+        """Evaluates each resolved lab's fixed reset IDs once, pooling episode counts across ranks."""
+        if self.world_size == 1:
+            contexts, first, count = evaluation_plan(
+                self.collector, self.lab_index, self.rank, self.world_size, self.cfg
+            )
+            local = self._evaluate_shard(first, count)
+            check_evaluation_count(self.rank, local, count)
+            return {
+                **periodic_metrics(contexts, [local], self.lab_names),
+                **self._eval_scores(),
+            }
+
+        with EvaluationRound(
+            self.rank,
+            self.world_size,
+            setup_timeout_s=self.eval_setup_timeout_s,
+            event_timeout_s=self.event_timeout_s,
+        ) as progress:
+            contexts, first, count = evaluation_plan(
+                self.collector,
+                self.lab_index,
+                self.rank,
+                self.world_size,
+                self.cfg,
+                progress=progress,
+            )
+            for lab, _ in contexts:
+                if not 0 <= lab < len(self.lab_names):
+                    raise ValueError(f"unknown evaluation lab index: {lab}")
+            expected = [
+                evaluation_shard(
+                    contexts, r, self.cfg.eval_episodes, split=self.cfg.eval_shard
+                )[1]
+                for r in range(self.world_size)
+            ]
+            local = self._evaluate_shard(first, count, progress) if count else (0, 0)
+            # Preserve the detailed scores for the legacy single-lab evaluation. In split mode
+            # each rank has only a shard, not the complete score summary.
+            scores = (
+                self._eval_scores()
+                if count and not self.cfg.eval_shard and len(set(contexts)) == 1
+                else {}
+            )
+            metrics = periodic_metrics(
+                contexts,
+                progress.results(local, expected, scores=scores),
+                self.lab_names,
+            )
+            for scores in progress.result_scores:
+                metrics.update(scores)
+            progress.commit()
+            return metrics
+
+    def _evaluate_shard(
+        self, first: int, count: int, progress: EvaluationRound | None = None
+    ) -> tuple[int, int]:
+        if progress is not None:
+            progress.check_setup()
         policy = self.algorithm.policy(
             os.path.join(self.out, f"eval_rank{self.rank}.superdex_policy"), False
         )
         self._set_policy(policy, -1)
         if policy.prepare is not None:
             policy.prepare(0)
-        self.collector.start(first_episode=EVAL_FIRST, count=self.cfg.eval_episodes)
-        pieces = []
-        event = self._drain(pieces.append)
+        if progress is not None:
+            progress.check_setup()
+        self.collector.start(first_episode=first, count=count)
+        if progress is not None:
+            progress.check_setup()
+            progress.beat()
+
+        def on_record(_: Mapping[str, Any]) -> None:
+            if progress is not None:
+                progress.beat()
+
+        try:
+            event = self._drain(on_record)
+        except TimeoutError as stalled:
+            dump_stacks(f"rank {self.rank}: {stalled}")
+            raise
         if event["status"] != "complete":
             raise RuntimeError(f"evaluation {event['status']}: {event['failure']}")
-        mine = [
-            float(self.lab_index),
-            float(sum(p["outcome"] == sdl.SUCCESS for p in pieces)),
-            float(len(pieces)),
-        ]
-        rows = gather(mine, self.world_size) if self.world_size > 1 else [mine]
-        labs: dict[int, list[float]] = {}
-        for lab, successes, count in rows:
-            labs.setdefault(int(lab), [successes, count])
-        successes = sum(v[0] for v in labs.values())
-        count = sum(v[1] for v in labs.values())
-        low, high = wilson(int(successes), int(count))
-        out = {
-            "eval/success_reset": successes / max(count, 1.0),
-            "eval/success_reset_low": low,
-            "eval/success_reset_high": high,
-        }
-        if len(labs) > 1:
-            for lab, (s, n) in sorted(labs.items()):
-                out[f"eval/success_reset/{self.lab_names[lab]}"] = s / max(n, 1.0)
-        else:
-            out.update(self._eval_scores())
-        return out
+        if event["episodes"] != count:
+            raise RuntimeError(
+                f"evaluation completed {event['episodes']} of {count} episodes"
+            )
+        return int(event["outcome_counts"][sdl.SUCCESS]), count
 
     def _eval_scores(self) -> dict[str, float]:
         """The evaluation episodes scored as superdex_eval scores them (`Collector.eval_summary`):
@@ -827,11 +920,10 @@ class Runner:
         is above 0.5, for labs that set one (none for the others). A metric whose mean is not
         finite is left out, so the log gains no NaN or inf; the native scorer refuses to write a
         non-finite mean at all (OverflowError), and then this evaluation logs none of these keys
-        rather than stopping the run. For runs of one lab only; the ranks evaluate the same
-        episodes."""
+        rather than stopping the run. Used when one rank evaluates the whole manifest."""
         try:
             summary = json.loads(self.collector.eval_summary()[0])
-        except OverflowError as e:
+        except (OverflowError, sdl.Error) as e:
             logger.warning("evaluation scores not logged: %s", e)
             return {}
         out = {
@@ -852,6 +944,7 @@ class Runner:
         metric's mean and median), `rows` (superdex_eval's, one per episode: outcome, failure,
         decisions, solver stats and each metric reduced as the lab says, plus `return`, the sum
         of its rewards) and `policy`. Raises RuntimeError if collection does not complete."""
+        self.collector.validate_eval_scoring(EVAL_FIRST, self.cfg.eval_episodes)
         path = os.path.join(self.out, f"eval_rank{self.rank}.superdex_policy")
         policy = (
             Policy(write_zero_policy(path, self.spec))

@@ -827,9 +827,6 @@ std::string EvalRow(EvalEpisode const& episode) {
   if (!episode.nonFinite.empty()) {
     row["nonFinite"] = picojson::value{episode.nonFinite};
   }
-  if (episode.envSeed) {
-    row["envSeed"] = picojson::value{static_cast<double>(*episode.envSeed)};
-  }
   if (episode.reset) {
     TaskEpisodeResult::ResetRow const& r = *episode.reset;
     picojson::object reset{
@@ -862,7 +859,13 @@ std::string EvalRow(EvalEpisode const& episode) {
       row["nonFiniteMetrics"] = picojson::value{nonFinite};
     }
   }
-  return picojson::value{row}.serialize();
+  std::string json = picojson::value{row}.serialize();
+  if (episode.envSeed) {
+    // picojson has no unsigned integer type. Keep the seed a JSON integer, without rounding.
+    json.pop_back();
+    json += ",\"envSeed\":" + std::to_string(*episode.envSeed) + '}';
+  }
+  return json;
 }
 
 std::pair<double, double> Wilson95(int64_t successes, int64_t count) {

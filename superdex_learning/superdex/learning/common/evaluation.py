@@ -16,10 +16,265 @@
 
 from __future__ import annotations
 
+import json
+import logging
 import math
+import time
 from collections.abc import Mapping, Sequence
+from types import TracebackType
 
+import torch.distributed as dist
 from superdex.lab import SUCCESS
+from superdex.learning.common.grid import EVAL_FIRST as EVAL_FIRST
+
+logger: logging.Logger = logging.getLogger(__name__)
+
+
+EvalContext = tuple[int, str]
+
+
+def canonical_eval_contexts(contexts: Sequence[EvalContext]) -> list[EvalContext]:
+    """Give identical loaded labs the first rank's label, regardless of CLI spelling."""
+    labels: dict[str, int] = {}
+    return [(labels.setdefault(digest, lab), digest) for lab, digest in contexts]
+
+
+EVAL_SETUP_TIMEOUT_S: float = 600.0
+"""Bound plan exchange and policy preparation independently of Collector events."""
+
+
+class EvaluationRound:
+    """Use the process group's store, not collectives, for a fixed evaluation round."""
+
+    def __init__(
+        self,
+        rank: int,
+        world_size: int,
+        *,
+        setup_timeout_s: float,
+        event_timeout_s: float,
+        scope: str = "rollout",
+    ) -> None:
+        store = dist.distributed_c10d._get_default_store()
+        # Ranks enter evaluations in the same order within a process group. Separate
+        # counters let callers plan camera slots without consuming a rollout round.
+        root = f"periodic_eval/{scope}"
+        ordinal = store.add(f"{root}/sequence/{rank}", 1)
+        self._store = dist.PrefixStore(f"{root}/{ordinal}", store)
+        self._rank = rank
+        self._plans = [f"plan/{r}" for r in range(world_size)]
+        self._states = [f"state/{r}" for r in range(world_size)]
+        self._results = [f"result/{r}" for r in range(world_size)]
+        self._setup_s = setup_timeout_s
+        self._event_s = event_timeout_s
+        self._poll_s = min(0.25, setup_timeout_s / 4, event_timeout_s / 4)
+        self._setup_deadline = time.monotonic() + setup_timeout_s
+        self._next_beat = 0.0
+        self._beats = 0
+        self.result_scores: list[dict[str, float]] = []
+
+    def __enter__(self) -> EvaluationRound:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        error: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        if error is not None:
+            self._fail(error)
+        self._release()
+
+    def _release(self) -> None:
+        try:
+            # A late rank must still be able to observe the terminal decision.
+            # Only the last rank to leave can delete records, without a barrier.
+            if self._store.add("exited", 1) != len(self._plans):
+                return
+            for key in (
+                *self._plans,
+                *self._states,
+                *self._results,
+                "decision",
+                "exited",
+            ):
+                self._store.delete_key(key)
+        except RuntimeError:
+            logger.exception("Could not reclaim evaluation round records")
+
+    def _fail(self, error: BaseException) -> bytes:
+        try:
+            return self._store.compare_set(
+                "decision", "", f"rank {self._rank}: {type(error).__name__}: {error}"
+            )
+        except Exception:
+            logger.exception("Could not signal the local evaluation failure")
+            return b""
+
+    @staticmethod
+    def _check_decision(decision: bytes) -> None:
+        if decision not in (b"", b"ok"):
+            raise RuntimeError(f"evaluation shard failed on {decision.decode()}")
+
+    def _check(self) -> None:
+        if self._store.check(["decision"]):
+            self._check_decision(self._store.get("decision"))
+
+    def _timeout(self, message: str) -> None:
+        error = TimeoutError(message)
+        # A waiter can have sampled an old state just before a peer finalized all
+        # results. Only one terminal decision may win, even in that race.
+        if self._fail(error) != b"ok":
+            raise error
+
+    def plan(
+        self, context: EvalContext, episodes: int, split: bool
+    ) -> list[EvalContext]:
+        if not all(math.isfinite(s) and s > 0 for s in (self._setup_s, self._event_s)):
+            raise ValueError("distributed evaluation requires finite positive timeouts")
+        self._check()
+        self._store.set(self._states[self._rank], "setup")
+        self._store.set(self._plans[self._rank], json.dumps((context, episodes, split)))
+        deadline_error = "timed out waiting for the periodic evaluation plan"
+        while not self._store.check(self._plans):
+            self._check()
+            if time.monotonic() >= self._setup_deadline:
+                self._timeout(deadline_error)
+            time.sleep(self._poll_s)
+        self._check()
+        if time.monotonic() >= self._setup_deadline:
+            self._timeout(deadline_error)
+
+        contexts: list[EvalContext] = []
+        for rank, payload in enumerate(self._store.multi_get(self._plans)):
+            (lab, digest), n, shard = json.loads(payload)
+            if (n, shard) != (episodes, split):
+                raise ValueError(
+                    "ranks disagree on eval_episodes or eval_shard: "
+                    f"rank {self._rank} has {(episodes, split)}, rank {rank} has {(n, shard)}"
+                )
+            if n < 1:
+                raise ValueError(f"invalid eval_episodes on rank {rank}: {n}")
+            contexts.append((lab, digest))
+        self._check()
+        self._setup_deadline = time.monotonic() + self._setup_s
+        return canonical_eval_contexts(contexts)
+
+    def check_setup(self) -> None:
+        self._check()
+        if time.monotonic() >= self._setup_deadline:
+            self._timeout(
+                f"no periodic evaluation setup progress from rank {self._rank}"
+            )
+
+    def beat(self) -> None:
+        now = time.monotonic()
+        if now >= self._next_beat:
+            self._check()
+            self._beats += 1
+            self._store.set(self._states[self._rank], str(self._beats))
+            self._next_beat = now + self._poll_s
+
+    def results(
+        self,
+        local: tuple[int, int],
+        expected_counts: Sequence[int],
+        *,
+        scores: Mapping[str, float] | None = None,
+    ) -> list[tuple[int, int]]:
+        self._check()
+        check_evaluation_count(self._rank, local, expected_counts[self._rank])
+        self._store.set(
+            self._results[self._rank], json.dumps((*local, dict(scores or {})))
+        )
+        self._store.set(self._states[self._rank], "done")
+        self._wait_for_results()
+        results = []
+        self.result_scores = []
+        for rank, payload in enumerate(self._store.multi_get(self._results)):
+            successes, count, reported_scores = json.loads(payload)
+            self.result_scores.append(reported_scores)
+            result = (successes, count)
+            check_evaluation_count(rank, result, expected_counts[rank])
+            results.append(result)
+        return results
+
+    def _wait_for_results(self) -> None:
+        pending = dict.fromkeys(range(len(self._states)), (b"", time.monotonic()))
+        while pending:
+            self._check()
+            ranks = list(pending)
+            states = self._store.multi_get([self._states[r] for r in ranks])
+            now = time.monotonic()
+            for rank, state in zip(ranks, states, strict=True):
+                previous, last = pending[rank]
+                if state == b"done":
+                    del pending[rank]
+                elif state != previous:
+                    pending[rank] = (state, now)
+                elif state == b"setup":
+                    if now - last >= self._setup_s:
+                        self._timeout(
+                            f"no periodic evaluation setup progress from rank {rank}"
+                        )
+                elif now - last >= self._event_s + 2 * self._poll_s:
+                    self._timeout(f"no periodic evaluation progress from rank {rank}")
+            if pending:
+                time.sleep(self._poll_s)
+
+    def commit(self) -> None:
+        self._check_decision(self._store.compare_set("decision", "", "ok"))
+
+
+def check_evaluation_count(rank: int, result: tuple[int, int], expected: int) -> None:
+    successes, count = result
+    if count != expected or not 0 <= successes <= count:
+        raise ValueError(
+            f"evaluation rank {rank} returned {successes} successes in {count} episodes "
+            f"(expected {expected} episodes)"
+        )
+
+
+def evaluation_shard(
+    contexts: Sequence[EvalContext], rank: int, episodes: int, *, split: bool = True
+) -> tuple[int, int]:
+    """The rank's contiguous (first ID, count) among peers with the same resolved lab."""
+    mine = contexts[rank]
+    peers = [r for r, context in enumerate(contexts) if context == mine]
+    index = peers.index(rank)
+    if not split:
+        return EVAL_FIRST, episodes if index == 0 else 0
+    size, extra = divmod(episodes, len(peers))
+    return EVAL_FIRST + index * size + min(index, extra), size + int(index < extra)
+
+
+def periodic_metrics(
+    contexts: Sequence[EvalContext],
+    results: Sequence[tuple[int, int]],
+    lab_names: Sequence[str],
+) -> dict[str, float]:
+    """Pool integer episode counts, not rates, and report each distinct lab context."""
+    labs: dict[EvalContext, tuple[int, int]] = {}
+    for context, (successes, count) in zip(contexts, results, strict=True):
+        s, n = labs.get(context, (0, 0))
+        labs[context] = (s + successes, n + count)
+    successes = sum(s for s, _ in labs.values())
+    count = sum(n for _, n in labs.values())
+    low, high = wilson(successes, count)
+    out = {
+        "eval/success_reset": successes / count,
+        "eval/success_reset_low": low,
+        "eval/success_reset_high": high,
+    }
+    if len(labs) > 1:
+        names = [lab_names[lab] for lab, _ in labs]
+        for (lab, digest), (s, n) in sorted(labs.items()):
+            name = lab_names[lab]
+            if names.count(name) > 1:
+                name = f"{name}/{lab}/{digest[:12]}"
+            out[f"eval/success_reset/{name}"] = s / n
+    return out
 
 
 def wilson(

@@ -232,6 +232,19 @@ std::vector<std::string> LabPaths(std::string const& path) {
   return paths;
 }
 
+bool SameScoring(LabConfig const& a, LabConfig const& b) {
+  auto const scoring = [](TermSpec const& metric) {
+    return std::tie(metric.name, metric.kind, metric.params, metric.reduce);
+  };
+  return a.successMetric == b.successMetric &&
+      std::equal(
+             a.metrics.begin(),
+             a.metrics.end(),
+             b.metrics.begin(),
+             b.metrics.end(),
+             [&](TermSpec const& x, TermSpec const& y) { return scoring(x) == scoring(y); });
+}
+
 class PyCollector {
  public:
   PyCollector(
@@ -254,13 +267,25 @@ class PyCollector {
         config.record.assign(record->begin(), record->end());
       }
     }
-    LabConfig const config = configs.front();
+    LabConfig config = configs.front();
     EnvSource source = labPath.ends_with(kLabPoolSuffix)
         ? EnvSource{LabPool{.labs = std::move(configs)}}
         : EnvSource{std::move(configs.front())};
     mochi::Error error;
     _collector = Collector::Create(std::move(source), Kinds(), threads, seed, error);
     Check(error);
+    for (LabConfig const& member : _collector->EvaluationLabs()) {
+      LabConfig identity = member;
+      identity.metadata = {};
+      identity.appliedDefaults.clear();
+      for (GlobalSpec& global : identity.globals) {
+        // Evaluation starts from evalValue, not the training default.
+        global.defaultValue = 0.0f;
+      }
+      _evaluationContext.push_back(
+          std::string{member.cameras ? R"({"cameras":true,"lab":)" : R"({"cameras":false,"lab":)"} +
+          DumpLabConfig(identity) + '}');
+    }
     _observationDim = Sum(_collector->ObservationWidths());
     _recordDim = Sum(_collector->RecordWidths());
     _criticDim = Sum(_collector->CriticWidths());
@@ -403,10 +428,30 @@ class PyCollector {
     _evalEpisodes.clear();
   }
 
+  void ValidateEvalScoring(int64_t first, int64_t count) const {
+    if (first < 0 || count < 0 || first > std::numeric_limits<int64_t>::max() - count) {
+      throw LabError("Collector evaluation IDs or count are invalid.");
+    }
+    auto const labs = _collector->EvaluationLabs();
+    auto const members = std::min<uint64_t>(count, labs.size());
+    if (members < 2) {
+      return;
+    }
+    std::size_t const initial = static_cast<uint64_t>(first) % labs.size();
+    for (std::size_t i = 1; i < members; ++i) {
+      if (!SameScoring(labs[initial], labs[(initial + i) % labs.size()])) {
+        throw LabError("Cannot summarize a lab pool with incompatible evaluation scoring rules.");
+      }
+    }
+  }
+
   /* superdex_eval's summary and rows (EvalSummary, EvalRow) of the last evaluation's episodes
    * popped so far: each an EvalEpisode as RunEval makes it from its record. */
   std::pair<std::string, std::vector<std::string>> EvalScores() const {
-    EvalResult result{.episodes = _evalEpisodes, .successMetric = _config.successMetric};
+    LabConfig const& scoring = _evalEpisodes.empty()
+        ? _collector->EvaluationLabs().front()
+        : *_collector->EvaluationLabConfig(_evalEpisodes.front().episode);
+    EvalResult result{.episodes = _evalEpisodes, .successMetric = scoring.successMetric};
     std::sort(
         result.episodes.begin(),
         result.episodes.end(),
@@ -414,6 +459,10 @@ class PyCollector {
     std::vector<std::string> rows;
     rows.reserve(result.episodes.size());
     for (EvalEpisode const& episode : result.episodes) {
+      LabConfig const& member = *_collector->EvaluationLabConfig(episode.episode);
+      if (&member != &scoring && !SameScoring(member, scoring)) {
+        throw LabError("Cannot summarize a lab pool with incompatible evaluation scoring rules.");
+      }
       rows.push_back(EvalRow(episode));
     }
     return {EvalSummary(result), std::move(rows)};
@@ -443,6 +492,9 @@ class PyCollector {
   }
   int ControlHz() const {
     return _controlHz;
+  }
+  std::vector<std::string> const& EvaluationContext() const {
+    return _evaluationContext;
   }
   std::string ResolvedLab() const {
     return DumpLabConfig(Ran());
@@ -490,6 +542,7 @@ class PyCollector {
         if (event) {
           if (event->record && _evaluating) {
             EpisodeRecord const& r = *event->record;
+            LabConfig const& member = *_collector->EvaluationLabConfig(r.episode);
             _evalEpisodes.push_back(
                 {.episode = r.episode,
                  .outcome = r.outcome,
@@ -497,8 +550,8 @@ class PyCollector {
                  .nonFinite = r.nonFinite,
                  .decisions = r.steps,
                  .solver = r.solver,
-                 .envSeed = _config.seed,
-                 .metrics = ReduceMetrics(_config.metrics, r.metrics)});
+                 .envSeed = member.seed,
+                 .metrics = ReduceMetrics(member.metrics, r.metrics)});
           }
           nb::object result =
               event->record ? ToDict(std::move(event->record)) : CompleteDict(*event->complete);
@@ -675,6 +728,7 @@ class PyCollector {
   std::unique_ptr<Collector> _collector;
   std::vector<std::string> _metricReduce;
   std::vector<std::string> _curriculumGlobals;
+  std::vector<std::string> _evaluationContext;
   int _observationDim = 0;
   int _recordDim = 0;
   int _criticDim = 0;
@@ -842,6 +896,12 @@ NB_MODULE(superdex_lab_py, m) {
           nb::arg("count"),
           nb::call_guard<nb::gil_scoped_release>())
       .def(
+          "validate_eval_scoring",
+          &PyCollector::ValidateEvalScoring,
+          nb::arg("first_episode"),
+          nb::arg("count"),
+          "Check detailed scoring compatibility for these episode IDs before starting.")
+      .def(
           "eval_summary",
           &PyCollector::EvalScores,
           "Score the episodes of the last `start` popped so far with superdex_eval's rules "
@@ -849,8 +909,9 @@ NB_MODULE(superdex_lab_py, m) {
           "summary has episodes, successRate (the lab's successMetric above 0.5, else the "
           "Success outcome) with successWilson95, solver/cappedEpisodes and "
           "solver/severeEpisodes, and each metric's mean and median; one row per episode, by "
-          "episode id, has its outcome, failure, decisions, solver stats and each metric reduced "
-          "over its decisions as the lab reduces it.")
+          "episode id, has its outcome, failure, decisions, solver stats, the selected lab's "
+          "seed, and each metric reduced over its decisions as that lab reduces it. Raises "
+          "when scored pool members have incompatible scoring rules.")
       .def(
           "set_globals",
           &PyCollector::SetGlobals,
@@ -926,6 +987,7 @@ NB_MODULE(superdex_lab_py, m) {
           nb::arg("traceback").none())
       .def_prop_ro("env_reset_seed", &PyCollector::EnvResetSeed)
       .def_prop_ro("bot", &PyCollector::Bot)
+      .def_prop_ro("evaluation_context", &PyCollector::EvaluationContext)
       .def_prop_ro("resolved_lab", &PyCollector::ResolvedLab)
       .def(
           "write_run_config",

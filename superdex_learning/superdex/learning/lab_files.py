@@ -68,9 +68,8 @@ def lab_name(lab: str) -> str:
 
 def pool_labs(pool: str) -> list[str]:
     """The labs a ``.superdex_labs`` pool file names, as the collector reads it: one lab path per
-    line, relative to the pool file unless absolute; blank lines and ``#`` lines skipped. A
-    collector of a pool builds its k-th env from the (k mod n)-th lab, so its envs run several
-    tasks of one spec (e.g. one tool each)."""
+    line, relative to the pool file unless absolute; blank lines and ``#`` lines skipped. The
+    collector picks a lab by training stream index or evaluation episode ID modulo the pool size."""
     directory = os.path.dirname(pool)
     with open(pool, encoding="utf-8") as f:
         lines = [line.strip() for line in f]

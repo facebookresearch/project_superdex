@@ -890,6 +890,8 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
                 eval_envs=setup.eval_envs,
             )
             runner.lab_index = eval_lab_index
+            if args.dist_timeout_s:
+                runner.eval_setup_timeout_s = args.dist_timeout_s
             runner.lab_names = _lab_labels([training.lab_path(n) for n in unique_labs])
             mirrors = training.mirrors()
             if world_size > 1:

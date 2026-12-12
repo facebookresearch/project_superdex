@@ -210,8 +210,14 @@ class Collector:
         """Set the eval env cap before batched binding (0 uses workers, -1 disables eval)."""
         ...
     def start(self, first_episode: int, count: int) -> None: ...
+    def validate_eval_scoring(self, first_episode: int, count: int) -> None:
+        """Check detailed scoring compatibility for these IDs before starting."""
+        ...
     def eval_summary(self) -> tuple[str, list[str]]:
-        """superdex_eval's (summary, rows) JSON of the last `start`'s episodes popped so far."""
+        """superdex_eval's (summary, rows) JSON for popped episodes of the last `start`.
+
+        Raises if the scored pool members have incompatible scoring rules.
+        """
         ...
     def pop_event(
         self, timeout: float = 600.0
@@ -238,6 +244,14 @@ class Collector:
     def max_steps(self) -> int: ...
     @property
     def bot(self) -> str: ...
+    @property
+    def evaluation_context(self) -> list[str]:
+        """Effective native eval identity, as JSON strings in pool order.
+
+        Each contains the resolved eval lab and the non-file `cameras` flag; training-only
+        random initial steps are disabled. Use `resolved_lab` for the original lab config.
+        """
+        ...
     @property
     def resolved_lab(self) -> str:
         """The config the collector was built from, as a lab file (DumpLabConfig): every field,

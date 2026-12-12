@@ -44,6 +44,7 @@
 #include <exception>
 #include <limits>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -96,18 +97,17 @@ LabConfig const* LabAt(EnvSource const& source, std::size_t index) {
   return std::get_if<LabConfig>(&source);
 }
 
-/* Builds stream `stream`'s env from `source`; a TaskEnv draws its startup DR for `startupEpisode`.
- */
+/* Builds an env in the selected lab; a TaskEnv draws its startup DR for `startupEpisode`. */
 std::unique_ptr<Env> MakeEnv(
     EnvSource const& source,
     LabKinds const& kinds,
     mochi::Context* context,
     int64_t startupEpisode,
-    int stream,
+    std::size_t labIndex,
     mochi::Error& error,
     bool allowRandomInitialStep = true) {
   MOCHI_ERROR_RETURN(error, nullptr);
-  LabConfig const* config = LabAt(source, static_cast<std::size_t>(stream));
+  LabConfig const* config = LabAt(source, labIndex);
   if (config == nullptr) {
     return std::get<EnvFactory>(source)(context, error);
   }
@@ -145,6 +145,7 @@ struct Stream {
   int index = 0;
   /// The env's slot in a batched policy (see BatchedPolicy).
   int slot = 0;
+  std::size_t evalLab = 0;
   std::unique_ptr<Env> env;
   /// The env as a TaskEnv, when the source is a TaskEnv config.
   TaskEnv* task = nullptr;
@@ -198,6 +199,89 @@ struct WorkerScratch {
   std::vector<float> noise;
 };
 
+/* A pool member owns a strided slice of the finite episode range. Prefer a stream's resident
+ * slice, otherwise take one from the next nonempty member. A stream can switch members once
+ * its own slice has no unassigned IDs, so no worker waits for a slow member's in-flight work. */
+class EvaluationSchedule {
+ public:
+  EvaluationSchedule(int64_t first, int64_t count, std::size_t labs)
+      : _next(first), _end(first + count), _firstLab(first % labs), _stride(labs) {
+    if (labs == 1) {
+      return;
+    }
+    auto const lanes = static_cast<std::size_t>(std::min<uint64_t>(count, labs));
+    _nextByLab.reserve(lanes);
+    _available.reserve(lanes);
+    for (std::size_t offset = 0; offset < lanes; ++offset) {
+      _nextByLab.push_back(first + static_cast<int64_t>(offset));
+      _available.push_back(offset);
+    }
+  }
+
+  [[nodiscard]] std::optional<int64_t> Take(std::optional<std::size_t> resident, bool admitting) {
+    if (_nextByLab.empty()) {
+      return _next < _end ? std::optional{_next++} : std::nullopt;
+    }
+    if (resident) {
+      std::size_t const offset =
+          *resident >= _firstLab ? *resident - _firstLab : _stride - (_firstLab - *resident);
+      if (offset < _nextByLab.size() && _nextByLab[offset] < _end) {
+        return TakeLab(offset);
+      }
+    }
+    if (admitting) {
+      while (_firstUnused < _nextByLab.size()) {
+        std::size_t const offset = _firstUnused++;
+        if (_nextByLab[offset] == _next + static_cast<int64_t>(offset)) {
+          return TakeLab(offset);
+        }
+      }
+    }
+    // Exhausted resident lanes are removed the next time the fallback reaches them.
+    while (!_available.empty()) {
+      std::size_t const offset = _available[_fallback];
+      if (_nextByLab[offset] == _end) {
+        DropFallback();
+        continue;
+      }
+      int64_t const episode = TakeLab(offset);
+      if (_nextByLab[offset] == _end) {
+        DropFallback();
+      } else {
+        _fallback = (_fallback + 1) % _available.size();
+      }
+      return episode;
+    }
+    return std::nullopt;
+  }
+
+ private:
+  void DropFallback() {
+    _available[_fallback] = _available.back();
+    _available.pop_back();
+    if (_fallback == _available.size()) {
+      _fallback = 0;
+    }
+  }
+
+  int64_t TakeLab(std::size_t offset) {
+    int64_t const episode = _nextByLab[offset];
+    _nextByLab[offset] = _stride < static_cast<uint64_t>(_end - episode)
+        ? episode + static_cast<int64_t>(_stride)
+        : _end;
+    return episode;
+  }
+
+  int64_t _next;
+  int64_t _end;
+  std::size_t _firstLab;
+  std::size_t _stride;
+  std::vector<int64_t> _nextByLab;
+  std::vector<std::size_t> _available;
+  std::size_t _fallback = 0;
+  std::size_t _firstUnused = 0;
+};
+
 struct Operation {
   [[nodiscard]] bool Training() const {
     return counts.window >= 0;
@@ -205,8 +289,7 @@ struct Operation {
   CollectorPolicy policy;
   std::shared_ptr<std::vector<float> const> globals;
   CollectorComplete counts;
-  int64_t evalNext = 0;
-  int64_t evalEnd = 0;
+  std::optional<EvaluationSchedule> eval;
   int leases = 0;
   /// Streams submitted to the batched policy and not returned yet.
   int parked = 0;
@@ -248,6 +331,7 @@ struct Collector::Impl {
   mochi::Context* context = nullptr;
   std::vector<std::unique_ptr<Stream>> training;
   std::vector<std::unique_ptr<Stream>> evaluation;
+  std::unique_ptr<Env> evaluationPrototype;
   std::vector<std::thread> workers;
   /// The evaluation envs' spec, which the Collector reports.
   EnvSpec spec;
@@ -358,6 +442,29 @@ struct Collector::Impl {
     return !std::holds_alternative<EnvFactory>(source);
   }
 
+  [[nodiscard]] std::size_t EvaluationLabCount() const {
+    auto const* pool = std::get_if<LabPool>(&evaluationSource);
+    return pool ? pool->labs.size() : 1;
+  }
+
+  std::size_t EvaluationLab(int64_t episode) const {
+    return static_cast<uint64_t>(episode) % EvaluationLabCount();
+  }
+
+  bool AssignEvaluation(Stream& stream, Operation& op, bool admitting = false) const {
+    auto const episode =
+        op.eval->Take(stream.env ? std::optional{stream.evalLab} : std::nullopt, admitting);
+    if (!episode) {
+      return false;
+    }
+    stream.episode = *episode;
+    stream.reset = true;
+    stream.rebuild = stream.evalLab != EvaluationLab(*episode) ||
+        (stream.env && stream.env->Spec().carriesEpisodeState);
+    stream.remaining = maxSteps;
+    return true;
+  }
+
   /* Builds the stream's env from `from` for `startupEpisode`, its next episode. */
   void BuildEnv(
       Stream& stream,
@@ -373,15 +480,16 @@ struct Collector::Impl {
     stream.teacherFactory.reset();
     stream.labeled = false;
     stream.env.reset();
-    stream.env = MakeEnv(
-        from,
-        kinds,
-        context,
-        startupEpisode,
-        startupStream >= 0 ? startupStream : stream.index,
-        error,
-        allowRandomInitialStep);
+    bool const evaluating = &from == &evaluationSource;
+    auto const labIndex = evaluating
+        ? EvaluationLab(startupEpisode)
+        : static_cast<std::size_t>(startupStream >= 0 ? startupStream : stream.index);
+    stream.env =
+        MakeEnv(from, kinds, context, startupEpisode, labIndex, error, allowRandomInitialStep);
     stream.startupStream = startupStream;
+    if (evaluating) {
+      stream.evalLab = labIndex;
+    }
     stream.task = TaskEnvs() ? static_cast<TaskEnv*>(stream.env.get()) : nullptr;
     stream.boundGlobals.reset();
     stream.rebuild = false;
@@ -512,6 +620,16 @@ struct Collector::Impl {
   /* Binds `policy` for `slots` slots, with the startup env as its prototype, and records it. */
   void BindPolicy(std::shared_ptr<BatchedPolicy> const& policy, int slots, mochi::Error& error) {
     Env const* prototype = evaluation.empty() ? nullptr : evaluation[0]->env.get();
+    // A pool's first slot can move to another lab. Keep its binding prototype on lab zero.
+    if (EvaluationLabCount() > 1) {
+      if (!evaluationPrototype) {
+        Stream canonical;
+        BuildEnv(canonical, evaluationSource, 0, error);
+        MOCHI_ERROR_RETURN(error);
+        evaluationPrototype = std::move(canonical.env);
+      }
+      prototype = evaluationPrototype.get();
+    }
     MOCHI_ERROR_IF(prototype == nullptr, error, "Collector has no env to bind its policy to.");
     MOCHI_ERROR_RETURN(error);
     policy->Bind(slots, *prototype, [this](int slot) { Returned(slot); }, error);
@@ -801,6 +919,7 @@ struct Collector::Impl {
     // Creator remains bound until every context-dependent object has been destroyed.
     training.clear();
     evaluation.clear();
+    evaluationPrototype.reset();
     if (context) {
       mochi::DestroyContext(context);
       context = nullptr;
@@ -831,8 +950,14 @@ struct Collector::Impl {
     return g.streamFirst + (stream.index + stream.started * stride) * g.trainingEpisodes.stride;
   }
 
-  [[nodiscard]] uint64_t DrawSeed(Operation const& op) const {
-    return op.Training() ? trainingSeed : evaluationSeed;
+  [[nodiscard]] uint64_t DrawSeed(Operation const& op, Stream const& stream) const {
+    if (op.Training()) {
+      return trainingSeed;
+    }
+    if (auto const* pool = std::get_if<LabPool>(&evaluationSource)) {
+      return pool->labs[stream.evalLab].seed;
+    }
+    return evaluationSeed;
   }
 
   void Reset(Stream& stream, Operation const& op) {
@@ -1023,7 +1148,7 @@ struct Collector::Impl {
       Reset(stream, op);
       double const share = op.policy.teacherEpisodeFraction;
       uint64_t rng = robotics::Derive(
-          EpisodeSeed(DrawSeed(op), stream.episode), kTeacherEpisodeKey, uint64_t{0});
+          EpisodeSeed(DrawSeed(op, stream), stream.episode), kTeacherEpisodeKey, uint64_t{0});
       stream.teacherEpisode =
           op.Training() && share > 0.0 && robotics::Uniform(rng, 0.0, 1.0) < share;
     }
@@ -1066,7 +1191,7 @@ struct Collector::Impl {
     if (driving.mlp) {
       if (driving.sample) {
         uint64_t rng = robotics::Derive(
-            EpisodeSeed(DrawSeed(op), stream.episode),
+            EpisodeSeed(DrawSeed(op, stream), stream.episode),
             kNoiseKey,
             static_cast<uint64_t>(stream.env->Result().steps));
         for (float& n : scratch.noise) {
@@ -1159,7 +1284,9 @@ struct Collector::Impl {
       driver = Driver::Expert;
     } else if (driver != Driver::Expert) {
       uint64_t rng = robotics::Derive(
-          EpisodeSeed(DrawSeed(op), stream.episode), kDriverKey, static_cast<uint64_t>(step));
+          EpisodeSeed(DrawSeed(op, stream), stream.episode),
+          kDriverKey,
+          static_cast<uint64_t>(step));
       if (driving.expertFraction > 0.0 &&
           robotics::Uniform(rng, 0.0, 1.0) < driving.expertFraction) {
         driver = Driver::Expert;
@@ -1174,7 +1301,9 @@ struct Collector::Impl {
     if (!driving.actionStd.empty() && !teacherEpisode) {
       scratch.action.assign(action.begin(), action.end());
       uint64_t rng = robotics::Derive(
-          EpisodeSeed(DrawSeed(op), stream.episode), kNoiseKey, static_cast<uint64_t>(step));
+          EpisodeSeed(DrawSeed(op, stream), stream.episode),
+          kNoiseKey,
+          static_cast<uint64_t>(step));
       bool const beforeTanh = !driving.tanhScale.empty() && driver == Driver::Policy;
       for (int i = 0; i < actionDim; ++i) {
         double const noise = driving.actionStd[i] * robotics::Normal(rng);
@@ -1325,14 +1454,12 @@ struct Collector::Impl {
     if (ended || stream.remaining == 0 || stop || failed) {
       EmitLocked(g, stream);
     }
-    if (!op.Training() && ended && op.evalNext < op.evalEnd && !stop && !failed) {
-      stream.episode = op.evalNext++;
-      stream.remaining = maxSteps;
-      stream.reset = true;
-      stream.rebuild = spec.carriesEpisodeState;
-      g.ready.push_back(&stream);
-    } else if (!stop && !failed && stream.remaining > 0 && (op.Training() || !ended)) {
-      g.ready.push_back(&stream);
+    if (!stop && !failed) {
+      bool const ready =
+          !op.Training() && ended ? AssignEvaluation(stream, op) : stream.remaining > 0;
+      if (ready) {
+        g.ready.push_back(&stream);
+      }
     }
     if (stop || failed) {
       ClearReadyLocked(g, false);
@@ -1781,13 +1908,12 @@ void Collector::Start(int64_t first, int64_t count, mochi::Error& error) {
     try {
       auto op = Impl::SnapshotOperation(g);
       op->counts.admittedEpisodes = count;
-      op->evalNext = first;
-      op->evalEnd = first + count;
       int const cap = s.EffectiveEvaluationEnvs(g.evalEnvs);
       MOCHI_ERROR_IF(count > 0 && cap == 0, error, "Collector evaluation is disabled.");
       MOCHI_ERROR_RETURN(error);
       int const active = g.policy.batched ? cap : std::min(cap, s.threads);
       int const envs = static_cast<int>(std::min<int64_t>(count, active));
+      op->eval.emplace(first, count, s.EvaluationLabCount());
       while (static_cast<int>(s.evaluation.size()) < envs) {
         s.evaluation.push_back(std::make_unique<Stream>());
         s.evaluation.back()->index = static_cast<int>(s.evaluation.size()) - 1;
@@ -1796,10 +1922,9 @@ void Collector::Start(int64_t first, int64_t count, mochi::Error& error) {
       for (int i = 0; i < envs; ++i) {
         Stream& stream = *s.evaluation[i];
         stream.slot = g.trainingSlots + i;
-        stream.episode = op->evalNext++;
-        stream.reset = true;
-        stream.rebuild = s.spec.carriesEpisodeState;
-        stream.remaining = s.maxSteps;
+        if (!s.AssignEvaluation(stream, *op, /*admitting=*/true)) {
+          throw std::logic_error("Collector evaluation schedule exhausted at admission.");
+        }
         ready.push_back(&stream);
       }
       if (op->policy.batched && envs > 0) {
@@ -1870,6 +1995,21 @@ std::unique_ptr<CollectorEvent> Collector::Pop(
         }
         return event;
       });
+}
+
+std::span<LabConfig const> Collector::EvaluationLabs() const {
+  EnvSource const& source = _impl->evaluationSource;
+  if (auto const* pool = std::get_if<LabPool>(&source)) {
+    return pool->labs;
+  }
+  if (auto const* config = std::get_if<LabConfig>(&source)) {
+    return {config, 1};
+  }
+  return {};
+}
+
+LabConfig const* Collector::EvaluationLabConfig(int64_t episode) const {
+  return LabAt(_impl->evaluationSource, _impl->EvaluationLab(episode));
 }
 
 EnvSpec const& Collector::Spec() const {
