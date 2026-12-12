@@ -16,6 +16,7 @@
 
 #pragma once
 
+#include <superdex_robotics/sensors/sensor_base.h>
 #include <superdex_robotics/sensors/tactile_observation.h>
 
 #include <cstdint>
