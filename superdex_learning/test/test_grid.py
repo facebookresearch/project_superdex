@@ -71,6 +71,30 @@ class GridTest(unittest.TestCase):
         np.testing.assert_array_equal(g.final_obs[:, 0], [13.0, 22.0])
         np.testing.assert_array_equal(g.invalid[:, 0], [False, False, False])
 
+    def test_episode_stride_routes_records_to_their_local_slots(self) -> None:
+        g = Grid(3, 8, OBS, 2, ACT, episode_stride=2)
+        g.add(event(8, 0, [10.0, 11.0]))
+        g.add(event(10, 0, [20.0, 21.0]))
+        self.assertEqual([(p.stream, p.episode) for p in g.pieces], [(0, 8), (1, 10)])
+        with self.assertRaisesRegex(ValueError, "not assigned to this rank"):
+            g.add(event(9, 0, [30.0, 31.0]))
+
+    def test_a_new_episode_can_start_partway_after_a_terminal_piece(self) -> None:
+        g = grid(steps=2, envs=1)
+        g.add(event(100, 1, [0.0, 1.0], TIME_LIMIT))
+        g.add(event(101, 1, [2.0, 3.0], TIME_LIMIT))
+        g.finish(2)
+        np.testing.assert_array_equal(g.episode_step[:, 0], [1, 1])
+        self.assertEqual([piece.episode for piece in g.pieces], [100, 101])
+
+    def test_rejects_duplicate_and_unterminated_pieces(self) -> None:
+        for previous_outcome, episode in ((TIME_LIMIT, 100), (RUNNING, 101)):
+            with self.subTest(previous_outcome=previous_outcome, episode=episode):
+                g = grid(steps=2, envs=1)
+                g.add(event(100, 1, [0.0, 1.0], previous_outcome))
+                with self.assertRaisesRegex(ValueError, "continued a piece"):
+                    g.add(event(episode, 0, [2.0, 3.0], TIME_LIMIT))
+
     def test_streams_are_episode_residues_and_pieces_fill_in_order(self) -> None:
         g = grid()
         # Stream 1 continues episode 101 from the last window, ends it, and starts episode 103.

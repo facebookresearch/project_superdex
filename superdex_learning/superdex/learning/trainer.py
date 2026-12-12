@@ -745,8 +745,13 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
         )
     run_cfg = build(training.config, run_values, args.seed, args.device)
     labs = args.lab.split(",")
+    if not args.eval_only and run_cfg.logical_training_streams and len(labs) != 1:
+        raise ValueError(
+            "logical_training_streams requires one --lab entry (a lab or a lab pool)"
+        )
     lab_index = rank % len(labs)
     setup = training.setup(args, run_cfg, values, labs, lab_index)
+    _check_remote_episode_ids(run_cfg, setup.learner, world_size)
     check_args(args, agent_cfg, world_size, training, setup.learner)
     logger.info("--stop %s", args.stop)
     sdl.limit_log_repeats(args.mochi_log_repeats)
@@ -798,7 +803,7 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
         with sdl.Collector(
             lab,
             threads,
-            seed=args.seed + rank,
+            seed=args.seed if run_cfg.logical_training_streams else args.seed + rank,
             record=setup.record or None,
             cameras=setup.cameras,
             **_variant(args.variant),
@@ -810,7 +815,10 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
                     world_size,
                     iterations_source,
                     training,
-                    training.provenance(run_cfg),
+                    {
+                        **training.provenance(run_cfg),
+                        "logical_training_streams": run_cfg.logical_training_streams,
+                    },
                 )
             built = time.time()
             spec = EnvSpec.of(collector)
@@ -933,6 +941,15 @@ def _recordings(
             worker.stop(record_worker.STOP_S if finished else 0.0)
 
 
+def _check_remote_episode_ids(
+    cfg: RunConfig, remote_learner: bool, world_size: int
+) -> None:
+    if cfg.logical_training_streams and remote_learner and world_size > 1:
+        raise ValueError(
+            "logical_training_streams does not support multiple remote SAC collectors"
+        )
+
+
 def load_checkpoint(path: str) -> dict[str, Any]:
     """A checkpoint's state, on the CPU. Only tensors, containers and numbers load
     (``weights_only``), so reading a checkpoint never runs code it carries."""
@@ -956,7 +973,7 @@ def _resume(
         saved = box[0]
     if saved is None:
         return 0
-    iteration = runner.load_saved(saved, directory)
+    iteration = runner.load_saved(saved, directory, eval_only=args.eval_only)
     if runner.rank == 0 and not args.eval_only:
         trim_log(args.log_dir, iteration)
     logger.info(
@@ -1051,8 +1068,8 @@ def _write_run(
 ) -> None:
     """The config rank 0's collector runs and the run file beside today's params files:
     params/resolved.superdex_lab and params/run.json (see WriteRunConfig). The run seed is
-    --seed; rank r's collector draws with seed + r, and training starts every global at its
-    default."""
+    --seed. When `logical_training_streams` is set all collectors use that run seed; otherwise
+    rank r's collector draws with seed + r. Training starts every global at its default."""
     training = training or Training()
     resolved = json.loads(collector.resolved_lab)
     revision, source = training.revision(args.revision)

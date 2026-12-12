@@ -118,6 +118,7 @@ class Grid:
         store_driver: bool = False,
         store_terminal: bool = False,
         bootstrap_done_at_max_steps: bool = True,
+        episode_stride: int = 1,
     ) -> None:
         """``terms``: ``(rewards, metrics, curricula)`` widths, or ``None`` to skip allocating and
         writing term arrays. ``max_steps``: the decisions an episode may take (0: unknown).
@@ -126,6 +127,9 @@ class Grid:
         do not read them pay zero memory and zero capsule retention.
         """
         self.steps, self.envs, self.first_episode = steps, envs, first_episode
+        if episode_stride < 1:
+            raise ValueError("episode_stride must be positive")
+        self.episode_stride = episode_stride
         self.max_steps = max_steps
         self.wide = wide
         self.observation_dim = sum(w for _, w in observation)
@@ -288,23 +292,27 @@ class Grid:
 
     def add(self, event: Mapping[str, Any]) -> None:
         """Places one record event using the grid's built-in stream resolver."""
-        episode, t0, k = int(event["episode"]), int(event["t0"]), int(event["steps"])
-        s = self._stream(episode, t0, k)
-        self.place(s, event)
+        stream = self._stream(int(event["episode"]), int(event["steps"]))
+        self.place(stream, event)
 
-    def _stream(self, episode: int, t0: int, steps: int) -> int:
+    def _stream(self, episode: int, steps: int) -> int:
         """The stream of a piece, checked to follow that stream's previous piece."""
         offset = episode - self.first_episode
         if offset < 0:
             raise ValueError(f"episode {episode} precedes the stream's first")
-        s = offset % self.envs
+        index, remainder = divmod(offset, self.episode_stride)
+        if remainder:
+            raise ValueError(f"episode {episode} was not assigned to this rank")
+        s = index % self.envs
         start = int(self._cursor[s])
         if start + steps > self.steps:
             raise ValueError(f"stream {s} has more than {self.steps} decisions")
-        if start > 0 and (t0 != 0 or self._last_outcome[s] == RUNNING):
-            raise ValueError(f"stream {s} continued a piece within one window")
         if episode < self._last_episode[s]:
             raise ValueError(f"stream {s} delivered episodes out of order")
+        if start > 0 and (
+            episode == self._last_episode[s] or self._last_outcome[s] == RUNNING
+        ):
+            raise ValueError(f"stream {s} continued a piece within one window")
         return s
 
     def _validate_policy_mean(self) -> None:

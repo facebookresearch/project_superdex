@@ -22,12 +22,19 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 from typing import Any, cast
+from unittest import mock
 
 import numpy as np
 import torch
 from superdex.learning import trainer
 from superdex.learning.common.records import Window
-from superdex.learning.common.run import EnvSpec, Policy, Runner
+from superdex.learning.common.run import (
+    _episode_offset_from_words,
+    _episode_offset_words,
+    EnvSpec,
+    Policy,
+    Runner,
+)
 from superdex.learning.lab_files import find_up
 from superdex.learning.ppo.ppo import default_config, Ppo
 
@@ -256,6 +263,76 @@ class TrainerRunTest(unittest.TestCase):
                 flags(os.path.join(self.dir, "clash"), 1),
                 ProvenanceTraining({"seed": 7}),
             )
+
+    def test_logical_streams_resume_after_the_allocated_episodes(self) -> None:
+        log_dir = os.path.join(self.dir, "logical_streams")
+        settings = "logical_training_streams=4"
+        trainer.main(flags(log_dir, 1, settings))
+        first = torch.load(
+            os.path.join(log_dir, "model_0.pt"), weights_only=False, map_location="cpu"
+        )["infos"]
+        self.assertEqual(first["logical_training_streams"], 4)
+        self.assertGreaterEqual(first["episode_offset"], 4)
+
+        trainer.main([*flags(log_dir, 2, settings), "--num_envs", "2"])
+        resumed = torch.load(
+            os.path.join(log_dir, "model_1.pt"), weights_only=False, map_location="cpu"
+        )["infos"]
+        self.assertGreaterEqual(resumed["episode_offset"], first["episode_offset"] + 2)
+        with self.assertRaisesRegex(
+            ValueError, "Cannot change logical_training_streams"
+        ):
+            trainer.main(flags(log_dir, 3, "logical_training_streams=8"))
+
+    def test_multi_collector_remote_sac_rejects_logical_episode_ids_early(self) -> None:
+        with (
+            mock.patch.dict(os.environ, {"WORLD_SIZE": "2", "RANK": "1"}),
+            mock.patch.object(
+                trainer.Training, "setup", return_value=trainer.RunSetup(learner=True)
+            ),
+            self.assertRaisesRegex(ValueError, "multiple remote SAC collectors"),
+        ):
+            trainer.main(flags(self.dir, 1, "logical_training_streams=4"))
+
+    def test_logical_training_rejects_repeated_lab_arguments_before_writing(
+        self,
+    ) -> None:
+        lab = asset(LAB)
+        with mock.patch.object(trainer, "write_run_lab") as write_lab:
+            with self.assertRaisesRegex(ValueError, "requires one --lab entry"):
+                trainer.main(
+                    [
+                        *flags(self.dir, 1, "logical_training_streams=4"),
+                        "--lab",
+                        f"{lab},{lab}",
+                    ]
+                )
+            write_lab.assert_not_called()
+
+    def test_checkpoint_episode_offset_survives_float64_gather(self) -> None:
+        offsets = [(1 << 53) + 1, (1 << 53) + 2, (1 << 60) - 1]
+        rows = torch.tensor(
+            [_episode_offset_words(x) for x in offsets], dtype=torch.float64
+        )
+        unpacked = [_episode_offset_from_words(*row) for row in rows.tolist()]
+        self.assertEqual(unpacked, offsets)
+
+    def test_checkpoint_eval_does_not_require_training_stream_layout(self) -> None:
+        log_dir = os.path.join(self.dir, "logical_eval")
+        trainer.main(flags(log_dir, 1, "logical_training_streams=4"))
+        trainer.main(
+            [
+                *flags(log_dir, 1, "eval_episodes=3"),
+                "--eval_only",
+                "--resume_from",
+                os.path.join(log_dir, "model_0.pt"),
+            ]
+        )
+        with open(os.path.join(log_dir, "eval.json")) as f:
+            scores = json.load(f)
+        self.assertEqual(scores["iteration"], 0)
+        self.assertEqual(scores["summary"]["episodes"], 3)
+        self.assertEqual([row["iteration"] for row in rows(log_dir)], [0])
 
     def test_a_trainers_ppo_class_runs_the_updates(self) -> None:
         log_dir = os.path.join(self.dir, "counted")

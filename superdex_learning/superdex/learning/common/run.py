@@ -148,12 +148,16 @@ class RunConfig:
     record_seconds: float = 0.0
     record_bundle: bool = False
     record_video: bool = False
+    logical_training_streams: int = 0
+    """Fixed number of startup DR streams; 0 keeps legacy slot/rank seeding."""
 
     def __post_init__(self) -> None:
         if self.eval_every < 0 or self.eval_episodes < 1:
             raise ValueError("invalid evaluation cadence")
         if self.record_every < 0 or self.record_episodes < 1 or self.record_seconds < 0:
             raise ValueError("invalid recording cadence")
+        if not 0 <= self.logical_training_streams < (1 << 31):
+            raise ValueError("logical_training_streams must be a nonnegative int32")
 
 
 @dataclass
@@ -399,7 +403,8 @@ class Runner:
         self.window_steps = 2 * steps_per_env if budget is not None else steps_per_env
         self.balance_from = steps_per_env if budget is not None else 0
         self.policy_path = os.path.join(out_dir, f"policy_rank{rank}.superdex_policy")
-        self.first_episode = rank * EPISODE_STRIDE
+        self.episode_stride = world_size if cfg.logical_training_streams else 1
+        self.first_episode = self._first_training_episode(0)
         self.spec = EnvSpec.of(collector)
         self.steps_per_env = steps_per_env
         self.terms = tuple(
@@ -448,6 +453,13 @@ class Runner:
     @warned_undeclared.setter
     def warned_undeclared(self, value: bool) -> None:
         self._curriculum_tracker.warned_undeclared = value
+
+    def _first_training_episode(self, offset: int) -> int:
+        return offset + (
+            self.rank
+            if self.cfg.logical_training_streams
+            else self.rank * EPISODE_STRIDE
+        )
 
     @property
     def common_step_counter(self) -> int:
@@ -514,7 +526,15 @@ class Runner:
             self.collector.set_globals(values)
             self.curriculum.update(values)
         if not self.stream_open:
-            self.collector.open_stream(self.first_episode, self.num_envs)
+            if self.cfg.logical_training_streams:
+                self.collector.open_stream(
+                    self.first_episode,
+                    self.num_envs,
+                    episode_stride=self.episode_stride,
+                    logical_streams=self.cfg.logical_training_streams,
+                )
+            else:
+                self.collector.open_stream(self.first_episode, self.num_envs)
             self.stream_open = True
         if policy.prepare is not None:
             policy.prepare(self.num_envs)
@@ -532,6 +552,7 @@ class Runner:
             store_policy_mean=bool(
                 getattr(self.algorithm, "needs_grid_policy_mean", False)
             ),
+            episode_stride=self.episode_stride,
         )
 
     def _finish_window(self, window: int, grid: Grid) -> Window:
@@ -563,10 +584,11 @@ class Runner:
             raise RuntimeError(
                 f"Collector window {event['status']}: {event['failure']}"
             )
+        highwater = int(event["allocated_training_episode_highwater"])
         self.allocated_episodes = (
-            int(event["allocated_training_episode_highwater"])
+            highwater
             + 1
-            - self.rank * EPISODE_STRIDE
+            - (0 if self.cfg.logical_training_streams else self.rank * EPISODE_STRIDE)
         )
         with self.timings.phase("assemble"):
             if self.budget is None:
@@ -863,7 +885,7 @@ class Runner:
         """A checkpoint: the algorithm's state (RSL-RL's layout for PPO) with ``iter`` and
         ``infos``, whose env state carries the common step counter and the curriculum as
         mjlab's RSL-RL runner does, plus the training episode IDs used so far per rank
-        (`episode_offset`, default this rank's) and the recipe's state. Beside it go its env state
+        (`episode_offset`: global high-water in stable mode) and the recipe's state. Beside it go its env state
         as JSON (``.json``), the deterministic policy (``.superdex_policy``) and, for an algorithm
         that keeps its replay apart, the replay (``checkpoints.REPLAY``). Each file is replaced
         atomically and the ``.pt`` goes last, so a ``.pt`` is a whole checkpoint."""
@@ -872,6 +894,7 @@ class Runner:
         infos = {
             "env_state": env_state,
             "episode_offset": offset,
+            "logical_training_streams": self.cfg.logical_training_streams,
             "env_steps": self.env_steps,
             "recipe": self.recipe.state_dict() if self.recipe is not None else None,
         }
@@ -894,33 +917,50 @@ class Runner:
         torch.save(state, f"{path}.tmp")
         os.replace(f"{path}.tmp", path)
 
-    def load_saved(self, saved: Mapping[str, Any], directory: str | None = None) -> int:
-        """Restores a loaded checkpoint's algorithm, common step counter, curriculum and recipe
-        state, and opens training streams past the episode IDs it used; returns its iteration. An
-        algorithm that keeps its replay apart also loads the replay saved with the checkpoint from
-        `directory`, if it is there, and starts a new one otherwise."""
+    def load_saved(
+        self,
+        saved: Mapping[str, Any],
+        directory: str | None = None,
+        *,
+        eval_only: bool = False,
+    ) -> int:
+        """Restore the checkpoint and return its iteration. Evaluation restores the algorithm
+        and environment state, but does not restore training streams, replay or recipe state."""
+        infos = saved.get("infos") or {}
+        if not eval_only and (
+            int(infos.get("logical_training_streams", 0))
+            != self.cfg.logical_training_streams
+        ):
+            raise ValueError(
+                "Cannot change logical_training_streams when resuming a checkpoint"
+            )
         self.algorithm.load_state_dict(dict(saved))
+        env_state = infos.get("env_state", {})
+        self._curriculum_tracker.load_state_dict(env_state, push=False)
+        if not eval_only:
+            self._restore_training_state(infos, directory, int(saved["iter"]))
+        if self.curriculum:
+            self._push_globals()
+        return int(saved["iter"])
+
+    def _restore_training_state(
+        self, infos: Mapping[str, Any], directory: str | None, iteration: int
+    ) -> None:
         if directory is not None and isinstance(self.algorithm, KeepsReplay):
             replay = os.path.join(directory, REPLAY)
-            if self.algorithm.load_replay(replay, int(saved["iter"])):
+            if self.algorithm.load_replay(replay, iteration):
                 logger.info("resumed the replay from %s", replay)
             else:
                 logger.warning(
                     "no replay of checkpoint %d in %s: starting a new replay",
-                    saved["iter"],
+                    iteration,
                     directory,
                 )
-        infos = saved.get("infos") or {}
-        env_state = infos.get("env_state", {})
-        self._curriculum_tracker.load_state_dict(env_state, push=False)
         self.allocated_episodes = int(infos.get("episode_offset", 0))
-        self.first_episode = self.rank * EPISODE_STRIDE + self.allocated_episodes
+        self.first_episode = self._first_training_episode(self.allocated_episodes)
         self.env_steps = int(infos.get("env_steps", 0))
         if self.recipe is not None and infos.get("recipe"):
             self.recipe.load_state_dict(infos["recipe"], self.decisions_all)
-        if self.curriculum:
-            self._push_globals()
-        return int(saved["iter"])
 
     def _trace_from(self, it: int) -> None:
         """This rank's phases from iteration `it` on go to a new trace file,
@@ -1006,30 +1046,30 @@ class Runner:
                         int(grid.lengths.sum()),
                         grid.sim_s,
                         float(stop is not None and stop.requested),
-                        self.allocated_episodes,
                         float(self.lab_index),
                         float(_log_suppressed(it)),
                         wait_s,
                         busy_cpus,
                         peak_rss_gb(),
+                        *_episode_offset_words(self.allocated_episodes),
                     ]
                     watchdog.beat(f"iteration {it}'s gather across ranks")
                     ranks = gather(local, self.world_size)
                     stopped = any(r[5] for r in ranks)
                     row = _row(it, [r[:5] for r in ranks], total_steps, metrics)
-                    row["mochi_suppressed_logs"] = int(sum(r[8] for r in ranks))
-                    row["rank_busy_cpus"] = [r[10] for r in ranks]
-                    row["max_rss_gb"] = max(r[11] for r in ranks)
+                    row["mochi_suppressed_logs"] = int(sum(r[7] for r in ranks))
+                    row["rank_busy_cpus"] = [r[9] for r in ranks]
+                    row["max_rss_gb"] = max(r[10] for r in ranks)
                     row.update({f"time/{p}_s": s for p, s in phases.items()})
                     if len(self.lab_names) > 1:
                         row.update(
                             lab_shares(
                                 [r[3] for r in ranks],
-                                [int(r[7]) for r in ranks],
+                                [int(r[6]) for r in ranks],
                                 self.lab_names,
                             )
                         )
-                    row["rank_wait_s"] = [r[9] for r in ranks]
+                    row["rank_wait_s"] = [r[8] for r in ranks]
                     if self.world_size > 1:
                         self._rank_log(it, local, metrics)
                     total_steps = row["total_env_steps"]
@@ -1063,7 +1103,9 @@ class Runner:
                             )
                         if it % save_interval == 0 or it == iterations[-1] or stopped:
                             watchdog.beat(f"iteration {it}'s checkpoint")
-                            offset = int(max(r[6] for r in ranks))
+                            offset = max(
+                                _episode_offset_from_words(*r[-2:]) for r in ranks
+                            )
                             with timings.phase("checkpoint"):
                                 self.save(
                                     os.path.join(self.out, f"model_{it}.pt"), it, offset
@@ -1086,7 +1128,7 @@ class Runner:
             "iteration": it,
             "time": time.time(),
             "collect_s": local[0],
-            "wait_s": local[9],
+            "wait_s": local[8],
             "learn_s": local[1],
             "iteration_s": local[2],
             "env_steps": int(local[3]),
@@ -1129,6 +1171,16 @@ def peak_rss_gb() -> float:
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     # Linux counts it in KiB, macOS in bytes.
     return peak * (1 if sys.platform == "darwin" else 1024) / 1e9
+
+
+def _episode_offset_words(offset: int) -> tuple[float, float]:
+    """Pack two exact words for the rank metrics' float64 gather."""
+    high, low = divmod(offset, 1 << 32)
+    return float(high), float(low)
+
+
+def _episode_offset_from_words(high: float, low: float) -> int:
+    return (int(high) << 32) | int(low)
 
 
 def _log_suppressed(it: int) -> int:
