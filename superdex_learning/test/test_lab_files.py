@@ -97,9 +97,42 @@ class LabFilesTest(unittest.TestCase):
         written = write_run_lab(pool, copy_lab, out)
         with open(written) as f:
             members = f.read().split()
-        self.assertEqual(members, [os.path.join(out, "p", "a.superdex_lab")])
+        self.assertEqual(members, [os.path.join(out, "p", "0", "a.superdex_lab")])
         with open(members[0]) as f:
             self.assertEqual(json.load(f), read_lab(self.lab))
+
+    def test_a_pool_runs_from_a_relative_staging_directory(self) -> None:
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.root)
+        pool = write(os.path.join("task", "p.superdex_labs"), "a.superdex_lab\n")
+
+        written = write_run_lab(
+            pool, copy_lab, os.path.join("run", "params", "labs", "0")
+        )
+
+        self.assertEqual(
+            [read_lab(member) for member in pool_labs(written)], [read_lab(self.lab)]
+        )
+
+    def test_a_pool_isolates_member_names_on_case_insensitive_filesystems(self) -> None:
+        task = os.path.join(self.root, "task")
+        names = [
+            "left/Reach.superdex_lab",
+            "right/reach.superdex_lab",
+            "third/Reach.superdex_lab",
+        ]
+        for index, name in enumerate(names):
+            write(os.path.join(task, name), {"seed": 100 + index})
+        pool = write(
+            os.path.join(task, "p.superdex_labs"), "\n".join([*names, names[0]])
+        )
+        paths = pool_labs(
+            write_run_lab(pool, copy_lab, os.path.join(self.root, "params"))
+        )
+        self.assertEqual(len({path.casefold() for path in paths}), 4)
+        self.assertEqual(
+            [read_lab(path)["seed"] for path in paths], [100, 101, 102, 100]
+        )
 
     def test_a_learn_file_holds_an_object(self) -> None:
         good = write(os.path.join(self.root, "x.ppo.superdex_learn"), {"a": 1})

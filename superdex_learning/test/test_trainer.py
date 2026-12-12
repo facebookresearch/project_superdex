@@ -35,7 +35,7 @@ from superdex.learning.common.run import (
     Policy,
     Runner,
 )
-from superdex.learning.lab_files import find_up
+from superdex.learning.lab_files import copy_lab, find_up, read_lab, write_run_lab
 from superdex.learning.ppo.ppo import default_config, Ppo
 
 LAB = "tasks/wuji_reorient/wuji_reorient.superdex_lab"
@@ -316,6 +316,23 @@ class TrainerRunTest(unittest.TestCase):
         )
         unpacked = [_episode_offset_from_words(*row) for row in rows.tolist()]
         self.assertEqual(unpacked, offsets)
+
+    def test_distinct_lab_entries_with_the_same_basename_stage_separately(self) -> None:
+        params = os.path.join(self.dir, "params")
+        staged = []
+        for index, seed in enumerate((11, 29)):
+            directory = os.path.join(self.dir, str(index))
+            os.mkdir(directory)
+            source = os.path.join(directory, "reach.superdex_lab")
+            with open(source, "w") as f:
+                json.dump({"seed": seed}, f)
+            staged.append(
+                write_run_lab(
+                    source, copy_lab, trainer._lab_params_dir(params, 2, index)
+                )
+            )
+        self.assertEqual([read_lab(path)["seed"] for path in staged], [11, 29])
+        self.assertEqual(trainer._lab_labels(staged), ["reach@0", "reach@1"])
 
     def test_checkpoint_eval_does_not_require_training_stream_layout(self) -> None:
         log_dir = os.path.join(self.dir, "logical_eval")

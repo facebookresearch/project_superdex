@@ -86,12 +86,15 @@ def pool_labs(pool: str) -> list[str]:
 
 def write_run_lab(lab: str, write: Callable[[str, str], str], directory: str) -> str:
     """`write(lab, directory)` (e.g. `copy_lab`) for a lab, or for each lab of a pool, into
-    ``directory/<pool name>/``, and a pool file of the written labs in `directory`; returns the path
-    to run."""
+    ``directory/<pool name>/<member index>/``, and a pool file of the written labs in
+    `directory`; returns the path to run."""
     if not lab.endswith(POOL_SUFFIX):
         return write(lab, directory)
     members = os.path.join(directory, lab_name(lab))
-    written = [write(member, members) for member in pool_labs(lab)]
+    written = [
+        os.path.abspath(write(source, os.path.join(members, str(index))))
+        for index, source in enumerate(pool_labs(lab))
+    ]
     os.makedirs(directory, exist_ok=True)
     path = os.path.join(directory, os.path.basename(lab))
     temporary = f"{path}.{os.getpid()}"

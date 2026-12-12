@@ -802,7 +802,11 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
         params = os.path.join(
             args.log_dir, f"{_eval_stem(args)}_params" if args.eval_only else "params"
         )
-        lab = write_run_lab(training.lab_path(labs[lab_index]), setup.write_lab, params)
+        lab = write_run_lab(
+            training.lab_path(labs[lab_index]),
+            setup.write_lab,
+            _lab_params_dir(params, len(labs), lab_index),
+        )
         if rank == 0 and not args.eval_only:
             _write_params(args, agent_cfg)
         if rank == 0:
@@ -886,7 +890,7 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
                 eval_envs=setup.eval_envs,
             )
             runner.lab_index = eval_lab_index
-            runner.lab_names = [lab_name(training.lab_path(n)) for n in unique_labs]
+            runner.lab_names = _lab_labels([training.lab_path(n) for n in unique_labs])
             mirrors = training.mirrors()
             if world_size > 1:
                 rank_log(
@@ -972,6 +976,18 @@ def _recordings(
     finally:
         if worker is not None:
             worker.stop(record_worker.STOP_S if finished else 0.0)
+
+
+def _lab_labels(paths: Sequence[str]) -> list[str]:
+    names = [lab_name(path) for path in paths]
+    if len(set(names)) < len(names):
+        return [f"{name}@{index}" for index, name in enumerate(names)]
+    return names
+
+
+def _lab_params_dir(params: str, labs: int, lab_index: int) -> str:
+    """Keep distinct authored entries from overwriting the same staged basename."""
+    return params if labs == 1 else os.path.join(params, "labs", str(lab_index))
 
 
 def _check_remote_episode_ids(
