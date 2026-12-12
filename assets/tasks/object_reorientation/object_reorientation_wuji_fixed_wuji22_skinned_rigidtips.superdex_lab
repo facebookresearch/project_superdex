@@ -1,8 +1,8 @@
 {
   "base": "object_reorientation.base.superdex_lab",
   "metadata": {
-    "name": "Object reorientation, floating Wuji (fixed: upstream-faithful), Wuji Hand 2.2 SKINNED (Hand 2 beta1 layout), rigid tips",
-    "description": "The skinned Wuji Hand 2.2 lab of this task on its scene's rigid-tips copy (object_reorientation_wuji_wuji22_skinned_rigidtips.superdex_scene): the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips hand's two changes). Everything else is that lab's."
+    "name": "Object reorientation, floating Wuji (fixed: upstream-faithful except the curriculum gate 0.5), Wuji Hand 2.2 SKINNED (Hand 2 beta1 layout), rigid tips",
+    "description": "The skinned Wuji Hand 2.2 lab of this task on its scene's rigid-tips copy (object_reorientation_wuji_wuji22_skinned_rigidtips.superdex_scene): the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips hand's two changes). Its tolerance curriculum is gated at 0.5 mean successes per episode, as in the gate05 lab, instead of the base lab's 1.0; evaluation is unchanged. Everything else is that lab's."
   },
   "scene": "object_reorientation_wuji_wuji22_skinned_rigidtips.superdex_scene",
   "task": "object_reorientation_wuji.superdex_task",
@@ -508,5 +508,19 @@
   "taskCriteriaAt": "decision",
   "settleSteps": 0,
   "resetSettleSteps": 0,
-  "randomInitialStep": false
+  "randomInitialStep": false,
+  "curricula": [
+    {
+      "name": "tolerance",
+      "kind": "dexpbt_tolerance_curriculum",
+      "global": "tolerance_scale",
+      "params": {
+        "successes": "reorient.successes",
+        "minMeanSuccesses": 0.5,
+        "intervalSteps": 3000,
+        "shrink": 0.9,
+        "min": 1.0
+      }
+    }
+  ]
 }

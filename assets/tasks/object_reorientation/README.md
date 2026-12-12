@@ -8,8 +8,8 @@ Lab port of mjlab_hand's `Object-Reorientation` task, which follows NVIDIA's Dex
 
 | Lab | Robot | What it is |
 | :---- | :---- | :---- |
-| `object_reorientation_wuji_fixed_wuji22_skinned_rigidtips.superdex_lab` | `../wuji22/bots/wuji_hand2_2_right_floating_regrasp_skinned_rigid_tips.superdex_bot` | Fixed-hand reorientation: the task with the port fixes written out (below) |
-| `object_reorientation_wuji_fixed_gate05_wuji22_skinned_rigidtips.superdex_lab` | The same | Fixed-hand reorientation, curriculum gate 0.5: the same lab with one change to the tolerance curriculum (below) |
+| `object_reorientation_wuji_fixed_wuji22_skinned_rigidtips.superdex_lab` | `../wuji22/bots/wuji_hand2_2_right_floating_regrasp_skinned_rigid_tips.superdex_bot` | Fixed-hand reorientation: the task with the port fixes written out, with the tolerance curriculum gated at 0.5 (below) |
+| `object_reorientation_wuji_fixed_gate05_wuji22_skinned_rigidtips.superdex_lab` | The same | Fixed-hand reorientation, curriculum gate 0.5: the lab that introduced the 0.5 gate. The standard lab now has the same gate, so the two labs train and evaluate the same way (below) |
 
 "Fixed" in the lab names means "with the port fixes", not a fixed mount: in both labs the hand's base
 moves. The robot is the skinned Wuji Hand 2.2 with its five fingertips rigid, on a floating base of six
@@ -38,7 +38,7 @@ The command, curriculum and feature kinds (`dexpbt_goal`, `dexpbt_tolerance_curr
 | Action | Base: joint deltas from the current target, 0.02 m and 0.08 rad per unit, clamped to the base's joint limits. Fingers: the 20 joint positions, absolute, offset from the episode's start pose, scale half of each joint range, clamped to the hard joint range. Each action component is clipped to [-1, 1] before scaling |
 | Observations | Actor and critic are the same: base and finger joint positions (normalized) and velocities, palm pose and velocity, fingertips and cube keypoints from the palm, cube pose and velocity, keypoints from the goal, goal pose, progress, contact, the cube's rotation from the goal, the last action |
 | Goal `reorient` | `dexpbt_goal`: position in [-0.12, 0.12] × [-0.12, 0.12] × [0.54, 0.72] m, uniform random orientation. Success: position error at most 0.03 × s m and angle error at most 0.2 × s^2.955 rad, with the cube lifted and touching the hand, for 0.5 s. s is the tolerance scale. Keypoints: the cube's 4 corners at 1.5 × its half size. Contact: a hand link within 2 mm of the cube's surface |
-| Tolerance curriculum | `dexpbt_tolerance_curriculum` on the global `tolerance_scale`: s starts at 2.5 and shrinks by x0.9, at most once every 3000 steps, down to 1.0, once the mean successes per finished episode reach the gate. Gate: 1.0 in the standard lab, 0.5 in the gate05 lab. Evaluation runs at s = 1.0 |
+| Tolerance curriculum | `dexpbt_tolerance_curriculum` on the global `tolerance_scale`: s starts at 2.5 and shrinks by x0.9, at most once every 3000 steps, down to 1.0, once the mean successes per finished episode reach the gate. Gate: 0.5 in both labs. Evaluation runs at s = 1.0 |
 | Terminations | Time-outs: 10 s on one goal, or 50 successes. Failures: the cube's center more than 0.1 m below the table top (a drop), any fingertip more than 1.5 m from the cube, a fault of either controller |
 | Reset | Base joints ±0.02 m and ±0.05 rad, finger joints ±0.1 rad, around the scene's start pose |
 | Contact | Coulomb friction 1.0 for cube-hand, cube-table and hand-table pairs (as mjlab_hand); skin friction coefficient set to about 1.43 at startup. Hard finger clamp (`softLimitFactor` 1.0), no gravity compensation, task criteria checked once per decision |
@@ -60,13 +60,14 @@ scales rewards by dt and mjlab_hand does not.
 | Base joint speed, L1 | -0.0015 |
 | Finger joint speed, L1 | -0.00015 |
 
-### The gate05 lab
+### The curriculum gate
 
-The gate05 lab changes one setting: the tolerance curriculum shrinks the scale once the mean successes
-per episode reach 0.5, instead of 1.0. Interval (3000 steps), shrink (x0.9) and final scale (1.0) are
-unchanged. It exists because seeds of the standard lab could stall at a tolerance scale of 1.64 and
-never train at the evaluation tolerance. The 0.5 gate is not mjlab_hand's: upstream gates the
-curriculum at 1.0 for non-Allegro hands.
+Both labs shrink the tolerance scale once the mean successes per episode reach 0.5. Each overrides the
+base lab's gate of 1.0; interval (3000 steps), shrink (x0.9) and final scale (1.0) are unchanged. The
+gate05 lab introduced the 0.5 gate because seeds trained at a gate of 1.0 could stall at a tolerance
+scale of 1.64 and never train at the evaluation tolerance. The standard lab took the same gate later,
+for the same reason; its released policies were trained at the earlier gate of 1.0. The 0.5 gate is
+not mjlab_hand's: upstream gates the curriculum at 1.0 for non-Allegro hands.
 
 ## Differences from mjlab_hand
 
@@ -78,7 +79,7 @@ curriculum at 1.0 for non-Allegro hands.
 6. The curriculum check averages the episodes that ended in the window; mjlab_hand averages each environment's last finished episode. It checks once per 3000-step interval; mjlab_hand checks at every step once the interval has passed.
 7. The step a goal is reached counts in that step's successes, one step earlier than in mjlab_hand.
 8. The hand is Wuji Hand 2.2 with Wuji Hand 2's identified finger gains, about 3-4x the stiffness of mjlab_hand's Wuji Hand 1 PD. Its finger ranges differ from Wuji Hand 1's.
-9. The gate05 lab's curriculum gate of 0.5 (above).
+9. The curriculum gate of 0.5 in both labs (above).
 
 ## Train and evaluate
 
@@ -114,8 +115,8 @@ not gated.
 | `object_reorientation_wuji_fixed_wuji22_skinned_rigidtips` | 59.0% | 1.60 | 70 | 4 of 5 |
 | `object_reorientation_wuji_fixed_gate05_wuji22_skinned_rigidtips` | 71.5% | 2.76 | 61 | 3 of 3 |
 
-The standard lab's policies were fine-tuned on the rigid-tips lab. Its failing seed starts from a base
-checkpoint that already fails the bar without fine-tuning.
+The standard lab's policies were fine-tuned on the rigid-tips lab at the earlier curriculum gate of 1.0.
+Its failing seed starts from a base checkpoint that already fails the bar without fine-tuning.
 
 ## Known limits
 
