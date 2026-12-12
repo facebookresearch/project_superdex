@@ -1,6 +1,154 @@
-# Changelog – Project SuperDex
+# Changelog - Project SuperDex
 
 All notable changes to this repository will be documented here.
+
+## [1.2.0]
+
+This release adds a CPU-based preview for training robot policies, brings shell
+actors into the main physics API, and expands authoring in Studio and Unreal.
+
+### What's New
+
+- **SuperDex Lab preview.** TODO.
+- **New robots.** TODO.
+- **Example labs.** TODO.
+- **Lab authoring and evaluation.** Group configuration by robot, control,
+  integration, resets, and outputs without giving up flat lab files. Reuse
+  link groups from the robot registry, list the kinds and files a lab uses, and
+  optionally reject or adjust intersecting reset poses. `superdex_eval`
+  reports success rates for labs that name a success metric; reorientation
+  tasks count success when a goal is reached.
+- **Island sleeping on by default.** Islands whose actors have come to rest are
+  no longer simulated until something wakes them, so scenes with many resting
+  actors step much faster. A new rest heuristic puts an island to sleep only
+  once its actors reach a steady state, tolerating float jitter but not slow
+  creep. To opt out, set `can_sleep` to `False` with `scene.set_sleep_params`
+  (C++: `SleepParams::canSleep`, `Scene::SetSleepParams`).
+- **New controllers.** TODO.
+- **New task conditions.** TODO.
+- **Browser scenes and episode replays (source preview) - STUB.** Embed live
+  scenes, prefabs, and asset-tuner experiments with `<superdex-scene>`. Visitors
+  can drag simulated objects and switch between visual and collision geometry.
+  Build `superdex_replay_export` to turn recordings into replay bundles;
+  viewers can scrub time and choose episodes, camera shots, and overlays.
+- **Shell simulation and authoring.** Create thin deformable surfaces as
+  regular shell actors and save or load them in prefabs, including their
+  deformed pose. In Studio, export open triangle surfaces from the Model Editor
+  without a signed distance field, then constrain and simulate shells in the
+  Prefab Editor. Try the textured T-shirt, cereal box, and plastic bag examples.
+- **Physics Debugger.** Read and change experimental scene and actor settings
+  from the console, in addition to everything else. The debugger forwards logs
+  without replacing the host application's log callback.
+- **Clearer Studio mesh inspection.** Use the Section tool to look inside
+  tetrahedral meshes. The Model Editor now shows the generated result by
+  default, and Alt-clicking the mesh/wireframe button isolates that processing
+  modifier's mesh.
+- **Deformables in SuperDex Teleop.** Import shell actors from prefabs in the
+  Unreal Editor. At runtime, loaded soft bodies, shells, and rods can deform
+  their render meshes where runtime mesh import is supported.
+- **More flexible Unreal spawners.** Spawners extracted into dedicated C++
+  classes for maintenance and robustness. Easier to set spawn arrays, spawn
+  event hooks, local transforms for each prefab and robot option, more consistent
+  API. The Sampler and Kitchen examples use the new settings.
+
+### Performance
+
+Optimizations target rigid, articulated, soft, shell, and rod actors, both with
+and without contact. Articulated scenes are 30-50% faster, soft scenes 25-35%
+faster, rod scenes 15-30% faster, rigid scenes 12-26% faster, and shell scenes
+6-10% faster. Skinned articulations, soft actors with contact skins, and rods in
+contact are up to 2x faster. Gains depend on the scene and settings.
+
+- Reduced per-step overhead, mostly in rigid and articulated scenes.
+- Reduced skinning work for articulated actors and nested soft actors.
+- Faster contact skins on soft actors, articulations, and rods.
+- Faster point-cloud contact for shell and rods.
+- Faster contact queries against signed distance fields.
+- Parallelized more of the contact work for deformable actors.
+- Much faster `LDLT` linear solves for large sparse systems.
+- New Studio Tetrahedralize stages number mesh nodes and elements for memory
+  locality, so soft actors made from them simulate faster. Reorder your own
+  meshes with `model_utils::ReorderForLocality` (Python:
+  `superdex.physics.model.reorder_for_locality`).
+
+### Fixes
+
+- Rigid actors and links that subsample their surfaces now weight their
+  remaining samples to represent the full surface, so they no longer sink
+  deeper into contact than unsubsampled ones. `UniformProbability` subsampling
+  no longer leaves whole regions of a regularly ordered surface without
+  samples.
+- Episode recording and restore now preserve the poses of static actors that
+  move during an episode, instead of using their initial poses throughout.
+- The default per-actor Newton convergence criterion now accounts for joint
+  inertia, such as actuator armature. Robots with armature were previously
+  solved to a much stricter tolerance than intended.
+- Rigid actors with signed-distance-field colliders, including mesh shapes with
+  the default `Auto` collider, can now be created with a negative contact
+  threshold.
+- Prefab export keeps the sphere shapes of articulated links, which used to
+  reload massless and without a collider.
+- Capturing state with island sleeping enabled no longer corrupts memory when a
+  scene has nine or more islands.
+- Python no longer aborts when indexing, iterating over, or calling `tolist()`
+  on a sequence of engine objects, such as
+  `Actor.get_articulated_joint_limit_constraints()`.
+- Spans and references returned by `BotScene` and `JointSpaceIkController`
+  methods, such as `get_bot_scene_prefab()`, keep their object alive instead of
+  reading freed memory.
+- Improved hole handling for the isotropic STEP file mesher.
+- ACVD remeshing, Studio's default Remesh method, now gives the same mesh for
+  the same input, so rebuilds keep the node indices that prefab constraints
+  refer to.
+- Deformable actors in SuperDex scenes now update visually in Studio.
+- Deformable node constraints that use `findClosest`, the default for new
+  constraints in Studio and for **Closest** node selection in Unreal, now
+  attach the soft actor's nearest boundary node instead of a vertex of the
+  closest boundary face, which could be up to an edge length farther away.
+
+### API Changes
+
+- Recorder episode schema 1.2 can store more than one pose row for a static
+  actor and no longer stores static-actor velocity rows. Existing recordings
+  and frame banks still load; older builds cannot load new frame banks that
+  contain moving static actors.
+- Create shells with `Scene::CreateShellActor` or `scene.create_shell_actor`
+  instead of the experimental free function. `ShellActorParams` and
+  `ShellMaterialParams` move to the main API. Rename shell material `density`
+  to `arealDensity` in C++ and prefab JSON, or `areal_density` in Python.
+- Tetrahedralize stages created in this version number nodes and tetrahedra
+  differently from 1.1.0, unless Constrained Delaunay's **Keep Input Vertex
+  Indices** is checked. Author index-based data, such as `deformableNodeIndex`
+  constraints, against meshes from this version. Pipelines saved with 1.1.0
+  keep their numbering, even when saved again.
+- Recheck contact tuning in existing scenes. Articulated self-contact defaults
+  have been revised. Contact is disabled between links that are adjacent or
+  connected only through hard joints or shapeless links. Use
+  `Scene::IsContactEnabled` to query contact settings of two links, and
+  `Scene::EnableActorContactSymmetric` (in prefabs,
+  `contactFilter.actorContactSymmetric` entries) to override the defaults.
+- Python views, such as `MeshDataView` and `SdfDistances`, can no longer be
+  built with keyword arguments, and their borrowed fields are read-only, so
+  they can't point into freed memory. Pass an owning type such as `MeshData`,
+  construct the view with `MeshDataView(src=data)`, or use a view returned by
+  the engine.
+- `superdex-physics` and `superdex-recorder` now use Rerun SDK 0.40.0. The
+  recorder still reads recordings written with Rerun SDK 0.33.0.
+- SuperDex Lab now preserves registered environment defaults when `gym.make`
+  receives a partial dictionary as `cfg`. A dataclass configuration replaces
+  those defaults, and explicit keyword arguments take precedence in either case.
+- `SetArticulatedJointInertiaParams` rejects nonzero inertia on free joints,
+  which it used to add to the floating base as extra mass and inertia.
+- `SleepParams`, `scene.get_sleep_params` and `scene.set_sleep_params` (C++:
+  `Scene::GetSleepParams`, `Scene::SetSleepParams`) are no longer experimental.
+- Configure island sleeping with `Scene::GetSleepParams` and
+  `Scene::SetSleepParams` (Python: `scene.get_sleep_params()` and
+  `scene.set_sleep_params()`) instead of the experimental free functions.
+  `SleepParams` moves to the main API, renames `minStepsBeforeSleep` to
+  `minRestSteps`, and replaces `sleepThreshold` with built-in rest checks.
+  Islands must also rest for the new `minRestTime` (0.2 s by default) before
+  they sleep.
+
 
 ## [1.1.0]
 
@@ -141,8 +289,8 @@ and soft-body authoring, and improves contact and solver behavior.
 #### Performance
 
 Optimizations target rigid, articulated, soft, shell, and rod workloads, both
-with and without contact. Shell and cloth scenes are 14–25% faster, soft scenes
-4–9% faster, rod scenes 16–20% faster, and soft actors with contact skins up to
+with and without contact. Shell and cloth scenes are 14-25% faster, soft scenes
+4-9% faster, rod scenes 16-20% faster, and soft actors with contact skins up to
 8x faster. Gains depend on the scene and settings.
 
 - Reduced contact and solver setup work for articulated and soft/shell contact
