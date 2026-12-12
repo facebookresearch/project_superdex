@@ -1,0 +1,14 @@
+{
+  "type": "cube_skill_teacher",
+  "params": {
+    "experts": [
+      "skill0_reorient.superdex_policy",
+      "skill1_ypos90.superdex_policy",
+      "skill2_yneg90.superdex_policy",
+      "skill3_xpos90.superdex_policy",
+      "skill4_xneg90.superdex_policy",
+      "skill5_zpos90.superdex_policy",
+      "skill6_zneg90.superdex_policy"
+    ]
+  }
+}
