@@ -28,6 +28,7 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <type_traits>
 
 namespace mochi::details {
@@ -82,22 +83,48 @@ MOCHI_ANY void DirectRowBlockProductSimdAlongM(
     int r0) {
   // Use the smallest SIMD size that is greater than or equal to kNumRows.
   using VType = Simd<Scalar, kNextSupportedSimdSize<Scalar, kNumRows>>;
+
+  // The compiler can't rule out that C's stores alias A, so it reloads A's columns for every column
+  // of C. With a compile-time k, load them once per multi-row block (a single row's scalars stay in
+  // registers anyway) if they fit next to the loop's own vectors: the sum, a broadcast of B(l, c)
+  // and a product, or with batches of 4, the sum, 4 broadcasts and 4 products.
+  constexpr bool kBatchesOf4 = kATC == krylov::kDynamic || kATC >= 12; // At least 3 batches.
+  constexpr int kLoopVectors = kBatchesOf4 ? 9 : 3;
+  constexpr int kRegistersPerVector =
+      (VType::kSize + Simd<Scalar>::kSize - 1) / Simd<Scalar>::kSize;
+  constexpr bool kPreloadA = kATC > 0 && nATC != 1 && kNumRows > 1 &&
+      (kATC + kLoopVectors) * kRegistersPerVector <= MOCHI_SIMD_REGISTER_COUNT;
+
+  constexpr int kNumPreloadedCols = kPreloadA ? kATC : 0;
+  std::array<VType, kNumPreloadedCols> preloadedColsA MOCHI_NO_INIT;
+  for (int l = 0; l < kNumPreloadedCols; ++l) {
+    preloadedColsA[l] = A.template ColVector<VType, kNumRows>(r0, l);
+  }
+
+  auto const colA = [&](int l) MOCHI_FORCE_INLINE_LAMBDA {
+    if constexpr (kPreloadA) {
+      return preloadedColsA[l];
+    } else {
+      return A.template ColVector<VType, kNumRows>(r0, l);
+    }
+  };
+
   for (int c = 0; c < n; ++c) {
     int l = 0;
     auto s = SimdZero<VType>();
-    if constexpr (kATC == krylov::kDynamic || kATC >= 12) { // At least 3 batches.
+    if constexpr (kBatchesOf4) {
       // Using batches of 4 SIMD vectors systematically improves performance on various x86-64 and
       // ARM architectures.
       for (; l + 4 <= k; l += 4) {
-        VType s0 = A.template ColVector<VType, kNumRows>(r0, l + 0) * B(l + 0, c);
-        VType s1 = A.template ColVector<VType, kNumRows>(r0, l + 1) * B(l + 1, c);
-        VType s2 = A.template ColVector<VType, kNumRows>(r0, l + 2) * B(l + 2, c);
-        VType s3 = A.template ColVector<VType, kNumRows>(r0, l + 3) * B(l + 3, c);
+        VType s0 = colA(l + 0) * B(l + 0, c);
+        VType s1 = colA(l + 1) * B(l + 1, c);
+        VType s2 = colA(l + 2) * B(l + 2, c);
+        VType s3 = colA(l + 3) * B(l + 3, c);
         s += s0 + s1 + s2 + s3;
       }
     }
     for (; l < k; ++l) {
-      s += A.template ColVector<VType, kNumRows>(r0, l) * B(l, c);
+      s += colA(l) * B(l, c);
     }
     if constexpr (std::is_same_v<MultScalar, void>) {
       C.template StoreColVector<kNumRows>(r0, c, s);
@@ -159,7 +186,8 @@ MOCHI_ANY void DirectProductSimdAlongM(
   //--- such as scalar type, register size and cache line size. 32 rows per batch is empirically
   //--- optimal (or near-optimal) for single-precision arithmetic on several x86-64 and ARM
   //--- architectures.
-  // TODO: Make MSVC keep 32-row double batches in registers without slowing other compilers.
+  // TODO: Make MSVC keep 32-row and leftover double batches in registers without slowing other
+  // compilers.
   constexpr int kRowsPerBatch = 32;
   int r = 0;
   if constexpr (mATC == krylov::kDynamic || mATC >= kRowsPerBatch) {

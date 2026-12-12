@@ -42,6 +42,7 @@ void TestDirectProductLevel2(int m, int n, int k) {
   mochi::Matrix<Scalar, mAtCT, nAtCT, kDir, kOwner> C1(m, n);
   mochi::Matrix<Scalar, mAtCT, nAtCT, ~kDir, kOwner> C2(m, n);
   mochi::Matrix<Scalar, mAtCT, nAtCT> D(m, n);
+  mochi::Matrix<Scalar> E(m, n);
 
   auto const scale = Scalar(3.14);
   A.SetRandom(static_cast<unsigned int>(m + n + k));
@@ -63,6 +64,15 @@ void TestDirectProductLevel2(int m, int n, int k) {
   C2 = A * B2;
   MultiplyMatrices(Scalar(1), A, B2, D);
   EXPECT_TRUE(IsNear(C2, D, GetTol<Scalar>(k)));
+
+  // Dynamic destination, from which the kernel takes its column count.
+  E = A * B1;
+  MultiplyMatrices(Scalar(1), A, B1, D);
+  EXPECT_TRUE(IsNear(E, D, GetTol<Scalar>(k)));
+
+  E = A * B2;
+  MultiplyMatrices(Scalar(1), A, B2, D);
+  EXPECT_TRUE(IsNear(E, D, GetTol<Scalar>(k)));
 
   // Using 'Apply'.
   C1.SetRandom(123);
@@ -98,6 +108,7 @@ void TestDirectProductLevel1() {
   // Level 1 wrapper for 'DirectProduct' tests.
 
   // Various compile-time m
+  TestDirectProductLevel2<Scalar, 1, 3, 3, kDir, kOwner>(1, 3, 3);
   TestDirectProductLevel2<Scalar, 2, 3, 3, kDir, kOwner>(2, 3, 3);
   TestDirectProductLevel2<Scalar, 3, 3, 3, kDir, kOwner>(3, 3, 3);
   TestDirectProductLevel2<Scalar, 4, 3, 3, kDir, kOwner>(4, 3, 3);
@@ -106,6 +117,7 @@ void TestDirectProductLevel1() {
   TestDirectProductLevel2<Scalar, 9, 3, 3, kDir, kOwner>(9, 3, 3);
 
   // Various compile-time n
+  TestDirectProductLevel2<Scalar, 3, 1, 3, kDir, kOwner>(3, 1, 3);
   TestDirectProductLevel2<Scalar, 3, 2, 3, kDir, kOwner>(3, 2, 3);
   TestDirectProductLevel2<Scalar, 3, 3, 3, kDir, kOwner>(3, 3, 3);
   TestDirectProductLevel2<Scalar, 3, 4, 3, kDir, kOwner>(3, 4, 3);
@@ -142,6 +154,15 @@ void TestDirectProductLevel1() {
             kDir,
             kOwner>(m, n, k);
       }
+
+      // Compile-time k with dynamic m and n, for which the kernel may preload A's columns: 11 is
+      // the largest k that preloads with 16 registers, and 13 preloads only with 32, in batches
+      // of 4.
+      TestDirectProductLevel2<Scalar, krylov::kDynamic, krylov::kDynamic, 1, kDir, kOwner>(m, n, 1);
+      TestDirectProductLevel2<Scalar, krylov::kDynamic, krylov::kDynamic, 11, kDir, kOwner>(
+          m, n, 11);
+      TestDirectProductLevel2<Scalar, krylov::kDynamic, krylov::kDynamic, 13, kDir, kOwner>(
+          m, n, 13);
     }
   }
 }

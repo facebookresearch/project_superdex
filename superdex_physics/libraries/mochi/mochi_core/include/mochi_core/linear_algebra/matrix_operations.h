@@ -1454,7 +1454,7 @@ void ApplyBlockDiagonal(
         x(xin);
     for (int ib = 0; ib < nRowBlocks; ++ib) {
       auto xBlock = x.template Block<kBlockSize>(ib * kBlockSize, 0, kBlockSize, x.Cols());
-      auto yBlock = yview.template Block<kBlockSize>(ib * kBlockSize, 0, kBlockSize, yview.Cols());
+      auto yBlock = yview.template MiddleRows<kBlockSize>(ib * kBlockSize, kBlockSize);
       yBlock = diagBlock[ib] * xBlock;
     }
   } else {
@@ -1467,7 +1467,7 @@ void ApplyBlockDiagonal(
         x(xin.data(), xin.Rows(), xin.Cols(), xin.LeadDim());
     for (int ib = 0; ib < nRowBlocks; ++ib) {
       auto xBlock = x.template Block<kBlockSize>(ib * kBlockSize, 0, kBlockSize, x.Cols());
-      auto yBlock = yview.template Block<kBlockSize>(ib * kBlockSize, 0, kBlockSize, yview.Cols());
+      auto yBlock = yview.template MiddleRows<kBlockSize>(ib * kBlockSize, kBlockSize);
       yBlock = diagBlock[ib] * xBlock;
     }
   }

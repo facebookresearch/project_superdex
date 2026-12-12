@@ -88,6 +88,9 @@ static void EvalBlockJacobiPrec(MatrixType& A) {
       EXPECT_NEAR_RTOL(JB(4, jj), Scalar(jj + 1) * Scalar(10), kRelTol);
       EXPECT_NEAR_RTOL(JB(5, jj), Scalar(jj + 1) * Scalar(8), kRelTol);
     }
+    InType inPlace = B;
+    J(inPlace, inPlace);
+    EXPECT_TRUE(mochi::test::NearEqualMatrices(inPlace, JB));
   }
   {
     mochi::krylov::BlockJacobiPrec<Scalar, 6, kIsSymmetric> J(A);
