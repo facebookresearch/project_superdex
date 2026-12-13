@@ -46,6 +46,13 @@ LightingPreset MakeStudio() {
   return preset;
 }
 
+// Studio's, half a stop brighter, so a render-only room reads as its reference picture does.
+LightingPreset MakeRoom() {
+  LightingPreset preset = MakeStudio();
+  preset.view.exposure = 0.5f;
+  return preset;
+}
+
 } // namespace
 
 LightingPreset const& ViewerLighting() {
@@ -57,6 +64,11 @@ LightingPreset const& ViewerLighting() {
 LightingPreset const& StudioLighting() {
   static LightingPreset const s_studio = MakeStudio();
   return s_studio;
+}
+
+LightingPreset const& RoomLighting() {
+  static LightingPreset const s_room = MakeRoom();
+  return s_room;
 }
 
 void SetUpLighting(LightingPreset const& preset, mochi_renderer::Scene& scene) {

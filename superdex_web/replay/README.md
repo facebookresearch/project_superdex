@@ -91,7 +91,8 @@ The room is placed as follows:
 - A lab entry's `floorBelowGround` lowers the ground (and the room floor) for a hand with nothing
   under it, which then floats in the room. Its pedestals are dropped, since they would float.
 
-Viewers draw no ground grid in a scene, since the room has its own floor.
+Viewers draw no ground grid in a scene, since the room has its own floor. `superdex_replay_render`
+lights a scene as Studio, with exposure +0.5 EV.
 
 ## Videos
 

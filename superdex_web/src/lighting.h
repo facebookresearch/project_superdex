@@ -53,6 +53,10 @@ struct LightingPreset {
  * overhead, PCF shadows, MSAA 4x and filmic tone mapping, without SSAO, bloom or vignette. */
 [[nodiscard]] LightingPreset const& StudioLighting();
 
+/* @brief Replays drawn in a render-only room (a bundle's renderScene): Studio's light, exposure
+ * +0.5 EV, as the room's reference picture (the replay viewer) reads. */
+[[nodiscard]] LightingPreset const& RoomLighting();
+
 /* @brief Sets up @p preset in @p scene: its view, sun, a flat ambient light until the environment
  * light loads, and the ground shadow catcher at height 0. Calling it again replaces the previous
  * preset's. */

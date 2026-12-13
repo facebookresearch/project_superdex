@@ -143,7 +143,10 @@ class Host {
       error = "--show takes render, collision or both, not " + o.show;
       return false;
     }
-    superdex::web::LightingPreset const& lighting = superdex::web::StudioLighting();
+    // A replay in a render-only room is lit for the room (README.md, Scenes).
+    bool const room = !_scene->GetRenderScene().empty();
+    superdex::web::LightingPreset const& lighting =
+        room ? superdex::web::RoomLighting() : superdex::web::StudioLighting();
     mochi_renderer::MochiRenderer::Config config;
     config.backend = filament::Engine::Backend::VULKAN;
     config.viewSettings = lighting.view;
@@ -176,6 +179,9 @@ class Host {
     }
     _camera = _renderer->CreateObservationCamera("replay", o.width, o.height);
     _camera->SetClipPlanes(kNearPlane, kFarPlane);
+    if (room) {
+      _camera->ApplyViewSettings(lighting.view);
+    }
     _aspect = static_cast<double>(o.width) / o.height;
     return true;
   }

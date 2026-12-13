@@ -92,6 +92,10 @@ class ReplayPlayer : public ViewerScene {
   /* @brief Moves the playback clock to @p time [s], clamped to the playlist. */
   void Seek(double time);
   [[nodiscard]] double GetDuration() const;
+  /* @brief The render-only scene the replay draws in (its stage's renderScene), or empty. */
+  [[nodiscard]] std::string const& GetRenderScene() const {
+    return _bundle.stage.renderScene;
+  }
   /* @brief Shot @p shot's camera at the current time, in simulation coordinates. */
   [[nodiscard]] replay::Camera GetShotCamera(int shot) const;
   /* @brief Shows or hides an overlay layer; false, changing nothing, if the bundle has no such
