@@ -1039,18 +1039,18 @@ class _NothingToBuild(Exception):
 
 
 def _drop_skipped(
-    selected: tuple[str, ...], container_network: bool
+    selected: tuple[str, ...], *, fast: bool, container_network: bool
 ) -> tuple[str, ...]:
-    """Remove what this platform does not produce, saying so."""
+    """Remove what this build mode and platform do not produce, saying so."""
 
-    entry = SKIPPED_DISTRIBUTIONS.get(platform.system())
+    system = platform.system()
+    entry = SKIPPED_DISTRIBUTIONS.get(system)
     if entry is None:
         return selected
     skipped, reason = entry
-    # The Linux entry is the one condition a flag can lift: the renderers and the recorder are
-    # skipped only because the container cannot reach a package mirror or the recorder's
-    # upstreams, which `--container-network` fixes. Nothing else here is recoverable that way.
-    if container_network and platform.system() == "Linux":
+    # Explicit host builds can use host prerequisites; Linux container builds
+    # need network access to install or fetch those prerequisites.
+    if system == "Linux" and (fast or container_network):
         return selected
     dropped = [name for name in selected if name in skipped]
     if dropped:
@@ -1068,7 +1068,13 @@ def _select_distributions(args: argparse.Namespace) -> tuple[list[str], list[str
             "[build_wheels] skipping fp64; `superdex` pins those distributions exactly "
             "and will not install from this wheelhouse -- use `superdex-lab`"
         )
-    remaining = _drop_skipped(selected, args.container_network)
+    # Let an explicit fast build use the host's prerequisites without changing the
+    # default wheelhouse or the requirements for a publishable container build.
+    remaining = _drop_skipped(
+        selected,
+        fast=args.fast and bool(args.only),
+        container_network=args.container_network,
+    )
     if not remaining:
         # A normal outcome, not an error: CI emits one action per distribution on every
         # platform, so the ones a platform skips have to no-op rather than fail the leg.
