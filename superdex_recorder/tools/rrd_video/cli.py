@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from rrd_video import encode, viewer
+from rrd_video import dressing, encode, viewer
 from rrd_video.auto_camera import parse_up, Pick, pick_camera
 from rrd_video.camera import (
     CameraError,
@@ -257,6 +257,18 @@ def _auto_camera(parser: argparse.ArgumentParser) -> None:
         help="Entity pattern to leave out, e.g. '/world/cameras/**'",
     )
     parser.add_argument(
+        "--scene",
+        default="auto",
+        help="Render-only room around the recording: auto (default: the lab's room from the "
+        "scene table, superdex_web/replay/README.md 'Scenes'), none, or a scene name",
+    )
+    parser.add_argument(
+        "--superdex-root",
+        type=Path,
+        help="SuperDex folder holding assets/ with the scene table and its models "
+        "(default: the one above the recorded lab file, else the one this tool is in)",
+    )
+    parser.add_argument(
         "--size",
         type=_size_type,
         default=(1280, 720),
@@ -408,12 +420,15 @@ def _render_one(
         camera.source,
     )
     stage.mkdir(parents=True)
+    scene = _scene(args, recording)
+    logger.info("%s: %s", item.location, scene.note)
     timing = _render_frames(
-        args, tools.viewer, item, recording, schedule, camera, stage
+        args, tools.viewer, item, recording, schedule, camera, stage, scene
     )
     names = _encode(args, tools.ffmpeg, item, schedule, stage, timing)
     manifest = _manifest(args, item, recording, schedule, camera, names)
     manifest.update(timing=timing, checks=checks, toolchain=tools.versions())
+    manifest["scene"] = {"name": scene.name, "note": scene.note, "hidden": scene.hidden}
     (stage / names["manifest"]).write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n"
     )
@@ -428,6 +443,27 @@ def _render_one(
     return _Staged(item, stage, names, summary)
 
 
+def _scene(args: argparse.Namespace, recording: Recording) -> dressing.Plan:
+    """The render-only room the video draws around `recording` (see dressing.py)."""
+    return dressing.plan_for(
+        recording.properties,
+        recording.entity_paths(),
+        args.superdex_root or dressing.find_root(recording.properties),
+        args.scene,
+    )
+
+
+def _contents(args: argparse.Namespace, scene: dressing.Plan) -> list[str]:
+    """The view's contents: /world, less --exclude and the bodies the room's staging hides."""
+    hidden = [x for path in scene.hidden for x in (path, f"{path}/**")]
+    return viewer.contents_for(args.exclude + hidden)
+
+
+def _background(scene: dressing.Plan) -> tuple[int, int, int]:
+    """The room's dark grey where a room is drawn (it has no ceiling), else the default."""
+    return dressing.ROOM_BACKGROUND if scene.models else viewer.BACKGROUND
+
+
 def _render_frames(
     args: argparse.Namespace,
     toolchain: viewer.Toolchain,
@@ -436,6 +472,7 @@ def _render_frames(
     schedule: Schedule,
     camera: ResolvedCamera,
     stage: Path,
+    scene: dressing.Plan,
 ) -> dict[str, Any]:
     """Each distinct recorded frame once, then one numbered file per video frame."""
     width, height = args.size
@@ -447,7 +484,8 @@ def _render_frames(
         blueprint,
         recording.application_id,
         camera.pose,
-        viewer.contents_for(args.exclude),
+        _contents(args, scene),
+        _background(scene),
     )
     jobs = [
         viewer.RenderJob(f, blueprint, rendered / f"{f}.png", width, height)
@@ -457,7 +495,7 @@ def _render_frames(
         len(jobs), args.workers or viewer.default_workers(item.path.stat().st_size)
     )
     started = time.monotonic()
-    viewer.render_jobs(item.path, toolchain, jobs, workers)
+    viewer.render_jobs(item.path, toolchain, jobs, workers, scene)
     elapsed = max(time.monotonic() - started, 1e-6)
     for index, frame in enumerate(schedule.frames):
         _link_or_copy(rendered / f"{frame}.png", frames / f"{index:06d}.png")
@@ -545,6 +583,7 @@ def _manifest(
             "fps": "native" if args.fps is None else args.fps,
             "framing": args.framing,
             "exclude": args.exclude,
+            "scene": args.scene,
             "up": up,
             "camera": args.camera,
         },
@@ -695,6 +734,7 @@ def _candidate_stills(
 ) -> dict[str, str]:
     """One Rerun still per top candidate, at the middle keyframe."""
     frame = pick.keyframes[len(pick.keyframes) // 2]
+    scene = _scene(args, recording)
     jobs, names = [], {}
     for rank, candidate in enumerate(pick.alternatives(), start=1):
         blueprint = stage / f"candidate_{rank}.rbl"
@@ -702,7 +742,8 @@ def _candidate_stills(
             blueprint,
             recording.application_id,
             candidate.pose,
-            viewer.contents_for(args.exclude),
+            _contents(args, scene),
+            _background(scene),
         )
         names[f"candidate_{rank}"] = f"{item.stem}.camera_{rank}.png"
         jobs.append(
@@ -710,7 +751,7 @@ def _candidate_stills(
                 frame, blueprint, stage / names[f"candidate_{rank}"], *args.size
             )
         )
-    viewer.render_jobs(item.path, toolchain, jobs, args.workers or len(jobs))
+    viewer.render_jobs(item.path, toolchain, jobs, args.workers or len(jobs), scene)
     return names
 
 

@@ -44,7 +44,20 @@ A frame where the view shows only background is an error: the camera misses the 
 
 Options: `--fps` (default 60), `--start`/`--end` (seconds after the first recorded
 frame), `--size 1280x720`, `--exclude '/world/cameras/**'` (leave entities out of the view
-and of the automatic camera), `--mp4`, `--workers`.
+and of the automatic camera), `--mp4`, `--workers`, `--scene` and `--superdex-root` (see
+Room).
+
+## Room
+
+A recording of a lab in the replay scene table (`superdex_web/replay/README.md`, "Scenes") is drawn
+in that lab's render-only room, as `superdex_replay_export` draws its replays: the room's models and
+the lab's props (such as a table) as static models under `/world/render_scene.<name>/`, without the
+recorded bodies the lab's staging hides (a table a prop replaces). Only staged labs (a room floor and
+origin in the table) get a room; the recording is unchanged and the camera is chosen without the
+room. `--scene none` leaves it out; `--scene NAME` draws only a lab whose table entry names that
+room. The table and its models come from `--superdex-root DIR`, else the SuperDex folder above
+the recorded lab file, else the one this tool is in; without a table (the open-source tree has no
+room) nothing is added. The manifest's `scene` says which room was drawn, or why none was.
 
 ## Timing
 

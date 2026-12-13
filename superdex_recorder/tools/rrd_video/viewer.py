@@ -35,6 +35,7 @@ from typing import Any
 import numpy as np
 import rerun.blueprint as rrb  # @manual
 from PIL import Image
+from rrd_video import dressing
 from rrd_video.camera import CameraPose
 from rrd_video.executables import ensure_executable, packaged_executable
 from rrd_video.recording import FRAME, Recording
@@ -177,6 +178,7 @@ def write_blueprint(
     application_id: str,
     camera: CameraPose,
     contents: list[str] | None = None,
+    background: tuple[int, int, int] = BACKGROUND,
 ) -> None:
     """One 3D view at `camera`, with the time cursor following the newest frame."""
     view = rrb.Spatial3DView(
@@ -184,7 +186,7 @@ def write_blueprint(
         contents=contents or WORLD_CONTENTS,
         name="rrd_video",
         titlebar=False,
-        background=list(BACKGROUND),
+        background=list(background),
         line_grid=False,
         eye_controls=rrb.EyeControls3D(
             position=list(camera.eye),
@@ -292,8 +294,9 @@ def crop_view(capture: Path, width: int, height: int) -> Image.Image:
 
 
 def _is_blank(image: Image.Image) -> bool:
+    """One colour throughout: the background alone, whichever the view uses."""
     pixels = np.asarray(image, dtype=np.int16)
-    return bool(np.all(np.abs(pixels - np.array(BACKGROUND, dtype=np.int16)) <= 3))
+    return bool(np.all(np.abs(pixels - pixels[0, 0]) <= 3))
 
 
 def _is_png(path: Path) -> bool:
@@ -303,10 +306,17 @@ def _is_png(path: Path) -> bool:
 _worker: dict[str, Any] = {}
 
 
-def _init_worker(recording_path: Path, toolchain: Toolchain) -> None:
-    _worker["recording"] = Recording(recording_path)
+def _init_worker(
+    recording_path: Path, toolchain: Toolchain, scene: dressing.Plan | None
+) -> None:
+    recording = Recording(recording_path)
     _worker["toolchain"] = toolchain
     _worker["dir"] = Path(tempfile.mkdtemp(dir=toolchain.work_dir))
+    if scene is not None:
+        recording.add_statics(
+            dressing.chunks(scene, recording.application_id, _worker["dir"])
+        )
+    _worker["recording"] = recording
 
 
 def _run_job(job: RenderJob) -> int:
@@ -329,15 +339,20 @@ def _run_job(job: RenderJob) -> int:
 
 
 def render_jobs(
-    recording_path: Path, toolchain: Toolchain, jobs: list[RenderJob], workers: int
+    recording_path: Path,
+    toolchain: Toolchain,
+    jobs: list[RenderJob],
+    workers: int,
+    scene: dressing.Plan | None = None,
 ) -> None:
-    """Render every job, each worker reading the recording once; stop at the first failure."""
+    """Render every job, each worker reading the recording once (and drawing `scene`'s room
+    around it); stop at the first failure."""
     workers = max(1, min(workers, len(jobs)))
     pool = ProcessPoolExecutor(
         max_workers=workers,
         mp_context=get_context("spawn"),
         initializer=_init_worker,
-        initargs=(recording_path, toolchain),
+        initargs=(recording_path, toolchain, scene),
     )
     try:
         done, _ = wait(

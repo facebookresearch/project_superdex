@@ -111,6 +111,17 @@ class Recording:
         self.properties: dict[str, str] = _properties(self.statics)
         self._latest: list[_Latest] = _latest_index(self.temporal)
 
+    def entity_paths(self) -> list[str]:
+        """Every entity the recording writes, static or on the frame timeline."""
+        return sorted(
+            {c.entity_path for c in self.statics}
+            | {t.entity_path for t in self.temporal}
+        )
+
+    def add_statics(self, chunks: list[Any]) -> None:
+        """Draws `chunks` (static, under /world) in every frame, such as a render-only room."""
+        self.statics.extend(chunks)
+
     def chunks_at(self, frame: int) -> list[Any]:
         """Renderable statics plus each renderable component's latest row at `frame`."""
         picked: dict[tuple[int, int], list[str]] = {}
@@ -152,6 +163,12 @@ def _open(path: Path) -> tuple[Any, list[Any]]:
             f"{path} has no footer: the file is truncated or its recording was not closed"
         )
     return reader, stores
+
+
+def read_chunks(path: Path) -> list[Any]:
+    """Every chunk of the recording at `path`."""
+    reader, _ = _open(path)
+    return _stream(path, reader)
 
 
 def _stream(path: Path, reader: Any) -> list[Any]:
