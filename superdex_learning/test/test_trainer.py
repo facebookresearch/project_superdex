@@ -224,6 +224,7 @@ class TrainerRunTest(unittest.TestCase):
         trainer.main(flags(log_dir, 2, "eval_every=2", "eval_episodes=4"))
         first = rows(log_dir)
         self.assertEqual([r["iteration"] for r in first], [0, 1])
+        self.assertFalse([r for r in first if "link" in r or "event" in r])
         for row in first:
             losses = {k: v for k, v in row.items() if k.startswith("Loss/")}
             self.assertIn("Loss/surrogate", losses)
@@ -238,7 +239,16 @@ class TrainerRunTest(unittest.TestCase):
         self.assertEqual((run["iterations"], run["iterations_source"]), (2, "cli"))
 
         trainer.main(flags(log_dir, 3))
-        self.assertEqual([r["iteration"] for r in rows(log_dir)], [0, 1, 2])
+        resumed = rows(log_dir)
+        self.assertEqual(resumed[:2], first)
+        self.assertEqual(
+            resumed[2],
+            {"iteration": 1, "event": "resume", "link": 1, "source": log_dir},
+        )
+        self.assertEqual(
+            [(r["iteration"], r["link"], r["total_env_steps"]) for r in resumed[3:]],
+            [(2, 1, 4 * 8)],
+        )
 
     def test_a_checkpoint_that_carries_code_is_refused(self) -> None:
         source = os.path.join(self.dir, "pickled")

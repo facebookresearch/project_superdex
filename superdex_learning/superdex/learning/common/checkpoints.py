@@ -115,6 +115,17 @@ def trim_log(log_dir: str, iteration: int) -> None:
         os.replace(path + ".part", path)
 
 
+def resume_count(log_dir: str) -> int:
+    """How many resume markers (rows with ``"event": "resume"``) ``log.jsonl`` holds."""
+    path = os.path.join(log_dir, LOG)
+    if not os.path.exists(path):
+        return 0
+    with open(path, encoding="utf-8") as f:
+        return sum(
+            json.loads(line).get("event") == "resume" for line in f if line.strip()
+        )
+
+
 def restore(
     mirror: str, log_dir: str, mirrors: Mapping[str, Mirror] | None = None
 ) -> str | None:

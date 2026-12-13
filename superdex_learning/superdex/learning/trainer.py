@@ -113,6 +113,7 @@ from superdex.learning.common.checkpoints import (
     latest_checkpoint,
     Mirror,
     restore,
+    resume_count,
     synced,
     trim_log,
 )
@@ -571,18 +572,22 @@ def check_args(  # noqa: C901
 
 def resume_checkpoint(
     args: argparse.Namespace, mirrors: Mapping[str, Mirror] | None = None
-) -> str | None:
-    """The checkpoint a run starts from: the latest of --log_dir, else the latest of --sync_dir
-    (copied into --log_dir with its log), else --resume_from's; None for a fresh run."""
+) -> tuple[str | None, str | None]:
+    """The checkpoint a run starts from, with where it came from (the flag's value): the latest of
+    --log_dir, else the latest of --sync_dir (copied into --log_dir with its log), else
+    --resume_from's; (None, None) for a fresh run."""
+    source = args.log_dir
     checkpoint = latest_checkpoint(args.log_dir)
     if checkpoint is None and args.sync_dir:
+        source = args.sync_dir
         checkpoint = restore(args.sync_dir, args.log_dir, mirrors)
     if checkpoint is not None:
         logger.info("resuming the run from its checkpoint %s", checkpoint)
     elif args.resume_from:
+        source = args.resume_from
         checkpoint = fetch(args.resume_from, mirrors)
         logger.info("starting from %s", checkpoint)
-    return checkpoint
+    return checkpoint, source if checkpoint is not None else None
 
 
 class Preemption:
@@ -1038,9 +1043,9 @@ def _resume(
 ) -> int:
     """Restores rank 0's checkpoint (see resume_checkpoint) on every rank; returns the first
     iteration to run."""
-    saved, directory = None, None
+    saved, directory, source = None, None, None
     if runner.rank == 0:
-        checkpoint = resume_checkpoint(args, mirrors)
+        checkpoint, source = resume_checkpoint(args, mirrors)
         if checkpoint is not None:
             saved = load_checkpoint(checkpoint)
             directory = os.path.dirname(checkpoint)
@@ -1053,6 +1058,8 @@ def _resume(
     iteration = runner.load_saved(saved, directory, eval_only=args.eval_only)
     if runner.rank == 0 and not args.eval_only:
         trim_log(args.log_dir, iteration)
+        runner.link = resume_count(args.log_dir) + 1
+        runner.resume_source = source or ""
     logger.info(
         "resumed at iteration %d, common step counter %d",
         iteration,

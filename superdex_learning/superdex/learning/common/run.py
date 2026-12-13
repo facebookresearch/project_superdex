@@ -442,6 +442,15 @@ class Runner:
     evaluations count a "metric" lab's successes by its successMetric, as superdex_eval does, and
     report no success rate for labs whose episodes cannot succeed. None: every lab's successes are
     its Success outcomes."""
+    link: int = 0
+    """Which link of its run this process is: 0 for the run's first, n after its n-th resume (the
+    trainer sets it). A link n > 0 starts with a marker row in ``log.jsonl``, ``{"iteration": k,
+    "event": "resume", "link": n, "source": resume_source}`` for a resume from iteration k's
+    checkpoint, before its first row (iteration k + 1), and each of its rows carries ``link``;
+    ``total_env_steps`` counts from 0 in every link."""
+    resume_source: str = ""
+    """Where a resumed link's checkpoint came from: the run directory, sync directory or
+    --resume_from it was found in (the trainer sets it)."""
 
     def __init__(
         self,
@@ -1140,6 +1149,15 @@ class Runner:
         collected during the previous iteration (the first's during its own), and ``learn_s`` its
         update's, which ran meanwhile."""
         log = RunLog(self.out, sink) if self.rank == 0 else None
+        if log is not None and self.link and iterations:
+            log.mark(
+                {
+                    "iteration": iterations.start - 1,
+                    "event": "resume",
+                    "link": self.link,
+                    "source": self.resume_source,
+                }
+            )
         early = False
         self.preempted = False
         with HangWatchdog(self.hang_dump_s, self.rank) as watchdog:
@@ -1213,6 +1231,8 @@ class Runner:
                     row["suppressed_logs"] = int(sum(r[7] for r in ranks))
                     row["rank_busy_cpus"] = [r[9] for r in ranks]
                     row["max_rss_gb"] = max(r[10] for r in ranks)
+                    if self.link:
+                        row["link"] = self.link
                     row.update({f"time/{p}_s": s for p, s in phases.items()})
                     if len(self.lab_names) > 1:
                         row.update(

@@ -54,6 +54,12 @@ class RunLog:
         if self._sink is not None:
             self._sink(scalars, step)
 
+    def mark(self, entry: dict) -> None:
+        """An event row, e.g. a resume's marker: to ``log.jsonl`` only, not to TensorBoard or the
+        sink, whose steps it would repeat."""
+        self._jsonl.write(json.dumps(entry, allow_nan=False) + "\n")
+        self._jsonl.flush()
+
     def close(self) -> None:
         self._tensorboard.close()
         self._jsonl.close()

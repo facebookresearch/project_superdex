@@ -39,6 +39,13 @@ superdex-train --lab path/to/task.superdex_lab [--learn path/to/task.ppo.superde
   A run that does all its iterations exits with status 0. An early stop, on SIGTERM or a
   scheduler's preemption notice, checkpoints after the iteration in flight and exits with status
   143, so a scheduler retries it.
+- A resume from iteration k's checkpoint drops the rows after k from `log.jsonl`, writes a marker
+  row `{"iteration": k, "event": "resume", "link": n, "source": DIR}` (n counts the run's resumes;
+  DIR is the run directory, `--sync_dir` or `--resume_from` the checkpoint came from), and goes on
+  at row k + 1. Each row after the marker carries `link`; a run that never resumes has neither.
+  `total_env_steps` counts from 0 in every link. Every env starts a new episode at a resume, so
+  for about 100 rows after a marker few episodes end and rates over ended episodes (terminations,
+  success) are noisy; skip those rows, and marker rows, when comparing rates.
 - `--set eval_envs=N` sets checkpoint eval's concurrent environments independently of training.
   By default the first rank for each resolved lab scores the full fixed episode range once;
   different names that resolve to the same loaded lab configuration share that range.
