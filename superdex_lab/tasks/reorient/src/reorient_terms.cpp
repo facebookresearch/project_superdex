@@ -52,6 +52,7 @@ constexpr std::string_view kActionHighFreqPenalty = "action_high_freq_penalty";
 constexpr std::string_view kTorquePenalty = "torque_penalty";
 constexpr std::string_view kTipSlidePenalty = "tip_slide_penalty";
 constexpr std::string_view kCageEscapePenalty = "cage_escape_penalty";
+constexpr std::string_view kPositionHingePenalty = "position_hinge_penalty";
 constexpr std::string_view kFingerSelfCollisionPenalty = "finger_self_collision_penalty";
 constexpr std::string_view kHoldEscalation = "hold_escalation";
 constexpr std::string_view kPalmDetachReward = "palm_detach_reward";
@@ -108,6 +109,18 @@ struct TipSlidePenaltyParams {
   MOCHI_FIELD(object)
   MOCHI_FIELD(contacts)
   MOCHI_FIELD(contactThreshold)
+  MOCHI_STRUCT_END()
+};
+
+struct PositionHingePenaltyParams {
+  std::string feature;
+  std::array<double, 3> nominal{0.0, 0.0, 0.0};
+  double deadband = 0.0;
+
+  MOCHI_STRUCT_BEGIN(superdex::lab::reorient::PositionHingePenaltyParams)
+  MOCHI_FIELD(feature)
+  MOCHI_FIELD(nominal) MOCHI_ATTRIBUTE(Units("m"));
+  MOCHI_FIELD(deadband) MOCHI_ATTRIBUTE(Units("m"));
   MOCHI_STRUCT_END()
 };
 
@@ -474,6 +487,42 @@ double CageEscape(
   }
   return escape;
 }
+
+/* How far a 3-vector feature (e.g. "cube.translation_from_base", the cube's position in the palm
+   frame) lies from `nominal` beyond a `deadband` ball: max(0, ||feature - nominal|| - deadband), in
+   the feature's units; 0 inside the ball. A penalty with a negative weight. */
+class PositionHingePenalty final : public Term {
+ public:
+  static std::unique_ptr<Term> Make(TermBind& bind) {
+    auto const p = bind.Params<PositionHingePenaltyParams>();
+    if (!bind.Failed() && (p.feature.empty() || !(p.deadband >= 0.0))) {
+      bind.Fail("needs a feature and a deadband >= 0");
+    }
+    if (bind.Failed()) {
+      return nullptr;
+    }
+    auto term = std::make_unique<PositionHingePenalty>();
+    term->_feature = bind.Feature(p.feature, 3);
+    term->_nominal = p.nominal;
+    term->_deadband = p.deadband;
+    return bind.Failed() ? nullptr : std::move(term);
+  }
+
+  [[nodiscard]] double Value(TermView const& view, Span<float> /*state*/) const override {
+    Span<float const> const f = view.Feature(_feature);
+    double sum = 0.0;
+    for (std::size_t i = 0; i < 3; ++i) {
+      double const d = static_cast<double>(f[i]) - _nominal[i];
+      sum += d * d;
+    }
+    return std::max(std::sqrt(sum) - _deadband, 0.0);
+  }
+
+ private:
+  int _feature = -1;
+  std::array<double, 3> _nominal{0.0, 0.0, 0.0};
+  double _deadband = 0.0;
+};
 
 class CageEscapePenalty final : public Term {
  public:
@@ -862,6 +911,7 @@ void RegisterReorientTerms(LabKinds& kinds) {
   RegisterSquaredNorm(kinds);
   kinds.Register(TermKind{.name = kTipSlidePenalty, .make = &TipSlidePenalty::Make});
   kinds.Register(TermKind{.name = kCageEscapePenalty, .make = &CageEscapePenalty::Make});
+  kinds.Register(TermKind{.name = kPositionHingePenalty, .make = &PositionHingePenalty::Make});
   kinds.Register(
       TermKind{
           .name = kFingerSelfCollisionPenalty, .make = &Contacts::Make<Contacts::Reduce::Sum>});
