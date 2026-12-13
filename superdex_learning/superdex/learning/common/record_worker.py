@@ -55,9 +55,10 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, IO
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -65,10 +66,12 @@ RECORDS = "records"
 RESULTS = os.path.join(RECORDS, "results.jsonl")
 CHECKPOINT = re.compile(r"model_(\d+)\.pt$")
 POLL_S = 10.0
+PARENT_POLL_S = 1.0
 STOP_S = 120.0
 RECORD_TIMEOUT_S = 900
 EXPORT_TIMEOUT_S = 900
 RENDER_TIMEOUT_S = 3600
+VIDEO_WORKERS = 1
 ONE_THREAD: dict[str, str] = dict.fromkeys(
     ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"), "1"
 )
@@ -94,13 +97,28 @@ class Job:
     """The ``rrd_video`` command; None: no video."""
     revision: str = ""
     """The run's revision, for the recordings' run file."""
+    video_workers: int = VIDEO_WORKERS
+    """Worker count passed to ``rrd_video render --workers``."""
+    seen: int | None = None
+    """Highest iteration already recorded in ``results.jsonl`` at startup (None: read from
+    `log_dir` when `run` starts)."""
 
 
 def command(env_name: str, executable: str) -> list[str] | None:
-    """The tool `env_name` names (a command line), else `executable` on PATH, else None."""
+    """The tool `env_name` names (a non-empty command line; unset or empty falls back
+    to `executable` on PATH), else None."""
     named = os.environ.get(env_name, "")
     if named:
-        return shlex.split(named)
+        try:
+            parts = shlex.split(named)
+        except ValueError as e:
+            raise ValueError(f"{env_name}: {e}") from e
+        if not parts:
+            raise ValueError(f"{env_name} is blank (whitespace only)")
+        resolved = shutil.which(parts[0])
+        if resolved is None:
+            raise FileNotFoundError(f"{env_name}: executable {parts[0]!r} not found")
+        return [resolved, *parts[1:]]
     found = shutil.which(executable)
     return [found] if found else None
 
@@ -124,38 +142,173 @@ def checkpoints(log_dir: str) -> list[int]:
     return sorted(int(m.group(1)) for n in names if (m := CHECKPOINT.match(n)))
 
 
-_tool: subprocess.Popen[str] | None = None
+def recorded_iteration(log_dir: str) -> int:
+    """The highest checkpoint iteration already written to ``records/results.jsonl``,
+    or -1 when none has been recorded."""
+    highest = -1
+    try:
+        with open(
+            os.path.join(log_dir, RESULTS), encoding="utf-8", errors="replace"
+        ) as f:
+            for line in f:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict):
+                    it = row.get("iteration")
+                    if (
+                        isinstance(it, int)
+                        and not isinstance(it, bool)
+                        and it > highest
+                    ):
+                        highest = it
+    except OSError:
+        pass
+    return highest
+
+
+_tool: subprocess.Popen[bytes] | None = None
 """The tool in flight in the worker process, for `_on_sigterm`."""
 
 
-def _kill_group(process: subprocess.Popen[str]) -> None:
+def _kill_group(process: subprocess.Popen[bytes]) -> None:
     """Kills `process`'s group. It does not wait, so a signal handler may call it."""
     try:
         os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError):
         pass
+
+
+class _ParentGone(BaseException):
+    """Raised inside `_run` when the parent trainer process dies while a tool is running."""
+
+
+def _parent_gone() -> bool:
+    parent = multiprocessing.parent_process()
+    return parent is not None and not parent.is_alive()
+
+
+def _drain(stream: IO[bytes], chunks: list[bytes]) -> None:
+    try:
+        while chunk := stream.read(65536):
+            chunks.append(chunk)
+    finally:
+        stream.close()
+
+
+def _decode(chunks: list[bytes]) -> str:
+    return b"".join(chunks).decode("utf-8", errors="replace")
+
+
+def _start_reader(stream: IO[bytes], chunks: list[bytes]) -> threading.Thread:
+    reader = threading.Thread(target=_drain, args=(stream, chunks), daemon=True)
+    reader.start()
+    return reader
+
+
+def _cleanup_on_abort(
+    process: subprocess.Popen[bytes],
+    readers: tuple[threading.Thread | None, ...],
+) -> None:
+    """Kills and reaps `process` once if still alive, clears `_tool`, and joins or closes
+    its pipes."""
+    global _tool
+    if process.returncode is None:
+        _kill_group(process)
+        if _tool is process:
+            _tool = None
+        process.wait()
+    elif _tool is process:
+        _tool = None
+    for stream, reader in zip((process.stdout, process.stderr), readers):
+        if reader is not None:
+            reader.join(1.0)
+        elif stream is not None:
+            stream.close()
+
+
+def _join_readers(
+    readers: tuple[threading.Thread, ...],
+    timeout_s: float = 5.0,
+) -> None:
+    """Joins pipe reader threads up to `timeout_s` while polling parent liveness."""
+    end = time.monotonic() + timeout_s
+    for reader in readers:
+        while reader.is_alive():
+            if _parent_gone():
+                raise _ParentGone
+            remaining = end - time.monotonic()
+            if remaining <= 0:
+                break
+            reader.join(timeout=min(PARENT_POLL_S, remaining))
+
+
+def _wait_process(process: subprocess.Popen[bytes], deadline: float) -> bool:
+    """Waits for `process` while polling parent liveness and `deadline`.
+    Uses `os.waitid(..., WNOWAIT)` when available so the PID stays unreaped until
+    `_run` kills the group. Returns True on exit, False on timeout."""
+    use_waitid = hasattr(os, "waitid") and hasattr(os, "WNOWAIT")
+    while True:
+        if _parent_gone():
+            raise _ParentGone
+        if (
+            use_waitid
+            and os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOWAIT | os.WNOHANG)
+            is not None
+        ):
+            return True
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        if use_waitid:
+            time.sleep(min(0.05, PARENT_POLL_S, remaining))
+        else:
+            try:
+                process.wait(timeout=min(PARENT_POLL_S, remaining))
+                return True
+            except subprocess.TimeoutExpired:
+                pass
 
 
 def _run(argv: list[str], timeout_s: float) -> str:
     """Runs a tool in its own process group; its stdout. Raises CalledProcessError on a nonzero
-    exit and TimeoutExpired (the group killed) after `timeout_s`."""
+    exit, TimeoutExpired (the group killed) after `timeout_s`, and _ParentGone (the group killed)
+    if the parent trainer process dies while the tool is running."""
     global _tool
-    _tool = subprocess.Popen(
+    deadline = time.monotonic() + timeout_s
+    out_chunks: list[bytes] = []
+    err_chunks: list[bytes] = []
+    t_out: threading.Thread | None = None
+    t_err: threading.Thread | None = None
+    timed_out = False
+    process = subprocess.Popen(
         argv,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        text=True,
         start_new_session=True,
     )
     try:
-        out, err = _tool.communicate(timeout=timeout_s)
+        _tool = process
+        assert process.stdout is not None and process.stderr is not None
+        t_out = _start_reader(process.stdout, out_chunks)
+        t_err = _start_reader(process.stderr, err_chunks)
+        timed_out = not _wait_process(process, deadline)
+        # Kill the group while the PID is still unreaped, then clear _tool and reap.
+        if process.returncode is None:
+            _kill_group(process)
+            _tool = None
+            process.wait()
+        else:
+            _tool = None
+        _join_readers((t_out, t_err), 1.0 if timed_out else 5.0)
     except BaseException:
-        # A timeout, a signal or any other exception: the tool's group goes with it.
-        _kill_group(_tool)
-        _tool.wait()
+        _cleanup_on_abort(process, (t_out, t_err))
         raise
-    finally:
-        process, _tool = _tool, None
+    out = _decode(out_chunks)
+    err = _decode(err_chunks)
+    if timed_out:
+        raise subprocess.TimeoutExpired(argv, timeout_s, output=out, stderr=err)
     if process.returncode:
         raise subprocess.CalledProcessError(process.returncode, argv, out, err)
     return out
@@ -204,7 +357,11 @@ def _record(job: Job, it: int, rec: str) -> list[str]:
 def _video(job: Job, rrd: str, out: str) -> str:
     """Renders `rrd` to an mp4 in `out`; its path."""
     assert job.renderer is not None
-    _run(job.renderer + ["render", rrd, "--out", out, "--mp4"], RENDER_TIMEOUT_S)
+    _run(
+        job.renderer
+        + ["render", rrd, "--out", out, "--mp4", "--workers", str(job.video_workers)],
+        RENDER_TIMEOUT_S,
+    )
     stem = os.path.basename(rrd).removesuffix(".rrd")
     manifest = os.path.join(out, f"{stem}.video.json")
     if not os.path.isfile(manifest):
@@ -236,6 +393,18 @@ def record(job: Job, it: int) -> dict[str, Any]:
     return row
 
 
+def _append_result(path: str, row: dict[str, Any]) -> None:
+    """Appends `row` as a JSON line, starting on a fresh line if a prior torn write left no
+    trailing newline."""
+    with open(path, "a+b") as f:
+        f.seek(0, os.SEEK_END)
+        if f.tell() > 0:
+            f.seek(-1, os.SEEK_END)
+            if f.read(1) != b"\n":
+                f.write(b"\n")
+        f.write((json.dumps(row) + "\n").encode("utf-8"))
+
+
 def run(job: Job, stop: Any, nice: int = 19) -> None:
     """The worker's loop: record the newest unseen checkpoint when due; once `stop` is set, look
     once more, so that a checkpoint saved just before the stop is still recorded. It also ends
@@ -248,10 +417,10 @@ def run(job: Job, stop: Any, nice: int = 19) -> None:
     os.environ.update(ONE_THREAD)
     results = os.path.join(job.log_dir, RESULTS)
     os.makedirs(os.path.dirname(results), exist_ok=True)
-    parent = multiprocessing.parent_process()
-    seen, count, stopping = -1, 0, False
+    seen = recorded_iteration(job.log_dir) if job.seen is None else job.seen
+    count, stopping = 0, False
     while True:
-        if parent is not None and not parent.is_alive():
+        if _parent_gone():
             logger.warning("record worker: the trainer is gone; stopping")
             return
         newer = [it for it in checkpoints(job.log_dir) if it > seen]
@@ -259,11 +428,14 @@ def run(job: Job, stop: Any, nice: int = 19) -> None:
             seen = newer[-1]
             count += 1
             if (count - 1) % job.every == 0:
-                row = record(job, seen)
+                try:
+                    row = record(job, seen)
+                except _ParentGone:
+                    logger.warning("record worker: the trainer is gone; stopping")
+                    return
                 row["skipped"] = len(newer) - 1
                 try:
-                    with open(results, "a") as f:
-                        f.write(json.dumps(row) + "\n")
+                    _append_result(results, row)
                 except OSError:
                     logger.warning(
                         "record worker could not write %s", results, exc_info=True
@@ -360,4 +532,5 @@ def job_for(
         exporter=exporter,
         renderer=renderer,
         revision=revision,
+        seen=recorded_iteration(log_dir),
     )

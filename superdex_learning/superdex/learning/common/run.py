@@ -513,6 +513,8 @@ class Runner:
         self.allocated_episodes = 0
         """Training episode IDs this rank allocated, from its first: a resume opens past them."""
         self.last_grid: Grid | None = None
+        self.preempted: bool = False
+        """Whether any rank requested preemption during the most recent `run()`."""
         self.timings = shared()
         """The trainer's phases: the log row's seconds and its ``time/<phase>_s``."""
 
@@ -1108,6 +1110,7 @@ class Runner:
         update's, which ran meanwhile."""
         log = RunLog(self.out, sink) if self.rank == 0 else None
         early = False
+        self.preempted = False
         with HangWatchdog(self.hang_dump_s, self.rank) as watchdog:
             try:
                 if self.cfg.initial_eval and iterations.start == 0:
@@ -1230,6 +1233,7 @@ class Runner:
                                     os.path.join(self.out, f"model_{it}.pt"), it, offset
                                 )
                     if stopped:
+                        self.preempted = True
                         early = it != iterations[-1]
                         break
             finally:

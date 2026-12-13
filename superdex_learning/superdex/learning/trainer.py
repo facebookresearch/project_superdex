@@ -924,7 +924,15 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
             with (
                 Preemption(training.preemption_notice()) as preemption,
                 synced(args.log_dir, mirror, args.sync_interval_s, mirrors),
-                _recordings(args, lab, run_cfg, training, preemption, rank),
+                _recordings(
+                    args,
+                    lab,
+                    run_cfg,
+                    training,
+                    preemption,
+                    rank,
+                    preempted=lambda: runner.preempted,
+                ),
                 (
                     training.log_sink(args, lab, agent_cfg, values, run_cfg)
                     if rank == 0
@@ -952,6 +960,7 @@ def _recordings(
     training: Training,
     preemption: Preemption,
     rank: int,
+    preempted: Callable[[], bool] | None = None,
 ) -> Iterator[None]:
     """Rank 0's record worker (common/record_worker.py) while the iterations run, when the run
     option ``record_every`` asks for one; other ranks start none. A requested tool that is not
@@ -974,7 +983,9 @@ def _recordings(
     finished = False
     try:
         yield
-        finished = not preemption.requested
+        finished = not preemption.requested and not (
+            preempted is not None and preempted()
+        )
     finally:
         if worker is not None:
             worker.stop(record_worker.STOP_S if finished else 0.0)

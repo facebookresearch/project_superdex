@@ -14,6 +14,7 @@
 
 import json
 import os
+import shlex
 import signal
 import subprocess
 import sys
@@ -119,6 +120,7 @@ class RecordWorkerTest(unittest.TestCase):
         self.assertIn("--viz", record)
         self.assertEqual(export[-1], row["recordings"][0])
         self.assertEqual(render[:2], ["render", row["recordings"][0]])
+        self.assertEqual(render[render.index("--workers") + 1], "1")
 
     def test_failed_recording_is_a_row(self) -> None:
         run = self.run_dir(5)
@@ -135,12 +137,17 @@ class RecordWorkerTest(unittest.TestCase):
         tool = self.tool(
             "hang",
             "import subprocess, sys, time\n"
+            "sys.stderr.write('hang-marker\\n'); sys.stderr.flush()\n"
             f"child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
             f"open({pid_file!r}, 'w').write(str(child.pid))\n"
             "time.sleep(60)\n",
         )
-        with self.assertRaises(subprocess.TimeoutExpired):
+        with self.assertRaises(subprocess.TimeoutExpired) as ctx:
             record_worker._run(tool, 2.0)
+        self.assertEqual(ctx.exception.timeout, 2.0)
+        self.assertIsInstance(ctx.exception.stderr, str)
+        assert isinstance(ctx.exception.stderr, str)
+        self.assertIn("hang-marker", ctx.exception.stderr)
         with open(pid_file) as f:
             child = int(f.read())
         for _ in range(50):
@@ -152,10 +159,81 @@ class RecordWorkerTest(unittest.TestCase):
         else:
             self.fail(f"the tool's child {child} outlived the tool")
 
+    def test_timed_out_tool_that_closes_pipes_early_keeps_decoded_stderr(self) -> None:
+        tool = self.tool(
+            "close_early",
+            "import os, sys, time\n"
+            "sys.stderr.write('closed-pipe-marker\\n'); sys.stderr.flush()\n"
+            "os.close(1); os.close(2)\n"
+            "time.sleep(60)\n",
+        )
+        with mock.patch.object(record_worker, "PARENT_POLL_S", 0.1):
+            with self.assertRaises(subprocess.TimeoutExpired) as ctx:
+                record_worker._run(tool, 0.5)
+        self.assertEqual(ctx.exception.timeout, 0.5)
+        self.assertIsInstance(ctx.exception.stderr, str)
+        assert isinstance(ctx.exception.stderr, str)
+        self.assertIn("closed-pipe-marker", ctx.exception.stderr)
+
+    def test_recorded_iteration_tolerates_non_utf8_bytes(self) -> None:
+        run = self.run_dir(10, 25)
+        results = os.path.join(run, record_worker.RESULTS)
+        os.makedirs(os.path.dirname(results), exist_ok=True)
+        with open(results, "wb") as f:
+            f.write(b'{"iteration": 10}\n\xff\xfe\n{"iteration": 25}\n')
+        self.assertEqual(record_worker.recorded_iteration(run), 25)
+
+    def test_resume_appends_clean_line_after_torn_results_file(self) -> None:
+        run = self.run_dir(10)
+        results = os.path.join(run, record_worker.RESULTS)
+        os.makedirs(os.path.dirname(results), exist_ok=True)
+        with open(results, "wb") as f:
+            f.write(b'{"iteration": 10')  # torn line without trailing newline
+        job = record_worker.Job(
+            log_dir=run, lab="lab", recorder=self.tool("recorder", RECORDER)
+        )
+        stop = threading.Event()
+        stop.set()
+        with mock.patch.object(os, "nice"), mock.patch.object(signal, "signal"):
+            record_worker.run(job, stop)
+        self.assertEqual(record_worker.recorded_iteration(run), 10)
+        with open(results) as f:
+            lines = f.read().splitlines()
+        self.assertEqual(json.loads(lines[-1])["iteration"], 10)
+
+    def test_exited_tool_with_lingering_child_holding_pipes_does_not_hang(self) -> None:
+        pid_file = os.path.join(self.dir, "lingering.pid")
+        tool = self.tool(
+            "linger",
+            "import subprocess, sys\n"
+            "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+            f"open({pid_file!r}, 'w').write(str(child.pid))\n"
+            "sys.stdout.write('done'); sys.stdout.flush()\n",
+        )
+        out = record_worker._run(tool, 5.0)
+        self.assertEqual(out, "done")
+        with open(pid_file) as f:
+            child = int(f.read())
+        for _ in range(50):
+            try:
+                os.kill(child, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.1)
+        else:
+            self.fail(f"lingering child {child} survived tool exit")
+
+    def test_reader_start_failure_preserves_signal_and_closes_pipes(self) -> None:
+        tool = self.tool("sleep", "import time; time.sleep(60)\n")
+        with mock.patch.object(threading.Thread, "start", side_effect=SystemExit(0)):
+            with self.assertRaises(SystemExit):
+                record_worker._run(tool, 5.0)
+        self.assertIsNone(record_worker._tool)
+
     def test_run_records_only_the_newest_checkpoint(self) -> None:
         run = self.run_dir(10, 20, 30)
         job = record_worker.Job(
-            log_dir=run, lab="lab", recorder=self.tool("recorder", RECORDER)
+            log_dir=run, lab="lab", recorder=self.tool("recorder", RECORDER), seen=-1
         )
         stop = threading.Event()
         stop.set()
@@ -165,10 +243,70 @@ class RecordWorkerTest(unittest.TestCase):
             rows = [json.loads(line) for line in f]
         self.assertEqual([(r["iteration"], r["skipped"]) for r in rows], [(30, 2)])
 
+    def test_resume_in_same_log_dir_does_not_rerecord_existing_checkpoint(
+        self,
+    ) -> None:
+        run = self.run_dir(10)
+        existing_rec = os.path.join(run, record_worker.RECORDS, "10", "rec")
+        os.makedirs(existing_rec, exist_ok=True)
+        sentinel = os.path.join(existing_rec, "sentinel.txt")
+        with open(sentinel, "w") as f:
+            f.write("keep")
+        results = os.path.join(run, record_worker.RESULTS)
+        with open(results, "w") as f:
+            f.write(json.dumps({"iteration": 10, "skipped": 0}) + "\n")
+
+        recorder = self.tool("recorder", RECORDER)
+        with mock.patch.dict(
+            os.environ,
+            {"SUPERDEX_RECORD_EPISODES": shlex.join(recorder)},
+        ):
+            job = record_worker.job_for(run, "lab", 1, 1, 0.0, False, False)
+        self.assertEqual(job.seen, 10)
+
+        # No new checkpoint yet: keep checkpoint 10 and write no new row.
+        stop = threading.Event()
+        stop.set()
+        with mock.patch.object(os, "nice"), mock.patch.object(signal, "signal"):
+            record_worker.run(job, stop)
+        self.assertTrue(os.path.isfile(sentinel))
+        self.assertFalse(os.path.exists(self.log))
+
+        # A new checkpoint written after resume is recorded once.
+        self.run_dir(20)
+        with mock.patch.object(os, "nice"), mock.patch.object(signal, "signal"):
+            record_worker.run(job, stop)
+        self.assertTrue(os.path.isfile(sentinel))
+        with open(results) as f:
+            rows = [json.loads(line) for line in f]
+        self.assertEqual([r["iteration"] for r in rows], [10, 20])
+
+    def test_resume_records_interrupted_checkpoint_missing_from_results(
+        self,
+    ) -> None:
+        run = self.run_dir(10, 20)
+        results = os.path.join(run, record_worker.RESULTS)
+        os.makedirs(os.path.dirname(results), exist_ok=True)
+        with open(results, "w") as f:
+            f.write(json.dumps({"iteration": 10, "skipped": 0}) + "\n")
+        recorder = self.tool("recorder", RECORDER)
+        with mock.patch.dict(
+            os.environ, {"SUPERDEX_RECORD_EPISODES": shlex.join(recorder)}
+        ):
+            job = record_worker.job_for(run, "lab", 1, 1, 0.0, False, False)
+        self.assertEqual(job.seen, 10)
+        stop = threading.Event()
+        stop.set()
+        with mock.patch.object(os, "nice"), mock.patch.object(signal, "signal"):
+            record_worker.run(job, stop)
+        with open(results) as f:
+            rows = [json.loads(line) for line in f]
+        self.assertEqual([r["iteration"] for r in rows], [10, 20])
+
     def test_run_ends_when_the_trainer_is_gone(self) -> None:
         run = self.run_dir(10)
         job = record_worker.Job(
-            log_dir=run, lab="lab", recorder=self.tool("recorder", RECORDER)
+            log_dir=run, lab="lab", recorder=self.tool("recorder", RECORDER), seen=-1
         )
         gone = mock.Mock()
         gone.is_alive.return_value = False
@@ -179,6 +317,51 @@ class RecordWorkerTest(unittest.TestCase):
         ):
             record_worker.run(job, threading.Event())  # stop never set: returns anyway
         self.assertFalse(os.path.exists(self.log))
+
+    def test_parent_death_mid_tool_kills_tool_group_and_skips_next_stages(
+        self,
+    ) -> None:
+        run = self.run_dir(10)
+        pid_file = os.path.join(self.dir, "child.pid")
+        started_file = os.path.join(self.dir, "started")
+        hang_recorder = self.tool(
+            "hang_rec",
+            "import subprocess, sys, time\n"
+            f"child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+            f"open({pid_file!r}, 'w').write(str(child.pid))\n"
+            f"open({started_file!r}, 'w').write('ok')\n"
+            "time.sleep(60)\n",
+        )
+        job = record_worker.Job(
+            log_dir=run,
+            lab="lab",
+            recorder=hang_recorder,
+            exporter=self.tool("exporter", EXPORTER),
+            renderer=self.tool("renderer", RENDERER),
+            seen=-1,
+        )
+        parent = mock.Mock()
+        parent.is_alive.side_effect = lambda: not os.path.exists(started_file)
+        with (
+            mock.patch.object(os, "nice"),
+            mock.patch.object(signal, "signal"),
+            mock.patch.object(record_worker, "PARENT_POLL_S", 0.05),
+            mock.patch("multiprocessing.parent_process", return_value=parent),
+        ):
+            record_worker.run(job, threading.Event())
+        with open(pid_file) as f:
+            child = int(f.read())
+        for _ in range(50):
+            try:
+                os.kill(child, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.1)
+        else:
+            self.fail(f"tool child {child} outlived parent death")
+        # Later stages must not run, and no row is written.
+        self.assertFalse(os.path.exists(self.log))
+        self.assertFalse(os.path.exists(os.path.join(run, record_worker.RESULTS)))
 
     def test_unexpected_error_in_a_recording_is_a_row(self) -> None:
         run = self.run_dir(5)
@@ -193,7 +376,7 @@ class RecordWorkerTest(unittest.TestCase):
             os.path.join(run, record_worker.RESULTS)
         )  # open(..., "a") fails on it
         job = record_worker.Job(
-            log_dir=run, lab="lab", recorder=self.tool("recorder", RECORDER)
+            log_dir=run, lab="lab", recorder=self.tool("recorder", RECORDER), seen=-1
         )
         stop = threading.Event()
         stop.set()
@@ -257,6 +440,10 @@ class RecordWorkerTest(unittest.TestCase):
         self.assertIn("ended early (exit code 1)", logs.output[0])
 
     def test_missing_requested_tools_fail_naming_the_variable(self) -> None:
+        rec_bin = os.path.join(self.dir, "rec")
+        with open(rec_bin, "w") as f:
+            f.write("#!/bin/sh\n")
+        os.chmod(rec_bin, 0o755)
         with mock.patch.dict(
             os.environ,
             {
@@ -280,7 +467,7 @@ class RecordWorkerTest(unittest.TestCase):
             job = record_worker.job_for(self.dir, "lab", 3, 1, 0.0, False, False)
         self.assertEqual(
             (job.recorder, job.every, job.exporter, job.renderer),
-            (["rec", "--x"], 3, None, None),
+            ([rec_bin, "--x"], 3, None, None),
         )
         with (
             mock.patch.dict(
@@ -288,6 +475,38 @@ class RecordWorkerTest(unittest.TestCase):
                 {"PATH": self.dir, "SUPERDEX_RECORD_EPISODES": "rec", "RRD_VIDEO": ""},
             ),
             mock.patch.object(record_worker, "renderer_command", return_value=None),
+        ):
+            with self.assertRaisesRegex(FileNotFoundError, "RRD_VIDEO"):
+                record_worker.job_for(self.dir, "lab", 1, 1, 0.0, False, True)
+
+    def test_invalid_tool_env_overrides_fail_at_startup(self) -> None:
+        rec_bin = os.path.join(self.dir, "rec")
+        with open(rec_bin, "w") as f:
+            f.write("#!/bin/sh\n")
+        os.chmod(rec_bin, 0o755)
+        with mock.patch.dict(
+            os.environ, {"PATH": self.dir, "SUPERDEX_RECORD_EPISODES": "   "}
+        ):
+            with self.assertRaisesRegex(ValueError, "SUPERDEX_RECORD_EPISODES"):
+                record_worker.job_for(self.dir, "lab", 1, 1, 0.0, False, False)
+        with mock.patch.dict(
+            os.environ, {"PATH": self.dir, "SUPERDEX_RECORD_EPISODES": "'unclosed"}
+        ):
+            with self.assertRaisesRegex(ValueError, "SUPERDEX_RECORD_EPISODES"):
+                record_worker.job_for(self.dir, "lab", 1, 1, 0.0, False, False)
+        with mock.patch.dict(
+            os.environ,
+            {"PATH": self.dir, "SUPERDEX_RECORD_EPISODES": "no_such_tool --x"},
+        ):
+            with self.assertRaisesRegex(FileNotFoundError, "SUPERDEX_RECORD_EPISODES"):
+                record_worker.job_for(self.dir, "lab", 1, 1, 0.0, False, False)
+        with mock.patch.dict(
+            os.environ,
+            {
+                "PATH": self.dir,
+                "SUPERDEX_RECORD_EPISODES": "rec",
+                "RRD_VIDEO": "no_such_renderer",
+            },
         ):
             with self.assertRaisesRegex(FileNotFoundError, "RRD_VIDEO"):
                 record_worker.job_for(self.dir, "lab", 1, 1, 0.0, False, True)
