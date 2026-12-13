@@ -1,0 +1,23 @@
+{
+  "metadata": {
+    "name": "Wuji palm-down reorientation on a Tianji M6, Wuji Hand 2.2 skinned, rigid tips",
+    "description": "The palm-down Tianji scene (wuji_arm_reorient_palm_down.superdex_scene) with its hand swapped for the rigid-tips hand wuji22/bots/tianji_m6_wuji22_registry_right_skinned_rigid_tips.superdex_bot, as the side-mounted scene's rigid-tips copy does: the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips hand's two changes). Everything else, including the palm-down start pose, is the source scene's."
+  },
+  "scene": {
+    "baseScene": "./scene/wuji_reorient.mochi_scene",
+    "spawnablePrefabs": [
+      {
+        "name": "cube",
+        "path": "//wuji_reorient/scene/cube_default_contact.superdex_prefab"
+      }
+    ]
+  },
+  "bots": [
+    {
+      "name": "tianji_wuji",
+      "path": "//wuji22/bots/tianji_m6_wuji22_registry_right_skinned_rigid_tips.superdex_bot",
+      "initialPose": [2.1726, 1.3371, -1.9096, -1.5709, -1.3236, 0.3293, 0.5205, 0.8, -0.3, 0.5, 0.4, 0.45, -0.15, 0.8, 0.5, 0.45, 0.0, 0.9, 0.3, 0.6, 0.15, 1.1, 0.2, 1.2, 0.2, 0.8, 0.4]
+    }
+  ],
+  "slots": [{"name": "right", "controlledBots": ["tianji_wuji"]}]
+}
