@@ -164,7 +164,7 @@ pytest test
 ```
 
 The tests train on `assets/tasks/wuji_reorient` and `assets/tasks/reach`: they find the repository's `assets/` folder up
-from the working directory, or the folder `MOCHI_ASSETS_PATH` names.
+from the working directory, or the folder `SUPERDEX_ASSETS_PATH` names.
 
 ## License
 

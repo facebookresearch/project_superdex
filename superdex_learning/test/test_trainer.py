@@ -64,9 +64,9 @@ KL_PENALTY = (
 
 
 def asset(path: str) -> str:
-    """`path` under the assets folder: ``MOCHI_ASSETS_PATH`` when it is set (e.g. by a test
+    """`path` under the assets folder: ``SUPERDEX_ASSETS_PATH`` when it is set (e.g. by a test
     runner), else an ``assets`` folder found up from the working directory (the repository's)."""
-    root = os.environ.get("MOCHI_ASSETS_PATH") or find_up("assets")
+    root = os.environ.get("SUPERDEX_ASSETS_PATH") or find_up("assets")
     return os.path.join(os.path.abspath(root), path)
 
 
