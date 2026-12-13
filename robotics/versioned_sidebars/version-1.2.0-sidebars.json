@@ -1,0 +1,118 @@
+{
+  "docsSidebar": [
+    "overview",
+    "getting_started",
+    "bots",
+    "modifying_bots",
+    "bot_skinning",
+    "bot_context_lifetime",
+    "bot_components",
+    {
+      "type": "category",
+      "label": "Assets",
+      "link": {
+        "type": "doc",
+        "id": "assets/overview"
+      },
+      "items": [
+        "assets/bot_assets",
+        "assets/prefab_assets",
+        "assets/scene_assets"
+      ]
+    },
+    "domain_randomization",
+    "inverse_kinematics",
+    {
+      "type": "category",
+      "label": "Sensors",
+      "link": {
+        "type": "doc",
+        "id": "sensors"
+      },
+      "items": [
+        "sensor_graphs",
+        "tactile_observations",
+        "joint_pose_and_wrench",
+        "making_a_sensor"
+      ]
+    },
+    "superdex_scenes",
+    "bot_tasks",
+    {
+      "type": "category",
+      "label": "Recorder",
+      "link": {
+        "type": "doc",
+        "id": "recorder/overview"
+      },
+      "items": [
+        "recorder/reading",
+        "recorder/restoring",
+        "recorder/shadows",
+        "recorder/frame_banks_and_videos",
+        "recorder/cpp"
+      ]
+    },
+    {
+      "type": "category",
+      "label": "SuperDex Teleop",
+      "link": {
+        "type": "doc",
+        "id": "unreal/overview"
+      },
+      "items": [
+        "unreal/getting_started",
+        "unreal/physics",
+        "unreal/teleoperation",
+        "unreal/recording",
+        "unreal/runtime_loading",
+        {
+          "type": "category",
+          "label": "Tutorials",
+          "items": [
+            "unreal/tutorials/editor_scene",
+            "unreal/tutorials/roboperator",
+            "unreal/tutorials/runtime_scene",
+            "unreal/tutorials/quest"
+          ]
+        }
+      ]
+    }
+  ],
+  "examplesSidebar": [
+    "examples/overview",
+    {
+      "type": "category",
+      "label": "Basic",
+      "items": [
+        "examples/basic/loading_a_bot",
+        "examples/basic/loading_a_scene",
+        "examples/basic/loading_from_urdf",
+        "examples/basic/loading_from_mjcf"
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Control",
+      "items": [
+        "examples/control/jsc_control",
+        "examples/control/osc_control",
+        "examples/control/ik_pose_control",
+        "examples/control/osc_jsc_control",
+        "examples/control/bimanual_control",
+        "examples/control/recording"
+      ]
+    },
+    {
+      "type": "category",
+      "label": "Advanced",
+      "items": [
+        "examples/advanced/custom_components"
+      ]
+    }
+  ],
+  "apiSidebar": [
+    "api_reference/cpp",
+    "api_reference/python"
+  ]
+}
