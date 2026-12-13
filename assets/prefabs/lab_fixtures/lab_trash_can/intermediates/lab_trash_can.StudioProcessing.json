@@ -1,0 +1,38 @@
+{
+  "editorState": {},
+  "modifiers": [
+    {
+      "modifier": "Source from Render Model",
+      "method": "From File",
+      "enabled": true,
+      "properties": {
+        "path": "../collision/src/lab_trash_can_collision.glb"
+      }
+    },
+    {
+      "modifier": "Export Mochi Model",
+      "method": "SDF",
+      "enabled": true,
+      "properties": {
+        "exportPath": "../collision/lab_trash_can.mochi.h5",
+        "bakeSdf": true,
+        "sdf": {
+          "boundaryPaddingDist": 0.0043,
+          "minGridResolution": [
+            6,
+            6,
+            6
+          ],
+          "resolutionDelta": [
+            0.00215,
+            0.00215,
+            0.00215
+          ],
+          "resolutionMode": "Explicit"
+        }
+      }
+    }
+  ],
+  "referenceModels": [],
+  "version": 1
+}

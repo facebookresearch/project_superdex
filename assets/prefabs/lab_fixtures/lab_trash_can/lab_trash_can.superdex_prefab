@@ -1,0 +1,13 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "name": "lab_trash_can",
+        "isStatic": true,
+        "colliderType": "Sdf",
+        "shape": "./collision/lab_trash_can.mochi.h5",
+        "renderModel": "./render/lab_trash_can.glb"
+      }
+    ]
+  }
+}

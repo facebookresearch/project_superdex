@@ -1,0 +1,17 @@
+{
+  "prefabs": [
+    {
+      "name": "fixture",
+      "path": "./../lab_trash_can.superdex_prefab"
+    },
+    {
+      "name": "probe",
+      "path": "sphere/sphere.mochi_prefab",
+      "translation": [
+        -0.44,
+        0,
+        0.405
+      ]
+    }
+  ]
+}

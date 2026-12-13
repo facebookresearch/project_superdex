@@ -1,0 +1,19 @@
+# Lab Fixtures
+
+## Overview
+
+This folder contains two static lab fixtures as SuperDex Prefabs, with their SuperDex Asset Tuner files:
+
+- `lab_workbench/`: a straight workbench. Its top is 0.900 m above the floor and measures 1.3486 m x 0.700 m.
+- `lab_trash_can/`: a lined trash can, used as a throw target. It has a 206.5 mm clear rim, a 140 mm interior floor diameter and a 10 mm interior floor height.
+
+Each fixture is one static rigid actor. It has an SDF collider (`collision/*.mochi.h5`, baked from `collision/src/*_collision.glb`, using the recipe in `intermediates/`) and a render model (`render/*.glb`).
+
+## Credits and Licenses
+
+- **Lined trash can:** [Trash Can](https://sketchfab.com/3d-models/trash-can-0ad3407cd8104ba58f71885c0e58ca9a) by [Yury Misiyuk](https://sketchfab.com/Tim0), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: the visual was retextured, resized and recentered. The collision mesh was fitted separately to the render's cross-sections and baked to an SDF.
+- **Straight workbench:** cleared for public release by the project owner, 13 Dec 2026. The collision mesh and SDF were built separately.
+
+## Physics Tuning
+
+The `tuning/` folders hold isolated contact probes for the SuperDex Asset Tuner: cube drops into the bin, and support of the bench top.

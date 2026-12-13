@@ -1,0 +1,25 @@
+{
+  "comment": "Isolated fixture contact probe, not the full cube-throw task.",
+  "prefab": "./containment_scene.superdex_prefab",
+  "loads": [],
+  "probes": [
+    {
+      "kind": "BodyPose",
+      "target": "probe/Sphere"
+    },
+    {
+      "kind": "Penetration",
+      "target": "probe/Sphere",
+      "ignoreGround": true
+    }
+  ],
+  "run": {
+    "singleThreaded": true,
+    "dt": 0.0025,
+    "duration": 2.0,
+    "groundPlane": false,
+    "record": {
+      "enabled": false
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "name": "lab_workbench",
+        "isStatic": true,
+        "colliderType": "Sdf",
+        "shape": "./collision/lab_workbench.mochi.h5",
+        "renderModel": "./render/lab_workbench.glb"
+      }
+    ]
+  }
+}
