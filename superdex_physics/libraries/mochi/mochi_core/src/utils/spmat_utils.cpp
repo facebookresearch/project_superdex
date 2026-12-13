@@ -74,6 +74,12 @@ static void CheckRowsColsConsistency(
 }
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
 
+// dst >= 0, so unsigned division gives the same quotient without signed division's rounding fixup.
+template <int kBlockSize>
+static MOCHI_FORCE_INLINE int BlockCol(IndexGroup group) {
+  return StaticCast<int>(StaticCast<unsigned>(group.dst) / kBlockSize);
+}
+
 // Stores in offsets[j] the position of block column cols[j].dst / kBlockSize in the sorted block
 // column indices of a block row (a sparse matrix row is a block row with kBlockSize = 1). The
 // groups are sorted too, so each search starts where the previous one stopped, and a forward scan
@@ -87,7 +93,7 @@ FindColGroupOffsets(Span<int const> indices, Span<IndexGroup const> cols, Span<i
   bool const scan = isize(indices) <= kMaxScanIndicesPerGroup * isize(cols);
   int const* searchBegin = indices.begin();
   for (int j = 0; j < cols.size(); ++j) {
-    int const blockCol = cols[j].dst / kBlockSize;
+    int const blockCol = BlockCol<kBlockSize>(cols[j]);
     int const* found = scan
         ? std::find_if(searchBegin, indices.end(), [blockCol](int c) { return c >= blockCol; })
         : std::lower_bound(searchBegin, indices.end(), blockCol);
@@ -99,6 +105,20 @@ FindColGroupOffsets(Span<int const> indices, Span<IndexGroup const> cols, Span<i
     // block column, i.e. cols[j + 1].dst / kBlockSize == cols[j].dst / kBlockSize is possible.
     searchBegin = found;
   }
+}
+
+// Requires a row as long as the one the offsets were found in, which keeps them in bounds.
+template <int kBlockSize>
+static MOCHI_FORCE_INLINE bool ColGroupOffsetsMatch(
+    Span<int const> indices,
+    Span<IndexGroup const> cols,
+    Span<int const> offsets) {
+  for (int j = 0; j < cols.size(); ++j) {
+    if (indices[offsets[j]] != BlockCol<kBlockSize>(cols[j])) {
+      return false;
+    }
+  }
+  return true;
 }
 
 void mochi::MatAddSubBlocks(
@@ -117,13 +137,6 @@ void mochi::MatAddSubBlocks(
   dstColOffsets.resize_noinit(cols.size());
   int dstNumColsInRow = -1;
 
-  // Update the cache for a specific row
-  auto UpdateCache = [&](int globalRow) {
-    Span<int const> dstIndices = dstMatrix.Indices(globalRow);
-    FindColGroupOffsets<1>(dstIndices, cols, MakeSpan(dstColOffsets));
-    dstNumColsInRow = isize(dstIndices);
-  };
-
   // For each row group
   for (auto row : rows) {
     for (int k = 0; k < row.count; ++k) {
@@ -132,15 +145,12 @@ void mochi::MatAddSubBlocks(
       auto srcValues = values.Row(srcRow);
       auto dstValues = RowVectorView<real>{dstMatrix.Values(dstRow)};
       auto dstIndices = dstMatrix.Indices(dstRow);
-      if (isize(dstIndices) != dstNumColsInRow) {
-        UpdateCache(dstRow); // Sparsity has changed. Update the col offsets.
-        MOCHI_ASSERT_VERBOSE(isize(dstIndices) == dstNumColsInRow); // Just checking
+      if (isize(dstIndices) != dstNumColsInRow ||
+          !ColGroupOffsetsMatch<1>(dstIndices, cols, MakeSpan(dstColOffsets))) {
+        FindColGroupOffsets<1>(dstIndices, cols, MakeSpan(dstColOffsets));
+        dstNumColsInRow = isize(dstIndices);
       }
       for (int j = 0; j < cols.size(); ++j) {
-        if (dstIndices[dstColOffsets[j]] != cols[j].dst) {
-          UpdateCache(dstRow); // Sparsity has changed. Update the col offsets.
-          MOCHI_ASSERT_VERBOSE(dstIndices[dstColOffsets[j]] == cols[j].dst); // Just checking
-        }
         // Row indices are sorted and unique, so this checks that the whole group is in the row.
         MOCHI_ASSERT_VERBOSE(
             dstIndices[dstColOffsets[j] + cols[j].count - 1] == cols[j].dst + cols[j].count - 1);
@@ -153,7 +163,7 @@ void mochi::MatAddSubBlocks(
 }
 
 template <int kBlockSize>
-void MatAddSubBlocksImpl(
+static MOCHI_FORCE_INLINE void MatAddSubBlocksImpl(
     BlockSparseMatrixView<real, kBlockSize> dstMatrix,
     Span<IndexGroup const> rows,
     Span<IndexGroup const> cols,
@@ -171,13 +181,6 @@ void MatAddSubBlocksImpl(
   dstBlockColOffsets.resize_noinit(cols.size());
   int dstNumBlockColsInRow = -1;
 
-  // Update the cache for a specific block row
-  auto UpdateCache = [&](int globalBr) {
-    Span<int const> dstIndices = dstMatrix.Indices(globalBr);
-    FindColGroupOffsets<kBlockSize>(dstIndices, cols, MakeSpan(dstBlockColOffsets));
-    dstNumBlockColsInRow = isize(dstIndices);
-  };
-
   for (auto row : rows) {
     int numRowsInBlock = {};
     int dstBr = row.dst / kBlockSize;
@@ -187,17 +190,13 @@ void MatAddSubBlocksImpl(
       auto srcValues = values.MiddleRows(row.src + k, numRowsInBlock);
       auto dstValues = dstMatrix.Values(dstBr).Underlying();
       auto dstIndices = dstMatrix.Indices(dstBr);
-      if (isize(dstIndices) != dstNumBlockColsInRow) {
-        UpdateCache(dstBr); // Sparsity has changed. Update the block col offsets.
-        MOCHI_ASSERT_VERBOSE(isize(dstIndices) == dstNumBlockColsInRow); // Just checking.
+      if (isize(dstIndices) != dstNumBlockColsInRow ||
+          !ColGroupOffsetsMatch<kBlockSize>(dstIndices, cols, MakeSpan(dstBlockColOffsets))) {
+        FindColGroupOffsets<kBlockSize>(dstIndices, cols, MakeSpan(dstBlockColOffsets));
+        dstNumBlockColsInRow = isize(dstIndices);
       }
       for (int j = 0; j < cols.size(); ++j) {
-        if (dstIndices[dstBlockColOffsets[j]] != cols[j].dst / kBlockSize) {
-          UpdateCache(dstBr); // Sparsity has changed. Update the block col offsets.
-          MOCHI_ASSERT_VERBOSE(
-              dstIndices[dstBlockColOffsets[j]] == cols[j].dst / kBlockSize); // Just checking
-        }
-        int lc = cols[j].dst - kBlockSize * dstIndices[dstBlockColOffsets[j]];
+        int lc = cols[j].dst - kBlockSize * BlockCol<kBlockSize>(cols[j]);
         // Block column indices are sorted and unique, so this checks that the whole group is in the
         // block row.
         MOCHI_ASSERT_VERBOSE(

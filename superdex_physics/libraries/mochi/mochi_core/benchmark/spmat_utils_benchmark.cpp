@@ -80,7 +80,7 @@ MakeBlockMatrix(RowsAndGroups const& pattern, int numBlockRows, int R) {
 // Adds one 3 x (3 G) dense block into one block row of a block sparse matrix per call, as a contact
 // scatter does. Each block row stores R blocks, and the G column groups hit G of them (see
 // MakeRowsAndGroups). Each call visits the next block row, so it finds the groups in that row
-// (MatAddSubBlocks's UpdateCache) before adding the G blocks.
+// before adding the G blocks.
 static void MatAddSubBlocksBlockRow(benchmark::State& state) {
   auto const R = int(state.range(0)), G = int(state.range(1));
   int const numBlockRows = Max(16, 32768 / R);

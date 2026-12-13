@@ -394,26 +394,29 @@ TEST(SparsityUtils, MatAddSubBlocks_LongRow) {
   TestMatAddSubBlocksLongRow<BlockSparseMatrix<real, 4>>();
 }
 
-// One call adds to five rows (kBlockSize = 1) or block rows, with column groups at columns 0 and 6.
+// One call adds to seven rows (kBlockSize = 1) or block rows, with groups at columns 2 and 6.
 // Each row either reuses the offsets found for the previous one or finds them again: row 1 reuses
-// them (only an entry no group hits differs), row 2 has the same length but column 6 one position
-// earlier, row 3 reuses row 2's, and row 4 stores 65 entries at the even columns 0, 2, ..., 128,
-// enough for the binary search.
+// them (only an entry no group hits differs), row 2 has the same length but column 2 one position
+// earlier, row 3 the same length but column 6 one position earlier, row 4 the same length but both
+// columns one position later, row 5 stores 65 entries at the even columns 0, 2, ..., 128, enough
+// for the binary search, and row 6 is shorter, at columns 0, 2 and 6, so the offset cached for
+// column 6 is past its end.
 template <class SparseMatrixT>
 static void TestMatAddSubBlocksCacheRefresh() {
   constexpr int kBlockSize = SparseMatrixT::kBlockSize;
-  DynamicArray<int> pointers = {0, 4, 8, 12, 16, 16 + 65};
-  DynamicArray<int> indices = {0, 2, 6, 8, 0, 4, 6, 8, 0, 6, 8, 9, 0, 6, 8, 9};
+  DynamicArray<int> pointers = {0, 4, 8, 12, 16, 20, 20 + 65, 20 + 65 + 3};
+  DynamicArray<int> indices = {0, 2, 6, 8, 1, 2, 6, 8, 2, 4, 6, 9, 2, 6, 8, 9, 1, 2, 6, 9};
   for (int i = 0; i < 65; ++i) {
     indices.push_back(2 * i);
   }
+  indices.append(std::initializer_list<int>{0, 2, 6});
   DynamicArray<real> values(isize(indices) * kBlockSize * kBlockSize); // Zeros.
   SparseMatrixT sp(129, pointers, indices, values);
 
-  int constexpr kNumRows = 5 * kBlockSize;
+  int constexpr kNumRows = 7 * kBlockSize;
   DynamicArray<IndexGroup> const rows = {IndexGroup{.src = 0, .dst = 0, .count = kNumRows}};
   DynamicArray<IndexGroup> const cols = {
-      IndexGroup{.src = 0, .dst = 0, .count = kBlockSize},
+      IndexGroup{.src = 0, .dst = kBlockSize * 2, .count = kBlockSize},
       IndexGroup{.src = kBlockSize, .dst = kBlockSize * 6, .count = kBlockSize}};
   RowMatrix<real> valuesToAdd(kNumRows, 2 * kBlockSize + 1);
   for (int i = 0; i < kNumRows; ++i) {
