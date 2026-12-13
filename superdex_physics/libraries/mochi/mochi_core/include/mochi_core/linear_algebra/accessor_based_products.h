@@ -864,6 +864,19 @@ MOCHI_ANY void DoProduct(
     IntOrEmpty<nATC> n,
     IntOrEmpty<kATC> k,
     Multiplier<MultScalar> factor) {
+  // TODO:
+  // - Inlining: dispatch through fewer layers, choosing the kernel once at the top, so that
+  //   performance depends less on each compiler's inlining heuristics.
+  // - Aliasing: C must not overlap A or B, by contract. Restrict-qualified kernel pointers would
+  //   encode that, so stores to C need not force operand reloads.
+  // - Compile-time sizes: take m from A or C, n from B or C and k from A or B, whichever knows it
+  //   at compile time, so the kernels can specialize. Today m and n come from C and k from A.
+  // - Expression fusion: evaluate products together with the other terms of their expression,
+  //   writing the destination once, without temporaries or extra passes.
+  // - Run-time remainders: explore replacing the leftover-row switches (e.g. 15 instantiations in
+  //   DirectProductSimdAlongM) with masked or padded SIMD, to limit code size and sensitivity to
+  //   inlining.
+
   MOCHI_ASSERT_VERBOSE(
       (m.iVal() * n.iVal() * k.iVal() == 0) || (C.Data() != A.Data() && C.Data() != B.Data()),
       "In-place product is not supported.");
