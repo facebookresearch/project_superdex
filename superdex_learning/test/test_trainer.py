@@ -413,8 +413,8 @@ class TrainerRunTest(unittest.TestCase):
         self.assertTrue(math.isfinite(row["Loss/kl"]))
 
 
-class PublicCollector:
-    """A public build's `Collector.set_policy`, which has no `batched` argument."""
+class BasicCollector:
+    """A `Collector.set_policy` without a `batched` argument."""
 
     def __init__(self) -> None:
         self.paths: list[str | None] = []
@@ -435,8 +435,8 @@ class PublicCollector:
         self.paths.append(policy_path)
 
 
-class InternalCollector(PublicCollector):
-    """An internal build's, which also takes a `batched` policy."""
+class BatchedCollector(BasicCollector):
+    """A `Collector.set_policy` that also takes a `batched` policy."""
 
     batched: Any = None
 
@@ -446,13 +446,13 @@ class InternalCollector(PublicCollector):
 
 
 class SetPolicyTest(unittest.TestCase):
-    def test_a_public_build_takes_a_policy_without_a_batched_argument(self) -> None:
-        public = SimpleNamespace(collector=PublicCollector())
-        Runner._set_policy(cast(Runner, public), Policy("a.superdex_policy"), 0)
-        self.assertEqual(public.collector.paths, ["a.superdex_policy"])
+    def test_a_collector_without_batched_argument_takes_a_policy(self) -> None:
+        basic = SimpleNamespace(collector=BasicCollector())
+        Runner._set_policy(cast(Runner, basic), Policy("a.superdex_policy"), 0)
+        self.assertEqual(basic.collector.paths, ["a.superdex_policy"])
 
     def test_a_batched_policy_reaches_a_collector_that_takes_it(self) -> None:
-        internal = SimpleNamespace(collector=InternalCollector())
+        batched_runner = SimpleNamespace(collector=BatchedCollector())
         batched = object()
-        Runner._set_policy(cast(Runner, internal), Policy("", batched=batched), 0)
-        self.assertIs(internal.collector.batched, batched)
+        Runner._set_policy(cast(Runner, batched_runner), Policy("", batched=batched), 0)
+        self.assertIs(batched_runner.collector.batched, batched)

@@ -213,8 +213,8 @@ def evaluation_plan(
 
 @dataclass
 class Policy:
-    """The policy the Collector acts with: a policy file (`path`), an in-memory `mlp`, or a
-    `batched` policy (internal builds only).
+    """The policy the Collector acts with: a policy file (`path`), an in-memory `mlp`, or an
+    optional `batched` policy.
 
     `prepare`, if set, is called once the policy is bound, before each window or evaluation, with
     the number of training streams whose frames to keep (0 for an evaluation)."""
@@ -226,7 +226,7 @@ class Policy:
     expert_fraction: float = 0.0
     mlp: sdl.MlpPolicy | None = None
     """The policy itself, made in memory, instead of the file at `path` (then empty)."""
-    batched: sdl.BatchedPolicy | None = None
+    batched: Any = None
     prepare: Callable[[int], None] | None = None
     teacher_episode_fraction: float = 0.0
     """Share of training episodes driven by the teacher instead of the policy."""
@@ -300,7 +300,7 @@ def input_features(
 
 @dataclass(frozen=True)
 class ImageSpec:
-    """A camera image of the lab (superdex_lab_py's ``Collector.images``): its name, which a learn
+    """A camera image of the lab (``superdex.lab``'s ``Collector.images``): its name, which a learn
     file's ``obs_groups`` read it by, its camera, its size after the lab's transform, and its frame
     history (the lab's ``history``: how many images, newest last, its group stacks along
     channels)."""
@@ -526,7 +526,7 @@ class Runner:
     def _set_policy(self, policy: Policy, version: int) -> None:
         """Hands `policy` to the Collector."""
         teacher = find_up(policy.teacher_policy) if policy.teacher_policy else None
-        # Only internal builds' Collector takes a batched policy.
+        # Pass batched only when set; some collectors do not take it.
         batched = {"batched": policy.batched} if policy.batched is not None else {}
         self.collector.set_policy(
             policy.path or None,
