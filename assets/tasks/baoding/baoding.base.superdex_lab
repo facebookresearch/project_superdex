@@ -11,6 +11,7 @@
   "settleSteps": 0,
   "resetDepenetration": {
     "bodies": ["ball_a", "ball_b"],
+    "bodyPairs": [["ball_a", "ball_b"]],
     "against": "*",
     "actors": [],
     "selfLinks": "",
