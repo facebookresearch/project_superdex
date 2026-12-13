@@ -34,7 +34,7 @@ CHILD_PREFAB_JSON = """{
     "actors": {
         "rigid": [{
             "name": "ChildActor",
-            "shape": "duck/duck_coarse_mesh.mochi.json"
+            "shape": "duck/duck_coarse.mochi.h5"
         }]
     }
 }"""
@@ -43,7 +43,7 @@ PARENT_PREFAB_JSON = """{
     "actors": {
         "rigid": [{
             "name": "ParentActor",
-            "shape": "cube/cube_minimal.mochi.json"
+            "shape": "cube/cube_mesh.mochi.json"
         }]
     },
     "prefabs": [{

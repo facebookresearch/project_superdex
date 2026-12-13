@@ -330,7 +330,7 @@ class TestRerunLoggerSkinnedArticulated(MochiContextTestCase):
         )
 
         scene = create_scene_from_prefab(
-            "samples/wuji_skinned_hands_drop_benchmark.mochi_scene"
+            "samples/articulations_skinned_double_pendulum.mochi_scene"
         )
         hands = []
         scene.for_each_actor(
