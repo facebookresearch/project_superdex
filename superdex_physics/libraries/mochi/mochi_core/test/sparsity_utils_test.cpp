@@ -415,16 +415,17 @@ static void TestMatAddSubBlocksCacheRefresh() {
   DynamicArray<IndexGroup> const cols = {
       IndexGroup{.src = 0, .dst = 0, .count = kBlockSize},
       IndexGroup{.src = kBlockSize, .dst = kBlockSize * 6, .count = kBlockSize}};
-  RowMatrix<real> valuesToAdd(kNumRows, 2 * kBlockSize);
+  RowMatrix<real> valuesToAdd(kNumRows, 2 * kBlockSize + 1);
   for (int i = 0; i < kNumRows; ++i) {
-    for (int j = 0; j < 2 * kBlockSize; ++j) {
+    for (int j = 0; j < 2 * kBlockSize + 1; ++j) {
       valuesToAdd(i, j) = static_cast<real>(i * 10 + j + 1);
     }
   }
-  MatAddSubBlocks(AsView(sp), MakeSpan(rows), MakeSpan(cols), valuesToAdd);
+  MatAddSubBlocks(AsView(sp), MakeSpan(rows), MakeSpan(cols), valuesToAdd.LeftCols(2 * kBlockSize));
 
   Matrix<real> expected = Matrix<real>::Zero(sp.Rows(), sp.Cols());
-  MatAddSubBlocks(AsView(expected), MakeSpan(rows), MakeSpan(cols), valuesToAdd);
+  MatAddSubBlocks(
+      AsView(expected), MakeSpan(rows), MakeSpan(cols), valuesToAdd.LeftCols(2 * kBlockSize));
   EXPECT_TRUE(test::NearEqualMatrices(expected, sp)) << "kBlockSize = " << kBlockSize;
 }
 

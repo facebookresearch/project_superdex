@@ -53,6 +53,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <functional>
 #include <limits>
@@ -1038,17 +1039,21 @@ TEST(MochiContact, MakeContactGraphWithFiveContactJacobians) {
   EXPECT_SPAN_EQ(graph.GetTargets(), MakeConstSpan(expectedTargets));
 }
 
+// Contact dresiduals with blocks of 1 (CSR), 3 or 4 DoFs.
+class MochiContactDResBlockSize : public ::testing::TestWithParam<int> {};
+
 // Assemble the contact residual and dresidual of slices with shared DoFs (with and without
 // auxiliary Jacobians, and with overlapping DoFs) and slices with per-point DoFs, and compare them
 // to the sums over points of the products of their full Jacobians. The residuals of the slices with
 // auxiliary Jacobians are written to link residual slots, and are projected before the comparison.
-TEST(MochiContact, AssembleResAndDResWithSharedAndPerPointSlices) {
-  constexpr int kNumDofs = 32;
-  constexpr int kNumContacts = 3;
+TEST_P(MochiContactDResBlockSize, AssembleResAndDResWithSharedAndPerPointSlices) {
+  int const blockSize = GetParam();
+  // A multiple of every block size
+  constexpr int kNumDofs = 36;
+  constexpr int kNumContacts = 10;
   unsigned int seed = 7;
 
-  // DoF indices are given per point, or in a single row for shared DoFs. Points 0 and 1 share all
-  // indices, so they are assembled in the same batch, and point 2 in another batch.
+  // DoF indices are given per point, or in a single row for shared DoFs.
   auto initJac = [&](ContactJac& jac,
                      std::vector<std::vector<int>> const& inds,
                      ContactJac::AuxView jacAux = {},
@@ -1068,10 +1073,18 @@ TEST(MochiContact, AssembleResAndDResWithSharedAndPerPointSlices) {
     }
     jac.CompressIndices();
   };
-  std::array<ContactJac, 6> slices;
-  // Per-point DoFs
+  std::array<ContactJac, 8> slices;
+  // Per-point DoFs. Points 0 to 6 have the same per-point DoFs, point 7 changes only the order of
+  // those of slice 4, point 8 pads slice 0 with a repeated DoF and overlaps slice 4, and point 9
+  // has the DoFs of point 0. Groups such as 19-21 cross the boundaries of 3x3 and 4x4 blocks.
+  std::vector<int> const dofs0{19, 20, 21, 25, 26, 27};
   initJac(
-      slices[0], {{19, 20, 21, 25, 26, 27}, {19, 20, 21, 25, 26, 27}, {22, 23, 24, 19, 20, 21}});
+      slices[0],
+      {dofs0, dofs0, dofs0, dofs0, dofs0, dofs0, dofs0, dofs0, {22, 23, 24, 22, 22, 22}, dofs0});
+  std::vector<int> const dofs4{28, 29, 30};
+  initJac(
+      slices[4],
+      {dofs4, dofs4, dofs4, dofs4, dofs4, dofs4, dofs4, {30, 28, 29}, {21, 22, 23}, dofs4});
   // Shared DoFs with auxiliary Jacobians, with fewer and more state DoFs than internal DoFs,
   // overlapping in DoF 2
   RowMatrix<real, RigidSize::kDAll> jacAux1(RigidSize::kDAll, 3);
@@ -1080,16 +1093,22 @@ TEST(MochiContact, AssembleResAndDResWithSharedAndPerPointSlices) {
   jacAux2.SetRandom(++seed, -1_r, 1_r);
   initJac(slices[1], {{0, 1, 2}}, jacAux1, /*internalDofOffset*/ 0);
   initJac(slices[2], {{2, 3, 4, 5, 6, 7, 8, 9}}, jacAux2, /*internalDofOffset*/ RigidSize::kDAll);
-  // Shared DoFs without auxiliary Jacobian
-  initJac(slices[3], {{10, 11, 12}});
-  // Per-point DoFs
-  initJac(slices[4], {{28, 29, 30}, {28, 29, 30}, {29, 30, 31}});
+  // Shared DoFs out of order, with a repeated index and with DoF 22 also used by point 8.
+  initJac(slices[3], {{22, 10, 11, 10}});
   // Shared rigid DoFs without auxiliary Jacobian
   initJac(slices[5], {{13, 14, 15, 16, 17, 18}});
+  // Shared slice without DoFs, as for a partition without bones
+  initJac(slices[6], {{}});
+  // Shared DoFs with an auxiliary Jacobian, disjoint from those of slice 1
+  initJac(slices[7], {{3, 4, 5, 6, 7, 8, 9, 10}}, jacAux2, /*internalDofOffset*/ RigidSize::kDAll);
 
   ContactDetectionResult query;
-  query.sampleIndices = {0, 1, 2};
-  std::array<real, kNumContacts> const weights{0.5_r, 1_r, 2_r};
+  query.sampleIndices.resize(kNumContacts);
+  std::iota(query.sampleIndices.begin(), query.sampleIndices.end(), 0);
+  std::array<real, kNumContacts> weights{};
+  for (int s = 0; s < kNumContacts; ++s) {
+    weights[s] = 0.5_r + 0.25_r * s;
+  }
   CollisionResponseResult response;
   response.energy.resize(kNumContacts, 0.0);
   response.force.resize(kNumContacts, Real3{});
@@ -1106,45 +1125,56 @@ TEST(MochiContact, AssembleResAndDResWithSharedAndPerPointSlices) {
     AsMatrixView(dforce) = mat + mat.Transpose();
   }
 
-  auto runTest = [&](std::vector<int> const& collidingSlices,
-                     std::vector<int> const& colliderSlices = {}) {
+  auto runTest = [&](std::vector<int> const& sliceIndices) {
     DynamicArray<ContactJac const*> jacs;
-    for (int i : collidingSlices) {
-      jacs.push_back(&slices[i]);
-    }
-    for (int i : colliderSlices) {
+    for (int i : sliceIndices) {
       jacs.push_back(&slices[i]);
     }
 
-    // The sparsity only couples the DoFs of each point, so that writes outside it are caught. The
-    // dresidual starts at 1 within it, so that overwriting instead of accumulating is caught.
-    std::vector<std::vector<int>> pattern(kNumDofs);
+    // The sparsity only couples the blocks of the DoFs of each point, so that writes outside it are
+    // caught. The dresidual starts at 1 within it, so that overwriting instead of accumulating is
+    // caught.
+    std::vector<std::vector<int>> pattern(kNumDofs / blockSize);
     auto expected = Matrix<real>::Zero(kNumDofs, kNumDofs);
     for (int s = 0; s < kNumContacts; ++s) {
       for (auto const* jacRow : jacs) {
         for (int row : jacRow->Inds(s)) {
           for (auto const* jacCol : jacs) {
             for (int col : jacCol->Inds(s)) {
-              pattern[row].push_back(col);
-              expected(row, col) = 1_r;
+              int const blockRow = row / blockSize;
+              int const blockCol = col / blockSize;
+              pattern[blockRow].push_back(blockCol);
+              expected.Block(blockSize * blockRow, blockSize * blockCol, blockSize, blockSize)
+                  .SetConstant(1_r);
             }
           }
         }
       }
     }
-    SparseMatrix<real> dres{MakeSparsityGraph(std::move(pattern), kNumDofs)};
-    dres.SetConstant(1_r);
+    auto const makeDRes = [&](Graph<int, int>&& graph) -> AnyMatrix<real> {
+      if (blockSize == 3) {
+        return BlockSparseMatrix<real, 3>{std::move(graph)};
+      }
+      if (blockSize == 4) {
+        return BlockSparseMatrix<real, 4>{std::move(graph)};
+      }
+      return SparseMatrix<real>{std::move(graph)};
+    };
+    AnyMatrix<real> dres = makeDRes(MakeSparsityGraph(std::move(pattern), kNumDofs / blockSize));
+    std::ranges::fill(GetValues(dres), 1_r);
     auto res = ColumnVector<real>::Zero(kNumDofs);
     // The slots start with stale values, which must be overwritten.
     ColumnVector<real> linkRes(RigidSize::kDAll * isize(jacs));
     linkRes.SetConstant(100_r);
-    MOCHI_FILO_STACK_ALLOCATOR(allocator, 64 * 1024);
+    // Finite, nonzero scratch, so that adding to a block instead of assigning it is caught.
+    alignas(FiloAllocator::kMinAlignment) std::byte scratch[64 * 1024];
+    std::memset(scratch, 0x40, sizeof(scratch));
+    FiloAllocator allocator(scratch, sizeof(scratch));
     AssembleCollisionResponse(
         query,
         response,
         MakeConstSpan(weights),
         MakeSpan(jacs),
-        isize(collidingSlices),
         &allocator,
         nullptr,
         AsView(res),
@@ -1184,30 +1214,35 @@ TEST(MochiContact, AssembleResAndDResWithSharedAndPerPointSlices) {
     }
     constexpr real kTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-12_r : 1e-5_r;
     EXPECT_TRUE(NearEqualMatrices(res, expectedRes, kTol * expectedRes.Norm()));
-    EXPECT_TRUE(NearEqualMatrices(dres, expected, kTol * expected.Norm()));
+    EXPECT_TRUE(NearEqualMatrices(ToMatrix(AsView(dres)), expected, kTol * expected.Norm()));
   };
-  // Grouped Jacobians with shared DoFs, which are both first and second in pairs with per-point
-  // Jacobians
-  runTest({0, 1, 2, 3}, {4});
-  runTest({0, 1, 2, 3});
-  // Two Jacobians with shared DoFs, the minimum for grouping
-  runTest({0, 1, 3});
-  // No Jacobian with per-point DoFs
-  runTest({1, 2, 3});
-  // Jacobians with auxiliary Jacobians after shared Jacobians without them
-  runTest({3, 5, 1, 2});
-  // The shared Jacobian of the collider is grouped with those of the colliding actor
-  runTest({0, 1, 2}, {5});
-  // Fewer than two shared Jacobians in the colliding actor, so none are grouped
-  runTest({3}, {5, 1, 2});
-  runTest({0, 1}, {2, 4});
-  // A single Jacobian with shared DoFs
-  runTest({1, 0});
-  runTest({4, 2});
-  runTest({2});
-  // No Jacobian with shared DoFs
+  // Two slices with per-point DoFs, in either order, coupled to slices with shared DoFs with and
+  // without auxiliary Jacobians, before and after them, which overlap (slices 1 and 2 share DoF 2)
+  // or not
+  runTest({0, 1, 2, 3, 4, 6});
+  runTest({4, 3, 5, 1, 0});
+  // A slice with per-point DoFs after a slice with shared DoFs, with or without DoFs
+  runTest({2, 0});
+  runTest({6, 4});
+  // No slice with shared DoFs
   runTest({0, 4});
+  runTest({4});
+  // No slice with per-point DoFs, with the blocks summed in the union (slices 1 and 2 share DoF 2)
+  // or assembled directly
+  runTest({1, 2, 3});
+  runTest({3, 1, 5});
+  runTest({5});
+  // Direct rectangular block and transpose between auxiliary Jacobians with disjoint state DoFs
+  runTest({7, 1});
 }
+
+INSTANTIATE_TEST_SUITE_P(
+    BlockSizes,
+    MochiContactDResBlockSize,
+    ::testing::Values(1, 3, 4),
+    [](::testing::TestParamInfo<int> const& info) {
+      return "BlockSize" + std::to_string(info.param);
+    });
 
 // Objective, residual and dense dresidual of the only island of a scene, with the energy and the
 // summed residual of its non-potential terms.
@@ -2602,9 +2637,10 @@ INSTANTIATE_TEST_SUITE_P(
         TestParams{.name = "Coulomb", .coulombCoefficient = 0.5_r}),
     [](::testing::TestParamInfo<TestParams> const& info) { return info.param.name; });
 
-// Contact with an articulated collider of two links: a free root link away from the colliding
-// actor, and a child link on a spherical joint that overlaps it. The collider slice maps the rigid
-// DoFs of the child link to the articulated DoFs through its auxiliary Jacobian.
+// Contact with an articulated collider of two links, or three with _hasCollidingLink: a free root
+// link away from the colliding actor, and a child link on a spherical joint that overlaps it. The
+// collider slice maps the rigid DoFs of the child link to the articulated DoFs through its
+// auxiliary Jacobian.
 class MochiLinkColliderContactTestBase : public MochiContactTestBase {
   ColumnVector<real> _colliderPose;
   DynamicArray<entt::entity> _colliderLinks;
@@ -2628,6 +2664,10 @@ class MochiLinkColliderContactTestBase : public MochiContactTestBase {
 
  protected:
   static constexpr int kNumColliderDofs = 9; // A free root and a spherical joint.
+
+  // Whether the collider has a third link in the Colliding layer: a sibling of the child link,
+  // where the colliding actors of other fixtures are.
+  bool _hasCollidingLink = false;
 
   // Scale and transform of the child link, before any enlargement requested by _largeColliders.
   real _childLinkScale = 1_r;
@@ -2668,6 +2708,15 @@ class MochiLinkColliderContactTestBase : public MochiContactTestBase {
       link.contact.viscousFrictionCoefficient = viscousCoefficient;
       link.contact.normalViscousDampingCoefficient = dampingCoefficient;
       link.contact.penaltyThresholdDefault = 5e-3_r;
+    }
+    if (_hasCollidingLink) {
+      ArticulatedJointParams joint = colliderParams.joints[1];
+      joint.parentLinkFromJoint = Invert(rootTransform);
+      colliderParams.joints.push_back(std::move(joint));
+      ArticulatedLinkParams link = colliderParams.links[1];
+      link.shape = linkShapes[0];
+      link.layer = "Colliding";
+      colliderParams.links.push_back(std::move(link));
     }
     Actor* const colliderActor = _scene->CreateArticulatedActor(colliderParams, test::ExpectOK{});
 
@@ -2802,7 +2851,8 @@ class MochiSkinnedContactEquivalence : public test::MochiSceneTestBase {
     bool hasAsyncContacts = false;
     bool usesContactSums = false;
     // Whether contact sums are assembled for partitions with 1 bone slice (direct scatters) and
-    // with 2+ bone slices (grouped into a single scatter).
+    // with 2+ bone slices with state DoFs, which share those of their common ancestors (summed
+    // over their union for a single scatter).
     bool hasSingleBoneSums = false;
     bool hasMultiBoneSums = false;
   };
@@ -2894,9 +2944,13 @@ class MochiSkinnedContactEquivalence : public test::MochiSceneTestBase {
       if (jac.query && jac.useContactSums) {
         scene.usesContactSums = true;
         int numBoneSlices = 0;
-        jac.ForEachActiveJac([&](ContactJac const&) { ++numBoneSlices; });
+        int numBoneSlicesWithDofs = 0;
+        jac.ForEachActiveJac([&](ContactJac const& slice) {
+          ++numBoneSlices;
+          numBoneSlicesWithDofs += slice.nDoFsState > 0 ? 1 : 0;
+        });
         scene.hasSingleBoneSums |= numBoneSlices == 1;
-        scene.hasMultiBoneSums |= numBoneSlices >= 2;
+        scene.hasMultiBoneSums |= numBoneSlicesWithDofs >= 2;
       }
     }
     return scene;
@@ -4580,6 +4634,61 @@ INSTANTIATE_TEST_SUITE_P(
             .dampingCoefficient = 10_r,
             .explicitNormals = true,
             .resTol = kResApproxTol}),
+    [](::testing::TestParamInfo<TestParams> const& info) { return info.param.name; });
+
+// Contact between two links of one articulated actor (see MochiLinkColliderContactTestBase): the
+// child link and a third link in the Colliding layer. Both slices map to the DoFs of the free root
+// link, so the rigid contact sums are assembled over the union of their DoFs.
+class MochiLinkSelfContact : public MochiLinkColliderContactTestBase {
+ public:
+  MochiLinkSelfContact() {
+    _hasCollidingLink = true;
+    _numDofsA = kNumColliderDofs + 3; // The third link adds a spherical joint.
+    _numDofs = _numDofsA;
+  }
+
+  void InitializeScene(real coulombCoefficient, real viscousCoefficient, real dampingCoefficient)
+      override {
+    Actor* const actor =
+        InitLinkCollider(coulombCoefficient, viscousCoefficient, dampingCoefficient);
+    InitActors(actor, actor);
+    SaveColliderPose();
+    island::PreStep(GetRegistry(), /*updateSleepState*/ true);
+    UpdateStageStartSamples();
+  }
+
+  void InitState() override {
+    ResetColliderPose();
+  }
+
+  void AddToState(int globalDof, real eps) override {
+    AddToColliderPose(GetEntityAndLocalDofFromGlobalDof(globalDof).second, eps);
+  }
+};
+
+TEST_P(MochiLinkSelfContact, ContactAssembly) {
+  RunTest();
+
+  // The links must be assembled from rigid contact sums.
+  auto const& reg = GetRegistry();
+  bool hasSumsContact = false;
+  for (entt::entity const link : reg.get<CGroupMembers const>(_collider).actors) {
+    if (auto const* jacs = reg.try_get<CCollJacs<CollRole::Colliding> const>(link)) {
+      for (auto const& jac : *jacs) {
+        hasSumsContact |= jac.query && !jac.query->sampleIndices.empty() && jac.useContactSums;
+      }
+    }
+  }
+  EXPECT_TRUE(hasSumsContact);
+}
+
+// The dresidual discards the second derivatives of the contact points wrt the joint rotations (see
+// RunTest), as for the link collider of MochiSkinnedArticulatedLinkContact.
+INSTANTIATE_TEST_SUITE_P(
+    NoFriction,
+    MochiLinkSelfContact,
+    ::testing::Values(
+        TestParams{.name = "NoFriction", .resTol = kResExactTol, .dresTol = 2.6e-1_r}),
     [](::testing::TestParamInfo<TestParams> const& info) { return info.param.name; });
 
 class SkinnedContactPairCapacityTest : public test::MochiSceneTestBase {

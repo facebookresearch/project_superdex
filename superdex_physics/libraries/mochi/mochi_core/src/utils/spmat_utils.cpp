@@ -58,7 +58,7 @@ IndexGroups mochi::CreateIndexGroups(Span<int const> inds, Allocator* allocator)
 static void CheckRowsColsConsistency(
     Span<IndexGroup const> rows,
     Span<IndexGroup const> cols,
-    RowMatrixView<real const> values) {
+    RowMatrixView<real const, krylov::kDynamic, krylov::kDynamic, krylov::kDynamic> values) {
   int numRows = 0;
   for (auto row : rows) {
     MOCHI_ASSERT(row.src + row.count <= values.Rows(), "Indices of source rows out of bounds");
@@ -105,7 +105,7 @@ void mochi::MatAddSubBlocks(
     SparseMatrixView<real> dstMatrix,
     Span<IndexGroup const> rows,
     Span<IndexGroup const> cols,
-    RowMatrixView<real const> values) {
+    RowMatrixView<real const, krylov::kDynamic, krylov::kDynamic, krylov::kDynamic> values) {
 #if MOCHI_ASSERT_VERBOSE_ENABLED
   CheckRowsColsConsistency(rows, cols, values);
 #endif
@@ -157,7 +157,7 @@ void MatAddSubBlocksImpl(
     BlockSparseMatrixView<real, kBlockSize> dstMatrix,
     Span<IndexGroup const> rows,
     Span<IndexGroup const> cols,
-    RowMatrixView<real const> values) {
+    RowMatrixView<real const, krylov::kDynamic, krylov::kDynamic, krylov::kDynamic> values) {
 #if MOCHI_ASSERT_VERBOSE_ENABLED
   CheckRowsColsConsistency(rows, cols, values);
 #endif
@@ -216,7 +216,7 @@ void mochi::MatAddSubBlocks(
     BlockSparseMatrixView<real, 3> dstMatrix,
     Span<IndexGroup const> rows,
     Span<IndexGroup const> cols,
-    RowMatrixView<real const> values) {
+    RowMatrixView<real const, krylov::kDynamic, krylov::kDynamic, krylov::kDynamic> values) {
   MatAddSubBlocksImpl<3>(dstMatrix, rows, cols, values);
 }
 
@@ -224,7 +224,7 @@ void mochi::MatAddSubBlocks(
     BlockSparseMatrixView<real, 4> dstMatrix,
     Span<IndexGroup const> rows,
     Span<IndexGroup const> cols,
-    RowMatrixView<real const> values) {
+    RowMatrixView<real const, krylov::kDynamic, krylov::kDynamic, krylov::kDynamic> values) {
   MatAddSubBlocksImpl<4>(dstMatrix, rows, cols, values);
 }
 
@@ -232,7 +232,7 @@ void mochi::MatAddSubBlocks(
     MatrixView<real> dstMatrix,
     Span<IndexGroup const> rows,
     Span<IndexGroup const> cols,
-    RowMatrixView<real const> values) {
+    RowMatrixView<real const, krylov::kDynamic, krylov::kDynamic, krylov::kDynamic> values) {
 #if MOCHI_ASSERT_VERBOSE_ENABLED
   CheckRowsColsConsistency(rows, cols, values);
 #endif
@@ -248,6 +248,6 @@ void mochi::MatAddSubBlocks(
     AnyMatrixView<real>& dstMatrix,
     Span<IndexGroup const> rows,
     Span<IndexGroup const> cols,
-    RowMatrixView<real const> values) {
+    RowMatrixView<real const, krylov::kDynamic, krylov::kDynamic, krylov::kDynamic> values) {
   std::visit([&](auto& dest) { MatAddSubBlocks(dest, rows, cols, values); }, dstMatrix);
 }

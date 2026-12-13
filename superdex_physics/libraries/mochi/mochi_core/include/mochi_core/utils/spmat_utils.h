@@ -65,35 +65,36 @@ IndexGroups CreateIndexGroups(Span<int const> inds, Allocator* allocator = GetDe
     dstMatrix - The matrix into which values should be accumulated
     rows - The row indices to modify, in groups (total length == M)
     cols - The column indices to modify, in groups (total length == N)
-    values - The values to add to the matrix (size == M * N)
+    values - The M x N values to add to the matrix, with any leading dimension
 
   Requirements:
-    The index groups of cols must come in ascending order.
+    The index groups of cols must be sorted by destination. Groups of rows or cols may repeat or
+    overlap destinations, and each group's values are added.
 */
 void MatAddSubBlocks(
     SparseMatrixView<real> dstMatrix,
     Span<IndexGroup const> rows,
     Span<IndexGroup const> cols,
-    RowMatrixView<real const> values);
+    RowMatrixView<real const, krylov::kDynamic, krylov::kDynamic, krylov::kDynamic> values);
 void MatAddSubBlocks(
     BlockSparseMatrixView<real, 3> dstMatrix,
     Span<IndexGroup const> rows,
     Span<IndexGroup const> cols,
-    RowMatrixView<real const> values);
+    RowMatrixView<real const, krylov::kDynamic, krylov::kDynamic, krylov::kDynamic> values);
 void MatAddSubBlocks(
     BlockSparseMatrixView<real, 4> dstMatrix,
     Span<IndexGroup const> rows,
     Span<IndexGroup const> cols,
-    RowMatrixView<real const> values);
+    RowMatrixView<real const, krylov::kDynamic, krylov::kDynamic, krylov::kDynamic> values);
 void MatAddSubBlocks(
     MatrixView<real> dstMatrix,
     Span<IndexGroup const> rows,
     Span<IndexGroup const> cols,
-    RowMatrixView<real const> values);
+    RowMatrixView<real const, krylov::kDynamic, krylov::kDynamic, krylov::kDynamic> values);
 void MatAddSubBlocks(
     AnyMatrixView<real>& dstMatrix,
     Span<IndexGroup const> rows,
     Span<IndexGroup const> cols,
-    RowMatrixView<real const> values);
+    RowMatrixView<real const, krylov::kDynamic, krylov::kDynamic, krylov::kDynamic> values);
 
 } // namespace mochi

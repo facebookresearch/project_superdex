@@ -1114,13 +1114,13 @@ void UpdateQueryActorContactForces(
 // (articulated links and skinning bones) are written to outLinkRes instead of outRes, and must be
 // projected to joint space later. outLinkRes holds 6 values per slice in jacs, at 6 * a for slice
 // a, but only those of the slices with internal DoF offsets are written. outRes may be empty if no
-// slice assembles into it.
+// slice assembles into it. To assemble outDRes, each dforce of collisionResponse must be symmetric,
+// and at most two slices, one per collision role, may have per-point DoFs.
 void AssembleCollisionResponse(
     ContactDetectionResult const& contactQuery,
     CollisionResponseResult const& collisionResponse,
     Span<real const> intWeights,
     Span<ContactJac const*> jacs,
-    int numCollidingJacs, // The colliding Jacobians go first in jacs.
     Allocator* filoAllocator, // Will be used in first-in-last-out order
     double* outObj,
     ColumnVectorView<real> outRes,

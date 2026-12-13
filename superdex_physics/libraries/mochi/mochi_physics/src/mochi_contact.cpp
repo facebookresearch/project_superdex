@@ -60,6 +60,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <ranges>
 #include <string_view>
@@ -277,12 +278,6 @@ void mochi::SetupContactSkinCollidingJacobians(
         });
   });
 }
-
-// Maximum number of consecutive sample points to process together by ContactDResXYZ utilities if
-// they all affect the same DoFs. Processing them together reduces the number of write operations
-// from the dense matrix in which the local contact dresidual is accumulated to the global contact
-// dresidual (expensive). The larger the max batch size, the larger the initialization overhead.
-static constexpr int kMaxBatchSize = 6; // More than enough for default of 3 sample points per face.
 
 template <bool kAllowFarSdfQuery>
 static real GetFarSdfEvaluationDistance(
@@ -2203,11 +2198,48 @@ static void AddLinkResiduals(
   }
 }
 
-namespace {
+// Merges two lists of index groups sorted by destination into outGroups, sorted by destination,
+// adding srcOffsetB to the sources of groupsB: the source rows or columns of B follow those of A.
+static void MergeIndexGroups(
+    Span<IndexGroup const> groupsA,
+    Span<IndexGroup const> groupsB,
+    int srcOffsetB,
+    Span<IndexGroup> outGroups) {
+  MOCHI_ASSERT_VERBOSE(outGroups.size() == groupsA.size() + groupsB.size());
+  IndexGroup const* a = groupsA.begin();
+  IndexGroup const* b = groupsB.begin();
+  for (auto& group : outGroups) {
+    if (b == groupsB.end() || (a != groupsA.end() && a->dst <= b->dst)) {
+      group = *a;
+      ++a;
+    } else {
+      group = {.src = b->src + srcOffsetB, .dst = b->dst, .count = b->count};
+      ++b;
+    }
+  }
+}
+
+// Whether two lists of index groups sorted by destination have a destination in common.
+[[nodiscard]] static bool HaveCommonDestination(
+    Span<IndexGroup const> groupsA,
+    Span<IndexGroup const> groupsB) {
+  IndexGroup const* a = groupsA.begin();
+  IndexGroup const* b = groupsB.begin();
+  while (a != groupsA.end() && b != groupsB.end()) {
+    if (a->dst + a->count <= b->dst) {
+      ++a;
+    } else if (b->dst + b->count <= a->dst) {
+      ++b;
+    } else {
+      return true;
+    }
+  }
+  return false;
+}
 
 // Appends the kBlockSize-block indices of the DoFs that an element maps to, in increasing order.
 template <int kBlockSize>
-void AppendLinearContactSkinElementIndices(
+static void AppendLinearContactSkinElementIndices(
     DynamicArray<int>& outIndices,
     CLinearContactSkinElementMap const& elementMap,
     int elementIndex,
@@ -2226,23 +2258,34 @@ void AppendLinearContactSkinElementIndices(
   }
 }
 
+// View of a block with compile-time rows and cols, each of which may be krylov::kDynamic.
+template <int kRows, int kCols, typename Scalar, int kBlockRows, int kBlockCols, int kLeadDim>
+static MOCHI_FORCE_INLINE RowMatrixView<Scalar, kRows, kCols, kLeadDim> AsFixedSize(
+    RowMatrixView<Scalar, kBlockRows, kBlockCols, kLeadDim> block) {
+  if constexpr (kRows != krylov::kDynamic) {
+    MOCHI_ASSERT_VERBOSE(block.Rows() == kRows, "Inconsistent number of rows.");
+  }
+  if constexpr (kCols != krylov::kDynamic) {
+    MOCHI_ASSERT_VERBOSE(block.Cols() == kCols, "Inconsistent number of columns.");
+  }
+  return {block.Data(), block.Rows(), block.Cols(), block.LeadDim()};
+}
+
+namespace {
+
 class ContactResAssembler {
  public:
-  // Constructor
-  ContactResAssembler(ContactJac const& jac, Allocator* allocator)
-      : _jac(jac), _resTerm(jac.nDoFsInternal, allocator) {
+  ContactResAssembler(ContactJac const& jac, Allocator* filoAllocator)
+      : _jac(jac), _resTerm(jac.nDoFsInternal, filoAllocator) {
     if (jac.hasSharedDoFs) {
       _resTerm.SetZero();
     }
   }
 
-  // Compute and possibly assemble
   void ComputeTerm(int nContact, Real3 const& resContact, ColumnVectorView<real> outRes) {
     if (_jac.hasSharedDoFs) {
-      // Compute and add for deferred assembly
       _resTerm += _jac.Jac(nContact).Transpose() * ColumnVectorView<real const, 3>(&resContact[0]);
     } else {
-      // Compute and assemble
       _resTerm = _jac.Jac(nContact).Transpose() * ColumnVectorView<real const, 3>(&resContact[0]);
       AssembleTerm(nContact, _resTerm, outRes);
     }
@@ -2264,495 +2307,469 @@ class ContactResAssembler {
   }
 
  protected:
-  // Actor contact jacobian
   ContactJac const& _jac;
-
-  // Local result holder
   ColumnVector<real> _resTerm;
 
-  // Assembly function
   void
   AssembleTerm(int nContact, ColumnVectorView<real const> resTerm, ColumnVectorView<real> outRes) {
-    for (int i = 0; i < _jac.IndGroups(nContact).size(); i++) {
-      IndexGroup const& inds = _jac.IndGroups(nContact)[i];
+    for (IndexGroup const& inds : _jac.IndGroups(nContact)) {
       outRes.Slice(inds.dst, inds.count) += resTerm.Slice(inds.src, inds.count);
     }
   }
 };
 
-// Given a span of local contact dresiduals dresContact and a contact Jacobian jac, it computes
-// the products dresContact[i] * jac using column-major x column-major matrices, and stores the
-// result in row-major format for efficient products down the pipeline.
-class ContactDResTransformer {
+// Assembles the dresidual blocks of contact Jacobian slices with shared DoFs, among themselves and
+// with any DoFs (couplings), given between their internal DoFs and mapped to their state DoFs with
+// the auxiliary Jacobians, if any. If the slices share state DoFs (e.g. the links of an
+// articulation), the blocks are summed over the sorted union of their state DoFs, which has fewer
+// DoFs than the slices together: Finish() scatters the blocks among the slices once, and
+// WriteCoupling() scatters each call's coupling and its transpose once each. These sums are dense
+// in the dresidual, since each block couples all the DoFs of its slices. Otherwise, the blocks are
+// assembled directly.
+// Note: assembling directly takes one scatter per ordered pair of slices, so many slices that share
+// no state DoFs make many small scatters, e.g. a skinned partition over several sibling bones under
+// a fixed root.
+class SharedDResWriter {
+  MOCHI_DECLARE_NO_COPY_NO_MOVE(SharedDResWriter);
+
  public:
-  // Constructor
-  ContactDResTransformer(ContactJac const& jac, Allocator* allocator) : _jac(jac) {
-    for (int i = 0; i < kMaxBatchSize; ++i) {
-      _dresTerm[i].Reset(3, jac.nDoFsInternal, allocator);
-    }
-  }
-
-  // Get term
-  RowMatrixView<real const, 3> Get(int idx) const {
-    return _dresTerm[idx];
-  }
-
-  // Compute term
-  void ComputeTerm(Span<int const> contactIndices, Span<Matrix<real, 3, 3> const> dresContact) {
-#if MOCHI_ASSERT_VERBOSE_ENABLED
-    MOCHI_ASSERT_VERBOSE(!contactIndices.empty(), "Empty contact indices.");
-    MOCHI_ASSERT_VERBOSE(contactIndices.size() <= kMaxBatchSize, "More indices than legal.");
-    MOCHI_ASSERT_VERBOSE(contactIndices.size() == dresContact.size(), "Inconsistent sizes.");
-    for (int i = 1; i < isize(contactIndices); ++i) {
-      MOCHI_ASSERT_VERBOSE(
-          _jac.Inds(contactIndices[i]) == _jac.Inds(contactIndices[0]), "Inconsistent indices.");
-    }
-#endif
-    for (int i = 0; i < isize(contactIndices); ++i) {
-      _dresTerm[i] = dresContact[i] * _jac.Jac(contactIndices[i]);
-    }
-  }
-
- protected:
-  // Actor contact jacobian
-  ContactJac const& _jac;
-
-  // Local result holder
-  std::array<RowMatrix<real, 3>, kMaxBatchSize> _dresTerm;
-};
-
-// View of a block with compile-time rows and cols, each of which may be krylov::kDynamic.
-template <int kRows, int kCols, typename Scalar>
-MOCHI_FORCE_INLINE RowMatrixView<Scalar, kRows, kCols> AsFixedSize(RowMatrixView<Scalar> block) {
-  if constexpr (kRows != krylov::kDynamic) {
-    MOCHI_ASSERT_VERBOSE(block.Rows() == kRows, "Inconsistent number of rows.");
-  }
-  if constexpr (kCols != krylov::kDynamic) {
-    MOCHI_ASSERT_VERBOSE(block.Cols() == kCols, "Inconsistent number of columns.");
-  }
-  return {block.Data(), block.Rows(), block.Cols(), block.LeadDim()};
-}
-
-// Accumulates the dresidual blocks among the contact Jacobians with shared DoFs into a dense block
-// over the union of their state DoFs, which the ContactDResWriter assembles with a single sparse
-// scatter instead of one per pair of Jacobians. The union block is dense in the dresidual, since
-// every pair of these Jacobians couples all their DoFs.
-class SharedDResAccumulator {
- public:
-  SharedDResAccumulator(Span<ContactJac const*> jacs, Allocator* allocator)
-      : _dofs(CollectSharedDoFs(jacs, allocator)),
-        _groups(CreateIndexGroups(MakeConstSpan(_dofs), allocator)),
-        _unionOffsets(allocator),
-        _unionIndices(allocator) {
-    _unionOffsets.resize_noinit(jacs.size() + 1);
-    int numIndices = 0;
-    for (int i = 0; i < isize(jacs); ++i) {
-      _unionOffsets[i] = numIndices;
-      if (jacs[i]->hasSharedDoFs) {
-        numIndices += jacs[i]->nDoFsState;
-      }
-    }
-    _unionOffsets[jacs.size()] = numIndices;
-    _unionIndices.resize_noinit(numIndices);
-    for (int i = 0; i < isize(jacs); ++i) {
-      if (jacs[i]->hasSharedDoFs) {
-        int* indices = _unionIndices.data() + _unionOffsets[i];
-        for (int dof : jacs[i]->Inds(0)) {
-          *indices++ =
-              static_cast<int>(std::lower_bound(_dofs.begin(), _dofs.end(), dof) - _dofs.begin());
-        }
-      }
-    }
-    _dres.Reset(isize(_dofs), isize(_dofs), allocator);
-    _dres.SetZero();
-  }
-
-  // Add the block between the state DoFs of the shared Jacobians rowJac and colJac and, if
-  // kAddTranspose, its transpose between colJac and rowJac.
-  template <bool kAddTranspose>
-  void Add(int rowJac, int colJac, RowMatrixView<real const> block) {
-    Span<int const> rows = UnionIndices(rowJac);
-    Span<int const> cols = UnionIndices(colJac);
-    MOCHI_ASSERT_VERBOSE(block.Rows() == isize(rows) && block.Cols() == isize(cols));
-    for (int r = 0; r < isize(rows); ++r) {
-      for (int c = 0; c < isize(cols); ++c) {
-        real const value = block(r, c);
-        _dres(rows[r], cols[c]) += value;
-        if constexpr (kAddTranspose) {
-          _dres(cols[c], rows[r]) += value;
-        }
-      }
-    }
-  }
-
-  // Block between DoFs() and themselves.
-  RowMatrixView<real const> Block() const {
-    return _dres;
-  }
-
-  // Sorted union of the state DoFs of the shared Jacobians.
-  Span<int const> DoFs() const {
-    return MakeConstSpan(_dofs);
-  }
-
-  // Index groups of DoFs(), with sources indexing DoFs().
-  Span<IndexGroup const> Groups() const {
-    return MakeConstSpan(_groups);
-  }
-
-  // Index in DoFs() of each state DoF of the shared Jacobian jacIndex. Empty for Jacobians with
-  // per-point DoFs.
-  Span<int const> UnionIndices(int jacIndex) const {
-    return {
-        _unionIndices.data() + _unionOffsets[jacIndex],
-        _unionIndices.data() + _unionOffsets[jacIndex + 1]};
-  }
-
- private:
-  static DynamicArray<int> CollectSharedDoFs(Span<ContactJac const*> jacs, Allocator* allocator) {
-    int numDoFs = 0;
-    for (auto const* jac : jacs) {
-      if (jac->hasSharedDoFs) {
-        numDoFs += jac->nDoFsState;
-      }
-    }
-    DynamicArray<int> dofs(allocator);
-    dofs.reserve(numDoFs);
-    for (auto const* jac : jacs) {
-      if (jac->hasSharedDoFs) {
-        for (int dof : jac->Inds(0)) {
-          dofs.push_back(dof);
-        }
-      }
-    }
-    std::sort(dofs.begin(), dofs.end());
-    dofs.erase(std::unique(dofs.begin(), dofs.end()), dofs.end());
-    return dofs;
-  }
-
-  // Members are declared in allocation order to satisfy the FILO allocator.
-  DynamicArray<int> _dofs;
-  IndexGroups _groups;
-  // Offset of each Jacobian in _unionIndices, followed by the total size.
-  DynamicArray<int> _unionOffsets;
-  // Concatenated UnionIndices() of the Jacobians.
-  DynamicArray<int> _unionIndices;
-  RowMatrix<real> _dres;
-};
-
-// Gathers the dresidual blocks of a batch of contact points between a contact Jacobian with
-// per-point DoFs and the Jacobians in a SharedDResAccumulator, which the ContactDResWriter
-// assembles with two sparse scatters per batch, instead of two per shared Jacobian.
-class NonSharedDResStrip {
- public:
-  NonSharedDResStrip(
-      ContactJac const& jac,
-      int jacIndex,
-      SharedDResAccumulator const& shared,
-      Allocator* allocator)
-      : _jacIndex(jacIndex), _shared(shared) {
-    MOCHI_ASSERT_VERBOSE(!jac.hasSharedDoFs && !jac.JacAux());
-    _dres.Reset(isize(shared.DoFs()), jac.nDoFsState, allocator);
-    _dres.SetZero();
-  }
-
-  // Index of the contact Jacobian in the pair.
-  int JacIndex() const {
-    return _jacIndex;
-  }
-
-  // Add the block between the state DoFs of the shared Jacobian sharedJac and the batch DoFs.
-  void AddShared(int sharedJac, RowMatrixView<real const> block) {
-    Span<int const> rows = _shared.UnionIndices(sharedJac);
-    MOCHI_ASSERT_VERBOSE(block.Rows() == isize(rows) && block.Cols() == _dres.Cols());
-    for (int r = 0; r < isize(rows); ++r) {
-      _dres.Row(rows[r]) += block.Row(r);
-    }
-  }
-
-  // Block between the shared DoFs (rows) and the batch DoFs (cols).
-  RowMatrixView<real const> Block() const {
-    return _dres;
-  }
-
-  // Reset the block for the next batch.
-  void Clear() {
-    _dres.SetZero();
-  }
-
- private:
-  int _jacIndex;
-  SharedDResAccumulator const& _shared;
-  RowMatrix<real> _dres;
-};
-
-// Assembles the dresidual blocks of a contact pair, given between the internal DoFs of its contact
-// Jacobians. It maps them to state DoFs with the auxiliary Jacobians, if any. With groupShared, the
-// blocks of all Jacobians with shared DoFs, which typically overlap (e.g. the bones of a skinned
-// actor), are accumulated for a single scatter, and the blocks of each batch between each Jacobian
-// with per-point DoFs and those are gathered in a strip. Other blocks are assembled directly.
-class ContactDResWriter {
- public:
-  ContactDResWriter(
+  // numCouplingRows is the number of rows of the couplings passed to WriteCoupling(), if any.
+  SharedDResWriter(
       AnyMatrixView<real>& outDRes,
-      Span<ContactJac const*> jacs,
-      bool groupShared,
-      Allocator* allocator)
-      : _outDRes(outDRes), _jacs(jacs), _allocator(allocator), _strips(allocator) {
-    if (groupShared) {
-      _shared.emplace(jacs, allocator);
-      // Each actor has at most one Jacobian with per-point DoFs.
-      _strips.reserve(2);
-      for (int i = 0; i < isize(jacs); ++i) {
-        if (!jacs[i]->hasSharedDoFs) {
-          MOCHI_ASSERT_VERBOSE(isize(_strips) < 2, "At most 2 Jacobians with per-point DoFs.");
-          _strips.emplace_back(*jacs[i], i, _shared.value(), allocator);
+      Span<ContactJac const*> slices,
+      int numCouplingRows,
+      Allocator* filoAllocator)
+      : _outDRes(outDRes), _slices(slices), _filoAllocator(filoAllocator) {
+    MOCHI_ASSERT_VERBOSE(std::ranges::all_of(slices, &ContactJac::hasSharedDoFs));
+    if (HaveOverlappingStateDofs(slices)) {
+      _union.emplace(slices, numCouplingRows, filoAllocator);
+    }
+  }
+
+  // Add the block between the internal DoFs of slices a (rows) and b (cols) and, if a != b, its
+  // transpose between b and a. Compile-time sizes of the block (e.g. the 6x6 blocks of rigid
+  // slices) are kept for its products and transpose.
+  void Add(int a, int b, IsMatrix auto const& block) {
+    ContactJac const& sliceA = *_slices[a];
+    ContactJac const& sliceB = *_slices[b];
+    if (sliceA.JacAux() || sliceB.JacAux()) {
+      AddState(a, b, ToStateDofs(sliceA.JacAux(), sliceB.JacAux(), AsConstView(block)));
+    } else {
+      AddState(a, b, block);
+    }
+  }
+
+  // Assemble a coupling: the block between the DoFs in rowGroups (rows) and the internal DoFs of
+  // the slices, in order (cols), and its transpose.
+  void WriteCoupling(
+      Span<IndexGroup const> rowGroups,
+      RowMatrixView<real const, krylov::kDynamic, krylov::kDynamic, krylov::kDynamic> coupling) {
+    if (_union) {
+      _union->coupling.SetZero();
+    }
+
+    int offset = 0;
+    for (int a = 0; a < isize(_slices); ++a) {
+      ContactJac const& slice = *_slices[a];
+      auto const block = coupling.MiddleCols(offset, slice.nDoFsInternal);
+      offset += slice.nDoFsInternal;
+      if (slice.JacAux()) {
+        AddCouplingState(rowGroups, a, ToStateDofs(/*auxRows*/ {}, slice.JacAux(), block));
+      } else {
+        AddCouplingState(rowGroups, a, block);
+      }
+    }
+
+    MOCHI_ASSERT_VERBOSE(offset == coupling.Cols());
+
+    if (_union) {
+      AddWithTranspose(rowGroups, _union->groups, _union->coupling);
+    }
+  }
+
+  // Assemble the blocks among the slices summed in the union, if any.
+  void Finish() {
+    if (_union) {
+      MatAddSubBlocks(_outDRes, _union->groups, _union->groups, _union->sum);
+    }
+  }
+
+ private:
+  // Sorted union of the state DoFs of the slices, with its index groups, the index in it of each
+  // state DoF of the slices, and the sums over it of the blocks among the slices and of a coupling.
+  struct Union {
+    Union(Span<ContactJac const*> slices, int numCouplingRows, Allocator* filoAllocator)
+        : offsets(filoAllocator), indices(filoAllocator), groups(filoAllocator) {
+      offsets.resize_noinit(slices.size() + 1);
+      offsets[0] = 0;
+      size_t numGroups = 0;
+      for (int i = 0; i < isize(slices); ++i) {
+        offsets[i + 1] = offsets[i] + slices[i]->nDoFsState;
+        numGroups += slices[i]->IndGroups(0).size();
+      }
+
+      indices.resize_noinit(offsets.back());
+      groups.resize_noinit(numGroups);
+      size_t numCopied = 0;
+      for (int i = 0; i < isize(slices); ++i) {
+        for (auto group : slices[i]->IndGroups(0)) {
+          group.src += offsets[i];
+          groups[numCopied++] = group;
+        }
+      }
+
+      // Merge overlapping or adjacent groups in place. Visiting them by destination numbers the
+      // union's DoFs in increasing order: a merged group's src is the union index of its first DoF,
+      // and indices maps each state DoF of the slices to the union index of its destination.
+      std::ranges::sort(groups, {}, &IndexGroup::dst);
+      int numUnionGroups = 0;
+      int numUnionDofs = 0;
+      for (auto const group : groups) {
+        if (numUnionGroups == 0 ||
+            group.dst > groups[numUnionGroups - 1].dst + groups[numUnionGroups - 1].count) {
+          groups[numUnionGroups++] = {.src = numUnionDofs, .dst = group.dst, .count = group.count};
+        }
+        auto& last = groups[numUnionGroups - 1];
+        last.count = Max(last.count, group.dst + group.count - last.dst);
+        numUnionDofs = last.src + last.count;
+        int* const first = indices.data() + group.src;
+        std::iota(first, first + group.count, last.src + (group.dst - last.dst));
+      }
+      groups.resize(numUnionGroups);
+
+      sum.Reset(numUnionDofs, numUnionDofs, filoAllocator);
+      sum.SetZero();
+      coupling.Reset(numCouplingRows, numUnionDofs, filoAllocator);
+    }
+
+    // Members are declared in allocation order to satisfy the FILO allocator.
+    // Offset of each slice in indices, followed by their total.
+    DynamicArray<int> offsets;
+    // Concatenated UnionIndices() of the slices.
+    DynamicArray<int> indices;
+    IndexGroups groups;
+    RowMatrix<real> sum;
+    RowMatrix<real> coupling;
+  };
+
+  // Whether two of the slices share a state DoF.
+  [[nodiscard]] static bool HaveOverlappingStateDofs(Span<ContactJac const*> slices) {
+    for (int a = 0; a < isize(slices); ++a) {
+      for (int b = a + 1; b < isize(slices); ++b) {
+        if (HaveCommonDestination(slices[a]->IndGroups(0), slices[b]->IndGroups(0))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  // Index in the union of each state DoF of slice a.
+  [[nodiscard]] Span<int const> UnionIndices(int a) const {
+    int const offset = _union->offsets[a];
+    return MakeConstSpan(_union->indices).subspan(offset, _union->offsets[a + 1] - offset);
+  }
+
+  // Add a block between the state DoFs in rowGroups and colGroups, and its transpose.
+  void AddWithTranspose(
+      Span<IndexGroup const> rowGroups,
+      Span<IndexGroup const> colGroups,
+      IsMatrix auto const& block) {
+    using Traits = krylov::details::MatTraits<decltype(block)>;
+    RowMatrix<real, Traits::kNumCols, Traits::kNumRows> const transpose(
+        block.Transpose(), _filoAllocator);
+    MatAddSubBlocks(_outDRes, colGroups, rowGroups, transpose);
+    MatAddSubBlocks(_outDRes, rowGroups, colGroups, block);
+  }
+
+  // Add the block between the state DoFs of slices a (rows) and b (cols) and, if a != b, its
+  // transpose between b and a.
+  void AddState(int a, int b, IsMatrix auto const& block) {
+    if (!_union) {
+      Span<IndexGroup const> const groupsA = _slices[a]->IndGroups(0);
+      Span<IndexGroup const> const groupsB = _slices[b]->IndGroups(0);
+      if (a == b) {
+        MatAddSubBlocks(_outDRes, groupsA, groupsB, block);
+      } else {
+        AddWithTranspose(groupsA, groupsB, block);
+      }
+      return;
+    }
+
+    Span<int const> const rows = UnionIndices(a);
+    Span<int const> const cols = UnionIndices(b);
+    MOCHI_ASSERT_VERBOSE(block.Rows() == isize(rows) && block.Cols() == isize(cols));
+    auto const blockView = AsConstView(block);
+    RowMatrixView<real> sum = _union->sum;
+    for (int r = 0; r < isize(rows); ++r) {
+      int const row = rows[r];
+      for (int c = 0; c < isize(cols); ++c) {
+        real const value = blockView(r, c);
+        int const col = cols[c];
+        sum(row, col) += value;
+        if (a != b) {
+          sum(col, row) += value;
         }
       }
     }
   }
 
-  // Strips reference the accumulator, so the writer must not be copied or moved.
-  MOCHI_DECLARE_NO_COPY_NO_MOVE(ContactDResWriter);
-
-  // Assemble the blocks gathered during a batch of contact points that share the DoFs of
-  // firstContact.
-  void EndBatch(int firstContact) {
-    for (auto& strip : _strips) {
-      ContactJac const& jac = *_jacs[strip.JacIndex()];
-#if MOCHI_ASSERT_VERBOSE_ENABLED
-      for (int dof : jac.Inds(firstContact)) {
-        MOCHI_ASSERT_VERBOSE(
-            !std::binary_search(_shared->DoFs().begin(), _shared->DoFs().end(), dof),
-            "Per-point DoFs must be disjoint from shared DoFs.");
-      }
-#endif
-      WriteOffDiag(_shared->Groups(), jac.IndGroups(firstContact), strip.Block());
-      strip.Clear();
-    }
-  }
-
-  // Assemble the blocks accumulated over all the contact points.
-  void Finish() {
-    if (_shared) {
-      MatAddSubBlocks(_outDRes, _shared->Groups(), _shared->Groups(), _shared->Block());
-    }
-  }
-
-  // Add the diagonal block of Jacobian i, between its internal DoFs. The block must be symmetric.
-  // contact selects the DoFs of per-point Jacobians.
-  void AddDiag(int i, RowMatrixView<real const> block, int contact) {
-    ContactJac const& jac = *_jacs[i];
-    if (!jac.JacAux()) {
-      AddDiagState(i, block, contact);
+  // Add the block between the DoFs in rowGroups (rows) and the state DoFs of slice a (cols) and its
+  // transpose, or, with the union, sum it in the coupling over the union.
+  void AddCouplingState(Span<IndexGroup const> rowGroups, int a, IsMatrix auto const& block) {
+    if (!_union) {
+      AddWithTranspose(rowGroups, _slices[a]->IndGroups(0), block);
       return;
     }
-    // These products may not be optimally efficient, but they should not happen as often as the
-    // products of the assemblers.
-    Matrix<real, krylov::kDynamic, RigidSize::kDAll> const temp(
-        jac.JacAux().Transpose() * AsFixedSize<RigidSize::kDAll, RigidSize::kDAll>(block),
-        _allocator);
-    Matrix<real> const dres(temp * jac.JacAux(), _allocator);
-    AddDiagState(i, dres.Transpose(), contact);
-  }
 
-  // Add the block between the internal DoFs of Jacobians a (rows) and b (cols), and its transpose
-  // between b and a. If only one of them has shared DoFs, it must be a. contact selects the DoFs of
-  // per-point Jacobians.
-  void AddOffDiag(int a, int b, RowMatrixView<real const> blockAB, int contact) {
-    ContactJac const& jacA = *_jacs[a];
-    ContactJac const& jacB = *_jacs[b];
-    MOCHI_ASSERT_VERBOSE(jacA.hasSharedDoFs || !jacB.hasSharedDoFs);
-    if (jacA.JacAux() || jacB.JacAux()) {
-      AddOffDiagState(a, b, ToStateDoFs(jacA, jacB, blockAB), contact);
-      return;
-    }
-    AddOffDiagState(a, b, blockAB, contact);
-  }
-
- private:
-  // Add the diagonal block of Jacobian i, between its state DoFs.
-  void AddDiagState(int i, RowMatrixView<real const> block, int contact) {
-    if (_shared && _jacs[i]->hasSharedDoFs) {
-      _shared->Add</*kAddTranspose*/ false>(i, i, block);
-    } else {
-      Span<IndexGroup const> groups = _jacs[i]->IndGroups(contact);
-      MatAddSubBlocks(_outDRes, groups, groups, block);
+    // The DoFs of a group are consecutive in the union too.
+    Span<int const> const unionIndices = UnionIndices(a);
+    for (IndexGroup const& group : _slices[a]->IndGroups(0)) {
+      _union->coupling.MiddleCols(unionIndices[group.src], group.count) +=
+          block.MiddleCols(group.src, group.count);
     }
   }
 
-  // Add the block between the state DoFs of Jacobians a (rows) and b (cols), and its transpose
-  // between b and a.
-  void AddOffDiagState(int a, int b, RowMatrixView<real const> blockAB, int contact) {
-    if (_shared && _jacs[a]->hasSharedDoFs) {
-      if (_jacs[b]->hasSharedDoFs) {
-        _shared->Add</*kAddTranspose*/ true>(a, b, blockAB);
-      } else {
-        StripOf(b).AddShared(a, blockAB);
-      }
-    } else {
-      WriteOffDiag(_jacs[a]->IndGroups(contact), _jacs[b]->IndGroups(contact), blockAB);
-    }
-  }
-
-  // Add a block between the DoFs in groupsA (rows) and groupsB (cols), and its transpose.
-  void WriteOffDiag(
-      Span<IndexGroup const> groupsA,
-      Span<IndexGroup const> groupsB,
-      RowMatrixView<real const> blockAB) {
-    RowMatrix<real> const blockBA(blockAB.Transpose(), _allocator);
-    MatAddSubBlocks(_outDRes, groupsB, groupsA, blockBA);
-    MatAddSubBlocks(_outDRes, groupsA, groupsB, blockAB);
-  }
-
-  // Map a block between the internal DoFs of Jacobians a (rows) and b (cols), at least one of which
-  // has an auxiliary Jacobian, to their state DoFs.
-  RowMatrix<real>
-  ToStateDoFs(ContactJac const& jacA, ContactJac const& jacB, RowMatrixView<real const> blockAB) {
-    MOCHI_ASSERT_VERBOSE(jacA.JacAux() || jacB.JacAux());
-    RowMatrix<real> stateAB(
-        jacA.JacAux() ? jacA.nDoFsState : blockAB.Rows(),
-        jacB.JacAux() ? jacB.nDoFsState : blockAB.Cols(),
-        _allocator);
-    RowMatrixView<real> result = stateAB;
-    // The internal DoFs of a Jacobian with an auxiliary Jacobian are its 6 rigid DoFs. If the other
-    // Jacobian also has 6 internal DoFs (e.g. a rigid actor), the products are fixed-size.
-    if (!jacB.JacAux()) {
-      if (jacB.nDoFsInternal == RigidSize::kDAll) {
+  // Map a block between internal DoFs to state DoFs, with the auxiliary Jacobians of its rows and
+  // cols, at least one of which is not empty. The internal DoFs of an auxiliary Jacobian are 6
+  // rigid DoFs. If the other side also has 6 internal DoFs (e.g. a rigid slice), the products are
+  // fixed-size.
+  template <int kRows, int kCols, int kLeadDim>
+  [[nodiscard]] RowMatrix<real> ToStateDofs(
+      ContactJac::AuxView auxRows,
+      ContactJac::AuxView auxCols,
+      RowMatrixView<real const, kRows, kCols, kLeadDim> block) const {
+    MOCHI_ASSERT_VERBOSE(auxRows || auxCols);
+    RowMatrix<real> state(
+        auxRows ? auxRows.Cols() : block.Rows(),
+        auxCols ? auxCols.Cols() : block.Cols(),
+        _filoAllocator);
+    RowMatrixView<real> result = state;
+    if (!auxCols) {
+      if (block.Cols() == RigidSize::kDAll) {
         auto fixedResult = AsFixedSize<krylov::kDynamic, RigidSize::kDAll>(result);
-        fixedResult =
-            jacA.JacAux().Transpose() * AsFixedSize<RigidSize::kDAll, RigidSize::kDAll>(blockAB);
+        fixedResult = auxRows.Transpose() * AsFixedSize<RigidSize::kDAll, RigidSize::kDAll>(block);
       } else {
-        result =
-            jacA.JacAux().Transpose() * AsFixedSize<RigidSize::kDAll, krylov::kDynamic>(blockAB);
+        result = auxRows.Transpose() * AsFixedSize<RigidSize::kDAll, krylov::kDynamic>(block);
       }
-    } else if (!jacA.JacAux()) {
-      if (jacA.nDoFsInternal == RigidSize::kDAll) {
+    } else if (!auxRows) {
+      if (block.Rows() == RigidSize::kDAll) {
         auto fixedResult = AsFixedSize<RigidSize::kDAll, krylov::kDynamic>(result);
-        fixedResult = AsFixedSize<RigidSize::kDAll, RigidSize::kDAll>(blockAB) * jacB.JacAux();
+        fixedResult = AsFixedSize<RigidSize::kDAll, RigidSize::kDAll>(block) * auxCols;
       } else {
-        result = AsFixedSize<krylov::kDynamic, RigidSize::kDAll>(blockAB) * jacB.JacAux();
+        result = AsFixedSize<krylov::kDynamic, RigidSize::kDAll>(block) * auxCols;
       }
     } else {
       RowMatrix<real, krylov::kDynamic, RigidSize::kDAll> const temp(
-          jacA.JacAux().Transpose() * AsFixedSize<RigidSize::kDAll, RigidSize::kDAll>(blockAB),
-          _allocator);
-      result = temp * jacB.JacAux();
+          auxRows.Transpose() * AsFixedSize<RigidSize::kDAll, RigidSize::kDAll>(block),
+          _filoAllocator);
+      result = temp * auxCols;
     }
-    return stateAB;
-  }
-
-  // Strip of Jacobian i, which has per-point DoFs.
-  NonSharedDResStrip& StripOf(int i) {
-    MOCHI_ASSERT_VERBOSE(!_strips.empty());
-    NonSharedDResStrip& strip = _strips[0].JacIndex() == i ? _strips[0] : _strips.back();
-    MOCHI_ASSERT_VERBOSE(strip.JacIndex() == i);
-    return strip;
+    return state;
   }
 
   AnyMatrixView<real>& _outDRes;
-  Span<ContactJac const*> _jacs;
-  Allocator* _allocator;
-  // Members below are declared in allocation order to satisfy the FILO allocator.
-  // Accumulator of the Jacobians with shared DoFs, and strips of the Jacobians with per-point DoFs,
-  // if grouping.
-  std::optional<SharedDResAccumulator> _shared;
-  DynamicArray<NonSharedDResStrip> _strips;
+  Span<ContactJac const*> _slices;
+  Allocator* _filoAllocator;
+  // The union, if the slices share state DoFs.
+  std::optional<Union> _union;
 };
 
-// Computes the dresidual block between the internal DoFs of contact Jacobians B (rows) and A
-// (cols), for batches of contact points, and passes it to a ContactDResWriter. With A == B, it
-// computes the diagonal block. If both Jacobians have shared DoFs, the block is accumulated over
-// all the batches and passed in DeferredAssemble(). Otherwise, it is passed after each batch.
+// Accumulates J^T D J for a range of contact points, with symmetric point dresiduals D, in sums
+// over the internal DoFs of the slices. It orders the slices with per-point DoFs first, and each
+// slice's rows hold its blocks with itself and later slices. The rows of the per-point slices are
+// assembled at the end of each run of points with the same per-point DoFs, and those of the shared
+// slices, summed over the range, at the end. Blocks of shared slices go to SharedDResWriter.
 class ContactDResAssembler {
+  MOCHI_DECLARE_NO_COPY_NO_MOVE(ContactDResAssembler);
+
  public:
-  // If only one of the Jacobians has shared DoFs, it is made B.
   ContactDResAssembler(
-      ContactJac const& jacA,
-      ContactJac const& jacB,
-      int jacIndexA,
-      int jacIndexB,
-      ContactDResTransformer const& dresJa,
-      ContactDResTransformer const& dresJb,
-      Allocator* allocator)
-      : _switch(jacA.hasSharedDoFs && !jacB.hasSharedDoFs),
-        _jacA(_switch ? jacB : jacA),
-        _jacB(_switch ? jacA : jacB),
-        _jacIndexA(_switch ? jacIndexB : jacIndexA),
-        _jacIndexB(_switch ? jacIndexA : jacIndexB),
-        _dresJa(_switch ? dresJb : dresJa),
-        _accumulate(jacA.hasSharedDoFs && jacB.hasSharedDoFs),
-        _dresba(_jacB.nDoFsInternal, _jacA.nDoFsInternal, allocator) {
-    if (_accumulate) {
-      _dresba.SetZero();
+      AnyMatrixView<real>& outDRes,
+      Span<ContactJac const*> jacs,
+      Allocator* filoAllocator)
+      : _outDRes(outDRes),
+        _slices(PerPointSlicesFirst(jacs, filoAllocator)),
+        _numPerPointSlices(
+            static_cast<int>(std::ranges::count_if(
+                _slices,
+                [](ContactJac const* jac) { return !jac->hasSharedDoFs; }))),
+        _offsets(InternalDofOffsets(MakeConstSpan(_slices), filoAllocator)),
+        _writer(
+            outDRes,
+            MakeSpan(_slices).subspan(_numPerPointSlices),
+            NumPerPointDofs(),
+            filoAllocator),
+        _dresJac(3, NumDofs(), filoAllocator),
+        _sums(NumDofs(), NumDofs(), filoAllocator),
+        _perPointGroups(filoAllocator) {
+    MOCHI_ASSERT_VERBOSE(
+        _numPerPointSlices <= 2, "At most two per-point slices, one per collision role.");
+    for ([[maybe_unused]] auto const* jac : jacs) {
+      MOCHI_ASSERT_VERBOSE(jac->hasSharedDoFs || !jac->JacAux(), "Per-point slices have no aux.");
+    }
+
+    // A merged list holds at most one index group per DoF.
+    if (_numPerPointSlices == 2) {
+      _perPointGroups.reserve(NumPerPointDofs());
     }
   }
 
-  // Compute and possibly assemble
-  void ComputeTerm(Span<int const> contactIndices, ContactDResWriter& writer) {
-#if MOCHI_ASSERT_VERBOSE_ENABLED
-    MOCHI_ASSERT_VERBOSE(!contactIndices.empty(), "Empty contact indices.");
-    MOCHI_ASSERT_VERBOSE(contactIndices.size() <= kMaxBatchSize, "More indices than legal.");
-    for (int i = 1; i < isize(contactIndices); ++i) {
-      MOCHI_ASSERT_VERBOSE(
-          _jacA.Inds(contactIndices[i]) == _jacA.Inds(contactIndices[0]), "Inconsistent indices.");
-      MOCHI_ASSERT_VERBOSE(
-          _jacB.Inds(contactIndices[i]) == _jacB.Inds(contactIndices[0]), "Inconsistent indices.");
+  // Add the blocks of a point with dresidual dres. The first point of the range assigns the rows of
+  // all slices, the first point of each later run those of the per-point slices, and other points
+  // add to them.
+  void Add(int point, VMatrix3x3r const& dres) {
+    int numAssignedSlices = 0;
+    if (_runPoint == kSentinelIndex) {
+      numAssignedSlices = isize(_slices);
+      _runPoint = point;
+    } else if (!SamePerPointDofs(_runPoint, point)) {
+      WriteRun();
+      numAssignedSlices = _numPerPointSlices;
+      _runPoint = point;
     }
-#endif
-    // Products are computed in row-major times row-major format
-    if (_accumulate) {
-      // Compute and add for deferred assembly
-      for (int i = 0; i < isize(contactIndices); ++i) {
-        _dresba += _jacB.Jac(contactIndices[i]).Transpose() * _dresJa.Get(i);
+
+    int const numDofs = NumDofs();
+    // D is symmetric, so the transpose of its row-major view is a column-major view of it.
+    auto const dresView = AsMatrixView(dres).Transpose();
+    for (int k = 0; k < isize(_slices); ++k) {
+      _dresJac.MiddleCols(_offsets[k], Width(k)) = dresView * Slice(k).Jac(point);
+    }
+
+    for (int k = 0; k < isize(_slices); ++k) {
+      int const offset = _offsets[k];
+      auto rows = _sums.Block(offset, offset, Width(k), numDofs - offset);
+      auto const jacTranspose = Slice(k).Jac(point).Transpose();
+      auto const dresJac = _dresJac.RightCols(numDofs - offset);
+      if (k < numAssignedSlices) {
+        rows = jacTranspose * dresJac;
+      } else {
+        rows += jacTranspose * dresJac;
       }
-    } else {
-      // Compute and assemble
-      int cIndex0 = contactIndices[0];
-      _dresba = _jacB.Jac(cIndex0).Transpose() * _dresJa.Get(0);
-      for (int i = 1; i < isize(contactIndices); ++i) {
-        _dresba += _jacB.Jac(contactIndices[i]).Transpose() * _dresJa.Get(i);
-      }
-      Write(writer, cIndex0);
     }
   }
 
-  // Deferred assemble
-  void DeferredAssemble(ContactDResWriter& writer) {
-    if (_accumulate) {
-      Write(writer, 0);
+  // Assemble the blocks of the last run and those among the slices with shared DoFs.
+  void Finish() {
+    MOCHI_ASSERT_VERBOSE(_runPoint != kSentinelIndex, "Finish() requires at least one point.");
+    WriteRun();
+    for (int k = _numPerPointSlices; k < isize(_slices); ++k) {
+      for (int l = k; l < isize(_slices); ++l) {
+        _writer.Add(
+            k - _numPerPointSlices,
+            l - _numPerPointSlices,
+            _sums.Block(_offsets[k], _offsets[l], Width(k), Width(l)));
+      }
     }
+    _writer.Finish();
   }
 
  private:
-  void Write(ContactDResWriter& writer, int contact) {
-    if (_jacIndexA == _jacIndexB) {
-      writer.AddDiag(_jacIndexA, _dresba, contact);
-    } else {
-      writer.AddOffDiag(_jacIndexB, _jacIndexA, _dresba, contact);
+  // The slices with internal DoFs, those with per-point DoFs first. The others, e.g. of a
+  // partition without bones, add nothing.
+  [[nodiscard]] static DynamicArray<ContactJac const*> PerPointSlicesFirst(
+      Span<ContactJac const*> jacs,
+      Allocator* filoAllocator) {
+    DynamicArray<ContactJac const*> slices(filoAllocator);
+    slices.resize_noinit(jacs.size());
+    size_t numSlices = 0;
+    for (bool const shared : {false, true}) {
+      for (auto const* jac : jacs) {
+        if (jac->hasSharedDoFs == shared && jac->nDoFsInternal > 0) {
+          slices[numSlices++] = jac;
+        }
+      }
     }
+    slices.resize(numSlices);
+    return slices;
   }
 
-  // bool to switch objects internally. If only one of the actor contact Jacobians has shared DoFs,
-  // then it's actor B
-  bool _switch;
+  // Offsets of the internal DoFs of the slices, in order, followed by their total.
+  [[nodiscard]] static DynamicArray<int> InternalDofOffsets(
+      Span<ContactJac const* const> slices,
+      Allocator* filoAllocator) {
+    DynamicArray<int> offsets(filoAllocator);
+    offsets.resize_noinit(slices.size() + 1);
+    offsets[0] = 0;
+    for (int i = 0; i < isize(slices); ++i) {
+      offsets[i + 1] = offsets[i] + slices[i]->nDoFsInternal;
+    }
+    return offsets;
+  }
 
-  // Actor contact jacobians
-  ContactJac const& _jacA;
-  ContactJac const& _jacB;
+  [[nodiscard]] int NumDofs() const {
+    return _offsets.back();
+  }
 
-  // Indices of the contact Jacobians in the pair
-  int _jacIndexA;
-  int _jacIndexB;
+  [[nodiscard]] int NumPerPointDofs() const {
+    return _offsets[_numPerPointSlices];
+  }
 
-  // dresidual transformer of A
-  ContactDResTransformer const& _dresJa;
+  [[nodiscard]] int Width(int k) const {
+    return _offsets[k + 1] - _offsets[k];
+  }
 
-  // Whether both Jacobians have shared DoFs, and the block is accumulated over all the batches
-  bool _accumulate;
+  [[nodiscard]] ContactJac const& Slice(int k) const {
+    return *_slices[k];
+  }
 
-  // Local result holder, between the internal DoFs of B (rows) and A (cols)
-  RowMatrix<real> _dresba;
+  // Whether points a and b have the same per-point DoFs, and so the same per-point rows.
+  [[nodiscard]] bool SamePerPointDofs(int a, int b) const {
+    for (int k = 0; k < _numPerPointSlices; ++k) {
+      if (Slice(k).Inds(a) != Slice(k).Inds(b)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // Assemble the rows of the slices with per-point DoFs, summed over the run: their block among
+  // themselves and their coupling with the slices with shared DoFs.
+  void WriteRun() {
+    int const numPerPointDofs = NumPerPointDofs();
+    if (numPerPointDofs == 0) {
+      return;
+    }
+
+    auto perPoint = _sums.Block(0, 0, numPerPointDofs, numPerPointDofs);
+    Span<IndexGroup const> perPointGroups = Slice(0).IndGroups(_runPoint);
+    // With two per-point slices, the block between the second and the first is the transpose of the
+    // one between the first and the second, and their index groups are merged.
+    if (_numPerPointSlices == 2) {
+      int const width0 = Width(0);
+      int const width1 = Width(1);
+      perPoint.Block(width0, 0, width1, width0) =
+          perPoint.Block(0, width0, width0, width1).Transpose();
+
+      Span<IndexGroup const> const groups1 = Slice(1).IndGroups(_runPoint);
+      _perPointGroups.resize_noinit(perPointGroups.size() + groups1.size());
+      MergeIndexGroups(perPointGroups, groups1, width0, MakeSpan(_perPointGroups));
+      perPointGroups = MakeConstSpan(_perPointGroups);
+    }
+
+    MatAddSubBlocks(_outDRes, perPointGroups, perPointGroups, perPoint);
+    _writer.WriteCoupling(
+        perPointGroups,
+        _sums.Block(0, numPerPointDofs, numPerPointDofs, NumDofs() - numPerPointDofs));
+  }
+
+  AnyMatrixView<real>& _outDRes;
+  // Members below are declared in allocation order to satisfy the FILO allocator.
+  // The slices in the order of their internal DoFs in the sums.
+  DynamicArray<ContactJac const*> _slices;
+  int _numPerPointSlices;
+  // Offsets of the internal DoFs of the slices in the sums, followed by their total.
+  DynamicArray<int> _offsets;
+  // Writer of the blocks of the slices with shared DoFs.
+  SharedDResWriter _writer;
+  // D J of the current point.
+  RowMatrix<real, 3> _dresJac;
+  // Sums of the blocks, between internal DoFs.
+  RowMatrix<real> _sums;
+  // Index groups of the per-point DoFs of a run, if there are two slices with per-point DoFs.
+  IndexGroups _perPointGroups;
+  // First point of the current run, or kSentinelIndex before the first point.
+  int _runPoint = kSentinelIndex;
 };
 
 } // namespace
@@ -2856,8 +2873,9 @@ static void AssembleSyncRigidContactSums(
   auto [rotB, rotBT] = ToVMatrix3x3_WithTranspose(stateB.GetRotation());
   Vec4r comB = stateB.VGetTranslation();
 
-  // NOTE: Memory used from filoAllocator for up to N DoFs per actor is at most
-  //       2 * max(N, 6)^2 * sizeof(real), for the temporaries of the ContactDResWriter.
+  // NOTE: For up to N DoFs per actor, the SharedDResWriter allocates from filoAllocator dense
+  //       matrices of at most 2 * max(N, 6)^2 reals and, if the actors share DoFs (e.g. two links
+  //       of one articulation), (2 * N)^2 reals and O(N) ints for the union of their DoFs.
 
   auto const addResidual = [&](RigidContactSums const& anySums,
                                ColumnVectorView<real> anyRes,
@@ -2920,10 +2938,11 @@ static void AssembleSyncRigidContactSums(
     abBlock.Block<3, 3>(3, 3, 3, 3) = AsMatrixView(skPDresSkP - skComDresSkP);
 
     // The writer maps the 6x6 blocks to state DoFs with the auxiliary Jacobians, if any.
-    ContactDResWriter writer(outDRes, jacs, /*groupShared*/ false, filoAllocator);
-    writer.AddDiag(0, aaBlock, /*contact*/ 0);
-    writer.AddDiag(1, bbBlock, /*contact*/ 0);
-    writer.AddOffDiag(0, 1, abBlock, /*contact*/ 0);
+    SharedDResWriter writer(outDRes, jacs, /*numCouplingRows*/ 0, filoAllocator);
+    writer.Add(0, 0, aaBlock);
+    writer.Add(1, 1, bbBlock);
+    writer.Add(0, 1, abBlock);
+    writer.Finish();
   }
 }
 
@@ -2965,8 +2984,7 @@ static SkinnedContactSlices GetSkinnedContactSlices(
 // - dresidual: sum_ab L_a^T B_ab L_b, with L_a = sign_a diag(Q, Q) JacAux_a, B_ab = [[-dForce,
 //   -skewBDForce^T], [-skewADForce, skewDForceSkew]] of the pair (a, b), and B_ba = B_ab^T.
 // Like the generic assembly, Q is applied to the 6x6 blocks rather than to JacAux, and the
-// dresidual blocks are passed to a ContactDResWriter, which groups the slices for a single scatter
-// if there are 2+ bone slices, since the links of an articulation share DoFs.
+// dresidual blocks are passed to a SharedDResWriter.
 static void AssembleSkinnedContactSums(
     SkinnedContactSums const& sums,
     Span<ContactJac const*> jacs,
@@ -3010,8 +3028,7 @@ static void AssembleSkinnedContactSums(
     auto toWorld = [&](VMatrix3x3r const& m) {
       return Dot3x3(worldFromCollider, Dot3x3(m, colliderFromWorld));
     };
-    int const numBoneSlices = hasRigidColliderSlice ? numSlices - 1 : numSlices;
-    ContactDResWriter writer(outDRes, jacs, /*groupShared*/ numBoneSlices >= 2, filoAllocator);
+    SharedDResWriter writer(outDRes, jacs, /*numCouplingRows*/ 0, filoAllocator);
     for (int a = 0; a < numSlices; ++a) {
       for (int b = a; b < numSlices; ++b) {
         // D_ab = sign_a sign_b diag(Q, Q)^T B_ab diag(Q, Q)
@@ -3023,11 +3040,7 @@ static void AssembleSkinnedContactSums(
             AsMatrixView(-s * Transpose3x3(toWorld(sums.skewBDForce[p])));
         block.Block<3, 3>(3, 0, 3, 3) = AsMatrixView(-s * toWorld(sums.skewADForce[p]));
         block.Block<3, 3>(3, 3, 3, 3) = AsMatrixView(s * toWorld(sums.skewDForceSkew[p]));
-        if (a == b) {
-          writer.AddDiag(a, block, /*contact*/ 0);
-        } else {
-          writer.AddOffDiag(a, b, block, /*contact*/ 0);
-        }
+        writer.Add(a, b, block);
       }
     }
     writer.Finish();
@@ -3040,7 +3053,6 @@ static void AssembleCollisionResponseRange(
     CollisionResponseResult const& collisionResponse,
     Span<real const> intWeights,
     Span<ContactJac const*> jacs,
-    int numCollidingJacs, // The colliding Jacobians go first in jacs.
     Allocator* filoAllocator,
     double* outObj,
     ColumnVectorView<real> outRes,
@@ -3102,91 +3114,17 @@ static void AssembleCollisionResponseRange(
 
   // Assemble dresidual
   if (assemDRes) {
-    // Constructed first to be destroyed last, as required by the FILO allocator. The Jacobians with
-    // shared DoFs are grouped if the colliding actor has 2+ of them.
-    auto const isShared = [](ContactJac const* jac) { return jac->hasSharedDoFs; };
-    MOCHI_ASSERT_VERBOSE(numCollidingJacs >= 0 && numCollidingJacs <= isize(jacs));
-    bool const groupShared =
-        std::count_if(jacs.begin(), jacs.begin() + numCollidingJacs, isShared) >= 2;
-    ContactDResWriter writer(outDRes, jacs, groupShared, filoAllocator);
-
-    // One assembler for each pair of contact Jacobians, including each Jacobian with itself.
-    DynamicArray<ContactDResTransformer> dresTransformers(filoAllocator);
-    DynamicArray<ContactDResAssembler> dresAssemblers(filoAllocator);
-    dresTransformers.reserve(jacs.size());
-    dresAssemblers.reserve(jacs.size() * (jacs.size() + 1) / 2);
-    for (int i = 0; i < isize(jacs); i++) {
-      dresTransformers.emplace_back(*jacs[i], filoAllocator);
-      for (int j = 0; j <= i; j++) {
-        dresAssemblers.emplace_back(
-            *jacs[i], *jacs[j], i, j, dresTransformers[i], dresTransformers[j], filoAllocator);
-      }
-    }
+    ContactDResAssembler dresAssembler(outDRes, jacs, filoAllocator);
     {
-      // Assemble products. If consecutive sample points affect the same DoFs (up to kMaxBatchSize),
-      // they are processed together by ContactDResXYZ utilities. This reduces the number of write
-      // operations from the dense matrix in which the local contact dresidual is accumulated to the
-      // global contact dresidual (expensive).
       MOCHI_PROFILE_SCOPE_N("Assembly products");
-      std::array<Matrix<real, 3, 3>, kMaxBatchSize> collDResBuffer;
-      std::array<int, kMaxBatchSize> contactIndicesBuffer{};
-      int sBatchBegin = pointRange.Min();
-      while (sBatchBegin <= pointRange.Max()) { // Note Max() is inclusive.
-        int sCandidate = sBatchBegin;
-        int numPointsInBatch = 0;
-        bool pointSharesIndices = true;
-        for (; sCandidate <= pointRange.Max() && numPointsInBatch < kMaxBatchSize &&
-             pointSharesIndices;
-             ++sCandidate) {
-          if (sCandidate != sBatchBegin) {
-            for (auto const& jac : jacs) {
-              if (jac->Inds(sCandidate) != jac->Inds(sBatchBegin)) {
-                pointSharesIndices = false;
-                break;
-              }
-            }
-          }
-
-          if (pointSharesIndices) {
-            contactIndicesBuffer[numPointsInBatch] = sCandidate;
-            real intWeight = intWeights[contactQuery.sampleIndices[sCandidate]];
-            collDResBuffer[numPointsInBatch] =
-                Matrix<real, 3, 3>(-intWeight * AsMatrixView(collisionResponse.dforce[sCandidate]));
-            ++numPointsInBatch;
-          } else {
-            break;
-          }
-        }
-
-        if (numPointsInBatch > 0) {
-          // Transform dforce to DoFs and possibly assemble
-          auto contactIndicesInBatch = Span(contactIndicesBuffer.data(), numPointsInBatch);
-          auto collDResInBatch = Span(collDResBuffer.data(), numPointsInBatch);
-          for (auto& dresTransformer : dresTransformers) {
-            dresTransformer.ComputeTerm(contactIndicesInBatch, collDResInBatch);
-          }
-          for (auto& dresAssembler : dresAssemblers) {
-            dresAssembler.ComputeTerm(contactIndicesInBatch, writer);
-          }
-          writer.EndBatch(contactIndicesInBatch[0]);
-        }
-        sBatchBegin = sCandidate;
+      for (auto s : pointRange) {
+        real const intWeight = intWeights[contactQuery.sampleIndices[s]];
+        dresAssembler.Add(s, -intWeight * collisionResponse.dforce[s]);
       }
     }
     {
       MOCHI_PROFILE_SCOPE_N("Deferred assembly");
-      for (auto& dresAssembler : dresAssemblers) {
-        dresAssembler.DeferredAssemble(writer);
-      }
-      writer.Finish();
-    }
-
-    // Destroy in reverse order to satisfy FILO allocator
-    for (int i = isize(jacs) - 1; i >= 0; --i) {
-      for (int j = i; j >= 0; --j) {
-        dresAssemblers.pop_back();
-      }
-      dresTransformers.pop_back();
+      dresAssembler.Finish();
     }
   }
 }
@@ -3196,7 +3134,6 @@ void mochi::AssembleCollisionResponse(
     CollisionResponseResult const& collisionResponse,
     Span<real const> intWeights,
     Span<ContactJac const*> jacs,
-    int numCollidingJacs,
     Allocator* filoAllocator,
     double* outObj,
     ColumnVectorView<real> outRes,
@@ -3209,7 +3146,6 @@ void mochi::AssembleCollisionResponse(
       collisionResponse,
       intWeights,
       jacs,
-      numCollidingJacs,
       filoAllocator,
       outObj,
       outRes,
@@ -4810,7 +4746,6 @@ static void AssembleContactPairRanges(
                 anyResponse,
                 samples.weights,
                 jacs,
-                pair.numCollidingJacs,
                 &taskLocalAlloc,
                 pair.UsesLinearElementMap() ? nullptr : obj,
                 res,

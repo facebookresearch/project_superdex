@@ -486,6 +486,7 @@ struct ContactDetectionResult {
 struct CollisionResponseResult : public NoCopy {
   DynamicArray<double> energy = {};
   DynamicArray<Real3> force = {};
+  // Derivative of the force, which is symmetric for GradTarget::Current (see BatchDForce).
   DynamicArray<VMatrix3x3r> dforce = {};
   // Derivative of the force with respect to the anchor offset (elasto-plastic friction only, see
   // ContactDetectionResult::anchorOffset), which is symmetric.
