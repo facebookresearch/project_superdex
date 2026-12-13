@@ -253,12 +253,19 @@ def periodic_metrics(
     contexts: Sequence[EvalContext],
     results: Sequence[tuple[int, int]],
     lab_names: Sequence[str],
+    sources: Sequence[str] | None = None,
 ) -> dict[str, float]:
-    """Pool integer episode counts, not rates, and report each distinct lab context."""
+    """Pool integer episode counts, not rates, and report each distinct lab context. With
+    `sources` (each lab's `lab_files.success_source`), only the labs whose episodes can succeed
+    count, and there is no report when none of them can (the rate would read 0 for any policy)."""
     labs: dict[EvalContext, tuple[int, int]] = {}
     for context, (successes, count) in zip(contexts, results, strict=True):
+        if sources is not None and not sources[context[0]]:
+            continue
         s, n = labs.get(context, (0, 0))
         labs[context] = (s + successes, n + count)
+    if sources is not None and not labs:
+        return {}
     successes = sum(s for s, _ in labs.values())
     count = sum(n for _, n in labs.values())
     low, high = wilson(successes, count)

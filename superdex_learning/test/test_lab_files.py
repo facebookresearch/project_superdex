@@ -17,6 +17,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from superdex.lab.lab_schema import author_lab, flatten_lab, read_lab_file
 from superdex.learning.lab_files import (
@@ -27,6 +28,7 @@ from superdex.learning.lab_files import (
     pool_labs,
     read_lab,
     read_learn,
+    success_source,
     write_lab_file,
     write_run_lab,
 )
@@ -66,13 +68,12 @@ class LabFilesTest(unittest.TestCase):
             lab_path("a", {"b": self.lab})
 
     def test_a_relative_path_is_found_up_from_the_working_directory(self) -> None:
-        cwd = os.getcwd()
-        self.addCleanup(os.chdir, cwd)
-        os.makedirs(os.path.join(self.root, "deep", "er"))
-        os.chdir(os.path.join(self.root, "deep", "er"))
-        self.assertEqual(find_up("task/a.superdex_lab"), self.lab)
-        with self.assertRaises(FileNotFoundError):
-            find_up("task/missing.superdex_lab")
+        deep = os.path.join(self.root, "deep", "er")
+        os.makedirs(deep)
+        with mock.patch("os.getcwd", return_value=deep):
+            self.assertEqual(find_up("task/a.superdex_lab"), self.lab)
+            with self.assertRaises(FileNotFoundError):
+                find_up("task/missing.superdex_lab")
 
     def test_a_read_lab_merges_its_base_with_paths_absolute(self) -> None:
         lab = read_lab(self.lab)
@@ -85,6 +86,52 @@ class LabFilesTest(unittest.TestCase):
             lab["slots"]["arm"]["controllerModel"], os.path.join(task, "m")
         )
         self.assertNotIn("base", lab)
+
+    def test_success_comes_from_a_metric_a_success_end_or_task_criteria(self) -> None:
+        task = write(os.path.join(self.root, "task", "base", "t.superdex_task"), {})
+        ended = write(
+            os.path.join(self.root, "task", "ended.superdex_lab"),
+            {
+                "base": "base/b.superdex_lab",
+                "terminations": [{"name": "goal", "feature": "f", "success": True}],
+            },
+        )
+        scored = write(
+            os.path.join(self.root, "task", "scored.superdex_lab"),
+            {"base": "base/b.superdex_lab", "successMetric": "lift/episode_success"},
+        )
+        self.assertEqual(
+            [success_source(lab) for lab in (self.lab, ended, scored)],
+            ["", "outcome", "metric"],
+        )
+        write(task, {"terminationCriteria": {"success": {"criteria": [{}]}}})
+        self.assertEqual(success_source(self.lab), "outcome")
+
+    def test_a_pool_succeeds_as_its_labs_do_or_by_outcome_when_they_differ(
+        self,
+    ) -> None:
+        write(os.path.join(self.root, "task", "base", "t.superdex_task"), {})
+        write(
+            os.path.join(self.root, "task", "scored.superdex_lab"),
+            {"base": "base/b.superdex_lab", "successMetric": "lift/episode_success"},
+        )
+        pools = {
+            "same.superdex_labs": "scored.superdex_lab\nscored.superdex_lab\n",
+            "none.superdex_labs": "a.superdex_lab\n",
+            "mixed.superdex_labs": "a.superdex_lab\nscored.superdex_lab\n",
+        }
+        sources = {
+            name: success_source(write(os.path.join(self.root, "task", name), text))
+            for name, text in pools.items()
+        }
+        self.assertEqual(
+            sources,
+            {
+                "same.superdex_labs": "metric",
+                "none.superdex_labs": "",
+                "mixed.superdex_labs": "outcome",
+            },
+        )
 
     def test_a_pool_runs_from_its_written_copies(self) -> None:
         pool = write(
@@ -102,12 +149,15 @@ class LabFilesTest(unittest.TestCase):
             self.assertEqual(json.load(f), read_lab(self.lab))
 
     def test_a_pool_runs_from_a_relative_staging_directory(self) -> None:
-        self.addCleanup(os.chdir, os.getcwd())
-        os.chdir(self.root)
-        pool = write(os.path.join("task", "p.superdex_labs"), "a.superdex_lab\n")
+        pool = write(
+            os.path.relpath(os.path.join(self.root, "task", "p.superdex_labs")),
+            "a.superdex_lab\n",
+        )
 
         written = write_run_lab(
-            pool, copy_lab, os.path.join("run", "params", "labs", "0")
+            pool,
+            copy_lab,
+            os.path.relpath(os.path.join(self.root, "run", "params", "labs", "0")),
         )
 
         self.assertEqual(

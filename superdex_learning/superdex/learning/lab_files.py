@@ -168,6 +168,30 @@ def read_lab(lab: str) -> dict[str, Any]:
     return values
 
 
+def success_source(lab: str) -> str:
+    """How an evaluation of lab `lab` (a path) decides that an episode succeeded, as superdex_eval
+    does: "metric" when the lab names a ``successMetric`` (the episode's value above 0.5), else
+    "outcome" when an episode can end in the Success outcome (a termination with ``success``, or
+    success criteria in the lab's task file), else "" (no episode can succeed). A pool is "metric"
+    when all its labs are, "" when none of them can succeed, else "outcome"."""
+    if lab.endswith(POOL_SUFFIX):
+        sources = {success_source(member) for member in pool_labs(lab)}
+        if len(sources) == 1:
+            return sources.pop()
+        return "outcome"
+    values = read_lab(lab)
+    if values.get("successMetric"):
+        return "metric"
+    if any(term.get("success") for term in values.get("terminations", [])):
+        return "outcome"
+    task = values.get("task")
+    if not task:
+        return ""
+    with open(task, encoding="utf-8") as f:
+        success = json.load(f).get("terminationCriteria", {}).get("success", {})
+    return "outcome" if success.get("criteria") else ""
+
+
 def _expand_link_groups_from(slot: dict[str, Any], directory: str, at: str) -> None:
     source = slot.pop("linkGroupsFrom")
     if (

@@ -483,3 +483,74 @@ class EvaluationTest(unittest.TestCase):
                 "eval/success_reset/reach/0/variant": 1.0,
             },
         )
+
+    def test_labs_whose_episodes_cannot_succeed_report_no_success_rate(self) -> None:
+        a, b = (0, "a"), (1, "b")
+        self.assertEqual(
+            periodic_metrics([a, b], [(0, 2), (0, 3)], ["reach", "walk"], ["", ""]),
+            {},
+        )
+        low, high = wilson(1, 2)
+        self.assertEqual(
+            periodic_metrics(
+                [a, b], [(1, 2), (0, 3)], ["lift", "walk"], ["metric", ""]
+            ),
+            {
+                "eval/success_reset": 0.5,
+                "eval/success_reset_low": low,
+                "eval/success_reset_high": high,
+            },
+        )
+
+    def _single_rank_runner(self, sources: list[str]) -> tuple[Runner, mock.Mock]:
+        """A one-rank runner of lab "lift" whose 4 evaluation episodes end with 1 Success outcome."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        runner = object.__new__(Runner)
+        runner.rank, runner.world_size, runner.lab_index = 0, 1, 0
+        runner.out = tmp.name
+        runner.lab_names, runner.success_sources = ["lift"], sources
+        runner.cfg = RunConfig(eval_episodes=4)
+        runner.algorithm = mock.Mock()
+        runner.algorithm.policy.return_value = Policy("")
+        runner.collector = collector = mock.Mock(evaluation_context=["{}"])
+        collector.pop_event.return_value = {
+            "kind": "complete",
+            "status": "complete",
+            "episodes": 4,
+            "outcome_counts": {SUCCESS: 1},
+        }
+        return runner, collector
+
+    def test_a_success_metric_lab_counts_successes_as_superdex_eval_does(self) -> None:
+        runner, collector = self._single_rank_runner(["metric"])
+        collector.eval_summary.return_value = (
+            json.dumps(
+                {
+                    "episodes": 4,
+                    "successRate": 0.75,
+                    "successSource": "metric:lift/episode_success",
+                }
+            ),
+            [],
+        )
+        low, high = wilson(3, 4)
+        metrics = runner.evaluate()
+        self.assertEqual(
+            {k: v for k, v in metrics.items() if k.startswith("eval/success_reset")},
+            {
+                "eval/success_reset": 0.75,
+                "eval/success_reset_low": low,
+                "eval/success_reset_high": high,
+            },
+        )
+
+    def test_without_the_scorers_rate_a_metric_lab_counts_success_outcomes(
+        self,
+    ) -> None:
+        runner, collector = self._single_rank_runner(["metric"])
+        collector.eval_summary.side_effect = OverflowError("a mean is not finite")
+        with self.assertLogs("superdex.learning.common.run", "WARNING") as logs:
+            metrics = runner.evaluate()
+        self.assertEqual(metrics["eval/success_reset"], 0.25)
+        self.assertIn("counts Success outcomes", logs.output[0])

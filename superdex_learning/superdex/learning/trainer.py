@@ -141,6 +141,7 @@ from superdex.learning.lab_files import (
     lab_path,
     read_lab,
     read_learn,
+    success_source,
     write_run_lab,
 )
 from superdex.learning.ppo.ppo import default_config, Ppo, radices, timeout_bootstrap
@@ -893,6 +894,15 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
             if args.dist_timeout_s:
                 runner.eval_setup_timeout_s = args.dist_timeout_s
             runner.lab_names = _lab_labels([training.lab_path(n) for n in unique_labs])
+            runner.success_sources = [
+                success_source(training.lab_path(n)) for n in unique_labs
+            ]
+            if rank == 0 and not any(runner.success_sources):
+                logger.info(
+                    "eval/success_reset is not logged: no episode of %s can succeed "
+                    "(no successMetric, success termination or task success criteria)",
+                    ", ".join(unique_labs),
+                )
             mirrors = training.mirrors()
             if world_size > 1:
                 rank_log(

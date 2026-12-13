@@ -437,6 +437,11 @@ class Update:
 
 class Runner:
     event_timeout_s: float = EVENT_TIMEOUT_S
+    success_sources: list[str] | None = None
+    """Each evaluation lab's `lab_files.success_source`, by lab index (the trainer sets them):
+    evaluations count a "metric" lab's successes by its successMetric, as superdex_eval does, and
+    report no success rate for labs whose episodes cannot succeed. None: every lab's successes are
+    its Success outcomes."""
 
     def __init__(
         self,
@@ -862,7 +867,9 @@ class Runner:
             local = self._evaluate_shard(first, count)
             check_evaluation_count(self.rank, local, count)
             return {
-                **periodic_metrics(contexts, [local], self.lab_names),
+                **periodic_metrics(
+                    contexts, [local], self.lab_names, self.success_sources
+                ),
                 **self._eval_scores(),
             }
 
@@ -901,6 +908,7 @@ class Runner:
                 contexts,
                 progress.results(local, expected, scores=scores),
                 self.lab_names,
+                self.success_sources,
             )
             for scores in progress.result_scores:
                 metrics.update(scores)
@@ -940,7 +948,30 @@ class Runner:
             raise RuntimeError(
                 f"evaluation completed {event['episodes']} of {count} episodes"
             )
-        return int(event["outcome_counts"][sdl.SUCCESS]), count
+        successes = int(event["outcome_counts"][sdl.SUCCESS])
+        if self.success_sources and self.success_sources[self.lab_index] == "metric":
+            successes = self._metric_successes(count, successes)
+        return successes, count
+
+    def _metric_successes(self, count: int, outcomes: int) -> int:
+        """The evaluation's successes by its lab's successMetric, as superdex_eval counts them:
+        the score summary's successRate over its `count` episodes. When the scorer gives no such
+        rate (a metric mean that is not finite, or pool labs with different rules), a warning and
+        the `outcomes` (Success outcomes) instead."""
+        try:
+            summary = json.loads(self.collector.eval_summary()[0])
+        except (OverflowError, sdl.Error) as e:
+            logger.warning("evaluation success counts Success outcomes: %s", e)
+            return outcomes
+        source = str(summary.get("successSource", ""))
+        if summary.get("episodes") != count or not source.startswith("metric:"):
+            logger.warning(
+                "evaluation success counts Success outcomes: the scorer gives no "
+                "successMetric rate for these %d episodes",
+                count,
+            )
+            return outcomes
+        return round(float(summary["successRate"]) * count)
 
     def _eval_scores(self) -> dict[str, float]:
         return eval_scores(self.collector)
