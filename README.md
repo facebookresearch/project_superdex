@@ -114,9 +114,13 @@ Project SuperDex has first-class support for Python across the board. The quicke
 5. Run
     * Optional: To run Python examples in FP64, set the environment variable `SUPERDEX_PRECISION=fp64`; otherwise, FP32 is used.
     * Physics example: `uv run superdex_physics/examples/example_tendon_comparison.py`.
-      Before running it, unset both `SUPERDEX_ASSETS_PATH` and the deprecated
-      `MOCHI_ASSETS_PATH`, or set `SUPERDEX_ASSETS_PATH` to
-      `superdex_physics/assets`. A readable override replaces the default search.
+      If `SUPERDEX_ASSETS_PATH` or the deprecated `MOCHI_ASSETS_PATH` is set,
+      unset both to use the default search. Or, from the repository root, set the
+      Physics asset path for just this command in Bash:
+
+      ```bash
+      SUPERDEX_ASSETS_PATH="$PWD/superdex_physics/assets" uv run superdex_physics/examples/example_tendon_comparison.py
+      ```
     * Robotics example: `uv run superdex_robotics/examples/control/example_osc_jsc_control.py`
     * Recording example: `uv run superdex_robotics/examples/control/example_osc_jsc_recording.py`
     * SuperDex Studio: `uv run superdex-studio`
