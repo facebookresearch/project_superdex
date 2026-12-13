@@ -25,12 +25,13 @@ from types import FrameType, ModuleType
 from typing import Any
 from unittest.mock import patch
 
-from .module_stand_ins import load_physics_module
+from .module_stand_ins import load_physics_module, physics_stand_ins
 
 # Loading debugger.py by path keeps this test runnable without the native extensions.
-load_physics_module("environment")
-load_physics_module("loader")
-debugger = load_physics_module("debugger")
+with physics_stand_ins():
+    load_physics_module("environment")
+    load_physics_module("loader")
+    debugger = load_physics_module("debugger")
 
 
 def _debugger_attr(name: str) -> Any:

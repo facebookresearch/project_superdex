@@ -15,15 +15,16 @@
 """Load `superdex.physics` modules by path, without the native extensions.
 
 Importing `superdex.physics` normally runs its `__init__.py`, which loads the compiled
-extension. Tests that only exercise pure-Python modules register stand-ins under the real
-names instead; those shadow the installed package for the rest of the process, so a later
-test must register its own or drop them first -- see `test_superdex_physics.py`.
+extension. Register stand-ins only while loading the pure-Python test modules so
+native tests in the same process can still import the real package.
 """
 
 from __future__ import annotations
 
 import importlib.util
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from types import ModuleType
 
@@ -37,6 +38,28 @@ SUPERDEX_ROOT: Path = (
     else _MODULE_PATH.parents[1] / "superdex"
 )
 PHYSICS_ROOT: Path = SUPERDEX_ROOT / "physics"
+
+
+@contextmanager
+def physics_stand_ins() -> Iterator[None]:
+    """Load test modules without replacing the real package for other tests."""
+
+    def superdex_modules() -> dict[str, ModuleType | None]:
+        return {
+            name: module
+            for name, module in sys.modules.copy().items()
+            if name == "superdex" or name.startswith("superdex.")
+        }
+
+    original = superdex_modules()
+    for name in original:
+        del sys.modules[name]
+    try:
+        yield
+    finally:
+        for name in superdex_modules():
+            del sys.modules[name]
+        sys.modules.update(original)
 
 
 def ensure_test_package(name: str, path: Path) -> ModuleType:

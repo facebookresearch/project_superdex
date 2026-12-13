@@ -26,11 +26,11 @@ from pathlib import Path
 from types import ModuleType
 from unittest.mock import patch
 
-from .module_stand_ins import ensure_physics_package, load_physics_module
+from .module_stand_ins import load_physics_module, physics_stand_ins
 
-ensure_physics_package()
-load_physics_module("environment")
-loader = load_physics_module("loader")
+with physics_stand_ins():
+    load_physics_module("environment")
+    loader = load_physics_module("loader")
 
 _PHYSICS_PAYLOAD = loader.NativePayload(
     subpackage="physics",

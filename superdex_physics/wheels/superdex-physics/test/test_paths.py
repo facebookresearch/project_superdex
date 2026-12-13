@@ -20,12 +20,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from .module_stand_ins import load_physics_module
+from .module_stand_ins import load_physics_module, physics_stand_ins
 
-# Loaded by path so this module does not depend on a sibling test having already
-# registered the `superdex.physics.*` stand-ins. `paths` imports from `environment`.
-load_physics_module("environment")
-paths = load_physics_module("paths")
+with physics_stand_ins():
+    load_physics_module("environment")
+    paths = load_physics_module("paths")
 
 
 def _physics_module_path(repo_root: Path) -> Path:

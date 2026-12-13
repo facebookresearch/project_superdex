@@ -19,6 +19,7 @@ import os
 import sys
 import unittest
 from types import ModuleType
+from unittest.mock import patch
 
 # Set by the Buck test target, where the native extensions are always built. Outside Buck
 # they may be absent, and the smoke test skips rather than passing vacuously.
@@ -32,24 +33,9 @@ def _is_missing_native_module(error: ImportError) -> bool:
     )
 
 
-def _drop_superdex_test_stand_ins() -> None:
-    """Evict by-path stand-ins that sibling test modules registered under the real names.
-
-    Those entries never executed `superdex/physics/__init__.py`, so importing through them
-    would check a half-built package instead of the installed one.
-    """
-    for name in [
-        name
-        for name in sys.modules
-        if name == "superdex" or name.startswith("superdex.")
-    ]:
-        del sys.modules[name]
-
-
 def _import_superdex_physics_modules() -> tuple[
     ModuleType, ModuleType, ModuleType, ModuleType, ModuleType
 ]:
-    _drop_superdex_test_stand_ins()
     try:
         physics = importlib.import_module("superdex.physics")
         debugger = importlib.import_module("superdex.physics.debugger")
@@ -79,14 +65,22 @@ class SuperdexPhysicsImportTest(unittest.TestCase):
         self.assertTrue(hasattr(debugger, "attach"))
 
     def test_lazy_submodules_are_available_from_physics(self) -> None:
-        physics, _, _, _, _ = _import_superdex_physics_modules()
+        physics, debugger, mesh, rerun, viewer = _import_superdex_physics_modules()
 
-        submodules = {}
-        for name in ("debugger", "mesh", "rerun", "viewer"):
-            physics.__dict__.pop(name, None)
-            sys.modules.pop(f"superdex.physics.{name}", None)
-            submodules[name] = getattr(physics, name)
-
-        for name, module in submodules.items():
-            self.assertEqual(module.__name__, f"superdex.physics.{name}")
-            self.assertIs(physics.__dict__[name], module)
+        for name, module in (
+            ("debugger", debugger),
+            ("mesh", mesh),
+            ("rerun", rerun),
+            ("viewer", viewer),
+        ):
+            with self.subTest(name=name), patch.object(physics, name, module):
+                qualified_name = f"superdex.physics.{name}"
+                delattr(physics, name)
+                del sys.modules[qualified_name]
+                try:
+                    loaded = getattr(physics, name)
+                    self.assertEqual(loaded.__name__, qualified_name)
+                    self.assertIs(sys.modules[qualified_name], loaded)
+                    self.assertIs(physics.__dict__[name], loaded)
+                finally:
+                    sys.modules[qualified_name] = module
