@@ -1180,6 +1180,12 @@ void TaskEnv::Impl::DepenetrateAfterDR(Error& error) {
   }
   // Projection, body by body.
   std::vector<double> shift(depen.bodies.size(), 0.0);
+  // A body whose listed pair overlapped deeper than the tolerance is finished: from then on it
+  // moves while any of its contacts is under the margin by more than a hundredth of the trigger, so
+  // a later push (out of the hand, back toward its partner) that leaves the pair inside the trigger
+  // is undone too.
+  std::vector<bool> finishing(depen.bodies.size(), false);
+  double const finish = margin - 0.01 * trigger;
   // The projection's bookkeeping, on every way out once a body may have moved: the draw's
   // shift is what was applied, and a moved task object's reset pose is where the projection
   // left it (ResetPoseFromBase, the displacement features), so a stopped draw kept on exhaust
@@ -1225,8 +1231,12 @@ void TaskEnv::Impl::DepenetrateAfterDR(Error& error) {
         return (c.otherBody >= 0 ? 0.5 : 1.0) * (margin - c.distance);
       };
       // Every iteration: act only on an overlap deeper than the tolerance (margin - trigger), so
-      // resting contact a hair below the margin is never micro-moved.
-      if (!(deepest < tolerance)) {
+      // resting contact a hair below the margin is never micro-moved; a finishing body on any
+      // overlap deeper than `finish`.
+      if (deepestPair < tolerance) {
+        finishing[b] = true;
+      }
+      if (!(deepest < (finishing[b] ? finish : tolerance))) {
         continue;
       }
       std::array<double, 3> sum{0.0, 0.0, 0.0};
