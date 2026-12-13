@@ -101,7 +101,8 @@ Environments resolve their scenes and meshes through
 4. **Wheel install:** A wheel installed outside the checkout does not resolve a
    separate clone automatically.
 5. **Corrective action:** When using a wheel with a separate clone, set
-   `SUPERDEX_ASSETS_PATH=<path-to-project_superdex>/assets`.
+   `SUPERDEX_ASSETS_PATH=<path-to-project_superdex>/assets` for the Lab command
+   only.
 
 ## Dependencies for apps/
 

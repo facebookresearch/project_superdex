@@ -59,12 +59,15 @@ wheels do not include them. `resolve_asset` looks for them in this order:
 3. The `assets/` directory of the checkout SuperDex was built from, for an editable
    source install.
 
-If you run the script from outside the checkout with a wheel install, set the variable
-first:
+If you run the script from outside the checkout with a wheel install, set the path
+for that command. For example, in Bash:
 
 ```bash
-export SUPERDEX_ASSETS_PATH=<path-to-project_superdex>/assets
+SUPERDEX_ASSETS_PATH=/path/to/project_superdex/assets python my_script.py
 ```
+
+Avoid setting this for your whole shell session; other examples may need a
+different asset directory.
 :::
 
 Running the OSC control example opens the SuperDex Physics Debugger, where you can
