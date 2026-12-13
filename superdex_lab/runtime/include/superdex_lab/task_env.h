@@ -88,8 +88,20 @@ struct ResetDepenetrationStats {
   std::string pair;
   double depth = 0.0;
   /// The kept draw's deepest body pair and self pair after the reset [m] (+inf without contact).
+  /// A body pair here is a body against a counterpart; contacts between two bodies are pairMin.
   double bodyMin = 0.0;
   double selfMin = 0.0;
+  /// The lab's body pairs (ResetDepenetration::bodyPairs); 0 without.
+  int pairs = 0;
+  /// Whether the kept draw's projection moved a body for a contact deeper than the tolerance
+  /// (margin - trigger): against a counterpart, and between the two bodies of a listed pair.
+  bool counterpartActed = false;
+  bool pairActed = false;
+  /// The kept draw's deepest body-counterpart and listed body-pair contact before its projection,
+  /// and its deepest listed body-pair contact after the reset [m] (+inf without contact).
+  double bodyMinBefore = 0.0;
+  double pairMinBefore = 0.0;
+  double pairMin = 0.0;
   /// Canary: self pairs first seen in the full check after a projection (expected 0).
   int selfAfterProjection = 0;
   /// Draws the push-through check stopped: the push clearly away from the body, or uncertain.

@@ -819,7 +819,12 @@ void TaskEnv::Impl::ResetEpisodeDepenetrated(int64_t episode, Error& error) {
   depen.stats.shiftVector = depen.drawShiftVector;
   depen.stats.bodyDraw = bodyDraw;
   depen.stats.selfAttempt = depen.handDraw;
-  DepenetrationMinima(depen.stats.bodyMin, depen.stats.selfMin, error);
+  depen.stats.pairs = static_cast<int>(depen.bodyPairs.size());
+  depen.stats.counterpartActed = depen.drawCounterpartActed;
+  depen.stats.pairActed = depen.drawPairActed;
+  depen.stats.bodyMinBefore = depen.drawBodyMinBefore;
+  depen.stats.pairMinBefore = depen.drawPairMinBefore;
+  DepenetrationMinima(depen.stats.bodyMin, depen.stats.selfMin, depen.stats.pairMin, error);
   MOCHI_ERROR_RETURN(error);
   if (depen.stats.exhausted && *rule.onExhaust == "error") {
     std::string const message = "reset depenetration exhausted " + std::to_string(retries) +
@@ -955,6 +960,11 @@ std::vector<TaskEnv::Impl::DepenContact> TaskEnv::Impl::DepenetrationContacts(Er
     }
     return -1;
   };
+  auto const paired = [this](int a, int b) {
+    return std::any_of(depen.bodyPairs.begin(), depen.bodyPairs.end(), [a, b](auto const& p) {
+      return (p.first == a && p.second == b) || (p.first == b && p.second == a);
+    });
+  };
   for (auto const& [actor, query] : queries) {
     ActorHandle const own = actor->GetHandle();
     for (ContactPoint const& point : actor->GetContactPointsWorld(error)) {
@@ -981,6 +991,19 @@ std::vector<TaskEnv::Impl::DepenContact> TaskEnv::Impl::DepenetrationContacts(Er
           Among(depen.selfLinks, point.actorA) && Among(depen.selfLinks, point.actorB) &&
           point.actorA != point.actorB) {
         c.body = -1;
+      } else if (bodyA >= 0 && bodyB >= 0 && bodyA != bodyB && paired(bodyA, bodyB)) {
+        // A listed body pair: the point counts for both bodies, as the sampling body's own sample
+        // and as the other body's counterpart-side sample.
+        DepenContact other = c;
+        other.body = bodyB;
+        other.counterpart = point.actorA;
+        other.counterpartSide = true;
+        other.otherBody = bodyA;
+        found.push_back(std::move(other));
+        c.body = bodyA;
+        c.counterpart = point.actorB;
+        c.counterpartSide = false;
+        c.otherBody = bodyB;
       } else {
         continue;
       }
@@ -1009,11 +1032,32 @@ std::vector<DepenetrationContactView> TaskEnv::Impl::DepenetrationBodyContacts(E
   return out;
 }
 
-void TaskEnv::Impl::DepenetrationMinima(double& bodyMin, double& selfMin, Error& error) {
+void TaskEnv::Impl::DepenetrationMinimaOf(
+    std::vector<DepenContact> const& contacts,
+    double& bodyMin,
+    double& pairMin) {
   bodyMin = std::numeric_limits<double>::infinity();
+  pairMin = std::numeric_limits<double>::infinity();
+  for (DepenContact const& c : contacts) {
+    if (c.body >= 0) {
+      double& deepest = c.otherBody >= 0 ? pairMin : bodyMin;
+      deepest = std::min(deepest, c.distance);
+    }
+  }
+}
+
+void TaskEnv::Impl::DepenetrationMinima(
+    double& bodyMin,
+    double& selfMin,
+    double& pairMin,
+    Error& error) {
+  std::vector<DepenContact> const contacts = DepenetrationContacts(error);
+  DepenetrationMinimaOf(contacts, bodyMin, pairMin);
   selfMin = std::numeric_limits<double>::infinity();
-  for (DepenContact const& c : DepenetrationContacts(error)) {
-    (c.body < 0 ? selfMin : bodyMin) = std::min(c.body < 0 ? selfMin : bodyMin, c.distance);
+  for (DepenContact const& c : contacts) {
+    if (c.body < 0) {
+      selfMin = std::min(selfMin, c.distance);
+    }
   }
 }
 
@@ -1074,6 +1118,10 @@ void TaskEnv::Impl::DepenetrateAfterDR(Error& error) {
   depen.drawShift = 0.0;
   depen.drawShiftVector = {0.0, 0.0, 0.0};
   depen.drawIterations = 0;
+  depen.drawCounterpartActed = false;
+  depen.drawPairActed = false;
+  depen.drawBodyMinBefore = std::numeric_limits<double>::infinity();
+  depen.drawPairMinBefore = std::numeric_limits<double>::infinity();
   auto const fail = [this](int verdict, DepenContact const& c) {
     depen.verdict = verdict;
     depen.failPair = c.pair;
@@ -1095,6 +1143,7 @@ void TaskEnv::Impl::DepenetrateAfterDR(Error& error) {
   // Self check: a self pair below the margin redraws the hand draw.
   std::vector<DepenContact> contacts = DepenetrationContacts(error);
   MOCHI_ERROR_RETURN(error);
+  DepenetrationMinimaOf(contacts, depen.drawBodyMinBefore, depen.drawPairMinBefore);
   for (DepenContact const& c : contacts) {
     if (c.body < 0 && c.distance < tolerance &&
         (depen.verdict == 0 || c.distance < depen.failDepth)) {
@@ -1154,16 +1203,27 @@ void TaskEnv::Impl::DepenetrateAfterDR(Error& error) {
     for (std::size_t b = 0; b < depen.bodies.size(); ++b) {
       Depenetration::Body const& body = depen.bodies[b];
       // Per counterpart: counterpart-side samples give the push; body-side samples only when the
-      // counterpart has none, within its maxDepth.
+      // counterpart has none, within its maxDepth. A listed body pair is read from both bodies'
+      // samples (both are sampled rigid bodies), and each body takes half of its push.
       std::map<ActorHandle, bool> hasCounterpartSide;
       double deepest = std::numeric_limits<double>::infinity();
+      double deepestCounterpart = std::numeric_limits<double>::infinity();
+      double deepestPair = std::numeric_limits<double>::infinity();
       for (DepenContact const& c : contacts) {
         if (c.body != static_cast<int>(b)) {
           continue;
         }
         deepest = std::min(deepest, c.distance);
+        double& deepestOfKind = c.otherBody >= 0 ? deepestPair : deepestCounterpart;
+        deepestOfKind = std::min(deepestOfKind, c.distance);
         hasCounterpartSide[c.counterpart] = hasCounterpartSide[c.counterpart] || c.counterpartSide;
       }
+      auto const used = [&hasCounterpartSide](DepenContact const& c) {
+        return c.otherBody >= 0 || c.counterpartSide == hasCounterpartSide[c.counterpart];
+      };
+      auto const residualOf = [margin](DepenContact const& c) {
+        return (c.otherBody >= 0 ? 0.5 : 1.0) * (margin - c.distance);
+      };
       // Every iteration: act only on an overlap deeper than the tolerance (margin - trigger), so
       // resting contact a hair below the margin is never micro-moved.
       if (!(deepest < tolerance)) {
@@ -1188,15 +1248,15 @@ void TaskEnv::Impl::DepenetrateAfterDR(Error& error) {
         if (c.body != static_cast<int>(b) || !(c.distance < margin)) {
           continue;
         }
-        if (c.counterpartSide != hasCounterpartSide[c.counterpart]) {
+        if (!used(c)) {
           continue;
         }
-        if (!c.counterpartSide && !DepenAnalytic(c.counterpart) &&
+        if (c.otherBody < 0 && !c.counterpartSide && !DepenAnalytic(c.counterpart) &&
             -c.distance > DepenMaxDepth(c.counterpart)) {
           untrusted = true;
           worst = c;
         }
-        double const residual = margin - c.distance;
+        double const residual = residualOf(c);
         double const w = uniform ? 1.0 : c.weight;
         double const sideSign = c.counterpartSide ? -1.0 : 1.0;
         std::array<double, 3> const u{
@@ -1228,9 +1288,8 @@ void TaskEnv::Impl::DepenetrateAfterDR(Error& error) {
       double const length = std::sqrt(move[0] * move[0] + move[1] * move[1] + move[2] * move[2]);
       double meanResidual = 0.0;
       for (DepenContact const& c : contacts) {
-        if (c.body == static_cast<int>(b) && c.distance < margin &&
-            c.counterpartSide == hasCounterpartSide[c.counterpart]) {
-          meanResidual += (uniform ? 1.0 : c.weight) * (margin - c.distance);
+        if (c.body == static_cast<int>(b) && c.distance < margin && used(c)) {
+          meanResidual += (uniform ? 1.0 : c.weight) * residualOf(c);
         }
       }
       meanResidual /= weights;
@@ -1288,6 +1347,8 @@ void TaskEnv::Impl::DepenetrateAfterDR(Error& error) {
       MOCHI_ERROR_RETURN(error);
       shift[b] = shifted;
       moved = true;
+      depen.drawCounterpartActed = depen.drawCounterpartActed || deepestCounterpart < tolerance;
+      depen.drawPairActed = depen.drawPairActed || deepestPair < tolerance;
     }
     if (!moved) {
       break;
@@ -1995,6 +2056,49 @@ bool TaskEnv::Impl::BindResetValidity(std::string& error) {
   return true;
 }
 
+bool TaskEnv::Impl::BindDepenBodyPairs(ResetDepenetration const& rule, std::string& error) {
+  if (!rule.bodyPairs || rule.bodyPairs->empty()) {
+    return true;
+  }
+  if (*rule.bodyExact == "box") {
+    return Refuse(
+        error, R"(resetDepenetration: bodyExact "box" has no exact test for bodyPairs; list none)");
+  }
+  auto const indexOf = [this](std::string const& name) {
+    for (std::size_t b = 0; b < depen.bodies.size(); ++b) {
+      if (depen.bodies[b].name == name) {
+        return static_cast<int>(b);
+      }
+    }
+    return -1;
+  };
+  for (std::vector<std::string> const& names : *rule.bodyPairs) {
+    std::string label;
+    for (std::string const& name : names) {
+      label += (label.empty() ? "" : ", ") + name;
+    }
+    if (names.size() != 2 || names[0] == names[1]) {
+      return Refuse(
+          error, "resetDepenetration: bodyPairs entry [" + label + "] is not two different bodies");
+    }
+    int const a = indexOf(names[0]);
+    int const b = indexOf(names[1]);
+    if (a < 0 || b < 0) {
+      return Refuse(
+          error, "resetDepenetration: bodyPairs entry [" + label + "] names a body not in bodies");
+    }
+    if (names[0] == "robot" || names[1] == "robot") {
+      return Refuse(error, "resetDepenetration: bodyPairs takes task objects, not 'robot'");
+    }
+    std::pair<int, int> const pair{std::min(a, b), std::max(a, b)};
+    if (std::find(depen.bodyPairs.begin(), depen.bodyPairs.end(), pair) != depen.bodyPairs.end()) {
+      return Refuse(error, "resetDepenetration: bodyPairs lists [" + label + "] twice");
+    }
+    depen.bodyPairs.push_back(pair);
+  }
+  return true;
+}
+
 bool TaskEnv::Impl::DepenLinks(
     std::string const& linkSpec,
     std::vector<ActorHandle>& out,
@@ -2139,6 +2243,9 @@ bool TaskEnv::Impl::BindResetDepenetration(std::string& error) {
     }
     depen.bodies.push_back(std::move(body));
   }
+  if (!BindDepenBodyPairs(rule, error)) {
+    return false;
+  }
   if (!DepenLinks(*rule.against, depen.counterparts, error) ||
       !DepenLinks(*rule.selfLinks, depen.selfLinks, error)) {
     return false;
@@ -2268,6 +2375,22 @@ bool TaskEnv::Impl::BindResetDepenetration(std::string& error) {
                 "' has sample points, so their contact is never seen");
       }
     }
+  }
+  // A listed body pair is read from both bodies' samples.
+  for (auto const& [a, b] : depen.bodyPairs) {
+    for (int const i : {a, b}) {
+      Depenetration::Body const& body = depen.bodies[static_cast<std::size_t>(i)];
+      if (!std::any_of(body.own.begin(), body.own.end(), sampled)) {
+        return Refuse(
+            error,
+            "resetDepenetration: bodyPairs: body '" + body.name +
+                "' has no sample points; a pair is read from both bodies' samples");
+      }
+    }
+    MOCHI_LOG_WARNING(
+        "TaskEnv: resetDepenetration: body pair %s|%s (each takes half of the push)",
+        depen.bodies[static_cast<std::size_t>(a)].name.c_str(),
+        depen.bodies[static_cast<std::size_t>(b)].name.c_str());
   }
   // A counterpart without sample points is seen only through its distance field from the body's
   // samples; a hollow (non-watertight) shell hides a corner in its cavity as d > 0, so such a

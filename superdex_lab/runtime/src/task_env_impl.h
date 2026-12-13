@@ -932,6 +932,8 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
       std::vector<ActorHandle> own;
     };
     std::vector<Body> bodies;
+    /// The listed body pairs (ResetDepenetration::bodyPairs) as indices into `bodies`.
+    std::vector<std::pair<int, int>> bodyPairs;
     std::vector<ActorHandle> counterparts;
     std::vector<ActorHandle> selfLinks;
     /// selfExact "mesh": the selfLinks index pairs the scene lets collide (bound once).
@@ -950,6 +952,12 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
     double drawShift = 0.0;
     std::array<double, 3> drawShiftVector{};
     int drawIterations = 0;
+    /// The current draw's ResetDepenetrationStats::counterpartActed, pairActed, bodyMinBefore and
+    /// pairMinBefore.
+    bool drawCounterpartActed = false;
+    bool drawPairActed = false;
+    double drawBodyMinBefore = 0.0;
+    double drawPairMinBefore = 0.0;
     ResetDepenetrationStats stats;
   } depen;
   /// See TaskEnv::InertKeys.
@@ -1487,6 +1495,9 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
     ActorHandle counterpart{};
     /// Whether the sample point is on the counterpart (actorA = counterpart, actorB = body).
     bool counterpartSide = false;
+    /// For a contact between the two bodies of a listed pair (then `counterpart` is the other
+    /// body's actor): the other body's index; -1 for a counterpart or self contact.
+    int otherBody = -1;
     double distance = 0.0;
     Real3 normal{};
     double weight = 0.0;
@@ -1525,8 +1536,14 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
      that moves the body out of it. */
   std::vector<DepenetrationContactView> DepenetrationBodyContacts(Error& error);
 
-  /* The deepest body pair and self pair now (+inf without contact). */
-  void DepenetrationMinima(double& bodyMin, double& selfMin, Error& error);
+  /* The deepest body-counterpart, self and listed body-pair contact now (+inf without contact). */
+  void DepenetrationMinima(double& bodyMin, double& selfMin, double& pairMin, Error& error);
+
+  /* Of contacts: the deepest body-counterpart and listed body-pair distance (+inf without). */
+  static void DepenetrationMinimaOf(
+      std::vector<DepenContact> const& contacts,
+      double& bodyMin,
+      double& pairMin);
 
   /* Whether a counterpart has no surface mesh (an analytic shape such as a plane): its distance
      field is exact at any depth, so body-side samples against it are trusted. */
@@ -1696,6 +1713,11 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
      `error` set for an unknown set. */
   [[nodiscard]] bool
   DepenLinks(std::string const& linkSpec, std::vector<ActorHandle>& out, std::string& error);
+
+  /* Binds ResetDepenetration::bodyPairs into depen.bodyPairs (after depen.bodies): each entry is
+     two different task-object bodies, listed once; refused with bodyExact "box", whose exact test
+     has no body pairs. */
+  [[nodiscard]] bool BindDepenBodyPairs(ResetDepenetration const& rule, std::string& error);
 
   /* Binds LabConfig::resetDepenetration (see ResetDepenetration); refuses a lab that also sets
      resetValidity's object, a missing key, a multi-slot lab, an unaudited reset event kind, an

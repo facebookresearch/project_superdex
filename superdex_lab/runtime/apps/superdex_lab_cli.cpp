@@ -570,6 +570,27 @@ picojson::object CountsJson(std::map<std::string, int64_t> const& counts) {
   return o;
 }
 
+/* Each reset depenetration task-object body's world position after the reset [mm]. */
+picojson::value BodyPositionsJson(TaskEnv const& env, LabConfig const& config) {
+  picojson::object o;
+  if (!config.resetDepenetration || !config.resetDepenetration->bodies) {
+    return picojson::value{o};
+  }
+  for (std::string const& name : *config.resetDepenetration->bodies) {
+    mochi::Error error;
+    mochi::Actor const* const actor = name == "robot" ? nullptr : env.FindActor(name, error);
+    if (actor == nullptr || !error.IsOK()) {
+      continue;
+    }
+    mochi::Real3 const p = actor->GetRootTransform().GetTranslation();
+    o[name] = picojson::value{picojson::array{
+        picojson::value{1000.0 * p[0]},
+        picojson::value{1000.0 * p[1]},
+        picojson::value{1000.0 * p[2]}}};
+  }
+  return picojson::value{o};
+}
+
 /* The reset depenetration's counters as JSON (TaskEnv::Depenetration). */
 picojson::value DepenetrationJson(ResetDepenetrationStats const& d) {
   auto const mm = [](double m) {
@@ -605,6 +626,14 @@ picojson::value DepenetrationJson(ResetDepenetrationStats const& d) {
   if (d.exhausted) {
     o["pair"] = picojson::value{d.pair};
     o["depthMm"] = mm(d.depth);
+  }
+  o["counterpartActed"] = picojson::value{d.counterpartActed};
+  o["bodyMinBeforeMm"] = mm(d.bodyMinBefore);
+  if (d.pairs > 0) {
+    o["pairs"] = picojson::value{static_cast<int64_t>(d.pairs)};
+    o["pairActed"] = picojson::value{d.pairActed};
+    o["pairMinBeforeMm"] = mm(d.pairMinBefore);
+    o["pairMinMm"] = mm(d.pairMin);
   }
   return picojson::value{o};
 }
@@ -754,6 +783,9 @@ int Resets(Options const& options, LabKinds const& kinds) {
       int64_t changed = 0;
       int64_t exhausted = 0;
       int64_t projected = 0;
+      int64_t counterpartActed = 0;
+      int64_t pairActed = 0;
+      bool pairsListed = false;
       double seconds = 0.0;
       double shiftMax = 0.0;
       double shiftSum = 0.0;
@@ -806,6 +838,10 @@ int Resets(Options const& options, LabKinds const& kinds) {
           causes["bodyRedraws"] += depen->bodyRedraws;
           changed += (depen->draws > 1 || depen->shift > 0 || depen->exhausted) ? 1 : 0;
           projected += depen->projectedDraws > 0 ? 1 : 0;
+          counterpartActed += depen->counterpartActed ? 1 : 0;
+          pairActed += depen->pairActed ? 1 : 0;
+          pairsListed = pairsListed || depen->pairs > 0;
+          row["bodyPositionsMm"] = BodyPositionsJson(static_cast<TaskEnv&>(*env), config);
           shiftMax = std::max(shiftMax, depen->shift);
           shiftSum += depen->shift;
         }
@@ -837,7 +873,7 @@ int Resets(Options const& options, LabKinds const& kinds) {
       for (auto const& [pair, count] : exhaustPairs) {
         pairs[pair] = picojson::value{count};
       }
-      picojson::object const summary{
+      picojson::object summary{
           {"summary", picojson::value{true}},
           {"envBuilds", picojson::value{builds}},
           {"requested", picojson::value{static_cast<int64_t>(options.resetCount)}},
@@ -861,7 +897,11 @@ int Resets(Options const& options, LabKinds const& kinds) {
            picojson::value{total > 0 ? 1000.0 * shiftSum / static_cast<double>(total) : 0.0}},
           {"shiftMaxMm", picojson::value{1000.0 * shiftMax}},
           {"secondsPerReset",
-           picojson::value{total > 0 ? seconds / static_cast<double>(total) : 0.0}}};
+           picojson::value{total > 0 ? seconds / static_cast<double>(total) : 0.0}},
+          {"counterpartActedResets", picojson::value{counterpartActed}}};
+      if (pairsListed) {
+        summary["pairActedResets"] = picojson::value{pairActed};
+      }
       std::printf("%s\n", picojson::value{summary}.serialize().c_str());
     }
   }

@@ -887,12 +887,17 @@ struct ResetValidity {
 /// reset DR with `redrawResetDr`). Self and body redraws share one `retries` cap. On exhaust
 /// `onExhaust` says what happens: "count" (the episode runs from the last draw, flagged and
 /// counted) or "error" (the reset fails, naming the lab, env, episode, pair and depth). A lab holds
-/// it as an optional block: absent, nothing changes and the dump has no such key. Every key is
-/// required inside it (a container may be written empty). A lab may not set it with
+/// it as an optional block: absent, nothing changes and the dump has no such key. Every key but
+/// `bodyPairs` is required inside it (a container may be written empty). A lab may not set it with
 /// `resetValidity.object`.
 struct ResetDepenetration {
   /// Task objects (rigid, one actor each) to move, or "robot" for the single robot's free root.
   std::optional<std::vector<std::string>> bodies;
+  /// Optional: pairs of `bodies` (task objects, each with sample points) also cleared from each
+  /// other, e.g. two balls. A listed pair's contacts go through the same projection, checks and
+  /// redraws as a body's contacts with a counterpart; both bodies move, each by half the push.
+  /// Absent or empty: no body pair is checked.
+  std::optional<std::vector<std::vector<std::string>>> bodyPairs;
   /// The robot links the bodies are cleared from: a link glob or "end_effector.<link set>"; "" for
   /// none. Never the skin, which is no link.
   std::optional<std::string> against;
@@ -932,6 +937,7 @@ struct ResetDepenetration {
 
   MOCHI_STRUCT_BEGIN(superdex::lab::ResetDepenetration)
   MOCHI_FIELD(bodies)
+  MOCHI_FIELD(bodyPairs)
   MOCHI_FIELD(against)
   MOCHI_FIELD(actors)
   MOCHI_FIELD(selfLinks)

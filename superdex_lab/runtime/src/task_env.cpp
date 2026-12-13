@@ -3288,7 +3288,8 @@ std::optional<double> TaskEnv::DepenetrationBodyMin(Error& error) {
   }
   double bodyMin = 0.0;
   double selfMin = 0.0;
-  _impl->DepenetrationMinima(bodyMin, selfMin, error);
+  double pairMin = 0.0;
+  _impl->DepenetrationMinima(bodyMin, selfMin, pairMin, error);
   return bodyMin;
 }
 
