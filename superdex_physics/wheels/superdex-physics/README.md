@@ -8,9 +8,11 @@ SuperDex.
 Provides the `superdex.physics` package: the physics simulation runtime, the viewer, and
 the scene/asset utilities.
 
-The published wheel does not carry the debugger GUI client or the mesh CLI helper, so
-`superdex.physics.debugger` and `superdex.physics.mesh` are unavailable unless you build
-from source. Remote debugging still works: `DebugServer` is part of the core runtime.
+The wheel includes the `superdex.physics.debugger` and `superdex.physics.mesh`
+Python modules, but not their optional native executables. Install
+`superdex-physics-debugger` for the debugger GUI and `superdex-mesh-cli` for mesh
+operations that need the helper, or build those executables from source.
+`DebugServer` is part of the core runtime and can run without the GUI installed.
 
 ```bash
 pip install superdex-physics
