@@ -17,7 +17,7 @@ algorithm, a ``.superdex_learn`` (that algorithm's settings for the task, in its
 beside the task's assets. The trainer takes labs by path; a trainer may add short names for them
 (`lab_path`'s `names`).
 
-Standard library only: importing this module loads no torch and no Python Mochi.
+Standard library only: importing this module loads no torch and no native runtime.
 """
 
 from __future__ import annotations

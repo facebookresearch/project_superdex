@@ -1176,7 +1176,7 @@ class Runner:
                     ranks = gather(local, self.world_size)
                     stopped = any(r[5] for r in ranks)
                     row = _row(it, [r[:5] for r in ranks], total_steps, metrics)
-                    row["mochi_suppressed_logs"] = int(sum(r[7] for r in ranks))
+                    row["suppressed_logs"] = int(sum(r[7] for r in ranks))
                     row["rank_busy_cpus"] = [r[9] for r in ranks]
                     row["max_rss_gb"] = max(r[10] for r in ranks)
                     row.update({f"time/{p}_s": s for p, s in phases.items()})
@@ -1303,7 +1303,7 @@ def _episode_offset_from_words(high: float, low: float) -> int:
 
 
 def _log_suppressed(it: int) -> int:
-    """Logs the Mochi warnings counted, not printed, since the last call (see
+    """Logs the C++ runtime warnings counted, not printed, since the last call (see
     superdex.lab.limit_log_repeats), one line per site; returns their count."""
     total = 0
     for file, line, count, message in sdl.take_suppressed_logs():

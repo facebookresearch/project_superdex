@@ -52,7 +52,7 @@ and on SIGTERM:
 ``model_<it>.superdex_policy`` (the policy, for ``superdex_eval --policy``); ``tensorboard/`` and
 ``log.jsonl`` with one JSON object per iteration: the slowest rank's ``collect_s``, ``learn_s`` and
 ``iteration_s``, all ranks' ``env_steps`` and ``sim_s``, ``realtime_x`` (sim_s per collect_s), the
-``rank_*`` lists, ``mochi_suppressed_logs`` (the Mochi warnings ``--mochi_log_repeats`` kept from
+``rank_*`` lists, ``suppressed_logs`` (the C++ runtime warnings ``--log_repeats`` kept from
 printing, all ranks'), then the algorithm's and the task's log keys (rank 0's).
 
 ``--iterations`` is the run's length, by default the learn file's ``max_iterations`` (or --set's); a
@@ -437,13 +437,13 @@ def parse_args(
         "turns off an --overlap_update before it, such as one a launcher passes.",
     )
     parser.add_argument(
-        "--mochi_log_repeats",
+        "--log_repeats",
         type=log_repeats,
         default=10,
         metavar="N",
-        help="Each Mochi warning site (source file and line) prints its first N warnings and "
-        "counts the rest: each iteration every rank logs its counts by site, and log.jsonl's "
-        "mochi_suppressed_logs their total. 0 prints every warning. Logging only: the "
+        help="Each C++ runtime warning site (source file and line) prints its first N warnings "
+        "and counts the rest: each iteration every rank logs its counts by site, and "
+        "log.jsonl's suppressed_logs their total. 0 prints every warning. Logging only: the "
         "rollouts are the same for every N.",
     )
     parser.add_argument(
@@ -773,8 +773,8 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
     _check_remote_episode_ids(run_cfg, setup.learner, world_size)
     check_args(args, agent_cfg, world_size, training, setup.learner)
     logger.info("--stop %s", args.stop)
-    sdl.limit_log_repeats(args.mochi_log_repeats)
-    logger.info("--mochi_log_repeats %d", args.mochi_log_repeats)
+    sdl.limit_log_repeats(args.log_repeats)
+    logger.info("--log_repeats %d", args.log_repeats)
     threads = args.threads or 8
     if args.rank_cores:
         cpus = cpu_list(args.rank_cores.split(";")[rank])
@@ -1137,7 +1137,7 @@ def _write_run(
         "learn": args.learn,
         "iterations": args.iterations,
         "iterations_source": iterations_source,
-        "mochi_log_repeats": args.mochi_log_repeats,
+        "log_repeats": args.log_repeats,
         "collector_event_timeout_s": args.collector_event_timeout_s,
         "hang_dump_s": args.hang_dump_s,
         "globals": {g["name"]: g["default"] for g in resolved.get("globals", [])},

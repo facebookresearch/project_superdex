@@ -73,7 +73,7 @@ def decade_logs(solver: Mapping[str, Any]) -> dict[str, float]:
 def solver_logs(solver: Mapping[str, Any]) -> dict[str, float]:
     """An ended episode's ``Solver/*`` logs from its record's solver stats (TaskEpisodeResult::solver):
     its capped and severe Newton steps, whether it had any, and the largest capped residual
-    (Mochi's combined RMS over islands and stages), which the summary reduces by max
+    (the physics solver's combined RMS over islands and stages), which the summary reduces by max
     (``Solver/max_capped_residual``) and by mean (``Solver/mean_max_capped_residual``)."""
     capped, severe = int(solver["capped_steps"]), int(solver["severe_steps"])
     return {
