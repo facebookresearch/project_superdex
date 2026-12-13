@@ -410,7 +410,10 @@ void ReplayScene::UpdateRendering(RenderContext const& render) {
         abs(ToRender(render, pedestal.center + 0.5_r * pedestal.size) - center);
     render.debugDraw->DrawSolidAxisAlignedBox({center, half}, kPedestalColor);
   }
-  DrawGrid(render);
+  // A scene brings its own floor (README.md, Scenes).
+  if (_bundle.stage.renderScene.empty()) {
+    DrawGrid(render);
+  }
 }
 
 bool ReplayScene::UsesStudioLighting() const {

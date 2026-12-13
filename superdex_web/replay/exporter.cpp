@@ -64,6 +64,106 @@ struct ShotSpec {
   MOCHI_STRUCT_END()
 };
 
+// The scene table (README.md, "Scenes"): each scene's prefab, relative to the table, and the labs
+// drawn in it, by their path under assets/; a lab whose hand has nothing under it can have its room
+// floor go floorBelowGround under the stage's ground.
+struct SceneSpec {
+  std::string name;
+  std::string prefab;
+  // The room floor over the ground, so that the ground's shadow catcher does not fight it [m].
+  double floorAboveGround = 0.001;
+
+  MOCHI_STRUCT_BEGIN(superdex::replay::SceneSpec)
+  MOCHI_FIELD(name)
+  MOCHI_FIELD(prefab)
+  MOCHI_FIELD(floorAboveGround)
+  MOCHI_STRUCT_END()
+};
+
+struct SceneLab {
+  std::string lab;
+  std::string scene;
+  double floorBelowGround = 0.0;
+
+  MOCHI_STRUCT_BEGIN(superdex::replay::SceneLab)
+  MOCHI_FIELD(lab)
+  MOCHI_FIELD(scene)
+  MOCHI_FIELD(floorBelowGround)
+  MOCHI_STRUCT_END()
+};
+
+struct SceneTable {
+  std::string comment;
+  std::vector<SceneSpec> scenes;
+  std::vector<SceneLab> labs;
+
+  MOCHI_STRUCT_BEGIN(superdex::replay::SceneTable)
+  MOCHI_FIELD_NAME(comment, "_comment")
+  MOCHI_FIELD(scenes)
+  MOCHI_FIELD(labs)
+  MOCHI_STRUCT_END()
+};
+
+// What a scene's prefab may hold: fixed actors of one link that only draws (no collider), each
+// placed in the room's frame and drawn with its render model at its scale.
+struct SceneJoint {
+  std::string type;
+
+  MOCHI_STRUCT_BEGIN(superdex::replay::SceneJoint)
+  MOCHI_FIELD(type)
+  MOCHI_STRUCT_END()
+};
+
+struct SceneLink {
+  std::string name;
+  int parentLink = -1;
+  std::string colliderType;
+  std::string renderModel;
+  std::vector<double> renderModelScale;
+
+  MOCHI_STRUCT_BEGIN(superdex::replay::SceneLink)
+  MOCHI_FIELD(name)
+  MOCHI_FIELD(parentLink)
+  MOCHI_FIELD(colliderType)
+  MOCHI_FIELD(renderModel)
+  MOCHI_FIELD(renderModelScale)
+  MOCHI_STRUCT_END()
+};
+
+struct SceneActor {
+  std::string name;
+  std::vector<double> translation;
+  std::vector<double> rotation;
+  std::vector<SceneJoint> joints;
+  std::vector<SceneLink> links;
+
+  MOCHI_STRUCT_BEGIN(superdex::replay::SceneActor)
+  MOCHI_FIELD(name)
+  MOCHI_FIELD(translation)
+  MOCHI_FIELD(rotation)
+  MOCHI_FIELD(joints)
+  MOCHI_FIELD(links)
+  MOCHI_STRUCT_END()
+};
+
+struct SceneActors {
+  std::vector<SceneActor> articulated;
+
+  MOCHI_STRUCT_BEGIN(superdex::replay::SceneActors)
+  MOCHI_FIELD(articulated)
+  MOCHI_STRUCT_END()
+};
+
+struct ScenePrefab {
+  std::string comment;
+  SceneActors actors;
+
+  MOCHI_STRUCT_BEGIN(superdex::replay::ScenePrefab)
+  MOCHI_FIELD_NAME(comment, "_comment")
+  MOCHI_FIELD(actors)
+  MOCHI_STRUCT_END()
+};
+
 namespace fs = std::filesystem;
 namespace rec = superdex::recorder;
 using mochi::operator""_r;
@@ -103,6 +203,9 @@ constexpr char const* kSkinRestTranslations = "superdex.physics.skin_bone_rest_t
 constexpr char const* kSkinRestQuaternions = "superdex.physics.skin_bone_rest_quaternions_xyzw";
 constexpr char const* kPhysicsSkin = "superdex.physics.skin_";
 constexpr char const* kRender = "superdex.render.";
+// The lab the recorder ran, as an episode property (superdex_recorder's Recorder::BeginEpisode).
+constexpr char const* kLabProperty = "episode/properties/lab";
+constexpr char const* kPropertyValue = "superdex.episode.property_value";
 
 std::vector<char> ReadBytes(std::string const& path) {
   std::error_code ec;
@@ -787,6 +890,147 @@ std::vector<Pedestal> MakePedestals(
   return pedestals;
 }
 
+// Loads @p path as a T, or returns false with @p error set.
+template <typename T>
+bool LoadJson(std::string const& path, T& out, std::string& error) {
+  std::vector<SReflect::IssueReport> issues;
+  if (!SReflect::LoadFromJsonFile(
+          out, path.c_str(), SReflect::DeserializeFlags::Default, &issues) ||
+      !issues.empty()) {
+    error = "cannot read " + path + (issues.empty() ? "" : ": " + issues[0].ToString());
+    return false;
+  }
+  return true;
+}
+
+// Whether the recording's @p lab (a path as given to the recorder, from anywhere) is the table's
+// @p tableLab (a path under assets/): the same path, or one ending in "/" + it.
+bool IsLab(std::string const& lab, std::string const& tableLab) {
+  std::string const path = fs::path(lab).lexically_normal().generic_string();
+  return !tableLab.empty() &&
+      (path == tableLab ||
+       (path.size() > tableLab.size() && path.ends_with(tableLab) &&
+        path[path.size() - tableLab.size() - 1] == '/'));
+}
+
+// Draws the render-only scene @p options asks for (README.md, "Scenes") in @p bundle: each of its
+// prefab's actors as a static Model body "render_scene.<scene>/<actor>", the room's origin on @p
+// base facing +X and its floor floorAboveGround over the ground, which drops by the lab's
+// floorBelowGround (and its pedestals go, which would float). A scene that cannot be drawn is left
+// out and @p notes say why: no export fails over its scene.
+void AddScene(
+    ExportOptions const& options,
+    std::string const& superdexRoot,
+    std::string const& lab,
+    mochi::Real3 const& base,
+    AssetWriter& assets,
+    Bundle& bundle,
+    std::vector<std::string>& notes) {
+  if (options.scene == "none") {
+    return;
+  }
+  bool const automatic = options.scene == "auto";
+  fs::path const tablePath = !options.sceneTable.empty() ? fs::path(options.sceneTable)
+      : superdexRoot.empty()                             ? fs::path()
+                                                         : fs::path(superdexRoot) / kSceneTable;
+  std::error_code ignored;
+  if (tablePath.empty() || !fs::exists(tablePath, ignored)) {
+    if (!automatic) {
+      notes.push_back("scene " + options.scene + ": no scene table at " + tablePath.string());
+    }
+    return;
+  }
+  SceneTable table;
+  std::string error;
+  if (!LoadJson(tablePath.string(), table, error)) {
+    notes.push_back("scene: " + error);
+    return;
+  }
+  std::string name = automatic ? std::string{} : options.scene;
+  double floorBelowGround = 0.0;
+  for (SceneLab const& entry : table.labs) {
+    if (!lab.empty() && IsLab(lab, entry.lab) && (automatic || entry.scene == name)) {
+      name = entry.scene;
+      floorBelowGround = entry.floorBelowGround;
+      break;
+    }
+  }
+  if (name.empty()) {
+    return;
+  }
+  auto const spec = std::find_if(
+      table.scenes.begin(), table.scenes.end(), [&](SceneSpec const& s) { return s.name == name; });
+  if (spec == table.scenes.end()) {
+    notes.push_back("scene " + name + ": not in " + tablePath.string());
+    return;
+  }
+  fs::path const prefabPath = (tablePath.parent_path() / spec->prefab).lexically_normal();
+  ScenePrefab prefab;
+  if (!LoadJson(prefabPath.string(), prefab, error)) {
+    notes.push_back("scene " + name + ": " + error);
+    return;
+  }
+  std::vector<Body> bodies;
+  double const ground = bundle.stage.groundHeight - floorBelowGround;
+  mochi::Real3 const origin{
+      base[0], base[1], static_cast<mochi::real>(ground + spec->floorAboveGround)};
+  for (SceneActor const& actor : prefab.actors.articulated) {
+    bool const drawOnly = actor.links.size() == 1 && actor.joints.size() == 1 &&
+        actor.joints[0].type == "Hard" && actor.links[0].colliderType == "None" &&
+        actor.links[0].parentLink == -1 && !actor.links[0].renderModel.empty() &&
+        actor.translation.size() == 3 && actor.rotation.size() == 4 &&
+        (actor.links[0].renderModelScale.empty() || actor.links[0].renderModelScale.size() == 3);
+    if (!drawOnly) {
+      notes.push_back(
+          "scene " + name + ": " + actor.name +
+          " is not a fixed actor of one link that only draws: scene not drawn");
+      return;
+    }
+    SceneLink const& link = actor.links[0];
+    fs::path const model = (prefabPath.parent_path() / link.renderModel).lexically_normal();
+    std::vector<char> const bytes = ReadBytes(model.string());
+    if (bytes.empty()) {
+      notes.push_back("scene " + name + ": cannot read " + model.string() + ": scene not drawn");
+      return;
+    }
+    Body body;
+    body.id = "render_scene." + name + "/" + actor.name;
+    body.isStatic = true;
+    body.staticPose = ToPose(
+        mochi::MakeConstSpan(
+            std::vector<double>{
+                origin[0] + actor.translation[0],
+                origin[1] + actor.translation[1],
+                origin[2] + actor.translation[2]}),
+        mochi::MakeConstSpan(actor.rotation));
+    body.visual.tier = Tier::Model;
+    body.visual.source = model.generic_string();
+    body.visual.asset = assets.Add(bytes, model.extension().string());
+    if (!link.renderModelScale.empty()) {
+      body.visual.scale = {
+          static_cast<mochi::real>(link.renderModelScale[0]),
+          static_cast<mochi::real>(link.renderModelScale[1]),
+          static_cast<mochi::real>(link.renderModelScale[2])};
+    }
+    bodies.push_back(std::move(body));
+  }
+  if (floorBelowGround > 0.0) {
+    bundle.stage.groundHeight = ground;
+    bundle.stage.pedestals.clear();
+  }
+  bundle.stage.renderScene = name;
+  bundle.bodies.insert(
+      bundle.bodies.end(),
+      std::make_move_iterator(bodies.begin()),
+      std::make_move_iterator(bodies.end()));
+  notes.push_back(
+      "scene " + name + ": " + std::to_string(prefab.actors.articulated.size()) +
+      " render-only bodies" +
+      (floorBelowGround > 0.0
+           ? ", room floor " + std::to_string(floorBelowGround) + " m under the hand"
+           : std::string{}));
+}
+
 // The stage's ground: the top of a floor (a static body at least 1 m wide whose top everything
 // else drawn is above as the playlist starts), which is then not drawn. Else under the articulated
 // bodies wherever they go and under everything else as it starts (an object that falls off a
@@ -1016,6 +1260,7 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
     }
   }
   std::map<std::string, std::string> skinOf; // actor entity -> its robot's entity
+  std::set<std::string> robotActors; // world/ entities of the actors robots are joined to
   std::set<std::string> hidden;
   // Every skin's bones, which are kept even where nothing draws them.
   std::set<std::string> bones;
@@ -1030,6 +1275,7 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
           "robot " + name + ": no single articulated actor of that name: drawn as recorded");
       continue;
     }
+    robotActors.insert(actor->second);
     std::map<std::string, std::string>& links = linksByActor[actor->second];
     mochi::Error status;
     for (std::string const& link : reader.ReadStaticTexts(c.entityPath, kHiddenLinks, status)) {
@@ -1198,9 +1444,23 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
     }
   }
 
+  // The base a render-only scene's room stands on: the first robot's actor, else the first
+  // articulated actor, as the playlist starts.
+  std::string baseEntity = robotActors.empty() ? std::string{} : *robotActors.begin();
+  if (baseEntity.empty()) {
+    std::set<std::string> const articulated = ArticulatedActors(bundle);
+    baseEntity = articulated.empty() ? std::string{} : kWorld + *articulated.begin();
+  }
+  mochi::Real3 base{0.0f, 0.0f, 0.0f};
+
   // Every body's pose at every sample; an overlay's copy moves with the overlay as its body would.
   for (Recording& recording : recordings) {
     Composer composer(recording);
+    if (&recording == &recordings.front() && recording.tracks.contains(baseEntity) &&
+        !recording.clock.empty()) {
+      composer.Compose(recording.clock.front());
+      base = composer.World(composer.Index(baseEntity)).GetTranslation();
+    }
     std::vector<int> body(bundle.bodies.size());
     std::vector<std::pair<int, int>> overlay(bundle.bodies.size(), {-1, -1});
     for (size_t b = 0; b < bundle.bodies.size(); ++b) {
@@ -1322,6 +1582,20 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
     bundle.shots.push_back(
         spec.follow ? Shot{.name = spec.name, .fovDeg = spec.fovDeg, .follow = spec.follow}
                     : FrameShot(spec, framed));
+  }
+
+  // The render-only scene, after framing: it is the backdrop, not the subject.
+  {
+    mochi::Error status;
+    auto const labs = reader.ReadStaticTexts(kLabProperty, kPropertyValue, status);
+    AddScene(
+        options,
+        superdexRoot,
+        labs.empty() ? std::string{} : labs.front(),
+        base,
+        assets,
+        bundle,
+        undrawn);
   }
 
   if (assets.Failed()) {

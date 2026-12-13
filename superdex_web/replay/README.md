@@ -65,6 +65,34 @@ It reads any superdex_recorder recording (Lab, tuner, teleop, ...), with bodies 
   (`{"name": "close", "follow": {"actor": "<body id>", "offset": [x, y, z], "smoothing": 0.5}}`).
   An unknown field is refused.
 
+## Scenes
+
+A replay can be drawn in a render-only scene, such as the R3 lab room: walls, floor, racks, a bench
+and a chair. The scene is added after the run, as static bodies `render_scene.<name>/<actor>` and
+`stage.renderScene`, so no lab file changes and no physics sees it. The exporter's `--scene`
+chooses the scene:
+
+- `auto` (the default): the scene the scene table gives the recorded lab, if the table names one.
+  The lab is the recording's `lab` episode property, matched by its path under `assets/`.
+- `none`: no scene.
+- `NAME`: the table's scene of that name.
+
+The scene table is `assets/prefabs/internal/r3_lab_dressing/render_scenes.json` under the SuperDex
+folder, or `--scene-table FILE`. `make_render_scenes.py`, next to it, writes the table from
+`superdex_lab/release_labs.txt`. A scene's prefab may hold only fixed actors of one link that only
+draws (`colliderType` `None`). Anything else, a missing table entry or a missing file leaves the
+scene out, and the summary says why: no export fails over its scene.
+
+The room is placed as follows:
+
+- Its origin is on the base of the first robot's actor (else the first articulated actor) as the
+  playlist starts, facing +X.
+- Its floor is `floorAboveGround` (1 mm) over the stage's ground.
+- A lab entry's `floorBelowGround` lowers the ground (and the room floor) for a hand with nothing
+  under it, which then floats in the room. Its pedestals are dropped, since they would float.
+
+Viewers draw no ground grid in a scene, since the room has its own floor.
+
 ## Videos
 
 ```sh

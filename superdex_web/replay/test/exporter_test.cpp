@@ -27,6 +27,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <optional>
 #include <random>
 #include <string>
@@ -115,10 +116,11 @@ rec::ComponentField Field(char const* archetype, char const* component) {
 fs::path Record(
     fs::path const& folder,
     std::vector<FakeEntity> const& entities,
-    std::array<double, 3> const& gravity = {0.0, 0.0, -9.81}) {
+    std::array<double, 3> const& gravity = {0.0, 0.0, -9.81},
+    std::map<std::string, std::string> properties = {}) {
   rec::Recorder recorder{{.outputDirectory = folder}};
   mochi::Error error;
-  auto episode = recorder.BeginEpisode({}, error);
+  auto episode = recorder.BeginEpisode({std::move(properties)}, error);
   EXPECT_NE(episode, nullptr) << error.ToString();
   episode->WriteConstantScalars(
       "data/physics/frames",
@@ -640,6 +642,142 @@ TEST(ReplayExporterTest, ABaseItsLinksHangBelowGetsNoPedestal) {
   EXPECT_NEAR(above[0].size[2], 0.5, 1e-6);
   // The finger hanging below the mount, from 0.3 m: none, which would run through it.
   EXPECT_TRUE(HandPedestals(-0.2f).empty());
+}
+
+// A scene table under @p folder's assets/ (kSceneTable) naming @p labs, each with its room floor
+// drop, and a room prefab of two draw-only actors (a wall, and a carton scaled 0.5); @p collider
+// gives the carton a collider instead.
+void WriteScene(
+    fs::path const& folder,
+    std::vector<std::pair<std::string, double>> const& labs,
+    bool collider = false) {
+  fs::path const table = folder / kSceneTable;
+  fs::create_directories(table.parent_path() / "render");
+  std::ofstream(table.parent_path() / "render/wall.glb", std::ios::binary) << "a wall";
+  std::ofstream(table.parent_path() / "render/carton.glb", std::ios::binary) << "a carton";
+  std::string entries;
+  for (auto const& [lab, drop] : labs) {
+    entries += std::string(entries.empty() ? "" : ",") + R"({"lab": ")" + lab +
+        R"(", "scene": "room", "floorBelowGround": )" + std::to_string(drop) + "}";
+  }
+  std::ofstream(table)
+      << R"({"_comment": "test", "scenes": [{"name": "room", "prefab": "room.superdex_prefab"}], "labs": [)"
+      << entries << "]}";
+  std::string const carton =
+      std::string(R"({"name": "carton", "translation": [1, 2, 0], "rotation": [0, 0, 0, 1],
+      "joints": [{"type": "Hard"}], "links": [{"name": "visual", "parentLink": -1, "colliderType": ")") +
+      (collider ? "Box" : "None") +
+      R"(", "renderModel": "./render/carton.glb", "renderModelScale": [0.5, 0.5, 0.5]}]})";
+  std::ofstream(table.parent_path() / "room.superdex_prefab")
+      << R"({"_comment": "test room", "actors": {"articulated": [
+      {"name": "wall", "translation": [0, 0, 0], "rotation": [0, 0, 0, 1], "joints": [{"type": "Hard"}],
+       "links": [{"name": "visual", "parentLink": -1, "colliderType": "None", "renderModel": "./render/wall.glb"}]},
+      )"
+      << carton << "]}}";
+}
+
+constexpr char const* kSceneLab = "tasks/grasp/grasp.superdex_lab";
+
+// MakeScene with its hand's base at (0.3, -0.2), recorded as run on @p lab (a recorder's path).
+fs::path RecordLab(fs::path const& folder, std::string const& lab) {
+  std::vector<FakeEntity> scene = MakeScene(folder);
+  scene[0].poses = {At(0.3f, -0.2f, 0.5f)};
+  return Record(folder, scene, {0.0, 0.0, -9.81}, {{"lab", lab}});
+}
+
+TEST(ReplayExporterTest, ATableLabReplaysInItsSceneOnTheRobotsBaseWithoutChangingAnyPose) {
+  TestFolder folder;
+  WriteScene(folder.Path(), {{kSceneLab, 0.0}});
+  // The lab as the recorder was given it, from another folder.
+  fs::path const rrd = RecordLab(folder.Path(), std::string("mirror/assets/") + kSceneLab);
+  Bundle bundle;
+  std::string error;
+  ExportOptions options = Options(folder.Path(), {rrd});
+  ASSERT_TRUE(ExportAndRead(options, bundle, error)) << error;
+  EXPECT_EQ(bundle.stage.renderScene, "room");
+  Body const* const wall = Find(bundle, "render_scene.room/wall");
+  Body const* const carton = Find(bundle, "render_scene.room/carton");
+  ASSERT_NE(wall, nullptr);
+  ASSERT_NE(carton, nullptr);
+  EXPECT_TRUE(wall->isStatic);
+  EXPECT_EQ(wall->visual.tier, Tier::Model);
+  EXPECT_TRUE(wall->collision.empty());
+  // The room's origin on the hand's base, its floor 1 mm over the floor's top at 0.
+  mochi::Real3 const w = wall->staticPose.GetTranslation();
+  EXPECT_NEAR(w[0], 0.3, 1e-6);
+  EXPECT_NEAR(w[1], -0.2, 1e-6);
+  EXPECT_NEAR(w[2], 0.001, 1e-6);
+  mochi::Real3 const c = carton->staticPose.GetTranslation();
+  EXPECT_NEAR(c[0], 1.3, 1e-6);
+  EXPECT_NEAR(c[1], 1.8, 1e-6);
+  EXPECT_NEAR(carton->visual.scale[0], 0.5, 1e-6);
+  // Every recorded body, time and pose as without the scene.
+  Bundle plain;
+  options.scene = "none";
+  options.out = (folder.Path() / "plain").string();
+  ASSERT_TRUE(ExportAndRead(options, plain, error)) << error;
+  EXPECT_TRUE(plain.stage.renderScene.empty());
+  EXPECT_EQ(bundle.bodies.size(), plain.bodies.size() + 2);
+  EXPECT_EQ(bundle.times, plain.times);
+  EXPECT_EQ(bundle.poses, plain.poses);
+  EXPECT_EQ(bundle.numTracks, plain.numTracks);
+  EXPECT_EQ(bundle.stage.groundHeight, plain.stage.groundHeight);
+}
+
+TEST(ReplayExporterTest, ALabNotInTheSceneTableGetsNoScene) {
+  TestFolder folder;
+  WriteScene(folder.Path(), {{kSceneLab, 0.0}});
+  // Not the table's lab, though its path ends in the same file name.
+  fs::path const rrd = RecordLab(folder.Path(), "tasks/other/grasp.superdex_lab");
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
+  EXPECT_TRUE(bundle.stage.renderScene.empty());
+  EXPECT_EQ(Find(bundle, "render_scene.room/wall"), nullptr);
+  // Asked for by name, it is drawn all the same.
+  ExportOptions options = Options(folder.Path(), {rrd});
+  options.scene = "room";
+  options.out = (folder.Path() / "named").string();
+  ASSERT_TRUE(ExportAndRead(options, bundle, error)) << error;
+  EXPECT_EQ(bundle.stage.renderScene, "room");
+}
+
+TEST(ReplayExporterTest, AFloatingHandsRoomFloorGoesUnderTheGroundAndItsPedestalsGo) {
+  TestFolder folder;
+  WriteScene(folder.Path(), {{kSceneLab, 0.9}});
+  // A hand on a mount with nothing under it: a pedestal from the ground at 0, without the scene.
+  std::vector<FakeEntity> const scene = {
+      Entity("world/hand", {At(0, 0, 0.5f)}, Box({-0.05f, -0.05f, 0}, {0.05f, 0.05f, 0.1f})),
+      Entity(
+          "world/hand/links/finger",
+          {At(0, 0, 0.2f), At(0.05f, 0, 0.2f)},
+          Box({0, 0, 0}, {0.02f, 0.02f, 0.1f}))};
+  fs::path const rrd = Record(folder.Path(), scene, {0.0, 0.0, -9.81}, {{"lab", kSceneLab}});
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
+  EXPECT_NEAR(bundle.stage.groundHeight, -0.9, 1e-6);
+  EXPECT_TRUE(bundle.stage.pedestals.empty());
+  Body const* const wall = Find(bundle, "render_scene.room/wall");
+  ASSERT_NE(wall, nullptr);
+  EXPECT_NEAR(wall->staticPose.GetTranslation()[2], -0.899, 1e-6);
+}
+
+TEST(ReplayExporterTest, ASceneWithAnActorThatCollidesIsNotDrawnAndTheSummarySaysWhy) {
+  TestFolder folder;
+  WriteScene(folder.Path(), {{kSceneLab, 0.0}}, /*collider=*/true);
+  fs::path const rrd = RecordLab(folder.Path(), kSceneLab);
+  ExportOptions const options = Options(folder.Path(), {rrd});
+  std::string summary;
+  std::string error;
+  ASSERT_TRUE(Export(options, summary, error)) << error;
+  EXPECT_NE(
+      summary.find("carton is not a fixed actor of one link that only draws"), std::string::npos)
+      << summary;
+  Bundle bundle;
+  ASSERT_TRUE(ReadBundle((fs::path(options.out) / kManifestFile).string(), bundle, error)) << error;
+  EXPECT_TRUE(bundle.stage.renderScene.empty());
+  EXPECT_EQ(Find(bundle, "render_scene.room/wall"), nullptr);
 }
 
 TEST(ReplayExporterTest, AModelThatCannotBeReadIsDrawnAsItsCollisionMesh) {

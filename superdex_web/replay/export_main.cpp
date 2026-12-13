@@ -30,11 +30,15 @@ namespace {
 
 constexpr char const* kUsage =
     "usage: superdex_replay_export --out DIR [--superdex-root DIR] [--shots FILE.json] "
-    "[--max-rate HZ] EPISODE.rrd...\n"
+    "[--max-rate HZ] [--scene auto|none|NAME] [--scene-table FILE] EPISODE.rrd...\n"
     "  --superdex-root DIR: the folder recorded files are relative to (default: the outermost one\n"
     "    above the working directory whose assets/ holds a .superdex_root marker, else, from an\n"
     "    monorepo root, its SuperDex folder)\n"
-    "  --max-rate HZ: samples at least 1/HZ apart (default 60; 0 keeps every row)\n";
+    "  --max-rate HZ: samples at least 1/HZ apart (default 60; 0 keeps every row)\n"
+    "  --scene auto|none|NAME: the render-only scene to draw in: auto (default) the one the scene\n"
+    "    table gives the recorded lab, none, or the table's scene NAME (README.md, Scenes)\n"
+    "  --scene-table FILE: the scene table (default: the SuperDex folder's\n"
+    "    assets/prefabs/internal/r3_lab_dressing/render_scenes.json)\n";
 
 } // namespace
 
@@ -57,6 +61,10 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "--max-rate takes a number of Hz, not %s\n%s", text, kUsage);
         return 2;
       }
+    } else if (arg == "--scene" && hasValue) {
+      options.scene = argv[++i];
+    } else if (arg == "--scene-table" && hasValue) {
+      options.sceneTable = argv[++i];
     } else if (arg == "--shots" && hasValue) {
       options.shotsFile = argv[++i];
     } else if (arg.starts_with("--")) {

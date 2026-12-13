@@ -38,7 +38,17 @@ struct ExportOptions {
    * (within 0.1 ms), so 100 or 200 Hz physics plays at 50 Hz. 0 keeps every recorded transform
    * row. */
   double maxRateHz = 60.0;
+  /* The render-only scene the replay draws in (README.md, "Scenes"): "auto" for the one the scene
+   * table gives the recording's lab (none if it gives none), "none", or a scene of the table by
+   * name. */
+  std::string scene = "auto";
+  /* The scene table; empty for kSceneTable under the SuperDex folder. */
+  std::string sceneTable;
 };
+
+/* The scene table under the SuperDex folder: render_scenes.json beside the R3 lab room's prefab. */
+inline constexpr char const* kSceneTable =
+    "assets/prefabs/internal/r3_lab_dressing/render_scenes.json";
 
 /* @brief Writes the bundle of @p options' recordings into options.out, and in @p outSummary its
  * size and a line per body it cannot draw. Fails on a recording with no transforms under world/,

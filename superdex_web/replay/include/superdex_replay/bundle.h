@@ -250,12 +250,16 @@ struct Stage {
   mochi::Real3 lo = {0.0f, 0.0f, 0.0f};
   mochi::Real3 hi = {0.0f, 0.0f, 0.0f};
   std::vector<Pedestal> pedestals;
+  /* The render-only scene the bodies "render_scene.<name>/..." draw (a room with its own floor, so
+   * no ground grid is drawn), or empty for none (README.md, Scenes). */
+  std::string renderScene;
 
   MOCHI_STRUCT_BEGIN(superdex::replay::Stage)
   MOCHI_FIELD(groundHeight)
   MOCHI_FIELD(lo)
   MOCHI_FIELD(hi)
   MOCHI_FIELD(pedestals)
+  MOCHI_FIELD(renderScene)
   MOCHI_STRUCT_END()
 };
 
