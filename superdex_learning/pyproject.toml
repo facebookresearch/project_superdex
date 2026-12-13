@@ -45,7 +45,7 @@ classifiers = [
 ]
 
 [project.scripts]
-superdex-train = "superdex.learning.trainer:main"
+superdex-train = "superdex.learning.entry:main"
 
 # superdex.learning shares the `superdex` namespace with superdex.lab, superdex.physics and
 # superdex.robotics, so there is no superdex/__init__.py.

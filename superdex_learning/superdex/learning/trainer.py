@@ -785,6 +785,7 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
     set_torch_threads(threads, args.threads is not None or bool(args.rank_cores))
     if args.torch_threads:
         torch.set_num_threads(args.torch_threads)
+    log_omp_wait_policy()
     torch.manual_seed(args.seed + rank)
     collectors = 1
     if setup.learner:  # the ranks are collectors of the learner process, without Gloo
@@ -1214,6 +1215,17 @@ def _evaluate(runner: Runner, args: argparse.Namespace, first: int) -> None:
         high,
         json.dumps(summary.get("metrics", {})),
         path,
+    )
+
+
+def log_omp_wait_policy() -> None:
+    """Logs the OpenMP wait policy the run's threads have, which torch read when it loaded:
+    ``OMP_WAIT_POLICY`` as the environment had it (entry.py sets PASSIVE for a GPU run), else
+    OpenMP's default."""
+    policy = os.environ.get("OMP_WAIT_POLICY")
+    logger.info(
+        "OMP_WAIT_POLICY %s",
+        policy if policy is not None else "unset (OpenMP's default)",
     )
 
 

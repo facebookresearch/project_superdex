@@ -52,6 +52,11 @@ superdex-train --lab path/to/task.superdex_lab [--learn path/to/task.ppo.superde
   guarantee identical policy updates or which episodes finish in a window.
 - Several processes under `torchrun` train one policy: each rank runs its own Collector and the
   ranks all-reduce gradients over Gloo, weighted by the decisions each collected.
+- `superdex-train` sets `OMP_WAIT_POLICY=PASSIVE` on `--device cuda` (or `cuda:N`) unless the
+  environment sets it; this has no effect on results. Set `OMP_WAIT_POLICY=ACTIVE` to restore
+  spinning. It is set before torch loads, so OpenMP threads that wait sleep instead of spinning on
+  CPUs the Collector needs while the update runs on the GPU. CPU runs keep OpenMP's default, which
+  was faster there. The training log prints the policy the run has (`OMP_WAIT_POLICY ...`).
 
 A run directory holds `log.jsonl` (one JSON object per iteration: losses, episode returns and
 metrics, throughput, and the iteration's seconds by phase, `time/<phase>_s`), `tensorboard/`,
@@ -152,6 +157,7 @@ The modules are `superdex.learning.<module>`, under `superdex/learning/`:
 
 | Module | What |
 |---|---|
+| `entry.py` | `superdex-train`'s entry point: the environment torch reads at load (`OMP_WAIT_POLICY`), then the trainer |
 | `trainer.py` | The command line and the run: settings, ranks, resume, preemption |
 | `common/run.py` | The loop every algorithm shares: collect a window, learn, curricula, evaluation, checkpoints |
 | `common/record_worker.py` | Recordings of a run's checkpoints, beside the run (`record_every`) |
