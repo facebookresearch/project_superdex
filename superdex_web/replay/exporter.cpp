@@ -22,6 +22,7 @@
 #include <xxhash.h>
 
 #include <algorithm>
+#include <array>
 #include <cinttypes>
 #include <cmath>
 #include <cstdint>
@@ -36,6 +37,7 @@
 #include <optional>
 #include <set>
 #include <sstream>
+#include <tuple>
 #include <utility>
 
 namespace superdex::replay {
@@ -67,28 +69,90 @@ struct ShotSpec {
 // The scene table (README.md, "Scenes"): each scene's prefab, relative to the table, and the labs
 // drawn in it, by their path under assets/; a lab whose hand has nothing under it can have its room
 // floor go floorBelowGround under the stage's ground.
+// A render-only stand-in (README.md, "Scenes"): the recorded bodies whose ids start with `bodies`
+// (one rigid fixture a lab draws from its collision meshes) draw nothing, and a stand-in draws in
+// their place on their own simulated pose, carried by the first of them:
+// - fit "exact": their collision triangles as one model in `color` (the sim's shape, styled);
+// - fit "tabletop": `model` (bounds modelLo..modelHi in its frame, Z up [m]) with its top on their
+//   top, over their footprint, its legs down to the room floor; one static body only, and no
+//   moving body may ever enter the space under it;
+// - fit "bounds": `model` fitted to their bounds (one scale across, one up, on their bottom).
+struct SceneStandIn {
+  std::string bodies;
+  std::string fit = "bounds";
+  std::string model;
+  std::vector<double> modelLo;
+  std::vector<double> modelHi;
+  std::vector<double> color;
+
+  MOCHI_STRUCT_BEGIN(superdex::replay::SceneStandIn)
+  MOCHI_FIELD(bodies)
+  MOCHI_FIELD(fit)
+  MOCHI_FIELD(model)
+  MOCHI_FIELD(modelLo)
+  MOCHI_FIELD(modelHi)
+  MOCHI_FIELD(color)
+  MOCHI_STRUCT_END()
+};
+
 struct SceneSpec {
   std::string name;
   std::string prefab;
+  std::vector<SceneStandIn> standIns;
   // The room floor over the ground, so that the ground's shadow catcher does not fight it [m].
   double floorAboveGround = 0.001;
 
   MOCHI_STRUCT_BEGIN(superdex::replay::SceneSpec)
   MOCHI_FIELD(name)
   MOCHI_FIELD(prefab)
+  MOCHI_FIELD(standIns)
   MOCHI_FIELD(floorAboveGround)
   MOCHI_STRUCT_END()
 };
 
+// A render-only prop of a lab's staging: `model` (relative to the table) at a pose in the lab's
+// world (Z up [m]), at one scale.
+struct SceneProp {
+  std::string name;
+  std::string model;
+  std::vector<double> translation;
+  std::vector<double> rotation;
+  double scale = 1.0;
+
+  MOCHI_STRUCT_BEGIN(superdex::replay::SceneProp)
+  MOCHI_FIELD(name)
+  MOCHI_FIELD(model)
+  MOCHI_FIELD(translation)
+  MOCHI_FIELD(rotation)
+  MOCHI_FIELD(scale)
+  MOCHI_STRUCT_END()
+};
+
+// A lab's entry: its scene and, optionally, its staging: the room floor at floorZ and the room's
+// origin at roomOrigin (both in the lab's world, Z up [m]; the lab itself never moves), and props
+// such as a table. Without staging the room stands on the robot's base and the stage's ground
+// (lowered by floorBelowGround).
 struct SceneLab {
   std::string lab;
   std::string scene;
   double floorBelowGround = 0.0;
+  std::optional<double> floorZ;
+  std::vector<double> roomOrigin;
+  std::vector<SceneProp> props;
+  // Recorded bodies, by id prefix, that draw nothing (a lab table a prop replaces); their collision
+  // meshes stay for the collision view.
+  std::vector<std::string> hide;
+  bool dropPedestals = false;
 
   MOCHI_STRUCT_BEGIN(superdex::replay::SceneLab)
   MOCHI_FIELD(lab)
   MOCHI_FIELD(scene)
   MOCHI_FIELD(floorBelowGround)
+  MOCHI_FIELD(floorZ)
+  MOCHI_FIELD(roomOrigin)
+  MOCHI_FIELD(props)
+  MOCHI_FIELD(hide)
+  MOCHI_FIELD(dropPedestals)
   MOCHI_STRUCT_END()
 };
 
@@ -913,6 +977,272 @@ bool IsLab(std::string const& lab, std::string const& tableLab) {
         path[path.size() - tableLab.size() - 1] == '/'));
 }
 
+// Body @p b's pose at sample @p sample.
+mochi::TransformRT PoseAt(Bundle const& bundle, size_t b, size_t sample) {
+  Body const& body = bundle.bodies[b];
+  return body.isStatic
+      ? body.staticPose
+      : PoseFromFloats(
+            bundle.poses.data() + (sample * bundle.numTracks + body.track) * kPoseFloats);
+}
+
+// A binary glTF of @p triangles (x y z per vertex, three per triangle, Z up) in one flat material
+// of
+// @p color (linear RGB), written Y up as glTF wants (the viewers turn it back to Z up).
+std::vector<char> TrianglesToGlb(
+    std::vector<float> const& triangles,
+    std::array<float, 3> const& color) {
+  size_t const n = triangles.size() / 3;
+  std::vector<float> positions(3 * n);
+  std::vector<float> normals(3 * n);
+  float lo[3] = {
+      std::numeric_limits<float>::max(),
+      std::numeric_limits<float>::max(),
+      std::numeric_limits<float>::max()};
+  float hi[3] = {-lo[0], -lo[1], -lo[2]};
+  for (size_t t = 0; t + 2 < n; t += 3) {
+    float const* const a = &triangles[3 * t];
+    float const* const b = a + 3;
+    float const* const c = a + 6;
+    float const u[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+    float const v[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+    float nz[3] = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+    float const len = std::sqrt(nz[0] * nz[0] + nz[1] * nz[1] + nz[2] * nz[2]);
+    for (float& x : nz) {
+      x = len > 0.0f ? x / len : 0.0f;
+    }
+    for (size_t k = 0; k < 3; ++k) {
+      float const* const p = &triangles[3 * (t + k)];
+      float const y[3] = {p[0], p[2], -p[1]};
+      for (int i = 0; i < 3; ++i) {
+        positions[3 * (t + k) + i] = y[i];
+        lo[i] = std::min(lo[i], y[i]);
+        hi[i] = std::max(hi[i], y[i]);
+      }
+      normals[3 * (t + k) + 0] = nz[0];
+      normals[3 * (t + k) + 1] = nz[2];
+      normals[3 * (t + k) + 2] = -nz[1];
+    }
+  }
+  size_t const bytes = positions.size() * sizeof(float);
+  std::ostringstream json;
+  json << R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)"
+       << R"("meshes":[{"primitives":[{"attributes":{"POSITION":0,"NORMAL":1},"material":0}]}],)"
+       << R"("materials":[{"pbrMetallicRoughness":{"baseColorFactor":[)" << color[0] << ","
+       << color[1] << "," << color[2]
+       << R"(,1],"metallicFactor":0,"roughnessFactor":0.55},"doubleSided":true}],)"
+       << R"("buffers":[{"byteLength":)" << 2 * bytes << "}],"
+       << R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":)" << bytes
+       << R"(},{"buffer":0,"byteOffset":)" << bytes << R"(,"byteLength":)" << bytes << "}],"
+       << R"("accessors":[{"bufferView":0,"componentType":5126,"count":)" << n
+       << R"(,"type":"VEC3","min":[)" << lo[0] << "," << lo[1] << "," << lo[2] << R"(],"max":[)"
+       << hi[0] << "," << hi[1] << "," << hi[2]
+       << R"(]},{"bufferView":1,"componentType":5126,"count":)" << n << R"(,"type":"VEC3"}]})";
+  std::string text = json.str();
+  text.append((4 - text.size() % 4) % 4, ' ');
+  auto const u32 = [](std::vector<char>& out, uint32_t value) {
+    for (int i = 0; i < 4; ++i) {
+      out.push_back(static_cast<char>((value >> (8 * i)) & 0xff));
+    }
+  };
+  std::vector<char> glb;
+  u32(glb, 0x46546C67);
+  u32(glb, 2);
+  u32(glb, static_cast<uint32_t>(12 + 8 + text.size() + 8 + 2 * bytes));
+  u32(glb, static_cast<uint32_t>(text.size()));
+  u32(glb, 0x4E4F534A);
+  glb.insert(glb.end(), text.begin(), text.end());
+  u32(glb, static_cast<uint32_t>(2 * bytes));
+  u32(glb, 0x004E4942);
+  char const* const p = reinterpret_cast<char const*>(positions.data());
+  glb.insert(glb.end(), p, p + bytes);
+  char const* const q = reinterpret_cast<char const*>(normals.data());
+  glb.insert(glb.end(), q, q + bytes);
+  return glb;
+}
+
+// Draws @p standIn (see SceneStandIn) in @p bundle as body @p id on a room floor at @p floorZ, or
+// returns false with @p note set; true with no note when no body matches.
+bool AddStandIn(
+    SceneStandIn const& standIn,
+    fs::path const& folder,
+    std::string const& id,
+    double floorZ,
+    size_t numWorldBodies,
+    std::vector<std::vector<float>> const& meshes,
+    AssetWriter& assets,
+    Bundle& bundle,
+    std::string& note) {
+  // A part this far off its place on the carrier is no part of one rigid fixture [m].
+  constexpr double kRigid = 1e-4;
+  // A part turned this far from its place on the carrier is no part of one rigid fixture [rad].
+  constexpr double kRigidAngle = 1e-3;
+  std::vector<size_t> parts;
+  for (size_t b = 0; b < numWorldBodies; ++b) {
+    if (!standIn.bodies.empty() && bundle.bodies[b].id.starts_with(standIn.bodies) &&
+        bundle.bodies[b].layer.empty() && !meshes[b].empty()) {
+      parts.push_back(b);
+    }
+  }
+  if (parts.empty()) {
+    return true;
+  }
+  bool const exact = standIn.fit == "exact";
+  bool const tabletop = standIn.fit == "tabletop";
+  bool const rimFit = standIn.fit == "rim";
+  if (standIn.fit == "hide") {
+    for (size_t const b : parts) {
+      bundle.bodies[b].visual = Visual{};
+    }
+    note = standIn.bodies + ": hidden (" + std::to_string(parts.size()) + " bodies)";
+    return true;
+  }
+  if (!exact && !tabletop && !rimFit && standIn.fit != "bounds") {
+    note = standIn.bodies + ": unknown fit " + standIn.fit;
+    return false;
+  }
+  if (exact ? standIn.color.size() != 3
+            : standIn.modelLo.size() != 3 || standIn.modelHi.size() != 3 || standIn.model.empty()) {
+    note = standIn.bodies + ": a stand-in needs " +
+        (exact ? "a color" : "a model, modelLo and modelHi");
+    return false;
+  }
+  if (tabletop && (parts.size() != 1 || !bundle.bodies[parts[0]].isStatic)) {
+    note = standIn.bodies + ": a tabletop stand-in needs one static body: none";
+    return false;
+  }
+  size_t const carrier = parts.front();
+  mochi::TransformRT const start = PoseAt(bundle, carrier, 0);
+  constexpr mochi::real kBig = std::numeric_limits<mochi::real>::max();
+  mochi::Real3 lo{kBig, kBig, kBig};
+  mochi::Real3 hi{-kBig, -kBig, -kBig};
+  std::vector<float> triangles; // on the carrier
+  size_t const numSamples = bundle.times.size();
+  for (size_t const b : parts) {
+    mochi::TransformRT const onCarrier = mochi::Invert(start) * PoseAt(bundle, b, 0);
+    for (size_t v = 0; v + 2 < meshes[b].size(); v += 3) {
+      mochi::Real3 const p =
+          onCarrier.TransformPoint(mochi::Real3{meshes[b][v], meshes[b][v + 1], meshes[b][v + 2]});
+      for (int k = 0; k < 3; ++k) {
+        lo[k] = std::min(lo[k], p[k]);
+        hi[k] = std::max(hi[k], p[k]);
+        triangles.push_back(static_cast<float>(p[k]));
+      }
+    }
+    for (size_t s = 0; s < numSamples; s += std::max<size_t>(1, numSamples / 50)) {
+      mochi::TransformRT const now =
+          mochi::Invert(PoseAt(bundle, carrier, s)) * PoseAt(bundle, b, s);
+      mochi::Real3 const off = now.GetTranslation() - onCarrier.GetTranslation();
+      // The part's turn relative to the carrier since the first sample: |w| of the relative
+      // quaternion is cos(angle / 2).
+      mochi::Quaternion const turn = now.GetRotation() * onCarrier.GetRotation().GetConjugate();
+      double const w = std::min(1.0, std::abs(double{turn.ToReal4()[3]}));
+      if (std::sqrt(double{off[0]} * off[0] + double{off[1]} * off[1] + double{off[2]} * off[2]) >
+              kRigid ||
+          2.0 * std::acos(w) > kRigidAngle) {
+        note = standIn.bodies + ": its bodies move apart: no stand-in";
+        return false;
+      }
+    }
+  }
+  Body body;
+  body.id = id;
+  body.isStatic = bundle.bodies[carrier].isStatic;
+  body.staticPose = bundle.bodies[carrier].staticPose;
+  body.track = bundle.bodies[carrier].track;
+  body.visual.tier = Tier::Model;
+  if (exact) {
+    body.visual.source = "collision of " + standIn.bodies + "*";
+    body.visual.asset = assets.Add(
+        TrianglesToGlb(
+            triangles,
+            {static_cast<float>(standIn.color[0]),
+             static_cast<float>(standIn.color[1]),
+             static_cast<float>(standIn.color[2])}),
+        ".glb");
+  } else {
+    fs::path const model = (folder / standIn.model).lexically_normal();
+    std::vector<char> const bytes = ReadBytes(model.string());
+    if (bytes.empty()) {
+      note = standIn.bodies + ": cannot read " + model.string() + ": no stand-in";
+      return false;
+    }
+    double const size[3] = {
+        standIn.modelHi[0] - standIn.modelLo[0],
+        standIn.modelHi[1] - standIn.modelLo[1],
+        standIn.modelHi[2] - standIn.modelLo[2]};
+    if (!(size[0] > 0.0 && size[1] > 0.0 && size[2] > 0.0)) {
+      note = standIn.bodies + ": its model bounds are empty: no stand-in";
+      return false;
+    }
+    double scale[3];
+    double offset[3];
+    if (tabletop) {
+      // The room floor in the table's frame (it stands upright: static, its z axis up).
+      double const floor = floorZ - start.GetTranslation()[2];
+      // No moving body may enter the space under the tabletop, where the legs and rails draw.
+      for (size_t b = 0; b < numWorldBodies; ++b) {
+        Body const& other = bundle.bodies[b];
+        if (other.isStatic || !other.layer.empty() || meshes[b].empty()) {
+          continue;
+        }
+        for (size_t s = 0; s < numSamples; s += 2) {
+          mochi::TransformRT const onTable = mochi::Invert(start) * PoseAt(bundle, b, s);
+          for (size_t v = 0; v + 2 < meshes[b].size(); v += 3) {
+            mochi::Real3 const p = onTable.TransformPoint(
+                mochi::Real3{meshes[b][v], meshes[b][v + 1], meshes[b][v + 2]});
+            if (p[0] > lo[0] && p[0] < hi[0] && p[1] > lo[1] && p[1] < hi[1] &&
+                p[2] > floor + 0.005 && p[2] < lo[2] - 0.01) {
+              note = standIn.bodies + ": " + other.id + " passes under the table: no stand-in";
+              return false;
+            }
+          }
+        }
+      }
+      scale[0] = (hi[0] - lo[0]) / size[0];
+      scale[1] = (hi[1] - lo[1]) / size[1];
+      scale[2] = (hi[2] - floor) / size[2];
+      offset[0] = lo[0] - scale[0] * standIn.modelLo[0];
+      offset[1] = lo[1] - scale[1] * standIn.modelLo[1];
+      offset[2] = floor - scale[2] * standIn.modelLo[2];
+    } else if (rimFit) {
+      // One scale, so the model's widest half-width matches theirs; centred, on their bottom.
+      double const s = std::max(hi[0] - lo[0], hi[1] - lo[1]) / std::max(size[0], size[1]);
+      scale[0] = scale[1] = scale[2] = s;
+      offset[0] = 0.5 * (lo[0] + hi[0]) - s * 0.5 * (standIn.modelLo[0] + standIn.modelHi[0]);
+      offset[1] = 0.5 * (lo[1] + hi[1]) - s * 0.5 * (standIn.modelLo[1] + standIn.modelHi[1]);
+      offset[2] = lo[2] - s * standIn.modelLo[2];
+    } else {
+      double const across = 0.5 * ((hi[0] - lo[0]) / size[0] + (hi[1] - lo[1]) / size[1]);
+      scale[0] = scale[1] = across;
+      scale[2] = (hi[2] - lo[2]) / size[2];
+      offset[0] = 0.5 * (lo[0] + hi[0]) - across * 0.5 * (standIn.modelLo[0] + standIn.modelHi[0]);
+      offset[1] = 0.5 * (lo[1] + hi[1]) - across * 0.5 * (standIn.modelLo[1] + standIn.modelHi[1]);
+      offset[2] = lo[2] - scale[2] * standIn.modelLo[2];
+    }
+    body.visual.source = model.generic_string();
+    body.visual.asset = assets.Add(bytes, model.extension().string());
+    body.visual.scale = {
+        static_cast<mochi::real>(scale[0]),
+        static_cast<mochi::real>(scale[1]),
+        static_cast<mochi::real>(scale[2])};
+    body.visual.bodyFromModel = mochi::TransformRT(
+        mochi::Real3{
+            static_cast<mochi::real>(offset[0]),
+            static_cast<mochi::real>(offset[1]),
+            static_cast<mochi::real>(offset[2])});
+  }
+  for (size_t const b : parts) {
+    // Its collision mesh stays, for the collision view.
+    bundle.bodies[b].visual = Visual{};
+  }
+  bundle.bodies.push_back(std::move(body));
+  note = standIn.bodies + ": drawn as " +
+      (exact ? std::string("its collision shape") : fs::path(standIn.model).filename().string()) +
+      " (" + standIn.fit + ", " + std::to_string(parts.size()) + " bodies)";
+  return true;
+}
+
 // Draws the render-only scene @p options asks for (README.md, "Scenes") in @p bundle: each of its
 // prefab's actors as a static Model body "render_scene.<scene>/<actor>", the room's origin on @p
 // base facing +X and its floor floorAboveGround over the ground, which drops by the lab's
@@ -923,6 +1253,8 @@ void AddScene(
     std::string const& superdexRoot,
     std::string const& lab,
     mochi::Real3 const& base,
+    size_t numWorldBodies,
+    std::vector<std::vector<float>> const& meshes,
     AssetWriter& assets,
     Bundle& bundle,
     std::vector<std::string>& notes) {
@@ -948,10 +1280,12 @@ void AddScene(
   }
   std::string name = automatic ? std::string{} : options.scene;
   double floorBelowGround = 0.0;
+  SceneLab const* staging = nullptr;
   for (SceneLab const& entry : table.labs) {
     if (!lab.empty() && IsLab(lab, entry.lab) && (automatic || entry.scene == name)) {
       name = entry.scene;
       floorBelowGround = entry.floorBelowGround;
+      staging = &entry;
       break;
     }
   }
@@ -971,9 +1305,35 @@ void AddScene(
     return;
   }
   std::vector<Body> bodies;
-  double const ground = bundle.stage.groundHeight - floorBelowGround;
+  bool const staged = staging != nullptr && staging->floorZ.has_value();
+  double const ground = staged ? *staging->floorZ : bundle.stage.groundHeight - floorBelowGround;
+  bool const roomPlaced = staging != nullptr && staging->roomOrigin.size() == 2;
   mochi::Real3 const origin{
-      base[0], base[1], static_cast<mochi::real>(ground + spec->floorAboveGround)};
+      roomPlaced ? static_cast<mochi::real>(staging->roomOrigin[0]) : base[0],
+      roomPlaced ? static_cast<mochi::real>(staging->roomOrigin[1]) : base[1],
+      static_cast<mochi::real>(ground + spec->floorAboveGround)};
+  for (size_t i = 0; staging != nullptr && i < staging->props.size(); ++i) {
+    SceneProp const& prop = staging->props[i];
+    fs::path const model = (tablePath.parent_path() / prop.model).lexically_normal();
+    std::vector<char> const bytes = ReadBytes(model.string());
+    if (bytes.empty() || prop.translation.size() != 3 || prop.rotation.size() != 4 ||
+        !(prop.scale > 0.0)) {
+      notes.push_back(
+          "scene " + name + ": prop " + prop.name + " cannot be drawn: scene not drawn");
+      return;
+    }
+    Body body;
+    body.id = "render_scene." + name + "/prop/" + prop.name;
+    body.isStatic = true;
+    body.staticPose =
+        ToPose(mochi::MakeConstSpan(prop.translation), mochi::MakeConstSpan(prop.rotation));
+    body.visual.tier = Tier::Model;
+    body.visual.source = model.generic_string();
+    body.visual.asset = assets.Add(bytes, model.extension().string());
+    auto const s = static_cast<mochi::real>(prop.scale);
+    body.visual.scale = {s, s, s};
+    bodies.push_back(std::move(body));
+  }
   for (SceneActor const& actor : prefab.actors.articulated) {
     bool const drawOnly = actor.links.size() == 1 && actor.joints.size() == 1 &&
         actor.joints[0].type == "Hard" && actor.links[0].colliderType == "None" &&
@@ -1014,7 +1374,47 @@ void AddScene(
     }
     bodies.push_back(std::move(body));
   }
-  if (floorBelowGround > 0.0) {
+  for (SceneStandIn const& standIn : spec->standIns) {
+    std::string note;
+    std::string tail = standIn.bodies;
+    while (!tail.empty() && tail.back() == '.') {
+      tail.pop_back();
+    }
+    AddStandIn(
+        standIn,
+        tablePath.parent_path(),
+        "render_scene." + name + "/stand_in/" + tail,
+        ground + spec->floorAboveGround,
+        numWorldBodies,
+        meshes,
+        assets,
+        bundle,
+        note);
+    if (!note.empty()) {
+      notes.push_back("scene " + name + ": " + note);
+    }
+  }
+  for (size_t b = 0; staging != nullptr && b < numWorldBodies; ++b) {
+    for (std::string const& prefix : staging->hide) {
+      if (!prefix.empty() && bundle.bodies[b].id.starts_with(prefix) &&
+          bundle.bodies[b].layer.empty()) {
+        bundle.bodies[b].visual = Visual{};
+      }
+    }
+  }
+  if (staged) {
+    // The pedestals reach the room floor, unless the staging drops them.
+    if (staging->dropPedestals) {
+      bundle.stage.pedestals.clear();
+    } else if (ground < bundle.stage.groundHeight) {
+      for (Pedestal& pedestal : bundle.stage.pedestals) {
+        double const top = pedestal.center[2] + 0.5 * pedestal.size[2];
+        pedestal.center[2] = static_cast<mochi::real>(0.5 * (top + ground));
+        pedestal.size[2] = static_cast<mochi::real>(top - ground);
+      }
+    }
+    bundle.stage.groundHeight = ground;
+  } else if (floorBelowGround > 0.0) {
     bundle.stage.groundHeight = ground;
     bundle.stage.pedestals.clear();
   }
@@ -1588,14 +1988,42 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
   {
     mochi::Error status;
     auto const labs = reader.ReadStaticTexts(kLabProperty, kPropertyValue, status);
+    // Every recorded body's simulated pose, which a scene must leave as it is.
+    std::vector<std::tuple<std::string, int, bool, std::vector<float>>> simulated;
+    for (size_t b = 0; b < numBodies; ++b) {
+      Body const& body = bundle.bodies[b];
+      float pose[kPoseFloats];
+      PoseToFloats(body.staticPose, pose);
+      simulated.emplace_back(
+          body.id, body.track, body.isStatic, std::vector<float>(pose, pose + kPoseFloats));
+    }
+    std::vector<float> const poses = bundle.poses;
+    std::vector<double> const times = bundle.times;
     AddScene(
         options,
         superdexRoot,
         labs.empty() ? std::string{} : labs.front(),
         base,
+        numWorldBodies,
+        meshes,
         assets,
         bundle,
         undrawn);
+    // The check that no visual moves a simulated body: same bodies first, same tracks and static
+    // poses, the same samples.
+    bool same = bundle.poses == poses && bundle.times == times && bundle.bodies.size() >= numBodies;
+    for (size_t b = 0; same && b < numBodies; ++b) {
+      Body const& body = bundle.bodies[b];
+      float pose[kPoseFloats];
+      PoseToFloats(body.staticPose, pose);
+      same = std::get<0>(simulated[b]) == body.id && std::get<1>(simulated[b]) == body.track &&
+          std::get<2>(simulated[b]) == body.isStatic &&
+          std::equal(pose, pose + kPoseFloats, std::get<3>(simulated[b]).begin());
+    }
+    if (!same) {
+      outError = "the render-only scene changed a simulated body's pose (a bug in the exporter)";
+      return false;
+    }
   }
 
   if (assets.Failed()) {

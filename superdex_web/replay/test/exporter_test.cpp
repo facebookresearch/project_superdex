@@ -27,6 +27,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <random>
@@ -761,6 +762,219 @@ TEST(ReplayExporterTest, AFloatingHandsRoomFloorGoesUnderTheGroundAndItsPedestal
   Body const* const wall = Find(bundle, "render_scene.room/wall");
   ASSERT_NE(wall, nullptr);
   EXPECT_NEAR(wall->staticPose.GetTranslation()[2], -0.899, 1e-6);
+}
+
+TEST(ReplayExporterTest, AStandInDrawsInPlaceOfItsBodiesFittedToTheirCollisionMeshes) {
+  TestFolder folder;
+  WriteScene(folder.Path(), {{kSceneLab, 0.0}});
+  // The table's scene with a stand-in for the bucket's parts: a model 0.2 wide and 0.1 tall.
+  fs::path const table = folder.Path() / kSceneTable;
+  std::ofstream(table.parent_path() / "render/can.glb", std::ios::binary) << "a can";
+  std::ifstream in(table);
+  std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  in.close();
+  std::string const prefab = R"("prefab": "room.superdex_prefab")";
+  text.replace(
+      text.find(prefab),
+      prefab.size(),
+      prefab + R"(, "standIns": [{"bodies": "bucket.", "model": "render/can.glb",
+      "modelLo": [-0.1, -0.1, 0], "modelHi": [0.1, 0.1, 0.1]}])");
+  std::ofstream(table) << text;
+  // A bucket of a floor and a wall, 0.4 wide and 0.3 tall, moving together; the floor carries it.
+  std::vector<FakeEntity> scene = MakeScene(folder.Path());
+  scene.push_back(Entity(
+      "world/bucket.floor",
+      {At(1, 0, 0), At(1.5f, 0, 0)},
+      Box({-0.2f, -0.2f, 0}, {0.2f, 0.2f, 0.01f})));
+  scene.push_back(Entity(
+      "world/bucket.wall",
+      {At(1, 0, 0), At(1.5f, 0, 0)},
+      Box({0.19f, -0.2f, 0}, {0.2f, 0.2f, 0.3f})));
+  fs::path const rrd = Record(folder.Path(), scene, {0.0, 0.0, -9.81}, {{"lab", kSceneLab}});
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
+  Body const* const floor = Find(bundle, "bucket.floor");
+  Body const* const wall = Find(bundle, "bucket.wall");
+  Body const* const can = Find(bundle, "render_scene.room/stand_in/bucket");
+  ASSERT_NE(floor, nullptr);
+  ASSERT_NE(wall, nullptr);
+  ASSERT_NE(can, nullptr);
+  EXPECT_EQ(floor->visual.tier, Tier::Frame);
+  EXPECT_EQ(wall->visual.tier, Tier::Frame);
+  EXPECT_FALSE(wall->collision.empty());
+  EXPECT_EQ(can->visual.tier, Tier::Model);
+  EXPECT_EQ(can->track, floor->track);
+  EXPECT_NEAR(can->visual.scale[0], 2.0, 1e-5);
+  EXPECT_NEAR(can->visual.scale[1], 2.0, 1e-5);
+  EXPECT_NEAR(can->visual.scale[2], 3.0, 1e-5);
+  mochi::Real3 const at = can->visual.bodyFromModel.GetTranslation();
+  EXPECT_NEAR(at[0], 0.0, 1e-5);
+  EXPECT_NEAR(at[1], 0.0, 1e-5);
+  EXPECT_NEAR(at[2], 0.0, 1e-5);
+}
+
+// WriteScene, with @p standIns (a JSON array) on the room scene.
+void WriteSceneWithStandIns(fs::path const& folder, std::string const& standIns) {
+  WriteScene(folder, {{kSceneLab, 0.0}});
+  fs::path const table = folder / kSceneTable;
+  std::ofstream(table.parent_path() / "render/bench.glb", std::ios::binary) << "a bench";
+  std::ifstream in(table);
+  std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  in.close();
+  std::string const prefab = R"("prefab": "room.superdex_prefab")";
+  text.replace(text.find(prefab), prefab.size(), prefab + R"(, "standIns": )" + standIns);
+  std::ofstream(table) << text;
+}
+
+TEST(ReplayExporterTest, ATabletopStandInStandsOnTheFloorUnderTheCollisionTopOnTheTablesPose) {
+  TestFolder folder;
+  // A bench model 1 x 0.5 x 1 m, its origin at a corner on the floor.
+  WriteSceneWithStandIns(folder.Path(), R"([{"bodies": "table", "fit": "tabletop",
+      "model": "render/bench.glb", "modelLo": [0, 0, 0], "modelHi": [1, 0.5, 1]}])");
+  // MakeScene's floor top at 0; a tabletop slab 0.6 x 0.4, 0.04 thick, its top at 0.42.
+  std::vector<FakeEntity> scene = MakeScene(folder.Path());
+  scene.push_back(
+      Entity("world/table", {At(0.5f, 0, 0.4f)}, Box({-0.3f, -0.2f, -0.02f}, {0.3f, 0.2f, 0.02f})));
+  fs::path const rrd = Record(folder.Path(), scene, {0.0, 0.0, -9.81}, {{"lab", kSceneLab}});
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
+  Body const* const table = Find(bundle, "table");
+  Body const* const bench = Find(bundle, "render_scene.room/stand_in/table");
+  ASSERT_NE(table, nullptr);
+  ASSERT_NE(bench, nullptr);
+  EXPECT_EQ(table->visual.tier, Tier::Frame);
+  EXPECT_TRUE(bench->isStatic);
+  EXPECT_EQ(bench->staticPose.GetTranslation(), table->staticPose.GetTranslation());
+  // Footprint 0.6 x 0.4 from 1 x 0.5; height from the room floor (0.001) to the top (0.42).
+  EXPECT_NEAR(bench->visual.scale[0], 0.6, 1e-5);
+  EXPECT_NEAR(bench->visual.scale[1], 0.8, 1e-5);
+  EXPECT_NEAR(bench->visual.scale[2], 0.419, 1e-5);
+  mochi::Real3 const at = bench->visual.bodyFromModel.GetTranslation();
+  EXPECT_NEAR(at[0], -0.3, 1e-5);
+  EXPECT_NEAR(at[1], -0.2, 1e-5);
+  EXPECT_NEAR(at[2], 0.001 - 0.4, 1e-5);
+}
+
+TEST(ReplayExporterTest, ATabletopStandInIsRefusedWhenABodyPassesUnderTheTable) {
+  TestFolder folder;
+  WriteSceneWithStandIns(folder.Path(), R"([{"bodies": "table", "fit": "tabletop",
+      "model": "render/bench.glb", "modelLo": [0, 0, 0], "modelHi": [1, 0.5, 1]}])");
+  std::vector<FakeEntity> scene = MakeScene(folder.Path());
+  scene.push_back(
+      Entity("world/table", {At(0.5f, 0, 0.4f)}, Box({-0.3f, -0.2f, -0.02f}, {0.3f, 0.2f, 0.02f})));
+  // A ball rolling under the tabletop.
+  scene.push_back(Entity(
+      "world/ball",
+      {At(1.5f, 0, 0.1f), At(0.5f, 0, 0.1f)},
+      Box({-0.02f, -0.02f, -0.02f}, {0.02f, 0.02f, 0.02f})));
+  fs::path const rrd = Record(folder.Path(), scene, {0.0, 0.0, -9.81}, {{"lab", kSceneLab}});
+  ExportOptions const options = Options(folder.Path(), {rrd});
+  std::string summary;
+  std::string error;
+  ASSERT_TRUE(Export(options, summary, error)) << error;
+  EXPECT_NE(summary.find("ball passes under the table"), std::string::npos) << summary;
+  Bundle bundle;
+  ASSERT_TRUE(ReadBundle((fs::path(options.out) / kManifestFile).string(), bundle, error)) << error;
+  EXPECT_EQ(Find(bundle, "render_scene.room/stand_in/table"), nullptr);
+  EXPECT_NE(Find(bundle, "table")->visual.tier, Tier::Frame);
+}
+
+TEST(ReplayExporterTest, AnExactStandInIsItsBodiesCollisionShapeOnTheFirstBodysTrack) {
+  TestFolder folder;
+  WriteSceneWithStandIns(
+      folder.Path(), R"([{"bodies": "bucket.", "fit": "exact", "color": [0.05, 0.05, 0.05]}])");
+  std::vector<FakeEntity> scene = MakeScene(folder.Path());
+  scene.push_back(Entity(
+      "world/bucket.floor",
+      {At(1, 0, 0), At(1.5f, 0, 0)},
+      Box({-0.2f, -0.2f, 0}, {0.2f, 0.2f, 0.01f})));
+  scene.push_back(Entity(
+      "world/bucket.wall",
+      {At(1, 0, 0), At(1.5f, 0, 0)},
+      Box({0.19f, -0.2f, 0}, {0.2f, 0.2f, 0.3f})));
+  fs::path const rrd = Record(folder.Path(), scene, {0.0, 0.0, -9.81}, {{"lab", kSceneLab}});
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
+  Body const* const floor = Find(bundle, "bucket.floor");
+  Body const* const bin = Find(bundle, "render_scene.room/stand_in/bucket");
+  ASSERT_NE(bin, nullptr);
+  EXPECT_EQ(bin->track, floor->track);
+  EXPECT_EQ(floor->visual.tier, Tier::Frame);
+  EXPECT_EQ(bin->visual.scale[0], 1.0f);
+  EXPECT_TRUE(fs::exists(fs::path(Options(folder.Path(), {rrd}).out) / bin->visual.asset));
+}
+
+TEST(ReplayExporterTest, ALabsStagingPlacesTheRoomFloorOriginAndPropsAndHidesAndRimFitsStandIns) {
+  TestFolder folder;
+  WriteSceneWithStandIns(folder.Path(), R"([{"bodies": "table", "fit": "hide"},
+      {"bodies": "bucket.", "fit": "rim", "model": "render/bench.glb", "modelLo": [-0.1, -0.1, 0], "modelHi": [0.1, 0.1, 0.2]}])");
+  // The lab entry gets a staging: room floor at -0.5, room origin at (2, 3), a bench prop.
+  fs::path const table = folder.Path() / kSceneTable;
+  std::ifstream in(table);
+  std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  in.close();
+  std::string const entry = R"("scene": "room", "floorBelowGround": 0.000000)";
+  text.replace(text.find(entry), entry.size(), entry + R"(, "floorZ": -0.5, "roomOrigin": [2, 3],
+      "props": [{"name": "bench", "model": "render/bench.glb", "translation": [0.5, 0, -0.5], "rotation": [0, 0, 0, 1]}])");
+  std::ofstream(table) << text;
+  std::vector<FakeEntity> scene = MakeScene(folder.Path());
+  scene.push_back(
+      Entity("world/table", {At(0.5f, 0, 0.4f)}, Box({-0.3f, -0.2f, -0.02f}, {0.3f, 0.2f, 0.02f})));
+  scene.push_back(Entity(
+      "world/bucket.floor",
+      {At(1, 0, 0), At(1.5f, 0, 0)},
+      Box({-0.2f, -0.2f, 0}, {0.2f, 0.2f, 0.01f})));
+  scene.push_back(Entity(
+      "world/bucket.wall",
+      {At(1, 0, 0), At(1.5f, 0, 0)},
+      Box({0.19f, -0.2f, 0}, {0.2f, 0.2f, 0.3f})));
+  fs::path const rrd = Record(folder.Path(), scene, {0.0, 0.0, -9.81}, {{"lab", kSceneLab}});
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
+  EXPECT_NEAR(bundle.stage.groundHeight, -0.5, 1e-6);
+  Body const* const wall = Find(bundle, "render_scene.room/wall");
+  ASSERT_NE(wall, nullptr);
+  EXPECT_NEAR(wall->staticPose.GetTranslation()[0], 2.0, 1e-6);
+  EXPECT_NEAR(wall->staticPose.GetTranslation()[1], 3.0, 1e-6);
+  EXPECT_NEAR(wall->staticPose.GetTranslation()[2], -0.499, 1e-6);
+  Body const* const bench = Find(bundle, "render_scene.room/prop/bench");
+  ASSERT_NE(bench, nullptr);
+  EXPECT_NEAR(bench->staticPose.GetTranslation()[2], -0.5, 1e-6);
+  EXPECT_EQ(Find(bundle, "table")->visual.tier, Tier::Frame);
+  EXPECT_EQ(Find(bundle, "render_scene.room/stand_in/table"), nullptr);
+  Body const* const can = Find(bundle, "render_scene.room/stand_in/bucket");
+  ASSERT_NE(can, nullptr);
+  // The bucket's widest half-width 0.2 over the model's 0.1: one scale 2, on its bottom.
+  EXPECT_NEAR(can->visual.scale[0], 2.0, 1e-5);
+  EXPECT_NEAR(can->visual.scale[2], 2.0, 1e-5);
+  EXPECT_EQ(can->track, Find(bundle, "bucket.floor")->track);
+}
+
+TEST(ReplayExporterTest, AStandInGroupWhosePartTurnsOnItsCarrierGetsNoStandIn) {
+  TestFolder folder;
+  WriteSceneWithStandIns(
+      folder.Path(), R"([{"bodies": "bucket.", "fit": "exact", "color": [0.05, 0.05, 0.05]}])");
+  std::vector<FakeEntity> scene = MakeScene(folder.Path());
+  scene.push_back(Entity(
+      "world/bucket.floor",
+      {At(1, 0, 0), At(1, 0, 0)},
+      Box({-0.2f, -0.2f, 0}, {0.2f, 0.2f, 0.01f})));
+  // The wall stays put but turns 90 degrees about its own origin.
+  Pose turned = At(1, 0, 0);
+  turned[5] = 0.70710678f;
+  turned[6] = 0.70710678f;
+  scene.push_back(Entity(
+      "world/bucket.wall", {At(1, 0, 0), turned}, Box({0.19f, -0.2f, 0}, {0.2f, 0.2f, 0.3f})));
+  fs::path const rrd = Record(folder.Path(), scene, {0.0, 0.0, -9.81}, {{"lab", kSceneLab}});
+  ExportOptions const options = Options(folder.Path(), {rrd});
+  std::string summary;
+  std::string error;
+  ASSERT_TRUE(Export(options, summary, error)) << error;
+  EXPECT_NE(summary.find("its bodies move apart"), std::string::npos) << summary;
 }
 
 TEST(ReplayExporterTest, ASceneWithAnActorThatCollidesIsNotDrawnAndTheSummarySaysWhy) {

@@ -91,6 +91,31 @@ The room is placed as follows:
 - A lab entry's `floorBelowGround` lowers the ground (and the room floor) for a hand with nothing
   under it, which then floats in the room. Its pedestals are dropped, since they would float.
 
+A scene's `standIns` give render-only stand-ins for fixtures that a lab draws from collision
+meshes, such as a throw bucket's walls or a tabletop slab. The bodies whose ids start with `bodies`
+draw nothing; their collision meshes stay for the collision view. The stand-in draws in their place,
+on their own simulated pose, carried by the first of them. There are three fits:
+
+- `exact`: their collision triangles as one model in `color`. This is the sim's shape, styled.
+- `tabletop`: `model` with its top on their top and over their footprint, its legs down to the room
+  floor. It takes one static body only, and no moving body may ever enter the space under it.
+- `bounds`: `model` fitted to their bounds: one scale across, one up, standing on their bottom.
+
+A group whose parts move apart gets no stand-in, and the summary says so. The exporter checks after
+drawing the scene that every recorded body keeps its track, static pose and samples, and fails the
+export otherwise.
+
+A lab entry can carry a staging, which places the scene around the lab without moving it:
+
+- `floorZ` and `roomOrigin`: the room floor and the room's origin, in the lab's world (Z up).
+- `props`: render-only models at given poses, at one scale (the industrial lab table, say).
+- `hide`: recorded bodies, by id prefix, that draw nothing (a lab table that a prop replaces). Their
+  collision meshes stay for the collision view.
+- Pedestals reach down to a lower floor, unless `dropPedestals` is set.
+
+The fits `hide` (draw nothing) and `rim` (one scale, so the model's widest half-width matches the
+bodies', standing on their bottom) complete the stand-ins.
+
 Viewers draw no ground grid in a scene, since the room has its own floor. `superdex_replay_render`
 lights a scene as Studio, with exposure +0.5 EV.
 
