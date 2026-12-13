@@ -1,0 +1,28 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "name": "table",
+        "isStatic": true,
+        "colliderType": "Sdf",
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 1.0
+        },
+        "shape": "./../../../prefabs/lab_fixtures/lab_workbench/collision/lab_workbench.mochi.h5",
+        "renderModel": "./../../../prefabs/lab_fixtures/lab_workbench/render/lab_workbench.glb",
+        "translation": [
+          0.35,
+          -0.3243,
+          -0.4
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.707106781,
+          0.707106781
+        ]
+      }
+    ]
+  }
+}
