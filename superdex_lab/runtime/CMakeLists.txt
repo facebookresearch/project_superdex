@@ -233,7 +233,6 @@ if (MOCHI_BUILD_TESTS)
         superdex_lab_lift
         superdex_lab_locomotion
         superdex_lab_pose
-        superdex_lab_pose_pools_cli
         superdex_lab_reach
         superdex_lab_reorient
         superdex_control

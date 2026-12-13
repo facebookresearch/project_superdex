@@ -15,14 +15,15 @@ under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.
 | `policyik_fr3_2f85_gm_ft_above_table_v1_jqp_tablestop_cmdclip.superdex_lab` | FR3 v2 + Robotiq 2F-85 on `bots/lab_scenes/fr3_tabletop`: an `idc_jsc` arm at the real FR3's gains behind a `joint_qp` action filter (jerk-limited, 0.08 rad position margin, effort limits, every capsule of `jqp/fr3_2f85_table.collision_geometry.json` kept 5 mm off the table); goals above the table (`above_table_v1`), an arm or filter fault ends the episode |
 | `policyik.ppo.superdex_learn` | PPO settings |
 | `jqp/fr3_2f85_table.collision_geometry.json` | The FR3 + 2F-85's collision capsules and the table plane for the filter's collision rows |
-| `pools/reach_fr3_2f85.goal_banks.json` | The goal bank `above_table_v1`: its train goals, their joints row for row, the joint margin, and the held-out eval tasks, with their FNV-1a 64 hashes (the train goals' and their joints' are your build's, see below) |
-| `pools/reach_fr3_2f85_above_table_v1_{starts,goals,goals_joints,eval_tasks}.pose_pool` | Generated, not shipped (see below): the train starts (joint-uniform, collision free), 50,000 train goals (TCP poses uniform over the table's footprint, from 5 cm above it, each reachable 0.08 rad inside every joint limit) with their joints, and 4,000 held-out eval tasks |
+| `pools/reach_fr3_2f85.goal_banks.json` | The goal bank `above_table_v1`: its train goals, their joints row for row, the joint margin, and the held-out eval tasks, with their FNV-1a 64 hashes |
+| `pools/reach_fr3_2f85_above_table_v1_{starts,goals,goals_joints,eval_tasks}.pose_pool` | The train starts (joint-uniform, collision free), 50,000 train goals (TCP poses uniform over the table's footprint, from 5 cm above it, each reachable 0.08 rad inside every joint limit) with their joints, and 4,000 held-out eval tasks (see below) |
 
 The robot's roles and controllers come from `../robots/lab_robots.superdex_robots`.
 
-## Generate the pools
+## The pools
 
-The repository ships no pose pools. Build them once, from the repository root, before training or evaluating:
+The pools ship in `pools/`, 7.3 MB: the rows the release's runs trained and were evaluated on. The lab pins each file's
+FNV-1a 64 hash and refuses any other file. `superdex_pose_pools` built them, from the repository root:
 
 ```bash
 superdex_pose_pools assets/tasks/reach/reach_fr3_2f85.superdex_lab assets/tasks/policyik/pools \
@@ -31,12 +32,9 @@ superdex_pose_pools assets/tasks/reach/reach_fr3_2f85.superdex_lab assets/tasks/
 
 `superdex_pose_pools` comes with the `superdex-lab` wheel and with the Lab CMake build
 (`superdex_lab/tasks/pose/apps/superdex_pose_pools.cpp`). It draws from the FR3 + 2F-85 reach scene, runs on every logical
-processor (`--threads N` for fewer) and writes the same 7.3 MB for any thread count. The lab pins the train starts' and
-the eval tasks' FNV-1a 64 hashes, which Linux, Windows and macOS builds reproduce bit for bit, so it refuses those pools
-if they are not the ones it was trained with. The train goals and their joints can differ in their last digits from one
-platform to another, so the goal bank carries your build's hashes: copy the `goals` and `goals_joints` hashes
-superdex_pose_pools prints into `pools/reach_fr3_2f85.goal_banks.json` (see `pools/README.md`). Results from such a bank
-are on local train goals.
+processor (`--threads N` for fewer) and writes the same 7.3 MB for any thread count. On Linux those are the shipped files,
+bit for bit. On Windows and macOS the train starts and the eval tasks come out the same, but the train goals and their
+joints can differ in their last digits, so the lab refuses them (see `pools/README.md`).
 
 ## Train and evaluate
 

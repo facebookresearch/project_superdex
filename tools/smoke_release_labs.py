@@ -36,9 +36,9 @@ episodes, and writes its final policy. One line per lab: PASS or FAIL, the run's
 and the last iteration's env steps per hour, over the whole iteration (collection and update) and
 over collection alone. The runs stay in `--log-dir`. Exit status 1 when any lab fails.
 
-The release ships no pose pools. A lab whose pose pools are missing trains on small ones, which
-superdex-lab's `superdex_pose_pools` builds into its run's folder with the command README.md in the
-pools' folder gives and a few draws (`SMALL_POSE_POOLS`); pools that are there are used as they are.
+A lab whose pose pools are missing trains on small ones, which superdex-lab's `superdex_pose_pools`
+builds into its run's folder with the command README.md in the pools' folder gives and a few draws
+(`SMALL_POSE_POOLS`); pools that are there are used as they are.
 """
 
 from __future__ import annotations
@@ -62,8 +62,8 @@ from pathlib import Path
 # release of the same name and version, or a later one.
 WHEELS = ("superdex_physics", "superdex_robotics", "superdex_lab", "superdex_learning")
 
-# The release ships no pose pools. A lab whose pools are missing trains on small ones that the
-# command README.md in their folder gives builds with these draws added.
+# A lab whose pose pools are missing trains on small ones that the command README.md in their
+# folder gives builds with these draws added.
 SMALL_POSE_POOLS = ("--n", "1000", "--goals", "64", "--starts", "64", "--eval", "16")
 
 
